@@ -273,7 +273,7 @@ void rsh_00::initMoamoa() {
     work->m_AnimNum++;
 
     Moamoa* moamoa = work->m_Moamoas;
-    wld::fld::nannpc::MassNpc* npc = wld::fld::nannpc::GetMassWork().table;
+    wld::fld::nannpc::MassNpc* npc = wld::fld::nannpc::GetMassWork().table.get();
     if (hasGroups) {
         for (s32 g = 0; g < (groups < 2 ? 1 : groups); g++) {
             for (u32 k = 0; k < 80; k++, moamoa++, npc++) {
@@ -326,7 +326,7 @@ void rsh_00::updateMoamoa() {
     if (work->m_Count <= 0) {
         return;
     }
-    wld::fld::nannpc::MassNpc* npc = wld::fld::nannpc::GetMassWork().table;
+    wld::fld::nannpc::MassNpc* npc = wld::fld::nannpc::GetMassWork().table.get();
     Moamoa* moamoa = work->m_Moamoas;
     for (s32 i = 0; i < g_MoamoaWork->m_Count; i++, moamoa++, npc++) {
         switch (moamoa->m_Seq) {
@@ -374,7 +374,7 @@ void rsh_00::updateMoamoa() {
         }
     }
 
-    npc = wld::fld::nannpc::GetMassWork().table;
+    npc = wld::fld::nannpc::GetMassWork().table.get();
     moamoa = g_MoamoaWork->m_Moamoas;
     for (s32 i = 0; i < g_MoamoaWork->m_Count; i++, moamoa++, npc++) {
         if (!moamoa->m_AnimChanged) {

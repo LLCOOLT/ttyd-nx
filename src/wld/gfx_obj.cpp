@@ -90,17 +90,27 @@ static void AddRenderObjName(const char* name) {
 
 // Binds what the coating shaders of the after-PP passes read (inlined into initialize's $_35
 // and $_36).
+// The first two binds read the buffer index before their arguments (main loads it first).
 static inline void BindCoating(gfx::DeferredCoating* coating, gfx::CommandBuffer& cmd) {
     {
+        s32 current = cmd.m_Current;
         nn::gfx::GpuAddress address = coating->m_Constants.gpuAddress();
-        cmd.current().SetConstantBuffer(0xc, nn::gfx::ShaderStage_Pixel, address, coating->m_Constants.m_Size);
+        cmd.m_Buffers[current].SetConstantBuffer(0xc, nn::gfx::ShaderStage_Pixel, address,
+                                                 coating->m_Constants.m_Size);
     }
     gfx::ExtraMaterials* materials = coating->m_Manager->m_Renderer->m_ExtraMaterials.get();
     nn::gfx::GpuAddress address;
     materials->m_Buffer.getGpuAddress(&address);
-    cmd.current().SetUnorderedAccessBuffer(3, nn::gfx::ShaderStage_Pixel, address, materials->getSize());
+    s32 current = cmd.m_Current;
+    size_t size = materials->getSize();
+    cmd.m_Buffers[current].SetUnorderedAccessBuffer(3, nn::gfx::ShaderStage_Pixel, address, size);
     cmd.current().SetTextureAndSampler(7, nn::gfx::ShaderStage_Pixel, coating->m_RainbowLut,
                                        coating->m_Sampler.m_Slot);
+}
+
+GfxObj::GfxObj() {
+    std::memset(reinterpret_cast<u8*>(this) + 8, 0, 0x479);
+    std::memset(&m_WasEventFogShown, 0, 0x10);
 }
 
 // 0x7100359358
@@ -865,12 +875,16 @@ void GfxObj::initialize() {
             pos = math::Vec3(960.0f * vgetq_lane_f32(screen._v, 0) + 960.0f,
                              540.0f - 540.0f * vgetq_lane_f32(screen._v, 1), 0.0f);
         }
-        x = vgetq_lane_f32(pos._v, 0) / 1920.0f * gfx::g_Manager->m_Width;
-        y = (vgetq_lane_f32(pos._v, 1) / -1080.0f + 1.0) * gfx::g_Manager->m_Height;
+        f32 sx = vgetq_lane_f32(pos._v, 0) / 1920.0f;
+        f32 sy = vgetq_lane_f32(pos._v, 1) / -1080.0f;
+        x = sx * gfx::g_Manager->m_Width;
+        y = (sy + 1.0) * gfx::g_Manager->m_Height;
+        s32 cx = std::max(x, 0);
         s32 width = gfx::g_Manager->m_Width;
-        x = std::max(x, 0) < width ? std::max(x, 0) : width - 1;
+        x = cx < width ? cx : width - 1;
+        s32 cy = std::max(y, 0);
         s32 height = gfx::g_Manager->m_Height;
-        y = std::max(y, 0) < height ? std::max(y, 0) : height - 1;
+        y = cy < height ? cy : height - 1;
     });
     m_PlayerSilhouette->m_LinkedObj = m_SilhouetteResolver;
     gfx::filters::Silhouette* eventSilhouette = AddRenderObj<gfx::filters::Silhouette>(
@@ -1731,7 +1745,6 @@ void GfxObj::finalize() {
 // Freezes the screen into a blur: the early 2D scenes are hidden while it shows.
 void GfxObj::requestStopBlur(s32 blurLevel, s32 frame, bool enableFade, f32 alphaTo) {
     if (blurLevel != 0 && frame != 0) {
-        gfx::Renderer* renderer = gfx::g_Manager->m_Renderer;
         gfx_obj_event::RenderEventArg arg;
         arg.m_BlurLevel = static_cast<f32>(static_cast<u32>(blurLevel));
         arg.m_Frame = static_cast<f32>(static_cast<u32>(frame));
@@ -1739,6 +1752,7 @@ void GfxObj::requestStopBlur(s32 blurLevel, s32 frame, bool enableFade, f32 alph
         arg.m_AlphaTo = alphaTo;
         m_Scenes[0].m_Scene2dEarly->m_HideFlags |= gfx::RenderObj::HIDE_BY_SCRIPT;
         m_Scenes[1].m_Scene2dEarly->m_HideFlags |= gfx::RenderObj::HIDE_BY_SCRIPT;
+        gfx::Renderer* renderer = gfx::g_Manager->m_Renderer;
         arg.m_Rate = 1.0f;
         arg.m_Type = 6;
         renderer->sendEvent(gfx_obj_event::EVENT_STOP_BLUR, &arg);

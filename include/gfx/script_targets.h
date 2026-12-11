@@ -76,6 +76,35 @@ public:
     void draw(CommandBuffer& buffer) override;
     // Event 1 resets the filter and hides it (0x7100399d94).
     bool onEvent(s32 event, const void* arg) override;
+    // Clears the layers, the masks and the dark frames (inlined into onEvent's event 1, the
+    // BeginFilter natives and ChuchurinaMonoCaptureEvent).
+    void reset() {
+        for (Layer& layer : m_Layers) {
+            layer.m_Brightness = 0.0f;
+            layer.m_Color = nn::util::Vector3f::ConstantZero;
+            layer.m_Alpha = 0.0f;
+            layer.m_FillStrength = 0.0f;
+            layer.m_FillType = FILL_NONE;
+            layer.m_FillTypeChanged = false;
+        }
+        m_MaskMode = 0;
+        m_PassMode = 0;
+        m_DrawStage = 0;
+        m_LayerCount = 1;
+        m_UsesSpecialDarkFrame = false;
+        m_SpecialDarkColor = nn::util::Vector3f::ConstantZero;
+        m_SpecialDarkAlpha = 1.0f;
+        m_DarkFrameCount = -1;
+        // FAKE: unroll_count(4) (docs/FAKES.md): main's loop is unrolled by 4 from the first frame's
+        // address; the default unroll forms the addresses from the last one.
+#pragma clang loop unroll_count(4)
+        for (s32 i = 0; i < DARK_FRAME_MAX; i++) {
+            // The position and the radius are stored as one vector (as AddDarkFrameData).
+            nn::util::VectorStore(reinterpret_cast<nn::util::Float4*>(&m_DarkFrames[i]),
+                                  math::Vec4(0.0f, 0.0f, 0.0f, -1.0f));
+        }
+        m_NoDepthTestWhenMask = false;
+    }
     // Draws the filter in the stage m_DrawStage names (0x7100398a08; name from its lambdas).
     void drawCore(CommandBuffer& buffer);
     // Marks the stencil where the masking elements are (inlined into drawCore; RTTI names it).

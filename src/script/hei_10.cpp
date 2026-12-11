@@ -129,7 +129,7 @@ void hei_10::prepareChorobons() {
     if (work2->m_Count <= 0) {
         return;
     }
-    wld::fld::nannpc::MassNpc* npc = wld::fld::nannpc::GetMassWork().table;
+    wld::fld::nannpc::MassNpc* npc = wld::fld::nannpc::GetMassWork().table.get();
     Chorobon* chorobon = work2->m_Chorobons;
     s32 i = 0;
     do {

@@ -77,7 +77,7 @@ __attribute__((visibility("hidden"))) QueenHandWork* s_QueenHand;
 __attribute__((visibility("hidden"))) fld::nannpc::Entry g_QueenHandEntries[15];
 
 // The poses of the hands.
-static inline fld::nannpc::MassNpc* GetHandPoses() { return fld::nannpc::GetMassWork().table; }
+static inline fld::nannpc::MassNpc* GetHandPoses() { return fld::nannpc::GetMassWork().table.get(); }
 
 // The time of one frame.
 static inline f32 GetTimeStep() { return pouch::g_PouchData->fieldTimeStep; }
@@ -162,14 +162,21 @@ __attribute__((always_inline)) static inline s32 RiseStep(bool isFirstCall, f32 
 
 // A step that sinks the swarm from `from` to `to` and then hides it; 1 once it is down.
 __attribute__((always_inline)) static inline s32 SinkStep(bool isFirstCall, f32 from, f32 to) {
-    if (isFirstCall) {
-        s_QueenHand->state = 0;
-    }
     QueenHandWork* work = s_QueenHand;
-    switch (work->state) {
+    s32 state;
+    if (isFirstCall) {
+        // FAKE: main keeps this store although case 0 overwrites it; through an opaque copy of the
+        // pointer DSE cannot prove the two stores hit the same field.
+        FAKE_VALUE(work);
+        work->state = 0;
+        state = 0;
+    } else {
+        state = work->state;
+    }
+    switch (state) {
     case 0:
         work->y = from;
-        work->state++;
+        work->state = state + 1;
     case 1: {
         if (work->y <= to) {
             work->state++;
@@ -193,17 +200,19 @@ void QueenHandInit() {
     s_QueenHand = static_cast<QueenHandWork*>(g_BattleAllocator.Allocate(sizeof(QueenHandWork), 0x20));
     memset(s_QueenHand, 0, sizeof(QueenHandWork));
     s_QueenHand->num = fld::nannpc::GetMassWork().num;
-    s_QueenHand->hands =
-        static_cast<QueenHand*>(g_BattleAllocator.Allocate(s_QueenHand->num * sizeof(QueenHand), 0x20));
+    QueenHand* hands = static_cast<QueenHand*>(g_BattleAllocator.Allocate(s_QueenHand->num * sizeof(QueenHand), 0x20));
     QueenHandWork* work = s_QueenHand;
+    work->hands = hands;
     memset(work->hands, 0, work->num * sizeof(QueenHand));
 
     // The animations: one per run of entries with the same character and animation.
+    {
     char chr[0x20];
     char anime[0x20];
     chr[0] = '\0';
     anime[0] = '\0';
-    s32 start = 0;
+    // Set by the first entry (its animation always differs from the empty one).
+    s32 start;
     work->animNum = -1;
     s32 i = 1;
     const fld::nannpc::Entry* entry = g_QueenHandEntries;
@@ -227,16 +236,21 @@ void QueenHandInit() {
         entry++;
     } while (entry->chr != nullptr);
     work->animNum++;
+    }
 
-    fld::nannpc::MassNpc* poses = GetHandPoses();
-    for (s32 j = 0; j < s_QueenHand->num; j++) {
-        QueenHand& hand = s_QueenHand->hands[j];
-        poses[j].flags |= 6;
-        poses[j].mtx = math::Mtx43::Identity();
-        hand.animIdx = 0;
-        hand.lastAnimIdx = -1;
-        hand.time = pouch::g_PouchData->fieldTime;
-        hand.flip = math::Randi(0);
+    if (s_QueenHand->num <= 0) {
+        return;
+    }
+    // As QueenHandMain.
+    fld::nannpc::MassNpc* pose = GetHandPoses();
+    QueenHand* hand = s_QueenHand->hands;
+    for (s32 j = 0; j < s_QueenHand->num; j++, hand++, pose++) {
+        pose->flags |= 6;
+        pose->mtx = math::Mtx43::Identity();
+        hand->animIdx = 0;
+        hand->lastAnimIdx = -1;
+        hand->time = pouch::g_PouchData->fieldTime;
+        hand->flip = math::Randi(0);
     }
 }
 
@@ -245,8 +259,8 @@ void QueenHandMain() {
     if (s_QueenHand->num <= 0) {
         return;
     }
-    QueenHand* hand = s_QueenHand->hands;
     fld::nannpc::MassNpc* pose = GetHandPoses();
+    QueenHand* hand = s_QueenHand->hands;
     for (s32 i = 0; i < s_QueenHand->num; i++, hand++, pose++) {
         if (hand->animIdx != hand->lastAnimIdx) {
             hand->lastAnimIdx = hand->animIdx;

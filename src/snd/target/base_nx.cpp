@@ -330,23 +330,12 @@ nn::atk::SoundArchive* FindSoundArchive(BaseNX::Archive& archive, const char* na
 }
 
 // Gives back what one of the buffers held, if anything.
-void FreeBuffer(void*& buffer) {
-    void* old = buffer;
-    buffer = nullptr;
-    if (old != nullptr) {
-        snd::Free(old);
-    }
-}
+void FreeBuffer(fnd::UniquePtr<u8>& buffer) { buffer.reset(nullptr); }
 
 // Replaces a buffer with a new one of `size` bytes.
-void* ReplaceBuffer(void*& buffer, size_t size, s32 alignment) {
-    void* fresh = snd::Alloc(size, alignment);
-    void* old = buffer;
-    buffer = fresh;
-    if (old != nullptr) {
-        snd::Free(old);
-    }
-    return buffer;
+void* ReplaceBuffer(fnd::UniquePtr<u8>& buffer, size_t size, s32 alignment) {
+    buffer.reset(static_cast<u8*>(snd::Alloc(size, alignment)));
+    return buffer.get();
 }
 
 // The text buffer AddArchive builds the archive's path in (0x71024f48dc).
@@ -1138,7 +1127,7 @@ void BaseNX::SetupArchive(Archive* archive, nn::atk::SoundArchive* soundArchive)
         param.soundDataManager = &archive->m_DataManager;
         param.streamBuffer = archive->m_StreamBuffer;
         param.streamBufferSize = streamSize;
-        param.streamCacheBuffer = archive->m_SetupBuffer;
+        param.streamCacheBuffer = archive->m_SetupBuffer.get();
         param.streamCacheBufferSize = streamCacheSize;
         param.addonSoundArchiveCount = g_Proxy->GetListenerNameCount();
         param.isEnableCache = false;
@@ -1224,12 +1213,8 @@ void BaseNX::AddArchive(const void* info, const char* path, bool content) {
     archive.m_FsArchive.LoadHeader(ReplaceBuffer(archive.m_HeaderBuffer, headerSize, 0x40), headerSize);
     size_t labelSize = archive.m_FsArchive.GetLabelStringDataSize();
     void* label = snd::Alloc(labelSize, 0x40);
-    void* old = archive.m_LabelBuffer;
-    archive.m_LabelBuffer = label;
-    if (old != nullptr) {
-        snd::Free(old);
-    }
-    archive.m_FsArchive.LoadLabelStringData(archive.m_LabelBuffer, labelSize);
+    archive.m_LabelBuffer.reset(static_cast<u8*>(label));
+    archive.m_FsArchive.LoadLabelStringData(archive.m_LabelBuffer.get(), labelSize);
     SetupArchive(&archive, &archive.m_FsArchive);
 }
 
@@ -1303,33 +1288,33 @@ void BaseNX::RemoveArchive(const char* name) {
             m_PoolBuffers[1].reset(nullptr);
         }
     }
-    if (archive->m_Sound3DBuffers[0] != nullptr) {
+    if (archive->m_Sound3DBuffers[0].get() != nullptr) {
         FreeBuffer(archive->m_Sound3DBuffers[0]);
     }
-    if (archive->m_Sound3DBuffers[1] != nullptr) {
+    if (archive->m_Sound3DBuffers[1].get() != nullptr) {
         FreeBuffer(archive->m_Sound3DBuffers[1]);
     }
-    if (archive->m_PlayerBuffer != nullptr) {
+    if (archive->m_PlayerBuffer.get() != nullptr) {
         FreeBuffer(archive->m_PlayerBuffer);
     }
     if (archive->m_CacheBuffer != nullptr) {
         FreeFxBuffer(archive->m_CacheBuffer);
         archive->m_CacheBuffer = nullptr;
     }
-    if (archive->m_SetupBuffer != nullptr) {
+    if (archive->m_SetupBuffer.get() != nullptr) {
         FreeBuffer(archive->m_SetupBuffer);
     }
     if (archive->m_StreamBuffer != nullptr) {
         FreeFxBuffer(archive->m_StreamBuffer);
         archive->m_StreamBuffer = nullptr;
     }
-    if (archive->m_DataManagerBuffer != nullptr) {
+    if (archive->m_DataManagerBuffer.get() != nullptr) {
         FreeBuffer(archive->m_DataManagerBuffer);
     }
-    if (archive->m_LabelBuffer != nullptr) {
+    if (archive->m_LabelBuffer.get() != nullptr) {
         FreeBuffer(archive->m_LabelBuffer);
     }
-    if (archive->m_HeaderBuffer != nullptr) {
+    if (archive->m_HeaderBuffer.get() != nullptr) {
         FreeBuffer(archive->m_HeaderBuffer);
     }
     if (m_Archives[0].m_IsOpen && strcmp(m_Archives[0].m_Name, label) == 0) {
@@ -1372,13 +1357,9 @@ void BaseNX::AddAddonArchive(const char* name, const void* data, size_t size, co
     Archive::Addon& addon = archive->m_Addons[i];
     strcpy(addon.m_Name, path);
     void* copy = AllocDataBuffer(size, 0);
-    void* old = addon.m_Data;
-    addon.m_Data = copy;
-    if (old != nullptr) {
-        snd::Free(old);
-    }
-    memcpy(addon.m_Data, data, size);
-    addon.m_Archive.Initialize(addon.m_Data);
+    addon.m_Data.reset(static_cast<u8*>(copy));
+    memcpy(addon.m_Data.get(), data, size);
+    addon.m_Archive.Initialize(addon.m_Data.get());
     addon.m_Archive.SetExternalFileRoot("content:/");
     size_t managerSize = addon.m_DataManager.GetRequiredMemSize(&addon.m_Archive);
     void* buffer = ReplaceBuffer(addon.m_DataManagerBuffer, managerSize, 8);
@@ -1414,10 +1395,10 @@ void BaseNX::RemoveAddonArchive(const char* name, const char* addonName) {
     DetachParametersHook(&addon.m_Hook);
     archive->m_Player.RemoveAddonSoundArchive(&addon.m_Archive);
     addon.m_DataManager.Finalize();
-    snd::Free(addon.m_DataManagerBuffer);
+    snd::Free(addon.m_DataManagerBuffer.get());
     FreeBuffer(addon.m_DataManagerBuffer);
     addon.m_Archive.Finalize();
-    FreeDataBuffer(addon.m_Data);
+    FreeDataBuffer(addon.m_Data.get());
     FreeBuffer(addon.m_Data);
 }
 
@@ -1505,12 +1486,11 @@ s32 BaseNX::GetHeapLevel() { return m_SoundHeap.SaveState(); }
 void BaseNX::LoadHeapLevel(s32 level) { m_SoundHeap.LoadState(level); }
 
 // 0x7100069af4
-bool BaseNX::LoadData(u32 id, s32 archive) {
+void BaseNX::LoadData(u32 id, s32 archive) {
     nn::atk::SoundDataManager& manager = m_Archives[archive].m_DataManager;
-    if (manager.IsDataLoaded(id, 0xffffffff)) {
-        return true;
+    if (!manager.IsDataLoaded(id, 0xffffffff)) {
+        manager.nn::atk::SoundArchiveLoader::LoadData(id, &m_SoundHeap, 0xffffffff, 0);
     }
-    return manager.nn::atk::SoundArchiveLoader::LoadData(id, &m_SoundHeap, 0xffffffff, 0);
 }
 
 // 0x7100069b60
@@ -3061,7 +3041,7 @@ Sound3DActorNX::Sound3DActorNX(s32 archive, s32 index) : m_Index(index), m_Archi
     nn::atk::SoundArchivePlayer* player = &record.m_Player;
     nn::atk::Sound3DManager* manager = &record.m_Sound3DManagers[m_Index];
     // FAKE: main computes both addresses before the allocation call (ours after it); no code (docs/FAKES.md).
-    asm("" : "+r"(player), "+r"(manager));
+    FAKE_VALUE2(player, manager);
     m_Actor.reset(new (snd::Alloc(sizeof(nn::atk::Sound3DActor), 0x20)) nn::atk::Sound3DActor(player, manager));
 }
 
@@ -3167,7 +3147,13 @@ void Sound3DActorNX::SetUserParam(s32 param) {
 
 // 0x7100061990
 Sound3DEngineNX::Sound3DEngineNX(void* owner, s32 index, s32 archive)
-    : m_Owner(owner), m_Archive(archive), m_Index(index), m_Engine(nullptr) {}
+{
+    m_Archive = archive;
+    m_Index = index;
+    m_Owner = owner;
+    m_Engine = nullptr;
+}
+
 
 // 0x7100061cb4
 void* SoundVoiceNX::AllocBuffer(u32 size) {
@@ -3216,10 +3202,8 @@ bool SoundVoiceNX::AppendWaveBuffer(void* waveBuffer) {
             break;
         }
     }
-    bool found = false;
     bool appended = false;
     if (slot != nullptr) {
-        found = true;
         memcpy(slot, data, sizeof(WaveData));
         slot->m_WaveBuffer = {};
         slot->m_WaveBuffer.buffer = data->m_Data;
@@ -3236,7 +3220,8 @@ bool SoundVoiceNX::AppendWaveBuffer(void* waveBuffer) {
             slot->m_Data = nullptr;
         }
     }
-    return found && appended;
+    // Not short-circuit: main ANDs the two flags in each return block.
+    return (slot != nullptr) & appended;
 }
 
 // 0x7100061f30

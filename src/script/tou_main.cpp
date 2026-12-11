@@ -713,7 +713,7 @@ static const char* const s_TeamNames[23] = {
     "ヒンニャーハンニャー",
 };
 static inline const char* GetTeamName(u32 index) {
-    return index < 23 ? s_TeamNames[index] : "";
+    return index < 23 ? s_TeamNames[index] : "？？";
 }
 
 // The leagues the rule weights are given for: the minor league, the major league and after the
@@ -783,6 +783,16 @@ static const s32 RULE_HISTORY_NUM = 20;
 // league, drawing again (up to 100 times) a rule drawn lately with a chance that is the smaller
 // the more recently it was drawn. Gives the rule's explanation message, id and parameters.
 // 0x7100a366f0
+// The sum of a team's 19 rule weights. A function of its own: its loop is unrolled before it is
+// inlined, so the caller's Reassociate rewrites the whole chain (main's `add total, total, weight`).
+static inline s32 GetRuleWeightTotal(const s32* weights) {
+    s32 total = 0;
+    for (s32 i = 0; i < 19; i++) {
+        total += weights[i];
+    }
+    return total;
+}
+
 static void evt_tou_get_rule_info(s32 index, as::string& msg, s32& rule_id, s32& p0, s32& p1) {
     s32 league;
     // FAKE: as in GetFighters.
@@ -832,15 +842,12 @@ static void evt_tou_get_rule_info(s32 index, as::string& msg, s32& rule_id, s32&
             pouch::g_Switch->setGswf("GSWF_TOU_RULE_HISTORY_INIT", true);
         }
 
-        s32 total = 0;
-        for (s32 i = 0; i < 19; i++) {
-            total += weights[i];
-        }
+        s32 total = GetRuleWeightTotal(weights);
         s32 drawn = 0;
         for (s32 n = 0; n < tries; n++) {
             s32 pick = 0;
             if (total != 0) {
-                pick = std::uniform_int_distribution<s32>(0, std::abs(total) - 1)(math::g_RandomEngine);
+                pick = math::Randi(std::abs(total) - 1);
             }
             s32 sum = 0;
             for (drawn = 0; drawn < 19; drawn++) {
@@ -850,9 +857,9 @@ static void evt_tou_get_rule_info(s32 index, as::string& msg, s32& rule_id, s32&
                 }
             }
             if (drawn >= 19) {
-                drawn = std::uniform_int_distribution<s32>(0, 999)(math::g_RandomEngine) < 500 ? 2 : 3;
+                drawn = math::Randi(999) < 500 ? 2 : 3;
             }
-            f32 chance = std::uniform_real_distribution<f32>(0.0f, 1.0f)(math::g_RandomEngine);
+            f32 chance = math::Randf(1.0f);
             f32 keep = 1.0f;
             for (s32 i = 0; i < RULE_HISTORY_NUM; i++) {
                 char name[128];

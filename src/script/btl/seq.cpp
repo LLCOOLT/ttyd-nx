@@ -368,14 +368,15 @@ static void _set_effect_luck() {
         if (unit == nullptr || unit->m_BadgeNanikaLucky == 0) {
             continue;
         }
-        s32 power;
-        s32 turn;
-        unit->getStatus(STATUS_DEAD, &turn, &power);
-        if (turn != 0) {
-            continue;
+        {
+            s32 turn;
+            s32 power;
+            unit->getStatus(STATUS_DEAD, &turn, &power);
+            if (turn != 0) {
+                continue;
+            }
         }
-        std::uniform_int_distribution<s32> dist(0, 3);
-        s32 pick = dist(math::g_RandomEngine);
+        s32 pick = math::Randi(3);
         // The picked effect is copied from `base`; two of the others are cleared.
         // The picked effect's rate (or turns) and turns (or strength) are copied from `base`,
         // and the other three effects of `lucky` are cleared (two of them lie side by side).
@@ -446,7 +447,9 @@ static void _set_effect_luck() {
 }
 
 // The messages of CommandWork::m_CmdError, from 1 (0x7100ee27b0).
-static const char* const s_CmdErrorMsgs[] = {
+// FAKE: used. Otherwise link-time optimisation turns the table into one of relative offsets; the
+// game indexes absolute pointers.
+__attribute__((used)) static const char* const s_CmdErrorMsgs[] = {
     "btl_msg_cmderror_no_fp",
     "btl_msg_cmderror_no_ap",
     "btl_msg_cmderror_no_select_now",
@@ -458,7 +461,14 @@ static const char* const s_CmdErrorMsgs[] = {
 // 0x71007aeed0
 static as::string _get_msg() {
     u32 error = g_BattleWork->m_Command->m_CmdError - 1;
-    const char* msg = error < 6 ? s_CmdErrorMsgs[(s32)error] : "btl_msg_cmderror_no_select_now";
+    const char* msg = "btl_msg_cmderror_no_select_now";
+    if (error < 6) {
+        s32 index = error;
+        // FAKE: empty asm barrier; the game indexes with the sign-extended s32 (sxtw), which the
+        // range test would otherwise let the optimiser turn into a zero extension.
+        FAKE_VALUE(index);
+        msg = s_CmdErrorMsgs[index];
+    }
     as::Context::current()->done();
     return as::string(msg);
 }

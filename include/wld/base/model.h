@@ -173,8 +173,10 @@ public:
     snd::fnd::Vec3 getBonePosition(const char* bone) override;  // 0x71003c9478
     void updateBones() override;            // 0x71003c95e4
     void update() override;                 // 0x71003c9628
-    // Slot 18: draws the debug marker at `pos` while m_IsActive and tells m_Owner (0x71003c962c).
-    virtual void notifyPosition(const snd::fnd::Vec3& pos, const void* color);
+    explicit SoundSignalTarget(Model* model) : m_Model(model), m_IsActive(true), m_Owner(nullptr) {}
+    // Slot 18, called by snd::SoundSignal when it starts a voice (its handle and the actor's, by
+    // value): draws the debug marker while m_IsActive and hands the voice to m_Owner (0x71003c962c).
+    virtual void notifyVoice(snd::Handle voice, snd::Handle actor);
     // Collects the named points of the current object's light animation, once (0x71003c96a4).
     void setupPoints();
 

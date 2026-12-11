@@ -34,7 +34,14 @@ public:
     TaskEvent(bool signaled, nn::os::EventClearMode clearMode) {
         nn::os::InitializeLightEvent(&m_Event, signaled, clearMode);
     }
+    // Zeroed only; initialize() sets it up (the pool's workers, in their constructor's body).
+    struct ZeroTag {};
+    explicit TaskEvent(ZeroTag) : m_Event() {}
     ~TaskEvent() { nn::os::FinalizeLightEvent(&m_Event); }
+
+    void initialize(bool signaled, nn::os::EventClearMode clearMode) {
+        nn::os::InitializeLightEvent(&m_Event, signaled, clearMode);
+    }
 
     void signal() { nn::os::SignalLightEvent(&m_Event); }
     void wait() { nn::os::WaitLightEvent(&m_Event); }
@@ -195,7 +202,14 @@ public:
     };
 
     // Inline in the pool's constructor.
-    Worker() : m_Stack(mem::g_Manager->Alloc(STACK_SIZE, 0x1000, 0)) {}
+    // The events are zeroed with the other members and set up in the body.
+    Worker() : m_Stack(mem::g_Manager->Alloc(STACK_SIZE, 0x1000, 0)) {
+        // FAKE: main keeps the second event's address in a saved register across the first call.
+        TaskEvent* idle = &m_Idle;
+        FAKE_VALUE_VOLATILE(idle);
+        m_Start.initialize(false, nn::os::EventClearMode_AutoClear);
+        idle->initialize(true, nn::os::EventClearMode_ManualClear);
+    }
     // Wakes the thread with no function, which ends it; the events and the stack go with the
     // members. Inline in the pool's constructor (the vector's reallocation).
     ~Worker() {
@@ -206,8 +220,8 @@ public:
 
     nn::os::ThreadType m_Thread{};                    // 0x000
     std::unique_ptr<void, StackDeleter> m_Stack;      // 0x1c0
-    TaskEvent m_Start{false, nn::os::EventClearMode_AutoClear};  // 0x1c8: signalled to make the worker run m_Function
-    TaskEvent m_Idle{true, nn::os::EventClearMode_ManualClear};  // 0x1d4: set while the worker waits for work
+    TaskEvent m_Start{TaskEvent::ZeroTag()};  // 0x1c8: signalled to make the worker run m_Function (auto clear)
+    TaskEvent m_Idle{TaskEvent::ZeroTag()};   // 0x1d4: set while the worker waits for work (manual clear)
     const WorkerFunction* m_Function = nullptr;  // 0x1e0
     std::atomic<int>* m_Counter = nullptr;       // 0x1e8
 };
@@ -221,7 +235,8 @@ public:
 
     // A worker's thread: runs the function it is handed until it is woken with none
     // (0x71002f125c).
-    static void WorkerMain(void* arg);
+    // Hidden: main's pool constructor (another unit) takes its address with adrp/add.
+    __attribute__((visibility("hidden"))) static void WorkerMain(void* arg);
 
     // Hands `function` and `counter` to every worker and wakes it. Only inlined copies exist.
     void start(const WorkerFunction* function, std::atomic<int>* counter) {

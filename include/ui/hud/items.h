@@ -73,7 +73,8 @@ struct CaptionPlace {
     const char* stayMsgLabel;
 };
 const s32 CAPTION_PLACE_COUNT = 294;
-extern const CaptionPlace g_CaptionPlaces[CAPTION_PLACE_COUNT];
+// Not written yet (0x7100ef3500): hidden, main reaches it with adrp from this file.
+extern __attribute__((visibility("hidden"))) const CaptionPlace g_CaptionPlaces[CAPTION_PLACE_COUNT];
 
 // The banner of a chapter's title (RTTI ui::hud::Telop; 0x7100992574 onward).
 class Telop : public Item {

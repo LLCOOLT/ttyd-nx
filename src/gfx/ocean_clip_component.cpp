@@ -70,36 +70,39 @@ __attribute__((noinline)) MemoryPoolSet::Allocation MemoryPoolSet::allocate(size
     result.m_IsValid = false;
     result.m_Pool = nullptr;
     result.m_Offset = 0;
+    GpuMemory* memory;
+    ptrdiff_t offset;
     if (m_Mode == 1) {
-        GpuMemory* memory = m_Pools[0];
-        ptrdiff_t offset = (memory->m_Offset + alignment - 1) & -alignment;
+        memory = m_Pools[0];
+        offset = (memory->m_Offset + alignment - 1) & -alignment;
         result.m_IsValid = static_cast<size_t>(offset + size) <= memory->m_Size;
-        if (result.m_IsValid) {
-            memory->m_Offset = offset + size;
-            result.m_Pool = &memory->m_Pool;
-            result.m_Offset = offset;
-        }
-        return result;
-    }
-    if (m_Mode != 2) {
-        return result;
-    }
-    size_t i = 0;
-    do {
-        GpuMemory* memory = m_Pools[i];
-        ptrdiff_t offset = (alignment - 1 + memory->m_Offset) & -alignment;
-        result.m_IsValid = static_cast<size_t>(offset + size) <= memory->m_Size;
-        if (result.m_IsValid) {
-            memory->m_Offset = offset + size;
-            result.m_Pool = &memory->m_Pool;
-            result.m_Offset = offset;
+        if (!result.m_IsValid) {
             return result;
         }
-        i++;
-        if (i >= m_Pools.size()) {
-            addPool(0x2000000);
+    } else {
+        if (m_Mode != 2) {
+            return result;
         }
-    } while (true);
+        // The pools in order; a new one when none has room.
+        size_t i = 0;
+        while (true) {
+            memory = m_Pools[i];
+            offset = (alignment - 1 + memory->m_Offset) & -alignment;
+            result.m_IsValid = static_cast<size_t>(offset + size) <= memory->m_Size;
+            // FAKE: branch weight (docs/FAKES.md): main falls through to the latch, the fit's tail out of line.
+            if (__builtin_expect_with_probability(result.m_IsValid, 0, 0.9)) {
+                break;
+            }
+            i++;
+            if (i >= m_Pools.size()) {
+                addPool(0x2000000);
+            }
+        }
+    }
+    result.m_Pool = &memory->m_Pool;
+    memory->m_Offset = offset + size;
+    result.m_Offset = offset;
+    return result;
 }
 
 }  // namespace gfx

@@ -305,7 +305,9 @@ void CaptureImage::calc() {
 void CaptureImage::draw(CommandBuffer& buffer) {
     if (m_IsCleared) {
         for (s32 i = 0; i < 2; i++) {
-            buffer.current().ClearColor(m_StackBuffers[i]->m_Targets.get(), 0.0f, 0.0f, 0.0f, 0.0f, nullptr);
+            s32 current = buffer.m_Current;
+            nn::gfx::ColorTargetView* clearTarget = m_StackBuffers[i]->m_Targets.get();
+            buffer.m_Buffers[current].ClearColor(clearTarget, 0.0f, 0.0f, 0.0f, 0.0f, nullptr);
             vst1_f32(m_ViewportScreen, kScreenSize);
             m_Viewport = math::Vec4(0.0f, 0.0f, 1600.0f, 900.0f);
             nvnCommandBufferBarrier(buffer.currentNvn(), COPY_BARRIER);
@@ -319,7 +321,9 @@ void CaptureImage::draw(CommandBuffer& buffer) {
         _writeStencilMask(buffer);
     }
     s32 index = m_CaptureIndex;
-    buffer.current().ClearColor(m_StackBuffers[index]->m_Targets.get(), 0.0f, 0.0f, 0.0f, 0.0f, nullptr);
+    s32 current = buffer.m_Current;
+    nn::gfx::ColorTargetView* clearTarget = m_StackBuffers[index]->m_Targets.get();
+    buffer.m_Buffers[current].ClearColor(clearTarget, 0.0f, 0.0f, 0.0f, 0.0f, nullptr);
     nn::gfx::DescriptorSlot source = std::shared_ptr<FrameBuffer>(m_Manager->m_SharedFrameBuffer)->getColorSlot(0);
     {
         const nn::gfx::ColorTargetView* target = m_StackBuffers[index]->m_Targets.get();

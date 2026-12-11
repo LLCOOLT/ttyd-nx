@@ -74,7 +74,8 @@ const u32 TOGE_FIXED = 0x80000000; // a fixed side (left unless TOGE_RIGHT)
 READ_BY_UNDECOMPILED static f32 s_VoicePan;
 READ_BY_UNDECOMPILED static s32 s_SelectCursorDisable = -1;
 READ_BY_UNDECOMPILED static s32 s_SelectCursorDefault;
-READ_BY_UNDECOMPILED static bool s_SelectCancelPlusMinus;
+// A byte, not a bool: the Select natives test it with `== 1` (`cmp w, #1`) and copy the byte.
+READ_BY_UNDECOMPILED static u8 s_SelectCancelPlusMinus;
 READ_BY_UNDECOMPILED static u32 s_TogeFlags;
 // Where the next message window goes (IndexSet*: one of the fixed positions).
 READ_BY_UNDECOMPILED static s32 s_Index;
@@ -438,10 +439,11 @@ static inline void TakeVoice(s32& window) {
         ui::hud::SetMessageVoice(window, msg::pm2::g_Voice.c_str());
         msg::pm2::g_Voice = "";
     }
+    f32 pan = s_VoicePan;
     if (ui::hud::g_MessageWindowManager != nullptr) {
         msg::Message* message = ui::hud::g_MessageWindowManager->m_Windows[window].m_Message.get();
         if (message != nullptr) {
-            message->m_VoicePan = s_VoicePan;
+            message->m_VoicePan = pan;
         }
     }
     s_VoicePan = 0.0f;
@@ -455,7 +457,7 @@ static void PrintAdd(const as::string& msg) {
         TakeVoice(window);
         s_TogeFlags = 0;
     }
-    s32 closed = msg::pm2::AddCore(as::Context::running()->isFirstCall(), &window, 0, label);
+    s32 closed = msg::pm2::AddCore(as::Context::running()->isFirstCall(), &window, false, label);
     EndPrint(closed);
 }
 
@@ -518,14 +520,17 @@ static void PrintAddInsert(const as::string& msg, s32 num, as::Variable arg0, as
     bool first = as::Context::running()->isFirstCall();
     const char* label = msg.c_str();
     s32& window = as::Context::current()->m_InheritWork[0].refInt();
-    msg::pm2::WindowParam param;
-    param.label = label;
-    if (first) {
-        TakeVoice(window);
-        s_TogeFlags = 0;
-        SetInsertValues(param.values.values, num, arg0, arg1, arg2, arg3);
+    s32 closed;
+    {
+        msg::pm2::WindowParam param;
+        param.label = label;
+        if (first) {
+            TakeVoice(window);
+            s_TogeFlags = 0;
+            SetInsertValues(param.values.values, num, arg0, arg1, arg2, arg3);
+        }
+        closed = msg::pm2::AddInsertCore(first, &window, false, label, &param);
     }
-    s32 closed = msg::pm2::AddInsertCore(first, &window, 0, label, &param);
     EndPrint(closed);
 }
 
@@ -534,36 +539,36 @@ static void PrintAddInsert(const as::string& msg, s32 num, as::Variable arg0, as
 // FAKE: always_inline (docs/FAKES.md): main has this helper inlined in all Select* callers.
 static inline __attribute__((always_inline)) void TakeSelectSettings(msg::pm2::WindowParam& param) {
     param.coins[0] = s_SelectCoin0;
-    s_SelectCoin0 = 0;
     param.monte[0] = s_SelectMonte0;
+    s_SelectCoin0 = 0;
     s_SelectMonte0 = 0;
     param.coins[1] = s_SelectCoin1;
-    s_SelectCoin1 = 0;
     param.monte[1] = s_SelectMonte1;
+    s_SelectCoin1 = 0;
     s_SelectMonte1 = 0;
     param.coins[2] = s_SelectCoin2;
-    s_SelectCoin2 = 0;
     param.monte[2] = s_SelectMonte2;
+    s_SelectCoin2 = 0;
     s_SelectMonte2 = 0;
     param.coins[3] = s_SelectCoin3;
-    s_SelectCoin3 = 0;
     param.monte[3] = s_SelectMonte3;
+    s_SelectCoin3 = 0;
     s_SelectMonte3 = 0;
     param.coins[4] = s_SelectCoin4;
-    s_SelectCoin4 = 0;
     param.monte[4] = s_SelectMonte4;
+    s_SelectCoin4 = 0;
     s_SelectMonte4 = 0;
     param.coins[5] = s_SelectCoin5;
-    s_SelectCoin5 = 0;
     param.monte[5] = s_SelectMonte5;
+    s_SelectCoin5 = 0;
     s_SelectMonte5 = 0;
     param.coins[6] = s_SelectCoin6;
-    s_SelectCoin6 = 0;
     param.monte[6] = s_SelectMonte6;
+    s_SelectCoin6 = 0;
     s_SelectMonte6 = 0;
     param.coins[7] = s_SelectCoin7;
-    s_SelectCoin7 = 0;
     param.monte[7] = s_SelectMonte7;
+    s_SelectCoin7 = 0;
     s_SelectMonte7 = 0;
     if (as::Context::running()->isFirstCall()) {
         if (s_SelectCursorDefault != 0) {
@@ -586,7 +591,7 @@ static inline __attribute__((always_inline)) void TakeSelectSettings(msg::pm2::W
 }
 
 // Ends a Select native: the choice once made, -1 while it waits.
-static inline s32 EndSelect(s32 chosen, s32 result) {
+static inline s32 EndSelect(s32 chosen, const s32& result) {
     as::Context* context = as::Context::current();
     if (!chosen) {
         context->wait();
@@ -599,6 +604,7 @@ static inline s32 EndSelect(s32 chosen, s32 result) {
 // 0x71006899f0
 static s32 SelectFilter(const as::string& msg, bool sel0, bool sel1, bool sel2, bool sel3, bool sel4, bool sel5,
                         bool sel6, bool sel7) {
+    s32 result;
     s32& window = as::Context::current()->m_InheritWork[1].refInt();
     msg::pm2::WindowParam param;
     param.selectable[0] = sel0;
@@ -613,8 +619,8 @@ static s32 SelectFilter(const as::string& msg, bool sel0, bool sel1, bool sel2, 
     bool first = as::Context::running()->isFirstCall();
     const char* label = msg.c_str();
     static const math::Vec3 s_Pos = nn::util::Vector3f::ConstantZero;
-    s32 result;
-    s32 chosen = msg::pm2::SelectCore(first, &window, &result, nullptr, label, -1, &param, &s_Pos);
+    math::Vec3 at = s_Pos;
+    s32 chosen = msg::pm2::SelectCore(first, &window, &result, 0, label, -1, &param, &at);
     if (as::Context::running()->isFirstCall()) {
         // If the script is stopped, the window is emptied.
         // 0x7100693c64
@@ -635,14 +641,14 @@ static s32 Select(const as::string& msg) {
 
 // 0x710068a090
 static s32 Select(const as::string& msg, const math::Vec3& pos) {
+    s32 result;
     s32& window = as::Context::current()->m_InheritWork[1].refInt();
     msg::pm2::WindowParam param;
     TakeSelectSettings(param);
     bool first = as::Context::running()->isFirstCall();
     const char* label = msg.c_str();
     math::Vec3 at = pos;
-    s32 result;
-    s32 chosen = msg::pm2::SelectCore(first, &window, &result, nullptr, label, -1, &param, &at);
+    s32 chosen = msg::pm2::SelectCore(first, &window, &result, 0, label, -1, &param, &at);
     if (as::Context::running()->isFirstCall()) {
         // 0x7100693dc8
         as::Context* context = as::Context::current();
@@ -659,6 +665,7 @@ static s32 Select(const as::string& msg, const math::Vec3& pos) {
 // 0x710068a650
 static s32 SelectInsert(const as::string& msg, s32 num, as::Variable arg0, as::Variable arg1, as::Variable arg2,
                         as::Variable arg3) {
+    s32 result;
     s32& window = as::Context::current()->m_InheritWork[1].refInt();
     msg::pm2::WindowParam param;
     param.label = msg.c_str();
@@ -667,8 +674,8 @@ static s32 SelectInsert(const as::string& msg, s32 num, as::Variable arg0, as::V
     bool first = as::Context::running()->isFirstCall();
     const char* label = msg.c_str();
     static const math::Vec3 s_Pos = nn::util::Vector3f::ConstantZero;
-    s32 result;
-    s32 chosen = msg::pm2::SelectCore(first, &window, &result, nullptr, label, -1, &param, &s_Pos);
+    math::Vec3 at = s_Pos;
+    s32 chosen = msg::pm2::SelectCore(first, &window, &result, 0, label, -1, &param, &at);
     if (as::Context::running()->isFirstCall()) {
         // 0x7100693f28
         as::Context* context = as::Context::current();
@@ -1160,7 +1167,7 @@ static inline UNITPARTS* GetTalkParts(BTLUNIT* unit) {
     UNITPARTS* parts = unit->getParts(id);
     // FAKE: asm barrier (docs/FAKES.md): keep Clang 13 from assuming `parts` is non-null from
     // `->changeTalkPose()`, which strips the null exits and peels `getParts`.
-    asm("" : "+r"(parts));
+    FAKE_VALUE(parts);
     return parts;
 }
 
@@ -1195,7 +1202,7 @@ static inline __attribute__((always_inline)) void PrintBattleCore(s32 index, con
     // sinking `sxtw` (intptr_t(index)) past `voice` / `isFirstCall` to the `PrintCore` call site.
     s64 idx = index;
     if (!HasWaitFrame) {
-        asm("" : "+r"(idx));
+        FAKE_VALUE(idx);
     }
     as::string voice(msg::pm2::g_Voice.c_str());
     f32 pan = s_VoicePan;

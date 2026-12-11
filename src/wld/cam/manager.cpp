@@ -706,3 +706,57 @@ static __attribute__((noinline)) f32 CalcSwingRate(f32 count, f32 frames) {
 
 }  // namespace cam
 }  // namespace wld
+
+namespace math {
+namespace bezier {
+
+// Out of line here as in main (after CalcSwingRate, in the camera manager's unit), so the
+// vtable store goes through the GOT.
+// 0x71003d0c5c
+EasingParam::EasingParam(const EasingParam& other) {
+    m_Values = nullptr;
+    m_CurveType = other.m_CurveType;
+    m_EasingType = other.m_EasingType;
+    m_Dimension = other.m_Dimension;
+    m_Storage = other.m_Storage;
+    m_Length = other.m_Length;
+    m_TimeRateEnabled = other.m_TimeRateEnabled;
+    m_TimeRate = other.m_TimeRate;
+    const void* values = other.m_Values;
+    if (values != nullptr) {
+        if (m_Storage == STORAGE_SCRIPT_ARRAY) {
+            m_Values = values;
+            static_cast<const CScriptArray*>(values)->AddRef();
+        } else if (m_Storage == STORAGE_VECTOR) {
+            switch (m_Dimension) {
+            case 1:
+                m_Values = new std::vector<f32>(*static_cast<const std::vector<f32>*>(values));
+                break;
+            case 2:
+                m_Values = new std::vector<math::Vec2>(*static_cast<const std::vector<math::Vec2>*>(values));
+                break;
+            case 3:
+                m_Values = new std::vector<math::Vec3>(*static_cast<const std::vector<math::Vec3>*>(values));
+                break;
+            default:
+                m_Values = nullptr;
+                m_Dimension = 0;
+                m_Storage = STORAGE_NONE;
+                break;
+            }
+        } else {
+            m_Values = nullptr;
+            m_Dimension = 0;
+            m_Storage = STORAGE_NONE;
+        }
+    } else {
+        m_Values = nullptr;
+        m_Dimension = 0;
+        m_Storage = STORAGE_NONE;
+    }
+    m_ExtParam = other.m_ExtParam;
+    m_HasExtParam = other.m_HasExtParam;
+}
+
+}  // namespace bezier
+}  // namespace math

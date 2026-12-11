@@ -119,12 +119,15 @@ s32 SignalTimingMain() {
             ac->m_Timer = 1003;
             return 1;
         case 1003:
+            // Waits for SignalTimingStop (state 1004).
+            return 1;
+        case 1004:
             ac->m_DispFlags |= 1;
             ac->m_SignalInWindow = false;
             ac->m_SignalEndWait = 30.0f;
-            ac->m_Timer = 1004;
+            ac->m_Timer = 1005;
             return 1;
-        case 1004:
+        case 1005:
             ac->m_SignalEndWait -= FrameStep();
             if (ac->m_SignalEndWait > 0.0f) {
                 return 1;
@@ -133,10 +136,10 @@ s32 SignalTimingMain() {
                 ui::UISignalTiming* disp = g_BattleWork->m_UIManager->getUI<ui::UISignalTiming>();
                 disp->m_Base->changeAnime("AC_Layout_Gauge_Out", 0, 0, 0.0f);
                 disp->m_State = ui::SIGNAL_TIMING_STATE_END;
-                ac->m_Timer = 1005;
+                ac->m_Timer = 1006;
             }
             return 1;
-        case 1005:
+        case 1006:
             ac->m_MainFunc = nullptr;
             ac->m_ResultFunc = nullptr;
             ac->m_DispFunc = nullptr;

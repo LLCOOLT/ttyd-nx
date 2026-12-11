@@ -106,8 +106,9 @@ void PeraShadowComponent::calc() {}
 // 0x71009eda10
 nn::util::Vector3fType PeraShadowComponent::clampLightDirection(f32 maxAngle, const nn::util::Vector3fType& direction,
                                                                 const nn::util::Vector3fType& reference) const {
+    nn::util::Vector3fType result = direction;
     if (m_Model == nullptr) {
-        return direction;
+        return result;
     }
     f32 lengthSquared;
     float32x4_t ref = nn::util::neon::VectorNormalize(&lengthSquared, vsetq_lane_f32(0.0f, vnegq_f32(reference._v), 1));
@@ -115,23 +116,21 @@ nn::util::Vector3fType PeraShadowComponent::clampLightDirection(f32 maxAngle, co
     // The angle between the two lines, whichever way they point.
     f32 cosine = vget_lane_f32(nn::util::neon::VectorDot(ref, dir), 0);
     f32 radians = std::acos(cosine);
-    f32 sign = cosine >= 0.0f ? -1.0f : 1.0f;
-    f32 angle = cosine >= 0.0f ? radians * RAD_TO_DEG : 180.0f - radians * RAD_TO_DEG;
-    if (angle <= maxAngle) {
-        return direction;
+    f32 sign = cosine < 0.0f ? 1.0f : -1.0f;
+    f32 angle = cosine < 0.0f ? 180.0f - radians * RAD_TO_DEG : radians * RAD_TO_DEG;
+    if (angle > maxAngle) {
+        // Turn about Y by the excess, toward the reference.
+        if (vgetq_lane_f32(nn::util::neon::VectorCross(ref, dir), 1) < 0.0f) {
+            sign = -sign;
+        }
+        f32 halfAngle = (angle - maxAngle) * DEG_TO_RAD * sign * 0.5f;
+        f32 s;
+        f32 c;
+        nn::util::SinCosEst(&s, &c, halfAngle);
+        float32x4_t axis = nn::util::neon::VectorNormalize(&lengthSquared, float32x4_t{0.0f, 1.0f, 0.0f, 0.0f});
+        float32x4_t rotation = vsetq_lane_f32(c, vmulq_n_f32(axis, s), 3);
+        result._v = nn::util::neon::VectorRotate(direction._v, rotation);
     }
-    // Turn about Y by the excess, toward the reference.
-    if (vgetq_lane_f32(nn::util::neon::VectorCross(ref, dir), 1) < 0.0f) {
-        sign = -sign;
-    }
-    f32 halfAngle = (angle - maxAngle) * DEG_TO_RAD * sign * 0.5f;
-    f32 s;
-    f32 c;
-    nn::util::SinCosEst(&s, &c, halfAngle);
-    float32x4_t axis = nn::util::neon::VectorNormalize(&lengthSquared, float32x4_t{0.0f, 1.0f, 0.0f, 0.0f});
-    float32x4_t rotation = vsetq_lane_f32(c, vmulq_n_f32(axis, s), 3);
-    nn::util::Vector3fType result;
-    result._v = nn::util::neon::VectorRotate(direction._v, rotation);
     return result;
 }
 

@@ -28,15 +28,6 @@ std::string IndexedName(const std::string& prefix, s32 index) {
     return prefix + std::to_string(index);
 }
 
-// How the object's own full-screen states are built: no blending, no stencil test.
-ScreenSpaceObj::InitArg MakeInitArg() {
-    ScreenSpaceObj::InitArg arg = {};
-    arg.m_Stencil.m_StencilReadMask = 0xff;
-    arg.m_Stencil.m_StencilWriteMask = 0xff;
-    arg.m_Stencil.m_StencilFunction = nn::gfx::ComparisonFunction_Equal;
-    return arg;
-}
-
 // Builds `state` for one render target, described by the default description changed by `setup`.
 template <class F>
 void InitializeBlendTarget(nn::gfx::BlendState* state, F&& setup) {
@@ -176,10 +167,11 @@ void TracingPaperObj::draw(CommandBuffer& buffer) {
     }
 }
 
-// Stays U: the layer buffers' set-up is not unrolled as in main and the frame differs.
+// Stays U: register allocation and the order of the buffers' set-up. InitArg(0) (blending mode 0,
+// the stencil settings' defaults) builds main's argument store by store.
 // 0x71009cef28
 TracingPaperObj::TracingPaperObj(Manager& manager)
-    : ScreenSpaceObj(manager, MakeInitArg()) {
+    : ScreenSpaceObj(manager, InitArg(0)) {
     element::Manager::InitArg arg;
     arg.m_Flag = false;
     arg.m_FrontFace = 0;

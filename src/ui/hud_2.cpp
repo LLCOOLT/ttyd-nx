@@ -127,6 +127,16 @@ WinPartyEntry g_WinPartyEntries[WIN_PARTY_ENTRY_COUNT] = {
 
 namespace {
 
+// The characters of a part name passed to ui::Layer::playPartAnim.
+// FAKE: FAKE_VALUE (docs/FAKES.md): the party menu's calls treat playPartAnim as opaque in main
+// (the temporary's flag and pointer are read again after the call); since playPartAnim is
+// imported at link time, the other HUD units know it only reads the name, as main's do.
+inline const char* OpaquePart(const std::string& part) {
+    const char* name = part.c_str();
+    FAKE_VALUE(name);
+    return name;
+}
+
 // The party menu's layout.
 inline Layer& PartyMenu() {
     return g_WinModel.m_Menus[WIN_MENU_PARTY];
@@ -188,7 +198,7 @@ void winPartyListMake(WinWork* wp) {
 // FAKE: weak keeps the call from winPartyInit and its unread argument (as winItemButtonsUpdate).
 __attribute__((weak)) void winPartySkillsReset(WinWork* wp) {
     for (s32 i = 0; i < WIN_PARTY_SKILL_COUNT; i++) {
-        PartyMenu().playPartAnim(("Lct_Skill" + std::to_string(i + 1)).c_str(), "Btn_Select_Skill_Default",
+        PartyMenu().playPartAnim(OpaquePart("Lct_Skill" + std::to_string(i + 1)), "Btn_Select_Skill_Default",
                                  0, false, false, false);
     }
 }
@@ -249,11 +259,11 @@ void winPartySkillCursor(WinWork* wp, s32 from, s32 to) {
         return;
     }
     if (from >= 0) {
-        PartyMenu().playPartAnim(("Lct_Skill" + std::to_string(from + 1)).c_str(),
+        PartyMenu().playPartAnim(OpaquePart("Lct_Skill" + std::to_string(from + 1)),
                                  "Btn_Select_Skill_Default", 0, false, false, false);
     }
     if (to >= 0) {
-        PartyMenu().playPartAnim(("Lct_Skill" + std::to_string(to + 1)).c_str(),
+        PartyMenu().playPartAnim(OpaquePart("Lct_Skill" + std::to_string(to + 1)),
                                  "Btn_Select_Skill_Select", 0, false, false, false);
     }
 }
@@ -598,7 +608,7 @@ s32 winPartyMain(WinWork* wp) {
         u32 trigger = wp->trigger;
         if (trigger & WIN_PAD_DECIDE) {
             wp->partyState = 2;
-            PartyMenu().playPartAnim(("Lct_Skill" + std::to_string(wp->partySkill + 1)).c_str(),
+            PartyMenu().playPartAnim(OpaquePart("Lct_Skill" + std::to_string(wp->partySkill + 1)),
                                      "Btn_Select_Skill_Push", 0, true, false, false);
             party_skill_guide_disp(wp->partyEntry, wp->partySkill);
             snd::se::Play("", "SE_SYS_Menu_Party_Window_Open", snd::Fade(0.0f), 0.0f, 1.0f);

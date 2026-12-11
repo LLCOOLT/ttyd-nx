@@ -295,7 +295,8 @@ public:
     bool isCommandEventEnd();                          // 0x71006b5584
     // What the confused `unit` does: the name of an event, or a weapon whose attack event it runs
     // (0x71006b5798; the name is a guess).
-    unit::UnitWork chooseConfuseAct(unit::BTLUNIT* unit);
+    // `withItems`: passed as true by GetAndRunConfuseActEvent, not read by the body (name invented).
+    unit::UnitWork chooseConfuseAct(unit::BTLUNIT* unit, bool withItems);
     // Closes the ring, the lists and the target names, and stops the menu's event (0x71006b5404).
     void endCommandInput();
     // The set-up of the battle, its first strike and its end (GameCube TTYD's _btlseqInit,

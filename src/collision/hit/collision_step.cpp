@@ -62,20 +62,20 @@ inline bool IsOwnerActive(const ObjRoot& obj) { return obj.m_Enabled && obj.m_Ac
 
 // Whether `a` reacts to `b` (as HitShapeObj and EntryHit test it).
 inline bool CanHit(const ShapeObj& a, const ShapeObj& b) {
-    bool groups = a.m_Owner == nullptr || b.m_Owner == nullptr || (b.m_Owner->m_Group & a.m_Owner->m_CollideMask) != 0;
+    bool groups = a.m_Owner == nullptr || b.m_Owner == nullptr || (a.m_Owner->m_CollideMask & b.m_Owner->m_Group) != 0;
     bool active = (a.m_Owner == nullptr || IsOwnerActive(*a.m_Owner)) && a.m_Enabled && a.m_Active &&
                   (b.m_Owner == nullptr || IsOwnerActive(*b.m_Owner)) && b.m_Enabled && b.m_Active;
-    return groups && (active & ((b.m_Group & a.m_CollideMask) != 0));
+    return groups && (active & ((a.m_CollideMask & b.m_Group) != 0));
 }
 
-// FIXME: ResultPair's two words at 0x10 hold the hit position the pair tests give.
+// ResultPair::m_Pos holds the hit position the pair tests give, as a math::Vec3's bytes.
 inline math::Vec3 PairPos(const collision::result::ResultPair& pair) {
     math::Vec3 pos;
-    std::memcpy(&pos, &pair.m_Word10, sizeof(pos));
+    std::memcpy(&pos, &pair.m_Pos, sizeof(pos));
     return pos;
 }
 inline void SetPairPos(collision::result::ResultPair& pair, const math::Vec3& pos) {
-    std::memcpy(&pair.m_Word10, &pos, sizeof(pos));
+    std::memcpy(&pair.m_Pos, &pos, sizeof(pos));
 }
 
 // The character is moved and reacts this frame: it neither follows its hit shape nor is moved by
@@ -572,13 +572,13 @@ void CollisionStep::checkShapes(u32 flags) {
                             pair.m_Self = self;
                             pair.m_Other = other;
                             SetPairPos(pair, pos);
-                            m_Results.push_back(std::move(pair));
+                            m_Results.push_back(pair);
                         } else {
                             result::ResultPair pair;
                             pair.m_Self = self;
                             pair.m_Other = other;
                             SetPairPos(pair, math::Vec3());
-                            m_Results.push_back(std::move(pair));
+                            m_Results.push_back(pair);
                         }
                     }
                 }
@@ -679,7 +679,7 @@ void CollisionStep::checkPair(ShapeObj* a, ShapeObj* b, u32 flags) {
     }
     pair.m_Self = a;
     pair.m_Other = b;
-    m_Results.push_back(std::move(pair));
+    m_Results.push_back(pair);
 }
 
 }  // namespace hit

@@ -43,7 +43,18 @@ bool IsAnimePlaying(Player* player) {
         return false;
     }
     gfx::AnimFrameCtrl* ctrl = anim->m_FrameCtrl;
-    return ctrl != nullptr && ctrl->m_Frame < ctrl->m_EndFrame;
+    return ctrl != nullptr && !(ctrl->m_Frame >= ctrl->m_EndFrame);
+}
+
+// Scales every emitter of `effect` by `scale` (eft::Effect::setScale with the three values in one
+// vector).
+static inline void SetEffectScale(eft::Effect* effect, const math::Vec3& scale) {
+    for (u32 i = 0; i < static_cast<u32>(effect->m_EmitterCount); i++) {
+        eft::Emitter* emitter = effect->getEmitter(i);
+        if (emitter != nullptr) {
+            emitter->m_Scale->set(scale);
+        }
+    }
 }
 
 // The hit shape part called `name`. FIXME: chr::HitShape is the collision::object::ObjRoot it
@@ -83,11 +94,6 @@ bool IsInWater(Player* player) {
     return !col::FindHitShape("BB_Water", pos, 0.0f).empty();
 }
 
-// The fade is passed by value: its temporary keeps a stack slot of its own.
-void StopVoice(snd::Voice* voice, snd::Fade fade) {
-    voice->Stop(fade, false);
-}
-
 // Ends the breath's sound and effect.
 void StopBreath(eft::Handle& effect, snd::Handle& se) {
     if (effect.isValid()) {
@@ -95,7 +101,7 @@ void StopBreath(eft::Handle& effect, snd::Handle& se) {
     }
     effect = eft::Handle();
     if (se.isValid()) {
-        StopVoice(se.Get<snd::Voice>(), snd::Fade(0));
+        se.Get<snd::Voice>()->Stop(snd::Fade(0), false);
     }
     se = snd::Handle();
 }
@@ -112,6 +118,8 @@ void KoopaBreath::enter(Player* player) {
 
 // The breath's steps: -1 and 0 the stance, 1 its start, 2 the fire while B is held, 3 its end;
 // then the stay (or the water's fall).
+// Stays U (40 bytes short): main keeps the voice volume 1.0f in d8 across the two playSE calls
+// (frame 0x110, d8/x28 saved) and indexes s_BreathScale with sxtw.
 // 0x71008efc04
 void KoopaBreath::update(Player* player) {
     if (player->m_StatusFlags & (chr::STATUS_JUMP | chr::STATUS_FALL)) {
@@ -120,8 +128,8 @@ void KoopaBreath::update(Player* player) {
             player->m_SystemCtrl->riseSpeed <= 0.0f) {
             player->m_StatusFlags =
                 (player->m_StatusFlags & ~(chr::STATUS_JUMP | chr::STATUS_FALL)) | chr::STATUS_FALL;
+            player->m_HitObj->m_Rising = false;
             chr::HitObj* hit = player->m_HitObj;
-            hit->m_Rising = false;
             hit->m_Airborne = true;
             hit->isResolved = false;
             for (math::Vec3& push : hit->pushes) {
@@ -130,14 +138,10 @@ void KoopaBreath::update(Player* player) {
             hit->pushCount = 0;
         }
     }
-    bool ground = (player->m_StatusFlags & chr::STATUS_GROUND) != 0;
     switch (m_Step) {
     case -1:
-        if (ground) {
-            player->changeAnime("炎を吐く構え", 0.0f, 0, false, false);
-        } else {
-            player->changeAnime("泳ぎブレス1(構え)", 0.0f, 0, false, false);
-        }
+        player->changeAnime((player->m_StatusFlags & chr::STATUS_GROUND) ? "炎を吐く構え" : "泳ぎブレス1(構え)", 0.0f, 0,
+                            false, false);
         m_Step = 0;
         // fall through
     case 0:
@@ -165,7 +169,8 @@ void KoopaBreath::update(Player* player) {
         m_Step = 2;
         EnableBreathHit(player, true);
         math::Vec3 pos = math::Vec3::Zero();
-        gfx::models::DefaultObj* obj = player->m_ModelLoads.m_Model->getObj();
+        base::Model* model = player->m_ModelLoads.m_Model.get();
+        gfx::models::DefaultObj* obj = model->m_Objs.empty() ? nullptr : model->m_Objs[model->m_CurrentObj]->obj;
         gfx::lct::Locator* locator = FindLocator(player, "Lct_Ef_Fire");
         if (locator != nullptr) {
             obj->calcLocators();
@@ -174,11 +179,11 @@ void KoopaBreath::update(Player* player) {
         m_Effect = player->entryEffect("Eff_chKPA_FLD_Breath_Fire", pos);
         f32 scale = 1.0f;
         if (player->m_Koopa2D) {
-            u32 level = player->getKoopa2DLevel();
-            scale = level < 4 ? s_BreathScale[level] : 1.0f;
+            s32 level = player->getKoopa2DLevel();
+            scale = level >= 0 && level < 4 ? s_BreathScale[level] : 1.0f;
         }
         eft::Effect* effect = m_Effect.m_Effect;
-        effect->setScale(scale, scale, 1.0f);
+        SetEffectScale(effect, math::Vec3(scale, scale, 1.0f));
         effect = m_Effect.m_Effect;
         effect->m_PauseFlags = 0;
         for (s32 i = 0; i < eft::Effect::EMITTER_MAX; i++) {
@@ -187,28 +192,24 @@ void KoopaBreath::update(Player* player) {
             }
         }
         const char* se = "SE_KPA_Fire_lp";
-        if (!player->m_Koopa2D) {
+        switch (player->m_Koopa2D ? player->getKoopa2DLevel() : 1) {
+        case 0:
+            player->playSE("V_KPA_Fire_Small", 1.0f, 0.0f);
+            se = "SE_KPA_Fire_Small_lp";
+            break;
+        case 1:
             player->playSE("V_KPA_Fire", 1.0f, 0.0f);
-        } else {
-            switch (player->getKoopa2DLevel()) {
-            case 0:
-                player->playSE("V_KPA_Fire_Small", 1.0f, 0.0f);
-                se = "SE_KPA_Fire_Small_lp";
-                break;
-            case 1:
-                player->playSE("V_KPA_Fire", 1.0f, 0.0f);
-                break;
-            case 2:
-                player->playSE("V_KPA_Fire_Large1", 1.0f, 0.0f);
-                se = "SE_KPA_Fire_Large1_lp";
-                break;
-            case 3:
-                player->playSE("V_KPA_Fire_Large2", 1.0f, 0.0f);
-                se = "SE_KPA_Fire_Large2_lp";
-                break;
-            default:
-                return;
-            }
+            break;
+        case 2:
+            player->playSE("V_KPA_Fire_Large1", 1.0f, 0.0f);
+            se = "SE_KPA_Fire_Large1_lp";
+            break;
+        case 3:
+            player->playSE("V_KPA_Fire_Large2", 1.0f, 0.0f);
+            se = "SE_KPA_Fire_Large2_lp";
+            break;
+        default:
+            return;
         }
         m_Se = player->playSE(se, 1.0f, 0.0f);
         return;
@@ -217,11 +218,8 @@ void KoopaBreath::update(Player* player) {
         m_Time += (f32)(nn::os::ConvertToTimeSpan(sys::time::g_TimeManager->m_Timers[1].m_DeltaTicks)
                             .m_NanoSeconds /
                         1000000);
-        if (ground) {
-            player->changeAnime("炎を吐く静止", 0.0f, 0, false, false);
-        } else {
-            player->changeAnime("泳ぎブレス1(ループ)", 0.0f, 0, false, false);
-        }
+        player->changeAnime((player->m_StatusFlags & chr::STATUS_GROUND) ? "炎を吐く静止" : "泳ぎブレス1(ループ)", 0.0f, 0,
+                            false, false);
         if (hid::g_Manager->m_PadHold & hid::PAD_B) {
             return;
         }
@@ -327,7 +325,7 @@ void KoopaBreath::reset(Player* player) {
     }
     m_Effect = eft::Handle();
     if (m_Se.isValid()) {
-        StopVoice(m_Se.Get<snd::Voice>(), snd::Fade(0));
+        m_Se.Get<snd::Voice>()->Stop(snd::Fade(0), false);
     }
     m_Se = snd::Handle();
     const char* anime;

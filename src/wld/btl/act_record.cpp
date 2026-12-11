@@ -28,13 +28,13 @@ const u32 RULE_PARAM_NONE = 0xff;
 __attribute__((always_inline)) inline u32 MarioActions(BattleWork* wp) {
     return wp->m_MarioJumpMoves + wp->m_MarioHammerMoves + wp->m_MarioSpecialAttacks +
            wp->m_MarioSpecialSupports + wp->m_MarioAtItemUseCount + wp->m_MarioSpItemUseCount +
-           wp->m_MarioPartyChanges + wp->m_MarioCharges + wp->m_MarioSuperCharges + wp->m_MarioEscapes;
+           wp->m_MarioPartyChanges + wp->m_MarioCharges + wp->m_MarioSuperCharges + wp->m_Escapes[0];
 }
 
 __attribute__((always_inline)) inline u32 PartyActions(BattleWork* wp) {
     return wp->m_PartyAttackMoves + wp->m_PartySupportMoves + wp->m_PartyAtItemUseCount +
            wp->m_PartySpItemUseCount + wp->m_PartyPartyChanges + wp->m_PartyCharges +
-           wp->m_PartySuperCharges + wp->m_PartyEscapes;
+           wp->m_PartySuperCharges + wp->m_Escapes[1];
 }
 
 __attribute__((always_inline)) inline void CheckWaitRule(BattleWork* wp, FieldBattleInfo* rec, u32 count) {
@@ -73,30 +73,44 @@ inline void CheckUse(FieldBattleInfo* rec, u32 count) {
 }  // namespace
 
 // Judges the turn conditions at the start of a turn: the party must not have acted before turn
-// m_RuleParam2, and must have by turn m_RuleParam.
+// m_RuleParam2, and must have by turn m_RuleParam. The action and the attack conditions each judge
+// once after picking their count (main has one copy of the judgement per group); the party's
+// actions are added one by one after Mario's, which keeps main's single add chain.
 // 0x710046e170
 void BtlActRec_JudgeTurnRuleKeep() {
     BattleWork* wp = g_BattleWork;
     FieldBattleInfo* rec = wp->m_FieldBattleInfo;
     switch (rec->m_ArenaMatch) {
     case RULE_WAIT_MARIO_ACT:
-        CheckWaitRule(wp, rec, MarioActions(wp));
-        break;
     case RULE_WAIT_PARTY_ACT:
-        CheckWaitRule(wp, rec, PartyActions(wp));
+    case RULE_WAIT_ALL_ACT: {
+        u32 count;
+        if (rec->m_ArenaMatch == RULE_WAIT_MARIO_ACT) {
+            count = MarioActions(wp);
+        } else if (rec->m_ArenaMatch == RULE_WAIT_PARTY_ACT) {
+            count = PartyActions(wp);
+        } else {
+            count = MarioActions(wp) + wp->m_PartyAttackMoves + wp->m_PartySupportMoves +
+                    wp->m_PartyAtItemUseCount + wp->m_PartySpItemUseCount + wp->m_PartyPartyChanges +
+                    wp->m_PartyCharges + wp->m_PartySuperCharges + wp->m_Escapes[1];
+        }
+        CheckWaitRule(wp, rec, count);
         break;
-    case RULE_WAIT_ALL_ACT:
-        CheckWaitRule(wp, rec, MarioActions(wp) + PartyActions(wp));
-        break;
+    }
     case RULE_WAIT_MARIO_ATTACK:
-        CheckWaitRule(wp, rec, wp->m_MarioFireDamageCount);
-        break;
     case RULE_WAIT_PARTY_ATTACK:
-        CheckWaitRule(wp, rec, wp->m_PartyFireDamageCount);
+    case RULE_WAIT_ALL_ATTACK: {
+        u32 count;
+        if (rec->m_ArenaMatch == RULE_WAIT_MARIO_ATTACK) {
+            count = wp->m_MarioFireDamageCount;
+        } else if (rec->m_ArenaMatch == RULE_WAIT_PARTY_ATTACK) {
+            count = wp->m_PartyFireDamageCount;
+        } else {
+            count = wp->m_MarioFireDamageCount + wp->m_PartyFireDamageCount;
+        }
+        CheckWaitRule(wp, rec, count);
         break;
-    case RULE_WAIT_ALL_ATTACK:
-        CheckWaitRule(wp, rec, wp->m_MarioFireDamageCount + wp->m_PartyFireDamageCount);
-        break;
+    }
     }
 }
 
@@ -320,7 +334,9 @@ void BtlActRec_JudgeRuleKeep() {
             count = PartyActions(wp);
             break;
         case RULE_WAIT_ALL_ACT:
-            count = MarioActions(wp) + PartyActions(wp);
+            count = MarioActions(wp) + wp->m_PartyAttackMoves + wp->m_PartySupportMoves +
+                    wp->m_PartyAtItemUseCount + wp->m_PartySpItemUseCount + wp->m_PartyPartyChanges +
+                    wp->m_PartyCharges + wp->m_PartySuperCharges + wp->m_Escapes[1];
             break;
         case RULE_WAIT_MARIO_ATTACK:
             count = wp->m_MarioFireDamageCount;
@@ -338,14 +354,14 @@ void BtlActRec_JudgeRuleKeep() {
     case 66: {
         u32 count = wp->m_MarioHammerMoves + wp->m_MarioSpecialAttacks + wp->m_MarioSpecialSupports +
                     wp->m_MarioAtItemUseCount + wp->m_MarioSpItemUseCount + wp->m_MarioPartyChanges +
-                    wp->m_MarioCharges + wp->m_MarioSuperCharges + wp->m_MarioAppeals + wp->m_MarioEscapes;
+                    wp->m_MarioCharges + wp->m_MarioSuperCharges + wp->m_MarioAppeals + wp->m_Escapes[0];
         rec->m_RuleKeepResult = count == 0 ? RULE_KEEP_KEPT : RULE_KEEP_BROKEN;
         break;
     }
     case 67: {
         u32 count = wp->m_MarioJumpMoves + wp->m_MarioSpecialAttacks + wp->m_MarioSpecialSupports +
                     wp->m_MarioAtItemUseCount + wp->m_MarioSpItemUseCount + wp->m_MarioPartyChanges +
-                    wp->m_MarioCharges + wp->m_MarioSuperCharges + wp->m_MarioAppeals + wp->m_MarioEscapes;
+                    wp->m_MarioCharges + wp->m_MarioSuperCharges + wp->m_MarioAppeals + wp->m_Escapes[0];
         rec->m_RuleKeepResult = count == 0 ? RULE_KEEP_KEPT : RULE_KEEP_BROKEN;
         break;
     }

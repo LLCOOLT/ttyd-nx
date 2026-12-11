@@ -15,8 +15,8 @@ void HighShelf::Calc() {
         alpha = sin / (2.0f * m_Q);
     }
     f32 beta = 2.0f * std::sqrt(amplitude) * alpha;
-    f32 am1 = amplitude - 1.0f;
     f32 ap1 = amplitude + 1.0f;
+    f32 am1 = amplitude - 1.0f;
     f32 b0 = amplitude * (ap1 + am1 * cos + beta);
     f32 b1 = -2.0f * amplitude * (am1 + ap1 * cos);
     f32 b2 = amplitude * (ap1 + am1 * cos - beta);

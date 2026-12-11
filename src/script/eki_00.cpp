@@ -221,10 +221,10 @@ void updateMoamoa();
 void PlayFlyOffSe(math::Vec3 pos);
 
 // Starts the jump of `part` (shown by `npc`) to (x, y, z) at `speed` with `gravity`; with
-// `toGround` the landing is moved onto the map below it. `nextState` follows the landing
-// (0x7100a73770).
+// `toGround` (an int flag: main tests it with cbz, not a bool's tbz) the landing is moved onto
+// the map below it. `nextState` follows the landing (0x7100a73770).
 void StartJump(f32 x, f32 y, f32 z, f32 speed, f32 gravity, wld::fld::nannpc::MassNpc* npc, MoamoaPart* part,
-               s32 nextState, bool toGround);
+               s32 nextState, s32 toGround);
 
 // The index of the motion `anime` of `chr` in the crowd's motion table, or -1.
 inline s32 FindAnime(const Moamoa* moamoa, const char* chr, const char* anime) {
@@ -262,7 +262,7 @@ void PlayFlyOffSe(math::Vec3 pos) {
 
 // 0x7100a73770
 inline void StartJump(f32 x, f32 y, f32 z, f32 speed, f32 gravity, wld::fld::nannpc::MassNpc* npc, MoamoaPart* part,
-               s32 nextState, bool toGround) {
+               s32 nextState, s32 toGround) {
     wld::fld::g_Manager->m_GmapManager->getGmap();
     if (toGround) {
         math::Vec3 up = math::Vec3::Zero() + math::Vec3(0.0f, 1.0f, 0.0f);
@@ -308,18 +308,23 @@ inline void StartJump(f32 x, f32 y, f32 z, f32 speed, f32 gravity, wld::fld::nan
 // frame).
 // 0x7100a6ece0
 static void MoamoaKouraHitCheck() {
+    const math::Vec3& shellPos = wld::fld::party::g_Manager->m_Following->m_Position;
+    math::Vec3 shell = shellPos;
     eki_00::Moamoa* moamoa = eki_00::g_Moamoa;
-    const math::Vec3& shell = wld::fld::party::g_Manager->m_Following->m_Position;
     moamoa->m_HitCount = 0;
     if (moamoa->m_PartNum <= 0) {
         return;
     }
     eki_00::MoamoaPart* part = moamoa->m_Parts;
-    wld::fld::nannpc::MassNpc* npc = wld::fld::nannpc::GetMassWork().table;
-    for (s32 i = 0; i < moamoa->m_PartNum; i++, part++, npc++) {
+    wld::fld::nannpc::MassNpc* npc = wld::fld::nannpc::GetMassWork().table.get();
+    for (s32 i = 0; i < moamoa->m_PartNum; i++, npc++, part++) {
+        if (moamoa->m_HitCount >= 5) {
+            break;
+        }
         if ((moamoa->m_Flags & (MOAMOAWORK_FLAG_Active | MOAMOAWORK_FLAG_NoHitCheck)) == MOAMOAWORK_FLAG_Active &&
             (part->m_Flags & eki_00::PART_FLAG_NO_HIT) == 0) {
-            f32 distance = math::Vec3Static::Distance(shell, npc->pos);
+            f32 distance = math::Vec3Static::Distance(
+                shell, math::Vec3(npc->pos.get_x(), npc->pos.get_y(), npc->pos.get_z()));
             if (std::isnan(distance)) {
                 distance = 0.0f;
             }
@@ -335,13 +340,13 @@ static void MoamoaKouraHitCheck() {
                     anime = "N_DamageA1";
                 } else {
                     u8 kind = part->m_Kind;
+                    const char* kindAnime = kind > 1 ? eki_00::s_KindAnimes[kind].anime : "N_DamageA1";
                     chr = eki_00::s_KindAnimes[kind].chr;
-                    anime = kind == eki_00::KIND_WAIT_B ? "N_WaitB1"
-                                                         : (kind > 1 ? eki_00::s_KindAnimes[kind].anime : "N_DamageA1");
+                    anime = kind == eki_00::KIND_WAIT_B ? "N_WaitB1" : kindAnime;
                 }
-                for (s32 j = 0; j < moamoa->m_AnimeNum; j++) {
-                    if (std::strcmp(moamoa->m_Animes[j].chr, chr) == 0 &&
-                        std::strcmp(moamoa->m_Animes[j].anime, anime) == 0) {
+                auto* entry = moamoa->m_Animes;
+                for (s32 j = 0; j < moamoa->m_AnimeNum; j++, entry++) {
+                    if (std::strcmp(entry->chr, chr) == 0 && std::strcmp(entry->anime, anime) == 0) {
                         if (part->m_Anime != j) {
                             part->m_Anime = j;
                             part->m_AnimeChanged = true;
@@ -352,12 +357,9 @@ static void MoamoaKouraHitCheck() {
                 }
             }
         }
-        if (moamoa->m_HitCount >= 5) {
-            break;
-        }
     }
     if (moamoa->m_HitCount > 0) {
-        eki_00::PlayFlyOffSe(shell);
+        eki_00::PlayFlyOffSe(shellPos);
     }
 }
 
@@ -445,7 +447,7 @@ void eki_00::initMoamoa() {
         return;
     }
     MoamoaPart* part = moamoa2->m_Parts;
-    wld::fld::nannpc::MassNpc* npc = wld::fld::nannpc::GetMassWork().table;
+    wld::fld::nannpc::MassNpc* npc = wld::fld::nannpc::GetMassWork().table.get();
     i = 0;
     do {
         part->m_Flags = 0;
@@ -782,7 +784,7 @@ void eki_00::updateMoamoa() {
 
     math::Vec3 marioPos = mario->m_Position;
     MoamoaPart* part = moamoa->m_Parts;
-    wld::fld::nannpc::MassNpc* npc = wld::fld::nannpc::GetMassWork().table;
+    wld::fld::nannpc::MassNpc* npc = wld::fld::nannpc::GetMassWork().table.get();
     moamoa->m_HitCount = 0;
     // Whether a part pushes Mario this frame.
     bool touching = false;
@@ -1142,7 +1144,7 @@ void eki_00::updateMoamoa() {
         moamoa = g_Moamoa;
         if (moamoa->m_PartNum > 0) {
             MoamoaPart* part = moamoa->m_Parts;
-            wld::fld::nannpc::MassNpc* npc = wld::fld::nannpc::GetMassWork().table;
+            wld::fld::nannpc::MassNpc* npc = wld::fld::nannpc::GetMassWork().table.get();
             for (s32 i = 0; i < moamoa->m_PartNum; i++, part++, npc++) {
                 if (!part->m_AnimeChanged) {
                     continue;

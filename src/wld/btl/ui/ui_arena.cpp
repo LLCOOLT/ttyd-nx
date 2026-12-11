@@ -98,13 +98,13 @@ inline s32 CheckWaitTurn(BattleWork* wp, FieldBattleInfo* rec, s32 n) {
 inline s32 MarioActions(BattleWork* wp) {
     return wp->m_MarioJumpMoves + wp->m_MarioHammerMoves + wp->m_MarioSpecialAttacks +
            wp->m_MarioSpecialSupports + wp->m_MarioAtItemUseCount + wp->m_MarioSpItemUseCount +
-           wp->m_MarioPartyChanges + wp->m_MarioCharges + wp->m_MarioSuperCharges + wp->m_MarioEscapes;
+           wp->m_MarioPartyChanges + wp->m_MarioCharges + wp->m_MarioSuperCharges + wp->m_Escapes[0];
 }
 
 inline s32 PartyActions(BattleWork* wp) {
     return wp->m_PartyAttackMoves + wp->m_PartySupportMoves + wp->m_PartyAtItemUseCount +
            wp->m_PartySpItemUseCount + wp->m_PartyPartyChanges + wp->m_PartyCharges +
-           wp->m_PartySuperCharges + wp->m_PartyEscapes;
+           wp->m_PartySuperCharges + wp->m_Escapes[1];
 }
 
 // Mario's actions other than his jumps (pass the hammer's `moves`) or his hammer (pass the
@@ -112,7 +112,7 @@ inline s32 PartyActions(BattleWork* wp) {
 inline s32 MarioOtherActions(BattleWork* wp, u32 moves) {
     return wp->m_MarioSpecialAttacks + moves + wp->m_MarioSpecialSupports + wp->m_MarioAtItemUseCount +
            wp->m_MarioSpItemUseCount + wp->m_MarioPartyChanges + wp->m_MarioCharges +
-           wp->m_MarioSuperCharges + wp->m_MarioAppeals + wp->m_MarioEscapes;
+           wp->m_MarioSuperCharges + wp->m_MarioAppeals + wp->m_Escapes[0];
 }
 
 // How the match's condition stands from the action record so far (BtlActRec_JudgeRuleKeep's

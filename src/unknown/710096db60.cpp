@@ -1,6 +1,7 @@
 // The HUD's icon lookup and the cores of the msg::pm2 natives: opening a message, adding text to
 // an open one (0x710096db60-0x71009702a0).
 
+#include "fake.h"
 #include <cstring>
 #include <string>
 
@@ -26,8 +27,9 @@
 
 // The icon archives: the 2D icons (0x7102604830; the battle UI reads it as g_BattleIconFile) and
 // the 3D ones, whose textures are named with "_3d" after the icon (0x7102604838). Names invented.
-extern fs::BntxFile* g_BattleIconFile;
-extern fs::BntxFile* g_Icon3dFile;
+// Hidden: main reaches both directly from here (defined in this unit), the other units through the GOT.
+extern __attribute__((visibility("hidden"))) fs::BntxFile* g_BattleIconFile;
+extern __attribute__((visibility("hidden"))) fs::BntxFile* g_Icon3dFile;
 
 // The help text, as UTF-8 (0x7102604890).
 extern __attribute__((visibility("hidden"))) char g_HelpText[0xa00];
@@ -328,11 +330,11 @@ __attribute__((noinline)) s32 PrintCore(bool first, s32* result, s32* state, u32
 }
 
 // 0x710096fb90
-s32 AddCore(bool first, s32* window, s32 reserved, const char* label) {
+s32 AddCore(bool first, s32* window, bool raw, const char* label) {
     if (first) {
         WindowParam param;
         param.label = label;
-        if (reserved == 0) {
+        if (!raw) {
             if (label == nullptr) {
                 g_HelpText[0] = '\0';
             } else {
@@ -351,22 +353,26 @@ s32 AddCore(bool first, s32* window, s32 reserved, const char* label) {
 }
 
 // 0x71009700a0
-s32 AddInsertCore(bool first, s32* window, s32 reserved, const char* label, const WindowParam* param) {
+s32 AddInsertCore(bool first, s32* window, bool raw, const char* label, const WindowParam* param) {
+    u16 text[0x400];
     if (first) {
-        if (reserved == 0) {
+        if (!raw) {
             if (label == nullptr) {
                 g_HelpText[0] = '\0';
             } else {
-                u16 text[0x400];
                 msg::g_Manager->copyLabelText(text, sizeof(text), label, false, false, false);
                 nn::util::ConvertStringUtf16NativeToUtf8(g_HelpText, sizeof(g_HelpText), text);
             }
+            // FAKE: empty barrier keeps the `label = g_HelpText` join block (main forms the address there).
+            FAKE_BARRIER();
             label = g_HelpText;
         }
+        s32 index = *window;
         WindowParam copy = *param;
-        ui::hud::AddMessage(label, *window, &copy);
+        ui::hud::AddMessage(label, index, &copy);
     }
-    return (~ui::hud::g_MessageWindowManager->m_Windows[*window].m_Flags) & ui::hud::MessageWindow::FLAG_BUSY;
+    s32 current = *window;
+    return (~ui::hud::g_MessageWindowManager->m_Windows[current].m_Flags) & ui::hud::MessageWindow::FLAG_BUSY;
 }
 
 }  // namespace pm2

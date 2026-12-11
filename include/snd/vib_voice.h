@@ -105,8 +105,8 @@ public:
     void ReleaseIfStopped() override;
     void UpdateParam(f32 frames) override;
     f32 GetDistance() const override;
-    void StopFrom(const Fade& fade, Actor* actor, bool force) override;
-    void Stop(const Fade& fade, bool force) override;
+    void StopFrom(Fade fade, Actor* actor, bool force) override;
+    void Stop(Fade fade, bool force) override;
     void KillFrom(Actor* actor) override;
     void Kill() override;
     void MuteFrom(f32 fade, Actor* actor) override;

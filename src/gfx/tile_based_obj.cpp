@@ -939,16 +939,25 @@ void TileBasedObj::exchangeParams(ParamArchive& archive) {
     }
 
     // The dark flame comes from the start-up data, read through an archive of its own.
-    scene::StartupData::PropertyRef ref = scene::g_StartupData->getProperty(7, "dark_flame", 10, true);
-    ParamArchive flame;
-    flame.m_Property = nullptr;
-    flame.m_Table = nullptr;
-    flame.m_IsReading = false;
-    if (ref.m_Property != nullptr) {
-        flame.m_Property = ref.m_Property;
-        flame.m_IsReading = true;
-    }
-    if (ref.m_Property == nullptr) {
+    struct {
+        s32 kind;
+        StartupParamArchive archive;
+        fs::ArchiveProperties::Property* property;
+        std::string name;
+    } scope = {scene::StartupData::KIND_OTHER, {}, nullptr, std::string()};
+    StartupParamArchive& flame = scope.archive;
+    // The look-up in a lambda of its own: main keeps its result above the scope on the stack.
+    [&] {
+        scene::StartupData::PropertyRef ref = scene::g_StartupData->getProperty(scope.kind, "dark_flame", 10, true);
+        scope.property = ref.m_Property;
+        scope.name = ref.m_Name;
+        if (scope.property != nullptr) {
+            flame.m_Property = scope.property;
+            flame.m_Table = nullptr;
+            flame.m_IsReading = true;
+        }
+    }();
+    if (scope.property == nullptr) {
         return;
     }
     flame.exchange("H", &m_DarkFlameHSV[0], m_DarkFlameHSV[0]);

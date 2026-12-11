@@ -20,6 +20,15 @@
 #include "wld/gfx_obj.h"
 #include "wld/manager.h"
 
+namespace wld {
+namespace btl {
+namespace unit {
+// Defined in src/wld/btl/unit/btlunit.cpp (inlined at the link).
+void RunUnitOwnEvent(BTLUNIT* unit, const char* event, const char* func);
+}  // namespace unit
+}  // namespace btl
+}  // namespace wld
+
 using namespace wld::btl;
 using namespace wld::btl::unit;
 using namespace wld::btl::unit::party;
@@ -53,7 +62,8 @@ static void _dictionary(s32 targetId, s32 targetPartsId) {
 // the hustle status for its next turn.
 // 0x71007eef20
 static void _set_hustle(s32 unit_id) {
-    BTLUNIT* unit = g_BattleWork->getUnit(BattleTransID(as::Context::current(), unit_id));
+    s32 id = BattleTransID(as::Context::current(), unit_id);
+    BTLUNIT* unit = g_BattleWork->getUnit(id);
     if (unit != nullptr) {
         if (unit->m_MoveCount <= 0) {
             unit->m_MultiItemState = 0;
@@ -61,10 +71,7 @@ static void _set_hustle(s32 unit_id) {
             unit->m_MoveColorLvTarget = 255.0f;
             if (unit->m_ThisTurnMaxMoveCount <= 0) {
                 unit->m_ThisTurnMaxMoveCount = 1;
-                s32 turn;
-                s32 power;
-                unit->getStatus(STATUS_SLOW, &turn, &power);
-                if (turn != 0) {
+                if (unit->checkStatus(STATUS_SLOW)) {
                     unit->m_Token |= UNITTOKEN_HASTLE_ACT;
                 }
             }
@@ -131,9 +138,7 @@ static void _bomzou_explosion(s32 bomzou_id) {
     s32 index = BattleTransID(as::Context::current(), bomzou_id);
     BTLUNIT* unit = g_BattleWork->getUnit(index);
     if (unit != nullptr) {
-        as::ContextHandle handle = RunUnitEvent(unit->m_ScriptRes, unit->m_UnitData->m_ScriptName, unit->m_Id,
-                                                "bomzou_fake_explosion", "fake_explosition_evt", 0);
-        handle.get()->m_BattleUnitId = unit->m_Id;
+        RunUnitOwnEvent(unit, "bomzou_fake_explosion", "fake_explosition_evt");
     }
     as::Context::current()->done();
 }

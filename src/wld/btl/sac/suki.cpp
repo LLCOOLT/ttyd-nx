@@ -156,7 +156,7 @@ static void main_star(ACWork* ac) {
     case 6:
         ac->m_SukiStarStoneTimer = std::min(ac->m_SukiStarStoneTimer + pouch::g_PouchData->fieldTimeStep, 40.0f);
         ac->m_SukiStarStoneRot.set_y(
-            IntplValue(0.0f, 360.0f, 0, static_cast<s32>(ac->m_SukiStarStoneTimer), 40, false));
+            IntplValue(0.0f, 1440.0f, 0, static_cast<s32>(ac->m_SukiStarStoneTimer), 40, false));
         if (static_cast<s32>(ac->m_SukiStarStoneTimer) >= 40) {
             ac->m_SukiStarStoneStep = 7;
             ac->m_SukiStarStoneTimer = 0.0f;
@@ -394,7 +394,7 @@ s32 MainSuki(bool first, s32 arg) {
             ui::UISuki* ui = g_BattleWork->m_UIManager->getUI<ui::UISuki>();
             ui->hide();
             ui->m_State = ui::SUKI_STATE_END;
-            if (ui->isShow()) {
+            if (ui->isDeleteRequested()) {
                 ui->release();
             }
         }

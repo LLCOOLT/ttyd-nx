@@ -15,6 +15,9 @@ public:
     void save();
     // Deletes "save:/cf.bin" and puts the settings back to their defaults (0x710095a158).
     void remove();
+    // Posts load(path) to the save thread (inlined into A_Boot's constructor, its only caller;
+    // the bound task's vtable lives in this unit).
+    void requestLoad(const char* path);
 };
 
 }  // namespace data

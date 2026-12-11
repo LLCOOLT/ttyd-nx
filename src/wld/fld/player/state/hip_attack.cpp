@@ -217,7 +217,7 @@ void HipAttack::update(Player* player) {
     }
     if (m_Step == 1) {
         // A fall far below the map for three seconds puts the player back.
-        m_WaitTime += sys::time::g_TimeManager->m_Timers[1].m_Rate;
+        m_WaitTime += sys::time::g_TimeManager->m_Timers[2].m_Rate;
         f32 y = player->m_Position.get_y();
         // The lowest height of the map: the bottom of the collision scene's mesh.
         f32 bottom = std::shared_ptr<collision::hit::CheckCTree>(g_CollisionScene->m_Scene->m_Tree)
@@ -268,16 +268,20 @@ void HipAttack::postCollision(Player* player) {
         u32 material = static_cast<u32>(player->m_HitFootMaterials[0]) - 11;
         bool ice = material < 57 && ((0x100000000008001ull >> material) & 1) != 0;
         collision::dbg::DebugFlag& flags = collision::dbg::g_DebugFlag;
-        if (!player->m_NoLandSlide && (ice | flags.m_SlideAlways) && !flags.m_NoSlide) {
+        bool slide = ice || flags.m_SlideAlways;
+        bool keep = slide && !flags.m_NoSlide;
+        if (!player->m_NoLandSlide && keep) {
             math::Vec3 move;
             if (player->m_MoveHistory.empty()) {
-                move = math::Vec3::Zero();
+                move._v = math::Vec3Static::Zero()._v;
             } else {
-                math::Vec3 sum = math::Vec3::Zero();
-                for (const math::Vec3& step : player->m_MoveHistory) {
-                    sum = sum + step;
+                auto it = player->m_MoveHistory.begin();
+                auto end = player->m_MoveHistory.end();
+                move._v = math::Vec3Static::Zero()._v;
+                for (; it != end; ++it) {
+                    move = move + *it;
                 }
-                move = sum * (1.0f / static_cast<f32>(player->m_MoveHistory.size()));
+                move._v = (move / static_cast<f32>(player->m_MoveHistory.size()))._v;
             }
             f32 speed = move.Length();
             f32 scale = 0.1f;

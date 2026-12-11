@@ -177,8 +177,12 @@ void Mobj::setModelFadeModeToOriginalOpacity() {
     if (obj == nullptr) {
         return;
     }
-    // The fade component (component id 6) is made the first time.
-    obj->getComponent<gfx::ModelFadeComponent>();
+    // The fade component (component id 6) is made the first time, bound to the model looked up
+    // again (main keeps that lookup's empty-list test; ours drops it).
+    auto it = obj->m_Components.find(gfx::ModelFadeComponent::KIND);
+    if (it == obj->m_Components.end() || it->second == nullptr) {
+        obj->addComponent<gfx::ModelFadeComponent>()->attach(GetObj(this));
+    }
     GetObj(this)->m_FadeMode = 4;
 }
 

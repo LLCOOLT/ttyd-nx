@@ -20,9 +20,13 @@ f32 Quat::Dot(const Quat& q) const { return vget_lane_f32(nn::util::neon::Vector
 
 // 0x7100284b8c
 void Quat::ToEulerianAngle(f32& yaw, f32& pitch, f32& roll) const {
-    f64 ysqr = get_y() * get_y();
-    f64 t0 = 2.0 * (get_w() * get_x() + get_y() * get_z());
-    f64 t1 = 1.0 - 2.0 * (get_x() * get_x() + ysqr);
+    // FAKE (docs/FAKES.md): the assume (x is not NaN) sits between the first vector load and its lane
+    // extracts, so VectorCombine keeps main's ldr q + lane moves for the first block only.
+    float32x4_t q = _v;
+    FAKE_KEEP_VECTOR(q);
+    f64 ysqr = q[1] * q[1];
+    f64 t0 = 2.0 * (q[3] * q[0] + q[1] * q[2]);
+    f64 t1 = 1.0 - 2.0 * (q[0] * q[0] + ysqr);
     roll = std::atan2(t0, t1);
     f64 t2 = 2.0 * (get_w() * get_y() - get_z() * get_x());
     t2 = t2 > 1.0 ? 1.0 : t2;

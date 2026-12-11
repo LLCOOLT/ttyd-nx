@@ -466,11 +466,11 @@ public:
             TextureViewInfo viewInfo = {};
             viewInfo.SetDefault();
             viewInfo.SetImageDimension(static_cast<ImageDimension>(texture->m_ImageDimension));
-            viewInfo.SetImageFormat(texture->GetTextureInfo().GetImageFormat());
             viewInfo.SetChannelMapping(static_cast<ChannelMapping>(texture->m_ChannelMapping[0]),
                                        static_cast<ChannelMapping>(texture->m_ChannelMapping[1]),
                                        static_cast<ChannelMapping>(texture->m_ChannelMapping[2]),
                                        static_cast<ChannelMapping>(texture->m_ChannelMapping[3]));
+            viewInfo.SetImageFormat(texture->GetTextureInfo().GetImageFormat());
             viewInfo.SetTexturePtr(texture->GetTexture());
             viewInfo.EditSubresourceRange().EditArrayRange().SetArrayLength(texture->GetTextureInfo().GetArrayLength());
             viewInfo.EditSubresourceRange().EditMipRange().SetMipCount(texture->GetTextureInfo().GetMipCount());

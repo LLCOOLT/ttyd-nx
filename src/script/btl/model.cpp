@@ -184,11 +184,17 @@ static void ChangeAnimeForce(ModelHandle handle, const as::string& anime, s32 ch
     as::Context::current()->done();
 }
 
-// Waits while the animation in slot `ch` plays and has not ended.
-static inline void WaitAnimeLoopedImpl(ModelHandle& handle, s32 ch) {
+// True while `anim` has a frame control and has not ended (a reference: both fields are read
+// before the test, one `ccmp`).
+static inline bool IsAnimeRunning(const gfx::ModelAnim& anim) { return anim.m_FrameCtrl != nullptr && !anim.m_IsEnded; }
+
+// Waits while the animation in slot 0 plays and has not ended (the body written in each native:
+// a shared inline helper drops the done path's null tests).
+// 0x710084be50
+static void WaitAnimeLooped(ModelHandle handle) {
     if (Model* model = handle.get()) {
-        gfx::ModelAnim* anim = GetAnime(model, ch);
-        if (anim != nullptr && anim->m_FrameCtrl != nullptr && !anim->m_IsEnded) {
+        gfx::ModelAnim* anim = GetAnime(model, 0);
+        if (anim != nullptr && IsAnimeRunning(*anim)) {
             as::Context::running()->wait();
             return;
         }
@@ -196,14 +202,16 @@ static inline void WaitAnimeLoopedImpl(ModelHandle& handle, s32 ch) {
     as::Context::current()->done();
 }
 
-// 0x710084be50
-static void WaitAnimeLooped(ModelHandle handle) {
-    WaitAnimeLoopedImpl(handle, 0);
-}
-
 // 0x710084bff0
 static void WaitAnimeLooped(ModelHandle handle, s32 ch) {
-    WaitAnimeLoopedImpl(handle, ch);
+    if (Model* model = handle.get()) {
+        gfx::ModelAnim* anim = GetAnime(model, ch);
+        if (anim != nullptr && IsAnimeRunning(*anim)) {
+            as::Context::running()->wait();
+            return;
+        }
+    }
+    as::Context::current()->done();
 }
 
 // 0x710084c190
@@ -464,10 +472,10 @@ static void FallPosition(const ModelHandle& handle, f32 ex, f32 ey, f32 ez, f32 
         return;
     }
     if (context->isFirstCall()) {
+        model->m_MoveMode = 1;
         model->m_MoveFrame = count;
         math::Vec3 pos = model->m_Position;
         model->m_MovePosition = pos;
-        model->m_MoveMode = 1;
         model->m_MoveTargetPosition = math::Vec3(ex, ey, ez);
         f32 dx = ex - pos.get_x();
         f32 dz = ez - pos.get_z();
@@ -481,9 +489,8 @@ static void FallPosition(const ModelHandle& handle, f32 ex, f32 ey, f32 ez, f32 
             model->m_MoveDirection = -1;
         }
         f32 frame = model->m_MoveFrame;
-        if (frame != 0.0f) {
-            model->m_MoveSpeed = distance / frame;
-        } else {
+        // The speed arm comes last (main's block order): `!(frame != 0)`, not `frame == 0`.
+        if (!(frame != 0.0f)) {
             if (model->m_MoveSpeed == 0.0f) {
                 model->m_MoveSpeed = 1.0f;
             }
@@ -493,6 +500,8 @@ static void FallPosition(const ModelHandle& handle, f32 ex, f32 ey, f32 ez, f32 
                 frame = 1.0f;
                 model->m_MoveFrame = 1.0f;
             }
+        } else {
+            model->m_MoveSpeed = distance / frame;
         }
         model->m_JumpSpeed = 0.0f;
         model->m_FallAccel = (dy / frame) / (frame * -0.5f);

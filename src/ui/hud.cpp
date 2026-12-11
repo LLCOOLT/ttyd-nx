@@ -1,6 +1,7 @@
 // The pause menu ("win" after the GameCube release's win_main): its layouts and the callbacks that
 // set each one up once it has loaded. The rest of the unit is not decompiled yet.
 
+#include "fake.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -2055,6 +2056,8 @@ void setLayerText(Layer* layer, const std::string& node, const std::string& msgL
             return;
         }
         ui = layer->findUI(layer->m_Model, node.c_str());
+        // FAKE: stops SimplifyCFG sinking the two arms' common tail; no code (docs/FAKES.md).
+        FAKE_BARRIER();
     } else {
         size_t slash = node.find("/");
         std::string part = node.substr(0, slash);
@@ -2072,9 +2075,7 @@ void setLayerText(Layer* layer, const std::string& node, const std::string& msgL
     values.values[0] = text.c_str();
     char16_t buf[0x200];
     size_t length = msg::pm2::ExpandText(values, buf, sizeof(buf), msgLabel.c_str());
-    nn::font::TextWriterBase<u16> printer = *writer;
-    printer.PrintImpl(reinterpret_cast<const u16*>(buf), static_cast<s32>(length), 0, nullptr, nullptr);
-    writer->SetCursor(printer.GetCursorX(), printer.GetCursorY());
+    writer->Print(reinterpret_cast<const u16*>(buf), static_cast<s32>(length));
     writer->EndPrint();
 }
 
@@ -2162,7 +2163,7 @@ void setLayerText(Layer* layer, const std::string& node, const std::string& msgL
         }
         ui = layer->findUI(layer->m_Model, node.c_str());
         // FAKE: stops SimplifyCFG sinking the two arms' common tail; no code (docs/FAKES.md).
-        asm("");
+        FAKE_BARRIER();
     } else {
         size_t slash = node.find("/");
         std::string part = node.substr(0, slash);
@@ -2188,6 +2189,8 @@ void setLayerText(Layer* layer, const std::string& node, const std::string& msgL
             return;
         }
         ui = layer->findUI(layer->m_Model, node.c_str());
+        // FAKE: stops SimplifyCFG sinking the two arms' common tail; no code (docs/FAKES.md).
+        FAKE_BARRIER();
     } else {
         size_t slash = node.find("/");
         std::string part = node.substr(0, slash);
@@ -2204,9 +2207,7 @@ void setLayerText(Layer* layer, const std::string& node, const std::string& msgL
     values.values[0] = value;
     char16_t buf[0x100];
     size_t length = msg::pm2::ExpandText(values, buf, sizeof(buf), msgLabel.c_str());
-    nn::font::TextWriterBase<u16> printer = *writer;
-    printer.PrintImpl(reinterpret_cast<const u16*>(buf), static_cast<s32>(length), 0, nullptr, nullptr);
-    writer->SetCursor(printer.GetCursorX(), printer.GetCursorY());
+    writer->Print(reinterpret_cast<const u16*>(buf), static_cast<s32>(length));
     writer->EndPrint();
 }
 
@@ -2228,7 +2229,10 @@ void winLogEnemyThumbSet(WinWork* wp, s32 enemy) {
 namespace {
 inline const wld::fld::item::ItemData* WinItemData(s32 id);
 inline void SetItemIcon(BindModel* model, const char* itemId);
+inline void SetItemIcon(Layer& layer, s32 id);
+inline void SetListItemIcon(Layer& layer, const wld::fld::item::ItemData* entry);
 inline bool IsItemCollected(const wld::fld::item::ItemData* item);
+inline bool IsItemCollected(const as::string& id);
 }  // namespace
 
 // Opens the preview of the badge (`list` 0) or recipe (1) log list's row `row`: its icon,
@@ -2450,6 +2454,45 @@ inline void SetItemIcon(Layer& layer, const wld::fld::item::ItemData* entry) {
     manager->setIconTexture(g3dModel, "Cmn_Dummy_AM", texture);
 }
 
+// The same for the item called `id`.
+inline bool IsItemCollected(const as::string& id) {
+    const std::string& flag = wld::fld::item::GetCollectedFlag(id);
+    return pouch::g_Switch->getGswf(flag.c_str());
+}
+
+// The same for the units of the log's lists: a copy, so that SetItemIcon(Layer&, entry) keeps one
+// caller (winLogListPreviewShow inlines it as main does only then).
+inline void SetListItemIcon(Layer& layer, const wld::fld::item::ItemData* entry) {
+    Manager* manager = g_Manager;
+    void* g3dModel = layer.m_Model->m_Obj->getG3dModel();
+    const char* texture = nullptr;
+    Manager* icons = g_Manager;
+    const wld::fld::item::ItemData* item = wld::fld::item::GetData(entry->id);
+    if (item != nullptr && item->icon != nullptr) {
+        const char* icon =
+            std::strcmp(item->icon, "ICON_ID_EVENT_ENGAEDGE_RING_S") == 0 ? "ICON_ID_EVENT_ENGAEDGE_RING" : item->icon;
+        s32 index = IconGetIndex(icon, false);
+        texture = nn::gfx::ResTextureFile::ResCast(icons->m_Files[0]->getData())->GetTextureName(index);
+    }
+    manager->setIconTexture(g3dModel, "Cmn_Dummy_AM", texture);
+}
+
+// The same for item number `id`, its data looked up after the icon archive's manager.
+inline void SetItemIcon(Layer& layer, s32 id) {
+    Manager* manager = g_Manager;
+    void* g3dModel = layer.m_Model->m_Obj->getG3dModel();
+    const char* texture = nullptr;
+    Manager* icons = g_Manager;
+    const wld::fld::item::ItemData* item = wld::fld::item::GetData(WinItemData(id)->id);
+    if (item != nullptr && item->icon != nullptr) {
+        const char* icon =
+            std::strcmp(item->icon, "ICON_ID_EVENT_ENGAEDGE_RING_S") == 0 ? "ICON_ID_EVENT_ENGAEDGE_RING" : item->icon;
+        s32 index = IconGetIndex(icon, false);
+        texture = nn::gfx::ResTextureFile::ResCast(icons->m_Files[0]->getData())->GetTextureName(index);
+    }
+    manager->setIconTexture(g3dModel, "Cmn_Dummy_AM", texture);
+}
+
 // Whether item `item` was ever collected (its "SysItem_<id>_Collected" save flag).
 inline bool IsItemCollected(const wld::fld::item::ItemData* item) {
     return pouch::g_Switch->getGswf(wld::fld::item::GetCollectedFlag(as::string(item->id)).c_str());
@@ -2500,7 +2543,7 @@ inline void SetBaseScale(msg::TextWriter* writer, f32 x, f32 y) {
 }
 
 // Prints `length` units of `text` with `writer` from its origin, in `color`.
-inline void PrintExpanded(msg::TextWriter* writer, const char16_t* text, s32 length, nn::util::Color4u8 color) {
+inline void PrintExpanded(msg::TextWriter* writer, const char16_t* text, s32 length, const nn::util::Color4u8& color) {
     writer->StartPrint();
     writer->resetCursor();
     writer->SetTextColor(color);
@@ -2529,22 +2572,21 @@ inline void StopPartAnim(Layer& layer, const char* part) {
 
 // 0x710048612c
 void winLogListUnitsUpdate(WinWork* wp, s32 list, s32 top, s32 columns) {
-    as::string unit = "Unit_List_Frame_";
-    const s16* ids;
+    std::string unit = "Unit_List_Frame_";
     s32 count;
-    if (list == 1) {
-        unit += "Cook";
-        count = g_WinWork.logFoodList.count;
-        ids = g_WinWork.logFoodList.ids;
-    } else if (list == 0) {
+    const s16* ids;
+    if (list == 0) {
         unit += "Badge";
         count = g_WinWork.logBadgeList.count;
         ids = g_WinWork.logBadgeList.ids;
+    } else if (list == 1) {
+        unit += "Cook";
+        count = g_WinWork.logFoodList.count;
+        ids = g_WinWork.logFoodList.ids;
     } else {
         ids = nullptr;
         count = 0;
     }
-    const char* unknown = list != 0 ? "Unit_List_Icon_Unkown" : "Unit_List_Icon_Unkown_Badge";
     for (s32 i = 0; i < WIN_LOG_LIST_UNIT_COUNT; i++) {
         Layer& layer = g_WinModel.m_LogListUnits[i];
         if (layer.m_Parts.empty()) {
@@ -2557,14 +2599,15 @@ void winLogListUnitsUpdate(WinWork* wp, s32 list, s32 top, s32 columns) {
         }
         layer.show();
         // The frames of the units alternate by row.
-        as::string anim = (i & 1) == top % 2 ? unit + "1" : unit + "2";
+        std::string anim = (i & 1) == top % 2 ? unit + "1" : unit + "2";
         layer.playAnim(anim.c_str(), 0, false, false, false);
         const wld::fld::item::ItemData* item = WinItemData(ids[row]);
-        if (IsItemCollected(item)) {
+        if (IsItemCollected(as::string(item->id))) {
             layer.playAnim("Unit_List_Icon_Open", 1, false, false, false);
-            SetItemIcon(layer.m_Model, item->id);
+            SetListItemIcon(layer, item);
         } else {
-            layer.playAnim(unknown, 1, false, false, false);
+            layer.playAnim(list != 0 ? "Unit_List_Icon_Unkown" : "Unit_List_Icon_Unkown_Badge", 1, false, false,
+                           false);
         }
     }
 }
@@ -2919,21 +2962,26 @@ void winItemUnitSet(WinWork* wp, s32 index, math::Vec3 pos, s32 id, Layer* unit,
         unit->refresh();
         return;
     }
-    SetItemIcon(unit->m_Model, WinItemData(id)->id);
+    SetItemIcon(*unit, id);
     unit->show();
     if (unit->m_Model != nullptr) {
-        unit->m_Model->m_Translate = pos._v;
-        if (msg::TextWriter* writer = FindWriter(*unit, node)) {
-            msg::pm2::InsertValues values;
-            values.values[0] = msg::Message::Value(WinItemData(id)->labelName);
-            char16_t text[0x100];
-            s32 length = msg::pm2::ExpandText(values, text, 0x200, label);
-            PrintExpanded(writer, text, length,
-                          enabled ? nn::util::Color4u8::ConstantBlack : nn::util::Color4u8::ConstantGray);
-        }
+        reinterpret_cast<nn::util::Vector3f&>(unit->m_Model->m_Translate) = pos;
+    }
+    UI* ui = unit->m_Model != nullptr && unit->m_Root != nullptr ? unit->findUI(unit->m_Model, node) : nullptr;
+    if (ui != nullptr) {
+        msg::pm2::InsertValues values;
+        values.values[0] = msg::Message::Value(WinItemData(id)->labelName);
+        char16_t text[0x100];
+        s32 length = msg::pm2::ExpandText(values, text, 0x200, label);
+        PrintExpanded(ui->m_TextPane.get()->m_Writer.get(), text, length,
+                      enabled ? nn::util::Color4u8::ConstantBlack : nn::util::Color4u8::ConstantGray);
     }
     // The icon of an item that cannot be used is grey.
-    if (gfx::UiGrayScaleComponent* gray = gfx::FindComponent<gfx::UiGrayScaleComponent>(unit->m_Model->m_Obj)) {
+    // FAKE: the model read through an opaque copy of the layer, so the null test before the
+    // translate store stays (main keeps it; a dereference of the same load would make it dead).
+    Layer* layer = unit;
+    FAKE_VALUE(layer);
+    if (gfx::UiGrayScaleComponent* gray = gfx::FindComponent<gfx::UiGrayScaleComponent>(layer->m_Model->m_Obj)) {
         gray->setMaterialRate("Mt_Icon", enabled ? 0.0f : 1.0f);
     }
 }
@@ -3135,13 +3183,14 @@ void winMailListUpdate(WinWork* wp, s32 cursor) {
             continue;
         }
         s32 row = i + cursor;
-        if (row < 1 || row > g_WinWork.mailCount) {
+        s32 index = row - 1;
+        if (index < 0 || row > g_WinWork.mailCount) {
             g_WinModel.m_MailUnits[i].refresh();
             continue;
         }
         Layer& unit = g_WinModel.m_MailUnits[i];
         unit.show();
-        SetMailUnit(unit, row - 1);
+        SetMailUnit(unit, index);
     }
     winMailStatesUpdate(wp, cursor);
 }
@@ -3341,8 +3390,17 @@ f32 winMailScrollMax(WinWork* wp, const wld::fld::data::UIMailData* mail) {
         return 0.0f;
     }
     f32 height = -650.0f;
-    if (msg::TextWriter* writer = FindWriter(g_WinModel.m_MailOpenWindow, "Txt_MailBody")) {
-        height = MailBodyHeight(mail, writer) - 650.0f;
+    Layer& layer = g_WinModel.m_MailOpenWindow;
+    if (BindModel* model = layer.m_Model) {
+        // FAKE: empty asm barrier (docs/FAKES.md): main tests m_Model and m_Root with two
+        // branches to the shared tail; without it SimplifyCFG speculates the root load (ccmp).
+        FAKE_BARRIER_VOLATILE();
+        if (layer.m_Root != nullptr) {
+            UI* ui = layer.findUI(model, "Txt_MailBody");
+            if (ui != nullptr) {
+                height = MailBodyHeight(mail, ui->m_TextPane.get()->m_Writer.get()) - 650.0f;
+            }
+        }
     }
     height = std::fmaxf(height, 0.0f);
     f32 image = mail->image >= 0 ? static_cast<f32>(mail->imageHeight) : 0.0f;

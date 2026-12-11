@@ -544,17 +544,19 @@ static as::string GetNameDispos(s32 index, const as::string& name) {
 // 0x7100604940
 static ItemHandle GetHandleDispos(s32 index, const as::string& name) {
     // The placements are not looked up any more: the name is always empty.
-    as::string none("");
-    as::string disposName(none);
     ItemHandle handle;
+    as::string disposName = GetNameDispos(index, name);
     if (disposName.size() != 0) {
-        const char* key = disposName.c_str();
         auto& list = wld::fld::item::g_Manager->m_ChrList;
+        const char* key = disposName.c_str();
+        Item* found = nullptr;
         for (auto it = list.begin(); it != list.end(); ++it) {
             if (std::strcmp(it->m_Name, key) == 0) {
-                handle = ItemHandle(wld::chr::DynamicCast<Item>(&*it));
+                found = wld::chr::DynamicCast<Item>(&*it);
+                break;
             }
         }
+        handle = ItemHandle(found);
     }
     return handle;
 }
@@ -773,7 +775,7 @@ static void GotoEntryState(ItemHandle handle, f32 dir, f32 speed) {
             item->m_Data->kind == ITEM_KIND_IMMEDIATELY) {
             item->m_GetEventType = 0;
             // FAKE: keeps SimplifyCFG from sinking the two m_GetEventType stores into one (docs/FAKES.md).
-            asm("");
+            FAKE_BARRIER();
         } else {
             item->m_GetEventType = 1;
         }

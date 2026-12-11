@@ -243,8 +243,8 @@ public:
           VoiceBase* parent);
     Voice(Manager* owner, Slot* slot, const char* name, const data::VoiceData* data,
           const data::VoiceInfo* info, Actor* actor, const PlayParam& param, VoiceBase* parent);
-    Voice(f32 x, f32 y, f32 z, Manager* owner, Slot* slot, const char* name, const char* dataName,
-          u32 hash, const char* subName, const PlayParam& param, VoiceBase* parent);
+    Voice(Manager* owner, Slot* slot, const char* name, const char* dataName, u32 hash, f32 x, f32 y,
+          f32 z, const char* subName, const PlayParam& param, VoiceBase* parent);
     Voice(f32 x, f32 y, f32 z, Manager* owner, Slot* slot, const char* name,
           const data::VoiceData* data, const data::VoiceInfo* info, const char* subName,
           const PlayParam& param, VoiceBase* parent);
@@ -266,8 +266,8 @@ public:
     // The distance to the listener, as last computed.
     virtual f32 GetDistance() const;
     // Stops over `fade`; `force` makes the fade's time the release time even if it is shorter.
-    virtual void StopFrom(const Fade& fade, Actor* actor, bool force);
-    virtual void Stop(const Fade& fade, bool force);
+    virtual void StopFrom(Fade fade, Actor* actor, bool force);
+    virtual void Stop(Fade fade, bool force);
     // Stops at once.
     virtual void KillFrom(Actor* actor);
     virtual void Kill();
@@ -377,7 +377,7 @@ public:
     bool IsStopping();
     // Param's silence, mute and pause volumes, unless the voice is stopping or its envelope is
     // releasing (0x710005cef8-0x710005d014).
-    void ApplySilent(f32 rate, const Fade& fade);
+    void ApplySilent(f32 rate, Fade fade);
     void ApplyMuteVolume(f32 vol, f32 fade);
     void ApplyPauseVolume(f32 vol, f32 fade);
     // Whether its slot halves its volume (0x710005d83c).

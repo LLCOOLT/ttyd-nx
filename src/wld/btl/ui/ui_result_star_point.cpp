@@ -18,6 +18,10 @@ namespace wld {
 namespace btl {
 namespace ui {
 
+// FAKE: invented helper, not in main (see docs/FAKES.md). Moves the shown star points by `delta`
+// (UIStarPoint::update; inlined at the link).
+void AddShownExp(BattleWork* work, s32 delta) { work->m_ShownExp += delta; }
+
 // 0x71007dd8a8
 UIResultStarPoint::UIResultStarPoint(Manager* manager) : UIBase(manager), m_State(0) {}
 
@@ -363,12 +367,11 @@ const UIType* UIResultStarPoint::getType() {
     return GetStaticType();
 }
 
-// The level-up screen is constructed at the end of this unit in main.
+// Inlined into UILevelUp's constructor (src/wld/btl/ui/ui_level_up.cpp).
 UILevelUp::SelectObject::SelectObject() {
-    std::memset(m_ValueText, 0, sizeof(m_ValueText) + sizeof(m_NextValueText));
     m_Layer = nullptr;
-    m_Position = math::Vec3();
-    m_Scale = math::Vec3(1.0f, 1.0f, 1.0f);
+    // FIXME: the 16 bytes after m_Scale are zeroed here and not read anywhere known.
+    std::memset(pad_50, 0, sizeof(pad_50));
     m_State = LEVEL_UP_OBJECT_STATE_NONE;
     m_Value = 0;
     m_NextValue = 0;
@@ -376,13 +379,9 @@ UILevelUp::SelectObject::SelectObject() {
     m_Bounce = 0.0f;
     m_ScaleRate = 1.0f;
     m_Visible = true;
-}
-
-// 0x71007e03c0
-UILevelUp::UILevelUp(Manager* manager) : UIBase(manager), m_Layout(nullptr), m_Trans(nullptr) {
-    m_SelectIndex = LEVEL_UP_SELECT_NONE;
-    std::strcpy(m_Name, "UILevelUp");
-    m_State = LEVEL_UP_STATE_NONE;
+    m_Position = math::Vec3();
+    m_Scale = math::Vec3(1.0f, 1.0f, 1.0f);
+    std::memset(m_ValueText, 0, sizeof(m_ValueText) + sizeof(m_NextValueText));
 }
 
 }  // namespace ui

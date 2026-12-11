@@ -128,10 +128,16 @@ void Voice::StopRelease(f32 time, bool force) {
     if (m_Stopped || IsEnvelopeRelease() || IsEnvelopeStopped() || IsEnvelopeDone()) {
         return;
     }
-    m_Envelope.m_State = Fade::CtrlTypeAHDSR::STATE_RELEASE;
+    // FAKE: main forms the envelope's address (kept in a saved register across the frame-time
+    // calls) before materialising the state; no code (docs/FAKES.md).
+    Fade::CtrlTypeAHDSR* envelope = &m_Envelope;
+    FAKE_VALUE_VOLATILE(envelope);
+    Fade::CtrlTypeAHDSR::State state = Fade::CtrlTypeAHDSR::STATE_RELEASE;
+    FAKE_VALUE_VOLATILE(state);
+    m_Envelope.m_State = state;
     if (force || time / g_Proxy->GetFrameMilliSeconds() >
                      m_Data->m_Envelope.m_ReleaseTime / g_Proxy->GetFrameMilliSeconds()) {
-        m_Envelope.SetRelease(time);
+        envelope->SetRelease(time);
     }
 }
 
@@ -345,19 +351,19 @@ bool Voice::IsAutoStop() { return m_Data->IsOption(data::VoiceBuffer::OPTION_AUT
 // 0x710005bbc4
 bool Voice::AutoStopOutOfRange() {
     Actor* actor = m_Actor.Get<Actor>();
-    if (actor == nullptr) {
-        return false;
-    }
-    f32 x, y, z;
-    actor->GetVelocity(x, y, z);
-    Listener* listener = m_Owner->GetListenerHandle(actor->m_Target->m_Index).Get<Listener>();
-    f32 lx, ly, lz;
-    listener->GetPos(lx, ly, lz);
-    f32 distance = fnd::Distance(x, y, z, lx, ly, lz);
-    if (distance > GetDistance()) {
-        g_Proxy->Print("#SoundLibrary warning : Voice AutoStop Out of range : %s\n", m_Label);
-        StopNow();
-        return true;
+    if (actor != nullptr) {
+        f32 x, y, z;
+        f32 lx, ly, lz;
+        actor->GetVelocity(x, y, z);
+        Handle listenerHandle = m_Owner->GetListenerHandle(actor->m_Target->m_Index);
+        Listener* listener = listenerHandle.Get<Listener>();
+        listener->GetPos(lx, ly, lz);
+        f32 distance = fnd::Distance(x, y, z, lx, ly, lz);
+        if (distance > GetDistance()) {
+            g_Proxy->Print("#SoundLibrary warning : Voice AutoStop Out of range : %s\n", m_Label);
+            StopNow();
+            return true;
+        }
     }
     return false;
 }
@@ -553,7 +559,7 @@ bool Voice::IsStopping() {
 }
 
 // 0x710005c5b8
-void Voice::StopFrom(const Fade& fade, Actor* actor, bool force) {
+void Voice::StopFrom(Fade fade, Actor* actor, bool force) {
     if (m_Actor.Get<Actor>() != actor) {
         return;
     }
@@ -574,7 +580,7 @@ void Voice::StopFade(const Fade& fade, bool force) {
 }
 
 // 0x710005c75c
-void Voice::Stop(const Fade& fade, bool force) { StopFade(fade, force); }
+void Voice::Stop(Fade fade, bool force) { StopFade(fade, force); }
 
 // 0x710005c764
 void Voice::KillFrom(Actor* actor) {
@@ -706,7 +712,7 @@ void Voice::ResumePause2(f32 fade) {
 }
 
 // 0x710005cef8
-void Voice::ApplySilent(f32 rate, const Fade& fade) {
+void Voice::ApplySilent(f32 rate, Fade fade) {
     if (!m_Stopped && !IsEnvelopeRelease() && !IsEnvelopeStopped() && !IsEnvelopeDone()) {
         Silent(rate, Fade(fade));
     }
@@ -780,7 +786,11 @@ Handle Voice::GetChildHandle(u32 index) {
     if (index != 0) {
         return Handle();
     }
-    return Handle(static_cast<HandlePtr*>(this));
+    // FAKE: the assume's load keeps the two arms' handle stores from being hoisted above the index
+    // test (SimplifyCFG's late common-code hoist); main stores them in each arm, the base cast
+    // after them (the Handle(T*) constructor). The play states are not negative.
+    __builtin_assume(m_State >= 0);
+    return Handle(this);
 }
 
 // 0x710005d28c

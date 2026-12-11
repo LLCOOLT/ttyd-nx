@@ -130,8 +130,8 @@ void RayVoice::Add(f32 width, f32 height, f32 strength, Handle& voiceHandle, Han
     }
     if (m_Count >= m_Max) {
         // Full: the entry whose voice is gone, else the one of the oldest voice, makes room.
-        Entry* oldest = nullptr;
         u64 oldestCount = ~0ULL;
+        Entry* oldest = nullptr;
         for (Entry& entry : m_Entries) {
             if (entry.m_State == 0) {
                 continue;

@@ -664,7 +664,7 @@ void CommandWork::seqAct() {
             // The next item of a Double or Triple Dip.
             g_BattleWork->m_Audience->m_BaseFlags &= ~AUDIENCE_BASE_FLAG_MULTI_ITEM;
             BTLUNIT* unit = g_BattleWork->m_Units[static_cast<u32>(g_BattleWork->m_AttackUnitId)];
-            unit->m_DamageParts = nullptr;
+            unit->m_DamageWork = 0;
             u32 state = unit->m_MultiItemState - 6;
             if (state < 5) {
                 unit->m_MultiItemState = s_NextMultiItemState[state];
@@ -739,7 +739,7 @@ void CommandWork::seqAct() {
                     }
                 }
             }
-            unit->m_DamageParts = nullptr;
+            unit->m_DamageWork = 0;
             switch (unit->m_MultiItemState) {
             case 0:
                 break;
@@ -1660,25 +1660,29 @@ void CommandWork::makeACMasterActClassTable() {
     if (unit->m_KindId == unit::KIND_ID_PARTY && (wp->m_ACMasterSelectAction & ACMASTER_SELECT_PARTY_TECH)) {
         SetRingItem(&m_Ring[num++], seq::ACTCLASS_PARTY_TECH, "Battle_Btn_Main_06", "ICON_ID_BATTLE_WAZA");
     }
-    if (unit->m_KindId == unit::KIND_ID_MARIO && (wp->m_ACMasterSelectAction & ACMASTER_SELECT_HAMMER)) {
+    // From here the tests read g_BattleWork again (main reloads it after the ring stores).
+    if (unit->m_KindId == unit::KIND_ID_MARIO && (g_BattleWork->m_ACMasterSelectAction & ACMASTER_SELECT_HAMMER)) {
         SetRingItem(&m_Ring[num++], seq::ACTCLASS_HAMMER, "Battle_Btn_Main_02", GetHammerIcon(pouch->hammerLv));
     }
-    if (unit->m_KindId == unit::KIND_ID_MARIO && (wp->m_ACMasterSelectAction & ACMASTER_SELECT_SUPER_ACTION)) {
+    if (unit->m_KindId == unit::KIND_ID_MARIO && (g_BattleWork->m_ACMasterSelectAction & ACMASTER_SELECT_SUPER_ACTION)) {
         CommandRingItem* item = &m_Ring[num++];
         SetRingItem(item, seq::ACTCLASS_SUPER_ACTION, "Battle_Btn_Main_04", "ICON_ID_BATTLE_SAC");
-        if ((unit->m_Attribute & UNIT_ATTRIBUTE_NO_SUPER_ACTION) ||
-            (wp->m_BattleFlags & BATTLEFLAG_NO_SUPER_ACTION_MASK)) {
+        if (unit->m_Attribute & UNIT_ATTRIBUTE_NO_SUPER_ACTION) {
+            item->m_Enable = false;
+            item->m_Disable = 3;
+        }
+        if (g_BattleWork->m_BattleFlags & BATTLEFLAG_NO_SUPER_ACTION_MASK) {
             item->m_Enable = false;
             item->m_Disable = 3;
         }
     }
-    if (wp->m_ACMasterSelectAction & ACMASTER_SELECT_GUARD) {
+    if (g_BattleWork->m_ACMasterSelectAction & ACMASTER_SELECT_GUARD) {
         SetRingItem(&m_Ring[num++], seq::ACTCLASS_GUARD, "Battle_Btn_Main_07", "ICON_ID_BATTLE_GUARD");
     }
-    if (wp->m_ACMasterSelectAction & ACMASTER_SELECT_SUPER_GUARD) {
+    if (g_BattleWork->m_ACMasterSelectAction & ACMASTER_SELECT_SUPER_GUARD) {
         SetRingItem(&m_Ring[num++], seq::ACTCLASS_SUPER_GUARD, "Battle_Btn_Main_08", "ICON_ID_BATTLE_SUPER_GUARD");
     }
-    if (wp->getParty() != nullptr) {
+    if (g_BattleWork->getParty() != nullptr) {
         SetRingItem(&m_Ring[num++], seq::ACTCLASS_CHANGE_PARTY, "Battle_Btn_Main_09", "ICON_ID_BATTLE_PARTY_CHANGE");
     }
     SetRingItem(&m_Ring[num], seq::ACTCLASS_LECTURE_END, "Battle_Btn_Main_10", "ICON_ID_BATTLE_END");
@@ -2039,9 +2043,9 @@ void CommandWork::setAttackEvent(BTLUNIT* unit, CommandWork* command) {
             SetAttackFunc(unit, "btldefaultevt_Escape");
             unit->m_AttackEventMode = ATTACK_EVENT_MODE_KEEP_STATUS;
             if (unit->m_KindId == unit::KIND_ID_MARIO) {
-                AddActRecord(g_BattleWork->m_MarioEscapes);
+                AddActRecord(g_BattleWork->m_Escapes[0]);
             } else {
-                AddActRecord(g_BattleWork->m_PartyEscapes);
+                AddActRecord(g_BattleWork->m_Escapes[1]);
             }
             return;
         case seq::ACT_OPERATION_APPEAL:

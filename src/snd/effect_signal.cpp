@@ -265,7 +265,7 @@ void EffectSignal::StartAnime(EffectSignal* signal, SoundSignalTarget* target, c
     }
     Channel* channel = &signal->m_Channels[index];
     // FAKE: main forms the channel's address before StopAnime (ours after it); no code (docs/FAKES.md).
-    asm("" : "+r"(channel));
+    FAKE_VALUE(channel);
     StopAnime(signal, index, false);
     signal->m_Target = target;
     strcpy(channel->m_Label, name);
@@ -397,9 +397,10 @@ void EffectSignal::CreateEffect(Channel* channel, Element* element, const data::
         element->m_Effect =
             m_Factory->create(reinterpret_cast<SoundSignal*>(channel->m_Label), label, pos.x, pos.y, pos.z);
     } else {
+        f32 x = pos.x, y = pos.y, z = pos.z;
         element->m_Effect = m_Factory->create(reinterpret_cast<SoundSignal*>(channel->m_Label), label,
-                                              pos.x + entry->offset[0], pos.y + entry->offset[1],
-                                              pos.z + entry->offset[2]);
+                                              x + entry->offset[0], y + entry->offset[1],
+                                              z + entry->offset[2]);
     }
 }
 

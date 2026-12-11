@@ -145,6 +145,22 @@ s32 Manager::drawPicked(CommandBuffer& buffer, s32 stateMask, u64 shaderType) {
     return count;
 }
 
+// Inlined into every collect at the link (no copy of its own in main).
+ElementArg::ElementArg() : ElementArgHead(), ElementArgDepth() {
+    m_CollectType = 1;
+    m_SubType = 0;
+    m_Pass = 2;
+    m_Depth = 0.0f;
+    m_Priority = 0;
+    m_Group = 0;
+    m_ShaderType = 0;
+    m_Flags = 0;
+    m_IsSorted = true;
+    m_SortIndex = -1;
+    m_SortOffset = 0;
+    m_Owner = {};
+}
+
 void Manager::add(DrawFunc&& draw, const ElementArg& arg) {
     if (m_ElementCount >= m_Capacity) {
         return;
@@ -395,9 +411,9 @@ __attribute__((noinline)) Manager::Manager(const InitArg& arg)
         bool depthClip = !arg.m_DisablesDepthClip;
         nn::gfx::RasterizerStateInfo rasterizer = {};
         rasterizer.SetDefault();
-        rasterizer.SetFillMode(nn::gfx::FillMode_Solid);
         rasterizer.SetCullMode(nn::gfx::CullMode_Back);
         rasterizer.SetPrimitiveTopologyType(nn::gfx::PrimitiveTopologyType_Triangle);
+        rasterizer.SetFillMode(nn::gfx::FillMode_Solid);
         rasterizer.SetFrontFace(static_cast<nn::gfx::FrontFace>(m_FrontFace));
         rasterizer.SetDepthClipEnabled(depthClip);
         rasterizer.SetScissorEnabled(true);
@@ -419,6 +435,7 @@ __attribute__((noinline)) Manager::Manager(const InitArg& arg)
         }
         depthStencil.SetDepthTestEnabled(true);
         depthStencil.SetDepthWriteEnabled(true);
+        depthStencil.SetStencilTestEnabled(false);
         for (s32 variant = 0; variant < VARIANT_COUNT; variant++) {
             m_DepthStencilStates[variant].Initialize(&g_Manager->m_Device, depthStencil);
         }
@@ -521,8 +538,11 @@ void Manager::drawPickedParallel(CommandBuffer& buffer, s32 stateMask, u64 shade
     nn::os::WaitLightEvent(&m_DoneEvents[0]);
     nn::os::WaitLightEvent(&m_DoneEvents[1]);
     for (s32 i = 0; i < TASK_COUNT; i++) {
+        // Both indexes are read before either element's address is formed.
+        s32 index = buffer.m_Current;
         CommandBuffer* taskBuffer = m_TaskBuffers[i];
-        buffer.current().CallCommandBuffer(&taskBuffer->current());
+        s32 taskIndex = taskBuffer->m_Current;
+        buffer.m_Buffers[index].CallCommandBuffer(&taskBuffer->m_Buffers[taskIndex]);
     }
     renderer = g_Manager->m_Renderer;
     renderer->m_UsesDrawCache[2] = true;

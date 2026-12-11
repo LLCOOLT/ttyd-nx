@@ -38,7 +38,10 @@ LasStarPlaneComponent::~LasStarPlaneComponent() {
 // 0x71009f23a0
 void LasStarPlaneComponent::calc() {
     anim::Anim* anim = m_Model->m_AnimSet != nullptr ? m_Model->m_AnimSet->m_Anims[0].get() : nullptr;
-    bool playsC1 = anim != nullptr && std::string(anim->m_Name) == "C1";
+    bool playsC1 = false;
+    if (anim != nullptr) {
+        playsC1 = std::string(anim->m_Name) == "C1";
+    }
     m_IsActive = m_IsReady && playsC1;
     if (!m_IsActive) {
         Constants* constants = m_Uniforms[0].map<Constants>();
@@ -56,11 +59,14 @@ void LasStarPlaneComponent::calc() {
                 constants->m_Emission[i * 4 + j] = m_Planes[shapeIndex].m_Emission[i * 4 + j];
             }
         }
+        f32 frameCount = m_FrameCount;
+        f32 minEmission = m_MinEmission;
+        f32 maxEmission = m_MaxEmission;
         constants->m_IsEnabled = 1.0f;
         constants->m_Frame = frame;
-        constants->m_FrameCount = m_FrameCount;
-        constants->m_MinEmission = m_MinEmission;
-        constants->m_MaxEmission = m_MaxEmission;
+        constants->m_FrameCount = frameCount;
+        constants->m_MinEmission = minEmission;
+        constants->m_MaxEmission = maxEmission;
         uniform.unmap();
         m_Model->setShapeEffectParams(shapeIndex, 0.0f, 0.0f, 0.0f);
     }

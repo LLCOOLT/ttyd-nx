@@ -38,9 +38,11 @@ public:
     // The system flags that pause an effect by default (sys::SYSTEM_FLAG_MENU).
     static const u32 PAUSE_FLAGS_DEFAULT = 0x10;
 
-    // The state of a new effect; m_Id, m_Category and m_Data are set by the manager first, and
-    // initialize gives it its sound signal target.
-    Effect() {
+    // A reused effect's state (initialize constructs it in place): flags, name and an empty group
+    // id; m_Id, m_Category and m_Data are set by the manager first, and initialize gives it its sound
+    // signal target.
+    struct Fresh {};
+    explicit Effect(Fresh) {
         m_KeepEmpty = false;
         m_IsEmpty = false;
         m_IsVisible = true;
@@ -50,6 +52,26 @@ public:
         m_EmitterCount = 0;
         m_PauseFlags = PAUSE_FLAGS_DEFAULT;
         m_Name[0] = '\0';
+    }
+
+    // The state of a new effect in the manager's pool.
+    Effect()
+        : m_Id(0),
+          m_Data(nullptr),
+          m_KeepEmpty(false),
+          m_IsEmpty(false),
+          m_IsVisible(true),
+          m_IsGroupVisible(true),
+          m_IsSuspended(false),
+          m_IsSkip(false),
+          m_NextFree(nullptr),
+          m_SoundSignalTarget(nullptr),
+          m_GroupId("") {
+        m_EmitterCount = 0;
+        m_PauseFlags = PAUSE_FLAGS_DEFAULT;
+        for (s32 i = 0; i < EMITTER_MAX; i++) {
+            m_Emitters[i] = nullptr;
+        }
     }
 
     // Resets the effect and creates its emitters with `drawObj`, at the origin (0x710092c320) or

@@ -126,6 +126,8 @@ void BeginSlitMode::postCollision(Party* party) {
 // 0x71008f8b04
 void BeginSlitMode::exit(Party* party) {
     if (m_Finished) {
+        // FAKE: empty asm: main's arms do not share their first loads (docs/FAKES.md)
+        FAKE_BARRIER_VOLATILE();
         ChangeMotion(party, "ペーパーモード");
         party->changeAnime("静止", 0.0f, 0, false, false);
         return;

@@ -107,10 +107,11 @@ u32 Manager::AddFuncInsert(s32 type, s32 index, asIScriptFunction* func, s32 pri
         return 0;
     }
     if (type >= Size()) {
+        s32 size = type + 1;
         if (index > 0) {
             index = -1;
         }
-        m_Types.resize(type + 1);
+        m_Types.resize(size);
     }
     Type& t = m_Types[type];
     if (static_cast<u64>(static_cast<s64>(index)) >= t.entries.size()) {

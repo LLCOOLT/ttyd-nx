@@ -77,8 +77,9 @@ static math::Vec3 ScreenPosNoEft(const math::Vec3& world, bool* result) {
 // A rotation from degrees to radians and back, component by component.
 static math::Vec3 DegreeToRadian(const nn::util::Vector3f& deg) {
     math::Vec3 v(deg);
-    return math::Vec3(nn::util::DegreeToRadian(v.get_x()), nn::util::DegreeToRadian(v.get_y()),
-                      nn::util::DegreeToRadian(v.get_z()));
+    return math::Vec3(nn::util::neon::VectorSetLanes(nn::util::DegreeToRadian(v.get_x()),
+                                                     nn::util::DegreeToRadian(v.get_y()),
+                                                     nn::util::DegreeToRadian(v.get_z())));
 }
 
 static math::Vec3 RadianToDegree(const nn::util::Vector3f& rad) {

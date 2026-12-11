@@ -177,7 +177,7 @@ void winPlayTypeAnim(BindModel* model, const std::string& name, const std::strin
 
 // Closes the sort window (0x71004a1ab0); closes it once it is done and says whether it is still
 // open (0x71004a1a00).
-void winSortClose();
+void winSortClose(WinWork* wp);
 bool winSortCheck(WinWork* wp);
 
 // The index in the item table of the pouch's item in slot `slot` (0x71004b5590).

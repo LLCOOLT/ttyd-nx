@@ -26,7 +26,7 @@ namespace sunlight {
 class SunlightObj : public gfx::SrtOrder {
 public:
     explicit SunlightObj(gfx::Srt* owner)
-        : gfx::SrtOrder(owner), m_Dist(0.0f), m_LimitZ(0.0f), m_Offset() {}
+        : gfx::SrtOrder(owner, "<?>"), m_Dist(0.0f), m_LimitZ(0.0f), m_Offset() {}
     // The deleting destructor is 0x7100aa65ec.
     // 0x7100aa65c0
     ~SunlightObj() override {}
@@ -78,12 +78,16 @@ void SunlightObj::apply() {
 // 0x7100aa63b0
 static void Setup(wld::chr::ChrHandle handle, const as::string& id, f32 dist, f32 limit_z, const math::Vec3& offset) {
     wld::base::Model* model = handle.get()->m_ModelLoads.m_Model.get();
-    sunlight::SunlightObj* order = new sunlight::SunlightObj(&model->getSrt());
+    gfx::Srt* srt = &model->getSrt();
+    // FAKE: __builtin_assume (docs/FAKES.md): main forms the order's owner before the allocation.
+    __builtin_assume(srt != nullptr);
+    sunlight::SunlightObj* order = new sunlight::SunlightObj(srt);
     model->getSrt().m_Orders.push_back(*order);
     order->m_Id = id;
     order->m_Dist = dist;
+    math::Vec3 off = offset;
     order->m_LimitZ = limit_z;
-    order->m_Offset = offset;
+    order->m_Offset = off;
     as::Context::current()->done();
 }
 

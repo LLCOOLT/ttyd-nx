@@ -795,16 +795,21 @@ SoundSignalData* GetSoundSignalData(u32 id, bool unsorted) {
     if (s_SoundSignalFind == nullptr) {
         InitializeSoundSignalData();
     }
+    SoundSignalData* const* data;
     if (unsorted) {
+        if (s_SoundSignalFind->m_Sorted == nullptr) {
+            // FAKE: empty memory clobber (no instruction): keeps the table pointer in x8 like main
+            FAKE_CLOBBER();
+            return nullptr;
+        }
+        data = &s_SoundSignalFind->m_SearchData[id & 0xffffff].m_Data;
+    } else {
         if (s_SoundSignalFind->m_Sorted == nullptr) {
             return nullptr;
         }
-        return s_SoundSignalFind->m_SearchData[id & 0xffffff].m_Data;
+        data = &s_SoundSignalFind->m_Sorted[id & 0xffffff]->m_Data;
     }
-    if (s_SoundSignalFind->m_Sorted == nullptr) {
-        return nullptr;
-    }
-    return s_SoundSignalFind->m_Sorted[id & 0xffffff]->m_Data;
+    return *data;
 }
 
 // 0x710001bb20

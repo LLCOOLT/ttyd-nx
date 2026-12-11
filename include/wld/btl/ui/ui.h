@@ -1536,13 +1536,16 @@ public:
     // 1 once setup() has run.
     s32 m_State = 0;  // 0x1f0
     u8 pad_1f4[0x1f8 - 0x1f4];
-    UILayer* m_Window = nullptr;  // 0x1f8: Wdw_Arena
-    UILayer* m_Check = nullptr;   // 0x200: AC_Parts_Check
-    // ARENA_WINDOW_*
-    s32 m_WindowState = 0;  // 0x208
-    // A or B was pressed while the condition's message is up.
-    bool m_Skipped = false;  // 0x20c
-    u8 pad_20d[0x210 - 0x20d];
+    // One group in the original (main forms the group's address 0x1f8 once and stores m_Skipped
+    // at +0x14 from it in start()).
+    struct {
+        UILayer* m_Window = nullptr;  // 0x1f8: Wdw_Arena
+        UILayer* m_Check = nullptr;   // 0x200: AC_Parts_Check
+        // ARENA_WINDOW_*
+        s32 m_WindowState = 0;  // 0x208
+        // A or B was pressed while the condition's message is up.
+        bool m_Skipped = false;  // 0x20c
+    };
     // How the condition stands (0: open, 1 broken, 2 loosely kept, 4 or 6 kept; bit 2 shows
     // the success).
     s32 m_RuleResult = 0;  // 0x210

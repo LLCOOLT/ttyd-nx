@@ -35,20 +35,18 @@ const SlitModelCtrl::ModeParam SlitModelCtrl::s_ModeParams[] = {
 // 0x7100a84dac
 SlitModelCtrl::SlitModelCtrl()
     : m_Loads(nullptr), m_Loads2(nullptr), m_Loads3(nullptr), m_Mode(MODE_SLIT), m_NoBackModel(false),
-      m_DotMode(false), m_AnimeChannels(1), m_Loads4(nullptr) {
+      m_DotMode(false), m_AnimeChannels(1), m_Loads4(nullptr), m_ReflectionAlbedo(nullptr) {
     // The models are made on the scene that combines their albedo; without it they have none.
     gfx::CombineAlbedoScene* scene =
         gfx::g_Manager->m_Renderer->find<gfx::CombineAlbedoScene>("combineAlbedoScene");
-    m_Loads.m_Scene = scene;
-    if (scene == nullptr) {
-        return;
-    }
     Model* models[4] = {&m_Loads, &m_Loads2, &m_Loads3, &m_Loads4};
     for (Model* model : models) {
-        base::Model* created = new base::Model(scene);
-        scene->addUpdateObj(created);
-        model->m_Model = gfx::Handle<base::Model>(created);
         model->m_Scene = scene;
+        if (scene != nullptr) {
+            base::Model* created = new base::Model(scene);
+            scene->addUpdateObj(created);
+            model->m_Model = gfx::Handle<base::Model>(created);
+        }
     }
 }
 
@@ -233,6 +231,7 @@ void SlitModelCtrl::setMode(s32 mode) {
 
 // 0x7100a86d18
 bool SlitModelCtrl::hasAnime(std::string_view name) {
+    s32 current = m_Mode;  // main reads the mode first, before the name tests
     s32 mode;
     if (name == "Slit" || name == "SlitV" || name == "Slit_R" || name == "SlitV_R" || name == "Slit_Twist" ||
         name == "Slit_Twist_R") {
@@ -246,7 +245,8 @@ bool SlitModelCtrl::hasAnime(std::string_view name) {
     } else {
         return false;
     }
-    if (m_Mode != mode) {
+    // FAKE: branch weight; main falls into setMode and branches to one shared mode test (docs/FAKES.md).
+    if (__builtin_expect(current != mode, 1)) {
         setMode(mode);
     }
     return true;

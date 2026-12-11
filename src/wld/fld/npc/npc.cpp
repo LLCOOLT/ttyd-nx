@@ -1691,16 +1691,33 @@ void Npc::beginEvent(s32 eventStateType) {
     m_EventStateType = eventStateType;
     m_StateMachine->m_Current->m_Locked = false;
     changeState(NPC_STATE_EVENT, false);
-    if (eventStateType == 2) {
-        // Stops the main action.
-        as::ContextHandle handle(m_ActionScripts.m_Current.get());
-        if (as::Context* context = handle.get()) {
-            if (context->m_State == as::Context::STATE_RUNNING) {
-                as::g_Manager->stopContext(handle, true);
+    if (eventStateType == 1) {
+        // Pauses the main action.
+        as::Context* context = m_ActionScripts.m_Current.get();
+        if (context != nullptr) {
+            as::Context* current = as::ContextHandle(context).get();
+            if (current != nullptr && context->m_State == as::Context::STATE_RUNNING) {
+                current->m_PauseCount++;
             }
         }
-    } else if (eventStateType == 1) {
-        pauseMainAction();
+    } else if (eventStateType == 2) {
+        // Stops the main action.
+        as::Context* context = m_ActionScripts.m_Current.get();
+        // FAKE: FAKE_VALUE (docs/FAKES.md): main keeps get()'s result as one value (csel, then the null
+        // test) instead of threading the lookup's exits into the tests below.
+        FAKE_VALUE(context);
+        if (context != nullptr) {
+            u32 index = context->m_HandleIndex;
+            if (index != as::HandlePtr::INVALID_INDEX && as::g_HandleTable[index].ptr == context) {
+                as::ContextHandle handle;
+                handle.m_Index = index;
+                handle.m_Ptr = context;
+                handle.m_Serial = as::g_HandleTable[index].serial;
+                if (context->m_State == as::Context::STATE_RUNNING) {
+                    as::g_Manager->stopContext(handle, true);
+                }
+            }
+        }
     }
 }
 
@@ -1998,8 +2015,16 @@ __attribute__((noinline)) bool Npc::access(u32 flags, Npc* other) {
     bool isVehicleHorn = (playerAction & 0x10000) != 0;
     const collision::hit::HitInfo* hit3 =
         reinterpret_cast<const collision::object::ObjRoot*>(m_HitShape)->m_HitInfos.find([flags, isVehicleHorn](const collision::hit::HitInfo& info) {
-            return info.m_Other != nullptr && info.m_Other->m_Group == 0x40 &&
-                   (flags & (1u << info.m_Group)) != 0 && isVehicleHorn;
+            if (info.m_Other == nullptr) {
+                return false;
+            }
+            u32 group = info.m_Group;
+            u32 kind = info.m_Other->m_Group;
+            u32 hit = flags & (1u << group);
+            if (kind == 0x40 && hit != 0) {
+                return isVehicleHorn;
+            }
+            return false;
         });
 
     if (!m_IsEnemy) {
@@ -2175,12 +2200,35 @@ void Npc::nextProwlPoint() {
     }
 }
 
+// A plain shape goes in as bytes (main copies it in 8-byte pairs, not as 16-byte vectors), up to the
+// end of its last member (main leaves the tail padding of the ellipse and the hammer uncopied); the
+// mesh (a weak_ptr inside) is move-constructed in place.
+template <typename T>
+struct ShapeCopySize {
+    static const size_t value = sizeof(T);
+};
+template <>
+struct ShapeCopySize<collision::shape::Ellipse> {
+    static const size_t value = offsetof(collision::shape::Ellipse, height) + sizeof(f32);
+};
+template <>
+struct ShapeCopySize<user::HammerShape> {
+    static const size_t value = offsetof(user::HammerShape, m_PassThrough) + sizeof(bool);
+};
+template <typename T>
+static inline void PlaceShape(T* dst, T& desc) {
+    std::memcpy(reinterpret_cast<u8*>(dst), reinterpret_cast<const u8*>(&desc), ShapeCopySize<T>::value);
+}
+static inline void PlaceShape(collision::SMesh* dst, collision::SMesh& desc) {
+    new (dst) collision::SMesh(std::move(desc));
+}
+
 template <typename T>
 static inline void AddHammerHitPartImpl(collision::object::ObjRoot* root, std::string_view name, T desc) {
     std::string partName(name);
     std::string_view sv(partName);
     collision::hit::ShapeObj* raw = new collision::hit::ShapeObj();
-    new (&raw->GetShape<T>()) T(std::move(desc));
+    PlaceShape(&raw->GetShape<T>(), desc);
     raw->m_ShapeKind = collision::hit::ShapeKindOf<T>::value;
     raw->m_ShapeFuncs = &util::type_traits::SpecialFunctionsTemplate<T>::s_Instance;
     std::unique_ptr<collision::hit::ShapeObj> shape(raw);

@@ -68,12 +68,14 @@ bool EffectCompressor::AddEffect(void* config, void* mixer) {
     nn::audio::AudioRendererConfig* renderer = static_cast<nn::audio::AudioRendererConfig*>(config);
     OutputMixer* output = static_cast<OutputMixer*>(mixer);
     int result;
-    switch (output->GetMixType()) {
+    switch (output->GetReceiverType()) {
     case 0:
-        result = nn::audio::AddCompressor(renderer, &m_Compressor, &output->m_SubMix, channels);
+        result = nn::audio::AddCompressor(renderer, &m_Compressor,
+                                          &static_cast<SubMix*>(output)->m_SubMixType, channels);
         break;
     case 1:
-        result = nn::audio::AddCompressor(renderer, &m_Compressor, &output->m_FinalMix, channels);
+        result = nn::audio::AddCompressor(renderer, &m_Compressor,
+                                          &static_cast<FinalMix*>(output)->m_FinalMixType, channels);
         break;
     default:
         NN_UNEXPECTED_DEFAULT;
@@ -112,12 +114,13 @@ void EffectCompressor::RemoveEffect(void* config, void* mixer) {
     }
     nn::audio::AudioRendererConfig* renderer = static_cast<nn::audio::AudioRendererConfig*>(config);
     OutputMixer* output = static_cast<OutputMixer*>(mixer);
-    switch (output->GetMixType()) {
+    switch (output->GetReceiverType()) {
     case 0:
-        nn::audio::RemoveCompressor(renderer, &m_Compressor, &output->m_SubMix);
+        nn::audio::RemoveCompressor(renderer, &m_Compressor, &static_cast<SubMix*>(output)->m_SubMixType);
         break;
     case 1:
-        nn::audio::RemoveCompressor(renderer, &m_Compressor, &output->m_FinalMix);
+        nn::audio::RemoveCompressor(renderer, &m_Compressor,
+                                    &static_cast<FinalMix*>(output)->m_FinalMixType);
         break;
     default:
         NN_UNEXPECTED_DEFAULT;

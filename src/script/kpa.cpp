@@ -27,8 +27,11 @@ namespace kpa {
 // kpa::SortOrderCameraBind; SetupScrollBg).
 class SortOrderCameraBind : public gfx::SrtOrder {
 public:
-    explicit SortOrderCameraBind(gfx::Srt* owner) : gfx::SrtOrder(owner) { m_Name = ""; }
+    explicit SortOrderCameraBind(gfx::Srt* owner) : gfx::SrtOrder(owner, "<?>") {}
     ~SortOrderCameraBind() override;
+
+    // Through a setter: the bool is widened at the store, not at entry.
+    void setFollowX(bool isFollowX) { m_IsFollowX = isFollowX; }
 
     // 0x7100ab7630
     void apply() override {
@@ -74,11 +77,12 @@ SortOrderCameraBind::~SortOrderCameraBind() {}
 // 0x7100ab7370
 static void SetupScrollBg(ChrHandle handle, f32 animSpeed, bool isFollowX) {
     wld::base::Model* model = handle.get()->m_ModelLoads.m_Model.get();
-    kpa::SortOrderCameraBind* order = new kpa::SortOrderCameraBind(&model->getSrt());
-    model->getSrt().m_Orders.push_back(*order);
+    gfx::Srt* srt = &model->getSrt();
+    kpa::SortOrderCameraBind* order = new kpa::SortOrderCameraBind(srt);
+    srt->m_Orders.push_back(*order);
     order->m_Chr->set(handle.get());
     order->m_AnimSpeed = animSpeed;
-    order->m_IsFollowX = isFollowX;
+    order->setFollowX(isFollowX);
     as::Context::current()->done();
 }
 

@@ -34,7 +34,8 @@ __attribute__((always_inline)) inline f32 ScaleGain(f32 gain, f32 min, f32 max, 
     if (max == 0.0f) {
         return min * (1.0f - (1.0f - gain / min) * scale);
     }
-    return max + (min - max) * (1.0f - (1.0f - (gain - max) / (min - max)) * scale);
+    f32 ratio = 1.0f - (1.0f - (gain - max) / (min - max)) * scale;
+    return max + (min - max) * ratio;
 }
 
 class FxI3dl2Reverb : public FxBase {

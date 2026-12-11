@@ -6,6 +6,8 @@
 // 0x40 bytes before its data) gets an entry the vibration voices find by name. There is one,
 // made at start-up (Create).
 
+#include <cstring>
+
 #include "snd/handle_ptr.h"
 #include "types.h"
 
@@ -29,6 +31,21 @@ public:
     };
 
     struct Group {
+        // FAKE: main's memsets of the name and the states stay apart from the zero stores next to
+        // them (the first file's serial, the file count), where MemCpyOpt merges them into one
+        // 72-byte and one 132-byte memset. Each __builtin_assume reads a member not yet written:
+        // the load stops MemCpyOpt's scan, and nothing of it is left in the code.
+        Group() {
+            std::memset(name, 0, sizeof(name));
+            __builtin_assume(states[0] == FILE_STATE_NONE);
+            for (s32 i = 0; i < GROUP_FILE_COUNT; i++) {
+                files[i].clear();
+            }
+            std::memset(states, 0, sizeof(states));
+            __builtin_assume(fileCount == 0);
+            fileCount = 0;
+        }
+
         char name[0x40];
         Handle files[GROUP_FILE_COUNT];
         FileState states[GROUP_FILE_COUNT];
@@ -37,6 +54,8 @@ public:
 
     // A vibration of a loaded file: the file, its data and size, and its name.
     struct Vibration {
+        Vibration() : data(nullptr), size(0), name(nullptr) {}
+
         Handle file;
         const u8* data;
         s32 size;

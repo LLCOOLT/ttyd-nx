@@ -35,7 +35,10 @@ bool IsSameBattleSet(Npc* a, Npc* b) {
     }
     std::string setA = a->m_BattleSetId;
     std::string setB = b->m_BattleSetId;
-    return !setA.empty() && !setB.empty() && setA == setB;
+    if (!setA.empty() && !setB.empty() && setA == setB) {
+        return true;
+    }
+    return false;
 }
 
 Manager::Manager(cam::RoadData* road)
@@ -254,32 +257,28 @@ void Manager::setBattleResult(s32 result) {
         if (npc == nullptr) {
             continue;
         }
-        if (result == 6) {
-            npc->changeState(NPC_STATE_ESCAPED, false);
-            continue;
-        }
-        if (result == 4) {
-            if ((m_BattleAttackFlag & 2) == 0) {
-                npc->changeState(NPC_STATE_EXIT, false);
-                std::list<Npc*> npcs = getNpcList();
-                for (std::list<Npc*>::iterator npcIt = npcs.begin(); npcIt != npcs.end(); ++npcIt) {
-                    Npc* other = *npcIt;
-                    if (!other->m_AreaEncountDisabled && IsSameBattleSet(it->get(), other)) {
-                        other->changeState(NPC_STATE_EXIT, false);
-                    }
-                }
-            }
-        } else if (result == 1) {
+        if (result == 1) {
             if ((m_BattleAttackFlag & 2) == 0) {
                 npc->changeStateExit(1);
                 std::list<Npc*> npcs = getNpcList();
-                for (std::list<Npc*>::iterator npcIt = npcs.begin(); npcIt != npcs.end(); ++npcIt) {
-                    Npc* other = *npcIt;
+                for (Npc*& other : npcs) {
                     if (!other->m_AreaEncountDisabled && IsSameBattleSet(it->get(), other)) {
                         other->changeStateExit(1);
                     }
                 }
             }
+        } else if (result == 4) {
+            if ((m_BattleAttackFlag & 2) == 0) {
+                npc->changeState(NPC_STATE_ESCAPED, false);
+                std::list<Npc*> npcs = getNpcList();
+                for (Npc*& other : npcs) {
+                    if (!other->m_AreaEncountDisabled && IsSameBattleSet(it->get(), other)) {
+                        other->changeState(NPC_STATE_ESCAPED, false);
+                    }
+                }
+            }
+        } else if (result == 6) {
+            npc->changeState(NPC_STATE_DRAW, false);
         }
     }
 }
@@ -341,11 +340,17 @@ __attribute__((noinline)) bool NpcEntry::isDefeated() {
     std::string flag = DefeatFlag(this);
     if (dispos->modelName != nullptr) {
         if (std::strcmp(dispos->modelName, "GF") == 0) {
-            return pouch::g_Switch->getGswf(flag.c_str());
+            if (pouch::g_Switch->getGswf(flag.c_str())) {
+                return true;
+            }
         } else if (std::strcmp(dispos->modelName, "CF") == 0) {
-            return pouch::g_Switch->getLswf("COURCE", flag.c_str());
+            if (pouch::g_Switch->getLswf("COURCE", flag.c_str())) {
+                return true;
+            }
         } else {
-            return pouch::g_Switch->getLswf(dispos->modelName, flag.c_str());
+            if (pouch::g_Switch->getLswf(dispos->modelName, flag.c_str())) {
+                return true;
+            }
         }
     } else {
         std::string lswf;
@@ -360,8 +365,11 @@ __attribute__((noinline)) bool NpcEntry::isDefeated() {
             tmp += dispos->dataName;
             lswf = tmp;
         }
-        return pouch::g_Switch->getLswf(lswf.c_str(), flag.c_str());
+        if (pouch::g_Switch->getLswf(lswf.c_str(), flag.c_str())) {
+            return true;
+        }
     }
+    return false;
 }
 
 static inline const void* GetShapeOwner(const collision::hit::ShapeObj* shape) {

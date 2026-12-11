@@ -106,11 +106,7 @@ void DataAlloc(s32 mode, as::string& meshead) {
     data.m_Prefix = meshead.c_str();
 
     s32 count = 0;
-    if (data.m_Mode == MODE_SUPERCOIN) {
-        count = MakeSupercoinTable(false);
-    } else if (data.m_Mode == MODE_STARPIECE) {
-        count = MakeStarpieceTable(false);
-    } else if (data.m_Mode == MODE_NEXT) {
+    if (data.m_Mode == MODE_NEXT) {
         // The fortunes of the latest story event reached that has any.
         pouch::GswEvent event;
         s32 now = event.get_no();
@@ -118,13 +114,13 @@ void DataAlloc(s32 mode, as::string& meshead) {
         const wld::fld::data::UIUranaisiNextData* table = GetNextTable();
         if (table != nullptr && table->event != nullptr) {
             s64 num = 0;
-            while (table[num].event != nullptr) {
+            do {
                 num++;
-            }
+            } while (table[num].event != nullptr);
             for (s64 i = 0; i < num; i++) {
                 s32 no = pouch::GetGswEventNo(GetNextTable()[i].event, 0);
-                if (no != -1 && no <= now && data.m_NextEvent <= no) {
-                    if (data.m_NextEvent < no) {
+                if (no != -1 && no <= now && no >= data.m_NextEvent) {
+                    if (no > data.m_NextEvent) {
                         count = 0;
                         data.m_NextEvent = no;
                     }
@@ -132,6 +128,10 @@ void DataAlloc(s32 mode, as::string& meshead) {
                 }
             }
         }
+    } else if (data.m_Mode == MODE_STARPIECE) {
+        count = MakeStarpieceTable(false);
+    } else if (data.m_Mode == MODE_SUPERCOIN) {
+        count = MakeSupercoinTable(false);
     }
 
     data.m_Count = count;
@@ -139,11 +139,7 @@ void DataAlloc(s32 mode, as::string& meshead) {
     std::memset(data.m_Entries, 0, data.m_Count * sizeof(Entry) + 0x40);
     data.m_Label = reinterpret_cast<char*>(data.m_Entries + data.m_Count);
 
-    if (data.m_Mode == MODE_SUPERCOIN) {
-        MakeSupercoinTable(true);
-    } else if (data.m_Mode == MODE_STARPIECE) {
-        MakeStarpieceTable(true);
-    } else if (data.m_Mode == MODE_NEXT) {
+    if (data.m_Mode == MODE_NEXT) {
         pouch::GswEvent event;
         event.get_no();
         if (data.m_NextEvent == -1) {
@@ -154,12 +150,14 @@ void DataAlloc(s32 mode, as::string& meshead) {
             return;
         }
         s64 num = 0;
-        while (table[num].event != nullptr) {
+        do {
             num++;
-        }
+        } while (table[num].event != nullptr);
         s32 n = 0;
         for (s64 i = 0; i < num; i++) {
-            const wld::fld::data::UIUranaisiNextData& next = GetNextTable()[i];
+            // The table again, without the tests (as GetNextCountRemain).
+            const wld::fld::data::UIUranaisiNextData& next = static_cast<const wld::fld::data::UIUranaisiNextData*>(
+                ::g_Wld->m_UiData.getAs<wld::res::ResElf>()->getSymbol("wld::fld::data::s_UIUranaisiNextData"))[i];
             s32 no = pouch::GetGswEventNo(next.event, 0);
             if (no != -1 && no == data.m_NextEvent) {
                 data.m_Entries[n].m_EventNo = no;
@@ -167,6 +165,10 @@ void DataAlloc(s32 mode, as::string& meshead) {
                 n++;
             }
         }
+    } else if (data.m_Mode == MODE_STARPIECE) {
+        MakeStarpieceTable(true);
+    } else if (data.m_Mode == MODE_SUPERCOIN) {
+        MakeSupercoinTable(true);
     }
 }
 

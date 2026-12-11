@@ -41,14 +41,6 @@ void SetSystemFlag(u32 flag, bool on);
 namespace ui {
 namespace hud {
 
-s32 Item::isBusy() { return 0; }
-
-void Item::draw() {}
-
-Item::~Item() {}
-
-bool Item::prepare() { return true; }
-
 // 0x71006a1cfc
 Manager::Manager() {
     sys::proc::g_Manager->CreateMethodChild("hud->main", 0x20, &Manager::main, this);
@@ -500,14 +492,14 @@ void Manager::openMenu(s32 page) {
 
 // 0x71006a3514
 // The party page, when a partner has joined and is not away.
-void OpenPartyMenu() {
+void Manager::openPartyMenu() {
     if (pouch::g_PouchData->getPartyCount() > 0) {
         RequestMenu(MENU_PAGE_PARTY);
     }
 }
 
 // 0x71006a3674
-void OpenItemMenu() {
+void Manager::openItemMenu() {
     RequestMenu(MENU_PAGE_ITEM);
 }
 
@@ -520,7 +512,7 @@ void Manager::openItemMenu(const as::string& item) {
 
 // 0x71006a37f0
 // The badge page, once the story has passed STG0_17 and Mario has a badge.
-void OpenBadgeMenu() {
+void Manager::openBadgeMenu() {
     // FIXME: the story test calls pouch::GswEvent::CompareNo (0x71006593fc); main passes no
     // GswEvent object.
     const pouch::GswEvent* gsw;
@@ -531,7 +523,7 @@ void OpenBadgeMenu() {
 }
 
 // 0x71006a3998
-void OpenJournalMenu() {
+void Manager::openJournalMenu() {
     RequestMenu(MENU_PAGE_JOURNAL);
 }
 

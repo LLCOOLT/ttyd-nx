@@ -344,8 +344,13 @@ static void SetPosY(s32 no, f32 y) {
 // 0x710076b780
 static void SetPosZ(s32 no, f32 z) {
     math::Vec3& v = g_BattleWork->m_Audience->m_Members[no].m_Position;
-    math::Vec3 old = v;
-    v = math::Vec3(old.get_x(), old.get_y(), z);
+    // Built on a zero vector with z inserted without set_z's lane-3 store: main keeps the
+    // zero base (movi, then x, y, z inserted); Vec3(x, y, z) or set_z fold into v with z inserted.
+    math::Vec3 r;
+    r.set_x(v.get_x());
+    r.set_y(v.get_y());
+    r._v = vsetq_lane_f32(z, r._v, 2);
+    v._v = r._v;
     as::Context::current()->done();
 }
 
@@ -1399,36 +1404,47 @@ static bool DetectTargetEnemyEx(s32 no) {
     return g_BattleWork->m_Audience->m_Members[no].m_Target != nullptr;
 }
 
-// Where the member's target is hit: its body's position plus the hit offsets scaled by its
-// size, mirrored by its side's facing (the GameCube release's BtlUnit_GetHitPos).
-// 0x71007709e0
-static void GetTargetHitPosition(s32 no, f32& x, f32& y, f32& z) {
-    unit::BTLUNIT* target = g_BattleWork->m_Audience->m_Members[no].m_Target;
+// The body of `unit` as the battle's unit table has it (null when the index is not a unit).
+static inline unit::UNITPARTS* GetTableBodyParts(unit::BTLUNIT* unit) {
+    s32 unitId = unit->m_Id;
     s32 id = -1;
-    for (unit::UNITPARTS* p = target->m_Parts; p != nullptr; p = p->m_Next) {
+    for (unit::UNITPARTS* p = unit->m_Parts; p != nullptr; p = p->m_Next) {
         if (p->m_Attribute & unit::PARTSATTR_Body) {
             id = p->getId();
             break;
         }
     }
-    unit::UNITPARTS* parts = g_BattleWork->m_Units[target->m_Id]->getParts(id);
-    f32 dir = static_cast<f32>(g_BattleWork->m_Alliances[target->m_Belong].m_FaceDirection);
+    unit::BTLUNIT* entry = g_BattleWork->getUnit(unitId);
+    return entry != nullptr ? entry->getParts(id) : nullptr;
+}
+
+// Where the member's target is hit: its body's position plus the hit offsets scaled by its
+// size, mirrored by its side's facing (the GameCube release's BtlUnit_GetHitPos).
+// 0x71007709e0
+static void GetTargetHitPosition(s32 no, f32& x, f32& y, f32& z) {
+    unit::BTLUNIT* target = g_BattleWork->m_Audience->m_Members[no].m_Target;
+    unit::UNITPARTS* parts = GetTableBodyParts(target);
+    s32 face = g_BattleWork->m_Alliances[target->m_Belong].m_FaceDirection;
     if (!(parts->m_Attribute & unit::PARTSATTR_Independence)) {
         unit::BTLUNIT* owner = parts->m_Unit;
-        x = owner->m_Position.get_x() + parts->m_OffsetPos.get_x() * static_cast<f32>(owner->m_FaceDirection);
-        y = owner->m_Position.get_y() + parts->m_OffsetPos.get_y();
-        z = owner->m_Position.get_z() + parts->m_OffsetPos.get_z();
+        f32 px = owner->m_Position.get_x() + parts->m_OffsetPos.get_x() * static_cast<f32>(owner->m_FaceDirection);
+        f32 py = owner->m_Position.get_y() + parts->m_OffsetPos.get_y();
+        f32 pz = owner->m_Position.get_z() + parts->m_OffsetPos.get_z();
+        x = px;
+        y = py;
+        z = pz;
     } else {
         x = parts->m_Position.get_x();
         y = parts->m_Position.get_y();
         z = parts->m_Position.get_z();
     }
-    x = x + parts->m_HitBaseOffset.get_x() * target->m_StatusMg * dir;
-    y = y + parts->m_HitBaseOffset.get_y() * target->m_StatusMg;
-    z = z + parts->m_HitBaseOffset.get_z() * target->m_StatusMg;
-    x = x + parts->m_HitOffset.get_x() * target->m_StatusMg * dir;
-    y = y + parts->m_HitOffset.get_y() * target->m_StatusMg;
-    z = z + parts->m_HitOffset.get_z() * target->m_StatusMg;
+    f32 dir = static_cast<f32>(face);
+    x += parts->m_HitBaseOffset.get_x() * target->m_StatusMg * dir;
+    y += parts->m_HitBaseOffset.get_y() * target->m_StatusMg;
+    z += parts->m_HitBaseOffset.get_z() * target->m_StatusMg;
+    x += parts->m_HitOffset.get_x() * target->m_StatusMg * dir;
+    y += parts->m_HitOffset.get_y() * target->m_StatusMg;
+    z += parts->m_HitOffset.get_z() * target->m_StatusMg;
     as::Context::current()->done();
 }
 
@@ -1852,12 +1868,16 @@ static void MovePositionFrame(s32 no, f32 x, f32 y, f32 z, s32 type, f32 frame) 
         member->m_MoveStartZ = member->m_Position.get_z();
     }
     FaceMoveX(member, member->m_MoveEndX - member->m_MoveStartX);
-    s32 time = static_cast<s32>(member->m_WorkFrame - member->m_WorkCount);
-    s32 duration = static_cast<s32>(member->m_WorkFrame);
-    f32 px = IntplValue(member->m_MoveStartX, member->m_MoveEndX, member->m_MoveType, time, duration, false);
-    f32 py = IntplValue(member->m_MoveStartY, member->m_MoveEndY, member->m_MoveType, time, duration, false);
-    f32 pz = IntplValue(member->m_MoveStartZ, member->m_MoveEndZ, member->m_MoveType, time, duration, false);
-    member->m_Position = math::Vec3(px, py, pz);
+    f32 px = IntplValue(member->m_MoveStartX, member->m_MoveEndX, member->m_MoveType,
+                        static_cast<s32>(member->m_WorkFrame - member->m_WorkCount),
+                        static_cast<s32>(member->m_WorkFrame), false);
+    f32 py = IntplValue(member->m_MoveStartY, member->m_MoveEndY, member->m_MoveType,
+                        static_cast<s32>(member->m_WorkFrame - member->m_WorkCount),
+                        static_cast<s32>(member->m_WorkFrame), false);
+    f32 pz = IntplValue(member->m_MoveStartZ, member->m_MoveEndZ, member->m_MoveType,
+                        static_cast<s32>(member->m_WorkFrame - member->m_WorkCount),
+                        static_cast<s32>(member->m_WorkFrame), false);
+    g_BattleWork->m_Audience->m_Members[no].m_Position = math::Vec3(px, py, pz);
     member->m_WorkCount = member->m_WorkCount - FrameStep();
     if (member->m_WorkCount > 0.0f) {
         as::Context::current()->wait();
@@ -2106,20 +2126,6 @@ static inline unit::BTLUNIT* FindSystemUnit() {
         }
     }
     return nullptr;
-}
-
-// The body of `unit` as the battle's unit table has it (null when the index is not a unit).
-static inline unit::UNITPARTS* GetTableBodyParts(unit::BTLUNIT* unit) {
-    s32 unitId = unit->m_Id;
-    s32 id = -1;
-    for (unit::UNITPARTS* p = unit->m_Parts; p != nullptr; p = p->m_Next) {
-        if (p->m_Attribute & unit::PARTSATTR_Body) {
-            id = p->getId();
-            break;
-        }
-    }
-    unit::BTLUNIT* entry = g_BattleWork->getUnit(unitId);
-    return entry != nullptr ? entry->getParts(id) : nullptr;
 }
 
 // The entry `index` of the unit's data table, an integer 0 for none.
@@ -2436,8 +2442,8 @@ static void DivePosition(s32 no, f32 ex, f32 ey, f32 ez, f32 count, s32 mode, s3
                 f32 wave = nn::util::SinEst(DivePhase(member, rest));
                 f32 lx = target.get_x() - start.get_x();
                 f32 ly = target.get_y() - start.get_y();
-                f32 angle = wld::Atan2(std::fabs(ly) < 0.0001f ? 0.0001f : ly,
-                                       std::fabs(lx) < 0.0001f ? 0.0001f : lx) *
+                f32 angle = wld::Atan2(std::fabs(ly) < 0.0001 ? 0.0001f : ly,
+                                       std::fabs(lx) < 0.0001 ? 0.0001f : lx) *
                             360.0f / 6.2831855f;
                 if (lx <= 0.0f && (lx < 0.0f || ly < 0.0f)) {
                     angle += 180.0f;

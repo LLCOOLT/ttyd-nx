@@ -68,6 +68,12 @@ inline gfx::ModelAnim* GetAnim(BindModel* model, s32 channel) {
 
 }  // namespace
 
+// Puts the animation on channel `channel` of `model` at its end frame, cut to a whole frame
+// (src/ui/ui.cpp). In another file so that playPartAnim's body before the link stays under
+// ThinLTO's import limit (100 instructions): the HUD units import it and know it only reads
+// `part`, as main's callers do (they keep a std::string's flag and pointer across the call).
+void SetPartAnimToEnd(BindModel* model, s32 channel);
+
 Layer::Layer() {}
 
 void Layer::setup(const char* name, SceneNode* root, gfx::SceneObj* scene, bool visible) {
@@ -190,10 +196,7 @@ void Layer::playPartAnim(const char* part, const char* name, s32 channel, bool f
     }
     model->m_Obj->m_AnimSet->play(name, channel, 0);
     if (sync) {
-        gfx::ModelAnim* anim = model->m_Obj->m_AnimSet->m_Anims[channel].get();
-        if (anim != nullptr && anim->m_FrameCtrl != nullptr) {
-            anim->setFrame(static_cast<s32>(anim->m_FrameCtrl->m_EndFrame));
-        }
+        SetPartAnimToEnd(model, channel);
     }
 }
 
@@ -587,10 +590,11 @@ void Layer::removeAnime(const char* lct, s32 index) {
 
 // 0x71002eced8
 void Layer::queueAnim(const char* name, s32 channel) {
+    std::vector<AnimRequest>& queue = m_AnimQueue;
     AnimRequest request;
     request.m_Anim = name;
     request.m_Channel = channel;
-    m_AnimQueue.push_back(std::move(request));
+    queue.push_back(std::move(request));
 }
 
 // 0x71002ed488
@@ -951,21 +955,28 @@ __attribute__((noinline)) bool Layer::isLoaded() {
 
 // 0x71002e9fec
 void SetupTextUI(UI* ui, const UIModelData::Part* part) {
-    if (std::strncmp(part->m_Locator, "Txt_", 4) != 0 || ui == nullptr) {
+    if (std::strncmp(part->m_Locator, "Txt_", 4) != 0) {
         return;
     }
+    if (ui == nullptr) {
+        return;
+    }
+    // The part's fields are read before the calls below.
+    u32 drawFlag = part->m_DrawFlag;
+    const char* label = part->m_FontName;
+    f32 scale = part->m_Scale;
+    const char* font = part->m_Font;
     msg::TextWriter* writer = GetWriter(ui);
     u32 fontId = 2;
-    if (part->m_Font != nullptr &&
-        (std::strcmp(part->m_Font, "FontMario") == 0 || std::strcmp(part->m_Font, "FontMarioOutline") == 0)) {
+    if (font != nullptr && (std::strcmp(font, "FontMario") == 0 || std::strcmp(font, "FontMarioOutline") == 0)) {
         fontId = 4;
     }
     writer->SetFont(font::g_Manager->getFont(fontId));
-    writer->SetDrawFlag(part->m_DrawFlag);
-    writer->m_BaseScaleX = part->m_Scale;
-    writer->m_BaseScaleY = -part->m_Scale;
+    writer->SetDrawFlag(drawFlag);
+    writer->m_BaseScaleX = scale;
+    writer->m_BaseScaleY = -scale;
     f32 fontSize = writer->GetFontSize();
-    writer->SetScale(fontSize * (writer->m_WidthRatio * part->m_Scale), fontSize * -part->m_Scale);
+    writer->SetScale(fontSize * (writer->m_WidthRatio * scale), fontSize * -scale);
     writer->setOrigin(part->m_X, part->m_Y);
     f32 baseline = -80.0f;
     switch (sys::g_Language) {
@@ -984,17 +995,15 @@ void SetupTextUI(UI* ui, const UIModelData::Part* part) {
     writer->SetLineSpace(baseline - lineHeight);
     writer->GetDispStringBuffer()->m_Visible = !part->m_Hide;
     writer->m_Pane->m_NarrowStyle = part->m_NarrowStyle;
-    if (part->m_FontName == nullptr) {
+    if (label == nullptr) {
         return;
     }
     writer->StartPrint();
-    writer->SetTextColor(msg::g_Manager->getTextColor(part->m_FontName));
+    writer->SetTextColor(msg::g_Manager->getTextColor(label));
     if (part->m_Color != nullptr) {
-        LMS_Color color;
-        LMS_GetColorByLabel(msg::g_Manager->m_Project->m_Binary, part->m_Color, &color);
-        writer->SetTextColor(*reinterpret_cast<const nn::util::Color4u8*>(&color));
+        writer->SetTextColor(msg::GetColorByLabel(part->m_Color));
     }
-    msg::CalcLabelWidth(writer, part->m_FontName);
+    msg::CalcLabelWidth(writer, label);
     writer->EndPrint();
 }
 
@@ -1371,12 +1380,10 @@ void Layer::setText(const std::string& node, const std::string& msgLabel, s32 va
     writer->SetCursor(writer->m_OriginX, writer->m_OriginY);
     msg::pm2::InsertValues values;
     values.values[0] = value;
-    char16_t text[0x200];
+    char16_t text[0x100];
     size_t length = msg::pm2::ExpandText(values, text, 0x200, msgLabel.c_str());
     // Printed by a copy of the writer, whose cursor the writer takes after it.
-    nn::font::TextWriterBase<u16> printer = *writer;
-    printer.PrintImpl(reinterpret_cast<const u16*>(text), length, 0, nullptr, nullptr);
-    writer->SetCursor(printer.GetCursorX(), printer.GetCursorY());
+    writer->Print(reinterpret_cast<const u16*>(text), static_cast<s32>(length));
     writer->EndPrint();
 }
 
@@ -1410,3 +1417,13 @@ BindModel::~BindModel() {
 }
 
 }  // namespace ui
+
+namespace {
+
+// FAKE: main keeps the queue's push_back out of line for queueAnim (0x71002eced8); libc++ marks
+// push_back exclude_from_explicit_instantiation, so a used member pointer emits it here
+// (0x71002ecc68). Without it queueAnim inlines push_back (760 bytes vs 184).
+__attribute__((used)) void (std::vector<ui::Layer::AnimRequest>::*const s_KeepAnimQueuePushBack)(
+    ui::Layer::AnimRequest&&) = &std::vector<ui::Layer::AnimRequest>::push_back;
+
+}  // namespace

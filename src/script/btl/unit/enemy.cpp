@@ -274,7 +274,7 @@ static s32 togenoko_getnum(s32 kind) {
         for (s32 i = 0; i < UNIT_MAX; i++) {
             // FAKE: main reloads g_BattleWork at the top of every iteration (ours PREs the load into
             // the compare call's path); no code (docs/FAKES.md).
-            asm("" ::: "memory");
+            FAKE_CLOBBER();
             BTLUNIT* unit = g_BattleWork->m_Units[i];
             if (unit != nullptr && unit->m_Kind == "UNITKIND_ENEMY_TOGENOKO") {
                 num++;
@@ -285,7 +285,7 @@ static s32 togenoko_getnum(s32 kind) {
         for (s32 i = 0; i < UNIT_MAX; i++) {
             // FAKE: main reloads g_BattleWork at the top of every iteration (ours PREs the load into
             // the compare call's path); no code (docs/FAKES.md).
-            asm("" ::: "memory");
+            FAKE_CLOBBER();
             BTLUNIT* unit = g_BattleWork->m_Units[i];
             if (unit != nullptr && unit->m_Kind == "UNITKIND_ENEMY_TOGENOKO_ACE") {
                 num++;

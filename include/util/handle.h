@@ -143,8 +143,8 @@ public:
 // The object's own fields are read after the handle is cleared: the two may alias.
 inline void HandleBase::set(HandlePtr* object) {
     m_Index = HANDLE_INDEX_NONE;
-    m_Type = HANDLE_TYPE_NONE;
     m_Serial = 0;
+    m_Type = HANDLE_TYPE_NONE;
     m_Object = nullptr;
     if (object != nullptr) {
         u32 index = object->m_Index;

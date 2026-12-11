@@ -307,8 +307,8 @@ void HitHammerMesh(user::HammerShape& shape, ShapeObj* self, const std::vector<S
                 ResultPair pair;
                 pair.m_Self = self;
                 pair.m_Other = first->m_Other;
-                pair.m_Word10 = 0;
-                pair.m_Word18 = 0;
+                pair.m_Pos.m_Word10 = 0;
+                pair.m_Pos.m_Word18 = 0;
                 pair.m_Result.reset(
                     new util::DynamicTuple::DynamicTupleCore<hammerHitResult, ResultMeshHit>(first->m_Result, first->m_Mesh));
                 results.push_back(pair);
@@ -320,8 +320,8 @@ void HitHammerMesh(user::HammerShape& shape, ShapeObj* self, const std::vector<S
                 ResultPair pair;
                 pair.m_Self = self;
                 pair.m_Other = it->m_Other;
-                pair.m_Word10 = 0;
-                pair.m_Word18 = 0;
+                pair.m_Pos.m_Word10 = 0;
+                pair.m_Pos.m_Word18 = 0;
                 results.push_back(pair);
             }
         }
@@ -505,11 +505,8 @@ void HammerHitCheck::checkScene(const CollisionSegment& segment,
     CollisionResult result{};
     {
         std::shared_ptr<collision::hit::CheckCTree> tree = GetMapTree();
-        // FIXME: main calls CollisionWorld::checkSegmentScene on the octree object, with the
-        // address of `faces` as the filter (its FaceHitList, or null for the whole map).
-        CollisionWorld* world = reinterpret_cast<CollisionWorld*>(tree.get());
-        world->checkSegmentScene(segment, &result, reinterpret_cast<const u64*>(&faces), nullptr, mask,
-                                 0);
+        // The address of `faces` is the filter (its FaceHitList, or null for the whole map).
+        tree->checkSegmentScene(segment, &result, reinterpret_cast<const u64*>(&faces), nullptr, mask, 0);
     }
     if (result.m_Object == nullptr) {
         return;

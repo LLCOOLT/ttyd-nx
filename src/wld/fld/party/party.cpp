@@ -15,6 +15,7 @@
 
 #include "as/manager.h"
 #include "as/string.h"
+#include "collision/hit/check_c_tree.h"
 #include "collision/hit/shape_obj.h"
 #include "collision/hit/shape_obj_manager.h"
 #include "collision/object/obj_root.h"
@@ -460,8 +461,10 @@ bool Party::canBeCalled() {
     if (player::Player::isRunning(m_CancelAction)) {
         running = true;
     }
-    return !(player::GetMario()->m_Flags->action & (player::ACTION_NO_ACT | player::ACTION_PARTY_NO_CALL)) &&
-           !running;
+    // Written as "not (busy or running)": callers that branch on !canBeCalled() then test `running`
+    // itself (tbnz) instead of its negation (cbnz).
+    return !((player::GetMario()->m_Flags->action & (player::ACTION_NO_ACT | player::ACTION_PARTY_NO_CALL)) != 0 ||
+             running);
 }
 
 // The partners whose collision differs: Koops (his shell) and Flurrie.
@@ -486,7 +489,7 @@ static inline bool CheckMapSegment(const CollisionSegment& segment, CollisionRes
         return false;
     }
     u64 filter = 0;
-    reinterpret_cast<CollisionWorld*>(map->m_Tree.get())->checkSegmentScene(segment, result, &filter, nullptr, 0, 0);
+    map->m_Tree->checkSegmentScene(segment, result, &filter, nullptr, 0, 0);
     return result->m_Object != nullptr;
 }
 
@@ -566,13 +569,15 @@ bool Party::checkFollowJump() {
 // finds is not used (0x710042e120).
 // 0x710042e120
 static void CheckWallBetween(const math::Vec3& from, const math::Vec3& to) {
-    CollisionResult low;
-    if (CheckMapSegment(CollisionSegment(from + math::Vec3(0.0f, 1.0f, 0.0f), to + math::Vec3(0.0f, 1.0f, 0.0f)),
-                        &low)) {
-        return;
+    {
+        CollisionResult low;
+        if (CheckMapSegment(AssignedSegment(from + math::Vec3(0.0f, 1.0f, 0.0f), to + math::Vec3(0.0f, 1.0f, 0.0f)),
+                            &low)) {
+            return;
+        }
     }
     CollisionResult high;
-    CheckMapSegment(CollisionSegment(from + math::Vec3(0.0f, 2.5f, 0.0f), to + math::Vec3(0.0f, 2.5f, 0.0f)), &high);
+    CheckMapSegment(AssignedSegment(from + math::Vec3(0.0f, 2.5f, 0.0f), to + math::Vec3(0.0f, 2.5f, 0.0f)), &high);
 }
 
 // 0x710042e24c
@@ -651,7 +656,11 @@ void Party::resetFollow(bool reset) {
     } else {
         point.mode = 1;
     }
-    m_Trace.m_Path.push_front(point);
+    // FAKE: a value barrier on the point (docs/FAKES.md): main keeps only the point across the virtual
+    // calls and forms its list node (point + 8) again for push_front.
+    Trace::TracePoint* head = &point;
+    FAKE_VALUE(head);
+    m_Trace.m_Path.push_front(*head);
     m_FollowDest = math::Vec3(m_Position.get_x(), m_Position.get_y(), m_Position.get_z());
 }
 
@@ -990,7 +999,8 @@ __attribute__((noinline)) static bool HasVoidFunction(as::ScriptHandle script, c
 // 0x7100437210
 static void SetScriptFunc(wld::chr::ScriptFunc* func, const char* name, const char* altName, const char* defaultName,
                           as::ScriptHandle script) {
-    as::ScriptHandle module(script.get());
+    // FAKE: Retake keeps main's one not-found block (docs/FAKES.md).
+    as::ScriptHandle module = as::Retake(script);
     const char* chosen = name;
     if (!HasVoidFunction(as::ScriptHandle(module.get()), name)) {
         chosen = HasVoidFunction(as::ScriptHandle(module.get()), altName) ? altName : defaultName;

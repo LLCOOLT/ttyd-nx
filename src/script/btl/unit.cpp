@@ -3082,13 +3082,15 @@ static void AfterReactionEntry(s32 id, s32 dataindex) {
 static void ReplaceParts(s32 id, s32 old_parts, const as::string& new_data, s32 new_parts) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
-        UNITPARTS* p = GetPartsOrLast(unit, old_parts);
+        UNITPARTS* p = unit->getParts(old_parts);
         if (as::Context::current()->isFirstCall()) {
             const char* name = new_data.c_str();
             const data::UNITPARTSFIXDATA* fix =
                 name != nullptr ? data::g_UnitPartsFixDataTable.Find(name) : nullptr;
             if (fix != nullptr) {
-                fix = FindFixParts(fix, new_parts);
+                // Main never steps the pointer: a part id other than the first spins forever.
+                while (fix->m_Id != new_parts) {
+                }
                 p->m_Data = fix;
                 p->m_Name = fix->m_Name;
                 p->m_Attribute = fix->m_Attribute;
@@ -3122,7 +3124,9 @@ static void RecoverFP(s32 id, s32 fp) {
     if (unit != nullptr) {
         BTLUNIT* max_owner = unit->m_KindId == KIND_ID_PARTY ? g_BattleWork->getMario() : unit;
         BTLUNIT* owner = unit->m_KindId == KIND_ID_PARTY ? g_BattleWork->getMario() : unit;
-        owner->m_Fp = std::min(owner->m_Fp + fp, max_owner->m_MaxFp);
+        // The maximum through getMaxFp (its Mario search again, inlined at the link), read first.
+        s32 max = max_owner->getMaxFp();
+        owner->m_Fp = std::min(owner->m_Fp + fp, max);
     }
     as::Context::current()->done();
 }
@@ -3665,47 +3669,63 @@ static const s32 CONFUSE_STEP_RUN_WEAPON = 30;
 // The tries at choosing an act before the confused unit is just flustered.
 static const u32 CONFUSE_CHOOSE_TRIES = 20;
 
+// Frees an owned string or `any` of `value` without marking it empty (Variable::clear() without
+// its TYPE_NONE stores): main has no type store before GetAndRunConfuseActEvent's TYPE_INT.
+static inline void DropOwnedValue(as::Variable& value) {
+    if (value.m_Type == as::Variable::TYPE_STRING) {
+        as::string* str = value.m_Value.str;
+        str->~string();
+        mem::g_Manager->GetAllocator(as::VARIABLE_STRING_HEAP)->Free(str);
+        value.m_Value.str = nullptr;
+    } else if (value.m_Type == as::Variable::TYPE_ANY) {
+        value.m_Value.any->Release();
+        value.m_Value.any = nullptr;
+    }
+}
+
 // 0x710073d480
 // Chooses what the confused unit does (an event, or a weapon's attack event, loading the
 // weapon's sub script first when it has one) and runs it as the unit's confusion event.
 static void GetAndRunConfuseActEvent(s32 id) {
     as::Context* context = as::Context::current();
     // The step is kept as an int (an owned value is dropped, any other is read as one).
-    context->m_NativeWork.clear();
+    DropOwnedValue(context->m_NativeWork);
     context->m_NativeWork.m_Type = as::Variable::TYPE_INT;
-    BTLUNIT* unit = GetUnit(id);
+    s32 index = BattleTransID(context, id);
+    BTLUNIT* unit = g_BattleWork->getUnit(index);
+    as::Context* current = as::Context::current();
     if (unit == nullptr) {
-        as::Context::current()->done();
+        current->done();
         return;
     }
-    if (context->isFirstCall()) {
+    if (current->isFirstCall()) {
         context->m_NativeWork.m_Value.i = CONFUSE_STEP_CHOOSE;
     }
     if (context->m_NativeWork.m_Value.i == CONFUSE_STEP_CHOOSE) {
         context->m_NativeWork2.setInt(0);
         for (u32 tries = 0; context->m_NativeWork2.m_Type == as::Variable::TYPE_INT; tries++) {
-            UnitWork act = g_BattleWork->m_Command->chooseConfuseAct(unit);
-            if (act.m_Type == UNITWORK_STRING) {
-                if (act.m_Value.str != nullptr) {
+            UnitWork act = g_BattleWork->m_Command->chooseConfuseAct(unit, true);
+            if (act.getInt() != 0) {
+                if (act.m_Type == UNITWORK_STRING) {
                     context->m_NativeWork2.setString(as::string(act.m_Value.str));
+                } else {
+                    context->m_NativeWork2.setPointer(reinterpret_cast<void*>(act.getPointer()));
                 }
-            } else if (act.getInt() != 0) {
-                context->m_NativeWork2.setPointer(act.m_Type == UNITWORK_POINTER || act.m_Type == UNITWORK_INT
-                                                      ? act.m_Value.pointer
-                                                      : nullptr);
             }
             if (tries >= CONFUSE_CHOOSE_TRIES) {
                 context->m_NativeWork2.setString(as::string("subsetevt_confuse_flustered"));
             }
         }
+        s32 step;
         if (context->m_NativeWork2.m_Type == as::Variable::TYPE_STRING) {
-            context->m_NativeWork.m_Value.i = CONFUSE_STEP_RUN_EVENT;
+            step = CONFUSE_STEP_RUN_EVENT;
         } else if (context->m_NativeWork2.m_Type == as::Variable::TYPE_POINTER) {
-            context->m_NativeWork.m_Value.i = CONFUSE_STEP_WEAPON;
+            step = CONFUSE_STEP_WEAPON;
         } else {
             as::Context::current()->done();
             return;
         }
+        context->m_NativeWork.m_Value.i = step;
     }
     switch (context->m_NativeWork.m_Value.i) {
     case CONFUSE_STEP_RUN_EVENT:
@@ -3713,19 +3733,20 @@ static void GetAndRunConfuseActEvent(s32 id) {
         as::ContextHandle handle =
             RunUnitEvent(unit->m_ScriptRes, unit->m_UnitData->m_ScriptName, unit->m_Id, "ConfuseActEvent",
                          context->m_NativeWork2.getString().c_str(), 0);
-        if (handle.get() != nullptr) {
-            handle.get()->m_BattleUnitId = unit->m_Id;
-            unit->m_ConfusionEventContext = handle;
+        if (as::Context* event = handle.get()) {
+            event->m_BattleUnitId = unit->m_Id;
+            unit->m_AttackEventContext = handle;
         }
         as::Context::current()->done();
         return;
     }
     case CONFUSE_STEP_WEAPON: {
         data::WEAPON* weapon = static_cast<data::WEAPON*>(context->m_NativeWork2.getPointer());
-        context->m_NativeWork2.setString(as::string(weapon->m_AttackEvent));
         if (weapon == nullptr || weapon->m_SubScriptFunc == nullptr) {
+            context->m_NativeWork2.setString(as::string(weapon->m_AttackEvent));
             context->m_NativeWork.m_Value.i = CONFUSE_STEP_RUN_WEAPON;
         } else {
+            context->m_NativeWork2.setString(as::string(weapon->m_AttackEvent));
             LoadSubScript(weapon->m_SubScript, weapon->m_SubScriptFunc);
             context->m_NativeWork.m_Value.i = CONFUSE_STEP_LOAD_SCRIPT;
         }
@@ -3783,7 +3804,7 @@ static f32 CalculateFaceDirection(s32 id, s32 parts, s32 t_unit, s32 t_parts, s3
     if (!(type & (FACEDIR_TO_X | FACEDIR_MOVE))) {
         target_index = BattleTransID(ctx, t_unit);
     }
-    UNITPARTS* p = parts != -1 ? GetPartsOrLast(unit, parts) : nullptr;
+    UNITPARTS* p = parts != -1 ? unit->getParts(parts) : nullptr;
     BTLUNIT* target = nullptr;
     UNITPARTS* tp = nullptr;
     if (type & FACEDIR_TO_UNIT) {

@@ -278,7 +278,7 @@ static as::string GetModelID(const MobjHandle& handle) {
     if (mobj == nullptr) {
         // FAKE: keeps the null object's "" in its own block (main has one per null test); no code
         // (docs/FAKES.md).
-        asm("" : "+r"(id));
+        FAKE_VALUE(id);
     } else if (mobj->m_ModelData != nullptr) {
         id = mobj->m_ModelData->id;
     }
@@ -740,9 +740,8 @@ static void FallPosition(const MobjHandle& handle, f32 ex, f32 ey, f32 ez, f32 c
             mobj->m_MoveSide = -1;
         }
         f32 frames = mobj->m_MoveCount;
-        if (frames != 0.0f) {
-            mobj->m_MoveSpeed = distance / frames;
-        } else {
+        // The speed arm comes last (main's block order): `!(frames != 0)`, not `frames == 0`.
+        if (!(frames != 0.0f)) {
             if (mobj->m_MoveSpeed == 0.0f) {
                 mobj->m_MoveSpeed = 1.0f;
             }
@@ -752,6 +751,8 @@ static void FallPosition(const MobjHandle& handle, f32 ex, f32 ey, f32 ez, f32 c
                 frames = 1.0f;
                 mobj->m_MoveCount = 1.0f;
             }
+        } else {
+            mobj->m_MoveSpeed = distance / frames;
         }
         // Starts still and falls to the target in the frames.
         mobj->m_JumpSpeed = 0.0f;
@@ -936,8 +937,8 @@ static void DivePosition(const MobjHandle& handle, f32 ex, f32 ey, f32 ez, f32 c
                 f32 wave = nn::util::SinEst(DivePhase(mobj, rest));
                 f32 lx = target.get_x() - start.get_x();
                 f32 ly = target.get_y() - start.get_y();
-                f32 angle = wld::Atan2(std::fabs(ly) < 0.0001f ? 0.0001f : ly,
-                                       std::fabs(lx) < 0.0001f ? 0.0001f : lx) *
+                f32 angle = wld::Atan2(std::fabs(ly) < 0.0001 ? 0.0001f : ly,
+                                       std::fabs(lx) < 0.0001 ? 0.0001f : lx) *
                             360.0f / 6.2831855f;
                 if (lx <= 0.0f && (lx < 0.0f || ly < 0.0f)) {
                     angle += 180.0f;

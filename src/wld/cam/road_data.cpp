@@ -35,14 +35,16 @@ bool RoadData::forEachPlayModel(const char* name, const std::function<void(int, 
     RoadPlayModel* model = m_PlayModels;
     for (s32 i = 0; i < m_PlayModelCount; i++, model++) {
         bool match = startWith ? strncmp(model->m_Name, name, length) : strcmp(model->m_Name, name);
-        if (match) {
+        if (!match) {
+            if (exclusive) {
+                func(i, true);
+            }
+        } else {
             func(i, false);
             count++;
             if (!exclusive && !startWith) {
                 break;
             }
-        } else if (exclusive) {
-            func(i, true);
         }
     }
     return count != 0;
@@ -66,11 +68,21 @@ void RoadPlayModelControl::OnOff(const RoadData* data, const char* name, bool on
         name,
         [hidden, on](int index, bool flag) {
             if (static_cast<u32>(index) < 128) {
+                u32* hiddenWords = hidden;
+                u32 word = static_cast<u32>(index) >> 5;
                 u32 bit = 1u << (index & 31);
-                if (flag == on) {
-                    hidden[index >> 5] |= bit;
+                if (flag) {
+                    if (on) {
+                        hiddenWords[word] |= bit;
+                    } else {
+                        hiddenWords[word] &= ~bit;
+                    }
                 } else {
-                    hidden[index >> 5] &= ~bit;
+                    if (!on) {
+                        hiddenWords[word] |= bit;
+                    } else {
+                        hiddenWords[word] &= ~bit;
+                    }
                 }
             }
         },

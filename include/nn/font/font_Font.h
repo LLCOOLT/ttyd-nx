@@ -54,12 +54,24 @@ public:
     virtual int GetCharWidth(uint32_t c) const;       // slot 16 (+0x80)
     virtual void Slot17();                            // slot 17 (+0x88)
     virtual bool GetGlyph(Glyph* glyph, uint32_t c) const;  // slot 18 (+0x90)
-    virtual void Slot19();                            // slot 19 (+0x98)
-    virtual void Slot20();                            // slot 20 (+0xa0)
-    virtual void Slot21();                            // slot 21 (+0xa8)
+    virtual bool HasGlyph(uint32_t c) const;          // slot 19 (+0x98)
+    // Two queries the base answers with HasGlyph (slots 20/21, +0xa0/+0xa8; SDK names unknown).
+    // Emitted with font::_ResFont's vtable (0x710023364c, 0x7100233658); PairFont overrides 21.
+    virtual bool Slot20(uint32_t c) const { return HasGlyph(c); }
+    virtual bool Slot21(uint32_t c) const { return HasGlyph(c); }
     virtual int GetKerning(uint32_t c0, uint32_t c1) const;  // slot 22 (+0xb0)
     virtual int GetCharacterCode() const;             // slot 23 (+0xb8)
     virtual int GetBaselinePos() const;               // slot 24 (+0xc0)
+    virtual void Slot25();                            // slot 25 (+0xc8)
+    virtual void Slot26();                            // slot 26 (+0xd0)
+    virtual void Slot27();                            // slot 27 (+0xd8)
+    virtual void Slot28();                            // slot 28 (+0xe0)
+    virtual void Slot29();                            // slot 29 (+0xe8)
+    virtual void Slot30();                            // slot 30 (+0xf0)
+    virtual void Slot31();                            // slot 31 (+0xf8)
+    virtual void Slot32();                            // slot 32 (+0x100)
+    // Whether glyphs carry a border (slot 33, +0x108; the base's copy 0x71001b9314).
+    virtual bool IsBorderEffectEnabled() const { return false; }
 
     // Readers for char (0x71001b91fc) and UTF-16 (0x71001b9270) texts; the int overload keeps
     // existing `GetCharStrmReader(0)` callers unambiguous.

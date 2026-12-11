@@ -64,6 +64,7 @@ bool ExtObj::collect(element::Manager& manager, CollectType type) const {
             element::ElementArg arg;
             arg.m_Name = m_Name;
             arg.m_CollectType = 1;
+            arg.m_Pass = 0;
             arg.m_Priority = 0x40;
             arg.m_Flags = m_ReflectionFlags;
             arg.m_Depth = m_ElementDepth;
@@ -79,7 +80,8 @@ bool ExtObj::collect(element::Manager& manager, CollectType type) const {
             if (matrices == nullptr) {
                 continue;
             }
-            for (s32 shapeIndex = 0; shapeIndex < m_G3dModel.GetShapeCount(); shapeIndex++) {
+            s32 shapeCount = m_G3dModel.GetShapeCount();
+            for (s32 shapeIndex = 0; shapeIndex < shapeCount; shapeIndex++) {
                 if (IsInDrawPasses(m_Shapes[shapeIndex]->m_DrawPass, 0xefc, 11)) {
                     continue;
                 }
@@ -91,13 +93,15 @@ bool ExtObj::collect(element::Manager& manager, CollectType type) const {
                 if ((m_HiddenMaterials & matBit) == 0) {
                     continue;
                 }
+                float32x4_t bounds = *reinterpret_cast<const float32x4_t*>(&set.m_ShapeBounds[shapeIndex]);
                 for (s32 index = 0; index < set.m_First; index++) {
                     float32x4x4_t mtx;
                     nn::util::neon::MatrixTranspose4x3(&mtx, matrices[index]._m.val[0], matrices[index]._m.val[1],
                                                        matrices[index]._m.val[2]);
                     math::Vec3 pos;
-                    pos._v = nn::util::neon::VectorTransform(
-                        *reinterpret_cast<const float32x4_t*>(&set.m_ShapeBounds[shapeIndex]), mtx);
+                    pos._v = nn::util::neon::VectorTransform(bounds, mtx);
+                    const std::unique_ptr<ModelMaterial>& material =
+                        m_Materials.begin()[m_G3dModel.GetShape(shapeIndex)->GetResource()->GetMaterialIndex()];
                     element::DrawFunc draw = [this, type, shapeIndex, instances, index](CommandBuffer& buffer,
                                                                                        ModelShaderType shaderType) {
                         // FAKE: the copy loads the set's capture before the shape index, as main does.
@@ -108,7 +112,7 @@ bool ExtObj::collect(element::Manager& manager, CollectType type) const {
                     arg.m_Name = m_Name;
                     arg.m_CollectType = 2;
                     arg.m_SubType = (m_OpaqueMaterials & matBit) ? 0 : 2;
-                    arg.m_Pass = m_Materials[matIndex]->m_CullMode;
+                    arg.m_Pass = material->m_CullMode;
                     arg.m_Position = &pos;
                     arg.m_SortIndex = m_TranslucencyRenderOrder;
                     manager.add(std::move(draw), arg);
@@ -125,20 +129,23 @@ bool ExtObj::collect(element::Manager& manager, CollectType type) const {
             if (matrices == nullptr) {
                 continue;
             }
-            for (s32 shapeIndex = 0; shapeIndex < m_G3dModel.GetShapeCount(); shapeIndex++) {
+            s32 shapeCount = m_G3dModel.GetShapeCount();
+            for (s32 shapeIndex = 0; shapeIndex < shapeCount; shapeIndex++) {
                 if (IsInDrawPasses(m_Shapes[shapeIndex]->m_DrawPass, 0xefc, 11)) {
                     continue;
                 }
                 if (!set.m_ShapeVisible[shapeIndex]) {
                     continue;
                 }
+                float32x4_t bounds = *reinterpret_cast<const float32x4_t*>(&set.m_ShapeBounds[shapeIndex]);
                 for (s32 index = 0; index < set.m_Count; index++) {
                     const math::Mtx44& m = matrices[set.m_First + index];
                     float32x4x4_t mtx;
                     nn::util::neon::MatrixTranspose4x3(&mtx, m._m.val[0], m._m.val[1], m._m.val[2]);
                     math::Vec3 pos;
-                    pos._v = nn::util::neon::VectorTransform(
-                        *reinterpret_cast<const float32x4_t*>(&set.m_ShapeBounds[shapeIndex]), mtx);
+                    pos._v = nn::util::neon::VectorTransform(bounds, mtx);
+                    const std::unique_ptr<ModelMaterial>& material =
+                        m_Materials.begin()[m_G3dModel.GetShape(shapeIndex)->GetResource()->GetMaterialIndex()];
                     element::DrawFunc draw = [this, type, shapeIndex, instances, index](CommandBuffer& buffer,
                                                                                        ModelShaderType shaderType) {
                         drawInstance(buffer, shapeIndex, instances, instances->m_First + index);
@@ -147,7 +154,7 @@ bool ExtObj::collect(element::Manager& manager, CollectType type) const {
                     arg.m_Name = m_Name;
                     arg.m_CollectType = 2;
                     arg.m_SubType = 2;
-                    arg.m_Pass = m_Materials[m_G3dModel.GetShape(shapeIndex)->GetResource()->GetMaterialIndex()]->m_CullMode;
+                    arg.m_Pass = material->m_CullMode;
                     arg.m_Position = &pos;
                     arg.m_SortIndex = m_TranslucencyRenderOrder;
                     manager.add(std::move(draw), arg);
@@ -795,7 +802,7 @@ __attribute__((noinline)) void ExtObj::bindInstanceTextures(CommandBuffer& buffe
         const auto& extraMap = m_ExtraSamplers[matIndex];
         auto found = extraMap.find(i);
         if (found != extraMap.end()) {
-            const SamplerEntry* entry = found->second.get();
+            const ExtraSampler* entry = found->second.get();
             samplerSlot.ToData()->value = static_cast<u64>(entry->m_Slots[entry->m_LevelSlots[entry->m_DefaultIndex]]);
         }
         util::SetTextureAndSampler(&buffer.current(), textureSlot, samplerSlot, program, i);

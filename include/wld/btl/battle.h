@@ -415,8 +415,9 @@ public:
     u32 m_PartyCharges;            // 0x1d80
     u32 m_MarioSuperCharges;       // 0x1d84
     u32 m_PartySuperCharges;       // 0x1d88
-    u32 m_MarioEscapes;            // 0x1d8c
-    u32 m_PartyEscapes;            // 0x1d90
+    // The runs from battle, Mario's [0] and the partner's [1]: an array in the original (main's
+    // BtlActRec_JudgeTurnRuleKeep reads the two through one indexed load).
+    u32 m_Escapes[2];              // 0x1d8c
     u32 m_PartyAttackMoves;        // 0x1d94
     u32 m_PartySupportMoves;       // 0x1d98
     u32 m_TurnCount;               // 0x1d9c

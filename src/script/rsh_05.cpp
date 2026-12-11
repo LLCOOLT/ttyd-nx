@@ -177,6 +177,7 @@ const u16 MOAMOAWORK_FLAG_Target1Off = 0x2000;
 
 // 0x71026106e8. Hidden: the boss's code, not decompiled yet, is in this file in main.
 extern __attribute__((visibility("hidden"))) Moamoa* g_Moamoa;
+__attribute__((visibility("hidden"))) Moamoa* g_Moamoa = nullptr;
 
 }  // namespace rsh_05
 
@@ -279,7 +280,7 @@ const s32 MOAMOAWORK_FLAG_Fusion = 8;  // 0x7100d50624
 static void MoamoaRYReset() {
     auto* moamoa = rsh_05::g_Moamoa;
     if (moamoa->m_PartCount > 0) {
-        wld::fld::nannpc::MassNpc* table = wld::fld::nannpc::GetMassWork().table;
+        wld::fld::nannpc::MassNpc* table = wld::fld::nannpc::GetMassWork().table.get();
         wld::fld::nannpc::MassNpc* npc = table;
         for (s32 i = 0; i < moamoa->m_PartCount; i++, npc++) {
             npc->ry = 0.0f;
@@ -316,8 +317,9 @@ static void PlayFlyOffSe(const math::Vec3& pos);
 // Gives `part` the animation `anim` of `chr`, restarting it if it changes.
 static inline void SetPartAnim(rsh_05::MoamoaPart* part, const char* chr, const char* anim) {
     rsh_05::Moamoa* moamoa = rsh_05::g_Moamoa;
-    for (s32 i = 0; i < moamoa->m_AnimNum; i++) {
-        if (std::strcmp(moamoa->m_Anims[i].m_Chr, chr) == 0 && std::strcmp(moamoa->m_Anims[i].m_Anim, anim) == 0) {
+    rsh_05::MoamoaAnim* entry = moamoa->m_Anims;
+    for (s32 i = 0; i < moamoa->m_AnimNum; i++, entry++) {
+        if (std::strcmp(entry->m_Chr, chr) == 0 && std::strcmp(entry->m_Anim, anim) == 0) {
             if (part->m_Anim != i) {
                 part->m_Anim = i;
                 part->m_AnimChanged = true;
@@ -351,18 +353,22 @@ static inline f32 DistXZ(const math::Vec3& a, f32 x, f32 z) {
 // at each target; with any hit (at most 5 a frame), the fly-off sound at the shell.
 // 0x7100a60f20
 static void MoamoaKouraHitCheck() {
+    const math::Vec3& shellPos = wld::fld::party::g_Manager->m_Following->m_Position;
+    math::Vec3 shell = shellPos;
     rsh_05::Moamoa* moamoa = rsh_05::g_Moamoa;
-    math::Vec3 shell = wld::fld::party::g_Manager->m_Following->m_Position;
     moamoa->m_FrameHits = 0;
     if (moamoa->m_PartCount <= 0) {
         return;
     }
     rsh_05::MoamoaPart* part = moamoa->m_Parts;
-    wld::fld::nannpc::MassNpc* npc = wld::fld::nannpc::GetMassWork().table;
-    for (s32 i = 0;; part++, npc++) {
+    wld::fld::nannpc::MassNpc* npc = wld::fld::nannpc::GetMassWork().table.get();
+    for (s32 i = 0; i < moamoa->m_PartCount; i++, npc++, part++) {
+        if (moamoa->m_FrameHits >= 5) {
+            break;
+        }
         if ((moamoa->m_Flags & (MOAMOAWORK_FLAG_Active | MOAMOAWORK_FLAG_NoHitCheck)) == MOAMOAWORK_FLAG_Active &&
             !(part->m_Flags & rsh_05::MOAMOA_PART_FLAG_NO_HIT)) {
-            math::Vec3 d = shell - npc->pos;
+            math::Vec3 d = shell - math::Vec3(npc->pos.get_x(), npc->pos.get_y(), npc->pos.get_z());
             f32 distance = d.Length();
             if (std::isnan(distance)) {
                 distance = 0.0f;
@@ -381,17 +387,10 @@ static void MoamoaKouraHitCheck() {
                 SetPartKindAnim(part, "N_DamageA1");
             }
         }
-        if (++i >= moamoa->m_PartCount) {
-            if (moamoa->m_FrameHits < 1) {
-                return;
-            }
-            break;
-        }
-        if (moamoa->m_FrameHits >= 5) {
-            break;
-        }
     }
-    PlayFlyOffSe(shell);
+    if (moamoa->m_FrameHits > 0) {
+        PlayFlyOffSe(math::Vec3(shellPos));
+    }
 }
 
 // Sets up the swarm: the conductor's and the waitress's places and three fixed ones, the
@@ -449,7 +448,7 @@ void rsh_05::prepareCrowd() {
     moamoa->m_AnimNum++;
 
     MoamoaPart* part = moamoa->m_Parts;
-    wld::fld::nannpc::MassNpc* npc = wld::fld::nannpc::GetMassWork().table;
+    wld::fld::nannpc::MassNpc* npc = wld::fld::nannpc::GetMassWork().table.get();
     for (u32 i = 0; static_cast<s32>(i) < g_Moamoa->m_PartCount; i++, part++, npc++) {
         part->m_Flags = 0;
         part->m_State = 0;
@@ -786,7 +785,7 @@ void rsh_05::updateCrowd() {
         Moamoa* moamoa = g_Moamoa;
         if (moamoa->m_PartCount > 0) {
             MoamoaPart* part = moamoa->m_Parts;
-            wld::fld::nannpc::MassNpc* npc = wld::fld::nannpc::GetMassWork().table;
+            wld::fld::nannpc::MassNpc* npc = wld::fld::nannpc::GetMassWork().table.get();
             f32 best = 200.0f;
             for (s32 i = 0; i < moamoa->m_PartCount; i++, part++, npc++) {
                 if (part->m_Flags & MOAMOA_PART_FLAG_STOMPED) {
@@ -835,7 +834,7 @@ void rsh_05::updateCrowd() {
     f32 marioZ = mario->m_Position.get_z();
     s32 count = moamoa->m_PartCount;
     MoamoaPart* part = moamoa->m_Parts;
-    wld::fld::nannpc::MassNpc* npc = wld::fld::nannpc::GetMassWork().table;
+    wld::fld::nannpc::MassNpc* npc = wld::fld::nannpc::GetMassWork().table.get();
     moamoa->m_FrameHits = 0;
     // Whether a part pushes Mario this frame.
     bool touching = false;
@@ -1375,7 +1374,7 @@ void rsh_05::updateCrowd() {
         moamoa = g_Moamoa;
         if (moamoa->m_PartCount > 0) {
             MoamoaPart* part = moamoa->m_Parts;
-            wld::fld::nannpc::MassNpc* npc = wld::fld::nannpc::GetMassWork().table;
+            wld::fld::nannpc::MassNpc* npc = wld::fld::nannpc::GetMassWork().table.get();
             for (s32 i = 0; i < moamoa->m_PartCount; i++, part++, npc++) {
                 if (!part->m_AnimChanged) {
                     continue;

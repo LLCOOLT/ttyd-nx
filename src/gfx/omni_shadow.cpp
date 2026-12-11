@@ -398,23 +398,31 @@ void OmniShadowCasters::add(OmniShadowRendererBase* renderer, s32 mode) {
         entry.m_Kind = kind;
         entry.m_Index = index;
     };
-    if (mode != 0) {
-        if (mode == 1) {
-            if (renderer->m_Type == LightInfo::TYPE_POINT) {
-                push(0, m_PointCount);
-                m_PointCount++;
-            }
-            if (renderer->m_Type == LightInfo::TYPE_SPOT) {
-                push(1, m_SpotCount + 1);
-                m_SpotCount++;
-            }
-        } else if (renderer->m_Type == LightInfo::TYPE_SPOT) {
+    // Mode 1 takes both kinds (a spot one numbered from 1), mode 0 the point lights and any other mode the
+    // spot lights. A switch with case 1 first gives main's block order and its shared return.
+    switch (mode) {
+    case 1:
+        if (renderer->m_Type == LightInfo::TYPE_POINT) {
+            push(0, m_PointCount);
+            m_PointCount++;
+        }
+        if (renderer->m_Type == LightInfo::TYPE_SPOT) {
             push(1, m_SpotCount + 1);
             m_SpotCount++;
         }
-    } else if (renderer->m_Type == LightInfo::TYPE_POINT) {
-        push(0, m_PointCount);
-        m_PointCount++;
+        break;
+    case 0:
+        if (renderer->m_Type == LightInfo::TYPE_POINT) {
+            push(0, m_PointCount);
+            m_PointCount++;
+        }
+        break;
+    default:
+        if (renderer->m_Type == LightInfo::TYPE_SPOT) {
+            push(1, m_SpotCount);
+            m_SpotCount++;
+        }
+        break;
     }
 }
 

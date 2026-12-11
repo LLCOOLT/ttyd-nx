@@ -30,6 +30,22 @@ static inline void MakeId(wld::fld::nannpc::Id& id, s32 index) {
     }
 }
 
+// MakeId, also returning the table key Find looks for (0 for the default index): the flag-and-size
+// entries build the id and the key in one test.
+static inline s32 MakeIdAndKey(wld::fld::nannpc::Id& id, s32 index) {
+    s32 key;
+    if (index == INDEX_DEFAULT) {
+        id.kind = INDEX_DEFAULT;
+        id.name = nullptr;
+        key = 0;
+    } else {
+        id.kind = wld::fld::nannpc::ID_INDEX;
+        id.name = reinterpret_cast<const char*>(static_cast<s64>(index));
+        key = index;
+    }
+    return key;
+}
+
 // The crowd NPC of a script index, which must exist.
 static NanNpc* Find(s32 index) {
     if (index == INDEX_DEFAULT) {
@@ -171,9 +187,9 @@ static void TorinokoSuifu_nannpc_entry_flag_size(s32 index) {
     MakeId(id0, index);
     wld::fld::nannpc::AddNpc(id0);
     wld::fld::nannpc::Id id1;
-    MakeId(id1, index);
+    s32 key = MakeIdAndKey(id1, index);
     wld::fld::nannpc::SetNFlag(id1, 0, 6);
-    Find(index)->paper->flags &= ~1;
+    Find(key)->paper->flags &= ~1;
     wld::fld::nannpc::Id id2;
     MakeId(id2, index);
     wld::fld::nannpc::SetSize(id2, 3.0f, 2.0f);
@@ -217,9 +233,9 @@ static void WatarikiriSuifu_nannpc_entry_flag_size(s32 index) {
     MakeId(id0, index);
     wld::fld::nannpc::AddNpc(id0);
     wld::fld::nannpc::Id id1;
-    MakeId(id1, index);
+    s32 key = MakeIdAndKey(id1, index);
     wld::fld::nannpc::SetNFlag(id1, 0, 0xe);
-    Find(index)->paper->flags &= ~1;
+    Find(key)->paper->flags &= ~1;
     wld::fld::nannpc::Id id2;
     MakeId(id2, index);
     wld::fld::nannpc::SetSize(id2, 3.0f, 2.0f);

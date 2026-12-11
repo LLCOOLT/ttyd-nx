@@ -168,6 +168,7 @@ static void AnnounceMessageArgNum(s32 type, f32 x, f32 y, const as::string& msg,
     as::Context* context = as::Context::current();
     btlui::Manager* manager = g_BattleWork->m_UIManager;
     f32& left = context->m_NativeWork.refFloat();
+    btlui::Manager::Work& work = manager->m_Works[type];
     size_t length = msg.size();
     as::Context* current = as::Context::current();
     if (length == 0) {
@@ -176,8 +177,7 @@ static void AnnounceMessageArgNum(s32 type, f32 x, f32 y, const as::string& msg,
     }
     if (current->isFirstCall()) {
         left = frame;
-        btlui::Manager::Work& work = manager->m_Works[type];
-        ClearAnnounce(work);
+        ClearAnnounce(manager->m_Works[type]);
         work.m_Message.m_Frames = frame;
         work.m_Place.m_Window = type;
         work.m_Place.m_X = static_cast<s32>(x);
@@ -802,15 +802,10 @@ static const f32 SCISSOR_ORIGIN_Y = 540.0f;
 // projection matrix, then the point (0, 0, z) through the product (its depth column only).
 static inline f32 ScissorDepth(gfx::models::ScissorObj* scissor, f32 z) {
     const gfx::Camera* camera = scissor->m_Scene->m_Camera;
-    const float32x4x4_t& view = camera->m_ViewMtx._m;
-    const float32x4x4_t& projection = camera->m_ProjMtx._m;
-    float32x4_t rows[4];
-    for (s32 i = 0; i < 4; i++) {
-        float32x4_t row = vmulq_laneq_f32(projection.val[0], view.val[i], 0);
-        row = vfmaq_laneq_f32(row, projection.val[1], view.val[i], 1);
-        rows[i] = vfmaq_laneq_f32(row, projection.val[2], view.val[i], 2);
-    }
-    return (projection.val[3][2] + rows[3][2]) + (z * rows[2][2] + (0.0f * rows[0][2] + 0.0f * rows[1][2]));
+    math::Mtx44 viewProj = camera->m_ViewMtx * camera->m_ProjMtx;
+    const float32x4x4_t& m = viewProj._m;
+    f32 depth = z * m.val[2][2] + (0.0f * m.val[0][2] + 0.0f * m.val[1][2]);
+    return m.val[3][2] + depth;
 }
 
 // Clips layer `handle` to the rectangle (x, y, w, h) around the screen's middle, from depth z.

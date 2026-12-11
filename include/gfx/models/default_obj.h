@@ -56,11 +56,11 @@ namespace lct {
 class Locator;
 class Manager;
 }
+struct ExtraSampler;
 namespace models {
 
 class BatchObj;
 class DefaultObj;
-struct SamplerEntry;
 
 // The number of model shader types (ModelShaderType 0-0x23): each material keeps a shader per type.
 static const s32 MODEL_SHADER_TYPE_COUNT = 0x24;
@@ -717,7 +717,7 @@ public:
     OwnedPtr<lct::Manager> m_Locators;  // 0x7b0
     // The extra samplers of each material, by sampler index (bindTextures).
     // Per material, its "ExtraSampler" samplers by sampler index (empty without the user data).
-    std::vector<std::unordered_map<s32, std::shared_ptr<SamplerEntry>>> m_ExtraSamplers;  // 0x7b8
+    std::vector<std::unordered_map<s32, std::shared_ptr<ExtraSampler>>> m_ExtraSamplers;  // 0x7b8
     MaterialList m_Materials;  // 0x7d0: one per g3d material (_createMaterials fills it)
     ShapeList m_Shapes;  // 0x7e8: one per shape of the resource model
     std::vector<std::unique_ptr<ShapeDraw>> m_ShapeDraws;  // 0x800: one per g3d shape

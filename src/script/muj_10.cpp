@@ -273,23 +273,25 @@ __attribute__((used)) s32 MakeEntries(const char* meshead, bool fill) {
         return 0;
     }
     s32 count = 0;
-    if (fill) {
-        s32 index = 0;
-        for (; news->code != nullptr; news++, index++) {
-            s32 no = GetEventNo(news->event);
-            if (no != -1 && no <= current) {
-                g_Data.m_Entries[count].m_EventNo = no;
-                g_Data.m_Entries[count].m_Title = news->title;
-                g_Data.m_Entries[count].m_Kind = 9;
-                g_Data.m_Entries[count].m_Cost = 5;
-                g_Data.m_Entries[count].m_No = index;
-                count++;
-            }
-        }
-    } else {
-        for (; news->code != nullptr; news++) {
-            s32 no = GetEventNo(news->event);
+    // FAKE: branch hint (docs/FAKES.md): a slight bias toward counting puts the counting loop
+    // first and the filling loop after the return, as in main (an even branch keeps source order
+    // of the two arms reversed whichever way the test is written).
+    if (__builtin_expect_with_probability(!fill, 1, 0.6)) {
+        for (s32 i = 0; news[i].code != nullptr; i++) {
+            s32 no = GetEventNo(news[i].event);
             count += no != -1 && no <= current;
+        }
+        return count;
+    }
+    for (s32 i = 0; news[i].code != nullptr; i++) {
+        s32 no = GetEventNo(news[i].event);
+        if (no != -1 && no <= current) {
+            g_Data.m_Entries[count].m_EventNo = no;
+            g_Data.m_Entries[count].m_Title = news[i].title;
+            g_Data.m_Entries[count].m_Kind = 9;
+            g_Data.m_Entries[count].m_Cost = 5;
+            g_Data.m_Entries[count].m_No = i;
+            count++;
         }
     }
     return count;
@@ -309,26 +311,50 @@ void DataAlloc(as::string& meshead) {
 }
 
 // 0x71009b6b40
-u8 GetFlag(const Flags* flags, s16 no) {
-    const Flags& byte = flags[no / 8];
-    switch (no & 7) {
+s32 GetFlag(const Flags* flags, s16 no) {
+    // The bit's mask and position, then one test after the switch. FAKE: the 64-bit condition keeps
+    // SimplifyCFG from forwarding it into the i32 shift phi (main keeps both constants per case); the
+    // s32 result keeps the `and` in 32 bits, mask first.
+    u32 shift;
+    u32 mask;
+    switch (static_cast<u64>(no & 7)) {
     case 0:
-        return byte.bit0;
+        mask = 0x01;
+        shift = 0;
+        break;
     case 1:
-        return byte.bit1;
+        mask = 0x02;
+        shift = 1;
+        break;
     case 2:
-        return byte.bit2;
+        mask = 0x04;
+        shift = 2;
+        break;
     case 3:
-        return byte.bit3;
+        mask = 0x08;
+        shift = 3;
+        break;
     case 4:
-        return byte.bit4;
+        mask = 0x10;
+        shift = 4;
+        break;
     case 5:
-        return byte.bit5;
+        mask = 0x20;
+        shift = 5;
+        break;
     case 6:
-        return byte.bit6;
-    default:
-        return byte.bit7;
+        mask = 0x40;
+        shift = 6;
+        break;
+    case 7:
+        // FAKE: an instruction in a case keeps SimplifyCFG from turning the switch into lookup tables
+        // (main keeps the jump table); the assume emits nothing.
+        __builtin_assume(flags != nullptr);
+        mask = 0x80;
+        shift = 7;
+        break;
     }
+    return (mask & reinterpret_cast<const u8*>(flags)[no / 8]) >> shift;
 }
 
 // The `labelIndex`th of Keti's news not read yet: its label, title and price.

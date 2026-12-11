@@ -726,7 +726,7 @@ static inline snd::VoiceHandle PlayChrSE(Chr* chr, const char* actorName, const 
 __attribute__((noinline)) snd::VoiceHandle Chr::playSE(const char* flagName, f32 vol, f32 fade) {
     if (m_SE && flagName != nullptr) {
         // FAKE: steers the register of `flagName` to main's; no code (docs/FAKES.md).
-        asm("" : "+r"(flagName));
+        FAKE_VALUE(flagName);
         return PlayChrSE(this, m_Name, flagName, vol, fade);
     }
     snd::VoiceHandle empty;
@@ -960,14 +960,17 @@ void Chr::setGroundPart(u32 part) {
                                     ? &scene->m_Model.m_Meshes[part]
                                     : scene->m_Model.m_ExtraMeshes[part - scene->m_Model.m_MeshCount];
         m_GroundInfo->origin._v = vsetq_lane_f32(0.0f, mesh->m_Origin._v, 3);
-        if (mesh->m_IsTransformed) {
+        // A u8, not a bool: main stores 1 from the matrix arm and the loaded flag from the other.
+        u8 transformed = mesh->m_IsTransformed;
+        if (transformed) {
             float32x4x4_t& inv = m_GroundInfo->invMatrix._m;
             inv.val[0] = mesh->m_InvMatrix._m.val[0];
             inv.val[1] = mesh->m_InvMatrix._m.val[1];
             inv.val[2] = mesh->m_InvMatrix._m.val[2];
             inv.val[3] = mesh->m_InvMatrix._m.val[3];
+            transformed = 1;
         }
-        m_GroundInfo->hasTransform = mesh->m_IsTransformed;
+        m_GroundInfo->hasTransform = transformed;
     }
     m_GroundInfo->isResolved = true;
     m_GroundInfo->partId = part;
@@ -1753,8 +1756,8 @@ void Chr::updatePlayerActionCount() {
     fld::player::Player* mario = fld::player::g_Manager->find("mario");
     f32* limits = reinterpret_cast<f32*>(&m_PlayerActionCounts[3]);
     f32* timers = reinterpret_cast<f32*>(&m_PlayerActionCounts[6]);
-    bool hammerPressed = false;
-    bool jumpPressed = false;
+    bool useMario = false;
+    bool running = false;
     if (fld::g_Manager != nullptr && fld::g_Manager->m_PlayerManager != nullptr &&
         fld::g_Manager->m_PlayerManager->find("mario") != nullptr &&
         !fld::g_Manager->m_PlayerManager->find("mario")->isLowPriorityStop()) {
@@ -1770,11 +1773,10 @@ void Chr::updatePlayerActionCount() {
             }
         }
         m_PlayerActionLastDir = mario->m_Dir;
-        hammerPressed = (mario->m_Flags->action & 2) != 0;
-        jumpPressed = (mario->m_Flags->action & 1) != 0;
+        useMario = true;
     } else {
         fld::Manager* field = fld::g_Manager;
-        bool running = !field->m_InBattle &&
+        running = !field->m_InBattle &&
                        static_cast<s32>(field->m_NpcManager->m_BattleEntries.size()) <= 0 &&
                        !field->m_BattleStarting &&
                        !pouch::g_PouchData->gameoverNoCheck &&
@@ -1794,13 +1796,9 @@ void Chr::updatePlayerActionCount() {
                 timers[PLAYER_ACTION_DIR] = 0.0f;
             }
         }
-        if (running) {
-            hammerPressed = (hid::g_Manager->m_PadTrigger & 2) != 0;
-            jumpPressed = (hid::g_Manager->m_PadTrigger & 1) != 0;
-        }
     }
 
-    if (hammerPressed) {
+    if (useMario ? (mario->m_Flags->action & 2) != 0 : running && (hid::g_Manager->m_PadTrigger & 2) != 0) {
         if (!m_PlayerActionHammerHeld) {
             timers[PLAYER_ACTION_HAMMER] = 0.0f;
             m_PlayerActionHammerHeld = true;
@@ -1816,7 +1814,7 @@ void Chr::updatePlayerActionCount() {
         }
     }
 
-    if (jumpPressed) {
+    if (useMario ? (mario->m_Flags->action & 1) != 0 : running && (hid::g_Manager->m_PadTrigger & 1) != 0) {
         if (!m_PlayerActionJumpHeld) {
             timers[PLAYER_ACTION_JUMP] = 0.0f;
             m_PlayerActionJumpHeld = true;
@@ -2304,16 +2302,18 @@ void Chr::applyRideMtx() {
         m_Position.set_z(m_Position.get_z());
         return;
     }
-    base::Srt& srt = model->getSrt();
+    base::Srt& srt = m_ModelLoads.m_Model.get()->getSrt();
     if ((m_StatusFlags & 0x01000000u) == 0 || !m_Ride->field_7b) {
         srt.m_IsMatrixSet = false;
         srt.m_KeepMatrix = false;
         srt.m_Pos->set(math::Vec3(0.0f, 0.0f, 0.0f));
         srt.m_IsDirty = true;
         srt.update();
-        m_Ride->field_7b = true;
-        if (!m_Ride->field_7c) {
-            m_Ride->localMtx = reinterpret_cast<const math::Mtx43&>(srt.m_WorldMatrix);
+        Ride* ride = m_Ride;
+        math::Mtx43 world = reinterpret_cast<const math::Mtx43&>(srt.m_WorldMatrix);
+        ride->field_7b = true;
+        if (!ride->field_7c) {
+            ride->localMtx = world;
         }
     }
     math::Mtx43 mtx = m_Ride->getMtx();
@@ -2324,7 +2324,11 @@ void Chr::applyRideMtx() {
     } else if (m_Ride->chr.get()->m_ModelLoads.m_ModelKind == 1) {
         mtx = m_Ride->flipMtx * mtx;
     }
-    srt.setWorldMatrix(mtx);
+    // Srt::setWorldMatrix, as main inlines it: the matrix stored whole, the identity test on it.
+    srt.m_IsDirty = true;
+    srt.m_IsMatrixSet = true;
+    reinterpret_cast<math::Mtx43&>(srt.m_WorldMatrix) = mtx;
+    srt.m_IsIdentity = srt.isIdentity();
     srt.m_KeepMatrix = true;
     m_Position._v = mtx._m.val[3];
     m_Position.set_z(m_Position.get_z());
@@ -2346,11 +2350,14 @@ __attribute__((noinline)) s32 Chr::changeAnime(const char* name, f32 blend, s32 
         m_FixAnime = false;
     }
 
-    if (!m_ModelLoads.changesObj(name, index) && blend > 0.0f) {
+    if (m_ModelLoads.changesObj(name, index)) {
+        goto clear;
+    }
+    if (blend > 0.0f) {
         if (!(m_BlendDuration > 0.0f) || m_BlendFrame != 0.0f) {
             gfx::ModelAnim* anim = m_ModelLoads.m_Model.get()->getObj()->m_AnimSet->m_Anims[index].get();
-            f32 frame = 0.0f;
             f32 speed = 1.0f;
+            f32 frame = 0.0f;
             if (anim != nullptr) {
                 if (anim->m_FrameCtrl != nullptr) {
                     frame = anim->m_FrameCtrl->m_Frame;
@@ -2359,11 +2366,14 @@ __attribute__((noinline)) s32 Chr::changeAnime(const char* name, f32 blend, s32 
             }
             m_ModelLoads.changeAnime(m_ModelLoads.m_AnimeNames[index].c_str(), m_BlendCh, true, 0x1e);
             m_ModelLoads.m_Model.get()->setAnimeFrame(frame, m_BlendCh);
-            gfx::ModelAnim* blendAnim = m_ModelLoads.m_Model.get()->getObj()->m_AnimSet->m_Anims[m_BlendCh].get();
+            auto* blendModel = m_ModelLoads.m_Model.get();
+            s32 blendCh = m_BlendCh;
+            gfx::ModelAnim* blendAnim = blendModel->getObj()->m_AnimSet->m_Anims[blendCh].get();
             if (blendAnim != nullptr) {
                 blendAnim->m_Speed = speed;
             }
-            if (m_ModelLoads.m_Model.get()->getObj()->m_AnimSet->m_Anims[m_BlendCh].get() != nullptr) {
+            s32 alphaCh = m_BlendCh;
+            if (m_ModelLoads.m_Model.get()->getObj()->m_AnimSet->m_Anims[alphaCh].get() != nullptr) {
                 m_ModelLoads.m_Model.get()->getObj()->m_AnimSet->m_Alphas[m_BlendCh] = 1.0f;
             }
             if (snd::SoundSignal* signal = snd::Handle(m_ModelLoads.m_Model.get()->m_SoundSignal).Get<snd::SoundSignal>()) {
@@ -2376,11 +2386,13 @@ __attribute__((noinline)) s32 Chr::changeAnime(const char* name, f32 blend, s32 
         m_BlendFrame = 0.0f;
         m_BlendDuration = blend;
     } else if (m_BlendFrame > 0.0f) {
+    // Main clears the blend channel whenever the animation changes object, whatever the blend frame.
+    clear:
         s32 ch = m_BlendCh;
         if (!m_ModelLoads.m_AnimeNames[ch].empty()) {
             m_ModelLoads.m_AnimeNames[ch] = "";
+            m_ModelLoads.m_Model.get()->destroyAnime(ch);
         }
-        m_ModelLoads.m_Model.get()->destroyAnime(ch);
         m_BlendFrame = 0.0f;
         m_BlendDuration = 0.0f;
     }
@@ -2449,7 +2461,8 @@ __attribute__((noinline)) void Chr::applyDir(bool direct, bool force) {
         if (Chr* target = m_LockLookTarget.get()) {
             m_Dir = math::CalcDir(target->m_Position - m_Position);
         } else {
-            m_Dir = math::CalcDir(m_LockLookPos - m_Position);
+            math::Vec3 pos = m_Position;
+            m_Dir = math::CalcDir(m_LockLookPos - pos);
         }
     }
     if (m_Direction.m_PeraType == PERA_TYPE_NOTHING && m_Direction.m_Started) {
@@ -2462,7 +2475,7 @@ __attribute__((noinline)) void Chr::applyDir(bool direct, bool force) {
     math::Vec3 camPos(m_ModelLoads.m_Model.get()->m_Scene->m_Camera->m_View->m_Eye);
     bool forceTurn = force || m_ForceDir;
     f32 camAngle = m_ModelLoads.m_Model.get()->getCameraAngle();
-    m_Direction.update(dir, rotY, camAngle, this, m_Position, camPos, direct, forceTurn);
+    m_Direction.update(this, m_Position, dir, rotY, camAngle, camPos, direct, forceTurn);
     if (m_Direction.m_Dir != m_Rot.get_y()) {
         m_Rot.set_y(m_Direction.m_Dir);
     }
@@ -2475,7 +2488,8 @@ __attribute__((noinline)) void Chr::applyDir(bool direct, bool force) {
         m_FootNormalQuat = math::Quat::Slerp(m_FootNormalQuat, targetQuat, 0.6f);
         math::Vec3 axisAngle = m_FootNormalQuat.ToAxisAngle();
         f32 degPerRad = nn::util::detail::FloatDegree180 / nn::util::detail::FloatPi;
-        m_2ndRot = axisAngle * degPerRad;
+        m_2ndRot = math::Vec3(nn::util::neon::VectorSetLanes(axisAngle.get_x() * degPerRad, axisAngle.get_y() * degPerRad,
+                                                             axisAngle.get_z() * degPerRad));
     }
     if (!m_ModelLoads.hasMotion()) {
         return;
@@ -3545,11 +3559,6 @@ __attribute__((noinline)) void Chr::updateMove() {
     m_ModelName.assign("");
 }
 
-// The fade is passed by value so its slot keeps the caller helper's lifetime instead of merging across Stop/Move.
-static inline void StopVoice(snd::Voice* voice, snd::Fade fade) {
-    voice->Stop(fade, false);
-}
-
 static inline void StopLoopEffects(Chr* chr) {
     if (chr->m_LoopSEHandle.isValid()) {
         chr->m_LoopSEHandle.Get<snd::Voice>()->Stop(snd::Fade(0.0f), false);
@@ -3641,7 +3650,7 @@ static inline void UpdateLoopGroundAndMove(Chr* chr, u32 material, s32 mode, s32
     if (changed) {
         chr->m_StyleFlags &= ~0x20u;
         if (chr->m_LoopSEHandle.isValid()) {
-            StopVoice(chr->m_LoopSEHandle.Get<snd::Voice>(), snd::Fade(0.0f));
+            chr->m_LoopSEHandle.Get<snd::Voice>()->Stop(snd::Fade(0.0f), false);
             chr->m_LoopSEHandle.clear();
         }
         if (chr->m_LoopEffectHandle.isValid()) {
@@ -3657,7 +3666,7 @@ static inline void UpdateLoopGroundAndMove(Chr* chr, u32 material, s32 mode, s32
         if (chr->m_WasWalkSpeed != chr->isWalkSpeed()) {
             chr->m_WasWalkSpeed = chr->isWalkSpeed();
             if (chr->m_LoopSEHandle.isValid()) {
-                StopVoice(chr->m_LoopSEHandle.Get<snd::Voice>(), snd::Fade(0.0f));
+                chr->m_LoopSEHandle.Get<snd::Voice>()->Stop(snd::Fade(0.0f), false);
                 chr->m_LoopSEHandle.clear();
             }
             if (chr->m_LoopEffectHandle.isValid()) {
@@ -3710,7 +3719,7 @@ static inline void UpdateLoopGroundAndMove(Chr* chr, u32 material, s32 mode, s32
     } else {
         chr->m_StyleFlags &= ~0x20u;
         if (chr->m_LoopSEHandle.isValid()) {
-            StopVoice(chr->m_LoopSEHandle.Get<snd::Voice>(), snd::Fade(0.0f));
+            chr->m_LoopSEHandle.Get<snd::Voice>()->Stop(snd::Fade(0.0f), false);
         }
         if (chr->m_LoopEffectHandle.isValid()) {
             eft::g_Manager->fadeEffect(chr->m_LoopEffectHandle.m_Effect);

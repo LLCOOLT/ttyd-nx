@@ -2437,8 +2437,8 @@ __attribute__((noinline)) void BTLUNIT::clearAllStatus() {
 
 // 0x7100719dcc
 void BTLUNIT::setParamFromPouch() {
+    pouch::PouchData* pouch = pouch::g_PouchData;
     if (m_KindId == KIND_ID_MARIO) {
-        pouch::PouchData* pouch = pouch::g_PouchData;
         m_Hp = pouch->hp;
         // Which way Mario faces in the field, for a game over in the battle.
         if (!pouch->gameoverNoCheck) {
@@ -2461,7 +2461,7 @@ void BTLUNIT::setParamFromPouch() {
         m_BaseStatusMg = mg;
         m_StatusMg = mg;
         m_StatusFlags = keep.m_StatusFlags;
-        memcpy(&m_Status, &keep.m_Status, sizeof(m_Status));
+        m_Status = keep.m_Status;
         m_SkillDisableTurn = keep.m_SkillDisableTurn;
         m_ItemDisableTurn = keep.m_ItemDisableTurn;
         if (m_Hp < 1) {
@@ -2472,17 +2472,20 @@ void BTLUNIT::setParamFromPouch() {
 
 // 0x710071bb1c
 void BTLUNIT::setParamToPouch() {
-    if (m_KindId == KIND_ID_MARIO) {
-        pouch::PouchData* pouch = pouch::g_PouchData;
-        pouch->hp = m_Hp;
-        pouch->fp = m_Fp;
-    } else if (m_KindId == KIND_ID_PARTY) {
+    pouch::PouchData* pouch = pouch::g_PouchData;
+    if (m_KindId != KIND_ID_PARTY) {
+        if (m_KindId == KIND_ID_MARIO) {
+            pouch->hp = m_Hp;
+            pouch->fp = m_Fp;
+        }
+    } else {
         s32 id = g_BattleWork->getPartyId(m_Kind);
-        pouch::g_PouchData->party[id].hp = m_Hp;
+        pouch::PouchData* data = pouch::g_PouchData;
+        data->party[id].hp = m_Hp;
         BattlePartyKeep& keep = g_BattleWork->m_PartyKeep[TransPartyId(m_Kind)];
         keep.m_StatusMg = m_StatusMg;
         keep.m_StatusFlags = m_StatusFlags;
-        memcpy(&keep.m_Status, &m_Status, sizeof(m_Status));
+        keep.m_Status = m_Status;
         keep.m_SkillDisableTurn = m_SkillDisableTurn;
         keep.m_ItemDisableTurn = m_ItemDisableTurn;
     }
@@ -2601,7 +2604,7 @@ void BTLUNIT::checkPinchStatus(bool first) {
         if (!first && m_KindId == KIND_ID_MARIO) {
             CheerPinch(15.0f * 0.01f);
             // FAKE: stops SimplifyCFG sinking the arms' common tail; no code (docs/FAKES.md).
-            asm("");
+            FAKE_BARRIER();
         }
     }
     if (m_Hp > m_UnitData->m_DangerHp || m_Hp >= m_MaxHp) {
@@ -3105,6 +3108,16 @@ as::ContextHandle RunUnitEvent(const char* kind, u32 id, const char* event, cons
                                               FormatEventDecl(func).c_str(), arg, EVENT_RUN_CTRL,
                                               EVENT_CREATE_FLAGS);
     return context;
+}
+
+// Starts the event `event` (function `func`) of `unit` from its own kind script and marks the
+// context as the unit's. Not a row of main: out of line here, its callers get it inlined only at
+// the link, after their own closing done() was marked a tail call (the handle's slot escapes
+// into RunUnitEvent only in this unit; _bomzou_explosion).
+void RunUnitOwnEvent(BTLUNIT* unit, const char* event, const char* func) {
+    as::ContextHandle handle =
+        RunUnitEvent(unit->m_ScriptRes, unit->m_UnitData->m_ScriptName, unit->m_Id, event, func, 0);
+    handle.get()->m_BattleUnitId = unit->m_Id;
 }
 
 // 0x7100726720
@@ -3667,7 +3680,7 @@ void BattleACResetGuardWait(ACWork* ac, unit::BTLUNIT* unit) {
         if (ac->m_PartyGuard.m_CounterTime > 0.0f) {
             ac->m_PartyGuard.m_CounterTime = ac->m_PartyGuard.m_CounterFrames;
             // FAKE: keeps SimplifyCFG from sinking this load/store pair into one with Mario's (docs/FAKES.md).
-            asm("");
+            FAKE_BARRIER();
         }
     }
 }
@@ -3694,7 +3707,7 @@ static inline void ResetGuardResult(ACWork* ac, unit::BTLUNIT* unit) {
             ac->m_ResultACDefence = AC_DEFENCE_MASHED;
             ac->m_PartyGuard.m_CounterMashTime = 1.0f;
             // FAKE: keeps SimplifyCFG from sinking these stores into one with Mario's (docs/FAKES.md).
-            asm("");
+            FAKE_BARRIER();
         }
     }
 }

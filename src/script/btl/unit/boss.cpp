@@ -31,6 +31,8 @@ using namespace wld::btl::unit::boss;
 namespace wld::btl::unit::boss {
 __attribute__((visibility("hidden"))) void ZakogunExtInit();
 __attribute__((visibility("hidden"))) void ZakogunExtMain();
+__attribute__((visibility("hidden"))) void QueenHandInit();
+__attribute__((visibility("hidden"))) void QueenHandMain();
 }  // namespace wld::btl::unit::boss
 
 // FIXME: the swarm of small hands and its work are file-local to
@@ -56,24 +58,20 @@ extern __attribute__((visibility("hidden"))) fld::nannpc::Entry g_QueenHandEntri
 static void shadow_queen_1000() {
     // The swarm's crowd entries: seven waiting hands and seven stopped ones, 8 frames apart.
     fld::nannpc::Entry* entry = g_QueenHandEntries;
-    s32 frame = -8;
 #pragma clang loop unroll(disable)
-    do {
-        frame += 8;
+    for (s32 frame = 0; frame < 0x38; frame += 8) {
         entry->chr = "c_s_hand";
         entry->anime = "N_Small_WaitA1";
         entry->frame = static_cast<f32>(frame);
         entry++;
-    } while (frame < 0x30);
-    frame = -8;
+    }
 #pragma clang loop unroll(disable)
-    do {
-        frame += 8;
+    for (s32 frame = 0; frame < 0x38; frame += 8) {
         entry->frame = static_cast<f32>(frame);
         entry->chr = "c_s_hand";
         entry->anime = "N_Small_StopA1";
         entry++;
-    } while (frame < 0x30);
+    }
     entry->chr = nullptr;
     fld::nannpc::SetupWithCount(100, g_QueenHandEntries, QueenHandInit, QueenHandMain, nullptr);
     as::Context::current()->done();
@@ -572,17 +570,18 @@ static const s32 s_GulliblePartyIds[4] = {1, 2, 5, 4};
 // 0x710080b5a0
 static void _gullible_party_init() {
     u32 id = as::Context::running()->m_BattleUnitId;
+    pouch::PouchData* pouch = pouch::g_PouchData;
     BTLUNIT* unit = id < UNIT_MAX ? g_BattleWork->m_Units[id] : nullptr;
     enemy::FakerParam* params = static_cast<enemy::FakerParam*>(g_BattleAllocator.Allocate(sizeof(enemy::FakerParam) * 4, 0x20));
     unit->m_KindWork = params;
-    // Each starts as the partner is now in the pouch: full HP and the party's FP.
+    // Each starts at the partner's and Mario's maxima without the badges (maxHpBase, maxFpBase).
     for (s32 i = 0; i < 4; i++) {
         enemy::FakerParam& param = params[i];
         std::memset(&param, 0, sizeof(param));
         param.m_Size = 1.0f;
-        param.m_Hp = pouch::g_PouchData->party[s_GulliblePartyIds[i]].maxHp;
+        param.m_Hp = pouch::g_PouchData->party[s_GulliblePartyIds[i]].maxHpBase;
         param.m_MaxHp = param.m_Hp;
-        param.m_Fp = pouch::g_PouchData->maxFp;
+        param.m_Fp = pouch->maxFpBase;
         param.m_MaxFp = param.m_Fp;
     }
     as::Context::current()->done();

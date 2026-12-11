@@ -105,13 +105,19 @@ void Mtx43::SetRotate(const Vec3& v) {
     f32 cx = vgetq_lane_f32(c, 0);
     f32 cy = vgetq_lane_f32(c, 1);
     f32 cz = vgetq_lane_f32(c, 2);
-    // The rows by pairs of lanes: (cz, sz) for the x and y columns, the signs as constant vectors.
-    float32x2_t czsz = {cz, sz};
-    float32x4_t szcz = vcombine_f32(float32x2_t{sz, cz}, vdup_n_f32(0.0f));
-    float32x4_t q = vcombine_f32(vmul_f32(vdup_n_f32(sy), czsz), vmul_f32(float32x2_t{cy, 0.0f}, float32x2_t{1.0f, 0.0f}));
+    float32x2_t sinZw = vget_high_f32(s);
+    float32x2_t cosZw = vget_high_f32(c);
+    float32x2_t czsz = vzip_f32(cosZw, sinZw).val[0];
+    float32x2_t szcz2 = vzip_f32(sinZw, cosZw).val[0];
+    float32x4_t szcz = vcombine_f32(szcz2, vdup_n_f32(0.0f));
+    float32x2_t sinY0 = {sy, 0.0f};
+    float32x2_t cosY0 = {cy, 0.0f};
+    float32x2_t sinYY = {sy, sy};
+    float32x2_t cosYY = {cy, cy};
+    float32x4_t q = vcombine_f32(vmul_f32(sinYY, czsz), vmul_f32(cosY0, float32x2_t{1.0f, 0.0f}));
     float32x4_t row1 = vaddq_f32(vmulq_f32(vmulq_n_f32(szcz, cx), float32x4_t{-1.0f, 1.0f, 0.0f, 0.0f}), vmulq_n_f32(q, sx));
     float32x4_t row2 = vaddq_f32(vmulq_f32(vmulq_n_f32(szcz, sx), float32x4_t{1.0f, -1.0f, 0.0f, 0.0f}), vmulq_n_f32(q, cx));
-    _m.val[0] = vcombine_f32(vmul_f32(vdup_n_f32(cy), czsz), vmul_f32(float32x2_t{sy, 0.0f}, float32x2_t{-1.0f, 0.0f}));
+    _m.val[0] = vcombine_f32(vmul_f32(czsz, cosYY), vmul_f32(sinY0, float32x2_t{-1.0f, 0.0f}));
     _m.val[1] = row1;
     _m.val[2] = row2;
 }

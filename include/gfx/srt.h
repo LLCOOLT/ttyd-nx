@@ -109,8 +109,7 @@ public:
     SrtOrderVec3Ref(Srt* owner, const SrtOrderVec3* ref)
         : SrtOrder(owner), m_Ref(ref) {}
 
-    const SrtOrderVec3* m_Ref;  // 0x40
-    u8 pad_48[0x50 - 0x48];
+    const SrtOrderVec3* m_Ref;  // 0x40 (0x48 bytes in all: wld::base::Srt allocates 0x48)
 };
 
 // An order with a matrix operand.

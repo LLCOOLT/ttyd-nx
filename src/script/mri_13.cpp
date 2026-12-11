@@ -3,6 +3,7 @@
 #include "as/context.h"
 #include "as/register.h"
 #include "math/vector.h"
+#include "nn/util/util_VectorZeroW.h"
 #include "script/game.h"
 #include "wld/fld/gmap/manager.h"
 #include "wld/fld/manager.h"
@@ -29,8 +30,10 @@ inline bool FloorHeight(const math::Vec3& pos, f32* height) {
     }
     CollisionSegment segment;
     CollisionResult result;
+    math::Vec3 end = pos + math::Vec3(0.0f, -0.3f, 0.0f);
     segment.m_Start = pos;
-    segment.m_End = pos + math::Vec3(0.0f, -0.3f, 0.0f);
+    // w cleared twice in main (VectorZeroW, then operator=), the end read before the start's clear.
+    segment.m_End = math::Vec3(nn::util::neon::VectorZeroW(end._v));
     if (!g_CollisionScene->checkSegment(&result, segment, nullptr, COLLISION_MASK_FLOOR)) {
         return false;
     }

@@ -224,6 +224,9 @@ def main():
     t = time.time()
     cc = gv["cc"].split()
     flags = gv["cflags"].split() + v.get("extra", "").split()
+    # Experiments: $QUICK_PRE goes before the unit's flags (e.g. -isystem DIR to override a libc++
+    # header), $QUICK_FLAGS after them (e.g. -std=gnu++14).
+    flags = os.environ.get("QUICK_PRE", "").split() + flags + os.environ.get("QUICK_FLAGS", "").split()
     qout = f"{QDIR}/{out}"
     os.makedirs(os.path.dirname(qout), exist_ok=True)
     if a.src and a.src.replace("\\", "/") != unit:

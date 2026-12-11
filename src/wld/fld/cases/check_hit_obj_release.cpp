@@ -14,11 +14,13 @@ bool Check_HitObjRelease::check(Obj* obj, chr::Chr* chr) {
     Param* param = obj->m_Param.get<Param>();
     collision::hit::RelayPoint* point = _isHit(obj, chr);
     bool hit;
+    // The flag cleared last: the pending one while touching, else the touch itself.
+    bool* cleared;
     if (point != nullptr && ContactHasAll(point->m_Flags, ContactStayMask(obj, point))) {
         KeepContactChr(obj, point);
         hit = false;
         param->m_Touching = true;
-        param->m_Pending = false;
+        cleared = &param->m_Pending;
     } else {
         if (param->m_Touching) {
             hit = true;
@@ -26,8 +28,9 @@ bool Check_HitObjRelease::check(Obj* obj, chr::Chr* chr) {
         } else {
             hit = param->m_Pending;
         }
-        param->m_Touching = false;
+        cleared = &param->m_Touching;
     }
+    *cleared = false;
     return hit;
 }
 

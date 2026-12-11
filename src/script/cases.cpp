@@ -1075,6 +1075,8 @@ ObjHandle EntryNpcOtherTalkCore(const as::string& name, NpcHandle talk_npc, ChrH
     param->m_Npc = talk_npc;
     param->m_Chr = target_chr;
     param->m_ByChr = true;
+    // FAKE: main reads the target's handle again for its name (after the param's stores).
+    FAKE_BARRIER();
     EntryData data;
     as::string target_name(target_chr.get()->m_Name);
     SetupCase<Check_NpcOtherTalk>(context, data, any_unique(param), name, target_name, class_obj, func_name, arg,
@@ -1110,6 +1112,8 @@ ObjHandle EntryNpcOtherTalkCore(const as::string& name, NpcHandle talk_npc, cons
     as::Context* context = as::Context::current();
     Check_NpcOtherTalk::Param* param = new Check_NpcOtherTalk::Param();
     param->m_Npc = talk_npc;
+    param->m_Chr.reset();
+    param->m_ByChr = false;
     EntryData data;
     SetupCase<Check_NpcOtherTalk>(context, data, any_unique(param), name, target_name, class_obj, func_name, arg,
                                   hit_place);

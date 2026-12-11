@@ -11,6 +11,7 @@
 #include "nn/mem/mem_StandardAllocator.h"
 #include "snd/fnd/fast_alloc.h"
 #include "snd/fnd/mutex.h"
+#include "snd/fnd/unique_ptr.h"
 #include "nn/atk/atk_SoundHandle.h"
 #include "nn/audio/audio_AudioOut.h"
 #include "nn/audio/audio_Voice.h"
@@ -551,8 +552,8 @@ public:
             char m_Name[0x40] = {};
             nn::atk::AddonSoundArchive m_Archive = {};  // 0x40
             nn::atk::SoundDataManager m_DataManager;    // 0x330
-            void* m_Data = nullptr;                     // 0x570: the copy of the archive
-            void* m_DataManagerBuffer = nullptr;        // 0x578
+            fnd::UniquePtr<u8> m_Data;                  // 0x570: the copy of the archive
+            fnd::UniquePtr<u8> m_DataManagerBuffer;     // 0x578
             SoundArchiveParametersHook m_Hook;          // 0x580
             bool m_IsOpen = false;                      // 0x5a0
         };
@@ -565,9 +566,8 @@ public:
             return &m_FsArchive;
         }
 
-        // TODO: the buffers other than m_StreamBuffer and m_CacheBuffer (in the fx heap) are
-        // owned: the archive's destructor (0x7100066790, compiler-generated) frees them, so they
-        // are fnd::UniquePtr<u8> in the original; the helpers here still take them as void*&.
+        // The buffers other than m_StreamBuffer and m_CacheBuffer (in the fx heap) are owned: the
+        // archive's destructor (0x7100066790, compiler-generated) frees them.
         // FAKE: always_inline stands for the constructor main inlines whole into BaseNX's.
         __attribute__((always_inline)) Archive() {}
 
@@ -579,14 +579,14 @@ public:
         nn::atk::SoundArchivePlayer m_Player;               // 0x948
         nn::atk::SoundDataManager m_DataManager;            // 0xc58
         nn::atk::Sound3DManager m_Sound3DManagers[2];       // 0xe98
-        void* m_HeaderBuffer = nullptr;                     // 0xf58
-        void* m_LabelBuffer = nullptr;                      // 0xf60
-        void* m_DataManagerBuffer = nullptr;                // 0xf68
-        void* m_PlayerBuffer = nullptr;                     // 0xf70
+        fnd::UniquePtr<u8> m_HeaderBuffer;                  // 0xf58
+        fnd::UniquePtr<u8> m_LabelBuffer;                   // 0xf60
+        fnd::UniquePtr<u8> m_DataManagerBuffer;             // 0xf68
+        fnd::UniquePtr<u8> m_PlayerBuffer;                  // 0xf70
         void* m_StreamBuffer = nullptr;                     // 0xf78
-        void* m_SetupBuffer = nullptr;                      // 0xf80
+        fnd::UniquePtr<u8> m_SetupBuffer;                   // 0xf80
         void* m_CacheBuffer = nullptr;                      // 0xf88
-        void* m_Sound3DBuffers[2] = {};                     // 0xf90
+        fnd::UniquePtr<u8> m_Sound3DBuffers[2];             // 0xf90
         Addon m_Addons[8];                                  // 0xfa0
         SoundArchiveParametersHook m_Hook;                  // 0x3ce0
         bool m_UseMemoryArchive = false;                    // 0x3d00
@@ -615,7 +615,7 @@ public:
     bool IsLoaded(u32 id, s32 archive) override;
     s32 GetHeapLevel() override;
     void LoadHeapLevel(s32 level) override;
-    bool LoadData(u32 id, s32 archive) override;
+    void LoadData(u32 id, s32 archive) override;
     bool LoadDataTo(s32* id, void* heap, s32 archive) override;
     void LoadDataTo(void* heap, void* data, s32 archive) override;
     void* AllocFxBuffer(size_t size, size_t alignment) override;

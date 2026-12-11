@@ -14,7 +14,6 @@
 
 class CModel {
 public:
-    // Deletes the meshes (0x7100207764).
     virtual ~CModel();
     // Makes room for `count` meshes (slot 2; CModelWiiU's is 0x7100211b6c).
     virtual void Allocate(u32 count);
@@ -41,6 +40,17 @@ public:
     std::vector<CMeshWiiU*> m_ExtraMeshes;  // 0x40
 };
 static_assert(sizeof(CModel) == 0x60, "CModel layout");
+
+// Deletes the meshes (0x7100207764). Inline: CModelWiiU's deleting destructor (0x7100211e4c)
+// inlines it at compile time, so the vector's first `end = begin` store dies before the delete.
+inline CModel::~CModel() {
+    if (m_Meshes != nullptr) {
+        delete[] m_Meshes;
+        m_Meshes = nullptr;
+    }
+    m_MeshCount = 0;
+    m_ExtraMeshes.clear();
+}
 
 class CModelWiiU : public CModel {
 public:

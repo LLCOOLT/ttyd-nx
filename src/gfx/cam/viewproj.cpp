@@ -1,4 +1,5 @@
 #include "gfx/cam/viewproj.h"
+#include "fake.h"
 
 #include <cmath>
 
@@ -82,17 +83,22 @@ static void ViewProjMtx(nn::util::MatrixRowMajor4x4fType* out, float32x4x4_t vie
     out->_m = r;
 }
 
-void Projection::calcZoom(f32* left, f32* right, f32* bottom, f32* top) {
+// FAKE: noinline (docs/FAKES.md): main calls it out of line; with the zoom built lane by lane it
+// becomes cheap enough for setTypeToOrtho to inline.
+__attribute__((noinline)) void Projection::calcZoom(f32* left, f32* right, f32* bottom, f32* top) {
     if (m_ZoomAlpha == 0.0f || (m_ZoomCenterX == 0.0f && m_ZoomCenterY == 0.0f && m_ZoomScale == 1.0f)) {
         m_ZoomResult = math::Vec3(0.0f, 0.0f, 1.0f);
+        // FAKE: FAKE_BARRIER (docs/FAKES.md): main stores the no-zoom result in its own block.
+        FAKE_BARRIER();
         return;
     }
     // From no zoom (centre 0, scale 1) to the zoom, by m_ZoomAlpha.
     f32 rate = 1.0f - m_ZoomAlpha;
+    f32 invScale = 1.0f / m_ZoomScale;
     f32 x = rate * 0.0f + m_ZoomAlpha * (0.0f + m_ZoomCenterX);
     f32 y = rate * 0.0f + m_ZoomAlpha * (0.0f + m_ZoomCenterY);
-    f32 scale = 1.0f / (rate + m_ZoomAlpha * (1.0f / m_ZoomScale));
-    math::Vec3 zoom(x, y, scale);
+    f32 scale = 1.0f / (rate + m_ZoomAlpha * invScale);
+    math::Vec3 zoom(nn::util::neon::VectorSetLanes(x, y, scale));
     f32 half = 1.0f / scale;
     f32 zoomLeft = x - half;
     f32 zoomRight = x + half;
@@ -129,7 +135,7 @@ void Projection::calcZoom(f32* left, f32* right, f32* bottom, f32* top) {
     *right = centerX + zoomRight * width * 0.5f;
     *top = centerY + zoomTop * height * 0.5f;
     *bottom = centerY + zoomBottom * height * 0.5f;
-    m_ZoomResult = math::Vec3(zoom.get_x(), zoom.get_y(), half);
+    m_ZoomResult._v = nn::util::neon::VectorSetLanes(zoom.get_x(), zoom.get_y(), half);
 }
 
 void Projection::setTypeToOrtho(bool ignored) {
@@ -218,13 +224,15 @@ static bool CalcScreenPos(math::Vec3* screen, const math::Vec3& world, const mat
     f32 viewX = v.val[3][0] + (x * v.val[0][0] + y * v.val[1][0] + z * v.val[2][0]);
     f32 viewY = v.val[3][1] + (x * v.val[0][1] + y * v.val[1][1] + z * v.val[2][1]);
     const float32x4x4_t& p = projMtx._m;
-    f32 w = p.val[3][3] + (viewX * p.val[0][3] + viewY * p.val[1][3] + viewZ * p.val[2][3]);
-    // Stored even when w is 0 (the result says whether it is usable).
-    f32 clipX = p.val[3][0] + (viewX * p.val[0][0] + viewY * p.val[1][0] + viewZ * p.val[2][0]);
-    f32 clipY = p.val[3][1] + (viewX * p.val[0][1] + viewY * p.val[1][1] + viewZ * p.val[2][1]);
-    f32 clipZ = p.val[3][2] + (viewX * p.val[0][2] + viewY * p.val[1][2] + viewZ * p.val[2][2]);
-    f32 inv = 1.0f / w;
-    *screen = math::Vec3(clipX * inv, clipY * inv, clipZ * inv);
+    f32 w = p.val[3][3] + (viewZ * p.val[2][3] + (viewX * p.val[0][3] + viewY * p.val[1][3]));
+    // Left as it is when w is 0.
+    if (!(w == 0.0f)) {
+        f32 clipX = p.val[3][0] + (viewZ * p.val[2][0] + (viewX * p.val[0][0] + viewY * p.val[1][0]));
+        f32 clipY = p.val[3][1] + (viewZ * p.val[2][1] + (viewX * p.val[0][1] + viewY * p.val[1][1]));
+        f32 clipZ = p.val[3][2] + (viewZ * p.val[2][2] + (viewX * p.val[0][2] + viewY * p.val[1][2]));
+        f32 inv = 1.0f / w;
+        *screen = math::Vec3(clipX * inv, clipY * inv, clipZ * inv);
+    }
     return w != 0.0f;
 }
 
@@ -401,10 +409,12 @@ bool View::getExtLookAt(math::Vec3* eye, math::Vec3* up, math::Vec3* at) const {
 
 // 0x710023cdd0
 void View::getEyeAndDir(math::Vec3* eye, math::Vec3* dir) const {
-    math::Vec3 lookEye;
-    math::Vec3 lookUp;
-    math::Vec3 lookAt;
-    if (!getExtLookAt(&lookEye, &lookUp, &lookAt)) {
+    // Left uninitialized and copied whole (lane 3 too) when there is no extra look-at.
+    nn::util::Vector3f lookEye;
+    nn::util::Vector3f lookUp;
+    nn::util::Vector3f lookAt;
+    if (!getExtLookAt(static_cast<math::Vec3*>(&lookEye), static_cast<math::Vec3*>(&lookUp),
+                      static_cast<math::Vec3*>(&lookAt))) {
         lookEye = m_Eye;
         lookUp = m_Up;
         lookAt = m_At;
@@ -416,8 +426,9 @@ void View::getEyeAndDir(math::Vec3* eye, math::Vec3* dir) const {
     }
     math::Mtx43 inverse = view;
     inverse.Inverse();
-    *eye = inverse.get_axis_w();
-    *dir = Normalized(lookAt - lookEye);
+    // Both stored whole, lane 3 as computed.
+    eye->_v = inverse.get_axis_w()._v;
+    dir->_v = Normalized(math::Vec3(lookAt) - math::Vec3(lookEye))._v;
 }
 
 __attribute__((always_inline)) void View::updateMatrices() {

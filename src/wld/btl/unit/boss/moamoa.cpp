@@ -291,7 +291,7 @@ void MoamoaGuruguru() {
     }
     f32 count = 0.0f;
     ExtMoamoa* elem = work->elems;
-    fld::nannpc::MassNpc* pose = fld::nannpc::GetMassWork().table;
+    fld::nannpc::MassNpc* pose = fld::nannpc::GetMassWork().table.get();
     for (s32 i = 0; i < moamoa_work->count; i++, pose++, elem++) {
         if (!IsOwnerThere(*elem)) {
             continue;
@@ -311,7 +311,7 @@ void MoamoaGuruguru() {
     work->angle = 0.0f;
     work->radius = 2.0f;
     work->center = work->center * (1.0f / count);
-    pose = fld::nannpc::GetMassWork().table;
+    pose = fld::nannpc::GetMassWork().table.get();
     elem = work->elems;
     f32 angle = 0.0f;
     for (s32 i = 0; i < work->count; i++, pose++, elem++) {
@@ -353,7 +353,7 @@ s32 MoamoaBomb(bool isFirstCall) {
     }
     if (!(sys::g_Counter & 1)) {
         ExtMoamoa* elem = moamoa_work->elems;
-        fld::nannpc::MassNpc* pose = fld::nannpc::GetMassWork().table;
+        fld::nannpc::MassNpc* pose = fld::nannpc::GetMassWork().table.get();
         s32 i = 0;
         s32 launched = 0;
         for (; i < moamoa_work->count; i++, pose++, elem++) {
@@ -377,7 +377,7 @@ s32 MoamoaBomb(bool isFirstCall) {
     bool left = false;
     if (work->count > 0) {
         ExtMoamoa* elem = work->elems;
-        fld::nannpc::MassNpc* pose = fld::nannpc::GetMassWork().table;
+        fld::nannpc::MassNpc* pose = fld::nannpc::GetMassWork().table.get();
         f32 scale = btl::ui::g_DispScale;
         for (s32 i = 0; i < work->count; i++, pose++, elem++) {
             if (!(elem->flags & EXT_MOAMOA_FLAG_DRIVEN)) {
@@ -397,7 +397,7 @@ s32 MoamoaBomb(bool isFirstCall) {
             pose->pos.set_z(scale * elem->pos2.get_z());
         }
         u32 above = 0;
-        pose = fld::nannpc::GetMassWork().table;
+        pose = fld::nannpc::GetMassWork().table.get();
         for (s32 i = 0; i < work->count; i++, pose++) {
             if (pose->pos.get_y() >= -200.0f) {
                 above++;
@@ -679,7 +679,7 @@ void MoamoaOn(s32 unitId) {
 // moamoa_pose).
 // 0x7100703f00
 void MoamoaExtInit() {
-    fld::nannpc::MassNpc* pose = fld::nannpc::GetMassWork().table;
+    fld::nannpc::MassNpc* pose = fld::nannpc::GetMassWork().table.get();
     ExtMoamoaWork* work = moamoa_work;
     ExtMoamoa* elem = work->elems;
     work->targetScale = 1.0f;
@@ -737,7 +737,7 @@ void MoamoaExtMain() {
     // Each pose's texture: its group's first, or for the two looks the entry the moamoa's index
     // falls on; the group's clock restarts once a run of it is over.
     if (work->count > 0) {
-        fld::nannpc::MassNpc* npc = fld::nannpc::GetMassWork().table;
+        fld::nannpc::MassNpc* npc = fld::nannpc::GetMassWork().table.get();
         ExtMoamoa* elem = work->elems;
         for (u32 i = 0; (s32)i < work->count; i++, npc++, elem++) {
             if ((u32)(work->stage - 1) < 2 && elem->type == 1) {
@@ -811,7 +811,7 @@ void MoamoaExtMain() {
         if (work->count <= 0) {
             return;
         }
-        fld::nannpc::MassNpc* npc = fld::nannpc::GetMassWork().table;
+        fld::nannpc::MassNpc* npc = fld::nannpc::GetMassWork().table.get();
         ExtMoamoa* elem = work->elems;
         for (s32 i = 0; i < work->count; i++, npc++, elem++) {
             if (!(elem->flags & EXT_MOAMOA_FLAG_DRIVEN)) {
@@ -868,7 +868,7 @@ void MoamoaExtMain() {
     if (work->count <= 0) {
         return;
     }
-    fld::nannpc::MassNpc* npc = fld::nannpc::GetMassWork().table;
+    fld::nannpc::MassNpc* npc = fld::nannpc::GetMassWork().table.get();
     ExtMoamoa* elem = work->elems;
     for (s32 i = 0; i < work->count; i++, npc++, elem++) {
         if (!IsThere(*elem->owner)) {

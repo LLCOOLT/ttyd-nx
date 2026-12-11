@@ -29,6 +29,7 @@
 #include "wld/fld/player/hammer.h"
 #include "wld/fld/player/manager.h"
 #include "wld/fld/player/state.h"
+#include "wld/fld/player/plane_mode_statics.h"
 
 using namespace wld::fld::player;
 
@@ -1159,9 +1160,17 @@ void GetRollSpeedParams(Player* player, f32* speed, f32* accel) {
     if (std::fabs(g_RollStickMag) >= 3.1f) {
         f32 angle = WrapAngle(StickAngle(*speed, *accel));
         if (g_RollUnk520 > 0.0f) {
-            scaleX = angle > 180.0f ? 2.0f : g_MoveWork.rollFloatB0;
+            if (angle > 180.0f) {
+                scaleX = 2.0f;
+            } else {
+                scaleX = g_MoveWork.rollFloatB0;
+            }
         } else if (g_RollUnk520 < 0.0f) {
-            scaleX = angle < 180.0f ? 2.0f : g_MoveWork.rollFloatB0;
+            if (angle < 180.0f) {
+                scaleX = 2.0f;
+            } else {
+                scaleX = g_MoveWork.rollFloatB0;
+            }
         }
     }
 
@@ -1175,17 +1184,16 @@ void GetRollSpeedParams(Player* player, f32* speed, f32* accel) {
     f32 d1 = s10 * g_RollUnk530;
     f32 d2 = s10 * g_RollUnk538;
     if (g_MoveWork.rollFlagA9) {
-        f32 limit = g_RollUnk540 * (s12 * adjX);
-        f32 cur = *speed;
+        f32 limit = s12 * adjX * g_RollUnk540;
         if (d1 > 0.0f) {
-            d1 = std::fmax(std::fmin(d1, limit - cur), 0.0f);
+            d1 = std::fmax(std::fmin(d1, limit - *speed), 0.0f);
         } else {
-            d1 = std::fmin(std::fmax(d1, -limit - cur), 0.0f);
+            d1 = std::fmin(std::fmax(d1, -limit - *speed), 0.0f);
         }
         if (d2 > 0.0f) {
-            d2 = std::fmax(std::fmin(d2, clampLimX - cur), 0.0f);
+            d2 = std::fmax(std::fmin(d2, clampLimX - *speed), 0.0f);
         } else {
-            d2 = std::fmin(std::fmax(d2, -clampLimX - cur), 0.0f);
+            d2 = std::fmin(std::fmax(d2, -clampLimX - *speed), 0.0f);
         }
     }
     f32 nextX = *speed + d1 + d2;
@@ -1199,9 +1207,17 @@ void GetRollSpeedParams(Player* player, f32* speed, f32* accel) {
     if (std::fabs(g_RollStickMag) >= 1.0f) {
         f32 angle = WrapAngle((g_RollUnk518 - StickAngle(nextX, *accel)) + 90.0f);
         if (g_RollUnk51c > 0.0f) {
-            scaleZ = angle > 180.0f ? 2.0f : g_MoveWork.rollFloatB0;
+            if (angle > 180.0f) {
+                scaleZ = 2.0f;
+            } else {
+                scaleZ = g_MoveWork.rollFloatB0;
+            }
         } else if (g_RollUnk51c < 0.0f) {
-            scaleZ = angle < 180.0f ? 2.0f : g_MoveWork.rollFloatB0;
+            if (angle < 180.0f) {
+                scaleZ = 2.0f;
+            } else {
+                scaleZ = g_MoveWork.rollFloatB0;
+            }
         }
     }
 
@@ -1215,22 +1231,21 @@ void GetRollSpeedParams(Player* player, f32* speed, f32* accel) {
     f32 a1 = s10 * -g_RollUnk534;
     f32 a2 = s10 * -g_RollUnk53c;
     if (g_MoveWork.rollFlagA9) {
-        f32 limit = g_RollUnk540 * (s12 * adjZ);
-        f32 cur = *accel;
+        f32 limit = s12 * adjZ * g_RollUnk540;
         if (a1 > 0.0f) {
-            a1 = std::fmax(std::fmin(a1, limit - cur), 0.0f);
+            a1 = std::fmax(std::fmin(a1, limit - *accel), 0.0f);
         } else {
-            a1 = std::fmin(std::fmax(a1, -limit - cur), 0.0f);
+            a1 = std::fmin(std::fmax(a1, -limit - *accel), 0.0f);
         }
         if (a2 > 0.0f) {
-            a2 = std::fmax(std::fmin(a2, clampLimZ - cur), 0.0f);
+            a2 = std::fmax(std::fmin(a2, clampLimZ - *accel), 0.0f);
         } else {
-            a2 = std::fmin(std::fmax(a2, -clampLimZ - cur), 0.0f);
+            a2 = std::fmin(std::fmax(a2, -clampLimZ - *accel), 0.0f);
         }
     }
     f32 nextZ = *accel + a1 + a2;
     *accel = nextZ;
-    if (nextZ * nextZ + (*speed) * (*speed) > maxSpeedZ * maxSpeedZ) {
+    if ((*speed) * (*speed) + nextZ * nextZ > maxSpeedZ * maxSpeedZ) {
         *accel = std::fmin(std::fmax(nextZ, -maxSpeedZ), maxSpeedZ);
     }
 }

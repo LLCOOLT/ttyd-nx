@@ -687,7 +687,7 @@ ContextHandle Manager::findContext(const char* name) {
             for (Context* context = m_ContextLists[i]; context != nullptr;
                  context = context->m_Next) {
                 // FAKE: steers the register of `name` to main's; no code (docs/FAKES.md).
-                asm("" : "+r"(name));
+                FAKE_VALUE(name);
                 if (context->m_HandleIndex != HandlePtr::INVALID_INDEX &&
                     g_HandleTable[context->m_HandleIndex].ptr == context &&
                     context->m_State == Context::STATE_RUNNING &&
@@ -702,9 +702,6 @@ ContextHandle Manager::findContext(const char* name) {
     return ContextHandle();
 }
 
-// Not matched yet: main computes the abort handler's buffer address after the handler call (ours
-// keeps it in a callee-saved register across the call); the same for stopContextTree. Their
-// callers match once they are defined.
 // 0x71002fc1d0
 void Manager::stopContext(const ContextHandle& handle, bool runExit) {
     Context* context = handle.get();
@@ -718,6 +715,9 @@ void Manager::stopContext(const ContextHandle& handle, bool runExit) {
     pushContext(context);
     if (context->m_AbortHandler) {
         context->m_AbortHandler();
+        // FAKE: empty barrier (docs/FAKES.md): main forms the handler's buffer address after the
+        // call; without it the address is kept in a callee-saved register across the call.
+        FAKE_VALUE(context);
         context->m_AbortHandler = nullptr;
     }
     context->m_ScriptContext->Abort();
@@ -908,6 +908,9 @@ void Manager::stopContextTree(const ContextHandle& handle, bool runExit) {
     pushContext(context);
     if (context->m_AbortHandler) {
         context->m_AbortHandler();
+        // FAKE: empty barrier (docs/FAKES.md): main forms the handler's buffer address after the
+        // call; without it the address is kept in a callee-saved register across the call.
+        FAKE_VALUE(context);
         context->m_AbortHandler = nullptr;
     }
     context->m_ScriptContext->Abort();
@@ -1484,11 +1487,31 @@ done:
 #undef FIND_METHOD
 
 
-// Ends and frees an executer (inline in finalize).
+// Ends and frees an executer (inline in finalize): its thread is ended and freed with its stack
+// through a local copy of the pointer, then the slot is read again for the destructor (the event)
+// and the free, as in main.
 static inline void DestroyExecuter(Executer*& executer) {
-    executer->~Executer();
-    if (executer != nullptr) {
-        mem::g_Manager->GetAllocator(SCRIPT_HEAP)->Free(executer);
+    Executer* ending = executer;
+    ending->m_Context = nullptr;
+    ending->m_Exit = true;
+    ending->m_Event.Signal();
+    nn::os::WaitThread(ending->m_Thread);
+    nn::os::DestroyThread(ending->m_Thread);
+    mem::Manager* manager = mem::g_Manager;
+    if (ending->m_Thread != nullptr) {
+        manager->GetAllocator(Executer::HEAP)->Free(ending->m_Thread);
+    }
+    ending->m_Thread = nullptr;
+    manager = mem::g_Manager;
+    if (ending->m_Stack != nullptr) {
+        manager->GetAllocator(Executer::HEAP)->Free(ending->m_Stack);
+    }
+    ending->m_Stack = nullptr;
+    Executer* dead = executer;
+    dead->~Executer();
+    manager = mem::g_Manager;
+    if (dead != nullptr) {
+        manager->GetAllocator(SCRIPT_HEAP)->Free(dead);
     }
     executer = nullptr;
 }

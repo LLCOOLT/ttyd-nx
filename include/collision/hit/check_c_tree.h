@@ -79,19 +79,29 @@ struct ResultHitPlace {
     hit::HitPlace m_Place;
 };
 
+// The two shapes of a ResultPair: a base of their own, as main's copies and moves take the
+// 16 bytes in one ldp/stp.
+struct ResultShapes {
+    hit::ShapeObj* m_Self;   // 0x00
+    hit::ShapeObj* m_Other;  // 0x08
+};
+
 // Two shapes in contact and what the test found (0x30 bytes).
-struct alignas(16) ResultPair {
-    ResultPair() : m_Self(nullptr), m_Other(nullptr), m_Word10(0), m_Word18(0), m_Result() {}
+struct alignas(16) ResultPair : ResultShapes {
+    ResultPair() : ResultShapes{nullptr, nullptr}, m_Pos(), m_Result() {}
     // Copying clones the result (main's vector::push_back(const&) calls the tuple's Clone).
     ResultPair(const ResultPair& other)
-        : m_Self(other.m_Self), m_Other(other.m_Other), m_Word10(other.m_Word10), m_Word18(other.m_Word18),
+        : ResultShapes(other), m_Pos(other.m_Pos),
           m_Result(other.m_Result ? other.m_Result->Clone() : nullptr) {}
     ResultPair(ResultPair&&) = default;
 
-    hit::ShapeObj* m_Self;   // 0x00
-    hit::ShapeObj* m_Other;  // 0x08
-    u64 m_Word10;            // 0x10
-    u64 m_Word18;            // 0x18
+    // The hit position the pair tests give (a math::Vec3's bytes, collision_step.cpp): one
+    // 16-byte member, as main copies it with one ldp/stp.
+    struct Pos {
+        u64 m_Word10;
+        u64 m_Word18;
+    };
+    Pos m_Pos;  // 0x10
     std::unique_ptr<util::DynamicTuple::DynamicTupleBase> m_Result;  // 0x20
 };
 

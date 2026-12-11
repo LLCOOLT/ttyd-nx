@@ -1107,7 +1107,7 @@ void UpdatePuniCallback(Puni* puni) {
     g_PuniMoveAreaB = strcmp(mapName, "mri_17") == 0;
 
     wld::fld::player::StopWait* stopWait = wld::fld::player::g_Manager->find("mario")->m_StopWait.get();
-    g_PuniTurnWin = std::string_view(stopWait->name) == "item_bomb" && (stopWait->isStop() || stopWait->request);
+    g_PuniTurnWin = std::string_view(stopWait->name) == "time_bomb" && (stopWait->isStop() || stopWait->request);
 
     // Both branches match the original binary (an identical counter step in each).
     if (posChangeCount == prevPosChangeCount) {
@@ -1449,8 +1449,9 @@ bool IsInCrossArea(f32 size, f32 x, f32 z) {
     return res && inX;
 }
 
+// `numbers` is 64-bit in main (`mov x19, x1`).
 // 0x71008432a0
-void DispPuniNum(s32 kind, u32 numbers) {
+void DispPuniNum(s32 kind, u64 numbers) {
     (void)kind;
     if (std::strcmp(pouch::g_PouchData->mapName.c_str(), shop::g_ShopMapName) == 0 &&
         shop::g_ShopWork.m_Flags != 0) {
@@ -1459,7 +1460,7 @@ void DispPuniNum(s32 kind, u32 numbers) {
 
     s32 max = numbers & 0xffff;
     s32 next = static_cast<s32>(numbers) >> 16;
-    s32 mode = *reinterpret_cast<const s32*>(g_PuniSystem->m_PuniNumMode);
+    s32 mode = g_PuniSystem->m_PuniNumMode;
     bool change = mode != 0;
     wld::fld::player::Player* mario = wld::fld::g_Manager->m_PlayerManager->find("mario");
     if (mario != nullptr) {

@@ -26,22 +26,27 @@ namespace chr {
 namespace {
 
 // The part of the scene's mesh that face `face` belongs to (as CCollisionScene::GetFacePartName).
-u32 GetFacePart(const CCollisionScene* scene, u32 face) {
+// Early returns: the four results meet in one phi, so the two `- 1`s stay apart as in main.
+u32 FindFacePart(const CCollisionScene* scene, u32 face) {
     u32 count = scene->m_Parts.m_Count;
-    u32 part = 0;
-    if (count >= 2) {
-        if (scene->m_FaceWords != nullptr) {
-            part = scene->m_FaceWords[face];
-        } else {
-            part = count - 1;
-            for (u32 i = 1; i < count; i++) {
-                if (face < scene->m_Parts.m_FaceStarts[i]) {
-                    part = i - 1;
-                    break;
-                }
-            }
+    if (count < 2) {
+        return 0;
+    }
+    if (scene->m_FaceWords != nullptr) {
+        return scene->m_FaceWords[face];
+    }
+    for (u32 i = 1; i != count; i++) {
+        if (face < scene->m_Parts.m_FaceStarts[i]) {
+            return i - 1;
         }
     }
+    return count - 1;
+}
+
+// The same, clamped to the part count.
+u32 GetFacePart(const CCollisionScene* scene, u32 face) {
+    u32 count = scene->m_Parts.m_Count;
+    u32 part = FindFacePart(scene, face);
     return count > part ? part : count - 1;
 }
 
@@ -86,14 +91,17 @@ __attribute__((noinline)) bool HitShape::Part::isHitMap(f32 scale, Part* part) {
     // faces across the camera.
     math::Vec3 pos = mario->m_Position;
     f32 length = part->radius * scale;
+    f32 y = pos.get_y() + 0.0f;
     f32 dir = mario->m_Dir;
-    f32 side = (dir >= 0.0f && dir < 180.0f) ? 90.0f : 270.0f;
+    f32 side = (dir >= 0.0f && dir < 180.0f) ? 270.0f : 90.0f;
     f32 rad = (nn::util::detail::FloatPi / nn::util::detail::FloatDegree180) * side;
     f32 sin = std::sin(rad);
     f32 cos = std::cos(rad);
-    f32 y = pos.get_y() + 0.0f;
-    math::Vec3 start(pos.get_x(), y, pos.get_z());
-    math::Vec3 end(pos.get_x() + (length + length) * (cos * 0.0f - sin), y, pos.get_z() + sin * 0.0f + cos);
+    math::Vec3 start = pos;
+    start.set_y(y);
+    start.set_z(pos.get_z());
+    math::Vec3 end(nn::util::neon::VectorSetLanes(pos.get_x() + (length + length) * (cos * 0.0f - sin), y,
+                                                  pos.get_z() + (sin * 0.0f + cos)));
     CollisionResult result;
     if (!g_CollisionScene->checkSegment(&result, CollisionSegment(start, end), nullptr, ~2ull)) {
         return false;
@@ -725,12 +733,10 @@ static void SetFaceHit(FaceHit* hit, const FaceHit& query) {
 // The faces of `obj`'s list that face down (ceilings), are not of `exclude` and not of a
 // switched-off part of `scene`; -1 after the last.
 static inline void SelectCeilings(const HitObj* obj, const CCollisionScene& scene, u64 exclude, s32* indices) {
-    const CFaceHitQuery::Face* faces = obj->faces.data;
-    u32 faceCount = obj->faceCount;
     s32 count = 0;
-    for (s32 i = 0; i < faceCount; i++) {
+    for (u32 i = 0; i < obj->faceCount; i++) {
         indices[count] = -1;
-        const CFaceHitQuery::Face& face = faces[i];
+        const CFaceHitQuery::Face& face = obj->faces.data[static_cast<s32>(i)];
         if (vgetq_lane_f32(face.m_Normal._v, 0) == 2.0f || (face.m_Info.m_Attribute & exclude) ||
             vgetq_lane_f32(face.m_Normal._v, 1) >= 0.0f) {
             continue;
@@ -953,7 +959,7 @@ s32 HitObj::checkHeadBump(f32 floorY, const CTreeWiiU* tree, const CCollisionSce
     SelectCeilings(this, *scene, exclude, indices);
     math::Vec3 center = matrix.get_axis_w();
     f32 best = 1e7f;
-    s32 found = 0;
+    bool found = false;
     math::Vec3 hitPos(0.0f, 0.0f, 0.0f);
     for (s32 i = 0; i < 5; i++) {
         const Contact& probe = headProbes[i];
@@ -975,13 +981,13 @@ s32 HitObj::checkHeadBump(f32 floorY, const CTreeWiiU* tree, const CCollisionSce
         FaceHit query;
         if (HitSegmentFaces(start, end, reinterpret_cast<CFaceHitQuery*>(&query), &list, nullptr, indices, 0, 0) &&
             query.m_Time < best) {
-            found = 1;
+            found = true;
             SetFaceHit(&out->m_Hit, query);
             hitPos = math::Vec3(query.m_Pos._v);
             best = query.m_Time;
         }
     }
-    if (found != 0) {
+    if (found) {
         out->m_Time = best;
         out->m_Pos = hitPos;
     }
@@ -995,8 +1001,15 @@ __attribute__((noinline)) void HitObj::updateRidePos(const CCollisionSceneWiiU* 
     if (m_Airborne || m_Rising) {
         return;
     }
-    for (s32 i = 0; i < contactCount; i++) {
-        Contact& contact = contacts[i];
+    s32 count = contactCount;
+    if (count < 1) {
+        return;
+    }
+    // The contact pointer and the 64-bit counter are both the source's: the pointer steps before
+    // the count's test (add, then subs next to the branch).
+    Contact* list = contacts;
+    for (u64 i = 0, n = static_cast<u32>(count); i < n; i++, list++) {
+        Contact& contact = *list;
         if (static_cast<u8>(contact.part) == 0 || contact.group < 0) {
             continue;
         }
@@ -1435,15 +1448,18 @@ void HitFaceSelection::selectWalls(HitObj* obj, const CCollisionScene* scene, u6
     m_Count = 0;
     m_HasWater = false;
     m_Obj = obj;
-    m_Faces = obj->faces.data;
-    m_FaceMax = obj->faces.size;
+    CFaceHitQuery::Face* faces = obj->faces.data;
+    u32 faceMax = obj->faces.size;
+    m_Faces = faces;
+    m_FaceMax = faceMax;
     f32 floorY = g_CollisionParam.m_FloorNormalY;
-    f32 wallMinY = g_CollisionParam.m_WallMinNormalY;
     bool useWallMin = g_CollisionParam.m_UseWallMinNormalY;
-    for (s32 i = 0; i < obj->faceCount; i++) {
+    f32 wallMinY = g_CollisionParam.m_WallMinNormalY;
+    for (u32 i = 0; i < obj->faceCount; i++) {
         m_Indices[m_Count] = -1;
-        const CFaceHitQuery::Face& face = obj->faces.data[i];
-        if (vgetq_lane_f32(face.m_Normal._v, 0) == 2.0f) {
+        const CFaceHitQuery::Face& face = obj->faces.data[static_cast<s32>(i)];
+        // FAKE: branch weight: main falls into the tests, the skip is the branch.
+        if (__builtin_expect_with_probability(vgetq_lane_f32(face.m_Normal._v, 0) == 2.0f, 0, 0.6)) {
             continue;
         }
         if (face.m_Info.m_Attribute & exclude) {
@@ -1461,9 +1477,9 @@ void HitFaceSelection::selectWalls(HitObj* obj, const CCollisionScene* scene, u6
         if (slopeCheck) {
             // Upright enough, or of the kinds that always count as walls (bit 23), and never
             // of bit 33.
-            f32 normalY = vgetq_lane_f32(face.m_Normal._v, 1);
+            f32 normalY = vgetq_lane_f32(obj->faces.data[static_cast<s32>(i)].m_Normal._v, 1);
             bool upright = (face.m_Info.m_Attribute & (1ull << 23)) != 0 ||
-                           (floorY >= normalY && (!useWallMin || !(wallMinY > normalY)));
+                           (!(floorY < normalY) && (!useWallMin || !(wallMinY > normalY)));
             if (!upright || (face.m_Info.m_Attribute & (1ull << 33))) {
                 continue;
             }
@@ -1483,14 +1499,19 @@ void HitFaceSelection::selectFloors(HitObj* obj, const CCollisionScene* scene, u
     m_Count = 0;
     m_HasWater = false;
     m_Obj = obj;
-    m_Faces = obj->faces.data;
-    m_FaceMax = obj->faces.size;
+    CFaceHitQuery::Face* faces = obj->faces.data;
+    u32 faceMax = obj->faces.size;
+    m_Faces = faces;
+    m_FaceMax = faceMax;
     f32 floorY = g_CollisionParam.m_WalkFloorNormalY;
-    for (s32 i = 0; i < obj->faceCount; i++) {
+    for (u32 i = 0; i < obj->faceCount; i++) {
         m_Indices[m_Count] = -1;
-        const CFaceHitQuery::Face& face = obj->faces.data[i];
-        if (vgetq_lane_f32(face.m_Normal._v, 0) == 2.0f || (face.m_Info.m_Attribute & exclude) ||
-            !(vgetq_lane_f32(face.m_Normal._v, 1) >= floorY)) {
+        const CFaceHitQuery::Face& face = obj->faces.data[static_cast<s32>(i)];
+        // FAKE: branch weight: main falls into the selection, the skip is the branch.
+        if (__builtin_expect_with_probability(vgetq_lane_f32(face.m_Normal._v, 0) == 2.0f ||
+                                                  (face.m_Info.m_Attribute & exclude) ||
+                                                  !(vgetq_lane_f32(face.m_Normal._v, 1) >= floorY),
+                                              0, 0.6)) {
             continue;
         }
         if (meshesOnly) {

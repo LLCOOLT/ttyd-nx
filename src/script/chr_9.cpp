@@ -9,6 +9,7 @@
 #include "as/register.h"
 #include "as/string.h"
 #include "collision/hit/relay_point.h"
+#include "collision/object/obj_root.h"
 #include "collision/hit/shape_obj_ctrl.h"
 #include "collision/hit/shape_obj_manager.h"
 #include "global/c_collision_scene.h"
@@ -347,14 +348,21 @@ static f32 GetFloorHeight(f32 x, f32 y, f32 z, f32 length) {
     return y;
 }
 
+// The placement of a character's collision object: wld::chr::HitShape is the unmapped view of a
+// collision::object::ObjRoot.
+static const math::Mtx43& ShapeMatrix(wld::chr::HitShape* shape) {
+    return reinterpret_cast<collision::object::ObjRoot*>(shape)->m_Matrix;
+}
+
 // Whether the main parts of the two characters overlap.
 // 0x71005bbac0
 static bool HitCheck(ChrHandle a, ChrHandle b) {
     as::Context::current()->done();
+    wld::chr::HitShape* shapeA = a->m_HitShape;
     wld::chr::HitShape* shapeB = b->m_HitShape;
-    wld::chr::HitShape::Part* partA = a->m_HitShape->findPart(".");
+    wld::chr::HitShape::Part* partA = shapeA->findPart(".");
     wld::chr::HitShape::Part* partB = shapeB->findPart(".");
-    return partA->isHitting(partB);
+    return partA->isHitting(partB, ShapeMatrix(shapeA), ShapeMatrix(shapeB));
 }
 
 // 0x71005bc680

@@ -20,7 +20,7 @@ void Check_HitObjAreaOut::onEntry(Obj* obj) {
 // 0x71005710a8
 bool Check_HitObjAreaOut::check(Obj* obj, chr::Chr* chr) {
     Param* param = obj->m_Param.get<Param>();
-    bool inside = IsChrInArea(obj, param->m_Box, param->m_Sphere, chr, 2, 3);
+    bool inside = IsChrInArea(obj, param, chr, 2, 3);
     bool left = !inside && param->m_Inside;
     param->m_Inside = inside;
     return left;

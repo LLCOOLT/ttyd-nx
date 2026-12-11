@@ -40,6 +40,9 @@ struct ScriptThread {
 class Scene : public sys::proc::Proc {
 public:
     explicit Scene(Manager* manager) : m_Manager(manager), m_IsActive(true), m_Step(0) {}
+    // C_Load's constructor leaves m_Step unset (it runs its own m_LoadStep).
+    struct NoStep {};
+    Scene(Manager* manager, NoStep) : m_Manager(manager), m_IsActive(true) {}
 
     // Three hooks every scene leaves empty (0x7100313a7c, 0x7100313a80, 0x7100313a84).
     virtual void Hook3() {}

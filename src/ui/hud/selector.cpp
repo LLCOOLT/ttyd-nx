@@ -109,13 +109,13 @@ namespace pm2 {
 
 // 0x71009702a0
 // FAKE: noinline (docs/FAKES.md): keeps ThinLTO from inlining or inferring constant return.
-__attribute__((noinline)) s32 SelectCore(bool first, s32* window, s32* result, const void* reserved,
+__attribute__((noinline)) s32 SelectCore(bool first, s32* window, s32* result, s32 reserved,
                                            const char* label, s32 cursor, const WindowParam* param,
                                            const math::Vec3* pos) {
     if (first) {
         u16 text[0x400];
         const char* ownerLabel;
-        if ((reinterpret_cast<uintptr_t>(reserved) & 1) == 0) {
+        if ((reserved & 1) == 0) {
             if (label == nullptr) {
                 g_HelpText[0] = '\0';
             } else {
@@ -400,23 +400,24 @@ void CounterDisp(CounterEntry* entry) {
     }
     CounterWork* work = static_cast<CounterWork*>(entry->param0);
     s32 target;
-    if (work->kind == COUNTER_STAR_PIECE) {
-        target = pouch::g_PouchData->starPiece;
+    if (work->kind == COUNTER_COIN) {
+        target = pouch::g_PouchData->coin;
     } else if (work->kind == COUNTER_SHINE) {
         target = pouch::g_PouchData->superCoin;
-    } else if (work->kind == COUNTER_COIN) {
-        target = pouch::g_PouchData->coin;
+    } else if (work->kind == COUNTER_STAR_PIECE) {
+        target = pouch::g_PouchData->starPiece;
     }
     for (s32 i = 0; i < 4; i++) {
         (void)CounterIdentityMtx();
     }
     s32 diff = target - work->value;
     if (diff != 0) {
+        u32 range = diff + 9u;
         s32 step = work->value < target ? 1 : -1;
-        if (diff + 9u > 18) {
+        if (range > 18) {
             step = diff / 10;
         }
-        u32 frame = work->frame;
+        s32 frame = work->frame;
         if (frame & 1) {
             work->value += step;
             StatusValues values;
@@ -433,8 +434,6 @@ void CounterDisp(CounterEntry* entry) {
         }
         if (g_CounterSEWait == 0) {
             g_CounterSEWait = 7;
-            g_CounterSEWait--;
-            return;
         }
     }
     if (g_CounterSEWait > 0) {
@@ -2065,7 +2064,7 @@ inline msg::Message* GetWindowMessage(s32 window) {
 // 0x7100977870
 static void SetStayPose(MessageWindowOwner** owner) {
     // FAKE: (docs/FAKES.md) keeps `owner` in its argument register at the entry.
-    asm("" : "+r"(owner));
+    FAKE_VALUE(owner);
     MessageWindowOwner* data = *owner;
     if (data->m_Flags & MessageWindowOwner::FLAG_BATTLE_UNIT) {
         wld::btl::unit::ChangeStayPose(data->m_UnitId);
@@ -2103,10 +2102,11 @@ void SetMessageVoice(s32 window, const char* voice) {
 
 // 0x7100977c20
 void SetMessageTalkPose(s32 window, const char* talk, const char* stay) {
-    if (g_MessageWindowManager == nullptr) {
+    MessageWindowManager* manager = g_MessageWindowManager;
+    MessageWindow& slot = manager->m_Windows[window];
+    if (manager == nullptr) {
         return;
     }
-    MessageWindow& slot = g_MessageWindowManager->m_Windows[window];
     msg::Message* message = slot.m_Message.get();
     if (message == nullptr || slot.m_Owner == nullptr) {
         return;

@@ -34,10 +34,6 @@
 template class util::type_traits::SpecialFunctionsTemplate<collision::shape::Point>;
 
 
-// FAKE: CheckCTree's area hits (not decompiled yet) are stored in these tuples; until they are, an
-// explicit instantiation emits the members.
-template class util::DynamicTuple::DynamicTupleCore<collision::hit::ResultAreaHit>;
-
 // FAKE: the same for the mesh hits' tuples (every member of the instance has an out-of-line copy in main).
 template class util::DynamicTuple::DynamicTupleCore<collision::result::ResultMeshHit, collision::result::ResultHitPlace>;
 template void* util::DynamicTuple::DynamicTupleCore<collision::result::ResultMeshHit,
@@ -75,7 +71,7 @@ s32 HitInfo::getType() const {
 }
 
 // 0x7100221a24
-const std::string& HitInfo::getName() const {
+const std::string& HitContact::getName() const {
     const ResultAreaHit* area = GetResult<ResultAreaHit>();
     if (area != nullptr) {
         return area->m_Name;
@@ -140,8 +136,8 @@ void CheckCTree::entryMeshHit(wld::chr::Chr* chr, object::ObjRoot* mesh, const c
     result::ResultPair pair;
     pair.m_Self = self;
     pair.m_Other = other;
-    pair.m_Word10 = 0;
-    pair.m_Word18 = 0;
+    pair.m_Pos.m_Word10 = 0;
+    pair.m_Pos.m_Word18 = 0;
     pair.m_Result = tuple->Clone();
     results.push_back(std::move(pair));
 }
@@ -382,32 +378,28 @@ void CheckCTree::_checkMap(wld::chr::Chr* chr, std::vector<result::ResultPair>& 
                         if (player == nullptr) {
                             return static_cast<HitPlace>(0);
                         }
+                        bool koopa = player->m_Koopa2D;
                         wld::fld::player::PlayerStateManager* stateMgr = player->getStateManager();
                         wld::base::State<wld::fld::player::Player>* current = stateMgr->m_Current;
-                        if (player->m_Koopa2D) {
+                        if (koopa) {
                             if (current == nullptr || current->m_Id != wld::fld::player::STATE_HIP_ATTACK) {
                                 return static_cast<HitPlace>(0);
                             }
                             const auto* hipAttack = static_cast<const wld::fld::player::state::HipAttack*>(
                                 stateMgr->m_States[wld::fld::player::STATE_HIP_ATTACK].get());
-                            if (hipAttack->m_Step == 1 || hipAttack->m_Step == 2) {
-                                return static_cast<HitPlace>(0x15);
-                            }
-                            if (hipAttack->m_Step != 3) {
+                            if (hipAttack->m_Step != 1 && hipAttack->m_Step != 2 &&
+                                (hipAttack->m_Step != 3 || hipAttack->m_Time > 50)) {
                                 return static_cast<HitPlace>(0);
                             }
-                            if (hipAttack->m_Time <= 50) {
-                                return static_cast<HitPlace>(0x15);
+                        } else {
+                            if (current == nullptr || current->m_Id != wld::fld::player::STATE_HIP_ATTACK) {
+                                return static_cast<HitPlace>(0);
                             }
-                            return static_cast<HitPlace>(0);
+                            if ((player->m_StatusFlags & wld::chr::STATUS_FALL) == 0) {
+                                return static_cast<HitPlace>(0);
+                            }
                         }
-                        if (current == nullptr || current->m_Id != wld::fld::player::STATE_HIP_ATTACK) {
-                            return static_cast<HitPlace>(0);
-                        }
-                        if ((player->m_StatusFlags & wld::chr::STATUS_FALL) != 0) {
-                            return static_cast<HitPlace>(0x15);
-                        }
-                        return static_cast<HitPlace>(0);
+                        return static_cast<HitPlace>(0x15);
                     },
                     results);
                 searchAndEntryMeshHit(

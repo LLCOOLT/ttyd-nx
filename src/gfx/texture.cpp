@@ -59,7 +59,10 @@ u64 Texture::create(u64 offset) {
     bool hasArrayViews = (m_Info->GetImageFormat() & 7) != 0;
     s32 targetCount = arrayLength > 1 ? arrayLength + 1 : 1;
     m_Texture.reset(new nn::gfx::Texture());
-    GpuMemory* memory = m_MemoryIndex != -1 ? m_Manager->m_Memories[m_MemoryIndex] : m_Memory;
+    GpuMemory* memory = m_Memory;
+    if (m_MemoryIndex != -1) {
+        memory = m_Manager->m_Memories[m_MemoryIndex];
+    }
     size_t size = nn::gfx::Texture::CalculateMipDataSize(device, *m_Info);
     size_t alignment = nn::gfx::Texture::CalculateMipDataAlignment(device, *m_Info);
     if (offset == ~0ull) {
@@ -74,27 +77,22 @@ u64 Texture::create(u64 offset) {
     if (hasArrayViews) {
         m_ArrayViews.reset(new nn::gfx::TextureView[m_ViewCount]);
     }
-    nn::gfx::TextureViewInfo viewInfo;
+    nn::gfx::TextureViewInfo viewInfo = {};
     viewInfo.SetDefault();
-    viewInfo.SetChannelMapping(nn::gfx::ChannelMapping_Red, nn::gfx::ChannelMapping_Green,
-                               nn::gfx::ChannelMapping_Blue, nn::gfx::ChannelMapping_Alpha);
-    switch (m_Info->GetTileMode()) {
-    case nn::gfx::ImageStorageDimension_3d:
-        viewInfo.SetImageDimension(nn::gfx::ImageDimension_3d);
-        break;
-    case nn::gfx::ImageStorageDimension_2d:
+    viewInfo.EditSubresourceRange().EditArrayRange().SetBaseArrayIndex(0);
+    viewInfo.EditSubresourceRange().EditArrayRange().SetArrayLength(1);
+    s32 dimension = m_Info->GetTileMode();
+    if (dimension == nn::gfx::ImageStorageDimension_1d) {
+        viewInfo.SetImageDimension(nn::gfx::ImageDimension_1d);
+    } else if (dimension == nn::gfx::ImageStorageDimension_2d) {
         if (targetCount > 1) {
             viewInfo.SetImageDimension(nn::gfx::ImageDimension_2dArray);
             viewInfo.EditSubresourceRange().EditArrayRange().SetArrayLength(m_Info->GetArrayLength());
         } else {
             viewInfo.SetImageDimension(nn::gfx::ImageDimension_2d);
         }
-        break;
-    case nn::gfx::ImageStorageDimension_1d:
-        viewInfo.SetImageDimension(nn::gfx::ImageDimension_1d);
-        break;
-    default:
-        break;
+    } else if (dimension == nn::gfx::ImageStorageDimension_3d) {
+        viewInfo.SetImageDimension(nn::gfx::ImageDimension_3d);
     }
     viewInfo.SetImageFormat(m_Info->GetImageFormat());
     viewInfo.SetTexturePtr(m_Texture.get());

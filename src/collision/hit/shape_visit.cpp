@@ -3,6 +3,7 @@
 // 0x7100eea428-0x7100eea738 and 0x7100eecd60-0x7100eecf10 (0x71008c7324-0x71008dc558).
 
 #include "collision/hit/shape_visit.h"
+#include "fake.h"
 
 #include "collision/hit/collision_step.h"
 #include "collision/object/obj_root.h"
@@ -64,7 +65,10 @@ template <>
 void CalcShapeBounds(shape::AACylinder& shape, void* context) {
     ShapeObj& obj = BoundsOf(context);
     obj.m_HitPos = shape.center + math::Vec3(0.0f, shape.height * 0.5f, 0.0f);
-    obj.m_HitDistance = math::Vec3(shape.radius, shape.height * 0.5f, 0.0f).Length();
+    math::Vec3 extent(shape.radius, shape.height * 0.5f, 0.0f);
+    // FAKE: as Ellipse below (main: `ldp s0, s2` where VectorCombine gives `ldr d0`).
+    FAKE_KEEP_VECTOR(extent._v);
+    obj.m_HitDistance = extent.Length();
 }
 
 template <>
@@ -85,7 +89,11 @@ template <>
 void CalcShapeBounds(shape::Ellipse& shape, void* context) {
     ShapeObj& obj = BoundsOf(context);
     obj.m_HitPos = math::Vec3(shape.matrix._m.val[3]);
-    obj.m_HitDistance = math::Vec3(shape.radiusX, shape.radiusZ, shape.height).Length();
+    math::Vec3 radii(shape.radiusX, shape.radiusZ, shape.height);
+    // FAKE: VectorCombine would load radiusX and radiusZ as one <2 x float> (`ldr d0`, then
+    // the lane 1 insert); main loads them as scalars.
+    FAKE_KEEP_VECTOR(radii._v);
+    obj.m_HitDistance = radii.Length();
 }
 
 template <>
@@ -114,21 +122,17 @@ void CalcShapeBounds(user::HammerKaitenShape&, void* context) {
 
 // The owner's matrix with every axis scaled to length 1 (an axis without length becomes the
 // coordinate axis it stands for): the shapes are placed by its rotation and translation only.
+// The four rows are read before any axis is normalised.
 class OwnerFrame {
 public:
-    explicit OwnerFrame(const PlaceContext& context)
-        : m_X(Axis(context.obj->m_Owner->m_Matrix.get_axis_x(), math::Vec3(1.0f, 0.0f, 0.0f))),
-          m_Y(Axis(context.obj->m_Owner->m_Matrix.get_axis_y(), math::Vec3(0.0f, 1.0f, 0.0f))),
-          m_Z(Axis(context.obj->m_Owner->m_Matrix.get_axis_z(), math::Vec3(0.0f, 0.0f, 1.0f))),
-          m_W(context.obj->m_Owner->m_Matrix.get_axis_w()) {}
-
-    // The direction `p` in the world (the rotation only).
-    math::Vec3 Rotate(const math::Vec3& p) const {
-        float32x4_t r = vmulq_n_f32(m_X._v, p.get_x());
-        r = vfmaq_n_f32(r, m_Y._v, p.get_y());
-        r = vfmaq_n_f32(r, m_Z._v, p.get_z());
-        return math::Vec3(r);
-    }
+    explicit OwnerFrame(const PlaceContext& context) : OwnerFrame(context.obj->m_Owner->m_Matrix) {}
+    explicit OwnerFrame(const math::Mtx43& m)
+        : OwnerFrame(m.get_axis_x(), m.get_axis_y(), m.get_axis_z(), m.get_axis_w()) {}
+    OwnerFrame(math::Vec3 x, math::Vec3 y, math::Vec3 z, math::Vec3 w)
+        : m_X(Axis(x, math::Vec3(1.0f, 0.0f, 0.0f))),
+          m_Y(AxisY(y, math::Vec3(0.0f, 1.0f, 0.0f))),
+          m_Z(Axis(z, math::Vec3(0.0f, 0.0f, 1.0f))),
+          m_W(w) {}
 
     // The point `p` in the world.
     math::Vec3 Place(const math::Vec3& p) const {
@@ -138,17 +142,41 @@ public:
         return math::Vec3(vsetq_lane_f32(0.0f, vaddq_f32(m_W._v, r), 3));
     }
 
-    // The point `p` in the world, its fourth lane kept (a matrix's translation row).
-    float32x4_t PlaceRow(const math::Vec3& p) const { return vaddq_f32(m_W._v, Rotate(p)._v); }
+    // The frame as a 4x3 matrix's rows.
+    float32x4x4_t Rows() const {
+        float32x4x4_t r;
+        r.val[0] = m_X._v;
+        r.val[1] = m_Y._v;
+        r.val[2] = m_Z._v;
+        r.val[3] = m_W._v;
+        return r;
+    }
 
     // Scales the axes to length 1 again (the matrix shapes' rotation).
     void NormalizeAxes() {
         m_X._v = Axis(m_X, math::Vec3(1.0f, 0.0f, 0.0f))._v;
-        m_Y._v = Axis(m_Y, math::Vec3(0.0f, 1.0f, 0.0f))._v;
+        m_Y._v = AxisY(m_Y, math::Vec3(0.0f, 1.0f, 0.0f))._v;
         m_Z._v = Axis(m_Z, math::Vec3(0.0f, 0.0f, 1.0f))._v;
     }
 
 private:
+    // Axis() for the Y axis: nn::util::neon::VectorNormalize with the scaling done before the zero
+    // mask (main's order for this axis only).
+    static math::Vec3 AxisY(math::Vec3 axis, const math::Vec3& fallback) {
+        float32x4_t v = axis._v;
+        float32x2_t dot = nn::util::neon::VectorDot(v, v);
+        float32x4_t lengthSquared = vcombine_f32(dot, dot);
+        float32x4_t rsqrt = vrsqrteq_f32(lengthSquared);
+        rsqrt = vmulq_f32(rsqrt, vrsqrtsq_f32(rsqrt, vmulq_f32(rsqrt, lengthSquared)));
+        rsqrt = vmulq_f32(rsqrt, vrsqrtsq_f32(rsqrt, vmulq_f32(lengthSquared, rsqrt)));
+        float32x4_t scaled = vmulq_f32(v, rsqrt);
+        uint32x4_t isZero = vceqq_f32(lengthSquared, vdupq_n_f32(0.0f));
+        axis._v = vreinterpretq_f32_u32(vbicq_u32(vreinterpretq_u32_f32(scaled), isZero));
+        if (!(vget_lane_f32(dot, 0) != 0.0f)) {
+            return fallback;
+        }
+        return axis;
+    }
     static math::Vec3 Axis(math::Vec3 axis, const math::Vec3& fallback) {
         if (!axis.Normalize()) {
             return fallback;
@@ -184,10 +212,7 @@ static inline void PlaceOnOwner(user::HammerKaitenShape& shape, const PlaceConte
 static inline void PlaceMatrix(math::Mtx43& matrix, const PlaceContext& place) {
     OwnerFrame frame(place);
     frame.NormalizeAxes();
-    matrix._m.val[0] = frame.Rotate(math::Vec3(matrix._m.val[0]))._v;
-    matrix._m.val[1] = frame.Rotate(math::Vec3(matrix._m.val[1]))._v;
-    matrix._m.val[2] = frame.Rotate(math::Vec3(matrix._m.val[2]))._v;
-    matrix._m.val[3] = frame.PlaceRow(math::Vec3(matrix._m.val[3]));
+    matrix._m = nn::util::neon::MatrixMultiply4x3(matrix._m, frame.Rows());
 }
 static inline void PlaceOnOwner(shape::Segment& shape, const PlaceContext& place) {
     OwnerFrame frame(place);

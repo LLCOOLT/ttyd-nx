@@ -3,6 +3,7 @@
 #include "gfx/gerstner_wave_component.h"
 
 #include <arm_neon.h>
+#include "fake.h"
 
 #include <cmath>
 #include <cstring>
@@ -151,12 +152,15 @@ void GerstnerWaveComponent::calc() {
         constants->m_HeightFog[2] = shape.m_HeightFog[2];
         constants->m_HeightFog[3] = 0.0f;
         float32x4_t color = vld1q_f32(shape.m_HeightFogColor);
-        float32x2_t intensity = vset_lane_f32(shape.m_HeightFog[3], vdup_n_f32(vgetq_lane_f32(color, 2)), 1);
-        vst1q_f32(constants->m_HeightFogColor, vcombine_f32(vget_low_f32(color), intensity));
+        // A four-lane splat of the blue (main's dup v.4s), its low half used.
+        float32x4_t intensity = vsetq_lane_f32(shape.m_HeightFog[3], vdupq_n_f32(vgetq_lane_f32(color, 2)), 1);
+        vst1q_f32(constants->m_HeightFogColor, vcombine_f32(vget_low_f32(color), vget_low_f32(intensity)));
         shape.m_Uniform->unmap();
 
         m_Model->setShapeEffectParams(shape.m_ShapeIndex, shape.m_MeshFog[0], shape.m_MeshFog[1], 0.0f);
         float32x4_t meshColor = vld1q_f32(shape.m_MeshFogColor);
+        // FAKE (docs/FAKES.md): keeps the q load and its lane moves (VectorCombine would scalarise them).
+        FAKE_KEEP_VECTOR(meshColor);
         m_Model->setShapeClipParams(shape.m_ShapeIndex, vgetq_lane_f32(meshColor, 0), vgetq_lane_f32(meshColor, 1),
                                     vgetq_lane_f32(meshColor, 2), 1.0f);
     }

@@ -23,6 +23,11 @@ namespace mov {
 // The heap the movie library allocates from.
 static const s32 MOVIE_HEAP = 1;
 
+Manager::Manager() {
+    movie::SetAllocator(MovieAllocate, MovieFree, MovieReallocate, nullptr);
+    movie::SetCoreMask(nn::os::GetThreadAvailableCoreMask());
+}
+
 // 0x7100847a44
 Manager::~Manager() {
     stopForExit();

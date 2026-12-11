@@ -121,7 +121,7 @@ void UIDeka::draw() {
                 break;
             }
             // The meter shows the gauge, a little ahead.
-            if (full) {
+            if (m_DispStep == 4 && full) {
                 plate.m_Layer->setAnimeFrame(100.0f, 0);
             } else if (m_DispStep == 4 || ac->m_DekaGauge / ac->m_DekaGaugeLen == 0.0f) {
                 plate.m_Layer->setAnimeFrame(0.0f, 0);
@@ -143,7 +143,7 @@ void UIDeka::draw() {
                 SacDekaTiming& timing = ac->m_DekaTimings[i];
                 f32 left = plate.m_Layer->getLocatorWorldPos("Lct_KeyBase_Leftmost").get_x();
                 f32 right = plate.m_Layer->getLocatorWorldPos("Lct_Key_Rightmost").get_x();
-                f32 offset = ((right + 61.0f) - (left + -200.0f)) * (timing.m_Pos / ac->m_DekaGaugeLen) +
+                f32 offset = (timing.m_Pos / ac->m_DekaGaugeLen) * ((right + 61.0f) - (left + -200.0f)) +
                              timing.m_DispOffset;
                 plate.m_Layer->setFollow("Lct_KeyBase_Leftmost", key.m_Base, false);
                 key.m_Base->show();
@@ -164,7 +164,7 @@ void UIDeka::draw() {
                     continue;
                 }
                 if (static_cast<u32>(timing.m_State - 2) < 4) {
-                    if ((timing.m_Pos - span * 0.5f) - lead <= ac->m_DekaGauge) {
+                    if (ac->m_DekaGauge >= (timing.m_Pos - span * 0.5f) - lead) {
                         key.m_Button->changeAnime("AC_Parts_Key_Pressed", 2, 0, 0.0f);
                     } else {
                         key.m_Button->changeAnime("AC_Parts_Key_Type", 0, 0, 0.0f);

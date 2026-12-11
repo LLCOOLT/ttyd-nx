@@ -28,7 +28,7 @@ CommandBuffer::CommandBuffer(Manager* manager, const InitArg& arg)
     CopyName(m_Name, sizeof(m_Name), arg.m_Name);
     nn::gfx::Device* device = &m_Manager->m_Device;
     for (s32 i = 0; i < BUFFER_COUNT; i++) {
-        Memory& memory = m_Memory[i];
+        Memory& memory = *(m_Memory.data() + i);
         memory.m_Commands.resize(1);
         memory.m_Controls.resize(1);
         memory.m_Used[0] = 0;
@@ -54,7 +54,8 @@ CommandBuffer::CommandBuffer(Manager* manager, const InitArg& arg)
         GpuMemory* command = new GpuMemory(owner, memoryArg);
         owner->addGpuMemory(command);
         memory.m_Commands[0] = command;
-        memory.m_Controls[0].reset(static_cast<u8*>(mem::g_Manager->Alloc(m_ControlSize, 0x100, Manager::HEAP)));
+        size_t controlSize = m_ControlSize;
+        memory.m_Controls[0].reset(static_cast<u8*>(mem::g_Manager->Alloc(controlSize, 0x100, Manager::HEAP)));
 
         size_t alignment = nn::gfx::CommandBuffer::GetCommandMemoryAlignment(device);
         GpuMemory* block = memory.m_Commands[0];

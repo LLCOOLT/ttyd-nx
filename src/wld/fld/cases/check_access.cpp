@@ -15,6 +15,11 @@ namespace wld {
 namespace fld {
 namespace cases {
 
+Check_Access* Check_Access::instance() {
+    static Check_Access s_Instance;
+    return &s_Instance;
+}
+
 // 0x710056fa04
 void Check_Access::onEntry(Obj* obj) {
     if ((obj->m_TypeMask & 0x1004) != 0) {
@@ -29,7 +34,9 @@ void Check_Access::ShowBalloon(Obj* obj) {
     if (chr == nullptr) {
         return;
     }
-    Param* param = obj->m_Param.m_Ptr != nullptr ? obj->m_Param.get<Param>() : nullptr;
+    const std::type_info& type = obj->m_Param.type();
+    (void)type;
+    Param* param = static_cast<any_unique::any_ptr<Param>*>(obj->m_Param.m_Ptr)->m_Ptr;
     handle.get()->setAccessBalloonType(param->m_BalloonType, 0);
 }
 

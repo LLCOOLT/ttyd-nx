@@ -54,6 +54,16 @@ inline f32 CalcBeatPos(Handle& handle, f32 bpm) {
     return -1.0f;
 }
 
+// The play time of the beat voice past its 66 ms lead into `time`; false while it does not play.
+inline bool BeatTime(Handle& handle, f32* time) {
+    Voice* voice = handle.Get<Voice>();
+    if (voice == nullptr || !voice->IsActive()) {
+        return false;
+    }
+    *time = voice->GetPlayTime(0) + 66.0f;
+    return !(*time <= 66.0f);
+}
+
 inline s32 DivOrZero(s32 a, s32 b) { return b != 0 ? a / b : 0; }
 
 }  // namespace
@@ -830,47 +840,74 @@ void BGM::Update() {
         }
         if (entry.m_Sync == 0) {
             handle = &entry.GetChannel(entry.m_CtrlNo).m_Voice;
+            if (!handle->isValid()) {
+                return;
+            }
         } else if (entry.m_Sync == 1) {
-            s32 i;
-            for (i = 0; i < CHANNEL_COUNT - 1; i++) {
+            // The first voice that plays.
+            handle = nullptr;
+            for (s32 i = 0; i < CHANNEL_COUNT; i++) {
                 if (entry.m_Channels[i].m_Voice.isValid()) {
+                    handle = &entry.m_Channels[i].m_Voice;
                     break;
                 }
             }
-            handle = &entry.m_Channels[i].m_Voice;
+            if (handle == nullptr) {
+                return;
+            }
         } else {
-            return;
-        }
-        if (!handle->isValid()) {
             return;
         }
     }
 
-    s32 bpm = entry.m_CtrlData->m_Bpm;
-    s32 beats = entry.m_CtrlData->m_Beats;
-    auto calcBeatPos = [&](f32 b) -> f32 {
-        Voice* voice = handle->Get<Voice>();
-        if (voice != nullptr && voice->IsActive()) {
-            f32 time = voice->GetPlayTime(0) + 66.0f;
-            if (!(time <= 66.0f)) {
-                return time / (60000.0f / b);
-            }
+    // Each value reads the tempo and the voice again.
+    f32 time;
+    {
+        s32 bpm = entry.m_CtrlData->m_Bpm;
+        s32 beats = entry.m_CtrlData->m_Beats;
+        entry.m_Measure = BeatTime(*handle, &time) ? static_cast<s32>(time / (60000.0f / bpm)) / beats : -1;
+    }
+    {
+        s32 bpm = entry.m_CtrlData->m_Bpm;
+        s32 beats = entry.m_CtrlData->m_Beats;
+        entry.m_Beat = BeatTime(*handle, &time) ? static_cast<s32>(time / (60000.0f / bpm)) % beats : -1;
+    }
+    {
+        s32 bpm = entry.m_CtrlData->m_Bpm;
+        s32 beats = entry.m_CtrlData->m_Beats;
+        f32 half = static_cast<f32>(bpm) + static_cast<f32>(bpm);
+        entry.m_HalfBeat = BeatTime(*handle, &time) ? static_cast<s32>(time / (60000.0f / half)) % (beats * 2) : -1;
+    }
+    {
+        s32 bpm = entry.m_CtrlData->m_Bpm;
+        s32 beats = entry.m_CtrlData->m_Beats;
+        entry.m_MeasureEx = BeatTime(*handle, &time) ? time / (60000.0f / bpm) / static_cast<f32>(beats) : -1.0f;
+    }
+    {
+        s32 bpm = entry.m_CtrlData->m_Bpm;
+        s32 beats = entry.m_CtrlData->m_Beats;
+        f32 pos;
+        if (BeatTime(*handle, &time)) {
+            pos = time / (60000.0f / bpm);
+            pos -= static_cast<f32>(static_cast<s32>(pos) / beats * beats);
+        } else {
+            pos = -1.0f;
         }
-        return -1.0f;
-    };
-    f32 pos = calcBeatPos(static_cast<f32>(bpm));
-    entry.m_Measure = pos < 0.0f ? -1 : DivOrZero(static_cast<s32>(pos), beats);
-    entry.m_Beat = CalcBeat(*handle, bpm, beats);
-    entry.m_HalfBeat = CalcBeat(*handle, bpm * 2, beats * 2);
-
-    pos = calcBeatPos(static_cast<f32>(bpm));
-    entry.m_MeasureEx = pos < 0.0f ? -1.0f : pos / static_cast<f32>(beats);
-    entry.m_BeatEx =
-        pos < 0.0f ? -1.0f : pos - static_cast<f32>(DivOrZero(static_cast<s32>(pos), beats) * beats);
-    pos = calcBeatPos(static_cast<f32>(bpm) + static_cast<f32>(bpm));
-    entry.m_HalfBeatEx = pos < 0.0f
-        ? -1.0f
-        : pos - static_cast<f32>(DivOrZero(static_cast<s32>(pos), beats * 2) * (beats * 2));
+        entry.m_BeatEx = pos;
+    }
+    {
+        s32 bpm = entry.m_CtrlData->m_Bpm;
+        s32 beats = entry.m_CtrlData->m_Beats;
+        f32 half = static_cast<f32>(bpm) + static_cast<f32>(bpm);
+        f32 pos;
+        if (BeatTime(*handle, &time)) {
+            pos = time / (60000.0f / half);
+            pos -= static_cast<f32>(static_cast<s32>(pos) / (beats * 2) * (beats * 2));
+        } else {
+            pos = -1.0f;
+        }
+        entry.m_HalfBeatEx = pos;
+    }
 }
 
 // 0x710006f280
@@ -1048,7 +1085,7 @@ end:
 }
 
 // 0x710006fc94
-void BGM::PlayCtrlBGM(const char* id, bool sync, s32 no, s32 skip_time) {
+void BGM::PlayCtrlBGM(const char* id, s32 sync, s32 no, s32 skip_time) {
     if (m_Stack.size() != 0 && m_Stack.back().m_IsTimer) {
         return;
     }
@@ -1159,9 +1196,6 @@ void BGM::PrepareNew(const bgm::NameList& list, f32 fade, f32 dly, f32 vol, s32 
     m_Stack.push_back(entry);
 }
 
-// Stops a voice through a by-value fade: its temporary keeps a stack slot of its own, apart from the handle
-// that Prepare returns.
-static inline void StopOld(Voice* voice, Fade fade) { voice->Stop(fade, false); }
 
 // 0x710007058c
 void BGM::PrepareReplace(const bgm::NameList& list, f32 fade, f32 dly, f32 vol, s32 skip_time, s32 no) {
@@ -1176,7 +1210,7 @@ void BGM::PrepareReplace(const bgm::NameList& list, f32 fade, f32 dly, f32 vol, 
         }
         Voice* old = channel.m_Voice.Get<Voice>();
         if (old != nullptr) {
-            StopOld(old, Fade(500));
+            old->Stop(Fade(500), false);
         }
         strcpy(channel.m_FlagName, list.m_Names[i]);
         if (no < 0 || static_cast<s32>(i) == no) {

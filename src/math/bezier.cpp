@@ -115,49 +115,6 @@ using namespace math::bezier;
 namespace math {
 namespace bezier {
 
-// 0x71003d0c5c
-EasingParam::EasingParam(const EasingParam& other) {
-    m_Values = nullptr;
-    m_CurveType = other.m_CurveType;
-    m_EasingType = other.m_EasingType;
-    m_Dimension = other.m_Dimension;
-    m_Storage = other.m_Storage;
-    m_Length = other.m_Length;
-    m_TimeRateEnabled = other.m_TimeRateEnabled;
-    m_TimeRate = other.m_TimeRate;
-    const void* values = other.m_Values;
-    if (values != nullptr) {
-        if (m_Storage == STORAGE_SCRIPT_ARRAY) {
-            m_Values = values;
-            static_cast<const CScriptArray*>(values)->AddRef();
-        } else if (m_Storage == STORAGE_VECTOR) {
-            switch (m_Dimension) {
-            case 1:
-                m_Values = new std::vector<f32>(*static_cast<const std::vector<f32>*>(values));
-                break;
-            case 2:
-                m_Values = new std::vector<Vec2>(*static_cast<const std::vector<Vec2>*>(values));
-                break;
-            case 3:
-                m_Values = new std::vector<Vec3>(*static_cast<const std::vector<Vec3>*>(values));
-                break;
-            default:
-                m_Values = nullptr;
-                m_Dimension = 0;
-                break;
-            }
-        } else {
-            m_Values = nullptr;
-            m_Dimension = 0;
-        }
-    } else {
-        m_Values = nullptr;
-        m_Dimension = 0;
-    }
-    m_ExtParam = other.m_ExtParam;
-    m_HasExtParam = other.m_HasExtParam;
-}
-
 // 0x71002d439c
 EasingParam& EasingParam::operator=(const EasingParam& other) {
     if (other.m_Storage == STORAGE_VECTOR) {

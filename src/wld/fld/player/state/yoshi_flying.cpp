@@ -119,18 +119,21 @@ void YoshiFlying::postCollision(Player* player) {
         u32 material = static_cast<u32>(player->m_HitFootMaterials[0]) - 11;
         bool ice = material < 57 && ((0x100000000008001ull >> material) & 1) != 0;
         collision::dbg::DebugFlag& flags = collision::dbg::g_DebugFlag;
-        if (!player->m_NoLandSlide && (ice || flags.m_SlideAlways) && !flags.m_NoSlide) {
+        bool slide = ice || flags.m_SlideAlways;
+        bool keep = slide && !flags.m_NoSlide;
+        if (!player->m_NoLandSlide && keep) {
             math::Vec3 move;
             if (player->m_MoveHistory.empty()) {
-                move = math::Vec3::Zero();
+                move._v = math::Vec3Static::Zero()._v;
             } else {
-                move = math::Vec3::Zero();
-                for (const math::Vec3& step : player->m_MoveHistory) {
-                    move = move + step;
+                auto it = player->m_MoveHistory.begin();
+                auto end = player->m_MoveHistory.end();
+                move._v = math::Vec3Static::Zero()._v;
+                for (; it != end; ++it) {
+                    move = move + *it;
                 }
-                move = move * (1.0f / static_cast<f32>(player->m_MoveHistory.size()));
+                move._v = (move / static_cast<f32>(player->m_MoveHistory.size()))._v;
             }
-            move.set_y(0.0f);
             f32 speed = move.Length();
             f32 scale = 0.1f;
             if (speed > 0.1f) {

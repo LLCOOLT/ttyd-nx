@@ -18,6 +18,7 @@
 #include "nn/os/os_Tick.h"
 #include "nn/util/util_MathEst.h"
 #include "pouch/pouch.h"
+#include "wld/fld/party/active.h"
 #include <algorithm>
 #include <cmath>
 #include <list>
@@ -282,10 +283,10 @@ void gor_00::updateGundanNpc(wld::fld::nannpc::NanNpc* npc) {
         npc->jumpB = (npc->moveStart.get_y() - npc->hpos.get_y()) - jumpA;
         npc->subMode = math::Randi(0, 499) + 1200;
         if (npc->mode == 10) {
-            npc->work[2] = 21;
+            npc->frameNum = 21;  // the mode after the jump (main keeps it at +0x90)
             npc->dir = npc->hpos.get_x() < npc->moveStart.get_x() ? 90.0f : 270.0f;
         } else {
-            npc->work[2] = 22;
+            npc->frameNum = 22;
             npc->dir = npc->hpos.get_x() < npc->moveStart.get_x() ? 270.0f : 90.0f;
         }
         npc->mode = 20;
@@ -302,7 +303,7 @@ void gor_00::updateGundanNpc(wld::fld::nannpc::NanNpc* npc) {
             f32 t = static_cast<f32>(elapsed) / static_cast<f32>(duration);
             npc->pos.set_y(t * (t * npc->jumpA + npc->jumpB) + npc->hpos.get_y());
         } else {
-            npc->mode = npc->work[2];
+            npc->mode = npc->frameNum;
             npc->pos = npc->moveStart;
             npc->startTime = pouch::g_PouchData->fieldTime;
             npc->subMode = math::Randi(0, 1999) + 500;
@@ -664,8 +665,7 @@ static inline f32 AreaPush(const math::Vec3& pos) {
 // 0x7100674430
 static void gundan1000tai_areacheck(f32& mario_x, f32& party_x) {
     wld::fld::player::Player* mario = wld::fld::g_Manager->m_PlayerManager->find("mario");
-    std::list<wld::fld::party::Party*> list = wld::fld::g_Manager->m_PartyManager->getActivePartyList();
-    wld::fld::party::Party* party = list.empty() ? nullptr : list.front();
+    wld::fld::party::Party* party = wld::fld::party::GetFirstActiveParty();
     mario_x = AreaPush(mario->m_Position) * pouch::g_PouchData->fieldTimeStep;
     f32 push = 0.0f;
     if (party != nullptr) {

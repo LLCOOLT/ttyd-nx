@@ -16,6 +16,7 @@
 #include "pouch/gsw_event.h"
 #include "pouch/pouch.h"
 #include "pouch/switch.h"
+#include "version.h"
 #include "wld/btl/audience.h"
 #include "wld/btl/battle.h"
 #include "wld/btl/command.h"
@@ -267,8 +268,20 @@ __attribute__((always_inline)) inline void RunPartyCommandRecovery() {
     g_BattleWork->getParty()->getBodyParts()->playSe("VIB_EFF_Condition_Recovery", 0.0f, 1.0f, 0.0f);
 }
 
+#if TTYD_VERSION >= 101
+// The id of the battle's group (1.0.1 compares it with the tutorial lectures).
+inline const char* BattleGroupId() {
+    return g_BattleWork->m_FieldBattleInfo->m_SetData->m_Group->m_Id;
+}
+#endif
+
 }  // namespace
 
+// 1.0.1 skips the Happy Heart and Happy Flower badges in the tutorial lecture battles too (24740 bytes, was 24484 in
+// 1.0.0; data/version_diff.csv).
+// TODO(1.0.1): U in 1.0.1. Main keeps &m_SeqTurn in x22 (CodeGenPrepare leaves the address unsunk once it has more
+// than ~21 memory uses, so the lecture skips are separate blocks here: 23 uses); what is left is a regalloc swap of
+// w27/w28 in one SEQ_TURN_STATUS case (status recovery) and the tail block that follows from it.
 // 0x71006bd2ec
 void CommandWork::seqTurn() {
     // Whether a unit of the state at hand had something to show, and whether one recovered.
@@ -603,6 +616,20 @@ void CommandWork::seqTurn() {
                 seqTurn();
                 return;
             }
+#if TTYD_VERSION >= 101
+            // Nor in the tutorial lectures (1.0.1).
+            if (std::strcmp(BattleGroupId(), "gor_02_ac_lecture") == 0 ||
+                std::strcmp(BattleGroupId(), "gor_02_sac_lecture") == 0) {
+                BattleSetSeq(g_BattleWork, SEQ_TURN, SEQ_TURN_STATE_BASE + 0x12);
+                seqTurn();
+                return;
+            }
+            if (std::strcmp(BattleGroupId(), "hei_02_03_lec_off_1") == 0) {
+                BattleSetSeq(g_BattleWork, SEQ_TURN, SEQ_TURN_STATE_BASE + 0x12);
+                seqTurn();
+                return;
+            }
+#endif
             any = false;
             for (u32 i = 0; i < UNIT_MAX; i++) {
                 BTLUNIT* unit = BattleGetUnitPtr(g_BattleWork, i);
@@ -650,6 +677,20 @@ void CommandWork::seqTurn() {
                 seqTurn();
                 return;
             }
+#if TTYD_VERSION >= 101
+            // Nor in the tutorial lectures (1.0.1).
+            if (std::strcmp(BattleGroupId(), "gor_02_ac_lecture") == 0 ||
+                std::strcmp(BattleGroupId(), "gor_02_sac_lecture") == 0) {
+                BattleSetSeq(g_BattleWork, SEQ_TURN, SEQ_TURN_STATE_BASE + 0x14);
+                seqTurn();
+                return;
+            }
+            if (std::strcmp(BattleGroupId(), "hei_02_03_lec_off_1") == 0) {
+                BattleSetSeq(g_BattleWork, SEQ_TURN, SEQ_TURN_STATE_BASE + 0x14);
+                seqTurn();
+                return;
+            }
+#endif
             any = false;
             for (u32 i = 0; i < UNIT_MAX; i++) {
                 BTLUNIT* unit = BattleGetUnitPtr(g_BattleWork, i);

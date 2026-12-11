@@ -98,7 +98,7 @@ namespace chr {
 
 // The test of the two parts' placed shapes, without the group checks (chr::HitCheck).
 // 0x71008c6f00
-bool HitShape::Part::isHitting(Part* other) {
+bool HitShape::Part::isHitting(Part* other, const math::Mtx43&, const math::Mtx43&) {
     using namespace collision::hit;
     const ShapeObj& a = *reinterpret_cast<const ShapeObj*>(this);
     const ShapeObj& b = *reinterpret_cast<const ShapeObj*>(other);

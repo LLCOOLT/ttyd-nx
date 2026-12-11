@@ -74,7 +74,7 @@ public:
     void setBakeFadeDstTextureFromRes(const char* material, const char* texture);
     // While the object plays its "展開" (open) animation: turns the open sounds already playing
     // down by SND_MOBJ_OPEN_VOLUME_RATE and keeps `sound` with them (the sound signal target's
-    // notifyPosition; 0x710079fdb0).
+    // notifyVoice; 0x710079fdb0).
     void addOpenSound(snd::Handle& sound);
 
     void* m_Group;       // 0xf20: the manager's (Manager::m_Group)

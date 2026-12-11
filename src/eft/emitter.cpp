@@ -361,7 +361,7 @@ bool ModelEmitter::calc() {
     // FAKE: main addresses m_Model from `this` again after the join (ours keeps the member's
     // address in a saved register across both arms); no code (docs/FAKES.md).
     ModelEmitter* self = this;
-    asm("" : "+r"(self));
+    FAKE_VALUE(self);
     gfx::ModelAnimSet* animSet = self->m_Model->m_AnimSet;
     if (animSet != nullptr) {
         gfx::ModelAnim* anim = animSet->m_Anims[0].get();
@@ -384,8 +384,11 @@ void ModelEmitter::pause() {
     }
     gfx::ModelAnimSet* animSet = m_Model->m_AnimSet;
     for (s32 i = 0; i < static_cast<s32>(animSet->m_Anims.size()); i++) {
-        if (animSet->m_Anims[i] != nullptr) {
-            animSet->m_Anims[i]->m_IsPaused = true;
+        auto* slot = &animSet->m_Anims[i];
+        if (*slot != nullptr) {
+            // FAKE: empty memory clobber: main reloads the element after its null test (docs/FAKES.md)
+            FAKE_CLOBBER();
+            (*slot)->m_IsPaused = true;
         }
     }
 }
@@ -396,8 +399,11 @@ void ModelEmitter::resume() {
     }
     gfx::ModelAnimSet* animSet = m_Model->m_AnimSet;
     for (s32 i = 0; i < static_cast<s32>(animSet->m_Anims.size()); i++) {
-        if (animSet->m_Anims[i] != nullptr) {
-            animSet->m_Anims[i]->m_IsPaused = false;
+        auto* slot = &animSet->m_Anims[i];
+        if (*slot != nullptr) {
+            // FAKE: empty memory clobber: main reloads the element after its null test (docs/FAKES.md)
+            FAKE_CLOBBER();
+            (*slot)->m_IsPaused = false;
         }
     }
 }

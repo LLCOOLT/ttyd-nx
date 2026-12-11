@@ -84,30 +84,23 @@ void ForEachVoice(Func func) {
     }
 }
 
-// Stops every voice of every slot that `pred` accepts, list by list. The fade goes to Voice::Stop
-// through a by-value argument: such a temporary has no lifetime markers, and the ones of this
-// helper's three loops are all scoped to the whole inlined call, so each loop keeps a stack slot
-// of its own (main's frames of 0x1e0 bytes).
-static inline void StopVoice(Voice* voice, Fade fade, bool force) {
-    voice->Stop(fade, force);
-}
-
+// Stops every voice of every slot that `pred` accepts, list by list.
 template <typename Pred>
 void StopVoicesIf(f32 fade, bool force, Pred pred) {
     for (Slot* slot = Manager::s_Instance->m_Slots.Front(); slot != nullptr; slot = slot->m_Node.next) {
         for (Voice* voice = slot->m_Voices.Front(); voice != nullptr; voice = voice->m_SlotNode.next) {
             if (pred(voice)) {
-                StopVoice(voice, Fade(fade), force);
+                voice->Stop(Fade(fade), force);
             }
         }
         for (SeqVoice* voice = slot->m_SeqVoices.Front(); voice != nullptr; voice = voice->m_SlotSubNode.next) {
             if (pred(voice)) {
-                StopVoice(voice, Fade(fade), force);
+                voice->Stop(Fade(fade), force);
             }
         }
         for (VibVoice* voice = slot->m_VibVoices.Front(); voice != nullptr; voice = voice->m_SlotSubNode.next) {
             if (pred(voice)) {
-                StopVoice(voice, Fade(fade), force);
+                voice->Stop(Fade(fade), force);
             }
         }
     }
@@ -522,11 +515,16 @@ void Game::SetListener(f32 x, f32 y, f32 z, f32 dir) {
                 amb->SetVolumeEx(m_JumpVolume, 0.0f);
                 amb->SetVolumeEx(1.0f, m_JumpFadeIn);
                 m_Jumping = false;
+                m_ListenerPos.x = x;
+                m_ListenerPos.y = y;
+                m_ListenerPos.z = z;
+                m_ListenerDir = dir;
             }
         }
         if (!m_Jumping) {
             f32 dist = fnd::Distance(x, y, z, m_ListenerPos.x, m_ListenerPos.y, m_ListenerPos.z);
-            if (dist < JUMP_DIST_MAX && m_JumpDist <= dist) {
+            // FAKE: branch weight (docs/FAKES.md): main lays the jump arm out as the fall-through.
+            if (dist < JUMP_DIST_MAX && __builtin_expect(dist >= m_JumpDist, 1)) {
                 amb->SetVolumeEx(m_JumpVolume, JUMP_FADE_OUT);
                 m_Jumping = true;
             } else {

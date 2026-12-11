@@ -54,17 +54,18 @@ struct WindowParam {
     s32 cursorDefault = 0;        // 0x1a0
     s32 cursorDisable = -1;       // 0x1a4
     bool cancelPlusMinus = false; // 0x1a8
-    std::string closeSE;          // 0x1b0
+    std::string closeSE = "";     // 0x1b0
 };
 
 // Adds the text `label` to the message open in `*window` the first time, then tells whether it is
 // done (0x710096fb90), and the same with insert values (0x71009700a0).
-// FIXME: the third argument is always null; its type is not traced.
-s32 AddCore(bool first, s32* window, s32 reserved, const char* label);
-s32 AddInsertCore(bool first, s32* window, s32 reserved, const char* label, const WindowParam* param);
+// FIXME: the third argument (and SelectCore's fourth, tested by its low bit) is always 0; its type is not
+// traced.
+s32 AddCore(bool first, s32* window, bool raw, const char* label);
+s32 AddInsertCore(bool first, s32* window, bool raw, const char* label, const WindowParam* param);
 // Opens the selection `label` in a message window the first time, then tells whether a choice
 // was made (`*result`; 0x71009702a0).
-s32 SelectCore(bool first, s32* window, s32* result, const void* reserved, const char* label, s32 cursor,
+s32 SelectCore(bool first, s32* window, s32* result, s32 reserved, const char* label, s32 cursor,
                const WindowParam* param, const math::Vec3* pos);
 
 }  // namespace pm2

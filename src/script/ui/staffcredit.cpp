@@ -94,7 +94,7 @@ static inline void InsertEnd(Manager* manager) {
     end.align = ALIGN_CENTER;
     // FAKE: keeps the align store apart from the next two (main stores moveType and animeChannel as one
     // zero doubleword); no code (docs/FAKES.md).
-    asm("");
+    FAKE_BARRIER();
     end.moveType = 0;
     end.animeChannel = 0;
     manager->insert(end);

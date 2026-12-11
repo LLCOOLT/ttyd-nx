@@ -182,11 +182,10 @@ void* MovieReallocate(void* p, size_t size, void* userData);
 
 class Manager : public sys::proc::Proc {
 public:
-    // Hands the movie library its allocator and the cores it may use (inline in StartGame).
-    Manager() {
-        movie::SetAllocator(MovieAllocate, MovieFree, MovieReallocate, nullptr);
-        movie::SetCoreMask(nn::os::GetThreadAvailableCoreMask());
-    }
+    // Hands the movie library its allocator and the cores it may use (inlined in StartGame).
+    // Defined in manager.cpp: an inline constructor would give the units that build a Manager an
+    // available_externally vtable, and ~Manager would reach its own vtable through the GOT.
+    Manager();
     ~Manager() override;  // 0x7100847a44
 
     // Stops the movies before the application exits (0x7100847bf0, provisional name): stops

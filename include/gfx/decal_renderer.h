@@ -212,13 +212,36 @@ public:
     ColorBuffer* m_ShadowTarget;  // 0x5c0
     // A target and blend state OverWriteColor::draw sets around its drawEx (provisional names).
     ColorBuffer* m_OverrideTarget;  // 0x5c8
-    nn::gfx::BlendState m_Blends[11];  // 0x5d0
+    // Separate members, not arrays: main's destructor destroys them without an array's base
+    // address (the same for the rasterizer, depth-stencil and receive-mask states below).
+    nn::gfx::BlendState m_BaseBlend;              // 0x5d0: "base" and fake reflection decals
+    nn::gfx::BlendState m_GBufferBlend;           // 0x5f8: detail (no emission), kururin, dark flame
+    nn::gfx::BlendState m_OcclusionBlend;         // 0x620
+    nn::gfx::BlendState m_MultimapBlend;          // 0x648: into the G-buffer
+    nn::gfx::BlendState m_ShadowBlend;            // 0x670
+    nn::gfx::BlendState m_ShadowForwardBlend;     // 0x698
+    nn::gfx::BlendState m_MultimapForwardBlend;   // 0x6c0: into the albedo when forward
+    nn::gfx::BlendState m_LightBlend;             // 0x6e8
+    nn::gfx::BlendState m_UnusedBlend;            // 0x710: initialized, not read yet
+    nn::gfx::BlendState m_EmissionBlend;          // 0x738: detail with emission
+    nn::gfx::BlendState m_EmissionNormalBlend;    // 0x760: detail with emission and normal
     const nn::gfx::BlendState* m_OverrideBlend;  // 0x788: see m_OverrideTarget
-    nn::gfx::RasterizerState m_Rasterizers[2];      // 0x790
-    nn::gfx::DepthStencilState m_DepthStencils[2];  // 0x7f0
-    // The receive-mask states, ten kinds for each variant (provisional name).
-    // Kept as arrays of four (the destructor destroys them a group at a time).
-    std::array<nn::gfx::DepthStencilState, MASK_VARIANT_COUNT> m_MaskStates[10];  // 0x828
+    nn::gfx::RasterizerState m_Rasterizer;          // 0x790: the default
+    nn::gfx::RasterizerState m_CullBackRasterizer;  // 0x7c0
+    nn::gfx::DepthStencilState m_StencilWrite;         // 0x7f0: writes the stencil reference 4
+    nn::gfx::DepthStencilState m_UnusedDepthStencil;   // 0x80c: not initialized or read yet
+    // The receive-mask states, by what the decal is kept off, each in MASK_VARIANT_COUNT variants
+    // (provisional names).
+    std::array<nn::gfx::DepthStencilState, MASK_VARIANT_COUNT> m_MaskAll;  // 0x828: excludes nothing
+    std::array<nn::gfx::DepthStencilState, MASK_VARIANT_COUNT> m_MaskBits;  // 0x898: provisional name
+    std::array<nn::gfx::DepthStencilState, MASK_VARIANT_COUNT> m_MaskBit7;  // 0x908: provisional name
+    std::array<nn::gfx::DepthStencilState, MASK_VARIANT_COUNT> m_MaskNoMap;  // 0x978
+    std::array<nn::gfx::DepthStencilState, MASK_VARIANT_COUNT> m_MaskNoObj;  // 0x9e8
+    std::array<nn::gfx::DepthStencilState, MASK_VARIANT_COUNT> m_MaskNoChara;  // 0xa58
+    std::array<nn::gfx::DepthStencilState, MASK_VARIANT_COUNT> m_MaskNoMapObj;  // 0xac8
+    std::array<nn::gfx::DepthStencilState, MASK_VARIANT_COUNT> m_MaskNoMapChara;  // 0xb38
+    std::array<nn::gfx::DepthStencilState, MASK_VARIANT_COUNT> m_MaskNoObjChara;  // 0xba8
+    std::array<nn::gfx::DepthStencilState, MASK_VARIANT_COUNT> m_MaskForward;  // 0xc18: forward decals
     nn::gfx::DepthStencilState m_DepthTest;     // 0xc88
     nn::gfx::DepthStencilState m_DepthTestOff;  // 0xca4
     // The unit box the decals are drawn with: x and z from -0.5 to 0.5, y from -1 to 0.

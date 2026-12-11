@@ -60,12 +60,18 @@ void Reaction::postCollision(Npc* npc) {
     // A hammer swing (the player's state 0x20) early in its count does not make a reaction.
     bool hammerStart = false;
     if ((drawFlags & 0x8000) != 0) {
-        base::State<player::Player>* current = mario->m_StateManager->m_Current;
+        base::StateManager<player::Player, player::PlayerStateId>* manager = mario->m_StateManager.get();
+        base::State<player::Player>* current = manager->m_Current;
         if (current != nullptr && current->m_Id == 0x20) {
-            // FIXME: main also tests the level for > 2 first (the same answer).
-            player::state::HammerKaitenSwing* swing = static_cast<player::state::HammerKaitenSwing*>(
-                mario->m_StateManager->m_States[player::STATE_KAITEN_HAMMER_SWING].get());
-            hammerStart = swing->m_Level < 3;
+            if (static_cast<player::state::HammerKaitenSwing*>(manager->m_States[player::STATE_KAITEN_HAMMER_SWING].get())
+                    ->m_Level > 2) {
+                return;
+            }
+            // FAKE: an empty asm with a memory clobber (docs/FAKES.md): main reloads the level for the second
+            // test (no GVN merge), so the `< 3` is not folded to true.
+            FAKE_CLOBBER();
+            hammerStart = static_cast<player::state::HammerKaitenSwing*>(manager->m_States[player::STATE_KAITEN_HAMMER_SWING].get())
+                              ->m_Level < 3;
         }
     }
     if ((drawFlags & 0x2000000) == 0 && (reactionFlags & drawFlags) != 0 && (drawFlags & 0x4000000) == 0 &&

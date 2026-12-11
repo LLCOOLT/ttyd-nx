@@ -58,7 +58,7 @@ private:
 
     // The entry the trie leads `key` to: each step down tests the bit `refBit` of the key, counted
     // from its last character, until the bits stop increasing.
-    const Entry* FindImpl(std::string_view key) const {
+    const Entry* FindImpl(const std::string_view& key) const {
         const Entry* pParent = &m_Entries[0];
         const Entry* pChild = &m_Entries[pParent->children[0]];
         while (pParent->refBit < pChild->refBit) {

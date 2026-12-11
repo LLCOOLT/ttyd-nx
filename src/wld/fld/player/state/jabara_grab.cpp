@@ -367,7 +367,9 @@ bool PlayerParam::updateYAccess(chr::Chr* chr) {
     if (m_YAccess) {
         chr::Chr* waitChr = m_AccessWait.get();
         if (waitChr != nullptr) {
-            f32 dy = (chr->m_Position - waitChr->m_Position).get_y();
+            math::Vec3 waitPos = waitChr->m_Position;
+            math::Vec3 chrPos = chr->m_Position;
+            f32 dy = (chrPos - waitPos).get_y();
             if (dy >= 2.0f) {
                 cancelYAccess(m_AccessWait.get());
             } else if (std::fabs(dy) < 2.0f) {
@@ -376,17 +378,26 @@ bool PlayerParam::updateYAccess(chr::Chr* chr) {
                 f32 z = player->m_Position.get_z();
                 math::MoveDir(x, z, player->m_HitWidth * 0.5f, player->m_SystemCtrl->moveDir);
                 math::Vec3 base(x, 0.0f, z);
-                f32 waitDist = (waitChr->m_Position - base).XZ_LengthSquared();
-                f32 chrDist = (chr->m_Position - base).XZ_LengthSquared();
+                f32 waitDist = math::Vec3Static::XZ_DistanceSquared(waitPos, base);
+                f32 chrDist = math::Vec3Static::XZ_DistanceSquared(chrPos, base);
                 if (waitDist > chrDist) {
                     cancelYAccess(m_AccessWait.get());
                 }
             }
         }
     }
-    math::Vec3 offset = chr->m_Access != nullptr ? chr->m_Access->offset : math::Vec3Static::Zero();
-    s32 balloon = chr->m_Access != nullptr ? chr->m_Access->balloonType : 0;
-    bool taken = requestYAccess(chr->m_Name, balloon, &offset);
+    std::string_view name = chr->m_Name;
+    const math::Vec3* from;
+    s32 balloon;
+    if (chr->m_Access != nullptr) {
+        balloon = chr->m_Access->balloonType;
+        from = &chr->m_Access->offset;
+    } else {
+        balloon = 0;
+        from = &math::Vec3Static::Zero();
+    }
+    math::Vec3 offset(*from);
+    bool taken = requestYAccess(name, balloon, &offset);
     if (taken) {
         m_AccessWait = chr::ChrHandle(chr);
     }

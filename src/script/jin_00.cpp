@@ -135,7 +135,7 @@ static inline f32 RandStep(f32 min, f32 range) {
 // ball round it, after a wait of its own.
 // 0x7100a58b50
 static void Syugo() {
-    wld::fld::nannpc::MassNpc* npc = wld::fld::nannpc::GetMassWork().table;
+    wld::fld::nannpc::MassNpc* npc = wld::fld::nannpc::GetMassWork().table.get();
     wld::fld::npc::NpcHandle handle = wld::fld::npc::GetHandle("中央テレサ", wld::fld::npc::NpcHandle());
     wld::fld::npc::Npc* center = handle.get();
     s32 num = wld::fld::nannpc::GetMassWork().num;
@@ -168,7 +168,7 @@ static void Syugo() {
 // with a sound.
 // 0x7100a59260
 static void Huttobu() {
-    wld::fld::nannpc::MassNpc* npc = wld::fld::nannpc::GetMassWork().table;
+    wld::fld::nannpc::MassNpc* npc = wld::fld::nannpc::GetMassWork().table.get();
     wld::fld::npc::NpcHandle handle = wld::fld::npc::GetHandle("アトミックテレサ", wld::fld::npc::NpcHandle());
     wld::fld::npc::Npc* atomic = handle.get();
     s32 num = wld::fld::nannpc::GetMassWork().num;
@@ -197,7 +197,7 @@ static void Huttobu() {
 // Each Boo starts at a random place round Mario, facing him, and comes in after its wait.
 // 0x7100a59ee0
 void jin_00::initTeresa() {
-    wld::fld::nannpc::MassNpc* npc = wld::fld::nannpc::GetMassWork().table;
+    wld::fld::nannpc::MassNpc* npc = wld::fld::nannpc::GetMassWork().table.get();
     wld::fld::player::Player* mario = wld::fld::g_Manager->m_PlayerManager->find("mario");
     s32 num = wld::fld::nannpc::GetMassWork().num;
     g_Seqs = static_cast<Seq*>(g_ScriptAllocator.Allocate(0x5780, 0x20));
@@ -461,7 +461,7 @@ static inline __attribute__((always_inline)) HeldResult HeldStep(wld::fld::nannp
 void jin_00::updateTeresa() {
     wld::fld::nannpc::MassWork& work = wld::fld::nannpc::GetMassWork();
     s32 num = work.num;
-    wld::fld::nannpc::MassNpc* npc = work.table;
+    wld::fld::nannpc::MassNpc* npc = work.table.get();
     wld::fld::player::Player* mario = wld::fld::g_Manager->m_PlayerManager->find("mario");
     f32 step = pouch::g_PouchData->fieldTimeStep;
     (void)step;
@@ -920,7 +920,7 @@ static void TikadukuStop() {
 
 static void DispOff() {
     s32 num = wld::fld::nannpc::GetMassWork().num;
-    wld::fld::nannpc::MassNpc* npc = wld::fld::nannpc::GetMassWork().table;
+    wld::fld::nannpc::MassNpc* npc = wld::fld::nannpc::GetMassWork().table.get();
     for (s32 i = 0; i < num; i++, npc++) {
         npc->flags = 0;
     }

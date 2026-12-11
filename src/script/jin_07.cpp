@@ -101,10 +101,10 @@ static math::Vec3 Hermite(math::Vec3 p0, math::Vec3 m0, math::Vec3 p1, math::Vec
 
 static void OkureMove(f32 step) {
     wld::fld::npc::Npc* npc = wld::fld::npc::GetHandle("テレサ", wld::fld::npc::NpcHandle()).operator->();
-    math::Vec3 start = s_OkureStart;
-    math::Vec3 goal = s_OkureGoal;
     math::Vec3 tanStart = s_OkureCenter + math::Vec3(10.0f, 25.0f, 0.0f);
     math::Vec3 tanGoal = s_OkureCenter + math::Vec3(0.1f, 0.0f, 0.0f);
+    math::Vec3 start = s_OkureStart;
+    math::Vec3 goal = s_OkureGoal;
     f32 h00 = (1.0f - step) * ((1.0f - step) * (2.0f * step + 1.0f));
     f32 h10 = (1.0f - step) * ((1.0f - step) * step);
     f32 h11 = step * step * (step - 1.0f);
@@ -135,7 +135,7 @@ void jin_07::initTeresa() {
     wld::fld::nannpc::MassWork& work = wld::fld::nannpc::GetMassWork();
     s32 num = work.num;
     g_Teresas = static_cast<Teresa*>(g_ScriptAllocator.Allocate(200 * sizeof(Teresa), 0x20));
-    wld::fld::nannpc::MassNpc* npc = work.table;
+    wld::fld::nannpc::MassNpc* npc = work.table.get();
     for (s32 i = 0; i < num; i++, npc++) {
         Teresa* teresa = &g_Teresas[i];
         npc->flags = 2;
@@ -168,7 +168,7 @@ void jin_07::initTeresa() {
 void jin_07::updateTeresa() {
     wld::fld::nannpc::MassWork& work = wld::fld::nannpc::GetMassWork();
     s32 num = work.num;
-    wld::fld::nannpc::MassNpc* npc = work.table;
+    wld::fld::nannpc::MassNpc* npc = work.table.get();
     for (s32 i = 0; i < num; i++, npc++) {
         Teresa* teresa = &g_Teresas[i];
         if (teresa->m_State == TERESA_STATE_WAIT) {
@@ -181,15 +181,12 @@ void jin_07::updateTeresa() {
             }
         } else if (teresa->m_State == TERESA_STATE_FLY) {
             npc->texId = static_cast<u32>(pouch::g_PouchData->vCount + i * i) % 3 + 1;
-            f32 rise = teresa->m_Goal.get_y() * 3.4f;
-            if (rise <= 20.0f) {
-                rise = 20.0f;
-            }
+            f32 rise = std::fmax(teresa->m_Goal.get_y() * 3.4f, 20.0f);
             math::Vec3 pos = Hermite(teresa->m_Start, math::Vec3(teresa->m_TangentX, rise, 0.0f), teresa->m_Goal,
                                      math::Vec3(1.0f, 0.0f, 0.0f), teresa->m_Step);
             f32 scale = std::fmin(std::fmax(pos.get_y() * pos.get_y() * 0.25f, 0.5f), 1.0f);
             npc->pos = pos;
-            npc->scale = math::Vec3(scale, scale, scale);
+            npc->scale = math::Vec3(nn::util::neon::VectorSetLanes(scale, scale, scale));
             teresa->m_Step += pouch::g_PouchData->fieldTimeStep * 0.015f;
             if (teresa->m_Step >= 1.0f) {
                 teresa->m_Start = npc->pos;

@@ -12,6 +12,44 @@
 namespace nn {
 namespace g3d {
 
+class ResModel;
+
+// What a PreBind found: the flags of the bound and unbound targets.
+class BindResult {
+    u32 m_Flags;
+};
+
+// The animations of a file: PreBind binds one to a model's resource (its skeleton) ahead of the
+// animation objects (unnamed nnSdk rows; the sizes are the file arrays' strides).
+class ResSkeletalAnim {
+public:
+    BindResult PreBind(const ResSkeleton* pSkeleton);  // 0x71001f14cc
+
+private:
+    u8 pad_00[0x50];
+};
+class ResBoneVisibilityAnim {
+public:
+    BindResult PreBind(const ResModel* pModel);  // 0x71001ed894
+
+private:
+    u8 pad_00[0x60];
+};
+class ResMaterialAnim {
+public:
+    BindResult PreBind(const ResModel* pModel);  // 0x71001ef31c
+
+private:
+    u8 pad_00[0x70];
+};
+class ResShapeAnim {
+public:
+    BindResult PreBind(const ResModel* pModel);  // 0x71001f0e48
+
+private:
+    u8 pad_00[0x50];
+};
+
 // A texture a material samples: its view and descriptor slot.
 struct TextureRef {
     const nn::gfx::TextureView* pTextureView;  // 0x00
@@ -98,6 +136,12 @@ public:
         u8 pad_40[0x50 - 0x40];
     };
     const ResAnim* GetSkeletalAnimArray() const { return m_pSkeletalAnimArray; }
+    ResSkeletalAnim* GetSkeletalAnim(int index) {
+        return reinterpret_cast<ResSkeletalAnim*>(const_cast<ResAnim*>(&m_pSkeletalAnimArray[index]));
+    }
+    ResBoneVisibilityAnim* GetBoneVisibilityAnim(int index) { return &m_pBoneVisibilityAnimArray[index]; }
+    ResMaterialAnim* GetMaterialAnim(int index) { return &m_pMaterialAnimArray[index]; }
+    ResShapeAnim* GetShapeAnim(int index) { return &m_pShapeAnimArray[index]; }
     const ResDic* GetSkeletalAnimDic() const { return m_pSkeletalAnimDic; }
     const ResDic* GetMaterialAnimDic() const { return m_pMaterialAnimDic; }
     const ResDic* GetBoneVisibilityAnimDic() const { return m_pBoneVisibilityAnimDic; }
@@ -123,11 +167,11 @@ public:
 private:
     const ResAnim* m_pSkeletalAnimArray;         // 0x58
     const ResDic* m_pSkeletalAnimDic;            // 0x60
-    const void* m_pMaterialAnimArray;            // 0x68
+    ResMaterialAnim* m_pMaterialAnimArray;       // 0x68
     const ResDic* m_pMaterialAnimDic;            // 0x70
-    const void* m_pBoneVisibilityAnimArray;      // 0x78
+    ResBoneVisibilityAnim* m_pBoneVisibilityAnimArray;  // 0x78
     const ResDic* m_pBoneVisibilityAnimDic;      // 0x80
-    const void* m_pShapeAnimArray;               // 0x88
+    ResShapeAnim* m_pShapeAnimArray;             // 0x88
     const ResDic* m_pShapeAnimDic;               // 0x90
     const ResSceneAnim* m_pSceneAnimArray;       // 0x98
     const ResDic* m_pSceneAnimDic;               // 0xa0

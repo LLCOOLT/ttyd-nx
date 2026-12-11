@@ -217,6 +217,8 @@ static inline void PushDisabledButtons(ui::UICommandList* list) {
         return;  // off, closing or closed
     }
     ui::UICommandListEntries* entries = list->m_Entries;
+    // FAKE: main keeps this loop rolled (and so small enough to inline into the four list updates).
+#pragma clang loop unroll(disable)
     for (s64 i = 0; i < entries->m_Num; i++) {
         ui::UILayer* layout = list->m_Buttons[i].m_Layout;
         if (std::strcmp(layout->getAnimeName(1), "Btn_Sub_DisableSelect") == 0) {
@@ -702,41 +704,41 @@ s32 CommandWork::mainRingList() {
     if (!IsCommandInputReady()) {
         return 0;
     }
-    if (input && !(PadTrigger() & BTLPAD_A)) {
-        if (MoveListCursor(cursor)) {
-            return 0;
-        }
-        if (PadTrigger() & BTLPAD_B) {
-            snd::se::Play("", "SE_BTL_SYS_Ring_Cancel", snd::Fade(0.0f), 0.0f, 1.0f);
-            g_BattleWork->m_UIManager->getUI<ui::UICommandList>()->end(0);
-            m_State = 1;
+    if ((PadTrigger() & BTLPAD_A) || !input) {
+        CommandMultiItem& entry = m_MultiItems[cursor->m_Index];
+        if (entry.m_Enable) {
+            snd::se::Play("", "SE_BTL_SYS_Command_Decide", snd::Fade(0.0f), 0.0f, 1.0f);
+            m_MultiItemKind = m_MultiItems[cursor->m_Index].m_Kind;
+            m_State = 6;
+            g_BattleWork->m_UIManager->getUI<ui::UICommandList>()->end(1);
             m_Flags &= ~COMMAND_FLAG_RING_LIST;
             return 1;
         }
-        if (isCommandEventEnd()) {
-            m_EventStarted = 1;
-            cancelRingList();
+        if (input) {
+            snd::se::Play("", "SE_SYS_NG", snd::Fade(0.0f), 0.0f, 1.0f);
+        }
+        m_EventStarted = 0;
+        if (m_MultiItems[cursor->m_Index].m_Disable != 0) {
+            PushDisabledButtons(g_BattleWork->m_UIManager->getUI<ui::UICommandList>());
+            m_State = 0x14;
+            m_CmdError = m_MultiItems[cursor->m_Index].m_Disable;
+            return 1;
         }
         return 0;
     }
-    CommandMultiItem& entry = m_MultiItems[cursor->m_Index];
-    if (entry.m_Enable) {
-        snd::se::Play("", "SE_BTL_SYS_Command_Decide", snd::Fade(0.0f), 0.0f, 1.0f);
-        m_MultiItemKind = m_MultiItems[cursor->m_Index].m_Kind;
-        m_State = 6;
-        g_BattleWork->m_UIManager->getUI<ui::UICommandList>()->end(1);
+    if (MoveListCursor(cursor)) {
+        return 0;
+    }
+    if (PadTrigger() & BTLPAD_B) {
+        snd::se::Play("", "SE_BTL_SYS_Ring_Cancel", snd::Fade(0.0f), 0.0f, 1.0f);
+        g_BattleWork->m_UIManager->getUI<ui::UICommandList>()->end(0);
+        m_State = 1;
         m_Flags &= ~COMMAND_FLAG_RING_LIST;
         return 1;
     }
-    if (input) {
-        snd::se::Play("", "SE_SYS_NG", snd::Fade(0.0f), 0.0f, 1.0f);
-    }
-    m_EventStarted = 0;
-    if (m_MultiItems[cursor->m_Index].m_Disable != 0) {
-        PushDisabledButtons(g_BattleWork->m_UIManager->getUI<ui::UICommandList>());
-        m_State = 0x14;
-        m_CmdError = m_MultiItems[cursor->m_Index].m_Disable;
-        return 1;
+    if (isCommandEventEnd()) {
+        m_EventStarted = 1;
+        cancelRingList();
     }
     return 0;
 }
@@ -813,9 +815,8 @@ void CommandWork::startTargetSelect() {
     if (unit->m_KindId == unit::KIND_ID_MARIO) {
         ChangeFightingPose(unit, "N_FightA1");
     } else {
-        s32 turn, power;
-        unit->getStatus(STATUS_BOMB_COUNTER, &turn, &power);
-        ChangeFightingPose(unit, turn == 0 ? "N_FightingA1" : "B_FightingA1");
+        bool bomb = unit->checkStatus(STATUS_BOMB_COUNTER);
+        unit::ChangePose(unit->getBodyParts(), bomb ? "B_FightingA1" : "N_FightingA1", 0.0f, 3, false);
     }
     g_BattleWork->m_UIManager->getUI<ui::UIEnemyName>()->startSelect();
 }
@@ -1271,15 +1272,19 @@ unit::BTLUNIT* AudienceWork::findTargetEnemyEx(s32 no) {
 
 // 0x71006cfadc
 void AudienceWork::main() {
+    bool wasOpen = (m_BaseFlags & AUDIENCE_BASE_FLAG_COMMAND) != 0;
     u32 flags = g_BattleWork->m_BattleFlags;
-    bool opened = !(m_BaseFlags & AUDIENCE_BASE_FLAG_COMMAND) && (flags & BATTLEFLAG_COMMAND);
+    bool opened = !wasOpen && (flags & BATTLEFLAG_COMMAND);
     if (opened || (flags & 4)) {
         if (g_BattleWork->m_FieldBattleInfo->m_FirstAttack != 0x13) {
             g_BattleWork->m_UIManager->getUI<ui::UIAudience>()->m_WindowVisible = true;
         }
         if (g_BattleWork->m_FieldBattleInfo->m_ArenaMatch != 0) {
-            if (g_BattleWork->m_FieldBattleInfo->m_ArenaMatch != 0) {
-                g_BattleWork->m_UIManager->getUI<ui::UIArena>()->m_Visible = true;
+            // FAKE: empty asm barrier (docs/FAKES.md): main tests the arena flag twice, reloading it.
+            BattleWork* work = g_BattleWork;
+            asm("" : "+r"(work));
+            if (work->m_FieldBattleInfo->m_ArenaMatch != 0) {
+                work->m_UIManager->getUI<ui::UIArena>()->m_Visible = true;
             }
         }
     }
@@ -2104,7 +2109,7 @@ bool AudienceWork::checkReactionPerPhase() {
     case PHASE_REACTION_END:
         for (s32 i = 0; i < AUDIENCE_MAX; i++) {
             AudienceMember& mem = m_Members[i];
-            if ((mem.m_Flags & AUDIENCE_FLAG_FREE_MASK) == BATTLE_AUDIENCE_FLAG_ENABLE && mem.m_Kind == 17) {
+            if ((mem.m_Flags & AUDIENCE_FLAG_FREE_MASK) == BATTLE_AUDIENCE_FLAG_ENABLE && mem.m_Status == AUDIENCE_STATUS_SLEEP) {
                 if (--mem.m_SleepTurn <= 0) {
                     changeStatus(i, 3);
                     mem.m_SleepTurn = 0;
@@ -2708,10 +2713,9 @@ static std::string MakeAudienceVoiceName(const char* name) {
     s32 num = 0;
     s32 pakkun = 0;
     for (s32 i = 0; i < AUDIENCE_MAX; i++) {
-        const AudienceMember* member = GetAudienceMember(i);
-        if ((member->m_Flags & AUDIENCE_FLAG_SEATED_MASK) == BATTLE_AUDIENCE_FLAG_ENABLE) {
+        if (IsAudienceSeated(i)) {
             num++;
-            if (member->m_Kind == AUDIENCE_KIND_PAKKUN) {
+            if (GetAudienceMember(i)->m_Kind == AUDIENCE_KIND_PAKKUN) {
                 pakkun++;
             }
         }
@@ -3082,10 +3086,15 @@ void StopBingoVoice() {
 }
 
 // Plays `voice` (one of the voices of `member`'s kind) for the stage set at the member.
-static inline snd::VoiceHandle PlayMemberVoice(const AudienceMember* member, const char* voice, f32 wait, f32 vol) {
+static inline std::string StageVoice(const char* voice) {
     s64 stageSet = pouch::g_PouchData->batStageSet;
     std::string name(voice);
     name += s_StageVoiceSuffix[stageSet];
+    return name;
+}
+
+static inline snd::VoiceHandle PlayMemberVoice(const AudienceMember* member, const char* voice, f32 wait, f32 vol) {
+    std::string name = StageVoice(voice);
     return snd::se::Play("", name.c_str(), member->m_SoundHandle, snd::Fade(0.0f), wait, vol);
 }
 
@@ -3117,16 +3126,12 @@ static inline snd::VoiceHandle PlayMemberVoiceKept(const AudienceMember* member,
 
 snd::VoiceHandle AudienceWork::playVoice(AudienceMember* member, s32 type, f32 wait) {
     const char* voice = member->m_KindData->m_Voices[type];
-    s64 stageSet = pouch::g_PouchData->batStageSet;
-    std::string name(voice);
-    name += s_StageVoiceSuffix[stageSet];
+    std::string name = StageVoice(voice);
     return snd::se::Play("", name.c_str(), member->m_SoundHandle, snd::Fade(0.0f), wait, 1.0f);
 }
 
 snd::VoiceHandle AudienceWork::playVoice(AudienceMember* member, const char* name, f32 wait) {
-    s64 stageSet = pouch::g_PouchData->batStageSet;
-    std::string voice(name);
-    voice += s_StageVoiceSuffix[stageSet];
+    std::string voice = StageVoice(name);
     return snd::se::Play("", voice.c_str(), member->m_SoundHandle, snd::Fade(0.0f), wait, 1.0f);
 }
 
@@ -3226,7 +3231,9 @@ std::vector<s32> CalcGreatCheersVoiceNum(s32 num) {
         kindNum[kind] = 0;
         voiceNum[kind] = 0;
     }
-    if (num <= 0) {
+    // `num > 0`, not `num <= 0`: the caller's num is max(n, 0), and only a compare equal to the
+    // max's own (`n > 0`) is folded onto n (main tests n and keeps the max for the uses below).
+    if (!(num > 0)) {
         return kindNum;
     }
     for (s32 i = 0; i < AUDIENCE_MAX; i++) {
@@ -3269,6 +3276,10 @@ std::vector<s32> CalcGreatCheersVoiceNum(s32 num) {
 // SortVoiceMembers for soundGreatCheers: empties `groups` first and counts every awake member
 // for the middle seats.
 static void SortGreatCheersMembers(std::vector<s32> num, std::vector<std::vector<AudienceMember*>>* groups) {
+    // FAKE: main reads each group's begin back for the clear below (`ldr x8, [x0]; str x8, [x0, #8]`
+    // ten times); without the clobber GVN forwards the caller's fresh `groups(10)` zeros (operator
+    // new is noalias before the link) and stores null.
+    FAKE_CLOBBER();
     s32 count = GetAwakeNum();
     for (s32 g = 0; g < AUDIENCE_VOICE_GROUP_NUM; g++) {
         (*groups)[g].clear();
@@ -3800,11 +3811,6 @@ void AudienceWork::soundBingoIn(f32 num) {
         snd::se::Play("audience_bingo_in", AudienceVoiceName(name).c_str(), snd::Fade(0.0f), 0.0f, 1.0f);
 }
 
-// Stops `voice` over `fade`.
-static inline void StopVoiceNow(snd::Voice* voice, snd::Fade fade) {
-    voice->Stop(fade, false);
-}
-
 void AudienceWork::soundBingoOut(f32 num, bool onlyPuni) {
     AudienceSound* sound = m_Sound;
     if (sound->m_Crisis) {
@@ -3840,7 +3846,7 @@ void AudienceWork::soundBingoOut(f32 num, bool onlyPuni) {
 members:
     if (GetAwakeNum() < 1) {
         if (sound->m_NoizeVoice.isValid()) {
-            StopVoiceNow(sound->m_NoizeVoice.Get<snd::Voice>(), snd::Fade(500));
+            sound->m_NoizeVoice.Get<snd::Voice>()->Stop(snd::Fade(500), false);
             sound->m_NoizeName = nullptr;
         }
     }
@@ -3991,7 +3997,7 @@ static inline void RefreshFeverVoice(AudienceSound* fever) {
         return;
     }
     if (fever->m_FeverVoice.isValid()) {
-        StopVoiceNow(fever->m_FeverVoice.Get<snd::Voice>(), snd::Fade(500));
+        fever->m_FeverVoice.Get<snd::Voice>()->Stop(snd::Fade(500), false);
     }
     fever->m_FeverVoice =
         snd::se::Play("audience_fever", AudienceVoiceName(name).c_str(), snd::Fade(500.0f), 0.0f, 1.0f);
@@ -4036,14 +4042,14 @@ void AudienceWork::refreshVoiceLoops() {
     if (name != nullptr) {
         if (sound->m_NoizeName == nullptr || strcmp(sound->m_NoizeName, name) != 0) {
             if (sound->m_NoizeVoice.isValid()) {
-                StopVoiceNow(sound->m_NoizeVoice.Get<snd::Voice>(), snd::Fade(500));
+                sound->m_NoizeVoice.Get<snd::Voice>()->Stop(snd::Fade(500), false);
             }
             sound->m_NoizeVoice =
                 snd::se::Play("audience_booing", AudienceVoiceName(name).c_str(), snd::Fade(0.0f), 0.0f, 1.0f);
             sound->m_NoizeName = name;
         }
     } else if (sound->m_NoizeVoice.isValid()) {
-        StopVoiceNow(sound->m_NoizeVoice.Get<snd::Voice>(), snd::Fade(500));
+        sound->m_NoizeVoice.Get<snd::Voice>()->Stop(snd::Fade(500), false);
         sound->m_NoizeName = nullptr;
     }
     sound->m_Noize = false;
@@ -4360,11 +4366,14 @@ void AudienceWork::requestTurnEvents() {
     // FIXME: BattleSetGroup::m_ExpRate is the number of the group's units (GetExp's rate grows
     // with it).
     const BattleSetUnit* unit = units;
+    s32 sum = 0;
     for (s32 i = 0; i < group->m_ExpRate; i++, unit++) {
         const data::UNITFIXDATA* fix = data::g_UnitFixDataTable.Get(unit->m_Kind);
-        levels += data::g_UnitDataTable.Get(fix->m_BasicParam)->m_Level;
+        sum += data::g_UnitDataTable.Get(fix->m_BasicParam)->m_Level;
+        // Doubled in the loop: LICM sinks it into the exit block (main: `lsl` there, 0 on the
+        // zero-trip path).
+        levels = sum * 2;
     }
-    levels *= 2;
     u32 rank = mario->m_Rank;
     s32 minTurn = static_cast<s32>(sac::GetParam("MIN_LIMIT_TURN"));
     s32 limit = static_cast<u32>(levels) / rank;
@@ -4376,6 +4385,10 @@ void AudienceWork::requestTurnEvents() {
     }
     if (g_BattleWork->m_Turn == limit) {
         requestEvent(6, -1);
+        // FAKE: main reloads the turn once after the (inlined) request, in a block both of its
+        // exits reach: its GVN saw one predecessor without the value (the request was still a
+        // call) and PRE'd the load. The barrier joins the inlined exits the same way.
+        FAKE_BARRIER();
     }
     if (g_BattleWork->m_Turn >= limit) {
         requestEvent(1, m_TurnEventRates[1]);
@@ -4397,12 +4410,15 @@ void AudienceWork::requestTurnEvents() {
         target = m_Max;
     }
     s32 num = 0;
-    for (s32 i = 0; i < AUDIENCE_MAX; i++) {
-        const AudienceMember* member = &m_Members[i];
+    s64 i = 0;
+    const AudienceMember* member = m_Members;
+    while (i < AUDIENCE_MAX) {
         if ((member->m_Flags & AUDIENCE_FLAG_SEATED_MASK) == BATTLE_AUDIENCE_FLAG_ENABLE &&
             !(member->m_Status >= AUDIENCE_STATUS_ESCAPE && member->m_Status <= AUDIENCE_STATUS_DAMAGE_ESCAPE)) {
             num++;
         }
+        i++;
+        member++;
     }
     addNum(target - num);
 }
@@ -4639,14 +4655,14 @@ void AudienceWork::soundNoize() {
     if (name != nullptr) {
         if (sound->m_NoizeName == nullptr || strcmp(sound->m_NoizeName, name) != 0) {
             if (sound->m_NoizeVoice.isValid()) {
-                StopVoiceNow(sound->m_NoizeVoice.Get<snd::Voice>(), snd::Fade(500));
+                sound->m_NoizeVoice.Get<snd::Voice>()->Stop(snd::Fade(500), false);
             }
             sound->m_NoizeVoice =
                 snd::se::Play("audience_booing", AudienceVoiceName(name).c_str(), snd::Fade(0.0f), 0.0f, 1.0f);
             sound->m_NoizeName = name;
         }
     } else if (sound->m_NoizeVoice.isValid()) {
-        StopVoiceNow(sound->m_NoizeVoice.Get<snd::Voice>(), snd::Fade(500));
+        sound->m_NoizeVoice.Get<snd::Voice>()->Stop(snd::Fade(500), false);
         sound->m_NoizeName = nullptr;
     }
     // The members' own noise, front rows first.
@@ -4738,36 +4754,44 @@ void AudienceWork::mainSound() {
     }
     if (sound->m_NoizeVoice.isValid()) {
         snd::se::SetVolume(sound->m_NoizeVoice, sound->m_NoizeVolume, snd::Fade(0.0f));
-        sound->m_NoizeVoice.Get<snd::Voice>()->SetVolumeExEx(num != 0 ? 1.0f : 0.0f, 500.0f);
+        // Two calls: SimplifyCFG hoists the vtable load above the volume's select, as in main.
+        if (num != 0) {
+            sound->m_NoizeVoice.Get<snd::Voice>()->SetVolumeExEx(1.0f, 500.0f);
+        } else {
+            sound->m_NoizeVoice.Get<snd::Voice>()->SetVolumeExEx(0.0f, 500.0f);
+        }
     }
     // The entering voice stops once no member is on the screen.
 
     if (sound->m_SubVoice.isValid()) {
         s32 onScreen = 0;
-        for (s32 i = 0; i < AUDIENCE_MAX; i++) {
-            AudienceMember* member = &m_Members[i];
-            if ((member->m_Flags & AUDIENCE_FLAG_SEATED_MASK) != BATTLE_AUDIENCE_FLAG_ENABLE) {
-                continue;
+        s64 no = 0;
+        AudienceMember* member = m_Members;
+        while (no < AUDIENCE_MAX) {
+            if ((member->m_Flags & AUDIENCE_FLAG_SEATED_MASK) == BATTLE_AUDIENCE_FLAG_ENABLE) {
+                // The screen position is cleared after the world one is computed (main's store order).
+                math::Vec3 screen;
+                math::Vec3 world = m_Members[no].m_Position * ui::g_DispScale;
+                screen = math::Vec3(0.0f, 0.0f, 0.0f);
+                math::Vec3 pos(0.0f, 0.0f, 0.0f);
+                if (g_Wld->m_GfxObj->m_Scenes[1].m_Camera3d->calcScreenPos(&screen, world)) {
+                    pos._v = nn::util::neon::VectorSetLanes(screen.get_x() * 1920.0f * 0.5f,
+                                                            screen.get_y() * 1080.0f * 0.5f, 0.0f);
+                }
+                onScreen += -960.0f < pos.get_x() && pos.get_x() < 960.0f;
             }
-            math::Vec3 screen(0.0f, 0.0f, 0.0f);
-            math::Vec3 world = member->m_Position * ui::g_DispScale;
-            math::Vec2 pos(0.0f, 0.0f);
-            if (g_Wld->m_GfxObj->m_Scenes[1].m_Camera3d->calcScreenPos(&screen, world)) {
-                pos.x = screen.get_x() * 1920.0f * 0.5f;
-
-                pos.y = screen.get_y() * 1080.0f * 0.5f;
-            }
-            onScreen += -960.0f < pos.x && pos.x < 960.0f;
+            no++;
+            member++;
         }
         if (onScreen == 0) {
-            StopVoiceNow(sound->m_SubVoice.Get<snd::Voice>(), snd::Fade(500));
+            sound->m_SubVoice.Get<snd::Voice>()->Stop(snd::Fade(500), false);
             sound->m_SubVoice.clear();
         }
     }
     // The effect level follows how full the stage is.
     s32 audienceNum = m_Num;
     f32 rate;
-    switch (pouch::g_PouchData->batStageSet) {
+    switch (static_cast<u16>(pouch::g_PouchData->batStageSet)) {
     case 0:
         rate = audienceNum / 50.0f;
         break;

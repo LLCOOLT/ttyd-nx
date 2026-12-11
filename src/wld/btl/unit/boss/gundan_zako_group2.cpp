@@ -108,7 +108,7 @@ s32 UpCeil(bool isFirstCall) {
 // Starts the second formation: selects it and sets up its 25 members.
 // 0x71006fc1b0
 void ZakogunExtInit2() {
-    fld::nannpc::MassNpc* pose = fld::nannpc::GetMassWork().table;
+    fld::nannpc::MassNpc* pose = fld::nannpc::GetMassWork().table.get();
     zakogun_work->flag = 1;
     for (s32 i = 0; i < ZAKOGUN_GROUP2_NUM; i++, pose++) {
         ZakogunExtInitCommon(pose, i);
@@ -185,7 +185,7 @@ static inline void MoveJump(ZakoGun& zako) {
 // 0x71006fd980
 void ZakogunExtMain2() {
     BTLUNIT* unit = FindZakoGroup();
-    fld::nannpc::MassNpc* pose = fld::nannpc::GetMassWork().table;
+    fld::nannpc::MassNpc* pose = fld::nannpc::GetMassWork().table.get();
     if (unit == nullptr) {
         return;
     }

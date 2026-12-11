@@ -46,7 +46,7 @@ static inline s32 RandInt(s32 max) {
 // zakogun_ext_init3).
 // 0x71006ff740
 void ZakogunExtInit3() {
-    fld::nannpc::MassNpc* pose = fld::nannpc::GetMassWork().table;
+    fld::nannpc::MassNpc* pose = fld::nannpc::GetMassWork().table.get();
     zakogun_work->flag = 2;
     for (s32 i = 0; i < ZAKOGUN_GROUP3_NUM; i++, pose++) {
         ZakogunExtInitCommon(pose, i);
@@ -156,7 +156,7 @@ void ZakogunExtMain3() {
     // they start unset and keep the previous member's values.
     f32 ballOffsetX, ballOffsetY, ballOffsetZ;
     f32 offsetX, offsetY, offsetZ;
-    fld::nannpc::MassNpc* pose = fld::nannpc::GetMassWork().table;
+    fld::nannpc::MassNpc* pose = fld::nannpc::GetMassWork().table.get();
     for (s32 i = 0; i < ZAKOGUN_GROUP3_NUM; i++, pose++) {
         ZakoGun& zako = zakogun[i];
         ZakoGunWork* work = zakogun_work;

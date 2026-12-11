@@ -1313,7 +1313,7 @@ s32 winItemMain(WinWork* wp) {
             }
         }
         if ((wp->trigger & WIN_KEY_PAD_LEFT) != 0) {
-            winSortClose();
+            winSortClose(wp);
             return -2;
         }
         break;

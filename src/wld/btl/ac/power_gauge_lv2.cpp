@@ -115,12 +115,12 @@ s32 PowerGaugeLv2Main() {
             // Holding fills the gauge (a pause window drains it instead); it decays every frame
             // it is below full.
             if (held != 0) {
-                if (paused) {
-                    ac->m_PowerLv2Gauge +=
-                        ac->m_PowerLv2FillRate * static_cast<f32>(ac->m_Params[6]) * -0.01f * FrameStep();
-                } else {
+                if (!paused) {
                     ac->m_PowerLv2Gauge +=
                         ac->m_PowerLv2FillRate * static_cast<f32>(ac->m_Params[5]) * 0.01f * FrameStep();
+                } else {
+                    ac->m_PowerLv2Gauge +=
+                        ac->m_PowerLv2FillRate * static_cast<f32>(ac->m_Params[6]) * -0.01f * FrameStep();
                 }
             }
             if (ac->m_PowerLv2Gauge >= 100.0f) {

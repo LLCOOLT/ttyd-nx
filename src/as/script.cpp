@@ -36,7 +36,7 @@ bool Script::isLoaded() {
     if (m_Loaded) {
         return true;
     }
-    for (s32 i = 0; i < m_ImportCount; i++) {
+    for (s32 n = m_ImportCount, i = 0; n > 0; n--, i++) {
         Script* script = m_Imports[i].get();
         if (script == nullptr || !script->isLoaded()) {
             return false;

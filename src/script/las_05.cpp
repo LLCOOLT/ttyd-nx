@@ -142,7 +142,7 @@ static inline f32 RandUnit() { return static_cast<f32>(math::Randi(0x7fff)) / 32
 // 0x7100a74670
 void las_05::initSenkaron() {
     wld::fld::nannpc::MassWork& work = wld::fld::nannpc::GetMassWork();
-    wld::fld::nannpc::MassNpc* npc = work.table;
+    wld::fld::nannpc::MassNpc* npc = work.table.get();
     wld::fld::player::Player* mario = wld::fld::g_Manager->m_PlayerManager->find("mario");
     g_Senkaron = static_cast<Senkaron*>(g_ScriptAllocator.Allocate(sizeof(Senkaron), 0x20));
     g_Karons = static_cast<Karon*>(g_ScriptAllocator.Allocate(sizeof(Karon) * 1000, 0x20));
@@ -247,7 +247,7 @@ void las_05::updateSenkaron() {
     }
     senkaron->m_Frame++;
 
-    wld::fld::nannpc::MassNpc* table = wld::fld::nannpc::GetMassWork().table;
+    wld::fld::nannpc::MassNpc* table = wld::fld::nannpc::GetMassWork().table.get();
     for (s32 n = wld::fld::nannpc::GetMassWork().num - 1; n >= 0; n--) {
         Karon& karon = g_Karons[n];
         wld::fld::nannpc::MassNpc* pose = &table[n];

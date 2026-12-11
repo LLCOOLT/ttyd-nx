@@ -8,6 +8,7 @@
 #include <string_view>
 #include <unordered_map>
 
+#include "fake.h"
 #include "gfx/anim/anim_set.h"
 #include "gfx/lct/locator.h"
 #include "gfx/manager.h"
@@ -414,7 +415,7 @@ s32 winLogMain(WinWork* wp) {
             }
         }
         if ((wp->trigger & 1) != 0) {
-            winSortClose();
+            winSortClose(wp);
             g_WinModel.m_LogWindow.playAnim("Wdw_Common_L_Out", 0, false, false, false);
             snd::se::Play("", "SE_SYS_Menu_Record_Window_Out", snd::Fade(0.0f), 0.0f, 1.0f);
             if (!g_WinModel.m_Fade.m_Parts.empty()) {
@@ -595,18 +596,18 @@ namespace {
 
 // winBadgeButtonsUpdate's body, which winBadgeInit repeats.
 inline void UpdateBadgeButtons(WinWork* wp) {
-    s32 list = wp->badgeList;
+    bool list = wp->badgeList != 0;
     s32 count = wp->badgeEntryCount;
-    if (list == 0) {
+    if (!list) {
         count = CountHaveBadges();
     }
-    s32 first = static_cast<s32>((wp->badgeScroll[list != 0] - 36.0f) / 72.0f);
+    s32 first = static_cast<s32>((wp->badgeScroll[list] - 36.0f) / 72.0f);
     s32 last = std::min(count, first + 10);
     for (s32 i = first; i < last; i++) {
-        const char* anim = winBadgeIsDisabled(wp, list != 0, i) ? "Btn_Select_Badge_Disable" : "Btn_Select_Badge_Default";
-        Layer* unit = &g_WinModel.m_BadgeUnits[i % WIN_BADGE_UNIT_COUNT];
-        if (list != 0) {
-            unit = &g_WinModel.m_BadgeWindowUnits[i % WIN_BADGE_UNIT_COUNT];
+        const char* anim = winBadgeIsDisabled(wp, list, i) ? "Btn_Select_Badge_Disable" : "Btn_Select_Badge_Default";
+        Layer* unit = &g_WinModel.m_BadgeWindowUnits[i % WIN_BADGE_UNIT_COUNT];
+        if (!list) {
+            unit = &g_WinModel.m_BadgeUnits[i % WIN_BADGE_UNIT_COUNT];
         }
         unit->playAnim(anim, 0, false, false, false);
     }
@@ -642,9 +643,9 @@ void winBadgeButtonsUpdateList(WinWork* wp, bool list) {
     s32 last = std::min(count, first + 10);
     for (s32 i = first; i < last; i++) {
         const char* anim = winBadgeIsDisabled(wp, list, i) ? "Btn_Select_Badge_Disable" : "Btn_Select_Badge_Default";
-        Layer* unit = &g_WinModel.m_BadgeUnits[i % WIN_BADGE_UNIT_COUNT];
-        if (list) {
-            unit = &g_WinModel.m_BadgeWindowUnits[i % WIN_BADGE_UNIT_COUNT];
+        Layer* unit = &g_WinModel.m_BadgeWindowUnits[i % WIN_BADGE_UNIT_COUNT];
+        if (!list) {
+            unit = &g_WinModel.m_BadgeUnits[i % WIN_BADGE_UNIT_COUNT];
         }
         unit->playAnim(anim, 0, false, false, false);
     }
@@ -930,9 +931,9 @@ update_cursor:
 
     if (count > 0) {
         s32 idx = wp->badgeCursor[index];
-        Layer* unit = &g_WinModel.m_BadgeUnits[idx % WIN_BADGE_UNIT_COUNT];
-        if (list) {
-            unit = &g_WinModel.m_BadgeWindowUnits[idx % WIN_BADGE_UNIT_COUNT];
+        Layer* unit = &g_WinModel.m_BadgeWindowUnits[idx % WIN_BADGE_UNIT_COUNT];
+        if (!list) {
+            unit = &g_WinModel.m_BadgeUnits[idx % WIN_BADGE_UNIT_COUNT];
         }
         gfx::lct::Locator* lct = unit->findLocator("Lct_C_");
         f32 x = lct != nullptr ? lct->m_WorldPos.GetX() : 0.0f;
@@ -966,13 +967,39 @@ update_cursor:
     return 0;
 }
 
-// 0x71004ba100
-s32 winBadgeMain(WinWork* wp) {
+namespace {
+
+// The held badges' scroll bar (its type by whether they fill the page). The scroll bars' name
+// strings are built in these helpers, so they share one stack slot as in main.
+inline void BadgeScrollUpdate(WinWork* wp) {
     s32 top = wp->badgeTop[0];
     s32 badges = CountHaveBadges();
     Layer& menu = g_WinModel.m_Menus[WIN_MENU_BADGE];
     menu.playPartAnim("Lct_Scroll", badges < 9 ? "Scroll_L_Off" : "Scroll_L_Type_Badge", 0, false, false, false);
     winMenuScrollBar(wp, WIN_MENU_BADGE, "Lct_Scroll", top, badges, 8, "Scroll_L");
+}
+
+// The worn badges' window scroll bar, when they do not fit in it.
+inline void BadgeWindowScrollUpdate(WinWork* wp) {
+    Layer* window = g_Manager->findBind("Wdw_Badge");
+    if (window != nullptr && wp->badgeEntryCount > 7) {
+        BindModel* scroll = nullptr;
+        for (std::map<gfx::lct::Locator*, BindModel*>::iterator it = window->m_PartModels.begin();
+             it != window->m_PartModels.end(); ++it) {
+            if (strcmp("Lct_Scroll", it->first->m_Name) == 0) {
+                scroll = it->second;
+                break;
+            }
+        }
+        winScrollBar(scroll, wp->badgeTop[1], wp->badgeEntryCount, 7, "Scroll_S");
+    }
+}
+
+}  // namespace
+
+// 0x71004ba100
+s32 winBadgeMain(WinWork* wp) {
+    BadgeScrollUpdate(wp);
     switch (wp->badgeState) {
     case WIN_BADGE_STATE_LIST: {
         s32 result = winBadgeListMain(wp, false);
@@ -986,35 +1013,27 @@ s32 winBadgeMain(WinWork* wp) {
             wp->badgeState = wp->sortReturnState;
         }
         if (wp->trigger & WIN_KEY_PAD_LEFT) {
-            winSortClose();
+            winSortClose(wp);
+            g_WinModel.m_ItemWindow.playAnim("Wdw_Common_Out", 0, false, false, false);
+            wp->itemWindowOpen = true;
+            return -2;
         }
         break;
     case WIN_BADGE_STATE_WINDOW: {
-        Layer* window = g_Manager->findBind("Wdw_Badge");
-        if (window != nullptr && wp->badgeEntryCount > 7) {
-            BindModel* scroll = nullptr;
-            for (std::map<gfx::lct::Locator*, BindModel*>::iterator it = window->m_PartModels.begin();
-                 it != window->m_PartModels.end(); ++it) {
-                if (strcmp("Lct_Scroll", it->first->m_Name) == 0) {
-                    scroll = it->second;
-                }
-            }
-            winScrollBar(scroll, wp->badgeTop[1], wp->badgeEntryCount, 7, "Scroll_S");
-        }
+        BadgeWindowScrollUpdate(wp);
         s32 result = winBadgeListMain(wp, true);
-        if (result == -2) {
+        if (result == -1) {
+            g_WinWork.flags |= WIN_CLOSING;
+            g_WinModel.m_ItemWindow.playAnim("Wdw_Common_Out", 0, false, false, false);
+            wp->itemWindowOpen = true;
+            wp->badgeState = WIN_BADGE_STATE_WINDOW_OUT;
+        } else if (result == -2) {
             RefreshBadgeEntries(wp);
             g_WinModel.m_ItemWindow.playAnim("Wdw_Common_Out", 0, false, false, false);
             wp->itemWindowOpen = true;
             return -2;
         } else if (result != 0) {
-            if (result != -1) {
-                return result;
-            }
-            g_WinWork.flags |= WIN_CLOSING;
-            g_WinModel.m_ItemWindow.playAnim("Wdw_Common_Out", 0, false, false, false);
-            wp->itemWindowOpen = true;
-            wp->badgeState = WIN_BADGE_STATE_WINDOW_OUT;
+            return result;
         }
         break;
     }
@@ -1024,7 +1043,7 @@ s32 winBadgeMain(WinWork* wp) {
         bool ended = window.m_Parts.empty();
         if (!ended) {
             gfx::ModelAnim* anim = window.m_Model->m_Obj->m_AnimSet->m_Anims[0].get();
-            ended = anim == nullptr || anim->m_FrameCtrl == nullptr || anim->isEnd();
+            ended = anim == nullptr || anim->isEnd();
         }
         if (ended) {
             RefreshBadgeEntries(wp);
@@ -1119,27 +1138,33 @@ void winBadgeListDisp(WinWork* wp, bool list, const math::Vec3& offset, f32 rowH
         if (i < 0) {
             continue;
         }
+        s32 id;
+        bool isNew;
+        bool worn;
+        bool disabled;
         if (!list) {
-            s32 id = FindItemIndex(std::string(pouch::g_PouchData->haveBadges[i]).c_str());
-            bool isNew = pouch::g_PouchData->newBadge[i];
-            bool worn;
-            bool disabled;
-            if (pouch::g_PouchData->equipBadges[i] == "ITEM_NULL") {
+            id = FindItemIndex(std::string(pouch::g_PouchData->haveBadges[i]).c_str());
+            // FAKE: the PouchStatus base kept as its own value, so the large field offsets are taken from
+            // base + 0x18 as in main.
+            pouch::PouchStatus* status = &static_cast<pouch::PouchStatus&>(*pouch::g_PouchData);
+            FAKE_VALUE(status);
+            isNew = status->newBadge[i];
+            if (status->equipBadges[i] == "ITEM_NULL") {
                 worn = false;
                 disabled = GetItemDataAt(id)->needBp > pouch::g_PouchData->unallocatedBp;
             } else {
                 worn = true;
                 disabled = false;
             }
-            winBadgeUnitSet(wp, i, math::Vec3(offset.get_x(), scroll + (offset.get_y() - static_cast<f32>(i) * rowHeight), offset.get_z()), id, false, GetItemDataAt(id)->needBp, worn, disabled, i == wp->badgeCursor[list], isNew);
         } else {
             WinBadgeEntry& entry = wp->badgeEntries[i];
-            bool isNew = pouch::g_PouchData->newBadge[entry.slot];
-            s32 id = entry.id;
-            bool worn = entry.have;
-            bool disabled = !worn && GetItemDataAt(id)->needBp > pouch::g_PouchData->unallocatedBp;
-            winBadgeUnitSet(wp, i, math::Vec3(offset.get_x(), scroll + (offset.get_y() - static_cast<f32>(i) * rowHeight), offset.get_z()), id, true, GetItemDataAt(id)->needBp, worn, disabled, i == wp->badgeCursor[list], isNew);
+            isNew = pouch::g_PouchData->newBadge[entry.slot];
+            id = entry.id;
+            worn = entry.have;
+            disabled = !worn && GetItemDataAt(id)->needBp > pouch::g_PouchData->unallocatedBp;
         }
+        // One call for both lists: main's two copies come from tail duplication and share the position's slot.
+        winBadgeUnitSet(wp, i, math::Vec3(offset.get_x(), scroll + (offset.get_y() - static_cast<f32>(i) * rowHeight), offset.get_z()), id, list, GetItemDataAt(id)->needBp, worn, disabled, i == wp->badgeCursor[list], isNew);
     }
 }
 

@@ -240,6 +240,9 @@ namespace player {
 
 // UNKNOWN: the source file. The function follows UIUpDown's code and g_MoveWork (0x7100ee5180)
 // follows UIUpDown's vtable, so both are kept here; wld::fld::Manager::disposMap calls it.
+// 0x7100ee5180
+MoveWork g_MoveWork;
+
 // Puts back the defaults of the movement values.
 // 0x710086d810
 void InitMoveWork() {

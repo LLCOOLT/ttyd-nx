@@ -212,7 +212,7 @@ inline void CursorFingerSet(WinWork* wp, f32 x, f32 y) {
 // The names of the memo's page animations, by page (the request tips have their own).
 inline std::vector<std::string> MemoPageAnims(bool in) {
     std::vector<std::string> names;
-    names.emplace_back();
+    names.emplace_back("");
     names.push_back(in ? "MainMenu_Log_Memo_Next_In" : "MainMenu_Log_Memo_Next_Out");
     names.push_back(in ? "MainMenu_Log_Memo_Starpiece_Select_In" : "MainMenu_Log_Memo_Starpiece_Select_Out");
     names.push_back(in ? "MainMenu_Log_Memo_Shine_Select_In" : "MainMenu_Log_Memo_Shine_Select_Out");
@@ -246,7 +246,7 @@ void winMemoPagesIn(WinWork* wp, s32 page) {
         return;
     }
     std::vector<std::string> names;
-    names.emplace_back();
+    names.emplace_back("");
     names.emplace_back("MainMenu_Log_Memo_Next_In");
     names.emplace_back("MainMenu_Log_Memo_Starpiece_Select_In");
     names.emplace_back("MainMenu_Log_Memo_Shine_Select_In");
@@ -267,7 +267,7 @@ void winMemoPagesOut(WinWork* wp, s32 page) {
         return;
     }
     std::vector<std::string> names;
-    names.emplace_back();
+    names.emplace_back("");
     names.emplace_back("MainMenu_Log_Memo_Next_Out");
     names.emplace_back("MainMenu_Log_Memo_Starpiece_Select_Out");
     names.emplace_back("MainMenu_Log_Memo_Shine_Select_Out");

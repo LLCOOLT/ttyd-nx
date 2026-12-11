@@ -188,6 +188,7 @@ struct Moamoa {
 
 // 0x7102610990. Hidden: the boss's code, not decompiled yet, is in this file in main.
 extern __attribute__((visibility("hidden"))) Moamoa* g_Moamoa;
+__attribute__((visibility("hidden"))) Moamoa* g_Moamoa = nullptr;
 
 }  // namespace rsh_06
 
@@ -437,8 +438,9 @@ static inline f32 RandReal(f32 min, f32 max) {
 // Gives `part` the animation `anim` of `chr`, restarting it if it changes.
 static inline void SetPartAnim(rsh_06::MoamoaPart* part, const char* chr, const char* anim) {
     rsh_06::Moamoa* moamoa = rsh_06::g_Moamoa;
-    for (s32 i = 0; i < moamoa->m_AnimNum; i++) {
-        if (std::strcmp(moamoa->m_Anims[i].m_Chr, chr) == 0 && std::strcmp(moamoa->m_Anims[i].m_Anim, anim) == 0) {
+    rsh_06::MoamoaAnim* entry = moamoa->m_Anims;
+    for (s32 i = 0; i < moamoa->m_AnimNum; i++, entry++) {
+        if (std::strcmp(entry->m_Chr, chr) == 0 && std::strcmp(entry->m_Anim, anim) == 0) {
             if (part->m_Anim != i) {
                 part->m_Anim = i;
                 part->m_AnimChanged = true;
@@ -453,8 +455,8 @@ static inline void SetPartAnim(rsh_06::MoamoaPart* part, const char* chr, const 
 __attribute__((always_inline)) static inline void SetPartKindAnim(rsh_06::MoamoaPart* part, const char* anim) {
     const char* chr = "モアモア";
     if (part->m_Flags & rsh_06::MOAMOA_PART_FLAG_KIND) {
-        const char* kindAnim = part->m_Kind > 2 ? s_Kinds[part->m_Kind].anime : anim;
         chr = s_Kinds[part->m_Kind].chr;
+        const char* kindAnim = part->m_Kind > 2 ? s_Kinds[part->m_Kind].anime : anim;
         anim = part->m_Kind == MOAMOA_KIND_WAIT_B ? "N_WaitB1" : kindAnim;
     }
     SetPartAnim(part, chr, anim);
@@ -467,13 +469,13 @@ __attribute__((always_inline)) static inline void SetPartKindAnim(rsh_06::Moamoa
 __attribute__((always_inline)) static inline void FuseParts() {
     rsh_06::Moamoa* moamoa = rsh_06::g_Moamoa;
     rsh_06::MoamoaPart* part = moamoa->m_Parts;
-    wld::fld::nannpc::MassNpc* npc = wld::fld::nannpc::GetMassWork().table;
-    math::Mtx43 rot;
-    rot.SetRotateAxis('y', -45.0f);
+    wld::fld::nannpc::MassNpc* npc = wld::fld::nannpc::GetMassWork().table.get();
     for (s32 i = 0; i < moamoa->m_PartCount; i++, part++, npc++) {
         npc->flags |= 4;
         part->m_Flags |= rsh_06::MOAMOA_PART_FLAG_HOLD;
-        npc->mtx = npc->mtx * rot;
+        math::Mtx43 rot;
+        rot.SetRotateAxis('y', -45.0f);
+        npc->mtx = rot * npc->mtx;
         part->m_State = rsh_06::MOAMOA_PART_STATE_FUSED;
         SetPartKindAnim(part, "N_WaitA1");
         moamoa = rsh_06::g_Moamoa;
@@ -485,10 +487,11 @@ __attribute__((always_inline)) static inline void FuseParts() {
 // holds them turned in the boss.
 // 0x7100a677b0
 static void MoamoaFusion() {
+    bool first = as::Context::current()->isFirstCall();
     rsh_06::Moamoa* moamoa = rsh_06::g_Moamoa;
-    if (as::Context::current()->isFirstCall()) {
+    if (first) {
         rsh_06::MoamoaPart* part = moamoa->m_Parts;
-        wld::fld::nannpc::MassNpc* npc = wld::fld::nannpc::GetMassWork().table;
+        wld::fld::nannpc::MassNpc* npc = wld::fld::nannpc::GetMassWork().table.get();
         for (u32 i = 0; static_cast<s32>(i) < moamoa->m_PartCount; i++, part++, npc++) {
             npc->scale = math::Vec3(1.0f, 1.0f, 1.0f);
             part->m_ReturnState = rsh_06::MOAMOA_PART_STATE_FUSE;
@@ -515,7 +518,7 @@ static void MoamoaFusionSkip() {
     rsh_06::Moamoa* moamoa = rsh_06::g_Moamoa;
     if (first) {
         rsh_06::MoamoaPart* part = moamoa->m_Parts;
-        wld::fld::nannpc::MassNpc* npc = wld::fld::nannpc::GetMassWork().table;
+        wld::fld::nannpc::MassNpc* npc = wld::fld::nannpc::GetMassWork().table.get();
         for (s32 i = 0; i < moamoa->m_PartCount; i++, part++, npc++) {
             npc->pos.set_x(moamoa->m_BasePos.get_x());
             npc->pos.set_y(moamoa->m_BasePos.get_y());
@@ -611,7 +614,7 @@ void rsh_06::prepareCrowd() {
     moamoa->m_AnimNum++;
 
     MoamoaPart* part = moamoa->m_Parts;
-    wld::fld::nannpc::MassNpc* npc = wld::fld::nannpc::GetMassWork().table;
+    wld::fld::nannpc::MassNpc* npc = wld::fld::nannpc::GetMassWork().table.get();
     f32 jitter = 0.0f;
     for (u32 i = 0; static_cast<s32>(i) < g_Moamoa->m_PartCount; i++, part++, npc++) {
         part->m_Flags = 0;
@@ -829,11 +832,6 @@ static inline bool IsZero(f32 value) {
     return move <= 1.1920929e-07f || move <= move * 1.1920929e-07f;
 }
 
-// Stops `voice`; the fade is passed by value.
-static inline void StopVoiceBy(snd::Voice* voice, snd::Fade fade, bool release) {
-    voice->Stop(fade, release);
-}
-
 // The swarm's frame: Mario's and the partner's hits on the parts, each part's step, the parts
 // the camera has left behind moved along, the animations, and the crowd pushing Mario.
 // 0x7100a697a0
@@ -884,7 +882,7 @@ void rsh_06::updateCrowd() {
     f32 marioZ = marioPos.get_z();
     s32 count = moamoa->m_PartCount;
     MoamoaPart* part = moamoa->m_Parts;
-    wld::fld::nannpc::MassNpc* npc = wld::fld::nannpc::GetMassWork().table;
+    wld::fld::nannpc::MassNpc* npc = wld::fld::nannpc::GetMassWork().table.get();
     moamoa->m_FrameHits = 0;
     // How hard the crowd pushes Mario, the stomped parts that ease it, and whether a part pushes
     // him this frame.
@@ -1392,7 +1390,7 @@ void rsh_06::updateCrowd() {
         moamoa = g_Moamoa;
         if (moamoa->m_PartCount > 0) {
             MoamoaPart* part = moamoa->m_Parts;
-            wld::fld::nannpc::MassNpc* npc = wld::fld::nannpc::GetMassWork().table;
+            wld::fld::nannpc::MassNpc* npc = wld::fld::nannpc::GetMassWork().table.get();
             for (s32 i = 0; i < moamoa->m_PartCount; i++, part++, npc++) {
                 if (!part->m_AnimChanged) {
                     continue;
@@ -1463,11 +1461,11 @@ void rsh_06::updateCrowd() {
             s_PushTime = 0.0f;
         }
     } else if (mario->m_HitOffsetY < -0.1f || IsZero(mario->m_MoveVec.get_x())) {
-        StopVoiceBy(s_PushSe.Get<snd::Voice>(), snd::Fade(0.0f), false);
+        s_PushSe.Get<snd::Voice>()->Stop(snd::Fade(0.0f), false);
     } else if (mario->m_MoveVec.get_x() > 0.0f) {
         s_PushTime += pouch::g_PouchData->fieldTimeStep;
         if (s_PushTime >= 30.0f) {
-            StopVoiceBy(s_PushSe.Get<snd::Voice>(), snd::Fade(0.0f), false);
+            s_PushSe.Get<snd::Voice>()->Stop(snd::Fade(0.0f), false);
         }
     } else {
         s_PushTime = 0.0f;
@@ -1514,9 +1512,9 @@ __attribute__((noinline)) static void GetBonePos(const rsh_06::MoamoaPart* part,
     }
     f32 t = static_cast<f32>(part->m_BoneSlot) / static_cast<f32>(rsh_06::g_Moamoa->m_BoneCounts[static_cast<s16>(part->m_Bone)]);
     math::Vec3 near;
-    near = to * t;
+    near = from * t;
     math::Vec3 far;
-    far = from * (1.0f - t);
+    far = to * (1.0f - t);
     *pos = near + far;
 }
 

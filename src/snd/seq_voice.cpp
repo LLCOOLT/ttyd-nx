@@ -37,29 +37,31 @@ inline s32 RandomIndex(s32 max) {
     return static_cast<s32>(scaled);
 }
 
-// By-value Fade gives each switch branch's temporary its own stack slot.
-inline void StopChild(Voice* child, Fade fade, bool force) { child->Stop(fade, force); }
-
 }  // namespace
 
 // 0x71000432a8: Param::IsEnvelopeEnd, inline in snd/param.h, is emitted here.
+
+// Where a Voice's HandlePtr base sits in it.
+const uintptr_t VOICE_HANDLE_OFFSET = 0x890;
 
 template <typename F, typename G>
 void SeqVoice::ForEachChild(F& func, G& cycleFunc) {
     switch (m_Buffer->m_Type) {
     case data::SeqVoiceBuffer::TYPE_RANDOM:
-        if (Voice* child = GetChild(m_Children->m_Random)) {
-            func(child);
+        if (HandlePtr* ptr = m_Children->m_Random.GetPtr()) {
+            func(static_cast<Voice*>(ptr));
         }
         break;
     case data::SeqVoiceBuffer::TYPE_SHUFFLE:
-        if (Voice* child = GetChild(m_Children->m_Shuffle)) {
-            func(child);
+        if (HandlePtr* ptr = m_Children->m_Shuffle.GetPtr()) {
+            func(static_cast<Voice*>(ptr));
         }
         break;
     case data::SeqVoiceBuffer::TYPE_CYCLE:
-        if (Voice* child = GetChild(m_Children->m_Cycle)) {
-            cycleFunc(child);
+        if (HandlePtr* ptr = m_Children->m_Cycle.GetPtr()) {
+            // FAKE: the cast written as address arithmetic: main keeps the cycle arm's own
+            // subtraction (an inbounds cast is sunk into the call block the arms share).
+            cycleFunc(reinterpret_cast<Voice*>(reinterpret_cast<uintptr_t>(ptr) - VOICE_HANDLE_OFFSET));
         }
         break;
     case data::SeqVoiceBuffer::TYPE_PARALLEL:
@@ -70,13 +72,13 @@ void SeqVoice::ForEachChild(F& func, G& cycleFunc) {
         }
         break;
     case data::SeqVoiceBuffer::TYPE_SELECT:
-        if (Voice* child = GetChild(m_Children->m_Select)) {
-            func(child);
+        if (HandlePtr* ptr = m_Children->m_Select.GetPtr()) {
+            func(static_cast<Voice*>(ptr));
         }
         break;
     case data::SeqVoiceBuffer::TYPE_SEQUENCE:
-        if (Voice* child = GetChild(m_Children->m_Sequence)) {
-            func(child);
+        if (HandlePtr* ptr = m_Children->m_Sequence.GetPtr()) {
+            func(static_cast<Voice*>(ptr));
         }
         break;
     case data::SeqVoiceBuffer::TYPE_DISTANCE:
@@ -87,8 +89,8 @@ void SeqVoice::ForEachChild(F& func, G& cycleFunc) {
         }
         break;
     case data::SeqVoiceBuffer::TYPE_BLEND:
-        if (Voice* child = GetChild(m_Children->m_Blend)) {
-            func(child);
+        if (HandlePtr* ptr = m_Children->m_Blend.GetPtr()) {
+            func(static_cast<Voice*>(ptr));
         }
         break;
     case data::SeqVoiceBuffer::TYPE_LAYER:
@@ -211,7 +213,8 @@ void SeqVoice::Initialize(const PlayParam& param) {
         m_Slot = Handle(m_Owner->FindSlot(m_Data->m_SlotName));
     }
     if (!m_Slot.isValid()) {
-        m_Slot = m_Owner->m_SystemSlot;
+        Handle system = m_Owner->m_SystemSlot;
+        m_Slot = system;
     }
     m_Slot.Get<Slot>()->AddVoice(this);
     if (m_Data->m_SubSlotName[0] != '\0') {
@@ -373,59 +376,59 @@ void SeqVoice::StopWithTime(f32 time, bool force) {
     switch (m_Buffer->m_Type) {
     case data::SeqVoiceBuffer::TYPE_RANDOM:
         if (Voice* child = GetChild(m_Children->m_Random)) {
-            StopChild(child, Fade(time), force);
+            child->Stop(Fade(time), force);
         }
         break;
     case data::SeqVoiceBuffer::TYPE_SHUFFLE:
         if (Voice* child = GetChild(m_Children->m_Shuffle)) {
-            StopChild(child, Fade(time), force);
+            child->Stop(Fade(time), force);
         }
         break;
     case data::SeqVoiceBuffer::TYPE_CYCLE:
         if (Voice* child = GetChild(m_Children->m_Cycle)) {
-            StopChild(child, Fade(time), force);
+            child->Stop(Fade(time), force);
         }
         break;
     case data::SeqVoiceBuffer::TYPE_PARALLEL:
         for (s32 i = 0; i < m_Info->m_Count; i++) {
             if (Voice* child = GetChild(m_Children->m_Parallel[i])) {
-                StopChild(child, Fade(time), force);
+                child->Stop(Fade(time), force);
             }
         }
         break;
     case data::SeqVoiceBuffer::TYPE_SELECT:
         if (Voice* child = GetChild(m_Children->m_Select)) {
-            StopChild(child, Fade(time), force);
+            child->Stop(Fade(time), force);
         }
         break;
     case data::SeqVoiceBuffer::TYPE_SEQUENCE:
         if (Voice* child = GetChild(m_Children->m_Sequence)) {
-            StopChild(child, Fade(time), force);
+            child->Stop(Fade(time), force);
         }
         break;
     case data::SeqVoiceBuffer::TYPE_DISTANCE:
         for (s32 i = 0; i < m_Info->m_Count; i++) {
             if (Voice* child = GetChild(m_Children->m_Distance[i])) {
-                StopChild(child, Fade(time), force);
+                child->Stop(Fade(time), force);
             }
         }
         break;
     case data::SeqVoiceBuffer::TYPE_BLEND:
         if (Voice* child = GetChild(m_Children->m_Blend)) {
-            StopChild(child, Fade(time), force);
+            child->Stop(Fade(time), force);
         }
         break;
     case data::SeqVoiceBuffer::TYPE_LAYER:
         for (s32 i = 0; i < m_Info->m_Count; i++) {
             if (Voice* child = GetChild(m_Children->m_Layer[i])) {
-                StopChild(child, Fade(time), force);
+                child->Stop(Fade(time), force);
             }
         }
         break;
     case data::SeqVoiceBuffer::TYPE_EVENT:
         for (s32 i = 0; i < m_Info->m_Count; i++) {
             if (Voice* child = GetChild(m_Children->m_Event[i])) {
-                StopChild(child, Fade(time), force);
+                child->Stop(Fade(time), force);
             }
         }
         break;
@@ -1125,7 +1128,7 @@ f32 SeqVoice::GetDistance() const {
 }
 
 // 0x7100045a90
-void SeqVoice::StopFrom(const Fade& fade, Actor* actor, bool force) {
+void SeqVoice::StopFrom(Fade fade, Actor* actor, bool force) {
     if (m_Actor.Get<Actor>() != actor) {
         return;
     }
@@ -1146,59 +1149,59 @@ void SeqVoice::StopWithFade(const Fade& fade, bool force) {
             switch (m_Buffer->m_Type) {
             case data::SeqVoiceBuffer::TYPE_RANDOM:
                 if (Voice* child = GetChild(m_Children->m_Random)) {
-                    StopChild(child, Fade(fade), force);
+                    child->Stop(Fade(fade), force);
                 }
                 break;
             case data::SeqVoiceBuffer::TYPE_SHUFFLE:
                 if (Voice* child = GetChild(m_Children->m_Shuffle)) {
-                    StopChild(child, Fade(fade), force);
+                    child->Stop(Fade(fade), force);
                 }
                 break;
             case data::SeqVoiceBuffer::TYPE_CYCLE:
                 if (Voice* child = GetChild(m_Children->m_Cycle)) {
-                    StopChild(child, Fade(fade), force);
+                    child->Stop(Fade(fade), force);
                 }
                 break;
             case data::SeqVoiceBuffer::TYPE_PARALLEL:
                 for (s32 i = 0; i < m_Info->m_Count; i++) {
                     if (Voice* child = GetChild(m_Children->m_Parallel[i])) {
-                        StopChild(child, Fade(fade), force);
+                        child->Stop(Fade(fade), force);
                     }
                 }
                 break;
             case data::SeqVoiceBuffer::TYPE_SELECT:
                 if (Voice* child = GetChild(m_Children->m_Select)) {
-                    StopChild(child, Fade(fade), force);
+                    child->Stop(Fade(fade), force);
                 }
                 break;
             case data::SeqVoiceBuffer::TYPE_SEQUENCE:
                 if (Voice* child = GetChild(m_Children->m_Sequence)) {
-                    StopChild(child, Fade(fade), force);
+                    child->Stop(Fade(fade), force);
                 }
                 break;
             case data::SeqVoiceBuffer::TYPE_DISTANCE:
                 for (s32 i = 0; i < m_Info->m_Count; i++) {
                     if (Voice* child = GetChild(m_Children->m_Distance[i])) {
-                        StopChild(child, Fade(fade), force);
+                        child->Stop(Fade(fade), force);
                     }
                 }
                 break;
             case data::SeqVoiceBuffer::TYPE_BLEND:
                 if (Voice* child = GetChild(m_Children->m_Blend)) {
-                    StopChild(child, Fade(fade), force);
+                    child->Stop(Fade(fade), force);
                 }
                 break;
             case data::SeqVoiceBuffer::TYPE_LAYER:
                 for (s32 i = 0; i < m_Info->m_Count; i++) {
                     if (Voice* child = GetChild(m_Children->m_Layer[i])) {
-                        StopChild(child, Fade(fade), force);
+                        child->Stop(Fade(fade), force);
                     }
                 }
                 break;
             case data::SeqVoiceBuffer::TYPE_EVENT:
                 for (s32 i = 0; i < m_Info->m_Count; i++) {
                     if (Voice* child = GetChild(m_Children->m_Event[i])) {
-                        StopChild(child, Fade(fade), force);
+                        child->Stop(Fade(fade), force);
                     }
                 }
                 break;
@@ -1208,7 +1211,7 @@ void SeqVoice::StopWithFade(const Fade& fade, bool force) {
 }
 
 // 0x7100045f68
-void SeqVoice::Stop(const Fade& fade, bool force) { StopWithFade(fade, force); }
+void SeqVoice::Stop(Fade fade, bool force) { StopWithFade(fade, force); }
 
 // 0x7100045f70
 void SeqVoice::KillFrom(Actor* actor) {
@@ -1332,7 +1335,10 @@ void SeqVoice::ResumePause2(f32 fade) {
     ForEachChild([fade](Voice* child) { child->ResumePause2(fade); });
 }
 
-template <typename ChildCheck>
+// `sequencePending` (IsActive): a sequence or blend whose element index has not reached the
+// element count is active before its child is asked (main reads m_SequenceIndex for the blend
+// too). IsActiveFrom asks only the child.
+template <bool sequencePending, typename ChildCheck>
 static inline bool IsSeqVoiceActiveImpl(SeqVoice* voice, ChildCheck&& checkChild) {
     if (voice->m_Data->m_AutoStop >= 0.0f && !voice->IsEnvelopeEnd()) {
         if (!voice->m_KillRequested) {
@@ -1388,6 +1394,9 @@ static inline bool IsSeqVoiceActiveImpl(SeqVoice* voice, ChildCheck&& checkChild
         }
         break;
     case data::SeqVoiceBuffer::TYPE_SEQUENCE:
+        if (sequencePending && voice->m_Children->m_SequenceIndex < voice->m_Info->m_Count) {
+            return true;
+        }
         if (Voice* child = GetChild(voice->m_Children->m_Sequence)) {
             if (checkChild(child)) {
                 return true;
@@ -1404,6 +1413,9 @@ static inline bool IsSeqVoiceActiveImpl(SeqVoice* voice, ChildCheck&& checkChild
         }
         break;
     case data::SeqVoiceBuffer::TYPE_BLEND:
+        if (sequencePending && voice->m_Children->m_SequenceIndex < voice->m_Info->m_Count) {
+            return true;
+        }
         if (Voice* child = GetChild(voice->m_Children->m_Blend)) {
             if (checkChild(child)) {
                 return true;
@@ -1437,7 +1449,7 @@ bool SeqVoice::IsActiveFrom(Actor* actor) {
     if (m_Stopped || m_Actor.Get<Actor>() != actor || m_State == STATE_NONE) {
         return false;
     }
-    return IsSeqVoiceActiveImpl(this, [actor](Voice* child) { return child->IsActiveFrom(actor); });
+    return IsSeqVoiceActiveImpl<false>(this, [actor](Voice* child) { return child->IsActiveFrom(actor); });
 }
 
 // 0x7100048404
@@ -1445,7 +1457,7 @@ bool SeqVoice::IsActive() {
     if (m_Stopped || m_State == STATE_NONE) {
         return false;
     }
-    return IsSeqVoiceActiveImpl(this, [](Voice* child) { return child->IsActive(); });
+    return IsSeqVoiceActiveImpl<true>(this, [](Voice* child) { return child->IsActive(); });
 }
 
 // 0x71000488ec

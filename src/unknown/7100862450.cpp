@@ -37,10 +37,10 @@ static __attribute__((always_inline)) inline void LandOnFloor(Puni* puni) {
             if (no < DUMMY_NUM) {
                 char name[64];
                 sprintf(name, "GSW_MRI_TRAP_%d", no / 8);
-                s32 bits = pouch::g_Switch->getGsw(name);
+                u8 bits = pouch::g_Switch->getGsw(name);
                 // The trap's bit is cleared.
-                u8 mask = ~(1 << (no & 7));
-                pouch::g_Switch->setGsw(name, bits & mask);
+                bits &= ~(1 << (no & 7));
+                pouch::g_Switch->setGsw(name, bits);
             }
             puni->m_Flags &= ~PUNI_FLAG_Event;
         }

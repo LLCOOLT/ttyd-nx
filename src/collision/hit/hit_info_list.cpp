@@ -53,7 +53,7 @@ static inline HitInfoUnit* NewUnit(util::FastAllocMini<HitInfoUnit, 0>& alloc, H
 }
 
 // 0x7100221c50
-void HitInfoList::entry(const HitInfo& info) {
+void HitInfoList::entry(const HitContact& info) {
     std::vector<HitInfoUnit*>::iterator it =
         std::find_if(m_Units.begin(), m_Units.end(), [&](const HitInfoUnit* unit) { return unit->IsSame(info); });
     if (it != m_Units.end()) {
@@ -81,6 +81,9 @@ void HitInfoList::update() {
         if (!unit->m_Updated) {
             s32 idx = unit->m_State - HIT_STATE_ENTER;
             if (static_cast<u32>(idx) <= 2) {
+                // FAKE: empty asm barrier; the game indexes with the sign-extended s32 (sxtw), which
+                // the range test would otherwise let the optimiser turn into a zero extension.
+                FAKE_VALUE(idx);
                 unit->m_State = sNextStateUnhit[idx];
             }
         } else {

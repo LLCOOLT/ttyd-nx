@@ -419,7 +419,7 @@ void Player::updateHammerDir(f32* angle, bool start) {
     bool hammerSide = g_Manager->m_DebugInfo.m_HammerSide;
     bool front = m_Direction.isFrontFace();
     f32 camAngle = m_ModelLoads.m_Model->getCamAngle();
-    f32 dirAngle = m_Direction.m_Angle;
+    f32 dirAngle = m_Direction.m_TargetAngle;
     f32 faceAngle = WrapAngle(camAngle + (dirAngle < 360.0f ? dirAngle : 720.0f - dirAngle));
     bool stickOn = usePrevStick ? m_SystemCtrl->stickOnPrev : ((getKey().keys.hold & KEY_WALK) != 0);
     f32 stopTime = m_SystemCtrl->stopTime;
@@ -872,7 +872,7 @@ void Player::updateHammerHit() {
                 stopAnime.assign(s_StopAnims2[lv - 1].data(), s_StopAnims2[lv - 1].size());
             }
             changeAnime(stopAnime.c_str(), 0.0f, 0, false, false);
-            if (m_ModelLoads.hasAnime("ハンマー停止回転", m_ModelLoads.m_ModelKind, true)) {
+            if (m_ModelLoads.hasAnime("ハンマー停止回転", m_ModelLoads.m_ModelStyle, true)) {
                 changeAnime("ハンマー停止回転", 0.0f, 1, false, false);
             }
             gfx::models::DefaultObj* modelObj = m_ModelLoads.m_Model->getObj();

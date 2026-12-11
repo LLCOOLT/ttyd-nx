@@ -1758,10 +1758,14 @@ static void VAT_WaitAnimeEnd(u64& work) {
         as::Context::running()->wait();
         return;
     }
+    f32 speed = vat->m_Speed;
     bool atStart = vat->m_Frame <= 0.0f;
     bool atEnd = vat->m_Frame >= vat->m_LastFrame;
-    bool ended = vat->m_Speed < 0.0f ? atStart : atEnd;
-    if (!ended) {
+    s32 ended = speed < 0.0f ? atStart : atEnd;
+    // FAKE: empty asm barrier (docs/FAKES.md): main tests the selected flag with `cmp w8, #1`,
+    // which a bool test folds to `tbz`.
+    FAKE_VALUE(ended);
+    if (ended != 1) {
         as::Context::running()->wait();
         return;
     }

@@ -199,12 +199,13 @@ __attribute__((always_inline)) static inline void SetStyleSize(Player* player, c
     *player->m_Style = *FindPlayerData(name);
     player->m_HitObj->offsetY = player->m_Style->m_HitOffsetY;
     math::Vec3 size = player->m_Style->m_HitSize;
+    chr::HitObj* hit = player->m_HitObj;
     f32 x = size.get_x();
     f32 z = size.get_z();
-    player->m_HitObj->maxRadius = x < z ? z : x;
-    player->m_HitObj->minRadius = z < x ? z : x;
-    player->m_HitObj->baseSize = size;
-    player->m_HitObj->size = size;
+    hit->maxRadius = x < z ? z : x;
+    hit->minRadius = z < x ? z : x;
+    hit->baseSize = size;
+    hit->size = size;
     f32 width = player->m_Style->m_HitSize.get_x() * 2.0f;
     f32 height = player->m_Style->m_HitOffsetY + player->m_Style->m_HitSize.get_y() * 2.0f;
     player->m_HitWidth = width;
@@ -486,7 +487,10 @@ s32 Player::damage(s32 damage, s32 type, s32 frame, f32 influence, const chr::Ch
         if (m_Party != nullptr) {
             std::string_view style = m_Style->m_Name;
             if (style == "MarioBarrelLift" || style == "MarioYoshiRide" ||
-                (m_Party->m_PartyMemberType == 4 && !m_Party->canBeCalled()) ||
+                // FAKE: branch weight (docs/FAKES.md): main leaves this canBeCalled out of line (a cold call
+                // site for the ThinLTO inliner); with equal weights it is just above the 2% cut.
+                (__builtin_expect_with_probability(m_Party->m_PartyMemberType == 4, 1, 0.3) &&
+                 !m_Party->canBeCalled()) ||
                 (std::string_view(m_Style->m_Name) != "MarioBarrelLift" && m_Party->m_PartyMemberType == 3 &&
                  !m_Party->canBeCalled()) ||
                 (m_Party->m_PartyMemberType == 5 && !m_Party->canBeCalled() &&
@@ -999,8 +1003,11 @@ bool Player::getHammerHeadPos(f32 frame, math::Vec3* pos) {
     f32 key = frame * 2.0f;
     s32 index = static_cast<s32>(key);
     f32 t = key - static_cast<f32>(static_cast<s32>(key));
+    f32 rest = 1.0f - t;
     s32 next = index < 12 ? index + 1 : 12;
-    math::Vec3 offset = math::Vec3(s_HammerHeadPos[index]._v) * (1.0f - t) + math::Vec3(s_HammerHeadPos[next]._v) * t;
+    math::Vec3 from(s_HammerHeadPos[index]._v);
+    math::Vec3 to(s_HammerHeadPos[next]._v);
+    math::Vec3 offset = from * rest + to * t;
     math::Vec3 scaled = math::Mtx43::MakeScale(m_Scale).Transform(offset);
     f32 angle = -nn::util::DegreeToRadian(m_Dir - 90.0f);
     math::Mtx43 rotation = math::Mtx43::Identity();
@@ -1128,16 +1135,6 @@ const u32 ENCOUNT_WAIT_STATES = (1u << STATE_STYLE_CHANGE) | (1u << STATE_KAITEN
                                 (1u << STATE_SLIT_MODE_END) | (1u << STATE_ROLL_MODE_START) |
                                 (1u << STATE_ROLL_MODE_END);
 
-
-// 0x7100522f20
-const char* Manager::DebugInfo::GetName() const {
-    return "";
-}
-
-// 0x7100522f2c
-const char* Manager::DebugInfo::GetGroup() const {
-    return "";
-}
 
 }  // namespace player
 }  // namespace fld
@@ -1619,16 +1616,17 @@ const u8 ENTRY_MODE_YOSHI = 4;
 
 // The kinds of collision the recover position is cast against.
 const u64 RECOVER_COLLISION_MASK = 0x0210b6e080110b1d;
-// The attribute bits and the kinds (less 0x18) of the floors the player is not put back on.
+// The attribute bits of the floors the player is not put back on.
 const u64 RECOVER_UNSAFE_ATTRIBUTES = 0x20011080a00080;
-const u64 RECOVER_UNSAFE_KINDS = 0x20000020011;
 
 // Whether `pos` is no place to put the player back: nothing under it within 1.2, too steep a
 // floor, an unsafe floor or a map object partners do not stand on. `ground` gets the floor's
 // position when it is a good place.
 // 0x7100523420
-static bool IsBadRecoverPos(const math::Vec3& pos, math::Vec3* ground) {
-    CollisionSegment segment(pos + math::Vec3(0.0f, 1.2f, 0.0f), pos + math::Vec3(0.0f, -1.2f, 0.0f));
+bool IsBadRecoverPos(const math::Vec3& pos, math::Vec3* ground) {
+    CollisionSegment segment;
+    segment.m_Start = pos + math::Vec3(0.0f, 1.2f, 0.0f);
+    segment.m_End = pos + math::Vec3(0.0f, -1.2f, 0.0f);
     CollisionResult result;
     {
         std::shared_ptr<collision::hit::CheckCTree> tree = g_CollisionScene->m_Scene->m_Tree;
@@ -1636,15 +1634,21 @@ static bool IsBadRecoverPos(const math::Vec3& pos, math::Vec3* ground) {
         reinterpret_cast<CollisionWorld*>(tree.get())->checkSegmentScene(
             segment, &result, reinterpret_cast<const u64*>(&filter), nullptr, RECOVER_COLLISION_MASK, 0);
     }
-    if (result.m_Object == nullptr || result.m_Hit.m_Normal.get_y() <= g_CollisionParam.m_FloorNormalY) {
+    if (result.m_Object == nullptr) {
+        return true;
+    }
+    f32 normalY = result.m_Hit.m_Normal.get_y();
+    if (g_CollisionParam.m_FloorNormalY >= normalY) {
         return true;
     }
     // The object hit is named by the name of the character it belongs to.
     mobj::Mobj* mobj = nullptr;
     {
         std::string name(static_cast<const char*>(result.m_Object));
-        for (chr::Chr& chr : chr::g_Manager->m_ChrList) {
-            if (std::strcmp(chr.m_Name, name.c_str()) == 0) {
+        auto& list = mobj::g_Manager->m_ChrList;
+        const char* key = name.c_str();
+        for (chr::Chr& chr : list) {
+            if (std::strcmp(chr.m_Name, key) == 0) {
                 mobj = chr::DynamicCast<mobj::Mobj>(&chr);
                 break;
             }
@@ -1653,9 +1657,17 @@ static bool IsBadRecoverPos(const math::Vec3& pos, math::Vec3* ground) {
     if (mobj != nullptr && mobj->m_Dispos != nullptr && mobj->m_Dispos->noPartyStand) {
         return true;
     }
-    u32 kind = static_cast<u8>(result.m_Hit.m_Word28) - 0x18u;
-    if ((kind <= 0x29 && ((RECOVER_UNSAFE_KINDS >> kind) & 1) != 0) ||
-        (result.m_Hit.m_Attribute & RECOVER_UNSAFE_ATTRIBUTES) != 0) {
+    // The floor types 0x18, 0x1c, 0x29 and 0x41 (not named).
+    switch (static_cast<u8>(result.m_Hit.m_Word28)) {
+    case 0x18:
+    case 0x1c:
+    case 0x29:
+    case 0x41:
+        return true;
+    default:
+        break;
+    }
+    if (result.m_Hit.m_Attribute & RECOVER_UNSAFE_ATTRIBUTES) {
         return true;
     }
     if (ground != nullptr) {
@@ -1937,7 +1949,9 @@ namespace fld {
 namespace player {
 
 // 0x7100531780
-bool Player::isFree() {
+// FAKE: weak (docs/FAKES.md): keeps function-attribute inference off it, so cases::Obj::checkPlayer
+// reads m_Flags again after the call as main does.
+__attribute__((weak)) bool Player::isFree() {
     StopWait* stop = m_StopWait.get();
     if (stop->isStop() || stop->request || m_InDamageEvent || isRunning(m_DamageEvent) ||
         isRunning(m_SystemCtrlEvent) || pouch::g_PouchData->hp <= 0) {
@@ -4573,16 +4587,23 @@ namespace fld {
 namespace player {
 
 // 0x710053a510
-gfx::lct::Locator* FindLocator(chr::Chr* chr, const char* name) {
-    gfx::lct::Manager* locators = chr->m_ModelLoads.m_Model->getCurrentObj()->m_Locators;
-    s32 bone = locators->findBoneIndex(name);
+// The locator `name` of a render object (main does not test it for null). Through this helper the
+// current object's null path stays, as in main (inline, clang folds getCurrentObj's empty test).
+template <class Obj>
+static gfx::lct::Locator* FindLocatorIn(Obj* obj, const char* name) {
+    s32 bone = obj->m_Locators->findBoneIndex(name);
     if (bone == -1) {
         return nullptr;
     }
+    gfx::lct::Manager* locators = obj->m_Locators;
     if (gfx::lct::Locator* locator = locators->findLocator(bone)) {
         return locator;
     }
     return locators->add(bone);
+}
+
+gfx::lct::Locator* FindLocator(chr::Chr* chr, const char* name) {
+    return FindLocatorIn(chr->m_ModelLoads.m_Model->getCurrentObj(), name);
 }
 
 }  // namespace player
@@ -4599,9 +4620,8 @@ void Player::playHammerHitEffect(const math::Mtx43& mtx, bool alt) {
     std::string model = chr::FindModelName(std::string(m_SystemCtrl->hammerHitModel));
     if (m_HammerSE) {
         math::Vec3 pos = mtx.get_axis_w();
-        snd::VoiceHandle voice = playMaterialSE(m_HammerSELabel, model.c_str(), m_SystemCtrl->hammerHitAttribute,
-                                                false, 1.0f, 0.0f);
-        PlayAttackFxSE(voice.isValid(), pos);
+        playMaterialSE(m_HammerSELabel, model.c_str(), m_SystemCtrl->hammerHitAttribute, false, 1.0f, 0.0f);
+        PlayAttackFxSE(this, pos);
     }
     if (!m_HammerEffect) {
         return;
@@ -4610,8 +4630,12 @@ void Player::playHammerHitEffect(const math::Mtx43& mtx, bool alt) {
     if (m_Pera->m_Type == chr::PERA_BACKGROUND) {
         label.append("_BG");
     }
-    math::Vec3 pos = mtx.get_axis_w();
-    const char* attr = fld::g_Manager->m_ColManager->findAttribute(pos);
+    const char* attr;
+    {
+        col::Manager* collision = fld::g_Manager->m_ColManager;
+        math::Vec3 pos = mtx.get_axis_w();
+        attr = collision->findAttribute(pos);
+    }
     playMaterialEffect(label.c_str(), model.c_str(), m_SystemCtrl->hammerHitAttribute, &mtx, attr, nullptr, false);
 }
 
@@ -4892,8 +4916,8 @@ static inline s32 CountEquippedBadge(const char* id) {
 }
 
 // 0x7100530cc4
-void PlayAttackFxSE(bool played, const math::Vec3& pos) {
-    (void)played;
+void PlayAttackFxSE(Player* player, const math::Vec3& pos) {
+    (void)player;
     std::vector<s32> sounds;
 #pragma clang loop unroll(full)
     for (s32 i = 0; i < 5; i++) {
@@ -4957,3 +4981,11 @@ namespace {
 }  // namespace player
 }  // namespace fld
 }  // namespace wld
+
+// FAKE: main keeps four copies of a vector-base destructor in this unit (0x71005216dc,
+// 0x71005233e4, 0x710053b2f0, 0x710053f6e0), each taken only as the destructor of PlaneMode's
+// s_Touched/s_TouchedPrev in a static registration record (0x7100f108b0..0x7100f10958) that our
+// toolchain does not emit. The explicit instantiations keep the destructors defined here.
+template class std::__vector_base<void*, std::allocator<void*> >;
+template class std::__vector_base<u32, std::allocator<u32> >;
+template class std::__vector_base<s32, std::allocator<s32> >;

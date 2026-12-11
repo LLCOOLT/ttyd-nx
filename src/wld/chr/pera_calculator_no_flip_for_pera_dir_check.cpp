@@ -588,10 +588,10 @@ static void ReplaceMapTexture(void* material, u32 index) {
     std::string base = mapName + "_" + chrName + "_" + mat->GetResource()->GetName();
     std::stringstream ss;
     for (u8 c : base) {
-        if (c >= 0x80) {
-            ss << std::hex << static_cast<s32>(c);
-        } else {
+        if ((c & 0x80) == 0) {
             ss << static_cast<char>(c);
+        } else {
+            ss << std::hex << static_cast<s32>(c);
         }
     }
     base = ss.str();
@@ -599,6 +599,7 @@ static void ReplaceMapTexture(void* material, u32 index) {
         gfx::g_Manager->m_TextureLibrary->findTexture(4, base, std::string("_MM"));
     if (foundMm.m_View != nullptr && foundMm.m_Slot.IsValid()) {
         nn::g3d::TextureRef texRef = {foundMm.m_View, foundMm.m_Slot};
+        reinterpret_cast<void (**)(nn::g3d::MaterialObj*, int)>(mat)[0x78 / sizeof(void*)] = nullptr;
         mat->SetTexture(index, texRef);
         reinterpret_cast<void (**)(nn::g3d::MaterialObj*, int)>(mat)[0x78 / sizeof(void*)] =
             reinterpret_cast<void (*)(nn::g3d::MaterialObj*, int)>(ReplaceMapTexture);
@@ -607,6 +608,7 @@ static void ReplaceMapTexture(void* material, u32 index) {
         gfx::g_Manager->m_TextureLibrary->findTexture(5, base, std::string("_DM"));
     if (foundDm.m_View != nullptr && foundDm.m_Slot.IsValid()) {
         nn::g3d::TextureRef texRefDm = {foundDm.m_View, foundDm.m_Slot};
+        reinterpret_cast<void (**)(nn::g3d::MaterialObj*, int)>(mat)[0x78 / sizeof(void*)] = nullptr;
         mat->SetTexture(index, texRefDm);
         reinterpret_cast<void (**)(nn::g3d::MaterialObj*, int)>(mat)[0x78 / sizeof(void*)] =
             reinterpret_cast<void (*)(nn::g3d::MaterialObj*, int)>(ReplaceMapTexture);
@@ -645,8 +647,9 @@ void MobjBase::setupModel(const char* name, const char* group, const char* model
     }
     std::strcpy(m_Name, name);
     (void)group;
+    chr::ModelCtrl* loads = &m_ModelLoads;
     const fld::data::ModelData* data = fld::data::FindModelMobj(modelId, isAobj);
-    m_ModelLoads.setup(reinterpret_cast<const chr::ModelData*>(data), true, nullptr, false, nullptr);
+    loads->setup(reinterpret_cast<const chr::ModelData*>(data), true, nullptr, false, nullptr);
     m_ModelLoads.m_Set->build(m_ModelLoads.m_Model.get(), m_Name, 0);
     m_UpdateEnabled = true;
 }

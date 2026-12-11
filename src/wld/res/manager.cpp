@@ -633,6 +633,16 @@ void Manager::releaseMapData() {
     m_ExtraElfs.clear();
 }
 
+// Loads the script of the NPC kind `id`, if it has one.
+static void LoadNpcScript(const char* id) {
+    const npc::NpcData* kind = data::FindNpcData(id);
+    if (kind != nullptr && kind->script != nullptr) {
+        char path[0x80];
+        sprintf(path, "contents:/script/wld/fld/npc/%s.bin", kind->script);
+        res::g_ResManager->load<res::ResScript>(path);
+    }
+}
+
 // Loads the field's scripts in the map's resource category (6): the common modules of the map,
 // the partners and the NPCs, the partners' hints (not for a scene's own map), each partner's
 // script, the map's own (fld_map_dummy.bin when it has none), the script of each NPC kind the
@@ -692,12 +702,7 @@ void Manager::loadScripts() {
                 if (record.notPlaced) {
                     break;
                 }
-                const npc::NpcData* kind = data::FindNpcData(record.npcId);
-                if (kind != nullptr && kind->script != nullptr) {
-                    char path[0x80];
-                    sprintf(path, "contents:/script/wld/fld/npc/%s.bin", kind->script);
-                    res::g_ResManager->load<res::ResScript>(path);
-                }
+                LoadNpcScript(record.npcId);
                 // The NPC kinds that bring another NPC with them, and that NPC.
                 std::unordered_map<std::string, std::string> companions = {
                     {"２Ｄ軍団ザコ研究員", "２Ｄ軍団ザコ研究員の瓶"},
@@ -715,12 +720,7 @@ void Manager::loadScripts() {
                 };
                 auto companion = companions.find(std::string(record.npcId));
                 if (companion != companions.end()) {
-                    const npc::NpcData* other = data::FindNpcData(companion->second.c_str());
-                    if (other != nullptr && other->script != nullptr) {
-                        char path[0x80];
-                        sprintf(path, "contents:/script/wld/fld/npc/%s.bin", other->script);
-                        res::g_ResManager->load<res::ResScript>(path);
-                    }
+                    LoadNpcScript(companion->second.c_str());
                 }
             }
         }
@@ -1658,7 +1658,7 @@ void Manager::disposMap() {
         pouch::PouchData* pouchData = pouch::g_PouchData;
         if (pouchData->side == 0) {
             if (pouchData->followingParty <= 0) {
-                s32 party = pouchData->exParty;
+                s32 party = pouchData->followerPartyId;
                 bool found = party > 0 && pouchData->party[party].joined && !pouchData->party[party].away;
                 if (!found) {
                     party = 1;
@@ -1666,7 +1666,7 @@ void Manager::disposMap() {
                 }
                 if (found && pouchData->followingParty == 0) {
                     pouchData->followingParty = party;
-                    pouchData->exParty = party;
+                    pouchData->followerPartyId = party;
                 }
             }
             m_PartyManager->entryPouchParty();
@@ -1959,7 +1959,8 @@ void Manager::clearNpcGroups() {
         log.clear();
         return;
     }
-    std::string group = "NPC_MapGroup_" + std::to_string(g_Manager->m_MapData->m_NpcGroup);
+    std::string group = "NPC_MapGroup_";
+    group += std::to_string(g_Manager->m_MapData->m_NpcGroup);
     pouch::g_Switch->clearGroup(group.c_str());
     std::string& clearLog = DeathGroupLog(pouch->deathInfo, 2);
     if (!clearLog.empty()) {
@@ -2072,10 +2073,8 @@ void Manager::recordMapChange() {
 // 0x71003f1d04
 void Manager::disposEffects(fs::ElfFile* elf) {
     const s32* count = static_cast<const s32*>(elf->getSymbol("wld::fld::data::disposEffect_num"));
-    if (count == nullptr || *count < 1) {
-        return;
-    }
-    for (s32 i = 0; i < *count; i++) {
+    s32 num = count != nullptr ? *count : 0;
+    for (s32 i = 0; i < num; i++) {
         const data::DisposEffect* entries =
             static_cast<const data::DisposEffect*>(elf->getSymbol("wld::fld::data::s_disposEffect"));
         if (entries == nullptr) {

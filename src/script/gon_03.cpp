@@ -91,7 +91,7 @@ static inline bool IsHammerImpact(wld::fld::player::Player* mario) {
 // waiting a random time to drop in.
 // 0x7100a32510
 void gon_03::initSenkaron() {
-    wld::fld::nannpc::MassNpc* pose = wld::fld::nannpc::GetMassWork().table;
+    wld::fld::nannpc::MassNpc* pose = wld::fld::nannpc::GetMassWork().table.get();
     g_Senkaron = static_cast<Senkaron*>(g_ScriptAllocator.Allocate(sizeof(Senkaron), 0x20));
     g_Karons = static_cast<Karon*>(g_ScriptAllocator.Allocate(1000 * sizeof(Karon), 0x20));
     for (s32 i = wld::fld::nannpc::GetMassWork().num - 1; i >= 0; i--, pose++) {
@@ -142,7 +142,7 @@ static inline void FlyOff(gon_03::Karon& karon, const wld::fld::nannpc::MassNpc&
 // 0x7100a32820
 void gon_03::updateSenkaron() {
     wld::fld::nannpc::MassWork& work = wld::fld::nannpc::GetMassWork();
-    wld::fld::nannpc::MassNpc* pose = work.table;
+    wld::fld::nannpc::MassNpc* pose = work.table.get();
     wld::fld::player::Player* mario = wld::fld::g_Manager->m_PlayerManager->find("mario");
     f32 width = mario->m_HitWidth;
     Senkaron* senkaron = g_Senkaron;

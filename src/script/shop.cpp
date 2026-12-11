@@ -14,6 +14,7 @@
 #include "shop/constants.h"
 #include "gfx/scene_obj.h"
 #include "shop/shop.h"
+#include "version.h"
 #include "wld/fld/item/manager.h"
 #include "wld/fld/mobj/manager.h"
 #include "wld/fld/mobj/mobj.h"
@@ -951,6 +952,13 @@ static void SetupShopPointWindow(ui::Layer* layer);
 // Opens (on the first call) and then holds the shop point window "Wdw_ShopPoint" until the
 // decide button, then closes it.
 // 0x710067f570
+#if TTYD_VERSION >= 101
+// Whether a channel's animation has ended, true when there is none.
+static inline bool IsAnimEnd(const gfx::ModelAnim* anim) {
+    return anim == nullptr || anim->isEnd();
+}
+#endif
+
 static void ShopList() {
     if (as::Context::running()->isFirstCall()) {
         ui::Layer* layer = ui::g_Manager->findBind("Wdw_ShopPoint");
@@ -985,11 +993,23 @@ static void ShopList() {
         snd::se::Play("", "SE_SYS_Window_ShopGift_Open", snd::Fade(0.0f), 0.0f, 1.0f);
     }
     // The window stays until the cancel button (bit 9 of the buttons pressed).
+#if TTYD_VERSION >= 101
+    // 1.0.1 also waits until the window is built and its opening animation has ended.
+    ui::Layer* window;
+    if ((pouch::g_PouchData->buttonTrigger & 0x200) == 0 ||
+        !(window = ui::g_Manager->findBind("Wdw_ShopPoint"))->isLoaded() || window->m_Parts.empty() ||
+        !IsAnimEnd(window->m_Model->m_Obj->m_AnimSet->getAnime(0))) {
+        as::Context::running()->wait();
+        return;
+    }
+    window->playAnim("Wdw_ShopPoint_Out", 0, false, false, false);
+#else
     if ((pouch::g_PouchData->buttonTrigger & 0x200) == 0) {
         as::Context::running()->wait();
         return;
     }
     ui::g_Manager->findBind("Wdw_ShopPoint")->playAnim("Wdw_ShopPoint_Out", 0, false, false, false);
+#endif
     snd::se::Play("", "SE_SYS_Window_ShopGift_Close", snd::Fade(0.0f), 0.0f, 1.0f);
     as::Context::current()->done();
 }
@@ -1023,18 +1043,36 @@ static void ItemLctMain() {
     }
 }
 
+// Opens or closes one of the HUD's counter windows, if it is in use (as src/ui/hud/win_item.cpp).
+static inline void OpenCounterEntry(s32 index) {
+    ui::hud::CounterEntry& entry = ui::hud::g_CounterEntries[index];
+    if (entry.flags & ui::hud::COUNTER_ENTRY_ACTIVE) {
+        entry.state = ui::hud::COUNTER_STATE_OPEN;
+        entry.timer = 0;
+        entry.param = 0;
+        entry.text.clear();
+    }
+}
+
+static inline void CloseCounterEntry(s32 index) {
+    ui::hud::CounterEntry& entry = ui::hud::g_CounterEntries[index];
+    if (entry.flags & ui::hud::COUNTER_ENTRY_ACTIVE) {
+        entry.state = ui::hud::COUNTER_STATE_CLOSE;
+        entry.timer = 0;
+    }
+}
+
 // The shop's process while its layout is open (the process "ShopMain").
 // 0x710067fb90
 static void ShopMain() {
     using namespace shop;
     wld::fld::player::Player* mario = wld::fld::g_Manager->m_PlayerManager->find("mario");
-    if (mario == nullptr || mario->m_Flags == nullptr) {
+    if (mario == nullptr || mario->m_HitObj == nullptr) {
         return;
     }
 
-    s32 prevCursor = g_ShopWork.m_Unknown144;
     s32 found = -1;
-    if (mario->isOnGround()) {
+    if (mario->m_StatusFlags & wld::chr::STATUS_GROUND) {
         math::Vec3 pos = mario->m_Position;
         for (s32 i = 0; i < g_ShopWork.m_GoodsCount; i++) {
             char boxName[0x20];
@@ -1046,36 +1084,54 @@ static void ShopMain() {
         }
     }
 
-    wld::fld::player::PlayerParam* param = wld::fld::g_Manager->m_PlayerManager->m_Param.get();
+    // No access while the player cannot take one: the shell's time runs, or Mario is stopped
+    // (the goods he stands at is then kept).
     bool noAccess = false;
-    if (!param->canAccess(0)) {
-        if (param->m_YAccessPosSet || (mario->m_StopWait->stopped && !mario->m_StopWait->restarting)) {
+    if (!wld::fld::g_Manager->m_PlayerManager->m_Param->canAccess(0)) {
+        if (wld::fld::g_Manager->m_PlayerManager->m_Param->m_ShellTime > 0.0f) {
             noAccess = true;
-        }
-        if (param->m_YAccessPosSet || (mario->m_StopWait->stopped && !mario->m_StopWait->restarting)) {
+        } else if (mario->m_StopWait->stopped && !mario->m_StopWait->restarting) {
+            noAccess = true;
+        } else {
             found = -1;
         }
     }
-
-    s32 nextCursor = param->m_BalloonAccess ? -1 : found;
-    if (nextCursor != -1 && (mario->m_StopWait->stopped && !mario->m_StopWait->restarting)) {
+    s32 nextCursor =
+        (g_ShopWork.m_Closing || wld::fld::g_Manager->m_PlayerManager->m_Param->m_Unk13c) ? -1 : found;
+    bool stopped = mario->m_StopWait->stopped && !mario->m_StopWait->restarting;
+    if (stopped) {
         noAccess = true;
     }
+    s32 prevCursor = g_ShopWork.m_Unknown144;
 
+    g_ShopWork.m_Flags |= 1;
     if (g_ShopWork.m_Flags & 2) {
         as::Context* ctx = g_ShopWork.m_SubEvt.get();
-        if (ctx != nullptr && ctx->m_State == 1) {
-            goto update_balloon;
-        }
-        g_ShopWork.m_Flags &= ~2u;
-        mario->m_StopWait->restart(mario, "Shop", false);
-        if (g_ShopWork.m_BuyItem == "ITEM_KEY_CONTACT_LENS" ||
-            g_ShopWork.m_BuyItem == "ITEM_KEY_LUIGI__BOOK1" ||
-            g_ShopWork.m_BuyItem == "ITEM_KEY_LUIGI__BOOK2" ||
-            g_ShopWork.m_BuyItem == "ITEM_KEY_LUIGI__BOOK3" ||
-            g_ShopWork.m_BuyItem == "ITEM_KEY_LUIGI__BOOK4" ||
-            g_ShopWork.m_BuyItem == "ITEM_KEY_LUIGI__BOOK5") {
-            g_ShopWork.m_GoodsFlags[g_ShopWork.m_CurrentGoods] |= GOODS_FLAG_GONE;
+        if (ctx == nullptr || ctx->m_State != 1) {
+            g_ShopWork.m_Flags &= ~2u;
+            mario->m_StopWait->restart(mario, "Shop", false);
+            // The key items are taken for good.
+            if (g_ShopWork.m_BuyItem == "ITEM_KEY_CONTACT_LENS") {
+                g_ShopWork.m_GoodsFlags[g_ShopWork.m_CurrentGoods] |= GOODS_FLAG_GONE;
+            }
+            if (g_ShopWork.m_BuyItem == "ITEM_KEY_LUIGI__BOOK1") {
+                g_ShopWork.m_GoodsFlags[g_ShopWork.m_CurrentGoods] |= GOODS_FLAG_GONE;
+            }
+            if (g_ShopWork.m_BuyItem == "ITEM_KEY_LUIGI__BOOK2") {
+                g_ShopWork.m_GoodsFlags[g_ShopWork.m_CurrentGoods] |= GOODS_FLAG_GONE;
+            }
+            if (g_ShopWork.m_BuyItem == "ITEM_KEY_LUIGI__BOOK3") {
+                g_ShopWork.m_GoodsFlags[g_ShopWork.m_CurrentGoods] |= GOODS_FLAG_GONE;
+            }
+            if (g_ShopWork.m_BuyItem == "ITEM_KEY_LUIGI__BOOK4") {
+                g_ShopWork.m_GoodsFlags[g_ShopWork.m_CurrentGoods] |= GOODS_FLAG_GONE;
+            }
+            if (g_ShopWork.m_BuyItem == "ITEM_KEY_LUIGI__BOOK5") {
+                g_ShopWork.m_GoodsFlags[g_ShopWork.m_CurrentGoods] |= GOODS_FLAG_GONE;
+            }
+            if (g_ShopWork.m_GoodsFlags[g_ShopWork.m_CurrentGoods] & GOODS_FLAG_GONE) {
+                ui::g_Manager->m_Explain->out(1);
+            }
         }
     } else {
         u32 trig = pouch::g_PouchData->buttonTrigger;
@@ -1083,146 +1139,115 @@ static void ShopMain() {
             !(g_ShopWork.m_GoodsFlags[nextCursor] & GOODS_FLAG_GONE)) {
             g_ShopWork.m_Unknown144 = nextCursor;
             g_ShopWork.m_CurrentGoods = nextCursor;
-            if (trig & 0x100u) {
-                mario->m_StopWait->requestStop(mario, "Shop", as::ContextHandle(), true, false, 0, true, false, false,
-                                               false);
-                const char* scriptName = g_ShopWork.m_Mri07 ? "mri_07" : "evt_shop";
-                const char* funcName = g_ShopWork.m_Mri07 ? "void mri_07::custom_shop::buy_evt()" : "void shop::buy_evt()";
-                as::ScriptHandle script = as::g_Manager->findScript(scriptName);
-                g_ShopWork.m_SubEvt = as::g_Manager->createNamedContext("shop_buy", script, funcName, 0, 0x8000, 2);
-                g_ShopWork.m_Flags |= 2u;
-                g_ShopWork.m_Unknown144 = nextCursor;
-                g_ShopWork.m_BuyItem = "ITEM_NULL";
-            }
-        } else if (!noAccess && nextCursor == -2) {
+        } else if (!noAccess && nextCursor == 0 && (g_ShopWork.m_GoodsFlags[0] & GOODS_FLAG_SOLD_OUT)) {
             g_ShopWork.m_Unknown144 = -2;
-            if (trig & 0x100u) {
-                mario->m_StopWait->requestStop(mario, "Shop", as::ContextHandle(), true, false, 0, true, false, false,
-                                               false);
-                as::ScriptHandle script = as::g_Manager->findScript("gor_01");
-                g_ShopWork.m_SubEvt =
-                    as::g_Manager->createNamedContext("shop_buy", script, "void gor_01::evt_PopSoldout()", 0, 0x8000, 2);
-                g_ShopWork.m_Flags |= 2u;
-                g_ShopWork.m_Unknown144 = -2;
-                g_ShopWork.m_BuyItem = "ITEM_NULL";
-            }
         } else {
             g_ShopWork.m_Unknown144 = -1;
         }
+        if (g_ShopWork.m_Unknown144 != -1 && !stopped && (trig & 0x100u)) {
+            mario->m_StopWait->requestStop(mario, "Shop", as::ContextHandle(), true, true, 0, true, true, false, true);
+            if (g_ShopWork.m_Unknown144 >= 0) {
+                as::ScriptHandle script = as::g_Manager->findScript(g_ShopWork.m_Mri07 ? "mri_07" : "evt_shop");
+                g_ShopWork.m_SubEvt = as::g_Manager->createNamedContext(
+                    "shop_buy", script,
+                    g_ShopWork.m_Mri07 ? "void mri_07::custom_shop::buy_evt()" : "void shop::buy_evt()", 0, 0x8000,
+                    2);
+            } else if (g_ShopWork.m_Unknown144 == -2) {
+                as::ScriptHandle script = as::g_Manager->findScript("gor_01");
+                g_ShopWork.m_SubEvt =
+                    as::g_Manager->createNamedContext("shop_buy", script, "void gor_01::evt_PopSoldout()", 0, 0x8000, 2);
+            }
+            g_ShopWork.m_Unknown144 = -1;
+            g_ShopWork.m_Flags |= 2u;
+            g_ShopWork.m_BuyItem = "ITEM_NULL";
+        }
     }
 
-update_balloon:
+    // The balloon over the goods Mario stands at.
     s32 cur = g_ShopWork.m_Unknown144;
     if (prevCursor != cur) {
         if (cur >= 0) {
+            math::Vec3 pos = math::Vec3Static::Zero();
             char name[0x20];
             std::sprintf(name, "shp%d", cur);
             wld::fld::item::ItemHandle item = wld::fld::item::GetHandle(name, wld::fld::item::ItemHandle());
-            math::Vec3 pos = math::Vec3(0.0f, 0.0f, 0.0f);
             if (wld::fld::item::Item* p = item.get()) {
                 pos = p->m_Position;
             }
             pos.set_y(pos.get_y() + 3.6f);
-            ui::hud::Balloon* balloon = ui::g_Manager->m_Balloon;
             math::Vec3 zero0 = math::Vec3(0.0f, 0.0f, 0.0f);
             math::Vec3 zero1 = math::Vec3(0.0f, 0.0f, 0.0f);
-            balloon->open("Balloon_A", "ActionBalloon_buy", &zero0, &zero1);
-            balloon->m_Pos1 = pos;
+            ui::g_Manager->m_Balloon->open("Balloon_A", "ActionBalloon_buy", &zero0, &zero1);
+            ui::hud::Balloon* balloon = ui::g_Manager->m_Balloon;
             balloon->m_Flag90 = true;
+            balloon->m_Pos1 = pos;
             snd::se::Play("", "SE_SYS_Shop_Info_Cursor", snd::Fade(0.0f), 0.0f, 1.0f, 0, 0x10001, 0);
         } else if (cur == -2) {
-            static math::Vec3 s_ZeroPos = math::Vec3Static::Zero();
+            math::Vec3 pos = math::Vec3Static::Zero();
             char name[0x20];
             std::sprintf(name, "shp%d", 0);
             wld::fld::item::ItemHandle item = wld::fld::item::GetHandle(name, wld::fld::item::ItemHandle());
-            math::Vec3 pos = s_ZeroPos;
             if (wld::fld::item::Item* p = item.get()) {
                 pos = p->m_Position;
             }
             pos.set_y(pos.get_y() + 3.6f);
-            ui::hud::Balloon* balloon = ui::g_Manager->m_Balloon;
             math::Vec3 zero0 = math::Vec3(0.0f, 0.0f, 0.0f);
             math::Vec3 zero1 = math::Vec3(0.0f, 0.0f, 0.0f);
-            balloon->open("Balloon_A", "ActionBalloon_access", &zero0, &zero1);
-            balloon->m_Pos1 = pos;
+            ui::g_Manager->m_Balloon->open("Balloon_A", "ActionBalloon_access", &zero0, &zero1);
+            ui::hud::Balloon* balloon = ui::g_Manager->m_Balloon;
             balloon->m_Flag90 = true;
-        } else {
-            if (!param->m_BalloonAccess) {
-                ui::g_Manager->m_Balloon->close();
-            }
+            balloon->m_Pos1 = pos;
+        } else if (!wld::fld::g_Manager->m_PlayerManager->m_Param->m_Unk13c) {
+            ui::g_Manager->m_Balloon->close();
         }
+    }
 
-        if (prevCursor < 0 && cur >= 0) {
-            ui::hud::CounterEntry& win1 = ui::hud::g_CounterEntries[g_ShopWork.m_Windows[1]];
-            win1.param0 = nullptr;
-            if (!(win1.flags & ui::hud::COUNTER_ENTRY_ACTIVE)) {
-                win1.flags = 0;
-            } else {
-                win1.text.clear();
-            }
-            if (ui::Layer* layer = ui::g_Manager->findBind("Shop_Normal")) {
-                layer->show();
-                layer->playAnim("Shop_Normal_Name_In", 0, false, false, false);
-                snd::se::Play("", "SE_SYS_Shop_Info_In", snd::Fade(0.0f), 0.0f, 1.0f, 0, 0x10001, 0);
-            }
-            ui::g_Manager->m_Explain->m_Layer.playAnim("Wdw_Explain_In", 2, false, false, false);
-        } else if (prevCursor >= 0 && cur < 0) {
-            if (ui::Layer* layer = ui::g_Manager->findBind("Shop_Normal")) {
-                layer->playAnim("Shop_Normal_Name_Out", 0, false, false, false);
-                if (!(g_ShopWork.m_Flags & 2)) {
-                    layer->queueAnim("Shop_Normal_Name_Hide", 0);
-                }
+    // The name window and the explanation come in with a goods and go out without one.
+    if (prevCursor < 0 && g_ShopWork.m_Unknown144 >= 0) {
+        ui::hud::CounterEntry& list = ui::hud::g_CounterEntries[g_ShopWork.m_Windows[1]];
+        list.param = 0;
+        list.text.clear();
+        if (ui::Layer* layer = ui::g_Manager->findBind("Shop_Normal")) {
+            layer->m_AnimQueue.clear();
+            layer->show();
+            layer->playAnim("Shop_Normal_Name_In", 0, false, false, false);
+            snd::se::Play("", "SE_SYS_Shop_Info_In", snd::Fade(0.0f), 0.0f, 1.0f, 0, 0x10001, 0);
+        }
+        ui::hud::Explain* explain = ui::g_Manager->m_Explain;
+        explain->m_InRequested = true;
+        explain->m_Layer.playAnim("Wdw_Explain_In", 2, false, false, false);
+        explain->m_Ending = false;
+        explain->m_Shown = true;
+        OpenCounterEntry(g_ShopWork.m_Windows[0]);
+        OpenCounterEntry(g_ShopWork.m_Windows[1]);
+    } else if (prevCursor >= 0 && g_ShopWork.m_Unknown144 < 0) {
+        if (ui::Layer* layer = ui::g_Manager->findBind("Shop_Normal")) {
+            layer->playAnim("Shop_Normal_Name_Out", 0, false, false, false);
+            if (!(g_ShopWork.m_Flags & 2)) {
+                layer->queueAnim("Shop_Normal_Name_Hide", 0);
             }
             if (!(g_ShopWork.m_Flags & 2)) {
                 snd::se::Play("", "SE_SYS_Shop_Info_Out", snd::Fade(0.0f), 0.0f, 1.0f, 0, 0x10001, 0);
-                ui::g_Manager->m_Explain->out(0);
-            }
-            ui::hud::CounterEntry& win0 = ui::hud::g_CounterEntries[g_ShopWork.m_Windows[0]];
-            if (win0.flags & ui::hud::COUNTER_ENTRY_ACTIVE) {
-                win0.state = 2;
-                win0.timer = 0;
-            }
-            ui::hud::CounterEntry& win1 = ui::hud::g_CounterEntries[g_ShopWork.m_Windows[1]];
-            if (win1.flags & ui::hud::COUNTER_ENTRY_ACTIVE) {
-                win1.state = 2;
-                win1.timer = 0;
-            }
-        } else if (cur >= 0) {
-            ui::hud::CounterEntry& win0 = ui::hud::g_CounterEntries[g_ShopWork.m_Windows[0]];
-            if (win0.flags & ui::hud::COUNTER_ENTRY_ACTIVE) {
-                win0.state = 1;
-                win0.timer = 0;
-                win0.param0 = nullptr;
-                if (!(win0.flags & ui::hud::COUNTER_ENTRY_ACTIVE)) {
-                    win0.flags = 0;
-                } else {
-                    win0.text.clear();
-                }
-            }
-            ui::hud::CounterEntry& win1 = ui::hud::g_CounterEntries[g_ShopWork.m_Windows[1]];
-            if (win1.flags & ui::hud::COUNTER_ENTRY_ACTIVE) {
-                win1.state = 1;
-                win1.timer = 0;
-                win1.param0 = nullptr;
-                if (!(win1.flags & ui::hud::COUNTER_ENTRY_ACTIVE)) {
-                    win1.flags = 0;
-                } else {
-                    win1.text.clear();
-                }
             }
         }
+        if (!(g_ShopWork.m_Flags & 2)) {
+            ui::g_Manager->m_Explain->out(0);
+        }
+        CloseCounterEntry(g_ShopWork.m_Windows[0]);
+        CloseCounterEntry(g_ShopWork.m_Windows[1]);
     }
 
-    if (cur == -1 || noAccess) {
+    if (nextCursor == -1 && !noAccess) {
         ui::g_Manager->m_Explain->out(0);
     }
-    for (s32 i = 0; i < g_ShopWork.m_GoodsCount; i++) {
+    // The goods taken stay hidden.
+    for (s64 i = 0; i < g_ShopWork.m_GoodsCount; i++) {
         char name[0x20];
-        std::sprintf(name, "shp%d", i);
-        if (wld::fld::item::Item* p = wld::fld::item::GetHandle(name, wld::fld::item::ItemHandle()).get()) {
-            if (p->isVisible() && (g_ShopWork.m_GoodsFlags[i] & GOODS_FLAG_GONE)) {
-                p->hide();
-            }
+        std::sprintf(name, "shp%d", static_cast<s32>(i));
+        wld::fld::item::ItemHandle item = wld::fld::item::GetHandle(name, wld::fld::item::ItemHandle());
+        wld::fld::item::Item* p = item.get();
+        if (p != nullptr && p->isVisible() && (g_ShopWork.m_GoodsFlags[i] & GOODS_FLAG_GONE)) {
+            p->hide();
         }
     }
     name_disp_all();

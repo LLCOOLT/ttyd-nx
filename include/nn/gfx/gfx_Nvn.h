@@ -240,7 +240,7 @@ inline void nvnCommandBufferCopyTextureToTexture(NVNcommandBuffer* commandBuffer
                                               dstRegion, flags);
 }
 
-// NVN samplers and their builder (64 bytes each in this NVN version: gfx::models::SamplerEntry
+// NVN samplers and their builder (64 bytes each in this NVN version: gfx::ExtraSampler
 // allocates a sampler of 0x40 bytes and builds it in 0x40 bytes of stack). It copies a material's
 // sampler with its own anisotropy.
 struct NVNsampler {

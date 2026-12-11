@@ -12,6 +12,8 @@
 #include "gfx/cam/viewproj.h"
 #include "gfx/scene_obj.h"
 #include "wld/chr/chr.h"
+#include "wld/fld/manager.h"
+#include "wld/fld/party/active.h"
 #include "wld/fld/party/manager.h"
 #include "wld/fld/party/party.h"
 #include "wld/fld/party/state.h"
@@ -66,6 +68,11 @@ std::list<Party*> Manager::getActivePartyList() {
         }
     }
     return list;
+}
+
+Party* GetFirstActiveParty() {
+    std::list<Party*> list = fld::g_Manager->m_PartyManager->getActivePartyList();
+    return list.begin() == list.end() ? nullptr : list.front();
 }
 
 // Whether the wind partner is currently blowing wind.
@@ -235,6 +242,7 @@ void Manager::addParty(Party* party, bool last) {
     for (Party* p : m_PartyList) {
         (void)p;
     }
+    player::Player* mario = player::g_Manager->find("mario");
     if (!last) {
         // The new partner is the one following Mario.
         FollowMario(party);
@@ -242,7 +250,7 @@ void Manager::addParty(Party* party, bool last) {
         m_Following = party;
         return;
     }
-    Party* first = player::g_Manager->find("mario")->m_Party;
+    Party* first = mario->m_Party;
     if (first == nullptr) {
         FollowMario(party);
     } else {

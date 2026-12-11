@@ -93,6 +93,10 @@ public:
         m_Ptr = nullptr;
     }
 
+    // The held object's type (typeid(void) when empty). FAKE: invented out-of-line helper
+    // (src/wld/fld/cases/obj.cpp, docs/FAKES.md): the callers see it only at link time.
+    const std::type_info& type() const;
+
     // The object, which is a T. The release build keeps the type() call of the check.
     template <class T>
     T* get() {

@@ -56,6 +56,12 @@ public:
     // 0x71006a372c; names invented).
     void openMenu(s32 page);
     void openItemMenu(const as::string& item);
+    // The party, item, badge and journal pages from the field's shortcuts (0x71006a3514,
+    // 0x71006a3674, 0x71006a37f0, 0x71006a3998; `this` is not read, names invented).
+    void openPartyMenu();
+    void openItemMenu();
+    void openBadgeMenu();
+    void openJournalMenu();
     // Binds texture `texture` of the HUD's icon archive (m_Files[0]) to the samplers called
     // `sampler` of every material of `model` (0x71006a2740; not decompiled yet, name invented).
     void setIconTexture(void* model, const char* sampler, const char* texture);

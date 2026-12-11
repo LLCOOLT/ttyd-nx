@@ -12,6 +12,7 @@
 #include "pouch/switch.h"
 #include "script/game.h"
 #include "ui/hud/monosiri.h"
+#include "version.h"
 #include "wld/btl/battle.h"
 #include "wld/btl/data/unit_data.h"
 #include "wld/btl/ui/ui.h"
@@ -97,13 +98,20 @@ inline void SetCharmDisp(const StatusIconDef* def, StatusIconDisp* disp, const c
     disp->m_RotateOffset = math::Vec3(0.0f, 0.0f, 0.0f);
 }
 
+// The hammer level as an unsigned byte, like getBootsLv: main converts the byte phi once after the
+// three tests; the header's s32 always_inline getHammerLv folds the conversion into each path.
+static u8 GetHammerLv(pouch::PouchData* pouch) {
+    pouch->getHammerLv();
+    return pouch->hammerLv;
+}
+
 // Fills in `disp` for Mario's disabled jump (`boots`) or hammer: the turns left and the icon of the
 // equipment's level.
 inline void SetEquipDisableDisp(const StatusIconDef* def, StatusIconDisp* disp, bool boots) {
     disp->m_Type = def->m_Type;
     disp->m_Turn = boots ? g_BattleWork->m_MarioJumpDisableTurn : g_BattleWork->m_MarioHammerDisableTurn;
     disp->m_Frame =
-        def->m_Frame + (boots ? pouch::g_PouchData->getBootsLv() : pouch::g_PouchData->getHammerLv()) - 1.0f;
+        def->m_Frame + (boots ? pouch::g_PouchData->getBootsLv() : GetHammerLv(pouch::g_PouchData)) - 1.0f;
     disp->m_Scale = math::Vec3(1.0f, 1.0f, 1.0f);
     disp->m_Translate = math::Vec3(0.0f, 0.0f, 0.0f);
     disp->m_Rotate = math::Vec3(0.0f, 0.0f, 0.0f);
@@ -181,29 +189,30 @@ static bool CheckRegenerationIcon(BTLUNIT* unit, const StatusIconDef* def, Statu
     s32 type = def->m_Type;
     s32* frame;
     f32 r0, r1, g0, g1, b0, b1;
-    if (type == wld::btl::STATUS_REGENERATION_FP) {
-        frame = &unit->m_StatusIconWork->m_RegenerationFpFrame;
-        r0 = 61.0f;
-        r1 = 97.0f;
-        g0 = 209.0f;
-        g1 = 233.0f;
-        b0 = 9.0f;
-        b1 = 231.0f;
-    } else if (type == wld::btl::STATUS_REGENERATION_HP) {
-        frame = &unit->m_StatusIconWork->m_RegenerationHpFrame;
+    wld::btl::ui::StatusIconWork* work = unit->m_StatusIconWork;
+    switch (type) {
+    case wld::btl::STATUS_REGENERATION_HP:
+        frame = &work->m_RegenerationHpFrame;
         r0 = 237.0f;
         r1 = 255.0f;
         g0 = 20.0f;
         g1 = 234.0f;
         b0 = 91.0f;
         b1 = 5.0f;
-    } else {
+        break;
+    case wld::btl::STATUS_REGENERATION_FP:
+        frame = &work->m_RegenerationFpFrame;
+        r0 = 61.0f;
+        r1 = 97.0f;
+        g0 = 209.0f;
+        g1 = 233.0f;
+        b0 = 9.0f;
+        b1 = 231.0f;
+        break;
+    default:
         return false;
     }
-    s32 turn;
-    s32 power;
-    unit->getStatus(type, &turn, &power);
-    if (turn == 0) {
+    if (!HasStatus(unit, type)) {
         *frame = 0;
         return false;
     }
@@ -347,17 +356,30 @@ inline void DrawTilt(StatusIconDisp* disp) {
 
 }  // namespace
 
+namespace {
+
+// `v` assigned to a new vector (Vec3::operator=: one vector load, the fourth lane cleared).
+inline math::Vec3 CopyLanes(const math::Vec3& v) {
+    math::Vec3 r;
+    r = v;
+    return r;
+}
+
+}  // namespace
+
 // 0x710078cfdc
 __attribute__((noinline)) StatusIconDisp::StatusIconDisp()
-    : m_Type(0), m_Turn(0), m_PrevTurn(0), m_Power(0), m_Frame(0.0f), m_Scale(math::Vec3::Zero()),
-      m_Translate(math::Vec3::Zero()), m_Rotate(math::Vec3::Zero()), m_RotateOffset(math::Vec3::Zero()),
+    : m_Type(0), m_Turn(0), m_PrevTurn(0), m_Power(0), m_Frame(0.0f), m_Scale(CopyLanes(math::Vec3::Zero())),
+      m_Translate(CopyLanes(math::Vec3::Zero())), m_Rotate(CopyLanes(math::Vec3::Zero())),
+      m_RotateOffset(CopyLanes(math::Vec3::Zero())),
       m_Color(0), m_Flags(0), m_BalloonOffset(0.0f, 0.0f, 0.0f), m_BalloonScale(1.0f, 1.0f, 1.0f),
       m_Unit(nullptr), m_Index(-1), m_PrevIndex(-1), m_Tilt(0.0f), m_Balloon(-1), m_Serial(0),
       m_TurnBounce(0.0f) {}
 
 // 0x710078c004
 StatusIconWork::StatusIconWork()
-    : m_Position(math::Vec3::Zero()), m_Offset(math::Vec3::Zero()), m_Flags(0), m_GuruguruAngle(0.0f),
+    : m_Position(CopyLanes(math::Vec3::Zero())), m_Offset(CopyLanes(math::Vec3::Zero())), m_Flags(0),
+      m_GuruguruAngle(0.0f), pad_31b4(),  // main clears the four bytes after the angle too
       m_RegenerationHpFrame(0), m_RegenerationFpFrame(0), m_NoIcons(false) {}
 
 // Makes the balloons.
@@ -784,6 +806,10 @@ void UIStatusIcon::release() {
     UIBase::release();
     for (s32 i = 0; i < STATUS_ICON_BALLOON_MAX; i++) {
         m_Balloons[i].m_Layer = nullptr;
+#if TTYD_VERSION >= 101
+        // 1.0.1 also frees the balloon's unit.
+        m_Balloons[i].m_Unit = nullptr;
+#endif
     }
 }
 

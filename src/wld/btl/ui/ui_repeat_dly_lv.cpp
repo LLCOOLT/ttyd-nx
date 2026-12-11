@@ -500,7 +500,7 @@ void UIRepeatDlyLv::draw() {
             m_Gauge->show();
             m_PrevGaugeValue = gauge;
             if ((ac->m_Result | 2) == 2) {
-                m_Check->draw();
+                m_Check->isShow();  // main makes this call and drops the result (vtable slot 13)
             }
         }
     }

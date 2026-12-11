@@ -1382,19 +1382,17 @@ ModelMaterial::ModelMaterial(const CreateArg& arg)
             } else if (std::strcmp(blend, "blend") == 0) {
                 m_DefaultDrawType = BLEND_TRANSLUCENT;
             } else {
-                u32 type;
                 if (std::strcmp(blend, "trans") == 0) {
-                    type = BLEND_TRANSLUCENT;
+                    m_DefaultDrawType = BLEND_TRANSLUCENT;
                 } else if (std::strcmp(blend, "mul") == 0) {
-                    type = BLEND_MUL;
+                    m_DefaultDrawType = BLEND_MUL;
                 } else if (std::strcmp(blend, "addmul") == 0) {
-                    type = BLEND_ADD_MUL;
+                    m_DefaultDrawType = BLEND_ADD_MUL;
                 } else if (std::strcmp(blend, "g_trans") == 0) {
-                    type = BLEND_G_TRANS;
+                    m_DefaultDrawType = BLEND_G_TRANS;
                 } else {
-                    type = BLEND_OTHER;
+                    m_DefaultDrawType = BLEND_OTHER;
                 }
-                m_DefaultDrawType = type;
                 m_WritesDepth = false;
             }
         }
@@ -1405,9 +1403,16 @@ ModelMaterial::ModelMaterial(const CreateArg& arg)
         if (info->GetArrayLength() == 0) {
             m_CullMode = CULL_BACK;
         } else if (info->GetType() == nn::g3d::ResRenderInfo::Type_Int) {
-            u32 value = info->GetInt()[0];
-            if (value < 3) {
-                m_CullMode = CULL_BACK - value;
+            switch (info->GetInt()[0]) {
+            case 0:
+                m_CullMode = CULL_BACK;
+                break;
+            case 1:
+                m_CullMode = CULL_BACK - 1;
+                break;
+            case 2:
+                m_CullMode = CULL_BACK - 2;
+                break;
             }
         } else if (info->GetType() == nn::g3d::ResRenderInfo::Type_String) {
             char cull = info->GetString(0)[0];
@@ -1576,8 +1581,11 @@ ModelMaterial::ModelMaterial(const CreateArg& arg)
             m_PostProcessType = POST_PROCESS_DEFAULT;
         }
     }
+    m_Extra.m_IsVariation = false;
     option = m_ShaderAssign->FindShaderOption("metal_mask");
-    m_Extra.m_IsVariation = option != nullptr && *option == '1';
+    if (option != nullptr) {
+        m_Extra.m_IsVariation = *option == '1';
+    }
     m_SettingSlot = g_Manager->m_Renderer->m_ExtraMaterials->add(m_Extra);
 
     // The render path, by the shader archive (and the shading model for chara and ext).
@@ -1789,15 +1797,15 @@ void DefaultObj::setTextureFile(s32 slot, nn::gfx::ResTextureFile* file) {
     s32 materialCount = m_G3dModel.GetMaterialCount();
     for (s32 i = 0; i < materialCount; i++) {
         nn::g3d::MaterialObj* material = m_G3dModel.GetMaterial(i);
-        const nn::g3d::ResMaterial* res = material->GetResource();
-        s32 textureCount = res->GetTextureCount();
+        s32 textureCount = material->GetResource()->GetTextureCount();
         for (s32 j = 0; j < textureCount; j++) {
-            s32 index = m_TextureFiles[slot]->GetTextureDic()->FindIndex(res->GetTextureName(j));
+            const char* name = material->GetResource()->GetTextureName(j);
+            s32 index = m_TextureFiles[slot]->GetTextureDic()->FindIndex(name);
             if (index != -1) {
                 nn::gfx::ResTexture* texture = m_TextureFiles[slot]->GetResTexture(index);
                 nn::g3d::TextureRef ref;
-                ref.pTextureView = texture->GetTextureView();
                 ref.descriptorSlot = texture->GetUserDescriptorSlot();
+                ref.pTextureView = texture->GetTextureView();
                 material->SetTexture(j, ref);
             }
         }
@@ -2046,7 +2054,7 @@ void DefaultObj::bindTextures(CommandBuffer& buffer, CollectType type, s32 shape
         const auto& extraMap = m_ExtraSamplers[materialIndex];
         auto found = extraMap.find(samplerIndex);
         if (found != extraMap.end()) {
-            const SamplerEntry* entry = found->second.get();
+            const ExtraSampler* entry = found->second.get();
             samplerSlot.ToData()->value = static_cast<u64>(entry->m_Slots[entry->m_LevelSlots[entry->m_DefaultIndex]]);
         }
         if (samplerSlot.IsValid()) {
@@ -2886,21 +2894,24 @@ DefaultObj::~DefaultObj() {
     // The scene lights of the model's lights go back to the light group: the point light while it
     // lives, else the spot light.
     for (ModelLight& light : m_Lights) {
+        bool alive = static_cast<bool>(light.m_PointLight.m_Data.lock());
+        SceneObj* owner = m_Scene;
         const LightBase* scene = &light.m_SpotLight;
-        if (std::shared_ptr<LightInfo> data = light.m_PointLight.m_Data.lock()) {
+        if (alive) {
             scene = &light.m_PointLight;
         }
-        if (LightGroup* group = m_Scene->m_LightGroup) {
+        if (LightGroup* group = owner->m_LightGroup) {
             group->destroyLight(*scene);
         }
     }
-    for (std::unique_ptr<ShapeDraw>& draw : m_ShapeDraws) {
+    for (std::unique_ptr<ShapeDraw>& entry : m_ShapeDraws) {
+        ShapeDraw* draw = entry.get();
         if (draw->m_CountsSamples) {
             draw->m_VisibleSamples.finalize();
             draw->m_HiddenSamples.finalize();
             draw->m_CountsSamples = false;
         }
-        draw->m_ParamBuffer.finalize();
+        entry->m_ParamBuffer.finalize();
     }
     m_ShapeDraws.clear();
     m_Locators.reset();
@@ -3264,7 +3275,7 @@ void DefaultObj::_createStencilShadows() {
 void DefaultObj::_createExtraSamplers() {
     // The materials' extra samplers ("ExtraSampler": "key=value" options, each ended by ';'; a
     // first "enable=0" turns them off). Each sampler of the material's shading model named by an
-    // option gets a SamplerEntry of the material's sampler of that name, the option's value its
+    // option gets an ExtraSampler of the material's sampler of that name, the option's value its
     // index.
     std::string separator(";");
     std::string key;
@@ -3276,7 +3287,7 @@ void DefaultObj::_createExtraSamplers() {
     m_ExtraSamplers.reserve(materialCount);
     for (s32 i = 0; i < materialCount; i++) {
         const nn::g3d::ResMaterial* material = resModel()->GetMaterial(i);
-        std::unordered_map<s32, std::shared_ptr<SamplerEntry>> samplers;
+        std::unordered_map<s32, std::shared_ptr<ExtraSampler>> samplers;
         key.clear();
         enableKey.clear();
         text = "";
@@ -3324,10 +3335,13 @@ void DefaultObj::_createExtraSamplers() {
                         continue;
                     }
                     std::string_view label = ExtraSamplerLabel(name);
-                    SamplerEntry* entry = new SamplerEntry(label.data(), label.size(), m_Manager,
+                    ExtraSampler* entry = new ExtraSampler(label.data(), label.size(), m_Manager,
                                                            &material->GetSamplerArray()[index], it->second, name,
                                                            strlen(name));
-                    samplers[sampler].reset(entry);
+                    // main's libc++ gives a shared_ptr made from a raw pointer a default_delete
+                    // (__shared_ptr_pointer<ExtraSampler*, default_delete<ExtraSampler>>, RTTI); this
+                    // libc++ uses __shared_ptr_default_delete, so the deleter is named.
+                    samplers[sampler].reset(entry, std::default_delete<ExtraSampler>());
                 }
             }
         }

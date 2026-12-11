@@ -15,6 +15,7 @@
 #include "nn/util/util_Color.h"
 #include "sys/system.h"
 #include "wld/fld/player/state.h"
+#include "wld/fld/player/plane_mode_statics.h"
 
 namespace wld {
 namespace chr {
@@ -80,8 +81,9 @@ bool SyncBones::Bone::setMatrix(const math::Mtx43* mtx, bool force) {
         RowDiffers(m_Matrix.get_axis_w(), next.get_axis_w())) {
         static const math::Mtx43 s_Zero(nn::util::MatrixRowMajor4x3f::ConstantZero);
         if (!(next == s_Zero)) {
+            math::Mtx43 set = *mtx;
             m_Fixed = true;
-            m_Matrix = next;
+            m_Matrix = set;
             return true;
         }
     }
@@ -114,6 +116,21 @@ static inline const char* GetBoneName(gfx::ModelObj* model, s32 index) {
     return dic != nullptr ? dic->GetKeyString(index) : nullptr;
 }
 
+// The bone of `model` named with the sync index of `mesh`, or -1. External: main inlines it only
+// at the link, after the body's own GetSyncIndex (the three index slots' order).
+s32 FindSyncBone(gfx::ModelObj* model, CMeshWiiU* mesh) {
+    s32 syncIdx = GetSyncIndex(mesh->GetName());
+    if (syncIdx != -1) {
+        s32 boneCount = static_cast<nn::g3d::ModelObj*>(model->getG3dModel())->GetSkeleton()->GetBoneCount();
+        for (s32 j = 0; j < boneCount; j++) {
+            if (syncIdx == GetSyncIndex(GetBoneName(model, j))) {
+                return j;
+            }
+        }
+    }
+    return -1;
+}
+
 // 0x71003d7ec4
 void SyncBones::setup(const void* source, gfx::ModelObj* model) {
     if (m_Setup) {
@@ -121,8 +138,8 @@ void SyncBones::setup(const void* source, gfx::ModelObj* model) {
             delete m_Bones[i];
         }
     }
-    m_Bones.clear();
     m_Setup = true;
+    m_Bones.clear();
     if (*static_cast<const void* const*>(source) == nullptr) {
         return;
     }
@@ -134,17 +151,7 @@ void SyncBones::setup(const void* source, gfx::ModelObj* model) {
     gfx::models::DefaultObj* defaultObj = static_cast<gfx::models::DefaultObj*>(model);
     for (u32 i = 0; i < count; i++) {
         CMeshWiiU* mesh = GetScene(source)->GetMesh(i);
-        s32 syncIdx = GetSyncIndex(mesh->GetName());
-        s32 boneIdx = -1;
-        if (syncIdx != -1) {
-            s32 boneCount = static_cast<nn::g3d::ModelObj*>(model->getG3dModel())->GetSkeleton()->GetBoneCount();
-            for (s32 j = 0; j < boneCount; j++) {
-                if (syncIdx == GetSyncIndex(GetBoneName(model, j))) {
-                    boneIdx = j;
-                    break;
-                }
-            }
-        }
+        s32 boneIdx = FindSyncBone(model, mesh);
 
         Bone* bone = new Bone();
         m_Bones.push_back(bone);

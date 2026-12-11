@@ -26,6 +26,7 @@
 #include "wld/btl/battle.h"
 #include "wld/btl/battle_set_data.h"
 #include "wld/btl/camera.h"
+#include "version.h"
 #include "wld/btl/command.h"
 #include "wld/btl/constants.h"
 #include "wld/btl/data/unit_data.h"
@@ -193,9 +194,7 @@ inline bool IsEventRunning(as::ContextHandle& handle) {
 
 // Whether `unit` is one of the player's that can act: alive and not knocked out.
 inline bool IsPlayerUnitAlive(BTLUNIT* unit) {
-    s32 turn, power;
-    unit->getStatus(STATUS_DEAD, &turn, &power);
-    return turn == 0 && unit->m_Belong == unit::BTL_BELONG_PLAYER;
+    return !unit->checkStatus(STATUS_DEAD) && unit->m_Belong == unit::BTL_BELONG_PLAYER;
 }
 
 // The first unit of the player whose status flags have `flag` and that can act, or null.
@@ -516,6 +515,12 @@ bool CommandWork::commandInput() {
 
     if (audience->m_BaseFlags & AUDIENCE_BASE_FLAG_MULTI_ITEM) {
         m_EventStarted = (m_State & ~1) == 0xe ? 2 : 1;
+#if TTYD_VERSION >= 101
+        // 1.0.1 clears the one-shot event flag here.
+        if (m_EventEnded) {
+            m_EventEnded = false;
+        }
+#endif
         endCommandInput();
         m_PrevActKind = m_ActKind;
         m_ActKind = ACTKIND_PRESENT_LOOK;
@@ -973,31 +978,34 @@ bool CommandWork::isCommandEventEnd() {
         return false;
     }
     AudienceWork* aud = g_BattleWork->m_Audience;
-    for (s32 i = 0; i < AUDIENCE_MAX; i++) {
-        AudienceMember& member = aud->m_Members[i];
-        if ((member.m_Flags & AUDIENCE_FLAG_SEATED_MASK) == audience::BATTLE_AUDIENCE_FLAG_ENABLE &&
-            member.m_ItemOnIndex != -1) {
-            AudienceItem& item = aud->m_Items[member.m_ItemOnIndex];
+    AudienceMember* member = aud->m_Members;
+    for (s32 i = 0; i < AUDIENCE_MAX; i++, member++) {
+        if ((member->m_Flags & AUDIENCE_FLAG_SEATED_MASK) == audience::BATTLE_AUDIENCE_FLAG_ENABLE &&
+            member->m_ItemOnIndex != -1) {
+            AudienceItem& item = aud->m_Items[member->m_ItemOnIndex];
             if ((item.m_Seq < 5 || item.m_Seq == 7) && (item.m_Flags & audience::BATTLE_AUDIENCEITEM_FLAG_DRAW)) {
                 aud->m_AttackAudienceNo = i;
-                aud->m_AttackAudienceX = member.m_Position.get_x();
-                aud->m_AttackAudienceY = member.m_Position.get_y();
-                aud->m_AttackAudienceZ = member.m_Position.get_z() + 3.0f;
-                g_BattleWork->m_Audience->m_Members[i].m_Flags |= audience::BATTLE_AUDIENCE_FLAG_ATTACKED_SOON;
+                aud->m_AttackAudienceX = member->m_Position.get_x();
+                aud->m_AttackAudienceY = member->m_Position.get_y();
+                aud->m_AttackAudienceZ = member->m_Position.get_z() + 3.0f;
+                AudienceWork* aud2 = g_BattleWork->m_Audience;
+                aud2->m_Members[i].m_Flags |= audience::BATTLE_AUDIENCE_FLAG_ATTACKED_SOON;
                 for (s32 j = 0; j < AUDIENCE_MAX; j++) {
                     if (j == i) {
                         continue;
                     }
-                    AudienceWork* aud2 = g_BattleWork->m_Audience;
                     AudienceMember& other = aud2->m_Members[j];
                     if ((other.m_Flags & AUDIENCE_FLAG_SEATED_MASK) == audience::BATTLE_AUDIENCE_FLAG_ENABLE &&
                         other.m_Status == audience::AUDIENCE_STATUS_ITEMON) {
                         AudienceItem& otherItem = aud2->m_Items[other.m_ItemOnIndex];
-                        if (std::strcmp(otherItem.m_ItemNo, "ITEM_TRASH_BRICK") != 0) {
+                        // Main clears the other items' flags, except a trash brick's, which is marked (8).
+                        if (std::strcmp(otherItem.m_ItemNo, "ITEM_TRASH_BRICK") == 0) {
                             otherItem.m_Flags |= 8;
-                            other.m_ItemOnIndex = -1;
-                            aud2->changeStatus(j, audience::AUDIENCE_STATUS_WAIT);
+                        } else {
+                            otherItem.m_Flags = 0;
                         }
+                        other.m_ItemOnIndex = -1;
+                        aud2->changeStatus(j, audience::AUDIENCE_STATUS_WAIT);
                     }
                 }
                 endRing();
@@ -1059,7 +1067,7 @@ inline unit::UnitWork MakeIntWork(s64 value) {
 // The confused unit (Mario or the partner) picks a menu class at random, then a weapon, an
 // operation or a partner of it at random (GameCube TTYD's BattleCommandInput confused path).
 // 0x71006b5798
-unit::UnitWork CommandWork::chooseConfuseAct(BTLUNIT* unit) {
+unit::UnitWork CommandWork::chooseConfuseAct(BTLUNIT* unit, bool withItems) {
     if (unit->m_MultiItemState == MULTI_ITEM_STATE_CONFUSE_DROP) {
         unit->m_MultiItemState = 0;
     }
@@ -1365,18 +1373,24 @@ __attribute__((noinline)) static void RunKouraDeleteEvent() {
 // 0x71006ba220
 // FAKE: noinline (docs/FAKES.md)
 __attribute__((noinline)) static void RunBattleEndEvents() {
-    BattleWork* wp = g_BattleWork;
     for (s32 i = 0; i < UNIT_MAX; i++) {
-        BTLUNIT* unit = wp->m_Units[i];
+        // FAKE: main reads g_BattleWork at the top of every iteration; without the clobber GVN PRE
+        // keeps it in a register on the paths that do not call RunUnitEvent.
+        FAKE_CLOBBER();
+        BTLUNIT* unit = g_BattleWork->m_Units[i];
         if (unit == nullptr || unit->m_DataTable == nullptr) {
             continue;
         }
         const data::BATTLEDATA* entry = unit->m_DataTable;
-        while (entry->m_Index != 0) {
+        if (entry->m_Index == 0) {
+            continue;
+        }
+        do {
             if (entry->m_Index == UNIT_DATA_BATTLE_END_EVENT) {
                 if (entry->m_Data.m_Type == unit::UNITWORK_STRING) {
+                    const char* event = entry->m_Data.m_Value.str;
                     as::ContextHandle handle = unit::RunUnitEvent(unit->m_ScriptRes, unit->m_UnitData->m_ScriptName,
-                                                                  unit->m_Id, "BattleEndEvent", entry->m_Data.m_Value.str, 0);
+                                                                  unit->m_Id, "BattleEndEvent", event, 0);
                     if (handle.get() != nullptr) {
                         handle->m_BattleUnitId = unit->m_Id;
                     }
@@ -1384,7 +1398,7 @@ __attribute__((noinline)) static void RunBattleEndEvents() {
                 break;
             }
             entry++;
-        }
+        } while (entry->m_Index != 0);
     }
 }
 
@@ -1506,15 +1520,15 @@ void CommandWork::seqInit() {
 
 // 0x71006ba654
 void CommandWork::checkPinchStatus(bool first) {
-    BattleWork* wp = g_BattleWork;
     for (s32 i = 0; i < UNIT_MAX; i++) {
-        if (BTLUNIT* unit = wp->m_Units[i]) {
+        if (BTLUNIT* unit = g_BattleWork->m_Units[i]) {
             unit->checkPinchStatus(first);
         }
     }
     // Mario or the partner in danger, then in a pinch, plays the pinch sound every second.
     BTLUNIT* unit = FindPinchUnit(unit::STATUSFLAG_DANGER);
-    if (unit == nullptr) {
+    if (unit == nullptr || !(unit->m_KindId == unit::KIND_ID_MARIO || unit->m_KindId == unit::KIND_ID_PARTY) ||
+        unit->m_Hp <= 0) {
         unit = FindPinchUnit(unit::STATUSFLAG_PINCH);
     }
     if (unit != nullptr && (unit->m_KindId == unit::KIND_ID_MARIO || unit->m_KindId == unit::KIND_ID_PARTY) &&
@@ -1621,18 +1635,14 @@ void CommandWork::phaseFirstProcess() {
     }
     s32 num = 0;
     for (s32 i = 0; i < UNIT_MAX; i++) {
-        BTLUNIT* unit = g_BattleWork->m_Units[i];
+        BTLUNIT* unit = g_BattleWork->getUnit(i);
         if (unit == nullptr) {
             continue;
         }
         unit->m_MoveColorLvTarget = 255.0f;
         // A unit in the middle of a slowed multi-item use waits.
-        if (unit->m_MultiItemState == 11) {
-            s32 turn, power;
-            unit->getStatus(STATUS_SLOW, &turn, &power);
-            if (turn == 0) {
-                continue;
-            }
+        if (unit->m_MultiItemState == 11 && !unit->checkStatus(STATUS_SLOW)) {
+            continue;
         }
         if (unit->m_MovePhase == g_BattleWork->m_Phase && !(unit->m_Attribute & unit::UNITATTR_RealTime)) {
             g_BattleWork->m_UnitOrder[num++] = unit->m_Id;
@@ -1654,6 +1664,8 @@ __attribute__((noinline)) static void MakePhaseEventTable() {
     // The units in the order of their place from left to right.
     s32 num = 0;
     for (s32 i = 0; i < UNIT_MAX; i++) {
+        // FAKE: main reads g_BattleWork at the top of every iteration (as RunBattleEndEvents).
+        FAKE_CLOBBER();
         BTLUNIT* unit = g_BattleWork->m_Units[i];
         if (unit == nullptr || (unit->m_Attribute & unit::UNITATTR_RealTime)) {
             continue;
@@ -1664,7 +1676,7 @@ __attribute__((noinline)) static void MakePhaseEventTable() {
         entry.m_Priority = static_cast<s32>(x >= 0.0f ? x + 1000.0f : std::fabs(x));
     }
     for (s32 i = 0; i < num - 1; i++) {
-        for (s32 j = 0; j < num - 1 - i; j++) {
+        for (s32 j = 0; j < num - i - 1; j++) {
             if (wp->m_PhaseMoveTable[j].m_Priority > wp->m_PhaseMoveTable[j + 1].m_Priority) {
                 PhaseMoveEntry swap = wp->m_PhaseMoveTable[j];
                 wp->m_PhaseMoveTable[j] = wp->m_PhaseMoveTable[j + 1];

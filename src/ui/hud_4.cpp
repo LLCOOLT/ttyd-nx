@@ -1106,6 +1106,10 @@ void Initialize() {
     s_StatusTexts.clear();
 }
 
+// FAKE: invented helper, not in main (see docs/FAKES.md). Keeps the flags in `keep` and sets `set`
+// (BattleWork::updateStatusWindow; inlined at the link).
+void StatusChangeFlags(u16 keep, u16 set) { g_StatusWork.flags = (g_StatusWork.flags & keep) | set; }
+
 // Clears the status bar's state; on Mario's side the bar starts on its way in (0x71009687e0).
 void StatusReset() {
     memset(&g_StatusWork, 0, sizeof(g_StatusWork));

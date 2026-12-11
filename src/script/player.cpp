@@ -9,6 +9,7 @@
 #include <string_view>
 #include <vector>
 
+#include "fake.h"
 #include "as/context.h"
 #include "as/handle.h"
 #include "as/manager.h"
@@ -25,6 +26,7 @@
 #include "ui/hud/balloon.h"
 #include "ui/manager.h"
 #include "ui/hud/hud.h"
+#include "version.h"
 #include "wld/chr/pera_calculator.h"
 #include "wld/chr/handle.h"
 #include "wld/fld/manager.h"
@@ -170,14 +172,33 @@ bool CheckRecoverPos(math::Vec3 pos) {
     return false;
 }
 
+// Whether the state is the start or end state of a mode (`start`, the end is next).
+// FAKE: invented helper (docs/FAKES.md); its empty-asm value barrier (`reload`) has main read the
+// id again for the roll pair.
+static inline bool IsModeState(wld::fld::player::State* state, wld::fld::player::PlayerStateId start,
+                               bool reload = false) {
+    if (state == nullptr) {
+        return false;
+    }
+    if (reload) {
+        FAKE_VALUE(state);
+    }
+    return state->m_Id == start || state->m_Id == start + 1;
+}
+
 // Whether `pos` gives the player no recovery position: tested only while a fall is counted or in
 // the slit or roll mode.
+// Whether the recovery position is checked: a fall is counted or the player is in the slit or roll mode.
+// FAKE: invented helper (docs/FAKES.md), split out so the callers read the position at the call.
+static bool IsRecoverCheckState(Player* player) {
+    return player->isCountedFall() || player->m_Pera->m_Type == wld::chr::PERA_SLIT ||
+           IsModeState(player->m_StateManager->m_Current, wld::fld::player::STATE_SLIT_MODE_START) ||
+           player->m_Pera->m_Type == wld::chr::PERA_ROLL ||
+           IsModeState(player->m_StateManager->m_Current, wld::fld::player::STATE_ROLL_MODE_START, true);
+}
+
 static bool IsNoRecoverPos(Player* player, const math::Vec3& pos) {
-    if (player->isCountedFall() || player->m_Pera->m_Type == wld::chr::PERA_SLIT ||
-        player->isState(wld::fld::player::STATE_SLIT_MODE_START) ||
-        player->isState(wld::fld::player::STATE_SLIT_MODE_END) || player->m_Pera->m_Type == wld::chr::PERA_ROLL ||
-        player->isState(wld::fld::player::STATE_ROLL_MODE_START) ||
-        player->isState(wld::fld::player::STATE_ROLL_MODE_END)) {
+    if (IsRecoverCheckState(player)) {
         return CheckRecoverPos(pos);
     }
     return false;
@@ -187,14 +208,12 @@ static bool IsNoRecoverPos(Player* player, const math::Vec3& pos) {
 // except _StopPlayer's; _StopWaitPlayer and _WeakStopWaitPlayer are named after it).
 namespace {
 
-// The menu and stick switches a stop holds while it walks the player to a stop, put back once
-// it has been requested or when the script is stopped first (function statics of _StopPlayer).
-struct StopKeep {
-    bool moveStickX;
-    bool moveStickY;
-    bool menuBy1;
-    bool shortcutBy;
-};
+#if TTYD_VERSION >= 101
+// Whether the stop is for the damage or npc_encount event (1.0.1).
+inline bool IsEventStop(const char* name) {
+    return name != nullptr && (std::strcmp(name, "npc_encount") == 0 || std::strcmp(name, "damage") == 0);
+}
+#endif
 
 // Requests the stop `name` (the context's own name when empty) once Mario stands where it can
 // be requested from; the script waits meanwhile. m_NativeWork is the step (10: request the
@@ -209,31 +228,82 @@ __attribute__((noinline)) void _StopPlayer(as::Context* context, const char* nam
     f32& timer = as::Context::current()->m_NativeWork2.refFloat();
     as::ContextHandle& waiting = as::Context::current()->m_NativeWork2.refHandle();
     Player* mario = GetMario();
-    static StopKeep s_Keep;
+    // The menu and stick switches the stop holds while it walks the player to a stop, put back once it has been
+    // requested or when the script is stopped first (four separate statics in main).
+    static bool s_KeepMoveStickX;
+    static bool s_KeepMoveStickY;
+    static bool s_KeepMenuBy1;
+    static bool s_KeepShortcutBy;
     // Where the player was put back (getRecoverPos) and where it stood as it was taken away.
     static math::Vec3 s_RecoverPos;
     static math::Vec3 s_StartPos;
     if (context->isFirstCall()) {
         step = 0;
-        s_Keep.menuBy1 = mario->m_DisableMenuBy[1];
-        s_Keep.moveStickX = mario->m_DisableMoveStickXSys;
-        s_Keep.moveStickY = mario->m_DisableMoveStickYSys;
+#if TTYD_VERSION >= 101
+        // 1.0.1: a stop called from the damage or npc_encount event keeps the switches in the context (its
+        // native work 1 to 4), not in the statics another stop may overwrite meanwhile.
+        if (!IsEventStop(name)) {
+            s_KeepMoveStickX = mario->m_DisableMoveStickXSys;
+            s_KeepMoveStickY = mario->m_DisableMoveStickYSys;
+            s_KeepMenuBy1 = mario->m_DisableMenuBy[1];
+            s_KeepShortcutBy = mario->m_DisableShortcutBy;
+        } else {
+            context->m_NativeWorks[1].refBool() = mario->m_DisableMoveStickXSys;
+            context->m_NativeWorks[2].refBool() = mario->m_DisableMoveStickYSys;
+            context->m_NativeWorks[3].refBool() = mario->m_DisableMenuBy[1];
+            context->m_NativeWorks[4].refBool() = mario->m_DisableShortcutBy;
+        }
         mario->m_DisableMoveStickXSys = true;
         mario->m_DisableMoveStickYSys = true;
-        s_Keep.shortcutBy = mario->m_DisableShortcutBy;
+        mario->m_DisableMenuBy[1] = true;
+        waiting = as::ContextHandle();
+        // $_0: a stopped script puts the switches back (the menu switch twice, as in main).
+        as::Context::current()->m_AbortHandler = [mario, context, name] {
+            // The last switch is put back after the branches, from where it was kept.
+            bool* menu2;
+            const bool* keep;
+            if (IsEventStop(name)) {
+                bool& stickX = mario->m_DisableMoveStickXSys;
+                stickX = context->m_NativeWorks[1].refBool();
+                bool& stickY = mario->m_DisableMoveStickYSys;
+                stickY = context->m_NativeWorks[2].refBool();
+                bool& menu = mario->m_DisableMenuBy[1];
+                menu = context->m_NativeWorks[3].refBool();
+                menu2 = &mario->m_DisableMenuBy[1];
+                keep = &context->m_NativeWorks[4].refBool();
+            } else {
+                bool& stickX = mario->m_DisableMoveStickXSys;
+                stickX = s_KeepMoveStickX;
+                bool& stickY = mario->m_DisableMoveStickYSys;
+                stickY = s_KeepMoveStickY;
+                bool& menu = mario->m_DisableMenuBy[1];
+                menu = s_KeepMenuBy1;
+                menu2 = &mario->m_DisableMenuBy[1];
+                keep = &s_KeepShortcutBy;
+            }
+            *menu2 = *keep;
+        };
+#else
+        s_KeepMenuBy1 = mario->m_DisableMenuBy[1];
+        s_KeepMoveStickX = mario->m_DisableMoveStickXSys;
+        s_KeepMoveStickY = mario->m_DisableMoveStickYSys;
+        mario->m_DisableMoveStickXSys = true;
+        mario->m_DisableMoveStickYSys = true;
+        s_KeepShortcutBy = mario->m_DisableShortcutBy;
         mario->m_DisableMenuBy[1] = true;
         waiting = as::ContextHandle();
         // $_0: a stopped script puts the switches back (the menu switch twice, as in main).
         as::Context::current()->m_AbortHandler = [mario] {
             bool& stickX = mario->m_DisableMoveStickXSys;
-            stickX = s_Keep.moveStickX;
+            stickX = s_KeepMoveStickX;
             bool& stickY = mario->m_DisableMoveStickYSys;
-            stickY = s_Keep.moveStickY;
+            stickY = s_KeepMoveStickY;
             bool& menu = mario->m_DisableMenuBy[1];
-            menu = s_Keep.menuBy1;
+            menu = s_KeepMenuBy1;
             bool& menu2 = mario->m_DisableMenuBy[1];
-            menu2 = s_Keep.shortcutBy;
+            menu2 = s_KeepShortcutBy;
         };
+#endif
     }
     switch (step) {
     case 0: {
@@ -329,9 +399,28 @@ __attribute__((noinline)) void _StopPlayer(as::Context* context, const char* nam
         as::Context::current()->wait();
         return;
     }
-    mario->m_DisableMoveStickXSys = s_Keep.moveStickX;
-    mario->m_DisableMoveStickYSys = s_Keep.moveStickY;
-    mario->m_DisableMenuBy[1] = s_Keep.shortcutBy;
+#if TTYD_VERSION >= 101
+    {
+        // As $_0 does.
+        const bool* keep;
+        if (IsEventStop(name)) {
+            mario->m_DisableMoveStickXSys = context->m_NativeWorks[1].refBool();
+            mario->m_DisableMoveStickYSys = context->m_NativeWorks[2].refBool();
+            mario->m_DisableMenuBy[1] = context->m_NativeWorks[3].refBool();
+            keep = &context->m_NativeWorks[4].refBool();
+        } else {
+            mario->m_DisableMoveStickXSys = s_KeepMoveStickX;
+            mario->m_DisableMoveStickYSys = s_KeepMoveStickY;
+            mario->m_DisableMenuBy[1] = s_KeepMenuBy1;
+            keep = &s_KeepShortcutBy;
+        }
+        mario->m_DisableMenuBy[1] = *keep;
+    }
+#else
+    mario->m_DisableMoveStickXSys = s_KeepMoveStickX;
+    mario->m_DisableMoveStickYSys = s_KeepMoveStickY;
+    mario->m_DisableMenuBy[1] = s_KeepShortcutBy;
+#endif
     mario = GetMario();
     if (name[0] == '\0') {
         name = as::Context::current()->m_Name;
@@ -1172,11 +1261,12 @@ static as::string GetStopName() {
     bool is_stop = stop->isStop();
     as::string name(stop->name.c_str());
     as::Context::current()->done();
-    if (is_stop) {
-        return name;
+    if (!is_stop) {
+        return as::string("");
     }
-    return as::string("");
+    return name;
 }
+
 static as::string GetStopRequestName() {
     wld::fld::player::StopWait* stop = GetMario()->m_StopWait.get();
     bool request = stop->request;
@@ -1223,9 +1313,9 @@ static void AutoRestart(const as::string& stop_name, as::ContextHandle handle) {
     if (*name == '\0') {
         name = as::Context::current()->m_Name;
     }
-    as::ContextHandle copy(handle.get());
     std::vector<wld::fld::player::StopRestart>& restarts = mario->m_StopWait->restarts;
     std::string_view view(name);
+    as::ContextHandle copy(handle.get());
     for (std::vector<wld::fld::player::StopRestart>::iterator it = restarts.begin(), end = restarts.end();
          it != end; ++it) {
         if (it->name == view) {
@@ -1274,8 +1364,11 @@ static bool CheckFreeSpace() {
         offset.set_x(cos * 0.0f - sin * 3.0f);
         offset.set_z(sin * 0.0f + cos * 3.0f);
         math::Vec3 to = from + offset;
+        CollisionSegment segment;
+        segment.m_Start = from;
+        segment.m_End = to;
         CollisionResult result;
-        if (g_CollisionScene->checkFloor(CollisionSegment(from, to), &result)) {
+        if (g_CollisionScene->checkFloor(segment, &result)) {
             return false;
         }
     }
@@ -1389,7 +1482,14 @@ static void JumpStandJump(f32 height) {
     wld::fld::player::g_MoveWork.waterRange = height - 5.0f;
     mario->m_Jump.data = FindJumpData("mario_jumpstand");
     mario->m_JumpDataOnce = true;
+#if TTYD_VERSION >= 101
+    // 1.0.1: when Mario cannot jump (his state is locked or he is already jumping), no water range.
+    if (!mario->m_StateManager->change(wld::fld::player::STATE_JUMP, false)) {
+        wld::fld::player::g_MoveWork.waterRange = 0.0f;
+    }
+#else
     mario->m_StateManager->change(wld::fld::player::STATE_JUMP);
+#endif
     as::Context::current()->done();
 }
 // 0x71006426c0
@@ -1481,10 +1581,11 @@ static math::Vec3 GetGroundPos(const math::Vec3& from, const math::Vec3& to) {
     Player* mario = wld::fld::g_Manager->m_PlayerManager->find("mario");
     u64 mask = mario != nullptr ? mario->getCollisionMask() : PLAYER_GROUND_COLLISION_MASK;
     CollisionResult result;
-    CollisionSegment segment(from, to);
     FaceFilter notFloor = [](const math::Vec3& normal) { f32 y = normal.get_y(); return g_CollisionParam.m_FloorNormalY >= y; };
-    if (!g_CollisionScene->checkSegment(&result, segment, reinterpret_cast<const void*>(notFloor), mask)) {
-        result.m_Hit.m_Pos = to;
+    if (!g_CollisionScene->checkSegment(&result, CollisionSegment(from, to), reinterpret_cast<const void*>(notFloor),
+                                        mask)) {
+        // A plain copy (lane 3 as `to` has it), not Vec3's operator=, which clears lane 3.
+        static_cast<nn::util::Vector3f&>(result.m_Hit.m_Pos) = to;
     }
     return result.m_Hit.m_Pos;
 }
@@ -1867,7 +1968,9 @@ static bool IsNoGroundNoRecverPos() {
     Player* mario = GetMario();
     bool result = false;
     if (!(mario->m_StatusFlags & wld::chr::STATUS_GROUND)) {
-        result = IsNoRecoverPos(mario, mario->m_Position);
+        if (IsRecoverCheckState(mario)) {
+            result = CheckRecoverPos(mario->m_Position);
+        }
     }
     as::Context::current()->done();
     return result;
@@ -1875,7 +1978,10 @@ static bool IsNoGroundNoRecverPos() {
 // 0x7100649360
 static bool IsNoRecverPos() {
     Player* mario = GetMario();
-    bool result = IsNoRecoverPos(mario, mario->m_Position);
+    bool result = false;
+    if (IsRecoverCheckState(mario)) {
+        result = CheckRecoverPos(mario->m_Position);
+    }
     as::Context::current()->done();
     return result;
 }

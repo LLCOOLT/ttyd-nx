@@ -169,6 +169,41 @@ public:
     bool m_IsReading;                             // 0x10: the object's values are overwritten
 };
 
+// An archive over one set of the start-up data (TileBasedObj's dark flame, the renderer's
+// optimization set), filled in by a look-up after it is made. Its push and pop read the
+// property plainly (main reuses the property a pop read in the next push and skips a known-null
+// table's push), the table as ParamArchive does.
+class StartupParamArchive : public ParamArchive {
+public:
+    void pushPrefix(const char* name) {
+        fs::ArchiveProperties::Property* property = m_Property;
+        if (property != nullptr) {
+            property->pushPrefix(name);
+        } else if (ParamTable* table = loadTable()) {
+            std::string& prefix = table->m_Prefix;
+            prefix.append(name);
+            prefix.append("/");
+        }
+    }
+
+    void popPrefix() {
+        fs::ArchiveProperties::Property* property = m_Property;
+        if (property != nullptr) {
+            std::string& prefix = property->m_Prefix;
+            size_t pos = prefix.find_last_of("/", prefix.size() - 2);
+            if (pos != std::string::npos) {
+                prefix.erase(pos + 1);
+            }
+        } else if (ParamTable* table = loadTable()) {
+            std::string& prefix = table->m_Prefix;
+            size_t pos = prefix.find_last_of("/", prefix.size() - 2);
+            if (pos != std::string::npos) {
+                prefix.erase(pos + 1);
+            }
+        }
+    }
+};
+
 inline void ParamArchive::exchangeText(fs::ArchiveProperties::Value* entry, u32* value, u32 defaultValue) {
     if (m_IsReading) {
         const char* text = entry->m_Text.get();

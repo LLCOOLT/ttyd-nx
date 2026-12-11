@@ -38,25 +38,24 @@ void Fall::update(Item* item) {
     math::Vec3 start = item->m_Position;
     math::Vec3 pos = start;
     f32 frames = item->m_Owner->m_Clock->m_Frames;
-    f32 speedY = bound.speedY;
     if (frames > 0.0f) {
         do {
             f32 step = std::fminf(frames, 1.0f);
             frames -= step;
-            speedY -= bound.fallGravity * step;
-            pos.set_y(pos.get_y() + step * speedY);
+            bound.speedY -= bound.fallGravity * step;
+            pos.set_y(pos.get_y() + step * bound.speedY);
         } while (frames > 0.0f);
-        bound.speedY = speedY;
     }
 
+    f32 speedY = bound.speedY;
     if (speedY < 0.0f && pos.get_y() < item->m_FirstBoundPos.get_y()) {
         // It lands: on the audience's area in front of the stage, or on the floor.
         snd::se::PlayPos("", "SE_BTL_CMN_Coin_Landing", start.get_x(), start.get_y(), start.get_z(), snd::Fade(0.0f),
                          0.0f, 1.0f);
         BattleWork* battle = g_BattleWork;
-        f32 floorY = (battle->m_BattleFlags & BATTLEFLAG_BATTLE_ON_AUDIENCE_AREA) ? ui::g_DispScale * -50.0f : 0.0f;
-        math::Vec3 land = pos;
-        land.set_y(floorY);
+        f32 audienceY = ui::g_DispScale * -50.0f;
+        f32 floorY = (battle->m_BattleFlags & BATTLEFLAG_BATTLE_ON_AUDIENCE_AREA) ? audienceY : 0.0f;
+        math::Vec3 land(nn::util::neon::VectorSetLanes(pos.get_x(), audienceY, pos.get_z()));
         item->m_BoundCount++;
         item->m_FirstBoundPos = land;
         bound.landCount += 1.0f;

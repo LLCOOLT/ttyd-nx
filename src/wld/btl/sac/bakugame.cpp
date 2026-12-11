@@ -174,7 +174,7 @@ inline void RunKindEvent(const char* kind, const char* event, const char* func, 
         // FAKE: with the one at the end of the body, main's reload of g_BattleWork at the top of
         // every iteration (ours PREs it into the event path) and its byte-offset loop; no code
         // (docs/FAKES.md).
-        asm("" ::: "memory");
+        FAKE_CLOBBER();
         BTLUNIT* unit = g_BattleWork->m_Units[i];
         if (unit == nullptr) {
             continue;
@@ -193,7 +193,7 @@ inline void RunKindEvent(const char* kind, const char* event, const char* func, 
         if (once) {
             return;
         }
-        asm("" ::: "memory");
+        FAKE_CLOBBER();
     }
 }
 
@@ -419,17 +419,25 @@ void BakuGameEnd() {
 // True for a partner that lives and can act.
 // 0x71004c6210
 static bool bakuGamePartyExist(BTLUNIT* unit) {
-    s32 turn, power;
     if (unit == nullptr) {
         return false;
     }
-    unit->getStatus(STATUS_DEAD, &turn, &power);
-    return turn == 0 && unit->canAct();
+    {
+        // The scope ends turn's and power's lifetimes before canAct, so its flag test reads a
+        // byte in the inlined copies (a lifetime.end between the and and the branch blocks it).
+        s32 turn, power;
+        unit->getStatus(STATUS_DEAD, &turn, &power);
+        if (turn != 0) {
+            return false;
+        }
+    }
+    return unit->canAct();
 }
 
 // Lets Mario's and the partner's bodies move again after their surprise.
 // 0x71004c6280
-static void bakuGameMarioSurpriseReset(BTLUNIT* mario, BTLUNIT* party) {
+// FAKE: used (docs/FAKES.md) keeps ArgumentPromotion from passing mario->m_Parts for mario.
+__attribute__((used)) static void bakuGameMarioSurpriseReset(BTLUNIT* mario, BTLUNIT* party) {
     ResumeBodyAnime(mario);
     if (bakuGamePartyExist(party)) {
         ResumeBodyAnime(party);
@@ -483,9 +491,11 @@ static void bakuGameAudienceSurpriseReset() {
 
 // Mario and the partner, if it can act, jump in surprise when the bomb lands on their side.
 // 0x71004c5e20
-static void bakuGameMarioSurprise(BTLUNIT* mario, BTLUNIT* party) {
+// FAKE: used (docs/FAKES.md) keeps ArgumentPromotion from passing mario->m_Parts for mario; the
+// branch hint keeps the last kind compares as calls, as in main.
+__attribute__((used)) static void bakuGameMarioSurprise(BTLUNIT* mario, BTLUNIT* party) {
     unit::ChangePose(mario->getBodyParts(), "M_N_7", 0.0f, 3, false);
-    if (!bakuGamePartyExist(party)) {
+    if (__builtin_expect(!bakuGamePartyExist(party), 0)) {
         return;
     }
     const char* pose;

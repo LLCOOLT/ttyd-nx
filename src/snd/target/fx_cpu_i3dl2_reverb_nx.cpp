@@ -37,10 +37,9 @@ FxCpuI3dl2ReverbNX::FxCpuI3dl2ReverbNX(Manager* owner, const char* name, s32 typ
 
 // 0x710009b004
 void FxCpuI3dl2ReverbNX::SetParam(f32 rate, const fx::I3dl2ReverbParam* param) {
-    f32 roomGain = fx::ScaleGain(param->roomGain, nn::atk::EffectI3dl2Reverb::RoomGainMin,
-                                 nn::atk::EffectI3dl2Reverb::RoomGainMax, 1.0f);
     nn::atk::FxCpuI3dl2Reverb* aux = static_cast<nn::atk::FxCpuI3dl2Reverb*>(m_Target->m_Aux.get());
-    aux->m_Param.roomGain = roomGain;
+    aux->m_Param.roomGain = fx::ScaleGain(param->roomGain, nn::atk::EffectI3dl2Reverb::RoomGainMin,
+                                          nn::atk::EffectI3dl2Reverb::RoomGainMax, 1.0f);
     aux->m_Param.roomHfGain = fx::ScaleGain(param->roomHfGain, nn::atk::EffectI3dl2Reverb::RoomHfGainMin,
                                             nn::atk::EffectI3dl2Reverb::RoomHfGainMax, 1.0f);
     aux->m_Param.lateReverbDecayTime = static_cast<f32>(param->lateReverbDecayTime) / 1000.0f;

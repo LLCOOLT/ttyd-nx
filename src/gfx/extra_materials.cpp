@@ -137,8 +137,9 @@ s32 ExtraMaterials::add(const Entry& entry) {
         } else {
             // A slot after the fixed ones: the one this key had, else the next one.
             found = false;
-            for (s32 i = 0; i < m_Count; i++) {
-                if (m_Entries[FIXED_COUNT + i].m_Key == entry.m_Key) {
+            // An unsigned counter tested signed, the element indexed 64-bit: main's pointer walk.
+            for (u32 i = 0; static_cast<s32>(i) < m_Count; i++) {
+                if (m_Entries[FIXED_COUNT + static_cast<u64>(i)].m_Key == entry.m_Key) {
                     slot = FIXED_COUNT + i;
                     found = true;
                     break;

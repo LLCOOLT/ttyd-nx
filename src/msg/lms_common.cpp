@@ -24,9 +24,14 @@ void LMSi_AnalyzeBinary(LMS_Binary* binary, const char* magic, s32 version) {
         return;
     }
     binary->blocks = static_cast<LMS_Block*>(LMSi_Malloc(binary->numBlocks * sizeof(LMS_Block)));
+    s32 count = binary->numBlocks;
     binary->fileSize = LMSi_GetFileHeader(binary)->fileSize;
+    if (count == 0) {
+        return;
+    }
     size_t offset = sizeof(LMS_FileHeader);
-    for (s32 i = 0; i < binary->numBlocks; i++) {
+    s32 i = 0;
+    do {
         LMS_Block* block = &binary->blocks[i];
         block->data = binary->file + offset + sizeof(LMS_BlockHeader);
         for (s32 j = 0; j < 4; j++) {
@@ -35,7 +40,9 @@ void LMSi_AnalyzeBinary(LMS_Binary* binary, const char* magic, s32 version) {
         block->size = LMSi_GetBlockHeader(binary, offset)->size;
         block->reserved = LMSi_GetBlockHeader(binary, offset)->reserved;
         offset = (offset + sizeof(LMS_BlockHeader) + block->size + 0xF) & ~static_cast<size_t>(0xF);
-    }
+        i++;
+    } while (i < binary->numBlocks);
 }
+
 
 }  // extern "C"

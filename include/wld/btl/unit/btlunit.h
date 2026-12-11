@@ -591,7 +591,8 @@ public:
     eft::Handle m_UnitWorkEftHandle[UNIT_WORK_MAX];
     // The part the last attack hit.
     UNITPARTS* m_DamageParts;
-    u8 pad_1068[0x106c - 0x1068];
+    // Cleared with each act of the unit (CommandWork::seqAct); its readers are not traced.
+    s32 m_DamageWork;  // 0x1068
     s32 m_HpDamageCount;
     s32 m_TotalHpDamage;
     s32 m_TotalFpDamage;

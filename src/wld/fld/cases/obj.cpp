@@ -22,6 +22,12 @@ namespace wld {
 namespace fld {
 namespace cases {
 
+// FAKE: invented helper, not in main (see docs/FAKES.md): the held object's type, inlined at the link
+// (Check_Access::ShowBalloon).
+const std::type_info& any_unique::type() const {
+    return m_Ptr != nullptr ? m_Ptr->type() : typeid(void);
+}
+
 namespace {
 
 // After the check: a case met (or forced by m_Done) becomes FLAG_HIT with `chr` kept, unless
@@ -137,7 +143,9 @@ __attribute__((noinline)) void Obj::run() {
     if (m_Arg2 != nullptr && m_Running.get() != nullptr) {
         m_Running.get()->m_ScriptContext->SetArgObject(0, m_Arg2);
     }
-    m_Check->run(this, nullptr);
+    // FAKE: main passes no character (x2 is left as it is), like the Check_* overrides' base calls
+    chr::Chr* unspecified;
+    m_Check->run(this, unspecified);
     m_Callback(this);
     if (m_Running.get() != nullptr) {
         // The character the case met, as each kind; without one, the player it was set up with.

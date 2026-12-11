@@ -68,8 +68,6 @@ __attribute__((noinline)) void Collect(const std::vector<ModelObj*>& models, ele
         element::DrawFunc draw = [model](CommandBuffer& buffer, ModelShaderType shaderType) { model->draw(buffer); };
         element::ElementArg arg;
         arg.m_Name = (*it)->m_Name;
-        arg.m_CollectType = 1;
-        arg.m_Pass = 2;
         arg.m_Depth = (*it)->m_ElementDepth;
         manager->add(std::move(draw), arg);
     }

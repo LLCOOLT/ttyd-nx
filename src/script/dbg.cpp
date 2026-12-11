@@ -2591,7 +2591,9 @@ void Graph::Release() {
     delete this;
 }
 
-void Graph::Initialize() {
+// FAKE: weak. Otherwise function-attribute inference marks `this` readonly here and Graph::Create
+// (0x7100889f70) keeps m_Data across the call: main reloads it and keeps the null test.
+__attribute__((weak)) void Graph::Initialize() {
     DispOff();
     ClearTitle();
     SetTimeName("時間");

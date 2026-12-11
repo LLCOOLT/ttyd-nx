@@ -68,7 +68,7 @@ void DestroyTarget();
 
 class Base {
 public:
-    virtual ~Base();
+    virtual ~Base() {}
 
     // Opens the audio output and sets up the memory pools (2), starts the audio threads (3),
     // stops them (4) and releases everything (5).
@@ -109,7 +109,7 @@ public:
     virtual s32 GetHeapLevel();
     virtual void LoadHeapLevel(s32 level);
     // Loads an item's data into the sound heap.
-    virtual bool LoadData(u32 id, s32 archive);
+    virtual void LoadData(u32 id, s32 archive);
     virtual bool LoadDataTo(s32* id, void* heap, s32 archive);
     virtual void LoadDataTo(void* heap, void* data, s32 archive);
     // The effects' work memory: allocates `size` bytes (alignment 0 means 4 KiB), allocates a copy

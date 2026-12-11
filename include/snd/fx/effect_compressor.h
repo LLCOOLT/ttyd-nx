@@ -7,22 +7,12 @@
 #include <atomic>
 
 #include "nn/atk/atk_EffectBase.h"
+#include "nn/atk/atk_SoundArchivePlayer.h"
 #include "nn/audio/audio_Compressor.h"
 #include "nn/os/os_Tick.h"
 
 namespace nn {
 namespace atk {
-
-// The mixer that AddEffect and RemoveEffect are given: its kind (0 a sub mix, 1 the final mix)
-// and the renderer's mixes. The class name is invented; only these parts are read.
-class OutputMixer {
-public:
-    virtual int GetMixType() const;
-
-    uint8_t pad_08[0x48 - 0x08];
-    nn::audio::FinalMixType m_FinalMix;
-    nn::audio::SubMixType m_SubMix;
-};
 
 class EffectCompressor : public EffectBase {
 public:

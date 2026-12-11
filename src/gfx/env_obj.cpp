@@ -109,6 +109,8 @@ inline __attribute__((always_inline)) void ExchangeText(ParamArchive& archive, c
 // renderer's lights (as exchangeParams does on reading), the IBL cubes' sampler, the default cubes
 // and the light cookie.
 EnvObj::EnvObj(Manager& manager) : RenderObj(manager) {
+    // Taken at the top: main computes the address before the sampler, not at the assignment.
+    nn::util::Vector4fType& reserved = m_Reserved950;
     m_SceneParams._v = nn::util::neon::VectorZero();
 
     m_Uniform.initialize(m_Manager->m_BufferMemory, sizeof(Constants));
@@ -120,10 +122,10 @@ EnvObj::EnvObj(Manager& manager) : RenderObj(manager) {
     m_GlobalLightAzimuth = 135.0f;
     m_GlobalLightAltitude = 50.0f;
     m_GlobalLightColor = white;
+    m_GlobalLightAmbient = ambient;
     m_GlobalLightSpecAmbient = white;
     m_GlobalLightSpecAmbientMetal = white;
     m_GlobalLightDiffIblIntensity = white;
-    m_GlobalLightAmbient = ambient;
     m_GlobalLightDirection = CalcLightDirection(m_GlobalLightAzimuth, m_GlobalLightAltitude);
     m_DirtyCount = 2;
     Renderer* renderer = m_Manager->m_Renderer;
@@ -166,7 +168,7 @@ EnvObj::EnvObj(Manager& manager) : RenderObj(manager) {
         m_SamplerSlot = g_Manager->registerSampler(&m_Sampler);
     }
 
-    m_Reserved950 = nn::util::Vector4f::ConstantZero;
+    reserved = nn::util::Vector4f::ConstantZero;
     for (s32 i = 0; i < IBL_COUNT; i++) {
         setIblTexture("", i);
     }
@@ -541,7 +543,9 @@ void EnvObj::setTextures(CommandBuffer& buffer) {
     if (m_CaptureIblSlots[0].IsValid()) {
         slot = m_CaptureIblSlots[0];
     }
-    buffer.current().SetTextureAndSampler(13, nn::gfx::ShaderStage_Pixel, slot, m_SamplerSlot);
+    s32 index = buffer.m_Current;
+    const nn::gfx::DescriptorSlot& sampler = m_SamplerSlot;
+    buffer.m_Buffers[index].SetTextureAndSampler(13, nn::gfx::ShaderStage_Pixel, slot, sampler);
     buffer.current().SetTextureAndSampler(13, nn::gfx::ShaderStage_Compute, slot, m_SamplerSlot);
     slot = m_IblSlots[1];
     buffer.current().SetTextureAndSampler(30, nn::gfx::ShaderStage_Pixel, slot, m_SamplerSlot);

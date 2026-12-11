@@ -771,10 +771,10 @@ void HitHammerKaitenMesh(user::HammerKaitenShape& shape, ShapeObj* self, const s
                         ResultPair pair;
                         pair.m_Self = self;
                         pair.m_Other = other;
-                        pair.m_Word10 = 0;
-                        pair.m_Word18 = 0;
+                        pair.m_Pos.m_Word10 = 0;
+                        pair.m_Pos.m_Word18 = 0;
                         pair.m_Result.reset(new util::DynamicTuple::DynamicTupleCore<hammerHitResult>(hitResult));
-                        results.push_back(std::move(pair));
+                        results.push_back(pair);
                         return;
                     }
                     HammerKaitenShapeHit hit;
@@ -802,9 +802,9 @@ void HitHammerKaitenMesh(user::HammerKaitenShape& shape, ShapeObj* self, const s
             ResultPair pair;
             pair.m_Self = self;
             pair.m_Other = it->m_Other;
-            pair.m_Word10 = 0;
-            pair.m_Word18 = 0;
-            results.push_back(std::move(pair));
+            pair.m_Pos.m_Word10 = 0;
+            pair.m_Pos.m_Word18 = 0;
+            results.push_back(pair);
             break;
         }
     }
@@ -1000,8 +1000,8 @@ bool HammerKaitenHitCheck::sweepStep(const math::Mtx43& turn, const HammerSweepF
     ResultPair pair;
     pair.m_Self = m_Self;
     pair.m_Other = mesh;
-    pair.m_Word10 = 0;
-    pair.m_Word18 = 0;
+    pair.m_Pos.m_Word10 = 0;
+    pair.m_Pos.m_Word18 = 0;
     pair.m_Result.reset(
         new util::DynamicTuple::DynamicTupleCore<hammerHitResult, collision::result::ResultMeshHit>(
             hitResult, meshHit));

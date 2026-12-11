@@ -199,6 +199,7 @@ void Group::PushLevel(const char* name) {
     }
     m_Mutex.Unlock();
     Command* command = new (Alloc(sizeof(Command), ALLOC_ALIGNMENT)) Command();
+    command->nameEnd = '\0';
     command->type = COMMAND_PUSH;
     strcpy(command->name, name);
     m_Mutex.Lock();
@@ -218,6 +219,7 @@ void Group::PopLevel(const char* name) {
         if (strcmp(m_Levels[i].name, name) == 0) {
             m_Mutex.Unlock();
             Command* command = new (Alloc(sizeof(Command), ALLOC_ALIGNMENT)) Command();
+            command->nameEnd = '\0';
             command->type = COMMAND_POP;
             strcpy(command->name, name);
             m_Mutex.Lock();
@@ -242,7 +244,7 @@ void Group::LoadItem(const char* name) {
     command->type = COMMAND_LOAD_ITEM;
     command->id = id;
     command->archive = arc;
-    command->name[COMMAND_NAME_LENGTH - 1] = '\0';
+    command->nameEnd = '\0';
     m_Mutex.Lock();
     m_Commands.emplace_back(command);
     m_Mutex.Unlock();

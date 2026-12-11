@@ -380,7 +380,7 @@ s32 ZubaStarMain(bool first) {
         ui::UIZubastar* ui = g_BattleWork->m_UIManager->getUI<ui::UIZubastar>();
         ui->hide();
         ui->m_State = ui::ZUBASTAR_STATE_END + 1;
-        if (ui->isShow()) {
+        if (ui->isDeleteRequested()) {
             ui->release();
         }
         for (s32 i = 0; i < 16; i++) {

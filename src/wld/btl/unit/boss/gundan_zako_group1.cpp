@@ -114,7 +114,7 @@ void ZakogunExtMain() {
     switch (zakogun_work->flag) {
     case 0: {
         BTLUNIT* unit = FindZakoGroup();
-        fld::nannpc::MassNpc* pose = fld::nannpc::GetMassWork().table;
+        fld::nannpc::MassNpc* pose = fld::nannpc::GetMassWork().table.get();
         for (s32 i = 0; i < ZAKOGUN_GROUP1_NUM; i++, pose++) {
         ZakoGun& zako = zakogun[i];
         pose->texId = zako.poseBase;
@@ -725,7 +725,7 @@ BTLUNIT* FindZakoGroup() {
 
 // 0x71006fb330
 void ZakogunExtInit1() {
-    fld::nannpc::MassNpc* poses = fld::nannpc::GetMassWork().table;
+    fld::nannpc::MassNpc* poses = fld::nannpc::GetMassWork().table.get();
     zakogun_work->flag = 0;
     for (s32 i = 0; i < 6; i++) {
         ZakogunExtInitCommon(&poses[i], i);
@@ -743,9 +743,11 @@ void ZakogunExtInitCommon(fld::nannpc::MassNpc* pose, s32 i) {
     zakogun[i].timer = 0.0f;
     zakogun[i].pos = math::Vec3(0.0f, -1000.0f, 0.0f);
     zakogun[i].home = math::Vec3(0.0f, 0.0f, 0.0f);
-    zakogun[i].rot.set_y(0.0f);
-    zakogun[i].poseBase = 0;
+    // main writes the rotation's y as a plain float (a 4-byte store that may alias the zakogun
+    // pointer, so it is read again for posePrev), not as a lane insert of the whole vector.
+    reinterpret_cast<f32*>(&zakogun[i].rot)[1] = 0.0f;
     zakogun[i].posePrev = -1;
+    zakogun[i].poseBase = 0;
 }
 
 // 0x71006fba10

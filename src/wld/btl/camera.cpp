@@ -117,13 +117,14 @@ void BattleCamera::modeHomingUnit2(BattleCamera* work, unit::BTLUNIT** units, un
     }
     parts[0] = GetUnitParts(work->m_HomingUnit[0], work->m_HomingParts[0]);
     parts[1] = FindParts(g_BattleWork->getUnit(work->m_HomingUnit[1]), work->m_HomingParts[1]);
-    unit::BTLUNIT* target = units[1];
     unit::UNITPARTS* hit = parts[1];
+    math::Vec3 pos = units[0]->m_Position;
+    unit::BTLUNIT* target = units[1];
     f32 hitX = hit->m_Attribute & unit::PARTSATTR_Independence
                    ? hit->m_Position.get_x()
                    : hit->m_Unit->m_Position.get_x() + hit->m_Unit->m_FaceDirection * hit->m_OffsetPos.get_x();
-    math::Vec3 pos = units[0]->m_Position;
-    f32 pull = GetWidthPull(units[0]) + GetWidthPull(target);
+    f32 pull0 = GetWidthPull(units[0]);
+    f32 pull1 = GetWidthPull(target);
     f32 homeX = work->m_HomingPos[1].get_x();
     f32 span = homeX - work->m_HomingPos[0].get_x();
     f32 rate = 0.5f;
@@ -139,10 +140,11 @@ void BattleCamera::modeHomingUnit2(BattleCamera* work, unit::BTLUNIT** units, un
     if (rate < 0.5f) {
         rate = 0.5f;
     }
+    f32 pull = (pull0 + pull1) * -1.5f;
     f32 homeY = work->m_HomingPos[1].get_y();
     f32 x = homeX * (1.0f - rate) + 0.0f;
     f32 lift = (homeY / 80.0f) * (pos.get_y() - homeY);
-    f32 zoom = (work->m_Zoom + work->m_Zoom + pull * -1.5f) * (1.0f - rate);
+    f32 zoom = (work->m_Zoom + work->m_Zoom + pull) * (1.0f - rate);
     if (lift > 100.0f) {
         lift = 100.0f;
     }
@@ -150,7 +152,7 @@ void BattleCamera::modeHomingUnit2(BattleCamera* work, unit::BTLUNIT** units, un
         lift = 0.0f;
     }
     lift += (1.0 - rate) * -20.0;
-    moveTo(1, 1, x, zoom / -10.0f + lift + 110.0f, 750.0f - zoom, x, zoom / -10.0f + lift + 60.0f, 0.0f - zoom, dX,
+    moveTo(1, 1, x, zoom / -10.0f + (lift + 110.0f), 750.0f - zoom, x, zoom / -10.0f + (lift + 60.0f), 0.0f - zoom, dX,
            dY, dZ, dAtX, dAtY, dAtZ);
     std::strcpy(m_ModeName, "かめら　２ゆにっとかんついび");
 }
@@ -263,8 +265,8 @@ void BattleCamera::modeHomingParts2(BattleCamera* work, unit::BTLUNIT** units, u
     }
     f32 zoom = (work->m_Zoom + work->m_Zoom + pull * -1.5f) * (1.0f - rate);
     lift += (1.0 - rate) * -20.0;
-    f32 eyeY = zoom / -10.0f + lift + 110.0f;
-    f32 atY = zoom / -10.0f + lift + 40.0f;
+    f32 eyeY = zoom / -10.0f + (lift + 110.0f);
+    f32 atY = zoom / -10.0f + (lift + 40.0f);
     // A part high on the screen lifts the camera.
     math::Vec3 world = from * ui::g_DispScale;
     math::Vec3 screen;

@@ -678,3 +678,13 @@ void MainCamera::endAnim() {}
 
 }  // namespace cam
 }  // namespace wld
+
+namespace {
+
+// FAKE: main keeps ResDic::FindIndex(string_view) out of line for MainCamera::update (0x71003cb4dc),
+// which is not matched yet; a used member pointer emits it here (0x71003ccb4c). Drop once update
+// calls it.
+__attribute__((used)) int (nn::util::ResDic::*const s_KeepFindIndex)(const std::string_view&) const =
+    &nn::util::ResDic::FindIndex;
+
+}  // namespace

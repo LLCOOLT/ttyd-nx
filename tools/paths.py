@@ -23,7 +23,30 @@ def shared(*parts):
     return os.path.join(_main_checkout(), *parts)
 
 
-MAIN_ELF = shared("orig", "v100", "main.elf")
+# Target version (docs/TOOLCHAIN.md, "Versions"): 1.0.1 is the gated target; 1.0.0 is an informational
+# build. $TTYD_VERSION wins, then build/version.txt (written by configure.py --version), then 1.0.1.
+VERSIONS = {"1.0.1": "v101", "1.0.0": "v100"}
+DEFAULT_VERSION = "1.0.1"
+
+
+def _version():
+    v = os.environ.get("TTYD_VERSION", "").strip()
+    if not v:
+        try:
+            v = open(os.path.join(ROOT, "build", "version.txt")).read().strip()
+        except OSError:
+            v = DEFAULT_VERSION
+    v = {"101": "1.0.1", "100": "1.0.0"}.get(v, v)
+    if v not in VERSIONS:
+        raise SystemExit(f"unknown TTYD version {v!r} (known: {', '.join(VERSIONS)})")
+    return v
+
+
+VERSION = _version()
+# data/functions.csv holds the 1.0.1 addresses; data/functions_100.csv the 1.0.0 ones (same functions,
+# translated by data/version_diff.csv, tools/vershift.py).
+FUNCTIONS_CSV = os.path.join(ROOT, "data", "functions.csv" if VERSION == "1.0.1" else "functions_100.csv")
+MAIN_ELF = shared("orig", VERSIONS[VERSION], "main.elf")
 COMPILERS = shared("compilers")
 
 MAIN_CHECKOUT = _main_checkout()

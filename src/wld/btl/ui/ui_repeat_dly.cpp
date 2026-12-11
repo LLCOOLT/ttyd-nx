@@ -97,11 +97,7 @@ void UIRepeatDly::drawAC() {
                     if (ac->m_MashKey == ac->m_MashKeys[0]) {
                         m_Key->changeAnime("AC_Parts_Key_Mash", 1, 0, 0.0f);
                         m_Mash->changeAnime("AC_Parts_Mash_Loop", 1, 0, 0.0f);
-                        if (m_PressTimer > 0.0f) {
-                            m_Key->changeAnime("AC_Parts_Key_Glow", 0, 0, 0.0f);
-                        } else {
-                            m_Key->changeAnime("AC_Parts_Key_Type", 0, 0, 0.0f);
-                        }
+                        m_Key->changeAnime(m_PressTimer > 0.0f ? "AC_Parts_Key_Glow" : "AC_Parts_Key_Type", 0, 0, 0.0f);
                     } else {
                         m_Key->changeAnime("AC_Parts_Key_Dark", 1, 0, 0.0f);
                         m_Mash->changeAnime("AC_Parts_Mash_Off", 1, 0, 0.0f);
@@ -112,11 +108,7 @@ void UIRepeatDly::drawAC() {
                     if (ac->m_MashKey == ac->m_MashKeys[1]) {
                         m_Key2->changeAnime("AC_Parts_Key_Mash", 1, 0, 0.0f);
                         m_Mash2->changeAnime("AC_Parts_Mash_Loop", 1, 0, 0.0f);
-                        if (m_PressTimer > 0.0f) {
-                            m_Key2->changeAnime("AC_Parts_Key_Glow", 0, 0, 0.0f);
-                        } else {
-                            m_Key2->changeAnime("AC_Parts_Key_Type", 0, 0, 0.0f);
-                        }
+                        m_Key2->changeAnime(m_PressTimer > 0.0f ? "AC_Parts_Key_Glow" : "AC_Parts_Key_Type", 0, 0, 0.0f);
                     } else {
                         m_Key2->changeAnime("AC_Parts_Key_Dark", 1, 0, 0.0f);
                         m_Mash2->changeAnime("AC_Parts_Mash_Off", 1, 0, 0.0f);
@@ -125,7 +117,7 @@ void UIRepeatDly::drawAC() {
                     m_Key2->setAnimeFrame(1.0f, 0);
                     m_Key2->setAnimeSpeed(0.0f, 0);
                 } else {
-                    if (ac->m_MashKey == ac->m_MashKeys[0]) {
+                    if (ac->m_MashKeys[0] == ac->m_MashKey) {
                         m_Key->changeAnime("AC_Parts_Key_Default", 1, 0, 0.0f);
                         m_Key2->changeAnime("AC_Parts_Key_Dark", 1, 0, 0.0f);
                     } else {
@@ -178,7 +170,7 @@ void UIRepeatDly::drawAC() {
             f32 goal = ac->m_MashGoal;
             if (ac->m_Params[0] == REPEAT_DLY_MODE_TWO_KEYS) {
                 // The gauge stops at the goal, with a sound when it gets there.
-                if (gauge >= goal) {
+                if (!(gauge < goal)) {
                     if (m_Escape2->getAnimeFrame(0) < goal) {
                         snd::se::Play("ok", "SE_BTL_SYS_Gauge_OK", snd::Fade(0.0f), 0.0f, 1.0f);
                     }

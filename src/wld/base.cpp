@@ -143,11 +143,7 @@ void SetupWithCount(s32 count, const Entry* entries, void (*init)(), void (*main
     }
     s32* entrySets = static_cast<s32*>(mem::g_Manager->Alloc(entryNum * sizeof(s32), 0x10, 0));
     memset(entrySets, 0, entryNum * sizeof(s32));
-    s32* old = work.entrySets;
-    work.entrySets = entrySets;
-    if (old != nullptr) {
-        mem::g_Manager->Free(old);
-    }
+    work.entrySets.reset(entrySets);
     for (auto it = work.models.begin(); it != work.models.end(); ++it) {
         s32 set = 0;
         for (s32 i = 0; entries[i].chr != nullptr; i++) {
@@ -182,12 +178,7 @@ void SetupWithCount(s32 count, const Entry* entries, void (*init)(), void (*main
 
     // The poses.
     work.num = count;
-    MassNpc* table = new MassNpc[count];
-    MassNpc* oldTable = work.table;
-    work.table = table;
-    if (oldTable != nullptr) {
-        mem::g_Manager->Free(oldTable);
-    }
+    work.table.reset(new MassNpc[count]);
 
     // `main2` is not used.
     work.main = main;
@@ -210,18 +201,10 @@ void ReleaseWithCount() {
     }
     work.files.clear();
     work.num = 0;
-    MassNpc* table = work.table;
-    work.table = nullptr;
-    if (table != nullptr) {
-        mem::g_Manager->Free(table);
-    }
+    work.table.reset();
     work.main = nullptr;
     work.entries = nullptr;
-    s32* entrySets = work.entrySets;
-    work.entrySets = nullptr;
-    if (entrySets != nullptr) {
-        mem::g_Manager->Free(entrySets);
-    }
+    work.entrySets.reset();
 }
 
 // 0x710045ee30

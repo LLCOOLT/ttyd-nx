@@ -13,6 +13,7 @@
 #include "snd/fade.h"
 #include "snd/snd.h"
 #include "wld/btl/ac.h"
+#include "version.h"
 #include "wld/btl/audience.h"
 #include "wld/btl/battle.h"
 #include "wld/btl/constants.h"
@@ -347,6 +348,34 @@ void BattleDamageDirect(s32 attackerId, unit::BTLUNIT* target, unit::UNITPARTS* 
         }
     }
 
+#if TTYD_VERSION >= 101
+    // 1.0.1: Mario's count leaves out pattern 0x1c, and a hit through a source unit counts for Mario too.
+    if (attacker != nullptr) {
+        if (tookDamage || fpDamage > 0) {
+            if (attacker->m_KindId == unit::KIND_ID_MARIO) {
+                if (pattern != 0x1c && g_BattleWork->m_MarioFireDamageCount <= 99) {
+                    g_BattleWork->m_MarioFireDamageCount++;
+                }
+            } else if (attacker->m_KindId == unit::KIND_ID_PARTY) {
+                if (g_BattleWork->m_PartyFireDamageCount <= 99) {
+                    g_BattleWork->m_PartyFireDamageCount++;
+                }
+            }
+        }
+    } else if (source != nullptr) {
+        if (tookDamage || fpDamage > 0) {
+            if (source->m_KindId == unit::KIND_ID_MARIO) {
+                if (g_BattleWork->m_MarioFireDamageCount <= 99) {
+                    g_BattleWork->m_MarioFireDamageCount++;
+                }
+            } else if (source->m_KindId == unit::KIND_ID_PARTY) {
+                if (g_BattleWork->m_PartyFireDamageCount <= 99) {
+                    g_BattleWork->m_PartyFireDamageCount++;
+                }
+            }
+        }
+    }
+#else
     if (attacker != nullptr) {
         if (tookDamage || fpDamage > 0) {
             if (attacker->m_KindId == unit::KIND_ID_MARIO) {
@@ -366,6 +395,7 @@ void BattleDamageDirect(s32 attackerId, unit::BTLUNIT* target, unit::UNITPARTS* 
             }
         }
     }
+#endif
 
     if (canWake && (tookDamage || fpDamage > 0)) {
         if (HasStatus(target, STATUS_SLEEP)) {
@@ -490,8 +520,6 @@ const s32 DAMAGE_KIND_JUMP = 6;
 const s32 DAMAGE_KIND_PARTY = 7;
 const s32 DAMAGE_PATTERN_NO_ICE = 0x1e;
 
-const char* const s_PartyLvSuffixes[] = {"_Lv1", "_Lv2", "_Lv3"};
-
 inline s32 PartyLv(unit::BTLUNIT* unit) {
     if (unit->m_KindId == unit::KIND_ID_PARTY) {
         s32 id = g_BattleWork->getPartyId(unit->m_Kind);
@@ -504,25 +532,31 @@ inline s32 PartyLv(unit::BTLUNIT* unit) {
     return -1;
 }
 
-inline bool IsFrozen(unit::BTLUNIT* unit) {
-    s32 turn;
-    s32 strength;
-    unit->getStatus(STATUS_FREEZE, &turn, &strength);
-    return turn != 0;
-}
-
 }  // namespace
 
 // 0x710046bb30
+// Each kind's branch ends with its own copy of the frozen-target test: the party branch's temporaries
+// escape, so only the other copies end in a tail call, as in main (checkStatus is inlined at link).
 __attribute__((noinline)) static void MakeDamageSoundName(std::string* out, unit::BTLUNIT* attacker,
                                                           unit::BTLUNIT* target, const char* name, s32 kind,
                                                           s32 pattern) {
     new (out) std::string(name);
-    if (kind == DAMAGE_KIND_PARTY) {
-        s32 lv = PartyLv(attacker);
-        if (lv >= 0 && lv < 3) {
-            out->append(s_PartyLvSuffixes[lv]);
+    if (kind == DAMAGE_KIND_HAMMER) {
+        switch (pouch::g_PouchData->getHammerLv()) {
+        case 3:
+            out->append("_Hammer_Lv3");
+            break;
+        case 2:
+            out->append("_Hammer_Lv2");
+            break;
+        case 1:
+            out->append("_Hammer_Lv1");
+            break;
         }
+        if (pattern != DAMAGE_PATTERN_NO_ICE && target->checkStatus(STATUS_FREEZE)) {
+            out->append("_IceOutside");
+        }
+        return;
     } else if (kind == DAMAGE_KIND_JUMP) {
         switch (pouch::g_PouchData->getBootsLv()) {
         case 3:
@@ -535,20 +569,43 @@ __attribute__((noinline)) static void MakeDamageSoundName(std::string* out, unit
             out->append("_Jump_Lv1");
             break;
         }
-    } else if (kind == DAMAGE_KIND_HAMMER) {
-        switch (pouch::g_PouchData->getHammerLv()) {
-        case 3:
-            out->append("_Hammer_Lv3");
-            break;
-        case 2:
-            out->append("_Hammer_Lv2");
+        if (pattern != DAMAGE_PATTERN_NO_ICE && target->checkStatus(STATUS_FREEZE)) {
+            out->append("_IceOutside");
+        }
+        return;
+    } else if (kind == DAMAGE_KIND_PARTY) {
+        // The party id is looked up here, not through PartyLv: a by-value string argument written in
+        // this function has no lifetime markers, so its slot is not shared with the status slots.
+        s32 id;
+        if (attacker->m_KindId == unit::KIND_ID_PARTY) {
+            id = g_BattleWork->getPartyId(attacker->m_Kind);
+        } else if (attacker->m_KindId == 1) {
+            id = g_BattleWork->getPartyId(attacker->m_Kind);
+        } else {
+            goto ice;
+        }
+        const char* suffix;
+        switch (pouch::g_PouchData->party[id].lv) {
+        case 0:
+            suffix = "_Lv1";
             break;
         case 1:
-            out->append("_Hammer_Lv1");
+            suffix = "_Lv2";
             break;
+        case 2:
+            suffix = "_Lv3";
+            break;
+        default:
+            goto ice;
         }
+        out->append(suffix);
+    ice:
+        if (pattern != DAMAGE_PATTERN_NO_ICE && target->checkStatus(STATUS_FREEZE)) {
+            out->append("_IceOutside");
+        }
+        return;
     }
-    if (pattern != DAMAGE_PATTERN_NO_ICE && IsFrozen(target)) {
+    if (pattern != DAMAGE_PATTERN_NO_ICE && target->checkStatus(STATUS_FREEZE)) {
         out->append("_IceOutside");
     }
 }
@@ -600,7 +657,25 @@ __attribute__((noinline)) static void MakeDamageSoundExtra(std::string* out, uni
 __attribute__((noinline)) static void MakeNoDamageSoundName(std::string* out, unit::BTLUNIT* target,
                                                             const char* name, s32 kind, s32 pattern) {
     new (out) std::string(name);
-    if ((kind == DAMAGE_KIND_PARTY || kind == DAMAGE_KIND_JUMP || pattern != DAMAGE_PATTERN_NO_ICE) && IsFrozen(target)) {
+    // MakeDamageSoundName's branches without the suffixes: the four copies of the test merge in
+    // code generation, which leaves main's kind compares without a use.
+    if (kind == DAMAGE_KIND_HAMMER) {
+        if (pattern != DAMAGE_PATTERN_NO_ICE && target->checkStatus(STATUS_FREEZE)) {
+            out->append("_IceOutside");
+        }
+        return;
+    } else if (kind == DAMAGE_KIND_JUMP) {
+        if (pattern != DAMAGE_PATTERN_NO_ICE && target->checkStatus(STATUS_FREEZE)) {
+            out->append("_IceOutside");
+        }
+        return;
+    } else if (kind == DAMAGE_KIND_PARTY) {
+        if (pattern != DAMAGE_PATTERN_NO_ICE && target->checkStatus(STATUS_FREEZE)) {
+            out->append("_IceOutside");
+        }
+        return;
+    }
+    if (pattern != DAMAGE_PATTERN_NO_ICE && target->checkStatus(STATUS_FREEZE)) {
         out->append("_IceOutside");
     }
 }

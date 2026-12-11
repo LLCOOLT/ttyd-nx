@@ -28,9 +28,6 @@ const f32 ANIME_STOP_FADE = 33.0f;
 // The output mode (IProxy) at which a channel plays its surround sounds.
 const s32 OUTPUT_MODE_SURROUND = 2;
 
-// FAKE: by-value Fade gives each Stop call's temporary its own stack slot.
-inline void StopVoice(Voice* voice, Fade fade) { voice->Stop(fade, false); }
-
 // FAKE: always_inline (docs/FAKES.md): main inlines it into StopAnime, StopLightAnime, StopEffectAnime,
 // and StopVoiceAnime.
 // Stops channel `index` of `channels` and forgets its data: its own voice (if it stops with the
@@ -49,7 +46,7 @@ __attribute__((always_inline)) inline void StopChannel(SoundSignal* signal,
                 if (!kill) {
                     // TODO: IProxy slot 62 (0x1f0) prints the warning; declare it.
                     g_Proxy->Print(stopWarning, voice->m_Label);
-                    StopVoice(voice, Fade(fade));
+                    voice->Stop(Fade(fade), false);
                 } else {
                     g_Proxy->Print(killWarning, voice->m_Label);
                     voice->Kill();
@@ -76,7 +73,7 @@ __attribute__((always_inline)) inline void StopChannel(SoundSignal* signal,
         if (voice != nullptr && voice->IsActive()) {
             g_Proxy->Print(stopWarning, voice->m_Label);
             if (!kill) {
-                StopVoice(voice, Fade(fade));
+                voice->Stop(Fade(fade), false);
             } else {
                 voice->Kill();
             }
@@ -317,7 +314,7 @@ void SoundSignal::UpdateRangeVoices() {
         f32 distance = fnd::Distance(lx, ly, lz, ax, ay, az);
         if (distance > channel.range + 5.0f && voice != nullptr) {
             g_Proxy->Print("#SoundLibrary warning : SoundSignal AutoStop Out of range : %s\n", voice->m_Label);
-            StopVoice(voice, Fade(0.0f));
+            voice->Stop(Fade(0.0f), false);
             voice = nullptr;
             channel.voice.clear();
         }
@@ -371,7 +368,7 @@ void SoundSignal::UpdateAnime() {
                     if (Voice* entryVoice = entry.voice.Get<Voice>()) {
                         g_Proxy->Print("#SoundLibrary warning : SoundSignal Stop by hide : %s\n",
                                        entryVoice->m_Label);
-                        StopVoice(entryVoice, Fade(0.0f));
+                        entryVoice->Stop(Fade(0.0f), false);
                     }
                     if (!entry.data->keepData) {
                         entry.data = nullptr;
@@ -445,7 +442,7 @@ void SoundSignal::UpdateAnime() {
                 if (Voice* entryVoice = entry.voice.Get<Voice>()) {
                     g_Proxy->Print("#SoundLibrary warning : SoundSignal Stop by stop frame : %s\n",
                                    entryVoice->m_Label);
-                    StopVoice(entryVoice, Fade(0.0f));
+                    entryVoice->Stop(Fade(0.0f), false);
                 }
                 entry.voice.clear();
                 entry.frame = 0x2000;
@@ -514,7 +511,7 @@ void SoundSignal::UpdateAnime() {
                         if (entryVoice->IsActive()) {
                             g_Proxy->Print("#SoundLibrary warning : SoundSignal Stop by same playing : %s\n",
                                            entryVoice->m_Label);
-                            StopVoice(entryVoice, Fade(0.0f));
+                            entryVoice->Stop(Fade(0.0f), false);
                             entry.frame = 0x2000;
                             entry.voice.clear();
                         }
@@ -616,7 +613,7 @@ void SoundSignal::UpdateAnime() {
                 if (entryVoice != nullptr && dist > entry.range + 5.0f) {
                     g_Proxy->Print("#SoundLibrary warning : SoundSignal AutoStop Out of range : %s\n",
                                    entryVoice->m_Label);
-                    StopVoice(entryVoice, Fade(0.0f));
+                    entryVoice->Stop(Fade(0.0f), false);
                     entry.frame = 0x2000;
                     entry.voice.clear();
                     entryVoice = nullptr;
@@ -654,7 +651,7 @@ void SoundSignal::UpdateLightAnime() {
                 if (Voice* voice = entry.voice.Get<Voice>()) {
                     g_Proxy->Print("#SoundLibrary warning : SoundSignal Stop by light anime hide : %s\n",
                                    voice->m_Label);
-                    StopVoice(voice, Fade(0.0f));
+                    voice->Stop(Fade(0.0f), false);
                 }
                 if (!entry.data->keepData) {
                     entry.data = nullptr;
@@ -679,7 +676,7 @@ void SoundSignal::UpdateLightAnime() {
             if (voice != nullptr && voice->IsActive()) {
                 continue;
             }
-            if (entry.data->keepData && m_KeepAlive) {
+            if (!entry.data->keepData || m_KeepAlive) {
                 entry.data = nullptr;
             }
             entry.voice.clear();
@@ -716,7 +713,7 @@ void SoundSignal::UpdateLightAnime() {
                     if (Voice* voice = entry.voice.Get<Voice>()) {
                         g_Proxy->Print("#SoundLibrary warning : SoundSignal Stop by light anime stop frame : %s\n",
                                        voice->m_Label);
-                        StopVoice(voice, Fade(0.0f));
+                        voice->Stop(Fade(0.0f), false);
                     }
                     entry.data = nullptr;
                     entry.voice.clear();
@@ -787,7 +784,7 @@ void SoundSignal::UpdateLightAnime() {
                             g_Proxy->Print(
                                 "#SoundLibrary warning : SoundSignal Stop by light anime same playing : %s\n",
                                 voice->m_Label);
-                            StopVoice(voice, Fade(0.0f));
+                            voice->Stop(Fade(0.0f), false);
                             entry.voice.clear();
                         }
                     }
@@ -854,7 +851,7 @@ void SoundSignal::UpdateLightAnime() {
             f32 dist = fnd::Distance(listenerPos.x, listenerPos.y, listenerPos.z, actorPos.x, actorPos.y, actorPos.z);
             if (voice != nullptr && dist > entry.range + 5.0f) {
                 g_Proxy->Print("#SoundLibrary warning : SoundSignal AutoStop Out of range : %s\n", voice->m_Label);
-                StopVoice(voice, Fade(0.0f));
+                voice->Stop(Fade(0.0f), false);
                 voice = nullptr;
                 entry.voice.clear();
             }
@@ -1126,7 +1123,9 @@ void SoundSignal::SetTarget(SoundSignal* signal, SoundSignalTarget* target, cons
             }
         }
     }
-    if (!channel.voice.isValid() && channel.data == nullptr) {
+    // FAKE: branch hint (docs/FAKES.md): main places the release block after the return and repeats the
+    // isValid test after the data and voice paths.
+    if (__builtin_expect(!channel.voice.isValid() && channel.data == nullptr, 0)) {
         // Nothing to follow: let go of the target and the actor.
         if (signal->m_EffectAnimeMask != 0) {
             for (s32 i = 0; i < signal->m_AnimeChannelCount; i++) {
@@ -1280,7 +1279,7 @@ void SoundSignal::Stop(SoundSignal* signal, f32 fade) {
         Voice* voice = channels[i].voice.Get<Voice>();
         if (voice != nullptr && voice->IsActive()) {
             g_Proxy->Print("#SoundLibrary warning : SoundSignal Stop by stop : %s\n", voice->m_Label);
-            StopVoice(voice, Fade(fade));
+            voice->Stop(Fade(fade), false);
             channels[i].voice.clear();
         }
         Channel& channel = signal->m_AnimeChannels.get()[i];
@@ -1293,7 +1292,7 @@ void SoundSignal::Stop(SoundSignal* signal, f32 fade) {
             Voice* entryVoice = entry.voice.Get<Voice>();
             if (entryVoice != nullptr && entryVoice->IsActive()) {
                 g_Proxy->Print("#SoundLibrary warning : SoundSignal Stop by stop : %s\n", entryVoice->m_Label);
-                StopVoice(entryVoice, Fade(fade));
+                entryVoice->Stop(Fade(fade), false);
                 entry.voice.clear();
             }
         }

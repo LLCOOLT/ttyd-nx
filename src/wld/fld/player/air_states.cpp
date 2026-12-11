@@ -118,7 +118,7 @@ void AirDown::enter(Player* player) {
     g_MoveWork.fallStartPos = pos;
 
     if (!player->isAnime("下から叩く") && !player->isAnime("紙解除") && !(statusFlags & chr::STATUS_AIRBORNE)) {
-        if (std::string_view(player->m_Style->m_Name) == "MarioYoshiRide" &&
+        if (player->isYoshiRide() &&
             pouch::g_PouchData->isSlowGo()) {
             player->changeAnime("乗せてふんばりノロノロ", 0.0f, 0, false, false);
         } else if (!player->m_FixAnime) {
@@ -285,23 +285,27 @@ void AirDown::postCollision(Player* player) {
         u32 material = static_cast<u32>(player->m_HitFootMaterials[0]) - 11;
         bool ice = material < 57 && ((0x100000000008001ull >> material) & 1) != 0;
         collision::dbg::DebugFlag& flags = collision::dbg::g_DebugFlag;
-        if (!player->m_NoLandSlide && (ice || flags.m_SlideAlways)) {
-            if (!flags.m_NoSlide) {
-                math::Vec3 move = math::Vec3Static::Zero();
-                if (!player->m_MoveHistory.empty()) {
-                    math::Vec3 sum = math::Vec3Static::Zero();
-                    for (const math::Vec3& step : player->m_MoveHistory) {
-                        sum = sum + step;
-                    }
-                    move = sum * (1.0f / static_cast<f32>(player->m_MoveHistory.size()));
+        bool slide = ice || flags.m_SlideAlways;
+        bool keep = slide && !flags.m_NoSlide;
+        if (!player->m_NoLandSlide && keep) {
+            math::Vec3 move;
+            if (player->m_MoveHistory.empty()) {
+                move._v = math::Vec3Static::Zero()._v;
+            } else {
+                auto it = player->m_MoveHistory.begin();
+                auto end = player->m_MoveHistory.end();
+                move._v = math::Vec3Static::Zero()._v;
+                for (; it != end; ++it) {
+                    move = move + *it;
                 }
-                f32 speed = move.Length();
-                f32 scale = 0.1f;
-                if (speed > 0.1f) {
-                    scale = intplGetValue(2, 0.3f, 1.0f, speed, player->getRunSpeed());
-                }
-                player->setSlideVec(player->m_SlideVecPrev * scale);
+                move._v = (move / static_cast<f32>(player->m_MoveHistory.size()))._v;
             }
+            f32 speed = move.Length();
+            f32 scale = 0.1f;
+            if (speed > 0.1f) {
+                scale = intplGetValue(2, 0.3f, 1.0f, speed, player->getRunSpeed());
+            }
+            player->setSlideVec(player->m_SlideVecPrev * scale);
         }
     }
     player->getStateManager()->postCollisionCommon();

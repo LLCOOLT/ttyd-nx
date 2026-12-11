@@ -97,8 +97,8 @@ public:
     void SetDefault();  // 0x71001fdc54
     void SetMemoryPoolProperty(int value) { m_MemoryPoolProperty = value; }
     void SetPoolMemory(void* memory, size_t size) {
-        m_PoolMemorySize = static_cast<u32>(size);
         m_pMemory = memory;
+        m_PoolMemorySize = static_cast<u32>(size);
     }
 
 private:

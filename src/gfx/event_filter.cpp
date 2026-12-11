@@ -517,28 +517,7 @@ void EventFilter::draw(CommandBuffer& buffer) {
 bool EventFilter::onEvent(s32 event, const void* arg) {
     if (event == 1) {
         setHiddenByScript(true);
-        for (Layer& layer : m_Layers) {
-            layer.m_Brightness = 0.0f;
-            layer.m_Color = nn::util::Vector3f::ConstantZero;
-            layer.m_Alpha = 0.0f;
-            layer.m_FillStrength = 0.0f;
-            layer.m_FillType = FILL_NONE;
-            layer.m_FillTypeChanged = false;
-        }
-        m_MaskMode = 0;
-        m_PassMode = 0;
-        m_DrawStage = 0;
-        m_LayerCount = 1;
-        m_UsesSpecialDarkFrame = false;
-        m_SpecialDarkColor = nn::util::Vector3f::ConstantZero;
-        m_SpecialDarkAlpha = 1.0f;
-        m_DarkFrameCount = -1;
-        for (s32 i = 0; i < DARK_FRAME_MAX; i++) {
-            // The position and the radius are stored as one vector (as AddDarkFrameData).
-            nn::util::VectorStore(reinterpret_cast<nn::util::Float4*>(&m_DarkFrames[i]),
-                                  math::Vec4(0.0f, 0.0f, 0.0f, -1.0f));
-        }
-        m_NoDepthTestWhenMask = false;
+        reset();
     }
     return event == 1;
 }

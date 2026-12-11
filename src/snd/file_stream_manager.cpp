@@ -139,7 +139,7 @@ FileStreamManager::File* FileStreamManager::AddFile(const char* name) {
     }
     // FAKE: clang 13 marks strcpy's arguments nonnull and drops the not-found (null) path; main
     // keeps it (x21 = 0 into strcpy).
-    asm("" : "+r"(file));
+    FAKE_VALUE(file);
     strcpy(file->m_Name, name);
     file->m_RefCount = 1;
     file->m_Load = true;

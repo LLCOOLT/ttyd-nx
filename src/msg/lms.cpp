@@ -4,6 +4,45 @@
 
 extern "C" {
 
+// SEARCH
+static s32 LMSi_SearchLabelByName(const LMS_Binary* binary, s32 block, const char* label) {
+    const char* p = label;
+    while (*p++ != '\0') {
+    }
+    size_t length = p - label;
+    const u32* table = static_cast<const u32*>(binary->blocks[block].data);
+    const u8* bytes = reinterpret_cast<const u8*>(table);
+    u32 slot = LMSi_GetHashTableIndexFromLabel(label, table[0]);
+    s32 countIndex = slot * 2 + 1;
+    u32 count = table[countIndex];
+    if (count == 0) {
+        return -1;
+    }
+    s32 offsetIndex = slot * 2 + 2;
+    u32 offset = table[offsetIndex];
+    for (u32 i = 0; i < count; i++) {
+        u8 labelLength = bytes[offset];
+        if (labelLength + 1 == static_cast<s32>(length)) {
+            const char* name = reinterpret_cast<const char*>(bytes + offset + 1);
+            s32 size = length - 1;
+            s32 j;
+            for (j = 0; j < size; j++) {
+                if (label[j] != name[j]) {
+                    break;
+                }
+            }
+            if (j >= size) {
+                return *reinterpret_cast<const u32*>(bytes + (static_cast<size_t>(offset) + 1 + labelLength));
+            }
+        }
+        offset += labelLength + 5;
+    }
+    return -1;
+}
+
+// The label search. LibMessageStudio is built at -O2 (configure.py): the label-size test of the
+// compare stays in the loop, where -O3's non-trivial unswitching versions the loop on it. The
+// length is compared as an int, the compare runs over the label's own size.
 static s32 LMSi_SearchBlockByName(const LMS_Binary* binary, const char* name) {
     s32 index = -1;
     for (u16 i = 0; i < binary->numBlocks; i++) {
@@ -26,6 +65,14 @@ LMS_MessageBinary* LMS_InitMessage(const void* file) {
     msg->ato1 = LMSi_SearchBlockByName(&msg->common, "ATO1");
     msg->tsy1 = LMSi_SearchBlockByName(&msg->common, "TSY1");
     return msg;
+}
+
+// No address in main: inlined at link into the msg::Manager callers (with the -O2 search).
+s32 LMS_GetTextIndexByLabel(const LMS_MessageBinary* msg, const char* label) {
+    if (msg->lbl1 == -1) {
+        return -2;
+    }
+    return LMSi_SearchLabelByName(&msg->common, msg->lbl1, label);
 }
 
 static const void* LMS_GetText(const LMS_MessageBinary* msg, s32 index) {

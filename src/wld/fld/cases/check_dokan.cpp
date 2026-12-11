@@ -27,22 +27,25 @@ namespace cases {
 // 0x710057001c
 bool Check_Dokan::check(Obj* obj, chr::Chr* chr) {
     player::Player* player = chr::DynamicCast<player::Player>(chr);
+    // FAKE: an empty barrier; without it the null `chr` path (main reads the null player's
+    // flags) is dropped as undefined.
+    FAKE_BARRIER_VOLATILE();
     if ((player->m_Flags->event & 0x2086) != 0) {
         return false;
     }
     Param* param = obj->m_Param.get<Param>();
     const char* kind = param->m_Kind;
     if (strcmp(kind, "土管：上") == 0) {
-        if (collision::hit::RelayPoint* point = _isHit(obj, chr)) {
+        if (collision::hit::RelayPoint* point = _isHit(obj, player)) {
             point->getPlace();
         }
         return false;
     }
     if (strcmp(kind, "土管：下") != 0 &&
         (strcmp(kind, "土管：横") == 0 || strcmp(kind, "背景土管：下") != 0)) {
-        return _checkSide(obj, chr);
+        return _checkSide(obj, player);
     }
-    return _checkDown(obj, chr);
+    return _checkDown(obj, player);
 }
 
 // The partner's access contact (group 13) takes the pipe; else the access over the pipe is
@@ -106,8 +109,13 @@ bool Check_Dokan::_checkSide(Obj* obj, chr::Chr* chr) {
     if (peraType == 3) {
         return false;
     }
-    if (state != nullptr && (static_cast<u32>(state->m_Id) & ~1u) == 0x1a) {
-        return false;
+    if (state != nullptr) {
+        // FAKE: an empty barrier; main reloads the state id here and tests 0x1a on its own
+        // (without it the two masked tests merge into one `sub #0x1a; cmp #4` range check).
+        FAKE_BARRIER_VOLATILE();
+        if ((static_cast<u32>(state->m_Id) & ~1u) == 0x1a) {
+            return false;
+        }
     }
     party::Party* party = player->m_Party;
     if (party != nullptr && party->m_PartyMemberType == 4) {
@@ -125,49 +133,56 @@ bool Check_Dokan::_checkSide(Obj* obj, chr::Chr* chr) {
             return false;
         }
     }
-    if ((hitFlags & collision::hit::RELAY_FLAG_STAY) != 0 && (player->m_StatusFlags & 1) != 0) {
-        if ((player->m_Flags->action | 0x8000) != 0x8000) {
-            return false;
-        }
-        f32 sx = player->m_HitOffsetY;
-        f32 sy = player->m_HitOffsetZ;
-        if (0.0625f <= sx * sx + sy * sy) {
-            f32 dir = math::AngleABf(0.0f, 0.0f, sx, -sy) + player->getCameraAngle();
-            dir = math::WrapDeg(dir, dir);
-            f32 diff = fabsf(dir - param->m_Direction);
-            if (diff > 180.0f) {
-                diff = 360.0f - diff;
+    if ((hitFlags & collision::hit::RELAY_FLAG_STAY) == 0 || (player->m_StatusFlags & 1) == 0) {
+        player->m_SystemCtrl->dokanFrame = 0.0f;
+        return false;
+    }
+    switch (player->m_Flags->action) {
+    case 0:
+    case 0x8000:
+        break;
+    default:
+        return false;
+    }
+    f32 sx = player->m_HitOffsetY;
+    f32 sy = player->m_HitOffsetZ;
+    if (sx * sx + sy * sy < 0.0625f) {
+        player->m_SystemCtrl->dokanFrame = 0.0f;
+        return false;
+    }
+    f32 dir = math::AngleABf(0.0f, 0.0f, sx, -sy) + player->getCameraAngle();
+    // Main discards the wrapped angle.
+    math::WrapDeg(dir, dir);
+    f32 diff = fabsf(dir - param->m_Direction);
+    if (diff > 180.0f) {
+        diff = 360.0f - diff;
+    }
+    if (diff > 45.0f) {
+        player->m_SystemCtrl->dokanFrame = 0.0f;
+        return false;
+    }
+    if (player->m_SystemCtrl->dokanFrame < 3.0f) {
+        // Step towards the pipe's bounding shape until the entry delay is over.
+        if (fld::g_Manager->m_ColManager->isExistBoundingShape(obj->m_Locate)) {
+            math::Vec3 shapePos = fld::g_Manager->m_ColManager->getBoundingShapePos(obj->m_Locate);
+            math::Vec3 pos = player->m_Position;
+            if (shapePos.get_x() > pos.get_x() + 0.25f) {
+                pos.set_x(pos.get_x() + 0.25f);
+            } else if (shapePos.get_x() < pos.get_x() - 0.25f) {
+                pos.set_x(pos.get_x() - 0.25f);
             }
-            if (diff <= 45.0f) {
-                if (3.0f <= player->m_SystemCtrl->dokanFrame) {
-                    player->m_SystemCtrl->dokanFrame = 0.0f;
-                    return true;
-                }
-                col::Manager* colMgr = fld::g_Manager->m_ColManager;
-                if (colMgr->isExistBoundingShape(obj->m_Locate)) {
-                    math::Vec3 shapePos = colMgr->getBoundingShapePos(obj->m_Locate);
-                    f32 px = player->m_Position.get_x();
-                    f32 pz = player->m_Position.get_z();
-                    if (shapePos.get_x() > px + 0.25f) {
-                        px += 0.25f;
-                    } else if (shapePos.get_x() < px - 0.25f) {
-                        px -= 0.25f;
-                    }
-                    if (shapePos.get_z() > pz + 0.25f) {
-                        pz += 0.25f;
-                    } else if (shapePos.get_z() < pz - 0.25f) {
-                        pz -= 0.25f;
-                    }
-                    player->m_Position.set_x(px);
-                    player->m_Position.set_z(pz);
-                }
-                player->m_SystemCtrl->dokanFrame += 1.0f;
-                return false;
+            if (shapePos.get_z() > pos.get_z() + 0.25f) {
+                pos.set_z(pos.get_z() + 0.25f);
+            } else if (shapePos.get_z() < pos.get_z() - 0.25f) {
+                pos.set_z(pos.get_z() - 0.25f);
             }
+            player->m_Position = pos;
         }
+        player->m_SystemCtrl->dokanFrame += 1.0f;
+        return false;
     }
     player->m_SystemCtrl->dokanFrame = 0.0f;
-    return false;
+    return true;
 }
 
 }  // namespace cases

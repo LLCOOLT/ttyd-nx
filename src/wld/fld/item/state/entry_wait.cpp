@@ -33,7 +33,7 @@ void EntryWait::update(Item* item) {
         item->m_Data->kind == ITEM_KIND_IMMEDIATELY) {
         item->m_GetEventType = 0;
         // FAKE: keeps SimplifyCFG from sinking the two m_GetEventType stores into one (docs/FAKES.md).
-        asm("");
+        FAKE_BARRIER();
         return;
     }
     item->m_GetEventType = 1;

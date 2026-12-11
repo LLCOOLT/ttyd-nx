@@ -206,7 +206,8 @@ std::string Caption::getCourseName() {
             return std::string(place.msgLabel);
         }
     }
-    return std::string();
+    std::string name("");
+    return name;
 }
 
 // Mario stands where the caption may open: he is not stopped by a script (or the stop lets the
@@ -457,7 +458,11 @@ bool SaveEffect::prepare() {
         math::Vec3 pos(m_Pos.x, m_Pos.y, 100.0f);
         m_Layer.m_Model->m_Translate = pos._v;
     }
-    m_Layer.m_Model->m_Visible = true;
+    auto* model = m_Layer.m_Model;
+    // FAKE: empty asm barrier; the store through a possibly null model would let the optimiser
+    // drop the null test above, which the game keeps.
+    asm("" : "+r"(model));
+    model->m_Visible = true;
     m_Prepared = true;
     return true;
 }
@@ -651,18 +656,14 @@ void winSettingBrightOpen(WinWork* wp) {
     }
     if (wld::fld::player::Player* mario = wld::fld::g_Manager->m_PlayerManager->find("mario")) {
         s32 goldCount = 0;
-        for (const auto& badge : pouch::g_PouchData->equipBadges) {
-            if (badge == "ITEM_BADGE_SUPER_EMBLEM_GOLD") {
+        const std::string* badges = pouch::g_PouchData->equipBadges;
+        for (s32 i = 0; i < pouch::BADGE_COUNT; i++) {
+            if (badges[i] == "ITEM_BADGE_SUPER_EMBLEM_GOLD") {
                 goldCount++;
             }
         }
-        struct GoldEffectSetter {
-            bool isGold;
-            void operator()(gfx::models::PeraChara* chara) const {
-                chara->m_YFlipBits[gfx::models::PeraChara::EFFECT_TYPE_GOLD] = isGold;
-            }
-        };
-        wld::chr::pera_model::ForEachPeraChara(&mario->m_ModelLoads, GoldEffectSetter{goldCount > 0});
+        wld::chr::pera_model::SetEffectEnable(&mario->m_ModelLoads, gfx::models::PeraChara::EFFECT_TYPE_GOLD,
+                                              goldCount > 0);
     }
     if (wld::fld::player::Player* mario = wld::fld::g_Manager->m_PlayerManager->find("mario")) {
         wld::chr::color::SetGoldTexture(wld::chr::ChrHandle(mario));
@@ -1138,12 +1139,15 @@ void Explain::setTexts(const void* owner, const char* label, const char* label1,
             }
             m_Layer.playAnim("Wdw_Explain_Scroll_In", 1, false, false, false);
         }
-    } else if (m_Scrollable) {
-        m_Scrollable = false;
-        if (m_Ending) {
+    } else {
+        // FAKE: main reads m_Scrollable in each arm (no hoisted load).
+        FAKE_BARRIER();
+        if (m_Scrollable) {
+            m_Scrollable = false;
+            // Main plays the closing sound without the m_Ending test of the opening one.
             PlaySe("SE_SYS_Menu_MessageBar_Off");
+            m_Layer.playAnim("Wdw_Explain_Scroll_Out", 1, false, false, false);
         }
-        m_Layer.playAnim("Wdw_Explain_Scroll_Out", 1, false, false, false);
     }
 }
 
@@ -1705,22 +1709,20 @@ s32 winLogMapZoomMain(WinWork* wp) {
     math::Vec3 from = wp->logMapZoomFrom;
     math::Vec3 to = wp->logMapZoomTo;
     bool zoomed = wp->logMapZoomed;
-    math::bezier::EasingParam easing(4, 2);
-    f32 curve = math::bezier::Curve(wp->logMapZoomTime, 1.0f, easing);
+    f32 curve = math::bezier::Curve(wp->logMapZoomTime, 1.0f, math::bezier::EasingParam(4, 2));
     f32 ease = zoomed ? curve : 1.0f - curve;
     wp->logMapZoomTime += pouch::g_PouchData->fieldTimeStep * 0.05f;
     math::Vec3 scroll;
     math::Vec3 center;
     f32 scale;
     if (wp->logMapZoomTime >= 1.0f) {
-        wp->logTexts[7].page = 0;  // FIXME: the s32 at 0xf44, after the log's texts
+        reinterpret_cast<s32*>(&wp->logSubState)[1] = 0;  // the map's state (winLogMapMain)
         wp->logMapZooming = false;
+        scale = zoomed ? 1.0f : 0.4f;
         if (zoomed) {
             scroll = wp->logMapScroll;
-            scale = 1.0f;
         } else {
             scroll = math::Vec3Static::Zero();
-            scale = 0.4f;
         }
         center = wp->logMapZoomTo;
         wp->logMapZoomFrom = wp->logMapZoomTo;
@@ -3437,6 +3439,17 @@ inline std::string RowLocator(s32 index) {
     return name;
 }
 
+// The same for a row number kept in a byte (hideRows): the remainder and the number stay bytes.
+inline std::string RowLocator(u8 index) {
+    u8 number = index % 10 + 1;
+    std::string name = "Lct_Pos_";
+    if (number < 10) {
+        name += "0";
+    }
+    name += std::to_string(number);
+    return name;
+}
+
 // The name the seen flags of window kind `kind` carry, empty for the kinds without them.
 inline std::string SeenFlagKind(s32 kind) {
     std::string name("");
@@ -3461,6 +3474,11 @@ inline std::string SeenFlagKind(s32 kind) {
         break;
     }
     return name;
+}
+
+// FAKE: a second user of SeenFlagKind's switch table keeps it a table of 8-byte pointers.
+__attribute__((used)) static std::string KeepSeenFlagKindTable(s32 kind) {
+    return SeenFlagKind(kind);
 }
 
 // Whether row `index` is inside the window's view.
@@ -3798,8 +3816,9 @@ void SelectWindow::updateRowSelect(s32 cursor, s32 prev) {
 
 // 0x71009a8780
 void SelectWindow::hideRows() {
-    for (u8 i = 0; i != 10; i++) {
-        m_WindowLayer.hideLocator(RowLocator(i).c_str());
+    for (s32 i = 0; i < 10; i++) {
+        std::string lct = RowLocator(static_cast<u8>(i));
+        m_WindowLayer.hideLocator(lct.c_str());
     }
 }
 

@@ -48,12 +48,12 @@ void Return::update(Party* party) {
     if (count <= limit) {
         math::Vec3 diff = dest - pos;
         f32 dx = diff.get_x();
-        f32 dz = dest.get_z() - pos.get_z();
+        f32 z = pos.get_z();
+        f32 dz = dest.get_z() - z;
         if (!(std::sqrt(dx * dx + dz * dz) < speed)) {
             f32 dir = math::CalcDir(dx, dz);
             party->m_Dir = dir;
             f32 x = pos.get_x();
-            f32 z = pos.get_z();
             math::MoveDir(x, z, speed, dir);
             pos.set_x(x);
             pos.set_z(z);

@@ -56,7 +56,7 @@ static const s32 WAIT_FIRST = 4;
 // that stops right after the first call restarts the wait.
 // 0x7100316200
 static void wait_frame(f32 frame) {
-    if (as::Context::current()->isFirstCall()) {
+    if (as::Context::running()->isFirstCall()) {
         as::Context::current()->m_NativeWork.setFloat(frame);
         as::Context::current()->m_NativeWork2.setInt(0);
     }
@@ -66,19 +66,23 @@ static void wait_frame(f32 frame) {
     s32 lastFlags = as::Context::current()->m_NativeWork2.getInt();
     s32 first = as::Context::current()->isFirstCall() ? WAIT_FIRST : 0;
     as::Context::current()->m_NativeWork2.setInt(first | state);
-    if ((lastFlags & WAIT_FIRST) != 0 && (lastState & WAIT_STATE_MASK) == WAIT_RUNNING &&
+    s32 lastRun = lastState & WAIT_STATE_MASK;
+    if ((lastFlags & WAIT_FIRST) != 0 && lastRun == WAIT_RUNNING &&
         !(rate > 0.0f)) {
         as::Context::current()->m_NativeWork.setFloat(frame);
     }
-    bool finished = true;
-    if (as::Context::current()->m_NativeWork.getFloat() > 0.0f) {
-        f32 step = GetFrameRate(as::Context::current());
-        as::Variable& left = as::Context::current()->m_NativeWork;
-        left.setFloat(left.refFloat() - step);
-        f32 remaining = as::Context::current()->m_NativeWork.getFloat();
-        finished = !(remaining > 0.0f || (lastState & WAIT_STATE_MASK) != WAIT_STOPPED);
-    }
+    f32 waiting = as::Context::current()->m_NativeWork.getFloat();
     as::Context* context = as::Context::current();
+    if (waiting <= 0.0f) {
+        context->done();
+        return;
+    }
+    f32 step = GetFrameRate(context);
+    as::Variable& left = as::Context::current()->m_NativeWork;
+    left.setFloat(left.refFloat() - step);
+    f32 remaining = as::Context::current()->m_NativeWork.getFloat();
+    bool finished = remaining <= 0.0f && lastRun == WAIT_STOPPED;
+    context = as::Context::current();
     if (finished) {
         context->done();
         return;

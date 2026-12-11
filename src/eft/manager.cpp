@@ -539,6 +539,7 @@ Manager::Manager()
       m_System(nullptr),
       m_Resources(nullptr),
       m_DataTable(nullptr),
+      pad_080(),
       m_Time(nullptr),
       m_IdentityMatrix(nn::util::MatrixRowMajor4x4f::ConstantIdentity),
       m_DrawUserParam0(-1),
@@ -555,9 +556,9 @@ Manager::Manager()
       m_Flag124(false),
       m_EffectSignal(nullptr) {
     for (s32 i = 0; i < m_EffectCount - 1; i++) {
-        m_Effects[i].m_NextFree = &m_Effects[i + 1];
+        m_FreeEffects[i].m_NextFree = &m_FreeEffects[i + 1];
     }
-    m_Effects[m_EffectCount - 1].m_NextFree = nullptr;
+    m_FreeEffects[m_EffectCount - 1].m_NextFree = nullptr;
 }
 
 // 0x710022b844

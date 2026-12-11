@@ -127,9 +127,10 @@ struct SceneNode {
         } else {
             prev->m_Next = target->m_Next;
         }
+        gfx::lct::Manager* manager = target->m_Manager;
         if (--target->m_RefCount <= 0) {
             if (target->nn::util::IntrusiveListNode::IsLinked()) {
-                target->m_Manager->m_Locators.erase(gfx::lct::LocatorList::iterator(
+                manager->m_Locators.erase(gfx::lct::LocatorList::iterator(
                     static_cast<nn::util::IntrusiveListNode*>(target)));
             }
             delete target;

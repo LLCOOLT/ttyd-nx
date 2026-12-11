@@ -130,7 +130,7 @@ public:
     SceneNode* m_Node = nullptr;  // 0x90: "NotificationNews"
     u8 pad_98[0xa0 - 0x98];
     Layer m_Layer;  // 0xa0: "Info_GetKeyItem"
-    fs::BntxFile* m_IconFile;  // 0x200: "contents:/ui/icon/icon.bntx"
+    fs::BntxFile* m_IconFile = nullptr;  // 0x200: "contents:/ui/icon/icon.bntx"
     msg::TagProcessor m_TagProcessor;  // 0x208
     char16_t m_Text[0x400];  // 0x240: the expanded message
     s32 m_Frame = 0;    // 0xa40

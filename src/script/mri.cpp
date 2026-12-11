@@ -12,15 +12,20 @@ using mri::Puni;
 // The state function of a jabbi in a line: keep close to the one in front.
 // 0x7100a50bf0
 static void FollowLeader(Puni* puni) {
-    math::Vec3 diff = puni->m_Leader->m_Pos - puni->m_Pos;
+    math::Vec3 diff;
+    diff = puni->m_Leader->m_Pos - puni->m_Pos;
     f32 distance = math::Vec3Static::Distance(math::Vec3Static::Zero(), diff);
     puni->m_LeaderDistance = distance;
     if (distance > puni->m_Radius + puni->m_Leader->m_Radius + 0.2f + 0.3f) {
         puni->m_Speed = 0.3f;
         math::Vec3 dir = diff;
         dir.Normalize();
-        dir.set_y(0.0f);
-        puni->m_Velocity = puni->m_Velocity + dir * 0.1f;
+        math::Vec3 flat;
+        flat = dir;
+        flat.set_y(0.0f);
+        math::Vec3 step;
+        step = flat * 0.1f;
+        puni->m_Velocity = puni->m_Velocity + step;
     }
 }
 

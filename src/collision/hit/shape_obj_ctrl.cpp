@@ -129,8 +129,11 @@ void SphereCtrl::Move(object::ObjRoot* obj, f32 x, f32 y, f32 z) {
 // 0x7100224648
 void SphereCtrl::Move(object::ObjRoot* obj, const wld::chr::Chr& chr) {
     obj->FindShape(sShapeName)->MarkChanged();
-    math::Vec3 offset = chr.m_HitOffsetPos;
-    Move(obj, offset.get_x(), offset.get_y(), offset.get_z());
+    // FAKE (docs/FAKES.md): the assume keeps the vector load and its lane extracts (the offset is
+    // not NaN; an assume on obj is already known here and folds away).
+    float32x4_t off = chr.m_HitOffsetPos._v;
+    FAKE_KEEP_VECTOR(off);
+    Move(obj, off[0], off[1], off[2]);
 }
 
 void AABBCtrl::Attach(object::ObjRoot* obj, const wld::chr::Chr& chr) {
@@ -219,8 +222,10 @@ void YAOBBCtrl::Attach(object::ObjRoot* obj, const wld::chr::Chr& chr) {
     f32 depth = chr.m_HitDepth;
     box.extent = math::Vec3(width * 0.5f, height * 0.5f, depth * 0.5f);
     box.matrix = math::Mtx43::Identity();
-    math::Vec3 offset = chr.m_HitOffsetPos;
-    box.matrix.SetTranslate(math::Vec3(offset.get_x(), offset.get_y() + box.extent.get_y(), offset.get_z()));
+    // FAKE (docs/FAKES.md): keeps main's ldr q + lane moves for the offset.
+    float32x4_t offset = chr.m_HitOffsetPos._v;
+    FAKE_KEEP_VECTOR(offset);
+    box.matrix.SetTranslate(math::Vec3(offset[0], offset[1] + box.extent.get_y(), offset[2]));
 }
 
 // 0x710022505c

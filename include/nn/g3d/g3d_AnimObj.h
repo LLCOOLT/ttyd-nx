@@ -90,6 +90,17 @@ public:
 
     static const BlendFunc s_pFuncBlend[8];
     static const ApplyToFunc s_pFuncApplyTo[4];
+
+private:
+    // The steps the tables hold (src/unknown/7100370d0c.cpp): blend one animation into the
+    // result by the rotation mode and slerp/callback bits, and write the result into the local
+    // matrices.
+    template <int Mode>
+    void BlendImpl(SkeletalAnimObj* anim, f32 weight);
+    template <int Mode>
+    void ApplyToImpl(SkeletonObj* skeleton) const;
+    template <int Mode>
+    static void SlerpImpl(void* pResult, const void* pTarget, f32 weight);
 };
 
 // The model animations other than skeletal ones, as gfx::anim::Anim holds them: the work buffer

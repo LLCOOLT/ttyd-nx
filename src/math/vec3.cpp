@@ -135,7 +135,7 @@ void CollisionMap::removeMesh(const std::shared_ptr<collision::mesh::MeshData>& 
     // The first entry of `mesh` (or the first expired one when `mesh` is empty) goes.
     std::vector<std::weak_ptr<collision::mesh::MeshData>>::iterator it =
         std::find_if(m_Meshes.begin(), m_Meshes.end(), [&mesh](const std::weak_ptr<collision::mesh::MeshData>& entry) {
-            return mesh == nullptr || entry.lock() == mesh;
+            return entry.lock() == mesh;
         });
     if (it != m_Meshes.end()) {
         m_Meshes.erase(it);
@@ -1397,9 +1397,10 @@ __attribute__((noinline)) static bool CheckSegmentFiltered(const math::Vec3& sta
         found = tree->checkSegmentScene(segment, &hit,
             reinterpret_cast<const u64*>(&work), reinterpret_cast<const void*>(filter), *mask, 0);
         if (found) {
-            *reinterpret_cast<CollisionResult*>(g_CollisionScene->m_Scene->m_LastResult) = hit;
-            hitPos = hit.m_Hit.m_Pos;
-            hitNormal = hit.m_Hit.m_Normal;
+            CollisionResult* last = reinterpret_cast<CollisionResult*>(g_CollisionScene->m_Scene->m_LastResult);
+            *last = hit;
+            hitPos = last->m_Hit.m_Pos;
+            hitNormal = last->m_Hit.m_Normal;
         }
     }
     *pos = hitPos;
@@ -1410,15 +1411,23 @@ __attribute__((noinline)) static bool CheckSegmentFiltered(const math::Vec3& sta
 }
 
 // 0x7100218f7c
-static void EntryAreaHit(void* context, s32 type, const std::string& name) {
+// FAKE: noinline until EntryPlayerAreaHit (18 calls in main) is written whole.
+__attribute__((noinline)) static void EntryAreaHit(void* context, s32 type, const std::string& name) {
+    void** args = static_cast<void**>(context);
     collision::hit::ResultAreaHit area;
     area.m_Name = name;
     area.m_Type = 3;
-    // TODO: builds a result pair (the hit info 0x71008cb710 of the character at context's +8,
-    // +0xaf0 with "" and 1; `type`; a new util::DynamicTuple::DynamicTupleCore<ResultAreaHit>
-    // of `area`) and enters it (0x7100221c50 on *context). When the pair's name (or the empty
-    // static string at 0x7102502b00) is in the list at 0x7102578e60 + 0x50 (0x71008f412c), it
-    // is entered a second time with the type 0xd.
+    wld::chr::Chr* chr = static_cast<wld::chr::Chr*>(args[1]);
+    collision::hit::HitContact contact;
+    contact.m_Self = reinterpret_cast<collision::object::ObjRoot*>(chr->m_HitShape)->FindShape(".");
+    contact.m_Group = type;
+    contact.m_Result = std::unique_ptr<util::DynamicTuple::DynamicTupleBase>(
+        new util::DynamicTuple::DynamicTupleCore<collision::hit::ResultAreaHit>(area));
+    static_cast<collision::hit::HitInfoList*>(args[0])->entry(contact);
+    if (wld::fld::player::g_Manager->m_Param->isActionBalloon(contact.getName().c_str())) {
+        contact.m_Group = 0xd;
+        static_cast<collision::hit::HitInfoList*>(args[0])->entry(contact);
+    }
 }
 
 // 0x7100217e40
@@ -1426,7 +1435,8 @@ static void EntryAreaHit(void* context, s32 type, const std::string& name) {
 // map's scene). Each probe point finds the map's shapes there (FindShapesAt, at most 8) and
 // enters their names as area hits of a type, then tests the field map's shape objects of kind
 // 0x200 against the same point (collision::hit::HitShapeObj) and enters those too.
-static void EntryPlayerAreaHit(wld::chr::Chr* chr, CCollisionScene* scene) {
+// TODO: what the map's tree (third argument) is used for.
+void EntryPlayerAreaHit(wld::chr::Chr* chr, CCollisionScene* scene, CTreeWiiU*) {
     // TODO: the field map's shape objects: wld::fld::gmap::Manager::getGmap() of the manager at
     // +0x40 of the object at 0x7100f0bf38, when its list is not empty; the list is the vector at
     // +0x20 of the object at the map's +0xaf0 (null: none).

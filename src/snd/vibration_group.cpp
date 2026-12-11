@@ -37,20 +37,6 @@ struct GroupFileHeader {
 
 // 0x7100055ed0
 VibrationGroup::VibrationGroup(Manager* owner) {
-    // FAKE: unroll(disable) (docs/FAKES.md): main keeps the loop over the groups rolled.
-#pragma clang loop unroll(disable)
-    for (Group& group : m_Groups) {
-        std::memset(group.name, 0, sizeof(group.name));
-        for (s32 j = 0; j < GROUP_FILE_COUNT; j++) {
-            group.states[j] = FILE_STATE_NONE;
-        }
-        group.fileCount = 0;
-    }
-    for (s32 i = 0; i < VIBRATION_COUNT; i++) {
-        m_Vibrations[i].data = nullptr;
-        m_Vibrations[i].size = 0;
-        m_Vibrations[i].name = nullptr;
-    }
     m_Owner = owner;
     m_GroupCount = 0;
     m_Initialized = false;

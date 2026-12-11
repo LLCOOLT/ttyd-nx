@@ -572,3 +572,26 @@ HitShape::Part* HitShape::addSphere(std::string_view name, const collision::shap
 
 }  // namespace chr
 }  // namespace wld
+
+// FAKE: libc++'s regex parser pieces main keeps out of line (0x710033af4c-0x7100342bdc), in this file's module as the regex nodes; the
+// parser that calls them (basic_regex::__parse and the rest) does not match yet. __parse_assertion:
+// without it ours specialises it on the one literal pattern (`__last` a constant).
+namespace {
+using Regex = std::basic_regex<char>;
+}  // namespace
+template const char* Regex::__parse_grep<const char*>(const char*, const char*);
+template const char* Regex::__parse_egrep<const char*>(const char*, const char*);
+template const char* Regex::__parse_pattern_character<const char*>(const char*, const char*);
+template const char* Regex::__parse_assertion<const char*>(const char*, const char*);
+template const char* Regex::__parse_character_class_escape<const char*>(const char*, const char*);
+template const char* Regex::__parse_expression_term<const char*>(const char*, const char*,
+                                                                 std::__bracket_expression<char, std::regex_traits<char>>*);
+template const char* Regex::__parse_equivalence_class<const char*>(const char*, const char*,
+                                                                   std::__bracket_expression<char, std::regex_traits<char>>*);
+template const char* Regex::__parse_collating_symbol<const char*>(const char*, const char*, std::string&);
+template const char* Regex::__parse_one_char_or_coll_elem_RE<const char*>(const char*, const char*);
+template const char* Regex::__parse_ORD_CHAR_ERE<const char*>(const char*, const char*);
+template const char* Regex::__parse_QUOTED_CHAR_ERE<const char*>(const char*, const char*);
+template std::regex_traits<char>::char_class_type std::regex_traits<char>::__lookup_classname<const char*>(
+    const char*, const char*, bool, char) const;
+template void std::__bracket_expression<char, std::regex_traits<char>>::__add_range(std::string, std::string);

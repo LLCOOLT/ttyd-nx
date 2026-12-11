@@ -626,7 +626,7 @@ static f32 LookWaitRate(s32 index) {
         v = (a * 0x17b + 0x665) % 0x713;
         break;
     case 1:
-        v = (0x506b09 - (a % 0x4639) * 0x125) % 0xc2f;
+        v = ((0x4639 - a % 0x4639) * 0x125 + 0xbcc) % 0xc2f;
         break;
     case 2:
         v = (a * 0x20b + 0x59f) % 0x64d;
@@ -663,22 +663,22 @@ static void ArrayLookWait(s32 start_index, s32 num, f32 delay_msec, s32 codeLook
     f32 prevRate = frame != 0.0f ? frame / total : -1.0f;
     frame += rate;
     as::Context::current()->m_NativeWork.setFloat(frame);
-    if (codeLook >= 0 && codeLook < 4) {
-        if (num > 0) {
-            f32 curRate = frame / total;
-            // The code's direction from the camera, read once before the NPCs.
-            f32 look = s_LookDirs[codeLook] - camRy;
-            for (u32 i = 0; i != static_cast<u32>(num); i++) {
-                s32 index = start_index + i;
-                f32 npcRate = LookWaitRate(index);
-                if (npcRate > prevRate && npcRate <= curRate) {
-                    Find(index)->dir = WrapDir(look);
-                }
-            }
-        }
-    } else {
+    // The code's direction from the camera, read before the code is checked.
+    f32 look = s_LookDirs[codeLook] - camRy;
+    if (!(codeLook >= 0 && codeLook < 4)) {
         as::Context::current()->done();
         return;
+    }
+    if (num > 0) {
+        f32 curRate = frame / total;
+        for (s64 i = 0; i < static_cast<u32>(num); i++) {
+            s32 index = start_index + i;
+            f32 npcRate = LookWaitRate(index);
+            if (npcRate > prevRate && npcRate <= curRate) {
+                auto* npc = Find(index);
+                npc->dir = WrapDir(look);
+            }
+        }
     }
     bool finished = !(frame < total);
     as::Context* ctx = as::Context::current();

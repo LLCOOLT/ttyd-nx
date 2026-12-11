@@ -8,10 +8,12 @@
 #include "msg/manager.h"
 #include "nn/util/util_CharacterEncoding.h"
 #include "nn/os/os_Tick.h"
+#include "pouch/gsw_event.h"
 #include "pouch/serialize.h"
 #include "pouch/switch.h"
 #include "script/game.h"
 #include "script/johoya.h"
+#include "version.h"
 #include "wld/fld/player/manager.h"
 #include "sys/qqsort.h"
 #include "wld/fld/data/ui_mail_data.h"
@@ -1114,7 +1116,8 @@ void PouchData::initWork() {
     encountHandle.reset();
     boundingShapes.m_Entries.clear();
     encountType = 0;
-    encountName = "";
+    encountAttackMode = 0;
+    encountName = "UNITKIND_NULL";
     encountTime = 0;
     encountCount = 0;
     battleSetData.clear();
@@ -1153,6 +1156,9 @@ void PouchData::initWork() {
     std::strcpy(gswEvent, "STG0_00");
 }
 
+// 1.0.1 also repairs chapter 2 for old saves (936 bytes, was 412 in 1.0.0; data/version_diff.csv): a save in
+// gra_02 without the Paper Mode key item respawns at a fixed entry, and the Glitzville key flags past STG2_18 are
+// set again.
 // 0x71002a72dc
 void PouchData::upgrade() {
     if (version == 0) {
@@ -1165,6 +1171,21 @@ void PouchData::upgrade() {
     if (hp < 1) {
         hp = 1;
     }
+#if TTYD_VERSION >= 101
+    if (mapName == "gra_02" && checkItem("ITEM_KEY_ROLL") <= 0) {
+        beroName = "*0.00,-0.06,0.00,150.00";
+    }
+    GswEvent event;
+    if (event.CompareE(as::string("STG2_18")) || event.CompareE(as::string("STG2_19")) ||
+        event.CompareE(as::string("STG2_19_01"))) {
+        g_Switch->setGswf("GSWF_MRI_09_KEY", true);
+    }
+    if (event.CompareLE(as::string("STG2_20"))) {
+        g_Switch->setGswf("GSWF_MRI_08_START", true);
+        g_Switch->setGswf("GSWF_MRI_08_WIN", true);
+        g_Switch->setGswf("GSWF_MRI_09_KEY", true);
+    }
+#endif
 }
 
 // 0x71002a8764
@@ -1384,3 +1405,7 @@ void BattleSetData::clear() {
 
 }  // namespace btl
 }  // namespace wld
+
+// FAKE: main's PouchData::operator= calls this out of line (0x71002af9ec); it does not match yet.
+template void std::vector<pouch::BoundingShapePositions::Entry>::assign<pouch::BoundingShapePositions::Entry*>(
+    pouch::BoundingShapePositions::Entry*, pouch::BoundingShapePositions::Entry*);

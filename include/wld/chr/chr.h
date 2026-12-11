@@ -178,8 +178,8 @@ public:
     void updateFlip();
     // One frame of the turn (0x710050caa0): runs the calculator or m_Calc for the frames that
     // passed. `chr` is the character turned.
-    void update(f32 camDir, f32 dir, f32 viewAngle, Chr* chr, const math::Vec3& pos,
-                const math::Vec3& view, bool fixPeraDir, bool paused);
+    void update(Chr* chr, const math::Vec3& pos, f32 camDir, f32 dir, f32 viewAngle, const math::Vec3& view,
+                bool fixPeraDir, bool paused);
 
     // One frame of the turn for the pera types without a PeraCalculator (Direction::m_Calc;
     // called with the camera's and the character's directions, the character's position and
@@ -838,8 +838,9 @@ struct HitShape {
         // The push reaction is switched off (chr::IsDisableChrPush).
         bool isPushDisabled() const { return reactionActive && reaction == 0; }
 
-        // Whether the part overlaps `other` (0x71008c6f00; chr::HitCheck).
-        bool isHitting(Part* other);
+        // Whether the part overlaps `other` (0x71008c6f00; chr::HitCheck). The two objects'
+        // matrices are passed (main's HitCheck sets x2/x3) but not read.
+        bool isHitting(Part* other, const math::Mtx43& matrix, const math::Mtx43& otherMatrix);
         // Whether the part, its length scaled by `scale`, hits the map (0x71008fb55c; the
         // caller passes the part twice, party::Manager::startCloudWind).
         bool isHitMap(f32 scale, Part* part);

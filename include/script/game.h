@@ -713,13 +713,16 @@ struct CollisionHitInfo {
     u64 m_Attribute;             // 0x00
     u32 m_Word28;                // 0x08
     u32 m_Face;                  // 0x0c
-    u16 m_Material = 0xfffe;     // 0x10: the mesh hit (SegmentHit::m_Mesh)
+    u16 m_Material;              // 0x10: the mesh hit (SegmentHit::m_Mesh); CollisionHit sets it
     u8 pad_12[0x18 - 0x12];
 };
 
 // The hit of a CollisionResult: the face's info as a base (main copies it apart from the
 // distance after it), then where the segment met the face.
 struct CollisionHit : CollisionHitInfo {
+    // The "no mesh" material is set after the vectors are zeroed.
+    CollisionHit() { m_Material = 0xfffe; }
+
     f32 m_HitDistance;           // 0x18
     math::Vec3 m_Normal;         // 0x20
     math::Vec3 m_Pos;            // 0x30
@@ -1060,10 +1063,9 @@ public:
     void onUncancel(Obj* obj) override;              // 0x710056fcc8
     // Shows the balloon of `obj` over the character its locator names (0x710056fa20).
     static void ShowBalloon(Obj* obj);
-    static Check_Access* instance() {
-        static Check_Access s_Instance;
-        return &s_Instance;
-    }
+    // Out of line (check_access.cpp): EntryAccessCore and shop's Setup_core reach the instance's
+    // guard directly, as a static promoted by the link-time import.
+    static Check_Access* instance();
 };
 
 }  // namespace cases

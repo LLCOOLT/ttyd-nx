@@ -65,12 +65,12 @@ void InitializeBlendTarget(const RenderObj* obj, nn::gfx::BlendState* state, nn:
     nn::gfx::BlendTargetStateInfo* target = new nn::gfx::BlendTargetStateInfo();
     target->SetDefault();
     target->SetBlendEnabled(true);
+    target->SetColorBlendFunction(nn::gfx::BlendFunction_Add);
+    target->SetAlphaBlendFunction(nn::gfx::BlendFunction_Add);
     target->SetSourceColorBlendFactor(sourceColor);
     target->SetDestinationColorBlendFactor(destinationColor);
-    target->SetColorBlendFunction(nn::gfx::BlendFunction_Add);
     target->SetSourceAlphaBlendFactor(sourceAlpha);
     target->SetDestinationAlphaBlendFactor(destinationAlpha);
-    target->SetAlphaBlendFunction(nn::gfx::BlendFunction_Add);
     info.SetBlendTargetStateInfoArray(target, 1);
     size_t size = nn::gfx::BlendState::GetRequiredMemorySize(info);
     state->SetMemory(mem::g_Manager->Alloc(size, 8, 3), size);
@@ -81,7 +81,7 @@ void InitializeBlendTarget(const RenderObj* obj, nn::gfx::BlendState* state, nn:
 }  // namespace
 
 // 0x7100376674
-GrassDrawObj::GrassDrawObj(Manager& manager) : RenderObj(manager) {
+GrassDrawObj::GrassDrawObj(Manager& manager) : RenderObj(manager), m_CurrentMap(0) {
     m_SkipsHidden = false;
 
     // The influence pass (shader_pass 0) and the shadow pass (shader_pass 1) of the grass shaders.

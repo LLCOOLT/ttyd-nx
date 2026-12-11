@@ -239,10 +239,12 @@ void GIVolumes::applyProbeShadow(CommandBuffer& buffer) {
     std::shared_ptr<LightProbeManager>(m_Manager->m_LightProbes);
     bool loaded = AreProbesLoaded(*std::shared_ptr<LightProbeManager>(m_Manager->m_LightProbes));
     if (!loaded) {
+        s32 index = buffer.m_Current;
         nn::gfx::DescriptorSlot shadow = m_DefaultWeight->getSlot();
-        buffer.current().SetTextureAndSampler(22, nn::gfx::ShaderStage_Compute, shadow, m_LinearSampler.m_Slot);
+        buffer.m_Buffers[index].SetTextureAndSampler(22, nn::gfx::ShaderStage_Compute, shadow, m_LinearSampler.m_Slot);
+        index = buffer.m_Current;
         shadow = m_DefaultWeight->getSlot();
-        buffer.current().SetTextureAndSampler(22, nn::gfx::ShaderStage_Pixel, shadow, m_LinearSampler.m_Slot);
+        buffer.m_Buffers[index].SetTextureAndSampler(22, nn::gfx::ShaderStage_Pixel, shadow, m_LinearSampler.m_Slot);
         return;
     }
     nn::gfx::DescriptorSlot offsets =
@@ -254,20 +256,24 @@ void GIVolumes::applyProbeShadow(CommandBuffer& buffer) {
         buffer.current().SetTextureAndSampler(16, nn::gfx::ShaderStage_Compute, offsets, m_VolumeSampler.m_Slot);
         buffer.current().SetTextureAndSampler(16, nn::gfx::ShaderStage_Pixel, offsets, m_VolumeSampler.m_Slot);
     } else {
+        s32 index = buffer.m_Current;
         nn::gfx::DescriptorSlot weight = m_Weight->getSlot();
-        buffer.current().SetTextureAndSampler(16, nn::gfx::ShaderStage_Compute, weight, m_VolumeSampler.m_Slot);
+        buffer.m_Buffers[index].SetTextureAndSampler(16, nn::gfx::ShaderStage_Compute, weight, m_VolumeSampler.m_Slot);
+        index = buffer.m_Current;
         weight = m_Weight->getSlot();
-        buffer.current().SetTextureAndSampler(16, nn::gfx::ShaderStage_Pixel, weight, m_VolumeSampler.m_Slot);
+        buffer.m_Buffers[index].SetTextureAndSampler(16, nn::gfx::ShaderStage_Pixel, weight, m_VolumeSampler.m_Slot);
     }
     if (shadowLight.IsValid()) {
         std::shared_ptr<LightProbeManager>(m_Manager->m_LightProbes);
         buffer.current().SetTextureAndSampler(22, nn::gfx::ShaderStage_Compute, shadowLight, m_LinearSampler.m_Slot);
         buffer.current().SetTextureAndSampler(22, nn::gfx::ShaderStage_Pixel, shadowLight, m_LinearSampler.m_Slot);
     } else {
+        s32 index = buffer.m_Current;
         nn::gfx::DescriptorSlot shadow = m_DefaultWeight->getSlot();
-        buffer.current().SetTextureAndSampler(22, nn::gfx::ShaderStage_Compute, shadow, m_LinearSampler.m_Slot);
+        buffer.m_Buffers[index].SetTextureAndSampler(22, nn::gfx::ShaderStage_Compute, shadow, m_LinearSampler.m_Slot);
+        index = buffer.m_Current;
         shadow = m_DefaultWeight->getSlot();
-        buffer.current().SetTextureAndSampler(22, nn::gfx::ShaderStage_Pixel, shadow, m_LinearSampler.m_Slot);
+        buffer.m_Buffers[index].SetTextureAndSampler(22, nn::gfx::ShaderStage_Pixel, shadow, m_LinearSampler.m_Slot);
     }
 }
 

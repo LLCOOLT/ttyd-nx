@@ -612,9 +612,10 @@ void UIModel::release() {
     if (m_Model.get() != nullptr) {
         // The light's animation leaves the scene's light group first.
         if (m_AnimeRes.get() != nullptr) {
-            gfx::models::DefaultObj* obj = m_Model->getCurrentObj();
             // FIXME: the light group of the model's scene (Model + 0xe8, + 0x620).
-            gfx::LightGroup* lights = m_Model->m_Scene->m_LightGroup;
+            auto* scene = m_Model->m_Scene;
+            gfx::models::DefaultObj* obj = m_Model->getCurrentObj();
+            gfx::LightGroup* lights = scene->m_LightGroup;
             if (lights != nullptr) {
                 lights->removeLightAnim(obj);
             }
@@ -652,15 +653,20 @@ void UIModel::update() {
             m_BlendFrame = frame;
             if (m_ModelCreated) {
                 f32 rate = frame / m_BlendFrames;
-                gfx::ModelAnimSet* set = m_Model->getObj()->m_AnimSet;
-                if (set->m_Anims[m_DefaultAnimeIndex] != nullptr) {
-                    set->m_Alphas[m_DefaultAnimeIndex] = rate;
+                base::Model* model = m_Model.get();
+                s32 index = m_DefaultAnimeIndex;
+                gfx::ModelAnimSet* set = model->getObj()->m_AnimSet;
+                if (set->m_Anims[index] != nullptr) {
+                    set->m_Alphas[index] = rate;
                 }
-                set = m_Model->getObj()->m_AnimSet;
-                if (set->m_Anims[1 - m_DefaultAnimeIndex] != nullptr) {
-                    set->m_Alphas[1 - m_DefaultAnimeIndex] = 1.0f - rate;
+                model = m_Model.get();
+                s32 other = 1 - m_DefaultAnimeIndex;
+                set = model->getObj()->m_AnimSet;
+                if (set->m_Anims[other] != nullptr) {
+                    set->m_Alphas[other] = 1.0f - rate;
                 }
             }
+
         }
     }
 }
@@ -889,10 +895,15 @@ bool UIModel::isAnimeLooped(s32 ch) {
         gfx::ModelAnim* anim = getAnime(getAnimeIndex(ch));
         if (anim != nullptr) {
             f32 frame = anim->m_FrameCtrl != nullptr ? anim->m_FrameCtrl->m_Frame : 0.0f;
+            // FAKE: value barriers on anim (docs/FAKES.md): main reloads m_FrameCtrl for the end frame and for
+            // isEnd() (no GVN merge), so isEnd's null test stays.
+            FAKE_VALUE(anim);
             f32 end = anim->m_FrameCtrl != nullptr ? anim->m_FrameCtrl->m_EndFrame : 0.0f;
-            if (frame < end) {
-                return anim->isEnd();
+            if (frame >= end) {
+                return true;
             }
+            FAKE_VALUE(anim);
+            return anim->isEnd();
         }
     }
     return true;
@@ -1201,16 +1212,19 @@ void UIModel::replaceTexture(const char* base, const char* sub, nn::gfx::ResText
         return;
     }
     s32 textureIndex = file->FindTextureIndex(sub);
-    if (textureIndex < 0) {
+    if (textureIndex == -1) {
         return;
     }
     nn::gfx::ResTexture* res = file->GetResTexture(textureIndex);
-    nn::g3d::TextureRef ref = {res->GetTextureView(), res->GetUserDescriptorSlot()};
+    nn::g3d::TextureRef ref;
+    ref.descriptorSlot = res->GetUserDescriptorSlot();
+    ref.pTextureView = res->GetTextureView();
     s32 count = static_cast<nn::g3d::ModelObj*>(m_Model->getObj()->getG3dModel())->GetMaterialCount();
     for (s32 i = 0; i < count; i++) {
         nn::g3d::MaterialObj* obj =
             static_cast<nn::g3d::ModelObj*>(m_Model->getObj()->getG3dModel())->GetMaterial(i);
-        for (s32 j = 0; j < obj->GetResource()->GetTextureCount(); j++) {
+        s32 textureCount = obj->GetResource()->GetTextureCount();
+        for (s32 j = 0; j < textureCount; j++) {
             if (strcmp(obj->GetResource()->GetTextureName(j), base) == 0) {
                 obj->SetTexture(j, ref);
             }
@@ -1518,22 +1532,32 @@ void UILayer::draw() {
     }
     for (const std::unique_ptr<Follow>& entry : m_Follows) {
         if (entry->m_Locator != nullptr && entry->m_Target != nullptr) {
-            nn::util::MatrixRowMajor4x3fType mtx =
-                entry->m_Locator->m_Skeleton->GetWorldMtxArray()[entry->m_Locator->m_BoneIndex];
+            const float32x4x4_t& world =
+                entry->m_Locator->m_Skeleton->GetWorldMtxArray()[entry->m_Locator->m_BoneIndex]._m;
+            float32x4x4_t mtx;
+            mtx.val[0] = world.val[0];
+            mtx.val[1] = world.val[1];
+            mtx.val[2] = world.val[2];
+            mtx.val[3] = world.val[3];
             entry->m_Target->m_FixAngle = true;
-            mtx._m.val[3] = vaddq_f32(mtx._m.val[3], entry->m_Target->m_FollowOffset._v);
-            entry->m_Target->m_Matrix = mtx;
-            entry->m_Target->m_Position = math::Vec3(mtx._m.val[3]);
+            mtx.val[3] = vaddq_f32(mtx.val[3], entry->m_Target->m_FollowOffset._v);
+            entry->m_Target->m_Matrix._m = mtx;
+            entry->m_Target->m_Position = math::Vec3(mtx.val[3]);
         }
     }
     for (const std::unique_ptr<LocatorText>& entry : m_LocatorTexts) {
         if (entry->m_Locator != nullptr && entry->m_Target != nullptr) {
-            nn::util::MatrixRowMajor4x3fType mtx =
-                entry->m_Locator->m_Skeleton->GetWorldMtxArray()[entry->m_Locator->m_BoneIndex];
+            const float32x4x4_t& world =
+                entry->m_Locator->m_Skeleton->GetWorldMtxArray()[entry->m_Locator->m_BoneIndex]._m;
+            float32x4x4_t mtx;
+            mtx.val[0] = world.val[0];
+            mtx.val[1] = world.val[1];
+            mtx.val[2] = world.val[2];
+            mtx.val[3] = world.val[3];
             entry->m_Target->m_FixAngle = true;
-            mtx._m.val[3] = vaddq_f32(mtx._m.val[3], entry->m_Target->m_FollowOffset._v);
-            entry->m_Target->m_Matrix = mtx;
-            entry->m_Target->m_Position = math::Vec3(mtx._m.val[3]);
+            mtx.val[3] = vaddq_f32(mtx.val[3], entry->m_Target->m_FollowOffset._v);
+            entry->m_Target->m_Matrix._m = mtx;
+            entry->m_Target->m_Position = math::Vec3(mtx.val[3]);
         }
     }
 }
@@ -1765,6 +1789,11 @@ void UILayer::createModel() {
     m_Layout.reset(::ui::g_SceneNodes->addNode(m_Name));
     m_Layout->addUIs(m_Model->getCurrentObj());
 }
+
+// FAKE: the casts CommandWork::seqMove and seqAct call out of line (0x71006c4090, 0x71006c5a20);
+// those callers are not written yet.
+template UIElementAP* DynamicCast<UIElementAP>(UIBase* ui);
+template UIMessage* DynamicCast<UIMessage>(UIBase* ui);
 
 }  // namespace ui
 }  // namespace btl

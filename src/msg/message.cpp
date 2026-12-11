@@ -732,10 +732,16 @@ void Message::setTargetChr(const wld::chr::ChrHandle& chr) {
     if (chr.get() == nullptr) {
         return;
     }
-    m_Toge.m_TargetChr = chr;
-    bool found = chr.get() != nullptr;
-    m_Toge.m_TargetType = found;
-    m_Toge.m_Visible = found;
+    // A copy of the checked handle: the second lookup reads its fields again only from the slot.
+    wld::chr::ChrHandle handle = chr;
+    m_Toge.m_TargetChr = handle;
+    if (handle.get() != nullptr) {
+        m_Toge.m_TargetType = TARGET_CHR;
+        m_Toge.m_Visible = true;
+    } else {
+        m_Toge.m_TargetType = TARGET_POS;
+        m_Toge.m_Visible = false;
+    }
     setSpeaker(chr.get()->m_Name);
 }
 
@@ -1049,6 +1055,8 @@ nn::util::Color4u8 GetBlackOrWhite(bool black) {
     return black ? GetLabelColor("BLACK") : GetLabelColor("WHITE");
 }
 
+nn::util::Color4u8 GetColorByLabel(const char* label) { return GetLabelColor(label); }
+
 // 0x71002a4ce8
 f32 CalcLinesWidth(TextWriter* writer, const u16* text, s32 length, s32 first, s32 count) {
     // Find the start of line `first` (a page break ends a line too).
@@ -1060,19 +1068,17 @@ f32 CalcLinesWidth(TextWriter* writer, const u16* text, s32 length, s32 first, s
             u16 c = *p;
             start = p + 1;
             if (c == '\n') {
+                line++;
                 p = start;
-                if (++line == first) {
+            } else {
+                if (c == 0) {
                     break;
                 }
-                continue;
+                if (c == LMS_CHAR_TAG) {
+                    line += (p[1] == TAG_GROUP_SYSTEM) & (p[2] == TAG_PAGE_BREAK);
+                }
+                start = p = SkipChar(p);
             }
-            if (c == 0) {
-                break;
-            }
-            if (c == LMS_CHAR_TAG && IsPageBreak(p)) {
-                line++;
-            }
-            start = p = SkipChar(p);
             if (line == first) {
                 break;
             }
@@ -1083,22 +1089,31 @@ f32 CalcLinesWidth(TextWriter* writer, const u16* text, s32 length, s32 first, s
     const u16* p = start;
     s32 printLength;
     for (;;) {
-        if (p >= end) {
+        if (end <= p) {
             printLength = p - start;
             break;
         }
+        const u16* next = p + 1;
         u16 c = *p;
-        if (c == '\n' || (c == LMS_CHAR_TAG && IsPageBreak(p))) {
+        if (c == '\n') {
             if (first + count < line + 2) {
-                printLength = p - start;
+                printLength = next - start - 1;
                 break;
             }
             line++;
-            p = c == '\n' ? p + 1 : SkipChar(p);
+            p = next;
             continue;
         }
-        if (c == 0) {
-            printLength = p + 1 - start;
+        if (c == LMS_CHAR_TAG) {
+            if (IsPageBreak(p)) {
+                if (first + count < line + 2) {
+                    printLength = next - start - 1;
+                    break;
+                }
+                line++;
+            }
+        } else if (c == 0) {
+            printLength = next - start;
             break;
         }
         p = SkipChar(p);
@@ -1140,23 +1155,26 @@ f32 CalcPageWidth(TextWriter* writer, const u16* text, s32 length, s32 page) {
     const u16* p = start;
     const u16* end = text + length;
     s32 printLength;
-    while (p < end) {
+    while (true) {
+        if (p >= end) {
+            printLength = p - start;
+            break;
+        }
         const u16* cur = p;
         u16 c = *p++;
         if (c == LMS_CHAR_TAG) {
             if (IsPageBreak(cur)) {
                 printLength = cur - start;
-                return MeasureText(writer, start, printLength);
+                break;
             }
             p = SkipChar(cur);
         } else if (c == 0) {
             printLength = (p - start) - 1;
-            return MeasureText(writer, start, printLength);
+            break;
         } else if (c == LMS_CHAR_TAG_END) {
             p = SkipChar(cur);
         }
     }
-    printLength = p - start;
     return MeasureText(writer, start, printLength);
 }
 
@@ -1243,7 +1261,7 @@ inline wld::btl::unit::UNITPARTS* GetTalkParts(wld::btl::unit::BTLUNIT* unit) {
     wld::btl::unit::UNITPARTS* parts = unit->getParts(id);
     // FAKE: asm barrier (docs/FAKES.md): keep Clang 13 from assuming `parts` is non-null from
     // `->changeTalkPose()`, which strips the null exits and peels `getParts`.
-    asm("" : "+r"(parts));
+    FAKE_VALUE(parts);
     return parts;
 }
 

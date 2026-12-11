@@ -236,9 +236,8 @@ bool BatchObj::collect(element::Manager& manager, CollectType type) const {
         };
         element::ElementArg arg;
         arg.m_Name = m_Name;
-        arg.m_CollectType = m_CollectType;
-        arg.m_Pass = 2;
         arg.m_Depth = m_ElementDepth;
+        arg.m_CollectType = m_CollectType;
         manager.add(std::move(draw), arg);
     }
     return true;

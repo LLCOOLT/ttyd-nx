@@ -132,4 +132,27 @@ public:
     Variable& getLW_Var(s32 no) const;
 };
 
+// A new handle to the object `handle` names: the same as `H(handle.get())`, but every failed test
+// (get's and the constructor's) ends in one block, as in the game's copies of this lookup (the
+// plain form lets AArch64RedundantCopyElimination split off the slot-null exit). FAKE: the empty
+// asm keeps that block (docs/FAKES.md). Only where the game has
+// the shared block: the plain constructor stays everywhere else.
+template <class H>
+inline H Retake(const H& handle) {
+    H result;
+    auto* ptr = handle.get();
+    if (ptr != nullptr) {
+        u32 index = ptr->m_HandleIndex;
+        if (index != HandlePtr::INVALID_INDEX && g_HandleTable[index].ptr == ptr) {
+            result.m_Index = index;
+            result.m_Serial = g_HandleTable[index].serial;
+            result.m_Ptr = ptr;
+            return result;
+        }
+    }
+    FAKE_BARRIER();
+    result.m_Ptr = ptr;
+    return result;
+}
+
 }  // namespace as

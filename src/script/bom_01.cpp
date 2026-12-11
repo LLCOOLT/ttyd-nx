@@ -173,7 +173,7 @@ static __attribute__((always_inline)) inline bom_01::BomWork* AllocWork() {
 static void bom_fall(const math::Vec3& vPosA, const math::Vec3& vPosB) {
     bom_01::BomWork* work = bom_01::g_Bom->m_Disp;
     if (work->m_Num > 0) {
-        wld::fld::nannpc::MassNpc* npcs = wld::fld::nannpc::GetMassWork().table;
+        wld::fld::nannpc::MassNpc* npcs = wld::fld::nannpc::GetMassWork().table.get();
         for (s32 i = 0; i < work->m_Num; i++) {
             work->m_Boms[i].m_State = bom_01::BOM_STATE_FALL;
             wld::fld::nannpc::MassNpc& npc = npcs[i];
@@ -486,7 +486,7 @@ void bom_01::updateCrowd() {
     if (work->m_Num <= 0) {
         return;
     }
-    wld::fld::nannpc::MassNpc* npcPtr = wld::fld::nannpc::GetMassWork().table;
+    wld::fld::nannpc::MassNpc* npcPtr = wld::fld::nannpc::GetMassWork().table.get();
     for (s32 i = 0; i < work->m_Num; i++, npcPtr++) {
         BomOne& bom = work->m_Boms[i];
         wld::fld::nannpc::MassNpc& npc = *npcPtr;

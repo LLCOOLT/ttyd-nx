@@ -168,7 +168,21 @@ static void irai_cancel_func(s32 num) {
 
 // The text of message `label` (a string value, or none) as UTF-8, in g_HelpText.
 static const char* LoadIraiText(const wld::btl::unit::UnitWork& label) {
-    const char* name = GetIraiStr(label);
+    const char* name;
+    switch (label.m_Type) {
+    case wld::btl::unit::UNITWORK_INT:
+        name = reinterpret_cast<const char*>(label.m_Value.i);
+        break;
+    case wld::btl::unit::UNITWORK_POINTER:
+        name = static_cast<const char*>(label.m_Value.pointer);
+        break;
+    case wld::btl::unit::UNITWORK_STRING:
+        name = label.m_Value.str;
+        break;
+    default:
+        name = nullptr;
+        break;
+    }
     if (name != nullptr) {
         u16 text[0x400];
         msg::g_Manager->copyLabelText(text, 0x800, name, false, false, false);
@@ -242,13 +256,15 @@ static void irai_init_func() {
             gor_Irai::g_Work->m_List[num++] = 26;
         }
     }
-    if (pouch::GswEvent().CompareLE("STG8_16")) {
-        s32* list = gor_Irai::g_Work->m_List;
+    bool stage8 = pouch::GswEvent().CompareLE("STG8_16");
+    gor_Irai::IraiWork* last = gor_Irai::g_Work;
+    if (stage8) {
+        s32* list = last->m_List;
         list[num++] = 28;
         list[num++] = 29;
         list[num++] = 30;
     }
-    gor_Irai::g_Work->m_Num = num;
+    last->m_Num = num;
 
     for (s32 i = 0; i < gor_Irai::IRAI_MAX; i++) {
         const char* client = LoadIraiText(s_IraiClients[i]);
@@ -256,11 +272,11 @@ static void irai_init_func() {
         const char* contents = LoadIraiText(s_IraiContents[i]);
         nn::util::Strlcpy(gor_Irai::g_Work->m_Contents[i], contents, sizeof(gor_Irai::g_Work->m_Contents[i]));
     }
-    work->m_Cursor = 0;
-    work->m_Top = 0;
-    work->m_Select = 0;
-    work->m_Result[0] = 0;
-    work->m_Result[1] = 0;
+    gor_Irai::g_Work->m_Cursor = 0;
+    gor_Irai::g_Work->m_Top = 0;
+    gor_Irai::g_Work->m_Select = 0;
+    gor_Irai::g_Work->m_Result[0] = 0;
+    gor_Irai::g_Work->m_Result[1] = 0;
     as::Context::current()->done();
 }
 

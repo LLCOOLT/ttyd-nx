@@ -1163,43 +1163,54 @@ static bool CheckOutsideTrace(NpcHandle handle) {
 }
 // 0x7100624a60
 static void SetProwlParam(NpcHandle handle, math::Vec3 center, math::Vec3 size, f32 rot) {
-    Npc* npc = handle.get();
+    // Read like SetTraceParam: the coordinates first, the handle without its empty tests.
+    f32 cx = center.get_x();
+    f32 cy = center.get_y();
+    f32 cz = center.get_z();
+    f32 sx = size.get_x();
+    f32 sy = size.get_y();
+    f32 sz = size.get_z();
+    Npc* npc = handle.operator->();
     wld::fld::npc::NpcArea& area = npc->m_ProwlArea;
+    area.center.x = cx;
+    area.center.y = cy;
+    area.center.z = cz;
+    area.size.x = sx;
+    area.size.y = sy;
+    area.size.z = sz;
     area.rot = rot;
-    area.center.x = center.get_x();
-    area.center.y = center.get_y();
-    area.center.z = center.get_z();
-    area.size.x = size.get_x();
-    area.size.y = size.get_y();
-    area.size.z = size.get_z();
     // The corners of the area, turned about the y axis.
     // FIXME: the turn is read as an integer from 0x1058 (m_ProwlStep), not from area.rot.
+    s32 step = npc->m_ProwlStep;
     math::Mtx43 mtx = math::Mtx43::Identity();
-    f32 radian = (nn::util::detail::FloatPi / nn::util::detail::FloatDegree180) *
-                 static_cast<f32>(npc->m_ProwlStep);
+    f32 turn = static_cast<f32>(step);
+    f32 radian = (nn::util::detail::FloatPi / nn::util::detail::FloatDegree180) * turn;
     mtx.SetRotate(math::Vec3(0.0f, radian, 0.0f));
-    math::Vec3 axisX = mtx.get_axis_x();
-    math::Vec3 axisZ = mtx.get_axis_z();
-    math::Vec3 right = axisX * size.get_x();
-    math::Vec3 left = axisX * -size.get_x();
-    math::Vec3 front = axisZ * size.get_z();
-    npc->m_ProwlPoints[0] = center + (left - front);
-    npc->m_ProwlPoints[1] = center + (right - front);
-    npc->m_ProwlPoints[2] = center + (right + front);
-    npc->m_ProwlPoints[3] = center + (left + front);
+    math::Vec3 c(cx, cy, cz);
+    npc->m_ProwlPoints[0] = c + mtx.TransformNormal(math::Vec3(-sx, 0.0f, -sz));
+    npc->m_ProwlPoints[1] = c + mtx.TransformNormal(math::Vec3(sx, 0.0f, -sz));
+    npc->m_ProwlPoints[2] = c + mtx.TransformNormal(math::Vec3(sx, 0.0f, sz));
+    npc->m_ProwlPoints[3] = c + mtx.TransformNormal(math::Vec3(-sx, 0.0f, sz));
     as::Context::current()->done();
 }
 
 // 0x7100624ce0
 static void SetTraceParam(NpcHandle handle, math::Vec3 center, math::Vec3 size, f32 rot) {
+    // The coordinates are read before the lookup (main copies x and y as one 64-bit word).
+    f32 cx = center.get_x();
+    f32 cy = center.get_y();
+    f32 cz = center.get_z();
+    f32 sx = size.get_x();
+    f32 sy = size.get_y();
+    f32 sz = size.get_z();
     Npc* npc = handle.get();
     wld::fld::npc::NpcArea& area = npc->m_TraceArea;
-    area.center.x = center.get_x();
-    area.center.y = center.get_y();
-    area.center.z = center.get_z();
-    area.size.x = size.get_x();
-    area.size.y = size.get_y();
-    area.size.z = size.get_z();
+    area.center.x = cx;
+    area.center.y = cy;
+    area.center.z = cz;
+    area.size.x = sx;
+    area.size.y = sy;
+    area.size.z = sz;
     area.rot = rot;
     as::Context::current()->done();
 }
@@ -1925,8 +1936,15 @@ static void ReturnTraceWalk(NpcHandle handle, bool in_prowl_end) {
 // 0x710062ba30
 static bool IsEnterBattleLeader(NpcHandle handle) {
     as::Context::current()->done();
+    wld::fld::npc::Manager* manager = wld::fld::npc::g_Manager;
     Npc* npc = handle.get();
-    return npc == wld::fld::npc::g_Manager->m_BattleNpc.get();
+    Npc* leader = manager->m_BattleNpc.get();
+    if (leader == nullptr) {
+        return false;
+    }
+    // FAKE: empty asm (no instruction) keeps SimplifyCFG from folding the null test into a select
+    FAKE_VALUE(leader);
+    return npc == leader;
 }
 
 // 0x710062c020

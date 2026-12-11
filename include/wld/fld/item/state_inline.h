@@ -43,12 +43,13 @@ inline void StartVanish(Item* item) {
     vanish.timer.elapsed = 0;
     vanish.active = item->m_VanishState == 1;
     if (vanish.active) {
+        f32 frames = item->m_VanishFrames;
+        f32 limit = frames > 0.0f ? frames : 340.0f;
         vanish.blink.start = 150;
         vanish.blink.interval = 2;
         vanish.hideFrame = 1;
         item->m_HouseOut = true;
-        f32 frames = item->m_VanishFrames;
-        vanish.timer.limit = static_cast<s32>(frames > 0.0f ? frames : 340.0f);
+        vanish.timer.limit = static_cast<s32>(limit);
         vanish.blinkTimer.elapsed = 0;
         vanish.blinkTimer.limit = 0;
     } else {

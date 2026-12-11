@@ -245,7 +245,7 @@ void tou_02::ext_fan_init() {
         work->animNum++;
     }
 
-    wld::fld::nannpc::MassNpc* pose = wld::fld::nannpc::GetMassWork().table;
+    wld::fld::nannpc::MassNpc* pose = wld::fld::nannpc::GetMassWork().table.get();
     Fan* fan = work->fans;
     for (s32 n = 0; n < g_FanWork->num; n++, pose++, fan++) {
         pose->flags |= 7;
@@ -356,7 +356,7 @@ void tou_02::ext_fan_main() {
         work->hammerTimer = static_cast<s32>(pouch::g_PouchData->fieldTimeStep + static_cast<f32>(work->hammerTimer));
     }
 
-    wld::fld::nannpc::MassNpc* poses = wld::fld::nannpc::GetMassWork().table;
+    wld::fld::nannpc::MassNpc* poses = wld::fld::nannpc::GetMassWork().table.get();
     Fan* fans = work->fans;
     math::Vec3 marioPos;
     if (!g_EntryFlag) {

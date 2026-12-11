@@ -57,7 +57,7 @@ void UniformBuffer::initialize(MemoryPoolSet* pools, size_t size, s32 gpuAccessF
         size_t blockSize = info.GetSize();
         size_t alignment = nn::gfx::Buffer::GetBufferAlignment(device, info);
         // FAKE: steers the register of `pools` to main's; no code (docs/FAKES.md).
-        asm("" : "+r"(pools));
+        FAKE_VALUE(pools);
         MemoryPoolSet::Allocation block = pools->allocate(blockSize, alignment);
         m_Buffers[i].m_Buffer.Initialize(device, info, block.m_Pool, block.m_Offset, info.GetSize());
     }
@@ -66,7 +66,7 @@ void UniformBuffer::initialize(MemoryPoolSet* pools, size_t size, s32 gpuAccessF
 // 0x710024fbec
 void UniformBuffer::initialize(MemoryPoolSet* pools, size_t size) {
     // FAKE: steers the register of `pools` to main's; no code (docs/FAKES.md).
-    asm("" : "+r"(pools));
+    FAKE_VALUE(pools);
     m_Size = size;
     nn::gfx::BufferInfo info = {};
     info.SetDefault();

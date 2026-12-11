@@ -9,6 +9,14 @@ namespace detail {
 std::unique_ptr<u8[]> g_HeapBuffer;
 nn::mem::StandardAllocator g_Heap;
 
+nn::mem::StandardAllocator& GetHeap() {
+    if (!g_HeapBuffer) {
+        g_HeapBuffer.reset(new u8[HEAP_SIZE]());
+        g_Heap.Initialize(g_HeapBuffer.get(), HEAP_SIZE);
+    }
+    return g_Heap;
+}
+
 }  // namespace detail
 
 // The standard maps under Switch's local word and flag maps.
@@ -182,3 +190,13 @@ template class pouch::detail::vector<u32>;
 // written yet.
 template class pouch::detail::unordered_map<pouch::detail::string, pouch::Switch::ST>;
 template class pouch::detail::unordered_map<pouch::detail::string, pouch::Switch::FT>;
+
+namespace {
+
+// FAKE: main keeps vector<u32>::push_back out of line for msg::SetReadFlag (0x710029a994), which
+// is not matched yet; libc++ marks push_back exclude_from_explicit_instantiation, so a used member
+// pointer emits it here (0x71002b3264). Drop once its caller calls it.
+typedef std::vector<u32, pouch::detail::scoped_allocator<u32> > FlagHashVector;
+__attribute__((used)) void (FlagHashVector::*const s_KeepFlagHashPushBack)(u32&&) = &FlagHashVector::push_back;
+
+}  // namespace

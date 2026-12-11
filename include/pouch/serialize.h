@@ -132,41 +132,13 @@ void Switch::FT::serialize(Archive& archive) {
     archive & NameValue("flag", flags);
 }
 
-// FAKE: always_inline (docs/FAKES.md); main inlines it into PouchData::serialize for both
-// archives, and the reader's copy is past the inliner's threshold otherwise.
 template <class Archive>
-__attribute__((always_inline)) void Switch::serialize(Archive& archive) {
+void Switch::serialize(Archive& archive) {
     using save::data::NameValue;
     archive & NameValue("m_gs_table", m_Gsw) & NameValue("m_gf_table", m_Gswf)
             & NameValue("m_groups_table", m_Lsw) & NameValue("m_groupf_table", m_Lswf)
             & NameValue("m_read_table", m_MessageFlagHashes);
 }
-
-}  // namespace pouch
-
-// FAKE: the record reader of JsonReader::load, always inlined for the Switch (docs/FAKES.md):
-// main has the Switch's whole reader in PouchData::serialize.
-template <>
-template <>
-inline __attribute__((always_inline)) void save::data::JsonReader::load<pouch::Switch>(
-    NameValue<pouch::Switch>& field) {
-    if (!field.name().empty()) {
-        MpObject* object = m_Stack.top()->GetMapObject(field.name().c_str());
-        m_Stack.push(object);
-    }
-    field.m_Value->serialize(*this);
-    if (!field.name().empty()) {
-        m_Stack.pop();
-    }
-}
-template <>
-inline __attribute__((always_inline)) save::data::JsonReader& save::data::JsonReader::operator&
-    <pouch::Switch>(NameValue<pouch::Switch>&& field) {
-    load(field);
-    return *this;
-}
-
-namespace pouch {
 
 // The save data writes some groups of fields that the pouch keeps side by side as objects of
 // their own; these views of the pouch describe such a group (the fields are at the same offsets).

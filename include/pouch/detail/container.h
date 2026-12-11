@@ -23,13 +23,10 @@ const size_t HEAP_SIZE = 0x800000;
 extern std::unique_ptr<u8[]> g_HeapBuffer;
 extern nn::mem::StandardAllocator g_Heap;
 
-inline nn::mem::StandardAllocator& GetHeap() {
-    if (!g_HeapBuffer) {
-        g_HeapBuffer.reset(new u8[HEAP_SIZE]());
-        g_Heap.Initialize(g_HeapBuffer.get(), HEAP_SIZE);
-    }
-    return g_Heap;
-}
+// The allocator, set up on first use. Defined in src/pouch/switch.cpp, not inline: the other units
+// get it at link time only, after allocate() is inlined into its callers, and keep the byte count
+// computed before the set-up test as main does (vector<u32>::__append in the save data's reader).
+nn::mem::StandardAllocator& GetHeap();
 
 template <class T>
 class allocator {
@@ -41,14 +38,9 @@ public:
     allocator(const allocator<U>&) {}
 
     T* allocate(size_t n) {
-        // FAKE: keep n * sizeof(T) computed before GetHeap().Allocate null-buffer check in vector<u32>::__append
-        if constexpr (sizeof(T) == 4) {
-            size_t size = n * sizeof(T);
-            asm("" : "+r"(size));
-            return static_cast<T*>(GetHeap().Allocate(size));
-        } else {
-            return static_cast<T*>(GetHeap().Allocate(n * sizeof(T)));
-        }
+        // The byte count first: main has it before GetHeap()'s set-up test where n is not a constant.
+        size_t size = n * sizeof(T);
+        return static_cast<T*>(GetHeap().Allocate(size));
     }
     void deallocate(T* ptr, size_t) { g_Heap.Free(ptr); }
 };

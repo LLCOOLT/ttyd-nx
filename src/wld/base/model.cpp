@@ -148,11 +148,7 @@ void Model::enableSoundSignal(bool sound, bool effect) {
         return;
     }
     if (m_SoundSignalTarget == nullptr) {
-        SoundSignalTarget* target = new SoundSignalTarget;
-        target->m_IsActive = true;
-        target->m_Owner = nullptr;
-        target->m_Model = this;
-        m_SoundSignalTarget = target;
+        m_SoundSignalTarget = new SoundSignalTarget(this);
     }
     if (sound && !m_SoundSignal.isValid()) {
         m_SoundSignal = snd::g_Manager->CreateSoundSignal(m_Name, 8, 1);

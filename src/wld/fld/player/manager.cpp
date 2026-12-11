@@ -136,11 +136,6 @@ extern std::string_view (*const sStateNames[STATE_NUM])();
 
 namespace state {
 
-// The fade is passed by value: its temporary keeps a stack slot of its own.
-static void StopVoice(snd::Voice* voice, snd::Fade fade) {
-    voice->Stop(fade, false);
-}
-
 namespace {
 
 // Player::setSlitEnterAnime (0x7100539044, the Player unit) as main inlines it here.
@@ -176,22 +171,11 @@ __attribute__((always_inline)) inline void SetSlitEnterAnime(Player* player) {
     player->changeAnime(anime, 0.0f, 0, false, false);
 }
 
-// Whether Bowser stands in the 2D stages' water ("BB_Water" boxes), looked for `scale` of his
-// height above his feet.
-bool IsKoopaInWaterAt(Player* player, f32 scale) {
-    PlayerStyle* style = player->m_Style.get();
-    math::Vec3 pos = player->m_Position +
-                     math::Vec3(0.0f, (style->m_HitOffsetY + style->m_HitSize.get_y() * 2.0f) * scale, 0.0f);
-    return !col::FindHitShape("BB_Water", pos, 0.0f).empty();
-}
-
 // The walk's animation: in water in Bowser's stages, the weak Ototo, the slit mode's approach to
 // a gap (and the sub model's walk), and Yoshi's walk under Mario. Walk::enter and Walk::update.
 // `inlineSlit`: see SetSlitEnterAnime (true for Walk::enter only; Walk::update's call is not cold).
 inline __attribute__((always_inline)) void SetWalkAnime(Player* player, bool inlineSlit) {
-    if (player->m_Koopa2D &&
-        (IsKoopaInWaterAt(player, g_MoveWork.koopaWaterCheckScale) ||
-         (player->m_Koopa2D && IsKoopaInWaterAt(player, 0.7f)))) {
+    if (IsKoopaInWater(player)) {
         player->changeAnime("歩き(水中床)", 0.0f, 0, false, false);
         return;
     }
@@ -200,14 +184,14 @@ inline __attribute__((always_inline)) void SetWalkAnime(Player* player, bool inl
         return;
     }
     if (player->isPeraType(chr::PERA_SLIT)) {
-        if (g_MoveWork.slitDepth == 0 || static_cast<u32>(g_MoveWork.slitDepth + 4) > 8) {
-            player->changeAnime("歩き", 0.0f, 0, false, false);
-        } else {
+        if (g_MoveWork.slitDepth != 0 && static_cast<u32>(g_MoveWork.slitDepth + 4) <= 8) {
             if (inlineSlit) {
                 SetSlitEnterAnime(player);
             } else {
                 player->setSlitEnterAnime();
             }
+        } else {
+            player->changeAnime("歩き", 0.0f, 0, false, false);
         }
         player->m_SubModel->setMode(0);
         player->m_SubModel->setAnime("歩き", true);
@@ -689,19 +673,29 @@ void Run::enter(Player* player) {
         } else if (player->m_DisablePartyAbility) {
             player->changeAnime("おっとっと弱め", 0.0f, 0, false, false);
         } else if (player->isPeraType(chr::PERA_SLIT)) {
-            if (g_MoveWork.slitDepth == 0 || static_cast<u32>(g_MoveWork.slitDepth + 4) > 8) {
+            if (g_MoveWork.slitDepth != 0 && static_cast<u32>(g_MoveWork.slitDepth + 4) <= 8) {
+                SetSlitEnterAnime(player);
+            } else {
                 math::Vec3 move = player->getDirVec() * player->m_MoveSpeed;
-                f32 angle = -player->m_ModelLoads.m_Model->getCamAngle() *
-                            (nn::util::detail::FloatPi / nn::util::detail::FloatDegree180);
+                // Model::getCamAngle written out: main inlines it here (the call stays out of line in
+                // ours), through the handle's unchecked operator->.
+                const base::Model* model = player->m_ModelLoads.m_Model.operator->();
+                f32 camAngle;
+                if (model->m_CamManager != nullptr) {
+                    camAngle = -model->m_CamManager->current()->m_ViewAngleY;
+                } else {
+                    const gfx::cam::View* view = model->m_Scene->m_Camera->m_View;
+                    camAngle = math::AngleABf(view->m_Eye.GetX(), view->m_Eye.GetZ(), view->m_At.GetX(),
+                                              view->m_At.GetZ());
+                }
+                f32 angle = -camAngle * (nn::util::detail::FloatPi / nn::util::detail::FloatDegree180);
                 f32 s = std::sin(angle);
                 f32 c = std::cos(angle);
                 const char* anime =
-                    std::abs(c * move.get_x() - s * move.get_z()) > player->getWalkSpeed()
+                    !(std::abs(c * move.get_x() - s * move.get_z()) <= player->getWalkSpeed())
                         ? "走り"
                         : "走り前後";
                 player->changeAnime(anime, 0.0f, 0, false, false);
-            } else {
-                SetSlitEnterAnime(player);
             }
             player->m_SubModel->setMode(0);
             player->m_SubModel->setAnime("走り", true);
@@ -725,8 +719,9 @@ void Run::enter(Player* player) {
         blend->m_NextStep = 0.0f;
         blend->m_NextTarget = 0.0f;
     }
+    f32 dir = player->m_Dir;
     m_TurnTime = 0.0f;
-    m_Dir = player->m_Dir;
+    m_Dir = dir;
 }
 
 // 0x710051ea40
@@ -1113,7 +1108,7 @@ void Stay::update(Player* player) {
 // 0x71005201c8
 void Stay::exit(Player* player) {
     if (m_DangerVoice.isValid()) {
-        StopVoice(m_DangerVoice.Get<snd::Voice>(), snd::Fade(0));
+        m_DangerVoice.Get<snd::Voice>()->Stop(snd::Fade(0), false);
         m_DangerVoice = snd::Handle();
     }
     // The stay event keeps running while the partner's hint script runs and no partner follows.
@@ -1399,17 +1394,16 @@ void Manager::drawDebugName() {
 
 // 0x710052292c
 PlayerHandle Manager::entry() {
-    pouch::PouchData* pouch = pouch::g_PouchData;
-    pouch->side = pouch->requestSide;
+    pouch::g_PouchData->side = pouch::g_PouchData->requestSide;
     Player* player = new (m_Pool.Alloc()) Player(this);
     player->setupStyle();
-    const char* model = pouch->side == pouch::SIDE_KOOPA ? "P_KPA" : "P_MAR";
-    if (pouch->side == pouch::SIDE_PEACH) {
+    const char* model = pouch::g_PouchData->side == pouch::SIDE_KOOPA ? "P_KPA" : "P_MAR";
+    if (pouch::g_PouchData->side == pouch::SIDE_PEACH) {
         model = "P_PCH";
     }
     player->init("mario", model);
     m_ChrList.push_back(*player);
-    m_Param.reset(new PlayerParam(player));
+    m_Param = std::unique_ptr<PlayerParam>(new PlayerParam(player));
     return PlayerHandle(player);
 }
 
@@ -1487,6 +1481,18 @@ void Manager::encountStop(bool stop, const char* name) {
         player->m_SystemCtrl->dispOffsetTime = 0.0f;
         player->m_SystemCtrl->dispOffsetPos = math::Vec3::Zero();
     }
+}
+
+// The vtable's key function: with the manager's functions, as in main (create reaches the
+// vtable directly).
+// 0x7100522f20
+const char* Manager::DebugInfo::GetName() const {
+    return "";
+}
+
+// 0x7100522f2c
+const char* Manager::DebugInfo::GetGroup() const {
+    return "";
 }
 
 Player* Manager::find(const char* name) {
@@ -1792,7 +1798,7 @@ void Walk::exit(Player* player) {}
 
 void Ototo::exit(Player* player) {
     if (m_Se.isValid()) {
-        StopVoice(m_Se.Get<snd::Voice>(), snd::Fade(0));
+        m_Se.Get<snd::Voice>()->Stop(snd::Fade(0), false);
     }
     player->m_SystemCtrl->dispOffsetPos.set_x(0.0f);
     player->m_SystemCtrl->dispOffsetPos.set_z(0.0f);
@@ -1816,3 +1822,13 @@ void Ototo::postCollision(Player* player) {
 }  // namespace player
 }  // namespace fld
 }  // namespace wld
+
+namespace {
+
+// FAKE: main keeps the settings' reset out of line for Manager::entry and ~Manager (0x710052292c,
+// 0x7100521710), which are not matched yet; libc++ marks reset exclude_from_explicit_instantiation,
+// so a used member pointer emits it here (0x71005231c0). Drop once its callers call it.
+__attribute__((used)) void (std::unique_ptr<wld::fld::player::PlayerParam>::*const s_KeepParamReset)(
+    wld::fld::player::PlayerParam*) noexcept = &std::unique_ptr<wld::fld::player::PlayerParam>::reset;
+
+}  // namespace

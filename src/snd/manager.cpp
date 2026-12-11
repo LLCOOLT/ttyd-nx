@@ -78,6 +78,9 @@ template EffectSignal* FastAlloc<EffectSignal, 0>::Create<Manager*, IEffectSigna
     Manager*, IEffectSignal*, const char*, s32);
 template Manager::PlayList* FastAlloc<Manager::PlayList, 0>::Create<const char*, bool, bool, bool>(const char*, bool,
                                                                                                     bool, bool);
+// The voice buffers' release (0x710003454c), out of line for PlayVoice, PlayVoiceIndex and
+// PlayVoicePos, which are not written yet (FAKE until they are).
+template void FastAlloc<data::VoiceBuffer, 0>::FreeIndexFirst<data::VoiceBuffer>(data::VoiceBuffer*);
 
 }  // namespace fnd
 
@@ -1412,7 +1415,7 @@ VoiceHandle Manager::PlayVoicePos(const Handle& owner, f32 x, f32 y, f32 z, cons
     u32 id = FindData(flag_name, flag_hash);
     Voice* voice = nullptr;
     if (id == static_cast<u32>(-1)) {
-        voice = m_VoicePool.Create(x, y, z, this, const_cast<Handle&>(owner).Get<Slot>(), name, flag_name, flag_hash,
+        voice = m_VoicePool.Create(this, const_cast<Handle&>(owner).Get<Slot>(), name, flag_name, flag_hash, x, y, z,
                                    sub_name, param, nullptr);
     } else if ((id & 0x02000000) != 0) {
         data::SeqVoiceInfo* info = nullptr;
@@ -1458,7 +1461,7 @@ VoiceHandle Manager::PlayVoicePos(const Handle& owner, f32 x, f32 y, f32 z, cons
                       PlayParam(param), nullptr);
         }
     } else {
-        voice = m_VoicePool.Create(x, y, z, this, const_cast<Handle&>(owner).Get<Slot>(), name, flag_name, flag_hash,
+        voice = m_VoicePool.Create(this, const_cast<Handle&>(owner).Get<Slot>(), name, flag_name, flag_hash, x, y, z,
                                    sub_name, param, nullptr);
     }
     if (param.m_Prepare) {

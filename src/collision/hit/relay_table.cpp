@@ -36,7 +36,7 @@ std::string RelayPoint::getPath() const {
     if (mesh == "") {
         return name;
     }
-    return name + "/" + m_Info->getMeshName();
+    return name + "/" + m_Info->getMeshName().c_str();
 }
 
 // 0x7100222a98
@@ -46,8 +46,8 @@ bool RelayPoint::isHit(const char* path) const {
 
 // 0x7100222ba0
 bool RelayPoint::isHit(const std::string& path) const {
-    size_t slash = path.find('/');
-    if (slash != std::string::npos && m_Info->getType() == HIT_TYPE_MESH) {
+    size_t slash = path.find("/");
+    if (slash != std::string::npos && (m_Info->getType() == HIT_TYPE_SHAPE || m_Info->getType() == HIT_TYPE_MESH)) {
         std::string name = path.substr(0, slash);
         std::string mesh = path.substr(slash + 1);
         bool hit = false;

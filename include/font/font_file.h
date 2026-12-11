@@ -34,10 +34,19 @@ class ResFontBase : public Font {
 public:
     NN_FONT_RUNTIME_TYPEINFO(Font)
     int GetLineFeed() const;  // 0x71001baadc
-    // Whether the font is a border (outlined) font: its info's type is 2 (slot 33).
-    bool IsBorderEffectEnabled() const;
+    // Whether the font is a border (outlined) font: its info's type is 2 (slot 33, 0x710023367c,
+    // emitted with font::_ResFont's vtable).
+    bool IsBorderEffectEnabled() const override { return m_pFontInfo->fontType == 2; }
     void RegisterTextureViewToDescriptorPool(RegisterTextureViewSlot callback, void* userData);  // 0x71001baa68
     void UnregisterTextureViewFromDescriptorPool(UnregisterTextureViewSlot callback, void* userData);  // 0x71001baa8c
+
+    // The resource's font information block; only its first byte (the font type) is read here.
+    struct FontInformation {
+        u8 fontType;  // 0x0
+    };
+
+    u8 pad_008[0x20 - 0x8];
+    const FontInformation* m_pFontInfo;  // 0x20
 };
 
 class ResFont : public ResFontBase {
@@ -51,7 +60,7 @@ public:
     void Finalize(gfx::TDevice<gfx::DefaultApi>* device);         // 0x71001ba630
     void GetGlyphInfo(s32 code, void* glyph, void* info) const;   // 0x71001bb174
 
-    u8 pad_008[0x104 - 0x8];
+    u8 pad_028[0x104 - 0x28];
 };
 
 class TextureCache {

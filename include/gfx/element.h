@@ -105,24 +105,45 @@ public:
 typedef std::function<bool(const Element*)> Filter;
 typedef std::function<bool(const Element*, const Element*)> Compare;
 
-// What a model's collect gives Manager::add for one element (0x50 bytes; copied into the
-// Element, where the offsets differ).
-struct ElementArg {
-    const char* m_Name = nullptr;      // 0x00: the model's render object name; Element 0x00
-    s32 m_CollectType = 0;             // 0x08: Element::m_CollectType
-    s32 m_SubType = 0;                 // 0x0c: Element 0x0c
-    s32 m_Pass = 0;                    // 0x10: Element 0x40
-    s32 m_Priority = 0;                // 0x14: Element 0x44
-    s32 m_Group = 0;                   // 0x18: Element 0x48
-    s32 m_ShaderType = 0;              // 0x1c: Element::m_ShaderType
-    s32 m_Flags = 0;                   // 0x20: Element::m_Flags
-    const math::Vec3* m_Position = nullptr;  // 0x28: the point the depth is measured to, if any
-    f32 m_Depth = 0.0f;                // 0x30: the depth without a position
-    bool m_IsSorted = true;            // 0x34: Element 0x58
-    s32 m_SortIndex = -1;              // 0x38: Element 0x5c
-    s32 m_SortOffset = 0;              // 0x3c: Element 0x60
-    Owner m_Owner = {};                // 0x40: Element::m_Owner
+// The first part of an ElementArg: the element's name and how it is drawn (0x28 bytes).
+// ElementArg's constructor value-initialises it (one 0x28-byte zeroing before the fields are set).
+struct ElementArgHead {
+    const char* m_Name;   // 0x00: the model's render object name; Element 0x00
+    s32 m_CollectType;    // 0x08: Element::m_CollectType
+    s32 m_SubType;        // 0x0c: Element 0x0c
+    s32 m_Pass;           // 0x10: Element 0x40
+    s32 m_Priority;       // 0x14: Element 0x44
+    s32 m_Group;          // 0x18: Element 0x48
+    s32 m_ShaderType;     // 0x1c: Element::m_ShaderType
+    s32 m_Flags;          // 0x20: Element::m_Flags
+    s32 pad_24;           // 0x24: zeroed with the rest, never read
 };
+
+// The second part of an ElementArg: where the element sorts (0x10 bytes, its padding a member so
+// the value-initialisation zeroes all 16 bytes).
+struct ElementArgDepth {
+    const math::Vec3* m_Position;  // 0x28: the point the depth is measured to, if any
+    f32 m_Depth;                   // 0x30: the depth without a position
+    bool m_IsSorted;               // 0x34: Element 0x58
+    u8 pad_35[3];                  // 0x35
+};
+
+// What a model's collect gives Manager::add for one element (0x50 bytes; copied into the
+// Element, where the offsets differ). The constructor is out of line (element_manager.cpp): main
+// zeroes both parts, then stores every default after them, the zero ones included; inlined only
+// at the link, the stores keep MemCpyOpt from folding the zeroing into one block
+struct ElementArg : ElementArgHead, ElementArgDepth {
+    ElementArg();
+
+    s32 m_SortIndex;   // 0x38: Element 0x5c
+    s32 m_SortOffset;  // 0x3c: Element 0x60
+    Owner m_Owner;     // 0x40: Element::m_Owner
+};
+static_assert(offsetof(ElementArg, m_Priority) == 0x14, "ElementArg layout");
+static_assert(offsetof(ElementArg, m_Position) == 0x28, "ElementArg layout");
+static_assert(offsetof(ElementArg, m_SortIndex) == 0x38, "ElementArg layout");
+static_assert(offsetof(ElementArg, m_Owner) == 0x40, "ElementArg layout");
+static_assert(sizeof(ElementArg) == 0x50, "ElementArg layout");
 
 // FAKE: a filter or compare lambda turned into its std::function by a function template with a
 // deduced return type, which clang instantiates (and mangles with the lambda's type) while the

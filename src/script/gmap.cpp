@@ -615,9 +615,12 @@ static bool LinkCheckSameGroup() {
         } else {
             return false;
         }
-        const wld::fld::gmap::MapData* data = wld::fld::g_Manager->m_MapData;
-        here = wld::fld::gmap::FindMapData(data->m_MapId, data->m_Group);
-        there = wld::fld::gmap::FindMapData(next, data->m_Group);
+        if (next == nullptr) {
+            return false;
+        }
+        here = wld::fld::gmap::FindMapData(wld::fld::g_Manager->m_MapData->m_MapId,
+                                           wld::fld::g_Manager->m_MapData->m_Group);
+        there = wld::fld::gmap::FindMapData(next, wld::fld::g_Manager->m_MapData->m_Group);
     } else if (events & 2) {
         as::string course = wld::fld::g_Manager->m_MaplinkManager->m_LastCourseId;
         if (course.empty()) {
@@ -758,9 +761,9 @@ static as::string GetLastStageId() {
 static void SetIgnoreDokanName() {
     as::Context::current()->done();
     wld::fld::maplink::Manager* links = wld::fld::g_Manager->m_MaplinkManager;
-    if (links->m_ExitLink.nameOrNull() != nullptr) {
-        const char* name = links->m_ExitLink.nextNameOrNull();
-        wld::fld::player::g_Manager->m_Param->m_DokanCaseName = std::string_view(name);
+    if (wld::fld::maplink::LinkNode* link = links->getExitLink()) {
+        wld::fld::player::PlayerParam* param = wld::fld::player::g_Manager->m_Param.get();
+        param->m_DokanCaseName = std::string_view(link->nextNameOrNull());
     }
 }
 

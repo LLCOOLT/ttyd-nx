@@ -23,6 +23,10 @@
 
 namespace eft {
 
+// 0x7100eee9c8 (.data): the entry for a label the table does not have.
+EffectData g_DefaultEffectData = {"invalid", "Unknown", 0,  {}, nullptr, {}, 0, false, {}, {1, 0, 0, 0},
+                                  0,         0,         EffectData::DRAW_TYPE_0, {}, {1.0f, 0.0f, 0.0f}};
+
 // 0x7100928ccc
 DataTable::~DataTable() {
     if (m_File != nullptr) {
@@ -83,7 +87,7 @@ bool DataTable::load() {
 }
 
 void Effect::initialize(void* drawObj) {
-    new (this) Effect;
+    new (this) Effect(Fresh());
     m_SoundSignalTarget = new SoundSignalTarget(this);
     m_GroupId = "";
     createEmitter(drawObj);
@@ -132,7 +136,7 @@ inline void PlaceEmitter(Emitter* emitter, const nn::util::Vector3fType& pos,
 // 0x710092c9e0
 void Effect::initialize(void* drawObj, const nn::util::Vector3fType& pos,
                         const nn::util::Vector3fType& rot, f32 scale, bool noSound) {
-    new (this) Effect;
+    new (this) Effect(Fresh());
     m_SoundSignalTarget = nullptr;
     m_GroupId = "";
     PlaceEmitter(createEmitter(drawObj), pos, rot, scale);
@@ -191,7 +195,7 @@ inline void PlaceEmitter(Emitter* emitter, const nn::util::Vector3fType& pos, f3
 
 void Effect::initialize(u8 bindFlags, gfx::Handle<gfx::models::DefaultObj> model,
                         const char* bone, const nn::util::Vector3fType& offset, f32 scale) {
-    new (this) Effect;
+    new (this) Effect(Fresh());
     m_SoundSignalTarget = new SoundSignalTarget(this);
     m_GroupId = "";
     gfx::models::DefaultObj* obj = static_cast<gfx::models::DefaultObj*>(model.get());
@@ -245,7 +249,7 @@ void Effect::initialize(u8 bindFlags, gfx::Handle<gfx::models::DefaultObj> model
 
 void Effect::initialize(u8 bindFlags, wld::chr::ChrHandle chr, const char* bone,
                         const nn::util::Vector3fType& offset, f32 scale) {
-    new (this) Effect;
+    new (this) Effect(Fresh());
     m_SoundSignalTarget = new SoundSignalTarget(this);
     m_GroupId = "";
     // The plain handle lookup, cast afterwards: the tests for an empty handle and slot stay.

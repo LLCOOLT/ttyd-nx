@@ -124,7 +124,7 @@ static math::Vec3 GetPosition(const ItemHandle& handle) {
     } else {
         pos = math::Vec3(0.0f, 0.0f, 0.0f);
         // FAKE: keeps SimplifyCFG from sinking the two result stores into one (docs/FAKES.md).
-        asm("");
+        FAKE_BARRIER();
     }
     as::Context::current()->done();
     return pos;
@@ -394,9 +394,8 @@ static void FallPosition(const ItemHandle& handle, f32 ex, f32 ey, f32 ez, f32 c
             item->m_MoveDirection = -1;
         }
         f32 frame = item->m_MoveFrame;
-        if (frame != 0.0f) {
-            item->m_MoveSpeed = distance / frame;
-        } else {
+        // The speed arm comes last (main's block order): `!(frame != 0)`, not `frame == 0`.
+        if (!(frame != 0.0f)) {
             if (item->m_MoveSpeed == 0.0f) {
                 item->m_MoveSpeed = 1.0f;
             }
@@ -406,6 +405,8 @@ static void FallPosition(const ItemHandle& handle, f32 ex, f32 ey, f32 ez, f32 c
                 frame = 1.0f;
                 item->m_MoveFrame = 1.0f;
             }
+        } else {
+            item->m_MoveSpeed = distance / frame;
         }
         item->m_JumpSpeed = 0.0f;
         item->m_FallAccel = (dy / frame) / (frame * -0.5f);
@@ -589,8 +590,8 @@ static void DivePosition(const ItemHandle& handle, f32 ex, f32 ey, f32 ez, f32 c
                 f32 wave = nn::util::SinEst(DivePhase(item, rest));
                 f32 lx = target.get_x() - start.get_x();
                 f32 ly = target.get_y() - start.get_y();
-                f32 angle = wld::Atan2(std::fabs(ly) < 0.0001f ? 0.0001f : ly,
-                                       std::fabs(lx) < 0.0001f ? 0.0001f : lx) * 360.0f / 6.2831855f;
+                f32 angle = wld::Atan2(std::fabs(ly) < 0.0001 ? 0.0001f : ly,
+                                       std::fabs(lx) < 0.0001 ? 0.0001f : lx) * 360.0f / 6.2831855f;
                 if (lx <= 0.0f && (lx < 0.0f || ly < 0.0f)) {
                     angle += 180.0f;
                 }

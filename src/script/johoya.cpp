@@ -10,34 +10,47 @@
 namespace johoya {
 
 // FIXME: main inlines GetFlag (0x71009b6b40) in this file.
+// Sets flag `no`: the bit's mask and position per case (as GetFlag), then the bit cleared and
+// added back (main's `and` with the inverted mask, then `add` of 1 << shift).
 static void SetFlag(Flags* flags, s16 no) {
-    Flags& byte = flags[no / 8];
+    u32 shift;
+    u32 mask;
     switch (no & 7) {
     case 0:
-        byte.bit0 = 1;
+        mask = 0x01;
+        shift = 0;
         break;
     case 1:
-        byte.bit1 = 1;
+        mask = 0x02;
+        shift = 1;
         break;
     case 2:
-        byte.bit2 = 1;
+        mask = 0x04;
+        shift = 2;
         break;
     case 3:
-        byte.bit3 = 1;
+        mask = 0x08;
+        shift = 3;
         break;
     case 4:
-        byte.bit4 = 1;
+        mask = 0x10;
+        shift = 4;
         break;
     case 5:
-        byte.bit5 = 1;
+        mask = 0x20;
+        shift = 5;
         break;
     case 6:
-        byte.bit6 = 1;
+        mask = 0x40;
+        shift = 6;
         break;
-    default:
-        byte.bit7 = 1;
+    case 7:
+        mask = 0x80;
+        shift = 7;
         break;
     }
+    u8& byte = reinterpret_cast<u8&>(flags[no / 8]);
+    byte = (byte & ~mask) + (1 << shift);
 }
 
 }  // namespace johoya
@@ -93,8 +106,10 @@ static bool MakeKetiNewjohoLabel(s32 labelIndex, as::string& retLabel, as::strin
 static void SetKetiNewjohoReadFlag() {
     as::Context::current()->done();
     johoya::Data& data = johoya::g_Data;
-    johoya::SetFlag(data.m_ReadFlags + johoya::FLAGS_KETI, data.m_Entries[data.m_Index].m_No);
-    data.m_Entries[data.m_Index].m_Flags |= johoya::ENTRY_READ;
+    johoya::Flags* flags = data.m_ReadFlags + johoya::FLAGS_KETI;
+    s32 index = data.m_Index;
+    johoya::SetFlag(flags, data.m_Entries[index].m_No);
+    data.m_Entries[index].m_Flags |= johoya::ENTRY_READ;
 }
 
 static as::string GetKetiOldjohoLabel(s32 labelIndex) {
@@ -114,14 +129,18 @@ static void SetKetiOldjohoReadFlag() {
 static void SetPerfectNewjohoReadFlag() {
     as::Context::current()->done();
     johoya::Data& data = johoya::g_Data;
-    johoya::SetFlag(data.m_ReadFlags + johoya::FLAGS_PERFECT, data.m_Entries[data.m_Index].m_No);
+    johoya::Flags* flags = data.m_ReadFlags + johoya::FLAGS_PERFECT;
+    s32 index = data.m_Index;
+    johoya::SetFlag(flags, data.m_Entries[index].m_No);
 }
 
 // 0x7100a77070
 static void SetLuigiNewjohoReadFlag() {
     as::Context::current()->done();
     johoya::Data& data = johoya::g_Data;
-    johoya::SetFlag(data.m_ReadFlags + johoya::FLAGS_LUIGI, data.m_Entries[data.m_Index].m_No);
+    johoya::Flags* flags = data.m_ReadFlags + johoya::FLAGS_LUIGI;
+    s32 index = data.m_Index;
+    johoya::SetFlag(flags, data.m_Entries[index].m_No);
 }
 
 // The script API of namespace `johoya`.

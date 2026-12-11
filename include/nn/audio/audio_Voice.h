@@ -11,9 +11,10 @@
 namespace nn {
 namespace audio {
 
-// Sized to the distance between the renderer config and the mutex in snd::target::AudioSystem.
+// Sized to the distance between the renderer config and the output event in
+// snd::target::AudioSystem.
 struct AudioRendererConfig {
-    u8 storage[0x968];
+    u8 storage[0x78];
 };
 
 struct VoiceType {

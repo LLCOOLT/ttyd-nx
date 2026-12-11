@@ -221,7 +221,7 @@ void Manager::loadMapSlot(const char* fileName) {
     releaseMapSlot();
     std::vector<std::string> names;
     util::Split(names, std::string(fileName), ',');
-    for (size_t i = 0; i < names.size(); i++) {
+    for (s32 i = 0; i < names.size(); i++) {
         loadFile(names[i].c_str(), 1);
     }
 }

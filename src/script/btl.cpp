@@ -819,16 +819,7 @@ static void Drop(NpcHandle handle) {
             bool lucky = pouch::g_PouchData->majinaiUsed == 4;
             step = lucky && won ? 1 : 10;
         }
-        if (step == 2) {
-            as::Context* running = event.get();
-            if (running != nullptr && running->m_State == 1) {
-                goto wait;
-            }
-            pouch::g_PouchData->majinaiCount--;
-            pouch::g_PouchData->majinaiLeft = -1;
-            pouch::g_PouchData->majinaiUsed = 0;
-            step = 10;
-        } else {
+        if (step != 2) {
             if (step == 1) {
                 pouch::g_PouchData->majinaiCount--;
                 pouch::g_PouchData->majinaiLeft = -1;
@@ -842,6 +833,15 @@ static void Drop(NpcHandle handle) {
             if (step != 10) {
                 goto wait;
             }
+        } else {
+            as::Context* running = event.get();
+            if (running != nullptr && running->m_State == 1) {
+                goto wait;
+            }
+            pouch::g_PouchData->majinaiCount--;
+            pouch::g_PouchData->majinaiLeft = -1;
+            pouch::g_PouchData->majinaiUsed = 0;
+            step = 10;
         }
     } else {
         step = 10;
@@ -1122,7 +1122,6 @@ static s32 CheckSpace(f32 x, f32 y, f32 z, f32 rx, f32 ry, f32 rz, s32 unused) {
 static s32 SpawnUnit(const as::string& kind, s32 flags) {
     const data::ENTRYUNIT* entry = data::g_EntryUnitTable.Find(kind.c_str());
     BTLUNIT* unit = unit::BattleUnitEntry(const_cast<data::ENTRYUNIT*>(entry));
-    s32 unitId = -1;
     if (unit != nullptr) {
         if (flags & 2) {
             unit->m_MultiItemState = 0;
@@ -1153,10 +1152,12 @@ static s32 SpawnUnit(const as::string& kind, s32 flags) {
                 }
             }
         }
-        unitId = unit->m_Id;
     }
     as::Context::current()->done();
-    return unitId;
+    // FAKE: a value barrier on unit (docs/FAKES.md): main tests it again after done() instead of
+    // jump-threading the null path through a copy of done().
+    FAKE_VALUE(unit);
+    return unit != nullptr ? unit->m_Id : -1;
 }
 
 // 0x710065e130

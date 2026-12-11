@@ -527,24 +527,20 @@ static inline void UpdatePouchParty(wld::fld::party::Manager* manager) {
     pouch::PouchData* pouch = pouch::g_PouchData;
     pouch->followingParty = 0;
     pouch->exParty = 0;
-    s32 following = 0;
-    s32 ex = 0;
     for (Party* party : manager->m_PartyList) {
         if (party == nullptr) {
             continue;
         }
         if (party == manager->m_Following) {
             s32 id = pouch::GetPartyId(party->m_Name);
-            if (following == 0) {
+            if (pouch->followingParty == 0) {
                 pouch->followingParty = id;
                 pouch->followerPartyId = id;
-                following = id;
             }
         } else {
             s32 id = pouch::GetExPartyId(party->m_Name);
-            if (ex == 0) {
+            if (pouch->exParty == 0) {
                 pouch->exParty = id;
-                ex = id;
             }
         }
     }
@@ -806,11 +802,15 @@ static inline bool IsStopParty(Party* party) {
 // 0x7100633dc0
 static bool IsStop() {
     as::Context::current()->done();
+    Party* last = nullptr;
     {
         std::list<Party*> list = wld::fld::party::g_Manager->getPartyList();
-        if (list.empty() || list.back() == nullptr) {
-            return false;
+        if (!list.empty()) {
+            last = list.back();
         }
+    }
+    if (last == nullptr) {
+        return false;
     }
     Party* party = wld::fld::party::g_Manager->getPartyList().back();
     return IsStopParty(party);
@@ -1179,19 +1179,10 @@ static f32 GetCloudaWindDist() {
         wld::fld::party::g_Manager->m_Following->m_HitShape->findPart("wind_hit");
     return part->getRadius() * 2.0f;
 }
-// Mario's actions that keep a partner's action from being cancelled now (bits 9 and 11 of
-// Flags::action).
-static const u32 CANCEL_BLOCK_ACTIONS = 0xa00;
-
 // A context handle refers to a running context.
 static inline bool IsRunning(const as::ContextHandle& handle) {
     as::Context* context = handle.get();
     return context != nullptr && context->m_State == as::Context::STATE_RUNNING;
-}
-
-// The partner's call or cancel script runs.
-static inline bool IsCommandBusy(Party* party) {
-    return IsRunning(party->m_Command) || IsRunning(party->m_CancelAction);
 }
 
 // The steps of the CancelAction natives (kept in the native's work variable).
@@ -1221,10 +1212,7 @@ __attribute__((always_inline)) static inline void CancelFollowingAction(bool for
             as::Context::current()->done();
             return;
         }
-        bool busy = IsCommandBusy(party);
-        wld::fld::player::Player* player = wld::fld::player::g_Manager->find("mario");
-        if ((player->m_Flags->action & CANCEL_BLOCK_ACTIONS) != 0 || busy ||
-            std::string_view(mario->m_Style->m_Name) == "MarioYoshiRide") {
+        if (!party->canBeCalled() || std::string_view(mario->m_Style->m_Name) == "MarioYoshiRide") {
             if (force) {
                 party->forceCancelAction();
             } else {
@@ -1244,9 +1232,7 @@ __attribute__((always_inline)) static inline void CancelFollowingAction(bool for
         return;
     }
     Party* party = wld::fld::party::g_Manager->m_Following;
-    bool busy = IsCommandBusy(party);
-    wld::fld::player::Player* mario = wld::fld::player::g_Manager->find("mario");
-    if ((mario->m_Flags->action & CANCEL_BLOCK_ACTIONS) != 0 || busy) {
+    if (!party->canBeCalled()) {
         as::Context::current()->wait();
     } else {
         as::Context::current()->done();

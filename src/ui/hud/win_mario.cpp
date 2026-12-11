@@ -75,31 +75,24 @@ __attribute__((weak)) void winMarioSkillPush(WinWork* wp, s32 cursor) {
 // The HUD's 2D scene among the renderer's objects ("fldScene2d"), which the Mario menu's windows
 // are set up in; out of line here, unlike the lookups of src/ui/hud.cpp.
 // 0x71004af280
+// It returns the scene in a one-pointer class: the value goes back in x0 as an integer, so the
+// __dynamic_cast is a plain call (bl, then the shared epilogue) and not a tail call, and the null
+// object leaves with the pointer just loaded.
+struct ScenePtr {
+    gfx::SceneObj* m_Scene;
+};
 // FAKE: noinline (docs/FAKES.md): main keeps it out of line in winMarioMain.
-__attribute__((noinline)) static gfx::SceneObj* FindScene2d(gfx::Renderer* renderer) {
+__attribute__((noinline)) static ScenePtr FindScene2d(gfx::Renderer* renderer) {
     std::vector<gfx::Renderer::Entry>& scenes = renderer->m_Entries;
     const char* name = "fldScene2d";
     std::vector<gfx::Renderer::Entry>::iterator it = std::find_if(
         scenes.begin(), scenes.end(),
         [name](const gfx::Renderer::Entry& s) { return strcmp(s.m_Name, name) == 0; });
     if (it != scenes.end() && it->m_Obj != nullptr) {
-        return dynamic_cast<gfx::SceneObj*>(it->m_Obj.get());
+        return ScenePtr{dynamic_cast<gfx::SceneObj*>(it->m_Obj.get())};
     }
-    return nullptr;
+    return ScenePtr{nullptr};
 }
-
-namespace {
-
-// The part of the Mario menu's button at cursor place `cursor`: the special moves' button, or a
-// special move's ("Lct_Sp_Skill1" to 8); "" for the other places.
-inline std::string MarioCursorPart(s32 cursor) {
-    if (cursor == WIN_MARIO_CURSOR_SKILLS) {
-        return "Lct_Btn";
-    }
-    return "Lct_Sp_Skill" + std::to_string(cursor - WIN_MARIO_CURSOR_SKILLS);
-}
-
-}  // namespace
 
 // 0x71004ac520
 void winMarioCursorMove(WinWork* wp, s32 from, s32 to) {
@@ -108,21 +101,26 @@ void winMarioCursorMove(WinWork* wp, s32 from, s32 to) {
         if (from == WIN_MARIO_CURSOR_SKILLS) {
             menu.playPartAnim("Lct_Btn", "Btn_Common_MAR_Default", 0, false, false, false);
         } else if (static_cast<u32>(from - WIN_MARIO_CURSOR_SKILL) < WIN_MARIO_SKILL_COUNT) {
-            std::string part = MarioCursorPart(from);
+            std::string part = "Lct_Sp_Skill" + std::to_string(from - WIN_MARIO_CURSOR_SKILLS);
             menu.playPartAnim(part.c_str(), "Btn_Select_Skill_Default", 0, false, false, false);
         }
+        // The special moves' buttons play their own cursor sound instead of the common one. The
+        // sounds are played here, not through PlayMenuSe: the inlined helper's Fade temporaries
+        // would share the part strings' stack slots, which the original keeps apart.
+        bool skillSe = false;
         if (to == WIN_MARIO_CURSOR_SKILLS) {
             menu.playPartAnim("Lct_Btn", "Btn_Common_MAR_Select", 0, false, false, false);
         } else if (static_cast<u32>(to - WIN_MARIO_CURSOR_SKILL) < WIN_MARIO_SKILL_COUNT) {
-            std::string part = MarioCursorPart(to);
+            std::string part = "Lct_Sp_Skill" + std::to_string(to - WIN_MARIO_CURSOR_SKILLS);
             menu.playPartAnim(part.c_str(), "Btn_Select_Skill_Select", 0, false, false, false);
-            PlayMenuSe("SE_SYS_Menu_Cursor_S");
+            snd::se::Play("", "SE_SYS_Menu_Cursor_S", snd::Fade(0.0f), 0.0f, 1.0f);
+            skillSe = true;
         }
-        if (from >= 0) {
-            PlayMenuSe("SE_SYS_Menu_Cursor");
+        if (!skillSe && from >= 0) {
+            snd::se::Play("", "SE_SYS_Menu_Cursor", snd::Fade(0.0f), 0.0f, 1.0f);
         }
+        wp->marioCursor = to;
     }
-    wp->marioCursor = to;
 }
 
 // 0x71004acb10
@@ -133,13 +131,13 @@ void winMarioExit() {
     gfx::models::DefaultObj* obj = chr.m_Model->m_Obj;
     obj->setTextureFile(0, nullptr);
     // Each material takes the textures of its resource again.
-    s32 materialCount = obj->m_G3dModel.GetMaterialCount();
+    nn::g3d::ModelObj& g3dModel = obj->m_G3dModel;
+    s32 materialCount = g3dModel.GetMaterialCount();
     for (s32 i = 0; i < materialCount; i++) {
-        nn::g3d::MaterialObj* material = obj->m_G3dModel.GetMaterial(i);
-        const nn::g3d::ResMaterial* resource = material->GetResource();
-        s32 textureCount = resource->GetTextureCount();
+        nn::g3d::MaterialObj* material = g3dModel.GetMaterial(i);
+        s32 textureCount = material->GetResource()->GetTextureCount();
         for (s32 j = 0; j < textureCount; j++) {
-            material->SetTexture(j, resource->GetTexture(j));
+            material->SetTexture(j, material->GetResource()->GetTexture(j));
         }
     }
     if (!chr.m_Parts.empty()) {
@@ -261,7 +259,7 @@ namespace {
 // inlined here with the scene of FindScene2d).
 __attribute__((always_inline)) inline void SetupWinLayer(Layer* layer, const char* name, bool visible) {
     SceneNode* root = g_SceneNodes->findRoot();
-    gfx::SceneObj* scene = FindScene2d(gfx::g_Manager->m_Renderer);
+    gfx::SceneObj* scene = FindScene2d(gfx::g_Manager->m_Renderer).m_Scene;
     layer->finalize();
     layer->m_Root = root;
     layer->m_Scene = scene;

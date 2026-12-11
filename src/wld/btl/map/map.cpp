@@ -168,6 +168,9 @@ void Map::setupActions(const as::ScriptHandle& script) {
         m_ActionFuncs[i].m_Context = as::ContextHandle();
         m_ActionFuncs[i].m_Started = false;
     }
+    // FAKE: main reads m_Num (and m_Funcs) again here and keeps this loop; without the clobber the
+    // m_Num = MAP_ACTION_NUM store is forwarded and the loop is dropped.
+    FAKE_CLOBBER();
     for (u32 i = MAP_ACTION_NUM; i < m_ActionScripts.m_Num; i++) {
         m_ActionScripts.m_Funcs[i].m_Context = as::ContextHandle();
         m_ActionScripts.m_Funcs[i].m_Started = false;

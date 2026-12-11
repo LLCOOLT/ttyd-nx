@@ -78,7 +78,10 @@ static inline void EndGame(wld::Manager* world) {
     world->m_InGame = false;
 }
 
-A_Boot::A_Boot(Manager* manager) : Scene(manager), m_NoSaveData(false), pad_69(false) {
+A_Boot::A_Boot(Manager* manager) : Scene(manager, NoStep()) {
+    m_Step = 0;
+    m_NoSaveData = false;
+    pad_69 = false;
     if (wld::fld::g_Manager->m_InMap) {
         wld::fld::g_Manager->exitMap();
     }
@@ -89,9 +92,7 @@ A_Boot::A_Boot(Manager* manager) : Scene(manager), m_NoSaveData(false), pad_69(f
     save::g_Manager->m_Pouch->initSlot();
     pouch::g_PouchData->initGame(nullptr, false);
     pouch::g_PouchData->titleSeq = 0;
-    const char* path = nullptr;
-    save::data::Config* config = save::g_Manager->m_Config;
-    save::g_Manager->m_Storage->post(std::bind(&save::data::Config::load, config, path), false);
+    save::g_Manager->m_Config->requestLoad(nullptr);
     as::g_Manager->destroyScripts();
 }
 

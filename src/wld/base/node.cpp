@@ -20,6 +20,7 @@
 #include "pouch/pouch.h"
 #include "snd/effect_signal.h"
 #include "wld/base/srt.h"
+#include "wld/btl/mobj/mobj.h"
 #include "wld/cam/manager.h"
 #include "wld/fld/manager.h"
 #include "wld/manager.h"
@@ -27,11 +28,9 @@
 #include "snd/manager.h"
 #include "snd/sound_signal.h"
 
-// The debug marker the sound signal targets draw (0x710083b58c; not decompiled yet).
-void DrawDebugSphere(f32 radius, f32 height, f32 alpha, void* drawer, const snd::fnd::Vec3& pos,
-                     const void* color, s32 type);
-// Moves what a sound signal target's owner shows to `pos` (0x710079fdb0; not decompiled yet).
-void SetOwnerPosition(void* owner, const snd::fnd::Vec3& pos);
+// The debug marker the sound signal targets draw for a voice (0x710083b58c; not decompiled yet).
+void DrawDebugSphere(f32 radius, f32 height, f32 alpha, void* drawer, const snd::Handle& voice,
+                     const snd::Handle& actor, s32 type);
 // The global the debug marker's drawer hangs from (0x7102525030; the drawer is at +0x250).
 struct DebugDrawRoot {
     u8 pad_0[0x250];
@@ -183,13 +182,13 @@ void SoundSignalTarget::updateBones() {
 void SoundSignalTarget::update() {}
 
 // 0x71003c962c
-void SoundSignalTarget::notifyPosition(const snd::fnd::Vec3& pos, const void* color) {
+void SoundSignalTarget::notifyVoice(snd::Handle voice, snd::Handle actor) {
     if (m_IsActive) {
-        DrawDebugSphere(2.5f, 2.5f, 1.0f, g_DebugDrawRoot->m_Drawer, pos, color, 3);
+        DrawDebugSphere(2.5f, 2.5f, 1.0f, g_DebugDrawRoot->m_Drawer, voice, actor, 3);
     }
     if (m_Owner != nullptr) {
-        snd::fnd::Vec3 copy = pos;
-        SetOwnerPosition(m_Owner, copy);
+        snd::Handle sound = voice;
+        static_cast<btl::mobj::Mobj*>(m_Owner)->addOpenSound(sound);
     }
 }
 

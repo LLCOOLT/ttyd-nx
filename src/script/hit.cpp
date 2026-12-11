@@ -257,6 +257,9 @@ static inline RelayPoint* NextInGroup(const RelayPoint* point) {
 // Whether a point of group `group` is a contact that has not ended and is not a mesh's side.
 static inline bool IsGroupHit(RelayTable& table, u32 group) {
     for (RelayPoint* point = FindStayPoint(table, group); point != nullptr; point = NextInGroup(point)) {
+        // FAKE: a value barrier on point (docs/FAKES.md): main reloads point->m_Info in the body
+        // (no PRE of the load from FindStayPoint's and the latch's).
+        FAKE_VALUE(point);
         if (point->m_Info->m_State != collision::hit::HIT_STATE_LEAVE &&
             point->getPlace() != collision::hit::RELAY_PLACE_MESH_SIDE) {
             return true;
@@ -326,10 +329,10 @@ static bool IsHitChr(s32 hitplace, as::string col_name, s32 targetHitObjType, bo
                 continue;
             }
         }
-        if (!begin_match) {
-            hit |= col_name == name;
+        if (begin_match) {
+            hit = std::strncmp(name.c_str(), col_name.c_str(), std::strlen(col_name.c_str())) == 0 || hit;
         } else {
-            hit |= std::strncmp(name.c_str(), col_name.c_str(), std::strlen(col_name.c_str())) == 0;
+            hit = col_name == name || hit;
         }
     }
     return hit;

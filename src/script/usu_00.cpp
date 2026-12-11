@@ -198,7 +198,7 @@ void usu_00::updateCrowd() {
         return;
     }
     Soldier* soldiers = g_Soldiers;
-    wld::fld::nannpc::MassNpc* table = wld::fld::nannpc::GetMassWork().table;
+    wld::fld::nannpc::MassNpc* table = wld::fld::nannpc::GetMassWork().table.get();
     for (s64 i = 0; i < wld::fld::nannpc::GetMassWork().num; i++) {
         wld::fld::nannpc::MassNpc& npc = table[i];
         Soldier& soldier = soldiers[i];

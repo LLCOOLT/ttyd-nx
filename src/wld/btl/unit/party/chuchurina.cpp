@@ -41,27 +41,11 @@ f32 chuchurina_mono_alpha;
 // the model of the unit's part 1 is drawn in monochrome (the native mono_capture_event).
 // 0x7100713d10
 void ChuchurinaMonoCaptureEvent(u32 id) {
-    gfx::EventFilter* filter = g_Wld->m_GfxObj->m_EventFilter;
-    filter->m_HideFlags &= ~1;
-    filter->m_Layers[0].m_Brightness = 0.0f;
-    filter->m_LayerCount = 1;
-    for (s32 i = 0; i < gfx::EventFilter::LAYER_COUNT; i++) {
-        gfx::EventFilter::Layer& layer = filter->m_Layers[i];
-        layer.m_Color = nn::util::Vector3fType();
-        layer.m_Alpha = 0.0f;
-        layer.m_FillType = gfx::EventFilter::FILL_NONE;
-    }
-    filter->m_SpecialDarkColor = nn::util::Vector3fType();
-    filter->m_SpecialDarkAlpha = 1.0f;
-    filter->m_UsesSpecialDarkFrame = false;
-    filter->m_DarkFrameCount = -1;
-    for (s32 i = 0; i < gfx::EventFilter::DARK_FRAME_MAX; i++) {
-        filter->m_DarkFrames[i].m_Position = nn::util::Float3();
-        filter->m_DarkFrames[i].m_Radius = -1.0f;
-    }
-    filter->m_NoDepthTestWhenMask = false;
-    g_Wld->m_GfxObj->m_FilterHiddenObj->m_HideFlags |= 4;
-    filter->m_PassMode = 3;
+    GfxObj* gfx = g_Wld->m_GfxObj;
+    gfx->m_EventFilter->setHiddenByScript(false);
+    gfx->m_EventFilter->reset();
+    gfx->m_FilterHiddenObj->m_HideFlags |= 4;
+    g_Wld->m_GfxObj->m_EventFilter->m_PassMode = 3;
     if (g_Wld->m_GfxObj->m_BtlLdr != nullptr) {
         g_Wld->m_GfxObj->m_BtlLdr->m_UsesSharedDepth = true;
     }

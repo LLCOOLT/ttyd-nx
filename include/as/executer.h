@@ -23,22 +23,9 @@ public:
 
     // Starts the thread on core `core` (0x71002fd954).
     Executer(Manager* manager, s32 core);
-    // Ends the thread and frees it and its stack (inline in as::Manager::finalize).
-    ~Executer() {
-        m_Context = nullptr;
-        m_Exit = true;
-        m_Event.Signal();
-        nn::os::WaitThread(m_Thread);
-        nn::os::DestroyThread(m_Thread);
-        if (m_Thread != nullptr) {
-            mem::g_Manager->GetAllocator(HEAP)->Free(m_Thread);
-        }
-        m_Thread = nullptr;
-        if (m_Stack != nullptr) {
-            mem::g_Manager->GetAllocator(HEAP)->Free(m_Stack);
-        }
-        m_Stack = nullptr;
-    }
+    // Only the event is finalized here; as::Manager::finalize ends the thread and frees it and
+    // its stack first (DestroyExecuter, src/as/context.cpp).
+    ~Executer() = default;
 
     // The thread: waits for the event, then runs m_Context once (0x71002fda2c).
     static void run(void* arg);

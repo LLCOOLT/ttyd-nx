@@ -237,11 +237,7 @@ static void ToNormalMode() {
         return;
     }
     s32 type = mario->m_Pera->m_Type;
-    if (type == wld::chr::PERA_ROLL) {
-        mario->m_StateManager->change(STATE_ROLL_MODE_END);
-        mario->m_MoveSpeed = 0.0f;
-        mario->m_SystemCtrl->shipModeEnded = true;
-    } else if (type == wld::chr::PERA_SLIT) {
+    if (type == wld::chr::PERA_SLIT) {
         if (!mario->isSlitNarrowArea()) {
             mario->m_StateManager->change(STATE_SLIT_MODE_END);
             mario->m_MoveSpeed = 0.0f;
@@ -252,6 +248,10 @@ static void ToNormalMode() {
             }
         }
         return;
+    } else if (type == wld::chr::PERA_ROLL) {
+        mario->m_StateManager->change(STATE_ROLL_MODE_END);
+        mario->m_MoveSpeed = 0.0f;
+        mario->m_SystemCtrl->shipModeEnded = true;
     } else {
         PlayerStateManager* manager = mario->getStateManager();
         State* current = manager->m_Current;

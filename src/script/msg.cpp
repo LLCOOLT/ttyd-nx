@@ -190,32 +190,35 @@ void PrintStart(wld::chr::ChrHandle chr, const as::string& label, bool toge) {
 
 // 0x7100611670
 s32 PrintWait() {
-    msg::Message* message = static_cast<msg::Message*>(as::Context::current()->m_NativeWork.getPointer());
+    msg::Message* message = static_cast<msg::Message*>(as::Context::running()->m_NativeWork.getPointer());
     msg::Handle<msg::Message> handle(message);
     if (handle.get() == nullptr) {
         as::Context::current()->done();
         return -1;
     }
     // FIXME: the window states (Message::m_State) are not named: 0x11 waits to open and goes on
-    // to 5; below 2 it is open and 0xb closes it.
+    // to 5.
     if (handle->m_State == 0x11) {
         handle->m_State = 5;
     }
-    if (handle->isTextEnd()) {
-        handle->m_OpenRequest = false;
-        if (handle->m_State < 2) {
-            handle->m_CloseRequest = true;
-            handle->m_State = 0xb;
-        }
+    // At the end of the text the window is told to close, and the native waits for it.
+    bool end = handle->isTextEnd();
+    msg::Message* window = handle.get();
+    if (end) {
+        window->close();
+        as::Context::current()->wait();
+        return -1;
     }
-    if (!handle->isFinish()) {
+    if (!window->isFinish()) {
         as::Context::current()->wait();
         return -1;
     }
     // Closed: take the choice, unlink the window and delete it.
-    s32 result = handle->m_SelectResult;
-    msg::Message* closed = handle.get();
-    msg::g_Manager->m_Messages.erase(msg::g_Manager->m_Messages.iterator_to(*closed));
+    msg::Message* closed = handle.operator->();
+    s32 result = closed->m_SelectResult;
+    if (closed->IsLinked()) {
+        closed->m_Manager->m_Messages.erase(*closed);
+    }
     delete closed;
     as::Context::current()->done();
     return result;
@@ -1185,6 +1188,11 @@ static bool IsSpace(const as::string& label, s32 count) {
     return msg::IsSpace(label.c_str(), count);
 }
 
+// Stores a flag (converted where it is stored, as main).
+static inline void SetFlag(bool& flag, bool value) {
+    flag = value;
+}
+
 // Opens a ui::hud::NotificationItem with the message `baseMsg` about `itemMsg`, the sound `se`,
 // drawn into `scene` (null: the default layer), and keeps it in the context's native work
 // (0x7100619b40); then waits until it is closed (0x7100619f10). Not decompiled yet.
@@ -1214,9 +1222,9 @@ void OpenNotification(const as::string& baseMsg, const as::string& itemMsg, cons
     const char* sound = se.c_str();
     item->m_SE.assign(sound);
     item->m_OffsetPosY = offsetPosY;
-    item->m_Quick = quick;
-    item->m_Full = isFull;
-    item->m_Under = isTransparent;
+    SetFlag(item->m_Quick, quick);
+    SetFlag(item->m_Full, isFull);
+    SetFlag(item->m_Under, isTransparent);
     // The notification, then WaitNotification's phase and frame count.
     as::Context::current()->m_NativeWork.setPointer(item);
     as::Context::current()->m_NativeWork2.setInt(0);

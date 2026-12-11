@@ -128,7 +128,7 @@ public:
         bool m_UseSubWork = true;           // 0x20
         bool m_Unused21 = true;             // 0x21
         bool m_Unused22 = false;            // 0x22
-        u8 pad_23 = 0;
+        u8 pad_23;
         f32 m_CameraBlend = 0.6f;           // 0x24: the camera blend's target while the plane flies
         f32 m_CameraBlendRate = 0.08f;      // 0x28: its step, as a part of the target
         f32 m_CameraBlendEndRate = 0.03f;   // 0x2c
@@ -169,16 +169,15 @@ public:
         f32 m_Monitor[11] = {};             // 0xa0..0xc8
         f32 m_FixedRotateRate = 0.5f;       // 0xcc
     };
-    // The tuning (0x7102546270, built by a guarded initialiser in each file that includes it:
-    // 0x71003d89e0, 0x71008e7d90). Defined after the class: Params's default member
-    // initialisers can't be used inside PlaneMode.
+    // The tuning (0x7102546270, built by a guarded initialiser in each file that includes
+    // wld/fld/player/plane_mode_statics.h).
     static Params s_Params;
-    // Two lists enter empties (0x7102546230, 0x7102546250; guarded initialisers 0x71003d8900,
-    // 0x71003d8970, 0x71008e7cb0, 0x71008e7d20). Element type is math::Vec3 in PlaneMode::update
+    // Two lists enter empties (0x7102546230, 0x7102546250; guarded initialisers in the files that
+    // include wld/fld/player/plane_mode_statics.h). Element type is math::Vec3 in PlaneMode::update
     // (16-byte stride); kept as std::vector<void*> here (FAKE: see docs/FAKES.md) because
     // 0x71003daa5c and 0x71008e89c8 are promoted O in data/functions.csv as vector<void*>::~vector.
-    static inline std::vector<void*> s_Touched;
-    static inline std::vector<void*> s_TouchedPrev;
+    static std::vector<void*> s_Touched;
+    static std::vector<void*> s_TouchedPrev;
 
     u8 pad_4d[0x50 - 0x4d];
     s32 m_Step = 0;  // 0x50: PLANE_STEP_*
@@ -222,7 +221,7 @@ public:
     bool m_KeepPos = false;     // 0x9c: update leaves the player's position and postCollision ends nothing while set; exit clears it
     u8 pad_9d[0xa0 - 0x9d];
 };
-inline PlaneMode::Params PlaneMode::s_Params;
+// The three statics' (inline) definitions are in wld/fld/player/plane_mode_statics.h.
 
 // PlaneMode::m_Step value the shortcut tests look for: the player may open them from the plane.
 const s32 PLANE_STEP_SHORTCUT = 7;

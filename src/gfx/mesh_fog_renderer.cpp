@@ -38,16 +38,13 @@ void MeshFogRenderer::draw(CommandBuffer& buffer) {
     {
         nn::gfx::GpuAddress address;
         m_Camera->m_Uniform.getGpuAddress(&address);
-        buffer.current().SetConstantBuffer(2, nn::gfx::ShaderStage_Vertex, address, sizeof(Camera::Uniform));
-        buffer.current().SetConstantBuffer(2, nn::gfx::ShaderStage_Pixel, address, sizeof(Camera::Uniform));
+        nn::gfx::CommandBuffer& current = buffer.current();
+        current.SetConstantBuffer(2, nn::gfx::ShaderStage_Vertex, address, sizeof(Camera::Uniform));
+        current.SetConstantBuffer(2, nn::gfx::ShaderStage_Pixel, address, sizeof(Camera::Uniform));
     }
 
     // The scene's depth, which the shader compares with the card's own depth.
-    nn::gfx::DescriptorSlot depth;
-    {
-        std::shared_ptr<FrameBuffer> frame = m_Manager->m_FrameBuffer;
-        depth = frame->getDepthBuffer()->getSlot();
-    }
+    nn::gfx::DescriptorSlot depth = std::shared_ptr<FrameBuffer>(m_Manager->m_FrameBuffer)->getDepthSlot();
     buffer.current().SetTextureAndSampler(1, nn::gfx::ShaderStage_Pixel, depth, m_Sampler.m_Slot);
     buffer.current().SetBlendState(&m_Blend);
     buffer.current().SetDepthStencilState(&m_DepthTest);

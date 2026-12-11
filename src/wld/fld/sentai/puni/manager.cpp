@@ -137,17 +137,18 @@ mri::Puni* Manager::takeNearest(mri::Puni* puni) {
 // provisional name).
 // 0x7100a2e810
 mri::Puni* Manager::findLevel(mri::Puni* puni, mri::Puni* other) {
-    if (other == nullptr || other->m_Leader != nullptr) {
-        return nullptr;
+    if (other != nullptr && other->m_Leader == nullptr) {
+        if (std::fabs(puni->m_Pos.get_y() - other->m_Pos.get_y()) < 5.0f) {
+            return other;
+        }
+        if (mri::Puni* found = findLevel(puni, other->m_SavedFollower)) {
+            return found;
+        }
+        if (mri::Puni* found = findLevel(puni, other->m_SavedTarget)) {
+            return found;
+        }
     }
-    if (std::fabs(puni->m_Pos.get_y() - other->m_Pos.get_y()) < 5.0f) {
-        return other;
-    }
-    mri::Puni* found = findLevel(puni, other->m_SavedFollower);
-    if (found == nullptr) {
-        found = findLevel(puni, other->m_SavedTarget);
-    }
-    return found;
+    return nullptr;
 }
 
 // What the segment from `pos` along `dir` hits (PUNI_HIT_*, PUNI_HIT_NONE for nothing); the
@@ -160,7 +161,7 @@ s32 Manager::checkHit(const math::Vec3& pos, const math::Vec3& dir, CollisionRes
     if (!g_CollisionScene->checkSegment(result, segment, nullptr, COLLISION_MASK_FLOOR)) {
         // FAKE: keeps the not-hit return in its own block (`mov w0, wzr`, not set before the tbz); no code
         // (docs/FAKES.md).
-        asm("");
+        FAKE_BARRIER();
         return mri::PUNI_HIT_NONE;
     }
     return GetHitKind(*result);
@@ -405,18 +406,9 @@ bool Manager::isOutsideQuad(const math::Vec3& pos, const math::Vec3& delta, cons
 // (0x7100a2fa30; provisional name).
 // 0x7100a2fa30
 math::Vec3 Manager::RotateEuler(const math::Vec3& v, const math::Vec3& rot) {
-    f64 cz = cos(rot.get_z() * 0.5);
-    f64 sz = sin(rot.get_z() * 0.5);
-    f64 cx = cos(rot.get_x() * 0.5);
-    f64 sx = sin(rot.get_x() * 0.5);
-    f64 cy = cos(rot.get_y() * 0.5);
-    f64 sy = sin(rot.get_y() * 0.5);
-    math::Quat q(static_cast<f32>(cz * sx * cy - sz * cx * sy), static_cast<f32>(sz * sx * cy + cz * cx * sy),
-                 static_cast<f32>(sz * cx * cy - cz * sx * sy), static_cast<f32>(cz * cx * cy + sz * sx * sy));
-    math::Quat conjugate = q;
-    conjugate.Conjugate();
-    math::Quat r = q * math::Quat(v.get_x(), v.get_y(), v.get_z(), 0.0f) * conjugate;
-    return math::Vec3(r.get_x(), r.get_y(), r.get_z());
+    // The same body as math::Vec3Static::Rotate(const Vec3&, const Vec3&).
+    math::Quat quat = math::Quat::FromEulerianAngle(rot);
+    return math::Vec3(nn::util::neon::VectorRotate(v._v, quat._v));
 }
 
 // Drops `puni` from `pos` by its velocity onto what is below (0x7100a2fc2c): up to four steps of

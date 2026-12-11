@@ -99,6 +99,9 @@ public:
     virtual int32_t Read(Buffer* buffer);                         // slot 10
     virtual int32_t Advance();                                    // slot 11
     virtual int32_t GetSampleTime(int64_t* time);                 // slot 12
+
+    // The library's own state (main allocates the object as 0x10 bytes; not traced).
+    void* m_Impl;
 };
 
 // What decodes a movie's track. Only the slots the movie player calls are named; the others
@@ -132,6 +135,9 @@ public:
     // Slot 16: nonzero once the decoder has failed (the movie player's name; the SDK's is not
     // known).
     virtual int32_t GetErrorStatus();
+
+    // The library's own state (main allocates the object as 0x10 bytes; not traced).
+    void* m_Impl;
 };
 
 }  // namespace movie

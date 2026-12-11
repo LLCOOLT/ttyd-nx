@@ -202,15 +202,17 @@ static inline void RequestAccess(std::string_view name, std::string_view locate,
 void ObjCheck::_checkAccess(Obj* obj, chr::Chr* chr, s32 balloon, bool touch) {
     if (!touch) {
         // Only while the player's access names the case's locator.
+        const char* locate = obj->m_Locate;
         const std::string& current = player::g_Manager->m_Param->m_SEVariant;
+        bool empty = current.empty();
         const char* cur = current.c_str();
-        if (current.empty() || cur == nullptr) {
+        if (empty || cur == nullptr) {
             return;
         }
-        if (std::string_view(cur) != std::string_view(obj->m_Locate)) {
+        if (std::string_view(cur) != std::string_view(locate)) {
             return;
         }
-        player::CancelAccess(std::string_view(obj->m_Name), std::string_view(obj->m_Locate));
+        player::CancelAccess(std::string_view(obj->m_Name), std::string_view(locate));
         return;
     }
     collision::hit::RelayPoint* point = _isHit(obj, chr);
@@ -227,8 +229,9 @@ void ObjCheck::_checkAccess(Obj* obj, chr::Chr* chr, s32 balloon, bool touch) {
             first = collision::hit::RELAY_FLAG_LEAVE;
         }
         player::PlayerParam* param = player::g_Manager->m_Param.get();
+        bool empty = param->m_SEVariant.empty();
         const char* cur = param->m_SEVariant.c_str();
-        if ((param->m_SEVariant.empty() || cur == nullptr) && param->canAccess(balloon)) {
+        if ((empty || cur == nullptr) && param->canAccess(balloon)) {
             if ((stay & flags) == 0) {
                 return;
             }

@@ -9,7 +9,8 @@ namespace wld {
 namespace base {
 
 // 0x71003c9d08
-Srt::Srt() {
+Srt::Srt() : m_Pos(nullptr), m_Scale(nullptr), m_Rotate1(nullptr), m_Rotate2(nullptr), m_RotateOffset(nullptr), pad_a0() {
+    m_WorldMatrix = nn::util::MatrixRowMajor4x3f::ConstantIdentity;
     m_Scale = createSrtOrder_MulScaleVec3(nullptr);
     m_Scale->m_Name = "スケール";
     m_RotateOffset = createSrtOrder_MulTranslateVec3(nullptr);

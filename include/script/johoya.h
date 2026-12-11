@@ -81,6 +81,6 @@ bool MakeKetiNewjohoLabel(s32 labelIndex, as::string& retLabel, as::string& retT
 as::string GetKetiOldjohoLabel(s32 labelIndex);
 
 // Flag `no` of `flags` (0x71009b6b40).
-u8 GetFlag(const Flags* flags, s16 no);
+s32 GetFlag(const Flags* flags, s16 no);
 
 }  // namespace johoya

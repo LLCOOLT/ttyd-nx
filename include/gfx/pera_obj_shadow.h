@@ -13,6 +13,7 @@
 #include "gfx/render_obj.h"
 #include "gfx/texture.h"
 #include "gfx/util/sampler.h"
+#include "gfx/util/state.h"
 #include "gfx/util_mixin.h"
 #include "gfx/uniform_buffer.h"
 #include "nn/g3d/g3d_Bounding.h"
@@ -22,6 +23,7 @@ namespace gfx {
 namespace element {
 class Manager;
 }
+class FrameBuffer;
 class GaussianFilter;
 class ModelObj;
 class SceneObj;
@@ -52,8 +54,6 @@ public:
     // The full-screen quad the shadows are resolved with: two buffers and its vertex state
     // (0xc8 bytes; the class name is not known).
     struct Mesh;
-    // The passes of one blur level (nine owned objects; the class name is not known).
-    struct BlurPass;
     // The shadow of one caster, by name (0x230 bytes; the class name is not known). The first part
     // is what the model's calcView is handed to gather the box of its shapes (the same layout as
     // models::CalcViewArg, whose bounds start at 0x10).
@@ -157,18 +157,18 @@ public:
     cam::Viewproj* m_Camera;                // 0x7e0: the view the scene is drawn from
     // The shadow map textures, by size: the first three belong to the 128 texel level (the first
     // is not finalized by the destructor), then two each for the 64, 256 and 512 levels, each level
-    // followed by its blur passes and Gaussian blur (the 128 level's come before its last two sets).
+    // followed by its blur frame buffer and Gaussian blur (the 128 level's come before its last two sets).
     util::TextureSet m_Maps128[3];                  // 0x7e8
-    std::unique_ptr<BlurPass> m_BlurPass128;        // 0x9b0
+    std::unique_ptr<FrameBuffer> m_BlurBuffer128;   // 0x9b0
     std::unique_ptr<GaussianFilter> m_Gaussian128;  // 0x9b8
     util::TextureSet m_Maps64[2];                   // 0x9c0
-    std::unique_ptr<BlurPass> m_BlurPass64;         // 0xaf0
+    std::unique_ptr<FrameBuffer> m_BlurBuffer64;    // 0xaf0
     std::unique_ptr<GaussianFilter> m_Gaussian64;   // 0xaf8
     util::TextureSet m_Maps256[2];                  // 0xb00
-    std::unique_ptr<BlurPass> m_BlurPass;           // 0xc30
+    std::unique_ptr<FrameBuffer> m_BlurBuffer256;   // 0xc30
     std::unique_ptr<GaussianFilter> m_Gaussian256;  // 0xc38
     util::TextureSet m_Maps512[2];                  // 0xc40
-    std::unique_ptr<BlurPass> m_BlurPass512;        // 0xd70
+    std::unique_ptr<FrameBuffer> m_BlurBuffer512;   // 0xd70
     std::unique_ptr<GaussianFilter> m_Gaussian512;  // 0xd78
     // The blend and depth-stencil states and the rasterizers of the shadow passes (names invented).
     nn::gfx::BlendState m_Blend;            // 0xd80: blend mode 0
@@ -242,22 +242,15 @@ public:
 };
 
 // Read off its unique_ptr reset (0x71009e4240): both buffers are finalized with m_Device, then the
-// vertex state (and its memory).
+// layout's vertex state (and its memory).
 struct PeraObjShadow::Mesh {
-    nn::gfx::Device* m_Device;                // 0x00
-    nn::gfx::Buffer m_Buffers[2];             // 0x08
-    // TODO: a std::vector at 0x98 freed through the heap allocator (its element type is not
-    // traced).
-    u8 pad_98[0xb0 - 0x98];
-    nn::gfx::VertexState m_VertexState;       // 0xb0
-};
+    ~Mesh();  // inlined in the reset (src/gfx/pera_obj_shadow.cpp)
 
-// Read off its unique_ptr reset (0x71009e9134).
-struct PeraObjShadow::BlurPass {
-    u8 pad_00[0x28];
-    // TODO: nine owned objects at 0x28-0x68, deleted through their virtual destructors (types not
-    // traced).
-    u8 pad_28[0x70 - 0x28];
+    nn::gfx::Device* m_Device;       // 0x00
+    // Two members, not an array: main forms the index buffer's +0x50 without an array's +8.
+    nn::gfx::Buffer m_VertexBuffer;  // 0x08
+    nn::gfx::Buffer m_IndexBuffer;   // 0x50
+    util::VertexLayout m_Layout;     // 0x98
 };
 
 }  // namespace gfx

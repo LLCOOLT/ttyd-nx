@@ -100,11 +100,15 @@ f32 PartyShift::update(f32 maxSpeed, f32 rate, f32 step, Target* target, bool re
         f32 dx = pos._v[0] - m_PrevPos[0];
         f32 dz = target->getPos()._v[2] - m_PrevPos[1];
         math::Vec3 right(viewMtx->_m.val[0][0], 0.0f, viewMtx->_m.val[2][0]);
-        if (!right.Normalize()) {
+        f32 rightLength;
+        right._v = nn::util::neon::VectorNormalize(&rightLength, right._v);
+        if (rightLength == 0.0f) {
             right = math::Vec3(1.0f, 0.0f, 0.0f);
         }
         math::Vec3 forward(viewMtx->_m.val[0][2], 0.0f, viewMtx->_m.val[2][2]);
-        if (!forward.Normalize()) {
+        f32 forwardLength;
+        forward._v = nn::util::neon::VectorNormalize(&forwardLength, forward._v);
+        if (forwardLength == 0.0f) {
             forward = math::Vec3(0.0f, 0.0f, -1.0f);
         }
         f32 driveX = target->getOffsetY() * right.get_x() - target->getOffsetZ() * forward.get_x();

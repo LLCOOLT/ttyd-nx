@@ -44,6 +44,9 @@ struct AccessEntry {
 struct PlayerParam {
     // 0x71008f2ac0: the settings of `player` (0x140 bytes; Manager::entry).
     explicit PlayerParam(Player* player);
+    // FAKE: always_inline: main inlines the destructor into the out-of-line unique_ptr reset
+    // (0x71005231c0); ours calls it (the ChrHandle destructors are in another unit).
+    __attribute__((always_inline)) ~PlayerParam() = default;
 
     // 0x71008f49f0: back to the values a field starts with.
     void reset();

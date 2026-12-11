@@ -10,6 +10,9 @@ namespace wld {
 namespace btl {
 namespace ui {
 
+// Defined in ui_result_star_point.cpp.
+void AddShownExp(BattleWork* work, s32 delta);
+
 // The scale is set before the position (the other order merges the first star's zero stores).
 // 0x71007dc608
 UIStarPoint::UIStarPoint(Manager* manager) : UIBase(manager), m_Base(nullptr) {
@@ -56,12 +59,12 @@ void UIStarPoint::update() {
         if (work->m_StoredExp > work->m_ShownExp) {
             work->m_ExpCountTime += pouch::g_PouchData->fieldTimeStep;
             if (work->m_ExpCountTime >= 4.0f) {
-                work->m_ShownExp++;
+                AddShownExp(work, 1);
             }
         } else if (work->m_StoredExp < work->m_ShownExp) {
             work->m_ExpCountTime += pouch::g_PouchData->fieldTimeStep;
             if (work->m_ExpCountTime >= 4.0f) {
-                work->m_ShownExp--;
+                AddShownExp(work, -1);
             }
         }
     }

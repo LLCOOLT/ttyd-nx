@@ -174,6 +174,27 @@ static __attribute__((noinline)) bool collisionGroup(RoadHitWork* work, const ma
 // 0x71003d28d0
 static f32 getParamValue(f32 x, const RoadParam* param) {
     f32 t = (x - param->m_Min) / (param->m_Max - param->m_Min);
+    // 's' first: main tests 'd' (0x64) and then 's' (the switch is laid out from the last test).
+    if (param->m_Type[0] == 's') {
+        s32 last = param->m_Count - 1;
+        t *= static_cast<f32>(last);
+        s32 i = static_cast<s32>(t);
+        if (i >= last) {
+            s32 k = last * 2;
+            return param->m_Values[k];
+        }
+        const f32* values = param->m_Values;
+        if (i < 0) {
+            return values[0];
+        }
+        f32 value = values[i << 1];
+        // FAKE: branch weight (docs/FAKES.md): main falls into `return value` and puts the blend last.
+        if (__builtin_expect_with_probability(values[(i << 1) + 1] == 0.0f, 0, 0.6)) {
+            t -= static_cast<f32>(i);
+            return (1.0f - t) * value + t * values[(i + 1) << 1];
+        }
+        return value;
+    }
     if (param->m_Type[0] == 'd') {
         s32 last = param->m_Count - 1;
         t *= static_cast<f32>(last);
@@ -186,23 +207,6 @@ static f32 getParamValue(f32 x, const RoadParam* param) {
         }
         t -= static_cast<f32>(i);
         return (1.0f - t) * param->m_Values[i] + t * param->m_Values[i + 1];
-    }
-    if (param->m_Type[0] == 's') {
-        s32 last = param->m_Count - 1;
-        t *= static_cast<f32>(last);
-        s32 i = static_cast<s32>(t);
-        if (i >= last) {
-            return param->m_Values[(param->m_Count - 1) * 2];
-        }
-        if (i < 0) {
-            return param->m_Values[0];
-        }
-        f32 value = param->m_Values[i * 2];
-        if (param->m_Values[i * 2 + 1] == 0.0f) {
-            t -= static_cast<f32>(i);
-            return (1.0f - t) * value + t * param->m_Values[i * 2 + 2];
-        }
-        return value;
     }
     return 0.0f;
 }

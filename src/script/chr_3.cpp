@@ -185,8 +185,8 @@ __attribute__((always_inline)) static inline s32 StepMovePosTime() {
 // The move by a math::MOVE_TYPE_* interpolation `type`, blended with the linear one when `pow` is
 // under 1 (only the linear one when it is not positive).
 // 0x710059b490
-HIDDEN void MovePosByType(s32 mode, ChrHandle handle, math::RoundedNonuniformSpline* rnsPos, s32 type, f32 x,
-                          f32 y, f32 z, f32 msec, ChrHandle target, f32 pow) {
+HIDDEN void MovePosByType(s32 mode, ChrHandle handle, math::RoundedNonuniformSpline* rnsPos, f32 x, f32 y, f32 z,
+                          f32 msec, s32 type, ChrHandle target, f32 pow) {
     Chr* chr = handle.get();
     s32 elapsed;
     bool done;
@@ -234,8 +234,8 @@ HIDDEN void MovePosByType(s32 mode, ChrHandle handle, math::RoundedNonuniformSpl
 // The move along the curve `rns`: the rate is how far its point at the time has come from its
 // start, over the distance from its start to its end.
 // 0x710059cb00
-HIDDEN void MovePosBySpline(s32 mode, ChrHandle handle, math::RoundedNonuniformSpline* rnsPos,
-                            math::RoundedNonuniformSpline& rns, f32 x, f32 y, f32 z, f32 msec, ChrHandle target) {
+HIDDEN void MovePosBySpline(s32 mode, ChrHandle handle, math::RoundedNonuniformSpline* rnsPos, f32 x, f32 y, f32 z,
+                            f32 msec, math::RoundedNonuniformSpline& rns, ChrHandle target) {
     Chr* chr = handle.get();
     s32 elapsed;
     bool done;
@@ -278,8 +278,8 @@ HIDDEN void MovePosBySpline(s32 mode, ChrHandle handle, math::RoundedNonuniformS
 
 // The move by the easing curves `bezierArray`, played one after another.
 // 0x710059e250
-HIDDEN void MovePosByEasingList(s32 mode, ChrHandle handle, math::RoundedNonuniformSpline* rnsPos,
-                                CScriptArray& bezierArray, f32 x, f32 y, f32 z, f32 msec, ChrHandle target) {
+HIDDEN void MovePosByEasingList(s32 mode, ChrHandle handle, math::RoundedNonuniformSpline* rnsPos, f32 x, f32 y,
+                                f32 z, f32 msec, CScriptArray& bezierArray, ChrHandle target) {
     Chr* chr = handle.get();
     s32 elapsed;
     bool done;
@@ -315,8 +315,8 @@ HIDDEN void MovePosByEasingList(s32 mode, ChrHandle handle, math::RoundedNonunif
 
 // The move by the easing curve `bezier`.
 // 0x710059f6c0
-HIDDEN void MovePosByEasing(s32 mode, ChrHandle handle, math::RoundedNonuniformSpline* rnsPos,
-                            math::bezier::EasingParam& bezier, f32 x, f32 y, f32 z, f32 msec, ChrHandle target) {
+HIDDEN void MovePosByEasing(s32 mode, ChrHandle handle, math::RoundedNonuniformSpline* rnsPos, f32 x, f32 y, f32 z,
+                            f32 msec, math::bezier::EasingParam& bezier, ChrHandle target) {
     Chr* chr = handle.get();
     s32 elapsed;
     bool done;
@@ -1096,23 +1096,23 @@ static void SetRunSpeed(ChrHandle handle, f32 spd) {
 }
 
 static void MovePos(ChrHandle handle, f32 tx, f32 ty, f32 tz, f32 msec, s32 type, f32 pow) {
-    MovePosByType(0, handle, nullptr, type, tx, ty, tz, msec, ChrHandle(), pow);
+    MovePosByType(0, handle, nullptr, tx, ty, tz, msec, type, ChrHandle(), pow);
 }
 
 static void MovePos(ChrHandle handle, f32 tx, f32 ty, f32 tz, f32 msec, math::RoundedNonuniformSpline& rns) {
-    MovePosBySpline(0, handle, nullptr, rns, tx, ty, tz, msec, ChrHandle());
+    MovePosBySpline(0, handle, nullptr, tx, ty, tz, msec, rns, ChrHandle());
 }
 
 static void MovePos(ChrHandle handle, f32 tx, f32 ty, f32 tz, f32 msec, CScriptArray& bezier_array) {
-    MovePosByEasingList(0, handle, nullptr, bezier_array, tx, ty, tz, msec, ChrHandle());
+    MovePosByEasingList(0, handle, nullptr, tx, ty, tz, msec, bezier_array, ChrHandle());
 }
 
 static void MovePos(ChrHandle handle, f32 tx, f32 ty, f32 tz, f32 msec, math::bezier::EasingParam& bezier) {
-    MovePosByEasing(0, handle, nullptr, bezier, tx, ty, tz, msec, ChrHandle());
+    MovePosByEasing(0, handle, nullptr, tx, ty, tz, msec, bezier, ChrHandle());
 }
 
 static void MovePos(ChrHandle handle, ChrHandle target, f32 tx, f32 ty, f32 tz, f32 msec, s32 type, f32 pow) {
-    MovePosByType(0, handle, nullptr, type, tx, ty, tz, msec, target, pow);
+    MovePosByType(0, handle, nullptr, tx, ty, tz, msec, type, target, pow);
 }
 
 static void CancelJumpFall(ChrHandle handle) {
@@ -1604,307 +1604,302 @@ static f32 MoveMsec(ChrHandle handle, math::RoundedNonuniformSpline& rnsPos) {
 }
 
 static void MovePos_Speed(ChrHandle handle, f32 tx, f32 ty, f32 tz, s32 type, f32 pow) {
-    MovePosByType(0, handle, nullptr, type, tx, ty, tz, MoveMsec(handle, tx, ty, tz), ChrHandle(), pow);
+    MovePosByType(0, handle, nullptr, tx, ty, tz, MoveMsec(handle, tx, ty, tz), type, ChrHandle(), pow);
 }
 
 static void MovePos_Speed(ChrHandle handle, f32 tx, f32 ty, f32 tz, math::RoundedNonuniformSpline& rns) {
-    MovePosBySpline(0, handle, nullptr, rns, tx, ty, tz, MoveMsec(handle, tx, ty, tz), ChrHandle());
+    MovePosBySpline(0, handle, nullptr, tx, ty, tz, MoveMsec(handle, tx, ty, tz), rns, ChrHandle());
 }
 
 static void MovePos_Speed(ChrHandle handle, f32 tx, f32 ty, f32 tz, CScriptArray& bezier_array) {
-    MovePosByEasingList(0, handle, nullptr, bezier_array, tx, ty, tz, MoveMsec(handle, tx, ty, tz),
-                        ChrHandle());
+    MovePosByEasingList(0, handle, nullptr, tx, ty, tz, MoveMsec(handle, tx, ty, tz), bezier_array, ChrHandle());
 }
 
 static void MovePos_Speed(ChrHandle handle, f32 tx, f32 ty, f32 tz, math::bezier::EasingParam& bezier) {
-    MovePosByEasing(0, handle, nullptr, bezier, tx, ty, tz, MoveMsec(handle, tx, ty, tz), ChrHandle());
+    MovePosByEasing(0, handle, nullptr, tx, ty, tz, MoveMsec(handle, tx, ty, tz), bezier, ChrHandle());
 }
 
 static void MovePos_Speed(ChrHandle handle, const math::Vec3& pos, s32 type, f32 pow) {
-    MovePosByType(0, handle, nullptr, type, pos.get_x(), pos.get_y(), pos.get_z(), MoveMsec(handle, pos),
+    MovePosByType(0, handle, nullptr, pos.get_x(), pos.get_y(), pos.get_z(), MoveMsec(handle, pos), type,
                   ChrHandle(), pow);
 }
 
 static void MovePos_Speed(ChrHandle handle, const math::Vec3& pos, math::RoundedNonuniformSpline& rns) {
-    MovePosBySpline(0, handle, nullptr, rns, pos.get_x(), pos.get_y(), pos.get_z(), MoveMsec(handle, pos),
+    MovePosBySpline(0, handle, nullptr, pos.get_x(), pos.get_y(), pos.get_z(), MoveMsec(handle, pos), rns,
                     ChrHandle());
 }
 
 static void MovePos_Speed(ChrHandle handle, const math::Vec3& pos, CScriptArray& bezier_array) {
-    MovePosByEasingList(0, handle, nullptr, bezier_array, pos.get_x(), pos.get_y(), pos.get_z(),
-                        MoveMsec(handle, pos), ChrHandle());
+    MovePosByEasingList(0, handle, nullptr, pos.get_x(), pos.get_y(), pos.get_z(), MoveMsec(handle, pos),
+                        bezier_array, ChrHandle());
 }
 
 static void MovePos_Speed(ChrHandle handle, const math::Vec3& pos, math::bezier::EasingParam& bezier) {
-    MovePosByEasing(0, handle, nullptr, bezier, pos.get_x(), pos.get_y(), pos.get_z(), MoveMsec(handle, pos),
+    MovePosByEasing(0, handle, nullptr, pos.get_x(), pos.get_y(), pos.get_z(), MoveMsec(handle, pos), bezier,
                     ChrHandle());
 }
 
 static void MovePos_Speed(ChrHandle handle, math::RoundedNonuniformSpline& rnsPos, s32 type, f32 pow) {
-    MovePosByType(0, handle, &rnsPos, type, 0.0f, 0.0f, 0.0f, MoveMsec(handle, rnsPos), ChrHandle(), pow);
+    MovePosByType(0, handle, &rnsPos, 0.0f, 0.0f, 0.0f, MoveMsec(handle, rnsPos), type, ChrHandle(), pow);
 }
 
 static void MovePos_Speed(ChrHandle handle, math::RoundedNonuniformSpline& rnsPos,
                           math::RoundedNonuniformSpline& rns) {
-    MovePosBySpline(0, handle, &rnsPos, rns, 0.0f, 0.0f, 0.0f, MoveMsec(handle, rnsPos), ChrHandle());
+    MovePosBySpline(0, handle, &rnsPos, 0.0f, 0.0f, 0.0f, MoveMsec(handle, rnsPos), rns, ChrHandle());
 }
 
 static void MovePos_Speed(ChrHandle handle, math::RoundedNonuniformSpline& rnsPos, CScriptArray& bezier_array) {
-    MovePosByEasingList(0, handle, &rnsPos, bezier_array, 0.0f, 0.0f, 0.0f, MoveMsec(handle, rnsPos),
-                        ChrHandle());
+    MovePosByEasingList(0, handle, &rnsPos, 0.0f, 0.0f, 0.0f, MoveMsec(handle, rnsPos), bezier_array, ChrHandle());
 }
 
 static void MovePos_Speed(ChrHandle handle, math::RoundedNonuniformSpline& rnsPos,
                           math::bezier::EasingParam& bezier) {
-    MovePosByEasing(0, handle, &rnsPos, bezier, 0.0f, 0.0f, 0.0f, MoveMsec(handle, rnsPos), ChrHandle());
+    MovePosByEasing(0, handle, &rnsPos, 0.0f, 0.0f, 0.0f, MoveMsec(handle, rnsPos), bezier, ChrHandle());
 }
 
 static void MovePosX_Speed(ChrHandle handle, f32 tx, s32 type, f32 pow) {
-    MovePosByType(2, handle, nullptr, type, tx, 0.0f, 0.0f, MoveMsecX(handle, tx), ChrHandle(), pow);
+    MovePosByType(2, handle, nullptr, tx, 0.0f, 0.0f, MoveMsecX(handle, tx), type, ChrHandle(), pow);
 }
 
 static void MovePosX_Speed(ChrHandle handle, f32 tx, math::RoundedNonuniformSpline& rns) {
-    MovePosBySpline(2, handle, nullptr, rns, tx, 0.0f, 0.0f, MoveMsecX(handle, tx), ChrHandle());
+    MovePosBySpline(2, handle, nullptr, tx, 0.0f, 0.0f, MoveMsecX(handle, tx), rns, ChrHandle());
 }
 
 static void MovePosX_Speed(ChrHandle handle, f32 tx, CScriptArray& bezier_array) {
-    MovePosByEasingList(2, handle, nullptr, bezier_array, tx, 0.0f, 0.0f, MoveMsecX(handle, tx), ChrHandle());
+    MovePosByEasingList(2, handle, nullptr, tx, 0.0f, 0.0f, MoveMsecX(handle, tx), bezier_array, ChrHandle());
 }
 
 static void MovePosX_Speed(ChrHandle handle, f32 tx, math::bezier::EasingParam& bezier) {
-    MovePosByEasing(2, handle, nullptr, bezier, tx, 0.0f, 0.0f, MoveMsecX(handle, tx), ChrHandle());
+    MovePosByEasing(2, handle, nullptr, tx, 0.0f, 0.0f, MoveMsecX(handle, tx), bezier, ChrHandle());
 }
 
 static void MovePosY_Speed(ChrHandle handle, f32 ty, s32 type, f32 pow) {
-    MovePosByType(3, handle, nullptr, type, 0.0f, ty, 0.0f, MoveMsecY(handle, ty), ChrHandle(), pow);
+    MovePosByType(3, handle, nullptr, 0.0f, ty, 0.0f, MoveMsecY(handle, ty), type, ChrHandle(), pow);
 }
 
 static void MovePosY_Speed(ChrHandle handle, f32 ty, math::RoundedNonuniformSpline& rns) {
-    MovePosBySpline(3, handle, nullptr, rns, 0.0f, ty, 0.0f, MoveMsecY(handle, ty), ChrHandle());
+    MovePosBySpline(3, handle, nullptr, 0.0f, ty, 0.0f, MoveMsecY(handle, ty), rns, ChrHandle());
 }
 
 static void MovePosY_Speed(ChrHandle handle, f32 ty, CScriptArray& bezier_array) {
-    MovePosByEasingList(3, handle, nullptr, bezier_array, 0.0f, ty, 0.0f, MoveMsecY(handle, ty), ChrHandle());
+    MovePosByEasingList(3, handle, nullptr, 0.0f, ty, 0.0f, MoveMsecY(handle, ty), bezier_array, ChrHandle());
 }
 
 static void MovePosY_Speed(ChrHandle handle, f32 ty, math::bezier::EasingParam& bezier) {
-    MovePosByEasing(3, handle, nullptr, bezier, 0.0f, ty, 0.0f, MoveMsecY(handle, ty), ChrHandle());
+    MovePosByEasing(3, handle, nullptr, 0.0f, ty, 0.0f, MoveMsecY(handle, ty), bezier, ChrHandle());
 }
 
 static void MovePosZ_Speed(ChrHandle handle, f32 tz, s32 type, f32 pow) {
-    MovePosByType(4, handle, nullptr, type, 0.0f, 0.0f, tz, MoveMsecZ(handle, tz), ChrHandle(), pow);
+    MovePosByType(4, handle, nullptr, 0.0f, 0.0f, tz, MoveMsecZ(handle, tz), type, ChrHandle(), pow);
 }
 
 static void MovePosZ_Speed(ChrHandle handle, f32 tz, math::RoundedNonuniformSpline& rns) {
-    MovePosBySpline(4, handle, nullptr, rns, 0.0f, 0.0f, tz, MoveMsecZ(handle, tz), ChrHandle());
+    MovePosBySpline(4, handle, nullptr, 0.0f, 0.0f, tz, MoveMsecZ(handle, tz), rns, ChrHandle());
 }
 
 static void MovePosZ_Speed(ChrHandle handle, f32 tz, CScriptArray& bezier_array) {
-    MovePosByEasingList(4, handle, nullptr, bezier_array, 0.0f, 0.0f, tz, MoveMsecZ(handle, tz), ChrHandle());
+    MovePosByEasingList(4, handle, nullptr, 0.0f, 0.0f, tz, MoveMsecZ(handle, tz), bezier_array, ChrHandle());
 }
 
 static void MovePosZ_Speed(ChrHandle handle, f32 tz, math::bezier::EasingParam& bezier) {
-    MovePosByEasing(4, handle, nullptr, bezier, 0.0f, 0.0f, tz, MoveMsecZ(handle, tz), ChrHandle());
+    MovePosByEasing(4, handle, nullptr, 0.0f, 0.0f, tz, MoveMsecZ(handle, tz), bezier, ChrHandle());
 }
 
 static void MovePos(ChrHandle handle, const math::Vec3& pos, f32 msec, s32 type, f32 pow) {
-    MovePosByType(0, handle, nullptr, type, pos.get_x(), pos.get_y(), pos.get_z(), msec, ChrHandle(), pow);
+    MovePosByType(0, handle, nullptr, pos.get_x(), pos.get_y(), pos.get_z(), msec, type, ChrHandle(), pow);
 }
 
 static void MovePos(ChrHandle handle, const math::Vec3& pos, f32 msec, math::RoundedNonuniformSpline& rns) {
-    MovePosBySpline(0, handle, nullptr, rns, pos.get_x(), pos.get_y(), pos.get_z(), msec, ChrHandle());
+    MovePosBySpline(0, handle, nullptr, pos.get_x(), pos.get_y(), pos.get_z(), msec, rns, ChrHandle());
 }
 
 static void MovePos(ChrHandle handle, const math::Vec3& pos, f32 msec, CScriptArray& bezier_array) {
-    MovePosByEasingList(0, handle, nullptr, bezier_array, pos.get_x(), pos.get_y(), pos.get_z(), msec,
-                        ChrHandle());
+    MovePosByEasingList(0, handle, nullptr, pos.get_x(), pos.get_y(), pos.get_z(), msec, bezier_array, ChrHandle());
 }
 
 static void MovePos(ChrHandle handle, const math::Vec3& pos, f32 msec, math::bezier::EasingParam& bezier) {
-    MovePosByEasing(0, handle, nullptr, bezier, pos.get_x(), pos.get_y(), pos.get_z(), msec, ChrHandle());
+    MovePosByEasing(0, handle, nullptr, pos.get_x(), pos.get_y(), pos.get_z(), msec, bezier, ChrHandle());
 }
 
 static void MovePos(ChrHandle handle, ChrHandle target, const math::Vec3& pos, f32 msec, s32 type, f32 pow) {
-    MovePosByType(0, handle, nullptr, type, pos.get_x(), pos.get_y(), pos.get_z(), msec, target, pow);
+    MovePosByType(0, handle, nullptr, pos.get_x(), pos.get_y(), pos.get_z(), msec, type, target, pow);
 }
 
 static void MovePos(ChrHandle handle, math::RoundedNonuniformSpline& rnsPos, f32 msec, s32 type, f32 pow) {
-    MovePosByType(0, handle, &rnsPos, type, 0.0f, 0.0f, 0.0f, msec, ChrHandle(), pow);
+    MovePosByType(0, handle, &rnsPos, 0.0f, 0.0f, 0.0f, msec, type, ChrHandle(), pow);
 }
 
 static void MovePos(ChrHandle handle, math::RoundedNonuniformSpline& rnsPos, f32 msec,
                     math::RoundedNonuniformSpline& rns) {
-    MovePosBySpline(0, handle, &rnsPos, rns, 0.0f, 0.0f, 0.0f, msec, ChrHandle());
+    MovePosBySpline(0, handle, &rnsPos, 0.0f, 0.0f, 0.0f, msec, rns, ChrHandle());
 }
 
 static void MovePos(ChrHandle handle, math::RoundedNonuniformSpline& rnsPos, f32 msec,
                     CScriptArray& bezier_array) {
-    MovePosByEasingList(0, handle, &rnsPos, bezier_array, 0.0f, 0.0f, 0.0f, msec, ChrHandle());
+    MovePosByEasingList(0, handle, &rnsPos, 0.0f, 0.0f, 0.0f, msec, bezier_array, ChrHandle());
 }
 
 static void MovePos(ChrHandle handle, math::RoundedNonuniformSpline& rnsPos, f32 msec,
                     math::bezier::EasingParam& bezier) {
-    MovePosByEasing(0, handle, &rnsPos, bezier, 0.0f, 0.0f, 0.0f, msec, ChrHandle());
+    MovePosByEasing(0, handle, &rnsPos, 0.0f, 0.0f, 0.0f, msec, bezier, ChrHandle());
 }
 
 static void MovePosX(ChrHandle handle, f32 tx, f32 msec, s32 type, f32 pow) {
-    MovePosByType(2, handle, nullptr, type, tx, 0.0f, 0.0f, msec, ChrHandle(), pow);
+    MovePosByType(2, handle, nullptr, tx, 0.0f, 0.0f, msec, type, ChrHandle(), pow);
 }
 
 static void MovePosY(ChrHandle handle, f32 ty, f32 msec, s32 type, f32 pow) {
-    MovePosByType(3, handle, nullptr, type, 0.0f, ty, 0.0f, msec, ChrHandle(), pow);
+    MovePosByType(3, handle, nullptr, 0.0f, ty, 0.0f, msec, type, ChrHandle(), pow);
 }
 
 static void MovePosX(ChrHandle handle, f32 tx, f32 msec, math::bezier::EasingParam& bezier) {
-    MovePosByEasing(2, handle, nullptr, bezier, tx, 0.0f, 0.0f, msec, ChrHandle());
+    MovePosByEasing(2, handle, nullptr, tx, 0.0f, 0.0f, msec, bezier, ChrHandle());
 }
 
 static void MovePosX(ChrHandle handle, f32 tx, f32 msec, CScriptArray& bezier_array) {
-    MovePosByEasingList(2, handle, nullptr, bezier_array, tx, 0.0f, 0.0f, msec, ChrHandle());
+    MovePosByEasingList(2, handle, nullptr, tx, 0.0f, 0.0f, msec, bezier_array, ChrHandle());
 }
 
 static void MovePosX(ChrHandle handle, f32 tx, f32 msec, math::RoundedNonuniformSpline& rns) {
-    MovePosBySpline(2, handle, nullptr, rns, tx, 0.0f, 0.0f, msec, ChrHandle());
+    MovePosBySpline(2, handle, nullptr, tx, 0.0f, 0.0f, msec, rns, ChrHandle());
 }
 
 static void MovePosY(ChrHandle handle, f32 ty, f32 msec, math::RoundedNonuniformSpline& rns) {
-    MovePosBySpline(3, handle, nullptr, rns, 0.0f, ty, 0.0f, msec, ChrHandle());
+    MovePosBySpline(3, handle, nullptr, 0.0f, ty, 0.0f, msec, rns, ChrHandle());
 }
 
 static void MovePosY(ChrHandle handle, f32 ty, f32 msec, CScriptArray& bezier_array) {
-    MovePosByEasingList(3, handle, nullptr, bezier_array, 0.0f, ty, 0.0f, msec, ChrHandle());
+    MovePosByEasingList(3, handle, nullptr, 0.0f, ty, 0.0f, msec, bezier_array, ChrHandle());
 }
 
 static void MovePosY(ChrHandle handle, f32 ty, f32 msec, math::bezier::EasingParam& bezier) {
-    MovePosByEasing(3, handle, nullptr, bezier, 0.0f, ty, 0.0f, msec, ChrHandle());
+    MovePosByEasing(3, handle, nullptr, 0.0f, ty, 0.0f, msec, bezier, ChrHandle());
 }
 
 static void MovePosZ(ChrHandle handle, f32 tz, f32 msec, s32 type, f32 pow) {
-    MovePosByType(4, handle, nullptr, type, 0.0f, 0.0f, tz, msec, ChrHandle(), pow);
+    MovePosByType(4, handle, nullptr, 0.0f, 0.0f, tz, msec, type, ChrHandle(), pow);
 }
 
 static void MovePosZ(ChrHandle handle, f32 tz, f32 msec, math::RoundedNonuniformSpline& rns) {
-    MovePosBySpline(4, handle, nullptr, rns, 0.0f, 0.0f, tz, msec, ChrHandle());
+    MovePosBySpline(4, handle, nullptr, 0.0f, 0.0f, tz, msec, rns, ChrHandle());
 }
 
 static void MovePosZ(ChrHandle handle, f32 tz, f32 msec, CScriptArray& bezier_array) {
-    MovePosByEasingList(4, handle, nullptr, bezier_array, 0.0f, 0.0f, tz, msec, ChrHandle());
+    MovePosByEasingList(4, handle, nullptr, 0.0f, 0.0f, tz, msec, bezier_array, ChrHandle());
 }
 
 static void MovePosZ(ChrHandle handle, f32 tz, f32 msec, math::bezier::EasingParam& bezier) {
-    MovePosByEasing(4, handle, nullptr, bezier, 0.0f, 0.0f, tz, msec, ChrHandle());
+    MovePosByEasing(4, handle, nullptr, 0.0f, 0.0f, tz, msec, bezier, ChrHandle());
 }
 
 static void MovePosXZ(ChrHandle handle, f32 tx, f32 tz, f32 msec, s32 type, f32 pow) {
-    MovePosByType(1, handle, nullptr, type, tx, 0.0f, tz, msec, ChrHandle(), pow);
+    MovePosByType(1, handle, nullptr, tx, 0.0f, tz, msec, type, ChrHandle(), pow);
 }
 
 static void MovePosXZ(ChrHandle handle, f32 tx, f32 tz, f32 msec, math::RoundedNonuniformSpline& rns) {
-    MovePosBySpline(1, handle, nullptr, rns, tx, 0.0f, tz, msec, ChrHandle());
+    MovePosBySpline(1, handle, nullptr, tx, 0.0f, tz, msec, rns, ChrHandle());
 }
 
 static void MovePosXZ(ChrHandle handle, f32 tx, f32 tz, f32 msec, CScriptArray& bezier_array) {
-    MovePosByEasingList(1, handle, nullptr, bezier_array, tx, 0.0f, tz, msec, ChrHandle());
+    MovePosByEasingList(1, handle, nullptr, tx, 0.0f, tz, msec, bezier_array, ChrHandle());
 }
 
 static void MovePosXZ(ChrHandle handle, f32 tx, f32 tz, f32 msec, math::bezier::EasingParam& bezier) {
-    MovePosByEasing(1, handle, nullptr, bezier, tx, 0.0f, tz, msec, ChrHandle());
+    MovePosByEasing(1, handle, nullptr, tx, 0.0f, tz, msec, bezier, ChrHandle());
 }
 
 static void MovePosXZ(ChrHandle handle, const math::Vec3& pos, f32 msec, s32 type, f32 pow) {
-    MovePosByType(1, handle, nullptr, type, pos.get_x(), pos.get_y(), pos.get_z(), msec, ChrHandle(), pow);
+    MovePosByType(1, handle, nullptr, pos.get_x(), pos.get_y(), pos.get_z(), msec, type, ChrHandle(), pow);
 }
 
 static void MovePosXZ(ChrHandle handle, const math::Vec3& pos, f32 msec, math::RoundedNonuniformSpline& rns) {
-    MovePosBySpline(1, handle, nullptr, rns, pos.get_x(), pos.get_y(), pos.get_z(), msec, ChrHandle());
+    MovePosBySpline(1, handle, nullptr, pos.get_x(), pos.get_y(), pos.get_z(), msec, rns, ChrHandle());
 }
 
 static void MovePosXZ(ChrHandle handle, const math::Vec3& pos, f32 msec, CScriptArray& bezier_array) {
-    MovePosByEasingList(1, handle, nullptr, bezier_array, pos.get_x(), pos.get_y(), pos.get_z(), msec,
-                        ChrHandle());
+    MovePosByEasingList(1, handle, nullptr, pos.get_x(), pos.get_y(), pos.get_z(), msec, bezier_array, ChrHandle());
 }
 
 static void MovePosXZ(ChrHandle handle, const math::Vec3& pos, f32 msec, math::bezier::EasingParam& bezier) {
-    MovePosByEasing(1, handle, nullptr, bezier, pos.get_x(), pos.get_y(), pos.get_z(), msec, ChrHandle());
+    MovePosByEasing(1, handle, nullptr, pos.get_x(), pos.get_y(), pos.get_z(), msec, bezier, ChrHandle());
 }
 
 static void MovePosXZ(ChrHandle handle, math::RoundedNonuniformSpline& rnsPos, f32 msec, s32 type, f32 pow) {
-    MovePosByType(1, handle, &rnsPos, type, 0.0f, 0.0f, 0.0f, msec, ChrHandle(), pow);
+    MovePosByType(1, handle, &rnsPos, 0.0f, 0.0f, 0.0f, msec, type, ChrHandle(), pow);
 }
 
 static void MovePosXZ(ChrHandle handle, math::RoundedNonuniformSpline& rnsPos, f32 msec,
                       math::RoundedNonuniformSpline& rns) {
-    MovePosBySpline(1, handle, &rnsPos, rns, 0.0f, 0.0f, 0.0f, msec, ChrHandle());
+    MovePosBySpline(1, handle, &rnsPos, 0.0f, 0.0f, 0.0f, msec, rns, ChrHandle());
 }
 
 static void MovePosXZ(ChrHandle handle, math::RoundedNonuniformSpline& rnsPos, f32 msec,
                       CScriptArray& bezier_array) {
-    MovePosByEasingList(1, handle, &rnsPos, bezier_array, 0.0f, 0.0f, 0.0f, msec, ChrHandle());
+    MovePosByEasingList(1, handle, &rnsPos, 0.0f, 0.0f, 0.0f, msec, bezier_array, ChrHandle());
 }
 
 static void MovePosXZ(ChrHandle handle, math::RoundedNonuniformSpline& rnsPos, f32 msec,
                       math::bezier::EasingParam& bezier) {
-    MovePosByEasing(1, handle, &rnsPos, bezier, 0.0f, 0.0f, 0.0f, msec, ChrHandle());
+    MovePosByEasing(1, handle, &rnsPos, 0.0f, 0.0f, 0.0f, msec, bezier, ChrHandle());
 }
 
 static void MovePosXZ_Speed(ChrHandle handle, f32 tx, f32 tz, s32 type, f32 pow) {
-    MovePosByType(1, handle, nullptr, type, tx, 0.0f, tz, MoveMsecXZ(handle, math::Vec3(tx, 0.0f, tz)),
-                  ChrHandle(), pow);
+    MovePosByType(1, handle, nullptr, tx, 0.0f, tz, MoveMsecXZ(handle, math::Vec3(tx, 0.0f, tz)), type, ChrHandle(),
+                  pow);
 }
 
 static void MovePosXZ_Speed(ChrHandle handle, f32 tx, f32 tz, math::RoundedNonuniformSpline& rns) {
-    MovePosBySpline(1, handle, nullptr, rns, tx, 0.0f, tz, MoveMsecXZ(handle, math::Vec3(tx, 0.0f, tz)),
+    MovePosBySpline(1, handle, nullptr, tx, 0.0f, tz, MoveMsecXZ(handle, math::Vec3(tx, 0.0f, tz)), rns,
                     ChrHandle());
 }
 
 static void MovePosXZ_Speed(ChrHandle handle, f32 tx, f32 tz, CScriptArray& bezier_array) {
-    MovePosByEasingList(1, handle, nullptr, bezier_array, tx, 0.0f, tz,
-                        MoveMsecXZ(handle, math::Vec3(tx, 0.0f, tz)), ChrHandle());
+    MovePosByEasingList(1, handle, nullptr, tx, 0.0f, tz, MoveMsecXZ(handle, math::Vec3(tx, 0.0f, tz)),
+                        bezier_array, ChrHandle());
 }
 
 static void MovePosXZ_Speed(ChrHandle handle, f32 tx, f32 tz, math::bezier::EasingParam& bezier) {
-    MovePosByEasing(1, handle, nullptr, bezier, tx, 0.0f, tz, MoveMsecXZ(handle, math::Vec3(tx, 0.0f, tz)),
+    MovePosByEasing(1, handle, nullptr, tx, 0.0f, tz, MoveMsecXZ(handle, math::Vec3(tx, 0.0f, tz)), bezier,
                     ChrHandle());
 }
 
 static void MovePosXZ_Speed(ChrHandle handle, const math::Vec3& pos, s32 type, f32 pow) {
-    MovePosByType(1, handle, nullptr, type, pos.get_x(), pos.get_y(), pos.get_z(), MoveMsecXZ(handle, pos),
+    MovePosByType(1, handle, nullptr, pos.get_x(), pos.get_y(), pos.get_z(), MoveMsecXZ(handle, pos), type,
                   ChrHandle(), pow);
 }
 
 static void MovePosXZ_Speed(ChrHandle handle, const math::Vec3& pos, math::RoundedNonuniformSpline& rns) {
-    MovePosBySpline(1, handle, nullptr, rns, pos.get_x(), pos.get_y(), pos.get_z(), MoveMsecXZ(handle, pos),
+    MovePosBySpline(1, handle, nullptr, pos.get_x(), pos.get_y(), pos.get_z(), MoveMsecXZ(handle, pos), rns,
                     ChrHandle());
 }
 
 static void MovePosXZ_Speed(ChrHandle handle, const math::Vec3& pos, CScriptArray& bezier_array) {
-    MovePosByEasingList(1, handle, nullptr, bezier_array, pos.get_x(), pos.get_y(), pos.get_z(),
-                        MoveMsecXZ(handle, pos), ChrHandle());
+    MovePosByEasingList(1, handle, nullptr, pos.get_x(), pos.get_y(), pos.get_z(), MoveMsecXZ(handle, pos),
+                        bezier_array, ChrHandle());
 }
 
 static void MovePosXZ_Speed(ChrHandle handle, const math::Vec3& pos, math::bezier::EasingParam& bezier) {
-    MovePosByEasing(1, handle, nullptr, bezier, pos.get_x(), pos.get_y(), pos.get_z(), MoveMsecXZ(handle, pos),
+    MovePosByEasing(1, handle, nullptr, pos.get_x(), pos.get_y(), pos.get_z(), MoveMsecXZ(handle, pos), bezier,
                     ChrHandle());
 }
 
 static void MovePosXZ_Speed(ChrHandle handle, math::RoundedNonuniformSpline& rnsPos, s32 type, f32 pow) {
-    MovePosByType(1, handle, &rnsPos, type, 0.0f, 0.0f, 0.0f, MoveMsec(handle, rnsPos), ChrHandle(), pow);
+    MovePosByType(1, handle, &rnsPos, 0.0f, 0.0f, 0.0f, MoveMsec(handle, rnsPos), type, ChrHandle(), pow);
 }
 
 static void MovePosXZ_Speed(ChrHandle handle, math::RoundedNonuniformSpline& rnsPos,
                             math::RoundedNonuniformSpline& rns) {
-    MovePosBySpline(1, handle, &rnsPos, rns, 0.0f, 0.0f, 0.0f, MoveMsec(handle, rnsPos), ChrHandle());
+    MovePosBySpline(1, handle, &rnsPos, 0.0f, 0.0f, 0.0f, MoveMsec(handle, rnsPos), rns, ChrHandle());
 }
 
 static void MovePosXZ_Speed(ChrHandle handle, math::RoundedNonuniformSpline& rnsPos,
                             CScriptArray& bezier_array) {
-    MovePosByEasingList(1, handle, &rnsPos, bezier_array, 0.0f, 0.0f, 0.0f, MoveMsec(handle, rnsPos),
-                        ChrHandle());
+    MovePosByEasingList(1, handle, &rnsPos, 0.0f, 0.0f, 0.0f, MoveMsec(handle, rnsPos), bezier_array, ChrHandle());
 }
 
 static void MovePosXZ_Speed(ChrHandle handle, math::RoundedNonuniformSpline& rnsPos,
                             math::bezier::EasingParam& bezier) {
-    MovePosByEasing(1, handle, &rnsPos, bezier, 0.0f, 0.0f, 0.0f, MoveMsec(handle, rnsPos), ChrHandle());
+    MovePosByEasing(1, handle, &rnsPos, 0.0f, 0.0f, 0.0f, MoveMsec(handle, rnsPos), bezier, ChrHandle());
 }
 
 // The state of a vertical jump (the VerticalJumpTo natives): where it goes, how high, and the
@@ -1958,8 +1953,10 @@ public:
     f32 m_Elapsed;                         // 0x200
     bool m_IsFalling;                      // 0x204
     bool m_FallStarted;                    // 0x205
-    u8 pad_206[0x210 - 0x206];
+    // 0x206-0x20f: tail padding (no member: the abort handler's copy of the parameters copies
+    // the trailing fields as one 0x1e-byte block, 0x1e8-0x205).
 };
+static_assert(sizeof(VerticalJumpParam) == 0x210, "VerticalJumpParam size");
 
 // 0x71005a0b28
 // FAKE: noinline (docs/FAKES.md).
@@ -2333,7 +2330,7 @@ __attribute__((noinline)) HIDDEN void _FlyPos(const ChrHandle& handle, const mat
     Chr* chr = handle.get();
     // FAKE: `syncAnime` stays live, or the link-time optimiser drops the argument the callers
     // pass (the original never reads it either, but keeps it).
-    asm volatile("" : : "r"(syncAnime));
+    FAKE_USE_VOLATILE(syncAnime);
     wld::chr::Flight& fly = chr->m_Flight;
     if (as::Context::running()->isFirstCall()) {
         fly.start = chr->m_Position;

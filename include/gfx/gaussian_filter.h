@@ -55,7 +55,11 @@ public:
 
     ShaderSelector m_Selector;           // 0x000: "filter"/"gaussianFilter"
     ShaderSet m_SpareShaders;            // 0x038: not filled by the constructor
-    ShaderSet m_Passes[PHASE_COUNT];     // 0x098: by "phase"
+    // The shaders of each "phase" (separate members: main's destructor destroys them without an
+    // array's base address).
+    ShaderSet m_Phase0;                  // 0x098
+    ShaderSet m_Phase1;                  // 0x0f8
+    ShaderSet m_Phase2;                  // 0x158: the last one, blur's
     util::TextureSet m_Work;             // 0x1b8: 1 x 1, R16G16B16A16 float, mip images registered
     // Bound to slot 4 of the pixel and compute stages by gfx::DepthShadowObj's blur passes.
     UniformBuffer m_ParamBuffer;      // 0x250

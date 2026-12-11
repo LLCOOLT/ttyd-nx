@@ -176,7 +176,7 @@ s32 TimingAResult() {
     if (early < 2) {
         // A press between the window's start and end loses the command.
         u32 late = 0;
-        for (s32 i = windowStart; i < windowEnd; i++) {
+        for (u32 i = windowStart; i < windowEnd; i++) {
             late += PressedA(i);
         }
         if (late != 0) {

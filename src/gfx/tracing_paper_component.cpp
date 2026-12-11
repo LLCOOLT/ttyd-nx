@@ -98,8 +98,8 @@ void TracingPaperComponent::initialize(models::DefaultObj* model) {
 }
 
 // 0x71009d3db4
-models::SamplerEntry::SamplerEntry(const char* label, size_t labelLength, Manager* manager,
-                                   const nn::gfx::Sampler* sampler, s32 index, const char* name, size_t nameLength)
+ExtraSampler::ExtraSampler(const char* label, size_t labelLength, Manager* manager,
+                           const nn::gfx::Sampler* sampler, s32 index, const char* name, size_t nameLength)
     : m_Label(label, labelLength), m_Index(index), m_DefaultIndex(index) {
     for (s32 level = 0; level < LEVEL_COUNT; level++) {
         if (level == 2) {

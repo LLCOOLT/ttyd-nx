@@ -130,7 +130,7 @@ void EventMonitorFilter::draw(CommandBuffer& buffer) {
         buffer.current().SetConstantBuffer(0, nn::gfx::ShaderStage_Vertex, envAddr, 0x1e0);
         buffer.current().SetConstantBuffer(0, nn::gfx::ShaderStage_Pixel, envAddr, 0x1e0);
         buffer.current().SetConstantBuffer(0, nn::gfx::ShaderStage_Compute, envAddr, 0x1e0);
-        buffer.current().SetConstantBuffer(0, nn::gfx::ShaderStage_Geometry, envAddr, 0x1e0);
+        buffer.current().SetConstantBuffer(0, nn::gfx::ShaderStage_Domain, envAddr, 0x1e0);
     }
 
     buffer.current().SetBlendState(&this->ScreenSpaceObj::m_Blend);

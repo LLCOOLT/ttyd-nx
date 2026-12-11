@@ -65,10 +65,12 @@ bool IsHit(const AACylinder& a, const Point& b) {
     const math::Vec3& bottom = a.center;
     math::Vec3 top = bottom;
     top.set_y(bottom.get_y() + a.height);
-    math::Vec3 axis = top - bottom;
+    f32 ax = top.get_x() - bottom.get_x();
+    f32 ay = top.get_y() - bottom.get_y();
+    f32 az = top.get_z() - bottom.get_z();
     math::Vec3 d = b.pos - bottom;
     f32 lengthSquared = a.height * a.height;
-    f32 t = axis.get_x() * d.get_x() + axis.get_y() * d.get_y() + axis.get_z() * d.get_z();
+    f32 t = ax * d.get_x() + ay * d.get_y() + az * d.get_z();
     if (t < 0.0f || t > lengthSquared) {
         return false;
     }

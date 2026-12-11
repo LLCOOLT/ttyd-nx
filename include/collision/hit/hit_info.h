@@ -68,6 +68,19 @@ public:
     s32 m_State;            // 0x10: HitState
     u32 m_Group;            // 0x14
     HitResultPtr m_Result;  // 0x18
+
+    // The result of type T, or null.
+    template <class T>
+    const T* GetResult() const {
+        if (m_Result == nullptr) {
+            return nullptr;
+        }
+        return static_cast<const T*>(m_Result->Get(typeid(T)));
+    }
+
+    // The name of the area, of the own shape when it is in group 0x200, or of the other shape's
+    // object; "" when there is none (0x7100221a24).
+    const std::string& getName() const;
 };
 static_assert(sizeof(HitContact) == 0x20, "HitContact layout");
 
@@ -77,7 +90,7 @@ public:
     HitInfo(const HitContact& contact) : HitContact(contact), m_Updated(true) {}
 
     // The same two shapes in the same group with an equal result (or both without one).
-    bool IsSame(const HitInfo& other) const {
+    bool IsSame(const HitContact& other) const {
         if (m_Self != other.m_Self || m_Other != other.m_Other || m_Group != other.m_Group) {
             return false;
         }
@@ -92,23 +105,10 @@ public:
         return result->GetTypeList() == otherResult->GetTypeList() && result->Equals(otherResult);
     }
 
-    // The result of type T, or null.
-    template <class T>
-    const T* GetResult() const {
-        if (m_Result == nullptr) {
-            return nullptr;
-        }
-        return static_cast<const T*>(m_Result->Get(typeid(T)));
-    }
-
     // The name of the mesh part hit, or "" (0x7100221910).
     const std::string& getMeshName() const;
     // ResultAreaHit::m_Type, or HIT_TYPE_MESH / HIT_TYPE_SHAPE (0x71002219ac).
     s32 getType() const;
-    // The name of the area, of the own shape when it is in group 0x200, or of the other shape's
-    // object; "" when there is none (0x7100221a24).
-    const std::string& getName() const;
-
     bool m_Updated;  // 0x20: entered again this frame
 };
 
@@ -127,7 +127,7 @@ public:
     ~HitInfoList();  // 0x7100221af0
 
     // Adds `info`, or marks the record of the same contact as entered again (0x7100221c50).
-    void entry(const HitInfo& info);
+    void entry(const HitContact& info);
     // Moves every record on to its next state and removes the dead ones (0x7100221f60).
     void update();
     // The first record `pred` accepts, or null (0x7100222110).

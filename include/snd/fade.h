@@ -101,7 +101,7 @@ public:
         void SetRelease(f32 release);
         // Takes the release time and curve of `fade`'s time controller: always if `force`, else
         // when it is longer than the envelope's (0x7100099030).
-        void SetRelease(const Fade& fade, bool force);
+        void SetRelease(Fade fade, bool force);
 
         f32 m_DataAttack;
         u32 m_DataAttackCurve;

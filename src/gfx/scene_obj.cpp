@@ -1178,19 +1178,21 @@ bool SceneObjOrthoClipZ::drawMain(CommandBuffer& buffer, int taskIndex) {
     // The elements are drawn as one list, rather than by the element manager's tasks.
     bool drawsList = true;
     if (m_ModelScene == nullptr) {
-        drawsList = (m_Manager->m_UpdateFlags & 0x10) == 0 || taskIndex >= 0;
+        bool task = taskIndex >= 0;
+        drawsList = (m_Manager->m_UpdateFlags & 0x10) == 0 || task;
     }
     if ((m_CollectMask & 6) != 0) {
         {
-            SceneDrawEvent event;
-            event.m_Buffer = &buffer;
+            SceneDrawEvent event = {0.0f, 0.0f, {}, 0, &buffer};
             m_Renderer->sendEvent(12, &event);
         }
         ExtraMaterials* materials = m_Manager->m_Renderer->m_ExtraMaterials.get();
         nn::gfx::GpuAddress address;
         materials->m_Buffer.getGpuAddress(&address);
+        // buffer.current(), its index read before the size and the element formed after it.
+        s32 current = buffer.m_Current;
         size_t size = materials->getSize();
-        buffer.current().SetUnorderedAccessBuffer(3, nn::gfx::ShaderStage_Pixel, address, size);
+        buffer.m_Buffers[current].SetUnorderedAccessBuffer(3, nn::gfx::ShaderStage_Pixel, address, size);
     }
     {
         nn::gfx::GpuAddress address;
@@ -1202,21 +1204,30 @@ bool SceneObjOrthoClipZ::drawMain(CommandBuffer& buffer, int taskIndex) {
     if (!m_UsesSharedTarget) {
         setRenderTargets(buffer);
         m_Manager->setScreenViewport(buffer);
-    } else if (m_DrawsAlone) {
-        {
-            std::shared_ptr<FrameBuffer> frameBuffer = m_Manager->m_SharedFrameBuffer;
-            frameBuffer->setRenderTargets(buffer);
-        }
-        m_Manager->setScreenViewport(buffer);
     } else {
-        {
-            std::shared_ptr<FrameBuffer> frameBuffer = m_Manager->m_SceneFrameBuffer;
-            frameBuffer->setRenderTargets(buffer);
+        // main reads the manager before the test (both arms' shared pointer copies).
+        Manager* gm = m_Manager;
+        if (m_DrawsAlone) {
+            {
+                std::shared_ptr<FrameBuffer> frameBuffer = gm->m_SharedFrameBuffer;
+                frameBuffer->setRenderTargets(buffer);
+            }
+            m_Manager->setScreenViewport(buffer);
+        } else {
+            {
+                std::shared_ptr<FrameBuffer> frameBuffer = gm->m_SceneFrameBuffer;
+                frameBuffer->setRenderTargets(buffer);
+            }
+            m_Manager->setSceneViewport(buffer);
         }
-        m_Manager->setSceneViewport(buffer);
     }
     s32 variant = std::max(taskIndex, 0);
-    element::Manager* manager = getElementScene()->m_ElementManager.get();
+    // getElementScene(), written as in SceneObj::drawMain (main branches here).
+    SceneObj* scene = m_ModelScene;
+    if (scene == nullptr || m_CollectsModelScene) {
+        scene = this;
+    }
+    element::Manager* manager = scene->m_ElementManager.get();
     _pickupCore(manager);
     if (m_ClipsDepth) {
         if (m_ModelScene == nullptr) {
@@ -1258,18 +1269,18 @@ bool SceneObjOrthoClipZ::drawMain(CommandBuffer& buffer, int taskIndex) {
     // FAKE: main has a lambda without a std::function of its own between
     // SceneObjAfterPP2D::_setup's and SceneObjOffscreen::_setup's ($_35); this local one keeps the
     // numbers of the later lambdas (FAKES.md).
-    auto drawPicked = [this, &buffer, variant, drawsList, manager]() {
-        if (drawsList || !manager->m_IsParallel) {
-            m_Elements->draw(buffer, variant, m_StateMask, 0x25);
-        } else {
-            element::Manager* owner = const_cast<element::Manager*>(m_Elements->m_Manager);
-            const element::List* list = owner->m_List;
-            owner->m_List = m_Elements.get();
-            owner->drawPickedParallel(buffer, 0, 0x25);
-            owner->m_List = list;
-        }
+    auto drawPicked = [this, &buffer]() {
+        element::Manager* owner = const_cast<element::Manager*>(m_Elements->m_Manager);
+        const element::List* list = owner->m_List;
+        owner->m_List = m_Elements.get();
+        owner->drawPickedParallel(buffer, 0, 0x25);
+        owner->m_List = list;
     };
-    drawPicked();
+    if (drawsList || !manager->m_IsParallel) {
+        m_Elements->draw(buffer, variant, m_StateMask, 0x25);
+    } else {
+        drawPicked();
+    }
     if (m_DrawStep == 2) {
         m_DrawStep = 0;
     }
@@ -1707,10 +1718,15 @@ void SceneObjOffscreen::drawCaptureImage(CommandBuffer& buffer) {
     if (capture == nullptr) {
         return;
     }
-    nn::gfx::DescriptorSlot current = capture->m_StackBuffers[capture->m_StackIndex]->getSlot();
-    buffer.current().SetTextureAndSampler(8, nn::gfx::ShaderStage_Pixel, current, capture->m_Sampler.m_Slot);
-    nn::gfx::DescriptorSlot previous = capture->m_StackBuffers[1 - capture->m_StackIndex]->getSlot();
-    buffer.current().SetTextureAndSampler(7, nn::gfx::ShaderStage_Pixel, previous, capture->m_Sampler.m_Slot);
+    // The current capture, then the previous one.
+    s32 stack = capture->m_StackIndex;
+    s32 index = buffer.m_Current;
+    nn::gfx::DescriptorSlot slot = capture->m_StackBuffers[stack]->getSlot();
+    buffer.m_Buffers[index].SetTextureAndSampler(8, nn::gfx::ShaderStage_Pixel, slot, capture->m_Sampler.m_Slot);
+    stack = 1 - capture->m_StackIndex;
+    index = buffer.m_Current;
+    slot = capture->m_StackBuffers[stack]->getSlot();
+    buffer.m_Buffers[index].SetTextureAndSampler(7, nn::gfx::ShaderStage_Pixel, slot, capture->m_Sampler.m_Slot);
 }
 
 // 0x71003374bc
@@ -2081,6 +2097,24 @@ Renderer::Renderer(Manager& manager) : m_Manager(&manager) {
 // 0x710034681c
 Renderer::~Renderer() {}
 
+// 0x7100347da4 (DirectionalLight)
+// 0x7100347fac (AmbientLight)
+// Here with the renderer's constructor, as in main: a copy of the OwnedLight vtables in a unit
+// linked after this one would make them reached through the GOT here.
+template <class T>
+void OwnedLight<T>::create(const char* name) {
+    std::shared_ptr<LightData> data = std::make_shared<LightData>();
+    data->m_Type = T::TYPE;
+    data->setName(name);
+    m_Owner = data;
+    std::weak_ptr<LightData> weak = data;
+    this->m_Data = weak;
+    this->m_Light = data.get();
+}
+
+template struct OwnedLight<DirectionalLight>;
+template struct OwnedLight<AmbientLight>;
+
 // Makes the lights, the constants, the render parameter sets and the objects the renderer owns,
 // with the settings a boot starts from.
 // 0x7100347250
@@ -2163,11 +2197,15 @@ void Renderer::initialize() {
 
 // The renderer's category switch for a setting's kind: "player", "npc", "item" and the others
 // (Renderer::m_AfterReflectionCategories; AfterReflectionComponent's calc and isEnabled).
+// FAKE: empty asm barriers keep the player and npc tests as branches in the inlined copies
+// (AfterReflectionComponent::isEnabled); without them the returns fold into selects.
 s32 GetAfterReflectionCategory(std::string_view kind) {
     if (kind == "player") {
+        asm volatile("");
         return 0;
     }
     if (kind == "npc") {
+        asm volatile("");
         return 1;
     }
     if (kind == "item") {

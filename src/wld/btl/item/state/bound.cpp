@@ -37,25 +37,27 @@ void Bound::update(Item* item) {
     // m_MoveMode counts the frames since the item was got; it hides after the fourth.
     if (item->m_MoveMode == 0) {
         chr::Bound& bound = item->getBound();
+        math::Vec3& position = item->m_Position;
         f32 frames = item->m_Owner->m_Clock->m_Frames;
         f32 speed;
         if (!(frames > 0.0f)) {
             speed = bound.speed;
         } else {
             // The bound of chr::Bound::update, a frame at a time.
-            math::Vec3 pos = item->m_Position;
+            math::Vec3 pos = position;
             f32 speedY = bound.speedY;
             do {
                 f32 step = std::fminf(frames, 1.0f);
+                f32 fall = bound.gravity * step;
                 if (speedY >= 0.0f) {
-                    speedY -= bound.gravity * step * 0.07f;
+                    speedY -= fall * 0.07f;
                 } else {
-                    speedY -= 0.07f / (bound.gravity * step);
+                    speedY -= 0.07f / fall;
                 }
                 bound.speedY = speedY;
                 f32 y = pos.get_y() + step * speedY;
-                item->m_Position = pos;
-                item->m_Position.set_y(y);
+                position._v = pos._v;
+                position.set_y(y);
                 if (!(speedY < 0.0f) || !(y <= 0.0f)) {
                     speed = bound.speed;
                 } else {
@@ -71,9 +73,9 @@ void Bound::update(Item* item) {
                         bound.speedY = 0.0f;
                     }
                 }
-                math::Vec3 moved = item->m_Position;
+                math::Vec3 moved = position;
                 math::MoveDir(moved, step * speed, bound.dir);
-                item->m_Position = moved;
+                position = moved;
                 pos = moved;
                 speed = bound.speed;
                 if (speed < step * 0.1f) {
@@ -93,14 +95,15 @@ void Bound::update(Item* item) {
             frames = item->m_Owner->m_Clock->m_Frames;
         }
         bound.time -= frames;
-        if ((speed > 0.0f || (bound.chr->m_StatusFlags & (chr::STATUS_JUMP | chr::STATUS_FALL))) &&
+        u32 moving = bound.chr->m_StatusFlags & (chr::STATUS_JUMP | chr::STATUS_FALL);
+        if ((moving != 0 || speed > 0.0f) &&
             !(bound.time <= 0.0f)) {
             return;
         }
 
         // It has settled (or run out of time): it is got.
         effect::Entry(1.0f, g_BattleWork->m_EffectManager, "", "Eff_CMN_FLD_Coin_Touch",
-                      math::Vec3(item->m_Position), math::Vec3(0.0f, 0.0f, 0.0f));
+                      math::Vec3(position), math::Vec3(0.0f, 0.0f, 0.0f));
         if (item->m_GetOnLand) {
             const char* id = static_cast<const fld::item::ItemData*>(item->m_Data)->id;
             if (std::strcmp(id, "ITEM_USE_COIN") == 0) {

@@ -936,8 +936,10 @@ void Manager::disposPlayer() {
     f32 y = 0.0f;
     f32 z = 0.0f;
     getPos(findIndex(m_EntryBeroName.c_str()), x, y, z, true);
-    LinkNode* link = find(m_EntryBeroName.c_str());
+    // find() written out: main sets the default direction between the search and the link check.
+    u32 index = findIndex(m_EntryBeroName.c_str());
     math::Vec3 vec(0.0f, 0.0f, -1.0f);
+    LinkNode* link = get(index);
     s32 linkType = LINK_TYPE_COUNT;
     if (link != nullptr) {
         linkType = getLinkType(link->m_Kind.c_str());
@@ -957,8 +959,8 @@ void Manager::disposPlayer() {
         f32 px = x;
         f32 py = y;
         f32 pz = z;
+        math::Vec3 pos(px, py, pz);
         if (linkType == LINK_TYPE_BERO) {
-            math::Vec3 pos(px, py, pz);
             s32 idx = 1;
             for (party::Party* party : parties) {
                 math::Vec3 p = pos - vec * (static_cast<f32>(idx) * 2.5f);

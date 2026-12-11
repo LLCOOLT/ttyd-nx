@@ -839,6 +839,13 @@ static T* FindCurrentComponent(ChrHandle handle) {
     return it != model->m_Components.end() ? static_cast<T*>(it->second) : nullptr;
 }
 
+// The component of type T of a render object that may be null (main does not test it).
+template <class T>
+static T* FindComponentIn(DefaultObj* model) {
+    auto it = model->m_Components.find(T::KIND);
+    return it != model->m_Components.end() ? static_cast<T*>(it->second) : nullptr;
+}
+
 // Moves the character into the virtual scene of a monitor, once: the model gets a
 // VirtualRenderComponent, loses its shadow and reflection and keeps its front to the view.
 // 0x71005c4420
@@ -855,13 +862,11 @@ static void EntryVirtualScene(ChrHandle handle, bool isDisableHit, f32 fixFrontD
             chr->setCheckToHitMap(false);
         }
         model->m_CastShadow = false;
-        // The reflection is looked up through the handle unchecked (operator->). Stays U: main
-        // keeps the null test of the current object here (ours drops the path that dereferences it).
-        DefaultObj* current = handle->m_ModelLoads.m_Model->getCurrentObj();
-        auto found = current->m_Components.find(gfx::AfterReflectionComponent::KIND);
-        if (gfx::AfterReflectionComponent* reflection =
-                found != current->m_Components.end() ? static_cast<gfx::AfterReflectionComponent*>(found->second)
-                                                     : nullptr) {
+        // The reflection is looked up through the handle unchecked (operator->). Through a helper
+        // the current object's null path stays (inline, `current->m_Components.find` let clang
+        // fold getCurrentObj's empty test away).
+        if (gfx::AfterReflectionComponent* reflection = FindComponentIn<gfx::AfterReflectionComponent>(
+                handle->m_ModelLoads.m_Model->getCurrentObj())) {
             gfx::AfterReflectionSetting* setting = reflection->m_Setting.get();
             setting->m_Enable = false;
             if (setting->m_Link != nullptr) {
@@ -1068,18 +1073,18 @@ static void StartModelFadeOut(ChrHandle handle) {
 static bool IsModelFadeOut(ChrHandle handle) {
     bool fading = false;
     if (Chr* chr = GetObject(handle)) {
-        wld::base::Model* base = chr->m_ModelLoads.m_Model.operator->();
-        u32 current = base->m_CurrentObj;
-        for (s32 i = 0; i < static_cast<s32>(chr->m_ModelLoads.m_Model->m_Objs.size()); i++) {
+        u32 current = chr->m_ModelLoads.m_Model->m_CurrentObj;
+        s32 i = 0;
+        while ((fading = i < static_cast<s32>(chr->m_ModelLoads.m_Model->m_Objs.size()))) {
             chr->m_ModelLoads.m_Model->m_CurrentObj = i;
             DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj();
             if (model != nullptr && gfx::FindComponent<gfx::ModelFadeComponent>(model) != nullptr &&
                 model->m_FadeType == 2) {
-                fading = true;
                 break;
             }
+            i++;
         }
-        base->m_CurrentObj = current;
+        chr->m_ModelLoads.m_Model->m_CurrentObj = current;
     }
     as::Context::current()->done();
     return fading;

@@ -162,8 +162,7 @@ void ShapeObjManager::removeObj(object::ObjRoot* obj) {
 
 // 0x7100227110
 void ShapeObjManager::cleanup() {
-    for (std::vector<object::ObjRoot*>::iterator it = m_RemovedObjects.begin(); it != m_RemovedObjects.end(); ++it) {
-        object::ObjRoot* obj = *it;
+    for (object::ObjRoot* obj : m_RemovedObjects) {
         if (obj != nullptr) {
             obj->~ObjRoot();
             m_ObjAlloc.Free(obj);
@@ -171,8 +170,8 @@ void ShapeObjManager::cleanup() {
     }
     m_RemovedObjects.clear();
     m_RemovedObjects.shrink_to_fit();
-    for (std::vector<object::ObjRoot*>::iterator it = m_ActiveObjects.begin(); it != m_ActiveObjects.end(); ++it) {
-        m_Objects.push_back(*it);
+    for (object::ObjRoot*& obj : m_ActiveObjects) {
+        m_Objects.push_back(std::move(obj));
     }
     m_ActiveObjects.clear();
     m_ActiveObjects.shrink_to_fit();
@@ -183,7 +182,8 @@ void ShapeObjManager::cleanup() {
 namespace object {
 
 // 0x710022767c
-ObjRoot::~ObjRoot() {}
+// FAKE: noinline (docs/FAKES.md): main calls it out of line from ShapeObjManager::cleanup.
+__attribute__((noinline)) ObjRoot::~ObjRoot() {}
 
 }  // namespace object
 }  // namespace collision

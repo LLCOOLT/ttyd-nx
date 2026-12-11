@@ -56,7 +56,8 @@ static inline bool GetBonePos(Chr* chr, const char* name, math::Vec3* pos) {
         Chr* chr = (handle).get();                                      \
         math::Vec3 bone;                                                \
         if (GetBonePos(chr, (my_lct), &bone)) {                         \
-            offset = bone - (handle)->m_Position;                       \
+            offset = bone;                                              \
+            offset -= (handle)->m_Position;                             \
         }                                                               \
         math::Vec3 goal = ZeroPos();                                    \
         if ((target_lct) == nullptr || (target_lct)[0] == '\0') {       \
@@ -64,7 +65,8 @@ static inline bool GetBonePos(Chr* chr, const char* name, math::Vec3* pos) {
         } else if (GetBonePos((target), (target_lct), &bone)) {         \
             goal = bone;                                                \
         }                                                               \
-        (handle)->m_Position = goal - offset;                           \
+        Chr* self = (handle).operator->();                              \
+        self->m_Position = goal - offset;                               \
     } while (0)
 
 // 0x71005b9520

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Generate build.ninja for the TTYD (Switch) decomp.
 
-  python configure.py [--compiler PATH_TO_CLANG_OR_ZIG] [--clang-headers DIR] [--zig-lib DIR]
+  python configure.py [--version 1.0.1|1.0.0] [--compiler PATH_TO_CLANG_OR_ZIG] [--clang-headers DIR] [--zig-lib DIR]
 
 Every .cpp under src/ and lib/ is compiled with the original toolchain's flags (LLVM 13,
 see docs/TOOLCHAIN.md). AngelScript and as::string become build/obj/<same path>.o. The rest
@@ -10,6 +10,11 @@ and linked as one position-independent executable, like main; the linker's code-
 output, one object per unit (build/lto/game.elf<N>.lto.o), holds its functions. tools/check.py
 then checks the functions one by one against the original main (build/check_objects.txt lists
 the objects).
+
+--version picks the target (default 1.0.1, the gated one; 1.0.0 is informational): remembered in
+build/version.txt, read by tools/paths.py (main.elf, functions.csv). The 1.0.0 build adds
+-DTTYD_VERSION=100 to the game code; 1.0.1's command lines carry no define (include/version.h
+defaults to 101), so they did not change with the switch.
 """
 import argparse
 import glob
@@ -20,7 +25,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "too
 import ninja_syntax  # noqa: E402
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
-from paths import COMPILERS, MAIN_CHECKOUT  # noqa: E402
+from paths import COMPILERS, MAIN_CHECKOUT, VERSIONS  # noqa: E402
 
 
 def _default_zig():
@@ -76,7 +81,10 @@ AS_ORIGINAL_ROOT = "D:/NX/GogoS_New/common/inside/program/library/angelscript2_3
 # nn::util::Strlcpy whose result is unused.
 # -fsigned-char: main.elf uses signed char in src/ (<regex>, toupper callers, SetReadFlag/ClearSkipFlag, g3d_SkeletonObj),
 # whereas lib/angelscript/ (--target=aarch64-linux-gnu) keeps unsigned char.
-GAME_FLAGS = ["--target=aarch64-linux-musl", "-fsigned-char", "-fno-builtin-bcmp", "-std=gnu++17", "-fno-finite-loops", "-DNN_NINTENDO_SDK", "-Iinclude", "-Ilib/angelscript/include", "-DNDEBUG"]
+# --no-matching: -DMATCHING=0 turns every FAKE macro (include/fake.h) into nothing. Read from argv here because the
+# unit table below is built at import.
+NO_MATCHING = "--no-matching" in sys.argv
+GAME_FLAGS = ["--target=aarch64-linux-musl", "-fsigned-char", "-fno-builtin-bcmp", "-std=gnu++17", "-fno-finite-loops", "-DNN_NINTENDO_SDK", "-Iinclude", "-Ilib/angelscript/include", "-DNDEBUG"] + (["-DMATCHING=0"] if NO_MATCHING else [])
 
 # The sound library (namespace snd, 0x7100016de8-0x71000b4ee0) was linked from a library built
 # without LTO: it calls operator new/delete instead of inlining them and reaches its own vtables
@@ -105,6 +113,14 @@ AREAS = [
     ("src/unknown/71001e8b18.cpp", "libcxx", GAME_FLAGS, False),
     *[(f"src/snd/{name}.cpp", "libcxx", GAME_FLAGS, True) for name in SND_GAME],
     ("src/snd/**/*.cpp", "libcxx", GAME_FLAGS, False),
+    # LibMessageStudio (msg/lms*.cpp): middleware built at -O2, as its label search shows (the
+    # loop of LMSi_SearchLabelByName is not unswitched in main, -O3's non-trivial unswitching
+    # would version it on the label length).
+    ("src/msg/lms*.cpp", "libcxx", GAME_FLAGS + ["-O2"], True),
+    # fs::CacheFile's unit was built as C++14: main's copy of list<CacheEntry>::emplace_back
+    # (0x710093dbec) is the pre-C++17 one that returns void (mangled `Ev`), beside the C++17 copy
+    # (0x7100302a8c) that fs::File's unit uses.
+    ("src/fs/cache_file.cpp", "libcxx", [f if f != "-std=gnu++17" else "-std=gnu++14" for f in GAME_FLAGS], True),
     ("src/**/*.cpp", "libcxx", GAME_FLAGS, True),
 ]
 
@@ -208,10 +224,25 @@ def main():
                     help="clang builtin headers (stddef.h, stdarg.h, ...)")
     ap.add_argument("--zig-lib", default=os.path.join(DEFAULT_ZIG, "lib"),
                     help="Zig 0.9.1 lib directory, for the libc++ (libcxx/include) and musl (libc/include) headers")
+    ap.add_argument("--libcxx-include", default=None,
+                    help="a complete libc++ include directory (already configured) used instead of "
+                         "tools/libcxx + the Zig install's libc++ 13; for libc++ version experiments")
     ap.add_argument("--cc-cache", default=None,
                     help="directory of a compile cache shared by worktrees (tools/cccache.py); '' turns it off. "
                          "Remembered in build/cc_cache.txt, so later runs without the option keep it")
+    ap.add_argument("--no-matching", action="store_true",
+                    help="build with -DMATCHING=0: the inline-asm FAKE macros (include/fake.h) expand to nothing "
+                         "(compile check for ports; the result does not match the original)")
+    ap.add_argument("--version", choices=sorted(VERSIONS), default=None,
+                    help="target version (default: build/version.txt, else 1.0.1); 1.0.0 builds with -DTTYD_VERSION=100")
     a = ap.parse_args()
+    version_file = os.path.join(ROOT, "build", "version.txt")
+    if a.version is None:
+        a.version = open(version_file).read().strip() if os.path.exists(version_file) else "1.0.1"
+    os.makedirs(os.path.dirname(version_file), exist_ok=True)
+    with open(version_file, "w") as f:
+        print(a.version, file=f)
+    version_flags = [] if a.version == "1.0.1" else ["-DTTYD_VERSION=" + a.version.replace(".", "")]
     if a.mllvm is None:
         a.mllvm = os.environ.get("TTYD_MLLVM", "").split()
     if a.mllvm_cc is None:
@@ -243,7 +274,8 @@ def main():
     headers = {
         "stubs": ["-isystem", "tools/stubsys/include", "-isystem", clang_inc],
         # Same order as the clang driver: libc++, then the compiler's own headers, then libc.
-        "libcxx": ["-isystem", "tools/libcxx", "-isystem", posix(os.path.join(a.zig_lib, "libcxx", "include")),
+        "libcxx": (["-isystem", posix(a.libcxx_include)] if a.libcxx_include else
+                   ["-isystem", "tools/libcxx", "-isystem", posix(os.path.join(a.zig_lib, "libcxx", "include"))]) + [
                    "-isystem", clang_inc,
                    "-isystem", f"{libc}/aarch64-linux-musl", "-isystem", f"{libc}/generic-musl",
                    "-isystem", f"{libc}/any-linux-any"],
@@ -267,7 +299,8 @@ def main():
             if src in disabled or any(u[0] == src for u in units):
                 continue
             hdr = headers[hdrs]
-            units.append((src, hdr + extra + debug_flags(src), lto))
+            ver = version_flags if src.startswith("src/") else []
+            units.append((src, hdr + extra + ver + debug_flags(src), lto))
 
     with open(os.path.join(ROOT, "build.ninja"), "w", newline="\n") as f:
         n = ninja_syntax.Writer(f, width=120)
@@ -290,8 +323,10 @@ def main():
                rspfile="$out.rsp", rspfile_content="$in", description="LTO $out")
         n.rule("configure", f"{posix(sys.executable)} configure.py --compiler {posix(a.compiler)} "
                             f"--clang-headers {posix(a.clang_headers)} --zig-lib {posix(a.zig_lib)}"
+                            + (f" --libcxx-include {posix(a.libcxx_include)}" if a.libcxx_include else "")
                             + "".join(f" --mllvm={o}" for o in a.mllvm)
-                            + "".join(f" --mllvm-cc={o}" for o in a.mllvm_cc),
+                            + "".join(f" --mllvm-cc={o}" for o in a.mllvm_cc)
+                            + f" --version {a.version}",
                generator=True, description="CONFIGURE")
         n.newline()
         objs, bitcode = [], []
@@ -333,7 +368,7 @@ def main():
     os.makedirs(os.path.join(ROOT, "build"), exist_ok=True)
     with open(os.path.join(ROOT, "build", "check_objects.txt"), "w", newline="\n") as f:
         f.write("".join(p + "\n" for p in checked))
-    print(f"build.ninja: {len(units)} units, {len(bitcode)} of them LTO ({len(disabled)} disabled)")
+    print(f"build.ninja: {len(units)} units, {len(bitcode)} of them LTO ({len(disabled)} disabled), version {a.version}")
 
 
 if __name__ == "__main__":

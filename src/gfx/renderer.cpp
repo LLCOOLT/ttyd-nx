@@ -395,22 +395,6 @@ void Renderer::setDrawPriority(const char* name, s32 priority) {
                      }));
 }
 
-// 0x7100347da4 (DirectionalLight)
-// 0x7100347fac (AmbientLight)
-template <class T>
-void OwnedLight<T>::create(const char* name) {
-    std::shared_ptr<LightData> data = std::make_shared<LightData>();
-    data->m_Type = T::TYPE;
-    data->setName(name);
-    m_Owner = data;
-    std::weak_ptr<LightData> weak = data;
-    this->m_Data = weak;
-    this->m_Light = data.get();
-}
-
-template struct OwnedLight<DirectionalLight>;
-template struct OwnedLight<AmbientLight>;
-
 // 0x7100349ee4
 void Renderer::remove(const char* name) {
     m_Entries.erase(std::remove_if(m_Entries.begin(), m_Entries.end(),
@@ -595,7 +579,7 @@ void Renderer::loadOptimization(const std::string& id) {
         std::string name;
     } scope = {scene::StartupData::KIND_OTHER, {nullptr, nullptr, false}, nullptr, std::string()};
     ParamArchive& archive = scope.archive;
-    {
+    [&] {
         scene::StartupData::PropertyRef optimization =
             scene::g_StartupData->getProperty(scope.kind, "optimization", 12, true);
         scope.property = optimization.m_Property;
@@ -605,7 +589,7 @@ void Renderer::loadOptimization(const std::string& id) {
             archive.m_Table = nullptr;
             archive.m_IsReading = true;
         }
-    }
+    }();
     m_DepthPrepassFlags = m_DepthPrepassFlags >> 32 << 32;
     if (scope.property != nullptr) {
         u32 flags = 0;
@@ -645,11 +629,10 @@ void Renderer::startup() {
 
 // 0x710034e04c
 bool Renderer::reloadRenderParams(const std::string& id, bool apply, bool resetEnv) {
-    std::vector<fs::File*>& files = m_ParamsFiles[m_ParamsFileIndex];
-    for (std::vector<fs::File*>::iterator it = files.begin(); it != files.end(); ++it) {
-        (*it)->m_Manager->release(*it);
+    for (fs::File* file : m_ParamsFiles[m_ParamsFileIndex]) {
+        file->m_Manager->release(file);
     }
-    files.clear();
+    m_ParamsFiles[m_ParamsFileIndex].clear();
     {
         std::shared_ptr<LightProbeManager> probes = m_Manager->m_LightProbes;
         probes->reset(0);
@@ -769,17 +752,23 @@ bool Renderer::changeItemParams(const char* id, size_t length, bool reset, bool 
     return true;
 }
 
+// The render parameters of `category`, or the current ones (Renderer::findParams with the name
+// copied into the search's predicate: main reads the list's bounds before the copy).
+static inline const RenderParamsEntry* FindParams(const Renderer* renderer, const std::string& category) {
+    std::vector<RenderParamsEntry>::const_iterator it =
+        std::find_if(renderer->m_Params.begin(), renderer->m_Params.end(), [category](const RenderParamsEntry& entry) {
+            return strcmp(entry.m_Category, category.c_str()) == 0;
+        });
+    return it != renderer->m_Params.end() ? &*it : renderer->m_CurrentParams.get();
+}
+
 // 0x710035133c
 bool Renderer::changeSubRenderParams(std::string id, s32 mode, s32 ease, f32 sec) {
     bool loaded = m_HasRenderParams;
     if (!loaded) {
         return false;
     }
-    const RenderParamsEntry* next;
-    {
-        std::string category = id;
-        next = findParams(category.c_str());
-    }
+    const RenderParamsEntry* next = FindParams(this, id);
     m_SubBlendFrame = 0;
     m_SubBlendEase = ease;
     const RenderParamsEntry* previous = m_SubParamsTo;
@@ -824,11 +813,11 @@ bool Renderer::changeSubRenderParams(std::string id, s32 mode, s32 ease, f32 sec
 bool Renderer::changeSubRenderParamsDirect(std::string id, bool noFinish, f32 rate) {
     bool loaded = m_HasRenderParams;
     if (loaded) {
-        const RenderParamsEntry* target;
-        {
-            std::string category = id;
-            target = findParams(category.c_str());
-        }
+        std::vector<RenderParamsEntry>::const_iterator it =
+            std::find_if(m_Params.begin(), m_Params.end(), [id](const RenderParamsEntry& entry) {
+                return strcmp(entry.m_Category, id.c_str()) == 0;
+            });
+        const RenderParamsEntry* target = it != m_Params.end() ? &*it : m_CurrentParams.get();
         applyIblTextures(rate >= 0.5f ? *target : *m_SubParamsTo);
         const RenderParamsEntry* from = m_SubParamsTo;
         RenderParamsBlend blend;
@@ -1127,11 +1116,15 @@ void Renderer::draw(CommandBuffer& buffer) {
 
 // 0x71003503d0
 void Renderer::exchangeEnvParams(fs::ArchiveProperties::Property* property, bool reset) {
-    ParamArchive archive = {nullptr, nullptr, false};
+    ParamArchive archive;
+    archive.m_Property = nullptr;
+    archive.m_Table = nullptr;
+    archive.m_IsReading = false;
     if (property != nullptr) {
         archive.m_Property = property;
         archive.m_Table = nullptr;
         if (reset) {
+            archive.m_IsReading = true;
             m_ManualSunEnable = true;
             m_DynamicShadowEnable = true;
             m_StartupFlags[0] = false;
@@ -1157,13 +1150,18 @@ void Renderer::exchangeEnvParams(fs::ArchiveProperties::Property* property, bool
             m_EventShadowLight.m_Owner->m_Altitude = 45.0f;
             m_EventShadowLight.m_Owner->m_Color._v = nn::util::neon::VectorSet(0.5f, 0.5f, 0.5f, 0.0f);
             m_EnablesDarkFlame = false;
-            archive.m_IsReading = true;
         } else {
             archive.m_IsReading = false;
         }
     }
 
-    archive.pushPrefix("after_ref");
+    // The first directory with both fields read plainly: the table is still known to be null.
+    if (archive.m_Property != nullptr) {
+        archive.m_Property->pushPrefix("after_ref");
+    } else if (ParamTable* table = archive.m_Table) {
+        table->m_Prefix.append("after_ref");
+        table->m_Prefix.append("/");
+    }
     archive.exchange("enable", &m_EnablesAfterReflection, m_EnablesAfterReflection);
     archive.exchange("ssrImageShading", &m_AfterReflectionSsrImageShading, m_AfterReflectionSsrImageShading);
     archive.pushItemPrefix("category");
@@ -1174,7 +1172,10 @@ void Renderer::exchangeEnvParams(fs::ArchiveProperties::Property* property, bool
     archive.popPrefix();
     archive.popPrefix();
 
-    archive.pushItemPrefix("env");
+    archive.pushPrefix("env");
+    // The probe follow settings go through locals: a reset reads them from zero.
+    s32 followFlag = reset ? 0 : static_cast<s32>(m_ProbeFollowFlags);
+    s32 followChannel = reset ? 0 : m_ProbeFollowMode;
     archive.exchange("manualSunEnable", &m_ManualSunEnable, m_ManualSunEnable);
     archive.exchange("bakeSunIntensityMultiplier", &m_BakeSunIntensityMultiplier, m_BakeSunIntensityMultiplier);
     archive.exchange("specularGroupIntensity0", &m_SpecularGroupIntensity[0], m_SpecularGroupIntensity[0]);
@@ -1183,14 +1184,13 @@ void Renderer::exchangeEnvParams(fs::ArchiveProperties::Property* property, bool
     archive.exchange("specularGroupIntensity3", &m_SpecularGroupIntensity[3], m_SpecularGroupIntensity[3]);
     archive.exchange("specularGroupToGray0", &m_SpecularGroupToGray[0], m_SpecularGroupToGray[0]);
     archive.exchange("specularGroupToGray1", &m_SpecularGroupToGray[1], m_SpecularGroupToGray[1]);
-    // The probe follow settings go through locals: a reset reads them from zero.
-    s32 followFlag = reset ? 0 : static_cast<s32>(m_ProbeFollowFlags);
-    s32 followChannel = reset ? 0 : m_ProbeFollowMode;
     archive.exchange("probeBaseOffsetFollowFlag", &followFlag, followFlag);
     archive.exchange("probeFollowChannel", &followChannel, followChannel);
     archive.exchange("dynamicShadowEnable", &m_DynamicShadowEnable, m_DynamicShadowEnable);
-    if (archive.m_IsReading || m_EnablesDarkFlame) {
+    if (archive.m_IsReading) {
         archive.exchange("darkFrameEnable", &m_EnablesDarkFlame, m_EnablesDarkFlame);
+    } else if (m_EnablesDarkFlame) {
+        archive.exchange("darkFrameEnable", &m_EnablesDarkFlame, true);
     }
     if (reset) {
         m_ProbeFollowFlags = followFlag & 7;
@@ -1199,16 +1199,16 @@ void Renderer::exchangeEnvParams(fs::ArchiveProperties::Property* property, bool
     }
     archive.popPrefix();
 
-    for (std::vector<Entry>::iterator it = m_Entries.begin(); it != m_Entries.end(); ++it) {
-        it->m_Obj->exchangeParams(archive);
+    for (Entry& entry : m_Entries) {
+        entry.m_Obj->exchangeParams(archive);
     }
 
     archive.pushItemPrefix("event");
     archive.exchange("shadowLightEnable", &m_EventShadowLightEnable, m_EventShadowLightEnable);
-    LightData* shadowLight = m_EventShadowLight.m_Owner.get();
-    archive.exchange("shadowLightAzimuth", &shadowLight->m_Azimuth, shadowLight->m_Azimuth);
-    archive.exchange("shadowLightAltitude", &shadowLight->m_Altitude, shadowLight->m_Altitude);
-    archive.exchange("shadowLightColor", &shadowLight->m_Color, shadowLight->m_Color);
+    archive.exchange("shadowLightAzimuth", &m_EventShadowLight.m_Owner->m_Azimuth, m_EventShadowLight.m_Owner->m_Azimuth);
+    archive.exchange("shadowLightAltitude", &m_EventShadowLight.m_Owner->m_Altitude,
+                     m_EventShadowLight.m_Owner->m_Altitude);
+    archive.exchange("shadowLightColor", &m_EventShadowLight.m_Owner->m_Color, m_EventShadowLight.m_Owner->m_Color);
     if (reset) {
         f32 azimuth = m_EventShadowLight.m_Owner->m_Azimuth;
         f32 altitude = m_EventShadowLight.m_Owner->m_Altitude;
@@ -1220,7 +1220,7 @@ void Renderer::exchangeEnvParams(fs::ArchiveProperties::Property* property, bool
     }
     archive.popPrefix();
 
-    archive.pushItemPrefix("etc");
+    archive.pushPrefix("etc");
     archive.exchange("disablePlayerSil", &m_DisablePlayerSil, m_DisablePlayerSil);
     archive.exchange("distributeEffectFixPreModel", &m_DistributeEffectFixPreModel, m_DistributeEffectFixPreModel);
     archive.popPrefix();

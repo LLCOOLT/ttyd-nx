@@ -177,10 +177,37 @@ inline void RemoveBalloonUI(SceneNode* node, UI* ui) {
     }
 }
 
+// The constructor (inlined into Manager::loadFiles).
+Balloon::Balloon(Manager* manager)
+    : Item(manager),
+      m_File(nullptr),
+      m_Model(nullptr),
+      m_Pos0(nn::util::Vector3f::ConstantZero),
+      m_Pos1(nn::util::Vector3f::ConstantZero),
+      m_Flag90(false),
+      m_Node(nullptr),
+      m_ActionUI(nullptr),
+      m_KeyUI(nullptr),
+      m_TagProcessor(),
+      m_Unk8f4(0.0f),
+      m_Unk900(0),
+      m_Unk908(0),
+      m_Unk910(0),
+      m_State(0) {
+    m_FirstY = 0.0f;
+    m_FirstX = 0.0f;
+    m_KeepFirstPos = false;
+    m_File = fs::g_Manager->open<fs::ResFile>("contents:/ui/cmn/Info_Access.bfres", &fs::g_Memory);
+}
+
 // 0x71006a10a4
 Balloon::~Balloon() {
-    RemoveBalloonUI(m_Node, m_ActionUI);
-    RemoveBalloonUI(m_Node, m_KeyUI);
+    if (m_Node != nullptr) {
+        m_Node->removeUI(m_ActionUI);
+    }
+    if (m_Node != nullptr) {
+        m_Node->removeUI(m_KeyUI);
+    }
     if (m_Node != nullptr) {
         g_SceneNodes->removeNode(m_Node);
     }
@@ -334,6 +361,20 @@ void Balloon::update() {
     }
     build();
 }
+
+// Item's out-of-line members, after the balloon's in main's unit: ~Balloon stores Item's vtable
+// directly (adrp/add), so the vtable is defined here.
+// 0x71006a2574
+s32 Item::isBusy() { return 0; }
+
+// 0x71006a257c
+void Item::draw() {}
+
+// 0x71006a2580
+Item::~Item() {}
+
+// 0x71006a25c8
+bool Item::prepare() { return true; }
 
 }  // namespace hud
 }  // namespace ui

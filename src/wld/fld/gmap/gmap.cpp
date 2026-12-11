@@ -326,7 +326,9 @@ math::Vec3 Gmap::getNodeWorldPos(const char* name) {
 }
 
 // 0x710051501c
-math::Mtx43 Gmap::getNodeWorldMtx(const char* name) {
+// FAKE: noinline (docs/FAKES.md): a noinline function is not imported at the link, so its sret
+// argument is not nocapture in script/gmap.cpp and GetWorldMtxNode's last call is not a tail call (main).
+__attribute__((noinline)) math::Mtx43 Gmap::getNodeWorldMtx(const char* name) {
     math::Mtx43 mtx = math::Mtx43::Zero();
     gfx::models::DefaultObj* obj = m_ModelLoads.m_Model->getCurrentObj();
     s32 bone = FindNodeBone(obj, name);

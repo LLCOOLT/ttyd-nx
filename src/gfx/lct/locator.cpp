@@ -224,7 +224,7 @@ nn::util::MatrixRowMajor4x3fType* Manager::getBoneLocalMatrix(nn::util::MatrixRo
         return nullptr;
     }
     const nn::util::MatrixRowMajor4x3fType* worlds = m_Skeleton->GetWorldMtxArray();
-    s32 parent = m_Skeleton->GetResource()->GetBone(boneIndex)->GetParentIndex();
+    s32 parent = m_Skeleton->GetBoneArray()[boneIndex].GetParentIndex();
     f32 determinant;
     float32x4x4_t inverse = nn::util::neon::MatrixInverse4x3(&determinant, worlds[parent]._m);
     out->_m = nn::util::neon::MatrixMultiply4x3(inverse, worlds[boneIndex]._m);
@@ -234,13 +234,24 @@ nn::util::MatrixRowMajor4x3fType* Manager::getBoneLocalMatrix(nn::util::MatrixRo
 // 0x710025500c
 void Manager::WorldCallback::Exec(nn::g3d::CalculateWorldCallbackArg& arg,
                                   nn::g3d::WorldMtxManip& manip) {
-    Locator* locator = m_Manager->findLocator(arg.GetBoneIndex());
-    if (locator != nullptr && locator->m_IsEnabled) {
+    // findLocator written out: main runs the matrix update from inside the search loop.
+    LocatorList& locators = m_Manager->m_Locators;
+    for (LocatorList::iterator it = locators.begin(); it != locators.end(); ++it) {
+        if (it->m_BoneIndex != arg.GetBoneIndex()) {
+            continue;
+        }
+        Locator* locator = &*it;
+        if (!locator->m_IsEnabled) {
+            break;
+        }
         if (locator->m_SetsWorldMatrix) {
             *manip.EditMtx() = locator->m_WorldMatrix;
         } else if (locator->m_SetsTranslation || locator->m_AddsTranslation) {
+            // FAKE: main reads m_SetsTranslation again for the inner test.
+            FAKE_VALUE(locator);
             if (locator->m_SetsTranslation) {
-                manip.EditMtx()->_m.val[3] = locator->m_WorldMatrix._m.val[3];
+                nn::util::MatrixRowMajor4x3fType* mtx = manip.EditMtx();
+                mtx->_m.val[3] = locator->m_WorldMatrix._m.val[3];
             } else if (locator->m_AddsTranslation) {
                 float32x4x4_t translate = nn::util::MatrixRowMajor4x3f::ConstantZero._m;
                 translate.val[3] = locator->m_WorldMatrix._m.val[3];
@@ -248,6 +259,7 @@ void Manager::WorldCallback::Exec(nn::g3d::CalculateWorldCallbackArg& arg,
                 out->_m = nn::util::neon::MatrixAdd(translate, manip.EditMtx()->_m);
             }
         }
+        break;
     }
     arg.SetCallbackBoneIndex(arg.GetBoneIndex() + 1);
 }

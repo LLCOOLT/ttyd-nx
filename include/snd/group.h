@@ -43,8 +43,11 @@ public:
         // Updates to skip before it runs.
         s32 wait = 0;
         // The group file (COMMAND_LOAD_GROUP) or the level (COMMAND_PUSH, COMMAND_POP): 128
-        // characters and the terminator.
-        char name[COMMAND_NAME_LENGTH] = {};
+        // characters, then the terminator byte, which only the value-initialisation clears;
+        // LoadItem, PushLevel and PopLevel store it again (main's `strb wzr` at +0x90),
+        // LoadGroup does not.
+        char name[COMMAND_NAME_LENGTH - 1] = {};
+        char nameEnd;
     };
 
     // The items of a group file, as the back end hands its data back: where each starts in the

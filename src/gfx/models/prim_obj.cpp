@@ -147,8 +147,6 @@ bool PrimObj::destroy() {
 }
 
 // 0x710094e6e4
-// Not matching yet: the zeroing of the argument differs (main clears 0x14-0x38 in one run); the
-// function stays U.
 bool PrimObj::collect(element::Manager& manager, CollectType type) const {
     element::DrawFunc draw = [this](CommandBuffer& buffer, ModelShaderType shaderType) {
         const_cast<PrimObj*>(this)->draw(buffer);
@@ -157,7 +155,6 @@ bool PrimObj::collect(element::Manager& manager, CollectType type) const {
     arg.m_Name = m_Name;
     arg.m_CollectType = 2;
     arg.m_SubType = 2;
-    arg.m_Pass = 2;
     arg.m_Depth = m_ElementDepth;
     manager.add(std::move(draw), arg);
     return true;
@@ -404,7 +401,6 @@ void PrimMaskObj::draw(CommandBuffer& buffer) {
 }
 
 // 0x710094f3ac
-// Not matching yet, as PrimObj::collect.
 bool PrimMaskObj::collect(element::Manager& manager, CollectType type) const {
     if (type == 9) {
         element::DrawFunc draw = [this](CommandBuffer& buffer, ModelShaderType shaderType) {
@@ -417,7 +413,6 @@ bool PrimMaskObj::collect(element::Manager& manager, CollectType type) const {
         arg.m_Pass = 0;
         arg.m_Group = 1;
         arg.m_ShaderType = 13;
-        arg.m_Depth = 0.0f;
         manager.add(std::move(draw), arg);
     }
     return true;

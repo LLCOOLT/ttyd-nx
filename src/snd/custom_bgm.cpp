@@ -28,11 +28,6 @@ __attribute__((noinline)) CustomBGM::~CustomBGM() {
     }
 }
 
-// Stops `voice` over `fade`; the fade is passed by value.
-static inline void StopVoice(Voice* voice, Fade fade) {
-    voice->Stop(fade, false);
-}
-
 // 0x7100849c78
 void CustomBGM::Update() {
     BGM::Update();
@@ -58,7 +53,7 @@ void CustomBGM::Update() {
     if (!m_KeepMusicBox && m_MusicBox.isValid()) {
         Voice* voice = m_MusicBox.Get<Voice>();
         if (voice->IsPlayStarted()) {
-            StopVoice(m_MusicBox.Get<Voice>(), Fade(1000.0f));
+            m_MusicBox.Get<Voice>()->Stop(Fade(1000.0f), false);
         }
     }
 }
@@ -160,9 +155,7 @@ void CustomBGM::ResumeForMusicBox(f32 fade) {
     if (m_Stack.size() == 0) {
         return;
     }
-    if (m_MusicBox.isValid()) {
-        m_MusicBox.Get<Voice>()->Stop(Fade(fade), false);
-    }
+    StopMusicBox(fade);
     Entry& entry = m_Stack.back();
     // The channels start again where channel 0 stopped.
     f32 playTime = 0.0f;
@@ -200,7 +193,7 @@ void CustomBGM::ResumeForMusicBox(f32 fade) {
 // 0x710084abf0
 void CustomBGM::PlayMusicBox(const char* id, f32 fade) {
     if (m_MusicBox.isValid()) {
-        StopVoice(m_MusicBox.Get<Voice>(), Fade(0.0f));
+        m_MusicBox.Get<Voice>()->Stop(Fade(0.0f), false);
     }
     m_MusicBox = se::Play("MusicBox", id, Fade(fade), 0.0f, 1.0f, 0, 0x10001, 0);
     if (Voice* voice = m_MusicBox.Get<Voice>()) {

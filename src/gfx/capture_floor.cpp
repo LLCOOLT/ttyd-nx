@@ -35,34 +35,34 @@
 
 namespace gfx {
 
-static_assert(offsetof(CaptureFloor, m_Colors) == 0x5c0, "");
-static_assert(offsetof(CaptureFloor, m_ThirdColors) == 0x950, "");
+static_assert(offsetof(CaptureFloor, m_Textures) == 0x5c0, "");
+static_assert(sizeof(util::TextureSet) * CaptureFloor::BUFFER_COUNT == 0x130, "");
 
 // 0x7100949e00
 CaptureFloor::CaptureFloor(Manager& manager) : RenderObj(manager) {
     for (s32 i = 0; i < BUFFER_COUNT; i++) {
-        m_Colors[i].initialize(128, 128, nn::gfx::ImageFormat_R8_G8_B8_A8_Unorm, nullptr, [](TextureInitArg& arg) {
+        m_Textures[TEXTURE_COLOR][i].initialize(128, 128, nn::gfx::ImageFormat_R8_G8_B8_A8_Unorm, nullptr, [](TextureInitArg& arg) {
             arg.m_GpuAccessFlags = nn::gfx::GpuAccess_Texture;
             arg.m_MemoryIndex = 1;
         }, nullptr);
-        m_Finalizer += &m_Colors[i];
-        m_Masks[i].initialize(128, 128, nn::gfx::ImageFormat_R8_G8_Unorm, nullptr, [](TextureInitArg& arg) {
+        m_Finalizer += &m_Textures[TEXTURE_COLOR][i];
+        m_Textures[TEXTURE_MASK][i].initialize(128, 128, nn::gfx::ImageFormat_R8_G8_Unorm, nullptr, [](TextureInitArg& arg) {
             arg.m_GpuAccessFlags = nn::gfx::GpuAccess_Texture;
             arg.m_MemoryIndex = 1;
         }, nullptr);
-        m_Finalizer += &m_Masks[i];
-        m_SecondColors[i].initialize(128, 128, nn::gfx::ImageFormat_R8_G8_B8_A8_Unorm, nullptr,
+        m_Finalizer += &m_Textures[TEXTURE_MASK][i];
+        m_Textures[TEXTURE_SECOND_COLOR][i].initialize(128, 128, nn::gfx::ImageFormat_R8_G8_B8_A8_Unorm, nullptr,
                                      [](TextureInitArg& arg) {
                                          arg.m_GpuAccessFlags = nn::gfx::GpuAccess_Texture;
                                          arg.m_MemoryIndex = 1;
                                      }, nullptr);
-        m_Finalizer += &m_SecondColors[i];
-        m_ThirdColors[i].initialize(128, 128, nn::gfx::ImageFormat_R8_G8_B8_A8_Unorm, nullptr,
+        m_Finalizer += &m_Textures[TEXTURE_SECOND_COLOR][i];
+        m_Textures[TEXTURE_THIRD_COLOR][i].initialize(128, 128, nn::gfx::ImageFormat_R8_G8_B8_A8_Unorm, nullptr,
                                     [](TextureInitArg& arg) {
                                         arg.m_GpuAccessFlags = nn::gfx::GpuAccess_Texture;
                                         arg.m_MemoryIndex = 1;
                                     }, nullptr);
-        m_Finalizer += &m_ThirdColors[i];
+        m_Finalizer += &m_Textures[TEXTURE_THIRD_COLOR][i];
     }
 }
 
@@ -179,7 +179,7 @@ void CaptureFloor::calc() {
         f32 size = m_FloorSize._v[2];
         f32 halfView = tanf(nn::util::DegreeToRadian(160.0f) * 0.5f);
         s32 frameHeight = std::shared_ptr<FrameBuffer>(m_Manager->m_GBuffer)->m_Height;
-        s32 textureHeight = m_Colors[0].m_Height;
+        s32 textureHeight = m_Textures[TEXTURE_COLOR][0].m_Height;
 
         const nn::util::Vector3fType& position = m_FloorPositions[m_BufferIndex];
         const nn::util::Vector3fType& rotation = m_FloorRotations[m_BufferIndex];
@@ -275,8 +275,8 @@ void CaptureFloor::draw(CommandBuffer& buffer) {
     subresource.SetDefault();
     nn::gfx::TextureCopyRegion region;
     region.SetDefault();
-    region.SetWidth(m_Colors[m_BufferIndex].m_Width);
-    region.SetHeight(m_Colors[m_BufferIndex].m_Height);
+    region.SetWidth(m_Textures[TEXTURE_COLOR][m_BufferIndex].m_Width);
+    region.SetHeight(m_Textures[TEXTURE_COLOR][m_BufferIndex].m_Height);
     region.SetOffsetU((std::shared_ptr<FrameBuffer>(m_Manager->m_GBuffer)->m_Width - region.GetWidth()) >> 1);
     region.SetOffsetV((std::shared_ptr<FrameBuffer>(m_Manager->m_GBuffer)->m_Height - region.GetHeight()) >> 1);
     auto copyImage2D = [&](nn::gfx::Texture* dst, const nn::gfx::TextureSubresource& dstSubresource, s32 dstU, s32 dstV,
@@ -295,11 +295,11 @@ void CaptureFloor::draw(CommandBuffer& buffer) {
                                              dst->ToData()->pNvnTexture, &dstView, &dstRegion,
                                              NVN_COPY_FLAGS_ENGINE_2D_BIT);
     };
-    copyImage2D(m_Colors[m_BufferIndex].m_Texture->m_Texture.get(), subresource, 0, 0, 0,
+    copyImage2D(m_Textures[TEXTURE_COLOR][m_BufferIndex].m_Texture->m_Texture.get(), subresource, 0, 0, 0,
                 std::shared_ptr<FrameBuffer>(m_Manager->m_GBuffer)->m_Colors[0]->m_Texture.get(), region);
-    copyImage2D(m_Masks[m_BufferIndex].m_Texture->m_Texture.get(), subresource, 0, 0, 0,
+    copyImage2D(m_Textures[TEXTURE_MASK][m_BufferIndex].m_Texture->m_Texture.get(), subresource, 0, 0, 0,
                 std::shared_ptr<FrameBuffer>(m_Manager->m_GBuffer)->m_Colors[2]->m_Texture.get(), region);
-    copyImage2D(m_ThirdColors[m_BufferIndex].m_Texture->m_Texture.get(), subresource, 0, 0, 0,
+    copyImage2D(m_Textures[TEXTURE_THIRD_COLOR][m_BufferIndex].m_Texture->m_Texture.get(), subresource, 0, 0, 0,
                 std::shared_ptr<FrameBuffer>(m_Manager->m_GBuffer)->m_Colors[2]->m_Texture.get(), region);
 }
 
@@ -424,26 +424,26 @@ void CaptureFloor::initializeTextures() {
     }
 
     for (s32 i = 0; i < BUFFER_COUNT; i++) {
-        NVNcopyRegion region = WholeRegion(m_Masks[i]);
-        s32 size = m_Masks[i].m_Width * m_Masks[i].m_Height * 2;
-        u8* texels = ReadTexels(m_Masks[i], region, size);
-        for (s32 j = 1; j < m_Masks[i].m_Width * m_Masks[i].m_Height * 2; j += 2) {
+        NVNcopyRegion region = WholeRegion(m_Textures[TEXTURE_MASK][i]);
+        s32 size = m_Textures[TEXTURE_MASK][i].m_Width * m_Textures[TEXTURE_MASK][i].m_Height * 2;
+        u8* texels = ReadTexels(m_Textures[TEXTURE_MASK][i], region, size);
+        for (s32 j = 1; j < m_Textures[TEXTURE_MASK][i].m_Width * m_Textures[TEXTURE_MASK][i].m_Height * 2; j += 2) {
             texels[j] = ~texels[j];
         }
-        WriteTexels(m_Masks[i], region, texels);
+        WriteTexels(m_Textures[TEXTURE_MASK][i], region, texels);
         FreeTexels(texels);
     }
 
     s32 below = 0xff - level;
     for (s32 i = 0; i < BUFFER_COUNT; i++) {
-        NVNcopyRegion region = WholeRegion(m_SecondColors[i]);
-        s32 size = m_SecondColors[i].m_Width * m_SecondColors[i].m_Height * 4;
-        u8* third = ReadTexels(m_ThirdColors[i], region, size);
-        u8* color = ReadTexels(m_Colors[i], region, m_SecondColors[i].m_Width * m_SecondColors[i].m_Height * 4);
-        s32 outSize = m_SecondColors[i].m_Width * m_SecondColors[i].m_Height * 4;
+        NVNcopyRegion region = WholeRegion(m_Textures[TEXTURE_SECOND_COLOR][i]);
+        s32 size = m_Textures[TEXTURE_SECOND_COLOR][i].m_Width * m_Textures[TEXTURE_SECOND_COLOR][i].m_Height * 4;
+        u8* third = ReadTexels(m_Textures[TEXTURE_THIRD_COLOR][i], region, size);
+        u8* color = ReadTexels(m_Textures[TEXTURE_COLOR][i], region, m_Textures[TEXTURE_SECOND_COLOR][i].m_Width * m_Textures[TEXTURE_SECOND_COLOR][i].m_Height * 4);
+        s32 outSize = m_Textures[TEXTURE_SECOND_COLOR][i].m_Width * m_Textures[TEXTURE_SECOND_COLOR][i].m_Height * 4;
         u8* out = static_cast<u8*>(::mem::g_Manager->Alloc(outSize, 0x10, 0));
         memset(out, 0, outSize);
-        for (u32 j = 0; j < static_cast<u32>(m_SecondColors[i].m_Width * m_SecondColors[i].m_Height * 4); j += 4) {
+        for (u32 j = 0; j < static_cast<u32>(m_Textures[TEXTURE_SECOND_COLOR][i].m_Width * m_Textures[TEXTURE_SECOND_COLOR][i].m_Height * 4); j += 4) {
             out[j + 0] = color[j + 3];
             u8 value = ~third[j + 2];
             out[j + 3] = 0xff;
@@ -460,7 +460,7 @@ void CaptureFloor::initializeTextures() {
                 out[j + 2] = 0;
             }
         }
-        WriteTexels(m_SecondColors[i], region, out);
+        WriteTexels(m_Textures[TEXTURE_SECOND_COLOR][i], region, out);
         FreeTexels(out);
         FreeTexels(color);
         FreeTexels(third);
@@ -501,11 +501,11 @@ void CaptureFloor::initializeTextures() {
                 const char* samplerName = resource->GetSamplerName(sampler);
                 const util::TextureSet* set;
                 if (strcmp(samplerName, "_a0") == 0) {
-                    set = &m_Colors[floor];
+                    set = &m_Textures[TEXTURE_COLOR][floor];
                 } else if (strcmp(samplerName, "_d0") == 0) {
-                    set = &m_Masks[floor];
+                    set = &m_Textures[TEXTURE_MASK][floor];
                 } else if (strcmp(samplerName, "_m0") == 0) {
-                    set = &m_SecondColors[floor];
+                    set = &m_Textures[TEXTURE_SECOND_COLOR][floor];
                 } else {
                     continue;
                 }

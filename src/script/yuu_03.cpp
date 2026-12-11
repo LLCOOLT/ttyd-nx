@@ -676,7 +676,7 @@ void resetRace() {
     }
     // Each runner: a plain one gets an AI pattern drawn by the shares left (from a random one
     // on), a special one its own pattern and loop.
-    wld::fld::nannpc::MassNpc* npc = wld::fld::nannpc::GetMassWork().table;
+    wld::fld::nannpc::MassNpc* npc = wld::fld::nannpc::GetMassWork().table.get();
     Runner* runner = g_Race.m_Runners;
     for (s32 i = 0; i < wld::fld::nannpc::GetMassWork().num; i++, npc++, runner++) {
         npc->flags |= 7;
@@ -908,7 +908,7 @@ static inline f32 FieldStepMsec() {
 // rebuilt from g_FanPow and the map's shapes), each runner's run along its lane of g_Course by its
 // AI pattern, and the loops' volume and pitch.
 void updateRace() {
-    wld::fld::nannpc::MassNpc* table = wld::fld::nannpc::GetMassWork().table;
+    wld::fld::nannpc::MassNpc* table = wld::fld::nannpc::GetMassWork().table.get();
     Runner* runners = g_Race.m_Runners;
     wld::fld::player::Player* mario = wld::fld::player::g_Manager->find("mario");
     math::Vec3 marioPos = mario->m_Position;

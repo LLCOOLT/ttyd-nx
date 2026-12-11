@@ -308,12 +308,8 @@ Scene* C_Load::Create(Manager* manager, const char* name) {
 }
 
 C_Load::C_Load(Manager* manager)
-    : Scene(manager), m_LoadStep(LOAD_STEP_CREATE), m_NextStep(0), m_Thread(),
-      m_Mode(0), m_NextMode(0), m_Target(0), m_StartCursor(0), m_WindowText(), m_Selector(nullptr) {
-    for (s32 i = 0; i < SAVE_SLOT_COUNT; i++) {
-        m_SlotOutPos[i] = math::Vec3();
-        m_SlotInPos[i] = math::Vec3();
-    }
+    : Scene(manager, NoStep()), m_LoadStep(LOAD_STEP_CREATE), m_NextStep(0), m_Thread(), m_SlotOutPos(),
+      m_SlotInPos(), m_Mode(0), m_NextMode(0), m_Target(0), m_StartCursor(0), m_WindowText(), m_Selector(nullptr) {
     // TODO: the handle at 0x21d10 starts empty (vtable 0x7100f0e100, index 0x4000, group 5).
     save::g_Manager->m_Pouch->initSlot();
 }

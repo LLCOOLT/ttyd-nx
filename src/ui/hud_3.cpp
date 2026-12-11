@@ -99,7 +99,9 @@ __attribute__((always_inline)) inline void PushSheet(WinWork* wp, s32 timer, con
     top.timer = timer;
     top.menu = wp->tabs[wp->tab].menu;
     winTabSelect(wp, wp->tabs[wp->tab].menu);
-    SetMenuPos(top.menu, top, 0.0f);
+    // x read through the top sheet, y through the work (main keeps the sheet's address across
+    // winTabSelect for x only).
+    SetMenuPos(top.menu, top.x, wp->sheets[0].y, 0.0f);
     SetMenuPos(wp->sheets[1].menu, wp->sheets[1], -50.0f);
     g_WinModel.m_Common.m_Model->m_Obj->m_AnimSet->play(anim, 0, 0);
     PlayMenuSe(GetTabSe(top.menu));
@@ -246,12 +248,6 @@ inline s32 CountBadges() {
     }
     return n;
 }
-struct GoldEffectSetter {
-    s32 goldCount;
-    void operator()(gfx::models::PeraChara* chara) const {
-        chara->m_YFlipBits[gfx::models::PeraChara::EFFECT_TYPE_GOLD] = goldCount > 0;
-    }
-};
 }  // namespace
 
 s32 winRootMain(WinWork* wp) {
@@ -509,9 +505,8 @@ s32 winRootMain(WinWork* wp) {
                     goldCount++;
                 }
             }
-            wld::chr::pera_model::ForEachPeraChara(
-                &mario->m_ModelLoads,
-                GoldEffectSetter{goldCount});
+            wld::chr::pera_model::SetEffectEnable(&mario->m_ModelLoads, gfx::models::PeraChara::EFFECT_TYPE_GOLD,
+                                                  goldCount > 0);
         }
         if (!g_WinModel.m_Fade.m_Parts.empty() && !g_WinModel.m_Fade.isPartAnimEnd(nullptr, 0)) {
             break;
@@ -1610,7 +1605,7 @@ __attribute__((always_inline)) inline void SortCloseBody() {
 
 // FAKE: noinline (docs/FAKES.md): main keeps winSortClose out of line in winItemMain/winLogMain/
 // winBadgeMain, while winSortCheck still inlines SortCloseBody.
-__attribute__((noinline)) void winSortClose() {
+__attribute__((noinline)) void winSortClose(WinWork* wp) {
     SortCloseBody();
 }
 
@@ -1699,13 +1694,13 @@ void winSortEntry(WinWork* wp, s32 kind, f32 x, f32 y) {
     wp->sortKind = kind;
     wp->sortCount = count;
     wp->sortCursor = wp->sortTypes[kind] / 2;
+    wp->sortDescending = wp->sortTypes[kind] & 1;
     wp->sortToX = x;
     wp->sortY = y;
     wp->sortToY = y;
     g_WinWork.flags |= WIN_CLOSING;
     wp->sortX = -1000.0f;
     wp->sortBusy = 1;
-    wp->sortDescending = wp->sortTypes[kind] & 1;
     Layer* sort = g_Manager->findBind("Wdw_Sort");
     if (sort == nullptr) {
         return;
@@ -1733,7 +1728,35 @@ void winSortEntry(WinWork* wp, s32 kind, f32 x, f32 y) {
         }
         sort->playPartAnim(name, checkAnim, 1, false, false, false);
     }
-    PlayMenuSe("SE_SYS_Menu_Sort_In");
+    // Called here, not through PlayMenuSe: the inlined helper's Fade temporary shares the button
+    // string's stack slot, where the original gives that slot to the call's VoiceHandle.
+    snd::se::Play("", "SE_SYS_Menu_Sort_In", snd::Fade(0.0f), 0.0f, 1.0f);
+}
+
+// The sound of a sort. Inlined as one call: its Fade temporaries get lifetime markers around the whole
+// call, so they stay apart from each other and the first two share the chosen and button strings' slots.
+__attribute__((always_inline)) static inline void winSortSe(WinWork* wp) {
+    switch (wp->sheets[0].menu) {
+    case WIN_MENU_ITEM:
+        switch (wp->itemList) {
+        case WIN_ITEM_LIST_ITEM:
+            snd::se::Play("", "SE_SYS_Menu_Item_Sort", snd::Fade(0.0f), 0.0f, 1.0f);
+            break;
+        case WIN_ITEM_LIST_KEY:
+            snd::se::Play("", "SE_SYS_Menu_Item_Sort_KeyItem", snd::Fade(0.0f), 0.0f, 1.0f);
+            break;
+        case WIN_ITEM_LIST_MAIL:
+            snd::se::Play("", "SE_SYS_Menu_Item_Sort_Mail", snd::Fade(0.0f), 0.0f, 1.0f);
+            break;
+        }
+        break;
+    case WIN_MENU_BADGE:
+        snd::se::Play("", "SE_SYS_Menu_Badge_Sort", snd::Fade(0.0f), 0.0f, 1.0f);
+        break;
+    case WIN_MENU_LOG:
+        winLogSortSe(wp);
+        break;
+    }
 }
 
 // 0x71004a21f0
@@ -1743,8 +1766,9 @@ void winSortMain(WinWork* wp, u32 trigger, u32 repeat) {
     if (trigger & (WIN_KEY_B | WIN_KEY_X)) {
         if (wp->sheets[0].menu == WIN_MENU_BADGE) {
             s32 badges = 0;
+            pouch::PouchData* pouchData = pouch::g_PouchData;
             for (s32 i = 0; i < pouch::BADGE_COUNT; i++) {
-                if (pouch::g_PouchData->haveBadges[i] != "ITEM_NULL") {
+                if (pouchData->haveBadges[i] != "ITEM_NULL") {
                     badges++;
                 }
             }
@@ -1776,27 +1800,18 @@ void winSortMain(WinWork* wp, u32 trigger, u32 repeat) {
             wp->sortDescending = 1 - wp->sortDescending;
         }
         g_WinSortData[wp->sortKind][wp->sortCursor].func(wp);
-        wp->sortTypes[wp->sortKind] = wp->sortDescending + wp->sortCursor * 2;
+        s32& type = wp->sortTypes[wp->sortKind];
+        type = wp->sortCursor * 2 + wp->sortDescending;
+        winSortSe(wp);
         switch (wp->sheets[0].menu) {
-        case WIN_MENU_LOG:
-            winLogSortSe(wp);
-            winLogListUpdate(wp);
+        case WIN_MENU_ITEM:
+            winSortItemsDone(wp);
             break;
         case WIN_MENU_BADGE:
-            PlayMenuSe("SE_SYS_Menu_Badge_Sort");
             winBadgeButtonsUpdate(wp);
             break;
-        case WIN_MENU_ITEM:
-            if (wp->itemList == WIN_ITEM_LIST_ITEM) {
-                PlayMenuSe("SE_SYS_Menu_Item_Sort");
-            }
-            if (wp->itemList == WIN_ITEM_LIST_KEY) {
-                PlayMenuSe("SE_SYS_Menu_Item_Sort_KeyItem");
-            }
-            if (wp->itemList == WIN_ITEM_LIST_MAIL) {
-                PlayMenuSe("SE_SYS_Menu_Item_Sort_Mail");
-            }
-            winSortItemsDone(wp);
+        case WIN_MENU_LOG:
+            winLogListUpdate(wp);
             break;
         }
         sorted = true;
@@ -1805,7 +1820,8 @@ void winSortMain(WinWork* wp, u32 trigger, u32 repeat) {
         wp->sortToX = -600.0f;
     }
     if (wp->sortBusy != 0) {
-        std::string chosen = winSortButtonName(wp->sortCount, wp->sortCursor);
+        s32 selected = wp->sortCursor;
+        std::string chosen = winSortButtonName(wp->sortCount, selected);
         Layer* sort = g_Manager->findBind("Wdw_Sort");
         if (sort != nullptr) {
             if (sorted) {
@@ -1818,8 +1834,8 @@ void winSortMain(WinWork* wp, u32 trigger, u32 repeat) {
                     sort->playAnim(wp->sortDescending != 0 ? "Wdw_Sort_On_Descending" : "Wdw_Sort_On_Ascending", 2,
                                    false, false, false);
                 }
-            } else if (cursor != wp->sortCursor) {
-                PlayMenuSe("SE_SYS_Menu_Cursor");
+            } else if (cursor != selected) {
+                snd::se::Play("", "SE_SYS_Menu_Cursor", snd::Fade(0.0f), 0.0f, 1.0f);
                 for (s32 i = 0; i < wp->sortCount; i++) {
                     std::string button = winSortButtonName(wp->sortCount, i);
                     sort->playPartAnim(button.c_str(),
@@ -1829,7 +1845,7 @@ void winSortMain(WinWork* wp, u32 trigger, u32 repeat) {
             }
             bool ended = sort->m_Parts.empty();
             if (!ended) {
-                gfx::ModelAnim* anim = sort->m_Model->m_Obj->m_AnimSet->m_Anims[0].get();
+                gfx::ModelAnim* anim = sort->m_Model->m_Obj->m_AnimSet->m_Anims[1].get();
                 ended = anim == nullptr || anim->isEnd();
             }
             if (ended) {

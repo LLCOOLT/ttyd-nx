@@ -173,9 +173,17 @@ void BeginSlitMode::update(Player* player) {
             player->m_StateManager->change(STATE_STAY);
         } else if (!player->getStateManager()->canBeginSlitMode()) {
             ctrl = GetModelFrameCtrl(player);
-            frame = ctrl != nullptr ? ctrl->m_Frame : 0.0f;
-            end = ctrl != nullptr ? ctrl->m_EndFrame : 0.0f;
-            if (frame > g_MoveWork.slitBeginCancelFrame) {
+            if ((ctrl != nullptr ? ctrl->m_Frame : 0.0f) > g_MoveWork.slitBeginCancelFrame) {
+                if (ctrl != nullptr) {
+                    // FAKE: an empty asm with a memory clobber (docs/FAKES.md): main reads the frame again
+                    // after the cancel test.
+                    FAKE_CLOBBER();
+                    frame = ctrl->m_Frame;
+                    end = ctrl->m_EndFrame;
+                } else {
+                    frame = 0.0f;
+                    end = 0.0f;
+                }
                 f32 left = end - frame;
                 m_Finished = true;
                 player->m_StateManager->change(STATE_SLIT_MODE_END);

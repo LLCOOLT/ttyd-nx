@@ -89,9 +89,8 @@ void Manager::drawDebugName() {
     if (m_DrawDebugName <= 0) {
         return;
     }
-    dbg::DrawManager::Style* style = dbg::g_DrawManager->m_Style2D.get();
-    style->m_Mode = 0;
-    style->m_Color = math::Vec4(0.0f, 0.0f, 0.0f, 0.8f);
+    dbg::g_DrawManager->m_Style2D->m_Mode = 0;
+    dbg::g_DrawManager->m_Style2D->m_Color = math::Vec4(0.0f, 0.0f, 0.0f, 0.8f);
     std::list<Mobj*> mobjs;
     for (chr::Chr& chr : m_ChrList) {
         if (!IsLive(chr)) {
@@ -133,9 +132,9 @@ void Manager::drawDebugName() {
         }
     }
     for (std::list<Mobj*>& group : groups) {
-        math::Vec3 screen;
+        nn::util::Vector3f screen;
         group.front()->m_ModelLoads.m_Model->m_Scene->m_Camera->calcScreenPos(
-            &screen, group.front()->m_Position);
+            static_cast<math::Vec3*>(&screen), group.front()->m_Position);
         for (Mobj* mobj : group) {
             std::string state;
             if (!mobj->m_ModelLoads.m_Model->m_Visible) {

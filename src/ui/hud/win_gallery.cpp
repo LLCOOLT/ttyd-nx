@@ -92,8 +92,10 @@ inline void KeepMusicBox(s32 mode) {
 inline void ShuffleTracks(std::vector<WinSoundTrack>& tracks) {
     s32 count = static_cast<s32>(tracks.size());
     for (s32 i = 0; i < count; i++) {
-        std::uniform_int_distribution<s32> pick(0, count - 1);
-        std::swap(tracks[i], tracks[pick(math::g_RandomEngine)]);
+        s32 other = std::uniform_int_distribution<s32>(0, count - 1)(math::g_RandomEngine);
+        WinSoundTrack track = tracks[i];
+        tracks[i] = tracks[other];
+        tracks[other] = track;
     }
 }
 
@@ -563,20 +565,20 @@ void winSoundPlayModeChange(WinWork* wp) {
     KeepMusicBox(wp->soundPlayMode);
     std::vector<WinSoundTrack>& tracks = wp->soundTracks;
     switch (wp->soundPlayMode) {
-    case WIN_SOUND_PLAY_SHUFFLE:
-        ShuffleTracks(tracks);
-        break;
     case WIN_SOUND_PLAY_ORDER:
     case WIN_SOUND_PLAY_ALL:
         std::sort(tracks.begin(), tracks.end(),
                   [](const WinSoundTrack& a, const WinSoundTrack& b) { return a.index < b.index; });
         break;
+    case WIN_SOUND_PLAY_SHUFFLE:
+        ShuffleTracks(tracks);
+        break;
     }
     g_WinModel.m_LogGallery.setPartAnimFrame("Lct_Player", 3, static_cast<f32>(wp->soundPlayMode));
     // The tune playing is found again in the new order.
-    for (WinSoundTrack& track : tracks) {
-        if (track.index == playing) {
-            wp->soundTrack = &track;
+    for (size_t i = 0; i < tracks.size(); i++) {
+        if (playing == tracks[i].index) {
+            wp->soundTrack = &tracks[i];
             return;
         }
     }
@@ -631,11 +633,13 @@ void winSoundTrackChange(WinWork* wp, s32 step) {
     StopMusicBox(200.0f);
     s32 chapter = wp->soundChapter;
     wp->soundPaused = false;
+    u32 index = track->index;
     s32 offset = 1 - wp->soundLists[chapter].row;
-    u32 button = track->index + offset;
+    u32 button = offset + index;
+    Layer* unit = button >= SOUND_BUTTON_COUNT ? nullptr : &g_WinModel.m_SoundButtons[static_cast<s32>(button)];
     if (button < SOUND_BUTTON_COUNT) {
-        g_WinModel.m_SoundButtons[button].playAnim("Btn_Select_SoundGallery_Icon_Off", 1, false, false, false);
-        g_WinModel.m_SoundButtons[button].playAnim("Btn_Select_SoundGallery_Icon_Stop", 2, false, false, false);
+        unit->playAnim("Btn_Select_SoundGallery_Icon_Off", 1, false, false, false);
+        unit->playAnim("Btn_Select_SoundGallery_Icon_Stop", 2, false, false, false);
     }
     Layer& gallery = g_WinModel.m_LogGallery;
     track = wp->soundTrack;
@@ -655,16 +659,19 @@ void winSoundTrackChange(WinWork* wp, s32 step) {
     gallery.playPartAnim("Lct_Player", "Unit_Player_Record_Type", 6, false, false, false);
     gallery.setPartAnimFrame("Lct_Player", 6, static_cast<f32>(track->data.recordType));
     StopPartAnim(gallery, "Lct_Player", 6);
-    bool& heard = SoundOpenFlags(wp)[chapter * GALLERY_CHAPTER_SIZE + track->index];
+    index = track->index;
+    button = index + offset;
+    s32 tune = chapter * GALLERY_CHAPTER_SIZE + static_cast<s32>(index);
+    pouch::PouchData* pouch = pouch::g_PouchData;
+    bool& heard = wp->soundArranged ? pouch->gallerySoundNostalgicOpen[tune] : pouch->gallerySoundOpen[tune];
     if (!heard) {
         heard = true;
     }
-    button = track->index + offset;
+    unit = button >= SOUND_BUTTON_COUNT ? nullptr : &g_WinModel.m_SoundButtons[static_cast<s32>(button)];
     if (button < SOUND_BUTTON_COUNT) {
-        Layer& unit = g_WinModel.m_SoundButtons[button];
-        unit.playAnim("Btn_Select_SoundGallery_Icon_On", 1, false, false, false);
-        unit.playAnim("Btn_Select_SoundGallery_Icon_Loop", 2, false, false, false);
-        unit.playPartAnim("Lct_New", "Info_New_Off", 0, false, false, false);
+        unit->playAnim("Btn_Select_SoundGallery_Icon_On", 1, false, false, false);
+        unit->playAnim("Btn_Select_SoundGallery_Icon_Loop", 2, false, false, false);
+        unit->playPartAnim("Lct_New", "Info_New_Off", 0, false, false, false);
     }
     snd::se::Play("", "SE_SYS_Menu_SoundGallery_Record_In", snd::Fade(0.0f), 0.0f, 1.0f);
 }
@@ -796,7 +803,7 @@ void winSoundListOpen(WinWork* wp) {
             WinSoundTrack track;
             track.data = *sound;
             track.index = i;
-            tracks.push_back(track);
+            tracks.emplace_back(track);
         }
     }
     if (wp->soundPlayMode == WIN_SOUND_PLAY_SHUFFLE) {
@@ -937,12 +944,13 @@ void winSoundNewClear(WinWork* wp) {
     if (sound != nullptr && winSoundIsLocked(wp, sound)) {
         return;
     }
+    pouch::PouchData* pouch = pouch::g_PouchData;
+    bool arranged = wp->soundArranged;
     s32 idx = chapter * GALLERY_CHAPTER_SIZE + cursor;
-    bool& heard = wp->soundArranged ? pouch::g_PouchData->gallerySoundNostalgicOpen[idx]
-                                    : pouch::g_PouchData->gallerySoundOpen[idx];
+    bool& heard = arranged ? pouch->gallerySoundNostalgicOpen[idx] : pouch->gallerySoundOpen[idx];
     if (!heard) {
-        heard = true;
         u32 button = (cursor - row) + 1;
+        heard = true;
         if (button >= SOUND_BUTTON_COUNT) {
             return;
         }

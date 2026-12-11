@@ -432,9 +432,9 @@ NotificationNews::NotificationNews(Manager* manager) : Item(manager) {
     m_Node = g_SceneNodes->addNode("NotificationNews");
     m_Layer.setup("Info_GetKeyItem", m_Node, g_Wld->m_GfxObj->m_Scenes[0].m_SceneObj2d, false);
     m_IconFile = fs::g_Manager->open<fs::BntxFile>("contents:/ui/icon/icon.bntx", &fs::g_Memory);
-    m_Timer = 60;
-    m_CurPos = math::Vec3(1200.0f, -222.0f, 0.0f);
     m_TargetPos = math::Vec3(650.0f, -222.0f, 0.0f);
+    m_CurPos = math::Vec3(1200.0f, -222.0f, 0.0f);
+    m_Timer = 60;
     // The notices already open move up a row.
     isBusy();
     for (Manager::ItemList::iterator it = manager->m_Items.begin(); it != manager->m_Items.end(); ++it) {
@@ -461,15 +461,20 @@ void NotificationNews::setMessage(const char* label, const char* itemId, bool fl
     m_Flag = flag;
     if (itemId != nullptr) {
         const wld::fld::item::ItemData* item = wld::fld::item::GetData(itemId);
-        m_Values.values[0] =
-            (item != nullptr && item->labelName != nullptr) ? item->labelName : itemId;
+        if (item != nullptr && item->labelName != nullptr) {
+            m_Values.values[0] = item->labelName;
+        } else {
+            m_Values.values[0] = itemId;
+        }
     }
 }
 
 // 0x71006b1760
 NotificationNews::~NotificationNews() {
     m_Layer.finalize();
-    g_SceneNodes->removeNode(m_Node);
+    if (m_Node != nullptr) {
+        g_SceneNodes->removeNode(m_Node);
+    }
     m_IconFile->m_Manager->release(m_IconFile);
 }
 
@@ -637,7 +642,9 @@ s32 NotificationItem::isBusy() {
 // 0x71006b2d5c
 NotificationItem::~NotificationItem() {
     m_Layer.finalize();
-    g_SceneNodes->removeNode(m_Node);
+    if (m_Node != nullptr) {
+        g_SceneNodes->removeNode(m_Node);
+    }
     if (m_IconFile != nullptr) {
         m_IconFile->m_Manager->release(m_IconFile);
     }

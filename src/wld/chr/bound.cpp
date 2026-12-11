@@ -199,3 +199,7 @@ void Wind::update() {
 
 }  // namespace chr
 }  // namespace wld
+
+// FAKE: explicit instantiation: main keeps the wind tables' rehash out of line for operator[]
+// (0x7100421cb4) and the unit's initialiser (0x7100422560), neither matched yet (0x710042216c).
+template void std::unordered_map<std::string, wld::chr::WindTable>::__table::__rehash(size_t);

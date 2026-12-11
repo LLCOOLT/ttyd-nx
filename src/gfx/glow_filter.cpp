@@ -245,9 +245,9 @@ GlowFilter::~GlowFilter() {
     }
     m_LinearSampler.finalize();
     m_ParamBuffer.finalize();
-    for (s32 level = 0; level < 4; level++) {
-        for (s32 dir = 0; dir < 2; dir++) {
-            m_BlurBuffers[level][dir].finalize();
+    for (auto& sizes : m_BlurBuffers) {
+        for (UniformBuffer& buffer : sizes) {
+            buffer.finalize();
         }
     }
     m_Finalizer.finalize();

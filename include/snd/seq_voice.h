@@ -65,8 +65,8 @@ public:
     // FIXME: no base virtual of this name; likely the override of Voice::UpdateParam's slot.
     void IsPlayable(f32 frames);
     f32 GetDistance() const override;
-    void StopFrom(const Fade& fade, Actor* actor, bool force) override;
-    void Stop(const Fade& fade, bool force) override;
+    void StopFrom(Fade fade, Actor* actor, bool force) override;
+    void Stop(Fade fade, bool force) override;
     void KillFrom(Actor* actor) override;
     void Kill() override;
     void MuteFrom(f32 fade, Actor* actor) override;

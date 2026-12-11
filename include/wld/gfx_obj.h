@@ -105,11 +105,10 @@ public:
         CATEGORY_BTL = 1,
     };
 
-    // Inline in wld::Manager::initialize (0x550 bytes).
-    GfxObj() {
-        std::memset(reinterpret_cast<u8*>(this) + 8, 0, 0x479);
-        std::memset(&m_WasEventFogShown, 0, 0x10);
-    }
+    // Inlined in wld::Manager::initialize (0x550 bytes). Out of line here: an inline constructor
+    // makes every constructing unit emit a copy of the vtable, which then loses dso_local and
+    // the destructor reaches it through the GOT.
+    GfxObj();
     virtual ~GfxObj();  // 0x7100359358
 
     // Creates the cameras, scenes and render objects of the world and the shared colour buffers

@@ -2,31 +2,21 @@
 
 #include "gfx/use_combine_albedo_component.h"
 
+#include <string.h>
+
 #include "gfx/chara_env_obj.h"
 #include "gfx/combine_albedo_scene.h"
 #include "gfx/command_buffer.h"
 #include "gfx/manager.h"
 #include "gfx/model_obj.h"
 #include "gfx/models/default_obj.h"
+#include "gfx/texture.h"
+#include "nn/g3d/g3d_MaterialObj.h"
+#include "nn/g3d/g3d_ModelObj.h"
 
 namespace gfx {
 
 UseCombineAlbedoComponent::~UseCombineAlbedoComponent() {}
-
-// The core of the visible model of `scene` whose CombineAlbedoComponent is called `name`, or
-// null (inlined into calc and beginShape).
-static inline CombineAlbedoCore* FindCore(const CombineAlbedoScene* scene, const std::string& name) {
-    for (ModelObj* model : scene->m_Models) {
-        if (model->isHidden()) {
-            continue;
-        }
-        const CombineAlbedoComponent* component = FindComponent<CombineAlbedoComponent>(model);
-        if (component != nullptr && component->m_Name == name) {
-            return component->m_Core.get();
-        }
-    }
-    return nullptr;
-}
 
 // 0x7100a8440c
 void UseCombineAlbedoComponent::calc() {
@@ -34,16 +24,35 @@ void UseCombineAlbedoComponent::calc() {
         return;
     }
     CombineAlbedoScene* scene = g_Manager->m_Renderer->find<CombineAlbedoScene>("combineAlbedoScene");
-    if (scene == nullptr) {
-        return;
-    }
     for (Shape& shape : m_Shapes) {
-        CombineAlbedoCore* core = FindCore(scene, shape.m_Name);
-        if (core == nullptr || !(core->m_IsDrawn || core->m_IsDrawnShading)) {
+        if (scene == nullptr) {
+            return;
+        }
+        const CombineAlbedoComponent* component = scene->findComponent(std::string_view(shape.m_Name));
+        if (component == nullptr || component->m_Model->isHidden()) {
             continue;
         }
-        // TODO: the rest of 0x7100a8440c (720 bytes): the core's draw requests are taken from the
-        // shape's second name.
+        CombineAlbedoCore* core = component->m_Core.get();
+        u32 drawn = core->m_IsDrawn;
+        u32 shading = core->m_IsDrawnShading;
+        // FAKE: empty asm (docs/FAKES.md), as in beginShape: the or reads (drawn, shading).
+        FAKE_VALUE(shading);
+        FAKE_VALUE(drawn);
+        if (!(drawn | shading)) {
+            continue;
+        }
+        // The material's "_a0" samplers show the core's target.
+        nn::g3d::TextureRef ref;
+        ref.descriptorSlot = core->m_Target.m_TextureSlot;
+        ref.pTextureView = core->m_Target.m_Texture->m_Views.get();
+        nn::g3d::ModelObj* g3dModel = static_cast<nn::g3d::ModelObj*>(m_Model->getG3dModel());
+        nn::g3d::MaterialObj* material = g3dModel->GetMaterial(shape.m_ShapeIndex);
+        s32 count = material->GetResource()->GetSamplerCount();
+        for (s32 i = 0; i < count; i++) {
+            if (strcmp(material->GetResource()->GetSamplerName(i), "_a0") == 0) {
+                material->SetTexture(i, ref);
+            }
+        }
     }
 }
 
@@ -87,8 +96,8 @@ void UseCombineAlbedoComponent::beginShape(CommandBuffer& buffer, u64 shaderType
             // FAKE: empty asm (docs/FAKES.md): Reassociate puts the later of two equal-rank operands
             // first, so the or would read (shading, drawn) whichever flag is loaded first; the asm
             // results take the loads' places and drawn's comes later.
-            asm("" : "+r"(shading));
-            asm("" : "+r"(drawn));
+            FAKE_VALUE(shading);
+            FAKE_VALUE(drawn);
             if (!(drawn | shading)) {
                 return;
             }

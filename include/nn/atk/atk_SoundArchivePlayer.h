@@ -11,6 +11,7 @@
 
 #include "nn/atk/atk_EffectBase.h"
 #include "nn/atk/atk_SoundHandle.h"
+#include "nn/audio/audio_Compressor.h"
 #include "nn/os/os_Mutex.h"
 #include "nn/util/util_IntrusiveList.h"
 
@@ -99,6 +100,8 @@ class FsSoundArchive : public SoundArchive {
 public:
     // Its constructor (0x710017d614).
     FsSoundArchive();
+    // Out of line in the library (0x710017d668).
+    ~FsSoundArchive() override;
     bool Open(const char* path);
     void Close();
     bool LoadHeader(void* buffer, size_t size);
@@ -154,6 +157,8 @@ class SoundArchivePlayer {
 public:
     // Its constructor (0x71001805ac).
     SoundArchivePlayer();
+    // Out of line in the library (0x710018062c).
+    ~SoundArchivePlayer();
     struct InitializeParam {
         const SoundArchive* soundArchive = nullptr;
         const void* soundDataManager = nullptr;
@@ -240,6 +245,8 @@ class SoundDataManager : public SoundDataManagerBase, public SoundArchiveLoader 
 public:
     // Its constructor (0x7100181e2c).
     SoundDataManager();
+    // Out of line in the library (0x7100181e84).
+    ~SoundDataManager();
     size_t GetRequiredMemSize(const SoundArchive* archive) const;
     bool Initialize(const SoundArchive* archive, void* buffer, size_t size);
     void Finalize();
@@ -280,9 +287,35 @@ public:
     uint8_t pad_50[0x60 - 0x50];
 };
 
+// What a sub mix mixes into: another sub mix or the final mix (the back end's AudioSystem keeps
+// the final mix 0x558 bytes in).
+class OutputReceiver {
+public:
+    virtual int GetReceiverType() const;
+    virtual int GetChannelCount() const;
+    virtual int GetBusCount() const;
+};
+
+// The receivers that mix (RTTI: the base of SubMix and FinalMix; vtable 0x7100eb6bc8). Neither
+// has a virtual destructor: the back end's AudioSystem destroys its mixes inline (0x71003c0438).
+// Effects are added to the renderer mix of either kind (GetReceiverType: 0 a sub mix, 1 the final
+// mix; EffectCompressor::AddEffect).
+class OutputMixer : public OutputReceiver {
+public:
+    nn::os::Mutex m_Mutex;  // 0x08
+};
+
+// The final mix (RTTI; 0x58 bytes in the back end's AudioSystem).
+class FinalMix : public OutputMixer {
+public:
+    uint8_t pad_28[0x48 - 0x28];
+    nn::audio::FinalMixType m_FinalMixType;  // 0x48
+};
+static_assert(sizeof(FinalMix) == 0x58, "FinalMix size");
+
 // A sub mix: effects on one of its buses (0x71001b5f7c, 0x71001b5f80), off it (0x71001b5f84,
 // 0x71001b5f88) and all off, true once done (0x71001b5f8c).
-class SubMix {
+class SubMix : public OutputMixer {
 public:
     bool AppendEffect(EffectBase* effect, int bus, void* buffer, size_t size);
     bool AppendEffect(EffectAux* effect, int bus, void* buffer, size_t size);
@@ -291,9 +324,9 @@ public:
     bool ClearEffect(int bus);
 
     // OutputReceiver's interface: the receiver's kind, its channels and its buses (slots 0-2).
-    virtual int GetReceiverType() const;
-    virtual int GetChannelCount() const;
-    virtual int GetBusCount() const;
+    int GetReceiverType() const override;
+    int GetChannelCount() const override;
+    int GetBusCount() const override;
 
     // Its constructor (0x71001b498c); the memory a mix of `srcBusCount` buses of
     // `srcChannelCount` channels into a receiver needs (0x71001b4a04) and setting it up in it
@@ -305,23 +338,22 @@ public:
                                         int dstChannelCount);
     bool Initialize(int srcBusCount, int srcChannelCount, int dstBusCount, int dstChannelCount,
                     void* buffer, size_t size);
-    void SetDestination(class OutputReceiver* receiver);
+    void SetDestination(OutputReceiver* receiver);
     void SetBusVolume(int bus, float volume);
     void SetSend(int srcBus, int dstBus, float send);
     bool IsFinalizable() const;
     void Finalize();
 
-    uint8_t pad_08[0x100 - 0x08];
+    uint8_t pad_28[0x58 - 0x28];
+    nn::audio::SubMixType m_SubMixType;  // 0x58
+    uint8_t pad_60[0xb8 - 0x60];
+    // Two locks (what each guards is not mapped; the AudioSystem destructor finalises 0xd8 first).
+    nn::os::Mutex m_Mutex_b8;  // 0xb8
+    nn::os::Mutex m_Mutex_d8;  // 0xd8
+    uint8_t pad_f8[0x100 - 0xf8];
 };
+static_assert(sizeof(SubMix) == 0x100, "SubMix size");
 
-// What a sub mix mixes into: another sub mix or the final mix (the back end's AudioSystem keeps
-// the final mix 0x558 bytes in).
-class OutputReceiver {
-public:
-    virtual int GetReceiverType() const;
-    virtual int GetChannelCount() const;
-    virtual int GetBusCount() const;
-};
 
 // A frame's profile of the sound system (0xfa8 bytes), and the reader that keeps the last 32
 // (0x1f518 bytes; its constructor is 0x71001b62bc).

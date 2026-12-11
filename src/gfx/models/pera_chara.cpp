@@ -87,14 +87,7 @@ void PeraChara::calc() {
                 value = 0.5f;
             }
             f32* whiteBack = static_cast<f32*>(material->EditShaderParam(m_ParamIndices[i][PARAM_WHITE_BACK]));
-            f32 whiteBackValue = 0.0f;
-            if (m_ShowsWhiteBack) {
-                whiteBackValue = 1.0f;
-            }
-            if (m_UsesWhiteBackValue) {
-                whiteBackValue = -value;
-            }
-            *whiteBack = whiteBackValue;
+            *whiteBack = m_UsesWhiteBackValue ? -value : (m_ShowsWhiteBack ? 1.0f : 0.0f);
         }
     }
 
@@ -124,6 +117,8 @@ void PeraChara::calc() {
 
     // Every shape's effect parameters are the model's position.
     float32x4_t position = m_Srt->m_WorldMatrix._m.val[3];
+    // FAKE (docs/FAKES.md): keeps main's ldr q + lane moves.
+    FAKE_KEEP_VECTOR(position);
     for (s32 i = 0; i < m_G3dModel.GetShapeCount(); i++) {
         setShapeEffectParams(i, vgetq_lane_f32(position, 0), vgetq_lane_f32(position, 1), vgetq_lane_f32(position, 2));
     }

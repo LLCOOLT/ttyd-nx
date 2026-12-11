@@ -193,14 +193,15 @@ Silhouette::Silhouette(Manager& manager, CollectType collectType, SpecialMaskFla
     m_FillShader = std::make_shared<Shader>("filter", "fill_color");
     m_FillShader->selectProgram();
 
-    m_Uniform.initialize(m_Manager->m_BufferMemory, 0x10);
+    GpuMemory* bufferMemory = m_Manager->m_BufferMemory;
+    m_Uniform.initialize(bufferMemory, 0x10);
     m_Uniform.clear<Constants>();
     m_Color[0] = 45;
     m_Color[1] = 30;
-    m_Color[2] = 20;
-    m_Alpha = 0.75f;
     m_ThresholdBegin = 0.0f;
     m_ThresholdEnd = 0.01f;
+    m_Color[2] = 20;
+    m_Alpha = 0.75f;
     m_FadeRate = 0.2f;
 
     util::InitializeBlendState(&m_Blend2, 0, 1, 0xf, false);
@@ -281,17 +282,19 @@ Silhouette::Silhouette(Manager& manager, CollectType collectType, SpecialMaskFla
         }
     });
 
-    m_FillUniform.initialize(m_Manager->m_BufferMemory, 4);
+    m_FillUniform.initialize(bufferMemory, 4, nn::gfx::GpuAccess_Write);
     m_FillUniform.zero();
-    m_FillUniform.m_Current ^= 1;
     {
         // 0x710036a4e8
-        // Built but not used by the sampler below.
+        // The sampler's description: the default with point filtering.
         std::function<void(nn::gfx::SamplerInfo&)> samplerSetup = [](nn::gfx::SamplerInfo& info) {
             info.SetFilterMode(nn::gfx::FilterMode_MinPoint_MagPoint_MipPoint);
         };
         nn::gfx::SamplerInfo info = {};
         info.SetDefault();
+        if (samplerSetup) {
+            samplerSetup(info);
+        }
         m_Sampler.Initialize(&g_Manager->m_Device, info);
         m_SamplerSlot = g_Manager->registerSampler(&m_Sampler);
     }

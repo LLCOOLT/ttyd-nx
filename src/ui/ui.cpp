@@ -4,6 +4,9 @@
 
 #include "ui/ui.h"
 
+#include "ui/layer.h"
+
+#include "gfx/anim/anim_set.h"
 #include "gfx/models/default_obj.h"
 #include "gfx/shapes/text_pane.h"
 #include "mem/manager.h"
@@ -16,6 +19,10 @@
 namespace ui {
 
 namespace {
+
+// A callback of this file nothing sets or calls (0x710251c760): the file's static initialiser
+// only clears it and registers its destructor.
+std::function<void()> s_Callback;
 
 const s32 DEFAULT_FONT_SIZE = 0x80;
 const s32 DATA_DEFAULT_FONT_SIZE = 0x20;
@@ -103,6 +110,9 @@ __attribute__((noinline)) void UI::createTextPane(s32 fontSize) {
     gfx::shapes::TextPane* pane = new (mem::g_Manager->Alloc(sizeof(gfx::shapes::TextPane), 0x10, 0))
         gfx::shapes::TextPane(shape, owner, this, fontSize);
     shape->m_Drawers.push_back(*pane);
+    // FAKE: empty barrier (docs/FAKES.md): keeps the shape in x22 and the font size in x21 as
+    // main allocates them.
+    FAKE_VALUE_VOLATILE(shape);
     m_TextPane.set(pane);
 }
 
@@ -198,6 +208,15 @@ void SceneNodes::removeNode(SceneNode* node) {
         prev->m_Next = node->m_Next;
     }
     delete node;
+}
+
+// ui::Layer::playPartAnim's `sync` step (declared in src/ui/layer.cpp). No copy in main: it is
+// inlined at link time into playPartAnim, its only caller.
+void SetPartAnimToEnd(BindModel* model, s32 channel) {
+    gfx::ModelAnim* anim = model->m_Obj->m_AnimSet->m_Anims[channel].get();
+    if (anim != nullptr && anim->m_FrameCtrl != nullptr) {
+        anim->setFrame(static_cast<s32>(anim->m_FrameCtrl->m_EndFrame));
+    }
 }
 
 }  // namespace ui

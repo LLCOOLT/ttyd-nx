@@ -118,8 +118,8 @@ void Setup() {
     s_GogoS = gogo;
     g_GogoS = gogo;
     s_SetupThreadStack = mem::g_Manager->Alloc(0x10000, 0x1000, 0);
-    nn::os::CreateThread(&s_SetupThread, SetupThread, nullptr, s_SetupThreadStack, 0x10000, 0x10,
-                         nn::os::GetCurrentCoreNumber());
+    s32 core = nn::os::GetCurrentCoreNumber();
+    nn::os::CreateThread(&s_SetupThread, SetupThread, nullptr, s_SetupThreadStack, 0x10000, 0x10, core);
     nn::os::SetThreadName(&s_SetupThread, "sndSetup");
     nn::os::StartThread(&s_SetupThread);
     wld::fld::g_BattleEntryPending = false;
@@ -468,24 +468,32 @@ const void* ProxySnd::GetActionSetDataList() {
 
 // 0x71003bfaec
 const void* ProxySnd::GetVoiceDataList(const void* data, const void* end, const char* category) {
+    const void* list = nullptr;
     for (size_t i = 0; i < s_VoiceElfs.size(); i++) {
         if (strcmp(s_VoiceElfs[i].m_Category, category) == 0) {
-            return s_VoiceElfs[i].m_File.DynamicCast<target::ElfFile>()->FindFunction(
+            list = s_VoiceElfs[i].m_File.DynamicCast<target::ElfFile>()->FindFunction(
                 "snd::data::s_voiceDataList");
+            break;
         }
     }
-    return nullptr;
+    // FAKE: empty asm barrier (docs/FAKES.md): main does not tail-call FindFunction.
+    FAKE_BARRIER();
+    return list;
 }
 
 // 0x71003bfb7c
 const void* ProxySnd::GetSeqVoiceDataList(const void* data, const void* end, const char* category) {
+    const void* list = nullptr;
     for (size_t i = 0; i < s_VoiceElfs.size(); i++) {
         if (strcmp(s_VoiceElfs[i].m_Category, category) == 0) {
-            return s_VoiceElfs[i].m_File.DynamicCast<target::ElfFile>()->FindFunction(
+            list = s_VoiceElfs[i].m_File.DynamicCast<target::ElfFile>()->FindFunction(
                 "snd::data::s_seqVoiceDataList");
+            break;
         }
     }
-    return nullptr;
+    // FAKE: empty asm barrier (docs/FAKES.md): main does not tail-call FindFunction.
+    FAKE_BARRIER();
+    return list;
 }
 
 // 0x71003c03a4

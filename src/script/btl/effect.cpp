@@ -453,9 +453,8 @@ static void FallPosition(const effect::EffectHandle& handle, f32 ex, f32 ey, f32
             effect->m_MoveDirection = -1;
         }
         f32 frame = effect->m_MoveFrame;
-        if (frame != 0.0f) {
-            effect->m_MoveSpeed = distance / frame;
-        } else {
+        // The speed arm comes last (main's block order): `!(frame != 0)`, not `frame == 0`.
+        if (!(frame != 0.0f)) {
             if (effect->m_MoveSpeed == 0.0f) {
                 effect->m_MoveSpeed = 1.0f;
             }
@@ -465,6 +464,8 @@ static void FallPosition(const effect::EffectHandle& handle, f32 ex, f32 ey, f32
                 frame = 1.0f;
                 effect->m_MoveFrame = 1.0f;
             }
+        } else {
+            effect->m_MoveSpeed = distance / frame;
         }
         effect->m_JumpSpeed = 0.0f;
         effect->m_FallAccel = (dy / frame) / (frame * -0.5f);
@@ -648,8 +649,8 @@ static void DivePosition(const effect::EffectHandle& handle, f32 ex, f32 ey, f32
                 f32 wave = nn::util::SinEst(phase);
                 f32 lx = target.get_x() - start.get_x();
                 f32 ly = target.get_y() - start.get_y();
-                f32 angle = wld::Atan2(std::fabs(ly) < 0.0001f ? 0.0001f : ly,
-                                       std::fabs(lx) < 0.0001f ? 0.0001f : lx) * 360.0f / 6.2831855f;
+                f32 angle = wld::Atan2(std::fabs(ly) < 0.0001 ? 0.0001f : ly,
+                                       std::fabs(lx) < 0.0001 ? 0.0001f : lx) * 360.0f / 6.2831855f;
                 if (lx <= 0.0f && (lx < 0.0f || ly < 0.0f)) {
                     angle += 180.0f;
                 }

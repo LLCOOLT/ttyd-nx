@@ -136,7 +136,7 @@ void OffScreenShadowObj::draw(CommandBuffer& buffer) {
                                       m_BlurBuffers[m_BufferIndex]->m_Colors[0]->getImageSlot(0));
             // One work group per 32 columns of the blur image.
             s32 groups = (m_BlurImagesA[m_BufferIndex]->m_Width + 31) / 32;
-            m_GaussianFilter->m_Passes[0].m_Shaders[5]->load(buffer.current());
+            m_GaussianFilter->m_Phase0.m_Shaders[5]->load(buffer.current());
             buffer.current().SetImage(0, nn::gfx::ShaderStage_Compute,
                                       m_BlurImagesA[m_BufferIndex]->m_Colors[0]->getImageSlot(0));
             m_GaussianFilter->m_ParamBuffer.getGpuAddress(&address);
@@ -147,7 +147,7 @@ void OffScreenShadowObj::draw(CommandBuffer& buffer) {
             nvnCommandBufferBarrier(buffer.currentNvn(),
                                     NVN_BARRIER_ORDER_FRAGMENTS_BIT | NVN_BARRIER_INVALIDATE_TEXTURE_BIT);
 
-            m_GaussianFilter->m_Passes[1].m_Shaders[5]->load(buffer.current());
+            m_GaussianFilter->m_Phase1.m_Shaders[5]->load(buffer.current());
             buffer.current().SetImage(0, nn::gfx::ShaderStage_Compute,
                                       m_BlurImagesB[m_BufferIndex]->m_Colors[0]->getImageSlot(0));
             buffer.current().SetTextureAndSampler(1, nn::gfx::ShaderStage_Compute, imageA, imageSampler);

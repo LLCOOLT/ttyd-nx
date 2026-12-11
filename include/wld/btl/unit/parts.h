@@ -47,6 +47,9 @@ struct UnitWork {
     } m_Value;
 
     UnitWork() : m_Type(UNITWORK_INT) { m_Value.i = 0; }
+    // User-provided: main returns a UnitWork through x8 (CommandWork::chooseConfuseAct), so it is
+    // not trivially copyable.
+    UnitWork(const UnitWork& other) : m_Type(other.m_Type) { m_Value.i = other.m_Value.i; }
     // The values of the units' data tables (wld/btl/unit/<kind>/<name>.cpp): an event function's
     // name, a number.
     UnitWork(const char* str) {

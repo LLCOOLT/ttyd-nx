@@ -82,7 +82,7 @@ void Walk::update(Party* party) {
                 margin = 0.0f;
                 // FAKE: keeps main's branch over the two constants (a select otherwise: fcsel); no code
                 // (docs/FAKES.md).
-                asm("" : "+w"(margin));
+                FAKE_VALUE_FP(margin);
             } else {
                 margin = 1.5f;
             }

@@ -107,6 +107,13 @@ extern template class util::FastAllocLite<wld::btl::mobj::Mobj, 0>;
 extern template class util::FastAllocLite<wld::btl::unit::Model, 0>;
 extern template class util::FastAllocLite<wld::btl::effect::Effect, 0>;
 
+namespace ui {
+namespace hud {
+// Keeps the status bar's flags in `keep` and sets `set` (defined in ui/hud_4.cpp; inlined at the link).
+void StatusChangeFlags(u16 keep, u16 set);
+}  // namespace hud
+}  // namespace ui
+
 namespace msg {
 namespace pm2 {
 extern std::vector<s32> g_MessageIndices;
@@ -1667,7 +1674,8 @@ __attribute__((noinline)) static bool HasFunction(as::ScriptHandle script, const
 // 0x7100442520
 static void RunFirstFunction(chr::ScriptFunc* func, const char* name, const char* altName,
                              const char* fallback, const as::ScriptHandle& script) {
-    as::ScriptHandle module(script.get());
+    // FAKE: Retake keeps main's one not-found block (docs/FAKES.md).
+    as::ScriptHandle module = as::Retake(script);
     const char* chosen = name;
     if (!HasFunction(as::ScriptHandle(module.get()), name)) {
         chosen = HasFunction(as::ScriptHandle(module.get()), altName) ? altName : fallback;
@@ -3093,7 +3101,7 @@ u8 BattleWork::checkMajinai() {
         s32 defRate = static_cast<s32>(FindBtlParamValue("MJEFF_DEFENCE_UP_RATE_EVENT"));
         s32 expRate = static_cast<s32>(FindBtlParamValue("MJEFF_EXP_UP_RATE_EVENT"));
         s32 sum = powerRate + defRate;
-        s32 total = sum + (pouch->level < 99 ? expRate : 0);
+        s32 total = sum + (pouch::g_PouchData->level < 99 ? expRate : 0);
         s32 r = (total != 0) ? std::uniform_int_distribution<s32>(0, std::abs(total) - 1)(math::g_RandomEngine) : 0;
         if (r < powerRate) {
             ret = 1;
@@ -3109,7 +3117,7 @@ u8 BattleWork::checkMajinai() {
         s32 coinRate = static_cast<s32>(FindBtlParamValue("MJEFF_COIN_UP_RATE_NORMAL"));
         s32 sum1 = defRate + powerRate;
         s32 sum2 = sum1 + coinRate;
-        s32 total = sum2 + (pouch->level < 99 ? expRate : 0);
+        s32 total = sum2 + (pouch::g_PouchData->level < 99 ? expRate : 0);
         s32 r = (total != 0) ? std::uniform_int_distribution<s32>(0, std::abs(total) - 1)(math::g_RandomEngine) : 0;
         if (r < powerRate) {
             ret = 1;
@@ -3415,14 +3423,12 @@ __attribute__((noinline)) bool BattleWork::updateStatusWindow() {
         if (opened != 0 || pouch::g_PouchData->side != pouch::SIDE_MARIO) {
             return true;
         }
-        ::ui::hud::g_StatusWork.flags =
-            (flags & 0xfdf0) | (::ui::hud::STATUS_OPENING | ::ui::hud::STATUS_OPEN_PENDING);
+        ::ui::hud::StatusChangeFlags(0xfdf0, ::ui::hud::STATUS_OPENING | ::ui::hud::STATUS_OPEN_PENDING);
     } else {
         if (opened == 0 || pouch::g_PouchData->side != pouch::SIDE_MARIO) {
             return false;
         }
-        ::ui::hud::g_StatusWork.flags =
-            (flags & 0xfff0) | (::ui::hud::STATUS_CLOSING | ::ui::hud::STATUS_CLOSE_PENDING);
+        ::ui::hud::StatusChangeFlags(0xfff0, ::ui::hud::STATUS_CLOSING | ::ui::hud::STATUS_CLOSE_PENDING);
     }
     return show;
 }

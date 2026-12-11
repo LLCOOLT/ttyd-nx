@@ -261,33 +261,37 @@ public:
 
     u8 pad_224[0x228 - 0x224];
     // Emptied by Reset (provisional name).
-    std::string m_DisposName;  // 0x228
+    std::string m_DisposName = "";  // 0x228
     // The battle music player (the object snd::g_Battle points to).
-    Battle* m_Battle;  // 0x240
+    Battle* m_Battle = nullptr;  // 0x240
     // The game's other two sound objects (snd::g_Gobj and snd::g_GogoSWork point to them too).
-    Gobj* m_Gobj;  // 0x248
-    GogoSWork* m_Work;  // 0x250
+    Gobj* m_Gobj = nullptr;  // 0x248
+    GogoSWork* m_Work = nullptr;  // 0x250
     // The course is "win" or "mri" (Update).
-    bool m_IsWinCourse;  // 0x258
+    bool m_IsWinCourse = false;  // 0x258
     u8 pad_259[0x25c - 0x259];
     Silent m_SilentTalkField;  // 0x25c
-    u8 pad_284[0x286 - 0x284];
+    u8 m_Unk284[2];  // zeroed by the constructor
     // Talking leaves the music alone.
     bool m_SilentTalkDisableBGM;  // 0x286
     u8 pad_287[0x288 - 0x287];
     Silent m_SilentTalkBattle;  // 0x288
-    u8 pad_2b0[0x2b4 - 0x2b0];
+    u8 m_Unk2b0[3];  // zeroed by the constructor
+    u8 pad_2b3;
     Silent m_SilentCinema;  // 0x2b4
     // SilentCinemaIn does nothing.
     bool m_DisableSilentCinemaIn;  // 0x2dc
     // SilentCinemaOut does nothing.
     bool m_DisableSilentCinemaOut;  // 0x2dd
-    u8 pad_2de[0x2e0 - 0x2de];
+    u8 m_Unk2de;  // zeroed by the constructor
+    u8 pad_2df;
     Silent m_SilentHouse;  // 0x2e0
-    u8 pad_308[0x30c - 0x308];
+    u8 m_Unk308[3];  // zeroed by the constructor
+    u8 pad_30b;
     // The pause menu's and the world pause's lowering of the music (only m_BGM is used).
     Silent m_SilentPause;  // 0x30c
-    u8 pad_334[0x338 - 0x334];
+    u8 m_Unk334[3];  // zeroed by the constructor
+    u8 pad_337;
     // The music's volume UpdateEnv last gave the voices: the lowest of the silences.
     f32 m_BGMVolume;  // 0x338
     Mono m_Mono;     // 0x33c: "mono"

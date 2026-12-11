@@ -114,8 +114,9 @@ void SsaoObj::draw(CommandBuffer& buffer) {
 // 0x7100380778
 void SsaoObj::drawEx(CommandBuffer& buffer, bool afterReflection) {
     if (!afterReflection) {
+        s32 index = buffer.m_Current;
         nn::gfx::ColorTargetView* clearTarget = m_Occlusion.m_Texture->m_Targets.get();
-        buffer.current().ClearColor(clearTarget, 1.0f, 1.0f, 1.0f, 1.0f, nullptr);
+        buffer.m_Buffers[index].ClearColor(clearTarget, 1.0f, 1.0f, 1.0f, 1.0f, nullptr);
         m_IsOcclusionCleared = false;
     }
     if (!m_IsHidden && !(m_AppliesOnlyToAR && !afterReflection) && m_Intensity > 0.001f) {

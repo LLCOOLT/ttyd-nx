@@ -139,16 +139,6 @@ static inline unit::UNITPARTS* GetTargetParts(unit::BTLUNIT* unit, s32 id) {
     return parts;
 }
 
-// Ends a damage check: the script goes on while it runs, and is stopped when it does not (or
-// when `stop` is set).
-static inline void EndDamageCheck(as::Context* context, bool stop) {
-    if (!stop && context->m_State == as::Context::STATE_RUNNING) {
-        as::Context::current()->done();
-        return;
-    }
-    as::g_Manager->stopContext(as::ContextHandle(context), true);
-}
-
 // The target flags of the two sides: a confused unit's weapon aims at the other one.
 static const u32 WEAPON_TARGET_SIDE_MASK = 0x300;
 static const u32 WEAPON_TARGET_SIDE_OWN = 0x100;
@@ -207,11 +197,31 @@ static void Aftereffect(const as::string& weapon) {
 // the script is stopped when it would not.
 static s32 PreCheckDamage(s32 id, s32 t_unit, s32 t_parts, const as::string& weapon, s32 mode) {
     as::Context* context = as::Context::current();
-    unit::BTLUNIT* attacker = g_BattleWork->getUnit(BattleTransID(context, id));
-    unit::BTLUNIT* target = g_BattleWork->m_Units[BattleTransID(context, t_unit)];
+    s32 attackerId = BattleTransID(context, id);
+    unit::BTLUNIT* attacker = g_BattleWork->getUnit(attackerId);
+    s32 targetId = BattleTransID(context, t_unit);
+    unit::BTLUNIT* target = g_BattleWork->m_Units[static_cast<u32>(targetId)];
     unit::UNITPARTS* parts = GetTargetParts(target, t_parts);
-    s32 result = BattlePreCheckDamage(attacker, target, parts, FindWeapon(weapon), mode);
-    EndDamageCheck(context, result < 0);
+    // FindWeapon written out, as in CheckDamage.
+    data::WEAPON* found = nullptr;
+    const char* name = weapon.c_str();
+    if (name != nullptr && data::g_WeaponTable.m_Sorted != nullptr) {
+        u32 hash = snd::fnd::CalcCrc32(name, 0);
+        snd::fnd::StringFind<data::WEAPON>::SearchData** it = snd::fnd::StringFind<data::WEAPON>::Search(data::g_WeaponTable.m_Sorted, data::g_WeaponTable.m_Count, hash, name, 0);
+        if (it != nullptr) found = (*it)->m_Data;
+    }
+    s32 result = BattlePreCheckDamage(attacker, target, parts, found, mode);
+    if (result < 0) {
+        as::ContextHandle handle(context);
+        as::g_Manager->stopContext(handle, true);
+        return result;
+    }
+    if (context->m_State == as::Context::STATE_RUNNING) {
+        as::Context::current()->done();
+        return result;
+    }
+    as::ContextHandle handle(context);
+    as::g_Manager->stopContext(handle, true);
     return result;
 }
 // 0x710074b880

@@ -230,5 +230,9 @@ void Config::remove() {
     ResetConfig(pouch::g_PouchData);
 }
 
+void Config::requestLoad(const char* path) {
+    g_Manager->m_Storage->post(std::bind(&Config::load, this, path), false);
+}
+
 }  // namespace data
 }  // namespace save

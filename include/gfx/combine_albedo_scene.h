@@ -46,8 +46,8 @@ public:
         s32 m_Height;        // 0x0c
         math::Vec2 m_Size;   // 0x10: the camera's volume
         math::Vec2 m_Center; // 0x18
-        s32 m_Category;      // 0x20
-        s32 m_Flags;         // 0x24
+        f32 m_Category;      // 0x20: copied as a float in main (CombineAlbedoComponent::setup)
+        f32 m_Flags;         // 0x24
         s32 m_MipCount;      // 0x28: the texture's mip count (_makeMipmap fills mips 1-3)
         bool m_FitBounds;    // 0x2c
         bool m_Flip;         // 0x2d: the camera looks from behind
@@ -98,8 +98,8 @@ public:
     math::Mtx44 m_VolumeMtx;          // 0x50
     bool m_Behind = false;            // 0x90: the camera looks at the model's back
     u8 pad_91[0x94 - 0x91];
-    s32 m_Category = 0;               // 0x94
-    s32 m_Flags = 0;                  // 0x98
+    f32 m_Category = 0.0f;            // 0x94
+    f32 m_Flags = 0.0f;               // 0x98
     bool m_FitBounds = false;         // 0x9c
     bool m_Mirror = false;            // 0x9d
     u8 pad_9e[0xa0 - 0x9e];
@@ -174,6 +174,9 @@ public:
     __attribute__((noinline)) bool _drawCore(CommandBuffer& buffer, int taskIndex, bool first) const;
     // Makes the mips of the component's combined albedo with m_MipmapShader (0x7100a82734).
     void _makeMipmap(CommandBuffer& buffer, const CombineAlbedoComponent* component) const;
+    // The component called `name` of the first visible model that has one, or null (inlined into
+    // UseCombineAlbedoComponent::calc at the link).
+    const CombineAlbedoComponent* findComponent(std::string_view name) const;
 
     SceneObj* m_Scene = nullptr;                // 0x700: whose models are drawn
     nn::gfx::RasterizerState m_Rasterizer;      // 0x708

@@ -438,28 +438,7 @@ static void SetFilterNoDepthTestWhenMask(bool enable) {
 // BeginFilter natives; the same reset as EventFilter::onEvent's event 1, without the hiding).
 static inline void ResetEventFilter(wld::GfxObj* gfx) {
     gfx->m_EventFilter->setHiddenByScript(false);
-    gfx::EventFilter* filter = gfx->m_EventFilter;
-    for (gfx::EventFilter::Layer& layer : filter->m_Layers) {
-        layer.m_Brightness = 0.0f;
-        layer.m_Color = nn::util::Vector3f::ConstantZero;
-        layer.m_Alpha = 0.0f;
-        layer.m_FillStrength = 0.0f;
-        layer.m_FillType = gfx::EventFilter::FILL_NONE;
-        layer.m_FillTypeChanged = false;
-    }
-    filter->m_MaskMode = 0;
-    filter->m_PassMode = 0;
-    filter->m_DrawStage = 0;
-    filter->m_DarkFrameCount = -1;
-    filter->m_LayerCount = 1;
-    filter->m_SpecialDarkAlpha = 1.0f;
-    filter->m_UsesSpecialDarkFrame = false;
-    filter->m_SpecialDarkColor = nn::util::Vector3f::ConstantZero;
-    for (gfx::EventFilter::DarkFrame& frame : filter->m_DarkFrames) {
-        frame.m_Position = {0.0f, 0.0f, 0.0f};
-        frame.m_Radius = -1.0f;
-    }
-    filter->m_NoDepthTestWhenMask = false;
+    gfx->m_EventFilter->reset();
 }
 
 // 0x71005de9d0

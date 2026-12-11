@@ -18,7 +18,7 @@
 
 extern _ZNSt3__121__murmur2_or_cityhashImLm64EEclEPKvm
 extern _ZNSt3__124uniform_int_distributionIiEclINS_23mersenne_twister_engineIjLm32ELm624ELm397ELm31ELj2567483615ELm11ELj4294967295ELm7ELj2636928640ELm15ELj4022730752ELm18ELj1812433253EEEEEiRT_RKNS1_10param_typeE
-# wld::Manager's managers: defined by its initialisation (0x71002f179c), not written yet.
+# wld::Manager's managers: defined by its initialisation (0x71002f19ac), not written yet.
 direct _ZN9collision3hit17g_ShapeObjManagerE
 direct _ZN3wld8g_GfxObjE
 direct _ZN3wld3fld10g_InstanceE
@@ -1898,8 +1898,6 @@ direct _ZN8gor_Irai7g_Wrk00E
 direct _ZN8gor_Irai7g_Wrk11E
 direct _ZN6tou_0210g_EndCountE
 direct _ZN6dou_1010g_EntryMgrE
-direct _ZN6rsh_058g_MoamoaE
-direct _ZN6rsh_068g_MoamoaE
 direct _ZN6eki_008g_MoamoaE
 direct _ZN6eki_0012s_KindAnimesE
 direct _ZN6bom_015g_BomE
@@ -1939,7 +1937,7 @@ extern _ZTSN3gfx5ShapeE
 # src/as/context.cpp: set by the manager's constructor and destructor; its readers are not decompiled yet.
 extern _ZN2as15g_ManagerExistsE
 # The player's states: their vtables are referenced only by the state manager's constructor
-# (0x710053b324), which is not decompiled, so nothing keeps the deleting destructors.
+# (0x710053b554), which is not decompiled, so nothing keeps the deleting destructors.
 extern _ZN3wld3fld6player5state6DamageD0Ev
 extern _ZN3wld3fld6player5state4FallD0Ev
 extern _ZN3wld3fld6player5state4IdleD0Ev
@@ -2031,9 +2029,9 @@ direct _ZN3wld3fld6player13g_ActionParamE
 # as::Variable: main reaches its vtable through the GOT, also in the unit that defines it.
 extern _ZTVN2as8VariableE
 # The story events' numbers by name: built by the start-up code of the pouch script unit.
-# The tattle log's places: the table the lookup at 0x7100790e90 indexes.
+# The tattle log's places: the table the lookup at 0x7100791880 indexes.
 direct _ZN2ui3hud16g_MonosiriPlacesE
-# The party menu's locator table (0x7100ecf958): read by the menu's opening and by 0x710049c7b0.
+# The party menu's locator table (0x7100ecf958): read by the menu's opening and by 0x710049c9e0.
 extern _ZN2ui3hud18g_WinPartyLocatorsE
 # fs::Manager's open forms: main calls them from units not decompiled yet, so they stay out of line
 # where the resource classes call them.
@@ -2050,8 +2048,8 @@ extern _ZTVN3wld3fld7maplink8LinkNodeE
 # wld::res::Manager::load<ResScript>(path, bool, bool): main also calls it from units not decompiled
 # yet, so it stays out of line.
 extern _ZN3wld3res7Manager4loadINS0_9ResScriptEJbbEEENS0_9ResHandleEPKcDpOT0_
-# vector<shared_ptr<gfx::Shader>>::__append (0x71009d3bec): called by TracingPaperComponent::initialize
-# and by 0x7100a8bfd0 in another unit, so main keeps it out of line.
+# vector<shared_ptr<gfx::Shader>>::__append (0x71009d45dc): called by TracingPaperComponent::initialize
+# and by 0x7100a8c9c0 in another unit, so main keeps it out of line.
 extern _ZNSt3__16vectorINS_10shared_ptrIN3gfx6ShaderEEENS_9allocatorIS4_EEE8__appendEm
 # maplink::Manager: constructed by the field manager, not written yet.
 extern _ZN3wld3fld7maplink7ManagerC2Ev
@@ -2061,8 +2059,8 @@ extern _ZNSt3__16__treeINS_12__value_typeIN2as6stringEiEENS_19__map_value_compar
 # vector<int>::__append(n, value) (0x7100270c94): called by DefaultObj and PeraChara constructors and
 # three other units, so main keeps it out of line.
 extern _ZNSt3__16vectorIiNS_9allocatorIiEEE8__appendEmRKi
-# vector<vector<int>>::__append (0x71003709bc): called by PeraChara's constructor and by 0x710038a93c and
-# 0x7100394aa4 in other units, so main keeps it out of line.
+# vector<vector<int>>::__append (0x7100370bcc): called by PeraChara's constructor and by 0x710038ab4c and
+# 0x7100394cb4 in other units, so main keeps it out of line.
 extern _ZNSt3__16vectorINS0_IiNS_9allocatorIiEEEENS1_IS3_EEE8__appendEm
 direct _ZN2ui3hud13g_StatusShownE
 extern _ZN3wld3fld7maplink7Manager10enterEventEv
@@ -2117,15 +2115,15 @@ direct _ZN2ui3hud14g_CounterReadyE
 direct _ZN2ui3hud13g_CounterWorkE
 direct _ZN2ui3hud15g_CounterSEWaitE
 direct _ZN2ui3hud13s_CounterDescE
-# std::map<int, int>::destroy (0x710050ae20): main calls it from gfx::Env2dComponent's destructors and
+# std::map<int, int>::destroy (0x710050b050): main calls it from gfx::Env2dComponent's destructors and
 # from units not decompiled yet, so it keeps the tree argument.
 extern _ZNSt3__16__treeINS_12__value_typeIiiEENS_19__map_value_compareIiS2_NS_4lessIiEELb1EEENS_9allocatorIS2_EEE7destroyEPNS_11__tree_nodeIS2_PvEE
-# The map link manager pointer the field's initialisation (0x71003e2b4c) sets; not written yet.
+# The map link manager pointer the field's initialisation (0x71003e2d5c) sets; not written yet.
 direct _ZN3wld3fld7maplink10g_InstanceE
 direct _ZN3wld3fld3npc9g_ManagerE
 local _ZNSt3__110unique_ptrIN3gfx11FrameBufferENS_14default_deleteIS2_EEE5resetEPS2_
 # The battle units' extra data tables, which only the battle data module's registration by name
-# (0x71004702e0, not decompiled yet) reaches: kept from being dropped.
+# (0x7100470510, not decompiled yet) reaches: kept from being dropped.
 extern _ZN3wld3btl4unit4boss22bossKanbu3_data_table2E
 extern _ZN3wld3btl4unit4boss29bossRampell_data_table_fmarioE
 extern _ZN3wld3btl4unit5enemy18mahorn_data_table2E
@@ -2284,7 +2282,7 @@ direct _ZN3wld3btl4data15g_NozzleDataResE
 direct _ZN3wld3chr16s_FootprintsDataE
 direct _ZN3wld3fld6player9g_KeyLockE
 direct _ZN3wld3fld6player16g_KeyLockReleaseE
-# std::function<void(int&, int&)>::swap (0x710036a724, in gfx::filters::Silhouette's unit): wld::GfxObj::initialize
+# std::function<void(int&, int&)>::swap (0x710036a934, in gfx::filters::Silhouette's unit): wld::GfxObj::initialize
 # calls it; as the only user so far it would be inlined there.
 extern _ZNSt3__18functionIFvRiS1_EE4swapERS3_
 extern _ZN3snd6target12SoundVoiceNX13SetChannelPanEif
@@ -2411,7 +2409,7 @@ extern _ZNSt3__15arrayIN3gfx11TaskManager6ThreadELm3EED2Ev
 extern _ZNSt3__15dequeIN4math4Vec3ENS_9allocatorIS2_EEE20__add_front_capacityEv
 # main keeps the party trace's point array constructor out of line (Trace::Trace calls it).
 extern _ZNSt3__15arrayIN3wld3fld5party5Trace10TracePointELm64EEC2Ev
-# vector<nn::g3d::Aabb>::__append (0x71005cf5d0): called by VirtualRenderComponent::calcBounds and
+# vector<nn::g3d::Aabb>::__append (0x71005cf800): called by VirtualRenderComponent::calcBounds and
 # other units of main, so it stays out of line.
 extern _ZNSt3__16vectorIN2nn3g3d4AabbENS_9allocatorIS3_EEE8__appendEm
 extern _ZNSt3__16__treeINS_12basic_stringIcNS_11char_traitsIcEEN2as15StringAllocatorIcEEEENS_4lessIS7_EENS_9allocatorIS7_EEE7destroyEPNS_11__tree_nodeIS7_PvEE
@@ -2421,7 +2419,10 @@ direct _ZN2ui3hud17g_WinMarioCursorsE
 # The shared help-text buffer (0x7102604890): main reaches it directly from the shops, the
 # request board and the message cores.
 direct g_HelpText
-# The arctangent's octant factors (0x7100d18094), reached directly from every unit.
+# The icon archives (0x7102604830/0x7102604838): main's IconGetIndex reaches them directly.
+direct g_BattleIconFile
+direct g_Icon3dFile
+# The arctangent's octant factors (0x7100d18124), reached directly from every unit.
 direct g_AtanOctantTable
 direct _ZN3mri15g_PuniTexName00E
 direct _ZN3mri15g_PuniTexName01E
@@ -2515,3 +2516,15 @@ direct _ZN3mri16g_PuniAnimName62E
 direct _ZN6yuu_0312g_RunnerDataE
 direct _ZN3wld3chr15g_MaterialNamesE
 direct _ZN3gfx16g_SrtAlwaysDirtyE
+# ui::hud::g_CaptionPlaces (0x7100ef3500): Caption::getCourseName reaches the table with adrp/add.
+direct _ZN2ui3hud15g_CaptionPlacesE
+# std::stringstream (wld::chr ReplaceMapTexture 0x7100513080): main reaches the vtables through the GOT.
+extern _ZTVNSt3__118basic_stringstreamIcNS_11char_traitsIcEENS_9allocatorIcEEEE
+extern _ZTCNSt3__118basic_stringstreamIcNS_11char_traitsIcEENS_9allocatorIcEEEE0_NS_13basic_istreamIcS2_EE
+extern _ZTVNSt3__115basic_stringbufIcNS_11char_traitsIcEENS_9allocatorIcEEEE
+extern _ZTTNSt3__118basic_stringstreamIcNS_11char_traitsIcEENS_9allocatorIcEEEE
+# regex_traits<char>::__lookup_collatename<const char*>: __parse_equivalence_class (0x7100340298) passes the unused char.
+extern _ZNKSt3__112regex_traitsIcE20__lookup_collatenameIPKcEENS_12basic_stringIcNS_11char_traitsIcEENS_9allocatorIcEEEET_SB_c
+# regex_traits<char>::__lookup_classname<const char*>: kept out of line for __parse_expression_term
+# (0x710033fd8c); explicitly instantiated in wld/fld/col/manager.cpp, internalised and inlined otherwise.
+extern _ZNKSt3__112regex_traitsIcE18__lookup_classnameIPKcEEtT_S5_bc

@@ -33,7 +33,7 @@ void FinalObj::calc() {}
 
 // 0x7100358cb0
 void FinalObj::draw(CommandBuffer& buffer) {
-    nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_FRAGMENTS_BIT | NVN_BARRIER_INVALIDATE_TEXTURE_BIT);
+    nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_PRIMITIVES_BIT | NVN_BARRIER_INVALIDATE_TEXTURE_BIT);
     buffer.current().SetRenderTargets(1, &m_Manager->m_DisplayTarget, nullptr);
     m_Shader->load(buffer.current());
     // The shared frame buffer's colour is read first and then replaced by the scene's.

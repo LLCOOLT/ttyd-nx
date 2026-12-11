@@ -67,7 +67,7 @@ static void SetupTrack(Handle& handle) {
 // Sets the volume of a track, fading to it (the fade time is read after the track: a reference).
 // FAKE: always_inline, as the game has it inlined at its calls.
 __attribute__((always_inline)) static inline void SetTrackVolume(Handle& handle, f32 volume, const f32& frames) {
-    static_cast<Param*>(handle.Get<Voice>())->SetVolume(volume, Fade(frames));
+    static_cast<Param&>(*handle.Get<Voice>()).SetVolume(volume, Fade(frames));
 }
 
 // 0x71007ea3e8
@@ -111,7 +111,7 @@ void Battle::Update() {
             if (m_SubVoice.isValid()) {
                 m_SubVoice.Get<Voice>()->Start();
                 SetTrackVolume(m_SubVoice, 1.0f, 0.0f);
-                static_cast<Param*>(m_SubVoice.Get<Voice>())->SetVolumeEx(1.0f, 0.0f);
+                static_cast<Param&>(*m_SubVoice.Get<Voice>()).SetVolumeEx(1.0f, 0.0f);
             }
             m_State = STATE_INTRO;
             break;
@@ -135,7 +135,7 @@ void Battle::Update() {
             } else {
                 SetTrackVolume(m_Voice, 0.0f, m_CrossFadeTime);
                 if (m_SubVoice.isValid()) {
-                    static_cast<Param*>(m_SubVoice.Get<Voice>())->SetVolume(m_VolumeEx, Fade(m_CrossFadeTime));
+                    static_cast<Param&>(*m_SubVoice.Get<Voice>()).SetVolume(m_VolumeEx, Fade(m_CrossFadeTime));
                 }
             }
             m_State = STATE_MAIN;
@@ -182,19 +182,19 @@ void Battle::Update() {
     if (m_VolumeExTarget != m_VolumeEx) {
         m_VolumeEx = m_VolumeExTarget;
         if (m_SubVoice.isValid()) {
-            static_cast<Param*>(m_SubVoice.Get<Voice>())->SetVolumeEx(m_VolumeEx, m_CrossFadeTime);
+            static_cast<Param&>(*m_SubVoice.Get<Voice>()).SetVolumeEx(m_VolumeEx, m_CrossFadeTime);
         }
         if (m_Voice.isValid()) {
-            static_cast<Param*>(m_Voice.Get<Voice>())->SetVolumeEx(m_VolumeEx, m_CrossFadeTime);
+            static_cast<Param&>(*m_Voice.Get<Voice>()).SetVolumeEx(m_VolumeEx, m_CrossFadeTime);
         }
     }
     if (m_LpfTarget != m_Lpf) {
         m_Lpf = m_LpfTarget;
         if (m_SubVoice.isValid()) {
-            static_cast<Param*>(m_SubVoice.Get<Voice>())->SetLpf(m_Lpf, m_CrossFadeTime);
+            static_cast<Param&>(*m_SubVoice.Get<Voice>()).SetLpf(m_Lpf, m_CrossFadeTime);
         }
         if (m_Voice.isValid()) {
-            static_cast<Param*>(m_Voice.Get<Voice>())->SetLpf(m_Lpf, m_CrossFadeTime);
+            static_cast<Param&>(*m_Voice.Get<Voice>()).SetLpf(m_Lpf, m_CrossFadeTime);
         }
     }
 }
@@ -212,7 +212,7 @@ void Battle::Stop(f32 fade) {
     }
     m_IntroVoice.clear();
     m_Voice.clear();
-    m_SubVoice.clear();
+    m_SubVoice.Invalidate();
     m_Data = nullptr;
     m_State = STATE_NONE;
 }
@@ -309,16 +309,13 @@ void Battle::Play(const char* flag_name, s32 start) {
     }
 }
 
-// By-value Fade gives each call's temporary its own stack slot.
-static inline void ApplySilent(Voice* voice, f32 vol, Fade fade) { voice->ApplySilent(vol, fade); }
-
 // 0x71007eaee0
 void Battle::SetVolume(f32 vol, f32 fade) {
     if (m_Voice.isValid()) {
-        ApplySilent(m_Voice.Get<Voice>(), vol, Fade(fade));
+        m_Voice.Get<Voice>()->ApplySilent(vol, Fade(fade));
     }
     if (m_SubVoice.isValid()) {
-        ApplySilent(m_SubVoice.Get<Voice>(), vol, Fade(fade));
+        m_SubVoice.Get<Voice>()->ApplySilent(vol, Fade(fade));
     }
 }
 

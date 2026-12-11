@@ -63,16 +63,6 @@ inline void ReleaseElementSets(Env::Element*& element) {
     }
 }
 
-// Stops the kept voices that no element took over.
-inline void StopKeptVoices(Env* env) {
-    for (s32 i = 0; i < Env::KEEP_VOICE_COUNT; i++) {
-        Env::KeepVoice& keep = env->m_KeepVoices[i];
-        if (keep.m_Id > 0 && keep.m_Voice.isValid()) {
-            keep.m_Voice.Get<Voice>()->Stop(Fade(500.0f), false);
-        }
-    }
-}
-
 // Places the trigger set and action set of an ELEMENT_TRIGGER element at `listener`'s height,
 // held within the placement's height band.
 inline void PlaceElementSets(Env::Element* element, const fnd::Vec3& listener) {
@@ -218,7 +208,8 @@ void Env::StartGroup(Group* group) {
             // Only the distance across: at the listener's height.
             elementPos.y = pos.y;
             f32 distance = fnd::Distance(pos, elementPos);
-            if (distance < nearestDistance) {
+            // FAKE: __builtin_expect (docs/FAKES.md): main branches over the nearest update (no select).
+            if (__builtin_expect(distance < nearestDistance, 0)) {
                 nearest = element;
                 nearestDistance = distance;
             }
@@ -247,7 +238,8 @@ void Env::StartGroup(Group* group) {
             fnd::Vec3 elementPos;
             CalcElementPos(element, elementPos, pos2);
             f32 distance = fnd::Distance(pos2, elementPos);
-            if (distance < nearestDistance) {
+            // FAKE: __builtin_expect (docs/FAKES.md): main branches over the nearest update (no select).
+            if (__builtin_expect(distance < nearestDistance, 0)) {
                 nearest = element;
                 nearestDistance = distance;
             }
@@ -257,7 +249,8 @@ void Env::StartGroup(Group* group) {
         for (Element*& element : group->m_Elements) {
             if (element->m_Type == ELEMENT_ENV_LEVEL) {
                 if (element == nearest) {
-                    Manager::GetInstance()->m_Effect->m_MasterSendAuxA = element->m_Value;
+                    Effect* effect = Manager::GetInstance()->m_Effect;
+                    effect->m_MasterSendAuxA = element->m_Value;
                     element->m_Stopped = false;
                 } else {
                     element->m_Stopped = true;
@@ -582,7 +575,14 @@ void Env::PlayGroup(Group* group, const data::EnvData* data, f32 fade) {
 
     group->m_Starting = true;
     StartGroup(group);
-    StopKeptVoices(this);
+    // The kept voices no element took over stop here. Written in place: the Fade temporary keeps a slot
+    // of its own (no lifetime markers), apart from the slot handle's.
+    for (s32 i = 0; i < KEEP_VOICE_COUNT; i++) {
+        KeepVoice& keep = m_KeepVoices[i];
+        if (keep.m_Id > 0 && keep.m_Voice.isValid()) {
+            keep.m_Voice.Get<Voice>()->Stop(Fade(500.0f), false);
+        }
+    }
     m_ForceStop = false;
 }
 

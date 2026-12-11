@@ -37,7 +37,10 @@ void Category::reset() {
     m_IsSuspended = false;
     for (Effect& effect : m_Effects) {
         effect.m_IsSuspended = false;
-        for (size_t i = 0; i < static_cast<u32>(effect.m_EmitterCount); i++) {
+        // The count is read again only after a non-null emitter (main skips the reload on the
+        // null path).
+        u32 count = effect.m_EmitterCount;
+        for (size_t i = 0; i < count; i++) {
             Emitter* emitter = effect.m_Emitters[i];
             if (emitter != nullptr) {
                 if (emitter->m_IsSuspended) {
@@ -47,6 +50,7 @@ void Category::reset() {
                     g_Manager->m_Categories[emitter->m_Category]->m_Emitters.erase(*emitter);
                     delete emitter;
                 }
+                count = effect.m_EmitterCount;
             }
         }
     }

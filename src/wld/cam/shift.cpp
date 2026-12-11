@@ -59,11 +59,15 @@ f32 Shift::update(f32 maxSpeed, f32 rate, f32 step, Target* target, bool reset, 
         f32 dx = pos._v[0] - m_PrevPos[0];
         f32 dz = target->getPos()._v[2] - m_PrevPos[1];
         math::Vec3 right(viewMtx->_m.val[0][0], 0.0f, viewMtx->_m.val[2][0]);
-        if (!right.Normalize()) {
+        f32 rightLength;
+        right._v = nn::util::neon::VectorNormalize(&rightLength, right._v);
+        if (rightLength == 0.0f) {
             right = math::Vec3(1.0f, 0.0f, 0.0f);
         }
         math::Vec3 forward(viewMtx->_m.val[0][2], 0.0f, viewMtx->_m.val[2][2]);
-        if (!forward.Normalize()) {
+        f32 forwardLength;
+        forward._v = nn::util::neon::VectorNormalize(&forwardLength, forward._v);
+        if (forwardLength == 0.0f) {
             forward = math::Vec3(0.0f, 0.0f, -1.0f);
         }
         // Where the target's offsets point on the ground, and its smoothed move.
@@ -127,43 +131,41 @@ moved:
         }
     }
     f32 diff = m_Speed - m_Value;
-    f32 stepSpeed = 0.0f;
     if (diff == 0.0f) {
         m_Rate = 0.0f;
         m_Moving = 0.0f;
+    }
+    f32 stepSpeed = diff * m_Rate;
+    if (diff > 0.0f) {
+        if (diff < 0.0001f) {
+            stepSpeed = diff;
+        }
+        if (stepSpeed > m_Max) {
+            stepSpeed = m_Max;
+        }
     } else {
-        stepSpeed = diff * m_Rate;
-        if (diff > 0.0f) {
-            if (diff < 0.0001f) {
-                stepSpeed = diff;
-            }
-            if (stepSpeed > m_Max) {
-                stepSpeed = m_Max;
-            }
-        } else {
-            if (diff > -0.0001f) {
-                stepSpeed = diff;
-            }
-            if (stepSpeed < -m_Max) {
-                stepSpeed = -m_Max;
-            }
+        if (diff > -0.0001f) {
+            stepSpeed = diff;
+        }
+        if (stepSpeed < -m_Max) {
+            stepSpeed = -m_Max;
         }
     }
+    f32 valueAbs = fabsf(m_Value);
     f32 speedAbs = fabsf(m_Speed);
-    if (fabsf(m_Value) > speedAbs) {
+    if (valueAbs > speedAbs) {
         // Back inside the speed limit, a tenth of the way a frame.
         if (m_Value < 0.0f) {
+            f32 limit = -speedAbs;
             f32 back = m_Value + ((0.5f - speedAbs) - m_Value) * 0.1f;
-            m_Value = back > -speedAbs ? -speedAbs : back;
+            m_Value = back > limit ? limit : back;
         } else {
             f32 back = m_Value + ((speedAbs - 0.5f) - m_Value) * 0.1f;
             m_Value = back < speedAbs ? speedAbs : back;
         }
         move = 0.0f;
     }
-    if (!stopped && move == 0.0f) {
-        m_Rate = 0.0f;
-    } else {
+    if (stopped || move != 0.0f) {
         m_Value += stepSpeed * step;
         if (!(m_Speed < 0.0f)) {
             if (m_Value > m_Speed) {
@@ -174,6 +176,8 @@ moved:
                 m_Value = m_Speed;
             }
         }
+    } else {
+        m_Rate = 0.0f;
     }
     return m_Value / rate;
 }

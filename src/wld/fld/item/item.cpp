@@ -152,12 +152,12 @@ inline as::string ContextName(const char* name, const char* suffix) {
 }
 
 inline std::string VoidFuncDecl(const char* name) {
-    if (name == nullptr) {
-        return std::string();
-    }
     char buf[256];
+    if (name == nullptr) {
+        return std::string(buf, 0);
+    }
     std::sprintf(buf, "void %s(void)", name);
-    return std::string(buf);
+    return std::string(buf, std::strlen(buf));
 }
 
 }  // namespace
@@ -789,15 +789,18 @@ __attribute__((noinline)) void Item::moveForward() {
     if (!isVisible()) {
         return;
     }
+    math::Vec3 start = m_Position;
     if (m_StatusFlags & chr::STATUS_FALL) {
-        m_Position.set_y((&m_Jump)->calcHeight(m_Position.get_y(), this, false, false));
+        m_Position.set_y((&m_Jump)->calcHeight(start.get_y(), this, false, false));
     }
+    math::Vec3 pos = m_Position;
     f32 rad = nn::util::DegreeToRadian(m_Dir);
     f32 s = nn::util::SinEst(rad);
     f32 c = nn::util::CosEst(rad);
     f32 dt = m_Owner->m_Clock->m_Frames * 0.5f;
-    m_Position.set_x(m_Position.get_x() + dt * (s * m_MoveSpeed));
-    m_Position.set_z(m_Position.get_z() + dt * (c * m_MoveSpeed));
+    pos.set_x(pos.get_x() + dt * (s * m_MoveSpeed));
+    pos.set_z(pos.get_z() + dt * (c * m_MoveSpeed));
+    m_Position = pos;
     f32 remain = m_EntrySpeed;
     if (remain != 0.0f) {
         f32 next = remain * 0.75f;
@@ -812,15 +815,19 @@ __attribute__((noinline)) void Item::moveForward() {
 
 // 0x710045a05c
 void Item::moveEscapeBound() {
+    math::Vec3 start = m_Position;
     if (m_StatusFlags & chr::STATUS_FALL) {
-        m_Position.set_y((&m_Jump)->calcHeight(m_Position.get_y(), this, false, false));
+        m_Position.set_y((&m_Jump)->calcHeight(start.get_y(), this, false, false));
     }
+    math::Vec3 pos = m_Position;
     f32 dt = m_Owner->m_Clock->m_Frames * 0.5f;
     f32 rad = nn::util::DegreeToRadian(m_Dir);
+    f32 z = pos.get_z();
     f32 s = nn::util::SinEst(rad);
     f32 c = nn::util::CosEst(rad);
-    m_Position.set_x(m_Position.get_x() + dt * (m_MoveSpeed * s));
-    m_Position.set_z(m_Position.get_z() + dt * (m_MoveSpeed * c));
+    pos.set_x(pos.get_x() + dt * (m_MoveSpeed * s));
+    pos.set_z(z + dt * (m_MoveSpeed * c));
+    m_Position = pos;
 }
 
 // 0x710045a234

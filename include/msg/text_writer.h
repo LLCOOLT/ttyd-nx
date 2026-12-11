@@ -98,6 +98,10 @@ void SetTextColorWhite(TextWriter* writer);
 // The project's "BLACK" or "WHITE" (inlined at the link into wld::btl::ui::UILayer's text
 // setters; no copy of its own in main).
 nn::util::Color4u8 GetBlackOrWhite(bool black);
+// The project's colour `label`. FAKE: out of line so that the LMS_Color it passes by address
+// stays in this unit until the link inlines it into ui::SetupTextUI (no copy of its own in main);
+// there the escape before the link would keep EndPrint from being a tail call.
+nn::util::Color4u8 GetColorByLabel(const char* label);
 
 // Widths of texts printed with `writer` (none moves its cursor): `count` lines of `text`
 // (`length` units) from line `first` (0x71002a4ce8); the same of the text with this label

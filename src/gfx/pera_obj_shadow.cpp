@@ -85,10 +85,10 @@ PeraObjShadow::PeraObjShadow(Manager& manager)
         vtxInfo.SetGpuAccessFlags(nn::gfx::GpuAccess_VertexBuffer);
         size_t vtxAlign = nn::gfx::Buffer::GetBufferAlignment(&manager.m_Device, vtxInfo);
         ptrdiff_t vtxOff = memory->allocate(vtxAlign, vtxInfo.GetSize());
-        mesh->m_Buffers[0].Initialize(&manager.m_Device, vtxInfo, &memory->m_Pool, vtxOff, vtxInfo.GetSize());
-        void* vtxDst = mesh->m_Buffers[0].Map();
+        mesh->m_VertexBuffer.Initialize(&manager.m_Device, vtxInfo, &memory->m_Pool, vtxOff, vtxInfo.GetSize());
+        void* vtxDst = mesh->m_VertexBuffer.Map();
         std::memcpy(vtxDst, CUBE_VERTICES, sizeof(CUBE_VERTICES));
-        mesh->m_Buffers[0].Unmap();
+        mesh->m_VertexBuffer.Unmap();
 
         nn::gfx::BufferInfo idxInfo = {};
         idxInfo.SetDefault();
@@ -96,28 +96,27 @@ PeraObjShadow::PeraObjShadow(Manager& manager)
         idxInfo.SetGpuAccessFlags(nn::gfx::GpuAccess_IndexBuffer);
         size_t idxAlign = nn::gfx::Buffer::GetBufferAlignment(&manager.m_Device, idxInfo);
         ptrdiff_t idxOff = memory->allocate(idxAlign, idxInfo.GetSize());
-        mesh->m_Buffers[1].Initialize(&manager.m_Device, idxInfo, &memory->m_Pool, idxOff, idxInfo.GetSize());
-        void* idxDst = mesh->m_Buffers[1].Map();
+        mesh->m_IndexBuffer.Initialize(&manager.m_Device, idxInfo, &memory->m_Pool, idxOff, idxInfo.GetSize());
+        void* idxDst = mesh->m_IndexBuffer.Map();
         std::memcpy(idxDst, CUBE_INDICES, sizeof(CUBE_INDICES));
-        mesh->m_Buffers[1].Unmap();
+        mesh->m_IndexBuffer.Unmap();
 
-        util::VertexLayout* layout = reinterpret_cast<util::VertexLayout*>(mesh->pad_98);
-        layout->addAttribute(0, nn::gfx::AttributeFormat_32_32_32_32_Float);
-        layout->initialize(sizeof(nn::util::Float4));
+        mesh->m_Layout.addAttribute(0, nn::gfx::AttributeFormat_32_32_32_32_Float);
+        mesh->m_Layout.initialize(sizeof(nn::util::Float4));
         m_Mesh.reset(mesh);
     }
 
     struct LevelTarget {
         s32 size;
         util::TextureSet* maps;
-        std::unique_ptr<BlurPass>* blurPass;
+        std::unique_ptr<FrameBuffer>* blurBuffer;
         std::unique_ptr<GaussianFilter>* gaussian;
     };
     const LevelTarget levels[TEXTURE_SIZE_COUNT] = {
-        {TEXTURE_SIZES[0], &m_Maps128[1], &m_BlurPass128, &m_Gaussian128},
-        {TEXTURE_SIZES[1], m_Maps64, &m_BlurPass64, &m_Gaussian64},
-        {TEXTURE_SIZES[2], m_Maps256, &m_BlurPass, &m_Gaussian256},
-        {TEXTURE_SIZES[3], m_Maps512, &m_BlurPass512, &m_Gaussian512},
+        {TEXTURE_SIZES[0], &m_Maps128[1], &m_BlurBuffer128, &m_Gaussian128},
+        {TEXTURE_SIZES[1], m_Maps64, &m_BlurBuffer64, &m_Gaussian64},
+        {TEXTURE_SIZES[2], m_Maps256, &m_BlurBuffer256, &m_Gaussian256},
+        {TEXTURE_SIZES[3], m_Maps512, &m_BlurBuffer512, &m_Gaussian512},
     };
     for (s32 i = 0; i < TEXTURE_SIZE_COUNT; i++) {
         const LevelTarget& level = levels[i];
@@ -133,7 +132,7 @@ PeraObjShadow::PeraObjShadow(Manager& manager)
         fbInfo.m_MipCounts[0] = 1;
 
         FrameBuffer* fb = new FrameBuffer(&manager);
-        level.blurPass->reset(reinterpret_cast<BlurPass*>(fb));
+        level.blurBuffer->reset(fb);
         fb->initialize(fbInfo, nullptr);
         for (s32 c = 0; c < 4; c++) {
             fb->m_ClearColor[c] = 1.0f;
@@ -232,6 +231,21 @@ PeraObjShadow::PeraObjShadow(Manager& manager)
         ch.m_Altitude = 45.0f;
     }
     m_Channels[1].m_DarknessMappingMin = 0.2f;
+}
+
+// The buffers with the mesh's device, then the layout's vertex state and its memory.
+// FAKE: always_inline: main inlines it into the out-of-line reset (0x71009e4240); ours keeps a call.
+__attribute__((always_inline)) inline PeraObjShadow::Mesh::~Mesh() {
+    nn::gfx::VertexState* state = &m_Layout.m_State;
+    nn::gfx::Device* device = m_Device;
+    m_IndexBuffer.Finalize(device);
+    m_VertexBuffer.Finalize(device);
+    nn::gfx::Device* stateDevice = &g_Manager->m_Device;
+    void* memory = state->GetMemory();
+    state->Finalize(stateDevice);
+    if (memory != nullptr) {
+        mem::g_Manager->GetAllocator(Manager::HEAP)->Free(memory);
+    }
 }
 
 // The destructor is complete; it stays U (1976 of 1808 bytes) until the constructor creates the mesh and
@@ -761,9 +775,9 @@ __attribute__((noinline)) void PeraObjShadow::_drawCore(CommandBuffer& buffer, s
                 *reinterpret_cast<std::shared_ptr<Shader>*>(reinterpret_cast<u8*>(this) + 0x88f8);
             drawShader->load(buffer.current());
 
-            buffer.current().SetVertexState(&m_Mesh->m_VertexState);
+            buffer.current().SetVertexState(&m_Mesh->m_Layout.m_State);
             nn::gfx::GpuAddress meshVtxAddr;
-            m_Mesh->m_Buffers[0].GetGpuAddress(&meshVtxAddr);
+            m_Mesh->m_VertexBuffer.GetGpuAddress(&meshVtxAddr);
             buffer.current().SetVertexBuffer(0, meshVtxAddr, 0x10, 0);
 
             UniformBuffer* slotConst = &m_SlotConstants[caster.m_Slot]->m_Buffer;
@@ -773,7 +787,7 @@ __attribute__((noinline)) void PeraObjShadow::_drawCore(CommandBuffer& buffer, s
             buffer.current().SetConstantBuffer(7, nn::gfx::ShaderStage_Pixel, slotAddr, slotConst->m_Size);
 
             nn::gfx::GpuAddress meshIdxAddr;
-            m_Mesh->m_Buffers[1].GetGpuAddress(&meshIdxAddr);
+            m_Mesh->m_IndexBuffer.GetGpuAddress(&meshIdxAddr);
             buffer.current().DrawIndexed(nn::gfx::PrimitiveTopology_TriangleList, nn::gfx::IndexFormat_Uint32,
                                          meshIdxAddr, 36, 0);
 
@@ -878,7 +892,9 @@ __attribute__((noinline)) void PeraObjShadow::_drawCore(CommandBuffer& buffer, s
                 util::DrawFullScreen(
                     buffer, group.m_TexA.m_Texture.get(), group.m_Frame->m_Colors[0].get(), blurSampler,
                     [this, lit](CommandBuffer& buf, nn::gfx::ColorTargetView* view) {
-                        buf.current().ClearColor(view, lit, lit, lit, lit, nullptr);
+                        // The captured value read before the command buffer's element address.
+                        f32 value = lit;
+                        buf.current().ClearColor(view, value, value, value, value, nullptr);
                         std::shared_ptr<Shader>& owShader =
                             *reinterpret_cast<std::shared_ptr<Shader>*>(reinterpret_cast<u8*>(this) + 0x88e8);
                         // Shader::load with the program read before the command buffer.
@@ -1091,10 +1107,16 @@ void PeraObjShadow::prepareDraw() {
 // Stays U: main computes the command buffer's address after the texture slot is read (4 bytes
 // shorter); the same two calls in DecalRendererOnShadow::drawShadow do not match either.
 void PeraObjShadow::drawPost(CommandBuffer& buffer) {
-    buffer.current().SetTextureAndSampler(11, nn::gfx::ShaderStage_Pixel, m_ShadowTexture->getSlot(),
-                                          m_ShadowSampler.m_Slot);
-    buffer.current().SetTextureAndSampler(11, nn::gfx::ShaderStage_Compute, m_ShadowTexture->getSlot(),
-                                          m_ShadowSampler.m_Slot);
+    {
+        s32 current = buffer.m_Current;
+        auto slot = m_ShadowTexture->getSlot();
+        buffer.m_Buffers[current].SetTextureAndSampler(11, nn::gfx::ShaderStage_Pixel, slot, m_ShadowSampler.m_Slot);
+    }
+    {
+        s32 current = buffer.m_Current;
+        auto slot = m_ShadowTexture->getSlot();
+        buffer.m_Buffers[current].SetTextureAndSampler(11, nn::gfx::ShaderStage_Compute, slot, m_ShadowSampler.m_Slot);
+    }
 }
 
 // 0x71009e8374
@@ -1140,7 +1162,7 @@ void PeraObjShadow::exchangeParams(ParamArchive& archive) {
     if (archive.m_IsReading) {
         archive.exchange("disableScaleOffsetVolumeForNPC", &m_DisableScaleOffsetVolumeForNpc, false);
         // FAKE: keeps the reading arm's call apart from the writing arm's (main does not join them).
-        asm("");
+        FAKE_BARRIER();
     } else if (m_DisableScaleOffsetVolumeForNpc) {
         archive.exchange("disableScaleOffsetVolumeForNPC", &m_DisableScaleOffsetVolumeForNpc,
                          m_DisableScaleOffsetVolumeForNpc);
@@ -1163,4 +1185,18 @@ bool PeraObjShadow::onEvent(s32 event, const void* arg) {
     return event == 1;
 }
 
+}  // namespace gfx
+
+namespace gfx {
+namespace {
+
+// FAKE: main keeps these resets out of line for the constructor and destructor (0x71009e1e9c,
+// 0x71009e3b30), which are not matched yet; libc++ marks reset exclude_from_explicit_instantiation,
+// so a used member pointer emits them instead. Drop once the constructor and destructor call them.
+__attribute__((used)) void (std::unique_ptr<PeraObjShadow::Mesh>::*const s_KeepMeshReset)(
+    PeraObjShadow::Mesh*) noexcept = &std::unique_ptr<PeraObjShadow::Mesh>::reset;  // 0x71009e4240
+__attribute__((used)) void (std::unique_ptr<FrameBuffer>::*const s_KeepFrameBufferReset)(
+    FrameBuffer*) noexcept = &std::unique_ptr<FrameBuffer>::reset;  // 0x71009e9134
+
+}  // namespace
 }  // namespace gfx

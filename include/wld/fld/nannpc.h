@@ -7,11 +7,13 @@
 
 #include <functional>
 #include <map>
+#include <memory>
 #include <string>
 #include <vector>
 
 #include "math/matrix.h"
 #include "math/vector.h"
+#include "mem/manager.h"
 #include "pouch/pouch.h"
 #include "types.h"
 
@@ -275,7 +277,14 @@ struct MassNpc {
 struct MassWork {
     s32 num = 0;     // 0x00: the number of NPCs
     u8 pad_4[0x8 - 0x4];
-    MassNpc* table = nullptr;  // 0x08
+    // The work's blocks, freed to heap 0 (main's destructor frees both through the manager).
+    struct Deleter {
+        template <class T>
+        void operator()(T* block) const {
+            mem::g_Manager->Free(block);
+        }
+    };
+    std::unique_ptr<MassNpc[], Deleter> table;  // 0x08
     // The set-up's main hook (extMain runs it unless the menu or a pause stops the game).
     std::function<void()> main;  // 0x10
     // The set-up's entries, ended by a null character; each pose's MassNpc::texId indexes them.
@@ -285,7 +294,7 @@ struct MassWork {
     // The model of each character, drawn as instances.
     std::map<std::string, gfx::models::ExtObj*> models;  // 0x60
     // The instance set of its model that each entry is drawn with.
-    s32* entrySets = nullptr;  // 0x78
+    std::unique_ptr<s32[], Deleter> entrySets;  // 0x78
     bool disp = true;  // 0x80: eki_00's SetMoamoaDisp
     u8 pad_81[0x90 - 0x81];
 };

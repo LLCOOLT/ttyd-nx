@@ -242,7 +242,7 @@ public:
     // Draws the masking models into the stencil (inlined into draw).
     void _applyStencilMask(CommandBuffer& buffer);
 
-    std::shared_ptr<Shader> m_BloomShaders[10];  // 0x630: "shader_pass" 0 to 9
+    std::array<std::shared_ptr<Shader>, 10> m_BloomShaders;  // 0x630: "shader_pass" 0 to 9
     std::shared_ptr<Shader> m_CopyShader;        // 0x6d0
     std::shared_ptr<Shader> m_GlowShader;        // 0x6e0
     UniformBuffer m_ParamBuffer;                 // 0x6f0: Params

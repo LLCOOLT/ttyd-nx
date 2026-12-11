@@ -35,27 +35,10 @@ namespace hud {
 
 class Balloon : public Item {
 public:
-    explicit Balloon(Manager* manager)
-        : Item(manager),
-          m_File(nullptr),
-          m_Model(nullptr),
-          m_Pos0(nn::util::Vector3f::ConstantZero),
-          m_Pos1(nn::util::Vector3f::ConstantZero),
-          m_Flag90(false),
-          m_Node(nullptr),
-          m_ActionUI(nullptr),
-          m_KeyUI(nullptr),
-          m_TagProcessor(),
-          m_Unk8f4(0.0f),
-          m_Unk900(0),
-          m_Unk908(0),
-          m_Unk910(0),
-          m_State(0) {
-        m_FirstY = 0.0f;
-        m_FirstX = 0.0f;
-        m_KeepFirstPos = false;
-        m_File = fs::g_Manager->open<fs::ResFile>("contents:/ui/cmn/Info_Access.bfres", &fs::g_Memory);
-    }
+    // Out of line (src/ui/hud/balloon.cpp): inline here, every constructing unit emits an
+    // available_externally copy of the vtable, which then loses dso_local and ~Balloon reaches it
+    // through the GOT. LTO still inlines it into Manager::loadFiles.
+    explicit Balloon(Manager* manager);
     ~Balloon() override;  // 0x71006a10a4
     // Slot 2 (0x71006a18d0): follows Mario once built, builds the model until then.
     void update() override;

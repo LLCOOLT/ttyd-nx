@@ -91,14 +91,6 @@ namespace pouch {
 extern __attribute__((visibility("hidden"))) snd::fnd::StringFind<s32> s_GswEventTable;
 }  // namespace pouch
 
-namespace ui {
-namespace hud {
-void OpenPartyMenu();
-void OpenItemMenu();
-void OpenBadgeMenu();
-void OpenJournalMenu();
-}  // namespace hud
-}  // namespace ui
 
 namespace wld {
 namespace fld {
@@ -119,7 +111,9 @@ s32 s_BattleNpcCount = 0;
 const char* s_BattleNpcNames[64];
 npc::NpcData* s_BattleNpcData[64];
 snd::fnd::Vec3 s_SavedListenerPos;
-s32 s_BattleEncountStop = 0;
+// FAKE: used (docs/FAKES.md): main reads it as a variable; its writer is not decompiled, so
+// link-time optimisation would fold it to 0.
+__attribute__((used)) s32 s_BattleEncountStop = 0;
 bool s_BattleHideParty = false;
 math::Vec3 s_SavedPartyPos;
 f32 s_SavedSeVolume = 0.0f;
@@ -314,9 +308,9 @@ void StateEnterField::update() {
         }
         if (!pouch::g_Switch->getGswf("GSWF_LAS_EVT_MINNANOKOE")) {
             pouch::GswEvent event;
-            if (std::strcmp(pouch::g_PouchData->stageName.c_str(), snd::g_GogoS->m_DisposName.c_str()) != 0) {
+            if (std::strcmp(pouch::g_PouchData->courseName.c_str(), snd::g_GogoS->m_DisposName.c_str()) != 0) {
                 if (!(event.CompareSE(as::string("STG0_02")) &&
-                      std::strcmp(pouch::g_PouchData->stageName.c_str(), "muj") == 0)) {
+                      std::strcmp(pouch::g_PouchData->courseName.c_str(), "muj") == 0)) {
                     snd::GroupCtrlPop("course");
                     m_Step = 1;
                     return;
@@ -332,11 +326,11 @@ void StateEnterField::update() {
         }
         pouch::GswEvent event;
         if (event.CompareNo(as::string("STG0_02").c_str()) + 1U < 2 &&
-            std::strcmp(pouch::g_PouchData->stageName.c_str(), "muj") == 0) {
+            std::strcmp(pouch::g_PouchData->courseName.c_str(), "muj") == 0) {
             m_Step = 2;
             return;
         }
-        const char* stage = pouch::g_PouchData->stageName.c_str();
+        const char* stage = pouch::g_PouchData->courseName.c_str();
         snd::GroupCtrlPush("course", stage);
         snd::g_GogoS->m_DisposName = stage;
         m_Step = 2;
@@ -378,7 +372,7 @@ void StateEnterField::update() {
         }
         char path[128];
         std::snprintf(path, sizeof(path), "contents:/graphics/textures/common/%s.bntx",
-                      pouch::g_PouchData->stageName.c_str());
+                      pouch::g_PouchData->courseName.c_str());
         gfx::g_Manager->m_TextureLibrary->loadMap(0, path);
         m_Step = 4;
     }
@@ -401,12 +395,10 @@ void StateEnterField::update() {
             LoadResidentEffect(groupData->m_CourseId);
             LoadResidentEffect(groupData->m_EffectGroup);
         }
-        std::map<std::string, std::string> jonMap;
-        jonMap["jon_01"] = "jon_00";
-        jonMap["jon_02"] = "jon_00";
-        jonMap["jon_03"] = "jon_00";
-        jonMap["jon_04"] = "jon_00";
-        jonMap["jon_05"] = "jon_00";
+        std::map<std::string, std::string> jonMap = {
+            {"jon_01", "jon_00"}, {"jon_02", "jon_00"}, {"jon_03", "jon_00"},
+            {"jon_04", "jon_00"}, {"jon_05", "jon_00"},
+        };
         std::string modelName(mapData->m_ModelName);
         auto it = jonMap.find(modelName);
         const char* texBase = (it != jonMap.end()) ? it->second.c_str() : mapData->m_ModelName;
@@ -748,36 +740,47 @@ void StateExitField::update() {
             if (!s_SaveEffectOption) {
                 return;
             }
-            s64 startTick = sys::time::g_TimeManager->m_Timers[1].m_TotalTicks;
-            ui::hud::SaveEffect*& saveEffect = reinterpret_cast<ui::hud::SaveEffect*&>(ui::g_Manager->pad_e0);
-            if (saveEffect != nullptr) {
-                saveEffect->m_Destroy = true;
+            // Timed on the root timer (m_Timers[0]: main reads 0x48).
+            s64 startTick = sys::time::g_TimeManager->m_Timers[0].m_TotalTicks;
+            ui::Manager* manager = ui::g_Manager;
+            ui::hud::SaveEffect* current = reinterpret_cast<ui::hud::SaveEffect*&>(manager->pad_e0);
+            if (current != nullptr) {
+                current->m_Destroy = true;
             }
-            auto startSaveEffect = [&]() {
-                ui::hud::SaveEffect* effect = new ui::hud::SaveEffect(ui::g_Manager, false);
-                ui::g_Manager->m_Items.push_back(*effect);
-                saveEffect = effect;
+            auto startSaveEffect = [](ui::Manager* manager) {
+                ui::hud::SaveEffect* effect = new ui::hud::SaveEffect(manager, false);
+                manager->m_Items.push_back(*effect);
+                reinterpret_cast<ui::hud::SaveEffect*&>(manager->pad_e0) = effect;
                 effect->m_Pos = math::Vec2(0.0f, 0.0f);
                 if (effect->m_Prepared && effect->m_Layer.m_Model != nullptr) {
                     effect->m_Layer.m_Model->m_Translate = math::Vec3(0.0f, 0.0f, 100.0f)._v;
                 }
             };
-            startSaveEffect();
+            startSaveEffect(manager);
             for (s32 i = 0; i < 4; i++) {
                 nn::os::SwitchToFiber(nullptr);
             }
             save::g_Manager->m_Pouch->save(save::data::Pouch::SLOT_CURRENT, nullptr);
-            while (!save::g_Manager->m_Storage->m_Tasks->isIdle() ||
-                   nn::os::ConvertToTimeSpan(
-                       nn::os::Tick(sys::time::g_TimeManager->m_Timers[1].m_TotalTicks - startTick))
-                           .GetNanoSeconds() <= 2000999999) {
+            while (!save::g_Manager->m_Storage->m_Tasks->isIdle()) {
                 nn::os::SwitchToFiber(nullptr);
             }
-            if (saveEffect == nullptr) {
-                startSaveEffect();
+            // At least two seconds (and a bit) of the effect.
+            for (;;) {
+                s64 elapsed = nn::os::ConvertToTimeSpan(
+                    nn::os::Tick(sys::time::g_TimeManager->m_Timers[0].m_TotalTicks - startTick)).GetNanoSeconds();
+                if (elapsed > 2000999999) {
+                    break;
+                }
+                nn::os::SwitchToFiber(nullptr);
             }
-            saveEffect->m_EndRequested = true;
-            saveEffect = nullptr;
+            manager = ui::g_Manager;
+            ui::hud::SaveEffect* effect = reinterpret_cast<ui::hud::SaveEffect*&>(manager->pad_e0);
+            if (effect == nullptr) {
+                startSaveEffect(manager);
+                effect = reinterpret_cast<ui::hud::SaveEffect*&>(manager->pad_e0);
+            }
+            effect->m_EndRequested = true;
+            reinterpret_cast<ui::hud::SaveEffect*&>(manager->pad_e0) = nullptr;
         });
         fiber->Resume();
         if (fiber->IsAlive()) {
@@ -831,9 +834,16 @@ void StartHintCommand();
 }  // namespace party
 
 static inline bool canOpenFieldMenu() {
-    return (ui::hud::g_WinWork.flags & ui::hud::WIN_HIDDEN) != 0 ||
-           ((ui::hud::g_WinWork.openTimer == 0 || ui::hud::g_WinWork.openTimer >= 200) &&
-            !ui::hud::g_WinWork.openRequested);
+    if ((ui::hud::g_WinWork.flags & ui::hud::WIN_HIDDEN) != 0) {
+        return true;
+    }
+    if (ui::hud::g_WinWork.openTimer != 0 && ui::hud::g_WinWork.openTimer < 200) {
+        return false;
+    }
+    if (ui::hud::g_WinWork.openRequested) {
+        return false;
+    }
+    return true;
 }
 
 // 0x710054f8fc
@@ -904,27 +914,30 @@ void StateFieldMain::update() {
     if (player->isEnableMenu() && canOpenFieldMenu()) {
         ui::hud::Incoming* incoming =
             reinterpret_cast<ui::hud::Incoming*>(ui::g_Manager->m_MailNotice);
-        if ((incoming->m_State & ~1) == 2) {
-            ui::g_Manager->openItemMenu(as::string(incoming->m_Items[0].m_Id.c_str()));
+        // The mail's item while its notice is up (openItemMenu stores it as a std::string).
+        std::string item =
+            (incoming->m_State & ~1) == 2 ? incoming->m_Items[0].m_Id : std::string();
+        if (!item.empty()) {
+            ui::g_Manager->openItemMenu(reinterpret_cast<const as::string&>(item));
         } else {
             ui::g_Manager->openMenu(0);
         }
         return;
     }
     if (player->isEnableShortcut1()) {
-        ui::hud::OpenPartyMenu();
+        ui::g_Manager->openPartyMenu();
         return;
     }
     if (player->isEnableShortcut2() && canOpenFieldMenu()) {
-        ui::hud::OpenItemMenu();
+        ui::g_Manager->openItemMenu();
         return;
     }
     if (player->isEnableShortcut3() && canOpenFieldMenu()) {
-        ui::hud::OpenBadgeMenu();
+        ui::g_Manager->openBadgeMenu();
         return;
     }
     if (player->isEnableShortcut4() && canOpenFieldMenu()) {
-        ui::hud::OpenJournalMenu();
+        ui::g_Manager->openJournalMenu();
         return;
     }
     if (player->isEnableStatusShow()) {
@@ -1096,16 +1109,17 @@ void EndBattle() {
     btl::g_BattleAllocator.Finalize();
     btl::g_BattleAllocator.Initialize(btl::g_BattleHeap, 0x200000);
 
-    as::g_Manager->m_FrameRunCtrl = 0;
+    as::Manager* scripts = as::g_Manager;
+    scripts->m_FrameRunCtrl = 0;
     for (s32 i = 0; i < as::PRIORITY_COUNT; i++) {
-        as::g_Manager->m_ScriptMutex.Lock();
-        for (as::Context* ctx = as::g_Manager->m_ContextLists[i]; ctx != nullptr;
-             ctx = ctx->m_Next) {
-            if (ctx->m_State == as::Context::STATE_RUNNING) {
-                ctx->m_HeldRunCtrl = 0;
+        scripts->m_ScriptMutex.Lock();
+        for (as::Context* ctx = scripts->m_ContextLists[i]; ctx != nullptr; ctx = ctx->m_Next) {
+            as::Context* context = as::ContextHandle(ctx).get();
+            if (context != nullptr && context->m_State == as::Context::STATE_RUNNING) {
+                context->m_FrameRunCtrl = 0;
             }
         }
-        as::g_Manager->m_ScriptMutex.Unlock();
+        scripts->m_ScriptMutex.Unlock();
     }
 
     if (player != nullptr) {
@@ -1116,19 +1130,7 @@ void EndBattle() {
             const char* paramName = pouch::g_PouchData->battleResult == 4
                                         ? "MARIO_ESCAPE_MUTEKI_TIME"
                                         : "MARIO_WIN_MUTEKI_TIME";
-            f32 mutekiTime = GetParameter(paramName, 0)->m_Float;
-            player->m_StatusFlags |= chr::STATUS_MUTEKI;
-            u32 frames = static_cast<u32>(mutekiTime);
-            player->m_SystemCtrl->blinkCount = frames;
-            if (!player->m_SystemCtrl->blinkBusy) {
-                player::Blink& blink = player->getBlink();
-                blink.mode = 3;
-                s32 interval = frames < 61 ? 1 : 3;
-                blink.interval = interval;
-                blink.frame = 0;
-                blink.period = interval * 2;
-                blink.enabled = true;
-            }
+            player->startBlink(static_cast<s32>(GetParameter(paramName, 0)->m_Float));
         }
         if (s_BattleEncountStop == 0) {
             g_Manager->m_PlayerManager->encountStop(false, "mario");
@@ -1144,7 +1146,7 @@ void EndBattle() {
         chr::pera_model::SetEffectEnable(&player->m_ModelLoads,
                                          gfx::models::PeraChara::EFFECT_TYPE_GOLD, goldCount > 0);
 
-        if (player->m_StateManager->m_Current->m_Id == player::STATE_RUN) {
+        if (player->m_Pera->m_Type == chr::PERA_ROLL) {
             if (player->m_ModelLoads.m_MotionSource != nullptr &&
                 std::strcmp(player->m_ModelLoads.m_MotionName.c_str(), "ロールモード") != 0) {
                 player->m_ModelLoads.m_MotionName = "ロールモード";
@@ -1152,25 +1154,26 @@ void EndBattle() {
             }
             player->changeAnime("静止", 0.0f, 0, false, false);
             player->m_Direction.setPeraType(3);
-            player->m_MoveSpeed = 0.0f;
             player->m_Rot.set_y(0.0f);
-            player->m_Rot.set_z(0.0f);
-            player->getStateManager()->m_Roll.unused2c = 0.0f;
-            player->getStateManager()->m_Roll.dir = player->m_Dir;
-            player->getStateManager()->m_Roll.reset(player);
+            player::RollWork& roll = player->getStateManager()->m_Roll;
+            roll.lctAngleX = 0.0f;
+            roll.lctAngleZ = 0.0f;
+            roll.dirLeft = false;
+            roll.dir = player->m_Dir;
+            roll.reset(player);
             player->getStateManager()->m_Roll.updateLct(player);
-            player->getStateManager()->m_RollSpin.angle = 0.0f;
-            player->getStateManager()->m_RollSpin.turned = 0.0f;
-            player->getStateManager()->m_RollSpin.active = false;
-            player->getStateManager()->m_RollSpin.frames = 0.0f;
-            player->getStateManager()->m_RollSpin.done = false;
+            player::StickSpin& spin = player->getStateManager()->m_RollSpin;
+            spin.turned = 0.0f;
+            spin.active = false;
+            spin.done = false;
+            spin.frames = 0.0f;
         }
     }
 
     if (party != nullptr && !s_BattleHideParty) {
         party->show();
     }
-    s_BattleNpcCount = 0;
+    g_BattleEntryPending = false;
 
     snd::Game::s_Instance->RestoreSurround();
     snd::Game::s_Instance->RestoreEffect();
@@ -1213,7 +1216,7 @@ void EndBattle() {
             snd::wind::Resume();
             snd::envbgm::ResumePause(fadeOut);
             snd::ResumeFieldSE(fadeOutSe);
-        } else if (!g_Manager->m_InBattle) {
+        } else if (!g_Manager->m_RequestGameOver) {
             btl::BattleSetData* setData = btl::g_BattleWork->m_FieldBattleInfo->m_SetData;
             if (event->CompareNo(as::string("STG8_15").c_str()) != 0 ||
                 std::strcmp(setData->m_Name, "las_29_black_peach_1") != 0) {
@@ -1226,7 +1229,7 @@ void EndBattle() {
             snd::wind::Resume();
             snd::envbgm::ResumePause(fadeOut);
             snd::ResumeFieldSE(fadeOutSe);
-            if (btl::g_BattleWork->m_ContinueFieldEnv) {
+            if (btl::g_BattleWork->m_ContinueFieldBGM) {
                 f32 lasFade = snd::data::GetDefineData("SND_FADE_BATTLE_OUT_LAS")->value.f;
                 snd::slot::SetVolumeExEx("BGM", 1.0f, lasFade);
             }
@@ -1234,7 +1237,7 @@ void EndBattle() {
     }
 
     sys::g_SystemFlagsIgnored |= sys::SYSTEM_FLAG_BTL;
-    res::g_ResManager->unloadCategory(1, true);
+    res::g_ResManager->unloadCategory(1, false);
     g_Wld->m_GfxObj->endBattle();
     eft::g_Manager->popCategory();
 
@@ -1264,17 +1267,19 @@ void EndBattle() {
     }
 
     u32 statusFlags = party->m_StatusFlags;
-    if (party->m_ActionContext.get() != nullptr && party->m_Action.get()) {
-        as::g_Manager->stopContext(party->m_ActionContext, true);
+    if (party->m_FloatState->actionScript != nullptr && party->m_SubCommand.get() != nullptr) {
+        as::g_Manager->stopContext(party->m_SubCommand, true);
     }
     party->forceCancelAction();
-    if (party->m_CancelAction.get() != nullptr) {
-        as::g_Manager->stopContext(party->m_CancelAction, true);
-        party->m_CancelAction.reset();
+    as::Context* stay = party->m_StayEvent.get();
+    if (stay != nullptr && stay->m_State == as::Context::STATE_RUNNING) {
+        as::g_Manager->stopContext(party->m_StayEvent, true);
+        party->m_StayEvent.reset();
     }
     party->resetAction(false);
 
-    if (player != nullptr && player->m_PartyEvent.get() != nullptr) {
+    as::Context* partyEvent = player != nullptr ? player->m_PartyEvent.get() : nullptr;
+    if (partyEvent != nullptr && partyEvent->m_State == as::Context::STATE_RUNNING) {
         as::g_Manager->stopContext(player->m_PartyEvent, true);
         player->m_PartyEvent.reset();
         player->startPartyHelloImmediate();

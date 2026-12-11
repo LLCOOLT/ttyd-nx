@@ -24,6 +24,7 @@
 #include "gfx/manager.h"
 #include "hid/joy_vibration.h"
 #include "sys/system.h"
+#include "sys/time/manager.h"
 #include "snd/gobj.h"
 #include "snd/gogo_s.h"
 #include "snd/manager.h"
@@ -68,6 +69,73 @@ Manager* g_Manager = nullptr;
 }  // namespace chr
 
 namespace fld {
+
+// Inline in wld::Manager::initialize in main (0x238 bytes, then the state manager of 14 states).
+// TODO: the floats in the pads (0x88: -200, 0x1c4: 1, 0x224..0x238: the limits) have no names yet.
+// FAKE: always_inline (docs/FAKES.md): main has the constructor inline in wld::Manager::initialize; its
+// vtable is read directly here, so it must stay in this unit and be imported there.
+__attribute__((always_inline)) Manager::Manager()
+    : m_Initialized(false),
+      m_ExitRequest(false),
+      m_InMap(false),
+      m_GameOverEnd(false),
+      m_SceneMap(false),
+      m_StateManager(nullptr),
+      m_PlayerManager(nullptr),
+      m_NpcManager(nullptr),
+      m_PartyManager(nullptr),
+      m_MobjManager(nullptr),
+      m_ItemManager(nullptr),
+      m_GmapManager(nullptr),
+      m_ColManager(nullptr),
+      m_CasesManager(nullptr),
+      m_MaplinkManager(nullptr),
+      m_PuniManager(nullptr),
+      m_SystemEvent(nullptr),
+      m_Timer(&sys::time::g_TimeManager->m_Timers[2]),
+      m_MapLoaded(false),
+      m_InBattle(false),
+      m_ReturnTitle(false),
+      m_ReturnStaffCredit(false),
+      pad_7c(),
+      m_ScriptGroupOpen(false),
+      m_MapData(nullptr),
+      m_ViewerMode(false),
+      m_DebugDrawNearOnly(false),
+      m_DebugDrawVisibleOnly(false),
+      m_PrevSkip(false),
+      m_RequestGameOver(false),
+      m_BattleStarting(false),
+      pad_1cd(),
+      m_GameOverFrame(0),
+      pad_1f8(),
+      m_CinemaIn(false),
+      m_CinemaOut(false),
+      m_CinemaQuick(false),
+      m_CinemaIsOut(false),
+      m_CinemaSaved(false),
+      m_HouseIn(false),
+      m_HouseOut(false),
+      m_HouseQuick(false),
+      m_HouseIsOut(false),
+      m_HouseSaved(false),
+      m_HouseChanged(false),
+      m_DisableNoAutoCinema(false),
+      m_DisablePushDeathGroupLog(false),
+      m_GobjItemParam(nullptr),
+      m_DisableCpuBoost(false) {
+    memset(pad_80, 0, 8);
+    *reinterpret_cast<f32*>(&pad_80[8]) = -200.0f;
+    memset(&pad_20d[3], 0, 8);
+    *reinterpret_cast<f32*>(&pad_1c1[3]) = 1.0f;
+    f32* limits = reinterpret_cast<f32*>(&pad_221[3]);
+    limits[0] = -1000.0f;
+    limits[1] = 1000.0f;
+    limits[2] = -1000.0f;
+    limits[3] = 1000.0f;
+    limits[4] = 40.0f;
+    m_StateManager = new StateManager(this, 14);
+}
 
 // 0x71003e23a4
 Manager::~Manager() {

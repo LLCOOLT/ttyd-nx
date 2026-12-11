@@ -1,5 +1,6 @@
 // gfx::VatComponent.
 
+#include "fake.h"
 #include "gfx/vat_component.h"
 
 #include <cmath>
@@ -32,24 +33,32 @@ VatComponent::~VatComponent() {
 
 // 0x71009ed4e8
 void VatComponent::calc() {
-    f32 speed = m_Speed;
+    f32 speed;
     f32 frame;
     if (!m_IsPlaying) {
+        speed = m_Speed;
         frame = m_Frame;
     } else {
-        m_Time += sys::time::g_Manager->m_Timers[sys::time::TIMER_FIELD].m_Rate / 60.0 * speed;
+        f32 rate = sys::time::g_Manager->m_Timers[sys::time::TIMER_FIELD].m_Rate;
+        speed = m_Speed;
+        m_Time += rate / 60.0f * speed;
         f32 time = m_Time;
         f32 end;
-        if (time >= 0.0f) {
-            frame = static_cast<s32>(std::fabs(time) * 30.0);
-            end = m_LastFrame;
-        } else {
-            frame = m_LastFrame - static_cast<s32>(std::fabs(time) * 30.0);
+        if (time < 0.0f) {
+            frame = m_LastFrame - std::ceil(std::fabs(time) * 30.0f);
             end = 0.0f;
+        } else {
+            frame = std::ceil(std::fabs(time) * 30.0f);
+            end = m_LastFrame;
         }
         m_Frame = frame;
-        bool ended = speed >= 0.0f ? m_LastFrame <= frame : frame <= 0.0f;
-        if (ended) {
+        bool atStart = frame <= 0.0f;
+        bool atEnd = frame >= m_LastFrame;
+        s32 ended = speed < 0.0f ? atStart : atEnd;
+        // FAKE: (docs/FAKES.md) main tests the selected flag with `cmp w8, #1`, which a bool test
+        // folds to `tbnz` (as VAT_WaitAnimeEnd).
+        FAKE_VALUE(ended);
+        if (ended == 1) {
             m_Frame = end;
             m_IsPlaying = false;
             frame = end;

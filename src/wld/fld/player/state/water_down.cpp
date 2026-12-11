@@ -77,10 +77,12 @@ void WaterDown::enter(Player* player) {
     for (s32 i = 0; i < 5; i++) {
         hit->pushes[i] = math::Vec3(0.0f, 0.0f, 0.0f);
     }
+    // FAKE: empty asm volatile (no instruction): the jump data loads stay after the push loop
+    FAKE_BARRIER_VOLATILE();
     const chr::JumpData* data = player->m_Jump.data;
+    std::memcpy(&player->m_Jump.params, &data->fallParams, sizeof(player->m_Jump.params));
     player->m_Jump.falling = true;
     player->m_Jump.step = 0.0f;
-    std::memcpy(&player->m_Jump.params, &data->fallParams, sizeof(player->m_Jump.params));
     // Already falling faster than the fall starts: the fall goes on from the frame it reaches
     // that speed.
     if (speed < 0.0f) {

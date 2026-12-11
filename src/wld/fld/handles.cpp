@@ -3,6 +3,7 @@
 // defined here, link-time optimisation still sees the empty bodies, and the vtables stay out of
 // the units that reach them through the GOT.
 
+#include "wld/btl/map/map.h"
 #include "wld/fld/gmap/gmap.h"
 #include "wld/fld/item/item.h"
 #include "wld/fld/mobj/mobj.h"
@@ -32,3 +33,5 @@ template const wld::chr::ChrType* wld::chr::StaticChrType<wld::mobj::MobjBase, w
 template const wld::chr::ChrType* wld::chr::StaticChrType<wld::fld::mobj::Mobj, wld::mobj::MobjBase>();
 template const wld::chr::ChrType* wld::chr::StaticChrType<wld::item::ItemBase, wld::chr::Chr>();
 template const wld::chr::ChrType* wld::chr::StaticChrType<wld::fld::item::Item, wld::item::ItemBase>();
+template const wld::chr::ChrType* wld::chr::StaticChrType<wld::map::MapBase, wld::chr::Chr>();
+template const wld::chr::ChrType* wld::chr::StaticChrType<wld::btl::map::Map, wld::map::MapBase>();

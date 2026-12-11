@@ -2,15 +2,6 @@
 
 #include "global/c_model.h"
 
-CModel::~CModel() {
-    if (m_Meshes != nullptr) {
-        delete[] m_Meshes;
-        m_Meshes = nullptr;
-    }
-    m_MeshCount = 0;
-    m_ExtraMeshes.clear();
-}
-
 void CModel::Allocate(u32 count) {}
 
 void CModel::CalcBounds() {

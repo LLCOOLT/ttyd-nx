@@ -925,7 +925,7 @@ void Direction::calcFixFront(f32 camDir, f32 dir, f32, const math::Vec3& pos, co
 }
 
 // 0x710050caa0
-void Direction::update(f32 camDir, f32 dir, f32 viewAngle, Chr* chr, const math::Vec3& pos,
+void Direction::update(Chr* chr, const math::Vec3& pos, f32 camDir, f32 dir, f32 viewAngle,
                        const math::Vec3& view, bool fixPeraDir, bool paused) {
     if (!paused) {
         m_SideChanged = false;
@@ -1187,8 +1187,10 @@ inline void ClearAnime(Chr* chr, s32 index) {
 
 // Whether the animation of channel `index` still plays.
 inline bool IsAnimePlaying(Chr* chr, s32 index) {
-    gfx::ModelAnim* anim = GetAnimSet(chr)->m_Anims[index].get();
-    return anim != nullptr && anim->m_FrameCtrl != nullptr && !anim->m_IsEnded;
+    gfx::ModelAnimSet* set = chr->m_ModelLoads.m_Model->m_Objs
+                                 .data()[chr->m_ModelLoads.m_Model->m_CurrentObj]->obj->m_AnimSet;
+    gfx::ModelAnim* anim = set->m_Anims[index].get();
+    return anim != nullptr && !anim->isEnd();
 }
 
 }  // namespace
@@ -1241,7 +1243,8 @@ inline void TalkAnim::fadeIn(f32 step, Chr* chr) {
     if (m_Frame >= m_ChangeFrame) {
         m_Frame = m_ChangeFrame;
     }
-    SetAnimeAlpha(chr, m_AlphaIndex, intplGetValue(m_Count, 0.0f, 1.0f, m_Frame, m_ChangeFrame));
+    f32 alpha = intplGetValue(m_Count, 0.0f, 1.0f, m_Frame, m_ChangeFrame);
+    SetAnimeAlpha(chr, m_AlphaIndex, alpha);
     if (m_Frame == m_ChangeFrame) {
         m_FadeState = 2;
         SetAnimeAlpha(chr, m_AlphaIndex, 1.0f);
@@ -1251,6 +1254,15 @@ inline void TalkAnim::fadeIn(f32 step, Chr* chr) {
 // 0x7100501c40
 void TalkAnim::update(f32 step, Chr* chr) {
     switch (m_Type) {
+    case TYPE_WAIT:
+        if (m_State != 1) {
+            return;
+        }
+        if (IsAnimePlaying(chr, 0)) {
+            return;
+        }
+        chr->changeAnime(m_Anime.c_str(), 0.0f, 0, false, false);
+        break;
     case TYPE_ALPHA_WAIT:
         if (m_FadeState == 1) {
             fadeIn(step, chr);
@@ -1276,23 +1288,15 @@ void TalkAnim::update(f32 step, Chr* chr) {
         if (m_Frame >= m_ChangeFrame) {
             m_Frame = m_ChangeFrame;
         }
-        SetAnimeAlpha(chr, m_AlphaIndex,
-                      intplGetValue(m_Count, 1.0f, 0.0f, m_Frame, m_ChangeFrame));
-        if (m_Frame != m_ChangeFrame) {
-            return;
+        {
+            f32 alpha = intplGetValue(m_Count, 1.0f, 0.0f, m_Frame, m_ChangeFrame);
+            SetAnimeAlpha(chr, m_AlphaIndex, alpha);
         }
-        m_State = 2;
-        ClearAnime(chr, m_AlphaIndex);
+        if (m_Frame == m_ChangeFrame) {
+            m_State = 2;
+            ClearAnime(chr, m_AlphaIndex);
+        }
         return;
-    case TYPE_WAIT:
-        if (m_State != 1) {
-            return;
-        }
-        if (IsAnimePlaying(chr, 0)) {
-            return;
-        }
-        chr->changeAnime(m_Anime.c_str(), 0.0f, 0, false, false);
-        break;
     default:
         return;
     }
@@ -1846,29 +1850,29 @@ void Ride::apply() {
     }
     update();
     const math::Mtx43* follow = &getMtx();
-    RiderSrt* srt = static_cast<Rider*>(this)->riderSrt;
+    Rider* rider = static_cast<Rider*>(this);
     if (!moveOnly) {
-        if (!boneLocal) {
+        bool local = boneLocal;
+        RiderSrt* srt = rider->riderSrt;
+        if (!local) {
             srt->applyFlags[3] = false;
             srt->applyFlags[1] = true;
             srt->applyFlags[2] = false;
         } else {
             srt->applyFlags[0] = true;
         }
-        // gfx::Srt::setWorldMatrix, inlined.
-        srt->keepMatrix = true;
-        srt->isDirty = true;
-        srt->isMatrixSet = true;
-        srt->worldMatrix = *follow;
-        srt->isIdentity = reinterpret_cast<const gfx::Srt*>(srt)->isIdentity();
+        rider->riderSrt->keepMatrix = true;
+        reinterpret_cast<gfx::Srt*>(rider->riderSrt)
+            ->setWorldMatrix(*reinterpret_cast<const nn::util::MatrixRowMajor4x3fType*>(follow));
     } else {
         math::Vec3 pos = follow->get_axis_w();
         if (!boneLocal) {
+            RiderSrt* srt = rider->riderSrt;
             srt->applyFlags[1] = false;
             srt->applyFlags[2] = true;
             srt->applyFlags[3] = false;
         }
-        gfx::SrtOrderVec3* translate = srt->translateOrder;
+        gfx::SrtOrderVec3* translate = rider->riderSrt->translateOrder;
         translate->setX(pos.get_x());
         translate->setY(pos.get_y());
         translate->setZ(pos.get_z());
@@ -2017,7 +2021,7 @@ ModelCtrl::ModelCtrl(gfx::SceneObj* scene)
     if (scene != nullptr) {
         m_Scene = scene;
         // FAKE: keeps SimplifyCFG from sinking the two m_Scene stores into one (docs/FAKES.md).
-        asm("");
+        FAKE_BARRIER();
     } else {
         m_Scene = g_Wld->m_GfxObj->getSceneObj();
     }
@@ -2028,17 +2032,18 @@ ModelCtrl::~ModelCtrl() {
     if (base::Model* model = m_Model.get()) {
         for (s32 i = 0; i < static_cast<s32>(model->m_Objs.size()); i++) {
             model->m_CurrentObj = i;
-            if (i < static_cast<s32>(model->m_Objs.size())) {
+            // main tests the list for emptiness and the unit, not the unit's object.
+            if (!model->m_Objs.empty()) {
                 if (base::ModelUnit* unit = model->m_Objs[i]) {
-                    if (unit->obj != nullptr && unit->obj->m_LightAnim != nullptr &&
-                        model->m_Scene->m_LightGroup != nullptr) {
-                        model->m_Scene->m_LightGroup->removeLightAnim(unit->obj);
+                    gfx::models::DefaultObj* obj = unit->obj;
+                    if (obj->m_LightAnim != nullptr && model->m_Scene->m_LightGroup != nullptr) {
+                        model->m_Scene->m_LightGroup->removeLightAnim(obj);
                     }
                 }
             }
         }
         m_Model.get()->destroy();
-        m_Model = gfx::Handle<base::Model>();
+        m_Model.reset();
     }
 }
 
@@ -2494,10 +2499,13 @@ void ModelCtrl::reload(bool) {
         } else {
             frame = first->m_FrameCtrl != nullptr ? first->m_FrameCtrl->m_Frame : 0.0f;
             speed = first->m_Speed;
+            // FAKE: a value barrier on first (docs/FAKES.md): main reads m_FrameCtrl again for the end frame.
+            FAKE_VALUE(first);
             end = first->m_FrameCtrl != nullptr ? first->m_FrameCtrl->m_EndFrame : 0.0f;
         }
         if (changeAnime(m_AnimeNames[i].c_str(), i, true, false) == 0) {
-            m_Model->setAnimeFrame(frame > end ? end : frame, i);
+            f32 start = frame > end ? end : frame;
+            m_Model->setAnimeFrame(start, i);
         }
         if (gfx::ModelAnim* anim = GetObjAnimSet(m_Model.get())->m_Anims[static_cast<s32>(i)].get()) {
             anim->m_Speed = speed;
@@ -2656,13 +2664,15 @@ void ModelCtrl::setFlat(bool flat) {
 s32 ModelCtrl::changeObjAnime(std::string_view model, std::string_view name, s32 index) {
     std::string anime(name);
     const char* animeStr = anime.c_str();
-    if (m_AnimeNames[index] == animeStr &&
-        SameName(m_MotionSource->models[m_Model.get()->m_CurrentObj].name, model)) {
-        return 1;
+    if (m_AnimeNames[index] == animeStr) {
+        u32 current = m_Model.get()->m_CurrentObj;
+        if (SameName(m_MotionSource->models[current].name, model)) {
+            return 1;
+        }
     }
     m_AnimeNames[index] = animeStr;
     s32 obj = -1;
-    for (u32 i = 0; i < m_MotionSource->modelCount; i++) {
+    for (size_t i = 0; i < static_cast<u32>(m_MotionSource->modelCount); i++) {
         if (model.empty() ? m_MotionSource->models[i].name[0] == '\0'
                           : SameName(m_MotionSource->models[i].name, model)) {
             obj = i;
@@ -2676,8 +2686,8 @@ s32 ModelCtrl::changeObjAnime(std::string_view model, std::string_view name, s32
         ModelSet::Load& load = m_Set->loads.at(obj);
         if (load.model.handle.get() != nullptr) {
             m_Model.get()->destroyAllAnime();
-            for (size_t i = 0; m_AnimeNames.size() > i; i++) {
-                if (static_cast<s32>(i) != index) {
+            for (size_t i = 0; i < m_AnimeNames.size(); i++) {
+                if (i != static_cast<size_t>(index)) {
                     m_AnimeNames[i] = "";
                 }
             }

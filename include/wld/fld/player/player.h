@@ -787,8 +787,10 @@ struct SharedKeys {
 
     ~SharedKeys() {
         if (chr::g_KeyFieldHolder != nullptr) {
-            delete *chr::g_KeyFieldHolder;
-            *chr::g_KeyFieldHolder = nullptr;
+            if (*chr::g_KeyFieldHolder != nullptr) {
+                delete *chr::g_KeyFieldHolder;
+                *chr::g_KeyFieldHolder = nullptr;
+            }
             delete chr::g_KeyFieldHolder;
             chr::g_KeyFieldHolder = nullptr;
         }
@@ -1362,8 +1364,8 @@ static_assert(offsetof(Player, m_YoshiFlyEndValue) == 0x1480, "Player layout");
 // 0x71008e763c: the roll's top speed and acceleration now (RollWork::updateSpeed; name invented).
 void GetRollSpeedParams(Player* player, f32* speed, f32* accel);
 // 0x7100530cc4: plays one of the sounds of the equipped Attack FX badges (ITEM_BADGE_PIKKYORO_*)
-// at `pos`, picked at random. `played` is not read.
-void PlayAttackFxSE(bool played, const math::Vec3& pos);
+// at `pos`, picked at random. `player` is not read (the hammer spin passes its player).
+void PlayAttackFxSE(Player* player, const math::Vec3& pos);
 // 0x710053a510: the locator `name` of the character's model, made the first time; null when the
 // skeleton has no bone of that name.
 gfx::lct::Locator* FindLocator(chr::Chr* chr, const char* name);

@@ -475,14 +475,16 @@ bool PlayerStateManager::canHammerHitEffect() {
     if (player->m_LectureMode) {
         return false;
     }
+    if (!player->isPlainStage() && gmap != nullptr && std::string_view(gmap->m_Data->m_MapId) == "pik_02") {
+        return false;
+    }
     if (gmap == nullptr) {
         return true;
     }
-    if ((player->m_Koopa2D || player->isPeraType(chr::PERA_BACKGROUND)) &&
-        std::string_view(gmap->m_Data->m_MapId) == "pik_02") {
+    if (std::string_view(gmap->m_Data->m_MapId) == "gra_05" && player->m_Position.get_y() < -5.0f) {
         return false;
     }
-    return !(std::string_view(gmap->m_Data->m_MapId) == "gra_05" && player->m_Position.get_y() < -5.0f);
+    return true;
 }
 
 // 0x710053d4a0
@@ -978,7 +980,7 @@ void PlayerStateManager::checkModeChange() {
     if ((m_Player->m_Pera->m_Type == chr::PERA_SLIT ||
          (current != nullptr && (current->m_Id & ~1) == STATE_SLIT_MODE_START)) &&
         pouch::g_PouchData->checkItem("ITEM_KEY_ROLL") > 0 && g_MoveWork.rollByButton &&
-        (hid::g_Manager->m_PadHold & hid::PAD_B) != 0) {
+        (hid::g_Manager->m_PadTrigger & hid::PAD_B) != 0) {
         next = STATE_ROLL_MODE_START;
     }
     player = m_Player;
@@ -1017,18 +1019,18 @@ void PlayerStateManager::updateMoveLevel() {
     } else if (speed <= player->getWalkSpeed()) {
         move = 1;
     } else {
-        move = speed <= m_Player->getRunSpeed() ? 2 : 3;
+        move = !(speed <= m_Player->getRunSpeed()) ? 3 : 2;
     }
     player = m_Player;
     f32 x = 0.0f;
     f32 y = 0.0f;
-    if (!player->m_DisableMoveStickX && !player->m_DisableMoveStickXSys) {
+    if (StickXOn(*player)) {
         x = player->m_HitOffsetY;
     }
-    if (!player->m_DisableMoveStickY && !player->m_DisableMoveStickYSys) {
+    if (StickYOn(*player)) {
         y = player->m_HitOffsetZ;
     }
-    if (player->m_Koopa2D || player->isPeraType(chr::PERA_BACKGROUND)) {
+    if (!player->isPlainStage()) {
         y = 0.0f;
     }
     s32 stick = getStickLevel(x, y);
@@ -1037,10 +1039,18 @@ void PlayerStateManager::updateMoveLevel() {
         m_Player->m_NoStickUpAngle = stick == 0 ? noStick - sys::time::g_TimeManager->m_Timers[1].m_Rate : 0.0f;
     }
     PlayerStateId next;
-    if (move == 1) {
-        next = stick > 1 ? STATE_RUN : STATE_WALK;
-    } else if (move == 0) {
+    if (move == 0) {
         next = stick == 0 ? STATE_STAY : (stick == 1 ? STATE_WALK : STATE_RUN);
+    } else if (move == 1) {
+        switch (stick) {
+        case 0:
+        case 1:
+            next = STATE_WALK;
+            break;
+        default:
+            next = STATE_RUN;
+            break;
+        }
     } else {
         next = STATE_RUN;
     }
@@ -1101,23 +1111,38 @@ s32 PlayerStateManager::updateStick(bool noX, bool noY) {
     return level;
 }
 
+// Whether the jump button is pressed and not disabled.
+static bool JumpPressed(const Player& player) {
+    return (player.m_Buttons & BUTTON_JUMP) && !(player.m_DisabledButtons & BUTTON_JUMP);
+}
+
+// Whether the Y-access mode is on (bit 0 of the flags and a non-zero mode).
+static bool YAccessOn(const PlayerParam& param) {
+    return (param.m_YAccessFlags & 1) && param.m_YAccess != 0;
+}
+
 // 0x710053f714
 bool PlayerStateManager::isStartJump() {
     if (m_Changed) {
         return false;
     }
+    bool yaccess = YAccessOn(*g_Manager->m_Param);
     Player* player = m_Player;
     bool opening = IsWinOpening();
+    u32 event = player->m_Flags->event;
     if (player->m_InDamageEvent || Player::isRunning(player->m_DamageEvent)) {
         return false;
     }
     bool systemCtrl = Player::isRunning(player->m_SystemCtrlEvent);
-    PlayerParam* param = g_Manager->m_Param.get();
-    if (((param->m_YAccessFlags & 1) && param->m_YAccess != 0) || (player->m_Flags->event & EVENT_NO_JUMP) ||
-        opening || systemCtrl) {
+    if (yaccess || (event & EVENT_NO_JUMP) || opening || systemCtrl) {
         return false;
     }
-    return (player->m_Buttons & BUTTON_JUMP) && !(player->m_DisabledButtons & BUTTON_JUMP);
+    return JumpPressed(*player);
+}
+
+// Whether the hammer button is not pressed or disabled.
+static bool HammerBlocked(const Player& player) {
+    return !(player.m_Buttons & BUTTON_HAMMER) || (player.m_DisabledButtons & BUTTON_HAMMER);
 }
 
 // 0x710053f854
@@ -1129,8 +1154,8 @@ bool PlayerStateManager::isStartHammer() {
     Player* player = m_Player;
     bool busy = player->m_InDamageEvent || Player::isRunning(player->m_DamageEvent) ||
                 Player::isRunning(player->m_SystemCtrlEvent);
-    return !(!(player->m_Buttons & BUTTON_HAMMER) || (player->m_DisabledButtons & BUTTON_HAMMER) || opening ||
-             busy);
+    bool blocked = HammerBlocked(*player) || opening;
+    return !(blocked || busy);
 }
 
 // 0x710053f96c

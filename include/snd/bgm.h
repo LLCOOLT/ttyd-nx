@@ -132,7 +132,7 @@ public:
 
     // Plays the music `id` under control of the "ctrl" data: `no` picks the part to start with,
     // `sync` starts it in time with the playing one (0x710006fc94).
-    void PlayCtrlBGM(const char* id, bool sync, s32 no, s32 skip_time);
+    void PlayCtrlBGM(const char* id, s32 sync, s32 no, s32 skip_time);
     // Loads the music of the list for a later Start; `ch` is the channel or -1 (0x710006fe70).
     void Prepare(const bgm::NameList& list, f32 fade, f32 dly, f32 vol, s32 skip_time, s32 ch);
     bool IsPrepared();

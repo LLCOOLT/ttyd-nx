@@ -13,8 +13,10 @@ namespace gfx {
 GaussianFilter::GaussianFilter(Manager& manager) {
     m_Selector.initialize("filter", 6, "gaussianFilter");
     for (s32 type = 0; type < TYPE_COUNT; type++) {
+        std::shared_ptr<Shader>* phases[PHASE_COUNT] = {&m_Phase0.m_Shaders[type], &m_Phase1.m_Shaders[type],
+                                                        &m_Phase2.m_Shaders[type]};
         for (s32 phase = 0; phase < PHASE_COUNT; phase++) {
-            std::shared_ptr<Shader>& shader = m_Passes[phase].m_Shaders[type];
+            std::shared_ptr<Shader>& shader = *phases[phase];
             shader = std::make_shared<Shader>("filter", "gaussianFilter_cs");
             shader->addOption("type", type);
             shader->addOption("phase", phase);
@@ -95,7 +97,7 @@ void GaussianFilter::updateParams(f32 width, f32 height) {
 // pointer, ours before it (the first four instructions and the frame offsets follow from it).
 void GaussianFilter::blur(CommandBuffer& buffer, s32 type, nn::gfx::DescriptorSlot source,
                           nn::gfx::DescriptorSlot sourceB) {
-    nn::g3d::ResShaderProgram* program = m_Passes[2].m_Shaders[static_cast<u32>(type)]->m_Program;
+    nn::g3d::ResShaderProgram* program = m_Phase2.m_Shaders[static_cast<u32>(type)]->m_Program;
     program->Load(&buffer.m_Buffers[buffer.m_Current]);
     nn::gfx::DescriptorSlot image = m_Work.m_Texture->getImageSlot(0);
     buffer.current().SetImage(0, nn::gfx::ShaderStage_Compute, image);

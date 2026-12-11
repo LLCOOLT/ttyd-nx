@@ -93,14 +93,9 @@ static inline math::Vec3 ClosestPointOnBox(const math::Vec3& p, const math::Vec3
 static inline math::Vec3 ClosestPointOnAxis(const math::Vec3& center, f32 height, const math::Vec3& p) {
     math::Vec3 top(center.get_x(), center.get_y() + height, center.get_z());
     math::Vec3 axis = top - center;
-    f32 t = (p - center).Dot(axis) / axis.Dot(axis);
-    if (t <= 0.0f) {
-        t = 0.0f;
-    }
-    if (t > 1.0f) {
-        t = 1.0f;
-    }
-    return center + axis * t;
+    f32 t = std::min(std::max((p - center).Dot(axis) / axis.Dot(axis), 0.0f), 1.0f);
+    return math::Vec3(nn::util::neon::VectorSetLanes(center.get_x() + t * axis.get_x(), center.get_y() + t * axis.get_y(),
+                                                     center.get_z() + t * axis.get_z()));
 }
 
 // The half height of the box (half extents `extent`, axes the rows of `matrix`) along its y axis.
@@ -122,7 +117,10 @@ static inline f32 ClosestSegmentSegment(const math::Vec3& p1, const math::Vec3& 
     if (a <= 1.0e-4f && e <= 1.0e-4f) {
         s = 0.0f;
         t = 0.0f;
-        return r.Dot(r);
+        // Assigned copies: operator= clears lane 3 before the dot products, as main does.
+        math::Vec3 diff;
+        diff = r;
+        return diff.Dot(diff);
     }
     f32 f = d2.Dot(r);
     if (a <= 1.0e-4f) {
@@ -147,8 +145,10 @@ static inline f32 ClosestSegmentSegment(const math::Vec3& p1, const math::Vec3& 
             }
         }
     }
-    math::Vec3 c1 = p1 + d1 * s;
-    math::Vec3 c2 = p2 + d2 * t;
+    math::Vec3 c1;
+    c1 = p1 + d1 * s;
+    math::Vec3 c2;
+    c2 = p2 + d2 * t;
     return (c1 - c2).LengthSquared();
 }
 

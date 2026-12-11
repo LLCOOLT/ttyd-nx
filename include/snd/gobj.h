@@ -47,8 +47,7 @@ public:
         // The frames since it was crushed.
         f32 m_Time;             // 0x2c
         // The group's name, which names its sounds ("SE_<name>_Touch").
-        const char* m_Name;     // 0x30
-        u8 pad_38[0x40 - 0x38];
+        const char* m_Name;     // 0x30 (0x38-0x40: tail padding, which main does not copy)
     };
 
     // One square of the map and the instances in it (0x40 bytes).

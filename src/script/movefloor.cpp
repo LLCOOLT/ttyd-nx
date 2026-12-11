@@ -49,8 +49,8 @@ static inline __attribute__((always_inline)) as::Context* StartFloorScript(const
 // 0x710069ea80
 // The moving floor's script: lw2-lw6 the move, lw8 the quake time, lw11 no turn, lw12 a plain
 // floor, lw13-lw16 the sounds.
-static as::Context* Setup(const as::string& mapobj, const as::string& hitobj, s32 mvmsec, s32 stmsec, s32 mode,
-                          f32 start, f32 end, const as::string& seid_move, const as::string& seid_stop,
+static as::Context* Setup(const as::string& mapobj, const as::string& hitobj, f32 start, f32 end, s32 mvmsec,
+                          s32 stmsec, s32 mode, const as::string& seid_move, const as::string& seid_stop,
                           const as::string& seid_up, const as::string& seid_down, f32 qkmsec) {
     as::Context* context = StartFloorScript(mapobj, hitobj);
     if (context != nullptr) {
@@ -75,28 +75,28 @@ static as::Context* Setup(const as::string& mapobj, const as::string& hitobj, s3
 
 static as::ContextHandle SetupYoko(const as::string& mapobj, const as::string& hitobj, f32 start, f32 end,
                                    s32 mvmsec, s32 stmsec) {
-    as::Context* context = Setup(mapobj, hitobj, mvmsec, stmsec, MOVE_FLOOR_MODE_YOKO, start, end,
+    as::Context* context = Setup(mapobj, hitobj, start, end, mvmsec, stmsec, MOVE_FLOOR_MODE_YOKO,
                                  as::string(""), as::string(""), as::string(""), as::string(""), 0.0f);
     as::Context::current()->done();
     return as::ContextHandle(context);
 }
 static as::ContextHandle SetupYoko(const as::string& mapobj, const as::string& hitobj, f32 start, f32 end,
                                    s32 mvmsec, s32 stmsec, s32 qkmsec) {
-    as::Context* context = Setup(mapobj, hitobj, mvmsec, stmsec, MOVE_FLOOR_MODE_YOKO, start, end,
+    as::Context* context = Setup(mapobj, hitobj, start, end, mvmsec, stmsec, MOVE_FLOOR_MODE_YOKO,
                                  as::string(""), as::string(""), as::string(""), as::string(""), (f32)qkmsec);
     as::Context::current()->done();
     return as::ContextHandle(context);
 }
 static as::ContextHandle SetupYoko(const as::string& mobjname, f32 start, f32 end, s32 mvmsec, s32 stmsec,
                                    const as::string& seid_move, const as::string& seid_stop) {
-    as::Context* context = Setup(mobjname, as::string("None"), mvmsec, stmsec, MOVE_FLOOR_MODE_YOKO, start, end,
+    as::Context* context = Setup(mobjname, as::string("None"), start, end, mvmsec, stmsec, MOVE_FLOOR_MODE_YOKO,
                                  seid_move, seid_stop, as::string(""), as::string(""), 0.0f);
     as::Context::current()->done();
     return as::ContextHandle(context);
 }
 static as::ContextHandle SetupTate(const as::string& mapobj, const as::string& hitobj, f32 start, f32 end,
                                    s32 mvmsec, s32 stmsec) {
-    as::Context* context = Setup(mapobj, hitobj, mvmsec, stmsec, MOVE_FLOOR_MODE_TATE, start, end,
+    as::Context* context = Setup(mapobj, hitobj, start, end, mvmsec, stmsec, MOVE_FLOOR_MODE_TATE,
                                  as::string(""), as::string(""), as::string(""), as::string(""), 0.0f);
     as::Context::current()->done();
     return as::ContextHandle(context);
@@ -104,7 +104,7 @@ static as::ContextHandle SetupTate(const as::string& mapobj, const as::string& h
 static as::ContextHandle SetupTate(const as::string& mobjname, f32 start, f32 end, s32 mvmsec, s32 stmsec,
                                    const as::string& seid_move, const as::string& seid_stop,
                                    const as::string& seid_up, const as::string& seid_down) {
-    as::Context* context = Setup(mobjname, as::string("None"), mvmsec, stmsec, MOVE_FLOOR_MODE_TATE, start, end,
+    as::Context* context = Setup(mobjname, as::string("None"), start, end, mvmsec, stmsec, MOVE_FLOOR_MODE_TATE,
                                  seid_move, seid_stop, seid_up, seid_down, 0.0f);
     as::Context::current()->done();
     return as::ContextHandle(context);
@@ -137,7 +137,7 @@ static as::ContextHandle SetupRidedown(const as::string& mobjname, f32 start, f3
 // 0x710069f250
 // The whirlpool's script: as Setup, with the turn speed and a second axis (lw8-lw10).
 static as::Context* SetupUzu(const as::string& mapobj, const as::string& hitobj, f32 turn, f32 start, f32 end,
-                             s32 mvmsec, s32 mvmsec2, s32 stmsec, f32 start2, f32 end2, s32 mode) {
+                             f32 start2, f32 end2, s32 mvmsec, s32 mvmsec2, s32 stmsec, s32 mode) {
     as::Context* context = StartFloorScript(mapobj, hitobj);
     if (context != nullptr) {
         as::Variable* lw = context->m_LocalWork;
@@ -181,21 +181,21 @@ static as::Context* SetupTaru(const as::string& mapobj, const as::string& hitobj
 static as::ContextHandle SetupUzuYoko(const as::string& mapobj, const as::string& hitobj, f32 turn, f32 start,
                                       f32 end, s32 mvmsec, s32 stmsec) {
     as::Context* context =
-        SetupUzu(mapobj, hitobj, turn, start, end, mvmsec, 0, stmsec, 0.0f, 0.0f, MOVE_FLOOR_MODE_YOKO);
+        SetupUzu(mapobj, hitobj, turn, start, end, 0.0f, 0.0f, mvmsec, 0, stmsec, MOVE_FLOOR_MODE_YOKO);
     as::Context::current()->done();
     return as::ContextHandle(context);
 }
 static as::ContextHandle SetupUzuOkutemae(const as::string& mapobj, const as::string& hitobj, f32 turn, f32 start,
                                           f32 end, s32 mvmsec, s32 stmsec) {
     as::Context* context =
-        SetupUzu(mapobj, hitobj, turn, start, end, mvmsec, 0, stmsec, 0.0f, 0.0f, MOVE_FLOOR_MODE_OKUTEMAE);
+        SetupUzu(mapobj, hitobj, turn, start, end, 0.0f, 0.0f, mvmsec, 0, stmsec, MOVE_FLOOR_MODE_OKUTEMAE);
     as::Context::current()->done();
     return as::ContextHandle(context);
 }
 static as::ContextHandle SetupUzuKaiten(const as::string& mapobj, const as::string& hitobj, f32 turn, f32 start,
                                         f32 end, s32 mvmsec, f32 start2, f32 end2, s32 mvmsec2, s32 stmsec) {
     as::Context* context =
-        SetupUzu(mapobj, hitobj, turn, start, end, mvmsec, mvmsec2, stmsec, start2, end2, MOVE_FLOOR_MODE_KAITEN);
+        SetupUzu(mapobj, hitobj, turn, start, end, start2, end2, mvmsec, mvmsec2, stmsec, MOVE_FLOOR_MODE_KAITEN);
     as::Context::current()->done();
     return as::ContextHandle(context);
 }

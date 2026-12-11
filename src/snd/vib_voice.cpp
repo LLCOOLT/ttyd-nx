@@ -103,10 +103,16 @@ void VibVoice::StopRelease(f32 time, bool force) {
     if (m_Stopped || IsEnvelopeRelease() || IsEnvelopeStopped() || IsEnvelopeDone()) {
         return;
     }
-    m_Envelope.m_State = Fade::CtrlTypeAHDSR::STATE_RELEASE;
+    // FAKE: main forms the envelope's address (kept in a saved register across the frame-time
+    // calls) before materialising the state; no code (docs/FAKES.md).
+    Fade::CtrlTypeAHDSR* envelope = &m_Envelope;
+    FAKE_VALUE_VOLATILE(envelope);
+    Fade::CtrlTypeAHDSR::State state = Fade::CtrlTypeAHDSR::STATE_RELEASE;
+    FAKE_VALUE_VOLATILE(state);
+    m_Envelope.m_State = state;
     if (force || time / g_Proxy->GetFrameMilliSeconds() >
                      m_Data->m_Envelope.m_ReleaseTime / g_Proxy->GetFrameMilliSeconds()) {
-        m_Envelope.SetRelease(time);
+        envelope->SetRelease(time);
     }
 }
 
@@ -320,19 +326,18 @@ bool VibVoice::UpdateVoice(bool start) {
 // 0x7100057e84
 bool VibVoice::AutoStopOutOfRange() {
     Actor* actor = m_Actor.Get<Actor>();
-    if (actor == nullptr) {
-        return false;
-    }
-    f32 x, y, z;
-    actor->GetVelocity(x, y, z);
-    Listener* listener = m_Owner->GetListenerHandle(actor->m_Target->m_Index).Get<Listener>();
-    f32 lx, ly, lz;
-    listener->GetPos(lx, ly, lz);
-    f32 distance = fnd::Distance(x, y, z, lx, ly, lz);
-    if (distance > GetDistance()) {
-        g_Proxy->Print("#SoundLibrary warning : VibVoice AutoStop Out of range : %s\n", m_Label);
-        StopNow();
-        return true;
+    if (actor != nullptr) {
+        f32 x, y, z;
+        f32 lx, ly, lz;
+        actor->GetVelocity(x, y, z);
+        Listener* listener = m_Owner->GetListenerHandle(actor->m_Target->m_Index).Get<Listener>();
+        listener->GetPos(lx, ly, lz);
+        f32 distance = fnd::Distance(x, y, z, lx, ly, lz);
+        if (distance > GetDistance()) {
+            g_Proxy->Print("#SoundLibrary warning : VibVoice AutoStop Out of range : %s\n", m_Label);
+            StopNow();
+            return true;
+        }
     }
     return false;
 }
@@ -394,7 +399,7 @@ bool VibVoice::IsSlotActive() { return m_Slot.Get<Slot>()->IsPlayable(this); }
 f32 VibVoice::GetDistance() const { return m_Distance; }
 
 // 0x71000581cc
-void VibVoice::StopFrom(const Fade& fade, Actor* actor, bool force) {
+void VibVoice::StopFrom(Fade fade, Actor* actor, bool force) {
     if (m_Actor.Get<Actor>() != actor) {
         return;
     }
@@ -415,7 +420,7 @@ void VibVoice::StopFade(const Fade& fade, bool force) {
 }
 
 // 0x710005833c
-void VibVoice::Stop(const Fade& fade, bool force) { StopFade(fade, force); }
+void VibVoice::Stop(Fade fade, bool force) { StopFade(fade, force); }
 
 // 0x7100058344
 void VibVoice::KillFrom(Actor* actor) {
@@ -991,7 +996,7 @@ static void SetUpSound(Voice* voice) {
     if (subLabel[0] == '\0') {
         subLabel = voice->m_Data->m_LabelName;
         // FAKE: keeps the branch (SimplifyCFG would fold it into a csel); no code (docs/FAKES.md).
-        asm("" : "+r"(subLabel));
+        FAKE_VALUE(subLabel);
     }
     voice->m_SubLabel = subLabel;
     voice->m_SoundId = target::g_Target->GetItemIdArchive(voice->m_Data->m_SoundLabel, &voice->m_ArchiveId,
@@ -1159,9 +1164,8 @@ Voice::Voice(Manager* owner, Slot* slot, const char* name, const data::VoiceData
 }
 
 // 0x710005a638
-Voice::Voice(f32 x, f32 y, f32 z, Manager* owner, Slot* slot, const char* name,
-             const char* dataName, u32 hash, const char* subName, const PlayParam& param,
-             VoiceBase* parent)
+Voice::Voice(Manager* owner, Slot* slot, const char* name, const char* dataName, u32 hash, f32 x,
+             f32 y, f32 z, const char* subName, const PlayParam& param, VoiceBase* parent)
     : VoiceBase(owner, name, param.m_Restart, param.m_Flags, parent, param.m_Id) {
     m_State = VOICE_STATE_CREATED;
     m_Slot = Handle(slot);

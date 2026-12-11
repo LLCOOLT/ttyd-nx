@@ -647,12 +647,12 @@ static void SetPartsPosition(s32 id, s32 parts, f32 x, f32 y, f32 z) {
 static void AddPartsPosition(s32 id, s32 parts, f32 x, f32 y, f32 z) {
     UNITPARTS* p = GetParts(id, parts);
     if (p != nullptr) {
-        const math::Vec3& from = (p->m_Attribute & PARTSATTR_Independence) ? p->m_Position : p->m_OffsetPos;
-        math::Vec3 pos(from.get_x() + x, from.get_y() + y, from.get_z() + z);
-        if (p->m_Attribute & PARTSATTR_Independence) {
-            p->m_Position = pos;
+        if ((p->m_Attribute & PARTSATTR_Independence) == 0) {
+            math::Vec3& pos = p->m_OffsetPos;
+            pos = math::Vec3(pos.get_x() + x, pos.get_y() + y, pos.get_z() + z);
         } else {
-            p->m_OffsetPos = pos;
+            math::Vec3& pos = p->m_Position;
+            pos = math::Vec3(pos.get_x() + x, pos.get_y() + y, pos.get_z() + z);
         }
     }
     as::Context::current()->done();

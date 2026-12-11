@@ -265,10 +265,11 @@ void MovePos(f32 distance, f32 angle, f32* x, f32* z) {
 // 0x7100450c50
 void MovePos(f32 distance, f32 angle, math::Vec3& pos) {
     f32 rad = angle * 6.2831855f / 360.0f;
-    f32 s = nn::util::SinEst(rad);
     f32 c = nn::util::CosEst(rad);
+    f32 s = nn::util::SinEst(rad);
+    f32 x = s * distance + pos.get_x();
     pos.set_z(pos.get_z() - c * distance);
-    pos.set_x(s * distance + pos.get_x());
+    pos.set_x(x);
 }
 
 // 0x7100450de0
@@ -1007,12 +1008,14 @@ extern __attribute__((visibility("hidden"))) const char* g_StarModelNames[];
 
 // 0x7100452290
 item::ItemHandle CreateStarModel(f32 x, f32 y, f32 z, f32 scale, s32 star, bool noEffect) {
-    const char* name = g_StarModelNames[star];
     item::ItemHandle handle;
-    handle = static_cast<item::Manager*>(g_BattleWork->m_ItemManager)->entry(0.0f, name, name);
+    item::Manager* manager = static_cast<item::Manager*>(g_BattleWork->m_ItemManager);
+    const char* name = g_StarModelNames[star];
+    handle = manager->entry(0.0f, name, name);
     handle.get()->m_Position = math::Vec3(x, y, z);
     handle.get()->m_ModelScale = math::Vec3(0.75f, 0.75f, 0.75f);
-    handle.get()->m_Scale = math::Vec3(scale, scale, scale);
+    math::Vec3 scales(nn::util::neon::VectorSetLanes(scale, scale, scale));
+    handle.get()->m_Scale = scales;
     if (noEffect) {
         return handle;
     }
@@ -1025,7 +1028,7 @@ item::ItemHandle CreateStarModel(f32 x, f32 y, f32 z, f32 scale, s32 star, bool 
                                                   math::Vec3(0.0f, -1000.0f, 0.0f), math::Vec3(0.0f, 0.0f, 0.0f));
         rise.get()->setFollowItem(handle.get(), "Lct_Eff", true, false);
         rise.get()->m_LifeTime = 60.0f;
-        rise.get()->m_Scale = math::Vec3(scale, scale, scale);
+        rise.get()->m_Scale = scales;
     }
     {
         static const char* const s_EffectNames[] = {
@@ -1037,7 +1040,7 @@ item::ItemHandle CreateStarModel(f32 x, f32 y, f32 z, f32 scale, s32 star, bool 
         effect::EffectHandle sparkle = effect::Entry(1.0f, g_BattleWork->m_EffectManager, name, s_EffectNames[star],
                                                      math::Vec3(0.0f, -1000.0f, 0.0f), math::Vec3(0.0f, 0.0f, 0.0f));
         sparkle.get()->setFollowItem(handle.get(), "Lct_Eff", true, false);
-        sparkle.get()->m_Scale = math::Vec3(scale, scale, scale);
+        sparkle.get()->m_Scale = scales;
         // The item keeps its sparkles.
         handle.get()->m_Effect = sparkle;
     }

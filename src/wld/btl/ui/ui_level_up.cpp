@@ -4,6 +4,7 @@
 
 #include <cstring>
 
+#include "fake.h"
 #include "nn/util/util_MathEst.h"
 #include "pouch/pouch.h"
 #include "script/game.h"
@@ -30,6 +31,15 @@ extern __attribute__((visibility("hidden"))) res::ResHandle g_WinScript;
 }  // namespace unit
 
 namespace ui {
+
+// The constructor is the first function of this unit in main (after UIResultStarPoint::getType); it
+// stores the vtable directly, so it is defined with the key function (~UILevelUp).
+// 0x71007e03c0
+UILevelUp::UILevelUp(Manager* manager) : UIBase(manager), m_Layout(nullptr), m_Trans(nullptr) {
+    m_SelectIndex = LEVEL_UP_SELECT_NONE;
+    std::strcpy(m_Name, "UILevelUp");
+    m_State = LEVEL_UP_STATE_NONE;
+}
 
 // The materials of the stage's three panels whose bake fade shows the decided one.
 static const char* const s_PlateMaterials[LEVEL_UP_SELECT_MAX] = {
@@ -407,8 +417,6 @@ void UILevelUp::selectHP() {
 }
 
 // 0x71007e2a24
-// Stays U (772 against 792 bytes): main's shared call has no second null test of the handle;
-// without ChangeLight's test here GVN forwards the arms' handle loads into the call.
 void UILevelUp::selectFP() {
     if (m_SelectIndex != LEVEL_UP_SELECT_FP) {
         snd::se::Play("", "SE_BTL_CMN_LvUp_Cursor", snd::Fade(0.0f), 0.0f, 1.0f);
@@ -416,22 +424,31 @@ void UILevelUp::selectFP() {
     m_SelectObjects[LEVEL_UP_SELECT_FP].m_Layer->changeAnime("Result_LvUp_Unit_Select", 1, 0, 0.0f);
     m_SelectObjects[LEVEL_UP_SELECT_HP].m_Layer->changeAnime("Result_LvUp_Unit_Default", 1, 0, 0.0f);
     m_SelectObjects[LEVEL_UP_SELECT_BP].m_Layer->changeAnime("Result_LvUp_Unit_Default", 1, 0, 0.0f);
-    // The light that was on goes off: each arm tests its handle, one ChangeLight after them
-    // (main's arms jump to a shared call through the handle's address).
+    // The light that was on goes off: each arm tests its handle, and one call through the handle
+    // after them changes its animation (no second test).
     mobj::MobjHandle* light = nullptr;
     if (m_SelectIndex == LEVEL_UP_SELECT_HP) {
         m_Layout->changeAnime("Result_LvUp_Layout_Select_HPtoFP", 0, 0, 0.0f);
         if (m_Lights[LEVEL_UP_SELECT_HP].get() != nullptr) {
             light = &m_Lights[LEVEL_UP_SELECT_HP];
+            // FAKE: hides the handle's address, so that the shared call reloads the handle (main)
+            // instead of GVN forwarding the arm's loads; the assume drops the null test again.
+            FAKE_VALUE(light);
+            __builtin_assume(light != nullptr);
         }
     } else if (m_SelectIndex == LEVEL_UP_SELECT_BP) {
         m_Layout->changeAnime("Result_LvUp_Layout_Select_BPtoFP", 0, 0, 0.0f);
         if (m_Lights[LEVEL_UP_SELECT_BP].get() != nullptr) {
             light = &m_Lights[LEVEL_UP_SELECT_BP];
+            // FAKE: hides the handle's address, so that the shared call reloads the handle (main)
+            // instead of GVN forwarding the arm's loads; the assume drops the null test again.
+            FAKE_VALUE(light);
+            __builtin_assume(light != nullptr);
         }
     }
     if (light != nullptr) {
-        ChangeLight(*light, "C2_OFF_C1");
+        (*light)->changeAnime("C2_OFF_C1", 0.0f, 0, false, false);
+        (*light)->changeLightAnime("C2_OFF_C1", 0);
     }
     m_SelectIndex = LEVEL_UP_SELECT_FP;
     ChangeLight(m_Lights[LEVEL_UP_SELECT_FP], "C1_ON_C2");

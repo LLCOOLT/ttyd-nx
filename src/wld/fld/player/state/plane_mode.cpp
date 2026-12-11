@@ -57,16 +57,19 @@ PlaneMode::~PlaneMode() {}
 // 0x71008dc6b0
 void PlaneMode::enter(Player* player) {
     s32 side = m_Side;
-    if (side == 0) {
+    if (side != 0) {
+        m_FrontStart = side == PLANE_SIDE_FRONT;
+    } else {
         // A look for the ground under the player; what it finds is not used.
-        math::Vec3 pos = player->m_Position;
-        math::Vec3 from(pos.get_x() + 0.0f, pos.get_y() + 0.1f, pos.get_z() + 0.0f);
-        math::Vec3 to(pos.get_x() + 0.0f, pos.get_y() - 8.0f, pos.get_z() + 0.0f);
+        math::Vec3 from = player->m_Position + math::Vec3(0.0f, 0.1f, 0.0f);
+        math::Vec3 to = player->m_Position + math::Vec3(0.0f, -8.0f, 0.0f);
+        CollisionSegment segment;
+        segment.m_Start = from;
+        segment.m_End = to;
         CollisionResult result;
-        CollisionSegment segment(from, to);
         g_CollisionScene->checkSegment(&result, segment, nullptr, PLANE_GROUND_COLLISION_MASK);
+        m_FrontStart = false;
     }
-    m_FrontStart = side == PLANE_SIDE_FRONT;
     m_Work = std::make_unique<Glide>();
     m_SubWork = std::make_unique<Roll>();
     m_SeStep = 0.0f;
@@ -83,9 +86,7 @@ void PlaneMode::enter(Player* player) {
     const chr::JumpData* jump = player->m_Jump.data;
     player->m_Jump.falling = false;
     player->m_Jump.started = false;
-    for (s32 i = 0; i < 4; i++) {
-        player->m_Jump.params[i] = jump->params[i];
-    }
+    std::copy(jump->params, jump->params + 4, player->m_Jump.params);
     player->m_Jump.step = 0;
     ResetHitObj(player->m_HitObj);
     player->m_StatusFlags = (player->m_StatusFlags & 0xfffffe78) | chr::STATUS_JUMP;
@@ -93,11 +94,12 @@ void PlaneMode::enter(Player* player) {
     // The plane's hit is half the size of the style's.
     PlayerStyle* style = player->m_Style.get();
     f32 width = style->m_HitSize.get_x() + style->m_HitSize.get_x();
-    f32 height = (style->m_HitOffsetY + style->m_HitSize.get_y() + style->m_HitSize.get_y()) * 0.5f;
-    player->setHitSize(math::Vec3(width, height * 2.0f, width));
+    f32 height = (style->m_HitOffsetY + (style->m_HitSize.get_y() + style->m_HitSize.get_y())) * 0.5f;
+    math::Vec3 hitSize(width, height, width);
+    math::Vec3 size = hitSize / 2.0f;
+    player->setHitSize(hitSize);
+    player->m_HitObj->offsetY = player->m_Style->m_HitOffsetY;
     chr::HitObj* hit = player->m_HitObj;
-    hit->offsetY = player->m_Style->m_HitOffsetY;
-    math::Vec3 size(width * 0.5f, height * 0.5f, width * 0.5f);
     hit->baseSize = size;
     hit->size = size;
     f32 x = size.get_x();
@@ -115,7 +117,7 @@ void PlaneMode::enter(Player* player) {
     player->startPartyBye();
     if (m_FrontStart) {
         // The model turned to face the other way.
-        player->m_Scale = math::Vec3(1.0f, 1.0f, -1.0f);
+        player->m_Scale.set_z(-1.0f);
     }
     m_KeepSpeed = false;
     m_FixedRotate = 0.0f;
@@ -855,17 +857,11 @@ void PlaneMode::postCollision(Player* player) {
     }
 }
 
-// The fade by value: its temporary has no lifetime markers, so it keeps a slot of its own apart
-// from the vector of setHitSize (as in the original).
-static inline void StopVoiceBy(snd::Voice* voice, snd::Fade fade, bool release) {
-    voice->Stop(fade, release);
-}
-
 // 0x71008df35c
 void PlaneMode::exit
 (Player* player) {
     if (m_Se.isValid()) {
-        StopVoiceBy(m_Se.Get<snd::Voice>(), snd::Fade(0), false);
+        m_Se.Get<snd::Voice>()->Stop(snd::Fade(0), false);
     }
     m_KeepPos = false;
     PlayerStyle* style = player->m_Style.get();

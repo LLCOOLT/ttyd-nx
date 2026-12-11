@@ -24,20 +24,29 @@ MassWork g_MassWork[2];
 
 // The crowd NPC `id` names: the first slot whose name matches, or null.
 static inline NanNpc* FindNpc(const Id& id) {
+    // The kind is read before the size test, the rest after it.
+    s32 kind = id.kind;
+    if (g_Work.tableSize < 1) {
+        return nullptr;
+    }
+    s64 index = id.index;
     NanNpc* table = g_Work.table;
     for (s32 i = 0; i < g_Work.tableSize; i++) {
+        NanNpc* npc = &table[i];
         const char* name;
-        if (id.kind == ID_POINTER || id.kind == ID_NAME) {
+        if (kind == ID_POINTER) {
             name = id.name;
-        } else if (id.kind == ID_INDEX) {
-            sprintf(g_NameBuffer, "%06x", (s32)id.index);
+        } else if (kind == ID_NAME) {
+            name = id.name;
+        } else if (kind == ID_INDEX) {
+            sprintf(g_NameBuffer, "%06x", (s32)index);
             name = g_NameBuffer;
             table = g_Work.table;
         } else {
             name = nullptr;
         }
-        if (strcmp(table[i].name, name) == 0) {
-            return &table[i];
+        if (strcmp(npc->name, name) == 0) {
+            return npc;
         }
     }
     return nullptr;
@@ -246,7 +255,7 @@ void Sort() {
 void InitPoses() {
     MassWork& work = GetMassWork();
     s32 num = work.num;
-    MassNpc* pose = work.table;
+    MassNpc* pose = work.table.get();
     for (s32 i = num; i > 0; i--, pose++) {
         pose->flags = 3;
         pose->dir = 0.0f;
@@ -270,7 +279,7 @@ void Main() {
 
 // 0x710045cbb0
 void AddNpc(__attribute__((noescape)) const Id& id) {
-    MassNpc* pose = GetMassWork().table;
+    MassNpc* pose = GetMassWork().table.get();
     NanNpc* table = g_Work.table;
     for (s32 i = 0; i < g_Work.tableSize; i++, pose++) {
         const char* name;
@@ -309,18 +318,26 @@ void AddNpc(__attribute__((noescape)) const Id& id) {
 // would inline this draft otherwise (smaller than the original, or another shape).
 __attribute__((noinline)) void SetSize(__attribute__((noescape)) const Id& id, f32 height, f32 width) {
     // The NPC is assumed to exist: the search has no end.
-    NanNpc* npc = g_Work.table;
-    if (id.kind == ID_INDEX) {
-        for (;; npc++) {
-            sprintf(g_NameBuffer, "%06x", (s32)id.index);
-            if (strcmp(npc->name, g_NameBuffer) == 0) {
-                break;
-            }
+    s32 kind = id.kind;
+    s64 index = id.index;
+    NanNpc* table = g_Work.table;
+    NanNpc* npc;
+    for (s64 i = 0;; i++) {
+        npc = &table[i];
+        const char* name;
+        if (kind == ID_INDEX) {
+            sprintf(g_NameBuffer, "%06x", (s32)index);
+            name = g_NameBuffer;
+            table = g_Work.table;
+        } else if (kind == ID_NAME) {
+            name = id.name;
+        } else if (kind == ID_POINTER) {
+            name = id.name;
+        } else {
+            name = nullptr;
         }
-    } else {
-        const char* name = (id.kind == ID_NAME || id.kind == ID_POINTER) ? id.name : nullptr;
-        while (strcmp(npc->name, name) != 0) {
-            npc++;
+        if (strcmp(npc->name, name) == 0) {
+            break;
         }
     }
     npc->height = height;
@@ -407,6 +424,10 @@ __attribute__((noinline)) void SetNFlag(__attribute__((noescape)) const Id& id, 
     if (clear == 0) {
         npc->flags |= flag;
     } else {
+        // FAKE: barrier (docs/FAKES.md): keeps each arm's load and store apart, so the store
+        // through the possibly null `npc` is not merged below the test and the not-found path
+        // is kept.
+        FAKE_BARRIER();
         npc->flags &= ~flag;
     }
 }

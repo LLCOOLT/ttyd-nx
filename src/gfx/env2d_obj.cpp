@@ -162,12 +162,17 @@ void Env2dObj::apply(s32 index, const Env& env) {
     nn::util::Vector4fType capturePoint = nn::util::Vector4f::ConstantZero;
     capturePoint._v[3] = -1.0f;
     nn::util::VectorStore(&constants->m_CapturePoint, capturePoint);
-    uniform.unmap();
+    // As unmap(), with the buffer picked before the size is read.
+    nn::gfx::Buffer& uniformBuffer = uniform.m_Buffers[uniform.m_Current].m_Buffer;
+    uniformBuffer.FlushMappedRange(0, uniform.m_Size);
+    uniformBuffer.Unmap();
     if (m_Base != nullptr) {
-        // As unmap(), with the buffer picked before the size is read.
+        // As unmap(), with the current index read before the size.
         UniformBuffer& baseUniform = m_Base->m_Uniform;
-        nn::gfx::Buffer& buffer = baseUniform.m_Buffers[baseUniform.m_Current].m_Buffer;
-        buffer.FlushMappedRange(0, baseUniform.m_Size);
+        s32 current = baseUniform.m_Current;
+        size_t size = baseUniform.m_Size;
+        nn::gfx::Buffer& buffer = baseUniform.m_Buffers[current].m_Buffer;
+        buffer.FlushMappedRange(0, size);
         buffer.Unmap();
     }
 }

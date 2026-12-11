@@ -5,6 +5,7 @@
   python tools/check.py --gate          # check O/m/M rows; print the one-line gate result
   python tools/check.py --promote       # mark U rows that pass as O in data/functions.csv
   python tools/check.py --promote-addr 0x7100... [...]  # the same, for these rows only
+                                        # (a 1.0.0 address is translated to 1.0.1, with a warning)
   python tools/check.py -f <name|addr>  # show a side-by-side diff for one function
   python tools/check.py --similarity    # also score drafted U functions (build/check_report.json)
 
@@ -32,8 +33,9 @@ from elftools.elf.relocation import RelocationSection
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from paths import MAIN_ELF  # noqa: E402
-CSV_PATH = os.path.join(ROOT, "data", "functions.csv")
+from paths import FUNCTIONS_CSV, MAIN_ELF, VERSION  # noqa: E402
+CSV_PATH = FUNCTIONS_CSV
+CSV_100 = os.path.join(ROOT, "data", "functions_100.csv")
 OBJ_DIR = os.path.join(ROOT, "build", "obj")
 # Written by configure.py: the objects of the current build (stale ones in build/obj are ignored).
 OBJ_LIST = os.path.join(ROOT, "build", "check_objects.txt")
@@ -140,6 +142,32 @@ def _cache_dir():
 CACHE_VERSION = 1
 
 
+def _cache_store(key, parsed, pickle):
+    """Best-effort write of one cache entry. several builds run at once and write the same key; on
+    Windows os.replace fails with PermissionError while another process has the target open. The entry
+    is content-addressed, so if it cannot be written (or another process already wrote it) skip it."""
+    import time
+    import uuid
+    tmp = f"{key}.{os.getpid()}.{uuid.uuid4().hex[:8]}.tmp"
+    try:
+        with open(tmp, "wb") as cf:
+            pickle.dump(parsed, cf, protocol=pickle.HIGHEST_PROTOCOL)
+        for attempt in range(5):
+            if os.path.exists(key):
+                break
+            try:
+                os.replace(tmp, key)
+                return
+            except PermissionError:
+                time.sleep(0.05 * (attempt + 1))
+    except OSError:
+        pass
+    try:
+        os.remove(tmp)
+    except OSError:
+        pass
+
+
 def load_objects():
     import hashlib
     import pickle
@@ -162,10 +190,7 @@ def load_objects():
         if parsed is None:
             parsed = _parse_object(blob)
             if key:
-                tmp = f"{key}.{os.getpid()}.tmp"
-                with open(tmp, "wb") as cf:
-                    pickle.dump(parsed, cf, protocol=pickle.HIGHEST_PROTOCOL)
-                os.replace(tmp, key)
+                _cache_store(key, parsed, pickle)
         for name, size, words, relocs in parsed:
             fn = ObjFunc()
             fn.name, fn.obj, fn.size = name, rel, size
@@ -375,11 +400,61 @@ def read_csv():
     return rows[0], rows[1:]
 
 
-def write_csv(header, rows):
+def write_csv(header, rows, before=None):
     with open(CSV_PATH, "w", newline="\n") as f:
         w = csv.writer(f, lineterminator="\n")
         w.writerow(header)
         w.writerows(rows)
+    # Mirror 1.0.1 promotions into the 1.0.0 file (the informational --version 1.0.0 build), except for
+    # the functions whose code differs between the versions.
+    if VERSION != "1.0.1" or before is None or not os.path.exists(CSV_100):
+        return
+    import vershift
+    with open(CSV_100, newline="") as f:
+        h100, *rows100 = list(csv.reader(f))
+    sh = vershift.Shift(starts100=[int(r[0], 16) for r in rows100])
+    i100 = {int(r[0], 16): r for r in rows100}
+    n = 0
+    for r, old in zip(rows, before):
+        if r[1] == old[1] and r[3] == old[3]:
+            continue
+        a = int(r[0], 16)
+        o = sh.to100(a)
+        if o is None or a in sh.changed_new or o not in i100:
+            continue
+        i100[o][1], i100[o][3] = r[1], r[3]
+        n += 1
+    if n:
+        with open(CSV_100, "w", newline="\n") as f:
+            w = csv.writer(f, lineterminator="\n")
+            w.writerow(h100)
+            w.writerows(rows100)
+
+
+def translate_100(keys, rows):
+    """Addresses given as 1.0.0 ones (old lists, drafts): add their 1.0.1 address, with a warning.
+    An address that is a 1.0.1 function start is kept as well (promotion still needs a pass)."""
+    if VERSION != "1.0.1" or not os.path.exists(CSV_100):
+        return keys
+    import vershift
+    with open(CSV_100, newline="") as f:
+        starts100 = {int(r[0], 16) for r in list(csv.reader(f))[1:]}
+    sh = vershift.Shift(starts100=starts100)
+    starts101 = {int(r[0], 16) for r in rows}
+    out = set()
+    for a in keys:
+        if a in starts100:
+            t = sh.to101(a)
+            if t is not None and t != a:
+                both = a in starts101
+                print(f"warning: {a:#x} is a 1.0.0 address -> 1.0.1 {t:#x}"
+                      + (" (also a 1.0.1 function start: both tried)" if both else "")
+                      + "; data/functions.csv is keyed by 1.0.1 since the switch", file=sys.stderr)
+                out.add(t)
+                if not both:
+                    continue
+        out.add(a)
+    return out
 
 
 def show_diff(orig, addr, fn):
@@ -437,6 +512,9 @@ def main():
     if a.function:
         key = a.function
         row = next((r for r in rows if r[3] == key or r[0].lower() == key.lower()), None)
+        if row is None and key.lower().startswith("0x"):
+            t = translate_100({int(key, 16)}, rows)
+            row = next((r for r in rows if int(r[0], 16) in t), None)
         if not row or row[3] not in funcs:
             sys.exit(f"{key}: not named in functions.csv or not found in the built objects")
         addr = int(row[0], 16) - BASE
@@ -454,7 +532,14 @@ def main():
 
     counts = {}
     failures, report, shared = [], [], []
-    promote_only = {int(x, 16) for x in a.promote_addr} if a.promote_addr else None
+    promote_only = translate_100({int(x, 16) for x in a.promote_addr}, rows) if a.promote_addr else None
+    before = [list(r) for r in rows]
+    addrs = [int(r[0], 16) for r in rows]
+    if a.gate and any(x >= y for x, y in zip(addrs, addrs[1:])):
+        bad = next(f"{x:#x}" for x, y in zip(addrs, addrs[1:]) if x >= y)
+        print(f"GATE FAIL ({os.path.basename(CSV_PATH)} rows not in strictly increasing address order at {bad}:"
+              f" a merge left duplicate or 1.0.0 rows?)")
+        sys.exit(1)
     name_rows = {}
     for r in rows:
         if r[3]:
@@ -495,7 +580,7 @@ def main():
     with open(os.path.join(ROOT, "build", "check_report.json"), "w") as f:
         json.dump(report, f, indent=1)
     if a.promote or promote_only is not None:
-        write_csv(header, rows)
+        write_csv(header, rows, before)
     if shared:
         print(f"not promoted, name shared by several rows (use --promote-addr for the ones you wrote):")
         for x in shared:

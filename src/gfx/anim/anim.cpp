@@ -1,6 +1,7 @@
 // gfx::anim::Anim, gfx::ModelAnimSet and gfx::CameraController (one unit in main: 0x7100237fa4-
 // 0x710023bf84).
 
+#include "fake.h"
 #include "gfx/anim/anim_set.h"
 
 #include <math.h>
@@ -510,7 +511,6 @@ void Anim::unbindVisibleBones() {
 }  // namespace anim
 
 // 0x7100239b40
-// Incomplete: the skeletal blend and the binding of the file's animations are not written.
 ModelAnimSet::ModelAnimSet(const CreateArg& arg)
     : m_Model(arg.m_Model),
       m_ResFile(arg.m_ResFile),
@@ -541,13 +541,24 @@ ModelAnimSet::ModelAnimSet(const CreateArg& arg)
     blend->m_Blender.m_pResultBuffer = (buf != nullptr && maxBones != 0) ? buf : nullptr;
     blend->m_Blender.m_Flag = 8;
     u16 boneCount = static_cast<u16>(
-        static_cast<nn::g3d::ModelObj*>(blend->m_AnimSet->m_Model->getG3dModel())->GetSkeleton()->GetResource()->GetBoneCount());
+        static_cast<nn::g3d::ModelObj*>(blend->m_AnimSet->m_Model->getG3dModel())->GetSkeleton()->GetBoneCount());
     blend->m_Blender.m_BoneCount = boneCount;
     blend->m_Blender.m_Flag = (blend->m_Blender.m_Flag & ~0xfu) | 0xeu;
     std::memset(blend->m_Blender.m_pResultBuffer, 0, boneCount * 0x50);
     m_SkeletalBlend.reset(blend);
-    // TODO: bind the skeletal, bone visibility, material and shape animations of m_ResFile to m_ModelObj
-    // (nnSdk PreBind calls 0x71001f14cc, 0x71001ed894, 0x71001ef31c, 0x71001f0e48).
+    // The file's animations are bound to the model's resource ahead of use.
+    for (int i = 0; i < m_ResFile->GetSkeletalAnimCount(); i++) {
+        m_ResFile->GetSkeletalAnim(i)->PreBind(static_cast<nn::g3d::ModelObj*>(m_ModelObj)->GetResource()->GetSkeleton());
+    }
+    for (int i = 0; i < m_ResFile->GetBoneVisibilityAnimCount(); i++) {
+        m_ResFile->GetBoneVisibilityAnim(i)->PreBind(static_cast<nn::g3d::ModelObj*>(m_ModelObj)->GetResource());
+    }
+    for (int i = 0; i < m_ResFile->GetMaterialAnimCount(); i++) {
+        m_ResFile->GetMaterialAnim(i)->PreBind(static_cast<nn::g3d::ModelObj*>(m_ModelObj)->GetResource());
+    }
+    for (int i = 0; i < m_ResFile->GetShapeAnimCount(); i++) {
+        m_ResFile->GetShapeAnim(i)->PreBind(static_cast<nn::g3d::ModelObj*>(m_ModelObj)->GetResource());
+    }
 }
 
 // 0x7100239ebc
@@ -572,17 +583,25 @@ void ModelAnimSet::calc() {
             continue;
         }
         anim->m_IsLooped = false;
+        f32 speed = anim->m_Speed;
+        if (anim->m_IsPaused) {
+            speed = 0.0f;
+        }
+        f32 step = speed * anim->m_Owner->m_Timer->m_Rate;
         f32 frame = ctrl->m_Frame;
         f32 end = ctrl->m_EndFrame;
-        f32 speed = anim->m_IsPaused ? 0.0f : anim->m_Speed;
-        f32 step = speed * anim->m_Owner->m_Timer->m_Rate;
         if (ctrl->m_PlayPolicy == nn::g3d::PlayPolicy_Onetime) {
-            bool ended = speed >= 0.0f ? end <= frame : frame <= ctrl->m_StartFrame;
-            if (ended) {
+            bool atStart = frame <= ctrl->m_StartFrame;
+            bool atEnd = frame >= end;
+            s32 ended = speed < 0.0f ? atStart : atEnd;
+            // FAKE: (docs/FAKES.md) main tests the selected flag with `cmp w10, #1`, which a bool
+            // test folds to `tbnz` (as VAT_WaitAnimeEnd).
+            FAKE_VALUE(ended);
+            if (ended == 1) {
                 anim->m_IsEnded = true;
                 anim->m_IsLooped = true;
             }
-        } else if (frame < end && end <= frame + step) {
+        } else if (frame < end && frame + step >= end) {
             anim->m_IsEnded = true;
             anim->m_IsLooped = true;
         }

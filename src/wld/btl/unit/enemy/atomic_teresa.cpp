@@ -45,7 +45,7 @@ f32 atmic_teresa_scale = 1.0f;
 // each Boo floating at state 0 with no velocity (the GameCube release's teresa_ext_init).
 // 0x7100706460
 void TeresaExtInit() {
-    fld::nannpc::MassNpc* pose = fld::nannpc::GetMassWork().table;
+    fld::nannpc::MassNpc* pose = fld::nannpc::GetMassWork().table.get();
     teresa = static_cast<AtmTeresa*>(g_BattleAllocator.Allocate(sizeof(AtmTeresa) * ATM_TERESA_NUM, 0x20));
     std::memset(teresa, 0, sizeof(AtmTeresa) * ATM_TERESA_NUM);
     for (s32 i = 0; i < fld::nannpc::GetMassWork().num; i++, pose++) {
@@ -85,7 +85,7 @@ static inline snd::Handle PlayUnitSePos(BTLUNIT* unit, const char* name, const m
 void TeresaExtMain() {
     f32 step = pouch::g_PouchData->fieldTimeStep;
     f32 scaleTo = atmic_teresa_scale;
-    fld::nannpc::MassNpc* pose = fld::nannpc::GetMassWork().table;
+    fld::nannpc::MassNpc* pose = fld::nannpc::GetMassWork().table.get();
     BTLUNIT* unit = g_BattleWork->getUnit(atmic_teresa_id);
     BTLUNIT* target = g_BattleWork->getUnit(target_unit_id);
     teresa_count += step;

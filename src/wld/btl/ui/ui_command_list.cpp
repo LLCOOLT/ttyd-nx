@@ -50,9 +50,9 @@ static inline s32 GetStepFrames() {
 // The list's work as it opens on `cursor`'s entries: the scroll reset and every button coming in
 // after its delay.
 static inline void StartList(UICommandList* list, CommandWork* command, CommandCursor* cursor) {
+    list->m_Entries = cursor;
     list->m_ScrollState = COMMAND_LIST_SCROLL_NONE;
     list->m_ScrollFrame = 0;
-    list->m_Entries = cursor;
     command->m_RingTurning = false;
     list->m_OpenIndex = cursor->m_Index;
     list->m_Scroll = 0.0f;
@@ -81,16 +81,17 @@ static inline void ReturnRing(BattleWork* wp, bool back, bool keepGrow) {
         s32 index = cursor->m_Index;
         for (s32 i = 0; i < cursor->m_Num; i++) {
             index = index + 1 < cursor->m_Num ? index + 1 : 0;
+            UILayer*& layer = ring->m_Buttons[index].m_Layer;
             ring->m_ButtonTimer[index] = 0.0f;
             ring->m_ButtonSlot[index] = i;
             ring->m_ButtonFlags[index] = RING_BUTTON_FLAG_DRAW;
             if (i == cursor->m_Num - 1) {
                 ring->m_ButtonState[index] = 1;
-                ring->m_Buttons[index].m_Layer->changeAnime("Btn_Main_In2", 0, 1, 0.0f);
+                layer->changeAnime("Btn_Main_In2", 0, 1, 0.0f);
             } else {
                 ring->m_ButtonState[index] = 11;
             }
-            ring->m_Buttons[index].m_Layer->show();
+            layer->show();
             ring->m_Buttons[index].m_TextSet = false;
         }
         return;
@@ -635,8 +636,8 @@ static inline const char* GetButtonIcon(const char* icon) {
 
 // 0x71007d30b8
 void UICommandList::updateWeapon() {
-    CommandCursor* cursor = m_Entries;
     BattleWork* wp = g_BattleWork;
+    CommandCursor* cursor = m_Entries;
     unit::BTLUNIT* attacker = wp->getUnit(wp->m_AttackUnitId);
     CommandWork* command = wp->m_Command;
     data::WEAPON* selected = m_Weapons[cursor->m_Index].m_Weapon;
@@ -647,20 +648,21 @@ void UICommandList::updateWeapon() {
         UICommandListButton& button = m_Buttons[i];
         std::string prev(button.m_Name);
         button.m_Name = "";
+        s32 prevCost = button.m_Cost;
+        s32 prevCount = button.m_Count;
         s32 index = (s32)m_Scroll + i;
         if (index >= cursor->m_Num) {
             continue;
         }
-        CommandWeapon& entry = m_Weapons[index];
-        s32 prevCost = button.m_Cost;
-        s32 prevCount = button.m_Count;
-        bool prevEnable = button.m_Enable;
-        button.m_Enable = entry.m_Enable;
+        if (button.m_Enable != m_Weapons[index].m_Enable) {
+            changed = true;
+        }
+        button.m_Enable = m_Weapons[index].m_Enable;
         button.m_Icon = command->m_Weapons[index].m_Icon;
-        button.m_Name = entry.m_Name;
-        s32 cost = entry.m_Weapon != nullptr ? attacker->getWeaponCost(entry.m_Weapon) : 0;
+        button.m_Name = m_Weapons[index].m_Name;
+        s32 cost = m_Weapons[index].m_Weapon != nullptr ? attacker->getWeaponCost(m_Weapons[index].m_Weapon) : 0;
         button.m_Cost = cost;
-        s32 count = entry.m_Weapon != nullptr ? entry.m_Weapon->m_SpCost : 0;
+        s32 count = m_Weapons[index].m_Weapon != nullptr ? m_Weapons[index].m_Weapon->m_SpCost : 0;
         button.m_Count = count;
         if (prev != button.m_Name) {
             button.m_NameSet = false;
@@ -668,43 +670,43 @@ void UICommandList::updateWeapon() {
         if (prevCost != cost || prevCount != count) {
             button.m_PointSet = false;
         }
-        changed |= (prevEnable != entry.m_Enable);
     }
     if (changed) {
         // The buttons' enables changed: take every entry again, with fresh texts.
         updateScroll();
         #pragma clang loop unroll(disable)
         for (s32 i = 0; i < COMMAND_LIST_BUTTON_MAX; i++) {
-            s32 index = i + (s32)m_Scroll;
             UICommandListButton& button = m_Buttons[i];
             button.m_Name = "";
+            s32 index = i + (s32)m_Scroll;
             if (index >= cursor->m_Num) {
                 continue;
             }
-            CommandWeapon& entry = m_Weapons[index];
-            button.m_Enable = entry.m_Enable;
+            button.m_Enable = m_Weapons[index].m_Enable;
             button.m_Icon = command->m_Weapons[index].m_Icon;
-            button.m_Name = entry.m_Name;
-            button.m_Cost = entry.m_Weapon != nullptr ? attacker->getWeaponCost(entry.m_Weapon) : 0;
-            button.m_Count = entry.m_Weapon != nullptr ? entry.m_Weapon->m_SpCost : 0;
+            button.m_Name = m_Weapons[index].m_Name;
+            button.m_Cost = m_Weapons[index].m_Weapon != nullptr ? attacker->getWeaponCost(m_Weapons[index].m_Weapon) : 0;
+            button.m_Count = m_Weapons[index].m_Weapon != nullptr ? m_Weapons[index].m_Weapon->m_SpCost : 0;
             button.m_NameSet = false;
             button.m_PointSet = false;
         }
     }
-    // The help: the item's for an item's weapon, else the weapon's.
+    // The help: the item's for an item's weapon, else the weapon's (main reads the item's label without a
+    // null test).
     m_Help = nullptr;
-    const fld::item::ItemData* item = nullptr;
+    const fld::item::ItemData* item;
     if (selected == nullptr) {
         item = fld::data::GetItemData(m_Weapons[cursor->m_Index].m_ItemId);
     } else if (selected->m_ItemId != nullptr && std::strcmp(selected->m_ItemId, "ITEM_NULL") != 0) {
-        item = fld::data::GetItemData(selected->m_ItemId);
-    } else if (data::GetWeapon(g_ItemWeaponCookingItem) == selected) {
+        m_Help = fld::data::GetItemData(selected->m_ItemId)->contentsLabel;
+        return;
+    } else if (selected == data::GetWeapon(g_ItemWeaponCookingItem)) {
         item = fld::data::GetItemData(m_Weapons[cursor->m_Index].m_ItemId);
     } else {
         m_Help = selected->m_MsgExplain;
         return;
     }
-    m_Help = item != nullptr ? item->contentsLabel : nullptr;
+    m_Help = item->contentsLabel;
 }
 
 // 0x71007d35b0
@@ -717,13 +719,13 @@ void UICommandList::updateOperation() {
         UICommandListButton& button = m_Buttons[i];
         std::string prev(button.m_Name);
         button.m_Name = "";
+        s32 prevCost = button.m_Cost;
+        s32 prevCount = button.m_Count;
         s32 index = (s32)m_Scroll + i;
         if (index >= cursor->m_Num) {
             continue;
         }
         CommandOperation& entry = command->m_Operations[index];
-        s32 prevCost = button.m_Cost;
-        s32 prevCount = button.m_Count;
         button.m_Enable = entry.m_Enable;
         // FIXME: main tests the icon of the operation at the button's index, not the entry's.
         const char* icon = std::strcmp(command->m_Operations[i].m_Icon, "ICON_ID_NONE") == 0 ? "ICON_ID_ITEM_COIN"
@@ -735,7 +737,7 @@ void UICommandList::updateOperation() {
         if (prev != button.m_Name) {
             button.m_NameSet = false;
         }
-        if (prevCost != entry.m_Cost || prevCount != 0) {
+        if (prevCost != button.m_Cost || prevCount != 0) {
             button.m_PointSet = false;
         }
     }
@@ -745,8 +747,8 @@ void UICommandList::updateOperation() {
 
 // 0x71007d3864
 void UICommandList::updateChangeParty() {
-    CommandCursor* cursor = m_Entries;
     CommandWork* command = g_BattleWork->m_Command;
+    CommandCursor* cursor = m_Entries;
     updateScroll();
     bool changed = false;
     #pragma clang loop unroll(disable)
@@ -754,14 +756,16 @@ void UICommandList::updateChangeParty() {
         UICommandListButton& button = m_Buttons[i];
         std::string prev(button.m_Name);
         button.m_Name = "";
+        s32 prevCost = button.m_Cost;
+        s32 prevCount = button.m_Count;
         s32 index = (s32)(m_Scroll + (f32)i);
         if (index >= cursor->m_Num) {
             continue;
         }
         CommandParty& entry = command->m_ChangeParty[index];
-        s32 prevCost = button.m_Cost;
-        s32 prevCount = button.m_Count;
-        bool prevEnable = button.m_Enable;
+        if (button.m_Enable != entry.m_Enable) {
+            changed = true;
+        }
         button.m_Enable = entry.m_Enable;
         button.m_Icon = GetButtonIcon(entry.m_Icon);
         button.m_Name = entry.m_Name;
@@ -770,18 +774,17 @@ void UICommandList::updateChangeParty() {
         if (prev != button.m_Name) {
             button.m_NameSet = false;
         }
-        if (prevCost != entry.m_Cost || prevCount != entry.m_Count) {
+        if (prevCost != button.m_Cost || prevCount != button.m_Count) {
             button.m_PointSet = false;
         }
-        changed |= (prevEnable != entry.m_Enable);
     }
     if (changed) {
         updateScroll();
         #pragma clang loop unroll(disable)
         for (s32 i = 0; i < COMMAND_LIST_BUTTON_MAX; i++) {
-            s32 index = (s32)(m_Scroll + (f32)i);
             UICommandListButton& button = m_Buttons[i];
             button.m_Name = "";
+            s32 index = (s32)(m_Scroll + (f32)i);
             if (index >= cursor->m_Num) {
                 continue;
             }
@@ -809,13 +812,13 @@ void UICommandList::updateMultiItem() {
         UICommandListButton& button = m_Buttons[i];
         std::string prev(button.m_Name);
         button.m_Name = "";
+        s32 prevCost = button.m_Cost;
+        s32 prevCount = button.m_Count;
         s32 index = (s32)m_Scroll + i;
         if (index >= cursor->m_Num) {
             continue;
         }
         CommandMultiItem& entry = command->m_MultiItems[index];
-        s32 prevCost = button.m_Cost;
-        s32 prevCount = button.m_Count;
         button.m_Enable = entry.m_Enable;
         // FIXME: as in updateOperation, main tests the icon of the entry at the button's index.
         const char* icon = std::strcmp(command->m_MultiItems[i].m_Icon, "ICON_ID_NONE") == 0 ? "ICON_ID_ITEM_COIN"
@@ -827,7 +830,7 @@ void UICommandList::updateMultiItem() {
         if (prev != button.m_Name) {
             button.m_NameSet = false;
         }
-        if (prevCost != entry.m_Cost || prevCount != 0) {
+        if (prevCost != button.m_Cost || prevCount != 0) {
             button.m_PointSet = false;
         }
     }
@@ -855,13 +858,13 @@ void UICommandList::updateMonosiri() {
         UICommandListButton& button = m_Buttons[i];
         std::string prev(button.m_Name);
         button.m_Name = "";
+        s32 prevCost = button.m_Cost;
+        s32 prevCount = button.m_Count;
         s32 index = (s32)m_Scroll + i;
         if (index >= cursor->m_Num) {
             continue;
         }
         CommandMonosiri& entry = command->m_MonosiriList[index];
-        s32 prevCost = button.m_Cost;
-        s32 prevCount = button.m_Count;
         button.m_Enable = entry.m_Enable;
         // FIXME: as in updateOperation, main tests the icon of the entry at the button's index.
         const char* icon = std::strcmp(command->m_MonosiriList[i].m_Icon, "ICON_ID_NONE") == 0 ? "ICON_ID_ITEM_COIN"

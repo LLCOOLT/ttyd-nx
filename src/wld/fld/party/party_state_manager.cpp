@@ -273,11 +273,11 @@ void Party::checkSlitMode() {
     f32 rad = m_ModelLoads.m_Model->getCameraAngle() * (nn::util::detail::FloatPi / nn::util::detail::FloatDegree180);
     f32 sin = std::sin(rad);
     f32 cos = std::cos(rad);
-    math::Vec3 along(cos * 1.2f - sin * 0.0f, 0.0f, sin * 1.2f + cos * 0.0f);
+    math::Vec3 along(nn::util::neon::VectorSetLanes(cos * 1.2f - sin * 0.0f, 0.0f, sin * 1.2f + cos * 0.0f));
     rad = m_ModelLoads.m_Model->getCameraAngle() * (nn::util::detail::FloatPi / nn::util::detail::FloatDegree180);
     sin = std::sin(rad);
     cos = std::cos(rad);
-    math::Vec3 side(cos * 0.0f - sin * 1.2f, 0.0f, sin * 0.0f + cos * 1.2f);
+    math::Vec3 side(nn::util::neon::VectorSetLanes(cos * 0.0f - sin * 1.2f, 0.0f, sin * 0.0f + cos * 1.2f));
     math::Vec3 front = pos + side;
     math::Vec3 back = pos - side;
     CollisionResult results[4];

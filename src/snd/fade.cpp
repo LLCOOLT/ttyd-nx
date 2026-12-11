@@ -95,15 +95,17 @@ void Fade::CtrlTypeTime::Start(f32 target) {
     m_Target = target;
     if (m_UseTime) {
         f32 time = m_Time;
+        f32 duration;
         if (time == 0.0f) {
             m_Value = target;
             m_Elapsed = 0.0f;
-            m_Duration = 0.0f;
+            duration = 0.0f;
         } else {
             m_Elapsed = 0.0f;
-            m_Duration = ToFrames(time);
+            duration = ToFrames(time);
             m_CurrentCurve = m_Curve;
         }
+        m_Duration = duration;
     } else if (m_Duration == 0.0f) {
         m_Value = target;
         m_Elapsed = 0.0f;
@@ -332,11 +334,12 @@ void Fade::CtrlTypeAHDSR::Set(f32 attack, f32 hold, f32 decay, f32 sustain, f32 
 void Fade::CtrlTypeAHDSR::SetRelease(f32 release) { m_Release = ToFrames(release); }
 
 // 0x7100099030
-void Fade::CtrlTypeAHDSR::SetRelease(const Fade& fade, bool force) {
+void Fade::CtrlTypeAHDSR::SetRelease(Fade fade, bool force) {
     CtrlTypeTime* time = fade.GetCtrl<CtrlTypeTime>(TYPE_TIME);
     if (time != nullptr) {
         f32 release = time->m_Duration;
-        if (force || release > m_Release) {
+        // FAKE: branch weight (docs/FAKES.md): main lays the release update out after the return.
+        if (__builtin_expect_with_probability(force || release > m_Release, 0, 0.6)) {
             m_Release = release;
             m_ReleaseCurve = time->m_CurrentCurve;
         }

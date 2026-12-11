@@ -775,7 +775,10 @@ static void SpinYFrame(ChrHandle handle, f32 spin, f32 frame, s32 type) {
         f32 endRotY = spin * 360.0f + startRotY;
         as::Context::current()->m_NativeWork.setPointer(chr);
         as::Context::current()->m_NativeWork2.setInt(chr->m_Direction.m_PeraType);
-        as::Context::current()->m_NativeWorks[0].setFloat(startRotY);
+        // FAKE: empty asm barrier (docs/FAKES.md): main forms &chr->m_Direction at the setPeraType
+        // call; without it the address is computed early and kept in a callee-saved register.
+        FAKE_VALUE(chr);
+        as::Context::current()->m_NativeWorks[0].refFloat() = startRotY;
         as::Context::current()->m_NativeWorks[1].setFloat(endRotY);
         as::Context::current()->m_NativeWorks[2].setInt(0);
         as::Context::current()->m_NativeWorks[3].setInt(type);
@@ -787,7 +790,7 @@ static void SpinYFrame(ChrHandle handle, f32 spin, f32 frame, s32 type) {
     f32 count = as::Context::current()->m_NativeWorks[2].getFloat();
     s32 interpType = as::Context::current()->m_NativeWorks[3].getInt();
     count += 1.0f;
-    as::Context::current()->m_NativeWorks[2].setFloat(count);
+    as::Context::current()->m_NativeWorks[2].refFloat() = count;
     chr->m_Rot.set_y(::intplGetValue(interpType, startRotY, endRotY, count, frame));
     as::Context* ctx = as::Context::current();
     if (count >= frame) {

@@ -574,7 +574,7 @@ static mobj::MobjHandle GetObjectMobj(s32 index) {
     as::Context* context = as::Context::current();
     s64 i = index;
     // FAKE: keeps main's sxtw of the index before done()'s call (ours sinks it after); no code (docs/FAKES.md).
-    asm("" : "+r"(i));
+    FAKE_VALUE(i);
     context->done();
     return objects[i].m_Mobj;
 }
@@ -885,7 +885,7 @@ static as::string GetObjectAnimeName(s32 index, s32 ch) {
     s64 i = index;
     // FAKE: main reads the objects and extends the index before the string's constructor call
     // (ours after it); no code (docs/FAKES.md).
-    asm("" : "+r"(objects), "+r"(i));
+    FAKE_VALUE2(objects, i);
     as::string name("");
     mobj::Mobj* object = objects[i].m_Mobj.get();
     if (object != nullptr) {
@@ -1063,7 +1063,7 @@ static void SunlightSetup(mobj::MobjHandle handle, const as::string& id, f32 dis
         eft::Category* category = mgr->m_Categories[i].get();
         for (eft::Effect& effect : category->m_Effects) {
             // FAKE: (docs/FAKES.md) keeps `name` in a register across the loop body.
-            asm("" : "+r"(name));
+            FAKE_VALUE(name);
             if (effect.m_Name[0] != '\0' && strcmp(effect.m_Name, name) == 0) {
                 found = eft::Handle(&effect, effect.m_Id);
                 goto done;
@@ -1558,12 +1558,7 @@ static s32 _object_fall_precheck(const as::string& weapon, s32 targetType, bool 
         unit::BTLUNIT* target = g_BattleWork->getUnit(unitId);
         unit::UNITPARTS* parts = nullptr;
         if (target != nullptr) {
-            parts = target->m_Parts;
-            if (partsId >= 0) {
-                while (parts->m_Next != nullptr && parts->getId() != partsId) {
-                    parts = parts->m_Next;
-                }
-            }
+            parts = target->getParts(partsId);
         }
         result = BattlePreCheckDamage(attacker, target, parts, data, flags);
     }
@@ -1727,12 +1722,7 @@ static void _object_fall_attack(const as::string& name, s32 kind, s32 unitId, s3
     unit::BTLUNIT* target = g_BattleWork->getUnit(unitId);
     unit::UNITPARTS* parts = nullptr;
     if (target != nullptr) {
-        parts = target->m_Parts;
-        if (partsId >= 0) {
-            while (parts->m_Next != nullptr && parts->getId() != partsId) {
-                parts = parts->m_Next;
-            }
-        }
+        parts = target->getParts(partsId);
     }
 
     auto triggerReactions = [](unit::BTLUNIT* hitTarget) __attribute__((always_inline)) {
@@ -1954,12 +1944,7 @@ static void _object_fall_attack_statue(const as::string& name, s32 unitId, bool 
                         continue;
                     }
                     unit::BTLUNIT* sysUnit = FindSystemUnit();
-                    unit::UNITPARTS* parts = target->m_Parts;
-                    if (targetEntry.m_PartsId >= 0) {
-                        while (parts->m_Next != nullptr && parts->getId() != targetEntry.m_PartsId) {
-                            parts = parts->m_Next;
-                        }
-                    }
+                    unit::UNITPARTS* parts = target->getParts(targetEntry.m_PartsId);
                     s32 pre = BattlePreCheckDamage(sysUnit, target, parts, weapon, 0x100);
                     switch (pre) {
                     case 1: {

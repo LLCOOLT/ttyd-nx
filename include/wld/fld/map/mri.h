@@ -7,6 +7,7 @@
 // Names are invented (docs/NAME_PROVENANCE.md).
 
 #include <cmath>
+#include <cstdlib>
 #include <map>
 #include <string>
 #include <vector>
@@ -625,7 +626,7 @@ void puniMapCheck(Puni* puni);
 // Whether (x, z) is in the turning cross of half-size `size` around (35, 0) (0x7100843430).
 bool IsInCrossArea(f32 size, f32 x, f32 z);
 // The HUD's puni counter (0x71008432a0).
-void DispPuniNum(s32 kind, u32 numbers);
+void DispPuniNum(s32 kind, u64 numbers);
 // The puni system's memory and the callbacks CreatePunis takes (0x7100842850, 0x7100842a50,
 // 0x7100840b30, 0x7100842fc0).
 void InitPuniMemory();
@@ -703,7 +704,7 @@ struct PuniSystem {
     s32 m_Attack;  // AttackOn, AttackOff
     u8 pad_764[0x768 - 0x764];
     s32 m_PuniNumDisp;   // PuniNumOn, PuniNumOff
-    u8 m_PuniNumMode[4];
+    s32 m_PuniNumMode;   // 1 while the counter blinks (punis missing), else 0
     s32 m_PuniNumAlpha;  // PuiNumAlpha
     // The state of the system's random numbers (Random).
     s32 m_RandA;
@@ -757,13 +758,10 @@ struct PuniSystem {
         return floor;
     }
 
+    // Steps the generator and returns its new value (src/script/mri_puni.cpp).
+    s32 Next();
     // The next random number of the system, from 0 up.
-    s32 Random() {
-        m_RandA += m_RandB + 0x1733af91;
-        s32 next = m_RandB + m_RandA;
-        m_RandB = next + 0x21273f9c;
-        return m_RandB >= 0 ? m_RandB : -(next + 0x21273f9c);
-    }
+    s32 Random() { return std::abs(Next()); }
 };
 
 extern PuniSystem* g_PuniSystem;

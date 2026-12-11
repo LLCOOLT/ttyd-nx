@@ -73,7 +73,7 @@ static inline BTLUNIT* GetChorogunUnit() {
 // swapped at random (the GameCube release's chorogun_ext_init).
 // 0x710070af60
 void ChorogunExtInit() {
-    fld::nannpc::MassNpc* pose = fld::nannpc::GetMassWork().table;
+    fld::nannpc::MassNpc* pose = fld::nannpc::GetMassWork().table.get();
     chorogun = static_cast<Chorogun*>(g_BattleAllocator.Allocate(sizeof(Chorogun) * CHOROGUN_NUM, 0x20));
     Chorogun* cs = chorogun;
     for (s32 i = 0; i < fld::nannpc::GetMassWork().num; i++, pose++) {
@@ -120,7 +120,7 @@ void ChorogunExtMain() {
 
     for (f32 left = pouch::g_PouchData->fieldTimeStep; left > 0.0f; left -= 1.0f) {
         f32 step = std::fmin(left, 1.0f);
-        fld::nannpc::MassNpc* pose = fld::nannpc::GetMassWork().table;
+        fld::nannpc::MassNpc* pose = fld::nannpc::GetMassWork().table.get();
         for (s32 i = 0; i < fld::nannpc::GetMassWork().num; i++, pose++) {
             Chorogun& c = chorogun[i];
             pose->texId = i % 20;
@@ -334,7 +334,7 @@ void ChorogunExtMain() {
 // 0x710070bef0
 s32 ChorogunDiveTarget(bool isFirstCall, s32 frame) {
     s32 list[CHOROGUN_NUM];
-    fld::nannpc::MassNpc* poses = fld::nannpc::GetMassWork().table;
+    fld::nannpc::MassNpc* poses = fld::nannpc::GetMassWork().table.get();
     s32 n = 0;
     for (s32 i = 0; i < fld::nannpc::GetMassWork().num; i++) {
         if (chorogun[i].m_Flags & CHOROGUN_FLAG_ALIVE) {
@@ -369,7 +369,7 @@ void ChorogunEscape() {
     s32 idx[CHOROGUN_NUM];
     BTLUNIT* unit = GetChorogunUnit();
     Chorogun* cs = chorogun;
-    fld::nannpc::MassNpc* pose = fld::nannpc::GetMassWork().table;
+    fld::nannpc::MassNpc* pose = fld::nannpc::GetMassWork().table.get();
     s32 n = 0;
     for (s32 i = 0; i < fld::nannpc::GetMassWork().num; i++, pose++) {
         if (!(cs[i].m_Flags & CHOROGUN_FLAG_ALIVE)) {

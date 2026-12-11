@@ -283,13 +283,17 @@ static void SetHomingUnitAudience(s32 unit, s32 parts, s32 no, s32 pri) {
 static void ShakeW(f32 w0, f32 w1, f32 frame, s32 type, s32 pri) {
     BattleCamera* camera = g_BattleWork->m_Camera;
     if (camera->m_PriLimit <= pri) {
+        s32 count = static_cast<s32>(frame);
         camera->m_ShakeW0 = w0;
         u32 flags = camera->m_Flags;
         camera->m_ShakeW1 = w1;
         camera->m_ShakeTypeW = type;
         camera->m_Flags = flags | CAMERA_FLAG_SHAKE_W;
-        camera->m_ShakeFrameW = static_cast<s32>(frame);
-        camera->m_ShakeCountW = static_cast<f32>(static_cast<s32>(frame));
+        camera->m_ShakeFrameW = count;
+        // FAKE: empty asm barrier; the game converts the stored integer back (scvtf from a w
+        // register), which the optimiser would otherwise turn into an FP-register round trip.
+        asm("" : "+r"(count));
+        camera->m_ShakeCountW = static_cast<f32>(count);
         if (!(flags & CAMERA_FLAG_KEEP_POUCH_SHAKE)) {
             pouch::g_PouchData->cameraShake[0] = 0;
         }
@@ -301,13 +305,17 @@ static void ShakeW(f32 w0, f32 w1, f32 frame, s32 type, s32 pri) {
 static void ShakeH(f32 h0, f32 h1, f32 frame, s32 type, s32 pri) {
     BattleCamera* camera = g_BattleWork->m_Camera;
     if (camera->m_PriLimit <= pri) {
+        s32 count = static_cast<s32>(frame);
         camera->m_ShakeH0 = h0;
         u32 flags = camera->m_Flags;
         camera->m_ShakeH1 = h1;
         camera->m_ShakeTypeH = type;
         camera->m_Flags = flags | CAMERA_FLAG_SHAKE_H;
-        camera->m_ShakeFrameH = static_cast<s32>(frame);
-        camera->m_ShakeCountH = static_cast<f32>(static_cast<s32>(frame));
+        camera->m_ShakeFrameH = count;
+        // FAKE: empty asm barrier; the game converts the stored integer back (scvtf from a w
+        // register), which the optimiser would otherwise turn into an FP-register round trip.
+        asm("" : "+r"(count));
+        camera->m_ShakeCountH = static_cast<f32>(count);
         if (!(flags & CAMERA_FLAG_KEEP_POUCH_SHAKE)) {
             pouch::g_PouchData->cameraShake[0] = 0;
         }

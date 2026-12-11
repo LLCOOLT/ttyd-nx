@@ -171,15 +171,16 @@ bool CombineAlbedoScene::_drawCore(CommandBuffer& buffer, int taskIndex, bool fi
     return drewShared;
 }
 
-// Incomplete: the scene, shaders and frame buffers set up around the states are not decompiled yet
+// Stays U (same size, 15 lines): main stores the make_unique temporary's null (`str xzr, [sp]`) among the
+// new FrameBuffer's member zeroing, ours after it.
 // 0x7100a80928
 CombineAlbedoScene::CombineAlbedoScene(Manager& manager) : SceneObj(manager) {
     {
         nn::gfx::RasterizerStateInfo info = {};
         info.SetDefault();
-        info.SetFillMode(nn::gfx::FillMode_Solid);
         info.SetCullMode(nn::gfx::CullMode_Back);
         info.SetPrimitiveTopologyType(nn::gfx::PrimitiveTopologyType_Triangle);
+        info.SetFillMode(nn::gfx::FillMode_Solid);
         info.SetDepthClipEnabled(false);
         info.SetScissorEnabled(true);
         m_Rasterizer.Initialize(&g_Manager->m_Device, info);
@@ -243,34 +244,31 @@ CombineAlbedoScene::CombineAlbedoScene(Manager& manager) : SceneObj(manager) {
     m_MipmapShader->addOption("exclude_alpha0", 1);
     m_MipmapShader->selectProgram();
 
-    struct TargetSpec {
-        std::string_view name;
-        s32 width;
-        s32 height;
-    };
-    const TargetSpec specs[3] = {
-        {"SlitTex", 215, 250},
-        {"256x256", 256, 256},
-        {"128x128", 128, 128},
-    };
-    for (s32 i = 0; i < 3; i++) {
+    // Adds a colour+depth frame buffer named `name` to the targets.
+    auto addTarget = [this](std::string_view name, s32 width, s32 height) {
         Target& target = m_Targets[m_TargetCount];
-        target.m_Name = specs[i].name;
-        FrameBuffer::Info info = {};
-        info.m_Width = specs[i].width;
-        info.m_Height = specs[i].height;
-        info.m_ColorFormats[0] = nn::gfx::ImageFormat_R8_G8_B8_A8_Unorm;
+        target.m_Name = name;
+        // Only the arrays are cleared (as DepthShadowObj's caster frames); main's stores follow this order.
+        FrameBuffer::Info info;
+        info.m_Width = width;
+        info.m_Height = height;
+        std::memset(info.m_ColorFormats, 0, sizeof(info.m_ColorFormats));
         info.m_DepthFormat = static_cast<nn::gfx::ImageFormat>(0x1307);
         info.m_HasColor = true;
         info.m_HasDepth = true;
+        std::memset(info.m_MipCounts, 0, sizeof(info.m_MipCounts));
+        info.m_MipCounts[0] = 1;
+        info.m_ColorFormats[0] = nn::gfx::ImageFormat_R8_G8_B8_A8_Unorm;
         info.m_ColorCount = 1;
         info.m_ViewKind = 1;
-        info.m_MipCounts[0] = 1;
         target.m_FrameBuffer = std::make_unique<FrameBuffer>(m_Manager);
         target.m_FrameBuffer->initialize(info, nullptr);
         m_Finalizer += target.m_FrameBuffer.get();
         m_TargetCount++;
-    }
+    };
+    addTarget("SlitTex", 215, 250);
+    addTarget("256x256", 256, 256);
+    addTarget("128x128", 128, 128);
 }
 
 // The finalizer's own destructor finalizes the states.
@@ -372,6 +370,19 @@ void CombineAlbedoScene::drawShading(CommandBuffer& buffer, int taskIndex) {
     if (_drawCore(buffer, clamped, true)) {
         CLEAR_SHARED_FRAMEBUFFER(m_Manager, buffer);
     }
+}
+
+const CombineAlbedoComponent* CombineAlbedoScene::findComponent(std::string_view name) const {
+    for (ModelObj* model : m_Models) {
+        if (model->isHidden()) {
+            continue;
+        }
+        const CombineAlbedoComponent* component = FindComponent<CombineAlbedoComponent>(model);
+        if (component != nullptr && std::string_view(component->m_Name) == name) {
+            return component;
+        }
+    }
+    return nullptr;
 }
 
 }  // namespace gfx

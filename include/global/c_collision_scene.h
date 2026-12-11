@@ -225,21 +225,22 @@ public:
         if (m_Parts.m_NamePool == nullptr || m_Parts.m_NameOffsets == nullptr) {
             return "";
         }
-        u32 part = 0;
-        if (m_Parts.m_Count >= 2) {
-            if (m_FaceWords != nullptr) {
-                part = m_FaceWords[face];
-            } else {
-                u32 i = 1;
-                for (; i != m_Parts.m_Count; i++) {
-                    if (face < m_Parts.m_FaceStarts[i]) {
-                        break;
-                    }
-                }
-                part = i - 1;
+        return m_Parts.m_NamePool + m_Parts.m_NameOffsets[GetFacePart(face)];
+    }
+    // The part of the scene's mesh that face `face` belongs to.
+    u32 GetFacePart(u32 face) const {
+        if (m_Parts.m_Count < 2) {
+            return 0;
+        }
+        if (m_FaceWords != nullptr) {
+            return m_FaceWords[face];
+        }
+        for (u32 i = 1; i != m_Parts.m_Count; i++) {
+            if (face < m_Parts.m_FaceStarts[i]) {
+                return i - 1;
             }
         }
-        return m_Parts.m_NamePool + m_Parts.m_NameOffsets[part];
+        return m_Parts.m_Count - 1;
     }
 
     // The full name of a bounding shape, or an empty string (0x710020d7f0).
@@ -321,7 +322,7 @@ public:
         math::Vec3 m_Size;                            // 0x30
         u32 m_Depth = 4;                              // 0x40: 4
         u32 m_Width = 0x10;                           // 0x44: 0x10
-        std::vector<std::vector<void*>> m_Cells;      // 0x48
+        std::vector<std::vector<collision::hit::ShapeObj*>> m_Cells;  // 0x48
     };
 
     std::vector<std::weak_ptr<collision::mesh::MeshData>> m_Meshes;  // 0x00

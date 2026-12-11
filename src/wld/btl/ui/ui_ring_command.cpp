@@ -758,21 +758,21 @@ void UIRingCommand::close() {
     CommandCursor* cursor = m_Cursor;
     CommandWork* command = g_BattleWork->m_Command;
     for (s32 i = 0; i < cursor->m_Num; i++) {
-        UILayer* layer = m_Buttons[i].m_Layer;
+        Button& button = m_Buttons[i];
         if (i == cursor->m_Index) {
             if (command->m_State == COMMAND_STATE_MONOSIRI_LIST) {
-                if (std::strcmp(layer->getAnimeName(0), "Btn_Main_Out2_Iconoff") == 0) {
-                    layer->changeAnime("Btn_Main_In2_Iconoff", 0, 0, 0.0f);
+                if (std::strcmp(button.m_Layer->getAnimeName(0), "Btn_Main_Out2_Iconoff") == 0) {
+                    button.m_Layer->changeAnime("Btn_Main_In2_Iconoff", 0, 0, 0.0f);
                 } else {
-                    layer->changeAnime("Btn_Main_Iconoff_Move", 0, 0, 0.0f);
+                    button.m_Layer->changeAnime("Btn_Main_Iconoff_Move", 0, 0, 0.0f);
                 }
             } else {
-                layer->changeAnime("Btn_Main_Move", 0, 0, 0.0f);
+                button.m_Layer->changeAnime("Btn_Main_Move", 0, 0, 0.0f);
             }
         } else {
-            layer->changeAnime("Btn_Main_Out", 0, 0, 0.0f);
+            button.m_Layer->changeAnime("Btn_Main_Out", 0, 0, 0.0f);
         }
-        m_Buttons[i].m_TextSet = false;
+        button.m_TextSet = false;
         m_ButtonState[i] = -1;
     }
     m_State = RING_COMMAND_STATE_CLOSE;
@@ -816,7 +816,12 @@ static inline void PlayCursorOut(UIRingCommand* ring, bool iconOff) {
     for (s32 i = 0; i < num; i++) {
         index = index + 1 < num ? index + 1 : 0;
     }
-    ring->m_Buttons[index].m_Layer->changeAnime(iconOff ? "Btn_Main_Out2_Iconoff" : "Btn_Main_Out2", 0, 1, 0.0f);
+    UILayer* layer = ring->m_Buttons[index].m_Layer;
+    // FAKE: branch weight and a barrier in one arm (docs/FAKES.md): main picks the name with a
+    // branch after the vtable load. The call through the member pointer loads the callee before
+    // the arguments are evaluated.
+    (layer->*&UILayer::changeAnime)(
+        __builtin_expect_with_probability(iconOff, 1, 0.6) ? ({ FAKE_BARRIER(); "Btn_Main_Out2_Iconoff"; }) : "Btn_Main_Out2", 0, 1, 0.0f);
 }
 
 // 0x71007cf59c
@@ -824,7 +829,8 @@ void UIRingCommand::end(s32 mode, s32 wait) {
     if (m_State == RING_COMMAND_STATE_NONE || m_State == RING_COMMAND_STATE_END) {
         return;
     }
-    if (mode & 1) {
+    // FAKE: branch weight (docs/FAKES.md): main falls into the cursor-out arm.
+    if (__builtin_expect_with_probability((mode & 1) != 0, 1, 0.6)) {
         PlayCursorOut(this, wait & 1);
     } else {
         m_Layout->hide();
@@ -848,7 +854,8 @@ void UIRingCommand::endKeepPinch(s32 mode, s32 wait) {
     if (m_State == RING_COMMAND_STATE_NONE || m_State == RING_COMMAND_STATE_END) {
         return;
     }
-    if (mode & 1) {
+    // FAKE: branch weight (docs/FAKES.md): main falls into the cursor-out arm.
+    if (__builtin_expect_with_probability((mode & 1) != 0, 1, 0.6)) {
         PlayCursorOut(this, wait & 1);
     } else {
         m_Layout->hide();
@@ -912,42 +919,46 @@ void UIRingCommand::setup() {
 // 0x71007cfcf0
 void UIRingCommand::getRingCenter(math::Vec3* center) {
     *center = m_Layout->getLocatorWorldPos("Lct_Btn_Main");
-    BattleWork* wp = g_BattleWork;
-    if (wp->m_BattleFlags & BATTLEFLAG_BATTLE_ON_AUDIENCE_AREA) {
+    if (g_BattleWork->m_BattleFlags & BATTLEFLAG_BATTLE_ON_AUDIENCE_AREA) {
         m_CenterShiftSet = false;
     }
     // While the battle stands in the audience area and the camera is still, the ring moves by
     // where the camera's point now falls on the screen.
-    BattleCamera* camera = wp->m_Camera;
+    BattleCamera* camera = g_BattleWork->m_Camera;
     const math::Vec3& speed = camera->m_MoveSpeed;
-    f32 moveSpeed = std::sqrt(speed.get_x() * speed.get_x() + speed.get_y() * speed.get_y() +
-                              speed.get_z() * speed.get_z());
-    if (camera->m_Mode == 0 && moveSpeed <= 0.2f && !m_CenterShiftSet) {
-        f32 y = (wp->m_BattleFlags & BATTLEFLAG_BATTLE_ON_AUDIENCE_AREA) ? 43.0f : 0.0f;
-        m_CenterShift = math::Vec3(-100.0f, y, -5.0f);
-        m_CenterShift = GetScreenPosition(math::Vec3(-100.0f, y, -5.0f) * g_DispScale);
+    f32 speedX = speed.get_x();
+    f32 speedY = speed.get_y();
+    f32 speedZ = speed.get_z();
+    if (camera->m_Mode == 0 && !(std::sqrt(speedX * speedX + speedY * speedY + speedZ * speedZ) > 0.2f) &&
+        !m_CenterShiftSet) {
+        m_CenterShift._v = ((g_BattleWork->m_BattleFlags & BATTLEFLAG_BATTLE_ON_AUDIENCE_AREA)
+                                ? math::Vec3(-100.0f, 43.0f, -5.0f)
+                                : math::Vec3(-100.0f, 0.0f, -5.0f))._v;
+        m_CenterShift = GetScreenPosition(m_CenterShift * g_DispScale);
         m_CenterShiftSet = true;
     }
     math::Vec3 now = GetScreenPosition(math::Vec3(-100.0f, 0.0f, -5.0f) * g_DispScale);
-    f32 shiftX = m_CenterShift.get_x();
-    f32 shiftY = m_CenterShift.get_y();
+    math::Vec3 shift = now - m_CenterShift;
 
     // Behind the acting unit when it stands on the other side of its partner.
+    BattleWork* wp = g_BattleWork;
     unit::BTLUNIT* mario = wp->getMario();
     unit::BTLUNIT* party = wp->getParty();
     if (mario != nullptr && party != nullptr) {
         unit::BTLUNIT* attacker = wp->getUnit(wp->m_AttackUnitId);
         if (attacker != nullptr) {
-            bool behind = attacker->m_KindId == unit::KIND_ID_MARIO
-                              ? mario->m_Position.get_x() < party->m_Position.get_x()
-                              : party->m_Position.get_x() < mario->m_Position.get_x();
+            math::Vec3 marioPos = mario->m_Position;
+            math::Vec3 partyPos = party->m_Position;
+            bool behind = attacker->m_KindId == unit::KIND_ID_MARIO ? marioPos.get_x() < partyPos.get_x()
+                                                                    : partyPos.get_x() < marioPos.get_x();
             if (behind) {
                 *center = m_Layout->getLocatorWorldPos("Lct_Btn_Main_Back");
             }
         }
     }
-    *center = math::Vec3((now.get_x() - shiftX) + center->get_x(), (now.get_y() - shiftY) + center->get_y() + s_RingHeight,
-                         center->get_z());
+    f32 y = center->get_y() + s_RingHeight;
+    center->set_x(shift.get_x() + center->get_x());
+    center->set_y(shift.get_y() + y);
 }
 
 }  // namespace ui
