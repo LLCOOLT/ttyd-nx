@@ -593,17 +593,19 @@ void DebugWindow::AddLabelEx(const as::string& button_name, nn::util::Color4f co
 u32 DebugWindow::AddChildWindow(const as::string& window_name, asIScriptFunction* func, CScriptAny* func_arg,
                                 asIScriptFunction* destructor_callback, ui::ColorType displayColorType) {
     AddEntry((GetFullPath() + "_f").c_str());
-    DebugWindow* window = nullptr;
-    for (std::list<ChildWindow*>::iterator it = m_ChildWindows.begin(); it != m_ChildWindows.end(); ++it) {
-        if ((*it)->m_Window->m_WindowName == window_name) {
-            u32 windowId = (*it)->m_Window->m_WindowId;
-            delete *it;
-            m_ChildWindows.erase(it);
-            window = new DebugWindow(window_name, windowId);
+    std::list<ChildWindow*>::iterator it = m_ChildWindows.begin();
+    for (; it != m_ChildWindows.end(); ++it) {
+        if ((*it)->m_Window->GetWindowName() == window_name) {
             break;
         }
     }
-    if (window == nullptr) {
+    DebugWindow* window;
+    if (it != m_ChildWindows.end()) {
+        u32 windowId = (*it)->m_Window->m_WindowId;
+        delete *it;
+        m_ChildWindows.erase(it);
+        window = new DebugWindow(window_name, windowId);
+    } else {
         window = new DebugWindow(window_name, InvalidWindowID);
     }
     m_ChildWindows.push_back(new ChildWindow(func, func_arg, destructor_callback, displayColorType, window));

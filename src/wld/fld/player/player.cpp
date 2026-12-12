@@ -1918,7 +1918,7 @@ void Player::updateBefore() {
         }
     }
 
-    chr::StyleMode* pera = m_Pera;
+    chr::StyleMode* pera = m_Pera.get();
     if (m_LockHammerDir) {
         m_Dir = m_LockHammerDirValue;
     }
@@ -2529,10 +2529,11 @@ void Player::init(const char* id, const char* model) {
     baseModel->m_CurrentObj = 0;
 
     if (m_Pera != nullptr) {
-        delete m_Pera;
+        delete m_Pera.get();
     }
-    m_Pera = new chr::StyleMode();
-    *reinterpret_cast<Player**>(m_Pera) = this;
+    m_Pera.release();
+    m_Pera.reset(new chr::StyleMode());
+    *reinterpret_cast<Player**>(m_Pera.get()) = this;
     m_Footprints->init(0);
 
     if (std::strcmp(pouch::g_PouchData->courseName.c_str(), "bom") == 0) {
@@ -3323,7 +3324,7 @@ blink_done:
             *vibPos1 = math::Vec3Static::Zero();
             *vibBonePos = math::Vec3Static::Zero();
         } else if (prevStand->get() != stand) {
-            prevStand->set(stand);
+            prevStand->assign(stand);
             *vibPos0 = math::Vec3(vsetq_lane_f32(0.0f, prevStand->get()->m_Position._v, 3));
             *vibPos1 = math::Vec3(vsetq_lane_f32(0.0f, prevStand->get()->m_Rot._v, 3));
             gfx::models::DefaultObj* obj = prevStand->get()->m_ModelLoads.m_Model->getCurrentObj();

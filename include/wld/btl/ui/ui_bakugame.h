@@ -39,20 +39,20 @@ public:
         return &s_Type;
     }
 
-    UILayer* m_Base;  // 0x1f0: AC_SpSkill3_Layout
-    UILayer* m_Gauge;  // 0x1f8: AC_Gauge_Meter
+    UILayer* m_Base = nullptr;  // 0x1f0: AC_SpSkill3_Layout
+    UILayer* m_Gauge = nullptr;  // 0x1f8: AC_Gauge_Meter
     // By SAC_BAKU_SIDE_*: for the partner's side, the enemy and the audience.
-    UIBakugameKey m_Keys[3];  // 0x200
-    UIModel* m_Bomb;  // 0x230: Mobj_StarBomb_btl
+    UIBakugameKey m_Keys[3] = {};  // 0x200
+    UIModel* m_Bomb = nullptr;  // 0x230: Mobj_StarBomb_btl
     // How far the bomb has grown (0 to 4, update), and the frames the press glow has left.
-    s32 m_BombStage;   // 0x238
-    f32 m_PressTimer;  // 0x23c
+    s32 m_BombStage = 0;   // 0x238
+    f32 m_PressTimer = 0.0f;  // 0x23c
     // The sound of the gauge.
     snd::Handle m_Sound;  // 0x240
     // The gauge's fill last frame (draw plays the level sounds as it passes a mark).
-    f32 m_LastRate;  // 0x250
+    f32 m_LastRate = 0.0f;  // 0x250
     // BAKUGAME_STATE_*
-    s32 m_State;  // 0x254
+    s32 m_State = 0;  // 0x254
 };
 
 // UIBakugame::m_State: off, shown, closing, closed.

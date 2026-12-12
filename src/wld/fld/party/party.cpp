@@ -1523,9 +1523,7 @@ void Party::init(const EntryParam& param) {
         }
     }
 
-    chr::StyleMode* oldPera = m_Pera;
-    m_Pera = new chr::StyleMode{this, 0};
-    delete oldPera;
+    m_Pera.reset(new chr::StyleMode{this, 0});
     switch (partyId) {
     case 1:
         m_Footprints->init(3);
@@ -3002,12 +3000,12 @@ void Party::updateHit() {
         if (pair->m_Other != nullptr && pair->m_Other->m_Name == std::string("koura_hit") && pair->m_Self != nullptr &&
             pair->m_Self->m_Owner != nullptr) {
             reinterpret_cast<chr::ChrHandle*>(reinterpret_cast<u8*>(this) + 0x2760)
-                ->set(static_cast<chr::Chr*>(pair->m_Self->m_Owner->m_User));
+                ->assign(static_cast<chr::Chr*>(pair->m_Self->m_Owner->m_User));
         }
         if (pair->m_Self != nullptr && pair->m_Self->m_Name == std::string("koura_hit") && pair->m_Other != nullptr &&
             pair->m_Other->m_Owner != nullptr) {
             reinterpret_cast<chr::ChrHandle*>(reinterpret_cast<u8*>(this) + 0x2760)
-                ->set(static_cast<chr::Chr*>(pair->m_Other->m_Owner->m_User));
+                ->assign(static_cast<chr::Chr*>(pair->m_Other->m_Owner->m_User));
         }
     }
 

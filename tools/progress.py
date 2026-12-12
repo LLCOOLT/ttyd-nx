@@ -12,7 +12,7 @@ import os
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LABELS = {"O": "matching", "m": "minor non-match", "M": "major non-match (equivalent)",
-          "W": "work in progress", "U": "not decompiled", "L": "library (not counted)"}
+          "W": "work in progress", "U": "not matching yet", "L": "library (not counted)"}
 
 
 def main():

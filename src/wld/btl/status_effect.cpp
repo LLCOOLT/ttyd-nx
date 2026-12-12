@@ -306,7 +306,7 @@ void BattleStatusEffectMain(BTLUNIT* unit) {
             unit->m_BigSmokeEffect = effect::Entry(1.0f, g_BattleWork->m_EffectManager, "big_smoke", "Eff_CMN_BTL_kpa_Smoke",
                                                pos, math::Vec3(0.0f, 0.0f, 0.0f));
             if (effect::Effect* smoke = unit->m_BigSmokeEffect.get()) {
-                smoke->m_FollowUnit.set(util::GetRegistered<util::HandlePtr>(unit));
+                smoke->m_FollowUnit.assign(util::GetRegistered<util::HandlePtr>(unit));
                 smoke->m_Follow = true;
                 smoke->m_FollowScale = true;
             }
@@ -329,7 +329,7 @@ void BattleStatusEffectMain(BTLUNIT* unit) {
             unit->m_SmallSmokeEffect = effect::Entry(1.0f, g_BattleWork->m_EffectManager, "small_smoke", "Eff_CMN_BTL_kpa_Smoke",
                                                pos, math::Vec3(0.0f, 0.0f, 0.0f));
             if (effect::Effect* smoke = unit->m_SmallSmokeEffect.get()) {
-                smoke->m_FollowUnit.set(util::GetRegistered<util::HandlePtr>(unit));
+                smoke->m_FollowUnit.assign(util::GetRegistered<util::HandlePtr>(unit));
                 smoke->m_Follow = true;
                 smoke->m_FollowScale = true;
             }
@@ -479,6 +479,8 @@ namespace {
 // The priority of a status change in the queues, -1 for a status without a message.
 inline s8 GetStatusChangePriority(s32 type) {
     switch (type) {
+    case STATUS_CHARGE:
+        return 32;
     case STATUS_ALLERGY:
         return 16;
     case STATUS_SLEEP:
@@ -511,8 +513,6 @@ inline s8 GetStatusChangePriority(s32 type) {
         return 18;
     case STATUS_SOFT:
         return 17;
-    case STATUS_CHARGE:
-        return 32;
     case STATUS_TRANS:
         return 15;
     case STATUS_QUICK:
@@ -592,7 +592,8 @@ void BattleStatusChangeInfoSetAnnouce(BTLUNIT* unit, s32 type, s32 strength, s32
             break;
         }
         e[i].m_Stagger = i * 10;
-        e[i].m_StackOffset = 0;
+        e[i].pad_10[0] = 0;
+        e[i].pad_10[1] = 0;
         n++;
     }
     s32 offset = n == 0 ? 0x3c : 0x50;

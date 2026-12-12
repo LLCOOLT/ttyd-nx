@@ -9,6 +9,7 @@
 #include "pouch/pouch.h"
 #include "snd/snd.h"
 #include "wld/btl/ac.h"
+#include "wld/btl/angle.h"
 #include "wld/btl/battle.h"
 #include "wld/btl/constants.h"
 #include "wld/btl/ui/btl_pad.h"
@@ -35,17 +36,6 @@ namespace {
 const s32 AUTO_SUCCESS_RATE = 0;
 
 inline f32 FrameStep() { return pouch::g_PouchData->fieldTimeStep; }
-
-inline f32 WrapDeg(f32 angle) {
-    f32 r = std::fmod(angle, 360.0f);
-    if (r < 0.0f) {
-        r += 360.0f;
-        if (r >= 360.0f) {
-            r = 0.0f;
-        }
-    }
-    return r;
-}
 
 }  // namespace
 
@@ -84,6 +74,7 @@ s32 GaugeTimingMain() {
         }
         if (ac->m_Params[2] == 1) {
             ac->m_Params[4] &= ~1;
+            ac->m_StickGauge = 0.0f;
         } else {
             ac->m_StickGauge = 50.0f;
         }
@@ -140,7 +131,7 @@ s32 GaugeTimingMain() {
             return 1;
         }
 
-        f32 prevDeg = WrapDeg(ac->m_StickFillTime * 360.0f / static_cast<f32>(ac->m_Params[4]));
+        f32 prevDeg = ReviseAngle(ac->m_StickFillTime * 360.0f / static_cast<f32>(ac->m_Params[4]));
         if (ac->m_StickPauseTime <= 0.0f) {
             ac->m_StickFillTime += FrameStep();
         }
@@ -193,7 +184,7 @@ s32 GaugeTimingMain() {
             }
         } else if (ac->m_Params[2] == 1) {
             // A wave: up, down, below and back by quarter turns; a hold above the line pauses it.
-            f32 deg = WrapDeg(ac->m_StickFillTime * 360.0f / static_cast<f32>(ac->m_Params[4]));
+            f32 deg = ReviseAngle(ac->m_StickFillTime * 360.0f / static_cast<f32>(ac->m_Params[4]));
             if (static_cast<s32>(prevDeg) / 90 != static_cast<s32>(deg) / 90) {
                 ac->m_StickFillTime = static_cast<f32>(static_cast<s32>(deg) / 90 * 90);
             }
@@ -273,7 +264,7 @@ s32 GaugeTimingMain() {
                 // the window), 1 when it was going up.
                 ac->m_Result = AC_RESULT_MISS;
                 if (ac->m_Params[2] != 0) {
-                    f32 deg = WrapDeg(ac->m_StickFillTime * 360.0f / static_cast<f32>(ac->m_Params[4]));
+                    f32 deg = ReviseAngle(ac->m_StickFillTime * 360.0f / static_cast<f32>(ac->m_Params[4]));
                     if (deg <= 90.0f) {
                         ac->m_ResultAC = 1;
                     } else if (deg <= 180.0f) {

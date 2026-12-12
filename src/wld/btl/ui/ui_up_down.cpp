@@ -90,6 +90,8 @@ void UIUpDown::entryMark(f32 x, f32 y, f32 z, s32 kind, s32 value) {
     s32 amount = value < 0 ? -value : value;
     f32 scale = g_DispScale;
     s32 no = -1;
+    Mark* mark;
+    const char* label;
     switch (kind) {
     case 0:
         for (s32 i = 0; i < MARK_UP_NUM; i++) {
@@ -101,10 +103,11 @@ void UIUpDown::entryMark(f32 x, f32 y, f32 z, s32 kind, s32 value) {
         if (no < 0) {
             return;
         }
-        m_Marks[no].m_Kind = 0;
-        m_Marks[no].m_Layer->changeAnime("Eff_PowerUp_Type_Attack", 0, 0, 0.0f);
-        m_Marks[no].m_Layer->changeAnime("Eff_PowerUp_IO", 1, 1, 0.0f);
-        m_Marks[no].m_Label = "Battle_Eff_PowerUp_Num";
+        mark = &m_Marks[no];
+        mark->m_Kind = 0;
+        mark->m_Layer->changeAnime("Eff_PowerUp_Type_Attack", 0, 0, 0.0f);
+        mark->m_Layer->changeAnime("Eff_PowerUp_IO", 1, 1, 0.0f);
+        label = "Battle_Eff_PowerUp_Num";
         break;
     case 1:
         for (s32 i = 0; i < MARK_UP_NUM; i++) {
@@ -116,10 +119,11 @@ void UIUpDown::entryMark(f32 x, f32 y, f32 z, s32 kind, s32 value) {
         if (no < 0) {
             return;
         }
-        m_Marks[no].m_Kind = 1;
-        m_Marks[no].m_Layer->changeAnime("Eff_PowerUp_Type_Defense", 0, 0, 0.0f);
-        m_Marks[no].m_Layer->changeAnime("Eff_PowerUp_IO", 1, 1, 0.0f);
-        m_Marks[no].m_Label = "Battle_Eff_PowerUp_Num";
+        mark = &m_Marks[no];
+        mark->m_Kind = 1;
+        mark->m_Layer->changeAnime("Eff_PowerUp_Type_Defense", 0, 0, 0.0f);
+        mark->m_Layer->changeAnime("Eff_PowerUp_IO", 1, 1, 0.0f);
+        label = "Battle_Eff_PowerUp_Num";
         break;
     case 2:
         for (s32 i = MARK_UP_NUM; i < MARK_NUM; i++) {
@@ -131,10 +135,11 @@ void UIUpDown::entryMark(f32 x, f32 y, f32 z, s32 kind, s32 value) {
         if (no < 0) {
             return;
         }
-        m_Marks[no].m_Kind = 2;
-        m_Marks[no].m_Layer->changeAnime("Eff_PowerDown_Type_Attack", 0, 0, 0.0f);
-        m_Marks[no].m_Layer->changeAnime("Eff_PowerDown_IO", 1, 1, 0.0f);
-        m_Marks[no].m_Label = "Battle_Eff_PowerDown_Num";
+        mark = &m_Marks[no];
+        mark->m_Kind = 2;
+        mark->m_Layer->changeAnime("Eff_PowerDown_Type_Attack", 0, 0, 0.0f);
+        mark->m_Layer->changeAnime("Eff_PowerDown_IO", 1, 1, 0.0f);
+        label = "Battle_Eff_PowerDown_Num";
         break;
     case 3:
         for (s32 i = MARK_UP_NUM; i < MARK_NUM; i++) {
@@ -146,25 +151,32 @@ void UIUpDown::entryMark(f32 x, f32 y, f32 z, s32 kind, s32 value) {
         if (no < 0) {
             return;
         }
-        m_Marks[no].m_Kind = 3;
-        m_Marks[no].m_Layer->changeAnime("Eff_PowerDown_Type_Defense", 0, 0, 0.0f);
-        m_Marks[no].m_Layer->changeAnime("Eff_PowerDown_IO", 1, 1, 0.0f);
-        m_Marks[no].m_Label = "Battle_Eff_PowerDown_Num";
+        mark = &m_Marks[no];
+        mark->m_Kind = 3;
+        mark->m_Layer->changeAnime("Eff_PowerDown_Type_Defense", 0, 0, 0.0f);
+        mark->m_Layer->changeAnime("Eff_PowerDown_IO", 1, 1, 0.0f);
+        label = "Battle_Eff_PowerDown_Num";
         break;
     default:
         return;
     }
-    Mark& mark = m_Marks[no];
-    mark.m_Value = amount;
-    mark.m_Pos = math::Vec3(x * scale, y * scale, z * scale);
+    // The position is scaled before the label and the amount are stored.
+    f32 posX = x * scale;
+    f32 posY = y * scale;
+    f32 posZ = z * scale;
+    m_Marks[no].m_Label = label;
+    m_Marks[no].m_Value = amount;
+    mark->m_Pos = math::Vec3(posX, posY, posZ);
     math::Vec3 screen;
     math::Vec3 at(0.0f, 0.0f, 0.0f);
-    if (g_Wld->m_GfxObj->m_Scenes[1].m_Camera3d->calcScreenPos(&screen, mark.m_Pos)) {
+    if (g_Wld->m_GfxObj->m_Scenes[1].m_Camera3d->calcScreenPos(&screen, mark->m_Pos)) {
         at = math::Vec3(screen.get_x() * 1920.0f * 0.5f, screen.get_y() * 1080.0f * 0.5f, 0.0f);
     }
-    mark.m_Layer->m_Position = at;
-    mark.m_Layer->show();
-    mark.m_State = 1;
+    // The layer stands at depth 20, as the marks update() moves.
+    at.set_z(20.0f);
+    mark->m_Layer->m_Position = at;
+    mark->m_Layer->show();
+    mark->m_State = 1;
 }
 
 // Once every mark's layer is loaded, hides them and starts following the units.

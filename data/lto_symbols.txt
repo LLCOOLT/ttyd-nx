@@ -2219,6 +2219,7 @@ direct _ZN3wld3btl12g_ACHelpOpenE
 direct _ZN3wld3btl13g_RainbowStepE
 direct _ZN3wld3btl15g_BreakSlotWorkE
 direct _ZN3wld3btl17g_BattleAllocatorE
+direct _ZN3wld3btl12g_BattleHeapE
 direct _ZN3wld3btl17g_BreakSlotScriptE
 direct _ZN3wld3btl22g_BtlPadStickThresholdE
 direct _ZN3wld3btl3sac16g_StarModelNamesE

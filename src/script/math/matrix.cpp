@@ -53,6 +53,8 @@ const Mtx43& Mtx43::Zero() {
     return zero;
 }
 
+// main calls it out of line twice (both in wld::btl::effect::Effect::update, 0x71007aa96c) and inlines it
+// everywhere else.
 const Mtx43& Mtx43::Identity() {
     static const Mtx43 identity(nn::util::MatrixRowMajor4x3f::ConstantIdentity);
     return identity;

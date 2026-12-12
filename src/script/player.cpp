@@ -373,8 +373,11 @@ __attribute__((noinline)) void _StopPlayer(as::Context* context, const char* nam
         }
         break;
     }
-    case 5:
-        // Held where it was while it fades out; then put at the safe place.
+    case 5: {
+        // Held where it was while it fades out; then put at the safe place. The timer is
+        // read again through the running context, as the float it already holds (main reads the
+        // value without refFloat's type store).
+        f32& timer = as::Context::current()->m_NativeWork2.m_Value.f;
         timer = timer - sys::time::g_TimeManager->m_Timers[sys::time::TIMER_FIELD].m_Rate;
         mario->m_Position = s_StartPos;
         if (timer <= 0.0f) {
@@ -385,13 +388,16 @@ __attribute__((noinline)) void _StopPlayer(as::Context* context, const char* nam
             step++;
         }
         break;
-    case 6:
+    }
+    case 6: {
+        f32& timer = as::Context::current()->m_NativeWork2.m_Value.f;
         timer = timer - sys::time::g_TimeManager->m_Timers[sys::time::TIMER_FIELD].m_Rate;
         mario->m_Position = s_RecoverPos;
         if (timer <= 0.0f) {
             step = 10;
         }
         break;
+    }
     default:
         break;
     }
@@ -450,14 +456,14 @@ void _StopWaitPlayer(as::Context* context, const char* name, bool wait_ground, b
     wld::fld::party::Party* party = wld::fld::party::g_Manager->m_Following;
     if (step == 0) {
         const char* styleName = mario->m_Style->m_Name;
-        if (std::strcmp(styleName, "MarioBarrelLift") == 0) {
+        if (std::string_view(styleName) == "MarioBarrelLift") {
             if (party != nullptr) {
                 party->cancelAction();
                 step = 1;
             } else {
                 step = 10;
             }
-        } else if (std::strcmp(styleName, "MarioYoshiRide") == 0) {
+        } else if (std::string_view(styleName) == "MarioYoshiRide") {
             if (ride_off && party != nullptr) {
                 party->cancelAction();
                 step = 1;
@@ -492,8 +498,8 @@ void _StopWaitPlayer(as::Context* context, const char* name, bool wait_ground, b
             !Player::isRunning(mario->m_SystemCtrlEvent)) {
             step = 10;
         }
-        as::Context::current()->wait();
-        return;
+        // Waits a frame even once the damage event has ended.
+        goto wait;
     }
     if (step == 10) {
         mario = GetMario();
@@ -520,9 +526,10 @@ void _StopWaitPlayer(as::Context* context, const char* name, bool wait_ground, b
             as::Context::current()->done();
             return;
         }
-        if (retries >= 2 &&
-            (stop->name == "BlockShine" || stop->name == "item_get_event" || stop->name == "evt_switch" ||
-             std::strstr(name, "damage") != nullptr)) {
+        // The work is read again for the name test (the compares are calls).
+        if ((retries >= 2 &&
+             (stop->name == "BlockShine" || stop->name == "item_get_event" || stop->name == "evt_switch")) ||
+            (retries >= 2 && std::strcmp(name, "damage") == 0)) {
             mario->m_StateManager->change(wld::fld::player::STATE_STOP);
             as::Context::current()->done();
             return;
@@ -537,6 +544,7 @@ void _StopWaitPlayer(as::Context* context, const char* name, bool wait_ground, b
             retries++;
         }
     }
+wait:
     as::Context::current()->wait();
 }
 

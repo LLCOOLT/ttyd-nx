@@ -1015,9 +1015,9 @@ struct PuniScriptWork {
         f32 m_Scale;            // 0x14
         math::Mtx43* m_Matrix;  // 0x18
         s32 m_Model;            // 0x20: the index of its model's name in m_ModelNames
-        u8 pad_24[0x28 - 0x24];
+        s32 m_Attach;           // 0x24: -1 (none) from CreatePunis; UNKNOWN: its reader
         f32 m_DispDir;          // 0x28
-        u8 pad_2c[0x30 - 0x2c];
+        f32 m_DispTurn;         // 0x2c: 0 from CreatePunis; UNKNOWN: its reader
         f32 m_TargetDir;        // 0x30
         bool m_SnapDir;         // 0x34
         u8 pad_35[0x38 - 0x35];
@@ -1028,14 +1028,15 @@ struct PuniScriptWork {
         s32 m_InitState;  // 0x00
         s32 m_EntryCount;
     };
-    u8 pad_4[0x8 - 0x4];
+    s32 m_EntryUsed;  // 0x04: 0 from CreatePunis; UNKNOWN: its reader
     // FIXME: one member under two names (CreatePunis allocates the characters' entries in it).
     union {
         void* m_KururinFloor;  // 0x08: the turning floor of the map, if it has one
         Entry* m_Entries;
     };
     void* m_Matrices;  // 0x10: 0x40 bytes per character
-    u8 pad_18[0x20 - 0x18];
+    // CreatePunis points it at g_PuniPattern; UNKNOWN: its reader.
+    const u16* m_Pattern;  // 0x18
     void** m_Objects;  // 0x20: one per character
     // The callbacks CreatePunis was given; UpdatePuniSystem calls the first while the game runs
     // and the second every frame.
@@ -1048,6 +1049,10 @@ struct PuniScriptWork {
     std::vector<fs::File*> m_Files;     // 0x48: the models' resource files
     // The crowd model of each name.
     std::map<std::string, gfx::models::ExtObj*> m_Models;  // 0x60
+    // puniAnimation reads the frame of channel 1 of this model's first instance set for the
+    // "N_Light_WaitA1" pose; CreatePunis clears both. UNKNOWN: what sets them.
+    gfx::models::ExtObj* m_LightModel;  // 0x78
+    void* m_LightWork;                  // 0x80
 };
 
 extern __attribute__((visibility("hidden"))) PuniScriptWork g_PuniScriptWork;

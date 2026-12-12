@@ -33,17 +33,17 @@ public:
         return &s_Type;
     }
 
-    UILayer* m_Layer;  // 0x1f0: Trans_Battle_Firstmove
+    UILayer* m_Layer = nullptr;  // 0x1f0: Trans_Battle_Firstmove
     // CAPTION_STEP_*
-    s32 m_Step;  // 0x1f8
+    s32 m_Step = 0;  // 0x1f8
     // How long the caption stays (CAPTION_STEP_WAIT).
-    f32 m_Timer;  // 0x1fc
+    f32 m_Timer = 0.0f;  // 0x1fc
     // The animation played once the caption has come in.
-    const char* m_WaitAnime;  // 0x200
+    const char* m_WaitAnime = nullptr;  // 0x200
     // The caption's text.
-    const char* m_Text;  // 0x208
+    const char* m_Text = nullptr;  // 0x208
     // CAPTION_STATE_*
-    s32 m_State;  // 0x210
+    s32 m_State = 0;  // 0x210
 };
 
 // UICaption::m_State: not loaded yet, ready.

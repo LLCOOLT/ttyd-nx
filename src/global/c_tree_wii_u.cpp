@@ -360,12 +360,6 @@ struct FaceBounds {
 };
 
 // The little-endian word at `cursor` (unaligned).
-static u32 PeekU32(const u8* cursor, u32 offset) {
-    u32 value;
-    memcpy(&value, cursor + offset, sizeof(value));
-    return value;
-}
-
 // 0x710021cbe4
 // TODO: not byte-identical (3488 bytes of 3692): the original keeps the version word as four
 // separate byte values and rebuilds the part count from them at each use, builds the per-face
@@ -475,18 +469,22 @@ void CCollisionSceneWiiU::Load(const void* data) {
     // The scene's mesh, then the model's: a header of 0x24 bytes with the mesh count at 8.
     m_Mesh.Load(&reader);
     m_Parts.m_FaceStarts[count] = m_Mesh.m_FaceCount;
-    u32 meshCount = PeekU32(reader.m_Cursor, 8);
-    reader.Skip(0x24);
-    m_Model.Allocate(meshCount);
-    for (u32 i = 0; i < m_Model.m_MeshCount; i++) {
-        m_Model.m_Meshes[i].Load(&reader);
+    reader.Skip(8);
+    u32 meshCount;
+    reader.Read(&meshCount);
+    reader.Skip(0x24 - 0xc);
+    // Through a pointer: main calls the model's and its meshes' methods through their vtables.
+    CModelWiiU* model = &m_Model;
+    model->Allocate(meshCount);
+    for (u32 i = 0; i < model->m_MeshCount; i++) {
+        model->m_Meshes[i].Load(&reader);
     }
-    m_Model.CalcCounts();
+    model->CalcCounts();
 
-    u32* partWork = static_cast<u32*>(mem::g_Manager->Alloc(count * sizeof(u32), 0x10, 0));
-    m_FaceInfo = reinterpret_cast<u8*>(partWork);
+    // One word per part, cleared through the member (main rereads it for every store).
+    m_FaceInfo = static_cast<u8*>(mem::g_Manager->Alloc(count * sizeof(u32), 0x10, 0));
     for (u32 i = 0; i < count; i++) {
-        partWork[i] = 0;
+        reinterpret_cast<u32*>(m_FaceInfo)[i] = 0;
     }
 
     // The part of every face, and the bounds of every face.

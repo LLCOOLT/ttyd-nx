@@ -601,11 +601,13 @@ void winSettingVibeOpen(WinWork* wp) {
         vibe.setText(node.c_str(), label.c_str());
     }
     vibe.playAnim("Wdw_Setting_Vibe_State", 0, false, false, false);
-    gfx::ModelAnim* anim = vibe.m_Model->m_Obj->m_AnimSet->m_Anims[0].get();
-    if (anim != nullptr) {
-        anim->m_Speed = 0.0f;
+    if (!vibe.m_Parts.empty()) {
+        gfx::ModelAnim* anim = vibe.m_Model->m_Obj->m_AnimSet->m_Anims[0].get();
+        if (anim != nullptr) {
+            anim->m_Speed = 0.0f;
+        }
     }
-    SetGaugeFrame(vibe, static_cast<f32>(pouch::g_PouchData->configVibe + 2));
+    vibe.setAnimFrame(0, static_cast<f32>(pouch::g_PouchData->configVibe + 2));
     wp->settingVibeOpen = pouch::g_PouchData->configVibe;
     wp->settingBrightOpen = pouch::g_PouchData->configBright;
 }
@@ -796,7 +798,7 @@ __attribute__((always_inline)) inline void SettingStateCursor(WinWork* wp, Layer
     gfx::lct::Locator* locator = window.findLocator(lct.c_str());
     nn::util::Vector3f pos = nn::util::Vector3f::ConstantZero;
     if (locator != nullptr) {
-        pos._v = locator->m_LocalPos._v;
+        pos = locator->m_WorldPos;
     }
     winLogStoneCenterSet(wp, pos);
 }
@@ -804,6 +806,7 @@ __attribute__((always_inline)) inline void SettingStateCursor(WinWork* wp, Layer
 // Applies `level` to the vibration config and gauge animation frame.
 __attribute__((always_inline)) inline void SettingVibeApplyLevel(s32 level) {
     pouch::g_PouchData->configVibe = level;
+    hid::g_Manager->m_JoyVibration->setStrength(level);
     SetGaugeFrame(g_WinModel.m_SettingVibe, static_cast<f32>(level + 2));
 }
 
@@ -815,14 +818,9 @@ s32 winSettingVibeMain(WinWork* wp) {
     g_WinWork.flags &= ~WIN_CLOSING;
     s32 prev = pouch::g_PouchData->configVibe;
     u32 trigger = wp->trigger;
-    s32 nextLevel;
-    if ((trigger & WIN_KEY_A) != 0) {
-        hid::g_Manager->m_JoyVibration->setStrength(prev);
-        PlaySe("VIB_Sin_80_W1_FO_V");
-        std::string test = "Wdw_Setting_Vibe_Test" + std::to_string(pouch::g_PouchData->configVibe + 3);
-        g_WinModel.m_SettingVibe.playAnim(test.c_str(), 1, true, false, false);
-    } else if ((trigger & WIN_KEY_B) != 0) {
-        PlaySe("SE_SYS_Menu_Setting_Vibration_Close");
+    s32 step;
+    if ((trigger & WIN_KEY_B) != 0) {
+        snd::se::Play("", "SE_SYS_Menu_Setting_Vibration_Close", snd::Fade(0.0f), 0.0f, 1.0f);
         wp->settingState = 0;
         winSettingVibeTextSet(wp);
         SettingWindowClose(wp);
@@ -832,34 +830,41 @@ s32 winSettingVibeMain(WinWork* wp) {
         SettingWindowClose(wp);
         return -2;
     } else if ((wp->stickRepeat & WIN_KEY_STICK_LEFT) != 0) {
-        nextLevel = std::max(std::min(prev - 1, 1), -2);
+        step = std::min(prev - 1, 1);
         goto apply_vibe;
     } else if ((wp->stickRepeat & WIN_KEY_STICK_RIGHT) != 0) {
-        nextLevel = std::max(std::min(prev, 0) + 1, -2);
+        step = prev < 0 ? prev + 1 : 1;
     apply_vibe:
-        SettingVibeApplyLevel(nextLevel);
+        SettingVibeApplyLevel(std::max(step, -2));
+    // FAKE: branch hint (docs/FAKES.md): main keeps setStrength and playAnim calls here, a cold
+    // call site the inliner skips.
+    } else if (__builtin_expect((trigger & WIN_KEY_A) != 0, 0)) {
+        hid::g_Manager->m_JoyVibration->setStrength(prev);
+        snd::se::Play("", "VIB_Sin_80_W1_FO_V", snd::Fade(0.0f), 0.0f, 1.0f);
+        std::string test = "Wdw_Setting_Vibe_Test" + std::to_string(pouch::g_PouchData->configVibe + 3);
+        g_WinModel.m_SettingVibe.playAnim(test.c_str(), 1, true, false, false);
     }
     s32 level = pouch::g_PouchData->configVibe;
     if (level != prev) {
-        PlaySe("SE_SYS_Menu_Setting_Vibration_Cursor");
+        snd::se::Play("", "SE_SYS_Menu_Setting_Vibration_Cursor", snd::Fade(0.0f), 0.0f, 1.0f);
     }
-    SettingStateCursor(wp, g_WinModel.m_SettingVibe, level + 3);
+    std::string lct = "Lct_C_State_" + std::to_string(level + 3);
+    gfx::lct::Locator* locator = g_WinModel.m_SettingVibe.findLocator(lct.c_str());
+    nn::util::Vector3f pos = nn::util::Vector3f::ConstantZero;
+    if (locator != nullptr) {
+        pos = locator->m_WorldPos;
+    }
+    winLogStoneCenterSet(wp, pos);
     return 0;
 }
 
 // Applies `level` to the brightness config, LdrCorrectionFilter level, and gauge animation frame.
 __attribute__((always_inline)) inline void SettingBrightApplyLevel(s32 level) {
     pouch::g_PouchData->configBright = level;
-    std::vector<gfx::Renderer::Entry>& entries = gfx::g_Manager->m_Renderer->m_Entries;
-    std::vector<gfx::Renderer::Entry>::iterator it = entries.begin();
-    while (it != entries.end() && strcmp(it->m_Name, "LdrCorrectionFilter") != 0) {
-        ++it;
-    }
-    if (it != entries.end() && it->m_Obj != nullptr) {
-        gfx::LdrCorrectionFilter* filter = dynamic_cast<gfx::LdrCorrectionFilter*>(it->m_Obj.get());
-        if (filter != nullptr) {
-            filter->m_Level = std::min(std::max(level, -4), 4);
-        }
+    gfx::LdrCorrectionFilter* filter =
+        gfx::g_Manager->m_Renderer->find<gfx::LdrCorrectionFilter>("LdrCorrectionFilter");
+    if (filter != nullptr) {
+        filter->m_Level = std::min(std::max(level, -4), 4);
     }
     SetGaugeFrame(g_WinModel.m_SettingBright, static_cast<f32>(level + 4));
 }
@@ -874,7 +879,7 @@ s32 winSettingBrightMain(WinWork* wp) {
     u32 trigger = wp->trigger;
     Layer& page = g_WinModel.m_Menus[WIN_MENU_SETTING];
     if ((trigger & WIN_KEY_B) != 0) {
-        PlaySe("SE_SYS_Menu_Setting_Brightness_Close");
+        snd::se::Play("", "SE_SYS_Menu_Setting_Brightness_Close", snd::Fade(0.0f), 0.0f, 1.0f);
         wp->settingState = 0;
         page.setText("Txt_Bright_State", "MainMenuLog_Setting_State", pouch::g_PouchData->configBright, 0, 0, 0, 0);
         SettingWindowClose(wp);
@@ -884,15 +889,21 @@ s32 winSettingBrightMain(WinWork* wp) {
         SettingWindowClose(wp);
         return -2;
     } else if ((wp->stickRepeat & WIN_KEY_STICK_LEFT) != 0) {
-        SettingBrightApplyLevel(std::max(std::min(prev, 4) - 1, -4));
+        SettingBrightApplyLevel(std::max(std::min(prev - 1, 4), -4));
     } else if ((wp->stickRepeat & WIN_KEY_STICK_RIGHT) != 0) {
         SettingBrightApplyLevel(std::min(prev, 3) < -4 ? -4 : std::min(prev, 3) + 1);
     }
     s32 level = pouch::g_PouchData->configBright;
     if (level != prev) {
-        PlaySe("SE_SYS_Menu_Setting_Brightness_Cursor");
+        snd::se::Play("", "SE_SYS_Menu_Setting_Brightness_Cursor", snd::Fade(0.0f), 0.0f, 1.0f);
     }
-    SettingStateCursor(wp, g_WinModel.m_SettingBright, level + 5);
+    std::string lct = "Lct_C_State_" + std::to_string(level + 5);
+    gfx::lct::Locator* locator = g_WinModel.m_SettingBright.findLocator(lct.c_str());
+    nn::util::Vector3f pos = nn::util::Vector3f::ConstantZero;
+    if (locator != nullptr) {
+        pos = locator->m_WorldPos;
+    }
+    winLogStoneCenterSet(wp, pos);
     return 0;
 }
 
@@ -1367,12 +1378,16 @@ s32 winLogStarStoneMain(WinWork* wp) {
     u32 trigger = wp->trigger;
     if ((trigger & WIN_KEY_B) != 0) {
         g_WinWork.flags |= WIN_CLOSING;
-        winFadeThinOut();
-        PlaySe("SE_SYS_Menu_Cancel");
+        if (!g_WinModel.m_Fade.m_Parts.empty()) {
+            g_WinModel.m_Fade.playAnim("Fade_Thin_Black_Out", 0, false, false, false);
+        }
+        snd::se::Play("", "SE_SYS_Menu_Cancel", snd::Fade(0.0f), 0.0f, 1.0f);
         wp->logState = 12;
         winLogWindowOut();
     } else if ((trigger & WIN_KEY_PAD_LEFT) != 0) {
-        winFadeThinOut();
+        if (!g_WinModel.m_Fade.m_Parts.empty()) {
+            g_WinModel.m_Fade.playAnim("Fade_Thin_Black_Out", 0, false, false, false);
+        }
         winLogWindowOut();
         return -2;
     } else if ((trigger & WIN_KEY_A) != 0) {
@@ -1380,19 +1395,19 @@ s32 winLogStarStoneMain(WinWork* wp) {
             wp->stoneScales[prev] = 0.0f;
             winLogStarStoneVoice(wp, prev);
         } else {
-            PlaySe("SE_SYS_Menu_StarStone_Decide_NG");
+            snd::se::Play("", "SE_SYS_Menu_StarStone_Decide_NG", snd::Fade(0.0f), 0.0f, 1.0f);
         }
     } else if ((wp->stickRepeat & WIN_KEY_STICK_LEFT) != 0) {
         // Turns one star back, wrapping around the seven.
         s32 next = prev - 1;
         s32 span = std::max(next, 0) - prev + 1;
         wp->stoneCursor = next + ((span - (span != 0)) / WIN_STONE_COUNT + (span != 0)) * WIN_STONE_COUNT;
-        PlaySe("SE_SYS_Menu_StarStone_Ring_Turn");
+        snd::se::Play("", "SE_SYS_Menu_StarStone_Ring_Turn", snd::Fade(0.0f), 0.0f, 1.0f);
     } else if ((wp->stickRepeat & WIN_KEY_STICK_RIGHT) != 0) {
         s32 next = prev + 1;
         s32 span = prev - std::min(next, 6) + WIN_STONE_COUNT;
         wp->stoneCursor = next - (span / WIN_STONE_COUNT) * WIN_STONE_COUNT;
-        PlaySe("SE_SYS_Menu_StarStone_Ring_Turn");
+        snd::se::Play("", "SE_SYS_Menu_StarStone_Ring_Turn", snd::Fade(0.0f), 0.0f, 1.0f);
     }
     if (prev != wp->stoneCursor) {
         SetStoneExplain(wp);
@@ -1405,7 +1420,8 @@ s32 winLogStarStoneMain(WinWork* wp) {
 
 // Hides locator `name` of `layer`, keeping it enabled (0x7100999df8).
 // 0x7100999df8
-void winLogMapHideLocator(Layer* layer, const std::string& name) {
+// FAKE: noinline (docs/FAKES.md): main calls it out of line from winLogMapMain.
+__attribute__((noinline)) void winLogMapHideLocator(Layer* layer, const std::string& name) {
     gfx::lct::Locator* locator = layer->findLocator(name.c_str());
     if (locator != nullptr) {
         if (!locator->m_IsEnabled) {
@@ -1754,15 +1770,15 @@ s32 winLogMapMain(WinWork* wp) {
         g_WinWork.flags |= WIN_CLOSING;
         g_WinModel.m_LogWindow.playAnim("Wdw_Common_L_Out", 0, false, false, false);
         PlaySe("SE_SYS_Menu_Record_Window_Out");
-        if (!g_WinModel.m_Fade.isPartAnimEnd(nullptr, 0)) {
+        if (!g_WinModel.m_Fade.m_Parts.empty()) {
             g_WinModel.m_Fade.playAnim("Fade_Thin_Black_Out", 0, false, false, false);
         }
-        PlaySe("SE_SYS_Menu_Cancel");
+        snd::se::Play("", "SE_SYS_Menu_Cancel", snd::Fade(0.0f), 0.0f, 1.0f);
         wp->logState = 12;
     } else if ((trigger & 1) != 0) {
         g_WinModel.m_LogWindow.playAnim("Wdw_Common_L_Out", 0, false, false, false);
         PlaySe("SE_SYS_Menu_Record_Window_Out");
-        if (!g_WinModel.m_Fade.isPartAnimEnd(nullptr, 0)) {
+        if (!g_WinModel.m_Fade.m_Parts.empty()) {
             g_WinModel.m_Fade.playAnim("Fade_Thin_Black_Out", 0, false, false, false);
         }
         return -2;
@@ -1784,7 +1800,7 @@ s32 winLogMapMain(WinWork* wp) {
             winLogMapHideLocator(&g_WinModel.m_LogMap, "Arrow_Left");
             math::Vec3 diff = (from - scroll) * 0.4f;
             target = diff + (mapPos * 2.5f - mapPos) * 0.4f;
-            PlaySe("SE_SYS_Menu_Map_ZoomOut");
+            snd::se::Play("", "SE_SYS_Menu_Map_ZoomOut", snd::Fade(0.0f), 0.0f, 1.0f);
         } else {
             math::Vec3 scaled = (mapPos - from) * 2.5f - (mapPos - from);
             f32 clampX = scaled.get_x() > 420.0f ? scaled.get_x() - 420.0f
@@ -1793,7 +1809,7 @@ s32 winLogMapMain(WinWork* wp) {
                                                  : (scaled.get_y() < -500.0f ? scaled.get_y() + 500.0f : 0.0f);
             wp->logMapScroll = math::Vec3(scaled.get_x() - clampX, scaled.get_y() - clampY, scaled.get_z());
             target = math::Vec3(from.get_x() - clampX, from.get_y() - clampY, from.get_z());
-            PlaySe("SE_SYS_Menu_Map_ZoomIn");
+            snd::se::Play("", "SE_SYS_Menu_Map_ZoomIn", snd::Fade(0.0f), 0.0f, 1.0f);
         }
         f32 overX = target.get_x() > 830.0f ? target.get_x() - 830.0f
                                             : (target.get_x() < -830.0f ? target.get_x() + 830.0f : 0.0f);
@@ -1818,7 +1834,7 @@ s32 winLogMapMain(WinWork* wp) {
                                                     : math::Vec3(0.0f, 0.0f, 0.0f);
                     f32 dx = pos.get_x() - from.get_x();
                     f32 dy = pos.get_y() - from.get_y();
-                    f32 dist = std::sqrt(dx * dx + dy * dy);
+                    f32 dist = nn::util::neon::VectorLength(nn::util::neon::VectorSet(dx, dy, 0.0f));
                     if (std::isnan(dist)) {
                         dist = 0.0f;
                     }
@@ -1887,7 +1903,7 @@ s32 winLogMapMain(WinWork* wp) {
                                             : math::Vec3(0.0f, 0.0f, 0.0f);
             f32 dx = pos.get_x() - from.get_x();
             f32 dy = pos.get_y() - from.get_y();
-            f32 dist = std::sqrt(dx * dx + dy * dy);
+            f32 dist = nn::util::neon::VectorLength(nn::util::neon::VectorSet(dx, dy, 0.0f));
             if (std::isnan(dist)) {
                 dist = 0.0f;
             }
@@ -1902,17 +1918,17 @@ s32 winLogMapMain(WinWork* wp) {
         if (bestEntry != nullptr) {
             if (wp->logMapCursor != bestIdx) {
                 if (wp->logMapCursor != -1) {
-                    PlaySe("SE_SYS_Menu_Map_Point");
+                    snd::se::Play("", "SE_SYS_Menu_Map_Point", snd::Fade(0.0f), 0.0f, 1.0f);
                 }
                 wp->logMapCursor = bestIdx;
             }
             g_WinModel.m_LogMapWorld.playPartAnim(bestEntry->locator, "Map_Place_Select", 0, false, false, false);
             if (plateState == 0 || plateState == 3) {
-                PlaySe("SE_SYS_Menu_Map_Plate_Up");
+                snd::se::Play("", "SE_SYS_Menu_Map_Plate_Up", snd::Fade(0.0f), 0.0f, 1.0f);
                 plateState = 1;
                 g_WinModel.m_LogMap.playAnim("MainMenu_Log_Map_BaseKey_In", 1, false, false, false);
             } else if (plateState == 1 && g_WinModel.m_LogMap.isPartAnimEnd(nullptr, 1)) {
-                PlaySe("SE_SYS_Menu_Map_Plate_UpStop");
+                snd::se::Play("", "SE_SYS_Menu_Map_Plate_UpStop", snd::Fade(0.0f), 0.0f, 1.0f);
                 plateState = 2;
             }
 
@@ -1969,11 +1985,11 @@ s32 winLogMapMain(WinWork* wp) {
         } else {
             wp->logMapCursor = -999;
             if (plateState == 1 || plateState == 2) {
-                PlaySe("SE_SYS_Menu_Map_Plate_Down");
+                snd::se::Play("", "SE_SYS_Menu_Map_Plate_Down", snd::Fade(0.0f), 0.0f, 1.0f);
                 g_WinModel.m_LogMap.playAnim("MainMenu_Log_Map_BaseKey_Out", 1, false, false, false);
                 plateState = 3;
             } else if (plateState == 3 && g_WinModel.m_LogMap.isPartAnimEnd(nullptr, 1)) {
-                PlaySe("SE_SYS_Menu_Map_Plate_DownStop");
+                snd::se::Play("", "SE_SYS_Menu_Map_Plate_DownStop", snd::Fade(0.0f), 0.0f, 1.0f);
                 plateState = 0;
             }
             winExplainSet(wp, 0, wp->logTexts[0].text.c_str(), "", "", -1);
@@ -1984,9 +2000,9 @@ s32 winLogMapMain(WinWork* wp) {
     f32 y = wp->logMapZoomFrom.get_y();
     if ((wp->cursorX != x || wp->cursorY != y) && !std::isnan(x) && !std::isnan(y)) {
         if (x > 3840.0f || x < -3840.0f || y > 2160.0f || y < -2160.0f) {
-            x = std::min(x, 1920.0f);
-            x = std::max(x, -1920.0f);
-            y = std::max(x, -1080.0f);
+            // As winLogStoneCenterSet: main clamps y from the clamped x.
+            x = std::fmax(std::min(x, 1920.0f), -1920.0f);
+            y = std::fmax(std::min(x, 1080.0f), -1080.0f);
         }
         wp->cursorX = x;
         wp->cursorY = y;
@@ -2025,7 +2041,8 @@ void winLogMapOpen(WinWork* wp) {
         "Arrow_Right",
     };
     for (const char* name : s_ArrowNames) {
-        if (gfx::lct::Locator* lct = g_WinModel.m_LogMap.findLocator(std::string(name).c_str())) {
+        std::string node(name);
+        if (gfx::lct::Locator* lct = g_WinModel.m_LogMap.findLocator(node.c_str())) {
             lct->m_IsVisible = false;
             lct->m_IsEnabled = true;
         }
@@ -2058,17 +2075,19 @@ void winLogMapOpen(WinWork* wp) {
     }
 
     wp->logEntries.clear();
-    if (openCount >= 0) {
-        wld::res::ResElf* fieldData = g_Wld->m_UiData.getAs<wld::res::ResElf>();
-        const wld::fld::data::UIMapData* mapData =
-            fieldData != nullptr ? static_cast<const wld::fld::data::UIMapData*>(
-                                       fieldData->getSymbol("wld::fld::data::s_UIMapData"))
-                                 : nullptr;
-        for (s32 i = 0; i <= openCount; i++) {
-            const wld::fld::data::UIMapData* entry = mapData != nullptr ? &mapData[i] : nullptr;
-            if (!skipMri || std::string(entry->name) != "mri") {
-                wp->logEntries.push_back(*entry);
+    for (s32 i = 0; i <= openCount; i++) {
+        // The field's map table is looked up again for each place.
+        const wld::fld::data::UIMapData* entry = nullptr;
+        if (wld::res::ResElf* fieldData = g_Wld->m_UiData.getAs<wld::res::ResElf>()) {
+            if (fieldData->m_File != nullptr) {
+                if (const wld::fld::data::UIMapData* mapData = static_cast<const wld::fld::data::UIMapData*>(
+                        fieldData->m_File->getSymbol("wld::fld::data::s_UIMapData"))) {
+                    entry = &mapData[i];
+                }
             }
+        }
+        if (!skipMri || std::string(entry->name) != "mri") {
+            wp->logEntries.emplace_back(*entry);
         }
     }
 
@@ -2135,7 +2154,7 @@ void winLogMapOpen(WinWork* wp) {
 
     gfx::models::DefaultObj* obj = g_WinModel.m_LevelUpMarioChr.m_Model->m_Obj;
     obj->setTextureFile(0, nullptr);
-    nn::g3d::ModelObj* g3dModel = static_cast<nn::g3d::ModelObj*>(obj->getG3dModel());
+    nn::g3d::ModelObj* g3dModel = &obj->m_G3dModel;
     for (s32 i = 0; i < g3dModel->GetMaterialCount(); i++) {
         nn::g3d::MaterialObj* mat = g3dModel->GetMaterial(i);
         const nn::g3d::ResMaterial* res = mat->GetResource();
@@ -2421,7 +2440,10 @@ __attribute__((noinline)) void winLogEnemyListUpdate(WinWork* wp) {
 }
 
 // 0x710099e150
+// The cancel and page sounds are played without PlaySe (main gives their fades slots of their
+// own), and the locator name lives for the whole function.
 s32 winLogEnemyListMain(WinWork* wp) {
+    char locator[0x40];
     s32 prevCursor = wp->logEnemyCursor;
     s32 prevTop = wp->logEnemyTop;
     u32 trigger = wp->trigger;
@@ -2430,7 +2452,7 @@ s32 winLogEnemyListMain(WinWork* wp) {
         if (!g_WinModel.m_Fade.m_Parts.empty()) {
             g_WinModel.m_Fade.playAnim("Fade_Thin_Black_Out", 0, false, false, false);
         }
-        PlaySe("SE_SYS_Menu_Cancel");
+        snd::se::Play("", "SE_SYS_Menu_Cancel", snd::Fade(0.0f), 0.0f, 1.0f);
         wp->logState = 12;
         if (!g_WinModel.m_LogWindow.m_Parts.empty()) {
             g_WinModel.m_LogWindow.playAnim("Wdw_Common_L_Out", 0, false, false, false);
@@ -2464,15 +2486,13 @@ s32 winLogEnemyListMain(WinWork* wp) {
             wp->logEnemyCursor %= 8;
         }
     } else if ((wp->stickRepeat & WIN_KEY_STICK_LEFT) != 0) {
-        if (static_cast<u32>(prevCursor + 7) < 15) {
-            if ((wp->repeat & WIN_KEY_STICK_LEFT) != 0) {
-                PlaySe("SE_SYS_Menu_Pencil_Cursor");
-                wp->logEnemyCursor -= 8;
-                if (wp->logEnemyCursor < 0) {
-                    wp->logEnemyCursor = 0;
-                }
-                wp->logEnemyTop = static_cast<u32>(wp->logEnemyCursor) >> 4;
+        if (prevCursor / 8 != 0) {
+            PlaySe("SE_SYS_Menu_Pencil_Cursor");
+            wp->logEnemyCursor -= 8;
+            if (wp->logEnemyCursor < 0) {
+                wp->logEnemyCursor = 0;
             }
+            wp->logEnemyTop = static_cast<u32>(wp->logEnemyCursor) >> 4;
         } else if ((wp->repeat & WIN_KEY_STICK_LEFT) != 0) {
             winLogEnemyCursorSe(true);
             s32 next = (wp->logEnemyCount / 8) * 8 + (wp->logEnemyCursor % 8);
@@ -2499,9 +2519,6 @@ s32 winLogEnemyListMain(WinWork* wp) {
         if (prevCursor % 8 == 7 || prevCursor == wp->logEnemyCount - 1) {
             if ((wp->repeat & WIN_KEY_STICK_DOWN) != 0) {
                 s32 next = (prevCursor / 8) * 8;
-                if (next >= wp->logEnemyCount) {
-                    next = wp->logEnemyCount - 1;
-                }
                 wp->logEnemyCursor = next;
                 winLogEnemyCursorSe(next != prevCursor);
             }
@@ -2524,43 +2541,24 @@ s32 winLogEnemyListMain(WinWork* wp) {
         winLogEnemyCursorAnim(wp, wp->logEnemyCursor % 16, -1);
     }
 
-    gfx::lct::Locator* lct = nullptr;
+    std::sprintf(locator, "Lct_EnemyNum%02d", (wp->logEnemyCursor % 16) + 1);
+    nn::util::Vector3f pos;
     {
-        char locator[32];
-        std::sprintf(locator, "Lct_EnemyNum%02d", (wp->logEnemyCursor % 16) + 1);
         std::string lctName(locator);
-        lct = g_WinModel.m_LogListEnemy.findLocator(lctName.c_str());
+        gfx::lct::Locator* lct = g_WinModel.m_LogListEnemy.findLocator(lctName.c_str());
+        pos = lct != nullptr ? reinterpret_cast<const nn::util::Vector3f&>(lct->m_WorldPos)
+                             : nn::util::Vector3f::ConstantZero;
     }
-    nn::util::Vector3f pos =
-        lct != nullptr ? reinterpret_cast<const nn::util::Vector3f&>(lct->m_WorldPos) : nn::util::Vector3f::ConstantZero;
     winLogStoneCenterSet(wp, pos);
 
     if (prevCursor != wp->logEnemyCursor) {
         winLogEnemyInfoUpdate(wp);
-        s32 prevLocal = prevCursor % 16;
-        s32 nextLocal = wp->logEnemyCursor % 16;
-        if (prevLocal != nextLocal) {
-            if (prevLocal >= 0) {
-                char name[32];
-                std::sprintf(name, "Lct_EnemyNum%02d", prevLocal + 1);
-                g_WinModel.m_LogListEnemy.playPartAnim(name, "Unit_List_Enemy_Default", 0, false, false, false);
-            }
-            if (nextLocal >= 0) {
-                char name[32];
-                std::sprintf(name, "Lct_EnemyNum%02d", nextLocal + 1);
-                g_WinModel.m_LogListEnemy.playPartAnim(name, "Unit_List_Enemy_Select", 0, false, false, false);
-            }
-        }
+        winLogEnemyCursorAnim(wp, prevCursor % 16, wp->logEnemyCursor % 16);
     }
     if (prevTop != wp->logEnemyTop) {
-        PlaySe("SE_SYS_Menu_Page_Next");
+        snd::se::Play("", "SE_SYS_Menu_Page_Next", snd::Fade(0.0f), 0.0f, 1.0f);
         winLogEnemyListUpdate(wp);
-        s32 nextLocal = wp->logEnemyCursor % 16;
-        if (nextLocal >= 0) {
-            char name[32];
-            std::sprintf(name, "Lct_EnemyNum%02d", nextLocal + 1);
-            g_WinModel.m_LogListEnemy.playPartAnim(name, "Unit_List_Enemy_Select", 0, false, false, false);
-        }
+        winLogEnemyCursorAnim(wp, -1, wp->logEnemyCursor % 16);
     }
     return 0;
 }
@@ -2574,11 +2572,11 @@ inline __attribute__((always_inline)) s32 LogListMain(WinWork* wp, WinItemList& 
         if (!g_WinModel.m_Fade.m_Parts.empty()) {
             g_WinModel.m_Fade.playAnim("Fade_Thin_Black_Out", 0, false, false, false);
         }
-        PlaySe("SE_SYS_Menu_Cancel");
+        snd::se::Play("", "SE_SYS_Menu_Cancel", snd::Fade(0.0f), 0.0f, 1.0f);
         wp->logState = 12;
         if (!g_WinModel.m_LogWindow.m_Parts.empty()) {
             g_WinModel.m_LogWindow.playAnim("Wdw_Common_L_Out", 0, false, false, false);
-            PlaySe("SE_SYS_Menu_Record_Window_Out");
+            snd::se::Play("", "SE_SYS_Menu_Record_Window_Out", snd::Fade(0.0f), 0.0f, 1.0f);
         }
     } else if ((trigger & WIN_KEY_PAD_LEFT) != 0) {
         if (!g_WinModel.m_Fade.m_Parts.empty()) {
@@ -2586,7 +2584,7 @@ inline __attribute__((always_inline)) s32 LogListMain(WinWork* wp, WinItemList& 
         }
         if (!g_WinModel.m_LogWindow.m_Parts.empty()) {
             g_WinModel.m_LogWindow.playAnim("Wdw_Common_L_Out", 0, false, false, false);
-            PlaySe("SE_SYS_Menu_Record_Window_Out");
+            snd::se::Play("", "SE_SYS_Menu_Record_Window_Out", snd::Fade(0.0f), 0.0f, 1.0f);
         }
         return -2;
     } else {
@@ -2596,7 +2594,7 @@ inline __attribute__((always_inline)) s32 LogListMain(WinWork* wp, WinItemList& 
             s32 to = column + (prev / 7) * 7;
             s32 next = ((wp->repeat & WIN_KEY_STICK_RIGHT) != 0 || prev <= to) ? to : prev;
             if (next != prev) {
-                PlaySe("SE_SYS_Menu_Cursor_S");
+                snd::se::Play("", "SE_SYS_Menu_Cursor_S", snd::Fade(0.0f), 0.0f, 1.0f);
             }
             items.cursor = next;
         } else if ((stick & WIN_KEY_STICK_LEFT) != 0) {
@@ -2604,7 +2602,7 @@ inline __attribute__((always_inline)) s32 LogListMain(WinWork* wp, WinItemList& 
             s32 to = std::min(column + (prev / 7) * 7, items.count - 1);
             s32 next = ((wp->repeat & WIN_KEY_STICK_LEFT) != 0 || to <= prev) ? to : prev;
             if (next != prev) {
-                PlaySe("SE_SYS_Menu_Cursor_S");
+                snd::se::Play("", "SE_SYS_Menu_Cursor_S", snd::Fade(0.0f), 0.0f, 1.0f);
             }
             items.cursor = next;
         } else if ((stick & WIN_KEY_STICK_UP) != 0) {
@@ -2619,7 +2617,7 @@ inline __attribute__((always_inline)) s32 LogListMain(WinWork* wp, WinItemList& 
             }
             s32 next = ((wp->repeat & WIN_KEY_STICK_UP) != 0 || to <= prev) ? to : prev;
             if (next != prev) {
-                PlaySe("SE_SYS_Menu_Cursor_S");
+                snd::se::Play("", "SE_SYS_Menu_Cursor_S", snd::Fade(0.0f), 0.0f, 1.0f);
             }
             items.cursor = next;
         } else if ((stick & WIN_KEY_STICK_DOWN) != 0) {
@@ -2914,7 +2912,7 @@ void Timer::setTime(s32 seconds, s32 hundredths, bool show) {
     s32 rest = seconds % 100;
     s32 tens = static_cast<s8>(rest) / 10;
     SetTimerDigit(m_Layer, "Lct_Digital_Num_L2", "Digital_Num_L_Type",
-                  small && static_cast<u32>(rest + 9) < 19 ? 10 : tens);
+                  static_cast<u32>(rest + 9) < 19 && small ? 10 : tens);
     SetTimerDigit(m_Layer, "Lct_Digital_Num_L3", "Digital_Num_L_Type", static_cast<s8>(rest - tens * 10));
     SetTimerDigit(m_Layer, "Lct_Digital_Num_S1", "Digital_Num_S_Type", hundredths / 10);
     SetTimerDigit(m_Layer, "Lct_Digital_Num_S2", "Digital_Num_S_Type", hundredths % 10);

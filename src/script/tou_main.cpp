@@ -779,12 +779,10 @@ static const s32 RULE_EXHIBITION = 18;
 // The rules remembered (GSW_TOU_RULE_HISTORY_%02d), the last one drawn first.
 static const s32 RULE_HISTORY_NUM = 20;
 
-// Draws the rule of the next match against the team `index` by the team's weights in the
-// league, drawing again (up to 100 times) a rule drawn lately with a chance that is the smaller
-// the more recently it was drawn. Gives the rule's explanation message, id and parameters.
-// 0x7100a366f0
-// The sum of a team's 19 rule weights. A function of its own: its loop is unrolled before it is
-// inlined, so the caller's Reassociate rewrites the whole chain (main's `add total, total, weight`).
+// The sum of a team's 19 rule weights.
+// FAKE: not a function of main (no symbol in either; always inlined into evt_tou_get_rule_info).
+// A function of its own so that its loop is unrolled before it is inlined: the caller's
+// Reassociate then rewrites the whole chain (main's `add total, total, weight`). docs/FAKES.md.
 static inline s32 GetRuleWeightTotal(const s32* weights) {
     s32 total = 0;
     for (s32 i = 0; i < 19; i++) {
@@ -793,6 +791,10 @@ static inline s32 GetRuleWeightTotal(const s32* weights) {
     return total;
 }
 
+// Draws the rule of the next match against the team `index` by the team's weights in the
+// league, drawing again (up to 100 times) a rule drawn lately with a chance that is the smaller
+// the more recently it was drawn. Gives the rule's explanation message, id and parameters.
+// 0x7100a366f0
 static void evt_tou_get_rule_info(s32 index, as::string& msg, s32& rule_id, s32& p0, s32& p1) {
     s32 league;
     // FAKE: as in GetFighters.

@@ -189,7 +189,7 @@ void CountDownMain() {
                             PlayCountDownSe("SE_EVT_mri_Count_D_2", volume);
                         } else {
                             PlayCountDownSe("SE_EVT_mri_Count_D_1", volume);
-                            snd::se::Play("", "SE_EVT_mri_CountDown", snd::Fade(0.0f), 0.0f, 1.0f);
+                            PlayCountDownSe("SE_EVT_mri_CountDown", 1.0f);
                         }
                     }
                 }

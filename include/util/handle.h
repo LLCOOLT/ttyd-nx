@@ -89,7 +89,13 @@ public:
         return slot.serial == m_Serial ? slot.object : nullptr;
     }
 
-    // Names `object` (nothing when it is null or has no slot).
+    // Names `object` (nothing when it is null or has no slot): cleared first, then set() when
+    // `object` is not null.
+    // FAKE: a name of ours for main's inlined clear + set (docs/FAKES.md); written out in full (not
+    // calling set()) so every caller inlines it at compile time as before.
+    void assign(HandlePtr* object);
+    // Names `object`, which must not be null, if it still owns its slot; leaves the handle as it
+    // is otherwise. Out of line (0x71002f0cf8, util/variance.cpp beside the tables).
     void set(HandlePtr* object);
     // FAKE: out-of-line copy selected via DeferredTag so ThinLTO inlines it at link time after
     // storing the intermediate Handle<T> vtable instead of dead-store eliminating it (docs/FAKES.md).
@@ -128,7 +134,7 @@ template <class T>
 class Handle : public HandleBase {
 public:
     Handle() {}
-    explicit Handle(T* object) { set(object); }
+    explicit Handle(T* object) { assign(object); }
     // FAKE: a handle whose object reaches its HandlePtr base only through a private base (msg::Handle) names it
     // from the base constructor, with the out-of-line setLink(): main stores the vtable after the lookup.
     struct PtrTag {};
@@ -141,7 +147,7 @@ public:
 };
 
 // The object's own fields are read after the handle is cleared: the two may alias.
-inline void HandleBase::set(HandlePtr* object) {
+inline void HandleBase::assign(HandlePtr* object) {
     m_Index = HANDLE_INDEX_NONE;
     m_Serial = 0;
     m_Type = HANDLE_TYPE_NONE;

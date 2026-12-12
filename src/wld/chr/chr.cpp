@@ -7,6 +7,7 @@
 #include <cfloat>
 #include <cmath>
 #include <random>
+#include <string_view>
 
 #include "as/manager.h"
 #include "collision/dbg/debug_flag.h"
@@ -65,6 +66,7 @@
 #include "wld/fld/player/hammer.h"
 #include "wld/fld/player/manager.h"
 #include "wld/fld/player/player.h"
+#include "wld/fld/player/state.h"
 #include "wld/manager.h"
 #include "wld/res/res.h"
 #include "wld/system.h"
@@ -1106,7 +1108,7 @@ void Chr::updateHitChr() {
         }
         m_DrawFlags |= 1u << (contact->place & 0x1f);
         if (m_HitChr.get() == nullptr) {
-            m_HitChr.set(other);
+            m_HitChr.assign(other);
         }
         addHitChr(other);
     }
@@ -1146,7 +1148,7 @@ template <class T>
 ChrHandle::ChrHandle(const Handle<T>& h) {
     T* object = h.get();
     if (object != nullptr && DynamicCast<Chr>(object) != nullptr) {
-        set(object);
+        assign(object);
         return;
     }
     reset();
@@ -1162,7 +1164,7 @@ template ChrHandle::ChrHandle(const Handle<fld::gmap::Gmap>& h);
 template <class T>
 ChrHandle& ChrHandle::operator=(const Handle<T>& h) {
     Chr* chr = KindCast<Chr>(h.get());
-    set(chr);
+    assign(chr);
     return *this;
 }
 template ChrHandle& ChrHandle::operator=(const Handle<fld::npc::Npc>& h);
@@ -2605,8 +2607,9 @@ void Chr::updateShadow() {
     snd::Actor* actor = m_SoundActor.Get<snd::Actor>();
     if (actor != nullptr) {
         actor->SetPos(pos.get_x(), pos.get_y(), pos.get_z());
-        if (model->hasCurrentObj()) {
-            if (snd::SoundSignal* sig = model->m_SoundSignal.Get<snd::SoundSignal>()) {
+        if (!model->m_Objs.empty() && model->m_Objs[model->m_CurrentObj] != nullptr) {
+            snd::Handle signal = model->m_SoundSignal;
+            if (snd::SoundSignal* sig = signal.Get<snd::SoundSignal>()) {
                 sig->SetActor(m_SoundActor);
             }
         }
@@ -2927,7 +2930,7 @@ Chr::Chr(Owner* owner, void* data)
       m_FollowUpdated(false),
       m_RideFadeOut(false),
       m_Riders{},
-      m_TalkAnim(),
+      m_TalkAnim(nullptr),
       m_HitMoveReaction(0),
       m_BomBreath(false),
       m_BomBreathTimer(0.0f),
@@ -2940,7 +2943,7 @@ Chr::Chr(Owner* owner, void* data)
     if (m_ModelLoads.m_Scene != nullptr) {
         base::Model* model = new base::Model(m_ModelLoads.m_Scene);
         m_ModelLoads.m_Scene->addUpdateObj(model);
-        m_ModelLoads.m_Model.set(model);
+        m_ModelLoads.m_Model.assign(model);
     }
 
     if (m_HitShape == nullptr) {
@@ -2953,7 +2956,7 @@ Chr::Chr(Owner* owner, void* data)
 
     Target* target = new Target();
     target->m_Chr = this;
-    m_CamTarget = target;
+    m_CamTarget.reset(target);
 
     Tail* tail = new Tail();
     tail->hasPosY = false;
@@ -2980,6 +2983,19 @@ Chr::Chr(Owner* owner, void* data)
 // its sound actor and triggers, takes its hit shape and collision meshes out of their managers,
 // then destroys the members in reverse order and the parameters.
 // 0x710040ffa0
+inline EmotionBalloon::~EmotionBalloon() {
+    if (m_Effect.isValid()) {
+        eft::g_Manager->fadeEffect(m_Effect.m_Effect);
+        m_Effect.m_Effect = nullptr;
+    }
+}
+
+inline DamageEventContext::~DamageEventContext() {
+    if (get() != nullptr) {
+        as::g_Manager->stopContext(*this, true);
+    }
+}
+
 Chr::~Chr() {
     if (m_HitObj != nullptr) {
         operator delete(m_HitObj);
@@ -2989,9 +3005,7 @@ Chr::~Chr() {
         operator delete(m_GroundInfo);
         m_GroundInfo = nullptr;
     }
-    Target* camTarget = m_CamTarget;
-    m_CamTarget = nullptr;
-    delete camTarget;
+    m_CamTarget.reset();
     if (m_HitShape != nullptr) {
         g_Wld->m_ShapeObjManager->removeObj(
             reinterpret_cast<collision::object::ObjRoot*>(m_HitShape));
@@ -3027,7 +3041,9 @@ Chr::~Chr() {
         m_SoundAction.Invalidate();
     }
     m_Wind.reset();
-    m_TalkAnim.reset();
+    TalkAnim* talk = m_TalkAnim;
+    m_TalkAnim = nullptr;
+    delete talk;
 #pragma clang loop unroll(full)
     for (s32 i = 31; i >= 0; --i) {
         Ride* rider = m_Riders[i];
@@ -3037,23 +3053,9 @@ Chr::~Chr() {
     Ride* ride = m_Ride;
     m_Ride = nullptr;
     delete ride;
-    m_Footprints.reset();
-    if (m_Pera != nullptr) {
-        operator delete(m_Pera);
-        m_Pera = nullptr;
-    }
-    if (m_Tail != nullptr) {
-        delete m_Tail;
-        m_Tail = nullptr;
-    }
-    if (m_DamageEvent.get() != nullptr) {
-        as::g_Manager->stopContext(m_DamageEvent, true);
-    }
-    getPrBase().~PrBase();
-    if (m_SyncBones != nullptr) {
-        delete m_SyncBones;
-        m_SyncBones = nullptr;
-    }
+    Tail* tail = m_Tail;
+    m_Tail = nullptr;
+    delete tail;
 }
 
 namespace {
@@ -3087,26 +3089,28 @@ struct GroundInfoEx {
 // 0x710041910c
 void Chr::checkHit(void* data, s32 kind) {
     collision::hit::HitInfo* info = static_cast<collision::hit::HitInfo*>(data);
-    collision::hit::ShapeObj* self = info->m_Self;
     collision::hit::ShapeObj* other = info->m_Other;
     Chr* otherChr = (other != nullptr && other->m_Owner != nullptr)
                         ? static_cast<Chr*>(other->m_Owner->m_User)
                         : nullptr;
+    collision::hit::ShapeObj* self = info->m_Self;
     fld::player::Player* mario = fld::g_Manager->m_PlayerManager->find("mario");
-    bool isNpc = DynamicCast<fld::npc::Npc>(this) != nullptr;
+    fld::npc::Npc* npc = DynamicCast<fld::npc::Npc>(this);
     fld::mobj::Mobj* mobj = DynamicCast<fld::mobj::Mobj>(this);
     bool otherIsPlayer = otherChr != nullptr && DynamicCast<fld::player::Player>(otherChr) != nullptr;
     bool otherIsNotParty = otherChr == nullptr || DynamicCast<fld::party::Party>(otherChr) == nullptr;
 
     bool canCheckPlayerJump = true;
-    if (*reinterpret_cast<const f32*>(reinterpret_cast<const u8*>(mario) + 0x1480) > 0.0f) {
+    if (mario->m_YoshiFlyEndValue > 0.0f) {
         canCheckPlayerJump = false;
     } else if (mario->m_StateManager->m_Current != nullptr) {
-        canCheckPlayerJump = mario->m_StateManager->m_Current->m_Id != 0x13;
+        canCheckPlayerJump = mario->m_StateManager->m_Current->m_Id != fld::player::STATE_YOSHI_FLYING;
     }
 
     if (otherChr == mario && fld::g_Manager->m_PlayerManager->m_Param->isAccessHit(mario, this)) {
-        if (self != nullptr && fld::g_Manager->m_PlayerManager->m_Param->isActionBalloon(self->m_Name)) {
+        collision::hit::ShapeObj* shape = info->m_Self;
+        if (shape != nullptr && shape->m_Owner != nullptr &&
+            fld::g_Manager->m_PlayerManager->m_Param->isActionBalloon(shape->m_Owner->m_Name.c_str())) {
             info->m_Group = 13;
             return;
         }
@@ -3140,160 +3144,130 @@ void Chr::checkHit(void* data, s32 kind) {
         return diff < limit;
     };
 
-    if (IsEqual(self->m_Name, "hammer_kenri", 12)) {
+    std::string_view selfName = self->m_Name;
+    if (selfName == "hammer_kaiten") {
         info->m_Group = 2;
-        return;
-    }
-
-    if (other != nullptr && IsEqual(other->m_Name, ".", 1) &&
-        (!accessFront || IsEqual(self->m_Name, "access", 6))) {
+    } else if (selfName == "access" && other != nullptr && std::string_view(other->m_Name) == "." && accessFront) {
+        if (fld::g_Manager->m_PlayerManager->m_Param->isAccessHit(mario, this)) {
+            info->m_Group = 12;
+        }
+    } else if (selfName == "access" && other != nullptr && std::string_view(other->m_Name) == "." && !accessFront) {
         if (checkAccess()) {
             info->m_Group = 12;
         }
-        return;
-    }
-
-    if (IsEqual(self->m_Name, "hammer", 6)) {
+    } else if (selfName == "hammer") {
         info->m_Group = 2;
-        return;
-    }
-
-    if (other != nullptr) {
-        const std::string& otherName = other->m_Name;
-        if (IsEqual(otherName, "hammer", 6)) {
-            info->m_Group = 15;
-            return;
+    } else if (other != nullptr && std::string_view(other->m_Name) == "hammer") {
+        info->m_Group = 15;
+    } else if (other != nullptr && std::string_view(other->m_Name) == "hammer_shake") {
+        if (m_ReactionFlags & 0x20000) {
+            info->m_Group = 17;
         }
-        if (IsEqual(otherName, "hammer_shake", 12)) {
-            if (m_ReactionFlags & 0x20000) {
-                info->m_Group = 17;
-            }
-            return;
-        }
-        if (IsEqual(otherName, "koura_hit", 9)) {
-            u32 selfGroup = self->m_Group;
-            if ((m_ReactionFlags & 0x4000000) || selfGroup == 0x200) {
-                info->m_Group = 26;
-                if (otherIsPlayer) {
-                    if (fld::party::Party* party = DynamicCast<fld::party::Party>(otherChr)) {
-                        if (selfGroup != 0x200) {
-                            party->m_KouraHitChr.set(this);
-                        }
+    } else if (other != nullptr && std::string_view(other->m_Name) == "koura_hit") {
+        u32 selfGroup = self->m_Group;
+        if ((m_ReactionFlags & 0x4000000) || selfGroup == 0x200) {
+            info->m_Group = 26;
+            if (otherIsPlayer) {
+                if (fld::party::Party* party = DynamicCast<fld::party::Party>(otherChr)) {
+                    if (selfGroup != 0x200) {
+                        party->m_KouraHitChr.reset();
+                        party->m_KouraHitChr.set(this);
                     }
                 }
             }
-            return;
         }
-        if (otherName == "hammer_kenri") {
-            const wld::col::hammerHitResult* res = info->GetResult<wld::col::hammerHitResult>();
-            if (res != nullptr && res->isDamage && !res->isShake) {
-                if (m_ReactionFlags & 0x40000) {
-                    info->m_Group = 18;
-                    return;
-                }
-            }
+    } else if (other != nullptr && std::string_view(other->m_Name) == "hammer_kaiten") {
+        const wld::col::hammerHitResult* res = info->GetResult<wld::col::hammerHitResult>();
+        if (res != nullptr && res->isDamage && !res->isShake && (m_ReactionFlags & 0x40000)) {
+            info->m_Group = 18;
+        } else {
             info->m_Group = 15;
+        }
+    } else if (other != nullptr && std::string_view(other->m_Name) == "hammer_damage") {
+        info->m_Group = 15;
+    } else if (other != nullptr && std::string_view(other->m_Name) == "hammer_impact") {
+        if (m_ReactionFlags & 0x10000) {
+            info->m_Group = 16;
+        }
+    } else if (other != nullptr && IsEqual(other->m_Name, "wind_hit", 8)) {
+        if ((m_ReactionFlags & 0x10000000) || self->m_Group == 0x200) {
+            info->m_Group = 28;
+        }
+    } else if (other != nullptr && IsEqual(other->m_Name, "blast_hit", 9)) {
+        if ((m_ReactionFlags & 0x20000000) || self->m_Group == 0x200) {
+            info->m_Group = 29;
+        }
+    } else if (other != nullptr &&
+               (IsEqual(other->m_Name, "breath_hit", 10) || IsEqual(other->m_Name, "breath_hit_nemoto", 17))) {
+        if ((m_ReactionFlags & 0x2000000) || self->m_Group == 0x200) {
+            info->m_Group = 25;
+        }
+    } else if (other != nullptr && IsEqual(other->m_Name, "hipattack_shake", 15)) {
+        if (m_ReactionFlags & 0x800000) {
+            info->m_Group = 23;
+        }
+    } else if (other != nullptr && IsEqual(other->m_Name, "hipattack_impact", 16)) {
+        if (m_ReactionFlags & 0x400000) {
+            info->m_Group = 22;
+        }
+    } else if (self->m_Group == 0x200) {
+        if (!isVisible() || !isHouseOut()) {
             return;
         }
-        if (otherName == "hammer_damage") {
-            info->m_Group = 15;
-            return;
-        }
-        if (otherName == "hammer_impact") {
-            if (m_ReactionFlags & 0x10000) {
-                info->m_Group = 16;
-            }
-            return;
-        }
-        if (IsEqual(otherName, "wind_hit", 8)) {
-            if ((m_ReactionFlags & 0x10000000) || self->m_Group == 0x200) {
-                info->m_Group = 28;
-            }
-            return;
-        }
-        if (IsEqual(otherName, "blast_hit", 9)) {
-            if ((m_ReactionFlags & 0x20000000) || self->m_Group == 0x200) {
-                info->m_Group = 29;
-            }
-            return;
-        }
-        if (IsEqual(otherName, "breath_hit", 10) || IsEqual(otherName, "breath_hit_nemoto", 17)) {
-            if ((m_ReactionFlags & 0x2000000) || self->m_Group == 0x200) {
-                info->m_Group = 25;
-            }
-            return;
-        }
-        if (IsEqual(otherName, "hipattack_shake", 15)) {
-            if (m_ReactionFlags & 0x800000) {
-                info->m_Group = 23;
-            }
-            return;
-        }
-        if (IsEqual(otherName, "hipattack_impact", 16)) {
-            if (m_ReactionFlags & 0x400000) {
-                info->m_Group = 22;
-            }
-            return;
-        }
-    }
-
-    if (self->m_Group == 0x200) {
-        if (isVisible() && isHouseOut() && otherChr == mario &&
-            fld::g_Manager->m_PlayerManager->m_Param->isActionBalloon(self->m_Name)) {
+        if (otherChr == mario && fld::g_Manager->m_PlayerManager->m_Param->isActionBalloon(self->m_Name.c_str())) {
             info->m_Group = 13;
         }
     } else {
-        if ((m_ReactionFlags & 0x200000) && self->m_Group != 8 && self->m_Group != 0x800 && otherChr == mario) {
-            if (mario->m_Koopa2D) {
-                auto* st = mario->m_StateManager->m_Current;
-                if (st != nullptr && st->m_Id == 0x10) {
-                    s32 mode = *reinterpret_cast<const s32*>(
-                        reinterpret_cast<const u8*>(mario->getStateManager()->m_Player) + 0x58);
-                    s64 val = *reinterpret_cast<const s64*>(
-                        reinterpret_cast<const u8*>(mario->getStateManager()->m_Player) + 0x50);
-                    if (mode == 1 || mode == 2 || (mode == 3 && val <= 50)) {
+        u32 group = self->m_Group;
+        if ((m_ReactionFlags & 0x200000) && group != 8 && group != 0x800 && otherChr == mario) {
+            bool koopa = mario->m_Koopa2D;
+            fld::player::PlayerStateManager* states = mario->getStateManager();
+            if (koopa) {
+                auto* st = states->m_Current;
+                if (st != nullptr && st->m_Id == fld::player::STATE_HIP_ATTACK) {
+                    const fld::player::state::HipAttack* hip = static_cast<const fld::player::state::HipAttack*>(
+                        states->m_States[fld::player::STATE_HIP_ATTACK].get());
+                    s32 step = hip->m_Step;
+                    if (step == 1 || step == 2 || (step == 3 && hip->m_Time <= 50)) {
                         info->m_Group = 21;
                         goto post_reaction;
                     }
                 }
             } else {
-                auto* st = mario->m_StateManager->m_Current;
-                if (st != nullptr && st->m_Id == 0x10 && (mario->m_StatusFlags & STATUS_FALL)) {
+                auto* st = states->m_Current;
+                if (st != nullptr && st->m_Id == fld::player::STATE_HIP_ATTACK && (mario->m_StatusFlags & STATUS_FALL)) {
                     info->m_Group = 21;
                     goto post_reaction;
                 }
             }
         }
         if ((m_ReactionFlags & 0x400) && otherChr != nullptr && (otherChr->m_StatusFlags & STATUS_FALL)) {
-            if (!isNpc || !otherIsNotParty) {
-                bool noNpc = !isNpc || otherIsNotParty || !canCheckPlayerJump;
-                if (!noNpc) {
-                    goto check_mesh_up;
-                }
-                if (!isNpc) {
-                    if (mobj != nullptr && !otherIsNotParty) {
-                        goto check_mesh_up;
-                    }
-                    if (!(*reinterpret_cast<const u8*>(reinterpret_cast<const u8*>(mario->m_Flags.get()) + 1) & 8)) {
-                        info->m_Group = 10;
-                        goto post_reaction;
-                    }
-                    info->m_Group = 2;
-                    goto post_reaction;
+            if (npc != nullptr && otherIsPlayer) {
+                goto post_reaction;
+            }
+            bool notNpcJump = npc == nullptr || otherIsNotParty;
+            if (!notNpcJump && !canCheckPlayerJump) {
+                goto post_reaction;
+            }
+            if (notNpcJump) {
+                if (mobj == nullptr || otherIsNotParty ||
+                    !(mario->m_Flags->action & fld::player::ACTION_PARTY_NO_CALL)) {
+                    info->m_Group = 10;
                 } else {
-                    info->m_Group = (otherChr->m_Position.get_y() > m_Position.get_y()) ? 10 : 2;
-                    if ((*reinterpret_cast<const u8*>(reinterpret_cast<const u8*>(mario->m_Flags.get()) + 2) & 1) ||
-                        mario->isPlaneModeAll()) {
-                        goto post_reaction;
-                    }
+                    info->m_Group = 2;
+                }
+            } else {
+                info->m_Group = (otherChr->m_Position.get_y() > m_Position.get_y()) ? 10 : 2;
+                if ((mario->m_Flags->action & 0x10000) || mario->isPlaneModeAll()) {
+                    info->m_Group = 2;
                 }
             }
+            goto post_reaction;
         }
-    check_mesh_up:
         if ((m_ReactionFlags & 0x800) && otherChr != nullptr && (otherChr->m_StatusFlags & STATUS_JUMP)) {
             const collision::result::ResultMeshHit* mesh = info->GetResult<collision::result::ResultMeshHit>();
             f32 ny = mesh != nullptr ? mesh->normal.get_y() : 0.0f;
-            if (ny < 0.0f) {
+            if (ny < collision::dbg::g_DebugFlag.m_08c) {
                 info->m_Group = 11;
                 goto post_reaction;
             }
@@ -3305,19 +3279,19 @@ void Chr::checkHit(void* data, s32 kind) {
 
 post_reaction:
     if (kind != 0) {
-        fld::npc::Npc* npc = DynamicCast<fld::npc::Npc>(this);
-        if (npc != nullptr && (!npc->m_IsEnemy || *reinterpret_cast<const bool*>(
-                                                reinterpret_cast<const u8*>(&fld::player::g_ActionParam) + 0x10f))) {
+        fld::npc::Npc* hitNpc = dynamic_cast<fld::npc::Npc*>(this);
+        if (hitNpc == nullptr || !hitNpc->m_IsEnemy ||
+            !*reinterpret_cast<const bool*>(reinterpret_cast<const u8*>(&fld::player::g_ActionParam) + 0x10f)) {
             info->m_Group = static_cast<u32>(-1);
         }
-    } else if (*reinterpret_cast<const bool*>(reinterpret_cast<const u8*>(mario->m_Flags.get()) + 0x228)) {
-        fld::npc::Npc* selfNpc = DynamicCast<fld::npc::Npc>(this);
+    } else if (mario->m_SystemCtrl->onDownDokan) {
+        fld::npc::Npc* selfNpc = dynamic_cast<fld::npc::Npc*>(this);
         if (selfNpc != nullptr && otherChr == mario && selfNpc->m_IsEnemy &&
             mario->m_Position.get_y() > selfNpc->m_Position.get_y()) {
             info->m_Group = static_cast<u32>(-1);
         }
         if (otherChr != nullptr) {
-            fld::npc::Npc* otherNpc = DynamicCast<fld::npc::Npc>(otherChr);
+            fld::npc::Npc* otherNpc = dynamic_cast<fld::npc::Npc*>(otherChr);
             if (otherNpc != nullptr && mario == this && otherNpc->m_IsEnemy &&
                 mario->m_Position.get_y() > otherNpc->m_Position.get_y()) {
                 info->m_Group = static_cast<u32>(-1);
@@ -3421,7 +3395,7 @@ __attribute__((noinline)) void Chr::updateMove() {
     m_GroundFlags = m_DrawFlags;
     m_DrawFlags = 0;
     *reinterpret_cast<u32*>(reinterpret_cast<u8*>(this) + 0x21c) = 0;
-    m_HitChr.set(nullptr);
+    m_HitChr.assign(nullptr);
     m_HitChrs.clear();
 
     collision::object::ObjRoot* hitRoot = reinterpret_cast<collision::object::ObjRoot*>(m_HitShape);

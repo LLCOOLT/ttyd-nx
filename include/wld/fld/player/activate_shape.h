@@ -36,9 +36,10 @@ static inline void ActivateHammerShape(Player* player, std::string_view name, co
         reinterpret_cast<collision::object::ObjRoot*>(player->m_HitShape)->FindShape(name));
     if (part->reactionActive) {
         collision::hit::ShapeObj* shape = reinterpret_cast<collision::hit::ShapeObj*>(part);
+        T* target = reinterpret_cast<T*>(shape->m_Shape);
         shape->MarkChanged();
         shape->ClearShape();
-        new (shape->m_Shape) T(value);
+        new (target) T(value);
         shape->m_ShapeKind = kind;
         shape->m_ShapeFuncs = &util::type_traits::SpecialFunctionsTemplate<T>::s_Instance;
         shape->m_Enabled = true;

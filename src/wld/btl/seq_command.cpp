@@ -135,6 +135,7 @@ static inline bool IsStatusStopped(BTLUNIT* unit) {
 static const s32 s_NextMultiItemState[5] = {7, 8, 0, 10, 0};
 
 // The stars still flying to the star power gauge.
+// (seqMove reads the object as Manager::getUI<UIElementAP> does, inline as in main.)
 static inline s32 CountElementAPStars(ui::UIElementAP* ui) {
     s32 num = 0;
     for (s32 i = 0; i < 100; i++) {
@@ -222,7 +223,7 @@ void CommandWork::seqMove() {
             for (s32 i = 0; i < UNIT_MAX; i++) {
                 BTLUNIT* unit = g_BattleWork->m_Units[i];
                 if (unit != nullptr && unit->m_UnisonPhaseEvent.m_Func.getInt() != 0) {
-                    unit::RunPhaseEvent(unit, true);
+                    unit->startPhaseEvent(true);
                 }
             }
             break;
@@ -231,7 +232,7 @@ void CommandWork::seqMove() {
             for (i = 0; i < UNIT_MAX; i++) {
                 BTLUNIT* unit = wp->getUnit(wp->m_PhaseEventTable[i]);
                 if (unit != nullptr && unit->m_PhaseEvent.m_Func.getInt() != 0) {
-                    unit::RunPhaseEvent(unit, false);
+                    unit->startPhaseEvent(false);
                     g_BattleWork->m_PhaseEventTable[i] = -1;
                     break;
                 }
@@ -301,10 +302,11 @@ void CommandWork::seqMove() {
                 // Without a jump (hammer) badge or better boots (hammer), the jump (hammer)
                 // command needs no list; with the badge switch, when it offers one weapon.
                 pouch::PouchData* pouch = pouch::g_PouchData;
+                std::string badge;
                 wp->m_BattleFlags |= BATTLEFLAG_COMMAND_SHORTCUT_JUMP | BATTLEFLAG_COMMAND_SHORTCUT_HAMMER;
                 if (!(wp->m_BattleFlags & BATTLEFLAG_BADGE_SWITCH)) {
                     for (s32 i = 0; i < pouch::BADGE_COUNT; i++) {
-                        std::string badge = pouch->equipBadges[i];
+                        badge = pouch->equipBadges[i];
                         const fld::item::ItemData* item = fld::data::GetItemData(badge.c_str());
                         if (item->kind == fld::item::ITEM_KIND_BADGE_JUMP) {
                             g_BattleWork->m_BattleFlags &= ~BATTLEFLAG_COMMAND_SHORTCUT_JUMP;
@@ -320,7 +322,7 @@ void CommandWork::seqMove() {
                 if (!(g_BattleWork->m_BattleFlags & BATTLEFLAG_BADGE_SWITCH)) {
                     if (!(g_BattleWork->m_BattleFlags & BATTLEFLAG_LECTURE_HAMMER)) {
                         for (s32 i = 0; i < pouch::BADGE_COUNT; i++) {
-                            std::string badge = pouch->equipBadges[i];
+                            badge = pouch->equipBadges[i];
                             const fld::item::ItemData* item = fld::data::GetItemData(badge.c_str());
                             if (item->kind == fld::item::ITEM_KIND_BADGE_HAMMER) {
                                 g_BattleWork->m_BattleFlags &= ~BATTLEFLAG_COMMAND_SHORTCUT_HAMMER;
@@ -392,7 +394,7 @@ void CommandWork::seqMove() {
             if (BattleStatusChangeMsgMain()) {
                 return;
             }
-            if (CountElementAPStars(g_BattleWork->m_UIManager->getUI<ui::UIElementAP>()) != 0) {
+            if (CountElementAPStars(ui::DynamicCast<ui::UIElementAP>(g_BattleWork->m_UIManager->m_UIs[ui::UI_INDEX_ELEMENT_AP].get())) != 0) {
                 return;
             }
             g_BattleWork->m_SeqMove++;
@@ -403,7 +405,7 @@ void CommandWork::seqMove() {
             // fall through
         case 0x500000d:
         case 0x500000f:
-            if (CountElementAPStars(g_BattleWork->m_UIManager->getUI<ui::UIElementAP>()) == 0) {
+            if (CountElementAPStars(ui::DynamicCast<ui::UIElementAP>(g_BattleWork->m_UIManager->m_UIs[ui::UI_INDEX_ELEMENT_AP].get())) == 0) {
                 wp = g_BattleWork;
                 wp->m_Phase++;
                 wp->m_SeqMove = BTLSEQ_MOVE_START;
@@ -1400,10 +1402,15 @@ __attribute__((always_inline)) static inline s32 CountWeaponTargets(BTLUNIT* uni
         return -1;
     }
     s32 belong = unit->m_Belong;
-    if (belong == unit::BTL_BELONG_MONSTER) {
-        belong = unit::BTL_BELONG_PLAYER;
-    } else if (belong == unit::BTL_BELONG_PLAYER) {
+    switch (belong) {
+    case unit::BTL_BELONG_PLAYER:
         belong = unit::BTL_BELONG_MONSTER;
+        break;
+    case unit::BTL_BELONG_MONSTER:
+        belong = unit::BTL_BELONG_PLAYER;
+        break;
+    default:
+        break;
     }
     WeaponTargetWork work;
     memset(&work, 0, sizeof(work));
@@ -1579,9 +1586,9 @@ void CommandWork::makeActClassTable() {
                 DisableRingItem(item, RING_DISABLE_NO_HAMMER_TARGET);
             }
         }
-        num++;
         strcpy(item->m_Layout, "Battle_Btn_Main_02");
         item->m_Icon = GetHammerIcon(pouch->hammerLv);
+        num++;
     }
     if (unit->m_KindId == unit::KIND_ID_MARIO || unit->m_KindId == unit::KIND_ID_PARTY) {
         // The items.
@@ -1618,8 +1625,8 @@ void CommandWork::makeActClassTable() {
     if (!(g_BattleWork->m_BattleFlags & BATTLEFLAG_LECTURE_FREE)) {
         // The operations.
         CommandRingItem* item = &m_Ring[num];
-        item->m_Enable = true;
         item->m_Kind = seq::ACTCLASS_OPERATION;
+        item->m_Enable = true;
         item->m_Disable = 0;
         if (g_BattleWork->m_BattleFlags & BATTLEFLAG_LECTURE_ALL) {
             DisableRingItem(item, RING_DISABLE_NOW);

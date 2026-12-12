@@ -25,7 +25,7 @@ void Talking::enter(Npc* npc) {
     npc->m_StatusFlags |= NPC_STATUS_TALKING;
     npc->runAction(ACTION_TYPE_TALK, 0x10);
     npc->m_TalkStarted = true;
-    mario->m_TalkNpc.set(npc);
+    mario->m_TalkNpc.assign(npc);
 }
 
 // 0x71005488e0

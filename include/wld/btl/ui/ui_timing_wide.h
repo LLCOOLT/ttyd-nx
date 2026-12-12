@@ -41,15 +41,15 @@ public:
         return &s_Type;
     }
 
-    UITimingWideKey m_Keys[TIMING_WIDE_KEY_MAX];  // 0x1f0
-    UILayer* m_Fire;  // 0x290: AC_Hammer_Fire
-    UILayer* m_Stick;  // 0x298: AC_Parts_Stick
+    UITimingWideKey m_Keys[TIMING_WIDE_KEY_MAX] = {};  // 0x1f0
+    UILayer* m_Fire = nullptr;  // 0x290: AC_Hammer_Fire
+    UILayer* m_Stick = nullptr;  // 0x298: AC_Parts_Stick
     // How long the stick has been held.
-    f32 m_StickTime;  // 0x2a0
+    f32 m_StickTime = 0.0f;  // 0x2a0
     // The frames the stick's display stays once the command ends (12 for an enemy's command).
-    f32 m_CloseSpeed;  // 0x2a4
+    f32 m_CloseSpeed = 0.0f;  // 0x2a4
     // TIMING_WIDE_STATE_*
-    s32 m_State;  // 0x2a8
+    s32 m_State = 0;  // 0x2a8
 };
 
 // UITimingWide::m_State: off, shown, closing.

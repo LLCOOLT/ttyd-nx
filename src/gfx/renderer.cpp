@@ -95,7 +95,7 @@ s32 LerpInt(s32 from, s32 to, f32 rate) {
     return static_cast<s32>(static_cast<f32>(from) + rate * static_cast<f32>(to - from));
 }
 bool LerpBool(bool from, bool to, f32 rate) {
-    return (from ? 1.0f : 0.0f) + rate * static_cast<f32>(to - from) != 0.0f;
+    return static_cast<f32>(from) + rate * static_cast<f32>(to - from) != 0.0f;
 }
 // Down to a fifth of `from` by half way, then up to `to`.
 f32 DipLerp(f32 from, f32 to, f32 rate) {
@@ -653,6 +653,20 @@ void Renderer::setSubSettingPlaceState(std::string place, s32 state) {
     }
 }
 
+// The scope's property and name from the startup data; the archive reads or writes it.
+template <typename Scope>
+static inline void FindProperty(Scope& scope, const char* id, size_t length, bool immediate) {
+    std::string& name = scope.name;
+    scene::StartupData::PropertyRef ref = scene::g_StartupData->getProperty(scope.kind, id, length, immediate);
+    scope.property = ref.m_Property;
+    name = ref.m_Name;
+    if (ref.m_Property != nullptr) {
+        scope.archive.m_Property = ref.m_Property;
+        scope.archive.m_Table = nullptr;
+        scope.archive.m_IsReading = immediate;
+    }
+}
+
 // 0x7100350c78
 bool Renderer::changeCharaParams(const char* id, size_t length, bool reset, bool tryOther) {
     if (tryOther && !scene::g_StartupData->hasProperty(scene::StartupData::KIND_CHARA, id, length)) {
@@ -664,24 +678,15 @@ bool Renderer::changeCharaParams(const char* id, size_t length, bool reset, bool
     if (reset) {
         resetCharaSettings();
     }
-    // TODO: main keeps the archive, the property and the name in one block above the property ref and
-    // also stores the constant 2 at the bottom of it; the frame here comes out 24 bytes larger
-    // (736 against 712) and the exchange calls take the archive from a different slot.
-    ParamArchive archive = {nullptr, nullptr, false};
-    fs::ArchiveProperties::Property* property = nullptr;
-    std::string name;
-    {
-        scene::StartupData::PropertyRef chara =
-            scene::g_StartupData->getProperty(scene::StartupData::KIND_CHARA, id, length, reset);
-        property = chara.m_Property;
-        name = chara.m_Name;
-        if (property != nullptr) {
-            archive.m_Property = property;
-            archive.m_Table = nullptr;
-            archive.m_IsReading = reset;
-        }
-    }
-    if (property != nullptr) {
+    struct {
+        s32 kind = scene::StartupData::KIND_CHARA;
+        ParamArchive archive = {nullptr, nullptr, false};
+        fs::ArchiveProperties::Property* property = nullptr;
+        std::string name;
+    } scope;
+    ParamArchive& archive = scope.archive;
+    FindProperty(scope, id, length, reset);
+    if (scope.property != nullptr) {
         // useSubSetting: the room's sub render parameters (peraIndirectScale, ...) override the values below.
         archive.exchange("peraCharaUseSubSetting", &m_PeraCharaUseSubSetting, m_PeraCharaUseSubSetting);
         archive.exchange("peraCharaIndirectIntensity", &m_PeraCharaIndirectIntensity, m_PeraCharaIndirectIntensity);
@@ -694,7 +699,7 @@ bool Renderer::changeCharaParams(const char* id, size_t length, bool reset, bool
         archive.exchange("peraCharaEnableAddColorParam", &m_PeraCharaEnableAddColorParam,
                          m_PeraCharaEnableAddColorParam);
         archive.exchange("peraCharaDirectIntensity", &m_PeraCharaDirectIntensity, m_PeraCharaDirectIntensity);
-        m_CharaParamsId = name;
+        m_CharaParamsId = scope.name;
     }
     // While the room is on its "default" category the new values are applied at once (the sub
     // parameters that override them are blended in by the renderer's update).
@@ -715,19 +720,15 @@ bool Renderer::changeItemParams(const char* id, size_t length, bool reset, bool 
         resetItemSettings();
         m_ItemParamsId.clear();
     }
-    ParamArchive archive = {nullptr, nullptr, false};
-    std::string name;
-    fs::ArchiveProperties::Property* prop;
-    {
-        scene::StartupData::PropertyRef item =
-            scene::g_StartupData->getProperty(scene::StartupData::KIND_ITEM, id, length, reset);
-        name = item.m_Name;
-        prop = item.m_Property;
-        if (item.m_Property != nullptr) {
-            archive = {item.m_Property, nullptr, reset};
-        }
-    }
-    if (prop != nullptr) {
+    struct {
+        s32 kind = scene::StartupData::KIND_ITEM;
+        ParamArchive archive = {nullptr, nullptr, false};
+        fs::ArchiveProperties::Property* property = nullptr;
+        std::string name;
+    } scope;
+    ParamArchive& archive = scope.archive;
+    FindProperty(scope, id, length, reset);
+    if (scope.property != nullptr) {
         archive.pushPrefix("0");
         bool useSubSetting = other ? false : m_ItemUseSubSetting;
         archive.exchange("nonMetalBeautyLightingRatio", &m_ItemNonMetalBeautyLightingRatio,
@@ -742,7 +743,7 @@ bool Renderer::changeItemParams(const char* id, size_t length, bool reset, bool 
         archive.exchange("useSubSetting", &useSubSetting, useSubSetting);
         m_ItemUseSubSetting = other ? false : useSubSetting;
         archive.popPrefix();
-        m_ItemParamsId = name;
+        m_ItemParamsId = scope.name;
     }
     m_ItemSubSettingApplied = m_ItemUseSubSetting;
     if (reset && m_SubParamsFrom != nullptr && strcmp(m_SubParamsFrom->m_Category, "default") == 0) {
@@ -921,20 +922,6 @@ void Renderer::clearOtherRenderParams() {
     probes->m_Depth = std::min(probes->m_Depth + 1, 1);
 }
 
-// The scope's property and name from the startup data; the archive reads or writes it.
-template <typename Scope>
-static inline void FindProperty(Scope& scope, const char* id, size_t length, bool immediate) {
-    std::string& name = scope.name;
-    scene::StartupData::PropertyRef ref = scene::g_StartupData->getProperty(scope.kind, id, length, immediate);
-    scope.property = ref.m_Property;
-    name = ref.m_Name;
-    if (ref.m_Property != nullptr) {
-        scope.archive.m_Property = ref.m_Property;
-        scope.archive.m_Table = nullptr;
-        scope.archive.m_IsReading = immediate;
-    }
-}
-
 // A call of changeSubRenderParams from an inlined helper: its string argument then gets lifetime
 // markers and shares its stack slot.
 __attribute__((always_inline)) static inline void ChangeSubParams(Renderer* renderer, const char* category) {
@@ -982,8 +969,7 @@ void Renderer::endOtherRenderParams() {
         }
     }
     std::sort(m_SubProbeNames.begin(), m_SubProbeNames.end());
-    std::string* last = std::unique(m_SubProbeNames.data(), m_SubProbeNames.data() + m_SubProbeNames.size());
-    m_SubProbeNames.erase(m_SubProbeNames.begin() + (last - m_SubProbeNames.data()), m_SubProbeNames.end());
+    m_SubProbeNames.erase(std::unique(m_SubProbeNames.begin(), m_SubProbeNames.end()), m_SubProbeNames.end());
     {
         std::shared_ptr<LightProbeManager> probes = m_Manager->m_LightProbes;
         LoadGridLightProbe(*probes, true, m_SavedLightProbeName.c_str());
@@ -1226,174 +1212,229 @@ void Renderer::exchangeEnvParams(fs::ArchiveProperties::Property* property, bool
     archive.popPrefix();
 }
 
+// One member of RenderParamsBlend::calc, as a function object on the blend. Each reads m_From, m_To and m_Rate itself, as main does: with a
+// field address per inlined copy, MemorySSA gives up on a read that has more than 100 stores above it
+// so main reads the three again at m_SsrColorIntensityLinearRatio.
+struct Blend {
+    void operator()(f32 RenderParams::*m) const {
+        m_Blend->*m = Lerp(m_Blend->m_From->*m, m_Blend->m_To->*m, m_Blend->m_Rate);
+    }
+    RenderParamsBlend* m_Blend;
+};
+struct BlendAngle {
+    void operator()(f32 RenderParams::*m) const {
+        m_Blend->*m = LerpAngle(m_Blend->m_From->*m, m_Blend->m_To->*m, m_Blend->m_Rate);
+    }
+    RenderParamsBlend* m_Blend;
+};
+struct BlendInt {
+    void operator()(s32 RenderParams::*m) const {
+        m_Blend->*m = LerpInt(m_Blend->m_From->*m, m_Blend->m_To->*m, m_Blend->m_Rate);
+    }
+    RenderParamsBlend* m_Blend;
+};
+struct BlendBool {
+    void operator()(bool RenderParams::*m) const {
+        m_Blend->*m = LerpBool(m_Blend->m_From->*m, m_Blend->m_To->*m, m_Blend->m_Rate);
+    }
+    RenderParamsBlend* m_Blend;
+};
+struct BlendVector {
+    template <class T>
+    void operator()(T RenderParams::*m) const {
+        (m_Blend->*m)._v = VectorLerp((m_Blend->m_From->*m)._v, (m_Blend->m_To->*m)._v, m_Blend->m_Rate);
+    }
+    RenderParamsBlend* m_Blend;
+};
+// FAKE: stores a vector member's own value back (calc reads it at the call). The store is removed, but it
+// counts as one of the 100 stores above: main has two more per vector member, and one more, than the
+// blends give.
+struct Restore {
+    template <class T>
+    void operator()(T RenderParams::*m, float32x4_t v) const {
+        (m_Blend->*m)._v = v;
+    }
+    RenderParamsBlend* m_Blend;
+};
+
 // 0x710034bda4
 // The members are blended in main's order (not the layout's); the bloom and fog flags are the
-// end's. TODO: stays U: main reads m_From, m_To and m_Rate again before m_SsrColorIntensityLinearRatio
-// (and m_To before m_EnableCustomBloom), which ours keeps from the first reads.
+// end's.
 const RenderParams* RenderParamsBlend::calc(bool dipIndirect) {
-    const RenderParams& from = *m_From;
-    const RenderParams& to = *m_To;
-    f32 rate = m_Rate;
-    m_BakeSunIntensityMultiplier._v = VectorLerp(from.m_BakeSunIntensityMultiplier._v, to.m_BakeSunIntensityMultiplier._v, rate);
-    m_GlobalLightColor._v = VectorLerp(from.m_GlobalLightColor._v, to.m_GlobalLightColor._v, rate);
-    m_GlobalLightAzimuth = LerpAngle(from.m_GlobalLightAzimuth, to.m_GlobalLightAzimuth, rate);
-    m_GlobalLightAltitude = Lerp(from.m_GlobalLightAltitude, to.m_GlobalLightAltitude, rate);
-    m_GlobalLightAmbient._v = VectorLerp(from.m_GlobalLightAmbient._v, to.m_GlobalLightAmbient._v, rate);
-    m_GlobalLightSpecAmbient._v = VectorLerp(from.m_GlobalLightSpecAmbient._v, to.m_GlobalLightSpecAmbient._v, rate);
-    m_GlobalLightDiffIblIntensity._v = VectorLerp(from.m_GlobalLightDiffIblIntensity._v, to.m_GlobalLightDiffIblIntensity._v, rate);
-    m_GlobalLightMetalIblIntensity._v = VectorLerp(from.m_GlobalLightMetalIblIntensity._v, to.m_GlobalLightMetalIblIntensity._v, rate);
-    m_IndirectIntensity = dipIndirect ? DipLerp(from.m_IndirectIntensity, to.m_IndirectIntensity, rate) : Lerp(from.m_IndirectIntensity, to.m_IndirectIntensity, rate);
-    m_IndirectSaturation = Lerp(from.m_IndirectSaturation, to.m_IndirectSaturation, rate);
-    m_ProbeShadowIntensity = Lerp(from.m_ProbeShadowIntensity, to.m_ProbeShadowIntensity, rate);
-    m_ProbeShadowIntensityAsBright = LerpBool(from.m_ProbeShadowIntensityAsBright, to.m_ProbeShadowIntensityAsBright, rate);
-    m_ProbeShadowEnhanceLow = Lerp(from.m_ProbeShadowEnhanceLow, to.m_ProbeShadowEnhanceLow, rate);
-    m_ProbeShadowEnhanceHigh = Lerp(from.m_ProbeShadowEnhanceHigh, to.m_ProbeShadowEnhanceHigh, rate);
-    m_DynamicShadowMulBakeShadowRatio = Lerp(from.m_DynamicShadowMulBakeShadowRatio, to.m_DynamicShadowMulBakeShadowRatio, rate);
-    m_ShadowCorrectBrightScale = Lerp(from.m_ShadowCorrectBrightScale, to.m_ShadowCorrectBrightScale, rate);
-    m_ShadowCorrectBrightBegin = Lerp(from.m_ShadowCorrectBrightBegin, to.m_ShadowCorrectBrightBegin, rate);
-    m_HighLuminanceIntensity = Lerp(from.m_HighLuminanceIntensity, to.m_HighLuminanceIntensity, rate);
-    m_HighLuminanceBufferLevel = LerpInt(from.m_HighLuminanceBufferLevel, to.m_HighLuminanceBufferLevel, rate);
-    m_SunShadowDarkness = Lerp(from.m_SunShadowDarkness, to.m_SunShadowDarkness, rate);
-    m_SunShadowEnable = LerpBool(from.m_SunShadowEnable, to.m_SunShadowEnable, rate);
-    m_AoMixAlbedo = Lerp(from.m_AoMixAlbedo, to.m_AoMixAlbedo, rate);
-    m_GlobalExposureBias = Lerp(from.m_GlobalExposureBias, to.m_GlobalExposureBias, rate);
-    m_SpecIblExposure = Lerp(from.m_SpecIblExposure, to.m_SpecIblExposure, rate);
-    m_DiffIblExposure = Lerp(from.m_DiffIblExposure, to.m_DiffIblExposure, rate);
-    m_MetalIblExposure = Lerp(from.m_MetalIblExposure, to.m_MetalIblExposure, rate);
-    m_IblRotateH = LerpAngle(from.m_IblRotateH, to.m_IblRotateH, rate);
-    m_IblRotateV = LerpAngle(from.m_IblRotateV, to.m_IblRotateV, rate);
-    m_IblRotateHMetal = LerpAngle(from.m_IblRotateHMetal, to.m_IblRotateHMetal, rate);
-    m_IblRotateVMetal = LerpAngle(from.m_IblRotateVMetal, to.m_IblRotateVMetal, rate);
-    m_PeraIndirectScale = Lerp(from.m_PeraIndirectScale, to.m_PeraIndirectScale, rate);
-    m_PeraCharaProbeShadowIntensity = Lerp(from.m_PeraCharaProbeShadowIntensity, to.m_PeraCharaProbeShadowIntensity, rate);
-    m_PeraEmission = Lerp(from.m_PeraEmission, to.m_PeraEmission, rate);
-    m_PeraIsHalfLambert = Lerp(from.m_PeraIsHalfLambert, to.m_PeraIsHalfLambert, rate);
-    m_PeraLightingRatio = LerpInt(from.m_PeraLightingRatio, to.m_PeraLightingRatio, rate);
-    m_PeraCharaDirectScale = Lerp(from.m_PeraCharaDirectScale, to.m_PeraCharaDirectScale, rate);
-    m_ItemNonMetalBeautyLightingRatio = LerpInt(from.m_ItemNonMetalBeautyLightingRatio, to.m_ItemNonMetalBeautyLightingRatio, rate);
-    m_ItemNonMetalExposureOnUnlit = Lerp(from.m_ItemNonMetalExposureOnUnlit, to.m_ItemNonMetalExposureOnUnlit, rate);
-    m_ItemMetalIBLToGray = LerpInt(from.m_ItemMetalIBLToGray, to.m_ItemMetalIBLToGray, rate);
-    m_ItemMetalIBLIntensity._v = VectorLerp(from.m_ItemMetalIBLIntensity._v, to.m_ItemMetalIBLIntensity._v, rate);
-    m_ItemCoatIBLToGray = LerpInt(from.m_ItemCoatIBLToGray, to.m_ItemCoatIBLToGray, rate);
-    m_ItemCoatIBLIntensity._v = VectorLerp(from.m_ItemCoatIBLIntensity._v, to.m_ItemCoatIBLIntensity._v, rate);
-    m_ItemStarstoneIBLIntensity._v = VectorLerp(from.m_ItemStarstoneIBLIntensity._v, to.m_ItemStarstoneIBLIntensity._v, rate);
-    m_ItemReduceSceneEV = LerpBool(from.m_ItemReduceSceneEV, to.m_ItemReduceSceneEV, rate);
-    m_TonemapMaxBrightness = Lerp(from.m_TonemapMaxBrightness, to.m_TonemapMaxBrightness, rate);
-    m_TonemapContrast = Lerp(from.m_TonemapContrast, to.m_TonemapContrast, rate);
-    m_TonemapLinearSectionStart = Lerp(from.m_TonemapLinearSectionStart, to.m_TonemapLinearSectionStart, rate);
-    m_TonemapLinearSectionLength = Lerp(from.m_TonemapLinearSectionLength, to.m_TonemapLinearSectionLength, rate);
-    m_TonemapBlackTightness = Lerp(from.m_TonemapBlackTightness, to.m_TonemapBlackTightness, rate);
-    m_TonemapBlackPedestal = Lerp(from.m_TonemapBlackPedestal, to.m_TonemapBlackPedestal, rate);
-    m_TonemapExponent = Lerp(from.m_TonemapExponent, to.m_TonemapExponent, rate);
-    m_ArEnable = LerpBool(from.m_ArEnable, to.m_ArEnable, rate);
-    m_ArEnableSsrImageShading = LerpBool(from.m_ArEnableSsrImageShading, to.m_ArEnableSsrImageShading, rate);
-    m_ArCategoryPlayer = LerpBool(from.m_ArCategoryPlayer, to.m_ArCategoryPlayer, rate);
-    m_ArCategoryNpc = LerpBool(from.m_ArCategoryNpc, to.m_ArCategoryNpc, rate);
-    m_ArCategoryItem = LerpBool(from.m_ArCategoryItem, to.m_ArCategoryItem, rate);
-    m_ArCategoryOther = LerpBool(from.m_ArCategoryOther, to.m_ArCategoryOther, rate);
-    m_SsrColorRange = Lerp(from.m_SsrColorRange, to.m_SsrColorRange, rate);
-    m_SsrMaxTickness = Lerp(from.m_SsrMaxTickness, to.m_SsrMaxTickness, rate);
-    m_SsrMaxTicknessLong = Lerp(from.m_SsrMaxTicknessLong, to.m_SsrMaxTicknessLong, rate);
-    m_SsrNormalYThreshold = Lerp(from.m_SsrNormalYThreshold, to.m_SsrNormalYThreshold, rate);
-    m_SsrRayZThreshold = Lerp(from.m_SsrRayZThreshold, to.m_SsrRayZThreshold, rate);
-    m_SsrRayMaxLength = Lerp(from.m_SsrRayMaxLength, to.m_SsrRayMaxLength, rate);
-    m_SsrRayMaxLength2 = Lerp(from.m_SsrRayMaxLength2, to.m_SsrRayMaxLength2, rate);
-    m_SsrBufferDiv = LerpInt(from.m_SsrBufferDiv, to.m_SsrBufferDiv, rate);
-    m_SsrBufferDivY = LerpInt(from.m_SsrBufferDivY, to.m_SsrBufferDivY, rate);
-    m_SsrSkipSunSpecular = LerpBool(from.m_SsrSkipSunSpecular, to.m_SsrSkipSunSpecular, rate);
-    m_SsrPrevOtherReflection = LerpBool(from.m_SsrPrevOtherReflection, to.m_SsrPrevOtherReflection, rate);
-    m_SsrOnlyIBL = LerpBool(from.m_SsrOnlyIBL, to.m_SsrOnlyIBL, rate);
-    m_SsrBaseBlurMin = Lerp(from.m_SsrBaseBlurMin, to.m_SsrBaseBlurMin, rate);
-    m_SsrBaseBlurMax = Lerp(from.m_SsrBaseBlurMax, to.m_SsrBaseBlurMax, rate);
-    m_SsrIncBlurPer1cm = Lerp(from.m_SsrIncBlurPer1cm, to.m_SsrIncBlurPer1cm, rate);
-    m_SsrBlurSizeMax = Lerp(from.m_SsrBlurSizeMax, to.m_SsrBlurSizeMax, rate);
-    m_SsrBlurSampleCountMax = LerpInt(from.m_SsrBlurSampleCountMax, to.m_SsrBlurSampleCountMax, rate);
-    m_SsrRayMaxLengthShort = Lerp(from.m_SsrRayMaxLengthShort, to.m_SsrRayMaxLengthShort, rate);
-    m_SsrRayThicknessShort = Lerp(from.m_SsrRayThicknessShort, to.m_SsrRayThicknessShort, rate);
-    m_SsrRayMaxLengthLong = Lerp(from.m_SsrRayMaxLengthLong, to.m_SsrRayMaxLengthLong, rate);
-    m_SsrRayThicknessLong = Lerp(from.m_SsrRayThicknessLong, to.m_SsrRayThicknessLong, rate);
-    m_SsrRayMaxLengthSide = Lerp(from.m_SsrRayMaxLengthSide, to.m_SsrRayMaxLengthSide, rate);
-    m_SsrColorIntensityBegin = Lerp(from.m_SsrColorIntensityBegin, to.m_SsrColorIntensityBegin, rate);
-    m_SsrColorIntensityEnd = Lerp(from.m_SsrColorIntensityEnd, to.m_SsrColorIntensityEnd, rate);
-    m_SsrColorIntensityDistance = Lerp(from.m_SsrColorIntensityDistance, to.m_SsrColorIntensityDistance, rate);
-    m_SsrColorIntensityLinearRatio = Lerp(from.m_SsrColorIntensityLinearRatio, to.m_SsrColorIntensityLinearRatio, rate);
-    m_SsrColorIntensityCharaEnable = LerpBool(from.m_SsrColorIntensityCharaEnable, to.m_SsrColorIntensityCharaEnable, rate);
-    m_SsrColorIntensityCharaBegin = Lerp(from.m_SsrColorIntensityCharaBegin, to.m_SsrColorIntensityCharaBegin, rate);
-    m_SsrColorIntensityCharaEnd = Lerp(from.m_SsrColorIntensityCharaEnd, to.m_SsrColorIntensityCharaEnd, rate);
-    m_SsrColorIntensityCharaDistance = Lerp(from.m_SsrColorIntensityCharaDistance, to.m_SsrColorIntensityCharaDistance, rate);
-    m_SsrDirectColorRatio = Lerp(from.m_SsrDirectColorRatio, to.m_SsrDirectColorRatio, rate);
-    m_SsrSideFaceBrightness = Lerp(from.m_SsrSideFaceBrightness, to.m_SsrSideFaceBrightness, rate);
-    m_SsrHideShortStep = LerpInt(from.m_SsrHideShortStep, to.m_SsrHideShortStep, rate);
-    m_SsrStrideNearLength = Lerp(from.m_SsrStrideNearLength, to.m_SsrStrideNearLength, rate);
-    m_SsrStrideShort = Lerp(from.m_SsrStrideShort, to.m_SsrStrideShort, rate);
-    m_SsrStrideLong = Lerp(from.m_SsrStrideLong, to.m_SsrStrideLong, rate);
-    m_SsrStartStep = Lerp(from.m_SsrStartStep, to.m_SsrStartStep, rate);
-    m_SsrStepLoopLimit = LerpInt(from.m_SsrStepLoopLimit, to.m_SsrStepLoopLimit, rate);
-    m_SsrLengthFadeShort = Lerp(from.m_SsrLengthFadeShort, to.m_SsrLengthFadeShort, rate);
-    m_SsrLengthFadeLong = Lerp(from.m_SsrLengthFadeLong, to.m_SsrLengthFadeLong, rate);
-    m_SsrScreenFadeRange = Lerp(from.m_SsrScreenFadeRange, to.m_SsrScreenFadeRange, rate);
-    m_SsrScreenEndCorrect = Lerp(from.m_SsrScreenEndCorrect, to.m_SsrScreenEndCorrect, rate);
-    m_SsrArCharaUse = LerpBool(from.m_SsrArCharaUse, to.m_SsrArCharaUse, rate);
-    m_SsrArCharaLength = Lerp(from.m_SsrArCharaLength, to.m_SsrArCharaLength, rate);
-    m_SsrArCharaLengthHeightScale = Lerp(from.m_SsrArCharaLengthHeightScale, to.m_SsrArCharaLengthHeightScale, rate);
-    m_SsrMrefRayMaxLength = Lerp(from.m_SsrMrefRayMaxLength, to.m_SsrMrefRayMaxLength, rate);
-    m_SsrMrefLengthFade = Lerp(from.m_SsrMrefLengthFade, to.m_SsrMrefLengthFade, rate);
-    m_SsrMrefBaseAlpha = Lerp(from.m_SsrMrefBaseAlpha, to.m_SsrMrefBaseAlpha, rate);
-    m_SsrMrefShadowIntensity = Lerp(from.m_SsrMrefShadowIntensity, to.m_SsrMrefShadowIntensity, rate);
-    m_SsrMrefColorIntensityBegin = Lerp(from.m_SsrMrefColorIntensityBegin, to.m_SsrMrefColorIntensityBegin, rate);
-    m_SsrMrefColorIntensityEnd = Lerp(from.m_SsrMrefColorIntensityEnd, to.m_SsrMrefColorIntensityEnd, rate);
-    m_SsrMrefColorIntensityDistance = Lerp(from.m_SsrMrefColorIntensityDistance, to.m_SsrMrefColorIntensityDistance, rate);
-    m_SsrMrefColorIntensityChara = Lerp(from.m_SsrMrefColorIntensityChara, to.m_SsrMrefColorIntensityChara, rate);
-    m_SsrOnlyImageMipOfs = Lerp(from.m_SsrOnlyImageMipOfs, to.m_SsrOnlyImageMipOfs, rate);
-    m_SsrOnlyImageMipScale = Lerp(from.m_SsrOnlyImageMipScale, to.m_SsrOnlyImageMipScale, rate);
-    m_SsrOnlyImageCharaMipOfs = Lerp(from.m_SsrOnlyImageCharaMipOfs, to.m_SsrOnlyImageCharaMipOfs, rate);
-    m_SsrOnlyImageCharaMipScale = Lerp(from.m_SsrOnlyImageCharaMipScale, to.m_SsrOnlyImageCharaMipScale, rate);
-    m_SsrOnlyImageCharaMipUse = LerpBool(from.m_SsrOnlyImageCharaMipUse, to.m_SsrOnlyImageCharaMipUse, rate);
-    m_SsrMrefAmbient._v = VectorLerp(from.m_SsrMrefAmbient._v, to.m_SsrMrefAmbient._v, rate);
-    m_SsrFaceTargetEye._v = VectorLerp(from.m_SsrFaceTargetEye._v, to.m_SsrFaceTargetEye._v, rate);
-    m_SsrFaceTargetAt._v = VectorLerp(from.m_SsrFaceTargetAt._v, to.m_SsrFaceTargetAt._v, rate);
-    m_SsrFaceTargetRenderSize._v = VectorLerp(from.m_SsrFaceTargetRenderSize._v, to.m_SsrFaceTargetRenderSize._v, rate);
-    m_SsrRmapIntensity = Lerp(from.m_SsrRmapIntensity, to.m_SsrRmapIntensity, rate);
-    m_SsrRmapIntensityV._v = VectorLerp(from.m_SsrRmapIntensityV._v, to.m_SsrRmapIntensityV._v, rate);
-    m_SsrRmapUseDetailTex = LerpBool(from.m_SsrRmapUseDetailTex, to.m_SsrRmapUseDetailTex, rate);
-    m_SsrRmapBakeShadowIntensity = Lerp(from.m_SsrRmapBakeShadowIntensity, to.m_SsrRmapBakeShadowIntensity, rate);
-    m_SsrRmapDynamicShadowIntensity = Lerp(from.m_SsrRmapDynamicShadowIntensity, to.m_SsrRmapDynamicShadowIntensity, rate);
-    m_SsrIsActiveModelReflection = LerpBool(from.m_SsrIsActiveModelReflection, to.m_SsrIsActiveModelReflection, rate);
-    m_SsrIsActiveModelReflectionFaceTarget = LerpBool(from.m_SsrIsActiveModelReflectionFaceTarget, to.m_SsrIsActiveModelReflectionFaceTarget, rate);
-    m_SsrIsActiveModelReflectionRealTarget = LerpBool(from.m_SsrIsActiveModelReflectionRealTarget, to.m_SsrIsActiveModelReflectionRealTarget, rate);
-    m_BloomParams._v = VectorLerp(from.m_BloomParams._v, to.m_BloomParams._v, rate);
-    m_CustomBloomThreshold = Lerp(from.m_CustomBloomThreshold, to.m_CustomBloomThreshold, rate);
-    m_CustomBloomPower = Lerp(from.m_CustomBloomPower, to.m_CustomBloomPower, rate);
+    Blend blend{this};
+    BlendAngle blendAngle{this};
+    BlendInt blendInt{this};
+    BlendBool blendBool{this};
+    BlendVector blendVector{this};
+    Restore restore{this};
+#define BLEND_VECTOR(m)                    \
+    {                                      \
+        blendVector(m);              \
+        restore(m, (this->*(m))._v); \
+        restore(m, (this->*(m))._v); \
+    }
+    BLEND_VECTOR(&RenderParams::m_BakeSunIntensityMultiplier)
+    BLEND_VECTOR(&RenderParams::m_GlobalLightColor)
+    restore(&RenderParams::m_GlobalLightColor, m_GlobalLightColor._v);  // FAKE: the one more
+    blendAngle(&RenderParams::m_GlobalLightAzimuth);
+    blend(&RenderParams::m_GlobalLightAltitude);
+    BLEND_VECTOR(&RenderParams::m_GlobalLightAmbient)
+    BLEND_VECTOR(&RenderParams::m_GlobalLightSpecAmbient)
+    BLEND_VECTOR(&RenderParams::m_GlobalLightDiffIblIntensity)
+    BLEND_VECTOR(&RenderParams::m_GlobalLightMetalIblIntensity)
+    m_IndirectIntensity = dipIndirect ? DipLerp(m_From->m_IndirectIntensity, m_To->m_IndirectIntensity, m_Rate) : Lerp(m_From->m_IndirectIntensity, m_To->m_IndirectIntensity, m_Rate);
+    blend(&RenderParams::m_IndirectSaturation);
+    blend(&RenderParams::m_ProbeShadowIntensity);
+    blendBool(&RenderParams::m_ProbeShadowIntensityAsBright);
+    blend(&RenderParams::m_ProbeShadowEnhanceLow);
+    blend(&RenderParams::m_ProbeShadowEnhanceHigh);
+    blend(&RenderParams::m_DynamicShadowMulBakeShadowRatio);
+    blend(&RenderParams::m_ShadowCorrectBrightScale);
+    blend(&RenderParams::m_ShadowCorrectBrightBegin);
+    blend(&RenderParams::m_HighLuminanceIntensity);
+    blendInt(&RenderParams::m_HighLuminanceBufferLevel);
+    blend(&RenderParams::m_SunShadowDarkness);
+    blendBool(&RenderParams::m_SunShadowEnable);
+    blend(&RenderParams::m_AoMixAlbedo);
+    blend(&RenderParams::m_GlobalExposureBias);
+    blend(&RenderParams::m_SpecIblExposure);
+    blend(&RenderParams::m_DiffIblExposure);
+    blend(&RenderParams::m_MetalIblExposure);
+    blendAngle(&RenderParams::m_IblRotateH);
+    blendAngle(&RenderParams::m_IblRotateV);
+    blendAngle(&RenderParams::m_IblRotateHMetal);
+    blendAngle(&RenderParams::m_IblRotateVMetal);
+    blend(&RenderParams::m_PeraIndirectScale);
+    blend(&RenderParams::m_PeraCharaProbeShadowIntensity);
+    blend(&RenderParams::m_PeraEmission);
+    blend(&RenderParams::m_PeraIsHalfLambert);
+    blendInt(&RenderParams::m_PeraLightingRatio);
+    blend(&RenderParams::m_PeraCharaDirectScale);
+    blendInt(&RenderParams::m_ItemNonMetalBeautyLightingRatio);
+    blend(&RenderParams::m_ItemNonMetalExposureOnUnlit);
+    blendInt(&RenderParams::m_ItemMetalIBLToGray);
+    BLEND_VECTOR(&RenderParams::m_ItemMetalIBLIntensity)
+    blendInt(&RenderParams::m_ItemCoatIBLToGray);
+    BLEND_VECTOR(&RenderParams::m_ItemCoatIBLIntensity)
+    BLEND_VECTOR(&RenderParams::m_ItemStarstoneIBLIntensity)
+    blendBool(&RenderParams::m_ItemReduceSceneEV);
+    blend(&RenderParams::m_TonemapMaxBrightness);
+    blend(&RenderParams::m_TonemapContrast);
+    blend(&RenderParams::m_TonemapLinearSectionStart);
+    blend(&RenderParams::m_TonemapLinearSectionLength);
+    blend(&RenderParams::m_TonemapBlackTightness);
+    blend(&RenderParams::m_TonemapBlackPedestal);
+    blend(&RenderParams::m_TonemapExponent);
+    blendBool(&RenderParams::m_ArEnable);
+    blendBool(&RenderParams::m_ArEnableSsrImageShading);
+    blendBool(&RenderParams::m_ArCategoryPlayer);
+    blendBool(&RenderParams::m_ArCategoryNpc);
+    blendBool(&RenderParams::m_ArCategoryItem);
+    blendBool(&RenderParams::m_ArCategoryOther);
+    blend(&RenderParams::m_SsrColorRange);
+    blend(&RenderParams::m_SsrMaxTickness);
+    blend(&RenderParams::m_SsrMaxTicknessLong);
+    blend(&RenderParams::m_SsrNormalYThreshold);
+    blend(&RenderParams::m_SsrRayZThreshold);
+    blend(&RenderParams::m_SsrRayMaxLength);
+    blend(&RenderParams::m_SsrRayMaxLength2);
+    blendInt(&RenderParams::m_SsrBufferDiv);
+    blendInt(&RenderParams::m_SsrBufferDivY);
+    blendBool(&RenderParams::m_SsrSkipSunSpecular);
+    blendBool(&RenderParams::m_SsrPrevOtherReflection);
+    blendBool(&RenderParams::m_SsrOnlyIBL);
+    blend(&RenderParams::m_SsrBaseBlurMin);
+    blend(&RenderParams::m_SsrBaseBlurMax);
+    blend(&RenderParams::m_SsrIncBlurPer1cm);
+    blend(&RenderParams::m_SsrBlurSizeMax);
+    blendInt(&RenderParams::m_SsrBlurSampleCountMax);
+    blend(&RenderParams::m_SsrRayMaxLengthShort);
+    blend(&RenderParams::m_SsrRayThicknessShort);
+    blend(&RenderParams::m_SsrRayMaxLengthLong);
+    blend(&RenderParams::m_SsrRayThicknessLong);
+    blend(&RenderParams::m_SsrRayMaxLengthSide);
+    blend(&RenderParams::m_SsrColorIntensityBegin);
+    blend(&RenderParams::m_SsrColorIntensityEnd);
+    blend(&RenderParams::m_SsrColorIntensityDistance);
+    blend(&RenderParams::m_SsrColorIntensityLinearRatio);
+    blendBool(&RenderParams::m_SsrColorIntensityCharaEnable);
+    blend(&RenderParams::m_SsrColorIntensityCharaBegin);
+    blend(&RenderParams::m_SsrColorIntensityCharaEnd);
+    blend(&RenderParams::m_SsrColorIntensityCharaDistance);
+    blend(&RenderParams::m_SsrDirectColorRatio);
+    blend(&RenderParams::m_SsrSideFaceBrightness);
+    blendInt(&RenderParams::m_SsrHideShortStep);
+    blend(&RenderParams::m_SsrStrideNearLength);
+    blend(&RenderParams::m_SsrStrideShort);
+    blend(&RenderParams::m_SsrStrideLong);
+    blend(&RenderParams::m_SsrStartStep);
+    blendInt(&RenderParams::m_SsrStepLoopLimit);
+    blend(&RenderParams::m_SsrLengthFadeShort);
+    blend(&RenderParams::m_SsrLengthFadeLong);
+    blend(&RenderParams::m_SsrScreenFadeRange);
+    blend(&RenderParams::m_SsrScreenEndCorrect);
+    blendBool(&RenderParams::m_SsrArCharaUse);
+    blend(&RenderParams::m_SsrArCharaLength);
+    blend(&RenderParams::m_SsrArCharaLengthHeightScale);
+    blend(&RenderParams::m_SsrMrefRayMaxLength);
+    blend(&RenderParams::m_SsrMrefLengthFade);
+    blend(&RenderParams::m_SsrMrefBaseAlpha);
+    blend(&RenderParams::m_SsrMrefShadowIntensity);
+    blend(&RenderParams::m_SsrMrefColorIntensityBegin);
+    blend(&RenderParams::m_SsrMrefColorIntensityEnd);
+    blend(&RenderParams::m_SsrMrefColorIntensityDistance);
+    blend(&RenderParams::m_SsrMrefColorIntensityChara);
+    blend(&RenderParams::m_SsrOnlyImageMipOfs);
+    blend(&RenderParams::m_SsrOnlyImageMipScale);
+    blend(&RenderParams::m_SsrOnlyImageCharaMipOfs);
+    blend(&RenderParams::m_SsrOnlyImageCharaMipScale);
+    blendBool(&RenderParams::m_SsrOnlyImageCharaMipUse);
+    BLEND_VECTOR(&RenderParams::m_SsrMrefAmbient)
+    BLEND_VECTOR(&RenderParams::m_SsrFaceTargetEye)
+    BLEND_VECTOR(&RenderParams::m_SsrFaceTargetAt)
+    BLEND_VECTOR(&RenderParams::m_SsrFaceTargetRenderSize)
+    blend(&RenderParams::m_SsrRmapIntensity);
+    BLEND_VECTOR(&RenderParams::m_SsrRmapIntensityV)
+    blendBool(&RenderParams::m_SsrRmapUseDetailTex);
+    blend(&RenderParams::m_SsrRmapBakeShadowIntensity);
+    blend(&RenderParams::m_SsrRmapDynamicShadowIntensity);
+    blendBool(&RenderParams::m_SsrIsActiveModelReflection);
+    blendBool(&RenderParams::m_SsrIsActiveModelReflectionFaceTarget);
+    blendBool(&RenderParams::m_SsrIsActiveModelReflectionRealTarget);
+    BLEND_VECTOR(&RenderParams::m_BloomParams)
+    blend(&RenderParams::m_CustomBloomThreshold);
+    blend(&RenderParams::m_CustomBloomPower);
     m_EnableCustomBloom = m_To->m_EnableCustomBloom;
-    m_Param3f._v = VectorLerp(from.m_Param3f._v, to.m_Param3f._v, rate);
-    m_Param4f._v = VectorLerp(from.m_Param4f._v, to.m_Param4f._v, rate);
-    m_DistortionAmplitude = Lerp(from.m_DistortionAmplitude, to.m_DistortionAmplitude, rate);
-    m_ExpFogDistFogStart = Lerp(from.m_ExpFogDistFogStart, to.m_ExpFogDistFogStart, rate);
-    m_ExpFogDistFogEnd = Lerp(from.m_ExpFogDistFogEnd, to.m_ExpFogDistFogEnd, rate);
-    m_ExpFogDistFogExp1 = Lerp(from.m_ExpFogDistFogExp1, to.m_ExpFogDistFogExp1, rate);
-    m_ExpFogHeightFogStart = Lerp(from.m_ExpFogHeightFogStart, to.m_ExpFogHeightFogStart, rate);
-    m_ExpFogHeightFogEnd = Lerp(from.m_ExpFogHeightFogEnd, to.m_ExpFogHeightFogEnd, rate);
-    m_ExpFogHeightFogExp1 = Lerp(from.m_ExpFogHeightFogExp1, to.m_ExpFogHeightFogExp1, rate);
-    m_ExpFogIntensity = Lerp(from.m_ExpFogIntensity, to.m_ExpFogIntensity, rate);
-    m_ExpFogColor._v = VectorLerp(from.m_ExpFogColor._v, to.m_ExpFogColor._v, rate);
+    BLEND_VECTOR(&RenderParams::m_Param3f)
+    BLEND_VECTOR(&RenderParams::m_Param4f)
+    blend(&RenderParams::m_DistortionAmplitude);
+    blend(&RenderParams::m_ExpFogDistFogStart);
+    blend(&RenderParams::m_ExpFogDistFogEnd);
+    blend(&RenderParams::m_ExpFogDistFogExp1);
+    blend(&RenderParams::m_ExpFogHeightFogStart);
+    blend(&RenderParams::m_ExpFogHeightFogEnd);
+    blend(&RenderParams::m_ExpFogHeightFogExp1);
+    blend(&RenderParams::m_ExpFogIntensity);
+    BLEND_VECTOR(&RenderParams::m_ExpFogColor)
     m_ExpFogVisible = m_To->m_ExpFogVisible;
-    m_PeraShadowAltitude = Lerp(from.m_PeraShadowAltitude, to.m_PeraShadowAltitude, rate);
-    m_PeraShadowAzimuth = LerpAngle(from.m_PeraShadowAzimuth, to.m_PeraShadowAzimuth, rate);
-    m_PeraShadowBlurBias = Lerp(from.m_PeraShadowBlurBias, to.m_PeraShadowBlurBias, rate);
-    m_PeraShadowBlurFadeMax = Lerp(from.m_PeraShadowBlurFadeMax, to.m_PeraShadowBlurFadeMax, rate);
-    m_PeraShadowBlurFadeMin = Lerp(from.m_PeraShadowBlurFadeMin, to.m_PeraShadowBlurFadeMin, rate);
-    m_PeraShadowBlurIntensity = Lerp(from.m_PeraShadowBlurIntensity, to.m_PeraShadowBlurIntensity, rate);
-    m_PeraShadowBlurSamplingCount = LerpInt(from.m_PeraShadowBlurSamplingCount, to.m_PeraShadowBlurSamplingCount, rate);
-    m_PeraShadowDarknessFadeMax = Lerp(from.m_PeraShadowDarknessFadeMax, to.m_PeraShadowDarknessFadeMax, rate);
-    m_PeraShadowDarknessFadeMin = Lerp(from.m_PeraShadowDarknessFadeMin, to.m_PeraShadowDarknessFadeMin, rate);
-    m_PeraShadowEnableBlurFade = LerpBool(from.m_PeraShadowEnableBlurFade, to.m_PeraShadowEnableBlurFade, rate);
-    m_PeraShadowEnableDarknessFade = LerpBool(from.m_PeraShadowEnableDarknessFade, to.m_PeraShadowEnableDarknessFade, rate);
-    m_PeraShadowShadowDarkness = LerpInt(from.m_PeraShadowShadowDarkness, to.m_PeraShadowShadowDarkness, rate);
-    m_PeraShadowThresholdAngleDeg = Lerp(from.m_PeraShadowThresholdAngleDeg, to.m_PeraShadowThresholdAngleDeg, rate);
-    m_PeraShadowUseOffsetLightDir = LerpBool(from.m_PeraShadowUseOffsetLightDir, to.m_PeraShadowUseOffsetLightDir, rate);
-    m_PeraShadowUsePeraShadowDarkness = LerpBool(from.m_PeraShadowUsePeraShadowDarkness, to.m_PeraShadowUsePeraShadowDarkness, rate);
-    m_PeraShadowUsePeraShadowLightDir = LerpBool(from.m_PeraShadowUsePeraShadowLightDir, to.m_PeraShadowUsePeraShadowLightDir, rate);
-    m_UseHighLevelShadowTexForNPC = LerpBool(from.m_UseHighLevelShadowTexForNPC, to.m_UseHighLevelShadowTexForNPC, rate);
+    blend(&RenderParams::m_PeraShadowAltitude);
+    blendAngle(&RenderParams::m_PeraShadowAzimuth);
+    blend(&RenderParams::m_PeraShadowBlurBias);
+    blend(&RenderParams::m_PeraShadowBlurFadeMax);
+    blend(&RenderParams::m_PeraShadowBlurFadeMin);
+    blend(&RenderParams::m_PeraShadowBlurIntensity);
+    blendInt(&RenderParams::m_PeraShadowBlurSamplingCount);
+    blend(&RenderParams::m_PeraShadowDarknessFadeMax);
+    blend(&RenderParams::m_PeraShadowDarknessFadeMin);
+    blendBool(&RenderParams::m_PeraShadowEnableBlurFade);
+    blendBool(&RenderParams::m_PeraShadowEnableDarknessFade);
+    blendInt(&RenderParams::m_PeraShadowShadowDarkness);
+    blend(&RenderParams::m_PeraShadowThresholdAngleDeg);
+    blendBool(&RenderParams::m_PeraShadowUseOffsetLightDir);
+    blendBool(&RenderParams::m_PeraShadowUsePeraShadowDarkness);
+    blendBool(&RenderParams::m_PeraShadowUsePeraShadowLightDir);
+    blendBool(&RenderParams::m_UseHighLevelShadowTexForNPC);
+#undef BLEND_VECTOR
     return this;
 }
 
@@ -1454,7 +1495,8 @@ bool Renderer::loadRenderParams(const std::string& id, bool withOptimization, bo
         const char* name = id.c_str();
         if (m_SavedOptimizationId.empty()) {
             std::sort(m_SubProbeNames.begin(), m_SubProbeNames.end());
-            m_SubProbeNames.erase(std::unique(m_SubProbeNames.begin(), m_SubProbeNames.end()), m_SubProbeNames.end());
+            std::string* unique = std::unique(m_SubProbeNames.data(), m_SubProbeNames.data() + m_SubProbeNames.size());
+            m_SubProbeNames.erase(m_SubProbeNames.begin() + (unique - m_SubProbeNames.data()), m_SubProbeNames.end());
             {
                 std::shared_ptr<LightProbeManager> probes = m_Manager->m_LightProbes;
                 probes->load(false, name, m_SubProbeNames);
@@ -1801,6 +1843,7 @@ void Renderer::calc() {
         const sys::time::Manager* time = sys::time::g_TimeManager;
         f32 frame = m_SubBlendFrame + (m_SubBlendState != 0 ? time->m_Timers[0].m_Rate : time->m_Timers[1].m_Rate);
         m_SubBlendFrame = frame;
+        bool placeChanges = strcmp(m_SubParamsFrom->m_Place, m_SubParamsTo->m_Place) != 0;
         f32 frames = m_SubBlendFrames;
         f32 rate;
         if (frame >= frames) {
@@ -1813,7 +1856,7 @@ void Renderer::calc() {
         // Between two places with light probes, the probes change half way, while the probe
         // lighting is dimmed (RenderParamsBlend::calc's `dipIndirect`).
         bool changesProbes = false;
-        if (strcmp(m_SubParamsFrom->m_Place, m_SubParamsTo->m_Place) != 0) {
+        if (placeChanges) {
             bool fromHasProbes = HasProbes(*m_Manager, m_SubParamsFrom->m_Place);
             bool toHasProbes = HasProbes(*m_Manager, m_SubParamsTo->m_Place);
             changesProbes = fromHasProbes || toHasProbes;

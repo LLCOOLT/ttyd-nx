@@ -262,6 +262,7 @@ void UIAC::showSuccess(s32 type, f32 x, f32 y, f32 z) {
     y *= scale;
     z *= scale;
     Text* text = nullptr;
+    const char* message = nullptr;
     const char* sound = nullptr;
     f32 posX = 0.0f;
     f32 posY = 0.0f;
@@ -277,8 +278,8 @@ void UIAC::showSuccess(s32 type, f32 x, f32 y, f32 z) {
         text->m_Layer->setAnimeFrame(0.0f, 1);
         text->m_Layer->changeAnime("Txt_AttackJudge_Type", 0, 0, 0.0f);
         text->m_Layer->setAnimeFrame(6.0f, 0);
-        text->m_Message = "Battle_AttackJudge_01";
         sound = "SE_BTL_SYS_Nice_25Percent";
+        message = "Battle_AttackJudge_01";
         goto attack_common;
     case 1:
         text = getAttackText();
@@ -290,8 +291,8 @@ void UIAC::showSuccess(s32 type, f32 x, f32 y, f32 z) {
         text->m_Layer->setAnimeFrame(0.0f, 1);
         text->m_Layer->changeAnime("Txt_AttackJudge_Type", 0, 0, 0.0f);
         text->m_Layer->setAnimeFrame(5.0f, 0);
-        text->m_Message = "Battle_AttackJudge_01";
         sound = "SE_BTL_SYS_Nice_50Percent";
+        message = "Battle_AttackJudge_01";
         goto attack_common;
     case 2:
         text = getAttackText();
@@ -303,8 +304,8 @@ void UIAC::showSuccess(s32 type, f32 x, f32 y, f32 z) {
         text->m_Layer->setAnimeFrame(0.0f, 1);
         text->m_Layer->changeAnime("Txt_AttackJudge_Type", 0, 0, 0.0f);
         text->m_Layer->setAnimeFrame(0.0f, 0);
-        text->m_Message = "Battle_AttackJudge_01";
         sound = "SE_BTL_SYS_Nice";
+        message = "Battle_AttackJudge_01";
         goto attack_common;
     case 3:
         text = getAttackText();
@@ -316,8 +317,8 @@ void UIAC::showSuccess(s32 type, f32 x, f32 y, f32 z) {
         text->m_Layer->setAnimeFrame(0.0f, 1);
         text->m_Layer->changeAnime("Txt_AttackJudge_Type", 0, 0, 0.0f);
         text->m_Layer->setAnimeFrame(1.0f, 0);
-        text->m_Message = "Battle_AttackJudge_02";
         sound = "SE_BTL_SYS_Good";
+        message = "Battle_AttackJudge_02";
         goto attack_common;
     case 4:
         text = getAttackText();
@@ -329,8 +330,8 @@ void UIAC::showSuccess(s32 type, f32 x, f32 y, f32 z) {
         text->m_Layer->setAnimeFrame(0.0f, 1);
         text->m_Layer->changeAnime("Txt_AttackJudge_Type", 0, 0, 0.0f);
         text->m_Layer->setAnimeFrame(2.0f, 0);
-        text->m_Message = "Battle_AttackJudge_03";
         sound = "SE_BTL_SYS_Great";
+        message = "Battle_AttackJudge_03";
         goto attack_common;
     case 5:
         text = getAttackText();
@@ -342,8 +343,8 @@ void UIAC::showSuccess(s32 type, f32 x, f32 y, f32 z) {
         text->m_Layer->setAnimeFrame(0.0f, 1);
         text->m_Layer->changeAnime("Txt_AttackJudge_Type", 0, 0, 0.0f);
         text->m_Layer->setAnimeFrame(3.0f, 0);
-        text->m_Message = "Battle_AttackJudge_04";
         sound = "SE_BTL_SYS_Wonderful";
+        message = "Battle_AttackJudge_04";
         goto attack_common;
     case 6:
         text = getAttackText();
@@ -355,11 +356,12 @@ void UIAC::showSuccess(s32 type, f32 x, f32 y, f32 z) {
         text->m_Layer->setAnimeFrame(0.0f, 1);
         text->m_Layer->changeAnime("Txt_AttackJudge_Type", 0, 0, 0.0f);
         text->m_Layer->setAnimeFrame(4.0f, 0);
-        text->m_Message = "Battle_AttackJudge_05";
         sound = "SE_BTL_SYS_Excellent";
+        message = "Battle_AttackJudge_05";
     attack_common:
         text->m_Layer->setAnimeSpeed(0.0f, 0);
         text->m_Timer = 0.0f;
+        text->m_Message = message;
         {
             math::Vec3 screen = GetScreenPos(x, y, z);
             posX = screen.get_x() + 200.0f;
@@ -400,7 +402,7 @@ void UIAC::showSuccess(s32 type, f32 x, f32 y, f32 z) {
         sound = "SE_BTL_SYS_Acrobat";
         {
             math::Vec3 screen = GetScreenPos(x, y, z);
-            posX = screen.get_x();
+            posX = screen.get_x() + 0.0f;
             posY = screen.get_y() + 100.0f;
         }
         break;

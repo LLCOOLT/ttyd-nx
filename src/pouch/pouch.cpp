@@ -1274,9 +1274,9 @@ void PouchData::initStatus() {
         member.joined = false;
         member.away = false;
         member.color = 0;
-        member.hp = 10;
         member.maxHpBase = 10;
         member.maxHp = 10;
+        member.hp = 10;
         member.lv = 0;
     }
     ap = 0;

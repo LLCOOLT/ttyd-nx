@@ -28,8 +28,9 @@ static_assert(offsetof(Shadow, m_GetTextureSlot) == 0x4f0, "");
 static_assert(sizeof(Shadow) == 0x530, "");
 
 // Builds a frame buffer of `info`, cleared to white, into `frame`, and hands it to the finalizer.
-static inline void CreateFrameBuffer(Shadow& shadow, std::unique_ptr<FrameBuffer>& frame, const FrameBuffer::Info& info) {
-    frame = std::unique_ptr<FrameBuffer>(new FrameBuffer(shadow.m_Manager));
+static inline void CreateFrameBuffer(Shadow& shadow, Manager* manager, std::unique_ptr<FrameBuffer>& frame,
+                                     const FrameBuffer::Info& info) {
+    frame = std::unique_ptr<FrameBuffer>(new FrameBuffer(manager));
     frame->initialize(info, nullptr);
     f32* color = frame->m_ClearColor;
     color[0] = 1.0f;
@@ -51,13 +52,14 @@ void Shadow::initialize(int index, int size, bool second, bool usesAltFormat, bo
         m_GetTextureSlot = getTextureSlot;
     }
     {
+        nn::gfx::Device* device = &m_Manager->m_Device;
         nn::gfx::SamplerInfo info = {};
         info.SetDefault();
         info.SetAddressU(nn::gfx::TextureAddressMode_ClampToBorder);
         info.SetAddressV(nn::gfx::TextureAddressMode_ClampToBorder);
         info.SetBorderColorType(nn::gfx::TextureBorderColorType_White);
         info.SetFilterMode(nn::gfx::FilterMode_MinLinear_MagLinear_MipLinear);
-        m_Sampler.Initialize(&m_Manager->m_Device, info);
+        m_Sampler.Initialize(device, info);
         *this += &m_Sampler;
     }
     FrameBuffer::Info info = {};
@@ -76,9 +78,9 @@ void Shadow::initialize(int index, int size, bool second, bool usesAltFormat, bo
         info.m_HasColor = false;
         info.m_DepthFormat = nn::gfx::ImageFormat_D24_Unorm_S8_Uint;
     }
-    CreateFrameBuffer(*this, m_FrameBuffer0, info);
+    CreateFrameBuffer(*this, m_Manager, m_FrameBuffer0, info);
     if (second) {
-        CreateFrameBuffer(*this, m_FrameBuffer1, info);
+        CreateFrameBuffer(*this, m_Manager, m_FrameBuffer1, info);
     }
     m_SamplerSlot = m_Manager->registerSampler(&m_Sampler);
     util::InitializeBlendState(&m_BlendState, 0, 1, 0xf, false, this);

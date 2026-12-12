@@ -64,7 +64,7 @@ gfx::ModelAnim* GetAnime(const Effect* effect, s32 ch) {
 // follow setters).
 util::HandleBase HandleOf(HandlePtr* object) {
     util::HandleBase handle;
-    handle.set(object);
+    handle.assign(object);
     return handle;
 }
 

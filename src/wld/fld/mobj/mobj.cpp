@@ -78,6 +78,7 @@
 #include "wld/btl/mobj/mobj.h"
 #include "wld/btl/item/item.h"
 #include "wld/btl/stage.h"
+#include "nn/util/util_VectorZeroW.h"
 #include "wld/btl/target.h"
 #include "wld/btl/unit/model.h"
 #include "scene/startup_data.h"
@@ -415,7 +416,7 @@ void Mobj::updateBefore() {
     if (mario == nullptr) {
         return;
     }
-    mario->m_StandMobj.set(this);
+    mario->m_StandMobj.assign(this);
 }
 
 static std::string ItemCountName(const dbg::mobj::ObjectKey* dispos);
@@ -1053,9 +1054,7 @@ void Mobj::init(const EntryParam& param) {
             gfx::models::DefaultObj* syncModelObj = m_ModelLoads.m_Model->getCurrentObj();
             chr::SyncBones* sync = new chr::SyncBones();
             sync->setup(&mesh, syncModelObj);
-            chr::SyncBones* old = m_SyncBones;
-            m_SyncBones = sync;
-            delete old;
+            m_SyncBones.reset(sync);
             nn::util::MatrixRowMajor4x3fType mtx = m_ModelLoads.m_Model.get()->getSrt().m_WorldMatrix;
             mtx._m.val[3] = m_Position._v;
             m_SyncBones->update(&mtx, (m_AttributeFlags >> 29) & 1, true);
@@ -1394,15 +1393,7 @@ static inline __attribute__((always_inline)) as::ScriptHandle FindEventScript(Mo
 
 // 0x71004406d8
 void Mobj::runAction() {
-    fld::Manager* field = fld::g_Manager;
-    bool paused = true;
-    if (!field->m_InBattle) {
-        const u8* npcMgr = reinterpret_cast<const u8*>(field->m_NpcManager);
-        const auto& talkers = *reinterpret_cast<const std::vector<u8[0x20]>*>(npcMgr + 0x78);
-        if (static_cast<s32>(talkers.size()) <= 0 && !field->m_BattleStarting) {
-            paused = reinterpret_cast<const u8*>(pouch::g_PouchData)[0x49a5] != 0;
-        }
-    }
+    bool paused = fld::g_Manager->isBattle();
     ui::hud::WinWork& win = ui::hud::g_WinWork;
     if (paused ||
         ((win.flags & 0x1000) == 0 && ((win.openTimer != 0 && win.openTimer < 200) || win.openRequested))) {
@@ -1424,7 +1415,8 @@ void Mobj::runAction() {
         }
         char buf[0x100];
         sprintf(buf, "void %s(void)", func);
-        decl = buf;
+        std::string text(buf);
+        decl = text;
     }
     const as::ContextHandle& mainFuncCtx = m_ScriptFuncs[1].m_Context;
     if (m_EndContext.get() == nullptr && mainFuncCtx.get() == nullptr) {
@@ -1730,7 +1722,7 @@ void Mobj::setMultimapTexture(const std::string& textureName) {
                 std::string texStr = texSs.str();
                 if (texStr.compare(0, prefix.size(), prefix) == 0) {
                     gfx::TextureLibrary::TextureRef found =
-                        gfx::g_Manager->m_TextureLibrary->findTexture(4, texStr, std::string());
+                        gfx::g_Manager->m_TextureLibrary->findTexture(4, texStr, std::string(""));
                     if (found.m_View != nullptr && found.m_Slot.IsValid()) {
                         nn::g3d::TextureRef ref = {found.m_View, found.m_Slot};
                         material->SetTexture(j, ref);
@@ -1984,7 +1976,7 @@ void BattleWork::onEnterField() {
 }
 
 // 0x7100445edc
-void OnExitField() {
+void BattleWork::onExitField() {
     s_UIManager->getUI<ui::UICaption>()->release();
     BattleSetData* set = reinterpret_cast<BattleSetData*>(pouch::g_PouchData->encountTime);
     if (set == nullptr) {
@@ -3254,6 +3246,12 @@ void BattleWork::drop(const fld::npc::NpcHandle& npc) {
     m_FieldBattleInfoIndex--;
 }
 
+// Vec3::Zero() with lane w cleared: each vector member starts as its x, y and z (main loads the
+// constant and clears lane 3 per member).
+static inline math::Vec3 ZeroXYZ() {
+    return math::Vec3(nn::util::neon::VectorZeroW(math::Vec3::Zero()._v));
+}
+
 // 0x710044dd14
 // FAKE: noinline (docs/FAKES.md): main calls it out of line from Initialize, which
 // would inline this draft otherwise.
@@ -3268,26 +3266,26 @@ __attribute__((noinline)) BattleCamera::BattleCamera()
       m_Zoom(0.0f),
       m_MoveSpeedLv(0),
       m_ZoomSpeedLv(0),
-      m_Pos(math::Vec3::Zero()),
-      m_PrevPos(math::Vec3::Zero()),
-      m_At(math::Vec3::Zero()),
-      m_PrevAt(math::Vec3::Zero()),
-      m_PosOffset(math::Vec3::Zero()),
-      m_MoveSpeed(math::Vec3::Zero()),
-      m_AtMoveSpeed(math::Vec3::Zero()),
-      m_CameraOffset(math::Vec3::Zero()),
-      m_TargetOffset(math::Vec3::Zero()),
-      m_ListenerPos(math::Vec3::Zero()),
+      m_Pos(ZeroXYZ()),
+      m_PrevPos(ZeroXYZ()),
+      m_At(ZeroXYZ()),
+      m_PrevAt(ZeroXYZ()),
+      m_PosOffset(ZeroXYZ()),
+      m_MoveSpeed(ZeroXYZ()),
+      m_AtMoveSpeed(ZeroXYZ()),
+      m_CameraOffset(ZeroXYZ()),
+      m_TargetOffset(ZeroXYZ()),
+      m_ListenerPos(ZeroXYZ()),
       m_DirectListener(false),
-      m_DirectListenerPos(math::Vec3::Zero()),
+      m_DirectListenerPos(ZeroXYZ()),
       m_MoveToType(0),
       m_MoveToCount(0.0f),
       m_MoveToFrame(0),
-      m_MoveToStartEye(math::Vec3::Zero()),
-      m_MoveToEye(math::Vec3::Zero()),
-      m_MoveToStartAt(math::Vec3::Zero()),
-      m_MoveToAt(math::Vec3::Zero()),
-      m_HomingPos{math::Vec3::Zero(), math::Vec3::Zero()},
+      m_MoveToStartEye(ZeroXYZ()),
+      m_MoveToEye(ZeroXYZ()),
+      m_MoveToStartAt(ZeroXYZ()),
+      m_MoveToAt(ZeroXYZ()),
+      m_HomingPos{ZeroXYZ(), ZeroXYZ()},
       m_ShakeTypeW(0),
       m_ShakeTypeH(0),
       m_ShakeFrameW(0),
@@ -3305,7 +3303,9 @@ __attribute__((noinline)) BattleCamera::BattleCamera()
       m_Limit(false),
       m_LimitEyeY(0.0f),
       m_LimitAtY(0.0f),
+      m_LimitSpare{0.0f, 0.0f},
       m_ViewR(0.0f),
+      m_ViewRSpare(false),
       m_ModeCount(0) {}
 
 // 0x710044ea78

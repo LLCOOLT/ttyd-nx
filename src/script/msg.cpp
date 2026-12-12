@@ -173,7 +173,7 @@ void PrintStart(wld::chr::ChrHandle chr, const as::string& label, bool toge) {
     param.label = label.c_str();
     param.target = g_Wld->m_GfxObj->m_Scenes[0].m_SceneObj2d;
     if (chr.get() != nullptr) {
-        param.speaker.set(chr.get());
+        param.speaker.assign(chr.get());
     }
     msg::Handle<msg::Message> handle = OpenMessage(param);
     if (!toge) {
@@ -292,7 +292,7 @@ static s32 PrintPartyHelp(wld::chr::ChrHandle handle, const as::string& label) {
         // Riding Yoshi, Mario speaks for him.
         wld::fld::player::Player* mario = wld::fld::g_Manager->m_PlayerManager->find("mario");
         if (mario->isYoshiRide()) {
-            handle.set(mario);
+            handle.assign(mario);
         }
         PrintStart(handle, label, true);
         msg::Handle<msg::Message> msgHandle(
@@ -339,7 +339,7 @@ static msg::Handle<msg::Message> Create(wld::chr::ChrHandle chr, const as::strin
     param.target = g_Wld->m_GfxObj->m_Scenes[0].m_SceneObj2d;
     wld::chr::Chr* speaker = SpeakerOf(chr);
     if (speaker != nullptr) {
-        param.speaker.set(speaker);
+        param.speaker.assign(speaker);
     } else {
         param.speaker.reset();
     }
@@ -1323,7 +1323,7 @@ static void GetEvtCoin(s32 coinNum, wld::chr::ChrHandle chr) {
         wld::chr::ChrHandle target = chr;
         as::Context* ctx = as::Context::running();
         if (wld::chr::Chr* p = target.get()) {
-            static_cast<ui::hud::NotificationItem*>(ctx->m_NativeWork.getPointer())->m_Chr.set(p);
+            static_cast<ui::hud::NotificationItem*>(ctx->m_NativeWork.getPointer())->m_Chr.assign(p);
         }
     }
     WaitNotification();
@@ -1376,7 +1376,7 @@ static void GetEvt(const as::string& baseMsg, const as::string& itemID, wld::chr
         wld::chr::ChrHandle target = chr;
         ui::hud::NotificationItem* item = GetOpenedNotification();
         if (wld::chr::Chr* c = target.get()) {
-            item->m_Chr.set(c);
+            item->m_Chr.assign(c);
         }
     }
     WaitNotification();
@@ -1391,7 +1391,7 @@ static void GetEvt(const as::string& baseMsg, wld::fld::item::ItemHandle handle,
         wld::chr::ChrHandle target = chr;
         ui::hud::NotificationItem* item = GetOpenedNotification();
         if (wld::chr::Chr* c = target.get()) {
-            item->m_Chr.set(c);
+            item->m_Chr.assign(c);
         }
     }
     WaitNotification();
@@ -1405,7 +1405,7 @@ static void GetEvt(const as::string& msg, wld::chr::ChrHandle chr) {
         wld::chr::ChrHandle target = chr;
         ui::hud::NotificationItem* item = GetOpenedNotification();
         if (wld::chr::Chr* c = target.get()) {
-            item->m_Chr.set(c);
+            item->m_Chr.assign(c);
         }
     }
     WaitNotification();

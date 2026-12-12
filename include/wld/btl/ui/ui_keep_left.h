@@ -11,8 +11,10 @@ namespace ui {
 
 // A light of the display.
 struct UIKeepLeftPoint {
-    UILayer* m_Layer;  // AC_Parts_Smalllight
-    u8 pad_8[0x30 - 0x8];
+    UILayer* m_Layer = nullptr;  // AC_Parts_Smalllight
+    // Placement and scale (provisional names; set by the constructor).
+    math::Vec3 m_Position = math::Vec3(0.0f, 0.0f, 0.0f);  // 0x10
+    math::Vec3 m_Scale = math::Vec3(1.0f, 1.0f, 1.0f);     // 0x20
 };
 
 class UIKeepLeft : public UIBase {
@@ -40,19 +42,20 @@ public:
         return &s_Type;
     }
 
-    UILayer* m_Base;  // 0x1f0: AC_Layout
-    UILayer* m_Hammer;  // 0x1f8: AC_Hammer
+    UILayer* m_Base = nullptr;  // 0x1f0: AC_Layout
+    UILayer* m_Hammer = nullptr;  // 0x1f8: AC_Hammer
     UIKeepLeftPoint m_Points[9];  // 0x200
-    UILayer* m_Star;  // 0x3b0: AC_Parts_Redstar
-    UILayer* m_Stick;  // 0x3b8: AC_Parts_Stick
-    UILayer* m_Check;  // 0x3c0: AC_Parts_Check
-    u8 pad_3c8[0x3f0 - 0x3c8];
+    UILayer* m_Star = nullptr;  // 0x3b0: AC_Parts_Redstar
+    UILayer* m_Stick = nullptr;  // 0x3b8: AC_Parts_Stick
+    UILayer* m_Check = nullptr;  // 0x3c0: AC_Parts_Check
+    math::Vec3 m_CheckPosition = math::Vec3(0.0f, 0.0f, 0.0f);  // 0x3d0 (provisional names)
+    math::Vec3 m_CheckScale = math::Vec3(1.0f, 1.0f, 1.0f);     // 0x3e0
     // How long the stick has been held (draw, while the action command takes input).
-    f32 m_HoldTime;  // 0x3f0
+    f32 m_HoldTime = 0.0f;  // 0x3f0
     // The last light lit, -1 for none.
-    s32 m_LitPoint;  // 0x3f4
+    s32 m_LitPoint = 0;  // 0x3f4
     // KEEP_LEFT_STATE_*
-    s32 m_State;  // 0x3f8
+    s32 m_State = 0;  // 0x3f8
 };
 
 // UIKeepLeft::m_State: off, shown, closing.

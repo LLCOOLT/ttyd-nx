@@ -23,8 +23,8 @@ void Entry::postCollision(Npc* npc) {
 }
 
 void Entry::exit(Npc* npc) {
-    if (npc->m_ActionType == ACTION_TYPE_ENTRY) {
-        npc->m_ActionType = ACTION_TYPE_NONE;
+    if (npc->m_ActionWork.m_ActionType == ACTION_TYPE_ENTRY) {
+        npc->m_ActionWork.m_ActionType = ACTION_TYPE_NONE;
     }
     if (npc->m_EntryHitMap) {
         npc->setCheckToHitMap(false);

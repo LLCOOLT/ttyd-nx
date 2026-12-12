@@ -41,11 +41,11 @@ public:
         return &s_Type;
     }
 
-    UILayer* m_Base;  // 0x1f0: AC_Layout
-    UILayer* m_Gauge;  // 0x1f8: AC_YOSB3
-    UIGaugeTiming2Key m_Keys[4];  // 0x200
+    UILayer* m_Base = nullptr;  // 0x1f0: AC_Layout
+    UILayer* m_Gauge = nullptr;  // 0x1f8: AC_YOSB3
+    UIGaugeTiming2Key m_Keys[4] = {};  // 0x200
     // GAUGE_TIMING2_STATE_*
-    s32 m_State;  // 0x240
+    s32 m_State = 0;  // 0x240
     u8 pad_244[0x248 - 0x244];
     // The sound of the gauge.
     snd::Handle m_Sound;  // 0x248

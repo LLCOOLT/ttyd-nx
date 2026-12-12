@@ -3992,8 +3992,7 @@ static const s32 ENEMY_ITEM_STEP_WAIT = 2;
 
 // The weapon an enemy uses the item weapon `weapon` with: its "_E" variant when there is one.
 static inline __attribute__((always_inline)) data::WEAPON* GetEnemyItemWeapon(const as::string& weapon) {
-    as::string enemy(weapon);
-    enemy += "_E";
+    as::string enemy(weapon + "_E");
     data::WEAPON* found = data::g_WeaponTable.Find(enemy.c_str());
     if (found == nullptr) {
         found = data::g_WeaponTable.Find(weapon.c_str());
@@ -4008,14 +4007,15 @@ static void EnemyItemUse(s32 id, const as::string& weapon) {
     as::Context* context = as::Context::current();
     s32 index = wld::btl::BattleTransID(context, id);
     BTLUNIT* unit = (static_cast<u32>(index) < 64) ? wld::btl::g_BattleWork->m_Units[index] : nullptr;
-    if (unit == nullptr) {
-        as::Context::current()->done();
-        return;
-    }
     context->m_NativeWork.clear();
     context->m_NativeWork.m_Type = as::Variable::TYPE_INT;
     static as::ContextHandle s_ItemEvent;
-    if (context->isFirstCall()) {
+    as::Context* current = as::Context::current();
+    if (unit == nullptr) {
+        current->done();
+        return;
+    }
+    if (current->isFirstCall()) {
         context->m_NativeWork.m_Value.i = ENEMY_ITEM_STEP_LOAD;
     }
     switch (context->m_NativeWork.m_Value.i) {
@@ -4101,7 +4101,7 @@ static void EllipseMovePosition(s32 id, f32 ex, f32 ey, f32 ez, f32 count, f32 w
         f32 dx = pos.get_x() - ex;
         f32 dy = pos.get_y() - ey;
         f32 dz = pos.get_z() - ez;
-        f32 distance = std::sqrt(dz * dz + dx * dx + dy * dy);
+        f32 distance = std::sqrt(dx * dx + dy * dy + dz * dz);
         unit->m_MoveDistance = distance;
         f32 frame = unit->m_MoveFrame;
         if (frame == 0.0f) {

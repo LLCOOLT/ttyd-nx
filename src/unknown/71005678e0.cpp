@@ -25,8 +25,9 @@ namespace {
 // (T records, a null id ending them).
 template <class T>
 inline const T* FindRecord(fs::ElfFile* file, const char* symbol, const char* id) {
-    auto it = file->m_Lookup.find(std::string_view(id));
-    if (it != file->m_Lookup.end() && it->second != nullptr) {
+    const std::unordered_map<std::string_view, void*>& lookup = file->m_Lookup;
+    auto it = lookup.find(std::string_view(id));
+    if (it != lookup.end() && it->second != nullptr) {
         return static_cast<const T*>(it->second);
     }
     const T* record = static_cast<const T*>(file->getSymbol(symbol));

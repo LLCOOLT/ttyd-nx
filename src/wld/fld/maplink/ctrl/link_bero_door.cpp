@@ -104,7 +104,7 @@ namespace hud {
 namespace {
 
 // Plays a menu sound effect.
-inline void PlayMenuSe(const char* name) {
+__attribute__((always_inline)) inline void PlayMenuSe(const char* name) {
     snd::se::Play("", name, snd::Fade(0.0f), 0.0f, 1.0f);
 }
 
@@ -149,7 +149,8 @@ inline void ShowLayer(Layer& layer) {
 // Whether chapter `chapter` of the art gallery is open: the story has passed it and its
 // star pieces are all found; the specials need neither.
 inline bool IsArtChapterOpen(s32 chapter) {
-    if (chapter + 1 >= winGetGalleryChapter() && winGetChapter() != 10) {
+    s32 current = winGetChapter();
+    if (chapter + 1 >= winGetGalleryChapter() && current != 10) {
         return false;
     }
     if (chapter > 8) {
@@ -202,8 +203,8 @@ inline void CursorFingerSet(WinWork* wp, f32 x, f32 y) {
         return;
     }
     if (x > 3840.0f || x < -3840.0f || y > 2160.0f || y < -2160.0f) {
-        x = std::fmax(std::fmin(x, 1920.0f), -1920.0f);
-        y = std::fmax(std::fmin(y, 1080.0f), -1080.0f);
+        x = std::fmax(std::min(x, 1920.0f), -1920.0f);
+        y = std::fmax(std::min(y, 1080.0f), -1080.0f);
     }
     wp->cursorX = x;
     wp->cursorY = y;
@@ -1353,8 +1354,8 @@ void winArtSeenSet(WinWork* wp) {
 s32 winArtListMain(WinWork* wp) {
     if (wp->trigger & WIN_KEY_B) {
         winArtSeenSet(wp);
-        PlayMenuSe("SE_SYS_Menu_ArtGallery_Out");
-        PlayMenuSe("SE_SYS_Menu_ArtGallery_Out_Board");
+        snd::se::Play("", "SE_SYS_Menu_ArtGallery_Out", snd::Fade(0.0f), 0.0f, 1.0f);
+        snd::se::Play("", "SE_SYS_Menu_ArtGallery_Out_Board", snd::Fade(0.0f), 0.0f, 1.0f);
         wp->galleryState = 0;
         Explain* explain = ui::g_Manager->m_Explain;
         explain->m_InRequested = true;
@@ -1370,7 +1371,7 @@ s32 winArtListMain(WinWork* wp) {
             g_WinModel.m_Fade.playAnim("Fade_Thin_Black_Out", 0, false, false, false);
         }
         g_WinModel.m_LogWindow.playAnim("Wdw_Common_L_Out", 0, false, false, false);
-        PlayMenuSe("SE_SYS_Menu_Record_Window_Out");
+        snd::se::Play("", "SE_SYS_Menu_Record_Window_Out", snd::Fade(0.0f), 0.0f, 1.0f);
         return -2;
     }
     if (wp->trigger & WIN_KEY_A) {
@@ -1409,13 +1410,12 @@ s32 winArtListMain(WinWork* wp) {
         }
         g_WinModel.m_SystemKey.playAnim("Info_System_Key_TypeL", 1, false, false, false);
         g_WinModel.m_SystemKey.playAnim("Info_System_Key_In", 0, false, false, false);
-        PlayMenuSe("SE_SYS_Menu_ArtGallery_Art_In");
+        snd::se::Play("", "SE_SYS_Menu_ArtGallery_Art_In", snd::Fade(0.0f), 0.0f, 1.0f);
         winArtSeenSet(wp);
         return 0;
     }
-    WinGalleryList& list = wp->artLists[wp->artChapter];
     s32 count = wp->galleryCount;
-    s32 cursor = list.cursor;
+    s32 cursor = wp->artLists[wp->artChapter].cursor;
     s32 next = cursor;
     if (wp->stickRepeat & 0x10000) {
         if (wp->repeat & 0x10000) {
@@ -1429,6 +1429,9 @@ s32 winArtListMain(WinWork* wp) {
         }
         if (!(wp->repeat & 0x10000) && next > cursor) {
             next = cursor;
+        }
+        if (next != cursor) {
+            snd::se::Play("", "SE_SYS_Menu_Cursor_S", snd::Fade(0.0f), 0.0f, 1.0f);
         }
     } else if (wp->stickRepeat & 0x20000) {
         if (wp->repeat & 0x20000) {
@@ -1446,6 +1449,9 @@ s32 winArtListMain(WinWork* wp) {
         if (!(wp->repeat & 0x20000) && next < cursor) {
             next = cursor;
         }
+        if (next != cursor) {
+            snd::se::Play("", "SE_SYS_Menu_Cursor_S", snd::Fade(0.0f), 0.0f, 1.0f);
+        }
     } else if (wp->stickRepeat & 0x40000) {
         if (wp->repeat & 0x40000) {
             winArtSeenSet(wp);
@@ -1458,6 +1464,9 @@ s32 winArtListMain(WinWork* wp) {
         if (!(wp->repeat & 0x40000) && next > cursor) {
             next = cursor;
         }
+        if (next != cursor) {
+            snd::se::Play("", "SE_SYS_Menu_Cursor_S", snd::Fade(0.0f), 0.0f, 1.0f);
+        }
     } else if (wp->stickRepeat & 0x80000) {
         if (wp->repeat & 0x80000) {
             winArtSeenSet(wp);
@@ -1467,10 +1476,13 @@ s32 winArtListMain(WinWork* wp) {
         if (!(wp->repeat & 0x80000) && next < cursor) {
             next = cursor;
         }
+        if (next != cursor) {
+            snd::se::Play("", "SE_SYS_Menu_Cursor_S", snd::Fade(0.0f), 0.0f, 1.0f);
+        }
     }
+    wp->artLists[wp->artChapter].cursor = next;
     if (next != cursor) {
-        PlayMenuSe("SE_SYS_Menu_Cursor_S");
-        list.cursor = next;
+        WinGalleryList& list = wp->artLists[wp->artChapter];
         s32 unit = std::abs(list.top - list.row) < 2 ? next - list.top * 4 + 4 : -1;
         if (static_cast<u32>(list.selected) < WIN_ART_UNIT_COUNT) {
             g_WinModel.m_ArtUnits[list.selected].playAnim("Unit_ArtGallery_Default", 0, false, false, false);
@@ -1478,28 +1490,30 @@ s32 winArtListMain(WinWork* wp) {
         if (static_cast<u32>(unit) < WIN_ART_UNIT_COUNT) {
             g_WinModel.m_ArtUnits[unit].playAnim("Unit_ArtGallery_Select", 0, false, false, false);
         }
-        list.selected = unit;
-        while (list.cursor < list.row * 4) {
-            list.row--;
+        wp->artLists[wp->artChapter].selected = unit;
+        while (wp->artLists[wp->artChapter].cursor < wp->artLists[wp->artChapter].row * 4) {
+            wp->artLists[wp->artChapter].row--;
         }
-        while (list.cursor > (list.row * 4 | 3)) {
-            list.row++;
+        while (wp->artLists[wp->artChapter].cursor > (wp->artLists[wp->artChapter].row * 4 | 3)) {
+            wp->artLists[wp->artChapter].row++;
         }
     }
+    WinGalleryList& list = wp->artLists[wp->artChapter];
     s32 curUnit = list.cursor - list.row * 4 + 4;
     Layer& shown = g_WinModel.m_ArtUnits[curUnit];
     if (shown.m_Model != nullptr && !shown.m_Model->m_Obj->isHidden()) {
-        f32 x = shown.findLocator("Lct_C_") != nullptr ? shown.findLocator("Lct_C_")->m_WorldPos.GetX() : 0.0f;
+        gfx::lct::Locator* center = shown.findLocator("Lct_C_");
+        f32 x = (center != nullptr ? center->m_WorldPos : nn::util::Vector3f::ConstantZero).GetX();
         gfx::lct::Locator* first = g_WinModel.m_LogGallery.findLocator("Lct_ArtTmb_1");
+        f32 firstY = (first != nullptr ? first->m_WorldPos : nn::util::Vector3f::ConstantZero).GetY();
         gfx::lct::Locator* third = g_WinModel.m_LogGallery.findLocator("Lct_ArtTmb_3");
-        f32 firstY = first != nullptr ? first->m_WorldPos.GetY() : 0.0f;
-        f32 rowHeight = (third != nullptr ? third->m_WorldPos.GetY() : 0.0f) - firstY;
+        f32 rowHeight = (third != nullptr ? third->m_WorldPos : nn::util::Vector3f::ConstantZero).GetY() - firstY;
         f32 y = firstY + (rowHeight * static_cast<f32>(curUnit / 4) - rowHeight);
         if (wp->cursorX != x || wp->cursorY != y) {
             if (!std::isnan(x) && !std::isnan(y)) {
                 if (x > 3840.0f || x < -3840.0f || y > 2160.0f || y < -2160.0f) {
-                    x = std::fmax(std::fmin(x, 1920.0f), -1920.0f);
-                    y = std::fmax(std::fmin(y, 1080.0f), -1080.0f);
+                    x = std::fmax(std::min(x, 1920.0f), -1920.0f);
+                    y = std::fmax(std::min(y, 1080.0f), -1080.0f);
                 }
                 wp->cursorX = x;
                 wp->cursorY = y;

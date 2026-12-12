@@ -62,8 +62,20 @@ struct BattleSetData {
         };
     };
     s32 m_WorkCount;
-    u64 m_Work2[2];
-    s32 m_WorkFlags;
+    // clear empties these as two words and one; an NPC's setup keeps its battle's BGM and rule
+    // there (npc::Npc::setBattleSet, btl::SetBattleRule).
+    union {
+        u64 m_Work2[2];
+        struct {
+            const char* m_Bgm;   // 0x440
+            s32 m_RuleType;      // 0x448
+            s32 m_RuleParam0;    // 0x44c
+        };
+    };
+    union {
+        s32 m_WorkFlags;
+        s32 m_RuleParam1;  // 0x450
+    };
 };
 static_assert(sizeof(BattleSetData) == 0x458, "BattleSetData layout");
 

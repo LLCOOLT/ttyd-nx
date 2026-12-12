@@ -50,7 +50,17 @@ public:
 
     // The object, or null when the handle names none or its slot was reused (HandleBase::get as a
     // T; the graphics objects keep their HandlePtr at the start, as operator-> assumes).
-    T* get() const { return reinterpret_cast<T*>(::util::HandleBase::get()); }
+    T* get() const {
+        if (this->m_Index == ::util::HANDLE_INDEX_NONE) {
+            return nullptr;
+        }
+        ::util::HandleSlot& slot = ::util::g_HandleSlots[this->m_Type][this->m_Index];
+        T* object = reinterpret_cast<T*>(slot.object);
+        if (object == nullptr) {
+            return nullptr;
+        }
+        return slot.serial == this->m_Serial ? object : nullptr;
+    }
 
     // The object, without testing for an empty handle or slot (as wld::Handle::operator->).
     T* operator->() const {

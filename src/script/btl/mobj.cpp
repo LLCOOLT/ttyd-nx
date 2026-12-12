@@ -134,8 +134,8 @@ static inline void RunBlendMM(const MobjHandle& handle, const as::string& id_nam
         }
         dataPtr = const_cast<BlendMMData*>(found);
         index = 0;
-        noAnime = false;
         frame = 0.0f;
+        noAnime = false;
         waited = 0.0f;
         if (found->count == 0) {
             as::Context::current()->done();
@@ -193,7 +193,9 @@ static inline void RunBlendMM(const MobjHandle& handle, const as::string& id_nam
                 }
                 break;
             }
-            if (step.start == 0.0f && step.end == 0.0f) {
+            // FAKE: branch hint (docs/FAKES.md): main's call site here is cold (Mobj::setBakeFade
+            // stays a call); without the hint the block is at ~2% of the entry and ThinLTO inlines it.
+            if (__builtin_expect(step.start == 0.0f && step.end == 0.0f, 0)) {
                 if (fromRes) {
                     mobj->setBakeFadeSrcTextureFromRes(step.material, step.src);
                     mobj->setBakeFadeDstTextureFromRes(step.material, step.dst);
@@ -202,7 +204,8 @@ static inline void RunBlendMM(const MobjHandle& handle, const as::string& id_nam
                     mobj->setBakeFadeDstTexture(step.material, step.dst);
                 }
                 mobj->setBakeFade(step.material, 1.0f);
-                break;
+                as::Context::current()->done();
+                return;
             }
             state = BLEND_MM_STATE_FADE;
         } else if (state != BLEND_MM_STATE_FADE) {
@@ -210,10 +213,10 @@ static inline void RunBlendMM(const MobjHandle& handle, const as::string& id_nam
             return;
         }
         frame = GetMobjAnimeFrame(mobj);
-        if (step.start <= frame) {
+        if (frame >= step.start) {
             ApplyBlendMMStep<fromRes>(mobj, step, GetBlendMMRate(step, frame));
         }
-        if (frame < step.end) {
+        if (!(frame >= step.end)) {
             as::Context::running()->wait();
             return;
         }
@@ -904,12 +907,13 @@ static void DivePosition(const MobjHandle& handle, f32 ex, f32 ey, f32 ez, f32 c
     if (step > 0.0f) {
         f32 height = static_cast<f32>(mode);
         do {
-            s32 elapsed = static_cast<s32>(mobj->m_MoveFrame);
-            s32 frames = static_cast<s32>(mobj->m_MoveCount);
             const math::Vec3& start = mobj->m_MoveStart;
-            mobj->m_MovePos.set_x(wld::btl::IntplSub(intpl, start.get_x(), mobj->m_MoveTarget.get_x(), elapsed, frames));
-            mobj->m_MovePos.set_y(wld::btl::IntplSub(intpl, start.get_y(), mobj->m_MoveTarget.get_y(), elapsed, frames));
-            mobj->m_MovePos.set_z(wld::btl::IntplSub(intpl, start.get_z(), mobj->m_MoveTarget.get_z(), elapsed, frames));
+            mobj->m_MovePos.set_x(wld::btl::IntplSub(intpl, start.get_x(), mobj->m_MoveTarget.get_x(), static_cast<s32>(mobj->m_MoveFrame),
+                                                static_cast<s32>(mobj->m_MoveCount)));
+            mobj->m_MovePos.set_y(wld::btl::IntplSub(intpl, start.get_y(), mobj->m_MoveTarget.get_y(), static_cast<s32>(mobj->m_MoveFrame),
+                                                static_cast<s32>(mobj->m_MoveCount)));
+            mobj->m_MovePos.set_z(wld::btl::IntplSub(intpl, start.get_z(), mobj->m_MoveTarget.get_z(), static_cast<s32>(mobj->m_MoveFrame),
+                                                static_cast<s32>(mobj->m_MoveCount)));
             math::Vec3 cur = mobj->m_MovePos;
             if (type >= 100) {
                 wld::btl::StageData* stage = wld::btl::g_BattleWork->m_StageData;
@@ -931,16 +935,15 @@ static void DivePosition(const MobjHandle& handle, f32 ex, f32 ey, f32 ez, f32 c
             f32 ry = target.get_y() - cur.get_y();
             f32 rz = target.get_z() - cur.get_z();
             f32 rest = std::sqrt(rz * rz + rx * rx + ry * ry);
-            f32 x = mobj->m_MovePos.get_x();
-            f32 y = mobj->m_MovePos.get_y();
             if (linetype != 0) {
-                f32 wave = nn::util::SinEst(DivePhase(mobj, rest));
                 f32 lx = target.get_x() - start.get_x();
                 f32 ly = target.get_y() - start.get_y();
+                bool back = lx <= 0.0f && (lx < 0.0f || ly < 0.0f);
+                f32 wave = nn::util::SinEst(DivePhase(mobj, rest));
                 f32 angle = wld::Atan2(std::fabs(ly) < 0.0001 ? 0.0001f : ly,
                                        std::fabs(lx) < 0.0001 ? 0.0001f : lx) *
                             360.0f / 6.2831855f;
-                if (lx <= 0.0f && (lx < 0.0f || ly < 0.0f)) {
+                if (back) {
                     angle += 180.0f;
                 }
                 f32 sin = nn::util::SinEst(nn::util::DegreeToRadian(angle));
@@ -948,6 +951,8 @@ static void DivePosition(const MobjHandle& handle, f32 ex, f32 ey, f32 ez, f32 c
                 f32 offsetX = mode != 0 ? wave * cos * height : 0.0f;
                 f32 offsetY = mode != 0 ? wave * sin * height : 0.0f;
                 step -= t;
+                f32 x = mobj->m_MovePos.get_x();
+                f32 y = mobj->m_MovePos.get_y();
                 mobj->m_Position = math::Vec3(x + offsetX, y + offsetY, mobj->m_MovePos.get_z());
             } else {
                 f32 wave = nn::util::SinEst(DivePhase(mobj, rest));
@@ -959,6 +964,8 @@ static void DivePosition(const MobjHandle& handle, f32 ex, f32 ey, f32 ez, f32 c
                     offsetY = offsetY * height;
                 }
                 step -= t;
+                f32 x = mobj->m_MovePos.get_x();
+                f32 y = mobj->m_MovePos.get_y();
                 mobj->m_Position = math::Vec3(x, y + offsetY, mobj->m_MovePos.get_z());
             }
         } while (step > 0.0f);

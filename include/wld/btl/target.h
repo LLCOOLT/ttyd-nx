@@ -15,27 +15,25 @@ struct WEAPON;
 const s32 WEAPON_TARGET_MAX = 74;
 
 struct WeaponTarget {
-    u8 pad_0[0x8 - 0x0];
     s32 m_UnitId;
     s32 m_PartsId;
     // Where the part is (SamplingEnemy), and where it is aimed at (moved by m_OffsetX).
-    f32 m_Position[3];   // 0x10
-    f32 m_AimPosition[3];  // 0x1c
-    s32 m_OffsetX;       // 0x28
+    f32 m_Position[3];     // 0x08
+    f32 m_AimPosition[3];  // 0x14
+    s32 m_OffsetX;         // 0x20
     // The forward level of the aim position (0 to 48, frontmost 48).
-    s32 m_ForwardLv;     // 0x2c
-    // SamplingEnemy also writes a word at 0x30 and 0x34 from the entry's unit id (the
-    // targets' layout may start 4 bytes later than mapped here).
+    s32 m_ForwardLv;  // 0x24
+    // Whether the aim position is not behind z -30 (SamplingEnemy); a part is only dropped for
+    // a nearer part of the same depth class.
+    s32 m_InFront;  // 0x28
+    // -1 from SamplingEnemy; UNKNOWN: its reader.
+    s32 m_Reserved;  // 0x2c
 };
 
 struct WeaponTargetWork {
-    union {
-        WeaponTarget m_Targets[WEAPON_TARGET_MAX];
-        // FIXME: the weapon sampled for is the work's first word (CommandWork::selectWeaponDecide
-        // sets it), so the targets likely start 8 bytes in, with m_UnitId first.
-        data::WEAPON* m_Weapon;
-    };
-    u8 pad_de0[0xde8 - 0xde0];
+    // The weapon sampled for (CommandWork::selectWeaponDecide).
+    data::WEAPON* m_Weapon;
+    WeaponTarget m_Targets[WEAPON_TARGET_MAX];  // 0x08
     s32 m_TargetCount;
     // Indices into m_Targets, in selection order.
     s32 m_Order[WEAPON_TARGET_MAX];

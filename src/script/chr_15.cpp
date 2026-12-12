@@ -10,7 +10,9 @@ using wld::chr::ChrHandle;
 using wld::chr::TalkAnim;
 
 static void SetupTalkNone(ChrHandle handle) {
-    handle->m_TalkAnim.reset();
+    TalkAnim* talk = handle->m_TalkAnim;
+    handle->m_TalkAnim = nullptr;
+    delete talk;
     as::Context::current()->done();
 }
 

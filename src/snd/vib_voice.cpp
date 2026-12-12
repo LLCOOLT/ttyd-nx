@@ -752,7 +752,8 @@ void Voice::PrintStartError(s32 result, const char* name) {
 // A random index from 0 to `max` (each about as likely; `max` itself slightly less).
 static inline s32 RandomIndex(s32 max) {
     f32 r = static_cast<f32>(rand()) * (1.0f / 2147483648.0f);
-    return static_cast<s32>((static_cast<f32>(max) + 0.9f) * r);
+    r = (static_cast<f32>(max) + 0.9f) * r;
+    return static_cast<s32>(r);
 }
 
 // 0x71000591b0
@@ -789,13 +790,21 @@ void Voice::Initialize(const PlayParam& param) {
     if (m_Data->m_EffectSignalName[0] != '\0' && !param.m_NoSlot) {
         m_EffectSignal = m_Owner->m_TriggerManager->CreateTriggerSet(m_Data->m_EffectSignalName, GetName());
         if (m_EffectSignal.isValid()) {
-            m_EffectSignal.Get<evt::TriggerSet>()->SetVibVoice(Handle(this));
+            evt::TriggerSet* set = m_EffectSignal.Get<evt::TriggerSet>();
+            Handle self;
+            self.Invalidate();  // FAKE: Invalidate() orders m_Index before m_Serial.
+            self.Set(this);
+            set->SetVibVoice(self);
         }
     }
     if (m_Data->m_EventName[0] != '\0' && !param.m_NoActor) {
         m_Event = m_Owner->m_ActionManager->CreateActionSet(m_Data->m_EventName, GetName());
         if (m_Event.isValid()) {
-            m_Event.Get<evt::ActionSet>()->SetVoice(Handle(this));
+            evt::ActionSet* set = m_Event.Get<evt::ActionSet>();
+            Handle self;
+            self.Invalidate();  // FAKE: Invalidate() orders m_Index before m_Serial.
+            self.Set(this);
+            set->SetVoice(self);
         }
     }
 
@@ -884,18 +893,21 @@ void Voice::Initialize(const PlayParam& param) {
     if (m_Data->m_BaseVolume > 1.0f) {
         s32 count = static_cast<s32>(m_Data->m_BaseVolume);
         bool silence = false;
+        // Declared here, not in the branches: case 1's two m_PlayCount stores stay on their own paths.
+        s32 index;
+        s32 played;
         if (m_Data->m_DelayType == 3) {
-            s32 played = m_Info->m_PlayCount;
-            m_Info->m_PlayCount = played + 1;
+            played = m_Info->m_PlayCount;
             silence = played > 0;
+            m_Info->m_PlayCount = played + 1;
             if (m_Info->m_PlayCount >= count) {
                 m_Info->m_PlayCount = 0;
             }
         } else if (m_Data->m_DelayType == 2) {
-            s32 played = m_Info->m_PlayCount;
+            played = m_Info->m_PlayCount;
             s32 target = m_Info->m_PlayTarget;
-            m_Info->m_PlayCount = played + 1;
             silence = played != target;
+            m_Info->m_PlayCount = played + 1;
             if (m_Info->m_PlayCount >= count) {
                 m_Info->m_PlayCount = 0;
                 m_Info->m_PlayTarget = RandomIndex(count - 1);
@@ -904,14 +916,13 @@ void Voice::Initialize(const PlayParam& param) {
                 }
             }
         } else if (m_Data->m_DelayType == 1) {
-            s32 index = RandomIndex(count - 1);
-            s32 played = m_Info->m_PlayCount;
+            index = RandomIndex(count - 1);
+            played = m_Info->m_PlayCount;
             if (index == 0 && played >= 1) {
                 m_Info->m_PlayCount = 0;
             } else {
                 m_Info->m_PlayCount = played + 1;
-                m_Data->m_NoSound = 1;
-                m_Data->m_Loop = 0;
+                silence = true;
             }
         }
         if (silence) {

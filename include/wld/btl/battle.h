@@ -498,6 +498,9 @@ public:
     bool main();
     // Resets the field battle info when a map is entered (0x7100445c40).
     void onEnterField();
+    // The map is left (0x7100445edc): the caption goes and the badges the partners held return to
+    // the pouch. Called on g_BattleWork (main passes it), which it does not use.
+    void onExitField();
     // The UNITKIND_PARTY_* name of party id `partyId` (0x710044c130).
     std::string getPartyKind(s32 partyId);
     // Runs the data events entered in m_AfterReactions; true while one runs (0x710044c2cc).
@@ -518,11 +521,10 @@ static_assert(offsetof(BattleWork, m_BattleFlags) == 0x540, "BattleWork layout")
 static_assert(offsetof(BattleWork, m_ACMasterMode) == 0x2558, "BattleWork layout");
 
 // Sets up, runs each frame and ends the battle system with the field (0x71004451b8,
-// 0x7100445650, 0x7100445acc), and lets it know the map is left (0x7100445edc).
+// 0x7100445650, 0x7100445acc).
 void Initialize();
 void Update();
 void Finalize();
-void OnExitField();
 // Takes every unit but Mario and the partners off the screen, by its "lvup_delete" event or at
 // once, and hides the stage's body (0x71006ce580; the native _disable_enemy_unit_disp).
 void DisableEnemyUnitDisp();

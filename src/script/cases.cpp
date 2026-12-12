@@ -44,7 +44,7 @@ namespace fld {
 namespace cases {
 
 ObjHandle& ObjHandle::operator=(const ObjHandle& h) {
-    set(h.get());
+    assign(h.get());
     return *this;
 }
 

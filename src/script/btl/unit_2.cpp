@@ -2135,7 +2135,7 @@ static wld::chr::ChrHandle GetChrHandle(s32 id, s32 parts) {
     wld::chr::ChrHandle handle;
     if (p != nullptr) {
         if (Model* model = p->m_Model.get()) {
-            handle.set(model);
+            handle.assign(model);
         }
     }
     as::Context::current()->done();

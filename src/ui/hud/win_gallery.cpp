@@ -357,8 +357,7 @@ s32 winArtViewMain(WinWork* wp) {
                 f32 scaleX = view->m_Scale->m_Vec[0];
                 f32 scaleY = view->m_Scale->m_Vec[1];
                 if (scaleX > 1920.0f || scaleY > 1080.0f) {
-                    static const nn::util::Vector3f s_Zero = nn::util::Vector3f::ConstantZero;
-                    nn::util::Vector3f delta = s_Zero;
+                    nn::util::Vector3f delta = math::Vec3Static::Zero();
                     delta.SetX(static_cast<f32>(stickX));
                     delta.SetY(static_cast<f32>(stickY));
                     nn::util::Vector3f pos = wp->logPos - math::Vec3(delta) * speed;
@@ -377,8 +376,7 @@ s32 winArtViewMain(WinWork* wp) {
     }
     // Another picture: shown unzoomed at the middle.
     wp->artZoomed = false;
-    static const nn::util::Vector3f s_Zero = nn::util::Vector3f::ConstantZero;
-    wp->logPos = s_Zero;
+    wp->logPos = math::Vec3Static::Zero();
     gfx::lct::Locator* view = gallery.findLocator("Lct_Artview");
     if (view != nullptr) {
         view->m_Translate->set(wp->logPos);
@@ -386,11 +384,11 @@ s32 winArtViewMain(WinWork* wp) {
     list.cursor = next;
     wp->artView = wld::fld::data::GetGalleryArt(chapter, next);
     if (wp->artView != nullptr) {
-        void* file = nn::gfx::ResTextureFile::ResCast(g_Manager->m_Files[2]->getData());
-        g_Manager->bindTexture(file, "Cmn_Dummy_AM", wp->artView->picture,
-                               gallery.findPartModel("Lct_Artview")->m_Obj->getG3dModel());
-        const nn::gfx::TextureInfo* texture =
-            static_cast<const nn::gfx::TextureInfo*>(g_Manager->findTexture(file, wp->artView->picture));
+        auto* model = gallery.findPartModel("Lct_Artview")->m_Obj->getG3dModel();
+        g_Manager->bindTexture(nn::gfx::ResTextureFile::ResCast(g_Manager->m_Files[2]->getData()), "Cmn_Dummy_AM",
+                               wp->artView->picture, model);
+        const nn::gfx::TextureInfo* texture = static_cast<const nn::gfx::TextureInfo*>(g_Manager->findTexture(
+            nn::gfx::ResTextureFile::ResCast(g_Manager->m_Files[2]->getData()), wp->artView->picture));
         f32 width = static_cast<f32>(texture->GetWidth());
         f32 height = static_cast<f32>(texture->GetHeight());
         f32 fit = texture->GetWidth() <= 1920 ? 1.0f : 1920.0f / width;
@@ -422,11 +420,12 @@ s32 winArtViewMain(WinWork* wp) {
     if (shown.m_Model == nullptr || shown.m_Model->m_Obj->isHidden()) {
         return 0;
     }
-    f32 x = shown.findLocator("Lct_C_") != nullptr ? shown.findLocator("Lct_C_")->m_WorldPos.GetX() : 0.0f;
+    gfx::lct::Locator* center = shown.findLocator("Lct_C_");
+    f32 x = (center != nullptr ? center->m_WorldPos : nn::util::Vector3f::ConstantZero).GetX();
     gfx::lct::Locator* first = gallery.findLocator("Lct_ArtTmb_1");
+    f32 firstY = (first != nullptr ? first->m_WorldPos : nn::util::Vector3f::ConstantZero).GetY();
     gfx::lct::Locator* third = gallery.findLocator("Lct_ArtTmb_3");
-    f32 firstY = first != nullptr ? first->m_WorldPos.GetY() : 0.0f;
-    f32 rowHeight = (third != nullptr ? third->m_WorldPos.GetY() : 0.0f) - firstY;
+    f32 rowHeight = (third != nullptr ? third->m_WorldPos : nn::util::Vector3f::ConstantZero).GetY() - firstY;
     f32 y = firstY + (rowHeight * static_cast<f32>(unit / ART_COLUMN_COUNT) - rowHeight);
     CursorFingerSet(wp, x, y);
     return 0;

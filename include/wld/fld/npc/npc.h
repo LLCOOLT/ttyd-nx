@@ -294,6 +294,33 @@ void DrawArea(f32 r, f32 g, f32 b, const NpcArea& area);
 
 // What an NPC sees (Npc 0x2340, built on the stack by the find tests): a fan of `angle` degrees
 // and `dist` around its direction, between `bottom` and `top` above it when either is set.
+// The NPC's actions (Npc 0x1800): the running one and the script function of each type. Main's
+// Npc constructor builds the whole block, then resets every function and name (this constructor,
+// before the members after it).
+struct NpcActions {
+    NpcActions() {
+        m_ActionType = -1;
+        for (s32 i = 0; i < ACTION_TYPE_COUNT; i++) {
+            chr::ScriptFunc& func = m_Actions[i];
+            func.m_FuncName.clear();
+            func.m_Arg = nullptr;
+            func.m_Script.reset();
+            func.m_Context.reset();
+            func.m_Started = false;
+            m_ActionNames[i] = "";
+        }
+    }
+
+    s32 m_ActionType;       // 0x00: the action whose script runs (ActionType_*), or -1
+    bool m_AdditionalEntry;  // 0x04
+    u8 pad_05[0x08 - 0x05];
+    // The script function of each action type (the script's ActionType_*), 0x08.
+    chr::ScriptFunc m_Actions[ACTION_TYPE_COUNT];
+    as::string m_ActionNames[ACTION_TYPE_COUNT];  // 0x8c8
+};
+
+static_assert(sizeof(NpcActions) == 0x22a8 - 0x1800, "NpcActions layout");
+
 struct NpcView {
     f32 angle;    // 0x0
     f32 dist;     // 0x4
@@ -384,26 +411,26 @@ public:
 
     // Makes `type` the NPC's action and runs its script, unless it is the action already.
     void runAction(s32 type, s32 stopMode) {
-        if (m_ActionType == type) {
+        if (m_ActionWork.m_ActionType == type) {
             return;
         }
-        m_ActionType = type;
+        m_ActionWork.m_ActionType = type;
         m_ActionScripts.run(type, stopMode);
     }
 
     // The same, stopping the running actions the NPC's own way.
     void runAction(s32 type) {
-        if (m_ActionType == type) {
+        if (m_ActionWork.m_ActionType == type) {
             return;
         }
-        m_ActionType = type;
+        m_ActionWork.m_ActionType = type;
         m_ActionScripts.run(type, m_ActionStopMode);
     }
 
     // Forgets the action `type` if it is the NPC's action (its state is left).
     void endAction(s32 type) {
-        if (m_ActionType == type) {
-            m_ActionType = ACTION_TYPE_NONE;
+        if (m_ActionWork.m_ActionType == type) {
+            m_ActionWork.m_ActionType = ACTION_TYPE_NONE;
         }
     }
 
@@ -571,7 +598,8 @@ public:
     s32 m_ReservedStateId;  // 0x1084: a change requested before the states ran (m_StateReady)
     Npc* m_Parent;                 // 0x1088: the NPC whose child this one is, or null
     std::vector<Npc*> m_Children;  // 0x1090 (exitChild)
-    u8 pad_10a8[0x10c0 - 0x10a8];
+    // A list no decompiled function fills: only the constructor and destructor touch it.
+    std::vector<void*> m_UnusedList;  // 0x10a8
     // The NPCs and hariko the NPC fears, by name (npc::SetFearNpcList, SetFearHarikoList).
     std::vector<std::string> m_FearNpcList;     // 0x10c0
     std::vector<std::string> m_FearHarikoList;  // 0x10d8
@@ -640,28 +668,14 @@ public:
     char* m_DisposStringPos;              // 0x1280
     char m_DisposStrings[0x100];          // 0x1288
     std::string m_BattleSetId;    // 0x1388 (npc::GetBattleSetID)
-    union {
-        btl::BattleSetData m_BattleSetData;  // 0x13a0
-        struct {
-            u8 pad_battle_set[0x440];
-            const char* m_BattleBgm;  // 0x17e0
-            // The battle rule the NPC's battle is fought by and its two parameters (btl::SetBattleRule).
-            s32 m_BattleRuleType;    // 0x17e8
-            s32 m_BattleRuleParam0;  // 0x17ec
-            s32 m_BattleRuleParam1;  // 0x17f0
-            u8 pad_17f4[0x4];
-        };
-    };
+    // The NPC's battle: its setup, the BGM (m_Bgm) and the battle rule with its two parameters
+    // (m_RuleType, m_RuleParam0, m_RuleParam1; btl::SetBattleRule).
+    btl::BattleSetData m_BattleSetData;  // 0x13a0
     s32 m_BattleCoinBase;    // 0x17f8
     // The level from which Mario's first-strike badges (ITEM_BADGE_YATTUKE_*) win the battle at
     // once (btl::CallBattle).
     s32 m_FirstStrikeLevel;  // 0x17fc
-    s32 m_ActionType;            // 0x1800: the action whose script runs (ActionType_*), or -1
-    bool m_AdditionalEntry;       // 0x1804
-    u8 pad_1805[0x1808 - 0x1805];
-    // The script function of each action type (the script's ActionType_*), 0x1808.
-    chr::ScriptFunc m_Actions[ACTION_TYPE_COUNT];
-    as::string m_ActionNames[ACTION_TYPE_COUNT];  // 0x20c8
+    NpcActions m_ActionWork;      // 0x1800
     s32 m_ActionStopMode;         // 0x22a8: how the running actions are stopped for a new one
     s32 m_ExitReason;             // 0x22ac
     s32 m_EventStateType;  // 0x22b0: the beginEvent kind while an event runs, else 0

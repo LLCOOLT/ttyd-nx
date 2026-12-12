@@ -22,12 +22,16 @@ Vec3 GetEndVelocity(const std::vector<RoundedNonuniformSpline::Node>& nodes, s32
     return (temp - nodes[index - 1].tangent) * 0.5f;
 }
 
-Vec4 ToVec4(const Vec3& v) { return Vec4(v.get_x(), v.get_y(), v.get_z(), 0.0f); }
+Vec4 ToVec4(const nn::util::Vector3f& v) { return Vec4(v.GetX(), v.GetY(), v.GetZ(), 0.0f); }
+
+}  // namespace
 
 // The Hermite blend of the two end points and velocities, with the weights `basis` applies to
-// (t^3, t^2, t, 1).
-Vec3 GetOnCubic(const Mtx44& basis, const Vec3& startPos, const Vec3& startVel, const Vec3& endPos,
-                const Vec3& endVel, f32 time) {
+// (t^3, t^2, t, 1). The positions are the nodes' own, read here after the weights (in the
+// callers' inlined copies too): the function has external linkage (inline), so its reference
+// parameters are not promoted to values loaded at the call.
+inline Vec3 GetOnCubic(const Mtx44& basis, const nn::util::Vector3f& startPos, const Vec3& startVel,
+                const nn::util::Vector3f& endPos, const Vec3& endVel, f32 time) {
     f32 time2 = time * time;
     // FAKE: inline Vector4Transform/matrix build (docs/FAKES.md): Mtx44::Set and Mtx44::Transform
     // live in matrix.cpp (in main they share this unit); keeping them out of line leaves 140 IR
@@ -38,8 +42,6 @@ Vec3 GetOnCubic(const Mtx44& basis, const Vec3& startPos, const Vec3& startVel, 
     Vec4 result(nn::util::neon::Vector4Transform(weights._v, m));
     return Vec3(result.get_x(), result.get_y(), result.get_z());
 }
-
-}  // namespace
 
 void RoundedNonuniformSpline::addNode(const Vec3& pos) {
     if (m_Nodes->empty()) {

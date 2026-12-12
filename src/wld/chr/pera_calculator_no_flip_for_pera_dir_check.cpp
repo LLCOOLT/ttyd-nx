@@ -183,18 +183,15 @@ void ActionScripts::start(s32 mode) {
     if (!func->m_FuncName.empty()) {
         Chr* chr = m_Owner.get();
         const char* chrName = chr != nullptr ? chr->m_Name : "noname";
-        if (*reinterpret_cast<void**>(&m_Pending) != nullptr) {
-            std::string name = JoinName(std::string(chrName), func->m_FuncName);
-            std::string decl = "void " + func->m_FuncName + "(void)";
-            func->m_Context = as::g_Manager->createNamedMethodContext(
-                name.c_str(), func->m_Script, *reinterpret_cast<void**>(&m_Pending), nullptr, nullptr,
-                decl.c_str(), 0, mode, 2);
-        } else {
-            std::string name = JoinName(std::string(chrName), func->m_FuncName);
-            std::string decl = "void " + func->m_FuncName + "(void)";
-            func->m_Context = as::g_Manager->createNamedContext(name.c_str(), func->m_Script, decl.c_str(),
-                                                               0, mode, 2);
-        }
+        // The name and declaration temporaries live to the end of the statement (main frees them after the join).
+        void* object = *reinterpret_cast<void**>(&m_Pending);
+        func->m_Context =
+            object != nullptr
+                ? as::g_Manager->createNamedMethodContext(JoinName(std::string(chrName), m_Last->m_Category).c_str(),
+                                                          func->m_Script, object, nullptr, nullptr,
+                                                          ("void " + func->m_FuncName + "(void)").c_str(), 0, mode, 2)
+                : as::g_Manager->createNamedContext(JoinName(std::string(chrName), m_Last->m_Category).c_str(),
+                                                    func->m_Script, ("void " + func->m_FuncName + "(void)").c_str(), 0, mode, 2);
         as::Context* ctx = m_Last->m_Context.get();
         if (ctx != nullptr) {
             m_Last->m_Started = true;

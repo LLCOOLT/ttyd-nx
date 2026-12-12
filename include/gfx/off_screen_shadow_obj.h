@@ -80,7 +80,7 @@ public:
 
     std::unique_ptr<element::Manager> m_ElementManager;  // 0x630: "OffScreenShadow"
     s32 m_PickedCount = 0;   // 0x638: what draw's pickup chose
-    s32 m_BufferIndex = 0;   // 0x63c: which of each buffer pair is drawn this frame
+    s32 m_BufferIndex = 1;   // 0x63c: which of each buffer pair is drawn this frame
     // The shadow casters' view: colour 0 cleared to 0, colour 1 to 1, and a depth buffer.
     std::unique_ptr<FrameBuffer> m_ShadowBuffers[2];  // 0x640
     // Reset by the destructor, never built (provisional name).
@@ -92,16 +92,21 @@ public:
     // The off-screen view's eye and the light direction calc works out (provisional names).
     nn::util::Vector3fType m_LightPos;  // 0x690
     nn::util::Vector3fType m_LightDir;  // 0x6a0
-    u8 pad_6b0[0x6c0 - 0x6b0];
+    // Set to Params::m_Far's default by the constructor; no reader found (provisional name).
+    f32 m_DefaultFar = 1584.0f;  // 0x6b0
+    u8 pad_6b4[0x6c0 - 0x6b4];
     Params m_Params;         // 0x6c0
     Params m_AppliedParams;  // 0x740: the parameters as last exchanged
     // What calc makes of m_Params and the scene's capture parameters each frame; draw reads it
     // (m_FrameParams.m_UsesDistanceFade picks the "use_distance_fade" variation,
     // m_FrameParams.m_EnablesFrameBufferShadow the receiver pass).
     Params m_FrameParams;    // 0x7c0
-    u8 pad_840[0x844 - 0x840];
-    bool m_ReversesLightDir;  // 0x844: the OffscreenShadow_SetReverseLightDir native
-    u8 pad_845[0x848 - 0x845];
+    // Cleared by the constructor with m_ReversesLightDir; no reader found (provisional names).
+    s32 m_ReservedWord = 0;           // 0x840
+    bool m_ReversesLightDir = false;  // 0x844: the OffscreenShadow_SetReverseLightDir native
+    bool m_ReservedFlag = false;      // 0x845
+    bool m_ReservedFlag2 = false;     // 0x846
+    u8 pad_847;
     std::unique_ptr<GaussianFilter> m_GaussianFilter;  // 0x848
     SceneObjOffscreen* m_Scene = nullptr;        // 0x850: "offScreenScene", set by wld::GfxObj
     UniformBuffer m_Constants;                   // 0x858: 0x30 bytes, slot 12 of the vertex and pixel stages

@@ -15,24 +15,23 @@ namespace fx {
 
 class FxSample : public FxBase {
 public:
-    // What the effect thread reads.
-    struct Param {
-        u8 pad_00[0x90];
-        f32 m_Rate;    // 0x90
-        f32 m_LpfMax;  // 0x94
-    };
     // The filter of the back end: a biquad over the mono signal.
     struct Filter {
         u8 pad_00[0x48];
         coef::BiQuadCoef* m_Coef;  // 0x48
     };
+    // What the effect thread reads.
+    struct Param {
+        u8 pad_00[0x68];
+        Filter* m_Filter;           // 0x68
+        nn::os::MutexType m_Mutex;  // 0x70: held while the filter's coefficients change
+        f32 m_Rate;                 // 0x90
+        f32 m_LpfMax;               // 0x94
+    };
     // The back end (FxBase::m_Target).
     struct Target {
         u8 pad_00[0x10];
-        Param* m_Param;    // 0x10
-        u8 pad_18[0x68 - 0x18];
-        Filter* m_Filter;  // 0x68
-        nn::os::MutexType m_Mutex;  // 0x70
+        Param* m_Param;  // 0x10
     };
 
     // (0x7100866ddc)

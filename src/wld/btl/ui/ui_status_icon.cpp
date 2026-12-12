@@ -440,13 +440,17 @@ void UIStatusIcon::draw() {
             if (!icons.empty()) {
                 // The statuses before the shown statuses, each by the order of its balloon.
                 u64 count = icons.size();
-                for (u64 i = 0; i + 1 < count; i++) {
+                for (u64 i = 0; i < count - 1; i++) {
                     for (u64 j = i + 1; j < count; j++) {
                         StatusIconDisp* a = icons[i];
                         StatusIconDisp* b = icons[j];
-                        bool aDisp = a->m_Index >= STATUS_ICON_DISP_INDEX;
-                        bool bDisp = b->m_Index >= STATUS_ICON_DISP_INDEX;
-                        if (aDisp != bDisp ? aDisp : a->m_Serial > b->m_Serial) {
+                        bool swap;
+                        if (a->m_Index >= STATUS_ICON_DISP_INDEX) {
+                            swap = b->m_Index < STATUS_ICON_DISP_INDEX || a->m_Serial > b->m_Serial;
+                        } else {
+                            swap = b->m_Index < STATUS_ICON_DISP_INDEX && a->m_Serial > b->m_Serial;
+                        }
+                        if (swap) {
                             icons[i] = b;
                             icons[j] = a;
                         }

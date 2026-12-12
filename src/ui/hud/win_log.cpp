@@ -322,19 +322,7 @@ s32 winLogMain(WinWork* wp) {
             }
         }
         gfx::lct::Locator* lct = g_WinModel.m_LogButtons[wp->logCursor].findLocator("Lct_C_");
-        math::Vec3 pos = lct != nullptr ? math::Vec3(lct->m_WorldPos.GetX(), lct->m_WorldPos.GetY(), lct->m_WorldPos.GetZ())
-                                        : math::Vec3Static::Zero();
-        if (wp->cursorX != pos.get_x() || wp->cursorY != pos.get_y()) {
-            if (!std::isnan(pos.get_x()) && !std::isnan(pos.get_y())) {
-                if (pos.get_x() > 3840.0f || pos.get_x() < -3840.0f ||
-                    pos.get_y() > 2160.0f || pos.get_y() < -2160.0f) {
-                    pos.set_x(std::clamp(pos.get_x(), -1920.0f, 1920.0f));
-                    pos.set_y(std::clamp(pos.get_y(), -1080.0f, 1080.0f));
-                }
-                wp->cursorX = pos.get_x();
-                wp->cursorY = pos.get_y();
-            }
-        }
+        winLogStoneCenterSet(wp, lct != nullptr ? lct->m_WorldPos : nn::util::Vector3f::ConstantZero);
         if (cursor != wp->logCursor) {
             g_WinModel.m_LogButtons[wp->logCursor].playAnim("Btn_Common_Log_Select", 0, false, false, false);
             g_WinModel.m_LogButtons[cursor].playAnim("Btn_Common_Log_Default", 0, false, false, false);
@@ -344,10 +332,10 @@ s32 winLogMain(WinWork* wp) {
     }
     case 1: {
         s32 mapState = reinterpret_cast<const s32*>(&wp->logSubState)[1];
-        if (mapState == 1) {
-            winLogMapZoomMain(wp);
-        } else if (mapState == 0) {
+        if (mapState == 0) {
             return winLogMapMain(wp);
+        } else if (mapState == 1) {
+            winLogMapZoomMain(wp);
         }
         break;
     }
@@ -358,12 +346,12 @@ s32 winLogMain(WinWork* wp) {
     case 4:
         return winLogBadgeListMain(wp);
     case 5:
-        if (wp->memoState == 2) {
+        if (wp->memoState == 0) {
+            return winMemoMain(wp);
+        } else if (wp->memoState == 2) {
             return winMemoDetailMain(wp);
         } else if (wp->memoState == 1) {
             return winMemoListMain(wp);
-        } else if (wp->memoState == 0) {
-            return winMemoMain(wp);
         }
         break;
     case 6:
@@ -386,10 +374,10 @@ s32 winLogMain(WinWork* wp) {
         }
         break;
     case 8:
-        if (wp->galleryState == 1) {
-            return winSoundListMain(wp);
-        } else if (wp->galleryState == 0) {
+        if (wp->galleryState == 0) {
             return winSoundChapterMain(wp);
+        } else if (wp->galleryState == 1) {
+            return winSoundListMain(wp);
         }
         break;
     case 9:

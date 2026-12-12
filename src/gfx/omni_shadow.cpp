@@ -555,6 +555,7 @@ void OmniShadow::calc() {
     }
 
     // The visible shadow-casting lights, nearest the camera first.
+    {
     std::vector<Candidate> candidates;
     for (s32 g = 0; g < static_cast<s32>(groups.size()); g++) {
         LightGroup* group = groups[g].get();
@@ -607,6 +608,7 @@ void OmniShadow::calc() {
     // 0x7100393a30 (std::__sort of $_5)
     std::sort(std::begin(m_Picked), std::end(m_Picked),
               [](const Caster& a, const Caster& b) { return a.m_Type < b.m_Type; });
+    }
 
     s32 picked = 0;
     for (const Caster& caster : m_Picked) {
@@ -653,7 +655,23 @@ void OmniShadow::calc() {
         info.m_Range = range;
         info.m_Near = NearOfRange(range);
         OmniShadowRendererBase* renderer;
-        if (light->m_Type == LightInfo::TYPE_SPOT) {
+        if (light->m_Type == LightInfo::TYPE_POINT) {
+            info.m_ClipDistance = m_ClipDistance;
+            info.m_Layers[0] = i * 2;
+            info.m_Layers[1] = i * 2 + 1;
+            // The first face looks along the camera's direction with m_OffsetsOmniCameraDir,
+            // else along Z.
+            math::Vec3 dir(0.0f, 0.0f, 1.0f);
+            if (m_OffsetsOmniCameraDir) {
+                math::Vec3 eye;
+                m_Camera->m_View->getEyeAndDir(&eye, &dir);
+            }
+            dir.Normalize();
+            std::memcpy(info.m_Direction, &dir, sizeof(info.m_Direction));
+            PointLightShadowRenderer* point = m_PointRenderers[i].get();
+            point->setLight(info);
+            renderer = point;
+        } else if (light->m_Type == LightInfo::TYPE_SPOT) {
             info.m_Direction[0] = light->m_Azimuth;
             info.m_Direction[1] = light->m_Altitude;
             info.m_Direction[2] = light->m_OuterConeAngle;
@@ -662,29 +680,6 @@ void OmniShadow::calc() {
             SpotLightShadowRenderer* spot = m_SpotRenderers[i].get();
             spot->setLight(info);
             renderer = spot;
-        } else if (light->m_Type == LightInfo::TYPE_POINT) {
-            info.m_ClipDistance = m_ClipDistance;
-            info.m_Layers[0] = i * 2;
-            info.m_Layers[1] = i * 2 + 1;
-            // The first face looks along the camera's direction with m_OffsetsOmniCameraDir,
-            // else along Z.
-            info.m_Direction[0] = 0.0f;
-            info.m_Direction[1] = 0.0f;
-            info.m_Direction[2] = 1.0f;
-            info.m_Direction[3] = 0.0f;
-            if (m_OffsetsOmniCameraDir) {
-                math::Vec3 eye, dir;
-                m_Camera->m_View->getEyeAndDir(&eye, &dir);
-                dir.set_y(0.0f);
-                dir.Normalize();
-                info.m_Direction[0] = dir.get_x();
-                info.m_Direction[1] = 0.0f;
-                info.m_Direction[2] = dir.get_z();
-                info.m_Direction[3] = 0.0f;
-            }
-            PointLightShadowRenderer* point = m_PointRenderers[i].get();
-            point->setLight(info);
-            renderer = point;
         } else {
             continue;
         }

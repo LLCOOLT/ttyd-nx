@@ -148,21 +148,22 @@ bool A_Logo::exec() {
     // Once the save system's tasks are idle, preload the first map's files: the title demo's
     // when the save's event is not the start ("STG0_00").
     if (!m_Started && save::g_Manager->m_Storage->m_Tasks->isIdle()) {
-        std::string event = pouch::g_PouchData->configGswEvent;
-        m_IsDemo = event != "STG0_00";
+        m_IsDemo = std::string(pouch::g_PouchData->configGswEvent) != "STG0_00";
         fs::g_Manager->preLoad(m_IsDemo ? "dmo_00" : "sys_03", true, false, false);
         m_Started = true;
     }
-    f32 rate = FrameRate();
     // With the demo next, any button but the d-pad skips the logos.
-    bool skip = m_IsDemo && (pouch::g_PouchData->buttonHold[0] & 0xfff1) != 0;
-    if (skip && m_Step <= 6 && m_Step != STEP_IS_LOGO) {
+    if (m_Step <= 6 && m_Step != STEP_IS_LOGO && m_IsDemo && (pouch::g_PouchData->buttonHold[0] & 0xfff1) != 0) {
         RunFade(5, "black_out", 500);
         m_Step = STEP_SKIP;
     }
     switch (m_Step) {
     case STEP_NINTENDO_LOGO:
-        m_LogoFiles[0] = fs::g_Manager->openNow<fs::ResFile>("contents:/ui/demo/Nin_Logo.bfres", &fs::g_Memory);
+        {
+            // Main opens the path from a copy on the stack.
+            const char path[] = "contents:/ui/demo/Nin_Logo.bfres";
+            m_LogoFiles[0] = fs::g_Manager->openNow<fs::ResFile>(path, &fs::g_Memory);
+        }
         m_Logos[0] = CreateLogo(m_Scene, "NinLogo", m_LogoFiles[0]);
         RunFade(1, "black_in", 1000);
         m_Step = STEP_NINTENDO_LOGO_WAIT;
@@ -172,7 +173,7 @@ bool A_Logo::exec() {
         if (!IsFadeEnd(1)) {
             return true;
         }
-        m_Timer -= rate;
+        m_Timer -= FrameRate();
         if (m_Timer > 0.0f) {
             return true;
         }
@@ -209,7 +210,11 @@ bool A_Logo::exec() {
             return true;
         }
         m_Logos[0]->m_HideFlags |= 1;
-        m_LogoFiles[1] = fs::g_Manager->openNow<fs::ResFile>("contents:/ui/demo/IS_Logo.bfres", &fs::g_Memory);
+        {
+            // Main opens the path from a copy on the stack.
+            const char path[] = "contents:/ui/demo/IS_Logo.bfres";
+            m_LogoFiles[1] = fs::g_Manager->openNow<fs::ResFile>(path, &fs::g_Memory);
+        }
         m_Logos[1] = CreateLogo(m_Scene, "IsLogo", m_LogoFiles[1]);
         RunFade(1, "black_in", 1000);
         m_Step = STEP_IS_LOGO_WAIT;
@@ -219,7 +224,7 @@ bool A_Logo::exec() {
         if (!IsFadeEnd(1)) {
             return true;
         }
-        m_Timer -= rate;
+        m_Timer -= FrameRate();
         if (m_Timer > 0.0f) {
             return true;
         }
@@ -233,7 +238,9 @@ bool A_Logo::exec() {
         if (!wld::res::g_ResManager->isLoaded()) {
             return true;
         }
-        if (!snd::Game::s_Instance->m_GroupCtrl->IsLoaded()) {
+        // FAKE: __builtin_expect (docs/FAKES.md): main keeps fade::Manager::clear and runOrNext calls in this
+        // block (cold call sites); unhinted both inline.
+        if (__builtin_expect(!snd::Game::s_Instance->m_GroupCtrl->IsLoaded(), 1)) {
             return true;
         }
         if (as::g_Manager->m_ThreadBuild) {
@@ -261,7 +268,7 @@ bool A_Logo::exec() {
         }
         m_Step = STEP_NEXT;
     }
-    m_Timer -= rate;
+    m_Timer -= FrameRate();
     if (m_Timer > 0.0f) {
         return true;
     }

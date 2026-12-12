@@ -35,22 +35,23 @@ public:
         return &s_Type;
     }
 
-    UILayer* m_Base;  // 0x1f0: AC_Layout
-    UILayer* m_Gauge;  // 0x1f8: AC_Gauge_Meter
-    UILayer* m_Key;  // 0x200: AC_Parts_Key
-    UILayer* m_Check;  // 0x208: AC_Parts_Check
-    u8 pad_210[0x230 - 0x210];
+    UILayer* m_Base = nullptr;  // 0x1f0: AC_Layout
+    UILayer* m_Gauge = nullptr;  // 0x1f8: AC_Gauge_Meter
+    UILayer* m_Key = nullptr;  // 0x200: AC_Parts_Key
+    UILayer* m_Check = nullptr;  // 0x208: AC_Parts_Check
+    math::Vec3 m_CheckPosition = math::Vec3(0.0f, 0.0f, 0.0f);  // 0x210 (provisional names; set by the constructor)
+    math::Vec3 m_CheckScale = math::Vec3(1.0f, 1.0f, 1.0f);     // 0x220
     // Cleared by draw.
-    s32 m_Step;  // 0x230
+    s32 m_Step = 0;  // 0x230
     // Cleared when the display opens.
-    f32 m_PrevGauge;  // 0x234
+    f32 m_PrevGauge = 0.0f;  // 0x234
     // Frames the key stays up after a press.
-    f32 m_PressTimer;  // 0x238
+    f32 m_PressTimer = 0.0f;  // 0x238
     u8 pad_23c[0x240 - 0x23c];
     // The sound of the rising gauge.
     snd::Handle m_Sound;  // 0x240
     // AIR_GAUGE_STATE_*
-    s32 m_State;  // 0x250
+    s32 m_State = 0;  // 0x250
 };
 
 // UIAirGauge::m_State: off, shown, closing.

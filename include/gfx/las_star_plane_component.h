@@ -35,7 +35,7 @@ public:
 
     // The constants of a plane (0x414 bytes, constant buffer slot 11).
     struct Constants {
-        f32 m_Emission[FRAME_COUNT];  // 0x000
+        f32 m_Emission[FRAME_COUNT / 4][4];  // 0x000: a float4 per four frames
         f32 m_Frame;                  // 0x400
         f32 m_FrameCount;             // 0x404
         f32 m_MinEmission;            // 0x408

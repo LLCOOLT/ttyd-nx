@@ -544,7 +544,7 @@ static void LockLook(ChrHandle handle, ChrHandle target) {
     Chr* chr = handle.operator->();
     ChrHandle lookTarget = target;
     chr->m_LockLook = true;
-    chr->m_LockLookTarget.set(lookTarget.get());
+    chr->m_LockLookTarget.assign(lookTarget.get());
     as::Context::current()->done();
 }
 

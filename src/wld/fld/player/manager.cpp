@@ -1342,7 +1342,7 @@ void Manager::drawDebugName() {
     style->m_Color = math::Vec4(0.0f, 0.0f, 0.0f, 0.8f);
     std::list<chr::Chr*> chrs = getChrList();
     std::list<std::list<chr::Chr*>> groups;
-    for (chr::Chr* chr : chrs) {
+    for (chr::Chr*& chr : chrs) {
         if (!isDebugDrawRange(chr->m_Position) || !isDebugDrawTarget(chr)) {
             continue;
         }
@@ -1362,9 +1362,12 @@ void Manager::drawDebugName() {
         }
     }
     for (std::list<chr::Chr*>& group : groups) {
-        math::Vec3 screen;
-        group.front()->m_ModelLoads.m_Model->m_Scene->m_Camera->calcScreenPos(
-            &screen, group.front()->m_Position);
+        // The group's screen position (the text drawn at it is left out of the release build).
+        {
+            nn::util::Vector3f screen;  // not zeroed (main stores nothing to it before the call)
+            group.front()->m_ModelLoads.m_Model->m_Scene->m_Camera->calcScreenPos(
+                static_cast<math::Vec3*>(&screen), group.front()->m_Position);
+        }
         for (chr::Chr* chr : group) {
             Player* player = static_cast<Player*>(chr);
             std::string state;
@@ -1380,7 +1383,9 @@ void Manager::drawDebugName() {
             if (state != "") {
                 state = " - " + state;
             }
-            std::string text = std::string(player->m_Name) + "  [" + player->getId() + "]" + state;
+            const char* id = player->getId();
+            std::string text =
+                std::string(player->m_Name) + (id != nullptr ? "  [" + std::string(id) + "]" : "") + state;
             if (m_DrawDebugNameState) {
                 text += "\n";
                 text += "State[";

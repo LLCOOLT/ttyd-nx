@@ -87,8 +87,8 @@ void Manager::load() {
 void Manager::main() {
     if (!m_IsReady) {
         bool ready = true;
-        for (s32 i = 0; i < FONT_FILE_COUNT; i++) {
-            if (m_Files[i] != nullptr && !m_Files[i]->isFlag(fs::File::FLAG_READY)) {
+        for (FontFile* file : m_Files) {
+            if (file != nullptr && !file->isFlag(fs::File::FLAG_READY)) {
                 ready = false;
                 break;
             }
@@ -97,17 +97,15 @@ void Manager::main() {
             // The message font: the scalable font of file 7 over the bitmap font of file 0,
             // with a white square for the characters neither has.
             pairFont(0).SetFont(m_Files[7]->getFont(), m_Files[0]->getFont());
-            pairFont(0).SetAlternateChar(0x25a1);
+            m_Font.SetAlternateChar(0x25a1);
             pairFont(2).SetFont(&pairFont(0), m_Files[1]->getFont());
+            // Pair font 4 (file 3's style) is left unpaired in every language.
             switch (static_cast<s32>(sys::g_Language)) {
             case 6:
             case 15:
                 PairWithIdeographs(pairFont(3), m_Files[23], m_Files[2]);
                 pairFont(8).SetFont(m_Files[35]->getFont(), &pairFont(3));
                 pairFont(8).SetAlternateChar(0x25a1);
-                PairWithIdeographs(pairFont(4), m_Files[24], m_Files[3]);
-                pairFont(9).SetFont(m_Files[36]->getFont(), &pairFont(4));
-                pairFont(9).SetAlternateChar(0x25a1);
                 PairWithIdeographs(pairFont(5), m_Files[25], m_Files[4]);
                 pairFont(10).SetFont(m_Files[37]->getFont(), &pairFont(5));
                 pairFont(10).SetAlternateChar(0x25a1);
@@ -118,8 +116,6 @@ void Manager::main() {
             case 7:
                 PairWithHangul(pairFont(3), m_Files[2], m_Files[28]);
                 pairFont(3).SetAlternateChar(0x25a1);
-                PairWithHangul(pairFont(4), m_Files[3], m_Files[29]);
-                pairFont(4).SetAlternateChar(0x25a1);
                 PairWithHangul(pairFont(5), m_Files[4], m_Files[30]);
                 pairFont(5).SetAlternateChar(0x25a1);
                 PairWithHangul(pairFont(6), m_Files[5], m_Files[31]);
@@ -129,8 +125,6 @@ void Manager::main() {
             case 16:
                 PairWithIdeographs(pairFont(3), m_Files[18], m_Files[2]);
                 pairFont(3).SetAlternateChar(0x25a1);
-                PairWithIdeographs(pairFont(4), m_Files[19], m_Files[3]);
-                pairFont(4).SetAlternateChar(0x25a1);
                 PairWithIdeographs(pairFont(5), m_Files[20], m_Files[4]);
                 pairFont(5).SetAlternateChar(0x25a1);
                 PairWithIdeographs(pairFont(6), m_Files[21], m_Files[5]);

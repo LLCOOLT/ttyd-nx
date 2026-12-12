@@ -223,9 +223,7 @@ Balloon::~Balloon() {
 // FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
 // would inline this draft otherwise (smaller than the original, or another shape).
 __attribute__((noinline)) void Balloon::updatePosition(wld::fld::player::Player* player, const math::Vec3& offset, f32 top, f32 bottom) {
-    wld::fld::Manager* fldMgr = wld::fld::g_Manager;
-    if (fldMgr->m_InBattle || static_cast<s32>(fldMgr->m_NpcManager->m_BattleEntries.size()) > 0 ||
-        fldMgr->m_BattleStarting || pouch::g_PouchData->gameoverNoCheck) {
+    if (wld::fld::g_Manager->isBattle()) {
         m_Model->setTranslate(math::Vec3(0.0f, -1000.0f, 0.0f));
         return;
     }

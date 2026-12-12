@@ -30,33 +30,23 @@ UIDeka::UIDeka(Manager* manager)
 UIDeka::~UIDeka() {}
 
 // The gauge sound starts silent (the meter's frames raise it).
-// FAKE: always_inline, as the game has it inlined at its calls.
-__attribute__((always_inline)) static inline void MuteGaugeSe(snd::VoiceHandle& handle) {
-    snd::HandlePtr* ptr = handle.GetPtr();
-    snd::Voice* voice = ptr != nullptr ? reinterpret_cast<snd::Voice*>(reinterpret_cast<u8*>(ptr) - 0x890) : nullptr;
-    voice->SetVolume(0.0f, snd::Fade(0.0f));
-}
+// FAKE: macros instead of inline helpers (docs/FAKES.md): main's frame has the helpers' Fade
+// temporaries in the function's own order, each with a lifetime start and no end.
+#define MUTE_GAUGE_SE(handle)                                                                                  \
+    do {                                                                                                       \
+        snd::HandlePtr* ptr = (handle).GetPtr();                                                               \
+        snd::Voice* voice = ptr != nullptr ? reinterpret_cast<snd::Voice*>(reinterpret_cast<u8*>(ptr) - 0x890) \
+                                           : nullptr;                                                          \
+        voice->SetVolume(0.0f, snd::Fade(0.0f));                                                               \
+    } while (0)
 
 // Stops the gauge sound of the plate while it plays.
-// FAKE: always_inline, as the game has it inlined at its calls.
-__attribute__((always_inline)) static inline void StopGaugeSe(UIDekaPlate& plate) {
-    if (plate.m_GaugeSe.isValid()) {
-        snd::se::Stop(plate.m_GaugeSe, snd::Fade(0.0f));
-    }
-}
-
-// Starts the plate's meter from empty with the next gauge sound.
-// FAKE: always_inline, as the game has it inlined at its call.
-__attribute__((always_inline)) inline void OpenDekaPlate(UIDekaPlate& plate, s32& seLv) {
-    plate.m_Layer->changeAnime("AC_SpSkill2_Meter_Up", 0, 0, 0.0f);
-    plate.m_Layer->setAnimeSpeed(0.0f, 0);
-    plate.m_Layer->setAnimeFrame(0.0f, 0);
-    plate.m_Layer->m_Position = math::Vec3(0.0f, 0.0f, 0.0f);
-    plate.m_Layer->show();
-    plate.m_GaugeSe = snd::se::Play("", s_GaugeSe[seLv], snd::Fade(0.0f), 0.0f, 1.0f);
-    MuteGaugeSe(plate.m_GaugeSe);
-    seLv++;
-}
+#define STOP_GAUGE_SE(plate)                                    \
+    do {                                                        \
+        if ((plate).m_GaugeSe.isValid()) {                      \
+            snd::se::Stop((plate).m_GaugeSe, snd::Fade(0.0f));  \
+        }                                                       \
+    } while (0)
 
 // 0x7100827444
 void UIDeka::draw() {
@@ -74,7 +64,15 @@ void UIDeka::draw() {
                     m_DispStep = 2;
                     m_Base->setFollow("Lct_SpSkill2_In", plate.m_Layer, false);
                     m_Base->changeAnime("AC_Layout_SpSkill2_In", 1, 1, 0.0f);
-                    OpenDekaPlate(plate, m_GaugeSeLv);
+                    // The plate's meter starts from empty with the next gauge sound.
+                    plate.m_Layer->changeAnime("AC_SpSkill2_Meter_Up", 0, 0, 0.0f);
+                    plate.m_Layer->setAnimeSpeed(0.0f, 0);
+                    plate.m_Layer->setAnimeFrame(0.0f, 0);
+                    plate.m_Layer->m_Position = math::Vec3(0.0f, 0.0f, 0.0f);
+                    plate.m_Layer->show();
+                    plate.m_GaugeSe = snd::se::Play("", s_GaugeSe[m_GaugeSeLv], snd::Fade(0.0f), 0.0f, 1.0f);
+                    MUTE_GAUGE_SE(plate.m_GaugeSe);
+                    m_GaugeSeLv++;
                 }
                 break;
             case 3:
@@ -97,9 +95,9 @@ void UIDeka::draw() {
                 next.m_Layer->setAnimeFrame(0.0f, 0);
                 next.m_Layer->m_Position = math::Vec3(0.0f, 0.0f, 0.0f);
                 next.m_Layer->show();
-                StopGaugeSe(plate);
+                STOP_GAUGE_SE(plate);
                 next.m_GaugeSe = snd::se::Play("", s_GaugeSe[m_GaugeSeLv], snd::Fade(0.0f), 0.0f, 1.0f);
-                MuteGaugeSe(next.m_GaugeSe);
+                MUTE_GAUGE_SE(next.m_GaugeSe);
                 m_GaugeSeLv++;
                 full = true;
                 break;
@@ -117,7 +115,7 @@ void UIDeka::draw() {
                 }
                 // fallthrough
             case 5:
-                StopGaugeSe(plate);
+                STOP_GAUGE_SE(plate);
                 break;
             }
             // The meter shows the gauge, a little ahead.
@@ -143,9 +141,12 @@ void UIDeka::draw() {
                 SacDekaTiming& timing = ac->m_DekaTimings[i];
                 f32 left = plate.m_Layer->getLocatorWorldPos("Lct_KeyBase_Leftmost").get_x();
                 f32 right = plate.m_Layer->getLocatorWorldPos("Lct_Key_Rightmost").get_x();
-                f32 offset = (timing.m_Pos / ac->m_DekaGaugeLen) * ((right + 61.0f) - (left + -200.0f)) +
-                             timing.m_DispOffset;
-                plate.m_Layer->setFollow("Lct_KeyBase_Leftmost", key.m_Base, false);
+                f32 width = (timing.m_Pos / ac->m_DekaGaugeLen) * ((right + 61.0f) - (left + -200.0f));
+                // The layers are read before the offset is added (main adds the product first).
+                UILayer* layer = plate.m_Layer;
+                UILayer* base = key.m_Base;
+                f32 offset = width + timing.m_DispOffset;
+                layer->setFollow("Lct_KeyBase_Leftmost", base, false);
                 key.m_Base->show();
                 key.m_Button->show();
                 key.m_Base->m_FollowOffset = math::Vec3(offset + -200.0f, 0.0f, 0.0f);

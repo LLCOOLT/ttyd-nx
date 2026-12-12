@@ -380,16 +380,14 @@ void GrassDrawObj::draw(CommandBuffer& buffer) {
             region.SetDefault();
             region.SetOffsetU(std::max(shiftX, 0));
             region.SetOffsetV(std::max(shiftZ, 0));
-            s32 width = std::max(256 - std::abs(shiftX), 0);
-            s32 height = std::max(256 - std::abs(shiftZ), 0);
-            region.SetWidth(width);
-            region.SetHeight(height);
+            region.SetWidth(std::max(256 - std::abs(shiftX), 0));
+            region.SetHeight(std::max(256 - std::abs(shiftZ), 0));
             region.EditSubresource().SetDefault();
             region.SetMipLevel(0);
             region.SetArrayIndex(0);
             buffer.current().ClearColor(m_InfluenceMaps[map].m_Texture->m_Targets.get(), 0.0f, 0.0f, 0.0f, 0.0f,
                                         nullptr);
-            if (width >= 1 && height >= 1) {
+            if (region.GetWidth() >= 1 && region.GetHeight() >= 1) {
                 buffer.current().CopyImage(m_InfluenceMaps[map].m_Texture->m_Texture.get(), subresource,
                                            shiftX > 0 ? 0 : -shiftX, shiftZ > 0 ? 0 : -shiftZ, 0,
                                            m_InfluenceMaps[m_CurrentMap].m_Texture->m_Texture.get(), region);

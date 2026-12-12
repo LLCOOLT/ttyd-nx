@@ -34,6 +34,7 @@
 #include "wld/btl/target.h"
 #include "wld/btl/ui/btl_pad.h"
 #include "wld/btl/unit/btlunit.h"
+#include "wld/btl/unit/unit_fix_data.h"
 #include "wld/btl/unit/constants.h"
 #include "wld/fld/data/item_data.h"
 #include "wld/fld/item/data.h"
@@ -681,16 +682,14 @@ void AudienceWork::mainMemberStatus(s32 no) {
     math::Vec3 dir = math::Vec3(view->m_At) - math::Vec3(view->m_Eye);
     f32 facing = dir.get_x() * member->m_Front.get_x() + dir.get_y() * member->m_Front.get_y() +
                  dir.get_z() * member->m_Front.get_z();
-    bool back = facing < 0.0f;
-    bool myFrame = ((m_FrameCount ^ no) & 7) == 0;
     switch (member->m_Status) {
     case 0:
         // Waiting: the member's wait event starts on its frame.
         if (member->m_Seq == 0) {
-            if (!myFrame) {
+            if (((m_FrameCount ^ no) & 7) != 0) {
                 break;
             }
-            runMemberEvent(no, back, "audience_wait", "btl_audience_kinopio_wait");
+            runMemberEvent(no, facing < 0.0f, "audience_wait", "btl_audience_kinopio_wait");
             member->m_OutOfScreen = false;
             member->m_Seq++;
         } else if (member->m_Seq != 1) {
@@ -700,193 +699,193 @@ void AudienceWork::mainMemberStatus(s32 no) {
         break;
     case 1:
         if (member->m_Seq == 0) {
-            if (!myFrame) {
+            if (((m_FrameCount ^ no) & 7) != 0) {
                 break;
             }
-            runMemberEvent(no, back, "audience_wait", "btl_audience_kinopio_wait_hurimuki");
+            runMemberEvent(no, facing < 0.0f, "audience_wait", "btl_audience_kinopio_wait_hurimuki");
             member->m_Seq++;
         }
         break;
     case 2:
         if (member->m_Seq == 0) {
-            if (!myFrame) {
+            if (((m_FrameCount ^ no) & 7) != 0) {
                 break;
             }
-            runMemberEvent(no, back, "audience_wait", "btl_audience_kinopio_kubi_katamuke");
+            runMemberEvent(no, facing < 0.0f, "audience_wait", "btl_audience_kinopio_kubi_katamuke");
             member->m_Seq++;
         }
         break;
     case 3:
         if (member->m_Seq == 0) {
-            if (!myFrame) {
+            if (((m_FrameCount ^ no) & 7) != 0) {
                 break;
             }
-            runMemberEvent(no, back, "audience_wait", "btl_audience_kinopio_wait_jump");
+            runMemberEvent(no, facing < 0.0f, "audience_wait", "btl_audience_kinopio_wait_jump");
             member->m_Seq++;
         }
         break;
     case 4:
         if (member->m_Seq == 0) {
-            if (!myFrame) {
+            if (((m_FrameCount ^ no) & 7) != 0) {
                 break;
             }
-            runMemberEvent(no, back, "audience_joy", "btl_audience_kinopio_joy_raise_arm");
+            runMemberEvent(no, facing < 0.0f, "audience_joy", "btl_audience_kinopio_joy_raise_arm");
             member->m_Seq++;
         }
         break;
     case 5:
         if (member->m_Seq == 0) {
-            if (!myFrame) {
+            if (((m_FrameCount ^ no) & 7) != 0) {
                 break;
             }
-            runMemberEvent(no, back, "audience_joy", "btl_audience_kinopio_joy_jump");
+            runMemberEvent(no, facing < 0.0f, "audience_joy", "btl_audience_kinopio_joy_jump");
             member->m_Seq++;
         }
         break;
     case 6:
         if (member->m_Seq == 0) {
-            if (!myFrame) {
+            if (((m_FrameCount ^ no) & 7) != 0) {
                 break;
             }
-            runMemberEvent(no, back, "audience_joy", "btl_audience_kinopio_joy_jump2");
+            runMemberEvent(no, facing < 0.0f, "audience_joy", "btl_audience_kinopio_joy_jump2");
             member->m_Seq++;
         }
         break;
     case 7:
         if (member->m_Seq == 0) {
-            if (!myFrame) {
+            if (((m_FrameCount ^ no) & 7) != 0) {
                 break;
             }
-            runMemberEvent(no, back, "audience_small_jump", "btl_audience_kinopio_small_jump");
+            runMemberEvent(no, facing < 0.0f, "audience_small_jump", "btl_audience_kinopio_small_jump");
             member->m_Seq++;
         }
         break;
     case 8:
         if (member->m_Seq == 0) {
-            runMemberEvent(no, back, "audience_wait", "btl_audience_kinopio_item_on");
+            runMemberEvent(no, facing < 0.0f, "audience_wait", "btl_audience_kinopio_item_on");
             member->m_Seq++;
         }
         break;
     case 9:
         if (member->m_Seq == 0) {
-            runMemberEvent(no, back, "audience_wait", "btl_audience_kinopio_item_throw");
+            runMemberEvent(no, facing < 0.0f, "audience_wait", "btl_audience_kinopio_item_throw");
             member->m_Seq++;
         }
         break;
     case 10:
         if (member->m_Seq == 0) {
-            runMemberEvent(no, back, "audience_damage", "btl_audience_kinopio_booing");
+            runMemberEvent(no, facing < 0.0f, "audience_damage", "btl_audience_kinopio_booing");
             member->m_Seq++;
         }
         break;
     case 11:
         if (member->m_Seq == 0) {
-            runMemberEvent(no, back, "audience_damage", "btl_audience_kinopio_damage");
+            runMemberEvent(no, facing < 0.0f, "audience_damage", "btl_audience_kinopio_damage");
             member->m_Seq++;
         }
         break;
     case 12:
         if (member->m_Seq == 0) {
-            if (!myFrame) {
+            if (((m_FrameCount ^ no) & 7) != 0) {
                 break;
             }
-            runMemberEvent(no, back, "audience_in_out", "btl_audience_kinopio_enter");
+            runMemberEvent(no, facing < 0.0f, "audience_in_out", "btl_audience_kinopio_enter");
             member->m_Seq++;
         }
         break;
     case 13:
         if (member->m_Seq == 0) {
-            if (!myFrame) {
+            if (((m_FrameCount ^ no) & 7) != 0) {
                 break;
             }
-            runMemberEvent(no, back, "audience_in_out", "btl_audience_kinopio_enter_side");
+            runMemberEvent(no, facing < 0.0f, "audience_in_out", "btl_audience_kinopio_enter_side");
             member->m_Seq++;
         }
         break;
     case 14:
         if (member->m_Seq == 0) {
-            if (!myFrame) {
+            if (((m_FrameCount ^ no) & 7) != 0) {
                 break;
             }
-            runMemberEvent(no, back, "audience_in_out", "btl_audience_kinopio_escape");
+            runMemberEvent(no, facing < 0.0f, "audience_in_out", "btl_audience_kinopio_escape");
             member->m_Seq++;
         }
         break;
     case 15:
         if (member->m_Seq == 0) {
-            if (!myFrame) {
+            if (((m_FrameCount ^ no) & 7) != 0) {
                 break;
             }
-            runMemberEvent(no, back, "audience_in_out", "btl_audience_kinopio_escape_side");
+            runMemberEvent(no, facing < 0.0f, "audience_in_out", "btl_audience_kinopio_escape_side");
             member->m_Seq++;
         }
         break;
     case 17:
         if (member->m_Seq == 0) {
-            runMemberEvent(no, back, "audience_damage", "btl_audience_kinopio_sleep");
+            runMemberEvent(no, facing < 0.0f, "audience_damage", "btl_audience_kinopio_sleep");
             member->m_Seq++;
         }
         break;
     case 18:
         if (member->m_Seq == 0) {
-            runMemberEvent(no, back, "audience_trans", "btl_audience_kinopio_trans");
+            runMemberEvent(no, facing < 0.0f, "audience_trans", "btl_audience_kinopio_trans");
             member->m_Seq++;
         }
         break;
     case 19:
         if (member->m_Seq == 0) {
-            runMemberEvent(no, back, "audience_wait", "btl_audience_kinopio_intrude");
+            runMemberEvent(no, facing < 0.0f, "audience_wait", "btl_audience_kinopio_intrude");
             member->m_Seq++;
         }
         break;
     case 20:
         if (member->m_Seq == 0) {
-            runMemberEvent(no, back, "audience_sing", "btl_audience_kinopio_sing");
+            runMemberEvent(no, facing < 0.0f, "audience_sing", "btl_audience_kinopio_sing");
             member->m_Seq++;
         }
         break;
     case 21:
         if (member->m_Seq == 0) {
-            runMemberEvent(no, back, "audience_shell", "btl_audience_kinopio_shell");
+            runMemberEvent(no, facing < 0.0f, "audience_shell", "btl_audience_kinopio_shell");
             member->m_Seq++;
         }
         break;
     case 22:
         if (member->m_Seq == 0) {
-            runMemberEvent(no, back, "audience_wait", "btl_audience_kinopio_ignite");
+            runMemberEvent(no, facing < 0.0f, "audience_wait", "btl_audience_kinopio_ignite");
             member->m_Seq++;
         }
         break;
     case 23:
         if (member->m_Seq == 0) {
-            runMemberEvent(no, back, "audience_wait", "btl_audience_kinopio_fire");
+            runMemberEvent(no, facing < 0.0f, "audience_wait", "btl_audience_kinopio_fire");
             member->m_Seq++;
         }
         break;
     case 24:
         if (member->m_Seq == 0) {
-            runMemberEvent(no, back, "audience_eat", "btl_audience_kinopio_eat");
+            runMemberEvent(no, facing < 0.0f, "audience_eat", "btl_audience_kinopio_eat");
             member->m_Seq++;
         }
         break;
     case 25:
         if (member->m_Seq == 0) {
-            runMemberEvent(no, back, "audience_wait", "btl_audience_kinopio_out_stage");
+            runMemberEvent(no, facing < 0.0f, "audience_wait", "btl_audience_kinopio_out_stage");
             member->m_Seq++;
         }
         break;
     case 26:
         if (member->m_Seq == 0) {
-            runMemberEvent(no, back, "audience_wait", "btl_audience_kinopio_nozzle_return");
+            runMemberEvent(no, facing < 0.0f, "audience_wait", "btl_audience_kinopio_nozzle_return");
             member->m_Seq++;
         }
         break;
     case 27:
         if (member->m_Seq == 0) {
-            if (!myFrame) {
+            if (((m_FrameCount ^ no) & 7) != 0) {
                 break;
             }
-            runMemberEvent(no, back, "audience_event", "btl_audience_kinopio_event");
+            runMemberEvent(no, facing < 0.0f, "audience_event", "btl_audience_kinopio_event");
             member->m_Seq++;
         }
         break;
@@ -895,25 +894,25 @@ void AudienceWork::mainMemberStatus(s32 no) {
     }
 
     if (member->m_Status == 22) {
+        s32 attacked = m_AttackedNum++;
         math::Vec3 pos = member->m_Position * ui::g_DispScale;
-        if (m_AttackedNum == 0) {
-            m_AttackedPosition = pos;
-        } else {
-            m_AttackedPosition = (m_AttackedPosition + pos) * 0.5f;
-        }
-        m_AttackedNum++;
+        m_AttackedPosition = attacked == 0 ? pos : (m_AttackedPosition + pos) / 2.0f;
     }
 
     for (f32 rem = pouch::g_PouchData->fieldTimeStep; rem > 0.0f;) {
         f32 dt = std::fmin(rem, 1.0f);
         rem -= dt;
+        member->m_Position = math::Vec3(member->m_Position.get_x() + member->m_Move.get_x() * dt,
+                                        member->m_Position.get_y() + member->m_Move.get_y() * dt,
+                                        member->m_Position.get_z() + member->m_Move.get_z() * dt);
+        member->m_Move = math::Vec3(member->m_Move.get_x() + member->m_SubMove.get_x() * dt,
+                                    member->m_Move.get_y() + member->m_SubMove.get_y() * dt,
+                                    member->m_Move.get_z() + member->m_SubMove.get_z() * dt);
         if (member->m_Move.get_x() > 0.0f) {
             member->m_Dir = 90.0f;
         } else if (member->m_Move.get_x() < 0.0f) {
             member->m_Dir = 270.0f;
         }
-        member->m_Position += member->m_Move * dt;
-        member->m_Move += member->m_SubMove * dt;
     }
 
     if (member->m_Kind == 13) {
@@ -936,7 +935,7 @@ void AudienceWork::mainMemberStatus(s32 no) {
         member->m_Gravity = 0.0f;
     }
 
-    f32 extraY = 0.0f;
+    f32 dispY;
     if (member->m_Kind == 4) {
         f32 phase = member->m_Unk1B4 + pouch::g_PouchData->fieldTimeStep * 0.05f;
         if (phase >= 6.283184f) {
@@ -945,10 +944,15 @@ void AudienceWork::mainMemberStatus(s32 no) {
         member->m_Unk1B4 = phase;
         f32 s, c;
         nn::util::SinCosEst(&s, &c, phase);
-        extraY = s * 5.0f;
+        f32 extraY = s * 5.0f;
         member->m_Unk1B8 = extraY;
+        dispY = (member->m_Position + member->m_OffsetPosition).get_y() + extraY;
+    } else {
+        dispY = (member->m_Position + member->m_OffsetPosition).get_y();
     }
-    member->m_DispPosition = member->m_Position + member->m_OffsetPosition + math::Vec3(0.0f, extraY, 0.0f);
+    // The bob is added to the height alone (no 0 added for the other kinds).
+    math::Vec3 disp = member->m_Position + member->m_OffsetPosition;
+    member->m_DispPosition = math::Vec3(disp.get_x(), dispY, disp.get_z());
 
     if (!member->m_OutOfScreenCtrl || !member->m_OutOfScreen) {
         if (snd::Actor* actor = member->m_SoundHandle.Get<snd::Actor>()) {
@@ -1519,8 +1523,7 @@ void BattleCamera::main() {
         listenerPos = m_DirectListenerPos;
     }
     wld::fld::Manager* field = wld::fld::g_Manager;
-    if (field != nullptr && (field->m_InBattle || !field->m_NpcManager->m_BattleEntries.empty() ||
-                             field->m_BattleStarting || pouch::g_PouchData->gameoverNoCheck)) {
+    if (field != nullptr && field->isBattle()) {
         snd::Game::s_Instance->SetListener(listenerPos.get_x(), listenerPos.get_y(), listenerPos.get_z(), listenerDir);
         if (!m_DirectListener) {
             snd::SetPlayerPos(m_ListenerPos.get_x(), m_ListenerPos.get_y(), m_ListenerPos.get_z());
@@ -1622,7 +1625,7 @@ namespace {
 // negative `dir` (GameCube TTYD's BtlCompForwardLv).
 inline s32 CompForwardLv(s32 dir, f32 x) {
     s32 lv = 0;
-    if (x > -800.0f) {
+    if (x > -1500.0f) {
         lv = static_cast<s32>((x + 800.0f) / 40.0f);
         if (lv > 47) {
             lv = 48;
@@ -1634,11 +1637,15 @@ inline s32 CompForwardLv(s32 dir, f32 x) {
 }  // namespace
 
 static unit::UNITPARTS* FindPartsById(unit::BTLUNIT* unit, s32 id) {
+    // A unit of one part, or a negative id, gives its first part.
     unit::UNITPARTS* parts = unit->m_Parts;
-    if (id >= 0) {
-        while (parts != nullptr && parts->m_Data->m_Id != id) {
+    if (id >= 0 && parts->m_Next != nullptr) {
+        do {
+            if (parts->m_Data->m_Id == id) {
+                break;
+            }
             parts = parts->m_Next;
-        }
+        } while (parts != nullptr);
     }
     return parts;
 }
@@ -1667,10 +1674,12 @@ void SamplingEnemy(WeaponTargetWork* work) {
         s32 turn;
         s32 strength;
         unit->getStatus(STATUS_DEAD, &turn, &strength);
-        if (turn != 0 || (unit->m_UnitFlags & unit::UNITFLAG_Act_ItemNoDisp)) {
+        if (turn != 0 || (unit->m_Attribute & unit::UNITATTR_KouraGuardEnable)) {
             continue;
         }
-        for (unit::UNITPARTS* parts = unit->m_Parts; parts != nullptr; parts = parts->m_Next) {
+        // m_Group of the kind's fixed data counts its parts.
+        unit::UNITPARTS* parts = unit->m_Parts;
+        for (s32 n = 0; n < unit->m_FixData->m_Group; n++, parts = parts->m_Next) {
             if (parts->m_Attribute & 0x10000) {
                 continue;
             }
@@ -1678,7 +1687,7 @@ void SamplingEnemy(WeaponTargetWork* work) {
             f32 scale = 1.0f;
             if (parts->m_Attribute & 0x10000000) {
                 pos = parts->m_Position;
-                if (!(unit->m_UnitFlags & 0x2)) {
+                if (!(unit->m_Attribute & unit::UNITATTR_Ceil)) {
                     scale = unit->m_Scale.get_y();
                     pos.set_y(pos.get_y() + parts->m_OffsetPos.get_y() * scale);
                 }
@@ -1687,19 +1696,21 @@ void SamplingEnemy(WeaponTargetWork* work) {
                           parts->m_OffsetPos.get_x() * static_cast<f32>(unit->m_FaceDirection));
                 pos.set_y(unit->m_Position.get_y() + parts->m_OffsetPos.get_y());
                 pos.set_z(unit->m_Position.get_z() + parts->m_OffsetPos.get_z());
-                if (unit->m_UnitFlags & 0x2) {
+                if (unit->m_Attribute & unit::UNITATTR_Ceil) {
                     scale = unit->m_Scale.get_y();
                 }
             }
             math::Vec3 hitOff = (parts->m_HitOffset + parts->m_HitBaseOffset) * scale;
             f32 dirScale = static_cast<f32>(parts->m_FaceDirection);
             target->m_UnitId = i;
+            target->m_OffsetX = 0;
+            target->m_Reserved = -1;
             target->m_PartsId = parts->m_Data->m_Id;
             target->m_Position[0] = pos.get_x() + hitOff.get_x() * dirScale;
             target->m_Position[1] = pos.get_y() + hitOff.get_y();
             target->m_Position[2] = pos.get_z() + hitOff.get_z();
             s32 offsetX = 0;
-            if ((unit->m_UnitFlags & 0x1) && !(parts->m_Attribute & 0x20000)) {
+            if ((unit->m_Attribute & unit::UNITATTR_MapObj) && !(parts->m_Attribute & 0x20000)) {
                 offsetX = work->m_Dir * 300;
             }
             offsetX += parts->m_HitSortOffset * parts->m_FaceDirection;
@@ -1708,11 +1719,8 @@ void SamplingEnemy(WeaponTargetWork* work) {
             target->m_AimPosition[0] = aimX;
             target->m_AimPosition[1] = pos.get_y();
             target->m_AimPosition[2] = pos.get_z() + 5.0f;
-            s32 fwd = CompForwardLv(work->m_Dir, aimX);
-            if (aimX <= -9999.0f) {
-                fwd = 0;
-            }
-            target->m_ForwardLv = fwd;
+            target->m_ForwardLv = CompForwardLv(work->m_Dir, aimX);
+            target->m_InFront = !(target->m_AimPosition[2] < -30.0f);
             target++;
             count++;
         }
@@ -1724,36 +1732,20 @@ void SamplingEnemy(WeaponTargetWork* work) {
         unit::BTLUNIT* unit = g_BattleWork->m_Units[work->m_Targets[i].m_UnitId];
         unit::UNITPARTS* parts = FindPartsById(unit, work->m_Targets[i].m_PartsId);
         u32 tflags = work->m_TargetFlags;
-        bool keep = true;
-        if (!(tflags & 0x80000000)) {
-            if ((tflags & 0x10000) && unit->m_KindId != 4) keep = false;
-            else if ((tflags & 0x20000) && unit->m_KindId != 2) keep = false;
-            else if ((tflags & 0x1) && (unit->m_KindId & ~1) == 4) keep = false;
-            else if ((tflags & 0x2) && unit->m_KindId == 6) keep = false;
-            else if ((tflags & 0x10) && unit->m_KindId == 1) keep = false;
-            else if ((tflags & 0x40) && unit->m_KindId == 3) keep = false;
-            else if ((tflags & 0x20) && unit->m_KindId == 2) keep = false;
-            else if ((tflags & 0x1000) && work->m_AttackUnitId == work->m_Targets[i].m_UnitId) keep = false;
-            else if ((tflags & 0x100) && work->m_TargetBelong == unit->m_Belong) keep = false;
-            else if ((tflags & 0x200) && work->m_TargetBelong != unit->m_Belong && unit->m_Belong != 2) keep = false;
-            else if ((tflags & 0x2000) && work->m_AttackUnitId != work->m_Targets[i].m_UnitId &&
-                     g_BattleWork->m_Units[work->m_AttackUnitId]->m_Kind == unit->m_Kind) keep = false;
-            else if ((tflags & 0x4000) && work->m_AttackUnitId != unit->m_Id) keep = false;
-        }
-        if (keep) {
-            if (tflags & 0x100000) {
-                if ((parts->m_Attribute & 0x40000) || !(parts->m_Attribute & 0xb)) {
-                    keep = false;
-                } else if (!(tflags & 0x400000) && (parts->m_Attribute & 0xb) == 8) {
-                    keep = false;
-                }
-            } else if (tflags & 0x200000) {
-                if (!(parts->m_Attribute & 0x7) || (parts->m_Attribute & 0x40010)) {
-                    keep = false;
-                }
-            }
-        }
-        if (!keep) {
+        if ((tflags & 0x80000000) || ((tflags & 0x10000) && unit->m_KindId != 4) ||
+            ((tflags & 0x20000) && unit->m_KindId != 2) || ((tflags & 0x1) && (unit->m_KindId & ~1) == 4) ||
+            ((tflags & 0x2) && unit->m_KindId == 6) || ((tflags & 0x10) && unit->m_KindId == 1) ||
+            ((tflags & 0x40) && unit->m_KindId == 3) || ((tflags & 0x20) && unit->m_KindId == 2) ||
+            ((tflags & 0x1000) && work->m_AttackUnitId == unit->m_Id) ||
+            ((tflags & 0x100) && work->m_TargetBelong == unit->m_Belong) ||
+            ((tflags & 0x200) && work->m_TargetBelong != unit->m_Belong && unit->m_Belong != 2) ||
+            ((tflags & 0x2000) && work->m_AttackUnitId != unit->m_Id &&
+             g_BattleWork->m_Units[work->m_AttackUnitId]->m_Kind == unit->m_Kind) ||
+            ((tflags & 0x4000) && work->m_AttackUnitId != unit->m_Id) ||
+            ((tflags & 0x100000) &&
+             ((parts->m_Attribute & 0x40000) || !(parts->m_Attribute & 0xb) ||
+              (!(tflags & 0x400000) && (parts->m_Attribute & 0xb) == 8))) ||
+            ((tflags & 0x200000) && (!(parts->m_Attribute & 0x7) || (parts->m_Attribute & 0x40010)))) {
             RemoveTargetAt(work, count, i);
         }
     }
@@ -1762,34 +1754,23 @@ void SamplingEnemy(WeaponTargetWork* work) {
         unit::BTLUNIT* unit = g_BattleWork->m_Units[work->m_Targets[i].m_UnitId];
         unit::UNITPARTS* parts = FindPartsById(unit, work->m_Targets[i].m_PartsId);
         u32 aflags = work->m_AttackFlags;
-        bool keep = true;
-        if (aflags & 0x1) {
-            if (!(parts->m_Attribute & 0x80000)) {
-                if (::ui::hud::GetMonosiriData(unit->m_KindMonosiri.c_str()) == nullptr ||
-                    ::ui::hud::GetMonosiriData(unit->m_KindMonosiri.c_str())->tattle == nullptr) {
-                    keep = false;
-                }
-            } else {
-                keep = false;
-            }
-        }
-        if (keep && (aflags & 0x2) && (unit->m_UnitFlags & 0x4)) keep = false;
-        if (keep && (aflags & 0x4) && (unit->m_UnitFlags & 0x2)) keep = false;
-        if (keep && (aflags & 0x8) && (unit->m_UnitFlags & 0x4)) keep = false;
-        if (keep && (aflags & 0x10) && !(unit->m_UnitFlags & 0x6) && !(parts->m_Attribute & 0x400000)) keep = false;
-        if (keep && (aflags & 0x1000) && (parts->m_Attribute & 0x100000)) keep = false;
-        if (keep && (aflags & 0x2000) && (parts->m_Attribute & 0x200000)) {
-            if (!(aflags & 0x100000) || work->m_AttackUnitId == unit->m_Id) {
-                keep = false;
-            }
-        }
-        if (keep && (aflags & 0x1000000) && (unit->m_Attribute & 0x2)) keep = false;
-        if (keep && (aflags & 0x4000) && (parts->m_Attribute & 0x400000)) keep = false;
-        if (keep && (aflags & 0x8000) && !(parts->m_Attribute & 0x400000)) keep = false;
-        if (keep && (aflags & 0x10000) && (parts->m_Attribute & 0x20)) keep = false;
-        if (keep && (aflags & 0x2000000) && (unit->m_UnitFlags & 0x20)) keep = false;
-        if (keep && (aflags & 0x4000000) && (parts->m_Attribute & 0x2000000)) keep = false;
-        if (!keep) {
+        if (((aflags & 0x1) && ((parts->m_Attribute & 0x80000) ||
+                                ::ui::hud::GetMonosiriData(unit->m_FixData->m_BasicParam) == nullptr ||
+                                ::ui::hud::GetMonosiriData(unit->m_FixData->m_BasicParam)->tattle == nullptr)) ||
+            ((work->m_AttackFlags & 0x2) && (unit->m_Attribute & unit::UNITATTR_Fly)) ||
+            ((work->m_AttackFlags & 0x4) && (unit->m_Attribute & unit::UNITATTR_Ceil)) ||
+            ((work->m_AttackFlags & 0x8) && (unit->m_Attribute & unit::UNITATTR_Fly)) ||
+            ((work->m_AttackFlags & 0x10) && !(unit->m_Attribute & (unit::UNITATTR_Ceil | unit::UNITATTR_Fly)) &&
+             !(parts->m_Attribute & 0x400000)) ||
+            ((work->m_AttackFlags & 0x1000) && (parts->m_Attribute & 0x100000)) ||
+            ((work->m_AttackFlags & 0x2000) && (parts->m_Attribute & 0x200000) &&
+             (!(work->m_AttackFlags & 0x100000) || work->m_AttackUnitId != unit->m_Id)) ||
+            ((work->m_AttackFlags & 0x1000000) && (unit->m_Attribute & unit::UNITATTR_Corpse)) ||
+            ((work->m_AttackFlags & 0x4000) && (parts->m_Attribute & 0x400000)) ||
+            ((work->m_AttackFlags & 0x8000) && !(parts->m_Attribute & 0x400000)) ||
+            ((work->m_AttackFlags & 0x10000) && (parts->m_Attribute & 0x20)) ||
+            ((work->m_AttackFlags & 0x2000000) && (unit->m_Attribute & unit::UNITATTR_KouraGuard)) ||
+            ((work->m_AttackFlags & 0x4000000) && (parts->m_Attribute & 0x2000000))) {
             RemoveTargetAt(work, count, i);
         }
     }
@@ -1823,26 +1804,33 @@ void SamplingEnemy(WeaponTargetWork* work) {
     for (s32 i = 0; i < count; i++) {
         unit::BTLUNIT* unit = g_BattleWork->m_Units[work->m_Targets[i].m_UnitId];
         unit::UNITPARTS* parts = FindPartsById(unit, work->m_Targets[i].m_PartsId);
-        if (parts->m_Attribute & 0x10000000 || parts == nullptr) {
-            // keep
-        }
+        (void)parts;
         if (!(work->m_AttackFlags & 0x01000000)) {
             continue;
         }
+        // A part is dropped for a nearer one (by the weapon's side) of the same depth class,
+        // unless that one is a confused attacker itself.
         for (s32 j = 0; j < count; j++) {
-            if (j == i || work->m_Targets[j].m_UnitId != work->m_Targets[i].m_UnitId) {
+            if (j == i || work->m_Targets[j].m_InFront != work->m_Targets[i].m_InFront) {
                 continue;
             }
-            if (std::abs(work->m_Targets[i].m_AimPosition[0]) > std::abs(work->m_Targets[j].m_AimPosition[0])) {
-                unit::UNITPARTS* other = FindPartsById(unit, work->m_Targets[j].m_PartsId);
-                if (!(other->m_Attribute & 0x400000)) {
-                    unit::BTLUNIT* atk = g_BattleWork->m_Units[work->m_AttackUnitId];
-                    if (!(*reinterpret_cast<const u8*>(reinterpret_cast<const u8*>(atk) + 0x1094) & 0x10) ||
-                        atk != unit) {
-                        RemoveTargetAt(work, count, i);
-                        break;
-                    }
+            f32 a = work->m_Targets[i].m_AimPosition[0];
+            f32 b = work->m_Targets[j].m_AimPosition[0];
+            if (work->m_Dir < 0) {
+                a = -a;
+                b = -b;
+            }
+            if (a > b) {
+                unit::BTLUNIT* other = g_BattleWork->m_Units[work->m_Targets[j].m_UnitId];
+                if (FindPartsById(other, work->m_Targets[j].m_PartsId)->m_Attribute & 0x400000) {
+                    continue;
                 }
+                unit::BTLUNIT* atk = g_BattleWork->m_Units[work->m_AttackUnitId];
+                if ((atk->m_Token & unit::UNITTOKEN_CONFUSE_ACT) && atk == g_BattleWork->getUnit(work->m_Targets[j].m_UnitId)) {
+                    continue;
+                }
+                RemoveTargetAt(work, count, i);
+                break;
             }
         }
     }
@@ -1851,15 +1839,25 @@ void SamplingEnemy(WeaponTargetWork* work) {
     for (s32 i = 0; i < count; i++) {
         work->m_Order[i] = i;
     }
-    if (count > 1) {
-        bool rev = work->m_Dir < 1;
+    // The order runs by the aim x (and the first-row offset) the way the weapon faces.
+    if (work->m_Dir >= 1) {
         for (s32 i = 0; i < count - 1; i++) {
             for (s32 j = i + 1; j < count; j++) {
                 WeaponTarget& a = work->m_Targets[work->m_Order[i]];
                 WeaponTarget& b = work->m_Targets[work->m_Order[j]];
-                f32 va = a.m_Position[0] + static_cast<f32>(a.m_OffsetX * 10);
-                f32 vb = b.m_Position[0] + static_cast<f32>(b.m_OffsetX * 10);
-                if (rev ? (va < vb) : (va > vb)) {
+                if (a.m_Position[0] + static_cast<f32>(a.m_OffsetX * 10) >
+                    b.m_Position[0] + static_cast<f32>(b.m_OffsetX * 10)) {
+                    std::swap(work->m_Order[i], work->m_Order[j]);
+                }
+            }
+        }
+    } else {
+        for (s32 i = 0; i < count - 1; i++) {
+            for (s32 j = i + 1; j < count; j++) {
+                WeaponTarget& a = work->m_Targets[work->m_Order[i]];
+                WeaponTarget& b = work->m_Targets[work->m_Order[j]];
+                if (a.m_Position[0] + static_cast<f32>(a.m_OffsetX * 10) <=
+                    b.m_Position[0] + static_cast<f32>(b.m_OffsetX * 10)) {
                     std::swap(work->m_Order[i], work->m_Order[j]);
                 }
             }
@@ -2028,7 +2026,12 @@ void ChoiceSamplingEnemy(WeaponTargetWork* work, u32 flags, s32* unitId, s32* pa
                             }
                             weights[index] = ((mario->m_MaxFp - mario->m_Fp) * 0.1f + 1.0f) * weights[index];
                         } else {
-                            const fld::item::ItemData* id2 = fld::data::GetItemData(work->m_Weapon->m_ItemId);
+                            const char* id = work->m_Weapon->m_ItemId;
+                            u32 hash = snd::fnd::CalcCrc32(id, 0);
+                            const fld::item::ItemData* id2 =
+                                (*fld::data::g_ItemFind.Search(fld::data::g_ItemFind.m_Sorted,
+                                                               fld::data::g_ItemFind.m_Count, hash, id, 0))
+                                    ->m_Data;
                             if (id2->hpGain == 0 && fld::data::GetItemData(work->m_Weapon->m_ItemId)->spGain == 0) {
                                 weights[index] = 1;
                             }
@@ -2036,7 +2039,13 @@ void ChoiceSamplingEnemy(WeaponTargetWork* work, u32 flags, s32* unitId, s32* pa
                     } else if (unit->m_Fp < unit->m_MaxFp) {
                         weights[index] = ((unit->m_MaxFp - unit->m_Fp) * 0.1f + 1.0f) * weights[index];
                     } else {
-                        const fld::item::ItemData* id2 = fld::data::GetItemData(work->m_Weapon->m_ItemId);
+                        // The first lookup is main's unchecked one (as GetItemRecoverParam's).
+                        const char* id = work->m_Weapon->m_ItemId;
+                        u32 hash = snd::fnd::CalcCrc32(id, 0);
+                        const fld::item::ItemData* id2 =
+                            (*fld::data::g_ItemFind.Search(fld::data::g_ItemFind.m_Sorted, fld::data::g_ItemFind.m_Count,
+                                                           hash, id, 0))
+                                ->m_Data;
                         if (id2->hpGain == 0 && fld::data::GetItemData(work->m_Weapon->m_ItemId)->spGain == 0) {
                             weights[index] = 1;
                         }

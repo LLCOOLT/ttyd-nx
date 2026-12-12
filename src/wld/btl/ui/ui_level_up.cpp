@@ -34,8 +34,10 @@ namespace ui {
 
 // The constructor is the first function of this unit in main (after UIResultStarPoint::getType); it
 // stores the vtable directly, so it is defined with the key function (~UILevelUp).
+// FAKE: noinline (docs/FAKES.md): main's Manager::createUIs calls it out of line.
 // 0x71007e03c0
-UILevelUp::UILevelUp(Manager* manager) : UIBase(manager), m_Layout(nullptr), m_Trans(nullptr) {
+__attribute__((noinline)) UILevelUp::UILevelUp(Manager* manager)
+    : UIBase(manager), m_Layout(nullptr), m_Trans(nullptr) {
     m_SelectIndex = LEVEL_UP_SELECT_NONE;
     std::strcpy(m_Name, "UILevelUp");
     m_State = LEVEL_UP_STATE_NONE;

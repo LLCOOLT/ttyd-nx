@@ -879,8 +879,8 @@ static void EntryVirtualScene(ChrHandle handle, bool isDisableHit, f32 fixFrontD
         if (isVisibleFldScene) {
             monitor->m_VisibleFldScene = true;
         }
-        monitor->m_Model = model;
         std::string name("");
+        monitor->m_Model = model;
         monitor->m_Name = name;
     }
     as::Context::current()->done();

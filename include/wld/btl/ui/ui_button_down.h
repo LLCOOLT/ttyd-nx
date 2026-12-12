@@ -38,11 +38,11 @@ public:
         return &s_Type;
     }
 
-    UILayer* m_Base;  // 0x1f0: AC_Layout
-    UILayer* m_Plate;  // 0x1f8: AC_Input_Key
-    UIButtonDownKey m_Keys[7];  // 0x200
+    UILayer* m_Base = nullptr;  // 0x1f0: AC_Layout
+    UILayer* m_Plate = nullptr;  // 0x1f8: AC_Input_Key
+    UIButtonDownKey m_Keys[7] = {};  // 0x200
     // BUTTON_DOWN_STATE_*
-    s32 m_State;  // 0x270
+    s32 m_State = 0;  // 0x270
 };
 
 // UIButtonDown::m_State: off, shown, closing.

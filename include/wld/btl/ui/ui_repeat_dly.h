@@ -35,22 +35,23 @@ public:
         return &s_Type;
     }
 
-    UILayer* m_Base;  // 0x1f0: AC_Layout
-    UILayer* m_Escape;  // 0x1f8: AC_Escape
-    UILayer* m_Escape2;  // 0x200: AC_KURS4
-    UILayer* m_Key;  // 0x208: AC_Parts_Key
-    UILayer* m_Mash;  // 0x210: AC_Parts_Mash
-    UILayer* m_Key2;  // 0x218: AC_Parts_Key
-    UILayer* m_Mash2;  // 0x220: AC_Parts_Mash
-    UILayer* m_Check;  // 0x228: AC_Parts_Check
-    u8 pad_230[0x250 - 0x230];
+    UILayer* m_Base = nullptr;  // 0x1f0: AC_Layout
+    UILayer* m_Escape = nullptr;  // 0x1f8: AC_Escape
+    UILayer* m_Escape2 = nullptr;  // 0x200: AC_KURS4
+    UILayer* m_Key = nullptr;  // 0x208: AC_Parts_Key
+    UILayer* m_Mash = nullptr;  // 0x210: AC_Parts_Mash
+    UILayer* m_Key2 = nullptr;  // 0x218: AC_Parts_Key
+    UILayer* m_Mash2 = nullptr;  // 0x220: AC_Parts_Mash
+    UILayer* m_Check = nullptr;  // 0x228: AC_Parts_Check
+    math::Vec3 m_CheckPosition = math::Vec3(0.0f, 0.0f, 0.0f);  // 0x230 (provisional names; set by the constructor)
+    math::Vec3 m_CheckScale = math::Vec3(1.0f, 1.0f, 1.0f);     // 0x240
     // Set at each press and counted down; the button glows while it runs.
-    f32 m_PressTimer;  // 0x250
+    f32 m_PressTimer = 0.0f;  // 0x250
     u8 pad_254[0x258 - 0x254];
     // The sound of the rising gauge.
     snd::Handle m_Sound;  // 0x258
     // REPEAT_DLY_STATE_*
-    s32 m_State;  // 0x268
+    s32 m_State = 0;  // 0x268
 };
 
 // ACWork::m_Params[0] of the two-button game.

@@ -11,15 +11,19 @@ namespace ui {
 
 // One of the display's two plates (AC_Input_Key).
 struct UISukiPlate {
-    UILayer* m_Layer;
-    u8 pad_8[0x30 - 0x8];
+    UILayer* m_Layer = nullptr;
+    // Placement and scale (provisional names; set by the constructor).
+    math::Vec3 m_Position = math::Vec3(0.0f, 0.0f, 0.0f);  // 0x10
+    math::Vec3 m_Scale = math::Vec3(1.0f, 1.0f, 1.0f);     // 0x20
 };
 
 // The button and the check of one of the display's buttons.
 struct UISukiKey {
-    UILayer* m_Button;  // AC_Parts_Key
-    UILayer* m_Check;   // AC_Parts_Check
-    u8 pad_10[0x30 - 0x10];
+    UILayer* m_Button = nullptr;  // AC_Parts_Key
+    UILayer* m_Check = nullptr;   // AC_Parts_Check
+    // Placement and scale (provisional names; set by the constructor).
+    math::Vec3 m_Position = math::Vec3(0.0f, 0.0f, 0.0f);  // 0x10
+    math::Vec3 m_Scale = math::Vec3(1.0f, 1.0f, 1.0f);     // 0x20
 };
 
 const s32 SUKI_PLATE_MAX = 2;
@@ -49,16 +53,16 @@ public:
         return &s_Type;
     }
 
-    UILayer* m_Base;  // 0x1f0: AC_Layout
+    UILayer* m_Base = nullptr;  // 0x1f0: AC_Layout
     u8 pad_1f8[0x200 - 0x1f8];
     UISukiPlate m_Plates[SUKI_PLATE_MAX];  // 0x200
     UISukiKey m_Keys[SUKI_KEY_MAX];  // 0x260
     // The ACWork::m_SukiStep the display last acted on, and the plate in use (its keys are
     // m_Keys[plate * SUKI_PLATE_LOCATOR_COUNT + i]).
-    s32 m_DispStep;  // 0x500
-    s32 m_Plate;     // 0x504
+    s32 m_DispStep = 0;  // 0x500
+    s32 m_Plate = 0;     // 0x504
     // SUKI_STATE_*
-    s32 m_State;  // 0x508
+    s32 m_State = 0;  // 0x508
 };
 
 // UISuki::m_State: off, shown, closing.

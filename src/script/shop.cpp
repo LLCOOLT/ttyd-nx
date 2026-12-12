@@ -1062,6 +1062,29 @@ static inline void CloseCounterEntry(s32 index) {
     }
 }
 
+// FAKE: the handle lookup in a function of its own (inlined, no symbol; docs/FAKES.md): main's
+// default owner handle shares a slot with the other branches' locals (inliner's lifetime markers).
+static wld::fld::item::Item* FindItem(const char* name) {
+    wld::fld::item::ItemHandle handle = wld::fld::item::GetHandle(name, wld::fld::item::ItemHandle());
+    return handle.get();
+}
+
+// FAKE: the handle lookup in a function of its own (inlined, no symbol; docs/FAKES.md): main's
+// default owner handle shares a slot with the other branches' locals (inliner's lifetime markers).
+static wld::fld::item::Item* FindGoods(s32 index) {
+    char name[0x20];
+    std::sprintf(name, "shp%d", index);
+    wld::fld::item::ItemHandle handle = wld::fld::item::GetHandle(name, wld::fld::item::ItemHandle());
+    return handle.get();
+}
+
+// FAKE: the cursor sound in a function of its own (inlined, no symbol; docs/FAKES.md): main's
+// Fade of this call shares its slot with the balloon's vectors, which needs the inliner's
+// lifetime markers around it (a by-value Fade written in ShopMain gets none).
+static void PlayCursorSe() {
+    snd::se::Play("", "SE_SYS_Shop_Info_Cursor", snd::Fade(0.0f), 0.0f, 1.0f, 0, 0x10001, 0);
+}
+
 // The shop's process while its layout is open (the process "ShopMain").
 // 0x710067fb90
 static void ShopMain() {
@@ -1090,7 +1113,7 @@ static void ShopMain() {
     if (!wld::fld::g_Manager->m_PlayerManager->m_Param->canAccess(0)) {
         if (wld::fld::g_Manager->m_PlayerManager->m_Param->m_ShellTime > 0.0f) {
             noAccess = true;
-        } else if (mario->m_StopWait->stopped && !mario->m_StopWait->restarting) {
+        } else if (mario->m_StopWait->isStop()) {
             noAccess = true;
         } else {
             found = -1;
@@ -1098,7 +1121,7 @@ static void ShopMain() {
     }
     s32 nextCursor =
         (g_ShopWork.m_Closing || wld::fld::g_Manager->m_PlayerManager->m_Param->m_Unk13c) ? -1 : found;
-    bool stopped = mario->m_StopWait->stopped && !mario->m_StopWait->restarting;
+    bool stopped = mario->m_StopWait->isStop();
     if (stopped) {
         noAccess = true;
     }
@@ -1147,15 +1170,17 @@ static void ShopMain() {
         if (g_ShopWork.m_Unknown144 != -1 && !stopped && (trig & 0x100u)) {
             mario->m_StopWait->requestStop(mario, "Shop", as::ContextHandle(), true, true, 0, true, true, false, true);
             if (g_ShopWork.m_Unknown144 >= 0) {
-                as::ScriptHandle script = as::g_Manager->findScript(g_ShopWork.m_Mri07 ? "mri_07" : "evt_shop");
-                g_ShopWork.m_SubEvt = as::g_Manager->createNamedContext(
+                as::Manager* manager = as::g_Manager;
+                as::ScriptHandle script = manager->findScript(g_ShopWork.m_Mri07 ? "mri_07" : "evt_shop");
+                g_ShopWork.m_SubEvt = manager->createNamedContext(
                     "shop_buy", script,
                     g_ShopWork.m_Mri07 ? "void mri_07::custom_shop::buy_evt()" : "void shop::buy_evt()", 0, 0x8000,
                     2);
             } else if (g_ShopWork.m_Unknown144 == -2) {
-                as::ScriptHandle script = as::g_Manager->findScript("gor_01");
+                as::Manager* manager = as::g_Manager;
+                as::ScriptHandle script = manager->findScript("gor_01");
                 g_ShopWork.m_SubEvt =
-                    as::g_Manager->createNamedContext("shop_buy", script, "void gor_01::evt_PopSoldout()", 0, 0x8000, 2);
+                    manager->createNamedContext("shop_buy", script, "void gor_01::evt_PopSoldout()", 0, 0x8000, 2);
             }
             g_ShopWork.m_Unknown144 = -1;
             g_ShopWork.m_Flags |= 2u;
@@ -1170,30 +1195,30 @@ static void ShopMain() {
             math::Vec3 pos = math::Vec3Static::Zero();
             char name[0x20];
             std::sprintf(name, "shp%d", cur);
-            wld::fld::item::ItemHandle item = wld::fld::item::GetHandle(name, wld::fld::item::ItemHandle());
-            if (wld::fld::item::Item* p = item.get()) {
+            if (wld::fld::item::Item* p = FindItem(name)) {
                 pos = p->m_Position;
             }
             pos.set_y(pos.get_y() + 3.6f);
-            math::Vec3 zero0 = math::Vec3(0.0f, 0.0f, 0.0f);
-            math::Vec3 zero1 = math::Vec3(0.0f, 0.0f, 0.0f);
-            ui::g_Manager->m_Balloon->open("Balloon_A", "ActionBalloon_buy", &zero0, &zero1);
+            {
+                math::Vec3 zero0 = math::Vec3(0.0f, 0.0f, 0.0f);
+                math::Vec3 zero1 = math::Vec3(0.0f, 0.0f, 0.0f);
+                ui::g_Manager->m_Balloon->open("Balloon_A", "ActionBalloon_buy", &zero0, &zero1);
+            }
             ui::hud::Balloon* balloon = ui::g_Manager->m_Balloon;
             balloon->m_Flag90 = true;
             balloon->m_Pos1 = pos;
-            snd::se::Play("", "SE_SYS_Shop_Info_Cursor", snd::Fade(0.0f), 0.0f, 1.0f, 0, 0x10001, 0);
+            PlayCursorSe();
         } else if (cur == -2) {
             math::Vec3 pos = math::Vec3Static::Zero();
-            char name[0x20];
-            std::sprintf(name, "shp%d", 0);
-            wld::fld::item::ItemHandle item = wld::fld::item::GetHandle(name, wld::fld::item::ItemHandle());
-            if (wld::fld::item::Item* p = item.get()) {
+            if (wld::fld::item::Item* p = FindGoods(0)) {
                 pos = p->m_Position;
             }
             pos.set_y(pos.get_y() + 3.6f);
-            math::Vec3 zero0 = math::Vec3(0.0f, 0.0f, 0.0f);
-            math::Vec3 zero1 = math::Vec3(0.0f, 0.0f, 0.0f);
-            ui::g_Manager->m_Balloon->open("Balloon_A", "ActionBalloon_access", &zero0, &zero1);
+            {
+                math::Vec3 zero0 = math::Vec3(0.0f, 0.0f, 0.0f);
+                math::Vec3 zero1 = math::Vec3(0.0f, 0.0f, 0.0f);
+                ui::g_Manager->m_Balloon->open("Balloon_A", "ActionBalloon_access", &zero0, &zero1);
+            }
             ui::hud::Balloon* balloon = ui::g_Manager->m_Balloon;
             balloon->m_Flag90 = true;
             balloon->m_Pos1 = pos;

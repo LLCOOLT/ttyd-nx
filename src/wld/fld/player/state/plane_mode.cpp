@@ -331,11 +331,14 @@ void PlaneMode::update(Player* player) {
         math::Vec3 pos10 = pos * 10.0f;
         Roll* roll = m_SubWork.get();
         f32 halfFrames = player->m_Owner->m_Clock->m_Frames * 0.5f;
-        CollisionResult result;
-        CollisionSegment segment(pos10 * 0.1f + math::Vec3(0.0f, 0.1f, 0.0f),
-                                 pos10 * 0.1f + math::Vec3(0.0f, -8.0f, 0.0f));
-        bool ground = g_CollisionScene->checkSegment(&result, segment, nullptr, PLANE_GROUND_COLLISION_MASK) &&
-                      result.m_Hit.m_Attribute == 0x2000000000000000ull;
+        bool ground;
+        {
+            CollisionResult result;
+            CollisionSegment segment(pos10 * 0.1f + math::Vec3(0.0f, 0.1f, 0.0f),
+                                     pos10 * 0.1f + math::Vec3(0.0f, -8.0f, 0.0f));
+            ground = g_CollisionScene->checkSegment(&result, segment, nullptr, PLANE_GROUND_COLLISION_MASK) &&
+                     result.m_Hit.m_Attribute == 0x2000000000000000ull;
+        }
         f32 stepFrames = halfFrames + halfFrames;
         math::Vec3 stepVec(0.0f, 0.0f, 0.0f);
         f32 centerRotZ = 0.0f;
@@ -726,7 +729,7 @@ void PlaneMode::update(Player* player) {
             player->playSE("SE_MAR_PaperPlane_HitGround", 1.0f, 0.0f);
         }
         m_Step = 9;
-        return;
+        // fallthrough: the wait starts this frame
     case 9: {
         f32 halfFrames = player->m_Owner->m_Clock->m_Frames * 0.5f;
         m_StepTime += halfFrames + halfFrames;
@@ -791,13 +794,12 @@ void PlaneMode::update(Player* player) {
                 player->m_StateManager->change(STATE_JUMP);
                 return;
             }
-            // fallthrough
-        case 5:
             player->m_StateManager->change(STATE_FALL, false);
             if (!s_Params.m_SkipCancelAnime) {
                 player->changeAnime("紙解除", 0.0f, 0, false, false);
             }
             return;
+        case 5:
         case 1:
             player->m_StateManager->change(STATE_FALL);
             return;

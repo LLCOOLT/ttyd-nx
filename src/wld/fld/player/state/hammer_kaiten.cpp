@@ -100,7 +100,7 @@ void HammerKaiten::update(Player* player) {
         }
     }
     if (m_Step == 1) {
-        if (player->isAnimeEnd(0)) {
+        if (player->getAnimeFrame(0) >= player->getAnimeEndFrame(0)) {
             player->changeAnime(s_KaitenLv1Anime[GetHammerLevel()].name, 0.0f, 0, false, false);
         }
         if (charge >= m_MaxSpin * 0.5f) {
@@ -114,7 +114,7 @@ void HammerKaiten::update(Player* player) {
         }
     }
     if (m_Step == 2) {
-        if (player->isAnimeEnd(0)) {
+        if (player->getAnimeFrame(0) >= player->getAnimeEndFrame(0)) {
             player->changeAnime(s_KaitenLv2Anime[GetHammerLevel()].name, 0.0f, 0, false, false);
         }
         if (charge >= m_MaxSpin) {
@@ -130,7 +130,7 @@ void HammerKaiten::update(Player* player) {
     if (m_Step != 3) {
         return;
     }
-    if (player->isAnimeEnd(0)) {
+    if (player->getAnimeFrame(0) >= player->getAnimeEndFrame(0)) {
         player->changeAnime(s_KaitenLv3Anime[GetHammerLevel()].name, 0.0f, 0, false, false);
     }
     if (held) {

@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 
 #include "as/context.h"
 #include "as/register.h"
@@ -213,11 +214,17 @@ void jin_00::initTeresa() {
         seq.m_Rate = 0.0f;
         seq.m_Speed = 0.0f;
         seq.m_From = math::Vec3Static::Zero();
-        seq.m_To = math::Vec3Static::Zero();
-        seq.m_Time = 0.0f;
-        seq.m_Alpha = 0.0f;
+        // FAKE: statement order (docs/FAKES.md): main writes m_To's x and y lanes, zeroes m_Time, m_Alpha
+        // (one 8-byte store) and m_Seq, reads g_Seqs again, and only then writes m_To's z lane.
+        const math::Vec3& zero = math::Vec3Static::Zero();
+        seq.m_To.set_x(zero.get_x());
+        seq.m_To.set_y(zero.get_y());
+        f32 z = zero.get_z();
+        std::memset(&seq.m_Time, 0, sizeof(seq.m_Time) + sizeof(seq.m_Alpha));
         seq.m_Seq = 0;
-        g_Seqs[i].m_Angle = 0.0f;
+        Seq& again = g_Seqs[i];
+        seq.m_To.set_z(z);
+        again.m_Angle = 0.0f;
         f32 time = math::intplGetValue(1, 0.0f, 250.0f, static_cast<f32>(i), 200.0f);
         Seq& boo = g_Seqs[i];
         boo.m_Time = time;

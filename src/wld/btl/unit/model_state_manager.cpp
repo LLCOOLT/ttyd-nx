@@ -136,8 +136,9 @@ const fld::data::ModelData* FindModelBattle(const char* id) {
     if (file == nullptr) {
         return nullptr;
     }
-    auto it = file->m_Lookup.find(std::string_view(id));
-    if (it != file->m_Lookup.end() && it->second != nullptr) {
+    const std::unordered_map<std::string_view, void*>& lookup = file->m_Lookup;
+    auto it = lookup.find(std::string_view(id));
+    if (it != lookup.end() && it->second != nullptr) {
         return static_cast<const fld::data::ModelData*>(it->second);
     }
     const fld::data::ModelData* record =
@@ -165,14 +166,14 @@ static inline void InvalidateHandle(util::HandleBase& handle) {
 void DispEntAnime(BTLUNIT* unit) {
     for (UNITPARTS* p = unit->m_Parts; p != nullptr; p = p->m_Next) {
         if (p->m_PoseTable == nullptr || p->m_Data->m_ModelName == nullptr) {
-            p->m_Model.set(nullptr);
+            p->m_Model.assign(nullptr);
             continue;
         }
         const char* model = p->m_Data->m_ModelName;
         strcpy(p->m_PoseName, SearchPoseTable(p->m_PoseTable, POSETYPE_NORMAL));
         if (Model* old = p->m_Model.get()) {
             old->attach();  // slot 2: hands the old model back to its owner
-            p->m_Model.set(nullptr);
+            p->m_Model.assign(nullptr);
         }
         if (FindModelBattle(model) == nullptr) {
             continue;
@@ -816,7 +817,7 @@ void BTLUNIT::disp() {
         if (item::Item* icon = m_StolenItemIcon.get()) {
             icon->attach();
         }
-        m_StolenItemIcon.set(nullptr);
+        m_StolenItemIcon.assign(nullptr);
     }
 
     if (m_PossessionItem != "ITEM_NULL") {
@@ -840,7 +841,7 @@ void BTLUNIT::disp() {
         if (item::Item* icon = m_PossessionItemIcon.get()) {
             icon->attach();
         }
-        m_PossessionItemIcon.set(nullptr);
+        m_PossessionItemIcon.assign(nullptr);
     }
 }
 

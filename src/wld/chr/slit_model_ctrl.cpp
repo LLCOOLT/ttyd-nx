@@ -27,7 +27,7 @@ const SlitModelCtrl::ModeParam SlitModelCtrl::s_ModeParams[] = {
     // FIXME: the item arrays at 0x7100f044a0, 0x7100f04500, 0x7100f04510 and 0x7100f04520 are
     // not traced.
     {nullptr, 0, "静止", 5.0f, 5.8f},
-    {nullptr, 0, "ジャバラジャンプ構え", 4.25f, 4.25f},
+    {nullptr, 0, "ジャバラジャンプ構え", 4.25f, 4.25f, true},
     {nullptr, 0, "停止", 5.0f, 5.382f},
     {nullptr, 0, "停止", 5.0f, 5.382f},
 };
@@ -37,22 +37,37 @@ SlitModelCtrl::SlitModelCtrl()
     : m_Loads(nullptr), m_Loads2(nullptr), m_Loads3(nullptr), m_Mode(MODE_SLIT), m_NoBackModel(false),
       m_DotMode(false), m_AnimeChannels(1), m_Loads4(nullptr), m_ReflectionAlbedo(nullptr) {
     // The models are made on the scene that combines their albedo; without it they have none.
+    // Written out per model: main stores the first model's scene before its scene test.
     gfx::CombineAlbedoScene* scene =
         gfx::g_Manager->m_Renderer->find<gfx::CombineAlbedoScene>("combineAlbedoScene");
-    Model* models[4] = {&m_Loads, &m_Loads2, &m_Loads3, &m_Loads4};
-    for (Model* model : models) {
-        model->m_Scene = scene;
-        if (scene != nullptr) {
-            base::Model* created = new base::Model(scene);
-            scene->addUpdateObj(created);
-            model->m_Model = gfx::Handle<base::Model>(created);
-        }
+    m_Loads.m_Scene = scene;
+    if (scene != nullptr) {
+        base::Model* created = new base::Model(scene);
+        scene->addUpdateObj(created);
+        m_Loads.m_Model = gfx::Handle<base::Model>(created);
+    }
+    m_Loads2.m_Scene = scene;
+    if (scene != nullptr) {
+        base::Model* created = new base::Model(scene);
+        scene->addUpdateObj(created);
+        m_Loads2.m_Model = gfx::Handle<base::Model>(created);
+    }
+    m_Loads3.m_Scene = scene;
+    if (scene != nullptr) {
+        base::Model* created = new base::Model(scene);
+        scene->addUpdateObj(created);
+        m_Loads3.m_Model = gfx::Handle<base::Model>(created);
+    }
+    m_Loads4.m_Scene = scene;
+    if (scene != nullptr) {
+        base::Model* created = new base::Model(scene);
+        scene->addUpdateObj(created);
+        m_Loads4.m_Model = gfx::Handle<base::Model>(created);
     }
 }
 
 // 0x7100a85580
 void SlitModelCtrl::initialize(const fld::data::ModelData* set, const char* name) {
-    static const char* const s_Suffixes[3] = {"_slit_front", "_slit_back", "_slit_dot"};
     m_NoBackModel = false;
     m_DotMode = false;
     for (s32 i = 0; i < 3; i++) {
@@ -63,7 +78,7 @@ void SlitModelCtrl::initialize(const fld::data::ModelData* set, const char* name
             const fld::data::ModelFile& file = set->m_Files[f];
             if (i == 2) {
                 size_t length = strlen(file.m_Name);
-                found = length > 3 && strcmp(file.m_Name + length - 4, "_Dot") == 0;
+                found = length > 3 && memcmp(file.m_Name + length - 4, "_Dot", 4) == 0;
             } else {
                 found = file.m_SlitPart == i + 1;
             }
@@ -108,8 +123,16 @@ void SlitModelCtrl::initialize(const fld::data::ModelData* set, const char* name
         if (obj == nullptr) {
             continue;
         }
-        std::string albedoName = std::string(name) + s_Suffixes[i];
-        nn::util::Strlcpy(obj->m_Name, albedoName.c_str(), static_cast<int>(sizeof(obj->m_Name)));
+        const char* suffix = i == 0 ? "_slit_front" : i == 1 ? "_slit_back" : "_slit_dot";
+        std::string albedoName(name);
+        albedoName += suffix;
+        // The render object's name: the albedo name, "-" and its file's, "<noname>" for none.
+        {
+            std::string fullName = albedoName + "-" + obj->m_G3dFile->GetName();
+            const char* objName = fullName.c_str();
+            nn::util::Strlcpy(obj->m_Name, objName != nullptr ? objName : "<noname>",
+                              static_cast<int>(sizeof(obj->m_Name)));
+        }
         gfx::CombineAlbedoComponent* component = new gfx::CombineAlbedoComponent();
         obj->m_Components[gfx::CombineAlbedoComponent::KIND] = component;
         gfx::CombineAlbedoCore::InitArg arg = {};
@@ -135,8 +158,11 @@ void SlitModelCtrl::initialize(const fld::data::ModelData* set, const char* name
             continue;
         }
         gfx::models::DefaultObj* obj = unit->obj;
-        std::string albedoName = std::string(name) + "_reflection_" + obj->m_G3dFile->GetName();
-        nn::util::Strlcpy(obj->m_Name, albedoName.c_str(), static_cast<int>(sizeof(obj->m_Name)));
+        std::string albedoName(name);
+        albedoName += "_reflection_";
+        albedoName += obj->m_G3dFile->GetName();
+        const char* objName = albedoName.c_str();
+        nn::util::Strlcpy(obj->m_Name, objName != nullptr ? objName : "<noname>", static_cast<int>(sizeof(obj->m_Name)));
         gfx::CombineAlbedoComponent* component = new gfx::CombineAlbedoComponent();
         obj->m_Components[gfx::CombineAlbedoComponent::KIND] = component;
         gfx::CombineAlbedoCore::InitArg arg = {};
@@ -506,13 +532,24 @@ static const ReflectionEntry s_ReflectionTable[] = {
 };
 
 void CopyLocatorRot(gfx::models::DefaultObj* dst, gfx::models::DefaultObj* src, const char* name) {
-    gfx::lct::Locator* srcLct = src->m_Locators->find(name);
+    s32 srcIndex = src->m_Locators->findBoneIndex(name);
+    if (srcIndex == -1) {
+        return;
+    }
+    gfx::lct::Locator* srcLct = src->m_Locators->findLocator(srcIndex);
     if (srcLct == nullptr) {
         return;
     }
-    gfx::lct::Locator* dstLct = dst->m_Locators->find(name);
-    if (dstLct == nullptr) {
+    s32 dstIndex = dst->m_Locators->findBoneIndex(name);
+    if (dstIndex == -1) {
         return;
+    }
+    gfx::lct::Locator* dstLct = dst->m_Locators->findLocator(dstIndex);
+    if (dstLct == nullptr) {
+        dstLct = dst->m_Locators->find(dstIndex);
+        if (dstLct == nullptr) {
+            return;
+        }
     }
     dstLct->m_IsEnabled = true;
     dstLct->m_Rotate->set(*reinterpret_cast<const nn::util::Vector3fType*>(&srcLct->m_Rotate->m_Vec));
@@ -557,22 +594,34 @@ void SlitModelCtrl::update(const ModelCtrl& owner, bool slitMode) {
         std::string_view modelName = srcData->m_Files[loads.m_Model->m_CurrentObj].m_Name;
         const ModelCtrl::AnimeEntry* entry =
             const_cast<Model&>(loads).findAnime(loads.m_MotionName, loads.m_ModelStyle, animeName, true);
-        std::string_view foundName = entry != nullptr ? std::string_view(entry->name) : std::string_view(animeName);
+        std::string_view foundName =
+            entry != nullptr && !entry->name.empty() ? entry->name.c_str() : animeName.c_str();
 
         const ReflectionAnim* match = nullptr;
         for (const ReflectionEntry& re : s_ReflectionTable) {
-            if (re.model == modelName) {
-                for (size_t j = 0; j < re.count; ++j) {
-                    if (re.anims[j].anime == foundName) {
-                        match = &re.anims[j];
-                        break;
-                    }
+            if (re.model != modelName) {
+                continue;
+            }
+            for (size_t j = 0; j < re.count; ++j) {
+                if (re.anims[j].anime == foundName) {
+                    match = &re.anims[j];
+                    goto found;
                 }
-                break;
             }
         }
+    found:
+        // Holds the reflection's animation still at the model's frame.
+        auto followFrame = [&]() {
+            gfx::ModelAnim* dstAnim = m_Loads4.m_Model->getObj()->m_AnimSet->m_Anims[i].get();
+            if (dstAnim != nullptr) {
+                dstAnim->m_Speed = 0.0f;
+            }
+            gfx::ModelAnim* srcAnim = loads.m_Model->getObj()->m_AnimSet->m_Anims[i].get();
+            f32 frame = (srcAnim != nullptr && srcAnim->m_FrameCtrl != nullptr) ? srcAnim->m_FrameCtrl->m_Frame : 0.0f;
+            m_Loads4.m_Model->setAnimeFrame(frame, i);
+        };
+        s32 targetObj = -1;
         if (match != nullptr) {
-            s32 targetObj = -1;
             const fld::data::ModelData* reflData =
                 reinterpret_cast<const fld::data::ModelData*>(m_Loads4.m_MotionSource);
             for (u32 j = 0; j < reflData->m_FileCount; ++j) {
@@ -581,36 +630,19 @@ void SlitModelCtrl::update(const ModelCtrl& owner, bool slitMode) {
                     break;
                 }
             }
-            if (targetObj >= 0) {
-                m_Loads4.changeObjAnime(match->model, match->target, i);
-                gfx::ModelAnim* dstAnim = m_Loads4.m_Model->getObj()->m_AnimSet->m_Anims[i].get();
-                if (dstAnim != nullptr) {
-                    dstAnim->m_Speed = 0.0f;
-                }
-                gfx::ModelAnim* srcAnim = loads.m_Model->getObj()->m_AnimSet->m_Anims[i].get();
-                f32 frame = (srcAnim != nullptr && srcAnim->m_FrameCtrl != nullptr) ? srcAnim->m_FrameCtrl->m_Frame : 0.0f;
-                m_Loads4.m_Model->setAnimeFrame(frame, i);
-                continue;
-            }
         }
-
-        if (m_Loads4.hasAnime(animeName.c_str(), m_Loads4.m_ModelStyle, true)) {
+        if (targetObj >= 0) {
+            m_Loads4.changeObjAnime(match->model, match->target, i);
+            followFrame();
+        } else if (m_Loads4.hasAnime(animeName.c_str(), m_Loads4.m_ModelStyle, true)) {
             m_Loads4.changeAnime(animeName.c_str(), i, false, 0);
             if (i == 0 && m_Loads4.m_ModelStyle != style) {
                 noAnim = true;
             }
-            gfx::ModelAnim* dstAnim = m_Loads4.m_Model->getObj()->m_AnimSet->m_Anims[i].get();
-            if (dstAnim != nullptr) {
-                dstAnim->m_Speed = 0.0f;
-            }
-            gfx::ModelAnim* srcAnim = loads.m_Model->getObj()->m_AnimSet->m_Anims[i].get();
-            f32 frame = (srcAnim != nullptr && srcAnim->m_FrameCtrl != nullptr) ? srcAnim->m_FrameCtrl->m_Frame : 0.0f;
-            m_Loads4.m_Model->setAnimeFrame(frame, i);
-        } else {
-            if (i == 0) {
-                noAnim = true;
-            }
+        } else if (i == 0) {
+            noAnim = true;
         }
+        followFrame();
     }
 
     if (noAnim) {
@@ -629,10 +661,10 @@ void SlitModelCtrl::update(const ModelCtrl& owner, bool slitMode) {
 
     base::ModelUnit* dstUnit = m_Loads4.m_Model->m_Objs[m_Loads4.m_Model->m_CurrentObj];
     base::ModelUnit* srcUnit = loads.m_Model->m_Objs[loads.m_Model->m_CurrentObj];
-    gfx::models::PeraChara* dstPera = typeid(*dstUnit->obj) == typeid(gfx::models::PeraChara)
+    gfx::models::PeraChara* dstPera = *reinterpret_cast<const std::type_info*>(dstUnit->m_TypeInfo) == typeid(gfx::models::PeraChara)
                                           ? static_cast<gfx::models::PeraChara*>(dstUnit->obj)
                                           : nullptr;
-    gfx::models::PeraChara* srcPera = typeid(*srcUnit->obj) == typeid(gfx::models::PeraChara)
+    gfx::models::PeraChara* srcPera = *reinterpret_cast<const std::type_info*>(srcUnit->m_TypeInfo) == typeid(gfx::models::PeraChara)
                                           ? static_cast<gfx::models::PeraChara*>(srcUnit->obj)
                                           : nullptr;
     if (dstPera != nullptr && srcPera != nullptr) {
@@ -643,10 +675,10 @@ void SlitModelCtrl::update(const ModelCtrl& owner, bool slitMode) {
         dstPera->m_WhiteBackValue = srcPera->m_WhiteBackValue;
     }
 
-    if (s_ModeParams[m_Mode].pad_28[0] != 0) {
+    if (s_ModeParams[m_Mode].backAlbedo) {
         if (gfx::UseCombineAlbedoComponent* comp =
                 gfx::FindComponent<gfx::UseCombineAlbedoComponent>(m_Loads4.m_Model->getObj())) {
-            comp->replaceName("_front", "_back");
+            comp->replaceName(std::string("_front"), std::string("_back"));
         }
     }
 }

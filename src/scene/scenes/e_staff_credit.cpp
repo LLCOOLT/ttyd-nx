@@ -1,5 +1,6 @@
 #include "scene/scenes/e_staff_credit.h"
 
+#include <algorithm>
 #include <cstring>
 
 #include "as/context.h"
@@ -170,8 +171,10 @@ bool E_StaffCredit::exec() {
                 return true;
             }
         }
-        for (const gfx::TextureLibrary::Entry& entry : gfx::g_Manager->m_TextureLibrary->m_DisposEntries) {
-            if (!entry.m_IsLoaded) {
+        {
+            const std::vector<gfx::TextureLibrary::Entry>& list = gfx::g_Manager->m_TextureLibrary->m_DisposEntries;
+            if (!std::all_of(list.begin(), list.end(),
+                             [](const gfx::TextureLibrary::Entry& e) { return e.m_IsLoaded; })) {
                 return true;
             }
         }

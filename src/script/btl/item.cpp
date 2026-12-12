@@ -557,12 +557,13 @@ static void DivePosition(const ItemHandle& handle, f32 ex, f32 ey, f32 ez, f32 c
     if (step > 0.0f) {
         f32 height = static_cast<f32>(mode);
         do {
-            s32 elapsed = static_cast<s32>(item->m_MoveElapsed);
-            s32 frames = static_cast<s32>(item->m_MoveFrame);
             const math::Vec3& start = item->m_MoveStartPosition;
-            item->m_MovePosition.set_x(IntplSub(intpl, start.get_x(), item->m_MoveTargetPosition.get_x(), elapsed, frames));
-            item->m_MovePosition.set_y(IntplSub(intpl, start.get_y(), item->m_MoveTargetPosition.get_y(), elapsed, frames));
-            item->m_MovePosition.set_z(IntplSub(intpl, start.get_z(), item->m_MoveTargetPosition.get_z(), elapsed, frames));
+            item->m_MovePosition.set_x(IntplSub(intpl, start.get_x(), item->m_MoveTargetPosition.get_x(), static_cast<s32>(item->m_MoveElapsed),
+                                                  static_cast<s32>(item->m_MoveFrame)));
+            item->m_MovePosition.set_y(IntplSub(intpl, start.get_y(), item->m_MoveTargetPosition.get_y(), static_cast<s32>(item->m_MoveElapsed),
+                                                  static_cast<s32>(item->m_MoveFrame)));
+            item->m_MovePosition.set_z(IntplSub(intpl, start.get_z(), item->m_MoveTargetPosition.get_z(), static_cast<s32>(item->m_MoveElapsed),
+                                                  static_cast<s32>(item->m_MoveFrame)));
             math::Vec3 cur = item->m_MovePosition;
             if (type >= DIVE_TYPE_FLOOR) {
                 f32 floor = GetFloorY(cur.get_z());
@@ -583,16 +584,15 @@ static void DivePosition(const ItemHandle& handle, f32 ex, f32 ey, f32 ez, f32 c
             f32 ry = target.get_y() - cur.get_y();
             f32 rz = target.get_z() - cur.get_z();
             f32 rest = std::sqrt(rz * rz + rx * rx + ry * ry);
-            f32 x = item->m_MovePosition.get_x();
-            f32 y = item->m_MovePosition.get_y();
             if (linetype != 0) {
                 // Across the line from the start to the end, seen on the XY plane.
-                f32 wave = nn::util::SinEst(DivePhase(item, rest));
                 f32 lx = target.get_x() - start.get_x();
                 f32 ly = target.get_y() - start.get_y();
+                bool back = lx <= 0.0f && (lx < 0.0f || ly < 0.0f);
+                f32 wave = nn::util::SinEst(DivePhase(item, rest));
                 f32 angle = wld::Atan2(std::fabs(ly) < 0.0001 ? 0.0001f : ly,
                                        std::fabs(lx) < 0.0001 ? 0.0001f : lx) * 360.0f / 6.2831855f;
-                if (lx <= 0.0f && (lx < 0.0f || ly < 0.0f)) {
+                if (back) {
                     angle += 180.0f;
                 }
                 f32 sin = nn::util::SinEst(nn::util::DegreeToRadian(angle));
@@ -600,6 +600,8 @@ static void DivePosition(const ItemHandle& handle, f32 ex, f32 ey, f32 ez, f32 c
                 f32 offsetX = mode != 0 ? wave * cos * height : 0.0f;
                 f32 offsetY = mode != 0 ? wave * sin * height : 0.0f;
                 step -= t;
+                f32 x = item->m_MovePosition.get_x();
+                f32 y = item->m_MovePosition.get_y();
                 item->m_Position = math::Vec3(x + offsetX, y + offsetY, item->m_MovePosition.get_z());
             } else {
                 f32 wave = nn::util::SinEst(DivePhase(item, rest));
@@ -611,6 +613,8 @@ static void DivePosition(const ItemHandle& handle, f32 ex, f32 ey, f32 ez, f32 c
                     offsetY = offsetY * height;
                 }
                 step -= t;
+                f32 x = item->m_MovePosition.get_x();
+                f32 y = item->m_MovePosition.get_y();
                 item->m_Position = math::Vec3(x, y + offsetY, item->m_MovePosition.get_z());
             }
         } while (step > 0.0f);

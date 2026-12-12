@@ -37,18 +37,18 @@ public:
         return &s_Type;
     }
 
-    UILayer* m_Base;  // 0x1f0: AC_Layout
-    UILayer* m_Plate;  // 0x1f8: AC_Gauge_Longpush
-    UILayer* m_Plate2;  // 0x200: AC_TYUR2
-    UILayer* m_Button;  // 0x208: AC_Parts_Key
-    UILayer* m_Button2;  // 0x210: AC_Parts_Key
-    UILayer* m_Check;  // 0x218: AC_Parts_Check
+    UILayer* m_Base = nullptr;  // 0x1f0: AC_Layout
+    UILayer* m_Plate = nullptr;  // 0x1f8: AC_Gauge_Longpush
+    UILayer* m_Plate2 = nullptr;  // 0x200: AC_TYUR2
+    UILayer* m_Button = nullptr;  // 0x208: AC_Parts_Key
+    UILayer* m_Button2 = nullptr;  // 0x210: AC_Parts_Key
+    UILayer* m_Check = nullptr;  // 0x218: AC_Parts_Check
     // The sound of the rising gauge.
     snd::Handle m_Sound;  // 0x220
     // Counts down from the start of the hold; the button is drawn pressed once it has run out.
-    f32 m_PressDelay;  // 0x230
+    f32 m_PressDelay = 0.0f;  // 0x230
     // POWER_GAUGE_STATE_*
-    s32 m_State;  // 0x234
+    s32 m_State = 0;  // 0x234
 };
 
 // UIPowerGauge::m_State: off, shown, shown without the gauge's sound, closing.

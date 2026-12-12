@@ -208,77 +208,77 @@ static as::ScriptHandle CurrentScript() {
 static void SwitchAction(NpcHandle handle, const as::string& func_name) {
     as::Context::current()->done();
     Npc* npc = handle.get();
-    npc->m_Actions[ActionType_Reaction].set("npc_action", func_name.c_str(), CurrentScript(), true, false,
+    npc->m_ActionWork.m_Actions[ActionType_Reaction].set("npc_action", func_name.c_str(), CurrentScript(), true, false,
                                             nullptr);
 }
 
 static void SwitchFind(NpcHandle handle, const as::string& func_name) {
     as::Context::current()->done();
     Npc* npc = handle.get();
-    npc->m_Actions[ActionType_Find].set("npc_find", func_name.c_str(),
+    npc->m_ActionWork.m_Actions[ActionType_Find].set("npc_find", func_name.c_str(),
                                               CurrentScript(), true, false, nullptr);
 }
 
 static void SwitchLost(NpcHandle handle, const as::string& func_name) {
     as::Context::current()->done();
     Npc* npc = handle.get();
-    npc->m_Actions[ActionType_Lost].set("npc_lost", func_name.c_str(),
+    npc->m_ActionWork.m_Actions[ActionType_Lost].set("npc_lost", func_name.c_str(),
                                               CurrentScript(), true, false, nullptr);
 }
 
 static void SwitchReturn(NpcHandle handle, const as::string& func_name) {
     as::Context::current()->done();
     Npc* npc = handle.get();
-    npc->m_Actions[ActionType_Return].set("npc_return", func_name.c_str(),
+    npc->m_ActionWork.m_Actions[ActionType_Return].set("npc_return", func_name.c_str(),
                                               CurrentScript(), true, false, nullptr);
 }
 
 static void SwitchEscaped(NpcHandle handle, const as::string& func_name) {
     as::Context::current()->done();
     Npc* npc = handle.get();
-    npc->m_Actions[ActionType_Escaped].set("npc_escaped", func_name.c_str(),
+    npc->m_ActionWork.m_Actions[ActionType_Escaped].set("npc_escaped", func_name.c_str(),
                                               CurrentScript(), true, false, nullptr);
 }
 
 static void SwitchEncount(NpcHandle handle, const as::string& func_name) {
     as::Context::current()->done();
     Npc* npc = handle.get();
-    npc->m_Actions[ActionType_Encount].set("npc_encount", func_name.c_str(),
+    npc->m_ActionWork.m_Actions[ActionType_Encount].set("npc_encount", func_name.c_str(),
                                               CurrentScript(), true, false, nullptr);
 }
 
 static void SwitchExit(NpcHandle handle, const as::string& func_name) {
     as::Context::current()->done();
     Npc* npc = handle.get();
-    npc->m_Actions[ActionType_Exit].set("npc_exit", func_name.c_str(),
+    npc->m_ActionWork.m_Actions[ActionType_Exit].set("npc_exit", func_name.c_str(),
                                               CurrentScript(), true, false, nullptr);
 }
 
 static void SwitchExitByStar(NpcHandle handle, const as::string& func_name) {
     as::Context::current()->done();
     Npc* npc = handle.get();
-    npc->m_Actions[ActionType_ExitByStar].set("npc_exit_star", func_name.c_str(),
+    npc->m_ActionWork.m_Actions[ActionType_ExitByStar].set("npc_exit_star", func_name.c_str(),
                                               CurrentScript(), true, false, nullptr);
 }
 
 static void SwitchExitByFirstAttack(NpcHandle handle, const as::string& func_name) {
     as::Context::current()->done();
     Npc* npc = handle.get();
-    npc->m_Actions[ActionType_ExitByFirstAttack].set("npc_exit_first_attack", func_name.c_str(),
+    npc->m_ActionWork.m_Actions[ActionType_ExitByFirstAttack].set("npc_exit_first_attack", func_name.c_str(),
                                               CurrentScript(), true, false, nullptr);
 }
 
 static void SwitchExitByDashAttack(NpcHandle handle, const as::string& func_name) {
     as::Context::current()->done();
     Npc* npc = handle.get();
-    npc->m_Actions[ActionType_ExitByDashAttack].set("npc_exit_dash_attack", func_name.c_str(),
+    npc->m_ActionWork.m_Actions[ActionType_ExitByDashAttack].set("npc_exit_dash_attack", func_name.c_str(),
                                               CurrentScript(), true, false, nullptr);
 }
 
 static void SwitchExitByGimmick(NpcHandle handle, const as::string& func_name) {
     as::Context::current()->done();
     Npc* npc = handle.get();
-    npc->m_Actions[ActionType_ExitByGimmick].set("npc_exit_gimmick", func_name.c_str(),
+    npc->m_ActionWork.m_Actions[ActionType_ExitByGimmick].set("npc_exit_gimmick", func_name.c_str(),
                                               CurrentScript(), true, false, nullptr);
 }
 
@@ -781,7 +781,7 @@ static as::string GetFieldExitItemSet(NpcHandle handle) {
 
 static bool IsAdditionalEntry(NpcHandle handle) {
     as::Context::current()->done();
-    return handle->m_AdditionalEntry;
+    return handle->m_ActionWork.m_AdditionalEntry;
 }
 
 static void ExitChild(NpcHandle handle) {
@@ -1113,14 +1113,14 @@ static void RunMain(NpcHandle handle) {
     handle.get()->changeState(wld::fld::npc::NPC_STATE_NORMAL, false);
     Npc* npc = handle.operator->();
     if (npc->m_StateReady) {
-        npc->m_ActionType = wld::fld::npc::ACTION_TYPE_MAIN;
+        npc->m_ActionWork.m_ActionType = wld::fld::npc::ACTION_TYPE_MAIN;
         npc->m_ActionScripts.run(wld::fld::npc::ACTION_TYPE_MAIN, npc->m_ActionStopMode);
     }
 }
 
 // Points the main action at the function `func_name` of the running script.
 static inline void SetMainFunc(Npc* npc, const as::string& func_name) {
-    wld::chr::ScriptFunc& main = npc->m_Actions[wld::fld::npc::ACTION_TYPE_MAIN];
+    wld::chr::ScriptFunc& main = npc->m_ActionWork.m_Actions[wld::fld::npc::ACTION_TYPE_MAIN];
     const char* name = func_name.c_str();
     as::ScriptHandle script = CurrentScript();
     main.m_FuncName = name;
@@ -1135,7 +1135,7 @@ static void SwitchMain(NpcHandle handle, const as::string& func_name) {
     Npc* npc = handle.get();
     SetMainFunc(npc, func_name);
     if (npc->m_StateReady) {
-        npc->m_ActionType = wld::fld::npc::ACTION_TYPE_MAIN;
+        npc->m_ActionWork.m_ActionType = wld::fld::npc::ACTION_TYPE_MAIN;
         npc->m_ActionScripts.run(wld::fld::npc::ACTION_TYPE_MAIN, npc->m_ActionStopMode);
     }
 }

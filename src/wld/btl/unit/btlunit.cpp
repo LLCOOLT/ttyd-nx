@@ -160,8 +160,8 @@ inline void BTLUNIT::clear() {
         m_UnitWork[i] = UnitWork(0);
         m_UnitWorkVec3[i] = math::Vec3();
         m_UnitWorkVoiceHandle[i].Invalidate();
-        m_UnitWorkItemHandle[i].set(nullptr);
-        m_UnitWorkEffectHandle[i].set(nullptr);
+        m_UnitWorkItemHandle[i].assign(nullptr);
+        m_UnitWorkEffectHandle[i].assign(nullptr);
         m_UnitWorkEftHandle[i].m_Effect = nullptr;
     }
 
@@ -185,7 +185,7 @@ inline void BTLUNIT::clear() {
     m_AnimeAutoBlendPoseName[0] = '\0';
 
     m_DamageUnitId = -1;
-    m_ScriptRes.set(nullptr);
+    m_ScriptRes.assign(nullptr);
     InvalidateContext(m_InitEventContext);
     m_WaitEvent.m_Func = UnitWork(0);
     InvalidateContext(m_WaitEventContext);
@@ -220,10 +220,10 @@ inline void BTLUNIT::clear() {
 
     std::memset(&m_BadgePinchDeLucky, 0, offsetof(BTLUNIT, m_PossessionItem) - offsetof(BTLUNIT, m_BadgePinchDeLucky));
     m_PossessionItem = "ITEM_NULL";
-    m_PossessionItemIcon.set(nullptr);
+    m_PossessionItemIcon.assign(nullptr);
     m_HeldItem = "ITEM_NULL";
     m_StolenItem = "ITEM_NULL";
-    m_StolenItemIcon.set(nullptr);
+    m_StolenItemIcon.assign(nullptr);
     std::memset(&m_ItemList, 0, offsetof(BTLUNIT, m_MoveColorLvTarget) - offsetof(BTLUNIT, m_ItemList));
     m_MoveColorLvTarget = 0.0f;
     m_MoveColorLv = 0.0f;
@@ -234,26 +234,26 @@ inline void BTLUNIT::clear() {
     m_FreezeBreak = false;
     m_Big = false;
     m_Small = false;
-    m_Effect1740.set(nullptr);
-    m_SleepEffect.set(nullptr);
-    m_FireEffect.set(nullptr);
-    m_FreezeEffect.set(nullptr);
+    m_Effect1740.assign(nullptr);
+    m_SleepEffect.assign(nullptr);
+    m_FireEffect.assign(nullptr);
+    m_FreezeEffect.assign(nullptr);
     m_FreezeDelay = 0.0f;
-    m_BiribiriEffect.set(nullptr);
-    m_HideEffect.set(nullptr);
+    m_BiribiriEffect.assign(nullptr);
+    m_HideEffect.assign(nullptr);
     m_BurnDamageFlameState = 0;
     m_BurnDamageFlameActive = 0;
     m_BurnDamageFlameTime = 0.0f;
     m_BurnDamageFlameScale = 0.0f;
-    m_BurnDamageFlameEffect.set(nullptr);
+    m_BurnDamageFlameEffect.assign(nullptr);
     m_BurnDamageSound.Invalidate();
     m_BurnDamageVib.Invalidate();
-    m_BigSmokeEffect.set(nullptr);
-    m_SmallSmokeEffect.set(nullptr);
-    m_Effect18b0.set(nullptr);
-    m_TuyotuyoEffect.set(nullptr);
+    m_BigSmokeEffect.assign(nullptr);
+    m_SmallSmokeEffect.assign(nullptr);
+    m_Effect18b0.assign(nullptr);
+    m_TuyotuyoEffect.assign(nullptr);
     m_TuyotuyoEffectTime = 0.0f;
-    m_YowayowaEffect.set(nullptr);
+    m_YowayowaEffect.assign(nullptr);
     m_YowayowaEffectTime = 0.0f;
 
     std::memset(&m_StatusIconWork, 0,
@@ -327,7 +327,7 @@ inline void UNITPARTS::clear() {
         m_Disp.m_BlurWork[i].pose2 = "";
         m_Disp.m_BlurWork[i].anime2 = "";
         m_Disp.m_BlurWork[i].frame = 0.0f;
-        m_BlurModels[i].set(nullptr);
+        m_BlurModels[i].assign(nullptr);
     }
 
     m_BaseRed = 0;
@@ -341,7 +341,7 @@ inline void UNITPARTS::clear() {
     m_FirstDisp = false;
     m_SoundSignalDisabled = false;
     m_Disp.m_BlurWork[4].frame = 0.0f;
-    m_Model.set(nullptr);
+    m_Model.assign(nullptr);
     std::memset(pad_9c0, 0, 4);
     m_EntryIndex = 0;
     m_Unknown9f0 = 0;
@@ -547,7 +547,7 @@ BTLUNIT* BattleUnitEntry(data::ENTRYUNIT* entry) {
         parts->m_DispMode = 0;
         parts->m_PoseSpeedRate = 1.0f;
         parts->m_PoseFrameRate = 1.0f;
-        parts->m_Model.set(nullptr);
+        parts->m_Model.assign(nullptr);
         parts->m_EntryIndex = -1;
         parts->m_FirstDisp = true;
         parts->m_Name = parts->m_Data->m_Name;

@@ -136,14 +136,13 @@ collision::hit::RelayPoint* ObjCheck::_isHit(Obj* obj, chr::Chr* chr) {
         if ((mask >> i) & 1) {
             found = collision::hit::GetRelayTable().find(i, 0, locate);
             if (found != nullptr) {
-                found->getPlace();
-                return found;
+                break;
             }
         }
     }
-    if (obj->m_Flags & 0x1000) {
-        std::function<void(collision::hit::RelayPoint*)> byBranch =
-            [&found, locate](collision::hit::RelayPoint* point) {
+    if (found != nullptr) {
+    } else if (obj->m_Flags & 0x1000) {
+        collision::hit::ForEachRelayPoint(mask, 0, [&found, locate](collision::hit::RelayPoint* point) {
                 if (point == nullptr || point->isHit(locate) || IsHiddenMobj(point)) {
                     return;
                 }
@@ -162,11 +161,9 @@ collision::hit::RelayPoint* ObjCheck::_isHit(Obj* obj, chr::Chr* chr) {
                     collision::hit::CheckBranch(ContactChr(point), branch.c_str(), node)) {
                     found = point;
                 }
-            };
-        collision::hit::ForEachRelayPoint(mask, 0, byBranch);
+            });
     } else if (obj->m_Flags & 0x800) {
-        std::function<void(collision::hit::RelayPoint*)> byPath =
-            [&found, locate](collision::hit::RelayPoint* point) {
+        collision::hit::ForEachRelayPoint(mask, 0, [&found, locate](collision::hit::RelayPoint* point) {
                 if (point == nullptr || IsHiddenMobj(point)) {
                     return;
                 }
@@ -174,8 +171,7 @@ collision::hit::RelayPoint* ObjCheck::_isHit(Obj* obj, chr::Chr* chr) {
                 if (strncmp(path.c_str(), locate, strlen(locate)) == 0) {
                     found = point;
                 }
-            };
-        collision::hit::ForEachRelayPoint(mask, 0, byPath);
+            });
     }
     if (found != nullptr) {
         found->getPlace();

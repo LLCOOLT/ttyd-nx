@@ -955,11 +955,16 @@ struct Tail {
     f32 posY;  // 0x2c
     math::Vec3 fixPos;  // 0x30
     bool enabled;  // 0x40
+    u8 pad_41[0x60 - 0x41];
+    // FIXME: a string the destructor frees (main's Chr constructor clears it); its use is not known.
+    std::string label;  // 0x60
+    u8 pad_78[0x80 - 0x78];
 
     // Once a frame: the tail's points follow the character's body locators
     // ("Lct_Body%d_Jnt") (0x7100943984; written in part).
     void update();
 };
+static_assert(sizeof(Tail) == 0x80, "Tail layout");
 
 // The footprints a character leaves on some maps (bom, tik_22; the object at 0xc98).
 // Sixteen prints alternate between the two feet; a step takes the oldest free one, and a shown
@@ -1734,6 +1739,17 @@ struct EmotionBalloon {
     f32 m_Elapsed;    // 0x4: cleared by start; frames (Chr::update and DirectEmotionBalloonWait add the frame rate)
     f32 m_Frame;      // 0x8: how long the balloon stays
     eft::Handle m_Effect;  // 0x10
+
+    // Fades the balloon's effect out (inlined in Chr's destructor; defined in chr.cpp).
+    inline ~EmotionBalloon();
+};
+
+// The damage event script's context: stopped when the character goes (main's Chr destructor
+// stops a running one; defined in chr.cpp).
+class DamageEventContext : public as::ContextHandle {
+public:
+    using as::ContextHandle::operator=;
+    inline ~DamageEventContext();
 };
 
 // The effects of the "!" balloon for the views 1 to 3 (0x7100ed2970; relocated pointers, the names
@@ -1890,9 +1906,11 @@ public:
     // The talk animation's state, created on first use.
     TalkAnim* getTalkAnim() {
         if (m_TalkAnim == nullptr) {
-            m_TalkAnim.reset(new TalkAnim());
+            TalkAnim* old = m_TalkAnim;
+            m_TalkAnim = new TalkAnim();
+            delete old;
         }
-        return m_TalkAnim.get();
+        return m_TalkAnim;
     }
 
     // The wind sway, created on first use.
@@ -2038,7 +2056,7 @@ public:
     EmotionBalloon m_EmotionBalloon;  // 0x6b8 (Chr::bikkuri, hatena)
     // The collision mesh of the map the character is in (collision::hit::CheckBranch).
     std::shared_ptr<collision::mesh::MeshData> m_MapMesh;  // 0x6e0
-    SyncBones* m_SyncBones;                                // 0x6f0
+    std::unique_ptr<SyncBones> m_SyncBones;                // 0x6f0
     char m_Name[0x40];  // 0x6f8
     // 3 from the constructor; the managers' character lists (chr::Manager::getChrList,
     // party::Manager::getActivePartyList) leave out EXIST_STATE_REMOVED.
@@ -2048,8 +2066,13 @@ public:
     // m_ModelLoads.m_ModelStyle at 0x800, m_ModelLoads.m_MotionName at 0x870).
     ModelCtrl m_ModelLoads;  // 0x740
     Direction m_Direction;  // 0x8a0
-    u8 pad_928[0x958 - 0x928];
-    PrBase& getPrBase() { return *reinterpret_cast<PrBase*>(pad_928); }
+    // FIXME: the swing (PrBase, 0x50 bytes) starts here and overlaps the bounce members below;
+    // only its two lists are members, so the destructor frees them in main's place.
+    struct PrBaseLists {
+        std::vector<gfx::models::DefaultObj*> m_Models;  // 0x928
+        std::vector<PrBase::Bone> m_Bones;               // 0x940
+    } m_PrBaseLists;
+    PrBase& getPrBase() { return *reinterpret_cast<PrBase*>(&m_PrBaseLists); }
     // The squash of the model as the character lands (set by updateBefore and the partner's
     // Landing and Stay states from player::g_MoveWork; the names are ours).
     f32 m_BounceTime;     // 0x958
@@ -2075,7 +2098,7 @@ public:
     bool m_DamageEventStarted;  // 0x9c8: a damage reaction was started (the party damage* functions)
     u8 pad_9c9[0x9cc - 0x9c9];
     s32 m_DamageEventCount;     // 0x9cc
-    as::ContextHandle m_DamageEvent;  // 0x9d0: the damage event script (party::SetDamageEvent)
+    DamageEventContext m_DamageEvent;  // 0x9d0: the damage event script (party::SetDamageEvent)
     Handle<Chr> m_DamageHitChr;       // 0x9e8
     u8 pad_a08[0xa10 - 0xa08];
     // The bound lives in a buffer of 8-byte words (0xa10) and is reached through a cast: main
@@ -2094,8 +2117,8 @@ public:
     bool m_PlayerActionJumpHeld;                        // 0xadd
     bool m_PlayerActionDirHeld;                         // 0xade
     u8 pad_adf;
-    Target* m_CamTarget;  // 0xae0: what the camera follows (cam::SetRoadTargetChr)
-    Tail* m_Tail;          // 0xae8 (party::VivianTailOn)
+    std::unique_ptr<Target> m_CamTarget;  // 0xae0: what the camera follows (cam::SetRoadTargetChr)
+    Tail* m_Tail;  // 0xae8 (owned; main's is a unique_ptr, but its natives keep the null test of the handle that a member call would drop) (party::VivianTailOn)
     HitShape* m_HitShape;  // 0xaf0
     HitObject* m_HitObject;  // 0xaf8
     bool m_FollowsHit;    // 0xb00: moves with its hit shape (updatePosition)
@@ -2123,7 +2146,7 @@ public:
     bool m_FollowHidden;         // 0xc83
     u8 pad_c84[0xc88 - 0xc84];
     std::unique_ptr<Wind> m_Wind;  // 0xc88
-    StyleMode* m_Pera;  // 0xc90 (owned; freed by the destructor)
+    std::unique_ptr<StyleMode> m_Pera;  // 0xc90
     std::unique_ptr<Footprints> m_Footprints;  // 0xc98
     u8 pad_ca0[0xcac - 0xca0];
     bool m_UnkCAC;  // 0xcac: cleared in Npc::entry; tested in Chr::updateHit
@@ -2165,7 +2188,7 @@ public:
     u8 pad_dec[0xdf0 - 0xdec];
     // The rides of the characters riding this one.
     Ride* m_Riders[32];  // 0xdf0
-    std::unique_ptr<TalkAnim> m_TalkAnim;  // 0xef0 (chr::SetupTalk*)
+    TalkAnim* m_TalkAnim;  // 0xef0 (chr::SetupTalk*; owned, deleted by the destructor body)
     s32 m_HitMoveReaction;        // 0xef8 (chr::HIT_MOVE_REACTION_*)
     bool m_BomBreath;             // 0xefc
     u8 pad_efd[0xf00 - 0xefd];

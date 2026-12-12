@@ -1328,8 +1328,7 @@ bool ModelMaterial::isBubbleBlower() const {
 }
 
 // 0x710027228c
-// TODO: does not match (size 3588/3580): the "g_trans" draw type is a select in ours, a branch in
-// main; the culling test's block order; main reloads m_ShaderAssign for each shader option.
+// Each string draw type clears m_WritesDepth in its own arm (main keeps "g_trans" a branch).
 // Main re-zeroes m_PostProcessType / m_CameraType after the sampler setup and writes the entry's
 // defaults a second time after "camera_type" (all but m_Key and m_IsVariation), as below.
 ModelMaterial::ModelMaterial(const CreateArg& arg)
@@ -1364,9 +1363,9 @@ ModelMaterial::ModelMaterial(const CreateArg& arg)
                                                 arg.m_DefaultShadingModel);
     }
     const nn::g3d::ResMaterial* res = m_Res;
+    m_Extra.m_Key = arg.m_Res;
     m_PostProcessType = POST_PROCESS_DEFAULT;
     m_CameraType = CAMERA_TYPE_NONE;
-    m_Extra.m_Key = arg.m_Res;
 
     // "blend": the draw type. Every string kind but "opaque" and "blend" drops the depth writes.
     const nn::g3d::ResRenderInfo* info = res->FindRenderInfo("blend");
@@ -1384,16 +1383,20 @@ ModelMaterial::ModelMaterial(const CreateArg& arg)
             } else {
                 if (std::strcmp(blend, "trans") == 0) {
                     m_DefaultDrawType = BLEND_TRANSLUCENT;
+                    m_WritesDepth = false;
                 } else if (std::strcmp(blend, "mul") == 0) {
                     m_DefaultDrawType = BLEND_MUL;
+                    m_WritesDepth = false;
                 } else if (std::strcmp(blend, "addmul") == 0) {
                     m_DefaultDrawType = BLEND_ADD_MUL;
+                    m_WritesDepth = false;
                 } else if (std::strcmp(blend, "g_trans") == 0) {
                     m_DefaultDrawType = BLEND_G_TRANS;
+                    m_WritesDepth = false;
                 } else {
                     m_DefaultDrawType = BLEND_OTHER;
+                    m_WritesDepth = false;
                 }
-                m_WritesDepth = false;
             }
         }
     }
@@ -1447,7 +1450,6 @@ ModelMaterial::ModelMaterial(const CreateArg& arg)
     m_Extra.m_HasColor = false;
     m_Extra.m_Color = {{1.0f, 1.0f, 1.0f, 0.0f}};
     m_Extra.m_Value = 0.0f;
-    m_Extra.m_HasEmission = false;
     m_Extra.m_Emission = {{1.0f, 1.0f, 1.0f, 0.0f}};
     m_Extra.m_Roughness = 0.0f;
     m_Extra.m_Metalness = 0.0f;
@@ -1463,6 +1465,7 @@ ModelMaterial::ModelMaterial(const CreateArg& arg)
     m_Extra.m_NoLighting = false;
     m_Extra.m_Softness = 0.0f;
     m_Extra.m_Slot = -1;
+    m_Extra.m_HasEmission = false;
     m_Extra.m_Texture.clear();
     m_Extra.m_MaskTexture.clear();
     m_Extra.m_Name = m_ModelName + "-" + m_Res->GetName();
@@ -2522,32 +2525,43 @@ __attribute__((noinline)) void DefaultObj::calcAttachments() {
             const nn::g3d::ModelObj* model =
                 static_cast<const nn::g3d::ModelObj*>(locator->m_Manager->m_Model->getG3dModel());
             // FIXME: m_HidesByScale is read as "shown" here (the byte at 0xf1).
-            visible = model->IsBoneVisible(locator->m_BoneIndex) && locator->m_HidesByScale;
+            visible = model->IsBoneVisible(locator->m_BoneIndex) & (locator->m_HidesByScale != 0);
         }
-        bool isPoint = light.m_PointLight.isValid();
-        LightInfo* info = isPoint ? light.m_PointLight.m_Light : light.m_SpotLight.m_Light;
-        if (!info->m_ModelControlled) {
-            continue;
-        }
-        const nn::util::MatrixRowMajor4x3fType& mtx = locator->m_Skeleton->GetWorldMtxArray()[locator->m_BoneIndex];
-        if (isPoint) {
-            info->m_Position._v = mtx._m.val[3];
-            f32 scale = 1.0f;
-            if (info->m_RadiusScale) {
-                f32 length0 = nn::util::neon::VectorLength(mtx._m.val[0]);
-                f32 length1 = nn::util::neon::VectorLength(mtx._m.val[1]);
-                f32 length2 = nn::util::neon::VectorLength(mtx._m.val[2]);
-                scale = length1 > length0 ? length1 : length0;
-                scale = scale < length2 ? length2 : scale;
+        LightBase* target;
+        if (light.m_PointLight.isValid()) {
+            if (!light.m_PointLight.m_Light->m_ModelControlled) {
+                continue;
             }
-            info->m_RadiusScaleFactor = scale;
-            if (info->m_UsesMatrix != 0) {
-                info->m_Matrix = mtx;
+            nn::util::MatrixRowMajor4x3fType mtx =
+                light.m_Locator->m_Skeleton->GetWorldMtxArray()[light.m_Locator->m_BoneIndex];
+            if (light.m_PointLight.isValid()) {
+                light.m_PointLight.m_Light->m_Position._v = mtx._m.val[3];
+                f32 scale = 1.0f;
+                if (light.m_PointLight.m_Light->m_RadiusScale) {
+                    f32 length0 = nn::util::neon::VectorLength(mtx._m.val[0]);
+                    f32 length1 = nn::util::neon::VectorLength(mtx._m.val[1]);
+                    f32 length2 = nn::util::neon::VectorLength(mtx._m.val[2]);
+                    scale = length1 > length0 ? length1 : length0;
+                    scale = scale < length2 ? length2 : scale;
+                }
+                light.m_PointLight.m_Light->m_RadiusScaleFactor = scale;
+                if (light.m_PointLight.m_Light->m_UsesMatrix != 0) {
+                    light.m_PointLight.m_Light->m_Matrix = mtx;
+                }
             }
-            light.m_PointLight.setVisible(visible);
+            target = &light.m_PointLight;
         } else {
+            if (!light.m_SpotLight.m_Light->m_ModelControlled) {
+                continue;
+            }
+            nn::util::MatrixRowMajor4x3fType mtx =
+                light.m_Locator->m_Skeleton->GetWorldMtxArray()[light.m_Locator->m_BoneIndex];
             light.m_SpotLight.setMatrix(mtx);
-            light.m_SpotLight.setVisible(visible);
+            target = &light.m_SpotLight;
+        }
+        // The point or the spot light shows as its bone does.
+        if (target->isValid()) {
+            target->m_Light->m_Visible = visible;
         }
     }
 
@@ -2611,7 +2625,8 @@ __attribute__((noinline)) void DefaultObj::calcAttachments() {
                     first->CalculateBounding(skeleton, 0);
                     *modelBounds = *first->GetBounding();
                 }
-                for (s32 i = 1; i < shapeCount; i++) {
+                s32 count = m_G3dModel.GetShapeCount();
+                for (s32 i = 1; i < count; i++) {
                     if (hasAnimBox(i)) {
                         continue;
                     }
@@ -2619,8 +2634,8 @@ __attribute__((noinline)) void DefaultObj::calcAttachments() {
                     shape->CalculateBounding(skeleton, 0);
                     modelBounds->Merge(*modelBounds, *shape->GetBounding());
                 }
-                for (s32 i = 0; i < m_G3dModel.GetShapeCount(); i++) {
-                    m_G3dModel.GetShape(i)->CalculateSubMeshBounding(skeleton, 0);
+                for (s32 i = 0; i < count; i++) {
+                    m_G3dModel.GetShape(i)->CalculateSubMeshBounding(m_G3dModel.GetSkeleton(), 0);
                 }
             }
         }
@@ -2682,14 +2697,13 @@ __attribute__((noinline)) void DefaultObj::calcAttachments() {
         m_ShadowLodLevel = previousLod;
         if (LodChangeComponent* component = FindComponent<LodChangeComponent>(this)) {
             // The shapes start over, and the model fades between the levels.
-            DefaultObj* model = component->m_Model;
-            nn::g3d::ModelObj* g3dModel = static_cast<nn::g3d::ModelObj*>(model->getG3dModel());
-            for (s32 i = 0; i < g3dModel->GetShapeCount(); i++) {
-                model->m_Shapes[i]->m_UsesSceneShader = false;
+            s32 shapeCount = static_cast<nn::g3d::ModelObj*>(component->m_Model->getG3dModel())->GetShapeCount();
+            for (s32 i = 0; i < shapeCount; i++) {
+                component->m_Model->m_Shapes[i]->m_UsesSceneShader = false;
             }
             component->m_Time = 0.0f;
             component->m_Enable = true;
-            model->m_DisplayType = DISPLAY_TYPE_LOD_FADE;
+            component->m_Model->m_DisplayType = DISPLAY_TYPE_LOD_FADE;
         }
     }
 
@@ -4292,6 +4306,9 @@ const ResRenderInfo* ResMaterial::FindRenderInfo(const char* name) const {
 
 // 0x710027335c
 const char* ResShaderAssign::FindShaderOption(const char* name) const {
+    // FAKE: memory clobber (docs/FAKES.md): main's callers reload what they read before the call
+    // (ModelMaterial's m_ShaderAssign), so the call is not known to only read memory there.
+    FAKE_CLOBBER();
     if (m_pShaderOptionDic == nullptr) {
         return nullptr;
     }

@@ -378,7 +378,6 @@ __attribute__((noinline)) Manager::Manager(const InitArg& arg)
       m_List(nullptr),
       m_ElementCount(0),
       m_DrawsAll(false) {
-    char name[0x20];
     m_ViewMode = 0;
     m_Eye = {};
     m_DrawStep = 0;
@@ -445,13 +444,16 @@ __attribute__((noinline)) Manager::Manager(const InitArg& arg)
         return;
     }
     // Two worker threads, each recording into its own command buffer.
-    {
+    // FAKE: a lambda called in place (docs/FAKES.md): its locals are placed first in the frame,
+    // so the name buffer gets main's slot at the top (fp-0x20) apart from the state infos.
+    [this] {
     CommandBuffer::InitArg bufferArg;
     bufferArg.m_Name = nullptr;
     bufferArg.m_Type = 1;  // nested: drawPickedParallel calls them
     bufferArg.m_CommandSize = 0x40000;
     bufferArg.m_ControlSize = 0x2000;
     for (s32 i = 0; i < TASK_COUNT; i++) {
+        char name[0x20];
         sprintf(name, "element_%d", i);
         bufferArg.m_Name = name;
         gfx::Manager* manager = g_Manager;
@@ -459,18 +461,19 @@ __attribute__((noinline)) Manager::Manager(const InitArg& arg)
         manager->addCommandBuffer(buffer);
         m_TaskBuffers[i] = buffer;
     }
-    }
+    }();
     m_IsRunning = true;
     nn::os::AllocateTlsSlot(&m_TaskSlot, nullptr);
     for (s32 i = 0; i < TASK_COUNT; i++) {
+        nn::os::ThreadType* thread = &m_Threads[i];
         m_TaskArgs[i].m_Index = i;
         m_TaskArgs[i].m_Manager = this;
         m_TaskStacks[i].reset(static_cast<u8*>(mem::g_Manager->Alloc(0x100000, 0x1000, 0)));
-        nn::os::CreateThread(&m_Threads[i], drawTask, &m_TaskArgs[i], m_TaskStacks[i].get(), 0x100000, 0x10);
-        nn::os::SetThreadCoreMask(&m_Threads[i], i, 1 << i);
+        nn::os::CreateThread(thread, drawTask, &m_TaskArgs[i], m_TaskStacks[i].get(), 0x100000, 0x10);
+        nn::os::SetThreadCoreMask(thread, i, 1 << i);
         char name[0x20];
         sprintf(name, "element_%d", i);
-        nn::os::SetThreadName(&m_Threads[i], name);
+        nn::os::SetThreadName(thread, name);
     }
     nn::os::SetThreadCoreMask(nn::os::GetCurrentThread(), 0, 1);
     nn::os::SetTlsValue(m_TaskSlot, 0);

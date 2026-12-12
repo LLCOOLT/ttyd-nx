@@ -1125,23 +1125,27 @@ __attribute__((noinline)) u32 BattleSetStatusDamageFromWeapon(unit::BTLUNIT* att
             bool isSuperCharge = (data::GetWeapon(g_WeaponSuperCharge) == weapon ||
                                   data::GetWeapon(g_WeaponSuperChargeP) == weapon);
             if (isNormalCharge || isSuperCharge) {
-                const char* badgeName;
                 if (isNormalCharge) {
-                    badgeName = attacker->m_KindId == unit::KIND_ID_MARIO ? "ITEM_BADGE_CHARGE" : "ITEM_BADGE_CHARGE_P";
-                } else {
-                    badgeName = attacker->m_KindId == unit::KIND_ID_MARIO ? "ITEM_BADGE_SUPER_CHARGE"
-                                                                          : "ITEM_BADGE_SUPER_CHARGE_P";
-                }
-                s32 count = 0;
-                for (s32 i = 0; i < pouch::BADGE_COUNT; i++) {
-                    if (pouch::g_PouchData->equipBadges[i] == badgeName) {
-                        count++;
+                    const char* badgeName = attacker->m_KindId == unit::KIND_ID_MARIO ? "ITEM_BADGE_CHARGE" : "ITEM_BADGE_CHARGE_P";
+                    s32 count = 0;
+                    for (s32 i = 0; i < pouch::BADGE_COUNT; i++) {
+                        if (pouch::g_PouchData->equipBadges[i] == badgeName) {
+                            count++;
+                        }
                     }
-                }
-                if (count >= 2) {
-                    if (isNormalCharge) {
+                    if (count >= 2) {
                         strength += count - 1;
-                    } else {
+                    }
+                } else {
+                    const char* badgeName =
+                        attacker->m_KindId == unit::KIND_ID_MARIO ? "ITEM_BADGE_SUPER_CHARGE" : "ITEM_BADGE_SUPER_CHARGE_P";
+                    s32 count = 0;
+                    for (s32 i = 0; i < pouch::BADGE_COUNT; i++) {
+                        if (pouch::g_PouchData->equipBadges[i] == badgeName) {
+                            count++;
+                        }
+                    }
+                    if (count >= 2) {
                         strength += count * 2 - 2;
                     }
                 }

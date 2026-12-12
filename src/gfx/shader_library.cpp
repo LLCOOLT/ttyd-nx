@@ -34,27 +34,33 @@ static void SetupPrograms(nn::g3d::ResShaderArchive* const& archive, nn::gfx::De
 
 // 0x710024c2c8
 void ShaderLibrary::load(const char* name) {
-    for (const char* archiveName : s_ArchiveNames) {
-        if (name != nullptr && strcmp(archiveName, name) != 0) {
+    for (const char* const* entry = s_ArchiveNames; entry != std::end(s_ArchiveNames); entry++) {
+        if (name != nullptr && strcmp(*entry, name) != 0) {
             continue;
         }
         char path[0x100];
-        nn::util::SNPrintf(path, sizeof(path), "contents:/shaders/%s.bfsha", archiveName);
+        nn::util::SNPrintf(path, sizeof(path), "contents:/shaders/%s.bfsha", *entry);
         fs::GfxFile* file = fs::g_Manager->openNow<fs::GfxFile>(path, &fs::g_Memory);
         nn::g3d::ResShaderArchive* archive = nn::g3d::ResShaderFile::ResCast(file->getData())->GetResShaderArchive();
-        archive->Setup(&g_Manager->m_Device, nullptr);
-        nn::g3d::ResShaderArchive*& slot = m_Archives[archiveName];
-        slot = archive;
+        archive->Setup(&g_Manager->m_Device, nullptr, 0);
+        m_Archives[*entry] = archive;
         archive->SetUserPtr(file);
         if (name != nullptr) {
             break;
         }
     }
+    if (m_Archives.begin() == m_Archives.end()) {
+        return;
+    }
     nn::gfx::Device* device = &g_Manager->m_Device;
-    for (auto& [archiveName, archive] : m_Archives) {
-        if (name == nullptr || archiveName == name) {
+    if (name == nullptr) {
+        for (auto& [archiveName, archive] : m_Archives) {
             SetupPrograms(archive, device);
-            if (name != nullptr) {
+        }
+    } else {
+        for (auto& [archiveName, archive] : m_Archives) {
+            if (archiveName == name) {
+                SetupPrograms(archive, device);
                 break;
             }
         }

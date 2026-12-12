@@ -121,8 +121,8 @@ void DeferredCoating::draw(CommandBuffer& buffer) {
             if (name != nullptr && name[0] != '\0') {
                 nn::gfx::DescriptorSlot slot = env->m_Manager->m_TextureLibrary->findTexture(1, name);
                 if (slot.IsValid()) {
-                    buffer.current().SetTextureAndSampler(0x1c, nn::gfx::ShaderStage_Pixel, slot, env->m_SamplerSlot);
-                    buffer.current().SetTextureAndSampler(0x1c, nn::gfx::ShaderStage_Compute, slot, env->m_SamplerSlot);
+                    buffer.current().SetTextureAndSampler(0x1c, nn::gfx::ShaderStage_Pixel, slot, env->m_Sampler.m_Slot);
+                    buffer.current().SetTextureAndSampler(0x1c, nn::gfx::ShaderStage_Compute, slot, env->m_Sampler.m_Slot);
                 }
             }
             buffer.current().SetTextureAndSampler(7, nn::gfx::ShaderStage_Pixel, m_RainbowLut, m_Sampler.m_Slot);

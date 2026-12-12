@@ -629,7 +629,9 @@ __attribute__((noinline)) void Layer::setScissor(const char* top, const char* bo
 }
 
 // 0x71002ed60c
-void Layer::setText(const char* node, const char* msgLabel) {
+// FAKE: noinline keeps it from being imported into the callers' units (main's callers reload a
+// std::string node's flag byte after the call: winSettingVibeOpen).
+__attribute__((noinline)) void Layer::setText(const char* node, const char* msgLabel) {
     msg::TextWriter* writer = GetWriter(GetTextUI(m_Model, m_Root, node));
     writer->StartPrint();
     writer->resetCursor();

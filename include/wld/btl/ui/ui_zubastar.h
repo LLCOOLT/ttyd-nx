@@ -11,15 +11,15 @@ namespace ui {
 
 // One of the display's star lines and the state of its drawing.
 struct UIZubastarLine {
-    UILayer* m_Layer;  // SpSkill8_Line
-    bool m_Active;
+    UILayer* m_Layer = nullptr;  // SpSkill8_Line
+    bool m_Active = false;
     u8 pad_9[0xc - 0x9];
     // The ends of the line on the screen, from the origin (draw stretches the layer between).
-    f32 m_FromX;  // 0xc
-    f32 m_FromY;  // 0x10
-    f32 m_ToX;    // 0x14
-    f32 m_ToY;    // 0x18
-    s32 m_Step;
+    f32 m_FromX = 0.0f;  // 0xc
+    f32 m_FromY = 0.0f;  // 0x10
+    f32 m_ToX = 0.0f;    // 0x14
+    f32 m_ToY = 0.0f;    // 0x18
+    s32 m_Step = 0;
 };
 
 const s32 ZUBASTAR_LINE_MAX = 16;
@@ -50,19 +50,19 @@ public:
         return &s_Type;
     }
 
-    UILayer* m_Base;  // 0x1f0: AC_Layout
-    UILayer* m_Gauge;  // 0x1f8: AC_Gauge_Meter
-    UILayer* m_Button;  // 0x200: AC_Parts_Key
-    UILayer* m_Mash;  // 0x208: AC_Parts_Mash
+    UILayer* m_Base = nullptr;  // 0x1f0: AC_Layout
+    UILayer* m_Gauge = nullptr;  // 0x1f8: AC_Gauge_Meter
+    UILayer* m_Button = nullptr;  // 0x200: AC_Parts_Key
+    UILayer* m_Mash = nullptr;  // 0x208: AC_Parts_Mash
     UIZubastarLine m_Lines[ZUBASTAR_LINE_MAX];  // 0x210
     // Where the battle's origin is on the screen (start); the lines are drawn from it.
     math::Vec3 m_OriginScreenPos;  // 0x410
     // ZUBASTAR_STATE_*
-    s32 m_State;  // 0x420
+    s32 m_State = 0;  // 0x420
     // Set at each press of A and counted down (update).
-    f32 m_PressTimer;  // 0x424
+    f32 m_PressTimer = 0.0f;  // 0x424
     // The gauge's fill last frame.
-    f32 m_LastRate;  // 0x428
+    f32 m_LastRate = 0.0f;  // 0x428
     u8 pad_42c[0x430 - 0x42c];
     // The sound of the gauge.
     snd::Handle m_Sound;  // 0x430

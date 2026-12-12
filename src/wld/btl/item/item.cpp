@@ -29,6 +29,11 @@ s32 IconGetIndex(const char* name, bool is3d);
 template class wld::base::StateManager<wld::btl::item::Item, wld::btl::item::ItemStateId>;
 
 namespace wld {
+namespace chr {
+// FAKE: invented helper of pera_calculator_have_back_model.cpp (docs/FAKES.md).
+void BuildModelSet(ModelSet* set, base::Model* model, const char* name, s32 type);
+}  // namespace chr
+
 namespace btl {
 namespace item {
 
@@ -118,7 +123,9 @@ void Item::setupModel() {
     const fld::item::ItemData* data = static_cast<const fld::item::ItemData*>(m_Data);
     fld::data::FindModelItem(data->model);
     m_ModelLoads.m_ModelKind = 0;
-    m_ModelLoads.m_Set->build(m_ModelLoads.m_Model.get(), m_Name, 0);
+    const char* name = m_Name;
+    // FAKE: through the helper (docs/FAKES.md): its option temporary takes main's frame slot.
+    chr::BuildModelSet(m_ModelLoads.m_Set.get(), m_ModelLoads.m_Model.get(), name, 0);
     gfx::models::DefaultObj* model = m_ModelLoads.m_Model->getCurrentObj();
 
     // The item's icon is the texture of the material "Mt_Item".

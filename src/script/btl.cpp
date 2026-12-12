@@ -679,9 +679,9 @@ using wld::fld::party::PartyHandle;
 // 0x710065a3a0
 static void SetBattleRule(NpcHandle handle, s32 type, s32 param0, s32 param1) {
     Npc* npc = handle.operator->();
-    npc->m_BattleRuleType = type;
-    npc->m_BattleRuleParam0 = param0;
-    npc->m_BattleRuleParam1 = param1;
+    npc->m_BattleSetData.m_RuleType = type;
+    npc->m_BattleSetData.m_RuleParam0 = param0;
+    npc->m_BattleSetData.m_RuleParam1 = param1;
     as::Context::current()->done();
 }
 

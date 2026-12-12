@@ -190,17 +190,16 @@ fx::FxSample::Param* GetMonoParam(Handle& handle) {
 
 // Sets the low-pass filter of a new mono effect: 4000 Hz, Q 0.1.
 void SetupMonoFilter(Handle& handle) {
-    fx::FxSample::Target* target = handle.DynamicCast<fx::FxSample>()->GetMonoTarget();
-    coef::BiQuadCoef* coef = target->m_Filter->m_Coef;
-    coef->SetType(coef::FILTER_TYPE_LPF);
-    coef::Lpf* lpf = static_cast<coef::Lpf*>(coef->GetFilter());
+    fx::FxSample::Param* param = handle.DynamicCast<fx::FxSample>()->GetMonoTarget()->m_Param;
+    param->m_Filter->m_Coef->SetType(coef::FILTER_TYPE_LPF);
+    coef::Lpf* lpf = static_cast<coef::Lpf*>(param->m_Filter->m_Coef->GetFilter());
     lpf->m_Frequency = 4000;
     lpf->m_Q = 0.1f;
     lpf->m_Bandwidth = 0.0f;
     lpf->m_UseBandwidth = false;
-    nn::os::LockMutex(&target->m_Mutex);
+    nn::os::LockMutex(&param->m_Mutex);
     lpf->Calc();
-    nn::os::UnlockMutex(&target->m_Mutex);
+    nn::os::UnlockMutex(&param->m_Mutex);
 }
 
 // Both mono effects of the music take the music's rate and filter.
@@ -740,46 +739,52 @@ void GogoS::SetFieldListener(f32 x, f32 y, f32 z, f32 dir) {
     }
 }
 
+// Out of line in main (0x71003c70dc), called from Setup; defined below.
+template <>
+fx::FxFinalMix* Handle::DynamicCast<fx::FxFinalMix>();
+
 // 0x71003c434c
 void GogoS::Setup() {
-    Manager* manager = g_Manager;
-    if (manager->IsDisabled()) {
+    if (Manager::s_Instance->IsDisabled()) {
         return;
     }
-    m_FinalMixBridge = manager->CreateFinalMixMultiBridge("FxMultiBridgeFinalMix", 6, 6, 4);
-    m_BridgeAuxE = manager->CreateFxMultiBridge("FxMultiBridgeAuxE", 4, 4, 0, 6, 4);
-    m_BridgeAuxD = manager->CreateFxMultiBridge("FxMultiBridgeAuxD", 4, 3, 0, 6, 4);
-    m_BridgeAuxC = manager->CreateFxMultiBridge("FxMultiBridgeAuxC", 4, 2, 0, 6, 6);
-    m_BridgeMain = manager->CreateAuxFxMultiBridge("FxMultiBridgeMain", 4, 0, 0, 6, 2);
-    m_FxMS = manager->CreateFxMS("FxMS", 4, 2, 0, 6, true);
-    m_FxMSCtrl = manager->CreateFxMSCtrl("FxMSCtrl", m_FxMS, 4, 4, 0, 6, true);
-    m_FxMSEQ = manager->CreateFxMSEQ("FxMSEQ", 4, 3, 0, 6, true);
-    m_FxEQ = manager->CreateFxEQ("FxEQ", 4, 2, 0, 6, true);
-    m_FxEQ2 = manager->CreateFxEQ("FxEQ2", 4, 3, 0, 6, true);
-    m_FxFFT = manager->CreateFxFFT("FxFFT", m_FxEQ, m_FxEQ2, 4, 4, 0, 6, true);
-    m_FinalMix = manager->CreateFinalMixFx("FxFinalMix", 6, 6, true);
-    m_FinalMixLimiter = manager->CreateFinalMixSimpleLimiter("FxSimpleLimiter", 6, 6, true);
-    m_FxMuteAuxE = manager->CreateFxMute("FxMuteAuxE", 4, 4, 0, 6, true);
-    m_FxSpeaker = manager->CreateFxSpeaker("FxSpeaker", 4, 2, 0, 6, true);
+    m_FinalMixBridge = Manager::s_Instance->CreateFinalMixMultiBridge("FxMultiBridgeFinalMix", 6, 6, 4);
+    m_BridgeAuxE = Manager::s_Instance->CreateFxMultiBridge("FxMultiBridgeAuxE", 4, 4, 0, 6, 4);
+    m_BridgeAuxD = Manager::s_Instance->CreateFxMultiBridge("FxMultiBridgeAuxD", 4, 3, 0, 6, 4);
+    m_BridgeAuxC = Manager::s_Instance->CreateFxMultiBridge("FxMultiBridgeAuxC", 4, 2, 0, 6, 6);
+    m_BridgeMain = Manager::s_Instance->CreateAuxFxMultiBridge("FxMultiBridgeMain", 4, 0, 0, 6, 2);
+    m_FxMS = Manager::s_Instance->CreateFxMS("FxMS", 4, 2, 0, 6, true);
+    m_FxMSCtrl = Manager::s_Instance->CreateFxMSCtrl("FxMSCtrl", m_FxMS, 4, 4, 0, 6, true);
+    m_FxMSEQ = Manager::s_Instance->CreateFxMSEQ("FxMSEQ", 4, 3, 0, 6, true);
+    m_FxEQ = Manager::s_Instance->CreateFxEQ("FxEQ", 4, 2, 0, 6, true);
+    m_FxEQ2 = Manager::s_Instance->CreateFxEQ("FxEQ2", 4, 3, 0, 6, true);
+    m_FxFFT = Manager::s_Instance->CreateFxFFT("FxFFT", m_FxEQ, m_FxEQ2, 4, 4, 0, 6, true);
+    m_FinalMix = Manager::s_Instance->CreateFinalMixFx("FxFinalMix", 6, 6, true);
+    m_FinalMixLimiter = Manager::s_Instance->CreateFinalMixSimpleLimiter("FxSimpleLimiter", 6, 6, true);
+    m_FxMuteAuxE = Manager::s_Instance->CreateFxMute("FxMuteAuxE", 4, 4, 0, 6, true);
+    m_FxSpeaker = Manager::s_Instance->CreateFxSpeaker("FxSpeaker", 4, 2, 0, 6, true);
 
-    // The three mono effects, each with its low-pass filter at 4000 Hz.
-    fx::FxSample* mono = new (g_ProxyMem->Alloc(sizeof(fx::FxSample), 0x20)) fx::FxSample(g_Manager, "mono", 4, 6);
-    m_FxMono = manager->AddAuxFx(mono, 0, 0, true);
+    // The three mono effects, each with its low-pass filter at 4000 Hz. The effects are made through
+    // the library's instance, the samples get the game's manager pointer (read before each allocation).
+    Manager* sampleManager = g_Manager;
+    fx::FxSample* mono = new (g_ProxyMem->Alloc(sizeof(fx::FxSample), 0x20)) fx::FxSample(sampleManager, "mono", 4, 6);
+    m_FxMono = Manager::s_Instance->AddAuxFx(mono, 0, 0, true);
     SetupMonoFilter(m_FxMono);
-    mono = new (g_ProxyMem->Alloc(sizeof(fx::FxSample), 0x20)) fx::FxSample(g_Manager, "mono_bgm", 4, 6);
-    m_FxMonoBGM = manager->AddFx(mono, 2, 0, true);
+    sampleManager = g_Manager;
+    mono = new (g_ProxyMem->Alloc(sizeof(fx::FxSample), 0x20)) fx::FxSample(sampleManager, "mono_bgm", 4, 6);
+    m_FxMonoBGM = Manager::s_Instance->AddFx(mono, 2, 0, true);
     SetupMonoFilter(m_FxMonoBGM);
-    mono = new (g_ProxyMem->Alloc(sizeof(fx::FxSample), 0x20)) fx::FxSample(g_Manager, "mono_bgm2", 4, 6);
-    m_FxMonoBGM2 = manager->AddFx(mono, 3, 0, true);
+    sampleManager = g_Manager;
+    mono = new (g_ProxyMem->Alloc(sizeof(fx::FxSample), 0x20)) fx::FxSample(sampleManager, "mono_bgm2", 4, 6);
+    m_FxMonoBGM2 = Manager::s_Instance->AddFx(mono, 3, 0, true);
     SetupMonoFilter(m_FxMonoBGM2);
 
     GetFxMS(m_FxMS)->SetData("FXMS");
-    m_FxMSCtrl.DynamicCast<fx::FxMSCtrl>();
-    m_FxMSCtrl.Get<fx::FxMSCtrl>()->SetThreshold(-40);
+    m_FxMSCtrl.DynamicCast<fx::FxMSCtrl>()->SetThreshold(-40);
     GetFxMSEQ(m_FxMSEQ)->SetData("FXMSEQ");
     ChangeFxEQ("FXEQ");
     m_FinalMix.DynamicCast<fx::FxFinalMix>()->SetData("Common");
-    manager->GetListenerHandle(-1).Get<Listener>()->SetSurround("DEFAULT_FIELD");
+    Manager::s_Instance->GetListenerHandle(-1).Get<Listener>()->SetSurround("DEFAULT_FIELD");
     m_Surround = data::GetSurroundData("DEFAULT_FIELD");
     SetSurround(data::GetSurroundData("VIBRATION_FIELD"));
     m_VibrationSurround = data::GetSurroundData("VIBRATION_FIELD");
@@ -1114,6 +1119,18 @@ fx::FxSimpleLimiter* Handle::DynamicCast<fx::FxSimpleLimiter>() {
         return nullptr;
     }
     return Get<fx::FxSimpleLimiter>();
+}
+
+// 0x71003c70dc
+template <>
+fx::FxFinalMix* Handle::DynamicCast<fx::FxFinalMix>() {
+    if (GetPtr() == nullptr) {
+        return nullptr;
+    }
+    if (!Get<fx::FxFinalMix>()->GetRuntimeTypeInfo()->IsDerivedFrom(fx::FxFinalMix::GetRuntimeTypeInfoStatic())) {
+        return nullptr;
+    }
+    return Get<fx::FxFinalMix>();
 }
 
 // 0x71003c2384

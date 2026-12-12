@@ -76,7 +76,7 @@ void Reaction::postCollision(Npc* npc) {
     }
     if ((drawFlags & 0x2000000) == 0 && (reactionFlags & drawFlags) != 0 && (drawFlags & 0x4000000) == 0 &&
         (drawFlags & 0x20000000) == 0 && !hammerStart) {
-        npc->m_ActionType = ACTION_TYPE_REACTION;
+        npc->m_ActionWork.m_ActionType = ACTION_TYPE_REACTION;
         npc->m_ActionScripts.run(ACTION_TYPE_REACTION, npc->m_ActionStopMode);
         npc->changeState(NPC_STATE_REACTION, false);
     }

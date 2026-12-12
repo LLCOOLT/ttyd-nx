@@ -163,15 +163,14 @@ s32 RepeatDlyLvMain() {
                 std::uniform_int_distribution<s32> dist(0, std::abs(ac->m_Params[6]) - 1);
                 val = dist(math::g_RandomEngine);
             }
+            ac->m_RepeatLvLevel = 0;
             if (val < 1) {
                 ac->m_RepeatLvLevel = (ac->m_Flag & 0x40) ? 1 : 0;
             } else {
-                s32 lv = 0;
                 while (val > 0) {
                     val -= ac->m_RepeatLvStepSize;
-                    lv++;
+                    ac->m_RepeatLvLevel++;
                 }
-                ac->m_RepeatLvLevel = lv;
                 if (ac->m_RepeatLvFull != 0 && !(ac->m_Flag & 1)) {
                     ac->m_RepeatLvLevel++;
                 }
@@ -189,10 +188,12 @@ s32 RepeatDlyLvMain() {
             return 0;
         }
 
-        if (ac->m_Params[0] >= 11 && ac->m_Params[0] <= 15) {
-            if (ac->m_RepeatLvCount < 1) {
+        s32 type = ac->m_Params[0];
+        s32 count = ac->m_RepeatLvCount;
+        if (type >= 11 && type <= 15) {
+            if (count < 1) {
                 ac->m_RepeatLvKey = ac->m_RepeatLvKeys[1];
-            } else if ((ac->m_RepeatLvCount & 1) == 0) {
+            } else if ((count & 1) == 0) {
                 ac->m_RepeatLvKey = ac->m_RepeatLvKeys[1];
             } else if (ac->m_RepeatLvLastKey != ac->m_RepeatLvKeys[1]) {
                 ac->m_RepeatLvKey = ac->m_RepeatLvLastKey;
@@ -202,43 +203,43 @@ s32 RepeatDlyLvMain() {
         bool pressed = false;
         if (ac->m_RepeatLvMode != 0) {
             if (ac->m_Flag & 0x20) {
-                if (ac->m_RepeatLvCount == 0) {
+                if (count == 0) {
                     if (g_BtlPads[0].m_Hold[0] & ac->m_RepeatLvKey) {
-                        ac->m_RepeatLvCount++;
+                        ac->m_RepeatLvCount = count + 1;
                         pressed = true;
                     }
                 } else if (g_BtlPads[0].m_Hold[0] & ac->m_RepeatLvKeys[0]) {
                     ac->m_RepeatLvLastKey = ac->m_RepeatLvKeys[0];
                     ac->m_RepeatLvKey = ac->m_RepeatLvKeys[0];
-                    ac->m_RepeatLvCount++;
+                    ac->m_RepeatLvCount = count + 1;
                     pressed = true;
                 } else if (g_BtlPads[0].m_Hold[0] & ac->m_RepeatLvKeys[1]) {
                     ac->m_RepeatLvLastKey = ac->m_RepeatLvKeys[1];
                     ac->m_RepeatLvKey = ac->m_RepeatLvKeys[1];
-                    ac->m_RepeatLvCount++;
+                    ac->m_RepeatLvCount = count + 1;
                     pressed = true;
                 }
             } else {
-                if (ac->m_RepeatLvCount == 0) {
+                if (count == 0) {
                     if (g_BtlPads[0].m_Trigger[0] & ac->m_RepeatLvKey) {
-                        ac->m_RepeatLvCount++;
+                        ac->m_RepeatLvCount = count + 1;
                         pressed = true;
                     }
                 } else if (g_BtlPads[0].m_Trigger[0] & ac->m_RepeatLvKeys[0]) {
                     ac->m_RepeatLvLastKey = ac->m_RepeatLvKeys[0];
                     ac->m_RepeatLvKey = ac->m_RepeatLvKeys[0];
-                    ac->m_RepeatLvCount++;
+                    ac->m_RepeatLvCount = count + 1;
                     pressed = true;
                 } else if (g_BtlPads[0].m_Trigger[0] & ac->m_RepeatLvKeys[1]) {
                     ac->m_RepeatLvLastKey = ac->m_RepeatLvKeys[1];
                     ac->m_RepeatLvKey = ac->m_RepeatLvKeys[1];
-                    ac->m_RepeatLvCount++;
+                    ac->m_RepeatLvCount = count + 1;
                     pressed = true;
                 }
             }
         } else {
             if (g_BtlPads[0].m_Up[0] & ac->m_RepeatLvKey) {
-                if (ac->m_Params[0] == 7) {
+                if (type == 7) {
                     snd::se::Play("flick", "SE_BTL_SYS_NOKT_Stick_Flick", snd::Fade(0.0f), 0.0f, 1.0f, 0,
                                   0x10001, 0);
                 }
@@ -273,7 +274,10 @@ s32 RepeatDlyLvMain() {
                         }
                     } else {
                         g -= step * ac->m_RepeatLvDecay;
-                        ac->m_RepeatLvGauge = g > 0.0f ? g : 0.0f;
+                        ac->m_RepeatLvGauge = g;
+                        if (g <= 0.0f) {
+                            ac->m_RepeatLvGauge = 0.0f;
+                        }
                     }
                 }
                 remaining -= step;
@@ -285,22 +289,20 @@ s32 RepeatDlyLvMain() {
         if (ac->m_RepeatLvStepSize == 0) {
             ac->m_RepeatLvStepSize = 100;
         }
-        s32 lv = 0;
+        ac->m_RepeatLvLevel = 0;
         if (gaugeInt >= 1) {
             s32 rem = gaugeInt;
             while (rem > 0) {
                 rem -= ac->m_RepeatLvStepSize;
-                lv++;
+                ac->m_RepeatLvLevel++;
             }
         } else {
-            lv = (ac->m_Flag & 0x40) ? 1 : 0;
+            ac->m_RepeatLvLevel = (ac->m_Flag & 0x40) ? 1 : 0;
         }
-        ac->m_RepeatLvLevel = lv;
         if (ac->m_RepeatLvFull != 0 && !(ac->m_Flag & 1)) {
-            lv++;
-            ac->m_RepeatLvLevel = lv;
+            ac->m_RepeatLvLevel++;
         }
-        ac->m_OutputParams[2] = lv;
+        ac->m_OutputParams[2] = ac->m_RepeatLvLevel;
         if (ac->m_RepeatLvWaitKey != 0 && !(g_BtlPads[0].m_Hold[0] & ac->m_RepeatLvWaitKey)) {
             ac->m_RepeatLvTimeLeft = 0.0f;
         }

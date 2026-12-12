@@ -150,7 +150,7 @@ __attribute__((noinline)) s32 PrintCore(bool first, s32* result, s32* state, u32
             f32 y = scale * sum.get_y();
             f32 z = scale * sum.get_z();
             wld::btl::unit::UnitHandle handle;
-            handle.set(unit);
+            handle.assign(unit);
             msg::Message* message = win.m_Message.get();
             message->m_Toge.m_TargetUnit = handle;
             bool valid = message->m_Toge.m_TargetUnit.get() != nullptr;

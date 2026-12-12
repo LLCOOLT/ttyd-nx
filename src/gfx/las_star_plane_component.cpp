@@ -56,7 +56,7 @@ void LasStarPlaneComponent::calc() {
         Constants* constants = uniform.map<Constants>();
         for (s32 i = 0; i < FRAME_COUNT / 4; i++) {
             for (s32 j = 0; j < 4; j++) {
-                constants->m_Emission[i * 4 + j] = m_Planes[shapeIndex].m_Emission[i * 4 + j];
+                constants->m_Emission[i][j] = m_Planes[shapeIndex].m_Emission[i * 4 + j];
             }
         }
         f32 frameCount = m_FrameCount;

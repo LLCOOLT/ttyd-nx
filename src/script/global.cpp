@@ -775,24 +775,25 @@ __attribute__((noinline)) static as::ContextHandle run_brother(const CScriptAny*
         if (target.get() != nullptr) {
             handle = CreateContext(target, decl, 2);
             if (handle.get() != nullptr) {
-            InheritWork(handle);
-            SetBrother(handle);
-            MarkChild(handle);
+                InheritWork(handle);
             }
         }
     } else {
-        asITypeInfo* type = as::g_Engine->GetTypeInfoById(classObj->GetTypeId());
+        s32 typeId = classObj->GetTypeId();
+        asITypeInfo* type = as::g_Engine->GetTypeInfoById(typeId);
         if (FindMethod(target, type, decl) == nullptr) {
             target = RunningFunctionScript();
         }
         if (target.get() != nullptr) {
             handle = CreateMethodContext(target, *classObj, type, decl, 2);
             if (handle.get() != nullptr) {
-            InheritWork(handle);
-            SetBrother(handle);
-            MarkChild(handle);
+                InheritWork(handle);
             }
         }
+    }
+    if (handle.get() != nullptr) {
+        SetBrother(handle);
+        MarkChild(handle);
     }
     as::Context::current()->done();
     return handle;

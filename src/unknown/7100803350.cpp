@@ -423,8 +423,7 @@ void puniSound() {
         // No crowd sounds while a pipe sound plays, a battle runs or starts, the battle entries
         // are not empty or the game is over.
         wld::fld::Manager* field = wld::fld::g_Manager;
-        if (outs == 0 && ins == 0 && !field->m_InBattle && field->m_NpcManager->m_BattleEntries.size() <= 0 &&
-            !field->m_BattleStarting && !pouch::g_PouchData->gameoverNoCheck) {
+        if (outs == 0 && ins == 0 && !field->isBattle()) {
             if (jumps > 0) {
                 PLAY_PUNI_SE(leader->m_SurpriseSe, PUNI_COUNT_LABEL(jumps, "SE_PNI_Surprise_Jump_", ""), jumpPos, true);
             }

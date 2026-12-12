@@ -34,12 +34,12 @@ public:
         return &s_Type;
     }
 
-    UILayer* m_Base;  // 0x1f0: AC_BOMB2_Layout
-    UILayer* m_InputBase;  // 0x1f8: AC_Input_Key
-    UILayer* m_Arrow;  // 0x200: AC_BOMB2_Arrow
-    UILayer* m_Buttons[SHOT_BUTTON_COUNT];  // 0x208: AC_Parts_Key
+    UILayer* m_Base = nullptr;  // 0x1f0: AC_BOMB2_Layout
+    UILayer* m_InputBase = nullptr;  // 0x1f8: AC_Input_Key
+    UILayer* m_Arrow = nullptr;  // 0x200: AC_BOMB2_Arrow
+    UILayer* m_Buttons[SHOT_BUTTON_COUNT] = {};  // 0x208: AC_Parts_Key
     // SHOT_STATE_*
-    s32 m_State;  // 0x220
+    s32 m_State = 0;  // 0x220
 };
 
 // UIShot::m_State: off, shown, closing.

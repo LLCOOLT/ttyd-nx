@@ -90,11 +90,11 @@ static inline void StepTiltZ(ZakoGun& zako) {
     if (dt > zako.timer) {
         dt = zako.timer;
     }
-    f32 rz = zako.rot.get_z() + dt * 15.0f;
+    f32 rz = zako.rot.z + dt * 15.0f;
     if (rz > 45.0f) {
         rz = 45.0f;
     }
-    zako.rot.SetZ(rz);
+    zako.rot.z = rz;
 }
 
 static inline f32 CalcFormationBobY(f32 t, f32 baseY) {
@@ -125,9 +125,9 @@ void ZakogunExtMain() {
         case 0:
             zako.state = 5;
             zako.timer = 0.0f;
-            zako.rot.SetZ(0.0f);
-            zako.rot.SetX(0.0f);
-            zako.rot.SetY(0.0f);
+            zako.rot.z = 0.0f;
+            zako.rot.x = 0.0f;
+            zako.rot.y = 0.0f;
             ZakogunSetPose(&zako, 0, 20, 2);
             break;
         case 5:
@@ -144,7 +144,7 @@ void ZakogunExtMain() {
             zako.pos.set_x(x);
             zako.pos.set_y(0.0f);
             f32 z = RandInt(99) - 50.0f;
-            zako.rot.set_y(0.0f);
+            zako.rot.y = 0.0f;
             zako.state = 12;
             zako.start.set_z(z);
             zako.pos.set_z(z);
@@ -188,7 +188,7 @@ void ZakogunExtMain() {
             zako.timer -= pouch::g_PouchData->fieldTimeStep;
             if (zako.timer < 0.0f) {
                 zako.timer = -1.0f;
-                zako.rot.set_y(0.0f);
+                zako.rot.y = 0.0f;
                 zako.pos = zako.target;
                 if (i >= 3) {
                     if (i == 3 || i == 4) {
@@ -492,7 +492,7 @@ void ZakogunExtMain() {
             break;
         case 80:
             zako.state = 81;
-            zako.rot.SetZ(0.0f);
+            zako.rot.z = 0.0f;
             zako.timer = 6.0f;
             // fallthrough
         case 81:
@@ -505,7 +505,7 @@ void ZakogunExtMain() {
                 zako.timer = 10.0f;
                 zako.vel.set_y(0.0f);
                 if (i < 3) {
-                    zako.rot.SetZ(45.0f);
+                    zako.rot.z = 45.0f;
                 }
             }
             break;
@@ -523,7 +523,7 @@ void ZakogunExtMain() {
                 zako.timer = 20.0f;
                 zako.vel.set_y(0.0f);
                 if (i == 3 || i == 4) {
-                    zako.rot.SetZ(45.0f);
+                    zako.rot.z = 45.0f;
                     zako.pos.set_y(0.0f);
                 }
             }
@@ -539,11 +539,11 @@ void ZakogunExtMain() {
             zako.timer -= pouch::g_PouchData->fieldTimeStep;
             if (zako.timer <= 0.0f) {
                 zako.state = 84;
-                zako.rot.SetY(0.0f);
+                zako.rot.y = 0.0f;
                 zako.timer = 48.0f;
                 if (i == 5) {
                     zakogun[5].pos.set_y(0.0f);
-                    zakogun[5].rot.SetZ(45.0f);
+                    zakogun[5].rot.z = 45.0f;
                 }
             }
             break;
@@ -553,17 +553,17 @@ void ZakogunExtMain() {
                 if (dt > zako.timer) {
                     dt = zako.timer;
                 }
-                zako.rot.set_y(zako.rot.get_y() + dt * -15.0f);
+                zako.rot.y = zako.rot.y + dt * -15.0f;
             }
             zako.timer -= pouch::g_PouchData->fieldTimeStep;
             if (zako.timer <= 0.0f) {
-                zako.rot.SetY(0.0f);
+                zako.rot.y = 0.0f;
                 zako.state = 85;
             }
             break;
         case 85:
-            zako.rot.set_x(zako.rot.get_x() + pouch::g_PouchData->fieldTimeStep * 3.0f);
-            if (zako.rot.get_x() >= 90.0f) {
+            zako.rot.x = zako.rot.x + pouch::g_PouchData->fieldTimeStep * 3.0f;
+            if (zako.rot.x >= 90.0f) {
                 zako.state = -1;
                 zako.pos = math::Vec3(0.0f, -1000.0f, 0.0f);
             }
@@ -610,11 +610,11 @@ void ZakogunExtMain() {
 
         pose->mtx = math::Mtx43::Identity();
         math::Mtx43 rot;
-        rot.SetRotateAxis('x', zako.rot.get_x());
+        rot.SetRotateAxis('x', zako.rot.x);
         pose->mtx = pose->mtx * rot;
-        rot.SetRotateAxis('y', zako.rot.get_y());
+        rot.SetRotateAxis('y', zako.rot.y);
         pose->mtx = pose->mtx * rot;
-        rot.SetRotateAxis('z', zako.rot.get_z());
+        rot.SetRotateAxis('z', zako.rot.z);
         pose->mtx = pose->mtx * rot;
 
         f32 ox;
@@ -646,8 +646,8 @@ void ZakogunExtMain() {
         if (model != nullptr && model->m_StateReady) {
             model->show();
             model->m_Position = dispPos;
-            model->m_Rot = math::Vec3(zako.rot.get_x(), 0.0f, zako.rot.get_z());
-            model->m_Dir = 270.0f - zako.rot.get_y();
+            model->m_Rot = math::Vec3(zako.rot.x, 0.0f, zako.rot.z);
+            model->m_Dir = 270.0f - zako.rot.y;
             if (zako.posePrev != zako.poseBase) {
                 const char* anime = nullptr;
                 if (zako.poseBase < 20) {
@@ -743,9 +743,8 @@ void ZakogunExtInitCommon(fld::nannpc::MassNpc* pose, s32 i) {
     zakogun[i].timer = 0.0f;
     zakogun[i].pos = math::Vec3(0.0f, -1000.0f, 0.0f);
     zakogun[i].home = math::Vec3(0.0f, 0.0f, 0.0f);
-    // main writes the rotation's y as a plain float (a 4-byte store that may alias the zakogun
-    // pointer, so it is read again for posePrev), not as a lane insert of the whole vector.
-    reinterpret_cast<f32*>(&zakogun[i].rot)[1] = 0.0f;
+    // A plain float store that may alias the zakogun pointer, so it is read again for posePrev.
+    zakogun[i].rot.y = 0.0f;
     zakogun[i].posePrev = -1;
     zakogun[i].poseBase = 0;
 }

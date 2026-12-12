@@ -43,7 +43,8 @@ void TwoPassTransparent::draw(CommandBuffer& buffer) {
         nn::gfx::GpuAddress address;
         materials->m_Buffer.getGpuAddress(&address);
         s32 current = buffer.m_Current;
-        buffer.m_Buffers[current].SetUnorderedAccessBuffer(3, nn::gfx::ShaderStage_Pixel, address, materials->getSize());
+        size_t size = materials->getSize();
+        buffer.m_Buffers[current].SetUnorderedAccessBuffer(3, nn::gfx::ShaderStage_Pixel, address, size);
     }
 
     s32 count = m_Scene->m_ElementManager->pickup(

@@ -872,6 +872,7 @@ static inline void SetCheerAnime(wld::fld::nannpc::MassNpc* npc, s32 kind, s32 p
 
 // The power (per frame) of the last fan whose box holds `pos`; `any` also takes negative powers.
 static inline f32 GetFanPower(const math::Vec3& pos, bool any) {
+    const std::unordered_map<std::string, Fan>& fans = g_Fans;
     f32 power = 0.0f;
     for (auto& entry : g_FanPow) {
         std::string name = entry.first;
@@ -879,7 +880,7 @@ static inline f32 GetFanPower(const math::Vec3& pos, bool any) {
         bool on = any ? (!(__builtin_fabsf(pow) <= FLT_EPSILON) && !(__builtin_fabsf(pow) <= __builtin_fabsf(pow) * FLT_EPSILON))
                       : pow > 0.0f;
         if (on) {
-            Fan& fan = g_Fans.find(name)->second;
+            const Fan& fan = fans.find(name)->second;
             if (fan.contains(pos)) {
                 power = pow / 60.0f;
             }

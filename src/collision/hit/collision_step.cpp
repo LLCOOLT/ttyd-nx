@@ -551,8 +551,8 @@ void CollisionStep::checkShapes(u32 flags) {
                 const CollisionStep::ShapeList& grouped = lists[g].m_Grouped;
                 for (size_t i = 1; i < masked.size(); i++) {
                     size_t j = static_cast<s64>(i) < lists[g].m_MaskedStart ? lists[g].m_GroupedStart : 1;
+                    ShapeObj* other = masked[i];
                     for (; j < grouped.size(); j++) {
-                        ShapeObj* other = masked[i];
                         ShapeObj* self = grouped[j];
                         if (!CanObjectsMeet(self, other)) {
                             continue;

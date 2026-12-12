@@ -1103,12 +1103,13 @@ void Emitter::destroyLight(u64 id) {
 namespace {
 
 // Whether the resource file has an animation called `name` of any kind: skeletal, material,
-// shape or bone visibility.
+// shape, bone visibility or scene.
 bool HasAnim(const nn::g3d::ResFile* res, const char* name) {
     return (res->GetSkeletalAnimDic() != nullptr && res->GetSkeletalAnimDic()->FindIndex(name) >= 0) ||
            (res->GetMaterialAnimDic() != nullptr && res->GetMaterialAnimDic()->FindIndex(name) >= 0) ||
            (res->GetShapeAnimDic() != nullptr && res->GetShapeAnimDic()->FindIndex(name) >= 0) ||
-           (res->GetBoneVisibilityAnimDic() != nullptr && res->GetBoneVisibilityAnimDic()->FindIndex(name) >= 0);
+           (res->GetBoneVisibilityAnimDic() != nullptr && res->GetBoneVisibilityAnimDic()->FindIndex(name) >= 0) ||
+           (res->GetSceneAnimDic() != nullptr && res->GetSceneAnimDic()->FindIndex(name) >= 0);
 }
 
 // What the model is built from: the usual arguments, then the effect's data and the emitter that
@@ -1129,9 +1130,8 @@ struct EffectModelCreateArg : gfx::models::DefaultObj::CreateArg {
 // The transform orders (scale, rotation, translation under the names "スケール（１）",
 // "回転（１）", "座標（１）") are the base Srt's, made in its constructor; the emitter's own clock
 // drives the model's animations.
-// TODO: matches only in outline: main builds the three dictionary lookups inline and the
-// frame size is 0xc0; the model-name lookup, the creation argument and the random-frame
-// pick are written as the calls they are.
+// TODO: calls, frame and slots as main (32 bytes short): HasAnim reads the resource file again
+// for each animation and looks in five dictionaries (scene included).
 // FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
 // would inline this draft otherwise (smaller than the original, or another shape).
 __attribute__((noinline)) ModelEmitter::ModelEmitter(u32 category, gfx::SceneObj* scene, const char* name, fs::File* file,
@@ -1158,30 +1158,33 @@ __attribute__((noinline)) ModelEmitter::ModelEmitter(u32 category, gfx::SceneObj
 
     bool playedFirst = false;
     s32 startFrame = -1;
-    for (s32 i = 0; i < data->m_AnimCount; i++) {
+    u32 count = data->m_AnimCount;
+    for (u32 i = 0; i < count; i++) {
         const char* animName = data->m_AnimNames[i];
-        if (animName == nullptr || !HasAnim(res, animName)) {
+        if (animName == nullptr || !HasAnim(nn::g3d::ResFile::ResCast(file->getData()), animName)) {
             continue;
         }
         if (!playedFirst) {
             // Empties every channel of the animation set before the first one is played.
 #pragma clang loop unroll(full)
             for (s32 channel = 0; channel < 16; channel++) {
-                if (m_Model->m_AnimSet->m_Anims[channel] != nullptr) {
-                    m_Model->m_AnimSet->m_Anims[channel]->unbind();
-                    m_Model->m_AnimSet->m_Anims[channel].reset();
+                gfx::ModelAnimSet* set = m_Model->m_AnimSet.get();
+                if (set->m_Anims[channel] != nullptr) {
+                    set->m_Anims[channel]->unbind();
+                    set->m_Anims[channel].reset();
                 }
             }
         }
-        model->m_AnimSet->play(animName, i, 0);
+        m_Model->m_AnimSet->play(animName, i, 0);
         playedFirst = true;
         if (data->m_RandomStartFrame) {
-            gfx::ModelAnim* anim = model->m_AnimSet->m_Anims[i].get();
             if (startFrame < 0) {
-                f32 end = anim != nullptr && anim->m_FrameCtrl != nullptr ? anim->m_FrameCtrl->m_EndFrame : 0.0f;
+                gfx::ModelAnim* first = m_Model->m_AnimSet->m_Anims[i].get();
+                f32 end = first != nullptr && first->m_FrameCtrl != nullptr ? first->m_FrameCtrl->m_EndFrame : 0.0f;
                 std::uniform_int_distribution<s32> dist(0, static_cast<s32>(end) - 1);
                 startFrame = dist(math::g_RandomEngine);
             }
+            gfx::ModelAnim* anim = m_Model->m_AnimSet->m_Anims[i].get();
             if (anim != nullptr && anim->m_FrameCtrl != nullptr) {
                 anim->setFrame(static_cast<f32>(startFrame));
             }

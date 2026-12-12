@@ -2792,13 +2792,13 @@ void ReflectionObj::calc() {
         s32 screenHeight = info->GetHeight();
         s32 bufferWidth = (div + screenWidth - 1) / div;
         s32 bufferHeight = (divY + screenHeight - 1) / divY;
-        f32 width = screenWidth;
-        f32 height = screenHeight;
-        f32 heightInv = 1.0f / height;
         m_BufferWidth = bufferWidth;
         m_BufferHeight = bufferHeight;
         f32 bufferWidthF = bufferWidth;
         f32 bufferHeightF = bufferHeight;
+        f32 width = screenWidth;
+        f32 height = screenHeight;
+        f32 heightInv = 1.0f / height;
         m_BufferWidthF = bufferWidthF;
         m_BufferHeightF = bufferHeightF;
         m_BufferScale[0] = bufferWidthF / width;

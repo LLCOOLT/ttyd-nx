@@ -73,7 +73,10 @@ void SetElementView(element::Manager* manager, const Camera* camera, bool usesMa
 
 // Clears a colour buffer to transparent black.
 inline void ClearTransparent(CommandBuffer& buffer, ColorBuffer* target) {
-    buffer.current().ClearColor(target->m_Targets.get(), 0.0f, 0.0f, 0.0f, 0.0f, nullptr);
+    s32 current = buffer.m_Current;
+    nn::gfx::ColorTargetView* view = target->m_Targets.get();
+    buffer.m_Buffers[current].ClearColor(view, 0.0f, 0.0f, 0.0f, 0.0f, nullptr);
+
 }
 
 }  // namespace
@@ -94,16 +97,19 @@ void GlowFilter::_applyStencilMask(CommandBuffer& buffer) {
                 0);
             if (count >= 1) {
                 {
-                    s32 current = buffer.m_Current;
                     nn::gfx::GpuAddress address;
                     m_Camera->m_Uniform.getGpuAddress(&address);
-                    buffer.m_Buffers[current].SetConstantBuffer(2, nn::gfx::ShaderStage_Vertex, address, 0x1f0);
-                    buffer.m_Buffers[current].SetConstantBuffer(2, nn::gfx::ShaderStage_Pixel, address, 0x1f0);
+                    nn::gfx::CommandBuffer& cmd = buffer.current();
+                    cmd.SetConstantBuffer(2, nn::gfx::ShaderStage_Vertex, address, 0x1f0);
+                    cmd.SetConstantBuffer(2, nn::gfx::ShaderStage_Pixel, address, 0x1f0);
                 }
                 buffer.current().SetBlendState(&m_Blend);
                 buffer.current().SetDepthStencilState(&m_StencilWrite);
                 // The view the shapes are drawn with.
-                m_Manager->m_Renderer->m_Views[11] = m_Camera->m_RenderView;
+                {
+                    Manager* manager = m_Manager;
+                    manager->m_Renderer->m_Views[11] = m_Camera->m_RenderView;
+                }
                 m_Manager->m_Renderer->clearDrawCache();
                 m_Elements[0]->drawPicked(buffer, 5, 0x21);
                 nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_PRIMITIVES_BIT);
@@ -121,11 +127,11 @@ void GlowFilter::_applyStencilMask(CommandBuffer& buffer) {
                 0);
             if (count >= 1) {
                 {
-                    s32 current = buffer.m_Current;
                     nn::gfx::GpuAddress address;
                     m_CharaCamera->m_Uniform.getGpuAddress(&address);
-                    buffer.m_Buffers[current].SetConstantBuffer(2, nn::gfx::ShaderStage_Vertex, address, 0x1f0);
-                    buffer.m_Buffers[current].SetConstantBuffer(2, nn::gfx::ShaderStage_Pixel, address, 0x1f0);
+                    nn::gfx::CommandBuffer& cmd = buffer.current();
+                    cmd.SetConstantBuffer(2, nn::gfx::ShaderStage_Vertex, address, 0x1f0);
+                    cmd.SetConstantBuffer(2, nn::gfx::ShaderStage_Pixel, address, 0x1f0);
                 }
                 buffer.current().SetBlendState(&m_Blend);
                 buffer.current().SetDepthStencilState(&m_StencilWrite);

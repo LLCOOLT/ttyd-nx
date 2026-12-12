@@ -593,8 +593,20 @@ static void MovePosition(const ModelHandle& handle, f32 ex, f32 ey, f32 ez, f32 
     as::Context::running()->wait();
 }
 
-// A move along IntplSub's curve `type` (from DIVE_TYPE_FLOOR on, stopping at the floor), bowed
-// by a half sine of height `mode`: upward, or across the line when `linetype` is set.
+// The phase of the dive's arch (radians, 0 to pi) for `rest` units still to go; a zero distance
+// counts as 1.
+static inline f32 DivePhase(Model* model, f32 rest) {
+    if (rest == 0.0f) {
+        rest = 1.0f;
+    }
+    if (model->m_MoveDistance == 0.0f) {
+        model->m_MoveDistance = 1.0f;
+    }
+    return nn::util::DegreeToRadian((1.0f - rest / model->m_MoveDistance) * 180.0f);
+}
+
+// A move along IntplSub's curve `type` (from DIVE_TYPE_FLOOR on, stopping at the
+// floor), bowed by a half sine of height `mode`: upward, or across the line when `linetype` is set.
 // 0x710084e300
 static void DivePosition(const ModelHandle& handle, f32 ex, f32 ey, f32 ez, f32 count, s32 mode, s32 type,
                          s32 linetype) {
@@ -603,9 +615,8 @@ static void DivePosition(const ModelHandle& handle, f32 ex, f32 ey, f32 ez, f32 
         as::Context::current()->done();
         return;
     }
-    s32 intpl = type < DIVE_TYPE_FLOOR ? type : type - DIVE_TYPE_FLOOR;
-    as::Context* context = as::Context::running();
-    if (context->isFirstCall()) {
+    s32 intpl = type >= DIVE_TYPE_FLOOR ? type - DIVE_TYPE_FLOOR : type;
+    if (as::Context::current()->isFirstCall()) {
         math::Vec3 pos = model->m_Position;
         model->m_MoveFrame = count;
         model->m_MoveMode = 1;
@@ -641,12 +652,13 @@ static void DivePosition(const ModelHandle& handle, f32 ex, f32 ey, f32 ez, f32 
     if (step > 0.0f) {
         f32 height = static_cast<f32>(mode);
         do {
-            s32 elapsed = static_cast<s32>(model->m_MoveElapsed);
-            s32 frames = static_cast<s32>(model->m_MoveFrame);
             const math::Vec3& start = model->m_MoveStartPosition;
-            model->m_MovePosition.set_x(IntplSub(intpl, start.get_x(), model->m_MoveTargetPosition.get_x(), elapsed, frames));
-            model->m_MovePosition.set_y(IntplSub(intpl, start.get_y(), model->m_MoveTargetPosition.get_y(), elapsed, frames));
-            model->m_MovePosition.set_z(IntplSub(intpl, start.get_z(), model->m_MoveTargetPosition.get_z(), elapsed, frames));
+            model->m_MovePosition.set_x(IntplSub(intpl, start.get_x(), model->m_MoveTargetPosition.get_x(), static_cast<s32>(model->m_MoveElapsed),
+                                                  static_cast<s32>(model->m_MoveFrame)));
+            model->m_MovePosition.set_y(IntplSub(intpl, start.get_y(), model->m_MoveTargetPosition.get_y(), static_cast<s32>(model->m_MoveElapsed),
+                                                  static_cast<s32>(model->m_MoveFrame)));
+            model->m_MovePosition.set_z(IntplSub(intpl, start.get_z(), model->m_MoveTargetPosition.get_z(), static_cast<s32>(model->m_MoveElapsed),
+                                                  static_cast<s32>(model->m_MoveFrame)));
             math::Vec3 cur = model->m_MovePosition;
             if (type >= DIVE_TYPE_FLOOR) {
                 f32 floor = GetFloorY(cur.get_z());
@@ -667,54 +679,42 @@ static void DivePosition(const ModelHandle& handle, f32 ex, f32 ey, f32 ez, f32 
             f32 ry = target.get_y() - cur.get_y();
             f32 rz = target.get_z() - cur.get_z();
             f32 rest = std::sqrt(rz * rz + rx * rx + ry * ry);
-            f32 x = model->m_MovePosition.get_x();
-            f32 y = model->m_MovePosition.get_y();
-            f32 offsetX = 0.0f;
-            f32 offsetY;
             if (linetype != 0) {
                 // Across the line from the start to the end, seen on the XY plane.
                 f32 lx = target.get_x() - start.get_x();
                 f32 ly = target.get_y() - start.get_y();
-                bool posDir = lx > 0.0f || (lx >= 0.0f && ly >= 0.0f);
-                if (rest == 0.0f) {
-                    rest = 1.0f;
-                }
-                if (model->m_MoveDistance == 0.0f) {
-                    model->m_MoveDistance = 1.0f;
-                }
-                f32 phase = nn::util::DegreeToRadian((1.0f - rest / model->m_MoveDistance) * 180.0f);
-                f32 wave = nn::util::SinEst(phase);
-                f32 angle = wld::Atan2(std::fabs(lx) < 0.0001 ? 0.0001f : lx,
-                                       std::fabs(ly) < 0.0001 ? 0.0001f : ly) * 360.0f / 6.2831855f;
-                if (!posDir) {
+                bool back = lx <= 0.0f && (lx < 0.0f || ly < 0.0f);
+                f32 wave = nn::util::SinEst(DivePhase(model, rest));
+                f32 angle = wld::Atan2(std::fabs(ly) < 0.0001 ? 0.0001f : ly,
+                                       std::fabs(lx) < 0.0001 ? 0.0001f : lx) * 360.0f / 6.2831855f;
+                if (back) {
                     angle += 180.0f;
                 }
                 f32 sin = nn::util::SinEst(nn::util::DegreeToRadian(angle));
                 f32 cos = nn::util::CosEst(nn::util::DegreeToRadian(angle + 180.0f));
-                offsetX = mode != 0 ? wave * cos * height : 0.0f;
-                offsetY = mode != 0 ? wave * sin * height : 0.0f;
+                f32 offsetX = mode != 0 ? wave * cos * height : 0.0f;
+                f32 offsetY = mode != 0 ? wave * sin * height : 0.0f;
+                step -= t;
+                f32 x = model->m_MovePosition.get_x();
+                f32 y = model->m_MovePosition.get_y();
+                model->m_Position = math::Vec3(x + offsetX, y + offsetY, model->m_MovePosition.get_z());
             } else {
-                if (rest == 0.0f) {
-                    rest = 1.0f;
-                }
-                if (model->m_MoveDistance == 0.0f) {
-                    model->m_MoveDistance = 1.0f;
-                }
-                f32 phase = nn::util::DegreeToRadian((1.0f - rest / model->m_MoveDistance) * 180.0f);
-                f32 wave = nn::util::SinEst(phase);
+                f32 wave = nn::util::SinEst(DivePhase(model, rest));
                 if (mode == 0) {
                     wave = 0.0f;
                 }
-                offsetY = mode < 0 ? static_cast<f32>(-mode) * -wave : wave;
+                f32 offsetY = mode < 0 ? static_cast<f32>(-mode) * -wave : wave;
                 if (mode >= 1) {
                     offsetY = offsetY * height;
                 }
+                step -= t;
+                f32 x = model->m_MovePosition.get_x();
+                f32 y = model->m_MovePosition.get_y();
+                model->m_Position = math::Vec3(x, y + offsetY, model->m_MovePosition.get_z());
             }
-            step -= t;
-            model->m_Position = math::Vec3(x + offsetX, y + offsetY, model->m_MovePosition.get_z());
         } while (step > 0.0f);
     }
-    as::Context::running()->wait();
+    as::Context::current()->wait();
 }
 
 static as::RegisterNamespace s_Namespace("btl::model");

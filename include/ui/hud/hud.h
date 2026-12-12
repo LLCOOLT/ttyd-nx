@@ -205,7 +205,11 @@ struct WinWork {
     s32 openTimer;
     s32 state;     // 0x2c: WIN_STATE_*; a menu's is WIN_STATE_MENU + its WinMenu
     s32 lockCount;  // 0x30
-    u8 pad_34[0x44 - 0x34];
+    u8 pad_34[0x38 - 0x34];
+    // 0x38-0x40: only cleared (winReInit); no reader found yet.
+    s32 reInitWork[2];  // 0x38
+    bool reInitFlag;    // 0x40
+    u8 pad_41[0x44 - 0x41];
     s32 tab;       // 0x44: the open tab
     s32 tabCount;  // 0x48
     u8 pad_4c[0x50 - 0x4c];
@@ -213,7 +217,9 @@ struct WinWork {
     // The menus' sheets, the open one first: a tab change pushes the others back.
     WinSheet sheets[6];  // 0x110
     s32 sortReturnState;  // 0x188: the item menu's state to go back to from the sort window
-    u8 pad_18c[0x1a0 - 0x18c];
+    u8 pad_18c[0x190 - 0x18c];
+    s32 sortWork[4];  // 0x190: only cleared (winReInit); no reader found yet
+
     s32 menuTextMenu;  // 0x1a0: the menu of the text last set (winExplainSet)
     u8 pad_1a4[0x1a8 - 0x1a4];
     std::string menuText;  // 0x1a8: the text last set, so that the same text is not set again
@@ -262,7 +268,7 @@ struct WinWork {
     s32 partyCount;    // 0x280
     f32 partyAngle;    // 0x284: the wheel's turn, and where it is turning to (degrees)
     f32 partyAngleTo;  // 0x288
-    u8 pad_28c[0x29c - 0x28c];
+    s32 partyWork[4];  // 0x28c: only cleared (winReInit); no reader found yet
     s32 partyFront;    // 0x29c: the place on the wheel at the front
     f32 partyTimer;    // 0x2a0: frames left before the chosen partner takes over
     s32 partyState;    // 0x2a4
@@ -410,7 +416,7 @@ struct WinWork {
     // change (0x1820, 0x1824).
     s32 settingVibeOpen;
     s32 settingBrightOpen;
-    u8 pad_1828[0x182c - 0x1828];
+    s32 settingWork;  // 0x1828: only cleared (winReInit); no reader found yet
     s32 useWindows[2];  // 0x182c: the item-use windows (g_CounterEntries), GC useWin
     f32 itemRowHeight;  // 0x1834: how far the item lists scroll for one row
     // [1] is the page on screen, -1 for none (winMenuOut hides it and clears both).

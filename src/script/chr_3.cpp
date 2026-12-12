@@ -261,10 +261,10 @@ HIDDEN void MovePosBySpline(s32 mode, ChrHandle handle, math::RoundedNonuniformS
             f32 total = static_cast<f32>(duration);
             math::RoundedNonuniformSpline* curve =
                 static_cast<math::RoundedNonuniformSpline*>(as::Context::current()->m_NativeWorks[6].getPointer());
-            f32 rate = time / total;
             math::Vec3 first = curve->getPosition(0.0f);
             math::Vec3 last = curve->getPosition(1.0f);
             f32 length = (last - first).Length();
+            f32 rate = time / total;
             if (length != 0.0f) {
                 math::Vec3 now = curve->getPosition(rate);
                 rate = ((now - first) / length).Length();
@@ -403,7 +403,7 @@ HIDDEN void Jump_core_new(ChrHandle handle, f32 msec, f32 height, const math::Ve
 
     if (as::Context::running()->isFirstCall()) {
         start = chr->m_Position;
-        f32 dist = (start - target).XZ_Length();
+        f32 dist = math::Vec3Static::XZ_Distance(start, target);
         if (dist != 0.0f && !chr->m_SetDirDisabled) {
             chr->m_Dir = math::AngleABf(start.get_x(), start.get_z(), target.get_x(), target.get_z());
         }
@@ -550,18 +550,19 @@ HIDDEN void Jump_core_new(ChrHandle handle, f32 msec, f32 height, const math::Ve
             landing = next;
         } else {
             // The fall goes on until the step meets the map, at the hit offset or 0.8 of the
-            // character's height up. The map is not tested before the end while the hit is off.
-            bool testMap = rate >= 1.0f || chr->m_HitShape->isEnabled();
+            // character's height up (the test re-read for each segment, as main does). The map is not
+            // tested before the end while the hit is off.
             CollisionResult result;
-            math::Vec3 offset = chr->m_HitOffsetPos;
-            CollisionSegment segment(chr->m_Position + offset, next + offset);
-            if (testMap && g_CollisionScene->checkSegment(&result, segment, nullptr, ignoreFlag)) {
-                landing = result.m_Hit.m_Pos - offset;
+            CollisionSegment segment(chr->m_Position + chr->m_HitOffsetPos, next + chr->m_HitOffsetPos);
+            if ((rate >= 1.0f || chr->m_HitShape->isEnabled()) &&
+                g_CollisionScene->checkSegment(&result, segment, nullptr, ignoreFlag)) {
+                landing = result.m_Hit.m_Pos - chr->m_HitOffsetPos;
             } else {
-                math::Vec3 up(0.0f, chr->m_HitHeight * 0.8f, 0.0f);
-                CollisionSegment upper(chr->m_Position + up, next + up);
-                if (testMap && g_CollisionScene->checkSegment(&result, upper, nullptr, ignoreFlag)) {
-                    landing = result.m_Hit.m_Pos - up;
+                segment = CollisionSegment(chr->m_Position + math::Vec3(0.0f, chr->m_HitHeight * 0.8f, 0.0f),
+                                           next + math::Vec3(0.0f, chr->m_HitHeight * 0.8f, 0.0f));
+                if ((rate >= 1.0f || chr->m_HitShape->isEnabled()) &&
+                    g_CollisionScene->checkSegment(&result, segment, nullptr, ignoreFlag)) {
+                    landing = result.m_Hit.m_Pos - math::Vec3(0.0f, chr->m_HitHeight * 0.8f, 0.0f);
                 } else {
                     // No hit: the fall lands only once the height stops going down.
                     as::Variable& stall = context->m_NativeWorks[9];
@@ -1162,7 +1163,7 @@ static void DisableSlowdown(ChrHandle handle) {
 
 static void EnableBackGroundMode(ChrHandle handle) {
     handle->m_StyleFlags |= wld::chr::STYLE_BACKGROUND;
-    if (wld::chr::StyleMode* pera = handle->m_Pera) {
+    if (wld::chr::StyleMode* pera = handle->m_Pera.get()) {
         pera->update();
     }
     as::Context::current()->done();
@@ -1170,7 +1171,7 @@ static void EnableBackGroundMode(ChrHandle handle) {
 
 static void DisableBackGroundMode(ChrHandle handle) {
     handle->m_StyleFlags &= ~wld::chr::STYLE_BACKGROUND;
-    if (wld::chr::StyleMode* pera = handle->m_Pera) {
+    if (wld::chr::StyleMode* pera = handle->m_Pera.get()) {
         pera->update();
     }
     as::Context::current()->done();
@@ -1178,7 +1179,7 @@ static void DisableBackGroundMode(ChrHandle handle) {
 
 static void EnableDotMode(ChrHandle handle) {
     handle->m_StyleFlags |= wld::chr::STYLE_DOT;
-    if (wld::chr::StyleMode* pera = handle->m_Pera) {
+    if (wld::chr::StyleMode* pera = handle->m_Pera.get()) {
         pera->update();
     }
     as::Context::current()->done();
@@ -1186,7 +1187,7 @@ static void EnableDotMode(ChrHandle handle) {
 
 static void DisableDotMode(ChrHandle handle) {
     handle->m_StyleFlags &= ~wld::chr::STYLE_DOT;
-    if (wld::chr::StyleMode* pera = handle->m_Pera) {
+    if (wld::chr::StyleMode* pera = handle->m_Pera.get()) {
         pera->update();
     }
     as::Context::current()->done();
@@ -2339,16 +2340,16 @@ __attribute__((noinline)) HIDDEN void _FlyPos(const ChrHandle& handle, const mat
         fly.dir = dir;
         as::Context::current()->m_NativeWork.setFloat(dir);
         f32 dist = math::Vec3Static::Distance(start, tpos);
-        bool flying = false;
+        bool stop = true;
         if (dist != 0.0f) {
             fly.distance = std::max(dist, 1.0f);
             f32 msFrames = ms / FRAME_TO_MSEC;
             f32 byDistance = dist / spd;
             fly.duration = ms != 0.0f ? msFrames : byDistance;
             fly.speed = ms != 0.0f ? dist / msFrames : spd;
-            flying = fly.duration != 0.0f;
+            stop = fly.duration == 0.0f;
         }
-        if (!flying) {
+        if (stop) {
             as::Context::current()->done();
             return;
         }

@@ -316,7 +316,7 @@ void SetupBattleStageTextures(ModelObj* model, bool flag) {
         const nn::g3d::ResMaterial* res = mat->GetResource();
         s32 texCount = res->GetTextureCount();
         for (s32 t = 0; t < texCount; t++) {
-            const char* texName = res->GetTextureName(t);
+            const char* texName = mat->GetResource()->GetTextureName(t);
             if (std::strcmp(texName + std::strlen(texName) - 3, "_MM") == 0) {
                 nn::g3d::TextureRef ref = FindLibraryTexture(6, fullName, "_MM");
                 if (ref.pTextureView == nullptr || !ref.descriptorSlot.IsValid()) {

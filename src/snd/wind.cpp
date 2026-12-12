@@ -27,13 +27,6 @@ template class FastAlloc<Wind::Pos, 0>;
 
 namespace snd {
 
-// FAKE: declared here until their headers have them. The sound triggers and action sets of the
-// library's manager by name, and their destruction (snd.h, 0x71000276b0, 0x71000276d0,
-// 0x7100027730, 0x7100027750).
-Handle CreateSoundTrigger(const char* name);
-void DestroySoundTrigger(Handle& trigger);
-Handle CreateActionSet(const char* name);
-void DestroyActionSet(Handle& set);
 // The plane and space distances between two points, the angle in degrees from the first point to
 // the second on the plane, and a step of `dist` along `angle` (snd/fnd/vec3.h).
 using fnd::Angle;
@@ -138,7 +131,7 @@ void Wind::Stop(Group* group, f32 fade) {
             DestroySoundTrigger(element->m_TriggerSet);
         }
         if (element->m_ActionSet.isValid()) {
-            DestroyActionSet(element->m_ActionSet);
+            DestroySoundAction(element->m_ActionSet);
         }
     }
     ClearGroup(group);
@@ -254,24 +247,7 @@ void Wind::UpdateElement(Element* element) {
     if (element->m_Type == Element::TYPE_TRIGGER) {
         // The trigger set and the action set sit at the first point, at the height of the
         // listener kept within the points' heights.
-        if (element->m_State == Element::STATE_PLAY) {
-            const Pos* pos = element->m_Positions[element->m_PosIndex];
-            element->m_Pos = pos->m_Start;
-            if (HandlePtr* ptr = element->m_TriggerSet.GetPtr()) {
-                evt::TriggerSet* trigger = evt::TriggerSet::FromHandlePtr(ptr);
-                trigger->SetHeight(pos->m_Start.y, pos->m_End.y);
-                if (pos->m_Type == 5) {
-                    trigger->SetRange(
-                        fnd::Distance(pos->m_Start.x, pos->m_Start.z, pos->m_End.x, pos->m_End.z));
-                }
-                f32 y = pos->IsFlat() ? hearPos.y : pos->ClampHeight(hearPos.y);
-                trigger->SetPos(element->m_Pos.x, y, element->m_Pos.z);
-            }
-            if (HandlePtr* ptr = element->m_ActionSet.GetPtr()) {
-                f32 y = pos->IsFlat() ? hearPos.y : pos->ClampHeight(hearPos.y);
-                evt::ActionSet::FromHandlePtr(ptr)->SetPos(element->m_Pos.x, y, element->m_Pos.z);
-            }
-        } else if (element->m_State == Element::STATE_START) {
+        if (element->m_State == Element::STATE_START) {
             element->m_State = Element::STATE_PLAY;
             element->m_PosIndex = 0;
             const Pos* pos = element->m_Positions[0];
@@ -288,12 +264,29 @@ void Wind::UpdateElement(Element* element) {
                 f32 y = pos->IsFlat() ? hearPos.y : pos->ClampHeight(hearPos.y);
                 trigger->SetPos(element->m_Pos.x, y, element->m_Pos.z);
             }
-            element->m_ActionSet = CreateActionSet(element->m_Name);
+            element->m_ActionSet = CreateSoundAction(element->m_Name);
             if (HandlePtr* ptr = element->m_ActionSet.GetPtr()) {
                 evt::ActionSet* set = evt::ActionSet::FromHandlePtr(ptr);
                 set->SetTag(element->m_Tag);
                 f32 y = pos->IsFlat() ? hearPos.y : pos->ClampHeight(hearPos.y);
                 set->SetPos(element->m_Pos.x, y, element->m_Pos.z);
+            }
+        } else if (element->m_State == Element::STATE_PLAY) {
+            const Pos* pos = element->m_Positions[element->m_PosIndex];
+            element->m_Pos = pos->m_Start;
+            if (HandlePtr* ptr = element->m_TriggerSet.GetPtr()) {
+                evt::TriggerSet* trigger = evt::TriggerSet::FromHandlePtr(ptr);
+                trigger->SetHeight(pos->m_Start.y, pos->m_End.y);
+                if (pos->m_Type == 5) {
+                    trigger->SetRange(
+                        fnd::Distance(pos->m_Start.x, pos->m_Start.z, pos->m_End.x, pos->m_End.z));
+                }
+                f32 y = pos->IsFlat() ? hearPos.y : pos->ClampHeight(hearPos.y);
+                trigger->SetPos(element->m_Pos.x, y, element->m_Pos.z);
+            }
+            if (HandlePtr* ptr = element->m_ActionSet.GetPtr()) {
+                f32 y = pos->IsFlat() ? hearPos.y : pos->ClampHeight(hearPos.y);
+                evt::ActionSet::FromHandlePtr(ptr)->SetPos(element->m_Pos.x, y, element->m_Pos.z);
             }
         }
         return;

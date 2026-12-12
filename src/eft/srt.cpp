@@ -64,7 +64,7 @@ static void BindModel(SrtBind* bind, const gfx::Handle<gfx::models::DefaultObj>&
                       const char* bone) {
     bind->m_FollowsChr = false;
     bind->m_IsBound = true;
-    bind->m_Model.set(model.get());
+    bind->m_Model.assign(model.get());
     gfx::models::DefaultObj* obj = static_cast<gfx::models::DefaultObj*>(model.get());
     bind->m_BoneIndex =
         obj != nullptr && bone != nullptr ? obj->m_Locators->findBoneIndex(bone) : -1;
@@ -92,7 +92,7 @@ bool SrtBind::update() {
         obj = chr->m_ModelLoads.m_Model->getCurrentObj();
         gfx::Handle<gfx::ModelObj> old;
         old = m_Model;
-        m_Model.set(obj);
+        m_Model.assign(obj);
         if (m_BoneIndex >= 0 && old.get() != m_Model.get()) {
             s32 index;
             if (m_BoneName[0] == 0 ||
@@ -152,16 +152,30 @@ bool SrtBind::update() {
 
 namespace {
 
-// One over the length of a row (0 for a zero row).
-inline f32 InverseLength(const nn::util::Float3& row) {
-    f32 lengthSquared = row.x * row.x + row.y * row.y + row.z * row.z;
+// One over the length of an axis (0 for a zero axis).
+inline f32 InverseLength(f32 x, f32 y, f32 z) {
+    f32 lengthSquared = x * x + y * y + z * z;
     return lengthSquared == 0.0f ? 0.0f : 1.0f / sqrtf(lengthSquared);
 }
 
-// A row scaled to unit length; a zero row stays zero.
-inline nn::util::Float3 Normalize(const nn::util::Float3& row) {
-    f32 inverse = InverseLength(row);
-    return {row.x * inverse, row.y * inverse, row.z * inverse};
+// One over the length of each axis of the bone matrix: its columns (x, y, z of the three rows).
+struct AxisScales {
+    f32 x;
+    f32 y;
+    f32 z;
+};
+inline AxisScales InverseAxisLengths(const nn::util::Float3& r0, const nn::util::Float3& r1,
+                                     const nn::util::Float3& r2) {
+    AxisScales s;
+    s.x = InverseLength(r0.x, r1.x, r2.x);
+    s.y = InverseLength(r0.y, r1.y, r2.y);
+    s.z = InverseLength(r0.z, r1.z, r2.z);
+    return s;
+}
+
+// A row with each column scaled to unit length.
+inline nn::util::Float3 Normalize(const nn::util::Float3& row, const AxisScales& s) {
+    return {row.x * s.x, row.y * s.y, row.z * s.z};
 }
 
 // The row as a vector (w 0).
@@ -175,7 +189,7 @@ inline float32x4_t LoadRow(const nn::util::Float3& row) {
 
 // Multiplies the owner's world matrix by the parts of the bone matrix m_BindFlags picks: bit 0
 // the translation, bit 1 the rotation, bit 2 the scale. The scale parts are one over each
-// axis' length.
+// axis' length (the axes are the columns of the 3x3 part).
 // 0x7100931da8
 void SrtBind::apply() {
     if (!m_IsBound) {
@@ -211,27 +225,39 @@ void SrtBind::apply() {
             w = boneW;
             break;
         case 2:  // rotation
-            x = Normalize(boneX);
-            y = Normalize(boneY);
-            z = Normalize(boneZ);
+            {
+                AxisScales scales = InverseAxisLengths(boneX, boneY, boneZ);
+                x = Normalize(boneX, scales);
+                y = Normalize(boneY, scales);
+                z = Normalize(boneZ, scales);
+            }
             w = {0.0f, 0.0f, 0.0f};
             break;
         case 3:  // rotation and translation
-            x = Normalize(boneX);
-            y = Normalize(boneY);
-            z = Normalize(boneZ);
+            {
+                AxisScales scales = InverseAxisLengths(boneX, boneY, boneZ);
+                x = Normalize(boneX, scales);
+                y = Normalize(boneY, scales);
+                z = Normalize(boneZ, scales);
+            }
             w = boneW;
             break;
         case 4:  // scale
-            x = {InverseLength(boneX), 0.0f, 0.0f};
-            y = {0.0f, InverseLength(boneY), 0.0f};
-            z = {0.0f, 0.0f, InverseLength(boneZ)};
+            {
+                AxisScales scales = InverseAxisLengths(boneX, boneY, boneZ);
+                x = {scales.x, 0.0f, 0.0f};
+                y = {0.0f, scales.y, 0.0f};
+                z = {0.0f, 0.0f, scales.z};
+            }
             w = {0.0f, 0.0f, 0.0f};
             break;
         case 5:  // scale and translation
-            x = {InverseLength(boneX), 0.0f, 0.0f};
-            y = {0.0f, InverseLength(boneY), 0.0f};
-            z = {0.0f, 0.0f, InverseLength(boneZ)};
+            {
+                AxisScales scales = InverseAxisLengths(boneX, boneY, boneZ);
+                x = {scales.x, 0.0f, 0.0f};
+                y = {0.0f, scales.y, 0.0f};
+                z = {0.0f, 0.0f, scales.z};
+            }
             w = boneW;
             break;
         default:  // 6: scale and rotation

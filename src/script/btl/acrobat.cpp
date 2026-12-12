@@ -665,8 +665,8 @@ void BattleBreakSlot_PointInc() {
         }
         bool poison = pouch::g_Switch->getGswf("GSWF_BTL_BINGO_SLOT_POISON_KINOKO");
         f32* used = poison ? dokuChance : chance;
-        if (work.m_Flags & wld::btl::ui::BATTLE_BREAKSLOT_FLAG_BLACK_PEACH2) {
-            // The Shadow Queen's battle: every item has the same chance.
+        // Flag bit 3 (8, no script name): every item but the last has the same chance.
+        if (work.m_Flags & 8) {
             for (s32 i = 0; i < 4; i++) {
                 used[i] = data::GetParamData("BINGO_SLOT_SHADOW_QUEEN_2ND_INIT_VAL", 0)->m_Value;
             }
@@ -971,10 +971,9 @@ void UIBreakSlot::update() {
             bool any = false;
             bool playing = false;
             for (s32 p = MINISLOT_NUM; p < PART_NUM; p++) {
-                UILayer* icon = m_Parts[p].m_Layer;
-                if (std::strcmp(icon->getAnimeName(1), "Slot_Icon_In") == 0) {
+                if (std::strcmp(m_Parts[p].m_Layer->getAnimeName(1), "Slot_Icon_In") == 0) {
                     any = true;
-                    if (icon->getAnimeFrame(1) < icon->getAnimeEndFrame(1)) {
+                    if (m_Parts[p].m_Layer->getAnimeFrame(1) < m_Parts[p].m_Layer->getAnimeEndFrame(1)) {
                         playing = true;
                         break;
                     }
@@ -1034,19 +1033,29 @@ void UIBreakSlot::update() {
                 s32 item = reel->m_Cards[index];
                 reel->m_Item = item;
                 BreakSlotWork& work = g_BreakSlotWork;
-                bool thirdPoison = work.m_Reels[0].m_Item == wld::btl::ui::BREAKSLOT_ITEM_KIND_DOKU_KINOKO &&
-                                   work.m_Reels[1].m_Item == wld::btl::ui::BREAKSLOT_ITEM_KIND_DOKU_KINOKO &&
-                                   item == wld::btl::ui::BREAKSLOT_ITEM_KIND_DOKU_KINOKO;
-                bool noPoison = (audience->m_BaseFlags & 0x4000) && thirdPoison;
-                bool queenNoPoison = (work.m_Flags & wld::btl::ui::BATTLE_BREAKSLOT_FLAG_BLACK_PEACH) && thirdPoison;
-                bool forced = (work.m_Flags & (wld::btl::ui::BATTLE_BREAKSLOT_FLAG_SAC_LECTURE | wld::btl::ui::BATTLE_BREAKSLOT_FLAG_BLACK_PEACH2)) &&
-                              item != wld::btl::ui::BREAKSLOT_ITEM_KIND_SHINE;
-                if (!noPoison && !queenNoPoison && !forced) {
-                    reel->m_State = 12;
-                    reel->m_Count = 0.0f;
-                    reel->m_SpinAccel = speed;
-                    reel->m_Scroll = math::Vec3(0.0f, 0.0f, 0.0f);
+                // The reel spins on past a third poison mushroom (unless the audience or the queen
+                // allows it) and, in the lecture or the black peach's second battle, past
+                // anything but a Shine.
+                if ((audience->m_BaseFlags & 0x4000) &&
+                    work.m_Reels[0].m_Item == wld::btl::ui::BREAKSLOT_ITEM_KIND_DOKU_KINOKO &&
+                    work.m_Reels[1].m_Item == wld::btl::ui::BREAKSLOT_ITEM_KIND_DOKU_KINOKO &&
+                    item == wld::btl::ui::BREAKSLOT_ITEM_KIND_DOKU_KINOKO) {
+                    break;
                 }
+                if ((work.m_Flags & wld::btl::ui::BATTLE_BREAKSLOT_FLAG_BLACK_PEACH) &&
+                    work.m_Reels[0].m_Item == wld::btl::ui::BREAKSLOT_ITEM_KIND_DOKU_KINOKO &&
+                    work.m_Reels[1].m_Item == wld::btl::ui::BREAKSLOT_ITEM_KIND_DOKU_KINOKO &&
+                    item == wld::btl::ui::BREAKSLOT_ITEM_KIND_DOKU_KINOKO) {
+                    break;
+                }
+                if ((work.m_Flags & (wld::btl::ui::BATTLE_BREAKSLOT_FLAG_SAC_LECTURE | wld::btl::ui::BATTLE_BREAKSLOT_FLAG_BLACK_PEACH2)) &&
+                    item != wld::btl::ui::BREAKSLOT_ITEM_KIND_SHINE) {
+                    break;
+                }
+                reel->m_State = 12;
+                reel->m_Count = 0.0f;
+                reel->m_SpinAccel = speed;
+                reel->m_Scroll = math::Vec3(0.0f, 0.0f, 0.0f);
             }
             break;
         }
@@ -1101,8 +1110,8 @@ void UIBreakSlot::update() {
 
 static inline f32 CalcBreakSlotScissorDepth(gfx::models::ScissorObj* scissor, f32 z) {
     const gfx::Camera* camera = scissor->m_Scene->m_Camera;
-    math::Vec3 view = camera->m_ViewMtx.Transform(math::Vec3(0.0f, 0.0f, z));
-    math::Vec4 clip = camera->m_ProjMtx.Transform(math::Vec4(view.get_x(), view.get_y(), view.get_z(), 1.0f));
+    math::Mtx44 viewProj = camera->m_ViewMtx * camera->m_ProjMtx;
+    math::Vec4 clip = viewProj.Transform(math::Vec4(0.0f, 0.0f, z, 1.0f));
     return clip.get_z();
 }
 
@@ -1120,21 +1129,24 @@ void UIBreakSlot::draw() {
             math::Vec3 mini1 = m_Layout->getLocatorWorldPos("Lct_Minislot_1");
             math::Vec3 mini2 = m_Layout->getLocatorWorldPos("Lct_Minislot_2");
             if (mini1.get_x() != 0.0f || mini1.get_y() != 0.0f) {
-                if (m_Layout->m_Scissor != nullptr) {
-                    m_Layout->m_Scissor->m_Scissor[0] = static_cast<s32>(mini1.get_x() - 48.0f + 960.0f);
-                    m_Layout->m_Scissor->m_Scissor[1] = static_cast<s32>(mini1.get_y() + 48.0f + 540.0f - 96.0f);
-                    m_Layout->m_Scissor->m_Scissor[2] = static_cast<s32>(mini2.get_x() + 96.0f - mini1.get_x());
-                    m_Layout->m_Scissor->m_Scissor[3] = 96;
-                    m_Layout->m_Scissor->m_ElementDepth = CalcBreakSlotScissorDepth(m_Layout->m_Scissor, -21.0f);
+                UILayer* layout = m_Layout;
+                if (layout->m_Scissor != nullptr) {
+                    layout->m_Scissor->m_Scissor[0] = static_cast<s32>(mini1.get_x() - 48.0f + 960.0f);
+                    layout->m_Scissor->m_Scissor[1] = static_cast<s32>(mini1.get_y() + 48.0f + 540.0f - 96.0f);
+                    layout->m_Scissor->m_Scissor[2] = static_cast<s32>(mini2.get_x() + 96.0f - mini1.get_x());
+                    layout->m_Scissor->m_Scissor[3] = 96;
+                    layout->m_Scissor->m_ElementDepth = CalcBreakSlotScissorDepth(layout->m_Scissor, -21.0f);
                 }
-                if (m_Layout->m_ScissorOff != nullptr) {
-                    m_Layout->m_ScissorOff->m_ElementDepth = CalcBreakSlotScissorDepth(m_Layout->m_ScissorOff, -18.0f);
+                layout = m_Layout;
+                if (layout->m_ScissorOff != nullptr) {
+                    layout->m_ScissorOff->m_ElementDepth = CalcBreakSlotScissorDepth(layout->m_ScissorOff, -18.0f);
                 }
-                if (m_Layout->m_Scissor != nullptr) {
-                    m_Layout->m_Scissor->setHiddenByScript(false);
+                layout = m_Layout;
+                if (layout->m_Scissor != nullptr) {
+                    layout->m_Scissor->setHiddenByScript(false);
                 }
-                if (m_Layout->m_ScissorOff != nullptr) {
-                    m_Layout->m_ScissorOff->setHiddenByScript(false);
+                if (layout->m_ScissorOff != nullptr) {
+                    layout->m_ScissorOff->setHiddenByScript(false);
                 }
                 for (s32 i = 0; i < BREAKSLOT_REEL_NUM; i++) {
                     BreakSlotReel* reel = &g_BreakSlotWork.m_Reels[i];

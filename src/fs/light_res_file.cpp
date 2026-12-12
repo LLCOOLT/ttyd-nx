@@ -55,7 +55,9 @@ LightResFile::~LightResFile() {
 }
 
 // 0x7100394994
-s32 LightResFile::findAnimIndex(u32 hash) const {
+// FAKE: noinline (docs/FAKES.md): main calls it out of line from the housedoor natives (not imported
+// by ThinLTO there); LightAnimSet::play, in this file, has the lookup inline.
+__attribute__((noinline)) s32 LightResFile::findAnimIndex(u32 hash) const {
     std::unordered_map<u32, s32>::const_iterator it = m_LightIndices.find(hash);
     if (it == m_LightIndices.end()) {
         return -1;
@@ -355,7 +357,9 @@ void LightAnimSet::calc() {
 bool LightAnimSet::play(const char* name, s32 channel) {
     m_Anims[channel].stop();
     fs::LightResFile* file = static_cast<fs::LightResFile*>(m_File);
-    s32 index = file->findAnimIndex(crc32(0, name, strlen(name)));
+    // The lookup of findAnimIndex, written out (findAnimIndex is kept out of line for the natives).
+    std::unordered_map<u32, s32>::const_iterator it = file->m_LightIndices.find(crc32(0, name, strlen(name)));
+    s32 index = it == file->m_LightIndices.end() ? -1 : it->second;
     if (index < 0) {
         return false;
     }

@@ -165,5 +165,20 @@ bool Manager::kill(Proc* proc, u16 mask, u16 value) {
     return true;
 }
 
+// Inlined into every caller at link time.
+Proc* Manager::find(const char* name) {
+    for (ProcList::iterator it = m_Lists[0].begin(); it != m_Lists[0].end(); ++it) {
+        if (strcmp(it->m_Name, name) == 0) {
+            return &*it;
+        }
+    }
+    for (ProcList::iterator it = m_Lists[1].begin(); it != m_Lists[1].end(); ++it) {
+        if (strcmp(it->m_Name != nullptr ? it->m_Name : "", name) == 0) {
+            return &*it;
+        }
+    }
+    return nullptr;
+}
+
 }  // namespace proc
 }  // namespace sys

@@ -1,8 +1,8 @@
 diff --git a/clang/lib/CodeGen/CGCall.cpp b/clang/lib/CodeGen/CGCall.cpp
-index 47a4ed35b..32ede8773 100644
+index 47a4ed35b..dcc6b808c 100644
 --- a/clang/lib/CodeGen/CGCall.cpp
 +++ b/clang/lib/CodeGen/CGCall.cpp
-@@ -39,9 +39,15 @@
+@@ -39,9 +39,21 @@
  #include "llvm/IR/IntrinsicInst.h"
  #include "llvm/IR/Intrinsics.h"
  #include "llvm/Transforms/Utils/Local.h"
@@ -10,6 +10,12 @@ index 47a4ed35b..32ede8773 100644
  using namespace clang;
  using namespace CodeGen;
  
++// ttyd-switch: lifetime.start (no end) on by-value argument temporaries of
++// destructed class types. Per unit in configure.py.
++llvm::cl::opt<unsigned> ArgTempLifetime(
++    "clang-argtemp-lifetime", llvm::cl::Hidden, llvm::cl::init(0),
++    llvm::cl::desc("by-value argument temporaries: lifetime.start without end (bits 1 on, 2 nested only, 4 not in the entry block, 8 also reference temporaries)"));
++
 +// ttyd-switch: what the `this` parameter is marked with.
 +static llvm::cl::opt<unsigned> ThisAttrs(
 +    "clang-this-attrs", llvm::cl::Hidden, llvm::cl::init(2),
@@ -18,7 +24,7 @@ index 47a4ed35b..32ede8773 100644
  /***/
  
  unsigned CodeGenTypes::ClangCallConvToLLVMCallConv(CallingConv CC) {
-@@ -2325,7 +2331,7 @@ void CodeGenModule::ConstructAttributeList(StringRef Name,
+@@ -2325,7 +2337,7 @@ void CodeGenModule::ConstructAttributeList(StringRef Name,
    // unless this is a thunk function.
    // FIXME: fix this properly, https://reviews.llvm.org/D100388
    if (FI.isInstanceMethod() && !IRFunctionArgs.hasInallocaArg() &&
@@ -27,7 +33,7 @@ index 47a4ed35b..32ede8773 100644
      auto IRArgs = IRFunctionArgs.getIRArgs(0);
  
      assert(IRArgs.second == 1 && "Expected only a single `this` pointer.");
-@@ -2335,7 +2341,7 @@ void CodeGenModule::ConstructAttributeList(StringRef Name,
+@@ -2335,7 +2347,7 @@ void CodeGenModule::ConstructAttributeList(StringRef Name,
      QualType ThisTy =
          FI.arg_begin()->type.castAs<PointerType>()->getPointeeType();
  
@@ -36,8 +42,61 @@ index 47a4ed35b..32ede8773 100644
          getContext().getTargetAddressSpace(FI.arg_begin()->type) == 0) {
        Attrs.addAttribute(llvm::Attribute::NonNull);
        Attrs.addDereferenceableAttr(getMinimumObjectSize(ThisTy).getQuantity());
+@@ -4334,6 +4346,17 @@ void CodeGenFunction::EmitCallArg(CallArgList &args, const Expr *E,
+     return;
+   }
+ 
++  if ((ArgTempLifetime & 1) && HasAggregateEvalKind && type->isRecordType() &&
++      type.isDestructedType() && (!(ArgTempLifetime & 2) || CurLexicalScope) &&
++      (!(ArgTempLifetime & 4) || Builder.GetInsertBlock() != &CurFn->getEntryBlock())) {
++    Address Alloca = Address::invalid();
++    AggValueSlot Slot = CreateAggTemp(type, "agg.tmp", &Alloca);
++    EmitLifetimeStart(CGM.getDataLayout().getTypeAllocSize(ConvertTypeForMem(type)),
++                      Alloca.getPointer());
++    args.add(EmitAnyExpr(E, Slot), type);
++    return;
++  }
++
+   args.add(EmitAnyExprToTemp(E), type);
+ }
+ 
+diff --git a/clang/lib/CodeGen/CGExpr.cpp b/clang/lib/CodeGen/CGExpr.cpp
+index bf514aab8..7985cc836 100644
+--- a/clang/lib/CodeGen/CGExpr.cpp
++++ b/clang/lib/CodeGen/CGExpr.cpp
+@@ -33,6 +33,7 @@
+ #include "llvm/ADT/StringExtras.h"
+ #include "llvm/IR/DataLayout.h"
+ #include "llvm/IR/Intrinsics.h"
++#include "llvm/Support/CommandLine.h"
+ #include "llvm/IR/LLVMContext.h"
+ #include "llvm/IR/MDBuilder.h"
+ #include "llvm/Support/ConvertUTF.h"
+@@ -46,6 +47,10 @@
+ using namespace clang;
+ using namespace CodeGen;
+ 
++// ttyd-switch, defined in CGCall.cpp: bit 8 also leaves the end off the
++// lifetime of a full-expression reference temporary of a destructed class type.
++extern llvm::cl::opt<unsigned> ArgTempLifetime;
++
+ //===--------------------------------------------------------------------===//
+ //                        Miscellaneous Helper Methods
+ //===--------------------------------------------------------------------===//
+@@ -559,8 +564,9 @@ EmitMaterializeTemporaryExpr(const MaterializeTemporaryExpr *M) {
+       if (auto *Size = EmitLifetimeStart(
+               CGM.getDataLayout().getTypeAllocSize(Alloca.getElementType()),
+               Alloca.getPointer())) {
+-        pushFullExprCleanup<CallLifetimeEnd>(NormalEHLifetimeMarker, Alloca,
+-                                             Size);
++        if (!((ArgTempLifetime & 9) == 9 && E->getType().isDestructedType()))
++          pushFullExprCleanup<CallLifetimeEnd>(NormalEHLifetimeMarker, Alloca,
++                                               Size);
+       }
+ 
+       if (OldConditional) {
 diff --git a/llvm/lib/Target/AArch64/AArch64AsmPrinter.cpp b/llvm/lib/Target/AArch64/AArch64AsmPrinter.cpp
-index 3ab9b2507..688cca5a8 100644
+index 3ab9b2507..4b41c83f3 100644
 --- a/llvm/lib/Target/AArch64/AArch64AsmPrinter.cpp
 +++ b/llvm/lib/Target/AArch64/AArch64AsmPrinter.cpp
 @@ -56,6 +56,7 @@
@@ -74,7 +133,7 @@ index 3ab9b2507..688cca5a8 100644
      // CurrentPatchableFunctionEntrySym can be CurrentFnBegin only for
      // -fpatchable-function-entry=N,0. The entry MBB is guaranteed to be
 diff --git a/llvm/lib/Transforms/Utils/SimplifyCFG.cpp b/llvm/lib/Transforms/Utils/SimplifyCFG.cpp
-index d86ecbb6d..302914a5b 100644
+index d86ecbb6d..a036e8d26 100644
 --- a/llvm/lib/Transforms/Utils/SimplifyCFG.cpp
 +++ b/llvm/lib/Transforms/Utils/SimplifyCFG.cpp
 @@ -1052,6 +1052,11 @@ static void FitWeights(MutableArrayRef<uint64_t> Weights) {

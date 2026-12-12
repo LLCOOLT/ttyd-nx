@@ -425,10 +425,20 @@ s32 ScissorControl(bool first) {
         ac->m_ScissorVelY = brake * ac->m_ScissorVelY;
         ac->m_ScissorCursorY = ac->m_ScissorVelY + ac->m_ScissorCursorY;
         // The cursor stays in the drawing area.
-        f32 x = fminf(fmaxf(ac->m_ScissorCursorX, s_CenterX - s_HalfX), s_CenterX + s_HalfX);
-        ac->m_ScissorCursorX = x;
-        f32 y = fminf(fmaxf(ac->m_ScissorCursorY, s_CenterY - s_HalfY), s_CenterY + s_HalfY);
-        ac->m_ScissorCursorY = y;
+        if (ac->m_ScissorCursorX < s_CenterX - s_HalfX) {
+            ac->m_ScissorCursorX = s_CenterX - s_HalfX;
+        }
+        if (ac->m_ScissorCursorX > s_CenterX + s_HalfX) {
+            ac->m_ScissorCursorX = s_CenterX + s_HalfX;
+        }
+        if (ac->m_ScissorCursorY < s_CenterY - s_HalfY) {
+            ac->m_ScissorCursorY = s_CenterY - s_HalfY;
+        }
+        if (ac->m_ScissorCursorY > s_CenterY + s_HalfY) {
+            ac->m_ScissorCursorY = s_CenterY + s_HalfY;
+        }
+        f32 x = ac->m_ScissorCursorX;
+        f32 y = ac->m_ScissorCursorY;
 
         if (static_cast<s32>(ac->m_ScissorTimer) < 60) {
             // Time is up.
@@ -440,18 +450,8 @@ s32 ScissorControl(bool first) {
             return 2;
         }
 
-        if (ac->m_ScissorFrame % 3 == 0) {
-            s32 count = ac->m_ScissorPointCount;
-            if (count >= SAC_SCISSOR_POINT_MAX) {
-                goto check_loop;
-            }
-            if (ac->m_ScissorLastX == x && ac->m_ScissorLastY == y) {
-                // The cursor stands still: the drawing's sound stops.
-                if (ac->m_ScissorDrawSe.isValid()) {
-                    snd::se::Stop(ac->m_ScissorDrawSe, snd::Fade(0.0f));
-                    ac->m_ScissorDrawSe = snd::VoiceHandle();
-                }
-            } else {
+        if (ac->m_ScissorFrame % 6 == 0 && ac->m_ScissorPointCount < SAC_SCISSOR_POINT_MAX) {
+            if (ac->m_ScissorLastX != x || ac->m_ScissorLastY != y) {
                 if (fabsf(x - ac->m_ScissorLastX) >= 5.0f || fabsf(y - ac->m_ScissorLastY) >= 5.0f) {
                     if (!ac->m_ScissorDrawSe.isValid()) {
                         if (ac->m_ScissorSeIndex > 3) {
@@ -475,15 +475,20 @@ s32 ScissorControl(bool first) {
                 ac->m_ScissorLastX = ac->m_ScissorCursorX;
                 ac->m_ScissorLastY = ac->m_ScissorCursorY;
                 ac->m_ScissorLine->addVertex(ToClip(ac->m_ScissorCursorX, ac->m_ScissorCursorY));
+            } else {
+                // The cursor stands still: the drawing's sound stops.
+                if (ac->m_ScissorDrawSe.isValid()) {
+                    snd::se::Stop(ac->m_ScissorDrawSe, snd::Fade(0.0f));
+                    ac->m_ScissorDrawSe = snd::VoiceHandle();
+                }
             }
         }
         if (ac->m_ScissorPointCount > 3) {
-        check_loop:
             // The stroke's last segment crosses an earlier one: the loop is closed there.
             s32 count = ac->m_ScissorPointCount;
+            f32 ox;
+            f32 oy;
             for (s32 i = 0; i < count - 3; i++) {
-                f32 ox;
-                f32 oy;
                 if (!ScissorIntersection(points[i].x, points[i].y, points[i + 1].x, points[i + 1].y, points[count - 2].x,
                                          points[count - 2].y, points[count - 1].x, points[count - 1].y, &ox, &oy)) {
                     count = ac->m_ScissorPointCount;
@@ -494,9 +499,10 @@ s32 ScissorControl(bool first) {
                 points[ac->m_ScissorPointCount - 1].y = oy;
                 points[i].y = oy;
                 // The points before the crossing are dropped onto it.
-#pragma clang loop unroll(disable)
+                // main copies each point as one 8-byte word, the loop unrolled four times.
+#pragma clang loop unroll_count(4)
                 for (s32 k = 0; k < i; k++) {
-                    points[k] = points[i];
+                    memcpy(&points[k], &points[i], sizeof(math::Vec2));
                 }
                 ac->m_ScissorLine->m_Vertices.clear();
                 for (s32 k = i; k < ac->m_ScissorPointCount; k++) {
@@ -680,7 +686,7 @@ s32 ScissorDamage(bool pre) {
         if (turn != 0) {
             continue;
         }
-        unit::UNITPARTS* body = unit->getBodyParts();
+        unit::UNITPARTS* body = unit->findBodyParts();
         if (body == nullptr ||
             (body->m_Attribute & (unit::PARTSATTR_MirageBody | unit::PARTSATTR_NoSelect | unit::PARTSATTR_Invincible)) != 0 ||
             body->m_DefenceAttr[0] == 4) {
@@ -758,7 +764,7 @@ s32 ScissorDamage(bool pre) {
             continue;
         }
         unit::BTLUNIT* unit = g_BattleWork->getUnit(id);
-        unit::UNITPARTS* body = unit->getBodyParts();
+        unit::UNITPARTS* body = unit->findBodyParts();
         if (!pre) {
             BattleCheckDamage(mario, unit, body, data::GetWeapon("MARIO_WEAPON_SCISSOR"), 0);
         } else {

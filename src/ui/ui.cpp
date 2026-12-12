@@ -113,7 +113,7 @@ __attribute__((noinline)) void UI::createTextPane(s32 fontSize) {
     // FAKE: empty barrier (docs/FAKES.md): keeps the shape in x22 and the font size in x21 as
     // main allocates them.
     FAKE_VALUE_VOLATILE(shape);
-    m_TextPane.set(pane);
+    m_TextPane.assign(pane);
 }
 
 // The three addUIs differ only in the text size of a "Txt_" bone: walks the bones, makes a text

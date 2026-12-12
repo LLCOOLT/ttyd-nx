@@ -83,7 +83,7 @@ const FieldData* GetParameter(const char* id, s32 offset);
 namespace wld {
 namespace btl {
 extern __attribute__((visibility("hidden"))) nn::mem::StandardAllocator g_BattleAllocator;
-extern void* g_BattleHeap;
+extern __attribute__((visibility("hidden"))) void* g_BattleHeap;
 }  // namespace btl
 }  // namespace wld
 
@@ -630,8 +630,10 @@ void StateExitField::update() {
     case 1: {
         s32 linkStep = g_Manager->m_MaplinkManager->m_Step;
         if (linkStep == 0 || linkStep == 10) {
-            gfx::SceneDrawEvent ev;
-            gfx::g_Manager->m_Renderer->sendEvent(gfx::Renderer::EVENT_BEGIN_FILTERS, &ev);
+            {
+                gfx::SceneDrawEvent ev;
+                gfx::g_Manager->m_Renderer->sendEvent(gfx::Renderer::EVENT_BEGIN_FILTERS, &ev);
+            }
             m_Step = 2;
         } else if (linkStep == 13) {
             m_Field->changeState(STATE_FIELD_MAIN);
@@ -692,8 +694,10 @@ void StateExitField::update() {
     case 4: {
         s32 linkStep = g_Manager->m_MaplinkManager->m_Step;
         if (linkStep == 0 || linkStep == 10 || linkStep == 13) {
-            gfx::SceneDrawEvent ev;
-            gfx::g_Manager->m_Renderer->sendEvent(gfx::Renderer::EVENT_BEGIN_FILTERS, &ev);
+            {
+                gfx::SceneDrawEvent ev;
+                gfx::g_Manager->m_Renderer->sendEvent(gfx::Renderer::EVENT_BEGIN_FILTERS, &ev);
+            }
             m_Step = 5;
         }
         break;
@@ -1034,8 +1038,10 @@ void StateFieldEncount::update() {
             btl::g_BattleWork->m_ContinueFieldBGM = true;
             snd::Battle::EnterBattle(snd::data::GetDefineData("SND_FADE_BATTLE_IN")->value.f);
             btl::g_BattleWork->m_ContinueFieldEnv = true;
-            snd::g_GogoS->SetVolumeForCrossFade(0, 0.0f, snd::data::GetDefineData("SND_FADE_NORMAL")->value.f);
-            snd::g_GogoS->SetVolumeForCrossFade(1, 1.0f, snd::data::GetDefineData("SND_FADE_NORMAL")->value.f);
+            static_cast<snd::GogoS*>(snd::Game::s_Instance)
+                ->SetVolumeForCrossFade(0, 0.0f, snd::data::GetDefineData("SND_FADE_NORMAL")->value.f);
+            static_cast<snd::GogoS*>(snd::Game::s_Instance)
+                ->SetVolumeForCrossFade(1, 1.0f, snd::data::GetDefineData("SND_FADE_NORMAL")->value.f);
         } else {
             u32 hash = snd::fnd::CalcCrc32("STG9_00", 0);
             s32 stg9 = *(*snd::fnd::StringFind<s32>::Search(pouch::s_GswEventTable.m_Sorted,
@@ -1045,7 +1051,7 @@ void StateFieldEncount::update() {
                 btl::g_BattleWork->m_ContinueFieldBGM = true;
                 snd::Battle::EnterBattle(snd::data::GetDefineData("SND_FADE_BATTLE_IN")->value.f);
             } else {
-                const char* bgm = encountNpc->m_BattleBgm;
+                const char* bgm = encountNpc->m_BattleSetData.m_Bgm;
                 if (bgm != nullptr && *bgm != '\0') {
                     const snd::data::DataList<snd::BattleData>* list =
                         static_cast<const snd::data::DataList<snd::BattleData>*>(
@@ -1068,7 +1074,7 @@ void StateFieldEncount::update() {
                         }
                     }
                     snd::bgm::Pause(fadeIn);
-                    snd::g_Battle->Play(encountNpc->m_BattleBgm, start);
+                    snd::g_Battle->Play(encountNpc->m_BattleSetData.m_Bgm, start);
                     snd::Battle::EnterBattle(0.0f);
                     goto done_bgm;
                 }
@@ -1138,8 +1144,9 @@ void EndBattle() {
         chr::color::SetBadgeColor(chr::ChrHandle(player));
 
         s32 goldCount = 0;
+        std::string* badges = pouch::g_PouchData->equipBadges;
         for (s32 i = 0; i < pouch::BADGE_COUNT; i++) {
-            if (pouch::g_PouchData->equipBadges[i] == "ITEM_BADGE_SUPER_EMBLEM_GOLD") {
+            if (badges[i] == "ITEM_BADGE_SUPER_EMBLEM_GOLD") {
                 goldCount++;
             }
         }
@@ -1185,15 +1192,19 @@ void EndBattle() {
     f32 fadeOut = snd::data::GetDefineData("SND_FADE_BATTLE_OUT")->value.f;
     f32 fadeOutSe = snd::data::GetDefineData("SND_FADE_BATTLE_OUT_SE")->value.f;
 
-    const pouch::GswEvent* event = nullptr;
+    // FAKE: CompareNo and get_no never read their object and main passes none (as in StateExitField::update).
+    const pouch::GswEvent* event;
     bool isStg2Event = static_cast<u32>(event->CompareNo(as::string("STG2_23").c_str())) < 2 &&
                        event->CompareNo(as::string("STG2_24").c_str()) == -1;
 
     if (isStg2Event) {
         f32 fade = snd::data::GetDefineData("SND_FADE_BATTLE_OUT")->value.f;
         RestoreBattleSound(fade);
-        snd::g_GogoS->SetVolumeForCrossFade(0, 1.0f, snd::data::GetDefineData("SND_FADE_NORMAL")->value.f);
-        snd::g_GogoS->SetVolumeForCrossFade(1, 0.0f, snd::data::GetDefineData("SND_FADE_NORMAL")->value.f);
+        // Through Game::s_Instance (main's GOT slot), not snd::g_GogoS.
+        static_cast<snd::GogoS*>(snd::Game::s_Instance)
+            ->SetVolumeForCrossFade(0, 1.0f, snd::data::GetDefineData("SND_FADE_NORMAL")->value.f);
+        static_cast<snd::GogoS*>(snd::Game::s_Instance)
+            ->SetVolumeForCrossFade(1, 0.0f, snd::data::GetDefineData("SND_FADE_NORMAL")->value.f);
         snd::envbgm::ResumeMute(0.0f);
         snd::env::Resume();
         snd::wind::Resume();
@@ -1208,7 +1219,7 @@ void EndBattle() {
                                                          pouch::s_GswEventTable.m_Count, hash,
                                                          "STG9_00", 0))
                         ->m_Data;
-        if (event->get_no() == stg9 - 1) {
+        if (stg9 - 1 == event->get_no()) {
             f32 fade = snd::data::GetDefineData("SND_FADE_BATTLE_OUT")->value.f;
             RestoreBattleSound(fade);
             snd::envbgm::ResumeMute(0.0f);
@@ -1219,7 +1230,7 @@ void EndBattle() {
         } else if (!g_Manager->m_RequestGameOver) {
             btl::BattleSetData* setData = btl::g_BattleWork->m_FieldBattleInfo->m_SetData;
             if (event->CompareNo(as::string("STG8_15").c_str()) != 0 ||
-                std::strcmp(setData->m_Name, "las_29_black_peach_1") != 0) {
+                std::strcmp(setData->m_Group->m_Id, "las_29_black_peach_1") != 0) {
                 snd::bgm::ResumePause(fadeOut);
             }
             f32 fade = snd::data::GetDefineData("SND_FADE_BATTLE_OUT")->value.f;
@@ -1248,13 +1259,15 @@ void EndBattle() {
     gfxObj->m_Scenes[1].m_Scene2dEarly->m_MemoryPoolSet = nullptr;
 
     pouch::PouchData* pouchData = pouch::g_PouchData;
-    for (s32 i = 0; i < pouch::PARTY_COUNT; i++) {
+    // Slot 0 is not a partner (the partners are 1-7).
+    for (s32 i = 1; i < pouch::PARTY_COUNT; i++) {
         if (pouchData->party[i].hp < 1) {
             s16 maxHp = pouchData->party[i].maxHp;
             pouchData->party[i].hp = maxHp > 0 ? 1 : maxHp;
         }
     }
 
+    party = g_Manager->m_PartyManager->m_Following;
     if (party == nullptr || btl::g_BattleWork->m_FieldBattleInfo == nullptr) {
         return;
     }
@@ -1285,13 +1298,13 @@ void EndBattle() {
         player->startPartyHelloImmediate();
     }
 
-    std::string stopName;
+    std::string stopName = "";
     bool hasStop = false;
     // A stop request is carried over unless a damage event is running.
     if (party->m_StopRequest.get()) {
         as::Context* damage = party->m_DamageEvent.get();
         if (damage == nullptr || damage->m_State != as::Context::STATE_RUNNING) {
-            stopName = party->m_StopNames.empty() ? std::string() : party->m_StopNames.back();
+            stopName = party->m_StopNames.empty() ? "" : party->m_StopNames.back();
             hasStop = true;
         }
     }
@@ -1299,10 +1312,10 @@ void EndBattle() {
     f32 dir = party->m_Dir;
     math::Vec3 pos = (statusFlags & 1) ? s_SavedPartyPos : player->m_Position;
 
-    party::Manager* partyMgr = g_Manager->m_PartyManager;
-    partyMgr->removeParty(party);
+    g_Manager->m_PartyManager->removeParty(party);
 
-    auto updatePouchParty = [&]() {
+    auto updatePouchParty = []() {
+        party::Manager* partyMgr = g_Manager->m_PartyManager;
         pouch::PouchData* pData = pouch::g_PouchData;
         pData->followingParty = 0;
         pData->exParty = 0;
@@ -1329,45 +1342,40 @@ void EndBattle() {
     };
 
     updatePouchParty();
-    partyMgr->remove(party);
+    g_Manager->m_PartyManager->remove(party);
     if (pouch::g_PouchData->followingParty == 0) {
         pouch::g_PouchData->followingParty = partyKind;
         pouch::g_PouchData->followerPartyId = partyKind;
     }
 
-    partyMgr->m_ScriptEntry = true;
+    g_Manager->m_PartyManager->m_ScriptEntry = true;
     const char* partyName = static_cast<u32>(partyKind) < 8 ? party::g_PartyNames[partyKind] : "不明";
-    party::EntryParam entry{};
-    entry.name = partyName;
-    entry.data = data::FindPartyData(partyName);
-    entry.first = false;
-    entry.follower = false;
-    party::PartyHandle newPartyHandle = partyMgr->create(entry);
-    partyMgr->addParty(newPartyHandle.get(), false);
+    party::PartyHandle newPartyHandle =
+        g_Manager->m_PartyManager->create(party::EntryParam{partyName, data::FindPartyData(partyName)});
+    g_Manager->m_PartyManager->addParty(newPartyHandle.get(), false);
     updatePouchParty();
 
     {
         party::Party* newParty = newPartyHandle.get();
-        newParty->m_Position = pos;
-        newParty->m_SetPos = pos;
-        newParty->m_SetPosPrev = pos;
+        newParty->m_SetPosPrev = newParty->m_SetPos = newParty->m_Position = pos;
         newParty->markPositionChanged();
     }
-    newPartyHandle.get()->updateAttached();
-    newPartyHandle.get()->resetFollow(true);
-    newPartyHandle.get()->show();
+    newPartyHandle->updateAttached();
+    newPartyHandle->resetFollow(true);
+    newPartyHandle->show();
     if (hasStop) {
         newPartyHandle.get()->stop(false, false, stopName);
     }
-    newPartyHandle.get()->m_Dir = dir;
-    newPartyHandle.get()->applyDir(true, false);
+    newPartyHandle->m_Dir = dir;
+    newPartyHandle->applyDir(true, false);
 
-    if (player->m_StateManager->m_Current->m_Id == player::STATE_RUN ||
+    // Roll, plane and ship mode hide the new partner.
+    if (player->m_Pera->m_Type == chr::PERA_ROLL ||
         (player->m_StateManager->m_Current != nullptr &&
          player->m_StateManager->m_Current->m_Id == player::STATE_PLANE_MODE) ||
-        player->m_StateManager->m_Current->m_Id == player::STATE_JUMP || !wasDrawn) {
+        player->m_Pera->m_Type == chr::PERA_SHIP || !wasDrawn) {
         player->startPartyByeImmediate();
-        newPartyHandle.get()->hide();
+        newPartyHandle->hide();
     }
 }
 
@@ -1406,9 +1414,9 @@ void StateBattle::update() {
             snd::se::Play("SE_BTL_CMN_mri_BattleStart", "", snd::Fade(0.0f), 0.0f, 1.0f);
         } else {
             s32 stg9 = pouch::GetGswEventNo("STG9_00", -1);
-            if (event->get_no() != stg9 && encountNpc != nullptr && encountNpc->m_BattleBgm != nullptr &&
-                encountNpc->m_BattleBgm[0] != '\0') {
-                const snd::BattleData* btlData = snd::data::GetBattleData(encountNpc->m_BattleBgm);
+            if (event->get_no() != stg9 && encountNpc != nullptr && encountNpc->m_BattleSetData.m_Bgm != nullptr &&
+                encountNpc->m_BattleSetData.m_Bgm[0] != '\0') {
+                const snd::BattleData* btlData = snd::data::GetBattleData(encountNpc->m_BattleSetData.m_Bgm);
                 if (btlData != nullptr && btlData->continueFieldBgm != 0 &&
                     strcmp(encountNpc->m_BattleSetData.m_Group->m_Id, "las_05_01") == 0) {
                     snd::se::Play("SE_BTL_CMN_las_BattleStart", "", snd::Fade(0.0f), 0.0f, 1.0f);
@@ -1675,9 +1683,9 @@ void StateBattle::update() {
             }
         }
         info->m_SetData = &encountNpc->m_BattleSetData;
-        info->m_ArenaMatch = encountNpc->m_BattleRuleType;
-        info->m_RuleParam = encountNpc->m_BattleRuleParam0;
-        info->m_RuleParam2 = encountNpc->m_BattleRuleParam1;
+        info->m_ArenaMatch = encountNpc->m_BattleSetData.m_RuleType;
+        info->m_RuleParam = encountNpc->m_BattleSetData.m_RuleParam0;
+        info->m_RuleParam2 = encountNpc->m_BattleSetData.m_RuleParam1;
         const char* stageReturn0 = *reinterpret_cast<const char* const*>(bgSet->pad_8 + 8);
         if (stageReturn0 == nullptr || stageReturn0[0] == '\0') {
             stageReturn0 = s_BattleStageNames[pouchData->batStageSet];

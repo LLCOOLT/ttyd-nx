@@ -40,7 +40,7 @@ inline bool ContactHasAll(u32 flags, u32 mask) { return (mask & flags) == mask; 
 
 // Keeps the character of the contact in the case.
 inline void KeepContactChr(Obj* obj, const collision::hit::RelayPoint* point) {
-    obj->m_Chr.set(ContactChr(point));
+    obj->m_Chr.assign(ContactChr(point));
 }
 
 }  // namespace cases

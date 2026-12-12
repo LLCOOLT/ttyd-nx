@@ -167,7 +167,8 @@ Vec3 Vec3Static::YZ_TransformCoord(const Vec3& value, const Mtx44& transform) {
 }
 f32 Vec3Static::YZ_Angle(const Vec3& a, const Vec3& b) { return Angle(a.YZ(), b.YZ()); }
 
-const Vec3& Vec3Static::Zero() {
+// FAKE: always_inline: main never calls Zero() (0 call sites in 1.0.1); clang keeps 5 calls in large callers.
+__attribute__((always_inline)) const Vec3& Vec3Static::Zero() {
     static const Vec3 zero(nn::util::Vector3f::ConstantZero);
     return zero;
 }

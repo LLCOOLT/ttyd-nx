@@ -19,6 +19,20 @@ u32 g_HandleNext[HANDLE_TYPE_COUNT];
 s32 g_HandleCounts[HANDLE_TYPE_COUNT];
 u32 g_HandleCapacity[HANDLE_TYPE_COUNT] = {0x2000, 0x2000, 0xc00, 0x400, 0x4000};
 
+// 0x71002f0cf8
+void HandleBase::set(HandlePtr* object) {
+    u32 index = object->m_Index;
+    if (index != HANDLE_INDEX_NONE) {
+        HandleSlot& slot = g_HandleSlots[object->m_Type][index];
+        if (slot.object == object) {
+            m_Index = index;
+            m_Serial = slot.serial;
+            m_Type = object->m_Type;
+            m_Object = object;
+        }
+    }
+}
+
 // Makes every type's table, with no slot taken (0x71002f0b38). Main unrolls the loop over the
 // five types.
 // 0x71002f0b38

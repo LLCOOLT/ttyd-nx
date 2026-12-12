@@ -35,26 +35,27 @@ public:
         return &s_Type;
     }
 
-    UILayer* m_Button;  // 0x1f0: AC_Parts_Key
-    UILayer* m_ButtonBase;  // 0x1f8: AC_Key_Base
-    UILayer* m_Aim;  // 0x200: AC_KURS2_Aimicon
-    UILayer* m_Point;  // 0x208: AC_KURS2_Cursor
-    UILayer* m_Check;  // 0x210: AC_Parts_Check
-    u8 pad_218[0x240 - 0x218];
+    UILayer* m_Button = nullptr;  // 0x1f0: AC_Parts_Key
+    UILayer* m_ButtonBase = nullptr;  // 0x1f8: AC_Key_Base
+    UILayer* m_Aim = nullptr;  // 0x200: AC_KURS2_Aimicon
+    UILayer* m_Point = nullptr;  // 0x208: AC_KURS2_Cursor
+    UILayer* m_Check = nullptr;  // 0x210: AC_Parts_Check
+    math::Vec3 m_CheckPosition = math::Vec3(0.0f, 0.0f, 0.0f);  // 0x220 (provisional names; set by the constructor)
+    math::Vec3 m_CheckScale = math::Vec3(1.0f, 1.0f, 1.0f);     // 0x230
     // Frames left before the closing display goes away.
-    f32 m_EndTimer;  // 0x240
+    f32 m_EndTimer = 0.0f;  // 0x240
     // Whether the button has been drawn pressed.
-    bool m_Pressed;  // 0x244
+    bool m_Pressed = false;  // 0x244
     u8 pad_245[0x248 - 0x245];
     // The sound of the moving cursor.
     snd::Handle m_Sound;  // 0x248
     // Whether the cursor was on the target when last drawn, and whether the result's sound
     // has been played.
-    bool m_OnTarget;  // 0x258
-    bool m_ResultShown;  // 0x259
+    bool m_OnTarget = false;  // 0x258
+    bool m_ResultShown = false;  // 0x259
     u8 pad_25a[0x25c - 0x25a];
     // MONOSIRI_TARGET_STATE_*
-    s32 m_State;  // 0x25c
+    s32 m_State = 0;  // 0x25c
 };
 
 // UIMonosiriTarget::m_State: off, shown, closing.

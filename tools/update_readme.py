@@ -3,6 +3,7 @@
 
   python tools/update_readme.py
 """
+import csv
 import json
 import os
 import re
@@ -46,9 +47,20 @@ def main():
         f"| Near-matches (`m`/`M`) | {o['fnear']:,} functions, {o['n']:,} bytes |",
     ]
     if drafted:
+        # Score only rows that are still U today: a snapshot older than the last promotions would
+        # otherwise count functions that match now (and, across a version switch, stale addresses).
+        unmatched = set()
+        with open(os.path.join(ROOT, "data", "functions.csv"), encoding="utf-8") as f:
+            for row in csv.DictReader(f):
+                if row["Quality"] == "U":
+                    unmatched.add(row["Address"])
+        drafted = [d for d in drafted if d["address"] in unmatched]
         close = sum(1 for d in drafted if d["similarity"] >= 0.9)
         lines.append(f"| Written, not matching yet | {len(drafted):,} functions ({close:,} with 90%+ of "
                      f"instructions equal) |")
+        missing = len(unmatched) - len(drafted)
+        if missing > 0:
+            lines.append(f"| Not yet built by this project | {missing:,} functions |")
     lines += [
         f"| Functions named | {o['named']:,} / {o['fn']:,} ({named:.2f}%) |",
         f"| Library code, not counted (`L`) | {o['lib']:,} bytes |",

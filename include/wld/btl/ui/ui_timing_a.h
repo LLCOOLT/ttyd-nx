@@ -33,17 +33,19 @@ public:
         return &s_Type;
     }
 
-    UILayer* m_Base;        // 0x1f0: AC_Layout
-    UILayer* m_Button;      // 0x1f8: AC_Parts_Key
-    UILayer* m_ButtonBase;  // 0x200: AC_Key_Base
-    u8 pad_208[0x230 - 0x208];
+    UILayer* m_Base = nullptr;        // 0x1f0: AC_Layout
+    UILayer* m_Button = nullptr;      // 0x1f8: AC_Parts_Key
+    UILayer* m_ButtonBase = nullptr;  // 0x200: AC_Key_Base
+    // Where the key base is placed and its scale (provisional names; set by the constructor).
+    math::Vec3 m_ButtonBasePosition = math::Vec3(0.0f, 0.0f, 0.0f);  // 0x210
+    math::Vec3 m_ButtonBaseScale = math::Vec3(1.0f, 1.0f, 1.0f);     // 0x220
     // Frames the button keeps glowing after a press.
-    f32 m_GlowTimer;  // 0x230
-    bool m_Pressed;   // 0x234
+    f32 m_GlowTimer = 0.0f;  // 0x230
+    bool m_Pressed = false;   // 0x234
     // The action command's result count at the last press.
-    s32 m_ResultCount;  // 0x238
+    s32 m_ResultCount = 0;  // 0x238
     // UITIMINGA_STATE_*
-    s32 m_State;  // 0x23c
+    s32 m_State = 0;  // 0x23c
 };
 
 // UITimingA::m_State: off, shown, closing (hidden once the layout's animation ends).

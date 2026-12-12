@@ -112,34 +112,43 @@ static void MobjBreakReaction(wld::fld::mobj::MobjHandle break_mobj, as::string 
     if (res != nullptr) {
         script = res->m_Script;
     }
+    const char* name = func.c_str();
     char decl[256];
-    sprintf(decl, "void %s(void)", func.c_str());
+    sprintf(decl, "void %s(void)", name);
 
+    // The NPCs and items taking part, listed straight from the managers' characters (main has no
+    // getChrList call here).
     std::list<wld::fld::npc::Npc*> npcs;
-    for (wld::chr::Chr* chr : wld::fld::g_Manager->m_NpcManager->getChrList()) {
-        npcs.push_back(wld::chr::DynamicCast<wld::fld::npc::Npc>(chr));
+    for (wld::chr::Chr& chr : wld::fld::g_Manager->m_NpcManager->m_ChrList) {
+        bool active = chr.m_ExistState != wld::chr::EXIST_STATE_REMOVED && chr.m_StateReady;
+        if (active) {
+            npcs.push_back(wld::chr::DynamicCast<wld::fld::npc::Npc>(&chr));
+        }
     }
     for (wld::fld::npc::Npc* npc : npcs) {
         if (npc->m_HitShape == nullptr || !IsTouching(mobjShape, GetBodyShape(npc))) {
             continue;
         }
-        std::string name = std::string("MobjBreakReaction_npc_") + func.c_str();
-        RunReaction(name, script, decl, [&](as::Context* context) {
+        std::string reaction = std::string("MobjBreakReaction_npc_") + name;
+        RunReaction(reaction, script, decl, [&](as::Context* context) {
             context->m_Mobj = break_mobj;
             context->m_Npc = util::Handle<wld::fld::npc::Npc>(npc);
         });
     }
 
     std::list<wld::fld::item::Item*> items;
-    for (wld::chr::Chr* chr : wld::fld::g_Manager->m_ItemManager->getChrList()) {
-        items.push_back(wld::chr::DynamicCast<wld::fld::item::Item>(chr));
+    for (wld::chr::Chr& chr : wld::fld::g_Manager->m_ItemManager->m_ChrList) {
+        bool active = chr.m_ExistState != wld::chr::EXIST_STATE_REMOVED && chr.m_StateReady;
+        if (active) {
+            items.push_back(wld::chr::DynamicCast<wld::fld::item::Item>(&chr));
+        }
     }
     for (wld::fld::item::Item* item : items) {
         if (item->m_HitShape == nullptr || !IsTouching(mobjShape, GetBodyShape(item))) {
             continue;
         }
-        std::string name = std::string("MobjBreakReaction_item_") + func.c_str();
-        RunReaction(name, script, decl, [&](as::Context* context) {
+        std::string reaction = std::string("MobjBreakReaction_item_") + name;
+        RunReaction(reaction, script, decl, [&](as::Context* context) {
             context->m_Mobj = break_mobj;
             context->m_Item = wld::fld::item::ItemHandle(item);
         });

@@ -80,7 +80,7 @@ static void SetupScrollBg(ChrHandle handle, f32 animSpeed, bool isFollowX) {
     gfx::Srt* srt = &model->getSrt();
     kpa::SortOrderCameraBind* order = new kpa::SortOrderCameraBind(srt);
     srt->m_Orders.push_back(*order);
-    order->m_Chr->set(handle.get());
+    order->m_Chr->assign(handle.get());
     order->m_AnimSpeed = animSpeed;
     order->setFollowX(isFollowX);
     as::Context::current()->done();

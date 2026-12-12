@@ -20,7 +20,7 @@ void Damage::enter(Npc* npc) {
     npc->m_DamageEventStarted = true;
     npc->m_DamageEventCount = 1;
     npc->m_DamageEvent = as::ContextHandle(npc->m_ActionScripts.m_Current.get());
-    npc->m_DamageHitChr.set(npc->m_HitChr.get());
+    npc->m_DamageHitChr.assign(npc->m_HitChr.get());
 }
 
 void Damage::update(Npc* npc) {

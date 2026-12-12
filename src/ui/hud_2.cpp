@@ -343,9 +343,12 @@ inline void PrintStyled(msg::TextWriter* writer, const char16_t* text, s32 lengt
     writer->StartPrint();
     writer->resetCursor();
     msg::SetTextStyle(writer, style);
-    nn::font::TextWriterBase<u16> printer(*writer);
-    printer.PrintImpl(reinterpret_cast<const u16*>(text), length, 0, nullptr, nullptr);
-    writer->SetCursor(printer.GetCursorX(), printer.GetCursorY());
+    {
+        // The copy is gone before the print ends.
+        nn::font::TextWriterBase<u16> printer(*writer);
+        printer.PrintImpl(reinterpret_cast<const u16*>(text), length, 0, nullptr, nullptr);
+        writer->SetCursor(printer.GetCursorX(), printer.GetCursorY());
+    }
     writer->EndPrint();
 }
 
@@ -421,16 +424,17 @@ void party_skill_guide_disp(s32 entry, s32 skill) {
         }
         const wld::btl::data::WEAPON* weapon = PartySkillWeapon(entry, skill);
 
-        char16_t text[0x80];
         {
             msg::pm2::InsertValues title;
             title.values[0] = msg::Message::Value(weapon->m_MsgName);
+            char16_t text[0x80];
             s32 length = msg::pm2::ExpandText(title, text, 0x100, "Wdw_AcImg_00");
             PrintStyled(NodeWriter(window, "Txt_Title"), text, length, "Wdw_AcImg_00");
         }
         {
             msg::pm2::InsertValues ac;
             ac.values[0] = msg::Message::Value(weapon->m_MsgAc);
+            char16_t text[0x80];
             s32 length = msg::pm2::ExpandText(ac, text, 0x100, "Wdw_AcImg_02");
             PrintStyled(NodeWriter(window, "Txt_Ac"), text, length, "Wdw_AcImg_02");
         }

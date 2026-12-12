@@ -245,61 +245,71 @@ void FFT::Initialize(s32 size, s32 window) {
     }
 }
 
+const f32 kTwoPi = 6.2831855f;
+const f32 kFourPi = 12.566371f;
+const f32 kSixPi = 18.849556f;
+const f32 kEightPi = 25.132742f;
+
+// FAKE: the five windows as helpers of MakeWindow (docs/FAKES.md; the names are invented). Each
+// loop is optimised on its own (rotated) before it is inlined into MakeWindow, which gives
+// main's operand order in every CosEst's angle reduction (`fmul C, x; fadd product, rounding`).
+
+static inline void HannWindow(f32* window, s32 n) {
+    for (s32 i = 0; i < n; i++) {
+        window[i] = 0.5f - nn::util::CosEst(i * kTwoPi / (n - 1)) * 0.5f;
+    }
+}
+
+static inline void HammingWindow(f32* window, s32 n) {
+    for (s32 i = 0; i < n; i++) {
+        window[i] = 0.54f - 0.46f * nn::util::CosEst(i * kTwoPi / (n - 1));
+    }
+}
+
+static inline void BlackmanWindow(f32* window, s32 n) {
+    for (s32 i = 0; i < n; i++) {
+        window[i] = 0.42f - 0.5f * nn::util::CosEst(i * kTwoPi / (n - 1)) +
+                    0.08f * nn::util::CosEst(i * kFourPi / (n - 1));
+    }
+}
+
+static inline void BlackmanHarrisWindow(f32* window, s32 n) {
+    for (s32 i = 0; i < n; i++) {
+        window[i] = 0.35875f - 0.48829f * nn::util::CosEst(i * kTwoPi / (n - 1)) +
+                    0.14128f * nn::util::CosEst(i * kFourPi / (n - 1)) -
+                    0.01168f * nn::util::CosEst(i * kSixPi / (n - 1));
+    }
+}
+
+static inline void FlatTopWindow(f32* window, s32 n) {
+    for (s32 i = 0; i < n; i++) {
+        window[i] = 1.0f - 1.93f * nn::util::CosEst(i * kTwoPi / (n - 1)) +
+                    1.29f * nn::util::CosEst(i * kFourPi / (n - 1)) -
+                    0.388f * nn::util::CosEst(i * kSixPi / (n - 1)) +
+                    0.032f * nn::util::CosEst(i * kEightPi / (n - 1));
+    }
+}
+
 // Window types: 1 Hann, 2 Hamming, 3 Blackman, 4 Blackman-Harris, 5 flat top; anything else is
 // rectangular. Keeps the mean of the window for Transform.
 // 0x71000aa288
 void FFT::MakeWindow(s32 type) {
-    const f32 kTwoPi = 6.2831855f;
-    const f32 kFourPi = 12.566371f;
-    const f32 kSixPi = 18.849556f;
-    const f32 kEightPi = 25.132742f;
     switch (type) {
-    case 1: {
-        s32 n = m_Size;
-        f32* window = m_Window.get();
-        for (s32 i = 0; i < n; i++) {
-            window[i] = 0.5f - nn::util::CosEst(i * kTwoPi / (n - 1)) * 0.5f;
-        }
+    case 1:
+        HannWindow(m_Window.get(), m_Size);
         break;
-    }
-    case 2: {
-        s32 n = m_Size;
-        f32* window = m_Window.get();
-        for (s32 i = 0; i < n; i++) {
-            window[i] = 0.54f - 0.46f * nn::util::CosEst(i * kTwoPi / (n - 1));
-        }
+    case 2:
+        HammingWindow(m_Window.get(), m_Size);
         break;
-    }
-    case 3: {
-        s32 n = m_Size;
-        f32* window = m_Window.get();
-        for (s32 i = 0; i < n; i++) {
-            window[i] = 0.42f - 0.5f * nn::util::CosEst(i * kTwoPi / (n - 1)) +
-                        0.08f * nn::util::CosEst(i * kFourPi / (n - 1));
-        }
+    case 3:
+        BlackmanWindow(m_Window.get(), m_Size);
         break;
-    }
-    case 4: {
-        s32 n = m_Size;
-        f32* window = m_Window.get();
-        for (s32 i = 0; i < n; i++) {
-            window[i] = 0.35875f - 0.48829f * nn::util::CosEst(i * kTwoPi / (n - 1)) +
-                        0.14128f * nn::util::CosEst(i * kFourPi / (n - 1)) -
-                        0.01168f * nn::util::CosEst(i * kSixPi / (n - 1));
-        }
+    case 4:
+        BlackmanHarrisWindow(m_Window.get(), m_Size);
         break;
-    }
-    case 5: {
-        s32 n = m_Size;
-        f32* window = m_Window.get();
-        for (s32 i = 0; i < n; i++) {
-            window[i] = 1.0f - 1.93f * nn::util::CosEst(i * kTwoPi / (n - 1)) +
-                        1.29f * nn::util::CosEst(i * kFourPi / (n - 1)) -
-                        0.388f * nn::util::CosEst(i * kSixPi / (n - 1)) +
-                        0.032f * nn::util::CosEst(i * kEightPi / (n - 1));
-        }
+    case 5:
+        FlatTopWindow(m_Window.get(), m_Size);
         break;
-    }
     default: {
         s32 n = m_Size;
         f32* window = m_Window.get();

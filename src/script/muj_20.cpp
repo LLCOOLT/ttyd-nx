@@ -98,13 +98,13 @@ static inline f32 LeapDistance(const math::Vec3& a, const math::Vec3& b) {
 // 0x7100a3c1a0
 void muj_20::updateNpc(wld::fld::nannpc::NanNpc* npc) {
     // The NPC faces the middle.
-    npc->dir = npc->pos.get_x() >= 0.0f ? 270.0f : 90.0f;
+    npc->dir = npc->pos.get_x() < 0.0f ? 90.0f : 270.0f;
     s32 mode = npc->mode;
     switch (mode) {
     case MODE_LAG:
         // A lag by the NPC's distance from the front, and some.
         npc->startTime = pouch::g_PouchData->fieldTime;
-        npc->subMode = npc->slot * 3 + std::uniform_int_distribution<s32>(0, 999)(g_Random);
+        npc->subMode = std::uniform_int_distribution<s32>(0, 999)(g_Random) + npc->slot * 3;
         npc->mode = MODE_WAIT;
         // fall through
     case MODE_WAIT:
@@ -246,7 +246,8 @@ void muj_20::updateNpc(wld::fld::nannpc::NanNpc* npc) {
             if (split < 0.5f) {
                 e = math::bezier::Evaluate<f32>(rest, longer, ease);
             } else {
-                e = math::bezier::Evaluate<f32>(rest, longer, ease) / math::bezier::Evaluate<f32>(shorter, longer, ease);
+                f32 end = math::bezier::Evaluate<f32>(shorter, longer, ease);
+                e = math::bezier::Evaluate<f32>(rest, longer, ease) / end;
             }
             y = (1.0f - e) * npc->jumpB + e * npc->moveEnd.get_y();
         }
@@ -268,7 +269,9 @@ void muj_20::updateNpc(wld::fld::nannpc::NanNpc* npc) {
     }
     case MODE_LEAVE_TURN: {
         s32 elapsed = GetElapsed(npc);
-        if (elapsed > npc->subMode) {
+        if (elapsed < npc->subMode) {
+            npc->pos = LeavePos(npc, 4, elapsed);
+        } else {
             // Then the run off, 15 further.
             npc->pos = npc->moveEnd;
             npc->startTime = pouch::g_PouchData->fieldTime;
@@ -279,18 +282,16 @@ void muj_20::updateNpc(wld::fld::nannpc::NanNpc* npc) {
             away.Normalize();
             npc->moveStart = npc->moveEnd;
             npc->moveEnd = npc->moveStart + away * 15.0f;
-        } else {
-            npc->pos = LeavePos(npc, 4, elapsed);
         }
         break;
     }
     case MODE_LEAVE_RUN: {
         s32 elapsed = GetElapsed(npc);
-        if (elapsed > npc->subMode) {
+        if (elapsed < npc->subMode) {
+            npc->pos = LeavePos(npc, 0, elapsed);
+        } else {
             npc->pos = npc->moveEnd;
             npc->mode = MODE_LEAVE_END;
-        } else {
-            npc->pos = LeavePos(npc, 0, elapsed);
         }
         break;
     }

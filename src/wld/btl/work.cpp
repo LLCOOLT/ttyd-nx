@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "as/manager.h"
+#include "fake.h"
 #include "math/random.h"
 #include "pouch/pouch.h"
 #include "pouch/switch.h"
@@ -469,6 +470,7 @@ s32 CommandWork::mainRing() {
                 m_ActKind = ACTKIND_SPECIAL;
                 m_State = COMMAND_STATE_MONOSIRI_LIST;
                 closeRing();
+                return 1;
             }
         }
     }
@@ -1304,6 +1306,67 @@ const s32 AUDIENCE_CHEER_PP_MAX = 800;
 const s32 AUDIENCE_KIND_PUNI_ENTRY = 9;
 const s32 AUDIENCE_STATUS_PUNI_ENTRY = 0xd;
 
+// AudienceWork::addTargetNum's body. FAKE: always_inline (docs/FAKES.md): main inlines addTargetNum
+// into perAct (inline cost 345 over clang's 225 here); addTargetNum itself is this body.
+static inline __attribute__((always_inline)) void AddTargetNum(AudienceWork& audience, f32 num, f32 exNum) {
+    audience.m_TargetExtraNum += exNum;
+    if (audience.m_TargetExtraNum > 0.0f && num < 0.0f) {
+        audience.m_TargetExtraNum += num;
+        num = 0.0f;
+        if (audience.m_TargetExtraNum < 0.0f) {
+            num = audience.m_TargetExtraNum;
+            audience.m_TargetExtraNum = 0.0f;
+        }
+    } else if (audience.m_TargetExtraNum < 0.0f && num > 0.0f) {
+        audience.m_TargetExtraNum += num;
+        num = 0.0f;
+        if (audience.m_TargetExtraNum > 0.0f) {
+            num = audience.m_TargetExtraNum;
+            audience.m_TargetExtraNum = 0.0f;
+        }
+    }
+    if (num != 0.0f) {
+        f32 base = audience.m_BaseNum;
+        f32 target = audience.m_TargetNum;
+        f32 step = 0.0f;
+        do {
+            if (num > 0.0f) {
+                step = std::fmin(num, 1.0f);
+                num -= step;
+                if (num < 0.0f) {
+                    num = 0.0f;
+                }
+            }
+            if (num < 0.0f) {
+                step = std::fmax(num, -1.0f);
+                num -= step;
+                if (num > 0.0f) {
+                    num = 0.0f;
+                }
+            }
+            if (step > 0.0f && static_cast<s32>((target / base - 1.0f) * 4.0f) > 0) {
+                target += step / (static_cast<s32>((target / base - 1.0f) * 4.0f) + 1.0f);
+            } else if (step < 0.0f && static_cast<s32>((target / base - 1.0f) * 4.0f) < 0) {
+                target -= step / (static_cast<s32>((target / base - 1.0f) * 4.0f) - 1.0f);
+            } else {
+                target += step;
+            }
+        } while (num != 0.0f);
+        audience.m_TargetNum = target;
+    }
+    if (audience.m_TargetNum < 0.0f) {
+        audience.m_TargetNum = 0.0f;
+    }
+    if (audience.m_TargetNum > audience.m_Max) {
+        audience.m_TargetNum = audience.m_Max;
+    }
+    if (audience.m_TargetExtraNum < -1000.0f) {
+        audience.m_TargetExtraNum = -1000.0f;
+    } else if (audience.m_TargetExtraNum > 1000.0f) {
+        audience.m_TargetExtraNum = 1000.0f;
+    }
+}
+
 // 0x71006cfba8
 void AudienceWork::perAct() {
     if (m_BaseFlags & AUDIENCE_BASE_FLAG_NO_MONOSIRI_ACT) {
@@ -1440,7 +1503,7 @@ void AudienceWork::perAct() {
             m_Event = unit::RunEvent("msg_puni_all_escape", "btlaud_msg_puni_all_escape", 0);
             m_BaseFlags &= ~AUDIENCE_BASE_FLAG_PUNI_ALL_ESCAPE;
         }
-        addTargetNum(total * 0.01f * m_BaseNum, 0.0f);
+        AddTargetNum(*this, total * 0.01f * m_BaseNum, 0.0f);
     }
     // The act's record is cleared.
     m_ActReactionNum = 0;
@@ -1448,62 +1511,7 @@ void AudienceWork::perAct() {
 }
 
 void AudienceWork::addTargetNum(f32 num, f32 exNum) {
-    m_TargetExtraNum += exNum;
-    if (m_TargetExtraNum > 0.0f && num < 0.0f) {
-        m_TargetExtraNum += num;
-        num = 0.0f;
-        if (m_TargetExtraNum < 0.0f) {
-            num = m_TargetExtraNum;
-            m_TargetExtraNum = 0.0f;
-        }
-    } else if (m_TargetExtraNum < 0.0f && num > 0.0f) {
-        m_TargetExtraNum += num;
-        num = 0.0f;
-        if (m_TargetExtraNum > 0.0f) {
-            num = m_TargetExtraNum;
-            m_TargetExtraNum = 0.0f;
-        }
-    }
-    if (num != 0.0f) {
-        f32 base = m_BaseNum;
-        f32 target = m_TargetNum;
-        f32 step = 0.0f;
-        do {
-            if (num > 0.0f) {
-                step = std::fmin(num, 1.0f);
-                num -= step;
-                if (num < 0.0f) {
-                    num = 0.0f;
-                }
-            }
-            if (num < 0.0f) {
-                step = std::fmax(num, -1.0f);
-                num -= step;
-                if (num > 0.0f) {
-                    num = 0.0f;
-                }
-            }
-            if (step > 0.0f && static_cast<s32>((target / base - 1.0f) * 4.0f) > 0) {
-                target += step / (static_cast<s32>((target / base - 1.0f) * 4.0f) + 1.0f);
-            } else if (step < 0.0f && static_cast<s32>((target / base - 1.0f) * 4.0f) < 0) {
-                target -= step / (static_cast<s32>((target / base - 1.0f) * 4.0f) - 1.0f);
-            } else {
-                target += step;
-            }
-        } while (num != 0.0f);
-        m_TargetNum = target;
-    }
-    if (m_TargetNum < 0.0f) {
-        m_TargetNum = 0.0f;
-    }
-    if (m_TargetNum > m_Max) {
-        m_TargetNum = m_Max;
-    }
-    if (m_TargetExtraNum < -1000.0f) {
-        m_TargetExtraNum = -1000.0f;
-    } else if (m_TargetExtraNum > 1000.0f) {
-        m_TargetExtraNum = 1000.0f;
-    }
+    AddTargetNum(*this, num, exNum);
 }
 
 // AudienceWork::m_BaseFlags: a phase's reaction is due (GameCube TTYD's
@@ -2438,14 +2446,14 @@ __attribute__((noinline)) s32 AudienceWork::pickEmptyCenterSeat() {
         addRow(3);
         addRow(4);
         addRow(5);
-        if ((stageSet & ~1) == 2) {
-            addRow(6);
-            addRow(7);
-            if (stageSet == 3) {
-                addRow(8);
-                addRow(9);
-            }
-        }
+    }
+    if ((stageSet & ~1) == 2) {
+        addRow(6);
+        addRow(7);
+    }
+    if (stageSet == 3) {
+        addRow(8);
+        addRow(9);
     }
     if (num < 1) {
         return -1;
@@ -3085,7 +3093,10 @@ void StopBingoVoice() {
     StopCrisisVoices();
 }
 
-// Plays `voice` (one of the voices of `member`'s kind) for the stage set at the member.
+// `voice` with the suffix of the stage set.
+// FAKE: not a function of main (no symbol in either; always inlined into PlayMemberVoice). Built
+// in a helper that returns the string so that no lifetime.start of the name lies between the
+// stage-set load and strlen (soundNoize's rotated loop folds its two loads). docs/FAKES.md.
 static inline std::string StageVoice(const char* voice) {
     s64 stageSet = pouch::g_PouchData->batStageSet;
     std::string name(voice);
@@ -3093,6 +3104,7 @@ static inline std::string StageVoice(const char* voice) {
     return name;
 }
 
+// Plays `voice` (one of the voices of `member`'s kind) for the stage set at the member.
 static inline snd::VoiceHandle PlayMemberVoice(const AudienceMember* member, const char* voice, f32 wait, f32 vol) {
     std::string name = StageVoice(voice);
     return snd::se::Play("", name.c_str(), member->m_SoundHandle, snd::Fade(0.0f), wait, vol);
@@ -3278,9 +3290,20 @@ std::vector<s32> CalcGreatCheersVoiceNum(s32 num) {
 static void SortGreatCheersMembers(std::vector<s32> num, std::vector<std::vector<AudienceMember*>>* groups) {
     // FAKE: main reads each group's begin back for the clear below (`ldr x8, [x0]; str x8, [x0, #8]`
     // ten times); without the clobber GVN forwards the caller's fresh `groups(10)` zeros (operator
-    // new is noalias before the link) and stores null.
+    // new is noalias before the link) and stores null. GetAwakeNum is written out so that the
+    // clobber lies after its load of g_BattleWork (main schedules that load first in its block).
+    BattleWork* work = g_BattleWork;
     FAKE_CLOBBER();
-    s32 count = GetAwakeNum();
+    s32 count = 0;
+    s64 i = 0;
+    AudienceMember* awake = work->m_Audience->m_Members;
+    while (i < AUDIENCE_MAX) {
+        if (IsAwakeMember(awake)) {
+            count++;
+        }
+        i++;
+        awake++;
+    }
     for (s32 g = 0; g < AUDIENCE_VOICE_GROUP_NUM; g++) {
         (*groups)[g].clear();
     }
@@ -4904,7 +4927,6 @@ void AudienceWork::fallObject(s32 no, s32 type) {
                 m_TargetNum -= 1.0f;
             }
         }
-        HitByFall(this, no);
         escaped++;
         m_TargetNum -= 1.0f;
         break;
@@ -4989,6 +5011,10 @@ void AudienceWork::settingAudience() {
     BattleSetData* setData = battleInfo->m_SetData;
     pouch::PouchData* pouch = pouch::g_PouchData;
     s32 seats[AUDIENCE_MAX] = {};
+    // FAKE: main reads the set data again after the seat array is cleared (kept in its own register for the
+    // group/kind-count/flag reads below) where clang reuses the first read; the memory barrier forces the re-read.
+    FAKE_CLOBBER();
+    BattleSetData* set = battleInfo->m_SetData;
     s32 firstAttack = battleInfo->m_FirstAttack;
     // The stage holds 50 more members for each stage set, none before the first crystal star.
     switch (pouch->batStageSet) {
@@ -5072,9 +5098,9 @@ void AudienceWork::settingAudience() {
         allowLuigi = true;
         break;
     default: {
-        if (std::strcmp(setData->m_Group->m_Id, "jon_100_02_off_1") == 0) {
+        if (std::strcmp(set->m_Group->m_Id, "jon_100_02_off_1") == 0) {
             for (s32 i = 0; i < AUDIENCE_ENTRY_KIND_NUM; i++) {
-                kindRates[i] = setData->m_AudienceKindNum[i];
+                kindRates[i] = set->m_AudienceKindNum[i];
             }
         } else {
             s32 sum = static_cast<s32>(FindBattleParamValue("AUDIENCE_KIND_NUM_SELECT_RATE1"));
@@ -5130,8 +5156,8 @@ void AudienceWork::settingAudience() {
             #pragma clang loop unroll(disable)
             for (s32 i = 0; i < AUDIENCE_ENTRY_KIND_NUM; i++) {
                 s32 k = order[i];
-                if (selected < kindNum && setData->m_AudienceKindNum[k] != 0) {
-                    s32 count = setData->m_AudienceKindNum[k];
+                if (selected < kindNum && set->m_AudienceKindNum[k] != 0) {
+                    s32 count = set->m_AudienceKindNum[k];
                     kindRates[k] = count;
                     if (g_AudienceKindParams[k].m_Large) {
                         kindRates[k] = count * 2;
@@ -5158,7 +5184,7 @@ void AudienceWork::settingAudience() {
     if (targetCount > m_Max) {
         targetCount = m_Max;
     }
-    bool canGuest = !(battleInfo->m_SetData->m_Flags & 0x1000);
+    bool canGuest = !(set->m_Flags & 0x1000);
 
     std::memset(kindCounts, 0, sizeof(kindCounts));
     entry(AUDIENCE_MAX, AUDIENCE_KIND_BLACK_HEIHO_PLAYER2, AUDIENCE_STATUS_OUT_STAGE);
@@ -5279,7 +5305,7 @@ void AudienceWork::settingAudience() {
         }
     }
 
-    if (std::strcmp(setData->m_Group->m_Id, "jon_100_02_off_1") == 0) {
+    if (std::strcmp(set->m_Group->m_Id, "jon_100_02_off_1") == 0) {
         struct BattleSetupData {
             const char* name;
             const char* audienceSetting;
@@ -5297,10 +5323,10 @@ void AudienceWork::settingAudience() {
             s32 minVal = setup->ranges[i][0];
             s32 maxVal = setup->ranges[i][1];
             s32 range = (maxVal - minVal) + 1;
-            setData->m_AudienceKindNum[i] = static_cast<s8>(Irand(range) + minVal);
+            set->m_AudienceKindNum[i] = static_cast<s8>(Irand(range) + minVal);
         }
         for (s32 i = 0; i < AUDIENCE_ENTRY_KIND_NUM; i++) {
-            kindRates[i] = setData->m_AudienceKindNum[i];
+            kindRates[i] = set->m_AudienceKindNum[i];
         }
     }
 

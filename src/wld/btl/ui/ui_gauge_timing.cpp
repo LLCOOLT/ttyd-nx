@@ -236,7 +236,7 @@ void UIGaugeTiming::start() {
         }
         m_Check->hide();
         m_Stick->show();
-        m_Frame = 0;
+        m_Frame = 0.0f;
     }
     m_State = GAUGE_TIMING_STATE_SHOWN;
 }

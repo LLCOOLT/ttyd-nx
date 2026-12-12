@@ -157,7 +157,7 @@ void Map::setupActions(const as::ScriptHandle& script) {
     m_ActionFuncs[MAP_ACTION_INIT].set("init", "init", as::ScriptHandle(script.get()), true, false, nullptr);
     m_ActionFuncs[MAP_ACTION_MAIN].set("main", "main", as::ScriptHandle(script.get()), true, false, nullptr);
     // The action table is the map's two functions (as Gmap::init's).
-    m_ActionScripts.m_Owner.set(this);
+    m_ActionScripts.m_Owner.assign(this);
     m_ActionScripts.m_Funcs = m_ActionFuncs;
     m_ActionScripts.m_Num = MAP_ACTION_NUM;
     m_ActionScripts.m_Last = nullptr;

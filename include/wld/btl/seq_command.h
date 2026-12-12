@@ -20,9 +20,6 @@ namespace unit {
 // table has no such entry).
 UnitWork FindUnitData(BTLUNIT* unit, s32 index);
 
-// Runs the unit's phase event, or its unison phase event (0x710071f9a0; not named in main;
-// GameCube TTYD's BattleRunPhaseEvent).
-as::ContextHandle RunPhaseEvent(BTLUNIT* unit, bool unison);
 }  // namespace unit
 
 // A partner the command menu shows: its kind, the message of its command, its icon and the help

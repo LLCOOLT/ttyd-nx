@@ -139,9 +139,11 @@ public:
     // down until the mode is set again.
     f32 m_LimitEyeY;  // 0x198
     f32 m_LimitAtY;   // 0x19c
-    u8 pad_1a0[0x1a8 - 0x1a0];
+    // Cleared by the constructor with the limit heights; no reader found.
+    f32 m_LimitSpare[2];  // 0x1a0
     f32 m_ViewR;
-    u8 pad_1ac[0x1b0 - 0x1ac];
+    bool m_ViewRSpare;  // 0x1ac: cleared by the constructor; no reader found
+    u8 pad_1ad[0x1b0 - 0x1ad];
     s32 m_ModeCount;
     u8 pad_1b4[0x1c0 - 0x1b4];
     // The mode's debug name (in Japanese, as the GameCube game's), written by the mode each frame.

@@ -412,7 +412,7 @@ void BakuGameEnd() {
     DeleteModel(ac->m_BakuStar);
     if (res::Res* heiho = ac->m_BakuHeihoRes.get()) {
         g_Wld->m_ResManager->release(res::ResHandle(heiho));
-        ac->m_BakuHeihoRes.set(nullptr);
+        ac->m_BakuHeihoRes.assign(nullptr);
     }
 }
 

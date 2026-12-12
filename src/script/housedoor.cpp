@@ -414,7 +414,8 @@ static void SetLightAnimAndIntensitySubMulAll(const as::string& houseId, const a
             // "<anim>_<n>" for the dispos "..._<n>", when the file has it.
             std::string disposId = mobj->m_Dispos->disposId;
             std::string own = anim;
-            own.append(disposId.substr(disposId.rfind('_')));
+            size_t underscore = std::string_view(disposId).rfind('_');
+            own.append(disposId.substr(underscore, disposId.size() - underscore));
             fs::LightResFile* file = static_cast<fs::LightResFile*>(lights->m_File);
             if (file->findAnimIndex(crc32(0, own.c_str(), std::strlen(own.c_str()))) >= 0) {
                 anim = own;
@@ -424,7 +425,7 @@ static void SetLightAnimAndIntensitySubMulAll(const as::string& houseId, const a
             }
         }
         if (found) {
-            std::string current = lights->m_Anims[0].m_IsPlaying ? lights->m_Anims[0].m_Name : "";
+            std::string current = lights->m_Anims[0].m_IsPlaying ? std::string(lights->m_Anims[0].m_Name) : std::string("");
             // Already playing and not over: left as it is.
             if (anim == current && lights->m_Anims[0].m_IsPlaying && !lights->m_Anims[0].m_IsEnd) {
                 continue;

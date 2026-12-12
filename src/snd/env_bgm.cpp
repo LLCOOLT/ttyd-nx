@@ -56,16 +56,17 @@ inline void ForEachVoice(EnvBGM::Element*& element, F func) {
 }
 
 // The listener's height `y` kept in the height band of `pos`, unless the band spans -100 to 100.
-inline f32 ClampHeight(const EnvBGM::Pos* pos, f32 y) {
-    if (pos->m_Pos1.y > -100.0f || pos->m_Pos2.y < 100.0f) {
-        if (y < pos->m_Pos1.y) {
-            return pos->m_Pos1.y;
-        }
-        if (y > pos->m_Pos2.y) {
-            return pos->m_Pos2.y;
-        }
+inline f32 ClampHeight(const EnvBGM::Pos* pos, const fnd::Vec3& listener) {
+    if (pos->m_Pos1.y <= -100.0f && pos->m_Pos2.y >= 100.0f) {
+        return listener.y;
     }
-    return y;
+    if (listener.y < pos->m_Pos1.y) {
+        return pos->m_Pos1.y;
+    }
+    if (listener.y > pos->m_Pos2.y) {
+        return pos->m_Pos2.y;
+    }
+    return listener.y;
 }
 
 // Places the sound trigger set of an ELEMENT_TRIGGER element at its first placement: its height
@@ -78,7 +79,7 @@ __attribute__((always_inline)) inline void PlaceTriggerSet(EnvBGM::Element* elem
         if (pos->m_Type == Env::POS_CIRCLE) {
             triggers->SetRange(fnd::Distance(pos->m_Pos1.x, pos->m_Pos1.z, pos->m_Pos2.x, pos->m_Pos2.z));
         }
-        triggers->SetPos(element->m_Pos.x, ClampHeight(pos, listener.y), element->m_Pos.z);
+        triggers->SetPos(element->m_Pos.x, ClampHeight(pos, listener), element->m_Pos.z);
     }
 }
 
@@ -87,7 +88,7 @@ __attribute__((always_inline)) inline void PlaceTriggerSet(EnvBGM::Element* elem
 __attribute__((always_inline)) inline void PlaceActionSet(EnvBGM::Element* element, const EnvBGM::Pos* pos,
                                                           const fnd::Vec3& listener) {
     if (evt::ActionSet* actions = element->m_ActionSet.Get<evt::ActionSet>()) {
-        actions->SetPos(element->m_Pos.x, ClampHeight(pos, listener.y), element->m_Pos.z);
+        actions->SetPos(element->m_Pos.x, ClampHeight(pos, listener), element->m_Pos.z);
     }
 }
 
@@ -159,52 +160,6 @@ __attribute__((always_inline)) inline EnvBGM::Element* NewElement(EnvBGM* envBGM
             (element)->m_Preparing = true;                                                                            \
         }                                                                                                             \
     } while (0)
-// Mix mode 1 (EnvBGM::MIX_LAYERS), for a music whose channel layers may not all play: when
-// channels of both masks play, all of them take the element's `level`; otherwise the playing
-// channels of the mask (or, when none of them plays, those of the inverse mask) play at full
-// volume. Always at once.
-// FAKE: always_inline (docs/FAKES.md): main inlines it into StartGroup and UpdateGroup.
-__attribute__((always_inline)) inline void ApplyLayerMix(EnvBGM::Element*& element, f32 level) {
-    u32 playing = 0;
-    for (s32 ch = 0; ch < 8; ch++) {
-        if ((element->m_ChannelMask & (1 << ch)) != 0) {
-            playing |= bgm::GetInstance()->IsActive(ch);
-        }
-    }
-    for (s32 ch = 0; ch < 8; ch++) {
-        if ((element->m_InverseMask & (1 << ch)) != 0 && bgm::GetInstance()->IsActive(ch)) {
-            playing |= 2;
-        }
-    }
-    if (playing == 3) {
-        for (s32 ch = 0; ch < 8; ch++) {
-            if ((element->m_ChannelMask & (1 << ch)) != 0) {
-                bgm::GetInstance()->SetVolume(ch, level, 0.0f);
-            }
-        }
-        for (s32 ch = 0; ch < 8; ch++) {
-            if ((element->m_InverseMask & (1 << ch)) != 0) {
-                bgm::GetInstance()->SetVolume(ch, level, 0.0f);
-            }
-        }
-    } else {
-        bool set = false;
-        for (s32 ch = 0; ch < 8; ch++) {
-            if ((element->m_ChannelMask & (1 << ch)) != 0 && bgm::GetInstance()->IsActive(ch)) {
-                bgm::GetInstance()->SetVolume(ch, 1.0f, 0.0f);
-                set = true;
-            }
-        }
-        if (!set) {
-            for (s32 ch = 0; ch < 8; ch++) {
-                if ((element->m_InverseMask & (1 << ch)) != 0 && bgm::GetInstance()->IsActive(ch)) {
-                    bgm::GetInstance()->SetVolume(ch, 1.0f, 0.0f);
-                }
-            }
-        }
-    }
-}
-
 }  // namespace
 
 // 0x710007b244
@@ -300,7 +255,50 @@ void EnvBGM::StartGroup(Group* group) {
                     }
                 }
             } else if (element->m_MixMode == MIX_LAYERS) {
-                ApplyLayerMix(element, level);
+                // For a music whose channel layers may not all play: when channels of both masks
+                // play, all of them take the element's level; otherwise the playing channels of the
+                // mask (or, when none of them plays, those of the inverse mask) play at full volume.
+                // Always at once. Written in place here and in UpdateGroup as in main (a helper's
+                // loops are simplified before it is inlined, and the arm's first block then follows
+                // the crossfade arm instead of the mode test).
+                u32 playing = 0;
+                for (s32 ch = 0; ch < 8; ch++) {
+                    if ((element->m_ChannelMask & (1 << ch)) != 0) {
+                        playing |= bgm::GetInstance()->IsActive(ch);
+                    }
+                }
+                for (s32 ch = 0; ch < 8; ch++) {
+                    if ((element->m_InverseMask & (1 << ch)) != 0 && bgm::GetInstance()->IsActive(ch)) {
+                        playing |= 2;
+                    }
+                }
+                if (playing == 3) {
+                    for (s32 ch = 0; ch < 8; ch++) {
+                        if ((element->m_ChannelMask & (1 << ch)) != 0) {
+                            bgm::GetInstance()->SetVolume(ch, level, 0.0f);
+                        }
+                    }
+                    for (s32 ch = 0; ch < 8; ch++) {
+                        if ((element->m_InverseMask & (1 << ch)) != 0) {
+                            bgm::GetInstance()->SetVolume(ch, level, 0.0f);
+                        }
+                    }
+                } else {
+                    bool set = false;
+                    for (s32 ch = 0; ch < 8; ch++) {
+                        if ((element->m_ChannelMask & (1 << ch)) != 0 && bgm::GetInstance()->IsActive(ch)) {
+                            bgm::GetInstance()->SetVolume(ch, 1.0f, 0.0f);
+                            set = true;
+                        }
+                    }
+                    if (!set) {
+                        for (s32 ch = 0; ch < 8; ch++) {
+                            if ((element->m_InverseMask & (1 << ch)) != 0 && bgm::GetInstance()->IsActive(ch)) {
+                                bgm::GetInstance()->SetVolume(ch, 1.0f, 0.0f);
+                            }
+                        }
+                    }
+                }
             }
             element->m_Stopped = false;
         }
@@ -507,7 +505,45 @@ void EnvBGM::UpdateGroup(Group* group) {
                     }
                 }
             } else if (element->m_MixMode == MIX_LAYERS) {
-                ApplyLayerMix(element, level);
+                // The layer mix of StartGroup.
+                u32 playing = 0;
+                for (s32 ch = 0; ch < 8; ch++) {
+                    if ((element->m_ChannelMask & (1 << ch)) != 0) {
+                        playing |= bgm::GetInstance()->IsActive(ch);
+                    }
+                }
+                for (s32 ch = 0; ch < 8; ch++) {
+                    if ((element->m_InverseMask & (1 << ch)) != 0 && bgm::GetInstance()->IsActive(ch)) {
+                        playing |= 2;
+                    }
+                }
+                if (playing == 3) {
+                    for (s32 ch = 0; ch < 8; ch++) {
+                        if ((element->m_ChannelMask & (1 << ch)) != 0) {
+                            bgm::GetInstance()->SetVolume(ch, level, 0.0f);
+                        }
+                    }
+                    for (s32 ch = 0; ch < 8; ch++) {
+                        if ((element->m_InverseMask & (1 << ch)) != 0) {
+                            bgm::GetInstance()->SetVolume(ch, level, 0.0f);
+                        }
+                    }
+                } else {
+                    bool set = false;
+                    for (s32 ch = 0; ch < 8; ch++) {
+                        if ((element->m_ChannelMask & (1 << ch)) != 0 && bgm::GetInstance()->IsActive(ch)) {
+                            bgm::GetInstance()->SetVolume(ch, 1.0f, 0.0f);
+                            set = true;
+                        }
+                    }
+                    if (!set) {
+                        for (s32 ch = 0; ch < 8; ch++) {
+                            if ((element->m_InverseMask & (1 << ch)) != 0 && bgm::GetInstance()->IsActive(ch)) {
+                                bgm::GetInstance()->SetVolume(ch, 1.0f, 0.0f);
+                            }
+                        }
+                    }
+                }
             }
             element->m_Stopped = false;
             break;
@@ -519,8 +555,18 @@ void EnvBGM::UpdateGroup(Group* group) {
             // The trigger and action sets follow the listener's height.
             Pos* pos = element->m_Positions[0];
             element->m_Pos = pos->m_Pos1;
-            PlaceTriggerSet(element, pos, listenerPos);
-            PlaceActionSet(element, pos, listenerPos);
+            if (evt::TriggerSet* triggers = element->m_TriggerSet.Get<evt::TriggerSet>()) {
+                triggers->SetHeight(pos->m_Pos1.y, pos->m_Pos2.y);
+                if (pos->m_Type == Env::POS_CIRCLE) {
+                    triggers->SetRange(fnd::Distance(pos->m_Pos1.x, pos->m_Pos1.z, pos->m_Pos2.x, pos->m_Pos2.z));
+                }
+                f32 y = ClampHeight(pos, listenerPos);
+                triggers->SetPos(element->m_Pos.x, y, element->m_Pos.z);
+            }
+            if (evt::ActionSet* actions = element->m_ActionSet.Get<evt::ActionSet>()) {
+                f32 y = ClampHeight(pos, listenerPos);
+                actions->SetPos(element->m_Pos.x, y, element->m_Pos.z);
+            }
             break;
         }
         default: {

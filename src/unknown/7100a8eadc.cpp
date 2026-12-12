@@ -32,12 +32,17 @@ namespace mri {
 // (0x7100a8eadc).
 PuniScriptWork g_PuniScriptWork;
 
-// Incomplete: the counting of the characters of each model name, the allocation of the entries,
-// matrices and objects and the reset of the entries are written; the creation of the crowd
-// models (fs::Manager::openNow of "contents:/character/tofu/%s.bfres" or the NPC model's
-// "contents:/%s/%s.bfres", an ExtObj per name with an instance per character, added to the field
-// scene and playing "N_Light_WaitA1" for "aud_kinopio") is not decompiled yet (the function stays
-// U).
+// The table CreatePunis points m_Pattern at (0x7100f07240, .data). Incomplete: only its first
+// 0x20 halfwords are given (UNKNOWN: its size and reader); only CreatePunis refers to it.
+static u16 g_PuniPattern[0x20] = {
+    0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff,
+    0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff,
+    0x0000, 0x0000, 0x0000, 0xffff, 0x0000, 0x0000, 0x0000, 0xffff,
+    0x0000, 0x0000, 0x0000, 0xffff, 0xffff, 0x0000, 0xffff, 0x0000,
+};
+
+// Creates `count` characters of the model names in `nameTable` (0x44 bytes each, an empty name
+// ends it): one crowd model (ExtObj) per name, an instance set per character of that name.
 // 0x7100a8eb40
 void CreatePunis(s32 count, const char* nameTable, void (*init)(Puni*), void (*update)(Puni*), void (*draw)(Puni*)) {
     const char(*names)[0x44] = reinterpret_cast<const char(*)[0x44]>(nameTable);
@@ -54,17 +59,30 @@ void CreatePunis(s32 count, const char* nameTable, void (*init)(Puni*), void (*u
     PuniScriptWork& work = g_PuniScriptWork;
     work.m_Entries = static_cast<PuniScriptWork::Entry*>(
         g_ScriptAllocator.Allocate(static_cast<size_t>(count) * sizeof(PuniScriptWork::Entry), 0x20));
-    work.m_Matrices = g_ScriptAllocator.Allocate(static_cast<size_t>(count) * 0x40, 0x20);
-    work.m_Objects = static_cast<void**>(g_ScriptAllocator.Allocate(static_cast<size_t>(count) * 8, 0x20));
+    work.m_EntryUsed = 0;
     work.m_EntryCount = count;
     work.m_Update = reinterpret_cast<void (*)()>(update);
     work.m_Draw = reinterpret_cast<void (*)()>(draw);
+    work.m_Matrices = g_ScriptAllocator.Allocate(static_cast<size_t>(count) * 0x40, 0x20);
+    work.m_Pattern = g_PuniPattern;
+    work.m_Objects = static_cast<void**>(g_ScriptAllocator.Allocate(static_cast<size_t>(count) * 8, 0x20));
+    work.m_LightModel = nullptr;
+    work.m_LightWork = nullptr;
     work.m_ModelNames = names;
     for (s32 i = 0; i < count; i++) {
         PuniScriptWork::Entry& entry = work.m_Entries[i];
-        std::memset(&entry, 0, sizeof(entry));
-        *reinterpret_cast<f32*>(reinterpret_cast<u8*>(&entry) + 0x14) = 1.0f;
-        entry.m_Model = -1;
+        entry.m_Flags = 0;
+        entry.m_Dir = 0.0f;
+        entry.m_RotZ = 0.0f;
+        entry.m_RotY = 0.0f;
+        entry.m_Alpha = 0.0f;
+        entry.m_Scale = 1.0f;
+        entry.m_Matrix = nullptr;
+        entry.m_Model = 0;
+        entry.m_Attach = -1;
+        entry.m_DispDir = 0.0f;
+        entry.m_DispTurn = 0.0f;
+        entry.m_TargetDir = 0.0f;
     }
     for (const char(*name)[0x44] = names; (*name)[0] != '\0'; name++) {
         if (work.m_Models.find(*name) == work.m_Models.end()) {
@@ -83,13 +101,13 @@ void CreatePunis(s32 count, const char* nameTable, void (*init)(Puni*), void (*u
             }
             fs::ResFile* file = fs::g_Manager->openNow<fs::ResFile>(path, &fs::g_Memory);
             gfx::models::ExtObj::InitArg arg;
-            std::memset(&arg, 0, sizeof(arg));
             arg.m_Name = *name;
             arg.m_File = file;
             arg.m_InstanceMax = count;
             arg.m_SetCount = counts[*name];
             arg.m_IsLot = isNpc;
-            gfx::SceneObj* scene = g_Wld->m_GfxObj->getSceneObj();
+            // The field scene (not getSceneObj: main reads the first scene whichever is current).
+            gfx::SceneObj* scene = g_Wld->m_GfxObj->m_Scenes[0].m_SceneObj;
             gfx::models::ExtObj* obj = new gfx::models::ExtObj(scene->m_Manager, scene, arg);
             scene->addModel(obj);
             work.m_Models[*name] = obj;
@@ -101,7 +119,7 @@ void CreatePunis(s32 count, const char* nameTable, void (*init)(Puni*), void (*u
         s32 setIdx = 0;
         bool flag = false;
         for (const char(*puni)[0x44] = names; (*puni)[0] != '\0'; puni++) {
-            if (std::strcmp(it->first.c_str(), *puni) != 0) {
+            if (it->first.compare(*puni) != 0) {
                 continue;
             }
             const char* animName = *puni + 0x20;
@@ -110,7 +128,7 @@ void CreatePunis(s32 count, const char* nameTable, void (*init)(Puni*), void (*u
             if (anim0 != nullptr) {
                 anim0->setFrame(*reinterpret_cast<const f32*>(*puni + 0x40));
             }
-            if (TOGESTRING.compare(*puni) == 0 && std::strcmp(animName, TOGEANIM_DWN.c_str()) == 0) {
+            if (std::strcmp(*puni, TOGESTRING.c_str()) == 0 && std::strcmp(animName, TOGEANIM_DWN.c_str()) == 0) {
                 it->second->m_InstanceSets[setIdx].m_AnimSet->play("N_Light_WaitA1", 1, 0);
                 gfx::ModelAnim* anim1 = it->second->m_InstanceSets[setIdx].m_AnimSet->m_Anims[1].get();
                 if (anim1 != nullptr) {

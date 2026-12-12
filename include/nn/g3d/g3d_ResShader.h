@@ -142,8 +142,9 @@ public:
     }
     // The same, out of line in the game's code (0x710024fdc8).
     ResShadingModel* FindShadingModel(const char* name);
-    // Sets the archive up on `device` (0x71001fd5f8).
-    void Setup(nn::gfx::Device* device, void* memoryPool);
+    // Sets the archive up on `device` (0x71001fd5f8): the memory pool and its offset (main passes
+    // null and 0 in x2 and x3).
+    void Setup(nn::gfx::Device* device, void* memoryPool, ptrdiff_t memoryPoolOffset);
 
     int GetShadingModelCount() const { return m_ShadingModelCount; }
     ResShadingModel* GetShadingModel(int index) { return &m_pShadingModelArray[index]; }

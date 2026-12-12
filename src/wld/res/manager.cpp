@@ -93,6 +93,13 @@
 #include "wld/res/res_script.h"
 #include "wld/res/res_texture.h"
 
+namespace ui {
+namespace hud {
+// Hidden: main reaches it directly from releaseMap (as selector.cpp's natives do).
+extern __attribute__((visibility("hidden"))) bool g_CounterReady;
+}  // namespace hud
+}  // namespace ui
+
 namespace wld {
 namespace fld {
 
@@ -395,6 +402,15 @@ static inline void RemoveAll(chr::Manager* manager) {
     }
 }
 
+// Starts the function `decl` of the shared field script as the context `name`.
+// FAKE: not a function of main by this name (no symbol; always inlined). Main's frame has the
+// script handle and the context handle of this call in front of releaseMap's own SceneDrawEvent
+// (the event's slot lowest, shared with the script handle), i.e. the call sat in an inlined
+// function of its own (docs/FAKES.md).
+static inline void StartMapDefault(res::ResHandle& script, const char* name, const char* decl) {
+    as::g_Manager->createNamedContext(name, script.getAs<res::ResScript>()->getScript(), decl, 0, 0x10, 2);
+}
+
 // Leaves the loaded map, in this order: the renderer's event, a battle still running ends, the
 // map's exit action, the skip fade's process, the next cut scene, the shared "map_default_exit"
 // script and the scripts' stop, the map's names kept for the next one's links, the staff
@@ -410,8 +426,9 @@ void Manager::releaseMap() {
         return;
     }
     {
+        gfx::Manager* gfxManager = gfx::g_Manager;
         gfx::SceneDrawEvent event;
-        gfx::g_Manager->m_Renderer->sendEvent(gfx::Renderer::EVENT_STARTUP, &event);
+        gfxManager->m_Renderer->sendEvent(gfx::Renderer::EVENT_STARTUP, &event);
     }
 
     m_InBattle = false;
@@ -431,7 +448,7 @@ void Manager::releaseMap() {
         gmap->m_ActionScripts.releaseEnded(1);
         gmap->m_ExitActionRun = true;
     }
-    btl::OnExitField();
+    btl::g_BattleWork->onExitField();
     fade::g_Manager->clear(fade::CH_Skip);
 
     // The next map's cut scene bars come in quickly, unless a script asked for none.
@@ -443,8 +460,7 @@ void Manager::releaseMap() {
 
     // The shared field script's exit function.
     if (m_MapDefaultScript.get() != nullptr) {
-        as::ScriptHandle script = m_MapDefaultScript.getAs<res::ResScript>()->getScript();
-        as::g_Manager->createNamedContext("map_default_exit", script, "void map_default_exit()", 0, 0x10, 2);
+        StartMapDefault(m_MapDefaultScript, "map_default_exit", "void map_default_exit()");
     }
     dbg::ClearEntries();
     if (!m_SceneMap) {
@@ -454,13 +470,22 @@ void Manager::releaseMap() {
     as::g_Manager->m_FullGarbageCollect = false;
 
     // The map left, for the next map's links.
-    // FAKE: split assignment evaluates LHS before RHS in C++17 (docs/FAKES.md).
-    as::string& lastStage = m_MaplinkManager->m_LastStageId;
-    lastStage = as::string(m_MapData->m_StageId != nullptr ? m_MapData->m_StageId : "");
-    as::string& lastCourse = m_MaplinkManager->m_LastCourseId;
-    lastCourse = as::string(m_MapData->m_CourseId != nullptr ? m_MapData->m_CourseId : "");
-    as::string& lastMap = m_MaplinkManager->m_LastMapId;
-    lastMap = as::string(m_MapData->m_MapId != nullptr ? m_MapData->m_MapId : "");
+    // Both pointers are read before each string is built, the member's address taken after it.
+    {
+        auto* data = m_MapData;
+        auto* maplink = m_MaplinkManager;
+        maplink->m_LastStageId = as::string(data->m_StageId != nullptr ? data->m_StageId : "");
+    }
+    {
+        auto* data = m_MapData;
+        auto* maplink = m_MaplinkManager;
+        maplink->m_LastCourseId = as::string(data->m_CourseId != nullptr ? data->m_CourseId : "");
+    }
+    {
+        auto* data = m_MapData;
+        auto* maplink = m_MaplinkManager;
+        maplink->m_LastMapId = as::string(data->m_MapId != nullptr ? data->m_MapId : "");
+    }
 
     g_Wld->m_GfxObj->m_MapObj->m_HideFlags |= gfx::RenderObj::HIDE_BY_SCRIPT;
     if (sys::proc::Proc* credits = sys::proc::g_Manager->find("StaffCreditsMgr")) {
@@ -487,16 +512,15 @@ void Manager::releaseMap() {
 
     // The HUD's busy items close, the chapter banner hides, and so do the items that close with
     // the map.
-    ui::Manager* hud = ui::g_Manager;
-    for (ui::hud::Item& item : hud->m_Items) {
+    for (ui::hud::Item& item : ui::g_Manager->m_Items) {
         if (item.isBusy() != 0) {
             item.close();
         }
     }
-    if (hud->m_Telop != nullptr) {
-        hud->m_Telop->m_Layer.refresh();
+    if (ui::hud::Telop* telop = ui::g_Manager->m_Telop; telop != nullptr && !telop->m_Layer.m_Parts.empty()) {
+        telop->m_Layer.refresh();
     }
-    for (ui::hud::Item& item : hud->m_Items) {
+    for (ui::hud::Item& item : ui::g_Manager->m_Items) {
         if (item.m_CloseOnMapChange) {
             item.close();
         }
@@ -528,8 +552,9 @@ void Manager::releaseMap() {
     RemoveAll(m_MobjManager);
     RemoveAll(m_ItemManager);
     m_ItemManager->clearUseEvents();
-    m_MaplinkManager->m_Started = false;
-    m_MaplinkManager->m_Ready = false;
+    auto* maplink = m_MaplinkManager;
+    maplink->m_Started = false;
+    maplink->m_Ready = false;
 
     // The map's gobj and the textures of the placed objects.
     gfx::g_Manager->m_GobjManager->releaseMap();
@@ -558,8 +583,13 @@ void Manager::releaseMap() {
     }
     ui::hud::winModelFinalize();
     ui::hud::winReInit(&ui::hud::g_WinWork);
+    // FAKE: the flag read as a 1-bit integer. In main it is a count (104 or 0) that GlobalOpt shrank
+    // to a boolean in its own unit, so the load is an i1 and the select keeps its `ne` (a bool's
+    // `icmp ne` select is turned around by InstCombine: `csel x2, xzr, x8, eq`).
     memset(ui::hud::g_CounterEntries, 0,
-           sizeof(ui::hud::CounterEntry) * (ui::hud::g_CounterReady ? ui::hud::COUNTER_ENTRY_COUNT : 0));
+           *reinterpret_cast<const unsigned _ExtInt(1)*>(&ui::hud::g_CounterReady)
+               ? sizeof(ui::hud::CounterEntry) * ui::hud::COUNTER_ENTRY_COUNT
+               : 0);
     ui::hud::ReInitMessageWindows();
     ui::hud::StatusMapChange();
     mri::ReleasePuniSystem();
@@ -1165,7 +1195,7 @@ void Manager::setupMap() {
     }
     g_Wld->m_GfxObj->getCamera3d()->m_ParentTimer = m_Timer;
     cam::MainCamera* bottom = g_Wld->m_CamManager->m_States[0];
-    bottom->m_Target.set(mario->m_CamTarget);
+    bottom->m_Target.assign(mario->m_CamTarget.get());
     g_Wld->m_CamManager->m_States[0]->m_RoadProjectionNear = 1.0f;
     g_Wld->m_CamManager->m_States[0]->m_View->m_TargetDistance = 25.0f;
     g_Wld->m_CamManager->m_States[0]->m_View->m_TargetRotDeg._v = nn::util::neon::VectorSet(10.0f, 0.0f, 0.0f);
@@ -2051,8 +2081,15 @@ void Manager::recordMapChange() {
         as::string course(current->m_CourseId != nullptr ? current->m_CourseId : "");
         maplink->m_LastCourseId = course;
     }
-    pouch::g_PouchData->stageName.assign(next->m_StageId != nullptr ? next->m_StageId : "");
-    pouch::g_PouchData->courseName.assign(next->m_CourseId != nullptr ? next->m_CourseId : "");
+    // The pouch is read before each name and the string assigned (the name chosen first).
+    {
+        pouch::PouchData* pouchData = pouch::g_PouchData;
+        pouchData->stageName = next->m_StageId != nullptr ? next->m_StageId : "";
+    }
+    {
+        pouch::PouchData* pouchData = pouch::g_PouchData;
+        pouchData->courseName = next->m_CourseId != nullptr ? next->m_CourseId : "";
+    }
     if (m_GobjItemParam != nullptr && m_GobjItemParam->group != nullptr) {
         bool match = false;
         for (s32 i = 0; i < 8; i++) {

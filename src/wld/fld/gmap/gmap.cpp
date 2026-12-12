@@ -173,7 +173,7 @@ void Gmap::init(const char* name, const MapData* data) {
         }
 
         // The action table is the map's three functions, none running.
-        m_ActionScripts.m_Owner.set(this);
+        m_ActionScripts.m_Owner.assign(this);
         m_ActionScripts.m_Funcs = m_ActionFuncs;
         m_ActionScripts.m_Num = GMAP_ACTION_NUM;
         m_ActionScripts.m_Last = nullptr;

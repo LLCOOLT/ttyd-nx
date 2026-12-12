@@ -302,16 +302,15 @@ inline f32& DecimationVolume(Voice* voice) {
 }
 
 // Of the started voices that play data `index` and are not of `voice`'s play request: how many
-// there are, and the newest (`newest`) or oldest (otherwise) of them.
-inline Voice* FindSameData(Slot* slot, Voice* voice, s32 index, bool newest, s32& count) {
+// there are (`count`), and the newest of them.
+inline Voice* FindNewestSameData(Slot* slot, Voice* voice, const s32& index, s32& count) {
     Voice* found = nullptr;
-    u64 serial = newest ? 0 : ~0ull;
-    count = 0;
+    u64 serial = 0;
+    s32 n = 0;
     for (Voice* v = slot->m_Voices.Front(); v != nullptr; v = v->m_SlotNode.next) {
         if (IsStarted(v) && v->GetDataIndex() == index) {
-            count++;
-            if (v->m_PlayCount != voice->m_PlayCount &&
-                (newest ? v->m_SlotSerial > serial : v->m_SlotSerial < serial)) {
+            n++;
+            if (v->m_PlayCount != voice->m_PlayCount && v->m_SlotSerial > serial) {
                 found = v;
                 serial = v->m_SlotSerial;
             }
@@ -319,12 +318,49 @@ inline Voice* FindSameData(Slot* slot, Voice* voice, s32 index, bool newest, s32
     }
     for (SeqVoice* v = slot->m_SeqVoices.Front(); v != nullptr; v = v->m_SlotSubNode.next) {
         if (IsStarted(v) && v->GetDataIndex() == index) {
-            count++;
-            if (v->m_PlayCount != voice->m_PlayCount &&
-                (newest ? v->m_SlotSerial > serial : v->m_SlotSerial < serial)) {
+            n++;
+            if (v->m_PlayCount != voice->m_PlayCount && v->m_SlotSerial > serial) {
                 found = v;
                 serial = v->m_SlotSerial;
             }
+        }
+    }
+    count = n;
+    return found;
+}
+
+// How many playing voices play data `index` (only the started ones if `started`).
+inline s32 CountSameData(Slot* slot, const s32& index, bool started) {
+    s32 count = 0;
+    for (Voice* v = slot->m_Voices.Front(); v != nullptr; v = v->m_SlotNode.next) {
+        if ((started ? IsStarted(v) : IsPlaying(v)) && v->GetDataIndex() == index) {
+            count++;
+        }
+    }
+    for (SeqVoice* v = slot->m_SeqVoices.Front(); v != nullptr; v = v->m_SlotSubNode.next) {
+        if ((started ? IsStarted(v) : IsPlaying(v)) && v->GetDataIndex() == index) {
+            count++;
+        }
+    }
+    return count;
+}
+
+// The oldest playing voice (started, if `started`) of data `index` that is not of `voice`'s play request.
+inline Voice* FindOldestSameData(Slot* slot, Voice* voice, const s32& index, bool started) {
+    u64 serial = ~0ull;
+    Voice* found = nullptr;
+    for (Voice* v = slot->m_Voices.Front(); v != nullptr; v = v->m_SlotNode.next) {
+        if ((started ? IsStarted(v) : IsPlaying(v)) && v->GetDataIndex() == index && v->m_PlayCount != voice->m_PlayCount &&
+            v->m_SlotSerial < serial) {
+            found = v;
+            serial = v->m_SlotSerial;
+        }
+    }
+    for (SeqVoice* v = slot->m_SeqVoices.Front(); v != nullptr; v = v->m_SlotSubNode.next) {
+        if ((started ? IsStarted(v) : IsPlaying(v)) && v->GetDataIndex() == index && v->m_PlayCount != voice->m_PlayCount &&
+            v->m_SlotSerial < serial) {
+            found = v;
+            serial = v->m_SlotSerial;
         }
     }
     return found;
@@ -338,8 +374,9 @@ inline Voice* FindLowestPriority(Slot* slot, Voice* voice, s32& count) {
     for (Voice* v = slot->m_Voices.Front(); v != nullptr; v = v->m_SlotNode.next) {
         if (IsStarted(v) && v->m_PlayCount != lowest->m_PlayCount) {
             count++;
-            if (v->GetPriority() < lowest->GetPriority() ||
-                (v->GetPriority() == lowest->GetPriority() && v->m_SlotSerial < lowest->m_SlotSerial)) {
+            if (v->GetPriority() < lowest->GetPriority()) {
+                lowest = v;
+            } else if (v->GetPriority() == lowest->GetPriority() && v->m_SlotSerial < lowest->m_SlotSerial) {
                 lowest = v;
             }
         }
@@ -347,8 +384,9 @@ inline Voice* FindLowestPriority(Slot* slot, Voice* voice, s32& count) {
     for (SeqVoice* v = slot->m_SeqVoices.Front(); v != nullptr; v = v->m_SlotSubNode.next) {
         if (IsStarted(v) && v->m_PlayCount != lowest->m_PlayCount) {
             count++;
-            if (v->GetPriority() < lowest->GetPriority() ||
-                (v->GetPriority() == lowest->GetPriority() && v->m_SlotSerial < lowest->m_SlotSerial)) {
+            if (v->GetPriority() < lowest->GetPriority()) {
+                lowest = v;
+            } else if (v->GetPriority() == lowest->GetPriority() && v->m_SlotSerial < lowest->m_SlotSerial) {
                 lowest = v;
             }
         }
@@ -378,15 +416,14 @@ inline s32 Decimate(Voice* voice, Voice* newest, f32& volume, const char* warnin
 
 // FAKE: always_inline (docs/FAKES.md): main inlines it into IsPlayable(Voice*) and IsPlayable(SeqVoice*).
 // The checks of Slot::IsPlayable for a plain or a sequence voice, with the warnings of its kind.
-__attribute__((always_inline)) inline bool CheckVoice(Slot* slot, Voice* voice, s32 index, f32& decimationVolume,
+__attribute__((always_inline)) inline bool CheckVoice(Slot* slot, Voice* voice, const s32& index, f32& decimationVolume,
                                                       const char* decimationWarning, const char* firstWarning,
-                                                      const char* stopWarning) {
+                                                      const char* stopWarning, const char* lowStopWarning,
+                                                      bool started) {
     const data::VoiceBuffer* data = voice->m_Data;
     s32 count = 0;
-    bool counted = false;
     if (data->m_DecimationTime > 0.0f) {
-        Voice* newest = FindSameData(slot, voice, index, true, count);
-        counted = true;
+        Voice* newest = FindNewestSameData(slot, voice, index, count);
         bool decimate = false;
         if (newest != nullptr) {
             s32 result = newest->m_IsSeqVoice
@@ -403,15 +440,15 @@ __attribute__((always_inline)) inline bool CheckVoice(Slot* slot, Voice* voice, 
         }
     }
     if (data->m_SlotLimit >= 0) {
-        if (!counted || count == 0) {
-            FindSameData(slot, voice, index, false, count);
+        if (count == 0) {
+            count = CountSameData(slot, index, started);
         }
         if (count > data->m_SlotLimit) {
             if (data->m_KeepOldest != 0) {
                 g_Proxy->Print(firstWarning, voice->m_Label);
                 return false;
             }
-            Voice* oldest = FindSameData(slot, voice, index, false, count);
+            Voice* oldest = FindOldestSameData(slot, voice, index, started);
             if (oldest != nullptr) {
                 g_Proxy->Print(stopWarning, oldest->m_Label);
                 if (oldest->IsUseSwitch()) {
@@ -423,7 +460,7 @@ __attribute__((always_inline)) inline bool CheckVoice(Slot* slot, Voice* voice, 
         }
     }
     s32 limit = slot->m_VoiceLimit;
-    if (limit >= 0 && limit < slot->m_VoiceCount) {
+    if (limit >= 0 && slot->m_VoiceCount > limit) {
         s32 others;
         Voice* lowest = FindLowestPriority(slot, voice, others);
         if (others != 0) {
@@ -432,8 +469,7 @@ __attribute__((always_inline)) inline bool CheckVoice(Slot* slot, Voice* voice, 
                                 voice->GetPriority());
                 return false;
             }
-            g_Proxy->Print("#SoundLibrary warning : Slot Voice Stop LowPriority : %s : %d\n", lowest->m_Label,
-                            lowest->GetPriority());
+            g_Proxy->Print(lowStopWarning, lowest->m_Label, lowest->GetPriority());
             if (lowest->IsUseSwitch()) {
                 lowest->Stop(Fade(0.0f), false);
             } else {
@@ -452,7 +488,8 @@ bool Slot::IsPlayable(Voice* voice) {
     bool playable = CheckVoice(this, voice, voice->m_Info->m_DataIndex, voice->m_Info->m_DecimationVolume,
                                "#SoundLibrary warning : Voice Decimation Priority : %s\n",
                                "#SoundLibrary warning : Voice First Priority : %s\n",
-                               "#SoundLibrary warning : Voice Stop LowPriority : %s\n");
+                               "#SoundLibrary warning : Voice Stop LowPriority : %s\n",
+                               "#SoundLibrary warning : Slot Voice Stop LowPriority : %s : %d\n", true);
     m_Mutex.Unlock();
     return playable;
 }
@@ -463,7 +500,8 @@ bool Slot::IsPlayable(SeqVoice* voice) {
     bool playable = CheckVoice(this, voice, voice->m_SeqInfo->m_DataIndex, voice->m_SeqInfo->m_DecimationVolume,
                                "#SoundLibrary warning : SeqVoice Decimation Priority : %s\n",
                                "#SoundLibrary warning : SeqVoice First Priority : %s\n",
-                               "#SoundLibrary warning : SeqVoice Stop LowPriority : %s\n");
+                               "#SoundLibrary warning : SeqVoice Stop LowPriority : %s\n",
+                               "#SoundLibrary warning : Slot SeqVoice Stop LowPriority : %s : %d\n", false);
     m_Mutex.Unlock();
     return playable;
 }

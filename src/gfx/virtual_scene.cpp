@@ -189,18 +189,21 @@ void VirtualScene::calc() {
     }
 
     // The blur's weights (inlined from the filter).
-    GaussianFilter* filter = m_GaussianFilter.get();
     s32 count = m_BlurSamplingCount;
+    f32 intensity = m_BlurIntensity;
+    f32 bias = m_BlurBias;
+    GaussianFilter* filter = m_GaussianFilter.get();
     for (s32 i = 0; i < GaussianFilter::WEIGHT_COUNT; i++) {
         filter->m_Weights[i] = 0.0f;
     }
     filter->m_Spread = count;
-    filter->m_Param3d0 = m_BlurIntensity;
-    filter->m_Param3d4 = m_BlurBias;
+    filter->m_Param3d0 = intensity;
+    filter->m_Param3d4 = bias;
     if (count > 0) {
         f32 total = 0.0f;
         for (s32 i = 0; i < count; i++) {
-            f32 weight = std::exp(static_cast<f32>(i * i) * -0.5f / filter->m_Param3d4);
+            // The exponent is worked in double (the filter's -0.5 is a double literal).
+            f32 weight = std::exp(static_cast<f32>(static_cast<f32>(i * i) * -0.5 / filter->m_Param3d4));
             filter->m_Weights[i] = weight;
             total += i != 0 ? weight + weight : weight;
         }
@@ -231,8 +234,9 @@ void VirtualScene::calc() {
 
     if (m_CameraType != CAMERA_KEEP) {
         if (m_UsesScreenAspect) {
-            m_SourceScene->waitUpdateTask();
-            m_CameraAspect = FindMonitorAspect(m_SourceScene);
+            SceneObj* scene = m_SourceScene;
+            scene->waitUpdateTask();
+            m_CameraAspect = FindMonitorAspect(scene);
         }
         switch (m_CameraType) {
         case CAMERA_FRAME: {

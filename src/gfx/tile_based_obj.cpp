@@ -908,6 +908,17 @@ bool TileBasedObj::onEvent(s32 event, const void* arg) {
     return ret;
 }
 
+// FAKE: the dark flame's archive made in a helper (no symbol, docs/FAKES.md): its three members are
+// stored one by one, then the property and the name's 32 bytes as one block (main's order; an `{}`
+// initialiser zeroes the archive's padding with them in one run).
+static inline StartupParamArchive MakeArchive() {
+    StartupParamArchive archive;
+    archive.m_Property = nullptr;
+    archive.m_Table = nullptr;
+    archive.m_IsReading = false;
+    return archive;
+}
+
 // 0x710037e6c0
 void TileBasedObj::exchangeParams(ParamArchive& archive) {
     if (archive.m_IsReading) {
@@ -944,15 +955,15 @@ void TileBasedObj::exchangeParams(ParamArchive& archive) {
         StartupParamArchive archive;
         fs::ArchiveProperties::Property* property;
         std::string name;
-    } scope = {scene::StartupData::KIND_OTHER, {}, nullptr, std::string()};
+    } scope = {scene::StartupData::KIND_OTHER, MakeArchive(), nullptr, std::string()};
     StartupParamArchive& flame = scope.archive;
     // The look-up in a lambda of its own: main keeps its result above the scope on the stack.
     [&] {
         scene::StartupData::PropertyRef ref = scene::g_StartupData->getProperty(scope.kind, "dark_flame", 10, true);
         scope.property = ref.m_Property;
         scope.name = ref.m_Name;
-        if (scope.property != nullptr) {
-            flame.m_Property = scope.property;
+        if (ref.m_Property != nullptr) {
+            flame.m_Property = ref.m_Property;
             flame.m_Table = nullptr;
             flame.m_IsReading = true;
         }
@@ -975,16 +986,47 @@ void TileBasedObj::exchangeParams(ParamArchive& archive) {
     flame.pushPrefix("weight");
     static const char* const GROUPS[2] = {"org", "spc"};
     for (s32 i = 0; i < 2; i++) {
-        flame.pushPrefix(GROUPS[i]);
+        // The groups' push and pop, and the last pop, written out with plain reads of the table (main
+        // skips the next push or pop after a pop that found no table; StartupParamArchive's reread it).
+        if (fs::ArchiveProperties::Property* property = flame.m_Property) {
+            property->pushPrefix(GROUPS[i]);
+        } else if (ParamTable* table = flame.m_Table) {
+            table->m_Prefix.append(GROUPS[i]);
+            table->m_Prefix.append("/");
+        }
         flame.exchange("H", &m_WeightH[i], m_WeightH[i]);
         flame.exchange("S", &m_WeightS[i], m_WeightS[i]);
         flame.exchange("V", &m_WeightV[i], m_WeightV[i]);
         flame.exchange("R", &m_WeightR[i], m_WeightR[i]);
         flame.exchange("G", &m_WeightG[i], m_WeightG[i]);
         flame.exchange("B", &m_WeightB[i], m_WeightB[i]);
-        flame.popPrefix();
+        if (fs::ArchiveProperties::Property* property = flame.m_Property) {
+            std::string& prefix = property->m_Prefix;
+            size_t pos = prefix.find_last_of("/", prefix.size() - 2);
+            if (pos != std::string::npos) {
+                prefix.erase(pos + 1);
+            }
+        } else if (ParamTable* table = flame.m_Table) {
+            std::string& prefix = table->m_Prefix;
+            size_t pos = prefix.find_last_of("/", prefix.size() - 2);
+            if (pos != std::string::npos) {
+                prefix.erase(pos + 1);
+            }
+        }
     }
-    flame.popPrefix();
+    if (fs::ArchiveProperties::Property* property = flame.m_Property) {
+        std::string& prefix = property->m_Prefix;
+        size_t pos = prefix.find_last_of("/", prefix.size() - 2);
+        if (pos != std::string::npos) {
+            prefix.erase(pos + 1);
+        }
+    } else if (ParamTable* table = flame.m_Table) {
+        std::string& prefix = table->m_Prefix;
+        size_t pos = prefix.find_last_of("/", prefix.size() - 2);
+        if (pos != std::string::npos) {
+            prefix.erase(pos + 1);
+        }
+    }
 }
 
 }  // namespace gfx

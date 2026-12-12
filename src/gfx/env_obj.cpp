@@ -119,13 +119,13 @@ EnvObj::EnvObj(Manager& manager) : RenderObj(manager) {
     // multipliers.
     const nn::util::Vector3fType white = {{1.0f, 1.0f, 1.0f, 0.0f}};
     const nn::util::Vector3fType ambient = {{0.1f, 0.1f, 0.1f, 0.0f}};
-    m_GlobalLightAzimuth = 135.0f;
-    m_GlobalLightAltitude = 50.0f;
     m_GlobalLightColor = white;
     m_GlobalLightAmbient = ambient;
     m_GlobalLightSpecAmbient = white;
     m_GlobalLightSpecAmbientMetal = white;
     m_GlobalLightDiffIblIntensity = white;
+    m_GlobalLightAzimuth = 135.0f;
+    m_GlobalLightAltitude = 50.0f;
     m_GlobalLightDirection = CalcLightDirection(m_GlobalLightAzimuth, m_GlobalLightAltitude);
     m_DirtyCount = 2;
     Renderer* renderer = m_Manager->m_Renderer;
@@ -141,10 +141,10 @@ EnvObj::EnvObj(Manager& manager) : RenderObj(manager) {
     renderer->m_DiffuseIblMultiplier.setColor(m_GlobalLightDiffIblIntensity);
 
     // The effects' light: white from azimuth 180 on the horizon, with the same ambient.
-    m_EffectLightAzimuth = 180.0f;
-    m_EffectLightAltitude = 0.0f;
     m_EffectLightColor = white;
     m_EffectLightAmbient = ambient;
+    m_EffectLightAzimuth = 180.0f;
+    m_EffectLightAltitude = 0.0f;
     m_EffectLightDirection = CalcLightDirection(m_EffectLightAzimuth, m_EffectLightAltitude);
     m_DirtyCount = 2;
     renderer = m_Manager->m_Renderer;
@@ -157,16 +157,7 @@ EnvObj::EnvObj(Manager& manager) : RenderObj(manager) {
     m_DirtyCount = 2;
 
     // The IBL cubes' sampler (the defaults).
-    {
-        nn::gfx::SamplerInfo info = {};
-        std::function<void(nn::gfx::SamplerInfo&)> setup = [](nn::gfx::SamplerInfo& info) {};
-        info.SetDefault();
-        if (setup) {
-            setup(info);
-        }
-        m_Sampler.Initialize(&g_Manager->m_Device, info);
-        m_SamplerSlot = g_Manager->registerSampler(&m_Sampler);
-    }
+    m_Sampler.initialize([](nn::gfx::SamplerInfo& info) {});
 
     reserved = nn::util::Vector4f::ConstantZero;
     for (s32 i = 0; i < IBL_COUNT; i++) {
@@ -193,7 +184,7 @@ EnvObj::EnvObj(Manager& manager) : RenderObj(manager) {
 // 0x710032b65c
 EnvObj::~EnvObj() {
     Manager* manager = g_Manager;
-    m_Sampler.Finalize(&manager->m_Device);
+    m_Sampler.m_Sampler.Finalize(&manager->m_Device);
     m_Uniform.finalize();
 }
 
@@ -413,17 +404,17 @@ void EnvObj::apply() {
 
     // The cubes the forward shaders sample without texture bindings.
     u64 dummy = renderer->m_DummyTextureSlot.IsValid()
-                    ? TextureHandle(m_Manager, renderer->m_DummyTextureSlot, m_SamplerSlot)
+                    ? TextureHandle(m_Manager, renderer->m_DummyTextureSlot, m_Sampler.m_Slot)
                     : 0;
     constants->m_SpecularIblHandle = dummy;
     constants->m_MetalIblHandle = dummy;
     const nn::gfx::DescriptorSlot& specular = m_CaptureIblSlots[0].IsValid() ? m_CaptureIblSlots[0] : m_IblSlots[0];
     if (specular.IsValid()) {
-        constants->m_SpecularIblHandle = TextureHandle(m_Manager, specular, m_SamplerSlot);
+        constants->m_SpecularIblHandle = TextureHandle(m_Manager, specular, m_Sampler.m_Slot);
     }
     const nn::gfx::DescriptorSlot& metal = m_CaptureIblSlots[2].IsValid() ? m_CaptureIblSlots[2] : m_IblSlots[2];
     if (metal.IsValid()) {
-        constants->m_MetalIblHandle = TextureHandle(m_Manager, metal, m_SamplerSlot);
+        constants->m_MetalIblHandle = TextureHandle(m_Manager, metal, m_Sampler.m_Slot);
     }
 
     // The sun, the ambient and the IBL terms.
@@ -531,8 +522,8 @@ void EnvObj::draw(CommandBuffer& buffer) {
     buffer.current().SetConstantBuffer(0, nn::gfx::ShaderStage_Compute, address, 0x1e0);
     buffer.current().SetConstantBuffer(0, nn::gfx::ShaderStage_Domain, address, 0x1e0);
     setTextures(buffer);
-    buffer.current().SetTextureAndSampler(31, nn::gfx::ShaderStage_Pixel, m_PreDfgSlot, m_SamplerSlot);
-    buffer.current().SetTextureAndSampler(31, nn::gfx::ShaderStage_Compute, m_PreDfgSlot, m_SamplerSlot);
+    buffer.current().SetTextureAndSampler(31, nn::gfx::ShaderStage_Pixel, m_PreDfgSlot, m_Sampler.m_Slot);
+    buffer.current().SetTextureAndSampler(31, nn::gfx::ShaderStage_Compute, m_PreDfgSlot, m_Sampler.m_Slot);
 }
 
 // 0x710032d058
@@ -544,15 +535,15 @@ void EnvObj::setTextures(CommandBuffer& buffer) {
         slot = m_CaptureIblSlots[0];
     }
     s32 index = buffer.m_Current;
-    const nn::gfx::DescriptorSlot& sampler = m_SamplerSlot;
+    const nn::gfx::DescriptorSlot& sampler = m_Sampler.m_Slot;
     buffer.m_Buffers[index].SetTextureAndSampler(13, nn::gfx::ShaderStage_Pixel, slot, sampler);
-    buffer.current().SetTextureAndSampler(13, nn::gfx::ShaderStage_Compute, slot, m_SamplerSlot);
+    buffer.current().SetTextureAndSampler(13, nn::gfx::ShaderStage_Compute, slot, m_Sampler.m_Slot);
     slot = m_IblSlots[1];
-    buffer.current().SetTextureAndSampler(30, nn::gfx::ShaderStage_Pixel, slot, m_SamplerSlot);
-    buffer.current().SetTextureAndSampler(30, nn::gfx::ShaderStage_Compute, slot, m_SamplerSlot);
+    buffer.current().SetTextureAndSampler(30, nn::gfx::ShaderStage_Pixel, slot, m_Sampler.m_Slot);
+    buffer.current().SetTextureAndSampler(30, nn::gfx::ShaderStage_Compute, slot, m_Sampler.m_Slot);
     slot = m_IblSlots[2];
-    buffer.current().SetTextureAndSampler(28, nn::gfx::ShaderStage_Pixel, slot, m_SamplerSlot);
-    buffer.current().SetTextureAndSampler(28, nn::gfx::ShaderStage_Compute, slot, m_SamplerSlot);
+    buffer.current().SetTextureAndSampler(28, nn::gfx::ShaderStage_Pixel, slot, m_Sampler.m_Slot);
+    buffer.current().SetTextureAndSampler(28, nn::gfx::ShaderStage_Compute, slot, m_Sampler.m_Slot);
 }
 
 bool EnvObj::destroy() {
@@ -581,8 +572,8 @@ bool EnvObj::onEvent(s32 event, const void* arg) {
         s32 slot = static_cast<s32>(bind->m_Slot);
         const nn::gfx::DescriptorSlot& tex = m_LightCookieSlot;
         nn::gfx::CommandBuffer& current = bind->m_Buffer->current();
-        current.SetTextureAndSampler(slot, nn::gfx::ShaderStage_Pixel, tex, m_SamplerSlot);
-        current.SetTextureAndSampler(slot, nn::gfx::ShaderStage_Compute, tex, m_SamplerSlot);
+        current.SetTextureAndSampler(slot, nn::gfx::ShaderStage_Pixel, tex, m_Sampler.m_Slot);
+        current.SetTextureAndSampler(slot, nn::gfx::ShaderStage_Compute, tex, m_Sampler.m_Slot);
         ret = true;
         break;
     }

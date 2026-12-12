@@ -138,6 +138,8 @@ s32 PendulumCraneTimingMain() {
         ac->m_PendulumAngle = prevAngle;
         f32 dir = (ac->m_PendulumPhase < 270.0f && ac->m_PendulumPhase >= 90.0f) ? -1.0f : 1.0f;
 
+        // The triggers hold the swing back: R on the way back, L on the way out.
+        s32 delta = 0;
         if (ac->m_Flag & 1) {
             u32 trigR = g_BtlPads[0].m_Data[0].triggerRight;
             if (trigR >= 11) {
@@ -147,8 +149,7 @@ s32 PendulumCraneTimingMain() {
                     if (t > 1.0f) {
                         t = 1.0f;
                     }
-                    f32 delta = t * (FrameStep() * ac->m_PendulumSpeed * -0.95f);
-                    ac->m_PendulumPhaseOffset += static_cast<s32>(delta);
+                    delta = static_cast<s32>(t * (FrameStep() * ac->m_PendulumSpeed * -0.95f));
                 }
             } else if (trigR != 10 && dir > 0.0f) {
                 u32 trigL = g_BtlPads[0].m_Data[0].triggerLeft;
@@ -157,11 +158,11 @@ s32 PendulumCraneTimingMain() {
                     if (t > 1.0f) {
                         t = 1.0f;
                     }
-                    f32 delta = t * (FrameStep() * ac->m_PendulumSpeed * -0.95f);
-                    ac->m_PendulumPhaseOffset += static_cast<s32>(delta);
+                    delta = static_cast<s32>(t * (FrameStep() * ac->m_PendulumSpeed * -0.95f));
                 }
             }
         }
+        ac->m_PendulumPhaseOffset += delta;
 
         ac->m_PendulumElapsed += static_cast<s32>(ac->m_PendulumSpeed * FrameStep());
         ac->m_PendulumPhase = static_cast<f32>((ac->m_PendulumElapsed + ac->m_PendulumPhaseOffset) %
@@ -214,13 +215,13 @@ s32 PendulumCraneTimingMain() {
 
         if (g_BtlPads[0].m_Trigger[0] & ac->m_PendulumKey) {
             ac->m_OutputParams[0] = 1;
-            if (val < 4) {
-                ac->m_Result = AC_RESULT_MISS;
-                ac->m_ResultAC = pct < 50.0f ? (prevFrame >= pct ? 2 : 1) : (prevFrame < pct ? 2 : 1);
-                ac->m_ResultCountAC++;
-            } else {
+            if (val >= 4) {
                 ac->m_Result = AC_RESULT_SUCCESS;
                 ac->m_ResultAC = val > 7 ? 5 : 3;
+            } else {
+                ac->m_Result = AC_RESULT_MISS;
+                ac->m_ResultAC = pct < 50.0f ? (prevFrame < pct ? 1 : 2) : (prevFrame < pct ? 2 : 1);
+                ac->m_ResultCountAC++;
             }
             ac->m_Timer = 1002;
         } else if (static_cast<s32>(ac->m_PendulumTime) > ac->m_Params[5]) {

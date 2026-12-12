@@ -475,7 +475,7 @@ __attribute__((always_inline)) static inline Item* GetSlotItem(const ItemHandle&
 
 static ItemHandle EntryDropRecycle(ItemHandle source, const math::Vec3& pos) {
     ItemHandle handle;
-    if (as::Context::current()->isFirstCall()) {
+    if (as::Context::running()->isFirstCall()) {
         // A new item in place of `source`'s, with its name, map object, placement and kind.
         wld::fld::item::SetupParam param;
         param.name = GetSlotItem(source)->m_Name;
@@ -492,11 +492,23 @@ static ItemHandle EntryDropRecycle(ItemHandle source, const math::Vec3& pos) {
     }
     Item* item = static_cast<Item*>(as::Context::current()->m_NativeWork.getPointer());
     if (item == nullptr) {
-        handle = ItemHandle();
+        // FAKE: as EntryDropForMobj, cleared with the out-of-line setLink (docs/FAKES.md).
+        handle.setLink(nullptr);
         as::Context::current()->done();
         return handle;
     }
-    handle = ItemHandle(item);
+    {
+        // FAKE: as EntryDropForMobj, the copy reads the object first and stores it last (docs/FAKES.md).
+        ItemHandle tmp(item);
+        util::HandlePtr* object = tmp.m_Object;
+        u64 serial = tmp.m_Serial;
+        u32 index = tmp.m_Index;
+        u32 type = tmp.m_Type;
+        handle.m_Serial = serial;
+        handle.m_Index = index;
+        handle.m_Type = type;
+        handle.m_Object = object;
+    }
     if (!item->m_StateReady) {
         as::Context::running()->wait();
         return handle;

@@ -29,15 +29,6 @@ namespace {
 // The width and height of the shadow view at each resolution level (m_BufferIndex).
 const s32 s_ShadowViewSizes[2] = {180, 720};
 
-// No blending; the stencil test is off, its masks are 0xff and its function is Equal.
-ScreenSpaceObj::InitArg MakeShadowInitArg() {
-    ScreenSpaceObj::InitArg arg = {};
-    arg.m_Stencil.m_StencilReadMask = 0xff;
-    arg.m_Stencil.m_StencilWriteMask = 0xff;
-    arg.m_Stencil.m_StencilFunction = nn::gfx::ComparisonFunction_Equal;
-    return arg;
-}
-
 // Registers the image views of `texture`, if it has none yet, so that a compute pass can write
 // it. Only inlined copies exist.
 void EnableImageSlots(Texture* texture) {
@@ -222,12 +213,9 @@ void OffScreenShadowObj::draw(CommandBuffer& buffer) {
 }
 
 // The parameters' defaults are Params' initialisers; the stores of all three copies come first.
+// The light position is set late, lane by lane (main stores x, y and z only).
 // 0x71009d663c
-OffScreenShadowObj::OffScreenShadowObj(Manager& manager) : ScreenSpaceObj(manager, MakeShadowInitArg()) {
-    m_PickedCount = 0;
-    m_BufferIndex = 1;
-    m_LightPos = {{50.0f, 50.0f, 0.0f, 0.0f}};
-    m_ReversesLightDir = false;
+OffScreenShadowObj::OffScreenShadowObj(Manager& manager) : ScreenSpaceObj(manager, InitArg(0)) {
     m_IsEnabled = true;
     m_OverwritesParams = false;
     m_TightClipsFar = false;
@@ -339,17 +327,19 @@ OffScreenShadowObj::OffScreenShadowObj(Manager& manager) : ScreenSpaceObj(manage
         imageInfo.m_MipCounts[0] = 1;
         m_BlurImagesA[i] = std::unique_ptr<FrameBuffer>(new FrameBuffer(m_Manager));
         m_BlurImagesA[i]->initialize(imageInfo, nullptr);
-        m_BlurImagesA[i]->m_ClearColor[0] = 0.0f;
-        m_BlurImagesA[i]->m_ClearColor[1] = 1.0f;
-        m_BlurImagesA[i]->m_ClearColor[2] = 0.0f;
-        m_BlurImagesA[i]->m_ClearColor[3] = 1.0f;
+        FrameBuffer* imageA = m_BlurImagesA[i].get();
+        imageA->m_ClearColor[0] = 0.0f;
+        imageA->m_ClearColor[1] = 1.0f;
+        imageA->m_ClearColor[2] = 0.0f;
+        imageA->m_ClearColor[3] = 1.0f;
         EnableImageSlots(m_BlurImagesA[i]->m_Colors[0].get());
         m_BlurImagesB[i] = std::unique_ptr<FrameBuffer>(new FrameBuffer(m_Manager));
         m_BlurImagesB[i]->initialize(imageInfo, nullptr);
-        m_BlurImagesB[i]->m_ClearColor[0] = 0.0f;
-        m_BlurImagesB[i]->m_ClearColor[1] = 1.0f;
-        m_BlurImagesB[i]->m_ClearColor[2] = 0.0f;
-        m_BlurImagesB[i]->m_ClearColor[3] = 1.0f;
+        FrameBuffer* imageB = m_BlurImagesB[i].get();
+        imageB->m_ClearColor[0] = 0.0f;
+        imageB->m_ClearColor[1] = 1.0f;
+        imageB->m_ClearColor[2] = 0.0f;
+        imageB->m_ClearColor[3] = 1.0f;
         EnableImageSlots(m_BlurImagesB[i]->m_Colors[0].get());
     }
 
@@ -367,7 +357,9 @@ OffScreenShadowObj::OffScreenShadowObj(Manager& manager) : ScreenSpaceObj(manage
     m_ReceiverFadeShader->addOption("use_distance_fade", 1);
     m_ReceiverFadeShader->selectProgram();
 
-    m_LightPos = {{50.0f, 50.0f, 0.0f, 0.0f}};
+    m_LightPos._v[0] = 50.0f;
+    m_LightPos._v[1] = 50.0f;
+    m_LightPos._v[2] = 0.0f;
     m_Params.m_Azimuth = 170.0f;
     m_Params.m_Altitude = 15.0f;
     m_Params.m_DropShadowDarkness = 0.8f;

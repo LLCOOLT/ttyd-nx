@@ -3190,23 +3190,31 @@ void Message::stateCreate() {
         if (!m_Star.m_File->isFlag(4)) {
             return;
         }
-        gfx::models::DefaultObj::CreateArg arg = {};
-        arg.m_Name = "message::KeyStar";
+        gfx::models::DefaultObj::CreateArg arg;
+        arg.m_MemoryPoolSet = nullptr;
+        arg.m_Flags = 0;
         arg.m_File = m_Star.m_File;
+        arg.m_Option = nullptr;
+        arg.m_Name = "message::KeyStar";
+        gfx::SceneObj* scene = m_Scene;
         gfx::models::DefaultObj* starModel =
-            new gfx::models::DefaultObj(*m_Scene->m_Manager, m_Scene, arg);
-        m_Scene->addModel(starModel);
+            new gfx::models::DefaultObj(*scene->m_Manager, scene, arg);
+        scene->addModel(starModel);
         m_Star.m_Model = starModel;
         starModel->m_HideFlags |= gfx::RenderObj::HIDE_BY_SCRIPT;
     }
 
     {
-        gfx::models::DefaultObj::CreateArg arg = {};
-        arg.m_Name = "message";
+        gfx::models::DefaultObj::CreateArg arg;
+        arg.m_MemoryPoolSet = nullptr;
         arg.m_File = m_LayoutFile;
+        arg.m_Option = nullptr;
+        arg.m_Flags = 0;
+        arg.m_Name = "message";
+        gfx::SceneObj* scene = m_Scene;
         gfx::models::DefaultObj* model =
-            new gfx::models::DefaultObj(*m_Scene->m_Manager, m_Scene, arg);
-        m_Scene->addModel(model);
+            new gfx::models::DefaultObj(*scene->m_Manager, scene, arg);
+        scene->addModel(model);
         m_Model = model;
         model->setTranslate(m_Pos);
         m_Model->m_HideFlags |= gfx::RenderObj::HIDE_BY_SCRIPT;
@@ -3230,12 +3238,16 @@ void Message::stateCreate() {
             m_SpeakerIconLocator = m_Model->m_Locators->find("Pos_IconRight");
         }
         if (m_SpeakerIconLocator != nullptr) {
-            gfx::models::DefaultObj::CreateArg arg = {};
-            arg.m_Name = "FaceIcon";
+            gfx::models::DefaultObj::CreateArg arg;
+            arg.m_MemoryPoolSet = nullptr;
+            arg.m_Flags = 0;
             arg.m_File = m_SpeakerIconFile;
+            arg.m_Option = nullptr;
+            arg.m_Name = "FaceIcon";
+            gfx::SceneObj* scene = m_Scene;
             gfx::models::DefaultObj* iconModel =
-                new gfx::models::DefaultObj(*m_Scene->m_Manager, m_Scene, arg);
-            m_Scene->addModel(iconModel);
+                new gfx::models::DefaultObj(*scene->m_Manager, scene, arg);
+            scene->addModel(iconModel);
             m_SpeakerIconModel = iconModel;
             iconModel->setTranslate(WorldPosVec(m_SpeakerIconLocator->m_WorldPos));
             m_SpeakerIconModel->m_HideFlags |= gfx::RenderObj::HIDE_BY_SCRIPT;
@@ -3283,65 +3295,14 @@ void Message::stateCreate() {
 
     nn::font::CharStrmReader reader = getTextWriter()->GetFont()->GetCharStrmReader(0);
     reader.Set(m_Text);
-    for (;;) {
-        u32 ch = reader.Next();
-        if (ch == 0 || ch == '\n') {
-            TogeBlnLocator(m_Toge) = m_Model->m_Locators->find("Bln");
-            if (TogeBlnLocator(m_Toge) != nullptr) {
-                TogeBlnLocator(m_Toge)->m_IsEnabled = true;
-                if (TogeBlnLocator(m_Toge) != nullptr) {
-                    wld::fld::Manager* field = wld::fld::g_Manager;
-                    if ((field == nullptr ||
-                         (!field->m_InBattle &&
-                          static_cast<s32>(field->m_NpcManager->m_BattleEntries.size()) < 1 &&
-                          !field->m_BattleStarting && !pouch::g_PouchData->gameoverNoCheck)) &&
-                        !m_VoiceDisabled) {
-                        const char* name = m_Style->name;
-                        if (strcmp(name, "normal") == 0 || strcmp(name, "boss") == 0 ||
-                            strcmp(name, "tec") == 0 || strcmp(name, "majo") == 0 ||
-                            strcmp(name, "scream") == 0 || strcmp(name, "ghost") == 0 ||
-                            strcmp(name, "scream_ghost") == 0) {
-                            if (m_Voice.empty()) {
-                                TogeBlnLocator(m_Toge)->m_Scale->setY(0.0f);
-                            }
-                        }
-                    }
-                }
-            }
-
-            bool fixed = m_Style->fixedToge;
-            m_Toge.createTails();
-            if (fixed) {
-                for (gfx::lct::Locator* loc : m_Toge.m_TailLocators) {
-                    if (loc != nullptr) {
-                        if (!loc->m_IsEnabled) {
-                            loc->m_IsEnabled = true;
-                        }
-                        loc->m_IsVisible = false;
-                    }
-                }
-                if (m_Toge.m_TailLocator == nullptr &&
-                    gfx::lct::FindBoneIndex(
-                        static_cast<const nn::g3d::ModelObj*>(m_Model->getG3dModel())->GetSkeleton(),
-                        "Lct_Rotate_Tail") != -1) {
-                    m_Toge.m_TailLocator = m_Model->m_Locators->find("Lct_Rotate_Tail");
-                    if (m_Toge.m_TailLocator != nullptr) {
-                        m_Toge.m_TailLocator->m_IsEnabled = true;
-                    }
-                }
-            }
-            m_Toge.m_Created = true;
-            updateToge();
-            if (m_OpenRequest) {
-                m_State = STATE_OPEN;
-            } else if (m_CloseRequest) {
-                m_State = STATE_FINISH;
-            } else {
-                m_State = STATE_READY;
-            }
-            return;
-        }
-        if (ch == 0x0e) {
+    bool end = false;
+    while (!end) {
+        switch (reader.Next()) {
+        case 0:
+        case '\n':
+            end = true;
+            break;
+        case 0x0e: {
             u32 group = reader.Next();
             u32 type = reader.Next();
             u32 byteSize = reader.Next();
@@ -3356,10 +3317,63 @@ void Message::stateCreate() {
                 m_Pos.set_x(static_cast<f32>(posArgs[0]));
                 m_Pos.set_y(static_cast<f32>(posArgs[1]));
             }
-        } else if (ch == 0x0f) {
-            reader.Next();
-            reader.Next();
+            break;
         }
+        case 0x0f:
+            reader.Next();
+            reader.Next();
+            break;
+        }
+    }
+    TogeBlnLocator(m_Toge) = m_Model->m_Locators->find("Bln");
+    if (TogeBlnLocator(m_Toge) != nullptr) {
+        TogeBlnLocator(m_Toge)->m_IsEnabled = true;
+        if (TogeBlnLocator(m_Toge) != nullptr) {
+            wld::fld::Manager* field = wld::fld::g_Manager;
+            if ((field == nullptr || !field->isBattle()) &&
+                !m_VoiceDisabled) {
+                const char* name = m_Style->name;
+                if (strcmp(name, "normal") == 0 || strcmp(name, "boss") == 0 ||
+                    strcmp(name, "tec") == 0 || strcmp(name, "majo") == 0 ||
+                    strcmp(name, "scream") == 0 || strcmp(name, "ghost") == 0 ||
+                    strcmp(name, "scream_ghost") == 0) {
+                    if (m_Voice.empty()) {
+                        TogeBlnLocator(m_Toge)->m_Scale->setY(0.0f);
+                    }
+                }
+            }
+        }
+    }
+
+    bool fixed = m_Style->fixedToge;
+    m_Toge.createTails();
+    if (fixed) {
+        for (gfx::lct::Locator* loc : m_Toge.m_TailLocators) {
+            if (loc != nullptr) {
+                if (!loc->m_IsEnabled) {
+                    loc->m_IsEnabled = true;
+                }
+                loc->m_IsVisible = false;
+            }
+        }
+        if (m_Toge.m_TailLocator == nullptr &&
+            gfx::lct::FindBoneIndex(
+                static_cast<const nn::g3d::ModelObj*>(m_Model->getG3dModel())->GetSkeleton(),
+                "Lct_Rotate_Tail") != -1) {
+            m_Toge.m_TailLocator = m_Model->m_Locators->find("Lct_Rotate_Tail");
+            if (m_Toge.m_TailLocator != nullptr) {
+                m_Toge.m_TailLocator->m_IsEnabled = true;
+            }
+        }
+    }
+    m_Toge.m_Created = true;
+    updateToge();
+    if (m_OpenRequest) {
+        m_State = STATE_OPEN;
+    } else if (m_CloseRequest) {
+        m_State = STATE_FINISH;
+    } else {
+        m_State = STATE_READY;
     }
 }
 
@@ -3413,36 +3427,39 @@ void Message::stateOpen() {
             m_Model->calcLocators();
         }
 
-        std::string locName;
-        std::string bfresPath;
-        for (const PeraCharaInfo& info : s_PeraCharaInfos) {
-            if (strcmp(info.holder, m_Holder.c_str()) == 0) {
-                locName = info.locator;
-                std::string modelName = info.model;
-                if (std::string(m_Holder.c_str()) == "Yoshi") {
-                    modelName = s_YoshiColorModels[pouch::g_PouchData->party[pouch::PARTY_YOSHI].color][0];
+        {
+            std::string locName;
+            std::string bfresPath;
+            for (const PeraCharaInfo& info : s_PeraCharaInfos) {
+                if (strcmp(info.holder, m_Holder.c_str()) == 0) {
+                    locName = info.locator;
+                    std::string modelName = info.model;
+                    if (std::string(m_Holder.c_str()) == "Yoshi") {
+                        modelName = s_YoshiColorModels[pouch::g_PouchData->party[pouch::PARTY_YOSHI].color][0];
+                    }
+                    bfresPath = "contents:/character/pera/" + modelName + ".bfres";
                 }
-                bfresPath = "contents:/character/pera/" + modelName + ".bfres";
             }
-        }
 
-        m_PeraCharaFile = fs::g_Manager->openNow<fs::ResFile>(bfresPath.c_str(), &fs::g_Memory);
-        gfx::models::DefaultObj::CreateArg arg = {};
-        arg.m_Name = "message::PeraChara";
-        arg.m_File = m_PeraCharaFile;
-        gfx::models::PeraChara* pera =
-            new gfx::models::PeraChara(*m_Scene->m_Manager, m_Scene, arg);
-        m_Scene->addModel(pera);
-        m_PeraChara = pera;
-        pera->m_AnimSet->play("N_WaitA1", 0, 0);
-        if (!pera->m_KeepsYFlipBits) {
-            pera->m_YFlipBits[7] = true;
+            m_PeraCharaFile = fs::g_Manager->openNow<fs::ResFile>(bfresPath.c_str(), &fs::g_Memory);
+            gfx::models::DefaultObj::CreateArg arg = {};
+            arg.m_Name = "message::PeraChara";
+            arg.m_File = m_PeraCharaFile;
+            gfx::models::PeraChara* pera =
+                new gfx::models::PeraChara(*m_Scene->m_Manager, m_Scene, arg);
+            m_Scene->addModel(pera);
+            m_PeraChara = pera;
+            pera->m_AnimSet->play("N_WaitA1", 0, 0);
+            if (!pera->m_KeepsYFlipBits) {
+                pera->m_YFlipBits[7] = true;
+            }
+            m_PeraChara->m_MenuDrawMode = 3;
+            m_PeraChara->m_HideFlags &= ~gfx::RenderObj::HIDE_BY_SCRIPT;
+            m_PeraCharaLocator = m_Model->m_Locators->find(locName.c_str());
         }
-        m_PeraChara->m_MenuDrawMode = 3;
-        m_PeraChara->m_HideFlags &= ~gfx::RenderObj::HIDE_BY_SCRIPT;
-        m_PeraCharaLocator = m_Model->m_Locators->find(locName.c_str());
 
         m_Model->m_AnimSet->play("Icon_Speaker_On", 4, 0);
+        void* g3dModel = m_Model->getG3dModel();
         const char* iconTex = nullptr;
         for (const SpeakerIconInfo& info : s_SpeakerIconInfos) {
             if (strcmp(info.holder, m_Holder.c_str()) == 0) {
@@ -3450,7 +3467,7 @@ void Message::stateOpen() {
                 break;
             }
         }
-        ui::g_Manager->setIconTexture(m_Model->getG3dModel(), "Mt_Icon_Speaker", "Cmn_Dummy_AM",
+        ui::g_Manager->setIconTexture(g3dModel, "Mt_Icon_Speaker", "Cmn_Dummy_AM",
                                       iconTex);
     }
 
@@ -3494,8 +3511,10 @@ void Message::stateOpen() {
     if (m_Style->widthChange) {
         nn::font::Rectangle rect = {0.0f, 0.0f, 0.0f, 0.0f};
         getTextWriter()->CalcStringRect(&rect, m_Text, static_cast<s32>(m_TextLength));
+        f32 right = rect.right;
+        f32 left = rect.left;
         if (m_Model->m_AnimSet->hasAnime("WidthChange")) {
-            s32 delta = static_cast<s32>(rect.right - rect.left) - 0x30;
+            s32 delta = static_cast<s32>(right - left) - 0x30;
             if (delta < 0) {
                 delta = 0;
             }
@@ -3938,15 +3957,13 @@ void Message::statePrint() {
                         }
                         math::Vec3 selPos(static_cast<f32>(ix), pos.get_y(), pos.get_z());
 
+                        char labelBuf[0x100] = {};
+                        nn::util::ConvertStringUtf16NativeToUtf8(labelBuf, sizeof(labelBuf), params, strBytes >> 1);
                         ui::hud::Manager* uiMgr = ui::g_Manager;
                         ui::hud::Selector* selector = new ui::hud::Selector(uiMgr);
                         uiMgr->m_Items.push_back(*selector);
                         m_Selector = selector;
-                        {
-                            char labelBuf[0x100] = {};
-                            nn::util::ConvertStringUtf16NativeToUtf8(labelBuf, sizeof(labelBuf), params, strBytes >> 1);
-                            selector->setup(labelBuf, &m_Values, m_SelectFilter);
-                        }
+                        selector->setup(labelBuf, &m_Values, m_SelectFilter);
 
                         ui::hud::Selector* sel = m_Selector;
                         sel->m_CellPos = selPos;

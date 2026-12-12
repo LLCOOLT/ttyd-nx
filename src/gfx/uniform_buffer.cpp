@@ -83,8 +83,9 @@ void UniformBuffer::initialize(MemoryPoolSet* pools, size_t size) {
 
 void UniformBuffer::bindVertexPixel(CommandBuffer& buffer, s32 slot, size_t size) const {
     s32 current = buffer.m_Current;
+    const nn::gfx::Buffer& written = m_Buffers[m_Current].m_Buffer;
     nn::gfx::GpuAddress address;
-    getGpuAddress(&address);
+    written.GetGpuAddress(&address);
     nn::gfx::CommandBuffer& commands = buffer.m_Buffers[current];
     commands.SetConstantBuffer(slot, nn::gfx::ShaderStage_Vertex, address, size);
     commands.SetConstantBuffer(slot, nn::gfx::ShaderStage_Pixel, address, size);

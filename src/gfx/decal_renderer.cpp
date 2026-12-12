@@ -202,7 +202,8 @@ void* InitializeStaticBuffer(nn::gfx::Buffer* buffer, GpuMemory* memory, size_t 
 // TODO: written in full; main inlines InitializeStaticBuffer and orders the member set-up and
 // register use differently (the function stays U).
 // 0x710039ae04
-DecalRenderer::DecalRenderer(Manager& manager) : RenderObj(manager), m_Scene(nullptr), m_Camera(nullptr) {
+DecalRenderer::DecalRenderer(Manager& manager)
+    : RenderObj(manager), m_Scene(nullptr), m_Camera(nullptr), m_DetailOptions() {
     m_ShadowTarget = m_Manager->findColorBuffer("full_r8g8b8a8");
     GpuMemory* memory = m_Manager->m_BufferMemory;
     m_BoxVertexCount = 8;
@@ -223,17 +224,15 @@ DecalRenderer::DecalRenderer(Manager& manager) : RenderObj(manager), m_Scene(nul
     std::memcpy(indices, BOX_INDICES, sizeof(BOX_INDICES));
     m_BoxIndices.Unmap();
 
-    util::InitializeBlendState(&m_BaseBlend, 7, 1, nn::gfx::ChannelMask_All, false);
-    m_Finalizer += &m_BaseBlend;
-    util::InitializeBlendState(&m_GBufferBlend, 6, 3, nn::gfx::ChannelMask_All, true,
+    util::InitializeBlendState(&m_BaseBlend, 7, 1, nn::gfx::ChannelMask_All, false, &m_Finalizer);
+    util::InitializeBlendState(&m_GBufferBlend, 6, 3, nn::gfx::ChannelMask_All, true, &m_Finalizer,
                                [](nn::gfx::BlendTargetStateInfo& info, int index) {
                                    if (index != 0) {
                                        info.SetChannelMask(nn::gfx::ChannelMask_Red | nn::gfx::ChannelMask_Green |
                                                            nn::gfx::ChannelMask_Alpha);
                                    }
                                });
-    m_Finalizer += &m_GBufferBlend;
-    util::InitializeBlendState(&m_EmissionBlend, 6, 3, nn::gfx::ChannelMask_All, true,
+    util::InitializeBlendState(&m_EmissionBlend, 6, 3, nn::gfx::ChannelMask_All, true, &m_Finalizer,
                                [](nn::gfx::BlendTargetStateInfo& info, int index) {
                                    switch (index) {
                                    case 1:
@@ -245,29 +244,20 @@ DecalRenderer::DecalRenderer(Manager& manager) : RenderObj(manager), m_Scene(nul
                                        break;
                                    }
                                });
-    m_Finalizer += &m_EmissionBlend;
-    util::InitializeBlendState(&m_EmissionNormalBlend, 6, 3, nn::gfx::ChannelMask_All, true,
+    util::InitializeBlendState(&m_EmissionNormalBlend, 6, 3, nn::gfx::ChannelMask_All, true, &m_Finalizer,
                                [](nn::gfx::BlendTargetStateInfo& info, int index) {
                                    if (index == 2) {
                                        info.SetChannelMask(nn::gfx::ChannelMask_Red | nn::gfx::ChannelMask_Green |
                                                            nn::gfx::ChannelMask_Alpha);
                                    }
                                });
-    m_Finalizer += &m_EmissionNormalBlend;
-    util::InitializeBlendState(&m_OcclusionBlend, 8, 1, nn::gfx::ChannelMask_All, false);
-    m_Finalizer += &m_OcclusionBlend;
-    util::InitializeBlendState(&m_MultimapBlend, 9, 3, nn::gfx::ChannelMask_All, false);
-    m_Finalizer += &m_MultimapBlend;
-    util::InitializeBlendState(&m_ShadowBlend, 10, 1, nn::gfx::ChannelMask_Red, false);
-    m_Finalizer += &m_ShadowBlend;
-    util::InitializeBlendState(&m_ShadowForwardBlend, 3, 1, nn::gfx::ChannelMask_All, false);
-    m_Finalizer += &m_ShadowForwardBlend;
-    util::InitializeBlendState(&m_MultimapForwardBlend, 3, 1, nn::gfx::ChannelMask_All, false);
-    m_Finalizer += &m_MultimapForwardBlend;
-    util::InitializeBlendState(&m_LightBlend, 12, 1, nn::gfx::ChannelMask_All, false);
-    m_Finalizer += &m_LightBlend;
-    util::InitializeBlendState(&m_UnusedBlend, 0, 1, nn::gfx::ChannelMask_All, false);
-    m_Finalizer += &m_UnusedBlend;
+    util::InitializeBlendState(&m_OcclusionBlend, 8, 1, nn::gfx::ChannelMask_All, false, &m_Finalizer);
+    util::InitializeBlendState(&m_MultimapBlend, 9, 3, nn::gfx::ChannelMask_All, false, &m_Finalizer);
+    util::InitializeBlendState(&m_ShadowBlend, 10, 1, nn::gfx::ChannelMask_Red, false, &m_Finalizer);
+    util::InitializeBlendState(&m_ShadowForwardBlend, 3, 1, nn::gfx::ChannelMask_All, false, &m_Finalizer);
+    util::InitializeBlendState(&m_MultimapForwardBlend, 3, 1, nn::gfx::ChannelMask_All, false, &m_Finalizer);
+    util::InitializeBlendState(&m_LightBlend, 12, 1, nn::gfx::ChannelMask_All, false, &m_Finalizer);
+    util::InitializeBlendState(&m_UnusedBlend, 0, 1, nn::gfx::ChannelMask_All, false, &m_Finalizer);
 
     util::InitializeRasterizerState(&m_Rasterizer, nullptr, &m_Finalizer);
     util::InitializeRasterizerState(
@@ -610,8 +600,7 @@ DecalRenderer::DecalRenderer(Manager& manager) : RenderObj(manager), m_Scene(nul
             info.EditBackStencilStateInfo().SetStencilRef(1);
         },
         &m_Finalizer);
-    util::InitializeBlendState(&m_KururinBlend, 0, 1, nn::gfx::ChannelMask_All, false);
-    m_Finalizer += &m_KururinBlend;
+    util::InitializeBlendState(&m_KururinBlend, 0, 1, nn::gfx::ChannelMask_All, false, &m_Finalizer);
     util::InitializeRasterizerState(
         &m_KururinDrawRasterizer,
         [](nn::gfx::RasterizerStateInfo& info) {

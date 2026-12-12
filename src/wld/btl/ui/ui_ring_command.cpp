@@ -143,19 +143,21 @@ const UIType* UIRingCommand::getType() {
 // 0x71007cb4e0
 void UIRingCommand::entry() {
     m_State = RING_COMMAND_STATE_NONE;
+    // FIXME: main clears the 0x123 bytes from m_Cursor to m_Unused (the address is taken before
+    // m_Unused's store: main stores it after the memset's arguments).
+    void* cursor = &m_Cursor;
     m_Unused = 0;
-    // FIXME: main clears the 0x123 bytes from m_Cursor to m_Unused.
-    std::memset(&m_Cursor, 0, 0x123);
+    std::memset(cursor, 0, 0x123);
     s_RingWidth = sac::GetParam("RING_COMMAND_WIDTH");
     s_RingHeight = sac::GetParam("RING_COMMAND_HEIGHT");
 #pragma clang loop unroll(full)
     for (s32 i = 0; i < RING_COMMAND_BUTTON_MAX; i++) {
         m_Buttons[i].m_TextSet = false;
     }
-#pragma clang loop unroll(full)
-    for (s32 i = 0; i < 4; i++) {
-        m_PinchTextSet[i] = false;
-    }
+    m_PinchTextSet[0] = false;
+    m_PinchTextSet[1] = false;
+    m_PinchTextSet[2] = false;
+    m_PinchTextSet[3] = false;
 
     m_Layout = new UILayer(m_Manager);
     addChild(m_Layout);

@@ -226,9 +226,9 @@ bool PeraShadowComponent::calcShadowMtxs(f32 offset, f32 depth, f32 rayLength, b
             };
             nn::util::Vector3fType p = TransformCoord(lightRotation, corner);
             if (rigidOnly && m_FitsCircle) {
-                f32 dx = vgetq_lane_f32(p._v, 0) - vgetq_lane_f32(center._v, 0);
-                f32 dy = vgetq_lane_f32(p._v, 1) - vgetq_lane_f32(center._v, 1);
-                radius = fmaxf(radius, std::sqrt(dx * dx + dy * dy));
+                float32x4_t offsetXY = vsubq_f32(p._v, center._v);
+                radius = fmaxf(radius, nn::util::neon::VectorLength(
+                                           vcombine_f32(vget_low_f32(offsetXY), vdup_n_f32(0.0f))));
             }
             box.min._v = vminq_f32(box.min._v, p._v);
             box.max._v = vmaxq_f32(box.max._v, p._v);

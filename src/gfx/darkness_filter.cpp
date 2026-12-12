@@ -209,13 +209,13 @@ void DarknessFilter::EventPlayer::play(Params* params, EventState* state) {
             applyEventTrack(event, m_Frame, "decalVShadowProgress",
                             &state->m_DecalVProgress, &state->m_DecalVTrack);
         }
-        // The sub render params change: "default" and the id, blended from m_Start to m_End over
-        // the event.
+        // The sub render params change: "default", or "C" and the id, blended from m_Start to m_End
+        // over the event.
         EventParam change = event.m_Params["subRenderParamsChange"];
         if (!change.m_UseLock && !m_IsEnded) {
             std::string name = "default";
             if (change.m_Id > 0) {
-                name.insert(name.size(), std::to_string(change.m_Id));
+                name = "C" + std::to_string(change.m_Id);
             }
             const RenderParamsEntry* current = g_Manager->m_Renderer->m_SubParamsTo;
             std::string currentName = current != nullptr ? current->m_Category : "Undefined";
@@ -224,7 +224,7 @@ void DarknessFilter::EventPlayer::play(Params* params, EventState* state) {
                 f32 blended = (1.0f - rate) * change.m_Start + rate * change.m_End;
                 m_SubRenderName = name;
                 m_SubRenderValue = blended;
-                g_Manager->m_Renderer->changeSubRenderParamsDirect(name, false, blended);
+                g_Manager->m_Renderer->changeSubRenderParamsDirect(std::move(name), false, blended);
             }
         }
         }

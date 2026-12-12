@@ -21,9 +21,7 @@ namespace snd {
 
 // Nothing else is going on in the field: no battle, no talk, no battle starting and no game over.
 static inline bool IsFieldQuiet() {
-    wld::fld::Manager* field = wld::fld::g_Manager;
-    return !field->m_InBattle && static_cast<s32>(field->m_NpcManager->m_BattleEntries.size()) < 1 &&
-           !field->m_BattleStarting && !pouch::g_PouchData->gameoverNoCheck;
+    return !wld::fld::g_Manager->isBattle();
 }
 
 // The distance from `a` to `b` on the XZ plane.

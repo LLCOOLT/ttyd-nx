@@ -31,18 +31,18 @@ public:
         return &s_Type;
     }
 
-    UILayer* m_Base;  // 0x1f0: AC_Layout
-    UILayer* m_Gauge;  // 0x1f8: AC_NOKT1
-    UILayer* m_Gauge2;  // 0x200: AC_Gauge_Longpush
-    UILayer* m_Star;  // 0x208: AC_Parts_Redstar
-    UILayer* m_Stick;  // 0x210: AC_Parts_Stick
-    UILayer* m_Check;  // 0x218: AC_Parts_Check
-    // Cleared by start().
-    s32 m_Frame;  // 0x220
+    UILayer* m_Base = nullptr;  // 0x1f0: AC_Layout
+    UILayer* m_Gauge = nullptr;  // 0x1f8: AC_NOKT1
+    UILayer* m_Gauge2 = nullptr;  // 0x200: AC_Gauge_Longpush
+    UILayer* m_Star = nullptr;  // 0x208: AC_Parts_Redstar
+    UILayer* m_Stick = nullptr;  // 0x210: AC_Parts_Stick
+    UILayer* m_Check = nullptr;  // 0x218: AC_Parts_Check
+    // Cleared by start(); one from the constructor (main stores the bits of 1.0f).
+    f32 m_Frame = 1.0f;  // 0x220
     // Counts down from the start of the hold; the stick is drawn pushed once it has run out.
-    f32 m_PressDelay;  // 0x224
+    f32 m_PressDelay = 0.0f;  // 0x224
     // GAUGE_TIMING_STATE_*
-    s32 m_State;  // 0x228
+    s32 m_State = 0;  // 0x228
 };
 
 // UIGaugeTiming::m_State: off, shown, closing.

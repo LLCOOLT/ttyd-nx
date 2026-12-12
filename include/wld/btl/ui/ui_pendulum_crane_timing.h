@@ -32,12 +32,12 @@ public:
         return &s_Type;
     }
 
-    UILayer* m_Base;  // 0x1f0: AC_Layout
-    UILayer* m_Gauge;  // 0x1f8: AC_NOKT3
-    UILayer* m_Button;  // 0x200: AC_Parts_Key
-    UILayer* m_Check;  // 0x208: AC_Parts_Check
+    UILayer* m_Base = nullptr;  // 0x1f0: AC_Layout
+    UILayer* m_Gauge = nullptr;  // 0x1f8: AC_NOKT3
+    UILayer* m_Button = nullptr;  // 0x200: AC_Parts_Key
+    UILayer* m_Check = nullptr;  // 0x208: AC_Parts_Check
     // PENDULUM_CRANE_TIMING_STATE_*
-    s32 m_State;  // 0x210
+    s32 m_State = 0;  // 0x210
 };
 
 // UIPendulumCraneTiming::m_State: off, shown, closing.

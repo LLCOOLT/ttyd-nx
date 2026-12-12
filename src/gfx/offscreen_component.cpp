@@ -193,11 +193,13 @@ void OffscreenComponent::updateClip() {
 // 0x71009dfa24
 void OffscreenComponent::beginShape(CommandBuffer& buffer, u64 shaderType, ModelShaderType collectType, s32 shapeIndex) {
     {
-        nn::gfx::CommandBuffer& current = buffer.current();
+        s32 current = buffer.m_Current;
         nn::gfx::GpuAddress address;
         m_Constants.getGpuAddress(&address);
-        current.SetConstantBuffer(0xb, nn::gfx::ShaderStage_Vertex, address, sizeof(Constants));
-        current.SetConstantBuffer(0xb, nn::gfx::ShaderStage_Pixel, address, sizeof(Constants));
+        nn::gfx::CommandBuffer& cmd = buffer.m_Buffers[current];
+        cmd.SetConstantBuffer(0xb, nn::gfx::ShaderStage_Vertex, address, sizeof(Constants));
+        cmd.SetConstantBuffer(0xb, nn::gfx::ShaderStage_Pixel, address, sizeof(Constants));
+
     }
     if (shaderType == 0) {
         switch (m_DepthCompType) {

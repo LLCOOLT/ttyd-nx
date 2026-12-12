@@ -513,7 +513,8 @@ bool Manager::isInCloudWindFix(const math::Vec3& pos) {
     return false;
 }
 
-static const char* s_PartyStateNames[] = {
+// FAKE: `used` keeps the table out of RelLookupTableConverter (one use), so it stays absolute 8-byte entries as main.
+__attribute__((used)) static const char* const s_PartyStateNames[] = {
     "Init",
     "Stay",
     "Walk",
@@ -536,15 +537,16 @@ void Manager::drawDebugName() {
     if (m_DrawDebugName <= 0) {
         return;
     }
-    dbg::DrawManager::Style* style = dbg::g_DrawManager->m_Style2D.get();
-    style->m_Mode = 0;
-    style->m_Color = math::Vec4(0.0f, 0.0f, 0.0f, 0.8f);
+    dbg::g_DrawManager->m_Style2D->m_Mode = 0;
+    dbg::g_DrawManager->m_Style2D->m_Color = math::Vec4(0.0f, 0.0f, 0.0f, 0.8f);
     std::list<chr::Chr*> chrs = getChrList();
     std::list<std::list<chr::Chr*>> groups;
-    for (chr::Chr* chr : chrs) {
-        math::Vec3 pos = chr->m_Position;
-        if (!isDebugDrawRange(pos) || !isDebugDrawTarget(chr)) {
-            continue;
+    for (chr::Chr*& chr : chrs) {
+        {
+            math::Vec3 pos = chr->m_Position;
+            if (!isDebugDrawRange(pos) || !isDebugDrawTarget(chr)) {
+                continue;
+            }
         }
         bool grouped = false;
         for (std::list<chr::Chr*>& group : groups) {
@@ -556,16 +558,21 @@ void Manager::drawDebugName() {
             }
         }
         if (!grouped) {
-            groups.push_back(std::list<chr::Chr*>{chr});
+            std::list<chr::Chr*> group;
+            group.push_back(chr);
+            groups.push_back(group);
         }
     }
     for (std::list<chr::Chr*>& group : groups) {
-        math::Vec3 world = group.front()->m_Position;
-        math::Vec3 screen;
-        group.front()->m_ModelLoads.m_Model->m_Scene->m_Camera->calcScreenPos(&screen, world);
-        for (chr::Chr* chr : group) {
+        // The group's screen position (the text drawn at it is left out of the release build).
+        {
+            nn::util::Vector3f screen;  // not zeroed (main stores nothing to it before the call)
+            math::Vec3 world = group.front()->m_Position;
+            group.front()->m_ModelLoads.m_Model->m_Scene->m_Camera->calcScreenPos(static_cast<math::Vec3*>(&screen), world);
+        }
+        for (chr::Chr*& chr : group) {
             std::string text;
-            std::string state;
+            std::string state = "";
             if (!chr->m_ModelLoads.m_Model->m_Visible) {
                 state += "Hide";
             }
@@ -583,7 +590,7 @@ void Manager::drawDebugName() {
             if (m_DrawDebugNameState) {
                 text += "\n";
                 text += "State[";
-                text += s_PartyStateNames[static_cast<Party*>(chr)->m_StateManager->m_Current->m_Id];
+                text += s_PartyStateNames[static_cast<u32>(static_cast<Party*>(chr)->m_StateManager->m_Current->m_Id)];
                 text += "]";
             }
             (void)text;

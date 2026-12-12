@@ -22,6 +22,17 @@ public:
         InitArg(s32 mode, bool test, u8 ref, u8 readMask, u8 writeMask, nn::gfx::ComparisonFunction function,
                 bool clears)
             : m_BlendMode(mode), m_Stencil{test, ref, readMask, writeMask, function, clears} {}
+        // Stencil settings over an argument cleared as a whole (blend mode 0, no stencil clear).
+        // FAKE: invented constructor (docs/FAKES.md): main clears the 16 bytes in place and then
+        // stores these five fields (gfx::post::Dof).
+        InitArg(bool test, u8 ref, u8 readMask, u8 writeMask, nn::gfx::ComparisonFunction function) {
+            std::memset(this, 0, sizeof(*this));
+            m_Stencil.m_StencilTest = test;
+            m_Stencil.m_StencilRef = ref;
+            m_Stencil.m_StencilReadMask = readMask;
+            m_Stencil.m_StencilWriteMask = writeMask;
+            m_Stencil.m_StencilFunction = function;
+        }
 
         s32 m_BlendMode;                                  // 0x00: see util::InitializeBlendState
         struct StencilArg {

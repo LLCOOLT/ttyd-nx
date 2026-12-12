@@ -1499,7 +1499,7 @@ static inline void EndSlitMode(Party* party) {
     party->changeAnime("静止", 0.0f, 0, false, false);
     ChangeMotionInline(party, "通常");
     party->m_StyleFlags &= ~wld::chr::STYLE_SLIT_MODE;
-    if (wld::chr::StyleMode* pera = party->m_Pera) {
+    if (wld::chr::StyleMode* pera = party->m_Pera.get()) {
         pera->update();
     }
 }
@@ -1538,7 +1538,7 @@ static void ToNormalModeImmediateEx(PartyHandle handle, bool force_hello) {
             handle->changeAnime("静止", 0.0f, 0, false, false);
             ChangeMotionInline(handle.get(), "通常");
             handle->m_StyleFlags &= ~wld::chr::STYLE_SLIT_MODE;
-            if (wld::chr::StyleMode* pera = handle->m_Pera) {
+            if (wld::chr::StyleMode* pera = handle->m_Pera.get()) {
                 pera->update();
             }
         }
@@ -1554,7 +1554,7 @@ static void ToSlitModeImmediate(PartyHandle handle) {
     if (Party* party = handle.get()) {
         if ((party->m_StyleFlags & wld::chr::STYLE_SLIT_MODE) == 0) {
             party->m_StyleFlags |= wld::chr::STYLE_SLIT_MODE;
-            if (wld::chr::StyleMode* pera = party->m_Pera) {
+            if (wld::chr::StyleMode* pera = party->m_Pera.get()) {
                 pera->update();
             }
             // TODO: bit 0 of the status flags; not named yet.
@@ -1593,7 +1593,7 @@ static void SetDamageEvent(PartyHandle handle, const as::ContextHandle& ch) {
             party->m_DamageEventStarted = false;
             party->m_DamageEventCount = 0;
             party->m_DamageEvent.reset();
-            party->m_DamageHitChr.set(nullptr);
+            party->m_DamageHitChr.assign(nullptr);
             party->m_DamageEvent = event;
             party->m_DamageEventStarted = true;
         }

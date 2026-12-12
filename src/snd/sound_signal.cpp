@@ -582,6 +582,7 @@ void SoundSignal::UpdateAnime() {
             if (channel.surround ? (mode == 1) : (mode == 2)) {
                 continue;
             }
+            Listener* listener = m_Owner->GetListenerHandle(-1).Get<Listener>();
             for (s32 j = 0; j < channel.entryCount; j++) {
                 Entry& entry = channel.entries[j];
                 const data::SoundSignalEntryData* entryData = entry.data;
@@ -600,13 +601,13 @@ void SoundSignal::UpdateAnime() {
                 }
                 f32 vx, vy, vz;
                 signalActor->GetPos(vx, vy, vz);
-                f32 lx = 0.0f, ly = 0.0f, lz = 0.0f;
+                f32 lx, ly, lz;
                 if (entry.looped) {
-                    fnd::Vec3 lpos = m_Owner->GetEnvListenerPos();
-                    lx = lpos.x;
-                    ly = lpos.y;
-                    lz = lpos.z;
-                } else if (Listener* listener = m_Owner->GetListenerHandle(-1).Get<Listener>()) {
+                    Manager::ListenerParam param = m_Owner->GetListenerScale();
+                    lx = param.scale;
+                    ly = param.offsetY;
+                    lz = param.offsetZ;
+                } else {
                     listener->GetPos(lx, ly, lz);
                 }
                 f32 dist = fnd::Distance(lx, ly, lz, vx, vy, vz);

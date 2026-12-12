@@ -120,20 +120,10 @@ public:
     // deletes it (0x71002e6e38).
     bool release(Proc* proc);
 
-    // The process with this name in either run list, or null.
-    Proc* find(const char* name) {
-        for (ProcList::iterator it = m_Lists[0].begin(); it != m_Lists[0].end(); ++it) {
-            if (strcmp(it->m_Name, name) == 0) {
-                return &*it;
-            }
-        }
-        for (ProcList::iterator it = m_Lists[1].begin(); it != m_Lists[1].end(); ++it) {
-            if (strcmp(it->m_Name != nullptr ? it->m_Name : "", name) == 0) {
-                return &*it;
-            }
-        }
-        return nullptr;
-    }
+    // The process with this name in either run list, or null. Defined in proc.cpp and inlined
+    // into every caller at link time (no copy in main): its "" is the process unit's, a symbol
+    // apart from the caller's own "" (main loads the address again next to a caller's).
+    Proc* find(const char* name);
 
     // The process new ones are linked under.
     Proc* m_Current;

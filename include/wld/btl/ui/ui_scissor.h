@@ -34,11 +34,11 @@ public:
         return &s_Type;
     }
 
-    UILayer* m_Base;  // 0x1f0: AC_SpSkill5_Layout
-    UILayer* m_Stick;  // 0x1f8: AC_Parts_Stick
-    UILayer* m_Cursors[SCISSOR_CURSOR_COUNT];  // 0x200: AC_SpSkill5_Cursor
+    UILayer* m_Base = nullptr;  // 0x1f0: AC_SpSkill5_Layout
+    UILayer* m_Stick = nullptr;  // 0x1f8: AC_Parts_Stick
+    UILayer* m_Cursors[SCISSOR_CURSOR_COUNT] = {};  // 0x200: AC_SpSkill5_Cursor
     // SCISSOR_STATE_*
-    s32 m_State;  // 0x228
+    s32 m_State = 0;  // 0x228
 };
 
 // UIScissor::m_State: off, shown, closing.

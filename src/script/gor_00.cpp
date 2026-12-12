@@ -536,7 +536,9 @@ void gor_00::updateSuifuAwayNpc(wld::fld::nannpc::NanNpc* npc) {
         s32 elapsed = nn::os::ConvertToTimeSpan(tick).m_NanoSeconds / 1000000;
         if (elapsed < dur) {
             f32 t = static_cast<f32>(elapsed) / static_cast<f32>(static_cast<s32>(duration));
-            npc->pos = npc->prevPos + delta * t;
+            math::Vec3 step;
+            step = delta * t;
+            npc->pos = npc->prevPos + step;
         } else {
             npc->pos = npc->hpos;
             npc->mode = npc->frameNum;

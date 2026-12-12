@@ -29,10 +29,10 @@ static_assert(offsetof(EventMonitorFilter, m_StencilClear) == 0x8e0, "");
 namespace {
 
 inline void SetTargetViewport(Manager* manager, CommandBuffer& buffer, ColorBuffer* target) {
+    f32 w = static_cast<f32>(target->m_Info->GetWidth());
+    f32 h = static_cast<f32>(target->m_Info->GetHeight());
     nn::gfx::ViewportScissorState& state = manager->m_ViewportStates[manager->getDrawThreadIndex()].m_State;
     nn::gfx::ViewportScissorState::Data* data = state.ToData();
-    f32 w = static_cast<f32>(target->m_Width);
-    f32 h = static_cast<f32>(target->m_Height);
     data->viewport[0] = 0.0f;
     data->viewport[1] = 0.0f;
     data->viewport[2] = w;
@@ -55,11 +55,7 @@ bool EventMonitorFilter::_drawStencil(CommandBuffer& buffer) {
     if (count < 1) {
         return false;
     }
-    if (DepthBuffer* depth = std::shared_ptr<FrameBuffer>(m_Manager->m_FrameBuffer)->getDepthBuffer()) {
-        nn::gfx::DepthStencilView* view = depth->m_Targets.get();
-        nvnCommandBufferSetRenderTargets(buffer.currentNvn(), 0, nullptr, nullptr, view->ToData()->pNvnTexture,
-                                         view->ToData()->pNvnTextureView);
-    }
+    std::shared_ptr<FrameBuffer>(m_Manager->m_FrameBuffer)->setDepthTarget(buffer);
     m_Manager->setScreenViewport(buffer);
     {
         Camera* cam = static_cast<Camera*>(m_StencilSource);
@@ -138,11 +134,7 @@ void EventMonitorFilter::draw(CommandBuffer& buffer) {
         buffer.current().SetRasterizerState(&m_Rasterizer);
         nvnCommandBufferDrawArrays(buffer.currentNvn(), NVN_DRAW_PRIMITIVE_TRIANGLES, 0, 3);
         nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_PRIMITIVES_BIT);
-        if (DepthBuffer* depth = std::shared_ptr<FrameBuffer>(m_Manager->m_FrameBuffer)->getDepthBuffer()) {
-            nn::gfx::DepthStencilView* view = depth->m_Targets.get();
-            nvnCommandBufferSetRenderTargets(buffer.currentNvn(), 0, nullptr, nullptr, view->ToData()->pNvnTexture,
-                                             view->ToData()->pNvnTextureView);
-        }
+        std::shared_ptr<FrameBuffer>(m_Manager->m_FrameBuffer)->setDepthTarget(buffer);
         m_Manager->setScreenViewport(buffer);
         Camera* cam = static_cast<Camera*>(m_StencilSource);
         nn::gfx::GpuAddress camAddr;

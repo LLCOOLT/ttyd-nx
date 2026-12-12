@@ -35,23 +35,23 @@ public:
         return &s_Type;
     }
 
-    UILayer* m_Aim;  // 0x1f0: AC_CLDA1_Cursor
-    UILayer* m_Target;  // 0x1f8: AC_CLDA1_Aimicon
-    UILayer* m_Check;  // 0x200: AC_Parts_Check
-    UILayer* m_Base;  // 0x208: AC_SpSkill5_Layout
-    UILayer* m_Stick;  // 0x210: AC_Parts_Stick
+    UILayer* m_Aim = nullptr;  // 0x1f0: AC_CLDA1_Cursor
+    UILayer* m_Target = nullptr;  // 0x1f8: AC_CLDA1_Aimicon
+    UILayer* m_Check = nullptr;  // 0x200: AC_Parts_Check
+    UILayer* m_Base = nullptr;  // 0x208: AC_SpSkill5_Layout
+    UILayer* m_Stick = nullptr;  // 0x210: AC_Parts_Stick
     // Counts down the closing display (update).
-    f32 m_EndTimer;  // 0x218
+    f32 m_EndTimer = 0.0f;  // 0x218
     // Whether the stick is pushed (update).
-    bool m_StickPushed;  // 0x21c
+    bool m_StickPushed = false;  // 0x21c
     u8 pad_21d[0x220 - 0x21d];
     // The sound of the moving cursor.
     snd::Handle m_Sound;  // 0x220
     // Whether the cursor was on the target when last drawn.
-    bool m_OnTarget;  // 0x230
+    bool m_OnTarget = false;  // 0x230
     u8 pad_231[0x234 - 0x231];
     // SHOT_TARGET_STATE_*
-    s32 m_State;  // 0x234
+    s32 m_State = 0;  // 0x234
 };
 
 // UIShotTarget::m_State: off, shown, closing, closed.

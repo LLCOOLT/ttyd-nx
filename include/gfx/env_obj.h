@@ -12,6 +12,7 @@
 
 #include "gfx/render_obj.h"
 #include "gfx/uniform_buffer.h"
+#include "gfx/util/sampler.h"
 #include "nn/gfx/gfx_DescriptorSlot.h"
 #include "nn/gfx/gfx_Sampler.h"
 #include "nn/util/util_MathTypes.h"
@@ -169,13 +170,12 @@ public:
     u8 pad_722[0x724 - 0x722];
     f32 m_DynamicShadowMulBakeShadowRatio;  // 0x724
     f32 m_ShadowCorrectBrightScale = 1.0f;         // 0x728
-    f32 m_ShadowCorrectBrightBegin = 1.0f;         // 0x72c
+    f32 m_ShadowCorrectBrightBegin = 0.0f;         // 0x72c
     f32 m_HighLuminanceIntensity = 0.0f;           // 0x730
     s32 m_HighLuminanceBufferLevel = 1;         // 0x734
     f32 m_DynamicShadowForDiffIbl;          // 0x738: "dynamicShadowForDiffIbl"
     f32 m_DynamicShadowForDiffIblExponent;  // 0x73c
-    nn::gfx::Sampler m_Sampler;                // 0x740: the IBL cubes'
-    nn::gfx::DescriptorSlot m_SamplerSlot;     // 0x7b8
+    util::Sampler m_Sampler;                   // 0x740: the IBL cubes' (its slot at 0x7b8)
     nn::gfx::DescriptorSlot m_IblSlots[IBL_COUNT];  // 0x7c0
     std::string m_IblNames[IBL_COUNT];         // 0x7d8: "ibl", "ibl_diffuse", "ibl_metal"
     // The cubes of the visible ReflectionMap capture apply found, which replace m_IblSlots

@@ -102,7 +102,7 @@ void Manager::drawDebugName() {
     // it. Mode 3 takes only the map objects with the flag at +0x11c0 of the character, mode 2
     // only those without.
     std::list<std::list<Mobj*>> groups;
-    for (Mobj* mobj : mobjs) {
+    for (Mobj*& mobj : mobjs) {
         math::Vec3 pos = mobj->m_Position;
         if (!isDebugDrawRange(pos) || !isDebugDrawTarget(mobj)) {
             continue;
@@ -132,10 +132,13 @@ void Manager::drawDebugName() {
         }
     }
     for (std::list<Mobj*>& group : groups) {
-        nn::util::Vector3f screen;
-        group.front()->m_ModelLoads.m_Model->m_Scene->m_Camera->calcScreenPos(
-            static_cast<math::Vec3*>(&screen), group.front()->m_Position);
-        for (Mobj* mobj : group) {
+        // The group's screen position (the text drawn at it is left out of the release build).
+        {
+            nn::util::Vector3f screen;  // not zeroed (main stores nothing to it before the call)
+            group.front()->m_ModelLoads.m_Model->m_Scene->m_Camera->calcScreenPos(
+                static_cast<math::Vec3*>(&screen), group.front()->m_Position);
+        }
+        for (Mobj*& mobj : group) {
             std::string state;
             if (!mobj->m_ModelLoads.m_Model->m_Visible) {
                 state += "Hide";

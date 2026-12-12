@@ -85,22 +85,35 @@ void Command::enter(Party* party) {
 }
 
 // 0x7100572414
+// The walls a partner is pushed out of (the paper-plane partner also hits the 0x8000000 layer).
+#define WALL_MASK(party) ((party)->m_PartyMemberType == 2 ? 0x0212b6f088318b1fULL : 0x0212b6f080318b1fULL)
+
 void Command::postCollision(Party* party) {
     player::Player* mario = player::g_Manager->find("mario");
-    if (party->m_HitShape->isEnabled() && m_HitShapeActive && (m_StartPos - party->m_Position).Length() > 0.0f) {
+    if (party->m_HitShape->isEnabled() && m_HitShapeActive && math::Vec3Static::Distance(m_StartPos, party->m_Position) > 0.0f) {
         f32 height = party->m_HitHeight;
         math::Vec3 off0(0.0f, height * 0.3f, 0.0f);
         math::Vec3 off1(0.0f, height * 0.6f, 0.0f);
         math::Vec3 off2(0.0f, height * 0.8f, 0.0f);
-        u64 mask = party->m_PartyMemberType == 2 ? 0x0212b6f088318b1fULL : 0x0212b6f080318b1fULL;
-        CollisionResult res;
         math::Vec3 hitPos;
-        bool hit0 = g_CollisionScene->checkSegment(&res, CollisionSegment(m_StartPos + off0, party->m_Position + off0), nullptr, mask);
-        if (hit0) {
-            hitPos = res.m_Hit.m_Pos;
+        bool hit0;
+        {
+            CollisionResult hit0Res;
+            hit0 = g_CollisionScene->checkSegment(&hit0Res, CollisionSegment(m_StartPos + off0, party->m_Position + off0), nullptr, WALL_MASK(party));
+            if (hit0) {
+                hitPos = hit0Res.m_Hit.m_Pos;
+            }
         }
-        bool hit1 = g_CollisionScene->checkSegment(&res, CollisionSegment(m_StartPos + off1, party->m_Position + off1), nullptr, mask);
-        bool hit2 = g_CollisionScene->checkSegment(&res, CollisionSegment(m_StartPos + off2, party->m_Position + off2), nullptr, mask);
+        bool hit1;
+        {
+            CollisionResult hit1Res;
+            hit1 = g_CollisionScene->checkSegment(&hit1Res, CollisionSegment(m_StartPos + off1, party->m_Position + off1), nullptr, WALL_MASK(party));
+        }
+        bool hit2;
+        {
+            CollisionResult hit2Res;
+            hit2 = g_CollisionScene->checkSegment(&hit2Res, CollisionSegment(m_StartPos + off2, party->m_Position + off2), nullptr, WALL_MASK(party));
+        }
         if (hit0 && hit1 && hit2) {
             math::Vec3 delta = m_StartPos - hitPos;
             delta.set_y(0.0f);
@@ -110,12 +123,24 @@ void Command::postCollision(Party* party) {
             math::Vec3 basePos(hitPos.get_x(), party->m_Position.get_y(), hitPos.get_z());
             f32 angle = -30.0f;
             do {
-                bool seg0 = g_CollisionScene->checkSegment(&res, CollisionSegment(basePos + off0, hitPos + delta + off0), nullptr, mask);
-                if (seg0) {
-                    hitPos = res.m_Hit.m_Pos;
+                bool seg0;
+                {
+                    CollisionResult seg0Res;
+                    seg0 = g_CollisionScene->checkSegment(&seg0Res, CollisionSegment(basePos + off0, hitPos + delta + off0), nullptr, WALL_MASK(party));
+                    if (seg0) {
+                        hitPos = seg0Res.m_Hit.m_Pos;
+                    }
                 }
-                bool seg1 = g_CollisionScene->checkSegment(&res, CollisionSegment(basePos + off1, hitPos + delta + off1), nullptr, mask);
-                bool seg2 = g_CollisionScene->checkSegment(&res, CollisionSegment(basePos + off2, hitPos + delta + off2), nullptr, mask);
+                bool seg1;
+                {
+                    CollisionResult seg1Res;
+                    seg1 = g_CollisionScene->checkSegment(&seg1Res, CollisionSegment(basePos + off1, hitPos + delta + off1), nullptr, WALL_MASK(party));
+                }
+                bool seg2;
+                {
+                    CollisionResult seg2Res;
+                    seg2 = g_CollisionScene->checkSegment(&seg2Res, CollisionSegment(basePos + off2, hitPos + delta + off2), nullptr, WALL_MASK(party));
+                }
                 if (!seg0 || !seg1 || !seg2) {
                     party->m_Position = m_StartPos + delta;
                     party->m_SetPosPrev = party->m_SetPos;
@@ -155,9 +180,13 @@ void Command::postCollision(Party* party) {
             party->m_Position = party->m_FollowOffsetPosition + mario->m_Position;
             effOffset.set_y(party->m_Position.get_y() - oldY);
         }
-        for (const std::unique_ptr<eft::Category>& cat : eft::g_Manager->m_Categories) {
-            for (eft::Effect& effect : cat->m_Effects) {
-                if (effect.m_Name[0] != '\0' && std::strcmp(effect.m_Name, "Eff_chCLDA_FLD_Windbreath") == 0) {
+        const auto& categories = eft::g_Manager->m_Categories;
+        for (size_t c = 0; c < categories.size(); c++) {
+            eft::EffectList& effects = categories[c]->m_Effects;
+            // An iterator, not a range-for: main keeps the strcmp call.
+            for (auto it = effects.begin(); it != effects.end(); ++it) {
+                if (it->m_Name[0] != '\0' && std::strcmp(it->m_Name, "Eff_chCLDA_FLD_Windbreath") == 0) {
+                    eft::Effect& effect = *it;
                     gfx::models::DefaultObj* model = party->m_ModelLoads.m_Model->getObj();
                     if (model != nullptr) {
                         gfx::lct::Manager* locators = model->m_Locators;

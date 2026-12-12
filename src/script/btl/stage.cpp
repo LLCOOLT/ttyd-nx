@@ -2134,29 +2134,39 @@ static void _object_fall_attack_meteo(const as::string& name, s32 unitId, bool i
                                 s32 turn = 0;
                                 s32 power = 0;
                                 enemy->getStatus(0x1b, &turn, &power);
-                                if (turn == 0 && enemy->m_AttackEventContext.get() == nullptr &&
-                                    enemy->m_DamageEventContext.get() == nullptr) {
-                                    const unit::UnitWork* reactionWork = nullptr;
-                                    if (enemy->m_DataTable != nullptr) {
-                                        for (const data::BATTLEDATA* dt = enemy->m_DataTable; dt->m_Index != 0; dt++) {
-                                            if (dt->m_Index == 0x3e) {
-                                                reactionWork = &dt->m_Data;
-                                                break;
-                                            }
+                                if (turn != 0) {
+                                    continue;
+                                }
+                                as::ContextHandle attack(enemy->m_AttackEventContext.get());
+                                if (attack.get() != nullptr && attack.get()->m_State == as::Context::STATE_RUNNING) {
+                                    continue;
+                                }
+                                as::ContextHandle damage(enemy->m_DamageEventContext.get());
+                                if (damage.get() != nullptr && damage.get()->m_State == as::Context::STATE_RUNNING) {
+                                    continue;
+                                }
+                                const data::BATTLEDATA* reactionEntry = nullptr;
+                                if (enemy->m_DataTable != nullptr) {
+                                    for (const data::BATTLEDATA* dt = enemy->m_DataTable; dt->m_Index != 0; dt++) {
+                                        if (dt->m_Index == 0x3e) {
+                                            reactionEntry = dt;
+                                            break;
                                         }
-                                    }
-                                    s64 reaction = reactionWork != nullptr ? reactionWork->m_Value.i : 0;
-                                    if (reactionWork != nullptr && reactionWork->getInt() != 0) {
-                                        as::ContextHandle ctx = unit::RunUnitEvent(
-                                            enemy->m_ScriptRes, enemy->m_UnitData->m_ScriptName, enemy->m_Id,
-                                            "enemy_reaction_event", reinterpret_cast<const char*>(reaction), 0);
-                                        if (ctx.get() != nullptr) {
-                                            ctx.get()->m_BattleUnitId = enemy->m_Id;
-                                            enemy->m_AttackEventContext = ctx;
-                                        }
-                                        g_BattleWork->m_BattleFlags |= 0x20000000;
                                     }
                                 }
+                                unit::UnitWork reaction =
+                                    reactionEntry != nullptr ? reactionEntry->m_Data : unit::UnitWork();
+                                if (reaction.getInt() == 0) {
+                                    continue;
+                                }
+                                as::ContextHandle ctx = unit::RunUnitEvent(
+                                    enemy->m_ScriptRes, enemy->m_UnitData->m_ScriptName, enemy->m_Id,
+                                    "enemy_reaction_event", reinterpret_cast<const char*>(reaction.getEventFunc()), 0);
+                                if (ctx.get() != nullptr) {
+                                    ctx.get()->m_BattleUnitId = enemy->m_Id;
+                                    enemy->m_AttackEventContext = ctx;
+                                }
+                                g_BattleWork->m_BattleFlags |= 0x20000000;
                             }
                         }
                         break;

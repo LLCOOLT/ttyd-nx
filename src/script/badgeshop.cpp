@@ -333,6 +333,9 @@ static void PointWinDisp(shop::WinEntry* win);
 static s32 OpenWindow(const ui::hud::CounterDesc* desc) {
     s32 count = ui::hud::g_CounterReady ? ui::hud::COUNTER_ENTRY_COUNT : 0;
     s32 index = 0;
+    // FAKE: loop pragma (docs/FAKES.md): main keeps this search a loop unrolled twice; clang would
+    // unroll it fully and then keep the caller's loop over the windows rolled.
+#pragma clang loop unroll_count(2)
     for (; index < count; index++) {
         if (!(ui::hud::g_CounterEntries[index].flags & ui::hud::COUNTER_ENTRY_ACTIVE)) {
             break;
@@ -549,7 +552,8 @@ static void Setup() {
         }
     }
 
-    static const ui::hud::CounterDesc s_WindowDescs[3] = {
+    // Not const: main loads each window's rectangle from the table (a const one is folded).
+    static ui::hud::CounterDesc s_WindowDescs[3] = {
         {2, 0, 8, {-150, 120, 300, 50}, 0xffffa42b, nullptr,
          reinterpret_cast<void (*)(ui::hud::CounterEntry*)>(NameWinDisp)},
         {2, 0, 8, {-240, -130, 500, 80}, 0xfff0f0f0,
@@ -777,6 +781,20 @@ static inline as::ScriptHandle FindScript(as::Manager* manager, const char* name
     return as::ScriptHandle();
 }
 
+// FAKE: the handle lookup in a function of its own (inlined, no symbol; docs/FAKES.md): main's
+// default owner handle shares a slot with the other branches' locals (inliner's lifetime markers).
+static wld::fld::mobj::Mobj* FindMobj(const char* name) {
+    wld::fld::mobj::MobjHandle handle = wld::fld::mobj::GetHandle(name, wld::fld::mobj::MobjHandle());
+    return handle.get();
+}
+
+// FAKE: the cursor sound in a function of its own (inlined, no symbol; docs/FAKES.md): main's
+// Fade of this call shares its slot with the balloon's vectors, which needs the inliner's
+// lifetime markers around it (a by-value Fade written in ShopMain gets none).
+static void PlayCursorSe() {
+    snd::se::Play("", "SE_SYS_Shop_Info_Cursor", snd::Fade(0.0f), 0.0f, 1.0f, 0, 0x10001, 0);
+}
+
 // The shop's process while its layout is open: the balloons over the goods Mario stands at,
 // the badge box ("Mobj_BoxBadgeA", badgeshop::badge_box_evt) and the purchase
 // (badgeshop::buy_evt, "shop_buy").
@@ -808,14 +826,14 @@ static void ShopMain() {
     if (!wld::fld::g_Manager->m_PlayerManager->m_Param->canAccess(0)) {
         if (wld::fld::g_Manager->m_PlayerManager->m_Param->m_ShellTime > 0.0f) {
             noAccess = true;
-        } else if (mario->m_StopWait->stopped && !mario->m_StopWait->restarting) {
+        } else if (mario->m_StopWait->isStop()) {
             noAccess = true;
         } else {
             found = -1;
         }
     }
     s32 nextCursor = wld::fld::g_Manager->m_PlayerManager->m_Param->m_Unk13c ? -1 : found;
-    bool stopped = mario->m_StopWait->stopped && !mario->m_StopWait->restarting;
+    bool stopped = mario->m_StopWait->isStop();
     if (stopped) {
         noAccess = true;
     }
@@ -845,11 +863,13 @@ static void ShopMain() {
         if (s_Work.selected != -1 && !stopped && (trig & 0x100u)) {
             mario->m_StopWait->requestStop(mario, "Shop", as::ContextHandle(), true, true, 0, true, true, false, true);
             if (s_Work.selected >= 0) {
-                as::ScriptHandle script = FindScript(as::g_Manager, "evt_badgeshop");
-                s_Work.mainEvt = as::g_Manager->createNamedContext("shop_buy", script, "void badgeshop::buy_evt()", 0, 0x8000, 2);
+                as::Manager* manager = as::g_Manager;
+                as::ScriptHandle script = FindScript(manager, "evt_badgeshop");
+                s_Work.mainEvt = manager->createNamedContext("shop_buy", script, "void badgeshop::buy_evt()", 0, 0x8000, 2);
             } else if (s_Work.selected == -2) {
-                as::ScriptHandle script = as::g_Manager->findScript("evt_badgeshop");
-                s_Work.mainEvt = as::g_Manager->createNamedContext("shop_buy", script, "void badgeshop::badge_box_evt()", 0, 0x8000, 2);
+                as::Manager* manager = as::g_Manager;
+                as::ScriptHandle script = manager->findScript("evt_badgeshop");
+                s_Work.mainEvt = manager->createNamedContext("shop_buy", script, "void badgeshop::badge_box_evt()", 0, 0x8000, 2);
             }
             s_Work.selected = -1;
             s_Work.flags |= 2u;
@@ -864,28 +884,33 @@ static void ShopMain() {
             math::Vec3 pos = math::Vec3Static::Zero();
             char name[0x20];
             std::sprintf(name, "bdg%d", cur);
-            wld::fld::item::ItemHandle item = wld::fld::item::GetHandle(name, wld::fld::item::ItemHandle());
-            if (wld::fld::item::Item* p = item.get()) {
-                pos = p->m_Position;
+            {
+                wld::fld::item::ItemHandle item = wld::fld::item::GetHandle(name, wld::fld::item::ItemHandle());
+                if (wld::fld::item::Item* p = item.get()) {
+                    pos = p->m_Position;
+            }
             }
             pos.set_y(pos.get_y() + 3.6f);
-            math::Vec3 zero0 = math::Vec3(0.0f, 0.0f, 0.0f);
-            math::Vec3 zero1 = math::Vec3(0.0f, 0.0f, 0.0f);
-            ui::g_Manager->m_Balloon->open("Balloon_A", "ActionBalloon_buy", &zero0, &zero1);
+            {
+                math::Vec3 zero0 = math::Vec3(0.0f, 0.0f, 0.0f);
+                math::Vec3 zero1 = math::Vec3(0.0f, 0.0f, 0.0f);
+                ui::g_Manager->m_Balloon->open("Balloon_A", "ActionBalloon_buy", &zero0, &zero1);
+            }
             ui::hud::Balloon* balloon = ui::g_Manager->m_Balloon;
             balloon->m_Flag90 = true;
             balloon->m_Pos1 = pos;
-            snd::se::Play("", "SE_SYS_Shop_Info_Cursor", snd::Fade(0.0f), 0.0f, 1.0f, 0, 0x10001, 0);
+            PlayCursorSe();
         } else if (cur == -2) {
             math::Vec3 pos = math::Vec3Static::Zero();
-            wld::fld::mobj::MobjHandle box = wld::fld::mobj::GetHandle("Mobj_BoxBadgeA", wld::fld::mobj::MobjHandle());
-            if (wld::fld::mobj::Mobj* p = box.get()) {
+            if (wld::fld::mobj::Mobj* p = FindMobj("Mobj_BoxBadgeA")) {
                 pos = p->m_Position;
             }
             pos.set_y(pos.get_y() + 3.6f);
-            math::Vec3 zero0 = math::Vec3(0.0f, 0.0f, 0.0f);
-            math::Vec3 zero1 = math::Vec3(0.0f, 0.0f, 0.0f);
-            ui::g_Manager->m_Balloon->open("Balloon_A", "ActionBalloon_access", &zero0, &zero1);
+            {
+                math::Vec3 zero0 = math::Vec3(0.0f, 0.0f, 0.0f);
+                math::Vec3 zero1 = math::Vec3(0.0f, 0.0f, 0.0f);
+                ui::g_Manager->m_Balloon->open("Balloon_A", "ActionBalloon_access", &zero0, &zero1);
+            }
             ui::hud::Balloon* balloon = ui::g_Manager->m_Balloon;
             balloon->m_Flag90 = true;
             balloon->m_Pos1 = pos;

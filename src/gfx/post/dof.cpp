@@ -48,14 +48,14 @@ void FillBuffers(UniformBuffer& buffer, Setup setup) {
     }
 }
 
-void* InitializeStaticBuffer(nn::gfx::Buffer* buffer, GpuMemory* memory, size_t size, s32 gpuAccessFlags) {
+void* InitializeStaticBuffer(nn::gfx::Buffer* buffer, nn::gfx::Device* device, GpuMemory* memory, size_t size,
+                             s32 gpuAccessFlags) {
     nn::gfx::BufferInfo info = {};
     info.SetDefault();
     info.SetSize(size);
     info.SetGpuAccessFlags(gpuAccessFlags);
-    nn::gfx::Device* device = &g_Manager->m_Device;
     size_t alignment = nn::gfx::Buffer::GetBufferAlignment(device, info);
-    ptrdiff_t offset = memory->allocate(alignment, info.GetSize());
+    ptrdiff_t offset = memory->allocate(alignment, size);
     buffer->Initialize(device, info, &memory->m_Pool, offset, info.GetSize());
     return buffer->Map();
 }
@@ -84,7 +84,7 @@ DofBuffer::DofBuffer(Manager* manager) : m_Manager(manager), m_Blur1(nullptr) {
 
 // 0x7100912390
 Dof::Dof(Manager& manager)
-    : ScreenSpaceObj(manager, {0, true, 1, 7, 7, nn::gfx::ComparisonFunction_Equal, false}),
+    : ScreenSpaceObj(manager, InitArg(true, 1, 7, 7, nn::gfx::ComparisonFunction_Equal)),
       m_Camera(nullptr),
       m_NearStart(0.0f),
       m_NearEnd(10.0f),
@@ -92,6 +92,9 @@ Dof::Dof(Manager& manager)
       m_FarEnd(1000.0f),
       m_BlurSize(4.0f),
       m_OnlyFarOptimization(false) {
+    // main reads the manager once here for the sampler and the static buffers' device; the buffer
+    // memory and the sampler's registration read it again, the mask rasterizer uses g_Manager's.
+    Manager* owner = m_Manager;
     for (s32 i = 0; i < SHADER_COUNT; i++) {
         m_Shaders[i] = std::make_shared<Shader>("posteft", "dof");
         m_Shaders[i]->addOption("phase", i);
@@ -101,12 +104,11 @@ Dof::Dof(Manager& manager)
     GpuMemory* memory = m_Manager->m_BufferMemory;
     m_ParamBuffer.initialize(memory, 0x20);
     FillBuffers(m_ParamBuffer, [](void* data, size_t size) { std::memset(data, 0, size); });
-    {
-        nn::gfx::SamplerInfo info = {};
-        info.SetDefault();
-        m_Sampler.m_Sampler.Initialize(&m_Manager->m_Device, info);
-        m_Sampler.m_Slot = m_Manager->registerSampler(&m_Sampler.m_Sampler);
-    }
+    // At function scope: main keeps its own stack slot (not shared with the later infos).
+    nn::gfx::SamplerInfo samplerInfo = {};
+    samplerInfo.SetDefault();
+    m_Sampler.m_Sampler.Initialize(&owner->m_Device, samplerInfo);
+    m_Sampler.m_Slot = m_Manager->registerSampler(&m_Sampler.m_Sampler);
     util::InitializeDepthStencilState(&m_StencilWrite, [](nn::gfx::DepthStencilStateInfo& info) {
         info.SetDepthTestEnabled(true);
         info.SetDepthComparisonFunction(nn::gfx::ComparisonFunction_Less);
@@ -127,21 +129,21 @@ Dof::Dof(Manager& manager)
     {
         nn::gfx::RasterizerStateInfo info = {};
         info.SetDefault();
-        info.SetFillMode(nn::gfx::FillMode_Solid);
         info.SetCullMode(nn::gfx::CullMode_Front);
         info.SetPrimitiveTopologyType(nn::gfx::PrimitiveTopologyType_Triangle);
+        info.SetFillMode(nn::gfx::FillMode_Solid);
         info.SetDepthClipEnabled(false);
         info.SetScissorEnabled(true);
-        m_MaskRasterizer.Initialize(&m_Manager->m_Device, info);
+        m_MaskRasterizer.Initialize(&g_Manager->m_Device, info);
     }
     m_VertexCount = 8;
     m_IndexCount = 36;
-    void* vertices =
-        InitializeStaticBuffer(&m_VertexBuffer, memory, sizeof(BOX_VERTICES), nn::gfx::GpuAccess_VertexBuffer);
+    void* vertices = InitializeStaticBuffer(&m_VertexBuffer, &owner->m_Device, memory, sizeof(BOX_VERTICES),
+                                            nn::gfx::GpuAccess_VertexBuffer);
     std::memcpy(vertices, BOX_VERTICES, sizeof(BOX_VERTICES));
     m_VertexBuffer.Unmap();
-    void* indices =
-        InitializeStaticBuffer(&m_IndexBuffer, memory, sizeof(BOX_INDICES), nn::gfx::GpuAccess_IndexBuffer);
+    void* indices = InitializeStaticBuffer(&m_IndexBuffer, &owner->m_Device, memory, sizeof(BOX_INDICES),
+                                           nn::gfx::GpuAccess_IndexBuffer);
     std::memcpy(indices, BOX_INDICES, sizeof(BOX_INDICES));
     m_IndexBuffer.Unmap();
     m_VertexLayout.addAttribute(0, nn::gfx::AttributeFormat_32_32_32_Float);

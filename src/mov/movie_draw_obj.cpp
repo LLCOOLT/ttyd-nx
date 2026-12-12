@@ -747,11 +747,24 @@ static void AddFrame(MovieDrawObj* drawObj, s32 index, s64 time, u32 flags) {
 }
 
 // Reads the output format of `decoder` (inlined into eventThread; nothing is kept).
-static void ReadOutputFormat(movie::Decoder* decoder) {
+__attribute__((always_inline)) static void ReadOutputFormat(movie::Decoder* decoder) {
     movie::MediaData data;
     decoder->GetOutputFormat(&data);
-    TrackInfo info;
-    ReadTrackInfo(data, &info);
+    // The values are read into locals of their own and dropped (the mime one uninitialised).
+    const char* mime;
+    s32 bitRate = 0;
+    s32 frameRate = 0;
+    s32 channelCount = 0;
+    s32 sampleRate = 0;
+    s32 width = 0;
+    s32 height = 0;
+    data.FindString("mime", &mime);
+    data.FindInt32("bit-rate", &bitRate);
+    data.FindInt32("frame-rate", &frameRate);
+    data.FindInt32("channel-count", &channelCount);
+    data.FindInt32("sample-rate", &sampleRate);
+    data.FindInt32("width", &width);
+    data.FindInt32("height", &height);
 }
 
 // 0x7100954950
@@ -760,35 +773,98 @@ static void ReadOutputFormat(movie::Decoder* decoder) {
 // audio output.
 void Movie::eventThread(void* arg) {
     Movie* movie = static_cast<Movie*>(arg);
-    static const s32 HOLDER_COUNT = 9;
     static const s32 QUIT = 8;
     for (;;) {
-        nn::os::EventType* events[HOLDER_COUNT] = {
-            &movie->m_VideoDecoderEvent0.m_Event, &movie->m_VideoDecoderEvent1.m_Event,
-            &movie->m_VideoDecoderEvent2.m_Event, &movie->m_VideoDecoderEvent3.m_Event,
-            &movie->m_AudioDecoderEvent0.m_Event, &movie->m_AudioDecoderEvent1.m_Event,
-            &movie->m_AudioDecoderEvent2.m_Event, &movie->m_AudioDecoderEvent3.m_Event,
-            &movie->m_QuitEvent.m_Event,
-        };
-        nn::os::MultiWaitType multiWait;
-        nn::os::MultiWaitHolderType holders[HOLDER_COUNT];
-        nn::os::InitializeMultiWait(&multiWait);
-#pragma unroll
-        for (s32 i = 0; i < HOLDER_COUNT; i++) {
-            nn::os::InitializeMultiWaitHolder(&holders[i], events[i]);
-            nn::os::LinkMultiWaitHolder(&multiWait, &holders[i]);
-        }
-        nn::os::MultiWaitHolderType* signalled = nn::os::WaitAny(&multiWait);
+        // The multi-wait lives only until the signalled event is known.
         s32 which = -1;
-#pragma unroll
-        for (s32 i = HOLDER_COUNT - 1; i >= 0; i--) {
-            if (signalled == &holders[i]) {
-                which = i;
+        {
+            // One holder each (not an array): main gives each its own stack slot.
+            nn::os::MultiWaitType multiWait;
+            nn::os::MultiWaitHolderType videoInput;
+            nn::os::MultiWaitHolderType videoOutput;
+            nn::os::MultiWaitHolderType videoFormat;
+            nn::os::MultiWaitHolderType videoError;
+            nn::os::MultiWaitHolderType audioInput;
+            nn::os::MultiWaitHolderType audioOutput;
+            nn::os::MultiWaitHolderType audioFormat;
+            nn::os::MultiWaitHolderType audioError;
+            nn::os::MultiWaitHolderType quit;
+            nn::os::InitializeMultiWait(&multiWait);
+            nn::os::InitializeMultiWaitHolder(&videoInput, &movie->m_VideoDecoderEvent0.m_Event);
+            nn::os::LinkMultiWaitHolder(&multiWait, &videoInput);
+            nn::os::InitializeMultiWaitHolder(&videoOutput, &movie->m_VideoDecoderEvent1.m_Event);
+            nn::os::LinkMultiWaitHolder(&multiWait, &videoOutput);
+            nn::os::InitializeMultiWaitHolder(&videoFormat, &movie->m_VideoDecoderEvent2.m_Event);
+            nn::os::LinkMultiWaitHolder(&multiWait, &videoFormat);
+            nn::os::InitializeMultiWaitHolder(&videoError, &movie->m_VideoDecoderEvent3.m_Event);
+            nn::os::LinkMultiWaitHolder(&multiWait, &videoError);
+            nn::os::InitializeMultiWaitHolder(&audioInput, &movie->m_AudioDecoderEvent0.m_Event);
+            nn::os::LinkMultiWaitHolder(&multiWait, &audioInput);
+            nn::os::InitializeMultiWaitHolder(&audioOutput, &movie->m_AudioDecoderEvent1.m_Event);
+            nn::os::LinkMultiWaitHolder(&multiWait, &audioOutput);
+            nn::os::InitializeMultiWaitHolder(&audioFormat, &movie->m_AudioDecoderEvent2.m_Event);
+            nn::os::LinkMultiWaitHolder(&multiWait, &audioFormat);
+            nn::os::InitializeMultiWaitHolder(&audioError, &movie->m_AudioDecoderEvent3.m_Event);
+            nn::os::LinkMultiWaitHolder(&multiWait, &audioError);
+            nn::os::InitializeMultiWaitHolder(&quit, &movie->m_QuitEvent.m_Event);
+            nn::os::LinkMultiWaitHolder(&multiWait, &quit);
+            nn::os::MultiWaitHolderType* signalled = nn::os::WaitAny(&multiWait);
+            if (signalled == &quit) {
+                which = 8;
+                signalled = nullptr;
             }
-            nn::os::UnlinkMultiWaitHolder(&holders[i]);
-            nn::os::FinalizeMultiWaitHolder(&holders[i]);
+            nn::os::UnlinkMultiWaitHolder(&quit);
+            nn::os::FinalizeMultiWaitHolder(&quit);
+            if (signalled == &audioError) {
+                which = 7;
+                signalled = nullptr;
+            }
+            nn::os::UnlinkMultiWaitHolder(&audioError);
+            nn::os::FinalizeMultiWaitHolder(&audioError);
+            if (signalled == &audioFormat) {
+                which = 6;
+                signalled = nullptr;
+            }
+            nn::os::UnlinkMultiWaitHolder(&audioFormat);
+            nn::os::FinalizeMultiWaitHolder(&audioFormat);
+            if (signalled == &audioOutput) {
+                which = 5;
+                signalled = nullptr;
+            }
+            nn::os::UnlinkMultiWaitHolder(&audioOutput);
+            nn::os::FinalizeMultiWaitHolder(&audioOutput);
+            if (signalled == &audioInput) {
+                which = 4;
+                signalled = nullptr;
+            }
+            nn::os::UnlinkMultiWaitHolder(&audioInput);
+            nn::os::FinalizeMultiWaitHolder(&audioInput);
+            if (signalled == &videoError) {
+                which = 3;
+                signalled = nullptr;
+            }
+            nn::os::UnlinkMultiWaitHolder(&videoError);
+            nn::os::FinalizeMultiWaitHolder(&videoError);
+            if (signalled == &videoFormat) {
+                which = 2;
+                signalled = nullptr;
+            }
+            nn::os::UnlinkMultiWaitHolder(&videoFormat);
+            nn::os::FinalizeMultiWaitHolder(&videoFormat);
+            if (signalled == &videoOutput) {
+                which = 1;
+                signalled = nullptr;
+            }
+            nn::os::UnlinkMultiWaitHolder(&videoOutput);
+            nn::os::FinalizeMultiWaitHolder(&videoOutput);
+            if (signalled == &videoInput) {
+                which = 0;
+                signalled = nullptr;
+            }
+            nn::os::UnlinkMultiWaitHolder(&videoInput);
+            nn::os::FinalizeMultiWaitHolder(&videoInput);
+            nn::os::FinalizeMultiWait(&multiWait);
         }
-        nn::os::FinalizeMultiWait(&multiWait);
 
         movie::Decoder* video = movie->m_VideoDecoder.get();
         movie::Decoder* audio = movie->m_AudioDecoder.get();

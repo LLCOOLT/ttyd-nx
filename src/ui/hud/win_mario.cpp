@@ -338,15 +338,9 @@ void winMarioInit(WinWork* wp) {
         }
     } else if (wp->cursorX != x || wp->cursorY != y) {
         if (x > 3840.0f || x < -3840.0f || y > 2160.0f || y < -2160.0f) {
-            if (x > 1920.0f) {
-                x = 1920.0f;
-            }
-            if (x <= -1920.0f) {
-                x = -1920.0f;
-            }
-            if (y <= -1080.0f) {
-                y = -1080.0f;
-            }
+            // As winLogStoneCenterSet: main clamps y from the clamped x.
+            x = std::fmax(std::min(x, 1920.0f), -1920.0f);
+            y = std::fmax(std::min(x, 1080.0f), -1080.0f);
         }
         wp->cursorX = x;
         wp->cursorY = y;
@@ -405,12 +399,14 @@ void winMarioInit(WinWork* wp) {
     gfx::models::DefaultObj* obj = chr.m_Model->m_Obj;
     obj->setTextureFile(0, nullptr);
     // The materials' own textures back.
-    nn::g3d::ModelObj* g3dModel = static_cast<nn::g3d::ModelObj*>(obj->getG3dModel());
-    for (s32 i = 0; i < g3dModel->GetMaterialCount(); i++) {
+    nn::g3d::ModelObj* g3dModel = &obj->m_G3dModel;
+    s32 materialCount = g3dModel->GetMaterialCount();
+    for (s32 i = 0; i < materialCount; i++) {
         nn::g3d::MaterialObj* mat = g3dModel->GetMaterial(i);
         const nn::g3d::ResMaterial* res = mat->GetResource();
-        for (s32 j = 0; j < res->GetTextureCount(); j++) {
-            mat->SetTexture(j, res->GetTexture(j));
+        s32 textureCount = res->GetTextureCount();
+        for (s32 j = 0; j < textureCount; j++) {
+            mat->SetTexture(j, mat->GetResource()->GetTexture(j));
         }
     }
 

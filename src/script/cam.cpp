@@ -173,7 +173,7 @@ static void StopShake(u32 channel) {
 
 
 static void SetCharacterBlendPhase(ChrHandle handle) {
-    GetManager()->m_CharacterBlend->m_Chr.set(handle.get());
+    GetManager()->m_CharacterBlend->m_Chr.assign(handle.get());
     GetManager()->m_CharacterBlend->m_Changed = true;
     as::Context::current()->done();
 }
@@ -223,7 +223,7 @@ static void SetRoadTargetChr(ChrHandle chr) {
     if (c == nullptr) {
         return;
     }
-    GetManager()->current()->m_Target.set(c->m_CamTarget);
+    GetManager()->current()->m_Target.assign(c->m_CamTarget.get());
     as::Context::current()->done();
 }
 
@@ -242,7 +242,7 @@ static ChrHandle GetRoadTargetChr() {
 // 0x71002b8e60
 static void SetRoadTargetPos(math::Vec3& pos) {
     MainCamera* state = GetManager()->current();
-    state->m_Target.set(nullptr);
+    state->m_Target.assign(nullptr);
     state->m_StaticTarget.m_Pos = pos;
     as::Context::current()->done();
 }

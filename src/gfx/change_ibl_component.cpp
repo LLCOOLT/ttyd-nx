@@ -22,7 +22,7 @@ static inline void BindIblTexture(CommandBuffer& buffer, EnvObj* env, s32 slot, 
     if (!texture.IsValid()) {
         return;
     }
-    const nn::gfx::DescriptorSlot& sampler = env->m_SamplerSlot;
+    const nn::gfx::DescriptorSlot& sampler = env->m_Sampler.m_Slot;
     buffer.current().SetTextureAndSampler(slot, nn::gfx::ShaderStage_Pixel, texture, sampler);
     buffer.current().SetTextureAndSampler(slot, nn::gfx::ShaderStage_Compute, texture, sampler);
 }

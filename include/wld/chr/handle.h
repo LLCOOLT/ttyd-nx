@@ -26,7 +26,7 @@ public:
     virtual ~ChrHandle();
 
     ChrHandle& operator=(const ChrHandle& h) {
-        set(h.get());
+        assign(h.get());
         return *this;
     }
 };

@@ -6,6 +6,7 @@
 
 #include "math/matrix.h"
 #include "math/vector.h"
+#include "nn/util/util_MathTypes.h"
 #include "snd/handle_ptr.h"
 #include "types.h"
 #include "wld/btl/unit/model.h"
@@ -48,7 +49,9 @@ struct ZakoGun {
     math::Vec3 target;  // 0x60
     math::Vec3 vel;     // 0x70
     math::Vec3 ofs;     // 0x80
-    math::Vec3 rot;     // 0x90
+    // The turn in degrees about x, y and z: plain floats (main stores them one by one).
+    nn::util::Float3 rot;  // 0x90
+    u8 pad_9c[0xa0 - 0x9c];
 };
 
 // The horde's shared work (0x1a0 bytes; allocated by ZakogunExtInit).

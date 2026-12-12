@@ -74,7 +74,7 @@ FadeStandard::FadeStandard(u32 ch, const char* name, const FadeData* data, s32 m
         const char* subName = data->m_Name;
         u32 type = GetFadeType(data->m_Type);
         const char* color = data->m_Anim;
-        m_SubName = std::string("FadeSubColor") + std::to_string(ch);
+        m_SubName = std::string("FadeSubColor") + std::to_string(static_cast<s32>(ch));
         m_Sub = CreateChild<FadeSubColor>(m_SubName.c_str(), m_Priority - 1, scene, subName, type,
                                           msec, color, ch);
     } else if (strcmp(data->m_Kind, "Model") == 0) {
@@ -86,7 +86,7 @@ FadeStandard::FadeStandard(u32 ch, const char* name, const FadeData* data, s32 m
         const char* subName = data->m_Name;
         u32 type = GetFadeType(data->m_Type);
         bool loadsAsync = data->m_LoadsAsync;
-        m_SubName = std::string("FadeSubModel") + std::to_string(ch);
+        m_SubName = std::string("FadeSubModel") + std::to_string(static_cast<s32>(ch));
         m_Sub = CreateChild<FadeSubModel>(m_SubName.c_str(), m_Priority - 1, scene, subName, file,
                                           anim, param, type, ch, msec, flag, loadsAsync, center);
     }

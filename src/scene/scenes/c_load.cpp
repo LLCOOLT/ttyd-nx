@@ -1102,7 +1102,8 @@ void C_Load::setupSlot(s32 slot, s32 pouchIndex) {
     ui::Layer& layer = m_SlotLayers[slot];
     bool hasData = m_SlotHasData[pouchIndex];
 
-    std::string type = SlotLocatorName("SaveSlot_Type_", slot + 1);
+    std::string type = "SaveSlot_Type_";
+    type += std::to_string(slot + 1);
     layer.playAnim(type.c_str(), 0, false, false, false);
     layer.playAnim("SaveSlot_Arrow_Off", ARROW_CHANNEL, false, false, false);
     layer.setText("Txt_SlotTitle", "SaveSlot_SlotTitle", slot + 1, 0, 0, 0, 0);
@@ -1170,14 +1171,31 @@ void C_Load::setupSlot(s32 slot, s32 pouchIndex) {
         case 3:
             SetChannelFrame(layer, 3, 2.0f);
             break;
-        case pouch::PARTY_YOSHI: {
-            static const f32 YOSHI_FRAMES[] = {3.0f, 7.0f, 8.0f, 9.0f, 10.0f, 11.0f, 12.0f};
-            u8 color = data.party[pouch::PARTY_YOSHI].color;
-            if (color < 7) {
-                layer.setAnimFrame(3, YOSHI_FRAMES[color]);
+        case pouch::PARTY_YOSHI:
+            switch (data.party[pouch::PARTY_YOSHI].color) {
+            case 0:
+                layer.setAnimFrame(3, 3.0f);
+                break;
+            case 1:
+                layer.setAnimFrame(3, 7.0f);
+                break;
+            case 2:
+                layer.setAnimFrame(3, 8.0f);
+                break;
+            case 3:
+                layer.setAnimFrame(3, 9.0f);
+                break;
+            case 4:
+                layer.setAnimFrame(3, 10.0f);
+                break;
+            case 5:
+                layer.setAnimFrame(3, 11.0f);
+                break;
+            case 6:
+                layer.setAnimFrame(3, 12.0f);
+                break;
             }
             break;
-        }
         case 5:
             SetChannelFrame(layer, 3, 4.0f);
             break;
@@ -1216,9 +1234,15 @@ void C_Load::setupSlot(s32 slot, s32 pouchIndex) {
 
     layer.setText("Txt_Level_Num", "SaveSlot_Level_Num", data.level, 0, 0, 0, 0);
     nn::os::Tick playTime = {data.playTime};
+    // The hours and the minutes each from their own conversion of the play time (as main);
+    // past 9999 hours it shows 9999:59.
     u32 seconds = static_cast<u32>(nn::os::ConvertToTimeSpan(playTime).m_NanoSeconds / 1000000000);
-    s32 hours = seconds < 36000000 ? seconds / 3600 : 9999;
-    s32 minutes = seconds < 36000000 ? seconds % 3600 / 60 : 59;
+    s32 hours = seconds / 3600;
+    s32 minutes = static_cast<u32>(nn::os::ConvertToTimeSpan(playTime).m_NanoSeconds / 1000000000) % 3600 / 60;
+    if (seconds >= 36000000) {
+        hours = 9999;
+        minutes = 59;
+    }
     layer.setText("Txt_Playtime_Num", "SaveSlot_Playtime_Num", hours, minutes, 0, 0, 0);
     layer.setText("Txt_Lastplay_Num", "SaveSlot_Lastplay_Num", data.year, data.month, data.day, data.hour,
                   data.minute);

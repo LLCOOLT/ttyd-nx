@@ -101,7 +101,9 @@ static inline void InsertEnd(Manager* manager) {
 }
 
 // 0x71008bad0c
-void StartProcess() {
+// FAKE: noinline (docs/FAKES.md): main's Create() calls it; with sys::proc::Manager::find a call at
+// compile time Create is small enough for clang to inline it.
+__attribute__((noinline)) void StartProcess() {
     sys::proc::Manager* procs = sys::proc::g_Manager;
     if (procs->find(Manager::NAME) != nullptr) {
         return;

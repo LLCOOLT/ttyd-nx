@@ -11,16 +11,20 @@ namespace ui {
 
 // A signal light of the display.
 struct UISignalTimingSignal {
-    UILayer* m_Layer;  // AC_Parts_Smalllight
-    u8 pad_8[0x30 - 0x8];
+    UILayer* m_Layer = nullptr;  // AC_Parts_Smalllight
+    // Placement and scale (provisional names; set by the constructor).
+    math::Vec3 m_Position = math::Vec3(0.0f, 0.0f, 0.0f);  // 0x10
+    math::Vec3 m_Scale = math::Vec3(1.0f, 1.0f, 1.0f);     // 0x20
 };
 
 // The stick, the button and the check of one of the display's inputs.
 struct UISignalTimingKey {
-    UILayer* m_Stick;  // AC_Parts_Stick
-    UILayer* m_Button;  // AC_Parts_Key
-    UILayer* m_Check;  // AC_Parts_Check
-    u8 pad_18[0x40 - 0x18];
+    UILayer* m_Stick = nullptr;   // AC_Parts_Stick
+    UILayer* m_Button = nullptr;  // AC_Parts_Key
+    UILayer* m_Check = nullptr;   // AC_Parts_Check
+    // Placement and scale (provisional names; set by the constructor).
+    math::Vec3 m_Position = math::Vec3(0.0f, 0.0f, 0.0f);  // 0x20
+    math::Vec3 m_Scale = math::Vec3(1.0f, 1.0f, 1.0f);     // 0x30
 };
 
 class UISignalTiming : public UIBase {
@@ -46,18 +50,18 @@ public:
     // Opens the display when the command starts (0x7100814a7c).
     void start();
 
-    UILayer* m_Base;  // 0x1f0: AC_Layout
-    UILayer* m_Plate;  // 0x1f8: AC_VVA1
-    UILayer* m_Clda;  // 0x200: AC_CLDA4
-    UILayer* m_Bomb;  // 0x208: AC_BOMB3
+    UILayer* m_Base = nullptr;  // 0x1f0: AC_Layout
+    UILayer* m_Plate = nullptr;  // 0x1f8: AC_VVA1
+    UILayer* m_Clda = nullptr;  // 0x200: AC_CLDA4
+    UILayer* m_Bomb = nullptr;  // 0x208: AC_BOMB3
     UISignalTimingSignal m_Signals[3];  // 0x210
     UISignalTimingKey m_Keys[3];  // 0x2a0
-    UILayer* m_Button;  // 0x360: AC_Parts_Key
-    UILayer* m_Check;  // 0x368: AC_Parts_Check
+    UILayer* m_Button = nullptr;  // 0x360: AC_Parts_Key
+    UILayer* m_Check = nullptr;  // 0x368: AC_Parts_Check
     // ACWork::m_SignalTime as drawn the last frame (the go sound plays as it passes a signal).
-    f32 m_PrevTime;  // 0x370
+    f32 m_PrevTime = 0.0f;  // 0x370
     // SIGNAL_TIMING_STATE_*
-    s32 m_State;  // 0x374
+    s32 m_State = 0;  // 0x374
 };
 
 // UISignalTiming::m_State: off, shown, closing.

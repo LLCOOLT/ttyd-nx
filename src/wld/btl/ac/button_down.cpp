@@ -63,14 +63,14 @@ s32 ButtonDownMain() {
                 case -4: {
                     std::uniform_int_distribution<s32> dist(0, 99);
                     key = dist(math::g_RandomEngine) < streak * 40 + 50 ? BTLPAD_B : BTLPAD_X;
+                    ac->m_ButtonDownKeys[i] = key;
+                    ac->m_ButtonDownResults[i] = 0;
                     if (key == prevKey) {
                         streak = prevKey == BTLPAD_B ? streak - 1 : streak + 1;
                         continue;
                     }
                     streak = 0;
                     prevKey = key;
-                    ac->m_ButtonDownKeys[i] = key;
-                    ac->m_ButtonDownResults[i] = 0;
                     break;
                 }
                 case -3:
@@ -101,7 +101,7 @@ s32 ButtonDownMain() {
                             std::uniform_int_distribution<s32> dist(0, 3);
                             key = s_ButtonDownKeys[dist(math::g_RandomEngine)];
                             unique = true;
-                            for (s32 j = 0; j < i; j++) {
+                            for (s32 j = i - 1; j >= 0; j--) {
                                 if (ac->m_ButtonDownKeys[j] == key) {
                                     unique = false;
                                 }
@@ -116,14 +116,14 @@ s32 ButtonDownMain() {
                 case -2: {
                     std::uniform_int_distribution<s32> dist(0, 99);
                     key = dist(math::g_RandomEngine) < streak * 20 + 50 ? BTLPAD_A : BTLPAD_B;
+                    ac->m_ButtonDownKeys[i] = key;
+                    ac->m_ButtonDownResults[i] = 0;
                     if (key == prevKey) {
                         streak = prevKey == BTLPAD_A ? streak - 1 : streak + 1;
                         continue;
                     }
                     streak = 0;
                     prevKey = key;
-                    ac->m_ButtonDownKeys[i] = key;
-                    ac->m_ButtonDownResults[i] = 0;
                     break;
                 }
                 default: {
@@ -132,7 +132,7 @@ s32 ButtonDownMain() {
                         std::uniform_int_distribution<s32> dist(0, 6);
                         key = s_ButtonDownKeys[dist(math::g_RandomEngine)];
                         unique = true;
-                        for (s32 j = 0; j < i; j++) {
+                        for (s32 j = i - 1; j >= 0; j--) {
                             if (ac->m_ButtonDownKeys[j] == key) {
                                 unique = false;
                             }

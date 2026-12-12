@@ -364,7 +364,7 @@ void InitializeVoiceData() {
                     g_Target->FindDataList("snd::data::s_voiceDataList", id, langId, s_CategoryData[i]));
                 if (list != nullptr) {
                     for (s32 j = 0; j < list->num; j++) {
-                        if (s_VoiceFind->Find(list->data[j].name) != nullptr) {
+                        if (s_VoiceFind->Get(list->data[j].name) != nullptr) {
                             continue;
                         }
                         const_cast<VoiceData&>(list->data[j]).flagId =
@@ -373,8 +373,9 @@ void InitializeVoiceData() {
                             RegisterFlagName(list->data[j].m_EffectSignalName, &list->data[j].m_EffectSignalId);
                         const_cast<VoiceData&>(list->data[j]).m_EventId =
                             RegisterFlagName(list->data[j].m_EventName, &list->data[j].m_EventId);
-                        VoiceInfo& info = s_VoiceInfo[voiceIdx++];
-                        s_VoiceFind->Push(list->data[j].name, const_cast<VoiceData*>(&list->data[j]), &info);
+                        s_VoiceFind->Push(list->data[j].name, const_cast<VoiceData*>(&list->data[j]),
+                                          &s_VoiceInfo[voiceIdx]);
+                        VoiceInfo& info = s_VoiceInfo[voiceIdx];
                         const VoiceData& voice = list->data[j];
                         s32 delayType = voice.delayType;
                         f32 delay = voice.delay;
@@ -386,6 +387,8 @@ void InitializeVoiceData() {
                             s32 range = static_cast<s32>(delay);
                             info.m_PlayTarget = RandomIndex(range != 0 ? range : 1);
                         }
+                        info.data = const_cast<VoiceData*>(&voice);
+                        voiceIdx++;
                     }
                 }
             }
@@ -395,7 +398,7 @@ void InitializeVoiceData() {
                 g_Target->FindDataList("snd::data::s_voiceDataList", id, nullptr, s_CategoryData[i]));
             if (list != nullptr) {
                 for (s32 j = 0; j < list->num; j++) {
-                    if (s_VoiceFind->Find(list->data[j].name) != nullptr) {
+                    if (s_VoiceFind->Get(list->data[j].name) != nullptr) {
                         continue;
                     }
                     const_cast<VoiceData&>(list->data[j]).flagId =
@@ -404,8 +407,9 @@ void InitializeVoiceData() {
                         RegisterFlagName(list->data[j].m_EffectSignalName, &list->data[j].m_EffectSignalId);
                     const_cast<VoiceData&>(list->data[j]).m_EventId =
                         RegisterFlagName(list->data[j].m_EventName, &list->data[j].m_EventId);
-                    VoiceInfo& info = s_VoiceInfo[voiceIdx++];
-                    s_VoiceFind->Push(list->data[j].name, const_cast<VoiceData*>(&list->data[j]), &info);
+                    s_VoiceFind->Push(list->data[j].name, const_cast<VoiceData*>(&list->data[j]),
+                                      &s_VoiceInfo[voiceIdx]);
+                    VoiceInfo& info = s_VoiceInfo[voiceIdx];
                     const VoiceData& voice = list->data[j];
                     s32 delayType = voice.delayType;
                     f32 delay = voice.delay;
@@ -417,6 +421,8 @@ void InitializeVoiceData() {
                         s32 range = static_cast<s32>(delay);
                         info.m_PlayTarget = RandomIndex(range != 0 ? range : 1);
                     }
+                    info.data = const_cast<VoiceData*>(&voice);
+                    voiceIdx++;
                 }
             }
         }

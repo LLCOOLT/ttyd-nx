@@ -48,7 +48,8 @@ public:
         std::string_view anime;  // 0x10: what setMode plays ("静止", "ジャバラジャンプ構え", "停止")
         f32 width;               // 0x20: the combined albedo's size
         f32 height;              // 0x24
-        u8 pad_28[0x30 - 0x28];
+        bool backAlbedo;         // 0x28: update renames the albedo's "_front" textures "_back"
+        u8 pad_29[0x30 - 0x29];
     };
     static const ModeParam s_ModeParams[];  // 0x7100f04540
 

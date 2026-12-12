@@ -1212,7 +1212,8 @@ void winLogStoneCenterSet(WinWork* wp, const nn::util::Vector3f& pos) {
     }
 }
 
-void winLogStarStoneCenterUpdate() {
+// FAKE: noinline (docs/FAKES.md): main calls it out of line from winLogStarStoneMain.
+__attribute__((noinline)) void winLogStarStoneCenterUpdate() {
     Layer& page = g_WinModel.m_LogStarStone;
     if (page.m_Parts.empty() || !page.isShown()) {
         return;
@@ -1415,6 +1416,9 @@ void winReInit(WinWork* wp) {
     wp->openTimer = 0;
     wp->state = 0;
     wp->lockCount = 0;
+    wp->reInitWork[0] = 0;
+    wp->reInitWork[1] = 0;
+    wp->reInitFlag = false;
     wp->tab = 0;
     wp->tabCount = 0;
     for (s32 i = 0; i < 6; i++) {
@@ -1430,10 +1434,15 @@ void winReInit(WinWork* wp) {
         wp->sheets[i] = WinSheet{};
     }
     wp->sortReturnState = 0;
+    for (s32 i = 0; i < 4; i++) {
+        wp->sortWork[i] = 0;
+    }
     wp->menuTextMenu = 0;
     wp->menuText.clear();
     wp->menuTextLine = 0;
     wp->menuTextLines = 0;
+    wp->mailSaveCursorX = 0.0f;
+    wp->mailSaveCursorY = 0.0f;
     wp->logWindowOffset = 160.0f;
     wp->cursorX = 0.0f;
     wp->cursorY = 0.0f;
@@ -1465,6 +1474,9 @@ void winReInit(WinWork* wp) {
     wp->partyCount = 0;
     wp->partyAngle = 0.0f;
     wp->partyAngleTo = 0.0f;
+    for (s32 i = 0; i < 4; i++) {
+        wp->partyWork[i] = 0;
+    }
     wp->partyFront = 0;
     wp->partyTimer = 0.0f;
     wp->partyState = 0;
@@ -1480,6 +1492,9 @@ void winReInit(WinWork* wp) {
     wp->itemScroll[1] = 0.0f;
     wp->itemScrollTo[0] = 0.0f;
     wp->itemScrollTo[1] = 0.0f;
+    wp->lugBook = 0;
+    wp->lugBookPages = 0;
+    wp->lugBookPage = 0;
     wp->mailScroll = 0;
     wp->mailCount = 0;
     wp->mailSelect = 0;
@@ -1487,6 +1502,9 @@ void winReInit(WinWork* wp) {
     wp->mailCursor = 0;
     wp->mailTop = 0;
     wp->mails.clear();
+    wp->mailOpenScroll = 0.0f;
+    wp->mailOpenScrollTo = 0.0f;
+    wp->mailOpenScrollMax = 0.0f;
     wp->mailOpenId.clear();
     wp->mailVoice = snd::Handle();
     std::memset(&wp->useItem, 0, offsetof(WinWork, pad_463) - offsetof(WinWork, useItem));
@@ -1564,7 +1582,6 @@ void winReInit(WinWork* wp) {
     wp->memoShineTop = 0;
     wp->memoShineRow = 0;
     wp->memoShineScroll = 0.0f;
-    wp->memoTipsPage = 0;
     wp->logMessage0.clear();
     wp->logMessage1.clear();
     wp->logMessage2.clear();
@@ -1574,13 +1591,13 @@ void winReInit(WinWork* wp) {
     wp->galleryCount = 0;
     wp->artChapter = 0;
     wp->artSelected = 0;
-    for (s32 i = 0; i < 10; i++) {
-        wp->artLists[i].cursor = 0;
-        wp->artLists[i].selected = 0;
-        wp->artLists[i].top = 0;
-        wp->artLists[i].row = 0;
-        wp->artLists[i].scroll = 0.0f;
-        wp->artLists[i].settled = false;
+    for (WinGalleryList& list : wp->artLists) {
+        list.cursor = 0;
+        list.selected = 0;
+        list.top = 0;
+        list.row = 0;
+        list.scroll = 0.0f;
+        list.settled = false;
     }
     wp->artZoomed = false;
     wp->artZoomTime = 0.0f;
@@ -1608,6 +1625,7 @@ void winReInit(WinWork* wp) {
     wp->message = msg::Handle<msg::Message>();
     wp->settingVibeOpen = 0;
     wp->settingBrightOpen = 0;
+    wp->settingWork = 0;
     wp->useWindows[0] = 0;
     wp->useWindows[1] = 0;
     wp->itemRowHeight = 0.0f;
@@ -2249,7 +2267,7 @@ void winLogListPreviewSet(WinWork* wp, s32 list, s32 row) {
     snd::se::Play("", "SE_SYS_Menu_Record_Window_In", snd::Fade(0.0f), 0.0f, 1.0f);
     listLayer.show();
     listLayer.playPartAnim("Lct_Scroll", "Scroll_L_Type_Log", 0, false, false, false);
-    as::string unit = "Unit_List_Frame_";
+    std::string unit = "Unit_List_Frame_";
     const s16* ids = nullptr;
     s32 count = 0;
     switch (list) {
@@ -2281,7 +2299,7 @@ void winLogListPreviewSet(WinWork* wp, s32 list, s32 row) {
             continue;
         }
         layer.show();
-        as::string anim = (i & 1) == 0 ? unit + "1" : unit + "2";
+        std::string anim = (i & 1) == 0 ? unit + "1" : unit + "2";
         layer.playAnim(anim.c_str(), 0, false, false, false);
         const wld::fld::item::ItemData* item = WinItemData(ids[index]);
         if (IsItemCollected(item)) {

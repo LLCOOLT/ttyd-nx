@@ -50,7 +50,9 @@ public:
     bool FindInt32(const char* name, int32_t* value) const;
 
 private:
-    uint8_t m_Storage[0x2a0];  // FIXME: the size is not checked
+    // The size is at most 0xc: play keeps one at x29-0x30 with a live int at x29-0x24. Taken
+    // as one pointer (UNKNOWN: the SDK's real layout).
+    void* m_Impl;
 };
 
 // The events a decoder signals (the movie player keeps one set per decoder).

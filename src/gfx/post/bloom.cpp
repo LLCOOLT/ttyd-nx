@@ -63,35 +63,60 @@ bool Bloom::_writeBloomMask(CommandBuffer& buffer) {
     s32 count = m_Scene->m_ElementManager->pickup(
         [](const element::Element* e) { return (e->m_Flags & element::Element::FLAG_BLOOM_MASK) != 0; }, 0);
     if (count >= 1) {
-        buffer.current().ClearColor(m_LdrBuffer->m_Targets.get(), 0.0f, 0.0f, 0.0f, 0.0f, nullptr);
+        {
+            nn::gfx::ColorTargetView* clearTarget = m_LdrBuffer->m_Targets.get();
+            buffer.current().ClearColor(clearTarget, 0.0f, 0.0f, 0.0f, 0.0f, nullptr);
+
+        }
+        s32 current = buffer.m_Current;
         const nn::gfx::ColorTargetView* target = m_LdrBuffer->m_Targets.get();
-        buffer.current().SetRenderTargets(1, &target,
-                                          std::shared_ptr<FrameBuffer>(m_Manager->m_FrameBuffer)->getDepthTarget());
+        {
+            std::shared_ptr<FrameBuffer> frame(m_Manager->m_FrameBuffer);
+            nn::gfx::DepthStencilView* depth = frame->getDepthBuffer()->m_Targets.get();
+            buffer.m_Buffers[current].SetRenderTargets(1, &target, depth);
+        }
+
         m_Manager->setViewport(buffer, m_LdrBuffer->m_Info->GetWidth(), m_LdrBuffer->m_Info->GetHeight());
         {
             nn::gfx::GpuAddress address;
             m_Camera->m_Uniform.getGpuAddress(&address);
-            buffer.current().SetConstantBuffer(2, nn::gfx::ShaderStage_Vertex, address, 0x1f0);
-            buffer.current().SetConstantBuffer(2, nn::gfx::ShaderStage_Pixel, address, 0x1f0);
+            nn::gfx::CommandBuffer& cmd = buffer.current();
+            cmd.SetConstantBuffer(2, nn::gfx::ShaderStage_Vertex, address, 0x1f0);
+            cmd.SetConstantBuffer(2, nn::gfx::ShaderStage_Pixel, address, 0x1f0);
+
         }
         buffer.current().SetBlendState(&m_MaskBlend);
-        buffer.current().SetDepthStencilState(&m_StencilWrite);
-        m_Manager->m_Renderer->m_Views[11] = m_Camera->m_RenderView;
-        m_Manager->m_Renderer->m_DrawCaches[m_Manager->getDrawThreadIndex()] = {};
+        buffer.current().SetDepthStencilState(&m_DepthTest);
+        {
+            Manager* manager = m_Manager;
+            manager->m_Renderer->m_Views[11] = m_Camera->m_RenderView;
+        }
+        Renderer* renderer = m_Manager->m_Renderer;
+        renderer->m_DrawCaches[renderer->m_Manager->getDrawThreadIndex()] = {};
+
         m_Scene->m_ElementManager->drawPicked(buffer, 5, 1);
-        nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_FRAGMENTS_BIT);
+        nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_PRIMITIVES_BIT);
+
         return true;
     }
     return false;
 }
 
 void Bloom::draw(CommandBuffer& buffer) {
-    buffer.current().ClearColor(m_HdrBuffer->m_Targets.get(), 0.0f, 0.0f, 0.0f, 0.0f, nullptr);
-    for (s32 i = 0; i < 4; i++) {
-        buffer.current().ClearColor(m_BlurTargets[i].m_Texture->m_Targets.get(), 0.0f, 0.0f, 0.0f, 0.0f, nullptr);
+    {
+        s32 current = buffer.m_Current;
+        nn::gfx::ColorTargetView* clearTarget = m_HdrBuffer->m_Targets.get();
+        buffer.m_Buffers[current].ClearColor(clearTarget, 0.0f, 0.0f, 0.0f, 0.0f, nullptr);
     }
     for (s32 i = 0; i < 4; i++) {
-        buffer.current().ClearColor(m_BlurWorkTargets[i].m_Texture->m_Targets.get(), 0.0f, 0.0f, 0.0f, 0.0f, nullptr);
+        s32 current = buffer.m_Current;
+        nn::gfx::ColorTargetView* clearTarget = m_BlurTargets[i].m_Texture->m_Targets.get();
+        buffer.m_Buffers[current].ClearColor(clearTarget, 0.0f, 0.0f, 0.0f, 0.0f, nullptr);
+    }
+    for (s32 i = 0; i < 4; i++) {
+        s32 current = buffer.m_Current;
+        nn::gfx::ColorTargetView* clearTarget = m_BlurWorkTargets[i].m_Texture->m_Targets.get();
+        buffer.m_Buffers[current].ClearColor(clearTarget, 0.0f, 0.0f, 0.0f, 0.0f, nullptr);
     }
     buffer.current().SetBlendState(&m_Blend);
     buffer.current().SetDepthStencilState(&m_DepthStencil);

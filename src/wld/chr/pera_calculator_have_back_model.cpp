@@ -1633,6 +1633,12 @@ inline const nn::util::MatrixRowMajor4x3fType* Ride::getFollowMtx(base::Model* r
     return &rideModel->getSrt().m_WorldMatrix;
 }
 
+// FAKE: always_inline + flatten wrapper so the Identity() calls inline in Ride::attach as in main (main calls
+// math::Mtx43::Identity() out of line only in btl Effect::update; clang keeps calls here otherwise).
+__attribute__((always_inline, flatten)) static inline const math::Mtx43& RideIdentity() {
+    return math::Mtx43::Identity();
+}
+
 // 0x71005035dc
 bool Ride::attach(const ChrHandle& target, const RideRequest& request) {
     detach();
@@ -1648,7 +1654,7 @@ bool Ride::attach(const ChrHandle& target, const RideRequest& request) {
     math::Vec3 pos = request.pos;
     const math::Mtx43* relative = request.relative;
     ridden->m_Ridden = true;
-    chr.set(target.get());
+    chr.assign(target.get());
     model = ridden->m_ModelLoads.m_Model.get();
     unit = model->m_Objs.empty() ? nullptr : model->m_Objs[model->m_CurrentObj];
     if (name == nullptr || name[0] == '\0') {
@@ -1721,14 +1727,15 @@ bool Ride::attach(const ChrHandle& target, const RideRequest& request) {
         f32 dir = ridden->m_Direction.m_FlipDir;
         flipDir = dir;
         f32 flipVal = scale * dir;
-        flipScale = dir * flipVal;
-        math::Mtx43 scaleMtx = math::Mtx43::Identity();
-        math::Mtx43 flip = math::Mtx43::Identity();
+        f32 flipped = dir * flipVal;
+        flipScale = flipped;
+        math::Mtx43 scaleMtx = RideIdentity();
+        math::Mtx43 flip = RideIdentity();
         if (dir < 0.0f) {
             flip.SetRotate(math::Vec3(0.0f, nn::util::DegreeToRadian(180.0f), 0.0f));
         }
         if (flipVal < 0.0f) {
-            flipScale = -flipScale;
+            flipScale = -flipped;
         }
         scaleMtx.SetScale(math::Vec3(flipDir, 1.0f, flipScale));
         base = flip * scaleMtx * base;
@@ -1739,7 +1746,7 @@ bool Ride::attach(const ChrHandle& target, const RideRequest& request) {
     if (relative != nullptr) {
         relativeMtx = base * math::Mtx43(*relative);
     } else {
-        math::Mtx43 world = math::Mtx43::Identity();
+        math::Mtx43 world = RideIdentity();
         world.set_axis_w(pos);
         relativeMtx = world * base;
     }
@@ -2030,7 +2037,7 @@ ModelCtrl::ModelCtrl(gfx::SceneObj* scene)
 // 0x71005051d4
 ModelCtrl::~ModelCtrl() {
     if (base::Model* model = m_Model.get()) {
-        for (s32 i = 0; i < static_cast<s32>(model->m_Objs.size()); i++) {
+        for (s64 i = 0; static_cast<s32>(i) < static_cast<s32>(model->m_Objs.size()); i++) {
             model->m_CurrentObj = i;
             // main tests the list for emptiness and the unit, not the unit's object.
             if (!model->m_Objs.empty()) {
@@ -2042,7 +2049,7 @@ ModelCtrl::~ModelCtrl() {
                 }
             }
         }
-        m_Model.get()->destroy();
+        m_Model->destroy();
         m_Model.reset();
     }
 }
@@ -2836,6 +2843,14 @@ __attribute__((noinline)) void ModelSet::build(base::Model* model, const char* n
         }
     }
     model->m_CurrentObj = 0;
+}
+
+// build() with the default option, for callers in other units.
+// FAKE: invented out-of-line helper (docs/FAKES.md), not in main: the option temporary is 8 bytes
+// aligned and only reaches the caller's frame when this body is inlined at the link.
+void BuildModelSet(ModelSet* set, base::Model* model, const char* name, s32 type) {
+    alignas(8) s32 option = 1;
+    set->build(model, name, type, option);
 }
 
 }  // namespace chr

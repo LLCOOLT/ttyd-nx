@@ -98,6 +98,8 @@ SND_GAME = ["battle", "custom_bgm", "custom_ff", "fnd/vec3", "fx/fx_sample", "go
 # Header sets (docs/TOOLCHAIN.md, "System headers"):
 #   stubs  - tools/stubsys: minimal hand-written C headers, no C++ standard library.
 #   libcxx - libc++ 13 + musl C headers from the Zig install, configured by tools/libcxx/__config_site.
+ARGTEMP_UNITS = ["ui_bakugame", "ui_power_gauge_lv2", "ui_deka"]
+ARGTEMP_START_ONLY = ["-mllvm", "-clang-argtemp-lifetime=9"]
 AREAS = [
     # -fno-finite-loops: the game keeps empty loops that C++11 forward-progress rules let clang delete.
     ("lib/angelscript/source/*.cpp", "stubs", ["-DNN_NINTENDO_SDK", "-DNDEBUG", "-fno-finite-loops",
@@ -121,6 +123,10 @@ AREAS = [
     # (0x710093dbec) is the pre-C++17 one that returns void (mangled `Ev`), beside the C++17 copy
     # (0x7100302a8c) that fs::File's unit uses.
     ("src/fs/cache_file.cpp", "libcxx", [f if f != "-std=gnu++17" else "-std=gnu++14" for f in GAME_FLAGS], True),
+    # Units whose main frames show every snd::Fade temporary (by-value argument or bound to a
+    # reference) with a lifetime start and no end: the patched
+    # clang's -clang-argtemp-lifetime=9 (tools/llvm13/fork-options.patch, CGCall.cpp/CGExpr.cpp).
+    *[(f"src/wld/btl/ui/{name}.cpp", "libcxx", GAME_FLAGS + ARGTEMP_START_ONLY, True) for name in ARGTEMP_UNITS],
     ("src/**/*.cpp", "libcxx", GAME_FLAGS, True),
 ]
 

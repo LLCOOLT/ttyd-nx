@@ -346,12 +346,13 @@ void AirUp::update(Player* player) {
 
 // 0x7100517258
 void AirUp::postCollision(Player* player) {
-    collision::hit::RelayTable& table = collision::hit::GetRelayTable();
     collision::hit::RelayPoint* found1 = nullptr;
-    for (collision::hit::RelayPoint* point = table.m_Lists[1]; point != nullptr; point = point->m_Next) {
-        if (point->m_Info->m_Group == 1 && (point->m_Flags & collision::hit::RELAY_FLAG_STAY) != 0) {
+    for (collision::hit::RelayPoint* point = collision::hit::GetRelayTable().m_Lists[1]; point != nullptr; point = point->m_Next) {
+        if (point->m_Info->m_Group == 1) {
             found1 = point;
-            break;
+            if ((point->m_Flags & collision::hit::RELAY_FLAG_STAY) != 0) {
+                break;
+            }
         }
     }
     if (found1 != nullptr &&
@@ -367,7 +368,7 @@ void AirUp::postCollision(Player* player) {
             }
         }
     }
-    if (!player->isAnime("下から叩く") && table.findKind(1, 0) != nullptr) {
+    if (!player->isAnime("下から叩く") && collision::hit::GetRelayTable().findKind(1, 0) != nullptr) {
         if (!player->changeAnime("下から叩く", 0.0f, 0, false, false)) {
             player->m_ModelLoads.m_Model->setAnimeFrame(0.0f, 0);
         }
@@ -375,10 +376,12 @@ void AirUp::postCollision(Player* player) {
     }
     if (player->m_Koopa2D) {
         collision::hit::RelayPoint* found11 = nullptr;
-        for (collision::hit::RelayPoint* point = table.m_Lists[11]; point != nullptr; point = point->m_Next) {
-            if (point->m_Info->m_Group == 11 && (point->m_Flags & collision::hit::RELAY_FLAG_STAY) != 0) {
+        for (collision::hit::RelayPoint* point = collision::hit::GetRelayTable().m_Lists[11]; point != nullptr; point = point->m_Next) {
+            if (point->m_Info->m_Group == 11) {
                 found11 = point;
-                break;
+                if ((point->m_Flags & collision::hit::RELAY_FLAG_STAY) != 0) {
+                    break;
+                }
             }
         }
         if (found11 != nullptr && player->getKoopa2DLevel() != 3) {
@@ -389,14 +392,39 @@ void AirUp::postCollision(Player* player) {
         }
     }
     collision::hit::RelayPoint* found9 = nullptr;
-    for (collision::hit::RelayPoint* point = table.m_Lists[9]; point != nullptr; point = point->m_Next) {
-        if (point->m_Info->m_Group == 9 && (point->m_Flags & collision::hit::RELAY_FLAG_STAY) != 0) {
+    for (collision::hit::RelayPoint* point = collision::hit::GetRelayTable().m_Lists[9]; point != nullptr; point = point->m_Next) {
+        if (point->m_Info->m_Group == 9) {
             found9 = point;
-            break;
+            if ((point->m_Flags & collision::hit::RELAY_FLAG_STAY) != 0) {
+                break;
+            }
         }
     }
+    bool hitGrab = false;
+    math::Vec3 grabPos;
     if (found9 != nullptr && std::string_view(player->m_Jump.data->name) == "mario_jabarajump") {
-        if ((found9->m_Flags & 0x100000) == 0 && (found9->m_Flags & 0x4) == 0) {
+        // The point is looked up again; its mesh tells a bar to grab (bit 52) from a wall to fall
+        // down from (bit 34).
+        collision::hit::RelayPoint* point9 = nullptr;
+        for (collision::hit::RelayPoint* point = collision::hit::GetRelayTable().m_Lists[9]; point != nullptr;
+             point = point->m_Next) {
+            if (point->m_Info->m_Group == 9) {
+                point9 = point;
+                if ((point->m_Flags & collision::hit::RELAY_FLAG_STAY) != 0) {
+                    break;
+                }
+            }
+        }
+        const collision::result::ResultMeshHit* mesh =
+            point9->m_Info->GetResult<collision::result::ResultMeshHit>();
+        const collision::result::ResultMeshHit* wallMesh;
+        if (mesh != nullptr && (mesh->flags & (1ull << 52)) != 0) {
+            const collision::result::ResultMeshHit* barMesh =
+                point9->m_Info->GetResult<collision::result::ResultMeshHit>();
+            grabPos = barMesh != nullptr ? barMesh->pos : math::Vec3(0.0f, 0.0f, 0.0f);
+            hitGrab = true;
+        } else if ((wallMesh = point9->m_Info->GetResult<collision::result::ResultMeshHit>()) == nullptr ||
+                   (wallMesh->flags & (1ull << 34)) == 0) {
             player->m_StateManager->change(STATE_JABARA_HIT_FALL);
         } else {
             const chr::JumpData* data = FindJumpData(player->m_Style->m_JumpDataName);
@@ -425,40 +453,40 @@ void AirUp::postCollision(Player* player) {
             {0.0f, 0.0f, 2.0f, 0.0f},
         };
         f32 height = player->m_Jump.data->fallParams[0] * 2.0f + player->m_Jump.data->params[0];
-        bool hitGrab = false;
+        CollisionResult result;
 #pragma clang loop unroll(full)
         for (s32 i = 0; i < 17; i++) {
-            CollisionResult result;
             const math::Vec3& offset = *reinterpret_cast<const math::Vec3*>(&s_Offsets[i]);
             math::Vec3 start = player->m_Position + offset;
             math::Vec3 end = player->m_Position + math::Vec3(0.0f, height, 0.0f) + offset;
             if (g_CollisionScene->checkSegment(&result, CollisionSegment(start, end), nullptr)) {
                 if ((result.m_Hit.m_Attribute & (1ull << 52)) != 0) {
+                    grabPos = result.m_Hit.m_Pos;
                     hitGrab = true;
                     break;
                 }
             }
         }
-        if (hitGrab) {
-            std::string_view shape = col::FindHitShape("BB_Grab", player->m_Position, 0.0f);
-            if (!shape.empty()) {
-                std::string shapeName(shape);
-                math::Vec3 boundPos = fld::g_Manager->m_ColManager->getBoundingShapePos(shapeName);
-                math::Vec3 boundSize = fld::g_Manager->m_ColManager->getBoundingShapeSize(shapeName);
-                f32 halfX = boundSize.get_x() - 1.2f;
-                f32 x = std::min(std::max(player->m_Position.get_x(), boundPos.get_x() - halfX),
-                                 boundPos.get_x() + halfX);
-                if (std::strcmp(player->m_ModelLoads.m_AnimeNames[0].c_str(), "バーにつかまって回転") == 0) {
-                    player->getStateManager()->setStyleChange("バーにつかまって回転", "通常", "通常", []() {});
-                } else {
-                    player->getStateManager()->setStyleChange("バーにつかまる", "通常", "通常", []() {});
-                }
-                player->playSE("SE_MAR_Rod_Catch", 1.0f, 0.0f);
-                player->m_Position = math::Vec3(x, boundPos.get_y() - 0.5f, boundPos.get_z());
-                static_cast<JabaraGrab*>(player->m_StateManager->m_States[STATE_JABARA_GRAB].get())->m_Anime =
-                    player->m_ModelLoads.m_AnimeNames[0];
-                player->m_Direction.m_CorrectAngle = 0.0f;
+    }
+    if (hitGrab) {
+        std::string_view shape = col::FindHitShape("BB_Grab", grabPos, 0.0f);
+        if (!shape.empty()) {
+            std::string shapeName(shape);
+            math::Vec3 boundPos = fld::g_Manager->m_ColManager->getBoundingShapePos(shapeName);
+            math::Vec3 boundSize = fld::g_Manager->m_ColManager->getBoundingShapeSize(shapeName);
+            f32 halfX = boundSize.get_x() - 1.2f;
+            f32 x = std::min(std::max(player->m_Position.get_x(), boundPos.get_x() - halfX),
+                             boundPos.get_x() + halfX);
+            if (std::strcmp(player->m_ModelLoads.m_AnimeNames[0].c_str(), "バーにつかまって回転") == 0) {
+                player->getStateManager()->setStyleChange("バーにつかまって回転", "通常", "通常", []() {});
+            } else {
+                player->getStateManager()->setStyleChange("バーにつかまる", "通常", "通常", []() {});
             }
+            player->playSE("SE_MAR_Rod_Catch", 1.0f, 0.0f);
+            player->m_Position = math::Vec3(x, boundPos.get_y() - 0.5f, boundPos.get_z());
+            static_cast<JabaraGrab*>(player->m_StateManager->m_States[STATE_JABARA_GRAB].get())->m_Anime =
+                player->m_ModelLoads.m_AnimeNames[0];
+            player->m_Direction.m_CorrectAngle = 0.0f;
         }
     }
     player->getStateManager()->postCollisionCommon();

@@ -1924,9 +1924,12 @@ __attribute__((always_inline)) inline bool Manager::useLoadedScript(const char* 
     return false;
 }
 
-// A new script named `name` for the file `path`, with its as::File (not loaded yet).
-__attribute__((always_inline)) inline Script* Manager::newScript(const char* name, const char* path, bool persistent) {
-    Script* script = new (m_ScriptAlloc.m_List.alloc()) Script(this);
+// A new script named `name` for the file `path`, with its as::File (not loaded yet). The handle is
+// taken right after construction, as in all four loaders in main (the loaders return it).
+__attribute__((always_inline)) static inline ScriptHandle NewScript(Manager* manager, const char* name,
+                                                                  const char* path, bool persistent) {
+    Script* script = new (manager->m_ScriptAlloc.m_List.alloc()) Script(manager);
+    ScriptHandle handle(script);
     if (name == nullptr) {
         script->m_Name[0] = '\0';
     } else {
@@ -1948,7 +1951,7 @@ __attribute__((always_inline)) inline Script* Manager::newScript(const char* nam
     script->m_GlobalSearch = false;
     script->m_Precompiled = false;
     script->m_File = new (mem::g_Manager->Alloc(sizeof(File), 0x20, SCRIPT_HEAP)) File(path);
-    return script;
+    return handle;
 }
 
 // Puts `script` at the end of the list, with its first use.
@@ -1994,7 +1997,8 @@ ScriptHandle Manager::loadPrecompiledScript(const char* path, bool persistent, b
     if (useLoadedScript(name.c_str(), path, globalSearch, &result)) {
         return result;
     }
-    Script* script = newScript(name.c_str(), path, persistent);
+    ScriptHandle handle = NewScript(this, name.c_str(), path, persistent);
+    Script* script = handle.m_Ptr;
     script->m_File->loadAsync();
     if (script->m_File->getData() == nullptr) {
         freeScript(script);
@@ -2012,7 +2016,7 @@ ScriptHandle Manager::loadPrecompiledScript(const char* path, bool persistent, b
             loadPrecompiledScript(importPath, script->m_Persistent, script->m_GlobalSearch);
     }
     script->m_Loaded = true;
-    return ScriptHandle(script);
+    return handle;
 }
 
 // 0x71002f85c8
@@ -2022,12 +2026,13 @@ ScriptHandle Manager::loadScriptFile(const char* path, bool persistent, bool glo
     if (useLoadedScript(name.c_str(), path, globalSearch, &result)) {
         return result;
     }
-    Script* script = newScript(name.c_str(), path, persistent);
+    ScriptHandle handle = NewScript(this, name.c_str(), path, persistent);
+    Script* script = handle.m_Ptr;
     script->m_File->load();
     script->m_Deferred = true;
     script->m_FromFile = true;
     addScript(script, globalSearch);
-    return ScriptHandle(script);
+    return handle;
 }
 
 // 0x71002f7f04
@@ -2041,11 +2046,12 @@ ScriptHandle Manager::openScript(const char* path, bool persistent, bool globalS
         return result;
     }
     // A source script.
-    Script* script = newScript(name.c_str(), path, persistent);
+    ScriptHandle handle = NewScript(this, name.c_str(), path, persistent);
+    Script* script = handle.m_Ptr;
     script->m_File->load();
     script->m_Deferred = true;
     addScript(script, globalSearch);
-    return ScriptHandle(script);
+    return handle;
 }
 
 // 0x71002f6a70
@@ -2059,7 +2065,8 @@ ScriptHandle Manager::openScriptNow(const char* path, bool persistent, bool glob
         return result;
     }
     // A source script, loaded at once.
-    Script* script = newScript(name.c_str(), path, persistent);
+    ScriptHandle handle = NewScript(this, name.c_str(), path, persistent);
+    Script* script = handle.m_Ptr;
     script->m_File->loadAsync();
     if (script->m_File->getData() == nullptr) {
         freeScript(script);
@@ -2067,7 +2074,7 @@ ScriptHandle Manager::openScriptNow(const char* path, bool persistent, bool glob
     }
     addScript(script, globalSearch);
     script->m_Loaded = true;
-    return ScriptHandle(script);
+    return handle;
 }
 
 int MemoryStream::Read(void* ptr, asUINT size) {

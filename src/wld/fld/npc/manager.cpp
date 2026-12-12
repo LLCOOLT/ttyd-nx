@@ -12,6 +12,7 @@
 #include "collision/hit/hit_info.h"
 #include "collision/object/obj_root.h"
 #include "dbg/draw_manager.h"
+#include "fake.h"
 #include "gfx/cam/viewproj.h"
 #include "gfx/scene_obj.h"
 #include "pouch/switch.h"
@@ -68,7 +69,8 @@ void Manager::remove(chr::Chr* chr) {
     m_Pool.Free(npc);
 }
 
-static const char* const s_NpcStateNames[] = {
+// FAKE: `used` keeps the table out of RelLookupTableConverter (one use), so it stays absolute 8-byte entries as main.
+__attribute__((used)) static const char* const s_NpcStateNames[] = {
     "DisposPrepare", "Prepare", "EntryWait", "Entry", "Normal", "Block", "Reaction",
     "FindPlayer", "LostPlayer", "Return", "Encount", "Escaped", "Exit",
     "ExitByFirstAttack", "ExitByDashAttack", "Draw", "Talkable", "Talking",
@@ -76,20 +78,29 @@ static const char* const s_NpcStateNames[] = {
     "RangeAction", "ReactionWind",
 };
 
-static std::list<std::list<Npc*>> GroupDebugNpcs(Manager* manager) {
-    std::list<Npc*> npcs = manager->getNpcList();
+// 0x71005492dc
+void Manager::drawDebugName() {
+    if (m_DrawDebugName <= 0) {
+        return;
+    }
+    dbg::g_DrawManager->m_Style2D->m_Mode = 0;
+    // The NPCs to label, gathered into groups less than a unit apart; each group's labels are
+    // stacked at the position of its first NPC.
+    std::list<Npc*> npcs = getNpcList();
     std::list<std::list<Npc*>> groups;
-    for (Npc* npc : npcs) {
-        math::Vec3 pos = npc->m_Position;
-        if (!manager->isDebugDrawRange(pos) || !manager->isDebugDrawTarget(npc)) {
-            continue;
-        }
-        if (manager->m_DrawDebugName == 3) {
-            if (npc->m_IsEnemy) {
+    for (Npc*& npc : npcs) {
+        {
+            math::Vec3 pos = npc->m_Position;
+            if (!isDebugDrawRange(pos) || !isDebugDrawTarget(npc)) {
                 continue;
             }
-        } else if (manager->m_DrawDebugName == 2) {
+        }
+        if (m_DrawDebugName == 2) {
             if (!npc->m_IsEnemy) {
+                continue;
+            }
+        } else if (m_DrawDebugName == 3) {
+            if (npc->m_IsEnemy) {
                 continue;
             }
         }
@@ -108,25 +119,18 @@ static std::list<std::list<Npc*>> GroupDebugNpcs(Manager* manager) {
             groups.push_back(group);
         }
     }
-    return groups;
-}
-
-// 0x71005492dc
-void Manager::drawDebugName() {
-    if (m_DrawDebugName <= 0) {
-        return;
-    }
-    dbg::g_DrawManager->m_Style2D->m_Mode = 0;
-    std::list<std::list<Npc*>> groups = GroupDebugNpcs(this);
     for (std::list<Npc*>& group : groups) {
-        math::Vec3 world = group.front()->m_Position;
-        math::Vec3 screen;
-        group.front()->m_ModelLoads.m_Model->m_Scene->m_Camera->calcScreenPos(&screen, world);
-        for (Npc* npc : group) {
+        // The group's screen position (the text drawn at it is left out of the release build).
+        {
+            nn::util::Vector3f screen;  // not zeroed (main stores nothing to it before the call)
+            math::Vec3 world = group.front()->m_Position;
+            group.front()->m_ModelLoads.m_Model->m_Scene->m_Camera->calcScreenPos(static_cast<math::Vec3*>(&screen), world);
+        }
+        for (Npc*& npc : group) {
             dbg::g_DrawManager->m_Style2D->m_Color =
                 npc->m_IsEnemy ? math::Vec4(0.2f, 0.0f, 0.0f, 0.8f) : math::Vec4(0.0f, 0.2f, 0.0f, 0.8f);
             std::string text;
-            std::string state;
+            std::string state = "";
             if (!npc->m_ModelLoads.m_Model->m_Visible) {
                 state += "Hide";
             }
@@ -144,7 +148,7 @@ void Manager::drawDebugName() {
             if (m_DrawDebugNameState) {
                 text += "\n";
                 text += "State[";
-                text += s_NpcStateNames[npc->m_StateMachine->m_Current->m_Id];
+                text += s_NpcStateNames[static_cast<u32>(npc->m_StateMachine->m_Current->m_Id)];
                 text += "]";
             } else if (npc->m_IsEnemy) {
                 text += "\n";
@@ -531,7 +535,12 @@ __attribute__((noinline)) void Npc::updateFreeFall() {
         seg.m_End = m_Position - offset;
         CollisionResult res;
         if (g_CollisionScene->checkSegment(&res, seg, nullptr, 0x0210b6c084318b15ULL)) {
-            m_Position = res.m_Hit.m_Pos + math::Vec3Static::UnitY() * m_FloorOffset;
+            // FAKE: `this` passed through FAKE_VALUE (docs/FAKES.md): main loads m_FloorOffset as a
+            // scalar (ldr s0); with `this`'s dereferenceable size known, VectorCombine widens the
+            // splat's load to 8 bytes (ldr d0).
+            Npc* self = this;
+            FAKE_VALUE(self);
+            self->m_Position = res.m_Hit.m_Pos + math::Vec3Static::UnitY() * self->m_FloorOffset;
         }
         return;
     }
