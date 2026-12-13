@@ -17,7 +17,6 @@ static void FollowLeader(Puni* puni) {
     f32 distance = math::Vec3Static::Distance(math::Vec3Static::Zero(), diff);
     puni->m_LeaderDistance = distance;
     if (distance > puni->m_Radius + puni->m_Leader->m_Radius + 0.2f + 0.3f) {
-        puni->m_Speed = 0.3f;
         math::Vec3 dir = diff;
         dir.Normalize();
         math::Vec3 flat;
@@ -25,6 +24,7 @@ static void FollowLeader(Puni* puni) {
         flat.set_y(0.0f);
         math::Vec3 step;
         step = flat * 0.1f;
+        puni->m_Speed = 0.3f;   // set after the step
         puni->m_Velocity = puni->m_Velocity + step;
     }
 }

@@ -190,8 +190,9 @@ static f32 getParamValue(f32 x, const RoadParam* param) {
         f32 value = values[i << 1];
         // FAKE: branch weight (docs/FAKES.md): main falls into `return value` and puts the blend last.
         if (__builtin_expect_with_probability(values[(i << 1) + 1] == 0.0f, 0, 0.6)) {
+            f32 next = values[(i + 1) << 1];   // read before t is reduced
             t -= static_cast<f32>(i);
-            return (1.0f - t) * value + t * values[(i + 1) << 1];
+            return (1.0f - t) * value + t * next;
         }
         return value;
     }
@@ -206,7 +207,8 @@ static f32 getParamValue(f32 x, const RoadParam* param) {
             return param->m_Values[0];
         }
         t -= static_cast<f32>(i);
-        return (1.0f - t) * param->m_Values[i] + t * param->m_Values[i + 1];
+        f32 value = param->m_Values[i];
+        return (1.0f - t) * value + t * param->m_Values[i + 1];
     }
     return 0.0f;
 }

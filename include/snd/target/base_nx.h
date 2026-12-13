@@ -57,6 +57,16 @@ public:
     virtual f32 GetMaxVolumeDistance() = 0;
     virtual f32 GetUnitDistance() = 0;
     virtual void UpdateMatrix(Listener* listener) = 0;
+
+protected:
+    // FAKE: the fields set by a base constructor, so they are stored before the vtable pointer as in
+    // main's Sound3DListenerNX ctor (stp of both, then the vptr); docs/FAKES.md.
+    Sound3DListener(s32 archive, s32 index) : m_Index(index), m_Archive(archive) {}
+
+public:
+    // The 3D manager and the archive it is in.
+    s32 m_Index;    // 0x08
+    s32 m_Archive;  // 0x0c
 };
 
 class Sound3DListenerNX : public Sound3DListener {
@@ -77,9 +87,6 @@ public:
     f32 GetUnitDistance() override;
     void UpdateMatrix(Listener* listener) override;
 
-    // The 3D manager and the archive it is in.
-    s32 m_Index;    // 0x08
-    s32 m_Archive;  // 0x0c
     fnd::UniquePtr<nn::atk::Sound3DListener> m_Listener;  // 0x10
     u8 pad_18[0x20 - 0x18];
     // The listener's matrix, as handed to the toolkit.

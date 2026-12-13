@@ -25,6 +25,12 @@ public:
     // The function name is cleared again after its construction (main's constructors of the
     // owners store its first two bytes after zeroing it).
     ScriptFunc() { m_FuncName.clear(); }
+    // FAKE: the same with the category cleared too (docs/FAKES.md): Party's m_InitFunc only.
+    struct ClearBoth {};
+    explicit ScriptFunc(ClearBoth) {
+        m_Category.clear();
+        m_FuncName.clear();
+    }
 
     // Sets the function `funcName` of `script` ("void <funcName>(void)", or taking `arg`'s type
     // when `arg` is given). Without `replace` a slot that has a function keeps it; with `check`

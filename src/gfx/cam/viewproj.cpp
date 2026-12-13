@@ -93,10 +93,12 @@ __attribute__((noinline)) void Projection::calcZoom(f32* left, f32* right, f32* 
         return;
     }
     // From no zoom (centre 0, scale 1) to the zoom, by m_ZoomAlpha.
+    f32 toX = 0.0f + m_ZoomCenterX;
+    f32 toY = 0.0f + m_ZoomCenterY;
     f32 rate = 1.0f - m_ZoomAlpha;
+    f32 x = rate * 0.0f + m_ZoomAlpha * toX;
+    f32 y = rate * 0.0f + m_ZoomAlpha * toY;
     f32 invScale = 1.0f / m_ZoomScale;
-    f32 x = rate * 0.0f + m_ZoomAlpha * (0.0f + m_ZoomCenterX);
-    f32 y = rate * 0.0f + m_ZoomAlpha * (0.0f + m_ZoomCenterY);
     f32 scale = 1.0f / (rate + m_ZoomAlpha * invScale);
     math::Vec3 zoom(nn::util::neon::VectorSetLanes(x, y, scale));
     f32 half = 1.0f / scale;

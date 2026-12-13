@@ -442,7 +442,8 @@ void Movie::restart() {
 
 // Creates `thread` running `function` on the movie with a new stack, on any core, and starts it
 // (inlined into play).
-static void StartMovieThread(MovieThread& thread, nn::os::ThreadFunction function, Movie* movie, const char* name) {
+// Inline hint (325 > its cost 275): main has no copy and inlines its three calls in play.
+inline static void StartMovieThread(MovieThread& thread, nn::os::ThreadFunction function, Movie* movie, const char* name) {
     thread.m_Stack.reset(static_cast<u8*>(mem::g_Manager->Alloc(Movie::THREAD_STACK_SIZE, 0x1000, 0)));
     nn::os::CreateThread(&thread.m_Thread, function, movie, thread.m_Stack.get(), Movie::THREAD_STACK_SIZE, 0x10);
     nn::os::SetThreadCoreMask(&thread.m_Thread, -1, nn::os::GetThreadAvailableCoreMask());

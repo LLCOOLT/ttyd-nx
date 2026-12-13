@@ -18,6 +18,34 @@ bool Quat::Normalize() {
 
 f32 Quat::Dot(const Quat& q) const { return vget_lane_f32(nn::util::neon::VectorDot(_v, q._v), 0); }
 
+namespace {
+
+// The sine of two angles at once: VectorSinCosEst's range reduction and sine polynomial on a
+// float32x2_t, without the cosine. Main's Slerp/Squad compute sin((1 - t) * theta) and
+// sin(t * theta) this way (fcmge/bsl rounding, fmls by 2*pi, two bit selects, an fmla chain).
+// FAKE (docs/FAKES.md): an invented local helper standing for the SDK's 2-lane form.
+inline float32x2_t SinEst2(float32x2_t radian) {
+    using namespace ::nn::util::detail;
+    float32x2_t turnsFloat = vmul_n_f32(radian, Float1Divided2Pi);
+    uint32x2_t isNonNeg = vcge_f32(turnsFloat, vdup_n_f32(0.0f));
+    float32x2_t rounding = vbsl_f32(isNonNeg, vdup_n_f32(0.5f), vdup_n_f32(-0.5f));
+    int32x2_t turns = vcvt_s32_f32(vadd_f32(turnsFloat, rounding));
+    float32x2_t x = vfms_f32(radian, vcvt_f32_s32(turns), vdup_n_f32(Float2Pi));
+    uint32x2_t gtPi2 = vcgt_f32(x, vdup_n_f32(FloatPiDivided2));
+    x = vbsl_f32(gtPi2, vsub_f32(vdup_n_f32(FloatPi), x), x);
+    uint32x2_t ltNegPi2 = vcgt_f32(vdup_n_f32(-FloatPiDivided2), x);
+    x = vbsl_f32(ltNegPi2, vsub_f32(vdup_n_f32(-FloatPi), x), x);
+    float32x2_t x2 = vmul_f32(x, x);
+    float32x2_t s = vfma_f32(vdup_n_f32(SinCoefficients[1]), x2, vdup_n_f32(-SinCoefficients[0]));
+    s = vfma_f32(vdup_n_f32(-SinCoefficients[2]), s, x2);
+    s = vfma_f32(vdup_n_f32(SinCoefficients[3]), s, x2);
+    s = vfma_f32(vdup_n_f32(-SinCoefficients[4]), s, x2);
+    s = vfma_f32(vdup_n_f32(1.0f), s, x2);
+    return vmul_f32(x, s);
+}
+
+}  // namespace
+
 // 0x7100284b8c
 void Quat::ToEulerianAngle(f32& yaw, f32& pitch, f32& roll) const {
     // FAKE (docs/FAKES.md): the assume (x is not NaN) sits between the first vector load and its lane
@@ -48,21 +76,25 @@ Vec3 Quat::ToEulerianAngle() const {
 
 // 0x7100284d7c
 Quat Quat::Slerp(const Quat& a, const Quat& b, f32 t) {
-    f32 dot = vget_lane_f32(nn::util::neon::VectorDot(a._v, b._v), 0);
-    f32 sign = 1.0f;
-    if (dot < 0.0f) {
-        dot = -dot;
-        sign = -1.0f;
-    }
+    float32x4_t va = a._v;
+    float32x4_t vb = b._v;
+    f32 dot = vget_lane_f32(nn::util::neon::VectorDot(va, vb), 0);
+    f32 cosTheta = dot >= 0.0f ? dot : -dot;
+    f32 sign = dot >= 0.0f ? 1.0f : -1.0f;
+    dot = cosTheta;
     f32 theta = nn::util::AcosEst(dot);
     f32 sinTheta = nn::util::SinEst(theta);
-    f32 sin0 = nn::util::SinEst((1.0f - t) * theta);
-    f32 sin1 = nn::util::SinEst(t * theta);
+    float32x2_t angles = vmul_n_f32(float32x2_t{1.0f - t, t}, theta);
+    float32x2_t sins = SinEst2(angles);
+    f32 sin0 = vget_lane_f32(sins, 0);
+    f32 sin1 = vget_lane_f32(sins, 1);
     f32 invSin = 1.0f / sinTheta;
+    f32 scale0 = invSin * sin0;
+    f32 scale1 = invSin * (sign * sin1);
     bool small = dot > 1.0f - nn::util::detail::FloatQuaternionEpsilon;
-    f32 scale0 = small ? (1.0f - t) : (invSin * sin0);
-    f32 scale1 = small ? (sign * t) : (invSin * (sign * sin1));
-    return Quat(vfmaq_n_f32(vmulq_n_f32(a._v, scale0), b._v, scale1));
+    scale0 = small ? (1.0f - t) : scale0;
+    scale1 = small ? (sign * t) : scale1;
+    return Quat(vfmaq_n_f32(vmulq_n_f32(va, scale0), vb, scale1));
 }
 
 // 0x71002861b4
@@ -110,21 +142,25 @@ Quat Quat::FromYawPitchRoll(f32 yaw, f32 pitch, f32 roll) {
 namespace {
 
 __attribute__((always_inline)) inline Quat SlerpInline(const Quat& a, const Quat& b, f32 t) {
-    f32 dot = vget_lane_f32(nn::util::neon::VectorDot(a._v, b._v), 0);
-    f32 sign = 1.0f;
-    if (dot < 0.0f) {
-        dot = -dot;
-        sign = -1.0f;
-    }
+    float32x4_t va = a._v;
+    float32x4_t vb = b._v;
+    f32 dot = vget_lane_f32(nn::util::neon::VectorDot(va, vb), 0);
+    f32 cosTheta = dot >= 0.0f ? dot : -dot;
+    f32 sign = dot >= 0.0f ? 1.0f : -1.0f;
+    dot = cosTheta;
     f32 theta = nn::util::AcosEst(dot);
     f32 sinTheta = nn::util::SinEst(theta);
-    f32 sin0 = nn::util::SinEst((1.0f - t) * theta);
-    f32 sin1 = nn::util::SinEst(t * theta);
+    float32x2_t angles = vmul_n_f32(float32x2_t{1.0f - t, t}, theta);
+    float32x2_t sins = SinEst2(angles);
+    f32 sin0 = vget_lane_f32(sins, 0);
+    f32 sin1 = vget_lane_f32(sins, 1);
     f32 invSin = 1.0f / sinTheta;
+    f32 scale0 = invSin * sin0;
+    f32 scale1 = invSin * (sign * sin1);
     bool small = dot > 1.0f - nn::util::detail::FloatQuaternionEpsilon;
-    f32 scale0 = small ? (1.0f - t) : (invSin * sin0);
-    f32 scale1 = small ? (sign * t) : (invSin * (sign * sin1));
-    return Quat(vfmaq_n_f32(vmulq_n_f32(a._v, scale0), b._v, scale1));
+    scale0 = small ? (1.0f - t) : scale0;
+    scale1 = small ? (sign * t) : scale1;
+    return Quat(vfmaq_n_f32(vmulq_n_f32(va, scale0), vb, scale1));
 }
 
 }  // namespace

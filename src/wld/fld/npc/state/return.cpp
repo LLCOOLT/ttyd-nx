@@ -87,7 +87,8 @@ void Return::postCollision(Npc* npc) {
     }
     auto* manager = gfx::g_Manager;
     f32 radius = npc->m_HitWidth;
-    math::Vec3 pos = npc->m_Position;
+    math::Vec3 pos;
+    gfx::CopyInfluencerPos(pos, npc->m_Position);
     auto* renderer = manager->m_GobjManager->m_Manager->m_Renderer;
     if (gfx::GrassDrawObj* grass = renderer->find<gfx::GrassDrawObj>("Grass")) {
         grass->addInfluencer(reinterpret_cast<const nn::util::Float3&>(pos), radius, 1);

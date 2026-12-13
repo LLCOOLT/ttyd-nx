@@ -19,8 +19,8 @@ void EscapeBound::enter(Item* item) {
     f32 speed = item->m_Jump.params[0];
     item->setEscapeJump();
     if (-speed < item->m_Jump.params[0] * 0.5f && !item->m_Jump.started) {
-        item->m_Jump.started = true;
         f32 next = item->m_Jump.params[0] + item->m_Jump.data->boundAdd;
+        item->m_Jump.started = true;
         if (next < 0.0f) {
             next = 0.0f;
         }

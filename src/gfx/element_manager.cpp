@@ -377,17 +377,17 @@ __attribute__((noinline)) Manager::Manager(const InitArg& arg)
       m_Picked(),
       m_List(nullptr),
       m_ElementCount(0),
-      m_DrawsAll(false) {
-    m_ViewMode = 0;
-    m_Eye = {};
-    m_DrawStep = 0;
-    m_TaskStateMask = 0;
-    m_TaskShaderType = 0x25;
-    m_IsRunning = false;
-    m_IsParallel = arg.m_Flag;
-    m_DepthTest = true;
-    m_DepthStencilOverride = nullptr;
-    m_FrontFace = arg.m_FrontFace;
+      m_DrawsAll(false),
+      m_ViewMode(0),
+      m_Eye(),
+      m_DrawStep(0),
+      m_TaskStateMask(0),
+      m_TaskShaderType(0x25),
+      m_IsParallel(arg.m_Flag),
+      m_IsRunning(false),
+      m_FrontFace(arg.m_FrontFace),
+      m_DepthTest(true),
+      m_DepthStencilOverride(nullptr) {
 
     m_Elements.reset(new Element[m_Capacity]());
     m_Picked.reserve(m_Capacity);
@@ -423,6 +423,9 @@ __attribute__((noinline)) Manager::Manager(const InitArg& arg)
     {
         nn::gfx::DepthStencilStateInfo depthStencil = {};
         depthStencil.SetDefault();
+        depthStencil.SetDepthTestEnabled(true);
+        depthStencil.SetDepthWriteEnabled(true);
+        depthStencil.SetStencilTestEnabled(false);
         depthStencil.SetDepthComparisonFunction(nn::gfx::ComparisonFunction_LessEqual);
         nn::gfx::StencilStateInfo* faces[] = {&depthStencil.EditFrontStencilStateInfo(),
                                               &depthStencil.EditBackStencilStateInfo()};
@@ -432,9 +435,6 @@ __attribute__((noinline)) Manager::Manager(const InitArg& arg)
             face->SetComparisonFunction(nn::gfx::ComparisonFunction_Always);
             face->SetStencilRef(0);
         }
-        depthStencil.SetDepthTestEnabled(true);
-        depthStencil.SetDepthWriteEnabled(true);
-        depthStencil.SetStencilTestEnabled(false);
         for (s32 variant = 0; variant < VARIANT_COUNT; variant++) {
             m_DepthStencilStates[variant].Initialize(&g_Manager->m_Device, depthStencil);
         }
@@ -465,9 +465,10 @@ __attribute__((noinline)) Manager::Manager(const InitArg& arg)
     m_IsRunning = true;
     nn::os::AllocateTlsSlot(&m_TaskSlot, nullptr);
     for (s32 i = 0; i < TASK_COUNT; i++) {
+        auto* taskArg = &m_TaskArgs[i];
         nn::os::ThreadType* thread = &m_Threads[i];
-        m_TaskArgs[i].m_Index = i;
-        m_TaskArgs[i].m_Manager = this;
+        taskArg->m_Index = i;
+        taskArg->m_Manager = this;
         m_TaskStacks[i].reset(static_cast<u8*>(mem::g_Manager->Alloc(0x100000, 0x1000, 0)));
         nn::os::CreateThread(thread, drawTask, &m_TaskArgs[i], m_TaskStacks[i].get(), 0x100000, 0x10);
         nn::os::SetThreadCoreMask(thread, i, 1 << i);

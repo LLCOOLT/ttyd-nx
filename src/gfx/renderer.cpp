@@ -717,7 +717,10 @@ bool Renderer::changeItemParams(const char* id, size_t length, bool reset, bool 
         return false;
     }
     if (reset) {
+        // FAKE: resetItemSettings without the applied flag, which is set again below (docs/FAKES.md).
+        bool applied = m_ItemSubSettingApplied;
         resetItemSettings();
+        m_ItemSubSettingApplied = applied;
         m_ItemParamsId.clear();
     }
     struct {
@@ -730,7 +733,12 @@ bool Renderer::changeItemParams(const char* id, size_t length, bool reset, bool 
     FindProperty(scope, id, length, reset);
     if (scope.property != nullptr) {
         archive.pushPrefix("0");
-        bool useSubSetting = other ? false : m_ItemUseSubSetting;
+        // FAKE: m_ItemUseSubSetting through the item block's address passed to the first exchange (docs/FAKES.md).
+        bool& useSubSettingRef = reinterpret_cast<bool*>(&m_ItemNonMetalBeautyLightingRatio)[0x41];
+        bool useSubSetting = useSubSettingRef;
+        if (other) {
+            useSubSetting = false;
+        }
         archive.exchange("nonMetalBeautyLightingRatio", &m_ItemNonMetalBeautyLightingRatio,
                          m_ItemNonMetalBeautyLightingRatio);
         archive.exchange("nonMetalExposureOnUnlit", &m_ItemNonMetalExposureOnUnlit, m_ItemNonMetalExposureOnUnlit);
@@ -741,7 +749,11 @@ bool Renderer::changeItemParams(const char* id, size_t length, bool reset, bool 
         archive.exchange("starstoneIBLIntensity", &m_ItemStarstoneIBLIntensity, m_ItemStarstoneIBLIntensity);
         archive.exchange("reduceSceneEV", &m_ItemReduceSceneEV, m_ItemReduceSceneEV);
         archive.exchange("useSubSetting", &useSubSetting, useSubSetting);
-        m_ItemUseSubSetting = other ? false : useSubSetting;
+        if (other) {
+            useSubSettingRef = false;
+        } else {
+            useSubSettingRef = useSubSetting;
+        }
         archive.popPrefix();
         m_ItemParamsId = scope.name;
     }

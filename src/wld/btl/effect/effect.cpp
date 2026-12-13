@@ -1000,7 +1000,7 @@ void Effect::updateBehind() {
     if (effect->m_EmitterCount <= 0 || effect->m_Emitters[0] == nullptr) {
         return;
     }
-    const math::Mtx43& view = g_Wld->m_GfxObj->getCamera3d()->m_ViewMtx;
+    math::Mtx43 view = g_Wld->m_GfxObj->getCamera3d()->m_ViewMtx;
     math::Vec3 pos(effect->m_Emitters[0]->m_WorldMatrix._m.val[3]);
     f32 depth = view.Transform(pos).get_z();
     if (depth < m_BehindDepth - 5.0f) {

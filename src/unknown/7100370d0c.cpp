@@ -137,6 +137,178 @@ void SkeletalAnimBlender::ApplyToImpl(SkeletonObj* skeleton) const {
     }
 }
 
+namespace {
+
+// One animation's result for a bone (0x30 bytes): its identity bits, scale and translate, then the
+// rotation as a quaternion (x, y, z, w) or, in the packed forms, three Euler angles.
+struct AnimBoneResult {
+    u32 flag;           // 0x00
+    f32 scale[3];       // 0x04
+    f32 translate[3];   // 0x10
+    u32 pad_1c;
+    f32 rotate[4];      // 0x20
+};
+static_assert(sizeof(AnimBoneResult) == 0x30, "AnimBoneResult layout");
+
+// What the blender's callback is given for a bone (slot 2 of the callback's vtable).
+struct BlendCallbackArg {
+    void* pad;
+    u32 boneIndex;
+    f32 weight;
+};
+
+class IBlendCallback {
+public:
+    virtual ~IBlendCallback() {}
+    virtual void Reserved1();
+    virtual void Exec(BlendCallbackArg* arg);
+};
+
+// The bind pose of a bone (0x60 bytes of the skeleton's resource).
+struct BindBone {
+    u8 pad_00[0x34];
+    u32 flag;           // 0x34: rotation mode in bits 4-6 (0: the quaternion as stored)
+    f32 scale[3];       // 0x38
+    f32 rotate[4];      // 0x44 (Euler angles, or a quaternion)
+    f32 translate[3];   // 0x54
+    u8 pad_60[0x60 - 0x60];
+};
+
+inline void EulerToQuaternion(const f32* euler, f32* q) {
+    f32 sx = std::sin(euler[0] * 0.5f), cx = std::cos(euler[0] * 0.5f);
+    f32 sy = std::sin(euler[1] * 0.5f), cy = std::cos(euler[1] * 0.5f);
+    f32 sz = std::sin(euler[2] * 0.5f), cz = std::cos(euler[2] * 0.5f);
+    q[0] = sx * cy * cz - cx * sy * sz;
+    q[1] = cx * sy * cz + sx * cy * sz;
+    q[2] = cx * cy * sz - sx * sy * cz;
+    q[3] = cx * cy * cz + sx * sy * sz;
+}
+
+inline void QuaternionToAxes(const f32* q, f32* axisX, f32* axisY) {
+    f32 x = q[0], y = q[1], z = q[2], w = q[3];
+    axisX[0] = 1.0f - 2.0f * (y * y + z * z);
+    axisX[1] = 2.0f * (x * y + z * w);
+    axisX[2] = 2.0f * (x * z - y * w);
+    axisX[3] = 0.0f;
+    axisY[0] = 2.0f * (x * y - z * w);
+    axisY[1] = 1.0f - 2.0f * (x * x + z * z);
+    axisY[2] = 2.0f * (y * z + x * w);
+    axisY[3] = 0.0f;
+}
+
+inline f32* Floats(nn::util::Vector3fType& v) { return reinterpret_cast<f32*>(&v._v); }
+inline f32* Floats(nn::util::Vector4fType& v) { return reinterpret_cast<f32*>(&v._v); }
+
+inline void Lerp4(f32* dst, const f32* src, f32 weight, bool overwrite) {
+    for (int i = 0; i < 4; ++i) {
+        dst[i] = overwrite ? src[i] : dst[i] * (1.0f - weight) + src[i] * weight;
+    }
+}
+
+}  // namespace
+
+// 0x7100374608 (0), 0x7100374b10 (1): the spherical interpolation of the result's quaternion
+// towards the animation's. Mode 1 takes the target as Euler angles.
+template <int Mode>
+void SkeletalAnimBlender::SlerpImpl(void* pResult, const void* pTarget, f32 weight) {
+    f32* current = reinterpret_cast<f32*>(static_cast<u8*>(pResult) + 0x20);
+    const f32* source = reinterpret_cast<const f32*>(static_cast<const u8*>(pTarget) + 0x20);
+    f32 target[4];
+    if constexpr (Mode == 1) {
+        EulerToQuaternion(source, target);
+    } else {
+        std::memcpy(target, source, sizeof(target));
+    }
+    if (weight == 1.0f) {
+        std::memcpy(current, target, sizeof(target));
+        return;
+    }
+    f32 dot = current[0] * target[0] + current[1] * target[1] + current[2] * target[2] + current[3] * target[3];
+    f32 sign = dot >= 0.0f ? 1.0f : -1.0f;
+    f32 cosine = dot >= 0.0f ? dot : -dot;
+    f32 from = 1.0f - weight;
+    f32 to = weight;
+    if (cosine < 0.9999f) {
+        f32 angle = std::acos(cosine);
+        f32 inverse = 1.0f / std::sin(angle);
+        from = std::sin(from * angle) * inverse;
+        to = std::sin(to * angle) * inverse;
+    }
+    for (int i = 0; i < 4; ++i) {
+        current[i] = current[i] * from + target[i] * (to * sign);
+    }
+}
+
+// 0x7100370f1c-0x7100373880: blends `anim` into the result with `weight`. Mode bit 0: the
+// animation's rotation is Euler angles (not a quaternion); bit 1: the result holds a quaternion
+// (blended with SlerpImpl) and not the rotation's x and y axes; bit 2: the callback is told each
+// bone first. Without an animation the bind pose of the skeleton is the animation.
+template <int Mode>
+void SkeletalAnimBlender::BlendImpl(SkeletalAnimObj* anim, f32 weight) {
+    m_Flag |= 8;
+    BlendResult* results = static_cast<BlendResult*>(m_pResultBuffer);
+    if (anim != nullptr) {
+        const AnimBoneResult* animResults = *reinterpret_cast<AnimBoneResult* const*>(
+            reinterpret_cast<const u8*>(anim) + 0x48);
+        for (int i = 0; i < anim->m_BindCount; ++i) {
+            u32 bind = anim->m_pBindTable[i];
+            if ((bind & 0x80000000u) != 0) {
+                continue;
+            }
+            BlendResult* result = &results[bind & 0x7fff];
+            if constexpr ((Mode & 4) != 0) {
+                BlendCallbackArg arg = {nullptr, bind & 0x7fff, weight};
+                static_cast<IBlendCallback*>(m_pCallback)->Exec(&arg);
+            }
+            const AnimBoneResult* animResult = &animResults[i];
+            f32 rotation[4];
+            if constexpr ((Mode & 1) != 0) {
+                EulerToQuaternion(animResult->rotate, rotation);
+            } else {
+                std::memcpy(rotation, animResult->rotate, sizeof(rotation));
+            }
+            bool overwrite = weight == 1.0f;
+            if constexpr ((Mode & 2) != 0) {
+                SlerpImpl<Mode & 1>(result, animResult, weight);
+            } else {
+                f32 axisX[4], axisY[4];
+                QuaternionToAxes(rotation, axisX, axisY);
+                Lerp4(Floats(result->rotate[0]), axisX, weight, overwrite);
+                Lerp4(Floats(result->rotate[1]), axisY, weight, overwrite);
+            }
+            f32 scale[4] = {animResult->scale[0], animResult->scale[1], animResult->scale[2], 0.0f};
+            f32 translate[4] = {animResult->translate[0], animResult->translate[1], animResult->translate[2], 0.0f};
+            Lerp4(Floats(result->scale), scale, weight, overwrite);
+            Lerp4(Floats(result->translate), translate, weight, overwrite);
+            result->flag |= ~animResult->flag;
+            result->weight = 0.0f;
+        }
+        return;
+    }
+    const BindBone* bones = reinterpret_cast<const BindBone*>(m_pSkeleton->GetBoneArray());
+    for (int i = 0; i < m_pSkeleton->GetBoneCount(); ++i) {
+        const BindBone& bone = bones[i];
+        BlendResult* result = &results[i];
+        f32 rotation[4];
+        if ((bone.flag & 0x7000) != 0) {
+            EulerToQuaternion(bone.rotate, rotation);
+        } else {
+            std::memcpy(rotation, bone.rotate, sizeof(rotation));
+        }
+        if constexpr ((Mode & 2) != 0) {
+            std::memcpy(Floats(result->rotate[0]), rotation, sizeof(rotation));
+        } else {
+            QuaternionToAxes(rotation, Floats(result->rotate[0]), Floats(result->rotate[1]));
+        }
+        f32 scale[4] = {bone.scale[0], bone.scale[1], bone.scale[2], 0.0f};
+        f32 translate[4] = {bone.translate[0], bone.translate[1], bone.translate[2], 0.0f};
+        std::memcpy(Floats(result->scale), scale, sizeof(scale));
+        std::memcpy(Floats(result->translate), translate, sizeof(translate));
+        result->flag = (result->flag | ~bone.flag) | 0xf07fffffu;
+        result->weight = 0.0f;
+    }
+}
+
 const SkeletalAnimBlender::BlendFunc SkeletalAnimBlender::s_pFuncBlend[8] = {
     &SkeletalAnimBlender::BlendImpl<0>, &SkeletalAnimBlender::BlendImpl<1>, &SkeletalAnimBlender::BlendImpl<2>,
     &SkeletalAnimBlender::BlendImpl<3>, &SkeletalAnimBlender::BlendImpl<4>, &SkeletalAnimBlender::BlendImpl<5>,

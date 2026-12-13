@@ -287,9 +287,8 @@ const char* const s_AcImgTypes[WIN_PARTY_ENTRY_COUNT] = {
     "Wdw_AcImg_Type_VVA",  "Wdw_AcImg_Type_BOMB", "Wdw_AcImg_Type_TYUR",
 };
 
-// The weapon of move `skill` of party menu entry `entry`.
-inline const wld::btl::data::WEAPON* PartySkillWeapon(s32 entry, s32 skill) {
-    const char* name = g_WinPartyEntries[entry].skills[skill];
+// The weapon of the party move called `name` (g_WinPartyEntries[entry].skills[skill]).
+inline const wld::btl::data::WEAPON* PartySkillWeapon(const char* name) {
     snd::fnd::StringFind<wld::btl::data::WEAPON>::SearchData** found =
         wld::btl::data::g_WeaponTable.SearchHash(name, snd::fnd::CalcCrc32(name, 0));
     return found != nullptr ? (*found)->m_Data : nullptr;
@@ -422,7 +421,7 @@ void party_skill_guide_disp(s32 entry, s32 skill) {
         if (window->m_Model != nullptr) {
             window->m_Model->m_Translate = float32x4_t{0.0f, 0.0f, z, 0.0f};
         }
-        const wld::btl::data::WEAPON* weapon = PartySkillWeapon(entry, skill);
+        const wld::btl::data::WEAPON* weapon = PartySkillWeapon(g_WinPartyEntries[entry].skills[skill]);
 
         {
             msg::pm2::InsertValues title;
@@ -730,7 +729,8 @@ s32 winPartyMain(WinWork* wp) {
             wp->cursorX = x;
             wp->cursorY = y;
         }
-        winExplainSet(wp, 0, PartySkillWeapon(wp->partyEntry, wp->partySkill)->m_MsgExplain, "", "", -1);
+        const char* skillName = g_WinPartyEntries[wp->partyEntry].skills[wp->partySkill];
+        winExplainSet(wp, 0, PartySkillWeapon(skillName)->m_MsgExplain, "", "", -1);
         break;
     }
     }
@@ -880,11 +880,11 @@ void winPartyDisp(s32 camera, WinWork* wp, s32 sheet) {
     for (s32 i = 0; i < WIN_PARTY_SKILL_COUNT; i++) {
         std::string part = "Lct_Skill" + std::to_string(i + 1);
         if (i < wp->partySkillCount) {
-            const wld::btl::data::WEAPON* weapon = PartySkillWeapon(wp->partyEntry, i);
+            const wld::btl::data::WEAPON* weapon = PartySkillWeapon(g_WinPartyEntries[wp->partyEntry].skills[i]);
             if (!menu.m_Parts.empty()) {
                 winCalcTextWidth(wp, &menu, part.c_str(), "Txt_", "MainMenuParty_Skill01", weapon->m_MsgName);
             }
-            weapon = PartySkillWeapon(wp->partyEntry, i);
+            weapon = PartySkillWeapon(g_WinPartyEntries[wp->partyEntry].skills[i]);
             if (!menu.m_Parts.empty()) {
                 winCalcTextWidth(wp, &menu, part.c_str(), "Txt_Point", "MainMenuParty_Skill02", weapon->m_ItemValue, 0);
                 if (!menu.m_Parts.empty()) {

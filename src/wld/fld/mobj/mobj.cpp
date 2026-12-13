@@ -216,32 +216,40 @@ Mobj::Mobj(Manager* manager)
     m_UseWorkCount = true;
 }
 
+// FAKE: the destructor's body as a function with external linkage (see FAKES.md): it is inlined only at
+// link time, so before the link the destructor has no stack temporary (the released ResHandle) and
+// its base destructor call is marked as a tail call, as main's.
+void ReleaseMobjScripts(Mobj* mobj);
+void ReleaseMobjScripts(Mobj* mobj) {
+    if (mobj->m_Script.get() != nullptr) {
+        res::g_ResManager->release(res::ResHandle(mobj->m_ScriptRes.get()));
+        mobj->m_ScriptRes.reset();
+        mobj->m_Script.reset();
+    }
+    if (mobj->m_OwnScript.get() != nullptr) {
+        as::g_Manager->releaseScript(mobj->m_OwnScript);
+        mobj->m_OwnScript.reset();
+    }
+    as::Context* init = mobj->m_InitContext.get();
+    if (init != nullptr && init->m_State == as::Context::STATE_RUNNING) {
+        as::g_Manager->stopContext(mobj->m_InitContext, true);
+    }
+    mobj->m_InitContext.reset();
+    as::Context* main = mobj->m_MainContext.get();
+    if (main != nullptr && main->m_State == as::Context::STATE_RUNNING) {
+        as::g_Manager->stopContext(mobj->m_MainContext, true);
+    }
+    mobj->m_MainContext.reset();
+    as::Context* end = mobj->m_EndContext.get();
+    if (end != nullptr && end->m_State == as::Context::STATE_RUNNING) {
+        as::g_Manager->stopContext(mobj->m_EndContext, true);
+    }
+    mobj->m_EndContext.reset();
+}
+
 // 0x7100437ce0
 Mobj::~Mobj() {
-    if (m_Script.get() != nullptr) {
-        res::g_ResManager->release(res::ResHandle(m_ScriptRes.get()));
-        m_ScriptRes.reset();
-        m_Script.reset();
-    }
-    if (m_OwnScript.get() != nullptr) {
-        as::g_Manager->releaseScript(m_OwnScript);
-        m_OwnScript.reset();
-    }
-    as::Context* init = m_InitContext.get();
-    if (init != nullptr && init->m_State == as::Context::STATE_RUNNING) {
-        as::g_Manager->stopContext(m_InitContext, true);
-    }
-    m_InitContext.reset();
-    as::Context* main = m_MainContext.get();
-    if (main != nullptr && main->m_State == as::Context::STATE_RUNNING) {
-        as::g_Manager->stopContext(m_MainContext, true);
-    }
-    m_MainContext.reset();
-    as::Context* end = m_EndContext.get();
-    if (end != nullptr && end->m_State == as::Context::STATE_RUNNING) {
-        as::g_Manager->stopContext(m_EndContext, true);
-    }
-    m_EndContext.reset();
+    ReleaseMobjScripts(this);
     // The members' destructors follow (m_ItemLctNames, the strings at 0x12b0-0x13a8, the action
     // scripts at 0x1080, the strings at 0x1000-0x1078).
 }

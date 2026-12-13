@@ -319,7 +319,8 @@ TileBasedObj::~TileBasedObj() {
     m_CausticsSampler.finalize();
     nn::gfx::Device* device = &m_Manager->m_Device;
     m_Rasterizer.Finalize(&g_Manager->m_Device);
-    m_DepthStencil.Finalize(&g_Manager->m_Device);
+    nn::gfx::Device* depthStencilDevice = &g_Manager->m_Device;
+    m_DepthStencil.Finalize(depthStencilDevice);
     nn::gfx::Device* vertexDevice = &g_Manager->m_Device;
     void* vertexMemory = m_VertexLayout.m_State.GetMemory();
     m_VertexLayout.m_State.Finalize(vertexDevice);

@@ -187,7 +187,9 @@ T QuadraticEaseOut(f32 t, T start, T end) {
 // 0x710027e140 (Vec2)
 template <typename T>
 T QuadraticEaseInOut(f32 t, T start, T end) {
-    T mid = start * 0.5f + end * 0.5f;
+    T s = start;   // both read before the halves are taken
+    T e = end;
+    T mid = s * 0.5f + e * 0.5f;
     if (t < 0.5f) {
         return QuadraticEaseIn(t * 2, start, mid);
     }

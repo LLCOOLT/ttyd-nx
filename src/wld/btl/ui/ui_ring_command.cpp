@@ -447,11 +447,14 @@ void UIRingCommand::open(CommandCursor* cursor, CommandRingItem* items, s32 mode
             if (m_ButtonSlot[index] >= cursor->m_Num) {
                 m_ButtonSlot[index] -= cursor->m_Num;
             }
-            m_ButtonFlags[index] = 0;
+            // The index moves on before the last button's exit (main keeps the sum for the wrap test).
+            m_ButtonFlags[index++] = 0;
             if (i + 2 >= cursor->m_Num) {
                 break;
             }
-            index = index + 1 < cursor->m_Num ? index + 1 : 0;
+            if (index >= cursor->m_Num) {
+                index = 0;
+            }
         }
     }
     m_Position = math::Vec3(0.0f, 0.0f, 0.0f);

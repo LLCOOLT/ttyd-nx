@@ -1626,8 +1626,8 @@ inline void Direction::setFixFront(f32 angle) {
     s32 type = m_PeraType;
     m_Started = false;
     std::unique_ptr<PeraCalculator> prev = std::move(m_Pera);
-    m_PeraType = PeraType_FixFront;
     u32 flags = m_Flags;
+    m_PeraType = PeraType_FixFront;
     flags = (flags & ~DIRECTION_PERA_MASK) | DIRECTION_PERA_DEFAULT;
     m_Calc = &Direction::calcFixFront;
     m_PrevPeraType = type;

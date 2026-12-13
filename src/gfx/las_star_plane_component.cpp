@@ -43,32 +43,35 @@ void LasStarPlaneComponent::calc() {
         playsC1 = std::string(anim->m_Name) == "C1";
     }
     m_IsActive = m_IsReady && playsC1;
-    if (!m_IsActive) {
+    if (m_IsActive) {
+        m_FrameCount = anim->m_FrameCtrl != nullptr ? anim->m_FrameCtrl->m_EndFrame + 1.0f : 1.0f;
+        f32 frame = anim->m_FrameCtrl != nullptr ? anim->m_FrameCtrl->m_Frame : 0.0f;
+        for (s32 shapeIndex : m_Shapes) {
+            UniformBuffer& uniform = m_Uniforms[m_Planes[shapeIndex].m_UniformIndex];
+            Constants* constants = uniform.map<Constants>();
+            for (s32 i = 0; i < FRAME_COUNT / 4; i++) {
+                for (s32 j = 0; j < 4; j++) {
+                    constants->m_Emission[i][j] = m_Planes[shapeIndex].m_Emission[i * 4 + j];
+                }
+            }
+            f32 frameCount = m_FrameCount;
+            f32 minEmission = m_MinEmission;
+            f32 maxEmission = m_MaxEmission;
+            constants->m_IsEnabled = 1.0f;
+            constants->m_Frame = frame;
+            constants->m_FrameCount = frameCount;
+            constants->m_MinEmission = minEmission;
+            constants->m_MaxEmission = maxEmission;
+            // unmap() written out: main reads the size after the buffer's index here.
+            nn::gfx::Buffer& mapped = uniform.m_Buffers[uniform.m_Current].m_Buffer;
+            mapped.FlushMappedRange(0, uniform.m_Size);
+            mapped.Unmap();
+            m_Model->setShapeEffectParams(shapeIndex, 0.0f, 0.0f, 0.0f);
+        }
+    } else {
         Constants* constants = m_Uniforms[0].map<Constants>();
         constants->m_IsEnabled = 0.0f;
         m_Uniforms[0].unmap();
-        return;
-    }
-    m_FrameCount = anim->m_FrameCtrl != nullptr ? anim->m_FrameCtrl->m_EndFrame + 1.0f : 1.0f;
-    f32 frame = anim->m_FrameCtrl != nullptr ? anim->m_FrameCtrl->m_Frame : 0.0f;
-    for (s32 shapeIndex : m_Shapes) {
-        UniformBuffer& uniform = m_Uniforms[m_Planes[shapeIndex].m_UniformIndex];
-        Constants* constants = uniform.map<Constants>();
-        for (s32 i = 0; i < FRAME_COUNT / 4; i++) {
-            for (s32 j = 0; j < 4; j++) {
-                constants->m_Emission[i][j] = m_Planes[shapeIndex].m_Emission[i * 4 + j];
-            }
-        }
-        f32 frameCount = m_FrameCount;
-        f32 minEmission = m_MinEmission;
-        f32 maxEmission = m_MaxEmission;
-        constants->m_IsEnabled = 1.0f;
-        constants->m_Frame = frame;
-        constants->m_FrameCount = frameCount;
-        constants->m_MinEmission = minEmission;
-        constants->m_MaxEmission = maxEmission;
-        uniform.unmap();
-        m_Model->setShapeEffectParams(shapeIndex, 0.0f, 0.0f, 0.0f);
     }
 }
 

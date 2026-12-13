@@ -18,8 +18,10 @@ class Seq {
 public:
     Seq(const char* name, s32 id) {
         std::strcpy(m_Name, name);
-        m_Id = id;
+        // The step before the id: fld::StateManager's 7-byte "Battle" copy then stores its
+        // overlapping half first, as main.
         m_Step = 0;
+        m_Id = id;
         m_Locked = false;
     }
     virtual ~Seq() {}

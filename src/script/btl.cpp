@@ -815,8 +815,10 @@ static void Drop(NpcHandle handle) {
     if (!as::Context::running()->isFirstCall()) {
         if (step == 0) {
             // The coin bonus only for a won battle with the lucky start (4) used.
-            bool won = pouch::g_PouchData->battleResult == 1;
-            bool lucky = pouch::g_PouchData->majinaiUsed == 4;
+            s32 result = pouch::g_PouchData->battleResult;
+            s32 used = pouch::g_PouchData->majinaiUsed;
+            bool won = result == 1;
+            bool lucky = used == 4;
             step = lucky && won ? 1 : 10;
         }
         if (step != 2) {

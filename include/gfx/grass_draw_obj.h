@@ -128,4 +128,15 @@ public:
     GrassDrawObj* m_Owner;  // 0x598
 };
 
+// FAKE: (not a function in main) copies a position for addInfluencer as two 8-byte words with the
+// high word read first, as main's copies do (ldp x10, x9 / stp x10, x9); a plain Vector3f copy
+// reads the low word first (npc Return/FindPlayer::postCollision, JabaraHitFall::update).
+inline void CopyInfluencerPos(nn::util::Vector3f& to, const nn::util::Vector3f& from) {
+    const u64* words = reinterpret_cast<const u64*>(&from);
+    u64 high = words[1];
+    u64 low = words[0];
+    reinterpret_cast<u64*>(&to)[0] = low;
+    reinterpret_cast<u64*>(&to)[1] = high;
+}
+
 }  // namespace gfx

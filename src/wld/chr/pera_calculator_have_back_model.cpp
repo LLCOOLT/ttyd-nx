@@ -1971,13 +1971,14 @@ void Jump::skipTo(f32 target) {
     }
     f32 current = speed();
     if (target < current) {
+        f32 accelStep = this->accelStep();
         f32 step = this->step;
         do {
             step += 1.0f;
             if ((static_cast<s32>(step) & 1) != 0) {
                 f32 accel = this->accel();
-                this->accel() = accelStep() + accel;
-                f32 add = accelStep() + accel + accelBase();
+                this->accel() = accelStep + accel;
+                f32 add = accelStep + accel + accelBase();
                 current += add;
                 speed() = current;
                 accelBase() = add;
@@ -2467,6 +2468,14 @@ void ModelCtrl::resetTexture(u32 index) {
     m_Set->loads[index].texture = std::move(none);
 }
 
+// FAKE: an inline setter, so that `flip`'s bool conversion is made where it is used.
+inline void SetPeraFlag(gfx::models::PeraChara* pera, bool flag) {
+    if (pera->m_Flag != flag) {
+        pera->m_FirstCalcFlags[0] = true;
+    }
+    pera->m_Flag = flag;
+}
+
 // Flips the paper model with the ride (Chr::applyRideMtx).
 // 0x7100507ad8
 void ModelCtrl::setFlip(bool flip) {
@@ -2474,17 +2483,13 @@ void ModelCtrl::setFlip(bool flip) {
         return;
     }
     base::Model* model = m_Model.get();
-    base::ModelUnit* unit = model->m_Objs[model->m_CurrentObj];
-    gfx::models::DefaultObj* obj = unit->obj;
+    base::ModelUnit* const* objs = model->m_Objs.data();
+    base::ModelUnit* unit = objs[model->m_CurrentObj];
     const std::type_info* type = reinterpret_cast<const std::type_info*>(unit->m_TypeInfo);
-    gfx::models::PeraChara* pera =
-        *type == typeid(gfx::models::PeraChara)
-            ? static_cast<gfx::models::PeraChara*>(obj)
-            : nullptr;
-    if (pera->m_Flag != flip) {
-        pera->m_FirstCalcFlags[0] = true;
-    }
-    pera->m_Flag = flip;
+    bool isPera = *type == typeid(gfx::models::PeraChara);
+    gfx::models::DefaultObj* obj = unit->obj;
+    gfx::models::PeraChara* pera = isPera ? static_cast<gfx::models::PeraChara*>(obj) : nullptr;
+    SetPeraFlag(pera, flip);
 }
 
 // 0x7100507b4c

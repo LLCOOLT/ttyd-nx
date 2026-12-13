@@ -36,7 +36,7 @@ bool IsRunning(const ScriptThread& thread) {
     return context != nullptr && context->m_State == as::Context::STATE_RUNNING;
 }
 
-void RunScript(ScriptThread& thread, const char* name, const char* decl) {
+__attribute__((always_inline)) /* FAKE: main inlines every call, docs/FAKES.md */ void RunScript(ScriptThread& thread, const char* name, const char* decl) {
     as::ContextHandle context = as::g_Manager->createNamedContext(name, as::ScriptHandle(), decl, 0, 0x8000, 2);
     thread.serial = context.m_Serial;
     thread.index = context.m_Index;

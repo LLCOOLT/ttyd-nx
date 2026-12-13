@@ -120,7 +120,10 @@ public:
     // The material called `name`, or null (0x7100253390; out of line in the game's code).
     MaterialObj* FindMaterial(const char* name);
     // Whether material `materialIndex` is visible (one bit per material).
-    bool IsMatVisible(int materialIndex) const { return (m_pMatVisArray[static_cast<size_t>(materialIndex) >> 5] >> (materialIndex & 0x1f)) & 1; }
+    bool IsMatVisible(int materialIndex) const {
+        int bit = materialIndex & 0x1f;
+        return (m_pMatVisArray[static_cast<size_t>(materialIndex) >> 5] >> bit) & 1;
+    }
     // Computes the skeleton's, the materials' and the shapes' buffers `bufferIndex`
     // (0x71001ec5c8, 0x71001ec850, 0x71001ec77c), then the view-dependent ones of view
     // `viewIndex` (0x71001ec5d0).

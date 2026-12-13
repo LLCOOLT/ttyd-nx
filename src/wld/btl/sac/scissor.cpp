@@ -388,11 +388,15 @@ s32 ScissorTimerMain() {
 s32 ScissorControl(bool first) {
     ACWork* ac = g_BattleWork->m_AC;
     math::Vec2* points = ac->m_ScissorPoints;
+    // The count's address is formed once (main clears from it and reads the later counts through it).
+    s32* pointCount = &ac->m_ScissorPointCount;
     if (first) {
         // A new stroke.
         ac->m_ScissorVelX = 0.0f;
         ac->m_ScissorVelY = 0.0f;
         ac->m_ScissorPointCount = 0;
+        // Main clears the unmapped word after the count too (one 24-byte block with the sticks).
+        *reinterpret_cast<s32*>(ac->pad_3934) = 0;
         ac->m_ScissorPrevStickX = 0.0f;
         ac->m_ScissorPrevStickY = 0.0f;
         ac->m_ScissorStickX = 0.0f;
@@ -416,8 +420,8 @@ s32 ScissorControl(bool first) {
         f32 rate = fminf(left, 1.0f);
         if (sqrtf(stickX * stickX + stickY * stickY) > 42.0f) {
             f32 move = GetParam("SAC_SCISSOR_STICK_MOVE_RATE");
-            ac->m_ScissorVelX += rate * (move / 100.0f) * (ac->m_ScissorStickX / 50.0f);
-            ac->m_ScissorVelY += rate * (move / 100.0f) * (ac->m_ScissorStickY / 50.0f);
+            ac->m_ScissorVelX += rate * ((move / 100.0f) * (ac->m_ScissorStickX / 50.0f));
+            ac->m_ScissorVelY += rate * ((move / 100.0f) * (ac->m_ScissorStickY / 50.0f));
         }
         f32 brake = GetParam("SAC_SCISSOR_STICK_MOVE_BREAK_RATE");
         ac->m_ScissorVelX = brake * ac->m_ScissorVelX;
@@ -425,17 +429,21 @@ s32 ScissorControl(bool first) {
         ac->m_ScissorVelY = brake * ac->m_ScissorVelY;
         ac->m_ScissorCursorY = ac->m_ScissorVelY + ac->m_ScissorCursorY;
         // The cursor stays in the drawing area.
-        if (ac->m_ScissorCursorX < s_CenterX - s_HalfX) {
-            ac->m_ScissorCursorX = s_CenterX - s_HalfX;
+        f32 halfX = s_HalfX;
+        f32 centerX = s_CenterX;
+        if (ac->m_ScissorCursorX < centerX - halfX) {
+            ac->m_ScissorCursorX = centerX - halfX;
         }
-        if (ac->m_ScissorCursorX > s_CenterX + s_HalfX) {
-            ac->m_ScissorCursorX = s_CenterX + s_HalfX;
+        if (ac->m_ScissorCursorX > centerX + halfX) {
+            ac->m_ScissorCursorX = centerX + halfX;
         }
-        if (ac->m_ScissorCursorY < s_CenterY - s_HalfY) {
-            ac->m_ScissorCursorY = s_CenterY - s_HalfY;
+        f32 halfY = s_HalfY;
+        f32 centerY = s_CenterY;
+        if (ac->m_ScissorCursorY < centerY - halfY) {
+            ac->m_ScissorCursorY = centerY - halfY;
         }
-        if (ac->m_ScissorCursorY > s_CenterY + s_HalfY) {
-            ac->m_ScissorCursorY = s_CenterY + s_HalfY;
+        if (ac->m_ScissorCursorY > centerY + halfY) {
+            ac->m_ScissorCursorY = centerY + halfY;
         }
         f32 x = ac->m_ScissorCursorX;
         f32 y = ac->m_ScissorCursorY;
@@ -483,29 +491,29 @@ s32 ScissorControl(bool first) {
                 }
             }
         }
-        if (ac->m_ScissorPointCount > 3) {
+        if ((*pointCount) > 3) {
             // The stroke's last segment crosses an earlier one: the loop is closed there.
-            s32 count = ac->m_ScissorPointCount;
+            s32 count = (*pointCount);
             f32 ox;
             f32 oy;
-            for (s32 i = 0; i < count - 3; i++) {
+            for (s64 i = 0; i < count - 3; i++) {
                 if (!ScissorIntersection(points[i].x, points[i].y, points[i + 1].x, points[i + 1].y, points[count - 2].x,
                                          points[count - 2].y, points[count - 1].x, points[count - 1].y, &ox, &oy)) {
-                    count = ac->m_ScissorPointCount;
+                    count = (*pointCount);
                     continue;
                 }
-                points[ac->m_ScissorPointCount - 1].x = ox;
+                points[(*pointCount) - 1].x = ox;
                 points[i].x = ox;
-                points[ac->m_ScissorPointCount - 1].y = oy;
+                points[(*pointCount) - 1].y = oy;
                 points[i].y = oy;
                 // The points before the crossing are dropped onto it.
                 // main copies each point as one 8-byte word, the loop unrolled four times.
 #pragma clang loop unroll_count(4)
-                for (s32 k = 0; k < i; k++) {
+                for (s64 k = 0; k < i; k++) {
                     memcpy(&points[k], &points[i], sizeof(math::Vec2));
                 }
                 ac->m_ScissorLine->m_Vertices.clear();
-                for (s32 k = i; k < ac->m_ScissorPointCount; k++) {
+                for (s64 k = i; k < (*pointCount); k++) {
                     ac->m_ScissorLine->addVertex(ToClip(points[k].x, points[k].y));
                 }
                 ac->m_ScissorLine->updateMask();
@@ -517,7 +525,7 @@ s32 ScissorControl(bool first) {
             }
         }
         left -= rate;
-        if (left <= 0.0f) {
+        if (!(left > 0.0f)) {
             break;
         }
         stickX = ac->m_ScissorStickX;

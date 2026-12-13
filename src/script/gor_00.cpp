@@ -172,6 +172,29 @@ static s16 s_GundanWaitAnime[] = {
     -1,
 };
 
+// A minion's run to its place: one step along its direction, then, once its frames are over, its
+// place and the wait motions.
+// FAKE: a helper of ours (docs/FAKES.md): inlined, its x and z come before the function's own 8-byte
+// temporaries in the frame, so z takes the slot next to fp and x shares the lower one, as main.
+static inline void RunGundanNpc(wld::fld::nannpc::NanNpc* npc) {
+    f32 step = pouch::g_PouchData->fieldTimeStep;
+    f32 move = step * npc->speed;
+    f32 dir = npc->moveDir;
+    f32 x = npc->pos.get_x();
+    f32 z = npc->pos.get_z();
+    wld::MovePos(move, dir, &x, &z);
+    npc->frame += step;
+    npc->pos.set_z(z);
+    npc->pos.set_x(x);
+    if (static_cast<s32>(npc->frame) < npc->frameNum) {
+        return;
+    }
+    npc->work[0] = 1;
+    npc->pos = math::Vec3(npc->hpos.get_x(), npc->pos.get_y(), npc->hpos.get_z());
+    wld::fld::nannpc::SetAnimeTable(npc, s_GundanWaitAnime, -1.0f);
+    npc->mode++;
+}
+
 // The minions' behaviour while they run to their places (gundan1000tai_init installs it): a
 // wait of 0 to 0.5 s more per sixth of the crowd, then a run to NanNpc::hpos at a random speed
 // with the run motions, then the wait motions.
@@ -180,7 +203,7 @@ void gor_00::updateGundanGatherNpc(wld::fld::nannpc::NanNpc* npc) {
     switch (npc->mode) {
     case 0: {
         npc->startTime = pouch::g_PouchData->fieldTime;
-        npc->subMode = (npc->slot % 6) * 500 + math::Randi(0, 499);
+        npc->subMode = (npc->slot % 6) * 500 + std::uniform_int_distribution<s32>(0, 499)(math::g_RandomEngine);
         npc->mode++;
     }
     case 1: {
@@ -196,7 +219,7 @@ void gor_00::updateGundanGatherNpc(wld::fld::nannpc::NanNpc* npc) {
         math::Vec3 d = npc->hpos - pos;
         f32 dist = std::sqrt(d.get_x() * d.get_x() + d.get_z() * d.get_z());
         f32 dir = wld::AngleABf(npc->pos.get_x(), npc->pos.get_z(), npc->hpos.get_x(), npc->hpos.get_z());
-        s32 extra = math::Randi(0, 179);
+        s32 extra = std::uniform_int_distribution<s32>(0, 179)(math::g_RandomEngine);
         npc->frame = 0.0f;
         npc->work[0] = 0;
         f32 speed = (dist * 0.5f + (extra + 180) * 0.1f) * 0.5f / 60.0f;
@@ -207,20 +230,7 @@ void gor_00::updateGundanGatherNpc(wld::fld::nannpc::NanNpc* npc) {
         npc->mode++;
     }
     case 3: {
-        f32 step = pouch::g_PouchData->fieldTimeStep;
-        f32 x = npc->pos.get_x();
-        f32 z = npc->pos.get_z();
-        wld::MovePos(step * npc->speed, npc->moveDir, &x, &z);
-        npc->frame += step;
-        npc->pos.set_z(z);
-        npc->pos.set_x(x);
-        if (static_cast<s32>(npc->frame) < npc->frameNum) {
-            break;
-        }
-        npc->work[0] = 1;
-        npc->pos = math::Vec3(npc->hpos.get_x(), npc->pos.get_y(), npc->hpos.get_z());
-        wld::fld::nannpc::SetAnimeTable(npc, s_GundanWaitAnime, -1.0f);
-        npc->mode++;
+        RunGundanNpc(npc);
         break;
     }
     case 4:
@@ -557,7 +567,7 @@ static void gundan1000tai_circle_pos_func(math::Vec3& pos) {
     f32 sin = nn::util::SinEst(angle);
     f32 cos = nn::util::CosEst(angle);
     pos.Set(0.9f * (radius * sin) + 0.0f + s_SuifuBasePos.get_x(), s_SuifuBasePos.get_y() + 1.5f,
-            s_SuifuBasePos.get_z() + (0.5f * (radius * cos) + -30.0f));
+            (0.5f * (radius * cos) + -30.0f) + s_SuifuBasePos.get_z());
     as::Context::current()->done();
 }
 

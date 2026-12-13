@@ -1622,8 +1622,9 @@ bool IntersectRayAABB(const nn::util::Vector3fType* p, const nn::util::Vector3fT
             f32 ood = 1.0f / d;
             f32 c = center->_v[i];
             f32 e = extent->_v[i];
+            f32 lo = c - e;
             f32 origin = p->_v[i];
-            f32 t1 = ood * (c - e - origin);
+            f32 t1 = ood * (lo - origin);
             f32 t2 = ood * (c + e - origin);
             if (t1 > t2) {
                 std::swap(t1, t2);

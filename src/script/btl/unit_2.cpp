@@ -1511,8 +1511,17 @@ static void ChangeDefenceAttr(s32 id, s32 parts, const as::string& name) {
         const char* str = name.c_str();
         u32 hash = snd::fnd::CalcCrc32(str, 0);
         snd::fnd::StringFind<s32>& table = data::g_DefenceAttrTable;
-        const s32* attr = (*snd::fnd::StringFind<s32>::Search(table.m_Sorted, table.m_Count, hash, str, 0))->m_Data;
-        memcpy(p->m_DefenceAttr, attr, sizeof(p->m_DefenceAttr));
+        snd::fnd::StringFindSearchData<s32>* entry = *snd::fnd::StringFind<s32>::Search(table.m_Sorted, table.m_Count, hash, str, 0);
+        s32* dst = p->m_DefenceAttr;
+        const s32* attr = entry->m_Data;
+        // Five element copies, the last element first (not memcpy: main loads 0-15 as a pair, then 16,
+        // and stores 16 before the pair; regsolve: dst's address is taken before the m_Data load).
+        s32 a0 = attr[0], a1 = attr[1], a2 = attr[2], a3 = attr[3], a4 = attr[4];
+        dst[4] = a4;
+        dst[0] = a0;
+        dst[1] = a1;
+        dst[2] = a2;
+        dst[3] = a3;
     }
     as::Context::current()->done();
 }

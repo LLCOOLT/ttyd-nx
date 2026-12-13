@@ -969,7 +969,12 @@ static bool wait_timer() {
     f32 rate = GetFrameRate(as::Context::running());
     as::Context::current()->m_TimerWork.refFloat() -= rate * (1000.0f / 60.0f);
     f32 left = as::Context::current()->m_TimerWork.getFloat();
-    as::Context::current()->end(left <= 0.0f ? as::NATIVE_DONE : as::NATIVE_SUSPEND);
+    // FAKE: Context::end written out with a member function pointer: clang loads a virtual callee
+    // only after the arguments of a member call, but a pointer-to-member call loads it first (main
+    // selects the result after the vtable load).
+    as::Context* context = as::Context::current();
+    (context->m_ScriptContext->*&asIScriptContext::SetCustomInt)(left <= 0.0f ? as::NATIVE_DONE : as::NATIVE_SUSPEND);
+    context->m_AbortHandler = nullptr;
     return !(left <= 0.0f);
 }
 

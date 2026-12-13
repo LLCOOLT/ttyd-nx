@@ -4,6 +4,9 @@
 
 #include <string.h>
 
+#include <cstddef>
+#include <cstring>
+
 #include "gfx/anim/anim_set.h"
 #include "gfx/combine_albedo_scene.h"
 #include "gfx/lct/locator.h"
@@ -32,6 +35,16 @@ const SlitModelCtrl::ModeParam SlitModelCtrl::s_ModeParams[] = {
     {nullptr, 0, "停止", 5.0f, 5.382f},
 };
 
+// FAKE: `dst = gfx::Handle<base::Model>(created)` with the handle's serial, index and type copied as one
+// 16-byte block and the object after it (see FAKES.md): main's null-handle constants come in the
+// order that copy gives (HandleBase::operator= copies field by field).
+static inline void SetModelHandle(gfx::Handle<base::Model>& dst, base::Model* created) {
+    gfx::Handle<base::Model> handle(created);
+    std::memcpy(&dst.m_Serial, &handle.m_Serial,
+                offsetof(util::HandleBase, m_Object) - offsetof(util::HandleBase, m_Serial));
+    dst.m_Object = handle.m_Object;
+}
+
 // 0x7100a84dac
 SlitModelCtrl::SlitModelCtrl()
     : m_Loads(nullptr), m_Loads2(nullptr), m_Loads3(nullptr), m_Mode(MODE_SLIT), m_NoBackModel(false),
@@ -44,25 +57,25 @@ SlitModelCtrl::SlitModelCtrl()
     if (scene != nullptr) {
         base::Model* created = new base::Model(scene);
         scene->addUpdateObj(created);
-        m_Loads.m_Model = gfx::Handle<base::Model>(created);
+        SetModelHandle(m_Loads.m_Model, created);
     }
     m_Loads2.m_Scene = scene;
     if (scene != nullptr) {
         base::Model* created = new base::Model(scene);
         scene->addUpdateObj(created);
-        m_Loads2.m_Model = gfx::Handle<base::Model>(created);
+        SetModelHandle(m_Loads2.m_Model, created);
     }
     m_Loads3.m_Scene = scene;
     if (scene != nullptr) {
         base::Model* created = new base::Model(scene);
         scene->addUpdateObj(created);
-        m_Loads3.m_Model = gfx::Handle<base::Model>(created);
+        SetModelHandle(m_Loads3.m_Model, created);
     }
     m_Loads4.m_Scene = scene;
     if (scene != nullptr) {
         base::Model* created = new base::Model(scene);
         scene->addUpdateObj(created);
-        m_Loads4.m_Model = gfx::Handle<base::Model>(created);
+        SetModelHandle(m_Loads4.m_Model, created);
     }
 }
 

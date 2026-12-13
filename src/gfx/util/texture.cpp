@@ -303,7 +303,11 @@ void SetRenderTargets(CommandBuffer& buffer, ColorBuffer* color, DepthBuffer* de
     nn::gfx::CommandBuffer& cmd = buffer.current();
     cmd.SetRenderTargets(count, views, depthView);
     if (setViewport) {
-        Texture* target = color != nullptr ? static_cast<Texture*>(color) : depth;
+        // A hinted branch, not a select: early if-conversion makes main's `cmp; csel color, depth, ne`.
+        Texture* target = color;
+        if (__builtin_expect(color == nullptr, 0)) {
+            target = depth;
+        }
         f32 width = target->m_Info->GetWidth();
         f32 height = target->m_Info->GetHeight();
         g_Manager->setViewport(buffer, width, height);

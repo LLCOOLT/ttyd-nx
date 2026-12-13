@@ -1148,7 +1148,11 @@ void Explain::setTexts(const void* owner, const char* label, const char* label1,
             if (m_Ending) {
                 PlaySe("SE_SYS_Menu_MessageBar_On");
             }
-            m_Layer.playAnim("Wdw_Explain_Scroll_In", 1, false, false, false);
+            // FAKE: the layer as an opaque value (docs/FAKES.md): the two scroll playAnim calls then differ
+            // in two arguments, so SimplifyCFG keeps them apart and codegen merges their tails as main.
+            Layer* layer = &m_Layer;
+            FAKE_VALUE(layer);
+            layer->playAnim("Wdw_Explain_Scroll_In", 1, false, false, false);
         }
     } else {
         // FAKE: main reads m_Scrollable in each arm (no hoisted load).
@@ -2768,8 +2772,8 @@ void SetPuniText(Layer* layer, const std::string& node, const std::string& msgLa
     writer->StartPrint();
     writer->resetCursor();
     msg::pm2::InsertValues values;
-    values.values[0] = value;
     char16_t text[0x20];
+    values.values[0] = value;
     size_t length = msg::pm2::ExpandText(values, text, sizeof(text), msgLabel.c_str());
     msg::SetTextStyle(writer, msgLabel.c_str());
     // Printed by a copy of the writer, whose cursor the writer takes after it.
@@ -2887,6 +2891,12 @@ __attribute__((always_inline)) inline void SetTimerDigit(Layer& layer, const cha
     }
 }
 
+// The last decimal digit of a two-digit count. A function of its own: simplified before it is
+// inlined, its remainder stays 8 bits wide and pairs with setTime's 8-bit division by 10
+inline s8 OnesDigit(s8 value) {
+    return value % 10;
+}
+
 // 0x71009a272c
 void Timer::setTime(s32 seconds, s32 hundredths, bool show) {
     if (!show) {
@@ -2913,7 +2923,7 @@ void Timer::setTime(s32 seconds, s32 hundredths, bool show) {
     s32 tens = static_cast<s8>(rest) / 10;
     SetTimerDigit(m_Layer, "Lct_Digital_Num_L2", "Digital_Num_L_Type",
                   static_cast<u32>(rest + 9) < 19 && small ? 10 : tens);
-    SetTimerDigit(m_Layer, "Lct_Digital_Num_L3", "Digital_Num_L_Type", static_cast<s8>(rest - tens * 10));
+    SetTimerDigit(m_Layer, "Lct_Digital_Num_L3", "Digital_Num_L_Type", OnesDigit(static_cast<s8>(rest)));
     SetTimerDigit(m_Layer, "Lct_Digital_Num_S1", "Digital_Num_S_Type", hundredths / 10);
     SetTimerDigit(m_Layer, "Lct_Digital_Num_S2", "Digital_Num_S_Type", hundredths % 10);
 }

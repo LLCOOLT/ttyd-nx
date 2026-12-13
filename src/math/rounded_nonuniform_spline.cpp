@@ -18,8 +18,11 @@ Vec3 GetStartVelocity(const std::vector<RoundedNonuniformSpline::Node>& nodes, s
 
 // The velocity of the last node, from the one before.
 Vec3 GetEndVelocity(const std::vector<RoundedNonuniformSpline::Node>& nodes, s32 index) {
-    Vec3 temp = 3.0f * (Vec3(nodes[index].position) - nodes[index - 1].position) / nodes[index - 1].length;
-    return (temp - nodes[index - 1].tangent) * 0.5f;
+    // Both nodes taken first, the last one before its predecessor.
+    const RoundedNonuniformSpline::Node& cur = nodes[index];
+    const RoundedNonuniformSpline::Node& prev = nodes[index - 1];
+    Vec3 temp = 3.0f * (Vec3(cur.position) - prev.position) / prev.length;
+    return (temp - prev.tangent) * 0.5f;
 }
 
 Vec4 ToVec4(const nn::util::Vector3f& v) { return Vec4(v.GetX(), v.GetY(), v.GetZ(), 0.0f); }

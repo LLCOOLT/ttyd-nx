@@ -137,9 +137,11 @@ void HipAttack::update(Player* player) {
         if (player->m_Koopa2D) {
             // Bowser sinks into the 2D stages' water.
             PlayerStyle* style = player->m_Style.get();
-            f32 height = style->m_HitOffsetY + style->m_HitSize.get_y() * 2.0f;
+            f32 sizeY = style->m_HitSize.get_y();
+            f32 offsetY = style->m_HitOffsetY;
+            math::Vec3 playerPos = player->m_Position;
             math::Vec3 checkPos =
-                player->m_Position + math::Vec3(0.0f, height * g_MoveWork.koopaWaterCheckScale, 0.0f);
+                playerPos + math::Vec3(0.0f, g_MoveWork.koopaWaterCheckScale * (offsetY + sizeY * 2.0f), 0.0f);
             if (!fld::col::FindHitShape("BB_Water", checkPos, 0.0f).empty()) {
                 player->m_StateManager->change(STATE_WATER_DOWN);
                 break;
@@ -164,16 +166,16 @@ void HipAttack::update(Player* player) {
         // The two cylinders the impact hits with.
         {
             collision::shape::AACylinder shake;
+            shake.center = math::Vec3Static::Zero();
             shake.radius = 5.0f;
             shake.height = 3.0f;
-            shake.center = math::Vec3Static::Zero();
             ActivateHammerShape(player, "hipattack_shake", shake, collision::hit::SHAPE_KIND_AACYLINDER, 0x20000);
         }
         {
             collision::shape::AACylinder impact;
+            impact.center = math::Vec3Static::Zero();
             impact.radius = 2.0f;
             impact.height = 2.0f;
-            impact.center = math::Vec3Static::Zero();
             ActivateHammerShape(player, "hipattack_impact", impact, collision::hit::SHAPE_KIND_AACYLINDER, 0x20000);
         }
         player->m_Flags->action |= ACTION_HIP_ATTACK;
@@ -187,7 +189,9 @@ void HipAttack::update(Player* player) {
         if (static_cast<f32>(m_Time) > wait) {
             m_Time = 0;
             if (player->m_Koopa2D) {
-                if (m_PassedSavedY && m_YSaved && !player->isOnGround()) {
+                // FAKE: the draw flags are read as a whole (a volatile read; see FAKES.md).
+                const volatile u32& drawFlags = player->m_DrawFlags;
+                if (m_PassedSavedY && m_YSaved && (drawFlags & 0x80) == 0) {
                     // Bowser broke through: the fall goes on.
                     m_YSaved = false;
                     m_PassedSavedY = false;

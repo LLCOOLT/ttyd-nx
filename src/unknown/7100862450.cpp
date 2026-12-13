@@ -28,12 +28,12 @@ namespace mri {
 
 // A fallen puni that landed on a floor, or on what is neither an updraft nor water.
 // FAKE: always_inline, so the landing written in both arms is tail-merged into one block as in main.
-static __attribute__((always_inline)) inline void LandOnFloor(Puni* puni) {
+static __attribute__((always_inline)) inline void LandOnFloor(Puni* puni, math::Vec3& pos) {
         puni->m_NextMode = PUNI_MODE_PREHAGURE;
         // In the area 18 a puni fallen below the trap floor is caught in its trap.
-        if (g_PuniSystem->m_AreaCode == 18 && puni->m_Pos.get_y() < s_Position9.get_y() - 30.0f) {
+        if (g_PuniSystem->m_AreaCode == 18 && pos.get_y() < s_Position9.get_y() - 30.0f) {
             s32 no = puni->m_Random;
-            puni->m_Pos.set_y(s_Position9.get_y() - 31.0f + 0.1f);
+            pos.set_y(s_Position9.get_y() - 31.0f + 0.1f);
             if (no < DUMMY_NUM) {
                 char name[64];
                 sprintf(name, "GSW_MRI_TRAP_%d", no / 8);
@@ -60,7 +60,8 @@ void puniModeFall(Puni* puni) {
         f32 speed = math::Vec3Static::Distance(math::Vec3Static::Zero(), puni->m_Velocity);
         wld::fld::sentai::puni::Manager* manager = wld::fld::g_Manager->m_PuniManager;
         math::Vec3 from;
-        from = puni->m_Pos;
+        math::Vec3& pos = puni->m_Pos;
+        from = pos;
         manager->fall(puni, from, math::Vec3(0.0f, -1.0f, 0.0f), speed);
         if (puni->m_HitKind[0] == PUNI_HIT_NONE && puni->m_HitKind[1] == PUNI_HIT_NONE) {
             // Still falling; out of the map it strays from where it can stand.
@@ -71,7 +72,7 @@ void puniModeFall(Puni* puni) {
             puni->m_NextMode = PUNI_MODE_HAGURE;
             puni->m_Velocity = math::Vec3(0.0f, 0.0f, 0.0f);
         } else if (puni->m_HitKind[0] == PUNI_HIT_FLOOR || puni->m_HitKind[1] == PUNI_HIT_FLOOR) {
-            LandOnFloor(puni);
+            LandOnFloor(puni, pos);
         } else if (puni->m_HitKind[0] == PUNI_HIT_UPDRAFT || puni->m_HitKind[1] == PUNI_HIT_UPDRAFT) {
             puni->m_Anim = POSE_NOM_NUM;
             puni->m_NextMode = PUNI_MODE_PREUPDRAFT;
@@ -80,7 +81,7 @@ void puniModeFall(Puni* puni) {
             puni->m_NextMode = PUNI_MODE_WATER;
             puni->m_Anim = POSE_DMG_NUM;
         } else {
-            LandOnFloor(puni);
+            LandOnFloor(puni, pos);
         }
         puni->m_SubMode = 2;
         return;

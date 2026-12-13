@@ -1146,8 +1146,11 @@ void winBadgeListDisp(WinWork* wp, bool list, const math::Vec3& offset, f32 rowH
             }
         } else {
             WinBadgeEntry& entry = wp->badgeEntries[i];
-            isNew = pouch::g_PouchData->newBadge[entry.slot];
             id = entry.id;
+            // FAKE: the pouch pointer kept opaque so the flag's address adds pouch + slot (main's operand order).
+            pouch::PouchData* pd = pouch::g_PouchData;
+            FAKE_VALUE(pd);
+            isNew = pd->newBadge[entry.slot];
             worn = entry.have;
             disabled = !worn && GetItemDataAt(id)->needBp > pouch::g_PouchData->unallocatedBp;
         }

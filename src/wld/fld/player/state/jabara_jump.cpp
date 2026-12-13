@@ -67,10 +67,12 @@ const chr::JumpData* FindJumpData(const char* name) {
 // The camera's blend moves to the charge level's (MoveWork::jabaraCameraBlend) by
 // MoveWork::jabaraCameraRate of it a frame.
 void SetCameraBlend(s32 level) {
-    cam::CharacterBlend* blend = g_Wld->m_CamManager->m_CharacterBlend;
+    cam::Manager* manager = g_Wld->m_CamManager;
     f32 target = g_MoveWork.jabaraCameraBlend[level];
+    f32 step = target * g_MoveWork.jabaraCameraRate;
+    cam::CharacterBlend* blend = manager->m_CharacterBlend;
     blend->m_Target = target;
-    blend->m_Step = target * g_MoveWork.jabaraCameraRate;
+    blend->m_Step = step;
 }
 
 // The music's volume as the bellows charge (unless in a lecture).
@@ -109,7 +111,9 @@ void JabaraJump::update(Player* player) {
     f32 y = player->m_HitOffsetY;
     f32 z = player->m_HitOffsetZ;
     f32 turns = player->getStateManager()->m_StickSpin.update(y, z);
-    f32 charge = std::fmin(m_Duration, std::fmax(turns - 0.5f, 0.0f));
+    f32 extra = turns - 0.5f;
+    f32 duration = m_Duration;
+    f32 charge = std::fmin(std::fmax(extra, 0.0f), duration);
     if (m_Step == 0) {
         if (!(hid::g_Manager->m_PadHold & hid::PAD_A)) {
             player->m_StateManager->change(STATE_STAY);
@@ -306,7 +310,7 @@ void JabaraHitFall::update(Player* player) {
             player->playSE("V_MAR_Bellows_JumpCancel", 1.0f, 0.0f);
         }
         if (!m_Played) {
-            CollisionSegment seg(player->m_Position, player->m_Position + math::Vec3(0.0f, -2.8f, 0.0f));
+            CollisionSegment seg(player->m_Position, player->m_Position - math::Vec3(0.0f, 2.8f, 0.0f));
             CollisionResult result;
             if (g_CollisionScene->checkSegment(&result, seg, nullptr, player->getCollisionMask())) {
                 snd::Handle handle = player->m_ModelLoads.m_Model->m_SoundSignal;
@@ -333,7 +337,8 @@ void JabaraHitFall::update(Player* player) {
             player->m_StateManager->change(STATE_JUMP);
         }
         auto* manager = gfx::g_Manager;
-        math::Vec3 pos = player->m_Position;
+        math::Vec3 pos;
+        gfx::CopyInfluencerPos(pos, player->m_Position);
         f32 radius = manager->m_GobjManager->m_MapParams[0];
         auto* renderer = manager->m_GobjManager->m_Manager->m_Renderer;
         if (gfx::GrassDrawObj* grass = renderer->find<gfx::GrassDrawObj>("Grass")) {

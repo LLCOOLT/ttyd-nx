@@ -31,8 +31,7 @@ static inline f32 FindParamValue(const char* name) {
 }
 
 // Where (x, y, z) lies on the 1920x1080 screen from its centre, zero behind the camera.
-static inline math::Vec3 GetScreenPos(f32 x, f32 y, f32 z) {
-    math::Vec3 world(x, y, z);
+static inline math::Vec3 GetScreenPos(const math::Vec3& world) {
     math::Vec3 screen(0.0f, 0.0f, 0.0f);
     math::Vec3 result(0.0f, 0.0f, 0.0f);
     if (::g_Wld->m_GfxObj->m_Scenes[1].m_Camera3d->calcScreenPos(&screen, world)) {
@@ -363,7 +362,7 @@ void UIAC::showSuccess(s32 type, f32 x, f32 y, f32 z) {
         text->m_Timer = 0.0f;
         text->m_Message = message;
         {
-            math::Vec3 screen = GetScreenPos(x, y, z);
+            math::Vec3 screen = GetScreenPos(math::Vec3(x, y, z));
             posX = screen.get_x() + 200.0f;
             posY = screen.get_y() + 250.0f;
             depth = m_TextDepth;
@@ -401,7 +400,7 @@ void UIAC::showSuccess(s32 type, f32 x, f32 y, f32 z) {
         text->m_Message = "Battle_Acrobat";
         sound = "SE_BTL_SYS_Acrobat";
         {
-            math::Vec3 screen = GetScreenPos(x, y, z);
+            math::Vec3 screen = GetScreenPos(math::Vec3(x, y, z));
             posX = screen.get_x() + 0.0f;
             posY = screen.get_y() + 100.0f;
         }
@@ -418,7 +417,7 @@ void UIAC::showSuccess(s32 type, f32 x, f32 y, f32 z) {
         text->m_Message = "Battle_Lucky";
         sound = "SE_BTL_SYS_Lucky";
         {
-            math::Vec3 screen = GetScreenPos(x, y, z);
+            math::Vec3 screen = GetScreenPos(math::Vec3(x, y, z));
             posX = screen.get_x() - 100.0f;
             posY = screen.get_y() + 250.0f;
         }
@@ -439,7 +438,7 @@ void UIAC::showSuccess(s32 type, f32 x, f32 y, f32 z) {
         text->m_Timer = 0.0f;
         text->m_Message = "Battle_GuardJudge_01";
         {
-            math::Vec3 screen = GetScreenPos(x, y, z);
+            math::Vec3 screen = GetScreenPos(math::Vec3(x, y, z));
             posX = screen.get_x() - 100.0f;
             posY = screen.get_y() + 250.0f;
         }
@@ -465,7 +464,7 @@ void UIAC::showSuccess(s32 type, f32 x, f32 y, f32 z) {
         text->m_Timer = 0.0f;
         text->m_Message = "Battle_GuardJudge_02";
         {
-            math::Vec3 screen = GetScreenPos(x, y, z);
+            math::Vec3 screen = GetScreenPos(math::Vec3(x, y, z));
             posX = screen.get_x() - 100.0f;
             posY = screen.get_y() + 250.0f;
         }

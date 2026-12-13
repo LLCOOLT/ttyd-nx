@@ -239,7 +239,8 @@ static void SetScaleZ(ChrHandle handle, f32 z) {
 
 // 0x71005d5350
 static void SetMatrix(ChrHandle handle, const math::Mtx43& matrix) {
-    Chr* chr = handle.get();
+    ChrHandle target = handle;
+    Chr* chr = target.get();
     as::Context::current()->done();
     chr->m_ModelLoads.m_Model->getSrt().setWorldMatrix(matrix);
 }

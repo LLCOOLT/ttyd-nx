@@ -35,8 +35,10 @@ struct AABB {
 // Axis-aligned (vertical) cylinder.
 struct AACylinder {
     math::Vec3 center;
-    f32 radius = 0.0f;
-    f32 height = 0.0f;
+    // No default member initialisers: a plain local keeps only the centre's zero store (the hip
+    // attack's cylinders); ShapeObj::ReplaceShape value-initialises it.
+    f32 radius;
+    f32 height;
 };
 
 // Box rotated about the vertical axis only: half extents, then the box's 4x3 matrix (its rotation,

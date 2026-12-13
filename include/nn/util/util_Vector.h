@@ -183,9 +183,12 @@ inline float32x4_t VectorNormalize(float* pOutLengthSquared, float32x4_t v) {
     float32x4_t rsqrt = vrsqrteq_f32(lengthSquared);
     rsqrt = vmulq_f32(rsqrt, vrsqrtsq_f32(rsqrt, vmulq_f32(rsqrt, lengthSquared)));
     rsqrt = vmulq_f32(rsqrt, vrsqrtsq_f32(rsqrt, vmulq_f32(lengthSquared, rsqrt)));
+    // The product comes before the zero test (main schedules the fcmeq after it: hammer_hit's initialiser,
+    // mri::puniModeEnter).
+    float32x4_t scaled = vmulq_f32(v, rsqrt);
     uint32x4_t isZero = vceqq_f32(lengthSquared, vdupq_n_f32(0.0f));
     *pOutLengthSquared = vget_lane_f32(dot, 0);
-    return vreinterpretq_f32_u32(vbicq_u32(vreinterpretq_u32_f32(vmulq_f32(v, rsqrt)), isZero));
+    return vreinterpretq_f32_u32(vbicq_u32(vreinterpretq_u32_f32(scaled), isZero));
 }
 
 // a x b: (y, z, x, w) * (z, x, y, w) - (z, x, y, w) * (y, z, x, w), lane by lane.

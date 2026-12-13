@@ -268,6 +268,7 @@ void CaptureImage::calc() {
     }
     s32 width = std::shared_ptr<FrameBuffer>(m_Manager->m_FrameBuffer)->m_Width;
     s32 height = std::shared_ptr<FrameBuffer>(m_Manager->m_FrameBuffer)->m_Height;
+    // The screen size read as one pair (main: ldr d, lane 1 moved out).
     float32x2_t screen = vld1_f32(m_ViewportScreen);
     f32 x = vgetq_lane_f32(m_Viewport._v, 0);
     f32 y = vgetq_lane_f32(m_Viewport._v, 1);
@@ -308,8 +309,8 @@ void CaptureImage::draw(CommandBuffer& buffer) {
             s32 current = buffer.m_Current;
             nn::gfx::ColorTargetView* clearTarget = m_StackBuffers[i]->m_Targets.get();
             buffer.m_Buffers[current].ClearColor(clearTarget, 0.0f, 0.0f, 0.0f, 0.0f, nullptr);
-            vst1_f32(m_ViewportScreen, kScreenSize);
             m_Viewport = math::Vec4(0.0f, 0.0f, 1600.0f, 900.0f);
+            vst1_f32(m_ViewportScreen, kScreenSize);
             nvnCommandBufferBarrier(buffer.currentNvn(), COPY_BARRIER);
         }
         m_IsCleared = false;
@@ -330,8 +331,8 @@ void CaptureImage::draw(CommandBuffer& buffer) {
         nn::gfx::DepthStencilView* depth;
         {
             std::shared_ptr<FrameBuffer> frame = m_Manager->m_FrameBuffer;
-            DepthBuffer* own = frame->m_Depth.get();
             DepthBuffer* shared = frame->m_SharedDepth;
+            DepthBuffer* own = frame->m_Depth.get();
             depth = (shared != nullptr ? shared : own)->m_Targets.get();
         }
         buffer.current().SetRenderTargets(1, &target, depth);
@@ -339,16 +340,18 @@ void CaptureImage::draw(CommandBuffer& buffer) {
     m_Manager->setScreenViewport(buffer);
     nvnCommandBufferBarrier(buffer.currentNvn(), COPY_BARRIER);
     buffer.current().SetTextureAndSampler(0, nn::gfx::ShaderStage_Pixel, source, m_Sampler.m_Slot);
-    m_CopyShaders[m_FlipType]->load(buffer.current());
-    const nn::gfx::DepthStencilState* depthStencil;
+    nn::g3d::ResShaderProgram* program = m_CopyShaders[m_FlipType]->m_Program;
+    program->Load(&buffer.current());
     if (m_ExtMaskType == 0) {
         const nn::gfx::DepthStencilState* states[] = {&m_InsideMaskDepthStencil, &m_OutsideMaskDepthStencil,
                                                       &m_DepthStencil};
-        depthStencil = states[m_CopyType];
+        // The buffer index, the state, then the buffer (main).
+        s32 bufferIndex = buffer.m_Current;
+        const nn::gfx::DepthStencilState* state = states[m_CopyType];
+        buffer.m_Buffers[bufferIndex].SetDepthStencilState(state);
     } else {
-        depthStencil = &m_DepthStencil;
+        buffer.current().SetDepthStencilState(&m_DepthStencil);
     }
-    buffer.current().SetDepthStencilState(depthStencil);
     buffer.current().SetBlendState(&m_Blend);
     buffer.current().SetRasterizerState(&m_Rasterizer);
     nvnCommandBufferDrawArrays(buffer.currentNvn(), NVN_DRAW_PRIMITIVE_TRIANGLES, 0, 3);
@@ -372,14 +375,16 @@ void CaptureImage::draw(CommandBuffer& buffer) {
         nn::gfx::DepthStencilView* depth;
         {
             std::shared_ptr<FrameBuffer> frame = m_Manager->m_FrameBuffer;
-            DepthBuffer* own = frame->m_Depth.get();
             DepthBuffer* shared = frame->m_SharedDepth;
+            DepthBuffer* own = frame->m_Depth.get();
             depth = (shared != nullptr ? shared : own)->m_Targets.get();
         }
         buffer.current().SetRenderTargets(1, &target, depth);
     }
-    f32 scaleX = static_cast<f32>(m_StackBuffers[index]->m_Info->GetWidth()) / m_ViewportScreen[0];
-    f32 scaleY = static_cast<f32>(m_StackBuffers[index]->m_Info->GetHeight()) / m_ViewportScreen[1];
+    // The screen size read as one pair (main: ldr d, lane 1 moved out).
+    float32x2_t screen = vld1_f32(m_ViewportScreen);
+    f32 scaleX = static_cast<f32>(m_StackBuffers[index]->m_Info->GetWidth()) / vget_lane_f32(screen, 0);
+    f32 scaleY = static_cast<f32>(m_StackBuffers[index]->m_Info->GetHeight()) / vget_lane_f32(screen, 1);
     SetViewport(m_Manager, buffer, vgetq_lane_f32(m_Viewport._v, 0) * scaleX,
                 vgetq_lane_f32(m_Viewport._v, 1) * scaleY, vgetq_lane_f32(m_Viewport._v, 2) * scaleX,
                 vgetq_lane_f32(m_Viewport._v, 3) * scaleY);
@@ -388,10 +393,13 @@ void CaptureImage::draw(CommandBuffer& buffer) {
         nvnCommandBufferClearColor(buffer.currentNvn(), 0, zero, 8);
     }
     buffer.current().SetTextureAndSampler(0, nn::gfx::ShaderStage_Pixel, source, m_Sampler.m_Slot);
-    m_CopyShaders[m_FlipType]->load(buffer.current());
+    program = m_CopyShaders[m_FlipType]->m_Program;
+    program->Load(&buffer.current());
     const nn::gfx::DepthStencilState* states[] = {&m_InsideMaskDepthStencil, &m_OutsideMaskDepthStencil,
                                                   &m_DepthStencil};
-    buffer.current().SetDepthStencilState(states[m_CopyType]);
+    s32 bufferIndex = buffer.m_Current;
+    const nn::gfx::DepthStencilState* state = states[m_CopyType];
+    buffer.m_Buffers[bufferIndex].SetDepthStencilState(state);
     buffer.current().SetBlendState(&m_AlphaBlend);
     buffer.current().SetRasterizerState(&m_Rasterizer);
     nvnCommandBufferDrawArrays(buffer.currentNvn(), NVN_DRAW_PRIMITIVE_TRIANGLES, 0, 3);

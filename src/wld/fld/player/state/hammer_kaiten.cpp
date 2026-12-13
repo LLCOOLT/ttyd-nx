@@ -28,22 +28,22 @@ static const u32 PAD_HAMMER = 0x2;
 
 // The animations of the charge by the hammer's level: its start, the turning at levels 1, 2
 // and 3, and the change to the next level (0x7100eed0a8, 0x7100eed0d8, 0x7100eed108,
-// 0x7100eed138, 0x7100eed168, 0x7100eed198; 16-byte entries, by level).
+// 0x7100eed138, 0x7100eed168, 0x7100eed198; 16-byte entries, by level 1-3).
 // FIXME: the tables' strings are not read out yet.
 struct LevelAnime {
     const char* name;
     u64 length;
 };
-extern const LevelAnime s_KaitenStartAnime[4];
-extern const LevelAnime s_KaitenLv1Anime[4];
-extern const LevelAnime s_KaitenLv1ChargeAnime[4];
-extern const LevelAnime s_KaitenLv2Anime[4];
-extern const LevelAnime s_KaitenLv2ChargeAnime[4];
-extern const LevelAnime s_KaitenLv3Anime[4];
+extern const LevelAnime s_KaitenStartAnime[3];
+extern const LevelAnime s_KaitenLv1Anime[3];
+extern const LevelAnime s_KaitenLv1ChargeAnime[3];
+extern const LevelAnime s_KaitenLv2Anime[3];
+extern const LevelAnime s_KaitenLv2ChargeAnime[3];
+extern const LevelAnime s_KaitenLv3Anime[3];
 
 // The hammer's level: the move work's override, or the pouch's.
-static u32 GetHammerLevel() {
-    u32 level = g_MoveWork.hammerLevel;
+static s32 GetHammerLevel() {
+    s32 level = g_MoveWork.hammerLevel;
     if (level == 0) {
         level = pouch::g_PouchData->getHammerLv();
     }
@@ -95,16 +95,16 @@ void HammerKaiten::update(Player* player) {
         }
         if (turns >= 0.5f) {
             m_Step = 1;
-            player->changeAnime(s_KaitenStartAnime[GetHammerLevel()].name, 0.0f, 0, false, false);
+            player->changeAnime(s_KaitenStartAnime[GetHammerLevel() - 1].name, 0.0f, 0, false, false);
             SetCameraBlend(g_MoveWork.kaitenCameraBlend[1]);
         }
     }
     if (m_Step == 1) {
         if (player->getAnimeFrame(0) >= player->getAnimeEndFrame(0)) {
-            player->changeAnime(s_KaitenLv1Anime[GetHammerLevel()].name, 0.0f, 0, false, false);
+            player->changeAnime(s_KaitenLv1Anime[GetHammerLevel() - 1].name, 0.0f, 0, false, false);
         }
         if (charge >= m_MaxSpin * 0.5f) {
-            player->changeAnime(s_KaitenLv1ChargeAnime[GetHammerLevel()].name, 0.0f, 0, false, false);
+            player->changeAnime(s_KaitenLv1ChargeAnime[GetHammerLevel() - 1].name, 0.0f, 0, false, false);
             SetCameraBlend(g_MoveWork.kaitenCameraBlend[2]);
             m_Step++;
         }
@@ -115,10 +115,10 @@ void HammerKaiten::update(Player* player) {
     }
     if (m_Step == 2) {
         if (player->getAnimeFrame(0) >= player->getAnimeEndFrame(0)) {
-            player->changeAnime(s_KaitenLv2Anime[GetHammerLevel()].name, 0.0f, 0, false, false);
+            player->changeAnime(s_KaitenLv2Anime[GetHammerLevel() - 1].name, 0.0f, 0, false, false);
         }
         if (charge >= m_MaxSpin) {
-            player->changeAnime(s_KaitenLv2ChargeAnime[GetHammerLevel()].name, 0.0f, 0, false, false);
+            player->changeAnime(s_KaitenLv2ChargeAnime[GetHammerLevel() - 1].name, 0.0f, 0, false, false);
             SetCameraBlend(g_MoveWork.kaitenCameraBlend[3]);
             m_Step++;
         }
@@ -131,7 +131,7 @@ void HammerKaiten::update(Player* player) {
         return;
     }
     if (player->getAnimeFrame(0) >= player->getAnimeEndFrame(0)) {
-        player->changeAnime(s_KaitenLv3Anime[GetHammerLevel()].name, 0.0f, 0, false, false);
+        player->changeAnime(s_KaitenLv3Anime[GetHammerLevel() - 1].name, 0.0f, 0, false, false);
     }
     if (held) {
         return;

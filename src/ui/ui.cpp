@@ -198,8 +198,9 @@ SceneNode* SceneNodes::addNode(const char* name, u8 priority) {
 }
 
 void SceneNodes::removeNode(SceneNode* node) {
+    SceneNode* cur = m_First;
     SceneNode* prev = nullptr;
-    for (SceneNode* cur = m_First; cur != node && cur != nullptr; cur = cur->m_Next) {
+    for (; cur != node && cur != nullptr; cur = cur->m_Next) {
         prev = cur;
     }
     if (prev == nullptr) {
@@ -217,6 +218,14 @@ void SetPartAnimToEnd(BindModel* model, s32 channel) {
     if (anim != nullptr && anim->m_FrameCtrl != nullptr) {
         anim->setFrame(static_cast<s32>(anim->m_FrameCtrl->m_EndFrame));
     }
+}
+
+// ui::Layer::getPartAnimName's name step (declared in src/ui/layer.cpp; name invented). No copy in main: it is
+// inlined at link time. Its "" is this unit's string, so main's getPartAnimName holds two "" globals (one per
+// unit; the linker merges them): MachineCSE does not reuse the null-model arm's "" address for this select.
+const char* GetPartAnimNameOf(BindModel* model, s32 channel) {
+    gfx::ModelAnim* anim = model->m_Obj->m_AnimSet->m_Anims[channel].get();
+    return anim != nullptr ? anim->m_Name : "";
 }
 
 }  // namespace ui

@@ -169,7 +169,8 @@ GrassModel::~GrassModel() {
     m_Memory->destroy();
 }
 
-void GrassModel::StepAnims(ModelAnimSet* anims) {
+// Inline (hint threshold 325 > its cost 305): main has no copy and inlines both calls in calc.
+inline void GrassModel::StepAnims(ModelAnimSet* anims) {
     for (const std::unique_ptr<gfx::anim::Anim>& animSlot : anims->m_Anims) {
         ModelAnim* anim = animSlot.get();
         if (anim != nullptr) {

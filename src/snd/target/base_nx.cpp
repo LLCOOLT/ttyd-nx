@@ -2962,7 +2962,7 @@ f32 Sound3DListenerNX::GetUnitDistance() {
 }
 
 // 0x7100060d48
-Sound3DListenerNX::Sound3DListenerNX(s32 archive, s32 index) : m_Index(index), m_Archive(archive) {
+Sound3DListenerNX::Sound3DListenerNX(s32 archive, s32 index) : Sound3DListener(archive, index) {
     nn::atk::SoundThreadLock lock;
     m_Listener.reset(new (snd::Alloc(sizeof(nn::atk::Sound3DListener), 0x20))
                          nn::atk::Sound3DListener());

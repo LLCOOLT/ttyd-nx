@@ -2417,8 +2417,14 @@ inline const wld::fld::item::ItemData* WinItemData(s32 id) {
     return data != nullptr ? &data[id] : nullptr;
 }
 
+}  // namespace
+
 // The data of the letter called `name`, or null.
-inline const wld::fld::data::UIMailData* WinFindMailData(const char* name) {
+// FAKE: `weak` with external linkage (docs/FAKES.md): the compile-time inliner leaves it alone and the link inlines
+// it, so the name string's c_str() appears in the callers only then (main hoists the name's inline-data address
+// after the label strings' in winMailListUpdate / winMailUnitsSet). It takes the string, not its characters.
+__attribute__((weak)) const wld::fld::data::UIMailData* WinFindMailData(const std::string& text) {
+    const char* name = text.c_str();
     if (name == nullptr) {
         return nullptr;
     }
@@ -2438,6 +2444,8 @@ inline const wld::fld::data::UIMailData* WinFindMailData(const char* name) {
     }
     return nullptr;
 }
+
+namespace {
 
 // Shows the icon of item `itemId` on the material "Cmn_Dummy_AM" of `model`.
 inline void SetItemIcon(BindModel* model, const char* itemId) {
@@ -3083,7 +3091,7 @@ namespace {
 // letter's kind and its completion icon.
 inline __attribute__((always_inline)) void SetMailUnit(Layer& unit, s32 index) {
     std::string name = g_WinWork.mails[index].name;
-    const wld::fld::data::UIMailData* data = WinFindMailData(name.c_str());
+    const wld::fld::data::UIMailData* data = WinFindMailData(name);
     setLayerText(&unit, "Txt_Num", "MainMenuItem_Mail_01", g_WinWork.mails[index].order);
     setLayerText(&unit, "Txt_", data->subject);
     if (!(data->flags & wld::fld::data::UI_MAIL_PEACH)) {

@@ -1178,8 +1178,9 @@ std::string FindModelName(const std::string& name) {
     if (name.empty()) {
         return "";
     }
+    const char* str = name.c_str();
     for (Chr& chr : fld::mobj::g_Manager->m_ChrList) {
-        if (strcmp(chr.m_Name, name.c_str()) == 0) {
+        if (strcmp(chr.m_Name, str) == 0) {
             fld::mobj::Mobj* mobj = DynamicCast<fld::mobj::Mobj>(&chr);
             if (mobj != nullptr) {
                 return mobj->m_Data->id;
@@ -1187,8 +1188,10 @@ std::string FindModelName(const std::string& name) {
             break;
         }
     }
-    for (Chr& chr : fld::item::g_Manager->m_ChrList) {
-        if (strcmp(chr.m_Name, name.c_str()) == 0) {
+    fld::item::Manager* items = fld::item::g_Manager;
+    const char* itemName = name.c_str();
+    for (Chr& chr : items->m_ChrList) {
+        if (strcmp(chr.m_Name, itemName) == 0) {
             fld::item::Item* item = DynamicCast<fld::item::Item>(&chr);
             if (item != nullptr) {
                 return item->m_Data->id;

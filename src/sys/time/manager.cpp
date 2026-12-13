@@ -98,9 +98,9 @@ void Manager::Update() {
     nn::os::GetSystemTick();
 
     f32 rate = m_Timers[TIMER_BASE].m_Rate;
+    pouch::g_PouchData->fieldTimeStep = rate;
     s64 lastDelta = m_DeltaTick;
     s64 playTime = pouch::g_PouchData->playTime;
-    pouch::g_PouchData->fieldTimeStep = rate;
     if (playTime < 0) {
         playTime = 0;
         pouch::g_PouchData->playTime = 0;

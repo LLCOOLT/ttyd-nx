@@ -4264,7 +4264,10 @@ void AudienceWork::init() {
         return;
     }
     // Seat or send away members towards the target count, the ones leaving not counted.
-    s32 target = std::min(std::max(static_cast<s32>(m_TargetNum + m_TargetExtraNum), 0), m_Max);
+    // As a MIN(MAX(n, 0), m_Max) macro expands: the lower clamp is written in both arms.
+    s32 target = std::max(static_cast<s32>(m_TargetNum + m_TargetExtraNum), 0) > m_Max
+                     ? m_Max
+                     : std::max(static_cast<s32>(m_TargetNum + m_TargetExtraNum), 0);
     s32 num = 0;
     s64 no = 0;
     const AudienceMember* member = m_Members;
@@ -5012,9 +5015,9 @@ void AudienceWork::settingAudience() {
     pouch::PouchData* pouch = pouch::g_PouchData;
     s32 seats[AUDIENCE_MAX] = {};
     // FAKE: main reads the set data again after the seat array is cleared (kept in its own register for the
-    // group/kind-count/flag reads below) where clang reuses the first read; the memory barrier forces the re-read.
-    FAKE_CLOBBER();
-    BattleSetData* set = battleInfo->m_SetData;
+    // group/kind-count/flag reads below) where clang reuses the first read; a volatile read forces the re-read
+    // (an asm clobber would also do, but any inline asm stops AArch64CompressJumpTables: main's byte table).
+    BattleSetData* set = *reinterpret_cast<BattleSetData* volatile*>(&battleInfo->m_SetData);
     s32 firstAttack = battleInfo->m_FirstAttack;
     // The stage holds 50 more members for each stage set, none before the first crystal star.
     switch (pouch->batStageSet) {

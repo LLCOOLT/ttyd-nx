@@ -145,7 +145,9 @@ static void applyTrainEnvironment() {
 }
 
 // Plays the train map's animation `name` (inlined into calc).
-static void ChangeTrainAnime(const char* name) {
+// FAKE: always_inline: main has no copy and inlines all six calls; its cost (350) is over the
+// threshold (250, 45 at calc's cold cases), so ours kept it out of line (docs/FAKES.md).
+__attribute__((always_inline)) static void ChangeTrainAnime(const char* name) {
     std::string anime = name;
     wld::fld::gmap::Gmap* gmap = wld::fld::g_Manager->m_GmapManager->getGmap();
     if (gmap != nullptr) {

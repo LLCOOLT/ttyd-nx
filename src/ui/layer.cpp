@@ -73,6 +73,8 @@ inline gfx::ModelAnim* GetAnim(BindModel* model, s32 channel) {
 // ThinLTO's import limit (100 instructions): the HUD units import it and know it only reads
 // `part`, as main's callers do (they keep a std::string's flag and pointer across the call).
 void SetPartAnimToEnd(BindModel* model, s32 channel);
+// The name of the animation on channel `channel` of `model`, "" for none (src/ui/ui.cpp, inlined at link time).
+const char* GetPartAnimNameOf(BindModel* model, s32 channel);
 
 Layer::Layer() {}
 
@@ -247,9 +249,7 @@ const nn::util::Vector3f& Layer::getLocatorPos(const char* part, const char* lct
 const char* Layer::getPartAnimName(const char* part, s32 channel) {
     const char* name = "";
     if (BindModel* model = findPartModel(part)) {
-        if (gfx::ModelAnim* anim = GetAnim(model, channel)) {
-            name = anim->m_Name;
-        }
+        name = GetPartAnimNameOf(model, channel);
     }
     return name;
 }

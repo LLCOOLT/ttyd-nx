@@ -86,7 +86,9 @@ enum {
 
 // Whether the script context of `thread` still runs.
 bool IsRunning(const ScriptThread& thread) {
-    as::Context* context = as::ContextHandle::Find(thread.index, thread.serial);
+    // FAKE: the thread read as the as::ContextHandle it is laid out as (docs/FAKES.md): get() loads the
+    // serial only after the slot tests, so main reloads it instead of reusing RunScript's store.
+    as::Context* context = reinterpret_cast<const as::ContextHandle&>(thread).get();
     return context != nullptr && context->m_State == as::Context::STATE_RUNNING;
 }
 
@@ -141,7 +143,8 @@ bool E_StaffCredit::exec() {
                 eft::DataTable* data = eftRes->m_Manager->m_DataTable;
                 s32 index = -1;
                 const char* const* categories = static_cast<const char* const*>(data->m_Categories);
-                for (s32 j = 0; j < static_cast<s32>(data->m_CategoryCount); j++) {
+                // An unsigned index compared signed: main keeps the index >= 0 test after the search.
+                for (u32 j = 0; static_cast<s32>(j) < static_cast<s32>(data->m_CategoryCount); j++) {
                     if (std::strcmp(categories[j], "end") == 0) {
                         index = j;
                         break;
@@ -195,9 +198,9 @@ bool E_StaffCredit::exec() {
         wld::fld::g_Manager->m_PlayerManager->find("mario")->hide();
         snd::slot::SetVolume("SE_Group", 1.0f, 100.0f);
         RunScript(m_Thread, "staff_credit", "void start()");
-        wld::cam::Manager* cam = g_Wld->m_CamManager;
-        for (s32 i = 0; i <= cam->m_Level; i++) {
-            cam->m_States[i]->m_Listener.m_Disable = false;
+        // The camera manager is read again for every state (main).
+        for (s32 i = 0; i <= g_Wld->m_CamManager->m_Level; i++) {
+            g_Wld->m_CamManager->m_States[i]->m_Listener.m_Disable = false;
         }
         m_Step = STEP_START_RUNS;
     }

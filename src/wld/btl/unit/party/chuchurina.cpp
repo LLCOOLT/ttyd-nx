@@ -70,7 +70,8 @@ s32 ChuchurinaMonoOff(u32 id) {
     }
     chuchurina_mono_alpha = 0.0f;
     UNITPARTS* part = unit->getParts(1);
-    if (part->m_Model.get() != nullptr) {
+    ModelHandle model = part->m_Model;
+    if (model.get() != nullptr) {
         part->m_Model.get()->m_ModelLoads.m_Model.get()->getObj()->m_DisplayType =
             gfx::models::DefaultObj::DISPLAY_TYPE_DEFAULT;
     }

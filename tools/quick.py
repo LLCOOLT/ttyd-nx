@@ -40,7 +40,7 @@ import lto  # noqa: E402
 from paths import COMPILERS  # noqa: E402
 
 ROOT = check.ROOT
-QDIR = "build/quick"
+QDIR = os.environ.get("QUICK_QDIR", "build/quick")  # one per concurrent run (tools/stmtmove.py)
 LTO_OUT = "build/lto/game.elf"
 
 
@@ -137,6 +137,9 @@ def objects_defining(name):
 
 def run(cmd, cwd=ROOT, what=""):
     r = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True)
+    if os.environ.get("QUICK_LOG"):  # keep every step's stderr (remarks: tools/inlinewhy.py)
+        with open(os.environ["QUICK_LOG"], "a", encoding="utf-8") as lf:
+            lf.write(f"#### {what}\n" + r.stderr)
     err = "\n".join(l for l in (r.stdout + r.stderr).splitlines()
                     if l.strip() and "warning" not in l and "generated." not in l)
     if r.returncode:
@@ -281,7 +284,8 @@ def main():
         # the back end finds no summary for it and silently drops every external definition.
         obj = qout + ".lto.o"
         run(cc + ["--target=aarch64-linux-musl", "-mcpu=cortex-a57", "-fPIC", "-O2", "-ffunction-sections",
-                  "-fdata-sections", "-x", "ir", qout, f"-fthinlto-index={index}", "-c", "-o", obj], what="back end")
+                  "-fdata-sections", "-x", "ir", qout, f"-fthinlto-index={index}", "-c", "-o", obj]
+            + os.environ.get("QUICK_BEFLAGS", "").split(), what="back end")
         old_path = f"{LTO_OUT}{idx + 1}.lto.o"
     else:
         t_link = 0

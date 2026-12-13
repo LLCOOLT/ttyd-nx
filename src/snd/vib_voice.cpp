@@ -896,14 +896,15 @@ void Voice::Initialize(const PlayParam& param) {
         // Declared here, not in the branches: case 1's two m_PlayCount stores stay on their own paths.
         s32 index;
         s32 played;
-        if (m_Data->m_DelayType == 3) {
+        s32 type = m_Data->m_DelayType;
+        if (type == 3) {
             played = m_Info->m_PlayCount;
             silence = played > 0;
             m_Info->m_PlayCount = played + 1;
             if (m_Info->m_PlayCount >= count) {
                 m_Info->m_PlayCount = 0;
             }
-        } else if (m_Data->m_DelayType == 2) {
+        } else if (type == 2) {
             played = m_Info->m_PlayCount;
             s32 target = m_Info->m_PlayTarget;
             silence = played != target;
@@ -915,20 +916,26 @@ void Voice::Initialize(const PlayParam& param) {
                     m_Info->m_PlayTarget = count - 1;
                 }
             }
-        } else if (m_Data->m_DelayType == 1) {
-            index = RandomIndex(count - 1);
-            played = m_Info->m_PlayCount;
-            if (index == 0 && played >= 1) {
-                m_Info->m_PlayCount = 0;
-            } else {
-                m_Info->m_PlayCount = played + 1;
-                silence = true;
-            }
         }
-        if (silence) {
+        // What is not silenced yet can only be by the random pick (1), unless it draws 0 after a
+        // played variation. One exit for every case that plays: main's silencing stores follow the
+        // pick's code (its test of the flag jumps over it).
+        do {
+            if (!silence) {
+                if (type != 1) {
+                    break;
+                }
+                index = RandomIndex(count - 1);
+                played = m_Info->m_PlayCount;
+                if (index == 0 && played >= 1) {
+                    m_Info->m_PlayCount = 0;
+                    break;
+                }
+                m_Info->m_PlayCount = played + 1;
+            }
             m_Data->m_NoSound = 1;
             m_Data->m_Loop = 0;
-        }
+        } while (false);
     }
 
     m_BiquadType = m_Data->m_BiquadType;

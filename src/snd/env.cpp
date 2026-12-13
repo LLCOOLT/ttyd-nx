@@ -529,16 +529,23 @@ void Env::PlayGroup(Group* group, const data::EnvData* data, f32 fade) {
     if (group == nullptr) {
         return;
     }
+    // FAKE (docs/FAKES.md): the playing data is read through its neighbour ((&m_Current)[1] is
+    // m_CurrentSub, (&m_CurrentSub)[-1] is m_Current), so the read and the store do not share one
+    // address: main stores the last data directly and the playing one through an address register.
     if (strcmp(group->m_Name, GROUP_FIELD_SUB) == 0) {
-        if (m_CurrentSub != nullptr && strcmp(m_CurrentSub->m_Name, data->m_Name) == 0) {
+        const data::EnvData* current = (&m_Current)[1];
+        if (current != nullptr && strcmp(current->m_Name, data->m_Name) == 0) {
             return;
         }
-        m_LastSub = m_CurrentSub = data;
+        m_LastSub = data;
+        m_CurrentSub = data;
     } else {
-        if (m_Current != nullptr && strcmp(m_Current->m_Name, data->m_Name) == 0) {
+        const data::EnvData* current = (&m_CurrentSub)[-1];
+        if (current != nullptr && strcmp(current->m_Name, data->m_Name) == 0) {
             return;
         }
-        m_Last = m_Current = data;
+        m_Last = data;
+        m_Current = data;
     }
 
     for (s32 i = 0; i < data->m_ElementCount; i++) {
@@ -749,17 +756,19 @@ void Env::CalcElementPos(Element* element, fnd::Vec3& out, const fnd::Vec3& list
             f32 minX = x1 > x2 ? x2 : x1;
             f32 maxZ = z1 > z2 ? z1 : z2;
             f32 minZ = z1 > z2 ? z2 : z1;
+            f32 listenerX = listener.x;
+            f32 listenerZ = listener.z;
             f32 halfX = (maxX - minX) * 0.5f;
             f32 halfZ = (maxZ - minZ) * 0.5f;
             f32 centerX = minX + halfX;
             f32 centerZ = minZ + halfZ;
             f32 boxMinX = centerX - halfX;
+            f32 x = listenerX < boxMinX ? boxMinX : listenerX;
             f32 boxMaxX = centerX + halfX;
-            f32 boxMinZ = centerZ - halfZ;
-            f32 boxMaxZ = centerZ + halfZ;
-            f32 x = listener.x < boxMinX ? boxMinX : listener.x;
             point.x = x > boxMaxX ? boxMaxX : x;
-            f32 z = listener.z < boxMinZ ? boxMinZ : listener.z;
+            f32 boxMinZ = centerZ - halfZ;
+            f32 z = listenerZ < boxMinZ ? boxMinZ : listenerZ;
+            f32 boxMaxZ = centerZ + halfZ;
             point.z = z > boxMaxZ ? boxMaxZ : z;
             f32 high = y1 > y2 ? y1 : y2;
             f32 low = y1 > y2 ? y2 : y1;

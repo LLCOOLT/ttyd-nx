@@ -2859,9 +2859,9 @@ void ReflectionObj::calc() {
         constants->m_StrideLong = strideLong;
         constants->m_StrideNearLength = strideNear;
         constants->m_StartStep = startStep;
-        constants->m_Zero[0] = 0.0f;
-        constants->m_Zero[1] = 0.0f;
-        constants->m_Zero[2] = 0.0f;
+        for (s32 i = 0; i < 3; i++) {
+            constants->m_Zero[i] = 0.0f;
+        }
         constants->m_StepLoopLimit = m_StepLoopLimit;
         constants->m_LengthFadeShort = m_LengthFadeShort;
         constants->m_BaseAlpha = 1.0f;
@@ -2871,8 +2871,9 @@ void ReflectionObj::calc() {
         constants->m_DisableUpperRange = m_DisableUpperRange;
         constants->m_CorrectsScreenEnd = m_CorrectsScreenEnd ? 1.0f : 0.0f;
         // The rays fade out over a range above m_RayZThreshold that narrows as the threshold grows.
+        f32 zRange = m_RayZRange;
         f32 threshold = m_RayZThreshold;
-        f32 range = std::fmax(m_RayZRange * (std::abs(threshold) * -0.9f + 1.0f), 0.01f);
+        f32 range = std::fmax(zRange * (std::abs(threshold) * -0.9f + 1.0f), 0.01f);
         f32 zEnd = std::fmax(threshold - range, -1.0f);
         f32 zStart = std::fmax(threshold, -0.999f);
         constants->m_RayZRangeInv = 1.0f / (zStart - zEnd);

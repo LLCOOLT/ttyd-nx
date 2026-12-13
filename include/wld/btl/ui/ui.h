@@ -1771,24 +1771,28 @@ public:
     // RING_COMMAND_STATE_*
     s32 m_State = 0;  // 0xd80
     u8 pad_d84[0xd88 - 0xd84];
-    CommandCursor* m_Cursor = nullptr;      // 0xd88
-    CommandRingItem* m_Items = nullptr;     // 0xd90
-    u8 pad_d98[0xda0 - 0xd98] = {};
-    // RING_COMMAND_OPEN_*: the step of updateOpen.
-    s32 m_OpenState = 0;  // 0xda0
-    u8 pad_da4[0xda8 - 0xda4] = {};
-    // The cursor's entry when the ring last settled.
-    s32 m_PrevIndex = 0;  // 0xda8
-    // Set once a button has gone far enough for the cursor to move on.
-    s32 m_Moved = 0;  // 0xdac
-    // Each button's RING_BUTTON_FLAG_*, RING_BUTTON_STATE_*, frames in the state, place on the
-    // ring and place before the turn.
-    u32 m_ButtonFlags[RING_COMMAND_BUTTON_MAX] = {};  // 0xdb0
-    s32 m_ButtonState[RING_COMMAND_BUTTON_MAX] = {};  // 0xdc4
-    f32 m_ButtonTimer[RING_COMMAND_BUTTON_MAX] = {};  // 0xdd8
-    u8 pad_dec[0xe00 - 0xdec] = {};
-    s32 m_ButtonSlot[RING_COMMAND_BUTTON_MAX] = {};      // 0xe00
-    s32 m_ButtonPrevSlot[RING_COMMAND_BUTTON_MAX] = {};  // 0xe14
+    // The ring's work block (0xd88-0xe28): one nested struct in main (open's slot address is formed as
+    // +0xd88, then +0x78).
+    struct {
+        CommandCursor* m_Cursor = nullptr;      // 0xd88
+        CommandRingItem* m_Items = nullptr;     // 0xd90
+        u8 pad_d98[0xda0 - 0xd98] = {};
+        // RING_COMMAND_OPEN_*: the step of updateOpen.
+        s32 m_OpenState = 0;  // 0xda0
+        u8 pad_da4[0xda8 - 0xda4] = {};
+        // The cursor's entry when the ring last settled.
+        s32 m_PrevIndex = 0;  // 0xda8
+        // Set once a button has gone far enough for the cursor to move on.
+        s32 m_Moved = 0;  // 0xdac
+        // Each button's RING_BUTTON_FLAG_*, RING_BUTTON_STATE_*, frames in the state, place on the
+        // ring and place before the turn.
+        u32 m_ButtonFlags[RING_COMMAND_BUTTON_MAX] = {};  // 0xdb0
+        s32 m_ButtonState[RING_COMMAND_BUTTON_MAX] = {};  // 0xdc4
+        f32 m_ButtonTimer[RING_COMMAND_BUTTON_MAX] = {};  // 0xdd8
+        u8 pad_dec[0xe00 - 0xdec] = {};
+        s32 m_ButtonSlot[RING_COMMAND_BUTTON_MAX] = {};      // 0xe00
+        s32 m_ButtonPrevSlot[RING_COMMAND_BUTTON_MAX] = {};  // 0xe14
+    };
     u8 pad_e28[0xeab - 0xe28] = {};
     u8 pad_eab[1];
     s32 m_Unused = 0;  // 0xeac: cleared by entry

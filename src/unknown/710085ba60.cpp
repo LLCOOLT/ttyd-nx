@@ -366,12 +366,12 @@ void puniModePiyori(Puni* puni) {
     case 5:
         // Back to what it did before, or away when it is weak.
         if (puni->m_PrevMode == PUNI_MODE_PIYORI) {
-            if (puni->m_Hp * 100 / puni->m_MaxHp > PUNI_DANGER_RATE) {
-                puni->m_Mode = PUNI_MODE_NORMAL;
-                puni->m_Anim = POSE_NOM2_NUM;
-            } else {
+            if (!(puni->m_Hp * 100 / puni->m_MaxHp > PUNI_DANGER_RATE)) {   // the escape arm first, as main
                 puni->m_Mode = PUNI_MODE_ESCAPE;
                 puni->m_Anim = POSE_RUN2_NUM;
+            } else {
+                puni->m_Mode = PUNI_MODE_NORMAL;
+                puni->m_Anim = POSE_NOM2_NUM;
             }
         } else {
             puni->m_Mode = puni->m_PrevMode;

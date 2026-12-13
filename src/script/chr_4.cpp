@@ -502,8 +502,15 @@ static void LookTo(ChrHandle handle, const math::Vec3& target_pos, bool direct) 
 
 // 0x71005a4b10
 static void LookTo(ChrHandle handle, ChrHandle target, bool direct) {
-    const math::Vec3& pos = LookupSerialFirst(target)->m_Position;
-    LookToSide(LookupSerialFirst(handle), pos, direct);
+    // The character's handle read in place, interleaved with the target's position (its serial first,
+    // the index after the position).
+    Chr* targetChr = LookupSerialFirst(target);
+    u64 serial = handle.m_Serial;
+    math::Vec3 pos = targetChr->m_Position;
+    u32 index = handle.m_Index;
+    util::HandleSlot& slot = util::g_HandleSlots[handle.m_Type][index];
+    Chr* chr = static_cast<Chr*>(slot.object);
+    LookToSide(slot.serial == serial ? chr : nullptr, pos, direct);
     as::Context::current()->done();
 }
 

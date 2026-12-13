@@ -16,7 +16,21 @@ using math::Vec4;
 // Natives of the script constructors and destructors (asCALL_CDECL_OBJLAST: the object comes last).
 static void ConstructMtx43(Mtx43* self) { new (self) Mtx43(); }
 // 0x71002dfce0
-static void ConstructMtx43FromArray(const f32& pv, Mtx43* self) { new (self) Mtx43(&pv); }
+// Main combines row 1 after row 2's elements are set up: the rows written out.
+static void ConstructMtx43FromArray(const f32& pv, Mtx43* self) {
+    const f32* p = &pv;
+    float32x2_t xy0 = {p[0], p[1]};
+    float32x2_t z0 = {p[2], 0.0f};
+    float32x4_t row0 = vcombine_f32(xy0, z0);
+    float32x2_t xy1 = {p[3], p[4]};
+    float32x2_t z1 = {p[5], 0.0f};
+    float32x2_t xy2 = {p[6], p[7]};
+    float32x2_t z2 = {p[8], 0.0f};
+    float32x4_t row1 = vcombine_f32(xy1, z1);
+    float32x4_t row2 = vcombine_f32(xy2, z2);
+    float32x4x4_t m = {{row0, row1, row2, nn::util::neon::VectorSet(p[9], p[10], p[11])}};
+    new (self) Mtx43(m);
+}
 
 static void ConstructMtx43FromElements(f32 m00, f32 m01, f32 m02, f32 m10, f32 m11, f32 m12, f32 m20, f32 m21,
                                        f32 m22, f32 m30, f32 m31, f32 m32, Mtx43* self) {

@@ -66,15 +66,17 @@ enum TitleStep : s32 {
 
 // Whether the script context of `thread` still runs.
 static bool IsRunning(const ScriptThread& thread) {
-    as::Context* context = as::ContextHandle::Find(thread.index, thread.serial);
+    // FAKE: the thread read as the as::ContextHandle it is laid out as (docs/FAKES.md): get() loads the
+    // serial only after the slot tests, as main.
+    as::Context* context = reinterpret_cast<const as::ContextHandle&>(thread).get();
     return context != nullptr && context->m_State == as::Context::STATE_RUNNING;
 }
 
-static inline void RunScript(ScriptThread& thread, const char* name, const char* decl) {
-    as::ContextHandle context = as::g_Manager->createNamedContext(name, as::ScriptHandle(), decl, 0, 0x8000, 2);
-    thread.serial = context.m_Serial;
-    thread.index = context.m_Index;
-    thread.object = context.get();
+// FAKE: a helper of ours for the bgm script's test (docs/FAKES.md): inlined, its handle is the frame's first
+// 24-byte slot (fp-0x18), which the ScriptHandle argument and the run contexts below then share as in main.
+static inline bool IsContextRunning(const char* name) {
+    as::ContextHandle context = as::g_Manager->findContext(name);
+    return context.get() != nullptr && context->m_State == as::Context::STATE_RUNNING;
 }
 
 // 0x71003fcc34
@@ -85,9 +87,10 @@ bool B_Title::exec() {
         return true;
     case TITLE_STEP_LOAD: {
         g_Wld->startGame();
-        // The title event's script, loaded in category 8 with both script flags.
+        // The title event's script, loaded in category 8 with both script flags. The handle is a discarded
+        // temporary (no lifetime markers: it keeps a slot of its own, sp+0x18).
         wld::res::PushCategory(8);
-        wld::res::ResHandle script = wld::res::g_ResManager->load<wld::res::ResScript>("contents:/script/wld/fld/evt/evt_title.bin",
+        wld::res::g_ResManager->load<wld::res::ResScript>("contents:/script/wld/fld/evt/evt_title.bin",
                                                                       false, true);
         wld::res::g_ResManager->popCategory();
         wld::res::PushCategory(5);
@@ -135,12 +138,17 @@ bool B_Title::exec() {
         mario->setPos(0.0f, 0.0f, 0.0f);
         wld::fld::g_Manager->m_PlayerManager->find("mario")->hide();
         snd::slot::SetVolume("SE_Group", 1.0f, 100.0f);
-        as::ContextHandle bgmCtrl = as::g_Manager->findContext("title_bgm_ctrl");
-        if (bgmCtrl.get() == nullptr || bgmCtrl->m_State != as::Context::STATE_RUNNING) {
+        if (!IsContextRunning("title_bgm_ctrl")) {
             as::g_Manager->createNamedContext("title_bgm_ctrl", as::ScriptHandle(), "void title::bgm_control()", 0,
                                               0x8000, 2);
         }
-        RunScript(m_Thread, "title", "void title::start()");
+        {
+            as::ContextHandle context =
+                as::g_Manager->createNamedContext("title", as::ScriptHandle(), "void title::start()", 0, 0x8000, 2);
+            m_Thread.serial = context.m_Serial;
+            m_Thread.index = context.m_Index;
+            m_Thread.object = context.get();
+        }
         fs::g_Manager->preLoad("dmo_00", true, false, false);
         for (s32 i = 0; i <= g_Wld->m_CamManager->m_Level; i++) {
             g_Wld->m_CamManager->m_States[i]->m_Listener.m_Disable = false;
@@ -156,7 +164,13 @@ bool B_Title::exec() {
             m_Step = TITLE_STEP_DEMO;
             return true;
         }
-        RunScript(m_Thread, "title", "void title::to_load()");
+        {
+            as::ContextHandle context =
+                as::g_Manager->createNamedContext("title", as::ScriptHandle(), "void title::to_load()", 0, 0x8000, 2);
+            m_Thread.serial = context.m_Serial;
+            m_Thread.index = context.m_Index;
+            m_Thread.object = context.get();
+        }
         m_Step = TITLE_STEP_TO_LOAD;
         return true;
     case TITLE_STEP_TO_LOAD:

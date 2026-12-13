@@ -5,6 +5,7 @@
 // in a buffer with the special functions of its type (util::type_traits::SpecialFunctions). The
 // same object is wld::chr::HitShape::Part seen from the field's side.
 
+#include <type_traits>
 #include <new>
 #include <string>
 
@@ -94,7 +95,13 @@ struct ShapeObj {
         T* shape = reinterpret_cast<T*>(m_Shape);
         MarkChanged();
         ClearShape();
-        new (shape) T;
+        T* created = new (shape) T;
+        // AACylinder has no default member initialisers (its plain locals keep only the centre's
+        // zero store, as main); a new shape's radius and height start at 0 as before.
+        if constexpr (std::is_same_v<T, shape::AACylinder>) {
+            created->radius = 0.0f;
+            created->height = 0.0f;
+        }
         m_ShapeKind = ShapeKindOf<T>::value;
         m_ShapeFuncs = &util::type_traits::SpecialFunctionsTemplate<T>::s_Instance;
     }

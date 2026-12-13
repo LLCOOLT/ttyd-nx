@@ -1011,3 +1011,9 @@ bool HammerKaitenHitCheck::sweepStep(const math::Mtx43& turn, const HammerSweepF
 
 }  // namespace col
 }  // namespace wld
+
+// FAKE: main keeps the three-element sort step of the hit sort out of line (the sort tail-calls it);
+// ours inlines it into the sort.
+template unsigned std::__sort3<wld::col::NearerShapeHit&, wld::col::HammerKaitenShapeHit*>(
+    wld::col::HammerKaitenShapeHit*, wld::col::HammerKaitenShapeHit*, wld::col::HammerKaitenShapeHit*,
+    wld::col::NearerShapeHit&);

@@ -67,8 +67,10 @@ T* NewOrder(void* buffer, Srt* owner, Args... args) {
 
 }  // namespace
 
-Srt::Srt() : m_KeepMatrix(false) {
+// m_KeepMatrix cleared after m_IsDirty is set.
+Srt::Srt() {
     m_IsDirty = true;
+    m_KeepMatrix = false;
     m_IsMatrixSet = false;
     m_Billboard = nullptr;
     m_BillboardType = 0;

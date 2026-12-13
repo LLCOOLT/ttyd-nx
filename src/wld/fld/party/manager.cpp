@@ -542,13 +542,14 @@ void Manager::drawDebugName() {
     std::list<chr::Chr*> chrs = getChrList();
     std::list<std::list<chr::Chr*>> groups;
     for (chr::Chr*& chr : chrs) {
+        bool grouped;  // declared before the range test (its lifetime starts first, as in main)
         {
             math::Vec3 pos = chr->m_Position;
             if (!isDebugDrawRange(pos) || !isDebugDrawTarget(chr)) {
                 continue;
             }
         }
-        bool grouped = false;
+        grouped = false;
         for (std::list<chr::Chr*>& group : groups) {
             math::Vec3 d = group.front()->m_Position - chr->m_Position;
             if (d.Dot(d) <= 1.0f) {

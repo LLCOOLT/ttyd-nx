@@ -813,11 +813,18 @@ static inline f32 ScissorDepth(gfx::models::ScissorObj* scissor, f32 z) {
 static void SetScissorOnAreaUI(UIHandle handle, f32 x, f32 y, f32 w, f32 h, f32 z) {
     UILayer* layer = DynamicCast<UILayer>(handle.get());
     if (layer != nullptr && layer->m_Scissor != nullptr) {
-        layer->m_Scissor->m_Scissor[0] = static_cast<s32>(x + SCISSOR_ORIGIN_X);
-        layer->m_Scissor->m_Scissor[1] = static_cast<s32>(y + SCISSOR_ORIGIN_Y - h);
-        layer->m_Scissor->m_Scissor[2] = static_cast<s32>(w);
-        layer->m_Scissor->m_Scissor[3] = static_cast<s32>(h);
-        layer->m_Scissor->m_ElementDepth = ScissorDepth(layer->m_Scissor, z);
+        // Each destination is taken before its value (clang computes an assignment's right side first;
+        // main converts after reloading m_Scissor).
+        s32& left = layer->m_Scissor->m_Scissor[0];
+        left = static_cast<s32>(x + SCISSOR_ORIGIN_X);
+        s32& top = layer->m_Scissor->m_Scissor[1];
+        top = static_cast<s32>(y + SCISSOR_ORIGIN_Y - h);
+        s32& width = layer->m_Scissor->m_Scissor[2];
+        width = static_cast<s32>(w);
+        s32& height = layer->m_Scissor->m_Scissor[3];
+        height = static_cast<s32>(h);
+        f32& depth = layer->m_Scissor->m_ElementDepth;
+        depth = ScissorDepth(layer->m_Scissor, z);
     }
     as::Context::current()->done();
 }

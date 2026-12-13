@@ -1077,7 +1077,7 @@ static bool IsUnsafeGround(math::Vec3 pos, math::Vec3* groundPos) {
 // 0x7100423090
 Party::Party(Manager* manager)
     : chr::Chr(reinterpret_cast<chr::Owner*>(manager), nullptr), m_StateManager(nullptr), m_Script(),
-      m_ScriptRes(), m_ActionFuncs(), m_ActionScript(), m_InitFunc(), m_CommandFunc(), m_CancelFunc(),
+      m_ScriptRes(), m_ActionFuncs(), m_ActionScript(), m_InitFunc(chr::ScriptFunc::ClearBoth()), m_CommandFunc(), m_CancelFunc(),
       m_StayFunc(), m_Command(), m_SubCommand(), m_CancelAction(), m_StayEvent(), m_Tired(false),
       m_FloatState(nullptr), m_TargetGroundPos(), m_NextFollower(nullptr), m_TargetDistance(0.0f),
       m_FollowDest(), m_HomePosCandidate(), m_ValidHomePos(), m_GroundY(0.0f), m_StepDistance(0.0f),

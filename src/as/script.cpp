@@ -36,7 +36,9 @@ bool Script::isLoaded() {
     if (m_Loaded) {
         return true;
     }
-    for (s32 n = m_ImportCount, i = 0; n > 0; n--, i++) {
+    // u32 counter: the decrement has no nsw, so IndVars cannot compute the trip count and does not
+    // rewrite the exit test (LFTR); LSR then keeps main's count-down IV.
+    for (u32 n = m_ImportCount, i = 0; (s32)n > 0; n--, i++) {
         Script* script = m_Imports[i].get();
         if (script == nullptr || !script->isLoaded()) {
             return false;

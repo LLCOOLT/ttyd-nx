@@ -205,7 +205,11 @@ void SeqVoice::Initialize(const PlayParam& param) {
     if (HasEvent() && !param.m_NoActor) {
         m_Event = m_Owner->m_ActionManager->CreateActionSet(m_Data->m_EventName, nullptr);
         if (m_Event.isValid()) {
-            m_Event.Get<evt::ActionSet>()->SetVoice(Handle(this));
+            evt::ActionSet* set = m_Event.Get<evt::ActionSet>();
+            Handle self;
+            self.Invalidate();  // FAKE: Invalidate() orders m_Index before m_Serial.
+            self.Set(this);
+            set->SetVoice(self);
         }
     }
     SetFlags(g_Proxy->GetOutputChannelCount());

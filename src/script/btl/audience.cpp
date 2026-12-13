@@ -2035,11 +2035,14 @@ static void JumpContinue(s32 no) {
         member->m_MovePosition = member->m_Position;
     }
     f32 step = FrameStep();
+    // The height is read from the position kept from the last step (ranks the jump speed's load
+    // first in the step).
+    math::Vec3 pos = member->m_MovePosition;
     while (step > 0.0f) {
         while (true) {
             f32 t = std::fmin(step, 1.0f);
             f32 speedY = member->m_JumpSpeed;
-            member->m_MovePosition.set_y(member->m_MovePosition.get_y() + speedY * t);
+            member->m_MovePosition.set_y(pos.get_y() + speedY * t);
             member->m_JumpSpeed = speedY - t * member->m_FallAccel;
             f32 x = member->m_MovePosition.get_x();
             f32 z = member->m_MovePosition.get_z();
@@ -2056,6 +2059,7 @@ static void JumpContinue(s32 no) {
                 as::Context::current()->end(as::NATIVE_SUSPEND);
                 return;
             }
+            pos = member->m_MovePosition;
             step -= t;
             if (!(step > 0.0f)) {
                 break;

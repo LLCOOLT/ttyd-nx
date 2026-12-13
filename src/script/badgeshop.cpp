@@ -329,19 +329,27 @@ static void ListWinMain(shop::WinEntry* win);
 static void ListWinDisp(shop::WinEntry* win);
 static void PointWinDisp(shop::WinEntry* win);
 
+namespace ui {
+namespace hud {
+// Hidden: main reaches it directly (adrp/ldrb), as from its own unit.
+extern __attribute__((visibility("hidden"))) bool g_CounterReady;
+}  // namespace hud
+}  // namespace ui
+
 // Opens a window of `desc` in the first free counter entry: its index.
 static s32 OpenWindow(const ui::hud::CounterDesc* desc) {
-    s32 count = ui::hud::g_CounterReady ? ui::hud::COUNTER_ENTRY_COUNT : 0;
+    // FAKE: the flag read as a byte compared with 1 (main's cmp #1), as OpenCounter (docs/FAKES.md).
+    s32 count = *reinterpret_cast<const u8*>(&ui::hud::g_CounterReady) == 1 ? ui::hud::COUNTER_ENTRY_COUNT : 0;
+    ui::hud::CounterEntry* entry = ui::hud::g_CounterEntries;
     s32 index = 0;
     // FAKE: loop pragma (docs/FAKES.md): main keeps this search a loop unrolled twice; clang would
     // unroll it fully and then keep the caller's loop over the windows rolled.
 #pragma clang loop unroll_count(2)
-    for (; index < count; index++) {
-        if (!(ui::hud::g_CounterEntries[index].flags & ui::hud::COUNTER_ENTRY_ACTIVE)) {
+    for (; index < count; index++, entry++) {
+        if (!(entry->flags & ui::hud::COUNTER_ENTRY_ACTIVE)) {
             break;
         }
     }
-    ui::hud::CounterEntry* entry = &ui::hud::g_CounterEntries[index];
     entry->flags = ui::hud::COUNTER_ENTRY_ACTIVE;
     entry->state = 0;
     entry->timer = 0;
@@ -515,8 +523,9 @@ static void Setup() {
 
                 // The entry's defaults are SetupParam's own (one guarded zero position, as main).
                 wld::fld::item::SetupParam param;
-                // TODO: main stores `gmap` in the first field of SetupParam (pad_0; the header
-                // change is queued).
+                // Main stores `gmap` in the first field of SetupParam (unmapped: pad_0; the
+                // header change is queued).
+                std::memcpy(param.pad_0, &gmap, sizeof(gmap));
                 param.name = name;
                 param.itemId = data->id;
                 param.pos = math::Vec3(world.val[3]);
@@ -582,7 +591,7 @@ static void Setup() {
         }
     }
     layer->setup("Shop_Normal", root, scene);
-    std::function<void()> onClose = [layer]() {
+    layer->setOnLoaded([layer]() {
         // 0x7100677ddc
         if (layer->m_Model != nullptr) {
             float32x4_t pos = {0.0f, 0.0f, -210.0f, 0.0f};
@@ -593,8 +602,7 @@ static void Setup() {
         layer->playPartAnim("Lct_Info_Shop_02", "Info_Shop_Hide", 0, false, false, false);
         layer->playPartAnim("Lct_Info_Token", "Info_Shop_Hide", 0, false, false, false);
         layer->playPartAnim("Lct_Info_Shop_03", "Info_Shop_Hide", 0, false, false, false);
-    };
-    layer->setOnLoaded(onClose);
+    });
     as::Context::current()->done();
 }
 

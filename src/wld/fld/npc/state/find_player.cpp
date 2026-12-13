@@ -82,30 +82,29 @@ void FindPlayer::postCollision(Npc* npc) {
         return;
     }
     if (IsInTraceArea(npc)) {
-        if (mario->isEnableEncount()) {
-
-            if (!IsLostPlayer(npc, mario)) {
-                npc->m_ChaseWaitFrames = 30;
-            } else {
-                s32 frames = npc->m_ChaseWaitFrames - 1;
-                npc->m_ChaseWaitFrames = frames < 0 ? 0 : frames;
-                if (npc->m_ChaseWaitFrames < 1) {
-                    npc->changeState(NPC_STATE_LOST_PLAYER, false);
-                    npc->runAction(ACTION_TYPE_LOST, npc->m_ActionStopMode);
-                }
-            }
-        } else {
+        if (!mario->isEnableEncount()) {
             npc->changeState(NPC_STATE_RETURN, false);
             npc->runAction(ACTION_TYPE_RETURN, npc->m_ActionStopMode);
+        } else if (IsLostPlayer(npc, mario)) {
+            s32 frames = npc->m_ChaseWaitFrames - 1;
+            npc->m_ChaseWaitFrames = frames < 0 ? 0 : frames;
+            if (npc->m_ChaseWaitFrames < 1) {
+                npc->changeState(NPC_STATE_LOST_PLAYER, false);
+                npc->runAction(ACTION_TYPE_LOST, npc->m_ActionStopMode);
+            }
+        } else {
+            npc->m_ChaseWaitFrames = 30;
         }
         npc->m_ChaseEnded = true;
     } else {
         npc->changeState(NPC_STATE_RETURN, false);
         npc->runAction(ACTION_TYPE_RETURN, npc->m_ActionStopMode);
     }
+    gfx::Manager* gfx = gfx::g_Manager;
     f32 radius = npc->m_HitWidth;
-    math::Vec3 pos = npc->m_Position;
-    if (gfx::GrassDrawObj* grass = gfx::g_Manager->m_GobjManager->m_Manager->m_Renderer->find<gfx::GrassDrawObj>("Grass")) {
+    math::Vec3 pos;
+    gfx::CopyInfluencerPos(pos, npc->m_Position);
+    if (gfx::GrassDrawObj* grass = gfx->m_GobjManager->m_Manager->m_Renderer->find<gfx::GrassDrawObj>("Grass")) {
         grass->addInfluencer(reinterpret_cast<const nn::util::Float3&>(pos), radius, 1);
     }
 }

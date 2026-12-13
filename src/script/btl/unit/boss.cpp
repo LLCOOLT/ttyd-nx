@@ -67,9 +67,9 @@ static void shadow_queen_1000() {
     }
 #pragma clang loop unroll(disable)
     for (s32 frame = 0; frame < 0x38; frame += 8) {
-        entry->frame = static_cast<f32>(frame);
         entry->chr = "c_s_hand";
         entry->anime = "N_Small_StopA1";
+        entry->frame = static_cast<f32>(frame);
         entry++;
     }
     entry->chr = nullptr;

@@ -531,7 +531,7 @@ s16 AddCount(u8* bits, const ItemKey& item, s32 add) { return AddKind(bits, Item
 const s32 BADGE_TABLE_BYTES = 0x80;
 
 // Puts badge `id` on offer when the shop has it and the player has not picked it up yet.
-static inline void OfferUnlessCollected(const char* id) {
+__attribute__((always_inline)) /* FAKE: main inlines every call, docs/FAKES.md */ static inline void OfferUnlessCollected(const char* id) {
     s32 index = GetItemIndex(id);
     if (!pouch::g_Switch->getGswf(wld::fld::item::GetCollectedFlag(id).c_str()) &&
         GetKind(g_Data->specialKinds, index) != 0) {

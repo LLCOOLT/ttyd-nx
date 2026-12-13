@@ -105,6 +105,11 @@ inline bool IsPartAnimPlaying(Layer& layer, const char* part) {
 }
 
 // The look of the key star the item `item` gets (null: none found).
+// The costume key items (their icons keep the key item's scale).
+inline bool IsCostume(const std::string& id) {
+    return id == "X_COSTUME_KUR" || id == "X_COSTUME_SAM" || id == "X_COSTUME_DON";
+}
+
 inline s32 GetKeyStarKind(const wld::fld::item::ItemData* item) {
     if (item == nullptr) {
         return 1;
@@ -377,8 +382,7 @@ void NotificationItem::update() {
             m_MuteTimer = GetJingleWait("SND_WAIT_NORMAL");
             m_IconScale = 4.0f;
             // The costumes keep the key item's scale.
-            if (item != nullptr && kind == 4 &&
-                (m_ItemId == "X_COSTUME_KUR" || m_ItemId == "X_COSTUME_SAM" || m_ItemId == "X_COSTUME_DON")) {
+            if (item != nullptr && kind == 4 && IsCostume(m_ItemId)) {
                 m_IconScale = 4.0f;
             }
         }

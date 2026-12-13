@@ -48,10 +48,10 @@ inline void StartVanish(Item* item) {
         vanish.blink.start = 150;
         vanish.blink.interval = 2;
         vanish.hideFrame = 1;
-        item->m_HouseOut = true;
         vanish.timer.limit = static_cast<s32>(limit);
         vanish.blinkTimer.elapsed = 0;
         vanish.blinkTimer.limit = 0;
+        item->m_HouseOut = true;
     } else {
         std::memset(&vanish.timer, 0, sizeof(Item::Vanish) - offsetof(Item::Vanish, timer));
     }

@@ -1343,8 +1343,11 @@ void Manager::drawDebugName() {
     std::list<chr::Chr*> chrs = getChrList();
     std::list<std::list<chr::Chr*>> groups;
     for (chr::Chr*& chr : chrs) {
-        if (!isDebugDrawRange(chr->m_Position) || !isDebugDrawTarget(chr)) {
-            continue;
+        {
+            math::Vec3 pos = chr->m_Position;
+            if (!isDebugDrawRange(pos) || !isDebugDrawTarget(chr)) {
+                continue;
+            }
         }
         bool joined = false;
         for (std::list<chr::Chr*>& group : groups) {
@@ -1358,19 +1361,21 @@ void Manager::drawDebugName() {
         if (!joined) {
             std::list<chr::Chr*> group;
             group.push_back(chr);
-            groups.push_front(group);
+            groups.push_back(group);
         }
     }
     for (std::list<chr::Chr*>& group : groups) {
         // The group's screen position (the text drawn at it is left out of the release build).
         {
             nn::util::Vector3f screen;  // not zeroed (main stores nothing to it before the call)
+            math::Vec3 world = group.front()->m_Position;
             group.front()->m_ModelLoads.m_Model->m_Scene->m_Camera->calcScreenPos(
-                static_cast<math::Vec3*>(&screen), group.front()->m_Position);
+                static_cast<math::Vec3*>(&screen), world);
         }
         for (chr::Chr* chr : group) {
             Player* player = static_cast<Player*>(chr);
-            std::string state;
+            std::string text;
+            std::string state = "";
             if (!player->m_ModelLoads.m_Model->m_Visible) {
                 state += "Hide";
             }
@@ -1384,8 +1389,7 @@ void Manager::drawDebugName() {
                 state = " - " + state;
             }
             const char* id = player->getId();
-            std::string text =
-                std::string(player->m_Name) + (id != nullptr ? "  [" + std::string(id) + "]" : "") + state;
+            text = std::string(player->m_Name) + (id != nullptr ? "  [" + std::string(id) + "]" : "") + state;
             if (m_DrawDebugNameState) {
                 text += "\n";
                 text += "State[";

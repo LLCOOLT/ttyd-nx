@@ -1,5 +1,6 @@
 // msg::Message: the states of a message window and the queries on them.
 
+#include "fake.h"
 #include "msg/message.h"
 #include "msg/manager.h"
 #include "msg/text_writer.h"
@@ -3076,8 +3077,13 @@ Message::~Message() {
     if (m_VoiceHandle.isValid()) {
         snd::se::Stop(m_VoiceHandle, snd::Fade(0.0f));
     }
-    if (SelectMessage* select = m_SelectMessage.get()) {
-        select->m_Stopped = true;
+    // The selection window's get() written out. FAKE: the likely hint (docs/FAKES.md) makes
+    // MachineCSE hoist g_HandleSlots' GOT address to the entry, kept for the handle destructors.
+    if (__builtin_expect(m_SelectMessage.m_Index != util::HANDLE_INDEX_NONE, 1)) {
+        util::HandleSlot& slot = util::g_HandleSlots[m_SelectMessage.m_Type][m_SelectMessage.m_Index];
+        if (slot.object != nullptr && slot.serial == m_SelectMessage.m_Serial) {
+            static_cast<SelectMessage*>(static_cast<msg::HandlePtr*>(slot.object))->m_Stopped = true;
+        }
     }
     if (m_Selector != nullptr) {
         m_Selector->close();
@@ -3085,9 +3091,13 @@ Message::~Message() {
     }
     if (m_Node != nullptr && m_TextLocator != nullptr) {
         m_Node->removeUI(m_TextLocator);
+        // FAKE: empty barrier (docs/FAKES.md): keeps removeUI's exits joined before the next test,
+        // so GVN reuses m_Node on the edge that skipped the removal, as main.
+        FAKE_BARRIER();
     }
     if (m_Node != nullptr && m_SubTextLocator != nullptr) {
         m_Node->removeUI(m_SubTextLocator);
+        FAKE_BARRIER();
     }
     if (m_Node != nullptr) {
         ui::g_SceneNodes->removeNode(m_Node);
@@ -4318,10 +4328,10 @@ void Message::update() {
         }
 
         if (toge.m_Auto) {
-            math::Vec3 screen(0.0f, 0.0f, 0.0f);
             static const math::Vec3 s_ScreenCenter(nn::util::Vector3f::ConstantZero);
             gfx::Camera* cam = GetCamera3d();
             math::Vec3 targetPos(0.0f, 0.0f, 0.0f);
+            math::Vec3 screen(0.0f, 0.0f, 0.0f);
             toge.getTargetPos(&targetPos);
             screen.Set(0.0f, 0.0f, 0.0f);
             if (cam != nullptr) {
@@ -4527,7 +4537,11 @@ void Message::update() {
                     if (longTail || dist <= static_cast<f32>(ManagerTogeDist(g_Manager))) {
                         bool fixLong = toge.m_FixLong;
                         scaleLoc = toge.m_TailLocator;
-                        scaleY = fixLong ? 1.0f : ManagerTogeScale(g_Manager);
+                        if (fixLong) {
+                            scaleY = 1.0f;
+                        } else {
+                            scaleY = ManagerTogeScale(g_Manager);
+                        }
                     } else {
                         scaleLoc = toge.m_TailLocator;
                         scaleY = 1.0f;

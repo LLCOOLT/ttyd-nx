@@ -657,14 +657,13 @@ static bool Next() {
     ui::staffcredit::Credit* credits = manager->m_Credits.data();
     s32 phase = manager->m_Phase;
     s32 index = manager->m_CurrentId;
-    size_t count = manager->m_Credits.size();
     bool waiting = false;
     if (phase == 3) {
-        if (count <= (size_t)(s64)index) {
+        if ((size_t)(s64)index >= manager->m_Credits.size()) {
             manager->m_Phase = 4;
             waiting = true;
         }
-    } else if (count <= (size_t)(s64)index || phase != 4) {
+    } else if ((size_t)(s64)index >= manager->m_Credits.size() || phase != 4) {
         waiting = true;
     } else {
         manager->m_Phase = 3;
@@ -678,7 +677,7 @@ static bool Next() {
     }
     // Entries of the first four types that scrolled out of the screen are skipped.
     f32 threshold = manager->m_PlayTime + -1200.0f / manager->m_ScrollSpeed;
-    while ((size_t)(s64)index < count) {
+    while ((size_t)(s64)index < manager->m_Credits.size()) {
         const ui::staffcredit::Credit& credit = credits[index];
         if ((u32)(credit.type - 1) > 3 || !(credit.startTime <= threshold)) {
             break;

@@ -674,12 +674,17 @@ void CollisionStep::checkPair(ShapeObj* a, ShapeObj* b, u32 flags) {
             return;
         }
         SetPairPos(pair, pos);
+        pair.m_Self = a;
+        pair.m_Other = b;
+        m_Results.push_back(pair);
     } else {
         SetPairPos(pair, math::Vec3());
+        pair.m_Self = a;
+        pair.m_Other = b;
+        m_Results.push_back(pair);
     }
-    pair.m_Self = a;
-    pair.m_Other = b;
-    m_Results.push_back(pair);
+    // Two push_back calls (SimplifyCFG merges them afterwards): with one, the unit's only use gets the
+    // inliner's single-use bonus and push_back is inlined; main calls its copy.
 }
 
 }  // namespace hit
