@@ -253,13 +253,13 @@ static inline float32x4_t LoadVector3(float32x4_t v) {
 
 // The rows of `m` read as 3-vectors (w 0); its first three rows turned by those of `rotate`.
 static inline void RotateRows(float32x4x4_t* out, float32x4x4_t m, f32 z, float32x4x4_t rotate) {
-    float32x4_t axis0 = LoadVector3(rotate.val[0]);
-    float32x4_t axis1 = LoadVector3(rotate.val[1]);
-    float32x4_t axis2 = LoadVector3(rotate.val[2]);
     float32x4x4_t rows;
     for (int i = 0; i < 3; i++) {
         rows.val[i] = LoadVector3(m.val[i]);
     }
+    float32x4_t axis0 = LoadVector3(rotate.val[0]);
+    float32x4_t axis1 = LoadVector3(rotate.val[1]);
+    float32x4_t axis2 = LoadVector3(rotate.val[2]);
     out->val[0] = nn::util::neon::VectorTransformNormal(axis0, rows);
     out->val[1] = nn::util::neon::VectorTransformNormal(axis1, rows);
     out->val[2] = nn::util::neon::VectorTransformNormal(axis2, rows);

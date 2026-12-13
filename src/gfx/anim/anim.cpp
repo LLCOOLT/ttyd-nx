@@ -740,37 +740,41 @@ struct CameraLook : public CameraController::VectorBlend {};
 // driving this blender (`state` is its input), moves the offset by the input: up with the
 // lift, otherwise along the camera's right and forward directions on the ground.
 void UpdateCameraLook(CameraLook* look, const Camera* camera, const void* state, f32 step) {
-    look->follow(camera->m_View->m_At._v);
+    look->follow(camera->m_View->m_At);
     if (!look->m_Blending || state == nullptr) {
         return;
     }
     const CameraController::Input* input = static_cast<const CameraController::Input*>(state);
     f32 scale = (input->m_Flags & CameraController::Input::FLAG_FAST) ? 3.0f : 1.0f;
+    math::Vec3 offset(look->m_Offset._v);
     if (input->m_Flags & CameraController::Input::FLAG_LIFT_ZOOM) {
-        f32 lift = (input->m_Move.y * *look->m_Speed * 0.1f) * 50.0f;
-        look->m_Offset._v = vsetq_lane_f32(vgetq_lane_f32(look->m_Offset._v, 1) + scale * ((step * 0.5f) * lift),
-                                           look->m_Offset._v, 1);
+        f32 y = offset.get_y();
+        f32 lift = input->m_Move.y * *look->m_Speed;
+        lift = (lift * 0.1f) * 50.0f;
+        f32 move = (step * 0.5f) * lift;
+        offset.set_y(y + scale * move);
     } else {
+        f32 half = step * 0.5f;
         // The camera's right and forward directions on the ground, from its view matrix.
         const float32x4_t row0 = camera->m_ViewMtx._m.val[0];
         const float32x4_t row2 = camera->m_ViewMtx._m.val[2];
         math::Vec3 right(vgetq_lane_f32(row0, 0), 0.0f, vgetq_lane_f32(row2, 0));
-        if (!right.Normalize()) {
+        math::Vec3 forward(vgetq_lane_f32(row0, 2), 0.0f, vgetq_lane_f32(row2, 2));
+        if (nn::util::VectorNormalize(&right, right) == 0.0f) {
             right = math::Vec3(1.0f, 0.0f, 0.0f);
         }
-        math::Vec3 forward(vgetq_lane_f32(row0, 2), 0.0f, vgetq_lane_f32(row2, 2));
-        if (!forward.Normalize()) {
+        if (nn::util::VectorNormalize(&forward, forward) == 0.0f) {
             forward = math::Vec3(0.0f, 0.0f, -1.0f);
         }
-        f32 moveX = (right * input->m_Move.x - forward * input->m_Move.y).get_x();
-        look->m_Offset._v = vsetq_lane_f32(
-            vgetq_lane_f32(look->m_Offset._v, 0) + scale * ((step * 0.5f) * (((*look->m_Speed * moveX) * 0.1f) * 50.0f)),
-            look->m_Offset._v, 0);
-        f32 moveZ = (right * input->m_Move.x - forward * input->m_Move.y).get_z();
-        look->m_Offset._v = vsetq_lane_f32(
-            vgetq_lane_f32(look->m_Offset._v, 2) + scale * ((step * 0.5f) * (((*look->m_Speed * moveZ) * 0.1f) * 50.0f)),
-            look->m_Offset._v, 2);
+        const float32x4_t mx = vld1q_f32(&input->m_Move.x);
+        f32 moveX = (right * vgetq_lane_f32(mx, 0) - forward * vgetq_lane_f32(mx, 1)).get_x();
+        offset.set_x(offset.get_x() + scale * (half * (((*look->m_Speed * moveX) * 0.1f) * 50.0f)));
+        look->m_Offset._v = offset._v;
+        const float32x4_t mz = vld1q_f32(&input->m_Move.x);
+        f32 moveZ = right.get_z() * vgetq_lane_f32(mz, 0) - forward.get_z() * vgetq_lane_f32(mz, 1);
+        offset.set_z(offset.get_z() + scale * (half * (((*look->m_Speed * moveZ) * 0.1f) * 50.0f)));
     }
+    look->m_Offset._v = offset._v;
 }
 
 // The blended look-at point, target rotation and distance, remade from the view after it was
@@ -879,7 +883,7 @@ __attribute__((noinline)) void CameraController::update(f32 step) {
 
     // The values the state or the natives changed on the view become the new targets, and the
     // input moves the offsets.
-    m_Blend->m_TargetRot.follow(m_Camera->m_View->m_TargetRotDeg._v);
+    m_Blend->m_TargetRot.follow(m_Camera->m_View->m_TargetRotDeg);
     if (m_Blend->m_TargetRot.m_Blending && input != nullptr && !(input->m_Flags & Input::FLAG_LIFT_ZOOM)) {
         u32 flags = input->m_Flags;
         if ((flags & Input::FLAG_LOOK_DOWN) == Input::FLAG_LOOK_DOWN) {
@@ -909,7 +913,7 @@ __attribute__((noinline)) void CameraController::update(f32 step) {
     // With FLAG_AIM the input moves the look-at point's second blender.
     const Input* aimInput = input != nullptr && (input->m_Flags & Input::FLAG_AIM) ? input : nullptr;
     UpdateCameraLook(static_cast<CameraLook*>(&m_Blend->m_Aim), m_Camera, aimInput, frameStep);
-    m_Blend->m_Rot.follow(m_Camera->m_View->m_RotDeg._v);
+    m_Blend->m_Rot.follow(m_Camera->m_View->m_RotDeg);
     if (m_Blend->m_Rot.m_Blending && input != nullptr && !(input->m_Flags & Input::FLAG_LIFT_ZOOM) &&
         (input->m_Flags & Input::FLAG_LOOK_DOWN) != Input::FLAG_LOOK_DOWN && (input->m_Flags & Input::FLAG_TURN_VIEW)) {
         // Turns the camera on the spot.

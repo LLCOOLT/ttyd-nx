@@ -1116,6 +1116,8 @@ public:
     }
     // The jump in use is the jabara jump ("mario_jabarajump"). src/wld/fld/player/style.cpp.
     bool isJabaraJumpData() const;
+    // The jump data is "mario_jumpstand" (src/wld/fld/player/style.cpp).
+    bool isJumpStandData() const;
     // FAKE: the foot flags are read as a whole (a volatile read; see FAKES.md).
     u64 getHitFootFlag() const {
         const volatile u64& flag = m_HitFootFlag;

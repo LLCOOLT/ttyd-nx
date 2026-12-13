@@ -20,6 +20,15 @@ unit::BTLUNIT* BattleGetUnitPtr(BattleWork* work, s32 id);
 
 namespace {
 
+// FAKE: FpOwner (docs/FAKES.md): BTLUNIT::getFp/getMaxFp as they read when inlined here, without
+// the null path that btlunit.cpp's copy keeps.
+inline unit::BTLUNIT* FpOwner(unit::BTLUNIT* u) {
+    if (u->m_KindId != unit::KIND_ID_PARTY) {
+        return u;
+    }
+    return g_BattleWork->getMario();
+}
+
 inline bool IsAny(const char* id, const char* const* list, s32 count) {
     for (s32 i = 0; i < count; i++) {
         if (strcmp(id, list[i]) == 0) {
@@ -243,7 +252,7 @@ const char* _check_fp_recover_item(unit::BTLUNIT* unit) {
     for (s32 i = 0; i < g_WeaponTargetWork.m_TargetCount; i++) {
         unit::BTLUNIT* target = SampledTarget(i);
         if (!(unit->m_Attribute & unit::UNITATTR_Corpse)) {
-            if (target->getFp() < target->getMaxFp()) {
+            if (FpOwner(target)->m_Fp < FpOwner(target)->m_MaxFp) {
                 return fld::data::GetItemData(itemName)->weapon;
             }
         }

@@ -1334,6 +1334,8 @@ static void Hide(u64& work, const as::string& node) {
     gfx::lct::Locator* locator = model->m_Layer.m_Model->m_Obj->m_Locators->findLocator(name);
     if (locator == nullptr) {
         locator = model->m_Layer.m_Model->m_Obj->m_Locators->createLocator(name);
+        // FAKE: keeps clang from threading this arm past the m_IsEnabled check (docs/FAKES.md)
+        FAKE_BARRIER();
     }
     if (locator != nullptr) {
         if (!locator->m_IsEnabled) {
@@ -1706,6 +1708,11 @@ static void OffscreenClip_AABB(u64& work, math::Vec3 aabbMax, math::Vec3 aabbMin
     as::Context::current()->done();
 }
 
+namespace gfx {
+// The component's translation for the world position `pos` (src/gfx/offscreen_component.cpp).
+void SetOffscreenTranslate(OffscreenComponent* part, const math::Vec3& pos);
+}  // namespace gfx
+
 // 0x710098db60
 static void OffscreenClip_Translate(u64& work, math::Vec3 pos) {
     gfx::OffscreenComponent* part = gfx::FindComponent<gfx::OffscreenComponent>(GetObj(work));
@@ -1713,14 +1720,7 @@ static void OffscreenClip_Translate(u64& work, math::Vec3 pos) {
         as::Context::running()->wait();
         return;
     }
-    math::Vec3 world(pos);
-    math::Vec3 screen;
-    g_Wld->m_GfxObj->getSceneObj()->m_Camera->calcScreenPos(&screen, world);
-    // From the centre of a 1920 x 1080 screen, y up.
-    f32 x = screen.get_x() * 960.0f + 960.0f - 960.0f;
-    f32 y = screen.get_y() * -540.0f + 540.0f - 540.0f;
-    part->m_Translate = math::Vec2(x, y);
-    part->m_TranslateRate = math::Vec2(x / 1920.0f, y / 1080.0f);
+    gfx::SetOffscreenTranslate(part, pos);
     as::Context::current()->done();
 }
 

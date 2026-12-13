@@ -181,8 +181,17 @@ static inline bool IsListed(const tou_main::Fighter& fighter, bool exhibition) {
     if (!fighter.inactive) {
         return !fighter.excluded;
     }
-    u32 phase = tou_main::GetArenaPhase();
-    return phase > 3 || phase == 1;
+    // A switch, not `phase > 3 || phase == 1`: that form lays the loop out differently.
+    switch (tou_main::GetArenaPhase()) {
+    case 1:
+        return true;
+    case 0:
+    case 2:
+    case 3:
+        return false;
+    default:
+        return true;
+    }
 }
 
 // 0x7100a34920

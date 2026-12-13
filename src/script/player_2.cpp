@@ -1061,7 +1061,11 @@ __attribute__((noinline)) bool RollWork::isLeft(Player* player) {
 static f32 SignedAngle(f32 angle) {
     f32 wrapped = WrapAngle(angle);
     if (std::fabs(wrapped) >= 180.0f) {
-        wrapped = wrapped >= 0.0f ? wrapped - 360.0f : wrapped + 360.0f;
+        if (wrapped < 0.0f) {
+            wrapped += 360.0f;
+        } else {
+            wrapped -= 360.0f;
+        }
     }
     return wrapped;
 }

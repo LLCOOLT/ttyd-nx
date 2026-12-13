@@ -372,8 +372,8 @@ public:
         std::vector<Pos*> m_Positions;
         char m_Name[0x40] = {};
         Handle m_Slot;
-        // The point nearest the listener, as last computed.
-        fnd::Vec3 m_Pos;
+        // The point nearest the listener, as last computed. Value-initialised, as in Env::Element.
+        fnd::Vec3 m_Pos = fnd::Vec3();
         // The voice's audible range and its low-pass filter as prepared; SetLPFElement adds to it.
         f32 m_Range = 0.0f;
         f32 m_Lpf = 0.0f;

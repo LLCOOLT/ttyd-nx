@@ -40,7 +40,9 @@ public:
     f32 m_EffectZ = 1.5f;      // 0x38
     f32 m_ClipX = 1.0f;        // 0x3c
     std::vector<bool> m_Shapes;  // 0x40: by shape index, the shapes drawn with the coating
-    f32 m_ClipYZW[3] = {};     // 0x58: the clip parameters y, z and w
+    // The clip parameters y, then z and w (zeroed as one pair after y, as in main).
+    f32 m_ClipY = 0.0f;        // 0x58
+    f32 m_ClipZW[2] = {};      // 0x5c
 };
 
 static_assert(sizeof(AuroraCoatingComponent) == 0x70, "AuroraCoatingComponent size");

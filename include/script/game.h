@@ -441,7 +441,9 @@ public:
     // gmap: the index of the link called `name`, or -1.
     s32 findIndex(const char* name) {
         s32 index = -1;
-        for (size_t i = 0; i < m_Count; i++) {
+        // An s32 counter (widened by IndVars): main keeps the -1 in the result's register across the loop
+        // and copies i into it only when found (LinkGetPos, LinkGetGoalPos, placePlayer).
+        for (s32 i = 0; i < m_Count; i++) {
             if (strcmp(name, m_Links[i]->nameOrNull()) == 0) {
                 index = i;
                 break;

@@ -987,7 +987,7 @@ inline const u16* SkipChar(const u16* text) {
 
 // Whether `text` starts with a page break tag.
 inline bool IsPageBreak(const u16* text) {
-    return text[1] == TAG_GROUP_SYSTEM && text[2] == TAG_PAGE_BREAK;
+    return (text[1] == TAG_GROUP_SYSTEM) & (text[2] == TAG_PAGE_BREAK);
 }
 
 // Prints `length` units of `text` into a copy of `writer`, gives the writer the copy's cursor and
@@ -1157,7 +1157,7 @@ f32 CalcPageWidth(TextWriter* writer, const u16* text, s32 length, s32 page) {
     const u16* end = text + length;
     s32 printLength;
     while (true) {
-        if (p >= end) {
+        if (end <= p) {
             printLength = p - start;
             break;
         }
@@ -1165,16 +1165,14 @@ f32 CalcPageWidth(TextWriter* writer, const u16* text, s32 length, s32 page) {
         u16 c = *p++;
         if (c == LMS_CHAR_TAG) {
             if (IsPageBreak(cur)) {
-                printLength = cur - start;
+                printLength = (p - start) - 1;
                 break;
             }
-            p = SkipChar(cur);
         } else if (c == 0) {
-            printLength = (p - start) - 1;
+            printLength = p - start;
             break;
-        } else if (c == LMS_CHAR_TAG_END) {
-            p = SkipChar(cur);
         }
+        p = SkipChar(cur);
     }
     return MeasureText(writer, start, printLength);
 }

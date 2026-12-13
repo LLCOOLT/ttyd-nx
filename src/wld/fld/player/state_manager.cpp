@@ -11,12 +11,14 @@
 #include "wld/fld/party/manager.h"
 #include "wld/fld/party/party.h"
 #include <algorithm>
+#include "fake.h"
 #include <cmath>
 #include <cstddef>
 #include <cstdio>
 #include <cstring>
 #include <string_view>
 #include "collision/dynamic_tuple.h"
+#include "nn/util/util_VectorZeroW.h"
 #include "collision/hit/check_c_tree.h"
 #include "collision/hit/relay_point.h"
 #include "collision/hit/result_area_hit.h"
@@ -373,25 +375,21 @@ void PlayerStateManager::updateMoveSpeed() {
     m_Player->m_Direction.m_CorrectAngle = correct;
 }
 
-// 0x710053ccc0
+// 0x710053cef0
 s32 PlayerStateManager::getStickLevel(f32 x, f32 y) {
     const StickParam* param = m_Player->m_StickParam.get();
     f32 length = math::Vec3(x, 0.0f, y).Length();
-    s32 level;
-    bool none;
+    s32 level = 0;
+    bool none = true;
     if (length >= param->runLevel) {
+        none = false;
+        level = 2;
         if (pouch::g_PouchData->isSlowGo() || m_Player->getWalkSpeed() > m_Player->getRunSpeed()) {
             level = 1;
-        } else {
-            level = 2;
         }
-        none = false;
     } else if (length >= param->walkLevel) {
         none = false;
         level = 1;
-    } else {
-        level = 0;
-        none = true;
     }
     if (!(m_Player->m_NoStickUpAngle > 0.0f)) {
         return level;
@@ -400,7 +398,10 @@ s32 PlayerStateManager::getStickLevel(f32 x, f32 y) {
     f32 angle = WrapAngle(StickAngle(x, y));
     f32 up = 180.0f;
     if (std::fabs(180.0f - angle) >= 180.0f) {
-        up = angle <= 180.0f ? -180.0f : 540.0f;
+        up = -180.0f;
+        if (angle > 180.0f) {
+            up = 540.0f;
+        }
     }
     if (none || std::fabs(up - angle) < 30.0f) {
         level = 0;
@@ -408,7 +409,7 @@ s32 PlayerStateManager::getStickLevel(f32 x, f32 y) {
     return level;
 }
 
-// 0x710053cf24
+// 0x710053d154
 void PlayerStateManager::updateStickDir(bool keep) {
     Player* player = m_Player;
     bool noX = player->m_DisableMoveStickX | player->m_DisableMoveStickXSys;
@@ -926,14 +927,17 @@ void PlayerStateManager::checkModeChange() {
     if (!jump && !player->m_SystemCtrl->jumpQueued) {
         if (isStartHammer()) {
             next = STATE_HAMMER;
-        } else if (!m_Changed && pouch::g_PouchData->checkItem("ITEM_KEY_PLANE") > 0) {
+        } else if (!m_Changed) {
+            s32 planes = pouch::g_PouchData->checkItem("ITEM_KEY_PLANE");
             player = m_Player;
-            if ((player->m_Buttons & BUTTON_PLANE_MODE) != 0 &&
-                (player->m_DisabledButtons & BUTTON_PLANE_MODE) == 0) {
+            u32 disabled = player->m_DisabledButtons;
+            if (planes > 0 && (player->m_Buttons & BUTTON_PLANE_MODE) != 0 &&
+                (disabled & BUTTON_PLANE_MODE) == 0) {
                 // TODO: the ground eight units below is looked for and its result dropped; the
                 // plane mode's start is not decided here.
-                CollisionSegment segment(player->m_Position + math::Vec3(0.0f, 0.1f, 0.0f),
-                                         player->m_Position + math::Vec3(0.0f, -8.0f, 0.0f));
+                CollisionSegment segment(
+                    math::Vec3(nn::util::neon::VectorZeroW((player->m_Position + math::Vec3(0.0f, 0.1f, 0.0f))._v)),
+                    math::Vec3(nn::util::neon::VectorZeroW((player->m_Position + math::Vec3(0.0f, -8.0f, 0.0f))._v)));
                 CollisionResult result;
                 g_CollisionScene->checkSegment(&result, segment, nullptr, 0x210b6e080110b1dull);
             }
@@ -946,10 +950,13 @@ void PlayerStateManager::checkModeChange() {
         next = STATE_JUMP;
     }
     player = m_Player;
-    if (pouch::g_PouchData->side == pouch::SIDE_KOOPA &&
-        (player->m_DisabledButtons & BUTTON_KOOPA_BREATH_DISABLED) == 0 &&
-        (player->m_PartyAbilityButtons & PARTY_ABILITY_BUTTON_BREATH) != 0) {
-        next = STATE_KOOPA_BREATH;
+    u32 party = player->m_PartyAbilityButtons;
+    if (pouch::g_PouchData->side == pouch::SIDE_KOOPA) {
+        if ((player->m_DisabledButtons & BUTTON_KOOPA_BREATH_DISABLED) == 0) {
+            if ((party >> 4) & 1) {
+                next = STATE_KOOPA_BREATH;
+            }
+        }
     }
     if (player->m_Pera->m_Type != chr::PERA_ROLL) {
         bool slit = canBeginSlitMode();
@@ -984,9 +991,8 @@ void PlayerStateManager::checkModeChange() {
         next = STATE_ROLL_MODE_START;
     }
     player = m_Player;
-    u32 buttons = player->m_Buttons;
     u32 disabled = player->m_DisabledButtons;
-    if (player->m_Pera->m_Type == chr::PERA_ROLL && (buttons & BUTTON_ROLL_END) != 0 &&
+    if (player->m_Pera->m_Type == chr::PERA_ROLL && (player->m_Buttons & BUTTON_ROLL_END) != 0 &&
         (disabled & BUTTON_ROLL_END) == 0) {
         if (canEndRollMode()) {
             next = STATE_ROLL_MODE_END;

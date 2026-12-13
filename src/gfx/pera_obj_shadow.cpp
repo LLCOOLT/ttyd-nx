@@ -1110,7 +1110,8 @@ void PeraObjShadow::drawPost(CommandBuffer& buffer) {
     {
         s32 current = buffer.m_Current;
         auto slot = m_ShadowTexture->getSlot();
-        buffer.m_Buffers[current].SetTextureAndSampler(11, nn::gfx::ShaderStage_Pixel, slot, m_ShadowSampler.m_Slot);
+        const auto& sampler = m_ShadowSampler.m_Slot;
+        buffer.m_Buffers[current].SetTextureAndSampler(11, nn::gfx::ShaderStage_Pixel, slot, sampler);
     }
     {
         s32 current = buffer.m_Current;

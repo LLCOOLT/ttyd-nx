@@ -175,7 +175,7 @@ void UILevelUp::update() {
             object.m_Position.set_y(IntplValue(object.m_Position.get_y(), select.get_y(), 5,
                                                static_cast<s32>(object.m_Time), 60, false));
             object.m_ScaleRate = IntplValue(1.0f, 1.2f, 5, static_cast<s32>(object.m_Time), 60, false);
-            if (mobj::Mobj* panel = object.m_Panel.get()) {
+            if (mobj::Mobj* panel = object.m_Panel->get()) {
                 panel->setBakeFade(s_PlateMaterials[i], object.m_Time / 60.0f);
             }
             if (object.m_Time >= 60.0f) {
@@ -217,9 +217,9 @@ void UILevelUp::update() {
         }
     }
     // The lights run on from turning on or off to lit or dark.
-    UpdateLight(m_Lights[LEVEL_UP_SELECT_HP]);
-    UpdateLight(m_Lights[LEVEL_UP_SELECT_FP]);
-    UpdateLight(m_Lights[LEVEL_UP_SELECT_BP]);
+    UpdateLight(*m_Lights[LEVEL_UP_SELECT_HP]);
+    UpdateLight(*m_Lights[LEVEL_UP_SELECT_FP]);
+    UpdateLight(*m_Lights[LEVEL_UP_SELECT_BP]);
 }
 
 // 0x71007e15f8
@@ -236,7 +236,7 @@ void UILevelUp::draw() {
         SelectObject& object = m_SelectObjects[i];
         if (!object.m_Visible) {
             object.m_Layer->hide();
-            object.m_Panel.get()->hide();
+            object.m_Panel->get()->hide();
             continue;
         }
         math::Vec3 pos(object.m_Position.get_x(), object.m_Position.get_y(), object.m_Position.get_z());
@@ -245,11 +245,11 @@ void UILevelUp::draw() {
         object.m_Layer->m_Scale = object.m_Scale * object.m_ScaleRate;
         object.m_Layer->show();
         // The panel stands under the block, raised by the bounce.
-        object.m_Panel.get()->m_Position = math::Vec3(pos.get_x(), y - 3.0f + object.m_Bounce, pos.get_z());
-        mobj::Mobj* panel = object.m_Panel.get();
+        object.m_Panel->get()->m_Position = math::Vec3(pos.get_x(), y - 3.0f + object.m_Bounce, pos.get_z());
+        mobj::Mobj* panel = object.m_Panel->get();
         static const math::Vec3 s_One(nn::util::Vector3f::ConstantOne);
         panel->m_Scale = s_One * object.m_ScaleRate;
-        object.m_Panel.get()->show();
+        object.m_Panel->get()->show();
         if (i == LEVEL_UP_SELECT_BP) {
             object.m_Layer->setText("Battle_LvUp_Block_03", "Txt_BP", 0x10004, 1.0f);
             object.m_Layer->setText("Battle_LvUp_Block_03", "Txt_BP_Thick", 0x10004, 1.0f);
@@ -299,7 +299,7 @@ void UILevelUp::hide() {
     m_Trans->hide();
     for (s32 i = 0; i < LEVEL_UP_SELECT_MAX; i++) {
         m_SelectObjects[i].m_Layer->hide();
-        m_SelectObjects[i].m_Panel.get()->hide();
+        m_SelectObjects[i].m_Panel->get()->hide();
     }
     CloseHelp();
 }
@@ -350,21 +350,21 @@ void UILevelUp::startEntryOpen() {
     hpObject.m_Value = pouch->maxHp;
     hpObject.m_NextValue = pouch->maxHpBase < 200 ? pouch->maxHp + 5 : pouch->maxHp;
     hpObject.m_Layer->changeAnime("Result_LvUp_Unit_Default", 1, 0, 0.0f);
-    hpObject.m_Panel.get()->changeAnime("静止", 0.0f, 1, false, false);
+    hpObject.m_Panel->get()->changeAnime("静止", 0.0f, 1, false, false);
     SelectObject& fpObject = m_SelectObjects[LEVEL_UP_SELECT_FP];
     fpObject.m_State = LEVEL_UP_OBJECT_STATE_NONE;
     hpObject.m_ScaleRate = 1.0f;
     fpObject.m_Value = pouch->maxFp;
     fpObject.m_NextValue = pouch->maxFpBase < 200 ? pouch->maxFp + 5 : pouch->maxFp;
     fpObject.m_Layer->changeAnime("Result_LvUp_Unit_Default", 1, 0, 0.0f);
-    fpObject.m_Panel.get()->changeAnime("静止", 0.0f, 1, false, false);
+    fpObject.m_Panel->get()->changeAnime("静止", 0.0f, 1, false, false);
     fpObject.m_ScaleRate = 1.0f;
     SelectObject& bpObject = m_SelectObjects[LEVEL_UP_SELECT_BP];
     bpObject.m_State = LEVEL_UP_OBJECT_STATE_NONE;
     bpObject.m_Value = pouch->maxBp;
     bpObject.m_NextValue = pouch->maxBp < 99 ? pouch->maxBp + 3 : pouch->maxBp;
     bpObject.m_Layer->changeAnime("Result_LvUp_Unit_Default", 1, 0, 0.0f);
-    bpObject.m_Panel.get()->changeAnime("静止", 0.0f, 1, false, false);
+    bpObject.m_Panel->get()->changeAnime("静止", 0.0f, 1, false, false);
     bpObject.m_ScaleRate = 1.0f;
     m_SelectIndex = LEVEL_UP_SELECT_NONE;
     command->m_LvupDispFlags |= 8;
@@ -378,20 +378,20 @@ void UILevelUp::startEntryOpen() {
                    "btl_win_open_curtain_callback", 0);
     if (!(g_BattleWork->m_BattleFlags2 & BATTLE_FLAG2_NO_GFX_SUB_PARAM)) {
         // The three lights over the objects start dark.
-        m_Lights[LEVEL_UP_SELECT_HP] = FindMobj("lvup_light_select_hp");
-        m_Lights[LEVEL_UP_SELECT_FP] = FindMobj("lvup_light_select_fp");
-        m_Lights[LEVEL_UP_SELECT_BP] = FindMobj("lvup_light_select_bp");
+        *m_Lights[LEVEL_UP_SELECT_HP] = FindMobj("lvup_light_select_hp");
+        *m_Lights[LEVEL_UP_SELECT_FP] = FindMobj("lvup_light_select_fp");
+        *m_Lights[LEVEL_UP_SELECT_BP] = FindMobj("lvup_light_select_bp");
         for (s32 i = 0; i < LEVEL_UP_SELECT_MAX; i++) {
-            m_Lights[i].get()->changeAnime("C1", 0.0f, 0, false, false);
+            m_Lights[i]->get()->changeAnime("C1", 0.0f, 0, false, false);
         }
         for (s32 i = 0; i < LEVEL_UP_SELECT_MAX; i++) {
-            m_Lights[i].get()->changeLightAnime("C1", 0);
+            m_Lights[i]->get()->changeLightAnime("C1", 0);
         }
-        m_Lights[LEVEL_UP_SELECT_HP].get()->m_Position = math::Vec3(-11.0f, 8.0f, 0.0f);
-        m_Lights[LEVEL_UP_SELECT_FP].get()->m_Position = math::Vec3(0.0f, 8.0f, 0.0f);
-        m_Lights[LEVEL_UP_SELECT_BP].get()->m_Position = math::Vec3(11.5f, 8.0f, 0.0f);
+        m_Lights[LEVEL_UP_SELECT_HP]->get()->m_Position = math::Vec3(-11.0f, 8.0f, 0.0f);
+        m_Lights[LEVEL_UP_SELECT_FP]->get()->m_Position = math::Vec3(0.0f, 8.0f, 0.0f);
+        m_Lights[LEVEL_UP_SELECT_BP]->get()->m_Position = math::Vec3(11.5f, 8.0f, 0.0f);
         for (s32 i = 0; i < LEVEL_UP_SELECT_MAX; i++) {
-            m_Lights[i].get()->show();
+            m_Lights[i]->get()->show();
         }
     }
     m_State = LEVEL_UP_STATE_SELECT;
@@ -408,9 +408,9 @@ void UILevelUp::selectHP() {
     if (m_SelectIndex != LEVEL_UP_SELECT_HP) {
         snd::se::Play("", "SE_BTL_CMN_LvUp_Cursor", snd::Fade(0.0f), 0.0f, 1.0f);
     }
-    ChangeLight(m_Lights[LEVEL_UP_SELECT_HP], "C1_ON_C2");
+    ChangeLight(*m_Lights[LEVEL_UP_SELECT_HP], "C1_ON_C2");
     if (m_SelectIndex == LEVEL_UP_SELECT_FP) {
-        ChangeLight(m_Lights[LEVEL_UP_SELECT_FP], "C2_OFF_C1");
+        ChangeLight(*m_Lights[LEVEL_UP_SELECT_FP], "C2_OFF_C1");
     }
     m_SelectObjects[LEVEL_UP_SELECT_HP].m_Layer->changeAnime("Result_LvUp_Unit_Select", 1, 0, 0.0f);
     m_SelectObjects[LEVEL_UP_SELECT_FP].m_Layer->changeAnime("Result_LvUp_Unit_Default", 1, 0, 0.0f);
@@ -431,8 +431,8 @@ void UILevelUp::selectFP() {
     mobj::MobjHandle* light = nullptr;
     if (m_SelectIndex == LEVEL_UP_SELECT_HP) {
         m_Layout->changeAnime("Result_LvUp_Layout_Select_HPtoFP", 0, 0, 0.0f);
-        if (m_Lights[LEVEL_UP_SELECT_HP].get() != nullptr) {
-            light = &m_Lights[LEVEL_UP_SELECT_HP];
+        if (m_Lights[LEVEL_UP_SELECT_HP]->get() != nullptr) {
+            light = &*m_Lights[LEVEL_UP_SELECT_HP];
             // FAKE: hides the handle's address, so that the shared call reloads the handle (main)
             // instead of GVN forwarding the arm's loads; the assume drops the null test again.
             FAKE_VALUE(light);
@@ -440,8 +440,8 @@ void UILevelUp::selectFP() {
         }
     } else if (m_SelectIndex == LEVEL_UP_SELECT_BP) {
         m_Layout->changeAnime("Result_LvUp_Layout_Select_BPtoFP", 0, 0, 0.0f);
-        if (m_Lights[LEVEL_UP_SELECT_BP].get() != nullptr) {
-            light = &m_Lights[LEVEL_UP_SELECT_BP];
+        if (m_Lights[LEVEL_UP_SELECT_BP]->get() != nullptr) {
+            light = &*m_Lights[LEVEL_UP_SELECT_BP];
             // FAKE: hides the handle's address, so that the shared call reloads the handle (main)
             // instead of GVN forwarding the arm's loads; the assume drops the null test again.
             FAKE_VALUE(light);
@@ -453,7 +453,7 @@ void UILevelUp::selectFP() {
         (*light)->changeLightAnime("C2_OFF_C1", 0);
     }
     m_SelectIndex = LEVEL_UP_SELECT_FP;
-    ChangeLight(m_Lights[LEVEL_UP_SELECT_FP], "C1_ON_C2");
+    ChangeLight(*m_Lights[LEVEL_UP_SELECT_FP], "C1_ON_C2");
 }
 
 // 0x71007e2d3c
@@ -461,14 +461,14 @@ void UILevelUp::selectBP() {
     if (m_SelectIndex != LEVEL_UP_SELECT_BP) {
         snd::se::Play("", "SE_BTL_CMN_LvUp_Cursor", snd::Fade(0.0f), 0.0f, 1.0f);
         if (m_SelectIndex == LEVEL_UP_SELECT_FP) {
-            ChangeLight(m_Lights[LEVEL_UP_SELECT_FP], "C2_OFF_C1");
+            ChangeLight(*m_Lights[LEVEL_UP_SELECT_FP], "C2_OFF_C1");
         }
     }
     m_SelectObjects[LEVEL_UP_SELECT_BP].m_Layer->changeAnime("Result_LvUp_Unit_Select", 1, 0, 0.0f);
     m_SelectObjects[LEVEL_UP_SELECT_FP].m_Layer->changeAnime("Result_LvUp_Unit_Default", 1, 0, 0.0f);
     m_Layout->changeAnime("Result_LvUp_Layout_Select_FPtoBP", 0, 0, 0.0f);
     m_SelectIndex = LEVEL_UP_SELECT_BP;
-    ChangeLight(m_Lights[LEVEL_UP_SELECT_BP], "C1_ON_C2");
+    ChangeLight(*m_Lights[LEVEL_UP_SELECT_BP], "C1_ON_C2");
 }
 
 // 0x71007e2fa0
@@ -477,7 +477,7 @@ void UILevelUp::startSelectMove() {
         return;
     }
     // The decided object's panel turns; the layout moves back to the middle.
-    m_SelectObjects[m_SelectIndex].m_Panel.get()->changeAnime("回転", 0.0f, 1, false, false);
+    m_SelectObjects[m_SelectIndex].m_Panel->get()->changeAnime("回転", 0.0f, 1, false, false);
     if (m_SelectIndex == LEVEL_UP_SELECT_BP) {
         m_Layout->changeAnime("Result_LvUp_Layout_Select_BPtoFP", 0, 0, 0.0f);
     } else if (m_SelectIndex == LEVEL_UP_SELECT_HP) {
@@ -497,22 +497,22 @@ void UILevelUp::startSelectMove() {
     // The decided object's light goes out, and the other objects' panels hide.
     switch (m_SelectIndex) {
     case LEVEL_UP_SELECT_HP:
-        if (mobj::Mobj* light = m_Lights[LEVEL_UP_SELECT_HP].get()) {
+        if (mobj::Mobj* light = m_Lights[LEVEL_UP_SELECT_HP]->get()) {
             light->changeAnime("C2_OFF_C1", 0.0f, 0, false, false);
             light->changeLightAnime("C2_OFF_C1", 0);
         }
-        m_SelectObjects[LEVEL_UP_SELECT_FP].m_Panel.get()->hide();
-        m_SelectObjects[LEVEL_UP_SELECT_BP].m_Panel.get()->hide();
+        m_SelectObjects[LEVEL_UP_SELECT_FP].m_Panel->get()->hide();
+        m_SelectObjects[LEVEL_UP_SELECT_BP].m_Panel->get()->hide();
         break;
     case LEVEL_UP_SELECT_FP:
-        ChangeLight(m_Lights[LEVEL_UP_SELECT_FP], "C2_OFF_C1");
-        m_SelectObjects[LEVEL_UP_SELECT_HP].m_Panel.get()->hide();
-        m_SelectObjects[LEVEL_UP_SELECT_BP].m_Panel.get()->hide();
+        ChangeLight(*m_Lights[LEVEL_UP_SELECT_FP], "C2_OFF_C1");
+        m_SelectObjects[LEVEL_UP_SELECT_HP].m_Panel->get()->hide();
+        m_SelectObjects[LEVEL_UP_SELECT_BP].m_Panel->get()->hide();
         break;
     case LEVEL_UP_SELECT_BP:
-        ChangeLight(m_Lights[LEVEL_UP_SELECT_BP], "C2_OFF_C1");
-        m_SelectObjects[LEVEL_UP_SELECT_HP].m_Panel.get()->hide();
-        m_SelectObjects[LEVEL_UP_SELECT_FP].m_Panel.get()->hide();
+        ChangeLight(*m_Lights[LEVEL_UP_SELECT_BP], "C2_OFF_C1");
+        m_SelectObjects[LEVEL_UP_SELECT_HP].m_Panel->get()->hide();
+        m_SelectObjects[LEVEL_UP_SELECT_FP].m_Panel->get()->hide();
         break;
     }
     g_BattleWork->m_StageData->changeSubRenderParams("default", 500.0f);
@@ -552,12 +552,12 @@ void UILevelUp::setup() {
     m_Layout->setAnimeFrame(20.0f, 1);
     m_Layout->setAnimeSpeed(0.0f, 1);
     m_Trans->hide();
-    m_SelectObjects[LEVEL_UP_SELECT_HP].m_Panel = FindMobj("lvup_panel_hp");
-    m_SelectObjects[LEVEL_UP_SELECT_FP].m_Panel = FindMobj("lvup_panel_fp");
-    m_SelectObjects[LEVEL_UP_SELECT_BP].m_Panel = FindMobj("lvup_panel_bp");
+    *m_SelectObjects[LEVEL_UP_SELECT_HP].m_Panel = FindMobj("lvup_panel_hp");
+    *m_SelectObjects[LEVEL_UP_SELECT_FP].m_Panel = FindMobj("lvup_panel_fp");
+    *m_SelectObjects[LEVEL_UP_SELECT_BP].m_Panel = FindMobj("lvup_panel_bp");
     for (s32 i = 0; i < LEVEL_UP_SELECT_MAX; i++) {
         m_SelectObjects[i].m_Layer->hide();
-        m_SelectObjects[i].m_Panel.get()->hide();
+        m_SelectObjects[i].m_Panel->get()->hide();
         m_SelectObjects[i].m_Layer->createLocator("Block_1");
         m_SelectObjects[i].m_Layer->hideLocator("Block_1");
     }

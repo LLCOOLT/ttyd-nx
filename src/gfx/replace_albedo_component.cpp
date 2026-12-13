@@ -16,7 +16,7 @@ namespace {
 // Binds `texture` to every sampler of shape `shapeIndex`'s material called "_a0".
 // GetSamplerCount (the u8 at ResMaterial+0x9c) and GetSamplerName (the key of the sampler
 // dictionary at +0x48) are not declared in g3d_MaterialObj.h yet.
-void SetAlbedo(ReplaceAlbedoComponent* self, const nn::g3d::TextureRef& texture) {
+inline void SetAlbedo(ReplaceAlbedoComponent* self, const nn::g3d::TextureRef& texture) {
     const nn::g3d::ResModel* res = static_cast<const nn::g3d::ResModel*>(self->m_Model->getResFile());
     s32 materialIndex = res->GetShape(self->m_ShapeIndex)->GetMaterialIndex();
     nn::g3d::ModelObj* g3d = static_cast<nn::g3d::ModelObj*>(self->m_Model->getG3dModel());

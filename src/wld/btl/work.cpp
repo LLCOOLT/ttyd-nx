@@ -633,7 +633,8 @@ static inline bool CanPayWeapon(unit::BTLUNIT* unit, data::WEAPON* weapon) {
     if (unit->getFp() < (s32)unit->getWeaponCost(weapon)) {
         return false;
     }
-    return weapon->m_SpCost * 100 <= pouch::g_PouchData->ap;
+    s32 ap = pouch::g_PouchData->ap;
+    return weapon->m_SpCost * 100 <= ap;
 }
 
 // 0x71006cc3dc
@@ -644,18 +645,19 @@ void CommandWork::makeMultiItemTable() {
     CommandMultiItem* entry = &m_MultiItems[0];
     entry->m_Enable = true;
     std::strcpy(entry->m_Name, "btl_cmd_act_item");
-    entry->m_Help = nullptr;
-    entry->m_Icon = "ICON_ID_BATTLE_ITEM";
     entry->m_Kind = 1;
     entry->m_Cost = 0;
+    entry->m_Help = nullptr;
+    entry->m_Icon = "ICON_ID_BATTLE_ITEM";
     s32 num = 1;
     if (act->m_Badge2kaiItem != 0) {
         entry = &m_MultiItems[num];
         entry->m_Kind = 2;
         s32 kind = act->m_KindId;
         data::WEAPON* weapon = data::GetWeapon(g_Weapon2kaiItem);
-        entry->m_Enable = CanPayWeapon(act, weapon);
+        bool enable = CanPayWeapon(act, weapon);
         const char* badge = kind == unit::KIND_ID_MARIO ? "ITEM_BADGE_2KAI_ITEM" : "ITEM_BADGE_2KAI_ITEM_P";
+        entry->m_Enable = enable;
         std::strcpy(entry->m_Name, fld::data::GetItemData(badge)->labelName);
         entry->m_Icon = fld::data::GetItemData(badge)->icon;
         entry->m_Help = fld::data::GetItemData(badge)->contentsLabel;
@@ -685,7 +687,7 @@ void CommandWork::makeMultiItemTable() {
     }
     CommandCursor* cursor = &m_Cursors[COMMAND_CURSOR_MULTI_ITEM];
     cursor->m_Num = num;
-    if (num <= cursor->m_Index) {
+    if (cursor->m_Index >= num) {
         cursor->m_Index = num - 1;
     }
 }

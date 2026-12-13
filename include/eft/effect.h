@@ -41,6 +41,9 @@ public:
     // A reused effect's state (initialize constructs it in place): flags, name and an empty group
     // id; m_Id, m_Category and m_Data are set by the manager first, and initialize gives it its sound
     // signal target.
+    // The manager's pool comes from the memory manager (defined in eft/manager.cpp).
+    static void* operator new[](size_t size);
+
     struct Fresh {};
     explicit Effect(Fresh) {
         m_KeepEmpty = false;

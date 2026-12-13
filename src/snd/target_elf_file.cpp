@@ -11,9 +11,9 @@ namespace snd {
 
 // 0x71003c0d94
 TargetElfFile::~TargetElfFile() {
-    if (m_Loader != nullptr) {
-        m_Loader->~ElfLoader();
-        Free(m_Loader);
+    if (fnd::ElfLoader* loader = m_Loader) {
+        loader->~ElfLoader();
+        Free(loader);
     }
     if (m_File != nullptr) {
         m_File->m_Manager->release(m_File);

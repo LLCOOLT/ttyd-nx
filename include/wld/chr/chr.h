@@ -79,6 +79,9 @@ namespace collision {
 namespace mesh {
 class MeshData;
 }  // namespace mesh
+namespace object {
+class ObjRoot;
+}  // namespace object
 namespace shape {
 struct Sphere;
 struct AACylinder;
@@ -1122,7 +1125,7 @@ struct JumpData {
 // name is invented: one template instantiation per resource class, all compiler-made).
 template <class T>
 struct ResSlot {
-    ResSlot() {}
+    ResSlot() = default;
     // Asks the resource manager for `path` (now: on this thread), or names nothing for null.
     ResSlot(const char* path, bool now);  // 0x71005092a8 for ResTexture
     // Releases the resource (0x71005093c8, 0x7100509600, 0x71005094e4).
@@ -2032,7 +2035,9 @@ public:
     eft::Handle entryFootstepEffect(std::string_view label);
     const char* getMotionAnimeName(const char* name);    // 0x7100418968
     void changeLightAnime(const char* name, s32 index);  // 0x7100418b40
-    void updatePosition();                               // 0x7100418bac
+    // `obj` is the character's collision object (CollisionStep::updatePositions passes it in x1);
+    // the body never reads it.
+    void updatePosition(collision::object::ObjRoot* obj);  // 0x7100418bac
     // Records what the hit shape touched this frame: m_DrawFlags, m_HitChr and m_HitChrs, then
     // updateHit (0x7100418cfc; name invented).
     void updateHitChr();

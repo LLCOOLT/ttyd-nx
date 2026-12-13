@@ -1146,6 +1146,8 @@ struct TimingAEntry {
     s32 params[2];
 };
 
+// TimingA's windows, 11 steps for each difficulty (0x7100ecf340).
+extern __attribute__((visibility("hidden"))) TimingAEntry g_TimingATableData[7][11];
 // TimingA's window steps by difficulty (0x7100ecf308; ACWork::m_Difficulty indexes it).
 extern __attribute__((visibility("hidden"))) TimingAEntry* const g_TimingATables[];
 

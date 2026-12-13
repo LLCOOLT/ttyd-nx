@@ -131,12 +131,11 @@ static void SetRandomAnime(wld::fld::nannpc::MassNpc& npc, const char* anime) {
 
 // Takes a free script node for the bob-ombs' work and groups the crowd's entries by motion.
 static __attribute__((always_inline)) inline bom_01::BomWork* AllocWork() {
-    s32 i = 0;
-    bom_01::Bom* node = bom_01::g_ScriptNodes;
-    while (node->m_Disp != nullptr) {
-        node++;
+    u32 i = 0;
+    while (bom_01::g_ScriptNodes[i].m_Disp != nullptr) {
         i++;
     }
+    bom_01::Bom* node = &bom_01::g_ScriptNodes[i];
     bom_01::BomWork* work =
         static_cast<bom_01::BomWork*>(mem::g_Manager->Alloc(sizeof(bom_01::BomWork) + 0x10, 0x20, 0));
     node->m_Disp = work;
@@ -293,6 +292,19 @@ static void evt_ext_reset() {
     as::Context::current()->done();
 }
 
+// The route ends at a zero point.
+static inline bool IsRouteEnd(const math::Vec3& p) {
+    return p.get_x() == 0.0f && p.get_y() == 0.0f && p.get_z() == 0.0f;
+}
+
+// The distance between two route points.
+static inline f32 RouteDistance(const math::Vec3& a, const math::Vec3& b) {
+    f32 dx = b.get_x() - a.get_x();
+    f32 dy = b.get_y() - a.get_y();
+    f32 dz = b.get_z() - a.get_z();
+    return std::sqrt(dx * dx + dy * dy + dz * dz);
+}
+
 // Each bob-omb walks round the route from a random point of it, hidden below the map.
 // 0x7100a49560
 void bom_01::prepareCrowd() {
@@ -304,7 +316,7 @@ void bom_01::prepareCrowd() {
         bom.m_Gravity = 0.0f;
         bom.m_State = 0;
         npc.flags |= 7;
-        npc.mtx = math::Mtx43(1.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f);
+        npc.mtx = math::Mtx43::Identity();
         bom.m_State = BOM_STATE_WALK;
         bom.m_Wait = RandStep(0.0f, 133.33333f);
 
@@ -320,21 +332,21 @@ void bom_01::prepareCrowd() {
             } while (rate < 0.0f);
         }
         f32 length = 0.0f;
-        for (s32 j = 0; !(s_Route[j] == math::Vec3::Zero()) && !(s_Route[j + 1] == math::Vec3::Zero()); j++) {
-            length += (s_Route[j + 1] - s_Route[j]).Length();
+        for (s32 j = 0; !IsRouteEnd(s_Route[j]) && !IsRouteEnd(s_Route[j + 1]); j++) {
+            length += RouteDistance(s_Route[j], s_Route[j + 1]);
         }
         s32 segment = -1;
         f32 from = 0.0f;
         f32 to = 0.0f;
         for (;;) {
             from = to;
-            if (s_Route[segment + 1] == math::Vec3::Zero() || s_Route[segment + 2] == math::Vec3::Zero()) {
+            if (IsRouteEnd(s_Route[segment + 1]) || IsRouteEnd(s_Route[segment + 2])) {
                 from = 0.0f;
-                to = (s_Route[1] - s_Route[0]).Length();
+                to = RouteDistance(s_Route[0], s_Route[1]);
                 segment = 0;
                 break;
             }
-            to = from + (s_Route[segment + 2] - s_Route[segment + 1]).Length();
+            to = from + RouteDistance(s_Route[segment + 1], s_Route[segment + 2]);
             segment++;
             if (to > rate * length) {
                 break;
@@ -704,7 +716,7 @@ void bom_01::prepareStayCrowd() {
         bom.m_Gravity = 0.0f;
         bom.m_State = BOM_STATE_STAY;
         npc.flags |= 3;
-        npc.mtx = math::Mtx43(1.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f);
+        npc.mtx = math::Mtx43::Identity();
         f32 dx;
         f32 dz;
         bool free;

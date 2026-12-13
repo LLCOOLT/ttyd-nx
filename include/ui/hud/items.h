@@ -445,12 +445,16 @@ public:
     Layer m_Fade;   // 0x1d0: Fade
     // The wheel's turn: the frame and length of the move, where it started and where it goes,
     // the angle now (degrees), and the interpolation (intplGetValue).
-    f32 m_TurnFrame = 0.0f;   // 0x330
-    f32 m_TurnFrames = 0.0f;  // 0x334
-    f32 m_TurnFrom = 0.0f;    // 0x338
-    f32 m_TurnTo = 0.0f;      // 0x33c
-    f32 m_Angle = 0.0f;       // 0x340
-    s32 m_TurnInterp = 4;     // 0x344
+    // One block with its own initialisers: the constructor stores the interpolation through the
+    // block's address (add 0x330, then +0x14), as main does.
+    struct {
+        f32 m_TurnFrame = 0.0f;   // 0x330
+        f32 m_TurnFrames = 0.0f;  // 0x334
+        f32 m_TurnFrom = 0.0f;    // 0x338
+        f32 m_TurnTo = 0.0f;      // 0x33c
+        f32 m_Angle = 0.0f;       // 0x340
+        s32 m_TurnInterp = 4;     // 0x344
+    };
     s32 m_State = 0;          // 0x348: the step update() is at
     // The stick direction held (left, right), whether the shoulder buttons are used, and
     // whether any input came since the window opened.

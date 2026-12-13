@@ -35,8 +35,9 @@ struct Range {
     Range(Entries& entries, s32 begin, s32 num) {
         s32 index = begin < 0 ? 0 : std::min(begin, static_cast<s32>(entries.size()));
         // The index is taken before the count's test (ternary): the size it is limited to and the
-        // end test's are computed apart.
-        s64 stop = static_cast<s64>(index) + num;
+        // end test's are computed apart. The end is an int sum widened once (the sign test of num
+        // stays a tst on bit 31 and the begin index is sign-extended again: lane IRCHOICE).
+        s32 stop = index + num;
         if (num < 0) {
             last = entries.end();
         } else {

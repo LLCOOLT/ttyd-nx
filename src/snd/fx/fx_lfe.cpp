@@ -54,12 +54,10 @@ void FxLFE::UpdateSamples(int32_t* samples, const UpdateSamplesArg& arg) {
                     frameCount <= arg.audioFrameCount);
     for (int frame = 0; frame < frameCount; frame++) {
         int32_t* frameSamples = samples + arg.sampleCountPerAudioFrame * arg.channelCount * frame;
-        int32_t* channels[6] = {frameSamples,
-                                frameSamples + arg.sampleCountPerAudioFrame,
-                                frameSamples + arg.sampleCountPerAudioFrame * 2,
-                                frameSamples + arg.sampleCountPerAudioFrame * 3,
-                                frameSamples + arg.sampleCountPerAudioFrame * 4,
-                                frameSamples + arg.sampleCountPerAudioFrame * 5};
+        int32_t* channels[6];
+        for (int c = 0; c < 6; c++) {
+            channels[c] = frameSamples + arg.sampleCountPerAudioFrame * c;
+        }
         BiQuad4* filters = m_Filters.get();
         if (filters->m_Coefs[0]->m_Type != snd::coef::FILTER_TYPE_NONE) {
             snd::coef::BiQuadHistory& history = filters->m_History[0];

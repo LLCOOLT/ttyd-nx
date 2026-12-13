@@ -9,27 +9,40 @@
 
 namespace gfx {
 
+namespace {
+
+// Every slot of the buffer (0x8000 bytes, cleared with one memset of that size).
+struct GpuEntries {
+    ExtraMaterials::GpuEntry entries[ExtraMaterials::ENTRY_COUNT];
+};
+
+}  // namespace
+
 // 0x71003816dc
 ExtraMaterials::ExtraMaterials(Manager& manager, Renderer& renderer) : m_Manager(&manager), m_Renderer(&renderer) {
     // A storage buffer: 0x40 is the unordered access flag (the inline copy of the overload at
     // 0x710024fb1c).
     m_Buffer.initialize(m_Manager->m_BufferMemory, 0x8000, 0x40);
-    m_Buffer.zero();
+    m_Buffer.clear<GpuEntries>();
     for (s32 i = 0; i < FIXED_COUNT; i++) {
         Entry& entry = m_Entries[i];
         u8 variation = static_cast<u8>(i) % 3;
-        if (variation == 2) {
-            entry.m_Metalness = 1.0f;
-        } else if (variation == 1) {
+        if (variation == 1) {
             entry.m_IsVariation = true;
+        } else if (variation == 2) {
+            entry.m_Metalness = 1.0f;
         }
         entry.m_Type = static_cast<u8>(i) / 3;
-        if (i < 27) {
-            entry.m_Front[0] = static_cast<u8>(i) < 12 ? 0.0f : 1.0f;
-        } else {
+        // FAKE: the dead store keeps the type's reload below past the loop's index simplification,
+        // so the type test stays on the 8-bit index as in main.
+        entry.m_Front[0] = 0.0f;
+        // The last three slots are the custom ones.
+        if (i >= 27) {
             entry.m_IsCustom = true;
             entry.m_Type = 0;
             entry.m_Front[0] = 0.0f;
+        } else {
+            entry.m_Front[0] = entry.m_Type >= 4 ? 1.0f : 0.0f;
         }
     }
     m_Sampler.initialize([](nn::gfx::SamplerInfo&) {});

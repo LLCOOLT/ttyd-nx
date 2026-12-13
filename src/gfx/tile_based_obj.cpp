@@ -870,16 +870,6 @@ __attribute__((noinline)) void TileBasedObj::drawEx(CommandBuffer& buffer, bool 
 bool TileBasedObj::onEvent(s32 event, const void* arg) {
     bool ret = false;
     switch (event) {
-    case 0: {
-        s32 width = (m_Manager->m_Width + 15) / 16;
-        s32 height = (m_Manager->m_Height + 15) / 16;
-        m_TileTexture.m_Texture->resize(width, height);
-        ret = true;
-        m_TileTexture.m_TextureSlot = m_TileTexture.m_Texture->getSlot();
-        m_TileTexture.m_Width = width;
-        m_TileTexture.m_Height = height;
-        break;
-    }
     case 11:
         m_SkipsDraw = true;
         break;
@@ -905,6 +895,16 @@ bool TileBasedObj::onEvent(s32 event, const void* arg) {
         }
         ret = true;
         break;
+    case 0: {
+        s32 width = (m_Manager->m_Width + 15) / 16;
+        s32 height = (m_Manager->m_Height + 15) / 16;
+        m_TileTexture.m_Texture->resize(width, height);
+        ret = true;
+        m_TileTexture.m_TextureSlot = m_TileTexture.m_Texture->getSlot();
+        m_TileTexture.m_Width = width;
+        m_TileTexture.m_Height = height;
+        break;
+    }
     }
     return ret;
 }

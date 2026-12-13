@@ -18,6 +18,10 @@ bool Player::isJabaraJumpData() const {
     return std::string_view(m_Jump.data->name) == "mario_jabarajump";
 }
 
+bool Player::isJumpStandData() const {
+    return std::string_view(m_Jump.data->name) == "mario_jumpstand";
+}
+
 bool Player::isBarrelLift() const {
     return std::string_view(m_Style->m_Name) == "MarioBarrelLift";
 }

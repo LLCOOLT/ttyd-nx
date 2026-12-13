@@ -1017,7 +1017,7 @@ static void disable_thread_build() {
 }
 
 static void set_skip_counter(u32 mask, u32 counter) {
-    as::Context::running()->m_SkipMask = mask;
+    as::g_Manager->getCurrentContext()->m_SkipMask = mask;
     as::Context::current()->m_SkipCounter = counter;
     as::Context::current()->done();
 }

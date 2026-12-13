@@ -54,11 +54,20 @@ namespace hit {
 // 0x7100221910
 const std::string& HitInfo::getMeshName() const {
     const result::ResultMeshHit* mesh = GetResult<result::ResultMeshHit>();
-    if (mesh != nullptr) {
-        return mesh->node;
+    const std::string* name = &mesh->node;
+    if (mesh == nullptr) {
+        static const std::string s_Empty;
+        name = &s_Empty;
     }
-    static const std::string s_Empty;
-    return s_Empty;
+    return *name;
+}
+
+template <>
+const ResultAreaHit* HitContact::GetResult<ResultAreaHit>() const {
+    if (m_Result == nullptr) {
+        return nullptr;
+    }
+    return static_cast<const ResultAreaHit*>(m_Result->Get(typeid(ResultAreaHit)));
 }
 
 // 0x71002219ac

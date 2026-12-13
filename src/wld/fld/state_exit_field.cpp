@@ -106,6 +106,10 @@ sys::fiber::Fiber* g_ExitFiber = NoFiber();
 namespace {
 // Built by the static initializer (0x710054d7e0) and read by nothing that remains.
 npc::NpcHandle s_BattleNpcHandles[64];
+// FAKE: main registers the array's destructor in a static exit record (the compiler's
+// __cxx_global_array_dtor, an empty function, kept alive by the record); our toolchain emits no records.
+__attribute__((used)) void s_BattleNpcHandlesDtor() __asm__("__cxx_global_array_dtor");
+void s_BattleNpcHandlesDtor() {}
 as::ContextHandle s_MajinaiContext;
 s32 s_BattleNpcCount = 0;
 const char* s_BattleNpcNames[64];

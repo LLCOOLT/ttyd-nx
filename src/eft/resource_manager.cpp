@@ -167,20 +167,24 @@ void ResourceManager::update() {
     updateReload();
 }
 
-// 0x7100932a0c
+// 0x71009333fc
 void ResourceManager::load(const char* name) {
     const DataTable* table = m_Manager->m_DataTable;
     s32 index = -1;
     for (s32 i = 0; i < static_cast<s32>(table->m_CategoryCount); i++) {
         if (strcmp(GetCategoryName(table, i), name) == 0) {
             index = i;
+            // FAKE: hides that a found index is never negative, so the `index < 0` test stays (main
+            // keeps a tbnz on it after the search).
+            FAKE_VALUE(index);
             break;
         }
     }
     if (index < 0) {
         return;
     }
-    for (Resource& resource : m_Pending) {
+    for (ResourceList::iterator it = m_Pending.begin(); it != m_Pending.end();) {
+        Resource& resource = *it++;
         if (resource.m_Index == index) {
             return;
         }
@@ -198,14 +202,15 @@ void ResourceManager::updateReload() {
         m_ReloadState = RELOAD_RELEASE;
         break;
     case RELOAD_RELEASE: {
-        u64 count = 0;
+        s32 count = 0;
         for (ResourceList::iterator it = m_Resources.begin(); it != m_Resources.end(); ++it) {
             count++;
         }
         m_ReloadCount = count;
         s32* indices = new s32[count]();
-        delete[] m_ReloadIndices;
+        s32* old = m_ReloadIndices;
         m_ReloadIndices = indices;
+        delete[] old;
         s32 i = 0;
         for (ResourceList::iterator it = m_Resources.begin(); it != m_Resources.end();) {
             Resource& resource = *it++;
@@ -226,11 +231,12 @@ void ResourceManager::updateReload() {
         table->m_File = fs::g_Manager->openNow<fs::ElfFile>("contents:/data/data_effect.elf", &fs::g_Memory);
         table->m_Data = nullptr;
         table->load();
-        for (u64 i = 0; i < m_ReloadCount; i++) {
+        for (s32 i = 0; i < m_ReloadCount; i++) {
             m_Pending.push_back(*new Resource(m_ReloadIndices[i]));
         }
-        delete[] m_ReloadIndices;
+        s32* old = m_ReloadIndices;
         m_ReloadIndices = nullptr;
+        delete[] old;
         m_ReloadCount = 0;
         m_ReloadState++;
         break;
@@ -248,7 +254,8 @@ void ResourceManager::updateReload() {
 
 // 0x7100932f70
 void ResourceManager::request(s32 index) {
-    for (Resource& resource : m_Pending) {
+    for (ResourceList::iterator it = m_Pending.begin(); it != m_Pending.end();) {
+        Resource& resource = *it++;
         if (resource.m_Index == index) {
             return;
         }
@@ -261,7 +268,7 @@ void ResourceManager::request(s32 index) {
         return;
     }
     registerResource(resource);
-    m_Resources.push_back(*resource);
+    m_Resources.insert(m_Resources.end(), *resource);
     for (s32 i = 0; i < RESIDENT_MAX; i++) {
         if (m_ResidentIndices[i] < 0) {
             m_ResidentIndices[i] = index;

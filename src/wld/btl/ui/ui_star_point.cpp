@@ -13,14 +13,9 @@ namespace ui {
 // Defined in ui_result_star_point.cpp.
 void AddShownExp(BattleWork* work, s32 delta);
 
-// The scale is set before the position (the other order merges the first star's zero stores).
+// The stars take their zeros and ones from UIStarPointStar's member initializers.
 // 0x71007dc608
 UIStarPoint::UIStarPoint(Manager* manager) : UIBase(manager), m_Base(nullptr) {
-    for (s32 i = 0; i < STAR_POINT_STAR_MAX; i++) {
-        m_Stars[i].m_Layer = nullptr;
-        m_Stars[i].m_Scale = math::Vec3(1.0f, 1.0f, 1.0f);
-        m_Stars[i].m_Position = math::Vec3(0.0f, 0.0f, 0.0f);
-    }
     m_State = STAR_POINT_STATE_NONE;
 }
 

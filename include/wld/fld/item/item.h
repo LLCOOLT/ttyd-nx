@@ -208,18 +208,22 @@ public:
     const ItemData* m_Data;            // 0xf28
     void* m_Dispos;         // 0xf30: the map's placement of the item, null for a dropped one
     void* m_Mobj;           // 0xf38: the map object the item came from (runGetFuncForMobj)
-    u32 m_ItemFlags;        // 0xf40 (item::SetItemFlgs, ITEM_FLG_*)
-    bool m_EntryStarted;    // 0xf44: set by Entry::enter
-    u8 pad_f45[0xf46 - 0xf45];
-    // The item took the ITEMGET system flag out of the ignored ones; it puts it back once its get
-    // event is over.
-    bool m_ItemGetFlagTaken;  // 0xf46
-    // Set by Entry::enter: the Entry state does not move the item while it is set.
-    bool m_EntryStopped;  // 0xf47
-    u8 pad_f48[0xf4c - 0xf48];
-    // The frames the EntryWait state waits before the item enters.
-    s32 m_EntryWaitFrames;  // 0xf4c
-    f32 m_UnkF50;           // 0xf50
+    // Grouped from the flags to 0xf54: the constructor clears 0xf44 and 0xf4c as two 8-byte
+    // words, each addressed from the object, which a flat member list gives as one paired store.
+    struct {
+        u32 m_ItemFlags;        // 0xf40 (item::SetItemFlgs, ITEM_FLG_*)
+        bool m_EntryStarted;    // 0xf44: set by Entry::enter
+        bool m_UnkF45;          // 0xf45: cleared by the constructor; no other use traced
+        // The item took the ITEMGET system flag out of the ignored ones; it puts it back once its
+        // get event is over.
+        bool m_ItemGetFlagTaken;  // 0xf46
+        // Set by Entry::enter: the Entry state does not move the item while it is set.
+        bool m_EntryStopped;  // 0xf47
+        s32 m_UnkF48;           // 0xf48: cleared by the constructor; no other use traced
+        // The frames the EntryWait state waits before the item enters.
+        s32 m_EntryWaitFrames;  // 0xf4c
+        f32 m_UnkF50;           // 0xf50
+    };
     u8 pad_f54[0xf60 - 0xf54];
     math::Vec3 m_EntryVector;  // 0xf60: zero after construction
     f32 m_EntrySpeed;          // 0xf70: remaining speed of entry horizontal push
@@ -238,15 +242,15 @@ public:
         // Runs a frame of the vanishing of `item` (0x710045a62c).
         void update(Item* item);
 
-        bool active;       // 0xf98
-        Timer timer;       // 0xf9c: frames to the start of the blinking
-        BlinkSpan blink;   // 0xfa4: how long it blinks, and the period of a blink
-        Timer blinkTimer;  // 0xfac: the frame in the period, and the frame it shows at
-        s32 hideFrame;     // 0xfb4: the frame in the period it hides at
+        bool active = false;       // 0xf98
+        Timer timer = {};       // 0xf9c: frames to the start of the blinking
+        BlinkSpan blink = {};   // 0xfa4: how long it blinks, and the period of a blink
+        Timer blinkTimer = {};  // 0xfac: the frame in the period, and the frame it shows at
+        s32 hideFrame = 0;     // 0xfb4: the frame in the period it hides at
     } m_Vanish;
     s32 m_GetEventType;     // 0xfb8: 1 once item::SetItemGetEvent names an event
     bool m_GetItem;         // 0xfbc (item::IsGetItem)
-    u8 pad_fbd[0xfbe - 0xfbd];
+    bool m_UnkFbd;          // 0xfbd: cleared by the constructor; no other use traced
     // Set while the item is not displayed (updateMove; the O_BOOK items keep it clear).
     bool m_Undisplayed;     // 0xfbe
     u8 pad_fbf[0xfc0 - 0xfbf];

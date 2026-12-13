@@ -1234,18 +1234,21 @@ static void GetBoudingBox(ChrHandle handle, math::Vec3& pos, math::Vec3& size) {
                         if (shape->IsRigidBody()) {
                             const nn::g3d::Aabb* subs = shape->GetSubMeshBoundingArray();
                             const nn::util::Vector3fType& offset = model->m_Shapes[i]->m_BoundsOffset;
+                            // Each write goes through boxes[i] again (the vector's data is reloaded
+                            // after every store); only the last offset add goes through a reference.
+                            boxes[i].min = subs[0].min;
+                            boxes[i].max = subs[0].max;
+                            boxes[i].min._v = vaddq_f32(offset._v, boxes[i].min._v);
                             nn::g3d::Aabb& box = boxes[i];
-                            box = subs[0];
-                            box.min._v = vaddq_f32(offset._v, box.min._v);
                             box.max._v = vaddq_f32(offset._v, box.max._v);
                             for (s32 j = 1; j < shape->GetResource()->GetSubMeshCount(); j++) {
-                                box.Merge(box, subs[j]);
+                                boxes[i].Merge(boxes[i], subs[j]);
                             }
                         }
-                        if (i == 0) {
-                            total = boxes[0];
-                        } else {
+                        if (i != 0) {
                             total.Merge(total, boxes[i]);
+                        } else {
+                            total = boxes[0];
                         }
                     }
                 }

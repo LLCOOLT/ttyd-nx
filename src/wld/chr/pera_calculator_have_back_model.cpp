@@ -2197,11 +2197,13 @@ ResSlot<T>::ResSlot(const char* path, bool now) : name(path) {
 // FAKE: noinline (docs/FAKES.md): the texture's constructor is out of line in main.
 template <>
 __attribute__((noinline)) ResSlot<res::ResTexture>::ResSlot(const char* path, bool now) : name(path) {
+    res::ResHandle h;
     if (now) {
-        handle = res::g_Manager->loadNow<res::ResTexture>(path);
+        h = res::g_ResManager->loadNow<res::ResTexture>(path);
     } else {
-        handle = res::g_Manager->load<res::ResTexture>(path);
+        h = res::g_ResManager->load<res::ResTexture>(path);
     }
+    handle = h;
 }
 
 // The slot's resource when the handle names a T. A slot is ready once it names one; a loaded
@@ -2409,7 +2411,7 @@ void RequestMarioTexture(ModelCtrl& loads, s32 index, const char* texture) {
 void ModelSet::requestTexture(u32 index, std::string_view name, bool now) {
     std::string path(name);
     ResSlot<res::ResTexture> texture =
-        path.empty() ? ResSlot<res::ResTexture>() : ResSlot<res::ResTexture>(path.c_str(), now);
+        !path.empty() ? ResSlot<res::ResTexture>(path.c_str(), now) : ResSlot<res::ResTexture>();
     textures[index] = std::move(texture);
 }
 

@@ -10,6 +10,7 @@
 #include "as/register.h"
 #include "as/manager.h"
 #include "as/string.h"
+#include "fake.h"
 #include "math/vector.h"
 #include "pouch/pouch.h"
 #include "pouch/switch.h"
@@ -601,9 +602,13 @@ static inline void ResetDestinationParty(Party* party) {
              it != party->m_Trace.m_Path.end(); ++it) {
             count++;
         }
+        // FAKE: register hint (docs/FAKES.md): main counts the points up and the unlink loop back
+        // down to zero; without it the count is kept negated.
+        FAKE_VALUE(count);
         do {
             wld::fld::party::Trace::TracePoint& point = party->m_Trace.m_Path.back();
-            party->m_Trace.m_Path.erase(point);
+            // Unlinked as a node: main has no end() test of erase().
+            point.Unlink();
             party->m_Trace.m_Free.push_front(point);
         } while (--count != 0);
     }

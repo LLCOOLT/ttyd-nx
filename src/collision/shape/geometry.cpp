@@ -464,12 +464,47 @@ __attribute__((noinline)) bool HitSphereAABB(const math::Vec3& center, const f32
 // would inline this draft otherwise (smaller than the original, or another shape).
 __attribute__((noinline)) bool HitSphereBox(const math::Vec3& center, const f32& radius, math::Vec3 extent, const math::Vec3& boxCenter,
                   const math::Mtx43& matrix) {
-    f32 radiusSquared = radius * radius;
-    if ((boxCenter - center).LengthSquared() < radiusSquared) {
+    if ((boxCenter - center).LengthSquared() < radius * radius) {
         return true;
     }
-    math::Vec3 closest = ClosestPointOnBox(center, boxCenter, extent, matrix);
-    return (closest - center).LengthSquared() < radiusSquared;
+    math::Vec3 axis0 = BoxAxis(matrix, 0);
+    math::Vec3 d = center;
+    d -= boxCenter;
+    f32 dist0 = d.get_x() * axis0.get_x() + d.get_y() * axis0.get_y() + d.get_z() * axis0.get_z();
+    if (dist0 > extent.get_x()) {
+        dist0 = extent.get_x();
+    }
+    if (dist0 < -extent.get_x()) {
+        dist0 = -extent.get_x();
+    }
+    f32 qx = boxCenter.get_x() + dist0 * axis0.get_x();
+    f32 qy = boxCenter.get_y() + dist0 * axis0.get_y();
+    f32 qz = boxCenter.get_z() + dist0 * axis0.get_z();
+    math::Vec3 axis1 = BoxAxis(matrix, 1);
+    f32 dist1 = d.get_x() * axis1.get_x() + d.get_y() * axis1.get_y() + d.get_z() * axis1.get_z();
+    if (dist1 > extent.get_y()) {
+        dist1 = extent.get_y();
+    }
+    if (dist1 < -extent.get_y()) {
+        dist1 = -extent.get_y();
+    }
+    qx += dist1 * axis1.get_x();
+    qy += dist1 * axis1.get_y();
+    qz += dist1 * axis1.get_z();
+    math::Vec3 axis2 = BoxAxis(matrix, 2);
+    f32 dist2 = d.get_x() * axis2.get_x() + d.get_y() * axis2.get_y() + d.get_z() * axis2.get_z();
+    if (dist2 > extent.get_z()) {
+        dist2 = extent.get_z();
+    }
+    if (dist2 < -extent.get_z()) {
+        dist2 = -extent.get_z();
+    }
+    qx += dist2 * axis2.get_x();
+    qy += dist2 * axis2.get_y();
+    qz += dist2 * axis2.get_z();
+    math::Vec3 diff;
+    diff = math::Vec3(qx, qy, qz) - center;
+    return diff.LengthSquared() < radius * radius;
 }
 
 // 0x7100229800

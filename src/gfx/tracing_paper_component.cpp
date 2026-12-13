@@ -38,7 +38,7 @@ static nn::g3d::Aabb GetShapeBounds(const nn::g3d::ShapeObj* shape) {
     return box;
 }
 
-// 0x71009d3540
+// 0x71009d3f30
 void TracingPaperComponent::addLayerBounds(models::CalcViewArg* arg) {
     size_t count = m_LayerShapes.size();
     nn::g3d::ModelObj* g3dModel = static_cast<nn::g3d::ModelObj*>(m_Model->getG3dModel());

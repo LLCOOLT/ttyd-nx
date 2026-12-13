@@ -2174,6 +2174,9 @@ void Manager::disposEffects(fs::ElfFile* elf) {
 namespace chr {
 
 // 0x71003f2050
+// Each manager is reached through the field manager's global again after every lookup. A
+// character of the gmap, player or NPC managers is named with the link-time setLink(); the others
+// with the out-of-line set() (FAKE: util::Handle<T>::SetTag, docs/FAKES.md).
 ChrHandle GetHandle(const char* name, ChrHandle owner) {
     if (name == nullptr || name[0] == '\0') {
         return ChrHandle();
@@ -2181,31 +2184,25 @@ ChrHandle GetHandle(const char* name, ChrHandle owner) {
     if (strcmp(name, "me") == 0) {
         return owner;
     }
-    fld::Manager* field = fld::g_Manager;
-    Chr* chr = field->m_GmapManager->find(name);
-    if (chr == nullptr) {
-        chr = field->m_PlayerManager->find(name);
+    if (Chr* chr = fld::g_Manager->m_GmapManager->find(name)) {
+        return ChrHandle(chr, util::Handle<Chr>::DeferredTag{});
     }
-    if (chr == nullptr) {
-        chr = field->m_NpcManager->find(name);
+    if (Chr* chr = fld::g_Manager->m_PlayerManager->find(name)) {
+        return ChrHandle(chr, util::Handle<Chr>::DeferredTag{});
     }
-    if (chr != nullptr) {
-        ChrHandle handle;
-        handle.setLink(chr);
-        return handle;
+    if (Chr* chr = fld::g_Manager->m_NpcManager->find(name)) {
+        return ChrHandle(chr, util::Handle<Chr>::DeferredTag{});
     }
-    chr = field->m_PartyManager->find(name);
-    if (chr == nullptr) {
-        chr = fld::item::Find(name);
+    if (Chr* chr = fld::g_Manager->m_PartyManager->find(name)) {
+        return ChrHandle(chr, util::Handle<Chr>::SetTag{});
     }
-    if (chr == nullptr) {
-        chr = fld::mobj::Find(name);
+    if (Chr* chr = fld::item::Find(name)) {
+        return ChrHandle(chr, util::Handle<Chr>::SetTag{});
     }
-    ChrHandle handle;
-    if (chr != nullptr) {
-        handle.set(chr);
+    if (Chr* chr = fld::mobj::Find(name)) {
+        return ChrHandle(chr, util::Handle<Chr>::SetTag{});
     }
-    return handle;
+    return ChrHandle();
 }
 
 }  // namespace chr

@@ -187,14 +187,14 @@ static inline f32 RandRange(f32 min, f32 max) {
 // motion already), at a random frame of it.
 static inline void ChangePose(s32 index, const char* name, const char* anim) {
     tou_02::FanWork* work = tou_02::g_FanWork;
-    for (s32 i = 0; i < work->animNum; i++) {
-        const tou_02::FanAnim& a = work->anim[i];
-        if (std::strcmp(a.name, name) == 0 && std::strcmp(a.anim, anim) == 0) {
+    const tou_02::FanAnim* a = work->anim;
+    for (s32 i = 0; i < work->animNum; i++, a++) {
+        if (std::strcmp(a->name, name) == 0 && std::strcmp(a->anim, anim) == 0) {
             tou_02::Fan& fan = work->fans[index];
             if (fan.animIdx != i) {
                 fan.animIdx = i;
                 wld::fld::nannpc::MassNpc& npc = wld::fld::nannpc::GetMassWork().table[index];
-                npc.texId = std::uniform_int_distribution<s32>(a.start, a.end)(math::g_RandomEngine);
+                npc.texId = std::uniform_int_distribution<s32>(a->start, a->end)(math::g_RandomEngine);
             }
             return;
         }
@@ -247,30 +247,34 @@ void tou_02::ext_fan_init() {
 
     wld::fld::nannpc::MassNpc* pose = wld::fld::nannpc::GetMassWork().table.get();
     Fan* fan = work->fans;
-    for (s32 n = 0; n < g_FanWork->num; n++, pose++, fan++) {
-        pose->flags |= 7;
-        pose->mtx = math::Mtx43::Identity();
-        pose->pos = math::Vec3(0.0f, 0.0f, 0.0f);
-        pose->dir = RandRange(0.0f, 360.0f);
-        fan->animIdx = -1;
-        switch (std::uniform_int_distribution<s32>(0, 999)(math::g_RandomEngine) % 3) {
-        case 0:
-            ChangePose(n, "キノピオ", "N_WalkA1");
-            break;
-        case 1:
-            ChangePose(n, "キノピオ女", "N_WalkA1");
-            break;
-        default:
-            ChangePose(n, "ジュゲム", "N_WalkA1");
-            break;
-        }
-        fan->state = 0;
-        f32 x = RandRange(-100.0f, 100.0f);
-        f32 z = RandRange(-100.0f, 100.0f);
-        fan->vel = math::Vec3(0.0f, 0.0f, 0.0f);
-        fan->voice = snd::VoiceHandle();
-        fan->back = false;
-        fan->pos = s_BasePos + math::Vec3(x, 0.0f, z) * 0.1f;
+    // The first test reads the count already loaded; each later one reads g_FanWork again.
+    s32 n = 0;
+    if (work->num > 0) {
+        do {
+            pose->flags |= 7;
+            pose->mtx = math::Mtx43::Identity();
+            pose->pos = math::Vec3(0.0f, 0.0f, 0.0f);
+            pose->dir = RandRange(0.0f, 360.0f);
+            fan->animIdx = -1;
+            switch (std::uniform_int_distribution<s32>(0, 999)(math::g_RandomEngine) % 3) {
+            case 0:
+                ChangePose(n, "キノピオ", "N_WalkA1");
+                break;
+            case 1:
+                ChangePose(n, "キノピオ女", "N_WalkA1");
+                break;
+            default:
+                ChangePose(n, "ジュゲム", "N_WalkA1");
+                break;
+            }
+            fan->state = 0;
+            f32 x = RandRange(-100.0f, 100.0f);
+            f32 z = RandRange(-100.0f, 100.0f);
+            fan->vel = math::Vec3(0.0f, 0.0f, 0.0f);
+            fan->voice = snd::VoiceHandle();
+            fan->back = false;
+            fan->pos = s_BasePos + math::Vec3(x, 0.0f, z) * 0.1f;
+        } while (pose++, fan++, ++n < g_FanWork->num);
     }
     g_TouchVib = 0;
 }

@@ -127,8 +127,10 @@ void CollisionMap::removeMesh(const std::shared_ptr<collision::mesh::MeshData>& 
     CBShapeData& shapes = mesh->m_Scene.get()->m_ShapeData;
     if (shapes.m_Aabbs.m_Count + shapes.m_Obbs.m_Count + shapes.m_Hulls.m_Count != 0) {
         CBShapeData& data = getScene()->m_ShapeData;
-        std::vector<CBShapeData*>::iterator it = std::find(data.m_Children.begin(), data.m_Children.end(), &shapes);
-        if (it != data.m_Children.end()) {
+        // The end is read once, before the search (main skips the search's result test when empty).
+        std::vector<CBShapeData*>::iterator end = data.m_Children.end();
+        std::vector<CBShapeData*>::iterator it = std::find(data.m_Children.begin(), end, &shapes);
+        if (it != end) {
             *it = data.GetDefault();
         }
     }
@@ -1650,10 +1652,14 @@ bool TestAABBPlane(f32 distance, const nn::util::Vector3fType* extent, const nn:
                    const nn::util::Vector3fType* normal, f32* depth) {
     float32x4_t n = normal->_v;
     float32x4_t e = extent->_v;
-    f32 rx = std::fabs(vgetq_lane_f32(n, 0)) * vgetq_lane_f32(e, 0);
-    f32 ry = std::fabs(vgetq_lane_f32(n, 1)) * vgetq_lane_f32(e, 1);
-    f32 rz = std::fabs(vgetq_lane_f32(n, 2)) * vgetq_lane_f32(e, 2);
-    f32 r = rz + (rx + ry);
+    f32 ax = std::fabs(vgetq_lane_f32(n, 0));
+    f32 rx = ax * vgetq_lane_f32(e, 0);
+    f32 ay = std::fabs(vgetq_lane_f32(n, 1));
+    f32 ry = ay * vgetq_lane_f32(e, 1);
+    f32 rxy = rx + ry;
+    f32 az = std::fabs(vgetq_lane_f32(n, 2));
+    f32 rz = az * vgetq_lane_f32(e, 2);
+    f32 r = rz + rxy;
     f32 s;
     if (center == nullptr) {
         s = -distance;

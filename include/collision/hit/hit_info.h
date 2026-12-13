@@ -84,6 +84,14 @@ public:
 };
 static_assert(sizeof(HitContact) == 0x20, "HitContact layout");
 
+struct ResultAreaHit;
+
+// Defined in check_c_tree.cpp, the only module that keeps typeid(ResultAreaHit): main reads that
+// typeinfo directly there (getType, getName) and through the GOT everywhere else (the thin link
+// imports this function into RelayTable and the player's state manager).
+template <>
+const ResultAreaHit* HitContact::GetResult<ResultAreaHit>() const;
+
 class HitInfo : public HitContact {
 public:
     HitInfo() : HitContact(), m_Updated(false) {}

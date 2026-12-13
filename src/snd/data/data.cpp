@@ -838,9 +838,14 @@ void InitializeEffectSignalData() {
         s_EffectSignalFile.DynamicCast<DataFile>()->FindFunction("snd::data::s_effectSignalData"));
     if (lists != nullptr) {
         for (s32 i = 0; lists[i] != nullptr; i++) {
-            for (s32 j = 0; lists[i][j].name != nullptr; j++) {
-                EffectSignalData* data = &lists[i][j];
-                s_EffectSignalFind->Push(data->name, data, nullptr);
+            // A guarded do-while: the inner loop's exit test is at its bottom, as in the game.
+            s32 j = 0;
+            if (lists[i][j].name != nullptr) {
+                do {
+                    EffectSignalData* data = &lists[i][j];
+                    s_EffectSignalFind->Push(data->name, data, nullptr);
+                    j++;
+                } while (lists[i][j].name != nullptr);
             }
         }
     }

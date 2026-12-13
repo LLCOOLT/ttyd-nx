@@ -1,5 +1,7 @@
 #include "snd/gogo_s.h"
 
+#include "fake.h"
+
 #include <math.h>
 #include <string.h>
 
@@ -919,13 +921,28 @@ void GogoS::MergeChannels(BGM::Entry& entry, f32 fade) {
     }
 }
 
+// The music's top entry as a pointer: a reference from `back()` is dereferenceable, which lets the
+// first channel's volume be read before its voice test (a select where main branches).
+static inline BGM::Entry* TopEntry(CustomBGM* bgm) {
+    return &bgm->m_Stack.back();
+}
+
 // 0x71003c5868
 void GogoS::SetTrackVolume(s32 ch, f32 vol, f32 fade) {
-    CustomBGM* bgm = GetBGM();
-    if (m_BadgeBGMPM2 && bgm->m_Stack.size() != 0) {
-        BGM::Entry& entry = bgm->m_Stack.back();
+    // FAKE: register hint (docs/FAKES.md): main keeps `ch` in x20 and the second channel in x21.
+    FAKE_VALUE(ch);
+    if (!m_BadgeBGMPM2 || GetBGM()->m_Stack.size() == 0) {
+        GetBGM()->BGM::SetTrackVolume(ch, vol, fade);
+        return;
+    }
+    {
+        BGM::Entry& entry = *TopEntry(GetBGM());
         if (IsMergedEntry(entry)) {
-            entry.GetChannel(ch).m_TrackVolume = vol;
+            // FAKE: byte offset (docs/FAKES.md): main indexes the channel from the entry's register
+            // (`umaddl` on x19, `str [x8, #0x58]`); `entry.GetChannel(ch)` folds into the end pointer.
+            reinterpret_cast<BGM::Channel*>(reinterpret_cast<u8*>(entry.m_Channels) +
+                                            static_cast<u32>(ch) * sizeof(BGM::Channel))
+                ->m_TrackVolume = vol;
             f32 loudest = entry.m_Channels[0].m_Voice.GetPtr() != nullptr
                               ? fmaxf(entry.m_Channels[0].m_TrackVolume, 0.0f)
                               : 0.0f;

@@ -5,6 +5,8 @@
 
 #include <stdint.h>
 
+#include "nn/os/os_Tick.h"
+
 namespace nn {
 namespace os {
 
@@ -15,7 +17,7 @@ struct SystemEventType {
 void DestroySystemEvent(SystemEventType* event);
 void WaitSystemEvent(SystemEventType* event);
 bool TryWaitSystemEvent(SystemEventType* event);
-bool TimedWaitSystemEvent(SystemEventType* event, int64_t nanoSeconds);
+bool TimedWaitSystemEvent(SystemEventType* event, TimeSpan timeout);
 void ClearSystemEvent(SystemEventType* event);
 
 // The SDK's wrapper class: OpenDefaultAudioOut sets it up, its destructor takes it down.

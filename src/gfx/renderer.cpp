@@ -407,10 +407,15 @@ void Renderer::applyLightProbe(const RenderParamsEntry& params) {
     const char* name;
     if (params.m_Place[0] != '\0') {
         name = params.m_Place;
-    } else if (strcmp(params.m_Category, "default") == 0) {
-        name = m_DefaultLightProbeName.c_str();
     } else {
-        return;
+        // FAKE: FAKE_VALUE (docs/FAKES.md): keeps the strcmp call.
+        const char* category = params.m_Category;
+        FAKE_VALUE(category);
+        if (strcmp(category, "default") == 0) {
+            name = m_DefaultLightProbeName.c_str();
+        } else {
+            return;
+        }
     }
     {
         std::shared_ptr<LightProbeManager> probes = m_Manager->m_LightProbes;

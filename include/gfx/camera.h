@@ -53,11 +53,9 @@ public:
             : m_Target(), m_Offset(), m_Extra(), m_Value(), m_Hold(false), m_Speed(nullptr), m_Blending(false) {}
 
         // Takes `view` as the new target when the view moved on its own.
-        void follow(float32x4_t view) {
-            uint32x4_t different = vmvnq_u32(vceqq_f32(m_Value._v, view));
-            if (vgetq_lane_u32(different, 0) != 0 || vgetq_lane_u32(different, 1) != 0 ||
-                vgetq_lane_u32(different, 2) != 0) {
-                m_Target._v = view;
+        void follow(const nn::util::Vector3f& view) {
+            if (view._v[0] != m_Value._v[0] || view._v[1] != m_Value._v[1] || view._v[2] != m_Value._v[2]) {
+                std::memcpy(&m_Target, &view, sizeof(m_Target));
                 reset();
             }
         }

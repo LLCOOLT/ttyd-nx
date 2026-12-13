@@ -100,9 +100,11 @@ void UIZubastar::release() {
 }
 
 void UIZubastar::updatePress() {
-    m_PressTimer = std::max(m_PressTimer - pouch::g_PouchData->fieldTimeStep, 0.0f);
+    f32 step = pouch::g_PouchData->fieldTimeStep;
+    m_PressTimer = std::max(m_PressTimer - step, 0.0f);
     if (g_BtlPads[0].m_Trigger[0] & BTLPAD_A) {
-        m_PressTimer = 12.0f;
+        // FAKE: volatile store keeps main's conditional store (no fcsel) and the two update() arms apart
+        *const_cast<volatile f32*>(&m_PressTimer) = 12.0f;
     }
 }
 

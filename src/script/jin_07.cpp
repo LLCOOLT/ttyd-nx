@@ -99,6 +99,11 @@ static math::Vec3 Hermite(math::Vec3 p0, math::Vec3 m0, math::Vec3 p1, math::Vec
                       h00 * p0.get_z() + h10 * m0.get_z() + h11 * m1.get_z() + h01 * p1.get_z());
 }
 
+// FAKE: invented helper (docs/FAKES.md): the store through a reference-taking helper gives main's schedule.
+static void SetOkurePosition(wld::fld::npc::Npc*& npc, const f32& x, const f32& y, const f32& z) {
+    npc->m_Position = math::Vec3(x, y, z);
+}
+
 static void OkureMove(f32 step) {
     wld::fld::npc::Npc* npc = wld::fld::npc::GetHandle("テレサ", wld::fld::npc::NpcHandle()).operator->();
     math::Vec3 tanStart = s_OkureCenter + math::Vec3(10.0f, 25.0f, 0.0f);
@@ -112,7 +117,7 @@ static void OkureMove(f32 step) {
     f32 x = h00 * start.get_x() + h10 * tanStart.get_x() + h11 * tanGoal.get_x() + h01 * goal.get_x();
     f32 y = h00 * start.get_y() + h10 * tanStart.get_y() + h11 * tanGoal.get_y() + h01 * goal.get_y();
     f32 z = h00 * start.get_z() + h10 * tanStart.get_z() + h11 * tanGoal.get_z() + h01 * goal.get_z();
-    npc->m_Position = math::Vec3(x, y, z);
+    SetOkurePosition(npc, x, y, z);
     f32 scale = std::fmax(y * y * 0.25f, 0.5f);
     if (scale < 1.0f) {
         npc->m_Scale = math::Vec3(1.0f, 1.0f, 1.0f) * scale;

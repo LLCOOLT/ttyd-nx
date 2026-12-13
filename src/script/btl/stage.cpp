@@ -621,7 +621,9 @@ static void _nozzle_work_attack_set() {
     CopyWeapon(right, stage->m_AttackData->m_WeaponNames[stage->m_NozzleType + 1]);
     // A nozzle turned away from the top attacks.
     if (g_BattleWork->m_StageWork->m_NozzleDir[0] != wld::btl::stage::NOZZLE_DIR_TOP && weapons[0] == nullptr) {
-        weapons[0] = &stage->m_WeaponData[0];
+        // The first weapon is found from the pointer array (it follows the two pointers), not
+        // from `left`, which main does not keep past the copy.
+        weapons[0] = reinterpret_cast<const data::WEAPON*>(weapons + 2);
     }
     if (g_BattleWork->m_StageWork->m_NozzleDir[1] != wld::btl::stage::NOZZLE_DIR_TOP && weapons[1] == nullptr) {
         weapons[1] = right;

@@ -246,13 +246,17 @@ const char* Pouch::save(s32 slot, const char* path) {
 
 // 0x71009f90c0
 void Pouch::writeTask() {
+    // FAKE: the generator settings as a plain u32 declared first. Main keeps the 4-byte object in
+    // the callee-save hole at +4 (x29+0x1c): it is the first alloca and only 4-aligned, where a
+    // struct alloca gets 8-byte alignment (+0x18) and a later one other slots.
+    u32 flags;
     std::string path = MakeFileName(g_Manager->m_Paths->m_Path, m_WriteSlot);
     u8* buffer = m_WriteSlot != SLOT_TEMP ? m_Buffer : m_TempBuffer;
     nn::nlib::MemoryOutputStream stream(buffer, BUFFER_SIZE);
     JsonWriter writer;
     writer.m_Generator = new JsonWriter::Generator();
-    nn::nlib::msgpack::JsonStreamGeneratorSettings settings = {0x100};
-    writer.m_Generator->Init(settings);
+    flags = 0x100;
+    writer.m_Generator->Init(reinterpret_cast<const nn::nlib::msgpack::JsonStreamGeneratorSettings&>(flags));
     writer.m_Generator->Open(&stream);
     writer.writeRoot(*pouch::g_PouchData);
     if (writer.m_Generator->GetErrorValue() != 0 || m_IsMissing) {

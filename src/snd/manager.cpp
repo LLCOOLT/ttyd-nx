@@ -3,6 +3,7 @@
 #include <new>
 #include <string.h>
 
+#include "fake.h"
 #include "nn/util/util_MathEst.h"
 #include "snd/actor.h"
 #include "snd/data/data.h"
@@ -2354,6 +2355,8 @@ const char* Manager::ReplaceName(const char* name, s32 type) {
         const data::ReplaceFlagData* replace = data::FindReplaceFlagData(name, type);
         if (replace != nullptr) {
             // The name and the replacements are one run of pointers; the mode picks from it.
+            // FAKE: keeps `this + type * 4` live across the call, as main does (docs/FAKES.md).
+            FAKE_VALUE(mode);
             const char* replaced = (&replace->name)[*mode];
             if (replaced != nullptr) {
                 name = replaced;

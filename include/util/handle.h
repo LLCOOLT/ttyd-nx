@@ -144,6 +144,13 @@ public:
     // FAKE: tag selecting out-of-line setLink() for ThinLTO late-inlining callers.
     struct DeferredTag {};
     Handle(T* object, DeferredTag) { setLink(object); }
+    // FAKE: names `object`, which must not be null, with the out-of-line set() from the base
+    // constructor: main stores the vtable after the call (wld::chr::GetHandle).
+    struct SetTag {};
+    Handle(T* object, SetTag) {
+        reset();
+        set(object);
+    }
 };
 
 // The object's own fields are read after the handle is cleared: the two may alias.

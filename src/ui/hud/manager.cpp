@@ -82,7 +82,9 @@ static inline bool IsPlayerInput() {
 
 // Stopped and restarting (inline in main).
 static inline bool IsRestarting(const wld::fld::player::StopWait* stopWait) {
-    return stopWait->stopped && stopWait->restarting;
+    bool stopped = stopWait->stopped;
+    bool restarting = stopWait->restarting;
+    return !stopped || restarting;
 }
 
 // Whether Mario's stop or his talk state keeps the status bar from counting down (inline in
@@ -95,7 +97,7 @@ static inline bool IsStatusHold(wld::fld::player::Player* mario) {
     if (mario->m_SystemCtrl->type == 6 || (mario->m_StopWait->flags & 0x200)) {
         return false;
     }
-    if (mario->m_StopWait->priority >= 200 && mario->m_SystemCtrl->type != 0) {
+    if (mario->m_SystemCtrl->type != 0 && mario->m_StopWait->priority >= 200) {
         return false;
     }
     return mario->m_StopWait->priority != 200;

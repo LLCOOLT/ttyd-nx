@@ -538,6 +538,22 @@ inline const char* SettingLocator(s32 cursor) {
     }
 }
 
+// FAKE: a file-local copy of Layer::show(). Inlined in this unit before its optimisation, the
+// fade's m_Model is read again after it, as main does; Layer::show() itself is only inlined at
+// link time, where the first load is reused (WinFadeThinIn: winSettingVibeOpen,
+// winSettingTitleBackOpen).
+inline void ShowLayer(Layer& layer) {
+    for (const std::unique_ptr<BindModel>& part : layer.m_Parts) {
+        part->m_Obj->m_HideFlags &= ~gfx::RenderObj::HIDE_BY_LAYER;
+    }
+    if (layer.m_ScissorTop != nullptr) {
+        layer.m_ScissorTop->m_Flags &= ~Layer::OBJECT_DIRTY;
+    }
+    if (layer.m_ScissorBottom != nullptr) {
+        layer.m_ScissorBottom->m_Flags &= ~Layer::OBJECT_DIRTY;
+    }
+}
+
 // Shows the thin black fade in front of the menu, at depth 130.
 inline void WinFadeThinIn() {
     Layer& fade = g_WinModel.m_Fade;
@@ -545,7 +561,7 @@ inline void WinFadeThinIn() {
         return;
     }
     if (!fade.isShown()) {
-        fade.show();
+        ShowLayer(fade);
     }
     if (fade.m_Model != nullptr) {
         fade.m_Model->m_Translate = float32x4_t{0.0f, 0.0f, 130.0f, 0.0f};
@@ -707,7 +723,11 @@ void winSettingTitleBackOpen(WinWork* wp) {
     msg::Manager* manager = msg::g_Manager;
     msg::Message* message = new msg::Message(manager, param);
     manager->m_Messages.push_back(*message);
-    wp->message = msg::Handle<msg::Message>(message);
+    // FAKE: the handle is built first and then given the message (msg::Handle::link); the
+    // constructor's lookup gives the serial and object of a missing message in the other order.
+    msg::Handle<msg::Message> handle;
+    handle.link(message);
+    wp->message = handle;
     wp->message.get()->m_Pos.set_z(140.0f);
     wp->message.get()->m_OpenRequest = true;
 }
@@ -3170,7 +3190,10 @@ void Status::updateTokenCount(s32 count) {
             }
         }
     }
-    m_Layer.setPartText("Lct_Info_Token", "Txt_Num", "Shop_Token_Num", m_MonteChanging, 0, 0, 0);
+    // FAKE: volatile read (docs/FAKES.md): main reads the count again after the sounds' merge instead of
+    // keeping the stored value in a register.
+    s32 shownNow = *static_cast<volatile s32*>(&m_MonteChanging);
+    m_Layer.setPartText("Lct_Info_Token", "Txt_Num", "Shop_Token_Num", shownNow, 0, 0, 0);
     m_Layer.setPartText("Lct_Info_Token", "Txt_Num_Sdw", "Shop_Token_Num", m_MonteChanging, 0, 0, 0);
 }
 

@@ -162,7 +162,8 @@ public:
         const nn::gfx::TextureView* oldView = m_pTextureArray[textureIndex];
         nn::gfx::DescriptorSlot oldSlot = m_pTextureSlotArray[textureIndex];
         m_pTextureArray[textureIndex] = textureRef.pTextureView;
-        m_pTextureSlotArray[textureIndex] = textureRef.descriptorSlot;
+        nn::gfx::DescriptorSlot newSlot = textureRef.descriptorSlot;
+        m_pTextureSlotArray[textureIndex] = newSlot;
         if (m_pTextureChangeCallback != nullptr &&
             (oldView != textureRef.pTextureView ||
              std::memcmp(&oldSlot, &m_pTextureSlotArray[textureIndex], sizeof(nn::gfx::DescriptorSlot)) != 0)) {

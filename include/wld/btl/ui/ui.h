@@ -890,11 +890,11 @@ public:
 
 // One star of UIStarPoint (layout Sp).
 struct UIStarPointStar {
-    UILayer* m_Layer;
+    UILayer* m_Layer = nullptr;
     u8 pad_8[0x10 - 0x8];
-    // Zero and one from the constructor; draw places the layer directly.
-    math::Vec3 m_Position;  // 0x10
-    math::Vec3 m_Scale;     // 0x20
+    // Zero and one by default; draw places the layer directly.
+    math::Vec3 m_Position = math::Vec3(0.0f, 0.0f, 0.0f);  // 0x10
+    math::Vec3 m_Scale = math::Vec3(1.0f, 1.0f, 1.0f);     // 0x20
 };
 
 const s32 STAR_POINT_STAR_MAX = 20;
@@ -1070,7 +1070,9 @@ public:
     struct SelectObject {
         SelectObject();
         UILayer* m_Layer;  // 0x0
-        mobj::MobjHandle m_Panel;  // 0x8
+        // FAKE: storage instead of the handle (util::Unowned): main's ~UILevelUp is only a tail
+        // call to ~UIBase, with no vtable store and no destruction of the handles.
+        util::Unowned<mobj::MobjHandle> m_Panel;  // 0x8
         u8 pad_28[0x30 - 0x28];
         math::Vec3 m_Position;  // 0x30
         math::Vec3 m_Scale;     // 0x40
@@ -1098,7 +1100,8 @@ public:
     u32 m_SelectIndex;  // 0xf80
     u8 pad_f84[0xf88 - 0xf84];
     // The stage's lights over the objects (lvup_light_select_*).
-    mobj::MobjHandle m_Lights[LEVEL_UP_SELECT_MAX];  // 0xf88
+    // FAKE: storage instead of the handles, as m_Panel.
+    util::Unowned<mobj::MobjHandle> m_Lights[LEVEL_UP_SELECT_MAX];  // 0xf88
     // LEVEL_UP_STATE_*
     s32 m_State;  // 0xfe8
 };

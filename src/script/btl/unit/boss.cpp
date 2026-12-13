@@ -124,7 +124,11 @@ static void queen_hp_drain_1_evt() {
 // 0x7100808550
 static void queen_hp_drain_2_evt() {
     // The native's work variable holds the count (an int, kept between calls).
-    as::Context* context = as::Context::current();
+    // The first lookup tests the thread's slot but not the proxy.
+    as::Manager* manager = as::g_Manager;
+    u32 thread = as::g_ProxyAS->GetThreadIndex();
+    asIScriptContext* slot = manager->m_CurrentContexts[thread];
+    as::Context* context = slot != nullptr ? static_cast<as::Context*>(slot->GetCustomPointer()) : nullptr;
     s32 result = QueenHpDrain2Evt(as::Context::running()->isFirstCall(), &context->m_NativeWork.refInt());
     context = as::Context::current();
     if (result == 0) {

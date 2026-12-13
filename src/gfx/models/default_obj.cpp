@@ -236,8 +236,8 @@ void DefaultObj::updateQueryResults() {
     if (!m_SilhouetteVisibilitySource || m_Scene == nullptr) {
         return;
     }
-    u64 visible = 0;
     u64 hidden = 0;
+    u64 visible = 0;
     s32 shapeCount = m_G3dModel.GetShapeCount();
     for (s32 i = 0; i < shapeCount; i++) {
         if (!m_ShapeDraws[i]->m_CountsSamples) {
@@ -263,7 +263,8 @@ void DefaultObj::updateQueryResults() {
     u64 total = hidden + visible;
     f32 ratio = 0.0f;
     if (total != 0) {
-        ratio = std::min(static_cast<f32>(visible) / static_cast<f32>(total), 1.0f);
+        f32 totalF = static_cast<f32>(total);
+        ratio = std::min(static_cast<f32>(visible) / totalF, 1.0f);
     }
     m_Renderer->m_SilhouetteVisibility = ratio;
 }
@@ -1760,6 +1761,13 @@ void DefaultObj::enablePeraShadow(bool disable) {
     component->m_Disabled = !disable;
 }
 
+// Tells the fade's owner that a fade-out starts.
+static void NotifyFadeOutStart(ModelFadeComponent* fade) {
+    if (fade->m_OnFadeOutStart) {
+        fade->m_OnFadeOutStart(fade->m_Model);
+    }
+}
+
 // 0x710026cef0
 void DefaultObj::startFade(s32 type) {
     if (m_FadeType == 3) {
@@ -1781,9 +1789,7 @@ void DefaultObj::startFade(s32 type) {
         fade->m_Step = 0.12f;
         if (prev == 0) {
             // Fading out from shown: the shadow goes off at the start.
-            if (fade->m_OnFadeOutStart) {
-                fade->m_OnFadeOutStart(fade->m_Model);
-            }
+            NotifyFadeOutStart(fade);
             fade->m_Rate = fade->m_Step;
             fade->m_Model->m_DisplayType = DISPLAY_TYPE_NEAR_HIDE;
         }
@@ -2041,6 +2047,10 @@ void DefaultObj::bindTextures(CommandBuffer& buffer, CollectType type, s32 shape
                 do {
                     if (std::strcmp(name, defaultModel->GetSamplerName(j)) == 0) {
                         samplerIndex = j;
+                        // FAKE: __builtin_assume (docs/FAKES.md): a second narrow user of the found index keeps
+                        // samplerIndex's phi i32 (InstCombine would pull the two truncs of the widened counters
+                        // through it into an i64 phi + and-mask); the assume emits no code.
+                        __builtin_assume(static_cast<u32>(j) < 0x10000u);
                         slot = material->m_SamplerSlots[j];
                         break;
                     }

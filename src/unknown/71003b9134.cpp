@@ -49,10 +49,14 @@ GridLightProbe::~GridLightProbe() {
 
 // 0x71003b9504
 void GridLightProbe::pop() {
-    for (fs::File* file : m_LevelFiles[m_Depth]) {
-        ReleaseFile(file);
-    }
-    m_LevelFiles[m_Depth].clear();
+    // FAKE: the level's files released inside an immediately called lambda (a helper boundary: the
+    // vector loop and clear are inlined as one function, as in main).
+    [&] {
+        for (fs::File* file : m_LevelFiles[m_Depth]) {
+            ReleaseFile(file);
+        }
+        m_LevelFiles[m_Depth].clear();
+    }();
     m_LevelNames[m_Depth].clear();
     m_LevelIds[m_Depth].clear();
     m_Depth = m_Depth < 1 ? 0 : m_Depth - 1;

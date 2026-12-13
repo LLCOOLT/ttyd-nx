@@ -989,6 +989,20 @@ inline void BadgeWindowScrollUpdate(WinWork* wp) {
 s32 winBadgeMain(WinWork* wp) {
     BadgeScrollUpdate(wp);
     switch (wp->badgeState) {
+    case WIN_BADGE_STATE_WINDOW_OUT: {
+        // Back in the list once the window's closing animation has ended.
+        Layer& window = g_WinModel.m_ItemWindow;
+        bool ended = window.m_Parts.empty();
+        if (!ended) {
+            gfx::ModelAnim* anim = window.m_Model->m_Obj->m_AnimSet->m_Anims[0].get();
+            ended = anim == nullptr || anim->isEnd();
+        }
+        if (ended) {
+            RefreshBadgeEntries(wp);
+            wp->badgeState = WIN_BADGE_STATE_LIST;
+        }
+        break;
+    }
     case WIN_BADGE_STATE_LIST: {
         s32 result = winBadgeListMain(wp, false);
         if (result != 0) {
@@ -1025,20 +1039,6 @@ s32 winBadgeMain(WinWork* wp) {
         }
         break;
     }
-    case WIN_BADGE_STATE_WINDOW_OUT: {
-        // Back in the list once the window's closing animation has ended.
-        Layer& window = g_WinModel.m_ItemWindow;
-        bool ended = window.m_Parts.empty();
-        if (!ended) {
-            gfx::ModelAnim* anim = window.m_Model->m_Obj->m_AnimSet->m_Anims[0].get();
-            ended = anim == nullptr || anim->isEnd();
-        }
-        if (ended) {
-            RefreshBadgeEntries(wp);
-            wp->badgeState = WIN_BADGE_STATE_LIST;
-        }
-        break;
-    }
     }
     winItemWindowClose(wp, false);
     return 0;
@@ -1054,16 +1054,22 @@ void winBadgeDisp(s32 camera, WinWork* wp, s32 sheet) {
     winMenuSetText(wp, WIN_MENU_BADGE, "Txt_BPUnused_Sdw", "MainMenuBadge_02", pouch->unallocatedBp, 0);
     winBadgeBpGauge(wp, pouch->unallocatedBp, pouch->maxBp);
     // The held badges' rows are as far apart as the menu's first two badge locators.
-    math::Vec3 first = winGetLocatorPos(wp, WIN_MENU_BADGE, "Lct_Badge00", nullptr);
-    f32 firstY = first.get_y();
+    math::Vec3 pos = winGetLocatorPos(wp, WIN_MENU_BADGE, "Lct_Badge00", nullptr);
+    f32 firstY = pos.get_y();
     math::Vec3 second = winGetLocatorPos(wp, WIN_MENU_BADGE, "Lct_Badge01", nullptr);
     f32 rowHeight = firstY - second.get_y();
-    winBadgeListDisp(wp, false, math::Vec3(math::Vec3Static::Zero()), rowHeight);
+    // FAKE: stack slot (docs/FAKES.md): main passes the zero offset in `second`'s slot (a plain
+    // 16-byte copy), and the second call's temporary gets a slot of its own.
+    static_cast<nn::util::Vector3f&>(second) = math::Vec3Static::Zero();
+    winBadgeListDisp(wp, false, second, rowHeight);
     // The worn badges' window spaces its rows by its own locators (zero for a missing one).
     Layer* window = g_Manager->findBind("Wdw_Badge");
     gfx::lct::Locator* lct0 = window->findLocator("Lct_Badge00");
     nn::util::Vector3f pos0 = lct0 != nullptr ? reinterpret_cast<const nn::util::Vector3f&>(lct0->m_WorldPos)
                                               : nn::util::Vector3f::ConstantZero;
+    // FAKE: dead store (docs/FAKES.md): main stores the window's first locator (W cleared) into the
+    // first locator's slot, which escaped through winGetLocatorPos's return slot.
+    pos = math::Vec3(pos0);
     gfx::lct::Locator* lct1 = window->findLocator("Lct_Badge01");
     nn::util::Vector3f pos1 = lct1 != nullptr ? reinterpret_cast<const nn::util::Vector3f&>(lct1->m_WorldPos)
                                               : nn::util::Vector3f::ConstantZero;

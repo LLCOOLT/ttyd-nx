@@ -11,6 +11,14 @@
 namespace nn {
 namespace g3d {
 
+// One bit per index in an array of 32-bit words (the visibility arrays). Separate reads of the
+// word, as NintendoWare's bit helpers do: the visibility setters then test the old bit before the
+// store (tst + cset), not after it.
+inline bool IsBitOn(const u32* bits, int index) { return (bits[index >> 5] & (1u << (index & 0x1f))) != 0; }
+inline void SetBit(u32* bits, int index, int value) {
+    bits[index >> 5] = (bits[index >> 5] & ~(1u << (index & 0x1f))) | (static_cast<u32>(value) << (index & 0x1f));
+}
+
 // A model resource.
 class ResModel {
 public:
@@ -137,8 +145,11 @@ public:
     void CalculateView(int viewIndex, const nn::util::MatrixRowMajor4x3fType& cameraMtx, int bufferIndex);
     void ClearBoneVisibility();  // 0x71001ebe4c
     void ClearMatVisibility();   // 0x71001ebf00
-    // Whether bone `boneIndex` is visible (one bit per bone).
-    bool IsBoneVisible(int boneIndex) const { return (m_pBoneVisArray[boneIndex >> 5] >> (boneIndex & 0x1f)) & 1; }
+    // Whether bone `boneIndex` is visible (one bit per bone; the bit is taken before the word, as in IsMatVisible).
+    bool IsBoneVisible(int boneIndex) const {
+        int bit = boneIndex & 0x1f;
+        return (m_pBoneVisArray[boneIndex >> 5] >> bit) & 1;
+    }
     // Whether the bone of shape `shape` is visible (the bit array read before the bone index).
     bool IsBoneVisible(const ResShape* shape) const {
         const u32* bits = m_pBoneVisArray;
@@ -149,20 +160,16 @@ public:
     }
     // Shows or hides bone `boneIndex`; the callback hears of a change.
     void SetBoneVisibility(int boneIndex, bool visible) {
-        bool wasVisible = IsBoneVisible(boneIndex);
-        u32& word = m_pBoneVisArray[boneIndex >> 5];
-        u32 bit = 1u << boneIndex;
-        word = (word & ~bit) | (static_cast<u32>(visible) << boneIndex);
+        bool wasVisible = IsBitOn(m_pBoneVisArray, boneIndex);
+        SetBit(m_pBoneVisArray, boneIndex, visible);
         if (m_pBoneVisibilityCallback != nullptr && wasVisible != visible) {
             m_pBoneVisibilityCallback(this, boneIndex);
         }
     }
     // Shows or hides material `materialIndex`; the callback hears of a change.
     void SetMatVisibility(int materialIndex, bool visible) {
-        u32& word = m_pMatVisArray[materialIndex >> 5];
-        u32 bit = 1u << materialIndex;
-        bool wasVisible = (word & bit) != 0;
-        word = (word & ~bit) | (static_cast<u32>(visible) << materialIndex);
+        bool wasVisible = IsBitOn(m_pMatVisArray, materialIndex);
+        SetBit(m_pMatVisArray, materialIndex, visible);
         if (m_pMatVisibilityCallback != nullptr && wasVisible != visible) {
             m_pMatVisibilityCallback(this, materialIndex, visible);
         }

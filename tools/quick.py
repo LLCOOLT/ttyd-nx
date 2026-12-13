@@ -32,6 +32,7 @@ import re
 import shutil
 import subprocess
 import sys
+import threading
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -99,7 +100,7 @@ def parse_cached(path):
     parsed = check._parse_object(blob)
     try:
         os.makedirs(cache, exist_ok=True)
-        tmp = f"{key}.{os.getpid()}.tmp"
+        tmp = f"{key}.{os.getpid()}_{threading.get_ident()}.tmp"
         with open(tmp, "wb") as cf:
             pickle.dump(parsed, cf, protocol=pickle.HIGHEST_PROTOCOL)
         os.replace(tmp, key)
@@ -122,14 +123,41 @@ def to_funcs(parsed, rel):
 
 
 def objects_defining(name):
-    """Built objects (relative paths) whose symbol table holds `name`, found by a byte search."""
+    """Built objects (relative paths) whose symbol table holds `name`, found by a byte search.
+    Results are kept per object (mtime, size) in build/quick_symidx/: only objects that changed since
+    the last query for this name are read again (the full search reads every object, ~15 s under load)."""
     # The string table shares a symbol's name with the tail of its section's (.text.<name>).
     pat = re.compile(b"(\0|\\.text\\.)" + re.escape(name.encode()) + b"(\0|\\.llvm\\.)")
-    hits = []
+    idx_path = os.path.join(ROOT, "build", "quick_symidx", hashlib.sha1(name.encode()).hexdigest() + ".pkl")
+    try:
+        with open(idx_path, "rb") as f:
+            seen = pickle.load(f)
+    except Exception:
+        seen = {}
+    hits, now, dirty = [], {}, False
     for p in check.object_paths():
-        with open(p, "rb") as f:
-            if pat.search(f.read()):
-                hits.append(os.path.relpath(p, ROOT).replace("\\", "/"))
+        rel = os.path.relpath(p, ROOT).replace("\\", "/")
+        st = os.stat(p)
+        sig = (st.st_mtime_ns, st.st_size)
+        old = seen.get(rel)
+        if old is not None and old[0] == sig:
+            hit = old[1]
+        else:
+            with open(p, "rb") as f:
+                hit = bool(pat.search(f.read()))
+            dirty = True
+        now[rel] = (sig, hit)
+        if hit:
+            hits.append(rel)
+    if dirty or len(now) != len(seen):
+        try:
+            os.makedirs(os.path.dirname(idx_path), exist_ok=True)
+            tmp = f"{idx_path}.{os.getpid()}_{threading.get_ident()}.tmp"
+            with open(tmp, "wb") as f:
+                pickle.dump(now, f, protocol=pickle.HIGHEST_PROTOCOL)
+            os.replace(tmp, idx_path)
+        except OSError:
+            pass
     return hits
 
 
@@ -147,17 +175,554 @@ def run(cmd, cwd=ROOT, what=""):
     return err
 
 
-def main():
+# ------------------------------------------------------------------ fast compile
+
+PCH_DIR = "build/quick_pch"
+PCH_MARK = ("precompiled header", "PCH file", "AST file")
+
+
+def pch_on():
+    """QUICK_PCH=0 turns the precompiled-prefix compile off (default on)."""
+    return os.environ.get("QUICK_PCH", "1") != "0"
+
+
+def pch_prefix(data):
+    """Number of leading lines of a source that are only preprocessor directives, comments and blank lines
+    (the #include block), ending at #if depth 0. 0 when there is no #include among them."""
+    lines = data.split(b"\n")
+    depth, last, in_c, inc = 0, 0, False, False
+    for i, raw in enumerate(lines):
+        s = raw.strip()
+        if in_c:
+            if b"*/" in s:
+                in_c = False
+                if s.split(b"*/", 1)[1].strip():
+                    break
+            continue
+        if not s or s.startswith(b"//"):
+            continue
+        if s.startswith(b"/*"):
+            if b"*/" not in s[2:]:
+                in_c = True
+            elif s[2:].split(b"*/", 1)[1].strip():
+                break
+            continue
+        if not s.startswith(b"#") or s.endswith(b"\\") or b"/*" in s:
+            break
+        d = s[1:].strip().split(None, 1)
+        d = d[0] if d else b""
+        if d in (b"if", b"ifdef", b"ifndef"):
+            depth += 1
+        elif d == b"endif":
+            depth -= 1
+        elif d == b"include":
+            inc = True
+        if depth == 0:
+            last = i + 1
+    return last if inc else 0
+
+
+def _pch_build(cc, flags, prefix, key, cwd):
+    d = os.path.join(ROOT, PCH_DIR)
+    os.makedirs(d, exist_ok=True)
+    hdr, pch = os.path.join(d, key + ".h"), os.path.join(d, key + ".pch")
+    if not os.path.exists(hdr):
+        tmp = f"{hdr}.{os.getpid()}_{threading.get_ident()}.tmp"   # threads of one process too (MAP2)
+        with open(tmp, "wb") as f:
+            f.write(prefix)
+        try:
+            os.replace(tmp, hdr)
+        except OSError:
+            os.remove(tmp)
+    tmp = os.path.join(d, f"{key}.{os.getpid()}_{threading.get_ident()}.tmp.pch")
+    dep = tmp + ".d"
+    r = subprocess.run(cc + flags + ["-x", "c++-header", hdr, "-o", tmp, "-MD", "-MF", dep], cwd=cwd,
+                       capture_output=True, text=True)
+    if r.returncode or not os.path.exists(tmp):
+        for f in (tmp, dep):
+            if os.path.exists(f):
+                os.remove(f)
+        return None
+    # Every header the prefix read, with its content hash: checked before each use (clang itself only
+    # compares mtime and size, which an overlay header rewritten within a second can keep).
+    with open(dep) as f:
+        text = f.read().replace("\\\n", " ")
+    os.remove(dep)
+    deps = [p.replace("\\ ", " ") for p in re.split(r"(?<!\\)\s+", re.split(r":\s", text, maxsplit=1)[1].strip()) if p]
+    hashes = {}
+    for p in deps:
+        p = p if os.path.isabs(p) else os.path.join(cwd, p)
+        with open(p, "rb") as f:
+            hashes[p] = hashlib.sha1(f.read()).hexdigest()
+    with open(tmp + ".deps", "wb") as f:
+        pickle.dump(hashes, f)
+    try:
+        os.replace(tmp + ".deps", pch + ".deps")
+        os.replace(tmp, pch)
+    except OSError:          # another process has it open (Windows): use ours under its own name
+        return tmp
+    # keep the newest 32 PCHs (~20-60 MB each)
+    old = sorted((os.path.getmtime(os.path.join(d, f)), f) for f in os.listdir(d) if f.endswith(".pch"))
+    for _, f in old[:-32]:
+        for g in (f, f + ".deps"):
+            try:
+                os.remove(os.path.join(d, g))
+            except OSError:
+                pass
+    return pch
+
+
+def _pch_fresh(pch):
+    """Every header the PCH was built from still has the same content."""
+    try:
+        with open(pch + ".deps", "rb") as f:
+            hashes = pickle.load(f)
+        for p, h in hashes.items():
+            with open(p, "rb") as f:
+                if hashlib.sha1(f.read()).hexdigest() != h:
+                    return False
+        return True
+    except Exception:
+        return False
+
+
+def g0_on():
+    """QUICK_G0=1 scores with -g0 (opt-in, NOT exact): compile ~1.4x and back end ~1.5x faster, but the
+    build's -g is part of the match: debug intrinsics change scheduling/register allocation in some functions
+    (wld::chr::Direction::calcSide: 2 of 30 valset control units differ in one function). Off while QUICK_LOG
+    collects remarks (they need debug locations)."""
+    return os.environ.get("QUICK_G0", "0") == "1" and not os.environ.get("QUICK_LOG")
+
+
+def compile_bc(cc, flags, unit, data, out, mirror, pch=None):
+    """Compile `data` (the unit's source text, bytes) as `unit` to `out` (absolute path) with cwd=`mirror`;
+    `flags` must hold absolute include paths and -iquote <unit dir> (irsearch.Pipeline's flags).
+    With the precompiled prefix (default; QUICK_PCH=0 off) the source's leading #include block is compiled
+    once into build/quick_pch/<key>.pch (key: the block's text, compiler and flags) and the unit is compiled
+    with -include-pch and those lines blanked, so line numbers stay. Checked exact: the
+    bitcode differs only in debug metadata, every function's code in the unit's ThinLTO object is
+    identical. A stale PCH (clang checks every header's mtime and size) is rebuilt; any PCH failure falls
+    back to the plain compile. Returns (returncode, stderr text, used_pch)."""
+    if pch is None:
+        pch = pch_on()
+    if g0_on():
+        flags = flags + ["-g0"]
+    dst = os.path.join(mirror, unit)
+    os.makedirs(os.path.dirname(dst), exist_ok=True)
+    n = pch_prefix(data) if pch else 0
+    if n:
+        lines = data.split(b"\n")
+        prefix = b"\n".join(lines[:n]) + b"\n"
+        key = hashlib.sha1(b"\0".join(x.encode() for x in cc + flags) + b"\0" + prefix).hexdigest()[:20]
+        body = b"\n" * n + b"\n".join(lines[n:])
+        with open(dst, "wb") as f:
+            f.write(body)
+        path = os.path.join(ROOT, PCH_DIR, key + ".pch")
+        for attempt in (0, 1):
+            if attempt or not os.path.exists(path) or not _pch_fresh(path):
+                path = _pch_build(cc, flags, prefix, key, mirror)
+                if path is None:
+                    break
+            r = subprocess.run(cc + flags + ["-include-pch", path, "-c", unit, "-o", out], cwd=mirror,
+                               capture_output=True, text=True)
+            if not r.returncode:
+                return 0, r.stderr, True
+            if not any(m in r.stderr for m in PCH_MARK):
+                return r.returncode, r.stdout + r.stderr, True   # the variant's own error
+    with open(dst, "wb") as f:
+        f.write(data)
+    r = subprocess.run(cc + flags + ["-c", unit, "-o", out], cwd=mirror, capture_output=True, text=True)
+    return r.returncode, r.stdout + r.stderr, False
+
+
+def abs_flags(flags, unit):
+    fixed, it = [], iter(flags)
+    for fl in it:
+        if fl in ("-I", "-isystem", "-iquote"):
+            p = next(it)
+            fixed += [fl, p if os.path.isabs(p) else os.path.join(ROOT, p)]
+        elif fl.startswith("-I") and not os.path.isabs(fl[2:]):
+            fixed.append("-I" + os.path.join(ROOT, fl[2:]))
+        else:
+            fixed.append(fl)
+    return fixed + ["-iquote", os.path.join(ROOT, os.path.dirname(unit))]
+
+
+# ------------------------------------------------------------------ link reuse
+
+LR_DIR = "build/quick_lr"
+
+
+def linkreuse_on():
+    """QUICK_LINKREUSE=0 always runs the thin link (default: reuse an earlier index when it is safe)."""
+    return os.environ.get("QUICK_LINKREUSE", "1") != "0"
+
+
+def _other_strtabs(inputs, out):
+    """Every other link input's bitcode string table, concatenated (cached per file by mtime and size)."""
+    import bcsum
+    path = os.path.join(ROOT, LR_DIR, "strtabs.pkl")
+    try:
+        with open(path, "rb") as f:
+            cache = pickle.load(f)
+    except Exception:
+        cache = {}
+    parts, dirty = [], False
+    for p in inputs:
+        if p == out or not p.endswith(".bc"):
+            continue
+        try:
+            st = os.stat(os.path.join(ROOT, p))
+        except OSError:
+            continue
+        sig = (st.st_mtime_ns, st.st_size)
+        ent = cache.get(p)
+        if ent is None or ent[0] != sig:
+            with open(os.path.join(ROOT, p), "rb") as f:
+                try:
+                    blob = bcsum.strtab(f.read())
+                except Exception:
+                    blob = b""
+            ent = cache[p] = (sig, blob)
+            dirty = True
+        parts.append(ent[1])
+    if dirty:
+        try:
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            tmp = f"{path}.{os.getpid()}_{threading.get_ident()}.tmp"
+            with open(tmp, "wb") as f:
+                pickle.dump(cache, f, protocol=pickle.HIGHEST_PROTOCOL)
+            os.replace(tmp, path)
+        except OSError:
+            pass
+    return b"\0".join(parts)
+
+
+class LinkReuse:
+    """Skip the thin link when the unit's new bitcode would get the same index as an earlier link.
+
+    The distributed index of a unit depends only on the combined summary. bcsum.signature() reads the
+    unit's per-module summary with value ids mapped to names; when it equals an earlier link's (same
+    other inputs, exports map and module path) except for instruction counts, the index is reused if no
+    function whose count changed can be an import candidate of another module: it is not reachable (calls
+    and refs inside the unit) from a function another unit names (its strtab) or from a local that link
+    promoted (name.llvm.N in its object). Instruction counts only steer importing; the back end does not
+    read them. The module hash in a reused index is the earlier bitcode's, which changes only the
+    .llvm.<hash> suffix of promoted names (check.py strips it). Checked against the full link.
+    Entries: build/quick_lr/<module path hash>/ (6 newest per module path)."""
+
+    def __init__(self, qout, inputs, out, extra=b""):
+        h = hashlib.sha1(extra + b"\0" + qout.encode())
+        for p in inputs:
+            if p == out:
+                continue
+            try:
+                st = os.stat(os.path.join(ROOT, p))
+                h.update(f"{p}\0{st.st_mtime_ns}\0{st.st_size}\n".encode())
+            except OSError:
+                h.update(f"{p}\0-\n".encode())
+        self.state = h.hexdigest()
+        self.inputs, self.out = inputs, out
+        self.dir = os.path.join(ROOT, LR_DIR, hashlib.sha1(qout.encode()).hexdigest()[:16])
+        self.sig = None
+        self.why = ""
+
+    def lookup(self, bc, index):
+        """Copy a reusable index to `index` and return True, else False (self.why says why)."""
+        import bcsum
+        try:
+            with open(os.path.join(ROOT, bc), "rb") as f:
+                self.sig = bcsum.signature(f.read())
+        except Exception as e:
+            self.sig, self.why = None, f"summary unreadable ({e})"
+            return False
+        if self.sig is None:
+            self.why = "no summary"
+            return False
+        sig0, inst, local = self.sig
+        if not os.path.isdir(self.dir):
+            self.why = "first link"
+            return False
+        ents = sorted((f for f in os.listdir(self.dir) if f.endswith(".pkl")), reverse=True)
+        others = None
+        self.why = "summary changed"
+        for e in ents:
+            try:
+                with open(os.path.join(self.dir, e), "rb") as f:
+                    ent = pickle.load(f)
+            except Exception:
+                continue
+            if ent["state"] != self.state:
+                self.why = "other inputs changed"
+                continue
+            if ent["sig0"] != sig0:
+                continue
+            changed = {n for n in set(inst) | set(ent["inst"]) if inst.get(n) != ent["inst"].get(n)}
+            if changed:
+                if others is None:
+                    others = _other_strtabs(self.inputs, self.out)
+                seeds = {n for n in ent["inst"] if (n in ent["promoted"]) or
+                         (not ent["local"].get(n) and n.encode() in others)}
+                reach, work = set(seeds), list(seeds)
+                while work:
+                    for m in ent["edges"].get(work.pop(), ()):
+                        if m not in reach:
+                            reach.add(m)
+                            work.append(m)
+                bad = changed & reach
+                if bad:
+                    self.why = f"instcount of an importable function changed ({sorted(bad)[0]})"
+                    continue
+            shutil.copyfile(os.path.join(self.dir, e[:-4] + ".idx"), os.path.join(ROOT, index))
+            self.why = f"index reused ({len(changed)} instcount change(s))"
+            return True
+        return False
+
+    def store(self, index, obj):
+        if self.sig is None:
+            return
+        sig0, inst, local = self.sig
+        with open(os.path.join(ROOT, obj), "rb") as f:
+            blob = f.read()
+        promoted = {n for n, l in local.items() if l and (n + ".llvm.").encode() in blob}
+        edges = {}
+        for r_ in sig0[1]:
+            if r_[0] in (1, 2, 19):
+                edges[r_[1]] = set(r_[6]) | {c if isinstance(c, str) else c[0] for c in r_[7]}
+            elif r_[0] == 3:
+                edges[r_[1]] = set(r_[4])
+        ent = {"state": self.state, "sig0": sig0, "inst": inst, "local": local, "promoted": promoted,
+               "edges": edges}
+        try:
+            os.makedirs(self.dir, exist_ok=True)
+            k = f"{time.time_ns():020d}_{os.getpid()}_{threading.get_ident() % 100000}"
+            shutil.copyfile(os.path.join(ROOT, index), os.path.join(self.dir, k + ".idx"))
+            tmp = os.path.join(self.dir, k + ".tmp")
+            with open(tmp, "wb") as f:
+                pickle.dump(ent, f, protocol=pickle.HIGHEST_PROTOCOL)
+            os.replace(tmp, os.path.join(self.dir, k + ".pkl"))
+            old = sorted(f for f in os.listdir(self.dir) if f.endswith(".pkl"))
+            for f in old[:-6]:
+                for ext in (".pkl", ".idx"):
+                    try:
+                        os.remove(os.path.join(self.dir, f[:-4] + ext))
+                    except OSError:
+                        pass
+        except OSError:
+            pass
+
+
+# ------------------------------------------------------------------ dedupe
+
+DD_DIR = "build/quick_dd"
+_dd_puts = [0]
+
+
+def dedupe_on():
+    """QUICK_DEDUPE=0 always runs the link and back end; =bytes keys on the exact bitcode bytes; default: the
+    line-insensitive key (Dedupe.key)."""
+    return os.environ.get("QUICK_DEDUPE", "1") != "0"
+
+
+OPT = os.path.join(COMPILERS, "llvm-13-build", "bin", "opt.exe")
+_LINECOL = re.compile(rb"\b(line|column|scopeLine): \d+")
+_ANONLOC = re.compile(rb"(\((?:lambda|unnamed \w+|anonymous \w+) at [^()\"]*?):\d+:\d+\)")
+
+
+def line_key(bc):
+    """sha1 of the module's IR text (opt -S) with every debug line/column number zeroed and comments dropped, or
+    None. Two variants that differ only in where their statements sit in the file (moved, split, blank lines)
+    get the same key; any other difference (instructions, dbg.value calls, variables, types) changes it. The
+    values of inline asm !srcloc nodes (source offsets for diagnostics) are dropped too."""
+    if not os.path.exists(OPT):
+        return None
+    r = subprocess.run([OPT, "-S", "-disable-verify", bc, "-o", "-"], capture_output=True)
+    if r.returncode or not r.stdout:
+        return None
+    text = b"\n".join(l for l in r.stdout.split(b"\n") if not l.startswith(b";"))
+    # inline asm !srcloc nodes hold clang SourceLocation encodings (file offsets, for diagnostics only)
+    src = set(re.findall(rb"!srcloc !(\d+)", text))
+    if src:
+        text = re.sub(rb"(?m)^!(\d+) = !\{[^}\n]*\}$", lambda m: b"!" + m.group(1) + b" = !{}" if m.group(1) in src
+                      else m.group(0), text)
+    text = _ANONLOC.sub(rb"\1)", text)   # debug names of lambdas / unnamed records: "(lambda at f.cpp:137:56)"
+    return hashlib.sha1(_LINECOL.sub(rb"\1: 0", text)).digest()
+
+
+class Dedupe:
+    """Skip the thin link and the back end when the unit's new bitcode equals an earlier variant's.
+
+    Key: the bitcode's line-insensitive IR (line_key; QUICK_DEDUPE=bytes: its exact bytes), the other link
+    inputs (path, mtime, size), the link arguments and the back end command; the scratch directory (QDIR, slot) is
+    masked, so slots, runs and tools share entries. With the same bytes the object is the same by construction
+    (deterministic link and back end; also byte-identical across scratch dirs). The line-insensitive
+    key also equates bitcode that differs only in debug line/column numbers: checked on the 30 valset control units
+    (every function of the object the same with all lines shifted); -g itself must
+    stay (QUICK_G0). In an irsearch run 68% of the compiled variants had the same IR as an earlier one.
+    Entries: build/quick_dd/<key>.o (+ .txt for a caller's extra output, e.g. irsearch's printed IR), newest 400."""
+
+    def __init__(self, qdir, inputs, out, extra=b""):
+        def others():
+            g = hashlib.sha1()
+            for p in inputs:
+                if p == out:
+                    continue
+                st = _mt(os.path.join(ROOT, p))
+                g.update(f"{p}\0{st}\n".encode())
+            return g.digest()
+        h = hashlib.sha1(b"dd2\0" + extra.replace(qdir.encode(), b"<Q>"))
+        h.update(_memo("ddin:" + out, (_build_sig(), len(inputs)), others))   # stats ~1100 inputs: once per build
+        self.state = h.digest()
+        self.dir = os.path.join(ROOT, DD_DIR)
+
+    def key(self, bc, tag=""):
+        path = os.path.join(ROOT, bc)
+        lk = line_key(path) if os.environ.get("QUICK_DEDUPE", "1") != "bytes" else None
+        if lk is None:
+            with open(path, "rb") as f:
+                lk = b"bytes\0" + f.read()
+        return hashlib.sha1(self.state + tag.encode() + b"\0" + lk).hexdigest()
+
+    def get(self, key, obj):
+        """Copy the cached object to `obj`; returns the extra text ('' if none) or None on a miss."""
+        p = os.path.join(self.dir, key)
+        try:
+            shutil.copyfile(p + ".o", os.path.join(ROOT, obj))
+        except OSError:
+            return None
+        try:
+            with open(p + ".txt", encoding="utf-8") as f:
+                return f.read()
+        except OSError:
+            return ""
+
+    def put(self, key, obj, text=None):
+        p = os.path.join(self.dir, key)
+        tmp = f"{p}.{os.getpid()}_{threading.get_ident()}.tmp"
+        try:
+            os.makedirs(self.dir, exist_ok=True)
+            if text is not None:
+                with open(tmp, "w", encoding="utf-8") as f:
+                    f.write(text)
+                os.replace(tmp, p + ".txt")
+            shutil.copyfile(os.path.join(ROOT, obj), tmp)
+            os.replace(tmp, p + ".o")      # the object last: get() keys on it
+        except OSError:
+            return
+        _dd_puts[0] += 1
+        if _dd_puts[0] % 50 == 1:
+            try:
+                old = sorted((e.stat().st_mtime, e.name) for e in os.scandir(self.dir) if e.name.endswith(".o"))
+                for _, f in old[:-400]:
+                    for ext in (".o", ".txt"):
+                        try:
+                            os.remove(os.path.join(self.dir, f[:-2] + ext))
+                        except OSError:
+                            pass
+            except OSError:
+                pass
+
+
+# ------------------------------------------------------------------ in-process use
+# A long-lived caller (mutate.py, answer2src.py) runs main() in its own process through run_inproc(): no
+# interpreter start and imports (~1-2 s a variant), and the tables below are read once (memoised on the files'
+# mtime and size) instead of per variant.
+
+_MEMO = {}
+_MEMO_LOCK = threading.Lock()
+
+
+def _mt(p):
+    try:
+        st = os.stat(p)
+        return st.st_mtime_ns, st.st_size
+    except OSError:
+        return None
+
+
+def _memo(name, sig, make):
+    with _MEMO_LOCK:
+        ent = _MEMO.get(name)
+    if ent is not None and ent[0] == sig:
+        return ent[1]
+    val = make()
+    with _MEMO_LOCK:
+        _MEMO[name] = (sig, val)
+    return val
+
+
+def _build_sig():
+    """Changes whenever ninja builds anything in this tree (objects, bitcode)."""
+    return _mt(os.path.join(ROOT, ".ninja_log")), _mt(check.OBJ_LIST)
+
+
+def _stale_units():
+    r = subprocess.run([ninja_exe(), "-n", "-d", "explain"], cwd=ROOT, capture_output=True, text=True)
+    return sorted({m.group(1) for m in re.finditer(r"^\[\d+/\d+\] CC (\S+)", r.stdout, re.M)})
+
+
+def _funcs_cached(rel):
+    """to_funcs of a built object (read-only), memoised on its mtime and size."""
+    return _memo("funcs:" + rel, _mt(os.path.join(ROOT, rel)), lambda: to_funcs(parse_cached(rel), rel))
+
+
+class _ThreadOut:
+    """sys.stdout stand-in: a thread with a buffer registered writes there, every other thread to the real stream."""
+
+    def __init__(self, real):
+        self.real, self.local = real, threading.local()
+
+    def write(self, s):
+        buf = getattr(self.local, "buf", None)
+        return buf.append(s) if buf is not None else self.real.write(s)
+
+    def flush(self):
+        if getattr(self.local, "buf", None) is None:
+            self.real.flush()
+
+    def __getattr__(self, k):
+        return getattr(self.real, k)
+
+
+_OUT_LOCK = threading.Lock()
+
+
+def run_inproc(args, qdir=None):
+    """quick.py's output for `args` (its command line without the program), run in this process; thread-safe
+    when every concurrent call has its own `qdir` (scratch dir, like QUICK_QDIR). Same text as the command,
+    including the error line of a failed step. Environment knobs (QUICK_PRE, QUICK_FLAGS, ...) are read from
+    os.environ as the command would."""
+    with _OUT_LOCK:
+        if not isinstance(sys.stdout, _ThreadOut):
+            sys.stdout = _ThreadOut(sys.stdout)
+    out = sys.stdout
+    out.local.buf = buf = []
+    try:
+        main(list(args), qdir)
+    except SystemExit as e:
+        if e.code not in (None, 0) and not isinstance(e.code, int):
+            buf.append(f"{e.code}\n")
+    except Exception as e:   # a crash must not take the caller down: report it like the command would
+        import traceback
+        buf.append(traceback.format_exc() + f"quick.py crashed: {type(e).__name__}: {e}\n")
+    finally:
+        out.local.buf = None
+    return "".join(buf)
+
+
+def main(argv=None, qdir=None):
+    """The command line; argv/qdir for in-process use (run_inproc)."""
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("function", help="mangled name or 0xaddress (a row of data/functions.csv)")
     ap.add_argument("--src", help="compile this file in place of the unit's source (a variant)")
     ap.add_argument("--unit", help="the unit's source path (src/...cpp), when it cannot be found")
     ap.add_argument("--no-diff", action="store_true", help="only print the result lines")
-    a = ap.parse_args()
+    a = ap.parse_args(argv)
     t0 = time.time()
     os.chdir(ROOT)
+    qd = qdir or QDIR
 
-    header, rows = check.read_csv()
+    header, rows = _memo("csv", _mt(check.CSV_PATH), check.read_csv)
     key = a.function
     cand = [r for r in rows if r[3] == key or r[0].lower() == key.lower()]
     if not cand:
@@ -169,7 +734,7 @@ def main():
     if not name:
         sys.exit(f"{key}: the row has no name")
 
-    gv, builds = read_ninja()
+    gv, builds = _memo("ninja", _mt(os.path.join(ROOT, "build.ninja")), read_ninja)
     src_of = {}       # unit source -> build output
     for out, (rule, ins, v) in builds.items():
         if rule == "cc" and ins:
@@ -183,10 +748,10 @@ def main():
         unit = a.unit.replace("\\", "/")
     elif a.src and a.src.replace("\\", "/") in src_of:
         unit = a.src.replace("\\", "/")
-    hits = objects_defining(name)
+    hits = _memo("defs:" + name, _build_sig(), lambda: objects_defining(name))
     old_defs = {}
     for h in hits:
-        for fn in to_funcs(parse_cached(h), h).get(name, []):
+        for fn in _funcs_cached(h).get(name, []):
             old_defs.setdefault(h, fn)
 
     def obj_unit(obj):
@@ -217,8 +782,7 @@ def main():
     is_lto = out in inputs
 
     # ---- other units out of date?
-    r = subprocess.run([ninja_exe(), "-n", "-d", "explain"], cwd=ROOT, capture_output=True, text=True)
-    stale = sorted({m.group(1) for m in re.finditer(r"^\[\d+/\d+\] CC (\S+)", r.stdout, re.M)} - {unit})
+    stale = sorted(set(_memo("stale", (_build_sig(), int(time.time() // 60)), _stale_units)) - {unit})
     if stale:
         print(f"warning: {len(stale)} other unit(s) changed since the last full build and are taken as built "
               f"(e.g. {', '.join(stale[:3])}); run a full build for exact results")
@@ -230,65 +794,80 @@ def main():
     # Experiments: $QUICK_PRE goes before the unit's flags (e.g. -isystem DIR to override a libc++
     # header), $QUICK_FLAGS after them (e.g. -std=gnu++14).
     flags = os.environ.get("QUICK_PRE", "").split() + flags + os.environ.get("QUICK_FLAGS", "").split()
-    qout = f"{QDIR}/{out}"
+    qout = f"{qd}/{out}"
     os.makedirs(os.path.dirname(qout), exist_ok=True)
-    if a.src and a.src.replace("\\", "/") != unit:
-        # The variant is compiled under the unit's own path (relative to a mirror root), so its
-        # module keeps the same source name; include paths are made absolute, and the unit's
-        # directory is searched first for quoted includes.
-        mirror = os.path.join(ROOT, QDIR, "mirror")
-        dst = os.path.join(mirror, unit)
-        os.makedirs(os.path.dirname(dst), exist_ok=True)
-        shutil.copyfile(a.src, dst)
-        fixed, it = [], iter(flags)
-        for fl in it:
-            if fl in ("-I", "-isystem", "-iquote"):
-                p = next(it)
-                fixed += [fl, p if os.path.isabs(p) else os.path.join(ROOT, p)]
-            elif fl.startswith("-I") and not os.path.isabs(fl[2:]):
-                fixed.append("-I" + os.path.join(ROOT, fl[2:]))
-            else:
-                fixed.append(fl)
-        cmd = cc + fixed + ["-iquote", os.path.join(ROOT, os.path.dirname(unit)), "-c", unit,
-                            "-o", os.path.join(ROOT, qout)]
-        run(cmd, cwd=mirror, what="compile")
-    else:
-        run(cc + flags + ["-c", unit, "-o", qout], what="compile")
+    # The source is compiled under the unit's own path (relative to a mirror root), so its module keeps
+    # the same source name; include paths are made absolute, and the unit's directory is searched first
+    # for quoted includes. With the precompiled prefix (compile_bc) the #include block is parsed once.
+    with open(a.src or os.path.join(ROOT, unit), "rb") as f:
+        data = f.read()
+    rc, err, used_pch = compile_bc(cc, abs_flags(flags, unit), unit, data, os.path.join(ROOT, qout),
+                                   os.path.join(ROOT, qd, "mirror"))
+    if os.environ.get("QUICK_LOG"):
+        with open(os.environ["QUICK_LOG"], "a", encoding="utf-8") as lf:
+            lf.write("#### compile\n" + err)
+    if rc:
+        err = "\n".join(l for l in err.splitlines() if l.strip() and "warning" not in l and "generated." not in l)
+        sys.exit(f"compile failed:\n{err}")
     t_cc = time.time() - t
 
     # ---- 2+3. thin link and back end
     t = time.time()
+    lr = None
     if is_lto:
-        exports = f"{QDIR}/exports.map"
-        lto.exports(exports)
-        stubs_s, stubs_o = f"{QDIR}/stubs.s", f"{QDIR}/stubs.o"
-        lto.stubs(stubs_s)
+        exports = f"{qd}/exports.map"
+        _memo("exports:" + exports, (_mt(check.CSV_PATH), _mt(exports)), lambda: lto.exports(exports))
+        stubs_s, stubs_o = f"{qd}/stubs.s", f"{qd}/stubs.o"
+        _memo("stubs:" + stubs_s, (_mt(check.CSV_PATH), _mt(stubs_s)), lambda: lto.stubs(stubs_s))
         if not os.path.exists(stubs_o) or os.path.getmtime(stubs_o) < os.path.getmtime(stubs_s):
             run(cc + ["--target=aarch64-linux-gnu", "-c", stubs_s, "-o", stubs_o], what="stubs")
         idx = inputs.index(out)
         link_in = [qout if p == out else stubs_o if p == "build/lto/stubs.o" else p for p in inputs]
-        with open(f"{QDIR}/link.rsp", "w", newline="\n") as f:
+        with open(f"{qd}/link.rsp", "w", newline="\n") as f:
             f.write("\n".join(link_in) + "\n")
         index = qout + ".thinlto.bc"
         if os.path.exists(index):
             os.remove(index)
         ld = (cc[:-1] + ["ld.lld"]) if cc[-1] == "clang" else [os.path.join(os.path.dirname(cc[0]), "ld.lld")]
-        run(ld + ["-m", "aarch64linux", "-pie", "--export-dynamic", "--unresolved-symbols=ignore-all", "--lto-O2",
-                  "--thinlto-index-only", f"--thinlto-prefix-replace=build/bc/;{QDIR}/idx/",
-                  "--version-script", exports, "-o", f"{QDIR}/index.elf", f"@{QDIR}/link.rsp"], what="thin link")
-        if not os.path.exists(index):
-            sys.exit(f"thin link wrote no index for {qout}")
-        t_link = time.time() - t
-        t = time.time()
+        ld_args = ["-m", "aarch64linux", "-pie", "--export-dynamic", "--unresolved-symbols=ignore-all", "--lto-O2",
+                   "--thinlto-index-only", f"--thinlto-prefix-replace=build/bc/;{qd}/idx/",
+                   "--version-script", exports, "-o", f"{qd}/index.elf", f"@{qd}/link.rsp"]
         # The module must be named by the same relative path as in the index: under another name
         # the back end finds no summary for it and silently drops every external definition.
         obj = qout + ".lto.o"
-        run(cc + ["--target=aarch64-linux-musl", "-mcpu=cortex-a57", "-fPIC", "-O2", "-ffunction-sections",
-                  "-fdata-sections", "-x", "ir", qout, f"-fthinlto-index={index}", "-c", "-o", obj]
-            + os.environ.get("QUICK_BEFLAGS", "").split(), what="back end")
+        be = cc + ["--target=aarch64-linux-musl", "-mcpu=cortex-a57", "-fPIC", "-O2", "-ffunction-sections",
+                   "-fdata-sections", "-x", "ir", qout, f"-fthinlto-index={index}", "-c", "-o", obj] \
+            + os.environ.get("QUICK_BEFLAGS", "").split()
+        with open(exports, "rb") as f:
+            extra = f.read()
+        with open(stubs_o, "rb") as f:
+            extra += f.read()
+        dd = dkey = None
+        deduped = False
+        if dedupe_on() and not os.environ.get("QUICK_LOG"):
+            dd = Dedupe(qd, inputs, out, extra + "\0".join(ld + ld_args + be + link_in).encode())
+            dkey = dd.key(qout)
+            deduped = dd.get(dkey, obj) is not None
+        reused = False
+        if not deduped:
+            if linkreuse_on():
+                lr = LinkReuse(qout, inputs, out, extra + "\0".join(ld + ld_args).encode())
+                reused = lr.lookup(qout, index)
+            if not reused:
+                run(ld + ld_args, what="thin link")
+            if not os.path.exists(index):
+                sys.exit(f"thin link wrote no index for {qout}")
+        t_link = time.time() - t
+        t = time.time()
+        if not deduped:
+            run(be, what="back end")
+            if lr is not None and not reused:
+                lr.store(index, obj)
+            if dd is not None:
+                dd.put(dkey, obj)
         old_path = f"{LTO_OUT}{idx + 1}.lto.o"
     else:
-        t_link = 0
+        t_link, reused, deduped = 0, False, False
         t = time.time()
         obj = qout
         old_path = out
@@ -296,11 +875,11 @@ def main():
 
     # ---- 4. compare
     new = to_funcs(parse_cached(obj), obj)
-    old = to_funcs(parse_cached(old_path), old_path) if os.path.exists(old_path) else {}
+    old = _funcs_cached(old_path) if os.path.exists(old_path) else {}
     if not new or (old and len(new) < len(old) // 2):
         sys.exit(f"the new object defines {len(new)} functions against {len(old)} in the last build: "
                  "the back end probably did not find the module's summary")
-    orig = check.Original()
+    orig = _memo("orig", _mt(check.MAIN_ELF), check.Original)
     name_to_addr = {}
     for r_ in rows:
         if r_[3]:
@@ -354,8 +933,9 @@ def main():
                   + (f": {', '.join(changed[:4])}{' ...' if len(changed) > 4 else ''}" if len(changed) <= 8 else ""))
     if not a.no_diff:
         check.show_diff(orig, addr, fn)
-    print(f"quick: {time.time() - t0:.1f} s (compile {t_cc:.1f}, thin link {t_link:.1f}, back end {t_be:.1f}); "
-          f"unit {unit}; object {obj}")
+    print(f"quick: {time.time() - t0:.1f} s (compile {t_cc:.1f}{' pch' if used_pch else ''}, thin link {t_link:.1f}{' reused' if is_lto and reused else ''}, back end {t_be:.1f}{' deduped' if deduped else ''}); "
+          f"unit {unit}; object {obj}" + ("; link: deduped (same bitcode as an earlier variant)" if deduped else
+                 f"; link: {lr.why}" if is_lto and lr is not None else ""))
 
 
 if __name__ == "__main__":

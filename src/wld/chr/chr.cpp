@@ -1053,7 +1053,7 @@ __attribute__((noinline)) void Chr::setModelFadeToDefault() {
 
 // Slot 5 for the characters that move by themselves; the others only follow what they ride.
 // 0x7100418bac
-void Chr::updatePosition() {
+void Chr::updatePosition(collision::object::ObjRoot*) {
     if (m_FollowsHit) {
         if (!isVisible()) {
             m_ForceDir = false;
@@ -1582,33 +1582,39 @@ __attribute__((noinline)) void Chr::updateChildren() {
                 show();
             }
             m_ModelLoads.m_Model.get()->m_Visible = true;
-        } else if (isVisible()) {
-            hide();
+        } else {
+            if (isVisible()) {
+                hide();
+            }
+            m_ModelLoads.m_Model.get()->m_Visible = false;
         }
-    }
-    if (m_Visible && m_HouseOut) {
-        m_ModelLoads.m_Model.get()->m_Visible = !m_DistanceHidden;
+    } else if (m_Visible && m_HouseOut && !m_DistanceHidden) {
+        m_ModelLoads.m_Model.get()->m_Visible = true;
+    } else {
+        m_ModelLoads.m_Model.get()->m_Visible = false;
     }
     if (m_FollowHidden) {
         m_ModelLoads.m_Model.get()->m_Visible = false;
     }
-    if (!m_HitMapDisabled) {
-        if (m_BlendFrame < m_BlendDuration) {
-            m_BlendFrame += m_Owner->m_Clock->m_Frames;
-            gfx::ModelAnimSet* animSet = m_ModelLoads.m_Model.get()->getObj()->m_AnimSet;
-            if (animSet->m_Anims[m_BlendCh] != nullptr) {
-                f32 t = std::fmin(std::fmax(m_BlendFrame / m_BlendDuration, 0.0f), 1.0f);
-                animSet->m_Alphas[m_BlendCh] = 1.0f - t;
+    if (m_HitMapDisabled) {
+        return;
+    }
+    if (m_BlendFrame < m_BlendDuration) {
+        m_BlendFrame += m_Owner->m_Clock->m_Frames;
+        s32 ch = m_BlendCh;
+        gfx::ModelAnimSet* animSet = m_ModelLoads.m_Model.get()->getObj()->m_AnimSet;
+        if (animSet->m_Anims[ch] != nullptr) {
+            f32 t = std::fmin(std::fmax(m_BlendFrame / m_BlendDuration, 0.0f), 1.0f);
+            animSet->m_Alphas[ch] = 1.0f - t;
+        }
+        if (m_BlendDuration <= m_BlendFrame) {
+            s32 blendCh = m_BlendCh;
+            if (!m_ModelLoads.m_AnimeNames[blendCh].empty()) {
+                m_ModelLoads.m_AnimeNames[blendCh] = "";
+                m_ModelLoads.m_Model.get()->destroyAnime(blendCh);
             }
-            if (m_BlendFrame >= m_BlendDuration) {
-                s32 blendCh = m_BlendCh;
-                if (!m_ModelLoads.m_AnimeNames[blendCh].empty()) {
-                    m_ModelLoads.m_AnimeNames[blendCh] = "";
-                    m_ModelLoads.m_Model.get()->destroyAnime(blendCh);
-                }
-                m_BlendFrame = 0.0f;
-                m_BlendDuration = 0.0f;
-            }
+            m_BlendFrame = 0.0f;
+            m_BlendDuration = 0.0f;
         }
     }
     if (!m_Ridden) {

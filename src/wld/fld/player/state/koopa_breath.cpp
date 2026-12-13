@@ -86,11 +86,13 @@ bool IsInWater(Player* player, f32 scale) {
     return !col::FindHitShape("BB_Water", pos, 0.0f).empty();
 }
 
-// The same check at the height MoveWork sets.
+// The same check at the height MoveWork sets. The position is copied before the scale is read, so
+// the scale ranks after the height and the multiply keeps the height first (reset).
 bool IsInWater(Player* player) {
     PlayerStyle* style = player->m_Style.get();
     f32 height = style->m_HitSize.get_y() * 2.0f + style->m_HitOffsetY;
-    math::Vec3 pos = player->m_Position + math::Vec3(0.0f, height * g_MoveWork.koopaWaterCheckScale, 0.0f);
+    math::Vec3 position = player->m_Position;
+    math::Vec3 pos = position + math::Vec3(0.0f, height * g_MoveWork.koopaWaterCheckScale, 0.0f);
     return !col::FindHitShape("BB_Water", pos, 0.0f).empty();
 }
 
@@ -330,10 +332,10 @@ void KoopaBreath::reset(Player* player) {
     m_Se = snd::Handle();
     const char* anime;
     if (!(player->m_StatusFlags & chr::STATUS_GROUND) && player->m_Koopa2D &&
-        IsInWater(player, g_MoveWork.koopaWaterCheckScale)) {
+        IsInWater(player)) {
         anime = "水中下降";
     } else if (!(player->m_StatusFlags & chr::STATUS_GROUND) && player->m_Koopa2D &&
-               IsInWater(player, g_MoveWork.koopaWaterCheckScale)) {
+               IsInWater(player)) {
         anime = "ジャンプ下り";
     } else {
         anime = "静止";

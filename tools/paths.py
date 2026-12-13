@@ -6,13 +6,37 @@ import subprocess
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
+_MAIN = []
+
+
 def _main_checkout():
+    """The main checkout (the directory holding the common .git), from .git / gitdir / commondir without
+    running git (3 git calls took ~2 s per tool start under load)."""
+    if _MAIN:
+        return _MAIN[0]
+    res = None
     try:
-        common = subprocess.run(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"],
-                                cwd=ROOT, capture_output=True, text=True, check=True).stdout.strip()
-        return os.path.dirname(common)
-    except (OSError, subprocess.CalledProcessError):
-        return ROOT
+        g = os.path.join(ROOT, ".git")
+        if os.path.isdir(g):
+            res = ROOT
+        else:
+            with open(g) as f:
+                gitdir = f.read().strip().split("gitdir:", 1)[1].strip()
+            gitdir = os.path.normpath(os.path.join(ROOT, gitdir))
+            with open(os.path.join(gitdir, "commondir")) as f:
+                common = os.path.normpath(os.path.join(gitdir, f.read().strip()))
+            res = os.path.dirname(common)
+    except (OSError, IndexError):
+        res = None
+    if res is None or not os.path.isdir(res):
+        try:
+            common = subprocess.run(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"],
+                                    cwd=ROOT, capture_output=True, text=True, check=True).stdout.strip()
+            res = os.path.dirname(common)
+        except (OSError, subprocess.CalledProcessError):
+            res = ROOT
+    _MAIN.append(res.replace("\\", "/"))
+    return res
 
 
 def shared(*parts):

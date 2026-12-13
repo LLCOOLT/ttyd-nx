@@ -4493,13 +4493,10 @@ static void GetTakeoffPosition(s32 id, s32 t_unit, s32 t_parts, f32& x, f32& y, 
 // The model kind of a paper character (chr::Chr::m_ModelKind).
 static const s32 MODEL_KIND_PAPER = 1;
 
-// Shows every paper object of the part's model in silhouette (the white back value at full).
-static inline void SetPartsKage(UNITPARTS* p) {
-    Model* model = p->m_Model.get();
-    if (model == nullptr || model->m_ModelLoads.m_ModelKind != MODEL_KIND_PAPER) {
-        return;
-    }
-    wld::base::Model* base = model->m_ModelLoads.m_Model.get();
+// Shows every paper object of the model in silhouette (the white back value at full).
+// FAKE: a separate helper taking the looked-up model: with the
+// loop written after get() in one function, clang drops the lookup's null tests; main keeps them.
+static void SetModelKage(wld::base::Model* base) {
     u32 current = base->m_CurrentObj;
     for (s32 i = 0; i < static_cast<s32>(base->m_Objs.size()); i++) {
         base->m_CurrentObj = i;
@@ -4508,8 +4505,8 @@ static inline void SetPartsKage(UNITPARTS* p) {
         }
         // A PeraChara by the node's type.
         wld::base::ModelUnit* unit = base->m_Objs[base->m_CurrentObj];
-        gfx::models::DefaultObj* obj = unit->obj;
         const std::type_info* type = reinterpret_cast<const std::type_info*>(unit->m_TypeInfo);
+        gfx::models::DefaultObj* obj = unit->obj;
         gfx::models::PeraChara* pera =
             *type == typeid(gfx::models::PeraChara) ? static_cast<gfx::models::PeraChara*>(obj) : nullptr;
         if (pera != nullptr && !pera->m_KeepsYFlipBits) {
@@ -4521,6 +4518,15 @@ static inline void SetPartsKage(UNITPARTS* p) {
         }
     }
     base->m_CurrentObj = current;
+}
+
+// Shows the part's paper objects in silhouette.
+static inline void SetPartsKage(UNITPARTS* p) {
+    Model* model = p->m_Model.get();
+    if (model == nullptr || model->m_ModelLoads.m_ModelKind != MODEL_KIND_PAPER) {
+        return;
+    }
+    SetModelKage(model->m_ModelLoads.m_Model.get());
 }
 
 // 0x71007460d0

@@ -2931,9 +2931,11 @@ __attribute__((noinline)) s32 BattleCheckCounter(CounterWork* work, unit::BTLUNI
             work->m_Freeze = true;
         }
     } else {
-        s32 turn;
-        s32 strength;
+        // turn/strength are this block's own: their lifetime ends join the two misses after
+        // getStatus in one block, where the counter is read again (main's `ldr w8` of the word).
         if ((counter & 0xc00) && !(resist & 1)) {
+            s32 turn;
+            s32 strength;
             attacker->getStatus(6, &turn, &strength);
             if (turn == 0 && attacker->m_BadgeBiribiri == 0) {
                 work->m_Type = 0x32;
@@ -2948,8 +2950,18 @@ __attribute__((noinline)) s32 BattleCheckCounter(CounterWork* work, unit::BTLUNI
                 goto done;
             }
         }
+        s32 turn;
+        s32 strength;
         if ((counter & 0x1000) && !(resist & 0x80)) {
-            bool poisonHit = (weapon->m_Element <= 4 && ((1u << weapon->m_Element) & 0x1a) != 0);
+            // The poison elements as a switch (a bit test of 0x1a is 4 bytes smaller).
+            bool poisonHit = false;
+            switch (weapon->m_Element) {
+            case 1:
+            case 3:
+            case 4:
+                poisonHit = true;
+                break;
+            }
             if (!poisonHit && (weapon->m_SpecialFlags & 0x400)) {
                 attacker->getStatus(8, &turn, &strength);
                 poisonHit = turn != 0;
@@ -3028,12 +3040,36 @@ __attribute__((noinline)) s32 BattleCheckCounter(CounterWork* work, unit::BTLUNI
     }
 
 done:
-    static const s32 s_CounterTable[14] = {-1, -1, -1, -1, -1, -2, -3, -4, -5, -6, -7, -8, -9, -10};
-    u32 idx = static_cast<u32>(work->m_Type - 0x2d);
-    if (idx <= 13) {
-        return s_CounterTable[idx];
+    // The counter's number for the scripts, by type (main's lookup table at 0x7100d27fa0; 0x32
+    // and 0x39 give 0). A switch: its table is indexed with sxtw, as in main.
+    switch (work->m_Type) {
+    case 0x2d:
+        return 8;
+    case 0x2e:
+        return 7;
+    case 0x2f:
+        return 9;
+    case 0x30:
+        return 10;
+    case 0x31:
+        return 11;
+    case 0x33:
+        return 12;
+    case 0x34:
+        return 13;
+    case 0x35:
+        return 15;
+    case 0x36:
+        return 14;
+    case 0x37:
+        return 16;
+    case 0x38:
+        return 17;
+    case 0x3a:
+        return 18;
+    default:
+        return 0;
     }
-    return 0;
 }
 
 // The damage `attacker`'s `weapon` does to part `part` of `target`: the weapon's damage

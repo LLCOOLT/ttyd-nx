@@ -2888,44 +2888,46 @@ __attribute__((noinline)) BTLUNIT* BattleWork::changeParty() {
                     prev = cur;
                 }
             }
-            party->getStatus(10, &value, &turns);
-            if (value != 0) {
-                party->m_Big = true;
-            }
-            party->getStatus(11, &value, &turns);
-            if (value != 0) {
-                party->m_Small = true;
-            }
-            // The new partner acts in the old one's place.
-            for (s32 i = 0; i < UNIT_MAX; i++) {
-                if (m_UnitOrder[i] != -1) {
-                    if (m_UnitOrder[i] == oldId) {
-                        m_UnitOrder[i] = party->m_Id;
-                    } else if (m_UnitOrder[i] == party->m_Id) {
-                        m_UnitOrder[i] = oldId;
-                    }
+        }
+        // Only the first part tests party: main dereferences it unguarded below, so the null path never
+        // reaches the string's destructor and the load of its long flag is partially redundant.
+        party->getStatus(10, &value, &turns);
+        if (value != 0) {
+            party->m_Big = true;
+        }
+        party->getStatus(11, &value, &turns);
+        if (value != 0) {
+            party->m_Small = true;
+        }
+        // The new partner acts in the old one's place.
+        for (s32 i = 0; i < UNIT_MAX; i++) {
+            if (m_UnitOrder[i] != -1) {
+                if (m_UnitOrder[i] == oldId) {
+                    m_UnitOrder[i] = party->m_Id;
+                } else if (m_UnitOrder[i] == party->m_Id) {
+                    m_UnitOrder[i] = oldId;
                 }
             }
-            math::Vec3 home = old->m_HomePosition;
-            f32 posY = party->m_HomePosition.get_y();
-            f32 homeZ = home.get_z();
-            party->equipItems(5, nullptr, true);
-            f32 floorY = (g_BattleWork->m_StageData->m_Depth >= homeZ)
-                             ? 0.0f
-                             : g_BattleWork->m_StageData->m_AudienceAreaHeight;
-            party->m_HomePosition = math::Vec3(home.get_x(), posY + floorY, home.get_z());
-            if (g_BattleWork->m_AttackUnitId == oldId) {
-                g_BattleWork->m_AttackUnitId = party->m_Id;
-            }
-            party->m_MultiItemState = old->m_MultiItemState;
-            party->m_MoveCount = old->m_MoveCount;
-            party->m_ThisTurnMaxMoveCount = old->m_ThisTurnMaxMoveCount;
-            party->m_SlowWaitTurn = old->m_SlowWaitTurn;
-            old->setParamToPouch();
-            old->m_UnitFlags |= unit::UNITFLAG_NoPartyCharactor;
-            party->m_MoveColorLvTarget = old->m_MoveColorLvTarget;
-            party->m_MoveColorLv = old->m_MoveColorLv;
         }
+        math::Vec3 home = old->m_HomePosition;
+        f32 posY = party->m_HomePosition.get_y();
+        f32 homeZ = home.get_z();
+        party->equipItems(5, nullptr, true);
+        f32 floorY = (g_BattleWork->m_StageData->m_Depth >= homeZ)
+                         ? 0.0f
+                         : g_BattleWork->m_StageData->m_AudienceAreaHeight;
+        party->m_HomePosition = math::Vec3(home.get_x(), posY + floorY, home.get_z());
+        if (g_BattleWork->m_AttackUnitId == oldId) {
+            g_BattleWork->m_AttackUnitId = party->m_Id;
+        }
+        party->m_MultiItemState = old->m_MultiItemState;
+        party->m_MoveCount = old->m_MoveCount;
+        party->m_ThisTurnMaxMoveCount = old->m_ThisTurnMaxMoveCount;
+        party->m_SlowWaitTurn = old->m_SlowWaitTurn;
+        old->setParamToPouch();
+        old->m_UnitFlags |= unit::UNITFLAG_NoPartyCharactor;
+        party->m_MoveColorLvTarget = old->m_MoveColorLvTarget;
+        party->m_MoveColorLv = old->m_MoveColorLv;
     }
     return party;
 }

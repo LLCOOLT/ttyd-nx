@@ -6,9 +6,22 @@
 namespace nn {
 namespace os {
 
+struct ThreadType;
+
+// The SDK's typed layout; code that only takes its address sees no difference, but a pointer
+// computed into it (a thunk's this - 24 landing on _nestCount) keeps an i32 type, as in main.
 struct MutexType {
-    unsigned char storage[0x20];
-} __attribute__((aligned(8)));
+    unsigned char _state;
+    bool _isRecursive;
+    int _lockLevel;
+    int _nestCount;
+    ThreadType* _ownerThread;
+    union {
+        int _mutexImage[1];
+        unsigned int _mutex;
+    };
+};
+static_assert(sizeof(MutexType) == 0x20, "MutexType size");
 
 void InitializeMutex(MutexType* mutex, bool recursive, int lockLevel);
 void FinalizeMutex(MutexType* mutex);

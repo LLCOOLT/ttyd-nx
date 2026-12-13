@@ -83,11 +83,11 @@ void EffectSignal::Update() {
 
 namespace {
 
-// Destroys the effect of `element` through `factory`, fading it out first unless `kill`.
-inline void DestroyEffect(IEffectSignal* factory, EffectSignal::Element& element, bool kill) {
+// Destroys the effect of `element` through `factory`, fading it out first when `fade` (main: slot 0x18 in every UpdateChannels destroy).
+inline void DestroyEffect(IEffectSignal* factory, EffectSignal::Element& element, bool fade) {
     if (element.m_Effect != nullptr) {
-        if (kill) {
-            element.m_Effect->kill();
+        if (fade) {
+            element.m_Effect->fade();
         }
         factory->destroy(element.m_Effect);
     }
@@ -100,35 +100,36 @@ inline void DestroyEffect(IEffectSignal* factory, EffectSignal::Element& element
 // 0x710002a5b0
 void EffectSignal::UpdateChannels() {
     bool isDisp = m_Target->isEnd();
-    if (m_ChannelNum < 1) {
-        return;
-    }
-    if (!isDisp) {
-        // The target is gone: forget the effects that ended.
-        for (s32 i = 0; i < m_ChannelNum; i++) {
-            Channel& channel = m_Channels[i];
-            if (channel.m_Data == nullptr) {
-                continue;
-            }
-            for (s32 j = 0; j < channel.m_ElementNum; j++) {
-                Element& element = channel.m_Elements[j];
-                if (element.m_Entry != nullptr) {
-                    DestroyEffect(m_Factory, element, true);
-                }
-            }
-        }
-        return;
-    }
     for (s32 i = 0; i < m_ChannelNum; i++) {
         Channel& channel = m_Channels[i];
         if (channel.m_Data == nullptr) {
             continue;
         }
+        if (!isDisp) {
+            // The target is gone: forget the effects that ended.
+            for (s32 j = 0; j < channel.m_ElementNum; j++) {
+                Element& element = channel.m_Elements[j];
+                if (element.m_Entry != nullptr) {
+                    if (element.m_Effect != nullptr) {
+                        element.m_Effect->fade();
+                        m_Factory->destroy(element.m_Effect);
+                    }
+                    element.m_Entry = nullptr;
+                    element.m_Effect = nullptr;
+                }
+            }
+            continue;
+        }
         // Forget the effects that ended by themselves.
         for (s32 j = 0; j < channel.m_ElementNum; j++) {
             Element& element = channel.m_Elements[j];
-            if (element.m_Entry != nullptr && element.m_Effect != nullptr && !element.m_Effect->isAlive()) {
-                m_Factory->destroy(element.m_Effect);
+            if (element.m_Entry != nullptr) {
+                if (element.m_Effect != nullptr) {
+                    if (element.m_Effect->isAlive()) {
+                        continue;
+                    }
+                    m_Factory->destroy(element.m_Effect);
+                }
                 element.m_Entry = nullptr;
                 element.m_Effect = nullptr;
             }
@@ -139,23 +140,20 @@ void EffectSignal::UpdateChannels() {
         if (!m_Target->isEffect()) {
             f32 current = m_Target->getAnimeFrame(i);
             f32 end = m_Target->getModelAnimeEndFrame(i);
-            frame = current <= end ? current : end;
-            if (last >= end - 2.0f) {
-                last = -1.0f;
-            }
+            frame = current > end ? end : current;
             if (last > frame) {
-                last = frame;
-            }
-            channel.m_Frame = frame;
-            if (frame < last && channel.m_IsLooped) {
-                last = -1.0f;
+                if (last >= end - 2.0f) {
+                    last = -1.0f;
+                } else {
+                    last = frame;
+                }
             }
         } else {
             frame = last + g_Target->GetFrameCount();
-            channel.m_Frame = frame;
-            if (frame < last && channel.m_IsLooped) {
-                last = -1.0f;
-            }
+        }
+        channel.m_Frame = frame;
+        if (last > frame) {
+            last = channel.m_IsLooped ? -1.0f : frame;
         }
         if (m_IsTriggerDisabled) {
             continue;
@@ -168,26 +166,34 @@ void EffectSignal::UpdateChannels() {
                 Element& element = channel.m_Elements[j];
                 if (element.m_Entry != nullptr && element.m_Entry->endFrame != 0 && from < element.m_Entry->endFrame &&
                     element.m_Entry->endFrame <= to) {
-                    DestroyEffect(m_Factory, element, true);
+                    if (element.m_Effect != nullptr) {
+                        element.m_Effect->fade();
+                        m_Factory->destroy(element.m_Effect);
+                    }
+                    element.m_Entry = nullptr;
+                    element.m_Effect = nullptr;
                     element.m_IsStarted = false;
                 }
             }
             // Start the effects whose frame was passed.
-            for (s32 j = 0; j < channel.m_Data->entryNum; j++) {
-                const data::EffectSignalEntry& entry = channel.m_Data->entries[j];
+            const data::EffectSignalEntry* entries = channel.m_Data->entries;
+            s32 entryNum = channel.m_Data->entryNum;
+            for (s32 j = 0; j < entryNum; j++) {
+                const data::EffectSignalEntry& entry = entries[j];
                 if (entry.kind != data::EffectSignalEntry::KIND_EFFECT) {
                     continue;
                 }
                 Element& element = channel.m_Elements[j];
-                bool due = from < entry.frame && entry.frame <= to;
+                bool restart = false;
                 if (!element.m_IsStarted && entry.frame == 0) {
-                    due = due || channel.m_IsRestarted;
+                    restart = channel.m_IsRestarted;
                 }
+                bool due = (from < entry.frame && entry.frame <= to) || restart;
                 if (!m_IgnoresConsole) {
-                    if (entry.console == data::EffectSignalEntry::CONSOLE_HANDHELD) {
-                        due = due && g_Proxy->GetOutputMode() != data::EffectSignalEntry::CONSOLE_DOCKED;
-                    } else if (entry.console == data::EffectSignalEntry::CONSOLE_DOCKED) {
-                        due = due && g_Proxy->GetOutputMode() != data::EffectSignalEntry::CONSOLE_HANDHELD;
+                    if (entry.console == data::EffectSignalEntry::CONSOLE_DOCKED) {
+                        due = g_Proxy->GetOutputMode() != data::EffectSignalEntry::CONSOLE_HANDHELD && due;
+                    } else if (entry.console == data::EffectSignalEntry::CONSOLE_HANDHELD) {
+                        due = g_Proxy->GetOutputMode() != data::EffectSignalEntry::CONSOLE_DOCKED && due;
                     }
                 }
                 if (!due) {
@@ -195,19 +201,20 @@ void EffectSignal::UpdateChannels() {
                 }
                 if (entry.isDebug) {
                     char buf[0x40];
-                    Sprintf(buf, sizeof(buf), "%s%s", channel.m_Label, m_Target->getName());
-                    std::strcpy(m_DebugName, buf);
+                    Sprintf(buf, sizeof(buf), "%s%s", entry.name, m_Suffix);
                     m_DebugState = 1;
+                    std::strcpy(m_DebugName, buf);
                     continue;
                 }
-                if (entry.isDisabled) {
-                    if (element.m_IsStarted) {
+                bool started = element.m_IsStarted;
+                if (entry.keepsPlaying) {
+                    if (started) {
                         continue;
                     }
                     element.m_Entry = &entry;
                 } else {
                     element.m_Entry = &entry;
-                    if (element.m_IsStarted && !entry.keepsPlaying && element.m_Effect != nullptr) {
+                    if (started && !entry.isLooped && element.m_Effect != nullptr) {
                         element.m_Effect->fade();
                         m_Factory->destroy(element.m_Effect);
                         element.m_Effect = nullptr;
@@ -222,13 +229,25 @@ void EffectSignal::UpdateChannels() {
         for (s32 j = 0; j < channel.m_ElementNum; j++) {
             Element& element = channel.m_Elements[j];
             const data::EffectSignalEntry* entry = element.m_Entry;
-            if (entry == nullptr || element.m_Effect == nullptr || entry->isDisabled || entry->isDebug ||
-                entry->atBone || entry->isAbsolute) {
+            if (entry == nullptr) {
+                continue;
+            }
+            EffectTarget* effect = element.m_Effect;
+            if (effect == nullptr || entry->isDisabled || entry->isDebug || entry->atBone || entry->isAbsolute) {
                 continue;
             }
             fnd::Vec3 pos = m_Target->getPosition();
-            element.m_Effect->setPosition(pos.x + entry->offset[0], pos.y + entry->offset[1],
-                                          pos.z + entry->offset[2]);
+            f32 x, y, z;
+            if (entry->offset[0] != 0.0f || entry->offset[1] != 0.0f || entry->offset[2] != 0.0f) {
+                x = pos.x + entry->offset[0];
+                y = pos.y + entry->offset[1];
+                z = pos.z + entry->offset[2];
+            } else {
+                x = pos.x;
+                y = pos.y;
+                z = pos.z;
+            }
+            effect->setPosition(x, y, z);
         }
     }
 }
@@ -296,11 +315,13 @@ void EffectSignal::StopAnime(EffectSignal* signal, s32 index, bool kill) {
     if (index >= signal->m_ChannelNum) {
         return;
     }
+    Channel& channel = signal->m_Channels[index];
+    // The elements are read through a reference taken before the check (main forms its address apart from the count's).
+    Element*& channelElements = channel.m_Elements;
     // Only while a channel plays.
     if (signal->m_ActiveChannels != 0) {
-        Channel& channel = signal->m_Channels[index];
         for (s32 i = 0; i < channel.m_ElementNum; i++) {
-            Element& element = channel.m_Elements[i];
+            Element& element = channelElements[i];
             EffectTarget* effect = element.m_Effect;
             if (effect == nullptr) {
                 continue;

@@ -190,6 +190,16 @@ void UIDamage::damageHP(f32 x, f32 y, f32 z, s32 num, bool isPlayer) {
     BurstDamageEffects("Eff_CMN_GEN_Star_Hit", pos, num, isPlayer);
 }
 
+// A position with its depth replaced: x and y copied lane by lane into a zero vector.
+// (set_z would insert into the old vector instead.)
+static inline void SetDepth(math::Vec3& position, f32 depth) {
+    math::Vec3 moved;
+    moved.SetX(position.get_x());
+    moved.SetY(position.get_y());
+    moved.SetZ(depth);
+    position._v = moved._v;
+}
+
 // 0x710083da34
 UIDamage::Number* UIDamage::getFreeNumber() {
     s32 shown = 0;
@@ -211,10 +221,10 @@ UIDamage::Number* UIDamage::getFreeNumber() {
                     continue;
                 }
                 if (number.m_Damage != nullptr) {
-                    number.m_Damage->m_Position.set_z(m_Depth);
+                    SetDepth(number.m_Damage->m_Position, m_Depth);
                 }
                 if (number.m_Recovery != nullptr) {
-                    number.m_Recovery->m_Position.set_z(m_Depth);
+                    SetDepth(number.m_Recovery->m_Position, m_Depth);
                 }
                 m_Depth += 1.0f;
             }

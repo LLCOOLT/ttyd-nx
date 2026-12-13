@@ -25,6 +25,10 @@ public:
     // A handle to `object` (through its private msg::HandlePtr base; T makes Handle a friend).
     // FAKE: the lookup runs in util::Handle<T>'s constructor (setLink, inlined at link time); see docs/FAKES.md.
     explicit Handle(T* object) : util::Handle<T>(static_cast<msg::HandlePtr*>(object), typename util::Handle<T>::PtrTag()) {}
+    // Names `object` in a handle already constructed (empty).
+    // FAKE: the same lookup as Handle(T*), after the whole handle is built (setLink inlined at link
+    // time); see docs/FAKES.md.
+    void link(T* object) { this->setLink(static_cast<msg::HandlePtr*>(object)); }
 
     // The script's MessageHandle::opAssign (0x7100610fcc, member-wise; defaulted in
     // src/script/msg.cpp, which instantiates it).

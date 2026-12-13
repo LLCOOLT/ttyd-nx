@@ -259,17 +259,32 @@ static void ForceHitMapFoot(ChrHandle handle) {
     as::Context::current()->done();
 }
 
+static bool IsTouchingContact(wld::chr::HitShape::Contact* contact, s32 place, Chr* target) {
+    if (contact->place != place || contact->state == wld::chr::HitShape::Contact::STATE_END ||
+        contact->other == nullptr) {
+        return false;
+    }
+    wld::chr::HitShape::Part::Shape* other = contact->other->shape;
+    return other != nullptr && other->owner == target;
+}
+
 // Whether a part of `shape` touches a part of `target` at hit place `place` this frame.
 static bool IsTouching(wld::chr::HitShape* shape, s32 place, Chr* target) {
-    return std::find_if(shape->contacts.begin(), shape->contacts.end(),
-                        [place, target](wld::chr::HitShape::Contact* contact) {
-                            if (contact->place != place || contact->state == wld::chr::HitShape::Contact::STATE_END ||
-                                contact->other == nullptr) {
-                                return false;
-                            }
-                            wld::chr::HitShape::Part::Shape* other = contact->other->shape;
-                            return other != nullptr && other->owner == target;
-                        }) != shape->contacts.end();
+    auto it = shape->contacts.begin();
+    auto end = shape->contacts.end();
+    if (it == end) {
+        // FAKE: self-assignment (docs/FAKES.md): main compares two merged values at the end, with the begin
+        // standing in for the end on the empty path.
+        end = it;
+    } else {
+        do {
+            if (IsTouchingContact(*it, place, target)) {
+                break;
+            }
+            ++it;
+        } while (it != end);
+    }
+    return it != end;
 }
 
 // Hit places 0x1a to 0x1f are where the player touches the character; 0x1a to 0x1d are tested

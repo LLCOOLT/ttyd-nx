@@ -342,10 +342,10 @@ static void EnableGetPlayerAction(ChrHandle handle) {
     as::Context::current()->done();
     Chr* chr = handle.operator->();
     chr->m_GetPlayerAction = true;
+    chr->m_PlayerActionCounts[1] = 0;
+    chr->m_PlayerActionCounts[0] = 0;
     chr->m_PlayerActionCounts[2] = 0;
     chr->m_PlayerActionCounts[8] = 0;
-    chr->m_PlayerActionCounts[0] = 0;
-    chr->m_PlayerActionCounts[1] = 0;
     chr->m_PlayerActionCounts[6] = 0;
     chr->m_PlayerActionCounts[7] = 0;
 }
@@ -355,12 +355,12 @@ static void DisableGetPlayerAction(ChrHandle handle) {
     as::Context::current()->done();
     Chr* chr = handle.operator->();
     chr->m_GetPlayerAction = false;
-    chr->m_PlayerActionCounts[2] = 0;
-    chr->m_PlayerActionCounts[8] = 0;
     chr->m_PlayerActionCounts[0] = 0;
     chr->m_PlayerActionCounts[1] = 0;
-    chr->m_PlayerActionCounts[6] = 0;
     chr->m_PlayerActionCounts[7] = 0;
+    chr->m_PlayerActionCounts[2] = 0;
+    chr->m_PlayerActionCounts[6] = 0;
+    chr->m_PlayerActionCounts[8] = 0;
 }
 
 static s32 GetPlayerDirCount(ChrHandle handle) {

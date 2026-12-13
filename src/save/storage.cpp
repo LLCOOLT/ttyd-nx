@@ -14,7 +14,7 @@ namespace save {
 
 const char* g_MountName = "save";
 
-// 0x710093b764
+// 0x710093c154
 void Storage::open(const char* path, int mode) {
     mount();
     if (mode & nn::fs::OpenMode_Write) {

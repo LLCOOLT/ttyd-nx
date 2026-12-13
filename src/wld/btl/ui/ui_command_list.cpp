@@ -162,11 +162,11 @@ const UIType* UICommandList::getType() {
 
 // 0x71007d0584
 void UICommandList::entry() {
+    m_State = 0;
     for (s32 i = 0; i < COMMAND_LIST_BUTTON_MAX; i++) {
         m_Buttons[i].m_NameSet = false;
         m_Buttons[i].m_PointSet = false;
     }
-    m_State = 0;
     m_Layout = new UILayer(m_Manager);
     addChild(m_Layout);
     m_Layout->load("Command_Layout", "ui/battle", "Command_Layout");
@@ -182,11 +182,11 @@ void UICommandList::entry() {
         button.m_Position = math::Vec3(0.0f, 0.0f, 0.0f);
         button.m_Scale = math::Vec3(1.0f, 1.0f, 1.0f);
         button.m_Name = "";
-        button.m_NameSet = false;
-        button.m_PointSet = false;
         for (s32 j = 0; j < COMMAND_LIST_TEXT_MAX; j++) {
             button.m_Texts[j][0] = 0;
         }
+        button.m_NameSet = false;
+        button.m_PointSet = false;
         button.m_Enable = false;
         button.m_Cost = 0;
         button.m_Count = 0;

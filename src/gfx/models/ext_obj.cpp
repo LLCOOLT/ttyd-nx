@@ -788,7 +788,9 @@ __attribute__((noinline)) void ExtObj::bindInstanceTextures(CommandBuffer& buffe
                                                             const InstanceSet* set) const {
     const nn::g3d::ResShape* resShape = m_G3dModel.GetShape(shapeIndex)->GetResource();
     u16 matIndex = resShape->GetMaterialIndex();
-    const ModelMaterial* mat = m_Materials[matIndex];
+    // The element itself, by reference: main reads the material out of it again on each pass.
+    const std::unique_ptr<ModelMaterial>& mat =
+        m_Materials.std::vector<std::unique_ptr<ModelMaterial>>::operator[](matIndex);
     const Shader* shader = mat->m_Shaders[0].get();
     s32 samplerCount = shader->m_ShadingModel->GetSamplerCount();
     const nn::g3d::ResShaderProgram* program = shader->m_Program;
@@ -805,7 +807,8 @@ __attribute__((noinline)) void ExtObj::bindInstanceTextures(CommandBuffer& buffe
             const ExtraSampler* entry = found->second.get();
             samplerSlot.ToData()->value = static_cast<u64>(entry->m_Slots[entry->m_LevelSlots[entry->m_DefaultIndex]]);
         }
-        util::SetTextureAndSampler(&buffer.current(), textureSlot, samplerSlot, program, i);
+        // The texture goes in as a fresh copy (main's slot below the sampler's, stored at the call).
+        util::SetTextureAndSampler(&buffer.current(), nn::gfx::DescriptorSlot(textureSlot), samplerSlot, program, i);
     }
 }
 

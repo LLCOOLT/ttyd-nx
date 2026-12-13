@@ -209,21 +209,21 @@ Obj::Obj()
 // 0x710056d294
 void Obj::reset() {
     m_Flags = 0;
-    m_Script.reset();
-    m_Running.reset();
-    m_Count = 1;
     m_Name[0] = 0;
     m_Locate[0] = 0;
     m_Func[0] = 0;
+    m_Script.reset();
+    m_Running.reset();
+    m_Count = 1;
     m_Player.reset();
     m_CaseType = -1;
     m_TypeMask = 0;
     m_Check = nullptr;
-    m_Chr = chr::ChrHandle();
     m_Callback = nullptr;
+    m_Chr = chr::ChrHandle();
     m_Param.reset();
-    m_HasPos = false;
     m_Pos = math::Vec3Static::Zero();
+    m_HasPos = false;
     m_PrevPos = math::Vec3Static::Zero();
     m_Text = "";
     m_Done = false;

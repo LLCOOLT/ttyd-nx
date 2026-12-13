@@ -335,14 +335,6 @@ static void setLightConeAngle(gfx::SpotLight handle, f32 innerConeAngle, f32 out
 
 // The first light of `group` called `name`, or null (inlined into each native below). The natives
 // below pass no lambda: the first closure of this unit in main is EnableDistFog's ($_0).
-static inline gfx::LightInfo* FindNamedLight(const gfx::LightGroup& group, const as::string& name) {
-    for (const std::shared_ptr<gfx::LightInfo>& light : group.m_Lights) {
-        if (strlen(light->m_Name) == name.size() && memcmp(name.data(), light->m_Name, name.size()) == 0) {
-            return light.get();
-        }
-    }
-    return nullptr;
-}
 
 // 0x71005ddc60
 static void SetLightCastShadow(const as::string& name, bool flag) {
@@ -350,8 +342,12 @@ static void SetLightCastShadow(const as::string& name, bool flag) {
         if (!group->m_IsEnabled) {
             continue;
         }
-        if (gfx::LightInfo* light = FindNamedLight(*group, name)) {
-            light->m_CastShadow = flag;
+        for (size_t i = 0; i < group->getLightCount(); i++) {
+            gfx::LightInfo* light = group->m_Lights[i].get();
+            if (light->isNamed(name)) {
+                light->m_CastShadow = flag;
+                break;
+            }
         }
     }
     as::Context::current()->done();
@@ -363,8 +359,12 @@ static void SetLightCastShadowToDefault(const as::string& name) {
         if (!group->m_IsEnabled) {
             continue;
         }
-        if (gfx::LightInfo* light = FindNamedLight(*group, name)) {
-            light->m_CastShadow = light->m_DefaultCastShadow;
+        for (size_t i = 0; i < group->getLightCount(); i++) {
+            gfx::LightInfo* light = group->m_Lights[i].get();
+            if (light->isNamed(name)) {
+                light->m_CastShadow = light->m_DefaultCastShadow;
+                break;
+            }
         }
     }
     as::Context::current()->done();
@@ -376,8 +376,12 @@ static void SetLightIntensitySubMul(const as::string& name, f32 intensity) {
         if (!group->m_IsEnabled) {
             continue;
         }
-        if (gfx::LightInfo* light = FindNamedLight(*group, name)) {
-            light->m_IntensitySubMul = intensity;
+        for (size_t i = 0; i < group->getLightCount(); i++) {
+            gfx::LightInfo* light = group->m_Lights[i].get();
+            if (light->isNamed(name)) {
+                light->m_IntensitySubMul = intensity;
+                break;
+            }
         }
     }
     as::Context::current()->done();

@@ -525,12 +525,11 @@ static s32 TimingGetSuccessFrame() {
     return frames;
 }
 
-// WeaponAC parameter 1 of TimingA's window (main reads the level-0 table at 0x7100ecf340
-// directly).
+// WeaponAC parameter 1 of TimingA's window (the level-0 table, read directly).
 // 0x7100779c30
 static s32 TimingGetDispFrameOffset() {
     ACWork* ac = g_BattleWork->m_AC;
-    TimingAEntry* table = g_TimingATables[0];
+    TimingAEntry* table = g_TimingATableData[0];
     s32 offset;
     if (!(ac->m_TimingFlags & ac::AC_TIMING_FLAG_TIMING_VARIABLE)) {
         offset = table->params[0];
@@ -547,7 +546,7 @@ static s32 TimingGetDispFrameOffset() {
 // 0x7100779d40
 static s32 TimingGetStampFrame() {
     ACWork* ac = g_BattleWork->m_AC;
-    TimingAEntry* table = g_TimingATables[0];
+    TimingAEntry* table = g_TimingATableData[0];
     s32 frame;
     if (!(ac->m_TimingFlags & ac::AC_TIMING_FLAG_TIMING_VARIABLE)) {
         frame = table->params[1];

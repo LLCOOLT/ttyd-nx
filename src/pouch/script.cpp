@@ -50,6 +50,10 @@ inline s32 GetCurrentEventNo() {
 
 }  // namespace
 
+// The warning print, compiled out in the release build.
+// FAKE: the message is passed by value, so the string is still built and its size store kept (docs/FAKES.md).
+static void PrintWarning(std::string) {}
+
 // 0x71006591c4
 // Moves the story progress to the event called `name`. The progress never goes back: an earlier
 // event only builds a warning (whose print is compiled out).
@@ -73,7 +77,7 @@ static void SetGswEvent(const char* name) {
     if (currentNo > no) {
         char message[0x80];
         sprintf(message, "#警告...進行フラグは戻せません！(%s->%s)", g_PouchData->gswEvent, name);
-        std::string warning(message);
+        PrintWarning(message);
         return;
     }
     strcpy(g_PouchData->gswEvent, name);

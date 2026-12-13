@@ -1214,6 +1214,9 @@ void OpenNotification(const as::string& baseMsg, const as::string& itemMsg, cons
             explain->m_Ending = false;
             explain->m_Shown = true;
         }
+        // FAKE: an empty barrier at the end of the explanation block; without it the register
+        // allocator swaps the explanation/item pointer and `quick` (x21/x22) (docs/FAKES.md).
+        FAKE_BARRIER();
     }
     ui::hud::Manager* hud = ui::g_Manager;
     ui::hud::NotificationItem* item = new ui::hud::NotificationItem(hud, scene);

@@ -10,3 +10,11 @@ gfx/scene_obj
 # fs::CacheFile's destructor: main's D2 is the manager unit's copy (the vtable through the GOT), its
 # D0 the vtable's unit's (src/fs/cache_file.cpp).
 fs/manager
+
+# libc++'s std::basic_regex<char> destructor: main's prevailing copy is in a module linked before the
+# field collision manager (Manager::findAttribute reaches it through the GOT). FAKE unit.
+wld/fld/col/regex_owner
+# std::__shared_ptr_emplace<gfx::Shader>: main defines it after ShaderLibrary::load (0x710024d06c) and
+# every shader user (Fxaa, FinalObj, AuroraCoatingComponent, ...) reaches its vtable through the GOT.
+# FAKE emitter MakeShader in the unit.
+gfx/shader_library

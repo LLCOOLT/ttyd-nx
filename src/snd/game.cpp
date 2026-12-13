@@ -709,6 +709,8 @@ void Game::SetupEvent(const char* name) {
 }
 
 // 0x710008847c
+// Each list's test is written out with a Stop per arm: main keeps a fade temporary per call
+// (six frame slots), where the shared ForEachVoice lambda lets the slots be merged.
 void Game::DoneSkip(f32 fade) {
     if (m_SkipStart == 0) {
         return;
@@ -720,12 +722,32 @@ void Game::DoneSkip(f32 fade) {
     if (m_SkipResume == 0) {
         m_SkipResume = now + 1;
     }
-    ForEachVoice([this, now, fade](Voice* voice) {
-        u64 count = voice->m_PlayCount;
-        if ((m_SkipStart < count && count <= m_SkipPause) || (m_SkipResume <= count && count <= now)) {
-            voice->Stop(Fade(fade), true);
+    for (Slot* slot = Manager::s_Instance->m_Slots.Front(); slot != nullptr; slot = slot->m_Node.next) {
+        for (Voice* voice = slot->m_Voices.Front(); voice != nullptr; voice = voice->m_SlotNode.next) {
+            u64 count = voice->m_PlayCount;
+            if (count > m_SkipStart && count <= m_SkipPause) {
+                voice->Stop(Fade(fade), true);
+            } else if (count >= m_SkipResume && count <= now) {
+                voice->Stop(Fade(fade), true);
+            }
         }
-    });
+        for (SeqVoice* voice = slot->m_SeqVoices.Front(); voice != nullptr; voice = voice->m_SlotSubNode.next) {
+            u64 count = voice->m_PlayCount;
+            if (count > m_SkipStart && count <= m_SkipPause) {
+                voice->Stop(Fade(fade), true);
+            } else if (count >= m_SkipResume && count <= now) {
+                voice->Stop(Fade(fade), true);
+            }
+        }
+        for (VibVoice* voice = slot->m_VibVoices.Front(); voice != nullptr; voice = voice->m_SlotSubNode.next) {
+            u64 count = voice->m_PlayCount;
+            if (count > m_SkipStart && count <= m_SkipPause) {
+                voice->Stop(Fade(fade), true);
+            } else if (count >= m_SkipResume && count <= now) {
+                voice->Stop(Fade(fade), true);
+            }
+        }
+    }
     m_SkipPause = 0;
     m_SkipResume = 0;
     m_SkipStart = 0;

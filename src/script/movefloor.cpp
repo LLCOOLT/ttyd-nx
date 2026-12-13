@@ -450,23 +450,28 @@ static void Initialize(as::Variable& work) {
 // Moves the floor by the time since Main2 and gives its place, with the barrel's bob.
 static math::Vec3 Main(as::Variable& work) {
     Work* w = static_cast<Work*>(work.getPointer());
-    as::Context* context = as::Context::current();
+    as::Context* context = as::Context::running();
     context->m_InheritData += g_PouchData->frameTicks;
     nn::os::Tick ticks = {static_cast<s64>(context->m_InheritData - w->startTick)};
-    f32 dt = (f32)(s32)(nn::os::ConvertToTimeSpan(ticks).m_NanoSeconds / 1000) / 1000.0f;
+    s32 us = nn::os::ConvertToTimeSpan(ticks).m_NanoSeconds / 1000;
     f32 prevElapsed = w->elapsed;
-    f32 elapsed = prevElapsed + dt;
+    f32 elapsed = prevElapsed + (f32)us / 1000.0f;
     w->elapsed = elapsed;
-    f32 duration = w->speed * (f32)w->moveMsec[w->stage];
-    if ((s32)elapsed >= (s32)duration) {
+    // main truncates the elapsed time before it loads the move's length.
+    s32 elapsedMsec = (s32)elapsed;
+    f32 duration = (f32)w->moveMsec[w->stage] * w->speed;
+    if (elapsedMsec >= (s32)duration) {
         w->elapsed = duration;
         elapsed = duration;
     }
+    f32 delta = (elapsed - prevElapsed) * 1000.0f;
+    f32 move = w->velocity * delta;
+    f32 value = w->value + move / 1000.0f;
     w->prevPos[0] = w->pos[0];
     w->prevPos[1] = w->pos[1];
     w->prevPos[2] = w->pos[2];
     w->prevBob = w->bob;
-    w->value = w->value + (w->velocity * (elapsed - prevElapsed) * 1000.0f) / 1000.0f;
+    w->value = value;
     w->bob = BarrelBob(w);
     w->pos[w->stage] = w->value;
     f32 x = w->pos[0];

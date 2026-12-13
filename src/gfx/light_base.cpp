@@ -223,4 +223,12 @@ void LightGroup::removeLightAnim(models::DefaultObj* model) {
     file->m_Manager->release(file);
 }
 
+size_t LightGroup::getLightCount() const {
+    return m_Lights.size();
+}
+
+bool LightInfo::isNamed(const as::basic_string& name) const {
+    return name == m_Name;
+}
+
 }  // namespace gfx

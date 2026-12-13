@@ -19,6 +19,14 @@ public:
     // The script's opEquals: the same effect object, whatever the ids.
     bool operator==(const Handle& h) const { return m_Effect == h.m_Effect; }
 
+    // FAKE: the same 0x14-byte copy as `*this = h`, written as a 16-byte and a 4-byte piece: a single
+    // copy right after the call that returned `h` comes out tail first; main copies it from the
+    // start (see docs/FAKES.md).
+    void assignInPieces(const Handle& h) {
+        __builtin_memcpy(this, &h, 0x10);
+        __builtin_memcpy(reinterpret_cast<u8*>(this) + 0x10, reinterpret_cast<const u8*>(&h) + 0x10, 4);
+    }
+
     Effect* m_Effect;
     s32 m_Id;
     // Copied by the script's opAssign (0x14 bytes); the rest of the 0x18 is tail padding.

@@ -417,7 +417,19 @@ void SceneObj::_setup(u32 flags) {
 bool SceneObj::destroy() {
     while (!m_UpdateObjs.empty()) {
         UpdateObj* obj = m_UpdateObjs.back();
-        m_UpdateObjs.erase(std::remove(m_UpdateObjs.begin(), m_UpdateObjs.end(), obj), m_UpdateObjs.end());
+        // FAKE: main inlines the erase as a helper of its own (likely a lambda called in place);
+        // a local functor gives the same boundary without taking a `$_N` from the unit's later
+        // lambdas (FAKES.md). Written inline, the erase is scheduled differently (100 lines).
+        struct EraseObj {
+            SceneObj* self;
+            UpdateObj*& obj;
+            void operator()() const {
+                SceneObj* scene = self;
+                scene->m_UpdateObjs.erase(std::remove(scene->m_UpdateObjs.begin(), scene->m_UpdateObjs.end(), obj),
+                                          scene->m_UpdateObjs.end());
+            }
+        };
+        EraseObj{this, obj}();
         delete obj;
     }
     while (!m_Models.empty()) {

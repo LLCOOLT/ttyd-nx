@@ -578,16 +578,17 @@ public:
     // The pass without and with the sepia filter (picked by m_SepiaAlpha != 0).
     std::shared_ptr<Shader> m_Shaders[2];  // 0x618
     UniformBuffer m_Uniform;               // 0x638: the pass's constants
-    f32 m_TexelScaleX;                     // 0x6d8: times the texel width of the screen
-    f32 m_TexelScaleY;                     // 0x6dc
+    // Main sets these by member initialisers: the scale is stored before the sampler's constructor.
+    f32 m_TexelScaleX = 1.0f;              // 0x6d8: times the texel width of the screen
+    f32 m_TexelScaleY = 1.0f;              // 0x6dc
     nn::gfx::DescriptorSlot m_SamplerSlot;  // 0x6e0
     nn::gfx::Sampler m_Sampler;            // 0x6e8
     u8 pad_760[0x761 - 0x760];
-    bool m_UsesBt709Luma;                  // 0x761: else the BT.601 weights
+    bool m_UsesBt709Luma = false;          // 0x761: else the BT.601 weights
     u8 pad_762[0x770 - 0x762];
-    nn::util::Float3 m_SepiaColor;         // 0x770
-    u8 pad_77c[0x780 - 0x77c];
-    f32 m_SepiaAlpha;  // 0x780
+    // A vector (w 0): the constructor stores all 16 bytes from one constant.
+    nn::util::Vector3fType m_SepiaColor = {{1.3f, 1.0f, 0.65f, 0.0f}};  // 0x770
+    f32 m_SepiaAlpha = 0.0f;  // 0x780
 };
 }  // namespace filters
 

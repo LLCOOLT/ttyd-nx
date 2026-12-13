@@ -1,6 +1,7 @@
 // wld::btl::unit::BTLUNIT: the battle unit entry (0x710071690c, 13.0 KB) and the members
 // decompiled so far.
 
+#include "wld/fld/find_function.h"
 #include "wld/btl/unit/btlunit.h"
 #include "wld/system.h"
 
@@ -1269,7 +1270,10 @@ static inline BTLUNIT* GetFpPayer(BTLUNIT* unit) {
             return mario;
         }
     }
-    return nullptr;
+    // FAKE: FAKE_VALUE (docs/FAKES.md): hides the null so the dereference after the search keeps its null path.
+    BTLUNIT* none = nullptr;
+    FAKE_VALUE(none);
+    return none;
 }
 
 // 0x710071bef0
@@ -2370,12 +2374,14 @@ __attribute__((noinline)) void BTLUNIT::getHitPos(UNITPARTS* parts, math::Vec3* 
 }
 
 // 0x7100724280
+// The manager is read first and the script's resource is not checked (main calls getAs directly).
 bool HasEventFunction(res::ResHandle& script, const char* func) {
-    as::ScriptHandle module = GetScriptOf(script);
+    as::Manager* manager = as::g_Manager;
+    as::ScriptHandle module = script.getAs<res::ResScript>()->getScript();
     char buf[0x100];
     sprintf(buf, "void %s(void)", func);
     std::string decl(buf);
-    return as::g_Manager->findFunction(module.get(), decl.c_str(), nullptr, false) != nullptr;
+    return manager->findFunction(module, decl.c_str()) != nullptr;
 }
 
 // 0x7100724470
@@ -2675,13 +2681,18 @@ s32 BTLUNIT::getWeaponCost(data::WEAPON* weapon) {
     return result;
 }
 
-// Adds `fp` to an action record's FP spent and counts the move, each up to 100.
-static inline void RecordFpMove(u32& spent, u32& moves, s32 fp) {
-    u32 total = spent + static_cast<u8>(fp);
-    spent = total > 99 ? 100 : total;
-    if (moves < 100) {
-        moves++;
+// Sets the FP of the unit that pays FP for `unit` (Mario for a partner), as a 16-bit value.
+static inline void SetFpPayerFp(BTLUNIT* unit, s16 fp) {
+    GetFpPayer(unit)->m_Fp = fp;
+}
+
+// Adds `add` to the pouch's star power (in hundredths), kept between 0 and the maximum.
+static inline void AddPouchAp(s32 add) {
+    s16 ap = pouch::g_PouchData->ap + add;
+    if (ap < 0) {
+        ap = 0;
     }
+    pouch::g_PouchData->ap = std::min(ap, pouch::g_PouchData->maxAp);
 }
 
 // 0x710071c278
@@ -2690,21 +2701,25 @@ void BTLUNIT::payWeaponCost(data::WEAPON* weapon) {
     s32 cost = getWeaponCost(weapon);
     BattleWork* battle = g_BattleWork;
     if (!(battle->m_BattleFlags & BATTLEFLAG_BADGE_SWITCH)) {
-        GetFpPayer(this)->m_Fp = static_cast<s16>(fp - cost);
+        SetFpPayerFp(this, fp - cost);
     }
-    if (m_KindId == KIND_ID_PARTY) {
-        RecordFpMove(battle->m_PartyFpSpent, battle->m_PartyFpMoves, cost);
-    } else if (m_KindId == KIND_ID_MARIO) {
-        RecordFpMove(battle->m_MarioFpSpent, battle->m_MarioFpMoves, cost);
+    // The action record: FP spent and moves that cost FP, each up to 100.
+    u32* moves = nullptr;
+    if (m_KindId == KIND_ID_MARIO) {
+        u32 total = battle->m_MarioFpSpent + static_cast<u8>(cost);
+        battle->m_MarioFpSpent = total > 99 ? 100 : total;
+        moves = &battle->m_MarioFpMoves;
+    } else if (m_KindId == KIND_ID_PARTY) {
+        u32 total = battle->m_PartyFpSpent + static_cast<u8>(cost);
+        battle->m_PartyFpSpent = total > 99 ? 100 : total;
+        moves = &battle->m_PartyFpMoves;
+    }
+    if (moves != nullptr && *moves < 100) {
+        (*moves)++;
     }
     if (!(battle->m_BattleFlags & BATTLEFLAG_BADGE_SWITCH)) {
-        // The star power, in hundredths in the pouch.
-        pouch::PouchData* pouch = pouch::g_PouchData;
-        s16 ap = pouch->ap - weapon->m_SpCost * 100;
-        if (ap < 0) {
-            ap = 0;
-        }
-        pouch->ap = ap > pouch->maxAp ? pouch->maxAp : ap;
+        // The star power cost, in hundredths in the pouch.
+        AddPouchAp(-weapon->m_SpCost * 100);
     }
 }
 
@@ -2828,10 +2843,12 @@ as::ContextHandle BTLUNIT::runDamageEvent(s32 code, const UnitWork& func) {
 
 // 0x710071f890
 as::ContextHandle BTLUNIT::startDamageEvent(s32 code) {
-    as::ContextHandle result;
+    as::ContextHandle handle;
     if (m_DamageEvent.m_Func.getInt() != 0) {
-        result = runDamageEvent(code, m_DamageEvent.m_Func);
+        handle = runDamageEvent(code, UnitWork(m_DamageEvent.m_Func));
     }
+    as::ContextHandle result;
+    result = handle;
     return result;
 }
 

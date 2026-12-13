@@ -117,12 +117,17 @@ void AirDown::enter(Player* player) {
     math::Vec3 pos = player->m_Position;
     g_MoveWork.fallStartPos = pos;
 
-    if (!player->isAnime("下から叩く") && !player->isAnime("紙解除") && !(statusFlags & chr::STATUS_AIRBORNE)) {
-        if (player->isYoshiRide() &&
-            pouch::g_PouchData->isSlowGo()) {
-            player->changeAnime("乗せてふんばりノロノロ", 0.0f, 0, false, false);
-        } else if (!player->m_FixAnime) {
-            player->changeAnime("ジャンプ下り", 0.0f, 0, false, false);
+    if (!player->isAnime("下から叩く") && !player->isAnime("紙解除")) {
+        // FAKE: keeps SimplifyCFG from folding the airborne test into the second isAnime's result,
+        // so jump threading sends both of its false paths straight to the test (FAKES.md).
+        FAKE_BARRIER_VOLATILE();
+        if (!(statusFlags & chr::STATUS_AIRBORNE)) {
+            if (player->isYoshiRide() &&
+                pouch::g_PouchData->isSlowGo()) {
+                player->changeAnime("乗せてふんばりノロノロ", 0.0f, 0, false, false);
+            } else if (!player->m_FixAnime) {
+                player->changeAnime("ジャンプ下り", 0.0f, 0, false, false);
+            }
         }
     }
 
@@ -131,8 +136,8 @@ void AirDown::enter(Player* player) {
     }
 
     player->m_StatusFlags = (player->m_StatusFlags & ~chr::STATUS_AIR_MASK) | chr::STATUS_FALL;
+    player->m_HitObj->m_Rising = false;
     chr::HitObj* hit = player->m_HitObj;
-    hit->m_Rising = false;
     hit->isResolved = false;
     hit->m_Airborne = true;
     hit->pushCount = 0;
@@ -141,9 +146,9 @@ void AirDown::enter(Player* player) {
     }
 
     const chr::JumpData* jump = player->m_Jump.data;
+    std::memcpy(player->m_Jump.params, jump->fallParams, sizeof(player->m_Jump.params));
     player->m_Jump.falling = true;
     player->m_Jump.step = 0.0f;
-    std::memcpy(player->m_Jump.params, jump->fallParams, sizeof(player->m_Jump.params));
     m_Time = 0.0f;
     player->m_FallStartY = (statusFlags & chr::STATUS_AIRBORNE) ? player->m_Position.get_y() + 5.0f
                                                                 : player->m_Position.get_y();
@@ -228,9 +233,11 @@ void AirDown::update(Player* player) {
         }
         m_Time = 0.0f;
     }
-    if (player->getStateManager()->isStartHipAttack()) {
+    bool start = player->getStateManager()->isStartHipAttack();
+    u32 disabled = player->m_DisabledButtons;
+    if (start) {
         player->m_StateManager->change(STATE_HIP_ATTACK);
-    } else if ((player->m_Buttons & BUTTON_HIP_ATTACK) && !(player->m_DisabledButtons & BUTTON_HIP_ATTACK)) {
+    } else if ((player->m_Buttons & BUTTON_HIP_ATTACK) && !(disabled & BUTTON_HIP_ATTACK)) {
         player->m_FailedHipAttack = true;
     }
     if (player->m_Koopa2D && !col::FindHitShape("BB_Water", player->m_Position, 0.0f).empty()) {
@@ -314,32 +321,35 @@ void AirDown::postCollision(Player* player) {
 // 0x7100516f64
 void AirUp::update(Player* player) {
     player->getStateManager()->updateHeight();
-    if (std::string_view(player->m_Jump.data->name) != "mario_jumpstand" &&
+    if (!player->isJumpStandData() &&
         !(hid::g_Manager->m_PadHold & KEY_JUMP) && !player->m_Jump.started) {
+        f32 boundAdd = player->m_Jump.data->boundAdd;
         player->m_Jump.started = true;
-        player->m_Jump.params[0] = std::max(player->m_Jump.data->boundAdd + player->m_Jump.params[0], 0.0f);
+        player->m_Jump.params[0] = std::max(boundAdd + player->m_Jump.params[0], 0.0f);
     }
     if (m_JabaraTime >= 0.0f) {
         m_JabaraTime += sys::time::g_TimeManager->m_Timers[sys::time::TIMER_FIELD].m_Rate;
         if (m_JabaraTime > 30.0f) {
             const chr::JumpData* data = FindJumpData(player->m_Style->m_JumpDataName);
             player->m_Jump.data = data;
-            player->m_Jump.step = 0;
             std::memcpy(player->m_Jump.params, data->fallParams, sizeof(player->m_Jump.params));
+            player->m_Jump.step = 0;
             player->m_Jump.falling = true;
         }
     }
     player->getStateManager()->updateStickMove();
     player->getStateManager()->updateAirStick();
-    if (player->getStateManager()->m_Player->m_Jump.falling) {
-        if (std::strcmp(player->m_Jump.data->name, "mario_jabarajump") != 0) {
+    if (*reinterpret_cast<const u8*>(&player->getStateManager()->m_Player->m_Jump.falling) == 1) {
+        if (std::strcmp(player->m_Jump.data->name, "mario_jabarajump") == 0) {
             player->m_Jump.data = FindJumpData(player->m_Style->m_JumpDataName);
         }
         player->m_StateManager->change(STATE_AIR_DOWN);
     }
-    if (player->getStateManager()->isStartHipAttack()) {
+    bool start = player->getStateManager()->isStartHipAttack();
+    u32 disabled = player->m_DisabledButtons;
+    if (start) {
         player->m_StateManager->change(STATE_HIP_ATTACK);
-    } else if ((player->m_Buttons & BUTTON_HIP_ATTACK) && !(player->m_DisabledButtons & BUTTON_HIP_ATTACK)) {
+    } else if ((player->m_Buttons & BUTTON_HIP_ATTACK) && !(disabled & BUTTON_HIP_ATTACK)) {
         player->m_FailedHipAttack = true;
     }
 }

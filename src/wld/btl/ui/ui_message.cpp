@@ -42,9 +42,21 @@ inline f32 FindParamValue(const char* name) {
     return param->m_Value;
 }
 
-// Whether a message argument of `type` (UNITWORK_*) is read as a text (or as raw bits).
-inline bool IsTextValue(s32 type) {
-    return type == unit::UNITWORK_POINTER || type == unit::UNITWORK_INT || type == unit::UNITWORK_STRING;
+// A message argument as a pointer or 64-bit integer (0 for a float or none): unit::UnitWork::getPointer
+// with the types tested in another order.
+// FAKE: main tests UNITWORK_STRING, UNITWORK_INT and UNITWORK_POINTER in that order here; reordering
+// UnitWork::getPointer itself loses five battle unit functions.
+inline s64 ArgPointer(const unit::UnitWork& value) {
+    switch (value.m_Type) {
+    case unit::UNITWORK_STRING:
+        return reinterpret_cast<s64>(value.m_Value.str);
+    case unit::UNITWORK_INT:
+        return value.m_Value.i;
+    case unit::UNITWORK_POINTER:
+        return reinterpret_cast<s64>(value.m_Value.pointer);
+    default:
+        return 0;
+    }
 }
 
 }  // namespace
@@ -101,15 +113,15 @@ void UIMessage::update() {
         switch (explain.m_State) {
         case EXPLAIN_STATE_OPEN: {
             Manager::Work& work = m_Manager->m_Works[i];
-            f32 step = pouch::g_PouchData->fieldTimeStep;
             if (work.m_Message.m_Delay > 0.0f) {
-                work.m_Message.m_Delay -= step;
+                work.m_Message.m_Delay -= pouch::g_PouchData->fieldTimeStep;
                 if (work.m_Message.m_Delay <= 0.0f) {
                     explain.m_Layer->setAnimeSpeed(1.0f, 0);
                     explain.m_Layer->setAnimeFrame(0.0f, 0);
                 }
                 continue;
             }
+            f32 step = pouch::g_PouchData->fieldTimeStep;
             f32 left = work.m_Message.m_Frames - step;
             work.m_Message.m_Frames = left;
             if (left <= 0.0f) {
@@ -118,10 +130,12 @@ void UIMessage::update() {
                 continue;
             }
             f32 minFrames = FindParamValue("SYS_MSG_MIN_DISP_FRAME");
+            // How long it has been up, taken before the pad check (main reads both frames first).
+            f32 shown = work.m_Message.m_FramesTotal - work.m_Message.m_Frames;
             if (g_BtlPads[0].m_Trigger[0] & (BTLPAD_A | BTLPAD_B)) {
                 explain.m_SkipRequested = true;
             }
-            if (work.m_Message.m_FramesTotal - work.m_Message.m_Frames >= minFrames && explain.m_SkipRequested) {
+            if (shown >= minFrames && explain.m_SkipRequested) {
                 f32 skipped = work.m_Message.m_Frames;
                 work.m_Message.m_Frames = 0.0f;
                 closeExplain(i);
@@ -182,28 +196,31 @@ void UIMessage::draw() {
                 continue;
             }
             char16_t* buffer = reinterpret_cast<char16_t*>(work.m_Data2);
-            Manager::WorkValue& arg = work.m_Values[0];
+            // The work value has the layout of a unit::UnitWork (the type, then the value at +0x8).
+            const unit::UnitWork& arg = *reinterpret_cast<const unit::UnitWork*>(&work.m_Values[0]);
             s32 window = work.m_Place.m_Window;
-            if (static_cast<u32>(window - EXPLAIN_STACK_FIRST) < EXPLAIN_STACK_COUNT) {
-                if (IsTextValue(arg.m_Type) && arg.m_Value != 0) {
-                    const char* text = IsTextValue(arg.m_Type) ? reinterpret_cast<const char*>(arg.m_Value) : nullptr;
-                    explain.m_Layer->setText(work.m_Message.m_Text, text, buffer, EXPLAIN_TEXT_SIZE, EXPLAIN_TEXT_PANE,
-                                             EXPLAIN_TEXT_FLAGS, 1.0f);
+            switch (window) {
+            case EXPLAIN_STACK_FIRST:
+            case EXPLAIN_STACK_FIRST + 1:
+            case EXPLAIN_STACK_FIRST + 2:
+            case EXPLAIN_STACK_FIRST + 3:
+            case EXPLAIN_STACK_FIRST + 4:
+                if (ArgPointer(arg) != 0) {
+                    explain.m_Layer->setText(work.m_Message.m_Text, reinterpret_cast<const char*>(ArgPointer(arg)),
+                                             buffer, EXPLAIN_TEXT_SIZE, EXPLAIN_TEXT_PANE, EXPLAIN_TEXT_FLAGS, 1.0f);
                 }
-            } else if (window == EXPLAIN_NUMBER_WINDOW || window == EXPLAIN_NUMBER_WINDOW2) {
-                // FIXME: main passes the number as a float, with the buffer and its size; the
-                // overload called is not checked.
-                f32 value = 0.0f;
-                if (arg.m_Type == unit::UNITWORK_FLOAT) {
-                    value = static_cast<f32>(static_cast<s32>(arg.m_Value));
-                } else if (IsTextValue(arg.m_Type)) {
-                    value = *reinterpret_cast<f32*>(&arg.m_Value);
-                }
-                explain.m_Layer->setText(work.m_Message.m_Text, static_cast<s32>(value), buffer, EXPLAIN_TEXT_SIZE,
-                                         EXPLAIN_TEXT_PANE,
+                break;
+            case EXPLAIN_NUMBER_WINDOW:
+                explain.m_Layer->setText(work.m_Message.m_Text, arg.getInt(), buffer, EXPLAIN_TEXT_SIZE, EXPLAIN_TEXT_PANE,
                                          EXPLAIN_TEXT_FLAGS, 1.0f);
-            } else {
+                break;
+            case EXPLAIN_NUMBER_WINDOW2:
+                explain.m_Layer->setText(work.m_Message.m_Text, arg.getInt(), buffer, EXPLAIN_TEXT_SIZE, EXPLAIN_TEXT_PANE,
+                                         EXPLAIN_TEXT_FLAGS, 1.0f);
+                break;
+            default:
                 explain.m_Layer->setTextLines(work.m_Message.m_Text, EXPLAIN_TEXT_PANE, EXPLAIN_TEXT_FLAGS, 1.0f);
+                break;
             }
             explain.m_Layer->m_Position = math::Vec3(0.0f, 100.0f, 20.0f);
             explain.m_Layer->show();

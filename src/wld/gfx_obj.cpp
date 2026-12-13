@@ -1745,14 +1745,14 @@ void GfxObj::finalize() {
 // Freezes the screen into a blur: the early 2D scenes are hidden while it shows.
 void GfxObj::requestStopBlur(s32 blurLevel, s32 frame, bool enableFade, f32 alphaTo) {
     if (blurLevel != 0 && frame != 0) {
+        m_Scenes[0].m_Scene2dEarly->m_HideFlags |= gfx::RenderObj::HIDE_BY_SCRIPT;
+        m_Scenes[1].m_Scene2dEarly->m_HideFlags |= gfx::RenderObj::HIDE_BY_SCRIPT;
+        gfx::Renderer* renderer = gfx::g_Manager->m_Renderer;
         gfx_obj_event::RenderEventArg arg;
         arg.m_BlurLevel = static_cast<f32>(static_cast<u32>(blurLevel));
         arg.m_Frame = static_cast<f32>(static_cast<u32>(frame));
         arg.m_Fade = enableFade ? 1.0f : 0.0f;
         arg.m_AlphaTo = alphaTo;
-        m_Scenes[0].m_Scene2dEarly->m_HideFlags |= gfx::RenderObj::HIDE_BY_SCRIPT;
-        m_Scenes[1].m_Scene2dEarly->m_HideFlags |= gfx::RenderObj::HIDE_BY_SCRIPT;
-        gfx::Renderer* renderer = gfx::g_Manager->m_Renderer;
         arg.m_Rate = 1.0f;
         arg.m_Type = 6;
         renderer->sendEvent(gfx_obj_event::EVENT_STOP_BLUR, &arg);

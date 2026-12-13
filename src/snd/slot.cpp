@@ -515,8 +515,8 @@ bool Slot::IsPlayable(VibVoice* voice) {
     data::VibrationInfo* vibInfo = voice->m_VibInfo;
     s32 count = 0;
     if (data->m_DecimationTime > 0.0f) {
-        VibVoice* newest = nullptr;
         u64 serial = 0;
+        VibVoice* newest = nullptr;
         for (VibVoice* v = m_VibVoices.Front(); v != nullptr; v = v->m_SlotSubNode.next) {
             if (IsPlaying(v) && v->GetDataIndex() == vibInfo->m_DataIndex) {
                 count++;
@@ -526,11 +526,14 @@ bool Slot::IsPlayable(VibVoice* voice) {
                 }
             }
         }
-        if (newest != nullptr &&
-            newest->GetPlayFrames() < newest->m_Data->m_DecimationTime / g_Proxy->GetFrameMilliSeconds()) {
-            g_Proxy->Print("#SoundLibrary warning : VibVoice Decimation Priority : %s\n", voice->m_Label);
-            playable = false;
-            goto done;
+        if (newest != nullptr) {
+            // The newest voice's data is read before its play time (main loads it ahead of the call).
+            const data::VoiceBuffer* newestData = newest->m_Data;
+            if (newest->GetPlayFrames() < newestData->m_DecimationTime / g_Proxy->GetFrameMilliSeconds()) {
+                g_Proxy->Print("#SoundLibrary warning : VibVoice Decimation Priority : %s\n", voice->m_Label);
+                playable = false;
+                goto done;
+            }
         }
     }
     if (data->m_SlotLimit >= 0) {
@@ -547,8 +550,8 @@ bool Slot::IsPlayable(VibVoice* voice) {
                 playable = false;
                 goto done;
             }
-            VibVoice* oldest = nullptr;
             u64 serial = ~0ull;
+            VibVoice* oldest = nullptr;
             for (VibVoice* v = m_VibVoices.Front(); v != nullptr; v = v->m_SlotSubNode.next) {
                 if (IsPlaying(v) && v->GetDataIndex() == vibInfo->m_DataIndex &&
                     v->m_PlayCount != voice->m_PlayCount && v->m_SlotSerial < serial) {
@@ -567,7 +570,7 @@ bool Slot::IsPlayable(VibVoice* voice) {
             }
         }
     }
-    if (m_VoiceLimit >= 0 && m_VoiceLimit < m_VoiceCount) {
+    if (m_VoiceLimit >= 0 && m_VoiceCount > m_VoiceLimit) {
         VibVoice* lowest = voice;
         s32 others = 0;
         for (VibVoice* v = m_VibVoices.Front(); v != nullptr; v = v->m_SlotSubNode.next) {

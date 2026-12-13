@@ -394,4 +394,18 @@ bool OffscreenComponent::isShapeVisible(s32 shapeIndex, ModelShaderType type) {
     return edgeArea != nullptr && *edgeArea == '0' && *albedoAlpha == '0';
 }
 
+// The screen offset of the world position `pos` (from the centre of a 1920 x 1080 screen, y up)
+// as the component's translation and its rate (ui::model::OffscreenClip_Translate).
+// FAKE: invented helper in this unit (docs/FAKES.md): the escaping position copies were in a
+// function inlined only at the link, so that the native's last call stays a tail call.
+void SetOffscreenTranslate(OffscreenComponent* part, const math::Vec3& pos) {
+    nn::util::Vector3fType screen;
+    math::Vec3 world(pos);
+    ::g_Wld->m_GfxObj->getSceneObj()->m_Camera->calcScreenPos(static_cast<math::Vec3*>(&screen), world);
+    f32 x = screen._v[0] * 960.0f + 960.0f - 960.0f;
+    f32 y = screen._v[1] * -540.0f + 540.0f - 540.0f;
+    part->m_Translate = math::Vec2(x, y);
+    part->m_TranslateRate = math::Vec2(x / 1920.0f, y / 1080.0f);
+}
+
 }  // namespace gfx

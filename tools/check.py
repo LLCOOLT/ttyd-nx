@@ -63,8 +63,40 @@ def sext(v, bits):
 class Original:
     def __init__(self):
         self.f = open(MAIN_ELF, "rb")
-        self.e = ELFFile(self.f)
-        self.loads = [p for p in self.e.iter_segments() if p["p_type"] == "PT_LOAD"]
+        # The parsed tables are kept in build/check_cache keyed by main.elf's size and mtime (elftools takes
+        # 2-3 s for them; quick.py runs once per variant).
+        st = os.stat(MAIN_ELF)
+        key = os.path.join(_cache_dir(), f"orig_{os.path.basename(os.path.dirname(MAIN_ELF))}_{st.st_size}_"
+                                         f"{st.st_mtime_ns}.v1.pkl")
+        import pickle
+        try:
+            with open(key, "rb") as cf:
+                self.loads, words, self.got, self.plt = pickle.load(cf)
+            self.words = array.array("I")
+            self.words.frombytes(words)
+            return
+        except Exception:
+            pass
+        self._load()
+        try:
+            os.makedirs(os.path.dirname(key), exist_ok=True)
+            tmp = f"{key}.{os.getpid()}.tmp"
+            with open(tmp, "wb") as cf:
+                pickle.dump((self.loads, self.words.tobytes(), self.got, self.plt), cf,
+                            protocol=pickle.HIGHEST_PROTOCOL)
+            os.replace(tmp, key)
+        except OSError:
+            pass
+
+    @property
+    def e(self):
+        if "_e" not in self.__dict__:
+            self.__dict__["_e"] = ELFFile(self.f)
+        return self.__dict__["_e"]
+
+    def _load(self):
+        self.loads = [{k: p[k] for k in ("p_vaddr", "p_offset", "p_filesz")}
+                      for p in self.e.iter_segments() if p["p_type"] == "PT_LOAD"]
         text = self.e.get_section_by_name(".text").data()
         self.words = array.array("I", text[: len(text) // 4 * 4])
         self.got = {}       # slot -> ("addr", value) | ("sym", name)
@@ -129,14 +161,8 @@ def object_paths():
 def _cache_dir():
     """Parsed objects, keyed by content hash, shared by every worktree of the repository (build/ in the
     main checkout). An LTO unit that did not change gives the same bytes, so it is parsed only once."""
-    try:
-        import subprocess
-        common = subprocess.run(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"], cwd=ROOT,
-                                capture_output=True, text=True, check=True).stdout.strip()
-        base = os.path.dirname(common)
-    except (OSError, subprocess.CalledProcessError):
-        base = ROOT
-    return os.path.join(base, "build", "check_cache")
+    from paths import MAIN_CHECKOUT
+    return os.path.join(MAIN_CHECKOUT, "build", "check_cache")
 
 
 CACHE_VERSION = 1

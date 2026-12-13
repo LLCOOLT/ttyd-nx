@@ -62,6 +62,8 @@ void SetLswData(const std::string& base, s32 index, const LswData* data) {
 f32 GetCloudWindRate(const math::Vec3& pos) {
     f32 rate = 0.0f;
     wld::fld::player::Player* mario = wld::fld::player::g_Manager->find("mario");
+    // FAKE: (docs/FAKES.md) main makes the 0 once, after the lookup, and returns it from d8.
+    FAKE_VALUE_FP(rate);
     if (mario != nullptr) {
         math::Vec3 at(vsetq_lane_f32(pos.get_y() + 1.0f, pos._v, 1));
         if (wld::fld::party::g_Manager->isInCloudWind(at)) {

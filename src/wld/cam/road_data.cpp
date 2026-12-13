@@ -67,21 +67,21 @@ void RoadPlayModelControl::OnOff(const RoadData* data, const char* name, bool on
     data->forEachPlayModel(
         name,
         [hidden, on](int index, bool flag) {
+            u32* hiddenWords = hidden;
             if (static_cast<u32>(index) < 128) {
-                u32* hiddenWords = hidden;
                 u32 word = static_cast<u32>(index) >> 5;
                 u32 bit = 1u << (index & 31);
                 if (flag) {
-                    if (on) {
-                        hiddenWords[word] |= bit;
-                    } else {
+                    if (!on) {
                         hiddenWords[word] &= ~bit;
+                    } else {
+                        hiddenWords[word] |= bit;
                     }
                 } else {
-                    if (!on) {
-                        hiddenWords[word] |= bit;
-                    } else {
+                    if (on) {
                         hiddenWords[word] &= ~bit;
+                    } else {
+                        hiddenWords[word] |= bit;
                     }
                 }
             }

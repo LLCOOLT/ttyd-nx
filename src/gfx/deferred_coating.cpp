@@ -66,13 +66,21 @@ void DeferredCoating::calc() {
     constants->m_UsesSpecular = m_UsesSpecular ? 1.0f : 0.0f;
     constants->m_SpecularPower = m_SpecularPower;
     constants->m_Intensity = m_Intensity;
+    // Each group of fields is read whole before it is written: the buffer may alias this.
+    const f32* color = reinterpret_cast<const f32*>(&m_Color);
+    f32 r = color[0], g = color[1], b = color[2];
     f32 saturation = static_cast<f32>(m_Saturation) * 0.01f;
-    std::memcpy(constants->m_Color, &m_Color, 8);
-    constants->m_Color[2] = m_Color._v[2];
+    constants->m_Color[0] = r;
+    constants->m_Color[1] = g;
+    constants->m_Color[2] = b;
     constants->m_Saturation = saturation;
-    constants->m_UsesFresnel = m_UsesFresnel ? 1.0f : 0.0f;
-    std::memcpy(constants->m_Fresnel, m_Fresnel, sizeof(m_Fresnel));
-    constants->m_FresnelBias = m_FresnelBias;
+    f32 usesFresnel = m_UsesFresnel ? 1.0f : 0.0f;
+    f32 fresnelBias = m_FresnelBias;
+    f32 fresnel0 = m_Fresnel[0], fresnel1 = m_Fresnel[1];
+    constants->m_UsesFresnel = usesFresnel;
+    constants->m_Fresnel[0] = fresnel0;
+    constants->m_Fresnel[1] = fresnel1;
+    constants->m_FresnelBias = fresnelBias;
     m_Constants.unmap();
 }
 

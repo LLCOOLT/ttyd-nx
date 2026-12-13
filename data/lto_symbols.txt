@@ -82,6 +82,9 @@ extern _ZN4util14TypeDispatcherIbJEE12addfunc_bothIN9collision5shape3OBBES5_JEEE
 extern _ZN4util14TypeDispatcherIbJEE12addfunc_bothIN9collision5shape3OBBENS4_7EllipseEJEEEvPFbRKT_RKT0_DpT1_E
 extern _ZN4util14TypeDispatcherIbJEE12addfunc_bothIN9collision5shape7EllipseES5_JEEEvPFbRKT_RKT0_DpT1_E
 extern _ZTV9CTreeWiiU
+# snd::target::FxBase: main reaches its vtable through the GOT in fx_sample (FxSample ctor, FxBase D2);
+# with src/snd/fx/fx_sample_target_owner.cpp (FAKE copy linked after fx_sample).
+extern _ZTVN3snd6target6FxBaseE
 direct _ZN3wld3fld6player9g_ManagerE
 direct _ZN3wld3fld5party9g_ManagerE
 direct _ZN3wld3fld4item9g_ManagerE
@@ -838,9 +841,6 @@ direct _Z19DestructModelHandlePN3wld3btl4unit11ModelHandleE
 direct _Z17ConstructUIHandlePN3wld3btl2ui8UIHandleE
 direct _Z21CopyConstructUIHandleRKN3wld3btl2ui8UIHandleEPS2_
 direct _Z16DestructUIHandlePN3wld3btl2ui8UIHandleE
-# DynamicTupleCore<collision::hit::ResultAreaHit>: main reaches these typeinfos through the GOT.
-extern _ZTIN9collision3hit13ResultAreaHitE
-extern _ZTSN9collision3hit13ResultAreaHitE
 extern _ZTIN4util12DynamicTuple16DynamicTupleBaseE
 extern _ZTSN4util12DynamicTuple16DynamicTupleBaseE
 # eft::Manager::popCategory calls the vector's shrink_to_fit out of line.
@@ -2078,6 +2078,8 @@ direct _Z15IsReadyCategoryi
 direct _Z17WaitReadyCategoryi
 # script/cases: the event case natives call "map/" + name out of line.
 extern _ZNSt3__1plIcNS_11char_traitsIcEEN2as15StringAllocatorIcEEEENS_12basic_stringIT_T0_T1_EEPKS7_RKSA_
+# pouch's scoped-allocator string copy assignment: main keeps its `return *this` (mov x0, x19).
+extern _ZNSt3__112basic_stringIcNS_11char_traitsIcEENS_24scoped_allocator_adaptorIJN5pouch6detail9allocatorIcEEEEEEaSERKS9_
 # script/cases: natives not decompiled yet (src/script/cases.cpp).
 direct _ZN3wld3btl9g_BtlPadsE
 # CBShapeData: nothing decompiled constructs the shape data yet.

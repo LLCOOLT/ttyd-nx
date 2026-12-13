@@ -301,7 +301,7 @@ void SoundSignal::UpdateRangeVoices() {
             channel.range = voice->GetDistance();
             if (!voice->IsActive()) {
                 voice = nullptr;
-                channel.voice.clear();
+                channel.voice.Invalidate();
             }
         }
         if (actor == nullptr || m_Paused || m_KeepAlive || !channel.stopOnDestroy) {
@@ -316,18 +316,17 @@ void SoundSignal::UpdateRangeVoices() {
             g_Proxy->Print("#SoundLibrary warning : SoundSignal AutoStop Out of range : %s\n", voice->m_Label);
             voice->Stop(Fade(0.0f), false);
             voice = nullptr;
-            channel.voice.clear();
+            channel.voice.Invalidate();
         }
         if (distance < channel.range && voice == nullptr) {
-            u32 id = m_Owner->FindData(m_Owner->MakeSoundSignalName(m_Target->getAnimeName(), channel.name, i));
+            const char* name = m_Owner->MakeSoundSignalName(m_Target->getAnimeName(), channel.name, i);
+            u32 id = m_Owner->FindData(name);
             if ((id & Manager::ID_SIGNAL_DATA) == 0) {
                 channel.voice =
                     m_Owner->PlayVoiceIndex(Handle(), m_Target->getName(), id, nullptr, m_Actor, PlayParam());
                 if (Voice* played = channel.voice.Get<Voice>()) {
                     played->SetHold(true);
-                    using NotifyFn = void (*)(SoundSignalTarget*, Handle, Handle);
-                    NotifyFn fn = *reinterpret_cast<NotifyFn*>(*reinterpret_cast<u8**>(m_Target) + 0x90);
-                    fn(m_Target, channel.voice, m_Actor);
+                    m_Target->notifyVoice(channel.voice, m_Actor);
                 }
             }
         }
@@ -1391,9 +1390,7 @@ void SoundSignal::PlayEntry(Channel* channel, Entry* entry, const data::SoundSig
             entry->looped = played->m_SetUp;
             played->SetHold(true);
             if (m_Target != nullptr) {
-                using NotifyFn = void (*)(SoundSignalTarget*, Handle, Handle);
-                NotifyFn fn = *reinterpret_cast<NotifyFn*>(*reinterpret_cast<u8**>(m_Target) + 0x90);
-                fn(m_Target, entry->voice, m_Actor);
+                m_Target->notifyVoice(entry->voice, m_Actor);
             }
         } else {
             entry->range = m_Owner->m_DefaultLength;

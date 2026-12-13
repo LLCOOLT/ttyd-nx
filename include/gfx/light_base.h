@@ -6,6 +6,7 @@
 // the setters. Only what other code calls is declared so far; the names are invented
 // (NAME_PROVENANCE.md).
 
+#include "as/string.h"
 #include <cstring>
 #include <memory>
 #include <utility>
@@ -51,6 +52,9 @@ struct alignas(16) __attribute__((visibility("hidden"))) LightInfo {
           m_Param5Tenths(0), m_CastShadow(false), m_DefaultCastShadow(false), m_ScaleWithoutProbes(false),
           m_ModelControlled(true), pad_d0(false), m_Animated(true), m_ScalesWithProbes(true), m_ApplyBackSurface(true),
           m_BackFlag(false), m_DiffuseOff(false), m_ParamD6(0), m_ParamD8(0), m_Name() {}
+
+    // Whether the light is called `name`.
+    bool isNamed(const as::basic_string& name) const;
 
     void setName(const char* name) {
         strncpy(m_Name, name, sizeof(m_Name));
@@ -262,6 +266,9 @@ public:
     void addLightAnim(models::DefaultObj* model, LightSetting* setting);
     // Frees the light animations of `model`, forgets it and releases their file (0x7100376534).
     void removeLightAnim(models::DefaultObj* model);
+
+    // The number of lights in the group.
+    size_t getLightCount() const;
 
     // Drops every light and restarts the numbering of their names.
     void clear() {

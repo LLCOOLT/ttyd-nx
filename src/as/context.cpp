@@ -1555,9 +1555,17 @@ void Manager::finalize() {
     m_Initialized = false;
 }
 
+// Copies a handle field by field and re-resolves its pointer; main keeps the loaded handle in its
+// own stack slot next to the frame pointer, as this temporary does.
+static inline void Assign(ScriptHandle& handle, const ScriptHandle& from) {
+    handle.m_Serial = from.m_Serial;
+    handle.m_Index = from.m_Index;
+    handle.m_Ptr = handle.get();
+}
+
 // Loads the script's import `i` from `path`.
 static inline void LoadImport(Manager* manager, Script* script, s32 i, const char* path) {
-    script->m_Imports[i] = manager->loadPrecompiledScript(path, script->m_Persistent, script->m_GlobalSearch);
+    Assign(script->m_Imports[i], manager->loadPrecompiledScript(path, script->m_Persistent, script->m_GlobalSearch));
 }
 
 // 0x71002f8e00
@@ -1651,6 +1659,9 @@ bool Manager::compileScript(Script* script) {
         script->m_CompileTime = time;
         m_CompileTime += time;
 
+        // Main reads the flag here too and does nothing with it.
+        if (m_ThreadBuild) {
+        }
         m_ScriptMutex.Lock();
         start = g_ProxyAS->GetTick();
         bindScript(script);

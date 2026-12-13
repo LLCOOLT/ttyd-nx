@@ -504,7 +504,9 @@ static void SetRandomStep(wld::fld::nannpc::NanNpc* npc, const s16* table) {
         f32 fcount = static_cast<f32>(count);
         table += static_cast<s32>(math::Randf(1.0f) * fcount);
     }
-    npc->animeTable = table;
+    // Stored through a reference to the field (main's register choice in suifu_kyorokyoro_end).
+    const s16*& stepTable = npc->animeTable;
+    stepTable = table;
 }
 
 // The crowd's models: the sailors', Elmos' and the minions' motions (0x7100efede8).
@@ -855,7 +857,7 @@ s32 muj_00::GetCrowdPos(f32 u, f32 v, f32 h, s32 cell, std::vector<ShipCell>* ce
         *rate = 0.0f;
         if (cell < 0) {
             *dir = -90.0f;
-            *pos = math::Vec3::Zero();
+            *pos = math::Vec3(0.0f, 0.0f, 0.0f);
             return 0;
         }
         if (g_ActionMode != 3) {

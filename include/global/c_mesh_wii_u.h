@@ -19,12 +19,14 @@ struct CCollisionReader {
         return value;
     }
     void Skip(u32 size) { m_Cursor += size; }
-    // Copies the next sizeof(T) bytes into `dst`, a byte at a time.
+    // Copies the next sizeof(T) bytes into `dst`, a byte at a time (each byte is read before the
+    // cursor moves on: main stores the cursor after every load, the skip before it included).
     template <typename T>
     void Read(T* dst) {
         u8* out = reinterpret_cast<u8*>(dst);
         for (u32 i = 0; i < sizeof(T); i++) {
-            out[i] = *m_Cursor++;
+            out[i] = *m_Cursor;
+            m_Cursor++;
         }
     }
     // Three floats, as a vector with 0 in its w lane.

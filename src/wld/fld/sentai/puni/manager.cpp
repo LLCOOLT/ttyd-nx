@@ -519,18 +519,21 @@ void Manager::turn(mri::Puni* puni) {
 // 0x7100a3026c
 s32 Manager::checkFloor(const math::Vec3& pos, const math::Vec3& dir, math::Vec3* hit, f32 distance) {
     CollisionSegment segment;
-    segment.m_End = math::Vec3(nn::util::neon::VectorZeroW((pos + dir * distance)._v));
+    math::Vec3 offset;
+    offset = dir * distance;
+    segment.m_End = math::Vec3(pos + offset);
+    // FAKE: the copy of m_End onto itself keeps main's second clear of W on the end point.
+    segment.m_End = math::Vec3(segment.m_End);
     segment.m_Start = pos;
     CollisionResult result;
     if (!g_CollisionScene->checkSegment(&result, segment, nullptr, COLLISION_MASK_FLOOR)) {
         return mri::PUNI_HIT_NONE;
     }
     *hit = result.m_Hit.m_Pos;
-    u64 attribute = result.m_Hit.m_Attribute;
-    if (attribute & 8) {
+    if (result.m_Hit.m_Attribute & 8) {
         return mri::PUNI_HIT_FLOOR;
     }
-    return static_cast<s32>(attribute) >= 0 ? mri::PUNI_HIT_OTHER : mri::PUNI_HIT_UPDRAFT;
+    return static_cast<s32>(result.m_Hit.m_Attribute) >= 0 ? mri::PUNI_HIT_OTHER : mri::PUNI_HIT_UPDRAFT;
 }
 
 }  // namespace puni

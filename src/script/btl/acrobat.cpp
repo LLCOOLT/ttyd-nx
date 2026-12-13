@@ -127,14 +127,8 @@ f32 s_UpDown;
 
 }  // namespace
 
-// 0x71007923e8
-void BattleBreakSlot_Init(BreakSlotWork* work) {
-    work->m_Flags = 0;
-    work->m_Phase = 0;
-    work->m_PhaseTimer = 0.0f;
-    work->m_ReelNo = 0;
-    work->m_BreakTurn = 0;
-    work->m_BreakRate = 0.0f;
+// Clears the reels of `work` (inlined into BattleBreakSlot_Init).
+static void ResetReels(BreakSlotWork* work) {
 #pragma clang loop unroll(full)
     for (s32 i = 0; i < BREAKSLOT_REEL_NUM; i++) {
         BreakSlotReel* reel = &work->m_Reels[i];
@@ -155,6 +149,17 @@ void BattleBreakSlot_Init(BreakSlotWork* work) {
         reel->m_SpinAccel = 0.0f;
         reel->m_Alpha = 0;
     }
+}
+
+// 0x71007923e8
+void BattleBreakSlot_Init(BreakSlotWork* work) {
+    work->m_Flags = 0;
+    work->m_Phase = 0;
+    work->m_PhaseTimer = 0.0f;
+    work->m_ReelNo = 0;
+    work->m_BreakTurn = 0;
+    work->m_BreakRate = 0.0f;
+    ResetReels(work);
     work->m_SpinSe.Invalidate();
     work->m_MsgEvent.reset();
     work->m_EffectEvent.reset();

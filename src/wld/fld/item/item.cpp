@@ -163,32 +163,38 @@ inline std::string VoidFuncDecl(const char* name) {
 }  // namespace
 
 // 0x7100457428
-Item::Item(Manager* manager) : Chr(reinterpret_cast<chr::Owner*>(manager), nullptr) {
-    m_StateManager.reset(new ItemStateManager(this));
-    m_Data = nullptr;
-    m_Dispos = nullptr;
-    m_Mobj = nullptr;
-    m_ItemFlags = 0x3c;
-    m_EntryStarted = false;
-    m_EntryVector = math::Vec3::Zero();
-    m_EntrySpeed = 0.0f;
-    m_FallStartY = 0.0f;
-    m_JumpGravity = 1.0f;
-    m_Type = 2;
-    m_TypeHandler = nullptr;
-    m_EntryKind = 0;
-    m_VanishState = 0;
-    m_Vanish.active = false;
-    m_Vanish.timer = {};
-    m_Vanish.blink = {};
-    m_Vanish.blinkTimer = {};
-    m_Vanish.hideFrame = 0;
-    m_GetEventType = 0;
-    m_GetItem = false;
-    m_NoGetCounter = 0;
-    m_VanishFrames = 0.0f;
-    m_FirstInvisible = false;
-    m_CheckWaitFall = false;
+Item::Item(Manager* manager)
+    : Chr(reinterpret_cast<chr::Owner*>(manager), nullptr),
+      m_StateManager(new ItemStateManager(this)),
+      m_Data(nullptr),
+      m_Dispos(nullptr),
+      m_Mobj(nullptr),
+      m_ItemFlags(0x3c),
+      m_EntryStarted(false),
+      m_UnkF45(false),
+      m_ItemGetFlagTaken(false),
+      m_EntryStopped(false),
+      m_UnkF48(0),
+      m_EntryWaitFrames(0),
+      m_UnkF50(0.0f),
+      m_EntryVector(math::Vec3::Zero()),
+      m_EntrySpeed(0.0f),
+      m_FallStartY(0.0f),
+      m_JumpGravity(1.0f),
+      m_Type(2),
+      m_TypeHandler(nullptr),
+      m_EntryKind(0),
+      m_VanishState(0),
+      m_GetEventType(0),
+      m_GetItem(false),
+      m_UnkFbd(false),
+      m_Undisplayed(false),
+      m_NoGetCounter(0),
+      m_VanishFrames(0.0f),
+      m_BoundSE(""),
+      m_GettableEffect(""),
+      m_FirstInvisible(false),
+      m_CheckWaitFall(false) {
     setWorkCount(0x10);
     m_UseWorkCount = true;
 }

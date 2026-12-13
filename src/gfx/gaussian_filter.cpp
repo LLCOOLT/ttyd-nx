@@ -13,22 +13,26 @@ namespace gfx {
 GaussianFilter::GaussianFilter(Manager& manager) {
     m_Selector.initialize("filter", 6, "gaussianFilter");
     for (s32 type = 0; type < TYPE_COUNT; type++) {
-        std::shared_ptr<Shader>* phases[PHASE_COUNT] = {&m_Phase0.m_Shaders[type], &m_Phase1.m_Shaders[type],
-                                                        &m_Phase2.m_Shaders[type]};
         for (s32 phase = 0; phase < PHASE_COUNT; phase++) {
-            std::shared_ptr<Shader>& shader = *phases[phase];
-            shader = std::make_shared<Shader>("filter", "gaussianFilter_cs");
+            // FAKE: the phase's set picked by a select instead of a pointer array, so the member address is
+            // formed after the shader is made (docs/FAKES.md).
+            ShaderSet& set = phase == 0 ? m_Phase0 : phase == 1 ? m_Phase1 : m_Phase2;
+            set.m_Shaders[type] = std::make_shared<Shader>("filter", "gaussianFilter_cs");
+            std::shared_ptr<Shader>& shader = set.m_Shaders[type];
             shader->addOption("type", type);
             shader->addOption("phase", phase);
             shader->selectProgram();
         }
     }
+    // FAKE: m_Work's address through a byte offset so its GEP is made here, not hoisted to the entry
+    // (docs/FAKES.md).
+    util::TextureSet* workSet = reinterpret_cast<util::TextureSet*>(reinterpret_cast<uintptr_t>(this) + 0x1b8);
     GpuMemory* bufferMemory = manager.m_BufferMemory;
     m_ParamBuffer.initialize(bufferMemory, sizeof(Params));
-    m_ParamBuffer.zero();
+    m_ParamBuffer.clear<Params>();
     m_LateParamBuffer.initialize(bufferMemory, sizeof(Params));
-    m_LateParamBuffer.zero();
-    m_Work.initialize(1, 1, nn::gfx::ImageFormat_R16_G16_B16_A16_Float, nullptr,
+    m_LateParamBuffer.clear<Params>();
+    workSet->initialize(1, 1, nn::gfx::ImageFormat_R16_G16_B16_A16_Float, nullptr,
                       [](nn::gfx::SamplerInfo& info) {
                           info.SetFilterMode(nn::gfx::FilterMode_MinPoint_MagPoint_MipPoint);
                           info.SetAddressU(nn::gfx::TextureAddressMode_ClampToEdge);
@@ -36,7 +40,7 @@ GaussianFilter::GaussianFilter(Manager& manager) {
                           info.SetAddressW(nn::gfx::TextureAddressMode_ClampToEdge);
                       });
     // The compute passes write the work texture as an image.
-    ColorBuffer* work = m_Work.m_Texture.get();
+    ColorBuffer* work = workSet->m_Texture.get();
     work->m_HasImageSlots = true;
     if (work->m_ImageSlots.empty() && work->m_ViewCount != 0) {
         work->m_ImageSlots.resize(work->m_ViewCount);

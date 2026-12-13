@@ -78,7 +78,8 @@ void YoshiFlying::update(Player* player) {
         // The flight swings up and down once (lower in its second half).
         f32 rate = player->m_Owner->m_Clock->m_Frames;
         f32 sine = std::sin(m_SwingAngle * 0.017453292f);
-        height = m_SwingHeight + rate * (sine * (m_SwingAngle <= 180.0f ? 0.5f : 0.37f));
+        f32 step = sine * (m_SwingAngle <= 180.0f ? 0.5f : 0.37f);
+        height = m_SwingHeight + rate * step;
         m_SwingAngle = std::min(rate * 7.0f + m_SwingAngle, 360.0f);
         m_SwingHeight = height;
     }
@@ -104,7 +105,11 @@ void YoshiFlying::update(Player* player) {
         ForEachEmitter(m_Effect.m_Effect, [side](eft::Emitter* emitter) { emitter->m_Scale->setX(side); });
     }
     PlayerStateManager* manager = player->getStateManager();
-    if (manager->m_Player->m_Jump.falling) {
+    // FAKE: main tests the flag with `cmp w8, #1` (a bool load carries a 0..1 range and gives cbz):
+    // read into an s32 behind FAKE_VALUE, as VAT_WaitAnimeEnd.
+    s32 falling = manager->m_Player->m_Jump.falling;
+    FAKE_VALUE(falling);
+    if (falling == 1) {
         manager->change(STATE_AIR_DOWN);
     }
 }

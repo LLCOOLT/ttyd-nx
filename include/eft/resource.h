@@ -3,6 +3,7 @@
 // The effect resource files the manager has loaded (the object at eft::Manager + 0x70). The class
 // has no RTTI; its name and member names are invented (NAME_PROVENANCE.md).
 
+#include "mem/manager.h"
 #include "nn/util/util_IntrusiveList.h"
 #include "types.h"
 
@@ -23,6 +24,9 @@ struct Resource : public nn::util::IntrusiveListBaseNode<Resource> {
         m_IsReleasable = false;
         m_IsOpened = false;
     }
+    // FAKE: the global operator new's body as a class one (see eft::Emitter::operator new): main
+    // reloads the pending list's tail after each new resource's node is set up.
+    static void* operator new(size_t size) { return mem::g_Manager->Alloc(size, 0x10, 0); }
 
     // Opens the particle file (.ptcl) and the model file (.bfres) of the resource once the
     // start-up textures and the effect data are there, then waits for both; true once they are

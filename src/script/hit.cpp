@@ -479,20 +479,14 @@ static bool CheckLineSegment(as::string& name, as::string& mesh_name, math::Vec3
     return hit;
 }
 
-// The collision of the map's own mesh: main tests segments on the object at 0x20 of the field's
-// CollisionMap (its octree, m_Tree).
+// The distance to the nearest hit of `segment` on the map's own mesh (the object at 0x20 of the
+// field's CollisionMap, its octree m_Tree), 0 without one. The result is constructed before the
+// mesh is looked up (main's stack order and stores).
 // FIXME: CheckCTree is not a CollisionWorld; the class main calls checkSegmentScene on is not mapped.
-static inline CollisionWorld* GetMapMeshCollision() {
-    return reinterpret_cast<CollisionWorld*>(g_CollisionScene->m_Scene->m_Tree.get());
-}
-
-// 0x71005febb0
-static f32 CheckLineSegmentLen(const math::Vec3& start, const math::Vec3& end) {
-    as::Context::current()->done();
-    CollisionSegment segment(start, end);
+// Not `static`: with internal linkage the inlined loads are scheduled before the result's stores.
+inline f32 MapMeshHitLength(CollisionWorld* world, const CollisionSegment& segment) {
     CollisionResult result;
-    // Against the map's mesh only.
-    CollisionWorld* scene = GetMapMeshCollision();
+    CollisionWorld* scene = reinterpret_cast<CollisionWorld*>(world->m_Scene->m_Tree.get());
     if (scene != nullptr) {
         u64 filter = 0;
         scene->checkSegmentScene(segment, &result, &filter, nullptr, 0, 0);
@@ -501,6 +495,16 @@ static f32 CheckLineSegmentLen(const math::Vec3& start, const math::Vec3& end) {
         }
     }
     return 0.0f;
+}
+
+// 0x71005febb0
+static f32 CheckLineSegmentLen(const math::Vec3& start, const math::Vec3& end) {
+    as::Context::current()->done();
+    CollisionSegment segment;
+    segment.m_Start = start;
+    segment.m_End = end;
+    // Against the map's mesh only.
+    return MapMeshHitLength(g_CollisionScene, segment);
 }
 
 // 0x71005fed00

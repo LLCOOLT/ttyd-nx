@@ -190,14 +190,15 @@ static void MovePosition2(s32 num, math::Vec3 pos, f32 speed) {
     }
     f32 frames = static_cast<f32>(mri::FieldMsecSince(puni.m_StartTime)) * 60.0f / 1000.0f;
     math::Vec3 end = puni.m_MoveEnd;
+    math::Vec3 start = puni.m_MoveStart;
     if (frames < distance / step) {
         // Along the unit direction from the start to the end.
         math::Vec3 dir;
-        dir = end - puni.m_MoveStart;
+        dir = end - start;
         dir = math::Vec3Static::Normalize(dir);
         math::Vec3 offset;
         offset = dir * (step * frames);
-        puni.m_Pos = puni.m_MoveStart + offset;
+        puni.m_Pos = start + offset;
         as::Context::running()->wait();
         return;
     }
@@ -1113,24 +1114,48 @@ static void WaitSystemMode(s32 mode) {
 }
 
 // 0x7100a948b0
+// The data is read byte by byte, each 16-bit coordinate sign-extended from its high byte, and the
+// group name is freed before the context is done (main's loads and order).
 static void GetLSWIndex(const as::string& base, s32 index, s32& area, math::Vec3& pos) {
-    std::string group(base.c_str());
-    mri::LswData data;
-    mri::GetLswData(group, index, &data);
-    area = data.m_Area;
-    pos = math::Vec3(data.m_X * 0.1f, data.m_Y * 0.1f, data.m_Z * 0.1f);
+    {
+        std::string group(base.c_str());
+        mri::LswData data;
+        mri::GetLswData(group, index, &data);
+        const u8* bytes = reinterpret_cast<const u8*>(&data);
+        s32 x = bytes[1] | (bytes[2] << 8);
+        if (bytes[2] & 0x80) x |= 0xffff0000;
+        s32 y = bytes[3] | (bytes[4] << 8);
+        if (bytes[4] & 0x80) y |= 0xffff0000;
+        s32 z = bytes[5] | (bytes[6] << 8);
+        if (bytes[6] & 0x80) z |= 0xffff0000;
+        area = data.m_Area;
+        pos = math::Vec3(x * 0.1f, y * 0.1f, z * 0.1f);
+    }
     as::Context::current()->done();
 }
 
 // 0x7100a94ae0
+// The coordinates are read as floats and stored byte by byte, low byte first; the area is stored
+// between z's two bytes (FAKE, docs/FAKES.md: otherwise the back end merges z's bytes into one
+// unaligned halfword store, where main keeps two).
 static void SetLSWIndex(const as::string& base, s32 index, s32 area, math::Vec3 pos) {
-    std::string group(base.c_str());
-    mri::LswData data;
-    data.m_Area = area;
-    data.m_X = pos.get_x() / 0.1f;
-    data.m_Y = pos.get_y() / 0.1f;
-    data.m_Z = pos.get_z() / 0.1f;
-    mri::SetLswData(group, index, &data);
+    {
+        std::string group(base.c_str());
+        mri::LswData data;
+        u8* bytes = reinterpret_cast<u8*>(&data);
+        const f32* xyz = reinterpret_cast<const f32*>(&pos);
+        s16 x = xyz[0] / 0.1f;
+        s16 y = xyz[1] / 0.1f;
+        bytes[1] = x;
+        bytes[2] = x >> 8;
+        bytes[3] = y;
+        bytes[4] = y >> 8;
+        s16 z = xyz[2] / 0.1f;
+        bytes[5] = z;
+        data.m_Area = area;
+        bytes[6] = z >> 8;
+        mri::SetLswData(group, index, &data);
+    }
     as::Context::current()->done();
 }
 

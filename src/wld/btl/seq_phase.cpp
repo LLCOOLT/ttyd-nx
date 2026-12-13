@@ -1550,6 +1550,15 @@ void CommandWork::checkPinchStatus(bool first) {
 const s32 SLOW_WAIT_TURNS = 2;
 const s32 SLOW_WAIT_TURNS_NO_MOVE = 4;
 
+// A random offset in [0, |variance|), or 0 without variance.
+inline s32 TurnOrderRandom(s32 variance) {
+    if (variance == 0) {
+        return 0;
+    }
+    std::uniform_int_distribution<s32> dist(0, (variance < 0 ? -variance : variance) - 1);
+    return dist(math::g_RandomEngine);
+}
+
 // 0x71006ba810
 void CommandWork::startTurn() {
     StageWork* stage = g_BattleWork->m_StageWork;
@@ -1565,6 +1574,8 @@ void CommandWork::startTurn() {
         wp->m_TurnCount++;
     }
     for (s32 i = 0; i < UNIT_MAX; i++) {
+        // FAKE: main reloads g_BattleWork at the top of every pass (no GVN load PRE), as togenoko_getnum.
+        FAKE_CLOBBER();
         BTLUNIT* unit = g_BattleWork->m_Units[i];
         if (unit == nullptr) {
             continue;
@@ -1579,48 +1590,37 @@ void CommandWork::startTurn() {
             moves *= 2;
             unit->m_MoveCount = moves;
         }
-        bool wait = false;
-        if (unit->m_Status.m_SlowTurn != 0) {
-            if (moves < 2) {
-                s32 waitTurns = unit->m_MaxMoveCount > 0 ? SLOW_WAIT_TURNS : SLOW_WAIT_TURNS_NO_MOVE;
-                bool ready = unit->m_SlowWaitTurn >= waitTurns;
-                unit->m_MoveCount = ready ? 1 : 0;
-                unit->m_MultiItemState = ready ? 0 : 11;
-                unit->m_ThisTurnMaxMoveCount = ready ? 1 : 0;
-                wait = !ready;
-            } else {
-                unit->m_MoveCount = moves / 2;
-                unit->m_ThisTurnMaxMoveCount = moves / 2;
-            }
-        } else {
+        if (unit->m_Status.m_SlowTurn == 0) {
             unit->m_ThisTurnMaxMoveCount = moves;
-            wait = moves == 0;
+        } else if (moves >= 2) {
+            unit->m_MoveCount = moves / 2;
+            unit->m_ThisTurnMaxMoveCount = moves / 2;
+        } else {
+            s32 waitTurns = unit->m_MaxMoveCount < 1 ? SLOW_WAIT_TURNS_NO_MOVE : SLOW_WAIT_TURNS;
+            bool ready = unit->m_SlowWaitTurn >= waitTurns;
+            unit->m_MoveCount = ready ? 1 : 0;
+            unit->m_MultiItemState = ready ? 0 : 11;
+            unit->m_ThisTurnMaxMoveCount = ready ? 1 : 0;
         }
-        if (wait) {
+        if (unit->m_ThisTurnMaxMoveCount == 0) {
             unit->m_MoveCount = 0;
             unit->m_MultiItemState = 11;
         }
         // The move priority: the kind's turn order, give or take half its variance.
-        s32 variance = unit->m_UnitData->m_TurnOrderVariance;
-        s32 random = 0;
-        if (variance != 0) {
-            std::uniform_int_distribution<s32> dist(0, (variance < 0 ? -variance : variance) - 1);
-            random = dist(math::g_RandomEngine);
-            variance = unit->m_UnitData->m_TurnOrderVariance;
-        }
-        unit->m_MovePriority = unit->m_UnitData->m_TurnOrder + random - variance / 2;
+        unit->m_MovePriority = unit->m_UnitData->m_TurnOrder +
+                               TurnOrderRandom(unit->m_UnitData->m_TurnOrderVariance) -
+                               unit->m_UnitData->m_TurnOrderVariance / 2;
         if (unit->m_StatusFlags & unit::STATUSFLAG_DEFEND) {
             unit->m_StatusFlags &= ~unit::STATUSFLAG_DEFEND;
-            if (unit::UNITPARTS* parts = unit->findBodyParts()) {
-                parts->m_MotionSpeed = 1.0f;
-                parts->m_AnimeFlags = (parts->m_AnimeFlags & ~0x497) | 1;
-            }
+            unit::UNITPARTS* parts = unit->getBodyParts();
+            parts->m_AnimeFlags = (parts->m_AnimeFlags & ~0x497) | 1;
+            parts->m_MotionSpeed = 1.0f;
         }
         unit->m_TurnClearValue = 0;
         unit->m_TurnStartHp = unit->m_Hp;
         unit->m_TurnStartFp = unit->m_Fp;
     }
-    stage->turnFog();
+    g_BattleWork->m_StageWork->turnFog();
     stage->m_NozzleTurnStarted = false;
     stage->m_NozzleWorkStarted = false;
 }

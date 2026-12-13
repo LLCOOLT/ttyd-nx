@@ -54,15 +54,14 @@ nn::swkbd::TextCheckResult CheckName(void* outDialogText, size_t* outDialogTextL
     nn::util::ConvertStringUtf8ToUtf16Native(name, 0x80, text->ptr);
     bool replaced = false;
     for (u16* c = name; *c != 0; c++) {
-        if (!font::g_Manager->m_Fonts[1].HasGlyph(*c)) {
+        if (!font::g_Manager->m_Fonts[1].Slot21Direct(*c)) {
             replaced = true;
             *c = MISSING_CHAR;
         }
     }
     char utf8[0x100];
-    auto* pouchData = pouch::g_PouchData;
     nn::util::ConvertStringUtf16NativeToUtf8(utf8, 0x100, name);
-    pouchData->setYoshiName(utf8, false);
+    pouch::g_PouchData->setYoshiName(utf8, false);
 
     const char* label = replaced ? "msg_nameent_ok_yoshi_annotation" : "msg_nameent_ok_yoshi";
     CopyDialogText(static_cast<char*>(outDialogText), label);

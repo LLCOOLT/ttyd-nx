@@ -473,11 +473,52 @@ __attribute__((always_inline)) static inline Item* GetSlotItem(const ItemHandle&
     return slot.serial == handle.m_Serial ? object : nullptr;
 }
 
+// FAKE: wld::fld::item::SetupParam with the position's address taken ahead of SetupZeroPos's
+// guard, which main's EntryDropRecycle computes before the guard and keeps in a register
+// (docs/FAKES.md). Same layout; handed to the manager as a SetupParam.
+static inline const math::Vec3& SetupEarlyPos(math::Vec3* pos) {
+    FAKE_USE_VOLATILE(pos);
+    return wld::fld::item::SetupZeroPos();
+}
+struct RecycleSetupParam {
+    u8 pad_0[0x8 - 0x0] = {};
+    void* mobj = nullptr;
+    const char* name = nullptr;
+    const char* itemId = nullptr;
+    math::Vec3 pos = SetupEarlyPos(&pos);
+    f32 dir = 0.0f;
+    union {
+        f32 moveSpeed = 0.0f;
+        f32 unk34;
+    };
+    f32 speed = 1.0f;
+    u8 pad_3c[0x40 - 0x3c];
+    const char* getFlag = nullptr;
+    s32 noEntry = 0;
+    s32 entryKind = 0;
+    s32 vanishState = 0;
+    s32 dropKind = 0;
+    u8 pad_58[0x59 - 0x58] = {};
+    bool noTypeSetup = false;
+    u8 pad_5a = 0;
+    bool noHitBox = false;
+    u8 pad_5c[0x60 - 0x5c];
+    void* dispos = nullptr;
+    f32 unk_68 = 0.0f;
+    bool outSideControl = false;
+    bool gallery = false;
+    u8 pad_6e[0x70 - 0x6e];
+    s32 entryCount = 1;
+};
+static_assert(sizeof(RecycleSetupParam) == sizeof(wld::fld::item::SetupParam), "layout");
+static_assert(offsetof(RecycleSetupParam, pos) == offsetof(wld::fld::item::SetupParam, pos), "layout");
+static_assert(offsetof(RecycleSetupParam, entryCount) == offsetof(wld::fld::item::SetupParam, entryCount), "layout");
+
 static ItemHandle EntryDropRecycle(ItemHandle source, const math::Vec3& pos) {
     ItemHandle handle;
     if (as::Context::running()->isFirstCall()) {
         // A new item in place of `source`'s, with its name, map object, placement and kind.
-        wld::fld::item::SetupParam param;
+        RecycleSetupParam param;
         param.name = GetSlotItem(source)->m_Name;
         param.itemId = source->getId();
         param.pos = pos;
@@ -487,7 +528,7 @@ static ItemHandle EntryDropRecycle(ItemHandle source, const math::Vec3& pos) {
         param.mobj = source->m_Mobj;
         param.dispos = source->m_Dispos;
         param.entryKind = source->m_EntryKind;
-        handle = wld::fld::item::g_Manager->entry(&param);
+        handle = wld::fld::item::g_Manager->entry(reinterpret_cast<wld::fld::item::SetupParam*>(&param));
         as::Context::current()->m_NativeWork.setPointer(handle.get());
     }
     Item* item = static_cast<Item*>(as::Context::current()->m_NativeWork.getPointer());
@@ -808,19 +849,22 @@ static void GotoEscapeState(ItemHandle handle) {
     handle->m_StateManager->change(wld::fld::item::ITEM_STATE_ESCAPE_BOUND);
     as::Context::current()->done();
 }
-// 0x7100606bd0
+// 0x7100606e00
 static void SetNoGetCounter(ItemHandle handle, s32 count) {
     Item* item = handle.get();
     bool zero = (item->m_ItemFlags & ITEM_FLG_NO_GET_COUNTER_ZERO) != 0;
     if (count < 0) {
+        // The default: 30 frames, none for an item whose counter is always zero.
+        u32 flags = item->m_StatusFlags & ~ITEM_STATUS_NO_GET;
+        flags |= zero ? 0 : ITEM_STATUS_NO_GET;
         count = zero ? 0 : 30;
+        item->m_StatusFlags = flags;
     } else if (zero) {
         count = 0;
-    }
-    if (count != 0) {
-        item->m_StatusFlags |= ITEM_STATUS_NO_GET;
-    } else {
         item->m_StatusFlags &= ~ITEM_STATUS_NO_GET;
+    } else {
+        u32 noGet = count != 0 ? ITEM_STATUS_NO_GET : 0;
+        item->m_StatusFlags = (item->m_StatusFlags & ~ITEM_STATUS_NO_GET) | noGet;
     }
     item->m_NoGetCounter = count;
     as::Context::current()->done();

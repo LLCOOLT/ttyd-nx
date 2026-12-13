@@ -58,23 +58,34 @@ namespace snd {
 
 // The proxies (0x7102545548, 0x7102545550) and the setup thread with its stack (0x7102545388,
 // 0x7102545380).
+// FAKE: a pointer built by a call, so its global is set by the unit's static initialiser (main
+// stores null into s_SetupThreadStack and both s_Sound3DEngines there; a plain or `= nullptr`
+// global is constant-initialised).
+template <typename T>
+static T* NoPointer() {
+    return nullptr;
+}
+
 static ProxyMemSnd* s_ProxyMem;
 static ProxySnd* s_Proxy;
-static void* s_SetupThreadStack;
+static void* s_SetupThreadStack = NoPointer<void>();  // FAKE (NoPointer)
 static nn::os::ThreadType s_SetupThread;
 // The sound data modules: the sound data, the system data, the events and the vibrations
 // (0x7102545558 onward), and the voice data of each category (0x7102545598). The static
 // initialiser of this unit is 0x71003c0a50.
-static Handle s_DataElf;
-static Handle s_SystemElf;
-static Handle s_EventElf;
-static Handle s_VibrationElf;
+// FAKE: built by the non-constexpr Handle constructor, so main's initialiser stores {0, 0x2000}
+// into each.
+static Handle s_DataElf(static_cast<const HandlePtr*>(nullptr));
+static Handle s_SystemElf(static_cast<const HandlePtr*>(nullptr));
+static Handle s_EventElf(static_cast<const HandlePtr*>(nullptr));
+static Handle s_VibrationElf(static_cast<const HandlePtr*>(nullptr));
 static std::vector<VoiceDataElf> s_VoiceElfs;
 // The pools of the back end's files (0x71025455b0) and vibrations (0x7102545600).
 static fnd::FastAlloc<TargetFile, 32> s_FilePool;
 static fnd::FastAlloc<TargetVibration, 0> s_VibrationPool;
 // The 3D engines of the two archives (0x7102545660, 0x7102545668).
-static TargetSound3DEngine* s_Sound3DEngines[2];
+static TargetSound3DEngine* s_Sound3DEngines[2] = {NoPointer<TargetSound3DEngine>(),
+                                                   NoPointer<TargetSound3DEngine>()};  // FAKE (NoPointer)
 // The player silhouette's fade GetVoiceOcclusion last read (0x7102545670).
 static f32 s_PlayerSilhouetteFade;
 
@@ -657,18 +668,23 @@ f32 ProxySnd::GetVoiceOcclusion(Voice* voice) {
     if (::g_Wld != nullptr && ::g_Wld->m_GfxObj != nullptr) {
         gfx::filters::Silhouette* silhouette = ::g_Wld->m_GfxObj->m_PlayerSilhouette;
         f32 fade = silhouette != nullptr ? silhouette->m_FadeElapsed : 0.0f;
-        occlusion = fmaxf(fade, 0.0f);
-        if (occlusion > 1.0f) {
-            occlusion = 1.0f;
+        // Fading in (past the last fade) or out: both clamp alike. Main still compares the fade
+        // with the last one; the compare is left with no use once the two branches merge.
+        if (fade > s_PlayerSilhouetteFade) {
+            occlusion = fade < 0.0f ? 0.0f : fade;
+            if (occlusion > 1.0f) {
+                occlusion = 1.0f;
+            }
+        } else {
+            occlusion = fade < 0.0f ? 0.0f : fade;
+            if (occlusion > 1.0f) {
+                occlusion = 1.0f;
+            }
         }
         s_PlayerSilhouetteFade = silhouette != nullptr ? silhouette->m_FadeElapsed : 0.0f;
     }
     return occlusion > 0.0f ? occlusion * SND_SILHOUETTE_LPF_RATE + 0.0f : 0.0f;
 }
-
-// Where ProjectToScreen puts a position the camera cannot see: past the screen's corner, with a
-// depth of 1 (0x7100c36b50).
-static const math::Vec3 c_OffScreenPos(1920.0f, 1080.0f, 1.0f);
 
 // 0x71003bf8bc
 bool ProxySnd::ProjectToScreen(f32* x, f32* y, f32* z) {
@@ -685,7 +701,9 @@ bool ProxySnd::ProjectToScreen(f32* x, f32* y, f32* z) {
         camera->calcScreenPos(static_cast<math::Vec3*>(&screen), world)
             ? math::Vec3(static_cast<math::Vec3&>(screen).get_x() * 960.0f + 960.0f,
                          540.0f - static_cast<math::Vec3&>(screen).get_y() * 540.0f, 0.0f)
-            : c_OffScreenPos;
+            // A position the camera cannot see goes past the screen's corner, with a depth of 1 (a
+            // constant at 0x7100c36b50, not a global: no store in the unit's initialiser).
+            : math::Vec3(1920.0f, 1080.0f, 1.0f);
     if (pixel.get_z() == 1.0f) {
         return false;
     }

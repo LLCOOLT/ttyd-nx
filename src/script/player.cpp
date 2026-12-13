@@ -1590,12 +1590,22 @@ static math::Vec3 GetGroundPos(const math::Vec3& from, const math::Vec3& to) {
     u64 mask = mario != nullptr ? mario->getCollisionMask() : PLAYER_GROUND_COLLISION_MASK;
     CollisionResult result;
     FaceFilter notFloor = [](const math::Vec3& normal) { f32 y = normal.get_y(); return g_CollisionParam.m_FloorNormalY >= y; };
-    if (!g_CollisionScene->checkSegment(&result, CollisionSegment(from, to), reinterpret_cast<const void*>(notFloor),
-                                        mask)) {
-        // A plain copy (lane 3 as `to` has it), not Vec3's operator=, which clears lane 3.
-        static_cast<nn::util::Vector3f&>(result.m_Hit.m_Pos) = to;
+    bool hit = g_CollisionScene->checkSegment(&result, CollisionSegment(from, to), reinterpret_cast<const void*>(notFloor),
+                                        mask);
+    math::Vec3 out;
+    unsigned long long a, b;
+    if (hit) {
+        std::memcpy(&a, &result.m_Hit.m_Pos, 8);
+        std::memcpy(&b, reinterpret_cast<const char*>(&result.m_Hit.m_Pos) + 8, 8);
+        // FAKE (docs/FAKES.md): empty asm barrier, keeps SimplifyCFG from speculating the hit arm into a select.
+        __asm__ volatile("");
+    } else {
+        std::memcpy(&a, &to, 8);
+        std::memcpy(&b, reinterpret_cast<const char*>(&to) + 8, 8);
     }
-    return result.m_Hit.m_Pos;
+    std::memcpy(&out, &a, 8);
+    std::memcpy(reinterpret_cast<char*>(&out) + 8, &b, 8);
+    return out;
 }
 
 // 0x7100644ba0
@@ -1825,6 +1835,9 @@ static bool CheckAccessWaitObject(wld::chr::ChrHandle obj) {
     if (!param->m_AccessWaiting) {
         return false;
     }
+    // FAKE: reads obj's slot index ahead of the first lookup (docs/FAKES.md)
+    u32 index = obj.m_Index;
+    FAKE_VALUE(index);
     return param->m_AccessWait.get() == obj.get();
 }
 static as::string GetCaseMonoshiriLabel() {
@@ -1943,7 +1956,7 @@ static bool IsJumpStandJump() {
     if (mario == nullptr) {
         return false;
     }
-    return std::string_view(mario->m_Jump.data->name) == std::string_view("mario_jumpstand");
+    return mario->isJumpStandData();
 }
 static bool IsMoving() {
     Player* mario = GetMario();

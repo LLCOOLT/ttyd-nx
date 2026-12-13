@@ -13,7 +13,6 @@ namespace hit {
 // result tuples reach them through the GOT. Until it is decompiled, this list gives them a
 // definition outside CheckCTree's unit.
 extern const std::type_info* const g_AreaHitTypes[] = {
-    &typeid(ResultAreaHit),
     &typeid(util::DynamicTuple::DynamicTupleBase),
 };
 

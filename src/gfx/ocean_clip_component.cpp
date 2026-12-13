@@ -85,7 +85,7 @@ __attribute__((noinline)) MemoryPoolSet::Allocation MemoryPoolSet::allocate(size
         }
         // The pools in order; a new one when none has room.
         size_t i = 0;
-        while (true) {
+        while (!result.m_IsValid) {
             memory = m_Pools[i];
             offset = (alignment - 1 + memory->m_Offset) & -alignment;
             result.m_IsValid = static_cast<size_t>(offset + size) <= memory->m_Size;
@@ -289,11 +289,23 @@ bool StartupData::hasProperty(s32 kind, const char* name, size_t length) const {
         key.append(name, length);
         keyPtr = key.c_str();
     } else if (kind == 1) {
+        const Kind* pk = &k;
         key.assign(name, length);
-        key.append(k.m_Suffix);
+        // FAKE: keeps &s_Kinds[kind] live in a callee-saved register across assign (docs/FAKES.md)
+        FAKE_VALUE(pk);
+        key.append(pk->m_Suffix);
         keyPtr = key.c_str();
     }
-    return FindSet(m_Files[kind], keyPtr) != nullptr;
+    fs::ArchivePropertyFile* file = m_Files[kind];
+    bool found = false;
+    if (file != nullptr) {
+        u32 hash = crc32(0, keyPtr, strlen(keyPtr));
+        std::map<u32, std::unique_ptr<fs::ArchiveProperties::Property> >::iterator it = file->m_Properties.find(hash);
+        found = it != file->m_Properties.end() && it->second.get() != nullptr;
+        // FAKE: keeps the lookup's result merge apart from the null-file path (docs/FAKES.md)
+        FAKE_VALUE(file);
+    }
+    return found;
 }
 
 }  // namespace scene

@@ -118,33 +118,41 @@ void TextureLibrary::update() {
 
 // 0x710024bf2c
 nn::gfx::DescriptorSlot TextureLibrary::findTexture(s32 group, const char* name) {
+    // The three searches share one return: main merges them on the archive and on the index.
+    nn::gfx::ResTextureFile* archive;
+    s64 index;  // FAKE: FindIndex returns an int; the wide local gives main's -1 test and merged index
     if (IsStartupLoaded(*this)) {
         for (const Entry& entry : m_Entries) {
             if (entry.m_Group == group) {
-                s32 index = entry.m_Archive->GetTextureDic()->FindIndex(name);
+                archive = entry.m_Archive;
+                index = archive->GetTextureDic()->FindIndex(name);
                 if (index != -1) {
-                    return SlotOf(entry.m_Archive->GetResTexture(index));
+                    goto found;
                 }
             }
         }
         for (const Entry& entry : m_MapEntries) {
             if (entry.m_IsLoaded && entry.m_Group == group) {
-                s32 index = entry.m_Archive->GetTextureDic()->FindIndex(name);
+                archive = entry.m_Archive;
+                index = archive->GetTextureDic()->FindIndex(name);
                 if (index != -1) {
-                    return SlotOf(entry.m_Archive->GetResTexture(index));
+                    goto found;
                 }
             }
         }
         for (const Entry& entry : m_DisposEntries) {
             if (entry.m_IsLoaded && entry.m_Group == group) {
-                s32 index = entry.m_Archive->GetTextureDic()->FindIndex(name);
+                archive = entry.m_Archive;
+                index = archive->GetTextureDic()->FindIndex(name);
                 if (index != -1) {
-                    return SlotOf(entry.m_Archive->GetResTexture(index));
+                    goto found;
                 }
             }
         }
     }
     return nn::gfx::DescriptorSlot();
+found:
+    return SlotOf(archive->GetResTexture(index));
 }
 
 // 0x710024b5f0
@@ -238,8 +246,8 @@ TextureLibrary::TextureRef TextureLibrary::findTexture(s32 group, const std::str
         texture = find(arg, m_DisposEntries.data(), m_DisposEntries.data() + m_DisposEntries.size());
     }
     if (texture != nullptr) {
-        ref.m_View = texture->GetTextureView();
         ref.m_Slot = texture->GetUserDescriptorSlot();
+        ref.m_View = texture->GetTextureView();
     }
     return ref;
 }

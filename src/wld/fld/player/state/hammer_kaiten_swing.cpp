@@ -183,7 +183,8 @@ void HammerKaitenSwing::enter(Player* player) {
     kaiten.m_Level = m_Level;
     collision::hit::ShapeObj* added = root->m_Shapes.AddShape(std::move(shape));
     root->m_Changed = true;
-    added->m_Name = sKaitenShapeName;
+    // assign(data, size): main calls assign(const char*, size_t) here, not operator=(const char*).
+    added->m_Name.assign(name.data(), name.size());
     added->m_Owner = root;
     root->m_Dirty = true;
     added->SetGroup(0x20);

@@ -192,9 +192,6 @@ void Effect::SetData(s32 busIndex, const data::EffectData* data) {
             bool made = true;
             s32 entryBus = entry.bus;
             switch (entry.type) {
-            case FX_NONE:
-                fx = m_Manager->CreateFxNone("None", entry.option, FxChannel(entry.channel), entryBus, 6, false);
-                break;
             case FX_REVERB:
                 fx = m_Manager->CreateFxReverb("Reverb", entry.option, static_cast<const fx::ReverbParam*>(entry.param),
                                                FxChannel(entry.channel), entryBus);
@@ -242,6 +239,9 @@ void Effect::SetData(s32 busIndex, const data::EffectData* data) {
                 fx = m_Manager->CreateFxLightLimiter("CpuLightLimiter", entry.option,
                                                      static_cast<const fx::LightLimiterParam*>(entry.param),
                                                      FxChannel(entry.channel), entryBus);
+                break;
+            case FX_NONE:
+                fx = m_Manager->CreateFxNone("None", entry.option, FxChannel(entry.channel), entryBus, 6, false);
                 break;
             default:
                 made = false;

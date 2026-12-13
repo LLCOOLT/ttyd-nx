@@ -93,6 +93,31 @@ util::HandleBase HandleOfObject(HandlePtr* object) {
     return handle;
 }
 
+// HandleOfObject with the type declared before the index: setFollowParts merges the empty
+// handle's type before its index.
+util::HandleBase HandleOfParts(HandlePtr* object) {
+    HandlePtr* cached = nullptr;
+    u64 serial = 0;
+    u32 type = util::HANDLE_TYPE_NONE;
+    u32 index = util::HANDLE_INDEX_NONE;
+    u32 slotIndex = object->m_Index;
+    if (slotIndex != util::HANDLE_INDEX_NONE) {
+        util::HandleSlot& slot = util::g_HandleSlots[object->m_Type][slotIndex];
+        if (slot.object == object) {
+            index = slotIndex;
+            serial = slot.serial;
+            type = object->m_Type;
+            cached = object;
+        }
+    }
+    util::HandleBase handle;
+    handle.m_Serial = serial;
+    handle.m_Index = index;
+    handle.m_Type = type;
+    handle.m_Object = cached;
+    return handle;
+}
+
 }  // namespace
 
 // 0x71007a9734
@@ -915,15 +940,17 @@ void Effect::setFollowParts(unit::UNITPARTS* parts, const char* locator, bool po
     // again for the locator after the handle's stores).
     if (parts->m_Model.get() == nullptr) {
         util::HandleBase handle = HandleOf(parts);
-        m_FollowPartsLocator = nullptr;
         m_FollowParts = handle;
+        // FAKE: memset (docs/FAKES.md): main keeps this null store in the branch; a plain
+        // `= nullptr` is sunk into the join with the else branch's store (a phi).
+        std::memset(&m_FollowPartsLocator, 0, sizeof(m_FollowPartsLocator));
     } else {
-        m_FollowParts = HandleOf(parts);
+        m_FollowParts = HandleOfParts(parts);
         m_FollowPartsLocator = parts->m_Model->m_ModelLoads.m_Model->getObj()->m_Locators->find(locator);
     }
+    m_FollowPartsOn = true;
     m_FollowPartsPosOnly = posOnly;
     m_FollowPartsArg3 = arg3;
-    m_FollowPartsOn = true;
     m_FollowPartsArg4 = arg4;
 }
 

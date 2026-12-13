@@ -92,9 +92,10 @@ public:
     void SetFont(Font* primary, Font* alternate);
     // The character drawn for those neither font has (0x71001b9f0c).
     void SetAlternateChar(uint16_t code) override;
-    // Whether either font has the character (0x71001ba1f4; a virtual of nn::font::Font, declared
-    // plain here so that the vtable is not changed).
-    bool HasGlyph(uint16_t code) const;
+    // Whether either font has the character (0x71001ba1f4: PairFont's override of vtable slot 21,
+    // Font::Slot21). Declared plain, under its own name, so that the vtable is not changed and the
+    // call stays direct; the code is a uint32_t, zero-extended by the caller as in main.
+    bool Slot21Direct(uint32_t code) const;
 
     u8 storage_08[0x28 - 0x8];
 };

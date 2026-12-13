@@ -193,8 +193,9 @@ EffectSignal::~EffectSignal() {}
 snd::EffectTarget* EffectSignal::create(snd::SoundSignal* signal, const char* label, f32 x, f32 y,
                                         f32 z) {
     EffectTarget* target = new EffectTarget(m_Manager);
-    target->m_Handle = m_Manager->entry(label, nn::util::Vector3fType{{x, y, z}},
-                                        nn::util::Vector3f::ConstantZero, 1.0f, false);
+    // FAKE: copied in two pieces (Handle::assignInPieces) for main's ascending copy.
+    target->m_Handle.assignInPieces(m_Manager->entry(label, nn::util::Vector3fType{{x, y, z}},
+                                                     nn::util::Vector3f::ConstantZero, 1.0f, false));
     return target;
 }
 

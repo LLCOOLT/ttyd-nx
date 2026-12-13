@@ -1693,18 +1693,18 @@ static gfx::ModelAnim* GetPartsAnime(Model* model) {
 static void AnimeWaitPlayComplete(s32 id, s32 parts) {
     UNITPARTS* p = GetParts(id, parts);
     if (as::Context::current()->isFirstCall()) {
-        as::Context::current()->wait();
+        as::g_Manager->getCurrentContext()->wait();
         return;
     }
     if (p != nullptr) {
         Model* model = p->m_Model.get();
         if (model == nullptr || !model->m_StateReady) {
-            as::Context::current()->wait();
+            as::g_Manager->getCurrentContext()->wait();
             return;
         }
         gfx::ModelAnim* anim = GetPartsAnime(model);
         if (anim != nullptr && !anim->isEnd()) {
-            as::Context::current()->wait();
+            as::g_Manager->getCurrentContext()->wait();
             return;
         }
     }

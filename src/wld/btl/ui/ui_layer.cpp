@@ -1421,7 +1421,11 @@ inline void SetTextAlign(msg::TextWriter* writer, u32 flags) {
     } else {
         writer->SetDrawFlag(0x111);
     }
-    writer->resetCursor();
+    // FAKE: cursor through the writer (docs/FAKES.md): main stores the cursor off the writer itself,
+    // not off its font base (whose address it forms only for StartPrint).
+    f32* cursor = reinterpret_cast<f32*>(reinterpret_cast<u8*>(writer) + 0x1c);
+    cursor[0] = writer->m_OriginX;
+    cursor[1] = writer->m_OriginY;
 }
 
 // The colour `flags` ask for.
@@ -1683,11 +1687,17 @@ __attribute__((noinline)) void UILayer::setText(const char* label, s32 value0, s
     SetExpandedText(this, label, values, buffer, size, pane, flags, scale);
 }
 
+// FAKE: inline helper (docs/FAKES.md): main allocates the temporary text Value below the insert
+// values on the stack, which the assignment only gets when it is inlined from a helper.
+static inline void SetTextValue(msg::pm2::InsertValues& values, s32 index, const char* text) {
+    values.values[index] = text;
+}
+
 // 0x71006af2f0
 __attribute__((noinline)) void UILayer::setText(const char* label, const char* text, char16_t* buffer, s32 size, const char* pane,
                       u32 flags, f32 scale) {
     msg::pm2::InsertValues values;
-    values.values[0] = text;
+    SetTextValue(values, 0, text);
     SetExpandedText(this, label, values, buffer, size, pane, flags, scale);
 }
 

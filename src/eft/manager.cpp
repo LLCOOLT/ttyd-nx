@@ -532,6 +532,8 @@ bool CheckEmitterCulling(void* arg) {
 
 }  // namespace
 
+void* Effect::operator new[](size_t size) { return mem::g_Manager->Alloc(size, 0x10, 0); }
+
 // 0x710022b688
 Manager::Manager()
     : m_EffectCount(EFFECT_COUNT),

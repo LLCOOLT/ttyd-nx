@@ -152,21 +152,23 @@ ActionScripts::~ActionScripts() {
 
 // 0x710050f0a0
 void ActionScripts::releaseEnded(s32 mode) {
-    m_Stopped = as::ContextHandle();
+    m_Stopped.reset();
     s32 first = 0;
-    for (s32 word = 0; word < 16; word++, first += 8) {
+    s32 end = 8;
+    for (s32 word = 0; word < 16; word++, first += 8, end += 8) {
         if (first >= static_cast<s32>(m_Num)) {
             return;
         }
-        s32 end = first + 8 > static_cast<s32>(m_Num) ? static_cast<s32>(m_Num) : first + 8;
+        if (end > static_cast<s32>(m_Num)) {
+            end = static_cast<s32>(m_Num);
+        }
         if (m_RunWords[word] == 0) {
             continue;
         }
         for (s32 i = first; i < end; i++) {
-            ScriptFunc& func = m_Funcs[i];
-            if (func.m_Started && !IsFuncRunning(func)) {
-                func.m_Context = as::ContextHandle();
-                func.m_Started = false;
+            if (m_Funcs[i].m_Started && !IsFuncRunning(m_Funcs[i])) {
+                m_Funcs[i].m_Context = as::ContextHandle();
+                m_Funcs[i].m_Started = false;
                 ClearRunFlag(*this, i);
                 start(mode);
             }
@@ -471,7 +473,9 @@ void SetupItemAfterReflection(Chr* chr) {
 // (PeraShadowComponent::m_UsesDarknessFade).
 // The render object `model` shows now.
 static gfx::models::DefaultObj* GetShownObj(base::Model* model) {
-    return model->getObj();
+    base::ModelUnit* const* objs = model->m_Objs.data();
+    base::ModelUnit* unit = objs[model->m_CurrentObj];
+    return unit->obj;
 }
 
 void EnablePeraShadow(Chr* chr, bool castShadow) {
@@ -481,7 +485,8 @@ void EnablePeraShadow(Chr* chr, bool castShadow) {
         return;
     }
     for (s32 i = 0; i < (s32)model->m_Objs.size(); i++) {
-        base::ModelUnit* unit = model->m_Objs.size() > static_cast<size_t>(i) ? model->m_Objs[i] : nullptr;
+        auto at = [model](size_t n) -> base::ModelUnit* { return n < model->m_Objs.size() ? model->m_Objs[n] : nullptr; };
+        base::ModelUnit* unit = at(i);
         if (unit == nullptr) {
             continue;
         }

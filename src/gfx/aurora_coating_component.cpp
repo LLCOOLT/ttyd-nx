@@ -45,9 +45,9 @@ void AuroraCoatingComponent::calc() {
     f32 effectY = m_EffectY ? 1.0f : 0.0f;
     f32 effectZ = m_EffectZ;
     f32 clipX = m_ClipX;
-    f32 clipY = m_ClipYZW[0];
-    f32 clipZ = m_ClipYZW[1];
-    f32 clipW = m_ClipYZW[2];
+    f32 clipY = m_ClipY;
+    f32 clipZ = m_ClipZW[0];
+    f32 clipW = m_ClipZW[1];
     for (size_t i = 0; i < static_cast<nn::g3d::ModelObj*>(m_Model->getG3dModel())->GetShapeCount(); i++) {
         if (m_Shapes[i]) {
             SetShapeEffectParams(m_Model, i, effectX, effectY, effectZ);

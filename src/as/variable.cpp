@@ -7,6 +7,8 @@
 
 namespace as {
 
+Variable::~Variable() { clear(); }
+
 Variable::Variable(s32 value) {
     m_Value.pointer = nullptr;
     m_Type = TYPE_INT;

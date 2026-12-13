@@ -567,7 +567,7 @@ void BaseNX::OnSoundFrame(uintptr_t arg) {
     while (!base->m_AudioOutFailed) {
         nn::audio::AudioOutBuffer* buffer = nn::audio::GetReleasedAudioOutBuffer(audioOut);
         if (buffer == nullptr) {
-            nn::os::TimedWaitSystemEvent(base->m_AudioOutEvent.GetBase(), 1000000);
+            nn::os::TimedWaitSystemEvent(base->m_AudioOutEvent.GetBase(), nn::TimeSpan::FromMilliSeconds(1));
             continue;
         }
         size_t bufferSize = nn::audio::GetAudioOutBufferBufferSize(buffer);
@@ -2577,28 +2577,33 @@ s32 SoundArchiveParametersHook::GetDecodeMode(const char* label) { return 0; }
 bool SoundArchiveParametersHook::GetLoopFlag(const char* label) { return false; }
 // 0x710006e0e4
 u32 SoundArchiveParametersHook::GetStartOffset(const char* label, u32 offset) { return offset; }
+s32 StartInfoNX_GetUserParamCallback(s32* param, void* handle)
+    __asm__("_ZN3snd6target11StartInfoNX20GetUserParamCallbackEPiPv");
+
 // 0x710005ff0c
 void StartInfoNX::SetUserCallback(void* handle) {
     BaseNX* base = BaseNX::GetInstance();
     Voice* voice = static_cast<Voice*>(handle);
     SoundHandle* sound = voice->m_Sound;
     if (base->IsLoadedInGroup(sound->m_SoundId, sound->m_Archive, sound->m_GroupName)) {
-        m_UserCallback = GetUserParamCallback;
+        m_UserCallback = reinterpret_cast<bool (*)(s32*, void*)>(StartInfoNX_GetUserParamCallback);
         m_UserCallbackArg = voice;
     }
 }
 
 // 0x710005ff60
-bool StartInfoNX::GetUserParamCallback(s32* param, void* handle) {
+// FAKE: main returns the constants 1 and 0 on separate paths; a `bool` return lets InstCombine fold the
+// phi into the branch condition. An `s32` return keeps both returns (same symbol through the asm label).
+s32 StartInfoNX_GetUserParamCallback(s32* param, void* handle) {
     Voice* voice = static_cast<Voice*>(handle);
     s32 pending = voice->m_PendingUserParam;
     if (pending >= 0) {
         *param = pending;
         voice->m_UserParam = pending;
         voice->m_PendingUserParam = -1;
-        return true;
+        return 1;
     }
-    return false;
+    return 0;
 }
 
 // 0x710005ffa8
@@ -2662,12 +2667,16 @@ void StartInfoNX::SetParams(void* params) {
     while (true) {
         char* dst = parts[count];
         char c = *src++;
-        do {
+        while (true) {
             *dst++ = c;
             c = *src++;
-        } while (c != '_' && c != '.');
-        if (c == '.') {
-            src--;
+            if (c == '_') {
+                break;
+            }
+            if (c == '.') {
+                src--;
+                break;
+            }
         }
         *dst = '\0';
         if (count == last || *src == '.') {

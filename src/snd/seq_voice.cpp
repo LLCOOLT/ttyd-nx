@@ -742,23 +742,27 @@ void SeqVoice::UpdateParallel() {
         if (m_State != STATE_START) {
             return;
         }
-        if (!IsEnvelopeEnd()) {
-            m_Length = 0.0f;
-            for (s32 i = 0; i < m_Info->m_Count; i++) {
-                f32 length;
-                m_Children->m_Parallel[i] = PlayChild(&m_Buffer->m_Elements[m_Info->m_Order[i]],
-                                                      &m_Info->m_Elements[m_Info->m_Order[i]], &length, false);
-                m_Children->m_ParallelLoop[i] = false;
-                Voice* child = GetChild(m_Children->m_Parallel[i]);
-                if (child != nullptr && child->IsActive()) {
-                    m_Children->m_ParallelLoop[i] = child->m_Data->m_SeqLoop != 0;
-                }
-                m_Children->m_ParallelEnded[i] = false;
-                if (length > m_Length) {
-                    m_Length = length;
+        // FAKE: the children started inside an immediately called lambda (a helper boundary: the game
+        // started them in an inline helper, so this block is inlined as a function of its own).
+        [&] {
+            if (!IsEnvelopeEnd()) {
+                m_Length = 0.0f;
+                for (s32 i = 0; i < m_Info->m_Count; i++) {
+                    f32 length;
+                    m_Children->m_Parallel[i] = PlayChild(&m_Buffer->m_Elements[m_Info->m_Order[i]],
+                                                          &m_Info->m_Elements[m_Info->m_Order[i]], &length, false);
+                    m_Children->m_ParallelLoop[i] = false;
+                    Voice* child = GetChild(m_Children->m_Parallel[i]);
+                    if (child != nullptr && child->IsActive()) {
+                        m_Children->m_ParallelLoop[i] = child->m_Data->m_SeqLoop != 0;
+                    }
+                    m_Children->m_ParallelEnded[i] = false;
+                    if (length > m_Length) {
+                        m_Length = length;
+                    }
                 }
             }
-        }
+        }();
         m_State = STATE_PLAY;
     }
     m_PlayTime = 0.0f;
@@ -1923,6 +1927,9 @@ s32 SeqVoice::GetDataType() const { return m_Info->m_DataType; }
 // 0x710004a388
 s32 SeqVoice::GetDataIndex() const { return m_Info->m_DataIndex; }
 
+// FAKE: the store is made in an inline function, so the bool parameter's zext happens at the call (docs/FAKES.md).
+static inline void SetPrepare(PlayParam& param, bool layer) { param.m_Prepare = layer; }
+
 // 0x710004a394
 VoiceHandle SeqVoice::PlayChild(const data::VoiceBuffer* data, data::SeqVoiceInfo::Element* element, f32* length,
                                 bool layer) {
@@ -1932,9 +1939,9 @@ VoiceHandle SeqVoice::PlayChild(const data::VoiceBuffer* data, data::SeqVoiceInf
         slot.clear();
     }
     PlayParam param(0.0f, 0.0f, 1.0f, m_NoParentSlot, m_Mode, m_PlayFlags, m_PlayId);
-    Manager* owner = m_Owner;
-    param.m_Prepare = layer;
+    SetPrepare(param, layer);
     Handle actor = m_Actor;
+    Manager* owner = m_Owner;
     Handle self(static_cast<HandlePtr*>(this));
     // PlayVoiceData takes the buffer as its flag name argument and the element as its info.
     VoiceHandle handle = owner->PlayVoiceData(slot, "", reinterpret_cast<const char*>(data),

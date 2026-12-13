@@ -57,7 +57,9 @@ inline bool HasStatus(BTLUNIT* unit, s32 type) {
 }
 
 // Fills in `disp` for the status of `def`: its turns and power, a white icon at rest.
-inline void SetStatusDisp(BTLUNIT* unit, const StatusIconDef* def, StatusIconDisp* disp, s32 type) {
+// `rotateZ` is read after the other fields are set (CheckGuruguruIcon's spin).
+inline void SetStatusDisp(BTLUNIT* unit, const StatusIconDef* def, StatusIconDisp* disp, s32 type,
+                          const f32& rotateZ = 0.0f) {
     s32 turn;
     s32 power;
     unit->getStatus(type, &turn, &power);
@@ -67,7 +69,7 @@ inline void SetStatusDisp(BTLUNIT* unit, const StatusIconDef* def, StatusIconDis
     disp->m_Frame = def->m_Frame;
     disp->m_Scale = math::Vec3(1.0f, 1.0f, 1.0f);
     disp->m_Translate = math::Vec3(0.0f, 0.0f, 0.0f);
-    disp->m_Rotate = math::Vec3(0.0f, 0.0f, 0.0f);
+    disp->m_Rotate = math::Vec3(0.0f, 0.0f, rotateZ);
     disp->m_Color = 0xffffffff;
     disp->m_Flags = def->m_Flags;
     disp->m_RotateOffset = math::Vec3(0.0f, 0.0f, 0.0f);
@@ -157,8 +159,7 @@ static bool CheckGuruguruIcon(BTLUNIT* unit, const StatusIconDef* def, StatusIco
         return false;
     }
     work->m_GuruguruAngle += 4.0f;
-    SetStatusDisp(unit, def, disp, type);
-    disp->m_Rotate = math::Vec3(0.0f, 0.0f, work->m_GuruguruAngle);
+    SetStatusDisp(unit, def, disp, type, work->m_GuruguruAngle);
     disp->m_RotateOffset = math::Vec3(0.0f, 4.0f, 0.0f);
     return true;
 }

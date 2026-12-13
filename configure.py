@@ -90,7 +90,7 @@ GAME_FLAGS = ["--target=aarch64-linux-musl", "-fsigned-char", "-fno-builtin-bcmp
 # without LTO: it calls operator new/delete instead of inlining them and reaches its own vtables
 # through the GOT. These snd units are the game's own sound code, after the library, built with
 # LTO like the rest of the game.
-SND_GAME = ["battle", "custom_bgm", "custom_ff", "fnd/vec3", "fx/fx_sample", "gobj", "gogo_s", "memory",
+SND_GAME = ["battle", "custom_bgm", "custom_ff", "fnd/vec3", "fx/fx_sample", "fx/fx_sample_target_owner", "gobj", "gogo_s", "memory",
             "proxy_mem_snd", "ray_voice", "sound3_d_engine_gogo_s", "target_elf_file", "target_file",
             "target_sound3_d_engine", "target_vibration"]
 

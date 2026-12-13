@@ -579,7 +579,7 @@ void Manager::setEnterLink(const char* map, const char* name) {
     m_ArriveSide = ARRIVE_NONE;
 }
 
-// 0x7100561320
+// 0x7100561550
 void Manager::load(fs::ElfFile* file, const char* map) {
     clearLinks();
     const MapLinkData* data = FindMapLinks(file, map);
@@ -591,8 +591,11 @@ void Manager::load(fs::ElfFile* file, const char* map) {
         return;
     }
     u32 count = data->m_Count;
-    for (u32 i = 0; i < count; i++) {
-        addLink(links[i]);
+    if (count != 0) {
+        u32 i = 0;
+        do {
+            addLink(links[i]);
+        } while (++i < count);
     }
     addLink(s_SaveLink);
     for (size_t i = 0; i < m_Count; i++) {
@@ -601,7 +604,7 @@ void Manager::load(fs::ElfFile* file, const char* map) {
             m_Ctrls[node->getType()]->entry(node);
         }
     }
-    for (size_t i = 0; i < m_Count; i++) {
+    for (size_t i = 0; m_Count > i; i++) {
         selectSameLocateLink(m_Links[m_Count - 1 - i]->nameOrNull());
     }
 }

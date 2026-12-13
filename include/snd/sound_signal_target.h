@@ -8,6 +8,7 @@
 // user's copy serves every class that keeps them.
 
 #include "snd/fnd/vec3.h"
+#include "snd/handle_ptr.h"
 #include "types.h"
 
 namespace snd {
@@ -45,7 +46,9 @@ public:
     virtual void update() = 0;
     virtual SoundSignalEffectEmitter* createEffectEmitter(const char* name) { return nullptr; }
     virtual void destroyEffectEmitter(SoundSignalEffectEmitter* emitter) {}
-    virtual void finalize() {}
+    // Called when the signal starts a voice for the target, with the voice's handle and the
+    // signal actor's (wld::base::SoundSignalTarget hands the voice to its owner).
+    virtual void notifyVoice(Handle voice, Handle actor) {}
 };
 
 class EffectTarget {

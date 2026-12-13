@@ -118,13 +118,14 @@ void* ElfLoader::FindSymbol(const char* name) {
     if (m_GlobalEnd == 0) {
         return nullptr;
     }
-    const char* strings = reinterpret_cast<const char*>(GetSectionData(m_Strtab));
-    for (s32 i = m_FirstGlobal; i < m_GlobalEnd; i++) {
-        const ElfSymbol* symbol = &m_Symbols[i];
+    // Integer sums keep main's operand order (pointer arithmetic would merge into image + (offset + x)).
+    u64 strings = m_Strtab->offset + reinterpret_cast<u64>(m_Image);
+    const ElfSymbol* symbol = &m_Symbols[m_FirstGlobal];
+    for (s32 i = m_FirstGlobal; i < m_GlobalEnd; i++, symbol++) {
         if (symbol->name != 0 && symbol->IsGlobal() && symbol->size != 0 &&
-            strcmp(name, strings + symbol->name) == 0) {
-            void* address = const_cast<u8*>(GetSectionData(&m_Sections[symbol->shndx])) +
-                            symbol->value;
+            strcmp(name, reinterpret_cast<const char*>(strings + symbol->name)) == 0) {
+            void* address = reinterpret_cast<void*>(symbol->value + reinterpret_cast<u64>(m_Image) +
+                                                    m_Sections[symbol->shndx].offset);
             m_Cache[name] = address;
             return address;
         }

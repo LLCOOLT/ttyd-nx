@@ -382,12 +382,14 @@ void CaptureImage::draw(CommandBuffer& buffer) {
         buffer.current().SetRenderTargets(1, &target, depth);
     }
     // The screen size read as one pair (main: ldr d, lane 1 moved out).
+    // The width, the screen, then the viewport between the two sizes (main: viewport lanes first in each fmul).
+    f32 width = static_cast<f32>(m_StackBuffers[index]->m_Info->GetWidth());
     float32x2_t screen = vld1_f32(m_ViewportScreen);
-    f32 scaleX = static_cast<f32>(m_StackBuffers[index]->m_Info->GetWidth()) / vget_lane_f32(screen, 0);
+    f32 scaleX = width / vget_lane_f32(screen, 0);
+    float32x4_t vp = m_Viewport._v;
     f32 scaleY = static_cast<f32>(m_StackBuffers[index]->m_Info->GetHeight()) / vget_lane_f32(screen, 1);
-    SetViewport(m_Manager, buffer, vgetq_lane_f32(m_Viewport._v, 0) * scaleX,
-                vgetq_lane_f32(m_Viewport._v, 1) * scaleY, vgetq_lane_f32(m_Viewport._v, 2) * scaleX,
-                vgetq_lane_f32(m_Viewport._v, 3) * scaleY);
+    SetViewport(m_Manager, buffer, vgetq_lane_f32(vp, 0) * scaleX, vgetq_lane_f32(vp, 1) * scaleY,
+                vgetq_lane_f32(vp, 2) * scaleX, vgetq_lane_f32(vp, 3) * scaleY);
     {
         const f32 zero[4] = {0.0f, 0.0f, 0.0f, 0.0f};
         nvnCommandBufferClearColor(buffer.currentNvn(), 0, zero, 8);

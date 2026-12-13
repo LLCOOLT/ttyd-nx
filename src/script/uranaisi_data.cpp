@@ -63,12 +63,18 @@ const char* const g_ShineFlags[SHINE_FLAG_NUM] = {
 
 // The index of `flag` in `flags`, or -1.
 inline s32 FindFlag(const char* flag, const char* const* flags, s32 num) {
-    for (s32 i = 0; i < num; i++) {
-        if (std::strcmp(flag, flags[i]) == 0) {
-            return i;
+    s32 i = 0;
+    const char* f = flags[0];
+    while (std::strcmp(flag, f) != 0) {
+        // Like main, this reads flags[num] before the bound test (the arrays are followed by more data).
+        f = flags[++i];
+        // FAKE: keeps the next name a latch load, so the first stays a constant (docs/FAKES.md)
+        FAKE_VALUE(f);
+        if (i >= num) {
+            return -1;
         }
     }
-    return -1;
+    return i;
 }
 
 // A table of data_ui.elf, or null.
@@ -224,8 +230,11 @@ inline s32 GetCollectCountRemain(const wld::fld::data::UICollectData* (*getTable
         num++;
     }
     s32 count = 0;
-    u32 index = 0;
-    for (s64 i = 0; i < num; i++, index++) {
+    // The loop counts up to zero (`left`) beside the entry index `i`: LSR then keeps the 32-bit message
+    // index, the entry offset and the zero-test counter as three induction variables (main's three).
+    s64 i = 0;
+    for (s64 left = -num; left != 0; left++, i++) {
+        u32 index = static_cast<u32>(i);
         const wld::fld::data::UICollectData* entries = getTable();
         const wld::fld::data::UICollectData* entry = entries != nullptr ? &entries[i] : nullptr;
         if (pouch::g_Switch->getGswf(entry->flag)) {
@@ -324,11 +333,12 @@ inline s32 MakeCollectTable(bool fill, const wld::fld::data::UICollectData* (*ge
         if (!pouch::g_Switch->getGswf(entry->flag)) {
             s32 no = pouch::GetGswEventNo(entry->event, 0);
             if (no != -1 && no <= now) {
+                const char* flag = entry->flag;
                 s32 found = -1;
-                if (g_Data.m_Mode == MODE_SUPERCOIN) {
-                    found = FindFlag(entry->flag, g_ShineFlags, SHINE_FLAG_NUM);
-                } else if (g_Data.m_Mode == MODE_STARPIECE) {
-                    found = FindFlag(entry->flag, g_StarpieceFlags, STARPIECE_FLAG_NUM);
+                if (g_Data.m_Mode == MODE_STARPIECE) {
+                    found = FindFlag(flag, g_StarpieceFlags, STARPIECE_FLAG_NUM);
+                } else if (g_Data.m_Mode == MODE_SUPERCOIN) {
+                    found = FindFlag(flag, g_ShineFlags, SHINE_FLAG_NUM);
                 }
                 if (found != -1) {
                     if (fill) {

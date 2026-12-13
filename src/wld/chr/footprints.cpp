@@ -86,8 +86,8 @@ void Footprints::updateHit(const math::Vec3& pos, f32 dir, f32 speed) {
     if (!m_Initialized) {
         return;
     }
-    const Data& data = s_FootprintsData[m_Type];
     if (!m_Shown.empty()) {
+        const Data& data = s_FootprintsData[m_Type];
         // No print until the character is a step from the last one; standing still, none.
         math::Vec3 last = m_Shown.front()->m_Pos;
         f32 distance = (last - pos).Length();
@@ -105,37 +105,45 @@ void Footprints::updateHit(const math::Vec3& pos, f32 dir, f32 speed) {
         }
     }
 
-    // A free print, else the oldest shown one.
+    // A free print, else the oldest shown one (placed before it leaves the shown list).
+    auto place = [&](Print* p) {
+        p->m_IsLeft = m_NextIsLeft;
+        // main copies the 16 bytes of the vector (the base copy), not the lanes (math::Vec3::operator=)
+        static_cast<nn::util::Vector3f&>(p->m_Pos) = pos;
+        p->m_Angle = 360.0f - dir;
+        p->m_Time = 0.0f;
+        p->m_Alpha = 1.0f;
+    };
     Print* print;
     if (m_Free.empty()) {
         print = m_Shown.back();
+        place(print);
         m_Shown.pop_back();
     } else {
         print = m_Free.front();
         m_Free.pop_front();
+        place(print);
     }
-    print->m_IsLeft = m_NextIsLeft;
-    print->m_Pos = pos;
-    print->m_Angle = 360.0f - dir;
-    print->m_Time = 0.0f;
-    print->m_Alpha = 1.0f;
     m_Shown.push_front(print);
 
-    math::Mtx43 rot(nn::util::neon::MatrixSetRotateXyz(math::Vec3(0.0f, nn::util::DegreeToRadian(print->m_Angle), 0.0f)._v));
-    math::Mtx43 trans =
-        math::Mtx43::MakeTranslation(math::Vec3(print->m_IsLeft ? -data.m_FootOffset : data.m_FootOffset, 0.0f, 0.0f));
-    math::Mtx43 scale = math::Mtx43::MakeScale(math::Vec3(data.m_Scale, data.m_Scale, data.m_Scale));
-    math::Mtx43 mtx = scale * trans * rot * math::Mtx43::MakeTranslation(print->m_Pos);
+    if (Print* shown = m_Shown.front()) {
+        const Data& data = s_FootprintsData[m_Type];
+        math::Mtx43 rot(nn::util::neon::MatrixSetRotateXyz(math::Vec3(0.0f, nn::util::DegreeToRadian(shown->m_Angle), 0.0f)._v));
+        math::Mtx43 trans =
+            math::Mtx43::MakeTranslation(math::Vec3(shown->m_IsLeft ? -data.m_FootOffset : data.m_FootOffset, 0.0f, 0.0f));
+        math::Mtx43 scale = math::Mtx43::MakeScale(math::Vec3(data.m_Scale, data.m_Scale, data.m_Scale));
+        math::Mtx43 mtx = scale * trans * rot * math::Mtx43::MakeTranslation(shown->m_Pos);
 
-    gfx::models::DefaultObj* model = print->m_Model;
-    model->m_Matrix->m_Mtx = mtx;
-    *model->m_Matrix->m_OwnerDirty = true;
+        gfx::models::DefaultObj* model = shown->m_Model;
+        model->m_Matrix->m_Mtx = mtx;
+        *model->m_Matrix->m_OwnerDirty = true;
 
-    bool wasDirty = model->m_Srt->m_IsDirty;
-    model->m_Srt->m_IsDirty = false;
-    model->setTranslate(math::Vec3(mtx.get_axis_w()));
-    model->m_Srt->m_IsDirty |= wasDirty;
-    model->m_HideFlags &= ~gfx::RenderObj::HIDE_BY_SCRIPT;
+        bool wasDirty = model->m_Srt->m_IsDirty;
+        model->m_Srt->m_IsDirty = false;
+        model->setTranslate(math::Vec3(mtx.get_axis_w()));
+        model->m_Srt->m_IsDirty |= wasDirty;
+        model->m_HideFlags &= ~gfx::RenderObj::HIDE_BY_SCRIPT;
+    }
 
     m_NextIsLeft = !m_NextIsLeft;
     m_LastStepTicks = sys::time::g_TimeManager->m_Timers[sys::time::TIMER_FIELD].m_TotalTicks;

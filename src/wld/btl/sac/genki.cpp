@@ -999,6 +999,21 @@ void GenkiEnd() {
     }
 }
 
+// unit::ChangePose (motion restarted) with the name addressed one past the pose table pointer.
+// FAKE: main builds the address of the name copy's second store from the part
+// (`add x8, part, #0x47b`), which needs the name reached from the field before it (docs/FAKES.md).
+static inline void ChangePoseAfterTable(unit::UNITPARTS* p, const char* pose, f32 blend, u32 flags) {
+    strcpy(reinterpret_cast<char*>(&p->m_PoseTable + 1), pose);
+    p->m_Unit->m_AnimeAutoBlend = false;
+    p->m_Unit->m_AnimeAutoBlendCount = 0;
+    p->m_PoseBlend = blend;
+    p->m_PoseSpeedRate = 1.0f;
+    p->m_PoseFrameRate = 1.0f;
+    p->m_MotionSpeed = 1.0f;
+    p->m_MotionFrame = 0.0f;
+    p->m_AnimeFlags = (p->m_AnimeFlags & ~0x69b) | flags;
+}
+
 // 0x71004d0700
 void GenkiWeaponEntry() {
     ACWork* ac = g_BattleWork->m_AC;
@@ -1017,7 +1032,7 @@ void GenkiWeaponEntry() {
         SacGenkiWeapon& weapon = ac->m_GenkiWeapons[free[math::Randi(0, count - 1)]];
         weapon.m_State = 1;
         weapon.m_Timer = 7.0f;
-        unit::ChangePose(body, "M_C_2C", 0.0f, 3, false);
+        ChangePoseAfterTable(body, "M_C_2C", 0.0f, 3);
     }
 }
 

@@ -116,7 +116,8 @@ bool VirtualScene::destroy() {
 // The aspect of the screen of the first monitor model of `scene`: its rigid shape's box, width
 // over height (or the other sides when that is not positive); 0 without one.
 static f32 FindMonitorAspect(SceneObj* scene) {
-    for (ModelObj* model : scene->m_Models) {
+    // By reference: main reloads the element after the virtual calls and null-checks it for the dynamic_cast.
+    for (auto& model : scene->m_Models) {
         if (model->isHidden()) {
             continue;
         }

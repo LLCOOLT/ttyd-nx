@@ -73,7 +73,7 @@ public:
     }
     // Inline: the vtable is emitted by every unit that uses a Variable, and main reaches it
     // through the GOT even from the destructors (0x71002081ac).
-    virtual ~Variable() { reset(); }
+    virtual ~Variable();
 
     // The value converted to the type asked for. The conversions test the other types in the
     // order of their values; clang turns such a chain into a switch that it lowers in reverse

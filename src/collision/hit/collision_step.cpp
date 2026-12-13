@@ -196,7 +196,7 @@ void CollisionStep::updatePositions() {
     for (const auto& entry : order) {
         wld::chr::Chr* chr = static_cast<wld::chr::Chr*>(entry.second->m_User);
         if (chr != nullptr) {
-            chr->updatePosition();
+            chr->updatePosition(entry.second);
         }
     }
 }

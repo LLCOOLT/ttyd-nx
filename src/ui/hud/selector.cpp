@@ -3177,8 +3177,9 @@ std::string Selector::getButtonSize() {
             }
             if (row.m_Coins > 0 || row.m_Monte > 0) {
                 const char* style = msg::g_Manager->getStyleData(m_Label.c_str())->name;
-                if (strcmp(style, "select_s") == 0 || strcmp(style, "select_ex") == 0 ||
-                    strcmp(msg::g_Manager->getStyleData(m_Label.c_str())->name, "select_m") == 0) {
+                if (strcmp(style, "select_s") == 0 || strcmp(style, "select_ex") == 0) {
+                    rowWidth += 130;
+                } else if (strcmp(msg::g_Manager->getStyleData(m_Label.c_str())->name, "select_m") == 0) {
                     rowWidth += 130;
                 } else if (strcmp(msg::g_Manager->getStyleData(m_Label.c_str())->name, "select_l") == 0) {
                     rowWidth += 160;
@@ -3187,7 +3188,7 @@ std::string Selector::getButtonSize() {
                     wide = true;
                 }
             }
-            width = std::max(width, rowWidth);
+            width = width < rowWidth ? rowWidth : width;
         }
     }
     // A large style that fits in a medium button takes the medium one.

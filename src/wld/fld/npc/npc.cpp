@@ -225,11 +225,11 @@ void Npc::changeState(NpcStateId id, bool force) {
     if (current != nullptr && current->m_Id != id) {
         m_PrevStateId = current->m_Id;
     }
-    if (!force && !m_StateReady) {
-        m_ReservedStateId = id;
+    if (force || m_StateReady) {
+        states->change(id);
         return;
     }
-    states->change(id);
+    m_ReservedStateId = id;
 }
 
 void Npc::changeStateExit(s32 reason) {
@@ -1995,10 +1995,10 @@ __attribute__((noinline)) bool Npc::access(u32 flags, Npc* other) {
     player::Player* mario = player::g_Manager->find("mario");
     u32 playerAction = mario->m_Flags->action;
     const collision::hit::HitInfo* hit1 = reinterpret_cast<const collision::object::ObjRoot*>(m_HitShape)->m_HitInfos.find([flags](const collision::hit::HitInfo& info) {
-        u32 group = info.m_Group;
         bool match = info.m_Other != nullptr && info.m_Other->m_Owner != nullptr &&
-                     (info.m_Other->m_Owner->m_Group & 1) != 0;
-        bool hit = ((flags >> group) & 1) != 0;
+                     (*reinterpret_cast<const u8*>(&info.m_Other->m_Owner->m_Group) & 1) != 0;
+        asm volatile("" ::: "memory");  // FAKE: keeps the flag/group loads after the owner checks
+        bool hit = ((flags >> info.m_Group) & 1) != 0;
         return hit & match;
     });
     const collision::hit::HitInfo* hit2 = reinterpret_cast<const collision::object::ObjRoot*>(m_HitShape)->m_HitInfos.find([flags](const collision::hit::HitInfo& info) {

@@ -344,6 +344,11 @@ size_t Manager::getAlignment(const char* name) {
 // keeps out of line; the preload draft below would inline them.
 template std::string* std::unique<std::string*, std::__equal_to<std::string, std::string> >(
     std::string*, std::string*, std::__equal_to<std::string, std::string>);
+// FAKE: the __wrap_iter unique of Renderer::endOtherRenderParams keeps its copy here (the preload lambdas
+// used it before they called the pointer form; without this copy the renderer's back end inlines more).
+template std::__wrap_iter<std::string*> std::unique<std::__wrap_iter<std::string*>,
+                                                    std::__equal_to<std::string, std::string> >(
+    std::__wrap_iter<std::string*>, std::__wrap_iter<std::string*>, std::__equal_to<std::string, std::string>);
 template void std::__sort<std::__less<std::string, std::string>&, std::string*>(
     std::string*, std::string*, std::__less<std::string, std::string>&);
 
@@ -541,7 +546,9 @@ void Manager::preLoad(const char* name, bool dispos, bool script, bool decomped)
                     }
                     elf->m_Manager->release(elf);
                     std::sort(paths.begin(), paths.end());
-                    paths.erase(std::unique(paths.begin(), paths.end()), paths.end());
+                    // On pointers: main calls std::unique<std::string*> (as the map preload), not the __wrap_iter one.
+                    std::string* last = std::unique(paths.data(), paths.data() + paths.size());
+                    paths.erase(paths.begin() + (last - paths.data()), paths.end());
                     for (std::vector<std::string>::iterator it = paths.begin(); it != paths.end(); ++it) {
                         load(it->c_str());
                     }
@@ -590,7 +597,9 @@ void Manager::preLoad(const char* name, bool dispos, bool script, bool decomped)
                     }
                     elf->m_Manager->release(elf);
                     std::sort(paths.begin(), paths.end());
-                    paths.erase(std::unique(paths.begin(), paths.end()), paths.end());
+                    // On pointers: main calls std::unique<std::string*> (as the map preload), not the __wrap_iter one.
+                    std::string* last = std::unique(paths.data(), paths.data() + paths.size());
+                    paths.erase(paths.begin() + (last - paths.data()), paths.end());
                     for (std::vector<std::string>::iterator it = paths.begin(); it != paths.end(); ++it) {
                         load(it->c_str());
                     }

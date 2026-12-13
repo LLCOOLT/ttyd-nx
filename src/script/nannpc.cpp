@@ -469,13 +469,14 @@ static void JumpPosition(bool& trg, s32 index, math::Vec3& pos, f32 msec, f32 he
     NanNpc* npc = Search(index);
     math::Vec3 target = pos;
     if (trg) {
-        npc->jumpStart[0] = static_cast<s32>(npc->pos.get_x() * 10000.0f);
+        f32 targetY = target.get_y();
         npc->startTime = pouch::g_PouchData->fieldTime;
+        npc->jumpStart[0] = static_cast<s32>(npc->pos.get_x() * 10000.0f);
         npc->jumpStart[1] = static_cast<s32>(npc->pos.get_y() * 10000.0f);
         npc->jumpStart[2] = static_cast<s32>(npc->pos.get_z() * 10000.0f);
         f32 jumpA = height * -4.0f;
         npc->jumpA = jumpA;
-        npc->jumpB = (target.get_y() - npc->jumpStart[1] / 10000.0f) - jumpA;
+        npc->jumpB = (targetY - npc->jumpStart[1] / 10000.0f) - jumpA;
         trg = false;
     }
     s32 elapsed = TicksToMsec(pouch::g_PouchData->fieldTime - npc->startTime);
