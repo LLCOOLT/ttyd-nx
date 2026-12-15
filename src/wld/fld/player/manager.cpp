@@ -58,6 +58,16 @@
 #include "wld/fld/col/manager.h"
 #include <random>
 #include <vector>
+
+// FAKE: main keeps checkEdge's cross product out of line in its own copy (0x710051dde0), separate
+// from math::Vec3::Cross (0x7100873370), whose address vector.cpp's registration takes directly
+// (adrp+add). Calling Vec3::Cross itself here emits a second linkonce copy of it, which sends that
+// registration through the GOT. The original helper's name is unknown; the body is Vec3::Cross's.
+namespace wld::fld::player {
+inline math::Vec3 EdgeCross(const math::Vec3& a, const math::Vec3& b) {
+    return math::Vec3(nn::util::neon::VectorCross(a._v, b._v));
+}
+}  // namespace wld::fld::player
 #include "math/random.h"
 #include "snd/actor.h"
 #include "snd/manager.h"
@@ -443,7 +453,7 @@ void Jump::enter(Player* player) {
 
 }  // namespace state
 
-// 0x710051d620
+// 0x710051d850
 bool Player::checkEdgeGround(math::Vec3* pos) {
     math::Vec3 sum = math::Vec3::Zero();
     s32 count = 0;
@@ -479,7 +489,7 @@ bool Player::checkEdgeGround(math::Vec3* pos) {
     return true;
 }
 
-// 0x710051d870
+// 0x710051daa0
 s32 Player::checkEdge() {
     if ((m_StatusFlags & 0x40000) != 0) {
         return 0;
@@ -491,39 +501,49 @@ s32 Player::checkEdge() {
     if (stop->isStop() || stop->request) {
         return 0;
     }
-    if (((m_SystemFlag & g_KeyLockRelease) & ~g_KeyLock) != 0) {
+    if ((m_SystemFlag & (g_KeyLockRelease & ~g_KeyLock)) != 0) {
         return 0;
     }
     if ((getKey().keys.hold & KEY_WALK) == 0) {
         return 0;
     }
     math::Vec3 ground(0.0f, 0.0f, 0.0f);
-    if (!checkEdgeGround(&ground)) {
-        return 2;
-    }
-    math::Vec3 side = math::Vec3(0.0f, 1.0f, 0.0f).Cross(ground);
-    math::Vec3 center = m_Position + math::Vec3(0.0f, m_HitHeight * 0.5f, 0.0f);
-    math::Vec3 sideOff = side * (m_HitWidth * 0.5f);
-    math::Vec3 depth = -ground * g_ActionParam.ototoSideDepth;
-    u64 mask = getCollisionMask();
-    CollisionResult result;
-    if (g_CollisionScene->checkSegment(&result, CollisionSegment(center + sideOff, center + sideOff + depth),
-                                       nullptr, mask) &&
-        !(result.m_Hit.m_Attribute & 0x40)) {
-        return 2;
-    }
-    if (g_CollisionScene->checkSegment(&result, CollisionSegment(center - sideOff, center - sideOff + depth),
-                                       nullptr, mask) &&
-        !(result.m_Hit.m_Attribute & 0x40)) {
-        return 2;
-    }
-    f32 dx = 0.0f;
-    f32 dz = 0.0f;
-    math::MoveDir(dx, dz, 1.0f, m_SystemCtrl->stickAngle);
-    math::Vec3 stickDir(dx, 0.0f, dz);
-    f32 cosLimit = nn::util::CosEst(nn::util::DegreeToRadian(180.0f - g_ActionParam.ototoStickAngle * 0.5f));
-    if (ground.Dot(stickDir) <= cosLimit) {
-        return 1;
+    if (checkEdgeGround(&ground)) {
+        math::Vec3 up(0.0f, 1.0f, 0.0f);
+        math::Vec3 side;
+        side = EdgeCross(up, ground);
+        math::Vec3 normal = ground;
+        side *= m_HitWidth * 0.5f;
+        math::Vec3 center = m_Position;
+        center.set_y(center.get_y() + m_HitHeight * 0.5f);
+        {
+            CollisionSegment segment;
+            CollisionResult result;
+            math::Vec3 depth = normal * -1.0f * g_ActionParam.ototoSideDepth;
+            segment.m_Start = center + side;
+            segment.m_End = center + side + depth;
+            u64 mask = getCollisionMask();
+            if (g_CollisionScene->checkSegment(&result, segment, nullptr, mask) && !(result.m_Hit.m_Attribute & 0x40)) {
+                return 2;
+            }
+            segment.m_Start = m_Position;
+            segment.m_Start.set_y(segment.m_Start.get_y() + m_HitHeight * 0.5f);
+            segment.m_Start = segment.m_Start - side;
+            segment.m_End = segment.m_Start + depth;
+            if (g_CollisionScene->checkSegment(&result, segment, nullptr, mask) && !(result.m_Hit.m_Attribute & 0x40)) {
+                return 2;
+            }
+        }
+        f32 dx = 0.0f;
+        f32 dz = 0.0f;
+        math::MoveDir(dx, dz, 1.0f, m_SystemCtrl->stickAngle);
+        math::Vec3 stickDir;
+        stickDir.set_x(dx);
+        stickDir.set_z(dz);
+        f32 cosLimit = nn::util::CosEst(nn::util::DegreeToRadian(180.0f - g_ActionParam.ototoStickAngle * 0.5f));
+        if (normal.Dot(stickDir) <= cosLimit) {
+            return 1;
+        }
     }
     return 2;
 }
@@ -893,8 +913,11 @@ void Stay::enter(Player* player) {
 
     bool countedFall = player->isCountedFall();
     float32x4_t sticks = hid::g_Manager->m_Sticks;
-    s32 stickLevel = player->getStateManager()->getStickLevel(player->isDisableMoveStickX() ? 0.0f : sticks[0],
-                                                              player->isDisableMoveStickY() ? 0.0f : sticks[1]);
+    // Both lanes are taken out before the disable tests, so main moves lane 1 out of q0 first.
+    f32 stickX = sticks[0];
+    f32 stickY = sticks[1];
+    s32 stickLevel = player->getStateManager()->getStickLevel(player->isDisableMoveStickX() ? 0.0f : stickX,
+                                                              player->isDisableMoveStickY() ? 0.0f : stickY);
     m_AnimeWait = 0;
     bool danger = false;
     if (!(player->m_StatusFlags & chr::STATUS_NO_PINCH)) {
@@ -912,12 +935,12 @@ void Stay::enter(Player* player) {
             player->changeAnime("静止", 0.0f, 0, false, false);
             player->m_SubModel->setMode(0);
             player->m_SubModel->setAnime("静止", true);
-            g_MoveWork.slitStopCount = 2;
         }
+        g_MoveWork.slitStopCount = 2;  // set on both paths in main
     } else if (countedFall && !player->m_LectureMode) {
-        if ((player->m_StopWait->request && player->m_StateManager->m_Prev != nullptr &&
-             player->m_StateManager->m_Prev->m_Id == STATE_AIR_DOWN) ||
-            !Player::isRunning(player->m_StayEvent)) {
+        if (player->m_StopWait->request ? (player->m_StateManager->m_Prev != nullptr &&
+                                           player->m_StateManager->m_Prev->m_Id == STATE_AIR_DOWN)
+                                        : !Player::isRunning(player->m_StayEvent)) {
             player->changeAnime(danger ? "静止(ヘロヘロ)" : "静止", 4.0f, 0, false, false);
             if (!player->m_StopWait->isStop() && danger) {
                 m_DangerVoice = player->playSE("V_MAR_Danger", 1.0f, 0.0f);
@@ -945,21 +968,18 @@ void Stay::enter(Player* player) {
     m_DangerTime = -1.0f;
     State* prev = player->m_StateManager->m_Prev;
     if (prev != nullptr) {
-        if (prev->m_Id == STATE_HAMMER && !player->m_MinigameSlitMode) {
-            if (peraType != chr::PERA_BACKGROUND && !player->m_Koopa2D) {
-                m_DangerTime = 0.0f;
-                prev = player->m_StateManager->m_Prev;
-                if (prev != nullptr && prev->m_Id == STATE_AIR_DOWN && !player->m_MinigameSlitMode &&
-                    (player->m_StatusFlags & chr::STATUS_AIRBORNE) && countedFall) {
-                    m_DangerTime = 0.0f;
-                }
-            }
-        } else if (prev->m_Id == STATE_AIR_DOWN && !player->m_MinigameSlitMode &&
-                   (player->m_StatusFlags & chr::STATUS_AIRBORNE) && countedFall) {
+        if (prev->m_Id == STATE_HAMMER && !player->m_MinigameSlitMode &&
+            player->m_Pera->m_Type != chr::PERA_BACKGROUND && !player->m_Koopa2D) {
+            m_DangerTime = 0.0f;
+            prev = player->m_StateManager->m_Prev;
+        }
+        if (prev != nullptr && prev->m_Id == STATE_AIR_DOWN && !player->m_MinigameSlitMode &&
+            (player->m_StatusFlags & chr::STATUS_AIRBORNE) && countedFall) {
             m_DangerTime = 0.0f;
         }
     }
-    if (peraType == chr::PERA_DOT) {
+    // Main re-reads the paper type here and compares it with 1 (the duct mode), not the dot mode.
+    if (player->m_Pera->m_Type == chr::PERA_DUCT) {
         m_DangerTime = -1.0f;
     }
 
@@ -971,31 +991,39 @@ void Stay::enter(Player* player) {
     }
     player->m_SystemCtrl->pushSpeed = 0.0f;
 
+    // The landing squash. The tests are written land, dash, walk: the chain becomes one switch, and main
+    // compares walk (3), dash (4), then land (8) with land as the fall-through.
     State* prevState = player->m_StateManager->m_Prev;
-    if (prevState != nullptr && player->m_BounceEnabled) {
-        if (prevState->m_Id == STATE_WALK) {
-            player->m_Bouncing = true;
-            player->m_BounceTime = 0.0f;
-            player->m_BounceScaleX = g_MoveWork.walkBounceScaleX;
-            player->m_BounceLoop = g_MoveWork.walkBounceLoop;
-            player->m_BounceScaleY = g_MoveWork.walkBounceScaleY;
-            player->m_BounceSpeed = g_MoveWork.walkBounceSpeed;
+    if (prevState != nullptr) {
+        if (prevState->m_Id == STATE_AIR_DOWN) {
+            if (player->m_BounceEnabled) {
+                player->m_Bouncing = true;
+                player->m_BounceLoop = g_MoveWork.landBounceLoop;
+                player->m_BounceScaleX = g_MoveWork.landBounceScaleX;
+                player->m_BounceScaleY = g_MoveWork.landBounceScaleY;
+                player->m_BounceFrame = 0.0f;
+                player->m_BounceTime = 0.0f;
+                player->m_BounceSpeed = g_MoveWork.landBounceSpeed;
+            }
         } else if (prevState->m_Id == STATE_RUN) {
-            player->m_Bouncing = true;
-            player->m_BounceFrame = 0.0f;
-            player->m_BounceTime = 0.0f;
-            player->m_BounceScaleX = g_MoveWork.dashBounceScaleX;
-            player->m_BounceLoop = g_MoveWork.dashBounceLoop;
-            player->m_BounceScaleY = g_MoveWork.dashBounceScaleY;
-            player->m_BounceSpeed = g_MoveWork.dashBounceSpeed;
-        } else if (prevState->m_Id == STATE_AIR_DOWN) {
-            player->m_Bouncing = true;
-            player->m_BounceFrame = 0.0f;
-            player->m_BounceTime = 0.0f;
-            player->m_BounceScaleX = g_MoveWork.landBounceScaleX;
-            player->m_BounceLoop = g_MoveWork.landBounceLoop;
-            player->m_BounceScaleY = g_MoveWork.landBounceScaleY;
-            player->m_BounceSpeed = g_MoveWork.landBounceSpeed;
+            if (player->m_BounceEnabled) {
+                player->m_Bouncing = true;
+                player->m_BounceLoop = g_MoveWork.dashBounceLoop;
+                player->m_BounceScaleX = g_MoveWork.dashBounceScaleX;
+                player->m_BounceScaleY = g_MoveWork.dashBounceScaleY;
+                player->m_BounceFrame = 0.0f;
+                player->m_BounceTime = 0.0f;
+                player->m_BounceSpeed = g_MoveWork.dashBounceSpeed;
+            }
+        } else if (prevState->m_Id == STATE_WALK) {
+            if (player->m_BounceEnabled) {
+                player->m_Bouncing = true;
+                player->m_BounceLoop = g_MoveWork.walkBounceLoop;
+                player->m_BounceScaleX = g_MoveWork.walkBounceScaleX;
+                player->m_BounceScaleY = g_MoveWork.walkBounceScaleY;
+                player->m_BounceTime = 0.0f;
+                player->m_BounceSpeed = g_MoveWork.walkBounceSpeed;
+            }
         }
     }
     player->startStayEvent();
@@ -1223,6 +1251,14 @@ void Walk::update(Player* player) {
 
 }  // namespace state
 
+// Not static: a local function would have its pointer argument promoted to the two fields, which
+// loads them in field order (flags first); main loads m_YAccess first.
+inline bool YAccessWalk(const PlayerParam* param) {
+    bool on = param->m_YAccess != 0;
+    bool walk = (param->m_YAccessFlags & 8) != 0;
+    return on && walk;
+}
+
 // 0x7100521304
 void PlayerKey::update(Player* player) {
     if ((player->m_StatusFlags & chr::STATUS_NO_CTRL) != 0 || ((g_KeyLock & ~g_KeyLockRelease) & 2) != 0) {
@@ -1260,7 +1296,7 @@ void PlayerKey::update(Player* player) {
             keys.mask = mask;
         }
         PlayerParam* param = g_Manager->m_Param.get();
-        u32 access = ((param->m_YAccess != 0) & ((param->m_YAccessFlags & 8) != 0)) ? 1 : 8;
+        u32 access = YAccessWalk(param) ? 1 : 8;
         keys.mask = access | mask;
         if (player->m_LectureMode) {
             keys.mask = player->m_LectureMask | access | mask;
@@ -1290,14 +1326,14 @@ void PlayerKey::update(Player* player) {
     }
     if ((off & 0xaaaaaaaa) == 0 && (trigger & KEY_ACCESS) != 0) {
         PlayerParam* param = g_Manager->m_Param.get();
-        u32 walk = ((param->m_YAccess != 0) & ((param->m_YAccessFlags & 8) != 0)) ? (off | KEY_WALK) : off;
+        u32 walk = YAccessWalk(param) ? (off | KEY_WALK) : off;
         off = (walk & 0x55555555) | KEY_MASK_ACTIONS;
         disabled = off;
     }
     // An action pressed but not turned off turns the others off.
     bool hammerFree = (trigger & KEY_HAMMER) == 0 || (off & KEY_HAMMER) != 0;
     u32 afterHammer = hammerFree ? off : ((off & 0xffff0e10) | 0xf1eb);
-    bool jumpFree = (trigger & KEY_JUMP) == 0 || (afterHammer & KEY_JUMP) != 0;
+    bool jumpFree = (afterHammer & KEY_JUMP) != 0 || (trigger & KEY_JUMP) == 0;
     u32 afterJump = jumpFree ? afterHammer : ((off & 0xffff0e10) | 0xf1ee);
     bool free80 = (afterJump & 0x80) != 0 || (trigger & 0x80) == 0;
     u32 after80 = free80 ? afterJump : ((afterJump & 0xffff0e10) | 0xf16f);

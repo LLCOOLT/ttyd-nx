@@ -271,37 +271,41 @@ __attribute__((always_inline)) inline float32x4x4_t Mtx44::InverseNeon(float* pO
     float32x4_t c2 = vzip1q_f32(xz0.val[1], yw0.val[1]);
     float32x4_t c3 = vzip2q_f32(xz0.val[1], yw0.val[1]);
 
-    float32x4_t c2_1000 = VectorSwizzle(c2, SwizzleYX, SwizzleXX);
-    float32x4_t c2_2211 = VectorSwizzle(c2, SwizzleZZ, detail::SwizzleYY);
-    float32x4_t c2_3332 = VectorSwizzle(c2, detail::SwizzleWW, SwizzleWZ);
-    float32x4_t c3_1000 = VectorSwizzle(c3, SwizzleYX, SwizzleXX);
-    float32x4_t c3_2211 = VectorSwizzle(c3, SwizzleZZ, detail::SwizzleYY);
-    float32x4_t c3_3332 = VectorSwizzle(c3, detail::SwizzleWW, SwizzleWZ);
-    float32x4_t c1_1000 = VectorSwizzle(c1, SwizzleYX, SwizzleXX);
-    float32x4_t c1_2211 = VectorSwizzle(c1, SwizzleZZ, detail::SwizzleYY);
-    float32x4_t c1_3332 = VectorSwizzle(c1, detail::SwizzleWW, SwizzleWZ);
+    // Columns 0 and 1 first, then 2 and 3 (column 3 as 2211, 1000, 3332): Reassociate ranks the tbl calls by
+    // position, so this order gives rcp*cof0, rcp*cof1, cof2*rcp, cof3*rcp as in the game (see MatrixInverse4x4).
+    // cof0 and cof1 right after the p23 products, before p01's: the game's schedule (Mtx44::Inverse).
     float32x4_t c0_1000 = VectorSwizzle(c0, SwizzleYX, SwizzleXX);
     float32x4_t c0_2211 = VectorSwizzle(c0, SwizzleZZ, detail::SwizzleYY);
     float32x4_t c0_3332 = VectorSwizzle(c0, detail::SwizzleWW, SwizzleWZ);
+    float32x4_t c1_1000 = VectorSwizzle(c1, SwizzleYX, SwizzleXX);
+    float32x4_t c1_2211 = VectorSwizzle(c1, SwizzleZZ, detail::SwizzleYY);
+    float32x4_t c1_3332 = VectorSwizzle(c1, detail::SwizzleWW, SwizzleWZ);
+    float32x4_t c2_1000 = VectorSwizzle(c2, SwizzleYX, SwizzleXX);
+    float32x4_t c2_2211 = VectorSwizzle(c2, SwizzleZZ, detail::SwizzleYY);
+    float32x4_t c2_3332 = VectorSwizzle(c2, detail::SwizzleWW, SwizzleWZ);
+    float32x4_t c3_2211 = VectorSwizzle(c3, SwizzleZZ, detail::SwizzleYY);
+    float32x4_t c3_1000 = VectorSwizzle(c3, SwizzleYX, SwizzleXX);
+    float32x4_t c3_3332 = VectorSwizzle(c3, detail::SwizzleWW, SwizzleWZ);
 
     float32x4_t p23_1 = vsubq_f32(vmulq_f32(c2_2211, c3_3332), vmulq_f32(c3_2211, c2_3332));
     float32x4_t p23_2 = vsubq_f32(vmulq_f32(c2_1000, c3_3332), vmulq_f32(c3_1000, c2_3332));
     float32x4_t p23_3 = vsubq_f32(vmulq_f32(c2_1000, c3_2211), vmulq_f32(c3_1000, c2_2211));
 
+    const float32x4_t sign0 = {1.0f, -1.0f, 1.0f, -1.0f};
+    const float32x4_t sign1 = {-1.0f, 1.0f, -1.0f, 1.0f};
+    float32x4_t cof0 = vmulq_f32(vfmaq_f32(vfmsq_f32(vmulq_f32(c1_1000, p23_1), c1_2211, p23_2), c1_3332, p23_3), sign0);
+    float32x4_t cof1 = vmulq_f32(vfmaq_f32(vfmsq_f32(vmulq_f32(c0_1000, p23_1), c0_2211, p23_2), c0_3332, p23_3), sign1);
+
     float32x4_t p01_1 = vsubq_f32(vmulq_f32(c0_2211, c1_3332), vmulq_f32(c1_2211, c0_3332));
     float32x4_t p01_2 = vsubq_f32(vmulq_f32(c0_1000, c1_3332), vmulq_f32(c1_1000, c0_3332));
     float32x4_t p01_3 = vsubq_f32(vmulq_f32(c0_1000, c1_2211), vmulq_f32(c1_1000, c0_2211));
 
-    const float32x4_t sign0 = {1.0f, -1.0f, 1.0f, -1.0f};
-    const float32x4_t sign1 = {-1.0f, 1.0f, -1.0f, 1.0f};
-
-    float32x4_t cof0 = vmulq_f32(vfmaq_f32(vfmsq_f32(vmulq_f32(c1_1000, p23_1), c1_2211, p23_2), c1_3332, p23_3), sign0);
-    float32x4_t cof1 = vmulq_f32(vfmaq_f32(vfmsq_f32(vmulq_f32(c0_1000, p23_1), c0_2211, p23_2), c0_3332, p23_3), sign1);
     float32x4_t cof2 = vmulq_f32(vfmaq_f32(vfmsq_f32(vmulq_f32(c3_1000, p01_1), c3_2211, p01_2), c3_3332, p01_3), sign0);
     float32x4_t cof3 = vmulq_f32(vfmaq_f32(vfmsq_f32(vmulq_f32(c2_1000, p01_1), c2_2211, p01_2), c2_3332, p01_3), sign1);
 
     float32x4_t prod = vmulq_f32(c0, cof0);
-    float32x2_t sum = vadd_f32(vget_low_f32(prod), vget_high_f32(prod));
+    // High half first, as in the game.
+    float32x2_t sum = vadd_f32(vget_high_f32(prod), vget_low_f32(prod));
     float32x2_t detPair = vpadd_f32(sum, sum);
     float det = vget_lane_f32(detPair, 0);
     float32x4_t det4 = vcombine_f32(detPair, detPair);

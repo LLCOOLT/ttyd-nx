@@ -4,6 +4,13 @@
 
 extern "C" {
 
+// The allocation hooks (0x7102505c58, 0x7102505c60). They belong to the library, not to
+// msg::Manager's unit: there they are only declared, so alias analysis does not know their size
+// and keeps the constructor's byte and memset stores ahead of LMS_SetMemFuncs's two stores, as in
+// main. Hidden, so every unit still reaches them directly (adrp), as main does.
+__attribute__((visibility("hidden"))) LMS_MallocFunc LMSi_MallocFunc;
+__attribute__((visibility("hidden"))) LMS_FreeFunc LMSi_FreeFunc;
+
 // SEARCH
 static s32 LMSi_SearchLabelByName(const LMS_Binary* binary, s32 block, const char* label) {
     size_t length = 0;

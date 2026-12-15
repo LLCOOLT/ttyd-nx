@@ -210,7 +210,8 @@ Handle Manager::entry(const char* label, const wld::chr::ChrHandle& chr, const c
     Effect* effect = m_FreeEffects;
     s32 id = 0;
     if (effect != nullptr) {
-        u8 bindFlags = data->m_BindFlags;
+        // FAKE: delay >> 5 to initialize() so w8 stays live across m_Categories.size() in PreRA.
+        u8 rawBindFlags = reinterpret_cast<const u8*>(data)[0x68];
         wld::chr::ChrHandle target = chr;
         m_FreeEffects = effect->m_NextFree;
         u32 category = m_Categories.size() - 1;
@@ -218,7 +219,7 @@ Handle Manager::entry(const char* label, const wld::chr::ChrHandle& chr, const c
         effect->m_Id = m_LastId;
         effect->m_Category = category;
         effect->m_Data = data;
-        effect->initialize(bindFlags, target, bone, offset, scale);
+        effect->initialize(rawBindFlags >> 5, target, bone, offset, scale);
         bool skip = m_IsSkip;
         effect->m_IsSkip = skip;
         for (s32 i = 0; i < Effect::EMITTER_MAX; i++) {
@@ -698,7 +699,67 @@ __attribute__((noinline)) void Manager::setCamera(const nn::util::MatrixRowMajor
                         const nn::util::MatrixRowMajor4x4fType& projMtx, const gfx::cam::View* view, f32 near,
                         f32 far) {
     nn::vfx::ViewParam viewParam;
-    viewParam.Set(viewMtx, projMtx, view->m_Eye, near, far);
+
+    float32x4x2_t pxz = vzipq_f32(projMtx._m.val[0], projMtx._m.val[2]);
+    float32x4x2_t pyw = vzipq_f32(projMtx._m.val[1], projMtx._m.val[3]);
+    float32x2x2_t pc0 = {{vget_low_f32(pxz.val[0]), vget_low_f32(pyw.val[0])}};
+    vst2_f32(viewParam.m_ProjMtxCol.m[0], pc0);
+    float32x2x2_t pc1 = {{vget_high_f32(pxz.val[0]), vget_high_f32(pyw.val[0])}};
+    vst2_f32(viewParam.m_ProjMtxCol.m[1], pc1);
+    float32x2x2_t pc2 = {{vget_low_f32(pxz.val[1]), vget_low_f32(pyw.val[1])}};
+    vst2_f32(viewParam.m_ProjMtxCol.m[2], pc2);
+    float32x2x2_t pc3 = {{vget_high_f32(pxz.val[1]), vget_high_f32(pyw.val[1])}};
+    vst2_f32(viewParam.m_ProjMtxCol.m[3], pc3);
+
+    float32x2_t zero2 = vdup_n_f32(0.0f);
+    float32x2_t one2 = vdup_n_f32(1.0f);
+    float32x4_t r0 = vcombine_f32(vget_low_f32(viewMtx._m.val[0]), vset_lane_f32(vgetq_lane_f32(viewMtx._m.val[0], 2), zero2, 0));
+    float32x4_t r1 = vcombine_f32(vget_low_f32(viewMtx._m.val[1]), vset_lane_f32(vgetq_lane_f32(viewMtx._m.val[1], 2), zero2, 0));
+    float32x4_t r2 = vcombine_f32(vget_low_f32(viewMtx._m.val[2]), vset_lane_f32(vgetq_lane_f32(viewMtx._m.val[2], 2), zero2, 0));
+    float32x4_t r3 = vcombine_f32(vget_low_f32(viewMtx._m.val[3]), vset_lane_f32(vgetq_lane_f32(viewMtx._m.val[3], 2), one2, 0));
+
+    float32x4x2_t xz = vzipq_f32(r0, r2);
+    float32x4x2_t yw = vzipq_f32(r1, r3);
+    float32x4x2_t c01 = vzipq_f32(xz.val[0], yw.val[0]);
+    float32x4x2_t c23 = vzipq_f32(xz.val[1], yw.val[1]);
+
+    float32x4x4_t viewCol = {{c01.val[0], c01.val[1], c23.val[0], c23.val[1]}};
+    viewParam.m_ViewMtxCol._m = viewCol;
+
+    float32x4x2_t pc01 = vzipq_f32(pxz.val[0], pyw.val[0]);
+    float32x4x2_t pc23 = vzipq_f32(pxz.val[1], pyw.val[1]);
+    float32x4x4_t projCol = {{pc01.val[0], pc01.val[1], pc23.val[0], pc23.val[1]}};
+    viewParam.m_ViewProjMtxCol._m = nn::util::neon::MatrixMultiply4x4(projCol, viewCol);
+
+    viewParam.m_NearZ = near;
+    viewParam.m_FarZ = far;
+
+    viewParam.m_ViewMtx._m.val[0] = r0;
+    viewParam.m_ViewMtx._m.val[1] = r1;
+    viewParam.m_ViewMtx._m.val[2] = r2;
+
+    reinterpret_cast<f32*>(&viewParam)[0x10c / 4] = 0.0f;
+    viewParam.m_LookAt.x = vgetq_lane_f32(viewMtx._m.val[0], 2);
+    viewParam.m_LookAt.y = vgetq_lane_f32(viewMtx._m.val[1], 2);
+    viewParam.m_LookAt.z = vgetq_lane_f32(viewMtx._m.val[2], 2);
+
+    viewParam.m_Unk130 = 1.0f;
+    viewParam.m_Unk134 = 1.0f;
+    viewParam.m_Unk138 = 0.0001f;
+    viewParam.m_Unk13c = 0;
+
+    f32* vm3 = reinterpret_cast<f32*>(&viewParam.m_ViewMtx._m.val[3]);
+    vm3[0] = 0.0f;
+    vm3[1] = 0.0f;
+    vm3[2] = 0.0f;
+    vm3[3] = 1.0f;
+
+    nn::util::VectorStore(reinterpret_cast<nn::util::Float3*>(&viewParam.m_EyePos), view->m_Eye);
+    viewParam.m_EyePos.w = 0.0f;
+
+    viewParam.m_NearFarProduct = near * far;
+    viewParam.m_FarMinusNear = far - near;
+
     m_System->SetViewParam(0, &viewParam);
 }
 

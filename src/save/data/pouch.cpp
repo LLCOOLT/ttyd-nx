@@ -142,6 +142,43 @@ void Pouch::checkTask() {
     g_Manager->m_Storage->close();
 }
 
+template <>
+void JsonReader::load<std::string>(NameValue<std::string>& field) {
+    MpObject* object = find(field);
+    if (object != nullptr) {
+        u32 size = GetSize(object);
+        std::string* value = field.m_Value;
+        if (size == 0) {
+            value->clear();
+            return;
+        }
+        void* s_ptr;
+        u8 s_b0;
+        u8 s_b1;
+        alignas(2) u8 s_mid[14];
+        if (object->IsString()) {
+            std::string tmp(GetString(object), GetSize(object));
+            const u8* raw = reinterpret_cast<const u8*>(&tmp);
+            s_b0 = raw[0];
+            s_b1 = raw[1];
+            __builtin_memcpy(s_mid, raw + 2, 14);
+            __builtin_memcpy(&s_ptr, raw + 16, 8);
+            __builtin_memset(&tmp, 0, 2);
+        } else {
+            s_ptr = nullptr;
+            s_b0 = 0;
+            s_b1 = 0;
+            __builtin_memset(s_mid, 0, 14);
+        }
+        alignas(std::string) u8 dstBuf[sizeof(std::string)];
+        dstBuf[0] = s_b0;
+        dstBuf[1] = s_b1;
+        __builtin_memcpy(dstBuf + 2, s_mid, 14);
+        __builtin_memcpy(dstBuf + 16, &s_ptr, 8);
+        *value = std::move(*reinterpret_cast<std::string*>(dstBuf));
+    }
+}
+
 }  // namespace data
 }  // namespace save
 
@@ -163,7 +200,8 @@ template void save::data::JsonWriter::save<u8, 13>(save::data::NameValue<u8[13]>
 namespace save {
 namespace data {
 #define X(T) template void JsonReader::load<T>(NameValue<T>&); template void JsonWriter::save<T>(NameValue<T>&);
-X(bool) X(char) X(s8) X(u8) X(s16) X(u16) X(s32) X(u32) X(s64) X(u64) X(f32) X(std::string)
+X(bool) X(char) X(s8) X(u8) X(s16) X(u16) X(s32) X(u32) X(s64) X(u64) X(f32)
+template void JsonWriter::save<std::string>(NameValue<std::string>&);
 }
 }
 template void pouch::PouchData::serialize<save::data::JsonWriter>(save::data::JsonWriter&);
@@ -183,6 +221,16 @@ static inline void ReadRoot(JsonReader& reader, pouch::PouchData& data) {
 
 }  // namespace
 
+// The story event the settings remember.
+static inline void SetGswEvent(pouch::PouchData::SaveConfig& config, const std::string& event) {
+    config.configGswEvent = event;
+}
+
+// Writes the settings on the storage thread.
+static inline void PostConfigSave() {
+    g_Manager->m_Storage->post(std::bind(&Config::save, g_Manager->m_Config), false);
+}
+
 // 0x71009f8cb4
 const char* Pouch::save(s32 slot, const char* path) {
     m_IsMissing = false;
@@ -193,54 +241,53 @@ const char* Pouch::save(s32 slot, const char* path) {
         m_Slot = slot;
         saveSlot = slot;
     }
-    if (slot != SLOT_CURRENT) {
-        m_WriteSlot = slot;
-    }
-    pouch::PouchData* data = pouch::g_PouchData;
-    data->config.saveSlot = saveSlot;
+    m_WriteSlot = slot == SLOT_CURRENT ? saveSlot : slot;
+    {
+        pouch::PouchData* data = pouch::g_PouchData;
+        data->config.saveSlot = saveSlot;
 
-    // The time of the save.
-    nn::time::PosixTime now;
-    nn::time::StandardUserSystemClock::GetCurrentTime(&now);
-    nn::time::CalendarTime calendar;
-    nn::time::CalendarAdditionalInfo info;
-    nn::time::ToCalendarTime(&calendar, &info, now);
-    data->year = calendar.year;
-    data->month = calendar.month;
-    data->day = calendar.day;
-    data->hour = calendar.hour;
-    data->minute = calendar.minute;
-    data->second = calendar.second;
+        // The time of the save.
+        nn::time::PosixTime now;
+        nn::time::StandardUserSystemClock::GetCurrentTime(&now);
+        nn::time::CalendarTime calendar;
+        nn::time::CalendarAdditionalInfo info;
+        nn::time::ToCalendarTime(&calendar, &info, now);
+        data->year = calendar.year;
+        data->month = calendar.month;
+        data->day = calendar.day;
+        data->hour = calendar.hour;
+        data->minute = calendar.minute;
+        data->second = calendar.second;
+    }
     g_Manager->m_Paths->setPath(path);
 
     if (slot != SLOT_TEMP) {
         // The settings remember the furthest story progress and who has joined.
-        bool changed;
-        {
-            as::string event(std::string(data->config.configGswEvent).c_str());
-            changed = pouch::GswEvent().CompareNo(event.c_str()) == 1;
-        }
+        pouch::PouchData::SaveConfig& config = pouch::g_PouchData->config;
+        // FAKE: CompareNo never reads its object and main passes none (docs/FAKES.md, as in src/ui/hud.cpp).
+        const pouch::GswEvent* gsw;
+        bool changed = gsw->CompareNo(as::string(std::string(config.configGswEvent).c_str()).c_str()) == 1;
         if (changed) {
-            as::string current(pouch::g_PouchData->gswEvent);
-            data->config.configGswEvent = std::string_view(current.c_str());
+            SetGswEvent(config, as::string(pouch::g_PouchData->gswEvent).c_str());
         }
-        if (!data->config.configJoinChuchurina && pouch::g_PouchData->party[7].joined) {
+        if (!config.configJoinChuchurina && pouch::g_PouchData->party[7].joined) {
             changed = true;
-            data->config.configJoinChuchurina = true;
+            config.configJoinChuchurina = true;
         }
-        if (!data->config.configJoinYoshi && pouch::g_PouchData->party[pouch::PARTY_YOSHI].joined) {
+        if (!config.configJoinYoshi && pouch::g_PouchData->party[pouch::PARTY_YOSHI].joined) {
             changed = true;
-            data->config.configJoinYoshi = true;
+            config.configJoinYoshi = true;
         }
         if (pouch::g_PouchData->party[pouch::PARTY_YOSHI].joined) {
             changed = true;
-            data->config.configYoshiColor = pouch::g_PouchData->party[pouch::PARTY_YOSHI].color;
+            config.configYoshiColor = pouch::g_PouchData->party[pouch::PARTY_YOSHI].color;
         }
-        if (data->config.configLuigiStory == 0 && pouch::g_PouchData->checkItem("ITEM_KEY_LUIGI__BOOK5") != 0) {
-            data->config.configLuigiStory = 1;
-            g_Manager->m_Storage->post(std::bind(&Config::save, g_Manager->m_Config), false);
-        } else if (data->config.loadSlot != data->config.saveSlot || changed) {
-            g_Manager->m_Storage->post(std::bind(&Config::save, g_Manager->m_Config), false);
+        if (config.configLuigiStory == 0 && pouch::g_PouchData->checkItem("ITEM_KEY_LUIGI__BOOK5") != 0) {
+            config.configLuigiStory = 1;
+            changed = true;
+        }
+        if (config.loadSlot != config.saveSlot || changed) {
+            PostConfigSave();
         }
     }
     g_Manager->m_Storage->post(std::bind(&Pouch::writeTask, this), false);

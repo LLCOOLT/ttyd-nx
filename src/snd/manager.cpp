@@ -1239,27 +1239,28 @@ u32 Manager::FindData(const char* label, u32 hash) {
 VoiceHandle Manager::PlayVoiceIndex(const Handle& owner, const char* name, u32 index, const char* sub_name,
                                     const Handle& actor, const PlayParam& param) {
     if (m_Finalized) {
-        return VoiceHandle();
+        VoiceHandle handle;
+        return handle;
     }
     s_Created->m_Mutex.Lock();
     CheckVoicePools();
     Voice* voice = nullptr;
     if (index == static_cast<u32>(-1)) {
         voice = m_VoicePool.Create(this, const_cast<Handle&>(owner).Get<Slot>(), name, index, sub_name,
-                                   const_cast<Handle&>(actor).Get<Actor>(), param, nullptr);
+                                   const_cast<Handle&>(actor).Get<Actor>(), param);
     } else if ((index & 0x02000000) != 0) {
-        data::SeqVoiceInfo* info = nullptr;
+        data::SeqVoiceInfo* info;
         const data::SeqVoiceData* data = data::GetSeqVoiceData(index, &info, false);
         voice = m_SeqVoicePool.Create(this, const_cast<Handle&>(owner).Get<Slot>(), name, data, info,
                                       reinterpret_cast<const data::VoiceBuffer*>(sub_name),
-                                      const_cast<Handle&>(actor).Get<Actor>(), param, nullptr);
+                                      const_cast<Handle&>(actor).Get<Actor>(), param);
     } else if ((index & 0x08000000) != 0) {
-        data::VibrationInfo* info = nullptr;
+        data::VibrationInfo* info;
         const data::VibrationData* data = data::GetVibrationData(index, &info, false);
         voice = m_VibVoicePool.Create(this, const_cast<Handle&>(owner).Get<Slot>(), name, data, info, nullptr,
-                                      sub_name, const_cast<Handle&>(actor).Get<Actor>(), param, nullptr);
+                                      sub_name, const_cast<Handle&>(actor).Get<Actor>(), param);
     } else if ((index & 0x01000000) != 0) {
-        data::VoiceInfo* info = nullptr;
+        data::VoiceInfo* info;
         const data::VoiceData* data = data::GetVoiceData(index, &info, false);
         if (data->m_StreamType != 0) {
             const_cast<PlayParam&>(param).m_Count++;
@@ -1275,23 +1276,25 @@ VoiceHandle Manager::PlayVoiceIndex(const Handle& owner, const char* name, u32 i
                 buf->SetLabels(data);
                 VoiceHandle handle = PlayVoice(owner, name, data->m_SoundLabel, data->m_PlayType,
                                                reinterpret_cast<const char*>(buf), actor, param, Handle());
-                m_VoiceBuffers.Free(buf);
+                m_VoiceBuffers.FreeIndexFirst(buf);
                 s_Created->m_Mutex.Unlock();
                 return handle;
             }
         }
-        data::VibrationInfo* vibInfo = nullptr;
+        data::VibrationInfo* vibInfo;
         const data::VibrationData* vibData = data::FindVibrationData(data->m_SoundLabel, &vibInfo);
         if (vibData != nullptr) {
-            voice = m_VibVoicePool.Alloc(this, const_cast<Handle&>(owner).Get<Slot>(), name, vibData, vibInfo, data,
-                                         sub_name, const_cast<Handle&>(actor).Get<Actor>(), param, nullptr);
+            voice = m_VibVoicePool.New(this, const_cast<Handle&>(owner).Get<Slot>(), name, vibData, vibInfo, data,
+                                       sub_name, const_cast<Handle&>(actor).Get<Actor>(), param,
+                                       static_cast<VoiceBase*>(nullptr));
         } else {
-            voice = m_VoicePool.Alloc(this, const_cast<Handle&>(owner).Get<Slot>(), name, data, info, sub_name,
-                                      const_cast<Handle&>(actor).Get<Actor>(), param, nullptr);
+            voice = m_VoicePool.New(this, const_cast<Handle&>(owner).Get<Slot>(), name, data,
+                                    static_cast<const data::VoiceInfo*>(info), sub_name,
+                                    const_cast<Handle&>(actor).Get<Actor>(), param, static_cast<VoiceBase*>(nullptr));
         }
     } else {
         voice = m_VoicePool.Create(this, const_cast<Handle&>(owner).Get<Slot>(), name, index, sub_name,
-                                   const_cast<Handle&>(actor).Get<Actor>(), param, nullptr);
+                                   const_cast<Handle&>(actor).Get<Actor>(), param);
     }
     if (param.m_Prepare) {
         voice->WaitStart();
@@ -1300,15 +1303,17 @@ VoiceHandle Manager::PlayVoiceIndex(const Handle& owner, const char* name, u32 i
         m_DefaultLength = voice->GetDistance();
         if (!voice->m_Invalid) {
             voice->Release();
-            s_Created->m_Mutex.Unlock();
             VoiceHandle handle;
+            s_Created->m_Mutex.Unlock();
             return handle;
         }
     }
-    VoiceHandle handle;
-    handle.Set(voice);
-    s_Created->m_Mutex.Unlock();
-    return handle;
+    {
+        VoiceHandle handle;
+        handle.Set(voice);
+        s_Created->m_Mutex.Unlock();
+        return handle;
+    }
 }
 
 // 0x71000360a4
@@ -1402,68 +1407,103 @@ VoiceHandle Manager::PlayVoiceData(const Handle& owner, const char* name, const 
 // 0x710003697c
 VoiceHandle Manager::PlayVoicePos(const Handle& owner, f32 x, f32 y, f32 z, const char* name, const char* flag_name,
                                   const char* sub_name, const PlayParam& param) {
-    return PlayVoicePos(owner, x, y, z, name, flag_name, fnd::CalcCrc32(flag_name, 0), sub_name, param);
+    return PlayVoicePos(owner, name, flag_name, fnd::CalcCrc32(flag_name, 0), x, y, z, sub_name, param);
+}
+
+// FAKE: PlayVoicePos omits the trailing nullptr_t stack argument when calling the FastAlloc::Create
+// instances (0x7100036f3c, 0x710003705c, 0x710003717c) whose guessed csv names include Dn, and
+// constructs PlayParam by value before Take() without merging the two 0x01000000 PlayParams.
+__attribute__((noinline)) inline Voice* CreateVoicePos(fnd::FastAlloc<Voice, 0>& pool, Manager* mgr, Slot* slot,
+                                                       const char* name, const char* flag_name, u32 flag_hash, f32 x,
+                                                       f32 y, f32 z, const char* sub_name, PlayParam param) {
+    return pool.Create(mgr, slot, name, flag_name, flag_hash, x, y, z, sub_name, param, nullptr);
+}
+__attribute__((noinline)) inline SeqVoice* CreateSeqVoicePos(fnd::FastAlloc<SeqVoice, 0>& pool, Manager* mgr, Slot* slot,
+                                                             const char* name, const data::SeqVoiceData* data,
+                                                             data::SeqVoiceInfo* info, const data::VoiceBuffer* sub,
+                                                             f32 x, f32 y, f32 z, PlayParam param) {
+    return pool.Create(mgr, slot, name, data, info, sub, x, y, z, param, nullptr);
+}
+__attribute__((noinline)) inline VibVoice* CreateVibVoicePos(fnd::FastAlloc<VibVoice, 0>& pool, Manager* mgr, Slot* slot,
+                                                             const char* name, const data::VibrationData* data,
+                                                             data::VibrationInfo* info, std::nullptr_t vd,
+                                                             const char* sub_name, PlayParam param, f32 x, f32 y,
+                                                             f32 z) {
+    return pool.Create(mgr, slot, name, data, info, vd, sub_name, param, nullptr, x, y, z);
+}
+
+static inline VibVoice* ConstructVibVoicePos(Manager* mgr, Slot* slot, const char* name,
+                                             const data::VibrationData* vibData, data::VibrationInfo* vibInfo,
+                                             const data::VoiceData* data, const char* sub_name, PlayParam param,
+                                             VoiceBase* listener, f32 x, f32 y, f32 z, VibVoice* mem) {
+    return new (mem) VibVoice(mgr, slot, name, vibData, vibInfo, data, sub_name, param, listener, x, y, z);
+}
+
+static inline Voice* ConstructVoicePos(f32 x, f32 y, f32 z, Manager* mgr, Slot* slot, const char* name,
+                                       const data::VoiceData* data, const data::VoiceInfo* info, const char* sub_name,
+                                       PlayParam param, VoiceBase* listener, Voice* mem) {
+    return new (mem) Voice(x, y, z, mgr, slot, name, data, info, sub_name, param, listener);
 }
 
 // 0x7100036a1c
-VoiceHandle Manager::PlayVoicePos(const Handle& owner, f32 x, f32 y, f32 z, const char* name, const char* flag_name,
-                                  u32 flag_hash, const char* sub_name, const PlayParam& param) {
+VoiceHandle Manager::PlayVoicePos(const Handle& owner, const char* name, const char* flag_name, u32 flag_hash,
+                                  f32 x, f32 y, f32 z, const char* sub_name, const PlayParam& param) {
     if (m_Finalized) {
-        return VoiceHandle();
+        VoiceHandle handle;
+        return handle;
     }
     s_Created->m_Mutex.Lock();
     CheckVoicePools();
     u32 id = FindData(flag_name, flag_hash);
     Voice* voice = nullptr;
     if (id == static_cast<u32>(-1)) {
-        voice = m_VoicePool.Create(this, const_cast<Handle&>(owner).Get<Slot>(), name, flag_name, flag_hash, x, y, z,
-                                   sub_name, param, nullptr);
+        voice = CreateVoicePos(m_VoicePool, this, const_cast<Handle&>(owner).Get<Slot>(), name, flag_name, flag_hash,
+                               x, y, z, sub_name, param);
     } else if ((id & 0x02000000) != 0) {
-        data::SeqVoiceInfo* info = nullptr;
+        data::SeqVoiceInfo* info;
         const data::SeqVoiceData* data = data::GetSeqVoiceData(id, &info, false);
-        voice = m_SeqVoicePool.Create(this, const_cast<Handle&>(owner).Get<Slot>(), name, data, info,
-                                      reinterpret_cast<const data::VoiceBuffer*>(sub_name), x, y, z, param, nullptr);
+        voice = CreateSeqVoicePos(m_SeqVoicePool, this, const_cast<Handle&>(owner).Get<Slot>(), name, data, info,
+                                  reinterpret_cast<const data::VoiceBuffer*>(sub_name), x, y, z, param);
     } else if ((id & 0x08000000) != 0) {
-        data::VibrationInfo* info = nullptr;
+        data::VibrationInfo* info;
         const data::VibrationData* data = data::GetVibrationData(id, &info, false);
-        voice = m_VibVoicePool.Create(this, const_cast<Handle&>(owner).Get<Slot>(), name, data, info, nullptr,
-                                      sub_name, param, nullptr, x, y, z);
+        voice = CreateVibVoicePos(m_VibVoicePool, this, const_cast<Handle&>(owner).Get<Slot>(), name, data, info,
+                                  nullptr, sub_name, param, x, y, z);
     } else if ((id & 0x01000000) != 0) {
-        data::VoiceInfo* info = nullptr;
+        data::VoiceInfo* info;
         const data::VoiceData* data = data::GetVoiceData(id, &info, false);
         if (data->m_StreamType != 0) {
             const_cast<PlayParam&>(param).m_Count++;
             if (sub_name != nullptr) {
                 data::VoiceBuffer* sub = reinterpret_cast<data::VoiceBuffer*>(const_cast<char*>(sub_name));
                 sub->SetDefaults(data);
-                VoiceHandle handle = PlayVoicePos(owner, x, y, z, name, data->m_SoundLabel, data->m_PlayType, sub_name,
+                VoiceHandle handle = PlayVoicePos(owner, name, data->m_SoundLabel, data->m_PlayType, x, y, z, sub_name,
                                                   param);
                 s_Created->m_Mutex.Unlock();
                 return handle;
             } else {
                 data::VoiceBuffer* buf = m_VoiceBuffers.Create();
                 buf->SetLabels(data);
-                VoiceHandle handle = PlayVoicePos(owner, x, y, z, name, data->m_SoundLabel, data->m_PlayType,
+                VoiceHandle handle = PlayVoicePos(owner, name, data->m_SoundLabel, data->m_PlayType, x, y, z,
                                                   reinterpret_cast<const char*>(buf), param);
                 m_VoiceBuffers.Free(buf);
                 s_Created->m_Mutex.Unlock();
                 return handle;
             }
         }
-        data::VibrationInfo* vibInfo = nullptr;
+        data::VibrationInfo* vibInfo;
         const data::VibrationData* vibData = data::FindVibrationData(data->m_SoundLabel, &vibInfo);
+        Slot* slot = const_cast<Handle&>(owner).Get<Slot>();
         if (vibData != nullptr) {
-            voice = new (m_VibVoicePool.m_List.Take())
-                VibVoice(this, const_cast<Handle&>(owner).Get<Slot>(), name, vibData, vibInfo, data, sub_name,
-                         PlayParam(param), nullptr, x, y, z);
+            voice = ConstructVibVoicePos(this, slot, name, vibData, vibInfo, data, sub_name, param, nullptr, x, y, z,
+                                         m_VibVoicePool.m_List.Take());
         } else {
-            voice = new (m_VoicePool.m_List.Take())
-                Voice(x, y, z, this, const_cast<Handle&>(owner).Get<Slot>(), name, data, info, sub_name,
-                      PlayParam(param), nullptr);
+            voice = ConstructVoicePos(x, y, z, this, slot, name, data, info, sub_name, param, nullptr,
+                                      m_VoicePool.m_List.Take());
         }
     } else {
-        voice = m_VoicePool.Create(this, const_cast<Handle&>(owner).Get<Slot>(), name, flag_name, flag_hash, x, y, z,
-                                   sub_name, param, nullptr);
+        voice = CreateVoicePos(m_VoicePool, this, const_cast<Handle&>(owner).Get<Slot>(), name, flag_name, flag_hash,
+                               x, y, z, sub_name, param);
     }
     if (param.m_Prepare) {
         voice->WaitStart();
@@ -1472,15 +1512,17 @@ VoiceHandle Manager::PlayVoicePos(const Handle& owner, f32 x, f32 y, f32 z, cons
         m_DefaultLength = voice->GetDistance();
         if (!voice->m_Invalid) {
             voice->Release();
-            s_Created->m_Mutex.Unlock();
             VoiceHandle handle;
+            s_Created->m_Mutex.Unlock();
             return handle;
         }
     }
-    VoiceHandle handle;
-    handle.Set(voice);
-    s_Created->m_Mutex.Unlock();
-    return handle;
+    {
+        VoiceHandle handle;
+        handle.Set(voice);
+        s_Created->m_Mutex.Unlock();
+        return handle;
+    }
 }
 
 // 0x710003729c
@@ -1489,7 +1531,7 @@ VoiceHandle Manager::PlayVoicePos(const Handle& owner, const char* name, const c
     f32 x = pos.x;
     f32 y = pos.y;
     f32 z = pos.z;
-    return PlayVoicePos(owner, x, y, z, name, flag_name, fnd::CalcCrc32(flag_name, 0), sub_name, param);
+    return PlayVoicePos(owner, name, flag_name, fnd::CalcCrc32(flag_name, 0), x, y, z, sub_name, param);
 }
 
 // 0x7100037338
@@ -2477,13 +2519,48 @@ void Manager::ReleaseEffectSignal(EffectSignal* signal) {
     }
 }
 
+namespace {
+
+// FAKE: nn::util::SinEst with its constants passed in (see UpdateVelocity). The body is the SDK's
+// (ReduceRadian, then the polynomial); the sign ReduceRadian reports is not used by the sine.
+struct SinEstConstants {
+    f32 oneDivided2Pi;
+    f32 twoPi;
+    f32 piDivided2;
+    f32 coefficients[5];
+};
+
+__attribute__((always_inline)) inline f32 SinEst(const SinEstConstants& k, f32 radian) {
+    f32 rounding = radian >= 0.0f ? 0.5f : -0.5f;
+    f32 turns = static_cast<f32>(static_cast<s32>(radian * k.oneDivided2Pi + rounding));
+    radian -= k.twoPi * turns;
+    if (radian > k.piDivided2) {
+        radian = nn::util::detail::FloatPi - radian;
+    } else if (radian < -k.piDivided2) {
+        radian = -nn::util::detail::FloatPi - radian;
+    }
+    f32 x = radian;
+    f32 x2 = x * x;
+    f32 y = k.coefficients[0];
+    y = k.coefficients[1] - y * x2;
+    y = x2 * y - k.coefficients[2];
+    y = k.coefficients[3] + x2 * y;
+    y = x2 * y - k.coefficients[4];
+    y = x2 * y + 1.0f;
+    return x * y;
+}
+
+}  // namespace
+
 // 0x710003b13c
 void Manager::UpdateVelocity(Voice* voice) {
     const data::VoiceBuffer* data = voice->m_Data;
     s_Created->m_PlayMutex.Lock();
-    fnd::Vec3 listenerPos(m_ListenerParams[m_ListenerIndex].scale, m_ListenerParams[m_ListenerIndex].offsetY,
-                          m_ListenerParams[m_ListenerIndex].offsetZ);
+    f32 lx = m_ListenerParams[m_ListenerIndex].scale;
+    f32 ly = m_ListenerParams[m_ListenerIndex].offsetY;
+    f32 lz = m_ListenerParams[m_ListenerIndex].offsetZ;
     s_Created->m_PlayMutex.Unlock();
+    fnd::Vec3 listenerPos(lx, ly, lz);
 
     fnd::Vec3 voicePos = static_cast<Param*>(voice)->GetVelocity();
     voicePos.x -= listenerPos.x;
@@ -2492,13 +2569,27 @@ void Manager::UpdateVelocity(Voice* voice) {
     listenerPos.x = 0.0f;
     listenerPos.y = 0.0f;
     listenerPos.z = 0.0f;
+    // FAKE: the sine constants read here, before the surround copy. Main loads them in a block
+    // above the Angle call (they reach the pan block by machine sinking and stay in d10-d15 across
+    // the call); nn::util::SinEst reads them in each arm, after the call.
+    const SinEstConstants k = {
+        nn::util::detail::Float1Divided2Pi,
+        nn::util::detail::Float2Pi,
+        nn::util::detail::FloatPiDivided2,
+        {nn::util::detail::SinCoefficients[0], nn::util::detail::SinCoefficients[1],
+         nn::util::detail::SinCoefficients[2], nn::util::detail::SinCoefficients[3],
+         nn::util::detail::SinCoefficients[4]},
+    };
+    data::SurroundData surround = m_DummySurround;
+    f32 angleScale = 90.0f / surround.unused;
 
     f32 distVolume = 1.0f;
     if (data->m_3DVolume != 0) {
         f32 ratio = g_Proxy->GetOutputMode() == 1 ? data->m_3DDecayRatios[0] : data->m_3DDecayRatios[1];
         f32 dist = fnd::Distance(listenerPos, voicePos);
-        if (dist >= m_DummySurround.maxVolumeDistance) {
-            distVolume = 1.0f - (1.0f - ratio) * ((dist - m_DummySurround.maxVolumeDistance) / m_DummySurround.unitDistance);
+        f32 over = dist - surround.maxVolumeDistance;
+        if (dist >= surround.maxVolumeDistance) {
+            distVolume = 1.0f - (1.0f - ratio) * (over / surround.unitDistance);
             if (distVolume < 0.01f) {
                 distVolume = 0.0f;
             }
@@ -2507,34 +2598,31 @@ void Manager::UpdateVelocity(Voice* voice) {
 
     f32 pan = 0.0f;
     if (data->m_3DPan != 0) {
-        f32 angleScale = 90.0f / m_DummySurround.unused;
         f32 angle = fnd::Angle(listenerPos, voicePos);
         if (angle >= 180.0f) {
             angle += -360.0f;
         }
         f32 val;
-        if (angle >= 0.0f) {
-            val = angleScale * nn::util::SinEst(angle * nn::util::FloatPi / 180.0f);
-            if (val > 1.0f) {
-                val = 1.0f;
-            }
-        } else {
-            f32 rad;
-            if (angle <= -90.0f) {
-                rad = (angle + 180.0f) * nn::util::FloatPi / 180.0f;
+        if (angle < 0.0f) {
+            if (angle > -90.0f) {
+                val = angleScale * -SinEst(k, -angle * 3.1415927f / 180.0f);
             } else {
-                rad = -angle * nn::util::FloatPi / 180.0f;
+                val = angleScale * -SinEst(k, (angle + 180.0f) * 3.1415927f / 180.0f);
             }
-            val = -angleScale * nn::util::SinEst(rad);
             if (val < -1.0f) {
                 val = -1.0f;
             }
+        } else {
+            val = angleScale * SinEst(k, angle * 3.1415927f / 180.0f);
+            if (val > 1.0f) {
+                val = 1.0f;
+            }
         }
         f32 dist = fnd::Distance(listenerPos, voicePos);
-        if (dist > m_DummySurround.interiorSize) {
-            dist = m_DummySurround.interiorSize;
+        if (dist > surround.interiorSize) {
+            dist = surround.interiorSize;
         }
-        pan = val * (dist / m_DummySurround.interiorSize);
+        pan = val * (dist / surround.interiorSize);
     }
 
     static_cast<Param*>(voice)->SetPan(pan, 0.0f);

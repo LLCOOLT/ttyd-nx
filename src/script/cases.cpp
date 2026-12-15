@@ -421,11 +421,46 @@ ObjHandle EntryMapReleaseCore(const as::string& name, const as::string& hit_name
     return CasesManager()->entry(data);
 }
 
+namespace {
+
+struct FakeEntryDataUninitFlags {
+    FakeEntryDataUninitFlags()
+        : m_Type(-1),
+          m_Check(nullptr),
+          m_Name(nullptr),
+          m_Locate(""),
+          m_Func(nullptr),
+          m_Count(1),
+          m_Callback(nullptr),
+          m_Arg(nullptr),
+          m_Arg2(nullptr) {
+        m_Script.m_Index = as::HandlePtr::INVALID_INDEX;
+        m_Script.m_Serial = 0;
+        m_Script.m_Ptr = nullptr;
+    }
+
+    s32 m_Type;
+    u32 m_Flags;
+    decltype(EntryData::m_Check) m_Check;
+    const char* m_Name;
+    const char* m_Locate;
+    const char* m_Func;
+    as::ScriptHandle m_Script;
+    s32 m_Count;
+    EntryData::Callback m_Callback;
+    any_unique m_Param;
+    CScriptAny* m_Arg;
+    CScriptAny* m_Arg2;
+};
+
+}  // namespace
+
 // 0x710057e970
 ObjHandle EntryPlayerCrushedCore(const as::string& name, const as::string& hit_name, CScriptAny* class_obj,
                                  const as::string& func_name, CScriptAny* arg) {
     as::Context* context = as::Context::current();
-    EntryData data;
+    FakeEntryDataUninitFlags raw_data;
+    EntryData& data = reinterpret_cast<EntryData&>(raw_data);
     data.m_Name = name.c_str();
     data.m_Locate = hit_name.c_str();
     if (class_obj != nullptr) {
@@ -1067,6 +1102,13 @@ static ObjHandle EntryAccessArg(const as::string& name, const as::string& hit_na
 }
 
 // The NPC `talk_npc` talks to the character `target_chr` when the player talks to the NPC.
+namespace fade {
+class Manager {
+public:
+    bool main();
+};
+}  // namespace fade
+
 // 0x710057d6e0
 ObjHandle EntryNpcOtherTalkCore(const as::string& name, NpcHandle talk_npc, ChrHandle target_chr,
                                 CScriptAny* class_obj, const as::string& func_name, CScriptAny* arg) {
@@ -1075,8 +1117,10 @@ ObjHandle EntryNpcOtherTalkCore(const as::string& name, NpcHandle talk_npc, ChrH
     param->m_Npc = talk_npc;
     param->m_Chr = target_chr;
     param->m_ByChr = true;
-    // FAKE: main reads the target's handle again for its name (after the param's stores).
-    FAKE_BARRIER();
+    // FAKE: pre-link barrier so target_chr.get() is not CSE'd across param's stores.
+    if (!reinterpret_cast<fade::Manager*>(param)->main()) {
+        FAKE_CLOBBER();
+    }
     EntryData data;
     as::string target_name(target_chr.get()->m_Name);
     SetupCase<Check_NpcOtherTalk>(context, data, any_unique(param), name, target_name, class_obj, func_name, arg,

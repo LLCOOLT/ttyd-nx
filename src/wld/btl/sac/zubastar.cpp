@@ -45,88 +45,91 @@ namespace sac {
 s32 MainStarZubaStar() {
     ACWork* ac = g_BattleWork->m_AC;
     unit::BTLUNIT* mario = g_BattleWork->getMario();
-    switch (ac->m_ZubaStarStarStoneStep) {
+    switch (ac->m_ZubaStarStarStone.m_Step) {
     case 1: {
         // The star stone appears over Mario's head and rises.
-        ac->m_ZubaStarStarStoneStep = 2;
-        ac->m_ZubaStarStarFrame = 0.0f;
-        ac->m_ZubaStarStar = CreateStarModel(0.0f, -1000.0f, 0.0f, 1.0f, 6, false);
-        ac->m_ZubaStarStarPos = mario->m_Position;
-        ac->m_ZubaStarStarPos.set_y(ac->m_ZubaStarStarPos.get_y() + mario->m_StatusMg * mario->m_Height + 37.0f);
-        ac->m_ZubaStarStarScale = math::Vec4(0.0f, 0.0f, 0.0f, 0.0f);
-        ac->m_ZubaStarStarRot = math::Vec4(0.0f, 0.0f, 0.0f, 0.0f);
+        ac->m_ZubaStarStarStone.m_Step = 2;
+        ac->m_ZubaStarStarStone.m_Frame = 0.0f;
+        ac->m_ZubaStarStarStone.m_Star = CreateStarModel(0.0f, -1000.0f, 0.0f, 1.0f, 6, false);
+        ac->m_ZubaStarStarStone.m_Pos = mario->m_Position;
+        ac->m_ZubaStarStarStone.m_Pos.set_y(ac->m_ZubaStarStarStone.m_Pos.get_y() + (mario->m_StatusMg * mario->m_Height + 37.0f));
+        ac->m_ZubaStarStarStone.m_Scale = math::Vec4(0.0f, 0.0f, 0.0f, 0.0f);
+        ac->m_ZubaStarStarStone.m_Rot = math::Vec4(0.0f, 0.0f, 0.0f, 0.0f);
+        f32 x = ac->m_ZubaStarStarStone.m_Pos.get_x();
+        f32 y = ac->m_ZubaStarStarStone.m_Pos.get_y();
+        f32 z = ac->m_ZubaStarStarStone.m_Pos.get_z();
+        ac->m_ZubaStarStarStone.m_End = math::Vec3(x + 0.0f, y + 50.0f, z - 1.0f);
+        ac->m_ZubaStarStarStone.m_Start = ac->m_ZubaStarStarStone.m_Pos;
         f32 scale = ui::g_DispScale;
-        f32 x = ac->m_ZubaStarStarPos.get_x();
-        f32 y = ac->m_ZubaStarStarPos.get_y();
-        f32 z = ac->m_ZubaStarStarPos.get_z();
-        ac->m_ZubaStarStarEnd = math::Vec3(x + 0.0f, y + 50.0f, z - 1.0f);
-        ac->m_ZubaStarStarStart = ac->m_ZubaStarStarPos;
-        ac->m_ZubaStarStarSe = snd::se::PlayPos("", "SE_BTL_CMN_Sp_Zubato_Star_Up", x * scale, y * scale, z * scale,
+        ac->m_ZubaStarStarStone.m_Se = snd::se::PlayPos("", "SE_BTL_CMN_Sp_Zubato_Star_Up", x * scale, y * scale, z * scale,
                                                 snd::Fade(0.0f), 0.0f, 1.0f);
     }
         // fall through
     case 2: {
-        f32 frame = pouch::g_PouchData->fieldTimeStep + ac->m_ZubaStarStarFrame;
+        f32 frame = pouch::g_PouchData->fieldTimeStep + ac->m_ZubaStarStarStone.m_Frame;
         if (frame > 120.0f) {
             frame = 120.0f;
         }
-        ac->m_ZubaStarStarFrame = frame;
+        ac->m_ZubaStarStarStone.m_Frame = frame;
         s32 time = static_cast<s32>(frame);
         if (time <= 100) {
-            ac->m_ZubaStarStarPos.set_x(IntplValue(ac->m_ZubaStarStarStart.get_x(), ac->m_ZubaStarStarEnd.get_x(), 0, time, 100, false));
-            ac->m_ZubaStarStarPos.set_y(IntplValue(ac->m_ZubaStarStarStart.get_y(), ac->m_ZubaStarStarEnd.get_y(), 0,
-                                                   static_cast<s32>(ac->m_ZubaStarStarFrame), 100, false));
-            ac->m_ZubaStarStarPos.set_z(IntplValue(ac->m_ZubaStarStarStart.get_z(), ac->m_ZubaStarStarEnd.get_z(), 0,
-                                                   static_cast<s32>(ac->m_ZubaStarStarFrame), 100, false));
-            f32 scale = IntplValue(0.0f, 2.0f, 0, static_cast<s32>(ac->m_ZubaStarStarFrame), 100, false);
-            ac->m_ZubaStarStarScale = math::Vec4(scale, scale, scale, 0.0f);
-            time = static_cast<s32>(ac->m_ZubaStarStarFrame);
+            ac->m_ZubaStarStarStone.m_Pos.set_x(IntplValue(ac->m_ZubaStarStarStone.m_Start.get_x(), ac->m_ZubaStarStarStone.m_End.get_x(), 0, time, 100, false));
+            ac->m_ZubaStarStarStone.m_Pos.set_y(IntplValue(ac->m_ZubaStarStarStone.m_Start.get_y(), ac->m_ZubaStarStarStone.m_End.get_y(), 0,
+                                                   static_cast<s32>(ac->m_ZubaStarStarStone.m_Frame), 100, false));
+            ac->m_ZubaStarStarStone.m_Pos.set_z(IntplValue(ac->m_ZubaStarStarStone.m_Start.get_z(), ac->m_ZubaStarStarStone.m_End.get_z(), 0,
+                                                   static_cast<s32>(ac->m_ZubaStarStarStone.m_Frame), 100, false));
+            f32 scale = IntplValue(0.0f, 2.0f, 0, static_cast<s32>(ac->m_ZubaStarStarStone.m_Frame), 100, false);
+            // FAKE: lane shuffle (docs/FAKES.md), as in sac::MainStar.
+            float32x4_t zv = nn::util::neon::VectorSet(0.0f, 0.0f, scale);
+            ac->m_ZubaStarStarStone.m_Scale._v = __builtin_shufflevector(zv, zv, 2, 2, 2, 3);
+            time = static_cast<s32>(ac->m_ZubaStarStarStone.m_Frame);
         } else {
-            ac->m_ZubaStarStarPos = ac->m_ZubaStarStarEnd;
-            ac->m_ZubaStarStarScale = math::Vec4(2.0f, 2.0f, 2.0f, 0.0f);
+            ac->m_ZubaStarStarStone.m_Pos = ac->m_ZubaStarStarStone.m_End;
+            ac->m_ZubaStarStarStone.m_Scale = math::Vec4(2.0f, 2.0f, 2.0f, 0.0f);
         }
-        ac->m_ZubaStarStarRot.set_y(IntplValue(0.0f, 2160.0f, 4, time, 120, false));
-        if (static_cast<s32>(ac->m_ZubaStarStarFrame) >= 120) {
+        ac->m_ZubaStarStarStone.m_Rot.set_y(IntplValue(0.0f, 2160.0f, 4, time, 120, false));
+        if (static_cast<s32>(ac->m_ZubaStarStarStone.m_Frame) >= 120) {
             // It rises out of sight.
-            ac->m_ZubaStarStarStoneStep = 3;
-            ac->m_ZubaStarStarFrame = 0.0f;
-            ac->m_ZubaStarStarStart = ac->m_ZubaStarStarPos;
-            ac->m_ZubaStarStarEnd.set_y(300.0f);
+            ac->m_ZubaStarStarStone.m_Step = 3;
+            ac->m_ZubaStarStarStone.m_Frame = 0.0f;
+            ac->m_ZubaStarStarStone.m_Start = ac->m_ZubaStarStarStone.m_Pos;
+            ac->m_ZubaStarStarStone.m_End.set_y(300.0f);
         }
         break;
     }
     case 3: {
-        f32 frame = pouch::g_PouchData->fieldTimeStep + ac->m_ZubaStarStarFrame;
+        f32 frame = pouch::g_PouchData->fieldTimeStep + ac->m_ZubaStarStarStone.m_Frame;
         if (frame > 60.0f) {
             frame = 60.0f;
         }
-        ac->m_ZubaStarStarFrame = frame;
-        ac->m_ZubaStarStarPos.set_y(
-            IntplValue(ac->m_ZubaStarStarStart.get_y(), ac->m_ZubaStarStarEnd.get_y(), 1, static_cast<s32>(frame), 60, false));
-        if (static_cast<s32>(ac->m_ZubaStarStarFrame) >= 60) {
-            snd::se::Stop(ac->m_ZubaStarStarSe, snd::Fade(0.0f));
-            ac->m_ZubaStarStarStoneStep = 4;
-            ac->m_ZubaStarStarFrame = 0.0f;
+        ac->m_ZubaStarStarStone.m_Frame = frame;
+        ac->m_ZubaStarStarStone.m_Pos.set_y(
+            IntplValue(ac->m_ZubaStarStarStone.m_Start.get_y(), ac->m_ZubaStarStarStone.m_End.get_y(), 1, static_cast<s32>(frame), 60, false));
+        if (static_cast<s32>(ac->m_ZubaStarStarStone.m_Frame) >= 60) {
+            snd::se::Stop(ac->m_ZubaStarStarStone.m_Se, snd::Fade(0.0f));
+            ac->m_ZubaStarStarStone.m_Step = 4;
+            ac->m_ZubaStarStarStone.m_Frame = 0.0f;
         }
         break;
     }
     }
 
     // The star model follows the star.
-    item::Item* star = ac->m_ZubaStarStar.get();
+    item::Item* star = ac->m_ZubaStarStarStone.m_Star.get();
     if (star != nullptr) {
         f32 scale = ui::g_DispScale;
-        star->m_Position = math::Vec3(ac->m_ZubaStarStarPos.get_x() * scale, ac->m_ZubaStarStarPos.get_y() * scale,
-                                      ac->m_ZubaStarStarPos.get_z() * scale);
-        star->m_2ndRot =
-            math::Vec3(ac->m_ZubaStarStarRot.get_x(), ac->m_ZubaStarStarRot.get_y(), ac->m_ZubaStarStarRot.get_z());
-        f32 size = ac->m_ZubaStarStarScale.get_x() * 1.5f;
+        star->m_Position = ac->m_ZubaStarStarStone.m_Pos * scale;
+        star->m_2ndRot.set_x(ac->m_ZubaStarStarStone.m_Rot.get_x());
+        star->m_2ndRot.set_y(ac->m_ZubaStarStarStone.m_Rot.get_y());
+        star->m_2ndRot.set_z(ac->m_ZubaStarStarStone.m_Rot.get_z());
+        f32 size = ac->m_ZubaStarStarStone.m_Scale.get_x() * 1.5f;
         star->m_Scale = math::Vec3(size, size, size);
     }
-    if (ac->m_ZubaStarStarSe.isValid()) {
+    if (ac->m_ZubaStarStarStone.m_Se.isValid()) {
+        // The copy is read before the scale, so each product keeps its written operand order.
+        math::Vec3 pos = ac->m_ZubaStarStarStone.m_Pos;
         f32 scale = ui::g_DispScale;
-        snd::se::SetPos(ac->m_ZubaStarStarSe, ac->m_ZubaStarStarPos.get_x() * scale, ac->m_ZubaStarStarPos.get_y() * scale,
-                        scale * ac->m_ZubaStarStarPos.get_z());
+        snd::se::SetPos(ac->m_ZubaStarStarStone.m_Se, pos.get_x() * scale, pos.get_y() * scale, scale * pos.get_z());
     }
     return 0;
 }
@@ -701,20 +704,22 @@ s32 ZubaStarBomb(bool first) {
 // 0x71004dad00
 void ZubaStarInit() {
     ACWork* ac = g_BattleWork->m_AC;
-    ac->m_ZubaStarStep = 0;
-    memset(&ac->m_ZubaStarCursor, 0, offsetof(ACWork, m_ZubaStarPieces) - offsetof(ACWork, m_ZubaStarCursor));
-    ac->m_ZubaStarStarPos = math::Vec3(0.0f, 0.0f, 0.0f);
-    ac->m_ZubaStarStarStart = math::Vec3(0.0f, 0.0f, 0.0f);
-    ac->m_ZubaStarStarEnd = math::Vec3(0.0f, 0.0f, 0.0f);
-    ac->m_ZubaStarStarScale = math::Vec4(0.0f, 0.0f, 0.0f, 0.0f);
-    ac->m_ZubaStarStarRot = math::Vec4(0.0f, 0.0f, 0.0f, 0.0f);
+    u8* stepBase = reinterpret_cast<u8*>(&ac->m_ZubaStarStep);
+    *reinterpret_cast<u64*>(stepBase) = 0;
+    u8* cursorBase = reinterpret_cast<u8*>(&ac->m_ZubaStarCursor);
+    memset(cursorBase, 0, 0x78);
+    memset(cursorBase + 0x80, 0, 0x18);
+    memset(cursorBase + 0xa0, 0, 0x10);
+    memset(&ac->m_ZubaStarStarStone.m_Pos, 0, 0x60);
     ac->m_ZubaStarACCount = 0;
     ac->m_ZubaStarPieceCount = 0;
-    ac->m_ZubaStarFrame = 0.0f;
-    ac->m_ZubaStarMainStep = 0;
-    memset(ac->m_ZubaStarPieces, 0, offsetof(ACWork, m_ZubaStarStarPos) - offsetof(ACWork, m_ZubaStarPieces) - 8);
-    ac->m_ZubaStarStar.reset();
-    ac->m_ZubaStarStarSe = snd::VoiceHandle();
+    *reinterpret_cast<f32*>(stepBase + 0xc4) = 0.0f;
+    *reinterpret_cast<u64*>(stepBase - 0x18) = 0;
+    *reinterpret_cast<u8*>(cursorBase + 0xb0) = 0;
+    *reinterpret_cast<u64*>(stepBase - 0x20) = 0;
+    memset(cursorBase + 0xc0, 0, offsetof(ACWork, m_ZubaStarStarStone.m_Pos) - offsetof(ACWork, m_ZubaStarPieces) - 8);
+    ac->m_ZubaStarStarStone.m_Star.reset();
+    ac->m_ZubaStarStarStone.m_Se = snd::VoiceHandle();
     ac->m_ZubaStarLine = nullptr;
     ac->m_ZubaStarQuad = nullptr;
 
@@ -732,11 +737,12 @@ void ZubaStarInit() {
     gfx::models::PrimObj* line = new gfx::models::PrimObj(*scene->m_Manager, scene, arg);
     scene->addModel(line);
     ac->m_ZubaStarLine = line;
+    arg.m_IsRainbow = false;
     arg.m_Name = "zubastar_quadobj";
     arg.m_VertexCount = 0x18;
+    arg.m_PrimitiveTopology = 3;
     arg.m_UsesTexture = true;
     arg.m_UseSrgb = true;
-    arg.m_PrimitiveTopology = 3;
     scene = g_Wld->m_GfxObj->m_Scenes[0].m_SceneObj2d;
     gfx::models::PrimObj* quad = new gfx::models::PrimObj(*scene->m_Manager, scene, arg);
     scene->addModel(quad);
@@ -746,7 +752,7 @@ void ZubaStarInit() {
 // 0x71004daf10
 void ZubaStarEnd() {
     ACWork* ac = g_BattleWork->m_AC;
-    DeleteModel(ac->m_ZubaStarStar);
+    DeleteModel(ac->m_ZubaStarStarStone.m_Star);
     for (s32 i = 0; i < SAC_ZUBASTAR_PIECE_MAX; i++) {
         SacZubaStarPiece* piece = ac->m_ZubaStarPieces[i];
         if (piece != nullptr) {

@@ -676,11 +676,29 @@ static bool GetItemTable(const as::string& name, s32 index, as::string& item_id,
         if (lot != nullptr) {
             std::uniform_int_distribution<s32> dist(0, 0x7fff);
             u32 roll = dist(math::g_RandomEngine);
+            const wld::fld::item::ItemLotData::Entry* entry = nullptr;
             if (static_cast<s32>(lot->totalWeight) >= 1) {
-                roll %= lot->totalWeight;
+                if (static_cast<s32>(lot->entryNum) >= 1) {
+                    s32 fixedNum = __builtin_annotation(lot->fixedNum, "fake");
+                    roll %= lot->totalWeight;
+                    for (s32 i = 0; i < static_cast<s32>(lot->entryNum); ++i) {
+                        if (i < fixedNum) {
+                            if (i == index) {
+                                entry = &lot->entries[i];
+                                break;
+                            }
+                        } else {
+                            if (roll < lot->entries[i].weight) {
+                                entry = &lot->entries[i];
+                                break;
+                            }
+                            roll -= lot->entries[i].weight;
+                        }
+                    }
+                }
+            } else if (index >= 0 && index < lot->fixedNum) {
+                entry = &lot->entries[index];
             }
-            const wld::fld::item::ItemLotData::Entry* entry =
-                wld::fld::item::PickLotEntry(lot, index, roll);
             if (entry != nullptr) {
                 const char* id = entry->itemId;
                 item_id = id != nullptr ? id : "";
@@ -691,6 +709,7 @@ static bool GetItemTable(const as::string& name, s32 index, as::string& item_id,
     }
     if (!found) {
         item_id = "";
+        asm("" : "+w"(value) : "r"(found));
     }
     rate = value;
     as::Context::current()->done();

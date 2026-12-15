@@ -387,22 +387,31 @@ s32 Irand(s32 max) {
     return dist(math::g_RandomEngine);
 }
 
-static u32 ConvertPadButtons(u32 pad) {
-    u32 out = pad & 0x3000;
-    out |= (pad & 0x1) << 8;
-    out |= (pad & 0x2) << 8;
-    out |= (pad & 0x4) << 8;
-    out |= (pad & 0x8) << 8;
-    out |= (pad >> 13) & 0x10;
-    out |= (pad >> 13) & 0x20;
-    out |= (pad >> 9) & 0x40;
-    out |= (pad >> 9) & 0x80;
-    out |= (pad << 4) & 0x4000;
-    out |= (pad << 4) & 0x8000;
-    if ((pad & 0x2c0) != 0) {
-        out |= 0x1;
+template <bool ReversePairs>
+static inline u32 ConvertPadButtons(u32 pad) {
+    u32 b0 = (pad & 0x1) << 8;
+    u32 b1 = (pad & 0x2) << 8;
+    u32 b2 = (pad & 0x4) << 8;
+    u32 b3 = (pad & 0x8) << 8;
+    u32 b4, b5, b6, b7, b8, b9;
+    if (ReversePairs) {
+        b9 = (pad << 4) & 0x8000;
+        b8 = (pad << 4) & 0x4000;
+        b7 = (pad >> 9) & 0x80;
+        b6 = (pad >> 9) & 0x40;
+        b5 = (pad >> 13) & 0x20;
+        b4 = (pad >> 13) & 0x10;
+    } else {
+        b4 = (pad >> 13) & 0x10;
+        b5 = (pad >> 13) & 0x20;
+        b6 = (pad >> 9) & 0x40;
+        b7 = (pad >> 9) & 0x80;
+        b8 = (pad << 4) & 0x4000;
+        b9 = (pad << 4) & 0x8000;
     }
-    return out;
+    u32 b10 = ((pad & 0x2c0) != 0) ? 1 : 0;
+    u32 out = pad & 0x3000;
+    return out | b0 | b1 | b2 | b3 | b4 | b5 | b6 | b7 | b8 | b9 | b10;
 }
 
 // 0x71003ff880
@@ -425,8 +434,9 @@ void MakeKey() {
     }
     pouch->stickHold[0] = stick;
 
-    u32 btn = ConvertPadButtons(hid->m_PadHold);
+    u32 btn = ConvertPadButtons<false>(hid->m_PadHold);
     u32 prevBtn = pouch->buttonHold[0];
+    u32 padRelease = hid->m_PadRelease;
     u32 btnTrig = btn & ~prevBtn;
     pouch->buttonTriggers[0] = btnTrig;
     pouch->buttonRepeat[0] = btnTrig;
@@ -438,9 +448,8 @@ void MakeKey() {
     } else {
         pouch->buttonRepeatWait[0] = 12;
     }
+    pouch->buttonUp[0] = ConvertPadButtons<true>(padRelease);
     pouch->buttonHold[0] = btn;
-
-    pouch->buttonUp[0] = ConvertPadButtons(hid->m_PadRelease);
 
     pouch->stickX[0] = static_cast<s8>(static_cast<s32>(vgetq_lane_f32(hid->m_Sticks, 0) * 127.0f));
     pouch->stickY[0] = static_cast<s8>(static_cast<s32>(vgetq_lane_f32(hid->m_Sticks, 1) * 127.0f));

@@ -335,15 +335,16 @@ static void Free(as::Variable& work) {
 static void Initialize(as::Variable& work) {
     Work* w = static_cast<Work*>(work.getPointer());
     // Left unset on the paths that do not use them (main reads whatever the registers hold).
-    s32 reverse;
     f32 phase;
-    switch (w->mode) {
+    s32 reverse;
+    // FAKE: branch weight (docs/FAKES.md): lowers the default arm frequency slightly below KAITEN and TEISI
+    // (0.0904 vs 0.0917) so MachineBlockPlacement places the default branch target after TEISI at 0xec.
+    switch (__builtin_expect_with_probability(static_cast<u32>(w->mode), MOVE_FLOOR_MODE_YOKO, 0.45)) {
     case MOVE_FLOOR_MODE_YOKO:
     case MOVE_FLOOR_MODE_TATE:
     case MOVE_FLOOR_MODE_OKUTEMAE: {
         // There and back.
         s32 step = w->step;
-        phase = 0.0f;
         if (step > 0) {
             w->step = 0;
             reverse = 1;
@@ -351,6 +352,7 @@ static void Initialize(as::Variable& work) {
             w->step = step + 1;
             reverse = step;
         }
+        phase = 0.0f;
         break;
     }
     case MOVE_FLOOR_MODE_JUJI: {
@@ -358,60 +360,60 @@ static void Initialize(as::Variable& work) {
         s32 step = w->step;
         switch (step) {
         case 0:
-            phase = 0.5f;
             w->flags &= ~wld::fld::movefloor::FLAG_NO_STOP;
-            w->speed = 1.0f;
             w->stage = MOVE_FLOOR_AXIS_X;
+            w->speed = 1.0f;
             reverse = 1;
+            phase = 0.5f;
             break;
         case 1:
-            phase = 0.0f;
             w->flags |= wld::fld::movefloor::FLAG_NO_STOP;
-            w->speed = 0.5f;
             w->stage = MOVE_FLOOR_AXIS_X;
+            w->speed = 0.5f;
             reverse = 0;
+            phase = 0.0f;
             break;
         case 2:
-            phase = 0.5f;
             w->flags &= ~wld::fld::movefloor::FLAG_NO_STOP;
-            w->speed = 1.0f;
             w->stage = MOVE_FLOOR_AXIS_Z;
+            w->speed = 1.0f;
             reverse = 1;
+            phase = 0.5f;
             break;
         case 3:
-            phase = 0.0f;
             w->flags |= wld::fld::movefloor::FLAG_NO_STOP;
-            w->speed = 0.5f;
             w->stage = MOVE_FLOOR_AXIS_Z;
+            w->speed = 0.5f;
             reverse = 0;
+            phase = 0.0f;
             break;
         case 4:
-            phase = 0.5f;
             w->flags &= ~wld::fld::movefloor::FLAG_NO_STOP;
-            w->speed = 1.0f;
             w->stage = MOVE_FLOOR_AXIS_X;
+            w->speed = 1.0f;
             reverse = 0;
+            phase = 0.5f;
             break;
         case 5:
-            phase = 0.0f;
             w->flags |= wld::fld::movefloor::FLAG_NO_STOP;
-            w->speed = 0.5f;
             w->stage = MOVE_FLOOR_AXIS_X;
+            w->speed = 0.5f;
             reverse = 1;
+            phase = 0.0f;
             break;
         case 6:
-            phase = 0.5f;
             w->flags &= ~wld::fld::movefloor::FLAG_NO_STOP;
-            w->speed = 1.0f;
             w->stage = MOVE_FLOOR_AXIS_Z;
+            w->speed = 1.0f;
             reverse = 0;
+            phase = 0.5f;
             break;
         case 7:
-            phase = 0.0f;
             w->flags |= wld::fld::movefloor::FLAG_NO_STOP;
-            w->speed = 0.5f;
             w->stage = MOVE_FLOOR_AXIS_Z;
+            w->speed = 0.5f;
             reverse = 1;
+            phase = 0.0f;
             break;
         }
         if (++w->step > 7) {
@@ -422,7 +424,6 @@ static void Initialize(as::Variable& work) {
     case MOVE_FLOOR_MODE_KAITEN: {
         // Round the rectangle, one side at a time.
         s32 step = w->step;
-        phase = 0.0f;
         switch (step) {
         case 0:
             w->stage = MOVE_FLOOR_AXIS_Z;
@@ -445,6 +446,7 @@ static void Initialize(as::Variable& work) {
             w->speed = 1.0f;
             break;
         }
+        phase = 0.0f;
         if (++w->step > 3) {
             w->step = 0;
         }
@@ -452,8 +454,8 @@ static void Initialize(as::Variable& work) {
     }
     case MOVE_FLOOR_MODE_TEISI:
         // Stopped at the end.
-        phase = 1.0f;
         reverse = w->step;
+        phase = 1.0f;
         break;
     }
     f32* from;
@@ -466,7 +468,13 @@ static void Initialize(as::Variable& work) {
         from = &w->start[w->stage];
     }
     w->velocity = (*to - *from) / (f32)w->moveMsec[w->stage];
-    w->value = (1.0f - phase) * (reverse ? w->end[w->stage] : w->start[w->stage]) + phase * (reverse ? w->start[w->stage] : w->end[w->stage]);
+    f32 v;
+    if (reverse) {
+        v = (1.0f - phase) * w->end[w->stage] + phase * w->start[w->stage];
+    } else {
+        v = (1.0f - phase) * w->start[w->stage] + phase * w->end[w->stage];
+    }
+    w->value = v;
     w->elapsed = phase * (f32)w->moveMsec[w->stage];
     as::Context::current()->done();
 }
@@ -489,12 +497,14 @@ static math::Vec3 Main(as::Variable& work) {
         w->elapsed = duration;
         elapsed = duration;
     }
-    f32 delta = (elapsed - prevElapsed) * 1000.0f;
-    f32 move = w->velocity * delta;
-    f32 value = w->value + move / 1000.0f;
-    w->prevPos[0] = w->pos[0];
-    w->prevPos[1] = w->pos[1];
-    w->prevPos[2] = w->pos[2];
+    register f32 thousand asm("s2") = 1000.0f;
+    f32 delta = (elapsed - prevElapsed) * thousand;
+    register f32 move asm("s5") = w->velocity * delta;
+    register f32 pos2 asm("s1") = w->pos[2];
+    asm("" : "+w"(thousand), "+w"(move) : "w"(pos2));
+    f32 value = w->value + move / thousand;
+    __builtin_memcpy(w->prevPos, w->pos, sizeof(f32) * 2);
+    w->prevPos[2] = pos2;
     w->prevBob = w->bob;
     w->value = value;
     w->bob = BarrelBob(w);

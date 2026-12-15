@@ -52,8 +52,10 @@ namespace gfx {
 namespace util {
 
 // 0x71002514e0
-// FAKE: noinline (docs/FAKES.md): main keeps it a call in every caller.
-__attribute__((noinline)) void Collect(const std::vector<ModelObj*>& models, element::Manager* manager, CollectType type, bool clear) {
+// FAKE: empty asm (docs/FAKES.md): lifts the inline cost at PeraObjShadow::prepareDraw's call
+// from 220 to the 225 threshold, so it stays a call there while remaining importable.
+void Collect(const std::vector<ModelObj*>& models, element::Manager* manager, CollectType type, bool clear) {
+    __asm__ volatile("");
     if (clear) {
         manager->m_ElementCount = 0;
     }

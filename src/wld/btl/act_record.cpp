@@ -50,23 +50,22 @@ __attribute__((always_inline)) inline void CheckWaitRule(BattleWork* wp, FieldBa
     }
 }
 
+// Main tests the loose limit first and picks between kept and loose with a select, so the second
+// test is a conditional value.
 inline void CheckNoUse(FieldBattleInfo* rec, u32 count) {
-    if (count < rec->m_RuleParam) {
-        rec->m_RuleKeepResult = RULE_KEEP_KEPT;
-    } else if (count < rec->m_RuleParam2) {
-        rec->m_RuleKeepResult = RULE_KEEP_LOOSE;
-    } else {
+    if (count >= rec->m_RuleParam2) {
         rec->m_RuleKeepResult = RULE_KEEP_BROKEN;
+    } else {
+        rec->m_RuleKeepResult = count < rec->m_RuleParam ? RULE_KEEP_KEPT : RULE_KEEP_LOOSE;
     }
 }
 
+// The loose/broken choice is a select in main (cinc), so it is a conditional value here.
 inline void CheckUse(FieldBattleInfo* rec, u32 count) {
     if (count >= rec->m_RuleParam) {
         rec->m_RuleKeepResult = RULE_KEEP_KEPT;
-    } else if (count >= rec->m_RuleParam2) {
-        rec->m_RuleKeepResult = RULE_KEEP_LOOSE;
     } else {
-        rec->m_RuleKeepResult = RULE_KEEP_BROKEN;
+        rec->m_RuleKeepResult = count >= rec->m_RuleParam2 ? RULE_KEEP_LOOSE : RULE_KEEP_BROKEN;
     }
 }
 
@@ -120,7 +119,10 @@ void BtlActRec_JudgeRuleKeep() {
     BattleWork* wp = g_BattleWork;
     FieldBattleInfo* rec = wp->m_FieldBattleInfo;
     unit::BTLUNIT* mario = wp->getMario();
-    switch (rec->m_ArenaMatch) {
+    // The rule is read once into a local: main's inner tests on it fold into the one jump table,
+    // which needs the same value as the switch before the party lookup is inlined.
+    s32 match = rec->m_ArenaMatch;
+    switch (match) {
     case 0:
         rec->m_RuleKeepResult = RULE_KEEP_KEPT;
         break;
@@ -321,32 +323,30 @@ void BtlActRec_JudgeRuleKeep() {
         break;
     case RULE_WAIT_MARIO_ACT:
     case RULE_WAIT_PARTY_ACT:
-    case RULE_WAIT_ALL_ACT:
+    case RULE_WAIT_ALL_ACT: {
+        u32 count;
+        if (match == RULE_WAIT_MARIO_ACT) {
+            count = MarioActions(wp);
+        } else if (match == RULE_WAIT_PARTY_ACT) {
+            count = PartyActions(wp);
+        } else {
+            count = MarioActions(wp) + wp->m_PartyAttackMoves + wp->m_PartySupportMoves +
+                    wp->m_PartyAtItemUseCount + wp->m_PartySpItemUseCount + wp->m_PartyPartyChanges +
+                    wp->m_PartyCharges + wp->m_PartySuperCharges + wp->m_Escapes[1];
+        }
+        CheckWaitRule(wp, rec, count);
+        break;
+    }
     case RULE_WAIT_MARIO_ATTACK:
     case RULE_WAIT_PARTY_ATTACK:
     case RULE_WAIT_ALL_ATTACK: {
         u32 count;
-        switch (rec->m_ArenaMatch) {
-        case RULE_WAIT_MARIO_ACT:
-            count = MarioActions(wp);
-            break;
-        case RULE_WAIT_PARTY_ACT:
-            count = PartyActions(wp);
-            break;
-        case RULE_WAIT_ALL_ACT:
-            count = MarioActions(wp) + wp->m_PartyAttackMoves + wp->m_PartySupportMoves +
-                    wp->m_PartyAtItemUseCount + wp->m_PartySpItemUseCount + wp->m_PartyPartyChanges +
-                    wp->m_PartyCharges + wp->m_PartySuperCharges + wp->m_Escapes[1];
-            break;
-        case RULE_WAIT_MARIO_ATTACK:
+        if (match == RULE_WAIT_MARIO_ATTACK) {
             count = wp->m_MarioFireDamageCount;
-            break;
-        case RULE_WAIT_PARTY_ATTACK:
+        } else if (match == RULE_WAIT_PARTY_ATTACK) {
             count = wp->m_PartyFireDamageCount;
-            break;
-        default:
+        } else {
             count = wp->m_MarioFireDamageCount + wp->m_PartyFireDamageCount;
-            break;
         }
         CheckWaitRule(wp, rec, count);
         break;
@@ -355,14 +355,22 @@ void BtlActRec_JudgeRuleKeep() {
         u32 count = wp->m_MarioHammerMoves + wp->m_MarioSpecialAttacks + wp->m_MarioSpecialSupports +
                     wp->m_MarioAtItemUseCount + wp->m_MarioSpItemUseCount + wp->m_MarioPartyChanges +
                     wp->m_MarioCharges + wp->m_MarioSuperCharges + wp->m_MarioAppeals + wp->m_Escapes[0];
-        rec->m_RuleKeepResult = count == 0 ? RULE_KEEP_KEPT : RULE_KEEP_BROKEN;
+        if (count == 0) {
+            rec->m_RuleKeepResult = RULE_KEEP_KEPT;
+        } else {
+            rec->m_RuleKeepResult = RULE_KEEP_BROKEN;
+        }
         break;
     }
     case 67: {
         u32 count = wp->m_MarioJumpMoves + wp->m_MarioSpecialAttacks + wp->m_MarioSpecialSupports +
                     wp->m_MarioAtItemUseCount + wp->m_MarioSpItemUseCount + wp->m_MarioPartyChanges +
                     wp->m_MarioCharges + wp->m_MarioSuperCharges + wp->m_MarioAppeals + wp->m_Escapes[0];
-        rec->m_RuleKeepResult = count == 0 ? RULE_KEEP_KEPT : RULE_KEEP_BROKEN;
+        if (count == 0) {
+            rec->m_RuleKeepResult = RULE_KEEP_KEPT;
+        } else {
+            rec->m_RuleKeepResult = RULE_KEEP_BROKEN;
+        }
         break;
     }
     case 68:

@@ -2,6 +2,7 @@
 
 #include "gfx/uniform_buffer.h"
 
+#include "fake.h"
 #include "gfx/memory_pool_set.h"
 
 namespace gfx {
@@ -100,10 +101,21 @@ nn::gfx::GpuAddress UniformBuffer::gpuAddress() const {
 namespace util {
 
 // Replaces `arg` with a render target's description, as the caller's setup leaves it.
-static void SetTargetArg(TextureInitArg* arg, s32 width, s32 height, nn::gfx::ImageFormat format,
-                         const std::function<void(TextureInitArg&)>& setup) {
-    TextureInitArg target = {width, height, 1, 1, format, 0xa0, 2, 2, 1};
-    if (setup) {
+inline void SetTargetArg(TextureInitArg* arg, s32 width, s32 height, nn::gfx::ImageFormat format,
+                         bool hasSetup, const std::function<void(TextureInitArg&)>& setup) {
+    TextureInitArg target;
+    target.m_Width = width;
+    target.m_Height = height;
+    target.m_Depth = 1;
+    target.m_ArrayLength = 1;
+    target.m_Format = format;
+    // FAKE: keep the plain description's sample count store from being eliminated by DSE
+    *const_cast<volatile s32*>(&arg->m_MultisampleCount) = 1;
+    target.m_TileMode = 2;
+    target.m_MultisampleCount = 1;
+    target.m_GpuAccessFlags = 0xa0;
+    target.m_MemoryIndex = 2;
+    if (hasSetup) {
         setup(target);
     }
     *arg = target;
@@ -116,9 +128,10 @@ void TextureSet::initialize(s32 width, s32 height, nn::gfx::ImageFormat format, 
     Manager* manager = g_Manager;
     m_Texture.reset(new ColorBuffer(manager));
     // A plain texture's description, replaced by the render target's one the setup may change.
-    // TODO: main keeps the plain description's sample count store, which ours drops as dead.
+    bool hasSetup = static_cast<bool>(textureSetup);
+    register nn::gfx::ImageFormat fmt asm("w26") = format;
     TextureInitArg arg = {width, height, 1, 1, nn::gfx::ImageFormat_R8_G8_B8_A8_Unorm, 0x20, 2, 2, 1};
-    SetTargetArg(&arg, width, height, format, textureSetup);
+    SetTargetArg(&arg, width, height, fmt, hasSetup, textureSetup);
     ColorBuffer* texture = m_Texture.get();
     if (memory == nullptr) {
         texture->initialize(arg);
@@ -126,6 +139,7 @@ void TextureSet::initialize(s32 width, s32 height, nn::gfx::ImageFormat format, 
         texture->initialize(arg, memory);
     }
     texture->createTargets(arg.m_ArrayLength, arg.m_Format);
+    FAKE_USE_VOLATILE(fmt);
     m_TextureSlot = m_Texture->getSlot();
     nn::gfx::SamplerInfo info = {};
     info.SetDefault();

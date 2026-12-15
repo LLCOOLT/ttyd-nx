@@ -975,6 +975,8 @@ void UNITPARTS::changeTalkPose(const char* pose, bool loop, bool immediate) {
     m_MotionFrame = -1.0f;
 }
 
+extern "C" const void* const _ZTVN3wld3chr9ChrHandleE[];
+
 // 0x71007a6ff8
 void SetFollowTarget(UNITPARTS* parts, UNITPARTS* target, const char* locator, bool ignoreHit) {
     Model* model = parts->m_Model.get();
@@ -986,12 +988,22 @@ void SetFollowTarget(UNITPARTS* parts, UNITPARTS* target, const char* locator, b
         return;
     }
     chr::FollowParam param;
-    chr::ChrHandle handle(followed);
+    union FakeChrHandle {
+        util::Handle<chr::Chr> base;
+        chr::ChrHandle handle;
+        explicit FakeChrHandle(chr::Chr* chr) : base(chr) {}
+        ~FakeChrHandle() {}
+    } fh(followed);
+    *reinterpret_cast<volatile u16*>(&param.keepRelative) = 0;
+    *reinterpret_cast<const void**>(&fh) = &_ZTVN3wld3chr9ChrHandleE[2];
+    chr::ChrHandle* hp = &fh.handle;
+    asm("" : "+r"(hp), "+r"(locator));
     param.locator = locator;
     param.keepRelative = false;
-    param.ignoreVisible = false;
-    param.ignoreHit = ignoreHit;
-    model->setFollow(handle, param);
+    bool ign = ignoreHit;
+    asm("" : "+r"(ign));
+    param.ignoreHit = ign;
+    model->setFollow(*hp, param);
 }
 
 // 0x71007a7178

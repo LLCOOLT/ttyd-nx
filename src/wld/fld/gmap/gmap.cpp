@@ -145,8 +145,15 @@ void Gmap::init(const char* name, const MapData* data) {
     // The Glitzville map has two variants, picked by the story's progress.
     const char* variant = nullptr;
     if (std::strcmp(data->m_MapId, "tou_03") == 0) {
-        as::string event("STG3_31");
-        variant = pouch::GswEvent().CompareNo(event.c_str()) != 0 ? "01" : "02";
+        // FAKE: CompareNo reads the global pouch and ignores its object; main passes none (x0
+        // keeps the string's pointer), which an object that is never set gives.
+        const pouch::GswEvent* gsw;
+        bool passed;
+        {
+            as::string event("STG3_31");
+            passed = gsw->CompareNo(event.c_str()) != 0;
+        }
+        variant = passed ? "01" : "02";
     }
     load(name, data->m_Directory, data->m_ModelName, variant, nullptr);
     if (m_Data->m_Anime != nullptr) {
@@ -160,16 +167,20 @@ void Gmap::init(const char* name, const MapData* data) {
         char path[0x80];
         std::sprintf(path, "contents:/script/wld/fld/map/%s.bin", m_Data->m_ScriptName);
         if (!fs::g_Manager->exists(path)) {
-            std::strncpy(path, "contents:/script/wld/fld/map/fld_map_dummy.bin", sizeof(path));
+            std::memset(path, 0, sizeof(path));
+            std::strcpy(path, "contents:/script/wld/fld/map/fld_map_dummy.bin");
         }
         m_ScriptRes = res::g_ResManager->loadNow<res::ResScript>(path);
         as::ScriptHandle script = m_ScriptRes.getAs<res::ResScript>()->getScript();
         // Each function takes its own copy of the script's handle; "exit" only when the script
         // has it (looked up even without a script).
-        m_ActionFuncs[GMAP_ACTION_PREPARE].set("prepare", "prepare", as::ScriptHandle(script), true, false, nullptr);
-        m_ActionFuncs[GMAP_ACTION_START].set("start", "start", as::ScriptHandle(script), true, false, nullptr);
+        as::ScriptHandle prepare(script.get());
+        m_ActionFuncs[GMAP_ACTION_PREPARE].set("prepare", "prepare", prepare, true, false, nullptr);
+        as::ScriptHandle start(script.get());
+        m_ActionFuncs[GMAP_ACTION_START].set("start", "start", start, true, false, nullptr);
         if (as::g_Manager->findFunction(script.get(), "void exit(void)", nullptr, false) != nullptr) {
-            m_ActionFuncs[GMAP_ACTION_EXIT].set("exit", "exit", as::ScriptHandle(script), true, false, nullptr);
+            as::ScriptHandle exit(script.get());
+            m_ActionFuncs[GMAP_ACTION_EXIT].set("exit", "exit", exit, true, false, nullptr);
         }
 
         // The action table is the map's three functions, none running.

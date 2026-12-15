@@ -279,15 +279,18 @@ void Fall::enter(Player* player) {
         if (player->m_HitObj != nullptr) {
             player->m_HitObj->fallFromWalk = true;
         }
-        if (!col::FindHitShape("BB_HIT_FALL", player->m_Position, 0.0f).empty()) {
+        // Main passes a copy of the position (ldp/stp to the stack before the call).
+        if (!col::FindHitShape("BB_HIT_FALL", math::Vec3(player->m_Position), 0.0f).empty()) {
             collision::hit::RelayTable& table = collision::hit::GetRelayTable();
             collision::hit::RelayPoint* found = nullptr;
             for (collision::hit::RelayPoint* point = table.m_Lists[1]; point != nullptr;
                  point = point->m_Next) {
-                if (point->m_Info->m_Group == 1 &&
-                    (point->m_Flags & collision::hit::RELAY_FLAG_STAY) != 0) {
+                // The last point of the group, or the first one that stays (as in AirUp).
+                if (point->m_Info->m_Group == 1) {
                     found = point;
-                    break;
+                    if ((point->m_Flags & collision::hit::RELAY_FLAG_STAY) != 0) {
+                        break;
+                    }
                 }
             }
             if (found != nullptr && player->isCountedFall()) {
@@ -555,8 +558,8 @@ void Hammer::update(Player* player) {
             f32 len = (sx != 0.0f || sy != 0.0f) ? std::sqrt(sx * sx + sy * sy) : 0.0f;
             const StickParam* param = player->m_StickParam.get();
             if (len >= param->walkLevel || len >= param->runLevel) {
-                ctrl->lastStickX = sx;
-                ctrl->lastStickY = sy;
+                ctrl->lastStick.set_x(sx);
+                ctrl->lastStick.set_y(sy);
                 ctrl->stopTime = g_ActionParam.stopTime;
                 ctrl->stickOn = true;
             } else {
@@ -1126,17 +1129,18 @@ void Player::endHammer() {
     m_Hammer->m_HitFlags = 0;
     m_Flags->action &= ~0x2u;
     m_SystemCtrl->stickSide = 0;
+    Player* self = reinterpret_cast<Player*>(__builtin_annotation(reinterpret_cast<uintptr_t>(this), "fake"));
     if (m_ModelLoads.m_ModelKind == 1 && m_ModelLoads.hasBackModel()) {
-        m_Direction.setPeraType(2);
+        self->m_Direction.setPeraType(2);
     } else {
-        m_Direction.setPeraType(1);
+        self->m_Direction.setPeraType(1);
     }
     m_Direction.m_CheckFront = m_ModelLoads.hasBackModel();
     m_Direction.m_FrontOnly = m_ModelLoads.hasNoBackModel();
     if (isTurnStyle) {
         m_Direction.m_Angle = isLeft ? 180.0f : 540.0f;
     }
-    if (m_SystemCtrl->dispOffsetTime > 0.0f) {
+    if (m_Hammer->m_ShakeHeight > 0.0f) {
         m_SystemCtrl->dispOffsetMove = math::Vec3::Zero();
         m_SystemCtrl->dispOffsetTime = 0.0f;
         m_SystemCtrl->dispOffsetPos = math::Vec3::Zero();
@@ -1184,8 +1188,8 @@ f32 Player::getMoveStickAngle(bool raw) {
         dx = (m_DisableMoveStickX | m_DisableMoveStickXSys) ? 0.0f : m_SystemCtrl->stick.get_x();
         dy = (m_DisableMoveStickY | m_DisableMoveStickYSys) ? 0.0f : m_SystemCtrl->stick.get_y();
     } else {
-        dx = (m_DisableMoveStickX | m_DisableMoveStickXSys) ? 0.0f : m_SystemCtrl->lastStickX;
-        dy = (m_DisableMoveStickY | m_DisableMoveStickYSys) ? 0.0f : m_SystemCtrl->lastStickY;
+        dx = (m_DisableMoveStickX | m_DisableMoveStickXSys) ? 0.0f : m_SystemCtrl->lastStick.get_x();
+        dy = (m_DisableMoveStickY | m_DisableMoveStickYSys) ? 0.0f : m_SystemCtrl->lastStick.get_y();
     }
     if (!releasing && std::fabs(dy) < std::fabs(dx) && std::fabs(dy) < 0.375f) {
         dy = std::fabs(dy) >= 0.1875f ? dy * 0.5f : 0.0f;

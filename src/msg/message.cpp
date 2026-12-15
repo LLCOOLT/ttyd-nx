@@ -670,14 +670,14 @@ void ClearSkipFlag(const char* label) {
     std::string name;
     name = "GF_MSG_";
     name += BaseLabel(label);
-    if (!IsAscii(name)) {
-        return;
-    }
-    pouch::detail::vector<u32>& hashes = pouch::g_Switch->m_MessageFlagHashes;
-    u32 hash = FlagHash(name.c_str());
-    auto it = std::find(hashes.begin(), hashes.end(), hash);
-    if (it != hashes.end()) {
-        hashes.erase(it);
+    if (IsAscii(name)) {
+        pouch::detail::vector<u32>& hashes = pouch::g_Switch->m_MessageFlagHashes;
+        u32 hash = FlagHash(name.c_str());
+        auto it = std::find(hashes.begin(), hashes.end(), hash);
+        if (it != hashes.end()) {
+            hashes.erase(it);
+        }
+        FAKE_BARRIER();
     }
 }
 
@@ -1177,6 +1177,11 @@ f32 CalcPageWidth(TextWriter* writer, const u16* text, s32 length, s32 page) {
     s32 printLength;
     while (true) {
         if (end <= p) {
+            // FAKE: (docs/FAKES.md) Extend p's live-range size past end's (814 vs 798 slots) in
+            // RegAllocGreedy so p gets x8 and end gets x9.
+            FAKE_USE_VOLATILE(p);
+            FAKE_USE_VOLATILE(p);
+            FAKE_USE_VOLATILE(p);
             printLength = p - start;
             break;
         }
@@ -1448,17 +1453,18 @@ inline void ShowTail(gfx::lct::Locator* locator, bool show) {
 // automatic one (TOGE_FIX_AUTO) placed by where the target is on screen.
 const s32 TOGE_FIX_AUTO = 7;
 inline s32 TogeFixFrame(s32 fix) {
-    if (fix == 3) return 4;
-    if (fix == 4) return 2;
-    if (fix == 5) return 3;
-    if (fix == 6) return 2;
-    if (fix == 8) return 0;
-    if (fix == 9) return 5;
-    if (fix == 10) return 9;
-    if (fix == 11) return 6;
-    if (fix == 12) return 8;
-    if (fix == 13) return 7;
-    return 1;
+    s32 frame = 1;
+    if (__builtin_annotation(fix, "fake") == 3) frame = 4;
+    if (__builtin_annotation(fix, "fake") == 4) frame = 2;
+    if (__builtin_annotation(fix, "fake") == 5) frame = 3;
+    if (__builtin_annotation(fix, "fake") == 6) frame = 2;
+    if (__builtin_annotation(fix, "fake") == 8) frame = 0;
+    if (__builtin_annotation(fix, "fake") == 9) frame = 5;
+    if (__builtin_annotation(fix, "fake") == 10) frame = 9;
+    if (__builtin_annotation(fix, "fake") == 11) frame = 6;
+    if (__builtin_annotation(fix, "fake") == 12) frame = 8;
+    if (__builtin_annotation(fix, "fake") == 13) frame = 7;
+    return frame;
 }
 
 }  // namespace
@@ -1470,30 +1476,44 @@ void Toge::updateFixed() {
         gfx::ModelAnimSet* animSet = m_Owner->m_Model->m_AnimSet;
         if (animSet->hasAnime("Tail_Pos")) {
             s32 frame;
-            if (m_Fix != TOGE_FIX_AUTO) {
+            if (__builtin_annotation(m_Fix, "fake") != TOGE_FIX_AUTO) {
                 frame = TogeFixFrame(m_Fix);
             } else {
                 // Left, middle or right of the window by where the target is on screen.
+                union TargetBuf {
+                    math::Vec3 v;
+                    TargetBuf() {}
+                } targetBuf;
+                math::Vec3& target = targetBuf.v;
+                math::Vec3 pos(0.0f, 0.0f, 0.0f);
                 static const math::Vec3 s_ScreenCenter = nn::util::Vector3f::ConstantZero;
                 gfx::Camera* camera = GetCamera3d();
-                math::Vec3 target;
+                target.Set(0.0f, 0.0f, 0.0f);
                 getTargetPos(&target);
-                math::Vec3 pos(0.0f, 0.0f, 0.0f);
+                pos.Set(0.0f, 0.0f, 0.0f);
                 if (camera != nullptr) {
-                    math::Vec3 screen;
-                    if (camera->calcScreenPosForMessage(&screen, target)) {
-                        f32 x = screen.get_x() * 1920.0f * 0.5f + s_ScreenCenter.get_x();
-                        f32 y = screen.get_y() * 1080.0f * 0.5f + s_ScreenCenter.get_y();
-                        pos.set_x(std::fmin(std::fmax(x, -960.0f), 960.0f));
-                        pos.set_y(std::fmin(std::fmax(y, -360.0f), 360.0f));
+                    if (camera->calcScreenPosForMessage(&pos, target)) {
+                        f32 x = pos.get_x() * 1920.0f * 0.5f + s_ScreenCenter.get_x();
+                        f32 y = pos.get_y() * 1080.0f * 0.5f + s_ScreenCenter.get_y();
+                        FAKE_VALUE_FP(y);
+                        f32 cx = std::fmin(std::fmax(x, -960.0f), 960.0f);
+                        f32 cy = std::fmin(std::fmax(y, -360.0f), 360.0f);
+                        pos.set_x(cx);
+                        pos.set_y(cy);
+                    } else {
+                        pos.set_x(-3840.0f);
+                        pos.set_y(-2160.0f);
                     }
                 }
                 f32 windowX = m_Owner->m_Pos.get_x();
-                f32 margin = static_cast<f32>(g_Manager->m_TogeAutoMargin);
+                Manager* mgr = g_Manager;
+                FAKE_VALUE(mgr);
                 if (windowX < pos.get_x()) {
-                    frame = pos.get_x() <= windowX + margin ? 3 : 4;
+                    f32 margin = static_cast<f32>(mgr->m_TogeAutoMargin);
+                    frame = windowX + margin < pos.get_x() ? 4 : 3;
                 } else {
-                    frame = pos.get_x() < windowX - margin ? 1 : 2;
+                    f32 margin = static_cast<f32>(mgr->m_TogeAutoMargin);
+                    frame = windowX - margin > pos.get_x() ? 1 : 2;
                 }
             }
             m_Owner->m_Model->m_AnimSet->play("Tail_Pos", 1, 0);
@@ -1892,35 +1912,39 @@ static const u16 TAG_ALIGN_CENTER = 0;
 static const u16 TAG_ALIGN_LEFT = 1;
 static const u16 TAG_ALIGN_RIGHT = 2;
 
+// The SDK's line feed (nn::font::TagProcessorBase::ProcessLinefeed): main reads the context's writer
+// again here, after the rectangle's stores.
+static inline void LinefeedCursor(nn::font::PrintContext<u16>* context) {
+    nn::font::TextWriterBase<u16>& writer = *context->writer;
+    const f32 x = context->xOrigin;
+    const f32 y = writer.GetCursorY() + writer.GetLineHeight();
+    writer.SetCursor(x, y);
+}
+
+// nn::font::Rectangle::Normalize.
+static inline void NormalizeRect(nn::font::Rectangle* rect) {
+    const f32 l = rect->left;
+    const f32 t = rect->top;
+    const f32 r = rect->right;
+    const f32 b = rect->bottom;
+    rect->left = r - l >= 0.0f ? l : r;
+    rect->right = r - l >= 0.0f ? r : l;
+    rect->top = b - t >= 0.0f ? t : b;
+    rect->bottom = b - t >= 0.0f ? b : t;
+}
+
 // 0x71002a65ec
+// Main reads context->writer at each use (no local), and the line feed follows the SDK's own rectangle
+// code. The tag test comes first: main's switch tests 10, 15, 14, the order the DAG gives when the
+// tag's block follows the switch (cases sorted by value, the one that falls through moved last).
+// The same rule puts the size case first among the tag types and the align center case first in its
+// switch. Left: main compares the u16 code without masking it (its compiler trusts narrow arguments to be
+// extended), and with the mask gone it lays the line feed block out after the tag end.
 TagProcessor::Operation TagProcessor::CalculateRect(nn::font::Rectangle* rect, nn::font::PrintContext<u16>* context,
                                                     u16 code) {
     nn::font::CharStrmReader reader = context->writer->GetFont()->GetCharStrmReader(0);
     reader.Set(context->str);
-    nn::font::TextWriterBase<u16>* writer = context->writer;
-    if (code == '\n') {
-        // A line feed: the rectangle runs from the cursor to the start of the next line.
-        rect->right = writer->GetCursorX();
-        rect->top = writer->GetCursorY();
-        f32 lineFeed = writer->GetFont() != nullptr ? static_cast<f32>(writer->GetFont()->GetLineFeed()) : 0.0f;
-        writer->SetCursor(context->xOrigin,
-                          writer->GetCursorY() + lineFeed * writer->GetScaleY() + writer->GetLineSpace());
-        rect->left = writer->GetCursorX();
-        f32 bottom = writer->GetCursorY() + writer->GetFontHeight();
-        f32 left = rect->left;
-        f32 right = rect->right;
-        f32 top = rect->top;
-        rect->right = right - left >= 0.0f ? right : left;
-        rect->left = right - left >= 0.0f ? left : right;
-        rect->top = bottom - top >= 0.0f ? top : bottom;
-        rect->bottom = bottom - top >= 0.0f ? bottom : top;
-        return Operation_NextLine;
-    }
-    if (code == LMS_CHAR_TAG_END) {
-        reader.Next();
-        reader.Next();
-        context->str = static_cast<const u16*>(reader.GetCurrentPos());
-    } else if (code == LMS_CHAR_TAG) {
+    if (code == LMS_CHAR_TAG) {
         u32 group = reader.Next();
         u32 type = reader.Next();
         u32 size = reader.Next();
@@ -1933,16 +1957,19 @@ TagProcessor::Operation TagProcessor::CalculateRect(nn::font::Rectangle* rect, n
         }
         context->str = static_cast<const u16*>(reader.GetCurrentPos());
         if (group == TAG_GROUP_SYSTEM) {
-            if (type == TAG_FONT) {
-                writer->SetFont(font::g_Manager->getFont(params[0]));
+            if (type == TAG_SIZE) {
+                // The size keeps the sign of each scale; main loads both scales before the font size.
+                f32 scale = static_cast<f32>(params[0]) * 0.01f;
+                f32 scaleX = context->writer->GetScaleX();
+                f32 scaleY = context->writer->GetScaleY();
+                f32 posScale = scale * context->writer->GetFontSize();
+                f32 negScale = -posScale;
+                context->writer->SetScale(scaleX >= 0.0f ? posScale : negScale, scaleY >= 0.0f ? posScale : negScale);
+            } else if (type == TAG_FONT) {
+                u16 id = params[0];
+                context->writer->SetFont(font::g_Manager->getFont(id));
             } else if (type == TAG_PAGE_BREAK) {
                 return CalculateRect(rect, context, '\n');
-            } else if (type == TAG_SIZE) {
-                // The size keeps the sign of each scale.
-                f32 posScale = static_cast<f32>(params[0]) * 0.01f * writer->GetFontSize();
-                f32 negScale = -posScale;
-                writer->SetScale(writer->GetScaleX() >= 0.0f ? posScale : negScale,
-                                 writer->GetScaleY() >= 0.0f ? posScale : negScale);
             }
         } else if (group == TAG_GROUP_ALIGN && type <= TAG_ALIGN_RIGHT) {
             // The text up to the matching end tag decides where the line starts.
@@ -1952,16 +1979,34 @@ TagProcessor::Operation TagProcessor::CalculateRect(nn::font::Rectangle* rect, n
                    text[length + 2] != type) {
                 length++;
             }
-            nn::font::Rectangle span = {0.0f, 0.0f, 0.0f, 0.0f};
-            writer->CalcStringRect(&span, text, length);
-            if (type == TAG_ALIGN_RIGHT) {
-                writer->SetCursorX(-context->xOrigin - (span.right - span.left));
-            } else if (type == TAG_ALIGN_LEFT) {
-                writer->SetCursorX(context->xOrigin);
-            } else {
-                writer->SetCursorX((span.right - span.left) * -0.5f);
+            f32 width = context->writer->CalcStringWidth(text, length);
+            switch (type) {
+            case TAG_ALIGN_CENTER:
+                context->writer->SetCursorX(width * -0.5f);
+                break;
+            case TAG_ALIGN_LEFT:
+                context->writer->SetCursorX(context->xOrigin);
+                break;
+            case TAG_ALIGN_RIGHT:
+                context->writer->SetCursorX(-context->xOrigin - width);
+                break;
             }
+
         }
+    } else if (code == LMS_CHAR_TAG_END) {
+        reader.Next();
+        reader.Next();
+        context->str = static_cast<const u16*>(reader.GetCurrentPos());
+    } else if (code == '\n') {
+        // A line feed: the rectangle runs from the cursor to the start of the next line.
+        const nn::font::TextWriterBase<u16>& writer = *context->writer;
+        rect->right = writer.GetCursorX();
+        rect->top = writer.GetCursorY();
+        LinefeedCursor(context);
+        rect->left = writer.GetCursorX();
+        rect->bottom = writer.GetCursorY() + context->writer->GetFontHeight();
+        NormalizeRect(rect);
+        return Operation_NextLine;
     }
     return nn::font::TagProcessorBase<u16>::CalculateRect(rect, context, code);
 }
@@ -2757,39 +2802,35 @@ TagProcessor::Operation TagProcessor::Process(u16 code, nn::font::PrintContext<u
 
 namespace as {
 
-// The TYPE_HANDLE case of setVariable, out of line (0x71002a5bdc).
+// The TYPE_HANDLE case of setVariable, out of line (0x71002a5bdc): its call is the last test of
+// setVariable's chain, cold enough that the inliner keeps it a call.
 // 0x71002a5bdc
-// FAKE: noinline (docs/FAKES.md): main calls it out of line from Variable::setVariable.
-__attribute__((noinline)) void Variable::setHandle(const ContextHandle& handle) {
+void Variable::setHandle(const ContextHandle& handle) {
     refHandle() = handle;
 }
 
+// The types are tested one by one with the is*() accessors (defined in src/as/variable.cpp, so
+// they are calls until the link): when the link-time inliner runs, the chain gives each test half
+// of what reaches it, and the calls from the sixth test on (refPointer, setAny, setHandle) are
+// cold (under 2% of the entry) and stay calls in main; refString, fourth, is inlined. The chain
+// becomes the jump table afterwards. A switch makes every case 1/9 and inlines refPointer.
 void Variable::setVariable(const Variable& variable) {
-    switch (variable.m_Type) {
-    case TYPE_INT:
+    if (variable.isInt()) {
         setInt(variable.m_Value.i);
-        break;
-    case TYPE_HEX:
+    } else if (variable.isHex()) {
         setHex(variable.m_Value.hex);
-        break;
-    case TYPE_FLOAT:
+    } else if (variable.isFloat()) {
         setFloat(variable.m_Value.f);
-        break;
-    case TYPE_STRING:
+    } else if (variable.isString()) {
         refString() = *variable.m_Value.str;
-        break;
-    case TYPE_BOOL:
+    } else if (variable.isBool()) {
         setBool(variable.m_Value.boolean);
-        break;
-    case TYPE_POINTER:
+    } else if (variable.isPointer()) {
         refPointer() = variable.m_Value.pointer;
-        break;
-    case TYPE_ANY:
+    } else if (variable.isAny()) {
         setAny(*variable.m_Value.any);
-        break;
-    case TYPE_HANDLE:
+    } else if (variable.m_Type == TYPE_HANDLE) {
         setHandle(variable.getHandle());
-        break;
     }
 }
 

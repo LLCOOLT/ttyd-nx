@@ -45,13 +45,8 @@ inline void SetViewportRect(Manager* manager, CommandBuffer& buffer, const math:
     f32 fw = size.x / 1920.0f;
     f32 fy = pos.y / 1080.0f;
     f32 fh = size.y / 1080.0f;
-    f32 width = manager->m_IsDocked ? 1920.0f : 1280.0f;
-    f32 height = manager->m_IsDocked ? 1080.0f : 720.0f;
-    // FAKE: `&` rather than `&&`, so both compares are made and the sizes are selected without a
-    // branch, as in main.
-    bool is4k = (manager->m_Width == 3840) & (manager->m_Height == 2160);
-    f32 screenWidth = is4k ? 3840.0f : width;
-    f32 screenHeight = is4k ? 2160.0f : height;
+    f32 screenWidth = manager->getScreenWidth();
+    f32 screenHeight = manager->getScreenHeight();
     f32 x = fx * screenWidth;
     f32 w = fw * screenWidth;
     f32 y = fy * screenHeight;
@@ -111,8 +106,9 @@ void LdrCorrectionFilter::calc() {
 }
 
 // 0x71003af1d4
-// TODO: stays U: the inlined FrameBuffer::setRenderTargets loads the command buffer's index
-// before the target count, main after it; the rest follows.
+// TODO: stays U: in both inlined SetViewportRect copies main loads m_IsDocked after the 4K
+// compares and divides pos.y after scaling size.x; ours loads it first. Only the scheduling of
+// those blocks differs (the size 4K test now comes from Manager::getScreenWidth/Height).
 void LdrCorrectionFilter::draw(CommandBuffer& buffer) {
     if (!m_Enable && !m_ShowsGradation) {
         return;
@@ -129,8 +125,10 @@ void LdrCorrectionFilter::draw(CommandBuffer& buffer) {
     if (m_Enable) {
         nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_FRAGMENTS_BIT);
         SetViewportRect(m_Manager, buffer, m_CorrectPos, m_CorrectSize);
-        m_CorrectShader->load(buffer.current());
-        buffer.current().SetTexture(0, nn::gfx::ShaderStage_Pixel, m_PreHud->getSlot());
+        m_CorrectShader->m_Program->Load(&buffer.current());
+        s32 current = buffer.m_Current;
+        nn::gfx::DescriptorSlot slot = m_PreHud->getSlot();
+        buffer.m_Buffers[current].SetTexture(0, nn::gfx::ShaderStage_Pixel, slot);
         buffer.current().SetBlendState(&m_Blend);
         buffer.current().SetDepthStencilState(&m_DepthStencil);
         buffer.current().SetRasterizerState(&m_Rasterizer);
@@ -139,7 +137,7 @@ void LdrCorrectionFilter::draw(CommandBuffer& buffer) {
     if (m_ShowsGradation) {
         nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_FRAGMENTS_BIT);
         SetViewportRect(m_Manager, buffer, m_GradationPos, m_GradationSize);
-        m_GradationShader->load(buffer.current());
+        m_GradationShader->m_Program->Load(&buffer.current());
         nvnCommandBufferDrawArrays(buffer.currentNvn(), NVN_DRAW_PRIMITIVE_TRIANGLES, 0, 3);
     }
 }

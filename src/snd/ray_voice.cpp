@@ -89,10 +89,8 @@ void RayVoice::Trace(Entry& entry, bool immediate) {
         f32 x = point.m_Offset.get_x();
         f32 y = point.m_Offset.get_y();
         f32 z = point.m_Offset.get_z();
-        f32 rad = angle * (nn::util::detail::FloatPi / nn::util::detail::FloatDegree180);
-        f32 s = sinf(rad);
-        f32 c = cosf(rad);
-        math::Vec3 pos = base + math::Vec3(x * c - z * s, y, x * s + z * c);
+        math::RotateDir(x, z, angle);
+        math::Vec3 pos = base + math::Vec3(x, y, z);
         CollisionSegment segment;
         segment.m_Start = eye;
         segment.m_End = pos;

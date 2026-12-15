@@ -208,31 +208,26 @@ void SlitModelCtrl::setAnime(std::string_view name, bool restart) {
     // `restart` is not read.
     (void)restart;
     std::string anime(name.data(), name.size());
-    // Neither the partner change nor the warps and pipes play on the slit models.
-    if (name == "仲間チェンジ入る" || name == "仲間チェンジ出る" || name == "ワープ開始" ||
-        name == "ワープ終了" || name == "横土管出る" || name == "縦土管出る") {
+    const char* str = anime.c_str();
+    // Neither the warps and pipes nor the partner change play on the slit models.
+    if (name == "ワープ開始" || name == "ワープ終了" || name == "横土管出る" || name == "縦土管出る" ||
+        name == "仲間チェンジ入る" || name == "仲間チェンジ出る") {
         return;
     }
-    if (!m_DotMode) {
-        const char* front = m_Loads.hasAnime(anime.c_str(), 0, m_NoBackModel) ? anime.c_str() : s_RestAnime;
-        if (m_Loads.m_ModelStyle != 0) {
-            m_Loads.m_ModelStyle = 0;
-            m_Loads.reload();
+    // The front and back play unless only the dot model draws (main reads m_DotMode again for
+    // each model, and tests it against zero for the dot one).
+    for (s32 i = 0; i < 3; i++) {
+        if (i == 2 ? !m_DotMode : m_DotMode) {
+            continue;
         }
-        m_Loads.changeAnime(front, 0, false, 0);
-        const char* back = m_Loads2.hasAnime(anime.c_str(), 1, m_NoBackModel) ? anime.c_str() : s_RestAnime;
-        if (m_Loads2.m_ModelStyle != 1) {
-            m_Loads2.m_ModelStyle = 1;
-            m_Loads2.reload();
+        Model& model = getSlitModel(i);
+        s32 side = i == 1 ? 1 : 0;
+        const char* play = model.hasAnime(str, side, m_NoBackModel) ? str : s_RestAnime;
+        if (model.m_ModelStyle != side) {
+            model.m_ModelStyle = side;
+            model.reload();
         }
-        m_Loads2.changeAnime(back, 0, false, 0);
-    } else {
-        const char* dot = m_Loads3.hasAnime(anime.c_str(), 0, m_NoBackModel) ? anime.c_str() : s_RestAnime;
-        if (m_Loads3.m_ModelStyle != 0) {
-            m_Loads3.m_ModelStyle = 0;
-            m_Loads3.reload();
-        }
-        m_Loads3.changeAnime(dot, 0, false, 0);
+        model.changeAnime(play, 0, false, 0);
     }
 }
 
@@ -251,7 +246,10 @@ static inline void SetAlbedoVolume(SlitModelCtrl::Model& model, f32 width, f32 h
     f32 half = height * 0.5f;  // main reads the mode's sizes and halves the height before the model
     base::Model* built = model.m_Model.get();
     for (s64 i = 0; i < RawCount(built->m_Objs); i++) {
-        base::ModelUnit* unit = i < built->m_Objs.size() ? built->m_Objs[i] : nullptr;
+        uintptr_t begin = __builtin_annotation(reinterpret_cast<uintptr_t>(built->m_Objs.data()), "fake");
+        uintptr_t end = reinterpret_cast<uintptr_t>(built->m_Objs.end().base());
+        u64 count = static_cast<u64>(static_cast<s64>(end - begin) >> 3);
+        base::ModelUnit* unit = static_cast<u64>(i) < count ? built->m_Objs[i] : nullptr;
         if (unit == nullptr) {
             continue;
         }
@@ -282,8 +280,7 @@ void SlitModelCtrl::setMode(s32 mode) {
 bool SlitModelCtrl::hasAnime(std::string_view name) {
     s32 current = m_Mode;  // main reads the mode first, before the name tests
     s32 mode;
-    if (name == "Slit" || name == "SlitV" || name == "Slit_R" || name == "SlitV_R" || name == "Slit_Twist" ||
-        name == "Slit_Twist_R") {
+    if (name == "Slit" || name == "SlitV" || name == "Slit_R" || name == "SlitV_R" || name == "Slit_Twist") {
         mode = MODE_SLIT;
     } else if (name == "MAR_Bellows") {
         mode = MODE_BELLOWS;
@@ -291,6 +288,10 @@ bool SlitModelCtrl::hasAnime(std::string_view name) {
         mode = MODE_PARTY_CHANGE;
     } else if (name == "PartyRoll" || name == "PartyRollV") {
         mode = MODE_PARTY_ROLL;
+    } else if (name == "Slit_Twist_R") {
+        // Tested last: main's last edge into the mode merge is a slit one, so the slit edges
+        // share one "mode = 0" block before the shared mode test.
+        mode = MODE_SLIT;
     } else {
         return false;
     }
@@ -303,9 +304,17 @@ bool SlitModelCtrl::hasAnime(std::string_view name) {
 
 // The combined albedo of `model` is drawn or not, the model shown with it, and its animation
 // paused while hidden (inlined three times into setAnimeEnabled).
-static inline void EnableModel(SlitModelCtrl::Model& model, bool enabled) {
+// FAKE: __builtin_annotation on slot.serial and enabled (docs/FAKES.md) keeps main's repeated
+// m_Model serial check + m_Objs load after the size test and the per-model m_Visible zext.
+static inline __attribute__((always_inline)) base::Model* ResolveModelAgain(const gfx::Handle<base::Model>& handle) {
+    ::util::HandleSlot& slot = ::util::g_HandleSlots[handle.m_Type][handle.m_Index];
+    base::Model* object = reinterpret_cast<base::Model*>(slot.object);
+    return __builtin_annotation(slot.serial, "fake") == handle.m_Serial ? object : nullptr;
+}
+
+static inline __attribute__((always_inline)) void EnableModel(SlitModelCtrl::Model& model, bool enabled, bool paused) {
     for (s32 i = 0; i < static_cast<s32>(model.m_Model->m_Objs.size()); i++) {
-        std::vector<base::ModelUnit*>& units = model.m_Model->m_Objs;
+        std::vector<base::ModelUnit*>& units = ResolveModelAgain(model.m_Model)->m_Objs;
         if (static_cast<size_t>(i) >= units.size()) {
             continue;
         }
@@ -318,18 +327,19 @@ static inline void EnableModel(SlitModelCtrl::Model& model, bool enabled) {
             component->m_Core->m_IsDrawn = enabled;
         }
     }
-    model.m_Model->m_Visible = enabled;
+    model.m_Model->m_Visible = __builtin_annotation(enabled, "fake");
     gfx::ModelAnim* anime = model.m_Model->getObj()->m_AnimSet->m_Anims[0].get();
     if (anime != nullptr) {
-        anime->m_IsPaused = !enabled;
+        anime->m_IsPaused = paused;
     }
 }
 
 // 0x7100a86190
 void SlitModelCtrl::setAnimeEnabled(bool enabled) {
-    EnableModel(m_Loads, enabled);
-    EnableModel(m_Loads2, enabled);
-    EnableModel(m_Loads3, enabled);
+    bool paused = !enabled;
+    EnableModel(m_Loads, enabled, paused);
+    EnableModel(m_Loads2, enabled, paused);
+    EnableModel(m_Loads3, enabled, paused);
 }
 
 // 0x7100a864a8

@@ -459,29 +459,51 @@ void VirtualScene::draw(CommandBuffer& buffer) {
         util::DrawFullScreen(buffer, m_BlurTexture.m_Texture.get(), monitor.m_Texture.get(), m_Sampler,
                              [this](CommandBuffer& buffer, nn::gfx::ColorTargetView* target) {
                                  buffer.current().ClearColor(target, 1.0f, 1.0f, 1.0f, 1.0f, nullptr);
+                                 s32 options[5];
+                                 options[0] = 0;
+                                 options[1] = 0;
+                                 options[2] = 0;
+                                 options[3] = 0;
+                                 options[4] = 0;
+                                 m_GaussianFilter->m_Selector.find(options, 5)->m_Program->Load(&buffer.current());
                                  GaussianFilter* filter = m_GaussianFilter.get();
-                                 s32 options[5] = {0, 0, 0, 0, 0};
-                                 filter->m_Selector.find(options, 5)->load(buffer.current());
-                                 nn::gfx::GpuAddress address;
-                                 filter->m_ParamBuffer.getGpuAddress(&address);
-                                 buffer.current().SetConstantBuffer(4, nn::gfx::ShaderStage_Pixel, address,
-                                                                    filter->m_ParamBuffer.m_Size);
-                                 filter->m_ParamBuffer.getGpuAddress(&address);
-                                 buffer.current().SetConstantBuffer(4, nn::gfx::ShaderStage_Compute, address,
-                                                                    filter->m_ParamBuffer.m_Size);
+                                 {
+                                     s32 current = buffer.m_Current;
+                                     const nn::gfx::GpuAddress& address = filter->m_ParamBuffer.gpuAddress();
+                                     buffer.m_Buffers[current].SetConstantBuffer(4, nn::gfx::ShaderStage_Pixel, address,
+                                                                                 filter->m_ParamBuffer.m_Size);
+                                 }
+                                 {
+                                     s32 current = buffer.m_Current;
+                                     const nn::gfx::GpuAddress& address = filter->m_ParamBuffer.gpuAddress();
+                                     buffer.m_Buffers[current].SetConstantBuffer(4, nn::gfx::ShaderStage_Compute,
+                                                                                 address,
+                                                                                 filter->m_ParamBuffer.m_Size);
+                                 }
                              });
         util::DrawFullScreen(buffer, monitor.m_Texture.get(), m_BlurTexture.m_Texture.get(), m_Sampler,
                              [this](CommandBuffer& buffer, nn::gfx::ColorTargetView* target) {
+                                 s32 options[5];
+                                 options[0] = 0;
+                                 options[1] = 1;
+                                 options[2] = 0;
+                                 options[3] = 0;
+                                 options[4] = 0;
+                                 m_GaussianFilter->m_Selector.find(options, 5)->m_Program->Load(&buffer.current());
                                  GaussianFilter* filter = m_GaussianFilter.get();
-                                 s32 options[5] = {0, 1, 0, 0, 0};
-                                 filter->m_Selector.find(options, 5)->load(buffer.current());
-                                 nn::gfx::GpuAddress address;
-                                 filter->m_LateParamBuffer.getGpuAddress(&address);
-                                 buffer.current().SetConstantBuffer(4, nn::gfx::ShaderStage_Pixel, address,
-                                                                    filter->m_LateParamBuffer.m_Size);
-                                 filter->m_LateParamBuffer.getGpuAddress(&address);
-                                 buffer.current().SetConstantBuffer(4, nn::gfx::ShaderStage_Compute, address,
-                                                                    filter->m_LateParamBuffer.m_Size);
+                                 {
+                                     s32 current = buffer.m_Current;
+                                     const nn::gfx::GpuAddress& address = filter->m_LateParamBuffer.gpuAddress();
+                                     buffer.m_Buffers[current].SetConstantBuffer(4, nn::gfx::ShaderStage_Pixel, address,
+                                                                                 filter->m_LateParamBuffer.m_Size);
+                                 }
+                                 {
+                                     s32 current = buffer.m_Current;
+                                     const nn::gfx::GpuAddress& address = filter->m_LateParamBuffer.gpuAddress();
+                                     buffer.m_Buffers[current].SetConstantBuffer(4, nn::gfx::ShaderStage_Compute,
+                                                                                 address,
+                                                                                 filter->m_LateParamBuffer.m_Size);
+                                 }
                              });
         util::DrawFullScreen(buffer, m_BlurTexture.m_Texture.get(), monitor.m_Texture.get(), m_Sampler,
                              [this](CommandBuffer& buffer, nn::gfx::ColorTargetView* target) {

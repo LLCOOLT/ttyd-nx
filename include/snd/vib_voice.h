@@ -87,7 +87,7 @@ public:
     // (0x7100056ed8). The argument lists are read from the code and not yet checked.
     VibVoice(Manager* owner, Slot* slot, const char* name, const data::VibrationData* vibration,
              data::VibrationInfo* info, const data::VoiceData* data, const char* subName, Actor* actor,
-             const PlayParam& param, VoiceBase* parent);
+             const PlayParam& param, VoiceBase* parent = nullptr);
     VibVoice(Manager* owner, Slot* slot, const char* name, const data::VibrationData* vibration,
              data::VibrationInfo* info, const data::VoiceData* data, const char* subName,
              const PlayParam& param, VoiceBase* parent, f32 x, f32 y, f32 z);

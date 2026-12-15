@@ -1156,7 +1156,8 @@ void GetRollSpeedParams(Player* player, f32* speed, f32* accel) {
     if (pouch::g_PouchData->isSlowGo()) {
         baseSpeed = player->m_Style->m_WalkSpeed;
     }
-    f32 s9 = (baseSpeed * 0.5f * 10.0f) * player->m_StickMoveScale;
+    f32 s9 = baseSpeed * 0.5f * 10.0f;
+    s9 *= player->m_StickMoveScale;
     f32 s10 = g_MoveWork.rollFlagA8 ? g_MoveWork.rollFloatAC : 0.025f;
     f32 s12 = s9 / 0.05f;
 

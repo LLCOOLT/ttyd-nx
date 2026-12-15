@@ -293,6 +293,12 @@ ShadowReceiver::~ShadowReceiver() {
 }
 
 // 0x71009623e0
+// The camera's view is read before the frame's flags are reset (main loads m_Camera in the first block,
+// so the load did not sink to the loop). Each group's light count is taken once (a count-down loop) and
+// the slot is read at each test. The point test comes before the spot one and slot 0 before slot 1:
+// main's tests run 2 then 1 and 1 then 0, the order switch lowering gives when the first body follows.
+// The constants are stored as vectors (q stores built from halves), and a failed map skips only them:
+// the renderer's copies are written either way, so the two 1.0 constants are not shared across calls.
 void ShadowReceiver::calc() {
     s32 width = g_Manager->m_Width;
     s32 height = g_Manager->m_Height;
@@ -300,35 +306,31 @@ void ShadowReceiver::calc() {
         m_Width = width;
         m_Height = height;
     }
+    const nn::g3d::ViewVolume& view = m_Camera->m_RenderView;
+    m_Constants.m_Current ^= 1;
     m_IsAfterReflection = false;
     m_UsesPointLight[0] = false;
     m_UsesPointLight[1] = false;
     m_UsesSpotLight[0] = false;
     m_UsesSpotLight[1] = false;
-    m_Constants.m_Current ^= 1;
 
     // The visible point light of each slot (the last one found).
     nn::util::Vector3fType pointLight0 = {};
     nn::util::Vector3fType pointLight1 = {};
-    for (const std::shared_ptr<LightGroup>& group : m_Manager->m_Renderer->m_LightGroups) {
+    for (const std::shared_ptr<LightGroup>& groupPtr : m_Manager->m_Renderer->m_LightGroups) {
+        LightGroup* group = groupPtr.get();
         if (!group->m_IsEnabled) {
             continue;
         }
-        for (size_t i = 0; i < group->m_Lights.size(); i++) {
+        size_t count = group->m_Lights.size();
+        for (size_t i = 0; i < count; i++) {
             const std::shared_ptr<LightInfo>& light = group->m_Lights[i];
-            if (!light->m_Visible || light->m_Intensity <= 0.0f || light->m_AnimIntensity <= 0.0f ||
-                light->m_IntensitySubMul <= 0.0f) {
+            if (!light->m_Visible || !(light->m_Intensity > 0.0f) || !(light->m_AnimIntensity > 0.0f) ||
+                !(light->m_IntensitySubMul > 0.0f)) {
                 continue;
             }
             // FIXME: m_BoneIndex is read as the light's shadow slot (0 or 1).
-            s32 slot = light->m_BoneIndex;
-            if (light->m_Type == LightInfo::TYPE_SPOT) {
-                if (slot == 1) {
-                    m_UsesSpotLight[1] = true;
-                } else if (slot == 0) {
-                    m_UsesSpotLight[0] = true;
-                }
-            } else if (light->m_Type == LightInfo::TYPE_POINT) {
+            if (light->m_Type == LightInfo::TYPE_POINT) {
                 nn::g3d::Sphere sphere;
                 sphere.center = light->m_Position;
                 if (!light->m_RadiusScale) {
@@ -341,46 +343,52 @@ void ShadowReceiver::calc() {
                     }
                     sphere.radius = radius > limit ? limit : radius;
                 }
-                if (slot == 1) {
-                    if (m_Camera->m_RenderView.TestIntersection(sphere)) {
-                        m_UsesPointLight[1] = true;
-                        pointLight1 = light->m_Position;
-                    }
-                } else if (slot == 0) {
-                    if (m_Camera->m_RenderView.TestIntersection(sphere)) {
+                if (light->m_BoneIndex == 0) {
+                    if (view.TestIntersection(sphere)) {
                         m_UsesPointLight[0] = true;
                         pointLight0 = light->m_Position;
                     }
+                } else if (light->m_BoneIndex == 1) {
+                    if (view.TestIntersection(sphere)) {
+                        m_UsesPointLight[1] = true;
+                        pointLight1 = light->m_Position;
+                    }
+                }
+            } else if (light->m_Type == LightInfo::TYPE_SPOT) {
+                if (light->m_BoneIndex == 0) {
+                    m_UsesSpotLight[0] = true;
+                } else if (light->m_BoneIndex == 1) {
+                    m_UsesSpotLight[1] = true;
                 }
             }
         }
     }
 
     Constants* constants = static_cast<Constants*>(m_Constants.m_Buffers[m_Constants.m_Current].m_Buffer.Map());
-    if (constants == nullptr) {
-        return;
+    // A failed map skips only the constants; the renderer's copies are still written.
+    if (constants != nullptr) {
+        nn::util::Vector4fType position;
+        nn::util::VectorSet(&position, nn::util::VectorGetX(pointLight0), nn::util::VectorGetY(pointLight0),
+                            nn::util::VectorGetZ(pointLight0), 1.0f);
+        nn::util::VectorStore(&constants->m_PointLights[0], position);
+        nn::util::VectorSet(&position, nn::util::VectorGetX(pointLight1), nn::util::VectorGetY(pointLight1),
+                            nn::util::VectorGetZ(pointLight1), 1.0f);
+        nn::util::VectorStore(&constants->m_PointLights[1], position);
+        nn::util::Vector4fType darkness;
+        nn::util::VectorSet(&darkness, std::min(std::max(1.0f - m_SunShadowDarkness * 0.01f, 0.0f), 1.0f),
+                            std::min(std::max(1.0f - m_PointLightShadowDarkness * 0.01f, 0.0f), 1.0f),
+                            m_NormalOffsetBias, std::min(std::max(m_SunShadowToOcclusion * 0.01f, 0.0f), 1.0f));
+        nn::util::VectorStore(&constants->m_Darkness, darkness);
+        // Main finds the SSAO object through g_Manager (m_Manager elsewhere) and divides before storing.
+        if (SsaoObj* ssao = g_Manager->m_Renderer->find<SsaoObj>("SSAO")) {
+            f32 x = 0.5f / ssao->m_Occlusion.m_Width;
+            f32 y = 0.5f / ssao->m_Occlusion.m_Height;
+            constants->m_OcclusionTexel.x = x;
+            constants->m_OcclusionTexel.y = y;
+        }
+        constants->m_OmniShadowBias = m_OmniShadowBias;
+        m_Constants.unmap();
     }
-    constants->m_PointLights[0][0] = pointLight0._v[0];
-    constants->m_PointLights[0][1] = pointLight0._v[1];
-    constants->m_PointLights[0][2] = pointLight0._v[2];
-    constants->m_PointLights[0][3] = 1.0f;
-    constants->m_PointLights[1][0] = pointLight1._v[0];
-    constants->m_PointLights[1][1] = pointLight1._v[1];
-    constants->m_PointLights[1][2] = pointLight1._v[2];
-    constants->m_PointLights[1][3] = 1.0f;
-    f32 sun = std::min(std::max(1.0f - m_SunShadowDarkness * 0.01f, 0.0f), 1.0f);
-    f32 point = std::min(std::max(1.0f - m_PointLightShadowDarkness * 0.01f, 0.0f), 1.0f);
-    f32 toOcclusion = std::min(std::max(m_SunShadowToOcclusion * 0.01f, 0.0f), 1.0f);
-    constants->m_SunDarkness = sun;
-    constants->m_LightDarkness = point;
-    constants->m_NormalOffsetBias = m_NormalOffsetBias;
-    constants->m_SunToOcclusion = toOcclusion;
-    if (SsaoObj* ssao = m_Manager->m_Renderer->find<SsaoObj>("SSAO")) {
-        constants->m_OcclusionTexel[0] = 0.5f / ssao->m_Occlusion.m_Width;
-        constants->m_OcclusionTexel[1] = 0.5f / ssao->m_Occlusion.m_Height;
-    }
-    constants->m_OmniShadowBias = m_OmniShadowBias;
-    m_Constants.unmap();
 
     Renderer* renderer = m_Manager->m_Renderer;
     renderer->m_NormalOffsetScale[0] = m_NormalOffsetScale[0];

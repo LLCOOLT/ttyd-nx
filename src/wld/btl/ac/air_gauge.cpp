@@ -60,17 +60,14 @@ s32 AirGaugeMain() {
     switch (ac->m_Timer) {
     case 0:
         g_BattleWork->m_UIManager->getUI<ui::UIAirGauge>()->start();
-        ac->m_Timer = 99;
         ac->m_AirTime = 0.0f;
-        ac->m_AirGauge = 0.0f;
-        ac->m_AirPressCount = 0;
-        ac->m_AirIdleTime = 0.0f;
-        ac->m_AirMashing = false;
+        ac->m_Timer = 99;
         ac->m_OutputParams[0] = 0;
         ac->m_OutputParams[1] = 0;
         ac->m_OutputParams[2] = 0;
         ac->m_Result = 1;
         ac->m_ResultAC = 0;
+        __builtin_memset(reinterpret_cast<u8*>(&ac->m_AirTime) + 4, 0, 13);
 
         return 1;
     case 100:
@@ -79,42 +76,54 @@ s32 AirGaugeMain() {
             if (dist(math::g_RandomEngine) < AUTO_SUCCESS_RATE) {
                 s32 level = Irand(ac->m_Params[2] - 1);
                 ac->m_OutputParams[0] = level + 1;
-                s32 gauge;
+                s32 delay;
                 switch (level) {
                 case 0:
-                    gauge = ac->m_Params[3] - 1;
+                    delay = ac->m_Params[3] - 1;
                     break;
                 case 1:
-                    gauge = ac->m_Params[4] - 1;
+                    delay = ac->m_Params[4] - 1;
                     break;
                 case 2:
-                    gauge = ac->m_Params[5] - 1;
+                    delay = ac->m_Params[5] - 1;
                     break;
                 default:
-                    gauge = ac->m_Params[5] + 1;
+                    // FAKE: keep default switch arm distinct from case 2 in SimplifyCFG.
+                    delay = __builtin_annotation(ac->m_Params[5] + 1, "keep");
                     break;
                 }
-                ac->m_Delay = static_cast<f32>(gauge);
+                // FAKE: keep sitofp inside the if/else arms before SimplifyCFG sinks it.
+                ac->m_Delay = __builtin_bit_cast(
+                    f32, __builtin_annotation(__builtin_bit_cast(u32, static_cast<f32>(delay)), "ifd"));
+                ac->m_OutputParams[2] = 100;
             } else {
+                f32 delay = static_cast<f32>(ac->m_Params[3] / 2);
                 ac->m_OutputParams[0] = 0;
-                ac->m_Delay = static_cast<f32>(ac->m_Params[3] / 2);
+                ac->m_Delay = delay;
+                ac->m_OutputParams[2] = 0;
             }
-            ac->m_OutputParams[2] = 100;
-            ac->m_Timer = 1001;
+            // FAKE: preserve store order before `mov w0, #1` in MachineScheduler without INLINEASM.
+            ac->m_Timer = __builtin_annotation(1001, "sched");
             return 1;
         }
         ac->m_Timer = 1000;
         // fallthrough
     case 1000: {
         f32 remaining = FrameStep();
-        bool canPress = true;
+        u8 canPress = 1;
         while (remaining > 0.0f) {
             f32 step = std::fmin(remaining, 1.0f);
-            ac->m_AirTime += step;
+            // FAKE: keep m_AirTime load before step in ReassociatePass without INLINEASM.
+            f32 stepAnn = __builtin_bit_cast(
+                f32, __builtin_annotation(__builtin_bit_cast(u32, step), "step"));
+            ac->m_AirTime += stepAnn;
             if (g_BtlPads[0].m_Hold[0] & BTLPAD_A) {
                 ac->m_OutputParams[1] = 1;
-                if (canPress & ((g_BtlPads[0].m_Trigger[0] & BTLPAD_A) != 0)) {
-                    canPress = false;
+                u8 trig = reinterpret_cast<const u8*>(&g_BtlPads[0].m_Trigger[0])[1] & 1;
+                // FAKE: keep trig load before canPress in ReassociatePass without INLINEASM.
+                u8 cp = static_cast<u8>(__builtin_annotation(static_cast<u32>(canPress), "cp"));
+                if (trig & cp) {
+                    canPress = 0;
                     ac->m_AirPressCount++;
                     ac->m_AirIdleTime = 0.0f + step;
                 } else {
@@ -125,10 +134,10 @@ s32 AirGaugeMain() {
                 ac->m_AirIdleTime = 0.0f;
             }
             ACWork* cur = g_BattleWork->m_AC;
-            s32 idleFrame = static_cast<s32>(cur->m_AirIdleTime);
             f32 gain = static_cast<f32>(cur->m_Params[7]) / 100.0f;
             s_AirGaugeDecayTable[1].rate = static_cast<f32>(cur->m_Params[8]) / 100.0f;
             s_AirGaugeDecayTable[2].rate = static_cast<f32>(cur->m_Params[9]) / 100.0f;
+            s32 idleFrame = static_cast<s32>(cur->m_AirIdleTime);
             AirGaugeDecayEntry* entry = s_AirGaugeDecayTable;
             while (entry->frame < idleFrame) {
                 entry++;
@@ -165,31 +174,70 @@ s32 AirGaugeMain() {
                 ac->m_OutputParams[2] = 0;
                 ac->m_Result = AC_RESULT_MISS;
                 ac->m_ResultAC = 4;
-            } else {
-                ac->m_ResultCountAC++;
-                if (ac->m_AirGauge <= 0.0f) {
-                    ac->m_OutputParams[0] = 0;
-                    ac->m_OutputParams[2] = 0;
-                    ac->m_Result = AC_RESULT_MISS;
-                    ac->m_ResultAC = 4;
-                } else {
-                    ac->m_Result = AC_RESULT_SUCCESS;
-                    ac->m_ResultAC = 3;
-                    f32 gauge = ac->m_AirGauge;
-                    if (gauge < static_cast<f32>(ac->m_Params[3])) {
-                        ac->m_OutputParams[0] = 1;
-                    } else if (ac->m_Params[2] <= 2 || gauge < static_cast<f32>(ac->m_Params[4])) {
-                        ac->m_OutputParams[0] = 2;
-                    } else if (ac->m_Params[2] <= 3 || gauge < static_cast<f32>(ac->m_Params[5])) {
-                        ac->m_OutputParams[0] = 3;
-                    } else if (ac->m_Params[2] <= 4 || gauge < static_cast<f32>(ac->m_Params[6])) {
-                        ac->m_OutputParams[0] = 4;
-                    } else {
-                        ac->m_OutputParams[0] = 5;
-                    }
-                    ac->m_OutputParams[2] = static_cast<s32>(gauge);
-                }
+                ac->m_Timer = 1002;
+                return 1;
             }
+            ac->m_ResultCountAC++;
+            f32 gauge = ac->m_AirGauge;
+            if (gauge <= 0.0f) {
+                // FAKE: preserve redundant op2/timer stores before set_op2 across DSEPass.
+                ACWork* acMiss = reinterpret_cast<ACWork*>(
+                    __builtin_annotation(reinterpret_cast<uintptr_t>(ac), "miss"));
+                acMiss->m_OutputParams[0] = 0;
+                acMiss->m_OutputParams[2] = 0;
+                acMiss->m_ResultAC = 4;
+                acMiss->m_Result = AC_RESULT_MISS;
+                acMiss->m_Timer = 1002;
+                goto set_op2;
+            }
+            ac->m_Result = AC_RESULT_SUCCESS;
+            ac->m_ResultAC = 3;
+            if (gauge < static_cast<f32>(ac->m_Params[3])) {
+                ac->m_OutputParams[0] = 1;
+                goto set_op2;
+            }
+            {
+                s32 p2 = ac->m_Params[2];
+                if (p2 > 2) {
+                    goto chk4;
+                }
+                // FAKE: keep FalseBB unmerged as NextBB so SelectionDAG keeps `cmp #2/#3/#4; b.le`
+                // and avoids `select` on rank 4/5 before BranchFolding tail-merges.
+                reinterpret_cast<ACWork*>(__builtin_annotation(reinterpret_cast<uintptr_t>(ac), "r2"))
+                    ->m_OutputParams[0] = 2;
+                goto set_op2;
+            chk4:
+                if (gauge < static_cast<f32>(ac->m_Params[4])) {
+                    ac->m_OutputParams[0] = 2;
+                    goto set_op2;
+                }
+                if (p2 > 3) {
+                    goto chk5;
+                }
+                reinterpret_cast<ACWork*>(__builtin_annotation(reinterpret_cast<uintptr_t>(ac), "r3"))
+                    ->m_OutputParams[0] = 3;
+                goto set_op2;
+            chk5:
+                if (gauge < static_cast<f32>(ac->m_Params[5])) {
+                    ac->m_OutputParams[0] = 3;
+                    goto set_op2;
+                }
+                if (p2 > 4) {
+                    goto chk6;
+                }
+                reinterpret_cast<ACWork*>(__builtin_annotation(reinterpret_cast<uintptr_t>(ac), "r4"))
+                    ->m_OutputParams[0] = 4;
+                goto set_op2;
+            chk6:
+                if (gauge < static_cast<f32>(ac->m_Params[6])) {
+                    ac->m_OutputParams[0] = 4;
+                    goto set_op2;
+                }
+                reinterpret_cast<ACWork*>(__builtin_annotation(reinterpret_cast<uintptr_t>(ac), "r5"))
+                    ->m_OutputParams[0] = 5;
+            }
+        set_op2:
+            ac->m_OutputParams[2] = static_cast<s32>(gauge);
             ac->m_Timer = 1002;
         }
         return 1;
@@ -207,8 +255,7 @@ s32 AirGaugeMain() {
             ac->m_ResultAC = 3;
             ac->m_ResultCountAC++;
         }
-        ac->m_AirEndWait = 30.0f;
-        ac->m_Timer = 1003;
+        ac->m_Timer = 1002;
         return 1;
     case 1002:
         ac->m_AirEndWait = 30.0f;

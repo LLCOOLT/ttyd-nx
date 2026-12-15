@@ -58,6 +58,10 @@ const s32 BTL_PAD_MAX = 2;
 // them directly from the battle units and displays.
 extern __attribute__((visibility("hidden"))) BtlPad g_BtlPads[BTL_PAD_MAX];
 
+// The keys of pad `pad` pressed this frame (after GameCube TTYD's BattlePadGetTrigger).
+// FAKE: not in main, which inlines it everywhere; see docs/FAKES.md.
+__attribute__((visibility("hidden"))) u32 BtlPadGetTrigger(s32 pad);
+
 // The stick tilt that counts as a direction key (0x7100ece688).
 extern __attribute__((visibility("hidden"))) s32 g_BtlPadStickThreshold;
 

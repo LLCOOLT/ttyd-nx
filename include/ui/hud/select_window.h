@@ -189,6 +189,10 @@ public:
     // Draws row `index`, moving it from row `from`'s place by `rate` when `from` is not
     // negative (0x71009a88e8; name invented).
     void drawRow(f32 rate, s32 index, s32 from);
+    // update()'s row setup and erase steps: external members with one caller, inlined only at
+    // the link (no address in main; names invented).
+    void setupRows();
+    void updateErase();
     // Updates the scroll bar (0x71009aad70; name invented).
     void updateScrollBar();
     // Prints message `label` on the window's title (0x71009ab220; name invented).

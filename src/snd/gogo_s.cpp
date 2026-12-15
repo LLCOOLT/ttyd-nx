@@ -584,18 +584,31 @@ void GogoS::ReleaseMap() {
 // 0x71003c3304
 // FAKE: noinline (docs/FAKES.md): main keeps it out of line from wld::fld::Manager::exitMap.
 __attribute__((noinline)) void GogoS::Reset() {
-    for (GogoSWork::Entry& entry : m_Work->m_Entries) {
+    GogoSWork* work = m_Work;
+    for (GogoSWork::Entry& entry : work->m_Entries) {
         entry.m_State = 0;
     }
-    m_Work->m_Count = 0;
+    work->m_Count = 0;
     ResumeMenuOut(0.0f);
     ResumeWorldOut(0.0f);
+    m_SilentTalkField.SetTargets(1.0f);
     m_SilentTalkDisableBGM = false;
-    m_SilentTalkField = {true, {1.0f, 1.0f, 0.0f}, {1.0f, 1.0f, 0.0f}, {1.0f, 1.0f, 0.0f}};
-    m_SilentTalkBattle = {true, {1.0f, 1.0f, 0.0f}, {1.0f, 1.0f, 0.0f}, {1.0f, 1.0f, 0.0f}};
-    m_SilentCinema = {true, {1.0f, 1.0f, 0.0f}, {1.0f, 1.0f, 0.0f}, {1.0f, 1.0f, 0.0f}};
+    m_SilentTalkField.Start(0.0f);
+    m_SilentTalkBattle.SetTargets(1.0f);
+    m_SilentTalkBattle.Start(0.0f);
+    m_SilentCinema.SetTargets(1.0f);
     m_DisableSilentCinemaOut = false;
-    m_SilentHouse = {true, {1.0f, 1.0f, 0.0f}, {1.0f, 1.0f, 0.0f}, {1.0f, 1.0f, 0.0f}};
+    m_SilentCinema.Start(0.0f);
+    m_SilentHouse.m_BGM.m_Target = 1.0f;
+    m_SilentHouse.m_BGM.m_Value = 1.0f;
+    m_SilentHouse.m_Amb.m_Target = 1.0f;
+    m_SilentHouse.m_SE.m_Target = 1.0f;
+    m_SilentHouse.m_Amb.m_Value = 1.0f;
+    m_SilentHouse.m_SE.m_Value = 1.0f;
+    m_SilentHouse.m_BGM.m_Step = 0.0f;
+    m_SilentHouse.m_Amb.m_Step = 0.0f;
+    m_SilentHouse.m_SE.m_Step = 0.0f;
+    m_SilentHouse.m_Active = true;
     env::ClearKeepVoices();
     GetBGM()->m_TrainEnabled = false;
     bgm::DisableTrain();

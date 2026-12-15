@@ -587,9 +587,11 @@ static void SetMayaParam(f32 x, f32 y, f32 z, f32 rx, f32 ry, f32 rz, f32 fovy, 
 // 0x71002bbde0
 static void SetMayaParam_old(f32 x, f32 y, f32 z, f32 rx, f32 ry, f32 rz, f32 fovy, f32 near, f32 far) {
     gfx::cam::View* view = GetManager()->current()->m_View;
-    view->m_At = math::Vec3(x, y, z);
-    view->m_TargetRotDeg = math::Vec3(-rx, ry, -rz);
-    view->m_TargetRotRad = DegreeToRadian(view->m_TargetRotDeg);
+    math::Vec3 at(x, y, z);
+    math::Vec3 rot(-rx, ry, -rz);
+    view->m_At = at;
+    view->m_TargetRotDeg = rot;
+    view->m_TargetRotRad = DegreeToRadian(rot);
     view->calcTarget();
     ClearViewExt(view);
     gfx::cam::Projection* projection = GetManager()->current()->m_Projection;
@@ -2276,18 +2278,63 @@ static bool IsScreenPosNoEft(const math::Vec3& world) {
 // The world position at screen point `screen` moved by `offset`, at the depth where the
 // character, drawn `scale` times as large, fills half the screen's height (the offset is scaled
 // by its hit size and the 16:9 screen).
+// FAKE: `always_inline` helper holding unnamed `(height / scale) * 0.5f` suppresses its DBG_VALUE
+// across SinCos (so A57FPLoadBalancing merges all FP chains); `s0` and `x2` arguments preserve `s * x2`
+// operand order; non-anonymous scope prevents ArgumentPromotion from hoisting `chr->m_HitWidth` and `offset`.
+struct ScreenToWorldHelper {
+    f32 m_HalfHeight;
+
+    __attribute__((always_inline)) inline math::Vec3 calc(f32 s0, f32 x2, wld::Manager* wld,
+                                                          const wld::chr::Chr* chr, f32 height,
+                                                          const math::Vec3& screen, const math::Vec3& offset, f32 scale,
+                                                          f32 x, f32 sign) const {
+        f32 s = nn::util::detail::SinCoefficients[1] - s0 * x2;
+        s = x2 * s - nn::util::detail::SinCoefficients[2];
+        s = nn::util::detail::SinCoefficients[3] + x2 * s;
+        s = x2 * s - nn::util::detail::SinCoefficients[4];
+        s = x2 * s + 1.0f;
+        s = x * s;
+        f32 c = nn::util::detail::CosCoefficients[0];
+        c = nn::util::detail::CosCoefficients[1] - c * x2;
+        c = x2 * c - nn::util::detail::CosCoefficients[2];
+        c = nn::util::detail::CosCoefficients[3] + x2 * c;
+        c = x2 * c - nn::util::detail::CosCoefficients[4];
+        f32 width = chr->m_HitWidth;
+        math::Vec3 world;
+        f32 aspect = width / height;
+        c = x2 * c + 1.0f;
+        f32 offsetY = offset.get_y() * scale;
+        f32 offsetY2 = offsetY + offsetY;
+        f32 offsetX = offset.get_x() * scale;
+        f32 offsetX2 = offsetX + offsetX;
+        c = sign * c;
+        f32 tan = s / c;
+        FAKE_VALUE_FP(tan);  // FAKE: pin tan before screen load
+        FAKE_BARRIER();      // FAKE: keep `screen` load after `tan`
+        f32 sx = screen.get_x();
+        f32 sy = screen.get_y();
+        FAKE_BARRIER();      // FAKE: keep Pre-RA schedule before `point`
+        // FAKE: raise Reassociate rank of `offsetY2` above `sy` (`sy + offsetY2`), x3 preserves mod-3 Cortex-A57 uop slot at `@19c`
+        FAKE_VALUE_FP(offsetY2);
+        FAKE_VALUE_FP(offsetY2);
+        FAKE_VALUE_FP(offsetY2);
+        math::Vec3 point;
+        point.set_x(sx + (aspect * offsetX2 * (16.0f / 9.0f)));
+        point.set_y(sy + offsetY2);
+        wld->m_GfxObj->getCamera3d()->calcWorldPos(&world, point, m_HalfHeight / tan);
+        return world;
+    }
+};
+
 // 0x71002caa20
 static math::Vec3 GetScreenToWorldPos(const math::Vec3& screen, ChrHandle handle, const math::Vec3& offset, f32 scale) {
     wld::chr::Chr* chr = handle.operator->();
     f32 height = chr->m_HitHeight;
-    f32 tan = nn::util::TanEst(nn::util::DegreeToRadian(GetCamera()->m_Projection->m_FovyDeg * 0.5f));
-    f32 width = chr->m_HitWidth;
-    math::Vec3 world;
-    f32 offsetX = scale * offset.get_x();
-    f32 offsetY = scale * offset.get_y();
-    math::Vec3 point(screen.get_x() + (width / height) * (offsetX + offsetX) * (16.0f / 9.0f),
-                     screen.get_y() + offsetY + offsetY, 0.0f);
-    GetCamera()->calcWorldPos(&world, point, ((height / scale) * 0.5f) / tan);
+    wld::Manager* wld = ::g_Wld;
+    f32 sign;
+    f32 x = nn::util::detail::ReduceRadian(&sign, nn::util::DegreeToRadian(wld->m_GfxObj->getCamera3d()->m_Projection->m_FovyDeg * 0.5f));
+    math::Vec3 world = ScreenToWorldHelper{(height / scale) * 0.5f}.calc(
+        nn::util::detail::SinCoefficients[0], x * x, wld, chr, height, screen, offset, scale, x, sign);
     as::Context::current()->done();
     return world;
 }

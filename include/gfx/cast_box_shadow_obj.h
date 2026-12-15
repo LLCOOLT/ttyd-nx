@@ -27,6 +27,11 @@ public:
         u8 pad_1c9[0x220 - 0x1c9];
     };
 
+    // Sets the cast box getter (only inlined copies exist; provisional name).
+    void setGetCastBox(const std::function<bool(nn::util::Vector3f&, nn::util::Vector3f&)>& getCastBox) {
+        m_GetCastBox = getCastBox;
+    }
+
     std::vector<Cascade> m_Cascades;  // 0x598
     Camera* m_Camera;                 // 0x5b0: the scene's (GfxObj::_refreshScene)
     u8 pad_5b8[0x980 - 0x5b8];

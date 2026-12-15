@@ -78,6 +78,24 @@ s32 YoshiYoroyoroJumpCalcParam(u32 id, f32 x, f32 y, f32 z, f32* speed, f32* mov
     return 2;
 }
 
+// FAKE (docs/FAKES.md): math::SinDeg written out with no debug info. With -g, the DBG_VALUEs of
+// SinEst's `y` and of the result's local fall between `x * y` and its use, so the A57 FP load
+// balancing sees no kill and keeps x * y in s21; main recolours it to s22 (irtarget: dropping
+// those two llvm.dbg.value calls alone matches).
+static __attribute__((nodebug)) f32 SinDegNoDebug(f32 degree) {
+    namespace d = nn::util::detail;
+    float sign;
+    float x = d::ReduceRadian(&sign, nn::util::DegreeToRadian(degree));
+    float x2 = x * x;
+    float y = d::SinCoefficients[0];
+    y = d::SinCoefficients[1] - y * x2;
+    y = x2 * y - d::SinCoefficients[2];
+    y = d::SinCoefficients[3] + x2 * y;
+    y = x2 * y - d::SinCoefficients[4];
+    y = x2 * y + 1.0f;
+    return x * y;
+}
+
 // One frame of the wobbling move (the GameCube release's btl_yoshi_yoroyoro_jump_move): X and Z
 // step towards the target at the move speed, the height eases from the start to the target with a
 // sine wobble of 10 on top, and the step pitch follows the wobble. The native keeps a frame count
@@ -118,7 +136,7 @@ s32 YoshiYoroyoroJumpMove(bool isFirstCall, u32 id, f32 x, f32 y, f32 z, f32 spe
     }
     f32 total = unit->m_MoveTotalFrame;
     f32 phase = (total - static_cast<s32>(unit->m_MoveFrame) % 90) * 360.0f / 90.0f;
-    f32 sj = math::SinDeg(phase + 180.0f);
+    __attribute__((nodebug)) f32 sj = SinDegNoDebug(phase + 180.0f);
     f32 sy = unit->m_MoveStartPosition.get_y();
     f32 posY = unit->m_JumpSpeed +
                (sy + (total - unit->m_MoveFrame) * (unit->m_MoveTargetPosition.get_y() - sy) / total);

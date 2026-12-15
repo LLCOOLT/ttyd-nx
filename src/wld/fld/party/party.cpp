@@ -589,6 +589,7 @@ bool Party::checkFollowJump() {
 // pointer before the result is built).
 static inline bool CheckSceneSegment(const CollisionSegment& segment, CollisionWorld* scene) {
     CollisionResult result;
+    scene = reinterpret_cast<CollisionWorld*>(__builtin_annotation(reinterpret_cast<uintptr_t>(scene), "fake"));
     CollisionMap* map = scene->m_Scene;
     if (map->m_Tree == nullptr) {
         return false;
@@ -715,7 +716,7 @@ void Party::restart(std::string stopName) {
             }
             do {
                 Trace::TracePoint& point = m_Trace.m_Path.back();
-                m_Trace.m_Path.erase(point);
+                point.Unlink();
                 m_Trace.m_Free.push_front(point);
             } while (--count != 0);
             m_StopNames.clear();
@@ -1934,12 +1935,11 @@ after_damage_check:
         f32 moveZ = m_Position.get_z();
         auto updateDir = [&](const math::Vec3& targetPos) {
             moveDir = math::CalcDir(targetPos.get_x() - moveX, targetPos.get_z() - moveZ);
-            f32 cur = math::CorrectDeg(m_NowDir);
-            f32 dst = math::CorrectDeg(moveDir);
-            if (fabsf(dst - cur) >= 180.0f) {
-                dst += (cur <= dst) ? -360.0f : 360.0f;
-            }
-            f32 diff = std::fmin(std::fmax(dst - cur, -40.0f), 40.0f);
+            // FAKE: FAKE_USE_VOLATILE(&targetPos) (docs/FAKES.md): stops ThinLTO ArgumentPromotion
+            // from promoting `const math::Vec3& targetPos` to `<4 x float>` in q0; main keeps
+            // `ldr q0, [x1]` and leaves CalcDir's branches unconverted in EarlyIfConverter.
+            FAKE_USE_VOLATILE(&targetPos);
+            f32 diff = std::fmin(std::fmax(math::CompareAngle(m_NowDir, moveDir), -40.0f), 40.0f);
             m_NowDir += diff * 0.5f;
             m_NowDir = math::CorrectDeg(m_NowDir);
             m_Dir = m_NowDir;
@@ -3169,33 +3169,31 @@ void Party::startWarpFollow() {
     }
 }
 
-// 0x710042ce3c
+// 0x710042d04c
+// The handle runAction returns stays in scope over the name argument, so the name keeps its own
+// stack slot and the handle's slot is shared with the callback of the inlined executeContext
+// (main's frame). The wait block is the idle-action caller's (update) pattern.
 as::ContextHandle Party::startAction(s32 action, bool wait, bool flag) {
     m_ActionId = action;
     m_StopWaitGround.m_Current = flag;
     const std::string* decls =
         reinterpret_cast<const std::string*>(reinterpret_cast<const u8*>(this) + 0x25b8);
-    runAction(decls[static_cast<u32>(action)].c_str());
-    if (as::Context* ctx = m_ActionContext.get()) {
-        as::string name(m_Name);
-        ctx->m_ScriptContext->SetArgObject(0, &name);
-    }
-    if (wait && m_ActionId != -1) {
+    {
+        as::ContextHandle handle = runAction(decls[static_cast<u32>(action)].c_str());
         if (as::Context* ctx = m_ActionContext.get()) {
-            as::Manager* manager = as::g_Manager;
-            if (ctx->m_State == as::Context::STATE_RUNNING) {
-                manager->executeContext(ctx, false, nullptr, false);
-            }
-            manager->executeInherited();
-            if (m_Access != nullptr && m_Access->balloonType != 0) {
-                m_HitCheckFlags &= ~4;
-            }
-            if (m_ActionContext.get() == nullptr ||
-                m_ActionContext.get()->m_State != as::Context::STATE_RUNNING) {
-                m_Action.m_Current = false;
-                m_ActionWait.m_Current = false;
-                m_ActionId = -1;
-            }
+            as::string name(m_Name);
+            ctx->m_ScriptContext->SetArgObject(0, &name);
+        }
+    }
+    if (wait && m_ActionId != -1 && m_ActionContext.get() != nullptr) {
+        as::g_Manager->executeContext(m_ActionContext);
+        if (m_Access != nullptr && m_Access->balloonType != 0) {
+            m_HitCheckFlags &= ~4;
+        }
+        if (!player::Player::isRunning(m_ActionContext)) {
+            m_Action.m_Current = false;
+            m_ActionWait.m_Current = false;
+            m_ActionId = -1;
         }
     }
     return as::ContextHandle(m_ActionContext.get());

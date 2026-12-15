@@ -31,6 +31,8 @@ private:
 
 class Handle {
 public:
+    struct FakeTag {};
+    explicit Handle(FakeTag) : m_Index(HandlePtr::INVALID_INDEX) {}
     constexpr Handle() : m_Serial(0), m_Index(HandlePtr::INVALID_INDEX) {}
     Handle(const Handle& handle) : Handle() { *this = handle; }
     // A handle to `ptr`, empty for null.

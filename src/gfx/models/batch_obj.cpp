@@ -254,20 +254,19 @@ void BatchObj::addInstance(s32 shape, const nn::util::MatrixRowMajor4x3fType& ma
         group.m_CullsByDistance = false;
         group.m_CullDistance = 0.0f;
         group.m_Flag = false;
-        m_Groups.push_back(group);
+        m_Groups.emplace_back(group);
     } else {
         m_Groups.back().m_Count++;
     }
     Instance instance;
     std::memmove(&instance.m_Matrix, &matrix, sizeof(instance.m_Matrix));
+    // Main clears the group index and the material rows (0x40-0x74) with one memset.
+    std::memset(&instance.m_Group, 0, offsetof(Instance, pad_74) - offsetof(Instance, m_Group));
     instance.m_Group = static_cast<s32>(m_Groups.size()) - 1;
-    for (f32& value : instance.m_Material) {
-        value = 0.0f;
-    }
     instance.m_UserData = userData;
     instance.m_Sway = sway;
     instance.m_IsVisible = true;
-    m_Instances.push_back(instance);
+    m_Instances.emplace_back(instance);
 }
 
 // 0x710038a140
@@ -277,10 +276,7 @@ void BatchObj::setCullDistance(const char* bonePrefix, f32 distance, bool opaque
     }
     for (Group& group : m_Groups) {
         const char* bone = m_Source->getShapeBoneName(group.m_Shape);
-        if (bone == nullptr) {
-            continue;
-        }
-        if (StartsWith(std::string(bone), bonePrefix)) {
+        if (bone != nullptr && StartsWith(std::string(bone), bonePrefix)) {
             group.m_CullDistance = distance;
             group.m_CullsByDistance = true;
         }

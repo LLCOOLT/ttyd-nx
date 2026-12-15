@@ -63,19 +63,30 @@ inline f32 BlendRate(f32 t) {
 }  // namespace
 
 // 0x71003d5390
+static __attribute__((noinline)) static __attribute__((noinline)) s32 collisionTri_simple(f32 px, f32 py, f32 pz, f32 ax, f32 ay, f32 az,
+                                                       f32 bx, f32 by, f32 bz, f32 cx, f32 cy, f32 cz, f32* dist)
+    __asm__("_ZN3wld3camL19collisionTri_simpleEN4math4Vec3ES2_S2_S2_Pf");
 static __attribute__((noinline)) s32 collisionTri_simple(f32 px, f32 py, f32 pz, f32 ax, f32 ay, f32 az,
                                                        f32 bx, f32 by, f32 bz, f32 cx, f32 cy, f32 cz, f32* dist) {
-    math::Vec3 p(px, py, pz);
-    math::Vec3 a(ax, ay, az);
-    math::Vec3 b(bx, by, bz);
-    math::Vec3 c(cx, cy, cz);
+    struct Vec3f {
+        f32 x, y, z;
+        Vec3f operator-(const Vec3f& o) const { return {x - o.x, y - o.y, z - o.z}; }
+        Vec3f Cross(const Vec3f& o) const {
+            return {y * o.z - z * o.y, z * o.x - x * o.z, x * o.y - y * o.x};
+        }
+        f32 Dot(const Vec3f& o) const { return x * o.x + y * o.y + z * o.z; }
+    };
+    Vec3f p{px, py, pz};
+    Vec3f a{ax, ay, az};
+    Vec3f b{bx, by, bz};
+    Vec3f c{cx, cy, cz};
     // Straight down from `p` onto the triangle abc; keeps the highest hit in `dist`.
-    const math::Vec3 dir(0.0f, -1.0f, 0.0f);
-    math::Vec3 e2 = c - a;
-    math::Vec3 e1 = a - b;
-    math::Vec3 e3 = b - c;
-    math::Vec3 n = e2.Cross(e1);
-    if (n.get_x() == 0.0f && n.get_y() == 0.0f && n.get_z() == 0.0f) {
+    const Vec3f dir{0.0f, -1.0f, 0.0f};
+    Vec3f e2 = c - a;
+    Vec3f e1 = a - b;
+    Vec3f e3 = b - c;
+    Vec3f n = e2.Cross(e1);
+    if (n.x == 0.0f && n.y == 0.0f && n.z == 0.0f) {
         return false;
     }
     f32 nd = n.Dot(p - a);
@@ -98,13 +109,44 @@ static __attribute__((noinline)) s32 collisionTri_simple(f32 px, f32 py, f32 pz,
         }
     }
     f32 t = -nd / ndir;
-    f32 y = p.get_y() + dir.get_y() * t;
+    f32 y = p.y + dir.y * t;
     if (y < *dist) {
         return false;
     }
     *dist = y;
     return true;
 }
+
+namespace {
+
+// The triangle fans of `stripCount` strips from `stripStart` under `pos`: the highest hit goes into
+// `dist`, and each strip stops at its first hit.
+inline bool CollisionStrips(const RoadData* data, s32 vertexBase, s32 stripStart, s32 stripCount,
+                            const math::Vec3& pos, f32* dist) {
+    bool hit = false;
+    for (s32 i = 0; i < stripCount; i++) {
+        const RoadStrip& strip = data->m_Strips[stripStart + i];
+        s32 count = strip.m_Count - 1;
+        if (count < 2) {
+            count = 1;
+        }
+        const s32* indices = &data->m_Indices[strip.m_Start];
+        const RoadVertex* verts = reinterpret_cast<const RoadVertex*>(data->m_Vertices) + vertexBase;
+        for (s32 j = 1; j < count; j++) {
+            const RoadVertex& a = verts[indices[0]];
+            const RoadVertex& b = verts[indices[j]];
+            const RoadVertex& c = verts[indices[j + 1]];
+            if (collisionTri_simple(pos.get_x(), pos.get_y(), pos.get_z(), a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z,
+                                    dist)) {
+                hit = true;
+                break;
+            }
+        }
+    }
+    return hit;
+}
+
+}  // namespace
 
 // The play models under `pos` (those g_HiddenPlayModels does not hide); the highest goes into
 // `out` and its height into `dist`.
@@ -256,24 +298,32 @@ bool RoadData::hitCurve(const CRCurve* curve, const math::Vec3* pos, RoadHit* hi
         f32 x = onCurve.m_Pos[0];
         f32 z = onCurve.m_Pos[1];
         math::Vec3 point(x, 1e8f, z);
-        if (!collisionCurve(1, area, &point, &inArea)) {
+        bool hitArea = collisionCurve(1, area, &point, &inArea);
+        register f32 x_s0 asm("s0") = x;
+        register f32 z_s1 asm("s1") = z;
+        asm volatile("" : "+w"(z_s1), "+w"(x_s0));
+        if (!hitArea) {
             return true;
         }
-        f32 dz = inArea.m_Pos[1] - z;
-        f32 dx = inArea.m_Pos[0] - x;
+        f32 dx = inArea.m_Pos[0] - x_s0;
+        f32 dz = inArea.m_Pos[1] - z_s1;
         if (dx * dx + dz * dz < 0.001f) {
             return true;
         }
         point = math::Vec3(inArea.m_Pos[0], 1e8f, inArea.m_Pos[1]);
         hit->m_LimitFlags |= inArea.m_LimitFlags;
-        if (!collisionCurve(0, curve, &point, &onCurve)) {
+        bool hitCurve2 = collisionCurve(0, curve, &point, &onCurve);
+        register f32 inX_s0 asm("s0") = inArea.m_Pos[0];
+        register f32 inZ_s1 asm("s1") = inArea.m_Pos[1];
+        asm volatile("" : "+w"(inZ_s1), "+w"(inX_s0));
+        if (!hitCurve2) {
             return true;
         }
         u32 limitFlags = hit->m_LimitFlags;
         *hit = onCurve;
         hit->m_LimitFlags |= limitFlags;
-        moved = (inArea.m_Pos[0] - onCurve.m_Pos[0]) * (inArea.m_Pos[0] - onCurve.m_Pos[0]) +
-                (inArea.m_Pos[1] - onCurve.m_Pos[1]) * (inArea.m_Pos[1] - onCurve.m_Pos[1]);
+        moved = (inX_s0 - onCurve.m_Pos[0]) * (inX_s0 - onCurve.m_Pos[0]) +
+                (inZ_s1 - onCurve.m_Pos[1]) * (inZ_s1 - onCurve.m_Pos[1]);
     } while (!(moved < 0.001f) && round++ < 10);
     return true;
 }

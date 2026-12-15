@@ -54,7 +54,7 @@ public:
 };
 
 // HandleBase's fields, in a base of their own, so a handle can be built with them stored before
-// its vptr (HandleBase(FieldsFirst); main's order in PouchData's constructor at 0x71002a6fa8).
+// its vptr (HandleBase(FieldsFirst); main's order in MainCamera's constructor at 0x71003ca8fc).
 struct HandleData {
     HandleData() : m_Serial(0), m_Index(HANDLE_INDEX_NONE), m_Type(HANDLE_TYPE_NONE), m_Object(nullptr) {}
     // Leaves the fields to the handle's own constructor (the copy constructor clears them after
@@ -97,7 +97,13 @@ public:
         m_Object = h.m_Object;
         return *this;
     }
+// FAKE (docs/FAKES.md): a unit that defines TTYD_HANDLE_BASE_DTOR_INLINE sees the destructor inline, as
+// main's units did; the rest keep it out of line (src/util/handle.cpp) for the vtable's GOT loads.
+#ifdef TTYD_HANDLE_BASE_DTOR_INLINE
+    virtual ~HandleBase() {}
+#else
     virtual ~HandleBase();
+#endif
 
     // True while the slot still holds the object (0x710057b494; not decompiled yet).
     bool isValid() const;

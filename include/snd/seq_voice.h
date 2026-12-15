@@ -49,7 +49,7 @@ public:
     // position (0x7100041f5c, 0x7100042760).
     SeqVoice(Manager* owner, Slot* slot, const char* name, const data::SeqVoiceData* data,
              data::SeqVoiceInfo* info, const data::VoiceBuffer* sub, Actor* actor, const PlayParam& param,
-             Listener* listener);
+             Listener* listener = nullptr);
     SeqVoice(Manager* owner, Slot* slot, const char* name, const data::SeqVoiceData* data,
              data::SeqVoiceInfo* info, const data::VoiceBuffer* sub, f32 x, f32 y, f32 z, const PlayParam& param,
              Listener* listener);

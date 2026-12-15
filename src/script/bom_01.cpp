@@ -120,12 +120,13 @@ static inline f32 RandStep(f32 min, f32 max) {
 // A random frame of motion `anime` for the crowd NPC `npc`.
 static void SetRandomAnime(wld::fld::nannpc::MassNpc& npc, const char* anime) {
     bom_01::BomWork* work = bom_01::g_Bom->m_Disp;
+    bom_01::BomAnime* e = work->m_Animes;
     for (s32 i = 0; i < work->m_AnimeNum; i++) {
-        bom_01::BomAnime& entry = work->m_Animes[i];
-        if (std::strcmp(entry.m_Name, anime) == 0) {
-            npc.texId = math::Randi(entry.m_First, entry.m_Last);
+        if (std::strcmp(e->m_Name, anime) == 0) {
+            npc.texId = math::Randi(e->m_First, e->m_Last);
             break;
         }
+        e++;
     }
 }
 
@@ -168,20 +169,20 @@ static __attribute__((always_inline)) inline bom_01::BomWork* AllocWork() {
     return work;
 }
 
-// 0x7100a484f0
+// 0x7100a48ee0
 static void bom_fall(const math::Vec3& vPosA, const math::Vec3& vPosB) {
     bom_01::BomWork* work = bom_01::g_Bom->m_Disp;
     if (work->m_Num > 0) {
         wld::fld::nannpc::MassNpc* npcs = wld::fld::nannpc::GetMassWork().table.get();
-        for (s32 i = 0; i < work->m_Num; i++) {
+        for (s32 i = 0; i < work->m_Num; i++, npcs++) {
             work->m_Boms[i].m_State = bom_01::BOM_STATE_FALL;
-            wld::fld::nannpc::MassNpc& npc = npcs[i];
+            wld::fld::nannpc::MassNpc& npc = *npcs;
             f32 x = math::Randf(vPosA.get_x(), vPosB.get_x());
             f32 y = math::Randf(vPosA.get_y(), vPosB.get_y());
             f32 z = math::Randf(vPosA.get_z(), vPosB.get_z());
             npc.rotY = 0.0f;
             npc.pos = math::Vec3(x, y, z);
-            npc.dir = math::Randf(1000.0f) >= 500.0f ? 270.0f : 90.0f;
+            npc.dir = math::Randf(1000.0f) < 500.0f ? 90.0f : 270.0f;
             SetRandomAnime(wld::fld::nannpc::GetMassWork().table[i], "N_WaitB1");
         }
     }

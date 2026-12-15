@@ -201,6 +201,19 @@ public:
     // objects' draw lambdas of wld::GfxObj; defined in the .cpp, where the empty filter's destructor
     // folds away, and inlined into them at the link; provisional name).
     void drawPassIfShown(CommandBuffer& buffer, DrawPass pass);
+    // Draws the decals of `pass` that `filter` accepts into `target` with `blend`, unless the
+    // renderer is hidden (inlined into OverWriteColor::draw; provisional name).
+    void drawOverriddenIfShown(CommandBuffer& buffer, DrawPass pass, ColorBuffer* target,
+                               const nn::gfx::BlendState* blend,
+                               std::function<bool(const LocalData&)> filter) {
+        if ((m_HideFlags & 7) == 0) {
+            m_OverrideTarget = target;
+            m_OverrideBlend = blend;
+            drawEx(buffer, pass, false, false, filter);
+            m_OverrideTarget = nullptr;
+            m_OverrideBlend = nullptr;
+        }
+    }
     // Marks the elements that receive the decals in the stencil bit 1 of the depth buffer of the
     // frame buffer (`onFrameBuffer`) or of the G-buffer; returns how many there are (inlined into
     // drawEx).

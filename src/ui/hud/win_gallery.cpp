@@ -136,9 +136,8 @@ inline bool IsChapterOpen(s32 chapter, bool sound) {
 inline bool ArtChapterHasNew(s32 chapter) {
     pouch::PouchData* pouch = pouch::g_PouchData;
     s32 count = wld::fld::data::GetGalleryArtCount(chapter);
-    const bool* open = &pouch->galleryArtOpen[chapter * GALLERY_CHAPTER_SIZE];
     for (s32 i = 0; i < count; i++) {
-        if (!open[i]) {
+        if (!pouch->galleryArtOpen[chapter * GALLERY_CHAPTER_SIZE + i]) {
             return true;
         }
     }
@@ -583,8 +582,11 @@ void winSoundPlayModeChange(WinWork* wp) {
     switch (wp->soundPlayMode) {
     case WIN_SOUND_PLAY_ORDER:
     case WIN_SOUND_PLAY_ALL:
+        // The comparator takes the tracks by value: the copy of `*--last` keeps that pointer used
+        // in the two-element case's compare block, so its swap shares the three-element tail
+        // with `sub x8, last, #0x40` as in main's __insertion_sort_incomplete (0x7100ab7590).
         std::sort(tracks.begin(), tracks.end(),
-                  [](const WinSoundTrack& a, const WinSoundTrack& b) { return a.index < b.index; });
+                  [](WinSoundTrack a, WinSoundTrack b) { return a.index < b.index; });
         break;
     case WIN_SOUND_PLAY_SHUFFLE:
         ShuffleTracks(tracks);
@@ -1278,6 +1280,9 @@ void winSoundGalleryScroll(WinWork* wp) {
     WinGalleryList& list = wp->soundLists[wp->soundChapter];
     s32 row = list.row;
     f32 scroll = list.scroll;
+    // Read here with the row (as winArtGalleryScroll does): the load sinks into the scroll block but keeps
+    // the list's address from above, where a read in that block recomputes it.
+    s32 cursor = list.cursor;
     f32 target = rowHeight * row;
     f32 step = (target - scroll) * 0.25f;
     f32 next = std::fabs(step) > 1.0f ? scroll + step : target;
@@ -1285,19 +1290,24 @@ void winSoundGalleryScroll(WinWork* wp) {
     while (wrapped > rowGap) {
         wrapped -= rowGap;
     }
-    f32 base = firstY - rowHeight;
-    f32 offset = base - (next < 0.0f ? -wrapped : wrapped);
-    f32 back = rowHeight > 0.0f ? -rowHeight : rowHeight;
+    // The limit before the offset: it then takes its register while the shift is live, and the step back
+    // reuses the shift's register (which keeps it after the offset's subtraction).
+    f32 shift = next < 0.0f ? -wrapped : wrapped;
     f32 margin = rowHeight * 0.5f + 5.0f;
-    while (offset >= base - margin) {
+    f32 base = firstY - rowHeight;
+    f32 limit = base - margin;
+    f32 offset = base - shift;
+    f32 back = rowHeight > 0.0f ? -rowHeight : rowHeight;
+    while (offset >= limit) {
         offset += back;
     }
     s32 prevTop = static_cast<s32>((rowHeight + (scroll - margin)) / rowHeight);
     s32 top = static_cast<s32>((rowHeight + (next - margin)) / rowHeight);
     if (prevTop != top) {
-        s32 cursor = list.cursor;
         winSoundButtonsUpdate(wp, top);
-        winScrollBar(gallery.findPartModel("Lct_Scroll_Sound"), row, wp->galleryCount, 5, "Scroll_L");
+        // Read before the part lookup, which main inlines after this load.
+        s32 count = wp->galleryCount;
+        winScrollBar(gallery.findPartModel("Lct_Scroll_Sound"), row, count, 5, "Scroll_L");
         if (std::abs(top - row) < 2) {
             winSoundButtonSelect(wp, (cursor - top) + 1);
         }

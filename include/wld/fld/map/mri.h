@@ -1015,7 +1015,7 @@ extern __attribute__((visibility("hidden"))) std::string g_PuniAnimName62;
 // UNKNOWN: what sets them; the names follow how the modes use them.
 extern __attribute__((visibility("hidden"))) bool g_PuniLongReach;    // 0x71025e1f70: a line holds to 30
 extern __attribute__((visibility("hidden"))) bool g_PuniSpotMap;      // 0x71025e1f74
-extern __attribute__((visibility("hidden"))) u32 g_PuniFrame;         // 0x71025e1f78
+extern u32 g_PuniFrame;  // 0x71025e1f78 (defined in 710083ebf0.cpp; other units reach it through the GOT)
 extern bool g_PuniFallCheckB;  // 0x71025e1f88 (defined in 710083ebf0.cpp; other units reach it through the GOT)
 extern bool g_PuniFallCheckA;  // 0x71025e1fa8 (the same)
 extern __attribute__((visibility("hidden"))) bool g_PuniFallCheckC;   // 0x71025e1f30: the wind holds at an edge

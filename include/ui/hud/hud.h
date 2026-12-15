@@ -244,7 +244,7 @@ struct WinWork {
     s32 sortKind;  // 0x200: the kind of list sorted (g_WinSortData)
     bool sortUsed[8];  // 0x204: by kind, a sort has run since the menu opened
     s32 sortTypes[8];  // 0x20c: by kind, the last sort: its button times two, plus one when descending
-    u8 pad_22c[0x230 - 0x22c];
+    s32 marioWork22c;  // 0x22c: only cleared (winReInit); no reader found yet
     // The Mario menu's work: the first and third are cleared when the menu opens and when a
     // special move's window opens, the state is WIN_MARIO_STATE_*, and the count is how many
     // special moves it shows (winRootMain sets it from the partners that have joined).

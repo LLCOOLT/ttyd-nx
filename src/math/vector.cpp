@@ -107,8 +107,23 @@ Vec3 Vec3Static::Rotate(const Vec3& value, const Quat& rotation) {
 // 0x7100872d20
 Vec3 Vec3Static::Rotate(const Vec3& value, const Vec3& rotation) {
     // The rotation first: main reads `value` after the sine and cosine calls.
-    Quat quat = Quat::FromEulerianAngle(rotation);
-    return Vec3(nn::util::neon::VectorRotate(value._v, quat._v));
+    f32 yaw = rotation.get_z(), pitch = rotation.get_y(), roll = rotation.get_x();
+    f64 cosYaw = std::cos(yaw * 0.5);
+    f64 sinYaw = std::sin(yaw * 0.5);
+    f64 cosRoll = std::cos(roll * 0.5);
+    f64 sinRoll = std::sin(roll * 0.5);
+    f64 cosPitch = std::cos(pitch * 0.5);
+    f64 sinPitch = std::sin(pitch * 0.5);
+    f32 fw = static_cast<f32>(cosYaw * cosRoll * cosPitch + sinYaw * sinRoll * sinPitch);
+    f32 fy = static_cast<f32>(cosYaw * cosRoll * sinPitch + sinYaw * sinRoll * cosPitch);
+    f32 fx = static_cast<f32>(cosYaw * sinRoll * cosPitch - sinYaw * cosRoll * sinPitch);
+    f32 fz = static_cast<f32>(sinYaw * cosRoll * cosPitch - cosYaw * sinRoll * sinPitch);
+    float32x4_t v;
+    v = vsetq_lane_f32(fx, v, 0);
+    v = vsetq_lane_f32(fy, v, 1);
+    v = vsetq_lane_f32(fz, v, 2);
+    v = vsetq_lane_f32(fw, v, 3);
+    return Vec3(nn::util::neon::VectorRotate(value._v, v));
 }
 
 f32 Vec3Static::Angle(const Vec3& a, const Vec3& b) { return a.Angle(b); }

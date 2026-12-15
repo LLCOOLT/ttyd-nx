@@ -83,17 +83,23 @@ void Mobj::updateBefore() {
                 m_RideRotate.get_x() * 0.017453292f,
                 m_RideRotate.get_y() * 0.017453292f,
                 m_RideRotate.get_z() * 0.017453292f));
-            if (m_Ride != nullptr) {
+            // FAKE: (docs/FAKES.md) the inner test reads m_Ride as a void*. Main's merge passes the
+            // tested m_Ride itself to getMtx on the null path: GVN coerces the test's load to the
+            // merge's type with a bitcast, which CVP cannot see through, so no null constant reaches
+            // the phi (tested as Ride*, CVP puts null there and SimplifyCFG drops the null path).
+            if (*reinterpret_cast<void**>(&m_Ride) != nullptr) {
+                // The four axes are read before any of the products (the order of the pre-RA schedule).
+                math::Vec3 ax = rotation.get_axis_x();
+                math::Vec3 ay = rotation.get_axis_y();
+                math::Vec3 az = rotation.get_axis_z();
+                math::Vec3 aw = rotation.get_axis_w();
                 math::Mtx43 mtx;
-                mtx.set_axis_w(idMtx.TransformNormal(rotation.get_axis_w()) + offset);
-                mtx.set_axis_z(idMtx.TransformNormal(rotation.get_axis_z()));
-                mtx.set_axis_y(idMtx.TransformNormal(rotation.get_axis_y()));
-                mtx.set_axis_x(idMtx.TransformNormal(rotation.get_axis_x()));
+                mtx.set_axis_w(idMtx.TransformNormal(aw) + offset);
+                mtx.set_axis_z(idMtx.TransformNormal(az));
+                mtx.set_axis_y(idMtx.TransformNormal(ay));
+                mtx.set_axis_x(idMtx.TransformNormal(ax));
                 m_Ride->relativeMtx = mtx;
             }
-            // FAKE: (docs/FAKES.md) a barrier at the merge stops GVN's load PRE of m_Ride, so the
-            // inner null test and main's reload on the null path stay (74 -> 31 lines).
-            FAKE_BARRIER();
             const math::Mtx43& mtx = m_Ride->getMtx();
             m_Position = mtx.get_axis_w();
         }

@@ -33,6 +33,24 @@ inline nn::util::Vector3fType TransformCoord(const nn::util::MatrixRowMajor4x4fT
     return result;
 }
 
+__attribute__((always_inline)) inline float32x4_t VectorCrossZxyFirst(float32x4_t a, float32x4_t b) {
+    using namespace nn::util::neon::detail;
+    float32x2_t aZxyLo = vreinterpret_f32_u8(vqtbl1_u8(vreinterpretq_u8_f32(a), SwizzleZX));
+    float32x2_t aZxyHi = vreinterpret_f32_u8(vqtbl1_u8(vreinterpretq_u8_f32(a), SwizzleYW));
+    float32x4_t aZxy = vcombine_f32(aZxyLo, aZxyHi);
+    float32x2_t bYzxLo = vreinterpret_f32_u8(vqtbl1_u8(vreinterpretq_u8_f32(b), SwizzleYZ));
+    float32x2_t bYzxHi = vreinterpret_f32_u8(vqtbl1_u8(vreinterpretq_u8_f32(b), SwizzleXW));
+    float32x4_t bYzx = vcombine_f32(bYzxLo, bYzxHi);
+    float32x2_t aYzxLo = vreinterpret_f32_u8(vqtbl1_u8(vreinterpretq_u8_f32(a), SwizzleYZ));
+    float32x2_t bZxyLo = vreinterpret_f32_u8(vqtbl1_u8(vreinterpretq_u8_f32(b), SwizzleZX));
+    float32x2_t aYzxHi = vreinterpret_f32_u8(vqtbl1_u8(vreinterpretq_u8_f32(a), SwizzleXW));
+    float32x2_t bZxyHi = vreinterpret_f32_u8(vqtbl1_u8(vreinterpretq_u8_f32(b), SwizzleYW));
+    float32x2_t prodLo = vmul_f32(aYzxLo, bZxyLo);
+    float32x2_t prodHi = vmul_f32(aYzxHi, bZxyHi);
+    float32x4_t product = vcombine_f32(prodLo, prodHi);
+    return vfmaq_f32(product, bYzx, vnegq_f32(aZxy));
+}
+
 // A skinned shape's sphere becomes a cube of this half size per unit of radius (a double
 // constant in main, close to sqrt(1/2)).
 const f64 SKINNED_HALF_SIZE = 0.7071067932881648;
@@ -120,14 +138,38 @@ nn::util::Vector3fType PeraShadowComponent::clampLightDirection(f32 maxAngle, co
     f32 sign = cosine < 0.0f ? 1.0f : -1.0f;
     if (angle > maxAngle) {
         // Turn about Y by the excess, toward the reference.
-        if (vgetq_lane_f32(nn::util::neon::VectorCross(ref, dir), 1) < 0.0f) {
+        if (vgetq_lane_f32(VectorCrossZxyFirst(ref, dir), 1) < 0.0f) {
             sign = -sign;
         }
-        f32 halfAngle = (angle - maxAngle) * DEG_TO_RAD * sign * 0.5f;
-        f32 s;
-        f32 c;
-        nn::util::SinCosEst(&s, &c, halfAngle);
-        float32x4_t axis = nn::util::neon::VectorNormalize(&lengthSquared, float32x4_t{0.0f, 1.0f, 0.0f, 0.0f});
+        f32 halfAngle = (angle - maxAngle) * DEG_TO_RAD;
+        halfAngle *= sign;
+        halfAngle *= 0.5f;
+        float32x4_t axisV = float32x4_t{0.0f, 1.0f, 0.0f, 0.0f};
+        float32x2_t axisDot = nn::util::neon::VectorDot(axisV, axisV);
+        float32x4_t axisLenSq = vcombine_f32(axisDot, axisDot);
+        float32x4_t axisRsqrt = vrsqrteq_f32(axisLenSq);
+        axisRsqrt = vmulq_f32(axisRsqrt, vrsqrtsq_f32(axisRsqrt, vmulq_f32(axisRsqrt, axisLenSq)));
+        f32 sinSign;
+        f32 x = nn::util::detail::ReduceRadian(&sinSign, halfAngle);
+        uint32x4_t axisIsZero = vceqq_f32(axisLenSq, vdupq_n_f32(0.0f));
+        axisRsqrt = vmulq_f32(axisRsqrt, vrsqrtsq_f32(axisRsqrt, vmulq_f32(axisLenSq, axisRsqrt)));
+        float32x4_t axisScaled = vmulq_f32(axisV, axisRsqrt);
+        float32x4_t axis = vreinterpretq_f32_u32(vbicq_u32(vreinterpretq_u32_f32(axisScaled), axisIsZero));
+        f32 x2 = x * x;
+        f32 s = nn::util::detail::SinCoefficients[0];
+        s = nn::util::detail::SinCoefficients[1] - s * x2;
+        s = x2 * s - nn::util::detail::SinCoefficients[2];
+        s = nn::util::detail::SinCoefficients[3] + x2 * s;
+        s = x2 * s - nn::util::detail::SinCoefficients[4];
+        s = x2 * s + 1.0f;
+        s = x * s;
+        f32 c = nn::util::detail::CosCoefficients[0];
+        c = nn::util::detail::CosCoefficients[1] - c * x2;
+        c = x2 * c - nn::util::detail::CosCoefficients[2];
+        c = nn::util::detail::CosCoefficients[3] + x2 * c;
+        c = x2 * c - nn::util::detail::CosCoefficients[4];
+        c = x2 * c + 1.0f;
+        c = sinSign * c;
         float32x4_t rotation = vsetq_lane_f32(c, vmulq_n_f32(axis, s), 3);
         result._v = nn::util::neon::VectorRotate(direction._v, rotation);
     }

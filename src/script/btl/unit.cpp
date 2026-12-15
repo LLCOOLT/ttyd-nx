@@ -57,17 +57,6 @@ static inline void SetKeep(math::Vec3& v, f32 x, f32 y, f32 z) {
     }
 }
 
-// The part `id` of `unit`, the last one when none has the id.
-static inline UNITPARTS* GetPartsOrLast(BTLUNIT* unit, s32 id) {
-    UNITPARTS* p = unit->m_Parts;
-    if (id >= 0) {
-        while (p->m_Next != nullptr && p->getId() != id) {
-            p = p->m_Next;
-        }
-    }
-    return p;
-}
-
 static void DebugAddAttackKind(s32 id, const as::string& kind) {
     as::Context::current()->done();
 }
@@ -2764,74 +2753,78 @@ static void PhaseEventStartDeclare(s32 id) {
 static void JumpPosition(s32 id, f32 ex, f32 ey, f32 ez, f32 count, s32 se_mode) {
     BTLUNIT* unit = GetUnit(id);
     as::Context* context = as::Context::current();
-    if (unit == nullptr) {
-        context->done();
-        return;
-    }
-    if (context->isFirstCall()) {
-        unit->m_MoveMode = MOVEMODE_MOVE;
-        if (count != 0.0f) {
-            unit->m_MoveFrame = count;
+    // The null unit's done() is written last, so it isn't tail-merged with the others.
+    if (unit != nullptr) {
+        if (context->isFirstCall()) {
+            unit->m_MoveMode = MOVEMODE_MOVE;
+            if (count != 0.0f) {
+                unit->m_MoveFrame = count;
+            }
+            SetKeep(unit->m_MoveTargetPosition, ex, ey, ez);
+            math::Vec3 pos = unit->m_Position;
+            SetKeep(unit->m_MovePosition, pos.get_x(), pos.get_y(), pos.get_z());
+            f32 dx = ex - pos.get_x();
+            f32 dz = ez - pos.get_z();
+            unit->m_MoveAngle = wld::AngleABf(pos.get_x(), pos.get_z(), ex, ez);
+            f32 distance = std::sqrt(dx * dx + dz * dz);
+            if (dx > 0.0f) {
+                unit->m_MoveDirection = 1;
+            } else if (dx < 0.0f) {
+                unit->m_MoveDirection = -1;
+            }
+            f32 frame = unit->m_MoveFrame;
+            f32 speed;
+            f32 moved;
+            if (frame != 0.0f) {
+                speed = distance / frame;
+                moved = frame * speed;
+                unit->m_MoveSpeed = speed;
+            } else {
+                speed = unit->m_MoveSpeed;
+                frame = static_cast<s32>(distance / speed);
+                unit->m_MoveFrame = frame;
+                // FAKE (docs/FAKES.md): main stores the frame count before the multiply below.
+                FAKE_VALUE_FP(frame);
+                moved = speed * frame;
+            }
+            f32 rest = distance - moved;
+            unit->m_MoveDistance = rest;
+            if (frame == 0.0f) {
+                as::Context::current()->done();
+                return;
+            }
+            unit->m_JumpSpeed = (ey - pos.get_y()) / frame + frame * unit->m_FallAccel * 0.5f;
+            unit->m_MoveSpeed = speed + rest / frame;
         }
-        SetKeep(unit->m_MoveTargetPosition, ex, ey, ez);
-        math::Vec3 pos = unit->m_Position;
-        SetKeep(unit->m_MovePosition, pos.get_x(), pos.get_y(), pos.get_z());
-        f32 dx = ex - pos.get_x();
-        f32 dz = ez - pos.get_z();
-        unit->m_MoveAngle = wld::AngleABf(pos.get_x(), pos.get_z(), ex, ez);
-        f32 distance = std::sqrt(dx * dx + dz * dz);
-        if (dx > 0.0f) {
-            unit->m_MoveDirection = 1;
-        } else if (dx < 0.0f) {
-            unit->m_MoveDirection = -1;
+        f32 step = pouch::g_PouchData->fieldTimeStep;
+        if (step > 0.0f) {
+            do {
+                f32 t = std::fmin(step, 1.0f);
+                f32 jump = unit->m_JumpSpeed;
+                unit->m_MovePosition.set_y(unit->m_MovePosition.get_y() + jump * t);
+                unit->m_JumpSpeed = jump - t * unit->m_FallAccel;
+                if (unit->m_JumpSpeed < 0.0f &&
+                    unit->m_MovePosition.get_y() < unit->m_MoveTargetPosition.get_y()) {
+                    unit->m_MovePosition.set_y(unit->m_MoveTargetPosition.get_y());
+                }
+                MovePos(t * unit->m_MoveSpeed, unit->m_MoveAngle, unit->m_MovePosition);
+                unit->m_Position = unit->m_MovePosition;
+                unit->m_MoveFrame -= t;
+                if (unit->m_MoveFrame <= 0.0f) {
+                    break;
+                }
+                step -= t;
+            } while (step > 0.0f);
         }
-        f32 frame = unit->m_MoveFrame;
-        f32 speed;
-        f32 moved;
-        if (frame != 0.0f) {
-            speed = distance / frame;
-            unit->m_MoveSpeed = speed;
-            moved = frame * speed;
-        } else {
-            speed = unit->m_MoveSpeed;
-            frame = static_cast<s32>(distance / speed);
-            unit->m_MoveFrame = frame;
-            moved = speed * frame;
-        }
-        f32 rest = distance - moved;
-        unit->m_MoveDistance = rest;
-        if (frame == 0.0f) {
-            as::Context::current()->done();
+        if (!(unit->m_MoveFrame <= 0.0f)) {
+            as::Context::running()->wait();
             return;
         }
-        unit->m_MoveSpeed = speed + rest / frame;
-        unit->m_JumpSpeed = (ey - pos.get_y()) / frame + frame * unit->m_FallAccel * 0.5f;
-    }
-    f32 step = pouch::g_PouchData->fieldTimeStep;
-    if (step > 0.0f) {
-        do {
-            f32 t = std::fmin(step, 1.0f);
-            unit->m_MovePosition.set_y(unit->m_MovePosition.get_y() + t * unit->m_JumpSpeed);
-            unit->m_JumpSpeed -= t * unit->m_FallAccel;
-            if (unit->m_JumpSpeed < 0.0f &&
-                unit->m_MovePosition.get_y() < unit->m_MoveTargetPosition.get_y()) {
-                unit->m_MovePosition.set_y(unit->m_MoveTargetPosition.get_y());
-            }
-            MovePos(t * unit->m_MoveSpeed, unit->m_MoveAngle, unit->m_MovePosition);
-            unit->m_Position = unit->m_MovePosition;
-            unit->m_MoveFrame -= t;
-            if (unit->m_MoveFrame <= 0.0f) {
-                break;
-            }
-            step -= t;
-        } while (step > 0.0f);
-    }
-    if (unit->m_MoveFrame > 0.0f) {
-        as::Context::running()->wait();
+        unit->m_Position = unit->m_MoveTargetPosition;
+        as::Context::current()->end(as::NATIVE_SUSPEND);
         return;
     }
-    unit->m_Position = unit->m_MoveTargetPosition;
-    as::Context::current()->end(as::NATIVE_SUSPEND);
+    context->done();
 }
 
 static bool CheckShadowGuard(s32 id) {
@@ -3192,8 +3185,11 @@ static inline wld::btl::item::Manager* BackItems() {
 static inline void PlaceBackItem(const item::ItemHandle& handle, BTLUNIT* unit) {
     wld::btl::item::Item* item = handle.get();
     if (item != nullptr) {
-        item->m_Position = math::Vec3(wld::btl::ui::g_DispScale * unit->m_Position.get_x(), wld::btl::ui::g_DispScale * unit->m_Position.get_y(),
-                                      wld::btl::ui::g_DispScale * unit->m_Position.get_z());
+        // Main reads the unit's position before the scale.
+        f32 x = unit->m_Position.get_x();
+        f32 y = unit->m_Position.get_y();
+        f32 z = unit->m_Position.get_z();
+        item->m_Position = math::Vec3(wld::btl::ui::g_DispScale * x, wld::btl::ui::g_DispScale * y, wld::btl::ui::g_DispScale * z);
     }
 }
 
@@ -3221,7 +3217,7 @@ static as::string GetBackItem(s32 id) {
                 }
                 // The last coin's landing ends the coins' fall.
                 if (last.get() != nullptr) {
-                    last.get()->m_Landed = true;
+                    last->m_Landed = true;
                 }
             }
             g_BattleWork->m_StatusWindowSystem = true;
@@ -3235,16 +3231,10 @@ static as::string GetBackItem(s32 id) {
             const wld::fld::item::ItemData* data = wld::fld::item::GetData(item.c_str());
             if (data != nullptr && data->kind >= wld::fld::item::ITEM_KIND_BADGE_JUMP &&
                 data->kind <= wld::fld::item::ITEM_KIND_BADGE_OTHER) {
-                pouch::PouchData* pouch = pouch::g_PouchData;
-                s32 count = 0;
-                for (s32 i = 0; i < pouch::BADGE_COUNT; i++) {
-                    if (pouch->haveBadges[i] != "ITEM_NULL") {
-                        count++;
-                    }
-                }
-                if (count >= pouch::BADGE_COUNT) {
+                if (pouch::g_PouchData->getHaveBadgeCount() >= pouch::BADGE_COUNT) {
                     // A badge that does not fit goes back to the sellers' stock.
-                    const badgeshop::ItemKey key = {badgeshop::ITEM_KEY_STRING, item.c_str()};
+                    const char* name = item.c_str();
+                    const badgeshop::ItemKey key = {badgeshop::ITEM_KEY_STRING, name};
                     badgeshop::ThrowInc(key);
                     item = "ITEM_NULL";
                 }
@@ -3498,6 +3488,38 @@ static const s32 AC_SUCCESS_AVOID = 10;
 // The unit dodges: its damage is "AVOID" from itself, a dodge by the action command shows its
 // text over the unit (higher when the other player unit stands in front), and the unit's damage
 // event runs for `code`.
+static inline BTLUNIT* GetMarioLocal(wld::btl::BattleWork* bw) {
+    // FAKE: opaque annotation keeps bw->m_Units (+0x38) out of SCEV so LSR emits add x11, x8, #0x38.
+    register BTLUNIT* const* units asm("x11") = reinterpret_cast<BTLUNIT* const*>(
+        __builtin_annotation(reinterpret_cast<uintptr_t>(bw->m_Units), "fake1"));
+    asm("" : "+r"(units));  // FAKE: pin units to x11
+    for (s32 i = 0; i < wld::btl::UNIT_MAX; i++) {
+        register BTLUNIT* unit asm("x9") = units[i];
+        asm("" : "+r"(unit));  // FAKE: pin unit to x9 (leaving x10 for LSR IV)
+        if (unit != nullptr && unit->m_KindId == KIND_ID_MARIO && unit->m_Belong == BTL_BELONG_PLAYER) {
+            return unit;
+        }
+    }
+    return nullptr;
+}
+
+static inline BTLUNIT* GetPartyLocal(wld::btl::BattleWork* bw) {
+    // FAKE: opaque annotation keeps bw->m_Units (+0x38) out of SCEV so LSR emits add x11, x8, #0x38.
+    bw = reinterpret_cast<wld::btl::BattleWork*>(__builtin_annotation(reinterpret_cast<uintptr_t>(bw), "fake2"));
+    register BTLUNIT* const* units asm("x11") = reinterpret_cast<BTLUNIT* const*>(
+        __builtin_annotation(reinterpret_cast<uintptr_t>(bw->m_Units), "fake1"));
+    asm("" : "+r"(units));  // FAKE: pin units to x11
+    for (s32 i = 0; i < wld::btl::UNIT_MAX; i++) {
+        register BTLUNIT* unit asm("x9") = units[i];
+        asm("" : "+r"(unit));  // FAKE: pin unit to x9 (leaving x10 for LSR IV)
+        if (unit != nullptr && !(unit->m_UnitFlags & UNITFLAG_NoPartyCharactor) &&
+            unit->m_KindId == KIND_ID_PARTY && unit->m_Belong == BTL_BELONG_PLAYER) {
+            return unit;
+        }
+    }
+    return nullptr;
+}
+
 static void StartAvoid(s32 id, s32 code) {
     s32 index = BattleTransID(as::Context::current(), id);
     BTLUNIT* unit = g_BattleWork->getUnit(index);
@@ -3505,21 +3527,33 @@ static void StartAvoid(s32 id, s32 code) {
         unit->m_DamageWeaponId = "AVOID";
         unit->m_DamageUnitId = index;
         if ((code & 0xff) == DAMAGE_CODE_AC_AVOID) {
-            f32 x = unit->m_Position.get_x();
-            f32 y = unit->m_Position.get_y() + 40.0f;
-            f32 z = unit->m_Position.get_z();
-            if (unit->m_KindId == KIND_ID_PARTY || unit->m_KindId == KIND_ID_MARIO) {
-                BTLUNIT* other =
-                    unit->m_KindId == KIND_ID_PARTY ? g_BattleWork->getMario() : g_BattleWork->getParty();
-                if (other != nullptr && x <= other->m_Position.get_x()) {
-                    y += 20.0f;
+            math::Vec3 pos;
+            pos = unit->m_Position;
+            pos.set_y(pos.get_y() + 40.0f);
+            if ((unit->m_KindId == KIND_ID_PARTY) | (unit->m_KindId == KIND_ID_MARIO)) {
+                if (unit->m_KindId == KIND_ID_PARTY) {
+                    BTLUNIT* mario = GetMarioLocal(g_BattleWork);
+                    if (mario != nullptr && pos.get_x() <= mario->m_Position.get_x()) {
+                        pos.set_y(pos.get_y() + 20.0f);
+                    }
+                } else {
+                    BTLUNIT* party = GetPartyLocal(g_BattleWork);
+                    if (party != nullptr && pos.get_x() <= party->m_Position.get_x()) {
+                        pos.set_y(pos.get_y() + 20.0f);
+                    }
                 }
             }
-            g_BattleWork->m_UIManager->getUI<wld::btl::ui::UIAC>()->showSuccess(AC_SUCCESS_AVOID, x, y, z);
+            g_BattleWork->m_UIManager->getUI<wld::btl::ui::UIAC>()->showSuccess(AC_SUCCESS_AVOID, pos.get_x(),
+                                                                               pos.get_y(), pos.get_z());
         }
         unit->m_DamagePattern = 0;
         if (unit->m_DamageEvent.m_Func.getInt() != 0) {
-            unit->runDamageEvent(code | DAMAGE_EVENT_DIRECT, unit->m_DamageEvent.m_Func);
+            as::ContextHandle ret = unit->runDamageEvent(
+                code | DAMAGE_EVENT_DIRECT,
+                *reinterpret_cast<const UnitWork*>(__builtin_annotation(
+                    reinterpret_cast<uintptr_t>(
+                        &static_cast<const UnitWork&>(UnitWork(unit->m_DamageEvent.m_Func))),
+                    "fake3")));
         }
     }
     as::Context::current()->done();
@@ -3793,16 +3827,18 @@ static const s32 FACEDIR_TO_X = 1;
 static const s32 FACEDIR_ALLIANCE = 4;
 static const s32 FACEDIR_MOVE = 8;
 static const s32 FACEDIR_TO_UNIT = 0x10;
+static const s32 FACEDIR_REVERSE = 0x100;
 
 // The x position of the part `p` of `unit` (the unit's own without a part).
 static inline f32 GetPartsX(BTLUNIT* unit, UNITPARTS* p) {
+    math::Vec3 pos = unit->m_Position;
     if (p == nullptr) {
-        return unit->m_Position.get_x();
+        return pos.get_x();
     }
     if (p->m_Attribute & PARTSATTR_Independence) {
         return p->m_Position.get_x();
     }
-    return unit->m_Position.get_x() + p->m_OffsetPos.get_x();
+    return pos.get_x() + p->m_OffsetPos.get_x();
 }
 
 // 0x710073deb0
@@ -3810,30 +3846,30 @@ static inline f32 GetPartsX(BTLUNIT* unit, UNITPARTS* p) {
 // move direction, or toward the target or an x position.
 static f32 CalculateFaceDirection(s32 id, s32 parts, s32 t_unit, s32 t_parts, s32 type) {
     as::Context* ctx = as::Context::current();
-    BTLUNIT* unit = g_BattleWork->getUnit(BattleTransID(ctx, id));
-    u32 target_index = t_unit;
-    if (!(type & (FACEDIR_TO_X | FACEDIR_MOVE))) {
+    BTLUNIT* unit = GetUnit(ctx, id);
+    s32 target_index = t_unit;
+    if ((type & (FACEDIR_TO_X | FACEDIR_MOVE)) == 0) {
         target_index = BattleTransID(ctx, t_unit);
     }
     UNITPARTS* p = parts != -1 ? unit->getParts(parts) : nullptr;
-    BTLUNIT* target = nullptr;
     UNITPARTS* tp = nullptr;
+    BTLUNIT* target = nullptr;
     if (type & FACEDIR_TO_UNIT) {
         target = g_BattleWork->getUnit(target_index);
-        if (t_parts != -1) {
-            tp = GetPartsOrLast(target, t_parts);
-        }
+        tp = t_parts != -1 ? target->getParts(t_parts) : nullptr;
     }
-    const s32* dir = p != nullptr ? &p->m_FaceDirection : &unit->m_FaceDirection;
+    const s32* dir = p == nullptr ? &unit->m_FaceDirection : &p->m_FaceDirection;
     if (type & FACEDIR_ALLIANCE) {
         dir = &g_BattleWork->m_Alliances[unit->m_Belong].m_FaceDirection;
     }
     if (type & FACEDIR_MOVE) {
-        dir = p != nullptr ? &p->m_MoveDirection : &unit->m_MoveDirection;
+        dir = p == nullptr ? &unit->m_MoveDirection : &p->m_MoveDirection;
     }
     s32 face = *dir;
     if (type & FACEDIR_TO_UNIT) {
-        f32 diff = GetPartsX(target, tp) - GetPartsX(unit, p);
+        f32 unit_x = GetPartsX(unit, p);
+        f32 target_x = GetPartsX(target, tp);
+        f32 diff = target_x - unit_x;
         if (diff > 0.0f) {
             face = 1;
         } else if (diff < 0.0f) {
@@ -3841,14 +3877,18 @@ static f32 CalculateFaceDirection(s32 id, s32 parts, s32 t_unit, s32 t_parts, s3
         }
     }
     if (type & FACEDIR_TO_X) {
-        f32 diff = static_cast<f32>(t_unit) - GetPartsX(unit, p);
+        f32 unit_x = GetPartsX(unit, p);
+        f32 diff = static_cast<f32>(t_unit) - unit_x;
         if (diff > 0.0f) {
             face = 1;
         } else if (diff < 0.0f) {
             face = -1;
         }
     }
-    ctx->done();
+    as::Context::current()->done();
+    if (type & FACEDIR_REVERSE) {
+        face = -face;
+    }
     return static_cast<f32>(face);
 }
 static inline const char* ItemCStr(const char* item) {
@@ -4412,14 +4452,15 @@ static void DivePosition(s32 id, f32 ex, f32 ey, f32 ez, f32 count, s32 mode, s3
 // The x of the hit position of the part `p` of `unit` (as CalcHitPosition).
 static inline f32 GetHitX(BTLUNIT* unit, UNITPARTS* p) {
     f32 x;
+    s32 dir = g_BattleWork->m_Alliances[unit->m_Belong].m_FaceDirection;
     if (!(p->m_Attribute & PARTSATTR_Independence)) {
         BTLUNIT* owner = p->m_Unit;
         x = owner->m_Position.get_x() + p->m_OffsetPos.get_x() * static_cast<f32>(owner->m_FaceDirection);
     } else {
         x = p->m_Position.get_x();
     }
-    f32 dir = static_cast<f32>(g_BattleWork->m_Alliances[unit->m_Belong].m_FaceDirection);
-    return x + p->m_HitBaseOffset.get_x() * unit->m_StatusMg * dir + unit->m_StatusMg * p->m_HitOffset.get_x() * dir;
+    return x + p->m_HitBaseOffset.get_x() * unit->m_StatusMg * static_cast<f32>(dir) +
+           unit->m_StatusMg * p->m_HitOffset.get_x() * static_cast<f32>(dir);
 }
 
 // The weapon flags GetTakeoffPosition samples the targets with: the other side's units, or
@@ -4435,31 +4476,35 @@ static const u32 CHOICE_NEAREST = 4;
 // position (or the nearest target's, when it is nearer), stepped back from it by the target's
 // jump offset (a confused unit's step is turned round).
 static void GetTakeoffPosition(s32 id, s32 t_unit, s32 t_parts, f32& x, f32& y, f32& z) {
-    s32 index = BattleTransID(as::Context::current(), id);
+    as::Context* context = as::Context::current();
+    s32 index = BattleTransID(context, id);
     BTLUNIT* unit = g_BattleWork->getUnit(index);
     x = 0.0f;
     y = 0.0f;
     z = 0.0f;
     if (unit != nullptr) {
         f32 from_x = unit->m_Position.get_x();
-        BTLUNIT* target = g_BattleWork->getUnit(BattleTransID(as::Context::current(), t_unit));
-        UNITPARTS* tp = GetPartsOrLast(target, t_parts);
+        u32 target_index = BattleTransID(context, t_unit);
+        BTLUNIT* target = g_BattleWork->m_Units[target_index];
+        UNITPARTS* tp = target->getParts(t_parts);
         x = unit->m_HomePosition.get_x();
         y = unit->m_HomePosition.get_y();
         z = unit->m_HomePosition.get_z();
-        f32 dir = static_cast<f32>(g_BattleWork->m_Alliances[target->m_Belong].m_FaceDirection);
+        s32 dir = g_BattleWork->m_Alliances[target->m_Belong].m_FaceDirection;
         if (!(tp->m_Attribute & PARTSATTR_Independence)) {
             BTLUNIT* owner = tp->m_Unit;
-            x = owner->m_Position.get_x() + static_cast<f32>(owner->m_FaceDirection) * tp->m_OffsetPos.get_x();
-            z = owner->m_Position.get_z() + tp->m_OffsetPos.get_z();
+            f32 pos_x = owner->m_Position.get_x() + tp->m_OffsetPos.get_x() * static_cast<f32>(owner->m_FaceDirection);
+            f32 pos_z = (owner->m_Position + tp->m_OffsetPos).get_z();
+            x = pos_x;
+            z = pos_z;
         } else {
             x = tp->m_Position.get_x();
             z = tp->m_Position.get_z();
         }
-        x += tp->m_HitBaseOffset.get_x() * target->m_StatusMg * dir;
-        z += tp->m_HitBaseOffset.get_z() * target->m_StatusMg;
-        x += tp->m_HitOffset.get_x() * target->m_StatusMg * dir;
-        z += tp->m_HitOffset.get_z() * target->m_StatusMg;
+        x += tp->m_HitBaseOffset.get_x() * target->m_StatusMg * static_cast<f32>(dir);
+        z += target->m_StatusMg * tp->m_HitBaseOffset.get_z();
+        x += tp->m_HitOffset.get_x() * target->m_StatusMg * static_cast<f32>(dir);
+        z += target->m_StatusMg * tp->m_HitOffset.get_z();
 
         WeaponTargetWork work;
         memset(&work, 0, sizeof(work));
@@ -4469,49 +4514,58 @@ static void GetTakeoffPosition(s32 id, s32 t_unit, s32 t_parts, f32& x, f32& y, 
         } else if (belong == BTL_BELONG_PLAYER) {
             belong = BTL_BELONG_MONSTER;
         }
-        work.m_Weapon = nullptr;
-        work.m_TargetBelong = belong;
+        s32 face = g_BattleWork->m_Alliances[belong].m_FaceDirection;
         work.m_TargetFlags = TAKEOFF_TARGET_FLAGS;
+        work.m_Weapon = nullptr;
+        work.m_AttackUnitId = index;
+        work.m_TargetBelong = belong;
         work.m_AttackFlags = TAKEOFF_ATTACK_FLAGS;
-        work.m_Dir = static_cast<s8>(g_BattleWork->m_Alliances[belong].m_FaceDirection);
-        bool confused = unit->m_Token & UNITTOKEN_CONFUSE_ACT;
-        if (confused) {
+        work.m_Dir = static_cast<s8>(-face);
+        u32 token = g_BattleWork->m_Units[static_cast<u32>(index)]->m_Token;
+        if (token & UNITTOKEN_CONFUSE_ACT) {
             work.m_TargetFlags = TAKEOFF_TARGET_FLAGS_CONFUSED;
         }
-        work.m_AttackUnitId = index;
         SamplingEnemy(&work);
         s32 near_unit;
         s32 near_parts;
         ChoiceSamplingEnemy(&work, CHOICE_NEAREST, &near_unit, &near_parts);
-        s32 face = g_BattleWork->m_Alliances[belong].m_FaceDirection;
-        f32 jump = static_cast<f32>(tp->m_Data->m_JumpOffset);
-        f32 result;
-        if (work.m_TargetCount < 1) {
-            result = x + (jump + 60.0f) * static_cast<f32>(face);
-        } else {
-            BTLUNIT* nearest = g_BattleWork->getUnit(BattleTransID(as::Context::current(), near_unit));
-            UNITPARTS* np = GetPartsOrLast(nearest, near_parts);
+        if (work.m_TargetCount > 0) {
+            near_unit = BattleTransID(context, near_unit);
+            BTLUNIT* nearest = g_BattleWork->m_Units[static_cast<u32>(near_unit)];
+            UNITPARTS* np = nearest->getParts(near_parts);
             f32 near_x = GetHitX(nearest, np);
-            if (std::fabs(from_x - near_x) < std::fabs(from_x - x)) {
+            if (std::fabs(from_x - x) > std::fabs(from_x - near_x)) {
                 x = near_x;
             }
             if (tp == np) {
-                f32 step = (jump + 60.0f) * static_cast<f32>(face);
-                result = confused ? x - step : x + step;
+                f32 jump = static_cast<f32>(tp->m_Data->m_JumpOffset) + 60.0f;
+                s32 face = g_BattleWork->m_Alliances[belong].m_FaceDirection;
+                if (token & UNITTOKEN_CONFUSE_ACT) {
+                    x -= jump * static_cast<f32>(face);
+                } else {
+                    x += jump * static_cast<f32>(face);
+                }
             } else {
+                s32 face = g_BattleWork->m_Alliances[belong].m_FaceDirection;
                 f32 a;
                 f32 b;
-                if (!confused) {
+                if (!(token & UNITTOKEN_CONFUSE_ACT)) {
                     a = static_cast<f32>(face * 30);
-                    b = (jump + 30.0f) * static_cast<f32>(face);
+                    b = (static_cast<f32>(tp->m_Data->m_JumpOffset) + 30.0f) * static_cast<f32>(face);
                 } else {
                     a = static_cast<f32>(face * -30);
-                    b = static_cast<f32>(face) * -(jump + 30.0f);
+                    b = -((static_cast<f32>(tp->m_Data->m_JumpOffset) + 30.0f) * static_cast<f32>(face));
                 }
-                result = std::fabs(from_x - (x + a)) <= std::fabs(from_x - (x + b)) ? x + a : x + b;
+                if (std::fabs(from_x - (x + a)) > std::fabs(from_x - (x + b))) {
+                    x = x + b;
+                } else {
+                    x = x + a;
+                }
             }
+        } else {
+            x += (static_cast<f32>(tp->m_Data->m_JumpOffset) + 60.0f) *
+                        static_cast<f32>(g_BattleWork->m_Alliances[belong].m_FaceDirection);
         }
-        x = result;
     }
     as::Context::current()->done();
 }

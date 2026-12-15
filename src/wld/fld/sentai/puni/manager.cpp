@@ -122,6 +122,11 @@ mri::Puni* Manager::takeNearest(mri::Puni* puni) {
                 end = start + (leader->m_Pos - puni->m_Pos + math::Vec3(0.0f, 0.1f, 0.0f));
                 CollisionSegment segment;
                 segment.m_Start = start;
+                // FAKE: the dead first store gives m_End an old value with lane 3 cleared through the
+                // integer view; the assignment after it inserts into that value, so both clears stay
+                // (main's doubled `mov v1.s[3], wzr`) and `end` keeps two users, which keeps lane 3 of
+                // the shared (0, 0.1, 0) constant and main's one spilled `ldr q` (docs/FAKES.md).
+                segment.m_End = math::Vec3(nn::util::neon::VectorZeroW(end._v));
                 segment.m_End = end;
                 CollisionResult result;
                 if (!g_CollisionScene->checkSegment(&result, segment, nullptr, COLLISION_MASK_FLOOR)) {
@@ -410,15 +415,27 @@ void Manager::move(mri::Puni* puni, s32 mode) {
 // moved point is on the outer side of one of its edges (0x7100a2f8f0; provisional name).
 // 0x7100a2f8f0
 bool Manager::isOutsideQuad(const math::Vec3& pos, const math::Vec3& delta, const math::Vec3* quad) {
+    FAKE_KEEP_VECTOR(quad[1]._v);
+    math::Vec3 nextPos = pos + delta;
     f32 x = pos.get_x();
     f32 z = pos.get_z();
-    f32 nx = x + delta.get_x();
-    f32 nz = z + delta.get_z();
-    for (s32 i = 0; i < 4; i++) {
+    f32 nx = nextPos.get_x();
+    {
+        const math::Vec3& a = quad[0];
+        const math::Vec3& b = quad[1];
+        f32 before = (z - a.get_z()) * (b.get_x() - a.get_x()) - (b.get_z() - a.get_z()) * (x - a.get_x());
+        f32 nz = nextPos.get_z();
+        f32 after = (nz - a.get_z()) * (b.get_x() - a.get_x()) - (b.get_z() - a.get_z()) * (nx - a.get_x());
+        if (before >= 0.0f && after < 0.0f) {
+            return false;
+        }
+    }
+    f32 nz = nextPos.get_z();
+    for (s32 i = 1; i < 4; i++) {
         const math::Vec3& a = quad[i];
         const math::Vec3& b = quad[(i + 1) % 4];
-        f32 before = (z - a.get_z()) * (b.get_x() - a.get_x()) - (b.get_z() - a.get_z()) * (x - a.get_x());
-        f32 after = (nz - a.get_z()) * (b.get_x() - a.get_x()) - (b.get_z() - a.get_z()) * (nx - a.get_x());
+        f32 before = (z - a.get_z()) * (b.get_x() - a.get_x()) - (x - a.get_x()) * (b.get_z() - a.get_z());
+        f32 after = (nz - a.get_z()) * (b.get_x() - a.get_x()) - (nx - a.get_x()) * (b.get_z() - a.get_z());
         if (before >= 0.0f && after < 0.0f) {
             return false;
         }
@@ -435,70 +452,90 @@ math::Vec3 Manager::RotateEuler(const math::Vec3& v, const math::Vec3& rot) {
     return math::Vec3(nn::util::neon::VectorRotate(v._v, quat._v));
 }
 
-// Drops `puni` from `pos` by its velocity onto what is below (0x7100a2fc2c): up to four steps of
+// The floor check below `start` used by fall (inlined there; segment end lane 3 cleared twice).
+static inline bool CheckFall(const math::Vec3& start, const math::Vec3& end, CollisionResult& result) {
+    CollisionSegment segment;
+    segment.m_Start = start;
+    segment.m_End = math::Vec3(nn::util::neon::VectorZeroW(end._v));
+    return g_CollisionScene->checkSegment(&result, segment, nullptr, COLLISION_MASK_FLOOR);
+}
+
+// Drops `puni` from `pos` by its velocity onto what is below (0x7100a3061c): up to four steps of
 // 0.6 to the side search both sides for a floor; Puni::m_HitKind gets what each side landed on.
-// 0x7100a2fc2c
+// 0x7100a3061c
 void Manager::fall(mri::Puni* puni, math::Vec3& pos, math::Vec3 dir, f32 distance) {
     puni->m_HitKind[0] = mri::PUNI_HIT_NONE;
     puni->m_HitKind[1] = mri::PUNI_HIT_NONE;
     if (!(puni->m_Flags & 0x1000)) {
         return;
     }
-    math::Vec3& start = pos;
     CollisionResult result;
     for (u32 n = 5; n > 1; n--) {
         f32 step;
-        CollisionSegment left(start, start + puni->m_Velocity + math::Vec3(-0.6f, 0.0f, 0.0f));
-        puni->m_HitKind[0] = g_CollisionScene->checkSegment(&result, left, nullptr, COLLISION_MASK_FLOOR)
-                                 ? GetHitKind(result)
-                                 : mri::PUNI_HIT_NONE;
-        CollisionSegment right(start, start + puni->m_Velocity + math::Vec3(0.6f, 0.0f, 0.0f));
-        if (g_CollisionScene->checkSegment(&result, right, nullptr, COLLISION_MASK_FLOOR)) {
-            puni->m_HitKind[1] = GetHitKind(result);
+        math::Vec3 from(pos.get_x(), pos.get_y(), pos.get_z());
+        puni->m_HitKind[0] = checkHit(from, puni->m_Velocity + math::Vec3(-0.6f, 0.0f, 0.0f), &result);
+        math::Vec3 from2(pos.get_x(), pos.get_y(), pos.get_z());
+        puni->m_HitKind[1] = checkHit(from2, puni->m_Velocity + math::Vec3(0.6f, 0.0f, 0.0f), &result);
+        bool right = puni->m_HitKind[1] != mri::PUNI_HIT_NONE;
+        s32 landed;
+        if (right) {
+            landed = puni->m_HitKind[1];
             if (puni->m_HitKind[0] != mri::PUNI_HIT_NONE) {
                 break;
             }
-            if (puni->m_HitKind[1] == mri::PUNI_HIT_UPDRAFT) {
-                if (!mri::g_PuniFallCheckA || puni->m_Pos.get_y() < -10.0f) {
-                    break;
-                }
-            }
-            CollisionSegment down(start, start + puni->m_Velocity);
-            if (g_CollisionScene->checkSegment(&result, down, nullptr, COLLISION_MASK_FLOOR)) {
-                puni->m_HitKind[0] = GetHitKind(result);
-                break;
-            }
-            step = -0.6f;
         } else {
-            puni->m_HitKind[1] = mri::PUNI_HIT_NONE;
-            if (puni->m_HitKind[0] == mri::PUNI_HIT_NONE) {
+            landed = puni->m_HitKind[0];
+            if (landed == mri::PUNI_HIT_NONE) {
                 break;
             }
-            if (puni->m_HitKind[0] == mri::PUNI_HIT_UPDRAFT) {
-                if (!mri::g_PuniFallCheckA || puni->m_Pos.get_y() < -10.0f) {
+        }
+        if (landed == mri::PUNI_HIT_UPDRAFT) {
+            if (!mri::g_PuniFallCheckA || !(puni->m_Pos.get_y() >= -10.0f)) {
+                break;
+            }
+            if (right) {
+                if (CheckFall(pos, pos + puni->m_Velocity, result)) {
+                    puni->m_HitKind[0] = GetHitKind(result);
                     break;
                 }
-            }
-            if (!mri::g_PuniFallCheckA) {
-                CollisionSegment down(start, start + puni->m_Velocity);
-                if (g_CollisionScene->checkSegment(&result, down, nullptr, COLLISION_MASK_FLOOR)) {
+                puni->m_HitKind[0] = mri::PUNI_HIT_NONE;
+                step = -0.6f;
+            } else {
+                if (CheckFall(pos, pos + puni->m_Velocity, result)) {
                     puni->m_HitKind[1] = GetHitKind(result);
                     break;
                 }
+                puni->m_HitKind[1] = mri::PUNI_HIT_NONE;
+                step = 0.6f;
             }
-            step = 0.6f;
+        } else if (!right) {
+            if (mri::g_PuniFallCheckA) {
+                step = 0.6f;
+            } else {
+                if (CheckFall(pos, pos + puni->m_Velocity, result)) {
+                    puni->m_HitKind[1] = GetHitKind(result);
+                    break;
+                }
+                puni->m_HitKind[1] = mri::PUNI_HIT_NONE;
+                step = 0.6f;
+            }
+        } else {
+            if (CheckFall(pos, pos + puni->m_Velocity, result)) {
+                puni->m_HitKind[0] = GetHitKind(result);
+                break;
+            }
+            puni->m_HitKind[0] = mri::PUNI_HIT_NONE;
+            step = -0.6f;
         }
-        start.set_x(start.get_x() + step);
+        pos.set_x(pos.get_x() + step);
         puni->m_Pos.set_x(puni->m_Pos.get_x() + step);
     }
-    math::Vec3 next = puni->m_Pos + puni->m_Velocity;
+    puni->m_Pos = puni->m_Pos + puni->m_Velocity;
     if (puni->m_HitKind[0] != mri::PUNI_HIT_NONE || puni->m_HitKind[1] != mri::PUNI_HIT_NONE) {
-        next.set_y(result.m_Hit.m_Pos.get_y());
+        puni->m_Pos.set_y(result.m_Hit.m_Pos.get_y());
     }
-    puni->m_Pos = next;
-    if (mri::g_PuniFallCheckB && next.get_y() < -1.8f) {
-        // FIXME: main puts y back to the constant at 0x7100c36200.
-        puni->m_Pos.set_y(-1.8f);
+    if (mri::g_PuniFallCheckB && puni->m_Pos.get_z() < -1.8) {
+        puni->m_Pos.set_z(-1.8f);
     }
 }
 

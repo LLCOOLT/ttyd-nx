@@ -548,13 +548,19 @@ public:
     UILayer* m_Layout;  // 0x1f0: Command_Layout
     // The finger cursor (Cursor_Finger1).
     UILayer* m_Cursor;  // 0x1f8
-    UICommandListButton m_Buttons[COMMAND_LIST_BUTTON_MAX];  // 0x200
+    union {
+        UICommandListButton m_Buttons[COMMAND_LIST_BUTTON_MAX];  // 0x200
+    };
     // The scroll arrows (Scroll_Arrow).
     UILayer* m_ScrollArrow;  // 0x66a0
     // The entry chosen, which the target selection's button shows (UIEnemyName::draw): its
     // name, its icon, the kind of its cost (1: FP, 2: SP) and the cost.
-    std::string m_SelectName;  // 0x66a8
-    std::string m_SelectIcon;  // 0x66c0
+    union {
+        std::string m_SelectName;  // 0x66a8
+    };
+    union {
+        std::string m_SelectIcon;  // 0x66c0
+    };
     s32 m_SelectCostType;      // 0x66d8
     s32 m_SelectCost;          // 0x66dc
     // COMMAND_LIST_STATE_*

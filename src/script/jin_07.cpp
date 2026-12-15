@@ -175,12 +175,13 @@ void jin_07::updateTeresa() {
         } else if (teresa->m_State == TERESA_STATE_FLY) {
             npc->texId = static_cast<u32>(pouch::g_PouchData->vCount + i * i) % 3 + 1;
             f32 t = teresa->m_Step;
-            f32 h00 = (1.0f - t) * ((1.0f - t) * (2.0f * t + 1.0f));
-            f32 h10 = (1.0f - t) * ((1.0f - t) * t);
+            f32 twoTPlusOne = 2.0f * t + 1.0f;
+            f32 oneMinusT = 1.0f - t;
+            f32 h00 = oneMinusT * (oneMinusT * twoTPlusOne);
+            f32 h10 = oneMinusT * (oneMinusT * t);
             f32 h11 = t * t * (t - 1.0f);
             f32 h01 = t * t * (3.0f - 2.0f * t);
-            f32 rise = std::fmax(teresa->m_Goal.get_y() * 3.4f, 20.0f);
-            math::Vec3 m0(teresa->m_TangentX, rise, 0.0f);
+            math::Vec3 m0(teresa->m_TangentX, std::fmax(teresa->m_Goal.get_y() * 3.4f, 20.0f), 0.0f);
             math::Vec3 m1(1.0f, 0.0f, 0.0f);
             math::Vec3 start = teresa->m_Start;
             math::Vec3 goal = teresa->m_Goal;

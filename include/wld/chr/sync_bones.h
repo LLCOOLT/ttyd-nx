@@ -35,7 +35,7 @@ public:
         u8 pad_4c[0x19c - 0x4c];
         u32 m_Flags;  // 0x19c: bit 1 hides the body; zero while it follows its bone
         u8 pad_1a0[0x1a8 - 0x1a0];
-        u64 m_Velocity;  // 0x1a8: cleared when the body is moved by hand
+        const math::Mtx43* m_Work;  // 0x1a8: CMeshWiiU::m_Work, cleared when the body is moved by hand
     };
 
     // The flags of the character SyncBones reads (Chr + 0x97c).
@@ -53,6 +53,14 @@ public:
         bool setMatrix(const math::Mtx43* mtx, bool force);
         // Moves the body to the bone (0x71003d7d48).
         void calc();
+        // The first bone of the chain.
+        Bone* getRoot() {
+            Bone* root = this;
+            while (root->m_Parent != nullptr) {
+                root = root->m_Parent;
+            }
+            return root;
+        }
 
         gfx::lct::Locator* m_Locator;  // 0x00: the bone's locator, or null
         Body* m_Body;                  // 0x08

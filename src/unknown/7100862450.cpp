@@ -10,6 +10,7 @@
 #include "eft/manager.h"
 #include "gfx/camera.h"
 #include "nn/util/util_MathEst.h"
+#include "nn/util/util_VectorZeroW.h"
 #include "pouch/pouch.h"
 #include "pouch/switch.h"
 #include "snd/snd.h"
@@ -106,17 +107,28 @@ void puniModeFall(Puni* puni) {
 
 // Keeps `puni` 1.5 units off the walls on either side.
 static inline void KeepOffWalls(Puni* puni) {
-    math::Vec3 start(puni->m_Pos.get_x(), puni->m_Pos.get_y() + 0.1f, puni->m_Pos.get_z());
-    CollisionSegment left(start, start + math::Vec3(-1.5f, 0.0f, 0.0f));
-    CollisionResult result;
-    if (g_CollisionScene->checkSegment(&result, left, nullptr, COLLISION_MASK_FLOOR)) {
-        puni->m_Pos.set_x(result.m_Hit.m_Pos.get_x() + 1.5f);
+    const math::Vec3 up(0.0f, 0.1f, 0.0f);
+    {
+        math::Vec3 start = puni->m_Pos + up;
+        math::Vec3 end = start + math::Vec3(-1.5f, 0.0f, 0.0f);
+        CollisionSegment segment;
+        segment.m_Start = start;
+        segment.m_End = math::Vec3(nn::util::neon::VectorZeroW(end._v));
+        CollisionResult result;
+        if (g_CollisionScene->checkSegment(&result, segment, nullptr, COLLISION_MASK_FLOOR)) {
+            puni->m_Pos.set_x(result.m_Hit.m_Pos.get_x() + 1.5f);
+        }
     }
-    start = math::Vec3(puni->m_Pos.get_x(), puni->m_Pos.get_y() + 0.1f, puni->m_Pos.get_z());
-    CollisionSegment right(start, start + math::Vec3(1.5f, 0.0f, 0.0f));
-    CollisionResult result2;
-    if (g_CollisionScene->checkSegment(&result2, right, nullptr, COLLISION_MASK_FLOOR)) {
-        puni->m_Pos.set_x(result2.m_Hit.m_Pos.get_x() - 1.5f);
+    {
+        math::Vec3 start = puni->m_Pos + up;
+        math::Vec3 end = start + math::Vec3(1.5f, 0.0f, 0.0f);
+        CollisionSegment segment;
+        segment.m_Start = start;
+        segment.m_End = math::Vec3(nn::util::neon::VectorZeroW(end._v));
+        CollisionResult result;
+        if (g_CollisionScene->checkSegment(&result, segment, nullptr, COLLISION_MASK_FLOOR)) {
+            puni->m_Pos.set_x(result.m_Hit.m_Pos.get_x() - 1.5f);
+        }
     }
 }
 
@@ -137,21 +149,25 @@ void puniModePreupdraft(Puni* puni) {
             }
         }
         std::uniform_int_distribution<s32> wait(0, 0x7fff);
-        s32 r = wait(math::g_RandomEngine);
+        puni->m_ModeWait = static_cast<f32>(wait(math::g_RandomEngine) % 201 + 30);
         puni->m_Anim = 14;  // FIXME: the bubble motion has no POSE_*_NUM name
         puni->m_SubMode = 1;
-        puni->m_ModeWait = static_cast<f32>(r % 201 + 30);
     }
     f32 step = std::min(pouch::g_PouchData->fieldTimeStep, 2.0f);
-    math::Vec3 pos = puni->m_Pos;
+    math::Vec3 pos;
+    pos = puni->m_Pos;
     pos.set_x(pos.get_x() + step * puni->m_Sway);
     const gfx::cam::View* view = ::g_Wld->m_GfxObj->getCamera3d()->m_View;
     math::Vec3 dir = math::Vec3(view->m_Eye) - pos;
     dir.Normalize();
     math::Vec3 moved = pos + dir * 0.5f * step;
-    puni->m_Chr->m_Position = math::Vec3(moved.get_x(), moved.get_y() - 0.5f, moved.get_z());
+    // The bubble and its sound sit half a unit below.
+    f32 y = moved.get_y() - 0.5f;
+    math::Vec3 chrPos = moved;
+    chrPos.set_y(y);
+    puni->m_Chr->m_Position = chrPos;
     if (puni->m_BalloonSe.isValid()) {
-        puni->m_BalloonSe.Get<snd::Voice>()->SetPos(moved.get_x(), moved.get_y(), moved.get_z());
+        puni->m_BalloonSe.Get<snd::Voice>()->SetPos(moved.get_x(), y, moved.get_z());
     }
     KeepOffWalls(puni);
     puni->m_ModeWait -= step;
@@ -166,75 +182,105 @@ void puniModePreupdraft(Puni* puni) {
 void puniModeUpdraft(Puni* puni) {
     wld::fld::player::Player* mario = wld::fld::g_Manager->m_PlayerManager->find("mario");
     s32 sub = puni->m_SubMode;
-    math::Vec3 rise(0.0f, sub == 0 ? PUNI_UPDRAFT_YSPEED : PUNI_UPDRAFT_YSPEED2, 0.0f);
-    puni->m_Velocity = rise;
     // Each character sways on its own phase of the frame count.
-    s32 phase = (puni->m_Random * 360 / 101 + static_cast<s32>(g_PuniRetraceCount)) % 360;
+    s32 random = puni->m_Random;
+    if (sub == 0) {
+        puni->m_Velocity = math::Vec3(0.0f, PUNI_UPDRAFT_YSPEED, 0.0f);
+    } else {
+        puni->m_Velocity = math::Vec3(0.0f, PUNI_UPDRAFT_YSPEED2, 0.0f);
+    }
+    u32 count = static_cast<u32>(g_PuniRetraceCount);
+    u32 phase = (random * 360 / 101 + count) % 360;
     puni->m_Sway = nn::util::SinEst(nn::util::DegreeToRadian(static_cast<f32>(phase))) * PUNI_YURE_SCALE;
     f32 step = std::min(pouch::g_PouchData->fieldTimeStep, 2.0f);
 
     // A wind blows the bubble sideways: the push grows to m_JumpB, then dies down.
-    if (sub == 2) {
+    switch (sub) {
+    case 0: {
+        if (puni->m_Wind > 10.0f) {
+            puni->m_Floor = g_PuniSystem->m_KururinFloor;
+            math::Vec3 away;
+            math::Vec3 marioPos = mario->m_Position;
+            away = puni->m_Pos - marioPos;
+            if (math::Vec3Static::Distance(math::Vec3Static::Zero(), away) != 0.0f) {
+                away = math::Vec3Static::Normalize(away);
+            }
+            // Only the sideways part of the push is kept. Main zeroes y in away's own register and
+            // joins its low half with zeros (ext pair), then the operator= clears w; XY(x, 0.0f) folds
+            // y at compile time and builds from a zero vector instead. This form is closer (same size)
+            // but still schedules the lanes differently (see notes).
+            math::Vec3 dir = math::Vec3Static::XY(away.get_x(), away.get_y());
+            dir.set_y(0.0f);
+            puni->m_MoveStart = dir;
+            puni->m_JumpB = puni->m_Wind / 100.0f * 0.1f + PUNI_UPDRAFT_XSPEED;
+            puni->m_ModeTimer = 0.0f;
+            puni->m_ModeTimer2 = 0.0f;
+            if (!(puni->m_Flags & PUNI_FLAG_ChibiToge)) {
+                puni->m_WindSe = snd::se::PlayPos("", "SE_EVT_mri_Bubble_Voice2", puni->m_Pos.get_x(),
+                                                  puni->m_Pos.get_y(), puni->m_Pos.get_z(), snd::Fade(0.0f),
+                                                  0.0f, 1.0f);
+            }
+            puni->m_SubMode = 1;
+        }
+        break;
+    }
+    case 1: {
         f32 push = puni->m_ModeTimer;
+        f32 accel = puni->m_ModeTimer2;
+        math::Vec3 wind;
+        wind = puni->m_MoveStart * push;
+        puni->m_Velocity = puni->m_Velocity + wind;
+        puni->m_ModeTimer2 = step * PUNI_WIND_INC_XZSPEED + accel;
+        puni->m_ModeTimer = push + step * accel;
+        if (puni->m_ModeTimer >= puni->m_JumpB) {
+            puni->m_ModeTimer = puni->m_JumpB;
+        }
+        break;
+    }
+    case 2: {
+        f32 push = puni->m_ModeTimer;
+        math::Vec3 wind;
+        wind = puni->m_MoveStart * push;
+        puni->m_Velocity = puni->m_Velocity + wind;
         puni->m_ModeTimer = push - step * puni->m_ModeTimer2;
-        puni->m_Velocity = rise + puni->m_MoveStart * push;
         puni->m_ModeTimer2 = step * PUNI_WIND_DEC_XZSPEED + puni->m_ModeTimer2;
         if (puni->m_ModeTimer < 0.0f) {
             puni->m_SubMode = 0;
         }
-    } else if (sub == 1) {
-        f32 push = puni->m_ModeTimer;
-        f32 next = push + step * puni->m_ModeTimer2;
-        puni->m_Velocity = rise + puni->m_MoveStart * push;
-        puni->m_ModeTimer2 = step * PUNI_WIND_INC_XZSPEED + puni->m_ModeTimer2;
-        puni->m_ModeTimer = next;
-        if (puni->m_JumpB <= next) {
-            puni->m_ModeTimer = puni->m_JumpB;
-            puni->m_SubMode = 2;
-        }
-    } else if (sub == 0 && puni->m_Wind > 10.0f) {
-        puni->m_Floor = g_PuniSystem->m_KururinFloor;
-        math::Vec3 away = puni->m_Pos - mario->m_Position;
-        if ((math::Vec3::Zero() - away).Length() != 0.0f) {
-            away.Normalize();
-        } else {
-            away = math::Vec3(0.0f, 0.0f, 0.0f);
-        }
-        puni->m_MoveStart = math::Vec3(away.get_x(), 0.0f, away.get_z());
-        puni->m_ModeTimer = 0.0f;
-        puni->m_ModeTimer2 = 0.0f;
-        puni->m_JumpB = puni->m_Wind / 100.0f * 0.1f + PUNI_UPDRAFT_XSPEED;
-        if (!(puni->m_Flags & PUNI_FLAG_ChibiToge)) {
-            puni->m_WindSe = snd::se::PlayPos("", "SE_EVT_mri_Bubble_Voice2", puni->m_Pos.get_x(),
-                                              puni->m_Pos.get_y(), puni->m_Pos.get_z(), snd::Fade(0.0f),
-                                              0.0f, 1.0f);
-        }
-        puni->m_SubMode = 1;
+        break;
+    }
     }
 
+    // Velocity is loaded first and kept raw (one operator= at the floor); pos is spilled below it.
+    // Main still re-applies the operator= to pos at the floor in its long copy/w/z form, which this
+    // source does not reproduce yet (see notes).
+    math::Vec3 pos = math::Vec3Static::Zero();
     math::Vec3 velocity = puni->m_Velocity;
-    math::Vec3 pos = puni->m_Pos;
+    pos = puni->m_Pos;
     wld::fld::g_Manager->m_PuniManager->move(puni, 0);
-    math::Vec3 bubblePos = puni->m_Pos;
+    math::Vec3 bubblePos;
+    bubblePos = puni->m_Pos;
     bubblePos.set_x(bubblePos.get_x() + step * puni->m_Sway);
     const gfx::cam::View* view = ::g_Wld->m_GfxObj->getCamera3d()->m_View;
     math::Vec3 dir = math::Vec3(view->m_Eye) - bubblePos;
     dir.Normalize();
-    math::Vec3 moved = bubblePos + dir * step;
-    puni->m_Chr->m_Position = math::Vec3(moved.get_x(), moved.get_y() - 1.0f, moved.get_z());
+    math::Vec3 moved = bubblePos + dir * 0.5f * step;
+    math::Vec3 chrPos = moved;
+    chrPos.set_y(moved.get_y() - 1.0f);
+    puni->m_Chr->m_Position = chrPos;
     if (puni->m_BalloonSe.isValid()) {
-        puni->m_BalloonSe.Get<snd::Voice>()->SetPos(moved.get_x(), moved.get_y(), moved.get_z());
+        puni->m_BalloonSe.Get<snd::Voice>()->SetPos(chrPos.get_x(), chrPos.get_y(), chrPos.get_z());
     }
-    s32 hit0 = puni->m_HitKind[0];
-    s32 hit1 = puni->m_HitKind[1];
-    if (hit0 == PUNI_HIT_FLOOR || hit1 == PUNI_HIT_FLOOR) {
-        // Through floors it rises on regardless.
-        puni->m_Velocity = velocity;
-        puni->m_Pos = pos + velocity;
-    } else if (hit0 != PUNI_HIT_NONE || hit1 != PUNI_HIT_NONE) {
-        puni->m_SubMode = 0;
-        puni->m_Sway = 0.0f;
-        puni->m_Mode = PUNI_MODE_WONDER;
+    if (puni->m_HitKind[0] != PUNI_HIT_NONE || puni->m_HitKind[1] != PUNI_HIT_NONE) {
+        if (puni->m_HitKind[0] == PUNI_HIT_FLOOR || puni->m_HitKind[1] == PUNI_HIT_FLOOR) {
+            // Through floors it rises on regardless.
+            puni->m_Velocity = velocity;
+            puni->m_Pos = velocity + pos;
+        } else {
+            puni->m_SubMode = 0;
+            puni->m_Sway = 0.0f;
+            puni->m_Mode = PUNI_MODE_WONDER;
+        }
     }
     // At the top of the tree it is out.
     if (puni->m_Pos.get_y() >= s_Position3.get_y() + 0.0f) {

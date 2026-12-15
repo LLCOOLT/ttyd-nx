@@ -508,7 +508,8 @@ void HammerHitCheck::checkScene(const CollisionSegment& segment,
                                 const std::unique_ptr<FaceHitList, FaceHitListDeleter>& faces, const SweepCursor& cursor,
                                 bool wide) {
     u64 mask = wide ? 0x20000 : 0;
-    CollisionResult result{};
+    CollisionResult result;
+    result = CollisionResult();
     {
         std::shared_ptr<collision::hit::CheckCTree> tree = GetMapTree();
         // The address of `faces` is the filter (its FaceHitList, or null for the whole map).
@@ -531,8 +532,7 @@ void HammerHitCheck::checkScene(const CollisionSegment& segment,
     f32 base = static_cast<f32>(cursor.m_Frame);
     f32 range = to - from;
     f32 stepFrom = (from + base) * 0.5f;
-    f32 stepTo = (to + base) * 0.5f;
-    f32 frame = std::fmin(std::fmax(range * along * 0.5f + stepFrom, stepFrom), stepTo);
+    f32 frame = std::fmin(std::fmax(range * along * 0.5f + stepFrom, stepFrom), (to + base) * 0.5f);
     if (frame < m_HitFrame) {
         entryMeshHit(frame, result);
     }

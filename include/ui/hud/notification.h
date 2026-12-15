@@ -49,8 +49,9 @@ public:
     void setMessage(const char* label, const char* itemId);
 
     wld::chr::ChrHandle m_Chr;  // 0x60: the character the item is got from (msg::GetEvt)
-    u8 pad_80[0x90 - 0x80];
-    SceneNode* m_Node;  // 0x90: "NotificationItem"
+    // 0x80: copied from ConstantZero by the constructor; nothing seen reads it.
+    math::Vec3 m_Vec80 = nn::util::Vector3f::ConstantZero;
+    SceneNode* m_Node = nullptr;  // 0x90: "NotificationItem"
     u8 pad_98[0xa0 - 0x98];
     Layer m_Layer;  // 0xa0: "Info_GetItem"
     char16_t m_Text[0x400];  // 0x200: the expanded message

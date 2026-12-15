@@ -1198,7 +1198,7 @@ bool SceneObjOrthoClipZ::drawMain(CommandBuffer& buffer, int taskIndex) {
     }
     if ((m_CollectMask & 6) != 0) {
         {
-            SceneDrawEvent event = {0.0f, 0.0f, {}, 0, &buffer};
+            SceneDrawEvent event = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, {}, 0, &buffer};
             m_Renderer->sendEvent(12, &event);
         }
         ExtraMaterials* materials = m_Manager->m_Renderer->m_ExtraMaterials.get();
@@ -1661,10 +1661,12 @@ bool SceneObjOffscreen::findModelCaptureParams(CaptureParams* out) {
         if (component == nullptr) {
             continue;
         }
-        CaptureParamTable* table = m_CaptureParamTable.get();
-        const nn::g3d::ResModel* res = static_cast<const nn::g3d::ResModel*>(component->m_TargetModel->getResFile());
-        u32 sceneMode = FindCaptureMode(table->m_Entries[0], res->GetName());
-        s32 commonMode = FindCaptureMode(table->m_Entries[1], res->GetName());
+        // Main calls getResFile() (virtual) again for each name, after loading the table.
+        auto resName = [&]() {
+            return static_cast<const nn::g3d::ResModel*>(component->m_TargetModel->getResFile())->GetName();
+        };
+        u32 sceneMode = FindCaptureMode(m_CaptureParamTable->m_Entries[0], resName());
+        s32 commonMode = FindCaptureMode(m_CaptureParamTable->m_Entries[1], resName());
         s32 slot;
         if (commonMode == 0) {
             slot = 1;
@@ -1673,7 +1675,10 @@ bool SceneObjOffscreen::findModelCaptureParams(CaptureParams* out) {
         } else {
             continue;
         }
-        *out = table->m_Entries[slot][res->GetName()].m_Params;
+        CaptureParamTable* table = m_CaptureParamTable.get();
+        const std::string name = resName();
+        // The key is a named string: main copies it into the new node (the const& operator[]).
+        *out = table->m_Entries[slot][name].m_Params;
         return true;
     }
     return false;
@@ -2137,16 +2142,22 @@ void OwnedLight<T>::create(const char* name) {
 template struct OwnedLight<DirectionalLight>;
 template struct OwnedLight<AmbientLight>;
 
+// The renderer's constants (0x400 bytes; their layout is not traced): main clears both buffers
+// with a value-initialized copy, so the size is a constant and not reread after each Map.
+struct RendererConstants {
+    u8 m_Data[0x400];
+};
+
 // Makes the lights, the constants, the render parameter sets and the objects the renderer owns,
 // with the settings a boot starts from.
 // 0x7100347250
 void Renderer::initialize() {
     // The renderer's constants, which the shaders read at slot 1.
     UniformBuffer& constants = *reinterpret_cast<UniformBuffer*>(&m_ConstantsCurrent);
-    constants.initialize(m_Manager->m_BufferMemory, 0x400);
-    constants.zero();
+    constants.initialize(m_Manager->m_BufferMemory, sizeof(RendererConstants));
+    constants.clear<RendererConstants>();
 
-    m_ExtraMaterials.reset(new ExtraMaterials(*m_Manager, *this));
+    m_ExtraMaterials = std::make_unique<ExtraMaterials>(*m_Manager, *this);
 
     // The directional lights: the sun, the one the baked sun is described by, the event shadow's
     // (grey, shining from 225 degrees at 45) and the effects'.
@@ -2156,7 +2167,7 @@ void Renderer::initialize() {
     m_BakeSunLight.create("Bake Sun Info");
     m_EventShadowLight.create("Event Shadow Light");
     if (m_EventShadowLight.m_Handle.isValid()) {
-        m_EventShadowLight.m_Handle.m_Light->m_Color._v = nn::util::neon::VectorSet(0.5f, 0.5f, 0.5f, 0.5f);
+        m_EventShadowLight.m_Handle.m_Light->m_Color._v = nn::util::neon::VectorSet(0.5f, 0.5f, 0.5f, 0.0f);
     }
     if (m_EventShadowLight.m_Handle.isValid()) {
         m_EventShadowLight.m_Handle.m_Light->m_Azimuth = 225.0f;
@@ -2174,8 +2185,11 @@ void Renderer::initialize() {
 
     m_ManualSunEnable = true;
     m_DynamicShadowEnable = true;
+    m_StartupFlags[0] = false;
+    m_StartupFlags[1] = false;
     m_StartupFlags[2] = false;
     m_EnablesDepthShadow = true;
+    m_Flag24f = false;
     m_EventShadowLightEnable = false;
     m_StartupSwitches[0] = true;
     m_StartupSwitches[1] = true;
@@ -2195,7 +2209,8 @@ void Renderer::initialize() {
     m_SavedParams.resize(12);
     m_CurrentParams.reset(new RenderParamsEntry);
     m_SavedCurrentParams.reset(new RenderParamsEntry);
-    for (size_t i = 0; i < m_Params.size(); i++) {
+    // Main compares the size against the index (cmp size, i; b.hi), so the test is written that way.
+    for (size_t i = 0; m_Params.size() > i; i++) {
         m_Params[i].m_IsLoaded = false;
         sprintf(m_Params[i].m_Category, "C%d", static_cast<int>(i + 1));
     }
@@ -2204,17 +2219,18 @@ void Renderer::initialize() {
     m_SubParamsTo = m_CurrentParams.get();
     m_SubParamsFrom = m_CurrentParams.get();
 
-    m_EffectParams.reset(new EffectParamsSet);
+    m_EffectParams = std::make_unique<EffectParamsSet>();
 
     // The render object every event reaches first.
-    m_EventTarget.reset(new Env2dObj(*m_Manager));
+    m_EventTarget = std::make_unique<Env2dObj>(*m_Manager);
 
     reinterpret_cast<util::TextureSet*>(&m_DummyTarget)
-        ->initialize(8, 8, static_cast<nn::gfx::ImageFormat>(0x201), nullptr);
-    nn::gfx::SamplerInfo info;
-    info.SetDefault();
-    m_DummySampler.Initialize(&m_Manager->m_Device, info);
-    m_DummySamplerSlot = m_Manager->registerSampler(&m_DummySampler);
+        ->initialize(8, 8, static_cast<nn::gfx::ImageFormat>(0x201), nullptr,
+                     std::function<void(nn::gfx::SamplerInfo&)>());
+    // The dummy sampler and its slot are laid out as a util::Sampler (registered with the global
+    // manager, without a setup).
+    reinterpret_cast<util::Sampler*>(&m_DummySampler)
+        ->initialize(std::function<void(nn::gfx::SamplerInfo&)>());
 }
 
 // The renderer's category switch for a setting's kind: "player", "npc", "item" and the others

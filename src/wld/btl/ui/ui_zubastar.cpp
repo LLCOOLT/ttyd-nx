@@ -177,10 +177,10 @@ const char* const s_GaugeSe[4] = {
     "SE_BTL_CMN_Sp_Zubato_Gauge_Lv4",
 };
 
-// Where the battle's origin is on the 1920x1080 screen, zero when it is behind the camera.
-inline math::Vec3 GetOriginScreenPos() {
+// Where the battle position `world` is on the 1920x1080 screen, from the centre; zero when it is
+// behind the camera. Called with the battle's origin.
+inline math::Vec3 GetScreenPos(const math::Vec3& world) {
     math::Vec3 screen(0.0f, 0.0f, 0.0f);
-    math::Vec3 world(0.0f, 0.0f, 0.0f);
     if (g_Wld->m_GfxObj->m_Scenes[1].m_Camera3d->calcScreenPos(&screen, world)) {
         return math::Vec3(screen.get_x() * 1920.0f * 0.5f, screen.get_y() * 1080.0f * 0.5f, 0.0f);
     }
@@ -189,61 +189,65 @@ inline math::Vec3 GetOriginScreenPos() {
 
 }  // namespace
 
+// The press glow, the gauge and its sound (inlined into draw; a helper so that the sound calls'
+// temporaries share stack slots, as in the original).
+void UIZubastar::drawGauge() {
+    ACWork* ac = g_BattleWork->m_AC;
+    if (m_PressTimer > 0.0f) {
+        m_Button->changeAnime("AC_Parts_Key_Glow", 10, 0, 0.0f);
+    } else {
+        m_Button->changeAnime("AC_Parts_Key_Glow_Off", 10, 0, 0.0f);
+    }
+    f32 rate = ac->m_ZubaStarGauge / 100.0f;
+    if (rate <= 0.0f || m_State != ZUBASTAR_STATE_SHOWN) {
+        if (m_Sound.isValid()) {
+            snd::se::Stop(m_Sound, snd::Fade(0.0f));
+        }
+    } else {
+        if (!m_Sound.isValid()) {
+            m_Sound = snd::se::Play("gauge", s_GaugeSe[ac->m_ZubaStarACCount], snd::Fade(0.0f), 0.0f, 1.0f);
+        }
+        if (m_Sound.isValid()) {
+            snd::se::SetPitch(m_Sound, rate, snd::Fade(0.0f));
+        }
+    }
+    if (rate >= 1.0f) {
+        m_Gauge->changeAnime("AC_Gauge_Meter_Max", 2, 0, 0.0f);
+        m_Gauge->setAnimeSpeed(1.0f, 2);
+        m_Gauge->deleteAnime(6);
+        m_Gauge->deleteAnime(7);
+        m_Gauge->deleteAnime(8);
+        m_Gauge->deleteAnime(9);
+    } else {
+        if (m_PressTimer > 0.0f) {
+            m_Gauge->changeAnime("AC_Gauge_Meter_Glow", 10, 0, 0.0f);
+        } else {
+            m_Gauge->changeAnime("AC_Gauge_Meter_Glow_Off", 10, 0, 0.0f);
+        }
+        m_Gauge->setAnimeFrame(rate * 100.0f, 6);
+        m_Gauge->setAnimeFrame(0.0f, 11);
+    }
+    m_LastRate = rate;
+}
+
 // 0x7100831f24
 void UIZubastar::draw() {
     if (static_cast<u32>(m_State - 1) < 2) {
-        ACWork* ac = g_BattleWork->m_AC;
-        if (m_PressTimer > 0.0f) {
-            m_Button->changeAnime("AC_Parts_Key_Glow", 10, 0, 0.0f);
-        } else {
-            m_Button->changeAnime("AC_Parts_Key_Glow_Off", 10, 0, 0.0f);
-        }
-        f32 rate = ac->m_ZubaStarGauge / 100.0f;
-        if (rate <= 0.0f || m_State != ZUBASTAR_STATE_SHOWN) {
-            if (m_Sound.isValid()) {
-                snd::se::Stop(m_Sound, snd::Fade(0.0f));
-            }
-        } else {
-            if (!m_Sound.isValid()) {
-                m_Sound = snd::se::Play("gauge", s_GaugeSe[ac->m_ZubaStarACCount], snd::Fade(0.0f), 0.0f, 1.0f);
-            }
-            if (m_Sound.isValid()) {
-                snd::se::SetPitch(m_Sound, rate, snd::Fade(0.0f));
-            }
-        }
-        if (rate >= 1.0f) {
-            m_Gauge->changeAnime("AC_Gauge_Meter_Max", 2, 0, 0.0f);
-            m_Gauge->setAnimeSpeed(1.0f, 2);
-            m_Gauge->deleteAnime(6);
-            m_Gauge->deleteAnime(7);
-            m_Gauge->deleteAnime(8);
-            m_Gauge->deleteAnime(9);
-        } else {
-            if (m_PressTimer > 0.0f) {
-                m_Gauge->changeAnime("AC_Gauge_Meter_Glow", 10, 0, 0.0f);
-            } else {
-                m_Gauge->changeAnime("AC_Gauge_Meter_Glow_Off", 10, 0, 0.0f);
-            }
-            m_Gauge->setAnimeFrame(rate * 100.0f, 6);
-            m_Gauge->setAnimeFrame(0.0f, 11);
-        }
-        m_LastRate = rate;
-        math::Vec3 origin = GetOriginScreenPos() - m_OriginScreenPos;
+        drawGauge();
+        math::Vec3 origin = GetScreenPos(math::Vec3(0.0f, 0.0f, 0.0f)) - m_OriginScreenPos;
         for (s32 i = 0; i < ZUBASTAR_LINE_MAX; i++) {
             UIZubastarLine& line = m_Lines[i];
             if (!line.m_Active) {
                 line.m_Layer->hide();
                 continue;
             }
-            f32 dx = line.m_ToX - line.m_FromX;
-            f32 dy = line.m_ToY - line.m_FromY;
-            f32 length = std::sqrt(dx * dx + dy * dy);
-            if (dx != 0.0f || dy != 0.0f) {
-                f32 norm = std::sqrt(dx * dx + dy * dy);
-                dx /= norm;
-                dy /= norm;
-            }
-            f32 angle = math::CalcDir(line.m_ToX - line.m_FromX, line.m_ToY - line.m_FromY);
+            math::Vec2 dir(line.m_ToX - line.m_FromX, line.m_ToY - line.m_FromY);
+            f32 dist = dir.Length() * 1.1f;
+            dir.Normalize();
+            dir *= dist;  // now the step from the line's start to the layer
+            math::Vec2 from(line.m_FromX, line.m_FromY);
+            math::Vec2 to(line.m_ToX, line.m_ToY);
+            f32 angle = math::CalcDir(to.x - from.x, to.y - from.y);
             if (line.m_Step == 0) {
                 line.m_Layer->changeAnime("SpSkill8_Line_Glow", 0, 0, 0.0f);
                 line.m_Step++;
@@ -253,9 +257,8 @@ void UIZubastar::draw() {
                     line.m_Step++;
                 }
             }
-            f32 dist = length * 1.1f;
-            line.m_Layer->m_Position =
-                math::Vec3(origin.get_x() + line.m_FromX + dist * dx, origin.get_y() + line.m_FromY + dist * dy, 0.0f);
+            line.m_Layer->m_Position = math::Vec3(origin.get_x() + (line.m_FromX + dir.x),
+                                                  origin.get_y() + (line.m_FromY + dir.y), 0.0f);
             line.m_Layer->m_Rotate = math::Vec3(0.0f, 0.0f, angle + 180.0f);
             line.m_Layer->show();
         }
@@ -308,7 +311,7 @@ void UIZubastar::start() {
     m_Gauge->setFollow("Lct_Mash", m_Mash, false);
     m_Base->setFollow("Lct_SpSkill8", m_Gauge, false);
     m_LastRate = 0.0f;
-    m_OriginScreenPos = GetOriginScreenPos();
+    m_OriginScreenPos = GetScreenPos(math::Vec3(0.0f, 0.0f, 0.0f));
     m_State = ZUBASTAR_STATE_SHOWN;
 }
 

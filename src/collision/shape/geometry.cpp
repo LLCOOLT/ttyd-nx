@@ -2,6 +2,7 @@
 
 #include "collision/shape/shape.h"
 #include "fake.h"
+#include "nn/util/util_Color.h"
 
 #include <cmath>
 #include <typeinfo>
@@ -15,6 +16,96 @@ extern const std::type_info* const g_ShapeTypes[] = {
     &typeid(Point), &typeid(Segment), &typeid(Sphere), &typeid(AABB),
     &typeid(AACylinder), &typeid(YAOBB), &typeid(OBB), &typeid(Ellipse),
 };
+
+// One channel of a tint: `c * mul / 256 + add`, and `full` for a full channel (255). Main computes
+// each tint at start-up from the colours above it (unorm8 fixed point: 255 counts as 256).
+static inline u8 TintChannel(u8 c, u32 mul, u32 add, u8 full) {
+    return c == 0xff ? full : static_cast<u8>(((c * mul) >> 8) + add);
+}
+
+// Halfway to white in red, a quarter of the way to mid-grey in green and blue (entry 13).
+static inline nn::util::Color4u8 TintWarm(const nn::util::Color4u8& c) {
+    return {TintChannel(c.r, 128, 128, 0xff), TintChannel(c.g, 64, 64, 0x80), TintChannel(c.b, 64, 64, 0x80), 0xff};
+}
+
+// The light red of a colour (entries 25 and 33 to 36).
+static inline nn::util::Color4u8 TintLight(const nn::util::Color4u8& c) {
+    return {TintChannel(c.r, 64, 192, 0xff), TintChannel(c.g, 56, 8, 0x40), TintChannel(c.b, 28, 4, 0x20), 0xff};
+}
+
+// Entry 37.
+static inline nn::util::Color4u8 TintPink(const nn::util::Color4u8& c) {
+    return {TintChannel(c.r, 80, 176, 0xff), TintChannel(c.g, 64, 64, 0xc0), TintChannel(c.b, 64, 64, 0xc0), 0xff};
+}
+
+// The pale version of a colour: 3/8 of the way to white (entries 45 to 48).
+static inline nn::util::Color4u8 TintPale(const nn::util::Color4u8& c) {
+    return {TintChannel(c.r, 160, 96, 0xff), TintChannel(c.g, 160, 96, 0xff), TintChannel(c.b, 160, 96, 0xff), 0xff};
+}
+
+// A colour made at start-up (main stores each constant colour as one word when the unit starts).
+static inline nn::util::Color4u8 MakeColor(u8 r, u8 g, u8 b, u8 a) {
+    nn::util::Color4u8 c;
+    c.r = r;
+    c.g = g;
+    c.b = b;
+    c.a = a;
+    return c;
+}
+
+// 0x7102504c38..0x7102504cf8: 49 colours built at start-up (_GLOBAL__sub_I_geometry.cpp, 0x7100229e10),
+// one global each (main stores each with its own adrp). Nothing in main reads them; 1 is
+// nn::util::Color4u8::ConstantWhite and the tints are made from white and from 9 to 12. A semantic
+// draft: main's tint arithmetic is not matched yet.
+nn::util::Color4u8 g_ShapeColor00 = MakeColor(0xff, 0x90, 0x90, 0xff);
+nn::util::Color4u8 g_ShapeColor01 = nn::util::Color4u8::ConstantWhite;
+nn::util::Color4u8 g_ShapeColor02 = MakeColor(0x86, 0xb1, 0xd0, 0xff);
+nn::util::Color4u8 g_ShapeColor03 = MakeColor(0xbf, 0xbf, 0x73, 0xff);
+nn::util::Color4u8 g_ShapeColor04 = MakeColor(0x40, 0x40, 0x40, 0xff);
+nn::util::Color4u8 g_ShapeColor05 = MakeColor(0xff, 0x30, 0x30, 0xff);
+nn::util::Color4u8 g_ShapeColor06 = MakeColor(0xff, 0x80, 0x20, 0xff);
+nn::util::Color4u8 g_ShapeColor07 = MakeColor(0xff, 0xff, 0x10, 0xff);
+nn::util::Color4u8 g_ShapeColor08 = MakeColor(0x20, 0xff, 0x20, 0xff);
+nn::util::Color4u8 g_ShapeColor09 = MakeColor(0x40, 0x40, 0xff, 0xff);
+nn::util::Color4u8 g_ShapeColor10 = MakeColor(0xff, 0x30, 0xff, 0xff);
+nn::util::Color4u8 g_ShapeColor11 = MakeColor(0xff, 0x82, 0xbe, 0xff);
+nn::util::Color4u8 g_ShapeColor12 = MakeColor(0x12, 0x90, 0x3d, 0xff);
+nn::util::Color4u8 g_ShapeColor13 = TintWarm(g_ShapeColor01);
+nn::util::Color4u8 g_ShapeColor14 = MakeColor(0xc3, 0x6c, 0x74, 0xff);
+nn::util::Color4u8 g_ShapeColor15 = MakeColor(0xdf, 0x6f, 0x5c, 0xff);
+nn::util::Color4u8 g_ShapeColor16 = MakeColor(0xa0, 0x50, 0x50, 0xff);
+nn::util::Color4u8 g_ShapeColor17 = MakeColor(0xa0, 0x1c, 0x24, 0xff);
+nn::util::Color4u8 g_ShapeColor18 = MakeColor(0xa0, 0x4c, 0x18, 0xff);
+nn::util::Color4u8 g_ShapeColor19 = MakeColor(0xa0, 0x98, 0x0c, 0xff);
+nn::util::Color4u8 g_ShapeColor20 = MakeColor(0x14, 0x98, 0x18, 0xff);
+nn::util::Color4u8 g_ShapeColor21 = MakeColor(0x28, 0x26, 0xc0, 0xff);
+nn::util::Color4u8 g_ShapeColor22 = MakeColor(0xa0, 0x1c, 0xc0, 0xff);
+nn::util::Color4u8 g_ShapeColor23 = MakeColor(0xa0, 0x4d, 0x8e, 0xff);
+nn::util::Color4u8 g_ShapeColor24 = MakeColor(0x0b, 0x55, 0x2d, 0xff);
+nn::util::Color4u8 g_ShapeColor25 = TintLight(g_ShapeColor01);
+nn::util::Color4u8 g_ShapeColor26 = MakeColor(0xe1, 0x2e, 0x1a, 0xff);
+nn::util::Color4u8 g_ShapeColor27 = MakeColor(0xef, 0x31, 0x10, 0xff);
+nn::util::Color4u8 g_ShapeColor28 = MakeColor(0xd0, 0x16, 0x0b, 0xff);
+nn::util::Color4u8 g_ShapeColor29 = MakeColor(0xff, 0x12, 0x09, 0xff);
+nn::util::Color4u8 g_ShapeColor30 = MakeColor(0xff, 0x24, 0x07, 0xff);
+nn::util::Color4u8 g_ShapeColor31 = MakeColor(0xff, 0x40, 0x05, 0xff);
+nn::util::Color4u8 g_ShapeColor32 = MakeColor(0xc8, 0x40, 0x07, 0xff);
+nn::util::Color4u8 g_ShapeColor33 = TintLight(g_ShapeColor09);
+nn::util::Color4u8 g_ShapeColor34 = TintLight(g_ShapeColor10);
+nn::util::Color4u8 g_ShapeColor35 = TintLight(g_ShapeColor11);
+nn::util::Color4u8 g_ShapeColor36 = TintLight(g_ShapeColor12);
+nn::util::Color4u8 g_ShapeColor37 = TintPink(g_ShapeColor01);
+nn::util::Color4u8 g_ShapeColor38 = MakeColor(0xd9, 0x6c, 0x74, 0xff);
+nn::util::Color4u8 g_ShapeColor39 = MakeColor(0xeb, 0x6f, 0x5c, 0xff);
+nn::util::Color4u8 g_ShapeColor40 = MakeColor(0xc4, 0x50, 0x50, 0xff);
+nn::util::Color4u8 g_ShapeColor41 = MakeColor(0xff, 0x7e, 0x7e, 0xff);
+nn::util::Color4u8 g_ShapeColor42 = MakeColor(0xff, 0xb0, 0x74, 0xff);
+nn::util::Color4u8 g_ShapeColor43 = MakeColor(0xff, 0xff, 0x6a, 0xff);
+nn::util::Color4u8 g_ShapeColor44 = MakeColor(0x74, 0xff, 0x74, 0xff);
+nn::util::Color4u8 g_ShapeColor45 = TintPale(g_ShapeColor09);
+nn::util::Color4u8 g_ShapeColor46 = TintPale(g_ShapeColor10);
+nn::util::Color4u8 g_ShapeColor47 = TintPale(g_ShapeColor11);
+nn::util::Color4u8 g_ShapeColor48 = TintPale(g_ShapeColor12);
 
 // Whether the segment with the midpoint `mid` and the half length `half` touches the box with the
 // half extents `extent` centred on the origin (separating axes: the box's three, then their cross
@@ -276,30 +367,24 @@ bool HitSegmentCylinder(const math::Vec3& start, const math::Vec3& end, const ma
         return false;
     }
     f32 axial = md + nd * t;
-    f32 base;
-    f32 offset;
     if (axial < 0.0f) {
         // Past the bottom cap: test against its plane.
         if (nd <= 0.0f) {
             return false;
         }
         f32 s = -md / nd;
-        base = k;
-        offset = s * (s * nn + mn * 2.0f);
+        if (k + s * (2.0f * mn + s * nn) <= 0.0f) {
+            return true;
+        }
     } else if (axial > dd) {
         // Past the top cap.
         if (nd >= 0.0f) {
             return false;
         }
         f32 s = (dd - md) / nd;
-        f32 q = mn - nd;
-        base = (dd + k) - (md + md);
-        offset = (s * nn + (q + q)) * s;
-    } else {
-        return 0.0f <= t && t <= 1.0f;
-    }
-    if (base + offset <= 0.0f) {
-        return true;
+        if (k + dd - 2.0f * md + s * (2.0f * (mn - nd) + s * nn) <= 0.0f) {
+            return true;
+        }
     }
     return 0.0f <= t && t <= 1.0f;
 }
@@ -308,50 +393,193 @@ bool HitSegmentCylinder(const math::Vec3& start, const math::Vec3& end, const ma
 bool HitCylinderAABB(const math::Vec3& center, f32 radius, f32 height, const math::Vec3& boxCenter,
                      const math::Vec3& extent) {
     math::Vec3 point = ClosestPointOnAxis(center, height, boxCenter);
-    math::Vec3 closest = ClosestPointOnBox(AxisAlignedFrame(), point, boxCenter, extent);
+    const math::Mtx43& matrix = AxisAlignedFrame();
+    math::Vec3 axis0 = BoxAxis(matrix, 0);
+    math::Vec3 axis1 = BoxAxis(matrix, 1);
+    math::Vec3 boxDiff = point - boxCenter;
+    math::Vec3 axis2 = BoxAxis(matrix, 2);
+
+    math::Vec3 m0(vmulq_f32(axis0._v, boxDiff._v));
+    f32 dist0 = m0.get_x() + axis0.get_y() * boxDiff.get_y() + axis0.get_z() * boxDiff.get_z();
+    if (dist0 > extent.get_x()) {
+        dist0 = extent.get_x();
+    }
+    if (dist0 < -extent.get_x()) {
+        dist0 = -extent.get_x();
+    }
+    f32 qx = boxCenter.get_x() + dist0 * axis0.get_x();
+    f32 qy = boxCenter.get_y() + dist0 * axis0.get_y();
+    f32 qz = boxCenter.get_z() + dist0 * axis0.get_z();
+
+    math::Vec3 m1(vmulq_f32(axis1._v, boxDiff._v));
+    f32 dist1 = m1.get_x() + axis1.get_y() * boxDiff.get_y() + axis1.get_z() * boxDiff.get_z();
+    if (dist1 > extent.get_y()) {
+        dist1 = extent.get_y();
+    }
+    if (dist1 < -extent.get_y()) {
+        dist1 = -extent.get_y();
+    }
+    qx += dist1 * axis1.get_x();
+    qy += dist1 * axis1.get_y();
+    qz += dist1 * axis1.get_z();
+
+    math::Vec3 m2(vmulq_f32(axis2._v, boxDiff._v));
+    f32 dist2 = m2.get_x() + axis2.get_y() * boxDiff.get_y() + axis2.get_z() * boxDiff.get_z();
+    if (dist2 > extent.get_z()) {
+        dist2 = extent.get_z();
+    }
+    if (dist2 < -extent.get_z()) {
+        dist2 = -extent.get_z();
+    }
+    qx += dist2 * axis2.get_x();
+    qy += dist2 * axis2.get_y();
+    qz += dist2 * axis2.get_z();
+
+    math::Vec3 closest(qx, qy, qz);
     math::Vec3 d = closest - point;
-    if (std::fabs(d.get_z() * d.get_z() + d.get_x() * d.get_x() + d.get_y() * d.get_y()) > radius * radius) {
+    if (std::fabs(d.get_x() * d.get_x() + d.get_y() * d.get_y() + d.get_z() * d.get_z()) > radius * radius) {
         return false;
     }
+    f32 cy = center.get_y();
     f32 halfHeight = height * 0.5f;
-    return !(std::fabs(halfHeight + center.get_y() - boxCenter.get_y()) > halfHeight + extent.get_y());
+    return !(std::fabs(halfHeight + cy - boxCenter.get_y()) > halfHeight + extent.get_y());
 }
 
 // 0x71002283d0
 bool CalcPushCylinderAABB(const math::Vec3& center, f32 radius, f32 height, const math::Vec3& boxCenter,
                           const math::Vec3& extent, math::Vec3& push) {
     math::Vec3 point = ClosestPointOnAxis(center, height, boxCenter);
-    math::Vec3 closest = ClosestPointOnBox(AxisAlignedFrame(), point, boxCenter, extent);
+    const math::Mtx43& matrix = AxisAlignedFrame();
+    math::Vec3 axis0 = BoxAxis(matrix, 0);
+    math::Vec3 axis1 = BoxAxis(matrix, 1);
+    math::Vec3 boxDiff = point - boxCenter;
+    math::Vec3 axis2 = BoxAxis(matrix, 2);
+    math::Vec3 m0(vmulq_f32(axis0._v, boxDiff._v));
+    f32 dist0 = m0.get_x() + axis0.get_y() * boxDiff.get_y() + axis0.get_z() * boxDiff.get_z();
+    if (dist0 > extent.get_x()) {
+        dist0 = extent.get_x();
+    }
+    if (dist0 < -extent.get_x()) {
+        dist0 = -extent.get_x();
+    }
+    f32 qx = boxCenter.get_x() + dist0 * axis0.get_x();
+    f32 qy = boxCenter.get_y() + dist0 * axis0.get_y();
+    f32 qz = boxCenter.get_z() + dist0 * axis0.get_z();
+    math::Vec3 m1(vmulq_f32(axis1._v, boxDiff._v));
+    f32 dist1 = m1.get_x() + axis1.get_y() * boxDiff.get_y() + axis1.get_z() * boxDiff.get_z();
+    if (dist1 > extent.get_y()) {
+        dist1 = extent.get_y();
+    }
+    if (dist1 < -extent.get_y()) {
+        dist1 = -extent.get_y();
+    }
+    qx += dist1 * axis1.get_x();
+    qy += dist1 * axis1.get_y();
+    qz += dist1 * axis1.get_z();
+    math::Vec3 m2(vmulq_f32(axis2._v, boxDiff._v));
+    f32 dist2 = m2.get_x() + axis2.get_y() * boxDiff.get_y() + axis2.get_z() * boxDiff.get_z();
+    if (dist2 > extent.get_z()) {
+        dist2 = extent.get_z();
+    }
+    if (dist2 < -extent.get_z()) {
+        dist2 = -extent.get_z();
+    }
+    qx += dist2 * axis2.get_x();
+    qy += dist2 * axis2.get_y();
+    qz += dist2 * axis2.get_z();
+    math::Vec3 closest(qx, qy, qz);
     math::Vec3 d = closest - point;
-    if (std::fabs(d.get_z() * d.get_z() + d.get_x() * d.get_x() + d.get_y() * d.get_y()) > radius * radius) {
+    if (std::fabs(d.get_z() * d.get_z() + (d.get_x() * d.get_x() + d.get_y() * d.get_y())) > radius * radius) {
         return false;
     }
     f32 halfHeight = height * 0.5f;
     f32 gap = std::fabs(halfHeight + center.get_y() - boxCenter.get_y());
     f32 reach = halfHeight + extent.get_y();
-    if (gap <= reach) {
-        f32 distance = std::sqrt(std::fabs(d.get_x() * d.get_x() + d.get_z() * d.get_z()));
-        math::Vec3 dir(boxCenter.get_x() - center.get_x(), 0.0f, boxCenter.get_z() - center.get_z());
-        if (dir.LengthSquared() != 0.0f) {
-            dir.Normalize();
-        }
-        push = dir * (radius - distance);
+    if (gap > reach) {
+        return false;
     }
-    return gap <= reach;
+    f32 distance = std::sqrt(std::fabs(d.get_x() * d.get_x() + d.get_z() * d.get_z()));
+    f32 pushLength = radius - distance;
+    push = boxCenter - center;
+    math::Vec3 dir = push;
+    dir.set_y(0.0f);
+    if (dir.LengthSquared() != 0.0f) {
+        dir.set_z(push.get_z());
+        dir.Normalize();
+    }
+    dir.set_x(pushLength * dir.get_x());
+    dir.set_z(pushLength * dir.get_z());
+    push = dir;
+    return true;
 }
 
 // 0x7100228760
 bool HitCylinderYAOBB(const math::Vec3& center, f32 radius, f32 height, const math::Mtx43& matrix,
                       const math::Vec3& extent) {
+    f32 radiusSq = radius * radius;
+    math::Vec3 top(center.get_x(), center.get_y() + height, center.get_z());
+    math::Vec3 axis = top - center;
     math::Vec3 boxCenter = BoxAxis(matrix, 3);
-    math::Vec3 point = ClosestPointOnAxis(center, height, boxCenter);
-    math::Vec3 closest = ClosestPointOnBox(matrix, point, boxCenter, extent);
+    f32 t = std::min(std::max((boxCenter - center).Dot(axis) / axis.Dot(axis), 0.0f), 1.0f);
+    f32 px = center.get_x() + t * axis.get_x();
+    f32 py = center.get_y() + t * axis.get_y();
+    math::Vec3 axis0 = BoxAxis(matrix, 0);
+    f32 pz = center.get_z() + t * axis.get_z();
+    math::Vec3 point(nn::util::neon::VectorSetLanes(px, py, pz));
+
+    math::Vec3 diff = point - boxCenter;
+    math::Vec3 m0(vmulq_f32(axis0._v, diff._v));
+    f32 dist0 = m0.get_x() + axis0.get_y() * diff.get_y() + axis0.get_z() * diff.get_z();
+    if (dist0 > extent.get_x()) {
+        dist0 = extent.get_x();
+    }
+    if (dist0 < -extent.get_x()) {
+        dist0 = -extent.get_x();
+    }
+    f32 cx = boxCenter.get_x() + dist0 * axis0.get_x();
+    f32 cy = boxCenter.get_y() + dist0 * axis0.get_y();
+    f32 cz = boxCenter.get_z() + dist0 * axis0.get_z();
+
+    register f32 a1x asm("s6") = matrix._m.val[1][0];
+    f32 a1y = matrix._m.val[1][1];
+    f32 dist1 = a1x * diff.get_x() + a1y * diff.get_y();
+    FAKE_VALUE_FP(a1x);
+    f32 a1z = matrix._m.val[1][2];
+    dist1 += a1z * diff.get_z();
+    if (dist1 > extent.get_y()) {
+        dist1 = extent.get_y();
+    }
+    if (dist1 < -extent.get_y()) {
+        dist1 = -extent.get_y();
+    }
+    cx += dist1 * a1x;
+    cy += dist1 * a1y;
+    cz += dist1 * a1z;
+
+    f32 a2x = matrix._m.val[2][0];
+    f32 a2y = matrix._m.val[2][1];
+    f32 dist2 = a2x * diff.get_x() + a2y * diff.get_y();
+    f32 a2z = matrix._m.val[2][2];
+    dist2 += a2z * diff.get_z();
+    if (dist2 > extent.get_z()) {
+        dist2 = extent.get_z();
+    }
+    if (dist2 < -extent.get_z()) {
+        dist2 = -extent.get_z();
+    }
+    cx += dist2 * a2x;
+    cy += dist2 * a2y;
+    cz += dist2 * a2z;
+
+    math::Vec3 closest(cx, cy, cz);
     math::Vec3 d = closest - point;
-    if (!(std::fabs(d.get_z() * d.get_z() + d.get_x() * d.get_x() + d.get_y() * d.get_y()) < radius * radius)) {
+    if (std::fabs(d.get_x() * d.get_x() + d.get_y() * d.get_y() + d.get_z() * d.get_z()) >= radiusSq) {
         return false;
     }
+    f32 boxHalfHeight = extent.get_x() * std::fabs(a1x) + extent.get_y() * std::fabs(a1y);
+    boxHalfHeight = extent.get_z() * std::fabs(a1z) + boxHalfHeight;
     f32 halfHeight = height * 0.5f;
-    return std::fabs(halfHeight + center.get_y() - boxCenter.get_y()) < halfHeight + BoxHalfHeight(matrix, extent);
+    return !(std::fabs(halfHeight + center.get_y() - boxCenter.get_y()) >= halfHeight + boxHalfHeight);
 }
 
 // 0x7100228960
@@ -384,38 +612,76 @@ bool CalcPushCylinderYAOBB(const math::Vec3& center, f32 radius, f32 height, con
     return gap <= reach;
 }
 
+// ClosestPointOnBox with the extent as the first parameter. Argument promotion loads the parameters at the
+// call in order, so the extent loads before the rows; Reassociate then ranks its lanes below the rows' and
+// keeps them on the left of the half-height products, as main has them in HitCylinderOBB.
+static inline math::Vec3 ClosestPointOnBoxExtentFirst(const math::Vec3& extent, const math::Mtx43& matrix,
+                                                      const math::Vec3& p, const math::Vec3& center) {
+    math::Vec3 axis0 = BoxAxis(matrix, 0);
+    math::Vec3 axis1 = BoxAxis(matrix, 1);
+    math::Vec3 d = p - center;
+    math::Vec3 axis2 = BoxAxis(matrix, 2);
+    f32 qx = center.get_x();
+    f32 qy = center.get_y();
+    f32 qz = center.get_z();
+    f32 dist = BoxAxisDistance(axis0, d, extent.get_x());
+    qx += dist * axis0.get_x();
+    qy += dist * axis0.get_y();
+    qz += dist * axis0.get_z();
+    dist = BoxAxisDistance(axis1, d, extent.get_y());
+    qx += dist * axis1.get_x();
+    qy += dist * axis1.get_y();
+    qz += dist * axis1.get_z();
+    dist = BoxAxisDistance(axis2, d, extent.get_z());
+    qx += dist * axis2.get_x();
+    qy += dist * axis2.get_y();
+    qz += dist * axis2.get_z();
+    return math::Vec3(qx, qy, qz);
+}
+
 // 0x7100228c90
+// Incomplete (stays U): main's size and structure (each early return laid out as its own mov/ret, the
+// last axis folded into the returned compare, lane 3 of each axis cleared before its dot products).
+// What is left is the order of the entry block (main loads rows 0 and 1 before the point's adds) and
+// the registers that follow from it.
 bool HitCylinderOBB(const math::Vec3& center, f32 radius, f32 height, const math::Mtx43& matrix,
                     const math::Vec3& extent) {
     math::Vec3 boxCenter = BoxAxis(matrix, 3);
-    // The point of the cylinder's axis closest to the box's centre.
-    math::Vec3 top(center.get_x(), center.get_y() + height, center.get_z());
-    math::Vec3 axis = top - center;
-    f32 t = (boxCenter - center).Dot(axis) / axis.Dot(axis);
-    t = std::min(std::max(t, 0.0f), 1.0f);
-    math::Vec3 point(center.get_x() + t * axis.get_x(), center.get_y() + t * axis.get_y(),
-                     center.get_z() + t * axis.get_z());
-    math::Vec3 closest = ClosestPointOnBox(matrix, point, boxCenter, extent);
-    f32 dx = closest.get_x() - point.get_x();
-    f32 dz = closest.get_z() - point.get_z();
-    if (radius * radius < std::fabs(dx * dx + dz * dz)) {
+    math::Vec3 point = ClosestPointOnAxis(center, height, boxCenter);
+    math::Vec3 closest = ClosestPointOnBoxExtentFirst(extent, matrix, point, boxCenter);
+    math::Vec3 d = closest - point;
+    if (std::fabs(d.get_x() * d.get_x() + d.get_z() * d.get_z()) > radius * radius) {
         return false;
     }
     f32 halfHeight = height * 0.5f;
     math::Vec3 middle(center.get_x(), center.get_y() + halfHeight, center.get_z());
-    if (halfHeight + BoxHalfHeight(matrix, extent) < std::fabs(middle.get_y() - boxCenter.get_y())) {
+    math::Vec3 axisY;
+    axisY = BoxAxis(matrix, 1);
+    f32 boxHalfHeight = extent.get_x() * std::fabs(axisY.get_x()) + extent.get_y() * std::fabs(axisY.get_y());
+    boxHalfHeight = extent.get_z() * std::fabs(axisY.get_z()) + boxHalfHeight;
+    if (std::fabs(middle.get_y() - boxCenter.get_y()) > halfHeight + boxHalfHeight) {
         return false;
     }
     // Separate along each of the box's axes, onto which the cylinder projects its radius twice
     // (its x and z) and its half height.
-    const f32 boxReach[3] = {extent.get_x(), extent.get_y(), extent.get_z()};
-    for (s32 i = 0; i < 3; i++) {
-        math::Vec3 axis = BoxAxis(matrix, i);
-        f32 reach = boxReach[i] + std::fabs(axis.get_z()) * radius + std::fabs(axis.get_x()) * radius +
-                    halfHeight * std::fabs(axis.get_y());
-        if (reach < std::fabs(middle.Dot(axis) - boxCenter.Dot(axis))) {
-            return false;
-        }
+    math::Vec3 axisX;
+    axisX = BoxAxis(matrix, 0);
+    f32 reachX = extent.get_x() + (std::fabs(axisX.get_z()) * radius +
+                                   (std::fabs(axisX.get_x()) * radius + halfHeight * std::fabs(axisX.get_y())));
+    if (std::fabs(middle.Dot(axisX) - boxCenter.Dot(axisX)) > reachX) {
+        return false;
+    }
+    f32 reachY = extent.get_y() + (std::fabs(axisY.get_z()) * radius +
+                                   (std::fabs(axisY.get_x()) * radius + halfHeight * std::fabs(axisY.get_y())));
+    if (std::fabs(middle.Dot(axisY) - boxCenter.Dot(axisY)) > reachY) {
+        return false;
+    }
+    math::Vec3 axisZ;
+    axisZ = BoxAxis(matrix, 2);
+    f32 reachZ = extent.get_z() + (std::fabs(axisZ.get_z()) * radius +
+                                   (std::fabs(axisZ.get_x()) * radius + halfHeight * std::fabs(axisZ.get_y())));
+    if (std::fabs(middle.Dot(axisZ) - boxCenter.Dot(axisZ)) > reachZ) {
+        return false;
     }
     return true;
 }
@@ -474,8 +740,59 @@ __attribute__((noinline)) bool HitSphereAABB(const math::Vec3& center, const f32
     if ((boxCenter - center).LengthSquared() < radius * radius) {
         return true;
     }
+    const math::Mtx43& matrix = AxisAlignedFrame();
+    math::Vec3 axis0 = BoxAxis(matrix, 0);
+    math::Vec3 axis1 = BoxAxis(matrix, 1);
+    math::Vec3 axis2 = BoxAxis(matrix, 2);
+    math::Vec3 d = center - boxCenter;
+    register f32 qy asm("s17") = boxCenter.get_y();
+    FAKE_VALUE_FP(qy);
+    math::Vec3 m0(vmulq_f32(axis0._v, d._v));
+    register f32 axis0_y asm("s7") = axis0.get_y();
+    register f32 axis0_z asm("s16") = axis0.get_z();
+    f32 xy0 = m0.get_x() + axis0_y * d.get_y();
+    f32 dist0 = xy0 + axis0_z * d.get_z();
+    FAKE_VALUE_FP(axis0_y);
+    FAKE_VALUE_FP(axis0_z);
+    if (dist0 > extent.get_x()) {
+        dist0 = extent.get_x();
+    }
+    if (dist0 < -extent.get_x()) {
+        dist0 = -extent.get_x();
+    }
+    f32 qx = boxCenter.get_x() + dist0 * axis0.get_x();
+    qy += dist0 * axis0.get_y();
+    f32 qz = boxCenter.get_z() + dist0 * axis0.get_z();
+    f32 dist1 = [&]() {
+        math::Vec3 m1(vmulq_f32(axis1._v, d._v));
+        f32 dist = m1.get_x() + axis1.get_y() * d.get_y() + axis1.get_z() * d.get_z();
+        if (dist > extent.get_y()) {
+            dist = extent.get_y();
+        }
+        if (dist < -extent.get_y()) {
+            dist = -extent.get_y();
+        }
+        return dist;
+    }();
+    qx += dist1 * axis1.get_x();
+    qy += dist1 * axis1.get_y();
+    qz += dist1 * axis1.get_z();
+    f32 dist2 = [&]() {
+        math::Vec3 m2(vmulq_f32(axis2._v, d._v));
+        f32 dist = m2.get_x() + axis2.get_y() * d.get_y() + axis2.get_z() * d.get_z();
+        if (dist > extent.get_z()) {
+            dist = extent.get_z();
+        }
+        if (dist < -extent.get_z()) {
+            dist = -extent.get_z();
+        }
+        return dist;
+    }();
+    qx += dist2 * axis2.get_x();
+    qy += dist2 * axis2.get_y();
+    qz += dist2 * axis2.get_z();
     math::Vec3 diff;
-    diff = ClosestPointOnBox(AxisAlignedFrame(), center, boxCenter, extent) - center;
+    diff = math::Vec3(qx, qy, qz) - center;
     return diff.LengthSquared() < radius * radius;
 }
 
@@ -488,9 +805,14 @@ __attribute__((noinline)) bool HitSphereBox(const math::Vec3& center, const f32&
         return true;
     }
     math::Vec3 axis0 = BoxAxis(matrix, 0);
+    register float32x4_t axis0_v asm("v6") = axis0._v;
+    asm("" : "+w"(axis0_v));
+    axis0._v = axis0_v;
     math::Vec3 d = center;
     d -= boxCenter;
-    f32 dist0 = d.get_x() * axis0.get_x() + d.get_y() * axis0.get_y() + d.get_z() * axis0.get_z();
+    f32 dist0y = d.get_y() * axis0.get_y();
+    f32 dist0z = d.get_z() * axis0.get_z();
+    f32 dist0 = (d.get_x() * axis0.get_x() + dist0y) + dist0z;
     if (dist0 > extent.get_x()) {
         dist0 = extent.get_x();
     }

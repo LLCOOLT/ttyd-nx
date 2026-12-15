@@ -35,6 +35,7 @@
 #include "wld/fld/item/data.h"
 #include "wld/res/res.h"
 #include "wld/system.h"
+#include "wld/btl/seq_command.h"
 
 using namespace wld::btl;
 using namespace wld::btl::audience;
@@ -1750,8 +1751,44 @@ static void DeclareAcrobatSuccess(const as::string& weapon) {
 
 // 0x7100766770
 static void DeclareAcrobatSuccessOffset(const as::string& weapon, f32 x, f32 y, f32 z) {
-    math::Vec3 offset(x, y, z);
-    DeclareAcrobat(weapon, &offset);
+    as::Context* ctx = as::Context::current();
+    data::WEAPON* data = data::g_WeaponTable.Find(weapon.c_str());
+    unit::BTLUNIT* unit = g_BattleWork->getUnit(ctx->m_BattleUnitId);
+    if (unit != nullptr) {
+        typedef f32 v2f32 __attribute__((vector_size(8)));
+        union V2Bits {
+            v2f32 v;
+            u64 u;
+        };
+        V2Bits zv = {{z, 0.0f}};
+        zv.u = __builtin_annotation(zv.u, "fake");
+        math::Vec3 pos;
+        pos = unit->m_Position;
+        AudienceApInfoReport* report = &g_BattleWork->m_Audience->m_ApInfoReport;
+        report->m_AcrobatRate = data->m_AcrobatRate;
+        report->m_AcrobatBonus = data->m_AcrobatBonus;
+        report->m_Count = data->m_AcrobatCount;
+        AudienceWork* audience = g_BattleWork->m_Audience;
+        s32 cnt = CountAcrobatAudience(audience);
+        V2Bits xy = {{x, y}};
+        xy.u = __builtin_annotation(xy.u, "fake");
+        math::Vec3 offset;
+        offset._v = __builtin_shufflevector(xy.v, zv.v, 0, 1, 2, 3);
+        if (cnt != 0) {
+            audience->joy(0, 100, 0, 1);
+            audience->soundCheer();
+        }
+        audience->m_ActReactionNum = audience->m_ActReactionNum < 5 ? audience->m_ActReactionNum + 1 : 5;
+        audience->m_BaseFlags |= BATTLE_AUDIENCEBASE_FLAG_ACROBAT_GOOD;
+        pos.set_y(pos.get_y() + static_cast<f32>(unit->m_Height));
+        pos.set_x(pos.get_x() + static_cast<f32>(unit->m_Width / 2));
+        pos = offset + pos;
+        if (pos.get_x() > 150.0f) {
+            pos.set_x(150.0f);
+        }
+        wld::btl::ui::UIAC* uiAC = g_BattleWork->m_UIManager->getUI<wld::btl::ui::UIAC>();
+        uiAC->showSuccess(9, pos.get_x(), pos.get_y(), pos.get_z());
+    }
     as::Context::current()->done();
 }
 
@@ -2012,8 +2049,11 @@ static void MovePositionSpeed(s32 no, f32 x, f32 y, f32 z, f32 speed) {
 // Sets up a move of the member from where it is to (ex, ey, ez): the direction, the length, the
 // facing.
 static inline f32 StartMemberMove(AudienceMember* member, f32 ex, f32 ey, f32 ez) {
-    math::Vec3 pos = member->m_Position;
-    member->m_MovePosition = pos;
+    // The copy lane by lane (what operator= does): main's pre-RA order of the lane-3 zero.
+    math::Vec3 pos(member->m_Position);
+    member->m_MovePosition.set_x(pos.get_x());
+    member->m_MovePosition.set_y(pos.get_y());
+    member->m_MovePosition.set_z(pos.get_z());
     member->m_MoveTargetPosition = math::Vec3(ex, ey, ez);
     f32 dx = ex - pos.get_x();
     f32 dz = ez - pos.get_z();
@@ -2248,17 +2288,21 @@ static void _damage(const as::string& se) {
     memset(&ac->m_GuardInput, 0, sizeof(ac->m_GuardInput));
     s32 result = BattleCheckDamage(FindSystemUnit(), target, body, weapon, 0x100);
     if (result == 0x13 && (target->m_KindId == unit::KIND_ID_MARIO || target->m_KindId == unit::KIND_ID_PARTY)) {
+        // `power` outlives the loop body and `turn` ends before `data`, so main gives `turn` and
+        // `data` one stack slot ([sp]) and `power` its own ([x29, #-4]).
+        s32 power;
         for (s32 i = 0; i < UNIT_MAX; i++) {
             unit::BTLUNIT* enemy = g_BattleWork->m_Units[i];
             if (enemy == nullptr || enemy->m_KindId != 1) {
                 continue;
             }
-            s32 turn;
-            s32 power;
-            enemy->getStatus(0x1b, &turn, &power);
             // A reaction that is already running is left alone.
-            if (turn != 0) {
-                continue;
+            {
+                s32 turn;
+                enemy->getStatus(0x1b, &turn, &power);
+                if (turn != 0) {
+                    continue;
+                }
             }
             as::Context* attack = as::ContextHandle(enemy->m_AttackEventContext.get()).get();
             if (attack != nullptr && attack->m_State == as::Context::STATE_RUNNING) {
@@ -2268,11 +2312,11 @@ static void _damage(const as::string& se) {
             if (damage != nullptr && damage->m_State == as::Context::STATE_RUNNING) {
                 continue;
             }
-            unit::UnitWork data = DataWork(enemy, 0x3e);
+            unit::UnitWork data = unit::FindUnitData(enemy, 0x3e);
             if (data.getInt() == 0) {
                 continue;
             }
-            s64 reaction = data.getPointer();
+            s64 reaction = data.getEventFunc();
             as::ContextHandle handle = unit::RunUnitEvent(enemy->m_ScriptRes, enemy->m_UnitData->m_ScriptName,
                                                           enemy->m_Id, "enemy_reaction_event",
                                                           reinterpret_cast<const char*>(reaction), 0);
@@ -2388,10 +2432,11 @@ static void MovePakkunToTarget(s32 no) {
 // 0x7100774980
 static void FallPosition(s32 no, f32 ex, f32 ey, f32 ez, f32 count) {
     AudienceMember* member = &g_BattleWork->m_Audience->m_Members[no];
-    if (as::Context::current()->isFirstCall()) {
-        f32 startY = member->m_Position.get_y();
-        member->m_MoveFrame = count;
+    as::Context* context = as::Context::running();
+    if (context->isFirstCall()) {
         member->m_MoveMode = unit::MOVEMODE_MOVE;
+        member->m_MoveFrame = count;
+        f32 startY = member->m_Position.get_y();
         f32 dx = ex - member->m_Position.get_x();
         f32 distance = StartMemberMove(member, ex, ey, ez);
         member->m_MoveDistance = distance;
@@ -2400,7 +2445,10 @@ static void FallPosition(s32 no, f32 ex, f32 ey, f32 ez, f32 count) {
         } else if (dx < 0.0f) {
             member->m_MoveDirection = -1;
         }
-        if (member->m_MoveFrame == 0.0f) {
+        f32 dy = ey - startY;
+        // The zero-frame case first, as `!(frame != 0)`: the `frame = 1` block then ends in a
+        // branch when the post-RA scheduler runs, so its `mov w9` comes before the `fmov s2`.
+        if (!(member->m_MoveFrame != 0.0f)) {
             if (member->m_MoveSpeed == 0.0f) {
                 member->m_MoveSpeed = 1.0f;
             }
@@ -2412,32 +2460,30 @@ static void FallPosition(s32 no, f32 ex, f32 ey, f32 ez, f32 count) {
             member->m_MoveSpeed = distance / member->m_MoveFrame;
         }
         member->m_JumpSpeed = 0.0f;
-        member->m_FallAccel = ((ey - startY) / member->m_MoveFrame) / (member->m_MoveFrame * -0.5f);
+        member->m_FallAccel = (dy / member->m_MoveFrame) / (member->m_MoveFrame * -0.5f);
     }
     f32 step = FrameStep();
-    f32 frame = member->m_MoveFrame;
-    if (step > 0.0f) {
-        do {
-            f32 t = std::fmin(step, 1.0f);
-            f32 speedY = member->m_JumpSpeed;
-            member->m_JumpSpeed = speedY - t * member->m_FallAccel;
-            member->m_MovePosition.set_y(member->m_MovePosition.get_y() + speedY * t);
-            f32 x = member->m_MovePosition.get_x();
-            f32 z = member->m_MovePosition.get_z();
-            // As in main, the step on the plane is not scaled by the frame's time.
-            MovePos(member->m_MoveSpeed, member->m_MoveAngle, &x, &z);
-            frame = member->m_MoveFrame - t;
-            member->m_MoveFrame = frame;
-            if (frame > 0.0f) {
-                step -= t;
-            }
-            member->m_MovePosition.set_x(x);
-            member->m_MovePosition.set_z(z);
-        } while (frame > 0.0f && step > 0.0f);
+    math::Vec3& position = member->m_MovePosition;
+    while (step > 0.0f) {
+        f32 t = std::fmin(step, 1.0f);
+        f32 speedY = member->m_JumpSpeed;
+        member->m_JumpSpeed = speedY - t * member->m_FallAccel;
+        position.set_y(position.get_y() + speedY * t);
+        f32 x = position.get_x();
+        f32 z = position.get_z();
+        // As in main, the step on the plane is not scaled by the frame's time.
+        MovePos(member->m_MoveSpeed, member->m_MoveAngle, &x, &z);
+        member->m_MoveFrame -= t;
+        position.set_x(x);
+        position.set_z(z);
+        if (member->m_MoveFrame <= 0.0f) {
+            break;
+        }
+        step -= t;
     }
-    member->m_Position = member->m_MovePosition;
-    if (frame > 0.0f) {
-        as::Context::current()->wait();
+    member->m_Position = position;
+    if (!(member->m_MoveFrame <= 0.0f)) {
+        as::Context::running()->wait();
         return;
     }
     member->m_Position = member->m_MoveTargetPosition;

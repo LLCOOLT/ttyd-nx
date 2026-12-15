@@ -8,12 +8,14 @@
 #include "as/context.h"
 #include "as/memory.h"
 #include "as/register.h"
+#include "fake.h"
 #include "math/angle.h"
 #include "math/bezier.h"
 #include "math/interp.h"
 #include "math/math.h"
 #include "math/rounded_nonuniform_spline.h"
 #include "math/vector.h"
+#include "mem/manager.h"
 #include "nn/util/util_MathEst.h"
 #include "script/game.h"
 #include "sys/time/manager.h"
@@ -684,9 +686,8 @@ HIDDEN void WalkCore(const ChrHandle& handle, const math::Vec3& pos, math::Round
 // 0x710058e2e0
 // FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
 // would inline this draft otherwise (smaller than the original, or another shape).
-__attribute__((noinline)) HIDDEN void WalkMSecCore(ChrHandle handle, const math::Vec3& pos, math::RoundedNonuniformSpline* rnsPos,
-                         bool height, bool alwaysWalk, const char* walkAnime, const char* runAnime, bool fixDir,
-                         f32 msec) {
+__attribute__((noinline)) HIDDEN void WalkMSecCore(ChrHandle handle, f32 msec, const math::Vec3& pos, math::RoundedNonuniformSpline* rnsPos,
+                         bool height, bool alwaysWalk, const char* walkAnime, const char* runAnime, bool fixDir) {
     math::Vec3 target = pos;
     math::Vec3 dir(0.0f, 0.0f, 0.0f);
     f32 dist = 0.0f;
@@ -1039,14 +1040,38 @@ static void FlattenPath(ChrHandle handle, math::RoundedNonuniformSpline& path) {
     Chr* chr = handle.operator->();
     std::vector<math::RoundedNonuniformSpline::Node>& nodes = path.getNodes();
     f32 y = chr->m_Position.get_y();
-    std::vector<math::Vec3> points(nodes.size());
-    for (u32 i = 0; i < points.size(); i++) {
-        const math::Vec3& node = static_cast<const math::Vec3&>(nodes[i].position);
-        points[i] = math::Vec3(node.get_x(), y, node.get_z());
+    size_t count = nodes.size();
+    if (count == 0) {
+        path.clearNodes();
+        path.build();
+        return;
+    }
+    // FAKE: local UninitVec3 + UninitVec3Alloc + FAKE_BARRIER (docs/FAKES.md):
+    // - UninitVec3 has an empty default constructor so std::vector skips memset-zeroing.
+    // - UninitVec3Alloc::allocate calls mem::g_Manager->Alloc directly (non-builtin) so
+    //   path.clearNodes() reloads m_Nodes after allocation.
+    // - FAKE_BARRIER() keeps MachineScheduler from hoisting mem::g_Manager's GOT load
+    //   ahead of the sunk chr->m_Position load.
+    struct UninitVec3 {
+        nn::util::Vector3f pos;
+        UninitVec3() {}
+    };
+    struct UninitVec3Alloc {
+        typedef UninitVec3 value_type;
+        value_type* allocate(size_t n) {
+            FAKE_BARRIER();
+            return static_cast<value_type*>(mem::g_Manager->Alloc(n * sizeof(value_type), 0x10, 0));
+        }
+        void deallocate(value_type* p, size_t) { ::operator delete(p); }
+    };
+    std::vector<UninitVec3, UninitVec3Alloc> points(count);
+    for (size_t i = 0; i < count; i++) {
+        points[i].pos = nodes[i].position;
+        points[i].pos.SetY(y);
     }
     path.clearNodes();
-    for (u32 i = 0; i < points.size(); i++) {
-        path.addNode(points[i]);
+    for (size_t i = 0; i < count; i++) {
+        path.addNode(reinterpret_cast<const math::Vec3&>(points[i].pos));
     }
     path.build();
 }
@@ -1319,54 +1344,51 @@ static void WalkDistance(ChrHandle handle, f32 dist) {
 
 static void WalkToMSec_FixDir_Anime(ChrHandle handle, f32 move_msec, math::Vec3 pos, as::string walkAnime,
                                     as::string runAnime, bool always_walk) {
-    WalkMSecCore(handle, pos, nullptr, false, always_walk, walkAnime.c_str(), runAnime.c_str(), true,
-                 move_msec);
+    WalkMSecCore(handle, move_msec, pos, nullptr, false, always_walk, walkAnime.c_str(), runAnime.c_str(), true);
 }
 
 static void WalkToMSec_FixDir(ChrHandle handle, f32 move_msec, math::Vec3 pos) {
-    WalkMSecCore(handle, pos, nullptr, false, false, nullptr, nullptr, true, move_msec);
+    WalkMSecCore(handle, move_msec, pos, nullptr, false, false, nullptr, nullptr, true);
 }
 
 static void WalkToMSec_Height_Anime(ChrHandle handle, f32 move_msec, math::RoundedNonuniformSpline& rnsPos,
                                     as::string walkAnime, as::string runAnime, bool always_walk) {
-    WalkMSecCore(handle, math::Vec3Static::Zero(), &rnsPos, true, always_walk, walkAnime.c_str(),
-                 runAnime.c_str(), false, move_msec);
+    WalkMSecCore(handle, move_msec, math::Vec3Static::Zero(), &rnsPos, true, always_walk, walkAnime.c_str(),
+                 runAnime.c_str(), false);
 }
 
 // 0x7100596eb0
 static void WalkToMSec_Height(ChrHandle handle, f32 move_msec, math::RoundedNonuniformSpline& rnsPos) {
-    WalkMSecCore(handle, math::Vec3Static::Zero(), &rnsPos, true, false, nullptr, nullptr, false, move_msec);
+    WalkMSecCore(handle, move_msec, math::Vec3Static::Zero(), &rnsPos, true, false, nullptr, nullptr, false);
 }
 
 static void WalkToMSec_Height_Anime(ChrHandle handle, f32 move_msec, const math::Vec3& pos,
                                     as::string walkAnime, as::string runAnime, bool always_walk) {
-    WalkMSecCore(handle, pos, nullptr, true, always_walk, walkAnime.c_str(), runAnime.c_str(), false,
-                 move_msec);
+    WalkMSecCore(handle, move_msec, pos, nullptr, true, always_walk, walkAnime.c_str(), runAnime.c_str(), false);
 }
 
 static void WalkToMSec_Height(ChrHandle handle, f32 move_msec, const math::Vec3& pos) {
-    WalkMSecCore(handle, pos, nullptr, true, false, nullptr, nullptr, false, move_msec);
+    WalkMSecCore(handle, move_msec, pos, nullptr, true, false, nullptr, nullptr, false);
 }
 
 static void WalkToMSec_Anime(ChrHandle handle, f32 move_msec, math::RoundedNonuniformSpline& rnsPos,
                              as::string walkAnime, as::string runAnime, bool always_walk) {
-    WalkMSecCore(handle, math::Vec3Static::Zero(), &rnsPos, false, always_walk, walkAnime.c_str(),
-                 runAnime.c_str(), false, move_msec);
+    WalkMSecCore(handle, move_msec, math::Vec3Static::Zero(), &rnsPos, false, always_walk, walkAnime.c_str(),
+                 runAnime.c_str(), false);
 }
 
 // 0x7100596be0
 static void WalkToMSec(ChrHandle handle, f32 move_msec, math::RoundedNonuniformSpline& rnsPos) {
-    WalkMSecCore(handle, math::Vec3Static::Zero(), &rnsPos, false, false, nullptr, nullptr, false, move_msec);
+    WalkMSecCore(handle, move_msec, math::Vec3Static::Zero(), &rnsPos, false, false, nullptr, nullptr, false);
 }
 
 static void WalkToMSec_Anime(ChrHandle handle, f32 move_msec, math::Vec3 pos, as::string walkAnime,
                              as::string runAnime, bool always_walk) {
-    WalkMSecCore(handle, pos, nullptr, false, always_walk, walkAnime.c_str(), runAnime.c_str(), false,
-                 move_msec);
+    WalkMSecCore(handle, move_msec, pos, nullptr, false, always_walk, walkAnime.c_str(), runAnime.c_str(), false);
 }
 
 static void WalkToMSec(ChrHandle handle, f32 move_msec, math::Vec3 pos) {
-    WalkMSecCore(handle, pos, nullptr, false, false, nullptr, nullptr, false, move_msec);
+    WalkMSecCore(handle, move_msec, pos, nullptr, false, false, nullptr, nullptr, false);
 }
 
 static void WalkTo_Height_Anime(ChrHandle handle, math::RoundedNonuniformSpline& rnsPos,

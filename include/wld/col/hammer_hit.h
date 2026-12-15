@@ -39,16 +39,16 @@ struct HammerShape {
 // The shape of the spinning hammer (RTTI user::HammerKaitenShape; ShapeObj kind 10). Only what
 // the swing state and its test use is mapped (names invented).
 struct HammerKaitenShape {
-    math::Vec3 m_Pos;          // 0x00: the swinging character's position when the swing started
-    u8 pad_10;
-    bool m_ChecksIgnoreBlock;  // 0x11: look up the "BB_IgnoreBlockLv" shape once
-    bool m_IgnoresBlock;       // 0x12: what that look-up found
-    u8 pad_13;
-    f32 m_FromAngle;           // 0x14: the head's angle the last frame
-    f32 m_ToAngle;             // 0x18: and this frame
-    f32 m_AngleOffset;         // 0x1c: cleared by the swing state
-    u8 pad_20[0x24 - 0x20];
-    s32 m_Level;               // 0x24: the charge level, 1 to 3
+    math::Vec3 m_Pos;                 // 0x00: the swinging character's position when the swing started
+    u8 m_Left = 0;                    // 0x10: the character faced left (the head turns the other way)
+    bool m_ChecksIgnoreBlock = true;  // 0x11: look up the "BB_IgnoreBlockLv" shape once
+    bool m_IgnoresBlock = false;      // 0x12: what that look-up found
+    u8 pad_13 = 0;
+    f32 m_FromAngle = 0.0f;    // 0x14: the head's angle the last frame
+    f32 m_ToAngle = 0.0f;      // 0x18: and this frame
+    f32 m_AngleOffset = 0.0f;  // 0x1c: cleared by the swing state
+    u8 pad_20[0x24 - 0x20] = {};
+    s32 m_Level = 0;           // 0x24: the charge level, 1 to 3
 };
 
 }  // namespace user
@@ -85,9 +85,11 @@ const s32 HAMMER_EDGE_POINTS = 2;
 
 // One sample of the swept head (0x100 bytes).
 struct HammerSweepFrame {
-    math::Vec3 m_Pos;                             // 0x00
-    math::Vec3 m_Dir;                             // 0x10: the capsule's axis
-    math::Vec3 m_Work[2];                         // 0x20
+    // The first four are plain SDK vectors, copied as one block: main's copies of a frame
+    // (push_back, the reallocation) move their eight words in any order, unlike math::Vec3's.
+    nn::util::Vector3f m_Pos;                     // 0x00
+    nn::util::Vector3f m_Dir;                     // 0x10: the capsule's axis
+    nn::util::Vector3f m_Work[2];                 // 0x20
     math::Vec3 m_Head[HAMMER_HEAD_POINTS];        // 0x40
     math::Vec3 m_Edge[HAMMER_EDGE_POINTS];        // 0xb0
     // What getFrame interpolates after the edge: two single words (a third of their vectors

@@ -139,9 +139,8 @@ typedef void* (*LMS_MallocFunc)(size_t size);
 typedef void (*LMS_FreeFunc)(void* ptr);
 
 // The allocation hooks (0x7102505c58, 0x7102505c60), set by msg::Manager's constructor through
-// the inlined LMS_SetMemFuncs. Defined in src/msg/message_file.cpp, that constructor's unit; until
-// the constructor is written, data/lto_symbols.txt lists them as `extern` so that LTO does not
-// fold the never-stored pointers to null.
+// the inlined LMS_SetMemFuncs. Defined in src/msg/lms.cpp, the library's unit;
+// data/lto_symbols.txt lists them as `extern` so that LTO does not fold them.
 __attribute__((visibility("hidden"))) extern LMS_MallocFunc LMSi_MallocFunc;
 __attribute__((visibility("hidden"))) extern LMS_FreeFunc LMSi_FreeFunc;
 

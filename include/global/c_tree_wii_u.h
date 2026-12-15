@@ -47,13 +47,16 @@ public:
 
 class COcTree {
 public:
-    COcTree() : m_IsOctree(1), m_Dimension(0), m_Depth(0), m_NodeCount(0), m_Range(10000.0f), m_Root(nullptr) {}
+    // m_Dimension and m_NodeCount are left to the zeroing of a value-initialized tree
+    // (`new CTreeWiiU()`): main clears the object first, then stores the rest over it.
+    COcTree() : m_IsOctree(1), m_Depth(0), m_Range(10000.0f), m_Unk1C(0), m_Root(nullptr) {}
 
     u32 m_IsOctree;  // 8 children per node, otherwise 4
     u32 m_Dimension;
     u32 m_Depth;
     u32 m_NodeCount;
     f32 m_Range;
+    u32 m_Unk1C;  // set to 0 with m_Range: main writes both as one 8-byte store
     CTreeNode* m_Root;
 };
 
@@ -70,7 +73,6 @@ public:
     // The size of m_Work, which MeshData makes once the tree is read.
     static const u32 WORK_SIZE = 0x7d4;
 
-    CTreeWiiU() : m_Work(nullptr) {}
     virtual ~CTreeWiiU();
 
     // The bits of three floats.
@@ -126,5 +128,5 @@ public:
     // Fills the face lists of `node` and its children (0x710021e7c0).
     static void ReadFaces(const u32** cursor, CTreeNode* node, u32 childCount);
 
-    u8* m_Work;
+    u8* m_Work = nullptr;  // no constructor of its own, so `new CTreeWiiU()` zeroes the tree
 };

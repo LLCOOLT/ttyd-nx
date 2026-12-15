@@ -2723,42 +2723,66 @@ void BTLUNIT::payWeaponCost(data::WEAPON* weapon) {
     }
 }
 
-// 0x710071c410
-// FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
-// would inline this draft otherwise (smaller than the original, or another shape).
-__attribute__((noinline)) BTLUNIT* BTLUNIT::getGuardKoura() {
-    s32 id = m_Id;
-    for (s32 i = 0; i < UNIT_MAX; i++) {
-        BTLUNIT* koura = g_BattleWork->m_Units[i];
+// FAKE: __builtin_annotation (docs/FAKES.md): keep Loop 1's 64-bit id distinct from -250000000
+// and prevent SimplifyCFG from merging UNITWORK_POINTER and UNITWORK_STRING.
+static inline BTLUNIT* getGuardKouraImpl(s32 id, bool isNone, s32* outIndex) {
+    BTLUNIT* koura;
+    s32 i;
+    for (i = 0; i < UNIT_MAX; i++) {
+        koura = g_BattleWork->m_Units[i];
+        FAKE_CLOBBER();
         if (koura != nullptr && koura->m_Kind == "UNITKIND_MARIO_KOURA") {
             // The shell's unit work 0 against the unit's id: a pointer or string in 64 bits, an
             // integer or truncated float in 32, and -250000000 for a work of none.
             const UnitWork& work = koura->m_UnitWork[0];
             bool same;
             switch (work.m_Type) {
-            case UNITWORK_POINTER:
+            case UNITWORK_INT:
+                same = (isNone ? -250000000 : id) == static_cast<s32>(work.m_Value.i);
+                break;
+            case UNITWORK_FLOAT:
+                same = (isNone ? -250000000 : id) == static_cast<s32>(work.m_Value.f);
+                break;
             case UNITWORK_STRING:
                 same = work.m_Value.i == id;
                 break;
-            case UNITWORK_INT:
-                same = static_cast<s32>(work.m_Value.i) == id;
-                break;
-            case UNITWORK_FLOAT:
-                same = static_cast<s32>(work.m_Value.f) == id;
+            case UNITWORK_POINTER:
+                same = __builtin_annotation(work.m_Value.i, "fake") == id;
                 break;
             case -250000000:
-                same = id == -250000000;
+                same = isNone;
                 break;
             default:
-                same = false;
+                same = !isNone;
                 break;
             }
-            if (same) {
-                return koura;
+            if (!same) {
+                continue;
             }
+            break;
         }
     }
-    return nullptr;
+    *outIndex = i;
+    return koura;
+}
+
+// 0x710071ce00
+// FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
+// would inline this draft otherwise (smaller than the original, or another shape).
+__attribute__((noinline)) BTLUNIT* BTLUNIT::getGuardKoura() {
+    s32 id = m_Id;
+    s32 id2 = __builtin_annotation(id, "fake");
+    s32 i;
+    BTLUNIT* koura;
+    if (id == -250000000) {
+        koura = getGuardKouraImpl(id2, true, &i);
+    } else {
+        koura = getGuardKouraImpl(id2, false, &i);
+    }
+    if (static_cast<u32>(i) >= UNIT_MAX) {
+        return nullptr;
+    }
+    return koura;
 }
 
 // 0x710071ca28
@@ -2985,22 +3009,27 @@ void UNITPARTS::soundSignalMain() {
     if (base == nullptr) {
         return;
     }
-    snd::Handle handle = base->m_SoundSignal;
-    snd::SoundSignal* signal = handle.Get<snd::SoundSignal>();
+    snd::SoundSignal* signal;
+    {
+        snd::Handle handle = base->m_SoundSignal;
+        signal = handle.Get<snd::SoundSignal>();
+    }
     if (signal == nullptr) {
         return;
     }
     // The unit's size and its own addition to the signal's sound names.
     std::string add = "";
-    s32 turn = 0;
-    s32 power;
-    m_Unit->getStatus(STATUS_BIG, &turn, &power);
-    if (turn != 0) {
-        add.append("_Big");
-    } else {
-        m_Unit->getStatus(STATUS_SMALL, &turn, &power);
+    {
+        s32 turn;
+        s32 power;
+        m_Unit->getStatus(__builtin_annotation(STATUS_BIG, "fake"), &turn, &power);
         if (turn != 0) {
-            add.append("_Small");
+            add.append("_Big");
+        } else {
+            m_Unit->getStatus(__builtin_annotation(STATUS_SMALL, "fake"), &turn, &power);
+            if (turn != 0) {
+                add.append("_Small");
+            }
         }
     }
     if (m_Unit->m_SoundSignalAddName != "") {
@@ -3010,9 +3039,12 @@ void UNITPARTS::soundSignalMain() {
     // A footstep the signal asked for: "<label><ground suffix>", else the signal's name, else
     // "<name>_Plain", from the body.
     if (signal->m_LastFrame == 1) {
-        const char* const* suffixes =
-            m_Unit->m_Position.get_y() < -25.0f ? s_PartsFootstepSuffixLow : s_PartsLandSuffix;
-        const char* suffix = suffixes[pouch::g_PouchData->batStageSet];
+        const char* suffix;
+        if (m_Unit->m_Position.get_y() < -25.0f) {
+            suffix = s_PartsFootstepSuffixLow[pouch::g_PouchData->batStageSet];
+        } else {
+            suffix = s_PartsLandSuffix[pouch::g_PouchData->batStageSet];
+        }
         char name[0x100];
         strcpy(name, signal->m_LastLabel);
         strcat(name, suffix);
@@ -3244,23 +3276,47 @@ namespace btl {
 
 // The guard windows of `unit`: Mario's, else the partner's.
 static inline ACGuardWindow* GetGuardWindow(ACWork* ac, unit::BTLUNIT* unit) {
-    return unit->m_KindId == unit::KIND_ID_MARIO ? &ac->m_MarioGuard : &ac->m_PartyGuard;
+    return unit->m_KindId == unit::KIND_ID_MARIO ? reinterpret_cast<ACGuardWindow*>(&ac->m_MarioGuardTime)
+                                                : reinterpret_cast<ACGuardWindow*>(&ac->m_PartyGuardTime);
 }
 
 // 0x7100722490
 void BattleAcHelpMain() {
-    if (g_ACHelpDisp.m_State != ACHELP_STATE_HIDDEN && g_ACHelpDisp.m_State != ACHELP_STATE_STOPPED &&
-        !(g_BattleWork->m_BattleFlags & BATTLEFLAG_FIRST_ATTACK) && g_ACHelpDisp.m_Message != nullptr) {
-        if (!g_ACHelpOpen) {
-            g_ACHelpOpen = true;
-            g_BattleWork->m_UIManager->getUI<ui::UIHelpAC>()->start();
+    BattleWork* work;
+    switch (g_ACHelpDisp.m_State) {
+    case ACHELP_STATE_HIDDEN:
+    case ACHELP_STATE_STOPPED: {
+        // FAKE: FAKE_VALUE_VOLATILE (docs/FAKES.md): keeps the g_BattleWork load in the
+        // hidden/stopped branch instead of hoisting it into the entry block.
+        BattleWork** p = &g_BattleWork;
+        FAKE_VALUE_VOLATILE(p);
+        work = *p;
+        goto close;
+    }
+    default:
+        work = g_BattleWork;
+        if (__builtin_expect(!(work->m_BattleFlags & BATTLEFLAG_FIRST_ATTACK), 1) && g_ACHelpDisp.m_Message != nullptr) {
+            // FAKE: FAKE_VALUE (docs/FAKES.md): emits tbnz w10, #0 instead of cbnz w10.
+            u32 open = g_ACHelpOpen;
+            FAKE_VALUE(open);
+            if (!(open & 1)) {
+                g_ACHelpOpen = true;
+                work->m_UIManager->getUI<ui::UIHelpAC>()->start();
+            }
+        } else {
+        close:
+            // FAKE: FAKE_VALUE (docs/FAKES.md): keeps cmp w10, #1 / b.ne instead of cbz.
+            u32 open = g_ACHelpOpen;
+            FAKE_VALUE(open);
+            if (__builtin_expect(open == 1, 1)) {
+                // The window stays a little before it closes.
+                g_ACHelpOpen = false;
+                ui::UIHelpAC* help = work->m_UIManager->getUI<ui::UIHelpAC>();
+                help->m_Timer = 10.0f;
+                help->m_State = ui::HELP_AC_STATE_TIMED;
+            }
         }
-    } else if (g_ACHelpOpen) {
-        // The window stays a little before it closes.
-        g_ACHelpOpen = false;
-        ui::UIHelpAC* help = g_BattleWork->m_UIManager->getUI<ui::UIHelpAC>();
-        help->m_Timer = 10.0f;
-        help->m_State = ui::HELP_AC_STATE_TIMED;
+        break;
     }
     if (g_ACHelpDisp.m_Speed > 0.0f) {
         g_ACHelpDisp.m_Speed -= pouch::g_PouchData->fieldTimeStep;
@@ -3352,8 +3408,8 @@ void BattleActionCommandGuardMain(ACWork* ac) {
                         mario->m_Status.m_KoTurn == 0 && !(mario->m_StatusFlags & unit::STATUSFLAG_TURN) &&
                         mario->m_Hp > 0 && !(mario->m_Attribute & unit::UNITATTR_KouraGuardEnable);
 
-        StepGuardTime(ac->m_MarioGuard.m_CounterMashTime);
-        StepGuardTime(ac->m_MarioGuard.m_GuardMashTime);
+        StepGuardTime(ac->m_MarioCounterMashTime);
+        StepGuardTime(ac->m_MarioGuardMashTime);
 
         bool cancelGuard = false;
         u32 dmgDiff = static_cast<u32>(mario->m_DamagePattern) - 0x28;
@@ -3365,11 +3421,11 @@ void BattleActionCommandGuardMain(ACWork* ac) {
             active = (cancelGuard || dmgDiff < 3) && canGuard;
         }
 
-        if (active && ac->m_MarioGuard.m_CounterMashTime <= 0.0f && ac->m_MarioGuard.m_GuardMashTime <= 0.0f) {
-            if (ac->m_MarioGuard.m_CounterTime > 0.0f) {
-                ac->m_MarioGuard.m_CounterTime -= pouch::g_PouchData->fieldTimeStep;
-                if (ac->m_MarioGuard.m_CounterTime <= 0.0f) {
-                    ac->m_MarioGuard.m_CounterMashTime =
+        if (active && ac->m_MarioCounterMashTime <= 0.0f && ac->m_MarioGuardMashTime <= 0.0f) {
+            if (ac->m_MarioCounterTime > 0.0f) {
+                ac->m_MarioCounterTime -= pouch::g_PouchData->fieldTimeStep;
+                if (ac->m_MarioCounterTime <= 0.0f) {
+                    ac->m_MarioCounterMashTime =
                         cancelGuard ? static_cast<f32>(cMash) * 0.5f : static_cast<f32>(cMash);
                     if (!IsRunningEventInline(mario->m_DataEventChildContext) &&
                         (dmgDiff < 3 || !unit::IsRunningEvent(mario->m_DamageEventContext))) {
@@ -3385,10 +3441,10 @@ void BattleActionCommandGuardMain(ACWork* ac) {
                     }
                 }
             }
-            if (ac->m_MarioGuard.m_GuardTime > 0.0f) {
-                ac->m_MarioGuard.m_GuardTime -= pouch::g_PouchData->fieldTimeStep;
-                if (ac->m_MarioGuard.m_GuardTime <= 0.0f) {
-                    ac->m_MarioGuard.m_GuardMashTime =
+            if (ac->m_MarioGuardTime > 0.0f) {
+                ac->m_MarioGuardTime -= pouch::g_PouchData->fieldTimeStep;
+                if (ac->m_MarioGuardTime <= 0.0f) {
+                    ac->m_MarioGuardMashTime =
                         cancelGuard ? static_cast<f32>(gMash) * 0.5f : static_cast<f32>(gMash);
                     unit::UNITPARTS* parts = mario->findBodyParts();
                     SetPoseSpeedRateInline(parts, 1.0f);
@@ -3435,20 +3491,20 @@ void BattleActionCommandGuardMain(ACWork* ac) {
                         wp->m_UIManager->getUI<ui::UIGuard>()->start();
                     }
                 }
-                if (ac->m_MarioGuard.m_CounterTime <= 0.0f && ac->m_MarioGuard.m_GuardTime <= 0.0f &&
+                if (ac->m_MarioCounterTime <= 0.0f && ac->m_MarioGuardTime <= 0.0f &&
                     counterEnabled && (g_BtlPads[0].m_Trigger[0] & BTLPAD_B)) {
-                    ac->m_MarioGuard.m_CounterTime = static_cast<f32>(cFrames);
-                    ac->m_MarioGuard.m_CounterMashTime = static_cast<f32>(defenceMash);
+                    ac->m_MarioCounterTime = static_cast<f32>(cFrames);
+                    ac->m_MarioCounterMashTime = static_cast<f32>(defenceMash);
                     if (!IsRunningEventInline(mario->m_DataEventChildContext)) {
                         unit::KillEvent(mario->m_DamageEventContext);
                         mario->m_RotDir = 0.0f;
                     }
                     mario->findBodyParts()->changePoseTypeForceHold(0x36);
                 }
-                if (ac->m_MarioGuard.m_CounterTime <= 0.0f && ac->m_MarioGuard.m_GuardTime <= 0.0f &&
+                if (ac->m_MarioCounterTime <= 0.0f && ac->m_MarioGuardTime <= 0.0f &&
                     guardEnabled && (g_BtlPads[0].m_Trigger[0] & BTLPAD_A)) {
-                    ac->m_MarioGuard.m_GuardTime = static_cast<f32>(gFrames);
-                    ac->m_MarioGuard.m_GuardMashTime = static_cast<f32>(defenceMash);
+                    ac->m_MarioGuardTime = static_cast<f32>(gFrames);
+                    ac->m_MarioGuardMashTime = static_cast<f32>(defenceMash);
                     unit::KillEvent(mario->m_DamageEventContext);
                     if (!(mario->m_UnitFlags & unit::UNITFLAG_Drain_Pose)) {
                         mario->findBodyParts()->changePoseTypeForce(0x24);
@@ -3489,8 +3545,8 @@ void BattleActionCommandGuardMain(ACWork* ac) {
                     party->m_Status.m_KoTurn == 0 && !(party->m_StatusFlags & unit::STATUSFLAG_TURN) &&
                     party->m_Hp > 0 && !(party->m_Attribute & unit::UNITATTR_KouraGuardEnable);
 
-    StepGuardTime(ac->m_PartyGuard.m_CounterMashTime);
-    StepGuardTime(ac->m_PartyGuard.m_GuardMashTime);
+    StepGuardTime(ac->m_PartyCounterMashTime);
+    StepGuardTime(ac->m_PartyGuardMashTime);
 
     bool cancelGuard = false;
     u32 dmgDiff = static_cast<u32>(party->m_DamagePattern) - 0x28;
@@ -3504,14 +3560,14 @@ void BattleActionCommandGuardMain(ACWork* ac) {
             return;
         }
     }
-    if (ac->m_PartyGuard.m_CounterMashTime > 0.0f || ac->m_PartyGuard.m_GuardMashTime > 0.0f) {
+    if (ac->m_PartyCounterMashTime > 0.0f || ac->m_PartyGuardMashTime > 0.0f) {
         return;
     }
 
-    if (ac->m_PartyGuard.m_CounterTime > 0.0f) {
-        ac->m_PartyGuard.m_CounterTime -= pouch::g_PouchData->fieldTimeStep;
-        if (ac->m_PartyGuard.m_CounterTime <= 0.0f) {
-            ac->m_PartyGuard.m_CounterMashTime =
+    if (ac->m_PartyCounterTime > 0.0f) {
+        ac->m_PartyCounterTime -= pouch::g_PouchData->fieldTimeStep;
+        if (ac->m_PartyCounterTime <= 0.0f) {
+            ac->m_PartyCounterMashTime =
                 cancelGuard ? static_cast<f32>(cMash) * 0.5f : static_cast<f32>(cMash);
             if (!IsRunningEventInline(party->m_DataEventChildContext) &&
                 (dmgDiff < 3 || !unit::IsRunningEvent(party->m_DamageEventContext))) {
@@ -3527,10 +3583,10 @@ void BattleActionCommandGuardMain(ACWork* ac) {
             }
         }
     }
-    if (ac->m_PartyGuard.m_GuardTime > 0.0f) {
-        ac->m_PartyGuard.m_GuardTime -= pouch::g_PouchData->fieldTimeStep;
-        if (ac->m_PartyGuard.m_GuardTime <= 0.0f) {
-            ac->m_PartyGuard.m_GuardMashTime =
+    if (ac->m_PartyGuardTime > 0.0f) {
+        ac->m_PartyGuardTime -= pouch::g_PouchData->fieldTimeStep;
+        if (ac->m_PartyGuardTime <= 0.0f) {
+            ac->m_PartyGuardMashTime =
                 cancelGuard ? static_cast<f32>(gMash) * 0.5f : static_cast<f32>(gMash);
             unit::UNITPARTS* parts = party->findBodyParts();
             SetPoseSpeedRateInline(parts, 1.0f);
@@ -3567,20 +3623,20 @@ void BattleActionCommandGuardMain(ACWork* ac) {
             }
         }
     }
-    if (ac->m_PartyGuard.m_CounterTime <= 0.0f && ac->m_PartyGuard.m_GuardTime <= 0.0f &&
+    if (ac->m_PartyCounterTime <= 0.0f && ac->m_PartyGuardTime <= 0.0f &&
         counterEnabled && (g_BtlPads[0].m_Trigger[0] & BTLPAD_B)) {
-        ac->m_PartyGuard.m_CounterTime = static_cast<f32>(cFrames);
-        ac->m_PartyGuard.m_CounterMashTime = static_cast<f32>(defenceMash);
+        ac->m_PartyCounterTime = static_cast<f32>(cFrames);
+        ac->m_PartyCounterMashTime = static_cast<f32>(defenceMash);
         if (!IsRunningEventInline(party->m_DataEventChildContext)) {
             unit::KillEvent(party->m_DamageEventContext);
             party->m_RotDir = 0.0f;
         }
         party->findBodyParts()->changePoseTypeForceHold(0x36);
     }
-    if (ac->m_PartyGuard.m_CounterTime <= 0.0f && ac->m_PartyGuard.m_GuardTime <= 0.0f &&
+    if (ac->m_PartyCounterTime <= 0.0f && ac->m_PartyGuardTime <= 0.0f &&
         guardEnabled && (g_BtlPads[0].m_Trigger[0] & BTLPAD_A)) {
-        ac->m_PartyGuard.m_GuardTime = static_cast<f32>(gFrames);
-        ac->m_PartyGuard.m_GuardMashTime = static_cast<f32>(defenceMash);
+        ac->m_PartyGuardTime = static_cast<f32>(gFrames);
+        ac->m_PartyGuardMashTime = static_cast<f32>(defenceMash);
         unit::KillEvent(party->m_DamageEventContext);
         if (!(party->m_UnitFlags & unit::UNITFLAG_Drain_Pose)) {
             party->findBodyParts()->changePoseTypeForce(0x24);
@@ -3625,7 +3681,18 @@ void BattleActionCommandDeclareACResult(ACWork* ac, data::WEAPON* weapon, s32 re
 }
 
 // How many of `keys` the last `frames` frames of the guard's key history hold.
-static inline s32 CountGuardKeys(ACWork* ac, s32 frames, u32 keys) {
+// The counter window counts the B bit first.
+static inline s32 CountCounterKeys(ACWork* ac, s32 frames) {
+    s32 count = 0;
+    for (s32 i = 0; i < frames; i++) {
+        u32 pressed = ac->m_GuardInput.m_KeyHistory[i];
+        count += (pressed & BTLPAD_B) != 0;
+        count += (pressed & BTLPAD_A) != 0;
+    }
+    return count;
+}
+
+static inline __attribute__((always_inline)) s32 CountGuardKeys(ACWork* ac, s32 frames, u32 keys) {
     s32 count = 0;
     for (s32 i = 0; i < frames; i++) {
         u32 pressed = ac->m_GuardInput.m_KeyHistory[i];
@@ -3640,8 +3707,9 @@ static inline s32 CountGuardKeys(ACWork* ac, s32 frames, u32 keys) {
 }
 
 // 0x7100723bd8
-// Stays U (1240 against 1248 bytes): main keeps &counterFrames in x23 from the entry, the counter
-// window's loop adds the B bit before the A bit, and the shared count test is a branch (cmp #1; b.gt).
+// Stays U (1244 against 1248 bytes): CodeGenPrepare splits the windows' large field offsets into a
+// base made at the entry (main has no split, so &counterFrames stays in x23 there), and the shared
+// count test is a branch in main (cmp #1; b.gt).
 s32 BattleActionCommandCheckDefence(ACWork* ac, unit::BTLUNIT* unit, data::WEAPON* weapon) {
     data::g_WeaponACTable.Find("MARIO_WEAPON_DEFENCE");
     data::WeaponAC* counterAC = data::g_WeaponACTable.Find("MARIO_WEAPON_COUNTER");
@@ -3667,9 +3735,11 @@ s32 BattleActionCommandCheckDefence(ACWork* ac, unit::BTLUNIT* unit, data::WEAPO
         }
         // A press in the counter window's frames that missed it is a mash.
         s32 frames = counterFrames[level];
-        result = frames > 0 && CountGuardKeys(g_BattleWork->m_AC, frames, BTLPAD_A | BTLPAD_B) > 0
-                     ? AC_DEFENCE_MASHED
-                     : AC_DEFENCE_NO_PRESS;
+        if (frames > 0 && CountCounterKeys(g_BattleWork->m_AC, frames) > 0) {
+            result = AC_DEFENCE_MASHED;
+        } else {
+            result = AC_DEFENCE_NO_PRESS;
+        }
         ac->m_ResultACDefence = result;
     }
     if (ac->m_CounterLectureMode) {
@@ -3707,20 +3777,18 @@ clear:
 // 0x71007240b8
 void BattleACResetGuardWait(ACWork* ac, unit::BTLUNIT* unit) {
     if (unit->m_KindId == unit::KIND_ID_MARIO) {
-        if (ac->m_MarioGuard.m_GuardTime > 0.0f) {
-            ac->m_MarioGuard.m_GuardTime = ac->m_MarioGuard.m_GuardFrames;
+        if (ac->m_MarioGuardTime > 0.0f) {
+            ac->m_MarioGuardTime = ac->m_MarioGuardFrames;
         }
-        if (ac->m_MarioGuard.m_CounterTime > 0.0f) {
-            ac->m_MarioGuard.m_CounterTime = ac->m_MarioGuard.m_CounterFrames;
+        if (ac->m_MarioCounterTime > 0.0f) {
+            ac->m_MarioCounterTime = ac->m_MarioCounterFrames;
         }
     } else if (unit->m_KindId == unit::KIND_ID_PARTY) {
-        if (ac->m_PartyGuard.m_GuardTime > 0.0f) {
-            ac->m_PartyGuard.m_GuardTime = ac->m_PartyGuard.m_GuardFrames;
+        if (ac->m_PartyGuardTime > 0.0f) {
+            ac->m_PartyGuardTime = ac->m_PartyGuardFrames;
         }
-        if (ac->m_PartyGuard.m_CounterTime > 0.0f) {
-            ac->m_PartyGuard.m_CounterTime = ac->m_PartyGuard.m_CounterFrames;
-            // FAKE: keeps SimplifyCFG from sinking this load/store pair into one with Mario's (docs/FAKES.md).
-            FAKE_BARRIER();
+        if (ac->m_PartyCounterTime > 0.0f) {
+            ac->m_PartyCounterTime = ac->m_PartyCounterFrames;
         }
     }
 }
@@ -3730,24 +3798,22 @@ void BattleACResetGuardWait(ACWork* ac, unit::BTLUNIT* unit) {
 static inline void ResetGuardResult(ACWork* ac, unit::BTLUNIT* unit) {
     ac->m_ResultACDefence = AC_DEFENCE_NO_PRESS;
     if (unit->m_KindId == unit::KIND_ID_MARIO) {
-        if (ac->m_MarioGuard.m_GuardMashTime > 0.0f) {
+        if (ac->m_MarioGuardMashTime > 0.0f) {
             ac->m_ResultACDefence = AC_DEFENCE_MASHED;
-            ac->m_MarioGuard.m_GuardMashTime = 1.0f;
+            ac->m_MarioGuardMashTime = 1.0f;
         }
-        if (ac->m_MarioGuard.m_CounterMashTime > 0.0f) {
+        if (ac->m_MarioCounterMashTime > 0.0f) {
             ac->m_ResultACDefence = AC_DEFENCE_MASHED;
-            ac->m_MarioGuard.m_CounterMashTime = 1.0f;
+            ac->m_MarioCounterMashTime = 1.0f;
         }
     } else if (unit->m_KindId == unit::KIND_ID_PARTY) {
-        if (ac->m_PartyGuard.m_GuardMashTime > 0.0f) {
+        if (ac->m_PartyGuardMashTime > 0.0f) {
             ac->m_ResultACDefence = AC_DEFENCE_MASHED;
-            ac->m_PartyGuard.m_GuardMashTime = 1.0f;
+            ac->m_PartyGuardMashTime = 1.0f;
         }
-        if (ac->m_PartyGuard.m_CounterMashTime > 0.0f) {
+        if (ac->m_PartyCounterMashTime > 0.0f) {
             ac->m_ResultACDefence = AC_DEFENCE_MASHED;
-            ac->m_PartyGuard.m_CounterMashTime = 1.0f;
-            // FAKE: keeps SimplifyCFG from sinking these stores into one with Mario's (docs/FAKES.md).
-            FAKE_BARRIER();
+            ac->m_PartyCounterMashTime = 1.0f;
         }
     }
 }

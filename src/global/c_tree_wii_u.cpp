@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "collision/dbg/debug_flag.h"
+#include "fake.h"
 #include "fs/crc32.h"
 #include "mem/manager.h"
 #include "nn/util/util_MathEst.h"
@@ -81,7 +82,8 @@ void CTreeWiiU::ReadFaces(const u32** cursor, CTreeNode* node, u32 childCount) {
 // nn::util::VectorLoad for a 3-vector: x and y as one pair, z with w = 0.
 static inline void LoadVector(nn::util::Vector3fType* out, const CTreeWiiU::FileVector& source) {
     u32 xy[2] = {source.x, source.y};
-    out->_v = vcombine_f32(vld1_f32(reinterpret_cast<const f32*>(xy)), vcreate_f32(source.z));
+    // FAKE: volatile 64-bit load keeps xy on the stack (stp + ldur d0) instead of SROA scalarizing it.
+    out->_v = vcombine_f32(*reinterpret_cast<const volatile float32x2_t*>(xy), vcreate_f32(source.z));
 }
 
 // Copies a field byte by byte: the file's fields are not aligned.
@@ -100,9 +102,9 @@ void CTreeWiiU::Load(const FileHeader* data) {
     if (data == nullptr || m_Root != nullptr || data->version != 0) {
         return;
     }
+    u32 nodeCount = data->nodeCount;
     u32 dimension = data->dimension;
     u32 depth = data->depth;
-    u32 nodeCount = data->nodeCount;
     f32 range = data->range;
     m_Dimension = dimension;
     m_Depth = depth;
@@ -124,14 +126,16 @@ void CTreeWiiU::Load(const FileHeader* data) {
         }
     }
 
-    const Node* cursor = nodes;
-    const u32* faces = reinterpret_cast<const u32*>(src);
     u32 childCount = m_IsOctree == 1 ? 8 : 4;
-    if (m_Root == nullptr) {
-        m_Root = new CTreeNode;
-        s32 nodeIndex = 0;
-        ReadNode(&cursor, m_Root, childCount, &nodeIndex);
-        ReadFaces(&faces, m_Root, childCount);
+    {
+        const Node* cursor = nodes;
+        const u32* faces = reinterpret_cast<const u32*>(src);
+        if (m_Root == nullptr) {
+            m_Root = new CTreeNode;
+            s32 nodeIndex = 0;
+            ReadNode(&cursor, m_Root, childCount, &nodeIndex);
+            ReadFaces(&faces, m_Root, childCount);
+        }
     }
     if (nodes != nullptr) {
         delete[] nodes;
@@ -165,111 +169,75 @@ void CTreeWiiU::ReadNode(const Node** cursor, CTreeNode* node, u32 childCount, s
 
 // ---- the scene's mesh grid ---------------------------------------------------------------------
 
-// The cell coordinates of a box in the grid `lists`: the high and low cell along the first axis,
-// then along the second (x and y, z and y, or x and z by the grid's dimension). The second axis is
-// read by index.
-static u32 CalcCellCode(const CCollisionScene::FaceLists* lists, const math::Vec3& max, const math::Vec3& min) {
-    f32 maxA;
+// The cell coordinates of the box min..max in the grid `lists`: the high and low cell along the first
+// axis, then along the second (x and y, z and y, or x and z by the grid's dimension), packed into one
+// code. The second axis is read by index. Inlined in BuildFaceLists, GetCellIndex and GetEntries. The
+// zero-size checks are `?:` (an `if` lets InstCombine sink the axis-B reads past the checks, but main
+// reads them first), and the casts to bytes run maxA, minA, maxB, minB as in main.
+static u32 CalcBoxCode(const CCollisionScene::FaceLists* lists, const math::Vec3& min, const math::Vec3& max) {
+    math::Vec3 hi = max - lists->m_Min;
+    math::Vec3 lo = min - lists->m_Min;
     f32 minA;
+    f32 maxA;
     f32 sizeA;
     f32 sizeB;
     s32 axisB;
     if (lists->m_Dimension == 2) {
-        maxA = max.get_z();
-        minA = min.get_z();
-        sizeA = lists->m_Size.get_z();
-        sizeB = lists->m_Size.get_y();
+        maxA = hi.get_z();
+        minA = lo.get_z();
+        // FAKE (docs/FAKES.md): main reads the size with one `ldr q` and lane moves.
+        float32x4_t size = lists->m_Size._v;
+        FAKE_KEEP_VECTOR(size);
+        sizeA = vgetq_lane_f32(size, 2);
+        sizeB = vgetq_lane_f32(size, 1);
         axisB = 1;
     } else if (lists->m_Dimension == 1) {
-        maxA = max.get_x();
-        minA = min.get_x();
+        maxA = hi.get_x();
+        minA = lo.get_x();
         sizeA = lists->m_Size.get_x();
         sizeB = lists->m_Size.get_y();
         axisB = 1;
     } else {
-        maxA = max.get_x();
-        minA = min.get_x();
+        maxA = hi.get_x();
+        minA = lo.get_x();
         sizeA = lists->m_Size.get_x();
         sizeB = lists->m_Size.get_z();
         axisB = 2;
     }
-    f32 maxB = max._v[axisB];
-    f32 minB = min._v[axisB];
-    if (sizeA == 0.0f) {
-        sizeA = 0.01f;
-    }
-    if (sizeB == 0.0f) {
-        sizeB = 0.01f;
-    }
+    f32 maxB = hi._v[axisB];
+    f32 minB = lo._v[axisB];
+    sizeA = sizeA == 0.0f ? 0.01f : sizeA;
+    sizeB = sizeB == 0.0f ? 0.01f : sizeB;
     f32 resolution = static_cast<f32>(static_cast<s32>(lists->m_Resolution));
     f32 last = resolution - 1.0f;
     f32 cellMaxA = std::fmin(std::fmax(maxA / sizeA * resolution, 0.0f), last);
+    f32 cellMinA = std::fmin(std::fmax(minA / sizeA * resolution, 0.0f), last);
     f32 cellMaxB = std::fmin(std::fmax(maxB / sizeB * resolution, 0.0f), last);
     f32 cellMinB = std::fmin(std::fmax(minB / sizeB * resolution, 0.0f), last);
-    f32 cellMinA = std::fmin(std::fmax(minA / sizeA * resolution, 0.0f), last);
-    return static_cast<u32>(static_cast<u8>(cellMaxA)) | static_cast<u32>(static_cast<u8>(cellMinA)) << 8 |
-           static_cast<u32>(static_cast<u8>(cellMaxB)) << 16 | static_cast<u32>(static_cast<u8>(cellMinB)) << 24;
+    u32 codeMaxA = static_cast<u8>(cellMaxA);
+    u32 codeMinA = static_cast<u8>(cellMinA);
+    u32 codeMaxB = static_cast<u8>(cellMaxB);
+    u32 codeMinB = static_cast<u8>(cellMinB);
+    return codeMinB << 24 | codeMaxB << 16 | codeMinA << 8 | codeMaxA;
 }
 
 // Not a function of its own in main: inlined at link time into CollisionMap::ObjTree::entry. Kept in
 // this unit, the code's stack slot never escapes in entry's own unit, so entry's free of the old
 // cell buffer stays a tail call as in main.
 s32 CCollisionScene::FaceLists::GetCellIndex(const math::Vec3& min, const math::Vec3& max) const {
-    math::Vec3 lo = min - m_Min;
-    math::Vec3 hi = max - m_Min;
-    f32 maxA;
-    f32 minA;
-    f32 sizeA;
-    f32 sizeB;
-    s32 axisB;
-    if (m_Dimension == 2) {
-        maxA = hi.get_z();
-        minA = lo.get_z();
-        sizeA = m_Size.get_z();
-        sizeB = m_Size.get_y();
-        axisB = 1;
-    } else if (m_Dimension == 1) {
-        maxA = hi.get_x();
-        minA = lo.get_x();
-        sizeA = m_Size.get_x();
-        sizeB = m_Size.get_y();
-        axisB = 1;
-    } else {
-        maxA = hi.get_x();
-        minA = lo.get_x();
-        sizeA = m_Size.get_x();
-        sizeB = m_Size.get_z();
-        axisB = 2;
-    }
-    f32 maxB = hi._v[axisB];
-    f32 minB = lo._v[axisB];
-    if (sizeA == 0.0f) {
-        sizeA = 0.01f;
-    }
-    if (sizeB == 0.0f) {
-        sizeB = 0.01f;
-    }
-    f32 resolution = static_cast<f32>(static_cast<s32>(m_Resolution));
-    f32 last = resolution - 1.0f;
-    f32 cellMaxA = std::fmin(std::fmax(maxA / sizeA * resolution, 0.0f), last);
-    f32 cellMinA = std::fmin(std::fmax(minA / sizeA * resolution, 0.0f), last);
-    f32 cellMaxB = std::fmin(std::fmax(maxB / sizeB * resolution, 0.0f), last);
-    f32 cellMinB = std::fmin(std::fmax(minB / sizeB * resolution, 0.0f), last);
-    u32 code = static_cast<u32>(static_cast<u8>(cellMinB)) << 24 | static_cast<u32>(static_cast<u8>(cellMaxB)) << 16 |
-               static_cast<u32>(static_cast<u8>(cellMinA)) << 8 | static_cast<u32>(static_cast<u8>(cellMaxA));
+    u32 code = CalcBoxCode(this, min, max);
     return GetCellIndex(reinterpret_cast<const u8*>(&code));
 }
 
 // 0x710021c820
 void CCollisionScene::BuildFaceLists() {
-    FaceLists* lists = m_FaceLists;
-    if (lists == nullptr) {
+    if (m_FaceLists == nullptr) {
         return;
     }
-    for (std::vector<FaceLists::List>::iterator it = lists->m_Lists.begin();
-         it != lists->m_Lists.end(); ++it) {
-        it->clear();
+    for (FaceLists::List& list : m_FaceLists->m_Lists) {
+        list.clear();
     }
+    FaceLists* lists = m_FaceLists;
     u32 count = GetMeshCount();
     for (u32 i = 0; i < count; i++) {
         CMeshWiiU* mesh = GetMesh(i);
@@ -282,17 +250,21 @@ void CCollisionScene::BuildFaceLists() {
             min = mesh->m_Min;
             max = mesh->m_Max;
         } else {
-            math::Vec3 radius(mesh->m_Radius, mesh->m_Radius, mesh->m_Radius);
-            min = mesh->m_WorldCenter - radius;
-            max = mesh->m_WorldCenter + radius;
+            // FAKE: main reads the center with one `ldr q` and lane moves (not three scalar
+            // loads), and the radius after it.
+            float32x4_t center = mesh->m_WorldCenter._v;
+            FAKE_KEEP_VECTOR(center);
+            f32 radius = mesh->m_Radius;
+            max = math::Vec3(center[0] + radius, center[1] + radius, center[2] + radius);
+            min = math::Vec3(center[0] - radius, center[1] - radius, center[2] - radius);
         }
         if (mesh->m_IsScaled) {
-            min *= mesh->m_Scale;
             max *= mesh->m_Scale;
+            min *= mesh->m_Scale;
         }
-        min = min + mesh->m_Origin - lists->m_Min;
-        max = max + mesh->m_Origin - lists->m_Min;
-        u32 code = CalcCellCode(lists, max, min);
+        math::Vec3 hi = max + mesh->m_Origin;
+        math::Vec3 lo = min + mesh->m_Origin;
+        u32 code = CalcBoxCode(lists, lo, hi);
         s32 cell = lists->GetCellIndex(reinterpret_cast<const u8*>(&code));
         lists->m_Lists[cell].push_back(i);
     }
@@ -301,13 +273,12 @@ void CCollisionScene::BuildFaceLists() {
 // 0x710021db28
 CCollisionScene::FaceLists::List CCollisionScene::FaceLists::GetEntries(const math::Vec3& min,
                                                                         const math::Vec3& max) const {
-    u32 code = CalcCellCode(this, max - m_Min, min - m_Min);
+    u32 code = CalcBoxCode(this, min, max);
     Cell cell = GetCell(reinterpret_cast<const u8*>(&code));
     List entries;
     entries.reserve(0x400);
     // The cell and every cell above it, from the deepest level up.
-    s32 index = cell.m_Index;
-    for (s32 up = cell.m_Level; up > 0;) {
+    for (s32 up = cell.m_Level, index = cell.m_Index; up > 0;) {
         up--;
         index >>= 2;
         const List& list = m_Lists[((1 << (up * 2)) - 1) / 3 + index];

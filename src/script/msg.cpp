@@ -104,12 +104,23 @@ const s32 DOWN = -300;
 // 0x7100610ff0
 // Gives `handle`'s message the voice of the speaker `chr`, an NPC or else a partner of that name:
 // "Enable" and "Disable" switch the voice on and off, any other label is the voice.
+static inline wld::chr::Chr* GetChrLikely(const wld::chr::ChrHandle& h) {
+    if (__builtin_expect(h.m_Index == util::HANDLE_INDEX_NONE, 0)) {
+        return nullptr;
+    }
+    util::HandleSlot& slot = util::g_HandleSlots[h.m_Type][h.m_Index];
+    if (slot.object == nullptr) {
+        return nullptr;
+    }
+    return slot.serial == h.m_Serial ? static_cast<wld::chr::Chr*>(slot.object) : nullptr;
+}
+
 static void SetChrVoice(msg::Handle<msg::Message> handle, wld::chr::ChrHandle chr) {
-    wld::fld::npc::NpcHandle npc = wld::fld::npc::GetHandle(chr.get()->m_Name, wld::fld::npc::NpcHandle());
+    wld::fld::npc::NpcHandle npc = wld::fld::npc::GetHandle(GetChrLikely(chr)->m_Name, wld::fld::npc::NpcHandle());
     wld::fld::party::PartyHandle party = wld::fld::party::GetHandle(chr.get()->m_Name, wld::fld::party::PartyHandle());
-    wld::chr::Chr* speaker = npc.get();
+    wld::chr::Chr* speaker = party.get();
     if (speaker == nullptr) {
-        speaker = party.get();
+        speaker = npc.get();
         if (speaker == nullptr) {
             return;
         }
@@ -1036,13 +1047,16 @@ s32 WaitMessage(msg::Handle<msg::Message> handle, const as::string& talkAnime, c
         as::Context::current()->m_NativeWork.setFloat(0.0f);
     }
     if (msec == 0.0f) {
-        // FIXME: the window states (Message::m_State) are not named; 0x11 waits to open.
-        if (handle->m_State != 0x11 && handle->isTextEnd()) {
+        // FIXME: the window states (Message::m_State) are not named; state 0x11 also ends the wait.
+        if (handle->m_State == 0x11 || handle->isTextEnd()) {
             s32 result = handle->m_SelectResult;
             as::Context::current()->done();
             return result;
         }
-    } else if (msec > 0.0f) {
+    }
+    if (msec > 0.0f) {
+        // The game looks the context up once more and drops it.
+        as::Context::current();
         f32 waited = sys::time::g_TimeManager->m_Timers[sys::time::TIMER_FIELD].m_Rate +
                      as::Context::current()->m_NativeWork.getFloat();
         as::Context::current()->m_NativeWork.setFloat(waited);

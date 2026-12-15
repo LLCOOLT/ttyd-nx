@@ -144,8 +144,30 @@ static inline void ReturnRing(BattleWork* wp, bool back, bool keepGrow) {
 
 // 0x71007d00ac
 UICommandList::UICommandList(Manager* manager)
-    : UIBase(manager), m_Layout(nullptr), m_Cursor(nullptr), m_ScrollArrow(nullptr), m_SelectName(""),
-      m_SelectIcon("") {
+    : UIBase(manager) {
+    for (s32 i = 0; i < COMMAND_LIST_BUTTON_MAX; i++) {
+        if (i == 0) {
+            new (&m_Buttons[0].m_Position) math::Vec3(0.0f, 0.0f, 0.0f);
+            m_Layout = nullptr;
+            m_Cursor = nullptr;
+            m_Buttons[0].m_Layout = reinterpret_cast<UILayer*>(__builtin_annotation(0, "fake"));
+        }
+        new (&m_Buttons[i].m_Scale) math::Vec3(1.0f, 1.0f, 1.0f);
+        new (&m_Buttons[i].m_Name) std::string("");
+        if (i + 1 < COMMAND_LIST_BUTTON_MAX) {
+            m_Buttons[i + 1].m_Layout = nullptr;
+        } else {
+            m_ScrollArrow = nullptr;
+            reinterpret_cast<u8*>(&m_SelectName)[0] = 0;
+        }
+        std::memset(&m_Buttons[i].m_Cost, 0, 17);
+        if (i + 1 < COMMAND_LIST_BUTTON_MAX) {
+            new (&m_Buttons[i + 1].m_Position) math::Vec3(0.0f, 0.0f, 0.0f);
+        }
+        std::memset(m_Buttons[i].m_Texts, 0, sizeof(m_Buttons[i].m_Texts) + 2);
+    }
+    reinterpret_cast<u8*>(&m_SelectName)[1] = 0;
+    new (&m_SelectIcon) std::string("");
     m_Reserved = 0;
     m_Help = nullptr;
     // FIXME: main clears 0x133 bytes from 0x66d8 (the selection's cost to the buttons' alpha).
@@ -153,7 +175,14 @@ UICommandList::UICommandList(Manager* manager)
 }
 
 // 0x71007d02ec
-UICommandList::~UICommandList() {}
+UICommandList::~UICommandList() {
+    using Str = std::string;
+    m_SelectIcon.~Str();
+    m_SelectName.~Str();
+    for (s32 i = COMMAND_LIST_BUTTON_MAX - 1; i >= 0; i--) {
+        m_Buttons[i].~UICommandListButton();
+    }
+}
 
 // 0x71007d4e54
 const UIType* UICommandList::getType() {
@@ -911,10 +940,9 @@ void UICommandList::end(s32 mode) {
     for (s32 i = 0; i < COMMAND_LIST_BUTTON_MAX; i++) {
         m_ButtonFlags[i] = 0;
         m_ButtonState[i] = COMMAND_LIST_BUTTON_OUT;
-        m_ButtonTimer[i] = -2.0f * (f32)i;
+        m_ButtonTimer[i] = (f32)(i * -2);
         m_ButtonOffset[i] = 0.0f;
     }
-    m_ButtonTimer[0] = 0.0f;
     if (!push) {
         g_ACHelpDisp.m_Message = nullptr;
         if (g_ACHelpDisp.m_State != ACHELP_STATE_HIDDEN) {

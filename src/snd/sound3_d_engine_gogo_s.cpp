@@ -4,6 +4,7 @@
 #include <arm_neon.h>
 #include <math.h>
 
+#include "fake.h"
 #include "nn/atk/atk_Sound3DEngine.h"
 #include "nn/util/util_Vector.h"
 #include "snd/gogo_s.h"
@@ -31,10 +32,8 @@ void Sound3DEngineGogoS::UpdateAmbientParam(nn::atk::SoundAmbientParam* out,
     }
 
     const Sound3DManager::ListenerList& listenersList = manager->m_ListenerList;
-    bool single;
-    if (listenersList.empty()) {
-        single = false;
-    } else {
+    bool single = false;
+    if (!listenersList.empty()) {
         // The pitch follows the listener only when there is one.
         s32 listeners = 0;
         for (Sound3DManager::ListenerList::const_iterator it = listenersList.begin();
@@ -44,6 +43,7 @@ void Sound3DEngineGogoS::UpdateAmbientParam(nn::atk::SoundAmbientParam* out,
         if (listeners != 1) {
             updateFlags &= ~nn::atk::SOUND3D_UPDATE_PITCH;
         }
+        updateFlags = __builtin_annotation(updateFlags, "fake");
         // The pan follows the listener only when one listener counts.
         s32 counted = 0;
         for (Sound3DManager::ListenerList::const_iterator it = listenersList.begin();
@@ -52,11 +52,12 @@ void Sound3DEngineGogoS::UpdateAmbientParam(nn::atk::SoundAmbientParam* out,
         }
         single = counted == 1;
     }
+    updateFlags = __builtin_annotation(updateFlags, "fake");
 
     for (Sound3DManager::ListenerList::const_iterator it = listenersList.begin();
          it != listenersList.end(); ++it) {
         const Sound3DListener& listener = *it;
-        bool counts = listener.m_OutputTypeFlags & 1;
+        u32 rawFlags = listener.m_OutputTypeFlags;
 
         float actorToListener[4];
         float distance;
@@ -81,24 +82,33 @@ void Sound3DEngineGogoS::UpdateAmbientParam(nn::atk::SoundAmbientParam* out,
             s32 priority;
             Sound3DCalculator::CalcVolumeAndPriority(&volume, &priority, *manager, listener, *actor,
                                                      scaled);
-            if ((updateFlags & nn::atk::SOUND3D_UPDATE_VOLUME) && counts) {
-                out->volume = volume < out->volume ? out->volume : volume;
+            if ((updateFlags & nn::atk::SOUND3D_UPDATE_VOLUME) && (rawFlags & 1)) {
+                float cur = out->volume;
+                out->volume = volume < cur ? cur : volume;
             }
             if (updateFlags & nn::atk::SOUND3D_UPDATE_PRIORITY) {
-                out->priority = priority < out->priority ? out->priority : priority;
+                s32 cur = out->priority;
+                out->priority = priority < cur ? cur : priority;
             }
         }
 
-        if ((updateFlags & (nn::atk::SOUND3D_UPDATE_PAN | nn::atk::SOUND3D_UPDATE_SPAN)) &&
-            counts && single) {
-            float pan;
-            float span;
-            Sound3DCalculator::CalcPan(&pan, &span, *manager, listener, *actor, m_CalcPanParam);
-            if (updateFlags & nn::atk::SOUND3D_UPDATE_PAN) {
-                out->pan = pan;
-            }
-            if (updateFlags & nn::atk::SOUND3D_UPDATE_SPAN) {
-                out->span = span;
+        if (updateFlags & (nn::atk::SOUND3D_UPDATE_PAN | nn::atk::SOUND3D_UPDATE_SPAN)) {
+            u32 flags = __builtin_annotation(rawFlags, "fake1") & 1;
+            FAKE_VALUE(flags);
+            if ((flags & single) == 1) {
+                u32 panCounts = rawFlags;
+                FAKE_VALUE(panCounts);
+                panCounts &= 1;
+                FAKE_VALUE(panCounts);
+                float pan;
+                float span;
+                Sound3DCalculator::CalcPan(&pan, &span, *manager, listener, *actor, m_CalcPanParam);
+                if ((updateFlags & nn::atk::SOUND3D_UPDATE_PAN) && panCounts) {
+                    out->pan = pan;
+                }
+                if ((updateFlags & nn::atk::SOUND3D_UPDATE_SPAN) && panCounts) {
+                    out->span = span;
+                }
             }
         }
 
@@ -113,8 +123,8 @@ void Sound3DEngineGogoS::UpdateAmbientParam(nn::atk::SoundAmbientParam* out,
             float value;
             Sound3DCalculator::CalcBiquadFilterValue(&value, *manager, listener, *actor, distance);
             out->biquadFilterType = manager->m_BiquadFilterType;
-            out->biquadFilterValue =
-                value < out->biquadFilterValue ? out->biquadFilterValue : value;
+            float cur = out->biquadFilterValue;
+            out->biquadFilterValue = value < cur ? cur : value;
         }
     }
 }

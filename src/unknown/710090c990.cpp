@@ -118,10 +118,10 @@ HammerSweepFrame HammerSweep::getFrame(f32 frame) const {
     const HammerSweepFrame& a = m_Frames[index];
     const HammerSweepFrame& b = m_Frames[index + 1];
     HammerSweepFrame out;
-    out.m_Pos = a.m_Pos + (b.m_Pos - a.m_Pos) * t;
-    out.m_Dir = a.m_Dir + (b.m_Dir - a.m_Dir) * t;
+    out.m_Pos = math::Vec3(a.m_Pos) + (math::Vec3(b.m_Pos) - math::Vec3(a.m_Pos)) * t;
+    out.m_Dir = math::Vec3(a.m_Dir) + (math::Vec3(b.m_Dir) - math::Vec3(a.m_Dir)) * t;
     for (s32 k = 0; k < 2; k++) {
-        out.m_Work[k] = a.m_Work[k] + (b.m_Work[k] - a.m_Work[k]) * t;
+        out.m_Work[k] = math::Vec3(a.m_Work[k]) + (math::Vec3(b.m_Work[k]) - math::Vec3(a.m_Work[k])) * t;
     }
     for (s32 k = 0; k < HAMMER_HEAD_POINTS; k++) {
         out.m_Head[k] = a.m_Head[k] + (b.m_Head[k] - a.m_Head[k]) * t;
@@ -129,9 +129,8 @@ HammerSweepFrame HammerSweep::getFrame(f32 frame) const {
     for (s32 k = 0; k < HAMMER_EDGE_POINTS; k++) {
         out.m_Edge[k] = a.m_Edge[k] + (b.m_Edge[k] - a.m_Edge[k]) * t;
     }
-    out.m_RestA = a.m_RestA + t * (b.m_RestA - a.m_RestA);
-    out.m_RestB = math::Vec3(0.0f, 0.0f, 0.0f);
     out.m_RestC = a.m_RestC + t * (b.m_RestC - a.m_RestC);
+    out.m_RestA = a.m_RestA + t * (b.m_RestA - a.m_RestA);
     return out;
 }
 

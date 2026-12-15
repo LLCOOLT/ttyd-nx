@@ -64,9 +64,14 @@ void Command::enter(Party* party) {
     player::Player* mario = player::g_Manager->find("mario");
     as::Context* hello = mario->m_PartyEvent.get();
     if (hello != nullptr && hello->m_State == as::Context::STATE_RUNNING) {
-        as::g_Manager->stopContext(mario->m_PartyEvent, true);
-        mario->m_PartyEvent.reset();
-        mario->startPartyHelloImmediate();
+        // FAKE: (docs/FAKES.md) stops EarlyCSE/GVN from hoisting &m_PartyEvent before the
+        // serial/state checks (keeps m_Serial loaded from x0 and &m_PartyEvent computed inside).
+        player::Player* m = mario;
+        FAKE_VALUE(m);
+        const as::ContextHandle& event = m->m_PartyEvent;
+        as::g_Manager->stopContext(event, true);
+        m->m_PartyEvent.reset();
+        m->startPartyHelloImmediate();
     }
     party->changeAnime("静止", 0.0f, 0, false, false);
     party->m_MoveSpeed = 0.0f;

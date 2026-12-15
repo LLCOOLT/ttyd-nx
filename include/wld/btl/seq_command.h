@@ -22,6 +22,14 @@ UnitWork FindUnitData(BTLUNIT* unit, s32 index);
 
 }  // namespace unit
 
+class BattleWork;
+
+// Whether the action command master mode offers a class of `mask` (BattleWork::m_ACMasterSelectAction).
+// FAKE (docs/FAKES.md): main has no function of its own for it; it is defined in another unit
+// (src/wld/btl/work.cpp) so that CommandWork::makeACMasterActClassTable's first two tests are inlined
+// only after the link.
+bool IsACMasterSelectAction(BattleWork* wp, u32 mask);
+
 // A partner the command menu shows: its kind, the message of its command, its icon and the help
 // message of the partner change.
 struct PartyCommandData {
@@ -31,9 +39,6 @@ struct PartyCommandData {
     const char* m_Help;
 };
 const s32 PARTY_COMMAND_NUM = 8;
-
-// The Yoshi's icons by its colour, 1 to 6 (0x7100edd340).
-extern const char* const g_YoshiColorIcons[6];
 
 // The weapons of the operation menu's Charge and Super Charge (Mario's, the partner's: "_P") and
 // of the Double and Triple Dip (0x7100ecc258-0x7100ecc280; names invented).

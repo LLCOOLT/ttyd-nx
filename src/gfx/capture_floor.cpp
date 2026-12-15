@@ -347,9 +347,9 @@ void CaptureFloor::findFloorMobjs() {
                 wld::fld::mobj::Mobj* mobj = handle.get();
                 if (mobj != nullptr) {
                     // The box around the submeshes of every shape of the model.
+                    nn::g3d::Aabb box;
                     const nn::g3d::ModelObj* model =
                         static_cast<const nn::g3d::ModelObj*>(mobj->m_ModelLoads.m_Model->getObj()->getG3dModel());
-                    nn::g3d::Aabb box;
                     s32 shapeCount = model->GetShapeCount();
                     for (s32 shapeIndex = 0; shapeIndex < shapeCount; shapeIndex++) {
                         const nn::g3d::ShapeObj* shape = model->GetShape(shapeIndex);

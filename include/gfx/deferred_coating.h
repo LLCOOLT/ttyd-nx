@@ -90,9 +90,14 @@ public:
     s32 m_Saturation = 0;                      // 0x840: a percentage
     bool m_UsesRainbow = false;                // 0x844
     u8 pad_845[3];
-    bool m_UsesFresnel = false;                // 0x848
-    f32 m_Fresnel[2] = {0.7f, 0.8f};           // 0x84c
-    f32 m_FresnelBias = 0.0f;                  // 0x854
+    // The fresnel settings grouped: the constructor stores the factors and the zeroed bias and
+    // string (0x854-0x870) each addressed from the object, which a flat member list gives as
+    // stores off one base (paired).
+    struct {
+        bool m_UsesFresnel = false;       // 0x848
+        f32 m_Fresnel[2] = {0.7f, 0.8f};  // 0x84c
+        f32 m_FresnelBias = 0.0f;         // 0x854
+    };
     std::string m_EnvTexture;                  // 0x858: the "Environment" object's texture, if set
     DepthBuffer* m_Depth;                      // 0x870: "full_d24s8"
 };

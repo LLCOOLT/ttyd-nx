@@ -854,39 +854,50 @@ static inline bool canOpenFieldMenu() {
     return true;
 }
 
+// The hint button alone, and not turned off. Written as a function of the player, the second
+// word's load is speculated next to the first test (the player is dereferenceable here), so it is
+// loaded whole where main tests it.
+static bool IsHintButton(player::Player& player) {
+    return (player.m_Buttons & 0xfbe8) == 0x20 && (player.m_DisabledButtons & 0x20) == 0;
+}
+
 // 0x710054f8fc
 void StateFieldMain::update() {
     player::Player* player = player::g_Manager->find("mario");
     if (!player->m_DisableGameOver && player->m_SystemCtrl->type != player::SYSTEM_CTRL_DAMAGE) {
         if ((pouch::g_PouchData->hp <= 0 && (player->m_DrawFlags & 0x80) != 0) ||
             player->m_GameOver) {
-            player::Blink& blink = player->getBlink();
-            blink.enabled = false;
+            // The blink is reset in its members' order: the enabled byte between the timer and the
+            // frame splits the stores in two runs, so the frame's address is folded to Player + 0x1094
+            // before the mode and the timer are merged.
+            player->m_StyleFlags &= ~chr::STYLE_BLINK;
             player->m_HouseOut = true;
-            player->m_StyleFlags &= ~0x10u;
-            blink.mode = 1;
-            blink.timer = 0;
-            blink.frame = 0;
-            blink.interval = 0;
-            blink.period = 0;
+            player->m_Blink.mode = player::BLINK_MODE_END;
+            player->m_Blink.timer = 0;
+            player->m_Blink.enabled = false;
+            player->m_Blink.frame = 0;
+            player->m_Blink.interval = 0;
+            player->m_Blink.period = 0;
             m_Field->m_StateManager->change(STATE_GAME_OVER_FOR_FIELD);
             return;
         }
     }
-    if (g_Manager->m_MaplinkManager->m_Step == 7) {
-        m_Field->m_StateManager->change(STATE_EXIT_FIELD);
+    s32 step = g_Manager->m_MaplinkManager->m_Step;
+    Manager* field = m_Field;
+    if (step == 7) {
+        field->m_StateManager->change(STATE_EXIT_FIELD);
         return;
     }
     if (pouch::g_PouchData->hp >= 1 &&
-        (m_Field->m_BattleStarting || !m_Field->m_NpcManager->m_BattleEntries.empty())) {
-        m_Field->m_BattleStarting = true;
+        (field->m_BattleStarting || !field->m_NpcManager->m_BattleEntries.empty())) {
+        field->m_BattleStarting = true;
         m_Field->m_StateManager->change(STATE_FIELD_ENCOUNT);
-        player::Player* mario = player::g_Manager->find("mario");
+        player::Player* mario = g_Manager->m_PlayerManager->find("mario");
         mario->m_StatusFlags &= ~0x180u;
+        const char* name = mario->m_Style->m_JumpDataName;
         const chr::JumpData* data = static_cast<const chr::JumpData*>(
             g_Wld->m_ChrData.getAs<res::ResElf>()->getSymbol("wld::chr::s_jumpData"));
         if (data != nullptr) {
-            const char* name = mario->m_Style->m_JumpDataName;
             for (; data->name != nullptr; data++) {
                 if (std::strcmp(data->name, name) == 0) {
                     break;
@@ -906,8 +917,7 @@ void StateFieldMain::update() {
         party::StartHintCommand();
         return;
     }
-    if (player->isEnableCallPartyHint() && (player->m_Buttons & 0xfbe8) == 0x20 &&
-        (player->m_DisabledButtons & 0x20) == 0) {
+    if (player->isEnableCallPartyHint() && IsHintButton(*player)) {
         party::StartHintCommand();
         return;
     }
@@ -924,7 +934,7 @@ void StateFieldMain::update() {
             reinterpret_cast<ui::hud::Incoming*>(ui::g_Manager->m_MailNotice);
         // The mail's item while its notice is up (openItemMenu stores it as a std::string).
         std::string item =
-            (incoming->m_State & ~1) == 2 ? incoming->m_Items[0].m_Id : std::string();
+            (incoming->m_State & ~1) == 2 ? incoming->m_Items[0].m_Id : std::string("");
         if (!item.empty()) {
             ui::g_Manager->openItemMenu(reinterpret_cast<const as::string&>(item));
         } else {
@@ -952,7 +962,7 @@ void StateFieldMain::update() {
         ui::hud::g_StatusWork.pad_98 = 1;
         return;
     }
-    if (!player->m_DisableSysAnime && player->m_SystemCtrl->type == player::SYSTEM_CTRL_NONE) {
+    if (!player->m_SpareSwitchF3E[1] && player->m_SystemCtrl->type == player::SYSTEM_CTRL_NONE) {
         player->canAct();
     }
 }
@@ -1218,12 +1228,16 @@ void EndBattle() {
             snd::bgm::ResumePause(fadeOut);
         }
     } else {
-        u32 hash = snd::fnd::CalcCrc32("STG9_00", 0);
-        s32 stg9 = *(*snd::fnd::StringFind<s32>::Search(pouch::s_GswEventTable.m_Sorted,
+        s32 stg9;
+        {
+            u32 hash = snd::fnd::CalcCrc32("STG9_00", 0);
+            stg9 = *(*snd::fnd::StringFind<s32>::Search(pouch::s_GswEventTable.m_Sorted,
                                                          pouch::s_GswEventTable.m_Count, hash,
                                                          "STG9_00", 0))
                         ->m_Data;
-        if (stg9 - 1 == event->get_no()) {
+        }
+        s32 lastNo = stg9 - 1;
+        if (event->get_no() == lastNo) {
             f32 fade = snd::data::GetDefineData("SND_FADE_BATTLE_OUT")->value.f;
             RestoreBattleSound(fade);
             snd::envbgm::ResumeMute(0.0f);
@@ -1297,8 +1311,9 @@ void EndBattle() {
 
     as::Context* partyEvent = player != nullptr ? player->m_PartyEvent.get() : nullptr;
     if (partyEvent != nullptr && partyEvent->m_State == as::Context::STATE_RUNNING) {
-        as::g_Manager->stopContext(player->m_PartyEvent, true);
-        player->m_PartyEvent.reset();
+        as::ContextHandle& partyEventHandle = player->m_PartyEvent;
+        as::g_Manager->stopContext(partyEventHandle, true);
+        partyEventHandle.reset();
         player->startPartyHelloImmediate();
     }
 
@@ -1308,7 +1323,7 @@ void EndBattle() {
     if (party->m_StopRequest.get()) {
         as::Context* damage = party->m_DamageEvent.get();
         if (damage == nullptr || damage->m_State != as::Context::STATE_RUNNING) {
-            stopName = party->m_StopNames.empty() ? "" : party->m_StopNames.back();
+            stopName = party->m_StopNames.size() == 0 ? "" : party->m_StopNames.back();
             hasStop = true;
         }
     }
@@ -1323,8 +1338,8 @@ void EndBattle() {
         pouch::PouchData* pData = pouch::g_PouchData;
         pData->followingParty = 0;
         pData->exParty = 0;
-        s32 primary = 0;
         s32 extra = 0;
+        s32 primary = 0;
         for (party::Party* p : partyMgr->m_PartyList) {
             if (p != nullptr) {
                 if (p == partyMgr->m_Following) {
@@ -1353,15 +1368,23 @@ void EndBattle() {
     }
 
     g_Manager->m_PartyManager->m_ScriptEntry = true;
-    const char* partyName = static_cast<u32>(partyKind) < 8 ? party::g_PartyNames[partyKind] : "不明";
-    party::PartyHandle newPartyHandle =
-        g_Manager->m_PartyManager->create(party::EntryParam{partyName, data::FindPartyData(partyName)});
+    party::Manager* partyMgr = g_Manager->m_PartyManager;
+    const char* partyName = static_cast<u32>(partyKind) > 7 ? "不明" : party::g_PartyNames[partyKind];
+    auto* partyData = data::FindPartyData(partyName);
+    party::PartyHandle newPartyHandle = partyMgr->create(party::EntryParam{partyName, partyData});
     g_Manager->m_PartyManager->addParty(newPartyHandle.get(), false);
     updatePouchParty();
 
     {
         party::Party* newParty = newPartyHandle.get();
-        newParty->m_SetPosPrev = newParty->m_SetPos = newParty->m_Position = pos;
+        // FAKE: keep the dead read of m_Position.z and the shufflevector chain for m_Position/m_SetPos/m_SetPosPrev
+        // (as in party::Manager::create); a plain chained Vec3 assignment drops the read and the handle's null checks.
+        math::Vec3 tmp = pos;
+        tmp.set_z(newParty->m_Position.get_z());
+        FAKE_VALUE_FP(tmp._v);
+        newParty->m_Position._v = __builtin_shufflevector(tmp._v, pos._v, 0, 1, 6, 3);
+        newParty->m_SetPos._v = __builtin_shufflevector(tmp._v, newParty->m_Position._v, 0, 1, 6, 3);
+        newParty->m_SetPosPrev._v = __builtin_shufflevector(tmp._v, newParty->m_SetPos._v, 0, 1, 6, 3);
         newParty->markPositionChanged();
     }
     newPartyHandle->updateAttached();

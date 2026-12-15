@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 
 #include "gfx/model_component.h"
 #include "gfx/models/default_obj.h"
@@ -84,6 +85,16 @@ void ModelFadeComponent::beginShape(CommandBuffer& buffer, u64 shaderType, Model
     m_Constants.getGpuAddress(&address);
     u64 size = m_Constants.m_Size;
     buffer.current().SetConstantBuffer(0xb, nn::gfx::ShaderStage_Pixel, address, size);
+}
+
+// FAKE (docs/FAKES.md): cross-TU pointer check for Chr::setModelFadeToDefault. Inlined only at
+// ThinLTO time; its byte-offset read delays folding past EarlyCSE/JumpThreading/CVP until GVN
+// iteration 0, letting the loop-carried guard fold in GVN iteration 1 and place `undef` on the
+// dead latch edge so performScalarPRE does not hoist the index zext into a pre-phi.
+bool CheckFadeModelMismatch(const void* fade, models::DefaultObj* model) {
+    models::DefaultObj* loaded = *reinterpret_cast<models::DefaultObj* const*>(
+        reinterpret_cast<const u8*>(fade) + offsetof(ModelFadeComponent, m_Model));
+    return loaded != model;
 }
 
 }  // namespace gfx

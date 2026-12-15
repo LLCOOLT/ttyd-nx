@@ -49,13 +49,13 @@ PreHUD::PreHUD(Manager& manager)
         m_CorrectShaders = std::move(variations.build(m_Manager, "filter", 6, "correct"));
     }
     CreateShader(&m_Gauss9Shader, "filter", "fast_gauss9");
+    GpuMemory* bufferMemory = m_Manager->m_BufferMemory;
     CreateShader(&m_Gauss13Shader, "filter", "fast_gauss13");
     CreateShader(&m_FillShader, "filter", "fill_color");
 
     m_BlurTextures[0].initialize(1920, 1080, nn::gfx::ImageFormat_R10_G10_B10_A2_Unorm, nullptr);
     m_BlurTextures[1].initialize(1920, 1080, nn::gfx::ImageFormat_R10_G10_B10_A2_Unorm, nullptr);
 
-    GpuMemory* bufferMemory = m_Manager->m_BufferMemory;
     m_ParamBuffer.initialize(bufferMemory, sizeof(Params));
     m_ParamBuffer.clear<Params>();
     m_HorizontalBuffer.initialize(bufferMemory, sizeof(BlurStep));

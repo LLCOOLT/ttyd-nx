@@ -4,6 +4,7 @@
 #include <cstring>
 #include <string>
 
+#include "fake.h"
 #include "gfx/cam/viewproj.h"
 #include "gfx/manager.h"
 #include "gfx/model_component.h"
@@ -153,9 +154,9 @@ void OffscreenComponent::updateClip() {
         return math::Vec3(vaddq_f32(pos, vmulq_f32(scale, math::Vec3(x, y, z)._v)));
     };
     const math::Vec3 corners[8] = {
-        corner(-0.5f, -0.5f, -0.5f), corner(0.5f, 0.5f, 0.5f),   corner(-0.5f, 0.5f, 0.5f),
-        corner(-0.5f, -0.5f, 0.5f),  corner(0.5f, -0.5f, 0.5f),  corner(0.5f, 0.5f, -0.5f),
-        corner(-0.5f, 0.5f, -0.5f),  corner(0.5f, -0.5f, -0.5f),
+        corner(0.5f, 0.5f, 0.5f),   corner(-0.5f, -0.5f, -0.5f), corner(-0.5f, 0.5f, 0.5f),
+        corner(-0.5f, -0.5f, 0.5f), corner(0.5f, -0.5f, 0.5f),   corner(0.5f, 0.5f, -0.5f),
+        corner(-0.5f, 0.5f, -0.5f), corner(0.5f, -0.5f, -0.5f),
     };
     nn::util::Vector3f screenPos[8];
     math::Vec3 maxPos(-FLT_MAX, -FLT_MAX, -FLT_MAX);
@@ -168,10 +169,12 @@ void OffscreenComponent::updateClip() {
         f32 y = 540.0f - screen.get_y() * 540.0f;
         u32 zb = vgetq_lane_u32(vreinterpretq_u32_f32(screen._v), 2);
         float32x2_t xy = {x, y};
-        screen._v = vcombine_f32(xy, vcreate_f32(zb));
+        float32x2_t zvec = vcreate_f32(zb);
+        float32x4_t sc = vcombine_f32(xy, zvec);
         if (x > maxPos.get_x()) {
             maxPos.set_x(x);
         }
+        screen._v = sc;
         if (x < minPos.get_x()) {
             minPos.set_x(x);
         }
@@ -182,15 +185,17 @@ void OffscreenComponent::updateClip() {
             minPos.set_y(y);
         }
     }
-    f32 sizeY = maxPos.get_y() - minPos.get_y();
     math::Vec3 size = maxPos - minPos;
-    f32 centerY = minPos.get_y() + maxPos.get_y();
+    f32 sizeY = maxPos.get_y() - minPos.get_y();
     math::Vec3 center = minPos + maxPos;
+    f32 centerY = minPos.get_y() + maxPos.get_y();
+    f32 settingSizeX = m_SettingSize.x;
     f32 centerX = 0.5f * center.get_x();
-    m_ClipScale[0] = size.get_x() / m_SettingSize.x;
+    m_ClipScale[0] = size.get_x() / settingSizeX;
+    f32 halfCenterY = centerY * 0.5f;
     m_ClipScale[1] = sizeY / m_SettingSize.y;
     f32 translateX = centerX - m_SettingCenter.x;
-    f32 translateY = centerY * 0.5f - m_SettingCenter.y;
+    f32 translateY = halfCenterY - m_SettingCenter.y;
     m_Translate = math::Vec2(translateX, translateY);
     m_TranslateRate = math::Vec2(translateX / 1920.0f, translateY / 1080.0f);
     if (!m_Clip.m_EveryTime) {
@@ -374,6 +379,14 @@ void OffscreenComponent::forEachNodeShape(const std::string& node, const std::fu
     }
 }
 
+// FAKE: invented helper (docs/FAKES.md): main tests `find(...) != npos` as and(ne, ne). Written in
+// isShapeVisible itself, InstCombine turns the one-use `icmp ne` under the branch into `icmp eq` with
+// the successors swapped before find is inlined, giving or(eq, eq); a separate function returns the
+// compare, so it is folded into and(ne, ne) before it reaches the branch.
+static bool ContainsText(const std::string& text, const char* part) {
+    return text.find(part) != std::string::npos;
+}
+
 // 0x71009e0874
 bool OffscreenComponent::isShapeVisible(s32 shapeIndex, ModelShaderType type) {
     if (!m_ShapeCaptures[shapeIndex].m_Visible) {
@@ -384,11 +397,13 @@ bool OffscreenComponent::isShapeVisible(s32 shapeIndex, ModelShaderType type) {
     const nn::g3d::ResShaderAssign* assign =
         static_cast<models::DefaultObj*>(m_TargetModel)->m_Materials[materialIndex]->m_ShaderAssign;
     std::string shadingModel(assign->GetShadingModelName());
+    bool isOffscreen;
     {
         std::string archive(assign->GetShaderArchiveName());
-        if (shadingModel.find("offscreen") == std::string::npos) {
-            return false;
-        }
+        isOffscreen = ContainsText(shadingModel, "offscreen");
+    }
+    if (!isOffscreen) {
+        return false;
     }
     if (type == 0x13 && shadingModel == "offscreen_background") {
         return false;
@@ -417,7 +432,11 @@ bool OffscreenComponent::isShapeVisible(s32 shapeIndex, ModelShaderType type) {
     if (*albedoAlpha == '1') {
         return true;
     }
-    return edgeArea != nullptr && *edgeArea == '0' && *albedoAlpha == '0';
+    // Branches in main (mov w19, #1 blocks), not a bool computed with csets.
+    if (edgeArea != nullptr && *edgeArea == '0' && *albedoAlpha == '0') {
+        return true;
+    }
+    return false;
 }
 
 // The screen offset of the world position `pos` (from the centre of a 1920 x 1080 screen, y up)

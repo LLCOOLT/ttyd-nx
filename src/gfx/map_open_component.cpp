@@ -23,19 +23,44 @@ inline f32 ToLinear(f32 value) {
     return std::pow((value + 0.055f) / 1.055f, 2.4f);
 }
 
+inline void SetShapeEffectParams64(models::DefaultObj* model, f32 x, s64 shapeIndex, f32 y, f32 z) {
+    models::ShapeDraw* draw = model->m_ShapeDraws[shapeIndex].get();
+    draw->m_Params->m_EffectParams[0] = x;
+    draw->m_Params->m_EffectParams[1] = y;
+    draw->m_Params->m_EffectParams[2] = z;
+    draw->m_ParamsWriteCount = 2;
+}
+
+inline void SetShapeClipParams64(models::DefaultObj* model, s64 shapeIndex, f32 x, f32 y, f32 z, f32 w) {
+    models::ShapeDraw* draw = model->m_ShapeDraws[shapeIndex].get();
+    draw->m_Params->m_ClipParams[0] = x;
+    draw->m_Params->m_ClipParams[1] = y;
+    draw->m_Params->m_ClipParams[2] = z;
+    draw->m_Params->m_ClipParams[3] = w;
+    draw->m_ParamsWriteCount = 2;
+}
+
 }  // namespace
 
 // 0x71009f0a84
 void MapOpenComponent::calc() {
     s32 shapeCount = static_cast<nn::g3d::ModelObj*>(m_Model->getG3dModel())->GetShapeCount();
     for (s32 i = 0; i < shapeCount; i++) {
+        f32 p0;
+        s64 idx;
         if (m_IsEnabled) {
             nn::g3d::ModelObj* g3dModel = static_cast<nn::g3d::ModelObj*>(m_Model->getG3dModel());
             s32 materialIndex = g3dModel->GetShape(i)->GetResource()->GetMaterialIndex();
             nn::g3d::MaterialObj* material =
                 static_cast<nn::g3d::ModelObj*>(m_Model->getG3dModel())->GetMaterial(materialIndex);
             s32 param = material->FindShaderParamIndex("emission");
-            f32 base = param >= 0 ? *static_cast<const f32*>(material->GetShaderParam(param)) : 0.0f;
+            f32 base = 0.0f;
+            if (param >= 0) {
+                register const nn::g3d::ResMaterial* res asm("x8") = material->GetResource();
+                register const u8* src asm("x10") = static_cast<const u8*>(material->GetSrcParam());
+                asm("" : "+r"(res), "+r"(src));
+                base = *reinterpret_cast<const f32*>(src + res->GetShaderParam(param)->GetSrcOffset());
+            }
             f32 scale = m_EmissionScale;
             f32 offset = m_EmissionOffset;
             m_Model->setShapeEffectParams(i, base, scale, offset);
@@ -43,13 +68,43 @@ void MapOpenComponent::calc() {
             value._v = nn::util::neon::VectorSet(base, scale, offset);
             g3dModel = static_cast<nn::g3d::ModelObj*>(m_Model->getG3dModel());
             materialIndex = g3dModel->GetShape(i)->GetResource()->GetMaterialIndex();
-            util::SetMaterialParam(m_Model, m_Model->m_Materials[materialIndex]->m_Res->GetName(), "emission", value);
+            const auto& materials = m_Model->m_Materials;
+            util::SetMaterialParam(m_Model, materials[materialIndex]->m_Res->GetName(), "emission", value);
+            if (__builtin_expect_with_probability(m_IsEnabled, 1, 0.6)) {
+                p0 = 1.0f;
+                idx = i;
+                goto apply;
+            }
+            idx = static_cast<s32>(__builtin_annotation(i, "fake"));
+        } else {
+            idx = i;
         }
-        m_Model->setShapeEffectParams(i, m_IsEnabled ? 1.0f : 0.0f, 0.0f, 0.0f);
-        m_Model->setShapeClipParams(i, ToLinear(vgetq_lane_f32(m_Color._v, 0)),
-                                    ToLinear(vgetq_lane_f32(m_Color._v, 1)),
-                                    ToLinear(vgetq_lane_f32(m_Color._v, 2)), m_Alpha);
+        asm("");
+        p0 = 0.0f;
+    apply:
+        SetShapeEffectParams64(m_Model, p0, idx, 0.0f, 0.0f);
+        f32 r = ToLinear(vgetq_lane_f32(m_Color._v, 0));
+        f32 g = ToLinear(vgetq_lane_f32(m_Color._v, 1));
+        f32 b = ToLinear(vgetq_lane_f32(m_Color._v, 2));
+        SetShapeClipParams64(m_Model, idx, r, g, b, m_Alpha);
     }
+}
+
+inline void SetShapeEffectParams64(models::DefaultObj* model, f32 x, s64 shapeIndex, f32 y, f32 z) {
+    models::ShapeDraw* draw = model->m_ShapeDraws[shapeIndex].get();
+    draw->m_Params->m_EffectParams[0] = x;
+    draw->m_Params->m_EffectParams[1] = y;
+    draw->m_Params->m_EffectParams[2] = z;
+    draw->m_ParamsWriteCount = 2;
+}
+
+inline void SetShapeClipParams64(models::DefaultObj* model, s64 shapeIndex, f32 x, f32 y, f32 z, f32 w) {
+    models::ShapeDraw* draw = model->m_ShapeDraws[shapeIndex].get();
+    draw->m_Params->m_ClipParams[0] = x;
+    draw->m_Params->m_ClipParams[1] = y;
+    draw->m_Params->m_ClipParams[2] = z;
+    draw->m_Params->m_ClipParams[3] = w;
+    draw->m_ParamsWriteCount = 2;
 }
 
 }  // namespace gfx

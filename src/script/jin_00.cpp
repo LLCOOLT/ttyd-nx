@@ -82,6 +82,10 @@ void updateTeresa();
 
 }  // namespace jin_00
 
+// A position the natives place things from (the map's base point).
+// FAKE: `used` keeps the store in the initialiser while the natives that read it are not written.
+__attribute__((used)) static math::Vec3 s_BasePos(53.5f, 0.0f, 0.0f);
+
 // Mario's rumble while the Boos hold on to him (0x710260fd50).
 // FAKE: built by the non-constexpr constructor, so the unit's initialiser stores it, as main does
 // (docs/FAKES.md).
@@ -179,15 +183,18 @@ static void Huttobu() {
         npc->flags = 3;
         npc->pos = atomic->m_Position;
         seq.m_Vel.set_x(nn::util::SinEst(seq.m_Angle) * 4.0f * 0.1f);
-        seq.m_Vel.set_y(RandStep(6.0f, 6.0f) * 0.1f);
-        f32 vz = nn::util::CosEst(seq.m_Angle) * 0.1f;
-        seq.m_Vel.set_z(vz);
+        f32 vy = RandStep(6.0f, 6.0f) * 0.1f;
+        jin_00::Seq& s2 = jin_00::g_Seqs[i];
+        f32 vz = nn::util::CosEst(s2.m_Angle) * 0.1f;
+        s2.m_Vel.set_y(vy);
+        s2.m_Vel.set_z(vz);
         f32 rand = math::Randi(0, 0x7fff) / 32767.0f;
-        seq.m_Alpha = 254.0f;
-        seq.m_Seq = 30;
+        jin_00::Seq& s3 = jin_00::g_Seqs[i];
+        s3.m_Alpha = 254.0f;
+        s3.m_Seq = 30;
         f32 range = vz > 0.0f ? 7.5f : 3.0f;
         f32 base = vz > 0.0f ? 5.0f : -5.0f;
-        seq.m_Vel.set_z((base + rand * range) * seq.m_Vel.get_z());
+        s3.m_Vel.set_z((base + rand * range) * s3.m_Vel.get_z());
         if (i & 1) {
             snd::se::Play("SE_EVT_jin_TRS_Group_Fall", "", snd::Fade(0.0f), 0.0f, 1.0f);
         }
@@ -1007,10 +1014,6 @@ static void Effect(const math::Vec3& pos) {
 const s32 NUM_TERESA = 200;  // 0x7100d50580
 const s32 HARITUKI_MAX = 20;  // 0x7100d50584
 const s32 HUTTOBASU_MAX = 20;  // 0x7100d50588
-
-// A position the natives place things from (the map's base point).
-// FAKE: `used` keeps the store in the initialiser while the natives that read it are not written.
-__attribute__((used)) static math::Vec3 s_BasePos(53.5f, 0.0f, 0.0f);
 
 // The script API of namespace `jin_00`.
 static as::RegisterGlobalProperty s_NUM_TERESA("jin_00", "as_s32 NUM_TERESA", &NUM_TERESA);

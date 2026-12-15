@@ -42,6 +42,55 @@ void PrepareShapeLocal(object::ObjRoot* obj) {
     PrepareShapeBody<T>(obj);
 }
 
+template <class T>
+__attribute__((always_inline)) void PrepareShapeLocal32(object::ObjRoot* obj) {
+    if (!obj->FindShape(sShapeName)->m_Active) {
+        struct RawString {
+            union {
+                std::string str;
+            };
+            RawString() {}
+            ~RawString() { str.~basic_string(); }
+        } name;
+        struct RawUniquePtr {
+            union {
+                std::unique_ptr<ShapeObj> ptr;
+            };
+            RawUniquePtr() {}
+            ~RawUniquePtr() { ptr.~unique_ptr(); }
+        } shape;
+        alignas(16) T tmp{};
+        int idx = __builtin_annotation(0, "fake");
+        const u64* srcEnd = reinterpret_cast<const u64*>(&tmp) + 2 + idx;
+        new (&name.str) std::string(sShapeName);
+        ShapeObj* entry = new ShapeObj;
+        __builtin_memset(entry->m_Shape, 0, 16);
+        __builtin_memcpy(entry->m_Shape + 16, srcEnd, 16);
+        entry->m_ShapeKind = ShapeKindOf<T>::value;
+        entry->m_ShapeFuncs = &util::type_traits::SpecialFunctionsTemplate<T>::s_Instance;
+        new (&shape.ptr) std::unique_ptr<ShapeObj>(entry);
+        ShapeObj* added = obj->m_Shapes.AddShape(std::move(shape.ptr));
+        obj->m_Changed = true;
+        added->m_Name.assign(name.str.data(), name.str.size());
+        added->m_Owner = obj;
+        obj->m_Dirty = true;
+        added->SetGroup(0);
+        added->m_CollideMask = 0;
+    } else if (obj->FindShape(sShapeName)->m_ShapeKind != ShapeKindOf<T>::value) {
+        obj->FindShape(sShapeName)->ReplaceShape<T>();
+    }
+}
+
+template <>
+void PrepareShapeLocal<shape::Segment>(object::ObjRoot* obj) {
+    PrepareShapeLocal32<shape::Segment>(obj);
+}
+
+template <>
+void PrepareShapeLocal<shape::AABB>(object::ObjRoot* obj) {
+    PrepareShapeLocal32<shape::AABB>(obj);
+}
+
 void SegmentCtrl::Attach(object::ObjRoot* obj, const wld::chr::Chr& chr) {
     // FAKE (docs/FAKES.md): the assume keeps the vector load and its lane extracts.
     float32x4_t off = chr.m_HitOffsetPos._v;

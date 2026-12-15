@@ -27,107 +27,115 @@ CombineAlbedoComponent::~CombineAlbedoComponent() {}
 
 // 0x7100a83454
 void CombineAlbedoComponent::calc() {
+    models::DefaultObj* model = static_cast<models::DefaultObj*>(m_Model);
+    if (model->isHidden()) {
+        return;
+    }
     CombineAlbedoCore* core = m_Core.get();
-    if (m_Model->isHidden() || !(core->m_IsDrawn || core->m_IsDrawnShading) ||
-        core->m_LastCounter == sys::g_Counter) {
+    if (!core->isDrawn() || core->m_LastCounter == sys::g_Counter) {
         return;
     }
     core->m_LastCounter = sys::g_Counter;
-    core->m_ViewSize.x = core->m_Size.x;
-    core->m_ViewSize.y = core->m_Size.y;
-    core->m_ViewCenter.x = core->m_Center.x;
-    core->m_ViewCenter.y = core->m_Center.y;
+    nn::util::VectorSet(&core->m_ViewSize, core->m_Size.x, core->m_Size.y);
+    nn::util::VectorSet(&core->m_ViewCenter, core->m_Center.x, core->m_Center.y);
     // Fitted to the model's bounds, when asked.
     util::ModelBounds bounds;
-    if (core->m_FitBounds && util::CalcModelBounds(&bounds, static_cast<models::DefaultObj*>(m_Model), true)) {
-        core->m_ViewSize.x = nn::util::VectorGetX(bounds.m_Box.max) - nn::util::VectorGetX(bounds.m_Box.min);
-        core->m_ViewSize.y = nn::util::VectorGetY(bounds.m_Box.max) - nn::util::VectorGetY(bounds.m_Box.min);
-        core->m_ViewCenter.x = (nn::util::VectorGetX(bounds.m_Box.min) + nn::util::VectorGetX(bounds.m_Box.max)) * 0.5f;
-        core->m_ViewCenter.y = (nn::util::VectorGetY(bounds.m_Box.min) + nn::util::VectorGetY(bounds.m_Box.max)) * 0.5f;
+    if (core->m_FitBounds && util::CalcModelBounds(&bounds, model, true)) {
+        float32x4_t center = vmulq_n_f32(vaddq_f32(bounds.m_Box.min._v, bounds.m_Box.max._v), 0.5f);
+        float32x4_t size = vsubq_f32(bounds.m_Box.max._v, bounds.m_Box.min._v);
+        nn::util::VectorSet(&core->m_ViewSize, vgetq_lane_f32(size, 0), vgetq_lane_f32(size, 1));
+        nn::util::VectorSet(&core->m_ViewCenter, vgetq_lane_f32(center, 0), vgetq_lane_f32(center, 1));
     }
     // A tessellated model is drawn wider (the enabled component of key 0x34 whose model is not
     // hidden or has its byte 0x940 set).
-    std::map<u16, ModelComponent*>::iterator found = m_Model->m_Components.find(0x34);
-    if (found != m_Model->m_Components.end() && found->second != nullptr) {
+    std::map<u16, ModelComponent*>::iterator found = model->m_Components.find(0x34);
+    if (found != model->m_Components.end() && found->second != nullptr) {
         TessellationComponent* tess = static_cast<TessellationComponent*>(found->second);
         if (tess->m_Enabled &&
             (!tess->m_Model->isBatched() || static_cast<models::PeraChara*>(tess->m_Model)->m_YFlipBits[4])) {
-            core->m_ViewSize.x *= 1.5f;
+            nn::util::VectorSetX(&core->m_ViewSize, nn::util::VectorGetX(core->m_ViewSize) * 1.5f);
         }
     }
-    cam::Projection* projection = core->m_Camera->m_Projection;
-    cam::View* view = core->m_Camera->m_View;
-    if (!core->m_FollowModel) {
+    if (core->m_FollowModel) {
+        const nn::util::MatrixRowMajor4x3fType& world = model->m_Srt->m_WorldMatrix;
+        nn::util::Vector3fType zero;
+        nn::util::VectorSet(&zero, 0.0f, 0.0f, 0.0f);
+        nn::util::Vector3fType unitX;
+        nn::util::VectorSet(&unitX, 1.0f, 0.0f, 0.0f);
+        nn::util::Vector3fType unitY;
+        nn::util::VectorSet(&unitY, 0.0f, 1.0f, 0.0f);
+        nn::util::Vector3fType unitZ;
+        nn::util::VectorSet(&unitZ, 0.0f, 0.0f, 100.0f);
+
+        nn::util::Vector3fType eye;
+        nn::util::VectorTransform(&eye, unitZ, world);
+        nn::util::Vector3fType at;
+        nn::util::VectorTransform(&at, zero, world);
+        nn::util::Vector3fType xPos;
+        nn::util::VectorTransform(&xPos, unitX, world);
+        nn::util::Vector3fType yPos;
+        nn::util::VectorTransform(&yPos, unitY, world);
+        nn::util::Vector3fType yAxis;
+        yAxis._v = vsubq_f32(yPos._v, at._v);
+        nn::util::Vector3fType up;
+        nn::util::VectorNormalize(&up, yAxis);
+        f32 scaleY = nn::util::neon::VectorLength(vsubq_f32(at._v, yPos._v));
+        f32 scaleX = nn::util::neon::VectorLength(vsubq_f32(at._v, xPos._v));
+
+        cam::View* view = core->m_Camera->m_View;
+        view->m_At._v = at._v;
+        view->m_Up._v = up._v;
+        view->m_Eye._v = eye._v;
+        view->calcLookAt();
+
+        float32x4_t normal = nn::util::neon::VectorCross(vsubq_f32(xPos._v, at._v), up._v);
+        float32x4_t eyeDir = vsubq_f32(eye._v, at._v);
+        core->m_Behind = vget_lane_f32(nn::util::neon::VectorDot(eyeDir, normal), 0) < 0.0f;
+
+        f32 halfWidth = nn::util::VectorGetX(core->m_ViewSize) * 0.5f;
+        f32 halfHeight = nn::util::VectorGetY(core->m_ViewSize) * 0.5f;
+        f32 centerX = nn::util::VectorGetX(core->m_ViewCenter);
+        if (core->m_Behind) {
+            centerX = -centerX;
+        }
+        f32 centerY = nn::util::VectorGetY(core->m_ViewCenter);
+        f32 left = (centerX - halfWidth) * scaleX;
+        f32 right = (halfWidth + centerX) * scaleX;
+        f32 bottom = (centerY - halfHeight) * scaleY;
+        f32 top = (halfHeight + centerY) * scaleY;
+        core->m_Camera->m_Projection->setOrtho(left, right, bottom, top, 1.0f, 200.0f);
+        core->m_Camera->calc();
+
+        // The volume: scaled by the view size, at the view center moved by the offset (in y and z).
+        nn::util::Vector2fType size = core->m_ViewSize;
+        nn::util::Vector2fType center = core->m_ViewCenter;
+        f32 y = nn::util::VectorGetY(center) + core->m_Offset.x;
+        f32 z = 0.0f + core->m_Offset.y;
+        float32x4_t scale = nn::util::neon::VectorSet(nn::util::VectorGetX(size), nn::util::VectorGetY(size), 1.0f);
+        const uint32x4_t maskX = {0xffffffff, 0, 0, 0};
+        const uint32x4_t maskY = {0, 0xffffffff, 0, 0};
+        const uint32x4_t maskZ = {0, 0, 0xffffffff, 0};
+        core->m_VolumeMtx._m.val[0] = vreinterpretq_f32_u32(vandq_u32(vreinterpretq_u32_f32(scale), maskX));
+        core->m_VolumeMtx._m.val[1] = vreinterpretq_f32_u32(vandq_u32(vreinterpretq_u32_f32(scale), maskY));
+        core->m_VolumeMtx._m.val[2] = vreinterpretq_f32_u32(vandq_u32(vreinterpretq_u32_f32(scale), maskZ));
+        core->m_VolumeMtx._m.val[3] = nn::util::neon::VectorSet(nn::util::VectorGetX(center), y, z);
+        core->m_VolumeMtx._m = nn::util::neon::MatrixMultiply4x3(core->m_VolumeMtx._m, world._m);
+    } else {
         // Looks along z at the volume, from behind when mirrored.
         f32 side = core->m_Mirror ? -1.0f : 1.0f;
-        nn::util::VectorSet(&view->m_Eye, 0.0f, 0.0f, side * 100.0f);
+        cam::View* view = core->m_Camera->m_View;
         nn::util::VectorSet(&view->m_At, 0.0f, 0.0f, 0.0f);
         nn::util::VectorSet(&view->m_Up, 0.0f, 1.0f, 0.0f);
+        nn::util::VectorSet(&view->m_Eye, 0.0f, 0.0f, side * 100.0f);
         view->calcLookAt();
-        f32 halfWidth = core->m_ViewSize.x * 0.5f;
-        f32 halfHeight = core->m_ViewSize.y * 0.5f;
-        f32 centerX = side * core->m_ViewCenter.x;
-        f32 centerY = core->m_ViewCenter.y;
-        projection->setOrtho(centerX - halfWidth, centerX + halfWidth, centerY - halfHeight,
-                             centerY + halfHeight, 1.0f, 200.0f);
+        f32 centerX = side * nn::util::VectorGetX(core->m_ViewCenter);
+        f32 centerY = nn::util::VectorGetY(core->m_ViewCenter);
+        f32 halfWidth = nn::util::VectorGetX(core->m_ViewSize) * 0.5f;
+        f32 halfHeight = nn::util::VectorGetY(core->m_ViewSize) * 0.5f;
+        core->m_Camera->m_Projection->setOrtho(centerX - halfWidth, centerX + halfWidth, centerY - halfHeight,
+                                               centerY + halfHeight, 1.0f, 200.0f);
         core->m_Camera->calc();
-        return;
     }
-    const nn::util::MatrixRowMajor4x3fType& world =
-        static_cast<models::DefaultObj*>(m_Model)->m_Srt->m_WorldMatrix;
-    nn::util::Vector3fType zero;
-    nn::util::VectorSet(&zero, 0.0f, 0.0f, 0.0f);
-    nn::util::Vector3fType unitX;
-    nn::util::VectorSet(&unitX, 1.0f, 0.0f, 0.0f);
-    nn::util::Vector3fType unitY;
-    nn::util::VectorSet(&unitY, 0.0f, 1.0f, 0.0f);
-    nn::util::Vector3fType unitZ;
-    nn::util::VectorSet(&unitZ, 0.0f, 0.0f, 100.0f);
-
-    nn::util::Vector3fType at;
-    nn::util::VectorTransform(&at, zero, world);
-    nn::util::Vector3fType xPos;
-    nn::util::VectorTransform(&xPos, unitX, world);
-    nn::util::Vector3fType yPos;
-    nn::util::VectorTransform(&yPos, unitY, world);
-    nn::util::Vector3fType eye;
-    nn::util::VectorTransform(&eye, unitZ, world);
-
-    nn::util::Vector3fType xAxis;
-    xAxis._v = vsubq_f32(xPos._v, at._v);
-    nn::util::Vector3fType yAxis;
-    yAxis._v = vsubq_f32(yPos._v, at._v);
-
-    f32 scaleX = nn::util::VectorLength(xAxis);
-    f32 scaleY = nn::util::VectorLength(yAxis);
-
-    nn::util::Vector3fType up;
-    nn::util::VectorNormalize(&up, yAxis);
-
-    view->m_Eye._v = eye._v;
-    view->m_At._v = at._v;
-    view->m_Up._v = up._v;
-    view->calcLookAt();
-
-    float32x4_t normal = nn::util::neon::VectorCross(xAxis._v, yAxis._v);
-    float32x4_t eyeDir = vsubq_f32(eye._v, at._v);
-    core->m_Behind = vget_lane_f32(nn::util::neon::VectorDot(eyeDir, normal), 0) < 0.0f;
-
-    f32 centerX = core->m_Behind ? -core->m_ViewCenter.x : core->m_ViewCenter.x;
-    f32 centerY = core->m_ViewCenter.y;
-    f32 halfWidth = core->m_ViewSize.x * 0.5f;
-    f32 halfHeight = core->m_ViewSize.y * 0.5f;
-    projection->setOrtho((centerX - halfWidth) * scaleX, (centerX + halfWidth) * scaleX,
-                         (centerY - halfHeight) * scaleY, (centerY + halfHeight) * scaleY, 1.0f, 200.0f);
-    core->m_Camera->calc();
-
-    float32x4x4_t local;
-    local.val[0] = nn::util::neon::VectorSet(core->m_ViewSize.x, 0.0f, 0.0f, 0.0f);
-    local.val[1] = nn::util::neon::VectorSet(0.0f, core->m_ViewSize.y, 0.0f, 0.0f);
-    local.val[2] = nn::util::neon::VectorSet(0.0f, 0.0f, 1.0f, 0.0f);
-    local.val[3] = nn::util::neon::VectorSet(core->m_ViewCenter.x + core->m_Offset.x,
-                                             core->m_ViewCenter.y + core->m_Offset.y, 0.0f, 0.0f);
-    core->m_VolumeMtx._m = nn::util::neon::MatrixMultiply4x3(local, world._m);
 }
 
 // 0x7100a838d0

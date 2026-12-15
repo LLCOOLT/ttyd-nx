@@ -683,47 +683,62 @@ bool PouchData::removeItem(const char* id) {
     return true;
 }
 
-// 0x71002ac4c8
+// 0x71002ac6d8
 bool PouchData::removeItemNoEq(const char* id) {
     ItemList list;
     if (!GetItemList(id, list)) {
         return false;
     }
     s32 equippedIndex = -1;
-    s32 i;
-    for (i = 0; i < list.count; i++) {
+    for (s32 i = 0; i < list.count; i++) {
         if (list.items[i] == id) {
             if (list.equipped == nullptr || list.equipped[i] == ITEM_NULL) {
-                break;
+                list.items[i] = ITEM_NULL;
+                if (list.equipped != nullptr) {
+                    list.equipped[i] = ITEM_NULL;
+                }
+                if (list.isNew != nullptr) {
+                    list.isNew[i] = false;
+                }
+                for (; i < list.count - 1; i++) {
+                    list.items[i] = list.items[i + 1];
+                    list.items[i + 1] = ITEM_NULL;
+                    if (list.equipped != nullptr) {
+                        list.equipped[i] = list.equipped[i + 1];
+                        list.equipped[i + 1] = ITEM_NULL;
+                    }
+                    if (list.isNew != nullptr) {
+                        list.isNew[i] = list.isNew[i + 1];
+                        list.isNew[i + 1] = false;
+                    }
+                }
+                return true;
             }
             if (equippedIndex == -1) {
                 equippedIndex = i;
             }
         }
     }
-    if (i >= list.count) {
-        if (equippedIndex == -1) {
-            return false;
-        }
-        i = equippedIndex;
+    if (equippedIndex == -1) {
+        return false;
     }
-    list.items[i] = ITEM_NULL;
+    list.items[equippedIndex] = ITEM_NULL;
     if (list.equipped != nullptr) {
-        list.equipped[i] = ITEM_NULL;
+        list.equipped[equippedIndex] = ITEM_NULL;
     }
     if (list.isNew != nullptr) {
-        list.isNew[i] = false;
+        list.isNew[equippedIndex] = false;
     }
-    for (; i < list.count - 1; i++) {
-        list.items[i] = list.items[i + 1];
-        list.items[i + 1] = ITEM_NULL;
+    for (; equippedIndex < list.count - 1; equippedIndex++) {
+        list.items[equippedIndex] = list.items[equippedIndex + 1];
+        list.items[equippedIndex + 1] = ITEM_NULL;
         if (list.equipped != nullptr) {
-            list.equipped[i] = list.equipped[i + 1];
-            list.equipped[i + 1] = ITEM_NULL;
+            list.equipped[equippedIndex] = list.equipped[equippedIndex + 1];
+            list.equipped[equippedIndex + 1] = ITEM_NULL;
         }
         if (list.isNew != nullptr) {
-            list.isNew[i] = list.isNew[i + 1];
-            list.isNew[i + 1] = false;
+            list.isNew[equippedIndex] = list.isNew[equippedIndex + 1];
+            list.isNew[equippedIndex + 1] = false;
         }
     }
     return true;
@@ -1045,10 +1060,7 @@ bool PouchData::isGalleryArtAllOpen(s32 group) {
 // The settings record builds itself first (its own constructor merges its zero stores), and
 // koopaWork's constructor is out of line (script/koopa.cpp), so the follower and koopa fields are
 // zeroed together only at link time.
-// FAKE: encountHandle is built with its fields stored before its vptr (main's order here; see
-// util::HandleBase(FieldsFirst) and docs/FAKES.md).
-PouchData::PouchData()
-    : followingParty(0), exParty(0), followerPartyId(0), encountHandle(util::HandleBase::FieldsFirst()) {
+PouchData::PouchData() : followingParty(0), exParty(0), followerPartyId(0) {
     statusBlinkTime = 60;
 }
 
@@ -1056,7 +1068,97 @@ PouchData::PouchData()
 PouchData::~PouchData() = default;
 
 // 0x71002a847c
-PouchData& PouchData::operator=(const PouchData& other) = default;
+PouchData& PouchData::operator=(const PouchData& other) {
+    u64 g0, g1;
+    std::memcpy(&g0, other.gswEvent, 8);
+    std::memcpy(&g1, other.gswEvent + 8, 8);
+    version = other.version;
+    std::memcpy(gswEvent, &g0, 8);
+    std::memcpy(gswEvent + 8, &g1, 8);
+    PouchStatus::operator=(other);
+    const u64* srcP = reinterpret_cast<const u64*>(other.party);
+    u64* dstP = reinterpret_cast<u64*>(party);
+    u64 p12 = srcP[12];
+    u64 p13 = srcP[13];
+    u32 p14 = *reinterpret_cast<const u32*>(reinterpret_cast<uintptr_t>(&other) + offsetof(PouchData, koopaWork) + 4);
+    u64 p11 = srcP[11];
+    *reinterpret_cast<u32*>(reinterpret_cast<uintptr_t>(this) + offsetof(PouchData, koopaWork) + 4) = p14;
+    u64 p2 = srcP[2];
+    u64 p1 = srcP[1];
+    u64 p0 = srcP[0];
+    dstP[0] = p0;
+    dstP[1] = p1;
+    dstP[2] = p2;
+    u64 p4 = srcP[4];
+    u64 p5 = srcP[5];
+    u64 p6 = srcP[6];
+    u64 p3 = srcP[3];
+    dstP[3] = p3;
+    dstP[6] = p6;
+    dstP[5] = p5;
+    dstP[4] = p4;
+    u64 p8 = srcP[8];
+    u64 p9 = srcP[9];
+    u64 p10 = srcP[10];
+    u64 p7 = srcP[7];
+    dstP[11] = p11;
+    dstP[13] = p13;
+    dstP[12] = p12;
+    dstP[9] = p9;
+    dstP[7] = p7;
+    dstP[10] = p10;
+    dstP[8] = p8;
+    stageName.operator=(other.stageName);
+    courseName.operator=(other.courseName);
+    mapName.operator=(other.mapName);
+    beroName.operator=(other.beroName);
+    std::memcpy(&side, &other.side, 0x98);
+    deathInfo.operator=(other.deathInfo);
+    nextRunName.operator=(other.nextRunName);
+    nextRunMsec = other.nextRunMsec;
+    config.operator=(other.config);
+    std::memcpy(&year, &other.year, 0x9d);
+    boundingShapes.operator=(other.boundingShapes);
+    std::memcpy(&playTime, &other.playTime, 0xdc);
+    encountHandle.operator=(other.encountHandle);
+    s32 eno = *reinterpret_cast<const s32*>(reinterpret_cast<uintptr_t>(&other) + offsetof(PouchData, encountNo));
+    u64 etype;
+    std::memcpy(&etype, &other.encountType, 8);
+    *reinterpret_cast<s32*>(reinterpret_cast<uintptr_t>(this) + offsetof(PouchData, encountNo)) = eno;
+    std::memcpy(&encountType, &etype, 8);
+    encountKind = other.encountKind;
+    encountName.operator=(other.encountName);
+    std::memcpy(&encountCount, &other.encountCount, 0x10);
+    battleSetData.operator=(other.battleSetData);
+    u64 bwork = other.battleWork;
+    u64 brule, bres;
+    std::memcpy(&brule, &other.battleRuleResult, 8);
+    std::memcpy(&bres, &other.battleResult, 8);
+    std::memcpy(&battleResult, &bres, 8);
+    std::memcpy(&battleRuleResult, &brule, 8);
+    battleWork = bwork;
+    battleReturnNames[0].operator=(other.battleReturnNames[0]);
+    battleReturnNames[1].operator=(other.battleReturnNames[1]);
+    battleReturnWork = other.battleReturnWork;
+    std::memcpy(&battleFlag, &other.battleFlag, 2);
+    badgeShopWork.operator=(other.badgeShopWork);
+    yuugijouWork.operator=(other.yuugijouWork);
+    const u64* srcJ = reinterpret_cast<const u64*>(&other.johoyaSaveData);
+    u64* dstJ = reinterpret_cast<u64*>(&johoyaSaveData);
+    s32 gobj = *reinterpret_cast<const s32*>(reinterpret_cast<uintptr_t>(&other) + offsetof(PouchData, gobjItemCount));
+    u64 j3 = srcJ[3];
+    u64 j4 = srcJ[4];
+    u64 j2 = srcJ[2];
+    *reinterpret_cast<s32*>(reinterpret_cast<uintptr_t>(this) + offsetof(PouchData, gobjItemCount)) = gobj;
+    u64 j1 = srcJ[1];
+    u64 j0 = srcJ[0];
+    dstJ[2] = j2;
+    dstJ[4] = j4;
+    dstJ[3] = j3;
+    dstJ[0] = j0;
+    dstJ[1] = j1;
+    return *this;
+}
 
 // 0x71002ae008
 // FAKE: noinline keeps link-time optimisation from inlining PouchStatus::~PouchStatus into PouchData::~PouchData.
@@ -1070,7 +1172,8 @@ __attribute__((noinline)) PouchStatus& PouchStatus::operator=(const PouchStatus&
 PouchData::YuugijouWork::~YuugijouWork() = default;
 
 // 0x71002af770
-PouchData::YuugijouWork& PouchData::YuugijouWork::operator=(const YuugijouWork& other) = default;
+// FAKE: noinline keeps link-time optimisation from inlining YuugijouWork::operator= into PouchData::operator=.
+__attribute__((noinline)) PouchData::YuugijouWork& PouchData::YuugijouWork::operator=(const YuugijouWork& other) = default;
 
 // 0x71002a7650
 void PouchData::YuugijouWork::init() {
@@ -1109,10 +1212,10 @@ void PouchData::initWork() {
     followingParty = 0;
     exParty = 0;
     nextRunMsec = 0;
+    boundingShapes.m_Entries.clear();
+    encountHandle.reset();
     encountKind = 0;
     encountNo = 0;
-    encountHandle.reset();
-    boundingShapes.m_Entries.clear();
     encountType = 0;
     encountAttackMode = 0;
     encountName = "UNITKIND_NULL";
@@ -1134,13 +1237,12 @@ void PouchData::initWork() {
     koopaWork.coin = 0;
     titleSeq = 0;
     countDown.flags = 0;
+    u8* yearPtr = reinterpret_cast<u8*>(&year);
+    std::memset(yearPtr, 0, 4);
+    s64 smOff = offsetof(PouchData, startMode);
+    asm("" : "+r"(smOff) : "r"(yearPtr));
+    std::memset(yearPtr + 3, 0, 4);
     gobjItemCount = 0;
-    year = 0;
-    month = 0;
-    day = 0;
-    hour = 0;
-    minute = 0;
-    second = 0;
     countDown.state = 0;
     countDown.result = 0;
     countDown.elapsed = 0;
@@ -1150,7 +1252,8 @@ void PouchData::initWork() {
     countDown.maxAngle = 0.0f;
     countDown.minAngle = 0.0f;
     countDown.lastTick = 0;
-    startMode = START_LOAD_GAME;
+    reinterpret_cast<u8*>(this)[smOff] = START_LOAD_GAME;
+    FAKE_BARRIER();
     std::strcpy(gswEvent, "STG0_00");
 }
 
@@ -1267,16 +1370,6 @@ void PouchData::initStatus() {
     maxBp = 3;
     maxFpBase = 5;
     unallocatedBp = 3;
-    for (s32 id = 1; id < PARTY_COUNT; id++) {
-        PouchParty& member = party[id];
-        member.joined = false;
-        member.away = false;
-        member.color = 0;
-        member.maxHpBase = 10;
-        member.maxHp = 10;
-        member.hp = 10;
-        member.lv = 0;
-    }
     ap = 0;
     maxAp = 0;
     pp = 0;
@@ -1291,6 +1384,16 @@ void PouchData::initStatus() {
     level = 1;
     bootsLv = 0;
     hammerLv = 0;
+    for (s32 id = 1; id < PARTY_COUNT; id++) {
+        PouchParty& member = party[id];
+        member.joined = false;
+        member.away = false;
+        member.color = 0;
+        member.maxHpBase = 10;
+        member.maxHp = 10;
+        member.hp = 10;
+        member.lv = 0;
+    }
     u16 text[0x400];
     setYoshiName(GetDefaultYoshiName(text), true);
 }

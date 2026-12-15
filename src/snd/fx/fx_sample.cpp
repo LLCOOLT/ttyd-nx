@@ -86,14 +86,24 @@ FxSample::~FxSample() {
 }
 
 // Runs one sample of the pair (`a`, `b`) through the history `history` of the filter.
-static inline float FilterSample(snd::coef::BiQuadHistory& history, const snd::coef::BiQuadCoef* coef, float x) {
-    float y = coef->m_Coef.b0 * x + history.x1 * coef->m_Coef.b1 + history.x2 * coef->m_Coef.b2 -
-              history.y1 * coef->m_Coef.a1 - history.y2 * coef->m_Coef.a2;
-    history.x2 = history.x1;
+static inline float FilterSample(snd::coef::BiQuadHistory& history, const snd::coef::BiQuadCoef* coef, float x, float wet) {
+    float x1 = history.x1;
+    float x2 = history.x2;
+    float y1 = history.y1;
+    float y2 = history.y2;
+    float a1 = coef->m_Coef.a1;
+    float a2 = coef->m_Coef.a2;
+    float b0 = coef->m_Coef.b0;
+    float b1 = coef->m_Coef.b1;
+    float b2 = coef->m_Coef.b2;
+    float t = b2 * x2;
+    float y = b0 * x + b1 * x1 + t - a1 * y1 - a2 * y2;
+    float out = (1.0f - wet) * x + wet * y;
     history.x1 = x;
-    history.y2 = history.y1;
+    history.x2 = x1;
     history.y1 = y;
-    return y;
+    history.y2 = y1;
+    return out;
 }
 
 // Crossfeeds the channel pairs (0, 1) and (2, 3) and mixes in their filtered signal.
@@ -102,13 +112,12 @@ void FxSample::UpdateSamples(int32_t* samples, const UpdateSamplesArg& arg) {
     int frameSize = arg.sampleCountPerAudioFrame * arg.channelCount;
     int frameCount = arg.readSampleCount / frameSize;
     NN_ABORT_UNLESS(arg.readSampleCount % frameSize == 0 && frameCount <= arg.audioFrameCount);
-    if (m_Crossfeed == 0.0f || frameCount <= 0 || arg.sampleCountPerAudioFrame <= 0) {
+    if (m_Crossfeed == 0.0f) {
         return;
     }
     float wet = m_Crossfeed * m_Wet;
-    float dry = 1.0f - wet;
     for (int frame = 0; frame < frameCount; frame++) {
-        int32_t* frameSamples = samples + frameSize * frame;
+        int32_t* frameSamples = samples + arg.sampleCountPerAudioFrame * arg.channelCount * frame;
         int32_t* channels[4] = {frameSamples, frameSamples + arg.sampleCountPerAudioFrame,
                                 frameSamples + arg.sampleCountPerAudioFrame * 2,
                                 frameSamples + arg.sampleCountPerAudioFrame * 3};
@@ -119,10 +128,10 @@ void FxSample::UpdateSamples(int32_t* samples, const UpdateSamplesArg& arg) {
                 float b = static_cast<float>(channels[pair * 2 + 1][i]);
                 float xa = static_cast<float>(static_cast<int>((m_Crossfeed * b + a) * gain));
                 float xb = static_cast<float>(static_cast<int>((m_Crossfeed * a + b) * gain));
-                float ya = FilterSample(m_BiQuad->m_History[pair * 2], m_BiQuad->m_Coef.get(), xa);
-                float yb = FilterSample(m_BiQuad->m_History[pair * 2 + 1], m_BiQuad->m_Coef.get(), xb);
-                channels[pair * 2][i] = static_cast<int32_t>(dry * xa + wet * ya);
-                channels[pair * 2 + 1][i] = static_cast<int32_t>(dry * xb + wet * yb);
+                int32_t outA = static_cast<int32_t>(FilterSample(m_BiQuad->m_History[pair * 2], m_BiQuad->m_Coef.get(), xa, wet));
+                int32_t outB = static_cast<int32_t>(FilterSample(m_BiQuad->m_History[pair * 2 + 1], m_BiQuad->m_Coef.get(), xb, wet));
+                channels[pair * 2][i] = outA;
+                channels[pair * 2 + 1][i] = outB;
             }
         }
     }

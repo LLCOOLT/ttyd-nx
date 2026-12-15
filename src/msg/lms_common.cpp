@@ -35,10 +35,13 @@ void LMSi_AnalyzeBinary(LMS_Binary* binary, const char* magic, s32 version) {
         LMS_Block* block = &binary->blocks[i];
         block->data = binary->file + offset + sizeof(LMS_BlockHeader);
         for (s32 j = 0; j < 4; j++) {
-            block->type[j] = LMSi_GetBlockHeader(binary, offset)->type[j];
+            size_t off = offset + j;
+            block->type[j] = binary->file[off];
         }
-        block->size = LMSi_GetBlockHeader(binary, offset)->size;
-        block->reserved = LMSi_GetBlockHeader(binary, offset)->reserved;
+        size_t sizeOff = offset + offsetof(LMS_BlockHeader, size);
+        block->size = *reinterpret_cast<const u32*>(binary->file + sizeOff);
+        size_t resOff = offset + offsetof(LMS_BlockHeader, reserved);
+        block->reserved = *reinterpret_cast<const u16*>(binary->file + resOff);
         offset = (offset + sizeof(LMS_BlockHeader) + block->size + 0xF) & ~static_cast<size_t>(0xF);
         i++;
     } while (i < binary->numBlocks);

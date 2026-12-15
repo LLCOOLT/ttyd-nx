@@ -15,6 +15,10 @@ namespace anim {
 
 class SkeletalBlend {
 public:
+    // Sets the blender up over the skeleton of `animSet`'s model: a result buffer of 0x50 bytes a
+    // bone from heap 3, cleared. Defined in src/gfx/final_obj.cpp, so only ThinLTO inlines it
+    // into ModelAnimSet's constructor (main reloads the blender's fields after each virtual call).
+    explicit SkeletalBlend(ModelAnimSet* animSet);
     // Frees the blender's work buffer, allocated from heap 3 (inlined into ~ModelAnimSet,
     // 0x7100239ebc).
     ~SkeletalBlend() {

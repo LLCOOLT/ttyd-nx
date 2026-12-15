@@ -3,6 +3,7 @@
 #include "as/context.h"
 #include "as/register.h"
 #include "as/string.h"
+#include "fake.h"
 #include "math/vector.h"
 #include "script/game.h"
 #include "pouch/pouch.h"
@@ -34,13 +35,16 @@ static void putFloor(wld::fld::item::ItemHandle handle) {
             length = 0.0f;
         }
         f32 next = step;
-        if (length * length != 0.0f) {
+        if (length * length == 0.0f) {
+        } else {
             math::Vec3 start(pos.get_x(), pos.get_y(), pos.get_z());
             math::Vec3 move;
             move = math::Vec3(0.0f, -1.0f, 0.0f) * step;
             math::Vec3 end;
             end = start + move;
+            FAKE_VALUE_FP(end._v);
             CollisionSegment segment;
+            FAKE_VALUE_FP(start._v);
             segment.m_Start = start;
             segment.m_End = end;
             CollisionResult result;

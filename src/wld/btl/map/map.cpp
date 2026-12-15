@@ -153,26 +153,32 @@ void Map::setupScript() {
 
 // 0x71007a8cb8
 void Map::setupActions(const as::ScriptHandle& script) {
+    // FAKE: keeps &m_ActionFuncs[0] in x20 from the entry block so m_Funcs and
+    // m_ActionFuncs[1].m_Started use it without CodeGenPrepare splitting m_Started offsets.
+    chr::ScriptFunc* funcs = m_ActionFuncs;
+    FAKE_VALUE(funcs);
     // Each function takes its own copy of the script's handle.
-    m_ActionFuncs[MAP_ACTION_INIT].set("init", "init", as::ScriptHandle(script.get()), true, false, nullptr);
-    m_ActionFuncs[MAP_ACTION_MAIN].set("main", "main", as::ScriptHandle(script.get()), true, false, nullptr);
+    as::ScriptHandle initScript(script.get());
+    m_ActionFuncs[MAP_ACTION_INIT].set("init", "init", initScript, true, false, nullptr);
+    as::ScriptHandle mainScript(script.get());
+    m_ActionFuncs[MAP_ACTION_MAIN].set("main", "main", mainScript, true, false, nullptr);
     // The action table is the map's two functions (as Gmap::init's).
     m_ActionScripts.m_Owner.assign(this);
-    m_ActionScripts.m_Funcs = m_ActionFuncs;
+    m_ActionScripts.m_Funcs = funcs;
     m_ActionScripts.m_Num = MAP_ACTION_NUM;
     m_ActionScripts.m_Last = nullptr;
     m_ActionScripts.m_LastType = 0;
-    m_ActionScripts.m_Stopped = as::ContextHandle();
-    m_ActionScripts.m_Current = as::ContextHandle();
-    for (u32 i = 0; i < MAP_ACTION_NUM; i++) {
-        m_ActionFuncs[i].m_Context = as::ContextHandle();
-        m_ActionFuncs[i].m_Started = false;
-    }
+    m_ActionScripts.m_Stopped.reset();
+    m_ActionScripts.m_Current.reset();
+    m_ActionFuncs[MAP_ACTION_INIT].m_Context.reset();
+    m_ActionFuncs[MAP_ACTION_INIT].m_Started = false;
+    m_ActionFuncs[MAP_ACTION_MAIN].m_Context.reset();
+    funcs[MAP_ACTION_MAIN].m_Started = false;
     // FAKE: main reads m_Num (and m_Funcs) again here and keeps this loop; without the clobber the
     // m_Num = MAP_ACTION_NUM store is forwarded and the loop is dropped.
     FAKE_CLOBBER();
     for (u32 i = MAP_ACTION_NUM; i < m_ActionScripts.m_Num; i++) {
-        m_ActionScripts.m_Funcs[i].m_Context = as::ContextHandle();
+        m_ActionScripts.m_Funcs[i].m_Context.reset();
         m_ActionScripts.m_Funcs[i].m_Started = false;
     }
     for (u32 i = 0; i < 16; i++) {

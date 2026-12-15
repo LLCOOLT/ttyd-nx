@@ -15,6 +15,7 @@
 #include "gfx/models/default_obj.h"
 #include "gfx/models/pera_chara.h"
 #include "gfx/shapes/text_pane.h"
+#include "fake.h"
 #include "msg/manager.h"
 #include "msg/pm2.h"
 #include "msg/text_writer.h"
@@ -489,13 +490,29 @@ void winItemListMake(WinWork* wp) {
 
     // Prints the tab button's title on its "Txt_Btn" node and shows it unread.
     // 0x71004b23a0
-    auto setTab = [](const std::string& part, const std::string& label) {
+    u8 dummy = 0;
+    auto setTab = [dummy](const std::string& part, const std::string& label) {
+        const u8* p = &dummy;
+        FAKE_VALUE(p);
+        const char* partShort = reinterpret_cast<const char*>(&part) + 1;
+        FAKE_VALUE(partShort);
+        const u8* partRaw = reinterpret_cast<const u8*>(&part);
         Layer& menu = g_WinModel.m_Menus[WIN_MENU_ITEM];
         if (!menu.m_Parts.empty()) {
-            SetPartLabel(&menu, part.c_str(), "Txt_Btn", label.c_str());
+            const char* p0 = (*partRaw & 1) ? *reinterpret_cast<const char* const*>(partRaw + 16) : partShort;
+            UI* ui = menu.findUI(p0, "Txt_Btn");
+            if (ui != nullptr) {
+                msg::TextWriter* writer = ui->m_TextPane.operator->()->m_Writer.get();
+                writer->StartPrint();
+                writer->resetCursor();
+                msg::CalcLabelWidth(writer, label.c_str());
+                writer->EndPrint();
+            }
         }
-        menu.playPartAnim(part.c_str(), "Btn_Item_Default", 0, false, false, false);
-        menu.playPartAnim(part.c_str(), "Btn_Item_Unread_Off", 1, false, false, false);
+        const char* p1 = (*partRaw & 1) ? *reinterpret_cast<const char* const*>(partRaw + 16) : partShort;
+        menu.playPartAnim(p1, "Btn_Item_Default", 0, false, false, false);
+        const char* p2 = (*partRaw & 1) ? *reinterpret_cast<const char* const*>(partRaw + 16) : partShort;
+        menu.playPartAnim(p2, "Btn_Item_Unread_Off", 1, false, false, false);
     };
     setTab("Lct_Btn_Item", "MainMenuItem_Btn01");
     setTab("Lct_Btn_KeyItem", "MainMenuItem_Btn02");

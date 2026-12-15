@@ -18,6 +18,7 @@
 #include "types.h"
 #include "util/handle.h"
 #include "wld/btl/battle_set_data.h"
+#include "wld/fld/handles.h"
 
 namespace math {
 struct Vec3;
@@ -192,15 +193,16 @@ const s32 YOSHI_NAME_LENGTH = 25;
 struct PouchEventName {
     // FAKE: the u64 view makes the pouch's first member a u64 array for the optimiser, which then
     // folds the step to the PouchStatus base into the field offsets (ReceiveMail, AddKeepItem).
+    // Packed so the base keeps 17 bytes, the 16 and 1 that C_Load::setupSlot's copy of a pouch
+    // copies; the PouchStatus base still starts at 0x18, its own alignment.
     union {
-        struct {
-            char gswEvent[GSW_EVENT_LENGTH];  // "sw_event_str"
-            // The version of the save data's layout.
-            u8 version;
-        };
-        u64 pad_0[3];
+        char gswEvent[GSW_EVENT_LENGTH];  // "sw_event_str"
+        u64 pad_0[GSW_EVENT_LENGTH / sizeof(u64)];
     };
-};
+    // The version of the save data's layout.
+    u8 version;
+} __attribute__((packed));
+static_assert(sizeof(PouchEventName) == 17, "PouchEventName");
 
 // Mario's status and belongings: the part of the pouch at 0x18 that the save data writes as one
 // object (the key of a field is in its comment where the name differs).
@@ -636,10 +638,10 @@ struct PouchData : PouchEventName, PouchStatus {
     u8 triggerRight[4];    // 0x4b20
     // The battle camera's shake, by byte (initGame sets all eight to 1).
     u8 cameraShake[8];
-    // The battle being entered: the character met (a wld::chr::ChrHandle), the kind of the
-    // encounter (btl::GetEncountType), the entry's words and name, and its setup. initWork clears
-    // them; what the words hold is not known.
-    util::HandleBase encountHandle;  // 0x4b30
+    // The battle being entered: the NPC met (copied by NpcHandle's copy constructor, which looks
+    // the NPC up again: C_Load::setupSlot), the kind of the encounter (btl::GetEncountType), the
+    // entry's words and name, and its setup. initWork clears them; what the words hold is not known.
+    wld::fld::npc::NpcHandle encountHandle;  // 0x4b30
     s32 encountType;
     s32 encountAttackMode;  // 0x4b54
     s32 encountNo;  // 0x4b58

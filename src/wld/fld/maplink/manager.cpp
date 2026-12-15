@@ -11,6 +11,7 @@
 #include "as/manager.h"
 #include "as/string.h"
 #include "fade/fade.h"
+#include "fake.h"
 #include "fs/elf_file.h"
 #include "fs/manager.h"
 #include "math/angle.h"
@@ -464,16 +465,19 @@ void Manager::selectSameLocateLink(const char* name) {
         return;
     }
     // Cancels the exit cases of every link at the same locator, then takes back the link's own.
-    for (size_t i = 0; i < m_Count; i++) {
+    for (size_t i = 0; m_Count > i; i++) {
         LinkNode* other = m_Links[i];
         const char* otherLocate = other->locateOrNull();
         if (otherLocate != nullptr && strcmp(otherLocate, locate) == 0) {
             const char* otherName = other->nameOrNull();
             const char* func = other->getExitFunc();
+            // FAKE: (docs/FAKES.md) hides nonnull on func so ThinLTO does not inline cases::Manager::cancel.
+            FAKE_VALUE(func);
             g_Manager->m_CasesManager->cancel(otherName, nullptr, func);
         }
     }
-    LinkNode* self = handle.get();
+    // FAKE: (docs/FAKES.md) out-of-line handle lookup, inlined only at the link, keeps main's null test.
+    LinkNode* self = static_cast<LinkNode*>(util::GetHandleObject(handle));
     const char* selfName = self->nameOrNull();
     // The link's own exit function, with the type taken out of line (as main).
     const char* func = self->m_ExitFunc.c_str();
@@ -577,7 +581,10 @@ void Manager::setEnterLink(const char* map, const char* name) {
             return;
         }
         m_EnterName = map;
-        if (name != nullptr && *name == '*') {
+        // Tested as `name == nullptr`: an `!= nullptr` test here is merged with the one above, and
+        // then the paths that have read *name no longer skip this test (main's code skips it).
+        if (name == nullptr) {
+        } else if (*name == '*') {
             sscanf(name, "*%f,%f,%f,%f", &m_ArrivePos[0], &m_ArrivePos[1], &m_ArrivePos[2], &m_ArrivePos[3]);
         }
     }

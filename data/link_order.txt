@@ -22,3 +22,11 @@ gfx/shader_library
 # The trigger parameter holder's vtable (any_ptr<Check_HitObjTrigger::Param>): main's
 # LinkGoalBlock::entry reaches it directly (adrp/add), the cases natives through the GOT.
 wld/fld/maplink/ctrl/link_goal_block
+
+# util::Handle<wld::chr::Chr>'s vtable: main's copy is in the ChrHandle unit (Handle<Chr>'s D0 is
+# there) and btl's SetFollow native (0x710084d600) reaches it through the GOT. FAKE instantiation.
+wld/chr/chr_handle
+
+# util::Handle<wld::res::Res>: main defines its vtable in the world manager unit next to
+# ResHandle's (Manager::loadNow<ResElf> stores it with adrp/add).
+wld/manager

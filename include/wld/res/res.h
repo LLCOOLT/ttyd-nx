@@ -109,10 +109,14 @@ public:
 
 class ResHandle : public Handle<Res> {
 public:
-    ResHandle() {}
-    explicit ResHandle(Res* res) : Handle<Res>(res) {}
+    // FAKE: the constructors are out of line in src/wld/manager.cpp, the vtable's unit: inline, every
+    // unit that builds a handle would emit an available_externally copy of the vtable, which
+    // takes dso_local from it, and Manager::loadNow<ResElf> would store it through the GOT.
+    ResHandle();
+    explicit ResHandle(Res* res);
     // FAKE: tag selecting HandleBase::setLink() for Manager::load/loadNow existing-hit returns.
-    ResHandle(Res* res, util::Handle<Res>::DeferredTag tag) : Handle<Res>(res, tag) {}
+    ResHandle(Res* res, util::Handle<Res>::DeferredTag tag);
+    ResHandle(const ResHandle& other);
     // FAKE: out of line (src/wld/manager.cpp) so that the vtable is emitted there, where main
     // has it with the handle's deleting destructor (0x71002f2dac); the resource manager reaches
     // it through the GOT.

@@ -64,6 +64,10 @@ __attribute__((always_inline)) inline void StopChannel(SoundSignal* signal,
         }
     }
     SoundSignal::Channel& channel = channels.get()[index];
+    // The data pointer's address is taken here, before the loops: main keeps the channel's address
+    // live (spilled) across them and clears `data` through it at the end, while the other fields are
+    // addressed afresh (StopAnime, StopLightAnime, StopEffectAnime and StopVoiceAnime alike).
+    const data::SoundSignalData*& channelData = channel.data;
     for (s32 i = 0; i < channel.entryCount; i++) {
         SoundSignal::Entry& entry = channel.entries[i];
         if (entry.data == nullptr || (!kill && !entry.data->stopWithAnime)) {
@@ -94,7 +98,7 @@ __attribute__((always_inline)) inline void StopChannel(SoundSignal* signal,
         }
     }
     channel.entryCount = 0;
-    channel.data = nullptr;
+    channelData = nullptr;
     channel.frame = -1.0f;
     channel.voice.Invalidate();
     channel.stopOnDestroy = false;
@@ -145,9 +149,12 @@ void SoundSignal::Channel::SetData(const data::SoundSignalData* data) {
 
 // 0x71000508b8
 SoundSignal::SoundSignal(Manager* owner, const char* name, s32 animeChannelCount, s32 lightChannelCount)
-    : Obj(owner, name), m_Node(), m_Target(nullptr), m_Started(false) {
-    m_AnimeChannelCount = animeChannelCount;
-    m_LightChannelCount = lightChannelCount;
+    : Obj(owner, name),
+      m_Node(),
+      m_Target(nullptr),
+      m_Started(false),
+      m_AnimeChannelCount(animeChannelCount),
+      m_LightChannelCount(lightChannelCount) {
     m_LastFrame = 0;
     std::memset(m_LastLabel, 0, sizeof(m_LastLabel));
     std::memset(m_LastName, 0, sizeof(m_LastName));
@@ -155,6 +162,9 @@ SoundSignal::SoundSignal(Manager* owner, const char* name, s32 animeChannelCount
     m_Paused = false;
     m_Destroyed = false;
     m_KeepAlive = false;
+    s32 ac = animeChannelCount;
+    s32 chSize = sizeof(Channel);
+    asm volatile("" : "+r"(ac), "+r"(chSize) :: "memory");
     m_AnimeMask = 0;
     m_EffectAnimeMask = 0;
     m_VoiceAnimeMask = 0;
@@ -164,7 +174,7 @@ SoundSignal::SoundSignal(Manager* owner, const char* name, s32 animeChannelCount
         m_CtrlNames[i] = 0;
     }
     m_State = 0;
-    m_AnimeChannels.reset(static_cast<Channel*>(snd::Alloc(animeChannelCount * sizeof(Channel), ALLOC_ALIGNMENT)));
+    m_AnimeChannels.reset(static_cast<Channel*>(snd::Alloc(ac * static_cast<s64>(chSize), ALLOC_ALIGNMENT)));
     for (s32 i = 0; i < m_AnimeChannelCount; i++) {
         new (&m_AnimeChannels[i]) Channel();
     }
@@ -1367,11 +1377,11 @@ void SoundSignal::PlayEntry(Channel* channel, Entry* entry, const data::SoundSig
                     actor->GetPos(x, y, z);
                 }
                 PlayParam param(0.0f, 0.0f, 1.0f, false, 0, 0x10001, 0);
-                voice = m_Owner->PlayVoicePos(Handle(), x, y, z, channel->name, name, hash, nullptr, param);
+                voice = m_Owner->PlayVoicePos(Handle(), channel->name, name, hash, x, y, z, nullptr, param);
             } else if (data->atOffset) {
                 PlayParam param(0.0f, 0.0f, 1.0f, false, 0, 0x10001, 0);
-                voice = m_Owner->PlayVoicePos(Handle(), data->offsetX, data->offsetY, data->offsetZ,
-                                              channel->name, name, hash, nullptr, param);
+                voice = m_Owner->PlayVoicePos(Handle(), channel->name, name, hash,
+                                              data->offsetX, data->offsetY, data->offsetZ, nullptr, param);
             } else if (data->offsetX == 0.0f && data->offsetY == 0.0f && data->offsetZ == 0.0f) {
                 PlayParam param(0.0f, 0.0f, 1.0f, false, 0, 0x10001, 0);
                 voice = m_Owner->PlayVoice(Handle(), channel->name, name, hash, nullptr, m_Actor, param, Handle());
@@ -1386,7 +1396,7 @@ void SoundSignal::PlayEntry(Channel* channel, Entry* entry, const data::SoundSig
                 y += data->offsetY;
                 z += data->offsetZ;
                 PlayParam param(0.0f, 0.0f, 1.0f, false, 0, 0x10001, 0);
-                voice = m_Owner->PlayVoicePos(Handle(), x, y, z, channel->name, name, hash, nullptr, param);
+                voice = m_Owner->PlayVoicePos(Handle(), channel->name, name, hash, x, y, z, nullptr, param);
             }
             entry->voice = voice;
         }

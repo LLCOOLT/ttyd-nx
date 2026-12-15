@@ -16,6 +16,7 @@
 #include "nn/gfx/gfx_Initialize.h"
 #include "nv/nv_Graphics.h"
 #include "gfx/render_obj.h"
+#include "gfx/task.h"
 
 namespace gfx {
 
@@ -59,21 +60,26 @@ static void* NvReallocate(void* address, size_t size, void*) {
 }
 
 // 0x7100309780
-Manager::Manager() : m_DescriptorMutex(true) {
-    g_Manager = this;
-    // TODO: the constructor zeroes and constructs the members from 0x3030 to 0x7460 (the
-    // shared frame buffers, the viewport states at 0x5970, the general buffers, the slot maps
-    // with a load factor of 1, the descriptor pools and the lists) and sets m_Width and
-    // m_RequestedWidth to 1600x900 and both shadow map size sets to 11.
-    m_ShadowMapSizeSetChanged = false;
-    m_ShadowMapSizeSet = 11;
-    m_ShadowMapSizeSetMobile = 11;
-    m_Width = 1600;
-    m_Height = 900;
-    m_RequestedWidth = 1600;
-    m_RequestedHeight = 900;
-    m_SamplerSlots.max_load_factor(1.0f);
-    m_TextureViewSlots.max_load_factor(1.0f);
+ManagerSelf::ManagerSelf(Manager* manager) {
+    g_Manager = manager;
+}
+
+Manager::Manager() : ManagerSelf(this), m_DescriptorMutex(true) {
+    m_DrawThreads[0] = nullptr;
+    m_DrawThreads[1] = nullptr;
+    m_DrawThreads[2] = nullptr;
+    nn::util::VectorZero(&m_ClearColor);
+    // As the boot scene does before it starts the renderer (scene::A_Boot): the renderer is
+    // still null here, but main tests it.
+    m_UpdateFlags |= 0x7fff;
+    Renderer* renderer = m_Renderer;
+    if (renderer != nullptr) {
+        renderer->m_StartupSwitches[0] = true;
+        renderer->m_StartupSwitches[1] = true;
+        renderer->m_StartupMode = 2;
+    }
+    m_TaskManager.reset(new TaskManager);
+    m_TaskManager->startThreads();
 }
 
 // 0x7100309bb0
@@ -83,14 +89,21 @@ void Manager::pushMemoryOffsets() {
     m_InvisibleMemory->m_SavedOffsets.push_back(m_InvisibleMemory->m_Offset);
 }
 
+static inline void PopBackSavedOffset(std::deque<ptrdiff_t>& savedOffsets) {
+    savedOffsets.pop_back();
+}
+
 // 0x7100309cec
 void Manager::popMemoryOffsets() {
-    GpuMemory* buffer = m_BufferMemory;
+    GpuMemory* buf = m_BufferMemory;
+    buf->m_Offset = buf->m_SavedOffsets.back();
+    PopBackSavedOffset(buf->m_SavedOffsets);
     GpuMemory* cached = m_CachedMemory;
-    GpuMemory* invisible = m_InvisibleMemory;
-    buffer->popOffset();
-    cached->popOffset();
-    invisible->popOffset();
+    cached->m_Offset = cached->m_SavedOffsets.back();
+    PopBackSavedOffset(cached->m_SavedOffsets);
+    GpuMemory* invis = m_InvisibleMemory;
+    invis->m_Offset = invis->m_SavedOffsets.back();
+    PopBackSavedOffset(invis->m_SavedOffsets);
 }
 
 // The depth-stencil format of the G-buffer and of "full_d24s8" (NVN's D24S8: channel format
@@ -792,13 +805,44 @@ void Manager::setScreenViewport(CommandBuffer& buffer) {
     buffer.current().SetViewportScissorState(&state);
 }
 
+// The screen size: 3840x2160 when the render size is that, else 1920x1080 docked or 1280x720.
+// Main tests the width, the height and then the docked flag in branches, each giving both values.
+template <class Func>
+static inline void WithScreenSize(const Manager* manager, Func func) {
+    if (manager->m_Width == 3840 && manager->m_Height == 2160) {
+        func(3840, 2160);
+    } else if (manager->m_IsDocked) {
+        func(1920, 1080);
+    } else {
+        func(1280, 720);
+    }
+}
+
+// The renderer's event 0 with the render size. Main builds it in a temporary and copy-constructs
+// the event it sends from it (two strings, the temporary's destroyed before the send).
+// Not static: an internal function gets its Manager pointer argument-promoted to the two sizes,
+// which loads them before the event's zeroing; main loads them after it.
+inline SceneDrawEvent RenderSizeEvent(const Manager* manager) {
+    SceneDrawEvent event;
+    event.m_Width = static_cast<f32>(manager->m_Width);
+    event.m_Height = static_cast<f32>(manager->m_Height);
+    event.m_Arg = 2;
+    return event;
+}
+
 // 0x710030e190
 // Applies the render resolution setHandheldMode/setDockedMode asked for (and a new shadow map
 // size set): the GPU is drained, the internal-resolution targets and the output-size scene buffer
 // are rebuilt, the render objects get event 0 with the new size, the general buffers follow, and
 // the display crop is set to the output size.
 void Manager::main() {
-    bool resized = m_Width != m_RequestedWidth || m_Height != m_RequestedHeight;
+    // Written as a branch: `resized = a || b` is folded into a select before the inliner, and
+    // main tests the sizes in branches before the shadow-map flag.
+    bool resized = false;
+    if (m_Width != m_RequestedWidth || m_Height != m_RequestedHeight) {
+        resized = true;
+    }
+
     // A new shadow map size set rebuilds the targets too.
     if (m_ShadowMapSizeSetChanged) {
         m_ShadowMapSizeSetChanged = false;
@@ -813,14 +857,9 @@ void Manager::main() {
         m_FrameBuffer->resize(m_Width, m_Height);
         m_SharedFrameBuffer->resize(m_Width, m_Height);
         // The scene buffer the 2D and the final passes use is at the output size.
-        m_SceneFrameBuffer->resize(getScreenWidth(), getScreenHeight());
+        WithScreenSize(this, [this](s32 width, s32 height) { m_SceneFrameBuffer->resize(width, height); });
 
-        // TODO: main builds the event in one local and copy-constructs the one it sends from it
-        // (two strings, both destroyed); `str x21, [sp]` also keeps &m_IsDocked in the frame.
-        SceneDrawEvent event;
-        event.m_Width = static_cast<f32>(m_Width);
-        event.m_Height = static_cast<f32>(m_Height);
-        event.m_Arg = 2;
+        SceneDrawEvent event = static_cast<const SceneDrawEvent&>(RenderSizeEvent(this));
         m_Renderer->sendEvent(0, &event);
 
         // The buffers without a copy function are resized directly; the others are rebuilt by
@@ -829,8 +868,10 @@ void Manager::main() {
         resizeGeneralColorBuffers(m_Width, m_Height, true);
         resizeGeneralDepthBuffers(m_Width, m_Height);
         bool hasCopies = false;
-        for (s32 i = 0; i < GENERAL_BUFFER_COUNT; i++) {
-            if (m_GeneralColorBuffers[i].m_Buffer != nullptr && m_GeneralColorBuffers[i].m_Copy) {
+        // A range-for like the copy loop below: its first m_Buffer load (kept in x8) is then the
+        // same address GVN carries into that loop, which loads the next one in the latch.
+        for (GeneralBuffer<ColorBuffer>& general : m_GeneralColorBuffers) {
+            if (general.m_Buffer != nullptr && general.m_Copy) {
                 hasCopies = true;
                 break;
             }
@@ -839,8 +880,8 @@ void Manager::main() {
             s32 width = m_Width;
             s32 height = m_Height;
             CommandBuffer* buffer = m_CommandBuffer;
-            for (s32 i = 0; i < GENERAL_BUFFER_COUNT; i++) {
-                GeneralBuffer<ColorBuffer>& general = m_GeneralColorBuffers[i];
+            // Main walks the array by pointer (end at 0x5ea0).
+            for (GeneralBuffer<ColorBuffer>& general : m_GeneralColorBuffers) {
                 if (general.m_Buffer == nullptr || !general.m_Copy) {
                     continue;
                 }
@@ -857,7 +898,9 @@ void Manager::main() {
             }
         }
     }
-    nvnWindowSetCrop(m_SwapChain.GetNvnWindow(), 0, 0, getScreenWidth(), getScreenHeight());
+    WithScreenSize(this, [this](s32 width, s32 height) {
+        nvnWindowSetCrop(m_SwapChain.GetNvnWindow(), 0, 0, width, height);
+    });
 }
 
 // 0x710030e5a4

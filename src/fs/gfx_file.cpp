@@ -1,11 +1,2 @@
+// fs::GfxFile has no out-of-line members: its virtuals are inline in fs/gfx_file.h (see there).
 #include "fs/gfx_file.h"
-
-namespace fs {
-
-GfxFile::~GfxFile() {}
-
-bool GfxFile::_isGpuResource() { return true; }
-
-bool GfxFile::_needsSetup() { return true; }
-
-}  // namespace fs

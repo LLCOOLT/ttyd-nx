@@ -1,5 +1,5 @@
 // The battle UI (unit wld/btl/ui/ui_layer, 0x71006a4e38 onward): the Manager that keeps the UI
-// objects, their base UIBase, and UIModel and UILayer.
+// objects, their base UIBase, and UIModel (UILayer's methods are in ui_layer_2.cpp).
 
 #include "wld/btl/ui/ui.h"
 
@@ -71,13 +71,6 @@
 #include "wld/fld/item/data.h"
 #include "wld/gfx_obj.h"
 #include "wld/manager.h"
-
-namespace ui {
-namespace hud {
-// The index of the icon called `name` in the HUD's icon archive (0x710096db60).
-s32 IconGetIndex(const char* name, bool is3d);
-}  // namespace hud
-}  // namespace ui
 
 namespace wld {
 namespace btl {
@@ -638,6 +631,18 @@ void UIModel::release() {
     m_TextureRes.reset();
 }
 
+static inline base::Model* GetModelWithOther(const gfx::Handle<base::Model>& h,
+                                             const s32& idx, u32 hType, s32& otherOut) {
+    ::util::HandleSlot& slot = ::util::g_HandleSlots[hType][h.m_Index];
+    base::Model* object = reinterpret_cast<base::Model*>(slot.object);
+    u64 slotSerial = slot.serial;
+    register s32 defIdx asm("w11") = idx;
+    register u64 serial asm("x10") = h.m_Serial;
+    asm("" : "+r"(defIdx), "+r"(serial));
+    otherOut = 1 - defIdx;
+    return slotSerial == serial ? object : nullptr;
+}
+
 // 0x71006a9fe4
 void UIModel::update() {
     UIBase::update();
@@ -661,8 +666,8 @@ void UIModel::update() {
                 if (set->m_Anims[index] != nullptr) {
                     set->m_Alphas[index] = rate;
                 }
-                model = m_Model.get();
-                s32 other = 1 - m_DefaultAnimeIndex;
+                s32 other = 0;
+                model = GetModelWithOther(m_Model, m_DefaultAnimeIndex, m_Model.m_Type, other);
                 set = model->getObj()->m_AnimSet;
                 if (set->m_Anims[other] != nullptr) {
                     set->m_Alphas[other] = 1.0f - rate;
@@ -681,51 +686,59 @@ void UIModel::draw() {
     }
     base::Model* model = m_Model.get();
     if (!isShow()) {
-        model->m_Visible = false;
-        return;
+        goto hidden;
     }
-    base::Srt& srt = model->getSrt();
-    if (m_FixAngle) {
-        srt.setWorldMatrix(m_Matrix);
-        srt.m_KeepMatrix = true;
-    } else {
-        auto wrapAngle = [](f32 a) {
-            f32 r = std::fmodf(a, 360.0f);
-            return std::fmodf(r + 360.0f, 360.0f);
-        };
-        f32 cur = wrapAngle(m_AngleY);
-        f32 target = wrapAngle(m_TargetAngleY);
-        f32 diff = target - cur;
-        if (std::fabsf(diff) >= 180.0f) {
-            target += (diff < 0.0f) ? 360.0f : -360.0f;
-        }
-        m_AngleY = wrapAngle(m_AngleY + (target - cur) * 0.25f);
+    {
+        base::Srt& srt = model->getSrt();
+        if (m_FixAngle) {
+            srt.setWorldMatrix(m_Matrix);
+        } else {
+            auto wrapAngle = [](f32 a) {
+                return 0.0f + std::fmodf(std::fmodf(a, 360.0f) + 360.0f, 360.0f);
+            };
+            f32 targetAngle = m_TargetAngleY;
+            f32 cur = wrapAngle(m_AngleY);
+            f32 target = wrapAngle(targetAngle);
+            if (std::fabsf(target - cur) >= 180.0f) {
+                if (target < cur) {
+                    target += 360.0f;
+                } else {
+                    target -= 360.0f;
+                }
+            }
+            m_AngleY = wrapAngle(m_AngleY + (target - cur) * 0.25f);
 
-        f32 rotX = wrapAngle(m_Rotate.get_x() + m_Rotate2.get_x());
-        f32 rotZ = wrapAngle(m_Rotate.get_z() + m_Rotate2.get_z());
-        f32 rotY = wrapAngle(m_Rotate.get_y() + m_Rotate2.get_y() - m_TargetAngleY + 180.0f);
+            f32 rotX = wrapAngle(m_Rotate.get_x() + m_Rotate2.get_x());
+            f32 rotZ = wrapAngle(m_Rotate.get_z() + m_Rotate2.get_z());
+            f32 rotY = wrapAngle(m_Rotate.get_y() + m_Rotate2.get_y() - m_TargetAngleY + 180.0f);
 
-        srt.m_Pos->set(m_Position + m_MoveOffset + m_ParentPosition);
-        math::Vec3 scale;
-        scale.set_x(m_Scale.get_x() * m_Scale2.get_x() * m_ParentScale.get_x());
-        scale.set_y(m_Scale.get_y() * m_Scale2.get_y() * m_ParentScale.get_y());
-        scale.set_z(m_Scale.get_z() * m_Scale2.get_z() * m_ParentScale.get_z());
-        srt.m_Scale->set(scale);
-        srt.m_Rotate1->set(math::Vec3(rotX, rotY, rotZ));
-        srt.m_RotateOffset->set(m_RotatePivot);
-    }
-    if (!m_Is2D && m_ClipEnabled) {
-        const gfx::cam::Viewproj* vp = ::g_Wld->m_GfxObj->getCamera3d();
-        const float32x4x4_t& view = vp->m_ViewMtx._m;
-        float32x4_t p = vld1q_f32(reinterpret_cast<const float*>(&srt.m_WorldMatrix._m.val[3]));
-        f32 z = view.val[0][2] * p[0] + view.val[1][2] * p[1] + view.val[2][2] * p[2] + view.val[3][2];
-        if (z < m_ClipDepth - 5.0f) {
-            m_Clipped = false;
-        } else if (z >= m_ClipDepth) {
-            m_Clipped = true;
+            math::Vec3 pos = m_Position + m_MoveOffset + m_ParentPosition;
+            math::Vec3 scale(vmulq_f32(vmulq_f32(m_Scale._v, m_Scale2._v), m_ParentScale._v));
+            math::Vec3 rot(rotX, rotY, rotZ);
+            srt.m_Pos->set(pos);
+            srt.m_Scale->set(scale);
+            srt.m_Rotate1->set(rot);
+            srt.m_RotateOffset->set(m_RotatePivot);
+        }
+        if (!m_Is2D && m_ClipEnabled) {
+            const gfx::cam::Viewproj* vp = ::g_Wld->m_GfxObj->getCamera3d();
+            float32x4x4_t viewMtx = vp->m_ViewMtx._m;
+            f32 z = nn::util::neon::VectorTransform(srt.m_WorldMatrix._m.val[3], viewMtx)[2];
+            if (z < m_ClipDepth - 5.0f) {
+                m_Clipped = false;
+            } else if (z >= m_ClipDepth) {
+                m_Clipped = true;
+            }
+        }
+        // Shown only when neither clipped nor hidden; every other path, the early !isShow() one too,
+        // shares the one `false` store (main's phi of 0, 0, 0, 1 with the m_Hidden branch kept).
+        if (!m_Clipped && !m_Hidden) {
+            model->m_Visible = true;
+            return;
         }
     }
-    model->m_Visible = !m_Clipped && !m_Hidden;
+hidden:
+    model->m_Visible = false;
 }
 
 // Gives `obj` the light animation of `light` when the scene has a light group.
@@ -825,8 +838,7 @@ static inline gfx::SceneObj* SceneOf(u32 index) {
 
 // 0x71006aa790
 // 0x71006aa790
-// FAKE: noinline (docs/FAKES.md): main calls it out of line from UILayer::load.
-__attribute__((noinline)) void UIModel::loadLayout(const char* name, const char* folder, const char* layout) {
+void UIModel::loadLayout(const char* name, const char* folder, const char* layout) {
     strcpy(m_Name, name != nullptr ? name : layout);
     m_SceneIndex = 8;
     res::PushCategory(1);
@@ -845,8 +857,7 @@ __attribute__((noinline)) void UIModel::loadLayout(const char* name, const char*
 }
 
 // 0x71006aa8f4
-// FAKE: noinline (docs/FAKES.md): main calls it out of line from UILayer::loadFront.
-__attribute__((noinline)) void UIModel::loadFront(const char* name, const char* folder, const char* model) {
+void UIModel::loadFront(const char* name, const char* folder, const char* model) {
     strcpy(m_Name, name != nullptr ? name : model);
     m_SceneIndex = 3;
     res::PushCategory(5);
@@ -1390,433 +1401,9 @@ base::Model* UIModel::getModel() {
     return static_cast<base::Model*>(m_Model.get());
 }
 
-void UILayer::entry() {
-    UIModel::entry();
-}
-
-void UILayer::update() {
-    UIModel::update();
-}
-
-const UIType* UILayer::getType() {
-    return GetStaticType();
-}
-
-
-// The icon archive the battle UI shows item icons from (0x7102604830; the command list and the
-// enemy names read it too). Name invented.
-extern fs::BntxFile* g_BattleIconFile;
-
-namespace {
-
-// UILayer::setText's `flags`: how the text is aligned (none: centred), and black instead of
-// white.
-const u32 TEXT_FLAG_LEFT = 1 << 0;
-const u32 TEXT_FLAG_RIGHT = 1 << 1;
-const u32 TEXT_FLAG_TOP_LEFT = 1 << 4;
-const u32 TEXT_FLAG_TOP = 1 << 5;
-const u32 TEXT_FLAG_BLACK = 1 << 17;
-
-// The writer of the text locator `pane` of `layout`; it must exist.
-inline msg::TextWriter* GetPaneWriter(::ui::SceneNode* layout, const char* pane) {
-    ::ui::UI* ui = layout->m_UIs;
-    while (std::strcmp(ui->m_Name, pane) != 0) {
-        ui = ui->m_Next;
-    }
-    return ui->m_TextPane.get()->m_Writer.get();
-}
-
-// Aligns the writer's text as `flags` ask and puts its cursor at the origin.
-inline void SetTextAlign(msg::TextWriter* writer, u32 flags) {
-    if (flags & TEXT_FLAG_LEFT) {
-        writer->SetDrawFlag(0x100);
-    } else if (flags & TEXT_FLAG_RIGHT) {
-        writer->SetDrawFlag(0x122);
-    } else if (flags & TEXT_FLAG_TOP_LEFT) {
-        writer->SetDrawFlag(0);
-    } else if (flags & TEXT_FLAG_TOP) {
-        writer->SetDrawFlag(0x11);
-    } else {
-        writer->SetDrawFlag(0x111);
-    }
-    // FAKE: cursor through the writer (docs/FAKES.md): main stores the cursor off the writer itself,
-    // not off its font base (whose address it forms only for StartPrint).
-    f32* cursor = reinterpret_cast<f32*>(reinterpret_cast<u8*>(writer) + 0x1c);
-    cursor[0] = writer->m_OriginX;
-    cursor[1] = writer->m_OriginY;
-}
-
-// The colour `flags` ask for.
-inline nn::util::Color4u8 GetTextColor(u32 flags) {
-    return msg::GetBlackOrWhite((flags & TEXT_FLAG_BLACK) != 0);
-}
-
-// Scales the writer's font by `scale` (y flipped) and colours it.
-inline void SetTextScale(msg::TextWriter* writer, nn::util::Color4u8 color, f32 scale) {
-    writer->m_BaseScaleX = scale;
-    writer->m_BaseScaleY = -scale;
-    writer->SetTextColor(color);
-    writer->SetScale(writer->GetFontSize() * (writer->m_WidthRatio * scale), writer->GetFontSize() * -scale);
-}
-
-// Prints `length` units of `text` from the writer's cursor through a copy of its base, whose
-// cursor the writer takes after.
-inline void PrintText(msg::TextWriter* writer, const char16_t* text, s32 length) {
-    nn::font::TextWriterBase<u16> printer = *writer;
-    printer.PrintImpl(reinterpret_cast<const u16*>(text), length, 0, nullptr, nullptr);
-    writer->SetCursor(printer.GetCursorX(), printer.GetCursorY());
-}
-
-// Expands `label` with `values` into `buffer` and prints it in the text pane `pane` of `layout`.
-// FAKE: always_inline forces inlining into all four UILayer::setText overloads, matching main.
-__attribute__((always_inline)) inline void SetExpandedText(UILayer* layer, const char* label,
-                                                           const msg::pm2::InsertValues& values, char16_t* buffer,
-                                                           s32 size, const char* pane, u32 flags, f32 scale) {
-    s32 length = msg::pm2::ExpandText(values, buffer, size, label);
-    msg::TextWriter* writer = GetPaneWriter(layer->m_Layout.get(), pane);
-    SetTextAlign(writer, flags);
-    SetTextScale(writer, GetTextColor(flags), scale);
-    writer->StartPrint();
-    msg::SetTextStyle(writer, label);
-    PrintText(writer, buffer, length);
-    writer->EndPrint();
-}
-
-}  // namespace
-
+// Inlined everywhere; the callers inline it from this unit, not from UILayer's own.
 UILayer::UILayer(Manager* manager)
     : UIModel(manager), m_Layout(nullptr), m_Scissor(nullptr), m_ScissorOff(nullptr) {}
-
-// 0x71006ad090
-UILayer::~UILayer() {
-    release();
-}
-
-// 0x71006ad430
-void UILayer::release() {
-    while (!m_LocatorModels.empty()) {
-        std::unique_ptr<LocatorModel>& entry = m_LocatorModels.front();
-        if (entry->m_Object != nullptr) {
-            entry.reset();
-            m_LocatorModels.remove(entry);
-        }
-    }
-    while (!m_Follows.empty()) {
-        std::unique_ptr<Follow>& entry = m_Follows.front();
-        if (entry->m_Target != nullptr) {
-            entry.reset();
-            m_Follows.remove(entry);
-        }
-    }
-    while (!m_LocatorTexts.empty()) {
-        std::unique_ptr<LocatorText>& entry = m_LocatorTexts.front();
-        if (entry->m_Target != nullptr) {
-            entry.reset();
-            m_LocatorTexts.remove(entry);
-        }
-    }
-    if (m_Layout != nullptr) {
-        m_Layout.reset();
-    }
-    if (m_Scissor != nullptr) {
-        m_Scissor->destroy();
-    }
-    if (m_ScissorOff != nullptr) {
-        m_ScissorOff->destroy();
-    }
-    UIModel::release();
-}
-
-// 0x71006addbc
-void UILayer::draw() {
-    UIModel::draw();
-    if (!m_ModelCreated) {
-        return;
-    }
-    base::Model* model = m_Model.get();
-    if (m_LocatorModels.empty() && m_Follows.empty() && m_LocatorTexts.empty()) {
-        return;
-    }
-    // The locators must be up to date: compute the animations now if calc has not.
-    gfx::models::DefaultObj* obj = model->getObj();
-    if (!obj->m_SkipsAnim) {
-        model->calc();
-        obj = model->getObj();
-        obj->calcAnim();
-        obj->m_SkipsAnim = true;
-    }
-    for (const std::unique_ptr<LocatorModel>& entry : m_LocatorModels) {
-        if (entry->m_Locator != nullptr && entry->m_Object != nullptr) {
-            nn::util::MatrixRowMajor4x3fType mtx =
-                entry->m_Locator->m_Skeleton->GetWorldMtxArray()[entry->m_Locator->m_BoneIndex];
-            entry->m_Object->setWorldMatrix(mtx);
-        }
-    }
-    for (const std::unique_ptr<Follow>& entry : m_Follows) {
-        if (entry->m_Locator != nullptr && entry->m_Target != nullptr) {
-            const float32x4x4_t& world =
-                entry->m_Locator->m_Skeleton->GetWorldMtxArray()[entry->m_Locator->m_BoneIndex]._m;
-            float32x4x4_t mtx;
-            mtx.val[0] = world.val[0];
-            mtx.val[1] = world.val[1];
-            mtx.val[2] = world.val[2];
-            mtx.val[3] = world.val[3];
-            entry->m_Target->m_FixAngle = true;
-            mtx.val[3] = vaddq_f32(mtx.val[3], entry->m_Target->m_FollowOffset._v);
-            entry->m_Target->m_Matrix._m = mtx;
-            entry->m_Target->m_Position = math::Vec3(mtx.val[3]);
-        }
-    }
-    for (const std::unique_ptr<LocatorText>& entry : m_LocatorTexts) {
-        if (entry->m_Locator != nullptr && entry->m_Target != nullptr) {
-            const float32x4x4_t& world =
-                entry->m_Locator->m_Skeleton->GetWorldMtxArray()[entry->m_Locator->m_BoneIndex]._m;
-            float32x4x4_t mtx;
-            mtx.val[0] = world.val[0];
-            mtx.val[1] = world.val[1];
-            mtx.val[2] = world.val[2];
-            mtx.val[3] = world.val[3];
-            entry->m_Target->m_FixAngle = true;
-            mtx.val[3] = vaddq_f32(mtx.val[3], entry->m_Target->m_FollowOffset._v);
-            entry->m_Target->m_Matrix._m = mtx;
-            entry->m_Target->m_Position = math::Vec3(mtx.val[3]);
-        }
-    }
-}
-
-// 0x71006ae0bc
-void UILayer::load(const char* name, const char* folder, const char* layout) {
-    UIModel::loadLayout(name, folder, layout);
-    if (!m_ModelCreated) {
-        return;
-    }
-    m_Layout.reset(::ui::g_SceneNodes->addNode(name));
-    m_Layout->addUIs(m_Model->getCurrentObj());
-}
-
-// 0x71006ae2cc
-void UILayer::loadFront(const char* name, const char* folder, const char* layout) {
-    UIModel::loadFront(name, folder, layout);
-    if (!m_ModelCreated) {
-        return;
-    }
-    m_Layout.reset(::ui::g_SceneNodes->addNode(name));
-    m_Layout->addUIs(m_Model->getCurrentObj());
-}
-
-// 0x71006ae4dc
-// FAKE: noinline (docs/FAKES.md): main calls it out of line from its 15 callers.
-__attribute__((noinline)) void UILayer::loadModel(const char* name, const char* folder, const char* layout) {
-    UIModel::load(name, folder, layout);
-    if (!m_ModelCreated) {
-        return;
-    }
-    m_Layout.reset(::ui::g_SceneNodes->addNode(name));
-    m_Layout->addUIs(m_Model->getCurrentObj());
-}
-
-// 0x71006ae6ec
-void UILayer::setFollow(const char* name, UIBase* target, bool posOnly) {
-    for (std::list<std::unique_ptr<Follow> >::iterator it = m_Follows.begin(); it != m_Follows.end(); ++it) {
-        if ((*it)->m_Target == target) {
-            target->m_FixAngle = false;
-            it->reset();
-            m_Follows.remove(*it);
-            break;
-        }
-    }
-    Follow* follow = new Follow();
-    follow->m_Target = target;
-    follow->m_Locator = getModel()->getObj()->m_Locators->find(name);
-    follow->m_PosOnly = posOnly;
-    m_Follows.push_back(std::unique_ptr<Follow>(follow));
-}
-
-// 0x71006ae82c
-void UILayer::setFollowLocator(const char* name, UIBase* target) {
-    for (std::list<std::unique_ptr<LocatorText> >::iterator it = m_LocatorTexts.begin();
-         it != m_LocatorTexts.end(); ++it) {
-        if ((*it)->m_Target == target) {
-            target->m_FixAngle = false;
-            LocatorText* text = it->get();
-            text->m_Target = nullptr;
-            text->m_Locator = nullptr;
-            m_LocatorTexts.remove(*it);
-            break;
-        }
-    }
-    LocatorText* entry = new LocatorText();
-    entry->m_Target = target;
-    entry->m_Locator = getModel()->getObj()->m_Locators->find(name);
-    m_LocatorTexts.push_back(std::unique_ptr<LocatorText>(entry));
-}
-
-// 0x71006ae930
-void UILayer::clearFollowAll() {
-    while (!m_LocatorTexts.empty()) {
-        std::unique_ptr<LocatorText>& entry = m_LocatorTexts.front();
-        entry->m_Target->m_FixAngle = false;
-        entry.reset();
-        m_LocatorTexts.remove(entry);
-    }
-    clearFollows();
-    while (!m_LocatorModels.empty()) {
-        std::unique_ptr<LocatorModel>& entry = m_LocatorModels.front();
-        entry.reset();
-        m_LocatorModels.remove(entry);
-    }
-}
-
-// 0x71006aea70
-void UILayer::setText(const char* label, const char* pane, u32 flags, f32 scale) {
-    msg::TextWriter* writer = GetPaneWriter(m_Layout.get(), pane);
-    SetTextAlign(writer, flags);
-    SetTextScale(writer, GetTextColor(flags), scale);
-    writer->StartPrint();
-    msg::CalcLabelWidth(writer, label);
-    writer->EndPrint();
-}
-
-// 0x71006aebf0
-void UILayer::setTextLines(const char* label, const char* pane, u32 flags, f32 scale) {
-    msg::TextWriter* writer = GetPaneWriter(m_Layout.get(), pane);
-    SetTextAlign(writer, flags);
-    SetTextScale(writer, GetTextColor(flags), scale);
-    writer->StartPrint();
-    msg::CalcLabelLinesWidth(writer, label, 0, 2, "", "");
-    writer->EndPrint();
-}
-
-// 0x71006aed84
-// FAKE: noinline (docs/FAKES.md): main calls these setText overloads out of line across wld/btl/ui.
-__attribute__((noinline)) void UILayer::setText(const char* label, s32 value, char16_t* buffer, s32 size, const char* pane, u32 flags,
-                      f32 scale) {
-    msg::pm2::InsertValues values;
-    values.values[0] = value;
-    SetExpandedText(this, label, values, buffer, size, pane, flags, scale);
-}
-
-// 0x71006af030
-__attribute__((noinline)) void UILayer::setText(const char* label, s32 value0, s32 value1, char16_t* buffer, s32 size, const char* pane,
-                      u32 flags, f32 scale) {
-    msg::pm2::InsertValues values;
-    values.values[0] = value0;
-    values.values[1] = value1;
-    SetExpandedText(this, label, values, buffer, size, pane, flags, scale);
-}
-
-// FAKE: inline helper (docs/FAKES.md): main allocates the temporary text Value below the insert
-// values on the stack, which the assignment only gets when it is inlined from a helper.
-static inline void SetTextValue(msg::pm2::InsertValues& values, s32 index, const char* text) {
-    values.values[index] = text;
-}
-
-// 0x71006af2f0
-__attribute__((noinline)) void UILayer::setText(const char* label, const char* text, char16_t* buffer, s32 size, const char* pane,
-                      u32 flags, f32 scale) {
-    msg::pm2::InsertValues values;
-    SetTextValue(values, 0, text);
-    SetExpandedText(this, label, values, buffer, size, pane, flags, scale);
-}
-
-// 0x71006af624
-void UILayer::setText(const char* label, const char* text, s32 value, char16_t* buffer, s32 size,
-                      const char* pane, u32 flags, f32 scale) {
-    msg::pm2::InsertValues values;
-    values.values[0] = text;
-    values.values[1] = value;
-    SetExpandedText(this, label, values, buffer, size, pane, flags, scale);
-}
-
-// 0x71006af9b4
-void UILayer::setTextUpTo(const char* label, s32 count, const char* pane, u32 flags, f32 scale) {
-    msg::TextWriter* writer = GetPaneWriter(m_Layout.get(), pane);
-    SetTextAlign(writer, flags);
-    SetTextScale(writer, GetTextColor(flags), scale);
-    writer->resetCursor();
-    writer->StartPrint();
-    msg::SetTextStyle(writer, label);
-    // FIXME: msg/text_writer.h calls 0x71002a55bc a width; here it prints the first `count`
-    // characters.
-    msg::CalcCharWidth(writer, label, count, 0);
-    writer->EndPrint();
-}
-
-// 0x71006afb5c
-void UILayer::createScissor() {
-    gfx::SceneObj* scene = m_Scene;
-    if (scene == nullptr || m_Scissor != nullptr) {
-        return;
-    }
-    {
-        gfx::models::ScissorObj::InitArg arg;
-        arg.m_Enable = true;
-        arg.m_Name = "ScissorObj";
-        arg.m_Scissor[0] = 0;
-        arg.m_Scissor[1] = 0;
-        arg.m_Scissor[2] = 1920;
-        arg.m_Scissor[3] = 1080;
-        gfx::models::ScissorObj* scissor = new gfx::models::ScissorObj(scene->m_Manager, scene, arg);
-        scene->addModel(scissor);
-        m_Scissor = scissor;
-        scissor->m_HideFlags |= 1;
-    }
-
-    {
-        gfx::models::ScissorObj::InitArg arg;
-        arg.m_Name = "ScissorObj";
-        arg.m_Scissor[0] = 0;
-        arg.m_Scissor[1] = 0;
-        arg.m_Scissor[2] = 1920;
-        arg.m_Scissor[3] = 1080;
-        arg.m_Enable = false;
-        gfx::SceneObj* scene2 = m_Scene;
-        gfx::models::ScissorObj* scissor = new gfx::models::ScissorObj(scene2->m_Manager, scene2, arg);
-        scene2->addModel(scissor);
-        m_ScissorOff = scissor;
-        scissor->m_HideFlags |= 1;
-    }
-}
-
-// 0x71006afc6c
-void UILayer::changeItemIcon(const char* itemId, const char* mtName) {
-    if (!m_ModelCreated) {
-        return;
-    }
-    gfx::models::DefaultObj* obj = m_Model->getCurrentObj();
-    const fld::item::ItemData* item = fld::item::GetData(itemId);
-    if (item->icon == nullptr) {
-        return;
-    }
-    s32 index = ::ui::hud::IconGetIndex(item->icon, false);
-    if (index < 0) {
-        return;
-    }
-    nn::gfx::ResTexture* texture =
-        nn::gfx::ResTextureFile::ResCast(g_BattleIconFile->getData())->GetResTexture(index);
-    nn::g3d::TextureRef ref;
-    ref.pTextureView = texture->GetTextureView();
-    ref.descriptorSlot = texture->GetUserDescriptorSlot();
-    s32 count = static_cast<nn::g3d::ModelObj*>(obj->getG3dModel())->GetMaterialCount();
-    for (s32 i = 0; i < count; i++) {
-        nn::g3d::MaterialObj* material = static_cast<nn::g3d::ModelObj*>(obj->getG3dModel())->GetMaterial(i);
-        if (std::strcmp(material->GetResource()->GetName(), mtName) == 0) {
-            material->SetTexture(0, ref);
-            return;
-        }
-    }
-}
-
-// 0x71006afdd8
-void UILayer::createModel() {
-    UIModel::createModel();
-    if (!m_ModelCreated) {
-        return;
-    }
-    m_Model->getObj()->m_VisibilityAnimToScale = true;
-    m_Layout.reset(::ui::g_SceneNodes->addNode(m_Name));
-    m_Layout->addUIs(m_Model->getCurrentObj());
-}
 
 // FAKE: the casts CommandWork::seqMove and seqAct call out of line (0x71006c4090, 0x71006c5a20);
 // those callers are not written yet.

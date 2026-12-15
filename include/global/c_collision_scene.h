@@ -32,6 +32,11 @@ namespace mesh {
 class MeshData;
 }  // namespace mesh
 }  // namespace collision
+namespace wld {
+namespace chr {
+class Chr;
+}  // namespace chr
+}  // namespace wld
 class CTreeNode;
 class CTreeWiiU;
 // The allocator of the collision queries' vectors: heap 0 of the memory manager, 16-byte aligned.
@@ -59,6 +64,26 @@ struct MemAllocator {
 
 class CCollisionScene {
 public:
+    // The scene's own pointers are cleared in the body, after the members are built: main
+    // clears m_Parts, the face arrays and the group table last (MeshData::CreateEmpty).
+    CCollisionScene() {
+        m_Parts.m_Count = 0;
+        m_Parts.m_NameOffsets = nullptr;
+        m_Parts.m_FaceStarts = nullptr;
+        m_Parts.m_Words = nullptr;
+        m_Parts.m_Attributes = nullptr;
+        m_Parts.m_Flags = nullptr;
+        m_Parts.m_Disabled = nullptr;
+        m_Parts.m_Groups = nullptr;
+        m_Parts.m_NamePoolSize = 0;
+        m_Parts.m_NamePool = nullptr;
+        m_FaceInfo = nullptr;
+        m_FaceWords = nullptr;
+        m_FaceWork = nullptr;
+        m_GroupNodeCount = 0;
+        m_GroupNodes = nullptr;
+        m_FaceLists = nullptr;
+    }
     virtual ~CCollisionScene();  // 0x710021c044
 
     // A bounding shape: which list (SHAPE_*) and the index in it.
@@ -118,23 +143,28 @@ public:
         }
 
         u8 pad_00[0x04];
-        u32 m_Count = 0;                // 0x04
-        u32* m_NameOffsets = nullptr;   // 0x08: into m_NamePool
+        u32 m_Count;                // 0x04
+        u32* m_NameOffsets;   // 0x08: into m_NamePool
         // The first face of each part in the scene's mesh, with the face total after the last.
-        u32* m_FaceStarts = nullptr;    // 0x10
-        u32* m_Words = nullptr;         // 0x18
-        u64* m_Attributes = nullptr;    // 0x20: one per part
-        u32* m_Flags = nullptr;         // 0x28: one per part, cleared by the loader
-        u32* m_Disabled = nullptr;      // 0x30: one per part
-        u16* m_Groups = nullptr;        // 0x38: one per part
-        u32 m_NamePoolSize = 0;         // 0x40
-        char* m_NamePool = nullptr;     // 0x48
+        u32* m_FaceStarts;    // 0x10
+        u32* m_Words;         // 0x18
+        u64* m_Attributes;    // 0x20: one per part
+        u32* m_Flags;         // 0x28: one per part, cleared by the loader
+        u32* m_Disabled;      // 0x30: one per part
+        u16* m_Groups;        // 0x38: one per part
+        u32 m_NamePoolSize;         // 0x40
+        char* m_NamePool;     // 0x48
     };
 
     // A grid of the scene's meshes (0x60 bytes): a linear quadtree (or octree) over the scene's
     // bounds whose cells list the indices of the meshes inside them.
     struct FaceLists {
         typedef std::vector<u32> List;
+
+        // FAKE (docs/FAKES.md): the global operator new's body as a class one, as gfx::element's
+        // lists: main keeps the constructor's zero stores and copies the mesh bounds lane by lane
+        // into the new grid (the builtin `new` is known to alias nothing).
+        static void* operator new(size_t size) { return mem::g_Manager->Alloc(size, 0x10, 0); }
 
         // Where a box lies in the tree: how many levels down and the cell's index in that level.
         struct Cell {
@@ -152,13 +182,13 @@ public:
         // The meshes of every cell the box from `min` to `max` touches (0x710021db28).
         List GetEntries(const math::Vec3& min, const math::Vec3& max) const;
 
-        u32 m_Dimension;  // 0x00: 2 for an octree, otherwise the axes are x and z (1) or x and y
+        u32 m_Dimension = 0;  // 0x00: 2 for an octree, otherwise the axes are x and z (1) or x and y
         u8 pad_04[0x10 - 0x04];
-        math::Vec3 m_Max;   // 0x10
-        math::Vec3 m_Min;   // 0x20
-        math::Vec3 m_Size;  // 0x30
-        u32 m_Depth;        // 0x40: 4
-        u32 m_Resolution;   // 0x44: cells along an axis at the deepest level (16)
+        math::Vec3 m_Max;          // 0x10
+        math::Vec3 m_Min;          // 0x20
+        math::Vec3 m_Size;         // 0x30
+        u32 m_Depth = 4;           // 0x40
+        u32 m_Resolution = 0x10;   // 0x44: cells along an axis at the deepest level
         std::vector<List> m_Lists;  // 0x48: by cell, the shallow levels first
     };
 
@@ -253,25 +283,25 @@ public:
     CMeshWiiU m_Mesh;             // 0x100
     // Per-face records of the loader: 0x14 bytes, a u16 and 0x20 bytes per face.
     union {
-        u8* m_FaceInfo = nullptr;     // 0x2d0
+        u8* m_FaceInfo;     // 0x2d0
         // How far each part is moved up (wld::chr::CollectSceneFaces reads it so).
         f32* m_PartOffsetY;
     };
-    u16* m_FaceWords = nullptr;   // 0x2d8
+    u16* m_FaceWords;   // 0x2d8
     // The box of each face of the scene's mesh (0x20 bytes each).
     struct FaceBox {
         math::Vec3 m_Min;
         math::Vec3 m_Max;
     };
     union {
-        u8* m_FaceWork = nullptr;     // 0x2e0
+        u8* m_FaceWork;     // 0x2e0
         FaceBox* m_FaceBoxes;
     };
     u8 pad_2e8[0x2f0 - 0x2e8];
     CModelWiiU m_Model;           // 0x2f0
-    u16 m_GroupNodeCount = 0;          // 0x350
-    GroupNode* m_GroupNodes = nullptr; // 0x358
-    FaceLists* m_FaceLists = nullptr;  // 0x360
+    u16 m_GroupNodeCount;          // 0x350
+    GroupNode* m_GroupNodes; // 0x358
+    FaceLists* m_FaceLists;  // 0x360
 };
 static_assert(sizeof(CCollisionScene::PartList) == 0x50, "PartList layout");
 static_assert(offsetof(CCollisionScene, m_Model) == 0x2f0, "CCollisionScene layout");
@@ -330,7 +360,8 @@ public:
     std::vector<std::weak_ptr<collision::mesh::MeshData>> m_Meshes;  // 0x00
     u8 pad_18[0x20 - 0x18];
     std::shared_ptr<collision::hit::CheckCTree> m_Tree;              // 0x20
-    u8 pad_30[0x38 - 0x30];
+    // The characters of the last CollisionWorld::update (0x71002142a4 stores it at the end).
+    const std::vector<wld::chr::Chr*>* m_Chrs;                        // 0x30
     std::unique_ptr<ObjTree> m_ObjTree;                               // 0x38
     // The result of the last CheckSegmentFiltered hit (0x70 bytes).
     u8 m_LastResult[0xb0 - 0x40];                                     // 0x40
@@ -339,7 +370,7 @@ public:
     // The shape tests of CollisionWorld::checkShapes, with and without a hit position.
     util::TypeDispatcher<bool, math::Vec3&> m_PosDispatcher;          // 0xe8
     util::TypeDispatcher<bool> m_Dispatcher;                          // 0x118
-    std::vector<std::function<bool(const u32&)>> m_Tasks;             // 0x148
+    std::vector<std::function<bool(f32)>> m_Tasks;                    // 0x148
 };
 
 // The collision tuning values (0x71025027b0; the name is invented). Only what the face filters
@@ -370,7 +401,11 @@ struct CollisionParam {
     // How much the shape tests without a hit position grow the shapes when placing them
     // (provisional name).
     f32 m_ShapeMargin;  // 0xac
-    u8 pad_b0[0xd9 - 0xb0];
+    u8 pad_b0[0xc0 - 0xb0];
+    // Copied to m_NearFaceLimit before each walk of the collision object (CheckCTree::_checkMap;
+    // name invented).
+    s32 m_NearFaceLimitBase;  // 0xc0
+    u8 pad_c4[0xd9 - 0xc4];
     bool m_DrawTree;  // 0xd9: debug drawing of the octree's face lists
     u8 pad_da[0x190 - 0xda];
     // The step pass of the collision object's walls (wld::chr::PushOutOfWalls; names

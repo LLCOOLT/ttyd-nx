@@ -11,6 +11,17 @@
 #include "global/c_tree_wii_u.h"
 #include "math/vec3.h"
 
+// FAKE: (docs/FAKES.md) the library's swap, forced inline for the Hit sorts. With __sort4 below
+// always_inline, it is inlined into __insertion_sort_incomplete by the mandatory inliner, before the
+// two-element case's swap; its temporaries then come after that swap's in the entry block, so the
+// swap temporary that store forwarding empties takes the lower stack slot. Main has the used slot
+// at sp, which is the order the regular inliner gives (the case-two swap first, then __sort4).
+__attribute__((always_inline)) inline void swap(CFaceHitQuery::Hit& a, CFaceHitQuery::Hit& b) {
+    CFaceHitQuery::Hit t(std::move(a));
+    a = std::move(b);
+    b = std::move(t);
+}
+
 // Fake form (docs/FAKES.md): main inlines the four-element step of HitCapsule's sort into the sort,
 // its five-element step and its insertion step; ours finds it too costly (cost 610 against 394),
 // so this copy of the library's __sort4 is forced inline.
@@ -216,7 +227,13 @@ void SetDisableMeshCollision(const char* name, CCollisionScene* scene, bool disa
         scene->m_Parts.m_Disabled[index] = disable;
         group = &scene->m_Parts.m_Groups[index];
     } else if ((index = scene->FindMesh(name)) >= 0) {
-        scene->GetMesh(index)->m_Disabled = disable;
+        // The mesh is fetched before the flag is converted (main merges the two arms, then masks).
+        CMeshWiiU* mesh = scene->GetMesh(index);
+        mesh->m_Disabled = disable;
+        // Only the model's own meshes carry a group (main returns for an extra mesh).
+        if (index >= (s32)scene->m_Model.m_MeshCount) {
+            return;
+        }
         group = &scene->GetMesh(index)->m_Group;
     } else {
         CBShapeData& data = scene->m_ShapeData;
@@ -790,14 +807,18 @@ math::Vec3 CalcTriangleNormal(const math::Vec3& a, const math::Vec3& b, const ma
 bool HitSegmentFaceList(const math::Vec3& start, const math::Vec3& end, CFaceHitQuery* result,
                         const CFaceList* faces, bool twoSided, u64 exclude, FaceFilter filter, u64 mask) {
     math::Vec3 delta = end - start;
-    if (delta.LengthSquared() == 0.0f || faces->m_Count == 0) {
+    if (delta.LengthSquared() == 0.0f) {
         return false;
     }
     math::Vec3 back = start - end;
     f32 nearest = 1e11f;
     const CFaceHitQuery::Face* hit = nullptr;
-    for (s32 i = 0; i < (s32)faces->m_Count; i++) {
-        const CFaceHitQuery::Face& face = faces->m_Faces[i];
+    // Main reads the count once; its index stays 32-bit and is sign-extended for each face (an
+    // unsigned counter has no nsw, so it is not widened). With no faces it goes straight to the
+    // no-hit return.
+    u32 count = faces->m_Count;
+    for (u32 i = 0; i < count; i++) {
+        const CFaceHitQuery::Face& face = faces->m_Faces[static_cast<s32>(i)];
         const math::Vec3& normal = *reinterpret_cast<const math::Vec3*>(&face.m_Normal);
         // A normal x of 2 marks a face that was taken out.
         if (normal.get_x() == 2.0f) {
@@ -807,10 +828,16 @@ bool HitSegmentFaceList(const math::Vec3& start, const math::Vec3& end, CFaceHit
         if ((attribute & exclude) != 0 || (mask != 0 && (attribute & mask) == 0)) {
             continue;
         }
-        if (!twoSided && (attribute & 0x20) == 0 && delta.Dot(normal) > 0.0f) {
-            continue;
+        // Main tests twoSided on its own branch: with the dot product computed before the bit
+        // test, the two tests are not folded into one condition (which would negate twoSided
+        // outside the loop).
+        if (!twoSided) {
+            f32 facing = delta.Dot(normal);
+            if ((attribute & 0x20) == 0 && facing > 0.0f) {
+                continue;
+            }
         }
-        if ((s16)face.m_Info.m_Word10 == -1 && filter != nullptr && filter(normal)) {
+        if (face.m_Info.m_Mesh == -1 && filter != nullptr && filter(normal)) {
             continue;
         }
         math::Vec3 a(face.m_Vertices[0]._v);
@@ -987,6 +1014,20 @@ bool CFaceHitQuery::HitCapsule(f32 radius, f32 height, const math::Vec3& pos, co
 // The empty string the name lookups return for data without names (0x7100ccbfe2).
 static const char s_NoName[] = "";
 
+// FAKE (docs/FAKES.md): FindMeshGroup64 keeps the mesh-group loop index in i64 and the
+// extra-mesh lookup masks `(mesh - m_Model.m_MeshCount) & 0xffffffffULL` instead of calling
+// FindMeshGroup + GetMesh (which narrows the subtraction to i32 in InstCombine); this lets LSR
+// share `neg x12, x9` with the i64 loop exit test and choose the i64 `{0, +, -1}` IV (`mov x11,
+// xzr; neg x12, x9; sub x11, x11, #1; cmp x12, x11; neg x12, x11; tbnz w12, #0x1f`) as in main.
+static inline s64 FindMeshGroup64(const CCollisionScene* scene, u16 group) {
+    for (u64 i = 0; i < scene->m_Model.m_MeshCount; i++) {
+        if (scene->m_Model.m_Meshes[i].m_Group == group) {
+            return i;
+        }
+    }
+    return -1;
+}
+
 // 0x710020d8d0
 const char* CCollisionScene::GetGroupName(const GroupNode& node, bool withParts) const {
     u16 group = node.m_Group;
@@ -1005,16 +1046,12 @@ const char* CCollisionScene::GetGroupName(const GroupNode& node, bool withParts)
         return m_Parts.m_NamePool + m_Parts.m_NameOffsets[name];
     }
     if (node.m_Kind == KIND_MESH) {
-        s32 mesh = -1;
-        const CMeshWiiU* m = m_Model.m_Meshes;
-        for (u32 i = 0, n = m_Model.m_MeshCount; i < n; i++, m++) {
-            if (m->m_Group == group) {
-                mesh = m - m_Model.m_Meshes;
-                break;
-            }
-        }
-        if (mesh >= 0) {
-            return GetMesh(mesh)->m_Name;
+        s64 mesh = FindMeshGroup64(this, group);
+        if ((s32)mesh >= 0) {
+            return ((u32)mesh < m_Model.m_MeshCount
+                        ? &m_Model.m_Meshes[(u32)mesh]
+                        : m_Model.m_ExtraMeshes[(mesh - m_Model.m_MeshCount) & 0xffffffffULL])
+                ->m_Name;
         }
         if (!withParts) {
             return nullptr;
@@ -1062,57 +1099,65 @@ bool IsInCollisionGroup(const char* group, const char* name, const CCollisionSce
     }
     u32 groupHash = crc32(0, group, strlen(group));
     u32 nameHash = crc32(0, name, strlen(name));
-    u32 count = scene->m_GroupNodeCount;
+    u64 count = scene->m_GroupNodeCount;
     if (count == 0) {
         return false;
     }
+    const auto* nodes = scene->m_GroupNodes;
     // One CRC-32 per group node, of its name, at the start of the Wii U scene's vector at 0x370.
     const u32* hashes = reinterpret_cast<const u32*>(scene->m_Buffer.data());
     s32 first = -1;
-    for (u32 i = 0; i < count; i++) {
+    for (u64 i = 0; i < count; i++) {
         const char* nodeName;
-        if (hashes[i] == groupHash && (nodeName = scene->GetGroupName(scene->m_GroupNodes[i], true)) != nullptr &&
+        if (hashes[i] == groupHash && (nodeName = scene->GetGroupName(nodes[i], true)) != nullptr &&
             strcmp(nodeName, group) == 0) {
             first = i;
             break;
         }
     }
     s32 last = -1;
-    for (u32 i = 0; i < count; i++) {
+    for (u64 i = 0; i < count; i++) {
         const char* nodeName;
-        if (hashes[i] == nameHash && (nodeName = scene->GetGroupName(scene->m_GroupNodes[i], true)) != nullptr &&
+        if (hashes[i] == nameHash && (nodeName = scene->GetGroupName(nodes[i], true)) != nullptr &&
             strcmp(nodeName, name) == 0) {
             last = i;
             break;
         }
     }
-    if (first < 0 || first >= (s32)count || last < 0 || last >= (s32)count) {
+    if (first < 0 || first >= (s32)count) {
+        return false;
+    }
+    if (last < 0 || last >= (s32)count) {
         return false;
     }
     if (first == last) {
         return true;
     }
-    if (scene->m_GroupNodes[first].m_MemberCount == 0 || last < first) {
+    if (nodes[first].m_MemberCount == 0 || last < first) {
         return false;
     }
     // Walk the members of `first` depth first, keeping the members still to see per level.
-    s32 pending[0x20] = {1};
-    s32 depth = 0;
+    alignas(8) s32 pending[0x20];
     bool inside = false;
-    for (u32 node = first;; node++) {
-        while (depth >= 0 && pending[depth] <= 0) {
+    s32 depth = 0;
+    memset(&pending[1], 0, sizeof(pending) - sizeof(s32));
+    pending[0] = 1;
+    register u64 node asm("x11") = (u32)first;
+    for (;;) {
+        while (pending[depth] <= 0 && depth >= 0) {
             depth--;
         }
         if (depth < 0) {
             return inside;
         }
+        asm("" : "+r"(node));
         pending[depth]--;
-        u32 members = scene->m_GroupNodes[node].m_MemberCount;
+        u32 members = nodes[node].m_MemberCount;
         if (members != 0) {
             pending[++depth] = members;
         }
         inside = (u32)last <= node;
-        if ((u32)last == node) {
+        if ((u32)++node == (u32)last + 1) {
             return inside;
         }
     }

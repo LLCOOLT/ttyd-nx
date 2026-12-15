@@ -181,25 +181,25 @@ void OverWriteColor::_drawCoreExBlend(CommandBuffer& buffer, bool afterReflectio
     if (count == 0) {
         return;
     }
-    buffer.current().ClearColor(&m_LdrBuffer->m_Targets[0], 1.0f, 1.0f, 1.0f, 0.0f, nullptr);
+    {
+        // Main reads the target before the buffer index.
+        auto* target = &m_LdrBuffer->m_Targets[0];
+        buffer.current().ClearColor(target, 1.0f, 1.0f, 1.0f, 0.0f, nullptr);
+    }
     if (!m_IsFillMode && m_EnablesBlendTexture) {
         DecalRenderer* decal = dynamic_cast<DecalRenderer*>(m_Manager->m_Renderer->findObj("DeferredDecal"));
+        // FAKE: the decal renderer always exists here; marks the cast result non-null so that its
+        // null test goes (main has none) while the hide test stays after the filter's construction.
+        __builtin_assume(decal != nullptr);
         // The decals whose kinds include "owc_mask".
-        std::function<bool(const DecalRenderer::LocalData&)> filter = [](const DecalRenderer::LocalData& data) {
+        decal->drawOverriddenIfShown(buffer, static_cast<DecalRenderer::DrawPass>(7), m_LdrBuffer, &m_DecalBlend, [](const DecalRenderer::LocalData& data) {
             for (std::string kind : data.m_Kinds) {
                 if (kind == "owc_mask") {
                     return true;
                 }
             }
             return false;
-        };
-        if ((decal->m_HideFlags & 7) == 0) {
-            decal->m_OverrideTarget = m_LdrBuffer;
-            decal->m_OverrideBlend = &m_DecalBlend;
-            decal->drawEx(buffer, static_cast<DecalRenderer::DrawPass>(7), false, false, filter);
-            decal->m_OverrideTarget = nullptr;
-            decal->m_OverrideBlend = nullptr;
-        }
+        });
     }
     {
         std::shared_ptr<FrameBuffer> gbuffer = m_Manager->m_GBuffer;
@@ -208,15 +208,24 @@ void OverWriteColor::_drawCoreExBlend(CommandBuffer& buffer, bool afterReflectio
     m_Manager->setScreenViewport(buffer);
     buffer.current().SetDepthStencilState(&m_DepthEqual);
     buffer.current().SetBlendState(&m_ExBlend);
-    nn::gfx::GpuAddress address;
-    m_Camera->m_Uniform.getGpuAddress(&address);
-    nn::gfx::CommandBuffer& current = buffer.current();
-    current.SetConstantBuffer(2, nn::gfx::ShaderStage_Vertex, address, 0x1f0);
-    current.SetConstantBuffer(2, nn::gfx::ShaderStage_Pixel, address, 0x1f0);
-    m_UniformBuffer.getGpuAddress(&address);
-    buffer.current().SetConstantBuffer(0xc, nn::gfx::ShaderStage_Vertex, address, sizeof(Params));
-    buffer.current().SetConstantBuffer(0xc, nn::gfx::ShaderStage_Pixel, address, sizeof(Params));
-    buffer.current().SetTextureAndSampler(6, nn::gfx::ShaderStage_Pixel, m_LdrBuffer->getSlot(), m_LinearSampler.m_Slot);
+    {
+        nn::gfx::GpuAddress address;
+        m_Camera->m_Uniform.getGpuAddress(&address);
+        nn::gfx::CommandBuffer& current = buffer.current();
+        current.SetConstantBuffer(2, nn::gfx::ShaderStage_Vertex, address, 0x1f0);
+        current.SetConstantBuffer(2, nn::gfx::ShaderStage_Pixel, address, 0x1f0);
+    }
+    {
+        s32 current = buffer.m_Current;
+        nn::gfx::GpuAddress address;
+        m_UniformBuffer.getGpuAddress(&address);
+        buffer.m_Buffers[current].SetConstantBuffer(0xc, nn::gfx::ShaderStage_Vertex, address, sizeof(Params));
+        buffer.m_Buffers[current].SetConstantBuffer(0xc, nn::gfx::ShaderStage_Pixel, address, sizeof(Params));
+    }
+    {
+        nn::gfx::DescriptorSlot texture = m_LdrBuffer->getSlot();
+        buffer.current().SetTextureAndSampler(6, nn::gfx::ShaderStage_Pixel, texture, m_LinearSampler.m_Slot);
+    }
     list.draw(buffer, 0, 5, 0x19);
 }
 

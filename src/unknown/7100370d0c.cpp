@@ -5,10 +5,30 @@
 #include <arm_neon.h>
 
 #include <cmath>
+#include <cstring>
+
+#include "fake.h"
 
 #include "nn/g3d/g3d_AnimObj.h"
 #include "nn/g3d/g3d_SkeletonObj.h"
+#include "nn/util/util_MathEst.h"
 #include "nn/util/util_Vector.h"
+
+namespace nn {
+namespace util {
+namespace detail {
+// The angle index of pi (nnSdk import), and the 256 samples of sin and cos over a full turn.
+extern const u32 AngleIndexHalfRound;
+struct SinCosSample {
+    float cosValue;
+    float sinValue;
+    float cosDelta;
+    float sinDelta;
+};
+extern const SinCosSample SinCosSampleTable[];
+}  // namespace detail
+}  // namespace util
+}  // namespace nn
 
 namespace nn {
 namespace g3d {
@@ -48,13 +68,16 @@ inline void RotationRows(float32x4_t q, float32x4_t& row0, float32x4_t& row1, fl
     float32x4_t squaresB = vmulq_f32(zzy, zzy);
     squaresA = vaddq_f32(squaresA, squaresA);
     squaresB = vaddq_f32(squaresB, squaresB);
-    const float32x4_t ones = {1.0f, 1.0f, 1.0f, 0.0f};
-    float32x4_t diagonal = vsubq_f32(ones, vaddq_f32(squaresB, squaresA));
+    FAKE_VALUE_FP(squaresB);
+    float32x4_t ones = {1.0f, 1.0f, 1.0f, 0.0f};
+    FAKE_VALUE_FP(ones);
     float32x4_t yzx = VectorSwizzle(xyz, detail::SwizzleYZ, detail::SwizzleXW);
-    float32x4_t zxy = VectorSwizzle(xyz, detail::SwizzleZX, detail::SwizzleYW);
     float32x4_t products = vmulq_f32(yzx, xyz);
-    float32x4_t withW = vmulq_laneq_f32(zxy, q, 3);
     products = vaddq_f32(products, products);
+    FAKE_VALUE_FP(products);
+    float32x4_t diagonal = vsubq_f32(ones, vaddq_f32(squaresB, squaresA));
+    float32x4_t zxy = VectorSwizzle(xyz, detail::SwizzleZX, detail::SwizzleYW);
+    float32x4_t withW = vmulq_laneq_f32(zxy, q, 3);
     withW = vaddq_f32(withW, withW);
     float32x4_t sums = vaddq_f32(products, withW);
     float32x4_t differences = vsubq_f32(products, withW);
@@ -113,7 +136,11 @@ void SkeletalAnimBlender::ApplyToImpl(SkeletonObj* skeleton) const {
         pLocal->scale = pResult->scale;
         pLocal->mtx._m.val[3] = pResult->translate._v;
         if constexpr ((Mode & 2) != 0) {
-            RotationRows(pResult->rotate[0]._v, pLocal->mtx._m.val[0], pLocal->mtx._m.val[1], pLocal->mtx._m.val[2]);
+            float32x4_t r0, r1, r2;
+            RotationRows(pResult->rotate[0]._v, r0, r1, r2);
+            pLocal->mtx._m.val[1] = r1;
+            pLocal->mtx._m.val[0] = r0;
+            pLocal->mtx._m.val[2] = r2;
         } else {
             float lengthSquaredY = VectorLengthSquared(pResult->rotate[1]._v);
             if (lengthSquaredY == 0.0f) {
@@ -160,7 +187,6 @@ struct BlendCallbackArg {
 class IBlendCallback {
 public:
     virtual ~IBlendCallback() {}
-    virtual void Reserved1();
     virtual void Exec(BlendCallbackArg* arg);
 };
 
@@ -173,16 +199,6 @@ struct BindBone {
     f32 translate[3];   // 0x54
     u8 pad_60[0x60 - 0x60];
 };
-
-inline void EulerToQuaternion(const f32* euler, f32* q) {
-    f32 sx = std::sin(euler[0] * 0.5f), cx = std::cos(euler[0] * 0.5f);
-    f32 sy = std::sin(euler[1] * 0.5f), cy = std::cos(euler[1] * 0.5f);
-    f32 sz = std::sin(euler[2] * 0.5f), cz = std::cos(euler[2] * 0.5f);
-    q[0] = sx * cy * cz - cx * sy * sz;
-    q[1] = cx * sy * cz + sx * cy * sz;
-    q[2] = cx * cy * sz - sx * sy * cz;
-    q[3] = cx * cy * cz + sx * sy * sz;
-}
 
 inline void QuaternionToAxes(const f32* q, f32* axisX, f32* axisY) {
     f32 x = q[0], y = q[1], z = q[2], w = q[3];
@@ -205,106 +221,264 @@ inline void Lerp4(f32* dst, const f32* src, f32 weight, bool overwrite) {
     }
 }
 
+
+// The sine of two angles at once (as math::Quat::Slerp's SinEst2 in src/math/quat.cpp).
+// FAKE (docs/FAKES.md): an invented local helper standing for the SDK's 2-lane form.
+inline float32x2_t SinEst2(float32x2_t radian) {
+    using namespace ::nn::util::detail;
+    float32x2_t turnsFloat = vmul_n_f32(radian, Float1Divided2Pi);
+    uint32x2_t isNonNeg = vcge_f32(turnsFloat, vdup_n_f32(0.0f));
+    float32x2_t rounding = vbsl_f32(isNonNeg, vdup_n_f32(0.5f), vdup_n_f32(-0.5f));
+    int32x2_t turns = vcvt_s32_f32(vadd_f32(turnsFloat, rounding));
+    float32x2_t x = vfms_f32(radian, vcvt_f32_s32(turns), vdup_n_f32(Float2Pi));
+    uint32x2_t gtPi2 = vcgt_f32(x, vdup_n_f32(FloatPiDivided2));
+    x = vbsl_f32(gtPi2, vsub_f32(vdup_n_f32(FloatPi), x), x);
+    uint32x2_t ltNegPi2 = vcgt_f32(vdup_n_f32(-FloatPiDivided2), x);
+    x = vbsl_f32(ltNegPi2, vsub_f32(vdup_n_f32(-FloatPi), x), x);
+    float32x2_t x2 = vmul_f32(x, x);
+    float32x2_t s = vfma_f32(vdup_n_f32(SinCoefficients[1]), x2, vdup_n_f32(-SinCoefficients[0]));
+    s = vfma_f32(vdup_n_f32(-SinCoefficients[2]), s, x2);
+    s = vfma_f32(vdup_n_f32(SinCoefficients[3]), s, x2);
+    s = vfma_f32(vdup_n_f32(-SinCoefficients[4]), s, x2);
+    s = vfma_f32(vdup_n_f32(1.0f), s, x2);
+    return vmul_f32(x, s);
+}
+
+// The SDK's MatrixSetRotateXyz as Mtx43::SetRotate builds it (cos(y) times (1, 0) is a real fmul
+// by the (1, 0) constant in main), with VectorSinCosEst's sine polynomial finished before the
+// cosine's (main computes the whole sine first here). Each step is `vfmaq(coefficient, poly, x2)`
+// (main's `fmla v, x2, poly` operand order) and the cosine starts from its first coefficient
+// (main loads CosCoefficients[0] before [1]). 0x7100374b10 is still U: 61 lines differ, all
+// in the scheduling of this block (main moves sin(y), -sin(y) and the sine's high half up
+// next to `x * s`).
+inline float32x4x4_t RotateXyz(float32x4_t radian) {
+    using namespace ::nn::util::detail;
+    float32x4_t turnsFloat = vmulq_n_f32(radian, Float1Divided2Pi);
+    uint32x4_t isNonNeg = vcgeq_f32(turnsFloat, vdupq_n_f32(0.0f));
+    float32x4_t rounding = vbslq_f32(isNonNeg, vdupq_n_f32(0.5f), vdupq_n_f32(-0.5f));
+    int32x4_t turns = vcvtq_s32_f32(vaddq_f32(turnsFloat, rounding));
+    float32x4_t x = vfmsq_f32(radian, vcvtq_f32_s32(turns), vdupq_n_f32(Float2Pi));
+    uint32x4_t gtPi2 = vcgtq_f32(x, vdupq_n_f32(FloatPiDivided2));
+    x = vbslq_f32(gtPi2, vsubq_f32(vdupq_n_f32(FloatPi), x), x);
+    uint32x4_t ltNegPi2 = vcgtq_f32(vdupq_n_f32(-FloatPiDivided2), x);
+    x = vbslq_f32(ltNegPi2, vsubq_f32(vdupq_n_f32(-FloatPi), x), x);
+    uint32x4_t notReflected = vbicq_u32(vmvnq_u32(ltNegPi2), gtPi2);
+    float32x4_t x2 = vmulq_f32(x, x);
+    float32x4_t s = vfmaq_f32(vdupq_n_f32(SinCoefficients[1]), x2, vdupq_n_f32(-SinCoefficients[0]));
+    s = vfmaq_f32(vdupq_n_f32(-SinCoefficients[2]), s, x2);
+    s = vfmaq_f32(vdupq_n_f32(SinCoefficients[3]), s, x2);
+    s = vfmaq_f32(vdupq_n_f32(-SinCoefficients[4]), s, x2);
+    s = vfmaq_f32(vdupq_n_f32(1.0f), s, x2);
+    s = vmulq_f32(x, s);
+    float32x4_t c = vdupq_n_f32(-CosCoefficients[0]);
+    c = vfmaq_f32(vdupq_n_f32(CosCoefficients[1]), c, x2);
+    c = vfmaq_f32(vdupq_n_f32(-CosCoefficients[2]), c, x2);
+    c = vfmaq_f32(vdupq_n_f32(CosCoefficients[3]), c, x2);
+    c = vfmaq_f32(vdupq_n_f32(-CosCoefficients[4]), c, x2);
+    c = vfmaq_f32(vdupq_n_f32(1.0f), c, x2);
+    c = vbslq_f32(notReflected, c, vnegq_f32(c));
+    f32 sx = vgetq_lane_f32(s, 0);
+    f32 sy = vgetq_lane_f32(s, 1);
+    float32x2_t sinY0 = {sy, 0.0f};
+    float32x2_t row0hi = vmul_f32(sinY0, float32x2_t{-1.0f, 0.0f});
+    f32 cx = vgetq_lane_f32(c, 0);
+    f32 cy = vgetq_lane_f32(c, 1);
+    float32x2_t sinZw = vget_high_f32(s);
+    float32x2_t cosZw = vget_high_f32(c);
+    float32x2_t czsz = vzip_f32(cosZw, sinZw).val[0];
+    float32x2_t szcz2 = vzip_f32(sinZw, cosZw).val[0];
+    float32x4_t szcz = vcombine_f32(szcz2, vdup_n_f32(0.0f));
+    float32x2_t cosY0 = {cy, 0.0f};
+    float32x2_t sinYY = {sy, sy};
+    float32x2_t cosYY = {cy, cy};
+    float32x4_t q = vcombine_f32(vmul_f32(sinYY, czsz), vmul_f32(cosY0, float32x2_t{1.0f, 0.0f}));
+    float32x4x4_t m;
+    m.val[1] = vaddq_f32(vmulq_f32(vmulq_n_f32(szcz, cx), float32x4_t{-1.0f, 1.0f, 0.0f, 0.0f}), vmulq_n_f32(q, sx));
+    m.val[2] = vaddq_f32(vmulq_f32(vmulq_n_f32(szcz, sx), float32x4_t{1.0f, -1.0f, 0.0f, 0.0f}), vmulq_n_f32(q, cx));
+    m.val[0] = vcombine_f32(vmul_f32(czsz, cosYY), row0hi);
+    m.val[3] = vdupq_n_f32(0.0f);
+    return m;
+}
 }  // namespace
 
 // 0x7100374608 (0), 0x7100374b10 (1): the spherical interpolation of the result's quaternion
-// towards the animation's. Mode 1 takes the target as Euler angles.
+// towards the animation's. Mode 1 takes the target as Euler angles. The body is
+// math::Quat::Slerp's (AcosEst, SinEst, the 2-lane sine) with t = weight / ((1 - weight) + weight).
+// The whole-vector copy of the weight-1 path and the vst1q of the blend have different alignments,
+// so the two stores stay apart as in main (one aligned store would be sunk into a shared tail).
 template <int Mode>
 void SkeletalAnimBlender::SlerpImpl(void* pResult, const void* pTarget, f32 weight) {
-    f32* current = reinterpret_cast<f32*>(static_cast<u8*>(pResult) + 0x20);
+    float32x4_t* current = reinterpret_cast<float32x4_t*>(static_cast<u8*>(pResult) + 0x20);
     const f32* source = reinterpret_cast<const f32*>(static_cast<const u8*>(pTarget) + 0x20);
-    f32 target[4];
+    float32x4_t target;
     if constexpr (Mode == 1) {
-        EulerToQuaternion(source, target);
+        // The angles as (x, y) and (z, 0): main reads z as a 32-bit integer zero-extended to 64
+        // bits (`ldr w8; fmov d2, x8`), which the integer copy gives (a float lane load does not).
+        float32x2_t xy = vld1_f32(source);
+        u32 zbits;
+        __builtin_memcpy(&zbits, source + 2, 4);
+        float32x4_t angles = vcombine_f32(xy, vcreate_f32(zbits));
+        target = nn::util::neon::QuaternionFromMatrix(RotateXyz(angles));
     } else {
-        std::memcpy(target, source, sizeof(target));
+        target = *reinterpret_cast<const float32x4_t*>(source);
     }
     if (weight == 1.0f) {
-        std::memcpy(current, target, sizeof(target));
+        *current = target;
         return;
     }
-    f32 dot = current[0] * target[0] + current[1] * target[1] + current[2] * target[2] + current[3] * target[3];
-    f32 sign = dot >= 0.0f ? 1.0f : -1.0f;
-    f32 cosine = dot >= 0.0f ? dot : -dot;
+    float32x4_t va = *current;
     f32 from = 1.0f - weight;
-    f32 to = weight;
-    if (cosine < 0.9999f) {
-        f32 angle = std::acos(cosine);
-        f32 inverse = 1.0f / std::sin(angle);
-        from = std::sin(from * angle) * inverse;
-        to = std::sin(to * angle) * inverse;
-    }
-    for (int i = 0; i < 4; ++i) {
-        current[i] = current[i] * from + target[i] * (to * sign);
-    }
+    f32 t = weight / (from + weight);
+    f32 dot = vget_lane_f32(nn::util::neon::VectorDot(target, va), 0);
+    f32 cosTheta = dot >= 0.0f ? dot : -dot;
+    f32 sign = dot >= 0.0f ? 1.0f : -1.0f;
+    dot = cosTheta;
+    f32 theta = nn::util::AcosEst(dot);
+    f32 sinTheta = nn::util::SinEst(theta);
+    float32x2_t angles = vmul_n_f32(float32x2_t{1.0f - t, t}, theta);
+    float32x2_t sins = SinEst2(angles);
+    f32 sin0 = vget_lane_f32(sins, 0);
+    f32 sin1 = vget_lane_f32(sins, 1);
+    f32 invSin = 1.0f / sinTheta;
+    f32 scale0 = invSin * sin0;
+    f32 scale1 = invSin * (sign * sin1);
+    bool small = dot > 1.0f - nn::util::detail::FloatQuaternionEpsilon;
+    scale0 = small ? (1.0f - t) : scale0;
+    scale1 = small ? (sign * t) : scale1;
+    vst1q_f32(reinterpret_cast<f32*>(current), vfmaq_n_f32(vmulq_n_f32(va, scale0), target, scale1));
 }
+
+namespace {
+
+// (x, y, z, 0) from three packed floats: x and y as one 8-byte load, z zero-extended into the
+// upper half (main's `ldr d; ldr w; fmov d, x; mov v.d[1]`).
+inline float32x4_t LoadFloat3(const f32* value) {
+    u32 z;
+    std::memcpy(&z, &value[2], sizeof(z));
+    return vcombine_f32(vld1_f32(value), vcreate_f32(static_cast<u64>(z)));
+}
+
+// sin and cos by the SDK's sample table (nn::util::SinCosTable of nn::util::RadianToAngleIndex):
+// the top 8 bits of the angle index pick the sample, the low 24 interpolate.
+inline void SinCosTable(f32* pSin, f32* pCos, f32 radian) {
+    using namespace nn::util::detail;
+    u32 angle = static_cast<u32>(static_cast<s64>(
+        radian * (static_cast<f32>(AngleIndexHalfRound) / nn::util::detail::FloatPi)));
+    const SinCosSample& sample = SinCosSampleTable[(angle >> 24) & 0xff];
+    f32 rest = static_cast<f32>(angle & 0xffffff) / 0x1000000;
+    *pSin = sample.sinValue + sample.sinDelta * rest;
+    *pCos = sample.cosValue + sample.cosDelta * rest;
+}
+
+// Rows 0 and 1 of the rotation by Euler angles x, then y, then z (w 0).
+inline void EulerToRows(const f32* euler, float32x4_t* pRow0, float32x4_t* pRow1) {
+    f32 sx, cx, sy, cy, sz, cz;
+    SinCosTable(&sx, &cx, euler[0]);
+    SinCosTable(&sy, &cy, euler[1]);
+    SinCosTable(&sz, &cz, euler[2]);
+    f32 sxsy = sx * sy;
+    f32 cxcz = cx * cz;
+    f32 cxsz = cx * sz;
+    f32 sxsz = sx * sz;
+    f32 sxcz = sx * cz;
+    *pRow0 = nn::util::neon::VectorSet(cy * cz, sxsy * cz - cxsz, sxsz + sy * cxcz, 0.0f);
+    *pRow1 = nn::util::neon::VectorSet(cy * sz, sxsy * sz + cxcz, sy * cxsz - sxcz, 0.0f);
+}
+
+// Rows 0 and 1 of the rotation of a unit quaternion (w 0).
+inline void QuaternionToRows(const f32* q, float32x4_t* pRow0, float32x4_t* pRow1) {
+    f32 x = q[0], y = q[1], z = q[2], w = q[3];
+    f32 x2 = x + x, y2 = y + y, z2 = z + z, w2 = w + w;
+    f32 xx = x * x2, yy = y * y2, zz = z * z2;
+    f32 xy = y * x2, xz = z * x2, yz = y2 * z;
+    f32 xw = x * w2, yw = y * w2, zw = z * w2;
+    *pRow0 = nn::util::neon::VectorSet(1.0f - yy - zz, xy - zw, xz + yw, 0.0f);
+    *pRow1 = nn::util::neon::VectorSet(xy + zw, 1.0f - xx - zz, yz - xw, 0.0f);
+}
+
+// The weights are scalars: with the callback (modes 4-7) main multiplies by element (fmul v, v, v.s[0])
+// inside the blend; without it the splats are hoisted out of the loop.
+inline float32x4_t BlendVector(float32x4_t current, float32x4_t target, f32 from, f32 to) {
+    float32x4_t weighted = vmulq_n_f32(target, to);
+    return vaddq_f32(vmulq_n_f32(current, from), weighted);
+}
+
+}  // namespace
 
 // 0x7100370f1c-0x7100373880: blends `anim` into the result with `weight`. Mode bit 0: the
 // animation's rotation is Euler angles (not a quaternion); bit 1: the result holds a quaternion
-// (blended with SlerpImpl) and not the rotation's x and y axes; bit 2: the callback is told each
-// bone first. Without an animation the bind pose of the skeleton is the animation.
+// (blended with SlerpImpl) and not rows 0 and 1 of the rotation; bit 2: the callback is told
+// each bone first. Without an animation the result is the skeleton's bind pose, its rotation
+// always as a quaternion.
 template <int Mode>
 void SkeletalAnimBlender::BlendImpl(SkeletalAnimObj* anim, f32 weight) {
-    m_Flag |= 8;
-    BlendResult* results = static_cast<BlendResult*>(m_pResultBuffer);
+    using namespace nn::util::neon;
     if (anim != nullptr) {
         const AnimBoneResult* animResults = *reinterpret_cast<AnimBoneResult* const*>(
             reinterpret_cast<const u8*>(anim) + 0x48);
-        for (int i = 0; i < anim->m_BindCount; ++i) {
+        m_Flag |= 8;
+        BlendResult* results = static_cast<BlendResult*>(m_pResultBuffer);
+        for (int i = 0, count = anim->m_BindCount; i < count; ++i) {
             u32 bind = anim->m_pBindTable[i];
             if ((bind & 0x80000000u) != 0) {
                 continue;
             }
             BlendResult* result = &results[bind & 0x7fff];
+            f32 boneWeight = weight;
             if constexpr ((Mode & 4) != 0) {
                 BlendCallbackArg arg = {nullptr, bind & 0x7fff, weight};
                 static_cast<IBlendCallback*>(m_pCallback)->Exec(&arg);
+                boneWeight = arg.weight;
             }
+            f32 to = boneWeight;
             const AnimBoneResult* animResult = &animResults[i];
-            f32 rotation[4];
-            if constexpr ((Mode & 1) != 0) {
-                EulerToQuaternion(animResult->rotate, rotation);
-            } else {
-                std::memcpy(rotation, animResult->rotate, sizeof(rotation));
-            }
-            bool overwrite = weight == 1.0f;
             if constexpr ((Mode & 2) != 0) {
-                SlerpImpl<Mode & 1>(result, animResult, weight);
+                SlerpImpl<Mode & 1>(result, animResult, boneWeight);
             } else {
-                f32 axisX[4], axisY[4];
-                QuaternionToAxes(rotation, axisX, axisY);
-                Lerp4(Floats(result->rotate[0]), axisX, weight, overwrite);
-                Lerp4(Floats(result->rotate[1]), axisY, weight, overwrite);
+                float32x4_t row0, row1;
+                if constexpr ((Mode & 1) != 0) {
+                    EulerToRows(animResult->rotate, &row0, &row1);
+                } else {
+                    QuaternionToRows(animResult->rotate, &row0, &row1);
+                }
+                if (boneWeight != 1.0f) {
+                    f32 from = 1.0f - boneWeight;
+                    row0 = BlendVector(result->rotate[0]._v, row0, from, to);
+                    row1 = BlendVector(result->rotate[1]._v, row1, from, to);
+                }
+                result->rotate[0]._v = row0;
+                result->rotate[1]._v = row1;
             }
-            f32 scale[4] = {animResult->scale[0], animResult->scale[1], animResult->scale[2], 0.0f};
-            f32 translate[4] = {animResult->translate[0], animResult->translate[1], animResult->translate[2], 0.0f};
-            Lerp4(Floats(result->scale), scale, weight, overwrite);
-            Lerp4(Floats(result->translate), translate, weight, overwrite);
+            float32x4_t scale = LoadFloat3(animResult->scale);
+            if (boneWeight == 1.0f) {
+                result->scale._v = scale;
+                result->translate._v = LoadFloat3(animResult->translate);
+            } else {
+                f32 from = 1.0f - boneWeight;
+                result->scale._v = BlendVector(result->scale._v, scale, from, to);
+                float32x4_t translate = LoadFloat3(animResult->translate);
+                result->translate._v = BlendVector(result->translate._v, translate, from, to);
+            }
             result->flag |= ~animResult->flag;
             result->weight = 0.0f;
         }
         return;
     }
-    const BindBone* bones = reinterpret_cast<const BindBone*>(m_pSkeleton->GetBoneArray());
-    for (int i = 0; i < m_pSkeleton->GetBoneCount(); ++i) {
-        const BindBone& bone = bones[i];
+    m_Flag |= 8;
+    BlendResult* results = static_cast<BlendResult*>(m_pResultBuffer);
+    for (int i = 0, count = m_pSkeleton->GetBoneCount(); i < count; ++i) {
+        const BindBone* bone = reinterpret_cast<const BindBone*>(m_pSkeleton->GetResource()->GetBone(i));
         BlendResult* result = &results[i];
-        f32 rotation[4];
-        if ((bone.flag & 0x7000) != 0) {
-            EulerToQuaternion(bone.rotate, rotation);
+        float32x4_t rotation;
+        if ((bone->flag & 0x7000) != 0) {
+            rotation = QuaternionFromMatrix(RotateXyz(LoadFloat3(bone->rotate)));
         } else {
-            std::memcpy(rotation, bone.rotate, sizeof(rotation));
+            rotation = vld1q_f32(bone->rotate);
         }
-        if constexpr ((Mode & 2) != 0) {
-            std::memcpy(Floats(result->rotate[0]), rotation, sizeof(rotation));
-        } else {
-            QuaternionToAxes(rotation, Floats(result->rotate[0]), Floats(result->rotate[1]));
-        }
-        f32 scale[4] = {bone.scale[0], bone.scale[1], bone.scale[2], 0.0f};
-        f32 translate[4] = {bone.translate[0], bone.translate[1], bone.translate[2], 0.0f};
-        std::memcpy(Floats(result->scale), scale, sizeof(scale));
-        std::memcpy(Floats(result->translate), translate, sizeof(translate));
-        result->flag = (result->flag | ~bone.flag) | 0xf07fffffu;
+        result->rotate[0]._v = rotation;
+        result->scale._v = LoadFloat3(bone->scale);
+        result->translate._v = LoadFloat3(bone->translate);
+        result->flag = (result->flag | ~bone->flag) | 0xf078ffffu;
         result->weight = 0.0f;
     }
 }

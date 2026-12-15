@@ -51,11 +51,13 @@ static_assert(offsetof(Renderer, m_SunShadowDepthCorrection) == 0x24f4, "");
 
 namespace {
 
-// The depth map size of each cascade for each preset (0x7100d43968).
-const s32 s_PresetMapSizes[12][3] = {
+// The depth map size of each cascade for each preset (0x7100d43968). It has 13 rows: the folded
+// "< 1024" test in onEvent covers preset 12 (its bit masks 0x1fa0 and 9..12 have 13 entries).
+const s32 s_PresetMapSizes[13][3] = {
     {2048, 2048, 1024}, {2048, 1536, 1024}, {2048, 1024, 1024}, {1536, 1024, 1024},
     {1536, 1024, 768},  {1536, 768, 768},   {1024, 1024, 1024}, {1024, 768, 768},
     {1024, 512, 512},   {512, 512, 512},    {512, 256, 256},    {256, 256, 256},
+    {256, 128, 128},
 };
 
 // The cascade settings "flags" w picks (0x7100d43a1c); the first row stands for the archive's own.
@@ -622,55 +624,45 @@ bool DepthShadowObj::isFullyDrawn() const {
 }
 
 inline s32 DepthShadowObj::getMapSizePreset() const {
-    const Manager* manager = m_Manager;
-    const s32& managerPreset = manager->m_IsDocked ? manager->m_ShadowMapSizeSet : manager->m_ShadowMapSizeSetMobile;
-    return std::max(m_Preset, managerPreset);
+    return std::max(m_Manager->getShadowMapSizeSet(), m_Preset);
 }
 
 inline s32 DepthShadowObj::getBlurMapSize() const {
     return std::max(s_PresetMapSizes[getMapSizePreset()][0] / 2, 0x100);
 }
 
-inline s32 DepthShadowObj::getCascadeMapSize(s32 index) const {
-    s32 preset = getMapSizePreset();
-    s32 size = s_PresetMapSizes[preset][index];
+// The size of the cascade's map: its own size, or the blur map's (the map is then scaled up). The
+// caller passes both sizes; the checks read the table again (the game folds the second read into a
+// bit test on the preset). Every "keep the size" path ends at one shared return, as in the game.
+inline s32 DepthShadowObj::getCascadeMapSize(s32 index, s32 size, s32 blurSize) const {
     if (m_BlurSamplingCount >= 2) {
-        s32 blurSize = getBlurMapSize();
-        if (size != blurSize) {
-            if (m_UseUpScale >= 0) {
-                return m_UseUpScale != 0 ? size : blurSize;
+        if (s_PresetMapSizes[getMapSizePreset()][index] == getBlurMapSize()) {
+            return blurSize;
+        }
+        if (m_UseUpScale >= 0) {
+            if (m_UseUpScale == 0) {
+                return blurSize;
             }
-            // The automatic choice: the small presets keep their own size.
-            if (index == 0) {
-                switch (preset) {
-                case 9:
-                case 10:
-                case 11:
-                case 12:
-                    return size;
-                }
-            } else {
-                switch (preset) {
-                case 5:
-                case 7:
-                case 8:
-                case 9:
-                case 10:
-                case 11:
-                case 12:
-                    return size;
-                }
-            }
+        } else if (s_PresetMapSizes[getMapSizePreset()][index] < 1024) {
+            // The automatic choice: maps smaller than 1024 keep their own size.
+        } else {
             return blurSize;
         }
     }
     return size;
 }
 
+// rowMap() spelled as the member each row texture is, so the resize below addresses it off the
+// object itself (rowMap()'s pointer step keeps &m_LightIdMap live as a second base).
+static inline util::TextureSet& RowMapOf(DepthShadowObj* self, s32 kind, s32 cascade) {
+    s32 i = kind * DepthShadowObj::CASCADE_COUNT + cascade;
+    return i == 0 ? self->m_LightIdMap : self->m_RowMaps[i - 1];
+}
+
 static inline __attribute__((always_inline)) void ResizeCascade(DepthShadowObj* self, const s32* sizes, s32 blurSize, s32 index) {
     s32 size = sizes[index];
     shadow::Shadow* cascade = self->m_Cascades[index].get();
-    s32 mapSize = self->getCascadeMapSize(index);
+    s32 mapSize = self->getCascadeMapSize(index, size, blurSize);
     cascade->m_FrameBuffer0->resize(mapSize, mapSize);
     if (cascade->m_FrameBuffer1) {
         cascade->m_FrameBuffer1->resize(mapSize, mapSize);
@@ -688,10 +680,10 @@ static inline __attribute__((always_inline)) void ResizeCascade(DepthShadowObj* 
     data->scissor[2] = static_cast<s32>(side);
     data->scissor[3] = static_cast<s32>(side);
     self->m_CasterFrames[index]->resize(size, size);
-    self->rowMap(0, index).resize(size, 1);
-    self->rowMap(1, index).resize(size, 1);
-    self->rowMap(2, index).resize(blurSize, 1);
-    self->rowMap(3, index).resize(blurSize, 1);
+    RowMapOf(self, 0, index).resize(size, 1);
+    RowMapOf(self, 1, index).resize(size, 1);
+    RowMapOf(self, 2, index).resize(blurSize, 1);
+    RowMapOf(self, 3, index).resize(blurSize, 1);
 }
 
 inline __attribute__((always_inline)) void DepthShadowObj::resizeCascade(s32 index) {
@@ -952,6 +944,18 @@ DepthShadowObj::~DepthShadowObj() {
     m_BlurMaps[0].finalize();
 }
 
+// Loads the Gaussian filter's program for blur pass `phase` (provisional name; only inlined
+// copies exist).
+static void LoadBlurProgram(GaussianFilter* filter, CommandBuffer& buffer, s32 phase, bool option) {
+    s32 options[5];
+    options[0] = 1;
+    options[1] = phase;
+    options[2] = 0;
+    options[3] = 0;
+    options[4] = option;
+    filter->m_Selector.find(options, 5)->m_Program->Load(&buffer.current());
+}
+
 // 0x710091a280
 // Filters the depth map of cascade `index` into the shadow map: in one pass for the simple maps,
 // else through the blur maps (optionally pre-filtered into m_BlurMaps[0]) and back, up-scaled
@@ -995,12 +999,11 @@ void DepthShadowObj::_drawBlur(CommandBuffer& buffer, int index, bool drawn, boo
                                     const std::function<void(CommandBuffer&)>& setup, bool option) {
         nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_FRAGMENTS_BIT | NVN_BARRIER_INVALIDATE_TEXTURE_BIT);
         const nn::gfx::ColorTargetView* view = target->m_Targets.get();
-        const Shader* program = shader.get();
-        if (program == nullptr) {
-            s32 options[5] = {1, phase, 0, 0, option};
-            program = m_GaussianFilter->m_Selector.find(options, 5);
+        if (shader == nullptr) {
+            LoadBlurProgram(m_GaussianFilter.get(), buffer, phase, option);
+        } else {
+            shader->m_Program->Load(&buffer.current());
         }
-        program->load(buffer.current());
         buffer.current().SetDepthStencilState(&m_NoDepth);
         buffer.current().SetRasterizerState(&m_BlurRasterizer);
         if (setup) {
@@ -1022,7 +1025,8 @@ void DepthShadowObj::_drawBlur(CommandBuffer& buffer, int index, bool drawn, boo
         data->scissor[2] = static_cast<s32>(width);
         data->scissor[3] = static_cast<s32>(height);
         buffer.current().SetViewportScissorState(&state);
-        buffer.current().SetTextureAndSampler(0, nn::gfx::ShaderStage_Pixel, source, m_BorderLinearSampler.m_Slot);
+        nn::gfx::DescriptorSlot sampler = m_BorderLinearSampler.m_Slot;
+        buffer.current().SetTextureAndSampler(0, nn::gfx::ShaderStage_Pixel, source, sampler);
         nvnCommandBufferDrawArrays(buffer.currentNvn(), NVN_DRAW_PRIMITIVE_TRIANGLES, 0, 3);
     };
 

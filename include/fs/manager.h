@@ -200,6 +200,10 @@ public:
     size_t getAlignment(const char* name);
 
     bool isCacheAvailable() const { return m_CacheEnabled && m_CacheMounted; }
+    // Records a cache copy; the caller holds m_CacheMutex. main has no copy of it: it is inlined at
+    // link time into CacheFile::_loadingTask's first cache write, which then calls this unit's
+    // C++17 list::emplace_back (the second write, in cache_file.cpp, has its own C++14 copy).
+    void addCacheEntry(CacheEntry::Info& info);
     // The decode thread the caller runs on (DECODE_THREAD_COUNT on any other thread).
     s32 getDecodeThreadIndex() const {
         if (nn::os::GetCurrentThread() == &m_DecodeThreads[0]) {

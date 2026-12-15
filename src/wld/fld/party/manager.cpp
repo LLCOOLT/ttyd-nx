@@ -238,6 +238,35 @@ static inline void FollowMario(Party* party) {
     }
 }
 
+__attribute__((always_inline)) static inline void AddPartyLast(Manager* mgr, Party* party) {
+    (void)std::distance(mgr->m_PartyList.begin(), mgr->m_PartyList.end());
+    player::Player* mario = player::g_Manager->find("mario");
+    Party* first = mario->m_Party;
+    if (first == nullptr) {
+        FollowMario(party);
+    } else {
+        Party* tail = first;
+        Party* next = first->m_NextFollower;
+        if (next != nullptr) {
+            do {
+                tail = next;
+                next = next->m_NextFollower;
+            } while (next != nullptr);
+        }
+        Target* target = &party->m_Target;
+        target->first = tail;
+        Party** nextFollowerPtr = &tail->m_NextFollower;
+        FAKE_VALUE_VOLATILE(nextFollowerPtr);
+        FAKE_USE_VOLATILE(tail);
+        target->isSecond = false;
+        FAKE_BARRIER_VOLATILE();
+        target->second = nullptr;
+        *nextFollowerPtr = party;
+        party->m_NextFollower = nullptr;
+    }
+    mgr->m_PartyList.push_back(party);
+}
+
 // 0x710055c878
 void Manager::addParty(Party* party, bool last) {
     (void)std::distance(m_PartyList.begin(), m_PartyList.end());
@@ -262,8 +291,9 @@ void Manager::addParty(Party* party, bool last) {
             } while (next != nullptr);
         }
         Party** nextFollowerPtr = &tail->m_NextFollower;
+        FAKE_VALUE_VOLATILE(nextFollowerPtr);
         Target* target = &party->m_Target;
-        FAKE_VALUE2(nextFollowerPtr, target);
+        FAKE_VALUE_VOLATILE(target);
         target->isSecond = false;
         target->first = tail;
         target->second = nullptr;
@@ -296,8 +326,28 @@ PartyHandle Manager::create(const EntryParam& param) {
     // A partner placed somewhere starts there, one above the floor.
     if (param.pos.get_x() != 0.0f || param.pos.get_y() != 0.0f || param.pos.get_z() != 0.0f) {
         math::Vec3 pos = param.pos + math::Vec3(0.0f, 1.0f, 0.0f);
-        party->m_SetPosPrev = party->m_SetPos = party->m_Position = pos;
-        party->markPositionChanged();
+        // FAKE: keep the dead read of m_Position.z and the shufflevector chain for m_Position/m_SetPos/m_SetPosPrev.
+        math::Vec3 tmp = pos;
+        tmp.set_z(party->m_Position.get_z());
+        FAKE_VALUE_FP(tmp._v);
+        party->m_Position._v = __builtin_shufflevector(tmp._v, pos._v, 0, 1, 6, 3);
+        party->m_SetPos._v = __builtin_shufflevector(tmp._v, party->m_Position._v, 0, 1, 6, 3);
+        party->m_SetPosPrev._v = __builtin_shufflevector(tmp._v, party->m_SetPos._v, 0, 1, 6, 3);
+        // FAKE: inline markPositionChanged() with FAKE_CLOBBER() so g_Counter is reloaded in the merge block.
+        bool changed = true;
+        if (party->m_PosChangeCount == 0) {
+            party->m_PosChangeCount = 1;
+        } else if (party->m_PosChangeFrame != sys::g_Counter) {
+            if (++party->m_PosChangeCount == 0) {
+                party->m_PosChangeCount = 1;
+            }
+        } else {
+            changed = false;
+        }
+        if (changed) {
+            FAKE_CLOBBER();
+            party->m_PosChangeFrame = sys::g_Counter;
+        }
         party->updateAttached();
     }
     return PartyHandle(party);
@@ -310,14 +360,14 @@ void Manager::entryPouchParty() {
     param.follower = false;
 
     u32 id = static_cast<u32>(pouch::g_PouchData->followingParty);
-    const char* name = id <= 7 ? g_PartyNames[id] : "不明";
+    const char* name = id > 7 ? "不明" : g_PartyNames[id];
     const data::PartyData* data = data::FindPartyData(name);
     if (data != nullptr) {
         param.name = name;
         param.data = data;
         Party* party = new (m_PartyAlloc.Alloc()) Party(this);
         party->init(param);
-        m_ChrList.push_front(*party);
+        m_ChrList.push_back(*party);
         party->setup();
         addParty(party, false);
         if (pouch::g_PouchData->entryMode == 2) {
@@ -332,7 +382,7 @@ void Manager::entryPouchParty() {
     param.data = nullptr;
 
     u32 exId = static_cast<u32>(pouch::g_PouchData->exParty - 8);
-    const char* exName = exId <= 12 ? g_ExPartyNames[exId] : "不明";
+    const char* exName = exId > 12 ? "不明" : g_ExPartyNames[exId];
     const data::PartyData* exData = data::FindPartyData(exName);
     if (exData != nullptr) {
         param.first = true;
@@ -340,12 +390,9 @@ void Manager::entryPouchParty() {
         param.data = exData;
         Party* party = new (m_PartyAlloc.Alloc()) Party(this);
         party->init(param);
-        m_ChrList.push_front(*party);
+        m_ChrList.push_back(*party);
         party->setup();
-        for (Party* p : m_PartyList) {
-            (void)p;
-        }
-        addParty(party, true);
+        AddPartyLast(this, party);
         if (pouch::g_PouchData->entryMode == 2) {
             party->hide();
         }

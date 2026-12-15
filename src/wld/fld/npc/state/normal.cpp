@@ -41,14 +41,6 @@ void Normal::exit(Npc* npc) {
     npc->m_FootstepSEVolume = 1.0f;
 }
 
-// 0x7100546d30
-// What Npc::pushActionPrev keeps, for callers that tested m_PrevAnime themselves.
-static inline void SavePrevAction(Npc* npc) {
-    npc->m_PrevAnime = npc->m_ModelLoads.m_AnimeNames[0].c_str();
-    npc->m_PrevMotion = npc->getMotionName();
-    npc->m_PrevDir = npc->m_Dir;
-}
-
 void Normal::postCollision(Npc* npc) {
     if (npc->m_DrawFlags & 0x80) {
         npc->m_FallSpeed = 0.0f;
@@ -59,51 +51,43 @@ void Normal::postCollision(Npc* npc) {
     player::Player* mario = player::GetMario();
     u32 drawFlags = npc->m_DrawFlags;
     u32 marioFlags = mario->m_StatusFlags;
-    // The state a touch, a talk offer, a block or a range action moves the NPC to.
-    NpcStateId next;
+    // A talk offer, a block or a range action changes the state and then still goes through the
+    // idle checks below (main jumps from the inlined changeState into them). Each path keeps the
+    // previous action with Npc::pushActionPrev; the back end inlines it except under the block,
+    // which reads as a cold call site because IsTalkOffered is still a call (a plain 50% branch)
+    // when the inliner weighs it. The range test comes before the block test so that the block
+    // path, not the range one, ends right before the state change: otherwise the range path's
+    // `next = RANGE_ACTION` falls through into it and is tail-merged with its other copy.
     if ((npc->m_ReactionFlags & drawFlags) != 0) {
         bool react = npc->m_IsEnemy ? mario->isEnableEncount() : mario->canAct();
         if (react) {
-            if (npc->m_PrevAnime.empty()) {
-                SavePrevAction(npc);
-            }
+            npc->pushActionPrev();
             if (npc->access(drawFlags, nullptr)) {
                 return;
             }
         }
-        goto idle;
-    } else if (npc->m_Access != nullptr && npc->m_Access->offered &&
-               npc->m_Access->offeredSeen && npc->m_Access->balloonSubType == 2) {
-        if (npc->m_PrevAnime.empty()) {
-            SavePrevAction(npc);
-        }
-        npc->m_Access->update(mario);
-        next = NPC_STATE_TALKABLE;
-    } else if (!npc->m_RangeAction) {
-        if (!IsBlocked(npc, mario)) {
-            goto idle;
-        }
+    } else if (IsTalkOffered(npc)) {
         npc->pushActionPrev();
-        next = NPC_STATE_BLOCK;
-    } else {
-        if (!IsAccessedByPlayer(npc, mario)) {
-            goto idle;
+        if (npc->m_Access != nullptr) {
+            npc->m_Access->update(mario);
         }
-        if (npc->m_PrevAnime.empty()) {
-            SavePrevAction(npc);
+        npc->changeState(NPC_STATE_TALKABLE, false);
+    } else if (npc->m_RangeAction) {
+        if (IsAccessedByPlayer(npc, mario)) {
+            npc->pushActionPrev();
+            npc->changeState(NPC_STATE_RANGE_ACTION, false);
         }
-        next = NPC_STATE_RANGE_ACTION;
+    } else if (IsBlocked(npc, mario)) {
+        npc->pushActionPrev();
+        npc->changeState(NPC_STATE_BLOCK, false);
     }
-    npc->changeState(next, false);
-    return;
 
-idle:
     if (npc->m_FallSpeed != 0.0f || npc->m_StateLocked) {
         return;
     }
     as::Context* ctx = npc->m_ActionScripts.m_Funcs[ACTION_TYPE_MAIN].m_Context.get();
     if (ctx != nullptr && ctx->m_State == as::Context::STATE_RUNNING) {
-        if (ctx->m_PauseCount != 0 || (ctx->m_FrameRunCtrl & ctx->m_RunCtrl) != 0 ||
+        if (ctx->m_PauseCount != 0 || (ctx->m_RunCtrl & ctx->m_FrameRunCtrl) != 0 ||
             (ctx->m_HeldRunCtrl & ctx->m_RunCtrl) != 0 || (ctx->m_Flags & 0xf) != 0) {
             return;
         }

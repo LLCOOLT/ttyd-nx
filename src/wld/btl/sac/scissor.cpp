@@ -136,26 +136,32 @@ inline bool Intersection4(f32 x1, f32 y1, f32 x2, f32 y2, f32 x3, f32 y3, f32 x4
 // 0x71004d3700
 void Tess(math::Vec2* points, s32 count) {
     ACWork* ac = g_BattleWork->m_AC;
-    if (count != 3 && count > 3) {
+    if (count != 3) {
         for (s32 i = 0; i < count; i++) {
-            for (s32 j = 2; j < count - 1; j++) {
-                if (ScissorCross(&points[i], &points[(i + j) % count], points, count) != 1) {
+            // Main keeps the end of the search and returns after the split only when a
+            // diagonal stopped it early.
+            s32 j;
+            for (j = 2; j < count - 1; j++) {
+                if (!ScissorCross(&points[i], &points[(i + j) % count], points, count)) {
                     continue;
                 }
                 s32 countA = j + 1;
                 math::Vec2* a = static_cast<math::Vec2*>(g_BattleAllocator.Allocate(countA * sizeof(math::Vec2), 0x20));
                 for (s32 k = 0; k < countA; k++) {
-                    a[k] = points[(i + k) % count];
+                    memcpy(&a[k], &points[(i + k) % count], sizeof(math::Vec2));
                 }
                 s32 countB = count - j + 1;
                 math::Vec2* b = static_cast<math::Vec2*>(g_BattleAllocator.Allocate(countB * sizeof(math::Vec2), 0x20));
-                b[0] = points[i];
+                memcpy(&b[0], &points[i], sizeof(math::Vec2));
                 for (s32 k = 0; k < countB - 1; k++) {
-                    b[k + 1] = points[(i + j + k) % count];
+                    memcpy(&b[k + 1], &points[(i + j + k) % count], sizeof(math::Vec2));
                 }
                 g_BattleAllocator.Free(points);
                 Tess(a, countA);
                 Tess(b, countB);
+                break;
+            }
+            if (j + 1 < count) {
                 return;
             }
         }
@@ -595,46 +601,55 @@ bool ScissorIntersection(f32 x1, f32 y1, f32 x2, f32 y2, f32 x3, f32 y3, f32 x4,
     s32 kind1 = dy1 == 0.0f ? 2 : (dx1 == 0.0f ? 1 : 0);
     s32 kind2 = dy2 == 0.0f ? 2 : (dx2 == 0.0f ? 1 : 0);
 
-    if (kind1 == 0 && kind2 == 0) {
+    if ((kind1 | kind2) == 0) {
+        // Main finishes both coordinates in each of the four arms (codegen merges the tails), with
+        // its temporaries declared up front: no scope ends between the arms and the checks.
+        f32 a1, a2, d;
         if (fabsf(dx1) > fabsf(dy1)) {
-            f32 a1 = dy1 / dx1;
+            a1 = dy1 / dx1;
             if (fabsf(dx2) > fabsf(dy2)) {
-                f32 a2 = dy2 / dx2;
-                f32 d = a1 - a2;
+                a2 = dy2 / dx2;
+                d = a1 - a2;
                 if (d == 0.0f) {
                     d = 1e-6f;
                 }
                 *ox = ((y3 - y1) + (a1 * x1 - a2 * x3)) / d;
+                *oy = a1 * (*ox - x1) + y1;
             } else {
-                f32 a2 = dx2 / dy2;
-                f32 d = 1.0f - a1 * a2;
+                a2 = dx2 / dy2;
+                d = 1.0f - a1 * a2;
                 if (a1 * a2 == 1.0f) {
                     d = 1e-6f;
                 }
                 *ox = (((y1 - a1 * x1) - y3) * a2 + x3) / d;
+                *oy = a1 * (*ox - x1) + y1;
             }
-            *oy = a1 * (*ox - x1) + y1;
         } else {
-            f32 a1 = dx1 / dy1;
+            a1 = dx1 / dy1;
             if (fabsf(dx2) > fabsf(dy2)) {
-                f32 a2 = dy2 / dx2;
-                f32 d = 1.0f - a1 * a2;
+                a2 = dy2 / dx2;
+                d = 1.0f - a1 * a2;
                 if (a1 * a2 == 1.0f) {
                     d = 1e-6f;
                 }
                 *oy = (((x1 - a1 * y1) - x3) * a2 + y3) / d;
+                *ox = a1 * (*oy - y1) + x1;
             } else {
-                f32 a2 = dx2 / dy2;
-                f32 d = a1 - a2;
+                a2 = dx2 / dy2;
+                d = a1 - a2;
                 if (d == 0.0f) {
                     d = 1e-6f;
                 }
                 *oy = ((x3 - x1) + (a1 * y1 - a2 * y3)) / d;
+                *ox = a1 * (*oy - y1) + x1;
             }
-            *ox = a1 * (*oy - y1) + x1;
         }
-        return *ox >= minx && *ox <= maxx && *oy >= miny && *oy <= maxy && *ox >= minx2 && *ox <= maxx2 &&
-               *oy >= miny2 && *oy <= maxy2;
+        // An if, not a returned value: main branches on every test here.
+        if (*ox >= minx && *ox <= maxx && *oy >= miny && *oy <= maxy && *ox >= minx2 && *ox <= maxx2 &&
+            *oy >= miny2 && *oy <= maxy2) {
+            return true;
+        }
+        return false;
     }
     if (kind1 == 0 && kind2 == 1) {
         *ox = x3;
@@ -662,7 +677,10 @@ bool ScissorIntersection(f32 x1, f32 y1, f32 x2, f32 y2, f32 x3, f32 y3, f32 x4,
         }
         *ox = x3;
         *oy = y3;
-        return (y1 >= miny2 && y1 <= maxy2) || (y2 >= miny2 && y2 <= maxy2);
+        if ((y1 >= miny2 && y1 <= maxy2) || (y2 >= miny2 && y2 <= maxy2)) {
+            return true;
+        }
+        return false;
     }
     if (kind1 == 1 && kind2 == 2) {
         *ox = x1;
@@ -679,7 +697,10 @@ bool ScissorIntersection(f32 x1, f32 y1, f32 x2, f32 y2, f32 x3, f32 y3, f32 x4,
     }
     *ox = x3;
     *oy = y3;
-    return (x1 >= minx2 && x1 <= maxx2) || (x2 >= minx2 && x2 <= maxx2);
+    if ((x1 >= minx2 && x1 <= maxx2) || (x2 >= minx2 && x2 <= maxx2)) {
+        return true;
+    }
+    return false;
 }
 
 // 0x71004d5390
@@ -838,32 +859,36 @@ s32 ScissorDamage(bool pre) {
 // 0x71004d5d70
 void ScissorOffscreen(math::Vec3& min, math::Vec3& max) {
     ACWork* ac = g_BattleWork->m_AC;
-    // The bounds of the loop's triangles in clip space.
-    math::Vec2 lo;
-    math::Vec2 hi;
+    // The bounds of the loop's triangles in clip space (z 0). Not math::Vec3s of their own: main
+    // leaves them unset when there are no triangles.
+    nn::util::Vector3fType loStore;
+    nn::util::Vector3fType hiStore;
+    math::Vec3& lo = static_cast<math::Vec3&>(loStore);
+    math::Vec3& hi = static_cast<math::Vec3&>(hiStore);
     s32 count = ac->m_ScissorTriCount;
-    if (count > 0) {
-        const SacScissorTri* tri = ac->m_ScissorTris;
-        math::Vec2 p0((tri->m_X[0] * 2.25f + 960.0f) / 960.0f - 1.0f,
-                      (tri->m_Y[0] * 2.25f + 540.0f) / 540.0f - 1.0f);
-        math::Vec2 p1((tri->m_X[1] * 2.25f + 960.0f) / 960.0f - 1.0f,
-                      (tri->m_Y[1] * 2.25f + 540.0f) / 540.0f - 1.0f);
-        math::Vec2 p2((tri->m_X[2] * 2.25f + 960.0f) / 960.0f - 1.0f,
-                      (tri->m_Y[2] * 2.25f + 540.0f) / 540.0f - 1.0f);
-        lo = math::Vec2(fminf(fminf(p0.x, p1.x), p2.x), fminf(fminf(p0.y, p1.y), p2.y));
-        hi = math::Vec2(fmaxf(fmaxf(p0.x, p1.x), p2.x), fmaxf(fmaxf(p0.y, p1.y), p2.y));
-        tri++;
-        for (s32 i = 1; i < count; i++, tri++) {
-            for (s32 k = 0; k < 3; k++) {
-                math::Vec2 p((tri->m_X[k] * 2.25f + 960.0f) / 960.0f - 1.0f,
-                             (tri->m_Y[k] * 2.25f + 540.0f) / 540.0f - 1.0f);
-                lo = math::Vec2(fminf(lo.x, p.x), fminf(lo.y, p.y));
-                hi = math::Vec2(fmaxf(hi.x, p.x), fmaxf(hi.y, p.y));
-            }
+    const SacScissorTri* tris = ac->m_ScissorTris;
+    for (s32 i = 0; i < count; i++) {
+        auto corner = [&](s32 k) {
+            return math::Vec3(math::Vec2((tris[i].m_X[k] * 2.25f + 960.0f) / 960.0f - 1.0f,
+                                         (tris[i].m_Y[k] * 2.25f + 540.0f) / 540.0f - 1.0f));
+        };
+        math::Vec3 p0 = corner(0);
+        math::Vec3 p1 = corner(1);
+        math::Vec3 p2 = corner(2);
+        if (i == 0) {
+            hiStore._v = p0._v;
+            loStore = hiStore;
         }
+        hiStore = math::Vec3Static::Maximize(hi, p0);
+        loStore = math::Vec3Static::Minimize(lo, p0);
+        hiStore = math::Vec3Static::Maximize(hi, p1);
+        loStore = math::Vec3Static::Minimize(lo, p1);
+        hiStore = math::Vec3Static::Maximize(hi, p2);
+        loStore = math::Vec3Static::Minimize(lo, p2);
     }
+    math::Vec3 extent = hi - lo;
     // The bigger the loop, the bigger the success sound.
-    s32 area = static_cast<s32>((hi.x - lo.x) * (hi.y - lo.y) * 100.0f);
+    s32 area = static_cast<s32>(extent.get_x() * extent.get_y() * 100.0f);
     if (area < 20) {
         snd::se::Play("hit", "SE_BTL_CMN_Sp_Kakonde_Success_Small", snd::Fade(0.0f), 0.0f, 1.0f);
     } else if (area < 60) {
@@ -875,22 +900,25 @@ void ScissorOffscreen(math::Vec3& min, math::Vec3& max) {
     }
 
     // The corners on the near and far planes, cut at depth 0: the box to capture, made square.
-    math::Vec3 nearLo;
-    math::Vec3 farLo;
-    math::Vec3 nearHi;
-    math::Vec3 farHi;
-    GetCamera3d()->calcWorldPos(&nearLo, math::Vec3(lo.x, lo.y, 0.0f), 0.0f);
-    GetCamera3d()->calcWorldPos(&farLo, math::Vec3(lo.x, lo.y, 0.0f), 1.0f);
-    GetCamera3d()->calcWorldPos(&nearHi, math::Vec3(hi.x, hi.y, 0.0f), 0.0f);
-    GetCamera3d()->calcWorldPos(&farHi, math::Vec3(hi.x, hi.y, 0.0f), 1.0f);
-    f32 t = (0.0f - nearLo.get_z()) * (1.0f / (farLo.get_z() - nearLo.get_z()));
-    min = nearLo + (farLo - nearLo) * t;
-    t = (0.0f - nearHi.get_z()) * (1.0f / (farHi.get_z() - nearHi.get_z()));
-    max = nearHi + (farHi - nearHi) * t;
-    f32 size = max.get_y() - min.get_y();
-    if (size <= max.get_x() - min.get_x()) {
-        size = max.get_x() - min.get_x();
-    }
+    // Not math::Vec3s of their own: main leaves them unset before calcWorldPos fills them.
+    nn::util::Vector3fType nearLoStore;
+    nn::util::Vector3fType farLoStore;
+    nn::util::Vector3fType nearHiStore;
+    nn::util::Vector3fType farHiStore;
+    math::Vec3& nearLo = static_cast<math::Vec3&>(nearLoStore);
+    math::Vec3& farLo = static_cast<math::Vec3&>(farLoStore);
+    math::Vec3& nearHi = static_cast<math::Vec3&>(nearHiStore);
+    math::Vec3& farHi = static_cast<math::Vec3&>(farHiStore);
+    GetCamera3d()->calcWorldPos(&nearLo, lo, 0.0f);
+    GetCamera3d()->calcWorldPos(&farLo, lo, 1.0f);
+    GetCamera3d()->calcWorldPos(&nearHi, hi, 0.0f);
+    GetCamera3d()->calcWorldPos(&farHi, hi, 1.0f);
+    math::Vec3 dLo = farLo - nearLo;
+    min = nearLo + dLo * (0.0f - nearLo.get_z()) / dLo.get_z();
+    math::Vec3 dHi = farHi - nearHi;
+    max = nearHi + dHi * (0.0f - nearHi.get_z()) / dHi.get_z();
+    math::Vec3 extent2 = max - min;
+    f32 size = extent2.get_x() < extent2.get_y() ? extent2.get_y() : extent2.get_x();
     math::Vec3 center = (min + max) * 0.5f;
     math::Vec3 half = math::Vec3(size, size, 0.0f) * 0.5f;
     min = center - half;
@@ -978,7 +1006,7 @@ void ScissorEnd() {
 }
 
 // 0x71004d67d0
-s32 ScissorCross(math::Vec2* a, math::Vec2* b, math::Vec2* points, s32 count) {
+bool ScissorCross(math::Vec2* a, math::Vec2* b, math::Vec2* points, s32 count) {
     f32 xs[SAC_SCISSOR_POINT_MAX];
     f32 ys[SAC_SCISSOR_POINT_MAX];
     f32 ox;

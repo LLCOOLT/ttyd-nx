@@ -695,11 +695,27 @@ void Manager::checkAnim() {
     }
 }
 
+// FAKE: local copy of nn::util::CosEst with pinned sign in s4 to preserve `y * sign` operand order.
+static inline f32 CalcSwingCosRad(f32 radian) {
+    float sign;
+    float x = nn::util::detail::ReduceRadian(&sign, radian);
+    float x2 = x * x;
+    float y = nn::util::detail::CosCoefficients[0];
+    y = nn::util::detail::CosCoefficients[1] - y * x2;
+    y = x2 * y - nn::util::detail::CosCoefficients[2];
+    y = nn::util::detail::CosCoefficients[3] + x2 * y;
+    y = x2 * y - nn::util::detail::CosCoefficients[4];
+    y = x2 * y + 1.0f;
+    register f32 sign_s4 asm("s4") = sign;
+    asm("" : "+w"(y), "+w"(sign_s4));
+    return y * sign_s4;
+}
+
 // The rate of a swinging change of rotation at `count` of `frames`.
 // 0x71003d0b18
 static __attribute__((noinline)) f32 CalcSwingRate(f32 count, f32 frames) {
     f32 angle = ((((count * count) / frames) * 3.141592f * 4.0f) / ((frames * 15.0f) / 100.0f)) * 0.3f;
-    f32 cosine = math::CosRad(angle);
+    f32 cosine = CalcSwingCosRad(angle);
     f32 d = frames - count;
     return ((d * (d * cosine)) / (frames * frames)) * 0.5f + 0.0f;
 }

@@ -300,7 +300,7 @@ static void main_star() {
     context->done();
 }
 static void star_stone_appear() {
-    g_BattleWork->m_AC->m_BakuStarStoneStep = 1;
+    g_BattleWork->m_AC->m_BakuStarStone.m_Step = 1;
     as::Context::current()->done();
 }
 // 0x71007f66e0
@@ -542,11 +542,11 @@ static void main_star_zubastar() {
     context->done();
 }
 static void star_stone_appear_zubastar() {
-    g_BattleWork->m_AC->m_ZubaStarStarStoneStep = 1;
+    g_BattleWork->m_AC->m_ZubaStarStarStone.m_Step = 1;
     as::Context::current()->done();
 }
 static void wait_star_stone_up() {
-    s32 step = g_BattleWork->m_AC->m_ZubaStarStarStoneStep;
+    s32 step = g_BattleWork->m_AC->m_ZubaStarStarStone.m_Step;
     as::Context* context = as::Context::current();
     if (step != 4) {
         context->wait();

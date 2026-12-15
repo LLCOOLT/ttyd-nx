@@ -528,6 +528,69 @@ void AddForwardShape(f32 intensity, f32 alpha, ReflectionShapeList* list, const 
 // placed with the shape's bone, without an image. Name invented.
 // 0x71009c20fc
 // FAKE: noinline; ours is inlined into calc's two loops, main calls it.
+inline void InvertVolumePlane(ReflectionShapeList::Volume& volume) {
+    using namespace nn::util::neon;
+    f32* rows = &volume.m_Rows[0].x;
+    float32x4_t m0 = vld1q_f32(rows);
+    float32x4_t m1 = vld1q_f32(rows + 4);
+    float32x4_t m2 = vld1q_f32(rows + 8);
+    float32x4_t tr = vld1q_f32(rows + 12);
+
+    float32x4_t r1_yzxw = VectorSwizzle(m1, detail::SwizzleYZ, detail::SwizzleXW);
+    float32x4_t r2_zxyw = VectorSwizzle(m2, detail::SwizzleZX, detail::SwizzleYW);
+    float32x4_t r1_zxyw = VectorSwizzle(m1, detail::SwizzleZX, detail::SwizzleYW);
+    float32x4_t r2_yzxw = VectorSwizzle(m2, detail::SwizzleYZ, detail::SwizzleXW);
+    // FAKE: keep `r1_zxyw * m0` and `... * r2_yzxw` operand order in `0x011c` and `0x0124`.
+    uint64x2_t m0u = vreinterpretq_u64_f32(m0);
+    uint64x2_t m0u_ann = {
+        __builtin_annotation(vgetq_lane_u64(m0u, 0), "fake"),
+        __builtin_annotation(vgetq_lane_u64(m0u, 1), "fake")
+    };
+    float32x4_t r0 = vreinterpretq_f32_u64(m0u_ann);
+    uint64x2_t r2u = vreinterpretq_u64_f32(r2_yzxw);
+    uint64x2_t r2u_ann = {
+        __builtin_annotation(vgetq_lane_u64(r2u, 0), "fake"),
+        __builtin_annotation(vgetq_lane_u64(r2u, 1), "fake")
+    };
+    float32x4_t r2_yzxw_ann = vreinterpretq_f32_u64(r2u_ann);
+    float32x4_t p0 = vmulq_f32(vmulq_f32(m0, r1_yzxw), r2_zxyw);
+    float32x4_t p1 = vmulq_f32(vmulq_f32(r1_zxyw, r0), r2_yzxw_ann);
+    float32x4_t detTerm = vsubq_f32(p0, p1);
+    float32x2_t detPair = vpadd_f32(vget_low_f32(detTerm), vget_high_f32(detTerm));
+    float32x2_t det2 = vadd_f32(detPair, vdup_lane_f32(detPair, 1));
+    float32x4_t det4 = vdupq_lane_f32(det2, 0);
+
+    float32x4_t rcp = vrecpeq_f32(det4);
+    rcp = vmulq_f32(rcp, vrecpsq_f32(rcp, det4));
+    float32x4_t rcpStep2 = vrecpsq_f32(rcp, det4);
+
+    float32x4x4_t t;
+    MatrixTranspose4x3(&t, m0, m1, m2);
+    float32x4_t t1_yzxw = VectorSwizzle(t.val[1], detail::SwizzleYZ, detail::SwizzleXW);
+    float32x4_t t2_zxyw = VectorSwizzle(t.val[2], detail::SwizzleZX, detail::SwizzleYW);
+    rcp = vmulq_f32(rcp, rcpStep2);
+    float32x4_t t2_yzxw = VectorSwizzle(t.val[2], detail::SwizzleYZ, detail::SwizzleXW);
+    float32x4_t t1_zxyw = VectorSwizzle(t.val[1], detail::SwizzleZX, detail::SwizzleYW);
+    float32x4_t t0_zxyw = VectorSwizzle(t.val[0], detail::SwizzleZX, detail::SwizzleYW);
+    float32x4_t t0_yzxw = VectorSwizzle(t.val[0], detail::SwizzleYZ, detail::SwizzleXW);
+    float32x4_t c0 = vfmsq_f32(vmulq_f32(t1_yzxw, t2_zxyw), t2_yzxw, t1_zxyw);
+    float32x4_t c1 = vfmsq_f32(vmulq_f32(t2_yzxw, t0_zxyw), t0_yzxw, t2_zxyw);
+    float32x4_t c2 = vfmsq_f32(vmulq_f32(t1_zxyw, t0_yzxw), t1_yzxw, t0_zxyw);
+
+    float32x4_t row0 = vmulq_f32(rcp, c0);
+    float32x4_t row1 = vmulq_f32(rcp, c1);
+    float32x4_t row2 = vmulq_f32(rcp, c2);
+    float32x4_t row3 = vmulq_laneq_f32(vnegq_f32(row0), tr, 0);
+    row3 = vfmsq_laneq_f32(row3, row1, tr, 1);
+    row3 = vfmsq_laneq_f32(row3, row2, tr, 2);
+
+    uint32x4_t isZero = vceqq_f32(det4, vdupq_n_f32(0.0f));
+    vst1q_f32(rows, vreinterpretq_f32_u32(vbicq_u32(vreinterpretq_u32_f32(row0), isZero)));
+    vst1q_f32(rows + 4, vreinterpretq_f32_u32(vbicq_u32(vreinterpretq_u32_f32(row1), isZero)));
+    vst1q_f32(rows + 8, vreinterpretq_f32_u32(vbicq_u32(vreinterpretq_u32_f32(row2), isZero)));
+    vst1q_f32(rows + 12, vreinterpretq_f32_u32(vbicq_u32(vreinterpretq_u32_f32(row3), isZero)));
+}
+
 __attribute__((noinline)) void AddPlaneShape(ReflectionShapeList* list, const ReflectionMapComponent* component,
                    const ReflectionMapComponent::Shape* shape) {
     if (list->m_VolumeCount >= list->m_VolumeCapacity) {
@@ -539,10 +602,10 @@ __attribute__((noinline)) void AddPlaneShape(ReflectionShapeList* list, const Re
         list->m_Images[list->m_VolumeCount].m_Weight = -1.0f;
     }
     s32 bone = GetG3dModel(component)->GetShape(shape->m_ShapeIndex)->GetResource()->GetBoneIndex();
-    const nn::util::MatrixRowMajor4x3fType& worldMtx =
+    nn::util::MatrixRowMajor4x3fType worldMtx =
         GetG3dModel(component)->GetSkeleton()->GetWorldMtxArray()[bone];
     SetVolume(list->m_Volumes[list->m_VolumeCount], worldMtx);
-    InvertVolume(list->m_Volumes[list->m_VolumeCount]);
+    InvertVolumePlane(list->m_Volumes[list->m_VolumeCount]);
     list->m_VolumeCount++;
     list->m_ShapeCount++;
 }
@@ -562,7 +625,7 @@ void ReflectionObj::resetParams() {
     m_IsNormalYAbs = false;
     m_MasksByDetail = false;
     m_ColorRange = 1.0f;
-    m_CorrectsScreenEnd = true;
+    reinterpret_cast<ReflectionObj*>(__builtin_annotation(reinterpret_cast<uintptr_t>(this), "fake"))->m_CorrectsScreenEnd = true;
     m_RayMaxLength = 2.0f;
     m_SkipsSunSpecular = false;
     m_SkipsSunSpecularSsr = false;
@@ -571,20 +634,20 @@ void ReflectionObj::resetParams() {
     m_RayStepLength = 0.1f;
     m_RayMaxLength2 = 30.0f;
     m_ShaderDebugValue = 0;
-    m_UnusedSwitch = false;
-    m_SkipsLongRangeDepth = false;
     m_IsCharaColorIntensityEnabled = false;
     m_IsCharaColorIntensityOnlyAr = false;
+    m_UnusedSwitch = false;
+    m_SkipsLongRangeDepth = false;
     m_RayStepLength2 = 1.0f;
     m_MaxThickness = 0.2f;
     m_MaxThicknessLong = 5.0f;
     m_RayThicknessShort = 0.2f;
     m_SwapsBlurPasses = false;
     m_IsBlurEx = false;
-    m_RayThicknessLong = 5.0f;
-    m_RayMaxLengthShort = 2.0f;
     m_SkipsArPixel = false;
     m_UsesFillEdge = true;
+    m_RayThicknessLong = 5.0f;
+    m_RayMaxLengthShort = 2.0f;
     m_RealTargetUsesMipmap = false;
     m_RealTargetUsesShading = false;
     m_RayMaxLengthLong = 30.0f;
@@ -642,6 +705,7 @@ void ReflectionObj::resetParams() {
     m_RealTargetConstants[0] = 1.0f;
     m_RealTargetConstants[1] = 0.0f;
     m_FaceTargetRenderSize._v = nn::util::neon::VectorSet(50.0f, 6.0f, 100.0f);
+    auto realTargetNormal = nn::util::neon::VectorSet(0.0f, 1.0f, 0.0f);
     m_RealTargetResolutionLevel = 1;
     m_RealPlaneWidth = 0;
     m_RmapIntensity = 1.0f;
@@ -652,7 +716,7 @@ void ReflectionObj::resetParams() {
     m_IsPlaneDepthEnabled = false;
     m_PlaneDepthYBase = 0.0f;
     m_PlaneDepthYRange = 0.1f;
-    m_RealTargetNormal._v = nn::util::neon::VectorSet(0.0f, 1.0f, 0.0f);
+    m_RealTargetNormal._v = realTargetNormal;
 }
 
 // 0x71009bf828
@@ -2920,7 +2984,9 @@ void ReflectionObj::calc() {
             const ReflectionShapeList::Image& image = shapes.m_Images[i];
             if (i < ReflectionConstants::IMAGE_COUNT) {
                 if (i < shapes.m_ImageCount) {
-                    constants->m_ImageTextures[i] = nvnDeviceGetTextureHandle(device->ToNvnDevice(), image.m_Texture.GetIndex(),
+                    auto* imageDevice = device;
+                    s32 texture = image.m_Texture.GetIndex();
+                    constants->m_ImageTextures[i] = nvnDeviceGetTextureHandle(imageDevice->ToNvnDevice(), texture,
                                                                               m_LinearSampler.m_Slot.GetIndex());
                 } else {
                     constants->m_ImageTextures[i] = 0;
@@ -2948,10 +3014,10 @@ void ReflectionObj::calc() {
                 constants->m_ImageRays[i].y = length;
                 constants->m_ImageRays[i].w = 0.0f;
                 constants->m_ImageRays[i].z = weight;
-                f32 bz = vgetq_lane_f32(image.m_Bounds._v, 2);
-                f32 bw = vgetq_lane_f32(image.m_Bounds._v, 3);
                 f32 bx = vgetq_lane_f32(image.m_Bounds._v, 0);
                 f32 by = vgetq_lane_f32(image.m_Bounds._v, 1);
+                f32 bz = vgetq_lane_f32(image.m_Bounds._v, 2);
+                f32 bw = vgetq_lane_f32(image.m_Bounds._v, 3);
                 constants->m_ImageBounds[i].x = bx;
                 constants->m_ImageBounds[i].y = by;
                 constants->m_ImageBounds[i].z = bz;

@@ -44,10 +44,21 @@ struct EmitterLight {
     u64 m_Id;                      // 0x40: the emitter's m_LightCount when it was made (from 1)
     std::string m_Name;            // 0x48
 
-    EmitterLight() : m_Id(0) {}
-    // The id is set by the caller (the creating helpers number it right after).
-    struct NoId {};
-    explicit EmitterLight(NoId) {}
+    // Defaulted: `EmitterLight()` (value-initialised) is all zeroes but the handles' vtables, while
+    // a default-initialised light leaves the id for its maker to set.
+    EmitterLight() = default;
+    // FAKE (docs/FAKES.md): copies with the handles' copies inlined in this file, as main's vector
+    // growth has them.
+    EmitterLight(const EmitterLight& other)
+        : m_PointLight(other.m_PointLight, gfx::PointLight::InlineCopy()),
+          m_SpotLight(other.m_SpotLight, gfx::SpotLight::InlineCopy()), m_Id(other.m_Id),
+          m_Name(other.m_Name) {}
+    EmitterLight(EmitterLight&& other)
+        : m_PointLight(other.m_PointLight, gfx::PointLight::InlineCopy()),
+          m_SpotLight(other.m_SpotLight, gfx::SpotLight::InlineCopy()), m_Id(other.m_Id),
+          m_Name(std::move(other.m_Name)) {}
+    EmitterLight& operator=(const EmitterLight&) = default;
+    EmitterLight& operator=(EmitterLight&&) = default;
 };
 
 // The custom action parameters of an emitter that makes a light (type 100: a point light, 101:

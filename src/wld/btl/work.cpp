@@ -166,9 +166,10 @@ void CommandWork::closeOperationListAndRing() {
     m_Flags &= ~COMMAND_FLAG_OPERATION_LIST;
 }
 
-// The battle pad's keys pressed and repeating this frame (pad 0).
+// The battle pad's keys pressed and repeating this frame (pad 0). FAKE: the pressed keys come from
+// BtlPadGetTrigger in sub.cpp, only inlined at the link (docs/FAKES.md).
 static inline u32 PadTrigger() {
-    return g_BtlPads[0].m_Trigger[0];
+    return BtlPadGetTrigger(0);
 }
 static inline u32 PadRepeat() {
     return g_BtlPads[0].m_Repeat[0];
@@ -214,19 +215,16 @@ __attribute__((always_inline)) static inline bool MoveListCursor(CommandCursor* 
 
 // The disabled button under the cursor of an open list plays its push.
 static inline void PushDisabledButtons(ui::UICommandList* list) {
-    if (list->m_State <= 7 && ((1 << list->m_State) & 0xc1)) {
+    switch (list->m_State) {
+    case 0:
+    case 6:
+    case 7:
         return;  // off, closing or closed
     }
     ui::UICommandListEntries* entries = list->m_Entries;
-    // FAKE: main keeps this loop rolled (and so small enough to inline into the four list updates).
-#pragma clang loop unroll(disable)
-    for (s64 i = 0; i < entries->m_Num; i++) {
-        ui::UILayer* layout = list->m_Buttons[i].m_Layout;
-        if (std::strcmp(layout->getAnimeName(1), "Btn_Sub_DisableSelect") == 0) {
-            layout->changeAnime("Btn_Sub_DisablePush", 2, 1, 0.0f);
-        }
-        if (i > 5) {
-            break;
+    for (s64 i = 0; i < entries->m_Num && i < 7; i++) {
+        if (std::strcmp(list->m_Buttons[i].m_Layout->getAnimeName(1), "Btn_Sub_DisableSelect") == 0) {
+            list->m_Buttons[i].m_Layout->changeAnime("Btn_Sub_DisablePush", 2, 1, 0.0f);
         }
     }
 }
@@ -695,12 +693,10 @@ void CommandWork::makeMultiItemTable() {
 // 0x71006cc9b4
 s32 CommandWork::mainRingList() {
     CommandCursor* cursor = &m_Cursors[COMMAND_CURSOR_MULTI_ITEM];
-    // With the menu's event started, the cursor kept is taken at once when it can be.
-    bool input = true;
+    // With the menu's event started, the cursor kept is taken at once when it can be (the event
+    // stays started for it).
     if (m_EventStarted != 0) {
-        if (m_MultiItems[cursor->m_Index].m_Enable) {
-            input = false;
-        } else {
+        if (!m_MultiItems[cursor->m_Index].m_Enable) {
             m_RestoreCursor = 0;
             m_EventStarted = 0;
         }
@@ -708,7 +704,7 @@ s32 CommandWork::mainRingList() {
     if (!IsCommandInputReady()) {
         return 0;
     }
-    if ((PadTrigger() & BTLPAD_A) || !input) {
+    if ((PadTrigger() & BTLPAD_A) || m_EventStarted != 0) {
         CommandMultiItem& entry = m_MultiItems[cursor->m_Index];
         if (entry.m_Enable) {
             snd::se::Play("", "SE_BTL_SYS_Command_Decide", snd::Fade(0.0f), 0.0f, 1.0f);
@@ -718,7 +714,7 @@ s32 CommandWork::mainRingList() {
             m_Flags &= ~COMMAND_FLAG_RING_LIST;
             return 1;
         }
-        if (input) {
+        if (m_EventStarted == 0) {
             snd::se::Play("", "SE_SYS_NG", snd::Fade(0.0f), 0.0f, 1.0f);
         }
         m_EventStarted = 0;
@@ -730,7 +726,27 @@ s32 CommandWork::mainRingList() {
         }
         return 0;
     }
-    if (MoveListCursor(cursor)) {
+    s32 index = cursor->m_Index;
+    if (index < cursor->m_Num - 1) {
+        if (PadRepeat() & PAD_KEY_DOWN) {
+            cursor->m_Index = index + 1;
+            snd::se::Play("", "SE_BTL_SYS_Command_Cursor", snd::Fade(0.0f), 0.0f, 1.0f);
+            return 0;
+        }
+    } else if (PadTrigger() & PAD_KEY_DOWN) {
+        cursor->m_Index = 0;
+        snd::se::Play("", "SE_BTL_SYS_Command_Cursor", snd::Fade(0.0f), 0.0f, 1.0f);
+        return 0;
+    }
+    if (index > 0) {
+        if (PadRepeat() & PAD_KEY_UP) {
+            cursor->m_Index = index - 1;
+            snd::se::Play("", "SE_BTL_SYS_Command_Cursor", snd::Fade(0.0f), 0.0f, 1.0f);
+            return 0;
+        }
+    } else if (PadTrigger() & PAD_KEY_UP) {
+        cursor->m_Index = cursor->m_Num - 1;
+        snd::se::Play("", "SE_BTL_SYS_Command_Cursor", snd::Fade(0.0f), 0.0f, 1.0f);
         return 0;
     }
     if (PadTrigger() & BTLPAD_B) {
@@ -807,21 +823,39 @@ bool CommandWork::mainSubListOverRing() {
     return true;
 }
 
-// The body of `unit` takes the fighting pose `pose` (a ChangePose without blend).
-static inline void ChangeFightingPose(unit::BTLUNIT* unit, const char* pose) {
-    unit::ChangePose(unit->getBodyParts(), pose, 0.0f, 3, false);
-}
-
-// 0x71006cd548
+// 0x71006cdf38
 void CommandWork::startTargetSelect() {
     unit::BTLUNIT* unit = g_BattleWork->getUnit(g_BattleWork->m_AttackUnitId);
+    // FAKE: keeps getUnit()'s range check from folding after the member-function-pointer call
+    // below (docs/FAKES.md).
+    FAKE_VALUE(unit);
     m_Flags |= COMMAND_FLAG_SELECT_TARGET;
+    unit::UNITPARTS* parts;
     if (unit->m_KindId == unit::KIND_ID_MARIO) {
-        ChangeFightingPose(unit, "N_FightA1");
+        parts = unit->getBodyParts();
+        strcpy(parts->m_PoseName, "N_FightA1");
     } else {
-        bool bomb = unit->checkStatus(STATUS_BOMB_COUNTER);
-        unit::ChangePose(unit->getBodyParts(), bomb ? "B_FightingA1" : "N_FightingA1", 0.0f, 3, false);
+        s32 turn, power;
+        // FAKE: noescape stands for the nocapture that link-time optimisation infers in main from
+        // BTLUNIT::getStatus's body; without it the closing startSelect() is not a tail call (docs/FAKES.md).
+        using NoEscapeGetStatus = void (unit::BTLUNIT::*)(s32, __attribute__((noescape)) s32*, __attribute__((noescape)) s32*);
+        (unit->*reinterpret_cast<NoEscapeGetStatus>(&unit::BTLUNIT::getStatus))(STATUS_BOMB_COUNTER, &turn, &power);
+        s32 t = turn;
+        parts = unit->findBodyParts();
+        if (t == 0) {
+            strcpy(parts->m_PoseName, "N_FightingA1");
+        } else {
+            strcpy(parts->m_PoseName, "B_FightingA1");
+        }
     }
+    parts->m_Unit->m_AnimeAutoBlend = false;
+    parts->m_Unit->m_AnimeAutoBlendCount = 0;
+    parts->m_PoseBlend = 0.0f;
+    parts->m_PoseSpeedRate = 1.0f;
+    parts->m_PoseFrameRate = 1.0f;
+    parts->m_MotionSpeed = 1.0f;
+    parts->m_MotionFrame = 0.0f;
+    parts->m_AnimeFlags = (parts->m_AnimeFlags & ~0x69b) | 3;
     g_BattleWork->m_UIManager->getUI<ui::UIEnemyName>()->startSelect();
 }
 
@@ -985,7 +1019,13 @@ void CommandWork::openWeaponList(s32 kind, s32 mode) {
         cursor = &m_Cursors[COMMAND_CURSOR_SUPER_ACTION];
         break;
     case seq::ACTCLASS_OPERATION:
-        cursor = unit->m_KindId == unit::KIND_ID_MARIO ? &m_MarioOperation : &m_PartyOperation;
+        if (unit->m_KindId == unit::KIND_ID_MARIO) {
+            cursor = &m_MarioOperation;
+        } else {
+            // FAKE: __builtin_annotation prevents SimplifyCFG from folding to select so EarlyIfConverter runs (docs/FAKES.md).
+            (void)__builtin_annotation(0, "fake");
+            cursor = &m_PartyOperation;
+        }
         break;
     case seq::ACTCLASS_PARTY_TECH:
         cursor = &m_Cursors[COMMAND_CURSOR_PARTY_TECH];
@@ -993,11 +1033,17 @@ void CommandWork::openWeaponList(s32 kind, s32 mode) {
     case seq::ACTCLASS_CHANGE_PARTY:
         cursor = &m_Cursors[COMMAND_CURSOR_CHANGE_PARTY];
         break;
+    case ACTKIND_SELECT_ACT_CLASS:
+        if (unit->m_KindId == unit::KIND_ID_MARIO) {
+            cursor = &m_MarioActClass;
+        } else {
+            // FAKE: __builtin_annotation prevents SimplifyCFG from folding to select so EarlyIfConverter runs (docs/FAKES.md).
+            (void)__builtin_annotation(0, "fake");
+            cursor = &m_PartyActClass;
+        }
+        break;
     case ACTKIND_SPECIAL:
         cursor = &m_Cursors[COMMAND_CURSOR_SPECIAL];
-        break;
-    case ACTKIND_SELECT_ACT_CLASS:
-        cursor = unit->m_KindId == unit::KIND_ID_MARIO ? &m_MarioActClass : &m_PartyActClass;
         break;
     }
     wp->m_UIManager->getUI<ui::UICommandList>()->open(cursor, m_Weapons, mode);
@@ -1079,6 +1125,29 @@ bool CommandWork::mainOperationList(s32 kind) {
 // The unit data entry of the event a unit runs to leave at the level-up ("lvup_delete").
 static const s32 BATTLEDATA_LVUP_DELETE = 0x47;
 
+static inline unit::UnitWork FindUnitDataForDisableDisp(unit::BTLUNIT* unit, s32 index) {
+    const data::BATTLEDATA* entry = unit->m_DataTable;
+    if (entry != nullptr) {
+        s32 idx = entry->m_Index;
+        FAKE_VALUE(idx);
+        if (idx != 0) {
+            do {
+                FAKE_VALUE(idx);
+                if (idx == index) {
+                    return entry->m_Data;
+                }
+                idx = (++entry)->m_Index;
+            } while (idx != 0);
+        }
+    }
+    unit::UnitWork work;
+    work.m_Type = unit::UNITWORK_INT;
+    s64 zero = 0;
+    FAKE_VALUE(zero);
+    work.m_Value.pointer = reinterpret_cast<void*>(zero);
+    return work;
+}
+
 // 0x71006ce580
 void DisableEnemyUnitDisp() {
     // Every unit but Mario, the partners and the system NPC leaves the screen: by its own
@@ -1095,7 +1164,7 @@ void DisableEnemyUnitDisp() {
             unit->m_Kind != "UNITKIND_PARTY_BARREL") {
             continue;
         }
-        unit::UnitWork event = unit::FindUnitData(unit, BATTLEDATA_LVUP_DELETE);
+        unit::UnitWork event = FindUnitDataForDisableDisp(unit, BATTLEDATA_LVUP_DELETE);
         if (event.getInt() != 0) {
             as::ContextHandle context = unit::RunUnitEvent(unit->m_ScriptRes, unit->m_UnitData->m_ScriptName, unit->m_Id,
                                                            "lvup_delete",
@@ -1144,13 +1213,14 @@ __attribute__((always_inline)) static inline bool IsSelectablePlayer(u64 i, unit
 // FAKE: always_inline (docs/FAKES.md): main inlines it into both findTargetPlayer and
 // findTargetPlayerEx.
 __attribute__((always_inline)) static inline unit::BTLUNIT* FindTargetPlayer(bool canAct) {
-    // power is declared first so its slot sits above ids, as in main. Still off: main branches
-    // tbz w1,#0 to the plain loop with the canAct loop falling through (see run10-3 notes).
     s32 power;
     s32 ids[UNIT_MAX];
     u64 i = 0;
     s32 num = 0;
-    if (canAct) {
+    // FAKE: __builtin_expect_with_probability(canAct, 1, 0.55) (docs/FAKES.md):
+    // without a slight bias, Clang places the non-canAct loop first (`tbnz w1, #0`),
+    // whereas higher probabilities hoist `g_BattleWork` above the branch.
+    if (__builtin_expect_with_probability(canAct, 1, 0.55)) {
         for (; i < UNIT_MAX; i++) {
             unit::BTLUNIT* unit = g_BattleWork->m_Units[i];
             if (unit == nullptr) {
@@ -4545,24 +4615,35 @@ void AudienceWork::initSound() {
         m_Sound = sound;
     }
     sound->m_WorkState = 0;
-    for (s32 i = 0; i < 5; i++) {
-        sound->m_Work[i] = 0;
-    }
+    sound->m_Work[0] = 0;
     sound->m_ReactionVoice.clear();
     sound->m_BurstVoice.clear();
     sound->m_FeverVoice.clear();
     sound->m_BingoVoice.clear();
     sound->m_SubVoice.clear();
     sound->m_Enter.clear();
-    sound->m_NoizeVoice.clear();
-    for (s32 i = 0; i < AUDIENCE_VOICE_GROUP_NUM; i++) {
-        sound->m_CrisisGroups[i].clear();
-    }
     sound->m_Crisis = false;
     sound->m_CrisisType = 0;
+    sound->m_NoizeVoice.clear();
     sound->m_NoizeName = "";
+    for (s32 i = 0; i < 7; i++) {
+        sound->m_CrisisGroups[i].clear();
+    }
     sound->m_Noize = false;
     sound->m_FeverFullVolume = false;
+    sound->m_Work[3] = 0;
+    sound->m_Work[4] = 0;
+    sound->m_CrisisGroups[7].clear();
+    sound->m_CrisisGroups[8].clear();
+    // FAKE: three FAKE_VALUE(sound) (docs/FAKES.md): keeps m_Work[1..2] from coalescing with
+    // m_Work[3..4] and fills the A57 cycle before m_CrisisGroups[9].clear() so stp [x19, #8]
+    // schedules before str [x19, #0x170].
+    FAKE_VALUE(sound);
+    FAKE_VALUE(sound);
+    FAKE_VALUE(sound);
+    sound->m_CrisisGroups[9].clear();
+    sound->m_Work[1] = 0;
+    sound->m_Work[2] = 0;
     sound->m_NoizeTime = 0.0f;
     sound->m_NoizeCount = 0.0f;
     sound->m_NoizeFrom = 0.0f;
@@ -4607,6 +4688,14 @@ void AudienceWork::decideThrowItem() {
     m_PresentHitCount = 0;
 }
 
+// Whether member `no` of `work` is in the audience and not the second seat of a large member.
+// setupMember reads the flags through it: main's load is a fresh address (this + no * 0x340),
+// not the member pointer kept from the start, which a `member->m_Flags` test reuses.
+static inline bool IsSetupMemberSeated(const AudienceWork* work, s32 no) {
+    return (work->m_Members[no].m_Flags & (BATTLE_AUDIENCE_FLAG_ENABLE | BATTLE_AUDIENCE_FLAG_NO_EMPTY_L_SIZED)) ==
+           BATTLE_AUDIENCE_FLAG_ENABLE;
+}
+
 // 0x71006e6a18
 void AudienceWork::setupMember(s32 no, s32 kind, s32 status) {
     AudienceMember* member = &m_Members[no];
@@ -4625,7 +4714,7 @@ void AudienceWork::setupMember(s32 no, s32 kind, s32 status) {
     member->m_AddColor = {0, 0, 0, 255};
     // The seat: the rows step back by 30, the seats of a row by a tenth, odd seats by 5.
     f32 y = stage->m_AudienceAreaHeight;
-    f32 z = (no % 2) * 5.0f + (no % AUDIENCE_COLUMNS) * 0.1f + (no / AUDIENCE_COLUMNS) * 30.0f + 110.0f;
+    f32 z = 110.0f + (no / AUDIENCE_COLUMNS) * 30.0f + (no % AUDIENCE_COLUMNS) * 0.1f + (no % 2) * 5.0f;
     member->m_Position.set_y(y);
     member->m_Position.set_z(z);
     member->m_HomePosition.set_y(y);
@@ -4637,11 +4726,13 @@ void AudienceWork::setupMember(s32 no, s32 kind, s32 status) {
     if (status == AUDIENCE_STATUS_ENTER || status == AUDIENCE_STATUS_ENTER_SIDE) {
         member->m_Position.set_y(-2000.0f);
     }
-    member->m_Front = math::Vec3(0.0f, 0.0f, -1.0f);
+    // This order keeps main's stores: the two rotations merge into one clear, the other zeroed
+    // vectors stay apart (the front's store sits between them).
     member->m_Move = math::Vec3(0.0f, 0.0f, 0.0f);
-    member->m_SubMove = math::Vec3(0.0f, 0.0f, 0.0f);
     member->m_Rotate = math::Vec3(0.0f, 0.0f, 0.0f);
     member->m_RotateOffset = math::Vec3(0.0f, 0.0f, 0.0f);
+    member->m_SubMove = math::Vec3(0.0f, 0.0f, 0.0f);
+    member->m_Front = math::Vec3(0.0f, 0.0f, -1.0f);
     member->m_Skew = math::Vec3(0.0f, 0.0f, 0.0f);
     member->m_Dir = 270.0f;
     member->m_Scale = math::Vec3(1.0f, 1.0f, 1.0f);
@@ -4662,26 +4753,30 @@ void AudienceWork::setupMember(s32 no, s32 kind, s32 status) {
         member->m_ModelRes = res::g_ResManager->load<res::ResModel>(path);
         res::g_ResManager->popCategory();
         member->m_Scene = *reinterpret_cast<gfx::SceneObj* const*>(
-            reinterpret_cast<const u8*>(g_Wld->m_GfxObj) + 0x20 + member->m_SceneIndex * 0x20);
+            reinterpret_cast<const u8*>(g_Wld->m_GfxObj) + 0x20 +
+            static_cast<u64>(static_cast<u32>(member->m_SceneIndex)) * 0x20);
     }
     member->m_SoundHandle = snd::GetActorHandle(nullptr, -1);
     if (snd::Actor* actor = member->m_SoundHandle.Get<snd::Actor>()) {
         actor->SetPos(member->m_Position.get_x() * ui::g_DispScale, member->m_Position.get_y() * ui::g_DispScale,
                       member->m_Position.get_z() * ui::g_DispScale);
     }
-    if ((member->m_Flags & (BATTLE_AUDIENCE_FLAG_ENABLE | BATTLE_AUDIENCE_FLAG_NO_EMPTY_L_SIZED)) ==
-        BATTLE_AUDIENCE_FLAG_ENABLE) {
+    if (IsSetupMemberSeated(this, no)) {
         const char* anim = member->m_Anims[AUDIENCE_POSE_WAIT_BACK];
-        base::Model* model = member->m_Model.get();
-        if (anim != nullptr && model != nullptr) {
-            model->changeAnime(anim, 0, 0);
-            member->m_Anime = AUDIENCE_POSE_WAIT_BACK;
+        if (anim != nullptr) {
+            if (base::Model* model = member->m_Model.get()) {
+                // Taken before the call: main keeps its address across it.
+                s32& anime = member->m_Anime;
+                model->changeAnime(anim, 0, 0);
+                anime = AUDIENCE_POSE_WAIT_BACK;
+            }
         }
         member->m_AnimeWork[3] = 0.0f;
         member->m_Timer = 0.0f;
-        member->m_AnimeWork[0] = 0.0f;
-        member->m_AnimeWork[1] = 0.0f;
-        member->m_AnimeWork[2] = 0.0f;
+        // A loop, not three stores: three stores merge with the one above into a 16-byte clear.
+        for (s32 i = 0; i < 3; i++) {
+            member->m_AnimeWork[i] = 0.0f;
+        }
     }
 }
 
@@ -5069,7 +5164,8 @@ void AudienceWork::settingAudience() {
     pouch::PouchData* pouch = pouch::g_PouchData;
     s32 seats[AUDIENCE_MAX] = {};
     // FAKE: main reads the set data again after the seat array is cleared (kept in its own register for the
-    // group/kind-count/flag reads below) where clang reuses the first read; a volatile read forces the re-read
+    // group and flag reads below; the kind counts go through the first read) where clang reuses the first
+    // read; a volatile read forces the re-read
     // (an asm clobber would also do, but any inline asm stops AArch64CompressJumpTables: main's byte table).
     BattleSetData* set = *reinterpret_cast<BattleSetData* volatile*>(&battleInfo->m_SetData);
     s32 firstAttack = battleInfo->m_FirstAttack;
@@ -5121,16 +5217,13 @@ void AudienceWork::settingAudience() {
     switch (setData->m_AudienceMode) {
     case data::AUDIENCE_SETTING_STAGE2_BOSS:
         for (s32 i = 0; i < AUDIENCE_ENTRY_KIND_NUM; i++) {
-            kindRates[i] = 0;
+            kindRates[i] = (i == AUDIENCE_KIND_DAISAN || i == AUDIENCE_KIND_PUNI) ? 1 : 0;
         }
-        kindRates[AUDIENCE_KIND_DAISAN] = 1;
-        kindRates[AUDIENCE_KIND_PUNI] = 1;
         break;
     case data::AUDIENCE_SETTING_BOSS:
         for (s32 i = 0; i < AUDIENCE_ENTRY_KIND_NUM; i++) {
-            kindRates[i] = 0;
+            kindRates[i] = (i == AUDIENCE_KIND_DAISAN) ? 1 : 0;
         }
-        kindRates[AUDIENCE_KIND_DAISAN] = 1;
         break;
     case data::AUDIENCE_SETTING_VARIETY_FULL:
         for (s32 i = 0; i < AUDIENCE_ENTRY_KIND_NUM; i++) {
@@ -5157,7 +5250,7 @@ void AudienceWork::settingAudience() {
     default: {
         if (std::strcmp(set->m_Group->m_Id, "jon_100_02_off_1") == 0) {
             for (s32 i = 0; i < AUDIENCE_ENTRY_KIND_NUM; i++) {
-                kindRates[i] = set->m_AudienceKindNum[i];
+                kindRates[i] = setData->m_AudienceKindNum[i];
             }
         } else {
             s32 sum = static_cast<s32>(FindBattleParamValue("AUDIENCE_KIND_NUM_SELECT_RATE1"));
@@ -5213,8 +5306,8 @@ void AudienceWork::settingAudience() {
             #pragma clang loop unroll(disable)
             for (s32 i = 0; i < AUDIENCE_ENTRY_KIND_NUM; i++) {
                 s32 k = order[i];
-                if (selected < kindNum && set->m_AudienceKindNum[k] != 0) {
-                    s32 count = set->m_AudienceKindNum[k];
+                if (selected < kindNum && setData->m_AudienceKindNum[k] != 0) {
+                    s32 count = setData->m_AudienceKindNum[k];
                     kindRates[k] = count;
                     if (g_AudienceKindParams[k].m_Large) {
                         kindRates[k] = count * 2;
@@ -5234,6 +5327,7 @@ void AudienceWork::settingAudience() {
     for (s32 i = 0; i < AUDIENCE_ENTRY_KIND_NUM; i++) {
         totalRate += kindRates[i];
     }
+    bool canGuest = !(set->m_Flags & 0x1000);
     s32 targetCount = static_cast<s32>(m_TargetNum + m_TargetExtraNum);
     if (targetCount < 0) {
         targetCount = 0;
@@ -5241,15 +5335,14 @@ void AudienceWork::settingAudience() {
     if (targetCount > m_Max) {
         targetCount = m_Max;
     }
-    bool canGuest = !(set->m_Flags & 0x1000);
 
+    bool canLuigi = allowLuigi && canGuest;
     std::memset(kindCounts, 0, sizeof(kindCounts));
     entry(AUDIENCE_MAX, AUDIENCE_KIND_BLACK_HEIHO_PLAYER2, AUDIENCE_STATUS_OUT_STAGE);
     SetupGuestBenchMember(this, AUDIENCE_MAX + 1, &m_Members[AUDIENCE_MAX + 1], AUDIENCE_KIND_BLACK_HEIHO_PLAYER, -210.0f);
     entry(AUDIENCE_MAX + 2, AUDIENCE_KIND_BLACK_HEIHO_ENEMY2, AUDIENCE_STATUS_OUT_STAGE);
     SetupGuestBenchMember(this, AUDIENCE_MAX + 3, &m_Members[AUDIENCE_MAX + 3], AUDIENCE_KIND_BLACK_HEIHO_ENEMY, -160.0f);
 
-    bool canLuigi = allowLuigi & canGuest;
     if (totalRate == 0) {
         return;
     }
@@ -5290,27 +5383,28 @@ void AudienceWork::settingAudience() {
         while (currentTotal < targetCount) {
             s32 kind = order[idx];
             if (kindRates[kind] >= 1) {
+                // One shared count and total update for both sizes (main adds a 1 or 2 held in a register).
+                s32 add = 1;
                 if (g_AudienceKindParams[kind].m_Large) {
-                    if (currentTotal <= targetCount - 2) {
-                        kindCounts[kind]++;
-                        currentTotal += 2;
-                        fail = 0;
-                    } else {
+                    if (currentTotal > targetCount - 2) {
                         if (fail > 12) {
                             break;
                         }
                         fail++;
+                        goto next;
                     }
-                } else {
-                    kindCounts[kind]++;
-                    currentTotal++;
+                    fail = 0;
+                    add = 2;
                 }
+                currentTotal += add;
+                kindCounts[kind]++;
             }
+        next:
             idx = (idx + 1) % AUDIENCE_ENTRY_KIND_NUM;
         }
     }
 
-    if ((canLuigi & (currentTotal != 0)) && Irand(20) == 0) {
+    if (canLuigi && currentTotal != 0 && Irand(20) == 0) {
         for (s32 i = 0; i < AUDIENCE_ENTRY_KIND_NUM; i++) {
             order[i] = i;
         }
@@ -5380,10 +5474,10 @@ void AudienceWork::settingAudience() {
             s32 minVal = setup->ranges[i][0];
             s32 maxVal = setup->ranges[i][1];
             s32 range = (maxVal - minVal) + 1;
-            set->m_AudienceKindNum[i] = static_cast<s8>(Irand(range) + minVal);
+            setData->m_AudienceKindNum[i] = static_cast<s8>(Irand(range) + minVal);
         }
         for (s32 i = 0; i < AUDIENCE_ENTRY_KIND_NUM; i++) {
-            kindRates[i] = set->m_AudienceKindNum[i];
+            kindRates[i] = setData->m_AudienceKindNum[i];
         }
     }
 
@@ -7363,11 +7457,13 @@ void StartNozzleTurn(u32 nozzle) {
 }
 
 // 0x71006f0800
+// 0x71006f0800
 void StageNozzleTurn(s32 nozzle) {
     StageWork* stage = g_BattleWork->m_StageWork;
     u32 uNozzle = static_cast<u32>(nozzle);
+    s32 dir = stage->m_NozzleDir[uNozzle];
     bool busy = IsBusy(stage->m_NozzleTurnEvent[uNozzle]);
-    if (stage->m_NozzleDir[uNozzle] != 1) {
+    if (dir != 1) {
         RunNozzleEvent(stage, uNozzle, busy, 1, "_nozzle_turn_event");
     } else {
         RunNozzleEvent(stage, uNozzle, busy, 0, "_nozzle_return_event");
@@ -7943,6 +8039,10 @@ bool IsUnitDead(unit::BTLUNIT* unit) {
     unit->getStatus(STATUS_DEAD, &turn, &power);
     return turn != 0;
 }
+
+// FAKE (docs/FAKES.md): CommandWork::makeACMasterActClassTable's tests of the jump and the partner's
+// moves, here so that they are inlined only after the link (see the declaration in seq_command.h).
+bool IsACMasterSelectAction(BattleWork* wp, u32 mask) { return (wp->m_ACMasterSelectAction & mask) != 0; }
 
 }  // namespace btl
 }  // namespace wld

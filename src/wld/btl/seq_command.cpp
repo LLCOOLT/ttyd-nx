@@ -8,6 +8,7 @@
 #include <random>
 #include <string>
 
+#include "fake.h"
 #include "gfx/charge_component.h"
 #include "math/random.h"
 #include "pouch/pouch.h"
@@ -67,7 +68,7 @@ static PartyCommandData s_PartyCommands[PARTY_COMMAND_NUM] = {
     {"UNITKIND_PARTY_CLAUDA", "btl_cmd_pt_clauda", "ICON_ID_BATTLE_CLOUD", "btl_hlp_cmd_operation_party3"},
     {"UNITKIND_PARTY_YOSHI", "btl_cmd_pt_yoshi", "ICON_ID_BATTLE_YOSHI", "btl_hlp_cmd_operation_party4"},
     {"UNITKIND_PARTY_VIVIAN", "btl_cmd_pt_vivian", "ICON_ID_BATTLE_VIVIAN", "btl_hlp_cmd_operation_party5"},
-    {"UNITKIND_PARTY_SANDERS", "btl_cmd_pt_sanders", "ICON_ID_BATTLE_BOMB", "btl_hlp_cmd_operation_party6"},
+    {"UNITKIND_PARTY_BARREL", "btl_cmd_pt_sanders", "ICON_ID_BATTLE_BOMB", "btl_hlp_cmd_operation_party6"},
     {"UNITKIND_PARTY_CHUCHURINA", "btl_cmd_pt_chuchurina", "ICON_ID_BATTLE_CHUCHU", "btl_hlp_cmd_operation_party7"},
 };
 
@@ -926,18 +927,25 @@ void CommandWork::seqAct() {
 
 // 0x71006c8e90
 static const char* GetPartyIcon(const std::string& kind) {
-    for (s32 i = 1; i < PARTY_COMMAND_NUM; i++) {
+    // `<=`, as in main: the last turn reads one entry past the table's end (0x71025b32b0).
+    for (s32 i = 1; i <= PARTY_COMMAND_NUM; i++) {
         const PartyCommandData& party = s_PartyCommands[i];
-        if (party.m_Kind != kind) {
+        // `==`, not `!=`: main calls libc++'s operator== out of line for the last two entries.
+        if (!(party.m_Kind == kind)) {
             continue;
         }
         if (party.m_Kind == "UNITKIND_PARTY_YOSHI") {
-            // The Yoshi's icon by its colour.
-            u32 color = pouch::g_PouchData->party[pouch::PARTY_YOSHI].color - 1;
-            if (color > 5) {
-                return "ICON_ID_BATTLE_YOSHI";
+            // The Yoshi's icon by its colour. A switch: main's table at 0x7100edd340 is the
+            // compiler's lookup table for it (indexed by the i8 colour minus one).
+            switch (pouch::g_PouchData->party[pouch::PARTY_YOSHI].color) {
+            case 1: return "ICON_ID_BATTLE_YOSHI_RED";
+            case 2: return "ICON_ID_BATTLE_YOSHI_BLUE";
+            case 3: return "ICON_ID_BATTLE_YOSHI_ORANGE";
+            case 4: return "ICON_ID_BATTLE_YOSHI_PINK";
+            case 5: return "ICON_ID_BATTLE_YOSHI_BLACK";
+            case 6: return "ICON_ID_BATTLE_YOSHI_WHITE";
+            default: return "ICON_ID_BATTLE_YOSHI";
             }
-            return g_YoshiColorIcons[color];
         }
         return party.m_Icon;
     }
@@ -1443,13 +1451,12 @@ __attribute__((always_inline)) static inline s32 CountWeaponTargets(BTLUNIT* uni
 // 0x71006c79fc
 s32 CommandWork::checkWeaponTargetNum(BTLUNIT* unit, data::WEAPON* weapon) { return CountWeaponTargets(unit, weapon); }
 
-// Fills ring entry `item` for class `kind` (ACTCLASS_*) with the button `layout` and the icon.
-static inline void SetRingItem(CommandRingItem* item, s32 kind, const char* layout, const char* icon) {
+// Starts ring entry `item` for class `kind` (ACTCLASS_*), enabled; the caller copies its button layout
+// and sets its icon after (main reads the jump and hammer levels after the layout copy).
+static inline void SetRingItem(CommandRingItem* item, s32 kind) {
     item->m_Kind = kind;
     item->m_Enable = true;
     item->m_Disable = 0;
-    strcpy(item->m_Layout, layout);
-    item->m_Icon = icon;
 }
 
 // The icons of the jump and the hammer by their level (PouchData::bootsLv, hammerLv).
@@ -1657,23 +1664,35 @@ void CommandWork::makeActClassTable() {
 // 0x71006c7b94
 void CommandWork::makeACMasterActClassTable() {
     BattleWork* wp = g_BattleWork;
-    pouch::PouchData* pouch = pouch::g_PouchData;
     BTLUNIT* unit = wp->m_Units[static_cast<u32>(wp->m_AttackUnitId)];
+    pouch::PouchData* pouch = pouch::g_PouchData;
     CommandCursor* cursor = unit->m_KindId == unit::KIND_ID_MARIO ? &m_MarioActClass : &m_PartyActClass;
     s32 num = 0;
-    if (unit->m_KindId == unit::KIND_ID_MARIO && (wp->m_ACMasterSelectAction & ACMASTER_SELECT_JUMP)) {
-        SetRingItem(&m_Ring[num++], seq::ACTCLASS_JUMP, "Battle_Btn_Main_01", GetJumpIcon(pouch->bootsLv));
+    if (unit->m_KindId == unit::KIND_ID_MARIO && IsACMasterSelectAction(wp, ACMASTER_SELECT_JUMP)) {
+        CommandRingItem* item = &m_Ring[num];
+        SetRingItem(item, seq::ACTCLASS_JUMP);
+        strcpy(item->m_Layout, "Battle_Btn_Main_01");
+        item->m_Icon = GetJumpIcon(pouch->bootsLv);
+        num++;
     }
-    if (unit->m_KindId == unit::KIND_ID_PARTY && (wp->m_ACMasterSelectAction & ACMASTER_SELECT_PARTY_TECH)) {
-        SetRingItem(&m_Ring[num++], seq::ACTCLASS_PARTY_TECH, "Battle_Btn_Main_06", "ICON_ID_BATTLE_WAZA");
+    if (unit->m_KindId == unit::KIND_ID_PARTY && IsACMasterSelectAction(wp, ACMASTER_SELECT_PARTY_TECH)) {
+        CommandRingItem* item = &m_Ring[num];
+        SetRingItem(item, seq::ACTCLASS_PARTY_TECH);
+        strcpy(item->m_Layout, "Battle_Btn_Main_06");
+        item->m_Icon = "ICON_ID_BATTLE_WAZA";
+        num++;
     }
     // From here the tests read g_BattleWork again (main reloads it after the ring stores).
     if (unit->m_KindId == unit::KIND_ID_MARIO && (g_BattleWork->m_ACMasterSelectAction & ACMASTER_SELECT_HAMMER)) {
-        SetRingItem(&m_Ring[num++], seq::ACTCLASS_HAMMER, "Battle_Btn_Main_02", GetHammerIcon(pouch->hammerLv));
+        CommandRingItem* item = &m_Ring[num];
+        SetRingItem(item, seq::ACTCLASS_HAMMER);
+        strcpy(item->m_Layout, "Battle_Btn_Main_02");
+        item->m_Icon = GetHammerIcon(pouch->hammerLv);
+        num++;
     }
     if (unit->m_KindId == unit::KIND_ID_MARIO && (g_BattleWork->m_ACMasterSelectAction & ACMASTER_SELECT_SUPER_ACTION)) {
-        CommandRingItem* item = &m_Ring[num++];
-        SetRingItem(item, seq::ACTCLASS_SUPER_ACTION, "Battle_Btn_Main_04", "ICON_ID_BATTLE_SAC");
+        CommandRingItem* item = &m_Ring[num];
+        SetRingItem(item, seq::ACTCLASS_SUPER_ACTION);
         if (unit->m_Attribute & UNIT_ATTRIBUTE_NO_SUPER_ACTION) {
             item->m_Enable = false;
             item->m_Disable = 3;
@@ -1682,17 +1701,35 @@ void CommandWork::makeACMasterActClassTable() {
             item->m_Enable = false;
             item->m_Disable = 3;
         }
+        strcpy(item->m_Layout, "Battle_Btn_Main_04");
+        item->m_Icon = "ICON_ID_BATTLE_SAC";
+        num++;
     }
     if (g_BattleWork->m_ACMasterSelectAction & ACMASTER_SELECT_GUARD) {
-        SetRingItem(&m_Ring[num++], seq::ACTCLASS_GUARD, "Battle_Btn_Main_07", "ICON_ID_BATTLE_GUARD");
+        CommandRingItem* item = &m_Ring[num];
+        SetRingItem(item, seq::ACTCLASS_GUARD);
+        strcpy(item->m_Layout, "Battle_Btn_Main_07");
+        item->m_Icon = "ICON_ID_BATTLE_GUARD";
+        num++;
     }
     if (g_BattleWork->m_ACMasterSelectAction & ACMASTER_SELECT_SUPER_GUARD) {
-        SetRingItem(&m_Ring[num++], seq::ACTCLASS_SUPER_GUARD, "Battle_Btn_Main_08", "ICON_ID_BATTLE_SUPER_GUARD");
+        CommandRingItem* item = &m_Ring[num];
+        SetRingItem(item, seq::ACTCLASS_SUPER_GUARD);
+        strcpy(item->m_Layout, "Battle_Btn_Main_08");
+        item->m_Icon = "ICON_ID_BATTLE_SUPER_GUARD";
+        num++;
     }
     if (g_BattleWork->getParty() != nullptr) {
-        SetRingItem(&m_Ring[num++], seq::ACTCLASS_CHANGE_PARTY, "Battle_Btn_Main_09", "ICON_ID_BATTLE_PARTY_CHANGE");
+        CommandRingItem* item = &m_Ring[num];
+        SetRingItem(item, seq::ACTCLASS_CHANGE_PARTY);
+        strcpy(item->m_Layout, "Battle_Btn_Main_09");
+        item->m_Icon = "ICON_ID_BATTLE_PARTY_CHANGE";
+        num++;
     }
-    SetRingItem(&m_Ring[num], seq::ACTCLASS_LECTURE_END, "Battle_Btn_Main_10", "ICON_ID_BATTLE_END");
+    CommandRingItem* item = &m_Ring[num];
+    SetRingItem(item, seq::ACTCLASS_LECTURE_END);
+    strcpy(item->m_Layout, "Battle_Btn_Main_10");
+    item->m_Icon = "ICON_ID_BATTLE_END";
     cursor->m_Num = num + 1;
     if (cursor->m_Index >= num + 1) {
         cursor->m_Index = num;
@@ -1727,16 +1764,89 @@ static inline CommandCursor* GetCommandCursor(CommandWork* command, BTLUNIT* uni
     return nullptr;
 }
 
+// FAKE: __builtin_annotation on each plain case's offset keeps SimplifyCFG from folding an empty
+// case into the switch block (which would place `mov w8, #0x1ce0` before `br` and push `cursor`
+// to `x9`), while avoiding INLINEASM so AArch64 keeps `ldrb` jump-table compression.
+static inline CommandCursor* GetCommandCursorForTable(CommandWork* command, BTLUNIT* unit, s32 kind) {
+    u64 offset = 0;
+    switch (kind) {
+    default:
+        return nullptr;
+    case seq::ACTCLASS_JUMP:
+        offset = offsetof(CommandWork, m_Cursors[COMMAND_CURSOR_JUMP]);
+#if MATCHING
+        offset = __builtin_annotation(offset, "fake");
+#endif
+        break;
+    case seq::ACTCLASS_HAMMER:
+        offset = offsetof(CommandWork, m_Cursors[COMMAND_CURSOR_HAMMER]);
+#if MATCHING
+        offset = __builtin_annotation(offset, "fake");
+#endif
+        break;
+    case seq::ACTCLASS_ITEM:
+        offset = offsetof(CommandWork, m_Cursors[COMMAND_CURSOR_ITEM]);
+#if MATCHING
+        offset = __builtin_annotation(offset, "fake");
+#endif
+        break;
+    case seq::ACTCLASS_MULTI_ITEM:
+        offset = offsetof(CommandWork, m_Cursors[COMMAND_CURSOR_MULTI_ITEM]);
+#if MATCHING
+        offset = __builtin_annotation(offset, "fake");
+#endif
+        break;
+    case seq::ACTCLASS_SUPER_ACTION:
+        offset = offsetof(CommandWork, m_Cursors[COMMAND_CURSOR_SUPER_ACTION]);
+#if MATCHING
+        offset = __builtin_annotation(offset, "fake");
+#endif
+        break;
+    case seq::ACTCLASS_OPERATION:
+        if (unit->m_KindId == unit::KIND_ID_MARIO) {
+            return &command->m_MarioOperation;
+        }
+        return &command->m_PartyOperation;
+    case seq::ACTCLASS_PARTY_TECH:
+        offset = offsetof(CommandWork, m_Cursors[COMMAND_CURSOR_PARTY_TECH]);
+#if MATCHING
+        offset = __builtin_annotation(offset, "fake");
+#endif
+        break;
+    case seq::ACTCLASS_CHANGE_PARTY:
+        offset = offsetof(CommandWork, m_Cursors[COMMAND_CURSOR_CHANGE_PARTY]);
+#if MATCHING
+        offset = __builtin_annotation(offset, "fake");
+#endif
+        break;
+    case ACTKIND_SPECIAL:
+        offset = offsetof(CommandWork, m_Cursors[COMMAND_CURSOR_SPECIAL]);
+#if MATCHING
+        offset = __builtin_annotation(offset, "fake");
+#endif
+        break;
+    case ACTKIND_SELECT_ACT_CLASS:
+        if (unit->m_KindId == unit::KIND_ID_MARIO) {
+            return &command->m_MarioActClass;
+        }
+        return &command->m_PartyActClass;
+    }
+    return reinterpret_cast<CommandCursor*>(reinterpret_cast<u8*>(command) + offset);
+}
+
 // 0x71006c8988
 // Main has no null test on the cursor (a kind past the table reads through null).
 void CommandWork::updateSelectWeaponTable(s32 kind) {
     BTLUNIT* unit = GetActUnit();
-    CommandCursor* cursor = GetCommandCursor(this, unit, kind);
+    CommandCursor* cursor = GetCommandCursorForTable(this, unit, kind);
+    s32 count = cursor->m_Num;
+    if (count < 1) {
+        return;
+    }
     // Why an entry is off: its FP or star power is short (2 for the special moves), or it has
     // no event or no target (4 for the jumps, 5 for the hammers, 3 for the rest).
     s32 shortReason = kind == seq::ACTCLASS_SUPER_ACTION ? 2 : 1;
     s32 noTargetReason = kind == seq::ACTCLASS_JUMP ? 4 : kind == seq::ACTCLASS_HAMMER ? 5 : 3;
-    s32 count = cursor->m_Num;
     for (s32 i = 0; i < count; i++) {
         CommandWeapon* entry = &m_Weapons[i];
         entry->m_Enable = false;
@@ -1746,11 +1856,15 @@ void CommandWork::updateSelectWeaponTable(s32 kind) {
         }
         // checkWeaponTargetNum inlined: 0 without an event, -1 when the FP or the star power is short.
         s32 num = CountWeaponTargets(unit, entry->m_Weapon);
-        if (num > 0) {
+        if (num <= 0) {
+            if (__builtin_expect(num == 0, 1)) {
+                entry->m_Disable = noTargetReason;
+            } else {
+                entry->m_Disable = shortReason;
+            }
+        } else {
             entry->m_Enable = true;
             entry->m_Disable = 0;
-        } else {
-            entry->m_Disable = num == 0 ? noTargetReason : shortReason;
         }
     }
 }

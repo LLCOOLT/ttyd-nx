@@ -92,6 +92,11 @@ public:
         m_DrawStage = 0;
         m_LayerCount = 1;
         m_UsesSpecialDarkFrame = false;
+        // FAKE: __builtin_annotation(m_DarkFrames) (docs/FAKES.md): keeps &m_DarkFrames[0]
+        // materialized before m_SpecialDarkColor so GreedyRA assigns m_EventFilter and
+        // ConstantZero to main's registers and PostGenericScheduler keeps add before str.
+        DarkFrame* dark = reinterpret_cast<DarkFrame*>(
+            __builtin_annotation(reinterpret_cast<uintptr_t>(m_DarkFrames), "fake"));
         m_SpecialDarkColor = nn::util::Vector3f::ConstantZero;
         m_SpecialDarkAlpha = 1.0f;
         m_DarkFrameCount = -1;
@@ -100,7 +105,7 @@ public:
 #pragma clang loop unroll_count(4)
         for (s32 i = 0; i < DARK_FRAME_MAX; i++) {
             // The position and the radius are stored as one vector (as AddDarkFrameData).
-            nn::util::VectorStore(reinterpret_cast<nn::util::Float4*>(&m_DarkFrames[i]),
+            nn::util::VectorStore(reinterpret_cast<nn::util::Float4*>(&dark[i]),
                                   math::Vec4(0.0f, 0.0f, 0.0f, -1.0f));
         }
         m_NoDepthTestWhenMask = false;

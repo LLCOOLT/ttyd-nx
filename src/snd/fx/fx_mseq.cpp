@@ -57,16 +57,18 @@ inline void FxMSEQ::FilterPair(int32_t* left, int32_t* right, const UpdateSample
     float b1 = coef->m_Coef.b1;
     float b2 = coef->m_Coef.b2;
     for (int i = 0; i < arg.sampleCountPerAudioFrame; i++) {
-        int side = left[i] - right[i];
-        float mid = static_cast<float>(right[i] + left[i]);
+        int32_t& r = right[i];
+        int32_t& l = left[i];
+        int side = l - r;
+        float mid = static_cast<float>(r + l);
         float out = b0 * mid + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2;
         x2 = x1;
         x1 = mid;
         y2 = y1;
         y1 = out;
         int filtered = static_cast<int>((1.0f - mix) * mid + mix * out);
-        left[i] = (side + filtered) / 2;
-        right[i] = (filtered - side) / 2;
+        l = (side + filtered) / 2;
+        r = (filtered - side) / 2;
     }
     history.x1 = x1;
     history.x2 = x2;
@@ -88,9 +90,10 @@ void FxMSEQ::UpdateSamples(int32_t* samples, const UpdateSamplesArg& arg) {
                     frameCount <= arg.audioFrameCount);
     for (int frame = 0; frame < frameCount; frame++) {
         int32_t* frameSamples = samples + arg.sampleCountPerAudioFrame * arg.channelCount * frame;
-        int32_t* channels[4] = {frameSamples, frameSamples + arg.sampleCountPerAudioFrame,
-                                frameSamples + arg.sampleCountPerAudioFrame * 2,
-                                frameSamples + arg.sampleCountPerAudioFrame * 3};
+        int32_t* channels[4];
+        for (int ch = 0; ch < 4; ch++) {
+            channels[ch] = frameSamples + arg.sampleCountPerAudioFrame * ch;
+        }
         for (int index = 0; index < FILTER_COUNT; index++) {
             snd::coef::BiQuadCoef* coef = m_Filters->m_Coefs[index].get();
             float mix = coef->m_Mix;

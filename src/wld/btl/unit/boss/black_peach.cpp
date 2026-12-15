@@ -555,38 +555,63 @@ s32 QueenHandSmallDrag1Evt(bool isFirstCall) {
     return 0;
 }
 
+struct HandPhaseView {
+    f32 phase;
+    f32 pad;
+    f32 x;
+    f32 y;
+    f32 rest[10];
+};
+
 // 0x71006f6eb0
 s32 QueenHandSmall1000hand1Evt(bool isFirstCall) {
     QueenHandWork* work = s_QueenHand;
+    s32* statePtr;
     if (isFirstCall) {
         work->state = 0;
+        u64 ofs = __builtin_annotation(0x9b0ULL, "fake1");
+        statePtr = reinterpret_cast<s32*>(reinterpret_cast<u8*>(work) + ofs);
+    } else {
+        u64 ofs = __builtin_annotation(0x9b0ULL, "fake2");
+        statePtr = reinterpret_cast<s32*>(reinterpret_cast<u8*>(work) + ofs);
     }
+    s32 nextState = 2;
     switch (work->state) {
     case 0: {
         work->y = 0.0f;
         work->timer = 0.0f;
-        QueenHand* hand = work->hands;
-        for (s32 i = 0; i < work->num; i++, hand++) {
-            hand->phase = 0.0f;
+        s32 st = 0;
+        if (work->num > 0) {
+            QueenHand* hand = work->hands;
+            for (s32 i = 0; i < work->num; i++, hand++) {
+                hand->phase = 0.0f;
+            }
+            st = *statePtr;
         }
-        work->state++;
+        *statePtr = st + 1;
+        nextState = st + 2;
     }
     case 1: {
         // For 200 frames the hands sweep left, swaying, the columns one after another.
         if (work->timer > 200.0f) {
-            work->state++;
+            *statePtr = nextState;
             break;
         }
         work->timer += GetTimeStep();
-        QueenHand* hand = work->hands;
-        for (s32 i = 0; i < work->num; i++, hand++) {
-            if (!(work->timer / 3.0f < i % 10)) {
-                hand->pos.x += GetTimeStep() * -3.0f;
-                hand->pos.y += nn::util::CosEst(hand->phase / 6.0f) * -0.3f;
-                hand->phase += GetTimeStep();
-                if (hand->phase >= 2160.0f) {
-                    hand->phase -= 2160.0f;
+        if (work->num > 0) {
+            f32* timeStepPtr = &pouch::g_PouchData->fieldTimeStep;
+            HandPhaseView* p = reinterpret_cast<HandPhaseView*>(&work->hands->phase);
+            for (s32 i = 0; i < work->num;) {
+                if (!(work->timer / 3.0f < i % 10)) {
+                    p->x += (*timeStepPtr) * -3.0f;
+                    p->y += nn::util::CosEst(p->phase / 6.0f) * -0.3f;
+                    p->phase += *timeStepPtr;
+                    if (p->phase >= 2160.0f) {
+                        p->phase -= 2160.0f;
+                    }
                 }
+                p = reinterpret_cast<HandPhaseView*>(__builtin_annotation(reinterpret_cast<u64>(p + 1), "fake"));
+                i++;
             }
         }
         break;

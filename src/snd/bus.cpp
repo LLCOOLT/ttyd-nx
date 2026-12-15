@@ -28,39 +28,52 @@ void Bus::Initialize() {}
 
 // 0x7100097e30
 void Bus::Change(s32 mode, const data::BusData* data) {
-    if (m_Owner->IsDisabled()) {
-        return;
-    }
-    Mode& state = m_Modes[mode];
-    const data::BusData* current = state.m_Data;
-    state.m_PrevData = current;
-    if (data != nullptr && current == data) {
-        return;
-    }
-    state.m_Data = nullptr;
-    if (current != nullptr) {
-        for (s32 i = 0; i < current->lineCount; i++) {
-            m_Owner->m_Effect->ReleaseFx(current->lines[i].bus, current->lines[i].type);
-        }
-    }
-    if (data == nullptr) {
-        return;
-    }
-    state.m_Data = data;
-    Handle last;
-    fx::FxBase* prev = nullptr;
-    for (s32 i = 0; i < data->lineCount; i++) {
-        const data::BusData::Line& line = data->lines[i];
-        for (s32 j = 0; j < 5; j++) {
-            if (line.effects[j] == nullptr) {
-                continue;
+    if (!m_Owner->IsDisabled()) {
+        Mode& state = m_Modes[mode];
+        const data::BusData* current = state.m_Data;
+        state.m_PrevData = current;
+        if (data != nullptr) {
+            if (current == data) {
+                return;
             }
-            last = m_Owner->m_Effect->CreateFx(line.bus, line.type, data::GetEffectData(line.effects[j]), prev);
-            state.m_Effects[line.bus][j] = last;
-        }
-        // Each line's effects follow the last effect made so far.
-        if (last.DynamicCast<fx::FxMultiBridge>() != nullptr) {
-            prev = last.DynamicCast<fx::FxMultiBridge>();
+            state.m_PrevData = current;
+            state.m_Data = nullptr;
+            if (current != nullptr) {
+                const data::BusData::Line* line = current->lines;
+                for (s32 i = 0; i < state.m_Data->lineCount; line++) {
+                    m_Owner->m_Effect->ReleaseFx(line->bus, line->type);
+                }
+            }
+            state.m_Data = data;
+            Handle last;
+            fx::FxBase* prev = nullptr;
+            const data::BusData::Line* line = data->lines;
+            for (s32 i = 0; i < state.m_Data->lineCount; i++, line++) {
+                u32 bus = line->bus;
+                s32 type = line->type;
+                for (s32 j = 0; j < 5; j++) {
+                    if (line->effects[j] == nullptr) {
+                        continue;
+                    }
+                    auto effectData = data::GetEffectData(line->effects[j]);
+                    Handle fx = m_Owner->m_Effect->CreateFx(bus, type, effectData, prev);
+                    m_Modes[mode].m_Effects[bus][j] = fx;
+                    last = fx;
+                }
+                // Each line's effects follow the last effect made so far.
+                if (last.DynamicCast<fx::FxMultiBridge>() != nullptr) {
+                    prev = last.DynamicCast<fx::FxMultiBridge>();
+                }
+            }
+        } else {
+            state.m_PrevData = current;
+            state.m_Data = nullptr;
+            if (current != nullptr) {
+                const data::BusData::Line* line = current->lines;
+                for (s32 i = 0; i < state.m_Data->lineCount; line++) {
+                    m_Owner->m_Effect->ReleaseFx(line->bus, line->type);
+                }
+            }
         }
     }
 }

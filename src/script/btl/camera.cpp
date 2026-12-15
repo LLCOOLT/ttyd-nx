@@ -180,24 +180,37 @@ static inline s32 GetBodyPartsId(unit::BTLUNIT* unit) {
 }
 
 // Where a part is hit (the GameCube release's BtlUnit_GetHitPos): the part's position plus its
-// hit offsets scaled by the unit's size, mirrored by its side's facing.
+// hit offsets scaled by the unit's size, mirrored by its side's facing. The side's facing is read
+// before the part's (main loads it ahead of the PARTSATTR_Independence test), and the base offsets
+// are added before the hit offsets: main adds them in that order, and with each vector's three
+// reads close together VectorCombine splits both into scalar loads as main has them.
 static inline math::Vec3 GetHitPos(unit::BTLUNIT* unit, unit::UNITPARTS* parts) {
+    s32 face = g_BattleWork->m_Alliances[unit->m_Belong].m_FaceDirection;
     f32 x, y, z;
     if (!(parts->m_Attribute & unit::PARTSATTR_Independence)) {
         unit::BTLUNIT* owner = parts->m_Unit;
         y = owner->m_Position.get_y() + parts->m_OffsetPos.get_y();
-        x = owner->m_Position.get_x() + parts->m_OffsetPos.get_x() * static_cast<f32>(owner->m_FaceDirection);
         z = owner->m_Position.get_z() + parts->m_OffsetPos.get_z();
+        x = owner->m_Position.get_x() + parts->m_OffsetPos.get_x() * static_cast<f32>(owner->m_FaceDirection);
     } else {
         x = parts->m_Position.get_x();
         y = parts->m_Position.get_y();
         z = parts->m_Position.get_z();
     }
-    f32 size = unit->m_StatusMg;
-    f32 dir = static_cast<f32>(g_BattleWork->m_Alliances[unit->m_Belong].m_FaceDirection);
-    return math::Vec3(x + parts->m_HitBaseOffset.get_x() * size * dir + size * parts->m_HitOffset.get_x() * dir,
-                      y + parts->m_HitBaseOffset.get_y() * size + size * parts->m_HitOffset.get_y(),
-                      z + parts->m_HitBaseOffset.get_z() * size + size * parts->m_HitOffset.get_z());
+    x += parts->m_HitBaseOffset.get_x() * unit->m_StatusMg * static_cast<f32>(face);
+    y += parts->m_HitBaseOffset.get_y() * unit->m_StatusMg;
+    z += parts->m_HitBaseOffset.get_z() * unit->m_StatusMg;
+    x += unit->m_StatusMg * parts->m_HitOffset.get_x() * static_cast<f32>(face);
+    y += unit->m_StatusMg * parts->m_HitOffset.get_y();
+    z += unit->m_StatusMg * parts->m_HitOffset.get_z();
+    return math::Vec3(x, y, z);
+}
+
+// The unit's home position (the GameCube release's BtlUnit_GetHomePos). Inlined after
+// GetBodyPartsId, its read of the unit is the newest use of the unit pointer and sits past the
+// parts loop, so SimplifyCFG keeps getUnit's null path (main's `mov x8, xzr` before the loop).
+static inline math::Vec3 GetHomePos(unit::BTLUNIT* unit) {
+    return math::Vec3(unit->m_HomePosition.get_x(), unit->m_HomePosition.get_y(), unit->m_HomePosition.get_z());
 }
 
 // The 3D camera's view, which the battle camera moves.
@@ -207,7 +220,10 @@ static inline gfx::cam::View* GetView() {
 
 // Homes on the unit `target1` and, unless `target2` is -1, the hit position of `target2`'s
 // body. The priority is not checked.
-// 0x7100760300
+// 0x7100760cf0
+// Incomplete (stays U, 832 of 856 bytes): the home position store lacks main's re-inserted z and
+// w lanes, as does the hit position
+// store; the attached part's loads are scheduled in another order.
 static void SetHomingUnit(s32 target1, s32 target2, s32 pri) {
     as::Context* context = as::Context::current();
     BattleCamera* camera = g_BattleWork->m_Camera;
@@ -220,7 +236,7 @@ static void SetHomingUnit(s32 target1, s32 target2, s32 pri) {
     if (body != nullptr) {
         body->getParts(id);
     }
-    camera->m_HomingPos[0] = math::Vec3(unit->m_HomePosition.get_x(), unit->m_HomePosition.get_y(), unit->m_HomePosition.get_z());
+    camera->m_HomingPos[0] = GetHomePos(unit);
     if (target2 != -1) {
         index = BattleTransID(context, target2);
         camera->m_HomingUnit[1] = index;
@@ -239,19 +255,26 @@ static void SetHomingUnit(s32 target1, s32 target2, s32 pri) {
 static void SetHomingUnitParts(s32 target1_1, s32 target1_2, s32 target2_1, s32 target2_2, s32 pri) {
     as::Context* context = as::Context::current();
     BattleCamera* camera = g_BattleWork->m_Camera;
-    if (camera->m_PriLimit <= pri) {
-        s32 index = BattleTransID(context, target1_1);
-        camera->m_HomingUnit[0] = index;
-        camera->m_HomingParts[0] = target1_2;
-        unit::BTLUNIT* unit = g_BattleWork->m_Units[index];
-        camera->m_HomingPos[0] = math::Vec3(unit->m_HomePosition.get_x(), unit->m_HomePosition.get_y(), unit->m_HomePosition.get_z());
-        if (target2_1 != -1) {
-            index = BattleTransID(context, target2_1);
-            camera->m_HomingUnit[1] = index;
-            camera->m_HomingParts[1] = target2_2;
-            unit = g_BattleWork->getUnit(index);
-            camera->m_HomingPos[1] = GetHitPos(unit, unit != nullptr ? unit->getParts(target2_2) : nullptr);
-        }
+    if (camera->m_PriLimit > pri) {
+        as::Context::current()->done();
+        return;
+    }
+    u32 index = BattleTransID(context, target1_1);
+    camera->m_HomingUnit[0] = index;
+    camera->m_HomingParts[0] = target1_2;
+    unit::BTLUNIT* unit = g_BattleWork->m_Units[index];
+    // Main looks the part up and drops it.
+    if (unit != nullptr) {
+        unit->getParts(target1_2);
+    }
+    camera->m_HomingPos[0] = math::Vec3(unit->m_HomePosition.get_x(), unit->m_HomePosition.get_y(), unit->m_HomePosition.get_z());
+    if (target2_1 != -1) {
+        index = BattleTransID(context, target2_1);
+        camera->m_HomingUnit[1] = index;
+        camera->m_HomingParts[1] = target2_2;
+        unit = g_BattleWork->getUnit(index);
+        unit::BTLUNIT* body = g_BattleWork->getUnit(index);
+        camera->m_HomingPos[1] = GetHitPos(unit, body != nullptr ? body->getParts(target2_2) : nullptr);
     }
     as::Context::current()->done();
 }

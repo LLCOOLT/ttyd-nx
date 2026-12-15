@@ -62,6 +62,7 @@ extern __attribute__((visibility("hidden"))) bool g_PuniPlatformCheck;
 extern __attribute__((visibility("hidden"))) bool g_PuniStarDisp1;
 extern __attribute__((visibility("hidden"))) bool g_PuniStarDisp2;
 // The fall tests of the modes (mri.h): defined here, so only this unit reaches them directly.
+u32 g_PuniFrame;        // 0x71025e1f78 (puniModeBubble reads it through the GOT)
 bool g_PuniFallCheckB;  // 0x71025e1f88
 bool g_PuniFallCheckA;  // 0x71025e1fa8
 // Puni turn switches (0x71025e1f4c - 0x71025e1f5c), set each frame by UpdatePuniCallback: defined
@@ -440,8 +441,8 @@ static inline f32 SafeLength(const math::Vec3& v) {
 // 0x710083f7b0
 void puniMoveMain(Puni* puni) {
     auto maybeFlip = [&]() {
-        if (std::uniform_int_distribution<s32>(0, 600)(math::g_RandomEngine) < 1) {
-            puni->m_Dir = puni->m_Dir <= 180.0f ? 270.0f : 90.0f;
+        if (math::Randi(0, 600) < 1) {
+            puni->m_Dir = puni->m_Dir > 180.0f ? 90.0f : 270.0f;
         }
     };
 
@@ -462,28 +463,29 @@ void puniMoveMain(Puni* puni) {
         } else if (puni->m_Mode == 0xf && g_PuniTurnIdle) {
             maybeFlip();
         }
-    } else if (puni->m_Mode == 1 || puni->m_Mode == 2) {
-        if (g_PuniTurnMario) {
-            if (wld::fld::player::Player* mario = wld::fld::g_Manager->m_PlayerManager->find("mario")) {
-                if (puni->m_Dir == mario->m_Dir) {
-                    dirWait = 0.0f;
-                    return;
-                }
-                if (dirWait == 0.0f) {
-                    dirWait = std::uniform_real_distribution<f32>(0.0f, 30.0f)(math::g_RandomEngine) * 10.0f;
-                    return;
-                }
-                dirWait += sys::time::g_TimeManager->m_Timers[sys::time::TIMER_FIELD].m_Rate * -16.666666f;
-                if (dirWait > 0.0f) {
-                    return;
-                }
-                puni->m_Dir = mario->m_Dir;
+    } else if ((puni->m_Mode == 1 || puni->m_Mode == 2) && g_PuniTurnMario) {
+        // The mario test is part of the mode test: as a branch of its own it would make the random
+        // wait's block rare enough (under 2% of entry) that the LTO back end keeps math::Randf out of
+        // line, but main inlines it here (and keeps math::RandRange, the 0x22 copy, out of line).
+        if (wld::fld::player::Player* mario = wld::fld::player::GetMario()) {
+            if (puni->m_Dir == mario->m_Dir) {
                 dirWait = 0.0f;
                 return;
             }
+            if (dirWait == 0.0f) {
+                dirWait = math::Randf(0.0f, 30.0f) * 10.0f;
+                return;
+            }
+            dirWait += sys::time::g_TimeManager->m_Timers[sys::time::TIMER_FIELD].m_Rate * -16.666666f;
+            if (dirWait > 0.0f) {
+                return;
+            }
+            puni->m_Dir = mario->m_Dir;
+            dirWait = 0.0f;
+            return;
         }
     } else if (puni->m_Mode == 0x22 && g_PuniMoveAreaA && g_PuniTurnWin) {
-        if (wld::fld::player::Player* mario = wld::fld::g_Manager->m_PlayerManager->find("mario")) {
+        if (wld::fld::player::Player* mario = wld::fld::player::GetMario()) {
             if (!(puni->m_Model->m_Flags & 2)) {
                 puni->m_Dir = mario->m_Dir;
                 return;
@@ -522,14 +524,17 @@ void puniMoveMain(Puni* puni) {
         wld::fld::g_Manager->m_PuniManager->turn(puni);
         break;
     case 4: {
+        // Main loads the manager before the length (it is kept across the zero vector's guard).
+        wld::fld::sentai::puni::Manager* manager = wld::fld::g_Manager->m_PuniManager;
         f32 len = SafeLength(puni->m_Velocity);
         if (len == 0.0f) {
             break;
         }
         if (len > puni->m_Speed) {
-            puni->m_Velocity *= puni->m_Speed / len;
+            // Assigned through Vec3::operator=, which clears w (main's mov v0.s[3], wzr).
+            puni->m_Velocity = puni->m_Velocity * (puni->m_Speed / len);
         }
-        wld::fld::g_Manager->m_PuniManager->move(puni, 2);
+        manager->move(puni, 2);
         if (puni->m_HitKind[0] == 0 && puni->m_HitKind[1] == 0) {
             puni->m_Flags &= ~0x400000u;
         } else {
@@ -546,11 +551,12 @@ void puniMoveMain(Puni* puni) {
     case 0x1e:
     case 0x1f:
     case 0x20: {
+        wld::fld::sentai::puni::Manager* manager = wld::fld::g_Manager->m_PuniManager;
         f32 len = SafeLength(puni->m_Velocity);
         if (len == 0.0f) {
             break;
         }
-        wld::fld::g_Manager->m_PuniManager->move(puni, 1);
+        manager->move(puni, 1);
         if (puni->m_HitKind[0] == 0 && puni->m_HitKind[1] == 0) {
             puni->m_Flags &= ~0x400000u;
         } else {
@@ -1447,35 +1453,46 @@ void DrawPuniCallback(Puni* /* puni */) {
         if ((puni.m_Flags & (PUNI_FLAG_Event | PUNI_FLAG_Dead | PUNI_FLAG_Active)) != PUNI_FLAG_Active) {
             continue;
         }
-        if (puni.m_Flags2 & PUNI_FLAG2_HPUP) {
+        u32* flags2Ptr = reinterpret_cast<u32*>(__builtin_annotation(reinterpret_cast<u64>(&puni.m_Flags2), "fake"));
+        u32 flags2 = *flags2Ptr;
+        const u8* posAddr = reinterpret_cast<const u8*>(
+            __builtin_annotation(reinterpret_cast<u64>(flags2Ptr) + 0x44, "fake"));
+        if (flags2 & PUNI_FLAG2_HPUP) {
             if (puni.m_HpUpTime++ >= 30) {
                 puni.m_HpUpTime = 0;
-                puni.m_Flags2 &= ~PUNI_FLAG2_HPUP;
+                flags2 &= ~PUNI_FLAG2_HPUP;
+                *flags2Ptr = flags2;
             }
         }
-        auto star = puni.m_Effect;
-        if (!(puni.m_Flags2 & PUNI_FLAG2_PIYOPIYO)) {
+        if (flags2 & PUNI_FLAG2_PIYOPIYO) {
+            eft::Effect* effect;
+            if (!puni.m_Effect.isValid()) {
+                eft::Handle h = eft::g_Manager->entry(
+                    "Eff_chTGE_FLD_Star", math::Vec3(0.0f, -1000.0f, 0.0f), nn::util::Vector3f::ConstantZero, 1.0f, false);
+                eft::Handle* effPtr =
+                    reinterpret_cast<eft::Handle*>(__builtin_annotation(reinterpret_cast<u64>(&puni.m_Effect), "fake"));
+                effPtr->assignInPieces(h);
+                effect = *reinterpret_cast<eft::Effect* volatile*>(&puni.m_Effect.m_Effect);
+                if (effect == nullptr || effect->m_Id != puni.m_Effect.m_Id) {
+                    continue;
+                }
+            } else {
+                effect = puni.m_Effect.m_Effect;
+            }
+            // Every emitter of the effect is moved to the character's position, one higher.
+            if (effect->m_EmitterCount != 0) {
+                math::Vec3 top = math::Vec3(0.0f, 1.0f, 0.0f) + *reinterpret_cast<const math::Vec3*>(posAddr);
+                for (u32 j = 0; j < static_cast<u32>(effect->m_EmitterCount); j++) {
+                    s32 index = j;
+                    if (effect->m_EmitterCount > index && effect->m_Emitters[index] != nullptr) {
+                        effect->m_Emitters[index]->m_Translate->set(top);
+                    }
+                }
+            }
+        } else {
             if (puni.m_Effect.isValid()) {
                 eft::g_Manager->killEffect(puni.m_Effect.m_Effect);
                 puni.m_Effect.m_Effect = nullptr;
-            }
-            continue;
-        }
-        if (!star.isValid()) {
-            math::Vec3 pos(0.0f, -1000.0f, 0.0f);
-            puni.m_Effect = eft::g_Manager->entry("Eff_chTGE_FLD_Star", pos, nn::util::Vector3f::ConstantZero,
-                                                  1.0f, false);
-            if (!puni.m_Effect.isValid()) {
-                continue;
-            }
-        }
-        // Every emitter of the effect is moved to the character's position, one higher.
-        eft::Effect* effect = puni.m_Effect.m_Effect;
-        math::Vec3 top = puni.m_Pos + math::Vec3(0.0f, 1.0f, 0.0f);
-        for (u32 j = 0; j < static_cast<u32>(effect->m_EmitterCount); j++) {
-            s32 index = j;
-            if (effect->m_EmitterCount > index && effect->m_Emitters[index] != nullptr) {
-                effect->m_Emitters[index]->m_Translate->set(top);
             }
         }
     }

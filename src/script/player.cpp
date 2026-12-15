@@ -226,8 +226,9 @@ __attribute__((noinline)) void _StopPlayer(as::Context* context, const char* nam
                  bool no_hit, bool keepui, bool auto_fall, bool ride_off, bool no_reset) {
     s32& step = as::Context::current()->m_NativeWork.refInt();
     f32& timer = as::Context::current()->m_NativeWork2.refFloat();
-    as::ContextHandle& waiting = as::Context::current()->m_NativeWork2.refHandle();
+    as::ContextHandle& waiting = as::Context::current()->m_NativeWorks[0].refHandle();
     Player* mario = GetMario();
+    wld::fld::party::Party* party = wld::fld::party::g_Manager->m_Following;
     // The menu and stick switches the stop holds while it walks the player to a stop, put back once it has been
     // requested or when the script is stopped first (four separate statics in main).
     static bool s_KeepMoveStickX;
@@ -258,7 +259,8 @@ __attribute__((noinline)) void _StopPlayer(as::Context* context, const char* nam
         mario->m_DisableMenuBy[1] = true;
         waiting = as::ContextHandle();
         // $_0: a stopped script puts the switches back (the menu switch twice, as in main).
-        as::Context::current()->m_AbortHandler = [mario, context, name] {
+        as::Context* current = as::Context::current();
+        std::function<void()> onAbort = [mario, context, name] {
             // The last switch is put back after the branches, from where it was kept.
             bool* menu2;
             const bool* keep;
@@ -283,6 +285,7 @@ __attribute__((noinline)) void _StopPlayer(as::Context* context, const char* nam
             }
             *menu2 = *keep;
         };
+        current->m_AbortHandler = onAbort;
 #else
         s_KeepMenuBy1 = mario->m_DisableMenuBy[1];
         s_KeepMoveStickX = mario->m_DisableMoveStickXSys;
@@ -309,20 +312,18 @@ __attribute__((noinline)) void _StopPlayer(as::Context* context, const char* nam
     case 0: {
         // Ends the partner's ride or action; otherwise a player in a place it cannot stand in is
         // taken to the last safe place (step 5, 6) before the stop is requested.
-        const char* styleName = mario->m_Style->m_Name;
-        wld::fld::party::Party* party = wld::fld::party::g_Manager->m_Following;
-        if (std::string_view(styleName) == "MarioBarrelLift") {
-            if (party != nullptr) {
-                party->cancelAction();
-                step = 1;
-            } else {
-                step = 10;
-            }
-        } else if (std::string_view(styleName) == "MarioYoshiRide") {
+        if (mario->isYoshiRide()) {
             if (!ride_off) {
                 step = 10;
             } else if (wld::fld::party::Party* following = wld::fld::party::g_Manager->m_Following) {
                 following->cancelAction();
+                step = 1;
+            } else {
+                step = 10;
+            }
+        } else if (mario->isBarrelLift()) {
+            if (party != nullptr) {
+                party->cancelAction();
                 step = 1;
             } else {
                 step = 10;
@@ -334,10 +335,12 @@ __attribute__((noinline)) void _StopPlayer(as::Context* context, const char* nam
         } else if ((mario->m_StatusFlags & wld::chr::STATUS_GROUND) != 0 || no_reset) {
             step = 10;
         } else {
-            wld::fld::player::State* state = mario->m_StateManager->m_Current;
+            wld::fld::player::State* state;
             bool inPlace = mario->isCountedFall() || mario->m_Pera->m_Type == wld::chr::PERA_SLIT ||
-                           mario->m_Pera->m_Type == wld::chr::PERA_ROLL ||
-                           (state != nullptr && static_cast<u32>(state->m_Id - wld::fld::player::STATE_SLIT_MODE_START) < 4);
+                           ((state = mario->m_StateManager->m_Current) != nullptr
+                                ? (mario->m_Pera->m_Type == wld::chr::PERA_ROLL ||
+                                   static_cast<u32>(state->m_Id - wld::fld::player::STATE_SLIT_MODE_START) < 4)
+                                : mario->m_Pera->m_Type == wld::chr::PERA_ROLL);
             if (!inPlace || !CheckRecoverPos(mario->m_Position)) {
                 step = 10;
             } else {
@@ -364,7 +367,6 @@ __attribute__((noinline)) void _StopPlayer(as::Context* context, const char* nam
     }
     case 1: {
         // The partner's command and cancel scripts end.
-        wld::fld::party::Party* party = wld::fld::party::g_Manager->m_Following;
         bool busy = Player::isRunning(party->m_Command);
         busy = Player::isRunning(party->m_CancelAction) || busy;
         if ((GetMario()->m_Flags->action & (wld::fld::player::ACTION_NO_ACT | wld::fld::player::ACTION_PARTY_NO_CALL)) == 0 &&
@@ -374,10 +376,9 @@ __attribute__((noinline)) void _StopPlayer(as::Context* context, const char* nam
         break;
     }
     case 5: {
-        // Held where it was while it fades out; then put at the safe place. The timer is
-        // read again through the running context, as the float it already holds (main reads the
-        // value without refFloat's type store).
-        f32& timer = as::Context::current()->m_NativeWork2.m_Value.f;
+        // Held where it was while it fades out; then put at the safe place. main calls current() here
+        // and drops the result; the timer is the reference taken at the top.
+        as::Context::current();
         timer = timer - sys::time::g_TimeManager->m_Timers[sys::time::TIMER_FIELD].m_Rate;
         mario->m_Position = s_StartPos;
         if (timer <= 0.0f) {
@@ -390,7 +391,8 @@ __attribute__((noinline)) void _StopPlayer(as::Context* context, const char* nam
         break;
     }
     case 6: {
-        f32& timer = as::Context::current()->m_NativeWork2.m_Value.f;
+        // As step 5.
+        as::Context::current();
         timer = timer - sys::time::g_TimeManager->m_Timers[sys::time::TIMER_FIELD].m_Rate;
         mario->m_Position = s_RecoverPos;
         if (timer <= 0.0f) {
@@ -1444,10 +1446,8 @@ static void Fall(const as::string& fall_anime, const as::string& land_anime, f32
     }
     s32 step = as::Context::current()->m_NativeWork.getInt();
     f32 startY = as::Context::current()->m_NativeWork2.getFloat();
-    if (step == 1) {
-        mario->m_StopWait->keepFlags &= ~wld::fld::player::STOP_KEEP_FALL;
-        as::Context::current()->done();
-    } else if (step == 0) {
+    // Step 0 written first: main tests step 1 before step 0 (the chain's compares come out reversed).
+    if (step == 0) {
         mario->getStateManager()->updateHeight();
         if (move_xz) {
             mario->getStateManager()->updateStickMove();
@@ -1464,6 +1464,9 @@ static void Fall(const as::string& fall_anime, const as::string& land_anime, f32
             step = 0;
         }
         as::Context::running()->wait();
+        } else if (step == 1) {
+        mario->m_StopWait->keepFlags &= ~wld::fld::player::STOP_KEEP_FALL;
+        as::Context::current()->done();
     }
     as::Context::current()->m_NativeWork.setInt(step);
 }
@@ -1635,14 +1638,56 @@ static void DamageAndRecover2D(s32 damage, s32 type, math::Vec3 recover_pos, f32
     as::Context::current()->done();
 }
 
+// FAKE: mirrors std::deque<math::Vec3> begin/end so __map_.empty() precedes __start_ >> 8 + gep,
+// matching main's SelectionDAG source-order schedule and x8/x9 allocation at 0x00bc..0x00d0.
+static inline math::Vec3 AccumulateDequeVec3(const std::deque<math::Vec3>& q) {
+    struct DequeRep {
+        math::Vec3** first;
+        math::Vec3** begin;
+        math::Vec3** end;
+        math::Vec3** end_cap;
+        size_t start;
+        size_t size;
+    };
+    const DequeRep* d = reinterpret_cast<const DequeRep*>(&q);
+    math::Vec3** begin = d->begin;
+    size_t start = d->start;
+    math::Vec3** end_map = d->end;
+    bool empty = (end_map == begin);
+    math::Vec3** mp = begin + (start >> 8);
+    const size_t* size_ptr;
+    const math::Vec3* cur;
+    const math::Vec3* end;
+    if (!empty) {
+        cur = *mp + (start & 255);
+        size_t end_idx = d->size + start;
+        size_ptr = &d->size;
+        FAKE_VALUE(size_ptr);
+        end = *(begin + (end_idx >> 8)) + (end_idx & 255);
+    } else {
+        size_ptr = reinterpret_cast<const size_t*>(
+            __builtin_annotation(reinterpret_cast<uintptr_t>(&d->size), "fake"));
+        cur = nullptr;
+        end = nullptr;
+    }
+    math::Vec3 sum = math::Vec3::Zero();
+    for (; cur != end;) {
+        sum = sum + *cur;
+        ++cur;
+        if (cur - *mp == 256) {
+            ++mp;
+            cur = *mp;
+        }
+    }
+    return sum / static_cast<f32>(*size_ptr);
+}
+
 // 0x7100645750
 // The mean of Mario's positions of the last frames.
 static math::Vec3 GetAveragePos() {
     as::Context::current()->done();
     Player* mario = wld::fld::player::g_Manager->find("mario");
-    const std::deque<math::Vec3>& history = mario->m_PosHistory;
-    math::Vec3 sum = std::accumulate(history.begin(), history.end(), math::Vec3::Zero());
-    return sum / static_cast<f32>(history.size());
+    return AccumulateDequeVec3(mario->m_PosHistory);
 }
 
 // Whether `info` is a hit of Mario's feet (group 7) on a mesh.
@@ -1879,8 +1924,17 @@ static f32 GetFallPower() {
 // 0x7100646ec0
 static void SetMovePower(f32 x, f32 z, bool forPaperModeGame) {
     Player* mario = GetMario();
-    mario->m_MovePowerForPaperModeGame = forPaperModeGame;
-    mario->m_MovePower = math::Vec3(x, 0.0f, z);
+    if (forPaperModeGame) {
+        mario->m_MovePowerForPaperModeGame = true;
+    } else {
+        mario->m_MovePowerForPaperModeGame = false;
+    }
+    math::Vec3 power(x, 0.0f, z);
+    FAKE_VALUE_FP(power._v);
+    power.set_y(0.0f);
+    FAKE_VALUE_FP(power._v);
+    power.set_z(z);
+    mario->m_MovePower._v = power._v;
     as::Context::current()->done();
 }
 static f32 GetKoopa2DScale(s32 level) {

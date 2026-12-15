@@ -63,30 +63,32 @@ void GridLightProbe::pop() {
 }
 
 // 0x71003b9628
-// Draft: the file handling of the level is written from the strings; the order of
-// the pushes into m_LevelFiles and m_LevelNames is not checked.
+// The search loop ends on a flag, not a return: with the pushes inside the loop, LICM hoists their
+// vector and string addresses into its preheader (main's madd/add block before the loop).
 bool GridLightProbe::push(const char* name) {
-    for (const std::string& loaded : m_LevelNames[m_Depth]) {
+    auto& files = m_LevelFiles[m_Depth];
+    std::vector<std::string>& names = m_LevelNames[m_Depth];
+    for (const std::string& loaded : names) {
         if (loaded == name) {
             return false;
         }
     }
     char path[0x100];
-    for (const std::string& dir : m_SearchPaths) {
-        snprintf(path, sizeof(path), "%s/%s.probe.header", dir.c_str(), name);
+    bool loaded = false;
+    for (auto dir = m_SearchPaths.begin(), end = m_SearchPaths.end(); dir != end && !loaded; ++dir) {
+        snprintf(path, sizeof(path), "%s/%s.probe.header", dir->c_str(), name);
         if (!fs::g_Manager->exists(path)) {
             continue;
         }
-        m_LevelFiles[m_Depth].push_back(fs::g_Manager->open<fs::File>(path, &fs::g_Memory));
-        m_LevelNames[m_Depth].push_back(name);
-        snprintf(path, sizeof(path), "%s/%s.probe.bntx", dir.c_str(), name);
-        if (!fs::g_Manager->exists(path)) {
-            return true;
+        files.push_back(fs::g_Manager->open<fs::File>(path, &fs::g_Memory));
+        names.push_back(name);
+        snprintf(path, sizeof(path), "%s/%s.probe.bntx", dir->c_str(), name);
+        if (fs::g_Manager->exists(path)) {
+            files.push_back(fs::g_Manager->open<fs::BntxFile>(path, &fs::g_Memory));
         }
-        m_LevelFiles[m_Depth].push_back(fs::g_Manager->open<fs::BntxFile>(path, &fs::g_Memory));
-        return true;
+        loaded = true;
     }
-    return false;
+    return loaded;
 }
 
 // The ".probe.header" file read by load: 0x60 header bytes, then one 0x50-byte entry per probe

@@ -161,28 +161,39 @@ static void BSE_FreezeDelete(BTLUNIT* unit) {
             effect::Entry(1.0f, g_BattleWork->m_EffectManager, "IceBreak", "Eff_CMN_BTL_Condition_Ice_Break",
                           math::Vec3(0.0f, -1000.0f, 0.0f), math::Vec3(0.0f, 0.0f, 0.0f));
         UNITPARTS* body = unit->findBodyParts();
-        f32 px, py, pz;
-        if (!(body->m_Attribute & unit::PARTSATTR_Independence)) {
-            BTLUNIT* owner = body->m_Unit;
-            px = owner->m_Position.get_x() + body->m_OffsetPos.get_x() * owner->m_FaceDirection;
-            py = owner->m_Position.get_y() + body->m_OffsetPos.get_y();
-            pz = owner->m_Position.get_z() + body->m_OffsetPos.get_z();
-        } else {
+        f32 pz, py, px;
+        if (body->m_Attribute & unit::PARTSATTR_Independence) {
             px = body->m_Position.get_x();
             py = body->m_Position.get_y();
             pz = body->m_Position.get_z();
+        } else {
+            BTLUNIT* owner = body->m_Unit;
+            f32 ux = owner->m_Position.get_x();
+            f32 uy = owner->m_Position.get_y();
+            f32 uz = owner->m_Position.get_z();
+            f32 ox = body->m_OffsetPos.get_x();
+            f32 oy = body->m_OffsetPos.get_y();
+            f32 oz = body->m_OffsetPos.get_z();
+            px = ux + ox * owner->m_FaceDirection;
+            py = uy + oy;
+            pz = uz + oz;
         }
         f32 scaleX = unit->m_Width / 20.0f;
         f32 scaleY = unit->m_Height / 36.0f;
         f32 scale = scaleX <= scaleY ? scaleX : scaleY;
+        effect::Effect* brkEff = brk.get();
         f32 x = px + unit->m_FreezeEffectOffset.get_x();
         f32 y = py + unit->m_FreezeEffectOffset.get_y();
         f32 z = pz + (unit->m_FreezeEffectOffset.get_z() - 5.0f);
-        scale = unit->m_StatusMg * scale;
-        brk.get()->m_Position = math::Vec3(x * ui::g_DispScale, y * ui::g_DispScale, z * ui::g_DispScale);
-        brk.get()->m_Scale = math::Vec3(scale * unit->m_FreezeEffectScale.get_x(),
-                                        scale * unit->m_FreezeEffectScale.get_y(),
-                                        scale * unit->m_FreezeEffectScale.get_z());
+        scale = unit->m_StatusMg *
+                __builtin_bit_cast(f32, __builtin_annotation(__builtin_bit_cast(u32, scale), "fake"));
+        brkEff->m_Position = math::Vec3(
+            x * ui::g_DispScale, y * ui::g_DispScale,
+            z * __builtin_bit_cast(f32, __builtin_annotation(__builtin_bit_cast(u32, ui::g_DispScale), "fake")));
+        f32 sx = scale * unit->m_FreezeEffectScale.get_x();
+        f32 sy = scale * unit->m_FreezeEffectScale.get_y();
+        effect::Effect* brkEff2 = brk.get();
+        brkEff2->m_Scale = math::Vec3(sx, sy, scale * unit->m_FreezeEffectScale.get_z());
         snd::se::PlayPos("", "SE_EFF_Ice_Break", x * ui::g_DispScale, y * ui::g_DispScale, z * ui::g_DispScale,
                          snd::Fade(0.0f), 0.0f, 1.0f);
         if (unit->m_Status.m_KindId == unit::KIND_ID_MARIO || unit->m_Status.m_KindId == unit::KIND_ID_PARTY) {
@@ -190,8 +201,10 @@ static void BSE_FreezeDelete(BTLUNIT* unit) {
                              z * ui::g_DispScale, snd::Fade(0.0f), 0.0f, 1.0f);
         }
     }
-    DeleteEffect(unit->m_FreezeEffect, false);
-    unit->m_FreezeBreak = false;
+    if (unit->m_FreezeEffect.get() != nullptr) {
+        DeleteEffect(unit->m_FreezeEffect, false);
+        unit->m_FreezeBreak = false;
+    }
     unit->m_FreezeStarted = false;
 }
 
@@ -401,7 +414,7 @@ bool BSE_TurnFirstProcessEffectMain(BTLUNIT* unit) {
     case 2: {
         f32 time = pouch::g_PouchData->fieldTimeStep + unit->m_BurnDamageFlameTime;
         unit->m_BurnDamageFlameTime = time;
-        unit->m_BurnDamageFlameScale = nn::util::SinEst(time * 3.0f * (3.14159265f / 180.0f)) + 1.0f;
+        unit->m_BurnDamageFlameScale = nn::util::SinEst(nn::util::DegreeToRadian(time * 3.0f)) + 1.0f;
         if (time >= 60.0f) {
             unit->m_BurnDamageFlameState = 3;
         }
@@ -413,7 +426,7 @@ bool BSE_TurnFirstProcessEffectMain(BTLUNIT* unit) {
         }
         unit->m_BurnDamageFlameEffect.reset();
         unit->m_BurnDamageFlameState = 0;
-        f32 damage = data::GetParamData("STATUS_FIRE_DAMAGE", 0)->m_Value;
+        s32 damage = data::GetParamData("STATUS_FIRE_DAMAGE", 0)->m_Value;
         if (unit->m_Attribute & unit::UNITATTR_Hide) {
             return false;
         }
@@ -424,12 +437,12 @@ bool BSE_TurnFirstProcessEffectMain(BTLUNIT* unit) {
         unit->m_DamageWeaponId = "";
         unit->m_DamageUnitId = -5;
         unit->m_PrevStatus = unit->m_Status;
-        BattleDamageDirect(-5, unit, nullptr, static_cast<s32>(damage), 0, 0, 0x119, 0, 0, 0, true, -5, 0);
-        if (unit->m_Status.m_KindId == unit::KIND_ID_PARTY) {
+        BattleDamageDirect(-5, unit, nullptr, damage, 0, 0, 0x119, 0, 0, 0, true, -5, 0);
+        if (unit->m_Status.m_KindId == unit::KIND_ID_MARIO) {
+            g_BattleWork->m_MarioFireDamageCount++;
             unit->m_BurnDamageVib = snd::se::PlayPos("", "VIB_EFF_Fire_Damage", 0.0f, -1000.0f, 0.0f,
                                                      snd::Fade(0.0f), 0.0f, 1.0f);
-        } else if (unit->m_Status.m_KindId == unit::KIND_ID_MARIO) {
-            g_BattleWork->m_MarioFireDamageCount++;
+        } else if (unit->m_Status.m_KindId == unit::KIND_ID_PARTY) {
             unit->m_BurnDamageVib = snd::se::PlayPos("", "VIB_EFF_Fire_Damage", 0.0f, -1000.0f, 0.0f,
                                                      snd::Fade(0.0f), 0.0f, 1.0f);
         }
@@ -453,21 +466,22 @@ bool BSE_TurnFirstProcessEffectMain(BTLUNIT* unit) {
         y = placement->m_Position.get_y() / ui::g_DispScale;
         z = placement->m_Position.get_z() / ui::g_DispScale;
     } else {
+        // TODO: main calls this out of line (a cold call site, under 2% of entry); ours inlines it.
         parts->getPosition(&x, &y, &z);
     }
     const math::Vec3& offset = unit->m_UnitData->m_FireEffectOffset;
-    x = x + unit->m_StatusMg * offset.get_x();
-    y = y + (unit->m_StatusMg * offset.get_y() + unit->getBodyParts()->m_EffectOffsetY);
-    z = unit->m_StatusMg * offset.get_z() + z;
+    f32 px = x + unit->m_StatusMg * offset.get_x();
+    f32 py = y + (unit->m_StatusMg * offset.get_y() + unit->getBodyParts()->m_EffectOffsetY);
+    f32 pz = unit->m_StatusMg * offset.get_z() + z;
     unit->m_BurnDamageFlameEffect.get()->m_Position =
-        math::Vec3(x * ui::g_DispScale, y * ui::g_DispScale, z * ui::g_DispScale);
+        math::Vec3(px * ui::g_DispScale, py * ui::g_DispScale, pz * ui::g_DispScale);
     f32 scale = unit->m_BurnDamageFlameScale;
     unit->m_BurnDamageFlameEffect.get()->m_Scale = math::Vec3(scale, scale, scale);
     if (unit->m_BurnDamageSound.isValid()) {
-        snd::se::SetPos(unit->m_BurnDamageSound, x * ui::g_DispScale, y * ui::g_DispScale, z * ui::g_DispScale);
+        snd::se::SetPos(unit->m_BurnDamageSound, px * ui::g_DispScale, py * ui::g_DispScale, pz * ui::g_DispScale);
     }
     if (unit->m_BurnDamageVib.isValid()) {
-        snd::se::SetPos(unit->m_BurnDamageVib, x * ui::g_DispScale, y * ui::g_DispScale, z * ui::g_DispScale);
+        snd::se::SetPos(unit->m_BurnDamageVib, px * ui::g_DispScale, py * ui::g_DispScale, pz * ui::g_DispScale);
     }
     return true;
 }

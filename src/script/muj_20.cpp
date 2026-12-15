@@ -72,8 +72,11 @@ static inline s32 GetElapsed(const wld::fld::nannpc::NanNpc* npc) {
     return nn::os::ConvertToTimeSpan(tick).m_NanoSeconds / 1000000;
 }
 
-// The point the leaving NPCs run away from, as the offset added to a position.
-static const math::Vec3 s_LeaveOffset(0.0f, 0.0f, 10.0f);
+// The point the leaving NPCs run away from, as the offset added to a position (built where it is
+// used: main's static initialiser stores no global vector for it).
+static inline math::Vec3 LeaveOffset() {
+    return math::Vec3(0.0f, 0.0f, 10.0f);
+}
 
 // The ms the leap's hop takes to rise and fall again.
 const f32 HOP_PERIOD = 500.0f;
@@ -257,7 +260,7 @@ void muj_20::updateNpc(wld::fld::nannpc::NanNpc* npc) {
     }
     case MODE_LEAVE: {
         // A short step away from the middle.
-        math::Vec3 away = npc->pos + s_LeaveOffset;
+        math::Vec3 away = npc->pos + LeaveOffset();
         away.set_y(0.0f);
         away.Normalize();
         npc->startTime = pouch::g_PouchData->fieldTime;
@@ -277,7 +280,7 @@ void muj_20::updateNpc(wld::fld::nannpc::NanNpc* npc) {
             npc->startTime = pouch::g_PouchData->fieldTime;
             npc->mode = MODE_LEAVE_RUN;
             npc->subMode = 6000;
-            math::Vec3 away = npc->moveEnd + s_LeaveOffset;
+            math::Vec3 away = npc->moveEnd + LeaveOffset();
             away.set_y(0.0f);
             away.Normalize();
             npc->moveStart = npc->moveEnd;

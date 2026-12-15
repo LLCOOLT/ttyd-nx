@@ -74,6 +74,12 @@ inline void ShiftHistory(BtlPad* pad) {
 
 }  // namespace
 
+// FAKE: defined here, out of the battle menus' unit, so that it is only inlined at the link (see
+// docs/FAKES.md).
+u32 BtlPadGetTrigger(s32 pad) {
+    return g_BtlPads[pad].m_Trigger[0];
+}
+
 // 0x7100450200
 void BtlPad::update(s32 chan) {
     m_Data[1] = m_Data[0];
@@ -467,21 +473,21 @@ __attribute__((noinline)) void SplineGetValue(math::Vec3* out, f32 t, s32 n, mat
         }
     }
     s32 i = lo > 0 ? lo - 1 : lo;
-    f32 dt = t - times[i];
     f32 h = times[i + 1] - times[i];
+    f32 dt = t - times[i];
     // One coordinate at a time.
-    out->set_x(points[i].get_x() +
-               dt * ((points[i + 1].get_x() - points[i].get_x()) / h -
-                     h * (table[i + 1].get_x() + 2.0f * table[i].get_x()) +
-                     dt * (3.0f * table[i].get_x() + dt * (table[i + 1].get_x() - table[i].get_x()) / h)));
-    out->set_y(points[i].get_y() +
-               dt * ((points[i + 1].get_y() - points[i].get_y()) / h -
-                     h * (table[i + 1].get_y() + 2.0f * table[i].get_y()) +
-                     dt * (3.0f * table[i].get_y() + dt * (table[i + 1].get_y() - table[i].get_y()) / h)));
-    out->set_z(points[i].get_z() +
-               dt * ((points[i + 1].get_z() - points[i].get_z()) / h -
-                     h * (table[i + 1].get_z() + 2.0f * table[i].get_z()) +
-                     dt * (3.0f * table[i].get_z() + dt * (table[i + 1].get_z() - table[i].get_z()) / h)));
+    f32 cx = dt * (table[i + 1].get_x() - table[i].get_x()) / h;
+    f32 ax = dt * (3.0f * table[i].get_x() + cx);
+    f32 bx = (points[i + 1].get_x() - points[i].get_x()) / h - h * (table[i + 1].get_x() + 2.0f * table[i].get_x());
+    out->set_x(points[i].get_x() + dt * (ax + bx));
+    f32 cy = dt * (table[i + 1].get_y() - table[i].get_y()) / h;
+    f32 ay = dt * (3.0f * table[i].get_y() + cy);
+    f32 by = (points[i + 1].get_y() - points[i].get_y()) / h - h * (table[i + 1].get_y() + 2.0f * table[i].get_y());
+    out->set_y(points[i].get_y() + dt * (ay + by));
+    f32 cz = dt * (table[i + 1].get_z() - table[i].get_z()) / h;
+    f32 az = dt * (3.0f * table[i].get_z() + cz);
+    f32 bz = (points[i + 1].get_z() - points[i].get_z()) / h - h * (table[i + 1].get_z() + 2.0f * table[i].get_z());
+    out->set_z(points[i].get_z() + dt * (az + bz));
 }
 
 // 0x7100452080
@@ -638,393 +644,10 @@ void GetFirstAttackUnit(unit::BTLUNIT** __attribute__((noescape)) attacker,
 namespace wld {
 namespace btl {
 
-// 0x7100454a0c
-void AudienceWork::checkMemberOutOfScreen(s32 no) {
-    AudienceMember* member = &m_Members[no];
-    if (member->m_Event.get() == nullptr) {
-        return;
-    }
-    if (!member->m_OutOfScreenCtrl) {
-        member->m_OutOfScreen = false;
-        return;
-    }
-    math::Vec3 screen(0.0f, 0.0f, 0.0f);
-    math::Vec3 world = member->m_DispPosition * ui::g_DispScale;
-    math::Vec3 pos(0.0f, 0.0f, 0.0f);
-    if (g_Wld->m_GfxObj->m_Scenes[1].m_Camera3d->calcScreenPos(&screen, world)) {
-        pos.set_x(screen.get_x() * 1920.0f * 0.5f);
-        pos.set_y(screen.get_y() * 1080.0f * 0.5f);
-    }
-    // A margin keeps a member at the edge from blinking in and out.
-    bool outside = (pos.get_x() < -1010.0f) | (pos.get_x() > 1010.0f) | (pos.get_y() < -690.0f);
-    bool inside = (pos.get_x() >= -980.0f) & (pos.get_x() <= 980.0f) & (pos.get_y() >= -640.0f);
-    bool step;
-    if (member->m_OutOfScreen) {
-        if (outside) {
-            return;
-        }
-        if (inside) {
-            member->m_OutOfScreen = false;
-            step = (m_FrameCount & 1) != (no & 1);
-        } else {
-            step = true;
-        }
-    } else if (outside) {
-        member->m_OutOfScreen = true;
-        step = true;
-    } else {
-        step = (m_FrameCount & 1) != (no & 1);
-    }
-    // A member out of the screen, and every other one on alternate frames, holds its event.
-    as::Context* event = member->m_Event.get();
-    if (event->m_State != as::Context::STATE_RUNNING) {
-        return;
-    }
-    if (step) {
-        event->m_Flags |= as::Context::FLAG_STEP;
-    } else {
-        event->m_Flags &= ~as::Context::FLAG_STEP;
-    }
-}
-
-// 0x7100454c80
-void AudienceWork::mainMemberStatus(s32 no) {
-    AudienceMember* member = &m_Members[no];
-    if (static_cast<u32>(member->m_Status) >= AUDIENCE_STATUS_NUM) {
-        return;
-    }
-    // The side of the camera the member faces decides the pose's direction.
-    gfx::cam::View* view = g_Wld->m_GfxObj->m_Scenes[1].m_Camera3d->m_View;
-    math::Vec3 dir = math::Vec3(view->m_At) - math::Vec3(view->m_Eye);
-    f32 facing = dir.get_x() * member->m_Front.get_x() + dir.get_y() * member->m_Front.get_y() +
-                 dir.get_z() * member->m_Front.get_z();
-    switch (member->m_Status) {
-    case 0:
-        // Waiting: the member's wait event starts on its frame.
-        if (member->m_Seq == 0) {
-            if (((m_FrameCount ^ no) & 7) != 0) {
-                break;
-            }
-            runMemberEvent(no, facing < 0.0f, "audience_wait", "btl_audience_kinopio_wait");
-            member->m_OutOfScreen = false;
-            member->m_Seq++;
-        } else if (member->m_Seq != 1) {
-            break;
-        }
-        checkMemberOutOfScreen(no);
-        break;
-    case 1:
-        if (member->m_Seq == 0) {
-            if (((m_FrameCount ^ no) & 7) != 0) {
-                break;
-            }
-            runMemberEvent(no, facing < 0.0f, "audience_wait", "btl_audience_kinopio_wait_hurimuki");
-            member->m_Seq++;
-        }
-        break;
-    case 2:
-        if (member->m_Seq == 0) {
-            if (((m_FrameCount ^ no) & 7) != 0) {
-                break;
-            }
-            runMemberEvent(no, facing < 0.0f, "audience_wait", "btl_audience_kinopio_kubi_katamuke");
-            member->m_Seq++;
-        }
-        break;
-    case 3:
-        if (member->m_Seq == 0) {
-            if (((m_FrameCount ^ no) & 7) != 0) {
-                break;
-            }
-            runMemberEvent(no, facing < 0.0f, "audience_wait", "btl_audience_kinopio_wait_jump");
-            member->m_Seq++;
-        }
-        break;
-    case 4:
-        if (member->m_Seq == 0) {
-            if (((m_FrameCount ^ no) & 7) != 0) {
-                break;
-            }
-            runMemberEvent(no, facing < 0.0f, "audience_joy", "btl_audience_kinopio_joy_raise_arm");
-            member->m_Seq++;
-        }
-        break;
-    case 5:
-        if (member->m_Seq == 0) {
-            if (((m_FrameCount ^ no) & 7) != 0) {
-                break;
-            }
-            runMemberEvent(no, facing < 0.0f, "audience_joy", "btl_audience_kinopio_joy_jump");
-            member->m_Seq++;
-        }
-        break;
-    case 6:
-        if (member->m_Seq == 0) {
-            if (((m_FrameCount ^ no) & 7) != 0) {
-                break;
-            }
-            runMemberEvent(no, facing < 0.0f, "audience_joy", "btl_audience_kinopio_joy_jump2");
-            member->m_Seq++;
-        }
-        break;
-    case 7:
-        if (member->m_Seq == 0) {
-            if (((m_FrameCount ^ no) & 7) != 0) {
-                break;
-            }
-            runMemberEvent(no, facing < 0.0f, "audience_small_jump", "btl_audience_kinopio_small_jump");
-            member->m_Seq++;
-        }
-        break;
-    case 8:
-        if (member->m_Seq == 0) {
-            runMemberEvent(no, facing < 0.0f, "audience_wait", "btl_audience_kinopio_item_on");
-            member->m_Seq++;
-        }
-        break;
-    case 9:
-        if (member->m_Seq == 0) {
-            runMemberEvent(no, facing < 0.0f, "audience_wait", "btl_audience_kinopio_item_throw");
-            member->m_Seq++;
-        }
-        break;
-    case 10:
-        if (member->m_Seq == 0) {
-            runMemberEvent(no, facing < 0.0f, "audience_damage", "btl_audience_kinopio_booing");
-            member->m_Seq++;
-        }
-        break;
-    case 11:
-        if (member->m_Seq == 0) {
-            runMemberEvent(no, facing < 0.0f, "audience_damage", "btl_audience_kinopio_damage");
-            member->m_Seq++;
-        }
-        break;
-    case 12:
-        if (member->m_Seq == 0) {
-            if (((m_FrameCount ^ no) & 7) != 0) {
-                break;
-            }
-            runMemberEvent(no, facing < 0.0f, "audience_in_out", "btl_audience_kinopio_enter");
-            member->m_Seq++;
-        }
-        break;
-    case 13:
-        if (member->m_Seq == 0) {
-            if (((m_FrameCount ^ no) & 7) != 0) {
-                break;
-            }
-            runMemberEvent(no, facing < 0.0f, "audience_in_out", "btl_audience_kinopio_enter_side");
-            member->m_Seq++;
-        }
-        break;
-    case 14:
-        if (member->m_Seq == 0) {
-            if (((m_FrameCount ^ no) & 7) != 0) {
-                break;
-            }
-            runMemberEvent(no, facing < 0.0f, "audience_in_out", "btl_audience_kinopio_escape");
-            member->m_Seq++;
-        }
-        break;
-    case 15:
-        if (member->m_Seq == 0) {
-            if (((m_FrameCount ^ no) & 7) != 0) {
-                break;
-            }
-            runMemberEvent(no, facing < 0.0f, "audience_in_out", "btl_audience_kinopio_escape_side");
-            member->m_Seq++;
-        }
-        break;
-    case 17:
-        if (member->m_Seq == 0) {
-            runMemberEvent(no, facing < 0.0f, "audience_damage", "btl_audience_kinopio_sleep");
-            member->m_Seq++;
-        }
-        break;
-    case 18:
-        if (member->m_Seq == 0) {
-            runMemberEvent(no, facing < 0.0f, "audience_trans", "btl_audience_kinopio_trans");
-            member->m_Seq++;
-        }
-        break;
-    case 19:
-        if (member->m_Seq == 0) {
-            runMemberEvent(no, facing < 0.0f, "audience_wait", "btl_audience_kinopio_intrude");
-            member->m_Seq++;
-        }
-        break;
-    case 20:
-        if (member->m_Seq == 0) {
-            runMemberEvent(no, facing < 0.0f, "audience_sing", "btl_audience_kinopio_sing");
-            member->m_Seq++;
-        }
-        break;
-    case 21:
-        if (member->m_Seq == 0) {
-            runMemberEvent(no, facing < 0.0f, "audience_shell", "btl_audience_kinopio_shell");
-            member->m_Seq++;
-        }
-        break;
-    case 22:
-        if (member->m_Seq == 0) {
-            runMemberEvent(no, facing < 0.0f, "audience_wait", "btl_audience_kinopio_ignite");
-            member->m_Seq++;
-        }
-        break;
-    case 23:
-        if (member->m_Seq == 0) {
-            runMemberEvent(no, facing < 0.0f, "audience_wait", "btl_audience_kinopio_fire");
-            member->m_Seq++;
-        }
-        break;
-    case 24:
-        if (member->m_Seq == 0) {
-            runMemberEvent(no, facing < 0.0f, "audience_eat", "btl_audience_kinopio_eat");
-            member->m_Seq++;
-        }
-        break;
-    case 25:
-        if (member->m_Seq == 0) {
-            runMemberEvent(no, facing < 0.0f, "audience_wait", "btl_audience_kinopio_out_stage");
-            member->m_Seq++;
-        }
-        break;
-    case 26:
-        if (member->m_Seq == 0) {
-            runMemberEvent(no, facing < 0.0f, "audience_wait", "btl_audience_kinopio_nozzle_return");
-            member->m_Seq++;
-        }
-        break;
-    case 27:
-        if (member->m_Seq == 0) {
-            if (((m_FrameCount ^ no) & 7) != 0) {
-                break;
-            }
-            runMemberEvent(no, facing < 0.0f, "audience_event", "btl_audience_kinopio_event");
-            member->m_Seq++;
-        }
-        break;
-    default:
-        break;
-    }
-
-    if (member->m_Status == 22) {
-        s32 attacked = m_AttackedNum++;
-        math::Vec3 pos = member->m_Position * ui::g_DispScale;
-        m_AttackedPosition = attacked == 0 ? pos : (m_AttackedPosition + pos) / 2.0f;
-    }
-
-    for (f32 rem = pouch::g_PouchData->fieldTimeStep; rem > 0.0f;) {
-        f32 dt = std::fmin(rem, 1.0f);
-        rem -= dt;
-        member->m_Position = math::Vec3(member->m_Position.get_x() + member->m_Move.get_x() * dt,
-                                        member->m_Position.get_y() + member->m_Move.get_y() * dt,
-                                        member->m_Position.get_z() + member->m_Move.get_z() * dt);
-        member->m_Move = math::Vec3(member->m_Move.get_x() + member->m_SubMove.get_x() * dt,
-                                    member->m_Move.get_y() + member->m_SubMove.get_y() * dt,
-                                    member->m_Move.get_z() + member->m_SubMove.get_z() * dt);
-        if (member->m_Move.get_x() > 0.0f) {
-            member->m_Dir = 90.0f;
-        } else if (member->m_Move.get_x() < 0.0f) {
-            member->m_Dir = 270.0f;
-        }
-    }
-
-    if (member->m_Kind == 13) {
-        member->m_OffsetPosition.set_y(0.0f);
-        member->m_SubOffsetPosition.set_y(0.0f);
-        member->m_Gravity = 0.0f;
-    } else {
-        for (f32 rem = pouch::g_PouchData->fieldTimeStep; rem > 0.0f;) {
-            f32 dt = std::fmin(rem, 1.0f);
-            rem -= dt;
-            member->m_OffsetPosition.set_y(member->m_OffsetPosition.get_y() +
-                                           member->m_SubOffsetPosition.get_y() * dt);
-            member->m_SubOffsetPosition.set_y(member->m_SubOffsetPosition.get_y() +
-                                              member->m_Gravity * dt);
-        }
-    }
-    if (member->m_OffsetPosition.get_y() < 0.0f) {
-        member->m_OffsetPosition.set_y(0.0f);
-        member->m_SubOffsetPosition.set_y(0.0f);
-        member->m_Gravity = 0.0f;
-    }
-
-    f32 dispY;
-    if (member->m_Kind == 4) {
-        f32 phase = member->m_Unk1B4 + pouch::g_PouchData->fieldTimeStep * 0.05f;
-        if (phase >= 6.283184f) {
-            phase -= 6.283184f;
-        }
-        member->m_Unk1B4 = phase;
-        f32 s, c;
-        nn::util::SinCosEst(&s, &c, phase);
-        f32 extraY = s * 5.0f;
-        member->m_Unk1B8 = extraY;
-        dispY = (member->m_Position + member->m_OffsetPosition).get_y() + extraY;
-    } else {
-        dispY = (member->m_Position + member->m_OffsetPosition).get_y();
-    }
-    // The bob is added to the height alone (no 0 added for the other kinds).
-    math::Vec3 disp = member->m_Position + member->m_OffsetPosition;
-    member->m_DispPosition = math::Vec3(disp.get_x(), dispY, disp.get_z());
-
-    if (!member->m_OutOfScreenCtrl || !member->m_OutOfScreen) {
-        if (snd::Actor* actor = member->m_SoundHandle.Get<snd::Actor>()) {
-            f32 scale = ui::g_DispScale;
-            actor->SetPos(member->m_DispPosition.get_x() * scale,
-                          member->m_DispPosition.get_y() * scale,
-                          member->m_DispPosition.get_z() * scale);
-        }
-        if (base::Model* model = member->m_Model.get()) {
-            if (snd::SoundSignal* signal = model->m_SoundSignal.Get<snd::SoundSignal>()) {
-                if (signal->m_LastFrame == 1) {
-                    if (member->m_SoundSignal) {
-                        static const char* const s_AudienceLandSuffixLow[] = {
-                            "_AudienceGymnasium",
-                            "_AudienceSmallTheater",
-                            "_AudienceLargeTheater",
-                            "_AudienceOperaHouse",
-                        };
-                        static const char* const s_AudienceLandSuffixHigh[] = {
-                            "_Gymnasium",
-                            "_SmallTheater",
-                            "_LargeTheater",
-                            "_OperaHouse",
-                        };
-                        const char* const* suffixes = member->m_DispPosition.get_y() < -25.0f
-                                                          ? s_AudienceLandSuffixLow
-                                                          : s_AudienceLandSuffixHigh;
-                        const char* suffix = suffixes[pouch::g_PouchData->batStageSet];
-                        char name[0x100];
-                        std::strcpy(name, signal->m_LastName);
-                        std::strcat(name, suffix);
-                        if (snd::g_Manager->FindData(name) == -1) {
-                            std::strcpy(name, signal->m_LastName);
-                            std::strcat(name, "_Plain");
-                        }
-                        snd::se::Play("", name, member->m_SoundHandle, snd::Fade(0.0f), 0, 1.0f);
-                    }
-                    signal->m_LastFrame = 0;
-                    signal->m_LastLabel[0] = '\0';
-                    signal->m_LastName[0] = '\0';
-                }
-            }
-        }
-    }
-}
-
-}  // namespace btl
-}  // namespace wld
-
-namespace wld {
-namespace btl {
-
 namespace sac {
 
 // The models of the crystal stars (0x7100ece690).
-extern __attribute__((visibility("hidden"))) const char* g_StarModelNames[];
+extern __attribute__((visibility("hidden"))) const char* const g_StarModelNames[];
 
 // 0x7100452290
 item::ItemHandle CreateStarModel(f32 x, f32 y, f32 z, f32 scale, s32 star, bool noEffect) {

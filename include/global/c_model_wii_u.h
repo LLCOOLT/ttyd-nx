@@ -1,6 +1,6 @@
 #pragma once
 
-// The code after CModelWiiU's destructor (0x7100211e4c-0x710021203c).
+// CModelWiiU (0x7100211b6c-0x7100211e4c) and the code after its destructor (to 0x710021203c).
 
 #include "types.h"
 

@@ -833,11 +833,79 @@ T Evaluate(f32 time, f32 time_s, const EasingParam& p) {
     return result;
 }
 
+static inline f32 EvaluateListF32(f32 time, f32 time_s, const CScriptArray& list) {
+    if (time_s <= 0.0f) {
+        return CurveValue<f32>::Zero();
+    }
+    f32 length = 0.0f;
+    f32 rate;
+    if (time < 0.0f) {
+        rate = 0.0f;
+    } else {
+        rate = time;
+        if (time > time_s) {
+            rate = time_s;
+        }
+    }
+    u32 count = list.GetSize();
+    u32 n = list.GetSize();
+    for (u32 i = 0; i < n; i++) {
+        length += static_cast<const EasingParam*>(list.At(i))->GetLength();
+    }
+    f32 begin = 0.0f;
+    f32 timeRate = 0.0f;
+    n = list.GetSize();
+    for (u32 i = 0; i < n; i++) {
+        timeRate += static_cast<const EasingParam*>(list.At(i))->GetTimeRate();
+    }
+    register f32 rTimeRate asm("s12") = timeRate;
+    asm volatile("" :: "w"(rTimeRate));
+    f32 t = rate / time_s;
+    f32 value = CurveValue<f32>::Zero();
+    f32 sum = 0.0f;
+    f32 curveLength = 0.0f;
+    f32 span = 0.0f;
+    u32 i;
+    for (i = 0; i < count; i++) {
+        const EasingParam* p = static_cast<const EasingParam*>(list.At(i));
+        sum += p->GetTimeRate();
+        curveLength = p->GetLength();
+        f32 end = sum / timeRate;
+        span = end - begin;
+        if (end >= t) {
+            break;
+        }
+        f32 delta;
+        if (p->GetCount() < 2) {
+            delta = CurveValue<f32>::UnitX() - CurveValue<f32>::Zero();
+        } else {
+            delta = p->GetValue<f32>(1) - p->GetValue<f32>(0);
+        }
+        value += delta;
+        begin = end;
+    }
+    register f32 rValue asm("s11") = value;
+    asm volatile("" :: "w"(rValue));
+    return (value + Evaluate<f32>(t - begin, span, *static_cast<const EasingParam*>(list.At(i))) * curveLength) /
+           length;
+}
+
+static inline void DispatchF32(f32 time, f32 time_s, const CScriptArray& list, f32* out) {
+    *out = EvaluateListF32(time, time_s, list);
+}
+static inline void DispatchF32(f32, f32, const CScriptArray&, Vec2*) {}
+static inline void DispatchF32(f32, f32, const CScriptArray&, Vec3*) {}
+
 // A list of curves: each one runs for its share of the total time rate; the result adds the deltas
 // of the curves already passed to the current one's value, scaled by its length, over the total
 // length.
 template <typename T>
 T Evaluate(f32 time, f32 time_s, const CScriptArray& list) {
+    if (sizeof(T) == sizeof(f32)) {
+        T res;
+        DispatchF32(time, time_s, list, &res);
+        return res;
+    }
     if (time_s <= 0.0f) {
         return CurveValue<T>::Zero();
     }

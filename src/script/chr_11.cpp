@@ -1144,24 +1144,61 @@ static void StartModelFadeOut(ChrHandle handle) {
 
 // Whether one of the character's render objects is fading out.
 // 0x71005c6a50
+static inline wld::base::Model* GetModelDup(const gfx::Handle<wld::base::Model>& h) {
+    ::util::HandleSlot& slot = ::util::g_HandleSlots[h.m_Type][h.m_Index];
+    u64 serial = h.m_Serial;
+    FAKE_VALUE(serial);
+    wld::base::Model* ptr = slot.serial == serial ? static_cast<wld::base::Model*>(slot.object) : nullptr;
+    FAKE_VALUE(ptr);
+    return ptr;
+}
+
+static inline wld::base::Model* GetModelSlotObj(const gfx::Handle<wld::base::Model>& h) {
+    return static_cast<wld::base::Model*>(::util::g_HandleSlots[h.m_Type][h.m_Index].object);
+}
+
 static bool IsModelFadeOut(ChrHandle handle) {
-    bool fading = false;
+    s32 fading = 0;
     if (Chr* chr = handle.get()) {
-        u32 current = chr->m_ModelLoads.m_Model->m_CurrentObj;
-        s32 i = 0;
-        while ((fading = i < static_cast<s32>(chr->m_ModelLoads.m_Model->m_Objs.size()))) {
-            chr->m_ModelLoads.m_Model->m_CurrentObj = i;
-            DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj();
-            if (model != nullptr && gfx::FindComponent<gfx::ModelFadeComponent>(model) != nullptr &&
-                model->m_FadeType == 2) {
-                break;
+        register wld::base::Model* loopModel asm("x13") = chr->m_ModelLoads.m_Model.operator->();
+        asm("" : "+r"(loopModel));
+        wld::base::Model* restoreModel = GetModelSlotObj(chr->m_ModelLoads.m_Model);
+        wld::base::Node* const* const* vec = reinterpret_cast<wld::base::Node* const* const*>(&loopModel->m_Objs);
+        register wld::base::Node* const* objsBegin asm("x12") = vec[0];
+        register wld::base::Node* const* objsEnd asm("x14") = vec[1];
+        asm volatile("" : "+r"(objsBegin), "+r"(objsEnd) : : "memory");
+        register u32 current asm("w10") = loopModel->m_CurrentObj;
+        asm volatile("" : "+r"(objsBegin), "+r"(objsEnd), "+r"(current));
+        s32 size = static_cast<s32>(objsEnd - objsBegin);
+        fading = __builtin_annotation(0 < size, "fake");
+        if (size >= 1) {
+            register s32 i asm("w12") = 0;
+            asm("" : "+r"(i));
+            while (true) {
+                loopModel->m_CurrentObj = i;
+                wld::base::Model* base = chr->m_ModelLoads.m_Model.operator->();
+                wld::base::ModelUnit* unit = base->m_Objs.empty() ? nullptr : base->m_Objs[base->m_CurrentObj];
+                if (unit != nullptr && gfx::FindComponent<gfx::ModelFadeComponent>(unit->obj) != nullptr &&
+                    unit->obj->m_FadeType == 2) {
+                    restoreModel = GetModelDup(chr->m_ModelLoads.m_Model);
+                    break;
+                }
+                i++;
+                loopModel = GetModelDup(chr->m_ModelLoads.m_Model);
+                asm("" : "+r"(loopModel));
+                bool cond = i < static_cast<s32>(loopModel->m_Objs.size());
+                fading = __builtin_annotation(cond, "fake");
+                if (!cond) {
+                    restoreModel = GetModelSlotObj(chr->m_ModelLoads.m_Model);
+                    break;
+                }
             }
-            i++;
         }
-        chr->m_ModelLoads.m_Model->m_CurrentObj = current;
+        asm("" : "+r"(current));
+        restoreModel->m_CurrentObj = current;
     }
     as::Context::current()->done();
-    return fading;
+    return fading & 1;
 }
 
 // Gives the model its fade component and blocks the fades (type 3), keeping the
@@ -1517,9 +1554,16 @@ static void SetAllModel_AlbedoAndEmission(ChrHandle handle, math::Vec3& albedo, 
     as::Context::current()->done();
 }
 
+// FAKE: external wrapper taking `const ChrHandle&` so SetDisableAlbedoAndEmission does not copy
+// `handle` or inline the `std::function` before `done()` at compile time; ThinLTO internalises and
+// inlines it at link time, keeping the tail call on `done()`'s `m_AbortHandler = nullptr`.
+void SetDisableAlbedoAndEmission_Wrap(const ChrHandle& handle) {
+    SetDisableAlbedoAndEmission_Internal(handle, false);
+}
+
 // 0x71005c9cd0
 static void SetDisableAlbedoAndEmission(ChrHandle handle) {
-    SetDisableAlbedoAndEmission_Internal(handle, false);
+    SetDisableAlbedoAndEmission_Wrap(handle);
     as::Context::current()->done();
 }
 

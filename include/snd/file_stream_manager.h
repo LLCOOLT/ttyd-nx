@@ -59,7 +59,8 @@ public:
     // Starts loading the counted files and releases the others (0x710003f84c).
     void Update();
     // Opens a stream on the file of the item `name` (0x710003fa84).
-    Stream* OpenStream(const char* name);
+    // The flag is unused (Voice::UpdateVoice passes true).
+    Stream* OpenStream(const char* name, bool cache);
     // Counts the file `name` once more, adding it if new (0x710003fc4c).
     File* AddFile(const char* name);
     // Whether the stream's file has loaded (0x710004008c).

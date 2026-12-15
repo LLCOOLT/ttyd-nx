@@ -39,6 +39,8 @@ enum AcquireScanBufferResult {
 template <class TTarget>
 class TFence {
 public:
+    // Clears the storage (0x7100206bdc; one body with nn::gfx::detail::GlslcDll's constructor).
+    TFence();
     // Waits up to `timeout` for the fence (0x7100206c38).
     SyncResult Sync(TimeSpan timeout) const;
     void Initialize(TDevice<TTarget>* device, const FenceInfo& info);  // 0x7100206bf8
@@ -51,6 +53,7 @@ private:
 template <class TTarget>
 class TSemaphore {
 public:
+    TSemaphore();  // 0x7100206c74 (clears the storage)
     void Initialize(TDevice<TTarget>* device, const SemaphoreInfo& info);  // 0x7100206c90
 
 private:
@@ -61,6 +64,7 @@ private:
 template <class TTarget>
 class TSwapChain {
 public:
+    TSwapChain();  // 0x7100206764 (clears the storage)
     // The scan buffer to draw into next; `semaphore` and `fence` are signalled once it is free
     // (0x7100206b68).
     AcquireScanBufferResult AcquireNextScanBufferIndex(int* outScanBufferIndex, TSemaphore<TTarget>* semaphore,

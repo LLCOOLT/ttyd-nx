@@ -152,7 +152,8 @@ std::string Script::ReadToken(const char** cursor, bool raw) {
             if (length > 0 && (c == '{' || c == '}')) {
                 break;
             }
-            s_Token[length++] = c;
+            s_Token[length] = c;
+            length++;
             (*cursor)++;
             if (c == '{' || c == '}') {
                 break;
@@ -165,7 +166,8 @@ std::string Script::ReadToken(const char** cursor, bool raw) {
             (*cursor)++;
             length += 2;
         } else {
-            s_Token[length++] = c;
+            s_Token[length] = c;
+            length++;
             (*cursor)++;
         }
     }

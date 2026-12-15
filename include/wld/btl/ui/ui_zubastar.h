@@ -42,6 +42,8 @@ public:
     void updatePress();
     // The press glow, the gauge and its sound, and the star lines (0x7100831f24).
     void draw() override;
+    // The part of draw() that shows the press glow, the gauge and its sound.
+    void drawGauge();
     // Opens the display when the game starts (0x7100832748).
     void start();
 

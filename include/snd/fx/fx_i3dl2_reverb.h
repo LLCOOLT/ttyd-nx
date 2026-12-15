@@ -28,9 +28,33 @@ struct I3dl2ReverbParam {
 // Moves `gain` from its value towards `min` as `rate` falls from 1 to 0, on a sine curve
 // (inlined in the effects' SetParam).
 // FAKE: always_inline (docs/FAKES.md).
+// FAKE (docs/FAKES.md): nn::util::SinEst written out with no debug info, and the sine curve in a nodebug
+// helper, while the degree-to-radian step keeps its parameter's debug value. With -g the DBG_VALUEs of
+// SinEst's `y` and of `scale` sit between the sine's `x * y` and its use, so the A57 FP load balancing sees
+// no kill there; the `degree` DBG_VALUE after `* 90` is what main's colouring needs.
+__attribute__((always_inline, nodebug)) inline f32 SinEstNoDebug(f32 radian) {
+    namespace d = nn::util::detail;
+    float sign;
+    float x = d::ReduceRadian(&sign, radian);
+    float x2 = x * x;
+    float y = d::SinCoefficients[0];
+    y = d::SinCoefficients[1] - y * x2;
+    y = x2 * y - d::SinCoefficients[2];
+    y = d::SinCoefficients[3] + x2 * y;
+    y = x2 * y - d::SinCoefficients[4];
+    y = x2 * y + 1.0f;
+    return x * y;
+}
+
+__attribute__((always_inline)) inline f32 FxDegToRad(f32 degree) { return degree * 3.1415927f / 180.0f; }
+
+__attribute__((always_inline, nodebug)) inline f32 ScaleCurve(f32 rate) {
+    f32 scale = SinEstNoDebug(FxDegToRad(rate * 90.0f));
+    return SinEstNoDebug(FxDegToRad(scale * 90.0f));
+}
+
 __attribute__((always_inline)) inline f32 ScaleGain(f32 gain, f32 min, f32 max, f32 rate) {
-    f32 scale = nn::util::SinEst(rate * 90.0f * 3.1415927f / 180.0f);
-    scale = nn::util::SinEst(scale * 90.0f * 3.1415927f / 180.0f);
+    f32 scale = ScaleCurve(rate);
     if (max == 0.0f) {
         return min * (1.0f - (1.0f - gain / min) * scale);
     }

@@ -244,30 +244,34 @@ void ActionScripts::request(u32 type, bool force, const as::Variable& arg0, cons
         typeInfo->GetName();
         void* obj = target->m_Arg != nullptr ? target->m_Arg->GetValueObject() : nullptr;
 
-        as::Variable vars[3];
-        vars[0].setVariable(arg0);
-        vars[1].setVariable(arg1);
-        vars[2].setVariable(arg2);
+        as::Variable var0;
+        var0.setVariable(arg0);
+        as::Variable var1;
+        var1.setVariable(arg1);
+        as::Variable var2;
+        var2.setVariable(arg2);
 
         if (m_Last == nullptr || force) {
             m_Last = &m_Funcs[type];
             m_Last->m_Started = true;
             m_LastType = type;
             SetRunFlag(*this, type);
-            m_Args[0].setVariable(vars[0]);
-            m_Args[1].setVariable(vars[1]);
-            m_Args[2].setVariable(vars[2]);
+            m_Args[0].setVariable(var0);
+            m_Args[1].setVariable(var1);
+            m_Args[2].setVariable(var2);
         }
         std::memset(&m_Pending, 0, sizeof(m_Pending));
         *reinterpret_cast<void**>(&m_Pending) = obj;
-    } else if (m_Last == nullptr || force) {
-        m_Last = &m_Funcs[type];
-        m_Last->m_Started = true;
-        m_LastType = type;
-        SetRunFlag(*this, type);
-        m_Args[0].setVariable(arg0);
-        m_Args[1].setVariable(arg1);
-        m_Args[2].setVariable(arg2);
+    } else {
+        if (m_Last == nullptr || force) {
+            m_Last = &m_Funcs[type];
+            m_Last->m_Started = true;
+            m_LastType = type;
+            SetRunFlag(*this, type);
+            m_Args[0].setVariable(arg0);
+            m_Args[1].setVariable(arg1);
+            m_Args[2].setVariable(arg2);
+        }
         std::memset(&m_Pending, 0, sizeof(m_Pending));
     }
 }
@@ -433,10 +437,12 @@ void ForEachModel(Chr* chr, const std::function<void(gfx::models::DefaultObj*)>&
     model->m_CurrentObj = current;
 }
 
-// 0x7100510fb0
-void SetupAfterReflection(Chr* chr, const char* kind, s32 category, s32 flags, s32 priority) {
+// 0x71005111e0
+static gfx::models::DefaultObj* GetShownObj(base::Model* model);
+
+void SetupAfterReflection(Chr* chr, const char* kind, size_t category, s32 priority, s32 flags) {
     base::Model* model = chr->m_ModelLoads.m_Model.get();
-    gfx::models::DefaultObj* first = model->getObj();
+    gfx::models::DefaultObj* first = GetShownObj(model);
     // Nothing to do once the models have the component.
     if (FindComponent<gfx::AfterReflectionComponent>(first) != nullptr) {
         return;
@@ -445,19 +451,24 @@ void SetupAfterReflection(Chr* chr, const char* kind, s32 category, s32 flags, s
     f32 renderHeight = chr->m_RenderHeight;
     gfx::CombineAlbedoComponent* firstCombine = nullptr;
     gfx::AfterReflectionComponent* firstReflect = nullptr;
-    for (s32 i = 0; i < static_cast<s32>(model->m_Objs.size()); i++) {
-        gfx::models::DefaultObj* obj = model->m_Objs[i]->obj;
-        if (obj == nullptr) {
+    for (s64 i = 0; i < RawCount(model->m_Objs); i++) {
+        auto at = [model](size_t n) -> base::ModelUnit* { return n < model->m_Objs.size() ? model->m_Objs[n] : nullptr; };
+        base::ModelUnit* unit = at(i);
+        if (unit == nullptr) {
             continue;
         }
 
-        gfx::AfterReflectionComponent* reflect =
-            new (::operator new(sizeof(gfx::AfterReflectionComponent))) gfx::AfterReflectionComponent;
-        obj->m_Components.emplace(gfx::AfterReflectionComponent::KIND, reflect);
+        // The map is named before each component is made (main reads unit->obj ahead of the
+        // allocation), so the component is created inside the emplace's argument list.
+        gfx::AfterReflectionComponent* reflect;
+        unit->obj->m_Components.emplace(
+            gfx::AfterReflectionComponent::KIND,
+            reflect = new (::operator new(sizeof(gfx::AfterReflectionComponent))) gfx::AfterReflectionComponent);
         gfx::CombineAlbedoComponent* combine = nullptr;
         if (priority >= 1) {
-            combine = new (::operator new(sizeof(gfx::CombineAlbedoComponent))) gfx::CombineAlbedoComponent;
-            obj->m_Components.emplace(0x2f, combine);
+            unit->obj->m_Components.emplace(
+                gfx::CombineAlbedoComponent::KIND,
+                combine = new (::operator new(sizeof(gfx::CombineAlbedoComponent))) gfx::CombineAlbedoComponent);
             gfx::CombineAlbedoCore::InitArg combineArg = {};
             std::string texName = chr->m_Name;
             texName += "_FrontReflectionImage";
@@ -471,7 +482,7 @@ void SetupAfterReflection(Chr* chr, const char* kind, s32 category, s32 flags, s
             combineArg.m_Flip = true;
             combineArg.m_FollowModel = true;
             combineArg.m_Unk2f = true;
-            combine->setup(obj, firstCombine, combineArg);
+            combine->setup(unit->obj, firstCombine, combineArg);
             if (firstCombine == nullptr) {
                 firstCombine = combine;
                 combine->m_Core->m_IsDrawn = true;
@@ -484,12 +495,13 @@ void SetupAfterReflection(Chr* chr, const char* kind, s32 category, s32 flags, s
         reflectArg.m_Kind = std::string_view(kind, category);
         reflectArg.m_Flags = flags;
         reflectArg.m_Priority = renderHeight;
-        reflect->attach(obj, firstReflect, reflectArg);
+        reflect->attach(unit->obj, firstReflect, reflectArg);
         if (firstReflect == nullptr) {
             firstReflect = reflect;
-            reflect->m_Setting->m_Enable = true;
-            if (reflect->m_Setting->m_Link != nullptr) {
-                reflect->m_Setting->m_Link->m_Target->m_Enable = true;
+            gfx::AfterReflectionSetting* setting = reflect->m_Setting.get();
+            setting->m_Enable = true;
+            if (setting->m_Link != nullptr) {
+                setting->m_Link->m_Target->m_Enable = true;
             }
         }
     }
@@ -559,10 +571,9 @@ void SetupMapTextures(Chr* chr) {
     s32 matCount = modelObj->GetMaterialCount();
     for (s32 i = 0; i < matCount; i++) {
         nn::g3d::MaterialObj* mat = modelObj->GetMaterial(i);
-        const nn::g3d::ResMaterial* res = mat->GetResource();
-        s32 texCount = res->GetTextureCount();
+        s32 texCount = mat->GetResource()->GetTextureCount();
         for (s32 j = 0; j < texCount; j++) {
-            const char* texName = res->GetTextureName(j);
+            const char* texName = mat->GetResource()->GetTextureName(j);
             size_t len = std::strlen(texName);
             const char* dot = std::strchr(texName, '.');
             if (dot != nullptr) {

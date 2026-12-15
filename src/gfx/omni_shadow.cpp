@@ -91,40 +91,57 @@ void WriteBlurBlock(UniformBuffer& uniform, s32 size, const s32& layer) {
     uniform.unmap();
 }
 
-// Binds `blur`'s constants to the pixel and geometry shaders and draws the full-screen triangle.
-void DrawBlurPass(CommandBuffer& buffer, const UniformBuffer& blur) {
-    nn::gfx::GpuAddress address;
-    blur.getGpuAddress(&address);
-    buffer.current().SetConstantBuffer(4, nn::gfx::ShaderStage_Pixel, address, blur.m_Size);
-    buffer.current().SetConstantBuffer(4, nn::gfx::ShaderStage_Geometry, address, blur.m_Size);
-    nvnCommandBufferDrawArrays(buffer.currentNvn(), NVN_DRAW_PRIMITIVE_TRIANGLES, 0, 3);
-}
-
-// 0x710038dfb4
-// Blurs layer `layer` of `source`: across into `work`, then down back into the layer.
-void BlurShadowMap(CommandBuffer& buffer, const UniformBuffer* blurs, s32 layer, FrameBuffer& source,
-                   FrameBuffer& work, const util::Sampler& sampler) {
-    work.clearColors(buffer);
-    nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_FRAGMENTS_BIT | NVN_BARRIER_INVALIDATE_TEXTURE_BIT);
-    buffer.current().SetRenderTargets(work.m_ColorCount, work.m_ColorTargets,
-                                      FrameBuffer::SelectDepthTarget(work.m_Depth.get(), work.m_SharedDepth));
-    nn::gfx::DescriptorSlot texture = source.m_Colors[0]->getSlot();
-    buffer.current().SetTextureAndSampler(0, nn::gfx::ShaderStage_Pixel, texture, sampler.m_Slot);
-    DrawBlurPass(buffer, blurs[0]);
-    nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_FRAGMENTS_BIT | NVN_BARRIER_INVALIDATE_TEXTURE_BIT);
-
-    const nn::gfx::ColorTargetView* target = LayerColorTarget(source, layer);
-    buffer.current().SetRenderTargets(1, &target, LayerDepthTarget(source, layer));
-    texture = work.m_Colors[0]->getSlot();
-    buffer.current().SetTextureAndSampler(0, nn::gfx::ShaderStage_Pixel, texture, sampler.m_Slot);
-    DrawBlurPass(buffer, blurs[1]);
-}
-
 // The buffer's current GPU address, returned by value.
 nn::gfx::GpuAddress GpuAddressOf(const UniformBuffer& buffer) {
     nn::gfx::GpuAddress address;
     buffer.getGpuAddress(&address);
     return address;
+}
+
+// Binds `blur`'s constants to the pixel and geometry shaders (the buffer index read before the
+// address, which is fetched for each) and draws the full-screen triangle.
+void DrawBlurPass(CommandBuffer& buffer, const UniformBuffer& blur) {
+    {
+        s32 current = buffer.m_Current;
+        nn::gfx::GpuAddress address = GpuAddressOf(blur);
+        buffer.m_Buffers[current].SetConstantBuffer(4, nn::gfx::ShaderStage_Pixel, address, blur.m_Size);
+    }
+    {
+        s32 current = buffer.m_Current;
+        nn::gfx::GpuAddress address = GpuAddressOf(blur);
+        buffer.m_Buffers[current].SetConstantBuffer(4, nn::gfx::ShaderStage_Geometry, address, blur.m_Size);
+    }
+    nvnCommandBufferDrawArrays(buffer.currentNvn(), NVN_DRAW_PRIMITIVE_TRIANGLES, 0, 3);
+}
+
+// 0x710038e1c4
+// Blurs layer `layer` of `source`: across into `work`, then down back into the layer.
+void BlurShadowMap(CommandBuffer& buffer, const UniformBuffer* blurs, s32 layer, FrameBuffer& source,
+                   FrameBuffer& work, const util::Sampler& sampler) {
+    work.clearColors(buffer);
+    nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_FRAGMENTS_BIT | NVN_BARRIER_INVALIDATE_TEXTURE_BIT);
+    nn::gfx::DepthStencilView* workDepth = FrameBuffer::SelectDepthTarget(work.m_Depth.get(), work.m_SharedDepth);
+    buffer.current().SetRenderTargets(work.m_ColorCount, work.m_ColorTargets, workDepth);
+    {
+        s32 current = buffer.m_Current;
+        nn::gfx::DescriptorSlot texture = source.m_Colors[0]->getSlot();
+        const nn::gfx::DescriptorSlot& samplerSlot = sampler.m_Slot;
+        buffer.m_Buffers[current].SetTextureAndSampler(0, nn::gfx::ShaderStage_Pixel, texture, samplerSlot);
+    }
+    DrawBlurPass(buffer, blurs[0]);
+    nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_FRAGMENTS_BIT | NVN_BARRIER_INVALIDATE_TEXTURE_BIT);
+
+    {
+        nn::gfx::DepthStencilView* depth = LayerDepthTarget(source, layer);
+        const nn::gfx::ColorTargetView* target = LayerColorTarget(source, layer);
+        buffer.current().SetRenderTargets(1, &target, depth);
+    }
+    {
+        s32 current = buffer.m_Current;
+        nn::gfx::DescriptorSlot texture = work.m_Colors[0]->getSlot();
+        buffer.m_Buffers[current].SetTextureAndSampler(0, nn::gfx::ShaderStage_Pixel, texture, sampler.m_Slot);
+    }
+    DrawBlurPass(buffer, blurs[1]);
 }
 
 // Clears layer `layer` of `target`'s depth and makes the layer the render target.
@@ -331,11 +348,10 @@ void SpotLightShadowRenderer::setLight(const ShadowLightInfo& info) {
     if (depthRange <= 0.1f) {
         depthRange = 0.1f;
     }
-    const f32 degreesToRadians = nn::util::detail::FloatPi / nn::util::detail::FloatDegree180;
     m_Projection._v = vsetq_lane_f32(m_Near, m_Projection._v, 0);
     m_Projection._v = vsetq_lane_f32(1.0f / depthRange, m_Projection._v, 1);
-    m_Projection._v = vsetq_lane_f32(1.0f / std::cos((90.0f - m_Cones[0] * 0.5f) * degreesToRadians), m_Projection._v, 2);
-    m_Projection._v = vsetq_lane_f32(1.0f / std::cos((90.0f - m_Cones[1] * 0.5f) * degreesToRadians), m_Projection._v, 3);
+    m_Projection._v = vsetq_lane_f32(1.0f / std::cos(nn::util::DegreeToRadian(90.0f - m_Cones[0] * 0.5f)), m_Projection._v, 2);
+    m_Projection._v = vsetq_lane_f32(1.0f / std::cos(nn::util::DegreeToRadian(90.0f - m_Cones[1] * 0.5f)), m_Projection._v, 3);
 }
 
 // 0x71003902a4

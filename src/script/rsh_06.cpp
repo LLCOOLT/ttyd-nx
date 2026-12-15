@@ -625,22 +625,23 @@ void rsh_06::prepareCrowd() {
         part->m_StateTimer = 0.0f;
         part->m_WallY = 0.0f;
         part->m_AnimChanged = true;
-        npc->setRotate = true;
         npc->flags |= 7;
+        npc->setRotate = true;
         npc->mtx = math::Mtx43::Identity();
-        f32 x = RandRange(130.0f, 250.0f);
-        f32 z = RandRange(-2.5f, 7.5f);
-        npc->pos = math::Vec3(x, 7.54f, z);
+        npc->pos.set_x(RandRange(130.0f, 250.0f));
+        npc->pos.set_y(7.54f);
+        npc->pos.set_z(RandRange(-2.5f, 7.5f));
         if (i < 350) {
+            npc->pos.set_y(0.0f);
             SetPartKindAnim(part, "N_WaitA1");
         } else if (i < 700) {
             part->m_Flags |= MOAMOA_PART_FLAG_WALL;
             npc->flags |= 4;
             f32 wallX;
             if (i < 560) {
-                u32 k = i - 94;
-                u32 row = (k & 0xff) / 7;
-                u32 col = (k - row * 7) & 0xff;
+                u8 k = i - 94;
+                u8 row = k / 7;
+                u8 col = k % 7;
                 if (col == 0) {
                     jitter = RandReal(-0.5f, 0.5f);
                 }
@@ -650,9 +651,12 @@ void rsh_06::prepareCrowd() {
                 part->m_WallY = RandRange(-4.0f, 6.5f);
                 wallX = RandRange(0.0f, 120.0f);
             }
-            npc->pos = math::Vec3(wallX + 130.0f, part->m_WallY, RandRange(9.5f, 10.5f));
+            npc->pos.set_x(wallX + 130.0f);
+            npc->pos.set_y(part->m_WallY);
+            npc->pos.set_z(RandRange(9.5f, 10.5f));
             SetPartKindAnim(part, "N_WaitC1");
         } else {
+            npc->pos.set_y(0.0f);
             part->m_Flags |= MOAMOA_PART_FLAG_SPARE;
             SetPartKindAnim(part, "N_WaitA1");
         }
@@ -669,10 +673,10 @@ void rsh_06::prepareCrowd() {
         base->m_ModelLoads.m_Model->getCurrentObj()->m_Locators->add(i)->m_IsEnabled = true;
     }
     for (s32 i = 0; i < 61; i++) {
-        const nn::g3d::SkeletonObj* skeleton =
-            static_cast<nn::g3d::ModelObj*>(base->m_ModelLoads.m_Model->getCurrentObj()->getG3dModel())->GetSkeleton();
-        g_Moamoa->m_Bones[i].m_From = gfx::lct::FindBoneIndex(skeleton, g_MoamoaBoneNames[i][0]);
-        g_Moamoa->m_Bones[i].m_To = gfx::lct::FindBoneIndex(skeleton, g_MoamoaBoneNames[i][1]);
+        nn::g3d::ModelObj* g3d =
+            static_cast<nn::g3d::ModelObj*>(base->m_ModelLoads.m_Model->getCurrentObj()->getG3dModel());
+        g_Moamoa->m_Bones[i].m_From = gfx::lct::FindBoneIndex(g3d->GetSkeleton(), g_MoamoaBoneNames[i][0]);
+        g_Moamoa->m_Bones[i].m_To = gfx::lct::FindBoneIndex(g3d->GetSkeleton(), g_MoamoaBoneNames[i][1]);
     }
 
     // The parts are spread over the bone pairs in turn.
@@ -732,7 +736,7 @@ void rsh_06::prepareCrowd() {
             part->m_Offset = math::Vec3(0.0f, 0.0f, 0.75f);
             break;
         default:
-            if (static_cast<u16>(part->m_Bone - 3) < 3 || static_cast<u16>(part->m_Bone - 9) < 3) {
+            if ((part->m_Bone >= 3 && part->m_Bone <= 5) || (part->m_Bone >= 9 && part->m_Bone <= 11)) {
                 f32 ox = RandReal(-0.25f, 0.25f);
                 f32 oy = RandReal(-0.25f, 0.25f);
                 part->m_Offset = math::Vec3(ox, oy, RandReal(0.0f, 0.5f));

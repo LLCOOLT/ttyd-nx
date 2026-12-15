@@ -239,6 +239,22 @@ private:
         m_TimeRateEnabled = false;
     }
 
+    // Owns a copy of `values` (or nothing for null).
+    template <typename T>
+    void SetVector(const std::vector<T>* values, s32 dimension) {
+        if (values != nullptr) {
+            m_Values = new std::vector<T>(*values);
+            m_Dimension = dimension;
+            m_Storage = STORAGE_VECTOR;
+        } else {
+            // FAKE: main keeps this store apart from the copy's (no merged
+            // phi): only a store of a differently typed null blocks the sink.
+            *reinterpret_cast<const std::vector<T>**>(&m_Values) = nullptr;
+            m_Dimension = 0;
+            m_Storage = STORAGE_NONE;
+        }
+    }
+
     // operator= for owned control values of type T: copies the vector.
     template <typename T>
     void AssignVector(const EasingParam& other, s32 dimension) {
@@ -252,12 +268,36 @@ private:
         m_CurveType = curveType;
         m_EasingType = easingType;
         Clear();
-        if (values != nullptr) {
-            m_Values = new std::vector<T>(values->data(), values->data() + values->size());
-            m_Dimension = dimension;
-            m_Storage = STORAGE_VECTOR;
+        SetVector(values, dimension);
+        m_ExtParam = extParam;
+        m_HasExtParam = hasExtParam;
+        UpdateLength();
+        if (timeRateEnabled) {
+            EnableTimeRate(timeRate);
         } else {
-            m_Values = nullptr;
+            DisableTimeRate();
+        }
+    }
+
+    // operator= for control values in a script array: shares the array (one more reference).
+    void AssignScriptArray(const EasingParam& other) {
+        s32 curveType = other.m_CurveType;
+        s32 easingType = other.m_EasingType;
+        bool timeRateEnabled = other.m_TimeRateEnabled;
+        f32 timeRate = other.m_TimeRate;
+        s32 dimension = other.m_Dimension;
+        const void* values = other.m_Values;
+        f32 extParam = other.m_ExtParam;
+        bool hasExtParam = other.m_HasExtParam;
+        m_CurveType = curveType;
+        m_EasingType = easingType;
+        Clear();
+        m_Values = values;
+        if (values != nullptr) {
+            m_Dimension = dimension;
+            m_Storage = STORAGE_SCRIPT_ARRAY;
+            static_cast<const CScriptArray*>(values)->AddRef();
+        } else {
             m_Dimension = 0;
             m_Storage = STORAGE_NONE;
         }
@@ -265,9 +305,10 @@ private:
         m_HasExtParam = hasExtParam;
         UpdateLength();
         if (timeRateEnabled) {
-            m_TimeRate = timeRate;
+            EnableTimeRate(timeRate);
+        } else {
+            DisableTimeRate();
         }
-        m_TimeRateEnabled = timeRateEnabled;
     }
 
     // The owned vector of control values (m_Storage STORAGE_VECTOR).

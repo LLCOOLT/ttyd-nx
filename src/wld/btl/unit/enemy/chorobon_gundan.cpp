@@ -58,8 +58,12 @@ static inline f32 RandF(f32 range) {
 }
 
 // The Fuzzy Horde's unit (the GameCube release's chorogun_get_ptr), or null.
-static inline BTLUNIT* GetChorogunUnit() {
+static inline BTLUNIT* GetChorogunUnit(bool clobber = false) {
     for (s32 i = 0; i < UNIT_MAX; i++) {
+        // FAKE: FAKE_CLOBBER (docs/FAKES.md): block GVN load PRE of g_BattleWork in ChorogunEscape.
+        if (clobber) {
+            FAKE_CLOBBER();
+        }
         BTLUNIT* unit = g_BattleWork->m_Units[i];
         if (unit != nullptr && unit->m_KindBase == "UNITKIND_ENEMY_CHOROBON_GUNDAN") {
             return unit;
@@ -75,31 +79,32 @@ static inline BTLUNIT* GetChorogunUnit() {
 void ChorogunExtInit() {
     fld::nannpc::MassNpc* pose = fld::nannpc::GetMassWork().table.get();
     chorogun = static_cast<Chorogun*>(g_BattleAllocator.Allocate(sizeof(Chorogun) * CHOROGUN_NUM, 0x20));
-    Chorogun* cs = chorogun;
-    for (s32 i = 0; i < fld::nannpc::GetMassWork().num; i++, pose++) {
-        Chorogun& c = cs[i];
+    for (s32 i = 0; i < fld::nannpc::GetMassWorkOutOfLine().num; i++, pose++) {
         pose->flags = 1;
-        pose->mtx = math::Mtx43(1.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f);
+        pose->mtx = math::Mtx43::Identity();
         pose->dir = 90.0f;
         pose->pos = math::Vec3(0.0f, -1000.0f, 0.0f);
+        Chorogun& c = chorogun[i];
         c.m_Flags = 0;
         c.m_State = 0;
         c.m_Vel = math::Vec3(0.0f, 0.0f, 0.0f);
         if (i == 0) {
             c.m_Timer = 22.0f;
         } else {
-            c.m_Timer = IRand(45);
+            chorogun[i].m_Timer = IRand(45);
         }
-        s32 row = i / 50;
-        c.m_Pos.set_x((i - row * 50) * 5.0f - 50.0f + RandF(10.0f) - 5.0f);
-        c.m_Pos.set_z(row * 5.0f - 50.0f + RandF(5.0f) - 2.5f);
+        f32 x = (i % 50) * 5.0f - 50.0f + (RandF(10.0f) - 5.0f);
+        chorogun[i].m_Pos.set_x(x);
+        chorogun[i].m_Pos.set_y(0.0f);
+        f32 z = (i / 50) * 5.0f - 50.0f + (RandF(5.0f) - 2.5f);
+        chorogun[i].m_Pos.set_z(z);
     }
     for (s32 i = 0; i < 500; i++) {
         s32 a = IRand(fld::nannpc::GetMassWork().num);
         s32 b = IRand(fld::nannpc::GetMassWork().num);
-        math::Vec3 pos = cs[a].m_Pos;
-        cs[a].m_Pos = cs[b].m_Pos;
-        cs[b].m_Pos = pos;
+        math::Vec3 pos = chorogun[a].m_Pos;
+        chorogun[a].m_Pos = chorogun[b].m_Pos;
+        chorogun[b].m_Pos = pos;
     }
 }
 
@@ -328,35 +333,66 @@ void ChorogunExtMain() {
     }
 }
 
+static inline BTLUNIT* GetChorogunUnitDive() {
+    u32 i = 0;
+    for (;;) {
+        if (i >= UNIT_MAX) {
+            i++;
+            continue;
+        }
+        FAKE_CLOBBER();
+        u32 idx = __builtin_annotation(i, "fake");
+        BTLUNIT* unit = g_BattleWork->m_Units[idx];
+        if (unit != nullptr && unit->m_KindBase.size() == 0x1e) {
+            if (unit->m_KindBase == "UNITKIND_ENEMY_CHOROBON_GUNDAN") {
+                return unit;
+            }
+        }
+        i++;
+        u32 next = __builtin_annotation(i, "fake");
+        if (next != UNIT_MAX) {
+            continue;
+        }
+        return nullptr;
+    }
+}
+
 // A random living Fuzzy dives at the target over `frame` frames: its velocity to land there under
 // the dive's gravity (the GameCube release's chorogun_dive_target; the Switch keeps its use of
 // the pose's z for the height). The Fuzzy's index.
-// 0x710070bef0
+// 0x710070c8e0
 s32 ChorogunDiveTarget(bool isFirstCall, s32 frame) {
     s32 list[CHOROGUN_NUM];
     fld::nannpc::MassNpc* poses = fld::nannpc::GetMassWork().table.get();
     s32 n = 0;
-    for (s32 i = 0; i < fld::nannpc::GetMassWork().num; i++) {
+    for (s64 i = 0; i < fld::nannpc::GetMassWork().num; i++) {
         if (chorogun[i].m_Flags & CHOROGUN_FLAG_ALIVE) {
             list[n++] = i;
         }
     }
+    f32 t = frame;
     s32 sel = list[n != 0 ? IRand(n) : 0];
     Chorogun& c = chorogun[sel];
-    f32 t = frame;
     c.m_State = 45;
     c.m_Timer = t;
+    u32 tid = static_cast<u32>(chorogun_targetId);
+    BattleWork* bw = g_BattleWork;
+    BTLUNIT* target = bw->m_Units[tid];
+    f32 halfT = t * 0.5f;
     fld::nannpc::MassNpc* pose = &poses[sel];
-    BTLUNIT* target = g_BattleWork->m_Units[chorogun_targetId];
-    f32 px = pose->pos.get_x() / ui::g_DispScale;
-    f32 pz = pose->pos.get_z() / ui::g_DispScale;
-    f32 dx = target->m_Position.get_x() - px;
-    f32 dy = target->m_Position.get_y() - pz;
-    f32 dz = target->m_Position.get_z() - pz;
-    c.m_Vel = math::Vec3(dx / t, (t * 0.5f * t + (dy + dy)) / (t + t), dz / t);
+    f32 ds = ui::g_DispScale;
+    f32 px = pose->pos.get_x() / ds;
+    f32 pz = pose->pos.get_z() / ds;
+    f32 tx = target->m_Position.get_x();
+    f32 ty = target->m_Position.get_y();
+    f32 tz = target->m_Position.get_z();
+    f32 dx = tx - px;
+    f32 dy = ty - pz;
+    f32 dz = tz - pz;
+    c.m_Vel = math::Vec3(dx / t, (halfT * t + (dy + dy)) / (t + t), dz / t);
     // The GameCube release plays SFX_BOSS_TEAM_CHORO_ATTACK1 on the horde here; the Switch looks
     // the horde up and plays nothing.
-    GetChorogunUnit();
+    GetChorogunUnitDive();
     return sel;
 }
 
@@ -367,18 +403,24 @@ s32 ChorogunDiveTarget(bool isFirstCall, s32 frame) {
 void ChorogunEscape() {
     f32 dist[CHOROGUN_NUM];
     s32 idx[CHOROGUN_NUM];
-    BTLUNIT* unit = GetChorogunUnit();
+    BTLUNIT* unit = GetChorogunUnit(true);
     Chorogun* cs = chorogun;
     fld::nannpc::MassNpc* pose = fld::nannpc::GetMassWork().table.get();
     s32 n = 0;
-    for (s32 i = 0; i < fld::nannpc::GetMassWork().num; i++, pose++) {
+    for (s64 i = 0; i < fld::nannpc::GetMassWork().num; i++, pose++) {
         if (!(cs[i].m_Flags & CHOROGUN_FLAG_ALIVE)) {
             continue;
         }
         f32 dx = unit->m_HomePosition.get_x() - pose->pos.get_x() / ui::g_DispScale;
         f32 dz = unit->m_HomePosition.get_z() - pose->pos.get_z() / ui::g_DispScale;
         f32 d = dx * dx + dz * dz;
-        if (n < 50 || d <= 2500.0f) {
+        if (n >= 50) {
+            if (d <= 2500.0f) {
+                dist[n] = d;
+                idx[n] = i;
+                n++;
+            }
+        } else {
             dist[n] = d;
             idx[n] = i;
             n++;

@@ -92,29 +92,35 @@ static inline __attribute__((always_inline)) void FireConditionInline(Trigger* s
     }
 }
 
+// The fade between `inner` and `range`, clamped at 0 (the caller clamps at 1).
+static inline __attribute__((always_inline)) f32 VolumeIn(f32 distance, f32 inner, f32 range) {
+    f32 over = distance - inner;
+    f32 span = range - inner;
+    if (over < 0.0f) {
+        over = 0.0f;
+    }
+    if (span <= 0.0f) {
+        span = 1.0f;
+    }
+    f32 volume = 1.0f - over / span;
+    if (volume < 0.0f) {
+        volume = 0.0f;
+    }
+    return volume;
+}
+
 // The enter volume: full inside `inner`, fading to 0 at `range` (inverted on request).
 static inline __attribute__((always_inline)) void SetVolume(Trigger* self, f32 distance, f32 inner, f32 range) {
-    f32 volume = 1.0f;
-    if (!(distance <= inner)) {
-        f32 over = distance - inner;
-        f32 span = range - inner;
-        if (over < 0.0f) {
-            over = 0.0f;
-        }
-        if (span <= 0.0f) {
-            span = 1.0f;
-        }
-        volume = 1.0f - over / span;
-        if (volume < 0.0f) {
-            volume = 0.0f;
-        }
-        if (volume > 1.0f) {
-            volume = 1.0f;
+    if (distance <= inner) {
+        self->m_Volume = 1.0f;
+    } else {
+        self->m_Volume = VolumeIn(distance, inner, range);
+        if (self->m_Volume > 1.0f) {
+            self->m_Volume = 1.0f;
         }
     }
-    self->m_Volume = volume;
     if (self->m_Data->invertVolume != 0) {
-        self->m_Volume = 1.0f - volume;
+        self->m_Volume = 1.0f - self->m_Volume;
     }
 }
 
@@ -124,11 +130,12 @@ void Trigger::Update(f32 frames) {
         return;
     }
     m_Fired = false;
+    f32 step = frames / FRAME_MSEC;
 
     if (m_Data->useTimer != 0) {
         FireConditionInline(this, m_TimerFired);
         if (m_Timer > 0.0f) {
-            m_Timer -= frames / FRAME_MSEC;
+            m_Timer -= step;
             if (m_Timer <= 0.0f) {
                 m_Timer = 0.0f;
                 if (m_TriggerSet.isValid()) {
@@ -138,91 +145,91 @@ void Trigger::Update(f32 frames) {
         }
     }
 
-    if (m_Data->useEnter != 0) {
-        const data::TriggerData* data = m_Data;
-        f32 range;
-        f32 distance;
-        if (data->enterUseBox != 0) {
-            f32 min_y = m_MinY;
-            f32 max_y = m_MaxY;
-            if (data->enterBoxHeight > 0.0f) {
-                min_y = m_Pos.y;
-                m_MinY = min_y;
-                max_y = min_y + data->enterBoxHeight;
-                m_MaxY = max_y;
-            }
-            f32 size = data->enterBoxWidth <= data->enterBoxHeight ? data->enterBoxWidth : data->enterBoxHeight;
-            range = m_Range > 0.0f ? m_Range : size;
-            distance = m_Manager->GetNearestDistanceInBox(data->enterBoxWidth, data->enterBoxDepth, min_y, max_y,
-                                                          data->mask, m_Pos);
-            if (m_Data->useVolume != 0) {
-                SetVolume(this, distance, 0.0f, range);
-            }
-        } else {
-            if (data->enterUseHeight != 0 && data->enterHeight > 0.0f) {
-                m_MinY = m_Pos.y;
-                m_MaxY = m_Pos.y + data->enterHeight;
-            }
-            range = m_Range > 0.0f ? m_Range : data->enterRange;
-            distance = m_Manager->GetNearestDistance(m_MinY, m_MaxY, data->enterUseHeight != 0, data->mask, m_Pos);
-            if (m_Data->useVolume != 0) {
-                SetVolume(this, distance, m_Data->enterInnerRange, range);
-            }
-        }
-        if (distance < range) {
-            m_Inside = true;
-            FireConditionInline(this, m_EnterFired);
-        } else if (range + 1.0f <= distance) {
-            // TODO: as in the original, a trigger without fireOnce that fires always also fires
-            // here, outside the range.
-            if (m_Data->fireOnce != 0) {
-                m_Inside = false;
-                m_EnterFired = false;
-            } else if (m_Data->fireAlways != 0) {
-                Fire();
-            }
-        }
-    }
-
-    if (m_Data->useLeave != 0) {
-        const data::TriggerData* data = m_Data;
-        f32 range;
-        f32 distance;
-        if (data->leaveUseBox == 0) {
-            bool use_height = false;
-            if (data->leaveUseHeight != 0) {
-                if (data->leaveHeight <= 0.0f) {
-                    use_height = true;
-                } else {
+    // Only the enter and leave tests need the distances.
+    if (m_Data->useEnter != 0 || m_Data->useLeave != 0) {
+        if (m_Data->useEnter != 0) {
+            const data::TriggerData* data = m_Data;
+            f32 range;
+            f32 distance;
+            if (data->enterUseBox != 0) {
+                f32 min_y = m_MinY;
+                f32 max_y = m_MaxY;
+                if (data->enterBoxHeight > 0.0f) {
+                    min_y = m_Pos.y;
+                    m_MinY = min_y;
+                    max_y = min_y + data->enterBoxHeight;
+                    m_MaxY = max_y;
+                }
+                f32 size = data->enterBoxWidth <= data->enterBoxHeight ? data->enterBoxWidth : data->enterBoxHeight;
+                range = m_Range > 0.0f ? m_Range : size;
+                distance = m_Manager->GetNearestDistanceInBox(data->enterBoxWidth, data->enterBoxDepth, min_y, max_y,
+                                                              data->mask, m_Pos);
+                if (m_Data->useVolume != 0) {
+                    SetVolume(this, distance, 0.0f, range);
+                }
+            } else {
+                if (data->enterUseHeight != 0 && data->enterHeight > 0.0f) {
                     m_MinY = m_Pos.y;
-                    m_MaxY = m_Pos.y + data->leaveHeight;
-                    use_height = true;
+                    m_MaxY = m_Pos.y + data->enterHeight;
+                }
+                range = data->enterRange;
+                if (m_Range > 0.0f) {
+                    range = m_Range;
+                }
+                distance = m_Manager->GetNearestDistance(m_MinY, m_MaxY, data->enterUseHeight != 0, data->mask, m_Pos);
+                if (m_Data->useVolume != 0) {
+                    SetVolume(this, distance, m_Data->enterInnerRange, range);
                 }
             }
-            range = m_Range > 0.0f ? m_Range : data->leaveRange;
-            distance = m_Manager->GetNearestDistance(m_MinY, m_MaxY, use_height, data->mask, m_Pos);
-        } else {
-            f32 min_y = m_MinY;
-            f32 max_y = m_MaxY;
-            if (data->leaveBoxHeight > 0.0f) {
-                min_y = m_Pos.y;
-                m_MinY = min_y;
-                max_y = min_y + data->leaveBoxHeight;
-                m_MaxY = max_y;
+            if (distance < range) {
+                m_Inside = true;
+                FireConditionInline(this, m_EnterFired);
+            } else if (distance >= range + 1.0f) {
+                // TODO: as in the original, a trigger without fireOnce that fires always also fires
+                // here, outside the range.
+                if (m_Data->fireOnce != 0) {
+                    m_Inside = false;
+                    m_EnterFired = false;
+                } else if (m_Data->fireAlways != 0) {
+                    Fire();
+                }
             }
-            // As in the original, the size comes from the enter box.
-            f32 size = data->enterBoxWidth;
-            if (data->enterBoxHeight < size) {
-                size = data->enterBoxHeight;
-            }
-            range = m_Range > 0.0f ? m_Range : size;
-            distance = m_Manager->GetNearestDistanceInBox(data->leaveBoxWidth, data->leaveBoxDepth, min_y, max_y,
-                                                          data->mask, m_Pos);
         }
-        if (range <= distance) {
-            FireConditionInline(this, m_LeaveFired);
-        } else if (distance < range - 1.0f) {
-            m_LeaveFired = false;
+
+        if (m_Data->useLeave != 0) {
+            const data::TriggerData* data = m_Data;
+            f32 range;
+            f32 distance;
+            if (data->leaveUseBox == 0) {
+                if (data->leaveUseHeight != 0 && data->leaveHeight > 0.0f) {
+                    m_MinY = m_Pos.y;
+                    m_MaxY = m_Pos.y + data->leaveHeight;
+                }
+                range = data->leaveRange;
+                if (m_Range > 0.0f) {
+                    range = m_Range;
+                }
+                distance = m_Manager->GetNearestDistance(m_MinY, m_MaxY, data->leaveUseHeight != 0, data->mask, m_Pos);
+            } else {
+                f32 min_y = m_MinY;
+                f32 max_y = m_MaxY;
+                if (data->leaveBoxHeight > 0.0f) {
+                    min_y = m_Pos.y;
+                    m_MinY = min_y;
+                    max_y = min_y + data->leaveBoxHeight;
+                    m_MaxY = max_y;
+                }
+                // As in the original, the size comes from the enter box.
+                f32 size = data->enterBoxWidth <= data->enterBoxHeight ? data->enterBoxWidth : data->enterBoxHeight;
+                range = m_Range > 0.0f ? m_Range : size;
+                distance = m_Manager->GetNearestDistanceInBox(data->leaveBoxWidth, data->leaveBoxDepth, min_y, max_y,
+                                                              data->mask, m_Pos);
+            }
+            if (distance >= range) {
+                FireConditionInline(this, m_LeaveFired);
+            } else if (distance < range - 1.0f) {
+                m_LeaveFired = false;
+            }
         }
     }
 
@@ -266,15 +273,6 @@ void Trigger::Update(f32 frames) {
             m_FlagFired = false;
         }
         break;
-    case FLAG_OP_INCREASE:
-        if (m_FlagValue < flag->m_Value) {
-            if (m_LastFlagValue != flag->m_Value) {
-                FireConditionInline(this, m_FlagFired);
-            }
-        } else {
-            m_FlagFired = false;
-        }
-        break;
     case FLAG_OP_DECREASE:
         if (flag->m_Value < m_FlagValue) {
             if (m_LastFlagValue != flag->m_Value) {
@@ -282,6 +280,13 @@ void Trigger::Update(f32 frames) {
             }
         } else {
             m_FlagFired = false;
+        }
+        break;
+    case FLAG_OP_INCREASE:
+        if (flag->m_Value <= m_FlagValue) {
+            m_FlagFired = false;
+        } else if (m_LastFlagValue != flag->m_Value) {
+            FireConditionInline(this, m_FlagFired);
         }
         break;
     default:

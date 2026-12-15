@@ -53,7 +53,7 @@ static inline bool CanHitEntry(const ShapeObj& a, const ShapeObj& b) {
 // 0x71008c6bf4
 bool HitShapeObj(const ShapeObj& a, const ShapeObj& b, const math::Mtx43& ma, const math::Mtx43& mb,
                  math::Vec3* pos) {
-    if (!CanHit(a, b) && !CanHit(b, a)) {
+    if (!(CanHitEntry(a, b) | CanHitEntry(b, a))) {
         return false;
     }
     f32 scale = pos != nullptr ? 0.0f : g_CollisionParam.m_ShapeMargin;

@@ -164,7 +164,10 @@ public:
     u8 pad_7c[0x7f - 0x7c];
     // The script config group "field" is open (exitMap closes it).
     bool m_ScriptGroupOpen;  // 0x7f
-    u8 pad_80[0x90 - 0x80];
+    // Zeroed and set to -200 by the constructor (main merges the zero with the flags above).
+    u8 pad_80[0x88 - 0x80];
+    f32 m_Unk88;
+    u8 pad_8c[0x90 - 0x8c];
     // The data table's entry of the loaded map (fs::Manager::autoPreLoad).
     const gmap::MapData* m_MapData;  // 0x90
     // The map's data modules (loadMapData; releaseMapData deletes them): contents:/data/map/<map>/
@@ -203,7 +206,9 @@ public:
     // The map is shown without its events: the map link's enter does not start the map's
     // init state, and the field's update skips most of its work.
     bool m_ViewerMode;  // 0x1c0
-    u8 pad_1c1[0x1c8 - 0x1c1];
+    u8 pad_1c1[0x1c4 - 0x1c1];
+    f32 m_Unk1c4;  // 1 from the constructor; no reader found
+
     // The characters' debug text is drawn only near Mario (chr::Manager::isDebugDrawRange) and
     // only for shown models (isDebugDrawTarget).
     bool m_DebugDrawNearOnly;     // 0x1c8
@@ -213,7 +218,10 @@ public:
     bool m_RequestGameOver;
     // A battle is being started (isBattle).
     bool m_BattleStarting;  // 0x1cc
-    u8 pad_1cd[0x1f0 - 0x1cd];
+    // Zeroed by the constructor up to 0x1ee; 0x1ee-0x1ef is left as it is (main's memset ends at
+    // 0x1ee), so those two bytes are alignment padding before m_GameOverFrame.
+    u8 pad_1cd[0x1ee - 0x1cd];
+    u8 pad_1ee[0x1f0 - 0x1ee];
     u64 m_GameOverFrame;
     u8 pad_1f8[0x200 - 0x1f8];
     // The letterbox bars of cut scenes (CinemaIn, CinemaOut; Quick skips the animation).
@@ -233,12 +241,16 @@ public:
     bool m_DisableNoAutoCinema;  // 0x20b
     // gmap::DisablePushDeathGroupLog: the next map change keeps no log of the death groups.
     bool m_DisablePushDeathGroupLog;  // 0x20c
-    u8 pad_20d[0x218 - 0x20d];
+    u8 pad_20d[0x210 - 0x20d];
+    u64 m_Unk210;  // 0 from the constructor; no reader found
     // The gobj item settings of the map (its own, else "default"; disposMap), or null.
     data::GobjItemParam* m_GobjItemParam;  // 0x218
     // fs::DisableCpuBoost: the field leaves the CPU boost off.
     bool m_DisableCpuBoost;  // 0x220
-    u8 pad_221[0x238 - 0x221];
+    u8 pad_221[0x224 - 0x221];
+    // -1000, 1000, -1000, 1000 and 40 from the constructor; no reader found.
+    f32 m_Unk224[4];
+    f32 m_Unk234;
 };
 
 static_assert(offsetof(Manager, m_GobjItemParam) == 0x218 && offsetof(Manager, m_DisableCpuBoost) == 0x220,
@@ -257,9 +269,9 @@ struct NpcData;
 
 // Loads the model files of an NPC kind and its texture variant (0x71003ecae8; provisional name).
 void LoadNpcModel(const npc::NpcData* npc);
-// Clears the NPC switches of the map `name` ("NPC_<name>") and empties it (0x71003f1270;
+// Clears the NPC switches of the map `name` ("NPC_<name>") and empties it (0x71003f1480;
 // provisional name).
-void ClearNpcGroup(std::string& name);
+inline void ClearNpcGroup(std::string& name);
 // Loads the battle dispositions of the course `course` (0x71004e2480, not decompiled yet;
 // provisional name).
 void LoadBattleDispos(const char* course);

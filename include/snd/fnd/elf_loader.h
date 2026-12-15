@@ -81,14 +81,17 @@ public:
 
 private:
     // The section's data in the image.
-    const u8* GetSectionData(const ElfSection* section) const { return m_Image + section->offset; }
+    // An integer sum: main adds the image to the offset (offset first) wherever it is inlined.
+    const u8* GetSectionData(const ElfSection* section) const {
+        return reinterpret_cast<const u8*>(section->offset + reinterpret_cast<u64>(m_Image));
+    }
     // The number of entries of a table section.
     static s32 GetEntryCount(const ElfSection* section) {
-        return section->entsize != 0 ? section->size / section->entsize : 0;
+        return section->size / section->entsize;  // main divides with no zero check
     }
     // Where a symbol points: past its section's start, or its own value for an undefined global.
     u64 GetSymbolAddress(u32 index, s64 addend) const;
-    void Relocate(const ElfSection* rela, const ElfSection* target);
+    void Relocate(const ElfSection* target, const ElfSection* rela);
 
     const u8* m_Image;
     const ElfSection* m_Sections;

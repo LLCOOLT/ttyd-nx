@@ -6,6 +6,7 @@
 
 #include "as/manager.h"
 #include "nn/util/util_MathEst.h"
+#include "nn/util/util_VectorZeroW.h"
 #include "pouch/pouch.h"
 #include "script/game.h"
 #include "sys/system.h"
@@ -56,17 +57,18 @@ void Stay::enter(Party* party) {
     }
     party->m_StayCount = 0;
     party->m_Tired = IsTired(party);
-    // The squash of arriving: from a fall, a walk or a dash.
+    // The squash of arriving: from a fall, a walk or a dash. The frame is reset just before the
+    // time (the walk arm has no frame store, so only the time and speed stores are shared).
     base::State<Party>* prev = party->m_StateManager->m_Prev;
     if (prev != nullptr) {
         player::MoveWork& work = player::g_MoveWork;
         if (prev->m_Id == STATE_FALL || prev->m_Id == STATE_FALL_DIR) {
             if (party->m_BounceEnabled) {
                 party->m_Bouncing = true;
-                party->m_BounceFrame = 0.0f;
                 party->m_BounceLoop = work.landBounceLoop;
                 party->m_BounceScaleX = work.landBounceScaleX;
                 party->m_BounceScaleY = work.landBounceScaleY;
+                party->m_BounceFrame = 0.0f;
                 party->m_BounceTime = 0.0f;
                 party->m_BounceSpeed = work.landBounceSpeed;
             }
@@ -82,10 +84,10 @@ void Stay::enter(Party* party) {
         } else if (prev->m_Id == STATE_DASH) {
             if (party->m_BounceEnabled) {
                 party->m_Bouncing = true;
-                party->m_BounceFrame = 0.0f;
                 party->m_BounceLoop = work.dashBounceLoop;
                 party->m_BounceScaleX = work.dashBounceScaleX;
                 party->m_BounceScaleY = work.dashBounceScaleY;
+                party->m_BounceFrame = 0.0f;
                 party->m_BounceTime = 0.0f;
                 party->m_BounceSpeed = work.dashBounceSpeed;
             }
@@ -106,12 +108,23 @@ static bool HitsToMario(Party* party, player::Player* mario, const math::Vec3& o
     return g_CollisionScene->checkSegment(&result, seg, nullptr, FOLLOW_COLLISION_MASK);
 }
 
+// The same test for the two sideways offsets. main clears w of both sums twice there (once in the
+// first test), which the integer-view zero before operator='s own zero gives.
+static bool HitsToMarioSide(Party* party, player::Player* mario, const math::Vec3& offset) {
+    CollisionSegment seg;
+    seg.m_Start = math::Vec3(nn::util::neon::VectorZeroW((party->m_Position + offset)._v));
+    seg.m_End = math::Vec3(nn::util::neon::VectorZeroW((mario->m_Position + offset)._v));
+    CollisionResult result;
+    return g_CollisionScene->checkSegment(&result, seg, nullptr, FOLLOW_COLLISION_MASK);
+}
+
 // 0x710057562c
 void Stay::update(Party* party) {
     player::Player* mario = fld::g_Manager->m_PlayerManager->find("mario");
     u32 flags = sys::GetActiveSystemFlags();
-    bool noMario;
+    // Declared in this order, main's join sets noMario's register before yoshiRide's.
     bool yoshiRide;
+    bool noMario;
     if (!(flags & (sys::SYSTEM_FLAG_MENU | sys::SYSTEM_FLAG_BERO))) {
         noMario = mario == nullptr;
         yoshiRide = IsYoshiRide(mario);
@@ -146,14 +159,14 @@ void Stay::update(Party* party) {
         math::Vec3 offset(0.0f, 1.0f, 0.0f);
         offset.set_x(cos * 0.0f + sin * 0.5f);
         offset.set_z(sin * 0.0f - cos * 0.5f);
-        bool hit1 = HitsToMario(party, mario, offset);
+        bool hit1 = HitsToMarioSide(party, mario, offset);
         rad = GetCamDir() * (nn::util::detail::FloatPi / nn::util::detail::FloatDegree180);
         sin = std::sin(rad);
         cos = std::cos(rad);
         math::Vec3 offset2(0.0f, 1.0f, 0.0f);
         offset2.set_x(cos * 0.0f - sin * 0.5f);
         offset2.set_z(sin * 0.0f + cos * 0.5f);
-        bool hit2 = HitsToMario(party, mario, offset2);
+        bool hit2 = HitsToMarioSide(party, mario, offset2);
         if (!hit0 && !hit1 && !hit2) {
             party->m_LostTime *= 0.9f;
         }

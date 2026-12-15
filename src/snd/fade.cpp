@@ -74,6 +74,22 @@ Fade::CtrlTypeTime::CtrlTypeTime(f32 start, f32 target, f32 time)
     m_CurrentCurve = 0;
 }
 
+Fade::CtrlTypeTime::CtrlTypeTime(const data::FadeData::Time* data)
+    : CtrlBase(0.0f), m_Time(0.0f), m_Curve(0), m_UseTime(false), m_Start(0.0f), m_Target(0.0f), m_Elapsed(0.0f),
+      m_Duration(0.0f), m_CurrentCurve(0) {
+    u32 curve;
+    if (data != nullptr) {
+        memcpy(&m_Time, data, sizeof(*data));
+        m_UseTime = true;
+        Reset(0.0f, 0.0f, m_Time);
+        curve = m_Curve;
+    } else {
+        Reset(0.0f, 0.0f, 0.0f);
+        curve = 0;
+    }
+    m_CurrentCurve = curve;
+}
+
 // 0x7100098b70
 bool Fade::CtrlTypeTime::Update(f32 frames) {
     f32 duration = m_Duration;
@@ -136,54 +152,20 @@ void Fade::Load(const char* name) {
     switch (data->type) {
     case TYPE_TIME: {
         const data::FadeData::Time* params = static_cast<const data::FadeData::Time*>(data->params);
-        CtrlTypeTime* ctrl = new (&m_Storage) CtrlTypeTime();
         m_Type = TYPE_TIME;
-        m_Ctrl = ctrl;
-        if (params != nullptr) {
-            ctrl->m_Time = params->time;
-            ctrl->m_Curve = params->curve;
-            ctrl->m_UseTime = true;
-            ctrl->m_Duration = params->time;
-            ctrl->m_CurrentCurve = params->curve;
-        }
+        m_Ctrl = new (&m_Storage) CtrlTypeTime(params);
         break;
     }
     case TYPE_AHDSR: {
         const data::FadeData::AHDSR* params = static_cast<const data::FadeData::AHDSR*>(data->params);
-        CtrlTypeAHDSR* ctrl = new (&m_Storage) CtrlTypeAHDSR();
         m_Type = TYPE_AHDSR;
-        m_Ctrl = ctrl;
-        ctrl->m_Value = 1.0f;
-        if (params != nullptr) {
-            memcpy(&ctrl->m_DataAttack, params, sizeof(data::FadeData::AHDSR));
-            ctrl->m_UseData = true;
-            ctrl->m_Sustain = ctrl->m_DataSustain;
-            ctrl->m_AttackCurve = ctrl->m_DataAttackCurve;
-            ctrl->m_DecayCurve = ctrl->m_DataDecayCurve;
-            ctrl->m_ReleaseCurve = ctrl->m_DataReleaseCurve;
-            // As in the game, the data's times are turned into frames of 16.67 ms.
-            ctrl->m_Attack = ctrl->m_DataAttack / DATA_FRAME_MSEC;
-            ctrl->m_Hold = ctrl->m_DataHold / DATA_FRAME_MSEC;
-            ctrl->m_Decay = ctrl->m_DataDecay / DATA_FRAME_MSEC;
-            ctrl->m_Release = ctrl->m_DataRelease / DATA_FRAME_MSEC;
-        }
+        m_Ctrl = new (&m_Storage) CtrlTypeAHDSR(params);
         break;
     }
     case TYPE_POINT: {
         const data::FadeData::Point* points = static_cast<const data::FadeData::Point*>(data->params);
-        CtrlTypePoint* ctrl = new (&m_Storage) CtrlTypePoint();
         m_Type = TYPE_POINT;
-        m_Ctrl = ctrl;
-        if (points != nullptr) {
-            memcpy(ctrl->m_Points, points, sizeof(ctrl->m_Points));
-            ctrl->m_From = 0.0f;
-            ctrl->m_Elapsed = 0.0f;
-            ctrl->m_UseData = true;
-            ctrl->m_To = ctrl->m_Points[0].value;
-            ctrl->m_Duration = ToFrames(ctrl->m_Points[0].time);
-            ctrl->m_Curve = ctrl->m_Points[0].curve;
-            ctrl->m_Index = 0;
-        }
+        m_Ctrl = new (&m_Storage) CtrlTypePoint(points);
         break;
     }
     default:
@@ -253,6 +235,19 @@ Fade::CtrlTypeAHDSR::CtrlTypeAHDSR()
     m_AttackElapsed = 0.0f;
     m_HoldElapsed = 0.0f;
     m_DecayElapsed = 0.0f;
+}
+
+Fade::CtrlTypeAHDSR::CtrlTypeAHDSR(const data::FadeData::AHDSR* data)
+    : CtrlBase(0.0f), m_DataAttack(0.0f), m_DataAttackCurve(0), m_DataHold(0.0f), m_DataDecay(0.0f), m_DataDecayCurve(0),
+      m_DataSustain(0.0f), m_DataRelease(0.0f), m_DataReleaseCurve(0), m_UseData(false), m_State(STATE_START),
+      m_AttackElapsed(0.0f), m_HoldElapsed(0.0f), m_DecayElapsed(0.0f), m_Sustain(1.0f), m_ReleaseElapsed(0.0f),
+      m_Attack(0.0f), m_Hold(0.0f), m_Decay(0.0f), m_Release(0.0f), m_From(0.0f), m_AttackCurve(0), m_DecayCurve(0),
+      m_ReleaseCurve(0) {
+    if (data != nullptr) {
+        memcpy(&m_DataAttack, data, sizeof(*data));
+        m_UseData = true;
+    }
+    Init();
 }
 
 bool Fade::CtrlTypeAHDSR::Update(f32 frames) {
@@ -344,6 +339,32 @@ void Fade::CtrlTypeAHDSR::SetRelease(Fade fade, bool force) {
             m_ReleaseCurve = time->m_CurrentCurve;
         }
     }
+}
+
+Fade::CtrlTypePoint::CtrlTypePoint(const data::FadeData::Point* data)
+    : CtrlBase(0.0f), m_UseData(false), m_From(0.0f), m_To(0.0f), m_Elapsed(0.0f), m_Duration(0.0f), m_Curve(0),
+      m_Index(-1) {
+    u32 curve;
+    s32 index;
+    if (data != nullptr) {
+        memcpy(m_Points, data, sizeof(m_Points));
+        m_UseData = true;
+        m_From = m_Value;
+        m_Elapsed = 0.0f;
+        m_To = m_Points[0].value;
+        m_Duration = ToFrames(m_Points[0].time);
+        curve = m_Points[0].curve;
+        index = 0;
+    } else {
+        SetValue(0.0f);
+        m_To = 0.0f;
+        m_Elapsed = 0.0f;
+        m_Duration = 0.0f;
+        curve = 0;
+        index = -1;
+    }
+    m_Curve = curve;
+    m_Index = index;
 }
 
 bool Fade::CtrlTypePoint::Update(f32 frames) {

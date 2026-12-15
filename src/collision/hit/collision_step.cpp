@@ -657,26 +657,46 @@ void CollisionStep::checkPair(ShapeObj* a, ShapeObj* b, u32 flags) {
         return;
     }
     bool position = (flags & CHECK_FLAG_POSITION) != 0;
-    math::Vec3 pos;
-    math::Vec3* posPtr = position ? &pos : nullptr;
-    if (!HitShapeObj(*a, *b, a->m_Owner->m_Matrix, b->m_Owner->m_Matrix, position ? &pos : nullptr)) {
+    union UninitVec3 {
+        math::Vec3 v;
+        UninitVec3() {}
+    } u;
+    math::Vec3* posPtr = position ? &u.v : nullptr;
+    const auto* ownerA = a->m_Owner;
+    u.v._v = vdupq_n_f32(0.0f);
+    const auto& matB = b->m_Owner->m_Matrix;
+    const auto& matA = ownerA->m_Matrix;
+    if (!HitShapeObj(*a, *b, matA, matB, posPtr)) {
         return;
     }
-    result::ResultPair pair;
     if (position) {
         // Both must take the other in by their hit indices 2 and 3 (the masks of the position
         // tests).
-        if ((b->m_Group & static_cast<u32>(a->m_HitIndices[2])) == 0 ||
-            (a->m_Group & static_cast<u32>(b->m_HitIndices[3])) == 0 ||
-            (static_cast<u32>(b->m_HitIndices[2]) & a->m_Group) == 0 ||
-            (static_cast<u32>(a->m_HitIndices[3]) & b->m_Group) == 0) {
+        if (__builtin_expect((a->m_HitIndices[2] & b->m_Group) == 0, 0)) {
             return;
         }
-        SetPairPos(pair, pos);
+        u32 m2 = static_cast<u32>(b->m_HitIndices[3]) & a->m_Group;
+        asm("" : "+r"(m2));
+        if (__builtin_expect(m2 == 0, 0)) {
+            return;
+        }
+        u32 m3 = static_cast<u32>(b->m_HitIndices[2]) & a->m_Group;
+        asm("" : "+r"(m3));
+        if (__builtin_expect(m3 == 0, 0)) {
+            return;
+        }
+        u32 m4 = static_cast<u32>(a->m_HitIndices[3]) & b->m_Group;
+        asm("" : "+r"(m4));
+        if (__builtin_expect(m4 == 0, 0)) {
+            return;
+        }
+        result::ResultPair pair;
         pair.m_Self = a;
         pair.m_Other = b;
+        *reinterpret_cast<float32x4_t*>(&pair.m_Pos) = vsetq_lane_f32(0.0f, u.v._v, 3);
         m_Results.push_back(pair);
     } else {
+        result::ResultPair pair;
         SetPairPos(pair, math::Vec3());
         pair.m_Self = a;
         pair.m_Other = b;

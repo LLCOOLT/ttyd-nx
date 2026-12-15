@@ -2,6 +2,7 @@
 
 #include "gfx/final_obj.h"
 
+#include "fake.h"
 #include "gfx/anim/skeletal_blend.h"
 #include "gfx/frame_buffer.h"
 #include "gfx/manager.h"
@@ -34,20 +35,15 @@ void FinalObj::calc() {}
 // 0x7100358cb0
 void FinalObj::draw(CommandBuffer& buffer) {
     nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_PRIMITIVES_BIT | NVN_BARRIER_INVALIDATE_TEXTURE_BIT);
-    buffer.current().SetRenderTargets(1, &m_Manager->m_DisplayTarget, nullptr);
-    m_Shader->load(buffer.current());
+    Manager* manager = m_Manager;
+    s32 current = buffer.m_Current;
+    auto* target = &manager->m_DisplayTarget;
+    buffer.m_Buffers[current].SetRenderTargets(1, target, nullptr);
+    m_Shader->m_Program->Load(&buffer.current());
     // The shared frame buffer's colour is read first and then replaced by the scene's.
-    nn::gfx::DescriptorSlot texture;
-    {
-        std::shared_ptr<FrameBuffer> frame = m_Manager->m_SharedFrameBuffer;
-        texture = frame->m_Colors[0]->getSlot();
-    }
-    nn::gfx::DescriptorSlot sampler = m_SamplerSlot;
-    {
-        std::shared_ptr<FrameBuffer> frame = m_Manager->m_SceneFrameBuffer;
-        texture = frame->m_Colors[0]->getSlot();
-    }
-    buffer.current().SetTextureAndSampler(0, nn::gfx::ShaderStage_Pixel, texture, sampler);
+    nn::gfx::DescriptorSlot texture = std::shared_ptr<FrameBuffer>(m_Manager->m_SharedFrameBuffer)->m_Colors[0]->getSlot();
+    texture = std::shared_ptr<FrameBuffer>(m_Manager->m_SceneFrameBuffer)->getColorSlot(0);
+    buffer.current().SetTextureAndSampler(0, nn::gfx::ShaderStage_Pixel, texture, m_SamplerSlot);
     m_Manager->setSceneViewport(buffer);
     ScreenSpaceObj::draw(buffer);
 }
@@ -76,7 +72,52 @@ inline void ApplyBlended(const nn::g3d::SkeletalAnimBlender& blender, nn::g3d::S
     blender.m_Flag |= 4;
 }
 
+inline void BlendAnim(nn::g3d::SkeletalAnimBlender& blender, nn::g3d::SkeletalAnimObj* anim, f32 weight) {
+    blender.m_Flag &= ~4;
+    u32 resFlag = anim != nullptr ? static_cast<const u32*>(anim->m_pRes)[1]
+                                  : blender.m_pSkeleton->GetResource()->GetFlag();
+    u32 idx = ((resFlag >> 12) & 7) | (blender.m_Flag & 2);
+    if (blender.m_pCallback != nullptr) {
+        idx |= 4;
+    }
+    (blender.*nn::g3d::SkeletalAnimBlender::s_pFuncBlend[idx])(anim, weight);
+}
+
+inline void ClearBlenderResult(nn::g3d::SkeletalAnimBlender& blender) {
+    blender.m_Flag |= 0xc;
+    std::memset(blender.m_pResultBuffer, 0, sizeof(u8) * 0x50 * blender.m_BoneCount);
+    BlendAnim(blender, nullptr, 1.0f);
+}
+
 }  // namespace
+
+// Inlined into ModelAnimSet::ModelAnimSet (0x7100239b40).
+SkeletalBlend::SkeletalBlend(ModelAnimSet* animSet) : m_AnimSet(animSet) {
+    nn::g3d::SkeletonObj* skeleton = static_cast<nn::g3d::ModelObj*>(animSet->m_Model->getG3dModel())->GetSkeleton();
+    m_Blender.m_pBufferPtr = nullptr;
+    m_Blender.m_pCallback = nullptr;
+    m_Blender.m_pSkeleton = skeleton;
+    // The SDK's builder: one memory block for the result, laid out at offset 0 when it has bytes.
+    u16 maxBones = static_cast<u16>(static_cast<nn::g3d::ModelObj*>(m_AnimSet->m_Model->getG3dModel())
+                                        ->GetResource()
+                                        ->GetSkeleton()
+                                        ->GetBoneCount());
+    size_t resultSize = static_cast<size_t>(maxBones) * 0x50;
+    ptrdiff_t resultOffset = resultSize != 0 ? 0 : -1;
+    // Main tests the bone count again for the allocation (a 32-bit compare beside the 64-bit one).
+    void* buffer = mem::g_Manager->Alloc(maxBones != 0 ? resultSize : 0, 0x10, 3);
+    m_Blender.m_pBufferPtr = buffer;
+    m_Blender.m_MaxBoneCount = maxBones;
+    m_Blender.m_BoneCount = maxBones;
+    m_Blender.m_pResultBuffer =
+        buffer == nullptr || resultOffset < 0 ? nullptr : static_cast<u8*>(buffer) + resultOffset;
+    m_Blender.m_Flag = 8;
+    u16 boneCount = static_cast<u16>(
+        static_cast<nn::g3d::ModelObj*>(m_AnimSet->m_Model->getG3dModel())->GetSkeleton()->GetBoneCount());
+    m_Blender.m_BoneCount = boneCount;
+    m_Blender.m_Flag = (m_Blender.m_Flag & ~0xfu) | 0xeu;
+    std::memset(m_Blender.m_pResultBuffer, 0, boneCount * 0x50);
+}
 
 // 0x7100358f04
 void SkeletalBlend::calculate() {
@@ -97,16 +138,26 @@ void SkeletalBlend::calculate() {
         }
         return;
     }
-    m_Blender.ClearResult();
+    ClearBlenderResult(m_Blender);
     for (s32 i = 0; i < static_cast<s32>(m_AnimSet->m_Anims.size()); i++) {
         ModelAnim* anim = m_AnimSet->m_Anims[i].get();
         if (anim == nullptr || !anim->m_SkeletalAnim.HasResource()) {
             continue;
         }
-        f32 weight = m_AnimSet->m_Anims[i] != nullptr ? m_AnimSet->m_Alphas[i] : 0.0f;
-        nn::g3d::SkeletalAnimObj& skel = anim->m_SkeletalAnim;
-        skel.Calculate();
-        m_Blender.Blend(&skel, weight);
+        f32 weight = m_AnimSet->getAnime(i) != nullptr ? m_AnimSet->m_Alphas[i] : 0.0f;
+        m_Blender.m_Flag &= ~4;
+        // FAKE: FAKE_VALUE (docs/FAKES.md): keeps `anim` from folding `skel->m_pRes` with
+        // `HasResource()` across `Calculate()`, matching main's pre-index `[x20, #0x88]!` and
+        // `[x20, #0x68]` without spilling `x24`.
+        FAKE_VALUE(anim);
+        nn::g3d::SkeletalAnimObj* skel = &anim->m_SkeletalAnim;
+        skel->Calculate();
+        u32 resFlag = static_cast<const u32*>(skel->m_pRes)[1];
+        u32 idx = ((resFlag >> 12) & 7) | (m_Blender.m_Flag & 2);
+        if (m_Blender.m_pCallback != nullptr) {
+            idx |= 4;
+        }
+        (m_Blender.*nn::g3d::SkeletalAnimBlender::s_pFuncBlend[idx])(skel, weight);
     }
 }
 

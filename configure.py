@@ -90,7 +90,7 @@ GAME_FLAGS = ["--target=aarch64-linux-musl", "-fsigned-char", "-fno-builtin-bcmp
 # without LTO: it calls operator new/delete instead of inlining them and reaches its own vtables
 # through the GOT. These snd units are the game's own sound code, after the library, built with
 # LTO like the rest of the game.
-SND_GAME = ["battle", "custom_bgm", "custom_ff", "fnd/vec3", "fx/fx_sample", "fx/fx_sample_target_owner", "gobj", "gogo_s", "memory",
+SND_GAME = ["battle", "battle_data", "custom_bgm", "custom_ff", "fnd/vec3", "fx/fx_sample", "fx/fx_sample_target_owner", "gobj", "gogo_s", "memory",
             "proxy_mem_snd", "ray_voice", "sound3_d_engine_gogo_s", "target_elf_file", "target_file",
             "target_sound3_d_engine", "target_vibration"]
 
@@ -127,6 +127,10 @@ AREAS = [
     # reference) with a lifetime start and no end: the patched
     # clang's -clang-argtemp-lifetime=9 (tools/llvm13/fork-options.patch, CGCall.cpp/CGExpr.cpp).
     *[(f"src/wld/btl/ui/{name}.cpp", "libcxx", GAME_FLAGS + ARGTEMP_START_ONLY, True) for name in ARGTEMP_UNITS],
+    # fs::Manager's unit: the by-value std::function temporaries of the preLoad format lambdas have a
+    # lifetime start and no end in main (their two arms share one slot below the va_list copy); its
+    # reference temporaries keep both markers (=1, not =9: the constructor, resetCache and exists).
+    ("src/fs/manager.cpp", "libcxx", GAME_FLAGS + ["-mllvm", "-clang-argtemp-lifetime=1"], True),
     ("src/**/*.cpp", "libcxx", GAME_FLAGS, True),
 ]
 

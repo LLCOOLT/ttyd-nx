@@ -134,14 +134,16 @@ void LoadHintScript() {
 // 0x7100aa3700
 void StartHintCommand() {
     std::string decl = "void call(void)";
-    as::Script* script = s_HintScript.getAs<res::ResScript>()->getScript().get();
-    if (as::g_Manager->findFunction(script, decl.c_str(), nullptr, false) == nullptr) {
+    if (as::g_Manager->findFunction(s_HintScript.getAs<res::ResScript>()->getScript().get(), decl.c_str(), nullptr,
+                                    false) == nullptr) {
         return;
     }
     g_HintContext = as::g_Manager->createNamedContext(
         "party_hint_command", as::ScriptHandle(s_HintScript.getAs<res::ResScript>()->getScript()), decl.c_str(), 0,
         0x10, 2);
-    as::g_Manager->executeContext(g_HintContext);
+    if (g_HintContext.get() != nullptr) {
+        as::g_Manager->executeContext(g_HintContext);
+    }
 }
 
 // Whether the flag `name` is set: a "GSWF..." or "GF..." name is a story flag, anything else a

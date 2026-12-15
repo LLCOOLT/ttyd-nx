@@ -306,22 +306,24 @@ static as::string GetAnimeName(s32 index) {
 // 0x71005f5560. Only the first lookup of the context is null-tested in main: the others are
 // running(). The two early returns are separate tests in main (one `||` changes the registers).
 static void WaitAnimeFrame(f32 frame, s32 index) {
+    as::Context* context;
     if (GetGmap(as::Context::current()) == nullptr) {
-        as::Context::running()->done();
-        return;
-    }
-    if (GetTotalAnimeFrame(index) < frame) {
-        as::Context::running()->done();
-        return;
-    }
-    f32 now = GetAnimeFrame(index);
-    f32 total = GetTotalAnimeFrame(index);
-    as::Context* context = as::Context::running();
-    if (now < frame && now < total && frame < total) {
-        context->end(as::NATIVE_SUSPEND);
+        context = as::Context::running();
+        context->m_ScriptContext->SetCustomInt(as::NATIVE_DONE);
+    } else if (GetTotalAnimeFrame(index) < frame) {
+        context = as::Context::running();
+        context->m_ScriptContext->SetCustomInt(as::NATIVE_DONE);
     } else {
-        context->done();
+        f32 now = GetAnimeFrame(index);
+        f32 total = GetTotalAnimeFrame(index);
+        context = as::Context::running();
+        if (now < frame && now < total && frame < total) {
+            context->m_ScriptContext->SetCustomInt(as::NATIVE_SUSPEND);
+        } else {
+            context->m_ScriptContext->SetCustomInt(as::NATIVE_DONE);
+        }
     }
+    context->m_AbortHandler = nullptr;
 }
 
 static void SetAnimeStopSystemFlag(bool stop, s32 index, s32 sys_flag) {

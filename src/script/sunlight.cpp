@@ -50,14 +50,15 @@ void SunlightObj::apply() {
                 continue;
             }
             gfx::cam::View* view = g_Wld->m_GfxObj->getCamera3d()->m_View;
-            math::Vec3 eye(view->m_Eye);
             math::Vec3 dir(view->m_At);
+            math::Vec3 eye(view->m_Eye);
             dir -= eye;
             dir.Normalize();
             math::Vec3 pos = m_Offset + (eye + dir * m_Dist);
             if (pos.get_z() < m_LimitZ) {
                 pos.set_z(m_LimitZ);
             }
+            asm("" : "+w"(pos._v));
             for (u32 i = 0; i < static_cast<u32>(effect.m_EmitterCount); i++) {
                 if (effect.m_EmitterCount <= static_cast<s32>(i)) {
                     continue;

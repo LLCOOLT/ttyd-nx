@@ -256,11 +256,47 @@ RelayPoint* RelayTable::findNext(const RelayPoint* prev, u32 group, u32 unused, 
     return found;
 }
 
+// FAKE: unit-local copy of RelayPoint::getPlace() with [[likely]] on the 9 switch cases and
+// __builtin_expect(..., 1) on both case-0 m_Result null checks (docs/FAKES.md) so
+// MachineBlockPlacement tail-duplicates the match check into the unconditional arms without
+// regressing RelayPoint::getPlace().
+static inline s32 getPlaceFindKind(const RelayPoint* point) {
+    switch (point->m_ShapeGroup) {
+    [[likely]] case 0: {
+        const HitInfo* info = point->m_Info;
+        const ResultAreaHit* area =
+            __builtin_expect(info->m_Result != nullptr, 1) ? info->GetResult<ResultAreaHit>() : nullptr;
+        if (area != nullptr) {
+            return area->m_Type == 2 ? RELAY_PLACE_MESH : (area->m_Type == 3 ? RELAY_PLACE_MESH_SIDE : RELAY_PLACE_NONE);
+        }
+        const result::ResultMeshHit* mesh =
+            __builtin_expect(info->m_Result != nullptr, 1) ? info->GetResult<result::ResultMeshHit>() : nullptr;
+        return mesh != nullptr ? RELAY_PLACE_MESH : RELAY_PLACE_NONE;
+    }
+    [[likely]] case 2:
+        return RELAY_PLACE_OTHER;
+    [[likely]] case 8:
+        return RELAY_PLACE_SHAPE;
+    [[likely]] case 0x10:
+        return 3;
+    [[likely]] case 0x100:
+        return RELAY_PLACE_MESH;
+    [[likely]] case 0x200:
+        return RELAY_PLACE_MESH_SIDE;
+    [[likely]] case 0x800:
+        return RELAY_PLACE_SHAPE;
+    [[likely]] case 0x4000:
+    [[likely]] case 0x8000:
+        return RELAY_PLACE_OTHER;
+    }
+    return RELAY_PLACE_NONE;
+}
+
 // 0x7100223bfc
 RelayPoint* RelayTable::findKind(u32 group, s32 place) {
     RelayPoint* found = nullptr;
     for (RelayPoint* point = m_Lists[group]; point != nullptr; point = point->m_Next) {
-        if (point->m_Info->m_Group == group && point->getPlace() == place) {
+        if (point->m_Info->m_Group == group && getPlaceFindKind(point) == place) {
             found = point;
             if ((point->m_Flags & RELAY_FLAG_STAY) != 0) {
                 break;

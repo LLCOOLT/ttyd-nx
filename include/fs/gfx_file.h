@@ -18,13 +18,16 @@ class ResFileBindings;
 
 namespace fs {
 
+// Every virtual is inline, so the class has no key function and its vtable is linkonce: main emits
+// it with gfx::ShaderLibrary (0x7100ebb3a0, after the shared_ptr<gfx::Shader> vtable), the first
+// module that keeps it, and fs::Manager::openNow<GfxFile> there stores it with adrp/add.
 class GfxFile : public File {
 public:
     GfxFile(Manager* manager, const char* name, nn::MemoryResource* memory) : File(manager, name, memory) {}
-    ~GfxFile() override;  // 0x7100234040 (deleting); the complete destructor is File's
+    ~GfxFile() override {}  // 0x7100234040 (deleting); the complete destructor is File's
 
-    bool _isGpuResource() override;  // 0x7100234030
-    bool _needsSetup() override;     // 0x7100234038
+    bool _isGpuResource() override { return true; }  // 0x7100234030
+    bool _needsSetup() override { return true; }     // 0x7100234038
 };
 
 // A texture archive (.bntx).

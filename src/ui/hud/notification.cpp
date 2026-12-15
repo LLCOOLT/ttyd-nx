@@ -239,7 +239,7 @@ NotificationItem::NotificationItem(Manager* manager, gfx::SceneObj* scene)
     }
     m_Node = g_SceneNodes->addNode("NotificationItem");
     wld::chr::ChrHandle player(wld::fld::g_Manager->m_PlayerManager->getPlayer());
-    m_Chr = wld::chr::ChrHandle(player.get());
+    m_Chr = player;
 }
 
 // 0x71006b0504
@@ -278,7 +278,7 @@ void NotificationItem::update() {
         }
     }
     s32 waitTimer = m_WaitTimer;
-    if (waitTimer > 0) {
+    if (waitTimer != 0) {
         waitTimer--;
         m_WaitTimer = waitTimer;
     }

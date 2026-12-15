@@ -2312,95 +2312,90 @@ static void ClearSoundSignalAddName(s32 id, s32 parts) {
     as::Context::current()->done();
 }
 
-// Starts a move of `p` from where it is toward (x, y, z) (KEEP_F keeps the old target's value):
-// the move's angle and length on the XZ plane and the direction it faces. Returns the length.
-static f32 StartPartsMove(UNITPARTS* p, f32 x, f32 y, f32 z) {
-    SetKeep(p->m_MovePosition, p->m_Position.get_x(), p->m_Position.get_y(), p->m_Position.get_z());
-    SetKeep(p->m_MoveTargetPosition, x, y, z);
-    f32 dx = x - p->m_Position.get_x();
-    f32 dz = z - p->m_Position.get_z();
-    p->m_MoveAngle = wld::AngleABf(p->m_Position.get_x(), p->m_Position.get_z(), x, z);
-    f32 distance = std::sqrt(dx * dx + dz * dz);
-    if (dx > 0.0f) {
-        p->m_MoveDirection = 1;
-    } else if (dx < 0.0f) {
-        p->m_MoveDirection = -1;
-    }
-    return distance;
-}
-
-// Moves the part's move position `dist` along its move angle on the XZ plane.
-static inline void StepPartsMove(UNITPARTS* p, f32 dist) {
-    f32 x = p->m_MovePosition.get_x();
-    f32 z = p->m_MovePosition.get_z();
-    wld::MovePos(dist, p->m_MoveAngle, &x, &z);
-    p->m_MovePosition.set_x(x);
-    p->m_MovePosition.set_z(z);
-}
-
 // The part jumps to (x, y, z) in `frame` frames (0: at its move speed) under its fall
 // acceleration, landing no lower than the target. The last argument is not read.
+//
+// The shape is fixed by main's code, not by taste:
+// - The null-part case is the `else` of the whole body, so its done() comes last in the IR.
+//   Branch folding then keeps the count==0 path's tail-call blocks, block placement puts
+//   them after that path, and end(NATIVE_SUSPEND) keeps its own copy of the end sequence,
+//   as in main. With an early `if (p == nullptr) return`, the end path shares that code.
+// - `if (!count)` puts the count==0 body first in the IR. The post-RA scheduler then keeps
+//   main's `str` before `fmul` in that block (it ends in a `b`, so no live-out tracking).
+// - The JumpSpeed statement comes before the MoveSpeed one: main's `fsub s3, s8, s10`.
+// - `rise` is computed before m_MovePosition is read, so the JumpSpeed load is the loop
+//   block's first memory access. Reassociate then orders the fmul as main does.
 // 0x71007c42a0
 static void JumpPartsPosition(s32 id, s32 parts, f32 x, f32 y, f32 z, f32 frame, s32) {
     UNITPARTS* p = GetParts(id, parts);
     as::Context* context = as::Context::current();
-    if (p == nullptr) {
-        context->done();
-        return;
-    }
-    if (context->isFirstCall()) {
-        p->m_MoveMode = MOVEMODE_MOVE;
-        if (frame != 0.0f) {
-            p->m_JumpFrame = frame;
+    if (p != nullptr) {
+        if (context->isFirstCall()) {
+            p->m_MoveMode = MOVEMODE_MOVE;
+            if (frame != 0.0f) {
+                p->m_JumpFrame = frame;
+            }
+            SetKeepYXZ(p->m_MoveTargetPosition, x, y, z);
+            math::Vec3 pos = p->m_Position;
+            SetKeep(p->m_MovePosition, pos.get_x(), pos.get_y(), pos.get_z());
+            f32 dx = x - pos.get_x();
+            f32 dz = z - pos.get_z();
+            p->m_MoveAngle = wld::AngleABf(pos.get_x(), pos.get_z(), x, z);
+            f32 distance = std::sqrt(dx * dx + dz * dz);
+            if (dx > 0.0f) {
+                p->m_MoveDirection = 1;
+            } else if (dx < 0.0f) {
+                p->m_MoveDirection = -1;
+            }
+            f32 count = p->m_JumpFrame;
+            f32 speed;
+            f32 moved;
+            if (!count) {
+                speed = p->m_MoveSpeed;
+                count = static_cast<f32>(static_cast<s32>(distance / speed));
+                p->m_JumpFrame = count;
+                moved = speed * count;
+            } else {
+                speed = distance / count;
+                moved = count * speed;
+                p->m_MoveSpeed = speed;
+            }
+            p->m_MoveDistance = distance - moved;
+            if (count) {
+                p->m_JumpSpeed = (y - pos.get_y()) / count + count * p->m_FallAccel * 0.5f;
+                p->m_MoveSpeed = speed + (distance - moved) / count;
+            } else {
+                as::Context::current()->done();
+                return;
+            }
         }
-        f32 startY = p->m_Position.get_y();
-        f32 distance = StartPartsMove(p, x, y, z);
-        f32 count = p->m_JumpFrame;
-        f32 speed;
-        f32 moved;
-        if (count == 0.0f) {
-            speed = p->m_MoveSpeed;
-            count = static_cast<f32>(static_cast<s32>(distance / speed));
-            p->m_JumpFrame = count;
-            moved = speed * count;
-        } else {
-            speed = distance / count;
-            moved = count * speed;
-            p->m_MoveSpeed = speed;
+        f32 step = pouch::g_PouchData->fieldTimeStep;
+        while (step > 0.0f) {
+            f32 t = std::fmin(step, 1.0f);
+            f32 rise = p->m_JumpSpeed * t;
+            f32 py = p->m_MovePosition.get_y() + rise;
+            p->m_JumpSpeed -= t * p->m_FallAccel;
+            p->m_MovePosition.set_y(py);
+            if (p->m_JumpSpeed < 0.0f && py < p->m_MoveTargetPosition.get_y()) {
+                p->m_MovePosition.set_y(p->m_MoveTargetPosition.get_y());
+            }
+            wld::btl::MovePos(t * p->m_MoveSpeed, p->m_MoveAngle, p->m_MovePosition);
+            p->m_Position = p->m_MovePosition;
+            p->m_JumpFrame -= t;
+            if (p->m_JumpFrame <= 0.0f) {
+                break;
+            }
+            step -= t;
         }
-        p->m_MoveDistance = distance - moved;
-        if (count == 0.0f) {
-            as::Context::current()->done();
+        if (p->m_JumpFrame <= 0.0f) {
+            p->m_Position = p->m_MoveTargetPosition;
+            as::Context::current()->end(as::NATIVE_SUSPEND);
             return;
         }
-        p->m_MoveSpeed = speed + (distance - moved) / count;
-        p->m_JumpSpeed = (y - startY) / count + count * p->m_FallAccel * 0.5f;
-    }
-    f32 step = pouch::g_PouchData->fieldTimeStep;
-    f32 left = p->m_JumpFrame;
-    while (step > 0.0f) {
-        f32 t = std::fmin(step, 1.0f);
-        f32 py = p->m_MovePosition.get_y() + p->m_JumpSpeed * t;
-        p->m_JumpSpeed -= t * p->m_FallAccel;
-        p->m_MovePosition.set_y(py);
-        if (p->m_JumpSpeed < 0.0f && py < p->m_MoveTargetPosition.get_y()) {
-            p->m_MovePosition.set_y(p->m_MoveTargetPosition.get_y());
-        }
-        StepPartsMove(p, t * p->m_MoveSpeed);
-        step -= t;
-        p->m_Position = p->m_MovePosition;
-        left = p->m_JumpFrame - t;
-        p->m_JumpFrame = left;
-        if (left <= 0.0f) {
-            break;
-        }
-    }
-    if (left > 0.0f) {
         as::Context::current()->wait();
-        return;
+    } else {
+        context->done();
     }
-    p->m_Position = p->m_MoveTargetPosition;
-    as::Context::current()->end(as::NATIVE_SUSPEND);
 }
 
 // The part's jump goes on from where it is until it lands: on the audience's area beyond the
@@ -2417,13 +2412,17 @@ static void JumpPartsContinue(s32 id, s32 parts) {
         p->m_MoveMode = MOVEMODE_MOVE;
         SetKeep(p->m_MovePosition, p->m_Position.get_x(), p->m_Position.get_y(), p->m_Position.get_z());
     }
+    // FAKE (docs/FAKES.md): the move's start, current and target positions read as an array, so
+    // the loop's reads of the current position get their own address (main's preheader
+    // `ldr q0, [x20, #0xe0]` before the `add` for MovePos's argument).
+    math::Vec3* moves = &p->m_MoveStartPosition;
     f32 step = pouch::g_PouchData->fieldTimeStep;
     while (step > 0.0f) {
         f32 t = std::fmin(step, 1.0f);
         f32 speedY = p->m_JumpSpeed;
         p->m_JumpSpeed = speedY - t * p->m_FallAccel;
         // As in main, the rise is not scaled by the frame's time.
-        p->m_MovePosition.set_y(p->m_MovePosition.get_y() + speedY);
+        moves[1].set_y(moves[1].get_y() + speedY);
         wld::btl::MovePos(t * p->m_MoveSpeed, p->m_MoveAngle, p->m_MovePosition);
         step -= t;
         p->m_Position = p->m_MovePosition;

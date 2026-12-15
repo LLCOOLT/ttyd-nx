@@ -12,6 +12,8 @@
 #include "nn/gfx/gfx_DescriptorSlot.h"
 #include "nn/gfx/gfx_Sampler.h"
 #include "nn/util/util_MathTypes.h"
+#include "gfx/util/sampler.h"
+#include "nn/util/util_VectorApi.h"
 
 namespace gfx {
 
@@ -24,15 +26,17 @@ public:
 
     // One set of environment constants (0xa0 bytes).
     struct Env {
-        f32 m_LightAltitude;  // 0x00
-        f32 m_LightAzimuth;   // 0x04
-        f32 m_ExposureBias;   // 0x08: written as its power of two
+        // The defaults (the light from the south-east, white, unit intensities) are member
+        // initializers: main stores them in member order, before the names.
+        f32 m_LightAltitude = 45.0f;  // 0x00
+        f32 m_LightAzimuth = 170.0f;  // 0x04
+        f32 m_ExposureBias = 0.0f;    // 0x08: written as its power of two
         u8 pad_0c[0x10 - 0x0c];
-        nn::util::Vector3fType m_LightColor;  // 0x10: written times pi
+        nn::util::Vector3fType m_LightColor = nn::util::MakeVector3fType(1.0f, 1.0f, 1.0f);  // 0x10: written times pi
         // The ambient (x), metal specular ambient (y) and diffuse IBL (z) intensities, each
         // written to all three channels of its constant.
-        nn::util::Vector3fType m_Intensities;  // 0x20
-        nn::util::Float4 m_Params;  // 0x30: copied to the constants as they are (not traced)
+        nn::util::Vector3fType m_Intensities = nn::util::MakeVector3fType(1.0f, 1.0f, 1.0f);  // 0x20
+        nn::util::Float4 m_Params = {0.0f, 0.0f, 0.0f, 0.0f};  // 0x30: copied to the constants as they are (not traced)
         std::string m_IblNames[IBL_COUNT];  // 0x40: as EnvObj's
         nn::gfx::DescriptorSlot m_IblSlots[IBL_COUNT];  // 0x88
     };
@@ -70,8 +74,7 @@ public:
     Env m_Envs[ENV_COUNT];                  // 0x780
     nn::util::Vector3fType m_LightDirection;  // 0x960: of the environment written last
     u8 pad_970[0x980 - 0x970];
-    nn::gfx::Sampler m_Sampler;              // 0x980
-    nn::gfx::DescriptorSlot m_SamplerSlot;   // 0x9f8
+    util::Sampler m_Sampler;                 // 0x980
     nn::gfx::DescriptorSlot m_PreDfgSlot;    // 0xa00: the "PreDFG" texture, bound to slot 31
     nn::gfx::Sampler m_SecondSampler;        // 0xa08: not initialized by the constructor
     nn::gfx::DescriptorSlot m_SecondSamplerSlot;  // 0xa80

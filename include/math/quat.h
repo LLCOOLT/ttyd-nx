@@ -131,9 +131,21 @@ inline Quat Quat::FromEulerianAngle(f32 yaw, f32 pitch, f32 roll) {
     f64 w = cosYaw * cosRoll * cosPitch + sinYaw * sinRoll * sinPitch;
     f32 fy = static_cast<f32>(cosYaw * cosRoll * sinPitch + sinYaw * sinRoll * cosPitch);
     f32 fx = static_cast<f32>(cosYaw * sinRoll * cosPitch - sinYaw * cosRoll * sinPitch);
+#if defined(SCRIPT_MATH_QUAT_CPP)
+    float32x4_t v;
+    v = vsetq_lane_f32(fx, v, 0);
+    v = vsetq_lane_f32(fy, v, 1);
+    asm("" : "+w"(v), "+w"(cosPitch));
+    f32 fz = static_cast<f32>(sinYaw * cosRoll * cosPitch - cosYaw * sinRoll * sinPitch);
+    f32 fw = static_cast<f32>(w);
+    v = vsetq_lane_f32(fz, v, 2);
+    v = vsetq_lane_f32(fw, v, 3);
+    return Quat(v);
+#else
     f32 fz = static_cast<f32>(sinYaw * cosRoll * cosPitch - cosYaw * sinRoll * sinPitch);
     f32 fw = static_cast<f32>(w);
     return Quat(fx, fy, fz, fw);
+#endif
 }
 
 inline Quat Quat::FromEulerianAngle(const Vec3& rot) { return FromEulerianAngle(rot.get_z(), rot.get_y(), rot.get_x()); }

@@ -1,4 +1,5 @@
 #include "wld/chr/kind_cast.h"
+#include "fake.h"
 #include "wld/fld/player/player.h"
 #include "wld/fld/player/state.h"
 #include "wld/fld/player/gold_texture.h"
@@ -805,15 +806,21 @@ bool Player::isStartPartyAbility() {
             return false;
         }
     }
-    u32 buttons = m_Buttons;
+    register u32 buttons asm("w20") = m_Buttons;
     u32 disabled = m_DisabledButtons;
     if ((buttons & BUTTONS_SHORTCUT_MASK) == 0x80 && !(disabled & 0x80)) {
         return true;
     }
-    if (std::string_view(m_Style->m_Name) != "MarioYoshiRide") {
+    // FAKE: pin buttons to w20 and prevent SimplifyCFG from folding the MarioYoshiRide button check into cset
+    FAKE_USE_VOLATILE(buttons);
+    std::string_view name(m_Style->m_Name);
+    if (name.size() != 14 || __builtin_expect(std::memcmp(name.data(), "MarioYoshiRide", 14) != 0, 1)) {
         return false;
     }
-    return (buttons & 0x80000) && !(disabled & 0x80000);
+    if (__builtin_expect((buttons & 0x80000) != 0, 0) && !(disabled & 0x80000)) {
+        return true;
+    }
+    return false;
 }
 
 bool Player::isEnableQuickMenu() {
@@ -1781,45 +1788,64 @@ static inline bool IsBadgeEquipped(const pouch::PouchData* pouch, const char* id
     return count != 0;
 }
 
+// The sound of the Pikkyoron badge `kind` (R, Y, B, G, P); `name` is left as it is for any other kind.
+// Shared with PlayAttackFxSE: main reads one table of 8-byte pointers from both, with a sign-extended
+// index (`ldrsw`). The two switches' lookup tables are merged at the link, so the table keeps two
+// users and is not turned into relative offsets; a static array instead gets a zero-extended index
+// (the range test lets CVP prove it positive).
+static inline void SetPikkyoronSE(std::string& name, s32 kind) {
+    switch (kind) {
+    case 0:
+        name = "SE_MAR_Badge_PikkyoronA";
+        break;
+    case 1:
+        name = "SE_MAR_Badge_PikkyoronB";
+        break;
+    case 2:
+        name = "SE_MAR_Badge_PikkyoronC";
+        break;
+    case 3:
+        name = "SE_MAR_Badge_PikkyoronD";
+        break;
+    case 4:
+        name = "SE_MAR_Badge_PikkyoronE";
+        break;
+    }
+}
+
 // 0x7100530318
 void Player::playStampSE() {
-    static const char* const s_StampSE[] = {
-        "SE_MAR_Badge_PikkyoronA", "SE_MAR_Badge_PikkyoronB", "SE_MAR_Badge_PikkyoronC",
-        "SE_MAR_Badge_PikkyoronD", "SE_MAR_Badge_PikkyoronE",
-    };
-    pouch::PouchData* pouch = pouch::g_PouchData;
     std::vector<s32> kinds;
-    if (IsBadgeEquipped(pouch, "ITEM_BADGE_PIKKYORO_R")) {
+    if (IsBadgeEquipped(pouch::g_PouchData, "ITEM_BADGE_PIKKYORO_R")) {
         kinds.push_back(0);
     }
-    if (IsBadgeEquipped(pouch, "ITEM_BADGE_PIKKYORO_Y")) {
+    if (IsBadgeEquipped(pouch::g_PouchData, "ITEM_BADGE_PIKKYORO_Y")) {
         kinds.push_back(1);
     }
-    if (IsBadgeEquipped(pouch, "ITEM_BADGE_PIKKYORO_B")) {
+    if (IsBadgeEquipped(pouch::g_PouchData, "ITEM_BADGE_PIKKYORO_B")) {
         kinds.push_back(2);
     }
-    if (IsBadgeEquipped(pouch, "ITEM_BADGE_PIKKYORO_G")) {
+    if (IsBadgeEquipped(pouch::g_PouchData, "ITEM_BADGE_PIKKYORO_G")) {
         kinds.push_back(3);
     }
-    if (IsBadgeEquipped(pouch, "ITEM_BADGE_PIKKYORO_P")) {
+    if (IsBadgeEquipped(pouch::g_PouchData, "ITEM_BADGE_PIKKYORO_P")) {
         kinds.push_back(4);
     }
     if (kinds.size() == 0) {
         return;
     }
     std::string name;
-    s32 index = 0;
+    const s32* kind = &kinds[0];
     if (kinds.size() >= 2) {
-        // A random pick in [0, |count|) (0 for none).
+        s32 index = 0;
         s32 count = static_cast<s32>(kinds.size());
         if (count != 0) {
             std::uniform_int_distribution<s32> dist(0, std::abs(count) - 1);
             index = dist(math::g_RandomEngine);
         }
+        kind = &kinds[index];
     }
-    if (static_cast<u32>(kinds[index]) <= 4) {
-        name = s_StampSE[kinds[index]];
-    }
+    SetPikkyoronSE(name, *kind);
     if (!name.empty()) {
         playSE(name.c_str(), 1.0f, 0.0f);
     }
@@ -1827,8 +1853,9 @@ void Player::playStampSE() {
 
 static inline gfx::models::PeraChara* CastPeraChara(base::ModelUnit* unit) {
     const std::type_info* type = reinterpret_cast<const std::type_info*>(unit->m_TypeInfo);
+    void* obj = unit->obj;
     return *type == typeid(gfx::models::PeraChara)
-               ? static_cast<gfx::models::PeraChara*>(unit->obj)
+               ? static_cast<gfx::models::PeraChara*>(obj)
                : nullptr;
 }
 
@@ -1854,7 +1881,10 @@ static inline void SetWhiteBackValue(base::Model* model, bool enable) {
 // The pera object shown now (the model's current object as a PeraChara, or null).
 static inline gfx::models::PeraChara* CurrentPeraChara(Player* player) {
     base::Model* model = player->m_ModelLoads.m_Model.operator->();
-    return CastPeraChara(model->m_Objs[model->m_CurrentObj]);
+    base::ModelUnit* const* objs = model->m_Objs.data();
+    u32 idx = model->m_CurrentObj;
+    return reinterpret_cast<gfx::models::PeraChara*>(
+        __builtin_annotation(reinterpret_cast<uintptr_t>(CastPeraChara(objs[idx])), "fake"));
 }
 
 // 0x7100528038
@@ -2176,54 +2206,70 @@ void Player::setupStyle() {
     m_UpdateEnabled = true;
 }
 
+// Whether `target` is good ground to put the player back on: the point and the four points half
+// a unit around it are all good (`out` gets where the point stands). getRecoverPos's check of
+// each direction; inlined into it (no copy left in main; invented name, NAME_PROVENANCE.md).
+static bool IsGoodRecoverPos(const math::Vec3& target, math::Vec3* out) {
+    math::Vec3 ground;
+    math::Vec3 pos = target;
+    if (IsBadRecoverPos(pos, &ground) ||
+        IsBadRecoverPos(pos + math::Vec3(-0.5f, 0.0f, 0.0f), nullptr) ||
+        IsBadRecoverPos(pos + math::Vec3(0.5f, 0.0f, 0.0f), nullptr) ||
+        IsBadRecoverPos(pos + math::Vec3(0.0f, 0.0f, -0.5f), nullptr) ||
+        IsBadRecoverPos(pos + math::Vec3(0.0f, 0.0f, 0.5f), nullptr)) {
+        return false;
+    }
+    if (out != nullptr) {
+        *out = ground;
+    }
+    return true;
+}
+
 // 0x710052e66c
 math::Vec3 Player::getRecoverPos() {
-    math::Vec3 push = math::Vec3::Zero();
+    math::Vec3 push = fld::item::SetupZeroPos();
+    math::Vec3 result = fld::item::SetupZeroPos();
     s32 count = 0;
+    math::Vec3 pos = m_RecoverPos;
+    math::Vec3 up(0.0f, 1.5f, 0.0f);
+    math::Vec3 start;
+    start = pos + up;
     // Sixteen directions around the recover position: the free ones whose ground is good push
     // the position away from the walls.
     for (u32 i = 0; i < 16; i++) {
-        f32 angle = static_cast<f32>(i) * 0.0625f * 360.0f * (math::PI / 180.0f);
-        f32 s = std::sin(angle);
-        f32 c = std::cos(angle);
-        math::Vec3 offset(c * 0.0f - s * 1.3f, 0.0f, s * 0.0f + c * 1.3f);
-        math::Vec3 start = m_RecoverPos + math::Vec3(0.0f, 1.5f, 0.0f);
-        CollisionSegment segment(start, start + offset);
-        CollisionResult result;
-        if (g_CollisionScene->checkSegment(&result, segment, nullptr, getCollisionMask())) {
+        // The step of 1.3 units turned to the i-th direction (math::RotateDir, inlined by the link).
+        math::Vec3 dir(0.0f, 0.0f, 1.3f);
+        math::RotateDir(dir, static_cast<f32>(i) * 0.0625f * 360.0f);
+        math::Vec3 offset = fld::item::SetupZeroPos();
+        offset = dir;
+        math::Vec3 end = pos + offset;
+        CollisionSegment segment;
+        segment.m_Start = start;
+        segment.m_End = end + up;
+        CollisionResult hit;
+        if (g_CollisionScene->checkSegment(&hit, segment, nullptr, getCollisionMask())) {
             continue;
         }
-        math::Vec3 end = m_RecoverPos + offset;
-        math::Vec3 groundPos;
-        if (!IsBadRecoverPos(end, &groundPos) &&
-            !IsBadRecoverPos(end + math::Vec3(-0.5f, 0.0f, 0.0f), nullptr) &&
-            !IsBadRecoverPos(end + math::Vec3(0.5f, 0.0f, 0.0f), nullptr) &&
-            !IsBadRecoverPos(end + math::Vec3(0.0f, 0.0f, -0.5f), nullptr) &&
-            !IsBadRecoverPos(end + math::Vec3(0.0f, 0.0f, 0.5f), nullptr)) {
+        if (IsGoodRecoverPos(end, nullptr)) {
             count++;
             push += offset;
         }
     }
     if (count > 0) {
-        push *= 1.0f / static_cast<f32>(count);
-        push = push.XZ();
+        push = push / static_cast<f32>(count);
         if (push.LengthSquared() > 1.0f) {
             push.Normalize();
         }
         math::Vec3 offset = push * 1.3f;
-        math::Vec3 start = m_RecoverPos + math::Vec3(0.0f, 1.5f, 0.0f);
-        CollisionSegment segment(start, start + offset);
-        CollisionResult result;
-        if (!g_CollisionScene->checkSegment(&result, segment, nullptr, getCollisionMask())) {
-            math::Vec3 end = m_RecoverPos + offset;
-            math::Vec3 groundPos;
-            if (!IsBadRecoverPos(end, &groundPos) &&
-                !IsBadRecoverPos(end + math::Vec3(-0.5f, 0.0f, 0.0f), nullptr) &&
-                !IsBadRecoverPos(end + math::Vec3(0.5f, 0.0f, 0.0f), nullptr) &&
-                !IsBadRecoverPos(end + math::Vec3(0.0f, 0.0f, -0.5f), nullptr) &&
-                !IsBadRecoverPos(end + math::Vec3(0.0f, 0.0f, 0.5f), nullptr)) {
-                return groundPos;
-            }
+        math::Vec3 end;
+        end = pos + offset;
+        CollisionSegment segment;
+        segment.m_Start = start;
+        segment.m_End = end + up;
+        CollisionResult hit;
+        if (!g_CollisionScene->checkSegment(&hit, segment, nullptr, getCollisionMask()) &&
+            IsGoodRecoverPos(end, &result)) {
+            return result;
         }
     }
     return m_RecoverPos;
@@ -2329,7 +2375,7 @@ void Player::updateMove() {
     }
 }
 
-static const char* const s_YoshiModels[7][3] = {
+const char* g_YoshiModels[7][3] = {
     {"YOSB", "YOSB_Back", "YOSB_Dot"},
     {"YOSBR", "YOSBR_Back", "YOSBR_Dot"},
     {"YOSBB", "YOSBB_Back", "YOSBB_Dot"},
@@ -2345,7 +2391,7 @@ void Player::init(const char* id, const char* model) {
     const data::ModelData* modelData = data::FindModelPlayer(model);
     if (modelData->m_FileCount > 0) {
         u8 yoshiColor = pouch::g_PouchData->party[pouch::PARTY_YOSHI].color;
-        const char* const* yoshi = s_YoshiModels[yoshiColor];
+        const char* const* yoshi = g_YoshiModels[yoshiColor];
         for (s32 i = 0; i < static_cast<s32>(modelData->m_FileCount); i++) {
             const data::ModelFile& file = modelData->m_Files[i];
             if (std::strncmp(file.m_Name, "YOSB", 4) == 0) {
@@ -4692,9 +4738,11 @@ void Player::updatePosHistory(f32 speed, const math::Vec3& move) {
         if (!dir.Normalize()) {
             dir = math::Vec3(0.0f, 0.0f, 0.0f);
         }
-        f32 add = keep * length;
+        register f32 add asm("s6") = keep * length;
         f32 rest = whole - m_SlideVec.Length();
+        asm("" : "+w"(add));  // FAKE: pin add to s6
         math::Vec3 slide = m_SlideVecPrev + dir * std::max(rest, add);
+        asm volatile("" :: "w"(length));  // FAKE: keep v4/s4 live past 0x0104
         slide -= slide * inertia;
         if (slide.Length() > getRunSpeed()) {
             slide.Normalize();
@@ -4862,43 +4910,54 @@ namespace player {
 
 // 0x710053a090
 void Player::applyYoshiColor() {
-    const std::vector<base::ModelUnit*>& objs = m_ModelLoads.m_Model->m_Objs;
-    for (s32 i = 0; i < static_cast<s32>(objs.size()); i++) {
-        gfx::models::DefaultObj* obj = objs[i]->obj;
-        const char* name = obj->m_G3dModel.GetResource()->GetName();
+    // The model, its object count and the Yoshi color's file names are read once, before the loop
+    // (main keeps the names' row from the pouch outside the loop).
+    base::Model* model = m_ModelLoads.m_Model.get();
+    s32 count = static_cast<s32>(model->m_Objs.size());
+    const char* const* names = g_YoshiModels[pouch::g_PouchData->party[pouch::PARTY_YOSHI].color];
+    for (s32 i = 0; i < count; i++) {
+        // The name of the object's g3d file (main reads the file at 0x5f0, not the model).
+        const char* name = model->m_Objs[i]->obj->m_G3dFile->GetName();
         if (std::strncmp(name, "YOSB", 4) != 0) {
             continue;
         }
-        const char* targetName = s_YoshiModels[pouch::g_PouchData->party[pouch::PARTY_YOSHI].color][0];
-        if (std::strcmp(name, targetName) == 0) {
+        if (std::strcmp(name, names[0]) == 0) {
             continue;
         }
         char path[0x100];
-        std::snprintf(path, sizeof(path), "contents:/character/pera/%s.bfres", targetName);
-        fs::ResFile* file = fs::g_Manager->openNow<fs::ResFile>(path, nullptr);
-        m_YoshiColorFile = std::unique_ptr<fs::ResFile, std::function<void(fs::ResFile*)>>(
-            file, [](fs::ResFile* f) { f->m_Manager->release(f); });
+        std::snprintf(path, sizeof(path), "contents:/character/pera/%s.bfres", names[0]);
+        fs::ResFile* file = fs::g_Manager->openNow<fs::ResFile>(path, &fs::g_Memory);
+        // The file is set first (the old one goes with the old deleter), then the deleter.
+        m_YoshiColorFile.reset(file);
+        m_YoshiColorFile.get_deleter() = [](fs::ResFile* f) { f->m_Manager->release(f); };
         char bntxName[0x100];
-        std::snprintf(bntxName, sizeof(bntxName), "%s.bntx", targetName);
+        std::snprintf(bntxName, sizeof(bntxName), "%s.bntx", names[0]);
         nn::g3d::ResFile* resFile = nn::g3d::ResFile::ResCast(m_YoshiColorFile->getData());
         const nn::g3d::ResDic* dic = resFile->GetExternalFileDic();
         if (dic == nullptr) {
             continue;
         }
         s32 texIdx = dic->FindIndex(bntxName);
-        if (texIdx < 0) {
+        if (texIdx == -1) {
             continue;
         }
-        nn::gfx::ResTextureFile* texFile =
-            nn::gfx::ResTextureFile::ResCast(resFile->GetExternalFile(texIdx)->data);
-        for (s32 j = 0; j < obj->m_G3dModel.GetMaterialCount(); j++) {
+        nn::g3d::ResFile::ExternalFile* external = resFile->GetExternalFile(texIdx);
+        if (external == nullptr) {
+            continue;
+        }
+        nn::gfx::ResTextureFile* texFile = nn::gfx::ResTextureFile::ResCast(external->data);
+        // FAKE (docs/FAKES.md): obj is read through a cast of the node, not `->obj`, so GVN's PRE after
+        // the loop carries the node pointer, not obj, to setTextureFile, and obj is read from it again.
+        gfx::models::DefaultObj* obj = *reinterpret_cast<gfx::models::DefaultObj**>(model->m_Objs[i]);
+        s32 materialCount = obj->m_G3dModel.GetMaterialCount();
+        for (s32 j = 0; j < materialCount; j++) {
             nn::g3d::MaterialObj* material = obj->m_G3dModel.GetMaterial(j);
-            const nn::g3d::ResMaterial* res = material->GetResource();
-            for (s32 k = 0; k < res->GetTextureCount(); k++) {
-                material->SetTexture(k, res->GetTexture(k));
+            s32 textureCount = material->GetResource()->GetTextureCount();
+            for (s32 k = 0; k < textureCount; k++) {
+                material->SetTexture(k, material->GetResource()->GetTexture(k));
             }
         }
-        obj->setTextureFile(0, texFile);
+        model->m_Objs[i]->obj->setTextureFile(0, texFile);
         return;
     }
 }
@@ -4916,14 +4975,10 @@ namespace wld {
 namespace fld {
 namespace player {
 
-// The badges of the Attack FX sounds and the sound each plays (0x7100ed40a8).
+// The badges of the Attack FX sounds (the sound each plays: SetPikkyoronSE, table 0x7100ed40a8).
 static const char* const sAttackFxBadges[] = {
     "ITEM_BADGE_PIKKYORO_R", "ITEM_BADGE_PIKKYORO_Y", "ITEM_BADGE_PIKKYORO_B",
     "ITEM_BADGE_PIKKYORO_G", "ITEM_BADGE_PIKKYORO_P",
-};
-static const char* const sAttackFxSE[] = {
-    "SE_MAR_Badge_PikkyoronA", "SE_MAR_Badge_PikkyoronB", "SE_MAR_Badge_PikkyoronC",
-    "SE_MAR_Badge_PikkyoronD", "SE_MAR_Badge_PikkyoronE",
 };
 
 // How many of the badge `id` are equipped (the pouch's equipCheckBadge, inline).
@@ -4962,9 +5017,7 @@ void PlayAttackFxSE(Player* player, const math::Vec3& pos) {
         }
         sound = &sounds[index];
     }
-    if (static_cast<u32>(*sound) < 5) {
-        label.assign(sAttackFxSE[*sound]);
-    }
+    SetPikkyoronSE(label, *sound);
     if (!label.empty()) {
         snd::se::PlayPos("", label.c_str(), pos.get_x(), pos.get_y(), pos.get_z(), snd::Fade(0.0f), 0.0f, 1.0f);
     }

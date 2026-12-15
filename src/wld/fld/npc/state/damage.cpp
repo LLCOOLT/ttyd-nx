@@ -19,7 +19,41 @@ void Damage::enter(Npc* npc) {
     npc->m_ActionScripts.run(2, 1);
     npc->m_DamageEventStarted = true;
     npc->m_DamageEventCount = 1;
-    npc->m_DamageEvent = as::ContextHandle(npc->m_ActionScripts.m_Current.get());
+    as::Context* ctx = npc->m_ActionScripts.m_Current.get();
+    as::Context* res;
+    u32 idx;
+    as::HandleEntry* entry;
+    if (ctx == nullptr) goto empty_event;
+    idx = ctx->m_HandleIndex;
+    if (idx == as::HandlePtr::INVALID_INDEX) goto empty_event;
+    entry = &as::g_HandleTable[idx];
+    FAKE_VALUE(entry);
+    if (entry->ptr == ctx) goto valid_event;
+empty_event:
+    npc->m_DamageEvent.m_Serial = 0;
+    npc->m_DamageEvent.m_Index = as::HandlePtr::INVALID_INDEX;
+    res = nullptr;
+    goto join_event;
+valid_event:
+    {
+        const u8* tbl2 = reinterpret_cast<const u8*>(
+            __builtin_annotation(reinterpret_cast<u64>(as::g_HandleTable), "fake"));
+        u64 serial = *reinterpret_cast<const u64*>(tbl2 + (static_cast<u64>(idx) << 4));
+        npc->m_DamageEvent.m_Serial = serial;
+        npc->m_DamageEvent.m_Index = idx;
+        as::HandlePtr* p = entry->ptr;
+        if (p != nullptr) {
+            const u8* tbl3 = reinterpret_cast<const u8*>(
+                __builtin_annotation(reinterpret_cast<u64>(as::g_HandleTable), "fake"));
+            res = (*reinterpret_cast<const u64*>(tbl3 + (static_cast<u64>(idx) << 4)) == serial)
+                ? static_cast<as::Context*>(p)
+                : nullptr;
+        } else {
+            res = nullptr;
+        }
+    }
+join_event:
+    npc->m_DamageEvent.m_Ptr = res;
     npc->m_DamageHitChr.assign(npc->m_HitChr.get());
 }
 

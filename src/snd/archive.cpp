@@ -53,6 +53,7 @@ Archive::Entry* Archive::FindAdditional(Group& group, const char* name) {
 void Archive::Finalize() {
     for (s32 index = 0; index < GROUP_COUNT; index++) {
         Group& group = m_Groups[index];
+        const char* name = group.GetMain().m_Name;
         if (group.GetMain().m_State == Entry::STATE_OPEN) {
             for (s32 i = 1; i < ENTRY_COUNT; i++) {
                 Entry& entry = group.m_Entries[i];
@@ -63,23 +64,21 @@ void Archive::Finalize() {
                 // main archive name.
                 Group* owner = nullptr;
                 if (m_Groups[0].GetMain().m_State != Entry::STATE_NONE &&
-                    (index == 0 ||
-                     strcmp(m_Groups[0].GetMain().m_Name, group.GetMain().m_Name) == 0)) {
+                    (index == 0 || strcmp(m_Groups[0].GetMain().m_Name, name) == 0)) {
                     owner = &m_Groups[0];
                 } else if (m_Groups[1].GetMain().m_State != Entry::STATE_NONE &&
-                           (index == 1 ||
-                            strcmp(m_Groups[1].GetMain().m_Name, group.GetMain().m_Name) == 0)) {
+                           (index == 1 || strcmp(m_Groups[1].GetMain().m_Name, name) == 0)) {
                     owner = &m_Groups[1];
                 }
                 if (owner == nullptr) {
                     g_Proxy->PrintError("#SoundLibrary error : Can't open SoundArchive [%s]\n",
-                                        group.GetMain().m_Name);
+                                        name);
                 } else {
                     Entry* added = FindAdditional(*owner, entry.m_Name);
                     if (added == nullptr) {
                         g_Proxy->PrintError(
                             "#SoundLibrary error : Can't open AdditionalSoundArchive into [%s]\n",
-                            group.GetMain().m_Name);
+                            name);
                     } else {
                         m_Manager->RenameArchive(owner->GetMain().m_Name, added->m_Name);
                         m_Manager->m_FileManager->CloseFile(added->m_File.Get<target::File>());
@@ -89,7 +88,7 @@ void Archive::Finalize() {
                 }
                 g_Target->Sleep(16);
             }
-            m_Manager->RemoveArchive(group.GetMain().m_Name);
+            m_Manager->RemoveArchive(name);
         }
         group.GetMain().m_State = Entry::STATE_NONE;
     }

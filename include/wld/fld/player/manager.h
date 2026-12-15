@@ -76,7 +76,7 @@ struct PlayerParam {
     // (Player::updateHit), the access balloon (Player::updateVisibility) and whether `chr`'s
     // access shape is hit by `player`.
     void update();                                  // 0x71008f2c40
-    bool updateYAccess(chr::Chr* chr);              // 0x71008f3584
+    bool updateYAccess(chr::Chr* chr);              // 0x71008f3f74
     bool requestYAccess(std::string_view name, s32 balloon, const math::Vec3* pos);  // 0x71008f385c
     void cancelYAccess(chr::Chr* chr);              // 0x71008f3d48
     void updateAccessWait();                        // 0x71008f3eb8

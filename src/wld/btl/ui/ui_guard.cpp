@@ -206,18 +206,16 @@ const u32 PAD_KEY_DOWN = BTLPAD_STICK_DOWN | BTLPAD_PAD_DOWN;
 
 // The disabled button under the cursor of an open list plays its push.
 inline void PushDisabledButtons(ui::UICommandList* list) {
-    if (list->m_State <= 7 && ((1 << list->m_State) & 0xc1)) {
+    switch (list->m_State) {
+    case 0:
+    case 6:
+    case 7:
         return;  // off, closing or closed
     }
     ui::UICommandListEntries* entries = list->m_Entries;
-#pragma clang loop unroll(disable)
-    for (s64 i = 0; i < entries->m_Num; i++) {
-        ui::UILayer* layout = list->m_Buttons[i].m_Layout;
-        if (std::strcmp(layout->getAnimeName(1), "Btn_Sub_DisableSelect") == 0) {
-            layout->changeAnime("Btn_Sub_DisablePush", 2, 1, 0.0f);
-        }
-        if (i > 5) {
-            break;
+    for (s64 i = 0; i < entries->m_Num && i < 7; i++) {
+        if (std::strcmp(list->m_Buttons[i].m_Layout->getAnimeName(1), "Btn_Sub_DisableSelect") == 0) {
+            list->m_Buttons[i].m_Layout->changeAnime("Btn_Sub_DisablePush", 2, 1, 0.0f);
         }
     }
 }
@@ -248,10 +246,9 @@ bool CommandWork::mainMonosiriList() {
     CommandCursor* cursor = &m_Cursors[COMMAND_CURSOR_SPECIAL];
     s32 index = cursor->m_Index;
     if (PadTrigger() & BTLPAD_A) {
-        CommandMonosiri& entry = m_MonosiriList[index];
-        if (entry.m_Enable) {
+        if (m_MonosiriList[index].m_Enable) {
             snd::se::Play("", "SE_BTL_SYS_Enemmy_Decide", snd::Fade(0.0f), 0.0f, 1.0f);
-            m_MonosiriId = entry.m_Id;
+            m_MonosiriId = m_MonosiriList[cursor->m_Index].m_Id;
             m_State = 0x24;
             g_BattleWork->m_UIManager->getUI<ui::UICommandList>()->end(1);
             g_BattleWork->m_UIManager->getUI<ui::UIRingCommand>()->end(1, 1);
@@ -262,8 +259,7 @@ bool CommandWork::mainMonosiriList() {
         }
         snd::se::Play("", "SE_SYS_NG", snd::Fade(0.0f), 0.0f, 1.0f);
         m_EventStarted = 0;
-        s32 error = m_MonosiriList[cursor->m_Index].m_Disable;
-        if (error != 0) {
+        if (m_MonosiriList[cursor->m_Index].m_Disable != 0) {
             PushDisabledButtons(g_BattleWork->m_UIManager->getUI<ui::UICommandList>());
             m_State = 0x22;
             m_CmdError = m_MonosiriList[cursor->m_Index].m_Disable;
@@ -287,16 +283,16 @@ bool CommandWork::mainMonosiriList() {
         }
         return false;
     }
-    if (index < 1) {
-        if (PadTrigger() & PAD_KEY_UP) {
-            cursor->m_Index = num - 1;
+    if (index > 0) {
+        if (PadRepeat() & PAD_KEY_UP) {
+            cursor->m_Index = index - 1;
             if (num >= 2) {
                 snd::se::Play("", "SE_BTL_SYS_Enemy_Cursor", snd::Fade(0.0f), 0.0f, 1.0f);
             }
             return false;
         }
-    } else if (PadRepeat() & PAD_KEY_UP) {
-        cursor->m_Index = index - 1;
+    } else if (PadTrigger() & PAD_KEY_UP) {
+        cursor->m_Index = num - 1;
         if (num >= 2) {
             snd::se::Play("", "SE_BTL_SYS_Enemy_Cursor", snd::Fade(0.0f), 0.0f, 1.0f);
         }

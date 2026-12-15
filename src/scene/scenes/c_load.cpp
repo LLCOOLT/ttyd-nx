@@ -29,6 +29,7 @@
 #include "ui/hud/selector.h"
 #include "ui/manager.h"
 #include "ui/ui.h"
+#include "wld/fld/npc/npc.h"
 #include "wld/gfx_obj.h"
 #include "wld/manager.h"
 #include "wld/res/manager.h"
@@ -1024,28 +1025,51 @@ void C_Load::openKeyGuide(bool sound) {
 
 // 0x7100a207ec
 bool C_Load::moveCursor() {
-    s32 prev = m_Cursor;
-    if ((pouch::g_PouchData->buttonTrigger & BUTTON_LEFT_RIGHT) != 0 ||
-        (pouch::g_PouchData->stickTrigger & STICK_LEFT_RIGHT) != 0) {
+    s32 prev;
+    s32 next;
+    register u32 btn asm("w10") = pouch::g_PouchData->buttonTrigger;
+    asm("" : "+r"(btn));
+    if ((btn & BUTTON_LEFT_RIGHT) != 0) {
+        prev = m_Cursor;
+    do_lr:
         // The other slot of the row.
-        m_Cursor = m_Cursor / 2 * 2 + (m_Cursor + 1) % 2;
-    } else if ((pouch::g_PouchData->buttonTrigger & BUTTON_UP_DOWN) != 0 ||
-               (pouch::g_PouchData->stickTrigger & STICK_UP_DOWN) != 0) {
-        // The other slot of the column.
-        m_Cursor = m_Cursor % 2 + (m_Cursor / 2 + 1) % 2 * 2;
+        next = prev / 2 * 2 + (prev + 1) % 2;
+        m_Cursor = next;
     } else {
-        return false;
+        u32 stick = pouch::g_PouchData->stickTrigger;
+        bool ud = __builtin_annotation((btn & BUTTON_UP_DOWN) != 0, "fake");
+        prev = m_Cursor;
+        if (ud) {
+            if ((stick & STICK_LEFT_RIGHT) != 0) {
+                goto do_lr;
+            }
+        } else {
+            if ((stick & STICK_LEFT_RIGHT) != 0) {
+                goto do_lr;
+            }
+            if ((stick & STICK_UP_DOWN) == 0) {
+                next = prev;
+                goto done_move;
+            }
+        }
+        // The other slot of the column.
+        next = prev % 2 + (prev / 2 + 1) % 2 * 2;
+        m_Cursor = next;
     }
+done_move:
     if (m_Mode == MODE_KEY_TYPE_M) {
         // The slot being copied cannot be picked.
-        if (m_Cursor == m_Target) {
+        if (next == m_Target) {
+            next = __builtin_annotation(prev, "fake");
             m_Cursor = prev;
         }
-        if (m_Cursor != prev) {
+        if (prev != next) {
             playArrowAnim(false);
         }
     }
-    if (m_Cursor != prev) {
+    s32 cur = m_Cursor;
+    s32 retCur = __builtin_annotation(cur, "fake");
+    if (prev != cur) {
         m_SlotLayers[prev].playAnim("SaveSlot_State_SelectToDefault", SLOT_STATE_CHANNEL, false, false, false);
         m_SlotLayers[m_Cursor].playAnim("SaveSlot_State_DefaultToSelect", SLOT_STATE_CHANNEL, false, false, false);
         gfx::lct::Locator* locator = m_SlotLayers[m_Cursor].findLocator("Lct_C_");
@@ -1057,7 +1081,7 @@ bool C_Load::moveCursor() {
         }
         snd::se::Play("", "SE_SYS_Title_SaveMenu_Cursor", snd::Fade(0.0f), 0.0f, 1.0f);
     }
-    return prev != m_Cursor;
+    return prev != retCur;
 }
 
 // 0x7100a1e6c0
@@ -1119,13 +1143,14 @@ void C_Load::setupSlot(s32 slot, s32 pouchIndex) {
     // Mario's icon: frames 0-8 by the emblems equipped (L, W, both) and whether a gold emblem
     // is; 4 is Shadow Mario.
     layer.playAnim("SaveSlot_IconMAR_Type", 2, false, false, false);
+    layer.setAnimSpeed(2, 0.0f);
     s32 gold = 0;
     for (s32 i = 0; i < pouch::BADGE_COUNT; i++) {
         if (data.equipBadges[i] == "ITEM_BADGE_SUPER_EMBLEM_GOLD") {
             gold++;
         }
     }
-    s32 marioFrame;
+    u32 marioFrame;
     if (data.kagemarioMode) {
         marioFrame = 4;
     } else if (data.isLWEmblemEquipped()) {
@@ -1153,7 +1178,7 @@ void C_Load::setupSlot(s32 slot, s32 pouchIndex) {
             }
         }
     }
-    SetChannelFrame(layer, 2, static_cast<f32>(marioFrame));
+    layer.setAnimFrame(2, static_cast<f32>(marioFrame));
 
     // The partner following Mario; the Yoshi's frame is by its colour.
     s32 party = data.followingParty;
@@ -1161,15 +1186,16 @@ void C_Load::setupSlot(s32 slot, s32 pouchIndex) {
         layer.playAnim("SaveSlot_IconParty_Off", 3, false, false, false);
     } else {
         layer.playAnim("SaveSlot_IconParty_Type", 3, false, false, false);
+        layer.setAnimSpeed(3, 0.0f);
         switch (party) {
         case 1:
-            SetChannelFrame(layer, 3, 0.0f);
+            layer.setAnimFrame(3, 0.0f);
             break;
         case 2:
-            SetChannelFrame(layer, 3, 1.0f);
+            layer.setAnimFrame(3, 1.0f);
             break;
         case 3:
-            SetChannelFrame(layer, 3, 2.0f);
+            layer.setAnimFrame(3, 2.0f);
             break;
         case pouch::PARTY_YOSHI:
             switch (data.party[pouch::PARTY_YOSHI].color) {
@@ -1197,13 +1223,13 @@ void C_Load::setupSlot(s32 slot, s32 pouchIndex) {
             }
             break;
         case 5:
-            SetChannelFrame(layer, 3, 4.0f);
+            layer.setAnimFrame(3, 4.0f);
             break;
         case 6:
-            SetChannelFrame(layer, 3, 5.0f);
+            layer.setAnimFrame(3, 5.0f);
             break;
         case 7:
-            SetChannelFrame(layer, 3, 6.0f);
+            layer.setAnimFrame(3, 6.0f);
             break;
         }
     }
@@ -1216,6 +1242,8 @@ void C_Load::setupSlot(s32 slot, s32 pouchIndex) {
 
     // The crystal stars held.
     layer.playAnim("SaveSlot_StarStone_Open", 5, false, false, false);
+    layer.setAnimSpeed(5, 0.0f);
+    {
     std::vector<std::string> stars;
     stars.push_back(std::string("ITEM_KEY_DIAMOND_STAR"));
     stars.push_back(std::string("ITEM_KEY_EMERALDSTAR"));
@@ -1230,7 +1258,9 @@ void C_Load::setupSlot(s32 slot, s32 pouchIndex) {
             starCount += 1.0f;
         }
     }
-    SetChannelFrame(layer, 5, starCount);
+    stars.clear();
+    layer.setAnimFrame(5, starCount);
+    }
 
     layer.setText("Txt_Level_Num", "SaveSlot_Level_Num", data.level, 0, 0, 0, 0);
     nn::os::Tick playTime = {data.playTime};

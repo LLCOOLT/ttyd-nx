@@ -59,30 +59,35 @@ public:
     // models::CalcViewArg, whose bounds start at 0x10).
     struct Caster {
         s32 m_State = 1;                        // 0x000: 0xc (the pass the models collect for) once made
-        u8 pad_4[0x10 - 0x4];
+        u8 m_Byte4 = 0;                         // 0x004: cleared by the constructor (use not traced)
+        u8 pad_5[0x10 - 0x5];
         nn::g3d::Aabb m_Bounds;                 // 0x010: the box of the shapes of a mass-instanced model
         // Six lists the caster fills while the views are fitted (their element types are not
         // traced; only their destruction is seen).
         std::vector<u8> m_Lists[6];             // 0x030
-        u8 pad_c0[0xd0 - 0xc0];
+        // 0x0c0: six bytes the constructor clears (their use is not traced; main's map operator[]
+        // stores them, with every member initialiser below, after zeroing the new node)
+        s32 m_Unk0c0 = 0;
+        s16 m_Unk0c4 = 0;
+        u8 pad_c6[0xd0 - 0xc6];
         std::unique_ptr<element::Manager> m_Elements;  // 0x0d0
-        ModelObj* m_Model;                      // 0x0d8
+        ModelObj* m_Model = nullptr;            // 0x0d8
         cam::RenderView m_View;                 // 0x0e0: the caster's light view
         u8 pad_1d0[0x210 - 0x1d0];
-        s32 m_Slot = -1;                        // 0x210: the order the casters were found in; picks the constant buffers
+        s32 m_Slot;                             // 0x210: the order the casters were found in; picks the constant buffers
         s32 m_Index = -1;                       // 0x214: the same, kept for the passes
         bool m_Enable = false;                  // 0x218: inside the camera's view (always, for a mass-instanced model)
         bool m_IsMainKind = true;               // 0x219: the component's kind is 0 or 2, not the NPC kind
         u8 pad_21a[0x21c - 0x21a];
-        s32 m_Kind;                             // 0x21c: the component's kind (PeraShadowComponent::m_Kind)
+        s32 m_Kind = 0;                         // 0x21c: the component's kind (PeraShadowComponent::m_Kind)
         // 0x220: what calcShadowMtxs returned, a skinned (non-rigid) shape cast (picks the larger
         // map; calcShadowMtxsFromBounds' result for a mass-instanced model)
-        bool m_HasSkinnedShape;
+        bool m_HasSkinnedShape = false;
         u8 pad_221[0x224 - 0x221];
-        s32 m_Channel;                          // 0x224: the channel's settings the shadow uses
-        bool m_Flag228;                         // 0x228: the component's byte 0x75
-        bool m_UsesDarknessFade;                // 0x229: PeraShadowComponent::m_UsesDarknessFade
-        bool m_IsMassInstanced;                 // 0x22a: the model's name holds "ExtObj"
+        s32 m_Channel = 0;                      // 0x224: the channel's settings the shadow uses
+        bool m_Flag228 = false;                 // 0x228: the component's byte 0x75
+        bool m_UsesDarknessFade = true;         // 0x229: PeraShadowComponent::m_UsesDarknessFade
+        bool m_IsMassInstanced = false;         // 0x22a: the model's name holds "ExtObj"
         u8 pad_22b[0x230 - 0x22b];
     };
 

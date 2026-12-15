@@ -15,29 +15,44 @@ namespace wld {
 namespace chr {
 
 struct HitFaceCollect {
-    math::Vec3 m_Start;
-    math::Vec3 m_End;
-    math::Vec3 m_Start2;
-    math::Vec3 m_End2;
-    u64 m_Unk40[4] = {};
+    HitFaceCollect() {}
+
+    void setMesh(CTreeWiiU* tree, CCollisionSceneWiiU* scene) {
+        m_Tree = tree;
+        m_Scene = scene;
+    }
+
+    union {
+        math::Vec3 m_Start;
+    };
+    union {
+        math::Vec3 m_End;
+    };
+    union {
+        math::Vec3 m_Start2;
+    };
+    union {
+        math::Vec3 m_End2;
+    };
+    u64 m_Unk40[4];
     CTreeWiiU* m_Tree;
     CCollisionSceneWiiU* m_Scene;
-    u64 m_Unk70[2] = {};
+    u64 m_Unk70[2];
     u64 m_Mask;
-    u64 m_Unk88 = 0;
-    bool m_UseBounds = false;  // 0x90
-    bool m_Unk91 = false;
-    bool m_Unk92 = false;
-    bool m_NoBoxTest = false;  // 0x93
-    bool m_SlopeTest = false;  // 0x94
+    u64 m_Unk88;
+    bool m_UseBounds;  // 0x90
+    bool m_Unk91;
+    bool m_Unk92;
+    bool m_NoBoxTest;  // 0x93
+    bool m_SlopeTest;  // 0x94
     u8 pad_95[0x98 - 0x95];
-    u32 m_Found = 0;
-    u32 m_Unk9c = 0;
+    u32 m_Found;
+    u32 m_Unk9c;
 };
 
 // wld/chr/hit_obj_walk.h's HitFaceBounds (four Vec3s and four flags, 0x50 bytes).
 struct alignas(16) HitFaceBounds {
-    u8 m_Data[0x44] = {};
+    u8 m_Data[0x44];
     u8 m_Pad[0x50 - 0x44];
 };
 
@@ -119,17 +134,38 @@ std::unique_ptr<FaceHitList, FaceHitListDeleter> collision::hit::CheckCTree::col
 
     wld::chr::HitFaceBounds bounds;
     wld::chr::HitFaceCollect collect;
-    collect.m_Start = start;
-    collect.m_End = end;
-    collect.m_Start2 = start;
-    collect.m_End2 = end;
-    collect.m_Tree = m_MeshData->m_Tree.get();
-    collect.m_Scene = m_MeshData->m_Scene.get();
-    collect.m_Mask = mask;
-
     CFaceList faceList;
+    math::Vec3 endV(end);
+    math::Vec3 startV(start);
     faceList.m_Faces = faces;
+    CTreeWiiU* tree = m_MeshData->m_Tree.get();
+    CCollisionSceneWiiU* scene = m_MeshData->m_Scene.get();
     faceList.m_Count = max;
+    *reinterpret_cast<volatile u64*>(reinterpret_cast<u8*>(&collect) + 0x8d) = 0;
+    *reinterpret_cast<volatile bool*>(&collect.m_UseBounds) = false;
+    math::Vec3 endVal;
+    endVal = endV;
+    collect.m_Found = 0;
+    collect.m_Unk9c = 0;
+    std::memset(collect.m_Unk70, 0, sizeof(collect.m_Unk70));
+    std::memset(collect.m_Unk40, 0, sizeof(collect.m_Unk40));
+    collect.m_Mask = mask;
+    collect.m_Unk88 = 0;
+    collect.setMesh(tree, scene);
+    std::memset(&bounds, 0, 0x44);
+    math::Vec3 startVal;
+    startVal = startV;
+#if MATCHING
+    // FAKE: __builtin_annotation on endVal's w lane (docs/FAKES.md) keeps main's second
+    // `mov v0.s[3], wzr` without INLINEASM scheduling interference in PostRAScheduler.
+    uint32x4_t endU32 = vreinterpretq_u32_f32(endVal._v);
+    endU32 = vsetq_lane_u32(__builtin_annotation(vgetq_lane_u32(endU32, 3), "fake"), endU32, 3);
+    endVal._v = vreinterpretq_f32_u32(endU32);
+#endif
+    collect.m_End = endVal;
+    collect.m_Start = startVal;
+    collect.m_End2 = endVal;
+    collect.m_Start2 = startVal;
     wld::chr::CollectSceneFaces(&collect, &faceList, &bounds);
     wld::chr::CollectModelFaces(&collect, &faceList, &bounds);
 
@@ -139,14 +175,16 @@ std::unique_ptr<FaceHitList, FaceHitListDeleter> collision::hit::CheckCTree::col
         CFaceHitQuery::Face& end = faces[static_cast<s32>(found)];
         end.m_Normal._v = vsetq_lane_f32(2.0f, end.m_Normal._v, 0);
         end.m_Info.m_Mesh = -2;
+        FAKE_CLOBBER();
         found = collect.m_Found;
     }
     list->m_Found = found;
     if (found == 0) {
+        std::unique_ptr<FaceHitList, FaceHitListDeleter> result;
         list->m_Buffer = nullptr;
         delete[] faces;
         delete list;
-        return std::unique_ptr<FaceHitList, FaceHitListDeleter>();
+        return result;
     }
     list->m_Faces = faces;
     list->m_FaceCount = static_cast<s32>(found) < static_cast<s32>(max) ? found : max;

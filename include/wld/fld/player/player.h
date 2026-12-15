@@ -485,9 +485,7 @@ struct SystemCtrl {
     bool stickOn = false;  // 0x8: the stick is out of its dead zone (PlayerStateManager::updateStick)
     u8 pad_9[0xc - 0x9];
     f32 stickAngle = 0.0f;  // 0xc
-    f32 lastStickX = 0.0f;  // 0x10: the stick as it was last held out
-    f32 lastStickY = 0.0f;  // 0x14
-    u8 reserved_18[0x20 - 0x18] = {};
+    math::Vec3 lastStick;  // 0x10: the stick as it was last held out (read as a vector, like stick)
     math::Vec3 stick;  // 0x20: the stick now (PlayerStateManager::updateStickDir)
     math::Vec3 rawStick;  // 0x30: the stick as read last frame, before updateStickDir smoothed it
     f32 stopTime = 0.0f;  // 0x40: cleared when the stop state starts
@@ -600,7 +598,9 @@ struct Flags {
 // The player's current style (the object at 0x1000; the class is not mapped).
 struct PlayerStyle {
     const char* m_Name;  // "MarioYoshiRide", "MarioBarrelLift"
-    u8 pad_8[0x10 - 0x8] = {};
+    // 0x08: zeroed by the constructor with a non-char store (Player::Player loads mem::g_Manager
+    // for the next allocation before it); use not known.
+    u64 m_Unk08 = 0;
     const char* m_JumpDataName = nullptr;  // 0x10: the style's entry of wld::chr::s_jumpData
     f32 m_HitOffsetY = 0.0f;  // 0x18: the HitObj's offsetY
     f32 m_GroundRingRadius = 0.0f;  // 0x1c
@@ -703,7 +703,7 @@ public:
     // 0x7100542410: the end of every state's postCollision. Not decompiled.
     void postCollisionCommon();
     // 0x71005407ec: moves the player's height towards the ground or the water. Not decompiled.
-    bool updateHeight();
+    u8 updateHeight();
     // 0x71005408f4: moves the player by the stick. Not decompiled.
     void updateStickMove();
     // 0x710053dfb0: the boots level and the stick's direction in the air. Not decompiled.
@@ -1182,7 +1182,7 @@ public:
     bool m_ForceMenu = false;               // 0xf38: isEnableMenu succeeds at once
     bool m_ForceShortcut[4] = {};        // 0xf39: isEnableShortcut1 ... 4 succeed at once
     bool m_ForceQuickMenu = false;          // 0xf3d: isEnableQuickMenu succeeds at once
-    bool m_SpareSwitchF3E[2] = {};  // 0xf3e: the same
+    bool m_SpareSwitchF3E[2] = {};  // 0xf3e: [1] is read by StateFieldMain::update before canAct
     bool m_DisableMenu = false;             // 0xf40
     bool m_DisableMenuBy[2] = {};        // 0xf41: two more switches that close the shortcuts
     bool m_DisableMenuForParty = false;     // 0xf43
@@ -1385,6 +1385,11 @@ void PlayAttackFxSE(Player* player, const math::Vec3& pos);
 // 0x710053a510: the locator `name` of the character's model, made the first time; null when the
 // skeleton has no bone of that name.
 gfx::lct::Locator* FindLocator(chr::Chr* chr, const char* name);
+
+// Yoshi's model file names (body, back, dot) for each color. One table, shared by Player::init,
+// Player::applyYoshiColor and Npc::entry (all three address 0x7100ed6518 directly); its entries are
+// not const, so applyYoshiColor reads names[0] again after the deleter's calls, as main does.
+extern __attribute__((visibility("hidden"))) const char* g_YoshiModels[7][3];
 
 }  // namespace player
 }  // namespace fld

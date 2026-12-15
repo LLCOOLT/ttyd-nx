@@ -4,6 +4,7 @@
 // draw-path callbacks the game sets are declared. Names follow the runtime's public API.
 
 #include "nn/gfx/gfx_CommandBuffer.h"
+#include "nn/gfx/gfx_GpuAddress.h"
 #include "nn/gfx/gfx_Texture.h"
 #include "nn/util/util_MathTypes.h"
 #include "types.h"
@@ -31,11 +32,43 @@ enum DrawPathCallbackId {
 typedef u32 DrawPathFlag;
 
 // What a draw-path callback is given before the emitters of its path are drawn.
+namespace detail {
+
+// The runtime's per-frame GPU buffer (only what eft's custom shader callback calls).
+class TemporaryBuffer {
+public:
+    // Space of `size` bytes for this frame, its GPU address in `*pOutAddress`; null when the
+    // buffer is not set up or `size` is 0 (0x71001e73e4).
+    void* Map(nn::gfx::GpuAddress* pOutAddress, size_t size);
+};
+
+// An emitter's compiled shader (only what eft's custom shader callback calls).
+class Shader {
+public:
+    // Binds `address` as custom uniform block `id` of the vertex and pixel stages, where the
+    // shader has one (0x71001d67ec).
+    bool BindCustomUniformBlock(nn::gfx::CommandBuffer* pCommandBuffer, u32 id,
+                                const nn::gfx::GpuAddress* address, size_t size);
+};
+
+}  // namespace detail
+
+// What the draw of an emitter passes down (only the temporary buffer is laid out).
+struct DrawParameterArg {
+    u8 pad_00[0x30];
+    detail::TemporaryBuffer* pTemporaryBuffer;  // 0x30
+};
+
 struct RenderStateSetArg {
     nn::gfx::CommandBuffer* pCommandBuffer;  // 0x00
     Emitter* pEmitter;                       // 0x08
     s32 shaderType;                          // 0x10
     void* pUserParam;                        // 0x18
+    void* pad_20;                            // 0x20
+    DrawParameterArg* pDrawParameterArg;     // 0x28
+
+    // The emitter's shader of this draw's type; null for type 3 (0x71001c0174).
+    detail::Shader* GetShader();
 };
 
 typedef void (*DrawPathRenderStateSetCallback)(RenderStateSetArg& arg);

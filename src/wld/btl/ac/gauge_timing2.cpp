@@ -40,6 +40,9 @@ const f32 s_KeyPos4[] = {17.11f, 39.47f, 61.84f, 84.21f};
 
 }  // namespace
 
+// Inlined from ui_gauge_timing2.cpp at ThinLTO so IndVarSimplify does not apply LFTR.
+void GaugeTiming2StepLoops(ACWork* ac, s64 count, u64 zc, u32 pressed);
+
 // Runs a frame of the command: m_Params[2] marks on a gauge that runs for m_Params[1] frames;
 // a press within m_Params[4] tenths of a mark after it scores it (m_OutputParams[0] counts
 // them). 0 once the command has closed or a confused unit's result is drawn, 1 otherwise.
@@ -84,18 +87,21 @@ s32 GaugeTiming2Main() {
         wait = ac->m_TimingEndWait;
         break;
     case 1005:
-        ac->m_MainFunc = nullptr;
-        ac->m_ResultFunc = nullptr;
-        ac->m_DispFunc = nullptr;
-        ac->m_StopFunc = nullptr;
-        return 0;
+        goto close_ac;
     case 0: {
         g_BattleWork->m_UIManager->getUI<ui::UIGaugeTiming2>()->start();
         s32 count = ac->m_Params[2];
-        ac->m_TimingFrame = 0.0f;
-        ac->m_TimingGauge = 0.0f;
-        ac->m_TimingTime = 0.0f;
-        ac->m_TimingDuration = ac->m_Params[1];
+        s32 dur = ac->m_Params[1];
+        struct TimingInit {
+            f32 frame;
+            f32 gauge;
+            f32 time;
+            s32 duration;
+        };
+        TimingInit& timing = *reinterpret_cast<TimingInit*>(&ac->m_TimingFrame);
+        *reinterpret_cast<u64*>(&timing) = 0;
+        timing.time = 0.0f;
+        timing.duration = dur;
         ac->m_ResultAC = 0;
         ac->m_TimingInWindow = false;
         ac->m_OutputParams[0] = 0;
@@ -104,8 +110,8 @@ s32 GaugeTiming2Main() {
         ac->m_TimingTotalTime = static_cast<u16>(count * 60);
         const f32* pos = count == 3 ? s_KeyPos3 : s_KeyPos4;
         for (s32 i = 0; i < count; i++) {
-            ac->m_TimingKeyResult[i] = 0;
             ac->m_TimingKeyPos[i] = pos[i];
+            ac->m_TimingKeyResult[i] = 0;
             ac->m_TimingKeyMissed[i] = 0;
         }
         ac->m_OutputParams[1] = 0;
@@ -126,12 +132,16 @@ s32 GaugeTiming2Main() {
     case 1000: {
         s32 count = ac->m_Params[2];
         ac->m_TimingFrame += FrameStep();
-        u32 pressed = g_BtlPads[0].m_Trigger[0] & ac->m_TimingKey;
+        u32 pressed = ac->m_TimingKey & g_BtlPads[0].m_Trigger[0];
+        s64 sc = count;
+        u64 zc = static_cast<u32>(count);
         bool open = false;
-        for (s32 i = 0; i < count; i++) {
-            if (ac->m_TimingKeyResult[i] == 0) {
-                open = true;
-                break;
+        if (count > 0) {
+            for (u64 i = 0; i < zc; i++) {
+                if (ac->m_TimingKeyResult[i] == 0) {
+                    open = true;
+                    break;
+                }
             }
         }
         if (!open) {
@@ -149,7 +159,7 @@ s32 GaugeTiming2Main() {
         f32 gauge = ac->m_TimingTime * 100.0f / static_cast<f32>(ac->m_TimingDuration);
         ac->m_TimingGauge = gauge;
         // The marks the gauge has passed are missed.
-        for (s32 i = 0; i < count; i++) {
+        for (s64 i = 0; i < sc; i++) {
             if (ac->m_TimingKeyResult[i] == 0 &&
                 gauge > ac->m_TimingKeyPos[i] + static_cast<f32>(ac->m_Params[4]) * 0.1f) {
                 ac->m_TimingKeyResult[i] = -1;
@@ -158,50 +168,7 @@ s32 GaugeTiming2Main() {
                 }
             }
         }
-        ac->m_TimingInWindow = false;
-        for (s32 i = 0; i < count; i++) {
-            if (ac->m_TimingKeyResult[i] == 0 && gauge >= ac->m_TimingKeyPos[i] &&
-                fabsf(gauge - ac->m_TimingKeyPos[i]) <= static_cast<f32>(ac->m_Params[4]) * 0.1f) {
-                ac->m_TimingInWindow = true;
-            }
-        }
-        if (pressed == 0) {
-            return 1;
-        }
-        // The press goes to the first open mark.
-        bool done = false;
-        for (s32 i = 0; i < count; i++) {
-            if (ac->m_TimingKeyResult[i] != 0 || done) {
-                continue;
-            }
-            f32 pos = ac->m_TimingKeyPos[i];
-            if (gauge >= pos && fabsf(gauge - pos) <= static_cast<f32>(ac->m_Params[4]) * 0.1f) {
-                if (ac->m_TimingKeyMissed[i] == 0) {
-                    done = true;
-                    ac->m_TimingKeyResult[i] = 1;
-                    ac->m_ResultAC = 3;
-                    ac->m_OutputParams[0]++;
-                } else {
-                    ac->m_TimingKeyResult[i] = -1;
-                    done = true;
-                }
-            } else if (gauge < pos &&
-                       fabsf(gauge - pos) < fabsf(ac->m_TimingKeyPos[1] - ac->m_TimingKeyPos[0]) &&
-                       ac->m_TimingKeyMissed[i] == 0) {
-                // Pressed early: the mark is spoiled; the last one is lost.
-                ac->m_TimingKeyMissed[i] = 1;
-                if (i == count - 1) {
-                    ac->m_TimingKeyResult[i] = -1;
-                    ac->m_ResultAC = 1;
-                    done = true;
-                } else {
-                    ac->m_ResultAC = 1;
-                    done = false;
-                }
-            } else {
-                done = false;
-            }
-        }
+        GaugeTiming2StepLoops(ac, sc, zc, pressed);
         return 1;
     }
     default:
@@ -214,11 +181,20 @@ s32 GaugeTiming2Main() {
     if (!(wait <= 0.0f)) {
         return 1;
     }
-    ui::UIGaugeTiming2* disp = g_BattleWork->m_UIManager->getUI<ui::UIGaugeTiming2>();
-    disp->m_Base->changeAnime("AC_Layout_Gauge_Out", 0, 0, 0.0f);
-    disp->m_State = ui::GAUGE_TIMING2_STATE_END;
+    {
+        ui::UIGaugeTiming2* disp = g_BattleWork->m_UIManager->getUI<ui::UIGaugeTiming2>();
+        disp->m_Base->changeAnime("AC_Layout_Gauge_Out", 0, 0, 0.0f);
+        disp->m_State = ui::GAUGE_TIMING2_STATE_END;
+    }
     ac->m_Timer = 1005;
     return 1;
+
+close_ac:
+    ac->m_MainFunc = nullptr;
+    ac->m_ResultFunc = nullptr;
+    ac->m_DispFunc = nullptr;
+    ac->m_StopFunc = nullptr;
+    return 0;
 }
 
 // The action command's result (ACWork::m_Result).

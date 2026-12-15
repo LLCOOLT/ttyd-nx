@@ -120,73 +120,17 @@ util::HandleBase HandleOfParts(HandlePtr* object) {
 
 }  // namespace
 
-// 0x71007a9734
-Effect::Effect(Manager* manager) : HandlePtr(HANDLE_TYPE_WORLD) {
-    m_Manager = manager;
-    m_Owner = manager->m_Owner;
-    std::memset(pad_6b8 + (0x6d0 - 0x6b8), 0, 0x72c - 0x6d0);
-    *reinterpret_cast<f32*>(pad_6b8 + (0x72c - 0x6b8)) = 0.07f;
-    *reinterpret_cast<f32*>(pad_6b8 + (0x730 - 0x6b8)) = 0.07f;
-    std::memset(pad_6b8 + (0x734 - 0x6b8), 0, 0x750 - 0x734);
-    *reinterpret_cast<f32*>(pad_6b8 + (0x750 - 0x6b8)) = 1.0f;
-    *reinterpret_cast<f32*>(pad_6b8 + (0x754 - 0x6b8)) = 1.0f;
-    *reinterpret_cast<f32*>(pad_6b8 + (0x758 - 0x6b8)) = 1.0f;
-    std::memset(m_Name, 0, sizeof(m_Name) + sizeof(m_Label));
+// 0x71007aa124
+Effect::Effect(Manager* manager)
+    : HandlePtr(HANDLE_TYPE_WORLD), m_Owner(manager->m_Owner), m_Manager(manager) {
+    std::memset(m_Name, 0, sizeof(m_Name) + sizeof(m_Label) + sizeof(m_IsEnd));
     std::strcpy(m_Name, "noname");
-    m_Visible = true;
-    m_IsEnd = false;
-    m_FollowHidden = false;
-    m_Handle = eft::Handle();
-    std::memset(m_AnimeNames, 0, sizeof(m_AnimeNames) + 3);
-    m_BehindDepth = 0.0f;
-    m_CheckBehind = false;
-    m_NoCheckBehind = false;
-    m_LifeTime = 0.0f;
-    std::memset(pad_c10, 0, 8);
-    m_UseFollowMtx = false;
-    std::memset(pad_c61 + (0xc64 - 0xc61), 0, 0xc70 - 0xc64);
-    m_FollowEffectLocator = nullptr;
-    m_FollowEffectOn = false;
-    m_FollowEffectPosOnly = false;
-    m_FollowEffectIgnoreVisible = false;
-    m_Follow = false;
-    m_FollowScale = false;
-    m_FollowUnitArg2 = false;
-    m_FollowUnitArg3 = false;
-    m_FollowUnitDisable = false;
-    m_FollowPartsLocator = nullptr;
-    m_FollowPartsOn = false;
-    m_FollowPartsPosOnly = false;
-    m_FollowPartsArg3 = false;
-    m_FollowPartsArg4 = true;
-    m_FollowOther0Locator = nullptr;
-    m_FollowOther0On = false;
-    m_FollowOther0PosOnly = false;
-    m_FollowOther0IgnoreVisible = false;
-    m_FollowOther0CalcAnim = false;
-    m_FollowOther1Locator = nullptr;
-    m_FollowOther1On = false;
-    m_FollowOther1PosOnly = false;
-    m_FollowOther1IgnoreVisible = false;
-    m_FollowItemLocator = nullptr;
-    m_FollowItemOn = false;
-    m_FollowItemScale = false;
-    m_FollowItemPosOnly = false;
-    m_FollowMobjLocator = nullptr;
-    m_FollowMobjOn = false;
-    m_FollowMobjScale = false;
-    m_FollowMobjPosOnly = false;
-    m_FollowRotate = math::Vec3();
-    m_FollowPos = math::Vec3();
-    m_FollowScaleRate = math::Vec3(1.0f, 1.0f, 1.0f);
-    m_MoveStart = math::Vec3();
-    m_MovePosition = math::Vec3();
-    m_MoveTarget = math::Vec3();
-    std::memset(pad_e70 + (0xe80 - 0xe70), 0, 0xe8c - 0xe80);
-    m_MoveMode = 0;
+    for (s32 i = 0; i < 16; i++) {
+        m_AnimeNames[i][0] = '\0';
+    }
 }
 
-// 0x71007a9b20
+// 0x71007aa510
 Effect::~Effect() {
     eft::Effect* effect = m_Handle.m_Effect;
     if (effect != nullptr && effect->m_Id == m_Handle.m_Id) {
@@ -208,25 +152,25 @@ void Effect::checkEnd() {
         return;
     }
     // The effect ends with what it follows.
-    if (m_FollowEffectOn && m_FollowEffect.get() == nullptr) {
+    if (m_FollowEffectOn && m_FollowEffect.util::HandleBase::get() == nullptr) {
         m_IsEnd = true;
     }
-    if (m_Follow && m_FollowUnit.get() == nullptr) {
+    if (m_Follow && m_FollowUnit.util::HandleBase::get() == nullptr) {
         m_IsEnd = true;
     }
-    if (m_FollowPartsOn && m_FollowParts.get() == nullptr) {
+    if (m_FollowPartsOn && m_FollowParts.util::HandleBase::get() == nullptr) {
         m_IsEnd = true;
     }
-    if (m_FollowOther0On && m_FollowOther0.get() == nullptr) {
+    if (m_FollowOther0On && m_FollowOther0.util::HandleBase::get() == nullptr) {
         m_IsEnd = true;
     }
-    if (m_FollowOther1On && m_FollowOther1.get() == nullptr) {
+    if (m_FollowOther1On && m_FollowOther1.util::HandleBase::get() == nullptr) {
         m_IsEnd = true;
     }
-    if (m_FollowItemOn && m_FollowItem.get() == nullptr) {
+    if (m_FollowItemOn && m_FollowItem.util::HandleBase::get() == nullptr) {
         m_IsEnd = true;
     }
-    if (m_FollowMobjOn && m_FollowMobj.get() == nullptr) {
+    if (m_FollowMobjOn && m_FollowMobj.util::HandleBase::get() == nullptr) {
         m_IsEnd = true;
     }
     // Its time runs out at the field's pace, then the eft effect fades.
@@ -346,7 +290,7 @@ void Effect::update() {
     bool hiddenByFollow = false;
 
     if (m_FollowEffectOn) {
-        Effect* target = static_cast<Effect*>(m_FollowEffect.get());
+        Effect* target = static_cast<Effect*>(m_FollowEffect.util::HandleBase::get());
         if (target != nullptr) {
             if (m_FollowEffectIgnoreVisible) {
                 if (m_FollowEffectLocator == nullptr) {
@@ -403,7 +347,7 @@ void Effect::update() {
 after_follow_effect:
 
     if (m_Follow) {
-        unit::BTLUNIT* unit = static_cast<unit::BTLUNIT*>(m_FollowUnit.get());
+        unit::BTLUNIT* unit = static_cast<unit::BTLUNIT*>(m_FollowUnit.util::HandleBase::get());
         if (unit != nullptr && !m_FollowUnitDisable) {
             bool hidden = hiddenByFollow;
             if (!m_FollowUnitArg2 && (unit->m_Attribute & unit::UNITATTR_DispOff)) {
@@ -435,7 +379,7 @@ after_follow_effect:
     }
 
     if (m_FollowPartsOn) {
-        unit::UNITPARTS* parts = static_cast<unit::UNITPARTS*>(m_FollowParts.get());
+        unit::UNITPARTS* parts = static_cast<unit::UNITPARTS*>(m_FollowParts.util::HandleBase::get());
         if (parts != nullptr) {
             unit::BTLUNIT* unit = parts->m_Unit;
             if (m_FollowPartsArg3
@@ -496,7 +440,7 @@ after_follow_effect:
 
     if (m_FollowOther0On) {
         ui::UIModel* uiModel =
-            ui::DynamicCast<ui::UIModel>(static_cast<ui::UIBase*>(m_FollowOther0.get()));
+            ui::DynamicCast<ui::UIModel>(static_cast<ui::UIBase*>(m_FollowOther0.util::HandleBase::get()));
         if (uiModel != nullptr) {
             bool hidden = hiddenByFollow;
             if (!m_FollowOther0IgnoreVisible && !uiModel->isShow()) {
@@ -546,7 +490,7 @@ after_follow_effect:
     }
 
     if (m_FollowOther1On) {
-        chr::Chr* chr = static_cast<chr::Chr*>(m_FollowOther1.get());
+        chr::Chr* chr = static_cast<chr::Chr*>(m_FollowOther1.util::HandleBase::get());
         if (chr != nullptr) {
             bool hidden = hiddenByFollow;
             if (!m_FollowOther1IgnoreVisible && !chr->isVisible()) {
@@ -584,7 +528,7 @@ after_follow_effect:
     }
 
     if (m_FollowItemOn) {
-        item::Item* item = static_cast<item::Item*>(m_FollowItem.get());
+        item::Item* item = static_cast<item::Item*>(m_FollowItem.util::HandleBase::get());
         if (item != nullptr) {
             if (!m_FollowItemLocatorName.empty() || m_FollowItemLocatorName != "") {
                 m_Position = math::Vec3(0.0f, -1000.0f, 0.0f);
@@ -626,7 +570,7 @@ after_follow_effect:
     }
 
     if (m_FollowMobjOn) {
-        mobj::Mobj* mobj = static_cast<mobj::Mobj*>(m_FollowMobj.get());
+        mobj::Mobj* mobj = static_cast<mobj::Mobj*>(m_FollowMobj.util::HandleBase::get());
         if (mobj != nullptr) {
             if (!m_FollowMobjLocatorName.empty() || m_FollowMobjLocatorName != "") {
                 m_Position = math::Vec3(0.0f, -1000.0f, 0.0f);
@@ -924,7 +868,7 @@ void Effect::setAnimeAlpha(f32 alpha, s32 ch) {
 
 // 0x71007ac534
 void Effect::setFollowUnit(HandlePtr* unit, bool follow, bool arg2, bool arg3) {
-    m_FollowUnit = HandleOf(unit);
+    static_cast<util::HandleBase&>(m_FollowUnit) = HandleOf(unit);
     m_Follow = true;
     m_FollowScale = follow;
     m_FollowUnitArg2 = arg2;
@@ -940,12 +884,12 @@ void Effect::setFollowParts(unit::UNITPARTS* parts, const char* locator, bool po
     // again for the locator after the handle's stores).
     if (parts->m_Model.get() == nullptr) {
         util::HandleBase handle = HandleOf(parts);
-        m_FollowParts = handle;
+        static_cast<util::HandleBase&>(m_FollowParts) = handle;
         // FAKE: memset (docs/FAKES.md): main keeps this null store in the branch; a plain
         // `= nullptr` is sunk into the join with the else branch's store (a phi).
         std::memset(&m_FollowPartsLocator, 0, sizeof(m_FollowPartsLocator));
     } else {
-        m_FollowParts = HandleOfParts(parts);
+        static_cast<util::HandleBase&>(m_FollowParts) = HandleOfParts(parts);
         m_FollowPartsLocator = parts->m_Model->m_ModelLoads.m_Model->getObj()->m_Locators->find(locator);
     }
     m_FollowPartsOn = true;
@@ -959,7 +903,7 @@ void Effect::setFollowItem(item::Item* item, const char* locator, bool scale, bo
     if (item == nullptr) {
         return;
     }
-    m_FollowItem = HandleOfObject(item);
+    static_cast<util::HandleBase&>(m_FollowItem) = HandleOfObject(item);
     gfx::models::DefaultObj* obj = item->m_ModelLoads.m_Model->getCurrentObj();
     if (obj == nullptr) {
         // Looked up by name once the model is there.
@@ -977,7 +921,7 @@ void Effect::setFollowMobj(mobj::Mobj* mobj, const char* locator, bool scale, bo
     if (mobj == nullptr) {
         return;
     }
-    m_FollowMobj = HandleOfObject(mobj);
+    static_cast<util::HandleBase&>(m_FollowMobj) = HandleOfObject(mobj);
     gfx::models::DefaultObj* obj = mobj->m_ModelLoads.m_Model->getCurrentObj();
     if (obj == nullptr) {
         m_FollowMobjLocatorName.assign(locator);

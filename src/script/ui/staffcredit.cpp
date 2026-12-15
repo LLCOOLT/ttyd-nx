@@ -414,14 +414,14 @@ void Manager::addCredit(s32 type, const char* label, u32 channel, f32 scale, f32
         tmp.startTime = m_LoadTime;
         tmp.type = type;
         tmp.label = label;
+        tmp.scaleRegion1 = scaleRegion1;
         tmp.location = side;
-        tmp.speed = 1.0f;
         tmp.start = math::Vec2(0.0f, 0.0f);
         tmp.end = math::Vec2(0.0f, 0.0f);
         tmp.lifeTime = 1.0f;
         tmp.rotZ = 0.0f;
+        tmp.speed = 1.0f;
         tmp.scale = scale;
-        tmp.scaleRegion1 = scaleRegion1;
         tmp.baseX = baseX;
         tmp.align = side;
         tmp.moveType = 0;

@@ -5,6 +5,7 @@
 #include <memory>
 
 #include "gfx/filters/silhouette_resolver.h"
+#include "fake.h"
 #include "gfx/frame_buffer.h"
 #include "gfx/manager.h"
 #include "gfx/scene_obj.h"
@@ -29,10 +30,16 @@ SilhouetteResolver::SilhouetteResolver(Manager& manager)
     m_Sampler.initialize([](nn::gfx::SamplerInfo& info) {
         info.SetFilterMode(nn::gfx::FilterMode_MinPoint_MagPoint_MipPoint);
     });
+    // FAKE: __builtin_annotation (docs/FAKES.md): computes &m_Color[2] as a single GEP from
+    // `this` before m_Color[0..1] without folding into 0x754 + 8 or losing BasicAA noalias
+    // with BufferInfo, so `add x8, x19, #0x75c` gets x8 and precedes `mov x0, sp`.
+    s32* p2 = reinterpret_cast<s32*>(
+        reinterpret_cast<char*>(this) +
+        __builtin_annotation(offsetof(SilhouetteResolver, m_Color[2]), "fake"));
     m_Color[0] = 45;
     m_Color[1] = 30;
-    m_Alpha = 0.75f;
-    m_Color[2] = 20;
+    *reinterpret_cast<f32*>(p2 + 1) = 0.75f;
+    *p2 = 20;
     m_Constants.initialize(m_Manager->m_BufferMemory, sizeof(Constants));
     m_Constants.clear<Constants>();
 }

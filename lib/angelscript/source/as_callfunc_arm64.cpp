@@ -41,7 +41,7 @@
 #include "as_config.h"
 
 #ifndef AS_MAX_PORTABILITY
-#ifdef AS_ARM64
+#if defined(AS_ARM64) || defined(AS_NX) // TTYD: Nintendo Switch uses the ARM64 calling code (AS_ARM is set for the rest)
 
 #include "as_callfunc.h"
 #include "as_scriptengine.h"

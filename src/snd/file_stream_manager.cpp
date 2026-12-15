@@ -103,7 +103,7 @@ void FileStreamManager::Update() {
 }
 
 // 0x710003fa84
-FileStreamManager::Stream* FileStreamManager::OpenStream(const char* name) {
+FileStreamManager::Stream* FileStreamManager::OpenStream(const char* name, bool) {
     m_Mutex.Lock();
     Stream* stream = nullptr;
     for (s32 i = 0; i < STREAM_COUNT; i++) {
@@ -176,10 +176,12 @@ void FileStreamManager::CacheLoad(u32 group, const char* name) {
             return;
         }
     }
-#pragma clang loop unroll(disable)
-    for (s32 i = 0; i < CACHE_SIZE; i++) {
+    // The free slot is tested by index and written through a walking pointer: main reuses every
+    // slot loaded above and keeps the unrolled tests as a branch chain into one store.
+    File** slot = cache;
+    for (s32 i = 0; i < CACHE_SIZE; i++, slot++) {
         if (cache[i] == nullptr) {
-            cache[i] = file;
+            *slot = file;
             return;
         }
     }

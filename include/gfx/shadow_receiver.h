@@ -15,6 +15,8 @@
 #include "gfx/util_mixin.h"
 #include "nn/gfx/gfx_DepthStencilState.h"
 #include "nn/gfx/gfx_State.h"
+#include "nn/util/util_MathTypes.h"
+#include "nn/util/util_VectorApi.h"
 
 namespace gfx {
 
@@ -31,12 +33,12 @@ public:
     // What the constant buffer holds (0x3c bytes; names invented).
     struct Constants {
         // The visible point lights' positions by slot, w 1 (zero when none).
-        f32 m_PointLights[2][4];  // 0x00
-        f32 m_SunDarkness;       // 0x20: 1 less m_SunShadowDarkness percent
-        f32 m_LightDarkness;     // 0x24: 1 less m_PointLightShadowDarkness percent
-        f32 m_NormalOffsetBias;  // 0x28
-        f32 m_SunToOcclusion;    // 0x2c: m_SunShadowToOcclusion percent
-        f32 m_OcclusionTexel[2];  // 0x30: half a texel of the "SSAO" object's occlusion
+        nn::util::Float4 m_PointLights[2];  // 0x00
+        // x: 1 less m_SunShadowDarkness percent, y: 1 less m_PointLightShadowDarkness percent,
+        // z: m_NormalOffsetBias, w: m_SunShadowToOcclusion percent.
+        nn::util::Float4 m_Darkness;  // 0x20
+        // Half a texel of the "SSAO" object's occlusion.
+        nn::util::Float2 m_OcclusionTexel;  // 0x30
         f32 m_OmniShadowBias;    // 0x38
     };
 
@@ -104,6 +106,9 @@ public:
     bool m_ScalesNormalOffset;                // 0x8aa6
     f32 m_NormalOffsetScale[2];               // 0x8aa8
     f32 m_NormalOffsetBias;                   // 0x8ab0
+    // Unknown. calc loads m_NormalOffsetBias as 8 bytes (`ldr d`, the vector widened over these 4), so the
+    // object's data runs past 0x8ab4 (operator new is given 0x8ac0).
+    u8 pad_8ab4[0x8ab8 - 0x8ab4];
 };
 
 }  // namespace gfx

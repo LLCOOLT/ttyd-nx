@@ -129,9 +129,8 @@ void winModelInit() {
         model.m_Menus[i].setup(s_MenuNames[i], root, scene);
         // 0x71004902c0
         model.m_Menus[i].setOnLoaded([i] {
-            Layer& menu = g_WinModel.m_Menus[i];
-            if (menu.m_Model != nullptr) {
-                menu.m_Model->m_Translate = vdupq_n_f32(0.0f);
+            if (g_WinModel.m_Menus[i].m_Model != nullptr) {
+                g_WinModel.m_Menus[i].m_Model->m_Translate = vdupq_n_f32(0.0f);
             }
             if (i == WIN_MENU_MARIO) {
                 for (s32 n = 1; n < 9; n++) {
@@ -154,6 +153,7 @@ void winModelInit() {
                     party.playPartAnim(part.c_str(), "Btn_Select_Skill_Default", 0, false, false, false);
                     party.playPartAnim(part.c_str(), "Btn_Select_Skill_Type_Party", 1, false, false, false);
                 }
+                Layer& menu = g_WinModel.m_Menus[i];
                 menu.findLocator("Lct_Kuris");
                 menu.findLocator("Lct_Noko");
                 menu.findLocator("Lct_Burrel");
@@ -168,7 +168,7 @@ void winModelInit() {
             if (i == WIN_MENU_ITEM) {
                 g_WinModel.m_Menus[WIN_MENU_ITEM].setScissor("Lct_ScissorTop", "Lct_ScissorBottom");
             }
-            menu.refresh();
+            g_WinModel.m_Menus[i].refresh();
         });
     }
 
@@ -1410,6 +1410,18 @@ s32 winGetGalleryChapter() {
     return 10;
 }
 
+// Clears count gallery lists (the art's and the sound's): a helper so that each list's clear
+// is its own loop, as in the game.
+static void winGalleryListClear(WinGalleryList* lists, s32 count) {
+    for (s32 i = 0; i < count; i++) {
+        lists[i].cursor = 0;
+        lists[i].selected = 0;
+        lists[i].top = 0;
+        lists[i].row = 0;
+        lists[i].scroll = 0.0f;
+        lists[i].settled = false;
+    }
+}
 
 // Clears the menu's work for a new map: the work's members and the lists it holds (the mail,
 // the log's lists). Called on map setup and release.
@@ -1428,9 +1440,7 @@ void winReInit(WinWork* wp) {
     wp->openTimer = 0;
     wp->state = 0;
     wp->lockCount = 0;
-    wp->reInitWork[0] = 0;
-    wp->reInitWork[1] = 0;
-    wp->reInitFlag = false;
+    std::memset(wp->reInitWork, 0, offsetof(WinWork, pad_41) - offsetof(WinWork, reInitWork));
     wp->tab = 0;
     wp->tabCount = 0;
     for (s32 i = 0; i < 6; i++) {
@@ -1468,11 +1478,16 @@ void winReInit(WinWork* wp) {
     wp->sortBusy = 0;
     wp->sortDescending = 0;
     wp->sortKind = 0;
-    for (s32 i = 0; i < 4; i++) {
-        wp->sortUsed[i] = false;
-    }
+    wp->marioWork22c = 0;
+    wp->marioWork0 = 0;
+    wp->marioState = 0;
+    wp->marioSkillWork = 0;
+    wp->marioSkillCount = 0;
     for (s32 i = 4; i < 8; i++) {
         wp->sortUsed[i] = true;
+    }
+    for (s32 i = 0; i < 4; i++) {
+        wp->sortUsed[i] = false;
     }
     for (s32 i = 0; i < 8; i++) {
         wp->sortTypes[i] = 0;
@@ -1519,7 +1534,6 @@ void winReInit(WinWork* wp) {
     wp->mailOpenScrollMax = 0.0f;
     wp->mailOpenId.clear();
     wp->mailVoice = snd::Handle();
-    std::memset(&wp->useItem, 0, offsetof(WinWork, pad_463) - offsetof(WinWork, useItem));
     wp->badgeState = 0;
     wp->badgeList = 0;
     wp->badgeCursor[0] = 0;
@@ -1530,6 +1544,7 @@ void winReInit(WinWork* wp) {
     wp->badgeScroll[1] = 0.0f;
     wp->badgeScrollTo[0] = 0.0f;
     wp->badgeScrollTo[1] = 0.0f;
+    std::memset(&wp->useItem, 0, offsetof(WinWork, pad_463) - offsetof(WinWork, useItem));
     for (s32 i = 0; i < 200; i++) {
         wp->badgeEntries[i].have = false;
         wp->badgeEntries[i].slot = 0;
@@ -1554,18 +1569,18 @@ void winReInit(WinWork* wp) {
     wp->logMapZoomed = false;
     wp->logMapZooming = false;
     wp->logMapZoomTime = 0.0f;
-    wp->logMapCursor = 0;
+    wp->logMapCursor = -1;
     wp->stoneCount = 0;
-    wp->stoneCursor = -1;
+    wp->stoneCursor = 0;
     wp->stoneAngle = 0.0f;
     wp->stonePhase = 0.0f;
     for (s32 i = 0; i < 7; i++) {
         wp->stoneScales[i] = 0.0f;
     }
-    wp->stoneDecideVoice = snd::Handle();
     for (s32 i = 0; i < 7; i++) {
         wp->stoneVoices[i] = snd::Handle();
     }
+    wp->stoneDecideVoice = snd::Handle();
     std::memset(&wp->logBadgeList, 0, offsetof(WinWork, logEnemies) - offsetof(WinWork, logBadgeList));
     wp->logEnemies.clear();
     wp->memoState = 0;
@@ -1576,8 +1591,10 @@ void winReInit(WinWork* wp) {
     wp->memoScrollMax[1] = 0.0f;
     wp->memoDetailScrollMax[0] = 0.0f;
     wp->memoDetailScrollMax[1] = 0.0f;
-    for (size_t i = 0; i < wp->memoStarPieces.size(); i++) {
-        wp->memoStarPieces[i].clear();
+    if (!wp->memoStarPieces.empty()) {
+        for (size_t i = 0; i < wp->memoStarPieces.size(); i++) {
+            wp->memoStarPieces[i].clear();
+        }
     }
     wp->memoStarPieces.clear();
     wp->memoStarPieceIndex = 0;
@@ -1585,8 +1602,10 @@ void winReInit(WinWork* wp) {
     wp->memoStarPieceTop = 0;
     wp->memoStarPieceRow = 0;
     wp->memoStarPieceScroll = 0.0f;
-    for (size_t i = 0; i < wp->memoShines.size(); i++) {
-        wp->memoShines[i].clear();
+    if (!wp->memoShines.empty()) {
+        for (size_t i = 0; i < wp->memoShines.size(); i++) {
+            wp->memoShines[i].clear();
+        }
     }
     wp->memoShines.clear();
     wp->memoShineIndex = 0;
@@ -1603,27 +1622,13 @@ void winReInit(WinWork* wp) {
     wp->galleryCount = 0;
     wp->artChapter = 0;
     wp->artSelected = 0;
-    for (WinGalleryList& list : wp->artLists) {
-        list.cursor = 0;
-        list.selected = 0;
-        list.top = 0;
-        list.row = 0;
-        list.scroll = 0.0f;
-        list.settled = false;
-    }
+    winGalleryListClear(wp->artLists, 10);
     wp->artZoomed = false;
     wp->artZoomTime = 0.0f;
     wp->logPos = math::Vec3Static::Zero();
     wp->artView = nullptr;
     wp->soundChapter = 0;
-    for (s32 i = 0; i < 10; i++) {
-        wp->soundLists[i].cursor = 0;
-        wp->soundLists[i].selected = 0;
-        wp->soundLists[i].top = 0;
-        wp->soundLists[i].row = 0;
-        wp->soundLists[i].scroll = 0.0f;
-        wp->soundLists[i].settled = false;
-    }
+    winGalleryListClear(wp->soundLists, 10);
     wp->soundArranged = false;
     wp->soundPaused = false;
     wp->soundPlayMode = 0;
@@ -2373,33 +2378,17 @@ void winLogListScroll(WinWork* wp, s32 list, f32* scroll, s32* top, s32 row, s32
     }
     s32 prevTop = static_cast<s32>((stepY + (prev - margin)) / stepY);
     s32 newTop = static_cast<s32>((stepY + (*scroll - margin)) / stepY);
-    if (prevTop != newTop) {
+    // FAKE: branch weight (docs/FAKES.md). Main lays the unchanged-row path out first and the
+    // refresh body last; block placement does that only when the body is under 1/3 likely, and
+    // the inlines of findPartModel and winLogListCursorAnim stay only above the 2% cold limit.
+    if (__builtin_expect_with_probability(prevTop != newTop, 1, 0.3)) {
         winLogListUnitsUpdate(wp, list, newTop, visible);
         s32 pages = (count - 1) / visible + 1;
         winScrollBar(layer.findPartModel("Lct_Scroll"), row, pages, rows, "Scroll_L");
         s32 distance = newTop - row;
         if ((distance < 0 ? 0u - static_cast<u32>(distance) : static_cast<u32>(distance)) <= 1 &&
             (g_WinWork.logState < 9 || g_WinWork.logState >= 11)) {
-            if (list == 0 || list == 1) {
-                u32 oldSel = static_cast<u32>(list == 0 ? g_WinWork.logBadgeList.selected : g_WinWork.logFoodList.selected);
-                u32 newSel = static_cast<u32>(cursor + visible - newTop * visible);
-                if (newSel < WIN_LOG_LIST_UNIT_COUNT) {
-                    if (oldSel < WIN_LOG_LIST_UNIT_COUNT) {
-                        model.m_LogListUnits[oldSel].playAnim("Unit_List_Icon_Default", 2, false, false, false);
-                    }
-                    model.m_LogListUnits[newSel].playAnim("Unit_List_Icon_Select", 2, false, false, false);
-                } else if (oldSel < WIN_LOG_LIST_UNIT_COUNT) {
-                    model.m_LogListUnits[oldSel].playAnim("Unit_List_Icon_Default", 2, false, false, false);
-                }
-                switch (list) {
-                case 0:
-                    g_WinWork.logBadgeList.selected = static_cast<s32>(newSel);
-                    break;
-                case 1:
-                    g_WinWork.logFoodList.selected = static_cast<s32>(newSel);
-                    break;
-                }
-            }
+            winLogListCursorAnim(wp, list, cursor + visible - newTop * visible);
         }
     }
     *top = newTop;
@@ -2722,17 +2711,22 @@ void winMemoPrintText(WinWork* wp, const std::string& node, const std::string& l
         SetBaseScale(ui->m_TextPane.get()->m_Writer.get(), 1.0f, -1.0f);
         msg::TextWriter* writer = ui->m_TextPane.get()->m_Writer.get();
         if (fit) {
-            // Texts wider than the memo are squeezed to 780 pixels.
-            const u16* text = msg::g_Manager->getText(label.c_str());
-            s32 length = msg::g_Manager->getTextSize(label.c_str()) >> 1;
-            nn::font::Rectangle rect = {0.0f, 0.0f, 0.0f, 0.0f};
-            writer->CalcStringRect(&rect, text, length);
-            if (rect.right - rect.left > 780.0f) {
-                SetBaseScale(ui->m_TextPane.get()->m_Writer.get(), 780.0f / (rect.right - rect.left), -1.0f);
+            {
+                // Texts wider than the memo are squeezed to 780 pixels.
+                nn::font::TextWriterBase<u16>& base = *writer;
+                const u16* text = msg::g_Manager->getText(label.c_str());
+                s32 length = msg::g_Manager->getTextSize(label.c_str()) >> 1;
+                nn::font::Rectangle rect = {0.0f, 0.0f, 0.0f, 0.0f};
+                base.CalcStringRect(&rect, text, length);
+                if (rect.right - rect.left > 780.0f) {
+                    SetBaseScale(ui->m_TextPane.get()->m_Writer.get(), 780.0f / (rect.right - rect.left), -1.0f);
+                }
             }
             ui->m_TextPane.get()->m_Writer->m_Pane->m_NarrowStyle = false;
         } else {
-            writer->m_Pane->m_NarrowStyle = true;
+            gfx::shapes::TextPane** pane = &writer->m_Pane;
+            FAKE_VALUE(pane);
+            (*pane)->m_NarrowStyle = true;
         }
     }
     memo.printText(node, label, pos, width, height, label2);
@@ -2771,7 +2765,7 @@ void winMemoStarPieceButtonsUpdate(WinWork* wp, s32 top) {
         }
         s32 row = i + top - 1;
         if (row < 0 || static_cast<u32>(row) >= g_WinWork.memoStarPieces.size()) {
-            button.refresh();
+            button.hide();
         } else {
             button.show();
             std::string msg = "un_starpiece_00" + g_WinWork.memoStarPieces.at(row);
@@ -2948,21 +2942,28 @@ bool winSoundGalleryHasNew(WinWork* wp, s32 chapter) {
         }
     }
     s32 count = wld::fld::data::GetGallerySoundCount(chapter, musicBadges > 0);
-    for (s32 i = 0; i < count; i++) {
+    if (count <= 0) {
+        return false;
+    }
+    u64 countU = static_cast<u64>(static_cast<u32>(count));
+    s64 off = static_cast<s64>(offsetof(pouch::PouchData, gallerySoundNostalgicOpen)) + chapter * 50;
+    for (u64 i = 0; i < countU; i++, off = __builtin_annotation(off + 1, "fake")) {
         const wld::fld::data::UIGallerySoundData* sound =
-            wld::fld::data::GetGallerySound(chapter, musicBadges > 0, i);
+            wld::fld::data::GetGallerySound(chapter, musicBadges > 0, static_cast<s32>(i));
         if (sound == nullptr || (sound->flag != nullptr && !pouch::g_Switch->getGswf(sound->flag))) {
             continue;
         }
         const wld::fld::data::UIGallerySoundData* shown =
-            wld::fld::data::GetGallerySound(g_WinWork.soundChapter, g_WinWork.soundArranged, i);
+            wld::fld::data::GetGallerySound(g_WinWork.soundChapter, g_WinWork.soundArranged, static_cast<s32>(i));
         if (shown != nullptr && ((g_WinWork.soundArranged && shown->both) ||
                                  (shown->flag != nullptr && !pouch::g_Switch->getGswf(shown->flag)))) {
             continue;
         }
-        const bool* open =
-            musicBadges > 0 ? pouch::g_PouchData->gallerySoundNostalgicOpen : pouch::g_PouchData->gallerySoundOpen;
-        if (!open[chapter * 50 + i]) {
+        const bool* p1 = reinterpret_cast<const bool*>(reinterpret_cast<const u8*>(pouch::g_PouchData) + off);
+        FAKE_VALUE(p1);
+        const bool* p2 = p1 - 500;
+        FAKE_VALUE(p2);
+        if (!*(musicBadges > 0 ? p1 : p2)) {
             return true;
         }
     }

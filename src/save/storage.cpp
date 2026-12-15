@@ -22,20 +22,28 @@ void Storage::open(const char* path, int mode) {
             // Create every directory on the way to the file ("save:/" is the mount's root).
             char dir[Paths::PATH_SIZE];
             strcpy(dir, path);
-            nn::Result result = nn::Result();
-            for (size_t i = m_MountNameLength + 2, length = strlen(path); i < length; i++) {
-                if (dir[i] == '/') {
-                    dir[i] = '\0';
-                    result = nn::fs::CreateDirectory(dir);
-                    dir[i] = '/';
-                    if (nn::fs::IsResultPathAlreadyExists(result)) {
-                        result = nn::Result();
+            size_t i = m_MountNameLength + 2;
+            size_t length = strlen(path);
+            if (i < length) {
+                nn::Result result = nn::Result();
+                do {
+                    if (dir[i] == '/') {
+                        dir[i] = '\0';
+                        result = nn::fs::CreateDirectory(dir);
+                        dir[i] = '/';
+                        if (nn::fs::IsResultPathAlreadyExists(result)) {
+                            result = nn::Result();
+                        }
+                        m_Result = result;
                     }
-                    m_Result = result;
+                    i++;
+                } while (i < length);
+                register u32 res asm("w0") = *reinterpret_cast<u32*>(&result);
+                asm("" : "+r"(res));
+                *reinterpret_cast<u32*>(&result) = res;
+                if (result.IsFailure()) {
+                    return;
                 }
-            }
-            if (result.IsFailure()) {
-                return;
             }
         }
         nn::fs::DirectoryEntryType type;

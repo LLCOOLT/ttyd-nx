@@ -248,5 +248,59 @@ const UIType* UIGaugeTiming2::getType() {
 }
 
 }  // namespace ui
+
+namespace ac {
+
+// Window-check and button-press loops for GaugeTiming2Main. Kept out of gauge_timing2.cpp until
+// ThinLTO with a timer-dependent negative step so pre-link IndVarSimplify skips LFTR and post-GVN
+// InstCombine turns `i -= neg_step` into a fresh `add` ahead of GEP uses in IVUsers.
+[[gnu::always_inline]] void GaugeTiming2StepLoops(ACWork* ac, s64 count, u64 zc, u32 pressed) {
+    s64 neg_step = (ac->m_Timer == 1000 ? -1 : 1);
+    f32 gauge = ac->m_TimingGauge;
+    ac->m_TimingInWindow = false;
+    for (s64 i = 0; i < count; i -= neg_step) {
+        if (ac->m_TimingKeyResult[i] == 0 && gauge >= ac->m_TimingKeyPos[i] &&
+            fabsf(gauge - ac->m_TimingKeyPos[i]) <= static_cast<f32>(ac->m_Params[4]) * 0.1f) {
+            ac->m_TimingInWindow = true;
+        }
+    }
+    if (pressed == 0) {
+        return;
+    }
+    bool done = false;
+    for (s64 i = 0; i < count; i -= neg_step) {
+        if (ac->m_TimingKeyResult[i] != 0 || done) {
+            continue;
+        }
+        f32 pos = ac->m_TimingKeyPos[i];
+        if (gauge >= pos && fabsf(gauge - pos) <= static_cast<f32>(ac->m_Params[4]) * 0.1f) {
+            if (ac->m_TimingKeyMissed[i] == 0) {
+                done = true;
+                ac->m_TimingKeyResult[i] = 1;
+                ac->m_ResultAC = 3;
+                ac->m_OutputParams[0]++;
+            } else {
+                ac->m_TimingKeyResult[i] = -1;
+                done = true;
+            }
+        } else if (gauge < pos &&
+                   fabsf(gauge - pos) < fabsf(ac->m_TimingKeyPos[1] - ac->m_TimingKeyPos[0]) &&
+                   ac->m_TimingKeyMissed[i] == 0) {
+            ac->m_TimingKeyMissed[i] = 1;
+            if (i == static_cast<u32>(static_cast<s32>(zc) - 1)) {
+                ac->m_TimingKeyResult[i] = -1;
+                ac->m_ResultAC = 1;
+                done = true;
+            } else {
+                ac->m_ResultAC = 1;
+                done = false;
+            }
+        } else {
+            done = false;
+        }
+    }
+}
+
+}  // namespace ac
 }  // namespace btl
 }  // namespace wld

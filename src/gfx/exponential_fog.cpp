@@ -73,20 +73,22 @@ void RotationRows(float32x4_t q, float32x4_t& row0, float32x4_t& row1, float32x4
     const uint8x8_t swizzleYX = {4, 5, 6, 7, 0, 1, 2, 3};
     const uint8x8_t swizzleZZ = {8, 9, 10, 11, 8, 9, 10, 11};
     float32x4_t xyz = vreinterpretq_f32_u32(vandq_u32(vreinterpretq_u32_f32(q), xyzMask));
-    float32x4_t yxx = VectorSwizzle(xyz, swizzleYX, detail::SwizzleXW);
+    float32x2_t yxxHigh = VectorSwizzle2(xyz, detail::SwizzleXW);
+    float32x2_t yxxLow = VectorSwizzle2(xyz, swizzleYX);
+    float32x4_t yxx = vcombine_f32(yxxLow, yxxHigh);
     float32x4_t zzy = VectorSwizzle(xyz, swizzleZZ, detail::SwizzleYW);
-    float32x4_t yzx = VectorSwizzle(xyz, detail::SwizzleYZ, detail::SwizzleXW);
-    float32x4_t zxy = VectorSwizzle(xyz, detail::SwizzleZX, detail::SwizzleYW);
     float32x4_t squaresA = vmulq_f32(yxx, yxx);
     float32x4_t squaresB = vmulq_f32(zzy, zzy);
-    float32x4_t products = vmulq_f32(yzx, xyz);
-    float32x4_t withW = vmulq_laneq_f32(zxy, q, 3);
     squaresA = vaddq_f32(squaresA, squaresA);
     squaresB = vaddq_f32(squaresB, squaresB);
-    products = vaddq_f32(products, products);
-    withW = vaddq_f32(withW, withW);
     const float32x4_t ones = {1.0f, 1.0f, 1.0f, 0.0f};
     float32x4_t diagonal = vsubq_f32(ones, vaddq_f32(squaresB, squaresA));
+    float32x4_t yzx = VectorSwizzle(xyz, detail::SwizzleYZ, detail::SwizzleXW);
+    float32x4_t zxy = VectorSwizzle(xyz, detail::SwizzleZX, detail::SwizzleYW);
+    float32x4_t products = vmulq_f32(yzx, xyz);
+    float32x4_t withW = vmulq_laneq_f32(zxy, q, 3);
+    products = vaddq_f32(products, products);
+    withW = vaddq_f32(withW, withW);
     float32x4_t sums = vaddq_f32(withW, products);
     float32x4_t differences = vsubq_f32(products, withW);
     const uint8x8_t lastLow = {8, 9, 10, 11, 20, 21, 22, 23};
@@ -103,21 +105,8 @@ void RotationRows(float32x4_t q, float32x4_t& row0, float32x4_t& row1, float32x4
     const uint8x8_t row2High = {8, 9, 10, 11, 12, 13, 14, 15};
     row0 = Lookup(diagonal, mixed, row0Low, row0High);
     row1 = Lookup(diagonal, mixed, row1Low, row1High);
+    FAKE_VALUE_FP(row1);  // FAKE: keeps row1's lookups and transpose zips after row2's table loads
     row2 = Lookup(diagonal, last, row2Low, row2High);
-}
-
-// QuaternionMakeVectorRotation as it is inlined here.
-float32x4_t MakeVectorRotation(float32x4_t from, float32x4_t to) {
-    using namespace nn::util::neon;
-    float32x2_t dot = VectorDot(to, from);
-    float32x4_t cross = VectorCross(from, to);
-    float32x4_t onePlusDot = vaddq_f32(vcombine_f32(dot, dot), vdupq_n_f32(1.0f));
-    float32x4_t s = vsqrtq_f32(vaddq_f32(onePlusDot, onePlusDot));
-    float32x4_t q = vdivq_f32(cross, s);
-    q = vcopyq_laneq_f32(q, 3, vmulq_f32(s, vdupq_n_f32(0.5f)), 3);
-    uint32x4_t isOpposite = vcleq_f32(onePlusDot, vdupq_n_f32(::nn::util::detail::FloatUlp));
-    const float32x4_t halfTurn = {1.0f, 0.0f, 0.0f, 0.0f};
-    return vbslq_f32(isOpposite, halfTurn, q);
 }
 
 // Initializes `sampler` with the default info `setup` changes, and registers it.
@@ -182,8 +171,6 @@ ExponentialFog::~ExponentialFog() {
     m_Uniform.finalize();
 }
 
-// TODO: same size and same operations as main; only the scheduling of the quaternion's table lookups
-// and mask loads differs (main loads each mask just before its lookup).
 // 0x71003877dc
 void ExponentialFog::calc() {
     ScreenSpaceObj::calc();
@@ -216,7 +203,7 @@ void ExponentialFog::calc() {
     // The rotation that takes +Y to the fog's direction, as three rows.
     nn::util::Vector3fType direction = CalcLightDirection(params.m_HeightFogAzimuth, params.m_HeightFogAltitude);
     const float32x4_t up = {0.0f, 1.0f, 0.0f, 0.0f};
-    float32x4_t rotation = MakeVectorRotation(up, direction._v);
+    float32x4_t rotation = nn::util::neon::QuaternionMakeVectorRotation(up, direction._v);
     float32x4_t row0, row1, row2;
     RotationRows(rotation, row0, row1, row2);
     float32x4x4_t transposed;
@@ -226,11 +213,12 @@ void ExponentialFog::calc() {
     }
 
     const float32x4_t& base_color = params.m_Color._v;
-    color = vcombine_f32(vget_low_f32(base_color), float32x2_t{vgetq_lane_f32(base_color, 2), params.m_Intensity});
-    block->m_Color = color;
+    float32x4_t c = vcombine_f32(vget_low_f32(base_color), float32x2_t{vgetq_lane_f32(base_color, 2), params.m_Intensity});
+    block->m_Color = c;
     dist = block->m_Dist;
     height = block->m_Height;
     clip = block->m_Clip;
+    color = c;
     writeParams(dist, height, clip, color);
     m_Uniform.unmap();
 }

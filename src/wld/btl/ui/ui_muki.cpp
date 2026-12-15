@@ -128,6 +128,12 @@ void UIMuki::setup() {
 }
 
 // 0x710082c06c
+// Plays a sound effect. Main's call comes from an inlined function: the inliner gives the fade
+// temporary lifetime markers, so it shares its stack slot with the locator temporary.
+inline void PlaySe(const char* name) {
+    snd::se::Play("", name, snd::Fade(0.0f), 0.0f, 1.0f);
+}
+
 void UIMuki::draw() {
     if (static_cast<u32>(m_State - 1) < 2) {
         ACWork* ac = g_BattleWork->m_AC;
@@ -203,7 +209,7 @@ void UIMuki::draw() {
                 if (static_cast<u32>(panel.m_State - 3) >= 2) {
                     if (static_cast<u32>(panel.m_State - 1) < 2 &&
                         std::strcmp(layer->getAnimeName(1), "AC_SpSkill4_TargetStar_In") != 0) {
-                        snd::se::Play("", "SE_BTL_CMN_Sp_Mukimuki_Flip", snd::Fade(0.0f), 0.0f, 1.0f);
+                        PlaySe("SE_BTL_CMN_Sp_Mukimuki_Flip");
                         layer->changeAnime("AC_SpSkill4_TargetStar_In", 1, 1, 0.0f);
                         frames = "SAC_MUKI_PANEL_APPEAR_FRAME";
                     }
@@ -213,7 +219,9 @@ void UIMuki::draw() {
                     frames = "SAC_MUKI_PANEL_GOODBY_FRAME";
                 }
                 if (frames != nullptr) {
-                    layer->setAnimeSpeed(30.0f / sac::GetParam(frames), 1);
+                    // Main reads the panel's layer after looking the parameter up.
+                    f32 speed = 30.0f / sac::GetParam(frames);
+                    layer->setAnimeSpeed(speed, 1);
                 }
                 // The icon of the panel's kind, at its point.
                 switch (panel.m_Kind) {
@@ -233,7 +241,10 @@ void UIMuki::draw() {
                 layer->show();
             }
             if (static_cast<u32>(ac->m_MukiCursorStep - 2) < 5) {
-                m_Cursor->m_Position = ac->m_MukiCursorPos + math::Vec3(0.0f, 0.0f, 5.0f);
+                // Main reads the cursor before the sum (the right side of = is emitted first), so the read
+                // is shared with the hide below.
+                UILayer* cursor = m_Cursor;
+                cursor->m_Position = ac->m_MukiCursorPos + math::Vec3(0.0f, 0.0f, 5.0f);
                 m_Cursor->show();
                 m_Button->show();
                 if ((ac->m_MukiFlags & SAC_MUKI_FLAG_WEAK)) {

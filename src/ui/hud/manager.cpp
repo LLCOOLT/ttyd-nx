@@ -184,10 +184,12 @@ static gfx::SceneDrawEvent makeResetSceneDrawEvent(s32 arg) {
     gfx::SceneDrawEvent ev;
     ev.m_Width = 0.0f;
     ev.m_Height = 0.0f;
-    ev.pad_08[0] = 0;
-    ev.pad_08[1] = 0;
-    ev.pad_08[2] = 0;
-    ev.pad_08[3] = 0;
+    ev.m_Param0 = 0.0f;
+    ev.m_Param1 = 0.0f;
+    ev.m_Param2 = 0.0f;
+    ev.m_Param3 = 0.0f;
+    ev.pad_18[0] = 0;
+    ev.pad_18[1] = 0;
     ev.m_Arg = arg;
     return ev;
 }

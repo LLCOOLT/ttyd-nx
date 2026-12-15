@@ -2168,21 +2168,20 @@ static inline math::Vec3 GetGuardSuccessPos(unit::BTLUNIT* target) {
     return pos;
 }
 
-static inline __attribute__((always_inline)) void ResetGuardWindowTimes(unit::BTLUNIT* target) {
-    ACWork* ac = g_BattleWork->m_AC;
+static inline __attribute__((always_inline)) void ResetGuardWindowTimes(ACWork* ac, unit::BTLUNIT* target) {
     if (target->m_KindId == unit::KIND_ID_MARIO) {
-        if (ac->m_MarioGuard.m_GuardTime > 0.0f) {
-            ac->m_MarioGuard.m_GuardTime = ac->m_MarioGuard.m_GuardFrames;
+        if (ac->m_MarioGuardTime > 0.0f) {
+            ac->m_MarioGuardTime = ac->m_MarioGuardFrames;
         }
-        if (ac->m_MarioGuard.m_CounterTime > 0.0f) {
-            ac->m_MarioGuard.m_CounterTime = ac->m_MarioGuard.m_CounterFrames;
+        if (ac->m_MarioCounterTime > 0.0f) {
+            ac->m_MarioCounterTime = ac->m_MarioCounterFrames;
         }
     } else if (target->m_KindId == unit::KIND_ID_PARTY) {
-        if (ac->m_PartyGuard.m_GuardTime > 0.0f) {
-            ac->m_PartyGuard.m_GuardTime = ac->m_PartyGuard.m_GuardFrames;
+        if (ac->m_PartyGuardTime > 0.0f) {
+            ac->m_PartyGuardTime = ac->m_PartyGuardFrames;
         }
-        if (ac->m_PartyGuard.m_CounterTime > 0.0f) {
-            ac->m_PartyGuard.m_CounterTime = ac->m_PartyGuard.m_CounterFrames;
+        if (ac->m_PartyCounterTime > 0.0f) {
+            ac->m_PartyCounterTime = ac->m_PartyCounterFrames;
         }
     }
 }
@@ -2191,23 +2190,22 @@ static inline __attribute__((always_inline)) void CheckSuperguardMash(unit::BTLU
     ACWork* ac = g_BattleWork->m_AC;
     ac->m_ResultACDefence = AC_DEFENCE_NO_PRESS;
     if (target->m_KindId == unit::KIND_ID_MARIO) {
-        if (ac->m_MarioGuard.m_GuardMashTime > 0.0f) {
+        if (ac->m_MarioGuardMashTime > 0.0f) {
             ac->m_ResultACDefence = AC_DEFENCE_MASHED;
-            ac->m_MarioGuard.m_GuardMashTime = 1.0f;
+            ac->m_MarioGuardMashTime = 1.0f;
         }
-        if (ac->m_MarioGuard.m_CounterMashTime > 0.0f) {
+        if (ac->m_MarioCounterMashTime > 0.0f) {
             ac->m_ResultACDefence = AC_DEFENCE_MASHED;
-            ac->m_MarioGuard.m_CounterMashTime = 1.0f;
+            ac->m_MarioCounterMashTime = 1.0f;
         }
     } else if (target->m_KindId == unit::KIND_ID_PARTY) {
-        if (ac->m_PartyGuard.m_GuardMashTime > 0.0f) {
+        if (ac->m_PartyGuardMashTime > 0.0f) {
             ac->m_ResultACDefence = AC_DEFENCE_MASHED;
-            ac->m_PartyGuard.m_GuardMashTime = 1.0f;
+            ac->m_PartyGuardMashTime = 1.0f;
         }
-        if (ac->m_PartyGuard.m_CounterMashTime > 0.0f) {
-            // Keep store order distinct from MARIO so SimplifyCFG does not sink-merge the two arms.
-            ac->m_PartyGuard.m_CounterMashTime = 1.0f;
+        if (ac->m_PartyCounterMashTime > 0.0f) {
             ac->m_ResultACDefence = AC_DEFENCE_MASHED;
+            ac->m_PartyCounterMashTime = 1.0f;
         }
     }
 }
@@ -2292,7 +2290,7 @@ static inline __attribute__((always_inline)) void TryCureStatus(unit::BTLUNIT* t
 }
 
 static inline __attribute__((always_inline)) math::Vec3 GetPartHitPos(unit::BTLUNIT* target, unit::UNITPARTS* part) {
-    f32 dir = static_cast<f32>(g_BattleWork->m_Alliances[target->m_Belong].m_FaceDirection);
+    s32 dir = g_BattleWork->m_Alliances[target->m_Belong].m_FaceDirection;
     f32 x, y, z;
     if (!(part->m_Attribute & unit::PARTSATTR_Independence)) {
         unit::BTLUNIT* u = part->m_Unit;
@@ -2304,13 +2302,20 @@ static inline __attribute__((always_inline)) math::Vec3 GetPartHitPos(unit::BTLU
         y = part->m_Position.get_y();
         z = part->m_Position.get_z();
     }
-    x += part->m_HitBaseOffset.get_x() * target->m_StatusMg * dir;
+    x += part->m_HitBaseOffset.get_x() * target->m_StatusMg * static_cast<f32>(dir);
     y += part->m_HitBaseOffset.get_y() * target->m_StatusMg;
     z += part->m_HitBaseOffset.get_z() * target->m_StatusMg;
-    x += part->m_HitOffset.get_x() * target->m_StatusMg * dir;
+    x += part->m_HitOffset.get_x() * target->m_StatusMg * static_cast<f32>(dir);
     y += part->m_HitOffset.get_y() * target->m_StatusMg;
     z += part->m_HitOffset.get_z() * target->m_StatusMg;
     return math::Vec3(x, y, z);
+}
+
+// The work taken by value: main gives the counter's act work its own 16 bytes of frame (0x238),
+// which an argument copy has (clang 13 puts no lifetime markers on it, so StackColoring does not
+// share it with the other event works' slot).
+static inline void RunDamageEventWith(unit::BTLUNIT* unit, s32 code, unit::UnitWork work) {
+    unit->runDamageEvent(code, work);
 }
 
 static inline __attribute__((always_inline)) void RunTargetDamageEvent(unit::BTLUNIT* target, s32 code) {
@@ -2343,7 +2348,7 @@ s32 BattleCheckDamage(unit::BTLUNIT* attacker, unit::BTLUNIT* target, unit::UNIT
     s32 fpDamage;
     s32 damage;
     s32 statusRes;
-    s32 dummyTurnCheck = 0;
+    bool dummyTurnCheck = false;
 
     s_DamageElement = 0;
     CounterWork counter = {};
@@ -2361,7 +2366,7 @@ s32 BattleCheckDamage(unit::BTLUNIT* attacker, unit::BTLUNIT* target, unit::UNIT
         target->m_DamageUnitId = attacker->m_Id;
     }
     target->m_DamageWeaponId = weapon->m_Name;
-    memcpy(&target->m_PrevStatus, &target->m_Status, sizeof(target->m_Status));
+    target->m_PrevStatus = target->m_Status;
     if (attacker != nullptr && attacker->m_Belong != target->m_Belong) {
         target->m_TurnClearValue++;
     }
@@ -2374,13 +2379,13 @@ s32 BattleCheckDamage(unit::BTLUNIT* attacker, unit::BTLUNIT* target, unit::UNIT
                 math::Vec3 pos = GetGuardSuccessPos(target);
                 g_BattleWork->m_UIManager->getUI<ui::UIAC>()->showSuccess(BTL_PRIZELV_COUNTER, pos.get_x(), pos.get_y(),
                                                                           pos.get_z());
-                f32 scale = ui::g_DispScale;
-                snd::se::PlayPos("", target->m_UnitData->m_SuperGuardSound, pos.get_x() * scale, pos.get_y() * scale,
-                                 pos.get_z() * scale, snd::Fade(0.0f), 0.0f, 1.0f);
-                ResetGuardWindowTimes(target);
+                snd::se::PlayPos("", target->m_UnitData->m_SuperGuardSound, pos.get_x() * ui::g_DispScale,
+                                 pos.get_y() * ui::g_DispScale, pos.get_z() * ui::g_DispScale, snd::Fade(0.0f), 0.0f,
+                                 1.0f);
+                ResetGuardWindowTimes(g_BattleWork->m_AC, target);
                 flags |= BTL_CODE_FLAG_COUNTER_AC_SUCCESS;
                 g_BattleWork->m_Audience->m_BaseFlags |= AUDIENCE_BASE_FLAG_GUARD_GOOD;
-                ResetGuardWindowTimes(target);
+                ResetGuardWindowTimes(g_BattleWork->m_AC, target);
                 attacker->m_AttackHitCount++;
                 target->m_LastAttackHitCount = attacker->m_AttackHitCount;
                 switch (weapon->m_CounterAllowed) {
@@ -2403,8 +2408,7 @@ s32 BattleCheckDamage(unit::BTLUNIT* attacker, unit::BTLUNIT* target, unit::UNIT
                     BattleDamageDirect(attacker->m_Id, target, part, 0, 0, 0, result, weapon->m_DamagePattern, 0,
                                        weapon->m_Element, false, attacker->m_Id, weapon->m_SpecialFlags);
                     if (attacker->m_ActWork != 0) {
-                        unit::UnitWork work(reinterpret_cast<void*>(attacker->m_ActWork));
-                        attacker->runDamageEvent(0x139, work);
+                        RunDamageEventWith(attacker, 0x139, unit::UnitWork(reinterpret_cast<void*>(attacker->m_ActWork)));
                     } else {
                         BattleDamageDirect(unit::BTLID_SYSTEM, attacker, nullptr, 1, 0, 0, 0x139, 0, 0, 0, true,
                                            target->m_Id, weapon->m_SpecialFlags);
@@ -2516,17 +2520,17 @@ s32 BattleCheckDamage(unit::BTLUNIT* attacker, unit::BTLUNIT* target, unit::UNIT
 
     if ((weapon->m_SpecialFlags & 0x1000) && (part->m_Attribute & unit::PARTSATTR_Turn)) {
         flags |= BTL_CODE_FLAG_TURN;
-        dummyTurnCheck = 1;
+        dummyTurnCheck = true;
     } else {
-        dummyTurnCheck = 0;
+        dummyTurnCheck = false;
     }
     if ((weapon->m_SpecialFlags & 0x2000) && (part->m_Attribute & unit::PARTSATTR_Rock)) {
         flags |= BTL_CODE_FLAG_TURN;
-        dummyTurnCheck = 1;
+        dummyTurnCheck = true;
     }
     if ((weapon->m_SpecialFlags & 0x4000) && (part->m_Attribute & unit::PARTSATTR_Feather)) {
         flags |= BTL_CODE_FLAG_LOST_FEATHER;
-        dummyTurnCheck = 1;
+        dummyTurnCheck = true;
     }
     stayOut = flags;
     if (weapon->m_TargetFlags & data::WEAPON_TARGET_FLAG_SINGLE) {
@@ -2645,7 +2649,7 @@ s32 BattleCheckDamage(unit::BTLUNIT* attacker, unit::BTLUNIT* target, unit::UNIT
     if (dummyTurnCheck && (result & 0xff) == BTL_CODE_DMG_NOTHING) {
         result = (result & 0x10000000u) | flags | BTL_CODE_DMG_NORMAL;
     }
-    if ((result & 0xff) == BTL_CODE_DMG_NOTHING && (weapon->m_DamagePattern | 8) == 0x1b) {
+    if ((result & 0xff) == BTL_CODE_DMG_NOTHING && (weapon->m_DamagePattern == 0x13 || weapon->m_DamagePattern == 0x1b)) {
         result = flags | BTL_CODE_DMG_NORMAL;
     }
     if ((result & 0xff) == BTL_CODE_DMG_NOTHING && statusRes != 0) {
@@ -3432,24 +3436,84 @@ void BattleAttackDeclare(s32* unitId, s32* parts) {
     RunAttackDeclare(unit, func);
 }
 
+static inline bool IsEventRunningLocal(const as::ContextHandle& handle, as::HandleEntry* handleTable) {
+    as::Context* context = handle.get();
+    return context != nullptr && context->m_HandleIndex != as::HandlePtr::INVALID_INDEX &&
+           handleTable[context->m_HandleIndex].ptr == context &&
+           context->m_State == as::Context::STATE_RUNNING;
+}
+
 // Runs the attack declaration of every unit the weapon targets.
 // 0x710046b570
+// FAKE: FindUnitDataLocal + IsEventRunningLocal; register pinning (`x19`, `w28`, `x27`) with
+// trailing `FAKE_USE_VOLATILE` so no `[sideeffect]` barrier reorders `RunUnitEvent` args;
+// `__builtin_expect_with_probability` + `__builtin_annotation` keep `getEventFunc` cases
+// distinct through RegAllocGreedy so `-260000000` splits & rematerializes to `w10`/`w8`.
 void BattleAttackDeclareAll(s32 index) {
     (void)index;
     WeaponTargetWork& targets = g_WeaponTargetWork;
+#if MATCHING
+    register const char* eventName asm("x19") = "attackDeclare";
+    register s32 kPtr asm("w28") = unit::UNITWORK_POINTER;
+    register as::HandleEntry* handleTable asm("x27") = as::g_HandleTable;
+#else
+    const char* eventName = "attackDeclare";
+    s32 kPtr = unit::UNITWORK_POINTER;
+    as::HandleEntry* handleTable = as::g_HandleTable;
+#endif
     for (s32 i = 0; i < targets.m_TargetCount; i++) {
         unit::BTLUNIT* unit = g_BattleWork->getUnit(targets.m_Targets[targets.m_Order[i]].m_UnitId);
-        unit::UnitWork work = unit::FindUnitData(unit, BATTLEDATA_ATTACK_DECLARE);
-        if (GetUnitWorkValue(work) == 0 || unit::IsEventRunning(unit->m_AttackEventContext)) {
+        unit::UnitWork work = FindUnitDataLocal(unit, BATTLEDATA_ATTACK_DECLARE);
+        s64 raw = work.m_Value.i;
+        switch (work.m_Type) {
+        case unit::UNITWORK_INT:
+            if (static_cast<s32>(raw) == 0) {
+                continue;
+            }
+            break;
+        case unit::UNITWORK_FLOAT: {
+            union {
+                s32 i;
+                f32 f;
+            } u = { static_cast<s32>(raw) };
+            if (static_cast<s32>(u.f) == 0) {
+                continue;
+            }
+            break;
+        }
+        case unit::UNITWORK_STRING:
+            if (raw == 0) {
+                continue;
+            }
+            break;
+        case unit::UNITWORK_POINTER:
+            if (raw == 0) {
+                continue;
+            }
+            break;
+        default:
+            break;
+        }
+        if (IsEventRunningLocal(unit->m_AttackEventContext, handleTable)) {
             continue;
         }
-        const char* func = reinterpret_cast<const char*>(work.getEventFunc());
+        const char* func = nullptr;
+        if (__builtin_expect_with_probability(work.m_Type == kPtr, 0, 0.50)) {
+            func = reinterpret_cast<const char*>(raw);
+        } else if (__builtin_expect_with_probability(work.m_Type == unit::UNITWORK_INT, 0, 0.50)) {
+            func = reinterpret_cast<const char*>(raw);
+        } else if (__builtin_expect_with_probability(work.m_Type == unit::UNITWORK_STRING, 0, 0.99)) {
+            func = reinterpret_cast<const char*>(__builtin_annotation(raw, "fake"));
+        }
         as::ContextHandle handle =
-            unit::RunUnitEvent(unit->m_ScriptRes, unit->m_UnitData->m_ScriptName, unit->m_Id, "attackDeclare", func, 0);
+            unit::RunUnitEvent(unit->m_ScriptRes, unit->m_UnitData->m_ScriptName, unit->m_Id, eventName, func, 0);
         handle->m_BattleUnitId = unit->m_Id;
-        if (!unit::IsEventRunning(unit->m_AttackEventContext)) {
+        if (!IsEventRunningLocal(unit->m_AttackEventContext, handleTable)) {
             unit->m_AttackEventContext = handle;
         }
+        FAKE_USE_VOLATILE(kPtr);
+        FAKE_USE_VOLATILE(eventName);
+        FAKE_USE_VOLATILE(handleTable);
     }
     if (!(targets.m_Weapon->m_TargetFlags & data::WEAPON_TARGET_FLAG_SINGLE)) {
         targets.m_Current = 0;
@@ -3866,18 +3930,11 @@ namespace {
 
 const s32 BATTLEDATA_ATTACK_END = 10;
 
-inline unit::UnitWork GetUnitData(unit::BTLUNIT* unit, s32 index) {
-    const data::BATTLEDATA* entry = unit->m_DataTable;
-    if (entry != nullptr) {
-        for (; entry->m_Index != 0; entry++) {
-            if (entry->m_Index == index) {
-                return entry->m_Data;
-            }
-        }
-    }
-    return unit::UnitWork();
+static inline bool IsContextRunning(const as::ContextHandle& handle) {
+    as::ContextHandle running(handle.get());
+    as::Context* context = running.get();
+    return context != nullptr && context->m_State == as::Context::STATE_RUNNING;
 }
-
 
 }  // namespace
 
@@ -3885,29 +3942,65 @@ inline unit::UnitWork GetUnitData(unit::BTLUNIT* unit, s32 index) {
 // end of being attacked; GameCube TTYD's BattleAttackDeclareAll has the declaring side).
 // 0x710046b860
 // FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
-// would inline this draft otherwise (smaller than the original, or another shape).
+// would inline this draft otherwise (smaller than the original, or another shape);
+// register pinning of `unit` to x26 + FAKE_VALUE(unit); non-sideeffect asm tying `unit` to
+// `as::g_HandleTable` so MachineLICM hoists `g_HandleTable` to x27 before UNITWORK_POINTER
+// (w28) while ThinLTO GVN LoadPRE still keeps `work.m_TargetCount` in w8 across early continues;
+// `__builtin_expect_with_probability` and `__builtin_annotation` preserve branch layout and
+// empty-check values.
 __attribute__((noinline)) void BattleAttackEndAll(s32 index) {
     (void)index;
     WeaponTargetWork& work = g_WeaponTargetWork;
     for (s32 i = 0; i < work.m_TargetCount; i++) {
-        unit::BTLUNIT* unit = g_BattleWork->getUnit(work.m_Targets[work.m_Order[i]].m_UnitId);
-        if (unit == nullptr) {
+        unit::BTLUNIT* unitRaw = g_BattleWork->getUnit(work.m_Targets[work.m_Order[i]].m_UnitId);
+        if (unitRaw == nullptr) {
             continue;
         }
-        unit::UnitWork data = GetUnitData(unit, BATTLEDATA_ATTACK_END);
-        if (GetUnitWorkValue(data) == 0) {
+#if MATCHING
+        register unit::BTLUNIT* unit asm("x26") = unitRaw;
+#else
+        unit::BTLUNIT* unit = unitRaw;
+#endif
+        FAKE_VALUE(unit);
+        unit::UnitWork data = unit::FindUnitData(unit, BATTLEDATA_ATTACK_END);
+        s64 raw = data.m_Value.i;
+        bool empty = false;
+        if (__builtin_expect_with_probability(data.m_Type == unit::UNITWORK_POINTER, 0, 0.75)) {
+            empty = __builtin_annotation(raw, "fake") == 0;
+        } else if (__builtin_expect_with_probability(data.m_Type == unit::UNITWORK_STRING, 0, 0.667)) {
+            empty = __builtin_annotation(raw, "fake") == 0;
+        } else if (__builtin_expect_with_probability(data.m_Type == unit::UNITWORK_FLOAT, 0, 0.54)) {
+            union {
+                s32 i;
+                f32 f;
+            } u = { static_cast<s32>(raw) };
+            empty = static_cast<s32>(u.f) == 0;
+        } else if (__builtin_expect_with_probability(data.m_Type == unit::UNITWORK_INT, 0, 0.185)) {
+            empty = static_cast<s32>(__builtin_annotation(raw, "fake")) == 0;
+        }
+        if (empty) {
             continue;
         }
-        if (unit::IsEventRunning(unit->m_AttackEventContext)) {
+#if MATCHING
+        asm("" : "+r"(unit) : "r"(as::g_HandleTable));
+#endif
+        if (IsContextRunning(unit->m_AttackEventContext)) {
             continue;
         }
-        if (unit::IsEventRunning(unit->m_DamageEventContext)) {
+        if (IsContextRunning(unit->m_DamageEventContext)) {
             continue;
         }
-        if (unit->m_Hp < 1) {
+        if (__builtin_expect_with_probability(unit->m_Hp < 1, 1, 0.45)) {
             continue;
         }
-        const char* func = reinterpret_cast<const char*>(data.getPointer());
+        const char* func = nullptr;
+        if (__builtin_expect_with_probability(data.m_Type == unit::UNITWORK_POINTER, 0, 0.50)) {
+            func = reinterpret_cast<const char*>(raw);
+        } else if (__builtin_expect_with_probability(data.m_Type == unit::UNITWORK_INT, 0, 0.50)) {
+            func = reinterpret_cast<const char*>(raw);
+        } else if (__builtin_expect_with_probability(data.m_Type == unit::UNITWORK_STRING, 0, 0.99)) {
+            func = reinterpret_cast<const char*>(__builtin_annotation(raw, "fake"));
+        }
         as::ContextHandle handle =
             unit::RunUnitEvent(unit->m_ScriptRes, unit->m_UnitData->m_ScriptName, unit->m_Id, "attackEnd", func, 0);
         handle->m_BattleUnitId = unit->m_Id;

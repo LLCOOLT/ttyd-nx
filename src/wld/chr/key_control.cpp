@@ -86,43 +86,60 @@ void KeyField::update(KeyState* state) {
     // The pad's buttons as the character's keys.
     u32 keys = stickX * stickX + stickY * stickY > 0.01f ? KEY_STICK : 0;
     if (pad & hid::PAD_A) {
-        keys |= 0x1 | 0x2 | 0x8 | 0x40000;
+        keys |= 0x1;
+    }
+    if (pad & hid::PAD_A) {
+        keys |= 0x2;
+    }
+    if (pad & hid::PAD_A) {
+        keys |= 0x8;
     }
     if (pad & hid::PAD_B) {
-        keys |= 0x4 | 0x80000 | 0x100000;
+        keys |= 0x80000;
     }
-    if (pad & hid::PAD_X) {
-        keys |= 0x80 | 0x20000;
+    if (pad & hid::PAD_A) {
+        keys |= 0x40000;
     }
-    if (pad & hid::PAD_Y) {
-        keys |= 0x200 | 0x800;
+    u32 keys9 = 0;
+    if (pad & hid::PAD_ZL) {
+        keys9 |= 0x20;
     }
+    {
+        u32 x = pad & hid::PAD_X;
+        u64 x64 = static_cast<u64>(x) | (static_cast<u64>(x >> 2) << 12);
+        keys9 |= static_cast<u32>(__builtin_annotation(x64, "fake")) << 5;
+    }
+    keys9 += (pad & hid::PAD_B) * 0x80002u;
+    keys |= keys9;
     if (pad & (hid::PAD_MINUS | hid::PAD_PLUS | hid::PAD_SELECT)) {
         keys |= 0x40;
-    }
-    if (pad & hid::PAD_ZL) {
-        keys |= 0x20;
-    }
-    if (pad & hid::PAD_ZR) {
-        keys |= 0x400;
-    }
-    if (pad & hid::PAD_L) {
-        keys |= 0x100;
-    }
-    if (pad & hid::PAD_R) {
-        keys |= 0x10000;
-    }
-    if (pad & hid::PAD_UP) {
-        keys |= 0x2000;
-    }
-    if (pad & hid::PAD_DOWN) {
-        keys |= 0x8000;
     }
     if (pad & hid::PAD_LEFT) {
         keys |= 0x1000;
     }
+    if (pad & hid::PAD_UP) {
+        keys |= 0x2000;
+    }
     if (pad & hid::PAD_RIGHT) {
         keys |= 0x4000;
+    }
+    if (pad & hid::PAD_DOWN) {
+        keys |= 0x8000;
+    }
+    if (pad & hid::PAD_R) {
+        keys |= 0x10000;
+    }
+    if (pad & hid::PAD_L) {
+        keys |= 0x100;
+    }
+    if (pad & hid::PAD_Y) {
+        keys |= 0x200;
+    }
+    if (pad & hid::PAD_ZR) {
+        keys |= 0x400;
+    }
+    if (pad & hid::PAD_Y) {
+        keys |= 0x800;
     }
     u32 mask = state->mask;
     u32 hold = (~state->keep & ~mask & keys) | (state->hold & state->keep);
@@ -133,20 +150,24 @@ void KeyField::update(KeyState* state) {
     state->hold = hold;
     state->trigger = changed & (~state->keep & ~mask & keys);
     if (state->stickLocked) {
-        if (stickX * state->lockDirX + stickY * state->lockDirY <= 0.0f) {
-            state->stickLocked = false;
-        } else {
+        float32x2_t lockDir = {state->lockDirX, state->lockDirY};
+        float32x2_t stick = {stickX, stickY};
+        float32x2_t prod = vmul_f32(stick, lockDir);
+        if (vget_lane_f32(vpadd_f32(prod, prod), 0) > 0.0f) {
             stickX = 0.0f;
             stickY = 0.0f;
+        } else {
+            state->stickLocked = false;
         }
     }
     state->prevMask = mask;
     if (mask & KEY_STICK) {
-        stickX = 0.0f;
-        stickY = 0.0f;
+        state->stickX = 0.0f;
+        state->stickY = 0.0f;
+    } else {
+        state->stickX = stickX;
+        state->stickY = stickY;
     }
-    state->stickX = stickX;
-    state->stickY = stickY;
 }
 
 }  // namespace chr

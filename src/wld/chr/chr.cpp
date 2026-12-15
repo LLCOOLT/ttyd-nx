@@ -33,6 +33,7 @@
 #include "math/math.h"
 #include "math/random.h"
 #include "nn/util/util_MathEst.h"
+#include "nn/util/util_VectorZeroW.h"
 #include "pouch/pouch.h"
 #include "script/game.h"
 #include "snd/actor.h"
@@ -1025,23 +1026,65 @@ void Chr::selectNoBackModel() {
 
 // Ends the fade of every render object (user parameter 6), then makes the object that was
 // current the current one again.
+// FAKE: inline handle-lookup helper matching gfx::Handle<T>::get() control flow while reusing
+// the already-loaded \slotSerial\: keeping \slotObj == nullptr\ as a branch until CVP lets
+// CVP::processPHI simplify \(slotSerial == serial) ? slotObj : nullptr\ to \slotObj\ via
+// \sizeModel->m_Objs.size()\ non-null dereference (docs/FAKES.md).
+static inline base::Model* SelectHandleModel(::util::HandleSlot* slots, u32 idx, u64 slotSerial,
+                                             const u64* serialPtr) {
+    if (idx == ::util::HANDLE_INDEX_NONE) {
+        return nullptr;
+    }
+    base::Model* slotObj = reinterpret_cast<base::Model*>(slots[idx].object);
+    if (slotObj == nullptr) {
+        return nullptr;
+    }
+    return (slotSerial == *serialPtr) ? slotObj : nullptr;
+}
+
+// Ends the fade of every render object (user parameter 6), then makes the object that was
+// current the current one again.
 // 0x710041d350
 // FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
 // would inline this draft otherwise (smaller than the original, or another shape).
 __attribute__((noinline)) void Chr::setModelFadeToDefault() {
-    u32 current = m_ModelLoads.m_Model.get()->m_CurrentObj;
-    for (s32 i = 0; i < static_cast<s32>(m_ModelLoads.m_Model->m_Objs.size()); i++) {
-        m_ModelLoads.m_Model.get()->m_CurrentObj = i;
-        if (gfx::models::DefaultObj* model = m_ModelLoads.m_Model->getCurrentObj()) {
-            if (gfx::ModelFadeComponent* fade = gfx::FindComponent<gfx::ModelFadeComponent>(model)) {
-                if (fade->m_Model != nullptr) {
-                    fade->m_Model->m_FadeType = 0;
-                    fade->m_Model->m_DisplayType = gfx::models::DefaultObj::DISPLAY_TYPE_DEFAULT;
+    u32 current = m_ModelLoads.m_Model->m_CurrentObj;
+    s32 count = static_cast<s32>(m_ModelLoads.m_Model->m_Objs.size());
+    base::Model* m = m_ModelLoads.m_Model.get();
+    if (count < 1) {
+        m->m_CurrentObj = current;
+        return;
+    }
+    s32 i = 0;
+    do {
+        m->m_CurrentObj = i;
+        base::Model* cur = m_ModelLoads.m_Model.operator->();
+        if (!cur->m_Objs.empty()) {
+            base::ModelUnit* unit = cur->m_Objs[cur->m_CurrentObj];
+            if (unit != nullptr) {
+                gfx::models::DefaultObj* model = unit->obj;
+                if (gfx::ModelFadeComponent* fade = gfx::FindComponent<gfx::ModelFadeComponent>(model)) {
+                    if (fade->m_Model != nullptr) {
+                        fade->m_Model->m_FadeType = 0;
+                        fade->m_Model->m_DisplayType = gfx::models::DefaultObj::DISPLAY_TYPE_DEFAULT;
+                    }
                 }
             }
         }
-    }
-    m_ModelLoads.m_Model.get()->m_CurrentObj = current;
+        u32 idx = m_ModelLoads.m_Model.m_Index;
+        ::util::HandleSlot* slots = ::util::g_HandleSlots[m_ModelLoads.m_Model.m_Type];
+        u64 slotSerial = slots[idx].serial;
+        u64 serial = m_ModelLoads.m_Model.m_Serial;
+        // FAKE: keeps slotSerial opaque until sizeModel is built and stops GVN::performScalarPRE
+        // from hoisting \zext(idx)\ into a latch i64 phi before \slots[idx].object\ (docs/FAKES.md).
+        FAKE_VALUE2(slotSerial, idx);
+        base::Model* slotObj = reinterpret_cast<base::Model*>(slots[idx].object);
+        base::Model* sizeModel = (slotSerial == serial) ? slotObj : nullptr;
+        count = static_cast<s32>(sizeModel->m_Objs.size());
+        m = SelectHandleModel(slots, idx, slotSerial, &m_ModelLoads.m_Model.m_Serial);
+        i++;
+    } while (i < count);
+    m->m_CurrentObj = current;
 }
 
 // Slot 5 for the characters that move by themselves; the others only follow what they ride.
@@ -1084,8 +1127,8 @@ void Chr::updatePosition(collision::object::ObjRoot*) {
 // become m_HitChr (the last one) and m_HitChrs, and their hit places set bits of m_DrawFlags.
 // Nothing happens in a battle or while the character follows its shape or its owner.
 // FIXME: PouchData + 0x49a5 is named gameoverNoCheck, which does not fit here.
-// 0x7100418cfc
-void Chr::updateHitChr() {
+// 0x7100418cfc: the collision object in x1 is not read.
+void Chr::updateHitChr(collision::object::ObjRoot*) {
     if (m_FollowsHit || m_MoveByOwner || fld::g_Manager->m_InBattle || pouch::g_PouchData->gameoverNoCheck) {
         return;
     }
@@ -1195,33 +1238,50 @@ std::string FindModelName(const std::string& name) {
     return "";
 }
 
+// FAKE (docs/FAKES.md): keeps `halfSize` as `(halfW, halfH, 0)` until `halfD` is loaded and ties
+// `halfSize._v` to `maxR` so PostGenericScheduler emits `fcsel s2, s1, s0, mi` before `mov v3.s[2], v1.s[0]`.
+#if MATCHING
+#define FAKE_VALUE_FP_DEP(x, dep) asm("" : "+w"(x) : "w"(dep))
+#else
+#define FAKE_VALUE_FP_DEP(x, dep) ((void)(x), (void)(dep))
+#endif
+
 // Slot 69: sizes the collision object from the hit box and puts it at the position.
 // 0x710041a4e4
 void Chr::setupHitObj() {
     HitObj* obj = m_HitObj;
     if (obj != nullptr) {
+        obj->offsetY = 1.2f;
         f32 width = m_HitWidth;
         f32 height = m_HitHeight;
-        obj->offsetY = 1.2f;
         f32 halfW = width * 0.5f;
         f32 halfH = height * 0.5f;
         f32 halfD = m_HitDepth * 0.5f;
-        obj->maxRadius = halfW < halfD ? halfD : halfW;
-        obj->minRadius = halfD < halfW ? halfD : halfW;
         math::Vec3 halfSize(halfW, halfH, halfD);
         obj->baseSize = halfSize;
         obj->size = halfSize;
+        obj->maxRadius = halfW < halfD ? halfD : halfW;
+        obj->minRadius = halfD < halfW ? halfD : halfW;
         static const math::Mtx43 s_Identity(nn::util::MatrixRowMajor4x3f::ConstantIdentity);
         obj->matrix = s_Identity;
-        math::Vec3 pos = m_Position;
-        obj->startPos = pos;
-        obj->nextPos = pos;
-        obj->pos = pos;
+        // FAKE: FAKE_VALUE_FP on z0 and pos._v keeps main's split {x,y} / {z,0} spill across updateProbes().
+        math::Vec3 pos2 = m_Position;
+        float32x2_t xy = vget_low_f32(pos2._v);
+        float32x2_t z0 = {pos2.get_z(), 0.0f};
+        FAKE_VALUE_FP(z0);
+        pos2._v = vsetq_lane_f32(vget_lane_f32(z0, 0), pos2._v, 2);
+        math::Vec3 pos(vcombine_f32(xy, z0));
+        pos2._v = vsetq_lane_f32(0.0f, pos2._v, 3);
+        obj->startPos = pos2;
+        obj->nextPos = pos2;
+        obj->pos = pos2;
         obj->updateProbes();
+        FAKE_VALUE_FP(pos._v);
         obj->m_Rising = false;
         obj->m_Airborne = false;
-        obj->prevPos = obj->pos;
+        pos.set_z(vget_lane_f32(z0, 0));
         obj->startPos = pos;
+        obj->prevPos = obj->pos;
     } else if (m_GroundInfo != nullptr) {
         m_GroundInfo->moving = false;
         m_GroundInfo->isResolved = false;
@@ -1881,16 +1941,16 @@ void Chr::correctOverlap(Chr* other, f32 range, f32 scale, bool onlyInEvent, boo
     f32 camDir = GetCamDir();
     math::Vec3 otherPos = other->m_Position;
     math::Vec3 pos = m_Position;
-    f32 dx = otherPos.get_x() - pos.get_x();
-    f32 dz = otherPos.get_z() - pos.get_z();
-    f32 dist = math::Vec3(dx, 0.0f, dz).Length();
+    f32 dist = (math::Vec3(otherPos.get_x(), 0.0f, otherPos.get_z()) -
+                math::Vec3(pos.get_x(), 0.0f, pos.get_z()))
+                   .Length();
     if (std::isnan(dist)) {
         dist = 0.0f;
     }
     if (dist > (other->m_HitWidth + m_HitWidth) * scale * 0.5f) {
         return;
     }
-    if (otherPos.get_y() + 5.0f < pos.get_y() || otherPos.get_y() >= pos.get_y() + 5.0f) {
+    if (otherPos.get_y() >= pos.get_y() + 5.0f || otherPos.get_y() + 5.0f < pos.get_y()) {
         return;
     }
     math::Vec3 relOther = otherPos - otherPos;
@@ -1903,19 +1963,22 @@ void Chr::correctOverlap(Chr* other, f32 range, f32 scale, bool onlyInEvent, boo
     f32 side = relPos.get_z() - relOther.get_z();
     math::Vec3 localMove = prevOffset;
     math::RotateDir(localMove, -camDir);
-    f32 target = 0.0f;
+    // Moves the sideways part a third of the way to `target`. Each branch sets the vector (main's
+    // final rotation multiplies in the order a merged vector gives, not a merged target).
+    auto approach = [&localMove](f32 target) {
+        localMove.set_z(localMove.get_z() + (target - localMove.get_z()) / 3.0f);
+    };
     if (half) {
         if (side < range * 0.5f) {
-            target = -range;
-        }
-    } else {
-        if (side < 0.0f) {
-            target = -range;
+            approach(-range);
         } else {
-            target = range;
+            approach(0.0f);
         }
+    } else if (side >= 0.0f) {
+        approach(range);
+    } else {
+        approach(-range);
     }
-    localMove.set_z(localMove.get_z() + (target - localMove.get_z()) / 3.0f);
     math::RotateDir(localMove, camDir);
     m_SubOffsetPos.set_x(localMove.get_x());
     m_SubOffsetPos.set_z(localMove.get_z());
@@ -1991,10 +2054,35 @@ void Chr::fitHitSizeToModel(const collision::mesh::MeshData* mesh) {
     m_HitOffsetPos = offset;
 }
 
+static inline u32 CheckGroundMaterialUDM(CollisionWorld* scene, const CollisionSegment& seg) {
+    u64 filter;
+    CollisionResult result;
+    u32 material = 0;
+    // FAKE: FAKE_VALUE (docs/FAKES.md): main loads the scene pointer after the result's
+    // initial stores; passed by value, clang loads it first.
+    FAKE_VALUE(scene);
+    if (CollisionWorld* world =
+            reinterpret_cast<CollisionWorld*>(scene->m_Scene->m_Tree.get())) {
+        filter = 0;
+        world->checkSegmentScene(seg, &result, &filter, nullptr, 0, 0);
+        if (result.m_Object != nullptr) {
+            material = static_cast<u8>(result.m_Hit.m_Word28);
+        }
+    }
+    return material;
+}
+
+static inline u32 GetGroundMaterialUDM(const math::Vec3& pos) {
+    math::Vec3 start = pos + math::Vec3(0.0f, 0.5f, 0.0f);
+    CollisionSegment seg(math::Vec3(nn::util::neon::VectorZeroW(start._v)),
+                         math::Vec3(nn::util::neon::VectorZeroW((start + math::Vec3(0.0f, -1.0f, 0.0f))._v)));
+    return CheckGroundMaterialUDM(g_CollisionScene, seg);
+}
+
 // Slot 36: the landing sound and effect on the material under the feet; `checkGround` looks the
 // material up with a segment down through the map collision (from half a unit above the
 // position to half a unit below).
-// 0x7100417bcc
+// 0x7100417ddc
 // FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
 // would inline this draft otherwise (smaller than the original, or another shape).
 __attribute__((noinline)) void Chr::updateDispModel(bool checkGround) {
@@ -2006,33 +2094,19 @@ __attribute__((noinline)) void Chr::updateDispModel(bool checkGround) {
     if (m_SurfaceFound) {
         material = m_SurfaceMaterial;
     } else if (checkGround) {
-        math::Vec3 start = m_Position + math::Vec3(0.0f, 0.5f, 0.0f);
-        CollisionSegment seg(start, start + math::Vec3(0.0f, -1.0f, 0.0f));
-        CollisionResult result;
-        material = 0;
-        if (CollisionWorld* world =
-                reinterpret_cast<CollisionWorld*>(g_CollisionScene->m_Scene->m_Tree.get())) {
-            u64 filter = 0;
-            world->checkSegmentScene(seg, &result, &filter, nullptr, 0, 0);
-            if (result.m_Object != nullptr) {
-                material = static_cast<u8>(result.m_Hit.m_Word28);
-            }
-        }
-    } else if (isCheckToHitMapLower()) {
-        material = m_HitFootMaterials[1];
-    } else if ((m_StatusFlags & 0x206) == 0) {
-        material = m_HitFootMaterials[0];
+        material = GetGroundMaterialUDM(m_Position);
     } else {
-        material = 0;
+        material = getFootMaterial();
     }
     if (m_LandingSE) {
         playMaterialSE(m_LandingSELabel, modelName.c_str(), material, false, m_FootstepSEVolume,
                        m_FootstepSELpf);
     }
     if (m_LandingEffect) {
-        const char* attr = fld::g_Manager->m_ColManager->findAttribute(m_Position);
+        const char* attr = fld::g_Manager->m_ColManager->findAttribute(math::Vec3(m_Position));
         std::string label = m_LandingEffectLabel;
-        if (fld::player::g_Manager->find("mario") == this && m_Pera->m_Type == PERA_BACKGROUND) {
+        fld::player::Player* mario = fld::player::g_Manager->find("mario");
+        if (mario == this && mario->m_Pera->m_Type == PERA_BACKGROUND) {
             label += "_BG";
         }
         playMaterialEffect(label.c_str(), modelName.c_str(), material, nullptr, attr, nullptr,
@@ -2043,6 +2117,20 @@ __attribute__((noinline)) void Chr::updateDispModel(bool checkGround) {
 // Shows the emotion balloon `kind` over `chr` and keeps its effect facing the camera, above the
 // character's talk icon; once its time is up (and it is not deferred) the effect is killed.
 // Written out in both bikkuri and hatena.
+__attribute__((always_inline)) static inline bool IsSrtIdentity(const eft::Emitter* emitter) {
+    float32x4_t r0 = vld1q_f32(reinterpret_cast<const float*>(&emitter->m_WorldMatrix._m.val[0]));
+    float32x4_t r1 = vld1q_f32(reinterpret_cast<const float*>(&emitter->m_WorldMatrix._m.val[1]));
+    float32x4_t r2 = vld1q_f32(reinterpret_cast<const float*>(&emitter->m_WorldMatrix._m.val[2]));
+    float32x4_t r3 = vld1q_f32(reinterpret_cast<const float*>(&emitter->m_WorldMatrix._m.val[3]));
+    __builtin_assume(r0[3] == 0.0f);
+    bool ok2 = (r2[2] == 1.0f);
+    bool ok1 = (r2[1] == 0.0f);
+    return r0[0] == 1.0f && r0[1] == 0.0f && r0[2] == 0.0f &&
+           r1[0] == 0.0f && r1[1] == 1.0f && r1[2] == 0.0f &&
+           r2[0] == 0.0f && ok1 && ok2 &&
+           r3[0] == 0.0f && r3[1] == 0.0f && r3[2] == 0.0f;
+}
+
 __attribute__((always_inline)) static inline void ShowEmotionBalloon(Chr* chr, s32 kind,
                                                                     EmotionBalloonViewType view,
                                                                     f32 frame) {
@@ -2055,29 +2143,58 @@ __attribute__((always_inline)) static inline void ShowEmotionBalloon(Chr* chr, s
     if (balloon.m_Effect.isValid()) {
         math::Mtx43 mtx;
         mtx.SetRotate(math::Vec3(0.0f, nn::util::DegreeToRadian(360.0f - camAngle), 0.0f));
-        mtx._m.val[3] = balloon.m_Effect.m_Effect->m_Emitters[0]->m_Translate->m_Vec;
-        for (u32 i = 0; i < static_cast<u32>(balloon.m_Effect.m_Effect->m_EmitterCount); i++) {
-            if (eft::Emitter* emitter = balloon.m_Effect.m_Effect->getEmitter(i)) {
-                emitter->setWorldMatrix(mtx);
+        eft::Effect* effect = balloon.m_Effect.m_Effect;
+        mtx._m.val[3] = effect->m_Emitters[0]->m_Translate->m_Vec;
+        for (u32 i = 0; i < static_cast<u32>(effect->m_EmitterCount); i++) {
+            if (eft::Emitter* emitter = effect->getEmitter(i)) {
+                // FAKE: FAKE_BARRIER() after IsSrtIdentity keeps LICM from hoisting mtx rows out of
+                // the loop while preserving the direct stack object (avoiding an alias edge in
+                // PostGenericScheduler that moved strh ahead of mov w11, wzr).
+                const u64* src = reinterpret_cast<const u64*>(&mtx);
+                u64* dst = reinterpret_cast<u64*>(&emitter->m_WorldMatrix);
+                u64 r0b = src[1], r0a = src[0];
+                dst[0] = r0a;
+                dst[1] = r0b;
+                emitter->m_IsDirty = true;
+                emitter->m_IsMatrixSet = true;
+                u64 r1a = src[2], r1b = src[3];
+                dst[2] = r1a;
+                dst[3] = r1b;
+                u64 r2b = src[5], r2a = src[4];
+                dst[4] = r2a;
+                dst[5] = r2b;
+                u64 r3a = src[6], r3b = src[7];
+                dst[6] = r3a;
+                dst[7] = r3b;
+                emitter->m_IsIdentity = IsSrtIdentity(emitter);
+                FAKE_BARRIER();
             }
         }
     }
-    if (balloon.m_Effect.isValid()) {
-        eft::Effect* effect = balloon.m_Effect.m_Effect;
-        offset.set_y(height + offset.get_y());
-        math::Vec3 targetPos = offset + pos;
-        for (u32 i = 0; i < static_cast<u32>(effect->m_EmitterCount); i++) {
-            if (eft::Emitter* emitter = effect->getEmitter(i)) {
-                eft::SetOrderX(emitter->m_Translate, targetPos.get_x());
-                eft::SetOrderY(emitter->m_Translate, targetPos.get_y());
-                eft::SetOrderZ(emitter->m_Translate, targetPos.get_z());
+    if (balloon.m_Effect.m_Effect != nullptr) {
+        eft::Effect* effect = reinterpret_cast<eft::Effect*>(
+            __builtin_annotation(reinterpret_cast<uintptr_t>(balloon.m_Effect.m_Effect), "fake"));
+        Chr* chrFake = reinterpret_cast<Chr*>(
+            __builtin_annotation(reinterpret_cast<uintptr_t>(chr), "fake"));
+        if (effect->m_Id == chrFake->m_EmotionBalloon.m_Effect.m_Id) {
+            f32 y = pos.get_y();
+            FAKE_VALUE_FP(y);
+            pos.set_y(height + y);
+            math::Vec3 targetPos = offset + pos;
+            for (u32 i = 0; i < static_cast<u32>(effect->m_EmitterCount); i++) {
+                if (eft::Emitter* emitter = effect->getEmitter(i)) {
+                    auto* translate = emitter->m_Translate;
+                    eft::SetOrderX(translate, targetPos.get_x());
+                    eft::SetOrderY(translate, targetPos.get_y());
+                    eft::SetOrderZ(translate, targetPos.get_z());
+                }
             }
         }
     }
     if (balloon.m_Effect.isValid() && !balloon.m_Deferred) {
         balloon.m_Elapsed +=
             sys::time::g_TimeManager->m_Timers[sys::time::TIMER_FIELD].m_Rate;
-        if (balloon.m_Elapsed > balloon.m_Frame) {
+        if (balloon.m_Frame < balloon.m_Elapsed) {
             if (balloon.m_Effect.isValid()) {
                 eft::g_Manager->killEffect(balloon.m_Effect.m_Effect);
                 balloon.m_Effect.m_Effect = nullptr;
@@ -2093,7 +2210,34 @@ void Chr::bikkuri(Chr* chr, EmotionBalloonViewType view, f32 frame) {
 
 // 0x710041bed0
 void Chr::hatena(Chr* chr, EmotionBalloonViewType view, f32 frame) {
-    ShowEmotionBalloon(chr, EMOTION_BALLOON_HATENA, view, frame);
+    ShowEmotionBalloon(chr, EMOTION_BALLOON_HATENA,
+                       static_cast<EmotionBalloonViewType>(view & 1), frame);
+}
+
+// Tells the fade's owner that a fade-out starts. A function of its own, as in DefaultObj::startFade:
+// with `fade` a parameter the callback's pointer is read once, where written in place it is read
+// again after the argument's temporary is stored, with a second null test.
+static void NotifyFadeOutStart(gfx::ModelFadeComponent* fade) {
+    if (fade->m_OnFadeOutStart) {
+        fade->m_OnFadeOutStart(fade->m_Model);
+    }
+}
+
+// The fade parameter of the unit's render object, made on first use (ModelObj::getComponent).
+// FAKE: getComponent written out (docs/FAKES.md): main hands the new component the unit's object
+// read again after the map insert (`ldr x8, [x20]` before `str x8, [x21, #8]`), where the member
+// template attaches `this`, kept in a register. Always inlined: with startModelFadeIn as a second
+// caller LLVM keeps it out of line, and main inlines it in both.
+__attribute__((always_inline)) static inline void MakeFadeComponent(wld::base::ModelUnit* unit) {
+    gfx::models::DefaultObj* obj = unit->obj;
+    auto it = obj->m_Components.find(gfx::ModelFadeComponent::KIND);
+    if (it != obj->m_Components.end() && it->second != nullptr) {
+        return;
+    }
+    gfx::ModelFadeComponent* fade =
+        new (::operator new(sizeof(gfx::ModelFadeComponent))) gfx::ModelFadeComponent;
+    obj->m_Components.emplace(gfx::ModelFadeComponent::KIND, fade);
+    fade->attach(unit->obj);
 }
 
 static inline void StartModelFade(gfx::models::DefaultObj* obj, s32 type) {
@@ -2110,9 +2254,7 @@ static inline void StartModelFade(gfx::models::DefaultObj* obj, s32 type) {
     if (type == 2) {
         fade->m_Step = 0.12f;
         if (prev == 0) {
-            if (fade->m_OnFadeOutStart) {
-                fade->m_OnFadeOutStart(fade->m_Model);
-            }
+            NotifyFadeOutStart(fade);
             fade->m_Rate = fade->m_Step;
             fade->m_Model->m_DisplayType = gfx::models::DefaultObj::DISPLAY_TYPE_NEAR_HIDE;
         }
@@ -2130,43 +2272,80 @@ static inline void StartModelFade(gfx::models::DefaultObj* obj, s32 type) {
 // FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
 // would inline this draft otherwise (smaller than the original, or another shape).
 __attribute__((noinline)) void Chr::startModelFadeIn() {
-    u32 savedObj = m_ModelLoads.m_Model->m_CurrentObj;
+    // The loop of startModelFadeOut. In the latch main reads the slot once (`ldp` serial, object)
+    // and builds both the count's model and the next pass's model from that one serial, as
+    // setModelFadeToDefault does: through operator-> and get() the object took another register.
+    u32 current = m_ModelLoads.m_Model->m_CurrentObj;
+    s32 count = static_cast<s32>(m_ModelLoads.m_Model->m_Objs.size());
     base::Model* model = m_ModelLoads.m_Model.get();
-    for (s32 i = 0; i < static_cast<s32>(m_ModelLoads.m_Model->m_Objs.size()); ++i) {
-        model->m_CurrentObj = i;
-        if (m_ModelLoads.m_Model->m_Objs.empty()) {
-            continue;
-        }
-        wld::base::ModelUnit* unit = m_ModelLoads.m_Model->m_Objs[m_ModelLoads.m_Model->m_CurrentObj];
-        if (unit == nullptr) {
-            continue;
-        }
-        unit->obj->getComponent<gfx::ModelFadeComponent>();
-        StartModelFade(unit->obj, 1);
+    if (count < 1) {
+        model->m_CurrentObj = current;
+        return;
     }
-    model->m_CurrentObj = savedObj;
+    s32 i = 0;
+    do {
+        model->m_CurrentObj = i;
+        base::Model* cur = m_ModelLoads.m_Model.operator->();
+        if (!cur->m_Objs.empty()) {
+            if (wld::base::ModelUnit* unit = cur->m_Objs[cur->m_CurrentObj]) {
+                MakeFadeComponent(unit);
+                StartModelFade(unit->obj, 1);
+            }
+        }
+        i++;
+        u32 idx = m_ModelLoads.m_Model.m_Index;
+        ::util::HandleSlot* slots = ::util::g_HandleSlots[m_ModelLoads.m_Model.m_Type];
+        u64 slotSerial = slots[idx].serial;
+        u64 serial = m_ModelLoads.m_Model.m_Serial;
+        base::Model* slotObj = reinterpret_cast<base::Model*>(slots[idx].object);
+        base::Model* sizeModel = (slotSerial == serial) ? slotObj : nullptr;
+        count = static_cast<s32>(sizeModel->m_Objs.size());
+        // FAKE: SelectHandleModel, as in setModelFadeToDefault (docs/FAKES.md).
+        model = SelectHandleModel(slots, idx, slotSerial, &m_ModelLoads.m_Model.m_Serial);
+    } while (i < count);
+    model->m_CurrentObj = current;
 }
 
 // Fades every render object out the same way; an object that was not fading starts from its fade
 // parameter's callback (or the speed) and is drawn with the fade from now on.
-// 0x710041cf80
+// 0x710041d190
 // FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
 // would inline this draft otherwise (smaller than the original, or another shape).
 __attribute__((noinline)) void Chr::startModelFadeOut() {
-    u32 savedObj = m_ModelLoads.m_Model->m_CurrentObj;
-    for (s32 i = 0; i < static_cast<s32>(m_ModelLoads.m_Model->m_Objs.size()); ++i) {
-        m_ModelLoads.m_Model.get()->m_CurrentObj = i;
-        if (m_ModelLoads.m_Model->m_Objs.empty()) {
-            continue;
-        }
-        wld::base::ModelUnit* unit = m_ModelLoads.m_Model->m_Objs[m_ModelLoads.m_Model->m_CurrentObj];
-        if (unit == nullptr) {
-            continue;
-        }
-        unit->obj->getComponent<gfx::ModelFadeComponent>();
-        StartModelFade(unit->obj, 2);
+    // The same loop as setModelFadeToDefault's and startModelFadeIn's: main reads the count and the
+    // model again at the end of each pass from one read of the slot (serial, object), the model
+    // through the handle's index and null tests (`ccmp` with 0x4000), and tests the count once
+    // before the loop.
+    u32 current = m_ModelLoads.m_Model->m_CurrentObj;
+    s32 count = static_cast<s32>(m_ModelLoads.m_Model->m_Objs.size());
+    base::Model* model = m_ModelLoads.m_Model.get();
+    if (count < 1) {
+        model->m_CurrentObj = current;
+        return;
     }
-    m_ModelLoads.m_Model.get()->m_CurrentObj = savedObj;
+    s32 i = 0;
+    do {
+        model->m_CurrentObj = i;
+        base::Model* cur = m_ModelLoads.m_Model.operator->();
+        if (!cur->m_Objs.empty()) {
+            if (wld::base::ModelUnit* unit = cur->m_Objs[cur->m_CurrentObj]) {
+                MakeFadeComponent(unit);
+                StartModelFade(unit->obj, 2);
+            }
+        }
+        // The pass count first: main adds one to it before it reads the handle again.
+        i++;
+        u32 idx = m_ModelLoads.m_Model.m_Index;
+        ::util::HandleSlot* slots = ::util::g_HandleSlots[m_ModelLoads.m_Model.m_Type];
+        u64 slotSerial = slots[idx].serial;
+        u64 serial = m_ModelLoads.m_Model.m_Serial;
+        base::Model* slotObj = reinterpret_cast<base::Model*>(slots[idx].object);
+        base::Model* sizeModel = (slotSerial == serial) ? slotObj : nullptr;
+        count = static_cast<s32>(sizeModel->m_Objs.size());
+        // FAKE: SelectHandleModel, as in setModelFadeToDefault (docs/FAKES.md).
+        model = SelectHandleModel(slots, idx, slotSerial, &m_ModelLoads.m_Model.m_Serial);
+    } while (i < count);
+    model->m_CurrentObj = current;
 }
 
 // Starts the footstep effect `label` (with "_BG" for Mario in the background) on the material under
@@ -2222,7 +2401,79 @@ eft::Handle Chr::entryFootstepEffect(std::string_view label) {
 // Makes the character ride `target` (chr::SetFollow): lets go of what it rode first, keeping its
 // placement relative to that ride's locator when `param.keepRelative`; then attaches a new Ride
 // (made on first use) at the character's position. Once attached, the ground and the collision
-// object forget their contacts.
+// Unit-local MatrixInverse4x3 for Chr::setFollow: uses __builtin_annotation instead of
+// FAKE_VALUE_FP on r0/r2_yzxw to preserve both the fmul operand order and the zip1/zip2 schedule.
+static inline float32x4x4_t MatrixInverse4x3SetFollow(float32x4x4_t m) {
+    float32x4_t r1_yzxw = nn::util::neon::VectorSwizzle(
+        m.val[1], nn::util::neon::detail::SwizzleYZ, nn::util::neon::detail::SwizzleXW);
+    float32x4_t r2_zxyw = nn::util::neon::VectorSwizzle(
+        m.val[2], nn::util::neon::detail::SwizzleZX, nn::util::neon::detail::SwizzleYW);
+    float32x4_t r1_zxyw = nn::util::neon::VectorSwizzle(
+        m.val[1], nn::util::neon::detail::SwizzleZX, nn::util::neon::detail::SwizzleYW);
+    float32x4_t r2_yzxw = nn::util::neon::VectorSwizzle(
+        m.val[2], nn::util::neon::detail::SwizzleYZ, nn::util::neon::detail::SwizzleXW);
+    float32x4_t p0 = vmulq_f32(vmulq_f32(m.val[0], r1_yzxw), r2_zxyw);
+    // FAKE: __builtin_annotation (docs/FAKES.md): keep `r1_zxyw * r0` and `... * r2_yzxw`
+    // operand order in 0x0108 and 0x0110 without INLINEASM scheduling effects.
+    uint64x2_t m0u = vreinterpretq_u64_f32(m.val[0]);
+    uint64x2_t m0u_ann = {
+        __builtin_annotation(vgetq_lane_u64(m0u, 0), "fake"),
+        __builtin_annotation(vgetq_lane_u64(m0u, 1), "fake")
+    };
+    float32x4_t r0 = vreinterpretq_f32_u64(m0u_ann);
+    uint64x2_t r2u = vreinterpretq_u64_f32(r2_yzxw);
+    uint64x2_t r2u_ann = {
+        __builtin_annotation(vgetq_lane_u64(r2u, 0), "fake"),
+        __builtin_annotation(vgetq_lane_u64(r2u, 1), "fake")
+    };
+    float32x4_t r2_yzxw_ann = vreinterpretq_f32_u64(r2u_ann);
+    float32x4_t p1 = vmulq_f32(vmulq_f32(r1_zxyw, r0), r2_yzxw_ann);
+    float32x4_t detTerm = vsubq_f32(p0, p1);
+    float32x2_t detPair = vpadd_f32(vget_low_f32(detTerm), vget_high_f32(detTerm));
+    float32x2_t det2 = vadd_f32(detPair, vdup_lane_f32(detPair, 1));
+    float32x4_t det4 = vdupq_lane_f32(det2, 0);
+
+    float32x4_t rcp = vrecpeq_f32(det4);
+    rcp = vmulq_f32(rcp, vrecpsq_f32(rcp, det4));
+    float32x4_t rcpStep2 = vrecpsq_f32(rcp, det4);
+
+    float32x4x4_t t;
+    nn::util::neon::MatrixTranspose4x3(&t, m.val[0], m.val[1], m.val[2]);
+
+    float32x4_t t1_yzxw = nn::util::neon::VectorSwizzle(
+        t.val[1], nn::util::neon::detail::SwizzleYZ, nn::util::neon::detail::SwizzleXW);
+    float32x4_t t2_zxyw = nn::util::neon::VectorSwizzle(
+        t.val[2], nn::util::neon::detail::SwizzleZX, nn::util::neon::detail::SwizzleYW);
+    rcp = vmulq_f32(rcp, rcpStep2);
+    float32x4_t t2_yzxw = nn::util::neon::VectorSwizzle(
+        t.val[2], nn::util::neon::detail::SwizzleYZ, nn::util::neon::detail::SwizzleXW);
+    float32x4_t t1_zxyw = nn::util::neon::VectorSwizzle(
+        t.val[1], nn::util::neon::detail::SwizzleZX, nn::util::neon::detail::SwizzleYW);
+    float32x4_t t0_zxyw = nn::util::neon::VectorSwizzle(
+        t.val[0], nn::util::neon::detail::SwizzleZX, nn::util::neon::detail::SwizzleYW);
+    float32x4_t t0_yzxw = nn::util::neon::VectorSwizzle(
+        t.val[0], nn::util::neon::detail::SwizzleYZ, nn::util::neon::detail::SwizzleXW);
+    float32x4_t c0 = vfmsq_f32(vmulq_f32(t1_yzxw, t2_zxyw), t2_yzxw, t1_zxyw);
+    float32x4_t c1 = vfmsq_f32(vmulq_f32(t2_yzxw, t0_zxyw), t0_yzxw, t2_zxyw);
+    float32x4_t c2 = vfmsq_f32(vmulq_f32(t1_zxyw, t0_yzxw), t1_yzxw, t0_zxyw);
+
+    float32x4_t row0 = vmulq_f32(rcp, c0);
+    float32x4_t row1 = vmulq_f32(rcp, c1);
+    float32x4_t row2 = vmulq_f32(rcp, c2);
+    float32x4_t tr = m.val[3];
+    float32x4_t row3 = vmulq_laneq_f32(vnegq_f32(row0), tr, 0);
+    row3 = vfmsq_laneq_f32(row3, row1, tr, 1);
+    row3 = vfmsq_laneq_f32(row3, row2, tr, 2);
+
+    uint32x4_t isZero = vceqq_f32(det4, vdupq_n_f32(0.0f));
+    float32x4x4_t inverse;
+    inverse.val[0] = vreinterpretq_f32_u32(vbicq_u32(vreinterpretq_u32_f32(row0), isZero));
+    inverse.val[1] = vreinterpretq_f32_u32(vbicq_u32(vreinterpretq_u32_f32(row1), isZero));
+    inverse.val[2] = vreinterpretq_f32_u32(vbicq_u32(vreinterpretq_u32_f32(row2), isZero));
+    inverse.val[3] = vreinterpretq_f32_u32(vbicq_u32(vreinterpretq_u32_f32(row3), isZero));
+    return inverse;
+}
+
 // 0x710041b078
 void Chr::setFollow(const ChrHandle& target, const FollowParam& param) {
     const math::Mtx43* relative = nullptr;
@@ -2233,8 +2484,7 @@ void Chr::setFollow(const ChrHandle& target, const FollowParam& param) {
             // The model's transform, taken into the frame of the ridden character's locator.
             placement = math::Mtx43(m_ModelLoads.m_Model->getSrt().m_WorldMatrix._m);
             if (ride->field_7b) {
-                math::Mtx43 inv = ride->localMtx;
-                inv.Inverse();
+                math::Mtx43 inv(MatrixInverse4x3SetFollow(ride->localMtx._m));
                 placement = placement * inv;
             }
             relative = &placement;
@@ -3052,7 +3302,7 @@ Chr::~Chr() {
             var->~Variable();
             manager->m_VariableAlloc.m_List.free(var);
         }
-        operator delete[](m_Works);
+        delete[] m_Works;
         m_Works = nullptr;
     }
     if (m_SoundActor.isValid()) {
@@ -3080,9 +3330,6 @@ Chr::~Chr() {
     Ride* ride = m_Ride;
     m_Ride = nullptr;
     delete ride;
-    Tail* tail = m_Tail;
-    m_Tail = nullptr;
-    delete tail;
 }
 
 namespace {
@@ -4045,6 +4292,19 @@ base::Model* ForEachModelGetModel(Chr* chr) {
 
 gfx::models::DefaultObj* ForEachModelGetObj(base::Model* model) {
     return model->getCurrentObj();
+}
+
+// pera_model::ForEachPeraChara's current paper character: the current render object when it is a
+// gfx::models::PeraChara, or null. Out of line here for the same reason as ForEachModelGetObj
+// (inlined at link time; see docs/FAKES.md).
+gfx::models::PeraChara* ForEachPeraCharaGetObj(base::Model* model) {
+    if (model->m_Objs.empty()) {
+        return nullptr;
+    }
+    base::ModelUnit* unit = model->m_Objs[model->m_CurrentObj];
+    bool pera = *reinterpret_cast<const std::type_info*>(unit->m_TypeInfo) == typeid(gfx::models::PeraChara);
+    gfx::models::DefaultObj* obj = unit->obj;
+    return pera ? static_cast<gfx::models::PeraChara*>(obj) : nullptr;
 }
 
 }  // namespace chr

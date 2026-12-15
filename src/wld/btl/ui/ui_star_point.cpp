@@ -124,7 +124,7 @@ void UIStarPoint::setup() {
 }
 
 // A star no longer counted plays its disappearing, then hides.
-static inline void HideStar(UILayer* star) {
+static inline void HideStar(UILayer*& star) {
     if (std::strcmp(star->getAnimeName(0), "Sp_StarRotate") == 0) {
         star->changeAnime("Sp_Disappear", 0, 0, 0.0f);
         star->show();
@@ -161,36 +161,33 @@ void UIStarPoint::draw() {
     u32 tens = static_cast<u8>(points) / 10;
     s32 ones = points - tens * 10;
     // A small star for each point over the tens, along Lct_StarpointS_1 to _2.
+    f32 smallStep = small2.get_x() - small1.get_x();
+    f32 largeStep = large2.get_x() - large1.get_x();
     s32 slot = 0;
-    for (; slot < ones; slot++) {
-        UILayer* star = m_Stars[slot].m_Layer;
-        star->m_Position = math::Vec3(small1.get_x() + (small2.get_x() - small1.get_x()) * slot, small1.get_y(),
-                                      slot * 2.0f + 40.0f);
-        star->m_Scale = math::Vec3(0.35f, 0.35f, 1.0f);
-        star->changeAnime("Sp_StarRotate", 0, 0, 0.0f);
-        star->show();
+    // The post-increment at the top of the body gives main's star pointer and trip count registers
+    // (the IV's uses in main's order, L240).
+    while (slot < ones) {
+        s32 cur = slot++;
+        m_Stars[cur].m_Layer->m_Position =
+            math::Vec3(small1.get_x() + smallStep * cur, small1.get_y(), cur * 2.0f + 40.0f);
+        m_Stars[cur].m_Layer->m_Scale = math::Vec3(0.35f, 0.35f, 1.0f);
+        m_Stars[cur].m_Layer->changeAnime("Sp_StarRotate", 0, 0, 0.0f);
+        m_Stars[cur].m_Layer->show();
     }
-    for (s32 i = ones; i < 10; i++, slot++) {
-        HideStar(m_Stars[slot].m_Layer);
+    for (s32 i = ones; i < 10; i++) {
+        HideStar(m_Stars[slot++].m_Layer);
     }
     // A large star for each ten (from the eleventh star on), in rows of five from
     // Lct_StarpointL_1 and _3.
-    if (static_cast<u8>(points) >= 10) {
-        u32 count = tens < 2 ? 1 : tens;
-        for (u32 i = 0; i < count; i++) {
-            u32 column = i > 4 ? i - 5 : i;
-            const math::Vec3& row = i < 5 ? large1 : large3;
-            UILayer* star = m_Stars[slot + i].m_Layer;
-            star->m_Position =
-                math::Vec3((large2.get_x() - large1.get_x()) * column + row.get_x(), row.get_y(), 40.0f);
-            star->m_Scale = math::Vec3(0.7f, 0.7f, 1.0f);
-            star->changeAnime("Sp_StarRotate", 0, 0, 0.0f);
-            star->show();
-        }
-        if (static_cast<u8>(points) > 99) {
-            return;
-        }
-        slot += count;
+    for (u32 i = 0; i < tens; i++, slot++) {
+        s32 column = i < 5 ? i : i - 5;
+        f32 rowX = i < 5 ? large1.get_x() : large3.get_x();
+        math::Vec3 row = i < 5 ? large1 : large3;
+        m_Stars[slot].m_Layer->m_Position._v =
+            nn::util::neon::VectorSetLanes(largeStep * column + rowX, row.get_y(), 40.0f);
+        m_Stars[slot].m_Layer->m_Scale = math::Vec3(0.7f, 0.7f, 1.0f);
+        m_Stars[slot].m_Layer->changeAnime("Sp_StarRotate", 0, 0, 0.0f);
+        m_Stars[slot].m_Layer->show();
     }
     for (u32 i = tens; i < 10; i++, slot++) {
         HideStar(m_Stars[slot].m_Layer);

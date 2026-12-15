@@ -10,6 +10,7 @@
 #include "as/context.h"
 #include "as/register.h"
 #include "as/string.h"
+#include "fake.h"
 #include "math/angle.h"
 #include "math/vector.h"
 #include "pouch/switch.h"
@@ -81,24 +82,32 @@ static void Init() {
         return;
     }
     mri::PuniSystem* system = mri::g_PuniSystem;
+    struct PathTable {
+        const u32* paths[mri::PuniSystem::PATH_TABLE_COUNT];
+        s32 lengths[mri::PuniSystem::PATH_TABLE_COUNT];
+        u32 ends[mri::PuniSystem::PATH_TABLE_COUNT];
+    };
     for (s32 i = 0; i < mri::PuniSystem::PATH_TABLE_COUNT; i++) {
+        PathTable* tableA = reinterpret_cast<PathTable*>(system->m_PathsA);
         const u32* path = mri::g_PuniPathsA[i];
-        system->m_PathsA[i] = path;
+        tableA->paths[i] = path;
         s32 length = 0;
         u32 end;
         while ((end = path[length]) < 0xfffffffe) {
             length++;
         }
-        system->m_PathLengthsA[i] = length;
-        system->m_PathEndsA[i] = end;
+        tableA->lengths[i] = length;
+        tableA->ends[i] = end;
+
+        PathTable* tableB = reinterpret_cast<PathTable*>(system->m_PathsB);
         path = mri::g_PuniPathsB[i];
-        system->m_PathsB[i] = path;
+        tableB->paths[i] = path;
         length = 0;
         while ((end = path[length]) < 0xfffffffe) {
             length++;
         }
-        system->m_PathEndsB[i] = end;
-        system->m_PathLengthsB[i] = length;
+        tableB->ends[i] = end;
+        tableB->lengths[i] = length;
     }
     mri::InitPuniSystem();
     mri::CreatePunis(0xd2, name, mri::InitPuniCallback, mri::UpdatePuniCallback,
@@ -214,13 +223,12 @@ static void MovePosition2(s32 num, math::Vec3 pos, f32 speed) {
 // in mri_08 before its fight is won and in mri_11 until its fight is won.
 // 0x7100a98aa0
 static void DispInfoSub() {
-    Puni* punis = mri::g_Punis;
+    Puni* puni = &mri::g_Punis[1];
     u32 count = 0;
-    for (s32 num = 1; num <= 0x66; num++) {
-        const Puni& puni = punis[num];
+    for (s64 num = 0; num < 0x66; num++, puni++) {
         const u32 mask = mri::PUNI_FLAG_Event | mri::PUNI_FLAG_Dead | mri::PUNI_FLAG_Active | mri::PUNI_FLAG_ChibiToge;
-        if ((puni.m_Flags & mask) == mri::PUNI_FLAG_Active) {
-            bool stray = (puni.m_Mode & ~1) == mri::PUNI_MODE_PREHAGURE || (puni.m_Flags & mri::PUNI_FLAG_Hagure) != 0;
+        if ((puni->m_Flags & mask) == mri::PUNI_FLAG_Active) {
+            bool stray = (puni->m_Mode & ~1) == mri::PUNI_MODE_PREHAGURE || (puni->m_Flags & mri::PUNI_FLAG_Hagure) != 0;
             count += stray ? 0 : 1;
         }
     }
@@ -228,12 +236,26 @@ static void DispInfoSub() {
               static_cast<u32>(pouch::g_Switch->getGswf("GSWF_MRI_GUIDESIS")) +
               static_cast<u32>(pouch::g_Switch->getGswf("GSWF_MRI_RIVAL")) +
               pouch::g_Switch->getGsw("GSW_MRI_PUNI_MAX");
+    // FAKE: (docs/FAKES.md) __builtin_expect_with_probability orders case 12 before case 9 in
+    // SelectionDAG switch lowering, and FAKE_VALUE(hide_val) keeps hide_val as i32 across the
+    // fallthrough (mvn+and+cbz instead of eor+tbz).
     bool hide = false;
-    if (mri::g_PuniSystem->m_AreaCode == 9) {
+    s32 hide_val = 0;
+    switch (__builtin_expect_with_probability(static_cast<u32>(mri::g_PuniSystem->m_AreaCode), 12, 0.35)) {
+    case 9:
         hide = !pouch::g_Switch->getGswf("GSWF_MRI_08_WIN");
-    }
-    if (mri::g_PuniSystem->m_AreaCode == 12 && !pouch::g_Switch->getGswf("GSWF_MRI_11_WIN")) {
-        hide = true;
+        if (mri::g_PuniSystem->m_AreaCode != 12) {
+            break;
+        }
+        hide_val = hide;
+        hide = false;
+        [[fallthrough]];
+    case 12:
+        FAKE_VALUE(hide_val);
+        if (!pouch::g_Switch->getGswf("GSWF_MRI_11_WIN") || hide_val != 0) {
+            hide = true;
+        }
+        break;
     }
     mri::PuniSystem* system = mri::g_PuniSystem;
     if (hide) {
@@ -686,8 +708,20 @@ static void TogeSetup(s32 flag, f32 sx, f32 sy, f32 sz) {
     }
     for (s32 num = 0x6e; num < end; num++) {
         Puni& puni = mri::g_Punis[num];
-        f32 x = mri::RandRange(sx + -5.0f, sx + 5.0f);
-        f32 z = mri::RandRange(sz + -12.0f, sz + 12.0f);
+        // FAKE: split out the range bounds and factor mri::RandRange(-0.0f, 1.0f) so ThinLTO folds
+        // (-0.0f + ...) while keeping cross-TU call tail/preheader IR and naming xOffset/zOffset
+        // (whose DBG_VALUE ends the z fmul chain without a kill so A57 load balancing keeps s0).
+        f32 xMin = sx + -5.0f;
+        f32 xMax = sx + 5.0f;
+        f32 zMin = sz + -12.0f;
+        f32 zMax = sz + 12.0f;
+        f32 xRange = xMax - xMin;
+        f32 xOffset = xRange * mri::RandRange(-0.0f, 1.0f);
+        f32 x = xMin + xOffset;
+        f32 zRange = zMax - zMin;
+        f32 zOffset = zRange * mri::RandRange(-0.0f, 1.0f);
+        f32 z = zMin + zOffset;
+        u32 flags = puni.m_Flags;
         puni.m_Mode = 0;
         puni.m_Random = num;
         puni.m_Anim = 0;
@@ -711,8 +745,8 @@ static void TogeSetup(s32 flag, f32 sx, f32 sy, f32 sz) {
         puni.m_Hit = mri::TOGE_PARA_HIT;
         puni.m_EscapeHit = mri::TOGE_PARA_ESCAPEHIT;
         puni.m_HitCount = 0;
-        puni.m_Flags |= mri::PUNI_FLAG_Teki | mri::PUNI_FLAG_Toge | mri::PUNI_FLAG_Active |
-                        mri::PUNI_FLAG_Atari | mri::PUNI_FLAG_Option;
+        puni.m_Flags = flags | mri::PUNI_FLAG_Teki | mri::PUNI_FLAG_Toge | mri::PUNI_FLAG_Active |
+                       mri::PUNI_FLAG_Atari | mri::PUNI_FLAG_Option;
     }
 done:
     as::Context::current()->done();
@@ -754,20 +788,26 @@ static void SetHamari(f32 x, f32 y, f32 z, f32 layer00up, f32 layer00down, f32 l
 
 // 0x7100a926e0
 static void InitTeki(s32 num, s32 mode, f32 x, f32 y, f32 z) {
-    math::Vec3 pos(x, y, z);
+    // FAKE: pin argument liveness and mode/flag ordering across stores to match original scheduling.
+    FAKE_VALUE(num);
+    FAKE_VALUE_FP(z);
     Puni& puni = mri::g_Punis[num];
-    puni.m_Mode = static_cast<u16>(mode);
+    math::Vec3 pos(x, y, z);
     puni.m_Anim = 0;
     puni.m_AnimTime = 1000;
     puni.m_SubMode = 0;
     puni.m_Damage = 0;
     puni.m_DamageCount = 0;
     puni.m_HitCount = 0;
+    puni.m_Radius = 0.6f;
+    puni.m_Height = 0.2f;
+    u32 flags = puni.m_Flags;
+    u32 m = static_cast<u16>(mode);
+    FAKE_VALUE(m);
+    puni.m_Mode = m;
     puni.m_Weight = 0.3f;
     puni.m_Hp = mri::TOGE_PARA_HP;
     puni.m_MaxHp = mri::TOGE_PARA_HP;
-    puni.m_Radius = 0.6f;
-    puni.m_Height = 0.2f;
     puni.m_HpAdd = mri::TOGE_PARA_HPADD;
     puni.m_HpTimer = 60.0f;
     puni.m_HpCount = mri::TOGE_PARA_HPCNT;
@@ -776,8 +816,8 @@ static void InitTeki(s32 num, s32 mode, f32 x, f32 y, f32 z) {
     puni.m_Agi = mri::TOGE_PARA_AGI;
     puni.m_Hit = mri::TOGE_PARA_HIT;
     puni.m_EscapeHit = mri::TOGE_PARA_ESCAPEHIT;
-    puni.m_Flags |= mri::PUNI_FLAG_Teki | mri::PUNI_FLAG_Toge | mri::PUNI_FLAG_Active |
-                    mri::PUNI_FLAG_Atari | mri::PUNI_FLAG_Option;
+    puni.m_Flags = flags | mri::PUNI_FLAG_Teki | mri::PUNI_FLAG_Toge | mri::PUNI_FLAG_Active |
+                   mri::PUNI_FLAG_Atari | mri::PUNI_FLAG_Option;
     puni.m_Pos = pos;
     puni.m_PrevPos = pos;
     as::Context::current()->done();
@@ -1223,19 +1263,23 @@ static void SetYMode(s32 ypostype) {
 static void AllFallCheck() {
     Puni* punis = mri::g_Punis;
     math::Vec3 down(0.0f, -0.2f, 0.0f);
+    s32 i = mri::MIKATA_NUM;
     Puni* next = &punis[mri::MIKATA_NUM];
-    for (s32 i = mri::MIKATA_NUM; i <= mri::MIKATA_END; i++, next++) {
+    for (; i <= mri::MIKATA_END; i++, next++) {
         Puni& puni = *next;
         if (!(puni.m_Flags & mri::PUNI_FLAG_Active)) {
             continue;
         }
         CollisionSegment segment;
-        CollisionResult result;
         math::Vec3 start;
         start = puni.m_Pos;
         start.set_y(start.get_y() + 0.1f);
-        segment.m_Start = start;
         segment.m_End = start + down;
+        segment.m_Start = start;
+        // FAKE: pin m_End after m_Start so set_z re-zeroes lane 3 after m_Start's lane-3 zero.
+        asm("" : "+w"(segment.m_End._v) : "w"(segment.m_Start._v));
+        segment.m_End.set_z(segment.m_End.get_z());
+        CollisionResult result;
         if (!g_CollisionScene->checkSegment(&result, segment, nullptr, COLLISION_MASK_FLOOR)) {
             mri::ResetPuni(&puni);
             puni.m_Velocity = math::Vec3(0.0f, 0.0f, 0.0f);

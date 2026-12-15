@@ -409,13 +409,22 @@ s32 PlayerStateManager::getStickLevel(f32 x, f32 y) {
     return level;
 }
 
+// FAKE: the inverse of Player::isPlainStage as a unit-local helper, so the `||` is formed inside the inlined
+// body; with `!isPlainStage()` in the caller InstCombine swaps the select instead and the fcsel polarity
+// flips (docs/FAKES.md).
+static inline bool IsFlatStage(const Player& player) {
+    s32 type = player.m_Pera->m_Type;
+    bool koopa = player.m_Koopa2D;
+    return type == chr::PERA_BACKGROUND || koopa;
+}
+
 // 0x710053d154
 void PlayerStateManager::updateStickDir(bool keep) {
     Player* player = m_Player;
-    bool noX = player->m_DisableMoveStickX | player->m_DisableMoveStickXSys;
+    bool noX = player->isDisableMoveStickX();
     // FIXME: the stick is read from the words the header calls the hit offsets.
     f32 x = noX ? 0.0f : player->m_HitOffsetY;
-    bool noY = player->m_DisableMoveStickY | player->m_DisableMoveStickYSys;
+    bool noY = player->isDisableMoveStickY();
     f32 y = noY ? 0.0f : player->m_HitOffsetZ;
     bool releasing = false;
     f32 dx;
@@ -428,15 +437,13 @@ void PlayerStateManager::updateStickDir(bool keep) {
             if (prev > 0.0f && length < prev * 0.9f) {
                 f32 scale = length / prev;
                 player = m_Player;
-                noX = player->m_DisableMoveStickX | player->m_DisableMoveStickXSys;
-                noY = player->m_DisableMoveStickY | player->m_DisableMoveStickYSys;
-                x = noX ? 0.0f : scale * player->m_SystemCtrl->stick.get_x();
-                y = noY ? 0.0f : scale * player->m_SystemCtrl->stick.get_y();
+                x = player->isDisableMoveStickX() ? 0.0f : scale * player->m_SystemCtrl->stick.get_x();
+                y = player->isDisableMoveStickY() ? 0.0f : scale * player->m_SystemCtrl->stick.get_y();
                 releasing = true;
             }
         }
         // A small stick along one axis keeps the last one read (no flicking between axes).
-        if ((x == 0.0f || y == 0.0f) && x != y && std::fabs(y) + std::fabs(x) < 0.5f) {
+        if ((x == 0.0f || y == 0.0f) && x != y && std::fabs(x) + std::fabs(y) < 0.5f) {
             if (m_Player->m_SystemCtrl->stick.get_x() == 0.0f && m_Player->m_SystemCtrl->stick.get_y() == 0.0f) {
                 m_Player->m_SystemCtrl->stick.set_x(x);
                 m_Player->m_SystemCtrl->stick.set_y(y);
@@ -451,21 +458,25 @@ void PlayerStateManager::updateStickDir(bool keep) {
         m_Player->m_SystemCtrl->rawStick.set_x(x);
         m_Player->m_SystemCtrl->rawStick.set_y(y);
         player = m_Player;
-        dx = (player->m_DisableMoveStickX | player->m_DisableMoveStickXSys) ? 0.0f : player->m_SystemCtrl->stick.get_x();
-        dy = (player->m_DisableMoveStickY | player->m_DisableMoveStickYSys) ? 0.0f : player->m_SystemCtrl->stick.get_y();
+        dx = player->isDisableMoveStickX() ? 0.0f : player->m_SystemCtrl->stick.get_x();
+        dy = player->isDisableMoveStickY() ? 0.0f : player->m_SystemCtrl->stick.get_y();
     } else {
-        dx = noX ? 0.0f : player->m_SystemCtrl->lastStickX;
-        dy = noY ? 0.0f : player->m_SystemCtrl->lastStickY;
+        dx = noX ? 0.0f : player->m_SystemCtrl->lastStick.get_x();
+        dy = noY ? 0.0f : player->m_SystemCtrl->lastStick.get_y();
     }
     // Bowser's 2D stages and the background move along x only.
-    if (player->m_Koopa2D || player->m_Pera->m_Type == chr::PERA_BACKGROUND) {
+    if (IsFlatStage(*player)) {
         dy = 0.0f;
     }
     // A stick held almost sideways counts as sideways.
-    if (!releasing && std::fabs(dy) < std::fabs(dx) && std::fabs(dy) < 0.375f) {
-        dy = std::fabs(dy) >= 0.1875f ? dy * 0.5f : 0.0f;
+    if (!releasing && std::fabs(dx) > std::fabs(dy) && std::fabs(dy) < 0.375f) {
+        if (std::fabs(dy) < 0.1875f) {
+            dy = 0.0f;
+        } else {
+            dy *= 0.5f;
+        }
     }
-    f32 angle = (dx == 0.0f && dy == 0.0f) ? 0.0f : StickAngle(dx, -dy);
+    f32 angle = StickAngle(dx, -dy);
     m_Player->m_SystemCtrl->stickAngle = WrapAngle(angle + player->m_ModelLoads.m_Model->getCamAngle());
 }
 
@@ -1035,15 +1046,6 @@ void PlayerStateManager::checkModeChange() {
 }
 
 // 0x710053f29c
-// FAKE: the inverse of Player::isPlainStage as a unit-local helper, so the `||` is formed inside the inlined
-// body; with `!isPlainStage()` in the caller InstCombine swaps the select instead and the fcsel polarity
-// flips (docs/FAKES.md).
-static inline bool IsFlatStage(const Player& player) {
-    s32 type = player.m_Pera->m_Type;
-    bool koopa = player.m_Koopa2D;
-    return type == chr::PERA_BACKGROUND || koopa;
-}
-
 void PlayerStateManager::updateMoveLevel() {
     Player* player = m_Player;
     f32 speed = player->m_MoveSpeed;
@@ -1137,8 +1139,8 @@ s32 PlayerStateManager::updateStick(bool noX, bool noY) {
             ctrl->stopTime = std::fmax(ctrl->stopTime, 0.0f);
         }
     } else {
-        ctrl->lastStickX = x;
-        m_Player->m_SystemCtrl->lastStickY = y;
+        ctrl->lastStick.set_x(x);
+        m_Player->m_SystemCtrl->lastStick.set_y(y);
         m_Player->m_SystemCtrl->stopTime = g_ActionParam.stopTime;
     }
     m_Player->m_SystemCtrl->stickOn = level != 0;
@@ -1156,7 +1158,9 @@ static bool YAccessOn(const PlayerParam& param) {
 }
 
 // 0x710053f714
-bool PlayerStateManager::isStartJump() {
+// FAKE: weak (docs/FAKES.md): keeps function-attribute inference off it, so PlayerKey::update reads
+// keys.mask again after the call as main does.
+__attribute__((weak)) bool PlayerStateManager::isStartJump() {
     if (m_Changed) {
         return false;
     }
@@ -1365,18 +1369,22 @@ bool PlayerStateManager::canEndRollMode() {
 }
 
 // 0x71005407ec
-bool PlayerStateManager::updateHeight() {
+u8 PlayerStateManager::updateHeight() {
     if (collision::dbg::g_DebugFlag.m_NoPlayerHeight) {
         return false;
     }
     Player* player = m_Player;
     f32 y = player->m_Position.get_y();
-    bool water = !player->m_Jump.falling & (g_MoveWork.waterRange > 0.0f) &
-                 (y - g_MoveWork.waterBaseY < g_MoveWork.waterRange);
+    bool inRange = g_MoveWork.waterRange > 0.0f;
+    bool belowSurface = y - g_MoveWork.waterBaseY < g_MoveWork.waterRange;
+    bool notFalling = __builtin_annotation(static_cast<u8>(player->m_Jump.falling), "f") == 0;
+    s32 nf = __builtin_annotation(static_cast<s32>(notFalling), "nf");
+    s32 water0 = __builtin_annotation(nf & inRange, "w");
+    bool water = water0 & belowSurface;
     f32 height = player->m_Jump.calcHeight(y, player, false, water);
     if (g_MoveWork.heightDamping > 0.0f) {
-        f32 rate = g_MoveWork.heightDamping * -0.9f + 1.0f;
         f32 now = m_Player->m_Position.get_y();
+        f32 rate = g_MoveWork.heightDamping * -0.9f + 1.0f;
         height = now + rate * (height - now);
     }
     player = m_Player;
@@ -1806,37 +1814,33 @@ void PlayerStateManager::checkArea(Player* player) {
 }
 
 // 0x7100542410
+// Normalises `v`; a vector with no length becomes (0, 0, 0) (the select main keeps after the mask).
+static inline void NormalizeOrZero(math::Vec3& v) {
+    f32 lengthSquared;
+    v._v = nn::util::neon::VectorNormalize(&lengthSquared, v._v);
+    if (lengthSquared != 0.0f) {
+        return;
+    }
+    v.set_x(0.0f);
+    v.set_y(0.0f);
+    v.set_z(0.0f);
+    v._v = vsetq_lane_f32(0.0f, v._v, 3);
+}
+
 void PlayerStateManager::postCollisionCommon() {
-    Player* player = m_Player;
     f32 x = 0.0f;
     f32 y = 0.0f;
-    if (!player->m_DisableMoveStickX && !player->m_DisableMoveStickXSys) {
-        x = player->m_HitOffsetY;  // FIXME: read as the stick's x (see updateAirStick)
+    if (!m_Player->isDisableMoveStickX()) {
+        x = m_Player->m_HitOffsetY;  // FIXME: read as the stick's x (see updateAirStick)
     }
-    if (!player->m_DisableMoveStickY && !player->m_DisableMoveStickYSys) {
-        y = player->m_HitOffsetZ;  // FIXME: and its y
+    if (!m_Player->isDisableMoveStickY()) {
+        y = m_Player->m_HitOffsetZ;  // FIXME: and its y
     }
     s32 level = getStickLevel(x, y);
-    math::Vec3 stick(x, 0.0f, y);
-    stick.Normalize();
-    // The slide loses what runs into a wall of normal `normal`: against the stick, as much as the
-    // stick points along the slide.
-    auto blockSlide = [&](math::Vec3 normal) {
-        Player* owner = m_Player;
-        math::Vec3 slide = owner->m_SlideVecPrev;
-        normal.Normalize();
-        f32 into = slide.Dot(normal);
-        if (level != 0) {
-            math::Vec3 dir = slide;
-            dir.Normalize();
-            into *= std::fabs(stick.Dot(dir));
-        }
-        if (into < 0.0f) {
-            math::Vec3 rest = slide - normal * into;
-            owner->m_SlideVecPrev = rest.XZ();
-            owner->m_SlideVec = rest.XZ();
-        }
-    };
+    Player* player = m_Player;
+    // The stick in the ground plane: its second word along x, its first along z (main's lane order).
+    math::Vec3 stick(y, 0.0f, x);
+    NormalizeOrZero(stick);
     for (const collision::hit::HitInfoUnit* info : player->m_HitShape->hitInfos().m_Units) {
         if (info->m_Group != 2) {
             continue;
@@ -1852,23 +1856,37 @@ void PlayerStateManager::postCollisionCommon() {
         if (info->m_State == collision::hit::HIT_STATE_LEAVE) {
             continue;
         }
+        // The slide loses what runs into a wall of normal `normal`: against the stick, as much as
+        // the stick points along the slide.
+        math::Vec3 slide = m_Player->m_SlideVecPrev;
         const collision::result::ResultMeshHit* mesh = info->GetResult<collision::result::ResultMeshHit>();
-        math::Vec3 normal(0.0f, 0.0f, 0.0f);
-        if (mesh != nullptr) {
-            normal = mesh->normal;
+        math::Vec3 normal = mesh != nullptr ? mesh->normal : math::Vec3(0.0f, 0.0f, 0.0f);
+        NormalizeOrZero(normal);
+        f32 into = slide.Dot(normal);
+        if (level != 0) {
+            math::Vec3 dir = slide;
+            NormalizeOrZero(dir);
+            into *= std::fabs(stick.Dot(dir));
         }
-        blockSlide(normal);
+        if (into < 0.0f) {
+            math::Vec3 rest = slide - normal * into;
+            Player* owner = m_Player;
+            owner->m_SlideVecPrev = rest.XZ();
+            owner->m_SlideVec = rest.XZ();
+        }
     }
     player = m_Player;
     // The slippery grounds (materials 11, 26 and 67), or any ground when the setting says so.
     u32 material = static_cast<u32>(player->m_HitFootMaterials[0]) - 11;
     bool ice = material < 57 && ((0x100000000008001ull >> material) & 1) != 0;
     collision::dbg::DebugFlag& flags = collision::dbg::g_DebugFlag;
-    if ((ice || flags.m_SlideAlways) && !flags.m_NoSlide && (player->m_SlideWithStick || level == 0) &&
-        !player->m_HitObj->m_Airborne && !player->m_HitObj->m_Rising) {
+    bool slide = ice || flags.m_SlideAlways;
+    bool keep = slide && !flags.m_NoSlide;
+    if (keep && (player->m_SlideWithStick || level == 0) &&
+        !(player->m_HitObj->m_Airborne | player->m_HitObj->m_Rising)) {
         player->m_MoveSpeed = 0.0f;
         f32 speed = m_Player->m_SlideVecPrev.Length();
-        flags.m_Friction = speed >= flags.m_SlideFastSpeed ? flags.m_SlideFrictionFast : flags.m_SlideFriction;
+        flags.m_Friction = speed < flags.m_SlideFastSpeed ? flags.m_SlideFriction : flags.m_SlideFrictionFast;
     }
 }
 

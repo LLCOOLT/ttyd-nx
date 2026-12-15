@@ -885,17 +885,8 @@ void Npc::entry(const EntryData* data) {
     if (std::strcmp(m_Data->model, "チビヨッシー") == 0 || std::strcmp(m_Data->model, "T_チビヨッシー") == 0) {
         s32 fileCount = static_cast<s32>(modelData->m_FileCount);
         if (fileCount >= 1) {
-            static const char* const s_YoshiModels[7][3] = {
-                {"YOSB", "YOSB_Back", "YOSB_Dot"},
-                {"YOSBR", "YOSBR_Back", "YOSBR_Dot"},
-                {"YOSBB", "YOSBB_Back", "YOSBB_Dot"},
-                {"YOSBO", "YOSBO_Back", "YOSBO_Dot"},
-                {"YOSBP", "YOSBP_Back", "YOSBP_Dot"},
-                {"YOSBBL", "YOSBBL_Back", "YOSBBL_Dot"},
-                {"YOSBW", "YOSBW_Back", "YOSBW_Dot"},
-            };
             u8 color = pouch::g_PouchData->party[pouch::PARTY_YOSHI].color;
-            const char* const* yoshi = s_YoshiModels[color];
+            const char* const* yoshi = player::g_YoshiModels[color];
             for (s32 i = 0; i < fileCount; i++) {
                 const data::ModelFile& file = modelData->m_Files[i];
                 if (std::strncmp(file.m_Name, "YOSB", 4) == 0) {
@@ -1741,18 +1732,31 @@ void Npc::endEvent() {
         changeState(static_cast<NpcStateId>(m_PrevStateId), false);
         as::Context* context = m_ActionScripts.m_Current.get();
         if (context != nullptr) {
-            as::Context* current = as::ContextHandle(context).get();
-            if (current != nullptr && context->m_State == as::Context::STATE_RUNNING &&
-                current->m_PauseCount != 0) {
-                current->m_PauseCount--;
+            u32 index = context->m_HandleIndex;
+            if (index != as::HandlePtr::INVALID_INDEX) {
+                as::Context* current = static_cast<as::Context*>(as::g_HandleTable[index].ptr);
+                as::Context* currentKeep = current;
+                asm("" : "+r"(currentKeep));
+                if (current == context && context->m_State == as::Context::STATE_RUNNING &&
+                    currentKeep->m_PauseCount != 0) {
+                    currentKeep->m_PauseCount--;
+                }
             }
         }
     } else {
         changeState(NPC_STATE_NORMAL, false);
-        as::ContextHandle handle(m_ActionScripts.m_Current.get());
-        if (as::Context* context = handle.get()) {
-            if (context->m_State == as::Context::STATE_RUNNING) {
-                as::g_Manager->stopContext(handle, true);
+        as::Context* raw = reinterpret_cast<as::Context*>(__builtin_annotation(
+            reinterpret_cast<uintptr_t>(m_ActionScripts.m_Current.get()), "fake"));
+        if (raw != nullptr) {
+            u32 index = raw->m_HandleIndex;
+            if (index != as::HandlePtr::INVALID_INDEX && as::g_HandleTable[index].ptr == raw) {
+                as::ContextHandle handle;
+                handle.m_Index = index;
+                handle.m_Serial = as::g_HandleTable[index].serial;
+                handle.m_Ptr = raw;
+                if (raw->m_State == as::Context::STATE_RUNNING) {
+                    as::g_Manager->stopContext(handle, true);
+                }
             }
         }
     }
@@ -2280,8 +2284,59 @@ static inline void AddHammerHitPartImpl(collision::object::ObjRoot* root, std::s
 }
 
 template <typename T>
-void AddHammerHitPart(const T& src, Npc* const* npc) {
-    AddHammerHitPartImpl<T>(reinterpret_cast<collision::object::ObjRoot*>((*npc)->m_HitShape), "hammerhit", src);
+void AddHammerHitPart(const T& src, Npc* const* npc);
+
+// The generic entries take the shape and the caller's Npc* by reference, each inside a one-pointer
+// struct passed by value (as a lambda capturing them by reference would be). The ABI passes such a
+// struct as an integer, so both pointers come back through an inttoptr that may alias the name
+// string's storage: main reads *npc and the shape before the string's size byte, an order the post-RA
+// scheduler only keeps with that dependency (with plain pointer arguments the store goes first).
+struct HammerHitOwner {
+    Npc* const* m_Npc;
+};
+
+template <typename T>
+struct HammerHitSrc {
+    const T* m_Shape;
+};
+
+template <typename T>
+void AddHammerHitPart(HammerHitSrc<T> src, HammerHitOwner owner) {
+    AddHammerHitPartImpl<T>(reinterpret_cast<collision::object::ObjRoot*>((*owner.m_Npc)->m_HitShape), "hammerhit", *src.m_Shape);
+}
+
+static inline void AddHammerHitPartSMesh(collision::object::ObjRoot* root, std::string_view name,
+                                          std::weak_ptr<collision::mesh::MeshData> data, math::Vec3 offset,
+                                          const u8* rad, const u8* ctr) {
+    std::string partName(name);
+    std::string_view sv(partName);
+    collision::hit::ShapeObj* raw = new (::operator new(sizeof(collision::hit::ShapeObj))) collision::hit::ShapeObj();
+    u8* dst = reinterpret_cast<u8*>(&raw->GetShape<collision::SMesh>());
+    new (dst) std::weak_ptr<collision::mesh::MeshData>(std::move(data));
+    new (dst + 0x10) math::Vec3(offset);
+    std::memcpy(dst + 0x20, rad, 5);
+    std::memcpy(dst + 0x30, ctr + 0x0f, 0x10);
+    raw->m_ShapeKind = collision::hit::ShapeKindOf<collision::SMesh>::value;
+    raw->m_ShapeFuncs = &util::type_traits::SpecialFunctionsTemplate<collision::SMesh>::s_Instance;
+    std::unique_ptr<collision::hit::ShapeObj> shape(raw);
+    collision::hit::ShapeObj* added = root->m_Shapes.AddShape(std::move(shape));
+    root->m_Changed = true;
+    added->m_Name.assign(sv.data(), sv.size());
+    added->m_Owner = root;
+    root->m_Dirty = true;
+    added->SetGroup(0x4000);
+    added->m_CollideMask = 0x11020;
+}
+template <>
+void AddHammerHitPart<collision::SMesh>(const collision::SMesh& src, Npc* const* npc) {
+    collision::object::ObjRoot* root = reinterpret_cast<collision::object::ObjRoot*>((*npc)->m_HitShape);
+    std::weak_ptr<collision::mesh::MeshData> data(src.data);
+    math::Vec3 offset(src.m_Offset);
+    alignas(4) u8 rad[5];
+    u8 ctr[0x20];
+    std::memcpy(rad, &src.m_Radius, 5);
+    std::memcpy(ctr + 0x0f, &src.m_Center, 0x10);
+    AddHammerHitPartSMesh(root, "hammerhit", std::move(data), offset, rad, ctr);
 }
 // The spinning hammer, as the box above (0x710040ee88): main copies the shape into a 0x30-byte stack
 // buffer as the position and the next 0x18 bytes, and into the new shape the same way after the
@@ -2313,6 +2368,37 @@ void AddHammerHitPart<user::HammerKaitenShape>(const user::HammerKaitenShape& sr
     std::memcpy(desc, &src, sizeof(math::Vec3));
     std::memcpy(desc + sizeof(math::Vec3), reinterpret_cast<const u8*>(&src) + sizeof(math::Vec3), 0x18);
     AddHammerHitPartKaiten(root, "hammerhit", desc);
+}
+
+// The hammer's swing (0x710040ec98): as the spinning hammer's, the shape copied into stack bytes as
+// the position and the rest (16 + 26 bytes) and from there into the new shape the same way.
+// FAKE: the copy held as bytes, and the shape allocated by a plain call of the global operator new.
+static inline void AddHammerHitPartHammer(collision::object::ObjRoot* root, std::string_view name, const u8* desc) {
+    std::string partName(name);
+    std::string_view sv(partName);
+    collision::hit::ShapeObj* raw = new (::operator new(sizeof(collision::hit::ShapeObj))) collision::hit::ShapeObj();
+    u8* dst = reinterpret_cast<u8*>(&raw->GetShape<user::HammerShape>());
+    std::memcpy(dst, desc, sizeof(math::Vec3));
+    std::memcpy(dst + sizeof(math::Vec3), desc + sizeof(math::Vec3), ShapeCopySize<user::HammerShape>::value - sizeof(math::Vec3));
+    raw->m_ShapeKind = collision::hit::ShapeKindOf<user::HammerShape>::value;
+    raw->m_ShapeFuncs = &util::type_traits::SpecialFunctionsTemplate<user::HammerShape>::s_Instance;
+    std::unique_ptr<collision::hit::ShapeObj> shape(raw);
+    collision::hit::ShapeObj* added = root->m_Shapes.AddShape(std::move(shape));
+    root->m_Changed = true;
+    added->m_Name.assign(sv.data(), sv.size());
+    added->m_Owner = root;
+    root->m_Dirty = true;
+    added->SetGroup(0x4000);
+    added->m_CollideMask = 0x11020;
+}
+template <>
+void AddHammerHitPart<user::HammerShape>(HammerHitSrc<user::HammerShape> src, HammerHitOwner owner) {
+    collision::object::ObjRoot* root = reinterpret_cast<collision::object::ObjRoot*>((*owner.m_Npc)->m_HitShape);
+    alignas(16) u8 desc[0x30];
+    std::memcpy(desc, src.m_Shape, sizeof(math::Vec3));
+    std::memcpy(desc + sizeof(math::Vec3), reinterpret_cast<const u8*>(src.m_Shape) + sizeof(math::Vec3),
+                ShapeCopySize<user::HammerShape>::value - sizeof(math::Vec3));
+    AddHammerHitPartHammer(root, "hammerhit", desc);
 }
 
 // The box rotated about the vertical axis: main copies the box into its own stack bytes as the
@@ -2402,17 +2488,28 @@ void AddHammerHitPart<collision::shape::Ellipse>(const collision::shape::Ellipse
 // 0x710040ca74
 void Npc::setSeparateHammerHit(bool enable) {
     static void (*const s_AddHammerHitParts[])(const void*, Npc* const*) = {
-        reinterpret_cast<void (*)(const void*, Npc* const*)>(AddHammerHitPart<collision::SMesh>),
-        reinterpret_cast<void (*)(const void*, Npc* const*)>(AddHammerHitPart<collision::shape::Segment>),
-        reinterpret_cast<void (*)(const void*, Npc* const*)>(AddHammerHitPart<collision::shape::Sphere>),
-        reinterpret_cast<void (*)(const void*, Npc* const*)>(AddHammerHitPart<collision::shape::AABB>),
-        reinterpret_cast<void (*)(const void*, Npc* const*)>(AddHammerHitPart<collision::shape::AACylinder>),
-        reinterpret_cast<void (*)(const void*, Npc* const*)>(AddHammerHitPart<collision::shape::YAOBB>),
-        reinterpret_cast<void (*)(const void*, Npc* const*)>(AddHammerHitPart<collision::shape::OBB>),
-        reinterpret_cast<void (*)(const void*, Npc* const*)>(AddHammerHitPart<collision::shape::Ellipse>),
-        reinterpret_cast<void (*)(const void*, Npc* const*)>(AddHammerHitPart<collision::shape::Point>),
-        reinterpret_cast<void (*)(const void*, Npc* const*)>(AddHammerHitPart<user::HammerShape>),
-        reinterpret_cast<void (*)(const void*, Npc* const*)>(AddHammerHitPart<user::HammerKaitenShape>),
+        reinterpret_cast<void (*)(const void*, Npc* const*)>(
+            static_cast<void (*)(const collision::SMesh&, Npc* const*)>(AddHammerHitPart<collision::SMesh>)),
+        reinterpret_cast<void (*)(const void*, Npc* const*)>(
+            static_cast<void (*)(HammerHitSrc<collision::shape::Segment>, HammerHitOwner)>(AddHammerHitPart<collision::shape::Segment>)),
+        reinterpret_cast<void (*)(const void*, Npc* const*)>(
+            static_cast<void (*)(HammerHitSrc<collision::shape::Sphere>, HammerHitOwner)>(AddHammerHitPart<collision::shape::Sphere>)),
+        reinterpret_cast<void (*)(const void*, Npc* const*)>(
+            static_cast<void (*)(HammerHitSrc<collision::shape::AABB>, HammerHitOwner)>(AddHammerHitPart<collision::shape::AABB>)),
+        reinterpret_cast<void (*)(const void*, Npc* const*)>(
+            static_cast<void (*)(HammerHitSrc<collision::shape::AACylinder>, HammerHitOwner)>(AddHammerHitPart<collision::shape::AACylinder>)),
+        reinterpret_cast<void (*)(const void*, Npc* const*)>(
+            static_cast<void (*)(const collision::shape::YAOBB&, Npc* const*)>(AddHammerHitPart<collision::shape::YAOBB>)),
+        reinterpret_cast<void (*)(const void*, Npc* const*)>(
+            static_cast<void (*)(const collision::shape::OBB&, Npc* const*)>(AddHammerHitPart<collision::shape::OBB>)),
+        reinterpret_cast<void (*)(const void*, Npc* const*)>(
+            static_cast<void (*)(const collision::shape::Ellipse&, Npc* const*)>(AddHammerHitPart<collision::shape::Ellipse>)),
+        reinterpret_cast<void (*)(const void*, Npc* const*)>(
+            static_cast<void (*)(HammerHitSrc<collision::shape::Point>, HammerHitOwner)>(AddHammerHitPart<collision::shape::Point>)),
+        reinterpret_cast<void (*)(const void*, Npc* const*)>(
+            static_cast<void (*)(HammerHitSrc<user::HammerShape>, HammerHitOwner)>(AddHammerHitPart<user::HammerShape>)),
+        reinterpret_cast<void (*)(const void*, Npc* const*)>(
+            static_cast<void (*)(const user::HammerKaitenShape&, Npc* const*)>(AddHammerHitPart<user::HammerKaitenShape>)),
     };
     if (!m_SeparateHammerHit && enable) {
         collision::object::ObjRoot* root = reinterpret_cast<collision::object::ObjRoot*>(m_HitShape);

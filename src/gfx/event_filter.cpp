@@ -515,11 +515,12 @@ void EventFilter::draw(CommandBuffer& buffer) {
 
 // 0x7100399d94
 bool EventFilter::onEvent(s32 event, const void* arg) {
-    if (event == 1) {
-        setHiddenByScript(true);
-        reset();
+    if (event != 1) {
+        return false;
     }
-    return event == 1;
+    setHiddenByScript(true);
+    reset();
+    return true;
 }
 
 }  // namespace gfx

@@ -35,14 +35,7 @@ static bool Playback(const as::string& webm, bool disableAudio) {
 static bool IsPlaying() {
     std::vector<std::unique_ptr<mov::Movie>>& movies = mov::g_Manager->m_Movies;
     bool playing = std::any_of(movies.begin(), movies.end(),
-                               [](const std::unique_ptr<mov::Movie>& movie) {
-        mov::MovieDrawObj* draw = movie->m_DrawObj;
-        if (draw != nullptr && !draw->m_IsDone) {
-            return true;
-        }
-        mov::MovieSound* sound = movie->m_Sound.get();
-        return sound != nullptr && !sound->m_EndOfStream;
-    });
+                               [](const std::unique_ptr<mov::Movie>& movie) { return movie->isPlaying(); });
     as::Context::current()->done();
     return playing;
 }

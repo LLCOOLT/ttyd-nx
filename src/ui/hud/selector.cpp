@@ -497,99 +497,117 @@ void CounterDisp(CounterEntry* entry) {
 
 // 0x71009715c0
 void CounterMain() {
-    if (!g_CounterReady) {
+    // FAKE: the flag read as a 1-bit integer (an `i1` load: see wld::fld::Manager::releaseMap).
+    if (!*reinterpret_cast<const unsigned _ExtInt(1)*>(&g_CounterReady)) {
         return;
     }
-    static s32 s_Frames = pouch::g_PouchData->statusBlinkTime * 8 / 60;
-    for (s32 i = 0; i < (g_CounterReady ? COUNTER_ENTRY_COUNT : 0); i++) {
-        CounterEntry& entry = g_CounterEntries[i];
-        if (!(entry.flags & COUNTER_ENTRY_ACTIVE)) {
+    CounterEntry* entry = g_CounterEntries;
+    for (s32 i = 0; i < (*reinterpret_cast<const unsigned _ExtInt(1)*>(&g_CounterReady) ? COUNTER_ENTRY_COUNT : 0);
+         i++, entry++) {
+        if (!(entry->flags & COUNTER_ENTRY_ACTIVE)) {
             continue;
         }
-        entry.flags |= COUNTER_ENTRY_ANIMATING;
-        switch (entry.desc->openStyle) {
-        case 2:
-            // At once.
-            if (entry.state == COUNTER_STATE_CLOSE) {
-                entry.offset = 0.0f;
-                entry.flags &= ~COUNTER_ENTRY_SHOWN;
-                entry.state = 0;
-                entry.alpha = 0xff;
-                entry.scale = 1.0f;
-                if (entry.flags & COUNTER_ENTRY_CLOSING) {
-                    entry.flags &= ~(COUNTER_ENTRY_ACTIVE | COUNTER_ENTRY_SHOWN);
+        static s32 s_Frames = pouch::g_PouchData->statusBlinkTime * 8 / 60;
+        entry->flags |= COUNTER_ENTRY_ANIMATING;
+        switch (entry->desc->openStyle) {
+        case 0:
+            // Slides.
+            switch (entry->state) {
+            case 0:
+                entry->flags &= ~COUNTER_ENTRY_ANIMATING;
+                break;
+            case COUNTER_STATE_OPEN:
+                entry->flags |= COUNTER_ENTRY_SHOWN | COUNTER_ENTRY_ANIMATING;
+                entry->offset = IntplValue(30.0f, 0.0f, 0xd, entry->timer, s_Frames, false);
+                entry->scale = IntplValue(0.0f, 1.0f, 0xd, entry->timer, s_Frames, false);
+                entry->timer++;
+                entry->alpha = 0xff;
+                if (entry->timer > s_Frames) {
+                    entry->state = 0;
                 }
-            } else if (entry.state == COUNTER_STATE_OPEN) {
-                entry.offset = 0.0f;
-                entry.flags |= COUNTER_ENTRY_SHOWN | COUNTER_ENTRY_ANIMATING;
-                entry.state = 0;
-                entry.alpha = 0xff;
-                entry.scale = 1.0f;
-            } else {
-                entry.flags &= ~COUNTER_ENTRY_ANIMATING;
+                break;
+            case COUNTER_STATE_CLOSE:
+                entry->offset = IntplValue(0.0f, 30.0f, 0xd, entry->timer, s_Frames, false);
+                entry->scale = IntplValue(1.0f, 0.0f, 0xd, entry->timer, s_Frames, false);
+                entry->timer++;
+                entry->alpha = 0xff;
+                if (entry->timer > s_Frames) {
+                    entry->flags &= ~COUNTER_ENTRY_SHOWN;
+                    entry->state = 0;
+                    if (entry->flags & COUNTER_ENTRY_CLOSING) {
+                        entry->flags &= ~(COUNTER_ENTRY_ACTIVE | COUNTER_ENTRY_SHOWN);
+                    }
+                }
+                break;
             }
             break;
         case 1:
             // Fades.
-            if (entry.state == COUNTER_STATE_CLOSE) {
-                entry.scale = 1.0f;
-                entry.offset = 0.0f;
-                entry.alpha = IntplValue(255.0f, 0.0f, 0xd, entry.timer++, s_Frames, false);
-                if (entry.timer > s_Frames) {
-                    entry.flags &= ~COUNTER_ENTRY_SHOWN;
-                    entry.state = 0;
-                    if (entry.flags & COUNTER_ENTRY_CLOSING) {
-                        entry.flags &= ~(COUNTER_ENTRY_ACTIVE | COUNTER_ENTRY_SHOWN);
+            switch (entry->state) {
+            case 0:
+                entry->flags &= ~COUNTER_ENTRY_ANIMATING;
+                break;
+            case COUNTER_STATE_OPEN:
+                entry->offset = 0.0f;
+                entry->flags |= COUNTER_ENTRY_SHOWN | COUNTER_ENTRY_ANIMATING;
+                entry->scale = IntplValue(0.0f, 1.0f, 0xd, entry->timer, s_Frames, false);
+                entry->alpha = IntplValue(0.0f, 255.0f, 0xd, entry->timer, s_Frames, false);
+                entry->timer++;
+                if (entry->timer > s_Frames) {
+                    entry->state = 0;
+                }
+                break;
+            case COUNTER_STATE_CLOSE:
+                entry->scale = 1.0f;
+                entry->offset = 0.0f;
+                entry->alpha = IntplValue(255.0f, 0.0f, 0xd, entry->timer, s_Frames, false);
+                entry->timer++;
+                if (entry->timer > s_Frames) {
+                    entry->flags &= ~COUNTER_ENTRY_SHOWN;
+                    entry->state = 0;
+                    if (entry->flags & COUNTER_ENTRY_CLOSING) {
+                        entry->flags &= ~(COUNTER_ENTRY_ACTIVE | COUNTER_ENTRY_SHOWN);
                     }
                 }
-            } else if (entry.state == COUNTER_STATE_OPEN) {
-                entry.offset = 0.0f;
-                entry.flags |= COUNTER_ENTRY_SHOWN | COUNTER_ENTRY_ANIMATING;
-                entry.scale = IntplValue(0.0f, 1.0f, 0xd, entry.timer, s_Frames, false);
-                entry.alpha = IntplValue(0.0f, 255.0f, 0xd, entry.timer++, s_Frames, false);
-                if (entry.timer > s_Frames) {
-                    entry.state = 0;
-                }
-            } else {
-                entry.flags &= ~COUNTER_ENTRY_ANIMATING;
+                break;
             }
             break;
-        case 0:
-            // Slides.
-            if (entry.state == COUNTER_STATE_CLOSE) {
-                entry.offset = IntplValue(0.0f, 30.0f, 0xd, entry.timer, s_Frames, false);
-                entry.scale = IntplValue(1.0f, 0.0f, 0xd, entry.timer++, s_Frames, false);
-                entry.alpha = 0xff;
-                if (entry.timer > s_Frames) {
-                    entry.flags &= ~COUNTER_ENTRY_SHOWN;
-                    entry.state = 0;
-                    if (entry.flags & COUNTER_ENTRY_CLOSING) {
-                        entry.flags &= ~(COUNTER_ENTRY_ACTIVE | COUNTER_ENTRY_SHOWN);
-                    }
+        case 2:
+            // At once.
+            switch (entry->state) {
+            case 0:
+                entry->flags &= ~COUNTER_ENTRY_ANIMATING;
+                break;
+            case COUNTER_STATE_OPEN:
+                entry->flags |= COUNTER_ENTRY_SHOWN | COUNTER_ENTRY_ANIMATING;
+                entry->alpha = 0xff;
+                entry->offset = 0.0f;
+                entry->state = 0;
+                entry->scale = 1.0f;
+                break;
+            case COUNTER_STATE_CLOSE:
+                entry->flags &= ~COUNTER_ENTRY_SHOWN;
+                entry->alpha = 0xff;
+                entry->offset = 0.0f;
+                entry->state = 0;
+                entry->scale = 1.0f;
+                if (entry->flags & COUNTER_ENTRY_CLOSING) {
+                    entry->flags &= ~(COUNTER_ENTRY_ACTIVE | COUNTER_ENTRY_SHOWN);
                 }
-            } else if (entry.state == COUNTER_STATE_OPEN) {
-                entry.flags |= COUNTER_ENTRY_SHOWN | COUNTER_ENTRY_ANIMATING;
-                entry.offset = IntplValue(30.0f, 0.0f, 0xd, entry.timer, s_Frames, false);
-                entry.scale = IntplValue(0.0f, 1.0f, 0xd, entry.timer++, s_Frames, false);
-                entry.alpha = 0xff;
-                if (entry.timer > s_Frames) {
-                    entry.state = 0;
-                }
-            } else {
-                entry.flags &= ~COUNTER_ENTRY_ANIMATING;
+                break;
             }
             break;
         }
-        if (entry.desc->main != nullptr) {
-            entry.desc->main(&entry);
+        if (entry->desc->main != nullptr) {
+            entry->desc->main(entry);
         }
-        if (entry.flags & COUNTER_ENTRY_SHOWN) {
+        if (entry->flags & COUNTER_ENTRY_SHOWN) {
             // The window's matrix, a rotation about z by the offset: the GameCube draw it fed is gone.
             math::Mtx43 mtx;
-            mtx.SetRotateAxis('z', entry.offset);
+            mtx.SetRotateAxis('z', entry->offset);
             static_cast<void>(math::Mtx43::Identity());
-            if (entry.desc->disp != nullptr) {
-                entry.desc->disp(&entry);
+            if (entry->desc->disp != nullptr) {
+                entry->desc->disp(entry);
             }
         }
     }
@@ -1994,24 +2012,32 @@ void SelectPartyMain(CounterEntry* entry) {}
 // 0x7100977100
 void SelectPartyHelp(CounterEntry* entry) {
     SelectWork* work = GetSelectWork();
-    const SelectWork::Item& row = work->items[work->cursor];
-    const char* help = (row.flags & 2) ? "helperr" : "help";
-    s32 kind = work->getKindIndex();
-    const char* rank = kind - 7u <= 1 ? "lankup" : "lankdown";
+    const char* help = (work->items[work->cursor].flags & 2) ? "helperr" : "help";
+    const char* rank = "lankdown";
+    if (work->kind.type == SELECT_VALUE_INT || work->kind.type == SELECT_VALUE_FLOAT ||
+        work->kind.type == SELECT_VALUE_STRING) {
+        s32 kind = work->getKindIndex();
+        rank = kind - 7u <= 1 ? "lankup" : "lankdown";
+    }
     static const u16 s_PartnerIds[] = {1, 2, 5, 4, 6, 3, 7};
     static const char* const s_PartnerSuffixes[] = {"_kur", "_nok", "_win", "_yos", "_viv", "_bom", "_chu"};
-    u16 partnerId = s_PartnerIds[row.itemId];
-    s32 lv = g_PouchData->party[partnerId].lv + 1;
+    pouch::PouchData* pouch = g_PouchData;
+    u16 id = static_cast<u16>(work->items[work->cursor].itemId);
+    u16 partnerId = s_PartnerIds[id];
+    s32 lv = pouch->party[partnerId].lv + 1;
     char text[0x40];
-    sprintf(text, "%s_%s_lank%d%s", help, rank, lv, s_PartnerSuffixes[row.itemId]);
+    sprintf(text, "%s_%s_lank%d%s", help, rank, lv, s_PartnerSuffixes[id]);
     entry->text = std::string(text);
     if (work->getKindIndex() == 7) {
         Explain* explain = g_Manager->m_Explain;
         if (explain != nullptr) {
+            s32 cursor = work->cursor;
+            const char* body = entry->text.c_str();
+            bool showShine = !(work->items[cursor].flags & 1);
             explain->m_NeedBp = -1;
-            explain->m_ShowShine = false;
-            explain->m_ShowHands = !(row.flags & 1);
-            explain->setTexts(nullptr, entry->text.c_str(), "", "");
+            explain->m_ShowHands = false;
+            explain->m_ShowShine = showShine;
+            explain->setTexts(nullptr, body, "", "");
             explain->updateTexts();
         }
         return;
@@ -2147,13 +2173,19 @@ static void SetStayPose(MessageWindowOwner** owner) {
 
 // 0x71009779c0
 void SetMessageVoice(s32 window, const char* voice) {
-    if (g_MessageWindowManager == nullptr) {
+    // FAKE: FAKE_VALUE(idx) after the handle checks keeps `sext(window)` in the entry block so
+    // ISel sinks `sxtw` and emits `madd` instead of `smaddl`; `__builtin_expect_with_probability`
+    // places the early-return block inline after the handle/voice check (docs/FAKES.md).
+    s64 idx = window;
+    MessageWindowManager* manager = g_MessageWindowManager;
+    MessageWindow& slot = manager->m_Windows[idx];
+    if (manager == nullptr) {
         return;
     }
-    MessageWindow& slot = g_MessageWindowManager->m_Windows[window];
-    if (slot.m_Message.get() == nullptr || voice == nullptr) {
+    if (slot.m_Message.get() == nullptr || __builtin_expect_with_probability(voice == nullptr, 1, 0.6)) {
         return;
     }
+    FAKE_VALUE(idx);
     slot.m_Message.get()->setVoice(voice);
     // A voice named, not switched, turns the voice back on.
     std::string name(voice);
@@ -3026,16 +3058,16 @@ void ContinueMessage(s32 window) {
 
 // 0x710097a7f0
 void CloseMessage(const char* msg) {
-    for (s32 i = 0; i < MESSAGE_WINDOW_COUNT; i++) {
-        MessageWindow& slot = g_MessageWindowManager->m_Windows[i];
-        if (slot.m_Flags == 0 || slot.m_Request == MessageWindow::REQUEST_NONE) {
+    MessageWindow* slot = g_MessageWindowManager->m_Windows;
+    for (s32 i = 0; i < MESSAGE_WINDOW_COUNT; i++, slot = &g_MessageWindowManager->m_Windows[i]) {
+        if (slot == nullptr || slot->m_Flags == 0 || slot->m_Request == MessageWindow::REQUEST_NONE) {
             continue;
         }
-        MessageWindowOwner** owner = slot.m_Owner;
+        MessageWindowOwner** owner = slot->m_Owner;
         if (owner == nullptr || (*owner)->m_Label == nullptr || strcmp((*owner)->m_Label, msg) != 0) {
             continue;
         }
-        slot.m_Request = MessageWindow::REQUEST_FORCE_CLOSE;
+        slot->m_Request = MessageWindow::REQUEST_FORCE_CLOSE;
         SetStayPose(owner);
     }
 }
@@ -3061,8 +3093,8 @@ __attribute__((always_inline)) static inline void InitMessageWindowsImpl() {
     for (MessageWindow& window : manager->m_Windows) {
         window.m_Flags = 0;
         window.m_Owner = nullptr;
-        window.m_Message = msg::Handle<msg::Message>();
         window.m_Selector = nullptr;
+        window.m_Message.reset();
     }
 }
 
@@ -3127,14 +3159,18 @@ s32 FindMessageWindow(const char* speaker) {
 
 // 0x710097b848
 Selector::Cell::Cell(Selector* selector)
-    : m_Selector(selector),
-      m_Node(nullptr),
+    : m_Node(nullptr),
       m_Index(-1),
       m_Pos(),
+      pad_80(),
       m_Enabled(true),
       pad_84(true),
       m_CanX(false),
-      pad_88(0) {}
+      pad_88(0) {
+    // Assigned in the body: addRow's inlined copy stores it last (str x19, [x20, #8] before the
+    // node's allocation), not paired with the vtable.
+    m_Selector = selector;
+}
 
 Selector::Cell::~Cell() {
     if (m_Node != nullptr) {
@@ -3688,21 +3724,25 @@ Selector::Cell* Selector::addRow(const char16_t* text, s32 length) {
             }
             if (group == 1 && type == 7) {
                 const u16* params = static_cast<const u16*>(data);
+                // Read before the buffer is cleared: main loads it ahead of the sixteen stp.
+                s32 paramLength = params[0] >> 1;
                 char buf[0x100] = {};
-                nn::util::ConvertStringUtf16NativeToUtf8(buf, sizeof(buf), params + 1, params[0] >> 1);
+                nn::util::ConvertStringUtf16NativeToUtf8(buf, sizeof(buf), params + 1, paramLength);
                 cell->m_Texts[1] = buf;
-                done = true;
+                // Leaves the loop directly: with the flag, LICM hoists &m_Texts[1] into a register.
+                goto end;
             }
             break;
         }
         case 0xf:
             reader.Next();
             reader.Next();
-            reader.Next();
             break;
         }
     }
-    m_Cells.push_back(cell);
+end:
+    // emplace_back: the end < capacity test (b.hs) as in main.
+    m_Cells.emplace_back(cell);
     m_RowCount++;
     return cell;
 }

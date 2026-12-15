@@ -136,9 +136,31 @@ bool CheckBranch(wld::chr::Chr* chr, const char* branch, const char* node) {
 
 // ---- the objects -------------------------------------------------------------------------------
 
+namespace {
+inline object::ObjRoot* CreateObjRoot(void* mem) {
+    object::ObjRoot* obj = static_cast<object::ObjRoot*>(mem);
+    std::memset(mem, 0, 56);
+    new (&obj->m_HitInfos) hit::HitInfoList();
+    const math::Mtx43& id = math::Mtx43::Identity();
+    new (&obj->m_Matrix) math::Mtx43(id);
+    new (&obj->m_BoundsCenter) math::Vec3();
+    obj->m_BoundsRadius = __builtin_inff();
+    new (&obj->m_PrevBoundsCenter) math::Vec3();
+    obj->m_PrevBoundsRadius = __builtin_inff();
+    obj->m_Group = 0;
+    obj->m_CollideMask = 0;
+    obj->m_Enabled = true;
+    obj->m_FixedBounds = false;
+    obj->m_Dirty = false;
+    obj->m_Changed = false;
+    obj->m_Active = true;
+    return obj;
+}
+}  // namespace
+
 // 0x7100226d08
 object::ObjRoot* ShapeObjManager::createObj() {
-    object::ObjRoot* obj = new (m_ObjAlloc.Alloc()) object::ObjRoot();
+    object::ObjRoot* obj = CreateObjRoot(m_ObjAlloc.Alloc());
     m_ActiveObjects.push_back(obj);
     return obj;
 }

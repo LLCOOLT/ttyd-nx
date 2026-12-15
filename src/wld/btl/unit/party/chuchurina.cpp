@@ -50,8 +50,7 @@ void ChuchurinaMonoCaptureEvent(u32 id) {
         g_Wld->m_GfxObj->m_BtlLdr->m_UsesSharedDepth = true;
     }
     UNITPARTS* part = g_BattleWork->m_Units[id]->getParts(1);
-    ModelHandle model = part->m_Model;
-    if (model.get() != nullptr) {
+    if (part->m_Model.m_Index != util::HANDLE_INDEX_NONE && part->m_Model.get() != nullptr) {
         part->m_Model.get()->m_ModelLoads.m_Model.get()->getObj()->m_DisplayType =
             gfx::models::DefaultObj::DISPLAY_TYPE_LAYER;
         part->m_Model.get()->m_ModelLoads.m_Model.get()->getObj()->m_RenderPass =

@@ -172,7 +172,10 @@ char s_FormatArgs[10][0x100];
 // Copies `fmt` into `format` with each conversion replaced by %s, and prints argument n with the
 // n-th conversion into args[n]: the argument's text is read back with sscanf as the conversion's
 // type first. `spec` holds one conversion at a time.
-// 0x7100317410
+// 0x7100317620
+// Shape from main: c is a byte (and #0xff switch), text++ is the outer loop's one latch, the
+// conversion walks its own pointer p (main reads (text + i)[1] with no hoisted text + 1), the
+// 'l' checks go through spec + i, and 's' is the first case (main sign-extends n there with no copy).
 void FormatArgs(char* spec, char* format, char (*args)[0x100], const as::string& fmt,
                 const as::string& p0, const as::string& p1, const as::string& p2,
                 const as::string& p3, const as::string& p4, const as::string& p5,
@@ -200,81 +203,83 @@ void FormatArgs(char* spec, char* format, char (*args)[0x100], const as::string&
     const char* text = fmt.c_str();
     s32 n = 0;
     for (;;) {
-        char c = *text;
-        if (c != '%') {
-            if (c == '\0') {
-                break;
-            }
-            *format++ = c;
-            text++;
-            continue;
-        }
-        // The conversion: from the % up to its type character.
-        s64 i = 0;
-        for (;;) {
-            spec[i] = c;
-            bool converted = true;
-            switch (c) {
-            case 'X':
-            case 'x':
-                spec[i + 1] = '\0';
-                sscanf(s_Args[n].c_str(), "%x", &s_Hex);
-                sprintf(args[n], spec, s_Hex);
-                break;
-            case 'c':
-            case 'd':
-                spec[i + 1] = '\0';
-                sscanf(s_Args[n].c_str(), "%d", &s_Int);
-                sprintf(args[n], spec, s_Int);
-                break;
-            case 'u':
-                spec[i + 1] = '\0';
-                sscanf(s_Args[n].c_str(), "%u", &s_Unsigned);
-                sprintf(args[n], spec, s_Unsigned);
-                break;
-            case 'f':
-                spec[i + 1] = '\0';
-                sscanf(s_Args[n].c_str(), "%f", &s_Float);
-                sprintf(args[n], spec, s_Float);
-                break;
-            case 's':
-                spec[i + 1] = '\0';
-                sprintf(args[n], spec, s_Args[n].c_str());
-                break;
-            case 'l':
-                // The length modifier is read from `spec`, not from the format (as in main).
-                if (spec[i + 1] == 'l') {
-                    if (spec[i + 2] == 'x') {
-                        spec[i + 1] = '\0';
-                        sscanf(s_Args[n].c_str(), "%llx", &s_LongHex);
-                        sprintf(args[n], spec, s_LongHex);
-                        break;
-                    }
-                } else if (spec[i + 1] == 'x') {
+        u8 c = *text;
+        if (c == '%') {
+            // The conversion: from the % up to its type character.
+            s64 i = 0;
+            const char* p = text;
+            for (;;) {
+                spec[i] = c;
+                bool converted = true;
+                switch (c) {
+                case 's':
                     spec[i + 1] = '\0';
-                    sscanf(s_Args[n].c_str(), "%lx", &s_Hex);
+                    sprintf(args[n], spec, s_Args[n].c_str());
+                    break;
+                case 'X':
+                case 'x':
+                    spec[i + 1] = '\0';
+                    sscanf(s_Args[n].c_str(), "%x", &s_Hex);
                     sprintf(args[n], spec, s_Hex);
                     break;
+                case 'c':
+                case 'd':
+                    spec[i + 1] = '\0';
+                    sscanf(s_Args[n].c_str(), "%d", &s_Int);
+                    sprintf(args[n], spec, s_Int);
+                    break;
+                case 'u':
+                    spec[i + 1] = '\0';
+                    sscanf(s_Args[n].c_str(), "%u", &s_Unsigned);
+                    sprintf(args[n], spec, s_Unsigned);
+                    break;
+                case 'f':
+                    spec[i + 1] = '\0';
+                    sscanf(s_Args[n].c_str(), "%f", &s_Float);
+                    sprintf(args[n], spec, s_Float);
+                    break;
+                case 'l': {
+                    // The length modifier is read from `spec`, not from the format (as in main).
+                    char* s = spec + i;
+                    if (s[1] == 'l') {
+                        if (s[2] == 'x') {
+                            s[1] = '\0';
+                            sscanf(s_Args[n].c_str(), "%llx", &s_LongHex);
+                            sprintf(args[n], spec, s_LongHex);
+                            break;
+                        }
+                    } else if (s[1] == 'x') {
+                        s[1] = '\0';
+                        sscanf(s_Args[n].c_str(), "%lx", &s_Hex);
+                        sprintf(args[n], spec, s_Hex);
+                        break;
+                    }
+                    converted = false;
+                    break;
                 }
-                converted = false;
-                break;
-            default:
-                converted = false;
-                break;
+                default:
+                    converted = false;
+                    break;
+                }
+                if (converted) {
+                    break;
+                }
+                c = *++p;
+                i++;
+                if (c == '\0') {
+                    break;
+                }
             }
-            if (converted) {
-                break;
-            }
-            c = text[i + 1];
-            i++;
-            if (c == '\0') {
-                break;
-            }
+            text = p;
+            n++;
+            *format++ = '%';
+            *format++ = 's';
+        } else if (c == '\0') {
+            break;
+        } else {
+            *format++ = c;
         }
-        text += i + 1;
-        n++;
-        *format++ = '%';
-        *format++ = 's';
+        text++;
     }
     *format = '\0';
 }

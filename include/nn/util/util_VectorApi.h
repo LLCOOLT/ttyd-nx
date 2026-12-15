@@ -22,6 +22,10 @@ inline Vector3fType MakeVector3fType(float x, float y, float z) {
     return v;
 }
 
+inline void VectorSet(Vector2fType* pOutValue, float x, float y) {
+    float32x2_t v = {x, y};
+    pOutValue->_v = v;
+}
 inline void VectorSet(Vector3fType* pOutValue, float x, float y, float z) {
     pOutValue->_v = neon::VectorSet(x, y, z);
 }
@@ -32,6 +36,10 @@ inline void VectorSet(Vector4fType* pOutValue, float x, float y, float z, float 
 inline void VectorZero(Vector3fType* pOutValue) { pOutValue->_v = neon::VectorZero(); }
 inline void VectorZero(Vector4fType* pOutValue) { pOutValue->_v = neon::VectorZero(); }
 
+inline float VectorGetX(const Vector2fType& vector) { return vget_lane_f32(vector._v, 0); }
+inline float VectorGetY(const Vector2fType& vector) { return vget_lane_f32(vector._v, 1); }
+inline void VectorSetX(Vector2fType* pOutValue, float value) { pOutValue->_v = vset_lane_f32(value, pOutValue->_v, 0); }
+inline void VectorSetY(Vector2fType* pOutValue, float value) { pOutValue->_v = vset_lane_f32(value, pOutValue->_v, 1); }
 inline float VectorGetX(const Vector3fType& vector) { return vgetq_lane_f32(vector._v, 0); }
 inline float VectorGetY(const Vector3fType& vector) { return vgetq_lane_f32(vector._v, 1); }
 inline float VectorGetZ(const Vector3fType& vector) { return vgetq_lane_f32(vector._v, 2); }

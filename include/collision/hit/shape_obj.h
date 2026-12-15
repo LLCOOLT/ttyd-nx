@@ -116,6 +116,18 @@ struct ShapeObj {
         return GetShape<T>();
     }
 
+    // Makes the shape a copy of `value`.
+    template <class T>
+    T& SetShape(const T& value) {
+        MarkChanged();
+        ClearShape();
+        T* created = new (m_Shape) T(value);
+        m_ShapeKind = ShapeKindOf<T>::value;
+        m_ShapeFuncs = &util::type_traits::SpecialFunctionsTemplate<T>::s_Instance;
+        MarkChanged();
+        return *created;
+    }
+
     template <class T>
     T& GetShape() {
         return *reinterpret_cast<T*>(m_Shape);

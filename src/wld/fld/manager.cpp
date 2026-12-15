@@ -99,8 +99,11 @@ __attribute__((always_inline)) Manager::Manager()
       m_ReturnStaffCredit(false),
       pad_7c(),
       m_ScriptGroupOpen(false),
+      pad_80(),
+      m_Unk88(-200.0f),
       m_MapData(nullptr),
       m_ViewerMode(false),
+      m_Unk1c4(1.0f),
       m_DebugDrawNearOnly(false),
       m_DebugDrawVisibleOnly(false),
       m_PrevSkip(false),
@@ -122,18 +125,11 @@ __attribute__((always_inline)) Manager::Manager()
       m_HouseChanged(false),
       m_DisableNoAutoCinema(false),
       m_DisablePushDeathGroupLog(false),
+      m_Unk210(0),
       m_GobjItemParam(nullptr),
-      m_DisableCpuBoost(false) {
-    memset(pad_80, 0, 8);
-    *reinterpret_cast<f32*>(&pad_80[8]) = -200.0f;
-    memset(&pad_20d[3], 0, 8);
-    *reinterpret_cast<f32*>(&pad_1c1[3]) = 1.0f;
-    f32* limits = reinterpret_cast<f32*>(&pad_221[3]);
-    limits[0] = -1000.0f;
-    limits[1] = 1000.0f;
-    limits[2] = -1000.0f;
-    limits[3] = 1000.0f;
-    limits[4] = 40.0f;
+      m_DisableCpuBoost(false),
+      m_Unk224{-1000.0f, 1000.0f, -1000.0f, 1000.0f},
+      m_Unk234(40.0f) {
     m_StateManager = new StateManager(this, 14);
 }
 
@@ -875,6 +871,23 @@ inline void ClearCollectFlags(const char* tableName) {
 }  // namespace
 
 // 0x71003df360
+namespace {
+inline const UIShopData* FindShopU64(const UIShopData* table, const char* shop, u64* count) {
+    const UIShopData* first = table;
+    while (first->shop == nullptr || strcmp(first->shop, shop) != 0) {
+        first++;
+    }
+    u64 n = 0;
+    for (const char* name = first->shop;
+         name == nullptr || (strcmp(name, "END") != 0 && strcmp(name, first->shop) == 0);
+         name = first[n].shop) {
+        n++;
+    }
+    *count = n;
+    return first;
+}
+}  // namespace
+
 s32 GetShopPrice(const char* shop, s32 itemIndex) {
     const item::ItemData* items = GetItemTable();
     const item::ItemData* item = items != nullptr ? &items[itemIndex] : nullptr;
@@ -886,12 +899,18 @@ s32 GetShopPrice(const char* shop, s32 itemIndex) {
         if (table == nullptr) {
             return 0;
         }
-        s32 count;
-        const UIShopData* first = FindShop(table, shop, &count);
-        for (s32 i = 0; i < count; i++) {
-            if (strcmp(id, first[i].item) == 0) {
-                return first[i].price;
-            }
+        u64 count;
+        const UIShopData* first = FindShopU64(table, shop, &count);
+        if (static_cast<u32>(count) != 0) {
+            u64 rem = count;
+            u64 i = 0;
+            do {
+                if (strcmp(id, first[i].item) == 0) {
+                    return first[static_cast<u32>(i)].price;
+                }
+                i++;
+                rem = __builtin_annotation(rem - 1, "fake");
+            } while (rem != 0);
         }
     }
     return 0;

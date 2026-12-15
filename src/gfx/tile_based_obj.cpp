@@ -34,13 +34,18 @@ const Shader* ShaderSelector::find(const s32* values, size_t count) const {
         s32 m_Depth = 0;
         s32 m_Values[32];
     } combination;
-    size_t optionCount = m_OptionCounts.size();
-    size_t i = 0;
-    do {
-        combination.m_Index += combination.m_Stride * values[i];
-        combination.m_Stride *= m_OptionCounts[i];
-        combination.m_Values[combination.m_Depth++] = values[i];
-    } while (++i < optionCount);
+    s32 value = values[0];
+    s32 choices = m_OptionCounts[0];
+    combination.m_Index += combination.m_Stride * value;
+    combination.m_Stride *= choices;
+    combination.m_Values[combination.m_Depth++] = value;
+    for (size_t i = 1; i < m_OptionCounts.size() && i < count; i++) {
+        s32 value = values[i];
+        s32 choices = m_OptionCounts[i];
+        combination.m_Index += combination.m_Stride * value;
+        combination.m_Stride *= choices;
+        combination.m_Values[combination.m_Depth++] = value;
+    }
     return m_Programs[combination.m_Index].get();
 }
 

@@ -578,11 +578,15 @@ static void _gullible_party_init() {
     BTLUNIT* unit = id < UNIT_MAX ? g_BattleWork->m_Units[id] : nullptr;
     enemy::FakerParam* params = static_cast<enemy::FakerParam*>(g_BattleAllocator.Allocate(sizeof(enemy::FakerParam) * 4, 0x20));
     unit->m_KindWork = params;
+    // FAKE: __builtin_annotation (docs/FAKES.md): keeps the pre-loop tail memset(params + 0x90, 0,
+    // 0x1e0) from being eliminated/merged with the per-element m_Status + m_StatusFlags zeroing.
+    std::memset(reinterpret_cast<void*>(__builtin_annotation(reinterpret_cast<uintptr_t>(params) + 0x90, "fake")), 0, sizeof(enemy::FakerParam) * 4 - 0x90);
     // Each starts at the partner's and Mario's maxima without the badges (maxHpBase, maxFpBase).
     for (s32 i = 0; i < 4; i++) {
         enemy::FakerParam& param = params[i];
-        std::memset(&param, 0, sizeof(param));
         param.m_Size = 1.0f;
+        std::memset(&param.m_Status, 0, sizeof(param.m_Status));
+        param.m_StatusFlags = 0;
         param.m_Hp = pouch::g_PouchData->party[s_GulliblePartyIds[i]].maxHpBase;
         param.m_MaxHp = param.m_Hp;
         param.m_Fp = pouch->maxFpBase;

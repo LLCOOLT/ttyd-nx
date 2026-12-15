@@ -894,16 +894,21 @@ void SeqVoice::UpdateDistance() {
             s32 count = m_Info->m_Count;
             s32 segments = count - 1;
             if (segments > 0) {
-                Handle listenerHandle = m_Owner->GetListenerHandle(actor->m_Target->m_Index);
-                Listener* listener = listenerHandle.Get<Listener>();
                 f32 lx, ly, lz;
-                listener->GetPos(lx, ly, lz);
+                {
+                    Handle listenerHandle = m_Owner->GetListenerHandle(actor->m_Target->m_Index);
+                    Listener* listener = listenerHandle.Get<Listener>();
+                    listener->GetPos(lx, ly, lz);
+                }
                 f32 ax, ay, az;
                 actor->GetPos(ax, ay, az);
                 f32 dist = fnd::Distance(lx, ly, lz, ax, ay, az);
                 f32 step = (m_Length / static_cast<f32>(segments)) * 0.5f;
                 f32 threshold = step;
-                for (size_t i = 0; i < static_cast<u32>(segments); i++) {
+                // A found flag, not a break: main loads the sine constants before the loop, so the
+                // sine code was inside the loop when LICM ran. Still differs in the loop counter.
+                bool done = false;
+                for (s32 i = 0; !done && i < segments; i++) {
                     if (dist < threshold) {
                         f32 t = (threshold - dist) / step;
                         if (Voice* child = GetChild(m_Children->m_Distance[i])) {
@@ -913,17 +918,18 @@ void SeqVoice::UpdateDistance() {
                             child->SetDataVolume(
                                 nn::util::SinEst(((1.0f - t) * 90.0f * 3.1415927f) / 180.0f));
                         }
-                        for (s32 j = static_cast<s32>(i) + 2; j < count; j++) {
+                        for (s32 j = i + 2; j < count; j++) {
                             if (Voice* child = GetChild(m_Children->m_Distance[j])) {
                                 child->SetDataVolume(0.0f);
                             }
                         }
-                        break;
+                        done = true;
+                        continue;
                     }
                     if (Voice* child = GetChild(m_Children->m_Distance[i])) {
                         child->SetDataVolume(0.0f);
                     }
-                    if (i == static_cast<size_t>(static_cast<u32>(segments)) - 1) {
+                    if (i == segments - 1) {
                         if (Voice* child = GetChild(m_Children->m_Distance[segments])) {
                             child->SetDataVolume(1.0f);
                         }
@@ -2322,7 +2328,8 @@ void Slot::Initialize() {
 // 0x710004c8fc
 // The voice lists link through Voice::m_SlotNode (0xa40) and the voices' m_SlotSubNode (0xa50).
 Slot::Slot(Manager* owner, const data::SlotData* data)
-    : Obj(owner, data->m_Name), m_Node(), m_Data(), m_Voices(0xa40), m_SeqVoices(0xa50), m_VibVoices(0xa50),
+    : Obj(owner, data->m_Name), m_Node(), m_Data(data::SlotBuffer::FakeTag{}, &m_Parent), m_Parent(Handle::FakeTag{}),
+      m_Voices(0xa40), m_SeqVoices(0xa50), m_VibVoices(0xa50),
       m_VoiceCount(0), m_SeqVoiceCount(0), m_VibVoiceCount(0), m_Serial(1),
       m_ActionVolumes{{1.0f, 1.0f, 0.0f}, {1.0f, 1.0f, 0.0f}, {1.0f, 1.0f, 0.0f}, {1.0f, 1.0f, 0.0f}} {
     // TODO: the members after m_Data (0x8a0-0xf40): the voice lists (two intrusive lists whose

@@ -52,13 +52,24 @@ void UIHelpAC::update() {
 }
 
 // 0x71007ed93c
+// Each state has its own copy of the text block (machine tail merging joins them): with two uses of
+// 0x20010 constant hoisting takes it as the base and gets 0x20001 by `sub #0xf` in the master's block.
 void UIHelpAC::draw() {
-    if ((m_State == HELP_AC_STATE_END || m_State == HELP_AC_STATE_SHOWN) && g_ACHelpDisp.m_Message != nullptr) {
-        m_Explain->show();
-        m_Explain->setTextLines(g_ACHelpDisp.m_Message, "Txt_Explan", 0x20010, 1.0f);
-        // The master's practice adds its own line, except in help state 5.
-        if ((g_BattleWork->m_BattleFlags & BATTLEFLAG_AC_MASTER) && g_ACHelpDisp.m_State != 5) {
-            m_Explain->setText("ACtatsujin_Explain_00", "Txt_Explain_ACmaster", 0x20001, 1.0f);
+    if (m_State == HELP_AC_STATE_END) {
+        if (g_ACHelpDisp.m_Message != nullptr) {
+            m_Explain->show();
+            m_Explain->setTextLines(g_ACHelpDisp.m_Message, "Txt_Explan", 0x20010, 1.0f);
+            if ((g_BattleWork->m_BattleFlags & BATTLEFLAG_AC_MASTER) && g_ACHelpDisp.m_State != 5) {
+                m_Explain->setText("ACtatsujin_Explain_00", "Txt_Explain_ACmaster", 0x20001, 1.0f);
+            }
+        }
+    } else if (m_State == HELP_AC_STATE_SHOWN) {
+        if (g_ACHelpDisp.m_Message != nullptr) {
+            m_Explain->show();
+            m_Explain->setTextLines(g_ACHelpDisp.m_Message, "Txt_Explan", 0x20010, 1.0f);
+            if ((g_BattleWork->m_BattleFlags & BATTLEFLAG_AC_MASTER) && g_ACHelpDisp.m_State != 5) {
+                m_Explain->setText("ACtatsujin_Explain_00", "Txt_Explain_ACmaster", 0x20001, 1.0f);
+            }
         }
     }
     UIBase::draw();

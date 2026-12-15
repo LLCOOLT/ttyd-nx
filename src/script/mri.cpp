@@ -92,16 +92,20 @@ static void TogeMakeRetsu(const math::Vec3& pos, s32 parent, s32 child_start, s3
     math::Vec3 at = pos;
     s16 parentIndex = parent;
     s16 start = child_start;
-    s32 end = static_cast<s16>(child_end);
     Puni& leader = mri::g_Punis[parentIndex];
+    s32 start4 = __builtin_annotation(static_cast<s32>(start), "start4");
+    s32 end4 = static_cast<s16>(__builtin_annotation(child_end, "end4"));
+    bool ok = start4 <= end4;
     leader.m_StateFunc = nullptr;
     leader.m_MoveFunc = nullptr;
     leader.m_Pos = at;
     leader.m_Side = leader.m_Random;
     leader.m_Anim = 2;
     leader.m_Flags |= mri::PUNI_FLAG_Parent;
-    if (start <= end) {
-        s32 i = start;
+    if (ok) {
+        s32 parentIdx = __builtin_annotation(static_cast<s32>(parentIndex), "p");
+        u32 mask = __builtin_annotation(mri::PUNI_FLAG_Parent | mri::PUNI_FLAG_Active, "mask");
+        s64 i = start;
         do {
         Puni& child = mri::g_Punis[i];
         child.m_StateFunc = FollowLeader;
@@ -111,11 +115,11 @@ static void TogeMakeRetsu(const math::Vec3& pos, s32 parent, s32 child_start, s3
         child.m_Flags |= mri::PUNI_FLAG_Parent;
         s16 order = 10000;
         Puni* last = nullptr;
-        for (s32 j = mri::TEKI_NUM; j <= mri::TEKI_END; j++) {
-            Puni& toge = mri::g_Punis[j];
-            if ((toge.m_Flags & (mri::PUNI_FLAG_Parent | mri::PUNI_FLAG_Active)) ==
-                    (mri::PUNI_FLAG_Parent | mri::PUNI_FLAG_Active) &&
-                toge.m_Side == parentIndex && toge.m_Follower == nullptr && &toge != &child &&
+        Puni* togePtr = &mri::g_Punis[mri::TEKI_NUM];
+        for (s64 j = 0; j < mri::TEKI_END - mri::TEKI_NUM + 1; j++, togePtr++) {
+            Puni& toge = *togePtr;
+            if ((toge.m_Flags & mask) == mask &&
+                toge.m_Side == parentIdx && toge.m_Follower == nullptr && &toge != &child &&
                 toge.m_Order < order) {
                 order = toge.m_Order + 1;
                 last = &toge;
@@ -127,7 +131,7 @@ static void TogeMakeRetsu(const math::Vec3& pos, s32 parent, s32 child_start, s3
             child.m_Side = last->m_Side;
             last->m_Follower = &child;
         }
-        } while (i++ != end);
+        } while (i++ != static_cast<s64>(static_cast<s16>(child_end)));
     }
     as::Context::current()->done();
 }

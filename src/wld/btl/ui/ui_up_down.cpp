@@ -56,28 +56,21 @@ void UIUpDown::draw() {
             if (mark.m_State == 0) {
                 continue;
             }
-            switch (mark.m_Kind) {
-            case 1:
-            case 3:
+            if (__builtin_expect_with_probability(mark.m_Kind == 1 || mark.m_Kind == 3, 1, 0.55)) {
                 mark.m_Layer->setText(mark.m_Label, mark.m_Value, m_TextBuffer, 0x100, "Txt_Num_Defense", 0x10004,
                                       1.0f);
                 mark.m_Layer->setText(mark.m_Label, mark.m_Value, m_TextBuffer, 0x100, "Txt_Num_Defense_Thick",
                                       0x10004, 1.0f);
-                break;
-            case 0:
+            } else if (__builtin_expect_with_probability(mark.m_Kind == 2, 0, 0.8)) {
                 mark.m_Layer->setText(mark.m_Label, mark.m_Value, m_TextBuffer, 0x100, "Txt_Num_Attack", 0x10004,
                                       1.0f);
                 mark.m_Layer->setText(mark.m_Label, mark.m_Value, m_TextBuffer, 0x100, "Txt_Num_Attack_Thick",
                                       0x10004, 1.0f);
-                break;
-            case 2:
+            } else if (mark.m_Kind == 0) {
                 mark.m_Layer->setText(mark.m_Label, mark.m_Value, m_TextBuffer, 0x100, "Txt_Num_Attack", 0x10004,
                                       1.0f);
                 mark.m_Layer->setText(mark.m_Label, mark.m_Value, m_TextBuffer, 0x100, "Txt_Num_Attack_Thick",
                                       0x10004, 1.0f);
-                break;
-            default:
-                break;
             }
         }
     }

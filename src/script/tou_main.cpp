@@ -71,7 +71,7 @@ struct FighterData {
     const char* msg1;       // 0x20 (evt_tou_get_fighter_battle_msg)
     const char* msg2;       // 0x28
     const char* selectMsg;  // 0x30: the name in the member selection window
-    s32 value;              // 0x38
+    s16 value;              // 0x38 (a halfword: rankingInit reads it with ldrh)
 };
 
 // The fighters before the event STG3_34 (0x7100efc3d8) and from it on (0x7100efc9d8).
@@ -276,21 +276,57 @@ u32 tou_main::GetArenaPhase() {
     return static_cast<u32>(cmp) < 2;
 }
 
+// Marks the points as set up and who joins the ranking at this point of the story.
+// FAKE: inline helper (docs/FAKES.md): inlined, its blocks follow the arena phase test in order,
+// so the early-phase joins fall through after `cmp #2; b.hi` as in main; written in rankingInit
+// they come after the loop's exit block and the branch is reversed (`cmp #3; b.hs`).
+static inline void JoinLaterFighters() {
+    pouch::g_Switch->setGswf("GSWF_TOU_MATCH_POINT_INIT", true);
+
+    u32 phase = tou_main::GetArenaPhase();
+    // The Koopinator, Shellshock and the exhibition fighter join later.
+    tou_main::g_Ranking.fighters[21].excluded = true;
+    tou_main::g_Ranking.fighters[22].excluded = true;
+    tou_main::g_Ranking.fighters[23].excluded = true;
+    if (phase < 3) {
+        if (pouch::g_Switch->getGswf("GSWF_TOU_RANK_EVT_12")) {
+            tou_main::g_Ranking.fighters[18].excluded = true;
+        }
+        if (pouch::g_Switch->getGswf("GSWF_TOU_RANK_EVT_11")) {
+            tou_main::g_Ranking.fighters[21].excluded = false;
+            if (!pouch::g_Switch->getGswf("GSWF_TOU_MATCH_ADD_POG")) {
+                tou_main::g_Ranking.fighters[21].won = true;
+            }
+            pouch::g_Switch->setGswf("GSWF_TOU_MATCH_ADD_POG", true);
+        }
+        if (pouch::g_Switch->getGswf("GSWF_TOU_RANK_EVT_3")) {
+            tou_main::g_Ranking.fighters[11].excluded = true;
+            tou_main::g_Ranking.fighters[22].excluded = false;
+            if (!pouch::g_Switch->getGswf("GSWF_TOU_MATCH_ADD_SNAILS")) {
+                tou_main::g_Ranking.fighters[22].won = true;
+            }
+            pouch::g_Switch->setGswf("GSWF_TOU_MATCH_ADD_SNAILS", true);
+        }
+    } else if (pouch::g_Switch->getGswf("GSWF_EVT_MAIL_RECEIVE_24")) {
+        tou_main::g_Ranking.fighters[23].exhibition = true;
+    }
+}
+
 // Fills the ranking from the save: each fighter's last result and points, and who takes part
 // at this point of the story.
-// 0x7100a34e90
+// 0x7100a35880
 static void rankingInit() {
+    tou_main::g_Ranking = tou_main::Ranking();
     // The table is chosen once without its result being used.
     GetFighters();
-    tou_main::g_Ranking.count = 0;
-    tou_main::g_Ranking.fighters = nullptr;
     tou_main::g_Ranking.count = FIGHTER_NUM;
     tou_main::g_Ranking.fighters =
         static_cast<tou_main::Fighter*>(g_ScriptAllocator.Allocate(FIGHTER_NUM * sizeof(tou_main::Fighter), 0x20));
     memset(tou_main::g_Ranking.fighters, 0, tou_main::g_Ranking.count * sizeof(tou_main::Fighter));
     char name[128];
-    for (s32 i = 0; i < tou_main::g_Ranking.count; i++) {
-        tou_main::Fighter& fighter = tou_main::g_Ranking.fighters[i];
+    tou_main::Fighter* entry = tou_main::g_Ranking.fighters;
+    for (s32 i = 0; i < tou_main::g_Ranking.count; i++, entry++) {
+        tou_main::Fighter& fighter = *entry;
         fighter.won = false;
         fighter.excluded = false;
         fighter.inactive = false;
@@ -314,36 +350,7 @@ static void rankingInit() {
             fighter.inactive = true;
         }
     }
-    pouch::g_Switch->setGswf("GSWF_TOU_MATCH_POINT_INIT", true);
-
-    u32 phase = tou_main::GetArenaPhase();
-    tou_main::Fighter* fighters = tou_main::g_Ranking.fighters;
-    // The Koopinator, Shellshock and the exhibition fighter join later.
-    fighters[21].excluded = true;
-    fighters[22].excluded = true;
-    fighters[23].excluded = true;
-    if (phase < 3) {
-        if (pouch::g_Switch->getGswf("GSWF_TOU_RANK_EVT_12")) {
-            fighters[18].excluded = true;
-        }
-        if (pouch::g_Switch->getGswf("GSWF_TOU_RANK_EVT_11")) {
-            fighters[21].excluded = false;
-            if (!pouch::g_Switch->getGswf("GSWF_TOU_MATCH_ADD_POG")) {
-                fighters[21].won = true;
-            }
-            pouch::g_Switch->setGswf("GSWF_TOU_MATCH_ADD_POG", true);
-        }
-        if (pouch::g_Switch->getGswf("GSWF_TOU_RANK_EVT_3")) {
-            fighters[11].excluded = true;
-            fighters[22].excluded = false;
-            if (!pouch::g_Switch->getGswf("GSWF_TOU_MATCH_ADD_SNAILS")) {
-                fighters[22].won = true;
-            }
-            pouch::g_Switch->setGswf("GSWF_TOU_MATCH_ADD_SNAILS", true);
-        }
-    } else if (pouch::g_Switch->getGswf("GSWF_EVT_MAIL_RECEIVE_24")) {
-        fighters[23].exhibition = true;
-    }
+    JoinLaterFighters();
     tou_main::UpdateRanking();
 }
 

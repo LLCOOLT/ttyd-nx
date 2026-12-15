@@ -266,7 +266,7 @@ s32 puniModeWind_sub(Puni* puni) {
             math::Vec3 dir = velocity;
             dir.Normalize();
             math::Vec3 base = from - velocity;
-            math::Vec3 start = base + math::Vec3(0.0f, 0.02f, 0.0f);
+            math::Vec3 start = base + math::Vec3(0.0f, 0.1f * 0.2f, 0.0f);
             math::Vec3 unit;
             unit = dir;
             math::Vec3 push;
@@ -309,7 +309,7 @@ s32 puniModeWind_sub(Puni* puni) {
     math::Vec3 dir = velocity;
     dir.Normalize();
     math::Vec3 base = from - (velocity + velocity);
-    math::Vec3 start = base + math::Vec3(0.0f, 0.02f, 0.0f);
+    math::Vec3 start = base + math::Vec3(0.0f, 0.1f * 0.2f, 0.0f);
     math::Vec3 unit;
     unit = dir;
     math::Vec3 push;

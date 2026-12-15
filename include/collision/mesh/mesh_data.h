@@ -20,8 +20,12 @@ public:
     // Reads the scene from `mesh` and the octree from `tree` (0x71008c63ec).
     MeshData(const fs::File& mesh, const fs::File& tree);
     // Reads the scene from `mesh` alone (inlined in the one-file Create).
+    // FAKE (docs/FAKES.md): placement new into a direct call of the global operator new. A
+    // new-expression's builtin allocation lets clang promote make_shared's file reference to
+    // the data pointer, read before the allocations; main reads it after them.
     explicit inline MeshData(const fs::File& mesh)
-        : m_Scene(new CCollisionSceneWiiU()), m_Tree(new CTreeWiiU()) {
+        : m_Scene(new (::operator new(sizeof(CCollisionSceneWiiU))) CCollisionSceneWiiU()),
+          m_Tree(new (::operator new(sizeof(CTreeWiiU))) CTreeWiiU()) {
         if (mesh.getData() != nullptr) {
             m_Scene->Load(mesh.getData());
         }

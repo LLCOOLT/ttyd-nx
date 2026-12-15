@@ -645,16 +645,18 @@ void Manager::destroyScript(Script* script) {
         return;
     }
     if (first != script) {
-        Script* cur = first;
+        register Script* cur asm("x8") = first;
         for (;;) {
-            if (cur->m_Next == nullptr) {
+            Script* next = cur->m_Next;
+            if (next == nullptr) {
                 m_ScriptMutex.Unlock();
                 return;
             }
-            if (cur->m_Next == script) {
+            asm("" : "+r"(cur));
+            if (next == script) {
                 break;
             }
-            cur = cur->m_Next;
+            cur = next;
         }
         prev = cur;
     }
@@ -671,7 +673,7 @@ void Manager::destroyScript(Script* script) {
             }
         }
     } else {
-        m_Scripts = first->m_Next;
+        m_Scripts = reinterpret_cast<Script*>(__builtin_annotation(reinterpret_cast<uintptr_t>(script), "fake"))->m_Next;
         if (script->m_Built) {
             m_ScriptMutex.Unlock();
             s32 result = g_Engine->DiscardModule(script->m_Name);
@@ -1268,33 +1270,40 @@ void Manager::initialize() {
 
 // 0x71002f619c
 void Manager::postMain() {
+    // FAKE: (docs/FAKES.md) __builtin_annotation keeps &m_ScriptMutex hoisted before the three
+    // executer slots [2], [0], [1] (DispatchTo/IsExecutingIn), matching main's x20/x23/x24/x25.
+    nn::os::Mutex* mutex =
+        reinterpret_cast<nn::os::Mutex*>(__builtin_annotation(reinterpret_cast<u64>(&m_ScriptMutex), "fake"));
+    Executer** slot2 = &m_Executers[2];
+    Executer** slot0 = &m_Executers[0];
+    Executer** slot1 = &m_Executers[1];
     for (s32 i = 0; i < PRIORITY_COUNT; i++) {
-        m_ScriptMutex.Lock();
+        mutex->Lock();
         for (Context* context = m_ContextLists[i]; context != nullptr; context = context->m_Next) {
             if ((context->m_Flags & (Context::FLAG_EXECUTED | Context::FLAG_LATE)) ==
                     Context::FLAG_LATE &&
                 context->m_State == Context::STATE_RUNNING) {
-                m_ScriptMutex.Unlock();
+                mutex->Unlock();
                 u16 flags = context->m_Flags;
                 context->m_Flags = flags & ~Context::FLAG_INHERITED;
                 if ((flags & Context::FLAG_MULTI_THREAD) != 0) {
-                    while (!dispatch(context)) {
+                    while (!DispatchTo(slot0, slot1, slot2, context)) {
                         nn::os::YieldThread();
                     }
                 } else {
                     executeContext(context, false, std::function<void(Context*)>(), true);
                 }
-                m_ScriptMutex.Lock();
+                mutex->Lock();
             }
         }
-        m_ScriptMutex.Unlock();
-        while (isExecuting()) {
+        mutex->Unlock();
+        while (IsExecutingIn(slot0, slot1, slot2)) {
             nn::os::YieldThread();
         }
     }
     if (!m_Building) {
         for (s32 i = 0; i < PRIORITY_COUNT; i++) {
-            m_ScriptMutex.Lock();
+            mutex->Lock();
             Context** link = &m_ContextLists[i];
             Context* context = *link;
             while (context != nullptr) {
@@ -1305,23 +1314,23 @@ void Manager::postMain() {
                     context = context->m_Next;
                 }
             }
-            m_ScriptMutex.Unlock();
+            mutex->Unlock();
         }
     }
     if (!m_Building) {
-        m_ScriptMutex.Lock();
+        mutex->Lock();
         Script* script = m_Scripts;
         while (script != nullptr) {
             if (script->m_BuildState == 0) {
-                m_ScriptMutex.Unlock();
+                mutex->Unlock();
                 destroyScript(script);
-                m_ScriptMutex.Lock();
+                mutex->Lock();
                 script = m_Scripts;
             } else {
                 script = script->m_Next;
             }
         }
-        m_ScriptMutex.Unlock();
+        mutex->Unlock();
     }
 }
 
@@ -1704,10 +1713,9 @@ end:
 
 // The context in a free slot of the pool, named `name` and in list `priority`, for `owner`; null
 // when the script has no module. `serial` appends the context's address to the name.
-inline __attribute__((always_inline)) Context* Manager::newContext(const char* name, Script* owner, s32 priority,
-                                                                 bool serial) {
-    Context* context = new (m_ContextAlloc.m_List.alloc()) Context(this);
-    ContextHandle handle(context);
+inline __attribute__((always_inline)) bool Manager::newContext(Context* context, const ContextHandle& handle,
+                                                              const char* name, Script* owner, s32 priority,
+                                                              bool serial) {
     char text[0x80];
     const char* contextName = name;
     if (serial) {
@@ -1718,15 +1726,15 @@ inline __attribute__((always_inline)) Context* Manager::newContext(const char* n
     context->initialize(contextName, g_Engine->CreateContext(), priority);
     popContext();
     context->m_Script = ScriptHandle(owner);
-    context->m_Module = owner != nullptr ? owner->m_Module : nullptr;
-    return context->m_Module != nullptr ? context : nullptr;
+    context->m_Module = owner->m_Module;
+    return context->m_Module != nullptr;
 }
 
 // Prepares `context` to run `func` (on `object` for a method) and adds it to its list.
-inline __attribute__((always_inline)) ContextHandle Manager::startContext(Context* context, asIScriptFunction* func,
-                                                                      void* object, bool method, s32 runCtrl,
-                                                                      u32 flags) {
-    ContextHandle handle(context);
+inline __attribute__((always_inline)) ContextHandle Manager::startContext(Context* context,
+                                                                      const ContextHandle& handle,
+                                                                      asIScriptFunction* func, void* object,
+                                                                      bool method, s32 runCtrl, u32 flags) {
     pushContext(handle.get());
     context->m_Function = func;
     context->m_ScriptContext->Prepare(func);
@@ -1787,12 +1795,13 @@ ContextHandle Manager::createNamedContext(const char* name, const ScriptHandle& 
         return ContextHandle();
     }
 found_func:
-    Context* context = newContext(name, owner, priority, false);
-    if (context == nullptr) {
+    Context* context = new (m_ContextAlloc.m_List.alloc()) Context(this);
+    ContextHandle handle(context);
+    if (!newContext(context, handle, name, owner, priority, false)) {
         return ContextHandle();
     }
     strcpy(context->m_FunctionDecl, decl);
-    return startContext(context, func, nullptr, false, runCtrl, flags);
+    return startContext(context, handle, func, nullptr, false, runCtrl, flags);
 }
 
 // 0x71002fbc34
@@ -1865,12 +1874,13 @@ ContextHandle Manager::createMethodContext(const char* name, const ScriptHandle&
         return ContextHandle();
     }
 found:
-    Context* context = newContext(name, owner, priority, true);
-    if (context == nullptr) {
+    Context* context = new (m_ContextAlloc.m_List.alloc()) Context(this);
+    ContextHandle handle(context);
+    if (!newContext(context, handle, name, owner, priority, true)) {
         return ContextHandle();
     }
     strcpy(context->m_FunctionDecl, decl);
-    return startContext(context, func, object, true, runCtrl, flags);
+    return startContext(context, handle, func, object, true, runCtrl, flags);
 }
 
 // 0x71002fa434
@@ -1881,7 +1891,7 @@ ContextHandle Manager::createNamedMethodContext(const char* name, const ScriptHa
     Script* owner = script.get();
     ContextHandle found = findContext(name);
     if (found.get() != nullptr) {
-        return found;
+        return ContextHandle();
     }
     asIScriptFunction* func = findMethod(owner, ns, type, decl);
     if (func == nullptr) {
@@ -1898,12 +1908,13 @@ ContextHandle Manager::createNamedMethodContext(const char* name, const ScriptHa
         return ContextHandle();
     }
 found:
-    Context* context = newContext(name, owner, priority, false);
-    if (context == nullptr) {
+    Context* context = new (m_ContextAlloc.m_List.alloc()) Context(this);
+    ContextHandle handle(context);
+    if (!newContext(context, handle, name, owner, priority, false)) {
         return ContextHandle();
     }
     strcpy(context->m_FunctionDecl, decl);
-    return startContext(context, func, object, true, runCtrl, flags);
+    return startContext(context, handle, func, object, true, runCtrl, flags);
 }
 
 // The loaded script for `path` (named `name`), if there is one: looked up by name, then by

@@ -338,6 +338,24 @@ const s32 SAC_MUKI_HIT_MAX = 9;
 // ACWork::m_MukiFlags: the cursor is weak.
 const u32 SAC_MUKI_FLAG_WEAK = 1;
 
+// The star stone that rises over Mario's head and flies off (the bakugame's; the zubastar keeps
+// the same members). Kept together: main addresses its vectors from the stone's base (a set_y on
+// m_Pos right before a whole-vector write folds to one offset).
+struct SacStarStone {
+    s32 m_Step;                // 0x00
+    f32 m_Frame;               // 0x04
+    u8 pad_8[0x10 - 0x08];
+    math::Vec3 m_Pos;          // 0x10
+    math::Vec3 m_Start;        // 0x20
+    math::Vec3 m_End;          // 0x30
+    math::Vec4 m_Vel;          // 0x40
+    math::Vec4 m_Scale;        // 0x50
+    math::Vec4 m_Rot;          // 0x60
+    item::ItemHandle m_Star;   // 0x70
+    snd::VoiceHandle m_Se;     // 0x90
+};
+static_assert(sizeof(SacStarStone) == 0xa0);
+
 class ACWork {
 public:
     // The unit that performs the action.
@@ -844,18 +862,8 @@ public:
     gfx::SceneObj* m_BakuHeihoScene;         // 0x2d38
     u32 m_BakuHeihoSceneIndex;               // 0x2d40
     u8 pad_2d44[0x2d50 - 0x2d44];
-    // The star stone (as the zubastar's m_ZubaStarStarStoneStep and the members after it).
-    s32 m_BakuStarStoneStep;  // 0x2d50
-    f32 m_BakuStarFrame;      // 0x2d54
-    u8 pad_2d58[0x2d60 - 0x2d58];
-    math::Vec3 m_BakuStarPos;    // 0x2d60
-    math::Vec3 m_BakuStarStart;  // 0x2d70
-    math::Vec3 m_BakuStarEnd;    // 0x2d80
-    math::Vec4 m_BakuStarVel;    // 0x2d90
-    math::Vec4 m_BakuStarScale;  // 0x2da0
-    math::Vec4 m_BakuStarRot;    // 0x2db0
-    item::ItemHandle m_BakuStar;   // 0x2dc0
-    snd::VoiceHandle m_BakuStarSe;  // 0x2de0
+    // The star stone (laid out as the zubastar's, the deka's and the muki's).
+    SacStarStone m_BakuStarStone;  // 0x2d50
     // Mario's walk to the bomb and back (its start and end) and his hops while his side holds
     // the bomb (y: the speed); the partner's hops; the hop of the audience seats that throw.
     math::Vec4 m_BakuMarioFrom;  // 0x2df0
@@ -1073,17 +1081,7 @@ public:
     SacZubaStarPiece* m_ZubaStarPieces[SAC_ZUBASTAR_PIECE_MAX];  // 0x4190
     u8 pad_47d0[0x4990 - 0x47d0];
     // The star stone (as the scissor game's m_ScissorStep and the members after it).
-    s32 m_ZubaStarStarStoneStep;  // 0x4990
-    f32 m_ZubaStarStarFrame;      // 0x4994
-    u8 pad_4998[0x49a0 - 0x4998];
-    math::Vec3 m_ZubaStarStarPos;    // 0x49a0
-    math::Vec3 m_ZubaStarStarStart;  // 0x49b0
-    math::Vec3 m_ZubaStarStarEnd;    // 0x49c0
-    u8 pad_49d0[0x49e0 - 0x49d0];
-    math::Vec4 m_ZubaStarStarScale;  // 0x49e0
-    math::Vec4 m_ZubaStarStarRot;    // 0x49f0
-    item::ItemHandle m_ZubaStarStar;   // 0x4a00
-    snd::VoiceHandle m_ZubaStarStarSe;  // 0x4a20
+    SacStarStone m_ZubaStarStarStone;  // 0x4990
     // The drawing's line and its filled pieces.
     gfx::models::PrimObj* m_ZubaStarLine;  // 0x4a30
     gfx::models::PrimObj* m_ZubaStarQuad;  // 0x4a38
@@ -1101,10 +1099,22 @@ public:
     // Set by Start; the acrobat's update clears it once the result is known.
     bool m_AcrobatActive;  // 0x4a60
     u8 pad_4a61[0x4a64 - 0x4a61];
-    // Mario's and the partner's guard (ExtentionGuard doubles the frames left of a window
-    // that is open).
-    ACGuardWindow m_MarioGuard;  // 0x4a64
-    ACGuardWindow m_PartyGuard;  // 0x4a7c
+    // Mario's and the partner's guard windows, in ACGuardWindow's layout (ExtentionGuard doubles
+    // the frames left of a window that is open). Plain members, not two ACGuardWindow: the members' alignments in the 16-aligned work differ between the units
+    // (0x4a68 is 8-aligned, 0x4a80 16), which keeps SimplifyCFG from sinking a unit's load/store
+    // pair into one with the other unit's, as main has it.
+    f32 m_MarioGuardTime;        // 0x4a64
+    f32 m_MarioCounterTime;      // 0x4a68
+    f32 m_MarioGuardMashTime;    // 0x4a6c
+    f32 m_MarioCounterMashTime;  // 0x4a70
+    f32 m_MarioGuardFrames;      // 0x4a74
+    f32 m_MarioCounterFrames;    // 0x4a78
+    f32 m_PartyGuardTime;        // 0x4a7c
+    f32 m_PartyCounterTime;      // 0x4a80
+    f32 m_PartyGuardMashTime;    // 0x4a84
+    f32 m_PartyCounterMashTime;  // 0x4a88
+    f32 m_PartyGuardFrames;      // 0x4a8c
+    f32 m_PartyCounterFrames;    // 0x4a90
 };
 // The objects the end_* natives of the special moves delete (0x71007f7510, 0x71007f7c50,
 // 0x71007f9b70).
@@ -1123,7 +1133,7 @@ struct ACEntry {
     void (*m_Stop)();
 };
 
-extern __attribute__((visibility("hidden"))) ACEntry g_ACTable[];
+extern ACEntry g_ACTable[];
 
 // Judges `unit`'s guard against `weapon` (0x7100723bd8; the btl::ac native ResultDefence) and
 // returns the result it leaves in ACWork::m_ResultACDefence.

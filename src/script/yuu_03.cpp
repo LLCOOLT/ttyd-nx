@@ -347,7 +347,8 @@ fs::ElfFile* wld::fld::Manager::getElf(const char* name) {
     if (m_FieldDataElf == nullptr) {
         return nullptr;
     }
-    if (m_ExtraElfs.find(name) == m_ExtraElfs.end()) {
+    const auto& elfs = m_ExtraElfs;
+    if (elfs.find(name) == elfs.end()) {
         return nullptr;
     }
     return m_ExtraElfs.at(name)->m_File;

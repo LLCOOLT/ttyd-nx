@@ -43,20 +43,20 @@ inline void SetVolume(Effect::Bus& bus, f32 value, f32 fade, s32 channel) {
 Effect* Effect::s_Instance;
 
 // 0x7100028e54
-Effect::Effect(Manager* owner) : m_Manager(owner), m_MasterSendAuxA(0.0f) {
+Effect::Effect(Manager* owner) : m_Manager(owner) {
+    m_MasterSendAuxA = 0.0f;
+    m_MS.Invalidate();
+    m_EQ.Invalidate();
+    m_MSCtrl.Invalidate();
+    m_FFT.Invalidate();
     for (s32 i = 0; i < BUS_COUNT; i++) {
         Bus& bus = m_Buses[i];
-        bus.m_Data = nullptr;
-        bus.m_PrevData = nullptr;
-        bus.m_Volume = 1.0f;
         bus.m_TargetVolume = 1.0f;
-        bus.m_VolumeStep = 0.0f;
-        for (s32 j = 0; j < BUS_COUNT; j++) {
-            for (s32 ch = 0; ch < CHANNEL_COUNT; ch++) {
-                bus.m_HasFx[j][ch] = false;
-            }
+        for (s32 j = 0; j < FX_MAX; j++) {
+            bus.m_Fx[j].Invalidate();
         }
-        bus.m_Channel = CHANNEL_ALL;
+        bus.m_Volume = 1.0f;
+        bus.m_VolumeStep = 0.0f;
     }
 }
 

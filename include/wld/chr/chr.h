@@ -972,6 +972,14 @@ struct Tail {
 };
 static_assert(sizeof(Tail) == 0x80, "Tail layout");
 
+// FAKE (docs/FAKES.md): main's Chr::m_Tail is a std::unique_ptr<Tail>, freed with the members
+// (after the one at 0xb18, before m_CamTarget). m_Tail stays a plain pointer here, because a
+// member call on it lets SimplifyCFG drop the tail natives' null paths of the handle; this empty
+// member, declared after it, frees it at that point instead.
+struct TailOwner {
+    inline ~TailOwner();
+};
+
 // The footprints a character leaves on some maps (bom, tik_22; the object at 0xc98).
 // Sixteen prints alternate between the two feet; a step takes the oldest free one, and a shown
 // print fades out and goes back to the free list.
@@ -1020,7 +1028,7 @@ public:
     fs::ResFile* m_Files[2];        // 0x010: right, left
     Print m_Prints[PRINT_COUNT];    // 0x020
     std::list<Print*> m_Free;       // 0x420
-    std::list<Print*> m_Shown;      // 0x438: oldest last
+    std::list<Print*> m_Shown;      // 0x438: oldest first, new prints go at the back
     bool m_NextIsLeft;              // 0x450
     u8 pad_451[0x458 - 0x451];
     s64 m_LastStepTicks;            // 0x458: the field timer's total when the last print went down
@@ -1794,7 +1802,7 @@ struct ChrEvent {
     }
 };
 
-class Chr : public Object, public nn::util::IntrusiveListBaseNode<Chr>, public Param {
+class Chr : public nn::util::IntrusiveListBaseNode<Chr>, public Param, public Object {
 public:
     // 0x710040f238: a character of `owner` with the model data `data`.
     Chr(Owner* owner, void* data);
@@ -2058,8 +2066,9 @@ public:
     // the body never reads it.
     void updatePosition(collision::object::ObjRoot* obj);  // 0x7100418bac
     // Records what the hit shape touched this frame: m_DrawFlags, m_HitChr and m_HitChrs, then
-    // updateHit (0x7100418cfc; name invented).
-    void updateHitChr();
+    // updateHit (0x7100418cfc; name invented). `obj` is the character's collision object
+    // (CollisionWorld::update passes it in x1, as for updatePosition); the body never reads it.
+    void updateHitChr(collision::object::ObjRoot* obj);
     void setGroundPart(u32 part);                        // 0x710041a680
     void applyRideMtx();                                 // 0x710041a9f4
     void updateFollowChain();                            // 0x710041ae3c
@@ -2142,7 +2151,8 @@ public:
     bool m_PlayerActionDirHeld;                         // 0xade
     u8 pad_adf;
     std::unique_ptr<Target> m_CamTarget;  // 0xae0: what the camera follows (cam::SetRoadTargetChr)
-    Tail* m_Tail;  // 0xae8 (owned; main's is a unique_ptr, but its natives keep the null test of the handle that a member call would drop) (party::VivianTailOn)
+    Tail* m_Tail;  // 0xae8 (owned: m_TailOwner frees it) (party::VivianTailOn)
+    [[no_unique_address]] TailOwner m_TailOwner;  // no storage
     HitShape* m_HitShape;  // 0xaf0
     HitObject* m_HitObject;  // 0xaf8
     bool m_FollowsHit;    // 0xb00: moves with its hit shape (updatePosition)
@@ -2255,6 +2265,15 @@ static_assert(offsetof(Chr, m_LoopStopEffectHandle) == 0xd40, "Chr layout");
 static_assert(offsetof(Chr, m_LoopEffectAttr) == 0xda0, "Chr layout");
 static_assert(offsetof(Chr, m_CheckGroundShadow) == 0xddc, "Chr layout");
 static_assert(offsetof(Chr, m_OverrideMaterialSet) == 0xddd, "Chr layout");
+static_assert(sizeof(TailOwner) == 1, "no storage in Chr (no_unique_address)");
+
+// Frees the owning character's tail (see TailOwner).
+inline TailOwner::~TailOwner() {
+    Chr* chr = reinterpret_cast<Chr*>(reinterpret_cast<char*>(this) - offsetof(Chr, m_TailOwner));
+    Tail* tail = chr->m_Tail;
+    chr->m_Tail = nullptr;
+    delete tail;
+}
 
 // Calls `func` with each of the character's render objects, making each the current one in turn
 // (nothing when `chr` is null; 0x7100510ec0).
@@ -2263,7 +2282,7 @@ void ForEachModel(Chr* chr, const std::function<void(gfx::models::DefaultObj*)>&
 // The model setups' helpers (NPC entry, partner init, item setup, battle unit models): the
 // reflection drawn after the scene (0x7100510fb0; the item's, switched off, 0x71005114e0), the
 // paper shadow (0x71005115c0) and the field's versions of the "_MM"/"_DM" textures (0x7100511820).
-void SetupAfterReflection(Chr* chr, const char* kind, s32 category, s32 flags, s32 priority);
+void SetupAfterReflection(Chr* chr, const char* kind, size_t category, s32 priority, s32 flags);
 void SetupItemAfterReflection(Chr* chr);
 void EnablePeraShadow(Chr* chr, bool castShadow);
 void SetupMapTextures(Chr* chr);

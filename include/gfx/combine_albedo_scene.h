@@ -41,14 +41,16 @@ public:
     // What a CombineAlbedoComponent's core is set up from (0x30 bytes; filled on the stack by
     // chr::SetupAfterReflection and SlitModelCtrl::initialize). Names invented.
     struct InitArg {
-        const char* m_Name;  // 0x00: the component's name ("<model>_FrontReflectionImage", ...)
-        s32 m_Width;         // 0x08: the texture's size
-        s32 m_Height;        // 0x0c
-        math::Vec2 m_Size;   // 0x10: the camera's volume
+        // The defaults (1 x 1, a 1 x 1 volume, one mip) are stored in main before the caller's own
+        // values (chr::SetupAfterReflection).
+        const char* m_Name = nullptr;  // 0x00: the component's name ("<model>_FrontReflectionImage", ...)
+        s32 m_Width = 1;     // 0x08: the texture's size
+        s32 m_Height = 1;    // 0x0c
+        math::Vec2 m_Size = math::Vec2(1.0f, 1.0f);  // 0x10: the camera's volume
         math::Vec2 m_Center; // 0x18
         f32 m_Category;      // 0x20: copied as a float in main (CombineAlbedoComponent::setup)
         f32 m_Flags;         // 0x24
-        s32 m_MipCount;      // 0x28: the texture's mip count (_makeMipmap fills mips 1-3)
+        s32 m_MipCount = 1;  // 0x28: the texture's mip count (_makeMipmap fills mips 1-3)
         bool m_FitBounds;    // 0x2c
         bool m_Flip;         // 0x2d: the camera looks from behind
         bool m_FollowModel;  // 0x2e: the camera follows the model's transform
@@ -91,8 +93,8 @@ public:
     math::Vec2 m_Center;              // 0x24
     math::Vec2 m_Offset;              // 0x2c: (-0.02, -0.2) when flipped
     u8 pad_34[0x38 - 0x34];
-    nn::util::Float2 m_ViewSize;      // 0x38: what calc fits the camera to
-    nn::util::Float2 m_ViewCenter;    // 0x40
+    nn::util::Vector2f m_ViewSize;    // 0x38: what calc fits the camera to
+    nn::util::Vector2f m_ViewCenter;  // 0x40
     u8 pad_48[0x50 - 0x48];
     // The camera volume in the world (calc, when following the model; columns x, y, z, origin).
     math::Mtx44 m_VolumeMtx;          // 0x50
@@ -115,6 +117,8 @@ public:
     std::unique_ptr<Camera> m_CameraHolder;  // 0x150
     GpuMemory* m_Memory = nullptr;     // 0x158: the texture's memory
     u32 m_LastCounter = 0;             // 0x160: the sys::g_Counter of the last calc
+    // Drawn by either pass (inline in main: calc tests the two bytes or-ed, not one by one).
+    bool isDrawn() const { return m_IsDrawn || m_IsDrawnShading; }
     bool m_IsDrawn = false;            // 0x164
     bool m_IsDrawnShading = false;     // 0x165
     bool m_IsSuppressed = false;       // 0x166: the core is not drawn while it is set (provisional name)

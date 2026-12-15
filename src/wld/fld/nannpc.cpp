@@ -22,6 +22,10 @@ char g_NameBuffer[0x10];  // 0x710255ab28
 // destructor (0x710045d3e0).
 MassWork g_MassWork[2];
 
+MassWork& GetMassWorkOutOfLine() {
+    return GetMassWork();
+}
+
 // The crowd NPC `id` names: the first slot whose name matches, or null.
 static inline NanNpc* FindNpc(const Id& id) {
     // The kind is read before the size test, the rest after it.

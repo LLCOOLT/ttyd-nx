@@ -361,9 +361,22 @@ void PlayerParam::update() {
     }
 }
 
+// Whether `chrPos` is nearer than `other` to the spot in front of `player`, in XZ.
+static inline bool IsNearer(Player* player, const math::Vec3& chrPos, const math::Vec3& other) {
+    math::Vec3 playerPos = player->m_Position;
+    f32 width = player->m_HitWidth * 0.5f;
+    f32 x = playerPos.get_x();
+    f32 z = playerPos.get_z();
+    math::MoveDir(x, z, width, player->m_SystemCtrl->moveDir);
+    math::Vec3 base(x, 0.0f, z);
+    f32 otherDist = math::Vec3Static::XZ_DistanceSquared(other, base);
+    f32 dist = math::Vec3Static::XZ_DistanceSquared(chrPos, base);
+    return otherDist > dist;
+}
+
 // Follows the Y access offered by `chr`: whether it is still offered.
 // FAKE: noinline (docs/FAKES.md): main calls it out of line from entryAccess while this is a stub.
-// 0x71008f3584
+// 0x71008f3f74
 bool PlayerParam::updateYAccess(chr::Chr* chr) {
     if (m_YAccess) {
         chr::Chr* waitChr = m_AccessWait.get();
@@ -371,19 +384,10 @@ bool PlayerParam::updateYAccess(chr::Chr* chr) {
             math::Vec3 waitPos = waitChr->m_Position;
             math::Vec3 chrPos = chr->m_Position;
             f32 dy = (chrPos - waitPos).get_y();
-            if (dy >= 2.0f) {
-                cancelYAccess(m_AccessWait.get());
-            } else if (std::fabs(dy) < 2.0f) {
-                Player* player = m_Player;
-                f32 x = player->m_Position.get_x();
-                f32 z = player->m_Position.get_z();
-                math::MoveDir(x, z, player->m_HitWidth * 0.5f, player->m_SystemCtrl->moveDir);
-                math::Vec3 base(x, 0.0f, z);
-                f32 waitDist = math::Vec3Static::XZ_DistanceSquared(waitPos, base);
-                f32 chrDist = math::Vec3Static::XZ_DistanceSquared(chrPos, base);
-                if (waitDist > chrDist) {
-                    cancelYAccess(m_AccessWait.get());
-                }
+            if (dy >= 2.0f || (std::fabs(dy) < 2.0f && IsNearer(m_Player, chrPos, waitPos))) {
+                // FAKE: the lookup out of line (docs/FAKES.md): inlined only at the link, after GVN, so
+                // main reloads the handle here on the near-wait path as well.
+                cancelYAccess(static_cast<chr::Chr*>(util::GetHandleObject(m_AccessWait)));
             }
         }
     }
@@ -400,7 +404,7 @@ bool PlayerParam::updateYAccess(chr::Chr* chr) {
     math::Vec3 offset(*from);
     bool taken = requestYAccess(name, balloon, &offset);
     if (taken) {
-        m_AccessWait = chr::ChrHandle(chr);
+        m_AccessWait.assign(util::GetRegistered(chr));
     }
     return taken;
 }
@@ -475,39 +479,47 @@ bool PlayerParam::canAccess(s32 balloon) {
     }
     State* state = m_Player->m_StateManager->m_Current;
     if (state != nullptr) {
-        u32 id = state->m_Id - STATE_PLANE_MODE;
-        if (id < 10 && ((0x395u >> id) & 1) != 0) {
+        switch (state->m_Id) {
+        case STATE_PLANE_MODE:
+        case STATE_HIP_ATTACK:
+        case STATE_KAITEN_HAMMER_START:
+        case STATE_JABARA_JUMP:
+        case STATE_JABARA_HIT_FALL:
+        case STATE_JABARA_GRAB:
             return false;
+        default:
+            break;
         }
     }
-    // FIXME: main reads the state's id here without the null test (kept for the tests below).
-    s32 stateId = state->m_Id;
+    // Main reads the id here without a null test, through the player's own manager: read as
+    // `state->m_Id` the load would prove `state` non-null early (JumpThreading) and drop main's
+    // later `state != nullptr` tests.
+    s32 stateId = m_Player->getStateManager()->m_Current->m_Id;
     if (stateId == STATE_PARTY_ABILITY) {
         return false;
     }
     bool paperOk = balloon == 11 || balloon == 13 || ship;
-    if (party::Party* party = fld::g_Manager->m_PartyManager->m_Following) {
-        if (base::State<party::Party>* partyState = party->m_StateManager->m_Current) {
-            if (partyState->m_Id == 0xb) {
-                bool checkDisable = true;
+    party::Party* party = fld::g_Manager->m_PartyManager->m_Following;
+    if (party != nullptr) {
+        if (party->m_StateManager->m_Current != nullptr) {
+            if (party->m_StateManager->m_Current->m_Id == 0xb) {
                 if (party->m_PartyMemberType == 3) {
                     if (!m_Player->isBarrelLift()) {
-                        checkDisable = false;
+                        goto check_pera;
                     }
                 } else if (party->m_PartyMemberType == 2) {
-                    if ((m_Player->m_Flags->action & 0x3000) == 0 || balloon == 11 || balloon == 13) {
-                        checkDisable = false;
+                    if ((m_Player->m_Flags->action & 0x3000) != 0 && (balloon == 11 || balloon == 13)) {
+                        goto check_pera;
                     }
                 }
-                if (checkDisable) {
-                    if (!paperOk || m_DisableAAccessFromPartyAbility) {
-                        return false;
-                    }
-                    goto after_pera;
+                if (!paperOk || m_DisableAAccessFromPartyAbility) {
+                    return false;
                 }
+                goto after_pera;
             }
         }
     }
+check_pera:
     if (!paperOk && (u32)(m_Player->m_Pera->m_Type - chr::PERA_SLIT) < 2) {
         return false;
     }
@@ -529,9 +541,17 @@ after_pera:
         }
     }
     if (state != nullptr) {
-        u32 id = stateId - STATE_STYLE_CHANGE;
-        if (id < 0xf && ((0x7e01u >> id) & 1) != 0) {
+        switch (stateId) {
+        case STATE_STYLE_CHANGE:
+        case STATE_SHIP_MODE_START:
+        case STATE_SHIP_MODE_END:
+        case STATE_SLIT_MODE_START:
+        case STATE_SLIT_MODE_END:
+        case STATE_ROLL_MODE_START:
+        case STATE_ROLL_MODE_END:
             return false;
+        default:
+            break;
         }
     }
     if (m_BalloonForceOff) {

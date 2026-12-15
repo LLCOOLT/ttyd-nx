@@ -6,6 +6,7 @@
 // (CtrlTypePoint). Times are in milliseconds and are turned into frames with
 // snd::IProxy::GetFrameMilliSeconds. The class names are from RTTI.
 
+#include "snd/data/data.h"
 #include "snd/proxy.h"
 #include "types.h"
 
@@ -26,6 +27,7 @@ public:
     class CtrlBase {
     public:
         CtrlBase() {}
+        explicit CtrlBase(f32 value) : m_Value(value) {}
         virtual ~CtrlBase() {}
 
         // Advances by `frames`; returns whether the value is still moving.
@@ -46,6 +48,8 @@ public:
               m_Duration(0.0f), m_CurrentCurve(0) {
             m_Value = 0.0f;
         }
+        // Takes the time and curve of the fade data, if any.
+        explicit CtrlTypeTime(const data::FadeData::Time* data);
         // Starts at `start` and moves to `target` over `time` (0x7100098af8).
         CtrlTypeTime(f32 start, f32 target, f32 time);
 
@@ -90,6 +94,8 @@ public:
 
         // (0x7100098cd0)
         CtrlTypeAHDSR();
+        // Takes the envelope of the fade data.
+        explicit CtrlTypeAHDSR(const data::FadeData::AHDSR* data);
 
         bool Update(f32 frames) override;
         void SetValue(f32 value) override {}
@@ -102,6 +108,28 @@ public:
         // Takes the release time and curve of `fade`'s time controller: always if `force`, else
         // when it is longer than the envelope's (0x7100099030).
         void SetRelease(Fade fade, bool force);
+
+        // Back to the start of the envelope: the data's envelope if there is one, else none.
+        void Init() {
+            if (m_UseData) {
+                Start(0.0f);
+            } else {
+                m_Value = 1.0f;
+                m_AttackElapsed = 0.0f;
+                m_HoldElapsed = 0.0f;
+                m_DecayElapsed = 0.0f;
+                m_ReleaseElapsed = 0.0f;
+                m_Attack = 0.0f;
+                m_Hold = 0.0f;
+                m_Decay = 0.0f;
+                m_Release = 0.0f;
+                m_AttackCurve = 0;
+                m_DecayCurve = 0;
+                m_ReleaseCurve = 0;
+                m_Sustain = 1.0f;
+                m_State = STATE_START;
+            }
+        }
 
         f32 m_DataAttack;
         u32 m_DataAttackCurve;
@@ -134,6 +162,8 @@ public:
         static const s32 POINT_COUNT = 8;
 
         struct Point {
+            Point() : value(0.0f), time(0.0f), curve(0) {}
+
             f32 value;
             f32 time;
             u32 curve;
@@ -148,6 +178,8 @@ public:
             }
             m_UseData = false;
         }
+        // Takes the points of the fade data, if any, and heads for the first one.
+        explicit CtrlTypePoint(const data::FadeData::Point* data);
 
         bool Update(f32 frames) override;
         void SetValue(f32 value) override {

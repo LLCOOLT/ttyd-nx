@@ -64,7 +64,18 @@ void TransferObj::drawPost(CommandBuffer& buffer) {
 
 // 0x7100a8be74
 void ShaderVariations::addOption(const char* name, size_t length, s32 count) {
-    m_Options.emplace_back(Option{name, length, count});
+    // FAKE: mirror std::vector fast path and extend name/length liveness so RegAllocGreedy assigns
+    // x22=length, x23=name, x24=old_size_bytes as in main.
+    Option** vec = reinterpret_cast<Option**>(&m_Options);
+    if (vec[1] < vec[2]) {
+        Option* end = vec[1];
+        *end = Option{name, length, count};
+        vec[1] = end + 1;
+        asm volatile("" :: "r"(name));
+        asm volatile("" :: "r"(length));
+    } else {
+        m_Options.emplace_back(Option{name, length, count});
+    }
     m_Count *= count;
 }
 

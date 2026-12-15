@@ -5,6 +5,8 @@
 #include <cmath>
 #include <string.h>
 
+#include <utility>
+
 #include "mem/manager.h"
 #include "mov/manager.h"
 #include "mov/movie_audio_output_handler.h"
@@ -64,8 +66,9 @@ MovieStatus MovieAudioOut::open(s32 sampleRate, s32 channelCount, bool* resample
     m_SampleFormat = nn::audio::GetAudioOutSampleFormat(&m_AudioOut);
     m_SampleByteSize = nn::audio::GetSampleByteSize(m_SampleFormat);
 
-    size_t resampledSize;
-    if (nn::audio::GetAudioOutSampleRate(&m_AudioOut) != m_SampleRate) {
+    size_t resampledSize = 0;
+    s32 outputRate = nn::audio::GetAudioOutSampleRate(&m_AudioOut);
+    if (m_SampleRate != outputRate) {
         size_t workSize = nn::audio::GetRequiredBufferSizeForResampler(m_InputChannels);
         void* work = mem::g_Manager->Alloc(workSize, 0x1000, 0);
         m_ResamplerWork = work;
@@ -76,21 +79,18 @@ MovieStatus MovieAudioOut::open(s32 sampleRate, s32 channelCount, bool* resample
         nn::audio::InitializeResampler(&m_Resampler, work, workSize, m_SampleRate, OUTPUT_SAMPLE_RATE,
                                        m_InputChannels);
         m_Resample = true;
-    } else if (!m_Resample) {
-        resampledSize = 0;
-        goto alloc;
     }
-    {
+    if (m_Resample) {
         s32 samples = (size_t)(s64)chunkSize / m_SampleByteSize;
         samples = nn::audio::GetResamplerOutputSampleCount(&m_Resampler, samples);
         resampledSize = ((s64)samples * m_ChannelCount * 2 + 0xfff) & ~(size_t)0xfff;
         m_ResampledSize = resampledSize;
     }
 
-alloc:
     // Each buffer starts silent; with the resampler its data goes through it first.
     s32 frameBytes = m_InputChannels * (s32)m_SampleByteSize * 16;
     size_t dataSize = (size_t)(s64)frameBytes <= m_BufferSize ? frameBytes : (s32)m_BufferSize;
+    s32 outCount = 0;
     for (s32 i = 0; i < MOVIE_AUDIO_OUT_BUFFER_COUNT; i++) {
         size_t bufferSize = m_BufferSize;
         void* data = mem::g_Manager->Alloc(bufferSize, 0x1000, 0);
@@ -99,7 +99,6 @@ alloc:
             return MOVIE_STATUS_OUT_OF_MEMORY;
         }
         memset(data, 0, bufferSize);
-        size_t size = dataSize;
         if (m_Resample) {
             void* resampled = mem::g_Manager->Alloc(resampledSize, 0x1000, 0);
             m_ResampledData[i] = resampled;
@@ -107,20 +106,19 @@ alloc:
                 return MOVIE_STATUS_OUT_OF_MEMORY;
             }
             memset(resampled, 0, resampledSize);
-            s32 outCount = 0;
             s32 inCount = (s32)dataSize / (s32)m_SampleByteSize;
             nn::audio::ProcessResamplerBuffer(&m_Resampler, &outCount, (int16_t*)resampled, resampledSize,
                                               (const int16_t*)data, inCount);
-            size = (s32)(outCount * channelCount * (s32)nn::audio::GetSampleByteSize(m_SampleFormat));
-            data = resampled;
-            bufferSize = resampledSize;
+            s32 size = outCount * channelCount * (s32)nn::audio::GetSampleByteSize(m_SampleFormat);
+            nn::audio::SetAudioOutBufferInfo(&m_Buffers[i], m_ResampledData[i], resampledSize, size);
+        } else {
+            nn::audio::SetAudioOutBufferInfo(&m_Buffers[i], data, bufferSize, dataSize);
         }
-        nn::audio::SetAudioOutBufferInfo(&m_Buffers[i], data, bufferSize, size);
         nn::audio::AppendAudioOutBuffer(&m_AudioOut, &m_Buffers[i]);
     }
     // TODO: the tail after the last buffer (m_Opened is set and *resample reports m_Resample).
-    m_Opened = true;
     *resample = m_Resample;
+    m_Opened = true;
     return MOVIE_STATUS_OK;
 }
 
@@ -162,15 +160,15 @@ MovieStatus MovieAudioOutputHandler::initialize(MovieClock* clock, nn::os::Event
     m_OutputSampleRate = 0;
     m_ChannelCount = 0;
     m_ThreadPriority = 0x10;
-    m_AudioBufferSize = 0x8000;
     m_ThreadStarted = false;
     m_Quit = false;
     m_ThreadCreated = false;
     m_Started = false;
-    m_Clock = clock;
+    m_AudioBufferSize = 0x8000;
+    m_PresentationTime = 0;
     m_Opened = false;
     m_ThreadStack = nullptr;
-    m_PresentationTime = 0;
+    m_Clock = clock;
     m_StartPts = -1;
     m_StartTime = -1;
     m_PlayedSamples = 0;
@@ -555,6 +553,18 @@ MovieStatus MovieAudioOutputHandler::start() {
     return status;
 }
 
+// Empties the work buffer and gives its decoder output buffer back (inlined into processOutput).
+static inline void ReleaseWorkBuffer(MovieAudioOutputHandler* self) {
+    self->m_WorkBuffer->SetInt64Data(-1);
+    self->m_WorkBuffer->SetInt32Data(-1);
+    self->m_WorkBuffer->SetUint32Data(0);
+    self->m_WorkBuffer->SetRange(0, 0);
+    if (self->m_OutputBuffers.size() != 0) {
+        self->m_Decoder->ReleaseOutputBufferIndex(self->m_OutputBuffers.front().m_Index);
+        self->m_OutputBuffers.erase(self->m_OutputBuffers.begin());
+    }
+}
+
 // 0x7100847098
 void MovieAudioOutputHandler::processOutput() {
     nn::os::LockMutex(&m_Mutex);
@@ -564,7 +574,7 @@ void MovieAudioOutputHandler::processOutput() {
     }
     u32 lastFlags = m_LastFlags;
     // Take the next decoded buffer into the work buffer once it is empty.
-    if (m_WorkBuffer->Size() == 0 && !m_OutputBuffers.empty()) {
+    if (m_WorkBuffer->Size() == 0 && m_OutputBuffers.size() != 0) {
         MovieAudioOutputBuffer& output = m_OutputBuffers.front();
         lastFlags = output.m_Flags;
         if (m_Decoder->GetOutputBuffer(output.m_Index, m_WorkBuffer) != 0) {
@@ -580,60 +590,68 @@ void MovieAudioOutputHandler::processOutput() {
             m_WorkBuffer->SetUint32Data(m_OutputBuffers.front().m_Flags);
         }
     }
-    if (m_FreeChunks.empty() ||
-        (m_WorkBuffer->Size() < 1 && lastFlags != movie::BufferFlag_EndOfStream)) {
+    if (m_FreeChunks.size() == 0) {
+        nn::os::UnlockMutex(&m_Mutex);
+        return;
+    }
+    movie::Buffer* chunk = &m_FreeChunks.front();
+    if (m_WorkBuffer->Size() < 1 && lastFlags != movie::BufferFlag_EndOfStream) {
         nn::os::UnlockMutex(&m_Mutex);
         return;
     }
 
-    movie::Buffer* chunk = &m_FreeChunks.front();
     bool accumulate = m_Accumulate;
-    bool consumed = false;
+    bool ready = false;
     if (!accumulate) {
         // The whole work buffer becomes the chunk.
         u8* dst = static_cast<u8*>(chunk->Base());
         s32 dstOffset = chunk->Offset();
         u8* src = static_cast<u8*>(m_WorkBuffer->Base());
         s32 srcOffset = m_WorkBuffer->Offset();
+        u8* to = dst + dstOffset;
+        u8* from = src + srcOffset;
         if (dst != nullptr && src != nullptr) {
-            memcpy(dst + dstOffset, src + srcOffset, m_WorkBuffer->Size());
+            memcpy(to, from, m_WorkBuffer->Size());
         }
         chunk->SetInt64Data(m_WorkBuffer->GetInt64Data());
         chunk->SetUint32Data(m_WorkBuffer->GetUint32Data());
         chunk->SetRange(0, chunk->Offset() + m_WorkBuffer->Size());
         m_ChunkCountPlayed++;
-        consumed = true;
+        ReleaseWorkBuffer(this);
+        ready = true;
     } else {
         // Fill the chunk up to m_ChunkSize from the work buffer.
         if (chunk->Size() == 0) {
             chunk->SetInt64Data(m_WorkBuffer->GetInt64Data());
             chunk->SetUint32Data(m_WorkBuffer->GetUint32Data());
         }
-        s32 have = chunk->Size();
-        size_t limit = chunk->Capacity();
+        size_t chunkSize = m_ChunkSize;
+        s64 have = chunk->Size();
+        size_t capacity = chunk->Capacity();
         u32 left = m_WorkBuffer->Size();
-        if ((size_t)(s64)m_ChunkSize <= limit) {
-            limit = m_ChunkSize;
-        }
-        s32 room = limit > (size_t)(s64)have ? (s32)limit - have : 0;
-        s32 copy = (left == 0 || room < 1) ? 0 : (room <= (s32)left ? room : (s32)left);
+        size_t limit = capacity < chunkSize ? capacity : chunkSize;
+        s32 room = limit > (size_t)have ? (s32)limit - (s32)have : 0;
+        s32 copy = (room > 0 && left != 0) ? (left < (u32)room ? left : room) : 0;
         if (copy > 0) {
             u8* dst = static_cast<u8*>(chunk->Base());
             u8* src = static_cast<u8*>(m_WorkBuffer->Base());
             s32 srcOffset = m_WorkBuffer->Offset();
+            u8* to = dst + have;
+            u8* from = src + srcOffset;
             if (dst != nullptr && src != nullptr) {
-                memcpy(dst + have, src + srcOffset, copy);
+                memcpy(to, from, copy);
             }
-            chunk->SetRange(0, copy + have);
+            u64 copySize = copy;
+            chunk->SetRange(0, copy + (s32)have);
             if (left <= (u32)copy) {
-                consumed = true;
+                ReleaseWorkBuffer(this);
             } else {
                 m_WorkBuffer->SetRange(m_WorkBuffer->Offset() + copy, left - copy);
                 // The rest starts later by the time the copied samples last.
                 s64 pts = m_WorkBuffer->GetInt64Data();
                 s64 delta = 0;
                 if (m_FrameSize > 0 && m_SampleRate > 0) {
-                    delta = (u64)copy * 1000 / (u32)m_FrameSize / (u32)m_SampleRate * 1000;
+                    delta = copySize * 1000 / (u32)m_FrameSize / (u32)m_SampleRate * 1000;
                 }
                 m_WorkBuffer->SetInt64Data(delta + pts);
             }
@@ -641,20 +659,13 @@ void MovieAudioOutputHandler::processOutput() {
             chunk->SetUint32Data(movie::BufferFlag_EndOfStream);
         }
     }
-    if (consumed) {
-        m_WorkBuffer->SetInt64Data(-1);
-        m_WorkBuffer->SetInt32Data(-1);
-        m_WorkBuffer->SetUint32Data(0);
-        m_WorkBuffer->SetRange(0, 0);
-        if (!m_OutputBuffers.empty()) {
-            m_Decoder->ReleaseOutputBufferIndex(m_OutputBuffers.front().m_Index);
-            m_OutputBuffers.erase(m_OutputBuffers.begin());
-        }
-    }
     // A full chunk (or the last one) moves to the filled list.
-    if (!accumulate || chunk->Size() == m_ChunkSize ||
-        chunk->GetUint32Data() == movie::BufferFlag_EndOfStream) {
-        m_FilledChunks.push_back(*chunk);
+    if (m_Accumulate && (chunk->Size() == m_ChunkSize ||
+                         chunk->GetUint32Data() == movie::BufferFlag_EndOfStream)) {
+        ready = true;
+    }
+    if (ready) {
+        m_FilledChunks.push_back(std::move(*chunk));
         m_FreeChunks.erase(m_FreeChunks.begin());
         m_ChunkCountPlayed++;
     }

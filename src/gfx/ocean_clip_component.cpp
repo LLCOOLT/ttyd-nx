@@ -239,6 +239,8 @@ StartupData::PropertyRef StartupData::getProperty(s32 kind, const char* name, si
     if (kind == 5 || kind == 2) {
         fallback = k.m_Default;
         fallbackLen = strlen(fallback);
+        // FAKE: prioritizes fallbackLen in callee-saved register allocation (docs/FAKES.md)
+        FAKE_VALUE(fallbackLen);
     }
     struct Candidate {
         const char* name;

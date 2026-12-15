@@ -13,6 +13,7 @@
 
 #include "as/handle.h"
 #include "as/manager.h"
+#include "fake.h"
 #include "pouch/pouch.h"
 #include "snd/data/data.h"
 #include "snd/fnd/crc32.h"
@@ -1448,25 +1449,45 @@ __attribute__((noinline)) static void ResetSeqEndWork(void* work) {
     w->lvupConfirmSelect = 0;
     w->lvupConfirmNum = 0;
     w->lvupDispFlags = 0;
-    w->lvupEventContext.m_Serial = 0;
     w->lvupEventContext.m_Index = 0x2000;
+    w->lvupEventContext.m_Serial = 0;
     w->lvupEventContext.m_Ptr = nullptr;
-    for (s32 i = 0; i < 3; i++) {
-        w->lvupObjects[i].m_Pos = math::Vec3(0.0f, 0.0f, 0.0f);
-        w->lvupObjects[i].m_Scale = math::Vec3(1.0f, 1.0f, 1.0f);
-        w->lvupObjects[i].m_Work20 = 0;
-        w->lvupObjects[i].m_Work28 = 0;
-        w->lvupObjects[i].m_Work30 = 0;
-        w->lvupObjects[i].m_ParamDisp = 0;
-        w->lvupObjects[i].m_Work3C = 0;
-        w->lvupObjects[i].m_Work40 = 0;
-        w->lvupObjects[i].m_Work44 = false;
-    }
+    w->lvupObjects[0].m_Scale = math::Vec3(1.0f, 1.0f, 1.0f);
+    w->lvupObjects[0].m_Work20 = 0;
+    w->lvupObjects[0].m_Work28 = 0;
+    w->lvupObjects[0].m_Work30 = 0;
+    w->lvupObjects[0].m_ParamDisp = 0;
+    w->lvupObjects[0].m_Work3C = 0;
+    w->lvupObjects[0].m_Work40 = 0;
+    w->lvupObjects[0].m_Work44 = false;
+
+    w->lvupObjects[1].m_Scale = math::Vec3(1.0f, 1.0f, 1.0f);
+    w->lvupObjects[1].m_Pos = math::Vec3(0.0f, 0.0f, 0.0f);
+    w->lvupObjects[2].m_Scale = math::Vec3(1.0f, 1.0f, 1.0f);
+    w->lvupObjects[2].m_Pos = math::Vec3(0.0f, 0.0f, 0.0f);
+    w->lvupObjects[2].m_Work20 = 0;
+    w->lvupObjects[2].m_Work30 = 0;
+
+    w->lvupObjects[1].m_Work20 = 0;
+    w->lvupObjects[1].m_Work28 = 0;
+    w->lvupObjects[1].m_Work30 = 0;
+    w->lvupObjects[1].m_ParamDisp = 0;
+    w->lvupObjects[1].m_Work3C = 0;
+    w->lvupObjects[1].m_Work40 = 0;
+    w->lvupObjects[1].m_Work44 = false;
     w->winRankWork = 0;
     w->winRankEventContext.m_Serial = 0;
     w->winRankEventContext.m_Index = 0x2000;
     w->winRankEventContext.m_Ptr = nullptr;
     w->roomtoneSe.clear();
+    CommandWork::LvupObject* obj2 = reinterpret_cast<CommandWork::LvupObject*>(
+                                        __builtin_annotation(reinterpret_cast<uintptr_t>(w->lvupObjects), "fake")) +
+                                    2;
+    (obj2 - 2)->m_Pos = math::Vec3(0.0f, 0.0f, 0.0f);
+    obj2->m_Work28 = 0;
+    obj2->m_ParamDisp = 0;
+    obj2->m_Work3C = 0;
+    *reinterpret_cast<u64*>(reinterpret_cast<u8*>(obj2) + 0x3d) = __builtin_annotation(0ULL, "fake");
 }
 
 // 0x71006ba3c0
@@ -1660,7 +1681,14 @@ void CommandWork::phaseFirstProcess() {
 // 0x71006bad90
 // FAKE: noinline (docs/FAKES.md): main keeps it out of line from phaseFirstProcess.
 __attribute__((noinline)) static void MakePhaseEventTable() {
-    BattleWork* wp = g_BattleWork;
+    // FAKE: accesses BattleWork::m_PhaseMoveTable without the anonymous union in
+    // include/wld/btl/battle.h so field accesses emit a single GEP without a union bitcast
+    // (matches main's LICM/LSR base placement).
+    struct PhaseMoveTableView {
+        u8 pad_0[offsetof(BattleWork, m_PhaseMoveTable)];
+        PhaseMoveEntry m_PhaseMoveTable[UNIT_MAX];
+    };
+    PhaseMoveTableView* wp = reinterpret_cast<PhaseMoveTableView*>(g_BattleWork);
     for (s32 i = 0; i < UNIT_MAX; i++) {
         wp->m_PhaseMoveTable[i].m_UnitId = -1;
         wp->m_PhaseMoveTable[i].m_Priority = 0;
@@ -1677,7 +1705,11 @@ __attribute__((noinline)) static void MakePhaseEventTable() {
         PhaseMoveEntry& entry = wp->m_PhaseMoveTable[num++];
         entry.m_UnitId = i;
         f32 x = unit->m_HomePosition.get_x();
-        entry.m_Priority = static_cast<s32>(x >= 0.0f ? x + 1000.0f : std::fabs(x));
+        f32 prio = std::fabs(x);
+        if (x >= 0.0f) {
+            prio = x + 1000.0f;
+        }
+        entry.m_Priority = static_cast<s32>(prio);
     }
     for (s32 i = 0; i < num - 1; i++) {
         for (s32 j = 0; j < num - i - 1; j++) {
@@ -1785,39 +1817,70 @@ inline bool IsFighting(BTLUNIT* unit, s32 belong, bool skipPreDead) {
 bool CommandWork::checkConcluded(bool all) {
     s32 defeated = 0;
     for (s32 i = 0; i < 3; i++) {
-        BattleAlliance& alliance = g_BattleWork->m_Alliances[i];
-        alliance.m_Defeated = false;
-        u32 condition = alliance.m_LossCondition;
+        g_BattleWork->m_Alliances[i].m_Defeated = false;
+        u32 condition = g_BattleWork->m_Alliances[i].m_LossCondition;
         bool lost = true;
         if (condition != 0) {
             if (condition & BATTLE_LOSS_ALL_UNITS) {
                 s32 j;
                 for (j = 0; j < UNIT_MAX; j++) {
-                    BTLUNIT* unit = g_BattleWork->m_Units[j];
-                    if (IsFighting(unit, i, all) &&
-                        !(unit->m_Attribute & (unit::UNITATTR_Corpse | unit::UNITATTR_Noncombatant))) {
-                        break;
+                    BTLUNIT* unit = BattleGetUnitPtr(g_BattleWork, j);
+                    if (unit != nullptr && unit->m_Belong == i) {
+                        s32 turn, power;
+                        unit->getStatus(STATUS_DEAD, &turn, &power);
+                        if (turn == 0) {
+                            if (all) {
+                                if (!(unit->m_UnitFlags & unit::UNITFLAG_PreDead) &&
+                                    !(unit->m_Attribute & (unit::UNITATTR_Corpse | unit::UNITATTR_Noncombatant))) {
+                                    break;
+                                }
+                            } else {
+                                if (!(unit->m_Attribute & (unit::UNITATTR_Corpse | unit::UNITATTR_Noncombatant))) {
+                                    break;
+                                }
+                            }
+                        }
                     }
                 }
-                lost = (j >= UNIT_MAX);
+                if (j >= UNIT_MAX) {
+                    g_BattleWork->m_Alliances[i].m_Defeated = true;
+                    defeated++;
+                    continue;
+                }
+                lost = false;
             } else {
                 lost = false;
             }
-            if (!lost && (condition & BATTLE_LOSS_LEADERS)) {
-                lost = true;
-                for (s32 j = 0; j < UNIT_MAX; j++) {
-                    BTLUNIT* unit = g_BattleWork->m_Units[j];
-                    if (unit != nullptr && (unit->m_Attribute & unit::UNITATTR_Leader) && IsFighting(unit, i, all) &&
-                        !(unit->m_Attribute & unit::UNITATTR_Noncombatant)) {
-                        lost = false;
-                        break;
+            if (!lost) {
+                FAKE_CLOBBER();
+                if (g_BattleWork->m_Alliances[i].m_LossCondition & BATTLE_LOSS_LEADERS) {
+                    lost = true;
+                    BattleWork* wp = g_BattleWork;
+                    for (s32 j = 0; j < UNIT_MAX; j++) {
+                        BTLUNIT* unit = wp->m_Units[j];
+                        if (unit != nullptr && unit->m_Belong == i && (unit->m_Attribute & unit::UNITATTR_Leader)) {
+                            s32 turn, power;
+                            unit->getStatus(STATUS_DEAD, &turn, &power);
+                            if (turn == 0 && (!all || !(unit->m_UnitFlags & unit::UNITFLAG_PreDead)) &&
+                                !(unit->m_Attribute & unit::UNITATTR_Noncombatant)) {
+                                lost = false;
+                                break;
+                            }
+                        }
+                        wp = g_BattleWork;
+                        FAKE_CLOBBER();
+                    }
+                    if (lost) {
+                        wp->m_Alliances[i].m_Defeated = true;
+                        defeated++;
+                        continue;
                     }
                 }
             }
         }
         if (lost) {
+            g_BattleWork->m_Alliances[i].m_Defeated = true;
             defeated++;
-            alliance.m_Defeated = true;
         }
     }
     if (defeated >= 2) {

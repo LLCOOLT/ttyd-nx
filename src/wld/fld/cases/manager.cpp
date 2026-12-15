@@ -24,8 +24,8 @@ void Manager::checkPlayer(player::Player* player) {
         if (context == nullptr || context->m_State != as::Context::STATE_RUNNING) {
             u32 option = current->m_Flags & Obj::FLAG_OPTION_MASK;
             if (option != 0 && m_KeepsSystemBusy) {
-                m_KeepsSystemBusy = false;
                 sys::g_SystemFlagsIgnored |= option >> 16;
+                m_KeepsSystemBusy = false;
             }
             m_Current = nullptr;
         }
@@ -40,11 +40,7 @@ void Manager::checkPlayer(player::Player* player) {
             m_Hits[count++] = m_Active[i];
         }
     }
-    if (count == 0) {
-        if (m_Current == nullptr) {
-            return;
-        }
-    } else {
+    if (count != 0) {
         // The case with the lowest count runs; at a draw, the nearer to Mario when both want it.
         s32 lowest = 3;
         for (u32 i = 0; i < count; i++) {
@@ -52,33 +48,47 @@ void Manager::checkPlayer(player::Player* player) {
             if ((obj->m_Flags & Obj::FLAG_HAS_OPTION) == 0) {
                 continue;
             }
-            if (obj->m_Count < lowest) {
+            if (lowest > obj->m_Count) {
                 lowest = obj->m_Count;
                 m_Current = obj;
-            } else if (mario != nullptr && obj->m_Count == lowest &&
+            } else if (mario != nullptr && lowest == obj->m_Count &&
                        (m_Current->m_Flags & Obj::FLAG_NEAREST) != 0 &&
                        (obj->m_Flags & Obj::FLAG_NEAREST) != 0) {
-                f32 cx = m_Current->m_HitPos.get_x() - mario->m_Position.get_x();
-                f32 cy = m_Current->m_HitPos.get_z() - mario->m_Position.get_z();
-                f32 ox = obj->m_HitPos.get_x() - mario->m_Position.get_x();
-                f32 oy = obj->m_HitPos.get_z() - mario->m_Position.get_z();
-                f32 currentDist = math::Vec3(cx, 0.0f, cy).Length();
+                f32 cx = m_Current->m_HitPos.get_x();
+                f32 cy = m_Current->m_HitPos.get_z();
+                f32 mx = mario->m_Position.get_x();
+                f32 mz = mario->m_Position.get_z();
+                // FAKE: VectorCombine folds scalar fsub on Vec3 lanes into fsub <4 x float>;
+                // keeping mx/mz opaque preserves main's scalar fsub and schedule.
+                FAKE_VALUE_FP(mx);
+                FAKE_VALUE_FP(mz);
+                float32x2_t cxv = vset_lane_f32(cx - mx, vdup_n_f32(0.0f), 0);
+                float32x2_t cyv = vset_lane_f32(cy - mz, vdup_n_f32(0.0f), 0);
+                f32 currentDist = math::Vec3(vcombine_f32(cxv, cyv)).Length();
+                f32 ox = obj->m_HitPos.get_x();
+                f32 oz = obj->m_HitPos.get_z();
+                float32x2_t oxv = vset_lane_f32(ox - mx, vdup_n_f32(0.0f), 0);
+                float32x2_t oyv = vset_lane_f32(oz - mz, vdup_n_f32(0.0f), 0);
+                f32 objDist = math::Vec3(vcombine_f32(oxv, oyv)).Length();
                 if (isnan(currentDist)) {
                     currentDist = 0.0f;
                 }
-                f32 objDist = math::Vec3(ox, 0.0f, oy).Length();
                 if (isnan(objDist)) {
                     objDist = 0.0f;
                 }
-                if (objDist < currentDist) {
+                if (currentDist > objDist) {
                     m_Current = obj;
                 }
             }
         }
         if (m_Current == nullptr) {
-            for (u32 i = 0; i < count; i++) {
+            for (u64 i = 0; i != count; i++) {
                 m_Hits[i]->run();
             }
+            return;
+        }
+    } else {
+        if (m_Current == nullptr) {
             return;
         }
     }

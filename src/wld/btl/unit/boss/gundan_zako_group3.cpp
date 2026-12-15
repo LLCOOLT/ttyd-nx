@@ -22,19 +22,6 @@ namespace btl {
 namespace unit {
 namespace boss {
 
-// The index of the commander's unit (UNITKIND_ENEMY_KANBU3; the last one), or -1 (the GameCube
-// release's zakogun_get_kanbu_id).
-static inline s32 FindKanbuId() {
-    s32 id = -1;
-    for (s32 i = 0; i < UNIT_MAX; i++) {
-        BTLUNIT* unit = g_BattleWork->m_Units[i];
-        if (unit != nullptr && unit->m_Kind == "UNITKIND_ENEMY_KANBU3") {
-            id = i;
-        }
-    }
-    return id;
-}
-
 // A random number from 0 to `max`.
 static inline s32 RandInt(s32 max) {
     std::uniform_int_distribution<s32> dist(0, max);
@@ -52,22 +39,40 @@ void ZakogunExtInit3() {
         ZakogunExtInitCommon(pose, i);
         u16 column = (u16)i % 12;
         u16 row = (u16)i / 12;
-        ZakoGun& zako = zakogun[i];
-        zako.home.set_x(column * 20.0f - 50.0f + (RandInt(0x7fff) * 5.0f) / 32767.0f - 2.5f);
+        f32 x = column * 20.0f - 50.0f + ((RandInt(0x7fff) * 5.0f) / 32767.0f - 2.5f);
+        zakogun[i].home.set_x(x);
+        zakogun[i].home.set_y(0.0f);
         f32 z;
         if (i < 300) {
-            z = row * 3.4f + RandInt(0x7fff) / 32767.0f - 2.5f;
+            z = row * 3.4f - 80.0f + (RandInt(0x7fff) / 32767.0f - 2.5f);
         } else {
-            z = row * 3.0f + RandInt(0x7fff) * 25.0f / 32767.0f - 1.5f;
+            z = row * 3.0f - 80.0f + (RandInt(0x7fff) * 25.0f / 32767.0f - 1.5f);
         }
-        zako.home.set_z(z - 80.0f);
-        BTLUNIT* kanbu = g_BattleWork->m_Units[FindKanbuId()];
-        math::Vec3 d = zako.home - kanbu->m_HomePosition;
+        zakogun[i].home.set_z(z);
+        // The commander's unit (UNITKIND_ENEMY_KANBU3; the last one), searched as the GameCube
+        // release's zakogun_get_kanbu_id, written out: main indexes with the battle work read
+        // before the loop and tests the count before the increment.
+        BattleWork* work = g_BattleWork;
+        u32 found = -1;
+        for (s32 j = 0; j < UNIT_MAX; j++) {
+            BTLUNIT* unit = g_BattleWork->m_Units[j];
+            if (unit != nullptr && unit->m_KindBase == "UNITKIND_ENEMY_KANBU3") {
+                found = j;
+            }
+        }
+        BTLUNIT* kanbu = work->m_Units[found];
+        math::Vec3 d = zakogun[i].home - kanbu->m_HomePosition;
         f32 dist = std::sqrt(d.get_x() * d.get_x() + d.get_y() * d.get_y() + d.get_z() * d.get_z());
         if (dist <= 30.0f) {
-            zako.home = math::Vec3(zako.home.get_x() + (d.get_x() / dist) * 30.0f,
-                                   zako.home.get_y() + (d.get_y() / dist) * 30.0f,
-                                   zako.home.get_z() + (d.get_z() / dist) * 30.0f);
+            // Pushed out to 30 from the commander. The x quotient before the copy and the y
+            // offset before its set give main's instruction order, and so its registers.
+            f32 nx = d.get_x() / dist;
+            math::Vec3 home = zakogun[i].home;
+            home.set_x(home.get_x() + nx * 30.0f);
+            f32 oy = (d.get_y() / dist) * 30.0f;
+            home.set_y(home.get_y() + oy);
+            home.set_z(home.get_z() + (d.get_z() / dist) * 30.0f);
+            zakogun[i].home = home;
         }
     }
     for (s32 i = 0; i < ZAKOGUN_GROUP3_NUM / 2; i++) {
@@ -382,23 +387,6 @@ void ZakogunExtMain3() {
     }
 }
 
-// Moves the ball by its speed over this frame's step, a frame at most at a time, changing the
-// speed by `accel` a frame, until `stop` says so.
-template <typename Stop>
-static inline void RollBall(ZakoGunWork* work, f32 accel, Stop stop) {
-    for (f32 step = pouch::g_PouchData->fieldTimeStep; step > 0.0f;) {
-        f32 dt = std::fmin(step, 1.0f);
-        f32 move = dt * work->speed;
-        work->pos.set_x(work->pos.get_x() + move);
-        work->angle -= move;
-        step -= dt;
-        work->speed += dt * accel;
-        if (stop()) {
-            break;
-        }
-    }
-}
-
 // The third formation's ball attack (the GameCube release's zakogun_attack3_2): the ball rolls
 // right to 50, stops for 45 frames, rolls left past the target (unit work 0 set once it reaches
 // it) to -400, comes back in from 300 and stops; 2 twenty frames after that.
@@ -411,73 +399,116 @@ s32 ZakogunAttack32(bool isFirstCall) {
         work->state = 0;
     }
     if (work->ballSe.isValid()) {
-        f32 scale = btl::ui::g_DispScale;
-        snd::se::SetPos(zakogun_work->ballSe, zakogun_work->pos.get_x() * scale,
-                        zakogun_work->pos.get_y() * scale, scale * zakogun_work->pos.get_z());
+        f32 x = zakogun_work->pos.get_x() * btl::ui::g_DispScale;
+        f32 y = zakogun_work->pos.get_y() * btl::ui::g_DispScale;
+        f32 z = btl::ui::g_DispScale * zakogun_work->pos.get_z();
+        snd::se::SetPos(zakogun_work->ballSe, x, y, z);
     }
     work = zakogun_work;
     switch (work->state) {
     case 0: {
-        work->speed = 0.0f;
+        work->speed.set_x(0.0f);
         work->state = 5;
-        f32 scale = btl::ui::g_DispScale;
         const char* name = "SE_BTL_GDNN_LargeCrowd_BigBall_Move_lp";
-        f32 x = work->pos.get_x();
-        f32 y = work->pos.get_y();
-        f32 z = work->pos.get_z();
-        std::string signal = GetSoundSignalName(unit, name);
-        zakogun_work->ballSe = snd::se::PlayPos(name, signal.c_str(), x * scale, y * scale, scale * z,
+        f32 x = work->pos.get_x() * btl::ui::g_DispScale;
+        f32 y = work->pos.get_y() * btl::ui::g_DispScale;
+        f32 z = btl::ui::g_DispScale * work->pos.get_z();
+        zakogun_work->ballSe = snd::se::PlayPos(name, GetSoundSignalName(unit, name).c_str(), x, y, z,
                                                 snd::Fade(0.0f), 0.0f, 1.0f);
-        work = zakogun_work;
     }
         // fallthrough
     case 5:
-        RollBall(work, 0.08f, [work] { return work->pos.get_x() >= 50.0f; });
-        if (work->pos.get_x() < 50.0f) {
-            return 0;
+        work = zakogun_work;
+        {
+            f32 step = pouch::g_PouchData->fieldTimeStep;
+            while (step > 0.0f) {
+                f32 dt = std::fmin(step, 1.0f);
+                f32 move = dt * work->speed.get_x();
+                work->pos.set_x(work->pos.get_x() + move);
+                work->angle -= move;
+                work->speed.set_x(work->speed.get_x() + dt * 0.08f);
+                if (work->pos.get_x() >= 50.0f) {
+                    break;
+                }
+                step -= dt;
+            }
         }
-        work->stopTime = 0.0f;
-        work->state = 6;
-        break;
+        if (work->pos.get_x() >= 50.0f) {
+            work->stopTime = 0.0f;
+            work->state = 6;
+            break;
+        }
+        return 0;
     case 6: {
         f32 step = pouch::g_PouchData->fieldTimeStep;
         work->stopTime += step;
         while (step > 0.0f) {
-            if (work->speed <= 0.0f) {
-                work->speed = 0.0f;
+            if (work->speed.get_x() <= 0.0f) {
+                work->speed.set_x(0.0f);
                 break;
             }
             f32 dt = std::fmin(step, 1.0f);
+            f32 move = work->speed.get_x() * dt;
+            f32 x = move + work->pos.get_x();
+            f32 angle = work->angle - move;
+            work->pos.set_x(x);
+            work->angle = angle;
+            work->speed.set_x(work->speed.get_x() + dt * -0.08f);
             step -= dt;
-            work->pos.set_x(work->speed * dt + work->pos.get_x());
-            work->angle -= work->speed * dt;
-            work->speed += dt * -0.08f;
         }
-        if (work->stopTime < 45.0f) {
-            return 0;
+        if (work->stopTime >= 45.0f) {
+            work->state = 7;
+            break;
         }
-        work->state = 7;
-        break;
+        return 0;
     }
     case 7:
-        RollBall(work, -0.18f, [work] { return work->pos.get_x() <= -400.0f; });
-        if (work->targetId != -1 &&
-            work->pos.get_x() <= g_BattleWork->m_Units[work->targetId]->m_Position.get_x() + 30.0f) {
-            unit->m_UnitWork[0] = UnitWork(1);
+        {
+            f32 step = pouch::g_PouchData->fieldTimeStep;
+            while (step > 0.0f) {
+                f32 dt = std::fmin(step, 1.0f);
+                f32 move = dt * work->speed.get_x();
+                work->pos.set_x(work->pos.get_x() + move);
+                work->angle -= move;
+                work->speed.set_x(work->speed.get_x() + dt * -0.18f);
+                if (work->pos.get_x() <= -400.0f) {
+                    break;
+                }
+                step -= dt;
+            }
         }
-        if (work->pos.get_x() > -400.0f) {
-            return 0;
+        if (work->targetId != -1) {
+            unit::BTLUNIT* target = g_BattleWork->m_Units[static_cast<u32>(work->targetId)];
+            if (work->pos.get_x() <= target->m_Position.get_x() + 30.0f) {
+                unit->m_UnitWork[0] = UnitWork(1);
+            }
         }
-        work->state = 8;
-        break;
+        if (work->pos.get_x() <= -400.0f) {
+            work->state = 8;
+            break;
+        }
+        return 0;
     case 8:
         work->pos.set_x(300.0f);
         work->state = 9;
-        work->speed = -7.0f;
+        work->speed.set_x(-7.0f);
         break;
     case 9:
-        RollBall(work, 0.12f, [work] { return work->speed >= 0.0f; });
-        if (work->speed >= 0.0f) {
+        {
+            f32 step = pouch::g_PouchData->fieldTimeStep;
+            while (step > 0.0f) {
+                f32 dt = std::fmin(step, 1.0f);
+                f32 move = dt * work->speed.get_x();
+                work->pos.set_x(work->pos.get_x() + move);
+                work->angle -= move;
+                work->speed.set_x(work->speed.get_x() + dt * 0.12f);
+                if (work->speed.get_x() >= 0.0f) {
+                    break;
+                }
+                step -= dt;
+            }
+        }
+        if (work->speed.get_x() >= 0.0f) {
             work->state = 15;
             snd::se::Stop(work->ballSe, snd::Fade(0.0f));
             zakogun_work->timer = 20.0f;

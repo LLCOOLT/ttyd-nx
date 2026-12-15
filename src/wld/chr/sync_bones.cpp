@@ -51,21 +51,6 @@ static inline bool RowDiffers(const math::Vec3& a, const math::Vec3& b) {
     return a.get_x() != b.get_x() || a.get_y() != b.get_y() || a.get_z() != b.get_z();
 }
 
-static inline float32x4x4_t Multiply4x3(float32x4x4_t a, float32x4x4_t b) {
-    float32x4x4_t r;
-    for (s32 i = 0; i < 3; i++) {
-        float32x4_t v = vmulq_laneq_f32(b.val[0], a.val[i], 0);
-        v = vfmaq_laneq_f32(v, b.val[1], a.val[i], 1);
-        v = vfmaq_laneq_f32(v, b.val[2], a.val[i], 2);
-        r.val[i] = v;
-    }
-    float32x4_t v = vmulq_laneq_f32(b.val[0], a.val[3], 0);
-    v = vfmaq_laneq_f32(v, b.val[1], a.val[3], 1);
-    v = vfmaq_laneq_f32(v, b.val[2], a.val[3], 2);
-    r.val[3] = vaddq_f32(b.val[3], v);
-    return r;
-}
-
 // 0x71003d7af0
 bool SyncBones::Bone::setMatrix(const math::Mtx43* mtx, bool force) {
     math::Mtx43 local;
@@ -90,6 +75,80 @@ bool SyncBones::Bone::setMatrix(const math::Mtx43* mtx, bool force) {
     return false;
 }
 
+static inline float32x4x4_t MatrixInverse4x3Local(float32x4x4_t m) {
+    float32x4_t r1_yzxw = nn::util::neon::VectorSwizzle(
+        m.val[1], nn::util::neon::detail::SwizzleYZ, nn::util::neon::detail::SwizzleXW);
+    float32x4_t r0_r1 = vmulq_f32(m.val[0], r1_yzxw);
+    float32x4_t r2_zxyw = nn::util::neon::VectorSwizzle(
+        m.val[2], nn::util::neon::detail::SwizzleZX, nn::util::neon::detail::SwizzleYW);
+    float32x4_t p0 = vmulq_f32(r0_r1, r2_zxyw);
+    float32x4_t r1_zxyw = nn::util::neon::VectorSwizzle(
+        m.val[1], nn::util::neon::detail::SwizzleZX, nn::util::neon::detail::SwizzleYW);
+    float32x4_t r2_yzxw = nn::util::neon::VectorSwizzle(
+        m.val[2], nn::util::neon::detail::SwizzleYZ, nn::util::neon::detail::SwizzleXW);
+    float32x4_t r0 = m.val[0];
+    // FAKE: FAKE_VALUE_FP (docs/FAKES.md): rank r0 after r1_zxyw so Reassociate keeps r1_zxyw * r0.
+    FAKE_VALUE_FP(r0);
+    float32x4_t p1 = vmulq_f32(vmulq_f32(r1_zxyw, r0), r2_yzxw);
+    float32x4_t detTerm = vsubq_f32(p0, p1);
+    float32x2_t detPair = vpadd_f32(vget_low_f32(detTerm), vget_high_f32(detTerm));
+    float32x2_t det2 = vadd_f32(detPair, vdup_lane_f32(detPair, 1));
+    float32x4_t det4 = vdupq_lane_f32(det2, 0);
+
+    float32x4_t rcp = vrecpeq_f32(det4);
+    rcp = vmulq_f32(rcp, vrecpsq_f32(rcp, det4));
+    float32x4_t rcpStep2 = vrecpsq_f32(rcp, det4);
+    uint32x4_t isZero = vceqq_f32(det4, vdupq_n_f32(0.0f));
+    rcp = vmulq_f32(rcp, rcpStep2);
+
+    float32x4x4_t t;
+    nn::util::neon::MatrixTranspose4x3(&t, r0, m.val[1], m.val[2]);
+    float32x4_t t1_yzxw = nn::util::neon::VectorSwizzle(
+        t.val[1], nn::util::neon::detail::SwizzleYZ, nn::util::neon::detail::SwizzleXW);
+    float32x2_t t2_zxyw_lo =
+        nn::util::neon::VectorSwizzle2(t.val[2], nn::util::neon::detail::SwizzleZX);
+    float32x2_t t2_zxyw_hi =
+        nn::util::neon::VectorSwizzle2(t.val[2], nn::util::neon::detail::SwizzleYW);
+    float32x4_t t2_yzxw = nn::util::neon::VectorSwizzle(
+        t.val[2], nn::util::neon::detail::SwizzleYZ, nn::util::neon::detail::SwizzleXW);
+    float32x2_t t1_zxyw_lo =
+        nn::util::neon::VectorSwizzle2(t.val[1], nn::util::neon::detail::SwizzleZX);
+    float32x4_t t2_zxyw = vcombine_f32(t2_zxyw_lo, t2_zxyw_hi);
+    float32x2_t t1_zxyw_hi =
+        nn::util::neon::VectorSwizzle2(t.val[1], nn::util::neon::detail::SwizzleYW);
+    float32x4_t c0_mul = vmulq_f32(t1_yzxw, t2_zxyw);
+    // FAKE: FAKE_VALUE_FP (docs/FAKES.md): keep c0's product ahead of t1_zxyw's vcombine so c0 allocates v20 and row0 allocates v18.
+    FAKE_VALUE_FP(c0_mul);
+    float32x4_t t1_zxyw = vcombine_f32(t1_zxyw_lo, t1_zxyw_hi);
+    float32x4_t c0 = vfmsq_f32(c0_mul, t2_yzxw, t1_zxyw);
+    float32x4_t row0 = vmulq_f32(rcp, c0);
+
+    float32x4_t t0_zxyw = nn::util::neon::VectorSwizzle(
+        t.val[0], nn::util::neon::detail::SwizzleZX, nn::util::neon::detail::SwizzleYW);
+    float32x2_t t0_yzxw_lo =
+        nn::util::neon::VectorSwizzle2(t.val[0], nn::util::neon::detail::SwizzleYZ);
+    float32x2_t t0_yzxw_hi =
+        nn::util::neon::VectorSwizzle2(t.val[0], nn::util::neon::detail::SwizzleXW);
+    float32x4_t c1_mul = vmulq_f32(t2_yzxw, t0_zxyw);
+    float32x4_t t0_yzxw = vcombine_f32(t0_yzxw_lo, t0_yzxw_hi);
+    float32x4_t c1 = vfmsq_f32(c1_mul, t0_yzxw, t2_zxyw);
+    float32x4_t row1 = vmulq_f32(rcp, c1);
+
+    float32x4_t c2 = vfmsq_f32(vmulq_f32(t1_zxyw, t0_yzxw), t1_yzxw, t0_zxyw);
+    float32x4_t row2 = vmulq_f32(rcp, c2);
+    float32x4_t tr = m.val[3];
+    float32x4_t row3 = vmulq_laneq_f32(vnegq_f32(row0), tr, 0);
+    row3 = vfmsq_laneq_f32(row3, row1, tr, 1);
+    row3 = vfmsq_laneq_f32(row3, row2, tr, 2);
+
+    float32x4x4_t inverse;
+    inverse.val[0] = vreinterpretq_f32_u32(vbicq_u32(vreinterpretq_u32_f32(row0), isZero));
+    inverse.val[1] = vreinterpretq_f32_u32(vbicq_u32(vreinterpretq_u32_f32(row1), isZero));
+    inverse.val[2] = vreinterpretq_f32_u32(vbicq_u32(vreinterpretq_u32_f32(row2), isZero));
+    inverse.val[3] = vreinterpretq_f32_u32(vbicq_u32(vreinterpretq_u32_f32(row3), isZero));
+    return inverse;
+}
+
 // 0x71003d7d48
 __attribute__((noinline)) void SyncBones::Bone::calc() {
     if (m_Parent != nullptr) {
@@ -97,8 +156,7 @@ __attribute__((noinline)) void SyncBones::Bone::calc() {
     }
     if (m_Fixed) {
         m_Fixed = false;
-        f32 det;
-        m_PrevMatrix._m = nn::util::neon::MatrixInverse4x3(&det, m_Matrix._m);
+        m_PrevMatrix._m = MatrixInverse4x3Local(m_Matrix._m);
     }
     m_PrevInvMatrix = m_PrevMatrix;
 }
@@ -181,6 +239,19 @@ void SyncBones::setup(const void* source, gfx::ModelObj* model) {
     }
 }
 
+// Moves a body to a matrix: the position from its last row, then the rest.
+static inline void SetBodyMatrix(SyncBones::Body* body, const math::Mtx43& matrix) {
+    math::Mtx43 mtx = matrix;
+    CMeshWiiU* mesh = reinterpret_cast<CMeshWiiU*>(body);
+    mesh->m_Origin = mtx.get_axis_w();
+    mesh->SetMatrix(mtx);
+}
+
+// A body takes the work matrix of the body it follows.
+static inline void CopyWork(SyncBones::Body* from, SyncBones::Body* body) {
+    body->m_Work = static_cast<const math::Mtx43*>(reinterpret_cast<CMeshWiiU*>(from)->GetWork());
+}
+
 // 0x71003d83b8
 void SyncBones::update(const void* matrices, bool sleep, bool force) {
     bool newFrame = m_Frame != static_cast<s32>(sys::g_Counter);
@@ -188,72 +259,64 @@ void SyncBones::update(const void* matrices, bool sleep, bool force) {
     bool reset = force || newFrame;
     for (size_t i = 0; i < m_Bones.size(); i++) {
         Bone* bone = m_Bones[i];
-        Body* body = bone->m_Body;
+        u32 flags = bone->m_Body->m_Flags;
+        bool active = flags != 0;
+        bool inactive = flags == 0;
         bool wasActive = bone->m_WasActive;
-        u32 flags = body->m_Flags;
-        bone->m_WasActive = flags != 0;
-        bool awake = sleep ? true : (static_cast<u32>(body->m_State) >> 31) != 0;
+        bone->m_WasActive = active;
+        bool released = wasActive && inactive;
+        bool awake = sleep ? true : (static_cast<u32>(bone->m_Body->m_State) >> 31) != 0;
         bool settled = bone->m_Settled;
         if (reset) {
             bone->m_Settled = false;
         }
         if (flags != 0 || !awake) {
-            body->m_Velocity = 0;
+            bone->m_Body->m_Work = nullptr;
         }
-        bool forceUpdate = (wasActive && flags == 0) || force;
+        // Once a bone lets go of its body, the bones after it are updated too.
+        force = released || force;
         if (bone->m_Mode != 0) {
             continue;
         }
         if (Bone* parent = bone->m_Parent) {
-            if (!parent->m_Settled) {
-                body->m_Velocity = reinterpret_cast<u64>(
-                    reinterpret_cast<CMeshWiiU*>(parent->m_Body)->GetWork());
-                continue;
+            if (parent->m_Settled) {
+                SetBodyMatrix(bone->m_Body, parent->m_Matrix);
+                CopyWork(bone->m_Parent->m_Body, bone->m_Body);
+                bone->m_Settled = true;
+            } else {
+                CopyWork(parent->m_Body, bone->m_Body);
             }
-            reinterpret_cast<CMeshWiiU*>(body)->SetMatrix(parent->m_Matrix);
-            body->m_Velocity = reinterpret_cast<u64>(
-                reinterpret_cast<CMeshWiiU*>(parent->m_Body)->GetWork());
-            bone->m_Settled = true;
             continue;
         }
-        bool moved = forceUpdate;
+        bool moved = force;
         if (flags == 0) {
-            moved |= bone->setMatrix(static_cast<const math::Mtx43*>(matrices), forceUpdate);
+            moved = bone->setMatrix(static_cast<const math::Mtx43*>(matrices), force) || moved;
         }
         if (awake) {
-            if (forceUpdate) {
+            if (force) {
                 bone->calc();
             }
-            bool recalc = false;
             if (flags != 0) {
-                recalc = true;
-            } else if (reset && (settled || moved)) {
-                Bone* root = bone;
-                while (root->m_Parent != nullptr) {
-                    root = root->m_Parent;
-                }
-                bone->m_MtxE0._m = Multiply4x3(bone->m_PrevInvMatrix._m, root->m_Matrix._m);
-                static const math::Mtx43 s_Identity(nn::util::MatrixRowMajor4x3f::ConstantIdentity);
-                if (RowDiffers(bone->m_MtxE0.get_axis_x(), s_Identity.get_axis_x()) ||
-                    RowDiffers(bone->m_MtxE0.get_axis_y(), s_Identity.get_axis_y()) ||
-                    RowDiffers(bone->m_MtxE0.get_axis_z(), s_Identity.get_axis_z()) ||
-                    RowDiffers(bone->m_MtxE0.get_axis_w(), s_Identity.get_axis_w())) {
-                    recalc = true;
+                bone->m_Body->m_Work = nullptr;
+            } else if (reset) {
+                bone->m_Body->m_Work = nullptr;
+                if (settled || moved) {
+                    bone->m_MtxE0 = bone->getRoot()->m_PrevInvMatrix * bone->getRoot()->m_Matrix;
+                    static const math::Mtx43 s_Identity(nn::util::MatrixRowMajor4x3f::ConstantIdentity);
+                    if (RowDiffers(bone->m_MtxE0.get_axis_x(), s_Identity.get_axis_x()) ||
+                        RowDiffers(bone->m_MtxE0.get_axis_y(), s_Identity.get_axis_y()) ||
+                        RowDiffers(bone->m_MtxE0.get_axis_z(), s_Identity.get_axis_z()) ||
+                        RowDiffers(bone->m_MtxE0.get_axis_w(), s_Identity.get_axis_w())) {
+                        bone->m_Body->m_Work = &bone->m_MtxE0;
+                    }
                 }
             }
-            if (recalc) {
-                body->m_Velocity = 0;
-                if (reset && !forceUpdate) {
-                    bone->calc();
-                }
+            if (reset && !force) {
+                bone->calc();
             }
         }
         if (moved) {
-            Bone* root = bone;
-            while (root->m_Parent != nullptr) {
-                root = root->m_Parent;
-            }
-            reinterpret_cast<CMeshWiiU*>(body)->SetMatrix(root->m_Matrix);
+            SetBodyMatrix(bone->m_Body, bone->getRoot()->m_Matrix);
             bone->m_Settled = true;
         }
     }

@@ -123,11 +123,148 @@ void Bound::start(f32 speed, f32 dir, f32 angle) {
     chr->m_StatusFlags |= STATUS_JUMP;
 }
 
-// The offset tables of the wind's rotation types, by name (filled by the unit's static
-// initializer, 0x7100422560).
-// TODO: the tables' values (the initializer stores them from .rodata before inserting them).
-// 0x7100422560
-static std::unordered_map<std::string, WindTable> s_WindTables;
+// The offset tables of the wind's rotation types (dynamically initialised: Vec3 has no constexpr
+// constructor). Provisional names.
+static math::Vec3 s_WindNone[] = {
+    math::Vec3(0.0f, 0.0f, 0.0f),
+};
+static math::Vec3 s_WindChara[] = {
+    math::Vec3(0.0f, 0.0f, 0.0f),
+    math::Vec3(-1.3158119f, 0.0f, 0.0f),
+    math::Vec3(-2.9250906f, 0.0f, 0.0f),
+    math::Vec3(-4.7020645f, 0.0f, 0.0f),
+    math::Vec3(-6.5209627f, 0.0f, 0.0f),
+    math::Vec3(-8.256013f, -16.223946f, 0.0f),
+    math::Vec3(-9.781444f, -12.309726f, 0.0f),
+    math::Vec3(-10.971484f, -5.04165f, 0.0f),
+    math::Vec3(-11.700362f, 3.4033682f, 0.0f),
+    math::Vec3(-11.842306f, 10.848403f, 0.0f),
+    math::Vec3(-11.271545f, 15.116541f, 0.0f),
+    math::Vec3(-8.253305f, 15.541907f, -1.0354145e-17f),
+    math::Vec3(-2.3473847f, 13.575779f, -3.5044797e-17f),
+    math::Vec3(4.6301265f, 10.21697f, -6.4514284e-17f),
+    math::Vec3(10.863138f, 6.464294f, -8.920494e-17f),
+    math::Vec3(14.535562f, 3.3165636f, -9.955908e-17f),
+    math::Vec3(15.217593f, 0.18101579f, -8.9204924e-17f),
+    math::Vec3(14.119962f, -3.608215f, -6.45143e-17f),
+    math::Vec3(11.887366f, -7.1620026f, -3.5044787e-17f),
+    math::Vec3(9.164517f, -9.591194f, -1.0354158e-17f),
+    math::Vec3(6.5961094f, -10.0066595f, 0.0f),
+    math::Vec3(3.9687812f, -6.9641194f, 0.0f),
+    math::Vec3(0.7800744f, -1.0563217f, 0.0f),
+    math::Vec3(-2.758914f, 5.550297f, 0.0f),
+    math::Vec3(-6.43711f, 10.68934f, 0.0f),
+    math::Vec3(-10.043415f, 12.194371f, 0.0f),
+    math::Vec3(-13.3667555f, 8.521071f, 8.819812e-17f),
+    math::Vec3(-16.196032f, 1.1137311f, 2.9851625e-16f),
+    math::Vec3(-18.320171f, -7.7111835f, 5.4954153e-16f),
+    math::Vec3(-19.528076f, -15.637154f, 7.598596e-16f),
+    math::Vec3(-19.60867f, -20.347715f, 8.4805775e-16f),
+    math::Vec3(-18.18939f, -21.488918f, 7.5985986e-16f),
+    math::Vec3(-15.282161f, -20.605093f, 5.495409e-16f),
+    math::Vec3(-11.252641f, -18.227142f, 2.9851598e-16f),
+    math::Vec3(-6.4664598f, -14.885961f, 8.819789e-17f),
+    math::Vec3(-1.2892591f, -11.112446f, 0.0f),
+    math::Vec3(3.9133418f, -5.853558f, -4.3421228e-17f),
+    math::Vec3(8.775665f, 1.2445923f, -1.4696366e-16f),
+    math::Vec3(12.93209f, 8.602498f, -2.7054648e-16f),
+    math::Vec3(16.01698f, 14.640637f, -3.7408892e-16f),
+    math::Vec3(17.664694f, 17.779495f, -4.1751014e-16f),
+    math::Vec3(15.663282f, 17.298124f, -3.7473524e-16f),
+    math::Vec3(9.685183f, 14.2495575f, -2.7273347e-16f),
+    math::Vec3(2.1913114f, 9.715172f, -1.5098938e-16f),
+    math::Vec3(-4.357435f, 4.7763267f, -4.8987194e-17f),
+    math::Vec3(-7.5000873f, 0.51443917f, -6.212271e-18f),
+    math::Vec3(-7.7001047f, -3.4883475f, -5.566196e-18f),
+    math::Vec3(-7.149801f, -7.9529696f, -4.025548e-18f),
+    math::Vec3(-5.9815893f, -12.252635f, -2.1867169e-18f),
+    math::Vec3(-4.327878f, -15.760601f, -6.4607536e-19f),
+    math::Vec3(-2.3210762f, -17.85011f, 0.0f),
+    math::Vec3(-0.09358402f, -18.193687f, 0.0f),
+    math::Vec3(2.222173f, -17.20917f, 0.0f),
+    math::Vec3(4.493794f, -15.387774f, 0.0f),
+    math::Vec3(6.5888696f, -13.220711f, 0.0f),
+    math::Vec3(8.374997f, -11.199184f, 0.0f),
+    math::Vec3(8.374997f, -9.250439f, 0.0f),
+    math::Vec3(8.374997f, -7.0469894f, 0.0f),
+    math::Vec3(8.374997f, -4.6979957f, 0.0f),
+    math::Vec3(8.374997f, -2.3126075f, 0.0f),
+    math::Vec3(8.374997f, 0.0f, 0.0f),
+};
+static math::Vec3 s_WindRotZ[] = {
+    math::Vec3(0.0f, 0.0f, 10.0f),
+    math::Vec3(0.0f, 0.0f, 10.516459f),
+    math::Vec3(0.0f, 0.0f, 11.955482f),
+    math::Vec3(0.0f, 0.0f, 14.175054f),
+    math::Vec3(0.0f, 0.0f, 17.033163f),
+    math::Vec3(0.0f, 0.0f, 20.387794f),
+    math::Vec3(0.0f, 0.0f, 24.096935f),
+    math::Vec3(0.0f, 0.0f, 28.018574f),
+    math::Vec3(0.0f, 0.0f, 32.0107f),
+    math::Vec3(0.0f, 0.0f, 35.93129f),
+    math::Vec3(0.0f, 0.0f, 39.638344f),
+    math::Vec3(0.0f, 0.0f, 42.989838f),
+    math::Vec3(0.0f, 0.0f, 45.843765f),
+    math::Vec3(0.0f, 0.0f, 48.05811f),
+    math::Vec3(0.0f, 0.0f, 49.49086f),
+    math::Vec3(0.0f, 0.0f, 50.0f),
+    math::Vec3(0.0f, 0.0f, 49.490788f),
+    math::Vec3(0.0f, 0.0f, 48.05785f),
+    math::Vec3(0.0f, 0.0f, 45.843227f),
+    math::Vec3(0.0f, 0.0f, 42.988964f),
+    math::Vec3(0.0f, 0.0f, 39.6371f),
+    math::Vec3(0.0f, 0.0f, 35.929688f),
+    math::Vec3(0.0f, 0.0f, 32.00875f),
+    math::Vec3(0.0f, 0.0f, 28.016356f),
+    math::Vec3(0.0f, 0.0f, 24.094526f),
+    math::Vec3(0.0f, 0.0f, 20.385319f),
+    math::Vec3(0.0f, 0.0f, 17.030764f),
+    math::Vec3(0.0f, 0.0f, 14.1729145f),
+    math::Vec3(0.0f, 0.0f, 11.953807f),
+    math::Vec3(0.0f, 0.0f, 10.51549f),
+    math::Vec3(0.0f, 0.0f, 10.0f),
+};
+static math::Vec3 s_WindRotX[] = {
+    math::Vec3(20.0f, 0.0f, 0.0f),
+    math::Vec3(17.167408f, 0.0f, 0.0f),
+    math::Vec3(14.05037f, 0.0f, 0.0f),
+    math::Vec3(10.72f, 0.0f, 0.0f),
+    math::Vec3(7.247407f, 0.0f, 0.0f),
+    math::Vec3(3.7037032f, 0.0f, 0.0f),
+    math::Vec3(0.15999979f, 0.0f, 0.0f),
+    math::Vec3(-3.3125925f, 0.0f, 0.0f),
+    math::Vec3(-6.6429644f, 0.0f, 0.0f),
+    math::Vec3(-9.760001f, 0.0f, 0.0f),
+    math::Vec3(-12.592593f, 0.0f, 0.0f),
+    math::Vec3(-15.06963f, 0.0f, 0.0f),
+    math::Vec3(-17.12f, 0.0f, 0.0f),
+    math::Vec3(-18.672592f, 0.0f, 0.0f),
+    math::Vec3(-19.656296f, 0.0f, 0.0f),
+    math::Vec3(-20.0f, 0.0f, 0.0f),
+    math::Vec3(-19.656296f, 0.0f, 0.0f),
+    math::Vec3(-18.672592f, 0.0f, 0.0f),
+    math::Vec3(-17.119999f, 0.0f, 0.0f),
+    math::Vec3(-15.06963f, 0.0f, 0.0f),
+    math::Vec3(-12.592591f, 0.0f, 0.0f),
+    math::Vec3(-9.760001f, 0.0f, 0.0f),
+    math::Vec3(-6.6429615f, 0.0f, 0.0f),
+    math::Vec3(-3.3125942f, 0.0f, 0.0f),
+    math::Vec3(0.16000137f, 0.0f, 0.0f),
+    math::Vec3(3.7037017f, 0.0f, 0.0f),
+    math::Vec3(7.2474084f, 0.0f, 0.0f),
+    math::Vec3(10.719997f, 0.0f, 0.0f),
+    math::Vec3(14.050371f, 0.0f, 0.0f),
+    math::Vec3(17.167404f, 0.0f, 0.0f),
+    math::Vec3(20.0f, 0.0f, 0.0f),
+};
+
+// 0x7100422770 (the unit's initialiser; 1.0.0 0x7100422560)
+static std::unordered_map<std::string, WindTable> s_WindTables = {
+    {"None", WindTable(s_WindNone, sizeof(s_WindNone) / sizeof(s_WindNone[0]))},
+    {"Chara", WindTable(s_WindChara, sizeof(s_WindChara) / sizeof(s_WindChara[0]))},
+    {"RotZ", WindTable(s_WindRotZ, sizeof(s_WindRotZ) / sizeof(s_WindRotZ[0]))},
+    {"RotX", WindTable(s_WindRotX, sizeof(s_WindRotX) / sizeof(s_WindRotX[0]))},
+};
 
 // 0x71004219b0
 void Wind::setRotType(const char* rotType) {
@@ -199,7 +336,3 @@ void Wind::update() {
 
 }  // namespace chr
 }  // namespace wld
-
-// FAKE: explicit instantiation: main keeps the wind tables' rehash out of line for operator[]
-// (0x7100421cb4) and the unit's initialiser (0x7100422560), neither matched yet (0x710042216c).
-template void std::unordered_map<std::string, wld::chr::WindTable>::__table::__rehash(size_t);

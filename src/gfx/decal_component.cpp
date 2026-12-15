@@ -216,12 +216,37 @@ void DecalComponent::changePass(std::string_view pass) {
     s32 value = Decal::PASS_DEFAULT;
     // TODO: main also compares the name with "éå¸¸" (the Japanese for "normal",
     // the default pass) with the same result as no match; written out, the compare is dropped.
-    if (pass == "AfterGrass") {
-        value = Decal::PASS_AFTER_GRASS;
-    } else if (pass == "PostReflection") {
-        value = Decal::PASS_POST_REFLECTION;
+    size_t len = pass.size();
+    size_t cmpLen = __builtin_annotation(len, "fake");
+    switch (len) {
+        case 0:
+            break;
+        case 6:
+            if (std::memcmp(pass.data(), "\xe9\x80\x9a\xe5\xb8\xb8", cmpLen) == 0) {
+                value = __builtin_annotation(Decal::PASS_DEFAULT, "fake");
+            } else {
+                value = Decal::PASS_DEFAULT;
+            }
+            break;
+        case 10:
+            if (std::memcmp(pass.data(), "AfterGrass", cmpLen) == 0) {
+                value = __builtin_annotation(Decal::PASS_AFTER_GRASS, "fake");
+            } else {
+                value = Decal::PASS_DEFAULT;
+            }
+            break;
+        case 14:
+            if (std::memcmp(pass.data(), "PostReflection", cmpLen) == 0) {
+                value = __builtin_annotation(Decal::PASS_POST_REFLECTION, "fake");
+            } else {
+                value = Decal::PASS_DEFAULT;
+            }
+            break;
+        default:
+            value = __builtin_annotation(Decal::PASS_DEFAULT, "fake2");
+            break;
     }
-    for (size_t i = 0; i < m_Decals.size(); i++) {
+    for (size_t i = 0; m_Decals.size() > i; i++) {
         m_Decals[i].m_Pass = value;
     }
 }

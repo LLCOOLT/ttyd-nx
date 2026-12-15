@@ -80,29 +80,9 @@ public:
     u32 m_FaceCount = 0;
     u32 m_FaceMax = 0;
     Face* m_Faces = nullptr;
-};
-
-class CMeshWiiU : public CMeshT {
-public:
-    // Inlined; `new CMeshWiiU()` clears the members one by one, not with a memset.
-    CMeshWiiU() {}
-    virtual ~CMeshWiiU();
-    virtual void Load(const void* data);
-    virtual void Allocate(u32 vertexCount, u32 faceCount);
-    virtual void Free();
-    virtual void* GetWork() { return m_Work; }
-
-    // Sets m_Matrix and the flags and inverse made from it (0x710020f654).
-    void SetMatrix(const math::Mtx43& mtx);
-    // The matrix that takes the faces' normals to the world (0x710020fd10).
-    void GetNormalMatrix(math::Mtx43* out) const;
-    // Sets the bounding box and what is made from it (0x710020feb0).
-    void SetBounds(const math::Vec3& min, const math::Vec3& max);
-    // Moves the vertices and bounds by m_Translate and clears it (0x710020ffc8).
-    void ApplyTranslate();
-    // m_Center, m_WorldCenter, m_HalfSize and m_Radius from the box (inlined in the two above).
-    void UpdateBounds();
-
+    // The bounds, matrices and flags below are CMeshT's too: main zeroes them in the same pass as the
+    // members above (one MemCpyOpt scan, memsets placed before CMeshWiiU's vtable store), and only
+    // m_Work and m_Str after it.
     u8 pad_78[0x80 - 0x78];
     // The bounding box of the vertices (read by CModel::CalcBounds).
     math::Vec3 m_Min;  // 0x80
@@ -153,6 +133,33 @@ public:
     // 1 for a mesh that CollisionMap::addMesh moves into the field's model.
     s32 m_Kind = 0;  // 0x1a0
     u8 pad_1a4[0x1a8 - 0x1a4];
+};
+
+class CMeshWiiU : public CMeshT {
+public:
+    // Inlined. The body's second clear of the two arrays is main's: m_Faces cuts the base's memset of
+    // [0x60,0x78) to 16 bytes and m_Vertices stays as its own store after it.
+    CMeshWiiU() {
+        m_Vertices = nullptr;
+        m_Faces = nullptr;
+    }
+    virtual ~CMeshWiiU();
+    virtual void Load(const void* data);
+    virtual void Allocate(u32 vertexCount, u32 faceCount);
+    virtual void Free();
+    virtual void* GetWork() { return m_Work; }
+
+    // Sets m_Matrix and the flags and inverse made from it (0x710020f654).
+    void SetMatrix(const math::Mtx43& mtx);
+    // The matrix that takes the faces' normals to the world (0x710020fd10).
+    void GetNormalMatrix(math::Mtx43* out) const;
+    // Sets the bounding box and what is made from it (0x710020feb0).
+    void SetBounds(const math::Vec3& min, const math::Vec3& max);
+    // Moves the vertices and bounds by m_Translate and clears it (0x710020ffc8).
+    void ApplyTranslate();
+    // m_Center, m_WorldCenter, m_HalfSize and m_Radius from the box (inlined in the two above).
+    void UpdateBounds();
+
     void* m_Work = nullptr;
     std::string m_Str;  // 0x1b0: assigned "" in CModelWiiU::GetMesh's dummy mesh
     u8 pad_1c8[0x8];

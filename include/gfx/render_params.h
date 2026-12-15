@@ -239,7 +239,7 @@ inline void RenderParams::init() {
     m_IblRotateVMetal = 0.0f;
     m_PeraIndirectScale = 1.0f;
     m_PeraCharaProbeShadowIntensity = 1.0f;
-    m_PeraEmission = 1.0f;
+    m_PeraEmission = 0.0f;
     m_PeraIsHalfLambert = 1.0f;
     m_PeraLightingRatio = 100;
     m_PeraCharaDirectScale = 1.0f;
@@ -264,7 +264,7 @@ inline void RenderParams::init() {
     m_SsrMaxTickness = 1.0f;
     m_SsrMaxTicknessLong = 1.0f;
     m_SsrNormalYThreshold = 1.0f;
-    m_SsrRayZThreshold = 1.0f;
+    m_SsrRayZThreshold = 0.0f;
     m_SsrRayMaxLength = 1.0f;
     m_SsrRayMaxLength2 = 1.0f;
     m_SsrBufferDiv = 1;
@@ -330,8 +330,13 @@ inline void RenderParams::init() {
 // The parameters of one category of the archive (0x480 bytes): "default" and the others the
 // renderer's vectors of twelve hold. Assigning one keeps its category.
 struct RenderParamsEntry : public RenderParams {
-    // Value-initialises the entry and sets the defaults (0x71003532c4).
-    RenderParamsEntry();
+    // Value-initialises the entry and sets the defaults (0x71003532c4; inline: main builds the
+    // entries in Renderer::initialize in place).
+    inline RenderParamsEntry() {
+        std::memset(this, 0, sizeof(*this));
+        init();
+        std::memset(m_Category, 0, sizeof(m_Category));
+    }
     RenderParamsEntry& operator=(const RenderParamsEntry& other) {
         if (this != &other) {
             RenderParams::operator=(other);

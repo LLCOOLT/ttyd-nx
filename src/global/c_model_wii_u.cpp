@@ -1,8 +1,51 @@
-// The code after CModelWiiU's destructor (0x7100211e4c-0x710021203c).
+// CModelWiiU (0x7100211b6c-0x7100211e4c) and the code after its destructor (to 0x710021203c). A unit
+// of its own: CModelWiiU::Allocate and GetMesh reach CMeshWiiU's vtable and destructor through the GOT,
+// which CMeshWiiU's own functions reach directly.
 
 #include "global/c_model_wii_u.h"
 
+#include "global/c_mesh_wii_u.h"
+#include "global/c_model.h"
+
 #include <cmath>
+
+// 0x7100211b6c
+void CModelWiiU::Allocate(u32 count) {
+    m_MeshCount = count;
+    if (count != 0) {
+        m_Meshes = new CMeshWiiU[count];
+    }
+}
+
+// 0x7100211c58
+void CModelWiiU::Load(void* stream) {
+    CCollisionReader* reader = static_cast<CCollisionReader*>(stream);
+    reader->Skip(8);
+    u8 b[4];
+    reader->Read(&b);
+    reader->Skip(0x24 - 0xc);
+    u32 hi = __builtin_annotation((static_cast<u32>(b[3]) << 24) | (static_cast<u32>(b[2]) << 16), "fake");
+    u32 count = __builtin_annotation(hi | (static_cast<u32>(b[1]) << 8), "fake") | static_cast<u32>(b[0]);
+    Allocate(count);
+    for (u32 i = 0; i < m_MeshCount; i++) {
+        m_Meshes[i].Load(reader);
+    }
+    CalcCounts();
+}
+
+// 0x7100211d20
+CMeshT* CModelWiiU::GetMesh() {
+    static CMeshWiiU s_Dummy;
+    if (!s_Dummy.m_Disabled) {
+        s_Dummy.SetName("DummyMesh");
+        s_Dummy.m_Disabled = 1;
+        s_Dummy.m_Kind = 1;
+        s_Dummy.m_Str = "";
+    }
+    return &s_Dummy;
+}
+
+void CModelWiiU::Reserved() {}
 
 // The correction of the octant approximation per half degree (0x7100d137f8), as in the GC version.
 static const f32 angleABTBL[] = {

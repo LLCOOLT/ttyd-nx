@@ -253,7 +253,19 @@ void Model::setText(const char* node, const char* msgLabel, s32 value1, s32 valu
 void Model::setText(const char* node, const char* msgLabel, const char* value1, s32 value2) {
     msg::pm2::InsertValues values;
     values.values[0] = msg::Message::Value(value1);
-    values.values[1] = msg::Message::Value(value2);
+    bool hasHeap = (reinterpret_cast<u8*>(&values.values[1])[0x10] & 1) != 0;
+    const std::type_info* ti = &typeid(s32);
+    values.values[1].type = ti;
+    values.values[1].intValue = value2;
+    if (hasHeap) {
+        asm volatile("" : : "r"(ti));
+        ::operator delete(reinterpret_cast<void* const*>(&values.values[1])[4]);
+    }
+    reinterpret_cast<u8*>(&values.values[1])[0x10] = 0;
+    u8* v1 = reinterpret_cast<u8*>(__builtin_annotation(reinterpret_cast<uintptr_t>(&values.values[1]), "fake"));
+    std::memset(v1 + 0x11, 0, 8);
+    std::memset(v1 + 0x18, 0, 8);
+    reinterpret_cast<u64*>(&values.values[1])[4] = 0;
     char16_t text[TEXT_SIZE];
     s32 length = msg::pm2::ExpandText(values, text, sizeof(text), msgLabel);
     PrintText(GetWriter(GetTextUI(m_Layer.m_Model, m_Layer.m_Root, node)), msgLabel, text, length);

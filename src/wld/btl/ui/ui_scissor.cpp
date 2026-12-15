@@ -83,7 +83,15 @@ void UIScissor::draw() {
                 m_Cursors[i]->changeAnime("SpSkill5_Cursor_Glow_Off", 2, 0, 0.0f);
             }
         } else {
-            m_Cursors[0]->changeAnime("SpSkill5_Cursor_Glow", 2, 0, 0.0f);
+            UIModel* cursor0 = m_Cursors[0];
+            using ChangeAnimeFn = void (*)(UIModel*, const char*, s32, s32, f32);
+            struct alignas(16) VTablePtr {
+                ChangeAnimeFn* ptr;
+            };
+            ChangeAnimeFn fn = reinterpret_cast<VTablePtr*>(cursor0)->ptr[14];
+            const char* s = "SpSkill5_Cursor_Glow";
+            asm("" : "+r"(s) : : "d0");
+            fn(cursor0, s, 2, 0, 0.0f);
         }
         // The cursor, then the places behind it, each a step further back.
         for (s32 i = 0; i < SCISSOR_CURSOR_COUNT; i++) {

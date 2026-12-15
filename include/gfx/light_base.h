@@ -172,6 +172,11 @@ public:
     // Out of line with the destructor, so that the vtable stays local to its file.
     PointLight();
     PointLight(const PointLight& other);
+    // FAKE (docs/FAKES.md): the copy inline in the caller's file, for eft::EmitterLight's copies
+    // (main inlines it there before LightBase's copy; the plain copy stays out of line for
+    // ModelLight and DefaultObj).
+    struct InlineCopy {};
+    PointLight(const PointLight& other, InlineCopy) : LightBase(other) {}
     PointLight& operator=(const PointLight& other) = default;
     ~PointLight() override;  // complete 0x7100375104 (LightBase's), deleting 0x710026f270
 
@@ -188,6 +193,9 @@ public:
     // Out of line with the destructor, so that the vtable stays local to its file.
     SpotLight();
     SpotLight(const SpotLight& other);
+    // FAKE (docs/FAKES.md): as PointLight's.
+    struct InlineCopy {};
+    SpotLight(const SpotLight& other, InlineCopy) : LightBase(other) {}
     SpotLight& operator=(const SpotLight& other) = default;
     ~SpotLight() override;  // complete 0x7100375104 (LightBase's), deleting 0x710026f2dc
 

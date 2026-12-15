@@ -395,6 +395,15 @@ void Movie::stop() {
     snd::se::Stop(m_SeHandle, snd::Fade(0.0f));
 }
 
+bool Movie::isPlaying() const {
+    MovieDrawObj* draw = m_DrawObj;
+    if (draw != nullptr && !draw->m_IsDone) {
+        return true;
+    }
+    MovieSound* sound = m_Sound.get();
+    return sound != nullptr && !sound->m_EndOfStream;
+}
+
 // 0x7100953738
 void Movie::restart() {
     if (m_Sound != nullptr) {

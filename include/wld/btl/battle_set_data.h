@@ -53,15 +53,21 @@ struct BattleSetData {
     // (AudienceWork::settingAudience: modes 0 and 1 the pouch's count, 4 half again as many, 2,
     // 3 and 5 to 8 a full stage; GameCube TTYD's NpcBattleRandom mode) and the members of each
     // kind it takes for "jon_100_02_off_1".
+    // The fourteen kind counts run on into the word clear calls m_WorkCount: settingAudience reads and
+    // writes all fourteen straight off the set data (0x404-0x438). The audience view comes first because
+    // clang gives the union the type of its first member: with m_Work first, the count addresses are built
+    // off a rebased setData+0x3f0 register that main does not have.
     union {
-        u64 m_Work[9];
         struct {
             u64 m_AudienceWork[2];
             s32 m_AudienceMode;         // 0x400
-            s32 m_AudienceKindNum[13];  // 0x404
+            s32 m_AudienceKindNum[14];  // 0x404
+        };
+        struct {
+            u64 m_Work[9];
+            s32 m_WorkCount;  // 0x438
         };
     };
-    s32 m_WorkCount;
     // clear empties these as two words and one; an NPC's setup keeps its battle's BGM and rule
     // there (npc::Npc::setBattleSet, btl::SetBattleRule).
     union {

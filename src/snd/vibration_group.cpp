@@ -262,11 +262,18 @@ VibVoice::VibVoice(Manager* owner, Slot* slot, const char* name, const data::Vib
     m_DataName = m_Buffer->m_Name;
     m_SubLabel = data != nullptr ? m_Data->m_LabelName : m_Buffer->m_Name;
     {
-        Handle actorHandle;
+        union U {
+            Handle actorHandle;
+            struct {
+                u64 serial;
+                u32 index;
+            } raw;
+            U() : actorHandle(Handle::FakeTag{}) { raw.serial = 0; }
+        } u;
         if (actor != nullptr) {
-            actorHandle.Set(actor);
+            u.actorHandle.Set(actor);
         }
-        m_Actor = actorHandle;
+        m_Actor = u.actorHandle;
     }
     f32 distance = 0.0f;
     if (!m_Invalid) {
@@ -283,12 +290,15 @@ VibVoice::VibVoice(Manager* owner, Slot* slot, const char* name, const data::Vib
                 level -= dec;
                 distance = unitDist + distance;
             } while (!(level < 0.01f));
+            asm volatile("" :: "w"(distance));
+            asm volatile("" :: "w"(distance));
             distance = maxDist + distance;
         }
     }
     m_Length = distance;
     m_Player = reinterpret_cast<VibrationPlayer*>(g_Proxy->CreateVibration(m_Owner, param.m_Flags));
     Setup(param.m_Volume, param.m_Delay, param.m_Fade);
+    asm volatile("" :: "r"(this));
 }
 
 // 0x7100056ed8
@@ -348,6 +358,8 @@ VibVoice::VibVoice(Manager* owner, Slot* slot, const char* name, const data::Vib
                 level -= dec;
                 distance = unitDist + distance;
             } while (!(level < 0.01f));
+            // FAKE (docs/FAKES.md): as in the other constructor, keeps distance live out of the loop.
+            asm volatile("" :: "w"(distance));
             distance = maxDist + distance;
         }
     }
@@ -359,7 +371,11 @@ VibVoice::VibVoice(Manager* owner, Slot* slot, const char* name, const data::Vib
         actor->SetPos(x, y, z);
         m_OwnsActor = true;
     }
-    Setup(param.m_Volume, param.m_Delay, param.m_Fade);
+    // FAKE (docs/FAKES.md): the fade passes through an asm, so param's range ends one instruction
+    // before this's and greedy queues this first: this in x19 and param in x20, as in main.
+    const auto* fade = &param.m_Fade;
+    asm("" : "+r"(fade));
+    Setup(param.m_Volume, param.m_Delay, *fade);
 }
 
 }  // namespace snd

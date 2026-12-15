@@ -74,7 +74,7 @@ public:
     // copies exist.
     s32 getBlurMapSize() const;
     // The side cascade `index`'s own maps are created with. Only inlined copies exist.
-    s32 getCascadeMapSize(s32 index) const;
+    s32 getCascadeMapSize(s32 index, s32 size, s32 blurSize) const;
     // Resizes everything that follows the map of cascade `index`. Only an inlined copy exists.
     void resizeCascade(s32 index);
     // Tells the renderer whether anything was drawn into the maps (slot 10, 0x71009197f0).
@@ -162,7 +162,9 @@ public:
     };
 
     // The boxes "fixedSceneAabbPreset" picks: "Manual" and "Battle" (0x7102603560).
-    static std::vector<FixedSceneAabb> s_FixedSceneAabbs;
+    // FAKE: hidden visibility (docs/FAKES.md): main reads the vector's data pointer directly
+    // (adrp+ldr) from other units, not through the GOT.
+    __attribute__((visibility("hidden"))) static std::vector<FixedSceneAabb> s_FixedSceneAabbs;
 
     Renderer* m_Renderer;             // 0x598: the manager's
     std::unique_ptr<shadow::Shadow> m_Cascades[CASCADE_COUNT];  // 0x5a0: one depth map each

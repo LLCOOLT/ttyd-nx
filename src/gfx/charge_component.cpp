@@ -136,25 +136,55 @@ void RunTask(Task* task, s32 index) {
 
 }  // namespace
 
-// Incomplete: the bookkeeping of the shared tasks (m_Shared) and the order of the counter updates
-// are approximate (the function stays U).
+// Incomplete: same size and control flow as main; 5 instructions differ in the non-last
+// worker's flag block (main emits the cset eq for m_IsParallel before the cset ne, which
+// also swaps the operands of the orr/and/orr that use them). The function stays U.
 // 0x7100a8dc90
 void TaskManager::ThreadMain(void* arg) {
     Thread* thread = static_cast<Thread*>(arg);
     TaskManager* manager = g_TaskManager;
-    g_Manager->m_DrawThreads[thread->m_Index] = nn::os::GetCurrentThread();
+    // The slot is taken before the call (main loads g_Manager and the index first).
+    Manager* gfxManager = g_Manager;
+    s32 index = thread->m_Index;
+    gfxManager->m_DrawThreads[index] = nn::os::GetCurrentThread();
     while (manager->m_Exit == 0) {
         thread->m_Wake.wait();
         while (manager->m_Remaining > 0) {
+            bool last = thread->m_IsLast;
             s32 next = manager->m_Next;
-            if (next >= manager->m_Count) {
-                continue;
-            }
-            Task* task = manager->m_Queue[next];
-            bool exclusive = task->m_Desc.m_IsExclusive;
-            bool parallel = task->m_Desc.m_IsParallel;
-            if (!thread->m_IsLast) {
-                if (!parallel && !exclusive && thread->m_Index != 1) {
+            s32 count = manager->m_Count;
+            if (last) {
+                if (next >= count) {
+                    continue;
+                }
+                // The last worker only joins parallel tasks the others began.
+                if (!manager->m_Queue[next]->m_Desc.m_IsParallel || manager->m_Queue[next]->m_Begun < 1) {
+                    continue;
+                }
+                Task* task = manager->m_Queue[next];
+                s32 entered = task->m_Entered++;
+                if (task->m_Completed >= 1) {
+                    task->m_Entered--;
+                    continue;
+                }
+                if (!task->m_Desc.m_IsParallel && entered >= 1) {
+                    task->m_Entered--;
+                    continue;
+                }
+                task->m_Begun = 1;
+                Task* run = manager->m_Queue[next];
+                RunTask(run, thread->m_Index);
+                run->m_Completed++;
+            } else {
+                if (next >= count) {
+                    continue;
+                }
+                Task* task = manager->m_Queue[next];
+                bool exclusive = task->m_Desc.m_IsExclusive;
+                bool parallel = task->m_Desc.m_IsParallel;
+                bool single = !parallel && exclusive;
+                bool shared = parallel || !exclusive;
+                if (!(exclusive || parallel) && thread->m_Index != 1) {
                     continue;
                 }
                 s32 entered = task->m_Entered++;
@@ -162,40 +192,32 @@ void TaskManager::ThreadMain(void* arg) {
                     task->m_Entered--;
                     continue;
                 }
-                if (!parallel && entered > 0) {
+                if (!task->m_Desc.m_IsParallel && entered >= 1) {
                     task->m_Entered--;
                     continue;
                 }
                 task->m_Begun = 1;
-                bool single = exclusive && !parallel;
                 if (single) {
                     manager->m_Remaining--;
                     manager->m_Next++;
                 }
-                RunTask(task, thread->m_Index);
-                task->m_Completed++;
-                if (task->m_Finishers++ == 0) {
-                    while (task->m_Completed < task->m_Entered) {
+                Task* run = manager->m_Queue[next];
+                RunTask(run, thread->m_Index);
+                run->m_Completed++;
+                if (run->m_Finishers++ == 0) {
+                    while (run->m_Completed < run->m_Entered) {
                     }
-                    task->m_Done.signal();
-                    if (!single) {
+                    run->m_Done.signal();
+                    if (shared) {
                         manager->m_Shared--;
+                    }
+                    if (!single) {
                         manager->m_Remaining--;
                         manager->m_Next++;
                     }
                     manager->m_TaskDone.signal();
                     manager->m_TaskDone2.signal();
                 }
-            } else if (parallel && task->m_Begun > 0) {
-                // The last worker only joins parallel tasks the others began.
-                s32 entered = task->m_Entered++;
-                if (task->m_Completed >= 1 || (!parallel && entered > 0)) {
-                    task->m_Entered--;
-                    continue;
-                }
-                task->m_Begun = 1;
-                RunTask(task, thread->m_Index);
-                task->m_Completed++;
             }
         }
         if (!nn::os::TryWaitEvent(&manager->m_Flushed)) {

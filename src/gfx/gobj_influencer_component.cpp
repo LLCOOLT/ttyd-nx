@@ -35,8 +35,22 @@ void GobjInfluencerComponent::calc() {
         if (!static_cast<nn::g3d::ModelObj*>(m_Model->getG3dModel())->IsBoneVisible(bone)) {
             continue;
         }
-        nn::util::Vector3f position = nn::util::Vector3f::Zero();
-        nn::util::MatrixGetAxisW(&position, world[bone]);
+        struct U64Pair {
+            u64 lo;
+            u64 hi;
+        };
+        const U64Pair* zero = reinterpret_cast<const U64Pair*>(&nn::util::Vector3f::Zero());
+        register u64 lo asm("x9") = zero->lo;
+        register u64 hi asm("x10") = zero->hi;
+        s32 b = bone;
+        asm("" : "+r"(lo), "+r"(hi), "+r"(b));
+        const nn::util::MatrixRowMajor4x3fType& mtx =
+            *reinterpret_cast<const nn::util::MatrixRowMajor4x3fType*>(
+                __builtin_annotation(reinterpret_cast<uintptr_t>(&world[b]), "fake"));
+        nn::util::Vector3f position;
+        *reinterpret_cast<volatile __uint128_t*>(&position) =
+            (static_cast<__uint128_t>(hi) << 64) | lo;
+        nn::util::MatrixGetAxisW(&position, mtx);
         GrassDrawObj* grass = g_Manager->m_GobjManager->m_Manager->m_Renderer->find<GrassDrawObj>("Grass");
         if (grass != nullptr) {
             // The position is passed as the Vector3f it is; addInfluencer reads its x, y and z.

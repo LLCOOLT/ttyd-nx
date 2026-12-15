@@ -1,5 +1,6 @@
 // The script value type math::Quat: its natives and registration.
 
+#define SCRIPT_MATH_QUAT_CPP
 #include "math/quat.h"
 
 #include <cmath>

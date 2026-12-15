@@ -237,7 +237,7 @@ public:
     Voice(Manager* owner, Slot* slot, const char* name, const char* dataName, u32 hash,
           const char* subName, Actor* actor, const PlayParam& param, VoiceBase* parent);
     Voice(Manager* owner, Slot* slot, const char* name, u32 id, const char* subName, Actor* actor,
-          const PlayParam& param, VoiceBase* parent);
+          const PlayParam& param, VoiceBase* parent = nullptr);
     Voice(Manager* owner, Slot* slot, const char* name, const data::VoiceData* data,
           const data::VoiceInfo* info, const char* subName, Actor* actor, const PlayParam& param,
           VoiceBase* parent);

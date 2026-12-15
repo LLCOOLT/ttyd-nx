@@ -98,7 +98,9 @@ bool TextWriterBase<CharType>::CalcStringRectImpl(Rectangle* rect, const CharTyp
     bool prevHasSpace = false;
     const CharType* prevStr = nullptr;
     bool isHeadOfLine = true;
-    while (reader.GetCurrentPos() <= pEnd) {
+    // The position is cast to the character type: for u16 that is a bitcast, which InstCombine
+    // ranks below pEnd and moves to the right (main: cmp end, pos; b.hs).
+    while (static_cast<const CharType*>(reader.GetCurrentPos()) <= pEnd) {
         if (code < ' ') {
             if (code == '\n' && !m_Reserved61) {
                 int kern = m_pFont->GetKerning(context.prevChar, 0);

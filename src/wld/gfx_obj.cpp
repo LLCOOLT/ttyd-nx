@@ -110,7 +110,11 @@ static inline void BindCoating(gfx::DeferredCoating* coating, gfx::CommandBuffer
 
 GfxObj::GfxObj() {
     std::memset(reinterpret_cast<u8*>(this) + 8, 0, 0x479);
-    std::memset(&m_WasEventFogShown, 0, 0x10);
+    std::memset(&m_WasEventFogShown, 0, 5);
+    std::memset(reinterpret_cast<u8*>(this) + 0x4c0, 0, 5);
+    m_MapOption = false;
+    m_UsesDynamicPeraMask = false;
+    m_PushedEftCategory = false;
 }
 
 // 0x7100359358
@@ -869,22 +873,31 @@ void GfxObj::initialize() {
     // 0x7100365234
     SetFunction(m_PlayerSilhouette->m_GetScreenPos, [this](s32& x, s32& y) {
         nn::util::Vector3fType screen;
-        math::Vec3 world = gfx::g_Manager->m_Renderer->m_PlayerPosition + math::Vec3(0.0f, 2.0f, 0.0f);
+        alignas(16) u8 worldBuf[sizeof(math::Vec3)];
+        GfxObj* self = this;
+        s32* py = &y;
+        s32* px = &x;
+        nn::util::Vector3fType* pscreen = &screen;
+        math::Vec3* pworld = reinterpret_cast<math::Vec3*>(worldBuf);
+        asm volatile("" : "+r"(self), "+r"(py), "+r"(px), "+r"(pscreen), "+r"(pworld));
+        gfx::Renderer* renderer = gfx::g_Manager->m_Renderer;
+        FAKE_BARRIER();
+        new (worldBuf) math::Vec3(renderer->m_PlayerPosition + math::Vec3(0.0f, 2.0f, 0.0f));
         math::Vec3 pos(1920.0f, 1080.0f, 1.0f);
-        if (getCamera3d()->calcScreenPos(reinterpret_cast<math::Vec3*>(&screen), world)) {
+        if (self->getCamera3d()->calcScreenPos(reinterpret_cast<math::Vec3*>(pscreen), *pworld)) {
             pos = math::Vec3(960.0f * vgetq_lane_f32(screen._v, 0) + 960.0f,
                              540.0f - 540.0f * vgetq_lane_f32(screen._v, 1), 0.0f);
         }
         f32 sx = vgetq_lane_f32(pos._v, 0) / 1920.0f;
         f32 sy = vgetq_lane_f32(pos._v, 1) / -1080.0f;
-        x = sx * gfx::g_Manager->m_Width;
-        y = (sy + 1.0) * gfx::g_Manager->m_Height;
-        s32 cx = std::max(x, 0);
+        *px = sx * gfx::g_Manager->m_Width;
+        *py = (sy + 1.0) * gfx::g_Manager->m_Height;
+        s32 cx = std::max(*px, 0);
         s32 width = gfx::g_Manager->m_Width;
-        x = cx < width ? cx : width - 1;
-        s32 cy = std::max(y, 0);
+        *px = cx < width ? cx : width - 1;
+        s32 cy = std::max(*py, 0);
         s32 height = gfx::g_Manager->m_Height;
-        y = cy < height ? cy : height - 1;
+        *py = cy < height ? cy : height - 1;
     });
     m_PlayerSilhouette->m_LinkedObj = m_SilhouetteResolver;
     gfx::filters::Silhouette* eventSilhouette = AddRenderObj<gfx::filters::Silhouette>(
@@ -1479,7 +1492,9 @@ void GfxObj::_refreshScene() {
 }
 
 // Incomplete: the field's box comes from the map's collision, which is not mapped.
-void GfxObj::_refreshShadowVolume(Category category) {
+// FAKE: always_inline (docs/FAKES.md): main inlines it into loadSettings, whose call costs
+// 350 against the threshold of 250 here.
+__attribute__((always_inline)) void GfxObj::_refreshShadowVolume(Category category) {
     gfx::CastBoxShadowObj* shadow = m_CastBoxShadow;
     if (shadow == nullptr) {
         return;
@@ -1488,19 +1503,19 @@ void GfxObj::_refreshShadowVolume(Category category) {
     for (gfx::CastBoxShadowObj::Cascade& cascade : shadow->m_Cascades) {
         cascade.m_IsValid = false;
     }
-    using GetCastBox = std::function<bool(nn::util::Vector3f&, nn::util::Vector3f&)>;
-    GetCastBox getCastBox = category == CATEGORY_FLD
-                                // 0x7100367588
-                                ? GetCastBox([](nn::util::Vector3f& min, nn::util::Vector3f& max) {
-                                      return GetMapCollisionBox(min, max);
-                                  })
-                                // 0x7100367708
-                                : GetCastBox([](nn::util::Vector3f& min, nn::util::Vector3f& max) {
-                                      nn::util::VectorSet(&min, -75.0f, -5.0f, -75.0f);
-                                      nn::util::VectorSet(&max, 75.0f, 25.0f, 75.0f);
-                                      return true;
-                                  });
-    m_CastBoxShadow->m_GetCastBox = getCastBox;
+    if (category == CATEGORY_FLD) {
+        // 0x7100367588
+        m_CastBoxShadow->setGetCastBox([](nn::util::Vector3f& min, nn::util::Vector3f& max) {
+            return GetMapCollisionBox(min, max);
+        });
+    } else {
+        // 0x7100367708
+        m_CastBoxShadow->setGetCastBox([](nn::util::Vector3f& min, nn::util::Vector3f& max) {
+            nn::util::VectorSet(&min, -75.0f, -5.0f, -75.0f);
+            nn::util::VectorSet(&max, 75.0f, 25.0f, 75.0f);
+            return true;
+        });
+    }
 }
 
 // The body of endFilter, which finalize inlines.
@@ -1650,7 +1665,8 @@ u32 GfxObj::loadSettings(s32 scene, const char* id, const void* data, bool keep)
     gfx::Renderer* renderer = gfx::g_Manager->m_Renderer;
     bool loaded = renderer->reloadRenderParams(std::string(id), true, keep);
     if (!loaded) {
-        gfx::g_Manager->m_Renderer->reloadRenderParams(std::string("fld_default"), false, keep);
+        std::string fallback("fld_default");
+        gfx::g_Manager->m_Renderer->reloadRenderParams(fallback, false, keep);
     }
     m_RenderParamsIds[scene].assign(id);
     {
@@ -1669,6 +1685,8 @@ u32 GfxObj::loadSettings(s32 scene, const char* id, const void* data, bool keep)
         shadow = m_DynamicObjShadow;
         if (!shadow->m_Params.m_UsesFixedSceneAabb) {
             shadow->m_Params.m_UsesFixedSceneAabb = true;
+            // Main reads the member again after the flag store (one load serves both stores below).
+            shadow = m_DynamicObjShadow;
             shadow->m_Params.m_FixedSceneAabbPreset = 1;
             shadow->m_FixedShadowVolume = gfx::DepthShadowObj::s_FixedSceneAabbs[1].m_Aabb;
         }
@@ -1759,12 +1777,27 @@ void GfxObj::requestStopBlur(s32 blurLevel, s32 frame, bool enableFade, f32 alph
         m_Scenes[0].m_Scene2dEarly->m_HideFlags |= gfx::RenderObj::HIDE_BY_SCRIPT;
         m_Scenes[1].m_Scene2dEarly->m_HideFlags |= gfx::RenderObj::HIDE_BY_SCRIPT;
         gfx::Renderer* renderer = gfx::g_Manager->m_Renderer;
-        gfx_obj_event::RenderEventArg arg;
+        struct LocalArg {
+            LocalArg() {}
+            f32 m_Rate;
+            f32 m_BlurLevel;
+            f32 m_Frame;
+            f32 m_Fade;
+            f32 m_AlphaTo;
+            u32 m_Pad14;
+            u64 m_Pad18[2] = {};
+            s32 m_Type;
+            u8 m_Pad2c[4];
+            u64 m_Pad30 = 0;
+            std::string m_Name;
+        };
+        LocalArg arg;
+        arg.m_Rate = 1.0f;
         arg.m_BlurLevel = static_cast<f32>(static_cast<u32>(blurLevel));
         arg.m_Frame = static_cast<f32>(static_cast<u32>(frame));
+        arg.m_Pad14 = 0;
         arg.m_Fade = enableFade ? 1.0f : 0.0f;
         arg.m_AlphaTo = alphaTo;
-        arg.m_Rate = 1.0f;
         arg.m_Type = 6;
         renderer->sendEvent(gfx_obj_event::EVENT_STOP_BLUR, &arg);
     }

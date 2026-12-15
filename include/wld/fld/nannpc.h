@@ -305,6 +305,10 @@ extern __attribute__((visibility("hidden"))) MassWork g_MassWork[2];
 inline MassWork& GetMassWork() {
     return pouch::g_PouchData->gameoverNoCheck ? g_MassWork[1] : g_MassWork[0];
 }
+// The same, out of line (no copy left in main: the link inlines it). FAKE: OUT_OF_LINE_ACCESSOR
+// (docs/FAKES.md): the battle Fuzzy Horde's set-up tests its loop with it, so the loop holds a call
+// before the link and is not rotated (and so not peeled) there, as in main.
+MassWork& GetMassWorkOutOfLine();
 
 }  // namespace nannpc
 }  // namespace fld

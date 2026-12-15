@@ -410,7 +410,7 @@ inline void SetAabb(nn::g3d::Aabb* box, const nn::util::Vector3fType* points, in
     box->max._v = max;
 }
 
-// 0x710091cb10
+// 0x710091d500
 // Takes the eight corners from clip space into the world: each through the inverse of
 // `view` * `projection`, divided by its w.
 // FAKE: noinline (docs/FAKES.md): main calls it out of line from Shadow::calcMatrices.
@@ -420,11 +420,15 @@ __attribute__((noinline)) static void UnprojectCorners(nn::util::Vector3fType* c
     f32 determinant;
     float32x4x4_t inverse = nn::util::neon::MatrixInverse4x4(&determinant, viewProjection);
     for (s32 i = 0; i < 8; i++) {
-        float32x4_t t = nn::util::neon::VectorTransform(corners[i]._v, inverse);
+        // (x, y, z, 1) through all four rows (main's fmul/fmla over row 3 and its 8-wide
+        // `mov v.s[0]` lane setup), not VectorTransform's vaddq of row 3.
+        float32x4_t c = corners[i]._v;
+        float32x4_t t = nn::util::neon::Vector4Transform(
+            nn::util::neon::VectorSet(vgetq_lane_f32(c, 0), vgetq_lane_f32(c, 1), vgetq_lane_f32(c, 2), 1.0f), inverse);
         f32 invW = 1.0f / vgetq_lane_f32(t, 3);
-        corners[i]._v = nn::util::neon::VectorSet(vgetq_lane_f32(t, 0) * invW,
-                                                  vgetq_lane_f32(t, 1) * invW,
-                                                  vgetq_lane_f32(t, 2) * invW, 0.0f);
+        float32x4_t point = {vgetq_lane_f32(t, 0) * invW, vgetq_lane_f32(t, 1) * invW,
+                             vgetq_lane_f32(t, 2) * invW, 0.0f};
+        corners[i]._v = point;
     }
 }
 
@@ -597,14 +601,14 @@ __attribute__((noinline)) static bool CalcLiSPSMMatrices(LiSPSMState* state, s32
                                const nn::util::Vector4fType* eye, const void* volume) {
     using namespace nn::util::neon;
     const DepthShadowObj::CasterVolume* casterVolume = static_cast<const DepthShadowObj::CasterVolume*>(volume);
-    float32x4_t light = lightDir->_v;
-    float32x4_t eyePos = eye[0]._v;
-    float32x4_t eyeDir = eye[1]._v;
-
     // 1. The light's view: up is the camera's direction, or the axis the light is least along
-    // when the two are within 5 degrees.
+    // when the two are within 5 degrees. main reads the direction once before the cosine and
+    // the light and eye again after it, so neither pointer is promoted to a value.
+    float32x4_t eyeDir = eye[1]._v;
     float32x4_t up = eyeDir;
-    if (std::fabs(Dot(up, light)) > cosf(nn::util::detail::FloatPi / nn::util::detail::FloatDegree180 * 5.0f)) {
+    f32 limit = cosf(nn::util::detail::FloatPi / nn::util::detail::FloatDegree180 * 5.0f);
+    float32x4_t light = lightDir->_v;
+    if (std::fabs(Dot(eye[1]._v, light)) > limit) {
         f32 axis[3] = {0.0f, 0.0f, 0.0f};
         f32 components[3] = {vgetq_lane_f32(light, 0), vgetq_lane_f32(light, 1), vgetq_lane_f32(light, 2)};
         s32 least = std::fabs(components[0]) > std::fabs(components[1]) ? 1 : 0;
@@ -614,6 +618,7 @@ __attribute__((noinline)) static bool CalcLiSPSMMatrices(LiSPSMState* state, s32
         axis[least] = 1.0f;
         up = VectorSet(axis[0], axis[1], axis[2], 0.0f);
     }
+    float32x4_t eyePos = eye[0]._v;
     view->_m = LookAt(eyePos, vaddq_f32(light, eyePos), up);
     nn::util::MatrixIdentity(projection);
 
@@ -817,11 +822,11 @@ void Shadow::calcMatrices(const nn::util::Vector3fType& cameraView, const nn::ut
                                           reinterpret_cast<const nn::util::MatrixRowMajor4x4fType*>(&cameraProjection),
                                           reinterpret_cast<const nn::util::Vector4fType*>(&eye), volume);
     }
-    viewProj->_m = nn::util::neon::MatrixMultiply4x4(m_View._m, m_Projection._m);
+    viewProj->_m = nn::util::neon::MatrixMultiply4x3(m_View._m, m_Projection._m);
 
     // The light's volume: the cube's corners in the world, their box and the six sides.
-    // FAKE: main keeps the corner loop rolled (docs/FAKES.md).
-#pragma clang loop unroll(disable)
+    // Still U: main's box loop runs over corners 1-7 (the first corner's pass dropped) and loads
+    // the stack argument `volume` inside the branch; ours runs all eight and loads it up front.
     for (s32 i = 0; i < 8; i++) {
         m_Vectors[i]._v = nn::util::neon::VectorSet(VOLUME_CORNERS[i][0], VOLUME_CORNERS[i][1], VOLUME_CORNERS[i][2], 0.0f);
     }
@@ -835,7 +840,7 @@ void Shadow::calcMatrices(const nn::util::Vector3fType& cameraView, const nn::ut
     m_Params.unmap();
     nn::util::Vector4fType* second = static_cast<nn::util::Vector4fType*>(
         m_SecondParams.m_Buffers[m_SecondParams.m_Current].m_Buffer.Map());
-    *second = m_SecondValue;
+    second->_v = m_SecondValue._v;
     m_SecondParams.unmap();
 }
 

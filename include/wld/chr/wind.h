@@ -14,6 +14,8 @@ namespace chr {
 // The offsets of one rotation type (the values of the unit's table map).
 struct WindTable {
     WindTable() : table(nullptr), size(0) {}
+    WindTable(const math::Vec3* table_, s32 size_) : table(table_), size(size_) {}
+    WindTable(const WindTable& other) : table(other.table), size(other.size) {}
 
     const math::Vec3* table;
     s32 size;

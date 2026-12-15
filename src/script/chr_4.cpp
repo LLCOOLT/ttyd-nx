@@ -318,10 +318,20 @@ static void FixPeraDir(ChrHandle handle, bool is_fix, bool reset_internal_dir) {
             bool front = direction.isFrontFace();
             f32 camAngle = chr->m_ModelLoads.m_Model.operator->()->getCameraAngle();
             f32 offset;
-            if (!left) {
-                offset = front ? 150.0f : 20.0f;
+            if (left) {
+                if (front) {
+                    offset = 210.0f;
+                    asm("");
+                } else {
+                    offset = 330.0f;
+                }
             } else {
-                offset = front ? 210.0f : 330.0f;
+                if (front) {
+                    offset = 150.0f;
+                    asm("");
+                } else {
+                    offset = 20.0f;
+                }
             }
             dir = camAngle + offset;
             direction.m_Flags &= ~wld::chr::DIRECTION_DIR_OVERRIDE;

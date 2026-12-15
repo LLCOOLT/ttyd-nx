@@ -171,7 +171,7 @@ public:
 // The voice data module of one sound category (data/voice/data_sound_<category>.elf).
 struct VoiceDataElf {
     Handle m_File;           // the TargetElfFile
-    const char* m_Category;  // the category's name
+    const char* m_Category = nullptr;  // the category's name (main zeroes it before the file opens)
 };
 
 // The game's 3D sound engines (class names from RTTI): the back end's NX engine (methods from

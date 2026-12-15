@@ -7,6 +7,7 @@
 #include "as/context.h"
 #include "as/register.h"
 #include "as/string.h"
+#include "math/math.h"
 #include "math/matrix.h"
 #include "math/random.h"
 #include "math/vector.h"
@@ -326,9 +327,12 @@ void rsh_00::updateMoamoa() {
     if (work->m_Count <= 0) {
         return;
     }
+    // The counter is declared first: its loop phi then comes first, and LSR keeps `i` itself as the
+    // induction variable (main's `sub w8, w24, #9` in the delay step) rather than `i - 9`.
+    s32 i = 0;
     wld::fld::nannpc::MassNpc* npc = wld::fld::nannpc::GetMassWork().table.get();
     Moamoa* moamoa = work->m_Moamoas;
-    for (s32 i = 0; i < g_MoamoaWork->m_Count; i++, moamoa++, npc++) {
+    for (; i < g_MoamoaWork->m_Count; i++, moamoa++, npc++) {
         switch (moamoa->m_Seq) {
         case MOAMOA_SEQ_DELAY: {
             s32 delay;
@@ -351,20 +355,29 @@ void rsh_00::updateMoamoa() {
             moamoa->m_SeqTimer -= pouch::g_PouchData->fieldTimeStep;
             break;
         case MOAMOA_SEQ_APPEAR: {
-            if (moamoa->m_SeqTimer >= 40.0f) {
-                moamoa->m_Seq++;
-                break;
-            }
-            moamoa->m_SeqTimer += pouch::g_PouchData->fieldTimeStep;
-            if (moamoa->m_Se.isValid()) {
-                snd::se::SetPos(moamoa->m_Se, snd::fnd::Vec3(moamoa->m_Pos.get_x(), moamoa->m_Pos.get_y(), moamoa->m_Pos.get_z()));
-            }
-            f32 dist = IntplValue(5.0f, 0.0f, 2, static_cast<s32>(moamoa->m_SeqTimer), 40, false);
-            if (moamoa->m_Flags & MOAMOA_FLAG_APPEARED) {
-                npc->pos = math::Vec3(moamoa->m_Pos.get_x(), moamoa->m_Pos.get_y() - dist * nn::util::CosEst(moamoa->m_Phase), moamoa->m_Pos.get_z());
+            if (moamoa->m_SeqTimer < 40.0f) {
+                moamoa->m_SeqTimer += pouch::g_PouchData->fieldTimeStep;
+                if (moamoa->m_Se.isValid()) {
+                    snd::se::SetPos(moamoa->m_Se, snd::fnd::Vec3(moamoa->m_Pos.get_x(), moamoa->m_Pos.get_y(), moamoa->m_Pos.get_z()));
+                }
+                // Main reads the flags before the IntplValue call (`ldurh w23` kept across it): the
+                // call is written in each branch and hoisted above the test. The position is written
+                // one component at a time (a lane insert per component), and the sine and cosine come
+                // from math::SinRad/CosRad, inlined only at the link (their reductions keep
+                // `radian * Float1Divided2Pi`, as main's `fmul s4, s1, s9`).
+                if (moamoa->m_Flags & MOAMOA_FLAG_APPEARED) {
+                    f32 dist = IntplValue(5.0f, 0.0f, 2, static_cast<s32>(moamoa->m_SeqTimer), 40, false);
+                    npc->pos.set_x(moamoa->m_Pos.get_x());
+                    npc->pos.set_y(moamoa->m_Pos.get_y() - dist * math::CosRad(moamoa->m_Phase));
+                    npc->pos.set_z(moamoa->m_Pos.get_z());
+                } else {
+                    f32 dist = IntplValue(5.0f, 0.0f, 2, static_cast<s32>(moamoa->m_SeqTimer), 40, false);
+                    npc->pos.set_x(moamoa->m_Pos.get_x() + dist * math::SinRad(moamoa->m_Phase));
+                    npc->pos.set_y(moamoa->m_Pos.get_y() - dist * math::CosRad(moamoa->m_Phase));
+                    npc->pos.set_z(moamoa->m_Pos.get_z());
+                }
             } else {
-                npc->pos = math::Vec3(moamoa->m_Pos.get_x() + dist * nn::util::SinEst(moamoa->m_Phase),
-                                      moamoa->m_Pos.get_y() - dist * nn::util::CosEst(moamoa->m_Phase), moamoa->m_Pos.get_z());
+                moamoa->m_Seq++;
             }
             break;
         }
@@ -374,9 +387,12 @@ void rsh_00::updateMoamoa() {
         }
     }
 
-    npc = wld::fld::nannpc::GetMassWork().table.get();
-    moamoa = g_MoamoaWork->m_Moamoas;
-    for (s32 i = 0; i < g_MoamoaWork->m_Count; i++, moamoa++, npc++) {
+    // Fresh variables, the moamoa first: main steps the moamoa before the NPC in this loop's latch.
+    Moamoa* animMoamoa = g_MoamoaWork->m_Moamoas;
+    wld::fld::nannpc::MassNpc* animNpc = wld::fld::nannpc::GetMassWork().table.get();
+    for (s32 i = 0; i < g_MoamoaWork->m_Count; i++, animMoamoa++, animNpc++) {
+        Moamoa* moamoa = animMoamoa;
+        wld::fld::nannpc::MassNpc* npc = animNpc;
         if (!moamoa->m_AnimChanged) {
             continue;
         }
@@ -388,7 +404,8 @@ void rsh_00::updateMoamoa() {
             moamoa->m_AnimStart = pouch::g_PouchData->fieldTime;
         }
         if (moamoa->m_Anim == 0) {
-            std::uniform_int_distribution<s32> dist(anim->m_First, anim->m_First + anim->m_Num - 1);
+            // Main passes m_Num - 1 as the upper bound (`sub w8, w8, #1`), not m_First + m_Num - 1.
+            std::uniform_int_distribution<s32> dist(anim->m_First, anim->m_Num - 1);
             npc->texId = dist(math::g_RandomEngine);
         }
     }

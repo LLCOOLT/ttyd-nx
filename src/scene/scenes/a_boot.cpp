@@ -26,6 +26,9 @@
 #include "wld/cam/manager.h"
 #include "wld/manager.h"
 
+// Set once snd::SetupThread has loaded the sound data (0x7102545654, src/snd/proxy_mem_snd.cpp).
+extern bool g_IsStartupDone;
+
 namespace scene {
 
 // The start-up data (0x71025250e0, src/gfx/ocean_clip_component.cpp; scene/startup_data.h):
@@ -38,9 +41,8 @@ public:
 // FAKE: hidden (docs/FAKES.md): main reaches the start-up data directly from the boot scene.
 extern __attribute__((visibility("hidden"))) StartupData g_StartupDataInstance;
 
-// Start-up has finished (0x7102545654), and the boot scene has seen it (0x7102545658). Defined
-// in units not decompiled yet; the names are provisional.
-extern bool g_IsStartupDone;
+// The boot scene has seen that start-up has finished (0x7102545658). Defined in a unit not
+// decompiled yet; the name is provisional.
 extern bool g_IsBootStarted;
 
 namespace scenes {
@@ -164,7 +166,7 @@ bool A_Boot::exec() {
     }
     case 3: {
         gfx::TextureLibrary* library = gfx::g_Manager->m_TextureLibrary;
-        bool isEmpty = library->m_Entries.empty();
+        s32 isEmpty = library->m_Entries.empty();
         if (isEmpty) {
             library->loadStartup();
         }

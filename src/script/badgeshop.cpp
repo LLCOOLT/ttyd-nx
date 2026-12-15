@@ -2,6 +2,9 @@
 
 // FAKE: ItemHandle copies keep the base vtable store (include/wld/fld/item/item.h).
 #define TTYD_ITEM_HANDLE_COPY_DEFERRED
+// FAKE: HandleBase's destructor is inline in this unit (include/util/handle.h), as main's was: with it
+// visibly empty, name_disp_all's std::function deleting destructor drops its vptr store (docs/FAKES.md).
+#define TTYD_HANDLE_BASE_DTOR_INLINE
 
 #include <cstdio>
 #include <cstring>
@@ -480,9 +483,8 @@ void name_disp_all() {
             ui::Layer* l = layer;
             ui::BindModel* m = l->m_Model;
             // FAKE (as shop's $_1), so GVN cannot forward the tested null into the scale
-            // store and drop the test. The asm is a scheduling barrier: main loads the handle's type,
-            // serial, row, then index (no ldp); ours pairs index and type (4 bytes, not matched).
-            FAKE_VALUE_VOLATILE(l);
+            // store and drop the test; __builtin_annotation avoids INLINEASM scheduling effects.
+            l = reinterpret_cast<ui::Layer*>(__builtin_annotation(reinterpret_cast<uintptr_t>(l), "fake"));
             if (m != nullptr) {
                 m->m_Translate = pos;
                 l = layer;

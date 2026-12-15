@@ -26,62 +26,38 @@ const char* const sDefaultIblNames[Env2dObj::IBL_COUNT] = {
     "nok_01_Specular-CC",
 };
 
-// The defaults of an environment.
-void ResetEnv(Env2dObj::Env& env) {
-    env.m_LightAltitude = 45.0f;
-    env.m_LightAzimuth = 170.0f;
-    env.m_ExposureBias = 0.0f;
-    nn::util::VectorSet(&env.m_LightColor, 1.0f, 1.0f, 1.0f);
-    nn::util::VectorSet(&env.m_Intensities, 1.0f, 1.0f, 1.0f);
-    env.m_Params = {0.0f, 0.0f, 0.0f, 0.0f};
-    for (s32 i = 0; i < Env2dObj::IBL_COUNT; i++) {
-        env.m_IblSlots[i] = nn::gfx::DescriptorSlot();
-    }
-}
-
 }  // namespace
 
 // 0x71009ef2b4
 Env2dObj::Env2dObj(Manager& manager) : RenderObj(manager), m_Base(nullptr) {
+    auto* memory = m_Manager->m_BufferMemory;
     for (s32 i = 0; i < ENV_COUNT; i++) {
-        ResetEnv(m_Envs[i]);
-    }
-    m_SamplerSlot = nn::gfx::DescriptorSlot();
-    m_PreDfgSlot = nn::gfx::DescriptorSlot();
-    m_SecondSamplerSlot = nn::gfx::DescriptorSlot();
-    for (s32 i = 0; i < ENV_COUNT; i++) {
-        m_Uniforms[i].initialize(m_Manager->m_BufferMemory, sizeof(Constants));
+        m_Uniforms[i].initialize(memory, sizeof(Constants));
         m_Uniforms[i].zero();
     }
-    nn::gfx::SamplerInfo info = {};
-    info.SetDefault();
-    std::function<void(nn::gfx::SamplerInfo&)> setup = [](nn::gfx::SamplerInfo&) {};
-    if (setup) {
-        setup(info);
-    }
-    m_Sampler.Initialize(&g_Manager->m_Device, info);
-    m_SamplerSlot = g_Manager->registerSampler(&m_Sampler);
+    m_Sampler.initialize([](nn::gfx::SamplerInfo&) {});
 
     // The three environments' settings.
     {
-        std::string empty;
+        std::string empty("");
         for (s32 i = 0; i < IBL_COUNT; i++) {
             m_Envs[0].m_IblNames[i] = empty;
         }
     }
     {
-        std::string empty;
+        std::string empty("");
         for (s32 i = 0; i < IBL_COUNT; i++) {
             m_Envs[1].m_IblNames[i] = empty;
         }
     }
     m_Envs[1].m_LightAltitude = 17.0f;
     m_Envs[1].m_LightAzimuth = 180.0f;
-    m_Envs[1].m_Params = {-280.0f, 0.0f, 0.0f, 0.0f};
+    m_Envs[1].m_Params.x = -280.0f;
+    m_Envs[1].m_Params.y = 0.0f;
     nn::util::VectorSet(&m_Envs[1].m_LightColor, 1.0f, 0.9f, 0.8f);
     nn::util::VectorSet(&m_Envs[1].m_Intensities, 3.0f, 1.0f, 0.9f);
     {
-        std::string empty;
+        std::string empty("");
         for (s32 i = 0; i < IBL_COUNT; i++) {
             m_Envs[2].m_IblNames[i] = empty;
         }
@@ -89,14 +65,15 @@ Env2dObj::Env2dObj(Manager& manager) : RenderObj(manager), m_Base(nullptr) {
     nn::util::VectorSet(&m_Envs[2].m_LightColor, 0.6f, 0.43f, 0.5f);
     m_Envs[2].m_LightAltitude = 17.0f;
     m_Envs[2].m_LightAzimuth = 177.0f;
-    m_Envs[2].m_Params = {100.0f, 0.0f, 0.0f, 0.0f};
     nn::util::VectorSet(&m_Envs[2].m_Intensities, 0.0f, 1.0f, 0.7f);
+    m_Envs[2].m_Params.x = 100.0f;
+    m_Envs[2].m_Params.y = 0.0f;
 }
 
 // 0x71009ef9f0
 Env2dObj::~Env2dObj() {
     Manager* manager = g_Manager;
-    m_Sampler.Finalize(&manager->m_Device);
+    m_Sampler.m_Sampler.Finalize(&manager->m_Device);
     for (s32 i = 0; i < ENV_COUNT; i++) {
         m_Uniforms[i].finalize();
     }
@@ -182,8 +159,8 @@ void Env2dObj::draw(CommandBuffer& buffer) {
     bindConstants(buffer, 0);
     setTextures(buffer, m_Envs[0]);
     if (m_PreDfgSlot.IsValid()) {
-        buffer.current().SetTextureAndSampler(31, nn::gfx::ShaderStage_Pixel, m_PreDfgSlot, m_SamplerSlot);
-        buffer.current().SetTextureAndSampler(31, nn::gfx::ShaderStage_Compute, m_PreDfgSlot, m_SamplerSlot);
+        buffer.current().SetTextureAndSampler(31, nn::gfx::ShaderStage_Pixel, m_PreDfgSlot, m_Sampler.m_Slot);
+        buffer.current().SetTextureAndSampler(31, nn::gfx::ShaderStage_Compute, m_PreDfgSlot, m_Sampler.m_Slot);
     }
 }
 
@@ -200,18 +177,18 @@ void Env2dObj::bindConstants(CommandBuffer& buffer, s32 index) const {
 void Env2dObj::setTextures(CommandBuffer& buffer, const Env& env) {
     nn::gfx::DescriptorSlot slot = env.m_IblSlots[0];
     if (slot.IsValid()) {
-        buffer.current().SetTextureAndSampler(13, nn::gfx::ShaderStage_Pixel, slot, m_SamplerSlot);
-        buffer.current().SetTextureAndSampler(13, nn::gfx::ShaderStage_Compute, slot, m_SamplerSlot);
+        buffer.current().SetTextureAndSampler(13, nn::gfx::ShaderStage_Pixel, slot, m_Sampler.m_Slot);
+        buffer.current().SetTextureAndSampler(13, nn::gfx::ShaderStage_Compute, slot, m_Sampler.m_Slot);
     }
     slot = env.m_IblSlots[1];
     if (slot.IsValid()) {
-        buffer.current().SetTextureAndSampler(30, nn::gfx::ShaderStage_Pixel, slot, m_SamplerSlot);
-        buffer.current().SetTextureAndSampler(30, nn::gfx::ShaderStage_Compute, slot, m_SamplerSlot);
+        buffer.current().SetTextureAndSampler(30, nn::gfx::ShaderStage_Pixel, slot, m_Sampler.m_Slot);
+        buffer.current().SetTextureAndSampler(30, nn::gfx::ShaderStage_Compute, slot, m_Sampler.m_Slot);
     }
     slot = env.m_IblSlots[2];
     if (slot.IsValid()) {
-        buffer.current().SetTextureAndSampler(28, nn::gfx::ShaderStage_Pixel, slot, m_SamplerSlot);
-        buffer.current().SetTextureAndSampler(28, nn::gfx::ShaderStage_Compute, slot, m_SamplerSlot);
+        buffer.current().SetTextureAndSampler(28, nn::gfx::ShaderStage_Pixel, slot, m_Sampler.m_Slot);
+        buffer.current().SetTextureAndSampler(28, nn::gfx::ShaderStage_Compute, slot, m_Sampler.m_Slot);
     }
 }
 

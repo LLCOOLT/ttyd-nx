@@ -22,7 +22,7 @@ public:
     // The most group files one level holds, and the most levels.
     static const s32 FILE_COUNT = 32;
     static const s32 LEVEL_COUNT = 8;
-    static const s32 NAME_LENGTH = 0x84;
+    static const s32 NAME_LENGTH = 0x80;
     static const s32 COMMAND_NAME_LENGTH = 0x81;
 
     // What a request does.
@@ -63,15 +63,34 @@ public:
 
     // A pushed level of the sound heap.
     struct Level {
-        Level() : heapLevel(0), loadFlags(), name(), data(), sizes(), fileCount(0) {}
+        // FAKE: volatile stores prevent MemCpyOpt from merging heapLevel/fileCount into the
+        // neighboring memsets (0x104/0x204) and keep the 32 stur xzr stores in forward order
+        // before files[0]; always_inline keeps Group::Group and Group::Create from outlining Level().
+        struct VolatileZero {
+            __attribute__((always_inline)) VolatileZero(s32& x) { *reinterpret_cast<volatile s32*>(&x) = 0; }
+        };
+        struct Zero256 {
+            __attribute__((always_inline)) Zero256(void* p) {
+                typedef u64 __attribute__((aligned(4))) u64_a4;
+                volatile u64_a4* dst = reinterpret_cast<volatile u64_a4*>(p);
+                for (s32 i = 0; i < 32; i++) {
+                    dst[i] = 0;
+                }
+            }
+        };
+        __attribute__((always_inline))
+        Level() : heapLevelInit(heapLevel), zero256(loadFlags), data(), sizes(), fileCountInit(fileCount) {}
 
         s32 heapLevel;
+        [[no_unique_address]] VolatileZero heapLevelInit;
         u32 loadFlags[FILE_COUNT];
+        [[no_unique_address]] Zero256 zero256;
         char name[NAME_LENGTH];
         Handle files[FILE_COUNT];
         GroupData* data[FILE_COUNT];
         size_t sizes[FILE_COUNT];
         s32 fileCount;
+        [[no_unique_address]] VolatileZero fileCountInit;
     };
 
     // (0x710002b60c)

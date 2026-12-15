@@ -435,6 +435,11 @@ bool IsAccessedByPlayer(const Npc* npc, const player::Player* player) {
     return GetShapeOwner(hit->m_Other) == player;
 }
 
+bool IsTalkOffered(const Npc* npc) {
+    const chr::Access* access = npc->m_Access;
+    return access != nullptr && access->offered && access->offeredSeen && access->balloonSubType == 2;
+}
+
 // The player's "." part (its body), or a default shape when it has none.
 // FAKE: always_inline (docs/FAKES.md): main reads the body part at each test.
 __attribute__((always_inline)) static inline const collision::hit::ShapeObj* GetBodyPart(const player::Player* player) {

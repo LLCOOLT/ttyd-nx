@@ -276,8 +276,8 @@ s32 winRootMain(WinWork* wp) {
         gfx::SceneDrawEvent ev;
         ev.m_Width = 1.0f;
         ev.m_Height = 8.0f;
-        *reinterpret_cast<f32*>(&ev.pad_08[0]) = 8.0f;
-        *reinterpret_cast<f32*>(&ev.pad_08[1]) = 0.75f;
+        ev.m_Param0 = 8.0f;
+        ev.m_Param2 = 0.75f;
         ev.m_Arg = 6;
         g_Wld->m_GfxObj->m_Scenes[0].m_Scene2dEarly->m_HideFlags |= 1;
         g_Wld->m_GfxObj->m_Scenes[1].m_Scene2dEarly->m_HideFlags |= 1;

@@ -35,7 +35,9 @@ void Fall::enter(Item* item) {
 // 0x710079a450
 void Fall::update(Item* item) {
     chr::Bound& bound = item->getBound();
-    math::Vec3 start = item->m_Position;
+    // The start position is read through the Chr base (main keeps the later reads of it separate).
+    chr::Chr* chr = item;
+    math::Vec3 start = chr->m_Position;
     math::Vec3 pos = start;
     f32 frames = item->m_Owner->m_Clock->m_Frames;
     if (frames > 0.0f) {
@@ -53,15 +55,21 @@ void Fall::update(Item* item) {
         snd::se::PlayPos("", "SE_BTL_CMN_Coin_Landing", start.get_x(), start.get_y(), start.get_z(), snd::Fade(0.0f),
                          0.0f, 1.0f);
         BattleWork* battle = g_BattleWork;
-        f32 audienceY = ui::g_DispScale * -50.0f;
-        f32 floorY = (battle->m_BattleFlags & BATTLEFLAG_BATTLE_ON_AUDIENCE_AREA) ? audienceY : 0.0f;
-        math::Vec3 land(nn::util::neon::VectorSetLanes(pos.get_x(), audienceY, pos.get_z()));
+        math::Vec3 land;
+        f32 audienceY;
+        if (battle->m_BattleFlags & BATTLEFLAG_BATTLE_ON_AUDIENCE_AREA) {
+            audienceY = ui::g_DispScale * -50.0f;
+            land = math::Vec3(nn::util::neon::VectorSetLanes(pos.get_x(), audienceY, pos.get_z()));
+        } else {
+            land = math::Vec3(nn::util::neon::VectorSetLanes(pos.get_x(), 0.0f, pos.get_z()));
+            audienceY = ui::g_DispScale * -50.0f;
+        }
         item->m_BoundCount++;
         item->m_FirstBoundPos = land;
         bound.landCount += 1.0f;
-        pos.set_y(floorY);
-        speedY = bound.speedY * -0.5f;
-        bound.speedY = speedY;
+        pos.set_y((battle->m_BattleFlags & BATTLEFLAG_BATTLE_ON_AUDIENCE_AREA) ? audienceY : 0.0f);
+        bound.speedY *= -0.5f;
+        speedY = bound.speedY;
     }
 
     if (item->m_BoundCount >= 1 && speedY < 0.1f) {
@@ -71,12 +79,13 @@ void Fall::update(Item* item) {
         const math::Vec3& at = item->m_Position;
         snd::se::PlayPos("", "SE_BTL_ITEM_Coin_Get", at.get_x(), at.get_y(), at.get_z(), snd::Fade(0.0f), 0.0f, 1.0f);
         if (item->m_GetOnLand) {
-            s16 coin = pouch::g_PouchData->coin;
-            if (coin == pouch::COIN_MAX && item->m_Count > 0) {
+            pouch::PouchData* pouch = pouch::g_PouchData;
+            s32 count = item->m_Count;
+            if (pouch->coin == pouch::COIN_MAX && count > 0) {
                 pouch::g_CoinOverflow = true;
             }
-            s16 sum = coin + static_cast<s16>(item->m_Count);
-            pouch::g_PouchData->coin = std::min<s16>(std::max<s16>(sum, 0), pouch::COIN_MAX);
+            s16 sum = pouch->coin + count;
+            pouch->coin = std::min<s16>(std::max<s16>(sum, 0), pouch::COIN_MAX);
         }
         item->m_StateManager.change(ITEM_STATE_IDLE);
         item->m_ExistState = 2;

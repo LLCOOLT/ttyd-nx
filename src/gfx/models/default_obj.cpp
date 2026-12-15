@@ -1757,6 +1757,23 @@ void DefaultObj::setMatrix(const nn::util::MatrixRowMajor4x3fType& mtx) {
     m_Srt->m_IsDirty |= dirty;
 }
 
+// FAKE: setMatrix for Model::calc, inlined there after the link (see the header).
+void DefaultObj::setMatrixLate(const nn::util::MatrixRowMajor4x3fType& mtx) {
+    SrtOrderMtx43* matrix = m_Matrix;
+    matrix->m_Mtx = mtx;
+    *matrix->m_OwnerDirty = true;
+    // The translation is set without marking the transform dirty a second time.
+    bool dirty = m_Srt->m_IsDirty;
+    m_Srt->m_IsDirty = false;
+    nn::util::Vector3fType translate;
+    nn::util::MatrixGetAxisW(&translate, mtx);
+    m_Translate->set(translate);
+    if (!m_LocatorChanged && m_Srt->m_IsDirty) {
+        m_LocatorChanged = true;
+    }
+    m_Srt->m_IsDirty |= dirty;
+}
+
 // 0x710026cd4c
 void DefaultObj::enablePeraShadow(bool disable) {
     PeraShadowComponent* component = getComponent<PeraShadowComponent>();
@@ -1880,23 +1897,40 @@ void DefaultObj::setChangeIbl(s32 shapeIndex, const char* specular, const char* 
 
 // 0x7100266338
 ModelShaderType DefaultObj::resolveShaderType(ModelShaderType type, CollectType collect, s32 shapeIndex) {
-    if (type == 0) {
+    if (__builtin_expect_with_probability(type == 0, 1, 0.45)) {
         return m_DefaultShaderType;
     }
-    if (type == 0xb) {
-        return static_cast<ModelShaderType>(m_UsesAltShadowShader ? 0xc : 0xb);
-    }
-    if (type != 0x25) {
+    if (__builtin_expect_with_probability(type != 0x25, 1, 0.65)) {
+        if (type == 0xb) {
+            return static_cast<ModelShaderType>(m_UsesAltShadowShader ? 0xc : 0xb);
+        }
         return type;
     }
     // Type 0x25: chosen from the collect type and the display type.
     static const ModelShaderType kLowCollectTypes[5] = {};  // 0x7100d17d78 (not read yet)
     ModelShaderType result;
-    if (collect < 5) {
+    switch (collect) {
+    case 0:
+    case 1:
+    case 2:
+    case 3:
+    case 4:
         result = kLowCollectTypes[collect];
-    } else if (collect - 5 < 2) {
+        break;
+    case 5:
+    case 6:
         result = static_cast<ModelShaderType>(4);
-    } else {
+        break;
+    case 7:
+    case 8:
+    case 9:
+    case 10:
+    case 11:
+    case 12:
+    case 13:
+    case 14:
+    case 15:
+    default: {
         ModelShaderType base = m_DefaultShaderType;
         switch (collect) {
         case 7:
@@ -1933,6 +1967,9 @@ ModelShaderType DefaultObj::resolveShaderType(ModelShaderType type, CollectType 
                 }
                 break;
             }
+            case 0xd:
+                result = static_cast<ModelShaderType>(8);
+                break;
             case DISPLAY_TYPE_PLANE_CLIP:
             case 9:
                 result = static_cast<ModelShaderType>(0xd);
@@ -1945,15 +1982,14 @@ ModelShaderType DefaultObj::resolveShaderType(ModelShaderType type, CollectType 
                 }
                 break;
             }
-            case 0xd:
-                result = static_cast<ModelShaderType>(5);
-                break;
             default:
                 result = base;
                 break;
             }
             break;
         }
+        break;
+    }
     }
     if (m_Scene != nullptr) {
         s32 sceneMode = m_Scene->m_DrawStep;
@@ -1963,12 +1999,21 @@ ModelShaderType DefaultObj::resolveShaderType(ModelShaderType type, CollectType 
             result = static_cast<ModelShaderType>(0x12);
         }
     }
-    if (collect - 0xd < 2 || collect == 0xb) {
+    switch (collect) {
+    case 9:
+        if (m_Shapes[shapeIndex]->m_RenderCategory == 1) {
+            result = static_cast<ModelShaderType>(1);
+        }
+        break;
+    case 0xb:
+    case 0xd:
+    case 0xe:
         result = static_cast<ModelShaderType>(1);
-    } else if (collect == 9 && m_Shapes[shapeIndex]->m_RenderCategory == 1) {
-        result = static_cast<ModelShaderType>(1);
+        break;
+    default:
+        break;
     }
-    if ((m_DisplayType == DISPLAY_TYPE_PLANE_CLIP) & (result == 1)) {
+    if (m_DisplayType == DISPLAY_TYPE_PLANE_CLIP && result == 1) {
         result = static_cast<ModelShaderType>(0xe);
     }
     s32 materialIndex = m_G3dModel.GetShape(shapeIndex)->GetResource()->GetMaterialIndex();
@@ -2008,7 +2053,9 @@ void DefaultObj::setupShape(CommandBuffer& buffer, CollectType type, s32 shapeIn
     // The skeleton's matrix palette (vertex constant buffer 5) and the shape's own block
     // (buffer 7, 0x100 bytes), each skipped when the renderer's per-thread cache already has it.
     const nn::g3d::SkeletonObj* skeleton = m_G3dModel.GetSkeleton();
-    if (skeleton->IsBlockBufferValid()) {
+    // FAKE: __builtin_expect_with_probability (docs/FAKES.md): keep skeleton block-valid branch
+    // slightly below 50% so MachineCSE does not hoist pfnc_nvnBufferGetAddress GOT load to entry.
+    if (__builtin_expect_with_probability(skeleton->IsBlockBufferValid(), 0, 0.6)) {
         nn::gfx::GpuAddress address;
         address.ToData()->value = nvnBufferGetAddress(skeleton->GetMtxBlock(m_CalcBufferIndex)->GetNvnBuffer());
         size_t size = skeleton->GetMtxBlockSize();
@@ -2017,13 +2064,12 @@ void DefaultObj::setupShape(CommandBuffer& buffer, CollectType type, s32 shapeIn
         }
     }
     const nn::g3d::ShapeObj* shape = m_G3dModel.GetShape(shapeIndex);
-    if (!shape->IsBlockBufferValid()) {
-        return;
-    }
-    nn::gfx::GpuAddress address;
-    address.ToData()->value = nvnBufferGetAddress(shape->GetShapeBlock(m_CalcBufferIndex)->GetNvnBuffer());
-    if (!m_Renderer->isCachedConstantBuffer(Renderer::DRAW_CACHE_SHAPE, address)) {
-        nvnCommandBufferBindUniformBuffer(buffer.currentNvn(), 0, 7, address.ToData()->value, 0x100);
+    if (shape->IsBlockBufferValid()) {
+        nn::gfx::GpuAddress address;
+        address.ToData()->value = nvnBufferGetAddress(shape->GetShapeBlock(m_CalcBufferIndex)->GetNvnBuffer());
+        if (__builtin_expect(!m_Renderer->isCachedConstantBuffer(Renderer::DRAW_CACHE_SHAPE, address), 0)) {
+            nvnCommandBufferBindUniformBuffer(buffer.currentNvn(), 0, 7, address.ToData()->value, 0x100);
+        }
     }
 }
 
@@ -2277,68 +2323,65 @@ nn::g3d::TextureRef DefaultObj::findTexture(const char* name) {
 }
 
 // 0x710026d6b8
-// TODO: written in full; not matched (main reads the material instances through the model's
-// arrays and inlines the dictionary lookups differently).
-// FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
-// would inline this draft otherwise (smaller than the original, or another shape).
-__attribute__((noinline)) void DefaultObj::replaceTexture(const char* base, const char* sub) {
+void DefaultObj::replaceTexture(const char* base, const char* sub) {
     // The model file's embedded texture archive, "<model file>.bntx".
     char archiveName[0x40];
     sprintf(archiveName, "%s.bntx", m_G3dFile->GetName());
+    // ResFile::FindExternalFile written out (main inlines it here).
     const nn::g3d::ResDic* externalDic = m_G3dFile->GetExternalFileDic();
     if (externalDic == nullptr) {
         return;
     }
     s32 externalIndex = externalDic->FindIndex(archiveName);
-    if (externalIndex < 0) {
+    if (externalIndex == -1) {
         return;
     }
-    nn::gfx::ResTextureFile* archive =
-        nn::gfx::ResTextureFile::ResCast(m_G3dFile->GetExternalFile(externalIndex)->data);
+    nn::g3d::ResFile::ExternalFile* external = m_G3dFile->GetExternalFile(externalIndex);
+    if (external == nullptr) {
+        return;
+    }
+    nn::gfx::ResTextureFile* archive = nn::gfx::ResTextureFile::ResCast(external->data);
     size_t baseLength = strlen(base);
-    s32 materialCount = m_G3dModel.GetMaterialCount();
     s32 textureIndex = -1;
     if (sub != nullptr && sub[0] != '\0') {
         // The replacement is the archive's "<base>_<sub>".
         char name[0x40];
         sprintf(name, "%s_%s", base, sub);
         textureIndex = archive->FindTextureIndex(name);
+        if (textureIndex == -1) {
+            return;
+        }
     } else {
-        // The replacement is the archive's texture of the same name as the first texture of a
-        // material that starts with `base`.
-        const char* foundName = nullptr;
+        // The replacement is the archive's texture of the same name as the first texture of each
+        // material that starts with `base` (the last material's wins).
+        s32 materialCount = m_G3dModel.GetMaterialCount();
         for (s32 i = 0; i < materialCount; i++) {
             const nn::g3d::ResMaterial* res = m_G3dModel.GetMaterial(i)->GetResource();
             s32 texCount = res->GetTextureCount();
             for (s32 j = 0; j < texCount; j++) {
                 const char* textureName = res->GetTextureName(j);
                 if (strncmp(textureName, base, baseLength) == 0) {
-                    foundName = textureName;
+                    textureIndex = archive->FindTextureIndex(textureName);
+                    if (textureIndex == -1) {
+                        return;
+                    }
                     break;
                 }
             }
-            if (foundName != nullptr) {
-                break;
-            }
         }
-        if (foundName != nullptr) {
-            textureIndex = archive->FindTextureIndex(foundName);
-        }
-    }
-    if (textureIndex == -1) {
-        return;
     }
     nn::gfx::ResTexture* texture = archive->GetResTexture(textureIndex);
     nn::g3d::TextureRef ref;
-    ref.pTextureView = texture->GetTextureView();
     ref.descriptorSlot = texture->GetUserDescriptorSlot();
+    ref.pTextureView = texture->GetTextureView();
+    s32 materialCount = m_G3dModel.GetMaterialCount();
     // Every sampler whose texture starts with `base` takes it.
     for (s32 i = 0; i < materialCount; i++) {
         nn::g3d::MaterialObj* material = m_G3dModel.GetMaterial(i);
-        const nn::g3d::ResMaterial* res = material->GetResource();
-        s32 texCount = res->GetTextureCount();
+        s32 texCount = material->GetResource()->GetTextureCount();
         for (s32 j = 0; j < texCount; j++) {
-            if (strncmp(res->GetTextureName(j), base, baseLength) == 0) {
+            // The resource is read again for each sampler (main reloads it after SetTexture).
+            if (strncmp(material->GetResource()->GetTextureName(j), base, baseLength) == 0) {
                 material->SetTexture(j, ref);
             }
         }
@@ -2346,7 +2389,8 @@ __attribute__((noinline)) void DefaultObj::replaceTexture(const char* base, cons
 }
 
 // 0x710026584c
-// TODO: written in full; not matched (main copies each light's weak handles around its use).
+// TODO: not matched. Left: main calls LightBase's destructor for the point arm's copy too (ours
+// inlines it: that arm's block frequency is 0.022 of the entry, over the 2% cold-site limit).
 void DefaultObj::updateLightAnim() {
     // The scene animation playing on the first channel gives each light of the model the values
     // of its light animation's "LightParams".

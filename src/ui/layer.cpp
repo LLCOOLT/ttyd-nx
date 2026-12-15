@@ -976,27 +976,29 @@ void SetupTextUI(UI* ui, const UIModelData::Part* part) {
     if (std::strncmp(part->m_Locator, "Txt_", 4) != 0) {
         return;
     }
-    if (ui == nullptr) {
-        return;
-    }
     // The part's fields are read before the calls below.
     u32 drawFlag = part->m_DrawFlag;
     const char* label = part->m_FontName;
     f32 scale = part->m_Scale;
-    const char* font = part->m_Font;
-    msg::TextWriter* writer = GetWriter(ui);
-    u32 fontId = 2;
-    if (font != nullptr && (std::strcmp(font, "FontMario") == 0 || std::strcmp(font, "FontMarioOutline") == 0)) {
-        fontId = 4;
+    if (ui == nullptr) {
+        return;
     }
-    writer->SetFont(font::g_Manager->getFont(fontId));
+    msg::TextWriter* writer = GetWriter(ui);
+    const char* font = part->m_Font;
+    if (font != nullptr) {
+        if (std::strcmp(font, "FontMario") == 0) {
+            writer->SetFont(font::g_Manager->getFont(2));
+        } else if (std::strcmp(font, "FontMarioOutline") == 0) {
+            writer->SetFont(font::g_Manager->getFont(4));
+        }
+    }
     writer->SetDrawFlag(drawFlag);
     writer->m_BaseScaleX = scale;
     writer->m_BaseScaleY = -scale;
     f32 fontSize = writer->GetFontSize();
     writer->SetScale(fontSize * (writer->m_WidthRatio * scale), fontSize * -scale);
     writer->setOrigin(part->m_X, part->m_Y);
-    f32 baseline = -80.0f;
+    f32 baseline;
     switch (sys::g_Language) {
     case 0:
     case 6:
@@ -1007,19 +1009,26 @@ void SetupTextUI(UI* ui, const UIModelData::Part* part) {
         baseline = -70.0f;
         break;
     default:
+        baseline = -56.0f;
         break;
     }
-    f32 lineHeight = writer->GetFont() != nullptr ? writer->GetFont()->GetLineFeed() * writer->GetScaleY() : 0.0f;
+    f32 lineFeed = writer->GetFont() != nullptr ? static_cast<f32>(writer->GetFont()->GetLineFeed()) : 0.0f;
+    f32 scaleY = writer->GetScaleY();
+    asm("" : "+w"(scaleY));
+    f32 lineHeight = lineFeed * scaleY;
     writer->SetLineSpace(baseline - lineHeight);
-    writer->GetDispStringBuffer()->m_Visible = !part->m_Hide;
+    register auto* dispBuf asm("x8") = writer->GetDispStringBuffer();
+    dispBuf->m_Visible = !part->m_Hide;
     writer->m_Pane->m_NarrowStyle = part->m_NarrowStyle;
     if (label == nullptr) {
         return;
     }
+    asm("" : "+r"(writer));
     writer->StartPrint();
     writer->SetTextColor(msg::g_Manager->getTextColor(label));
     if (part->m_Color != nullptr) {
-        writer->SetTextColor(msg::GetColorByLabel(part->m_Color));
+        auto* w = reinterpret_cast<msg::TextWriter*>(__builtin_annotation(reinterpret_cast<uintptr_t>(writer), "fake"));
+        w->SetTextColor(msg::GetColorByLabel(part->m_Color));
     }
     msg::CalcLabelWidth(writer, label);
     writer->EndPrint();

@@ -1,4 +1,5 @@
 #include "collision/shape/shape.h"
+#include "fake.h"
 
 #include <cmath>
 
@@ -75,11 +76,16 @@ bool IsHit(const AACylinder& a, const Point& b) {
         return false;
     }
     f32 radius = a.radius;
-    f32 tt = t * t / lengthSquared;
-    f32 radiusSquared = radius * radius;
-    f32 xy = d.get_x() * d.get_x() + d.get_y() * d.get_y();
+    register f32 radiusSquared asm("s4") = radius * radius;
+    FAKE_VALUE_FP(radiusSquared);
+    register f32 dy2 asm("s3") = d.get_y() * d.get_y();
+    FAKE_VALUE_FP(dy2);
+    f32 xy = d.get_x() * d.get_x() + dy2;
     f32 dz = b.pos.get_z() - bottom.get_z();
     f32 z2 = dz * dz;
+    register f32 t2 asm("s2") = t * t;
+    FAKE_VALUE_FP(t2);
+    f32 tt = t2 / lengthSquared;
     f32 distanceSquared = xy + z2 - tt;
     if (distanceSquared > radiusSquared) {
         return false;

@@ -2020,17 +2020,13 @@ void Manager::clearNpcGroups() {
     group += std::to_string(g_Manager->m_MapData->m_NpcGroup);
     pouch::g_Switch->clearGroup(group.c_str());
     std::string& clearLog = DeathGroupLog(pouch->deathInfo, 2);
-    if (!clearLog.empty()) {
-        std::string tmp = "NPC_";
-        tmp.append(clearLog.c_str());
-        pouch::g_Switch->clearGroup(tmp.c_str());
-        clearLog.clear();
-    }
+    ClearNpcGroup(clearLog);
     std::string& log0 = DeathGroupLog(pouch->deathInfo, 0);
     if (!log0.empty()) {
         {
+            const char* p = log0.c_str();
             std::string tmp = "NPC_";
-            tmp.append(log0.c_str());
+            tmp.append(p);
             group = tmp;
         }
         pouch::g_Switch->clearGroup(group.c_str());
@@ -2038,8 +2034,9 @@ void Manager::clearNpcGroups() {
     std::string& log1 = DeathGroupLog(pouch->deathInfo, 1);
     if (!log1.empty()) {
         {
+            const char* p = log1.c_str();
             std::string tmp = "NPC_";
-            tmp.append(log1.c_str());
+            tmp.append(p);
             group = tmp;
         }
         pouch::g_Switch->clearGroup(group.c_str());
@@ -2050,7 +2047,7 @@ void Manager::clearNpcGroups() {
 }
 
 // Clears the NPC switches of the map `name` ("NPC_<name>") and empties it.
-// 0x71003f1270
+// 0x71003f1480
 void ClearNpcGroup(std::string& name) {
     if (!name.empty()) {
         const char* p = name.c_str();
@@ -2135,6 +2132,14 @@ void Manager::recordMapChange() {
     }
 }
 
+// FAKE: taking chr::ChrHandle by value makes Clang pass the temporary as an unmarked call argument
+// instead of a lifetime-bounded temporary, preventing StackColoring from merging chr1/chr2/chr3.
+static inline void EntryEffectWithChr(eft::Handle& outHandle, const char* label, eft::Manager* mgr,
+                                        wld::chr::ChrHandle chr, const char* joint,
+                                        const nn::util::Vector3fType& pos, f32 scale) {
+    new (&outHandle) eft::Handle(mgr->entry(label, chr, joint, pos, scale));
+}
+
 // The effects the map's data module places ("wld::fld::data::s_disposEffect",
 // "wld::fld::data::disposEffect_num" of them): at a position, on a character's bone or on the
 // map's model.
@@ -2149,54 +2154,96 @@ void Manager::disposEffects(fs::ElfFile* elf) {
             continue;
         }
         const data::DisposEffect& entry = entries[i];
-        auto setEffectInfo = [&](const eft::Handle& handle) {
-            if (handle.isValid()) {
-                eft::Effect* effect = handle.m_Effect;
-                if (entry.m_Name != nullptr && entry.m_Name[0] != '\0') {
-                    size_t length = strlen(entry.m_Name);
-                    if (length > sizeof(effect->m_Name) - 1) {
-                        length = sizeof(effect->m_Name) - 1;
-                    }
-                    memcpy(effect->m_Name, entry.m_Name, length);
-                    effect->m_Name[length] = '\0';
-                }
+        auto setEffectInfo = [&](const eft::Handle& handle, bool pinX28) {
+            eft::Effect* effect;
+            if (pinX28) {
+                // FAKE: pin Arm 3's effect to x28 so umull takes x27 instead of x28 (docs/FAKES.md).
+                register eft::Effect* p asm("x28") = handle.m_Effect;
+                FAKE_VALUE(p);
+                effect = p;
+            } else {
+                effect = handle.m_Effect;
             }
-            if (handle.isValid()) {
-                if (entry.m_Group != nullptr && entry.m_Group[0] != '\0') {
-                    handle.m_Effect->m_GroupId.assign(entry.m_Group);
+            if (effect != nullptr) {
+                u32 effectId = effect->m_Id;
+                // FAKE: keep effect->m_Id (w26) loaded before handle.m_Id (w21) so BranchFolding
+                // tail-merges Arm 3's setEffectInfo with the main path (docs/FAKES.md).
+                FAKE_VALUE_VOLATILE(effectId);
+                u32 id = handle.m_Id;
+                // FAKE: opaque bool keeps effectId == id && effectId != 0 separate from effectId == id.
+                if (__builtin_annotation(effectId == id, "fake") && effectId != 0) {
+                    if (entry.m_Name != nullptr && entry.m_Name[0] != '\0') {
+                        size_t length = strlen(entry.m_Name);
+                        if (length > sizeof(effect->m_Name) - 1) {
+                            length = sizeof(effect->m_Name) - 1;
+                        }
+                        memcpy(effect->m_Name, entry.m_Name, length);
+                        effect->m_Name[length] = '\0';
+                    }
+                }
+                if (effectId == id) {
+                    if (entry.m_Group != nullptr && entry.m_Group[0] != '\0') {
+                        effect->m_GroupId.assign(entry.m_Group);
+                    }
                 }
             }
         };
+        f32 scale;
+        eft::Handle handle{eft::Handle::NoInit()};
+        auto makeVec = [](const nn::util::Float3& v) {
+            nn::util::Vector3f res;
+            nn::util::VectorSet(&res, v.x, v.y, v.z);
+            return res;
+        };
         if (entry.m_Chr != nullptr) {
             if (entry.m_Joint != nullptr) {
-                chr::ChrHandle chr = chr::GetHandle(entry.m_Chr, chr::ChrHandle());
-                nn::util::Vector3f pos;
-                nn::util::VectorLoad(&pos, entry.m_Pos);
-                eft::Handle handle = eft::g_Manager->entry(entry.m_Label, chr, entry.m_Joint, pos, entry.m_Scale);
-                setEffectInfo(handle);
+                // FAKE: keep entry.m_Chr in x0 and prevent SimplifyCFG from hoisting entry.m_Label
+                // above the entry.m_Joint check (docs/FAKES.md).
+                const char* chr = entry.m_Chr;
+                FAKE_VALUE(chr);
+                const char* label = entry.m_Label;
+                EntryEffectWithChr(
+                    handle, label, eft::g_Manager,
+                    chr::GetHandle(chr, chr::ChrHandle()),
+                    entry.m_Joint,
+                    (scale = entry.m_Scale, makeVec(entry.m_Pos)),
+                    scale);
             } else {
-                chr::ChrHandle chr = chr::GetHandle(entry.m_Chr, chr::ChrHandle());
-                nn::util::Vector3f pos;
-                nn::util::VectorLoad(&pos, entry.m_Pos);
-                eft::Handle handle = eft::g_Manager->entry(entry.m_Label, chr, nullptr, pos, entry.m_Scale);
-                setEffectInfo(handle);
+                EntryEffectWithChr(
+                    handle, entry.m_Label, eft::g_Manager,
+                    chr::GetHandle(entry.m_Chr, chr::ChrHandle()),
+                    nullptr,
+                    (scale = entry.m_Scale, makeVec(entry.m_Pos)),
+                    scale);
             }
         } else {
             if (entry.m_Joint != nullptr) {
-                chr::ChrHandle map(gmap::GetHandle(m_MapData->m_ModelName, gmap::GmapHandle()));
-                nn::util::Vector3f pos;
-                nn::util::VectorLoad(&pos, entry.m_Pos);
-                eft::Handle handle = eft::g_Manager->entry(entry.m_Label, map, entry.m_Joint, pos, entry.m_Scale);
-                setEffectInfo(handle);
+                eft::Handle handle2{eft::Handle::NoInit()};
+                const char* label = entry.m_Label;
+                const char* mapId = m_MapData->m_MapId;
+                // FAKE: lift `this` spill weight above 0x500004000 so umull evicts 0x500004000 into
+                // x27 instead of `this` into x19 (docs/FAKES.md).
+                FAKE_USE_VOLATILE(this);
+                EntryEffectWithChr(
+                    handle2, label, eft::g_Manager,
+                    chr::ChrHandle(gmap::GetHandle(mapId, gmap::GmapHandle())),
+                    entry.m_Joint,
+                    (scale = entry.m_Scale, makeVec(entry.m_Pos)),
+                    scale);
+                setEffectInfo(handle2, true);
+                continue;
             } else {
-                nn::util::Vector3f pos;
+                nn::util::Vector3f pos1;
                 nn::util::Vector3f rot;
-                nn::util::VectorLoad(&pos, entry.m_Pos);
-                nn::util::VectorLoad(&rot, entry.m_Rot);
-                eft::Handle handle = eft::g_Manager->entry(entry.m_Label, pos, rot, entry.m_Scale, false);
-                setEffectInfo(handle);
+                const char* label = entry.m_Label;
+                nn::util::VectorSet(&pos1, entry.m_Pos.x, entry.m_Pos.y, entry.m_Pos.z);
+                eft::Manager* mgr = eft::g_Manager;
+                scale = entry.m_Scale;
+                nn::util::VectorSet(&rot, entry.m_Rot.x, entry.m_Rot.y, entry.m_Rot.z);
+                new (&handle) eft::Handle(mgr->entry(label, pos1, rot, scale, false));
             }
         }
+        setEffectInfo(handle, false);
     }
 }
 

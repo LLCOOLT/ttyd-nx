@@ -100,7 +100,10 @@ void PlaneMode::enter(Player* player) {
     math::Vec3 hitSize(width, height, width);
     math::Vec3 size = hitSize / 2.0f;
     player->setHitSize(hitSize);
-    player->m_HitObj->offsetY = player->m_Style->m_HitOffsetY;
+    // The hit object's field is addressed before the style is read again (main loads m_HitObj
+    // first), as in SetStyleSize.
+    f32& offsetY = player->m_HitObj->offsetY;
+    offsetY = player->m_Style->m_HitOffsetY;
     chr::HitObj* hit = player->m_HitObj;
     hit->baseSize = size;
     hit->size = size;
@@ -330,14 +333,15 @@ void PlaneMode::update(Player* player) {
         } else {
             stick = m_FrontStart ? stickX : -stickX;
         }
-        math::Vec3 pos10 = pos * 10.0f;
+        math::Vec3 pos10 = player->m_Position * 10.0f;
         Roll* roll = m_SubWork.get();
         f32 halfFrames = player->m_Owner->m_Clock->m_Frames * 0.5f;
         bool ground;
         {
+            CollisionSegment segment;
             CollisionResult result;
-            CollisionSegment segment(pos10 * 0.1f + math::Vec3(0.0f, 0.1f, 0.0f),
-                                     pos10 * 0.1f + math::Vec3(0.0f, -8.0f, 0.0f));
+            segment.m_Start = pos10 / 10.0f + math::Vec3(0.0f, 0.1f, 0.0f);
+            segment.m_End = pos10 / 10.0f + math::Vec3(0.0f, -8.0f, 0.0f);
             ground = g_CollisionScene->checkSegment(&result, segment, nullptr, PLANE_GROUND_COLLISION_MASK) &&
                      result.m_Hit.m_Attribute == 0x2000000000000000ull;
         }
@@ -463,6 +467,7 @@ void PlaneMode::update(Player* player) {
 
                 f32 rotRad = nn::util::DegreeToRadian(roll->rotate);
                 f32 sinRot = nn::util::SinEst(rotRad);
+                f32 cosRot = nn::util::CosEst(rotRad);
                 f32 scaleFactor = sinRot < 0.0f ? s_Params.m_GlideDownScale : s_Params.m_GlideUpScale;
                 f32 vertAccel = sinRot * roll->scale * scaleFactor;
                 if (s_Params.m_UseLift) {
@@ -482,7 +487,6 @@ void PlaneMode::update(Player* player) {
                 } else {
                     roll->lift = 0.0f;
                 }
-                f32 cosRot = nn::util::CosEst(rotRad);
                 f32 dx = cosRot * roll->scale;
                 f32 dy = vertAccel + roll->speed - 0.2f;
                 centerRotZ = -WrapPlaneDeg(-roll->rotate);
@@ -496,7 +500,7 @@ void PlaneMode::update(Player* player) {
 
         f32 glideBase = stick * 127.0f;
         f32 glideStick = m_FrontStart ? glideBase : -glideBase;
-        math::Vec3 posNew = pos10;
+        math::Vec3 posNew = pos * 10.0f;
         f32 glideRotZ = 0.0f;
         m_StepTime += stepFrames;
         if (m_StepTime > 0.5f) {
@@ -505,9 +509,10 @@ void PlaneMode::update(Player* player) {
             f32 glideRate4 = absGlide * 0.4f;
             bool stepGround = false;
             do {
+                CollisionSegment stepSeg;
                 CollisionResult stepResult;
-                CollisionSegment stepSeg(posNew * 0.1f + math::Vec3(0.0f, 0.1f, 0.0f),
-                                         posNew * 0.1f + math::Vec3(0.0f, -8.0f, 0.0f));
+                stepSeg.m_Start = posNew / 10.0f + math::Vec3(0.0f, 0.1f, 0.0f);
+                stepSeg.m_End = posNew / 10.0f + math::Vec3(0.0f, -8.0f, 0.0f);
                 stepGround = g_CollisionScene->checkSegment(&stepResult, stepSeg, nullptr, PLANE_GROUND_COLLISION_MASK) &&
                              stepResult.m_Hit.m_Attribute == 0x2000000000000000ull;
 
@@ -663,7 +668,7 @@ void PlaneMode::update(Player* player) {
             } while (m_StepTime > 0.5f);
         }
 
-        math::Vec3 worldNew = posNew * 0.1f;
+        math::Vec3 worldNew = posNew / 10.0f;
         worldNew.set_z(worldNew.get_z());
         TouchedVec().push_back(TouchedVec().back() + (worldNew - pos));
 
@@ -735,8 +740,7 @@ void PlaneMode::update(Player* player) {
     case 9: {
         f32 halfFrames = player->m_Owner->m_Clock->m_Frames * 0.5f;
         m_StepTime += halfFrames + halfFrames;
-        f32 limit = static_cast<u32>(m_EndReason - 3) < 3 ? 520.0f : 100.0f;
-        if (m_StepTime * (1000.0f / 60.0f) > limit) {
+        if (m_StepTime * (1000.0f / 60.0f) > (static_cast<u32>(m_EndReason - 3) < 3 ? 520.0f : 100.0f)) {
             m_Step = 10;
         }
         return;
@@ -788,6 +792,9 @@ void PlaneMode::update(Player* player) {
         m_Step = 14;
         return;
     case 14:
+        // Into the jump (2-4, when set) or the fall; the other reasons fall without the cancel.
+        // The two forced falls are separate (cold) calls of change(Id, bool), out of line in main
+        // and tail-merged there; one shared call would be inlined.
         switch (m_EndReason) {
         case 2:
         case 3:
@@ -806,6 +813,10 @@ void PlaneMode::update(Player* player) {
             player->m_StateManager->change(STATE_FALL);
             return;
         default:
+            player->m_StateManager->change(STATE_FALL, false);
+            if (!s_Params.m_SkipCancelAnime) {
+                player->changeAnime("紙解除", 0.0f, 0, false, false);
+            }
             return;
         }
     default:

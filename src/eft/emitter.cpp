@@ -540,6 +540,9 @@ inline nn::util::Vector3fType LoadVector3(const nn::util::Float3& value) {
 }
 
 inline nn::util::Vector3fType CalcParticleWorldPosition(nn::vfx::Emitter* vfxEmitter, s32 index) {
+    const nn::util::Float4& mx = vfxEmitter->m_pParticleMatX[index];
+    const nn::util::Float4& my = vfxEmitter->m_pParticleMatY[index];
+    const nn::util::Float4& mz = vfxEmitter->m_pParticleMatZ[index];
     u8 coordType = vfxEmitter->m_pEmitterResource->m_CoordType;
     float32x4x4_t mtx;
     if (coordType == 0) {
@@ -548,17 +551,14 @@ inline nn::util::Vector3fType CalcParticleWorldPosition(nn::vfx::Emitter* vfxEmi
         mtx.val[2] = vfxEmitter->m_WorldAxes[2];
         mtx.val[3] = vfxEmitter->m_WorldPosition;
     } else if (coordType == 2) {
-        const nn::util::Float4& mx = vfxEmitter->m_pParticleMatX[index];
-        const nn::util::Float4& my = vfxEmitter->m_pParticleMatY[index];
-        const nn::util::Float4& mz = vfxEmitter->m_pParticleMatZ[index];
         mtx.val[0] = nn::util::neon::VectorSet(mx.x, my.x, mz.x);
         mtx.val[1] = nn::util::neon::VectorSet(mx.y, my.y, mz.y);
         mtx.val[2] = nn::util::neon::VectorSet(mx.z, my.z, mz.z);
-        mtx.val[3] = nn::util::neon::VectorClearW(vfxEmitter->m_WorldPosition);
+        float32x4_t worldPosition = vfxEmitter->m_WorldPosition;
+        mtx.val[3] = nn::util::neon::VectorSet(vgetq_lane_f32(worldPosition, 0),
+                                               vgetq_lane_f32(worldPosition, 1),
+                                               vgetq_lane_f32(worldPosition, 2));
     } else {
-        const nn::util::Float4& mx = vfxEmitter->m_pParticleMatX[index];
-        const nn::util::Float4& my = vfxEmitter->m_pParticleMatY[index];
-        const nn::util::Float4& mz = vfxEmitter->m_pParticleMatZ[index];
         mtx.val[0] = nn::util::neon::VectorSet(mx.x, my.x, mz.x);
         mtx.val[1] = nn::util::neon::VectorSet(mx.y, my.y, mz.y);
         mtx.val[2] = nn::util::neon::VectorSet(mx.z, my.z, mz.z);
@@ -578,7 +578,7 @@ inline nn::util::Vector3fType CalcParticleWorldPosition(nn::vfx::Emitter* vfxEmi
 // Makes a point light in the emitter's scene and adds it to the emitter's lights; ids count from 1.
 // FAKE: noinline (docs/FAKES.md): file-local single-caller helper that main keeps out of line.
 __attribute__((noinline)) EmitterLight CreatePointLight(Emitter* emitter) {
-    EmitterLight light{EmitterLight::NoId()};
+    EmitterLight light;
     light.m_PointLight = emitter->m_Scene->m_LightGroup != nullptr ? emitter->m_Scene->m_LightGroup->createPointLight() : gfx::PointLight();
     light.m_Id = ++emitter->m_LightCount;
     emitter->m_Lights.emplace_back(light);
@@ -588,7 +588,7 @@ __attribute__((noinline)) EmitterLight CreatePointLight(Emitter* emitter) {
 // 0x710092e7b4
 // FAKE: noinline (docs/FAKES.md): file-local single-caller helper that main keeps out of line.
 __attribute__((noinline)) EmitterLight CreateSpotLight(Emitter* emitter) {
-    EmitterLight light{EmitterLight::NoId()};
+    EmitterLight light;
     light.m_SpotLight = emitter->m_Scene->m_LightGroup != nullptr ? emitter->m_Scene->m_LightGroup->createSpotLight() : gfx::SpotLight();
     light.m_Id = ++emitter->m_LightCount;
     emitter->m_Lights.emplace_back(light);
@@ -605,13 +605,14 @@ static const s32 LIGHT_PARAM_TYPE = 100;
 // The light has the parameters' radii, colour and intensity, and does not take the probes' light
 // scale or the back surface.
 static EmitterLight AddPointLight(Emitter* emitter, const EmitterLightParam* param, std::string name) {
-    if (param->m_Type != LIGHT_PARAM_TYPE || emitter->m_Scene == nullptr) {
+    if (param->m_Type != LIGHT_PARAM_TYPE) {
+        return EmitterLight();
+    }
+    if (emitter->m_Scene == nullptr) {
         return EmitterLight();
     }
     EmitterLight light = CreatePointLight(emitter);
-    std::string suffix = std::to_string(static_cast<s32>(light.m_Id));
-    suffix.insert(0, ".");
-    name.append(suffix);
+    name.append("." + std::to_string(static_cast<s32>(light.m_Id)));
     light.m_PointLight.setName(name.c_str());
     light.m_PointLight.setInnerRadius(param->m_InnerRadius);
     light.m_PointLight.setOuterRadius(param->m_OuterRadius);
@@ -626,13 +627,19 @@ static EmitterLight AddPointLight(Emitter* emitter, const EmitterLightParam* par
 // 0x710092b690
 // The same for a spot light: the parameters' cone angles, and no shadow flag.
 static EmitterLight AddSpotLight(Emitter* emitter, const EmitterLightParam* param, std::string name) {
-    if (param->m_Type != LIGHT_PARAM_TYPE || emitter->m_Scene == nullptr) {
+    if (param->m_Type != LIGHT_PARAM_TYPE) {
         return EmitterLight();
     }
+    if (emitter->m_Scene == nullptr) {
+        return EmitterLight();
+    }
+    // The cone angles are read through their address, taken here: with both fields addressed at
+    // the call, clang does not thread the first test's empty-light edge past the radius test.
+    const f32* cone = &param->m_InnerCone;
     EmitterLight light = CreateSpotLight(emitter);
     name.append("." + std::to_string(static_cast<s32>(light.m_Id)));
     light.m_SpotLight.setName(name.c_str());
-    light.m_SpotLight.setConeAngles(param->m_InnerCone, param->m_OuterCone);
+    light.m_SpotLight.setConeAngles(cone[0], cone[1]);
     // Main loads the inner radius first.
     f32 inner = param->m_InnerRadius;
     f32 outer = param->m_OuterRadius;
@@ -858,10 +865,7 @@ bool OnParticleCalcPointLight(nn::vfx::ParticleCalcArg& arg) {
     u64 id = reinterpret_cast<u64>(arg.pUserData);
     auto it = std::find_if(emitter->m_Lights.begin(), emitter->m_Lights.end(),
                            [id](const EmitterLight& entry) { return entry.m_Id == id; });
-    if (it == emitter->m_Lights.end()) {
-        return true;
-    }
-    EmitterLight light = *it;
+    EmitterLight light = it != emitter->m_Lights.end() ? *it : EmitterLight();
     if (!light.m_PointLight.isValid()) {
         return true;
     }
@@ -982,52 +986,63 @@ static bool OnDrawPathRenderStateSet(nn::vfx::RenderStateSetArg& arg) {
     return hasShader;
 }
 
-// 0x710092bf10
-// The custom field of a calculation type 7 emitter: moves its particles by the emitter's work
-// buffer (EmitterWork).
-static bool OnCustomFieldCalc(nn::vfx::CustomFieldArg& arg) {
-    const f32* param = static_cast<const f32*>(arg.pEmitter->m_pEmitterRes->m_pCustomShaderParam);
-    EmitterWork* work = static_cast<EmitterWork*>(arg.pEmitter->m_pUserData);
-    if (param == nullptr) {
+// (x, y, z, 0) from a Float3: x and y as one 8-byte load, z zero-extended into the upper half
+// (main's `ldr d; ldr w; fmov d, x; mov v.d[1]`, as VirtualScene's LoadFloat3).
+inline float32x4_t LoadFloat3(const nn::util::Float3& value) {
+    u32 z;
+    std::memcpy(&z, &value.z, sizeof(z));
+    return vcombine_f32(vld1_f32(&value.x), vcreate_f32(static_cast<u64>(z)));
+}
+
+// 0x710092c900
+// The draw of a custom shader 8 emitter: moves its particles by the emitter's work buffer
+// (EmitterWork), which it hands to the shader as custom uniform block 1.
+static bool OnCustomShaderRenderStateSet(nn::vfx::RenderStateSetArg& arg) {
+    if (arg.pEmitter->m_pEmitterRes->m_pCustomShaderParam == nullptr) {
         return false;
     }
-    if (work == nullptr) {
+    if (arg.pEmitter->m_pUserData == nullptr) {
         return false;
     }
+    nn::gfx::GpuAddress address;
+    void* buffer = arg.pDrawParameterArg->pTemporaryBuffer->Map(&address, sizeof(EmitterWork));
+    if (buffer != nullptr) {
+        EmitterWork* work = static_cast<EmitterWork*>(arg.pEmitter->m_pUserData);
+        const f32* param = static_cast<const f32*>(arg.pEmitter->m_pEmitterRes->m_pCustomShaderParam);
+        wld::GfxObj* gfx = g_Wld->m_GfxObj;
+        gfx::Camera* cam = gfx->m_SceneIndex ? gfx->m_Scenes[1].m_Camera3d : gfx->m_Scenes[0].m_Camera3d;
+        math::Vec3 camPos = cam->m_View->m_Eye;
+        math::Vec3 prevPos(LoadFloat3(work->m_PrevCamPos));
+        // The distance the camera moved, negative when it moved towards -x.
+        f32 length = (camPos - prevPos).Length();
+        f32 dist = camPos.get_x() - prevPos.get_x() >= 0.0f ? length : -length;
 
-    wld::GfxObj* gfx = g_Wld->m_GfxObj;
-    gfx::Camera* cam = gfx->m_Scenes[gfx->m_SceneIndex == 0 ? 0 : 1].m_Camera3d;
-    const nn::util::Vector3f& camPos = cam->m_View->m_Eye;
-    f32 dx = camPos.GetX() - work->m_PrevCamPos.x;
-    f32 dy = camPos.GetY() - work->m_PrevCamPos.y;
-    f32 dz = camPos.GetZ() - work->m_PrevCamPos.z;
-    f32 dist = std::fabs(std::sqrt(dx * dx + dy * dy + dz * dz));
-
-    f32 prevOffset[6];
-    for (s32 i = 0; i < 6; i++) {
-        prevOffset[i] = work->m_Offset[i];
-        work->m_Offset[i] += param[i] * dist;
-    }
-
-    f32 scale = param[6];
-    for (s32 i = 0; i < 6; i++) {
-        f32 prevWrap = work->m_Wrap[i];
-        f32 nextWrap = prevWrap + (work->m_Offset[i] - prevOffset[i]) * scale;
-        f32 a = work->m_Offset[i] - std::floor(work->m_Offset[i]);
-        f32 b = nextWrap - std::floor(nextWrap);
-        work->m_Wrap[i] = a;
-        if (nextWrap >= work->m_Offset[i]) {
-            if (b < a) {
-                work->m_Wrap[i] = b + 1.0f;
-            }
-        } else if (b >= a) {
-            work->m_Wrap[i] = b;
-        } else {
-            work->m_Wrap[i] = b + 1.0f;
+        for (s32 i = 0; i < 6; i++) {
+            work->m_Offset[i] += param[i] * dist;
         }
-    }
+        f32 scale = param[6];
+        for (s32 i = 0; i < 6; i++) {
+            work->m_Wrap[i] += scale * (work->m_Offset[i] - work->m_Wrap[i]);
+        }
+        for (s32 i = 0; i < 6; i++) {
+            f32 wrap = work->m_Wrap[i];
+            f32 offset = work->m_Offset[i];
+            work->m_Wrap[i] = wrap - std::floor(wrap);
+            work->m_Offset[i] = offset - std::floor(offset);
+            if (wrap >= offset) {
+                if (work->m_Wrap[i] < work->m_Offset[i]) {
+                    work->m_Wrap[i] += 1.0f;
+                }
+            } else if (work->m_Wrap[i] >= work->m_Offset[i]) {
+                work->m_Offset[i] += 1.0f;
+            }
+        }
 
-    work->m_PrevCamPos = nn::util::Float3{camPos.GetX(), camPos.GetY(), camPos.GetZ()};
+        nn::util::VectorStore(&work->m_PrevCamPos, camPos);
+        *static_cast<EmitterWork*>(buffer) = *work;
+        arg.GetShader()->BindCustomUniformBlock(arg.pCommandBuffer, 1, &address, sizeof(EmitterWork));
+    }
+    BindCustomShader(arg);
     return true;
 }
 
@@ -1036,7 +1051,7 @@ static bool OnCustomFieldCalc(nn::vfx::CustomFieldArg& arg) {
 void SetUpDrawPathCallbacks(nn::vfx::System* system) {
     using nn::vfx::CallbackSet;
     CallbackSet customField;
-    customField.m_RenderStateSetOrCustomField = reinterpret_cast<void*>(OnCustomFieldCalc);
+    customField.m_RenderStateSetOrCustomField = reinterpret_cast<void*>(OnCustomShaderRenderStateSet);
     system->SetCallback(nn::vfx::CallbackId_CustomShader8, customField);
     CallbackSet drawPath;
     drawPath.m_RenderStateSetOrCustomField = reinterpret_cast<void*>(OnDrawPathRenderStateSet);

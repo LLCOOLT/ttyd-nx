@@ -33,6 +33,12 @@ namespace data {
 
 // A slot's copy of its slot data (0x494 bytes).
 struct SlotBuffer {
+    struct FakeTag {};
+    SlotBuffer(FakeTag, void* parent)
+        : m_Name{}, m_ParentName{}, m_VoiceLimit(0), m_SlotVolume(1.0f) {
+        *static_cast<u64*>(parent) = 0;
+        __builtin_memset(&m_LpfOffset, 0, sizeof(SlotBuffer) - offsetof(SlotBuffer, m_LpfOffset));
+    }
     SlotBuffer()
         : m_Name{}, m_ParentName{}, m_VoiceLimit(0), m_SlotVolume(1.0f), m_LpfOffset(0.0f), m_HpfOffset(0.0f),
           m_FilterCount(0), m_SignalNames{} {}

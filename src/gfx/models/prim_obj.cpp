@@ -164,17 +164,17 @@ bool PrimObj::collect(element::Manager& manager, CollectType type) const {
 // FIXME: main picks the channels of the six sectors through a byte table (0x7100d45719); the
 // order below is the plain HSV one.
 static nn::util::Vector4fType RainbowColor(u32 counter) {
-    f32 hue = static_cast<f32>((counter * 2) % 254) / 255.0f * 360.0f / 60.0f;
+    f32 hue = static_cast<f32>((counter % 127) * 2) / 255.0f * 360.0f / 60.0f;
     s32 sector = static_cast<s32>(std::floor(hue));
     f32 frac = hue - static_cast<f32>(static_cast<s32>(std::floor(hue)));
     f32 down = (sector & 1) == 0 ? 1.0f - frac : frac;
     f32 up = 1.0f - down;
     f32 r = 1.0f;
-    f32 g = 0.0f;
-    f32 b = up;
+    f32 g = up;
+    f32 b = 0.0f;
     switch (sector - 1) {
     case 0:
-        r = down;
+        r = up;
         g = 1.0f;
         b = 0.0f;
         break;
@@ -185,7 +185,7 @@ static nn::util::Vector4fType RainbowColor(u32 counter) {
         break;
     case 2:
         r = 0.0f;
-        g = down;
+        g = up;
         b = 1.0f;
         break;
     case 3:
@@ -196,13 +196,17 @@ static nn::util::Vector4fType RainbowColor(u32 counter) {
     case 4:
         r = 1.0f;
         g = 0.0f;
-        b = down;
+        b = up;
         break;
     default:
         break;
     }
     nn::util::Vector4fType color;
-    color._v = float32x4_t{r, g, b, 1.0f};
+    float32x4_t v = vdupq_n_f32(1.0f);
+    v = vsetq_lane_f32(b, v, 2);
+    v = vsetq_lane_f32(g, v, 1);
+    v = vsetq_lane_f32(r, v, 0);
+    color._v = v;
     return color;
 }
 
@@ -214,9 +218,9 @@ static s32 GetDrawnVertexCount(const PrimObj* obj) {
 
 // One vertex as the vertex buffer holds it (0x24 bytes).
 struct PrimVertex {
-    f32 m_Position[3];  // 0x00
-    f32 m_TexCoord[2];  // 0x0c
-    f32 m_Color[4];     // 0x14
+    nn::util::Float3 m_Position;  // 0x00
+    nn::util::Float2 m_TexCoord;  // 0x0c
+    nn::util::Float4 m_Color;     // 0x14
 };
 
 // 0x710094e374
@@ -227,21 +231,17 @@ void PrimObj::calcWorld() {
         return;
     }
     u32 counter = sys::g_Counter;
-    for (s32 i = 0; i < count; i++, counter += 2) {
-        const Vertex& vertex = m_Vertices[i];
-        out->m_Position[0] = vertex.m_Position._v[0];
-        out->m_Position[1] = vertex.m_Position._v[1];
-        out->m_Position[2] = vertex.m_Position._v[2];
-        out->m_TexCoord[0] = vertex.m_TexCoord._v[0];
-        out->m_TexCoord[1] = vertex.m_TexCoord._v[1];
-        nn::util::Vector4fType color = m_IsRainbow ? RainbowColor(counter) : vertex.m_Color;
-        out->m_Color[0] = color._v[0];
-        out->m_Color[1] = color._v[1];
-        out->m_Color[2] = color._v[2];
-        out->m_Color[3] = color._v[3];
+    for (s32 i = 0; i < count; i++) {
+        nn::util::Vector3fType pos = m_Vertices[i].m_Position;
+        FAKE_KEEP_VECTOR(pos._v);
+        nn::util::VectorStore(&out->m_Position, pos);
+        vst1_f32(&out->m_TexCoord.x, m_Vertices[i].m_TexCoord._v);
+        nn::util::Vector4fType color = m_IsRainbow ? RainbowColor(counter + i * 2) : m_Vertices[i].m_Color;
+        nn::util::VectorStore(&out->m_Color, color);
         out++;
     }
-    m_VertexBuffer.unmap();
+    m_VertexBuffer.m_Buffers[m_VertexBuffer.m_Current].m_Buffer.FlushMappedRange(0, m_VertexBuffer.m_Size);
+    m_VertexBuffer.m_Buffers[m_VertexBuffer.m_Current].m_Buffer.Unmap();
 }
 
 // 0x710094e58c

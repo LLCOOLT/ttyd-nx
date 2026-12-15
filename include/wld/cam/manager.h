@@ -270,15 +270,47 @@ struct HermiteSpan {
     nn::util::Float2 m_Out;   // the value and slope (per unit) at the last t
     // Works m_Out out at `t` (0 to 1).
     void eval(f32 t, f32 span) {
+        f32 to = m_To.x;
+        f32 slopeFrom = span * m_From.y;
+        f32 slopeTo = span * m_To.y;
+        f32 t2 = t * t;
+        f32 t2x3 = t2 * 3.0f;
+        f32 from = m_From.x;
+        f32 t3 = t * t2;
+        f32 t3x2 = t3 + t3;
+        f32 t2x2 = t2 + t2;
+        f32 diff = to - from;
+        f32 h10 = t3 - t2x2;
+        f32 h11 = t3 - t2;
+        f32 h01 = t2x3 - t3x2;
+        m_Out.x = h11 * slopeTo + ((t + h10) * slopeFrom + (from + diff * h01));
+        f32 t2x6 = t2 * 6.0f;
+        f32 dy = diff * (t * 6.0f - t2x6);
+        f32 fromY = slopeFrom * (t2x3 + t * -4.0f + 1.0f);
+        f32 toY = (t2x3 - (t + t)) * slopeTo;
+        m_Out.y = (toY + (dy + fromY)) / span;
+    }
+    // FAKE: the same curve as eval() with its statements in another order. The game's two inlined
+    // copies need different orders (the follow curve's loads come first, the smoothing curve's
+    // loads after the powers), so CharacterBlend::update calls this one for m_Smooth.
+    void evalSmooth(f32 t, f32 span) {
         f32 t2 = t * t;
         f32 t3 = t * t2;
+        f32 t2x3 = t2 * 3.0f;
+        f32 t2x2 = t2 + t2;
         f32 diff = m_To.x - m_From.x;
         f32 slopeFrom = span * m_From.y;
         f32 slopeTo = span * m_To.y;
-        m_Out.x = (t3 - t2) * slopeTo + (t + (t3 - (t2 + t2))) * slopeFrom + m_From.x + diff * (t2 * 3.0f - (t3 + t3));
-        m_Out.y = ((t2 * 3.0f - (t + t)) * slopeTo + diff * (t * 6.0f - t2 * 6.0f) +
-                   slopeFrom * (t2 * 3.0f + t * -4.0f + 1.0f)) /
-                  span;
+        f32 t3x2 = t3 + t3;
+        f32 h10 = t3 - t2x2;
+        f32 h11 = t3 - t2;
+        f32 h01 = t2x3 - t3x2;
+        m_Out.x = h11 * slopeTo + ((t + h10) * slopeFrom + (m_From.x + diff * h01));
+        f32 t2x6 = t2 * 6.0f;
+        f32 dy = diff * (t * 6.0f - t2x6);
+        f32 fromY = slopeFrom * (t2x3 + t * -4.0f + 1.0f);
+        f32 toY = (t2x3 - (t + t)) * slopeTo;
+        m_Out.y = (toY + (dy + fromY)) / span;
     }
 };
 static_assert(sizeof(HermiteSpan) == 0x18, "HermiteSpan layout");

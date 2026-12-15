@@ -175,11 +175,12 @@ static void AnnounceMessageArgNum(s32 type, f32 x, f32 y, const as::string& msg,
     }
     if (current->isFirstCall()) {
         left = frame;
-        ClearAnnounce(manager->m_Works[type]);
-        work.m_Message.m_Frames = frame;
-        work.m_Place.m_Window = type;
+        ClearAnnounce(work);
+        manager->m_Works[type].m_Place.m_Window = type;
         work.m_Place.m_X = static_cast<s32>(x);
-        work.m_Place.m_Y = static_cast<s32>(y);
+        work.m_Message.m_Frames = frame;
+        manager->m_Works[type].m_Place.m_Y = static_cast<s32>(y);
+        work.m_Values[0].m_Type = unit::UNITWORK_INT;
         work.m_Values[0].m_Value = param;
         strcpy(work.m_Message.m_Text, msg.c_str());
         g_BattleWork->m_UIManager->getUI<btlui::UIMessage>()->announce();
@@ -735,20 +736,21 @@ static void SetFollowUI(UIHandle handle, const as::string& name, UIHandle target
 
 // Meant to stop `target` following a locator of layer `handle`, but main never reads `target`: it
 // looks up `handle` again (a model: the layer's clearFollow; another UI object: its locator text).
+// A model with no layer falls through to the locator-text test (main: `mov w22, wzr; b`).
 // 0x71007858a0
 static void ClearFollowUI(UIHandle handle, UIHandle target) {
     UILayer* layer = DynamicCast<UILayer>(handle.get());
-    if (UIBase* model = handle.get(); DynamicCast<UIModel>(model) != nullptr) {
-        if (layer != nullptr) {
-            layer->clearFollow(model);
-        }
+    if (UIBase* model = handle.get(); DynamicCast<UIModel>(model) != nullptr && layer != nullptr) {
+        layer->clearFollow(model);
     } else if (UIBase* object = handle.get(); DynamicCast<UIBase>(object) != nullptr && layer != nullptr) {
         for (std::list<std::unique_ptr<UILayer::LocatorText> >::iterator it = layer->m_LocatorTexts.begin();
              it != layer->m_LocatorTexts.end(); ++it) {
             if ((*it)->m_Target == object) {
                 object->m_FixAngle = false;
-                (*it)->m_Target = nullptr;
-                (*it)->m_Locator = nullptr;
+                // One load of the text for both stores (main: `stp xzr, xzr`).
+                UILayer::LocatorText* text = it->get();
+                text->m_Target = nullptr;
+                text->m_Locator = nullptr;
                 layer->m_LocatorTexts.remove(*it);
                 break;
             }

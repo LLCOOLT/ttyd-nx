@@ -127,7 +127,7 @@ void Gobj::Update() {
         }
         // Grown back.
         entry->m_Crushed = false;
-        if (IsFieldQuiet()) {
+        if (__builtin_expect_with_probability(IsFieldQuiet(), 1, 0.45)) {
             math::Vec3 pos = (*it)->m_Position;
             if ((*it)->m_Kind == KIND_GRASS) {
                 PLAY_ENTRY_SOUND("grass", **it, "SE_%s_Return", pos);

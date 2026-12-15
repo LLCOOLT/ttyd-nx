@@ -299,9 +299,9 @@ bool Manager::main() {
     if ((nn::hid::GetNpadStyleSet(no1Id) & 4) != 0) {
         nn::hid::NpadJoyDualState state = {};
         nn::hid::GetNpadState(&state, no1Id);
-        bool left = (state.attributes & nn::hid::NpadAttribute_IsLeftConnected) != 0;
-        bool right = (state.attributes & nn::hid::NpadAttribute_IsRightConnected) != 0;
-        oneJoyCon = left != right;
+        oneJoyCon = (state.attributes & nn::hid::NpadAttribute_IsLeftConnected)
+                        ? (state.attributes & nn::hid::NpadAttribute_IsRightConnected) == 0
+                        : (state.attributes & nn::hid::NpadAttribute_IsRightConnected) != 0;
     }
 
     if (!m_DisconnectPending &&

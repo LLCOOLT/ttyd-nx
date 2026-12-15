@@ -80,6 +80,15 @@ static Handle s_SystemElf(static_cast<const HandlePtr*>(nullptr));
 static Handle s_EventElf(static_cast<const HandlePtr*>(nullptr));
 static Handle s_VibrationElf(static_cast<const HandlePtr*>(nullptr));
 static std::vector<VoiceDataElf> s_VoiceElfs;
+
+// Adds a category's voice data to s_VoiceElfs.
+// FAKE: weak keeps push_back out of SetupThread until the link, as in main: its growth path is
+// optimised with the builtin operator new (the vector's begin and end stay in registers across
+// the allocation), and once inlined the allocation is a plain call, so the category is read
+// back from `elf` (`ldr x9, [sp, #0x20]`).
+__attribute__((weak)) void AddVoiceElf(const VoiceDataElf& elf) {
+    s_VoiceElfs.push_back(elf);
+}
 // The pools of the back end's files (0x71025455b0) and vibrations (0x7102545600).
 static fnd::FastAlloc<TargetFile, 32> s_FilePool;
 static fnd::FastAlloc<TargetVibration, 0> s_VibrationPool;
@@ -137,7 +146,9 @@ void Setup() {
 }
 
 // 0x71003bf170
-s32 Sprintf(char* buffer, size_t size, const char* format, ...) {
+// FAKE: weak keeps the definition inexact, so per-unit dead-argument elimination leaves the
+// unused `size` at SetupThread's call (main passes `mov w1, #0x100`).
+__attribute__((weak)) s32 Sprintf(char* buffer, size_t size, const char* format, ...) {
     va_list args;
     va_start(args, format);
     s32 length = vsprintf(buffer, format, args);
@@ -184,7 +195,7 @@ void SetupThread(void* argument) {
         elf.m_File = g_Manager->m_FileManager->OpenElfFile(path, 0x40);
         elf.m_File.Get<target::File>()->LoadNow();
         elf.m_Category = category;
-        s_VoiceElfs.push_back(elf);
+        AddVoiceElf(elf);
     }
     data::LoadGroupData("data/data_sndDispos.elf");
     data::LoadDisposData("data/data_sndDispos.elf");
@@ -212,13 +223,16 @@ void SetupThread(void* argument) {
     evt::RegisterScriptParsers();
     // A 3D engine for each of the two archives.
     for (s32 archive = 0; archive < 2; archive++) {
+        // Read before the allocation (main loads g_Manager ahead of each Alloc call).
+        Manager* manager = g_Manager;
         TargetSound3DEngine* engine =
-            new (g_ProxyMem->Alloc(sizeof(TargetSound3DEngine), 0x20)) TargetSound3DEngine(g_Manager, 0, archive);
+            new (g_ProxyMem->Alloc(sizeof(TargetSound3DEngine), 0x20)) TargetSound3DEngine(manager, 0, archive);
         engine->m_Engine = new (g_ProxyMem->Alloc(sizeof(Sound3DEngineGogoS), 0x20)) Sound3DEngineGogoS;
         s_Sound3DEngines[archive] = engine;
     }
     g_Manager->SetSound3DEngine(s_Sound3DEngines[0], 0, 0);
-    g_Manager->SetSound3DEngine(s_Sound3DEngines[1], 0, 1);
+    // Main passes the first engine for both slots (`ldr x1, [x25]` again).
+    g_Manager->SetSound3DEngine(s_Sound3DEngines[0], 0, 1);
     g_Manager->LoadArchive("sound.bfsar", "sound", Game::s_Instance->m_ContentArchive);
     g_GogoS->Initialize();
     g_GogoS->Setup();

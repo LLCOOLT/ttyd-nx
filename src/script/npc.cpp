@@ -1742,9 +1742,31 @@ static void PlayEncountAnim(NpcHandle handle) {
 
 // 0x7100629820
 static void EntryDefeatedEffect(NpcHandle handle) {
-    const char* effect = handle.get()->m_Data->defeatedEffect;
+    Npc* npc = nullptr;
+    const char* effect = nullptr;
+    if (handle.m_Index == util::HANDLE_INDEX_NONE) {
+        effect = static_cast<Npc*>(nullptr)->m_Data->defeatedEffect;
+    } else {
+        util::HandleSlot& slot = util::g_HandleSlots[handle.m_Type][handle.m_Index];
+        void* obj = slot.object;
+        u64 slotSerial = slot.serial;
+        u64 serial = handle.m_Serial;
+        Npc* npc1 = slotSerial == serial ? static_cast<Npc*>(obj) : nullptr;
+        FAKE_VALUE(npc1);
+        effect = npc1->m_Data->defeatedEffect;
+        if (effect != nullptr) {
+            // FAKE: second handle.get() without CSEing/folding the null/serial checks with the first.
+            FAKE_VALUE_VOLATILE(obj);
+            if (obj != nullptr) {
+                FAKE_VALUE(slotSerial);
+                FAKE_VALUE(serial);
+                npc = slotSerial == serial ? static_cast<Npc*>(obj) : nullptr;
+                FAKE_VALUE_VOLATILE(npc);
+            }
+        }
+    }
     if (effect != nullptr) {
-        handle.get()->entryEffect(effect, math::Vec3::Zero());
+        npc->entryEffect(effect, math::Vec3::Zero());
     }
     as::Context::current()->done();
 }
@@ -1755,10 +1777,17 @@ static bool IsNoProwl(NpcHandle handle) {
     if (npc->m_ProwlDisabled || npc->m_Prowl == nullptr) {
         return true;
     }
-    if (npc->m_DisposProwlArea.size.x != 0.0f) {
-        return false;
+    if (npc->m_DisposProwlArea.size.x == 0.0f) {
+        // FAKE: handle->m_DisposProwlArea.size.z without CSEing the serial check and select
+        // with `npc` above (main keeps `cmp x9, x10; csel x8, x8, xzr, eq` here).
+        util::HandleSlot& slot = util::g_HandleSlots[handle.m_Type][handle.m_Index];
+        u64 serial = handle.m_Serial;
+        FAKE_VALUE(serial);
+        Npc* npc2 = slot.serial == serial ? static_cast<Npc*>(slot.object) : nullptr;
+        FAKE_VALUE(npc2);
+        return npc2->m_DisposProwlArea.size.z == 0.0f;
     }
-    return handle->m_DisposProwlArea.size.z == 0.0f;
+    return false;
 }
 
 // A wait of 1000 to 1500 frames between two prowl moves, or 0 for an NPC without a prowl route.

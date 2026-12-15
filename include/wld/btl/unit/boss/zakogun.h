@@ -59,7 +59,7 @@ struct ZakoGun {
 // those constructed (docs/FAKES.md).
 class ZakoModelSlot {
 public:
-    ZakoModelSlot() { util::HandleData* d = new (m_Storage + sizeof(void*)) util::HandleData(util::HandleData::NoInit()); d->m_Index = util::HANDLE_INDEX_NONE; d->m_Serial = 0; d->m_Object = nullptr; d->m_Type = util::HANDLE_TYPE_NONE; }
+    ZakoModelSlot() { util::HandleData* d = new (m_Storage + sizeof(void*)) util::HandleData(util::HandleData::NoInit()); d->m_Index = util::HANDLE_INDEX_NONE; d->m_Serial = 0; d->m_Type = util::HANDLE_TYPE_NONE; d->m_Object = nullptr; }
     ZakoModelSlot& operator=(const ModelHandle& handle) {
         *reinterpret_cast<ModelHandle*>(m_Storage) = handle;
         return *this;
@@ -91,8 +91,7 @@ struct ZakoGunWork {
     f32 radius = 0.0f;  // 0x60
     f32 angle = 0.0f;   // 0x64
     u8 pad_68[0x70 - 0x68];
-    f32 speed = 0.0f;   // 0x70
-    f32 unk_74[3] = {};  // 0x74: only cleared
+    math::Vec3 speed;   // 0x70: x is the ball's speed
     f32 stopTime = 0.0f;  // 0x80
     u8 pad_84[0x90 - 0x84];
     // The ceiling's move (DownCeil, UpCeil): its start and end, the frames left of it and its
@@ -105,7 +104,13 @@ struct ZakoGunWork {
     s32 count = 0;      // 0xb8
     u8 pad_bc[0xc0 - 0xbc];
     // The rolling sound of the third formation's ball.
-    snd::VoiceHandle ballSe;  // 0xc0
+    // FAKE (docs/FAKES.md): main stores the ball sound's index before its serial, as
+    // snd::Handle::Invalidate does (the default constructor's stores before it are dead).
+    struct BallSe : snd::VoiceHandle {
+        BallSe() { Invalidate(); }
+        using snd::VoiceHandle::operator=;
+    };
+    BallSe ballSe;  // 0xc0
     // Whether the second formation's fall attack played its sounds of the members going aside
     // and coming back; cleared once all are back in line. The third formation uses the same two
     // for its ball's landing and breaking apart (ZakogunExtMain3), and the next for its leaving.

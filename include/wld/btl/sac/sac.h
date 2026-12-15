@@ -84,7 +84,7 @@ s32 ZubaStarBomb(bool first);
 s32 ScissorControl(bool first);
 void Tess(math::Vec2* points, s32 count);
 bool ScissorIntersection(f32 x1, f32 y1, f32 x2, f32 y2, f32 x3, f32 y3, f32 x4, f32 y4, f32* ox, f32* oy);
-s32 ScissorCross(math::Vec2* a, math::Vec2* b, math::Vec2* points, s32 count);
+bool ScissorCross(math::Vec2* a, math::Vec2* b, math::Vec2* points, s32 count);
 
 // Hide and show the bomzou and tankobu units during a move (0x71004c1120,
 // 0x71004c1240, 0x71004c1360, 0x71004c1460).

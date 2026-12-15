@@ -1742,8 +1742,10 @@ void DecalRenderer::bindGBuffer(CommandBuffer& buffer) {
 // 0x71003a3c04
 void DecalRenderer::bindTextures(CommandBuffer& buffer, s32 index, s32 mode) {
     LocalData& decal = m_Decals[index];
-    buffer.current().SetTextureAndSampler(0, nn::gfx::ShaderStage_Pixel, decal.m_Textures[0].m_Texture,
-                                          decal.m_Textures[0].m_Sampler);
+    s32 cur = buffer.m_Current;
+    const auto& tex0 = decal.m_Textures[0].m_Texture;
+    const auto& samp0 = decal.m_Textures[0].m_Sampler;
+    buffer.m_Buffers[cur].SetTextureAndSampler(0, nn::gfx::ShaderStage_Pixel, tex0, samp0);
     for (s32 i = 1; i < LocalData::TEXTURE_COUNT; i++) {
         if (decal.m_Textures[i].m_Texture.IsValid() && decal.m_Textures[i].m_Sampler.IsValid()) {
             buffer.current().SetTextureAndSampler(3 + i, nn::gfx::ShaderStage_Pixel, decal.m_Textures[i].m_Texture,
@@ -1751,22 +1753,17 @@ void DecalRenderer::bindTextures(CommandBuffer& buffer, s32 index, s32 mode) {
         }
     }
     UniformBuffer& constants = m_DecalConstants[index];
-    nn::gfx::GpuAddress address;
-    constants.getGpuAddress(&address);
+    nn::gfx::GpuAddress address = constants.gpuAddress();
     size_t size = constants.m_Size;
     buffer.current().SetConstantBuffer(7, nn::gfx::ShaderStage_Vertex, address, size);
     buffer.current().SetConstantBuffer(7, nn::gfx::ShaderStage_Pixel, address, size);
-    switch (mode) {
-    case 0: {
+    if (__builtin_expect_with_probability(mode == 1, 0, 0.505)) {
+        nvnCommandBufferDrawArrays(buffer.currentNvn(), NVN_DRAW_PRIMITIVE_TRIANGLES, 0, 3);
+    } else if (__builtin_expect(__builtin_annotation(mode, "fake") == 0, 1)) {
         nn::gfx::GpuAddress indices;
         m_BoxIndices.GetGpuAddress(&indices);
         buffer.current().DrawIndexed(nn::gfx::PrimitiveTopology_TriangleList, nn::gfx::IndexFormat_Uint32, indices,
                                      m_BoxIndexCount, 0);
-        break;
-    }
-    case 1:
-        nvnCommandBufferDrawArrays(buffer.currentNvn(), NVN_DRAW_PRIMITIVE_TRIANGLES, 0, 3);
-        break;
     }
 }
 

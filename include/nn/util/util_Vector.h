@@ -13,6 +13,7 @@
 // operation starts, which shows in the order of the loads.
 
 #include <arm_neon.h>
+#include "fake.h"
 
 namespace nn {
 namespace util {
@@ -25,7 +26,7 @@ extern const float FloatUlp;
 }  // namespace detail
 
 struct Vector2fType {
-    float _v[2];
+    float32x2_t _v;
 };
 
 struct Vector3fType {
@@ -192,7 +193,10 @@ inline float32x4_t VectorNormalize(float* pOutLengthSquared, float32x4_t v) {
 }
 
 // a x b: (y, z, x, w) * (z, x, y, w) - (z, x, y, w) * (y, z, x, w), lane by lane.
-inline float32x4_t VectorCross(float32x4_t a, float32x4_t b) {
+// FAKE: always_inline. With plain `inline` clang defers inlining VectorCross into
+// Vec3::Cross when Cross sits at a cold call site (Player::checkEdge), so Cross gets
+// inlined there instead of staying a call. The SDK probably forces it (NN_FORCEINLINE).
+__attribute__((always_inline)) inline float32x4_t VectorCross(float32x4_t a, float32x4_t b) {
     float32x4_t product = vmulq_f32(VectorSwizzle(a, detail::SwizzleYZ, detail::SwizzleXW),
                                     VectorSwizzle(b, detail::SwizzleZX, detail::SwizzleYW));
     return vfmsq_f32(product, VectorSwizzle(a, detail::SwizzleZX, detail::SwizzleYW),
@@ -448,12 +452,13 @@ inline void MatrixTranspose4x4(float32x4x4_t* pOut, const float32x4x4_t& m) {
 inline void MatrixLookAtRightHanded(float32x4x4_t* pOut, float32x4_t eye, float32x4_t target, float32x4_t up) {
     float lengthSquared;
     float32x4_t axisZ = VectorNormalize(&lengthSquared, vsubq_f32(eye, target));
-    float32x4_t negEye = vnegq_f32(eye);
     float32x4_t axisX = VectorNormalize(&lengthSquared, VectorCross(up, axisZ));
     float32x4_t axisY = VectorCross(axisZ, axisX);
-    axisX = vsetq_lane_f32(vget_lane_f32(VectorDot(axisX, negEye), 1), axisX, 3);
-    axisY = vsetq_lane_f32(vget_lane_f32(VectorDot(axisY, negEye), 1), axisY, 3);
-    axisZ = vsetq_lane_f32(vget_lane_f32(VectorDot(axisZ, negEye), 1), axisZ, 3);
+    // -eye is negated at the first dot, and the dots run x, z, y (both omni shadow setLight
+    // functions schedule from this order; base_nx's listener matrix is unaffected).
+    axisX = vsetq_lane_f32(vget_lane_f32(VectorDot(axisX, vnegq_f32(eye)), 1), axisX, 3);
+    axisZ = vsetq_lane_f32(vget_lane_f32(VectorDot(axisZ, vnegq_f32(eye)), 1), axisZ, 3);
+    axisY = vsetq_lane_f32(vget_lane_f32(VectorDot(axisY, vnegq_f32(eye)), 1), axisY, 3);
     MatrixTranspose4x3(pOut, axisX, axisY, axisZ);
 }
 
@@ -465,27 +470,43 @@ inline float32x4x4_t MatrixInverse4x3(float* pOutDeterminant, float32x4x4_t m) {
     float32x4_t r1_zxyw = VectorSwizzle(m.val[1], detail::SwizzleZX, detail::SwizzleYW);
     float32x4_t r2_yzxw = VectorSwizzle(m.val[2], detail::SwizzleYZ, detail::SwizzleXW);
     float32x4_t p0 = vmulq_f32(vmulq_f32(m.val[0], r1_yzxw), r2_zxyw);
-    float32x4_t p1 = vmulq_f32(vmulq_f32(r1_zxyw, m.val[0]), r2_yzxw);
+    // FAKE: __builtin_annotation (docs/FAKES.md): rank r0 after r1_zxyw and r2_yzxw after
+    // (r1_zxyw * r0) so Reassociate keeps (r1_zxyw * r0) * r2_yzxw without INLINEASM
+    // scheduling effects.
+    uint64x2_t m0u = vreinterpretq_u64_f32(m.val[0]);
+    uint64x2_t m0u_ann = {
+        __builtin_annotation(vgetq_lane_u64(m0u, 0), "fake"),
+        __builtin_annotation(vgetq_lane_u64(m0u, 1), "fake")
+    };
+    float32x4_t r0 = vreinterpretq_f32_u64(m0u_ann);
+    uint64x2_t r2u = vreinterpretq_u64_f32(r2_yzxw);
+    uint64x2_t r2u_ann = {
+        __builtin_annotation(vgetq_lane_u64(r2u, 0), "fake"),
+        __builtin_annotation(vgetq_lane_u64(r2u, 1), "fake")
+    };
+    float32x4_t r2_yzxw_ann = vreinterpretq_f32_u64(r2u_ann);
+    float32x4_t p1 = vmulq_f32(vmulq_f32(r1_zxyw, r0), r2_yzxw_ann);
     float32x4_t detTerm = vsubq_f32(p0, p1);
     float32x2_t detPair = vpadd_f32(vget_low_f32(detTerm), vget_high_f32(detTerm));
     float32x2_t det2 = vadd_f32(detPair, vdup_lane_f32(detPair, 1));
     float32x4_t det4 = vdupq_lane_f32(det2, 0);
 
-    float32x4x4_t t;
-    MatrixTranspose4x3(&t, m.val[0], m.val[1], m.val[2]);
-    float32x4_t t0_yzxw = VectorSwizzle(t.val[0], detail::SwizzleYZ, detail::SwizzleXW);
-    float32x4_t t0_zxyw = VectorSwizzle(t.val[0], detail::SwizzleZX, detail::SwizzleYW);
-    float32x4_t t1_yzxw = VectorSwizzle(t.val[1], detail::SwizzleYZ, detail::SwizzleXW);
-    float32x4_t t1_zxyw = VectorSwizzle(t.val[1], detail::SwizzleZX, detail::SwizzleYW);
-    float32x4_t t2_yzxw = VectorSwizzle(t.val[2], detail::SwizzleYZ, detail::SwizzleXW);
-    float32x4_t t2_zxyw = VectorSwizzle(t.val[2], detail::SwizzleZX, detail::SwizzleYW);
-    float32x4_t c0 = vfmsq_f32(vmulq_f32(t1_yzxw, t2_zxyw), t1_zxyw, t2_yzxw);
-    float32x4_t c1 = vfmsq_f32(vmulq_f32(t2_yzxw, t0_zxyw), t2_zxyw, t0_yzxw);
-    float32x4_t c2 = vfmsq_f32(vmulq_f32(t1_zxyw, t0_yzxw), t0_zxyw, t1_yzxw);
-
     float32x4_t rcp = vrecpeq_f32(det4);
     rcp = vmulq_f32(rcp, vrecpsq_f32(rcp, det4));
-    rcp = vmulq_f32(rcp, vrecpsq_f32(rcp, det4));
+    float32x4_t rcpStep2 = vrecpsq_f32(rcp, det4);
+
+    float32x4x4_t t;
+    MatrixTranspose4x3(&t, r0, m.val[1], m.val[2]);
+    float32x4_t t1_yzxw = VectorSwizzle(t.val[1], detail::SwizzleYZ, detail::SwizzleXW);
+    float32x4_t t2_zxyw = VectorSwizzle(t.val[2], detail::SwizzleZX, detail::SwizzleYW);
+    rcp = vmulq_f32(rcp, rcpStep2);
+    float32x4_t t2_yzxw = VectorSwizzle(t.val[2], detail::SwizzleYZ, detail::SwizzleXW);
+    float32x4_t t1_zxyw = VectorSwizzle(t.val[1], detail::SwizzleZX, detail::SwizzleYW);
+    float32x4_t t0_zxyw = VectorSwizzle(t.val[0], detail::SwizzleZX, detail::SwizzleYW);
+    float32x4_t t0_yzxw = VectorSwizzle(t.val[0], detail::SwizzleYZ, detail::SwizzleXW);
+    float32x4_t c0 = vfmsq_f32(vmulq_f32(t1_yzxw, t2_zxyw), t2_yzxw, t1_zxyw);
+    float32x4_t c1 = vfmsq_f32(vmulq_f32(t2_yzxw, t0_zxyw), t0_yzxw, t2_zxyw);
+    float32x4_t c2 = vfmsq_f32(vmulq_f32(t1_zxyw, t0_yzxw), t1_yzxw, t0_zxyw);
 
     float32x4_t row0 = vmulq_f32(rcp, c0);
     float32x4_t row1 = vmulq_f32(rcp, c1);
@@ -528,37 +549,43 @@ inline float32x4x4_t MatrixInverse4x4(float* pOutDeterminant, const float32x4x4_
     auto shuf2211 = [&](float32x4_t v) { return VectorSwizzle(v, SwizzleZZ, detail::SwizzleYY); };
     auto shuf3332 = [&](float32x4_t v) { return VectorSwizzle(v, detail::SwizzleWW, SwizzleWZ); };
 
-    float32x4_t c2_1000 = shuf1000(c2);
-    float32x4_t c2_2211 = shuf2211(c2);
-    float32x4_t c2_3332 = shuf3332(c2);
-    float32x4_t c3_1000 = shuf1000(c3);
-    float32x4_t c3_2211 = shuf2211(c3);
-    float32x4_t c3_3332 = shuf3332(c3);
-    float32x4_t c1_1000 = shuf1000(c1);
-    float32x4_t c1_2211 = shuf2211(c1);
-    float32x4_t c1_3332 = shuf3332(c1);
+    // Columns 0 to 3 in order (c3's 2211 before its 1000): the tbl lookups are calls to Reassociate,
+    // which ranks them by position, so this order gives every product the game's operand order and
+    // leaves rcp*cof0, rcp*cof1 but cof2*rcp, cof3*rcp. cof0 and cof1 follow the p23 products, before
+    // the p01 ones (the game's schedule; UnprojectCorners, Viewproj::calcWorldPos).
     float32x4_t c0_1000 = shuf1000(c0);
     float32x4_t c0_2211 = shuf2211(c0);
     float32x4_t c0_3332 = shuf3332(c0);
+    float32x4_t c1_1000 = shuf1000(c1);
+    float32x4_t c1_2211 = shuf2211(c1);
+    float32x4_t c1_3332 = shuf3332(c1);
+    float32x4_t c2_1000 = shuf1000(c2);
+    float32x4_t c2_2211 = shuf2211(c2);
+    float32x4_t c2_3332 = shuf3332(c2);
+    float32x4_t c3_2211 = shuf2211(c3);
+    float32x4_t c3_1000 = shuf1000(c3);
+    float32x4_t c3_3332 = shuf3332(c3);
 
     float32x4_t p23_1 = vsubq_f32(vmulq_f32(c2_2211, c3_3332), vmulq_f32(c3_2211, c2_3332));
     float32x4_t p23_2 = vsubq_f32(vmulq_f32(c2_1000, c3_3332), vmulq_f32(c3_1000, c2_3332));
     float32x4_t p23_3 = vsubq_f32(vmulq_f32(c2_1000, c3_2211), vmulq_f32(c3_1000, c2_2211));
 
+    const float32x4_t sign0 = {1.0f, -1.0f, 1.0f, -1.0f};
+    const float32x4_t sign1 = {-1.0f, 1.0f, -1.0f, 1.0f};
+    float32x4_t cof0 = vmulq_f32(vfmaq_f32(vfmsq_f32(vmulq_f32(c1_1000, p23_1), c1_2211, p23_2), c1_3332, p23_3), sign0);
+    float32x4_t cof1 = vmulq_f32(vfmaq_f32(vfmsq_f32(vmulq_f32(c0_1000, p23_1), c0_2211, p23_2), c0_3332, p23_3), sign1);
+
     float32x4_t p01_1 = vsubq_f32(vmulq_f32(c0_2211, c1_3332), vmulq_f32(c1_2211, c0_3332));
     float32x4_t p01_2 = vsubq_f32(vmulq_f32(c0_1000, c1_3332), vmulq_f32(c1_1000, c0_3332));
     float32x4_t p01_3 = vsubq_f32(vmulq_f32(c0_1000, c1_2211), vmulq_f32(c1_1000, c0_2211));
 
-    const float32x4_t sign0 = {1.0f, -1.0f, 1.0f, -1.0f};
-    const float32x4_t sign1 = {-1.0f, 1.0f, -1.0f, 1.0f};
 
-    float32x4_t cof0 = vmulq_f32(vfmaq_f32(vfmsq_f32(vmulq_f32(c1_1000, p23_1), c1_2211, p23_2), c1_3332, p23_3), sign0);
-    float32x4_t cof1 = vmulq_f32(vfmaq_f32(vfmsq_f32(vmulq_f32(c0_1000, p23_1), c0_2211, p23_2), c0_3332, p23_3), sign1);
     float32x4_t cof2 = vmulq_f32(vfmaq_f32(vfmsq_f32(vmulq_f32(c3_1000, p01_1), c3_2211, p01_2), c3_3332, p01_3), sign0);
     float32x4_t cof3 = vmulq_f32(vfmaq_f32(vfmsq_f32(vmulq_f32(c2_1000, p01_1), c2_2211, p01_2), c2_3332, p01_3), sign1);
 
     float32x4_t prod = vmulq_f32(c0, cof0);
-    float32x2_t sum = vadd_f32(vget_low_f32(prod), vget_high_f32(prod));
+    // High half first: the game adds the upper pair to the lower.
+    float32x2_t sum = vadd_f32(vget_high_f32(prod), vget_low_f32(prod));
     float32x2_t detPair = vpadd_f32(sum, sum);
     float det = vget_lane_f32(detPair, 0);
     float32x4_t det4 = vcombine_f32(detPair, detPair);

@@ -347,14 +347,6 @@ f32 s_FrameRemainder;
 
 // Sets up `subMix` to mix `busCount` buses of `channelCount` channels into `receiver`, in a new
 // buffer.
-void InitializeSubMix(nn::atk::SubMix& subMix, fnd::UniquePtr<u8>& buffer, s32 busCount,
-                      s32 channelCount, nn::atk::OutputReceiver* receiver) {
-    size_t size = nn::atk::SubMix::GetRequiredMemorySize(
-        busCount, channelCount, receiver->GetBusCount(), receiver->GetChannelCount());
-    buffer.reset(static_cast<u8*>(snd::Alloc(size, 4)));
-    subMix.Initialize(busCount, channelCount, receiver->GetBusCount(),
-                      receiver->GetChannelCount(), buffer.get(), size);
-}
 
 // Sends every one of the sub mix's `busCount` buses at full volume to the receiver's first bus.
 void ConnectSubMix(nn::atk::SubMix& subMix, nn::atk::OutputReceiver* receiver, s32 busCount) {
@@ -446,6 +438,16 @@ extern bool g_IsCaptureEnabled;
 namespace snd {
 namespace target {
 
+// The sub mix's address is taken after its buffer is replaced (main computes it there).
+void BaseNX::InitializeSubMix(s32 index, s32 busCount, s32 channelCount,
+                              nn::atk::OutputReceiver* receiver) {
+    size_t size = nn::atk::SubMix::GetRequiredMemorySize(
+        busCount, channelCount, receiver->GetBusCount(), receiver->GetChannelCount());
+    m_SubMixBuffers[index].reset(static_cast<u8*>(snd::Alloc(size, 4)));
+    m_Listeners[index].Initialize(busCount, channelCount, receiver->GetBusCount(),
+                                  receiver->GetChannelCount(), m_SubMixBuffers[index].get(), size);
+}
+
 // 0x710006240c
 void BaseNX::InitializeSoundSystem() {
     nn::atk::SoundSystem::SoundSystemParam param;
@@ -494,25 +496,29 @@ void BaseNX::InitializeSoundSystem() {
     // The sub mixes by the layout the game asks for, all into the final mix.
     nn::atk::OutputReceiver* finalMix = AudioSystem::GetInstance()->GetFinalMix();
     switch (g_Proxy->GetSubMixBusCount()) {
-    case 1:
-        InitializeSubMix(m_Listeners[0], m_SubMixBuffers[0], 4, 6, finalMix);
-        InitializeSubMix(m_Listeners[1], m_SubMixBuffers[1], 4, 6, finalMix);
-        ConnectSubMix(m_Listeners[0], finalMix, 4);
+    case 1: {
+        // Taken before both buffers are made: main computes the first sub mix's address here and
+        // keeps it for the connect after them.
+        nn::atk::SubMix& first = m_Listeners[0];
+        InitializeSubMix(0, 4, 6, finalMix);
+        InitializeSubMix(1, 4, 6, finalMix);
+        ConnectSubMix(first, finalMix, 4);
         ConnectSubMix(m_Listeners[1], finalMix, 4);
         break;
+    }
     case 2:
-        InitializeSubMix(m_Listeners[0], m_SubMixBuffers[0], 12, 2, finalMix);
+        InitializeSubMix(0, 12, 2, finalMix);
         ConnectSubMix(m_Listeners[0], finalMix, 12);
         break;
     case 3:
-        InitializeSubMix(m_Listeners[0], m_SubMixBuffers[0], 6, 4, finalMix);
+        InitializeSubMix(0, 6, 4, finalMix);
         ConnectSubMix(m_Listeners[0], finalMix, 6);
         break;
     case 9:
         g_Proxy->SetupSubMix();
         break;
     default:
-        InitializeSubMix(m_Listeners[0], m_SubMixBuffers[0], 4, 6, finalMix);
+        InitializeSubMix(0, 4, 6, finalMix);
         ConnectSubMix(m_Listeners[0], finalMix, 4);
         break;
     }
@@ -521,13 +527,13 @@ void BaseNX::InitializeSoundSystem() {
 // 0x7100062e3c
 void BaseNX::OnSoundFrame(uintptr_t arg) {
     BaseNX* base = s_Instance;
-    AudioSystem* audioSystem = AudioSystem::GetInstance();
     if (base->m_AudioOutStopping) {
-        nn::os::LockMutex(&audioSystem->m_Mutex);
+        nn::os::LockMutex(&AudioSystem::GetInstance()->m_Mutex);
         nn::atk::SoundSystem::ExecuteRendering();
         nn::os::UnlockMutex(&AudioSystem::GetInstance()->m_Mutex);
         return;
     }
+    AudioSystem* audioSystem = AudioSystem::GetInstance();
 
     // Reads the rendered samples up to a buffer of six channels' frames, then renders the next
     // frame.
@@ -562,29 +568,27 @@ void BaseNX::OnSoundFrame(uintptr_t arg) {
     // A whole buffer: the sink holds blocks of each channel's frame; the output takes the
     // samples interleaved.
     size_t sampleCount = static_cast<size_t>(size) / 12;
-    if (sampleCount < 2) {
-        sampleCount = 1;
-    }
-    while (!base->m_AudioOutFailed) {
-        nn::audio::AudioOutBuffer* buffer = nn::audio::GetReleasedAudioOutBuffer(audioOut);
+    nn::audio::AudioOutBuffer* buffer = nullptr;
+    while (buffer == nullptr && !base->m_AudioOutFailed) {
+        buffer = nn::audio::GetReleasedAudioOutBuffer(audioOut);
         if (buffer == nullptr) {
             nn::os::TimedWaitSystemEvent(base->m_AudioOutEvent.GetBase(), nn::TimeSpan::FromMilliSeconds(1));
             continue;
         }
         size_t bufferSize = nn::audio::GetAudioOutBufferBufferSize(buffer);
         s16* out = static_cast<s16*>(nn::audio::GetAudioOutBufferDataPointer(buffer));
+        s16* sink = reinterpret_cast<s16*>(base->m_SinkBuffer.get());
         s32 outChannels = base->m_AudioOutChannelCount;
         size_t frameSamples = AudioSystem::GetInstance()->GetFrameSampleCount();
         // The sink's sample `i` of channel `channel`.
         auto sinkSample = [&](size_t i, s32 channel) {
             size_t block = i / frameSamples;
-            return sink[(i - block * frameSamples) + (block * 6 + channel) * frameSamples];
+            return sink[(block * 6 + channel) * frameSamples + i % frameSamples];
         };
-        constexpr s32 channelOrder[6] = {0, 1, 4, 5, 2, 3};
+        s32 channelOrder[6] = {0, 1, 4, 5, 2, 3};
         size_t dataSize = 0;
         if (outChannels == 6) {
             for (s32 channel = 0; channel < 6; channel++) {
-                #pragma clang loop unroll(disable)
                 for (size_t i = 0; i < sampleCount; i++) {
                     out[i * 6 + channelOrder[channel]] = sinkSample(i, channel);
                 }
@@ -594,25 +598,23 @@ void BaseNX::OnSoundFrame(uintptr_t arg) {
             if (outChannels >= 1) {
                 for (s32 channel = 0; channel < outChannels; channel++) {
                     for (size_t i = 0; i < sampleCount; i++) {
-                        out[i * outChannels + channelOrder[channel]] =
-                            sinkSample(i, channel);
+                        out[i * outChannels + channelOrder[channel]] = sinkSample(i, channel);
                     }
+                    dataSize += sampleCount * 2;
                 }
-                dataSize = (static_cast<size_t>(outChannels - 1) * 2 + 2) * sampleCount;
             }
             // Fewer channels: the centre and the rear ones are mixed down into the front pair.
             if (outChannels <= 5) {
                 for (s32 channel = outChannels; channel != 6; channel++) {
                     for (size_t i = 0; i < sampleCount; i++) {
                         s16* frame = &out[i * outChannels];
-                        s16 sample = sinkSample(i, channel);
                         if (channel == 2) {
-                            frame[0] = ClampSample(frame[0] + sample);
+                            frame[0] = ClampSample(frame[0] + sinkSample(i, channel));
                         } else if (channel == 3) {
-                            frame[1] = ClampSample(frame[1] + sample);
+                            frame[1] = ClampSample(frame[1] + sinkSample(i, channel));
                         } else if (channel == 4) {
-                            frame[0] = ClampSample(frame[0] + sample / 2);
-                            frame[1] = ClampSample(frame[1] + sample / 2);
+                            frame[0] = ClampSample(frame[0] + sinkSample(i, channel) / 2);
+                            frame[1] = ClampSample(frame[1] + sinkSample(i, channel) / 2);
                         }
                     }
                 }
@@ -620,19 +622,16 @@ void BaseNX::OnSoundFrame(uintptr_t arg) {
         }
         nn::audio::SetAudioOutBufferInfo(buffer, out, bufferSize, dataSize);
         nn::audio::AppendAudioOutBuffer(audioOut, buffer);
-        break;
     }
 
     // Keeps the last samples sent for the capture, dropping the oldest.
     base->m_CaptureMutex.Lock();
-    size_t captured = base->m_CaptureUsed;
-    size_t excess = captured + size - base->m_CaptureSize;
-    if (base->m_CaptureSize <= captured + size && excess != 0) {
-        memcpy(base->m_CaptureBuffer.get(), base->m_CaptureBuffer.get() + excess, captured - excess);
-        captured = base->m_CaptureUsed - excess;
-        base->m_CaptureUsed = captured;
+    if (base->m_CaptureUsed + size > base->m_CaptureSize) {
+        size_t excess = base->m_CaptureUsed + size - base->m_CaptureSize;
+        memmove(base->m_CaptureBuffer.get(), base->m_CaptureBuffer.get() + excess, base->m_CaptureUsed - excess);
+        base->m_CaptureUsed -= excess;
     }
-    memcpy(base->m_CaptureBuffer.get() + captured, base->m_SinkBuffer.get(), size);
+    memcpy(base->m_CaptureBuffer.get() + base->m_CaptureUsed, base->m_SinkBuffer.get(), size);
     base->m_CaptureUsed += size;
     base->m_CaptureMutex.Unlock();
     base->m_SinkBufferUsed = 0;
@@ -776,8 +775,9 @@ void BaseNX::Initialize() {
             m_AudioOutParameter.channelCount = m_AudioOutChannelCount;
             nn::Result result =
                 nn::audio::OpenDefaultAudioOut(&m_AudioOut, &m_AudioOutEvent, m_AudioOutParameter);
-            m_AudioOutFailed = result.IsFailure();
-            if (m_AudioOutFailed) {
+            bool failed = result.IsFailure();
+            m_AudioOutFailed = failed;
+            if (failed) {
                 nn::audio::CloseAudioOut(&m_AudioOut);
             }
         }

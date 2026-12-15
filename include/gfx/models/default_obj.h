@@ -545,6 +545,10 @@ public:
     // Places the model at `mtx` (0x710026cc58).
     // FAKE: noinline (docs/FAKES.md): main calls it out of line from Chr::updateAttached/FollowChain/Tail::update.
     __attribute__((noinline)) void setMatrix(const nn::util::MatrixRowMajor4x3fType& mtx);
+    // FAKE: setMatrix's body again, for wld::base::Model::calc (docs/FAKES.md): main inlines setMatrix
+    // there only after the link (its matrix address is then hoisted to the loop's own preheader),
+    // while the noinline above keeps the Chr callers on the call.
+    void setMatrixLate(const nn::util::MatrixRowMajor4x3fType& mtx);
     // Gives the model its PeraShadowComponent, made if needed; `disable` clears its flag at 0x50
     // (0x710026cd4c).
     void enablePeraShadow(bool disable);

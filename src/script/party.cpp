@@ -667,9 +667,18 @@ static inline bool IsStopped(Party* party) {
     return !party->m_Action.get() && party->m_NoFollowMove;
 }
 
-// Stops the partner and waits until it has stopped; it then stands still.
+static inline const char* NameOf(const char* name) {
+    return name;
+}
+static inline const char* NameOf(const as::string& name) {
+    return name.c_str();
+}
+
+// Stops the partner and waits until it has stopped; it then stands still. `name` is the stop's
+// name, as a C string or a script string (read only on the first call).
+template <class Name>
 static __attribute__((always_inline)) inline void StopWaitOne(PartyHandle& handle, bool wait_ground, bool no_move,
-                                                              bool force_reset_follow, const char* name) {
+                                                              bool force_reset_follow, const Name& name) {
     Party* party = handle.get();
     as::Context* context = as::Context::current();
     if (party == nullptr) {
@@ -677,7 +686,7 @@ static __attribute__((always_inline)) inline void StopWaitOne(PartyHandle& handl
         return;
     }
     if (context->isFirstCall()) {
-        StopParty(party, wait_ground, no_move, force_reset_follow, name);
+        StopParty(party, wait_ground, no_move, force_reset_follow, NameOf(name));
     }
         // FAKE (docs/FAKES.md): main forms the m_Action base in this block and reads m_Request and
     // m_NoFollowMove from the party as separate reg+reg loads.
@@ -756,23 +765,7 @@ static void StopWait(PartyHandle handle, bool wait_ground, bool no_move, bool fo
 // 0x7100633320
 static void StopWait(PartyHandle handle, as::string name, bool wait_ground, bool no_move,
                      bool force_reset_follow) {
-    Party* party = handle.get();
-    as::Context* context = as::Context::current();
-    if (party == nullptr) {
-        context->done();
-        return;
-    }
-    if (context->isFirstCall()) {
-        StopParty(party, wait_ground, no_move, force_reset_follow, name.c_str());
-    }
-    if (!IsStopped(party)) {
-        as::Context::current()->wait();
-        return;
-    }
-    if (!party->m_FixAnime) {
-        party->changeAnime("静止", 4.0f, 0, false, false);
-    }
-    as::Context::current()->done();
+    StopWaitOne(handle, wait_ground, no_move, force_reset_follow, name);
 }
 
 // 0x7100633690
@@ -897,7 +890,9 @@ static void MoveBehind(PartyHandle handle) {
     Party* party = handle.get();
     wld::chr::Chr* target = party->m_Target.get();
     math::Vec3 pos = target->m_Position;
-    f32 offset = target->m_HitWidth * 0.5f + party->m_HitWidth * 0.5f;
+    f32 targetWidth = target->m_HitWidth;
+    f32 partyWidth = party->m_HitWidth;
+    f32 offset = targetWidth * 0.5f + partyWidth * 0.5f;
     if (!target->m_Direction.isLeft()) {
         offset = -offset;
     }
@@ -910,7 +905,13 @@ static void MoveBehind(PartyHandle handle) {
     segment.m_Start = segment.m_Start;
     segment.m_End = segment.m_End;
     CollisionResult result;
-    if (g_CollisionScene->checkSegment(&result, segment, nullptr, self->getCollisionMask())) {
+    CollisionResult* resultPtr = &result;
+    CollisionWorld* scene = g_CollisionScene;
+    u64 mask = self->getCollisionMask();
+    // FAKE: (docs/FAKES.md) keeps &result escaped past handle.get() so PostMI schedules
+    // CollisionResult after self = handle.get() as in main.
+    if (scene->checkSegment(resultPtr, segment, nullptr, mask)) {
+        FAKE_VALUE(resultPtr);
         handle.get()->m_Position = pos;
     }
     as::Context::current()->done();
@@ -1276,12 +1277,12 @@ static void CancelAction() {
 
 // 0x7100638d30
 static void CancelActionWithIndependentlyAction() {
-    as::Context* context = as::Context::current();
+    s32& step = as::Context::current()->m_NativeWork.refInt();
+    as::ContextHandle& handle = as::Context::current()->m_NativeWork2.refHandle();
     if (as::Context::running()->isFirstCall()) {
-        context->m_NativeWork.setInt(CANCEL_STEP_START);
-        context->m_NativeWork2.setHandle(as::ContextHandle());
+        step = CANCEL_STEP_START;
+        handle = as::ContextHandle();
     }
-    s32& step = context->m_NativeWork.refInt();
     if (step == CANCEL_STEP_START) {
         wld::fld::player::Player* mario = wld::fld::player::g_Manager->find("mario");
         Party* party = wld::fld::party::g_Manager->m_Following;
@@ -1290,7 +1291,7 @@ static void CancelActionWithIndependentlyAction() {
             return;
         }
         if (IsRunning(party->m_CancelAction) ||
-            std::string_view(mario->m_Style->m_Name) == "MarioYoshiRide" ||
+            mario->isYoshiRide() ||
             (mario->m_Flags->action & 0xb800) != 0) {
             s_SavedDisableMoveStickXSys = mario->m_DisableMoveStickXSys;
             s_SavedDisableMoveStickYSys = mario->m_DisableMoveStickYSys;
@@ -1300,17 +1301,21 @@ static void CancelActionWithIndependentlyAction() {
             mario->m_DisableMoveStickYSys = true;
             mario->m_DisableMenuBy[1] = true;
             // A stopped script puts the switches back (the menu switch twice, as in main).
-            std::function<void()> onAbort = [mario]() {
-                bool& stickX = mario->m_DisableMoveStickXSys;
-                stickX = s_SavedDisableMoveStickXSys;
-                bool& stickY = mario->m_DisableMoveStickYSys;
-                stickY = s_SavedDisableMoveStickYSys;
-                bool& menu = mario->m_DisableMenuBy[1];
-                menu = s_SavedDisableMenuBy1;
-                bool& menu2 = mario->m_DisableMenuBy[1];
-                menu2 = s_SavedDisableShortcutBy;
-            };
-            onAbort.swap(as::Context::current()->m_AbortHandler);
+            // The handler copy is gone before cancelAction runs.
+            {
+                as::Context* context = as::Context::current();
+                std::function<void()> onAbort = [mario]() {
+                    bool& stickX = mario->m_DisableMoveStickXSys;
+                    stickX = s_SavedDisableMoveStickXSys;
+                    bool& stickY = mario->m_DisableMoveStickYSys;
+                    stickY = s_SavedDisableMoveStickYSys;
+                    bool& menu = mario->m_DisableMenuBy[1];
+                    menu = s_SavedDisableMenuBy1;
+                    bool& menu2 = mario->m_DisableMenuBy[1];
+                    menu2 = s_SavedDisableShortcutBy;
+                };
+                context->m_AbortHandler = onAbort;
+            }
             party->cancelAction();
             step = CANCEL_STEP_WAIT;
         } else {
@@ -1318,18 +1323,21 @@ static void CancelActionWithIndependentlyAction() {
             return;
         }
     } else if (step != CANCEL_STEP_WAIT) {
-        as::Context::current()->wait();
-        return;
+        // Main has one wait call for both waits (it is not a tail call).
+        goto wait;
     }
-    wld::fld::player::Player* mario = wld::fld::player::g_Manager->find("mario");
-    if (IsRunning(wld::fld::party::g_Manager->m_Following->m_CancelAction)) {
-        as::Context::current()->wait();
-    } else {
-        mario->m_DisableMoveStickXSys = s_SavedDisableMoveStickXSys;
-        mario->m_DisableMoveStickYSys = s_SavedDisableMoveStickYSys;
-        mario->m_DisableMenuBy[1] = s_SavedDisableShortcutBy;
-        as::Context::current()->done();
+    {
+        wld::fld::player::Player* mario = wld::fld::player::g_Manager->find("mario");
+        if (!IsRunning(wld::fld::party::g_Manager->m_Following->m_CancelAction)) {
+            mario->m_DisableMoveStickXSys = s_SavedDisableMoveStickXSys;
+            mario->m_DisableMoveStickYSys = s_SavedDisableMoveStickYSys;
+            mario->m_DisableMenuBy[1] = s_SavedDisableShortcutBy;
+            as::Context::current()->done();
+            return;
+        }
     }
+wait:
+    as::Context::current()->wait();
 }
 
 // 0x71006392c0
@@ -1366,8 +1374,16 @@ static void ResetDestination() {
 
 // The map kinds a partner must not be left on (the hit's kind byte at 0x28 of the result).
 static inline bool IsDangerKind(u8 kind) {
-    u32 index = kind - 0x18u;
-    return (index < 0x2a && ((1ull << index) & 0x20000020011ull) != 0) || kind == 99;
+    switch (kind) {
+    case 0x18:
+    case 0x1c:
+    case 0x29:
+    case 0x41:
+    case 99:
+        return true;
+    default:
+        return false;
+    }
 }
 
 // Tests the segment from `pos` + (0, top, 0) to `pos` + (0, bottom, 0).
@@ -1383,35 +1399,31 @@ static inline bool CheckPosSegment(CollisionResult& result, const math::Vec3& po
 static const u64 DANGER_ATTRIBUTE = 0x80;
 static const u64 NO_RECOVER_ATTRIBUTE = 0x80 | 0x10000000000ull;
 
+static inline bool CheckDangerSegment(const math::Vec3& pos, f32 top, f32 bottom) {
+    CollisionResult result;
+    if (!CheckPosSegment(result, pos, top, bottom)) {
+        return false;
+    }
+    bool danger = (result.m_Hit.m_Attribute & DANGER_ATTRIBUTE) != 0;
+    switch (static_cast<u8>(result.m_Hit.m_Word28)) {
+    case 0x18:
+    case 0x1c:
+    case 0x29:
+    case 0x41:
+    case 99:
+        danger = true;
+        break;
+    }
+    return danger;
+}
+
 // Whether `pos` lies on or over a dangerous part of the map: from above, from just above, and
 // below.
 // 0x710063a3c0
 static bool CheckDangerPos(const math::Vec3& pos) {
-    bool danger = false;
-    {
-        CollisionResult result;
-        if (CheckPosSegment(result, pos, 3.0f, 0.1f) &&
-            (IsDangerKind(static_cast<u8>(result.m_Hit.m_Word28)) ||
-             (result.m_Hit.m_Attribute & DANGER_ATTRIBUTE) != 0)) {
-            danger = true;
-        }
-    }
-    if (!danger) {
-        CollisionResult result;
-        if (CheckPosSegment(result, pos, 1.5f, 0.1f) &&
-            (IsDangerKind(static_cast<u8>(result.m_Hit.m_Word28)) ||
-             (result.m_Hit.m_Attribute & DANGER_ATTRIBUTE) != 0)) {
-            danger = true;
-        }
-    }
-    if (!danger) {
-        CollisionResult result;
-        if (CheckPosSegment(result, pos, 0.1f, -2.0f) &&
-            (IsDangerKind(static_cast<u8>(result.m_Hit.m_Word28)) ||
-             (result.m_Hit.m_Attribute & DANGER_ATTRIBUTE) != 0)) {
-            danger = true;
-        }
-    }
+    bool danger = CheckDangerSegment(pos, 3.0f, 0.1f) ||
+                  CheckDangerSegment(pos, 1.5f, 0.1f) ||
+                  CheckDangerSegment(pos, 0.1f, -2.0f);
     as::Context::current()->done();
     return danger;
 }
@@ -1421,8 +1433,8 @@ static bool CheckDangerPos(const math::Vec3& pos) {
 static bool CheckNoRecoverPos(const math::Vec3& pos) {
     bool danger = false;
     {
-        math::Vec3 at = pos + math::Vec3(0.0f, 0.1f, 0.0f);
-        if (!wld::fld::col::FindHitShape("BB_NoRecover", at, 0.0f).empty()) {
+        if (!wld::fld::col::FindHitShape("BB_NoRecover", pos + math::Vec3(0.0f, 0.1f, 0.0f), 0.0f)
+                 .empty()) {
             danger = true;
         }
     }

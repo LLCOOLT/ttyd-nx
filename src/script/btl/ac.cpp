@@ -6,6 +6,7 @@
 #include "as/context.h"
 #include "as/register.h"
 #include "as/string.h"
+#include "fake.h"
 #include "snd/fnd/crc32.h"
 #include "wld/btl/ac.h"
 #include "wld/btl/ac/constants.h"
@@ -423,18 +424,18 @@ static void ExtentionGuard(s32 id) {
     if (unit != nullptr) {
         ACWork* ac = g_BattleWork->m_AC;
         if (unit->m_KindId == unit::KIND_ID_MARIO) {
-            if (ac->m_MarioGuard.m_GuardTime > 0.0f) {
-                ac->m_MarioGuard.m_GuardTime = ac->m_MarioGuard.m_GuardFrames + ac->m_MarioGuard.m_GuardFrames;
+            if (ac->m_MarioGuardTime > 0.0f) {
+                ac->m_MarioGuardTime = ac->m_MarioGuardFrames + ac->m_MarioGuardFrames;
             }
-            if (ac->m_MarioGuard.m_CounterTime > 0.0f) {
-                ac->m_MarioGuard.m_CounterTime = ac->m_MarioGuard.m_CounterFrames + ac->m_MarioGuard.m_CounterFrames;
+            if (ac->m_MarioCounterTime > 0.0f) {
+                ac->m_MarioCounterTime = ac->m_MarioCounterFrames + ac->m_MarioCounterFrames;
             }
         } else if (unit->m_KindId == unit::KIND_ID_PARTY) {
-            if (ac->m_PartyGuard.m_GuardTime > 0.0f) {
-                ac->m_PartyGuard.m_GuardTime = ac->m_PartyGuard.m_GuardFrames + ac->m_PartyGuard.m_GuardFrames;
+            if (ac->m_PartyGuardTime > 0.0f) {
+                ac->m_PartyGuardTime = ac->m_PartyGuardFrames + ac->m_PartyGuardFrames;
             }
-            if (ac->m_PartyGuard.m_CounterTime > 0.0f) {
-                ac->m_PartyGuard.m_CounterTime = ac->m_PartyGuard.m_CounterFrames + ac->m_PartyGuard.m_CounterFrames;
+            if (ac->m_PartyCounterTime > 0.0f) {
+                ac->m_PartyCounterTime = ac->m_PartyCounterFrames + ac->m_PartyCounterFrames;
             }
         }
     }
@@ -644,15 +645,17 @@ static void Setup(s32 id, s32 type, s32 flags, f32 delay, const as::string& weap
         ac->m_StopFunc = nullptr;
         for (ACEntry* entry = g_ACTable; entry->m_Type != ac::ACTYPE_NULL; entry++) {
             if (entry->m_Type == type) {
-                ac->m_SetupFunc = entry->m_Setup;
+                void (*setup)() = entry->m_Setup;
+                ac->m_SetupFunc = setup;
                 ac->m_MainFunc = entry->m_Main;
                 if (!(unit->m_Token & unit::UNITTOKEN_CONFUSE_ACT)) {
+                    FAKE_VALUE(ac);
                     ac->m_DispFunc = entry->m_Disp;
                 }
                 ac->m_ResultFunc = entry->m_Result;
                 ac->m_StopFunc = entry->m_Stop;
-                if (entry->m_Setup != nullptr) {
-                    entry->m_Setup();
+                if (setup != nullptr) {
+                    setup();
                 }
                 break;
             }

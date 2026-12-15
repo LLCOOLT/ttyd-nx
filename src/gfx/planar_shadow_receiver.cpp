@@ -38,13 +38,25 @@ void PlanarShadowReceiver::drawEx(CommandBuffer& buffer) {
     if (count <= 0) {
         return;
     }
-    buffer.current().ClearColor(&m_Target->m_Targets[0], 1.0f, 1.0f, 1.0f, 1.0f, nullptr);
-    nn::gfx::GpuAddress address;
-    m_Scene->m_Camera->m_Uniform.getGpuAddress(&address);
-    buffer.current().SetConstantBuffer(2, nn::gfx::ShaderStage_Vertex, address, 0x1f0);
-    buffer.current().SetConstantBuffer(2, nn::gfx::ShaderStage_Pixel, address, 0x1f0);
+    {
+        s32 current = buffer.m_Current;
+        ColorBuffer* target = m_Target;
+        buffer.m_Buffers[current].ClearColor(&target->m_Targets[0], 1.0f, 1.0f, 1.0f, 1.0f, nullptr);
+    }
+    {
+        nn::gfx::GpuAddress address;
+        m_Scene->m_Camera->m_Uniform.getGpuAddress(&address);
+        nn::gfx::CommandBuffer& cmd = buffer.current();
+        cmd.SetConstantBuffer(2, nn::gfx::ShaderStage_Vertex, address, 0x1f0);
+        cmd.SetConstantBuffer(2, nn::gfx::ShaderStage_Pixel, address, 0x1f0);
+    }
     buffer.current().SetRasterizerState(&m_Rasterizer);
-    buffer.current().SetTextureAndSampler(6, nn::gfx::ShaderStage_Pixel, m_Target->getSlot(), m_Sampler.m_Slot);
+    {
+        ColorBuffer* target = m_Target;
+        s32 current = buffer.m_Current;
+        nn::gfx::DescriptorSlot slot = target->getSlot();
+        buffer.m_Buffers[current].SetTextureAndSampler(6, nn::gfx::ShaderStage_Pixel, slot, m_Sampler.m_Slot);
+    }
 
     // The casters (0x30) into the target, then each receiver (0x31) after a caster into the frame
     // buffer, reading the target.
@@ -86,8 +98,11 @@ void PlanarShadowReceiver::drawEx(CommandBuffer& buffer) {
         // The background receives the shadow too: one full-screen triangle.
         buffer.current().SetBlendState(&m_ReceiverBlend);
         buffer.current().SetDepthStencilState(&m_DepthEqual);
-        m_Shader->load(buffer.current());
-        buffer.current().SetTextureAndSampler(0, nn::gfx::ShaderStage_Pixel, m_Target->getSlot(), m_Sampler.m_Slot);
+        m_Shader->m_Program->Load(&buffer.current());
+        ColorBuffer* target = m_Target;
+        s32 current = buffer.m_Current;
+        nn::gfx::DescriptorSlot slot = target->getSlot();
+        buffer.m_Buffers[current].SetTextureAndSampler(0, nn::gfx::ShaderStage_Pixel, slot, m_Sampler.m_Slot);
         nvnCommandBufferDrawArrays(buffer.currentNvn(), NVN_DRAW_PRIMITIVE_TRIANGLES, 0, 3);
         nvnCommandBufferBarrier(buffer.currentNvn(), 0x12);
     }

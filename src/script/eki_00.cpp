@@ -435,12 +435,12 @@ void eki_00::initMoamoa() {
     std::memset(moamoa2->m_Parts, 0, moamoa2->m_PartNum * sizeof(MoamoaPart));
 
     // The motion table: one motion for each run of entries with the same character and motion.
-    moamoa2->m_AnimeNum = -1;
     {
     char chr[0x10];
     chr[0] = '\0';
     char anime[0x10];
     anime[0] = '\0';
+    moamoa2->m_AnimeNum = -1;
     s32 first;
     s32 i = 0;
     const wld::fld::nannpc::Entry* entry = s_Entries;
@@ -471,11 +471,11 @@ void eki_00::initMoamoa() {
     if (moamoa2->m_PartNum <= 0) {
         return;
     }
-    MoamoaPart* part = moamoa2->m_Parts;
     wld::fld::nannpc::MassNpc* npc = wld::fld::nannpc::GetMassWork().table.get();
+    MoamoaPart* part = moamoa2->m_Parts;
     s32 i = 0;
+    Moamoa* work = moamoa2;
     do {
-        Moamoa* work = g_Moamoa;
         part->m_Flags = 0;
         part->m_State = 0;
         part->m_StateTimer = 0.0f;
@@ -503,9 +503,10 @@ void eki_00::initMoamoa() {
             }
         }
         i++;
-        part++;
         npc++;
-    } while (i < g_Moamoa->m_PartNum);
+        part++;
+        work = g_Moamoa;
+    } while (i < work->m_PartNum);
 }
 
 // Moamoa's flag while the partner's call or cancel action runs, or Mario's action flags 0xa00

@@ -261,20 +261,25 @@ static inline __attribute__((always_inline)) void SetInsertValues(msg::pm2::Inse
             arg = nullptr;
             break;
         }
+        s32 value;
         switch (arg->m_Type) {
+        case as::Variable::TYPE_HEX:
+            value = static_cast<s32>(arg->m_Value.hex);
+            break;
         default:
-            values.values[i] = msg::Message::Value(arg->m_Value.i);
+            value = arg->m_Value.i;
             break;
         case as::Variable::TYPE_FLOAT:
-            values.values[i] = msg::Message::Value(static_cast<s32>(arg->m_Value.f));
+            value = static_cast<s32>(arg->m_Value.f);
             break;
         case as::Variable::TYPE_STRING:
             values.values[i] = msg::Message::Value(arg->m_Value.str->c_str());
-            break;
+            continue;
         case as::Variable::TYPE_BOOL:
-            values.values[i] = msg::Message::Value(static_cast<s32>(arg->m_Value.boolean));
+            value = static_cast<s32>(arg->m_Value.boolean);
             break;
         }
+        values.values[i] = msg::Message::Value(value);
     }
 }
 
@@ -332,10 +337,10 @@ static inline __attribute__((always_inline)) void PrintField(const as::string& m
         }
         index = s_Index;
         toge = s_TogeFlags;
-        s_TogeFlags = 0;
         x = msg::pm2::g_TogePos.get_x();
         y = msg::pm2::g_TogePos.get_y();
         z = msg::pm2::g_TogePos.get_z();
+        s_TogeFlags = 0;
         msg::pm2::g_TogePos = math::Vec3();
         msg::pm2::g_Voice = "";
         s_VoicePan = 0.0f;

@@ -859,18 +859,31 @@ __attribute__((noinline)) void PeraObjShadow::_drawCore(CommandBuffer& buffer, s
                 util::DrawFullScreen(
                     buffer, group.m_TexA.m_Texture.get(), group.m_TexB.m_Texture.get(), blurSampler,
                     [this, sizeIdx, lit](CommandBuffer& buf, nn::gfx::ColorTargetView* view) {
-                        buf.current().ClearColor(view, lit, lit, lit, lit, nullptr);
+                        f32 value = lit;
+                        buf.current().ClearColor(view, value, value, value, value, nullptr);
+                        s32 options[5];
+                        options[0] = 4;
+                        options[1] = 0;
+                        options[2] = 0;
+                        options[3] = 0;
+                        options[4] = 0;
+                        (&m_Gaussian128)[sizeIdx * (sizeof(SizeGroup) / sizeof(std::unique_ptr<GaussianFilter>))]
+                            ->m_Selector.find(options, 5)
+                            ->m_Program->Load(&buf.current());
                         GaussianFilter* filter =
                             reinterpret_cast<SizeGroup*>(reinterpret_cast<u8*>(this) + 0x880)[sizeIdx].m_Blur.get();
-                        s32 options[5] = {4, 0, 0, 0, 0};
-                        filter->m_Selector.find(options, 5)->load(buf.current());
-                        nn::gfx::GpuAddress addr;
-                        filter->m_ParamBuffer.getGpuAddress(&addr);
-                        buf.current().SetConstantBuffer(4, nn::gfx::ShaderStage_Pixel, addr,
-                                                        filter->m_ParamBuffer.m_Size);
-                        filter->m_ParamBuffer.getGpuAddress(&addr);
-                        buf.current().SetConstantBuffer(4, nn::gfx::ShaderStage_Compute, addr,
-                                                        filter->m_ParamBuffer.m_Size);
+                        {
+                            s32 current = buf.m_Current;
+                            const nn::gfx::GpuAddress& address = filter->m_ParamBuffer.gpuAddress();
+                            buf.m_Buffers[current].SetConstantBuffer(4, nn::gfx::ShaderStage_Pixel, address,
+                                                                     filter->m_ParamBuffer.m_Size);
+                        }
+                        {
+                            s32 current = buf.m_Current;
+                            const nn::gfx::GpuAddress& address = filter->m_ParamBuffer.gpuAddress();
+                            buf.m_Buffers[current].SetConstantBuffer(4, nn::gfx::ShaderStage_Compute, address,
+                                                                     filter->m_ParamBuffer.m_Size);
+                        }
                     });
 
                 util::DrawFullScreen(
@@ -1097,16 +1110,17 @@ void PeraObjShadow::prepareDraw() {
     m_ElementManager->m_ElementCount = 0;
     std::vector<ModelObj*> models;
     models.reserve(1);
-    m_Manager->m_Renderer->m_Views[11] = m_Camera->m_RenderView;
+    Renderer* renderer = m_Manager->m_Renderer;
+    renderer->m_Views[11] = m_Camera->m_RenderView;
     for (std::map<std::string, Caster>::iterator it = m_Casters.begin(); it != m_Casters.end(); ++it) {
         Caster& caster = it->second;
         if (!caster.m_Enable) {
             continue;
         }
         m_Manager->m_Renderer->m_Views[21] = caster.m_View;
-        models.push_back(caster.m_Model);
-        util::Collect(models, m_ElementManager.get(), static_cast<CollectType>(0x15), false);
         models.clear();
+        models.emplace_back(caster.m_Model);
+        util::Collect(models, m_ElementManager.get(), static_cast<CollectType>(0x15), false);
     }
 }
 

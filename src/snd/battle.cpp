@@ -19,21 +19,6 @@
 
 namespace snd {
 
-// 0x71007ea110
-const BattleData* data::GetBattleData(const char* name) {
-    const DataList<BattleData>* list = static_cast<const DataList<BattleData>*>(
-        g_BattleElf.DynamicCast<data::DataFile>()->FindFunction("snd::data::s_battleDataList"));
-    if (list == nullptr) {
-        return nullptr;
-    }
-    for (s32 i = 0; i < list->num; i++) {
-        if (strcmp(list->data[i].name, name) == 0) {
-            return &list->data[i];
-        }
-    }
-    return nullptr;
-}
-
 Battle::Battle()
     : m_State(STATE_NONE), m_Data(), m_Start(), m_Intro(), m_Main(), m_Command(), m_FanfareWin(),
       m_Fanfare2(), m_StageSuffix(), m_Volume(1.0f), m_VolumeEx(1.0f), m_VolumeExTarget(1.0f), m_Lpf(0.0f),
@@ -217,7 +202,7 @@ void Battle::Stop(f32 fade) {
     m_State = STATE_NONE;
 }
 
-// 0x71007eac44
+// 0x71007eb634
 void Battle::Play(const char* flag_name, s32 start) {
     m_FanfareWin[0] = '\0';
     m_RequestCommand = false;
@@ -239,9 +224,22 @@ void Battle::Play(const char* flag_name, s32 start) {
     if (list == nullptr) {
         return;
     }
-    for (s32 i = 0; i < list->num; i++) {
-        const BattleData* data = &list->data[i];
-        if (strcmp(data->name, flag_name) != 0) {
+    if (list->num <= 0) {
+        return;
+    }
+    // FAKE: __builtin_annotation (docs/FAKES.md): keeps fanfare2Buf hoisted before the loop (so it
+    // spills to [sp, #8] instead of start) and keeps data30 as data + 0x30 across the loop.
+    // Taken before count: its live range then outranks start's by one instruction, so greedy gives it
+    // x24 first and start x25, and the loop count evicts it into x24 as in main.
+    char* fanfare2Buf = reinterpret_cast<char*>(__builtin_annotation(reinterpret_cast<uintptr_t>(m_FanfareWin) + 0x40, "fake"));
+    s64 count = list->num;
+    const BattleData* data = list->data;
+    const u8* data30 = reinterpret_cast<const u8*>(__builtin_annotation(reinterpret_cast<uintptr_t>(data) + 0x30, "fake"));
+    do {
+        if (strcmp(*reinterpret_cast<const char* const*>(data30 - 0x30), flag_name) != 0) {
+            ++data;
+            --count;
+            data30 += sizeof(BattleData);
             continue;
         }
         if (strncmp(flag_name, "BGM_BTL_Normal", 14) != 0) {
@@ -249,64 +247,77 @@ void Battle::Play(const char* flag_name, s32 start) {
         }
         m_Data = data;
         m_Start = start;
-        m_Volume = data->volume;
-        const char* intro;
-        if (start == 1) {
-            intro = data->introFirstAttack;
-        } else if (start == 0) {
-            intro = data->intro;
+        m_Volume = *reinterpret_cast<const f32*>(data30 - 0x28);
+        if (start == 0) {
+            const char* intro = *reinterpret_cast<const char* const*>(data30 - 0x20);
+            if (intro != nullptr) {
+                strcpy(m_Intro, intro);
+            }
+        } else if (start == 1) {
+            const char* intro = *reinterpret_cast<const char* const*>(data30 - 0x18);
+            if (intro != nullptr) {
+                strcpy(m_Intro, intro);
+            }
         } else {
-            intro = data->introEnemyFirstAttack;
+            const char* intro = *reinterpret_cast<const char* const*>(data30 - 0x10);
+            if (intro != nullptr) {
+                strcpy(m_Intro, intro);
+            }
         }
-        if (intro != nullptr) {
-            strcpy(m_Intro, intro);
+        const char* mainName = *reinterpret_cast<const char* const*>(data30 - 0x08);
+        if (mainName != nullptr) {
+            strcpy(m_Main, mainName);
         }
-        if (data->main != nullptr) {
-            strcpy(m_Main, data->main);
-        }
-        if (data->command != nullptr) {
-            strcpy(m_Command, data->command);
+        const char* cmdName = *reinterpret_cast<const char* const*>(data30 + 0x00);
+        if (cmdName != nullptr) {
+            strcpy(m_Command, cmdName);
         }
         m_FanfareWin[0] = '\0';
-        if (data->fanfare != nullptr) {
-            strcpy(m_FanfareWin, data->fanfare);
+        const char* fanfare = *reinterpret_cast<const char* const*>(data30 + 0x08);
+        if (fanfare != nullptr) {
+            strcpy(m_FanfareWin, fanfare);
         }
-        m_Fanfare2[0] = '\0';
-        if (data->fanfare2 != nullptr) {
-            strcpy(m_Fanfare2, data->fanfare2);
+        fanfare2Buf[0] = '\0';
+        const char* fanfare2 = *reinterpret_cast<const char* const*>(data30 + 0x10);
+        if (fanfare2 != nullptr) {
+            strcpy(fanfare2Buf, fanfare2);
         }
-        if (data->stageSuffix[0] != nullptr) {
-            strcpy(m_StageSuffix[0], data->stageSuffix[0]);
+        const char* suffix0 = *reinterpret_cast<const char* const*>(data30 + 0x18);
+        if (suffix0 != nullptr) {
+            strcpy(m_StageSuffix[0], suffix0);
         } else {
             strcpy(m_StageSuffix[0], "_S");
         }
-        if (data->stageSuffix[1] != nullptr) {
-            strcpy(m_StageSuffix[1], data->stageSuffix[1]);
+        const char* suffix1 = *reinterpret_cast<const char* const*>(data30 + 0x20);
+        if (suffix1 != nullptr) {
+            strcpy(m_StageSuffix[1], suffix1);
         } else {
             strcpy(m_StageSuffix[1], "_M");
         }
-        if (data->stageSuffix[2] != nullptr) {
-            strcpy(m_StageSuffix[2], data->stageSuffix[2]);
+        const char* suffix2 = *reinterpret_cast<const char* const*>(data30 + 0x28);
+        if (suffix2 != nullptr) {
+            strcpy(m_StageSuffix[2], suffix2);
         } else {
             strcpy(m_StageSuffix[2], "_L");
         }
-        if (data->stageSuffix[3] != nullptr) {
-            strcpy(m_StageSuffix[3], data->stageSuffix[3]);
+        const char* suffix3 = *reinterpret_cast<const char* const*>(data30 + 0x30);
+        if (suffix3 != nullptr) {
+            strcpy(m_StageSuffix[3], suffix3);
         } else {
             strcpy(m_StageSuffix[3], "_Max");
         }
         f32 cross_fade = data::GetDefineData("BTL_BGM_CROSSFADE_TIME")->value.f;
         m_VolumeEx = 1.0f;
         m_VolumeExTarget = 1.0f;
-        m_IntroVoice.clear();
         m_Lpf = 0.0f;
         m_LpfTarget = 0.0f;
+        m_IntroVoice.clear();
         m_Voice.clear();
         m_SubVoice.clear();
         m_State = STATE_PREPARE;
         m_CrossFadeTime = cross_fade;
         return;
-    }
+    } while (count != 0);
 }
 
 // 0x71007eaee0
@@ -439,7 +450,5 @@ void Battle::EnterBattle(f32 fade) {
     g_GogoS->SetMonoPeraEffectParam(0.0f, 0.0f, fade);
     slot::SetLPF("AMB_Master", 0.0f, fade);
 }
-
-Handle g_BattleElf;
 
 }  // namespace snd

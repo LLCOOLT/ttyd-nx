@@ -142,8 +142,10 @@ static const StealPriority s_StealPriorities[] = {
 // A badge Mario has of steal priority `pri`, "ITEM_NULL" for none: the badges are shuffled, and
 // from a random one on the first of that priority is taken. A badge not in the table ends the
 // search.
-// FAKE: inline StealBadge so _steal_pri0..2 inline it as in the original.
-__attribute__((always_inline)) static inline std::string StealBadge(s32 pri) {
+// One copy per priority, each inlined into its one thief; the three copies' push_back calls keep
+// vector<string>::push_back out of line, as main has it.
+template <s32 pri>
+static std::string StealBadge() {
     std::string result = "ITEM_NULL";
     std::vector<std::string> badges;
     s32 count = pouch::g_PouchData->getHaveBadgeCount();
@@ -185,17 +187,17 @@ __attribute__((always_inline)) static inline std::string StealBadge(s32 pri) {
 
 // 0x71007637a0
 static as::string _steal_pri0() {
-    return as::string(StealBadge(1).c_str());
+    return as::string(StealBadge<1>().c_str());
 }
 
 // 0x7100763c10
 static as::string _steal_pri1() {
-    return as::string(StealBadge(2).c_str());
+    return as::string(StealBadge<2>().c_str());
 }
 
 // 0x7100764080
 static as::string _steal_pri2() {
-    return as::string(StealBadge(3).c_str());
+    return as::string(StealBadge<3>().c_str());
 }
 
 static as::RegisterNamespace s_Namespace("btl::util");

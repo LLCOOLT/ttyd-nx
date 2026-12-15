@@ -70,6 +70,7 @@ class Silhouette;
 
 class Camera;
 class ColorBuffer;
+class TaskManager;
 class FrameBuffer;
 class DepthBuffer;
 namespace models {
@@ -77,6 +78,7 @@ class BatchObj;
 class DefaultObj;
 }
 class CommandBuffer;
+class UniformBuffer;
 class DelayDelete;
 class LightGroup;
 class ExtraMaterials;
@@ -302,20 +304,17 @@ using LightProbeManager = GridLightProbe;
 // The effect render parameters (the renderer keeps one at 0x378). The name is invented.
 class EffectParamsSet {
 public:
-    // The defaults renderer initialization starts the effect parameters from.
-    EffectParamsSet()
-        : pad_0{}, m_MetalIBLIntensity{nn::util::neon::VectorSet(1.0f, 1.0f, 1.0f, 0.0f)},
-          m_NonMetalBeautyLightingRatio(100), m_NonMetalExposureOnUnlit(0.0f), m_MetalIBLToGray(0),
-          m_ReduceSceneEV(false) {}
     // Switches to the effect parameters `id` (0x71009ecf0c).
     bool change(const char* id, size_t length, bool immediate, bool tryOther);
 
-    u8 pad_0[0x20];  // cleared by change
-    nn::util::Vector3fType m_MetalIBLIntensity;  // 0x20: "metalIBLIntensity"
-    s32 m_NonMetalBeautyLightingRatio;           // 0x30: "nonMetalBeautyLightingRatio"
-    f32 m_NonMetalExposureOnUnlit;               // 0x34: "nonMetalExposureOnUnlit"
-    s32 m_MetalIBLToGray;                        // 0x38: "metalIBLToGray"
-    bool m_ReduceSceneEV;                        // 0x3c: "reduceSceneEV"
+    // The defaults renderer initialization starts the effect parameters from: member initializers
+    // (main value-initializes the set, clearing all 0x60 bytes first).
+    u8 pad_0[0x20] = {};  // cleared by change
+    nn::util::Vector3fType m_MetalIBLIntensity = {nn::util::neon::VectorSet(1.0f, 1.0f, 1.0f, 0.0f)};  // 0x20: "metalIBLIntensity"
+    s32 m_NonMetalBeautyLightingRatio = 100;  // 0x30: "nonMetalBeautyLightingRatio"
+    f32 m_NonMetalExposureOnUnlit = 0.0f;     // 0x34: "nonMetalExposureOnUnlit"
+    s32 m_MetalIBLToGray = 0;                 // 0x38: "metalIBLToGray"
+    bool m_ReduceSceneEV = false;             // 0x3c: "reduceSceneEV"
     std::string m_Id;  // 0x40: of the parameters in use
 };
 
@@ -544,7 +543,11 @@ public:
 struct SceneDrawEvent {
     f32 m_Width = 0.0f;   // 0x00: event 0
     f32 m_Height = 0.0f;  // 0x04
-    u64 pad_08[4] = {};
+    f32 m_Param0 = 0.0f;  // 0x08: 8 for the menus' dim event
+    f32 m_Param1 = 0.0f;  // 0x0c
+    f32 m_Param2 = 0.0f;  // 0x10: 0.75 for the menus' dim event
+    f32 m_Param3 = 0.0f;  // 0x14: 1 in the setting window's
+    u64 pad_18[2] = {};
     s32 m_Arg = 0;        // 0x28: 2 for event 0 (meaning not traced)
     CommandBuffer* m_Buffer = nullptr;  // 0x30
     std::string m_Name;                 // 0x38
@@ -634,6 +637,10 @@ public:
     bool isVisible(u64 pass, const nn::g3d::Aabb& aabb, const nn::g3d::Sphere& sphere) const;
     // Binds the uniform block of `material` unless the draw thread bound it last (0x710034d9f8).
     void bindMaterialBlock(CommandBuffer& buffer, const nn::g3d::MaterialObj& material, s32 bufferIndex);
+    // Binds `block`, a model instance set's own copy of the uniform block of `material`, as the
+    // material block of the vertex and pixel stages (only inlined copies exist in main, in
+    // gfx::models::ExtObj; defined in renderer.cpp, so the callers' closing tail calls stay).
+    void bindMaterialBlock(CommandBuffer& buffer, const nn::g3d::MaterialObj& material, const UniformBuffer& block);
     // Reads the depth prepass flags of `id` from the "optimization" archive (0x710034db24).
     void loadOptimization(const std::string& id);
     // Drops what the last parameters loaded and loads `id` again; whether it loaded (0x710034e04c).
@@ -796,7 +803,7 @@ public:
     // gfx::DepthShadowObj draws its cascades only while this is set, with its own switch
     // (provisional name).
     bool m_EnablesDepthShadow = false;     // 0x24e
-    u8 pad_24f = 0;
+    bool m_Flag24f = false;  // 0x24f: cleared by Renderer::initialize (not traced further)
     bool m_EventShadowLightEnable = false;  // 0x250: "event/shadowLightEnable"
     // Set together with m_StartupMode when the boot scene starts the renderer (provisional names).
     bool m_StartupSwitches[2] = {};     // 0x251
@@ -1056,7 +1063,12 @@ static_assert(offsetof(Renderer, m_SubSettingPlaceStates) == 0x4f0, "Renderer la
 static_assert(offsetof(Renderer, m_EventSilhouette2) == 0x270, "Renderer layout");
 static_assert(offsetof(Renderer, m_GfxFilterMaskOnly) == 0x38c, "Renderer layout");
 
-class Manager {
+// Makes the manager the one in use (g_Manager) before its members are made.
+struct ManagerSelf {
+    explicit ManagerSelf(Manager* manager);
+};
+
+class Manager : private ManagerSelf {
 public:
     // The heap the delayed work and the graphics objects' own allocations come from.
     static const s32 HEAP = 3;
@@ -1275,17 +1287,17 @@ public:
     // The frame buffer the other scenes drawing into the shared targets use (provisional name).
     std::shared_ptr<FrameBuffer> m_SceneFrameBuffer;  // 0x3060
     // The command buffer draw records the frame into (initialize: "main", 1 MB of commands).
-    CommandBuffer* m_CommandBuffer;  // 0x3070
-    nn::vi::Display* m_Display;  // 0x3078: the default display
-    nn::vi::Layer* m_Layer;      // 0x3080: the layer the swap chain shows on
-    s32 m_Width;   // 0x3088: of the screen the render objects draw to
-    s32 m_Height;  // 0x308c
+    CommandBuffer* m_CommandBuffer = nullptr;  // 0x3070
+    nn::vi::Display* m_Display = nullptr;  // 0x3078: the default display
+    nn::vi::Layer* m_Layer = nullptr;      // 0x3080: the layer the swap chain shows on
+    s32 m_Width = 1600;   // 0x3088: of the screen the render objects draw to
+    s32 m_Height = 900;  // 0x308c
     // The screen size main applies next (setHandheldMode, setDockedMode).
-    s32 m_RequestedWidth;   // 0x3090
-    s32 m_RequestedHeight;  // 0x3094
-    bool m_ShadowMapSizeSetChanged;  // 0x3098: the set in use is not the one the shadow maps were built with
-    s32 m_ShadowMapSizeSet;          // 0x309c: the depth shadow's map size preset when docked
-    s32 m_ShadowMapSizeSetMobile;    // 0x30a0: the same, undocked
+    s32 m_RequestedWidth = 1600;   // 0x3090
+    s32 m_RequestedHeight = 900;  // 0x3094
+    bool m_ShadowMapSizeSetChanged = false;  // 0x3098: the set in use is not the one the shadow maps were built with
+    s32 m_ShadowMapSizeSet = 11;          // 0x309c: the depth shadow's map size preset when docked
+    s32 m_ShadowMapSizeSetMobile = 11;    // 0x30a0: the same, undocked
     u8 pad_30a4[0x30a8 - 0x30a4];
     // The display's two scan buffers (initialize: 1920x1080, R8G8B8A8).
     nn::gfx::SwapChain m_SwapChain;  // 0x30a8
@@ -1293,26 +1305,26 @@ public:
     // The swap chain's scan buffers and their colour target views, and the one draw acquired.
     nn::gfx::Texture* m_ScanBuffers[2];                 // 0x36c8
     nn::gfx::ColorTargetView* m_ScanBufferViews[2];     // 0x36d8
-    nn::gfx::Texture* m_ScanBuffer;                     // 0x36e8
+    nn::gfx::Texture* m_ScanBuffer = nullptr;           // 0x36e8
     // The colour target of the display, which gfx::FinalObj draws the finished frame into
     // (provisional name).
-    nn::gfx::ColorTargetView* m_DisplayTarget;  // 0x36f0
+    nn::gfx::ColorTargetView* m_DisplayTarget = nullptr;  // 0x36f0
     // The queue every command buffer is submitted to.
     nn::gfx::Queue m_Queue;  // 0x36f8
-    void* m_QueueMemory;  // 0x5720: from heap 3
+    void* m_QueueMemory = nullptr;  // 0x5720: from heap 3
     // Per frame (m_FrameIndex): the fence and the semaphore the swap chain signals once the scan
     // buffer is free, and the fence the queue signals once the frame's commands have run.
     nn::gfx::Fence m_AcquireFences[2];          // 0x5728
     nn::gfx::Semaphore m_AcquireSemaphores[2];  // 0x57d8
     nn::gfx::Fence m_SubmitFences[2];           // 0x5888
-    nn::TimeSpan m_FenceTimeout;                // 0x5938: how long draw waits for a fence
-    s32 m_FrameIndex;                           // 0x5940: 0 or 1, flipped by draw
+    nn::TimeSpan m_FenceTimeout = {};           // 0x5938: how long draw waits for a fence
+    s32 m_FrameIndex = 0;                       // 0x5940: 0 or 1, flipped by draw
     // A frame was submitted before, so draw also waits for the previous frame's fence.
-    bool m_HasSubmittedFrame;                   // 0x5944
+    bool m_HasSubmittedFrame = false;           // 0x5944
     u8 pad_5945[0x5950 - 0x5945];
     nn::util::Vector3fType m_ClearColor;  // 0x5950
     // Cleared by calc each frame (provisional name; not traced further).
-    bool m_HasScreenCapture;  // 0x5960
+    bool m_HasScreenCapture = false;  // 0x5960
     u8 pad_5961[0x5968 - 0x5961];
     // The viewport and scissor rectangle a draw thread set last.
     struct ViewportState {
@@ -1324,13 +1336,14 @@ public:
     // The loaded shader archives, which gfx::Shader looks its archive up in.
     // FIXME: one member under two names.
     union {
-        ShaderArchiveSet* m_ShaderArchives;  // 0x5a70
+        ShaderArchiveSet* m_ShaderArchives = nullptr;  // 0x5a70
         ShaderLibrary* m_ShaderLibrary;
     };
-    TextureLibrary* m_TextureLibrary;  // 0x5a78
-    GobjManager* m_GobjManager;        // 0x5a80
-    Renderer* m_Renderer;              // 0x5a88
-    u8 pad_5a90[0x5aa0 - 0x5a90];
+    TextureLibrary* m_TextureLibrary = nullptr;  // 0x5a78
+    GobjManager* m_GobjManager = nullptr;        // 0x5a80
+    Renderer* m_Renderer = nullptr;              // 0x5a88
+    std::unique_ptr<TaskManager> m_TaskManager;  // 0x5a90: made and started by the constructor
+    u8 pad_5a98[0x5aa0 - 0x5a98];
     // A shared render target that follows the screen size (createColorBuffer).
     template <class T>
     struct GeneralBuffer {
@@ -1368,8 +1381,8 @@ public:
         void release(s32 index) { m_Words[index >> 6] &= ~(1ull << (index & 63)); }
         void reset() { reinterpret_cast<nn::util::BitArray*>(this)->reset(); }
 
-        u64* m_Words;  // 0x00
-        s32 m_Count;   // 0x08
+        u64* m_Words = nullptr;  // 0x00
+        s32 m_Count = 0;         // 0x08
     };
     SlotBits m_SamplerSlotBits;  // 0x62a0
     SlotBits m_TextureSlotBits;  // 0x62b0
@@ -1381,8 +1394,8 @@ public:
     static const s32 TEXTURE_SLOT_COUNT = 0x8000;
     u64 m_SamplerSlotWords[SAMPLER_SLOT_COUNT / 64];  // 0x6310
     u64 m_TextureSlotWords[TEXTURE_SLOT_COUNT / 64];  // 0x6330
-    s32 m_SamplerSlotBase;                  // 0x7330: the first slot of the pool the manager gives out
-    s32 m_TextureSlotBase;                  // 0x7334
+    s32 m_SamplerSlotBase = 0;              // 0x7330: the first slot of the pool the manager gives out
+    s32 m_TextureSlotBase = 0;              // 0x7334
     nn::gfx::DescriptorPool m_SamplerPool;  // 0x7338
     nn::gfx::DescriptorPool m_TexturePool;  // 0x7378
     // Guards the slot bits, the maps and the pools.

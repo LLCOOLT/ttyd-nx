@@ -23,6 +23,7 @@ class TMemoryPool;
 template <class TTarget>
 class TDescriptorPool {
 public:
+    TDescriptorPool();  // 0x71001fff3c (clears the storage)
     // The memory and alignment a pool of `info` needs in a memory pool (0x71001ffdcc, 0x71001ffea4).
     static size_t GetDescriptorPoolMemorySize(TDevice<TTarget>* device, const DescriptorPoolInfo& info);
     static size_t GetDescriptorPoolMemoryAlignment(TDevice<TTarget>* device, const DescriptorPoolInfo& info);

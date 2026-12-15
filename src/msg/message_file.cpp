@@ -22,12 +22,6 @@
 #include "wld/res/res.h"
 #include "fs/memory.h"
 
-// The file's destructors reach the hooks directly: they belong to this unit.
-extern "C" {
-__attribute__((visibility("hidden"))) LMS_MallocFunc LMSi_MallocFunc;
-__attribute__((visibility("hidden"))) LMS_FreeFunc LMSi_FreeFunc;
-}
-
 // An entry of the field's parameter table and its lookup (src/script/field.cpp).
 struct FieldData {
     const char* m_Id;
@@ -182,7 +176,22 @@ static inline const UIStyleData* FindStyleData(s32 index) {
 const UIStyleData* Manager::getStyleData(const char* label) {
     const UIStyleData* data = FindStyleData(getStyleIndex(label));
     if (data == nullptr) {
-        data = FindStyleData(0);
+        wld::res::ResElf* elf = g_Wld->m_UiData.getAs<wld::res::ResElf>();
+        if (elf->m_File != nullptr) {
+            data = static_cast<const UIStyleData*>(elf->getSymbol("wld::fld::data::s_UIStyleData"));
+            if (data != nullptr && data->name != nullptr) {
+                // FAKE: FAKE_VALUE (docs/FAKES.md): keep byte-offset IV [x0, x8] instead of post-index [x8], #0x70.
+                s64 off = sizeof(UIStyleData);
+                const char* name;
+                do {
+                    FAKE_VALUE(off);
+                    name = reinterpret_cast<const UIStyleData*>(reinterpret_cast<const u8*>(data) + off)->name;
+                    off += sizeof(UIStyleData);
+                } while (name != nullptr);
+                return data;
+            }
+        }
+        return nullptr;
     }
     return data;
 }
@@ -388,27 +397,30 @@ void ChangeFirstCase(u16* text, s32 count, bool toLower) {
     for (s32 i = 0; i < count; i++) {
         u16 c = text[i];
         if (c == LMS_CHAR_TAG) {
-            i += 3 + text[i + 3];
+            i += 3;
+            i += text[i];
             continue;
         }
         if (c == LMS_CHAR_TAG_END) {
             i += 2;
             continue;
         }
-        if (c == 0 || !iswalpha(c)) {
+        if (text[i] == 0 || !iswalpha(text[i])) {
             break;
         }
+        u16 ch = text[i];
         u16 first = toLower ? u'A' : u'a';
-        if (static_cast<u16>(c - first) >= 26) {
+        u16 last = toLower ? u'Z' : u'z';
+        if (ch < first || ch > last) {
             break;
         }
         u16 letterI = toLower ? u'I' : u'i';
         u16 letterJ = toLower ? u'J' : u'j';
-        if (dutch && i + 1 < count && c == letterI && text[i + 1] == letterJ) {
+        if (dutch && i + 1 < count && ch == letterI && text[i + 1] == letterJ) {
             text[i] = toLower ? u'i' : u'I';
             text[i + 1] = toLower ? u'j' : u'J';
         } else {
-            text[i] = toLower ? c + 0x20 : c - 0x20;
+            text[i] = toLower ? ch + 0x20 : ch - 0x20;
         }
         break;
     }
@@ -421,19 +433,22 @@ s32 Manager::copyCaseText(u16* out, s32 outSize, const u16* text, size_t size, b
     s32 outUnits = outSize >> 1;
     size_t count = 0;
     if (outUnits - 1 != 0 && size > 1) {
+        size_t maxSrc = size / 2;
+        size_t maxOut = outUnits - 1;
         u16* dst = out;
         const u16* src = text;
         for (;;) {
             u16 c = *src;
             if (c == LMS_CHAR_TAG) {
-                const u16* tag = src;
-                dst[0] = LMS_CHAR_TAG;
-                dst[1] = src[1];
-                dst[2] = src[2];
-                dst[3] = src[3];
+                u16* curDst = dst;
+                curDst[0] = LMS_CHAR_TAG;
+                curDst[1] = src[1];
+                curDst[2] = src[2];
                 dst += 4;
                 src += 3;
-                for (u16 k = 0; k < tag[3] / 2; k++) {
+                u16 tagLen = *src;
+                curDst[3] = tagLen;
+                for (u16 k = 0; k < tagLen / 2;) {
                     *dst++ = *++src;
                 }
             } else if (c == LMS_CHAR_TAG_END) {
@@ -449,12 +464,14 @@ s32 Manager::copyCaseText(u16* out, s32 outSize, const u16* text, size_t size, b
             }
             count = dst - out;
             src++;
-            if (count >= static_cast<size_t>(outUnits - 1) || static_cast<size_t>(src - text) >= size / 2) {
+            if (count >= maxOut || static_cast<size_t>(src - text) >= maxSrc) {
                 break;
             }
         }
     }
-    if (lower && outSize > 1) {
+    // FAKE: slight branch-weight nudge prevents MachineCSE::PerformSimplePRE from hoisting
+    // ADRP(&sys::g_Language) above the two ChangeFirstCase guards (0.50 + 0.50 <= 1.00 tie).
+    if (__builtin_expect_with_probability(lower && outSize > 1, true, 0.45)) {
         ChangeFirstCase(out, outUnits, true);
     }
     if (upper && outSize > 1) {
@@ -501,6 +518,7 @@ static const SortReading s_SortReadingsSpanish[] = {
     {u"Xx", u"x"},
     {u"Yy\u0178\u00ff", u"y"},
     {u"Zz", u"z"},
+    {nullptr, nullptr},
 };
 
 // The sort readings for the other languages (0x7100ebd9c8).
@@ -534,12 +552,13 @@ static const SortReading s_SortReadings[] = {
     {u"Xx", u"x"},
     {u"Yy\u0178\u00ff", u"y"},
     {u"Zz", u"z"},
+    {nullptr, nullptr},
 };
 
-// The reading of the entry of `table` whose characters hold `c`, or null.
-template <size_t N>
-static const char16_t* FindSortReading(const SortReading (&table)[N], u16 c) {
-    for (u32 i = 0; i < N; i++) {
+// The reading of the entry of `table` whose characters hold `c`, or null (the table ends with an
+// empty entry).
+static const char16_t* FindSortReading(const SortReading* table, u16 c) {
+    for (u32 i = 0; table[i].chars != nullptr; i++) {
         for (const char16_t* p = table[i].chars; *p != 0; p++) {
             if (*p == c) {
                 return table[i].reading;
@@ -564,15 +583,17 @@ size_t Manager::copyText(u16* out, size_t outSize, const u16* text, size_t size,
             case 0:
                 *dst = 0;
                 return count;
-            case LMS_CHAR_TAG:
+            case LMS_CHAR_TAG: {
+                size_t skip = src[3] / 2;
                 // A page break (group 0, type 4) becomes two line feeds.
                 if (pageBreaks && src[1] == 0 && src[2] == 4) {
                     *dst++ = u'\n';
                     *dst++ = u'\n';
                 }
                 src += 3;
-                src += *src / 2;
+                src += skip;
                 break;
+            }
             case LMS_CHAR_TAG_END:
                 src += 2;
                 break;
@@ -702,18 +723,13 @@ const VoiceEntry s_VoiceTable[20] = {
 
 }  // namespace
 
-static inline const char* FindHolder(const std::vector<Manager::FileEntry>& files,
-                                     ProjectFile* project, const char* label) {
-    const TextAttr* attr = FindTextAttr(files, label);
+// 0x710028acc8
+const char* Manager::getHolder(const char* label) {
+    const TextAttr* attr = FindTextAttr(m_Files, label);
     if (attr == nullptr) {
         return nullptr;
     }
-    return LMS_GetAttrListItemNameByLabel(project->m_Binary, "holder", attr->holder);
-}
-
-// 0x710028acc8
-const char* Manager::getHolder(const char* label) {
-    return FindHolder(m_Files, m_Project, label);
+    return LMS_GetAttrListItemNameByLabel(m_Project->m_Binary, "holder", attr->holder);
 }
 
 // 0x710028a88c

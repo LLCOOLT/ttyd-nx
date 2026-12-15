@@ -794,18 +794,35 @@ static bool CallBattle(NpcHandle handle, s32 encount_type, s32 attack_type, s32 
         won = true;
     } else {
         Npc* target = handle.get();
-        std::vector<NpcHandle>& entries = wld::fld::npc::g_Manager->m_BattleEntries;
-        s32 count = static_cast<s32>(entries.size());
-        s32 i;
-        for (i = 0; i < count; i++) {
-            NpcHandle entry = entries.at(i);
-            if (entry.get() == target) {
+        // As in the zombie state: the entry is read through the out-of-line GetHandleObject (inlined
+        // only at link time), and the index is bumped before the match test, so the loop is not
+        // rotated and the found exit carries i - 1 into the after-loop test.
+        s32 count = static_cast<s32>(wld::fld::npc::g_Manager->m_BattleEntries.size());
+        s32 i = 0;
+        for (;;) {
+            if (i >= count) {
+                break;
+            }
+            Npc* p = util::GetRegistered(
+                static_cast<Npc*>(util::GetHandleObject(wld::fld::npc::g_Manager->m_BattleEntries.at(i))));
+            i++;
+            if (p == target) {
+                i--;
                 break;
             }
         }
-        if (i >= count) {
+        if (static_cast<s64>(i) >= count) {
             wld::fld::g_Manager->m_NpcManager->entryBattle(handle.get(), encount_type, attack_type, encount_flag);
-            SetBattleNpc(handle);
+            // SetBattleNpc written out: main reads the NPC manager before the handle's fields here,
+            // where the shared helper's promoted reference argument puts them first.
+            wld::fld::npc::Manager* npcs = wld::fld::g_Manager->m_NpcManager;
+            u32 index = handle.m_Index;
+            Npc* npc = static_cast<Npc*>(util::g_HandleSlots[handle.m_Type][index].object);
+            FAKE_NPC_NOT_NULL(npc);
+            npcs->m_BattleNpc = NpcHandle(npc);
+            npc->m_BattleStarted = true;
+            pouch::PouchData* pouch = pouch::g_PouchData;
+            pouch->encountHandle = NpcHandle(npc);
         }
     }
     as::Context::current()->done();
@@ -1083,21 +1100,34 @@ static s32 CheckSpace(f32 x, f32 y, f32 z, f32 rx, f32 ry, f32 rz, s32 unused) {
             if (unit == nullptr || unit->m_Belong != unit::BTL_BELONG_MONSTER) {
                 continue;
             }
+            // FAKE: prevent SimpleLoopUnswitch on ry != 0.0f and rz != 0.0f
+            FAKE_VALUE_FP(ry);
+            FAKE_VALUE_FP(rz);
             const math::Vec3& pos = unit->m_HomePosition;
             if (ry != 0.0f && IsNear(pos.get_y(), y, ry)) {
-                found = i;
-                break;
+                goto found_rx;
             }
-            bool nearX = IsNear(pos.get_x(), x, rx);
-            if (rz != 0.0f) {
-                if (IsNear(pos.get_z(), z, rz) | nearX) {
-                    found = i;
-                    break;
+            {
+                bool nearX = IsNear(pos.get_x(), x, rx);
+                if (rz != 0.0f) {
+                    // FAKE: force fcvtzs w10, s6; scvtf s6, w10 instead of NEON fcvtzs s6, s6
+                    s32 pz = static_cast<s32>(pos.get_z());
+                    FAKE_VALUE(pz);
+                    if (std::fabs(static_cast<f32>(pz) - z) < rz) {
+                        goto found_rx;
+                    }
+                    if (nearX) {
+                        goto found_rx;
+                    }
+                } else if (nearX) {
+                    goto found_rx;
                 }
-            } else if (nearX) {
-                found = i;
-                break;
             }
+            continue;
+        found_rx:
+            // FAKE: keep loop-exit assignment merged so rx keeps x19 and done() follows rx
+            found = __builtin_annotation(i, "fake");
+            break;
         }
     } else if (ry != 0.0f) {
         for (s32 i = 0; i < UNIT_MAX; i++) {
@@ -1107,6 +1137,8 @@ static s32 CheckSpace(f32 x, f32 y, f32 z, f32 rx, f32 ry, f32 rz, s32 unused) {
             }
             const math::Vec3& pos = unit->m_HomePosition;
             bool nearY = IsNear(pos.get_y(), y, ry);
+            // FAKE: prevent SimpleLoopUnswitch on rz != 0.0f
+            FAKE_VALUE_FP(rz);
             if (rz != 0.0f) {
                 if (IsNear(pos.get_z(), z, rz) | nearY) {
                     found = i;

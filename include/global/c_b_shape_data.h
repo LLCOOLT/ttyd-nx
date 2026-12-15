@@ -170,7 +170,7 @@ public:
     }
     s32 FindHull(const char* name) const {
         for (u32 i = 0; i < m_Hulls.m_Count; i++) {
-            if (strcmp(m_NamePool + m_NameOffsets[m_Aabbs.m_Count + m_Obbs.m_Count + i], name) == 0) {
+            if (strcmp(m_NamePool + m_NameOffsets[m_Obbs.m_Count + m_Aabbs.m_Count + i], name) == 0) {
                 return i;
             }
         }

@@ -346,6 +346,9 @@ bool IsSameBattleSet(Npc* a, Npc* b);
 bool IsBlocked(const Npc* npc, const player::Player* player);
 // Whether `player` touches the NPC's "access" hit (0x710054b870).
 bool IsAccessedByPlayer(const Npc* npc, const player::Player* player);
+// Whether the NPC's access is offered for talking (both offer bytes set, a talk balloon). Inlined
+// everywhere in main, so it has no address of its own.
+bool IsTalkOffered(const Npc* npc);
 // Whether an enemy finds `player` in its search area and view (0x710054b9c0), and whether it has
 // lost him (0x710054bb70).
 bool IsFindPlayer(const Npc* npc, const player::Player* player);

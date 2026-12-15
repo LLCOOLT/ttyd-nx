@@ -119,48 +119,45 @@ void PartyAbility::update(Player* player) {
     }
 }
 
-// The shape named `name` that holds `at`; the name's string is the helper's own temporary.
-static inline std::string_view FindBox(const char* name, const math::Vec3& at) {
-    return fld::g_Manager->m_ColManager->findHitShape(name, at, 0.0f);
-}
-
 // 0x71008e2604
 void PartyAbility::postCollision(Player* player) {
     if (!IsVivianHide(player)) {
         return;
     }
     u32 status = player->m_StatusFlags;
-    std::string_view box;
-    {
-        math::Vec3 at = math::Vec3(0.0f, player->m_Style->m_HitSize.get_y() * 0.5f, 0.0f) + player->m_Position;
-
-
-        box = FindBox("BB_Vivian", at);
-
-    }
+    f32 offset = player->m_Style->m_HitSize.get_y() * 0.5f;
+    std::string_view box =
+        fld::g_Manager->m_ColManager->findHitShape("BB_Vivian", math::Vec3(0.0f, offset, 0.0f) + player->m_Position, 0.0f);
+    std::string& last = m_Anime;
     if (!box.empty()) {
-        m_Anime.assign(box.data(), box.size());
+        last.assign(box.data(), box.size());
         return;
     }
-    if (m_Anime == "") {
+    if (last == "") {
         return;
     }
     // Out of the shadow's box: the player is held inside the box last found.
-    std::string_view anime(m_Anime.data(), m_Anime.size());
+    std::string_view anime(last.data(), last.size());
     math::Vec3 center = fld::g_Manager->m_ColManager->getBoundingShapePos(std::string(anime.data(), anime.size()));
     math::Vec3 half = fld::g_Manager->m_ColManager->getBoundingShapeSize(std::string(anime.data(), anime.size()));
     math::Vec3 pos = player->m_Position;
-    math::Vec3 minimum = center - half;
-    math::Vec3 maximum = center + half;
-    f32 x = minimum.get_x() > pos.get_x() ? minimum.get_x() + 0.0f : pos.get_x();
-    x = x + 0.0f > maximum.get_x() ? maximum.get_x() : x;
     f32 y = pos.get_y();
-    if (status & chr::STATUS_GROUND) {
-        y = y >= minimum.get_y() ? y : minimum.get_y();
+    f32 z = pos.get_z();
+    bool ground = (status & chr::STATUS_GROUND) != 0;
+    f32 cx = center.get_x();
+    f32 hx = half.get_x();
+    f32 minX = cx - hx;
+    f32 x = minX > pos.get_x() ? minX + 0.0f : pos.get_x();
+    f32 maxX = cx + hx;
+    x = x + 0.0f > maxX ? maxX : x;
+    if (ground && y < center.get_y() - half.get_y()) {
+        y = center.get_y() - half.get_y();
     }
-    y = y > maximum.get_y() ? maximum.get_y() : y;
-    f32 z = pos.get_z() < minimum.get_z() ? minimum.get_z() + 0.0f : pos.get_z();
-    z = z + 0.0f > maximum.get_z() ? maximum.get_z() : z;
+    f32 maxY = center.get_y() + half.get_y();
+    y = y > maxY ? maxY : y;
+    f32 minZ = center.get_z() - half.get_z();
+    z = z < minZ ? minZ + 0.0f : z;
+    z = z + 0.0f > center.get_z() + half.get_z() ? center.get_z() + half.get_z() : z;
     player->m_Position = math::Vec3(x, y, z);
 }
 

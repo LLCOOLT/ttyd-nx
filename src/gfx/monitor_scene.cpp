@@ -43,6 +43,21 @@ void SetElementView(element::Manager* manager, const Camera* camera, bool usesMa
     }
 }
 
+// drawsDepthFirst() with the docked flag read before the renderer's flags (main loads the
+// manager's byte first).
+bool DrawsDepthFirst(const MonitorScene* scene) {
+    bool docked = scene->m_Manager->m_IsDocked;
+    u64 flags = scene->m_Renderer->m_DepthPrepassFlags;
+    if (docked) {
+        if ((flags & 1) == 0) {
+            return false;
+        }
+    } else if ((flags & 2) == 0) {
+        return false;
+    }
+    return scene->m_SubElementManager != nullptr && !scene->m_UsesSharedTarget && scene->m_ModelScene == nullptr;
+}
+
 }  // namespace
 // 0x710095f9b8
 void MonitorScene::draw(CommandBuffer& buffer) {
@@ -55,14 +70,15 @@ void MonitorScene::draw(CommandBuffer& buffer) {
     }
     if ((m_CollectMask & 6) != 0) {
         {
-            SceneDrawEvent event;
-            event.m_Buffer = &buffer;
+            SceneDrawEvent event = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, {}, 0, &buffer};
             m_Renderer->sendEvent(12, &event);
         }
         ExtraMaterials* materials = m_Manager->m_Renderer->m_ExtraMaterials.get();
         nn::gfx::GpuAddress address;
         materials->m_Buffer.getGpuAddress(&address);
-        buffer.current().SetUnorderedAccessBuffer(3, nn::gfx::ShaderStage_Pixel, address, materials->getSize());
+        s32 current = buffer.m_Current;
+        size_t size = materials->getSize();
+        buffer.m_Buffers[current].SetUnorderedAccessBuffer(3, nn::gfx::ShaderStage_Pixel, address, size);
     }
     {
         nn::gfx::GpuAddress address;
@@ -76,7 +92,9 @@ void MonitorScene::draw(CommandBuffer& buffer) {
         buffer.current().ClearColor(m_Target.m_Texture->m_Targets.get(), 0.0f, 0.0f, 0.0f, 0.0f, nullptr);
         buffer.current().SetRenderTargets(1, &target, nullptr);
     }
-    m_Manager->setViewport(buffer, static_cast<f32>(m_Target.m_Width), static_cast<f32>(m_Target.m_Height));
+    f32 width = static_cast<f32>(m_Target.m_Width);
+    f32 height = static_cast<f32>(m_Target.m_Height);
+    m_Manager->setViewport(buffer, width, height);
 
     element::Manager* elements = m_ElementManager.get();
     if (m_Pass == 10) {
@@ -107,9 +125,12 @@ void MonitorScene::draw(CommandBuffer& buffer) {
             });
     }
 
-    if (drawsDepthFirst()) {
+    if (DrawsDepthFirst(this)) {
         if (std::shared_ptr<FrameBuffer> frameBuffer = m_FrameBuffer.lock()) {
-            nn::gfx::DepthStencilView* depth = getDepthTarget(frameBuffer.get());
+            // Main never tests m_DepthBuffer here (no load of it) and loads the shared depth first.
+            DepthBuffer* shared = frameBuffer->m_SharedDepth;
+            DepthBuffer* own = frameBuffer->m_Depth.get();
+            nn::gfx::DepthStencilView* depth = FrameBuffer::SelectDepthTarget(own, shared);
             if (depth != nullptr) {
                 nvnCommandBufferSetRenderTargets(buffer.currentNvn(), 0, nullptr, nullptr, depth->ToData()->pNvnTexture,
                                                  depth->ToData()->pNvnTextureView);
@@ -117,15 +138,20 @@ void MonitorScene::draw(CommandBuffer& buffer) {
         }
         m_DrawStep = 1;
         m_Renderer->clearDrawCache();
-        element::Manager* sub = m_SubElementManager.get();
-        sub->setDrawStep(m_DrawStep);
+        m_SubElementManager->setDrawStep(m_DrawStep);
         // FIXME: the picked list is handed over as a list.
-        sub->m_List = reinterpret_cast<const element::List*>(&elements->m_Picked);
-        sub->drawPickedParallel(buffer, 0, 0x25);
+        // Main reloads the sub manager for each use; the pointer loaded before the list's address
+        // here sets main's register choice.
+        {
+            element::Manager* sub = m_SubElementManager.get();
+            sub->m_List = reinterpret_cast<const element::List*>(&elements->m_Picked);
+        }
+        m_SubElementManager->drawPickedParallel(buffer, 0, 0x25);
         nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_PRIMITIVES_BIT);
         m_DrawStep = 2;
         if (std::shared_ptr<FrameBuffer> frameBuffer = m_FrameBuffer.lock()) {
-            SetRenderTargets(buffer, frameBuffer.get(), getDepthTarget(frameBuffer.get()));
+            SetRenderTargets(buffer, frameBuffer.get(),
+                             FrameBuffer::SelectDepthTarget(frameBuffer->m_Depth.get(), frameBuffer->m_SharedDepth));
         }
     }
     m_Renderer->clearDrawCache();

@@ -7,6 +7,7 @@
 #include "as/handle.h"
 #include "as/register.h"
 #include "math/vector.h"
+#include "nn/util/util_VectorZeroW.h"
 #include "wld/fld/map/mri.h"
 #include "wld/fld/nannpc.h"
 #include "wld/gfx_obj.h"
@@ -440,23 +441,26 @@ static s32 TicksToMsec(s64 ticks) {
 // 0x710066b9e0
 static void MovePosition2(bool& trg, s32 index, math::Vec3& pos, f32 secspeed) {
     NanNpc* npc = Search(index);
-    math::Vec3 target = pos;
     s64 now = MoveClock();
+    math::Vec3 target(nn::util::neon::VectorZeroW(pos._v));
     if (trg) {
         npc->startTime = now;
         npc->moveStart = npc->pos;
         trg = false;
     }
-    math::Vec3 delta = target - npc->moveStart;
+    math::Vec3 delta;
+    delta = target - npc->moveStart;
     f32 distance = math::Vec3Static::Distance(math::Vec3::Zero(), delta);
     if (std::isnan(distance)) {
         distance = 0.0f;
     }
-    s64 ticks = now - npc->startTime;
     f32 msec = distance * 1000.0f / secspeed;
+    s64 ticks = now - npc->startTime;
     f32 elapsed = static_cast<f32>(static_cast<u32>(TicksToMsec(ticks)));
     if (elapsed < msec) {
-        npc->pos = delta * (elapsed / msec) + npc->moveStart;
+        math::Vec3 offset;
+        offset = delta * (elapsed / msec);
+        npc->pos = offset + npc->moveStart;
         as::Context::running()->wait();
         return;
     }

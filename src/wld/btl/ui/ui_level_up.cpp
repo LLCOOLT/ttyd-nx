@@ -477,7 +477,7 @@ void UILevelUp::startSelectMove() {
         return;
     }
     // The decided object's panel turns; the layout moves back to the middle.
-    m_SelectObjects[m_SelectIndex].m_Panel->get()->changeAnime("回転", 0.0f, 1, false, false);
+    (*m_SelectObjects[m_SelectIndex].m_Panel)->changeAnime("回転", 0.0f, 1, false, false);
     if (m_SelectIndex == LEVEL_UP_SELECT_BP) {
         m_Layout->changeAnime("Result_LvUp_Layout_Select_BPtoFP", 0, 0, 0.0f);
     } else if (m_SelectIndex == LEVEL_UP_SELECT_HP) {
@@ -497,22 +497,19 @@ void UILevelUp::startSelectMove() {
     // The decided object's light goes out, and the other objects' panels hide.
     switch (m_SelectIndex) {
     case LEVEL_UP_SELECT_HP:
-        if (mobj::Mobj* light = m_Lights[LEVEL_UP_SELECT_HP]->get()) {
-            light->changeAnime("C2_OFF_C1", 0.0f, 0, false, false);
-            light->changeLightAnime("C2_OFF_C1", 0);
-        }
-        m_SelectObjects[LEVEL_UP_SELECT_FP].m_Panel->get()->hide();
-        m_SelectObjects[LEVEL_UP_SELECT_BP].m_Panel->get()->hide();
+        ChangeLight(*m_Lights[LEVEL_UP_SELECT_HP], "C2_OFF_C1");
+        (*m_SelectObjects[LEVEL_UP_SELECT_FP].m_Panel)->hide();
+        (*m_SelectObjects[LEVEL_UP_SELECT_BP].m_Panel)->hide();
         break;
     case LEVEL_UP_SELECT_FP:
         ChangeLight(*m_Lights[LEVEL_UP_SELECT_FP], "C2_OFF_C1");
-        m_SelectObjects[LEVEL_UP_SELECT_HP].m_Panel->get()->hide();
-        m_SelectObjects[LEVEL_UP_SELECT_BP].m_Panel->get()->hide();
+        (*m_SelectObjects[LEVEL_UP_SELECT_HP].m_Panel)->hide();
+        (*m_SelectObjects[LEVEL_UP_SELECT_BP].m_Panel)->hide();
         break;
     case LEVEL_UP_SELECT_BP:
         ChangeLight(*m_Lights[LEVEL_UP_SELECT_BP], "C2_OFF_C1");
-        m_SelectObjects[LEVEL_UP_SELECT_HP].m_Panel->get()->hide();
-        m_SelectObjects[LEVEL_UP_SELECT_FP].m_Panel->get()->hide();
+        (*m_SelectObjects[LEVEL_UP_SELECT_HP].m_Panel)->hide();
+        (*m_SelectObjects[LEVEL_UP_SELECT_FP].m_Panel)->hide();
         break;
     }
     g_BattleWork->m_StageData->changeSubRenderParams("default", 500.0f);

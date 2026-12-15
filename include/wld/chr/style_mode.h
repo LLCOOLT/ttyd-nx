@@ -12,6 +12,7 @@ namespace chr {
 class Chr;
 
 // StyleMode::m_Type values the player natives test.
+const s32 PERA_DUCT = 1;        // inside a "BB_Duct" hit shape (StyleMode::update)
 const s32 PERA_BACKGROUND = 2;  // player::IsBackGround
 const s32 PERA_SLIT = 3;        // player::IsSlitMode
 const s32 PERA_ROLL = 4;        // player::IsRollMode

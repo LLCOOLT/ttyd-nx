@@ -209,6 +209,13 @@ public:
         T* obj = TakeSlot();
         return Construct(std::is_constructible<T, int, int>(), obj, a, b);
     }
+    // Takes a slot with List::Take and builds a T in it from copies of `args`: the voice
+    // fallbacks of snd::Manager::PlayVoiceIndex copy the PlayParam before taking the slot.
+    template <typename... Args>
+    T* New(Args... args) {
+        T* obj = m_List.template Take<T>();
+        return new (obj) T(args...);
+    }
     template <typename... Args>
     T* Alloc(Args&&... args) {
         T* obj = TakeSlot();

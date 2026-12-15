@@ -22,13 +22,20 @@ namespace wld {
 namespace chr {
 
 // The kinds of footprints (0x7100eef6b0); defined with the data of a unit not decompiled yet.
-extern __attribute__((visibility("hidden"))) const Footprints::Data s_FootprintsData[];
+// FAKE: declared as a scalar array (with cast below) rather than Footprints::Data[], because Clang
+// withholds `constant` from extern declarations of C++ record types (isTypeConstant ExcludeCtor=false),
+// which adds a GOT barrier edge against s_FootprintsData loads in PostGenericScheduler.
+extern __attribute__((visibility("hidden"))) const u64 s_FootprintsData[];
 
 namespace {
 
 // The scene the world draws its models in now (the battle's in a battle).
 inline gfx::SceneObj* GetWorldScene() {
     return g_Wld->m_GfxObj->getSceneObj();
+}
+
+inline const Footprints::Data* GetFootprintsData() {
+    return reinterpret_cast<const Footprints::Data*>(s_FootprintsData);
 }
 
 }  // namespace
@@ -55,8 +62,8 @@ void Footprints::init(u32 type) {
         return;
     }
     m_Type = type;
-    m_Files[0] = fs::g_Manager->openNow<fs::ResFile>(s_FootprintsData[type].m_FileR, &fs::g_Memory);
-    m_Files[1] = fs::g_Manager->openNow<fs::ResFile>(s_FootprintsData[m_Type].m_FileL, &fs::g_Memory);
+    m_Files[0] = fs::g_Manager->openNow<fs::ResFile>(GetFootprintsData()[type].m_FileR, &fs::g_Memory);
+    m_Files[1] = fs::g_Manager->openNow<fs::ResFile>(GetFootprintsData()[m_Type].m_FileL, &fs::g_Memory);
 
     // The prints take the two files in turn.
     s32 side = 0;
@@ -87,11 +94,12 @@ void Footprints::updateHit(const math::Vec3& pos, f32 dir, f32 speed) {
         return;
     }
     if (!m_Shown.empty()) {
-        const Data& data = s_FootprintsData[m_Type];
+        const Data& data = GetFootprintsData()[m_Type];
         // No print until the character is a step from the last one; standing still, none.
-        math::Vec3 last = m_Shown.front()->m_Pos;
+        math::Vec3 last = m_Shown.back()->m_Pos;
         f32 distance = (last - pos).Length();
-        f32 step = data.m_StepMin + (speed / 0.45f) * (data.m_StepMax - data.m_StepMin);
+        f32 range = data.m_StepMax - data.m_StepMin;
+        f32 step = data.m_StepMin + (speed / 0.45f) * range;
         if (distance < step) {
             if (!(speed > 0.0f)) {
                 return;
@@ -99,7 +107,7 @@ void Footprints::updateHit(const math::Vec3& pos, f32 dir, f32 speed) {
             nn::os::Tick since;
             since.m_Value = sys::time::g_TimeManager->m_Timers[sys::time::TIMER_FIELD].m_TotalTicks - m_LastStepTicks;
             s64 msec = nn::os::ConvertToTimeSpan(since).GetMilliSeconds();
-            if (static_cast<s32>(msec) < data.m_StepMinMsec) {
+            if (static_cast<s32>(msec) < GetFootprintsData()[m_Type].m_StepMinMsec) {
                 return;
             }
         }
@@ -116,23 +124,25 @@ void Footprints::updateHit(const math::Vec3& pos, f32 dir, f32 speed) {
     };
     Print* print;
     if (m_Free.empty()) {
-        print = m_Shown.back();
+        print = m_Shown.front();
         place(print);
-        m_Shown.pop_back();
+        m_Shown.pop_front();
+        m_Shown.push_back(print);
     } else {
         print = m_Free.front();
         m_Free.pop_front();
         place(print);
+        m_Shown.push_back(print);
     }
-    m_Shown.push_front(print);
 
-    if (Print* shown = m_Shown.front()) {
-        const Data& data = s_FootprintsData[m_Type];
+    if (Print* shown = m_Shown.back()) {
+        math::Mtx43 world = math::Mtx43::MakeTranslation(shown->m_Pos + math::Vec3(0.0f, 1.0f, 0.0f));
         math::Mtx43 rot(nn::util::neon::MatrixSetRotateXyz(math::Vec3(0.0f, nn::util::DegreeToRadian(shown->m_Angle), 0.0f)._v));
+        const Data& data = GetFootprintsData()[m_Type];
         math::Mtx43 trans =
             math::Mtx43::MakeTranslation(math::Vec3(shown->m_IsLeft ? -data.m_FootOffset : data.m_FootOffset, 0.0f, 0.0f));
         math::Mtx43 scale = math::Mtx43::MakeScale(math::Vec3(data.m_Scale, data.m_Scale, data.m_Scale));
-        math::Mtx43 mtx = scale * trans * rot * math::Mtx43::MakeTranslation(shown->m_Pos);
+        math::Mtx43 mtx = scale * trans * rot * world;
 
         gfx::models::DefaultObj* model = shown->m_Model;
         model->m_Matrix->m_Mtx = mtx;
@@ -157,7 +167,7 @@ void Footprints::update() {
     for (std::list<Print*>::iterator it = m_Shown.begin(); it != m_Shown.end();) {
         Print* print = *it;
         print->m_Time += sys::time::g_TimeManager->m_Timers[sys::time::TIMER_FIELD].m_Rate * 16.666666f;
-        print->m_Alpha = intplGetValue(0, 1.0f, 0.0f, print->m_Time, s_FootprintsData[m_Type].m_FadeMsec);
+        print->m_Alpha = intplGetValue(0, 1.0f, 0.0f, print->m_Time, GetFootprintsData()[m_Type].m_FadeMsec);
         if (print->m_Alpha <= 0.0f) {
             it = m_Shown.erase(it);
             m_Free.push_back(print);

@@ -210,6 +210,7 @@ __attribute__((always_inline)) void Model::destroy() {
     delete static_cast<gfx::UpdateObj*>(this);
 }
 
+// Updates the transform, then places every render object at the world matrix.
 // 0x71003c82b8
 void Model::calc() {
     updateShow();
@@ -219,20 +220,7 @@ void Model::calc() {
             continue;
         }
         gfx::models::DefaultObj* obj = node->obj;
-        gfx::SrtOrderMtx43* matrix = obj->m_Matrix;
-        matrix->m_Mtx = m_WorldMatrix;
-        *matrix->m_OwnerDirty = true;
-        bool dirty = obj->m_Srt->m_IsDirty;
-        obj->m_Srt->m_IsDirty = false;
-        float32x4_t row = m_WorldMatrix._m.val[3];
-        auto* translate = obj->m_Translate;
-        translate->setX(row[0]);
-        translate->setY(row[1]);
-        translate->setZ(row[2]);
-        if (!obj->m_LocatorChanged && obj->m_Srt->m_IsDirty) {
-            obj->m_LocatorChanged = true;
-        }
-        obj->m_Srt->m_IsDirty |= dirty;
+        obj->setMatrixLate(m_WorldMatrix);
     }
 }
 

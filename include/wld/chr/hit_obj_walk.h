@@ -20,7 +20,11 @@ struct HitObj;
 struct HitFaceSelection {
     // The faces that are not of `exclude`, not of a switched-off part, and stand upright
     // enough to be walls (with `slopeCheck`, between CollisionParam's wall slopes; 0x71009022a4).
-    void selectWalls(HitObj* obj, const CCollisionScene* scene, u64 exclude, bool slopeCheck);
+    // FAKE: 5th bool arg (`unused`) is passed in w5 by main's callers (0 for wallFaces, 1 for all/CheckWallSegments)
+    // and kept live against DAE via weak linkage while preserving the existing 4-arg mangled name.
+    void selectWalls(HitObj* obj, const CCollisionScene* scene, u64 exclude, bool slopeCheck, bool unused = false)
+        __asm__("_ZN3wld3chr16HitFaceSelection11selectWallsEPNS0_6HitObjEPK15CCollisionScenemb")
+        __attribute__((weak));
     // The faces that are not of `exclude` and lie flat enough to be floors, with `meshesOnly`
     // only those of the model's meshes (0x7100902470).
     void selectFloors(HitObj* obj, const CCollisionScene* scene, u64 exclude, u64 mask, bool meshesOnly);
@@ -163,18 +167,17 @@ struct HitFaceBounds {
 // The face a segment test met: the first 0x50 bytes of a CFaceHitQuery (name invented).
 struct FaceHit {
     FaceHit() {
-        m_Info.m_Word10 = 0xfffe;
+        m_Info.m_Mesh = -2;
         m_Normal._v = nn::util::neon::VectorZero();
         m_Pos._v = nn::util::neon::VectorZero();
-        m_Work[0] = 0;
-        m_Work[1] = 0;
+        m_Work._v = nn::util::neon::VectorZero();
     }
 
     CFaceHitQuery::FaceInfo m_Info;   // 0x00
     f32 m_Time;                       // 0x18: of the segment, 0 to 1
     nn::util::Vector3fType m_Normal;  // 0x20
     nn::util::Vector3fType m_Pos;     // 0x30
-    u64 m_Work[2];                    // 0x40
+    nn::util::Vector3fType m_Work;    // 0x40: the hit test's work (a point, assigned as one)
 };
 static_assert(sizeof(FaceHit) == 0x50, "FaceHit layout");
 
@@ -200,7 +203,7 @@ static_assert(sizeof(HeadBumpHit) == 0x70, "HeadBumpHit layout");
 // invented).
 struct GroundRing {
     GroundRing() : m_Found(false) {
-        m_Info.m_Word10 = 0xfffe;
+        m_Info.m_Mesh = -2;
         m_Work[0] = 0;
         m_Work[1] = 0;
     }

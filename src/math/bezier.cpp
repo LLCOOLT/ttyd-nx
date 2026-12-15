@@ -115,7 +115,7 @@ using namespace math::bezier;
 namespace math {
 namespace bezier {
 
-// 0x71002d439c
+// 0x71002d45ac
 EasingParam& EasingParam::operator=(const EasingParam& other) {
     if (other.m_Storage == STORAGE_VECTOR) {
         switch (other.m_Dimension) {
@@ -132,33 +132,7 @@ EasingParam& EasingParam::operator=(const EasingParam& other) {
             return *this;
         }
     } else {
-        s32 curveType = other.m_CurveType;
-        s32 easingType = other.m_EasingType;
-        bool timeRateEnabled = other.m_TimeRateEnabled;
-        f32 timeRate = other.m_TimeRate;
-        s32 dimension = other.m_Dimension;
-        const void* values = other.m_Values;
-        f32 extParam = other.m_ExtParam;
-        bool hasExtParam = other.m_HasExtParam;
-        m_CurveType = curveType;
-        m_EasingType = easingType;
-        Clear();
-        m_Values = values;
-        if (values != nullptr) {
-            m_Dimension = dimension;
-            m_Storage = STORAGE_SCRIPT_ARRAY;
-            static_cast<const CScriptArray*>(values)->AddRef();
-        } else {
-            m_Dimension = 0;
-            m_Storage = STORAGE_NONE;
-        }
-        m_ExtParam = extParam;
-        m_HasExtParam = hasExtParam;
-        UpdateLength();
-        if (timeRateEnabled) {
-            m_TimeRate = timeRate;
-        }
-        m_TimeRateEnabled = timeRateEnabled;
+        AssignScriptArray(other);
     }
     return *this;
 }

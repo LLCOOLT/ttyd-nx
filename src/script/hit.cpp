@@ -651,10 +651,31 @@ static as::string GetHitMeshName(wld::chr::ChrHandle mesh_owner, s32 hitplace) {
         }
         return as::string("");
     }
-    for (RelayPoint* point = FindStayPoint(table, hitplace); point != nullptr; point = NextInGroup(point)) {
-        if (point->m_Info->m_State != collision::hit::HIT_STATE_LEAVE &&
-            reinterpret_cast<wld::chr::Chr*>(point->m_Shape) == mesh_owner.get()) {
-            return as::string(point->m_Info->getMeshName().c_str());
+    RelayPoint* point = FindStayPoint(table, hitplace);
+    if (point != nullptr) {
+        // FAKE (docs/FAKES.md): an assume that reads the owner's handle index before the info. Nothing of it
+        // is emitted, but the link's lookup reuses that load, so the index is loaded first and its range
+        // outranks the info's for greedy: index in x9, info in x10 as in main.
+        __builtin_assume(mesh_owner.m_Index != 0xFFFFFFFFu);
+        // The info is carried to the next pass (main reads next->m_Info once).
+        const collision::hit::HitInfo* info = point->m_Info;
+        for (;;) {
+            // FAKE: (docs/FAKES.md) the out-of-line GetHandleObject is inlined only at the link, so the
+            // lookup stays in the loop ahead of the state test (inline get() is unswitched).
+            bool sameOwner =
+                reinterpret_cast<util::HandlePtr*>(point->m_Shape) == util::GetHandleObject(mesh_owner);
+            if (info->m_State != collision::hit::HIT_STATE_LEAVE && sameOwner) {
+                return as::string(info->getMeshName().c_str());
+            }
+            RelayPoint* next = point->m_Next;
+            if (next == nullptr) {
+                break;
+            }
+            if (info->m_Group != next->m_Info->m_Group) {
+                break;
+            }
+            point = next;
+            info = next->m_Info;
         }
     }
     return as::string("");
@@ -671,11 +692,14 @@ static bool CheckHitWaterSurface(wld::chr::ChrHandle handle) {
     if (segment.m_End.get_y() < segment.m_Start.get_y()) {
         CollisionResult result;
         bool hit = g_CollisionScene->checkSegment(&result, segment, nullptr, 0x1000000000002);
-        // FAKE: (docs/FAKES.md) the branch hint puts the land block inline after the attribute
-        // test, as in main; main's null-object exit still goes to the early-return block (4 lines).
-        if (result.m_Object != nullptr && hit && __builtin_expect(static_cast<s32>(result.m_Hit.m_Attribute) < 0, 1)) {
-            chr->m_Position = math::Vec3(result.m_Hit.m_Pos);
-            landed = true;
+        // FAKE: (docs/FAKES.md) __builtin_annotation keeps the null-object check separate so
+        // SimplifyCFG folds !hit || attr >= 0 into a select and routes null-object to the early return.
+        if (__builtin_annotation(reinterpret_cast<uintptr_t>(result.m_Object), "fake") != 0) {
+            if (__builtin_expect(!hit || static_cast<s32>(result.m_Hit.m_Attribute) >= 0, 0)) {
+            } else {
+                chr->m_Position = math::Vec3(result.m_Hit.m_Pos);
+                landed = true;
+            }
         }
     }
     return landed;

@@ -57,12 +57,12 @@ public:
     }
     // An orthographic projection.
     void setOrtho(f32 left, f32 right, f32 bottom, f32 top, f32 near, f32 far) {
-        m_Near = near;
-        m_Far = far;
         m_OrthoLeft = left;
         m_OrthoRight = right;
         m_OrthoBottom = bottom;
         m_OrthoTop = top;
+        m_Near = near;
+        m_Far = far;
         setTypeToOrtho(false);
     }
     // No zoom.

@@ -29,14 +29,14 @@ void FxFinalMix::UpdateSamples(int32_t* samples, const UpdateSamplesArg& arg) {
     if (!m_IsActive) {
         return;
     }
-    int sampleCount = arg.sampleCountPerAudioFrame;
-    int channelCount = arg.channelCount;
-    int frameCount = arg.readSampleCount / (sampleCount * channelCount);
-    NN_ABORT_UNLESS(arg.readSampleCount % (sampleCount * channelCount) == 0 && frameCount <= arg.audioFrameCount);
-    int filteredCount = channelCount < CHANNEL_COUNT ? channelCount : CHANNEL_COUNT;
+    int frameCount = arg.readSampleCount / (arg.sampleCountPerAudioFrame * arg.channelCount);
+    NN_ABORT_UNLESS(arg.readSampleCount % (arg.sampleCountPerAudioFrame * arg.channelCount) == 0 &&
+                    frameCount <= arg.audioFrameCount);
+    int filteredCount = arg.channelCount < CHANNEL_COUNT ? arg.channelCount : CHANNEL_COUNT;
     for (int frame = 0; frame < frameCount; frame++) {
+        int32_t* frameSamples = samples + arg.sampleCountPerAudioFrame * frame * arg.channelCount;
         for (int channel = 0; channel < filteredCount; channel++) {
-            int32_t* channelSamples = samples + sampleCount * frame * channelCount + sampleCount * channel;
+            int32_t* channelSamples = frameSamples + arg.sampleCountPerAudioFrame * channel;
             for (int index = 0; index < FILTER_COUNT; index++) {
                 if (m_Filters->m_Coefs[index]->m_Type == snd::coef::FILTER_TYPE_NONE) {
                     continue;

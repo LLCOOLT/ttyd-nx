@@ -7,6 +7,8 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "fake.h"
+
 #include "gfx/scene_obj.h"
 #include "math/random.h"
 #include "pouch/pouch.h"
@@ -50,6 +52,9 @@ as::ContextHandle RunUnitEvent(const char* kind, u32 id, const char* event, cons
 
 }  // namespace unit
 
+// The game's out-of-line unit lookup (work.cpp), inlined only at the link.
+unit::BTLUNIT* BattleGetUnitPtr(BattleWork* work, s32 id);
+
 namespace sac {
 
 using unit::BTLUNIT;
@@ -79,12 +84,12 @@ inline void ShakeCameraH(f32 amount, s32 frames, f32 count) {
     BattleCamera* camera = g_BattleWork->m_Camera;
     if (camera->m_PriLimit < 1) {
         camera->m_ShakeTypeH = 4;
-        camera->m_ShakeFrameH = frames;
         u32 flags = camera->m_Flags;
+        camera->m_Flags = flags | 2;
         camera->m_ShakeH1 = 0.0f;
         camera->m_ShakeH0 = amount;
+        camera->m_ShakeFrameH = frames;
         camera->m_ShakeCountH = count;
-        camera->m_Flags = flags | 2;
         if (!(flags & 0x40)) {
             pouch::g_PouchData->cameraShake[0] = 0;
         }
@@ -148,9 +153,10 @@ __attribute__((always_inline)) static inline void HopUnit(ACWork* ac, BTLUNIT* u
             }
         }
     } else {
+        s32 phase = ac->m_BakuPhase;
         math::Vec4& vref = unitVel;
         math::Vec4 vel = vref;
-        if (ac->m_BakuPhase > 11) {
+        if (phase > 11) {
             ac->m_BakuPhase = 11;
         }
         f32 vy = vel.get_y();
@@ -253,51 +259,54 @@ static s32 s_BaseBombTime;
 s32 MainStar() {
     ACWork* ac = g_BattleWork->m_AC;
     BTLUNIT* mario = g_BattleWork->getMario();
-    switch (ac->m_BakuStarStoneStep) {
+    switch (ac->m_BakuStarStone.m_Step) {
     case 1: {
-        ac->m_BakuStarStoneStep = 2;
-        ac->m_BakuStarFrame = 0.0f;
-        ac->m_BakuStar = CreateStarModel(0.0f, -1000.0f, 0.0f, 1.0f, 1, false);
-        ac->m_BakuStarPos = mario->m_Position;
-        ac->m_BakuStarPos.set_y(ac->m_BakuStarPos.get_y() + (mario->m_StatusMg * mario->m_Height + 37.0f));
-        ac->m_BakuStarScale = math::Vec4(0.0f, 0.0f, 0.0f, 0.0f);
-        ac->m_BakuStarRot = math::Vec4(0.0f, 0.0f, 0.0f, 0.0f);
-        f32 x = ac->m_BakuStarPos.get_x();
-        f32 y = ac->m_BakuStarPos.get_y();
-        f32 z = ac->m_BakuStarPos.get_z();
-        ac->m_BakuStarEnd = math::Vec3(x + 0.0f, y + 50.0f, z - 1.0f);
-        ac->m_BakuStarStart = ac->m_BakuStarPos;
+        ac->m_BakuStarStone.m_Step = 2;
+        ac->m_BakuStarStone.m_Frame = 0.0f;
+        ac->m_BakuStarStone.m_Star = CreateStarModel(0.0f, -1000.0f, 0.0f, 1.0f, 1, false);
+        ac->m_BakuStarStone.m_Pos = mario->m_Position;
+        ac->m_BakuStarStone.m_Pos.set_y(ac->m_BakuStarStone.m_Pos.get_y() + (mario->m_StatusMg * mario->m_Height + 37.0f));
+        ac->m_BakuStarStone.m_Scale = math::Vec4(0.0f, 0.0f, 0.0f, 0.0f);
+        ac->m_BakuStarStone.m_Rot = math::Vec4(0.0f, 0.0f, 0.0f, 0.0f);
+        f32 x = ac->m_BakuStarStone.m_Pos.get_x();
+        f32 y = ac->m_BakuStarStone.m_Pos.get_y();
+        f32 z = ac->m_BakuStarStone.m_Pos.get_z();
+        ac->m_BakuStarStone.m_Start = ac->m_BakuStarStone.m_Pos;
+        ac->m_BakuStarStone.m_End = math::Vec3(x + 0.0f, y + 50.0f, z - 1.0f);
     }
         // fall through
     case 2: {
-        f32 frame = pouch::g_PouchData->fieldTimeStep + ac->m_BakuStarFrame;
-        ac->m_BakuStarFrame = frame;
+        f32 frame = pouch::g_PouchData->fieldTimeStep + ac->m_BakuStarStone.m_Frame;
+        ac->m_BakuStarStone.m_Frame = frame;
         s32 time = static_cast<s32>(frame);
         if (time <= 100) {
-            ac->m_BakuStarPos.set_x(IntplValue(ac->m_BakuStarStart.get_x(), ac->m_BakuStarEnd.get_x(), 0, time, 100, false));
-            ac->m_BakuStarPos.set_y(IntplValue(ac->m_BakuStarStart.get_y(), ac->m_BakuStarEnd.get_y(), 0,
-                                               static_cast<s32>(ac->m_BakuStarFrame), 100, false));
-            ac->m_BakuStarPos.set_z(IntplValue(ac->m_BakuStarStart.get_z(), ac->m_BakuStarEnd.get_z(), 0,
-                                               static_cast<s32>(ac->m_BakuStarFrame), 100, false));
-            f32 scale = IntplValue(0.0f, 2.0f, 0, static_cast<s32>(ac->m_BakuStarFrame), 100, false);
-            ac->m_BakuStarScale = math::Vec4(scale, scale, scale, 0.0f);
-            time = static_cast<s32>(ac->m_BakuStarFrame);
+            ac->m_BakuStarStone.m_Pos.set_x(IntplValue(ac->m_BakuStarStone.m_Start.get_x(), ac->m_BakuStarStone.m_End.get_x(), 0, time, 100, false));
+            ac->m_BakuStarStone.m_Pos.set_y(IntplValue(ac->m_BakuStarStone.m_Start.get_y(), ac->m_BakuStarStone.m_End.get_y(), 0,
+                                               static_cast<s32>(ac->m_BakuStarStone.m_Frame), 100, false));
+            ac->m_BakuStarStone.m_Pos.set_z(IntplValue(ac->m_BakuStarStone.m_Start.get_z(), ac->m_BakuStarStone.m_End.get_z(), 0,
+                                               static_cast<s32>(ac->m_BakuStarStone.m_Frame), 100, false));
+            f32 scale = IntplValue(0.0f, 2.0f, 0, static_cast<s32>(ac->m_BakuStarStone.m_Frame), 100, false);
+            // FAKE: lane shuffle (docs/FAKES.md): main broadcasts the scale out of the z lane of
+            // (0, 0, scale) (zip2/uzp1/ext), not with a dup; Vec4(scale, scale, scale, 0.0f) gives the dup.
+            float32x4_t zv = nn::util::neon::VectorSet(0.0f, 0.0f, scale);
+            ac->m_BakuStarStone.m_Scale._v = __builtin_shufflevector(zv, zv, 2, 2, 2, 3);
+            time = static_cast<s32>(ac->m_BakuStarStone.m_Frame);
         } else {
-            ac->m_BakuStarPos = ac->m_BakuStarEnd;
-            ac->m_BakuStarScale = math::Vec4(2.0f, 2.0f, 2.0f, 0.0f);
+            ac->m_BakuStarStone.m_Pos = ac->m_BakuStarStone.m_End;
+            ac->m_BakuStarStone.m_Scale = math::Vec4(2.0f, 2.0f, 2.0f, 0.0f);
         }
-        ac->m_BakuStarRot.set_y(IntplValue(0.0f, 2160.0f, 4, time, 120, false));
-        if (static_cast<s32>(ac->m_BakuStarFrame) >= 120) {
+        ac->m_BakuStarStone.m_Rot.set_y(IntplValue(0.0f, 2160.0f, 4, time, 120, false));
+        if (static_cast<s32>(ac->m_BakuStarStone.m_Frame) >= 120) {
             // It rises out of sight.
-            f32 x = ac->m_BakuStarPos.get_x();
-            f32 z = ac->m_BakuStarPos.get_z();
-            ac->m_BakuStarStoneStep = 3;
-            ac->m_BakuStarFrame = 0.0f;
+            f32 x = ac->m_BakuStarStone.m_Pos.get_x();
+            f32 z = ac->m_BakuStarStone.m_Pos.get_z();
+            ac->m_BakuStarStone.m_Step = 3;
+            ac->m_BakuStarStone.m_Frame = 0.0f;
             f32 scale = ui::g_DispScale;
-            ac->m_BakuStarEnd.set_y(300.0f);
-            ac->m_BakuStarStart = math::Vec3(x, ac->m_BakuStarPos.get_y(), z);
-            math::Vec3 sePos = ac->m_BakuStarPos * scale;
-            ac->m_BakuStarSe = snd::se::PlayPos("", "SE_BTL_CMN_Sp_Jikan_Star_Up", sePos.get_x(), sePos.get_y(),
+            ac->m_BakuStarStone.m_End.set_y(300.0f);
+            ac->m_BakuStarStone.m_Start = math::Vec3(x, ac->m_BakuStarStone.m_Pos.get_y(), z);
+            math::Vec3 sePos = ac->m_BakuStarStone.m_Pos * scale;
+            ac->m_BakuStarStone.m_Se = snd::se::PlayPos("", "SE_BTL_CMN_Sp_Jikan_Star_Up", sePos.get_x(), sePos.get_y(),
                                                 sePos.get_z(), snd::Fade(0.0f), 0.0f, 1.0f);
             if (g_BattleWork->m_BattleFlags & BATTLE_FLAG_AC_MASTER) {
                 ac->m_BakuHeihoEvent = g_BattleWork->m_Audience->runMemberEvent(
@@ -307,32 +316,33 @@ s32 MainStar() {
         break;
     }
     case 3: {
-        f32 frame = pouch::g_PouchData->fieldTimeStep + ac->m_BakuStarFrame;
-        ac->m_BakuStarFrame = frame;
-        ac->m_BakuStarPos.set_y(
-            IntplValue(ac->m_BakuStarStart.get_y(), ac->m_BakuStarEnd.get_y(), 1, static_cast<s32>(frame), 60, false));
-        if (static_cast<s32>(ac->m_BakuStarFrame) >= 60) {
-            ac->m_BakuStarStoneStep = 4;
-            ac->m_BakuStarFrame = 0.0f;
+        f32 frame = pouch::g_PouchData->fieldTimeStep + ac->m_BakuStarStone.m_Frame;
+        ac->m_BakuStarStone.m_Frame = frame;
+        ac->m_BakuStarStone.m_Pos.set_y(
+            IntplValue(ac->m_BakuStarStone.m_Start.get_y(), ac->m_BakuStarStone.m_End.get_y(), 1, static_cast<s32>(frame), 60, false));
+        if (static_cast<s32>(ac->m_BakuStarStone.m_Frame) >= 60) {
+            ac->m_BakuStarStone.m_Step = 4;
+            ac->m_BakuStarStone.m_Frame = 0.0f;
         }
         break;
     }
     }
 
     // The star model follows the star.
-    item::Item* star = ac->m_BakuStar.get();
+    item::Item* star = ac->m_BakuStarStone.m_Star.get();
     if (star != nullptr) {
         f32 scale = ui::g_DispScale;
-        star->m_Position = math::Vec3(ac->m_BakuStarPos.get_x() * scale, ac->m_BakuStarPos.get_y() * scale,
-                                      ac->m_BakuStarPos.get_z() * scale);
-        star->m_2ndRot = math::Vec3(ac->m_BakuStarRot.get_x(), ac->m_BakuStarRot.get_y(), ac->m_BakuStarRot.get_z());
-        f32 size = ac->m_BakuStarScale.get_x() * 1.5f;
+        star->m_Position = ac->m_BakuStarStone.m_Pos * scale;
+        star->m_2ndRot.set_x(ac->m_BakuStarStone.m_Rot.get_x());
+        star->m_2ndRot.set_y(ac->m_BakuStarStone.m_Rot.get_y());
+        star->m_2ndRot.set_z(ac->m_BakuStarStone.m_Rot.get_z());
+        f32 size = ac->m_BakuStarStone.m_Scale.get_x() * 1.5f;
         star->m_Scale = math::Vec3(size, size, size);
     }
-    if (ac->m_BakuStarSe.isValid()) {
+    if (ac->m_BakuStarStone.m_Se.isValid()) {
         f32 scale = ui::g_DispScale;
-        snd::se::SetPos(ac->m_BakuStarSe, ac->m_BakuStarPos.get_x() * scale, ac->m_BakuStarPos.get_y() * scale,
-                        ac->m_BakuStarPos.get_z() * scale);
+        math::Vec3 pos = ac->m_BakuStarStone.m_Pos * scale;
+        snd::se::SetPos(ac->m_BakuStarStone.m_Se, pos.get_x(), pos.get_y(), pos.get_z());
     }
     return 0;
 }
@@ -378,19 +388,19 @@ void BakuGameInit() {
     ac->m_BakuHeiho.m_Object = nullptr;
     ac->m_BakuHeihoScene = nullptr;
     ac->m_BakuHeihoSceneIndex = 5;
-    ac->m_BakuStarStoneStep = 0;
-    ac->m_BakuStarFrame = 0.0f;
-    ac->m_BakuStarPos = math::Vec3(0.0f, 0.0f, 0.0f);
-    ac->m_BakuStarStart = math::Vec3(0.0f, 0.0f, 0.0f);
-    ac->m_BakuStarEnd = math::Vec3(0.0f, 0.0f, 0.0f);
-    ac->m_BakuStarVel = math::Vec4(0.0f, 0.0f, 0.0f, 0.0f);
-    ac->m_BakuStarScale = math::Vec4(0.0f, 0.0f, 0.0f, 0.0f);
-    ac->m_BakuStarRot = math::Vec4(0.0f, 0.0f, 0.0f, 0.0f);
-    ac->m_BakuStar.m_Index = util::HANDLE_INDEX_NONE;
-    ac->m_BakuStar.m_Type = util::HANDLE_TYPE_NONE;
-    ac->m_BakuStar.m_Serial = 0;
-    ac->m_BakuStar.m_Object = nullptr;
-    ac->m_BakuStarSe.Invalidate();
+    ac->m_BakuStarStone.m_Step = 0;
+    ac->m_BakuStarStone.m_Frame = 0.0f;
+    ac->m_BakuStarStone.m_Pos = math::Vec3(0.0f, 0.0f, 0.0f);
+    ac->m_BakuStarStone.m_Start = math::Vec3(0.0f, 0.0f, 0.0f);
+    ac->m_BakuStarStone.m_End = math::Vec3(0.0f, 0.0f, 0.0f);
+    ac->m_BakuStarStone.m_Vel = math::Vec4(0.0f, 0.0f, 0.0f, 0.0f);
+    ac->m_BakuStarStone.m_Scale = math::Vec4(0.0f, 0.0f, 0.0f, 0.0f);
+    ac->m_BakuStarStone.m_Rot = math::Vec4(0.0f, 0.0f, 0.0f, 0.0f);
+    ac->m_BakuStarStone.m_Star.m_Index = util::HANDLE_INDEX_NONE;
+    ac->m_BakuStarStone.m_Star.m_Type = util::HANDLE_TYPE_NONE;
+    ac->m_BakuStarStone.m_Star.m_Serial = 0;
+    ac->m_BakuStarStone.m_Star.m_Object = nullptr;
+    ac->m_BakuStarStone.m_Se.Invalidate();
     ac->m_BakuMarioFrom = math::Vec4(0.0f, 0.0f, 0.0f, 0.0f);
     ac->m_BakuMarioTo = math::Vec4(0.0f, 0.0f, 0.0f, 0.0f);
     ac->m_BakuMarioVel = math::Vec4(0.0f, 0.0f, 0.0f, 0.0f);
@@ -409,7 +419,7 @@ void BakuGameInit() {
 // 0x71004c1ce0
 void BakuGameEnd() {
     ACWork* ac = g_BattleWork->m_AC;
-    DeleteModel(ac->m_BakuStar);
+    DeleteModel(ac->m_BakuStarStone.m_Star);
     if (res::Res* heiho = ac->m_BakuHeihoRes.get()) {
         g_Wld->m_ResManager->release(res::ResHandle(heiho));
         ac->m_BakuHeihoRes.assign(nullptr);
@@ -465,7 +475,29 @@ static void bakuGameEnemySurpriseReset() {
         if (unit->m_KindBase == "UNITKIND_ENEMY_SHADOW_QUEEN" && g_BattleWork->m_Units[i] != nullptr) {
             UNITPARTS* head = g_BattleWork->m_Units[i]->getParts(2);
             if (head != nullptr) {
-                unit::ChangePose(head, "N_Head_WaitA1", 0.0f, 3, false);
+                // FAKE: split 14-byte pose copy into overlapping unaligned u64 stores at +0x478 and
+                // +0x47e with __builtin_annotation on the string so it stays in rodata and +0x47e
+                // is an independent GEP from head.
+                struct __attribute__((packed, may_alias)) UnalignedU64 {
+                    u64 v;
+                };
+                char* head_bytes = reinterpret_cast<char*>(
+                    __builtin_annotation(reinterpret_cast<uintptr_t>(head), "fake"));
+                const char* pose = reinterpret_cast<const char*>(
+                    __builtin_annotation(reinterpret_cast<uintptr_t>("N_Head_WaitA1"), "fake"));
+                UnalignedU64 lo = *reinterpret_cast<const UnalignedU64*>(pose);
+                UnalignedU64 hi = *reinterpret_cast<const UnalignedU64*>(pose + 6);
+                *reinterpret_cast<UnalignedU64*>(head->m_PoseName) = lo;
+                *reinterpret_cast<UnalignedU64*>(head_bytes + 0x47e) = hi;
+                FAKE_BARRIER();
+                head->m_Unit->m_AnimeAutoBlend = false;
+                head->m_Unit->m_AnimeAutoBlendCount = 0;
+                head->m_PoseBlend = 0.0f;
+                head->m_PoseSpeedRate = 1.0f;
+                head->m_PoseFrameRate = 1.0f;
+                head->m_MotionSpeed = 1.0f;
+                head->m_MotionFrame = 0.0f;
+                head->m_AnimeFlags = (head->m_AnimeFlags & ~0x69b) | 3;
                 head->changePoseCh(1, "N_Face_WaitA1", false);
             }
         }
@@ -491,11 +523,18 @@ static void bakuGameAudienceSurpriseReset() {
 
 // Mario and the partner, if it can act, jump in surprise when the bomb lands on their side.
 // 0x71004c5e20
-// FAKE: used (docs/FAKES.md) keeps ArgumentPromotion from passing mario->m_Parts for mario; the
-// branch hint keeps the last kind compares as calls, as in main.
+// FAKE: used (docs/FAKES.md) keeps ArgumentPromotion from passing mario->m_Parts for mario.
+// FAKE: the null test and the 0.9 hint set how many kind compares are inlined before the link.
+// Main inlines five there (the Barrel and Chuchurina calls are under 2% of the entry, so cold)
+// and the last two in the link, where the hint keeps them warm; that leaves the Barrel test
+// reading a merged size byte and the Chuchurina test the merged and/lsr values. A plain
+// __builtin_expect keeps Barrel warm before the link (3.1%); no hint leaves both cold in the link.
 __attribute__((used)) static void bakuGameMarioSurprise(BTLUNIT* mario, BTLUNIT* party) {
     unit::ChangePose(mario->getBodyParts(), "M_N_7", 0.0f, 3, false);
-    if (__builtin_expect(!bakuGamePartyExist(party), 0)) {
+    if (party == nullptr) {
+        return;
+    }
+    if (__builtin_expect_with_probability(!bakuGamePartyExist(party), 0, 0.9)) {
         return;
     }
     const char* pose;
@@ -743,12 +782,12 @@ static const s32 s_ButtonOrders[6][SAC_BAKU_BUTTON_MAX] = {
 // six orders at random) and moves the icons over the sides (the GameCube release's
 // bakuGameDecideButton, inlined).
 static inline void DecideButtons() {
+    ACWork* ac = g_BattleWork->m_AC;
     const math::Vec4 pos[SAC_BAKU_BUTTON_MAX] = {
         math::Vec4(-125.0f, 50.0f, 0.0f, 0.0f),
         math::Vec4(125.0f, 50.0f, 0.0f, 0.0f),
         math::Vec4(0.0f, 10.0f, 150.0f, 0.0f),
     };
-    ACWork* ac = g_BattleWork->m_AC;
     std::uniform_int_distribution<s32> dist(0, 5);
     const s32* order = s_ButtonOrders[dist(math::g_RandomEngine)];
     for (s32 i = 0; i < SAC_BAKU_BUTTON_MAX; i++) {
@@ -834,8 +873,8 @@ s32 BakuGameMain(bool first, s32 marioId, s32 partyId, s32& holder, s32& gauge, 
         bool bigHandMuteki = false;
         bool smallHand = false;
         bool bigHand = false;
-        for (s32 i = 0; ; i++) {
-            BTLUNIT* unit = g_BattleWork->getUnit(i);
+        for (s32 i = 0; i < UNIT_MAX; i++) {
+            BTLUNIT* unit = BattleGetUnitPtr(g_BattleWork, i);
             if (unit != nullptr) {
                 if (unit->m_KindBase == "UNITKIND_ENEMY_CORTEZ") {
                     enemyPos = math::Vec4(200.0f, 0.0f, -50.0f, 0.0f);
@@ -869,9 +908,6 @@ s32 BakuGameMain(bool first, s32 marioId, s32 partyId, s32& holder, s32& gauge, 
                     ac->m_BakuEnemyPos = enemyPos;
                     break;
                 }
-            }
-            if (i == UNIT_MAX - 1) {
-                break;
             }
         }
         if ((queen || peach) && ((bigHand || bigHandMuteki) || smallHand || queen)) {
@@ -912,20 +948,29 @@ s32 BakuGameMain(bool first, s32 marioId, s32 partyId, s32& holder, s32& gauge, 
         sprintf(path, "contents:/%s.bfres", "character/pera/HEIBL_Audience");
         ac->m_BakuHeihoRes = res::g_ResManager->load<res::ResModel>(path);
         res::g_ResManager->popCategory();
-        // FAKE: scene index 5 of the world's (camera, scene) pairs is the battle's 3D scene.
-        gfx::SceneObj* scene = g_Wld->m_GfxObj->m_Scenes[1].m_SceneObj;
+        // m_Scenes read as ten 0x20-byte camera/scene pairs (as UIModel::loadLayout does); pair 5
+        // is the battle's 3D scene.
+        struct CameraScene {
+            gfx::Camera* m_Camera;
+            gfx::SceneObj* m_Scene;
+            u8 pad_10[0x20 - 0x10];
+        };
+        gfx::SceneObj* scene =
+            reinterpret_cast<CameraScene*>(g_Wld->m_GfxObj->m_Scenes)[ac->m_BakuHeihoSceneIndex].m_Scene;
         ac->m_BakuHeihoScene = scene;
         base::Model* model = new base::Model(scene);
         scene->addUpdateObj(model);
         ac->m_BakuHeiho = gfx::Handle<base::Model>(model);
+        // addObj's option as a local stored before the model is looked up (as UIModel's).
+        s32 option = 2;
         base::Model* heiho = ac->m_BakuHeiho.get();
-        heiho->addObj("heiho", ac->m_BakuHeihoRes.getAs<res::ResModel>(), 1);
+        heiho->addObj("heiho", ac->m_BakuHeihoRes.getAs<res::ResModel>(), 1, option);
         ac->m_BakuHeiho->disableSoundSignal(true, true);
         ac->m_BakuHeiho->m_CurrentObj = 0;
-        base::Srt& srt = ModelSrt(ac->m_BakuHeiho.operator->());
-        if (srt.m_Rotate1->m_AxisOrder != 3) {
-            srt.m_Rotate1->m_AxisOrder = 3;
-            *srt.m_Rotate1->m_OwnerDirty = true;
+        gfx::SrtOrderRotateVec3* rotate = ModelSrt(ac->m_BakuHeiho.operator->()).m_Rotate1;
+        if (rotate->m_AxisOrder != 3) {
+            rotate->m_AxisOrder = 3;
+            *rotate->m_OwnerDirty = true;
         }
         ModelSrt(ac->m_BakuHeiho.operator->()).m_Pos->set(math::Vec3(0.0f, -1000.0f, 0.0f));
         ModelSrt(ac->m_BakuHeiho.operator->()).update();
@@ -1124,12 +1169,14 @@ s32 BakuGameMain(bool first, s32 marioId, s32 partyId, s32& holder, s32& gauge, 
                                 GetParam("SAC_BAKUGAME_BOMB_POSITION_HEIHO_Z") + 0.0f, 0.0f);
             } else {
                 to = ac->m_BakuEnemyPos + to;
+                to.set_w(0.0f);
             }
             ac->m_BakuHeihoFrame = 0.0f;
             ac->m_BakuHeihoFrames = 30;
-            ac->m_BakuHeihoTo = math::Vec4(to.get_x(), to.get_y(), to.get_z(), 0.0f);
-            ac->m_BakuHeihoFrom = math::Vec4(300.0f, to.get_y(), to.get_z(), 0.0f);
-            ac->m_BakuHeihoPos = ac->m_BakuHeihoFrom;
+            ac->m_BakuHeihoTo = to;
+            ac->m_BakuHeihoFrom = to;
+            ac->m_BakuHeihoFrom.set_x(300.0f);
+            ac->m_BakuHeihoPos._v = ac->m_BakuHeihoFrom._v;
         } else {
             break;
         }
@@ -1336,8 +1383,8 @@ s32 BakuGameMain(bool first, s32 marioId, s32 partyId, s32& holder, s32& gauge, 
         switch (ac->m_BakuHolder) {
         case SAC_BAKU_SIDE_MARIO: {
             if (ac->m_BakuFrame == 0.0f) {
-                math::Vec3 marioHome = mario->m_HomePosition;
                 math::Vec3 marioPos = mario->m_Position;
+                math::Vec3 marioHome = mario->m_HomePosition;
                 mario->m_Position = marioHome;
                 math::Vec4 from(marioPos._v);
                 from.set_y(marioHome.get_y());
@@ -1348,7 +1395,7 @@ s32 BakuGameMain(bool first, s32 marioId, s32 partyId, s32& holder, s32& gauge, 
                 to.set_x(ac->m_BakuBombPos.get_x());
                 to.set_y(marioHome.get_y());
                 to.set_z(ac->m_BakuBombPos.get_z() + 7.0f);
-                ac->m_BakuMarioTo = to;
+                ac->m_BakuMarioTo._v = to._v;
                 mario->m_FaceDirection = -1;
                 if (bakuGamePartyExist(party)) {
                     party->m_Position = party->m_HomePosition;
@@ -1360,7 +1407,8 @@ s32 BakuGameMain(bool first, s32 marioId, s32 partyId, s32& holder, s32& gauge, 
                 mario->m_Position = math::Vec3(
                     IntplValue(ac->m_BakuMarioFrom.get_x(), ac->m_BakuMarioTo.get_x(), 0, frame, 7, false),
                     ac->m_BakuMarioFrom.get_y(),
-                    IntplValue(ac->m_BakuMarioFrom.get_z(), ac->m_BakuMarioTo.get_z(), 0, frame, 7, false));
+                    IntplValue(ac->m_BakuMarioFrom.get_z(), ac->m_BakuMarioTo.get_z(), 0,
+                               static_cast<s32>(ac->m_BakuFrame), 7, false));
             }
             if (static_cast<s32>(ac->m_BakuPrevFrame) <= 7 && static_cast<s32>(ac->m_BakuFrame) >= 8) {
                 mario->changePose("M_U_2");
@@ -1561,8 +1609,8 @@ s32 BakuGameMain(bool first, s32 marioId, s32 partyId, s32& holder, s32& gauge, 
                 math::Vec4 pos = ac->m_BakuHeihoPos;
                 pos.set_y(pos.get_y() + 30.0f);
                 pos.set_w(0.0f);
-                ac->m_BakuBombPos = pos;
-                ac->m_BakuBombFrom = pos;
+                ac->m_BakuBombPos._v = pos._v;
+                ac->m_BakuBombFrom._v = pos._v;
             }
             bakuGameEnemySurpriseReset();
             break;
@@ -1721,8 +1769,8 @@ s32 BakuGameMain(bool first, s32 marioId, s32 partyId, s32& holder, s32& gauge, 
                     ac->m_BakuHeihoState = 2;
                 }
             } else {
-                for (s32 i = 0; ; i++) {
-                    BTLUNIT* unit = g_BattleWork->getUnit(i);
+                for (s32 i = 0; i < UNIT_MAX; i++) {
+                    BTLUNIT* unit = BattleGetUnitPtr(g_BattleWork, i);
                     if (unit != nullptr && unit->m_Belong == unit::BTL_BELONG_MONSTER && unit->canAct() &&
                         !(unit->m_Attribute & unit::UNITATTR_Corpse)) {
                         s32 turn, power;
@@ -1732,9 +1780,6 @@ s32 BakuGameMain(bool first, s32 marioId, s32 partyId, s32& holder, s32& gauge, 
                                                           unit->m_HomePosition.get_y() + ac->m_BakuHeihoPos.get_y(),
                                                           unit->m_HomePosition.get_z());
                         }
-                    }
-                    if (i == UNIT_MAX - 1) {
-                        break;
                     }
                 }
             }

@@ -1033,11 +1033,12 @@ static void ItemLctMain() {
             continue;
         }
         // The models are reached without the handles' empty tests (operator->).
-        wld::base::Model* model =
-            (shop::g_ShopWork.m_ShopperNpc != nullptr)
-                ? reinterpret_cast<wld::chr::Chr*>(shop::g_ShopWork.m_ShopperNpc)->m_ModelLoads.m_Model.operator->()
-                : wld::fld::g_Manager->m_GmapManager->getGmap()->m_ModelLoads.m_Model.operator->();
-        gfx::models::DefaultObj* obj = model->getCurrentObj();
+        gfx::models::DefaultObj* obj;
+        if (shop::g_ShopWork.m_ShopperNpc != nullptr) {
+            obj = reinterpret_cast<wld::chr::Chr*>(shop::g_ShopWork.m_ShopperNpc)->m_ModelLoads.m_Model->getCurrentObj();
+        } else {
+            obj = wld::fld::g_Manager->m_GmapManager->getGmap()->m_ModelLoads.m_Model->getCurrentObj();
+        }
         if (obj == nullptr) {
             continue;
         }

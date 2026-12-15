@@ -290,20 +290,38 @@ void PeraCalculator_Hammer::calc(f32 camDir, f32 dir, f32, f32, f32 baseAngle, f
     f32 diff = WrapDeg(dir - camDir);
     f32 margin = fld::player::g_Manager->m_HammerPeraMargin;
     f32 angle = WrapDeg(diff);
+    s32* sidePtr;
+    s32 side30;
+    s32 side12;
+    f32 offset;
     if (margin + 0.0f <= angle && angle < 80.0f) {
-        SetSides(m_CurrentSide, m_TargetSide, 3);
+        side30 = 3;
+        goto set_30;
     } else if (angle >= 80.0f && angle < 180.0f - margin) {
-        SetSides(m_CurrentSide, m_TargetSide, 0);
+        side30 = 0;
+    set_30:
+        SetSides(m_CurrentSide, m_TargetSide, side30);
+        sidePtr = &m_CurrentSide;
+        offset = -90.0f;
     } else if (180.0f - margin <= angle && angle < margin + 180.0f) {
         SetSides(m_CurrentSide, m_TargetSide, 4);
+        sidePtr = &m_CurrentSide;
+        offset = -180.0f;
     } else if (margin + 180.0f <= angle && angle < 280.0f) {
-        SetSides(m_CurrentSide, m_TargetSide, 1);
+        side12 = 1;
+        goto set_12;
     } else if (angle >= 280.0f && angle < 360.0f - margin) {
-        SetSides(m_CurrentSide, m_TargetSide, 2);
+        side12 = 2;
+    set_12:
+        SetSides(m_CurrentSide, m_TargetSide, side12);
+        sidePtr = &m_CurrentSide;
+        offset = -270.0f;
     } else {
         SetSides(m_CurrentSide, m_TargetSide, 5);
+        sidePtr = &m_CurrentSide;
+        offset = -360.0f;
     }
-    m_Rest = diff + HammerSideOffset(m_CurrentSide);
+    m_Rest = diff + offset;
     f32 rot = (camDir - baseAngle) + m_Rest;
     f32 target = WrapDeg(rot);
     f32 cam = WrapDeg(camDir);
@@ -316,10 +334,10 @@ void PeraCalculator_Hammer::calc(f32 camDir, f32 dir, f32, f32, f32 baseAngle, f
     }
     if (std::fabs(cam - target) < 90.0f) {
         m_RotY = -rot;
-        m_Side = m_CurrentSide;
+        m_Side = *sidePtr;
     } else {
         m_RotY = 180.0f - rot;
-        m_Side = HammerTurnedAwaySide(m_CurrentSide);
+        m_Side = HammerTurnedAwaySide(*sidePtr);
     }
 }
 
@@ -1517,24 +1535,23 @@ void DrawView(f32 r, f32 g, f32 b, const NpcView& view, const chr::Chr* npc) {
     math::Vec3 pos = npc->m_Position;
     static_cast<void>(ViewOrigin());
     s32 count = static_cast<s32>(segments);
+    // The step is computed before the colour store and the Identity guard: main converts the
+    // count back to float in the preheader (fcvtzs/scvtf on s registers), which needs the
+    // division's operands to come from the block that converts the count.
+    f32 step = angle / static_cast<f32>(count);
     dbg::g_DrawManager->m_Style->m_Color = math::Vec4(r, g, b, 0.3f);
     math::Mtx43 mtx = math::Mtx43::Identity();
-    if (count > 0) {
-        f32 step = angle / static_cast<f32>(count);
-        for (s32 i = 0; i < count; i++) {
-            math::Vec3 center;
-            if (bottom == top) {
-                center = pos + math::Vec3(0.0f, bottom, 0.0f);
-            } else {
-                center = pos + math::Vec3(0.0f, top, 0.0f);
-            }
-            f32 dir = view.useDir ? npc->m_Dir : npc->m_Direction.m_Angle;
-            mtx.SetRotate(math::Vec3(
-                0.0f,
-                nn::util::DegreeToRadian(step * static_cast<f32>(i) + (90.0f - dir) + view.angle * -0.5f),
-                0.0f));
-            mtx.set_axis_w(center);
+    for (s32 i = 0; i < count; i++) {
+        math::Vec3 center = pos;
+        if (top != bottom) {
+            center += math::Vec3(0.0f, top, 0.0f);
+        } else {
+            center += math::Vec3(0.0f, bottom, 0.0f);
         }
+        f32 dir = view.useDir ? npc->m_Dir : npc->m_Direction.m_Angle;
+        f32 base = (90.0f - dir) + view.angle * -0.5f;
+        mtx.SetRotate(math::Vec3(0.0f, nn::util::DegreeToRadian(step * static_cast<f32>(i) + base), 0.0f));
+        mtx.set_axis_w(center);
     }
     dbg::g_DrawManager->m_Style->m_Color = math::Vec4(1.0f, 1.0f, 1.0f, 0.8f);
     for (s32 i = 0; i <= count; i++) {
@@ -1613,22 +1630,25 @@ void Ride::detach() {
 // boneLocal), or the model's world matrix without a bone. Null for a bone past the skeleton.
 inline const nn::util::MatrixRowMajor4x3fType* Ride::getFollowMtx(base::Model* rideModel) {
     if (boneIndex >= 0) {
-        gfx::lct::Manager* locators = rideModel->getObj()->m_Locators;
-        if (!boneLocal) {
-            const nn::g3d::SkeletonObj* skeleton = locators->m_Skeleton;
+        // Main reloads model->obj->locators inside each arm (no common load above the boneLocal
+        // test): the boneLocal arm starts with `local`'s lifetime, which stops SimplifyCFG from
+        // hoisting the shared loads.
+        if (boneLocal) {
+            nn::util::MatrixRowMajor4x3fType local;
+            if (const nn::util::MatrixRowMajor4x3fType* bone =
+                    rideModel->getObj()->m_Locators->getBoneLocalMatrix(&local, boneIndex)) {
+                boneMtx._m.val[0] = bone->_m.val[0];
+                boneMtx._m.val[1] = bone->_m.val[1];
+                boneMtx._m.val[2] = bone->_m.val[2];
+                boneMtx._m.val[3] = bone->_m.val[3];
+                return &boneMtx;
+            }
+        } else {
+            const nn::g3d::SkeletonObj* skeleton = rideModel->getObj()->m_Locators->m_Skeleton;
             if (boneIndex < skeleton->GetBoneCount()) {
                 return &skeleton->GetWorldMtxArray()[boneIndex];
             }
             return nullptr;
-        }
-        nn::util::MatrixRowMajor4x3fType local;
-        if (const nn::util::MatrixRowMajor4x3fType* bone =
-                locators->getBoneLocalMatrix(&local, boneIndex)) {
-            boneMtx._m.val[0] = bone->_m.val[0];
-            boneMtx._m.val[1] = bone->_m.val[1];
-            boneMtx._m.val[2] = bone->_m.val[2];
-            boneMtx._m.val[3] = bone->_m.val[3];
-            return &boneMtx;
         }
     }
     return &rideModel->getSrt().m_WorldMatrix;
@@ -1786,7 +1806,8 @@ void Ride::update() {
             follow = &rideModel->getSrt().m_WorldMatrix;
         }
     } else {
-        base::Model* rideModel = ridden->m_ModelLoads.m_Model.get();
+        base::Model* rideModel = static_cast<base::Model*>(
+            static_cast<gfx::HandlePtr*>(ridden->m_ModelLoads.m_Model.::util::HandleBase::get()));
         base::ModelUnit* rideUnit = rideModel == nullptr || rideModel->m_Objs.empty()
                                   ? nullptr
                                   : rideModel->m_Objs[rideModel->m_CurrentObj];
@@ -1806,12 +1827,9 @@ void Ride::update() {
             }
         }
     }
-    f32 scale = ridden->m_Direction.m_FlipScale;
+    f32 scale = ridden->m_ImageFlip ? -ridden->m_Direction.m_FlipScale : ridden->m_Direction.m_FlipScale;
     f32 dir = ridden->m_Direction.m_FlipDir;
     flipDir = dir;
-    if (ridden->m_ImageFlip) {
-        scale = -scale;
-    }
     f32 flipVal = scale * dir;
     flipScale = dir * flipVal;
     math::Mtx43 scaleMtx = math::Mtx43::Identity();
@@ -1820,12 +1838,14 @@ void Ride::update() {
         rot.SetRotate(math::Vec3(0.0f, nn::util::DegreeToRadian(180.0f), 0.0f));
     }
     if (flipVal < 0.0f) {
-        flipDir = -flipDir;
-        flipScale = -flipScale;
+        // Negated from the values computed above (main's `fneg s0, s8` / `fneg s1, s9`), not
+        // reloaded from the members.
+        flipDir = -dir;
+        flipScale = -(dir * flipVal);
     }
     locatorMtx = follow;
     scaleMtx.SetScale(math::Vec3(flipDir, 1.0f, flipScale));
-    flipMtx = scaleMtx * rot;
+    flipMtx = rot * scaleMtx;
     if (keepFollowFlag != show) {
         keepFollowFlag = show;
     }
@@ -1833,21 +1853,26 @@ void Ride::update() {
 
 // 0x7100504718
 const math::Mtx43& Ride::getMtx() {
+    math::Mtx43& out = mtx;
     if (locatorMtx == nullptr) {
-        return mtx;
+        return out;
     }
-    math::Mtx43 follow(locatorMtx->_m);
-    if (!keepRelative) {
-        mtx = localMtx * follow;
-    } else if (!relativeFirst) {
-        mtx = (localMtx * relativeMtx) * follow;
+    if (keepRelative) {
+        math::Mtx43 local = localMtx;
+        math::Mtx43 rel = relativeMtx;
+        if (!relativeFirst) {
+            out = local * rel;
+            out = out * math::Mtx43(locatorMtx->_m);
+        } else {
+            out = rel * local;
+            math::Mtx43 move = math::Mtx43::Identity();
+            move.set_axis_w(math::Mtx43(locatorMtx->_m).get_axis_w());
+            out = move * out;
+        }
     } else {
-        mtx = relativeMtx * localMtx;
-        math::Mtx43 move = math::Mtx43::Identity();
-        move.set_axis_w(follow.get_axis_w());
-        mtx = mtx * move;
+        out = localMtx * math::Mtx43(locatorMtx->_m);
     }
-    return mtx;
+    return out;
 }
 
 // Places the rider's model on what it follows.
@@ -2433,14 +2458,21 @@ void ModelSet::applyTextures(base::Model* model) {
         }
         nn::gfx::ResTextureFile* texFile =
             nn::gfx::ResTextureFile::ResCast(slot.handle.getAs<res::ResTexture>()->m_File->getData());
-        nn::g3d::ModelObj* modelObj = &model->m_Objs[static_cast<u32>(index)]->obj->m_G3dModel;
-        for (int i = 0, materialCount = modelObj->GetMaterialCount(); i < materialCount; i++) {
+        base::ModelUnit* unit = model->m_Objs[static_cast<u32>(index)];
+        nn::g3d::ModelObj* modelObj = &unit->obj->m_G3dModel;
+        int materialCount = modelObj->GetMaterialCount();
+        for (int i = 0; i < materialCount; i++) {
             nn::g3d::MaterialObj* mat = modelObj->GetMaterial(i);
             for (int j = 0, textureCount = mat->GetResource()->GetTextureCount(); j < textureCount; j++) {
                 mat->SetTexture(j, mat->GetResource()->GetTexture(j));
             }
         }
-        model->m_Objs[static_cast<u32>(index)]->obj->setTextureFile(0, texFile);
+        // FAKE: block GVN LoadPRE from hoisting unit->obj out of the join block across the materialCount == 0 edge.
+        if (materialCount != 0) {
+            unit = model->m_Objs[static_cast<u32>(index)];
+        }
+        FAKE_VALUE(unit);
+        unit->obj->setTextureFile(0, texFile);
         loads[index].texture = std::move(slot);
     }
     textures.clear();
@@ -2642,20 +2674,56 @@ const ModelCtrl::AnimeEntry* ModelCtrl::findAnime(std::string_view motion, s32 s
         return nullptr;
     }
     u32 group = style;
-    for (;;) {
-        u32 tried = group;
-        const std::vector<AnimeEntry>& list = it->styles[group];
-        auto e = list.end();
-        auto a = std::find_if(list.begin(), e, [&](const AnimeEntry& x) {
-            return name.empty() ? x.key.empty() : SameName(x.key, name);
-        });
-        if (a != e) {
-            return &*a;
-        }
-        if (!fallback || tried == 0) {
+    if (name.empty()) {
+        if (!fallback) {
+            const std::vector<AnimeEntry>& list = it->styles[group];
+            auto b = list.begin();
+            auto e = list.end();
+            for (; b != e; ++b) {
+                if (b->key.empty()) {
+                    const AnimeEntry* fake_e = reinterpret_cast<const AnimeEntry*>(
+                        __builtin_annotation(reinterpret_cast<uintptr_t>(&*e), "fake"));
+                    return (&*b != fake_e) ? &*b : nullptr;
+                }
+            }
             return nullptr;
         }
-        group = 0;
+        for (;;) {
+            u32 tried = group;
+            const std::vector<AnimeEntry>& list = it->styles[group];
+            auto b = list.begin();
+            auto e = list.end();
+            for (; b != e; ++b) {
+                if (b->key.empty()) {
+                    const AnimeEntry* fake_e = reinterpret_cast<const AnimeEntry*>(
+                        __builtin_annotation(reinterpret_cast<uintptr_t>(&*e), "fake"));
+                    if (&*b != fake_e) {
+                        return &*b;
+                    }
+                    break;
+                }
+            }
+            if (tried == 0) {
+                return nullptr;
+            }
+            group = 0;
+        }
+    } else {
+        for (;;) {
+            u32 tried = group;
+            const std::vector<AnimeEntry>& list = it->styles[group];
+            auto e = list.end();
+            auto a = std::find_if(list.begin(), e, [&](const AnimeEntry& x) {
+                return SameName(x.key, name);
+            });
+            if (a != e) {
+                return &*a;
+            }
+            if (!fallback || tried == 0) {
+                return nullptr;
+            }
+            group = 0;
+        }
     }
 }
 

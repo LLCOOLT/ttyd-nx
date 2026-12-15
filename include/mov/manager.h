@@ -117,6 +117,9 @@ public:
     void play(const char* path, const PlayParam& param);
     // Plays the movie again from its start once it has ended (0x7100953738; name invented).
     void restart();
+    // Whether the picture or the sound is still playing (inlined in the script's mov::IsPlaying at
+    // link time; out of line here, see docs/FAKES.md).
+    bool isPlaying() const;
 
     // The threads (0x7100954458, 0x71009546d4, 0x7100954950; `arg` is the movie).
     static void videoExtractorThread(void* arg);

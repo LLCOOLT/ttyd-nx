@@ -12,6 +12,7 @@
 #include "gfx/env2d_obj.h"
 #include "gfx/env_obj.h"
 #include "gfx/event_distortion_filter.h"
+#include "gfx/uniform_buffer.h"
 #include "gfx/exponential_fog.h"
 #include "gfx/light_base.h"
 #include "gfx/manager.h"
@@ -501,8 +502,8 @@ void Renderer::sendEvent(s32 event, const void* arg) {
     if (sendToTarget) {
         m_EventTarget->onEvent(event, arg);
     }
-    for (std::vector<Entry>::iterator it = m_Entries.begin(); it != m_Entries.end(); ++it) {
-        it->m_Obj->onEvent(event, arg);
+    for (Entry& entry : m_Entries) {
+        entry.m_Obj->onEvent(event, arg);
     }
 }
 
@@ -576,27 +577,53 @@ void Renderer::bindMaterialBlock(CommandBuffer& buffer, const nn::g3d::MaterialO
     }
 }
 
+// Only inlined copies exist in main (gfx::models::ExtObj's instanced draws). The material's block
+// size is read after the block's buffer index, as in main.
+void Renderer::bindMaterialBlock(CommandBuffer& buffer, const nn::g3d::MaterialObj& material, const UniformBuffer& block) {
+    s32 current = buffer.m_Current;
+    const UniformBuffer::Slot& written = block.m_Buffers[block.m_Current];
+    size_t size = material.GetMaterialBlockSize();
+    nn::gfx::GpuAddress address;
+    written.m_Buffer.GetGpuAddress(&address);
+    nn::gfx::CommandBuffer& commands = buffer.m_Buffers[current];
+    commands.SetConstantBuffer(4, nn::gfx::ShaderStage_Vertex, address, size);
+    commands.SetConstantBuffer(4, nn::gfx::ShaderStage_Pixel, address, size);
+}
+
 // 0x710034db24
 void Renderer::loadOptimization(const std::string& id) {
     m_OptimizationId = id;
     if (m_OptimizationId.empty()) {
         return;
     }
-    m_DepthPrepassFlags = m_DepthPrepassFlags >> 32 << 32;
-    struct {
+    const bool isLong = (reinterpret_cast<const u8&>(m_OptimizationId) & 1) != 0;
+    struct Scope {
         s32 kind;
         ParamArchive archive;
         fs::ArchiveProperties::Property* property;
-        std::string name;
-    } scope = {scene::StartupData::KIND_OTHER, {nullptr, nullptr, false}, nullptr, std::string()};
+        union {
+            std::string name;
+        };
+        Scope() {}
+        ~Scope() {}
+    } scope;
+    scope.archive.m_Property = nullptr;
+    scope.archive.m_Table = nullptr;
+    scope.archive.m_IsReading = false;
+    m_DepthPrepassFlags = m_DepthPrepassFlags >> 32 << 32;
+    const char* longPtr = nullptr;
+    memcpy(&longPtr, reinterpret_cast<const u8*>(&m_OptimizationId) + 16, sizeof(longPtr));
+    scope.kind = scene::StartupData::KIND_OTHER;
+    scope.property = nullptr;
+    new (&scope.name) std::string();
     ParamArchive& archive = scope.archive;
     [&] {
         scene::StartupData::PropertyRef optimization =
             scene::g_StartupData->getProperty(scope.kind, "optimization", 12, true);
         scope.property = optimization.m_Property;
         scope.name = optimization.m_Name;
-        if (scope.property != nullptr) {
-            archive.m_Property = scope.property;
+        if (optimization.m_Property != nullptr) {
+            archive.m_Property = optimization.m_Property;
             archive.m_Table = nullptr;
             archive.m_IsReading = true;
         }
@@ -604,20 +631,20 @@ void Renderer::loadOptimization(const std::string& id) {
     m_DepthPrepassFlags = m_DepthPrepassFlags >> 32 << 32;
     if (scope.property != nullptr) {
         u32 flags = 0;
-        archive.exchange(m_OptimizationId.c_str(), &flags, 0);
+        const char* key = isLong ? longPtr : reinterpret_cast<const char*>(&m_OptimizationId) + 1;
+        archive.exchange(key, &flags, 0);
         m_DepthPrepassFlags = flags;
     }
+    scope.name.~basic_string();
 }
+
+void UnloadProbes(GridLightProbe* probes);
 
 // 0x710034ddf0
 void Renderer::startup() {
-    m_ManualSunEnable = true;
     {
         std::shared_ptr<LightProbeManager> probes = m_Manager->m_LightProbes;
-        while (probes->m_Depth > 0) {
-            probes->pop();
-        }
-        probes->reset(0);
+        UnloadProbes(probes.get());
     }
     for (s32 i = 0; i < 2; i++) {
         auto& files = m_ParamsFiles[i];
@@ -626,16 +653,18 @@ void Renderer::startup() {
         }
         files.clear();
     }
+    m_ManualSunEnable = true;
     m_StartupFlags[0] = false;
     m_StartupFlags[1] = false;
     m_StartupFlags[2] = false;
     m_SavedEnvParams.reset();
     m_OptimizationId.clear();
     m_SavedOptimizationId.clear();
-    resetCharaSettings();
-    resetItemSettings();
     m_ParamsFileIndex = 0;
     m_HasRenderParams = false;
+    resetCharaSettings();
+    m_PeraCharaEnableAddColorParam = false;
+    resetItemSettings();
 }
 
 // 0x710034e04c
@@ -1047,7 +1076,8 @@ bool Renderer::isDrawnAt(const RenderObj* obj, s32 priority) const {
         } else if (priority < 0x90) {
         } else if (priority < 0xa0) {
             drawn = false;
-        } else if (priority >= 0xb0) {
+        } else if (priority < 0xb0) {
+        } else {
             drawn = priority > 0xbf && drawn;
         }
     }
@@ -1062,19 +1092,31 @@ void Renderer::draw(CommandBuffer& buffer) {
     m_DrawFlags[1] = false;
     nn::gfx::CommandBuffer& commands = buffer.current();
 
-    nn::gfx::GpuAddress address;
-    m_ConstantBuffers[m_ConstantsCurrent].GetGpuAddress(&address);
-    commands.SetConstantBuffer(1, nn::gfx::ShaderStage_Vertex, address, 0x400);
-    commands.SetConstantBuffer(1, nn::gfx::ShaderStage_Pixel, address, 0x400);
-    commands.SetConstantBuffer(1, nn::gfx::ShaderStage_Compute, address, 0x400);
-    m_ExtraMaterials->m_Buffer.getGpuAddress(&address);
-    commands.SetUnorderedAccessBuffer(3, nn::gfx::ShaderStage_Vertex, address, m_ExtraMaterials->getSize());
-    m_ExtraMaterials->m_Buffer.getGpuAddress(&address);
-    commands.SetUnorderedAccessBuffer(3, nn::gfx::ShaderStage_Pixel, address, m_ExtraMaterials->getSize());
-    m_ExtraMaterials->m_Buffer.getGpuAddress(&address);
-    commands.SetUnorderedAccessBuffer(3, nn::gfx::ShaderStage_Compute, address, m_ExtraMaterials->getSize());
+    {
+        nn::gfx::GpuAddress address;
+        reinterpret_cast<const UniformBuffer*>(&m_ConstantsCurrent)->getGpuAddress(&address);
+        commands.SetConstantBuffer(1, nn::gfx::ShaderStage_Vertex, address, 0x400);
+        commands.SetConstantBuffer(1, nn::gfx::ShaderStage_Pixel, address, 0x400);
+        commands.SetConstantBuffer(1, nn::gfx::ShaderStage_Compute, address, 0x400);
+    }
+    ExtraMaterials* extra = m_ExtraMaterials.get();
+    {
+        nn::gfx::GpuAddress materials;
+        extra->m_Buffer.getGpuAddress(&materials);
+        buffer.current().SetUnorderedAccessBuffer(3, nn::gfx::ShaderStage_Vertex, materials, extra->getSize());
+    }
+    {
+        nn::gfx::GpuAddress materials;
+        extra->m_Buffer.getGpuAddress(&materials);
+        buffer.current().SetUnorderedAccessBuffer(3, nn::gfx::ShaderStage_Pixel, materials, extra->getSize());
+    }
+    {
+        nn::gfx::GpuAddress materials;
+        extra->m_Buffer.getGpuAddress(&materials);
+        buffer.current().SetUnorderedAccessBuffer(3, nn::gfx::ShaderStage_Compute, materials, extra->getSize());
+    }
     if (!m_IsDummyTargetCleared) {
-        commands.ClearColor(&m_DummyTarget->m_Targets[0], 0.0f, 0.0f, 0.0f, 0.0f, nullptr);
+        buffer.current().ClearColor(&m_DummyTarget->m_Targets[0], 0.0f, 0.0f, 0.0f, 0.0f, nullptr);
         m_IsDummyTargetCleared = true;
     }
     nn::gfx::DescriptorSlot texture = m_DummyTextureSlot;
@@ -1087,25 +1129,27 @@ void Renderer::draw(CommandBuffer& buffer) {
 
     u64 prepassMask = m_Manager->m_IsDocked ? 1 : 2;
     u64 prepassFlags = m_DepthPrepassFlags;
-    bool parallel = (m_Manager->m_UpdateFlags & 2) != 0;
-    for (std::vector<Entry>::iterator it = m_Entries.begin(); it != m_Entries.end(); ++it) {
-        RenderObj* obj = it->m_Obj.get();
-        bool drawn = isDrawnAt(obj, it->m_Priority);
-        if (obj->m_IsShown && m_FirstDrawPriority <= it->m_Priority && drawn) {
+    bool threaded = (m_Manager->m_UpdateFlags & 2) != 0;
+    bool parallel = (prepassMask & prepassFlags) == 0 && threaded;
+    TaskManager* tasks = g_TaskManager;
+    for (Entry& entry : m_Entries) {
+        RenderObj* obj = entry.m_Obj.get();
+        bool drawn = isDrawnAt(obj, entry.m_Priority);
+        if (obj->m_IsShown && drawn && entry.m_Priority >= m_FirstDrawPriority) {
             obj->prepareDraw();
         }
     }
-    if ((prepassMask & prepassFlags) == 0 && parallel) {
+    if (parallel) {
         // The objects with their own command buffers record them on the worker threads.
-        for (std::vector<Entry>::iterator it = m_Entries.begin(); it != m_Entries.end(); ++it) {
-            RenderObj* obj = it->m_Obj.get();
-            bool drawn = isDrawnAt(obj, it->m_Priority);
-            if (obj->m_IsShown && m_FirstDrawPriority <= it->m_Priority && drawn && obj->m_CommandBuffer != nullptr &&
+        for (Entry& entry : m_Entries) {
+            RenderObj* obj = entry.m_Obj.get();
+            bool drawn = isDrawnAt(obj, entry.m_Priority);
+            if (obj->m_IsShown && drawn && entry.m_Priority >= m_FirstDrawPriority && obj->m_CommandBuffer != nullptr &&
                 !obj->m_NoDrawTask) {
                 obj->makeDrawTask();
             }
         }
-        g_TaskManager->kick();
+        tasks->kick();
     }
 
     bool reachedFilters = false;
@@ -1113,7 +1157,7 @@ void Renderer::draw(CommandBuffer& buffer) {
         RenderObj* obj = it->m_Obj.get();
         s32 priority = it->m_Priority;
         bool drawn = isDrawnAt(obj, priority);
-        bool visible = (obj->m_IsShown && m_FirstDrawPriority <= priority) & drawn;
+        bool visible = (obj->m_IsShown && priority >= m_FirstDrawPriority) & drawn;
         bool skipsHidden = obj->m_SkipsHidden;
         if (!reachedFilters && priority > 0xe7) {
             // The event target draws once, before the first filter.
@@ -2113,13 +2157,6 @@ void Renderer::calc() {
         other.m_Softness = 0.2f;
     }
     m_ExtraMaterials->update();
-}
-
-// 0x71003532c4
-RenderParamsEntry::RenderParamsEntry() {
-    std::memset(this, 0, sizeof(*this));
-    init();
-    std::memset(m_Category, 0, sizeof(m_Category));
 }
 
 }  // namespace gfx

@@ -5,6 +5,7 @@
 #include <cstdlib>
 #include <cstring>
 
+#include "fake.h"
 #include "sys/time/manager.h"
 #include "wld/fld/map/mri.h"
 
@@ -460,12 +461,12 @@ void puniMapBlk2Pos(s32 bx, s32 bz, f32* x, f32* z) {
 
 // Gives the neighbour `cell` of a cell at distance `level` and layer `layer` the distance
 // level + 1 when it has none yet and lies at most one layer away.
-static inline void SpreadLevel(u16& cell, u32 layer, u16 level, bool& changed) {
+static inline void SpreadLevel(u16& cell, u32 layer, u16 level, s32& changed) {
     if ((cell & 0xff) == 0 && level != 0) {
         s32 diff = static_cast<s32>(cell & 0xf000) - static_cast<s32>(layer);
         if (std::abs(diff) <= 0x1000) {
             cell |= static_cast<u16>(level + 1);
-            changed = true;
+            changed = 1;
         }
     }
 }
@@ -473,47 +474,61 @@ static inline void SpreadLevel(u16& cell, u32 layer, u16 level, bool& changed) {
 // Fills the maze with the walking distances from the cell under `pos`.
 // 0x7100801e10
 void puniMapFindbuff(const math::Vec3& pos) {
-    PuniMaze* maze = g_PuniMaze;
-    if (!maze->m_Enabled) {
+    if (!g_PuniMaze->m_Enabled) {
         return;
     }
-    if (maze->m_MaxY < pos.get_y() || pos.get_y() < maze->m_MinY) {
-        maze->m_Active = 0;
-        return;
-    }
-    memcpy(maze->m_Cells, maze->m_Source, maze->m_Size);
-    maze->m_Active = 1;
     s32 bx;
     s32 bz;
+    s32 start;
+    s32* active;
+    // FAKE: __builtin_expect (docs/FAKES.md): keeps the inactive return block inline here.
+    if (__builtin_expect(g_PuniMaze->m_MaxY < pos.get_y() || g_PuniMaze->m_MinY > pos.get_y(), 1)) {
+        active = &g_PuniMaze->m_Active;
+        goto inactive;
+    }
+    memcpy(g_PuniMaze->m_Cells, g_PuniMaze->m_Source, static_cast<u32>(g_PuniMaze->m_Size));
+    g_PuniMaze->m_Active = 1;
     puniMapPos2Blk(pos.get_x(), pos.get_z(), &bx, &bz);
-    s32 start = bx + maze->m_Width * bz;
+    start = g_PuniMaze->m_Width * bz + bx;
+    active = &g_PuniMaze->m_Active;
     if (start < 0) {
-        maze->m_Active = 0;
+    inactive:
+        *active = 0;
         return;
     }
-    maze->m_Cells[start] |= 1;
-    for (u16 level = 1;; level++) {
-        s32 count = maze->m_Width * maze->m_Height;
+    if (!*active) {
+        return;
+    }
+    g_PuniMaze->m_Cells[start] |= 1;
+    u16 level = 1;
+    s32 changed;
+    do {
+        s32 count = g_PuniMaze->m_Width * g_PuniMaze->m_Height;
         if (count < 1) {
             return;
         }
-        bool changed = false;
+        changed = 0;
         for (s32 i = 0; i < count; i++) {
-            u16* cells = maze->m_Cells;
+            u16* cells = g_PuniMaze->m_Cells;
             u16 info = cells[i];
-            if (info == 0xffff || (info & 0xfff) != level) {
+            u16 dist = info & 0xfff;
+            if (info == 0xffff || dist != level) {
                 continue;
             }
             u32 layer = info & 0xf000;
-            SpreadLevel(cells[i - maze->m_Width], layer, level, changed);
-            SpreadLevel(cells[i + maze->m_Width], layer, level, changed);
-            SpreadLevel(cells[i - 1], layer, level, changed);
+            u32 w = static_cast<u32>(g_PuniMaze->m_Width);
+            SpreadLevel(cells[i - w], layer, level, changed);
+            u64 downIdx = static_cast<u32>(w + i);
+            // FAKE: FAKE_VALUE (docs/FAKES.md): keeps `ldrh` on `x18, lsl #1` instead of `w18, uxtw #1`.
+            FAKE_VALUE(downIdx);
+            u16& down = cells[downIdx];
+            u16& left = cells[i - 1];
+            SpreadLevel(down, layer, level, changed);
+            SpreadLevel(left, layer, level, changed);
             SpreadLevel(cells[i + 1], layer, level, changed);
         }
-        if (!changed) {
-            return;
-        }
-    }
+        level++;
+    } while (changed);
 }
 
 }  // namespace mri

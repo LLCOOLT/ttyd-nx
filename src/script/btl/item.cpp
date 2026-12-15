@@ -516,7 +516,7 @@ static void DivePosition(const ItemHandle& handle, f32 ex, f32 ey, f32 ez, f32 c
     Item* item = handle.get();
     if (item != nullptr) {
         s32 intpl = type >= DIVE_TYPE_FLOOR ? type - DIVE_TYPE_FLOOR : type;
-        if (as::Context::current()->isFirstCall()) {
+        if (as::Context::running()->isFirstCall()) {
             math::Vec3 pos = item->m_Position;
             item->m_MoveFrame = count;
             item->m_MoveMode = 1;
@@ -627,7 +627,7 @@ static void DivePosition(const ItemHandle& handle, f32 ex, f32 ey, f32 ez, f32 c
                 }
             } while (step > 0.0f);
         }
-        as::Context::current()->wait();
+        as::Context::running()->wait();
         return;
     }
     as::Context::current()->done();

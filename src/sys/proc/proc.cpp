@@ -69,10 +69,16 @@ void* Manager::Alloc(size_t size, u32 link) {
 // 0x71002e6b4c
 void Manager::exec() {
     m_IsRunning = false;
+    // FAKE: __builtin_annotation (docs/FAKES.md): keeps &m_Lists[1] as a single add +0x20
+    // before &m_Lists[0] (+0x10) instead of DAGCombiner folding 0x10+0x10 after +0x10.
+    ProcList& list1 = *reinterpret_cast<ProcList*>(
+        __builtin_annotation(reinterpret_cast<uintptr_t>(this), "fake") +
+        offsetof(Manager, m_Lists[1]));
     // New processes wait in the second list; they join the first in priority order.
-    while (!m_Lists[1].empty()) {
-        Proc& proc = m_Lists[1].front();
-        m_Lists[1].pop_front();
+    while (m_Lists[1].begin() != list1.end()) {
+        ProcList::iterator it1 = m_Lists[1].begin();
+        Proc& proc = *it1;
+        it1.GetNode()->Unlink();
         bool inserted = false;
         for (Proc& other : m_Lists[0]) {
             if (other.m_Priority > proc.m_Priority) {

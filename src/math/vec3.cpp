@@ -403,26 +403,24 @@ static inline T CollisionParamAt(size_t offset) {
 
 // 0x71002142a4
 void CollisionWorld::update(const std::vector<wld::chr::Chr*>& chrs) {
-    collision::hit::CollisionStep step = {
-        reinterpret_cast<const std::vector<collision::object::ObjRoot*>&>(chrs),
-        m_Scene->m_ObjTree.get(),
-        {},
-        {},
-        {},
-        {},
-    };
-    if (m_Scene->m_Tree != nullptr) {
-        CCollisionSceneWiiU* scene = m_Scene->getScene();
+    collision::hit::CollisionStep step;
+    step.m_Objects = std::vector<collision::object::ObjRoot*>(reinterpret_cast<const std::vector<collision::object::ObjRoot*>&>(chrs));
+    step.m_Grid = m_Scene->m_ObjTree.get();
+    collision::hit::CheckCTree* tree = m_Scene->m_Tree.get();
+    if (tree != nullptr) {
         if (!g_CollisionParam.m_DrawTree) {
-            if (scene->m_FaceLists != nullptr) {
-                scene->DeleteFaceLists();
+            if (tree->m_MeshData->m_Scene->m_FaceLists != nullptr) {
+                tree->m_MeshData->m_Scene->DeleteFaceLists();
             }
         } else {
-            if (scene->m_FaceLists == nullptr) {
-                scene->CreateFaceLists(m_Scene->m_Tree->m_MeshData->m_Tree->m_Dimension);
+            // 0x710021c820 draws the face lists (CCollisionScene, not named yet). Built in both
+            // branches: main reaches the call with the scene it already holds when the lists exist.
+            if (tree->m_MeshData->m_Scene->m_FaceLists != nullptr) {
+                tree->m_MeshData->m_Scene->BuildFaceLists();
+            } else {
+                tree->m_MeshData->m_Scene->CreateFaceLists(tree->m_MeshData->m_Tree->m_Dimension);
+                tree->m_MeshData->m_Scene->BuildFaceLists();
             }
-            // 0x710021c820: draws the face lists (CCollisionScene, not named yet).
-            scene->BuildFaceLists();
         }
     }
     step.updatePositions();
@@ -437,23 +435,22 @@ void CollisionWorld::update(const std::vector<wld::chr::Chr*>& chrs) {
         for (collision::object::ObjRoot* obj : step.m_Objects) {
             wld::chr::Chr* chr = static_cast<wld::chr::Chr*>(obj->m_User);
             if (chr != nullptr) {
-                chr->updateHitChr();
+                chr->updateHitChr(obj);
             }
         }
     }
     if (!m_Scene->m_Tasks.empty()) {
         f32 frame = sys::time::g_TimeManager->m_Timers[sys::time::TIMER_FIELD].m_Rate;
-        for (std::vector<std::function<bool(const u32&)>>::iterator it = m_Scene->m_Tasks.begin();
+        for (std::vector<std::function<bool(f32)>>::iterator it = m_Scene->m_Tasks.begin();
              it != m_Scene->m_Tasks.end();) {
-            u32 arg;
-            std::memcpy(&arg, &frame, sizeof(arg));
-            if (!(*it)(arg)) {
+            if (!(*it)(frame)) {
                 it = m_Scene->m_Tasks.erase(it);
             } else {
                 ++it;
             }
         }
     }
+    m_Scene->m_Chrs = &chrs;
 }
 
 static bool CheckSegmentFiltered(const math::Vec3& start, const math::Vec3& end, math::Vec3* pos, math::Vec3* normal,
@@ -1300,7 +1297,7 @@ void MoveOnCollision(wld::chr::Chr* chr, const void* a, const void* b, bool flag
                 f32 depth = vgetq_lane_f32(query.m_Pos._v, 1) - curPos.get_y();
                 math::Vec3 move(0.0f, 0.0f, 0.0f);
                 if (query.m_Info.m_Mesh != -1) {
-                    CCollisionSceneWiiU* scene = tree->m_MeshData->m_Scene.get();
+                    CCollisionScene* scene = tree->m_MeshData->m_Scene.get();
                     CMeshWiiU* mesh = scene->GetMesh(query.m_Info.m_Mesh);
                     if (const math::Mtx43* motion = static_cast<const math::Mtx43*>(mesh->GetWork())) {
                         move = scene->GetMesh(query.m_Info.m_Mesh)->m_Matrix.Transform(motion->get_axis_w());
@@ -1515,6 +1512,8 @@ static inline math::Vec3 Cross(const math::Vec3& a, const math::Vec3& b) {
 bool IntersectSegmentTriangle(const nn::util::Vector3fType* p, const nn::util::Vector3fType* q,
                               const nn::util::Vector3fType* a, const nn::util::Vector3fType* b,
                               const nn::util::Vector3fType* c, f32* t) {
+    // The edges are taken before the segment test (main loads b, then a, then c here and keeps
+    // them across the call); after it the corners are read again through the pointers.
     math::Vec3 ab = Load(b) - Load(a);
     math::Vec3 ac = Load(c) - Load(a);
     math::Vec3 qp = Load(p) - Load(q);
@@ -1671,63 +1670,67 @@ bool TestAABBPlane(f32 distance, const nn::util::Vector3fType* extent, const nn:
 }
 
 // 0x710021bc50
+// Shape taken from main: b and c are read inside both arms (main loads them per arm, no hoist), v0/v1
+// are scalar lanes per arm (main extracts their y/z before the join) while v2 stays a vector, the
+// box extent is read as one q load with lanes taken at their uses, the x/y/z min/max go through
+// lambdas so both selects stay ahead of the test (main's fccmp), and each axis test computes min and
+// max before its branch (main's one fcmp feeding both fcsels). Left: main splits the first edge-0
+// axis test into two branches where ours makes an fccmp, plus register allocation.
 bool TestAABBTriangle(const nn::util::Vector3fType* center, const f32* extent, const nn::util::Vector3fType* a,
                       const nn::util::Vector3fType* b, const nn::util::Vector3fType* c, f32* depth, f32* axis) {
     float32x4_t va = a->_v;
-    float32x4_t vb = b->_v;
-    float32x4_t vc = c->_v;
-    float32x4_t v0 = va;
-    float32x4_t v1 = vb;
-    float32x4_t v2 = vc;
+    f32 v0x, v0y, v0z;
+    f32 v1x, v1y, v1z;
+    float32x4_t v2;
     if (extent != nullptr) {
         float32x4_t boxCenter = reinterpret_cast<const nn::util::Vector3fType*>(extent)->_v;
-        v0 = vsubq_f32(va, boxCenter);
-        v1 = vsubq_f32(vb, boxCenter);
-        v2 = vsubq_f32(vc, boxCenter);
+        float32x4_t d0 = vsubq_f32(va, boxCenter);
+        float32x4_t d1 = vsubq_f32(b->_v, boxCenter);
+        v0x = vgetq_lane_f32(d0, 0);
+        v0y = vgetq_lane_f32(d0, 1);
+        v0z = vgetq_lane_f32(d0, 2);
+        v1x = vgetq_lane_f32(d1, 0);
+        v1y = vgetq_lane_f32(d1, 1);
+        v1z = vgetq_lane_f32(d1, 2);
+        v2 = vsubq_f32(c->_v, boxCenter);
+    } else {
+        float32x4_t vb = b->_v;
+        v0x = vgetq_lane_f32(va, 0);
+        v0y = vgetq_lane_f32(va, 1);
+        v0z = vgetq_lane_f32(va, 2);
+        v1x = vgetq_lane_f32(vb, 0);
+        v1y = vgetq_lane_f32(vb, 1);
+        v1z = vgetq_lane_f32(vb, 2);
+        v2 = c->_v;
     }
+    float32x4_t vb = b->_v;
+    float32x4_t vc = c->_v;
 
     float32x4_t e = center->_v;
-    f32 ex = vgetq_lane_f32(e, 0);
-    f32 ey = vgetq_lane_f32(e, 1);
-    f32 ez = vgetq_lane_f32(e, 2);
-
-    f32 v0x = vgetq_lane_f32(v0, 0);
-    f32 v0y = vgetq_lane_f32(v0, 1);
-    f32 v0z = vgetq_lane_f32(v0, 2);
-    f32 v1x = vgetq_lane_f32(v1, 0);
-    f32 v1y = vgetq_lane_f32(v1, 1);
-    f32 v1z = vgetq_lane_f32(v1, 2);
-    f32 v2x = vgetq_lane_f32(v2, 0);
-    f32 v2y = vgetq_lane_f32(v2, 1);
-    f32 v2z = vgetq_lane_f32(v2, 2);
 
     auto min2 = [](f32 x, f32 y) { return x < y ? x : y; };
     auto max2 = [](f32 x, f32 y) { return x < y ? y : x; };
+    auto lt = [](f32 x, f32 y) { return x < y ? x : y; };
+    auto gt = [](f32 x, f32 y) { return x > y ? x : y; };
 
     {
-        f32 lo = v1x < v0x ? v1x : v0x;
-        f32 hi = v1x > v0x ? v1x : v0x;
-        lo = v2x < lo ? v2x : lo;
-        hi = v2x > hi ? v2x : hi;
-        if (lo > ex || hi < -ex) {
+        f32 lo = lt(vgetq_lane_f32(v2, 0), lt(v1x, v0x));
+        f32 hi = gt(vgetq_lane_f32(v2, 0), gt(v1x, v0x));
+        if (lo > vgetq_lane_f32(e, 0) || hi < -vgetq_lane_f32(e, 0)) {
             return false;
         }
     }
     {
-        f32 lo = v1y < v0y ? v1y : v0y;
-        f32 hi = v1y > v0y ? v1y : v0y;
-        lo = v2y < lo ? v2y : lo;
-        hi = v2y > hi ? v2y : hi;
-        if (lo > ey || hi < -ey) {
+        f32 lo = lt(vgetq_lane_f32(v2, 1), lt(v1y, v0y));
+        f32 hi = gt(vgetq_lane_f32(v2, 1), gt(v1y, v0y));
+        if (lo > vgetq_lane_f32(e, 1) || hi < -vgetq_lane_f32(e, 1)) {
             return false;
         }
     }
     {
-        f32 lo = v1z < v0z ? v1z : v0z;
-        f32 hi = v1z > v0z ? v1z : v0z;
-        lo = v2z < lo ? v2z : lo;
-        hi = v2z > hi ? v2z : hi;
-        if (lo > ez || hi < -ez) {
+        f32 lo = lt(vgetq_lane_f32(v2, 2), lt(v1z, v0z));
+        f32 hi = gt(vgetq_lane_f32(v2, 2), gt(v1z, v0z));
+        if (lo > vgetq_lane_f32(e, 2) || hi < -vgetq_lane_f32(e, 2)) {
             return false;
         }
     }
@@ -1739,29 +1742,35 @@ bool TestAABBTriangle(const nn::util::Vector3fType* center, const f32* extent, c
         f32 f0z = vgetq_lane_f32(vb, 2) - vgetq_lane_f32(va, 2);
         f32 fey = std::fabs(f0y);
         f32 fez = std::fabs(f0z);
+        f32 f0x = vgetq_lane_f32(f0, 0);
         {
             f32 p0 = f0z * v0y - f0y * v0z;
-            f32 p2 = v2y * f0z - f0y * v2z;
-            f32 r = fey * ez + fez * ey;
-            if (min2(p0, p2) > r || max2(p0, p2) < -r) {
+            f32 p2 = vgetq_lane_f32(v2, 1) * f0z - f0y * vgetq_lane_f32(v2, 2);
+            f32 r = fey * vgetq_lane_f32(e, 2) + fez * vgetq_lane_f32(e, 1);
+            f32 mn = min2(p0, p2);
+            f32 mx = max2(p0, p2);
+            if (mn > r || mx < -r) {
                 return false;
             }
         }
-        f32 f0x = vgetq_lane_f32(f0, 0);
         f32 fex = std::fabs(f0x);
         {
             f32 p0 = f0x * v0z - f0z * v0x;
-            f32 p2 = f0x * v2z - v2x * f0z;
-            f32 r = fex * ez + fez * ex;
-            if (min2(p0, p2) > r || max2(p0, p2) < -r) {
+            f32 p2 = f0x * vgetq_lane_f32(v2, 2) - vgetq_lane_f32(v2, 0) * f0z;
+            f32 r = fex * vgetq_lane_f32(e, 2) + fez * vgetq_lane_f32(e, 0);
+            f32 mn = min2(p0, p2);
+            f32 mx = max2(p0, p2);
+            if (mn > r || mx < -r) {
                 return false;
             }
         }
         {
             f32 p0 = f0y * v1x - f0x * v1y;
-            f32 p2 = v2x * f0y - v2y * f0x;
-            f32 r = fex * ey + fey * ex;
-            if (min2(p0, p2) > r || max2(p0, p2) < -r) {
+            f32 p2 = vgetq_lane_f32(v2, 0) * f0y - vgetq_lane_f32(v2, 1) * f0x;
+            f32 r = fex * vgetq_lane_f32(e, 1) + fey * vgetq_lane_f32(e, 0);
+            f32 mn = min2(p0, p2);
+            f32 mx = max2(p0, p2);
+            if (mn > r || mx < -r) {
                 return false;
             }
         }
@@ -1774,29 +1783,35 @@ bool TestAABBTriangle(const nn::util::Vector3fType* center, const f32* extent, c
         f32 f1z = vgetq_lane_f32(vc, 2) - vgetq_lane_f32(vb, 2);
         f32 fey = std::fabs(f1y);
         f32 fez = std::fabs(f1z);
+        f32 f1x = vgetq_lane_f32(f1, 0);
         {
             f32 p0 = f1z * v0y - f1y * v0z;
-            f32 p2 = v2y * f1z - f1y * v2z;
-            f32 r = fez * ey + fey * ez;
-            if (min2(p0, p2) > r || max2(p0, p2) < -r) {
+            f32 p2 = vgetq_lane_f32(v2, 1) * f1z - f1y * vgetq_lane_f32(v2, 2);
+            f32 r = fez * vgetq_lane_f32(e, 1) + fey * vgetq_lane_f32(e, 2);
+            f32 mn = min2(p0, p2);
+            f32 mx = max2(p0, p2);
+            if (mn > r || mx < -r) {
                 return false;
             }
         }
-        f32 f1x = vgetq_lane_f32(f1, 0);
         f32 fex = std::fabs(f1x);
         {
             f32 p0 = f1x * v0z - f1z * v0x;
-            f32 p2 = f1x * v2z - v2x * f1z;
-            f32 r = fez * ex + fex * ez;
-            if (min2(p0, p2) > r || max2(p0, p2) < -r) {
+            f32 p2 = f1x * vgetq_lane_f32(v2, 2) - vgetq_lane_f32(v2, 0) * f1z;
+            f32 r = fez * vgetq_lane_f32(e, 0) + fex * vgetq_lane_f32(e, 2);
+            f32 mn = min2(p0, p2);
+            f32 mx = max2(p0, p2);
+            if (mn > r || mx < -r) {
                 return false;
             }
         }
         {
             f32 p0 = f1y * v0x - f1x * v0y;
             f32 p1 = f1y * v1x - f1x * v1y;
-            f32 r = fey * ex + fex * ey;
-            if (min2(p0, p1) > r || max2(p0, p1) < -r) {
+            f32 r = fey * vgetq_lane_f32(e, 0) + fex * vgetq_lane_f32(e, 1);
+            f32 mn = min2(p0, p1);
+            f32 mx = max2(p0, p1);
+            if (mn > r || mx < -r) {
                 return false;
             }
         }
@@ -1809,29 +1824,35 @@ bool TestAABBTriangle(const nn::util::Vector3fType* center, const f32* extent, c
         f32 f2z = vgetq_lane_f32(va, 2) - vgetq_lane_f32(vc, 2);
         f32 fey = std::fabs(f2y);
         f32 fez = std::fabs(f2z);
+        f32 f2x = vgetq_lane_f32(f2, 0);
         {
             f32 p0 = f2z * v0y - f2y * v0z;
             f32 p1 = f2z * v1y - f2y * v1z;
-            f32 r = fez * ey + fey * ez;
-            if (min2(p0, p1) > r || max2(p0, p1) < -r) {
+            f32 r = fez * vgetq_lane_f32(e, 1) + fey * vgetq_lane_f32(e, 2);
+            f32 mn = min2(p0, p1);
+            f32 mx = max2(p0, p1);
+            if (mn > r || mx < -r) {
                 return false;
             }
         }
-        f32 f2x = vgetq_lane_f32(f2, 0);
         f32 fex = std::fabs(f2x);
         {
             f32 p0 = f2x * v0z - f2z * v0x;
             f32 p1 = f2x * v1z - f2z * v1x;
-            f32 r = fez * ex + fex * ez;
-            if (min2(p0, p1) > r || max2(p0, p1) < -r) {
+            f32 r = fez * vgetq_lane_f32(e, 0) + fex * vgetq_lane_f32(e, 2);
+            f32 mn = min2(p0, p1);
+            f32 mx = max2(p0, p1);
+            if (mn > r || mx < -r) {
                 return false;
             }
         }
         {
             f32 p1 = f2y * v1x - f2x * v1y;
-            f32 p2 = v2x * f2y - f2x * v2y;
-            f32 r = fey * ex + fex * ey;
-            if (min2(p1, p2) > r || max2(p1, p2) < -r) {
+            f32 p2 = vgetq_lane_f32(v2, 0) * f2y - f2x * vgetq_lane_f32(v2, 1);
+            f32 r = fey * vgetq_lane_f32(e, 0) + fex * vgetq_lane_f32(e, 1);
+            f32 mn = min2(p1, p2);
+            f32 mx = max2(p1, p2);
+            if (mn > r || mx < -r) {
                 return false;
             }
         }
@@ -1840,6 +1861,18 @@ bool TestAABBTriangle(const nn::util::Vector3fType* center, const f32* extent, c
     const nn::util::Vector3fType* normal = reinterpret_cast<const nn::util::Vector3fType*>(depth);
     f32 d = vget_lane_f32(nn::util::neon::VectorDot(va, normal->_v), 0);
     return TestAABBPlane(d, center, reinterpret_cast<const nn::util::Vector3fType*>(extent), normal, axis);
+}
+
+// `v` projected onto `onto`; `v` itself when `onto` is zero. Writing through `out` keeps each
+// branch's Vec3::operator= on the caller's zeroed vector until the branches meet, so the zero case
+// builds x and y on zero lanes and the z and w stores are shared after the merge, as main has it.
+static void ProjectOnto(math::Vec3& out, const math::Vec3& v, const math::Vec3& onto) {
+    f32 ontoLenSq = onto.Dot(onto);
+    if (ontoLenSq == 0.0f) {
+        out = v;
+    } else {
+        out = onto * (v.Dot(onto) / ontoLenSq);
+    }
 }
 
 // 0x710021a6ec
@@ -1852,19 +1885,13 @@ bool HitSphereTriangle(f32 radius, CapsuleTriangleHit* hit, const nn::util::Vect
 
     math::Vec3 n = Load(normal);
     math::Vec3 upV = Load(up);
-    f32 upLenSq = upV.Dot(upV);
     math::Vec3 proj;
-    if (upLenSq != 0.0f) {
-        proj = upV * (n.Dot(upV) / upLenSq);
-    } else {
-        proj = math::Vec3(0.0f, 0.0f, n.get_z());
-    }
-    math::Vec3 perp = n - proj;
-    perp._v = vsetq_lane_f32(0.0f, perp._v, 3);
+    ProjectOnto(proj, n, upV);
+    math::Vec3 perp;
+    perp = n - proj;
 
-    math::Vec3 va = Load(a);
-    math::Vec3 vb = Load(b);
-    math::Vec3 vc = Load(c);
+    math::Vec3 ab = Load(b) - Load(a);
+    math::Vec3 ac = Load(c) - Load(a);
 
     static const math::Vec3 s_Zero(nn::util::Vector3f::ConstantZero);
     f32 perpLenSq = perp.Dot(perp);
@@ -1875,7 +1902,6 @@ bool HitSphereTriangle(f32 radius, CapsuleTriangleHit* hit, const nn::util::Vect
     } else {
         dir = s_Zero;
     }
-    dir._v = vsetq_lane_f32(0.0f, dir._v, 3);
 
     math::Vec3 startV = Load(velocity);
     math::Vec3 target = startV - dir * radius;
@@ -1898,16 +1924,20 @@ bool HitSphereTriangle(f32 radius, CapsuleTriangleHit* hit, const nn::util::Vect
         return false;
     }
 
-    math::Vec3 da = va - startV;
-    math::Vec3 db = vb - startV;
-    math::Vec3 dc = vc - startV;
+    math::Vec3 da = Load(a) - Load(velocity);
+    math::Vec3 db = Load(b) - Load(velocity);
+    math::Vec3 dc = Load(c) - Load(velocity);
+    math::Vec3 bc = Load(c) - Load(b);
+    // Each crossing point starts from a fresh read of its corner (main reloads b and c after the
+    // stores of the edge before); the third is taken back from c along ac.
 
     f32 rSq = radius * radius;
     bool found = false;
 
     if (da.get_y() * db.get_y() <= 0.0f) {
-        math::Vec3 p = va + (vb - va) * (da.get_y() / (da.get_y() - db.get_y()));
-        f32 dSq = (p - startV).Dot(p - startV);
+        math::Vec3 p = Load(a) + ab * (da.get_y() / (da.get_y() - db.get_y()));
+        math::Vec3 d = p - Load(velocity);
+        f32 dSq = d.Dot(d);
         if (dSq < rSq) {
             rSq = dSq;
             p._v = vsetq_lane_f32(0.0f, p._v, 3);
@@ -1917,8 +1947,9 @@ bool HitSphereTriangle(f32 radius, CapsuleTriangleHit* hit, const nn::util::Vect
         }
     }
     if (db.get_y() * dc.get_y() <= 0.0f) {
-        math::Vec3 p = vb + (vc - vb) * (db.get_y() / (db.get_y() - dc.get_y()));
-        f32 dSq = (p - startV).Dot(p - startV);
+        math::Vec3 p = bc * (db.get_y() / (db.get_y() - dc.get_y())) + Load(b);
+        math::Vec3 d = p - Load(velocity);
+        f32 dSq = d.Dot(d);
         if (dSq < rSq) {
             rSq = dSq;
             p._v = vsetq_lane_f32(0.0f, p._v, 3);
@@ -1928,8 +1959,9 @@ bool HitSphereTriangle(f32 radius, CapsuleTriangleHit* hit, const nn::util::Vect
         }
     }
     if (dc.get_y() * da.get_y() <= 0.0f) {
-        math::Vec3 p = vc + (va - vc) * (dc.get_y() / (dc.get_y() - da.get_y()));
-        f32 dSq = (p - startV).Dot(p - startV);
+        math::Vec3 p = Load(c) - ac * (dc.get_y() / (dc.get_y() - da.get_y()));
+        math::Vec3 d = p - Load(velocity);
+        f32 dSq = d.Dot(d);
         if (dSq < rSq) {
             rSq = dSq;
             p._v = vsetq_lane_f32(0.0f, p._v, 3);

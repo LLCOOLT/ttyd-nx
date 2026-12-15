@@ -34,9 +34,13 @@ std::string MakeLswName(const std::string& base, s32 index, s32 part) {
 }
 
 // 0x7100803620
+// FAKE: pure attribute so GVN does not reload the temporary std::string after getLsw.
+extern "C" __attribute__((pure)) s32 GetLswPure(pouch::Switch* sw, const char* group, const char* name)
+    __asm__("_ZN5pouch6Switch6getLswEPKcS2_");
+
 void GetLswData(const std::string& base, s32 index, LswData* data) {
-    s32 low = pouch::g_Switch->getLsw(LSW_GROUP, MakeLswName(base, index, 0).c_str());
-    s32 high = pouch::g_Switch->getLsw(LSW_GROUP, MakeLswName(base, index, 1).c_str());
+    s32 low = GetLswPure(pouch::g_Switch, LSW_GROUP, MakeLswName(base, index, 0).c_str());
+    s32 high = GetLswPure(pouch::g_Switch, LSW_GROUP, MakeLswName(base, index, 1).c_str());
     // The seven bytes of the data: four in the first word, three in the second.
     u8* bytes = reinterpret_cast<u8*>(data);
     bytes[0] = static_cast<u8>(low);

@@ -15,6 +15,7 @@ namespace mri {
 
 // 0x7100853f30
 void puniModeMass(Puni* puni) {
+    PuniSystem* system = g_PuniSystem;
     s32 target = puni->m_MassTarget;
     if (target == -1) {
         if (puni->m_PrevMode == PUNI_MODE_TRAP || puni->m_PrevMode == PUNI_MODE_STOP) {
@@ -37,10 +38,11 @@ void puniModeMass(Puni* puni) {
             puni->m_Roll = 0.0f;
             puni->m_RollScale = 0.0f;
             puni->m_RollSpeed = 0.0f;
-            math::Vec3 offset = leader->m_Pos - puni->m_Pos;
+            math::Vec3 offset;
+            offset = leader->m_Pos - puni->m_Pos;
+            f32 distance = math::Vec3Static::Distance(math::Vec3::Zero(), offset);
             puni->m_StrayTime = 0.0f;
             puni->m_Anim = POSE_WLK_NUM;
-            f32 distance = (math::Vec3::Zero() - offset).Length();
             puni->m_LeaderDistance = distance;
             puni->m_PrevLeaderDistance = distance;
         } else {
@@ -53,7 +55,6 @@ void puniModeMass(Puni* puni) {
         return;
     }
 
-    PuniSystem* system = g_PuniSystem;
     if (puni->m_AwayTarget != -1 && puni->m_AwayTargetDistance < 100.0f) {
         system->m_Attack = PUNI_MODEALL_AWAY;
         return;
@@ -70,7 +71,7 @@ void puniModeMass(Puni* puni) {
         puni->m_Floor = g_PuniSystem->m_KururinFloor;
         puni->m_Mode = PUNI_MODE_WIND;
         if (!(puni->m_Flags & PUNI_FLAG_ChibiToge)) {
-            puni->m_WindSe = snd::se::PlayPos("SE_EVT_mri_Bubble_Voice1", "", puni->m_Pos.get_x(),
+            puni->m_WindSe = snd::se::PlayPos("", "SE_EVT_mri_Bubble_Voice1", puni->m_Pos.get_x(),
                                               puni->m_Pos.get_y(), puni->m_Pos.get_z(), snd::Fade(0.0f),
                                               0.0f, 1.0f);
         }
@@ -85,19 +86,23 @@ void puniModeMass(Puni* puni) {
             // Now and then a puni near the target backs off.
             math::Vec3 offset;
             offset = puni->m_Pos - mass.m_Pos;
-            offset.Normalize();
-            // Flattened after the normalize; set_z clears w (main zeroes lane 3 here).
+            math::Vec3 dir = offset;
+            dir.Normalize();
+            offset = dir;
             offset.set_y(0.0f);
-            offset.set_z(offset.get_z());
-            puni->m_Velocity = puni->m_Velocity + offset * PUNI_MASS_SPEED_REV;
+            math::Vec3 step;
+            step = offset * PUNI_MASS_SPEED_REV;
+            puni->m_Velocity = puni->m_Velocity + step;
         } else {
             math::Vec3 offset;
             offset = mass.m_Pos - puni->m_Pos;
-            offset.Normalize();
-            // Flattened after the normalize; set_z clears w (main zeroes lane 3 here).
+            math::Vec3 dir = offset;
+            dir.Normalize();
+            offset = dir;
             offset.set_y(0.0f);
-            offset.set_z(offset.get_z());
-            puni->m_Velocity = puni->m_Velocity + offset * PUNI_MASS_SPEED;
+            math::Vec3 step;
+            step = offset * PUNI_MASS_SPEED;
+            puni->m_Velocity = puni->m_Velocity + step;
         }
     } else {
         puni->m_Velocity = math::Vec3(0.0f, 0.0f, 0.0f);
@@ -109,8 +114,8 @@ void puniModeMass(Puni* puni) {
     f32 step = std::min(pouch::g_PouchData->fieldTimeStep, 2.0f);
     switch (puni->m_SubMode) {
     case 0:
-        puni->m_SubMode = 1;
         puni->m_Dir = puni->m_Velocity.get_x() < 0.0f ? 270.0f : 90.0f;
+        puni->m_SubMode = 1;
         puni->m_SubMode = system->m_AreaCode == 13 ? 10 : 1;
         if (system->m_AreaCode == 18) {
             puni->m_SubMode = 10;
@@ -124,8 +129,11 @@ void puniModeMass(Puni* puni) {
             puni->m_ModeTimer = 0.0f;
             puni->m_ModeTimer2 = 0.0f;
             std::uniform_int_distribution<s32> side(0, 0x7fff);
-            puni->m_MoveStart = (side(math::g_RandomEngine) & 1) == 0 ? math::Vec3(0.0f, 0.0f, -2.0f)
-                                                                       : math::Vec3(0.0f, 0.0f, 2.0f);
+            if ((side(math::g_RandomEngine) & 1) == 0) {
+                puni->m_MoveStart = math::Vec3(0.0f, 0.0f, -0.2f);
+            } else {
+                puni->m_MoveStart = math::Vec3(0.0f, 0.0f, 0.2f);
+            }
             puni->m_SubMode = 6;
         } else if (puni->m_Pos.get_x() == puni->m_PrevPos.get_x() &&
                    puni->m_Pos.get_y() == puni->m_PrevPos.get_y()) {
@@ -136,8 +144,8 @@ void puniModeMass(Puni* puni) {
         if (puni->m_ModeTimer2 >= 30.0f) {
             puni->m_SubMode = 5;
         } else {
-            puni->m_ModeTimer2 += step;
             puni->m_Velocity = puni->m_Velocity + puni->m_MoveStart;
+            puni->m_ModeTimer2 += step;
         }
         break;
     default:

@@ -14,6 +14,7 @@
 #include "as/context.h"
 #include "as/manager.h"
 #include "collision/fast_alloc.h"
+#include "fake.h"
 #include "gfx/anim/anim_set.h"
 #include "gfx/lct/locator.h"
 #include "gfx/manager.h"
@@ -1223,13 +1224,14 @@ struct ItemSetData {
 
 // The entry of `data` to give: the first by count, or the first whose weight `r` runs past; null
 // if none.
-static inline const ItemSetData::Entry* PickItemSetEntry(const ItemSetData* data) {
-    s64 index = 0;
+static inline const ItemSetData::Entry* PickItemSetEntry(const ItemSetData* data,
+                                                         const MobjItemSet*& fallback) {
     if (data->mode >= 1) {
         if (data->entryNum < 1) {
             return nullptr;
         }
         u32 r = 0;
+        s64 index = 0;
         for (;;) {
             if (index < data->count) {
                 if (index == 0) {
@@ -1244,13 +1246,16 @@ static inline const ItemSetData::Entry* PickItemSetEntry(const ItemSetData* data
                 }
             }
             if (++index == data->entryNum) {
+                fallback = reinterpret_cast<const MobjItemSet*>(
+                    __builtin_annotation(reinterpret_cast<uintptr_t>(fallback), "fake"));
                 return nullptr;
             }
         }
+        return &data->entries[index];
     } else if (data->count < 1) {
         return nullptr;
     }
-    return &data->entries[index];
+    return &data->entries[0];
 }
 
 // What an item set without a usable entry gives (0x7100ece3a8).
@@ -1291,6 +1296,10 @@ __attribute__((noinline)) bool Mobj::canReact() {
     return Both((linkFlags & 2) == 0, hit);
 }
 
+static inline bool GetGswf(const char* name) {
+    return pouch::g_Switch->getGswf(name);
+}
+
 // 0x7100440124
 const MobjItemSet* Mobj::getItemSet(const MobjItemSet* sets) {
     s32 count = m_ItemCountGlobal ? pouch::g_Switch->getGsw(ItemCountName(m_Dispos).c_str())
@@ -1311,6 +1320,7 @@ const MobjItemSet* Mobj::getItemSet(const MobjItemSet* sets) {
             }
             index = 1;
         }
+        FAKE_BARRIER_VOLATILE();
         return &sets[index];
     }
     if (id == nullptr) {
@@ -1319,6 +1329,7 @@ const MobjItemSet* Mobj::getItemSet(const MobjItemSet* sets) {
     res::ResHandle* dataRes = &g_Wld->m_FldData;
     const ItemSetData* data = static_cast<const ItemSetData*>(
         dataRes->getAs<res::ResElf>()->getSymbol("wld::fld::data::s_data"));
+    const MobjItemSet* fallback = &s_DefaultItemSet;
     if (data != nullptr) {
         for (; data->id != nullptr; data++) {
             if (strcmp(data->id, id) == 0) {
@@ -1326,16 +1337,11 @@ const MobjItemSet* Mobj::getItemSet(const MobjItemSet* sets) {
             }
         }
         if (data->id != nullptr) {
-            const ItemSetData::Entry* entry = PickItemSetEntry(data);
+            const ItemSetData::Entry* entry = PickItemSetEntry(data, fallback);
             if (entry != nullptr && entry->item != nullptr) {
                 const item::ItemData* itemData = item::GetData(entry->item);
                 if (itemData != nullptr && static_cast<u32>(itemData->kind - item::ITEM_KIND_KEY_NORMAL) <= 3) {
-                    bool collected;
-                        {
-                            as::string name(entry->item);
-                            std::string flag = item::GetCollectedFlag(name);
-                            collected = pouch::g_Switch->getGswf(flag.c_str());
-                        }
+                    bool collected = GetGswf(item::GetCollectedFlag(as::string(entry->item)).c_str());
                     if (!collected) {
                         return sets;
                     }
@@ -1343,7 +1349,7 @@ const MobjItemSet* Mobj::getItemSet(const MobjItemSet* sets) {
             }
         }
     }
-    return &s_DefaultItemSet;
+    return fallback;
 }
 
 // 0x7100440484
@@ -1607,24 +1613,27 @@ void Mobj::runExit() {
     if (m_Script.get() == nullptr) {
         return;
     }
-    as::Manager* manager = as::g_Manager;
     std::string decl = FunctionDecl("exit");
-    if (manager->findFunction(as::ScriptHandle(m_Script.get()), decl.c_str()) == nullptr) {
+    // Main builds the handle once on the stack and passes it to both calls.
+    as::ScriptHandle script(m_Script.get());
+    if (as::g_Manager->findFunction(script, decl.c_str()) == nullptr) {
         return;
     }
-    char name[0x100];
-    sprintf(name, "%s_%s", m_Name, "exit");
-    as::ContextHandle context =
-        as::g_Manager->createNamedContext(as::string(name).c_str(), m_Script, decl.c_str(), 0, 0x10, 2);
-    as::Context* ctx = context.get();
-    if (ctx == nullptr) {
+    as::ContextHandle context;
+    context = as::g_Manager->createNamedContext(
+        [&]() {
+            char name[0x100];
+            sprintf(name, "%s_%s", m_Name, "exit");
+            return as::string(name);
+        }().c_str(),
+        script, decl.c_str(), 0, 0x10, 2);
+    // The test is the out-of-line Handle::operator== (inlined only at the link). Main inlines
+    // executeContext below, which a plain get() test makes too unlikely (< 2% of entries) to inline.
+    if (context == as::ContextHandle()) {
         return;
     }
-    ctx->m_Mobj = GetHandle(m_Data->id, MobjHandle(this));
-    if (ctx->m_State == as::Context::STATE_RUNNING) {
-        as::g_Manager->executeContext(ctx, false, std::function<void(as::Context*)>(), false);
-    }
-    as::g_Manager->executeInherited();
+    context.get()->m_Mobj = GetHandle(m_Data->id, MobjHandle(this));
+    as::g_Manager->executeContext(context);
 }
 
 // 0x71004422b0
@@ -1711,7 +1720,8 @@ void Mobj::setMultimapTexture(const std::string& textureName) {
     for (s32 i = 0; i < materialCount; i++) {
         nn::g3d::MaterialObj* material = g3dModel->GetMaterial(i);
         const nn::g3d::ResMaterial* res = material->GetResource();
-        for (s32 j = 0; j < res->GetTextureCount(); j++) {
+        s32 textureCount = res->GetTextureCount();
+        for (s32 j = 0; j < textureCount; j++) {
             const char* name = res->GetTextureName(j);
             size_t len = strlen(name);
             const char* dot = strchr(name, '.');

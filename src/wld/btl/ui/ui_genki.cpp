@@ -352,7 +352,6 @@ void UIGenki::open() {
     m_HasParty = true;
     if (party == nullptr) {
         m_HasParty = false;
-        m_Position = math::Vec3();
     } else {
         s32 turn;
         s32 power;
@@ -360,41 +359,65 @@ void UIGenki::open() {
         if (turn != 0) {
             m_HasParty = false;
         }
-        m_Position = math::Vec3();
     }
+    m_Position = math::Vec3();
     m_Base->m_Position = math::Vec3();
     m_Base->show();
-    if (!m_HasParty) {
-        m_Base->changeAnime("AC_SpSkill1_6_Layout_1chara", 0, 0, 0.0f);
-        m_Base->setFollow("Lct_FP", m_HealIcons[1], false);
-        m_Base->setFollow("Lct_HP_3", m_HealIcons[0], false);
-        m_HealIcons[1]->show();
-        m_HealIcons[0]->show();
+    // FAKE: split m_HealIcons[3] into three UILayer* fields after m_Base->show() (once `this` is
+    // dead) and hide the cast so InstCombine does not fold back to a multi-index GEP into the array,
+    // which otherwise shares its 0x200 sub-expression across the `setFollow` call in the `<` branch.
+    struct Split {
+        u8 pad_0[sizeof(UIBase)];
+        UILayer* m_Base;
+        UILayer* m_Arrow;
+        UILayer* m_HpIcon;
+        UILayer* m_FpIcon;
+        UILayer* m_PhpIcon;
+        UILayer* m_Stick;
+        f32 m_StickTime;
+        f32 m_StartTime;
+        bool m_StickPushed;
+        u8 pad_229[0xa10 - 0x229];
+        bool m_HasParty;
+        u8 pad_a11[0xa14 - 0xa11];
+        s32 m_State;
+    };
+    Split* s = reinterpret_cast<Split*>(this);
+    FAKE_VALUE(s);
+    if (!s->m_HasParty) {
+        s->m_Base->changeAnime("AC_SpSkill1_6_Layout_1chara", 0, 0, 0.0f);
+        s->m_Base->setFollow("Lct_FP", s->m_FpIcon, false);
+        s->m_Base->setFollow("Lct_HP_3", s->m_HpIcon, false);
+        s->m_FpIcon->show();
+        // FAKE: keep m_HpIcon in its own register so SimplifyCFG only merges the last show() call.
+        UILayer* icon0 = s->m_HpIcon;
+        FAKE_VALUE(icon0);
+        icon0->show();
     } else {
-        m_Base->changeAnime("AC_SpSkill1_6_Layout_2chara", 0, 0, 0.0f);
-        m_Base->setFollow("Lct_FP", m_HealIcons[1], false);
+        s->m_Base->changeAnime("AC_SpSkill1_6_Layout_2chara", 0, 0, 0.0f);
+        s->m_Base->setFollow("Lct_FP", s->m_FpIcon, false);
         // The one standing further left takes the first place.
         UILayer** second;
-        if (mario->m_Position.get_x() < party->m_Position.get_x()) {
-            m_Base->setFollow("Lct_HP_1", m_HealIcons[2], false);
-            second = &m_HealIcons[0];
+        if (mario->m_Position.get_x() >= party->m_Position.get_x()) {
+            s->m_Base->setFollow("Lct_HP_1", s->m_HpIcon, false);
+            second = &s->m_PhpIcon;
         } else {
-            m_Base->setFollow("Lct_HP_1", m_HealIcons[0], false);
-            second = &m_HealIcons[2];
+            s->m_Base->setFollow("Lct_HP_1", s->m_PhpIcon, false);
+            second = &s->m_HpIcon;
         }
-        m_Base->setFollow("Lct_HP_2", *second, false);
-        m_HealIcons[1]->show();
-        m_HealIcons[0]->show();
-        m_HealIcons[2]->show();
+        s->m_Base->setFollow("Lct_HP_2", *second, false);
+        s->m_FpIcon->show();
+        s->m_HpIcon->show();
+        s->m_PhpIcon->show();
     }
-    m_Base->setFollow("Lct_Arrow", m_Arrow, false);
-    m_Base->setFollow("Lct_Stick", m_Stick, false);
-    m_Stick->changeAnime("AC_Parts_Stick_Default", 0, 0, 0.0f);
-    m_Stick->changeAnime("AC_Parts_Stick_Glow_Off", 2, 0, 0.0f);
-    m_StickPushed = false;
-    m_State = GENKI_STATE_SHOWN;
-    m_StickTime = 0.0f;
-    m_StartTime = 30.0f;
+    s->m_Base->setFollow("Lct_Arrow", s->m_Arrow, false);
+    s->m_Base->setFollow("Lct_Stick", s->m_Stick, false);
+    s->m_Stick->changeAnime("AC_Parts_Stick_Default", 0, 0, 0.0f);
+    s->m_Stick->changeAnime("AC_Parts_Stick_Glow_Off", 2, 0, 0.0f);
+    s->m_StickPushed = false;
+    s->m_State = GENKI_STATE_SHOWN;
+    s->m_StickTime = 0.0f;
+    s->m_StartTime = 30.0f;
 }
 
 // 0x71007f45ec

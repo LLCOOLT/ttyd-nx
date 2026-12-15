@@ -28,17 +28,21 @@ EffectSignal::EffectSignal(Manager* owner, IEffectSignal* factory, const char* n
     if (previous != nullptr) {
         Free(previous);
     }
-    for (s32 i = 0; i < m_ChannelNum; i++) {
-        Channel& channel = m_Channels[i];
+    size_t offset = 0;
+    for (s64 i = 0; i < m_ChannelNum; i++) {
+        // FAKE: keep the byte offset IV starting at 0 instead of LSR biasing it by +0x50.
+        Channel& channel = *reinterpret_cast<Channel*>(
+            reinterpret_cast<u8*>(m_Channels) + __builtin_annotation(offset, "fake"));
         channel.m_Frame = -1.0f;
         channel.m_ElementNum = 0;
         channel.m_IsLooped = false;
         channel.m_IsRestarted = false;
-        channel.m_Label[0] = '\0';
+        channel.m_Label[0] = static_cast<char>(__builtin_annotation(0, "fake"));
         channel.m_Data = nullptr;
         channel.m_Elements = nullptr;
-        channel.m_TriggerSet.clear();
-        channel.m_Action.clear();
+        channel.m_TriggerSet.Invalidate();
+        channel.m_Action.Invalidate();
+        offset += sizeof(Channel);
     }
     m_DebugName[0] = '\0';
     m_Suffix[0] = '\0';

@@ -18,6 +18,7 @@
 #include "gfx/event_distortion_filter.h"
 #include "pouch/pouch.h"
 #include "wld/btl/battle.h"
+#include "wld/btl/event.h"
 #include "wld/btl/audience.h"
 #include "wld/btl/battle_set_data.h"
 #include "wld/btl/command.h"
@@ -1347,25 +1348,41 @@ static void _fall_frame_wait() {
 // then waits until those events end.
 // 0x710074f970
 static void _fall_frame_wait_unit_ready() {
-    if (as::Context::current()->isFirstCall()) {
+    if (as::Context::running()->isFirstCall()) {
         for (s32 i = 0; i < UNIT_MAX; i++) {
             unit::BTLUNIT* unit = g_BattleWork->m_Units[i];
             if (unit == nullptr || (unit->m_UnitFlags & 0x80000000) != 0) {
                 continue;
             }
-            s32 turn;
-            s32 power;
-            unit->getStatus(STATUS_DEAD, &turn, &power);
-            if (turn != 0) {
+            // The death test through IsUnitDead (inlined at the link): its out-parameters end
+            // before the event's handle, so the turn shares the handle's stack slot as in main.
+            if (wld::btl::IsUnitDead(unit)) {
                 continue;
             }
             const unit::UnitWork& func = unit->m_CeilFallEvent.m_Func;
             if (func.getInt() == 0) {
                 continue;
             }
+            // getEventFunc written out with a case body per tag: main tests POINTER, INT, STRING
+            // as three branches; the inline's merged test became one ccmp chain.
+            s64 event;
+            switch (func.m_Type) {
+            case unit::UNITWORK_STRING:
+                event = reinterpret_cast<s64>(func.m_Value.str);
+                break;
+            case unit::UNITWORK_POINTER:
+                event = reinterpret_cast<s64>(func.m_Value.pointer);
+                break;
+            case unit::UNITWORK_INT:
+                event = func.m_Value.i;
+                break;
+            default:
+                event = 0;
+                break;
+            }
             as::ContextHandle context =
                 unit::RunUnitEvent(unit->m_ScriptRes, unit->m_UnitData->m_ScriptName, unit->m_Id, "ceilFall",
-                                   reinterpret_cast<const char*>(func.getEventFunc()), 0);
+                                   reinterpret_cast<const char*>(event), 0);
             context->m_BattleUnitId = unit->m_Id;
             unit->m_CeilFallEventContext = context;
         }
@@ -1375,8 +1392,18 @@ static void _fall_frame_wait_unit_ready() {
         if (unit == nullptr || (unit->m_UnitFlags & 0x80000000) != 0) {
             continue;
         }
-        if (CheckEventRunning(unit->m_CeilFallEventContext)) {
-            as::Context::current()->wait();
+        // A running context that lost its registration empties the handle (the field stores in
+        // reset()'s order); then the busy test, inlined only at the link, loads the handle again
+        // as main does.
+        as::ContextHandle& handle = unit->m_CeilFallEventContext;
+        as::Context* context = handle.get();
+        if (context != nullptr && context->m_State == as::Context::STATE_RUNNING &&
+            (context->m_HandleIndex == as::HandlePtr::INVALID_INDEX ||
+             as::g_HandleTable[context->m_HandleIndex].ptr != context)) {
+            handle.reset();
+        }
+        if (unit::IsEventBusy(handle)) {
+            as::Context::running()->wait();
             return;
         }
     }
@@ -1590,6 +1617,12 @@ s32 BattleActionCommandCheckDefence(ACWork* ac, unit::BTLUNIT* unit, data::WEAPO
 }  // namespace btl
 }  // namespace wld
 
+// A roll from 0 to 99.
+static inline s32 StageRandom() {
+    std::uniform_int_distribution<s32> dist(0, 99);
+    return dist(math::g_RandomEngine);
+}
+
 // Whether `chance` (in hundredths) comes up.
 static inline bool StageChance(s32 chance) {
     std::uniform_int_distribution<s32> dist(0, 99);
@@ -1646,16 +1679,15 @@ static s32 _object_fall_check_easy(s32 kind, s32 targetType, s32& unitId) {
                 result = StageChance(chance) ? BTLFALLOBJECT_KIND_WATER : kind;
             } else {
                 unit::BTLUNIT* player = g_BattleWork->getMario();
-                f32 hp1 = data::GetParamData("ADJUST_PLAYER_HP1", 0)->m_Value;
+                s32 hp1 = static_cast<s32>(data::GetParamData("ADJUST_PLAYER_HP1", 0)->m_Value);
                 s32 hp2 = static_cast<s32>(data::GetParamData("ADJUST_PLAYER_HP2", 0)->m_Value);
-                f32 coin1 = data::GetParamData("ADJUST_HP1_FALL_COIN", 0)->m_Value;
+                s32 coin1 = static_cast<s32>(data::GetParamData("ADJUST_HP1_FALL_COIN", 0)->m_Value);
                 f32 coin2 = data::GetParamData("ADJUST_HP2_FALL_COIN", 0)->m_Value;
-                std::uniform_int_distribution<s32> dist(0, 99);
-                s32 r = dist(math::g_RandomEngine);
+                s32 r = StageRandom();
                 s32 rate = player->m_Hp * 100 / player->m_MaxHp;
                 if (hp2 < rate) {
-                    if (r < static_cast<s32>(coin1)) {
-                        if (rate <= static_cast<s32>(hp1)) {
+                    if (rate <= hp1) {
+                        if (r < coin1) {
                             result = BTLFALLOBJECT_KIND_COIN;
                         }
                     }

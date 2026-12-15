@@ -31,18 +31,26 @@ u64 ElfLoader::GetSymbolAddress(u32 index, s64 addend) const {
     if (symbol->size == 0 && symbol->IsGlobal()) {
         return symbol->value != 0 ? symbol->value + addend : 0;
     }
-    return reinterpret_cast<u64>(GetSectionData(&m_Sections[symbol->shndx])) + symbol->value +
-           addend;
+    // Main reads the value, then the image and the section table, before it sums the address.
+    u64 value = symbol->value;
+    const u8* image = m_Image;
+    const ElfSection* sections = m_Sections;
+    return value + addend + reinterpret_cast<u64>(image) + sections[symbol->shndx].offset;
 }
 
-void ElfLoader::Relocate(const ElfSection* rela, const ElfSection* target) {
+void ElfLoader::Relocate(const ElfSection* target, const ElfSection* rela) {
+    // Main loads the target section before the relocations, as fs::ElfFile's Relocate takes them.
+    if (target == nullptr || rela == nullptr) {
+        return;
+    }
     s32 count = GetEntryCount(rela);
     const ElfRela* entries = reinterpret_cast<const ElfRela*>(GetSectionData(rela));
     u8* data = const_cast<u8*>(GetSectionData(target));
-    for (s32 i = 0; i < count; i++) {
-        u64* slot = reinterpret_cast<u64*>(data + entries[i].offset);
+    const ElfRela* entry = entries;
+    for (s32 i = 0; i < count; i++, entry++) {
+        u64* slot = reinterpret_cast<u64*>(entry->offset + reinterpret_cast<u64>(data));
         if (*slot == 0) {
-            *slot = GetSymbolAddress(entries[i].GetSymbol(), entries[i].addend);
+            *slot = GetSymbolAddress(entry->GetSymbol(), entry->addend);
         }
     }
 }
@@ -61,12 +69,14 @@ void ElfLoader::Load(const void* image) {
 
     const ElfHeader* header = static_cast<const ElfHeader*>(image);
     if (header->shoff != 0) {
-        m_Sections = reinterpret_cast<const ElfSection*>(m_Image + header->shoff);
+        m_Sections = reinterpret_cast<const ElfSection*>(header->shoff + reinterpret_cast<u64>(m_Image));
         m_SectionNames = &m_Sections[header->shstrndx];
-        const char* names = reinterpret_cast<const char*>(GetSectionData(m_SectionNames));
-        for (u32 i = 0; i < header->shnum; i++) {
-            const ElfSection* section = &m_Sections[i];
-            const char* name = section->name != 0 ? names + section->name : "<null>";
+        // An integer sum, as in FindSymbol: main adds the name offset to (offset + image).
+        u64 names = m_SectionNames->offset + reinterpret_cast<u64>(m_Image);
+        u32 count = header->shnum;
+        const ElfSection* section = m_Sections;
+        for (u32 i = count; i != 0; section++, i--) {
+            const char* name = section->name != 0 ? reinterpret_cast<const char*>(names + section->name) : "<null>";
             if (strcmp(name, ".rela.rodata") == 0) {
                 m_RelaRodata = section;
             } else if (strcmp(name, ".rodata") == 0) {
@@ -86,12 +96,16 @@ void ElfLoader::Load(const void* image) {
     m_Symbols = nullptr;
     m_GlobalEnd = 0;
     m_SymbolCount = 0;
+    m_FirstGlobal = 0;
     if (m_Symtab != nullptr) {
         m_Symbols = reinterpret_cast<const ElfSymbol*>(GetSectionData(m_Symtab));
         m_SymbolCount = GetEntryCount(m_Symtab);
+        // The index is declared before the end: main sets up the loop's index first.
+        s32 i = 0;
         s32 end = 0;
-        for (s32 i = 0; i < m_SymbolCount; i++) {
-            if (m_Symbols[i].size != 0 && m_Symbols[i].IsGlobal()) {
+        const ElfSymbol* symbol = m_Symbols;
+        for (; i < m_SymbolCount; i++, symbol++) {
+            if (symbol->size != 0 && symbol->IsGlobal()) {
                 if (end == 0) {
                     m_FirstGlobal = i;
                 }
@@ -101,12 +115,8 @@ void ElfLoader::Load(const void* image) {
         }
     }
 
-    if (m_Rodata != nullptr && m_RelaRodata != nullptr) {
-        Relocate(m_RelaRodata, m_Rodata);
-    }
-    if (m_Data != nullptr && m_RelaData != nullptr) {
-        Relocate(m_RelaData, m_Data);
-    }
+    Relocate(m_Rodata, m_RelaRodata);
+    Relocate(m_Data, m_RelaData);
 }
 
 // 0x710005f310

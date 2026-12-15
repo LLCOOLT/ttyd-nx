@@ -189,26 +189,31 @@ static bool CheckAllergyIcon(BTLUNIT* unit, const StatusIconDef* def, StatusIcon
 static bool CheckRegenerationIcon(BTLUNIT* unit, const StatusIconDef* def, StatusIconDisp* disp) {
     s32 type = def->m_Type;
     s32* frame;
-    f32 r0, r1, g0, g1, b0, b1;
+    f32 b0;
+    f32 g0;
+    f32 r1;
+    f32 g1;
+    f32 b1;
+    f32 r0;
     wld::btl::ui::StatusIconWork* work = unit->m_StatusIconWork;
     switch (type) {
     case wld::btl::STATUS_REGENERATION_HP:
         frame = &work->m_RegenerationHpFrame;
-        r0 = 237.0f;
-        r1 = 255.0f;
-        g0 = 20.0f;
-        g1 = 234.0f;
         b0 = 91.0f;
+        g0 = 20.0f;
+        r0 = 237.0f;
+        g1 = 234.0f;
         b1 = 5.0f;
+        r1 = 255.0f;
         break;
     case wld::btl::STATUS_REGENERATION_FP:
         frame = &work->m_RegenerationFpFrame;
-        r0 = 61.0f;
-        r1 = 97.0f;
-        g0 = 209.0f;
-        g1 = 233.0f;
         b0 = 9.0f;
+        g0 = 209.0f;
+        r0 = 61.0f;
+        g1 = 233.0f;
         b1 = 231.0f;
+        r1 = 97.0f;
         break;
     default:
         return false;
@@ -222,11 +227,22 @@ static bool CheckRegenerationIcon(BTLUNIT* unit, const StatusIconDef* def, Statu
     if (angle >= 360) {
         angle = 720 - angle;
     }
-    SetStatusDisp(unit, def, disp, type);
-    s32 r = static_cast<s32>(IntplValue(r0, r1, 11, angle, 360, false));
-    s32 g = static_cast<s32>(IntplValue(g0, g1, 11, angle, 360, false));
-    s32 b = static_cast<s32>(IntplValue(b0, b1, 11, angle, 360, false));
-    disp->m_Color = 0xff000000 | ((b & 0xff) << 16) | (g << 8) | r;
+    s32 turn;
+    s32 power;
+    unit->getStatus(type, &turn, &power);
+    disp->m_Power = abs(power);
+    disp->m_Type = type;
+    disp->m_Turn = abs(turn);
+    disp->m_Frame = def->m_Frame;
+    disp->m_Scale = math::Vec3(1.0f, 1.0f, 1.0f);
+    disp->m_Translate = math::Vec3(0.0f, 0.0f, 0.0f);
+    disp->m_Rotate = math::Vec3(0.0f, 0.0f, 0.0f);
+    u8 r = static_cast<u8>(IntplValue(r0, r1, 11, angle, 360, false));
+    u8 g = static_cast<u8>(IntplValue(g0, g1, 11, angle, 360, false));
+    u8 b = static_cast<u8>(IntplValue(b0, b1, 11, angle, 360, false));
+    disp->m_Color = (b << 16) | (g << 8) | r | 0xff000000;
+    disp->m_Flags = def->m_Flags;
+    disp->m_RotateOffset = math::Vec3(0.0f, 0.0f, 0.0f);
     return true;
 }
 
@@ -1018,12 +1034,14 @@ std::string* const s_MonosiriGroups[] = {
     s_MonosiriGroup14,
     s_MonosiriGroup15,
     s_MonosiriGroup16,
+    nullptr,
 };
 
 // Marks the unit kind `kind` as tattled: its GSWF, the place it was first met in, and its bit in
-// the battle's tattles.
-inline void MarkMonosiri(const std::string& kind) {
-    char name[0x100];
+// the battle's tattles. `name` is the caller's 0x100-byte buffer for the GSWF name: main's buffers
+// are SetMonosiriFlag's own locals, laid out below the copied kind (an inlined local would be
+// placed first, above it).
+inline void MarkMonosiri(char* name, const std::string& kind) {
     sprintf(name, "GSWF_BTL_MONOSIRI_%s", kind.c_str());
     pouch::g_Switch->setGswf(name, true);
     const char* kindStr = kind.c_str();
@@ -1120,18 +1138,21 @@ bool IsMonosiriDone(wld::btl::unit::BTLUNIT* unit) {
 // Marks the unit kind `kind` as tattled, with every kind tattled together with it.
 // 0x7100790560
 void SetMonosiriFlag(const std::string& kind) {
-    for (u32 i = 0; i < sizeof(s_MonosiriGroups) / sizeof(s_MonosiriGroups[0]); i++) {
-        for (s32 j = 0; s_MonosiriGroups[i][j] != "UNITKIND_NULL"; j++) {
-            if (s_MonosiriGroups[i][j] == kind) {
-                for (s32 k = 0; s_MonosiriGroups[i][k] != "UNITKIND_NULL"; k++) {
-                    std::string name = s_MonosiriGroups[i][k];
-                    MarkMonosiri(name);
+    std::string* group;
+    for (s32 i = 0; (group = s_MonosiriGroups[i]) != nullptr; i++) {
+        for (s32 j = 0; group[j] != "UNITKIND_NULL"; j++) {
+            if (kind == group[j]) {
+                for (s32 k = 0; group[k] != "UNITKIND_NULL"; k++) {
+                    std::string name = group[k];
+                    char buf[0x100];
+                    MarkMonosiri(buf, name);
                 }
                 return;
             }
         }
     }
-    MarkMonosiri(kind);
+    char buf[0x100];
+    MarkMonosiri(buf, kind);
 }
 
 // 0x7100790e90

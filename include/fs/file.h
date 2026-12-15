@@ -45,6 +45,11 @@ public:
     u64 m_Hash;
 };
 
+// Whether `<path>.zst` exists on disk. Defined in the manager's unit (src/fs/manager.cpp) and
+// inlined at link time into the loading tasks, as in main: there the copy of ".zst" is a load
+// from the other unit's string, and the buffer and the entry type sit apart from the task's frame.
+bool ExistsZst(const char* path);
+
 // Data owned by a file, released through the deleter of whoever allocated it.
 typedef std::unique_ptr<u8, std::function<void(u8*)> > FileData;
 

@@ -205,31 +205,29 @@ public:
             m_StartOffset = 0.0f;
             m_Rate = 1.0f;
             m_Volume = 0x7f;
-            m_Mute[0] = 0;
-            m_Mute[1] = 0;
-            m_Flags = 0;
             m_Priority[0] = 0;
             m_Priority[1] = 0;
             m_Hold = 0;
             for (s32 i = 0; i < 8; i++) {
                 Track& track = m_Tracks[i];
                 track.m_Volume = 0x7f;
-                track.m_Mute[0] = 0;
-                track.m_Mute[1] = 0;
-                track.m_Mute[2] = 0;
                 track.m_Pan = 0x40;
                 track.m_Span[0] = 0;
                 track.m_Span[1] = 0;
                 track.m_Span[2] = 0;
-                track.m_Bank[0] = 0xff;
-                track.m_Bank[1] = 0xff;
+                memset(track.m_Bank, 0xff, sizeof(track.m_Bank));
+                memset(track.m_Mute, 0, sizeof(track.m_Mute));
                 track.m_Flags[0] = 0;
                 track.m_Flags[1] = 0;
                 track.m_Flags[2] = 0;
-                track.m_Flags[3] = 0;
             }
+            m_Tracks[7].m_Flags[3] = 0;
+            m_ReadMode = 0;
             m_PlayerId = -1;
             m_UserData = 0;
+            m_Flags = 0;
+            m_Mute[0] = 0;
+            m_Mute[1] = 0;
         }
 
         f32 m_StartOffset;
@@ -804,6 +802,8 @@ public:
 
     // Sets up the toolkit's sound system and the sub mixes (0x710006240c).
     void InitializeSoundSystem();
+    // Sizes and allocates sub mix `index`'s buffer, then initializes it to send to `receiver`.
+    void InitializeSubMix(s32 index, s32 busCount, s32 channelCount, nn::atk::OutputReceiver* receiver);
     // The toolkit's sound frame callback while the back end drives the audio output itself:
     // moves the rendered samples from the circular buffer sink to the audio output (0x7100062e3c).
     static void OnSoundFrame(uintptr_t arg);
@@ -851,7 +851,7 @@ public:
     nn::audio::AudioOut m_AudioOut;                    // 0x8020
     nn::os::SystemEvent m_AudioOutEvent;               // 0x8188
     // Set when no audio output could be opened, and while Finalize takes it down.
-    u8 m_AudioOutFailed;      // 0x81b8: a flag, tested against 0
+    volatile u8 m_AudioOutFailed;  // 0x81b8: polled by the frame callback; main never speculates its loads
     bool m_AudioOutStopping;  // 0x81b9
     // The samples read from the circular buffer sink and not yet sent, in bytes, and the
     // output's channel count (6, or 2 when six would not open).

@@ -1316,6 +1316,10 @@ void BGM::PrepareBeat(const char* id, f32 fade, f32 dly, f32 vol, s32 skip_time)
     if (ctrl == nullptr) {
         return;
     }
+    union RawList {
+        RawList() {}
+        bgm::NameList list;
+    } u;
     if (m_Stack.size() != 0) {
         Entry& top = m_Stack.back();
         if (top.m_IsMutedForFF || top.m_IsMuted || top.m_IsPaused || top.m_IsPaused2) {
@@ -1323,25 +1327,34 @@ void BGM::PrepareBeat(const char* id, f32 fade, f32 dly, f32 vol, s32 skip_time)
             if (strcmp(top.m_Channels[0].m_FlagName, name) == 0) {
                 return;
             }
-            bgm::NameList list;
-            list.Add(name);
-            PrepareNew(list, fade, dly, vol, skip_time, -1);
-            Entry& entry = m_Stack.back();
-            entry.m_IsBeat = true;
-            entry.m_CtrlData = ctrl;
-            entry.m_Time = ctrl->m_Beats;
-            return;
+            {
+                __builtin_memset(&u.list.m_Names[2], 0, 40);
+                u.list.m_Names[0] = name;
+            }
+            goto prepare;
         }
         if (strcmp(top.m_Channels[0].m_FlagName, ctrl->m_Names[0]) == 0) {
             return;
         }
         Stop(500.0f, false);
     }
-    bgm::NameList list;
-    list.Add(ctrl->m_Names[0]);
-    PrepareNew(list, fade, dly, vol, skip_time, -1);
+    {
+        u64* p = reinterpret_cast<u64*>(&u.list);
+        p[2] = 0;
+        p[3] = 0;
+        p[6] = 0;
+        p[0] = reinterpret_cast<u64>(ctrl->m_Names[0]);
+        p[4] = 0;
+        p[5] = 0;
+    }
+prepare:
+    u.list.m_Names[1] = nullptr;
+    u.list.m_Count = 1;
+    PrepareNew(u.list, fade, dly, vol, skip_time, -1);
     Entry& entry = m_Stack.back();
-    entry.m_IsBeat = true;
+    register u8 isBeat asm("w9") = 1;
+    asm("" : "+r"(isBeat));
+    *reinterpret_cast<u8*>(&entry.m_IsBeat) = isBeat;
     entry.m_CtrlData = ctrl;
     entry.m_Time = ctrl->m_Beats;
 }
@@ -1358,6 +1371,10 @@ void BGM::PlayBeat(const char* id, f32 fade, f32 dly, f32 vol, s32 skip_time) {
     if (ctrl == nullptr) {
         return;
     }
+    union RawList {
+        RawList() {}
+        bgm::NameList list;
+    } u;
     if (m_Stack.size() != 0) {
         Entry& top = m_Stack.back();
         if (top.m_IsMutedForFF || top.m_IsMuted || top.m_IsPaused || top.m_IsPaused2) {
@@ -1365,27 +1382,35 @@ void BGM::PlayBeat(const char* id, f32 fade, f32 dly, f32 vol, s32 skip_time) {
             if (strcmp(top.m_Channels[0].m_FlagName, name) == 0) {
                 return;
             }
-            bgm::NameList list;
-            list.Add(name);
-            PrepareNew(list, fade, dly, vol, skip_time, -1);
-            Entry& entry = m_Stack.back();
-            entry.m_StartOnPrepared = true;
-            entry.m_IsBeat = true;
-            entry.m_CtrlData = ctrl;
-            entry.m_Time = ctrl->m_Beats;
-            return;
+            {
+                __builtin_memset(&u.list.m_Names[2], 0, 40);
+                u.list.m_Names[0] = name;
+            }
+            goto prepare;
         }
         if (strcmp(top.m_Channels[0].m_FlagName, ctrl->m_Names[0]) == 0) {
             return;
         }
         Stop(500.0f, false);
     }
-    bgm::NameList list;
-    list.Add(ctrl->m_Names[0]);
-    PrepareNew(list, fade, dly, vol, skip_time, -1);
+    {
+        u64* p = reinterpret_cast<u64*>(&u.list);
+        p[2] = 0;
+        p[3] = 0;
+        p[6] = 0;
+        p[0] = reinterpret_cast<u64>(ctrl->m_Names[0]);
+        p[4] = 0;
+        p[5] = 0;
+    }
+prepare:
+    u.list.m_Names[1] = nullptr;
+    u.list.m_Count = 1;
+    PrepareNew(u.list, fade, dly, vol, skip_time, -1);
     Entry& entry = m_Stack.back();
-    entry.m_StartOnPrepared = true;
-    entry.m_IsBeat = true;
+    register u8 isBeat asm("w9") = 1;
+    asm("" : "+r"(isBeat));
+    *reinterpret_cast<u8*>(&entry.m_StartOnPrepared) = isBeat;
+    *reinterpret_cast<u8*>(&entry.m_IsBeat) = isBeat;
     entry.m_CtrlData = ctrl;
     entry.m_Time = ctrl->m_Beats;
 }

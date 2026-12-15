@@ -683,9 +683,10 @@ void UpdateSpecialTable() {
         std::string flag = std::move(std::to_string(i).insert(0, "GSWF_EVT_BADGESHOP_SOLDOUT_"));
         pouch::g_Switch->setGswf(flag.c_str(), false);
     }
-    u8 picked[0x80] = {};
+    u8 picked[0x80];
     g_Data->bargainKindNum = 0;
     g_Data->throwKindNum = 0;
+    std::memset(picked, 0, sizeof(picked));
 #pragma clang loop unroll(full)
     for (s32 i = 0; i < 5; i++) {
         g_Data->bargainItems[i].itemNo = 0;
@@ -1144,22 +1145,37 @@ static void suifu_option_func(f32 ypos) {
 static void nannpc_senin_event_init() {
     wld::fld::nannpc::Setup(s_Entries, nullptr, nullptr, nullptr, ELMOS_END);
     wld::fld::nannpc::g_Work.mainFunc = wld::fld::nannpc::UpdateWithAnime;
-    for (s32 i = 0; i < SUIFU_NUM; i++) {
-        wld::fld::nannpc::AddNpc(MakeId(i));
+    wld::fld::nannpc::Id id0;
+    wld::fld::nannpc::Id id1;
+    const SuifuPlace* suifuPlace = s_SuifuPlaces;
+    for (s32 i = 0; i < SUIFU_NUM; i++, suifuPlace++) {
+        id0.kind = wld::fld::nannpc::ID_INDEX;
+        id0.index = i;
+        wld::fld::nannpc::AddNpc(id0);
+        id1.kind = wld::fld::nannpc::ID_INDEX;
+        id1.index = i;
         wld::fld::nannpc::g_Work.table[i].update = nullptr;
-        wld::fld::nannpc::SetAnimeTable(MakeId(i), s_SuifuWaitAnime, -1.0f);
-        const SuifuPlace& place = s_SuifuPlaces[i];
-        wld::fld::nannpc::g_Work.table[i].pos = math::Vec3(place.x, place.y, place.z) * 0.1f + s_BasePos;
-        wld::fld::nannpc::g_Work.table[i].dir = place.dir;
+        wld::fld::nannpc::SetAnimeTable(id1, s_SuifuWaitAnime, -1.0f);
+        math::Vec3 pos = math::Vec3(suifuPlace->x, suifuPlace->y, suifuPlace->z) * 0.1f + s_BasePos;
+        f32 dir = suifuPlace->dir;
+        wld::fld::nannpc::g_Work.table[i].pos = pos;
+        wld::fld::nannpc::g_Work.table[i].dir = dir;
         wld::fld::nannpc::g_Work.table[i].paper->flags |= 4;
     }
-    for (s32 i = SUIFU_NUM; i < ELMOS_END; i++) {
-        wld::fld::nannpc::AddNpc(MakeId(i));
+    wld::fld::nannpc::Id id2;
+    wld::fld::nannpc::Id id3;
+    const ElmosPlace* elmosPlace = s_ElmosPlaces;
+    for (s32 i = SUIFU_NUM; i < ELMOS_END; i++, elmosPlace++) {
+        id2.kind = wld::fld::nannpc::ID_INDEX;
+        id2.index = i;
+        wld::fld::nannpc::AddNpc(id2);
+        id3.kind = wld::fld::nannpc::ID_INDEX;
+        id3.index = i;
         wld::fld::nannpc::g_Work.table[i].update = nullptr;
-        wld::fld::nannpc::SetAnimeTable(MakeId(i), s_ElmosAnime, -1.0f);
+        wld::fld::nannpc::SetAnimeTable(id3, s_ElmosAnime, -1.0f);
+        math::Vec3 pos(elmosPlace->x, elmosPlace->y, elmosPlace->z);
         wld::fld::nannpc::g_Work.table[i].paper->alpha = 0.0f;
-        const ElmosPlace& place = s_ElmosPlaces[i - SUIFU_NUM];
-        wld::fld::nannpc::g_Work.table[i].pos = math::Vec3(place.x, place.y, place.z) * 0.1f + s_BasePos;
+        wld::fld::nannpc::g_Work.table[i].pos = pos * 0.1f + s_BasePos;
         wld::fld::nannpc::g_Work.table[i].dir = 270.0f;
         wld::fld::nannpc::g_Work.table[i].paper->flags |= 4;
     }

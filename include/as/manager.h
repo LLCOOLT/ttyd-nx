@@ -80,9 +80,10 @@ public:
     // The parts every createContext form shares (inline): a context of `owner` named `name`
     // (with its address appended when `serial`) in list `priority`, null when the script has no
     // module; and the start of `context` running `func`, on `object` for a method.
-    Context* newContext(const char* name, Script* owner, s32 priority, bool serial);
-    ContextHandle startContext(Context* context, asIScriptFunction* func, void* object, bool method,
-                               s32 runCtrl, u32 flags);
+    bool newContext(Context* context, const ContextHandle& handle, const char* name, Script* owner,
+                    s32 priority, bool serial);
+    ContextHandle startContext(Context* context, const ContextHandle& handle, asIScriptFunction* func,
+                               void* object, bool method, s32 runCtrl, u32 flags);
     // The parts the script loaders share (inline): a script already loaded for `path`, a new
     // one with its file, its entry in the list, and its release when its file did not load.
     bool useLoadedScript(const char* name, const char* path, bool globalSearch, ScriptHandle* result);

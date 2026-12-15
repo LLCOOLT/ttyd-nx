@@ -155,12 +155,18 @@ void HammerKaitenSwing::enter(Player* player) {
     }
     player->m_StatusFlags = (player->m_StatusFlags & 0xffffff78) | chr::STATUS_GROUND;
     if (g_MoveWork.kaitenResizesHit) {
-        player->m_HitObj->maxRadius = KAITEN_HIT_RADIUS;
-        player->m_HitObj->minRadius = KAITEN_HIT_RADIUS;
-        math::Vec3 size(KAITEN_HIT_RADIUS, player->m_Style->m_HitSize.get_y(), KAITEN_HIT_RADIUS);
-        player->m_HitObj->baseSize = size;
-        player->m_HitObj->size = size;
-        f32 height = player->m_Style->m_HitOffsetY + player->m_Style->m_HitSize.get_y() * 2.0f;
+        // TODO: main gives the radius v1 and the height y v2. regexplain: the radius's fmov (vreg
+        // %156) must come before the y extract (%154) in instruction selection's order; ours has it
+        // after. Tried: radius local first, set_y on a constant vector, set_x/set_z on the loaded size
+        // (y read before or after), y read twice: same or worse.
+        f32 sizeY = player->m_Style->m_HitSize.get_y();
+        math::Vec3 size(KAITEN_HIT_RADIUS, sizeY, KAITEN_HIT_RADIUS);
+        chr::HitObj* hit = player->m_HitObj;
+        hit->baseSize = size;
+        hit->size = size;
+        hit->maxRadius = KAITEN_HIT_RADIUS;
+        hit->minRadius = KAITEN_HIT_RADIUS;
+        f32 height = sizeY * 2.0f + player->m_Style->m_HitOffsetY;
         player->setHitSize(math::Vec3(KAITEN_HIT_RADIUS * 2.0f, height, KAITEN_HIT_RADIUS * 2.0f));
     }
     m_LowSet = false;
@@ -169,26 +175,31 @@ void HammerKaitenSwing::enter(Player* player) {
     m_Time = 0.0f;
     m_Hits.clear();
 
-    // The swing's shape, in place of an old one.
-    collision::object::ObjRoot* root = GetShapeRoot(player);
-    std::string name(sKaitenShapeName);
-    if (root->m_Shapes.RemoveShape(name)) {
+    // The swing's shape, in place of an old one, built with the player's position, facing and the
+    // charge level and copied in (main reads all three before the ShapeObj is allocated).
+    {
+        collision::object::ObjRoot* old = GetShapeRoot(player);
+        if (old->m_Shapes.RemoveShape(sKaitenShapeName)) {
+            old->m_Changed = true;
+        }
+        bool left = player->m_Direction.isLeft();
+        user::HammerKaitenShape kaiten;
+        kaiten.m_Pos = player->m_Position;
+        kaiten.m_Left = left;
+        kaiten.m_Level = m_Level;
+        collision::object::ObjRoot* root = GetShapeRoot(player);
+        std::string name(sKaitenShapeName);
+        collision::hit::ShapeObj* obj = new collision::hit::ShapeObj;
+        obj->SetShape(kaiten);
+        std::unique_ptr<collision::hit::ShapeObj> shape(obj);
+        collision::hit::ShapeObj* added = root->m_Shapes.AddShape(std::move(shape));
         root->m_Changed = true;
+        added->m_Name.assign(name.data(), name.size());
+        added->m_Owner = root;
+        root->m_Dirty = true;
+        added->SetGroup(0x20);
+        added->m_CollideMask = 0x4455a;
     }
-    // FIXME: main reads the direction and does not use it.
-    player->m_Direction.isLeft();
-    std::unique_ptr<collision::hit::ShapeObj> shape(new collision::hit::ShapeObj);
-    user::HammerKaitenShape& kaiten = shape->SetShape<user::HammerKaitenShape>();
-    kaiten.m_Pos = player->m_Position;
-    kaiten.m_Level = m_Level;
-    collision::hit::ShapeObj* added = root->m_Shapes.AddShape(std::move(shape));
-    root->m_Changed = true;
-    // assign(data, size): main calls assign(const char*, size_t) here, not operator=(const char*).
-    added->m_Name.assign(name.data(), name.size());
-    added->m_Owner = root;
-    root->m_Dirty = true;
-    added->SetGroup(0x20);
-    added->m_CollideMask = 0x4455a;
     m_Locked = true;
 }
 
@@ -600,7 +611,7 @@ __attribute__((used)) static math::Vec3 s_KaitenEdgeSide[25] = {
 HammerSweep g_HammerKaitenSweep;
 
 static inline math::Mtx43 CalcKaitenTurnMtx(const user::HammerKaitenShape& shape) {
-    f32 side = shape.pad_10 != 0 ? -1.0f : 1.0f;
+    f32 side = shape.m_Left != 0 ? -1.0f : 1.0f;
     fld::player::Player* mario = fld::g_Manager->m_PlayerManager->find("mario");
     f32 yawDeg = mario->m_ModelLoads.m_Model->getCamAngle();
     f32 yawRad = -yawDeg * (nn::util::detail::FloatPi / nn::util::detail::FloatDegree180);
@@ -655,10 +666,12 @@ void HitHammerKaitenMesh(user::HammerKaitenShape& shape, ShapeObj* self, const s
             f32 end = 8.0f;
             while (cur < end) {
                 f32 next = std::min(static_cast<f32>(static_cast<s32>(cur + 1.0f)), end);
-                samples.push_back(g_HammerKaitenSweep.getFrame(cur));
+                const HammerSweepFrame frame = g_HammerKaitenSweep.getFrame(cur);
+                samples.push_back(frame);
                 cur = next;
                 if (next == end) {
-                    samples.push_back(g_HammerKaitenSweep.getFrame(next));
+                    const HammerSweepFrame last = g_HammerKaitenSweep.getFrame(next);
+                    samples.push_back(last);
                 }
             }
             bool blocked = false;
@@ -684,10 +697,12 @@ void HitHammerKaitenMesh(user::HammerKaitenShape& shape, ShapeObj* self, const s
     f32 end = shape.m_ToAngle;
     while (cur < end) {
         f32 next = std::min(static_cast<f32>(static_cast<s32>(cur + 1.0f)), end);
-        samples.push_back(g_HammerKaitenSweep.getFrame(cur));
+        const HammerSweepFrame frame = g_HammerKaitenSweep.getFrame(cur);
+        samples.push_back(frame);
         cur = next;
         if (next == end) {
-            samples.push_back(g_HammerKaitenSweep.getFrame(next));
+            const HammerSweepFrame last = g_HammerKaitenSweep.getFrame(next);
+            samples.push_back(last);
         }
     }
     if (samples.size() < 2) {

@@ -274,6 +274,26 @@ void winLogInit(WinWork* wp) {
     winExplainSet(wp, 0, wp->logTexts[wp->logCursor].text.c_str(), "", "", -1);
 }
 
+// The map page's state machine.
+inline s32 winLogMapPageMain(WinWork* wp) {
+    s32 mapState = reinterpret_cast<const s32*>(&wp->logSubState)[1];
+    if (mapState == 0) {
+        return winLogMapMain(wp);
+    } else if (mapState == 1) {
+        winLogMapZoomMain(wp);
+    }
+    return 0;
+}
+
+// The log's page window closes over a thin black fade, from the sort menu.
+inline void LogSortWindowOut() {
+    g_WinModel.m_LogWindow.playAnim("Wdw_Common_L_Out", 0, false, false, false);
+    snd::se::Play("", "SE_SYS_Menu_Record_Window_Out", snd::Fade(0.0f), 0.0f, 1.0f);
+    if (!g_WinModel.m_Fade.m_Parts.empty()) {
+        g_WinModel.m_Fade.playAnim("Fade_Thin_Black_Out", 0, false, false, false);
+    }
+}
+
 // 0x71004b7570
 s32 winLogMain(WinWork* wp) {
     switch (wp->logState) {
@@ -310,24 +330,18 @@ s32 winLogMain(WinWork* wp) {
                 wp->logState = 11;
             }
         }
-        gfx::lct::Locator* lct = g_WinModel.m_LogButtons[wp->logCursor].findLocator("Lct_C_");
+        Layer& btn = g_WinModel.m_LogButtons[wp->logCursor];
+        gfx::lct::Locator* lct = btn.findLocator("Lct_C_");
         winLogStoneCenterSet(wp, lct != nullptr ? lct->m_WorldPos : nn::util::Vector3f::ConstantZero);
         if (cursor != wp->logCursor) {
-            g_WinModel.m_LogButtons[wp->logCursor].playAnim("Btn_Common_Log_Select", 0, false, false, false);
+            btn.playAnim("Btn_Common_Log_Select", 0, false, false, false);
             g_WinModel.m_LogButtons[cursor].playAnim("Btn_Common_Log_Default", 0, false, false, false);
             winExplainSet(wp, 0, wp->logTexts[wp->logCursor].text.c_str(), "", "", -1);
         }
         break;
     }
-    case 1: {
-        s32 mapState = reinterpret_cast<const s32*>(&wp->logSubState)[1];
-        if (mapState == 0) {
-            return winLogMapMain(wp);
-        } else if (mapState == 1) {
-            winLogMapZoomMain(wp);
-        }
-        break;
-    }
+    case 1:
+        return winLogMapPageMain(wp);
     case 2:
         return winLogEnemyListMain(wp);
     case 3:
@@ -345,23 +359,6 @@ s32 winLogMain(WinWork* wp) {
         break;
     case 6:
         return winLogFoodListMain(wp);
-    case 7:
-        switch (wp->galleryState) {
-        case 0:
-            return winArtChapterMain(wp);
-        case 1:
-            winArtGalleryOpen(wp);
-            break;
-        case 2:
-            return winArtListMain(wp);
-        case 3:
-            winArtViewMain(wp);
-            break;
-        case 4:
-            winArtViewZoomMain(wp);
-            break;
-        }
-        break;
     case 8:
         if (wp->galleryState == 0) {
             return winSoundChapterMain(wp);
@@ -373,7 +370,13 @@ s32 winLogMain(WinWork* wp) {
     case 10:
         if (!winSortCheck(wp)) {
             wp->logState = wp->logMenu;
-            if (wp->logState == 2) {
+            if (wp->logState == 4) {
+                WinItemList& list = wp->logBadgeList;
+                winLogListPreviewShow(wp, list.ids[list.cursor]);
+                if (list.top == list.topPrev) {
+                    winLogListCursorAnim(wp, 0, list.cursor - list.top * 7 + 7);
+                }
+            } else if (wp->logState == 2) {
                 g_Manager->m_Explain->out(1);
                 winLogEnemyInfoUpdate(wp);
                 winLogEnemyCursorAnim(wp, -1, wp->logEnemyCursor % 16);
@@ -383,21 +386,11 @@ s32 winLogMain(WinWork* wp) {
                 if (list.top == list.topPrev) {
                     winLogListCursorAnim(wp, 1, list.cursor - list.top * 7 + 7);
                 }
-            } else if (wp->logState == 4) {
-                WinItemList& list = wp->logBadgeList;
-                winLogListPreviewShow(wp, list.ids[list.cursor]);
-                if (list.top == list.topPrev) {
-                    winLogListCursorAnim(wp, 0, list.cursor - list.top * 7 + 7);
-                }
             }
         }
         if ((wp->trigger & 1) != 0) {
             winSortClose(wp);
-            g_WinModel.m_LogWindow.playAnim("Wdw_Common_L_Out", 0, false, false, false);
-            snd::se::Play("", "SE_SYS_Menu_Record_Window_Out", snd::Fade(0.0f), 0.0f, 1.0f);
-            if (!g_WinModel.m_Fade.m_Parts.empty()) {
-                g_WinModel.m_Fade.playAnim("Fade_Thin_Black_Out", 0, false, false, false);
-            }
+            LogSortWindowOut();
             return -2;
         }
         break;
@@ -440,12 +433,29 @@ s32 winLogMain(WinWork* wp) {
         }
         break;
     }
+    case 7:
+        switch (wp->galleryState) {
+        case 0:
+            return winArtChapterMain(wp);
+        case 1:
+            winArtGalleryOpen(wp);
+            break;
+        case 2:
+            return winArtListMain(wp);
+        case 3:
+            winArtViewMain(wp);
+            break;
+        case 4:
+            winArtViewZoomMain(wp);
+            break;
+        }
+        break;
     case 12: {
         Layer& win = g_WinModel.m_LogWindow;
         if (!win.m_Parts.empty()) {
             gfx::ModelAnim* anim = win.m_Model->m_Obj->m_AnimSet->m_Anims[0].get();
             if (anim == nullptr || anim->isEnd()) {
-                winExplainSet(wp, WIN_MENU_LOG, wp->logTexts[wp->logCursor].text.c_str(), "", "", -1);
+                winExplainSet(wp, 0, wp->logTexts[wp->logCursor].text.c_str(), "", "", -1);
                 winLogPagesHide(wp);
                 wp->logState = 0;
                 if (wp->logCursor == 0) {
@@ -554,19 +564,22 @@ inline s32 CountHaveBadges() {
 
 // 0x71004b99f0
 void winBadgeCursorMove(WinWork* wp, bool list, s32 from, s32 to) {
-    Layer* toUnit = &g_WinModel.m_BadgeUnits[to % WIN_BADGE_UNIT_COUNT];
-    if (list) {
-        toUnit = &g_WinModel.m_BadgeWindowUnits[to % WIN_BADGE_UNIT_COUNT];
-    }
-    Layer* fromUnit = &g_WinModel.m_BadgeUnits[from % WIN_BADGE_UNIT_COUNT];
-    if (list) {
-        fromUnit = &g_WinModel.m_BadgeWindowUnits[from % WIN_BADGE_UNIT_COUNT];
-    }
     bool fromDisabled = winBadgeIsDisabled(wp, list, from);
+    s32 fromIdx = from % WIN_BADGE_UNIT_COUNT;
+    Layer* fromUnit = list ? &g_WinModel.m_BadgeWindowUnits[fromIdx] : &g_WinModel.m_BadgeUnits[fromIdx];
+    const char* fromDefault = "Btn_Select_Badge_Default";
+    const char* fromDisable = "Btn_Select_Badge_Disable";
+    FAKE_VALUE(fromDefault);
+    FAKE_VALUE(fromDisable);
     bool toDisabled = winBadgeIsDisabled(wp, list, to);
-    fromUnit->playAnim(fromDisabled ? "Btn_Select_Badge_Disable" : "Btn_Select_Badge_Default", 0, false, false, false);
-    toUnit->playAnim(toDisabled ? "Btn_Select_Badge_DisableSelect" : "Btn_Select_Badge_Select", 0, false, false,
-                     false);
+    const char* toSelect = "Btn_Select_Badge_Select";
+    const char* toDisableSelect = "Btn_Select_Badge_DisableSelect";
+    FAKE_VALUE(toSelect);
+    FAKE_VALUE(toDisableSelect);
+    fromUnit->playAnim(fromDisabled ? fromDisable : fromDefault, 0, false, false, false);
+    s32 toIdx = to % WIN_BADGE_UNIT_COUNT;
+    Layer* toUnit = list ? &g_WinModel.m_BadgeWindowUnits[toIdx] : &g_WinModel.m_BadgeUnits[toIdx];
+    toUnit->playAnim(toDisabled ? toDisableSelect : toSelect, 0, false, false, false);
 }
 
 namespace {

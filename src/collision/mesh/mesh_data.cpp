@@ -7,21 +7,25 @@ namespace mesh {
 
 // The scene is read from the mesh file; the octree only when the scene has faces and the tree
 // file is there, and its work area is made in any case then.
+// make_unique, not `new`: inlined, its return slot (the member) is a noalias parameter, so main sinks the new
+// objects' vptr stores below the member stores.
 // 0x71008c63ec
 MeshData::MeshData(const fs::File& mesh, const fs::File& tree)
-    : m_Scene(new CCollisionSceneWiiU()), m_Tree(new CTreeWiiU()) {
+    : m_Scene(std::make_unique<CCollisionSceneWiiU>()), m_Tree(std::make_unique<CTreeWiiU>()) {
+    CCollisionSceneWiiU* scene = m_Scene.get();
+    CTreeWiiU* octree = m_Tree.get();
     if (mesh.getData() == nullptr) {
         return;
     }
-    m_Scene->Load(mesh.getData());
-    if (m_Scene->m_Mesh.m_FaceCount == 0 || tree.getData() == nullptr) {
+    scene->Load(mesh.getData());
+    if (scene->m_Mesh.m_FaceCount == 0 || tree.getData() == nullptr) {
         return;
     }
     if (tree.getSize() > 0) {
-        m_Tree->Load(reinterpret_cast<const CTreeWiiU::FileHeader*>(tree.getData()));
+        octree->Load(reinterpret_cast<const CTreeWiiU::FileHeader*>(tree.getData()));
     }
-    if (m_Tree->m_Work == nullptr) {
-        m_Tree->m_Work = new u8[CTreeWiiU::WORK_SIZE];
+    if (octree->m_Work == nullptr) {
+        octree->m_Work = new u8[CTreeWiiU::WORK_SIZE];
     }
 }
 

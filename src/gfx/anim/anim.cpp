@@ -45,31 +45,75 @@ inline void ReleaseAnimObj(nn::g3d::ModelAnimObj& anim) {
 // Puts a bone's local transform back to its bind pose: the resource's flags (the rotation
 // mode and identity bits), scale, Euler rotation and translation (g3d's inline LocalMtx set
 // from a ResBone).
+__attribute__((always_inline)) inline float32x4_t LoadFloat3(const float* p) {
+    return vcombine_f32(vld1_f32(p), vreinterpret_f32_u64(vcreate_u64(*reinterpret_cast<const u32*>(p + 2))));
+}
+
+inline void VectorSinCosEstLocal(float32x4_t* pOutSin, float32x4_t* pOutCos, float32x4_t radian) {
+    using namespace ::nn::util::detail;
+    float32x4_t turnsFloat = vmulq_n_f32(radian, Float1Divided2Pi);
+    uint32x4_t isNonNeg = vcgeq_f32(turnsFloat, vdupq_n_f32(0.0f));
+    float32x4_t rounding = vbslq_f32(isNonNeg, vdupq_n_f32(0.5f), vdupq_n_f32(-0.5f));
+    int32x4_t turns = vcvtq_s32_f32(vaddq_f32(turnsFloat, rounding));
+    float32x4_t x = vfmsq_f32(radian, vcvtq_f32_s32(turns), vdupq_n_f32(Float2Pi));
+    uint32x4_t gtPi2 = vcgtq_f32(x, vdupq_n_f32(FloatPiDivided2));
+    x = vbslq_f32(gtPi2, vsubq_f32(vdupq_n_f32(::nn::util::detail::FloatPi), x), x);
+    uint32x4_t ltNegPi2 = vcgtq_f32(vdupq_n_f32(-FloatPiDivided2), x);
+    x = vbslq_f32(ltNegPi2, vsubq_f32(vdupq_n_f32(-::nn::util::detail::FloatPi), x), x);
+    uint32x4_t notReflected = vbicq_u32(vmvnq_u32(ltNegPi2), gtPi2);
+    float32x4_t x2 = vmulq_f32(x, x);
+    float32x4_t sv1 = vdupq_n_f32(SinCoefficients[1]);
+    float32x4_t sv0 = vdupq_n_f32(-SinCoefficients[0]);
+    float32x4_t sv2 = vdupq_n_f32(-SinCoefficients[2]);
+    float32x4_t sv3 = vdupq_n_f32(SinCoefficients[3]);
+    float32x4_t sv4 = vdupq_n_f32(-SinCoefficients[4]);
+    float32x4_t cv1 = vdupq_n_f32(CosCoefficients[1]);
+    float32x4_t cv0 = vdupq_n_f32(-CosCoefficients[0]);
+    float32x4_t cv2 = vdupq_n_f32(-CosCoefficients[2]);
+    float32x4_t cv3 = vdupq_n_f32(CosCoefficients[3]);
+    float32x4_t cv4 = vdupq_n_f32(-CosCoefficients[4]);
+    float32x4_t c = vfmaq_f32(cv1, cv0, x2);
+    float32x4_t s = vfmaq_f32(sv1, sv0, x2);
+    c = vfmaq_f32(cv2, c, x2);
+    s = vfmaq_f32(sv2, s, x2);
+    c = vfmaq_f32(cv3, c, x2);
+    s = vfmaq_f32(sv3, s, x2);
+    c = vfmaq_f32(cv4, c, x2);
+    s = vfmaq_f32(sv4, s, x2);
+    c = vfmaq_f32(vdupq_n_f32(1.0f), c, x2);
+    s = vfmaq_f32(vdupq_n_f32(1.0f), s, x2);
+    s = vmulq_f32(x, s);
+    c = vbslq_f32(notReflected, c, vnegq_f32(c));
+    *pOutSin = s;
+    *pOutCos = c;
+}
+
 __attribute__((always_inline)) inline void ResetLocalMtx(nn::g3d::LocalMtx* local,
                                                            const nn::g3d::ResBone& bone) {
     local->flag = bone.GetFlag() & 0x0f870000;
-    nn::util::VectorLoad(&local->scale, bone.GetScale());
+    local->scale._v = LoadFloat3(&bone.GetScale().x);
 
     const nn::util::Float4& rotate = bone.GetRotate();
-    float32x4_t r = nn::util::neon::VectorSet(rotate.x, rotate.y, rotate.z, 0.0f);
+    float32x4_t r = LoadFloat3(&rotate.x);
+    const nn::util::Float3& pos = bone.GetTranslate();
+    float32x4_t translate = LoadFloat3(&pos.x);
     float32x4_t s, c;
-    nn::util::neon::VectorSinCosEst(&s, &c, r);
-    f32 sx = vgetq_lane_f32(s, 0);
+    VectorSinCosEstLocal(&s, &c, r);
+    float32x2_t sinZw = vget_high_f32(s);
+    float32x2_t cosZw = vget_high_f32(c);
+    float32x2_t czsz = vzip1_f32(cosZw, sinZw);
+    float32x2_t szcz2 = vzip1_f32(sinZw, cosZw);
     f32 sy = vgetq_lane_f32(s, 1);
-    f32 sz = vgetq_lane_f32(s, 2);
-    f32 cx = vgetq_lane_f32(c, 0);
     f32 cy = vgetq_lane_f32(c, 1);
-    f32 cz = vgetq_lane_f32(c, 2);
-    float32x2_t czsz = {cz, sz};
-    float32x4_t szcz = vcombine_f32(float32x2_t{sz, cz}, vdup_n_f32(0.0f));
-    float32x4_t q = vcombine_f32(vmul_f32(vdup_n_f32(sy), czsz), vmul_f32(float32x2_t{cy, 0.0f}, float32x2_t{1.0f, 0.0f}));
-    float32x4_t row1 = vaddq_f32(vmulq_f32(vmulq_n_f32(szcz, cx), float32x4_t{-1.0f, 1.0f, 0.0f, 0.0f}), vmulq_n_f32(q, sx));
-    float32x4_t row2 = vaddq_f32(vmulq_f32(vmulq_n_f32(szcz, sx), float32x4_t{1.0f, -1.0f, 0.0f, 0.0f}), vmulq_n_f32(q, cx));
-    local->mtx._m.val[0] = vcombine_f32(vmul_f32(vdup_n_f32(cy), czsz), vmul_f32(float32x2_t{sy, 0.0f}, float32x2_t{-1.0f, 0.0f}));
+    float32x4_t row0 = vcombine_f32(vmul_f32(czsz, float32x2_t{cy, cy}), vmul_f32(float32x2_t{sy, 0.0f}, float32x2_t{-1.0f, 0.0f}));
+    float32x4_t q = vcombine_f32(vmul_f32(czsz, float32x2_t{sy, sy}), vmul_f32(float32x2_t{cy, 0.0f}, float32x2_t{1.0f, 0.0f}));
+    float32x4_t szcz = vcombine_f32(szcz2, vdup_n_f32(0.0f));
+    float32x4_t row1 = vaddq_f32(vmulq_f32(vmulq_laneq_f32(szcz, c, 0), float32x4_t{-1.0f, 1.0f, 0.0f, 0.0f}), vmulq_laneq_f32(q, s, 0));
+    float32x4_t row2 = vaddq_f32(vmulq_f32(vmulq_laneq_f32(szcz, s, 0), float32x4_t{1.0f, -1.0f, 0.0f, 0.0f}), vmulq_laneq_f32(q, c, 0));
+    local->mtx._m.val[0] = row0;
     local->mtx._m.val[1] = row1;
     local->mtx._m.val[2] = row2;
-    const nn::util::Float3& pos = bone.GetTranslate();
-    local->mtx._m.val[3] = nn::util::neon::VectorSet(pos.x, pos.y, pos.z, 0.0f);
+    local->mtx._m.val[3] = translate;
 }
 
 // Frees the buffers of `count` material animations, then the array.
@@ -444,7 +488,8 @@ void Anim::calc() {
 // 0x71002390e8
 void Anim::unbind() {
     if (m_SkeletalAnim.HasResource() && m_ModelObj->GetSkeleton() != nullptr) {
-        for (s32 i = 0; i < m_SkeletalAnim.m_BindCount; i++) {
+        s32 bindCount = m_SkeletalAnim.m_BindCount;
+        for (s32 i = 0; i < bindCount; i++) {
             s32 boneIndex = m_SkeletalAnim.m_pBindTable[i] & 0x7fff;
             if (boneIndex == 0x7fff) {
                 continue;
@@ -454,7 +499,8 @@ void Anim::unbind() {
         }
     }
     if (m_BoneVisibilityAnim.HasResource() && m_ModelObj->GetSkeleton() != nullptr) {
-        for (s32 i = 0; i < m_BoneVisibilityAnim.m_BindCount; i++) {
+        s32 bindCount = m_BoneVisibilityAnim.m_BindCount;
+        for (s32 i = 0; i < bindCount; i++) {
             s32 boneIndex = m_BoneVisibilityAnim.m_pBindTable[i] & 0x7fff;
             if (boneIndex == 0x7fff) {
                 continue;
@@ -462,7 +508,7 @@ void Anim::unbind() {
             m_ModelObj->SetBoneVisibility(boneIndex, m_ModelObj->GetSkeleton()->GetBoneArray()[boneIndex].IsVisible());
         }
         if (m_Model->m_VisibilityAnimToScale) {
-            for (s32 i = 0; i < m_BoneVisibilityAnim.m_BindCount; i++) {
+            for (s32 i = 0; i < bindCount; i++) {
                 s32 boneIndex = m_BoneVisibilityAnim.m_pBindTable[i] & 0x7fff;
                 if (boneIndex == 0x7fff) {
                     continue;
@@ -473,7 +519,8 @@ void Anim::unbind() {
         }
     }
     if (m_VisibilityAnim.HasResource()) {
-        for (s32 i = 0; i < m_VisibilityAnim.m_BindCount; i++) {
+        s32 bindCount = m_VisibilityAnim.m_BindCount;
+        for (s32 i = 0; i < bindCount; i++) {
             s32 matIndex = m_VisibilityAnim.m_pBindTable[i] & 0x7fff;
             if (matIndex == 0x7fff) {
                 continue;
@@ -486,7 +533,8 @@ void Anim::unbind() {
         }
     }
     if (m_ShapeAnim.HasResource()) {
-        for (s32 i = 0; i < m_ShapeAnim.m_BindCount; i++) {
+        s32 bindCount = m_ShapeAnim.m_BindCount;
+        for (s32 i = 0; i < bindCount; i++) {
             s32 shapeIndex = m_ShapeAnim.m_pBindTable[i] & 0x7fff;
             if (shapeIndex == 0x7fff) {
                 continue;
@@ -498,7 +546,8 @@ void Anim::unbind() {
 
 // 0x710023986c
 void Anim::unbindVisibleBones() {
-    for (s32 i = 0; i < m_BoneVisibilityAnim.m_BindCount; i++) {
+    s32 bindCount = m_BoneVisibilityAnim.m_BindCount;
+    for (s32 i = 0; i < bindCount; i++) {
         s32 boneIndex = m_BoneVisibilityAnim.m_pBindTable[i] & 0x7fff;
         if (boneIndex == 0x7fff || !m_ModelObj->IsBoneVisible(boneIndex)) {
             continue;
@@ -520,31 +569,12 @@ ModelAnimSet::ModelAnimSet(const CreateArg& arg)
       m_SkeletalBlend(),
       m_Callbacks(),
       m_Timer(&sys::time::g_Manager->m_Timers[1]),
-      m_Table(nullptr) {
-    if (arg.m_Model->m_File != nullptr) {
-        m_Table = reinterpret_cast<AnimTable*>(arg.m_Model->m_File->m_Bindings);
-    }
+      m_Table(arg.m_Model->m_File != nullptr ? reinterpret_cast<AnimTable*>(arg.m_Model->m_File->m_Bindings)
+                                             : nullptr) {
     if (m_Table == nullptr) {
         m_Table = new AnimTable(nullptr, arg.m_Model->m_G3dFile);
     }
-    anim::SkeletalBlend* blend = new anim::SkeletalBlend();
-    blend->m_AnimSet = this;
-    nn::g3d::ModelObj* modelObj = static_cast<nn::g3d::ModelObj*>(m_Model->getG3dModel());
-    blend->m_Blender.m_pSkeleton = modelObj->GetSkeleton();
-    blend->m_Blender.m_pCallback = nullptr;
-    u16 maxBones = static_cast<u16>(
-        static_cast<nn::g3d::ModelObj*>(blend->m_AnimSet->m_Model->getG3dModel())->GetResource()->GetSkeleton()->GetBoneCount());
-    void* buf = mem::g_Manager->Alloc(maxBones != 0 ? maxBones * 0x50 : 0, 0x10, 3);
-    blend->m_Blender.m_pBufferPtr = buf;
-    blend->m_Blender.m_MaxBoneCount = maxBones;
-    blend->m_Blender.m_BoneCount = maxBones;
-    blend->m_Blender.m_pResultBuffer = (buf != nullptr && maxBones != 0) ? buf : nullptr;
-    blend->m_Blender.m_Flag = 8;
-    u16 boneCount = static_cast<u16>(
-        static_cast<nn::g3d::ModelObj*>(blend->m_AnimSet->m_Model->getG3dModel())->GetSkeleton()->GetBoneCount());
-    blend->m_Blender.m_BoneCount = boneCount;
-    blend->m_Blender.m_Flag = (blend->m_Blender.m_Flag & ~0xfu) | 0xeu;
-    std::memset(blend->m_Blender.m_pResultBuffer, 0, boneCount * 0x50);
+    anim::SkeletalBlend* blend = new anim::SkeletalBlend(this);
     m_SkeletalBlend.reset(blend);
     // The file's animations are bound to the model's resource ahead of use.
     for (int i = 0; i < m_ResFile->GetSkeletalAnimCount(); i++) {
@@ -642,6 +672,7 @@ ModelAnim* ModelAnimSet::play(const char* name, s32 index, u64 flags) {
     if (it == m_Table->m_Entries.end()) {
         return nullptr;
     }
+    FAKE_USE_VOLATILE(static_cast<u64>(hash));
     if ((flags & 1) == 0) {
         arg.m_StartFrame = it->second->m_StartFrame;
     }

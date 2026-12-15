@@ -138,13 +138,25 @@ void CMeshWiiU::SetMatrix(const math::Mtx43& mtx) {
 // 0x710020fd10
 void CMeshWiiU::GetNormalMatrix(math::Mtx43* out) const {
     if (m_IsScaled) {
-        // The inverse transpose of the rotation and scale.
-        *out = m_Matrix;
-        out->InverseTranspose();
+        float32x4_t r0 = m_Matrix._m.val[0];
+        out->_m.val[0] = r0;
+        float32x4_t r1 = m_Matrix._m.val[1];
+        out->_m.val[1] = r1;
+        float32x4x4_t m;
+        m.val[0] = r0;
+        m.val[1] = r1;
+        m.val[2] = m_Matrix._m.val[2];
+        f32 det;
+        out->_m = nn::util::neon::MatrixInverse4x3(&det, m);
         out->set_axis_w(math::Vec3(0.0f, 0.0f, 0.0f));
         return;
     }
-    *out = math::Mtx43::MakeTranspose(m_InvMatrix);
+    float32x4_t r0 = m_InvMatrix._m.val[0];
+    out->_m.val[0] = r0;
+    float32x4_t r1 = m_InvMatrix._m.val[1];
+    out->_m.val[1] = r1;
+    float32x4_t r2 = m_InvMatrix._m.val[2];
+    nn::util::neon::MatrixTranspose4x3(&out->_m, r0, r1, r2);
     out->set_axis_w(math::Vec3(0.0f, 0.0f, 0.0f));
 }
 
@@ -343,39 +355,3 @@ void CMeshWiiU::Load(const void* data) {
     m_IsNonUniform = false;
     m_Scale = 1.0f;
 }
-
-// 0x7100211b6c
-void CModelWiiU::Allocate(u32 count) {
-    m_MeshCount = count;
-    if (count != 0) {
-        m_Meshes = new CMeshWiiU[count];
-    }
-}
-
-// 0x7100211c58
-void CModelWiiU::Load(void* stream) {
-    CCollisionReader* reader = static_cast<CCollisionReader*>(stream);
-    reader->Skip(8);
-    u32 count;
-    reader->Read(&count);
-    reader->Skip(0x24 - 0xc);
-    Allocate(count);
-    for (u32 i = 0; i < m_MeshCount; i++) {
-        m_Meshes[i].Load(reader);
-    }
-    CalcCounts();
-}
-
-// 0x7100211d20
-CMeshT* CModelWiiU::GetMesh() {
-    static CMeshWiiU s_Dummy;
-    if (!s_Dummy.m_Disabled) {
-        strcpy(s_Dummy.m_Name, "DummyMesh");
-        s_Dummy.m_Disabled = 1;
-        s_Dummy.m_Kind = 1;
-        s_Dummy.m_Str = "";
-    }
-    return &s_Dummy;
-}
-
-void CModelWiiU::Reserved() {}

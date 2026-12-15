@@ -31,10 +31,14 @@ void AfterReflectionComponent::calc() {
         return;
     }
     AfterReflectionSetting* setting = m_Setting.get();
-    bool categoryOn = setting->m_IgnoreCategoryFlag ||
-                      g_Manager->m_Renderer->m_AfterReflectionCategories[GetAfterReflectionCategory(setting->m_Kind)];
+    // An int, not a bool: the "!categoryOn" test then folds early into the
+    // m_Enable branch and keeps the category flag positive, as in the original.
+    s32 categoryOn = setting->m_IgnoreCategoryFlag ||
+                     g_Manager->m_Renderer->m_AfterReflectionCategories[GetAfterReflectionCategory(setting->m_Kind)];
     bool shown = false;
-    if (setting->m_Enable && categoryOn) {
+    if (!setting->m_Enable || !categoryOn) {
+        setting->m_Hidden = true;
+    } else {
         bool enables = g_Manager->m_Renderer->m_EnablesAfterReflection;
         setting->m_Hidden = true;
         if (enables) {
@@ -49,8 +53,6 @@ void AfterReflectionComponent::calc() {
                 }
             }
         }
-    } else {
-        setting->m_Hidden = true;
     }
     if (setting->m_Link != nullptr) {
         bool visible = !setting->m_Hidden && shown;
@@ -122,7 +124,7 @@ bool AfterReflectionComponent::isEnabled() const {
     }
     const AfterReflectionSetting* setting = m_Setting.get();
     bool categoryOn = setting->m_IgnoreCategoryFlag ||
-                      g_Manager->m_Renderer->m_AfterReflectionCategories[GetAfterReflectionCategory(setting->m_Kind)];
+                     g_Manager->m_Renderer->m_AfterReflectionCategories[GetAfterReflectionCategory(setting->m_Kind)];
     return setting->m_Enable && categoryOn;
 }
 

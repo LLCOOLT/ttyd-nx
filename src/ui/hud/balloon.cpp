@@ -227,14 +227,20 @@ Balloon::Balloon(Manager* manager)
 
 // 0x71006a10a4
 Balloon::~Balloon() {
-    if (m_Node != nullptr) {
-        m_Node->removeUI(m_ActionUI);
-    }
-    if (m_Node != nullptr) {
-        m_Node->removeUI(m_KeyUI);
-    }
-    if (m_Node != nullptr) {
-        g_SceneNodes->removeNode(m_Node);
+    if (ui::SceneNode* node = m_Node) {
+        if (m_ActionUI != nullptr) {
+            node->removeUI(m_ActionUI);
+            node = m_Node;
+        }
+        if (node != nullptr) {
+            if (m_KeyUI != nullptr) {
+                node->removeUI(m_KeyUI);
+                node = m_Node;
+            }
+            if (node != nullptr) {
+                g_SceneNodes->removeNode(node);
+            }
+        }
     }
     if (m_Model != nullptr) {
         m_Model->destroy();

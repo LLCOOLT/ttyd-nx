@@ -146,6 +146,7 @@ public:
     static const s32 CHANNEL_ALL = 11;
 
     struct Bus {
+        Bus() : m_Data(nullptr), m_PrevData(nullptr), m_HasFx(), m_Channel(CHANNEL_ALL) {}
         const data::EffectData* m_Data;
         const data::EffectData* m_PrevData;
         f32 m_Volume;
@@ -351,8 +352,8 @@ public:
     VoiceHandle PlayVoiceData(const Handle& owner, const char* name, const char* flag_name,
                               const data::VoiceInfo* info, const Handle& actor, const PlayParam& param,
                               const Handle& listener);
-    VoiceHandle PlayVoicePos(const Handle& owner, f32 x, f32 y, f32 z, const char* name, const char* flag_name,
-                             u32 flag_hash, const char* sub_name, const PlayParam& param);
+    VoiceHandle PlayVoicePos(const Handle& owner, const char* name, const char* flag_name, u32 flag_hash,
+                             f32 x, f32 y, f32 z, const char* sub_name, const PlayParam& param);
     VoiceHandle PlayVoicePos(const Handle& owner, const char* name, const char* flag_name, const fnd::Vec3& pos,
                              const char* sub_name, const PlayParam& param);
     // Frees the stopped voices when a voice pool is full (0x7100033b60).
@@ -537,7 +538,7 @@ public:
     void RemoveAdditionalArchive(const char* archive, const char* name);
     // Moves the voices that keep their position (0x710003b540) and those on a velocity path
     // (0x710003b13c).
-    void UpdateFixedPosition();
+    void UpdateFixedPosition(Voice* voice);
     void UpdateVelocity(Voice* voice);
 
     // The functions the sound API (src/snd/api.cpp) forwards to, not decompiled yet. The listener

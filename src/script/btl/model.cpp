@@ -28,6 +28,14 @@ using wld::btl::unit::Model;
 using wld::btl::unit::ModelHandle;
 using gfx::models::DefaultObj;
 
+namespace wld {
+namespace chr {
+// Makes `chr` follow `target`'s locator (src/wld/chr/chr.cpp, declared here as in
+// src/script/chr_8.cpp because wld/chr/chr.h is wide); inlined here only after the link.
+void FollowChr(Chr* chr, const ChrHandle& target, const char* locator, bool keepRelative, bool ignoreHit);
+}  // namespace chr
+}  // namespace wld
+
 // The type of DivePosition from which the model stops at the floor (the rest is IntplSub's mode).
 static const s32 DIVE_TYPE_FLOOR = 100;
 
@@ -300,16 +308,13 @@ static void ApplyGlowFilter(ModelHandle handle, const as::string& node_name, boo
     as::Context::current()->done();
 }
 
+// Makes the model follow the target model's locator `node` (moving only, when pos_only).
+// The parameter block is FollowChr's, inlined after the link: its alloca comes before the
+// temporary ChrHandle's and its clearing after the c_str call.
 // 0x710084cc10
 static void SetFollow(ModelHandle handle, ModelHandle target, const as::string& node, bool pos_only) {
     if (Model* model = handle.get()) {
-        wld::chr::FollowParam param = {};
-        wld::chr::ChrHandle targetHandle(target.get());
-        param.locator = node.c_str();
-        param.keepRelative = true;
-        param.ignoreVisible = false;
-        param.ignoreHit = pos_only;
-        model->setFollow(targetHandle, param);
+        wld::chr::FollowChr(model, wld::chr::ChrHandle(target.get()), node.c_str(), true, pos_only);
     }
     as::Context::current()->done();
 }

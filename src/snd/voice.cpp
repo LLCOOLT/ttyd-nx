@@ -177,7 +177,7 @@ bool Voice::UpdateVoice(bool start) {
             if (actor != nullptr && (!m_OwnsActor || actor->m_Following)) {
                 SetPos(actor->GetPos());
             }
-            m_Owner->UpdateFixedPosition();
+            m_Owner->UpdateFixedPosition(this);
         }
     } else {
         if (actor == nullptr) {
@@ -185,15 +185,15 @@ bool Voice::UpdateVoice(bool start) {
         } else {
             if (!m_OwnsActor || actor->m_Following) {
                 SetPos(actor->GetPos());
+                SetVelocity(actor->GetVelocity());
             } else {
-                SetPos(actor->GetVelocity());
+                SetVelocity(actor->GetVelocity());
             }
-            SetVelocity(actor->GetVelocity());
         }
         m_Owner->UpdateVelocity(this);
     }
-    if (EffectSignal* signal = m_EffectSignal.Get<EffectSignal>()) {
-        signal->SetPos(GetPos());
+    if (evt::TriggerSet* trigger = m_EffectSignal.Get<evt::TriggerSet>()) {
+        trigger->SetPos(GetPos());
     }
     evt::ActionSet* event = m_Event.Get<evt::ActionSet>();
     if (event != nullptr) {
@@ -211,49 +211,46 @@ bool Voice::UpdateVoice(bool start) {
     }
 
     // Steps through the play states as far as they go this frame.
-    switch (m_State) {
-    case VOICE_STATE_CREATED:
+    if (m_State == VOICE_STATE_CREATED) {
         if (m_Data->IsOption(data::VoiceBuffer::OPTION_STREAM_CACHE) &&
             target::g_Target->IsLoaded(m_SoundId, m_ArchiveId)) {
-            m_StreamCache = m_Owner->m_FileStreamManager->OpenStream(m_Label);
+            m_StreamCache = m_Owner->m_FileStreamManager->OpenStream(m_Label, true);
             m_Caching = true;
         }
         m_State = VOICE_STATE_LOADING;
-        // fall through
-    case VOICE_STATE_LOADING:
+    }
+    if (m_State == VOICE_STATE_LOADING) {
         if (m_StreamCache != nullptr && !m_Cached) {
             if (!m_Owner->m_FileStreamManager->IsStreamReady(m_StreamCache)) {
-                break;
+                goto loading;
             }
             m_Caching = false;
             m_Cached = true;
         }
         m_State = VOICE_STATE_STARTING;
-        // fall through
-    case VOICE_STATE_STARTING:
+    }
+loading:
+    if (m_State == VOICE_STATE_STARTING) {
         StartSound();
         m_State = VOICE_STATE_STARTED;
-        // fall through
-    case VOICE_STATE_STARTED:
-        if (m_Caching) {
-            break;
-        }
+    }
+    if (m_State == VOICE_STATE_STARTED && !m_Caching) {
         if (!m_Prepared) {
             if (m_Sound == nullptr) {
-                break;
+                goto started;
             }
             if (!m_Sound->IsAttached() || m_Sound->IsPrepared()) {
                 m_Preparing = false;
                 m_Prepared = true;
             } else if (!m_Prepared) {
-                break;
+                goto started;
             }
         }
         if (!m_WaitStart) {
             m_State = VOICE_STATE_PREPARED;
         }
-        break;
     }
+started:
     if (m_State == VOICE_STATE_PREPARED && GetDelay() <= 0.0f) {
         if (m_Data->IsOption(data::VoiceBuffer::OPTION_AUTO_STOP) && AutoStopOutOfRange()) {
             return false;
@@ -282,7 +279,7 @@ bool Voice::UpdateVoice(bool start) {
     if (m_State == VOICE_STATE_PLAYING) {
         // Stops once the sound and the envelope are done.
         bool done = false;
-        if (m_Data->m_MaxTime < 0.0f || IsEnvelopeEnd()) {
+        if (!(m_Data->m_MaxTime >= 0.0f) || IsEnvelopeEnd()) {
             if ((m_Data->m_NoSound == 0 || m_Data->m_Loop == 0 || IsEnvelopeEnd()) &&
                 (IsEnvelopeDone() || !m_Sound->IsAttached())) {
                 done = true;

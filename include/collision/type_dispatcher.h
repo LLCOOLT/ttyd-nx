@@ -68,8 +68,13 @@ private:
     }
 
     typename std::vector<const std::type_info*>::const_iterator findtype(const std::type_info& type) const {
-        return std::find_if(m_Types.begin(), m_Types.end(),
-                            [&type](const std::type_info* t) { return *t == type; });
+        typename std::vector<const std::type_info*>::const_iterator it = m_Types.begin();
+        for (; it != m_Types.end(); ++it) {
+            if (**it == type) {
+                break;
+            }
+        }
+        return it;
     }
 
     // The table slot of the pair (a, b): every pair of the first n types lies below n * n.

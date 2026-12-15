@@ -68,27 +68,34 @@ void puniModeBubbleBreak(Puni* puni) {
 // then lets it fall (PUNI_MODE_FALL).
 // 0x7100864670
 void puniModeBubbleFall(Puni* puni) {
+    // The step is read before the switch: its low rank keeps main's step * k + angle order (the
+    // load is sunk into the rocking case later, at the machine level).
+    f32 step = std::min(pouch::g_PouchData->fieldTimeStep, 2.0f);
     switch (puni->m_SubMode) {
     case 1:
     case 2: {
-        f32 step = std::min(pouch::g_PouchData->fieldTimeStep, 2.0f);
         // FIXME: m_JumpBaseY holds the rock's angle (degrees), m_JumpA its rise and m_JumpB the
         // side the target lies on (1 or -1); the jump names do not fit this mode.
         f32 angle = puni->m_JumpBaseY;
-        f32 s = nn::util::SinEst(angle * nn::util::FloatPi / 180.0f);
+        // Main builds pi in a register (a literal, not the SDK's FloatPi).
+        f32 s = nn::util::SinEst(angle * 3.14159265f / 180.0f);
         f32 speed = puni->m_JumpB * 0.080000006f;
-        f32 scale = angle > 180.0f ? 0.45f : 0.5f;
-        f32 next = std::min(step * 5.2941175f + angle, 360.0f);
+        // Main's select takes 0.5 when angle <= 180 (fcsel hi), so NaN gives 0.45.
+        f32 scale = !(angle <= 180.0f) ? 0.45f : 0.5f;
         puni->m_JumpA = scale * s;
+        f32 next = std::min(step * 5.2941175f + angle, 360.0f);
         puni->m_Velocity = math::Vec3(speed, 0.0f, puni->m_FallSpeedZ);
         puni->m_JumpBaseY = next;
         wld::fld::g_Manager->m_PuniManager->move(puni, 0);
+        // m_Sway, m_RollSpeed and the word after them are one vector (as in puniSound); main sets
+        // its y lane, so the reset stores the whole vector.
+        math::Vec3& offset = *reinterpret_cast<math::Vec3*>(&puni->m_Sway);
         f32 wait = puni->m_ModeWait;
-        puni->m_RollSpeed = step * puni->m_JumpA + puni->m_RollSpeed;
+        offset.set_y(step * puni->m_JumpA + offset.get_y());
         puni->m_ModeWait = wait - step;
         if (wait - step <= 0.0f) {
             puni->m_SubMode = 5;
-            puni->m_RollSpeed = 0.0f;
+            offset.set_y(0.0f);
         }
         break;
     }
@@ -103,15 +110,20 @@ void puniModeBubbleFall(Puni* puni) {
         }
         if (target != nullptr) {
             bool left = puni->m_Pos.get_x() > target->m_Pos.get_x();
-            puni->m_JumpB = left ? -1.0f : 1.0f;
-            puni->m_Dir = left ? 270.0f : 90.0f;
+            f32 side = left ? -1.0f : 1.0f;
+            f32 dir = left ? 270.0f : 90.0f;
+            puni->m_JumpB = side;
+            puni->m_Dir = dir;
+            // The target's z is read here, before the constant stores: main loads it ahead of them.
+            f32 speedZ = (target->m_Pos.get_z() - puni->m_Pos.get_z()) / 68.0f;
             puni->m_RollSpeed = 0.0f;
             puni->m_ModeWait = 68.0f;
             puni->m_Velocity.set_x(0.080000006f);
             puni->m_JumpBaseY = 1.0f;
-            puni->m_FallSpeedZ = (target->m_Pos.get_z() - puni->m_Pos.get_z()) / 68.0f;
+            puni->m_FallSpeedZ = speedZ;
             puni->m_Model->m_Flags |= PUNI_MODEL_FLAG_HIDE;
             puni->m_SubMode = 1;
+            return;
         } else {
             puni->m_SubMode = 5;
         }
@@ -122,8 +134,10 @@ void puniModeBubbleFall(Puni* puni) {
     if (puni->m_SubMode != 5) {
         return;
     }
-    puni->m_Mode = PUNI_MODE_FALL;
+    // The velocity is cleared before the mode is set: this order lets the flag byte be loaded
+    // ahead of both stores, as in main.
     puni->m_Velocity = math::Vec3(0.0f, 0.0f, 0.0f);
+    puni->m_Mode = PUNI_MODE_FALL;
     if (!(puni->m_Flags & PUNI_FLAG_ChibiToge)) {
         puni->m_FallSe = snd::se::PlayPos("", "SE_EVT_mri_Bubble_FallDown", puni->m_Pos.get_x(), puni->m_Pos.get_y(),
                                           puni->m_Pos.get_z(), snd::Fade(0.0f), 0.0f, 1.0f);
@@ -151,14 +165,17 @@ void puniModeBubbleFloat(Puni* puni) {
     case 2: {
         math::Vec3 back = puni->m_LastVelocity;
         back.Normalize();
-        math::Vec3 dest = puni->m_Pos + back * -2.0f;
+        math::Vec3 pos = puni->m_Pos;
+        s64 startTime = pouch::g_PouchData->fieldTime;
         puni->m_JumpBaseY = -8.0f;  // FIXME: the hop's t*t factor
-        puni->m_StartTime = pouch::g_PouchData->fieldTime;
-        puni->m_MoveStart = puni->m_Pos;
+        f32 jumpA = (puni->m_SafePos.get_y() - pos.get_y()) + 8.0f;  // FIXME: the hop's t factor
+        puni->m_SubMode = 3;
+        puni->m_StartTime = startTime;
+        puni->m_MoveStart = pos;
+        math::Vec3 dest = pos + back * -2.0f;
         puni->m_SafePos.set_x(dest.get_x());
         puni->m_SafePos.set_z(dest.get_z());
-        puni->m_SubMode = 3;
-        puni->m_JumpA = (puni->m_SafePos.get_y() - puni->m_Pos.get_y()) + 8.0f;  // FIXME: the hop's t factor
+        puni->m_JumpA = jumpA;
     }
         // fall through
     case 3: {
@@ -169,9 +186,11 @@ void puniModeBubbleFloat(Puni* puni) {
             f32 t = static_cast<f32>(time) / 30.0f;
             puni->m_Pos.set_x(IntplValue(puni->m_MoveStart.get_x(), puni->m_SafePos.get_x(), 0, time, 30, false));
             f32 z = IntplValue(puni->m_MoveStart.get_z(), puni->m_SafePos.get_z(), 0, time, 30, false);
+            math::Vec3 pos = puni->m_Pos;
             f32 y = t * (t * puni->m_JumpBaseY + puni->m_JumpA) + puni->m_MoveStart.get_y();
-            puni->m_Pos.set_y(y);
-            puni->m_Pos.set_z(z);
+            pos.set_y(y);
+            pos.set_z(z);
+            puni->m_Pos = pos;
             // Main stores the previous position as its own lane-2/lane-3 inserts after m_Pos's
             // store; a plain copy is folded into one stp.
             puni->m_PrevPos._v = nn::util::neon::VectorZeroW(puni->m_Pos._v);
@@ -256,12 +275,13 @@ void puniModeBubble(Puni* puni) {
         // fall through
     case 1: {
         // FIXME: m_RouteIndex holds the frames between turns and m_RouteEnd the number of turns.
-        std::uniform_int_distribution<s32> dist(0, 0x7fff);
-        puni->m_RouteIndex = dist(math::g_RandomEngine) % 21 + 30;
-        puni->m_RouteEnd = dist(math::g_RandomEngine) % 6 + 5;
-        puni->m_SubMode = 5;
+        // math::Randi (random.cpp) is inlined only at the link, so the frame keeps no distribution
+        // objects and the common end stays a tail call, as in main.
+        puni->m_RouteIndex = math::Randi(0x7fff) % 21 + 30;
+        puni->m_RouteEnd = math::Randi(0x7fff) % 6 + 5;
         puni->m_ModeWait = static_cast<f32>(puni->m_RouteIndex);
         puni->m_JumpB = static_cast<f32>(puni->m_RouteEnd);
+        puni->m_SubMode = 5;  // after the conversions: main stores it after the route end
         wait = puni->m_ModeWait;
         break;
     }
@@ -284,8 +304,7 @@ void puniModeBubble(Puni* puni) {
     case 10:
     case 11: {
         if (puni->m_SubMode == 10) {
-            std::uniform_int_distribution<s32> dist(0, 0x7fff);
-            puni->m_ModeWait = static_cast<f32>(dist(math::g_RandomEngine) % 41 + 100);
+            puni->m_ModeWait = static_cast<f32>(math::Randi(0x7fff) % 41 + 100);
             puni->m_SubMode = 11;
         }
         f32 step = std::min(pouch::g_PouchData->fieldTimeStep, 2.0f);
@@ -303,8 +322,9 @@ void puniModeBubble(Puni* puni) {
         puni->m_ModeWait = wait - step;
         if (wait - step <= 0.0f) {
             f32 turns = puni->m_JumpB;
-            puni->m_JumpB = turns - step;
+            // The direction first: main converts the turns before it subtracts the step.
             puni->m_Dir = (static_cast<s32>(turns) & 1) ? 90.0f : 270.0f;
+            puni->m_JumpB = turns - step;
             if (puni->m_JumpB <= 0.0f) {
                 puni->m_SubMode = 8;
             } else {
@@ -342,12 +362,16 @@ check:
         if (static_cast<u32>(puni->m_Random) != g_PuniFrame % 102) {
             return;
         }
-        math::Vec3 hit(0.0f, 0.0f, 0.0f);
+        // The manager is read before the vectors are built (main loads it ahead of the stores),
+        // `hit` is zeroed whole (one stp) and `down` is named, so the sound's result keeps a slot
+        // of its own as in main's frame.
+        wld::fld::sentai::puni::Manager* manager = wld::fld::g_Manager->m_PuniManager;
+        math::Vec3 hit;
         math::Vec3 start = puni->m_Pos + math::Vec3(0.0f, 0.1f, 0.0f);
-        if (wld::fld::g_Manager->m_PuniManager->checkFloor(start, math::Vec3(0.0f, -1.0f, 0.0f), &hit, 1.0f) != 0) {
+        math::Vec3 down(0.0f, -1.0f, 0.0f);
+        if (manager->checkFloor(start, down, &hit, 1.0f) != 0) {
             return;
         }
-        math::Vec3 pos = puni->m_Pos;
         puni->m_Velocity = math::Vec3(0.0f, 0.0f, 0.0f);
         puni->m_Mode = PUNI_MODE_FALL;
         puni->m_SubMode = 0;
@@ -355,9 +379,14 @@ check:
         puni->m_Roll = 0.0f;
         puni->m_RollScale = 0.0f;
         puni->m_RollSpeed = 0.0f;
-        puni->m_FallSe = snd::se::PlayPos("", "SE_EVT_mri_Bubble_FallDown", pos.get_x(), pos.get_y(), pos.get_z(),
+        puni->m_FallSe = snd::se::PlayPos("", "SE_EVT_mri_Bubble_FallDown", puni->m_Pos.get_x(),
+                                          puni->m_Pos.get_y(), puni->m_Pos.get_z(),
                                           snd::Fade(0.0f), 0.0f, 1.0f);
         puni->m_Anim = POSE_NOM_NUM;
+        // Main clears the roll again after the sound (0x7100865dec).
+        puni->m_Roll = 0.0f;
+        puni->m_RollScale = 0.0f;
+        puni->m_RollSpeed = 0.0f;
         return;
     }
     puni->m_SubMode = 0;
