@@ -112,6 +112,12 @@ class ScriptHandle : public Handle<Script> {
 public:
     ScriptHandle() {}
     explicit ScriptHandle(Script* script) : Handle<Script>(script) {}
+
+    // ScriptHandle(script), out of line (src/as/handle/handle.cpp): ThinLTO inlines it into
+    // other units only at the link, so the caller's own optimisation cannot see that a loop
+    // that takes a handle to an unregistered script never ends (Manager::destroyScripts).
+    // FAKE (docs/FAKES.md): no symbol of its own in main.
+    static ScriptHandle Make(Script* script);
 };
 
 class ContextHandle : public Handle<Context> {

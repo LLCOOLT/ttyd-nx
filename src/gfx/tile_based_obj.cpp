@@ -26,6 +26,25 @@ extern void (*pfnc_nvnCommandBufferSetConservativeRasterDilate)(NVNcommandBuffer
 
 namespace gfx {
 
+// Not a function of its own in main (inlined at link time).
+const Shader* ShaderSelector::find(const s32* values, size_t count) const {
+    struct Combination {
+        s32 m_Index = 0;
+        s32 m_Stride = 1;
+        s32 m_Depth = 0;
+        s32 m_Values[32];
+    } combination;
+    size_t optionCount = m_OptionCounts.size();
+    size_t i = 0;
+    do {
+        combination.m_Index += combination.m_Stride * values[i];
+        combination.m_Stride *= m_OptionCounts[i];
+        combination.m_Values[combination.m_Depth++] = values[i];
+    } while (++i < optionCount);
+    return m_Programs[combination.m_Index].get();
+}
+
+
 namespace {
 
 // m_ParamBuffer ("LmtxCaustics", the type its fill lambda takes): the matrices of the lamps that
@@ -732,7 +751,7 @@ __attribute__((noinline)) void TileBasedObj::drawEx(CommandBuffer& buffer, bool 
         }
     }
 
-    const LightInfo* sun = useBakedSun ? renderer->m_BakeSunLight.m_Light : renderer->m_GlobalLight.m_Light;
+    const LightInfo* sun = useBakedSun ? renderer->m_BakeSunLight.m_Handle.m_Light : renderer->m_GlobalLight.m_Handle.m_Light;
     f32 sunScaleX = useBakedSun ? vgetq_lane_f32(renderer->m_SunColorScale._v, 0) : 1.0f;
     f32 sunScaleY = useBakedSun ? vgetq_lane_f32(renderer->m_SunColorScale._v, 1) : 1.0f;
     f32 sunScaleZ = useBakedSun ? vgetq_lane_f32(renderer->m_SunColorScale._v, 2) : 1.0f;
@@ -743,7 +762,7 @@ __attribute__((noinline)) void TileBasedObj::drawEx(CommandBuffer& buffer, bool 
         sunShadingType = afterReflection ? 2 : 1;
     }
 
-    const LightInfo* diffuse = renderer->m_DiffuseAmbientLight.m_Light;
+    const LightInfo* diffuse = renderer->m_DiffuseAmbientLight.m_Handle.m_Light;
     s32 applyDiffuseAmbient =
         (vgetq_lane_f32(diffuse->m_Color._v, 0) != vgetq_lane_f32(nn::util::Vector3f::ConstantZero._v, 0) ||
          vgetq_lane_f32(diffuse->m_Color._v, 1) != vgetq_lane_f32(nn::util::Vector3f::ConstantZero._v, 1) ||

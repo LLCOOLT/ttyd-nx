@@ -221,8 +221,8 @@ public:
     virtual void updateAbility();
 
     // Whether the partner must jump to keep following (0x710042dd1c): it is free to move, and the
-    // segment tests toward the follow destination find a step up it can reach; then m_FollowDest is
-    // the oldest follow point.
+    // segment tests toward the follow destination find a step up it can reach. When the way is
+    // clear and steep, m_FollowDest becomes the newest point of the path.
     bool checkFollowJump();
     // Not drawn while it follows, on the ground and culled (0x710042e24c).
     bool isHiddenFollowing();

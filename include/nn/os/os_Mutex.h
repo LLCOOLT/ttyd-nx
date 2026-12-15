@@ -33,7 +33,9 @@ void UnlockMutex(MutexType* mutex);
 class Mutex {
 public:
     explicit Mutex(bool recursive) { InitializeMutex(&m_Mutex, recursive, 0); }
-    ~Mutex() { FinalizeMutex(&m_Mutex); }
+    // FAKE (docs/FAKES.md): internal linkage, so every unit that registers a static mutex's
+    // destructor with atexit keeps its own 4-byte copy, as main does (0x7100277174, 0x71003bd1c8).
+    __attribute__((internal_linkage)) ~Mutex() { FinalizeMutex(&m_Mutex); }
 
     void Lock() { LockMutex(&m_Mutex); }
     bool TryLock() { return TryLockMutex(&m_Mutex); }

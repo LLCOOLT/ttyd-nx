@@ -37,7 +37,9 @@ static const char* const s_ZakoModelNames[6] = {"zako1", "zako2", "zako3", "zako
 // 0x71006f8b50
 void ZakogunExtInit() {
     StageWork* stage = g_BattleWork->m_StageWork;
-    zakogun_work = new (g_BattleAllocator.Allocate(sizeof(ZakoGunWork), 0x20)) ZakoGunWork();
+    ZakoGunWork* work = static_cast<ZakoGunWork*>(g_BattleAllocator.Allocate(sizeof(ZakoGunWork), 0x20));
+    zakogun_work = work;
+    new (work) ZakoGunWork;
     zakogun_work->members = static_cast<ZakoGun*>(g_BattleAllocator.Allocate(ZAKOGUN_MAX * sizeof(ZakoGun), 0x20));
     memset(zakogun_work->members, 0, ZAKOGUN_MAX * sizeof(ZakoGun));
     zakogun = zakogun_work->members;

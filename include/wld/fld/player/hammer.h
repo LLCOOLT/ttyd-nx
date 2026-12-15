@@ -19,7 +19,7 @@ struct ResultMeshHit {
     std::string node;  // 0x0: the mesh's node
     math::Vec3 pos;     // 0x20: where the hit is (collision::hit::CheckCTree::entryMeshHit)
     math::Vec3 normal;  // 0x30
-    u64 face;           // 0x40: cleared by entryMeshHit
+    u32 face;           // 0x40: cleared by entryMeshHit (a 32-bit store in main)
     u64 flags;         // 0x48: the mesh's attribute bits
     u32 attribute;     // 0x50
 };

@@ -325,24 +325,29 @@ void Model::setupCoin(s32 num) {
     for (s32 i = 0; i < COIN_DIGIT_COUNT - digits; i++) {
         setCoinDigit(i, -1);
     }
+    // The digit loop comes after the hiding loop, so its early return is the
+    // block right after the bound check (cmp #5; b.ge in main). See docs/FAKES.md.
     s32 next;
-    if (coins == 0) {
-        setCoinDigit(4, 0);
-        next = 5;
-    } else {
-        s32 digit = COIN_DIGIT_COUNT - digits;
-        do {
-            setCoinDigit(digit, coins % 10);
-            coins /= 10;
-            digit++;
-        } while (coins != 0);
-        if (digit >= COIN_DIGIT_COUNT) {
-            return;
-        }
-        next = digit;
+    s32 digit = COIN_DIGIT_COUNT - digits;
+    if (coins != 0) {
+        goto put_digits;
     }
+    setCoinDigit(4, 0);
+    next = 5;
+hide_rest:
     for (; next < COIN_DIGIT_COUNT; next++) {
         setCoinDigit(next, -1);
+    }
+    return;
+put_digits:
+    do {
+        setCoinDigit(digit, coins % 10);
+        coins /= 10;
+        digit++;
+    } while (coins != 0);
+    if (digit < COIN_DIGIT_COUNT) {
+        next = digit;
+        goto hide_rest;
     }
 }
 

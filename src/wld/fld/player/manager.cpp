@@ -544,12 +544,16 @@ namespace state {
 
 // 0x710051dc74
 void Ototo::enter(Player* player) {
+    f32 y = player->m_HitOffsetY;
+    f32 z = player->m_HitOffsetZ;
     player->m_OtotoPos[0] = 0.0f;
+    f32 hitY = std::fabs(y);
+    f32 hitZ = std::fabs(z);
     player->m_OtotoPos[1] = 0.0f;
     player->m_OtotoPos[2] = 0.0f;
     player->m_OtotoSide = false;
     player->changeAnime("おっとっと", 0.0f, 0, false, false);
-    if (std::fabs(player->m_HitOffsetZ) > std::fabs(player->m_HitOffsetY)) {
+    if (hitZ > hitY) {
         player->m_OtotoSide = true;
     }
     player->m_Direction.m_CorrectAngle = 0.0f;
@@ -559,14 +563,20 @@ void Ototo::enter(Player* player) {
     player->m_SystemCtrl->edgeFrame = 0;
     if (hasGround) {
         math::Vec3 side = player->getCameraSideVec();
-        math::Vec3 start = player->m_Position + math::Vec3(-offset * ground.get_x(), player->m_HitHeight * 0.5f,
-                                                           -offset * ground.get_z());
-        CollisionSegment seg(start, start + side * 2.0f);
+        math::Vec3 pos = player->m_Position;
+        CollisionSegment seg;
+        f32 sx = pos.get_x() - offset * ground.get_x();
+        f32 sz = pos.get_z() - offset * ground.get_z();
         CollisionResult result;
-        g_CollisionScene->checkSegment(&result, seg, nullptr, player->getCollisionMask());
+        math::Vec3 start(sx, pos.get_y() + player->m_HitHeight * 0.5f, sz);
+        seg.m_Start = start;
+        seg.m_End = start + side * 2.0f;
+        u64 mask = player->getCollisionMask();
+        g_CollisionScene->checkSegment(&result, seg, nullptr, mask);
         player->m_SystemCtrl->edgeCount = 0;
         player->m_MoveSpeed = 0.0f;
-        player->m_SystemCtrl->dispOffsetPos = math::Vec3(offset * -ground.get_x(), 0.0f, offset * -ground.get_z());
+        player->m_SystemCtrl->dispOffsetPos.set_x(offset * -ground.get_x());
+        player->m_SystemCtrl->dispOffsetPos.set_z(offset * -ground.get_z());
     } else {
         player->m_SystemCtrl->edgeCount = 0;
         player->m_MoveSpeed = 0.0f;
@@ -1220,7 +1230,7 @@ void PlayerKey::update(Player* player) {
         keys.keep = 0x20000;
     } else {
         keys.keep = 0;
-        keys.mask = modeMask | player->m_Style->m_KeyMask;
+        keys.mask = player->m_Style->m_KeyMask | modeMask;
         bool jump = player->getStateManager()->isStartJump();
         if ((player->m_StatusFlags & chr::STATUS_GROUND) == 0 || jump) {
             u32 mask = keys.mask | 0x1ffec;
@@ -1289,26 +1299,26 @@ void PlayerKey::update(Player* player) {
     u32 afterHammer = hammerFree ? off : ((off & 0xffff0e10) | 0xf1eb);
     bool jumpFree = (trigger & KEY_JUMP) == 0 || (afterHammer & KEY_JUMP) != 0;
     u32 afterJump = jumpFree ? afterHammer : ((off & 0xffff0e10) | 0xf1ee);
-    bool free80 = (trigger & 0x80) == 0 || (afterJump & 0x80) != 0;
+    bool free80 = (afterJump & 0x80) != 0 || (trigger & 0x80) == 0;
     u32 after80 = free80 ? afterJump : ((afterJump & 0xffff0e10) | 0xf16f);
-    bool free20 = (trigger & 0x20) == 0 || (after80 & 0x20) != 0;
+    bool free20 = (after80 & 0x20) != 0 || (trigger & 0x20) == 0;
     if (!free20) {
         after80 = (afterJump & 0xffff0e10) | 0xf1cf;
     }
-    bool free100 = (trigger & 0x100) == 0 || (after80 & 0x100) != 0;
+    bool free100 = (after80 & 0x100) != 0 || (trigger & 0x100) == 0;
     u32 result = free100 ? after80 : ((after80 & 0xffff0e10) | 0xf0ef);
-    bool onF040 = (result & 0xf040) == 0 && (trigger & 0xf040) != 0;
-    if (onF040) {
+    bool freeF040 = (result & 0xf040) != 0 || (trigger & 0xf040) == 0;
+    if (!freeF040) {
         result = (after80 & 0xffff0e10) | 0x1af;
     }
-    if (!hammerFree || !jumpFree || !free80 || !free20 || !free100 || onF040) {
+    if (!hammerFree || !jumpFree || !free80 || !free20 || !free100 || !freeF040) {
         disabled = result;
     }
-    if (forceTimer < 1) {
-        forceMask = 0;
-    } else {
+    if (forceTimer > 0) {
         disabled = forceMask | result;
         forceTimer--;
+    } else {
+        forceMask = 0;
     }
 }
 
@@ -1523,7 +1533,7 @@ Player* Manager::find(const char* name) {
 
 // The constructor is inline in create (0x7100521938).
 inline Manager::Manager(cam::RoadData* road)
-    : m_Road(road),
+    : chr::Manager(road),
       m_Param(nullptr),
       m_DebugInfo(),
       unk_80(false),

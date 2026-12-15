@@ -425,9 +425,9 @@ void PeraObjShadow::calc() {
 
     // The light the channels follow unless they have their own direction: the event's shadow
     // light, else the baked sun, else the global sun when it replaces the baked one.
-    const DirectionalLight& sceneLight = renderer->m_EventShadowLightEnable ? renderer->m_EventShadowLight
-                                         : renderer->m_ManualSunEnable      ? renderer->m_GlobalLight
-                                                                            : renderer->m_BakeSunLight;
+    const DirectionalLight& sceneLight = renderer->m_EventShadowLightEnable ? renderer->m_EventShadowLight.m_Handle
+                                         : renderer->m_ManualSunEnable      ? renderer->m_GlobalLight.m_Handle
+                                                                            : renderer->m_BakeSunLight.m_Handle;
 
     for (std::map<std::string, Caster>::iterator it = m_Casters.begin(); it != m_Casters.end(); ++it) {
         Caster& caster = it->second;
@@ -876,16 +876,23 @@ __attribute__((noinline)) void PeraObjShadow::_drawCore(CommandBuffer& buffer, s
                 util::DrawFullScreen(
                     buffer, group.m_TexB.m_Texture.get(), group.m_TexA.m_Texture.get(), blurSampler,
                     [this, sizeIdx](CommandBuffer& buf, nn::gfx::ColorTargetView*) {
+                        s32 options[5];
+                        options[0] = 4;
+                        options[1] = 1;
+                        options[2] = 0;
+                        options[3] = 0;
+                        options[4] = 0;
+                        // Main picks the program before it loads the filter for the buffer.
+                        (&m_Gaussian128)[sizeIdx * (sizeof(SizeGroup) / sizeof(std::unique_ptr<GaussianFilter>))]
+                            ->m_Selector.find(options, 5)
+                            ->load(buf.current());
                         GaussianFilter* filter =
                             reinterpret_cast<SizeGroup*>(reinterpret_cast<u8*>(this) + 0x880)[sizeIdx].m_Blur.get();
-                        s32 options[5] = {4, 1, 0, 0, 0};
-                        filter->m_Selector.find(options, 5)->load(buf.current());
-                        nn::gfx::GpuAddress addr;
-                        filter->m_LateParamBuffer.getGpuAddress(&addr);
-                        buf.current().SetConstantBuffer(4, nn::gfx::ShaderStage_Pixel, addr,
+                        buf.current().SetConstantBuffer(4, nn::gfx::ShaderStage_Pixel,
+                                                        filter->m_LateParamBuffer.gpuAddress(),
                                                         filter->m_LateParamBuffer.m_Size);
-                        filter->m_LateParamBuffer.getGpuAddress(&addr);
-                        buf.current().SetConstantBuffer(4, nn::gfx::ShaderStage_Compute, addr,
+                        buf.current().SetConstantBuffer(4, nn::gfx::ShaderStage_Compute,
+                                                        filter->m_LateParamBuffer.gpuAddress(),
                                                         filter->m_LateParamBuffer.m_Size);
                     });
 

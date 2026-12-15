@@ -174,7 +174,17 @@ void GIVolumes::draw(CommandBuffer& buffer) {
         s32 current2 = buffer.m_Current;
         weight = m_Weight->getSlot();
         buffer.m_Buffers[current2].SetTextureAndSampler(16, nn::gfx::ShaderStage_Pixel, weight, m_VolumeSampler.m_Slot);
-        for (s32 i = 0; i < VOLUME_COUNT; i++) {
+        // FAKE: (docs/FAKES.md) the first volume is written out before the loop: main takes
+        // &m_LinearSampler.m_Slot after the first volume's getSlot, where a loop's LICM puts it before.
+        {
+            s32 current3 = buffer.m_Current;
+            weight = m_Volumes[0]->getSlot();
+            buffer.m_Buffers[current3].SetTextureAndSampler(17, nn::gfx::ShaderStage_Compute, weight, m_LinearSampler.m_Slot);
+            s32 current4 = buffer.m_Current;
+            weight = m_Volumes[0]->getSlot();
+            buffer.m_Buffers[current4].SetTextureAndSampler(17, nn::gfx::ShaderStage_Pixel, weight, m_LinearSampler.m_Slot);
+        }
+        for (s32 i = 1; i < VOLUME_COUNT; i++) {
             s32 current3 = buffer.m_Current;
             weight = m_Volumes[i]->getSlot();
             buffer.m_Buffers[current3].SetTextureAndSampler(17 + i, nn::gfx::ShaderStage_Compute, weight, m_LinearSampler.m_Slot);

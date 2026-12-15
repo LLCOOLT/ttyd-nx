@@ -31,14 +31,17 @@ const u16 WORK_DECIDED = 0x1000;  // an item was chosen or the window cancelled
 const u16 WORK_CANCELED = 0x2000;
 
 // The index of the item called `name` in the item table, or -1.
-static s32 GetItemIndex(const char* name) {
+static size_t GetItemIndex(const char* name) {
     typedef snd::fnd::StringFind<const wld::fld::item::ItemData> Table;
     const Table& table = wld::fld::data::g_ItemFind;
     if (table.m_Sorted == nullptr) {
-        return -1;
+        return static_cast<u32>(-1);
     }
     u32 hash = snd::fnd::CalcCrc32(name, 0);
     Table::SearchData** found = Table::Search(table.m_Sorted, table.m_Count, hash, name, 0);
+    if (found == nullptr) {
+        return static_cast<u32>(-1);
+    }
     const u8* first = reinterpret_cast<const u8*>(table.m_SearchData);
     return static_cast<size_t>(reinterpret_cast<const u8*>(*found) - first) / sizeof(Table::SearchData);
 }
@@ -156,7 +159,9 @@ static as::string ItemSelect(CScriptArray* array) {
     s32 cursor;
     s32 decided = ui::hud::RunItemSelectWindow(opened == nullptr, &work, s_ItemSelectItems, &item, &cursor, "");
     if (opened == nullptr) {
-        as::Context::current()->m_AbortHandler = [work] { ui::g_Manager->m_SelectWindow->m_Work->closeRequests++; };
+        as::Context* ctx = as::Context::current();
+        std::function<void()> onAbort = [work] { ui::g_Manager->m_SelectWindow->m_Work->closeRequests++; };
+        ctx->m_AbortHandler = onAbort;
     }
     as::Context* context = as::Context::current();
     if (!decided) {

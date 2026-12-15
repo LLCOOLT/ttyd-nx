@@ -163,13 +163,28 @@ void UIRingCommand::entry() {
     addChild(m_Layout);
     m_Layout->load("Command_Layout", "ui/battle", "Command_Layout");
 #pragma clang loop unroll(full)
-    for (s32 i = 0; i < RING_COMMAND_BUTTON_MAX; i++) {
+    for (s32 i = 0; i < RING_COMMAND_BUTTON_MAX - 1; i++) {
         Button& button = m_Buttons[i];
         button.m_Layer = nullptr;
         button.m_Depth = 0.0f;
         button.m_Text[0] = 0;
         button.m_TextSet = false;
         button.m_Position = math::Vec3(0.0f, 0.0f, 0.0f);
+        button.m_Scale = math::Vec3(1.0f, 1.0f, 1.0f);
+        button.m_Layer = new UILayer(m_Manager);
+        addChild(button.m_Layer);
+        button.m_Layer->load("base", "ui/battle", "Btn_Main");
+    }
+    // FAKE: (docs/FAKES.md) the last button is written out, its position set before m_TextSet. The
+    // zero and (1, 1, 1) constants live across all the buttons; with the last zero store earlier, the
+    // zero's live range is the shorter one, so greedy gives the (1, 1, 1) q0 first, as main has.
+    {
+        Button& button = m_Buttons[RING_COMMAND_BUTTON_MAX - 1];
+        button.m_Layer = nullptr;
+        button.m_Depth = 0.0f;
+        button.m_Text[0] = 0;
+        button.m_Position = math::Vec3(0.0f, 0.0f, 0.0f);
+        button.m_TextSet = false;
         button.m_Scale = math::Vec3(1.0f, 1.0f, 1.0f);
         button.m_Layer = new UILayer(m_Manager);
         addChild(button.m_Layer);
@@ -849,8 +864,15 @@ void UIRingCommand::end(s32 mode, s32 wait) {
     m_PinchPanel->deleteAnime(0);
     m_PartyPinchPanel->hide();
     m_PartyPinchPanel->deleteAnime(0);
-    StopLoop(m_DangerSe);
-    StopLoop(m_PinchSe);
+    // Written out (not StopLoop): each Fade temporary keeps its own stack slot, as in main.
+    if (m_DangerSe.isValid()) {
+        snd::se::Stop(m_DangerSe, snd::Fade(0.0f));
+        m_DangerSe.clear();
+    }
+    if (m_PinchSe.isValid()) {
+        snd::se::Stop(m_PinchSe, snd::Fade(0.0f));
+        m_PinchSe.clear();
+    }
     m_State = RING_COMMAND_STATE_END;
 }
 

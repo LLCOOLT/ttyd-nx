@@ -366,9 +366,17 @@ public:
 class SoundVoiceNX : public SoundVoice {
 public:
     SoundVoiceNX() {
+        // Fake form (docs/FAKES.md): main finds the slots' wave data a slot's size apart from the
+        // first one, all four addresses before any clearing, so the voice and the first wave data
+        // are cleared with one memset and the other three after it.
+        WaveData* data[4];
+        data[0] = &m_WaveSlots[0].m_Data;
+        for (s32 i = 1; i < 4; i++) {
+            data[i] = reinterpret_cast<WaveData*>(reinterpret_cast<u8*>(data[i - 1]) + sizeof(WaveSlot));
+        }
         memset(&m_Voice, 0, sizeof(m_Voice));
         for (s32 i = 0; i < 4; i++) {
-            memset(&m_WaveSlots[i].m_Data, 0, sizeof(m_WaveSlots[i].m_Data));
+            memset(data[i], 0, sizeof(WaveData));
         }
         m_ChannelPan[0] = 1.0f;
         m_ChannelPan[1] = 0.0f;

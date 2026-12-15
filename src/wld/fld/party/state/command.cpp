@@ -4,6 +4,7 @@
 #include <string.h>
 
 #include <list>
+#include <new>
 
 #include "as/context.h"
 #include "as/manager.h"
@@ -39,8 +40,18 @@ namespace {
 
 // The last partner of the party manager's list (a copy of the list is made), or null.
 inline Party* LastParty() {
-    std::list<Party*> list = g_Wld->m_FldManager->m_PartyManager->m_PartyList;
-    return list.empty() ? nullptr : list.back();
+    // FAKE: union with std::list<void*> forces a bitcast around getPartyList()'s sret, triggering
+    // SROA's foldGEPPhi (`str [x9, #8]!`) and keeping the empty-list back() load (`[sp, #0x18]`).
+    union ListStorage {
+        std::list<void*> raw;
+        std::list<Party*> list;
+        ListStorage() {}
+        ~ListStorage() {}
+    } storage;
+    new (&storage.list) std::list<Party*>(g_Wld->m_FldManager->m_PartyManager->getPartyList());
+    Party* last = storage.list.back();
+    storage.list.~list();
+    return last;
 }
 
 }  // namespace

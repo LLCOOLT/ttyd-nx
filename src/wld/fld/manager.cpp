@@ -224,14 +224,13 @@ void Manager::setup() {
     m_ItemManager = item::g_Manager = NewWithRoad<item::Manager>(m_CameraRoad);
     m_GmapManager = NewWithRoad<gmap::Manager>(m_CameraRoad);
     gmap::g_Manager = m_GmapManager;
-    m_ColManager = new col::Manager();
-    col::g_Manager = m_ColManager;
+    // Chained `=` (member = global = new): main's `adrp` of the global comes before the member store.
+    m_ColManager = col::g_Manager = new col::Manager();
     m_ColManager->initialize();
     m_CasesManager = new cases::Manager();
     cases::g_Manager = m_CasesManager;
     m_CasesManager->initialize(cases::Manager::OBJ_NUM);
-    m_MaplinkManager = new maplink::Manager();
-    maplink::g_Instance = m_MaplinkManager;
+    m_MaplinkManager = maplink::g_Instance = new maplink::Manager();
     m_MaplinkManager->initialize();
     m_PuniManager = new sentai::puni::Manager();
     sentai::puni::g_Manager = m_PuniManager;
@@ -577,10 +576,10 @@ void Manager::enterMap(const char* mapId, const char* linkId) {
     // level to the controller's vibration.
     if (gfx::LdrCorrectionFilter* filter =
             gfx::g_Manager->m_Renderer->find<gfx::LdrCorrectionFilter>("LdrCorrectionFilter")) {
-        s32 level = pouch::g_PouchData->configBright;
+        s32 level = pouch::g_PouchData->config.configBright;
         filter->m_Level = level > -4 ? (level < 4 ? level : 4) : -4;
     }
-    hid::g_Manager->m_JoyVibration->setStrength(pouch::g_PouchData->configVibe);
+    hid::g_Manager->m_JoyVibration->setStrength(pouch::g_PouchData->config.configVibe);
 
     m_InBattle = false;
     m_NpcManager->m_BattleEntries.clear();
@@ -1120,6 +1119,21 @@ bool IsAcMasterOpen(s32 index) {
     return true;
 }
 
+// The unit data of an enemy kind ("ENEMY_<unit>_BASIC_PARAM"), or null.
+static const btl::data::UNITDATA* FindEnemyUnitData(const char* unit) {
+    char unitName[64];
+    sprintf(unitName, "ENEMY_%s_BASIC_PARAM", unit);
+    if (btl::data::g_UnitDataTable.m_Sorted == nullptr) {
+        return nullptr;
+    }
+    snd::fnd::StringFind<btl::data::UNITDATA>::SearchData** found =
+        btl::data::g_UnitDataTable.SearchHash(unitName, snd::fnd::CalcCrc32(unitName, 0));
+    if (found == nullptr) {
+        return nullptr;
+    }
+    return (*found)->m_Data;
+}
+
 // 0x71003e1ef0
 s32 GetMessageValue(const char* name, s32 kind, const char* sub) {
     switch (kind) {
@@ -1129,17 +1143,11 @@ s32 GetMessageValue(const char* name, s32 kind, const char* sub) {
         if (enemy == nullptr) {
             return 0;
         }
-        char unitName[64];
-        sprintf(unitName, "ENEMY_%s_BASIC_PARAM", enemy->m_Unit);
-        s32 hp = 0;
-        if (btl::data::g_UnitDataTable.m_Sorted != nullptr) {
-            snd::fnd::StringFind<btl::data::UNITDATA>::SearchData** found =
-                btl::data::g_UnitDataTable.SearchHash(unitName, snd::fnd::CalcCrc32(unitName, 0));
-            if (found != nullptr && (*found)->m_Data != nullptr) {
-                hp = (*found)->m_Data->m_MaxHp;
-            }
+        const btl::data::UNITDATA* unit = FindEnemyUnitData(enemy->m_Unit);
+        if (unit == nullptr) {
+            return 0;
         }
-        return hp;
+        return unit->m_MaxHp;
     }
     case 1: {
         const btl::data::EnemyData* enemy = btl::data::FindParamData(name, sub);

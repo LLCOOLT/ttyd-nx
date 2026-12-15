@@ -156,28 +156,28 @@ MovieAudioOutputHandler::~MovieAudioOutputHandler() {
 
 // 0x7100845bcc
 MovieStatus MovieAudioOutputHandler::initialize(MovieClock* clock, nn::os::EventType* endEvent) {
-    m_OutputSampleRate = 0;
-    m_ChannelCount = 0;
     m_FrameSize = 2;
     m_SleepTime = 0x1047;
     m_EndEvent = endEvent;
+    m_OutputSampleRate = 0;
+    m_ChannelCount = 0;
     m_ThreadPriority = 0x10;
     m_AudioBufferSize = 0x8000;
-    m_UpmixBufferSize = 0x8000;
     m_ThreadStarted = false;
     m_Quit = false;
     m_ThreadCreated = false;
     m_Started = false;
-    m_PresentationTime = 0;
+    m_Clock = clock;
     m_Opened = false;
     m_ThreadStack = nullptr;
-    m_Clock = clock;
+    m_PresentationTime = 0;
     m_StartPts = -1;
     m_StartTime = -1;
     m_PlayedSamples = 0;
     m_Paused = false;
     m_Accumulate = false;
     m_Upmix = false;
+    m_UpmixBufferSize = 0x8000;
     m_UpmixBuffer = nullptr;
     m_LastPts = 0;
     m_OutputBuffers.reserve(0x80);

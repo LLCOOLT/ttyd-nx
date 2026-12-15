@@ -36,11 +36,9 @@ inline bool Hit(Obj* obj, chr::Chr* chr, bool met) {
     if (obj->m_Done) {
         obj->m_Done = false;
     } else if (!met) {
-        if ((obj->m_Flags & Obj::FLAG_HIT) == 0) {
-            return false;
-        }
-        return (obj->m_Flags & Obj::FLAG_STAY_HIT) != 0;
+        goto miss;
     }
+    {
     as::Context* running = obj->m_Running.get();
     if (running != nullptr && running->m_State == as::Context::STATE_RUNNING) {
         if ((obj->m_Flags & Obj::FLAG_RESTART) != 0) {
@@ -55,6 +53,12 @@ inline bool Hit(Obj* obj, chr::Chr* chr, bool met) {
     obj->m_Player = player::PlayerHandle(static_cast<player::Player*>(chr));
     obj->m_Flags |= Obj::FLAG_HIT;
     return true;
+    }
+miss:
+    if ((obj->m_Flags & Obj::FLAG_HIT) == 0) {
+        return false;
+    }
+    return (obj->m_Flags & Obj::FLAG_STAY_HIT) != 0;
 }
 
 }  // namespace

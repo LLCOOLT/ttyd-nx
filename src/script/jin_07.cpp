@@ -62,7 +62,7 @@ static const wld::fld::nannpc::Entry s_Entries[] = {
 };
 
 // The point the late Boo's path bends around, and where the path starts and ends.
-static math::Vec3 s_OkureCenter(-24.0f, 0.0f, -5.5f);
+static const math::Vec3 s_OkureCenter(-24.0f, 0.0f, -5.5f);
 static math::Vec3 s_OkureStart;
 static math::Vec3 s_OkureGoal;
 
@@ -85,18 +85,6 @@ static void OkureMoveInit(const math::Vec3& start, const math::Vec3& goal) {
     s_OkureStart = start;
     s_OkureGoal = goal;
     as::Context::current()->done();
-}
-
-// Moves the late Boo along a Hermite curve from the start to the goal; `step` runs from 0 to 1.
-// The point at `t` of the Hermite curve from p0 (tangent m0) to p1 (tangent m1).
-static math::Vec3 Hermite(math::Vec3 p0, math::Vec3 m0, math::Vec3 p1, math::Vec3 m1, f32 t) {
-    f32 h00 = (1.0f - t) * ((1.0f - t) * (2.0f * t + 1.0f));
-    f32 h10 = (1.0f - t) * ((1.0f - t) * t);
-    f32 h11 = t * t * (t - 1.0f);
-    f32 h01 = t * t * (3.0f - 2.0f * t);
-    return math::Vec3(h00 * p0.get_x() + h10 * m0.get_x() + h11 * m1.get_x() + h01 * p1.get_x(),
-                      h00 * p0.get_y() + h10 * m0.get_y() + h11 * m1.get_y() + h01 * p1.get_y(),
-                      h00 * p0.get_z() + h10 * m0.get_z() + h11 * m1.get_z() + h01 * p1.get_z());
 }
 
 // FAKE: invented helper (docs/FAKES.md): the store through a reference-taking helper gives main's schedule.
@@ -186,13 +174,23 @@ void jin_07::updateTeresa() {
             }
         } else if (teresa->m_State == TERESA_STATE_FLY) {
             npc->texId = static_cast<u32>(pouch::g_PouchData->vCount + i * i) % 3 + 1;
+            f32 t = teresa->m_Step;
+            f32 h00 = (1.0f - t) * ((1.0f - t) * (2.0f * t + 1.0f));
+            f32 h10 = (1.0f - t) * ((1.0f - t) * t);
+            f32 h11 = t * t * (t - 1.0f);
+            f32 h01 = t * t * (3.0f - 2.0f * t);
             f32 rise = std::fmax(teresa->m_Goal.get_y() * 3.4f, 20.0f);
-            math::Vec3 pos = Hermite(teresa->m_Start, math::Vec3(teresa->m_TangentX, rise, 0.0f), teresa->m_Goal,
-                                     math::Vec3(1.0f, 0.0f, 0.0f), teresa->m_Step);
-            f32 scale = std::fmin(std::fmax(pos.get_y() * pos.get_y() * 0.25f, 0.5f), 1.0f);
+            math::Vec3 m0(teresa->m_TangentX, rise, 0.0f);
+            math::Vec3 m1(1.0f, 0.0f, 0.0f);
+            math::Vec3 start = teresa->m_Start;
+            math::Vec3 goal = teresa->m_Goal;
+            math::Vec3 pos(h00 * start.get_x() + h10 * m0.get_x() + h11 * m1.get_x() + h01 * goal.get_x(),
+                           h00 * start.get_y() + h10 * m0.get_y() + h11 * m1.get_y() + h01 * goal.get_y(),
+                           h00 * start.get_z() + h10 * m0.get_z() + h11 * m1.get_z() + h01 * goal.get_z());
             npc->pos = pos;
+            f32 scale = std::fmin(std::fmax(pos.get_y() * pos.get_y() * 0.25f, 0.5f), 1.0f);
             npc->scale = math::Vec3(nn::util::neon::VectorSetLanes(scale, scale, scale));
-            teresa->m_Step += pouch::g_PouchData->fieldTimeStep * 0.015f;
+            teresa->m_Step = pouch::g_PouchData->fieldTimeStep * 0.015f + teresa->m_Step;
             if (teresa->m_Step >= 1.0f) {
                 teresa->m_Start = npc->pos;
                 teresa->m_Goal.set_x(s_OkureCenter.get_x() + 20.0f);

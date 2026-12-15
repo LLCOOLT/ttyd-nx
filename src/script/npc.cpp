@@ -896,9 +896,21 @@ static f32 GetProwlInterval(NpcHandle handle) {
     return npc->m_Prowl != nullptr ? npc->m_ProwlInterval : 0.0f;
 }
 
-// 0x7100629dc0
+// 0x7100629ff0
 static void SetProwlAreaPos(NpcHandle handle, math::Vec3 v) {
-    nn::util::VectorStore(&handle->m_ProwlArea.center, v);
+    // FAKE: the handle looked up by hand with the object as a u8*, so center.z is stored at one
+    // flat `npc + 0x235c` (main's `mov w9, #0x235c; add`). Through the struct path the z address
+    // is `(npc + 0x2354) + 8`, sharing the x/y store's add (a post-indexed `str d0, [x8], #8`), and
+    // instcombine turns a u8* offset from an Npc* back into the struct path (docs/FAKES.md).
+    u32 index = handle.m_Index;
+    util::HandleSlot* slots = util::g_HandleSlots[handle.m_Type];
+    util::HandleSlot& slot = slots[index];
+    u8* object = reinterpret_cast<u8*>(slot.object);
+    u8* base = slot.serial == handle.m_Serial ? object : nullptr;
+    // A copy, so z is stored from the loaded vector (`st1 {v0.s}[2]`) and not reloaded.
+    nn::util::Vector3fType pos = v;
+    vst1_f32(&reinterpret_cast<Npc*>(base)->m_ProwlArea.center.x, vget_low_f32(pos._v));
+    vst1q_lane_f32(reinterpret_cast<f32*>(base + 0x235c), pos._v, 2);
     as::Context::current()->done();
 }
 
@@ -1383,25 +1395,29 @@ static NpcHandle EntryDispos(DisposData& dispos, bool force_pos, const math::Vec
     record.dataName = dispos.dataName.c_str_or_null();
     record.name = dispos.name.c_str_or_null();
     record.npcId = dispos.npcId.c_str_or_null();
-    record.pos = dispos.pos;
+    record.pos.x = dispos.pos.x;
+    record.pos.y = dispos.pos.y;
+    record.pos.z = dispos.pos.z;
     record.rot = dispos.rot;
     record.invisible = dispos.invisible;
     record.enemy = dispos.enemy;
     record.btlSetId = dispos.btlSetId.c_str_or_null();
     record.modelName = dispos.modelName.c_str_or_null();
+    record.mapCheck = dispos.mapCheck;
+    record.traceHitOff = dispos.traceHitOff;
     record.viewAngle = dispos.viewAngle;
     record.viewDist = dispos.viewDist;
     record.viewTop = dispos.viewTop;
     record.viewBottom = dispos.viewBottom;
-    record.prowlArea.center = dispos.prowlCenter;
-    record.prowlArea.size = dispos.prowlSize;
-    record.prowlArea.rot = dispos.prowlRot;
-    record.prowlType = dispos.prowlType;
-    record.traceArea.center = dispos.traceCenter;
-    record.traceArea.size = dispos.traceSize;
-    record.traceArea.rot = dispos.traceRot;
-    // TODO: the members at DisposData 0x90, 0x94, 0xa8 and 0xec-0x104 are copied too (to the
-    // record's 0xa4, 0xa8, 0xbc and 0xfc-0x114); they are not mapped yet.
+    record.viewLineDisabled = dispos.viewLineDisabled;
+    // The areas go over as blocks (main's 8-byte copies): the prowl area with its type (0x20 bytes),
+    // the trace area with its type and action type (0x28 bytes).
+    std::memcpy(&record.prowlArea, &dispos.prowlCenter, sizeof(wld::fld::npc::NpcArea) + sizeof(s32));
+    std::memcpy(&record.traceArea, &dispos.traceCenter,
+                sizeof(wld::fld::npc::NpcArea) + sizeof(s32) + sizeof(const char*));
+    record.distanceHideLength = dispos.distanceHideLength;
+    record.unk_10c = dispos.unk_fc;
+    record.unk_110 = dispos.unk_100;
     record.funcInit = dispos.funcInit.c_str_or_null();
     record.funcEntry = dispos.funcEntry.c_str_or_null();
     record.funcMain = dispos.funcMain.c_str_or_null();
@@ -1642,14 +1658,28 @@ static void ChangeStateEventWait(NpcHandle handle, bool manual_mode) {
     as::Context::current()->done();
 }
 
-// 0x7100627f80
-static void ChangeStateEventWaitAll(bool manual_mode) {
+// Every character of the NPC manager as an Npc (null for the others).
+static std::list<Npc*> CollectNpcs() {
+    // The character list is read before the result is built (main loads the manager first).
+    auto& chrs = wld::fld::g_Manager->m_NpcManager->m_ChrList;
     std::list<Npc*> npcs;
-    for (wld::chr::Chr& chr : wld::fld::g_Manager->m_NpcManager->m_ChrList) {
+    for (wld::chr::Chr& chr : chrs) {
         npcs.push_back(wld::chr::DynamicCast<Npc>(&chr));
     }
+    return npcs;
+}
+
+// Whether `npc` is gone or not set up. FAKE (docs/FAKES.md): taken by reference, so SimplifyCFG
+// may read both fields before the test and fold the two branches into one (main's `ccmp`).
+static inline bool IsGoneOrUnready(const Npc& npc) {
+    return npc.m_ExistState == wld::chr::EXIST_STATE_REMOVED || !npc.m_StateReady;
+}
+
+// 0x71006281b0
+static void ChangeStateEventWaitAll(bool manual_mode) {
+    std::list<Npc*> npcs = CollectNpcs();
     for (Npc* npc : npcs) {
-        if (npc->m_ExistState == wld::chr::EXIST_STATE_REMOVED || !npc->m_StateReady || npc->m_Dead) {
+        if (IsGoneOrUnready(*npc) || npc->m_Dead) {
             continue;
         }
         if (!npc->m_Undead && npc->m_ExitReason != 0) {
@@ -1663,7 +1693,7 @@ static void ChangeStateEventWaitAll(bool manual_mode) {
                                  state->m_Id == wld::fld::npc::NPC_STATE_REACTION_WIND)) {
             continue;
         }
-        npc->m_EventWaitKeep = manual_mode;
+        SetEventWaitKeep(npc, manual_mode);
         npc->changeState(wld::fld::npc::NPC_STATE_EVENT_WAIT, false);
     }
     as::Context::current()->done();
@@ -1745,6 +1775,17 @@ static f32 GetProwlIntervalWithRandom(NpcHandle handle) {
 void WalkMain(wld::chr::ChrHandle handle, math::Vec3 pos, math::RoundedNonuniformSpline* rnsPos,
               math::Vec3 dir, bool height, bool alwaysWalk, const char* walkAnime,
               const char* runAnime, f32 msec, f32 dist);
+// FAKE: WalkMain as AutoProwl calls it, with the by-value handle and vectors written as the
+// pointers they are passed as, the handle marked noescape. In main WalkMain's pre-link body was
+// small enough for ThinLTO to import into this unit, so the link inferred that it does not capture
+// the handle: the handle temporary's base vtable store is dead and its type is not reloaded (see
+// docs/FAKES.md). Ours is far over the import limit.
+using WalkMainNoEscape = void (*)(__attribute__((noescape)) wld::chr::ChrHandle* handle,
+                                  math::Vec3* pos,
+                                  math::RoundedNonuniformSpline* rnsPos,
+                                  math::Vec3* dir, bool height,
+                                  bool alwaysWalk, const char* walkAnime, const char* runAnime,
+                                  f32 msec, f32 dist);
 
 // An angle in degrees brought into [0, 360).
 static inline f32 NormalizeDegree(f32 degree) {
@@ -1787,37 +1828,41 @@ static math::Vec3 GetProwlPoint(NpcHandle handle, s32 idx) {
 }
 
 // Where the NPC prowls to next: the next point of a line, or a random place of the area (turned
-// by its rot). The NPC is turned to it; `dist` is how far it is.
-template <bool kLookAgain>
-__attribute__((always_inline)) static inline bool NextProwlPos(NpcHandle handle, Npc* npc, const wld::fld::npc::NpcArea& area,
-                                math::Vec3& pos, f32& dist) {
-    math::Vec3 diff;
-    switch (kLookAgain ? handle.get()->m_ProwlType : npc->m_ProwlType) {
-    case PROWL_TYPE_LINE:
-        npc->nextProwlPoint();
-        pos = ProwlPoint(npc, npc->m_ProwlOrder);
-        diff = pos - npc->m_Position;
-        break;
+// by its rot). `dir` is the way to it, and the NPC is turned to it; returns how far it is (0, with
+// nothing set, when it has no prowl).
+__attribute__((always_inline)) static inline f32 NextProwlPos(NpcHandle& handle, Npc* npc,
+                                                              const wld::fld::npc::NpcArea& area,
+                                                              math::Vec3& pos, math::Vec3& dir) {
+    f32 dist;
+    switch (handle.get()->m_ProwlType) {
     case PROWL_TYPE_AREA: {
         std::uniform_real_distribution<f32> distX(-area.size.x, area.size.x);
         f32 x = distX(math::g_RandomEngine);
         std::uniform_real_distribution<f32> distZ(-area.size.z, area.size.z);
         f32 z = distZ(math::g_RandomEngine);
-        f32 radian = (nn::util::detail::FloatPi / nn::util::detail::FloatDegree180) * -area.rot;
+        f32 radian = -area.rot * (nn::util::detail::FloatPi / nn::util::detail::FloatDegree180);
         f32 sin = std::sin(radian);
         f32 cos = std::cos(radian);
-        pos = math::Vec3(area.center.x + (cos * x - sin * z), npc->m_Position.get_y(),
-                         area.center.z + sin * x + cos * z);
-        diff = pos - npc->m_Position;
+        f32 px = area.center.x + (cos * x - sin * z);
+        f32 pz = area.center.z + (sin * x + cos * z);
+        pos = math::Vec3(px, npc->m_Position.get_y(), pz);
+        dir = pos - npc->m_Position;
+        dist = dir.Length();
+        dir.Normalize();
         break;
     }
+    case PROWL_TYPE_LINE:
+        npc->nextProwlPoint();
+        pos = ProwlPoint(npc, npc->m_ProwlOrder);
+        dir = pos - npc->m_Position;
+        dist = dir.Length();
+        dir.Normalize();
+        break;
     default:
-        return false;
+        return 0.0f;
     }
-    dist = diff.Length();
-    diff.Normalize();
-    SetDirToVec(npc, diff);
-    return true;
+    SetDirToVec(npc, dir);
+    return dist;
 }
 
 // Walks the NPC to its next prowl position.
@@ -1826,17 +1871,23 @@ static void AutoProwl(NpcHandle handle) {
     wld::fld::npc::NpcArea area = handle.get()->m_ProwlArea;
     math::Vec3 dir = math::Vec3::Zero();
     math::Vec3 pos = math::Vec3::Zero();
-    Npc* npc = handle.get();
+    Npc* npc = handle.operator->();
     if (!npc->m_ProwlDisabled) {
         bool floating = npc->m_Floating;
         if (npc->isVisible()) {
             f32 dist = 0.0f;
             if (as::Context::running()->isFirstCall()) {
-                NextProwlPos<false>(handle, handle.get(), area, pos, dist);
+                dist = NextProwlPos(handle, npc, area, pos, dir);
+                // FAKE: keeps GVN from moving the handle lookup below into the no-prowl path (main
+                // looks it up once, after the switch; see docs/FAKES.md).
+                FAKE_BARRIER();
                 handle.get()->m_UrouroMoving = true;
             }
-            WalkMain(wld::chr::ChrHandle(handle.get()), pos, nullptr, dir, floating, false, nullptr,
-                     nullptr, 0.0f, dist);
+            wld::chr::ChrHandle chr(handle.get());
+            math::Vec3 to = pos;
+            math::Vec3 way = dir;
+            reinterpret_cast<WalkMainNoEscape>(&WalkMain)(&chr, &to, nullptr, &way, floating, false,
+                                                          nullptr, nullptr, 0.0f, dist);
             return;
         }
     }
@@ -1846,11 +1897,11 @@ static void AutoProwl(NpcHandle handle) {
 // 0x710062a800
 static math::Vec3 GetProwlPos(NpcHandle handle) {
     wld::fld::npc::NpcArea area = handle.get()->m_ProwlArea;
+    math::Vec3 dir = math::Vec3::Zero();
     math::Vec3 pos = math::Vec3::Zero();
     Npc* npc = handle.get();
     as::Context::current()->done();
-    f32 dist;
-    NextProwlPos<true>(handle, npc, area, pos, dist);
+    NextProwlPos(handle, npc, area, pos, dir);
     return pos;
 }
 // 0x710062adf0

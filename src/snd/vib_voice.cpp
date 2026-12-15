@@ -166,26 +166,29 @@ bool VibVoice::UpdateVoice(bool start) {
         m_State = VOICE_STATE_LOADING;
     }
     if (m_State == VOICE_STATE_LOADING) {
-        if (m_Buffer->m_FileName[0] == '\0' || m_Cached) {
-            m_State = VOICE_STATE_STARTING;
-        } else if (m_File.isValid() && m_File.Get<TargetFile>()->IsLoaded()) {
+        if (m_Buffer->m_FileName[0] != '\0' && !m_Cached) {
+            if (!m_File.isValid() || !m_File.Get<TargetFile>()->IsLoaded()) {
+                goto loaded; // Still loading.
+            }
             m_FileData = static_cast<const VibrationFile*>(m_File.Get<TargetFile>()->GetData());
             m_FileSize = m_File.Get<TargetFile>()->GetSize();
             m_Caching = false;
             m_Cached = true;
-            m_State = VOICE_STATE_STARTING;
         }
+        m_State = VOICE_STATE_STARTING;
     }
+loaded:
     switch (m_State) {
     case VOICE_STATE_STARTING:
         if (m_Buffer->m_FileName[0] != '\0' && m_FileData != nullptr) {
             const VibrationFile* file = m_FileData;
-            const void* data = file->At(file->m_DataOffset);
+            s32 offset = file->m_DataOffset;
             if (file->m_Type == VibrationFile::TYPE_LOOP) {
-                m_Player->SetVibration(data, file->m_DataSize, file->At(file->m_LoopOffset),
-                                       file->m_LoopSize);
+                const void* loop = file->At(file->m_LoopOffset);
+                m_Player->SetVibration(file->At(offset), file->m_DataSize, loop, file->m_LoopSize);
             } else {
                 // A one-shot vibration loops its whole data.
+                const void* data = file->At(offset);
                 m_Player->SetVibration(data, file->m_DataSize, data, file->m_DataSize);
             }
         }
@@ -212,10 +215,14 @@ bool VibVoice::UpdateVoice(bool start) {
     Manager* owner = m_Owner;
     f32 volume = CalcVolume() * owner->m_VibrationVolume;
     s32 mode = g_Proxy->GetTvOutputMode();
+    const f32* scale = nullptr;
     if (mode == 1) {
-        volume *= owner->m_VibrationModeVolume[0];
+        scale = &owner->m_VibrationModeVolume[0];
     } else if (mode == 2) {
-        volume *= owner->m_VibrationModeVolume[1];
+        scale = &owner->m_VibrationModeVolume[1];
+    }
+    if (scale != nullptr) {
+        volume *= *scale;
     }
     f32 pan = CalcPan();
     if (pan != pan) {
@@ -236,14 +243,14 @@ bool VibVoice::UpdateVoice(bool start) {
     }
     // The ratio of the whole semitone and the two around the fraction.
     s32 entry = index + 84;
-    f32 ratio, from, to;
+    f32 from, to, ratio;
     if (fraction > 0.0f) {
         s32 next = entry >= 168 ? 168 : entry + 1;
         from = g_SemitoneRatios[entry];
         to = g_SemitoneRatios[next];
         ratio = from;
     } else {
-        s32 prev = entry < 1 ? 0 : entry - 1;
+        s32 prev = index < -83 ? 0 : entry - 1;
         from = g_SemitoneRatios[prev];
         to = g_SemitoneRatios[entry];
         ratio = to;

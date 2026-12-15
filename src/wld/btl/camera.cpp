@@ -25,12 +25,11 @@ namespace {
 // The place of a part: its own for a PARTSATTR_Independence part, else its offset from its unit
 // (x turned with the unit's move direction).
 inline math::Vec3 GetPartsPos(unit::UNITPARTS* parts) {
-    if (parts->m_Attribute & unit::PARTSATTR_Independence) {
-        return parts->m_Position;
-    }
-    unit::BTLUNIT* unit = parts->m_Unit;
-    math::Vec3 pos = unit->m_Position + parts->m_OffsetPos;
-    pos.set_x(unit->m_Position.get_x() + unit->m_FaceDirection * parts->m_OffsetPos.get_x());
+    bool indep = parts->m_Attribute & unit::PARTSATTR_Independence;
+    f32 x = indep ? parts->m_Position.get_x()
+                  : parts->m_Unit->m_Position.get_x() + parts->m_Unit->m_FaceDirection * parts->m_OffsetPos.get_x();
+    math::Vec3 pos = indep ? parts->m_Position : parts->m_Unit->m_Position + parts->m_OffsetPos;
+    pos.set_x(x);
     return pos;
 }
 
@@ -76,25 +75,30 @@ void BattleCamera::modeHomingUnit(BattleCamera* work, unit::BTLUNIT** units, uni
         setMode(0, 0);
         return;
     }
-    parts[0] = g_BattleWork->getUnit(work->m_HomingUnit[0])->getParts(work->m_HomingParts[0]);
+    parts[0] = GetUnitParts(work->m_HomingUnit[0], work->m_HomingParts[0]);
     unit::BTLUNIT* unit = units[0];
-    f32 height = unit->m_Position.get_y() + (static_cast<f32>(unit->m_Height) - 50.0f) * 0.5f;
-    f32 zoom = work->m_Zoom + GetWidthPull(unit) * -1.5f;
+    s32 unitH = unit->m_Height;
+    math::Vec3 pos = unit->m_Position;
+    f32 h = (static_cast<f32>(unitH) - 50.0f) * 0.5f;
+    f32 height = pos.get_y() + h;
+    f32 pull = GetWidthPull(unit);
+    f32 zoom = work->m_Zoom + pull * -1.5f;
+    f32 lift = zoom / -9.0f;
     f32 y = height;
-    if (g_BattleWork->m_BattleFlags & BATTLEFLAG_BATTLE_ON_AUDIENCE_AREA) {
-        if (y < -20.0f) {
-            y = -20.0f;
-        }
-    } else {
-        if (y < 0.0f) {
-            y = 0.0f;
-        }
-    }
     if (y > 100.0f) {
         y = 100.0f;
     }
-    f32 eyeY = zoom / -9.0f + y + 110.0f;
-    f32 atY = zoom / -9.0f + y + 60.0f;
+    if (g_BattleWork->m_BattleFlags & BATTLEFLAG_BATTLE_ON_AUDIENCE_AREA) {
+        if (height < -20.0f) {
+            y = -20.0f;
+        }
+    } else {
+        if (height < 0.0f) {
+            y = 0.0f;
+        }
+    }
+    f32 eyeY = y + 110.0f + lift;
+    f32 atY = y + 60.0f + lift;
     if (atY > 100.0f) {
         atY = 100.0f;
     }
@@ -119,6 +123,7 @@ void BattleCamera::modeHomingUnit2(BattleCamera* work, unit::BTLUNIT** units, un
     parts[1] = FindParts(g_BattleWork->getUnit(work->m_HomingUnit[1]), work->m_HomingParts[1]);
     unit::UNITPARTS* hit = parts[1];
     math::Vec3 pos = units[0]->m_Position;
+    s32 face = g_BattleWork->m_Alliances[units[1]->m_Belong].m_FaceDirection;
     unit::BTLUNIT* target = units[1];
     f32 hitX = hit->m_Attribute & unit::PARTSATTR_Independence
                    ? hit->m_Position.get_x()
@@ -129,9 +134,10 @@ void BattleCamera::modeHomingUnit2(BattleCamera* work, unit::BTLUNIT** units, un
     f32 span = homeX - work->m_HomingPos[0].get_x();
     f32 rate = 0.5f;
     if (span != 0.0f) {
-        f32 dir = GetAllianceDirection(target);
-        rate = ((hitX + target->m_StatusMg * hit->m_HitBaseOffset.get_x() * dir +
-                 target->m_StatusMg * hit->m_HitOffset.get_x() * dir) - pos.get_x()) /
+        f32 scale = target->m_StatusMg;
+        f32 dir = static_cast<f32>(face);
+        rate = ((hitX + scale * hit->m_HitBaseOffset.get_x() * dir +
+                 scale * hit->m_HitOffset.get_x() * dir) - pos.get_x()) /
                span;
     }
     if (rate > 1.0f) {
@@ -145,6 +151,7 @@ void BattleCamera::modeHomingUnit2(BattleCamera* work, unit::BTLUNIT** units, un
     f32 x = homeX * (1.0f - rate) + 0.0f;
     f32 lift = (homeY / 80.0f) * (pos.get_y() - homeY);
     f32 zoom = (work->m_Zoom + work->m_Zoom + pull) * (1.0f - rate);
+    f32 zdrop = zoom / -10.0f;
     if (lift > 100.0f) {
         lift = 100.0f;
     }
@@ -152,7 +159,7 @@ void BattleCamera::modeHomingUnit2(BattleCamera* work, unit::BTLUNIT** units, un
         lift = 0.0f;
     }
     lift += (1.0 - rate) * -20.0;
-    moveTo(1, 1, x, zoom / -10.0f + (lift + 110.0f), 750.0f - zoom, x, zoom / -10.0f + (lift + 60.0f), 0.0f - zoom, dX,
+    moveTo(1, 1, x, zdrop + (lift + 110.0f), 750.0f - zoom, x, zdrop + (lift + 60.0f), 0.0f - zoom, dX,
            dY, dZ, dAtX, dAtY, dAtZ);
     std::strcpy(m_ModeName, "かめら　２ゆにっとかんついび");
 }
@@ -171,14 +178,17 @@ void BattleCamera::modeZoomUnit2(BattleCamera* work, unit::BTLUNIT** units, unit
     unit::BTLUNIT* target = units[1];
     unit::UNITPARTS* hit = parts[1];
     math::Vec3 pos = units[0]->m_Position;
+    s32 face = g_BattleWork->m_Alliances[units[1]->m_Belong].m_FaceDirection;
     math::Vec3 hitPos = GetPartsPos(hit);
     f32 scale = target->m_StatusMg;
-    f32 dir = GetAllianceDirection(target);
+    f32 dir = static_cast<f32>(face);
+    f32 y0 = hitPos.get_y() + scale * hit->m_HitBaseOffset.get_y();
+    f32 hitY = y0 + scale * hit->m_HitOffset.get_y();
+    f32 x0 = hitPos.get_x() + scale * hit->m_HitBaseOffset.get_x() * dir;
+    f32 hitX = x0 + scale * hit->m_HitOffset.get_x() * dir;
     f32 zoom = work->m_Zoom + work->m_Zoom + GetWidthPull(units[0]) * -1.5f;
-    f32 hitX = hitPos.get_x() + scale * hit->m_HitBaseOffset.get_x() * dir + scale * hit->m_HitOffset.get_x() * dir;
-    f32 hitY = hitPos.get_y() + scale * hit->m_HitBaseOffset.get_y() + scale * hit->m_HitOffset.get_y();
-    f32 x = (pos.get_x() + hitX) * 0.5f;
     f32 center = (pos.get_y() + hitY) * 0.5f;
+    f32 x = (pos.get_x() + hitX) * 0.5f;
     f32 y = center < 0.0f ? 0.0f : (center > 50.0f ? 50.0f : center);
     moveTo(1, 1, x, zoom / -10.0f + (y + 110.0f), 750.0f - zoom, x, zoom / -10.0f + (y + 60.0f), 0.0f - zoom, dX,
            dY, dZ, dAtX, dAtY, dAtZ);
@@ -204,13 +214,18 @@ void BattleCamera::modeHomingParts(BattleCamera* work, unit::BTLUNIT** units, un
     s32 face = g_BattleWork->m_Alliances[unit->m_Belong].m_FaceDirection;
     math::Vec3 pos = GetPartsPos(part);
     f32 scale = unit->m_StatusMg;
-    f32 dir = static_cast<f32>(face);
-    f32 x = pos.get_x() + scale * part->m_HitBaseOffset.get_x() * dir + scale * part->m_HitOffset.get_x() * dir;
-    f32 height = pos.get_y() + scale * part->m_HitBaseOffset.get_y() + scale * part->m_HitOffset.get_y() +
+    // Main's order: both base offsets, then both hit offsets; the pull is read before the zoom.
+    f32 py = pos.get_y();
+    f32 x0 = pos.get_x() + scale * part->m_HitBaseOffset.get_x() * static_cast<f32>(face);
+    f32 h0 = py + scale * part->m_HitBaseOffset.get_y();
+    f32 x = x0 + scale * part->m_HitOffset.get_x() * static_cast<f32>(face);
+    f32 height = h0 + scale * part->m_HitOffset.get_y() +
                  (static_cast<f32>(unit->m_Height) - 50.0f) * 0.5f;
-    f32 zoom = work->m_Zoom + GetWidthPull(unit) * -1.5f;
+    f32 pull = GetWidthPull(unit);
+    f32 zoom = work->m_Zoom + pull * -1.5f;
+    f32 zoomY = zoom / -9.0f;
     f32 y = height < 0.0f ? 0.0f : (height > 100.0f ? 100.0f : height);
-    moveTo(1, 1, x, y + 110.0f + zoom / -9.0f, 750.0f - zoom, x, y + 60.0f + zoom / -9.0f, 0.0f - zoom, dX, dY, dZ,
+    moveTo(1, 1, x, y + 110.0f + zoomY, 750.0f - zoom, x, y + 60.0f + zoomY, 0.0f - zoom, dX, dY, dZ,
            dAtX, dAtY, dAtZ);
     std::strcpy(m_ModeName, "かめら　ぱーつついび");
 }

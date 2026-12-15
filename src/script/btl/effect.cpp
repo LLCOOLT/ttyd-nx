@@ -304,82 +304,80 @@ static void SetFallAccel(const effect::EffectHandle& handle, f32 spd) {
 static void JumpPosition(const effect::EffectHandle& handle, f32 ex, f32 ey, f32 ez, f32 count) {
     effect::Effect* effect = handle.get();
     as::Context* context = as::Context::current();
-    if (effect == nullptr) {
-        context->done();
-        return;
-    }
-    if (context->isFirstCall()) {
-        effect->m_MoveMode = effect::EFFECT_MOVE_MODE_MOVE;
-        if (count != 0.0f) {
-            effect->m_MoveFrame = count;
+    if (effect != nullptr) {
+        if (context->isFirstCall()) {
+            effect->m_MoveMode = effect::EFFECT_MOVE_MODE_MOVE;
+            if (count != 0.0f) {
+                effect->m_MoveFrame = count;
+            }
+            math::Vec3 pos = effect->m_Position;
+            effect->m_MoveStart = pos;
+            effect->m_MovePosition = pos;
+            effect->m_MoveTarget = math::Vec3(ex, ey, ez);
+            f32 dx = ex - pos.get_x();
+            f32 dz = ez - pos.get_z();
+            effect->m_MoveAngle = wld::AngleABf(pos.get_x(), pos.get_z(), ex, ez);
+            f32 distance = std::sqrt(dx * dx + dz * dz);
+            if (dx >= 0.0f) {
+                effect->m_MoveDirection = 1;
+            } else if (dx < 0.0f) {
+                effect->m_MoveDirection = -1;
+            }
+            f32 frame = effect->m_MoveFrame;
+            f32 speed;
+            f32 moved;
+            if (!(frame != 0.0f)) {
+                speed = effect->m_MoveSpeed;
+                frame = distance / speed;
+                effect->m_MoveFrame = frame;
+                moved = speed * frame;
+            } else {
+                speed = distance / frame;
+                moved = frame * speed;
+                effect->m_MoveSpeed = speed;
+            }
+            f32 rest = distance - moved;
+            effect->m_MoveDistance = rest;
+            if (frame == 0.0f) {
+                as::Context::current()->done();
+                return;
+            }
+            effect->m_JumpSpeed = (ey - pos.get_y()) / frame + frame * effect->m_FallAccel * 0.5f;
+            effect->m_MoveSpeed = speed + rest / frame;
         }
-        math::Vec3 pos = effect->m_Position;
-        effect->m_MoveStart = pos;
-        effect->m_MovePosition = pos;
-        effect->m_MoveTarget = math::Vec3(ex, ey, ez);
-        f32 dx = ex - pos.get_x();
-        f32 dz = ez - pos.get_z();
-        effect->m_MoveAngle = wld::AngleABf(pos.get_x(), pos.get_z(), ex, ez);
-        f32 distance = std::sqrt(dx * dx + dz * dz);
-        if (dx >= 0.0f) {
-            effect->m_MoveDirection = 1;
-        } else if (dx < 0.0f) {
-            effect->m_MoveDirection = -1;
+        f32 step = pouch::g_PouchData->fieldTimeStep;
+        if (step > 0.0f) {
+            do {
+                f32 t = std::fmin(step, 1.0f);
+                f32 speed = effect->m_JumpSpeed;
+                effect->m_MovePosition.set_y(effect->m_MovePosition.get_y() + speed * t);
+                effect->m_JumpSpeed = speed - t * effect->m_FallAccel;
+                if (effect->m_JumpSpeed < 0.0f &&
+                    effect->m_MovePosition.get_y() < effect->m_MoveTarget.get_y()) {
+                    effect->m_MovePosition.set_y(effect->m_MoveTarget.get_y());
+                }
+                f32 x = effect->m_MovePosition.get_x();
+                f32 z = effect->m_MovePosition.get_z();
+                MovePos(t * effect->m_MoveSpeed, effect->m_MoveAngle, &x, &z);
+                effect->m_MovePosition.set_x(x);
+                effect->m_MovePosition.set_z(z);
+                effect->m_MoveFrame -= t;
+                if (effect->m_MoveFrame <= 0.0f) {
+                    break;
+                }
+                step -= t;
+            } while (step > 0.0f);
         }
-        f32 frame = effect->m_MoveFrame;
-        f32 speed;
-        f32 moved;
-        if (frame != 0.0f) {
-            speed = distance / frame;
-            moved = frame * speed;
-            effect->m_MoveSpeed = speed;
-        } else {
-            speed = effect->m_MoveSpeed;
-            frame = distance / speed;
-            effect->m_MoveFrame = frame;
-            moved = speed * frame;
-        }
-        effect->m_MoveDistance = distance - moved;
-        if (frame == 0.0f) {
-            as::Context::current()->done();
+        effect->m_Position = effect->m_MovePosition;
+        if (effect->m_MoveFrame <= 0.0f) {
+            effect->m_Position = effect->m_MoveTarget;
+            as::Context::current()->end(as::NATIVE_SUSPEND);
             return;
         }
-        effect->m_MoveSpeed = speed + (distance - moved) / frame;
-        effect->m_JumpSpeed = (ey - pos.get_y()) / frame + frame * effect->m_FallAccel * 0.5f;
-    }
-    f32 step = pouch::g_PouchData->fieldTimeStep;
-    f32 frame;
-    if (step > 0.0f) {
-        do {
-            f32 speed = effect->m_JumpSpeed;
-            f32 t = std::fmin(step, 1.0f);
-            f32 y = effect->m_MovePosition.get_y() + speed * t;
-            effect->m_JumpSpeed -= t * effect->m_FallAccel;
-            effect->m_MovePosition.set_y(y);
-            if (effect->m_JumpSpeed < 0.0f && y < effect->m_MoveTarget.get_y()) {
-                effect->m_MovePosition.set_y(effect->m_MoveTarget.get_y());
-            }
-            f32 x = effect->m_MovePosition.get_x();
-            f32 z = effect->m_MovePosition.get_z();
-            MovePos(t * effect->m_MoveSpeed, effect->m_MoveAngle, &x, &z);
-            frame = effect->m_MoveFrame - t;
-            effect->m_MoveFrame = frame;
-            if (!(frame <= 0.0f)) {
-                step -= t;
-            }
-            effect->m_MovePosition.set_x(x);
-            effect->m_MovePosition.set_z(z);
-        } while (!(frame <= 0.0f) && step > 0.0f);
-    } else {
-        frame = effect->m_MoveFrame;
-    }
-    effect->m_Position = effect->m_MovePosition;
-    if (!(frame <= 0.0f)) {
-        as::Context::current()->wait();
+        as::Context::running()->wait();
         return;
     }
-    effect->m_Position = effect->m_MoveTarget;
-    as::Context::current()->end(as::NATIVE_SUSPEND);
+    context->done();
 }
 
 // Keeps the effect's jump going (in its direction, at its speeds) until it falls to the floor.

@@ -45,15 +45,17 @@ void Return::update(Party* party) {
         party->changeState(STATE_JUMP);
         return;
     }
+    f32 destZ = dest.get_z();
+    f32 posZ = pos.get_z();
     if (count <= limit) {
         math::Vec3 diff = dest - pos;
         f32 dx = diff.get_x();
-        f32 z = pos.get_z();
-        f32 dz = dest.get_z() - z;
+        f32 dz = destZ - posZ;
         if (!(std::sqrt(dx * dx + dz * dz) < speed)) {
             f32 dir = math::CalcDir(dx, dz);
             party->m_Dir = dir;
             f32 x = pos.get_x();
+            f32 z = posZ;
             math::MoveDir(x, z, speed, dir);
             pos.set_x(x);
             pos.set_z(z);
@@ -66,7 +68,7 @@ void Return::update(Party* party) {
         }
     }
     // There (or out of steps): stand at the destination, facing the target.
-    party->m_Position.set_z(dest.get_z());
+    party->m_Position.set_z(destZ);
     party->m_Position.set_x(dest.get_x());
     if (target != nullptr) {
         party->m_Dir = math::CalcDir(target->m_Position.get_x() - dest.get_x(), target->m_Position.get_z() - dest.get_z());

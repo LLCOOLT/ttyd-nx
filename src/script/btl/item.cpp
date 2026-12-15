@@ -250,79 +250,80 @@ static void SetFallAccel(const ItemHandle& handle, f32 spd) {
 static void JumpPosition(const ItemHandle& handle, f32 ex, f32 ey, f32 ez, f32 count) {
     Item* item = handle.get();
     as::Context* context = as::Context::current();
-    if (item == nullptr) {
-        context->done();
-        return;
-    }
-    if (context->isFirstCall()) {
-        item->m_MoveMode = 1;
-        if (count != 0.0f) {
-            item->m_MoveFrame = count;
+    if (item != nullptr) {
+        if (context->isFirstCall()) {
+            item->m_MoveMode = 1;
+            if (count != 0.0f) {
+                item->m_MoveFrame = count;
+            }
+            math::Vec3 pos = item->m_Position;
+            item->m_MoveStartPosition = pos;
+            item->m_MovePosition = pos;
+            item->m_MoveTargetPosition = math::Vec3(ex, ey, ez);
+            f32 dx = ex - pos.get_x();
+            f32 dz = ez - pos.get_z();
+            item->m_MoveAngle = wld::AngleABf(pos.get_x(), pos.get_z(), ex, ez);
+            f32 distance = std::sqrt(dx * dx + dz * dz);
+            if (dx >= 0.0f) {
+                item->m_MoveDirection = 1;
+            } else if (dx < 0.0f) {
+                item->m_MoveDirection = -1;
+            }
+            f32 frame = item->m_MoveFrame;
+            f32 speed;
+            f32 moved;
+            if (!(frame != 0.0f)) {
+                speed = item->m_MoveSpeed;
+                frame = distance / speed;
+                item->m_MoveFrame = frame;
+                moved = speed * frame;
+            } else {
+                speed = distance / frame;
+                moved = frame * speed;
+                item->m_MoveSpeed = speed;
+            }
+            f32 rest = distance - moved;
+            item->m_MoveDistance = rest;
+            if (frame == 0.0f) {
+                as::Context::current()->done();
+                return;
+            }
+            item->m_JumpSpeed = (ey - pos.get_y()) / frame + frame * item->m_FallAccel * 0.5f;
+            item->m_MoveSpeed = speed + rest / frame;
         }
-        math::Vec3 pos = item->m_Position;
-        item->m_MoveStartPosition = pos;
-        item->m_MovePosition = pos;
-        item->m_MoveTargetPosition = math::Vec3(ex, ey, ez);
-        f32 dx = ex - pos.get_x();
-        f32 dz = ez - pos.get_z();
-        item->m_MoveAngle = wld::AngleABf(pos.get_x(), pos.get_z(), ex, ez);
-        f32 distance = std::sqrt(dx * dx + dz * dz);
-        if (dx >= 0.0f) {
-            item->m_MoveDirection = 1;
-        } else if (dx < 0.0f) {
-            item->m_MoveDirection = -1;
+        f32 step = pouch::g_PouchData->fieldTimeStep;
+        if (step > 0.0f) {
+            do {
+                f32 t = std::fmin(step, 1.0f);
+                f32 speed = item->m_JumpSpeed;
+                item->m_MovePosition.set_y(item->m_MovePosition.get_y() + speed * t);
+                item->m_JumpSpeed = speed - t * item->m_FallAccel;
+                if (item->m_JumpSpeed < 0.0f &&
+                    item->m_MovePosition.get_y() < item->m_MoveTargetPosition.get_y()) {
+                    item->m_MovePosition.set_y(item->m_MoveTargetPosition.get_y());
+                }
+                f32 x = item->m_MovePosition.get_x();
+                f32 z = item->m_MovePosition.get_z();
+                MovePos(t * item->m_MoveSpeed, item->m_MoveAngle, &x, &z);
+                item->m_MovePosition.set_x(x);
+                item->m_MovePosition.set_z(z);
+                item->m_MoveFrame -= t;
+                if (item->m_MoveFrame <= 0.0f) {
+                    break;
+                }
+                step -= t;
+            } while (step > 0.0f);
         }
-        f32 frame = item->m_MoveFrame;
-        f32 speed;
-        f32 moved;
-        if (frame != 0.0f) {
-            speed = distance / frame;
-            moved = frame * speed;
-            item->m_MoveSpeed = speed;
-        } else {
-            speed = item->m_MoveSpeed;
-            frame = distance / speed;
-            item->m_MoveFrame = frame;
-            moved = speed * frame;
-        }
-        f32 rest = distance - moved;
-        item->m_MoveDistance = rest;
-        if (frame == 0.0f) {
-            as::Context::current()->done();
+        item->m_Position = item->m_MovePosition;
+        if (item->m_MoveFrame <= 0.0f) {
+            item->m_Position = item->m_MoveTargetPosition;
+            as::Context::current()->end(as::NATIVE_SUSPEND);
             return;
         }
-        item->m_MoveSpeed = speed + rest / frame;
-        item->m_JumpSpeed = (ey - pos.get_y()) / frame + frame * item->m_FallAccel * 0.5f;
-    }
-    f32 step = pouch::g_PouchData->fieldTimeStep;
-    if (step > 0.0f) {
-        do {
-            f32 t = std::fmin(step, 1.0f);
-            item->m_MovePosition.set_y(item->m_MovePosition.get_y() + item->m_JumpSpeed * t);
-            item->m_JumpSpeed -= t * item->m_FallAccel;
-            if (item->m_JumpSpeed < 0.0f &&
-                item->m_MovePosition.get_y() < item->m_MoveTargetPosition.get_y()) {
-                item->m_MovePosition.set_y(item->m_MoveTargetPosition.get_y());
-            }
-            f32 x = item->m_MovePosition.get_x();
-            f32 z = item->m_MovePosition.get_z();
-            MovePos(t * item->m_MoveSpeed, item->m_MoveAngle, &x, &z);
-            item->m_MovePosition.set_x(x);
-            item->m_MovePosition.set_z(z);
-            item->m_MoveFrame -= t;
-            if (item->m_MoveFrame <= 0.0f) {
-                break;
-            }
-            step -= t;
-        } while (step > 0.0f);
-    }
-    item->m_Position = item->m_MovePosition;
-    if (item->m_MoveFrame <= 0.0f) {
-        item->m_Position = item->m_MoveTargetPosition;
-        as::Context::current()->end(as::NATIVE_SUSPEND);
+        as::Context::running()->wait();
         return;
     }
-    as::Context::running()->wait();
+    context->done();
 }
 
 // The jump on with the speeds it has, until it lands on the floor.
@@ -501,9 +502,6 @@ static void MovePosition(const ItemHandle& handle, f32 ex, f32 ey, f32 ez, f32 c
 // The phase of the dive's arch (radians, 0 to pi) for `rest` units still to go; a zero distance
 // counts as 1.
 static inline f32 DivePhase(Item* item, f32 rest) {
-    if (rest == 0.0f) {
-        rest = 1.0f;
-    }
     if (item->m_MoveDistance == 0.0f) {
         item->m_MoveDistance = 1.0f;
     }
@@ -516,110 +514,123 @@ static inline f32 DivePhase(Item* item, f32 rest) {
 static void DivePosition(const ItemHandle& handle, f32 ex, f32 ey, f32 ez, f32 count, s32 mode, s32 type,
                          s32 linetype) {
     Item* item = handle.get();
-    if (item == nullptr) {
-        as::Context::current()->done();
-        return;
-    }
-    s32 intpl = type >= DIVE_TYPE_FLOOR ? type - DIVE_TYPE_FLOOR : type;
-    if (as::Context::current()->isFirstCall()) {
-        math::Vec3 pos = item->m_Position;
-        item->m_MoveFrame = count;
-        item->m_MoveMode = 1;
-        f32 dx = pos.get_x() - ex;
-        f32 dy = pos.get_y() - ey;
-        item->m_MoveStartPosition = pos;
-        item->m_MovePosition = pos;
-        item->m_MoveTargetPosition = math::Vec3(ex, ey, ez);
-        f32 dz = pos.get_z() - ez;
-        f32 distance = std::sqrt(dz * dz + dx * dx + dy * dy);
-        item->m_MoveDistance = distance;
-        f32 frame = item->m_MoveFrame;
-        if (frame == 0.0f) {
-            frame = distance / item->m_MoveSpeed;
-            item->m_MoveFrame = frame;
-        } else {
-            item->m_MoveSpeed = distance / frame;
-        }
-        if (frame == 0.0f) {
-            as::Context::current()->done();
-            return;
-        }
-        f32 toX = ex - pos.get_x();
-        item->m_MoveElapsed = 0.0f;
-        item->m_MoveAngle = 0.0f;
-        if (toX > 0.0f) {
-            item->m_MoveDirection = 1;
-        } else if (toX < 0.0f) {
-            item->m_MoveDirection = -1;
-        }
-    }
-    f32 step = pouch::g_PouchData->fieldTimeStep;
-    if (step > 0.0f) {
-        f32 height = static_cast<f32>(mode);
-        do {
-            const math::Vec3& start = item->m_MoveStartPosition;
-            item->m_MovePosition.set_x(IntplSub(intpl, start.get_x(), item->m_MoveTargetPosition.get_x(), static_cast<s32>(item->m_MoveElapsed),
-                                                  static_cast<s32>(item->m_MoveFrame)));
-            item->m_MovePosition.set_y(IntplSub(intpl, start.get_y(), item->m_MoveTargetPosition.get_y(), static_cast<s32>(item->m_MoveElapsed),
-                                                  static_cast<s32>(item->m_MoveFrame)));
-            item->m_MovePosition.set_z(IntplSub(intpl, start.get_z(), item->m_MoveTargetPosition.get_z(), static_cast<s32>(item->m_MoveElapsed),
-                                                  static_cast<s32>(item->m_MoveFrame)));
-            math::Vec3 cur = item->m_MovePosition;
-            if (type >= DIVE_TYPE_FLOOR) {
-                f32 floor = GetFloorY(cur.get_z());
-                if (cur.get_y() < floor) {
-                    item->m_MoveElapsed = item->m_MoveFrame;
-                    item->m_MoveTargetPosition = math::Vec3(cur.get_x(), floor, cur.get_z());
-                }
+    if (item != nullptr) {
+        s32 intpl = type >= DIVE_TYPE_FLOOR ? type - DIVE_TYPE_FLOOR : type;
+        if (as::Context::current()->isFirstCall()) {
+            math::Vec3 pos = item->m_Position;
+            item->m_MoveFrame = count;
+            item->m_MoveMode = 1;
+            item->m_MoveStartPosition = pos;
+            item->m_MovePosition = pos;
+            item->m_MoveTargetPosition = math::Vec3(ex, ey, ez);
+            f32 dx = pos.get_x() - ex;
+            f32 dy = pos.get_y() - ey;
+            f32 dz = pos.get_z() - ez;
+            f32 distance = std::sqrt(dx * dx + dy * dy + dz * dz);
+            item->m_MoveDistance = distance;
+            f32 frame = item->m_MoveFrame;
+            if (frame == 0.0f) {
+                frame = distance / item->m_MoveSpeed;
+                item->m_MoveFrame = frame;
+            } else {
+                item->m_MoveSpeed = distance / frame;
             }
-            f32 t = std::fmin(step, 1.0f);
-            item->m_MoveElapsed += t;
-            if (item->m_MoveElapsed > item->m_MoveFrame) {
-                item->m_Position = item->m_MoveTargetPosition;
+            if (frame == 0.0f) {
                 as::Context::current()->done();
                 return;
             }
-            const math::Vec3& target = item->m_MoveTargetPosition;
-            f32 rx = target.get_x() - cur.get_x();
-            f32 ry = target.get_y() - cur.get_y();
-            f32 rz = target.get_z() - cur.get_z();
-            f32 rest = std::sqrt(rz * rz + rx * rx + ry * ry);
-            if (linetype != 0) {
-                // Across the line from the start to the end, seen on the XY plane.
-                f32 lx = target.get_x() - start.get_x();
-                f32 ly = target.get_y() - start.get_y();
-                bool back = lx <= 0.0f && (lx < 0.0f || ly < 0.0f);
-                f32 wave = nn::util::SinEst(DivePhase(item, rest));
-                f32 angle = wld::Atan2(std::fabs(ly) < 0.0001 ? 0.0001f : ly,
-                                       std::fabs(lx) < 0.0001 ? 0.0001f : lx) * 360.0f / 6.2831855f;
-                if (back) {
-                    angle += 180.0f;
-                }
-                f32 sin = nn::util::SinEst(nn::util::DegreeToRadian(angle));
-                f32 cos = nn::util::CosEst(nn::util::DegreeToRadian(angle + 180.0f));
-                f32 offsetX = mode != 0 ? wave * cos * height : 0.0f;
-                f32 offsetY = mode != 0 ? wave * sin * height : 0.0f;
-                step -= t;
-                f32 x = item->m_MovePosition.get_x();
-                f32 y = item->m_MovePosition.get_y();
-                item->m_Position = math::Vec3(x + offsetX, y + offsetY, item->m_MovePosition.get_z());
-            } else {
-                f32 wave = nn::util::SinEst(DivePhase(item, rest));
-                if (mode == 0) {
-                    wave = 0.0f;
-                }
-                f32 offsetY = mode < 0 ? static_cast<f32>(-mode) * -wave : wave;
-                if (mode >= 1) {
-                    offsetY = offsetY * height;
-                }
-                step -= t;
-                f32 x = item->m_MovePosition.get_x();
-                f32 y = item->m_MovePosition.get_y();
-                item->m_Position = math::Vec3(x, y + offsetY, item->m_MovePosition.get_z());
+            f32 toX = ex - pos.get_x();
+            item->m_MoveElapsed = 0.0f;
+            item->m_MoveAngle = 0.0f;
+            if (toX > 0.0f) {
+                item->m_MoveDirection = 1;
+            } else if (toX < 0.0f) {
+                item->m_MoveDirection = -1;
             }
-        } while (step > 0.0f);
+        }
+        f32 step = pouch::g_PouchData->fieldTimeStep;
+        if (step > 0.0f) {
+            f32 height = static_cast<f32>(mode);
+            f32 depth = static_cast<f32>(-mode);
+            do {
+                const math::Vec3& start = item->m_MoveStartPosition;
+                item->m_MovePosition.set_x(IntplSub(intpl, start.get_x(), item->m_MoveTargetPosition.get_x(), static_cast<s32>(item->m_MoveElapsed),
+                                                      static_cast<s32>(item->m_MoveFrame)));
+                item->m_MovePosition.set_y(IntplSub(intpl, start.get_y(), item->m_MoveTargetPosition.get_y(), static_cast<s32>(item->m_MoveElapsed),
+                                                      static_cast<s32>(item->m_MoveFrame)));
+                item->m_MovePosition.set_z(IntplSub(intpl, start.get_z(), item->m_MoveTargetPosition.get_z(), static_cast<s32>(item->m_MoveElapsed),
+                                                      static_cast<s32>(item->m_MoveFrame)));
+                math::Vec3 cur = item->m_MovePosition;
+                if (type >= DIVE_TYPE_FLOOR) {
+                    f32 floor = GetFloorY(cur.get_z());
+                    if (cur.get_y() < floor) {
+                        item->m_MoveElapsed = item->m_MoveFrame;
+                        item->m_MoveTargetPosition = math::Vec3(cur.get_x(), floor, cur.get_z());
+                    }
+                }
+                f32 t = std::fmin(step, 1.0f);
+                item->m_MoveElapsed += t;
+                if (item->m_MoveElapsed > item->m_MoveFrame) {
+                    item->m_Position = item->m_MoveTargetPosition;
+                    as::Context::current()->done();
+                    return;
+                }
+                const math::Vec3& target = item->m_MoveTargetPosition;
+                f32 rx = target.get_x() - cur.get_x();
+                f32 ry = target.get_y() - cur.get_y();
+                f32 rz = target.get_z() - cur.get_z();
+                f32 rest = std::sqrt(rz * rz + (rx * rx + ry * ry));
+                if (linetype != 0) {
+                    // Across the line from the start to the end, seen on the XY plane.
+                    math::Vec3 line = target - start;
+                    bool front;
+                    if (line.get_x() > 0.0f) {
+                        front = true;
+                    } else if (line.get_x() < 0.0f) {
+                        front = false;
+                    } else {
+                        front = !(line.get_y() < 0.0f);
+                    }
+                    if (rest == 0.0f) {
+                        rest = 1.0f;
+                    }
+                    f32 wave = nn::util::SinEst(DivePhase(item, rest));
+                    f32 angle = wld::Atan2(std::fabs(line.get_x()) < 0.0001 ? 0.0001f : line.get_x(),
+                                           std::fabs(line.get_y()) < 0.0001 ? 0.0001f : line.get_y()) * 360.0f / 6.2831855f;
+                    if (!front) {
+                        angle += 180.0f;
+                    }
+                    f32 sin = nn::util::SinEst(nn::util::DegreeToRadian(angle));
+                    f32 cos = nn::util::CosEst(nn::util::DegreeToRadian(angle + 180.0f));
+                    f32 offsetX = mode != 0 ? wave * cos * height : 0.0f;
+                    f32 offsetY = mode != 0 ? wave * sin * height : 0.0f;
+                    step -= t;
+                    f32 x = item->m_MovePosition.get_x();
+                    f32 y = item->m_MovePosition.get_y();
+                    item->m_Position = math::Vec3(x + offsetX, y + offsetY, item->m_MovePosition.get_z());
+                } else {
+                    if (rest == 0.0f) {
+                        rest = 1.0f;
+                    }
+                    f32 wave = nn::util::SinEst(DivePhase(item, rest));
+                    if (mode == 0) {
+                        wave = 0.0f;
+                    }
+                    f32 offsetY = mode < 0 ? depth * -wave : wave;
+                    if (mode >= 1) {
+                        offsetY = offsetY * height;
+                    }
+                    step -= t;
+                    f32 x = item->m_MovePosition.get_x();
+                    f32 y = item->m_MovePosition.get_y();
+                    item->m_Position = math::Vec3(x, y + offsetY, item->m_MovePosition.get_z());
+                }
+            } while (step > 0.0f);
+        }
+        as::Context::current()->wait();
+        return;
     }
-    as::Context::current()->wait();
+    as::Context::current()->done();
 }
 
 static as::RegisterNamespace s_Namespace("btl::item");

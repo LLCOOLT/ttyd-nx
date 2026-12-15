@@ -41,7 +41,6 @@ public:
     // Moves the NPCs of the battle to the state its result asks for (0x710054ae24).
     void setBattleResult(s32 result);
 
-    cam::RoadData* m_Road;  // 0x20
     // The NPCs' storage (slots of sizeof(Npc); remove gives them back).
     util::FastAllocLite<Npc, 0> m_Pool;  // 0x28
     // Zeroed by the constructor; its use is not traced.

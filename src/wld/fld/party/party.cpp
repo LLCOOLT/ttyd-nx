@@ -501,6 +501,18 @@ static inline CollisionSegment AssignedSegment(const math::Vec3& start, const ma
     return segment;
 }
 
+// The same segment assigned again end by end (main keeps both the built ends and the assignment's
+// lane writes).
+static inline CollisionSegment Reassigned(const CollisionSegment& in) {
+    return AssignedSegment(in.m_Start, in.m_End);
+}
+
+// The map segment test with a result of its own.
+static inline bool CheckMapWall(const CollisionSegment& segment) {
+    CollisionResult wall;
+    return CheckMapSegment(segment, &wall);
+}
+
 // 0x710042dd1c
 bool Party::checkFollowJump() {
     if (m_FloatState != nullptr && m_FloatState->floating) {
@@ -514,21 +526,20 @@ bool Party::checkFollowJump() {
     // Something just above the feet: no room to jump.
     {
         CollisionResult above;
+        math::Vec3 top = pos + math::Vec3(0.0f, 4.0f, 0.0f);
+        math::Vec3 feet = pos + math::Vec3(0.0f, 0.1f, 0.0f);
         if (g_CollisionScene->checkSegment(&above,
-                                           AssignedSegment(pos + math::Vec3(0.0f, 0.1f, 0.0f),
-                                                            pos + math::Vec3(0.0f, 4.0f, 0.0f)),
+                                           AssignedSegment(feet, top),
                                            nullptr, getCollisionMask())) {
             return false;
         }
     }
     bool blocked;
     {
-        CollisionResult wall;
-        CollisionResult floor;
         f32 height = m_HitHeight;
-        blocked = CheckMapSegment(AssignedSegment(pos + math::Vec3(0.0f, 1.0f, 0.0f),
-                                                   dest + math::Vec3(0.0f, 1.0f, 0.0f)),
-                                  &wall);
+        CollisionResult floor;
+        blocked = CheckMapWall(AssignedSegment(pos + math::Vec3(0.0f, 1.0f, 0.0f),
+                                               dest + math::Vec3(0.0f, 1.0f, 0.0f)));
         if (!blocked) {
             blocked = g_CollisionScene->checkFloor(
                 AssignedSegment(pos + math::Vec3(0.0f, height, 0.0f), dest + math::Vec3(0.0f, height, 0.0f)),
@@ -538,27 +549,33 @@ bool Party::checkFollowJump() {
     if (!blocked) {
         m_StateTime = 0;
         math::Vec3 diff = dest - pos;
-        return diff.get_y() > 0.0f && diff.get_y() / diff.Length() > 10.0f;
+        if (diff.get_y() > 0.0f && diff.get_y() / diff.Length() > 10.0f) {
+            m_FollowDest = math::Vec3(m_Trace.m_Path.back().pos);
+            return true;
+        }
+        return false;
     }
     // Blocked: a jump only helps when the way is clear higher up.
+    bool lowHit;
     {
         CollisionResult low;
-        if (g_CollisionScene->checkSegment(
-                &low,
-                CollisionSegment(math::Vec3(pos.get_x(), pos.get_y() + 1.2f, pos.get_z()),
-                                 math::Vec3(dest.get_x(), pos.get_y() + 1.2f, dest.get_z())),
+        lowHit = g_CollisionScene->checkSegment(
+            &low,
+            Reassigned(CollisionSegment(math::Vec3(pos.get_x(), pos.get_y() + 1.2f, pos.get_z()),
+                                        math::Vec3(dest.get_x(), pos.get_y() + 1.2f, dest.get_z()))),
+            nullptr, getCollisionMask());
+    }
+    if (lowHit) {
+        CollisionResult high;
+        if (!g_CollisionScene->checkSegment(
+                &high,
+                Reassigned(CollisionSegment(math::Vec3(pos.get_x(), pos.get_y() + 3.75f, pos.get_z()),
+                                            math::Vec3(dest.get_x(), pos.get_y() + 3.75f, dest.get_z()))),
                 nullptr, getCollisionMask())) {
-            CollisionResult high;
-            if (!g_CollisionScene->checkSegment(
-                    &high,
-                    CollisionSegment(math::Vec3(pos.get_x(), pos.get_y() + 3.75f, pos.get_z()),
-                                     math::Vec3(dest.get_x(), pos.get_y() + 3.75f, dest.get_z())),
-                    nullptr, getCollisionMask())) {
-                return static_cast<u32>(m_FollowJumpCount) < 4;
-            }
-            m_StateTime = 0;
-            return false;
+            return static_cast<u32>(m_FollowJumpCount) < 4;
         }
+        m_StateTime = 0;
+        return false;
     }
     m_StateTime = 0;
     math::Vec3 diff = dest - pos;
@@ -568,11 +585,22 @@ bool Party::checkFollowJump() {
 // Tests the way from `from` to `to` against the map at one and two and a half units up; what it
 // finds is not used (0x710042e120).
 // 0x710042e120
+// The map segment test with a result of its own, the scene passed in (main loads the scene's
+// pointer before the result is built).
+static inline bool CheckSceneSegment(const CollisionSegment& segment, CollisionWorld* scene) {
+    CollisionResult result;
+    CollisionMap* map = scene->m_Scene;
+    if (map->m_Tree == nullptr) {
+        return false;
+    }
+    u64 filter = 0;
+    map->m_Tree->checkSegmentScene(segment, &result, &filter, nullptr, 0, 0);
+    return result.m_Object != nullptr;
+}
+
 static void CheckWallBetween(const math::Vec3& from, const math::Vec3& to) {
     {
-        CollisionResult low;
-        if (CheckMapSegment(AssignedSegment(from + math::Vec3(0.0f, 1.0f, 0.0f), to + math::Vec3(0.0f, 1.0f, 0.0f)),
-                            &low)) {
+        if (CheckSceneSegment(AssignedSegment(from + math::Vec3(0.0f, 1.0f, 0.0f), to + math::Vec3(0.0f, 1.0f, 0.0f)), g_CollisionScene)) {
             return;
         }
     }
@@ -591,24 +619,27 @@ bool Party::isHiddenFollowing() {
     return m_Jump.falling;
 }
 
-// Whether `pos` projects outside the screen (a margin of 0.2 past its edges).
-static inline bool IsOffScreen(const math::Vec3& pos) {
-    math::Vec3 screen(0.0f, 0.0f, 0.0f);
-    g_Wld->m_GfxObj->getCamera3d()->calcScreenPos(&screen, pos);
-    return !(screen.get_x() < 1.2f) || !(screen.get_x() > -1.2f) || !(screen.get_y() > -1.2f) || !(screen.get_y() < 1.2f);
-}
-
 // 0x710042e2a8
 bool Party::isOutOfScreen() {
+    // Default-constructed then assigned: the copy keeps lane 3 zeroed (mov v.s[3], wzr).
+    math::Vec3 pos;
+    pos = m_Position;
     f32 half = m_HitWidth * 0.5f;
-    f32 x = m_Position.get_x();
-    f32 y = m_Position.get_y();
-    f32 z = m_Position.get_z();
-    math::Vec3 rightBottom(x + half, y, z);
-    math::Vec3 leftBottom(x - half, y, z);
-    math::Vec3 rightTop(x + half, y + m_HitHeight, z);
-    math::Vec3 leftTop(x - half, y + m_HitHeight, z);
-    return IsOffScreen(rightBottom) && IsOffScreen(leftBottom) && IsOffScreen(rightTop) && IsOffScreen(leftTop);
+    math::Vec3 corners[4] = {pos, pos, pos, pos};
+    corners[0].set_x(pos.get_x() + half);
+    corners[1].set_x(pos.get_x() - half);
+    corners[2].set_x(pos.get_x() + half);
+    corners[2].set_y(pos.get_y() + m_HitHeight);
+    corners[3].set_x(pos.get_x() - half);
+    corners[3].set_y(pos.get_y() + m_HitHeight);
+    for (s32 i = 0; i < 4; i++) {
+        math::Vec3 screen(0.0f, 0.0f, 0.0f);
+        g_Wld->m_GfxObj->getCamera3d()->calcScreenPos(&screen, corners[i]);
+        if (screen.get_x() < 1.2f && screen.get_x() > -1.2f && screen.get_y() > -1.2f && screen.get_y() < 1.2f) {
+            return false;
+        }
+    }
+    return true;
 }
 
 // 0x710042e550
@@ -693,7 +724,28 @@ void Party::restart(std::string stopName) {
     m_StopNoMove = false;
 }
 
-// 0x710042fbb8
+// FAKE (docs/FAKES.md): the slot's object word as a u64, with no serial test. Main's loop loads it
+// once per pass, before the size read through operator->, and tests index then value
+// (csel, no serial compare); a typed pointer load is merged with operator->'s and moved into the
+// loop's predecessors by load PRE.
+template <class T>
+static inline u64 LooseRaw(const gfx::Handle<T>& handle) {
+    return *reinterpret_cast<const u64*>(&::util::g_HandleSlots[handle.m_Type][handle.m_Index].object);
+}
+
+// FAKE (docs/FAKES.md): an empty std::function that is never destroyed. Main inlines
+// as::Manager::executeContext(const ContextHandle&) here, whose callback temporary was already
+// known empty after the call (no destructor); this unit's call site is too rare for that inline
+// (cold threshold 45 < cost 115), and a plain temporary keeps its destructor.
+struct EmptyReturnCallback {
+    union {
+        std::function<void(as::Context*)> func;
+    };
+    EmptyReturnCallback() : func() {}
+    ~EmptyReturnCallback() {}
+};
+
+// 0x710042fdc8
 // FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
 // would inline this draft otherwise (smaller than the original, or another shape).
 __attribute__((noinline)) void Party::resetAction(bool forceResetFollow) {
@@ -710,9 +762,11 @@ __attribute__((noinline)) void Party::resetAction(bool forceResetFollow) {
         runAction("void force_reset_follow()");
         if (as::Context* action = m_ActionContext.get()) {
             action->m_Party = util::Handle<Party>(this);
+            // FAKE: executeContext(m_ActionContext) by hand with an undestroyed empty callback; see
+            // EmptyReturnCallback.
             as::Manager* manager = as::g_Manager;
-            if (m_ActionContext.get()->m_State == as::Context::STATE_RUNNING) {
-                manager->executeContext(m_ActionContext.get(), false, std::function<void(as::Context*)>(), false);
+            if (m_ActionContext->m_State == as::Context::STATE_RUNNING) {
+                manager->executeContext(m_ActionContext.operator->(), false, EmptyReturnCallback().func, false);
             }
             manager->executeInherited();
             as::g_Manager->stopContext(m_ActionContext, true);
@@ -723,17 +777,29 @@ __attribute__((noinline)) void Party::resetAction(bool forceResetFollow) {
         }
     }
     u32 prevObj = m_ModelLoads.m_Model->m_CurrentObj;
-    for (s32 i = 0; i < static_cast<s32>(m_ModelLoads.m_Model->m_Objs.size()); i++) {
-        m_ModelLoads.m_Model->m_CurrentObj = i;
-        if (gfx::models::DefaultObj* obj = m_ModelLoads.m_Model->getCurrentObj()) {
+    s32 i = 0;
+    base::Model* model;
+    while (true) {
+        u64 raw = LooseRaw(m_ModelLoads.m_Model);
+        s32 count = static_cast<s32>(m_ModelLoads.m_Model->m_Objs.size());
+        model = (m_ModelLoads.m_Model.m_Index == ::util::HANDLE_INDEX_NONE || raw == 0)
+                    ? nullptr
+                    : reinterpret_cast<base::Model*>(raw);
+        if (i >= count) {
+            break;
+        }
+        model->m_CurrentObj = i;
+        base::Model* current = m_ModelLoads.m_Model.operator->();
+        base::ModelUnit* unit = current->m_Objs.empty() ? nullptr : current->m_Objs[current->m_CurrentObj];
+        if (unit != nullptr) {
+            gfx::models::DefaultObj* obj = unit->obj;
             if (gfx::FindComponent<gfx::ModelFadeComponent>(obj) != nullptr && obj->m_FadeType == 2) {
-                obj->m_FadeType = 1;
-                obj->m_PrevFadeType = 2;
-                gfx::FindComponent<gfx::ModelFadeComponent>(obj)->m_Step = 0.12f;
+                obj->startFade(1);
             }
         }
+        i++;
     }
-    m_ModelLoads.m_Model->m_CurrentObj = prevObj;
+    model->m_CurrentObj = prevObj;
 }
 
 // 0x710042f5cc
@@ -1181,7 +1247,7 @@ void Party::init(const EntryParam& param) {
     const data::ModelData* model = data::FindModelNpc(m_FloatState->dataName);
     // Yoshi's files follow his colour.
     if (partyId == 4) {
-        const char* const* colour = s_YoshiColorFiles[pouch::g_PouchData->configYoshiColor];
+        const char* const* colour = s_YoshiColorFiles[pouch::g_PouchData->config.configYoshiColor];
         for (s32 i = 0; i < static_cast<s32>(model->m_FileCount); i++) {
             data::ModelFile& file = const_cast<data::ModelFile&>(model->m_Files[i]);
             const char* name = file.m_Name;
@@ -2788,9 +2854,9 @@ void Party::separateFrom(f32 range, f32 rate, chr::Chr* chr, bool keepCount) {
     }
 
     if (pushRate > 0.0f) {
-        f32 dist = (chr->m_Position - m_Position).Length();
         math::Vec3 v1 = chr->m_MoveVec;
         v1.set_y(0.0f);
+        f32 dist = (chr->m_Position - m_Position).Length();
         // both the partner and the leader must be moving
         bool still = v1.LengthSquared() < 0.001f;
         if (!still) {
@@ -2800,15 +2866,15 @@ void Party::separateFrom(f32 range, f32 rate, chr::Chr* chr, bool keepCount) {
         }
         if (still) {
             m_Separating |= m_SeparateDistance > dist;
-        } else {
-            m_SeparateDistance = dist;
-            if (m_Separating) {
-                if (chr->m_MoveSpeed > 0.0f) {
-                    m_Separating = false;
-                    m_SeparateDistance = 0.0f;
-                } else {
-                    distRadius = (m_Position - chr->m_Position).Length() + 0.1f;
-                }
+        }
+        // The distance is kept and the separation checked on both paths (main's still path joins here).
+        m_SeparateDistance = dist;
+        if (m_Separating) {
+            if (chr->m_MoveSpeed > 0.0f) {
+                m_Separating = false;
+                m_SeparateDistance = 0.0f;
+            } else {
+                distRadius = (m_Position - chr->m_Position).Length() + 0.1f;
             }
         }
 

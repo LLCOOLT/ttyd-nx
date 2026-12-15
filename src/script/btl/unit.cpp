@@ -1435,7 +1435,7 @@ static void SetRotZ(s32 id, f32 z) {
 }
 
 
-// 0x7100735100
+// 0x7100735af0
 static void AddRotate(s32 id, f32 x, f32 y, f32 z) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -1444,25 +1444,28 @@ static void AddRotate(s32 id, f32 x, f32 y, f32 z) {
             f32 revised = ReviseAngle(rot.get_x() + x);
             math::Vec3 turned = rot;
             turned.set_x(revised);
+            bool keep = !(revised >= 360.0f);
             math::Vec3 zeroed = turned;
             zeroed.set_x(0.0f);
-            rot._v = revised >= 360.0f ? zeroed._v : turned._v;
+            rot._v = keep ? turned._v : zeroed._v;
         }
         {
             f32 revised = ReviseAngle(rot.get_y() + y);
             math::Vec3 turned = rot;
             turned.set_y(revised);
+            bool keep = !(revised >= 360.0f);
             math::Vec3 zeroed = turned;
             zeroed.set_y(0.0f);
-            rot._v = revised >= 360.0f ? zeroed._v : turned._v;
+            rot._v = keep ? turned._v : zeroed._v;
         }
         {
             f32 revised = ReviseAngle(rot.get_z() + z);
             math::Vec3 turned = rot;
             turned.set_z(revised);
+            bool keep = !(revised >= 360.0f);
             math::Vec3 zeroed = turned;
             zeroed.set_z(0.0f);
-            rot._v = revised >= 360.0f ? zeroed._v : turned._v;
+            rot._v = keep ? turned._v : zeroed._v;
         }
     }
     as::Context::current()->done();
@@ -3122,11 +3125,19 @@ static void ReplaceParts(s32 id, s32 old_parts, const as::string& new_data, s32 
 static void RecoverFP(s32 id, s32 fp) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
-        BTLUNIT* max_owner = unit->m_KindId == KIND_ID_PARTY ? g_BattleWork->getMario() : unit;
-        BTLUNIT* owner = unit->m_KindId == KIND_ID_PARTY ? g_BattleWork->getMario() : unit;
-        // The maximum through getMaxFp (its Mario search again, inlined at the link), read first.
-        s32 max = max_owner->getMaxFp();
-        owner->m_Fp = std::min(owner->m_Fp + fp, max);
+        BTLUNIT* max_owner;
+        BTLUNIT* owner;
+        if (unit->m_KindId == KIND_ID_PARTY) {
+            BTLUNIT* mario = g_BattleWork->getMario();
+            BTLUNIT* p = mario != nullptr ? mario : reinterpret_cast<BTLUNIT*>(__builtin_annotation(0L, "fake"));
+            max_owner = p->m_KindId == KIND_ID_PARTY ? g_BattleWork->getMario() : p;
+            owner = g_BattleWork->getMario();
+        } else {
+            max_owner = unit;
+            owner = unit;
+        }
+        s32 max = max_owner->m_MaxFp;
+        owner->m_Fp = owner->m_Fp + fp > max ? max : owner->m_Fp + fp;
     }
     as::Context::current()->done();
 }
@@ -3840,17 +3851,25 @@ static f32 CalculateFaceDirection(s32 id, s32 parts, s32 t_unit, s32 t_parts, s3
     ctx->done();
     return static_cast<f32>(face);
 }
+static inline const char* ItemCStr(const char* item) {
+    return item;
+}
+static inline const char* ItemCStr(const as::string& item) {
+    return item.c_str();
+}
+
 // The coins the Refund badges give back for using `item`: the base rate and a rate per badge of
 // the item's price, in hundredths, up to the purse's maximum.
-static inline void RefundItemCoins(BTLUNIT* unit, const char* item) {
+template <typename ItemT>
+static inline void RefundItemCoins(BTLUNIT* unit, const ItemT& item) {
     if (unit->m_BadgeCoinModoru == 0) {
         return;
     }
     f32 base = sac::GetParam("BADGE_CASHBACK_RATE_BASE");
     f32 rate = sac::GetParam("BADGE_CASHBACK_RATE");
     f32 cashback =
-        rate * static_cast<f32>(static_cast<u32>(unit->m_BadgeCoinModoru)) + static_cast<f32>(static_cast<s32>(base));
-    f32 price = wld::fld::data::GetItemData(item)->tradePrice;
+        static_cast<f32>(static_cast<s32>(base)) + rate * static_cast<f32>(static_cast<u32>(unit->m_BadgeCoinModoru));
+    f32 price = wld::fld::data::GetItemData(ItemCStr(item))->tradePrice;
     s32 coins = static_cast<s32>((cashback * price) / 100.0f);
     if (coins > 0) {
         s16 coin = pouch::g_PouchData->coin;
@@ -3866,7 +3885,7 @@ static inline void RefundItemCoins(BTLUNIT* unit, const char* item) {
 static inline void DropPossessionItem(BTLUNIT* unit) {
     unit->m_HeldItem = unit->m_PossessionItem;
     if (unit->m_PartyNumber >= 0) {
-        g_BattleWork->m_FieldBattleInfo->m_SetData->m_PossessionItemSub[unit->m_PartyNumber] = unit->m_PossessionItem;
+        g_BattleWork->m_FieldBattleInfo->m_SetData->m_PossessionItemSub[unit->m_PartyNumber] = unit->m_HeldItem;
     }
     unit->m_PossessionItem = "ITEM_NULL";
 }
@@ -3875,23 +3894,26 @@ static inline void DropPossessionItem(BTLUNIT* unit) {
 // Sets the item a player unit will use aside (in the first free one of the battle's reserved
 // items, unless it is there already; the pouch gives it up at the end of the battle) and pays the
 // Refund badges' coins for it. An enemy gives up its item only for a Life Shroom.
-static void ConsumeItemReserve(s32 id, const as::string& item_id) {
+__attribute__((disable_tail_calls)) static void ConsumeItemReserve(s32 id, const as::string& item_id) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
-        if (unit->m_KindId == KIND_ID_PARTY || unit->m_KindId == KIND_ID_MARIO) {
+        if ((unit->m_KindId == KIND_ID_PARTY) | (unit->m_KindId == KIND_ID_MARIO)) {
             if (wld::fld::data::GetItemData(item_id.c_str())->consumable) {
+                s32 free_idx = -1;
                 for (s32 i = 0; i < 4; i++) {
-                    std::string& reserve = g_BattleWork->m_ReserveItems[i];
-                    if (reserve == item_id.c_str()) {
+                    if (g_BattleWork->m_ReserveItems[i] == item_id.c_str()) {
                         break;
                     }
-                    if (reserve == "ITEM_NULL") {
-                        reserve = item_id.c_str();
+                    if (g_BattleWork->m_ReserveItems[i] == "ITEM_NULL") {
+                        free_idx = i;
                         break;
                     }
                 }
+                if (free_idx >= 0) {
+                    g_BattleWork->m_ReserveItems[free_idx] = item_id.c_str();
+                }
             }
-            RefundItemCoins(unit, item_id.c_str());
+            RefundItemCoins(unit, item_id);
         } else {
             const char* item = wld::fld::data::GetItemData(unit->m_PossessionItem.c_str())->id;
             if (strcmp(item, "ITEM_USE_KINKYUU_KINOKO") == 0) {
@@ -3905,10 +3927,13 @@ static void ConsumeItemReserve(s32 id, const as::string& item_id) {
 // 0x710073f860
 // Uses up the item the unit used: a player unit's leaves the pouch (and the Refund badges give
 // coins back for it); an enemy gives up the item it held.
-static void ConsumeItem(s32 id) {
+// FAKE (docs/FAKES.md): disable_tail_calls stands for the item search's hash escaping in main (its
+// search is not known to keep the address there), so the closing done() is not a tail call. The
+// `|` keeps the two kind tests one condition, as main tests them with one masked compare.
+__attribute__((disable_tail_calls)) static void ConsumeItem(s32 id) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
-        if (unit->m_KindId == KIND_ID_PARTY || unit->m_KindId == KIND_ID_MARIO) {
+        if ((unit->m_KindId == KIND_ID_PARTY) | (unit->m_KindId == KIND_ID_MARIO)) {
             CommandWork* command = g_BattleWork->m_Command;
             CommandWeapon& weapon = command->m_Weapons[command->m_Cursors[COMMAND_CURSOR_ITEM].m_Index];
             s32 slot = weapon.m_ItemIndex;

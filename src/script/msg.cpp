@@ -12,6 +12,7 @@
 #include "as/string.h"
 #include "as/variable.h"
 #include "fade/fade.h"
+#include "fake.h"
 #include "math/vector.h"
 #include "msg/handle.h"
 #include "wld/chr/handle.h"
@@ -166,7 +167,7 @@ static wld::chr::Chr* SpeakerOf(const wld::chr::ChrHandle& chr) {
     return slot.serial == serial ? static_cast<wld::chr::Chr*>(slot.object) : nullptr;
 }
 
-// 0x7100611200
+// 0x7100611430
 void PrintStart(wld::chr::ChrHandle chr, const as::string& label, bool toge) {
     msg::MessageParam param = {};
     param.flag = true;
@@ -179,6 +180,9 @@ void PrintStart(wld::chr::ChrHandle chr, const as::string& label, bool toge) {
     if (!toge) {
         handle->m_Toge.m_Visible = false;
     }
+    // FAKE: an empty asm before the m_OpenRequest store; without it the registers of the
+    // speaker lookup differ from main (see docs/FAKES.md, PrintStart).
+    FAKE_BARRIER();
     handle->m_OpenRequest = true;
     if (chr.get() != nullptr) {
         SetChrVoice(handle, chr);
@@ -205,7 +209,16 @@ s32 PrintWait() {
     bool end = handle->isTextEnd();
     msg::Message* window = handle.get();
     if (end) {
-        window->close();
+        // Message::close() written out. FAKE: a new value for the window after the first store, so
+        // CodeGenPrepare does not rebase the m_CloseRequest store on m_OpenRequest's address and the
+        // m_State load stays after that store, as in main (docs/FAKES.md).
+        window->m_OpenRequest = false;
+        FAKE_VALUE(window);
+        if (window->m_State >= msg::Message::STATE_READY) {
+            window->m_State = msg::Message::STATE_CLOSE;
+        } else {
+            window->m_CloseRequest = true;
+        }
         as::Context::current()->wait();
         return -1;
     }
@@ -215,9 +228,13 @@ s32 PrintWait() {
     }
     // Closed: take the choice, unlink the window and delete it.
     msg::Message* closed = handle.operator->();
+    msg::Manager* manager = closed->m_Manager;
+    // FAKE: a use of the manager here keeps its load ahead of the IsLinked test, so the two tests fold
+    // into cmp + ccmp as in main.
+    FAKE_USE_VOLATILE(manager);
     s32 result = closed->m_SelectResult;
     if (closed->IsLinked()) {
-        closed->m_Manager->m_Messages.erase(*closed);
+        manager->m_Messages.erase(*closed);
     }
     delete closed;
     as::Context::current()->done();

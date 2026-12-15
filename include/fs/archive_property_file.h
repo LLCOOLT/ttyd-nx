@@ -35,36 +35,74 @@ public:
         std::unique_ptr<char[]> m_Text;
     };
 
-    class Property {
-    public:
-        Property() : m_Prefix("/"), m_HashedKeys(true) {}
-        ~Property() {  // 0x7100234248
-            m_Named.clear();
-            m_Hashed.clear();
-        }
+    class Property;
 
-        // Adds a value under a hashed key (0x7100234430).
-        Value* add(s32 key);
-        // Adds a value under a name (0x7100234564). The length is not used.
-        Value* add(const char* name, size_t length);
-        // The value at `key`, below the current prefix when `relative` is set; it is created
-        // unless `noCreate` is set (0x7100234f48).
-        Value* get(const char* key, bool relative, bool noCreate);
-        // Appends a formatted directory and "/" to the prefix (0x71002350a4).
-        void pushPrefix(const char* format, ...);
-
-        std::unordered_map<std::string, std::unique_ptr<Value> > m_Named;
-        std::map<s32, std::unique_ptr<Value> > m_Hashed;
-        std::string m_Prefix;
-        // The last key looked up.
-        std::string m_Key;
-        bool m_HashedKeys;
-    };
-
-    ~ArchiveProperties() { m_Properties.clear(); }
+    inline ~ArchiveProperties();
 
     std::map<u32, std::unique_ptr<Property> > m_Properties;
 };
+
+}  // namespace fs
+
+#if MATCHING && !defined(FS_ARCHIVE_PROPERTY_CPP)
+namespace std {
+inline namespace __1 {
+template <>
+struct pair<const basic_string<char, char_traits<char>, allocator<char> >,
+            unique_ptr<fs::ArchiveProperties::Value, default_delete<fs::ArchiveProperties::Value> > > {
+    typedef const basic_string<char, char_traits<char>, allocator<char> > first_type;
+    typedef unique_ptr<fs::ArchiveProperties::Value, default_delete<fs::ArchiveProperties::Value> > second_type;
+
+    first_type first;
+    second_type second;
+
+    pair(pair const&) = default;
+    pair(pair&&) = default;
+
+    template <class _U1, class _U2>
+    pair(_U1&& __u1, _U2&& __u2) : first(std::forward<_U1>(__u1)), second(std::forward<_U2>(__u2)) {}
+
+    template <class _U1, class _U2>
+    pair(pair<_U1, _U2>&& __p)
+        : first(std::forward<_U1>(__p.first)), second(std::forward<_U2>(__p.second)) {}
+
+    // FAKE: keep pair::~pair() (0x71002356cc) out-of-line so __hash_table::__deallocate_node
+    // stays small and inlines into Property::~Property() (0x7100234248).
+    __attribute__((noinline)) ~pair() {}
+};
+}  // namespace __1
+}  // namespace std
+#endif
+
+namespace fs {
+
+class ArchiveProperties::Property {
+public:
+    Property() : m_Prefix("/"), m_HashedKeys(true) {}
+    ~Property() {  // 0x7100234248
+        m_Named.clear();
+        m_Hashed.clear();
+    }
+
+    // Adds a value under a hashed key (0x7100234430).
+    Value* add(s32 key);
+    // Adds a value under a name (0x7100234564). The length is not used.
+    Value* add(const char* name, size_t length);
+    // The value at `key`, below the current prefix when `relative` is set; it is created
+    // unless `noCreate` is set (0x7100234f48).
+    Value* get(const char* key, bool relative, bool noCreate);
+    // Appends a formatted directory and "/" to the prefix (0x71002350a4).
+    void pushPrefix(const char* format, ...);
+
+    std::unordered_map<std::string, std::unique_ptr<Value> > m_Named;
+    std::map<s32, std::unique_ptr<Value> > m_Hashed;
+    std::string m_Prefix;
+    // The last key looked up.
+    std::string m_Key;
+    bool m_HashedKeys;
+};
+
+inline ArchiveProperties::~ArchiveProperties() { m_Properties.clear(); }
 
 class ArchivePropertyFile : public File, public ArchiveProperties {
 public:

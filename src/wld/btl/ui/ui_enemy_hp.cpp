@@ -129,11 +129,14 @@ void UIEnemyHP::draw() {
         if (unit == nullptr) {
             continue;
         }
-        s32 turn;
-        s32 power;
-        unit->getStatus(0x1b, &turn, &power);
-        if (turn != 0) {
-            continue;
+        {
+            // Scoped: turn and power share stack slots with screen and world.
+            s32 turn;
+            s32 power;
+            unit->getStatus(0x1b, &turn, &power);
+            if (turn != 0) {
+                continue;
+            }
         }
         // FIXME: bit 1 of BattleWork::m_PoseStayFlags lets every unit's HP show.
         if (!(g_BattleWork->m_PoseStayFlags & 2) && !::ui::hud::IsMonosiriDone(g_BattleWork->m_Units[id])) {
@@ -143,51 +146,63 @@ void UIEnemyHP::draw() {
             continue;
         }
         s32 slot = index++;
+        UIEnemyHPGauge& gauge = m_Gauges[slot];
+        UILayer*& model = gauge.m_Model;
         // FIXME: COMMAND_FLAG_OPENED is GameCube TTYD's CMD_MENU_ENEMY_HP (every enemy's HP).
         if (!(g_BattleWork->m_Command->m_Flags & COMMAND_FLAG_OPENED) &&
             !(unit->m_UnitFlags & unit::UNITFLAG_HPDamageGaugeDisp)) {
             continue;
         }
         // FIXME: battle flag 0x40 places the gauges at the units' home positions.
-        math::Vec3 pos = (g_BattleWork->m_BattleFlags & 0x40) ? unit->m_HomePosition : unit->m_Position;
+        // Declared first so its slot sits above world's; zeroed again before the projection.
+        math::Vec3 screen;
+        math::Vec3 pos;
+        if (g_BattleWork->m_BattleFlags & 0x40) {
+            // Lane by lane: the two loads stay in their own branches (no select of addresses).
+            pos.set_x(unit->m_HomePosition.get_x());
+            pos.set_y(unit->m_HomePosition.get_y());
+            pos.set_z(unit->m_HomePosition.get_z());
+        } else {
+            pos = unit->m_Position;
+        }
         pos.set_x(pos.get_x() + unit->m_HPGaugeOffsetX);
         pos.set_y(pos.get_y() + unit->m_HPGaugeOffsetY);
         if (unit->m_Attribute & unit::UNITATTR_Ceil) {
-            pos.set_y(pos.get_y() - unit->m_StatusMg * unit->m_Height);
+            pos.set_y(pos.get_y() - unit->m_Height * unit->m_StatusMg);
         }
         math::Vec3 world = pos * g_DispScale;
-        math::Vec3 screen(0.0f, 0.0f, 0.0f);
-        f32 screenX = 0.0f;
-        f32 screenY = 0.0f;
+        screen = math::Vec3(0.0f, 0.0f, 0.0f);
+        math::Vec3 screenPos(0.0f, 0.0f, 0.0f);
         if (g_Wld->m_GfxObj->m_Scenes[1].m_Camera3d->calcScreenPos(&screen, world)) {
-            screenX = screen.get_x() * 1920.0f * 0.5f;
-            screenY = screen.get_y() * 1080.0f * 0.5f;
+            screenPos = math::Vec3(screen.get_x() * 1920.0f * 0.5f, screen.get_y() * 1080.0f * 0.5f, 0.0f);
         }
         // The gauge of a damage display fades in over its first 20 frames.
         s32 alpha;
-        if (!(unit->m_UnitFlags & unit::UNITFLAG_HPDamageGaugeDisp) ||
-            !(unit->m_HpGaugeFlags & unit::HPGAUGEFLAG_LAST_ATTACK) || unit->m_HpGaugeDelayTimer >= 20.0f) {
-            alpha = 0xff;
-        } else {
+        if ((unit->m_UnitFlags & unit::UNITFLAG_HPDamageGaugeDisp) &&
+            (unit->m_HpGaugeFlags & unit::HPGAUGEFLAG_LAST_ATTACK) && unit->m_HpGaugeDelayTimer < 20.0f) {
             alpha = static_cast<s32>(IntplValue(0.0f, 255.0f, 0, static_cast<s32>(unit->m_HpGaugeDelayTimer), 20, false));
+        } else {
+            alpha = 0xff;
         }
         f32 rate = (unit->m_HpGaugeMode != 1 || !(unit->m_HpGaugeTimer > 0.0f)) ? unit->m_HpGaugeRateTo
                                                                                : unit->m_HpGaugeRateFrom;
-        UIEnemyHPGauge& gauge = m_Gauges[slot];
-        gauge.m_Model->m_Position = math::Vec3(screenX, screenY - 20.0f, -60.0f);
-        gauge.m_Model->setAnimeFrame((1.0f - rate) * 100.0f, 0);
-        const char* anime = gauge.m_Model->getAnimeName(1);
+        f32 frame = 1.0f - rate;
+        screenPos.set_y(screenPos.get_y() - 20.0f);
+        screenPos.set_z(-60.0f);
+        model->m_Position.Set(screenPos.get_x(), screenPos.get_y(), screenPos.get_z());
+        model->setAnimeFrame(frame * 100.0f, 0);
+        const char* anime = model->getAnimeName(1);
         if (alpha == 0xff) {
             if (std::strcmp(anime, "Gauge_EnemyHP_Out") == 0) {
-                gauge.m_Model->changeAnime("Gauge_EnemyHP_In", 1, 0, 0.0f);
+                model->changeAnime("Gauge_EnemyHP_In", 1, 0, 0.0f);
             }
-            gauge.m_Model->show();
+            model->show();
         } else {
             if (std::strcmp(anime, "Gauge_EnemyHP_In") == 0) {
-                gauge.m_Model->changeAnime("Gauge_EnemyHP_Out", 1, 0, 0.0f);
+                model->changeAnime("Gauge_EnemyHP_Out", 1, 0, 0.0f);
             }
-            if (!gauge.m_Model->isAnimeLooped(1)) {
-                gauge.m_Model->show();
+            if (!model->isAnimeLooped(1)) {
+                model->show();
             }
         }
         // The number is written again when the HP changed.
@@ -195,9 +210,9 @@ void UIEnemyHP::draw() {
         gauge.m_UnitId = g_BattleWork->m_Units[id]->m_Hp;
         if (last != gauge.m_UnitId || !gauge.m_Active) {
             gauge.m_Active = true;
-            gauge.m_Model->setText("Battle__EnemyHP", g_BattleWork->m_Units[id]->m_Hp, gauge.m_Text, 0x100,
+            model->setText("Battle__EnemyHP", g_BattleWork->m_Units[id]->m_Hp, gauge.m_Text, 0x100,
                                    "Txt_Num_HP", 0x10020, 1.0f);
-            gauge.m_Model->setText("Battle__EnemyHP", g_BattleWork->m_Units[id]->m_Hp, gauge.m_Text, 0x100,
+            model->setText("Battle__EnemyHP", g_BattleWork->m_Units[id]->m_Hp, gauge.m_Text, 0x100,
                                    "Txt_Num_HP_Thickness", 0x10020, 1.0f);
         }
     }

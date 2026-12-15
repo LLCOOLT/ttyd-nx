@@ -1221,6 +1221,38 @@ struct ItemSetData {
     u8 pad_5c[0x60 - 0x5c];
 };
 
+// The entry of `data` to give: the first by count, or the first whose weight `r` runs past; null
+// if none.
+static inline const ItemSetData::Entry* PickItemSetEntry(const ItemSetData* data) {
+    s64 index = 0;
+    if (data->mode >= 1) {
+        if (data->entryNum < 1) {
+            return nullptr;
+        }
+        u32 r = 0;
+        for (;;) {
+            if (index < data->count) {
+                if (index == 0) {
+                    break;
+                }
+            } else {
+                u32 weight = data->entries[index].weight;
+                u32 prev = r;
+                r -= weight;
+                if (prev < weight) {
+                    break;
+                }
+            }
+            if (++index == data->entryNum) {
+                return nullptr;
+            }
+        }
+    } else if (data->count < 1) {
+        return nullptr;
+    }
+    return &data->entries[index];
+}
+
 // What an item set without a usable entry gives (0x7100ece3a8).
 static const MobjItemSet s_DefaultItemSet = {"BL_IC_GET_1COIN", 0};
 
@@ -1263,71 +1295,55 @@ __attribute__((noinline)) bool Mobj::canReact() {
 const MobjItemSet* Mobj::getItemSet(const MobjItemSet* sets) {
     s32 count = m_ItemCountGlobal ? pouch::g_Switch->getGsw(ItemCountName(m_Dispos).c_str())
                                   : pouch::g_Switch->getLsw("COURCE", ItemCountName(m_Dispos).c_str());
-    if (!m_ItemSetFromData) {
-        if (sets[0].id == nullptr || count < sets[0].count) {
+    bool fromData = m_ItemSetFromData;
+    const char* id = sets[0].id;
+    if (!fromData) {
+        if (id == nullptr || count < sets[0].count) {
             return &sets[0];
         }
-        if (sets[1].id == nullptr) {
-            return &sets[0];
+        s32 index = 0;
+        if (sets[1].id != nullptr) {
+            if (count < sets[0].count + sets[1].count) {
+                return &sets[1];
+            }
+            if (sets[2].id != nullptr) {
+                return &sets[2];
+            }
+            index = 1;
         }
-        if (count < sets[0].count + sets[1].count) {
-            return &sets[1];
-        }
-        if (sets[2].id != nullptr) {
-            return &sets[2];
-        }
-        return &sets[1];
+        return &sets[index];
     }
-    if (sets[0].id == nullptr) {
+    if (id == nullptr) {
         return sets;
     }
     res::ResHandle* dataRes = &g_Wld->m_FldData;
     const ItemSetData* data = static_cast<const ItemSetData*>(
         dataRes->getAs<res::ResElf>()->getSymbol("wld::fld::data::s_data"));
-    if (data == nullptr) {
-        return &s_DefaultItemSet;
-    }
-    for (; data->id != nullptr; data++) {
-        if (strcmp(data->id, sets[0].id) == 0) {
-            break;
-        }
-    }
-    if (data->id == nullptr) {
-        return &s_DefaultItemSet;
-    }
-    s32 index = 0;
-    if (data->mode >= 1) {
-        if (data->entryNum < 1) {
-            return &s_DefaultItemSet;
-        }
-        u32 r = 0;
-        for (; index < data->entryNum; index++) {
-            u32 weight = data->entries[index].weight;
-            if (r < weight) {
+    if (data != nullptr) {
+        for (; data->id != nullptr; data++) {
+            if (strcmp(data->id, id) == 0) {
                 break;
             }
-            r -= weight;
         }
-        if (index == data->entryNum) {
-            return &s_DefaultItemSet;
+        if (data->id != nullptr) {
+            const ItemSetData::Entry* entry = PickItemSetEntry(data);
+            if (entry != nullptr && entry->item != nullptr) {
+                const item::ItemData* itemData = item::GetData(entry->item);
+                if (itemData != nullptr && static_cast<u32>(itemData->kind - item::ITEM_KIND_KEY_NORMAL) <= 3) {
+                    bool collected;
+                        {
+                            as::string name(entry->item);
+                            std::string flag = item::GetCollectedFlag(name);
+                            collected = pouch::g_Switch->getGswf(flag.c_str());
+                        }
+                    if (!collected) {
+                        return sets;
+                    }
+                }
+            }
         }
-    } else if (data->count < 1) {
-        return &s_DefaultItemSet;
     }
-    const char* item = data->entries[index].item;
-    if (item == nullptr) {
-        return &s_DefaultItemSet;
-    }
-    const item::ItemData* itemData = item::GetData(item);
-    if (itemData == nullptr || static_cast<u32>(itemData->kind - item::ITEM_KIND_KEY_NORMAL) > 3) {
-        return &s_DefaultItemSet;
-    }
-    // An important thing is given once: once its get flag is set, the coin is given instead.
-    std::string flag = item::GetCollectedFlag(as::string(item));
-    if (pouch::g_Switch->getGswf(flag.c_str())) {
-        return &s_DefaultItemSet;
-    }
-    return &sets[index];
+    return &s_DefaultItemSet;
 }
 
 // 0x7100440484
@@ -1591,8 +1607,9 @@ void Mobj::runExit() {
     if (m_Script.get() == nullptr) {
         return;
     }
+    as::Manager* manager = as::g_Manager;
     std::string decl = FunctionDecl("exit");
-    if (as::g_Manager->findFunction(as::ScriptHandle(m_Script.get()), decl.c_str()) == nullptr) {
+    if (manager->findFunction(as::ScriptHandle(m_Script.get()), decl.c_str()) == nullptr) {
         return;
     }
     char name[0x100];
@@ -1752,9 +1769,12 @@ void Mobj::setMultimapTextureDirect(const std::string& materialName, const std::
     if (material == nullptr) {
         return;
     }
-    const nn::g3d::ResMaterial* res = material->GetResource();
-    for (s32 i = 0; i < res->GetTextureCount(); i++) {
-        const char* name = res->GetTextureName(i);
+    s32 count = material->GetResource()->GetTextureCount();
+    if (count == 0) {
+        return;
+    }
+    for (s32 i = 0; i < count; i++) {
+        const char* name = material->GetResource()->GetTextureName(i);
         size_t len = strlen(name);
         const char* dot = strchr(name, '.');
         if (dot != nullptr) {
@@ -1768,14 +1788,18 @@ void Mobj::setMultimapTextureDirect(const std::string& materialName, const std::
             textureName.compare(textureName.size() - 3, 3, "_MM") == 0) {
             std::stringstream ss;
             for (u8 c : textureName) {
-                if (c >= 0x80) {
-                    ss << std::hex << static_cast<s32>(c);
+                // FAKE: keep unsigned byte load (ldrb + tbnz #7) instead of sextload (ldrsb + tbz #31 + uxtb).
+                s32 ch = c;
+                FAKE_VALUE(ch);
+                if ((ch & 0x80) == 0) {
+                    ss << static_cast<char>(ch);
                 } else {
-                    ss << static_cast<char>(c);
+                    ss << std::hex << ch;
                 }
             }
+            std::string key = ss.str();
             gfx::TextureLibrary::TextureRef found =
-                gfx::g_Manager->m_TextureLibrary->findTexture(4, ss.str(), std::string());
+                gfx::g_Manager->m_TextureLibrary->findTexture(4, key, std::string(""));
             if (found.m_View != nullptr && found.m_Slot.IsValid()) {
                 nn::g3d::TextureRef ref = {found.m_View, found.m_Slot};
                 material->SetTexture(i, ref);

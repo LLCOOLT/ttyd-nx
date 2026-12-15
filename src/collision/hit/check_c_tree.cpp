@@ -140,15 +140,12 @@ void CheckCTree::entryMeshHit(wld::chr::Chr* chr, object::ObjRoot* mesh, const c
     hit.node.assign(name);
     result::ResultHitPlace hitPlace;
     hitPlace.m_Place = place;
-    std::unique_ptr<util::DynamicTuple::DynamicTupleBase> tuple(
-        new util::DynamicTuple::DynamicTupleCore<result::ResultMeshHit, result::ResultHitPlace>(hit, hitPlace));
     result::ResultPair pair;
     pair.m_Self = self;
     pair.m_Other = other;
-    pair.m_Pos.m_Word10 = 0;
-    pair.m_Pos.m_Word18 = 0;
-    pair.m_Result = tuple->Clone();
-    results.push_back(std::move(pair));
+    pair.m_Result.reset(
+        new util::DynamicTuple::DynamicTupleCore<result::ResultMeshHit, result::ResultHitPlace>(hit, hitPlace));
+    results.push_back(pair);
 }
 
 // 0x710021fb38
@@ -214,72 +211,74 @@ void CheckCTree::searchAndEntryMeshHit(wld::chr::Chr* chr, const walker::HitCont
 void CheckCTree::_checkWaterSurface(wld::chr::Chr* chr, bool react) const {
     wld::fld::player::Player* player = wld::chr::DynamicCast<wld::fld::player::Player>(chr);
     wld::chr::HitObj* hitObj = chr->m_HitObj;
-    f32 height = hitObj->offsetY + (hitObj->size.get_y() + hitObj->size.get_y());
-    math::Vec3 end(0.0f, height, 0.0f);
-    if (player->m_Pera->m_Type == wld::chr::PERA_ROLL) {
-        end.set_y(std::fmax(height, 4.2f));
-    }
-    if (player->m_Koopa2D || player->m_Pera->m_Type == wld::chr::PERA_BACKGROUND) {
-        end.set_y(end.get_y() + std::fmax(player->m_SetPos.get_y() - player->m_Position.get_y(), 0.0f));
-    }
-    end = hitObj->pos + end;
-    math::Vec3 start = hitObj->pos.get_y() < chr->m_SetPos.get_y() ? hitObj->pos : chr->m_SetPos;
-    if (!chr->isCheckMapWaterSurface()) {
-        chr->m_SurfaceFound = false;
-        chr->m_OnSurface = false;
-        return;
-    }
-
-    CFaceHitQuery query;
-    query.m_Info.m_Mesh = -2;
-    u64 exclude = chr->getCollisionMask() & ~0x0020000080000000ULL;
-    HitSegmentMeshes(end, start, &query, nullptr, m_MeshData->m_Scene.get(), false, exclude,
-                     0x0020000080000000ULL, nullptr, nullptr);
-    if (query.m_Info.m_Mesh < -1) {
-        chr->m_SurfaceFound = false;
-        chr->m_OnSurface = false;
-        return;
-    }
-
-    f32 depth = vgetq_lane_f32(query.m_Pos._v, 1) - hitObj->pos.get_y();
+    s32 pera = player->m_Pera->m_Type;
+    f32 height = (hitObj->size.get_y() + hitObj->size.get_y()) + hitObj->offsetY;
     math::Vec3 move(0.0f, 0.0f, 0.0f);
-    if (query.m_Info.m_Mesh != -1) {
-        const CCollisionScene* scene = m_MeshData->m_Scene.get();
-        CMeshWiiU* mesh = scene->GetMesh(query.m_Info.m_Mesh);
-        if (const math::Mtx43* motion = static_cast<const math::Mtx43*>(mesh->GetWork())) {
-            move = scene->GetMesh(query.m_Info.m_Mesh)->m_Matrix.Transform(motion->get_axis_w());
-        }
+    math::Vec3 offset(0.0f, height, 0.0f);
+    if (pera == wld::chr::PERA_ROLL) {
+        offset.set_y(std::fmax(height, 4.2f));
     }
+    if (player->m_Koopa2D || pera == wld::chr::PERA_BACKGROUND) {
+        f32 extra = std::fmax(player->m_SetPos.get_y() - player->m_Position.get_y(), 0.0f);
+        offset.set_y(offset.get_y() + extra);
+    }
+    math::Vec3 pos = hitObj->pos;
+    math::Vec3 end = pos + offset;
+    math::Vec3 start = pos.get_y() < chr->m_SetPos.get_y() ? hitObj->pos : chr->m_SetPos;
+    SegmentHit hit;
+    if (chr->isCheckMapWaterSurface()) {
+        u64 exclude = chr->getCollisionMask() & ~0x0020000080000000ULL;
+        HitSegmentMeshes(end, start, reinterpret_cast<CFaceHitQuery*>(&hit), m_MeshData->m_Tree.get(), m_MeshData->m_Scene.get(), false, exclude,
+                         0x0020000080000000ULL, nullptr, nullptr);
+        u16 meshIndex = hit.m_Mesh;
+        if (static_cast<s16>(meshIndex) >= -1) {
+            f32 surfaceY = hit.m_Pos.get_y();
+            f32 hitY = hitObj->pos.get_y();
+            if (meshIndex != 0xffff) {
+                CMeshWiiU* mesh = m_MeshData->m_Scene->GetMesh(meshIndex);
+                if (const math::Mtx43* motion = static_cast<const math::Mtx43*>(mesh->GetWork())) {
+                    move = m_MeshData->m_Scene->GetMesh(meshIndex)->m_Matrix.Transform(motion->get_axis_w());
+                }
+            }
+            f32 depth = surfaceY - hitY;
 
-    f32 threshold = (player->m_Koopa2D && player->getKoopa2DLevel() == 3) ? 8.0f : 0.0f;
-    if (depth >= threshold) {
-        chr->m_SurfaceFound = true;
-        chr->m_OnSurface = false;
-        chr->m_SurfaceHeight = depth;
-        chr->m_SurfaceMaterial = static_cast<u8>(query.m_Info.m_PartWord);
-        chr->m_SurfaceMove = move;
-    } else if (chr->m_SurfaceFound) {
-        chr->m_SurfaceFound = false;
-        chr->m_OnSurface = true;
-        chr->m_SurfaceHeight = depth;
-        chr->m_SurfaceMaterial = static_cast<u8>(query.m_Info.m_PartWord);
-        chr->m_SurfaceMove = move;
-    } else {
-        chr->m_SurfaceFound = false;
-        chr->m_OnSurface = false;
+            f32 threshold = 0.0f;
+            if (player->m_Koopa2D) {
+                threshold = player->getKoopa2DLevel() == 3 ? 8.0f : 0.0f;
+            }
+            if (!(threshold <= depth)) {
+                bool found = chr->m_SurfaceFound;
+                chr->m_SurfaceFound = false;
+                if (!found) {
+                    chr->m_OnSurface = false;
+                    goto react_to_surface;
+                }
+                chr->m_OnSurface = true;
+            } else {
+                chr->m_SurfaceFound = true;
+                chr->m_OnSurface = false;
+            }
+            chr->m_SurfaceHeight = depth;
+            chr->m_SurfaceMaterial = static_cast<u8>(hit.m_Word08);
+            chr->m_SurfaceMove = move;
+        react_to_surface:
+            if (react) {
+                u32 mat = hit.m_Word08;
+                if (mat == 99 && player->m_Pera->m_Type != wld::chr::PERA_SHIP) {
+                    player->startWaterFall();
+                }
+                if ((hit.m_Attribute & (1ULL << 53)) != 0) {
+                    player->startAbyssFall();
+                }
+                if (mat == 24) {
+                    player->startLavaFall();
+                }
+            }
+            return;
+        }
     }
-    if (react) {
-        u32 mat = query.m_Info.m_PartWord;
-        if (mat == 99 && player->m_Pera->m_Type != wld::chr::PERA_SHIP) {
-            player->startWaterFall();
-        }
-        if ((query.m_Info.m_Attribute & (1ULL << 53)) != 0) {
-            player->startAbyssFall();
-        }
-        if (mat == 24) {
-            player->startLavaFall();
-        }
-    }
+    chr->m_SurfaceFound = false;
+    chr->m_OnSurface = false;
 }
 
 // 0x71002203c0

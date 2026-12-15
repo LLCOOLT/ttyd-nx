@@ -385,19 +385,47 @@ static void PlayEmotionSE(const math::Vec3& p, const char* flagName) {
     snd::se::PlayPos("", flagName, pos, snd::Fade(0.0f), 0.0f, 1.0f);
 }
 
-static void ShowBikkuri(ChrHandle handle, wld::chr::EmotionBalloonViewType view, f32 frame, bool no_sound) {
-    Chr::bikkuri(handle.get(), view, frame);
+// The handle's character as main reads it in the balloon natives: the slot's object is read with
+// its serial and picked by a select (no null test of the object).
+static inline Chr* LookupChr(const ChrHandle& h) {
+    if (h.m_Index == util::HANDLE_INDEX_NONE) {
+        return nullptr;
+    }
+    util::HandleSlot& slot = util::g_HandleSlots[h.m_Type][h.m_Index];
+    Chr* object = static_cast<Chr*>(slot.object);
+    return slot.serial == h.m_Serial ? object : nullptr;
+}
+
+static inline void ShowBikkuri(ChrHandle handle, wld::chr::EmotionBalloonViewType view, f32 frame, bool no_sound) {
+    u32 index = handle.m_Index;
+    Chr::bikkuri(LookupChr(handle), view, frame);
+    Chr* chr = LookupChr(handle);
+    // FAKE: a re-check of the index that only GVN folds (docs/FAKES.md). Until then the select
+    // keeps SimplifyCFG from dropping the second lookup's empty-handle edge, so the empty handle
+    // is threaded into its own block and ends after the call, as in main.
+    if (handle.m_Index != index) {
+        chr = reinterpret_cast<Chr*>(handle.m_Object);
+    }
+    math::Vec3 pos = chr->m_Position;
     if (!no_sound) {
-        PlayEmotionSE(handle.get()->m_Position, "SE_SYS_Exclamation");
+        PlayEmotionSE(pos, "SE_SYS_Exclamation");
     }
 }
 
-// FAKE: always_inline forces inlining into all four Hatena* callers, matching main.
-__attribute__((always_inline)) static inline void ShowHatena(ChrHandle handle, wld::chr::EmotionBalloonViewType view,
-                                                               f32 frame, bool no_sound) {
-    Chr::hatena(handle.get(), view, frame);
+static inline void ShowHatena(ChrHandle handle, wld::chr::EmotionBalloonViewType view,
+                              f32 frame, bool no_sound) {
+    u32 index = handle.m_Index;
+    Chr::hatena(LookupChr(handle), view, frame);
+    Chr* chr = LookupChr(handle);
+    // FAKE: a re-check of the index that only GVN folds (docs/FAKES.md). Until then the select
+    // keeps SimplifyCFG from dropping the second lookup's empty-handle edge, so the empty handle
+    // is threaded into its own block and ends after the call, as in main.
+    if (handle.m_Index != index) {
+        chr = reinterpret_cast<Chr*>(handle.m_Object);
+    }
+    math::Vec3 pos = chr->m_Position;
     if (!no_sound) {
-        PlayEmotionSE(handle.get()->m_Position, "SE_SYS_Question");
+        PlayEmotionSE(pos, "SE_SYS_Question");
     }
 }
 

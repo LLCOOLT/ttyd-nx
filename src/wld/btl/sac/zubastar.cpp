@@ -586,6 +586,29 @@ s32 ZubaStarMain(bool first) {
     return 0;
 }
 
+// FAKE: the frame step add. Main adds the time step on the left; the frame read before the rise
+// loop ranks below the time-step load in Reassociate, so ours swaps the operands. An empty asm on the
+// frame after the time-step load lifts its rank. Three of them, because each counts as one
+// micro-op in the post-RA scheduler's issue groups, and only three leave the m_Frame store ahead of the
+// fcvtzs as in main.
+static inline f32 AddFrameStep(f32 frame) {
+    f32 step = pouch::g_PouchData->fieldTimeStep;
+    FAKE_VALUE_FP(frame);
+    FAKE_VALUE_FP(frame);
+    FAKE_VALUE_FP(frame);
+    return step + frame;
+}
+
+// FAKE: one step of the fly loop without debug values (nodebug). The named products' debug values
+// change the A57 FP load balancing and the order of the rot and rise updates.
+__attribute__((nodebug)) static inline void FlyStep(SacZubaStarPiece* piece, f32 step) {
+    f32 rise = piece->m_RiseSpeed * step;
+    f32 spin = piece->m_RotSpeed * step;
+    piece->m_Pos.set_y(piece->m_Pos.get_y() + rise);
+    piece->m_Rot += spin;
+    piece->m_RiseSpeed += step * -1.25f;
+}
+
 // 0x71004da880
 s32 ZubaStarBomb(bool first) {
     ACWork* ac = g_BattleWork->m_AC;
@@ -625,9 +648,9 @@ s32 ZubaStarBomb(bool first) {
             piece->m_Duration = frames + 30;
             piece->m_Start = math::Vec4(0.0f, 0.0f, 0.0f, 0.0f);
             piece->m_End = math::Vec4(0.0f, -1000.0f, 200.0f, 0.0f);
+            f32 z = 0.0f;
             f32 x = 0.0f;
             f32 y = 0.0f;
-            f32 z = 0.0f;
             for (s32 k = 0; k < n; k++) {
                 x += piece->m_Points[k].get_x();
                 y += piece->m_Points[k].get_y();
@@ -639,10 +662,10 @@ s32 ZubaStarBomb(bool first) {
             s32 spin = math::Randi(0, 0x7fff);
             piece->m_Frame = 0.0f;
             piece->m_RotSpeed = (spin * 70.0f) / 32767.0f - 35.0f;
+            f32 rise = piece->m_End.get_y() - piece->m_Start.get_y();
+            rise += rise;
             f32 length = static_cast<f32>(frames + 30);
-            piece->m_RiseSpeed = (length * 1.25f * length + ((piece->m_End.get_y() - piece->m_Start.get_y()) +
-                                                            (piece->m_End.get_y() - piece->m_Start.get_y()))) /
-                                 (length + length);
+            piece->m_RiseSpeed = (length * 1.25f * length + rise) / (length + length);
             piece->m_PrevFrame = 0.0f - pouch::g_PouchData->fieldTimeStep;
             piece->m_State = SAC_ZUBASTAR_PIECE_FLY;
             break;
@@ -659,13 +682,11 @@ s32 ZubaStarBomb(bool first) {
             f32 left = frame - piece->m_PrevFrame;
             while (left > 0.0f) {
                 f32 step = fminf(left, 1.0f);
+                FlyStep(piece, step);
                 left -= step;
-                piece->m_Pos.set_y(piece->m_Pos.get_y() + piece->m_RiseSpeed * step);
-                piece->m_Rot += piece->m_RotSpeed * step;
-                piece->m_RiseSpeed += step * -1.25f;
             }
             piece->m_PrevFrame = frame;
-            piece->m_Frame = pouch::g_PouchData->fieldTimeStep + piece->m_Frame;
+            piece->m_Frame = AddFrameStep(frame);
             frame = piece->m_Frame;
             if (static_cast<s32>(frame) > piece->m_Duration) {
                 piece->m_State = SAC_ZUBASTAR_PIECE_END;

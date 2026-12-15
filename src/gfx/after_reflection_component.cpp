@@ -23,49 +23,39 @@ AfterReflectionComponent::AfterReflectionComponent() = default;
 // 0x7100a8ca14
 AfterReflectionComponent::~AfterReflectionComponent() {}
 
-// 0x7100a8cbb0
+// 0x7100a8d5a0. Main reads g_Manager->m_Renderer at each use, keeps the two m_Hidden = true stores
+// in their branches and tests the stored m_Hidden at the link (loaded, not a local).
 void AfterReflectionComponent::calc() {
     models::DefaultObj* model = m_Model;
     if (model->isHidden()) {
         return;
     }
     AfterReflectionSetting* setting = m_Setting.get();
-    Renderer* renderer = g_Manager->m_Renderer;
     bool categoryOn = setting->m_IgnoreCategoryFlag ||
-                      renderer->m_AfterReflectionCategories[GetAfterReflectionCategory(setting->m_Kind)];
-    bool shown;
-    bool culled;
-    if (!setting->m_Enable || !categoryOn) {
+                      g_Manager->m_Renderer->m_AfterReflectionCategories[GetAfterReflectionCategory(setting->m_Kind)];
+    bool shown = false;
+    if (setting->m_Enable && categoryOn) {
+        bool enables = g_Manager->m_Renderer->m_EnablesAfterReflection;
         setting->m_Hidden = true;
-        shown = false;
-        culled = true;
-    } else {
-        setting->m_Hidden = true;
-        if (!renderer->m_EnablesAfterReflection) {
-            shown = false;
-            culled = true;
-        } else {
+        if (enables) {
+            shown = true;
             if (!model->isHidden()) {
                 setting->m_Hidden = false;
-                SceneObjAfterReflection* scene = renderer->find<SceneObjAfterReflection>("AfterReflection");
+                SceneObjAfterReflection* scene = g_Manager->m_Renderer->find<SceneObjAfterReflection>("AfterReflection");
                 if (scene != nullptr) {
-                    // Culled when the model's sphere is outside the reflection camera's view.
+                    // Hidden when the model's sphere is outside the reflection camera's view.
                     const nn::g3d::Sphere* sphere = model->m_HasWorldSphere ? &model->m_WorldSphere : nullptr;
-                    culled = !scene->m_Camera->m_RenderView.TestIntersection(*sphere);
-                    setting->m_Hidden = culled;
-                } else {
-                    culled = false;
+                    setting->m_Hidden = !scene->m_Camera->m_RenderView.TestIntersection(*sphere);
                 }
-            } else {
-                culled = true;
             }
-            shown = true;
         }
+    } else {
+        setting->m_Hidden = true;
     }
     if (setting->m_Link != nullptr) {
-        AfterReflectionSetting::Link::Target* target = setting->m_Link->m_Target;
-        target->m_Enable = !setting->m_DisableTexture && shown && !culled;
-        target->m_SsrImageShading = g_Manager->m_Renderer->m_AfterReflectionSsrImageShading;
+        bool visible = !setting->m_Hidden && shown;
+        setting->m_Link->m_Target->m_Enable = !setting->m_DisableTexture && visible;
+        setting->m_Link->m_Target->m_SsrImageShading = g_Manager->m_Renderer->m_AfterReflectionSsrImageShading;
     }
 }
 

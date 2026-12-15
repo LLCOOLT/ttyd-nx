@@ -506,12 +506,18 @@ DebugWindow::~DebugWindow() {
 // 0x71008988c0
 DebugWindow::CallbackIterator DebugWindow::AddCallback(const as::string& name, s32 kind, asIScriptFunction* func,
                                                        CScriptAny* arg, ui::ColorType displayColorType) {
-    for (CallbackIterator it = m_Callbacks.begin(); it != m_Callbacks.end(); ++it) {
-        if ((*it)->m_Kind == kind && (*it)->m_Name == name) {
-            delete *it;
-            m_Callbacks.erase(it);
-            break;
-        }
+    CallbackIterator it = m_Callbacks.begin();
+    if (it != m_Callbacks.end()) {
+        do {
+            if ((*it)->m_Kind == kind && (*it)->m_Name == name) {
+                break;
+            }
+            ++it;
+        } while (it != m_Callbacks.end());
+    }
+    if (it != m_Callbacks.end()) {
+        delete *it;
+        m_Callbacks.erase(it);
     }
     ScriptCallback* callback = new ScriptCallback(func, arg, displayColorType);
     callback->m_Name = name;
@@ -555,16 +561,29 @@ void DebugWindow::AddSimpleButton(const as::string& button_name, asIScriptFuncti
                                return;
                            }
                            as::ScriptHandle* root = script;
-                           if (root->get() == nullptr) {
-                               (*button)->m_Context = as::ContextHandle();
-                               return;
+                           // The button's next context: empty unless the script is loaded and its
+                           // new context is registered. FAKE: the handle is filled field by field
+                           // (Handle(T*) inlined by hand, without its m_Ptr, which the assignment
+                           // below looks up again) so both ends share the final store and the
+                           // serial and slot take the game's registers (docs/FAKES.md).
+                           as::ContextHandle next;
+                           if (root->get() != nullptr) {
+                               asIScriptFunction* func = (*button)->m_Func;
+                               const char* decl = func->GetDeclaration(true, true, false);
+                               as::ContextHandle handle = as::g_Manager->createContext(
+                                   root->get()->m_Name, *root, decl, func, 0, 0x8000, 2);
+                               as::g_Manager->executeContext(handle);
+                               as::Context* made = handle.get();
+                               if (made != nullptr) {
+                                   u32 index = made->m_HandleIndex;
+                                   if (index != as::HandlePtr::INVALID_INDEX &&
+                                       as::g_HandleTable[index].ptr == made) {
+                                       next.m_Index = index;
+                                       next.m_Serial = as::g_HandleTable[index].serial;
+                                   }
+                               }
                            }
-                           asIScriptFunction* func = (*button)->m_Func;
-                           const char* decl = func->GetDeclaration(true, true, false);
-                           as::ContextHandle handle = as::g_Manager->createContext(
-                               root->get()->m_Name, *root, decl, func, 0, 0x8000, 2);
-                           as::g_Manager->executeContext(handle);
-                           (*button)->m_Context = as::ContextHandle(handle.get());
+                           (*button)->m_Context = next;
                        });
     }
     simple_func->Release();

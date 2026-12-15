@@ -8,6 +8,7 @@
 #include <random>
 #include <string>
 
+#include "fake.h"
 #include "math/random.h"
 #include "pouch/pouch.h"
 #include "snd/fade.h"
@@ -85,6 +86,33 @@ inline bool IsWeapon(const data::WEAPON* weapon, const char* name) {
 // The unit with index `id`, or null.
 inline unit::BTLUNIT* GetUnit(u32 id) { return g_BattleWork->getUnit(id); }
 
+// FAKE: unit-local copy of unit::FindUnitData with FAKE_VALUEs on `idx` (for RegAllocGreedy
+// priority so `idx`/`m_Type` take w8 and `entry` takes x9) and on `zero` (to keep the
+// not-found path from folding into `return`, matching main's `mov x4, xzr; cbz w4, ret` and
+// placing the switch out of line).
+static inline unit::UnitWork FindUnitDataLocal(unit::BTLUNIT* unit, s32 index) {
+    const data::BATTLEDATA* entry = unit->m_DataTable;
+    if (entry != nullptr) {
+        s32 idx = entry->m_Index;
+        FAKE_VALUE(idx);
+        if (idx != 0) {
+            do {
+                FAKE_VALUE(idx);
+                if (idx == index) {
+                    return entry->m_Data;
+                }
+                idx = (++entry)->m_Index;
+            } while (idx != 0);
+        }
+    }
+    unit::UnitWork work;
+    work.m_Type = unit::UNITWORK_INT;
+    s64 zero = 0;
+    FAKE_VALUE(zero);
+    work.m_Value.i = zero;
+    return work;
+}
+
 // Non-zero value for empty check.
 static inline u64 GetUnitWorkValue(const unit::UnitWork& work) {
     switch (work.m_Type) {
@@ -103,13 +131,16 @@ static inline u64 GetUnitWorkValue(const unit::UnitWork& work) {
 
 // Runs the attack declaration event of `unit`, unless its attack event still runs.
 static inline void RunAttackDeclare(unit::BTLUNIT* unit, const char* func) {
+    const data::UNITDATA* unitData = unit->m_UnitData;
     as::ContextHandle handle =
-        unit::RunUnitEvent(unit->m_ScriptRes, unit->m_UnitData->m_ScriptName, unit->m_Id, "attackDeclare", func, 0);
+        unit::RunUnitEvent(unit->m_ScriptRes, unitData->m_ScriptName, unit->m_Id, "attackDeclare", func, 0);
     if (handle.get() == nullptr) {
         return;
     }
     handle->m_BattleUnitId = unit->m_Id;
-    if (unit::IsEventRunning(unit->m_AttackEventContext)) {
+    as::ContextHandle running(unit->m_AttackEventContext.get());
+    as::Context* context = running.get();
+    if (context != nullptr && context->m_State == as::Context::STATE_RUNNING) {
         return;
     }
     unit->m_AttackEventContext = handle;
@@ -3086,22 +3117,27 @@ __attribute__((noinline)) static void RegistEffectEntry(unit::BTLUNIT* unit, uni
         partZ = part->m_Unit->m_Position.get_z() + part->m_OffsetPos.get_z();
     }
 
+    // Copying the vector before scale is read gives its z the same Reassociate rank as scale, so
+    // hitOffsetZ * scale keeps its operand order (fmul s11, s9) L127.
+    math::Vec3 hitBase = part->m_HitBaseOffset;
     f32 y = unitPos.get_y();
     f32 scale = unit->m_StatusMg;
-    f32 hitOffsetZ = part->m_HitBaseOffset.get_z();
+    f32 hitOffsetZ = hitBase.get_z();
     f32 hitCursorOffsetZ = part->m_HitOffset.get_z();
     math::Vec3 offset = unit->m_StatusEffectOffset;
-    if (!(unit->m_Attribute & 2)) {
-        y += offset.get_y() * scale;
-    } else if (unit->m_Kind == "UNITKIND_ENEMY_BASABASA" || unit->m_Kind == "UNITKIND_ENEMY_BASABASA_CHURURU" ||
-               unit->m_Kind == "UNITKIND_ENEMY_BASABASA_GREEN") {
-        y -= unit->m_StatusEffectOffset.get_y() * unit->m_StatusMg;
+    if (unit->m_Attribute & 2) {
+        if (unit->m_Kind == "UNITKIND_ENEMY_BASABASA" || unit->m_Kind == "UNITKIND_ENEMY_BASABASA_CHURURU" ||
+            unit->m_Kind == "UNITKIND_ENEMY_BASABASA_GREEN") {
+            y -= unit->m_StatusEffectOffset.get_y() * unit->m_StatusMg;
+        } else {
+            y += unit->m_StatusEffectOffset.get_y() * unit->m_StatusMg;
+        }
     } else {
-        y += unit->m_StatusEffectOffset.get_y() * unit->m_StatusMg;
+        y += offset.get_y() * scale;
     }
+    f32 zh = partZ + hitOffsetZ * scale + scale * hitCursorOffsetZ;
     f32 x = unitPos.get_x() + offset.get_x() * scale;
-    f32 z = (partZ + hitOffsetZ * scale + hitCursorOffsetZ * scale) +
-            (unit->m_StatusEffectOffset.get_z() * unit->m_StatusMg + 20.0f);
+    f32 z = zh + (unit->m_StatusEffectOffset.get_z() * unit->m_StatusMg + 20.0f);
 
     switch (element) {
     case 1:
@@ -3112,12 +3148,12 @@ __attribute__((noinline)) static void RegistEffectEntry(unit::BTLUNIT* unit, uni
         effect::Entry(1.0f, g_BattleWork->m_EffectManager, "regist", "Eff_CMN_BTL_Res_Ice",
                       math::Vec3(x, y, z + 10.0f) * ui::g_DispScale, math::Vec3(0.0f, 0.0f, 0.0f));
         break;
-    case 3:
-        effect::Entry(1.0f, g_BattleWork->m_EffectManager, "regist", "Eff_CMN_BTL_Res_Explosion",
-                      math::Vec3(x, y, z + 10.0f) * ui::g_DispScale, math::Vec3(0.0f, 0.0f, 0.0f));
-        break;
     case 4:
         effect::Entry(1.0f, g_BattleWork->m_EffectManager, "regist", "Eff_CMN_BTL_Res_Thunder",
+                      math::Vec3(x, y, z + 10.0f) * ui::g_DispScale, math::Vec3(0.0f, 0.0f, 0.0f));
+        break;
+    case 3:
+        effect::Entry(1.0f, g_BattleWork->m_EffectManager, "regist", "Eff_CMN_BTL_Res_Explosion",
                       math::Vec3(x, y, z + 10.0f) * ui::g_DispScale, math::Vec3(0.0f, 0.0f, 0.0f));
         break;
     }
@@ -3362,13 +3398,36 @@ s32 BattleCalculateDamage(unit::BTLUNIT* attacker, unit::BTLUNIT* target, unit::
 void BattleAttackDeclare(s32* unitId, s32* parts) {
     (void)parts;
     unit::BTLUNIT* unit = g_BattleWork->getUnit(*unitId);
-    if (unit == nullptr || unit->m_DataTable == nullptr) {
+    if (unit == nullptr) {
         return;
     }
-    unit::UnitWork work = unit::FindUnitData(unit, BATTLEDATA_ATTACK_DECLARE);
-    const char* func = reinterpret_cast<const char*>(work.getEventFunc());
-    if (GetUnitWorkValue(work) == 0) {
-        return;
+    unit::UnitWork work = FindUnitDataLocal(unit, BATTLEDATA_ATTACK_DECLARE);
+    const char* func = nullptr;
+    switch (work.m_Type) {
+    case unit::UNITWORK_INT:
+        func = work.m_Value.str;
+        if ((s32)work.m_Value.i == 0) {
+            return;
+        }
+        break;
+    case unit::UNITWORK_FLOAT:
+        if ((s32)work.m_Value.f == 0) {
+            return;
+        }
+        goto def_label;
+    case unit::UNITWORK_STRING:
+    case unit::UNITWORK_POINTER:
+        func = work.m_Value.str;
+        if (func == nullptr) {
+            return;
+        }
+        break;
+    default:
+    def_label:
+        // FAKE: keep `func = nullptr` on the default/float path instead of hoisting `mov x4, xzr`
+        // before the switch so `m_Value` stays in x4.
+        FAKE_VALUE(func);
+        break;
     }
     RunAttackDeclare(unit, func);
 }

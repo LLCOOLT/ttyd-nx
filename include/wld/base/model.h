@@ -13,6 +13,7 @@
 #include "gfx/models/default_obj.h"
 #include "gfx/srt.h"
 #include "gfx/update_obj.h"
+#include "math/vector.h"
 #include "nn/util/util_MathTypes.h"
 #include "nn/util/util_Vector.h"
 #include "snd/handle_ptr.h"
@@ -151,11 +152,8 @@ public:
     // A named point of the model, found by the CRC-32 of "*" + its name.
     struct Point {
         std::string m_Name;
-        u8 pad_18[0x20 - 0x18];
-        nn::util::Float3 m_Pos;  // 0x20
-        u8 pad_2c[0x30 - 0x2c];
-        u64 m_Hash;  // 0x30
-        u8 pad_38[0x40 - 0x38];
+        math::Vec3 m_Pos;  // 0x20 (16-byte aligned)
+        u64 m_Hash = 0;    // 0x30; size 0x40 by the alignment
     };
 
     ~SoundSignalTarget() override;          // 0x71003c9b20

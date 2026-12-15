@@ -402,35 +402,34 @@ static void star_stone_attack_deka() {
     context->done();
 }
 // Closes the deka game's display and frees its waves, then waits for the delayed graphics work.
-// 0x71007f70f0
+// 0x71007f7ae0
 static void yuka_end() {
     s32& step = as::Context::current()->m_NativeWork.refInt();
     if (as::Context::running()->isFirstCall()) {
         step = 0;
+    }
+    if (step == 0) {
+        ACWork* ac = g_BattleWork->m_AC;
+        wld::btl::ui::UIDeka* deka = g_BattleWork->m_UIManager->getUI<wld::btl::ui::UIDeka>();
+        deka->hide();
+        deka->m_State = wld::btl::ui::DEKA_STATE_END;
+        if (deka->isDeleteRequested()) {
+            deka->release();
+        }
+        SacDekaWave** waves = ac->m_DekaWave;
+        // operator delete itself, not a delete expression: no null test of its own, so the manager
+        // load is unconditional here and its GOT address is hoisted to the top as in main.
+        operator delete(*waves);
+        *waves = nullptr;
+        *reinterpret_cast<s32*>(waves + 1) = 0;
+        *ac->m_DekaWave = nullptr;
+        step++;
     } else if (step == 1) {
         if (gfx::g_Manager->m_DelayQueue.m_List.size() == 0) {
             as::Context::current()->done();
             return;
         }
-        as::Context::current()->wait();
-        return;
-    } else if (step != 0) {
-        as::Context::current()->wait();
-        return;
     }
-    ACWork* ac = g_BattleWork->m_AC;
-    wld::btl::ui::UIDeka* deka = g_BattleWork->m_UIManager->getUI<wld::btl::ui::UIDeka>();
-    deka->hide();
-    deka->m_State = wld::btl::ui::DEKA_STATE_END;
-    if (deka->isDeleteRequested()) {
-        deka->release();
-    }
-    SacDekaWave** waves = ac->m_DekaWave;
-    delete *waves;
-    *waves = nullptr;
-    *reinterpret_cast<s32*>(waves + 1) = 0;
-    *ac->m_DekaWave = nullptr;
-    step++;
     as::Context::current()->wait();
 }
 // 0x71007f73b0
@@ -758,10 +757,12 @@ static void star_stone_attack_suki(s32 index) {
     ac->m_SukiStarStoneTimer = 0.0f;
     ac->m_SukiStarStonePos.set_x(ac->m_SukiAttackPoints[index].get_x());
     ac->m_SukiStarStonePos.set_y(ac->m_SukiAttackPoints[index].get_y());
-    ac->m_SukiStarStonePos.set_z(ac->m_SukiAttackPoints[index].get_z());
+    // FAKE: z read as a plain float, so its address folds to one offset as in main (docs/FAKES.md).
+    ac->m_SukiStarStonePos.set_z(reinterpret_cast<const f32*>(&ac->m_SukiAttackPoints[index])[2]);
     ac->m_SukiStarStonePos.set_y(ac->m_SukiStarStonePos.get_y() + 20.0f);
     ac->m_SukiStarStonePos.set_w(0.0f);
-    ac->m_SukiStarStoneFrom = ac->m_SukiStarStonePos;
+    // From gets its own w = 0 on the stone's vector (main inserts the lane twice).
+    ac->m_SukiStarStoneFrom._v = vsetq_lane_f32(0.0f, ac->m_SukiStarStonePos._v, 3);
     math::Vec3 eye =
         math::Vec3(g_Wld->m_GfxObj->m_Scenes[1].m_Camera3d->m_View->m_Eye) / wld::btl::ui::g_DispScale;
     math::Vec4 to(eye._v);

@@ -155,16 +155,11 @@ struct PouchData::FollowerWork {
     s32 prevPartyId;  // PouchData::followerPartyId
 };
 
-struct PouchData::KoopaWork {
-    template <class Archive>
-    void serialize(Archive& archive) {
-        using save::data::NameValue;
-        archive & NameValue("coin", coin) & NameValue("score", score);
-    }
-
-    u8 coin;  // PouchData::koopaCoin
-    u32 score;
-};
+template <class Archive>
+void PouchData::KoopaWork::serialize(Archive& archive) {
+    using save::data::NameValue;
+    archive & NameValue("coin", coin) & NameValue("score", score);
+}
 
 struct PouchData::NextFadeInfo {
     template <class Archive>
@@ -199,7 +194,7 @@ void PouchData::serialize(Archive& archive) {
     archive & NameValue("party", party);
     // FAKE: these groups are views of the pouch (see FollowerWork).
     archive & NameValue("follower", *reinterpret_cast<FollowerWork*>(&followingParty));
-    archive & NameValue("koopa", *reinterpret_cast<KoopaWork*>(&koopaCoin));
+    archive & NameValue("koopa", koopaWork);
     archive & NameValue("stage_name", stageName);
     archive & NameValue("course_name", courseName);
     archive & NameValue("map_name", mapName);

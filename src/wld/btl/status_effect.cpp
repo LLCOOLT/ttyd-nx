@@ -172,11 +172,9 @@ static void BSE_FreezeDelete(BTLUNIT* unit) {
             py = body->m_Position.get_y();
             pz = body->m_Position.get_z();
         }
-        f32 scale = unit->m_Width / 20.0f;
+        f32 scaleX = unit->m_Width / 20.0f;
         f32 scaleY = unit->m_Height / 36.0f;
-        if (scale > scaleY) {
-            scale = scaleY;
-        }
+        f32 scale = scaleX <= scaleY ? scaleX : scaleY;
         f32 x = px + unit->m_FreezeEffectOffset.get_x();
         f32 y = py + unit->m_FreezeEffectOffset.get_y();
         f32 z = pz + (unit->m_FreezeEffectOffset.get_z() - 5.0f);

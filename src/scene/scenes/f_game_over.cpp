@@ -187,7 +187,7 @@ bool F_GameOver::exec() {
             save::g_Manager->m_Pouch->revert();
             pouch::g_PouchData->entryMode = 0;
             pouch::g_PouchData->startMode = 1;
-            s32 slot = pouch::g_PouchData->saveSlot;
+            s32 slot = pouch::g_PouchData->config.saveSlot;
             if ((slot & ~1) != 4) {
                 save::g_Manager->m_Pouch->m_Slot = slot;
                 save::g_Manager->m_Pouch->m_WriteSlot = slot;
@@ -299,7 +299,7 @@ bool F_GameOver::exec() {
             params->set("mapId", pouch::g_PouchData->mapName.c_str());
             params->set("linkId", pouch::g_PouchData->beroName.c_str());
         } else {
-            s32 slot = pouch::g_PouchData->saveSlot;
+            s32 slot = pouch::g_PouchData->config.saveSlot;
             pouch::g_PouchData->initGame("DEMO", false);
             if ((slot & ~1) != 4) {
                 save::g_Manager->m_Pouch->m_Slot = slot;

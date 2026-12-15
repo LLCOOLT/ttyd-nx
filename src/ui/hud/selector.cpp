@@ -1,6 +1,7 @@
 // The HUD's level-up and counter helpers and the selector (ui::hud::Selector).
 
 #include "ui/hud/selector.h"
+#include "fake.h"
 
 #include <cstring>
 #include <string>
@@ -107,7 +108,13 @@ extern __attribute__((visibility("hidden"))) char g_HelpText[0xa00];
 namespace msg {
 namespace pm2 {
 
-// 0x71009702a0
+// The window `*window` names, its index read first (main reads the index, then the manager).
+static inline ui::hud::MessageWindow& WindowOf(s32* window) {
+    s32 index = *window;
+    return ui::hud::g_MessageWindowManager->m_Windows[index];
+}
+
+// 0x7100970c90
 // FAKE: noinline (docs/FAKES.md): keeps ThinLTO from inlining or inferring constant return.
 __attribute__((noinline)) s32 SelectCore(bool first, s32* window, s32* result, s32 reserved,
                                            const char* label, s32 cursor, const WindowParam* param,
@@ -122,45 +129,60 @@ __attribute__((noinline)) s32 SelectCore(bool first, s32* window, s32* result, s
                 msg::g_Manager->copyLabelText(text, sizeof(text), label, false, false, false);
                 nn::util::ConvertStringUtf16NativeToUtf8(g_HelpText, sizeof(g_HelpText), text);
             }
+            // FAKE: empty barrier keeps the `label = g_HelpText` join block (main forms the address there).
+            FAKE_BARRIER();
             ownerLabel = label;
             label = g_HelpText;
         } else {
             ownerLabel = "DIRECT";
         }
         WindowParam* mutableParam = const_cast<WindowParam*>(param);
-        mutableParam->label = ownerLabel;
-        mutableParam->reserved0 = 5;
-        mutableParam->reserved1 = cursor;
-        WindowParam copy = *param;
-        *window = ui::hud::EntryMessage(label, nullptr, 0x14, &copy);
-        ui::hud::MessageWindow& win = ui::hud::g_MessageWindowManager->m_Windows[*window];
-        if (static_cast<u32>(win.m_Type) <= 10 && ((1u << win.m_Type) & 0x7dd) != 0) {
-            win.m_Width = pos->get_x();
-            win.m_Height = pos->get_y();
-        } else if (win.m_Type == 5) {
-            win.m_Width = pos->get_x();
-            win.m_Height = pos->get_y();
-            ui::hud::Selector* sel = win.m_Selector;
-            math::Vec3 p(pos->get_x(), pos->get_y(), pos->get_z());
-            *reinterpret_cast<math::Vec3*>(reinterpret_cast<u8*>(sel) + 0x710) = p;
-            for (ui::hud::Selector::Cell* cell : sel->m_Cells) {
-                *reinterpret_cast<math::Vec3*>(reinterpret_cast<u8*>(cell) + 0x70) = p;
-            }
+        // FAKE (docs/FAKES.md): the param stores inside the copy's initializer, after its lifetime starts, so the
+        // copy's load of the label is forwarded from the store (main stores the register, no reload).
+        {
+            WindowParam copy = (mutableParam->label = ownerLabel, mutableParam->reserved0 = 5,
+                                mutableParam->reserved1 = cursor, *param);
+            *window = ui::hud::EntryMessage(label, nullptr, 0x14, &copy);
         }
-        (*win.m_Owner)->m_Label = ownerLabel;
+        ui::hud::MessageWindow& win = WindowOf(window);
+        // One load of the position before the switch (main's `ldr q0` sits in the bit-test block).
+        math::Vec3 p = *pos;
+        switch (win.m_Type) {
+        case 0: case 2: case 3: case 4: case 6: case 7: case 8: case 9: case 10: {
+            win.m_Width = p.get_x();
+            win.m_Height = p.get_y();
+            break;
+        }
+        case 5: {
+            win.m_Width = p.get_x();
+            win.m_Height = p.get_y();
+            ui::hud::Selector* sel = win.m_Selector;
+            sel->m_CellPos = math::Vec3(p.get_x(), p.get_y(), p.get_z());
+            for (ui::hud::Selector::Cell* cell : sel->m_Cells) {
+                cell->m_Pos = math::Vec3(sel->m_CellPos.get_x(), sel->m_CellPos.get_y(), sel->m_CellPos.get_z());
+            }
+            break;
+        }
+        }
+        (*WindowOf(window).m_Owner)->m_Label = ownerLabel;
     }
-    ui::hud::MessageWindow& win = ui::hud::g_MessageWindowManager->m_Windows[*window];
-    if ((win.m_Flags & ui::hud::MessageWindow::FLAG_BUSY) != 0) {
+    if ((WindowOf(window).m_Flags & ui::hud::MessageWindow::FLAG_BUSY) != 0) {
         return 0;
     }
-    if (win.m_Owner == nullptr || *win.m_Owner == nullptr) {
-        return 0;
+    // Without an owner the choice is not read, but the open flag is still tested (main tests the flags it read first).
+    if (WindowOf(window).m_Owner != nullptr && *WindowOf(window).m_Owner != nullptr) {
+        *result = WindowOf(window).m_Selector->getChoice();
     }
-    *result = win.m_Selector->getChoice();
-    if ((win.m_Flags & ui::hud::MessageWindow::FLAG_OPEN) != 0) {
-        delete win.m_Owner;
-        win.m_Owner = nullptr;
+    if ((WindowOf(window).m_Flags & ui::hud::MessageWindow::FLAG_OPEN) != 0) {
+        ui::hud::MessageWindow& win = WindowOf(window);
+        // FAKE (docs/FAKES.md): an owner slot is 0x10 bytes (the owner, then a u32 EntryMessage sets to 1).
+        if (ui::hud::MessageWindowOwner** slot = win.m_Owner) {
+            delete *slot;
+            *slot = nullptr;
+            reinterpret_cast<u32*>(slot)[2] = 0;
+        }
         win.m_Flags = 0;
+        win.m_Owner = nullptr;
     }
     return 2;
 }
@@ -243,8 +265,20 @@ s32 RunItemSelectWindow(bool create, void** work, const s32* items, s32* item, s
 
 // The label of the chosen row: the item's id for an item row, the string itself for kinds 20 and 21,
 // "" for none (kind 24 keeps the label as it is).
+// The window's kind for AssignSelectLabel: RunSelectWindow's own type argument (main does not read
+// the window back), or the open window's kind (RunOpenedSelectWindow). Read only when the row has a
+// value.
+struct SelectKindOfType {
+    s32 type;
+    s32 operator()() const { return type; }
+};
+struct SelectKindOfWork {
+    s32 operator()() const { return GetSelectWork()->getKindIndex(); }
+};
+
+template <typename GetKind>
 static inline __attribute__((always_inline)) void AssignSelectLabel(const SelectValue* results, s32 state,
-                                                                    std::string* label) {
+                                                                    std::string* label, GetKind getKind) {
     if (state != -1) {
         s32 value = 0;
         if (results[1].type == SELECT_VALUE_INT || results[1].type == SELECT_VALUE_LIST ||
@@ -254,12 +288,12 @@ static inline __attribute__((always_inline)) void AssignSelectLabel(const Select
             value = results[1].value.f;
         }
         if (value != 0) {
-            s32 kind = GetSelectWork()->getKindIndex();
+            s32 kind = getKind();
             if (kind == 20 || kind == 21) {
                 const char* str = nullptr;
                 if (results[1].type == SELECT_VALUE_INT || results[1].type == SELECT_VALUE_LIST ||
                     results[1].type == SELECT_VALUE_STRING) {
-                    str = results[1].value.string;
+                    str = reinterpret_cast<const char*>(results[1].value.i);
                 }
                 label->assign(str);
             } else if (kind != 24) {
@@ -283,16 +317,17 @@ static inline __attribute__((always_inline)) void AssignSelectLabel(const Select
 // 0x7100970b10
 s32 RunSelectWindow(bool create, void** work, s32 type, s32* index, std::string* label, bool restoreCursor) {
     SelectWork* select;
+    SelectValue kind;
     if (create) {
-        SelectValue kind;
         if (type == SELECT_VALUE_NULL) {
             kind.type = SELECT_VALUE_NULL;
             kind.value.i = 0;
+            select = OpenSelectWindow(kind, 0, 1, true, restoreCursor);
         } else {
             kind.type = SELECT_VALUE_INT;
             kind.value.i = type;
+            select = OpenSelectWindow(kind, 0, 1, true, restoreCursor);
         }
-        select = OpenSelectWindow(kind, 0, 1, true, restoreCursor);
         *work = select;
     } else {
         select = static_cast<SelectWork*>(*work);
@@ -304,14 +339,17 @@ s32 RunSelectWindow(bool create, void** work, s32 type, s32* index, std::string*
     }
     s32 state = GetSelectResult(select, results);
     *index = state;
-    if (state == 0) {
-        return false;
+    s32 ret = state;
+    if (state != 0) {
+        AssignSelectLabel(results, state, label, SelectKindOfType{type});
+        s32 kindType = results[1].type;
+        s32 current = *index;
+        if (kindType == SELECT_VALUE_INT && current != -1) {
+            *index = results[1].value.i;
+        }
+        ret = 2;
     }
-    AssignSelectLabel(results, state, label);
-    if (results[1].type == SELECT_VALUE_INT && *index != -1) {
-        *index = results[1].value.i;
-    }
-    return 2;
+    return ret;
 }
 
 // 0x7100970de0
@@ -332,8 +370,10 @@ s32 RunOpenedSelectWindow(bool create, void** work, s32* index, std::string* lab
     *index = state;
     s32 ret = state;
     if (state != 0) {
-        AssignSelectLabel(results, state, label);
-        if (results[1].type == SELECT_VALUE_INT && *index != -1) {
+        AssignSelectLabel(results, state, label, SelectKindOfWork{});
+        s32 kindType = results[1].type;
+        s32 current = *index;
+        if (kindType == SELECT_VALUE_INT && current != -1) {
             *index = results[1].value.i;
         }
         ret = 2;
@@ -344,11 +384,11 @@ s32 RunOpenedSelectWindow(bool create, void** work, s32* index, std::string* lab
 // 0x71009710d0
 void OpenCounter(s32 kind, CounterWork** work) {
     g_CounterWork.kind = kind;
+    s32 index;
     CounterEntry* entry = g_CounterEntries;
     // The first free entry.
     // FAKE: the flag read as a byte compared with 1 (main's cmp #1; a bool load is tested by its bit).
     s32 count = *reinterpret_cast<const u8*>(&g_CounterReady) == 1 ? COUNTER_ENTRY_COUNT : 0;
-    s32 index;
     for (index = 0; index < count; index++, entry++) {
         if (!(entry->flags & COUNTER_ENTRY_ACTIVE)) {
             break;
@@ -367,18 +407,32 @@ void OpenCounter(s32 kind, CounterWork** work) {
     entry->param = 0;
     g_CounterWork.entry = index;
     g_CounterWork.frame = 0;
-    if (kind == COUNTER_STAR_PIECE) {
-        g_CounterWork.value = pouch::g_PouchData->starPiece;
-    } else if (kind == COUNTER_SHINE) {
-        g_CounterWork.value = pouch::g_PouchData->superCoin;
-    } else if (kind == COUNTER_COIN) {
-        g_CounterWork.value = pouch::g_PouchData->coin;
+    // FAKE: (docs/FAKES.md) each branch keeps its own g_PouchData load and field address (main's
+    // per-case `add`, then one shared ldrsh); without the FAKE_VALUEs the three offsets become a table.
+    // The coin case comes first so it is the block after the tests.
+    {
+        const s16* src;
+        if (kind == COUNTER_COIN) {
+            src = &pouch::g_PouchData->coin;
+            FAKE_VALUE(src);
+        } else if (kind == COUNTER_STAR_PIECE) {
+            src = &pouch::g_PouchData->starPiece;
+            FAKE_VALUE(src);
+        } else if (kind == COUNTER_SHINE) {
+            src = &pouch::g_PouchData->superCoin;
+            FAKE_VALUE(src);
+        } else {
+            goto noValue;
+        }
+        g_CounterWork.value = *src;
     }
+noValue:
     CounterEntry& counter = g_CounterEntries[index];
     if (counter.flags & COUNTER_ENTRY_ACTIVE) {
         counter.param0 = &g_CounterWork;
     }
-    CounterEntry& opened = g_CounterEntries[g_CounterWork.entry];
+    s32 openedIndex = g_CounterWork.entry;
+    CounterEntry& opened = g_CounterEntries[openedIndex];
     if (opened.flags & COUNTER_ENTRY_ACTIVE) {
         opened.state = COUNTER_STATE_OPEN;
         opened.timer = 0;
@@ -1334,9 +1388,11 @@ s32 SelectCompBteresa(const void* a, const void* b) {
 }
 
 // 0x71009752f0
-// FAKE: noinline (docs/FAKES.md): GetSelectResult is a 1.5 KB stub; main does not inline it
-// into RunSelectWindow or RunOpenedSelectWindow.
-__attribute__((noinline)) s32 GetSelectResult(void* work, SelectValue* results) {
+// FAKE: weak (docs/FAKES.md): main does not inline it into RunSelectWindow or RunOpenedSelectWindow,
+// and their calls still load the ignored work argument (`ldr x0, [..]`), as for a function of another
+// unit. A plain definition here lets dead-argument elimination drop that load; a weak one is neither
+// inlined nor changed at its call sites.
+__attribute__((weak)) s32 GetSelectResult(void* work, SelectValue* results) {
     (void)work;
     SelectWork* select = GetSelectWork();
     if (!(select->flags & WORK_DECIDED)) {
@@ -2022,6 +2078,11 @@ inline bool ClearEquipBadge(pouch::PouchData* data, s32 index) {
     return true;
 }
 
+// Whether badge slot `index` holds a badge.
+inline bool IsEquipBadge(pouch::PouchData* data, s32 index) {
+    return data->equipBadges[index] != pouch::ITEM_NULL;
+}
+
 void SetMarioLevel(s16 hp, s16 fp, s16 bp, bool* badgeClear) {
     pouch::PouchData* pouch = g_PouchData;
     pouch->maxHpBase = hp;
@@ -2031,9 +2092,10 @@ void SetMarioLevel(s16 hp, s16 fp, s16 bp, bool* badgeClear) {
     pouch->hp = pouch->maxHp;
     pouch->fp = pouch->maxFp;
     if (pouch->unallocatedBp < 0) {
-        for (s32 i = 0; i < pouch::BADGE_COUNT; i++) {
-            if (g_PouchData->equipBadges[i] != pouch::ITEM_NULL) {
-                ClearEquipBadge(g_PouchData, i);
+        for (s32 i = 0; i < pouch::BADGE_COUNT;) {
+            s32 index = i++;
+            if (IsEquipBadge(g_PouchData, index)) {
+                ClearEquipBadge(g_PouchData, index);
             }
         }
         g_PouchData->reviseMarioParam();

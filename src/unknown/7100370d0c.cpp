@@ -39,10 +39,10 @@ inline float32x4_t Lookup(float32x4_t a, float32x4_t b, uint8x8_t low, uint8x8_t
 inline void RotationRows(float32x4_t q, float32x4_t& row0, float32x4_t& row1, float32x4_t& row2) {
     using namespace nn::util::neon;
     const uint32x4_t xyzMask = {0xffffffffu, 0xffffffffu, 0xffffffffu, 0u};
-    const uint8x8_t swizzleYX = {4, 5, 6, 7, 0, 1, 2, 3};
     const uint8x8_t swizzleZZ = {8, 9, 10, 11, 8, 9, 10, 11};
     float32x4_t xyz = vreinterpretq_f32_u32(vandq_u32(vreinterpretq_u32_f32(q), xyzMask));
-    float32x4_t yxx = VectorSwizzle(xyz, swizzleYX, detail::SwizzleXW);
+    float32x2_t x0 = VectorSwizzle2(xyz, detail::SwizzleXW);
+    float32x4_t yxx = vcombine_f32(vrev64_f32(vget_low_f32(xyz)), x0);
     float32x4_t zzy = VectorSwizzle(xyz, swizzleZZ, detail::SwizzleYW);
     float32x4_t squaresA = vmulq_f32(yxx, yxx);
     float32x4_t squaresB = vmulq_f32(zzy, zzy);

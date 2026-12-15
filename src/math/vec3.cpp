@@ -21,6 +21,7 @@
 #include "math/angle.h"
 #include "nn/util/util_MathEst.h"
 #include "nn/util/util_Vector.h"
+#include "nn/util/util_VectorZeroW.h"
 #include "script/game.h"
 #include "sys/time/manager.h"
 #include "wld/chr/chr.h"
@@ -203,36 +204,26 @@ void CollisionMap::createYLimit() {
     CMeshWiiU* mesh = m_YLimit.get();
     mesh->Allocate(4, 2);
     CCollisionSceneWiiU* scene = getScene();
-    const math::Vec3& min = scene->m_Mesh.m_Min;
-    const math::Vec3& max = scene->m_Mesh.m_Max;
     // A quad at y = 0 that reaches 10 past the map on every side.
-    f32 left = min.get_x() - 10.0f;
-    f32 back = min.get_z() - 10.0f;
-    f32 right = max.get_x() + 10.0f;
-    f32 front = max.get_z() + 10.0f;
-    CMeshT::Vertex* vertices = mesh->m_Vertices;
-    vertices[0] = {{left, 0.0f, back, 0.0f}};
-    vertices[1] = {{left, 0.0f, front, 0.0f}};
-    vertices[2] = {{right, 0.0f, front, 0.0f}};
-    vertices[3] = {{right, 0.0f, back, 0.0f}};
-    CMeshT::Face* faces = mesh->m_Faces;
-    faces[0].m_Indices[0] = 0;
-    faces[0].m_Indices[1] = 1;
-    faces[0].m_Indices[2] = 2;
-    faces[0].m_Normal[0] = 0.0f;
-    faces[0].m_Normal[1] = 1.0f;
-    faces[0].m_Normal[2] = 0.0f;
-    faces[0].m_Normal[3] = 0.0f;
-    faces[1].m_Indices[0] = 0;
-    faces[1].m_Indices[1] = 2;
-    faces[1].m_Indices[2] = 3;
-    faces[1].m_Normal[0] = 0.0f;
-    faces[1].m_Normal[1] = 1.0f;
-    faces[1].m_Normal[2] = 0.0f;
-    faces[1].m_Normal[3] = 0.0f;
+    math::Vec3 min = scene->m_Mesh.m_Min - math::Vec3(10.0f, 0.0f, 10.0f);
+    math::Vec3 max = scene->m_Mesh.m_Max + math::Vec3(10.0f, 0.0f, 10.0f);
+    min.set_y(0.0f);
+    max.set_y(0.0f);
+    vst1q_f32(mesh->m_Vertices[0].m_Pos, math::Vec3(min.get_x(), 0.0f, min.get_z())._v);
+    vst1q_f32(mesh->m_Vertices[1].m_Pos, math::Vec3(min.get_x(), 0.0f, max.get_z())._v);
+    vst1q_f32(mesh->m_Vertices[2].m_Pos, math::Vec3(max.get_x(), 0.0f, max.get_z())._v);
+    vst1q_f32(mesh->m_Vertices[3].m_Pos, math::Vec3(max.get_x(), 0.0f, min.get_z())._v);
+    mesh->m_Faces[0].m_Indices[0] = 0;
+    mesh->m_Faces[0].m_Indices[1] = 1;
+    mesh->m_Faces[0].m_Indices[2] = 2;
+    vst1q_f32(mesh->m_Faces[0].m_Normal, math::Vec3(0.0f, 1.0f, 0.0f)._v);
+    mesh->m_Faces[1].m_Indices[0] = 0;
+    mesh->m_Faces[1].m_Indices[1] = 2;
+    mesh->m_Faces[1].m_Indices[2] = 3;
+    vst1q_f32(mesh->m_Faces[1].m_Normal, math::Vec3(0.0f, 1.0f, 0.0f)._v);
     mesh->m_Kind = 1;
     mesh->SetName("<Y_Limit>");
-    mesh->SetBounds(math::Vec3(left, 0.0f, back), math::Vec3(right, 0.0f, front));
+    mesh->SetBounds(min, max);
     mesh->m_Origin = math::Vec3(0.0f, 0.0f, 0.0f);
     mesh->SetMatrix(math::Mtx43::Identity());
     mesh->m_Disabled = 1;
@@ -253,6 +244,11 @@ static void SafeNormalize(math::Vec3& v, const math::Vec3& fallback) {
     v._v = vsetq_lane_f32(0.0f, v._v, 3);
 }
 
+// `v` with w cleared, as the segments of searchSafetyZone take their ends.
+static inline math::Vec3 WithZeroW(const math::Vec3& v) {
+    return math::Vec3(nn::util::neon::VectorZeroW(v._v));
+}
+
 // 0x7100213524
 s32 CollisionWorld::searchSafetyZone(math::Vec3& out, const math::Vec3& pos, const math::Vec3& dir, f32 width,
                                      f32 height, f32 depth, u64 mask, u32 flags) {
@@ -266,8 +262,9 @@ s32 CollisionWorld::searchSafetyZone(math::Vec3& out, const math::Vec3& pos, con
         m_Scene->m_Tree->collectFaces(center, size, mask, 0x200);
     f32 lenSq;
     math::Vec3 normDir(nn::util::neon::VectorNormalize(&lenSq, dir._v));
-    if (lenSq == 0.0f) {
-        normDir._v = nn::util::Vector3f::ConstantZero._v;
+    if (lenSq != 0.0f) {
+    } else {
+        normDir = math::Vec3(0.0f, 0.0f, 1.0f);
     }
     f32 baseAngle = math::CalcDir(normDir.get_x(), normDir.get_z());
     if (!faces) {
@@ -301,11 +298,12 @@ s32 CollisionWorld::searchSafetyZone(math::Vec3& out, const math::Vec3& pos, con
                 math::MoveDir(stepOffset, width, static_cast<f32>(j) * 360.0f * 0.125f);
                 cand += stepOffset;
             }
-            CollisionSegment floorSeg(cand + floorStartOff, cand + floorEndOff);
+            CollisionSegment floorSeg(WithZeroW(cand + floorStartOff), WithZeroW(cand + floorEndOff));
             CollisionResult res;
             m_Scene->m_Tree->checkSegmentScene(floorSeg, &res,
                 reinterpret_cast<const u64*>(&faces), nullptr, 0, 0);
-            if (res.m_Object == nullptr || res.m_Hit.m_Normal.get_y() <= g_CollisionParam.m_FloorNormalY) {
+            f32 ny = res.m_Hit.m_Normal.get_y();
+            if (res.m_Object == nullptr || g_CollisionParam.m_FloorNormalY >= ny) {
                 break;
             }
             if ((flags & 1) != 0) {
@@ -324,24 +322,23 @@ s32 CollisionWorld::searchSafetyZone(math::Vec3& out, const math::Vec3& pos, con
                 }
             }
             if (j == -1) {
-                centerPos = res.m_Hit.m_Pos;
-                centerPos._v = vsetq_lane_f32(0.0f, centerPos._v, 3);
+                centerPos = WithZeroW(res.m_Hit.m_Pos);
             }
-            CollisionSegment wallSeg(raisedPos, cand + upOffset);
+            CollisionSegment wallSeg(WithZeroW(raisedPos), WithZeroW(cand + upOffset));
             CollisionResult wallRes;
             m_Scene->m_Tree->checkSegmentScene(wallSeg, &wallRes,
                 reinterpret_cast<const u64*>(&faces), nullptr, 0, 0);
             if (wallRes.m_Object != nullptr) {
                 break;
             }
-            CollisionSegment upSeg(res.m_Hit.m_Pos + minStepUp, res.m_Hit.m_Pos + fullUp);
+            CollisionSegment upSeg(WithZeroW(res.m_Hit.m_Pos + minStepUp), WithZeroW(res.m_Hit.m_Pos + fullUp));
             CollisionResult upRes;
             m_Scene->m_Tree->checkSegmentScene(upSeg, &upRes,
                 reinterpret_cast<const u64*>(&faces), nullptr, 0, 0);
             if (upRes.m_Object != nullptr) {
                 break;
             }
-            CollisionSegment downSeg(res.m_Hit.m_Pos + fullUp, res.m_Hit.m_Pos + minStepUp);
+            CollisionSegment downSeg(WithZeroW(res.m_Hit.m_Pos + fullUp), WithZeroW(res.m_Hit.m_Pos + minStepUp));
             CollisionResult downRes;
             m_Scene->m_Tree->checkSegmentScene(downSeg, &downRes,
                 reinterpret_cast<const u64*>(&faces), nullptr, 0, 0);
@@ -1949,27 +1946,11 @@ bool HitSphereTriangle(f32 radius, CapsuleTriangleHit* hit, const nn::util::Vect
     return hit->m_Hit;
 }
 
-// 0x710021aa80
-// FAKE: noinline keeps HitSphereTriangle from inlining it as in main.
-__attribute__((noinline)) bool IntersectSegmentTriangleTwoSided(const nn::util::Vector3fType* p,
-                                                                const nn::util::Vector3fType* q,
-                                      const nn::util::Vector3fType* a, const nn::util::Vector3fType* b,
-                                      const nn::util::Vector3fType* c, f32* t) {
-    math::Vec3 ab = Load(b) - Load(a);
-    math::Vec3 ac = Load(c) - Load(a);
-    math::Vec3 qp = Load(p) - Load(q);
-    math::Vec3 n = Cross(ab, ac);
-    f32 d = qp.Dot(n);
+static inline bool IntersectSegmentTriangleWithNormal(const nn::util::Vector3fType* p,
+                                                   const nn::util::Vector3fType* a, const math::Vec3& ab,
+                                                   const math::Vec3& ac, const math::Vec3& qp, const math::Vec3& n,
+                                                   f32 d, f32* t) {
     math::Vec3 ap = Load(p) - Load(a);
-    if (d <= 0.0f) {
-        // From the back: test the segment the other way round.
-        qp._v = (Load(q) - Load(p))._v;
-        d = qp.Dot(n);
-        if (d <= 0.0f) {
-            return false;
-        }
-        ap._v = (Load(q) - Load(a))._v;
-    }
     *t = ap.Dot(n);
     if (*t < 0.0f || *t > d) {
         return false;
@@ -1985,6 +1966,28 @@ __attribute__((noinline)) bool IntersectSegmentTriangleTwoSided(const nn::util::
     }
     *t = (1.0f / d) * *t;
     return true;
+}
+
+// 0x710021aa80
+// FAKE: noinline keeps HitSphereTriangle from inlining it as in main.
+__attribute__((noinline)) bool IntersectSegmentTriangleTwoSided(const nn::util::Vector3fType* p,
+                                                                const nn::util::Vector3fType* q,
+                                      const nn::util::Vector3fType* a, const nn::util::Vector3fType* b,
+                                      const nn::util::Vector3fType* c, f32* t) {
+    math::Vec3 ab = Load(b) - Load(a);
+    math::Vec3 ac = Load(c) - Load(a);
+    math::Vec3 qp = Load(p) - Load(q);
+    math::Vec3 n = Cross(ab, ac);
+    f32 d = qp.Dot(n);
+    if (d <= 0.0f) {
+        qp._v = (Load(q) - Load(p))._v;
+        d = qp.Dot(n);
+        if (d <= 0.0f) {
+            return false;
+        }
+        return IntersectSegmentTriangleWithNormal(q, a, ab, ac, qp, n, d, t);
+    }
+    return IntersectSegmentTriangleWithNormal(p, a, ab, ac, qp, n, d, t);
 }
 
 // 0x710021ac14

@@ -33,7 +33,6 @@ public:
     // releaseMap; 0x7100568b44).
     void runExit();
 
-    cam::RoadData* m_Road;  // 0x20
     // The map objects' slots (sizeof(Mobj) bytes each).
     util::FastAllocLite<Mobj, 0> m_MobjAlloc;  // 0x28
     u8 pad_50;

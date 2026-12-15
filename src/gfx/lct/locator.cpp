@@ -41,9 +41,7 @@ Locator::Locator(Manager* manager, s32 boneIndex)
     nn::g3d::ModelObj* model = G3dModelOf(manager);
     m_Skeleton = model->GetSkeleton();
     const nn::g3d::ResDic* dic = m_Skeleton->GetResource()->GetBoneDic();
-    if (dic != nullptr) {
-        m_Name = dic->GetKeyString(m_BoneIndex);
-    }
+    m_Name = dic != nullptr ? dic->GetKeyString(m_BoneIndex) : nullptr;
     m_RefCount = 0;
     m_Translate = nullptr;
     m_Scale = nullptr;

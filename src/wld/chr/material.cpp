@@ -83,7 +83,17 @@ static const char* GetMaterialName(u32 material) {
 // names after it; then `base` with the walk or run of `chr` and the material; then without the
 // variants. `play` tries one name.
 // FAKE: the two functions spell the lookup out each in their own lambda.
-#define TRY_MATERIAL_NAMES(play, chr, attribute, style, base, material, s_Name, s_Try)          \
+#define TRY_MATERIAL_NAME(play, chr, test, name, s_Name, s_Try)                                \
+    if (test) {                                                                                \
+        s_Try = s_Name;                                                                        \
+        s_Try += "_";                                                                          \
+        s_Try += name;                                                                         \
+        if (play(chr, s_Try)) {                                                                \
+            return true;                                                                       \
+        }                                                                                      \
+    }
+#define SE_VARIANT_NAME GetSEVariant(fld::player::g_Manager->m_Param->m_SEVariant)
+#define TRY_MATERIAL_NAMES(play, chr, attribute, style, base, material, s_Name, s_Try)         \
     s_Name = base;                                                                             \
     s_Name += "_";                                                                             \
     s_Name += GetMaterialName(material);                                                       \
@@ -91,43 +101,65 @@ static const char* GetMaterialName(u32 material) {
         s_Name += "_";                                                                         \
         s_Name += style;                                                                       \
     }                                                                                          \
-    {                                                                                          \
-        const std::string& variant = fld::player::g_Manager->m_Param->m_SEVariant;             \
-        if (!variant.empty()) {                                                                \
-            s_Try = s_Name;                                                                    \
-            s_Try += "_";                                                                      \
-            s_Try += variant.c_str();                                                          \
-            if (play(chr, s_Try)) {                                                            \
-                return true;                                                                   \
-            }                                                                                  \
+    TRY_MATERIAL_NAME(play, chr, SE_VARIANT_NAME != nullptr, SE_VARIANT_NAME, s_Name, s_Try)   \
+    TRY_MATERIAL_NAME(play, chr, IsNamed(attribute), attribute, s_Name, s_Try)                 \
+    TRY_MATERIAL_NAME(play, chr, IsNamed(pouch::g_PouchData->mapName.c_str()),                 \
+                      pouch::g_PouchData->mapName.c_str(), s_Name, s_Try)                      \
+    TRY_MATERIAL_NAME(play, chr, IsNamed(pouch::g_PouchData->courseName.c_str()),              \
+                      pouch::g_PouchData->courseName.c_str(), s_Name, s_Try)                   \
+    TRY_MATERIAL_NAME(play, chr, IsNamed(pouch::g_PouchData->stageName.c_str()),               \
+                      pouch::g_PouchData->stageName.c_str(), s_Name, s_Try)                    \
+    /* FAKE: a check that is folded only after the last value numbering (docs/FAKES.md), so */ \
+    /* the last lookup takes `play` afresh as in main. */                                      \
+    if (!__builtin_constant_p(material)) {                                                     \
+        bool walk = chr->isWalkSpeed();                                                        \
+        s_Try = base;                                                                          \
+        if (walk) {                                                                            \
+            s_Try += "_Walk_";                                                                 \
+            /* FAKE: keeps the two appends apart, as in main (docs/FAKES.md). */               \
+            __builtin_assume(material <= 0xffff);                                              \
+        } else {                                                                               \
+            s_Try += "_Run_";                                                                  \
         }                                                                                      \
-    }                                                                                          \
-    if (attribute != nullptr && *attribute != '\0') {                                          \
-        s_Try = s_Name;                                                                        \
-        s_Try += "_";                                                                          \
-        s_Try += attribute;                                                                    \
+        s_Try += GetMaterialName(material);                                                    \
         if (play(chr, s_Try)) {                                                                \
             return true;                                                                       \
         }                                                                                      \
     }                                                                                          \
-    for (const std::string* place : {&pouch::g_PouchData->mapName, &pouch::g_PouchData->courseName, \
-                                     &pouch::g_PouchData->stageName}) {                         \
-        if (!place->empty()) {                                                                 \
-            s_Try = s_Name;                                                                    \
-            s_Try += "_";                                                                      \
-            s_Try += place->c_str();                                                           \
-            if (play(chr, s_Try)) {                                                            \
-                return true;                                                                   \
-            }                                                                                  \
-        }                                                                                      \
-    }                                                                                          \
-    s_Try = base;                                                                              \
-    s_Try += chr->isWalkSpeed() ? "_Walk_" : "_Run_";                                          \
-    s_Try += GetMaterialName(material);                                                        \
-    if (play(chr, s_Try)) {                                                                    \
-        return true;                                                                           \
-    }                                                                                          \
     return play(chr, s_Name);
+
+// The player's variant, or null without one.
+static inline const char* GetSEVariant(const std::string& variant) {
+    bool empty = variant.empty();
+    const char* name = variant.c_str();
+    return empty ? nullptr : name;
+}
+
+static inline bool IsNamed(const char* name) {
+    return name != nullptr && *name != '\0';
+}
+
+template <class F, class P>
+static inline void TryMaterialNames(const F& names, const P& play, Chr* chr, const char* name,
+                                    const char* suffix, u32 material, const std::string& base) {
+    F tryNames = names;
+    if (suffix != nullptr && *suffix != '\0') {
+        std::string label(base);
+        label += "_";
+        label += suffix;
+        if (tryNames(label.c_str(), material)) {
+            return;
+        }
+    }
+    if (tryNames(base, material)) {
+        return;
+    }
+    if (tryNames(base, 0)) {
+        return;
+    }
+    std::string label(name);
+    play(chr, label);
+}
 
 // 0x710041e480
 eft::Handle Chr::playMaterialEffect(const char* name, const char* suffix, u32 material,
@@ -207,25 +239,11 @@ eft::Handle Chr::playMaterialEffect(const char* name, const char* suffix, u32 ma
     static std::string s_Try;
     static std::string s_Name;
     s_Base = name;
-    auto tryNames = [this, attribute, style, play](const std::string& base, u32 material) -> bool {
-        TRY_MATERIAL_NAMES(play, this, attribute, style, base, material, s_Name, s_Try)
-    };
-    if (suffix != nullptr && *suffix != '\0') {
-        std::string label(s_Base);
-        label += "_";
-        label += suffix;
-        if (tryNames(label.c_str(), material)) {
-            return result;
-        }
-    }
-    if (tryNames(s_Base, material)) {
-        return result;
-    }
-    if (tryNames(s_Base, 0)) {
-        return result;
-    }
-    std::string label(name);
-    play(this, label);
+    TryMaterialNames(
+        [chr = this, attribute, style, play](const std::string& base, u32 material) -> bool {
+            TRY_MATERIAL_NAMES(play, chr, attribute, style, base, material, s_Name, s_Try)
+        },
+        play, this, name, suffix, material, s_Base);
     return result;
 }
 
@@ -260,25 +278,11 @@ snd::VoiceHandle Chr::playMaterialSE(const char* name, const char* suffix, u32 m
     static std::string s_Name;
     s_Base = name;
     // 0x710041f53c
-    auto tryNames = [this, attribute, style, play](const std::string& base, u32 material) -> bool {
-        TRY_MATERIAL_NAMES(play, this, attribute, style, base, material, s_Name, s_Try)
-    };
-    if (suffix != nullptr && *suffix != '\0') {
-        std::string label(s_Base);
-        label += "_";
-        label += suffix;
-        if (tryNames(label.c_str(), material)) {
-            return result;
-        }
-    }
-    if (tryNames(s_Base, material)) {
-        return result;
-    }
-    if (tryNames(s_Base, 0)) {
-        return result;
-    }
-    std::string label(name);
-    play(this, label);
+    TryMaterialNames(
+        [chr = this, attribute, style, play](const std::string& base, u32 material) -> bool {
+            TRY_MATERIAL_NAMES(play, chr, attribute, style, base, material, s_Name, s_Try)
+        },
+        play, this, name, suffix, material, s_Base);
     return result;
 }
 #undef TRY_MATERIAL_NAMES

@@ -798,15 +798,17 @@ namespace ui {
 
 // 0x7100795600
 UIBreakSlot::UIBreakSlot(Manager* manager)
-    : UIBase(manager) {
-    for (s32 i = 0; i < PART_NUM; i++) {
+    : UIBase(manager), m_Layout(nullptr), m_Slot(nullptr), m_MiniSlot(nullptr) {
+    // FAKE: (docs/FAKES.md) part 0's scale is set once more before the loop. Without a non-zero
+    // store right after the parts' default constructors, MemCpyOpt folds part 0's m_Pos into its
+    // default-constructor memset, which main keeps a q store.
+    m_Parts[0].m_Scale = math::Vec3(1.0f, 1.0f, 1.0f);
+    // Main runs the loop one part past the array: it also writes 0x540/0x550 and m_Key (0x560).
+    for (s32 i = 0; i <= PART_NUM; i++) {
         m_Parts[i].m_Pos = math::Vec3(0.0f, 0.0f, 0.0f);
         m_Parts[i].m_Scale = math::Vec3(1.0f, 1.0f, 1.0f);
         m_Parts[i].m_Layer = nullptr;
     }
-    m_Layout = nullptr;
-    m_Slot = nullptr;
-    m_MiniSlot = nullptr;
     m_Key = nullptr;
     m_KeyBase = nullptr;
     m_SetupDone = false;

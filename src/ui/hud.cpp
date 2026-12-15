@@ -661,7 +661,7 @@ void winLogVoicesStop(WinWork* wp) {
     }
 }
 
-void winLogWindowOut() {
+void winLogWindowOut(WinWork* wp) {
     WinModel& model = g_WinModel;
     g_WinWork.logWindowOffset = 160.0f;
     if (!model.m_LogStarStone.m_Parts.empty()) {
@@ -1061,6 +1061,32 @@ const char* const s_StoneAnims[WIN_STONE_COUNT] = {
 
 }  // namespace
 
+// The handle's first 0x14 bytes, as main copies them (16 then 4 bytes). The handle is a temporary
+// whose lifetime ends right after the copy, which keeps the effect pointer's later read from
+// being taken from the copy.
+static void CopyHandle(WinSlot& slot, const eft::Handle& handle) {
+    std::memcpy(&slot, &handle, 0x14);
+}
+
+// FAKE (docs/FAKES.md): the sparkle-binding loops as a helper that takes the model handle by value.
+// The handle is then a call-argument temporary, which gets no lifetime markers, so the sound handle
+// earlier in winLogStarStoneOpen shares the effect handle's stack slot as in main. The caller reads
+// the stone's model, then the effect pointer, then builds the handle, in main's order.
+static void BindStoneEffect(WinSlot& slot, eft::Effect* effect, gfx::Handle<gfx::models::DefaultObj> stoneModel) {
+    for (u32 j = 0; j < static_cast<u32>(effect->m_EmitterCount); j++) {
+        if (eft::Emitter* emitter = effect->m_Emitters[j]) {
+            emitter->bind(stoneModel, "Lct_Eff", 7);
+        }
+    }
+    effect = slot.ptr;
+    effect->m_PauseFlags = 0x20;
+    for (s32 j = 0; j < eft::Effect::EMITTER_MAX; j++) {
+        if (eft::Emitter* emitter = effect->m_Emitters[j]) {
+            emitter->m_PauseFlags = effect->m_PauseFlags;
+        }
+    }
+}
+
 // 0x7100481258
 void winLogStarStoneOpen(WinWork* wp) {
     WinModel& model = g_WinModel;
@@ -1081,23 +1107,9 @@ void winLogStarStoneOpen(WinWork* wp) {
         WinSlot& slot = model.m_Slots[i];
         KillSlot(slot);
         if (i < g_WinWork.stoneCount) {
-            eft::Handle handle = eft::g_Manager->entry(s_StoneEffects[i]);
-            // The handle's first 0x14 bytes, as main copies them (16 then 4 bytes).
-            std::memcpy(&slot, &handle, 0x14);
-            gfx::Handle<gfx::models::DefaultObj> stoneModel(stone.m_Model->m_Obj);
-            eft::Effect* effect = slot.ptr;
-            for (u32 j = 0; j < static_cast<u32>(effect->m_EmitterCount); j++) {
-                if (eft::Emitter* emitter = effect->m_Emitters[j]) {
-                    emitter->bind(stoneModel, "Lct_Eff", 7);
-                }
-            }
-            effect = slot.ptr;
-            effect->m_PauseFlags = 0x20;
-            for (s32 j = 0; j < eft::Effect::EMITTER_MAX; j++) {
-                if (eft::Emitter* emitter = effect->m_Emitters[j]) {
-                    emitter->m_PauseFlags = effect->m_PauseFlags;
-                }
-            }
+            CopyHandle(slot, eft::g_Manager->entry(s_StoneEffects[i]));
+            auto* bindModel = stone.m_Model;
+            BindStoneEffect(slot, slot.ptr, gfx::Handle<gfx::models::DefaultObj>(bindModel->m_Obj));
             stone.playAnim(s_StoneAnims[i], 0, false, false, false);
             stone.m_Model->m_Obj->setFakeHighlightAnisoSpin("Mt_StarStone", 1.0f);
         } else {
@@ -1213,7 +1225,7 @@ void winLogStoneCenterSet(WinWork* wp, const nn::util::Vector3f& pos) {
 }
 
 // FAKE: noinline (docs/FAKES.md): main calls it out of line from winLogStarStoneMain.
-__attribute__((noinline)) void winLogStarStoneCenterUpdate() {
+__attribute__((noinline)) void winLogStarStoneCenterUpdate(WinWork* wp) {
     Layer& page = g_WinModel.m_LogStarStone;
     if (page.m_Parts.empty() || !page.isShown()) {
         return;
@@ -2094,6 +2106,9 @@ void setLayerText(Layer* layer, const std::string& node, const std::string& msgL
     char16_t buf[0x200];
     size_t length = msg::pm2::ExpandText(values, buf, sizeof(buf), msgLabel.c_str());
     writer->Print(reinterpret_cast<const u16*>(buf), static_cast<s32>(length));
+    // FAKE: a use of the writer itself in this block, so CodeGenPrepare folds the cursor stores of
+    // the link-inlined Print into writer + 0x1c (main) instead of the base subobject + 0x14.
+    FAKE_USE_VOLATILE(writer);
     writer->EndPrint();
 }
 
@@ -2247,7 +2262,6 @@ void winLogEnemyThumbSet(WinWork* wp, s32 enemy) {
 namespace {
 inline const wld::fld::item::ItemData* WinItemData(s32 id);
 inline void SetItemIcon(BindModel* model, const char* itemId);
-inline void SetItemIcon(Layer& layer, s32 id);
 inline void SetListItemIcon(Layer& layer, const wld::fld::item::ItemData* entry);
 inline bool IsItemCollected(const wld::fld::item::ItemData* item);
 inline bool IsItemCollected(const as::string& id);
@@ -2324,10 +2338,11 @@ void winLogListPreviewSet(WinWork* wp, s32 list, s32 row) {
 }
 
 // Scrolls the badge or recipe log list `list` towards row `row` as winMailListScroll does the
-// mail, placing the units on Lct_Unit_List1-3 and selecting `cursor`.
-// 0x7100485c48
+// mail, placing the units on Lct_Unit_List1-3 and selecting `cursor`. `rows` is the scroll bar's
+// page size, passed on the stack (the callers give 3).
+// 0x7100485e78
 void winLogListScroll(WinWork* wp, s32 list, f32* scroll, s32* top, s32 row, s32 cursor, s32 count,
-                      s32 visible) {
+                      s32 visible, s32 rows) {
     WinModel& model = g_WinModel;
     Layer& layer = model.m_LogList;
     f32 y1 = LocatorY(layer, "Lct_Unit_List1");
@@ -2359,15 +2374,14 @@ void winLogListScroll(WinWork* wp, s32 list, f32* scroll, s32* top, s32 row, s32
     s32 prevTop = static_cast<s32>((stepY + (prev - margin)) / stepY);
     s32 newTop = static_cast<s32>((stepY + (*scroll - margin)) / stepY);
     if (prevTop != newTop) {
-        s32 rows = 3;
         winLogListUnitsUpdate(wp, list, newTop, visible);
-        winScrollBar(layer.findPartModel("Lct_Scroll"), row, (count - 1) / visible + 1, rows, "Scroll_L");
+        s32 pages = (count - 1) / visible + 1;
+        winScrollBar(layer.findPartModel("Lct_Scroll"), row, pages, rows, "Scroll_L");
         s32 distance = newTop - row;
-        if (static_cast<s32>(distance < 0 ? 0u - static_cast<u32>(distance) : static_cast<u32>(distance)) <= 1 &&
+        if ((distance < 0 ? 0u - static_cast<u32>(distance) : static_cast<u32>(distance)) <= 1 &&
             (g_WinWork.logState < 9 || g_WinWork.logState >= 11)) {
             if (list == 0 || list == 1) {
-                s32* selected = list == 0 ? &g_WinWork.logBadgeList.selected : &g_WinWork.logFoodList.selected;
-                u32 oldSel = static_cast<u32>(*selected);
+                u32 oldSel = static_cast<u32>(list == 0 ? g_WinWork.logBadgeList.selected : g_WinWork.logFoodList.selected);
                 u32 newSel = static_cast<u32>(cursor + visible - newTop * visible);
                 if (newSel < WIN_LOG_LIST_UNIT_COUNT) {
                     if (oldSel < WIN_LOG_LIST_UNIT_COUNT) {
@@ -2377,7 +2391,14 @@ void winLogListScroll(WinWork* wp, s32 list, f32* scroll, s32* top, s32 row, s32
                 } else if (oldSel < WIN_LOG_LIST_UNIT_COUNT) {
                     model.m_LogListUnits[oldSel].playAnim("Unit_List_Icon_Default", 2, false, false, false);
                 }
-                *selected = static_cast<s32>(newSel);
+                switch (list) {
+                case 0:
+                    g_WinWork.logBadgeList.selected = static_cast<s32>(newSel);
+                    break;
+                case 1:
+                    g_WinWork.logFoodList.selected = static_cast<s32>(newSel);
+                    break;
+                }
             }
         }
     }
@@ -2503,21 +2524,6 @@ inline void SetListItemIcon(Layer& layer, const wld::fld::item::ItemData* entry)
     manager->setIconTexture(g3dModel, "Cmn_Dummy_AM", texture);
 }
 
-// The same for item number `id`, its data looked up after the icon archive's manager.
-inline void SetItemIcon(Layer& layer, s32 id) {
-    Manager* manager = g_Manager;
-    void* g3dModel = layer.m_Model->m_Obj->getG3dModel();
-    const char* texture = nullptr;
-    Manager* icons = g_Manager;
-    const wld::fld::item::ItemData* item = wld::fld::item::GetData(WinItemData(id)->id);
-    if (item != nullptr && item->icon != nullptr) {
-        const char* icon =
-            std::strcmp(item->icon, "ICON_ID_EVENT_ENGAEDGE_RING_S") == 0 ? "ICON_ID_EVENT_ENGAEDGE_RING" : item->icon;
-        s32 index = IconGetIndex(icon, false);
-        texture = nn::gfx::ResTextureFile::ResCast(icons->m_Files[0]->getData())->GetTextureName(index);
-    }
-    manager->setIconTexture(g3dModel, "Cmn_Dummy_AM", texture);
-}
 
 // Whether item `item` was ever collected (its "SysItem_<id>_Collected" save flag).
 inline bool IsItemCollected(const wld::fld::item::ItemData* item) {
@@ -2553,12 +2559,12 @@ inline msg::TextWriter* FindWriter(Layer& layer, const std::string& node) {
     return ui != nullptr ? ui->m_TextPane.get()->m_Writer.get() : nullptr;
 }
 
-// The rectangle the text with this label takes printed by `writer`.
-inline nn::font::Rectangle LabelRect(msg::TextWriter* writer, const char* label) {
-    nn::font::Rectangle rect = {0.0f, 0.0f, 0.0f, 0.0f};
+// Fills `rect` with the rectangle the text with this label takes printed by `writer` (main reads the
+// height straight from the caller's rectangle: bottom first, then top).
+inline void LabelRect(nn::font::Rectangle* rect, msg::TextWriter* writer, const char* label) {
+    *rect = {0.0f, 0.0f, 0.0f, 0.0f};
     const u16* text = msg::g_Manager->getText(label);
-    writer->CalcStringRect(&rect, text, msg::g_Manager->getTextSize(label) / 2);
-    return rect;
+    writer->CalcStringRect(rect, text, msg::g_Manager->getTextSize(label) / 2);
 }
 
 // Sets the writer's base scale and its scale from the font size.
@@ -2573,9 +2579,12 @@ inline void PrintExpanded(msg::TextWriter* writer, const char16_t* text, s32 len
     writer->StartPrint();
     writer->resetCursor();
     writer->SetTextColor(color);
-    nn::font::TextWriterBase<u16> printer(*writer);
-    printer.PrintImpl(reinterpret_cast<const u16*>(text), length, 0, nullptr, nullptr);
-    writer->SetCursor(printer.GetCursorX(), printer.GetCursorY());
+    // The copy is destroyed before EndPrint (main's call order).
+    {
+        nn::font::TextWriterBase<u16> printer(*writer);
+        printer.PrintImpl(reinterpret_cast<const u16*>(text), length, 0, nullptr, nullptr);
+        writer->SetCursor(printer.GetCursorX(), printer.GetCursorY());
+    }
     writer->EndPrint();
 }
 
@@ -2781,7 +2790,7 @@ void winMemoShineButtonsUpdate(WinWork* wp, s32 top) {
         }
         s32 row = i + top - 1;
         if (row < 0 || static_cast<u32>(row) >= g_WinWork.memoShines.size()) {
-            button.refresh();
+            button.hide();
         } else {
             button.show();
             std::string msg = "un_supercoin_00" + g_WinWork.memoShines.at(row);
@@ -2981,7 +2990,25 @@ void winBadgeBpGauge(WinWork* wp, s32 on, s32 off) {
     }
 }
 
-// 0x7100489ea8
+// The same for item number `id`, its data looked up after the icon archive's manager. Not in the
+// anonymous namespace: as an internal function with one caller, ArgumentPromotion passes the layer's
+// model instead and its loads move above g_Manager's (winItemUnitSet's entry).
+inline void SetItemIcon(Layer& layer, s32 id) {
+    Manager* manager = g_Manager;
+    void* g3dModel = layer.m_Model->m_Obj->getG3dModel();
+    const char* texture = nullptr;
+    Manager* icons = g_Manager;
+    const wld::fld::item::ItemData* item = wld::fld::item::GetData(WinItemData(id)->id);
+    if (item != nullptr && item->icon != nullptr) {
+        const char* icon =
+            std::strcmp(item->icon, "ICON_ID_EVENT_ENGAEDGE_RING_S") == 0 ? "ICON_ID_EVENT_ENGAEDGE_RING" : item->icon;
+        s32 index = IconGetIndex(icon, false);
+        texture = nn::gfx::ResTextureFile::ResCast(icons->m_Files[0]->getData())->GetTextureName(index);
+    }
+    manager->setIconTexture(g3dModel, "Cmn_Dummy_AM", texture);
+}
+
+// 0x710048a0d8
 void winItemUnitSet(WinWork* wp, s32 index, math::Vec3 pos, s32 id, Layer* unit, const char* node,
                     const char* label, bool enabled) {
     if (id < 1) {
@@ -2990,10 +3017,15 @@ void winItemUnitSet(WinWork* wp, s32 index, math::Vec3 pos, s32 id, Layer* unit,
     }
     SetItemIcon(*unit, id);
     unit->show();
-    if (unit->m_Model != nullptr) {
+    // FAKE: (docs/FAKES.md) both m_Model null tests read the field as a u64: GVN then has no pointer
+    // equality to propagate, so the merged model keeps the loaded value on the null edges (main's x25)
+    // and the grey-scale lookup's dereference does not make the tests dead.
+    if (*reinterpret_cast<const u64*>(&unit->m_Model) != 0) {
         reinterpret_cast<nn::util::Vector3f&>(unit->m_Model->m_Translate) = pos;
     }
-    UI* ui = unit->m_Model != nullptr && unit->m_Root != nullptr ? unit->findUI(unit->m_Model, node) : nullptr;
+    UI* ui = *reinterpret_cast<const u64*>(&unit->m_Model) != 0 && unit->m_Root != nullptr
+                 ? unit->findUI(unit->m_Model, node)
+                 : nullptr;
     if (ui != nullptr) {
         msg::pm2::InsertValues values;
         values.values[0] = msg::Message::Value(WinItemData(id)->labelName);
@@ -3003,11 +3035,7 @@ void winItemUnitSet(WinWork* wp, s32 index, math::Vec3 pos, s32 id, Layer* unit,
                       enabled ? nn::util::Color4u8::ConstantBlack : nn::util::Color4u8::ConstantGray);
     }
     // The icon of an item that cannot be used is grey.
-    // FAKE: the model read through an opaque copy of the layer, so the null test before the
-    // translate store stays (main keeps it; a dereference of the same load would make it dead).
-    Layer* layer = unit;
-    FAKE_VALUE(layer);
-    if (gfx::UiGrayScaleComponent* gray = gfx::FindComponent<gfx::UiGrayScaleComponent>(layer->m_Model->m_Obj)) {
+    if (gfx::UiGrayScaleComponent* gray = gfx::FindComponent<gfx::UiGrayScaleComponent>(unit->m_Model->m_Obj)) {
         gray->setMaterialRate("Mt_Icon", enabled ? 0.0f : 1.0f);
     }
 }
@@ -3225,10 +3253,12 @@ namespace {
 
 // The height of the open letter's text: its body and second part, plus the margin.
 inline f32 MailBodyHeight(const wld::fld::data::UIMailData* mail, msg::TextWriter* writer) {
-    nn::font::Rectangle rect = LabelRect(writer, mail->body);
+    nn::font::Rectangle rect;
+    LabelRect(&rect, writer, mail->body);
     f32 height = rect.GetHeight();
     if (mail->body2 != nullptr) {
-        height += LabelRect(writer, mail->body2).GetHeight();
+        LabelRect(&rect, writer, mail->body2);
+        height += rect.GetHeight();
     }
     return std::fabs(height) + 70.0f;
 }
@@ -3361,6 +3391,21 @@ void winMailClose(WinWork* wp) {
     }
 }
 
+// The letter's text pane's UI, with the model and root tests kept as two branches: main does not
+// speculate the root load into the model test's block (as winMailScrollMax).
+// FAKE: empty asm barrier between the tests (docs/FAKES.md).
+inline UI* FindMailBody(Layer& layer) {
+    BindModel* model = layer.m_Model;
+    if (model == nullptr) {
+        return nullptr;
+    }
+    FAKE_BARRIER_VOLATILE();
+    if (layer.m_Root == nullptr) {
+        return nullptr;
+    }
+    return layer.findUI(model, "Txt_MailBody");
+}
+
 // 0x710048f7e8
 void winMailScroll(WinWork* wp, const wld::fld::data::UIMailData* mail, f32 scroll) {
     Layer& window = g_WinModel.m_MailOpenWindow;
@@ -3376,8 +3421,8 @@ void winMailScroll(WinWork* wp, const wld::fld::data::UIMailData* mail, f32 scro
     }
     f32 height = 0.0f;
     if (mail != nullptr) {
-        if (msg::TextWriter* writer = FindWriter(window, "Txt_MailBody")) {
-            height = MailBodyHeight(mail, writer);
+        if (UI* ui = FindMailBody(window)) {
+            height = MailBodyHeight(mail, ui->m_TextPane.get()->m_Writer.get());
         }
     }
     if (gfx::lct::Locator* image = window.findLocator("Temp_Image")) {
@@ -3394,8 +3439,8 @@ void winMailScroll(WinWork* wp, const wld::fld::data::UIMailData* mail, f32 scro
     f32 length = -70.0f;
     f32 image = 0.0f;
     if (mail != nullptr) {
-        if (msg::TextWriter* writer = FindWriter(window, "Txt_MailBody")) {
-            length = MailBodyHeight(mail, writer) - 70.0f;
+        if (UI* ui = FindMailBody(window)) {
+            length = MailBodyHeight(mail, ui->m_TextPane.get()->m_Writer.get()) - 70.0f;
         }
         if (mail->image >= 0) {
             image = static_cast<f32>(mail->imageHeight);

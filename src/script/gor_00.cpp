@@ -461,6 +461,7 @@ static s16 s_SuifuAwayWaitAnime[] = {
 // and up the stairs, then out of sight (the GameCube release's suifu100taikikan_seq01).
 // 0x7100672e00
 void gor_00::updateSuifuAwayNpc(wld::fld::nannpc::NanNpc* npc) {
+    math::Vec3 delta;
     switch (npc->mode) {
     case 0:
         npc->hpos = npc->pos;
@@ -489,7 +490,8 @@ void gor_00::updateSuifuAwayNpc(wld::fld::nannpc::NanNpc* npc) {
     case 20: {
         npc->hpos = npc->pos;
         f32 dx = (static_cast<f32>(math::Randi(0, 49)) + 520.0f) * 0.1f;
-        npc->hpos.set_x(npc->hpos.get_x() + (dx + s_SuifuBasePos.get_x()));
+        f32 x = dx + s_SuifuBasePos.get_x();
+        npc->hpos.set_x(npc->hpos.get_x() + x);
         npc->dir = 90.0f;
         wld::fld::nannpc::SetAnimeTable(npc, s_SuifuAwayRunAnime, -1.0f);
         npc->frameNum = 30;
@@ -521,8 +523,9 @@ void gor_00::updateSuifuAwayNpc(wld::fld::nannpc::NanNpc* npc) {
         npc->mode = 100;
         break;
     case 60: {
+        f32 z = s_SuifuBasePos.get_z() + -10.0f;
         math::Vec3 pos = npc->pos;
-        pos.set_z(pos.get_z() + (s_SuifuBasePos.get_z() + -10.0f));
+        pos.set_z(pos.get_z() + z);
         npc->hpos = pos;
         npc->dir = 270.0f;
         npc->frameNum = 99;
@@ -537,11 +540,11 @@ void gor_00::updateSuifuAwayNpc(wld::fld::nannpc::NanNpc* npc) {
         npc->prevPos = npc->pos;
         npc->mode = 101;
     case 101: {
-        math::Vec3 delta;
         delta = npc->hpos - npc->prevPos;
         f32 dist = math::Vec3Static::Distance(math::Vec3::Zero(), delta);
         f32 duration = dist * 1000.0f / npc->speed;
-        s32 dur = static_cast<s32>(duration);
+        // Truncated first, so this conversion stays apart from the one below (main converts twice).
+        s32 dur = static_cast<s32>(std::trunc(duration));
         nn::os::Tick tick = {static_cast<int64_t>(pouch::g_PouchData->fieldTime - npc->startTime)};
         s32 elapsed = nn::os::ConvertToTimeSpan(tick).m_NanoSeconds / 1000000;
         if (elapsed < dur) {

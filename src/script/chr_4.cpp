@@ -23,6 +23,7 @@
 #include "wld/cam/manager.h"
 #include "wld/chr/style_mode.h"
 #include "wld/fld/player/player.h"
+#include "nn/util/util_VectorZeroW.h"
 
 using wld::chr::Chr;
 using wld::chr::ChrHandle;
@@ -809,6 +810,30 @@ static void SpinYFrame(ChrHandle handle, f32 spin, f32 frame, s32 type) {
     }
     ctx->wait();
 }
+// `v` with w cleared.
+static inline math::Vec3 WithZeroW(const math::Vec3& v) {
+    return math::Vec3(nn::util::neon::VectorZeroW(v._v));
+}
+// The lanes of `q` (x, y, z, w) into four floats.
+static inline void StoreXYZW(const math::Quat& q, f32& x, f32& y, f32& z, f32& w) {
+    x = q.get_x();
+    y = q.get_y();
+    z = q.get_z();
+    w = q.get_w();
+}
+// The lanes of `v` (x, y, z) into three floats.
+static inline void StoreXYZ(const math::Vec3& v, f32& x, f32& y, f32& z) {
+    x = v.get_x();
+    y = v.get_y();
+    z = v.get_z();
+}
+// How far `frame` is through `frames`: 1 at or past the end, or when there are none.
+static inline f32 LinearRate(f32 frame, f32 frames) {
+    if (frames == 0.0f || frames <= frame) {
+        return 1.0f;
+    }
+    return 0.0f + frame / frames;
+}
 // The spin landing behind SpinLandMSec and SpinLandFrame, timed in frames: over `spin_frame` frames
 // of the field timer the character's rotation turns from its own to stand on the up vector at
 // `dest_pos` (the map's normal under it when `dest_up_pos` is zero), spinning `spin_num` turns
@@ -823,105 +848,102 @@ HIDDEN void SpinLandCore(ChrHandle handle, f32 spin_num, f32 spin_frame, const m
     if (as::Context::running()->isFirstCall()) {
         // The landing point and its up vector.
         math::Vec3 up = dest_up_pos;
+        math::Vec3 pos;
         if (dest_up_pos == math::Vec3::Zero()) {
             up = math::Vec3(0.0f, 1.0f, 0.0f);
-            CollisionSegment segment(dest_pos + math::Vec3(0.0f, 1.0f, 0.0f), dest_pos + math::Vec3(0.0f, -4.0f, 0.0f));
             CollisionResult result;
+            CollisionSegment segment(WithZeroW(dest_pos + math::Vec3(0.0f, 1.0f, 0.0f)), WithZeroW(dest_pos + math::Vec3(0.0f, -4.0f, 0.0f)));
             if (CollisionWorld* world = reinterpret_cast<CollisionWorld*>(g_CollisionScene->m_Scene->m_Tree.get())) {
                 u64 filter = 0;
                 world->checkSegmentScene(segment, &result, &filter, nullptr, 0, 0);
                 if (result.m_Object != nullptr) {
-                    up = result.m_Hit.m_Normal;
+                    up = WithZeroW(result.m_Hit.m_Normal);
+                    pos = WithZeroW(result.m_Hit.m_Pos);
                 }
             }
+        } else {
+            pos = WithZeroW(dest_pos);
+            up = WithZeroW(up);
         }
-        Chr* chr = handle.get();
-        as::Context::current()->m_NativeWorks[12].setInt(chr->m_Direction.m_PeraType);
-        chr->m_Direction.setPeraType(wld::chr::PeraType_Nothing);
-        as::Context::current()->m_NativeWork2.setFloat(spin_frame);
-        as::Context::current()->m_NativeWorks[0].setFloat(spin_num * 360.0f);
+        s32 peraType = handle->m_Direction.m_PeraType;
+        as::Context::current()->m_NativeWorks[12].setInt(peraType);
+        handle.get()->m_Direction.setPeraType(wld::chr::PeraType_Nothing);
+        as::Context::current()->m_NativeWork2.refFloat() = spin_frame;
+        as::Context::current()->m_NativeWorks[0].refFloat() = spin_num * 360.0f;
         up.Normalize();
+        Chr* chr = handle.operator->();
         math::Vec3 modelUp(nn::util::neon::VectorTransformNormal(
             math::Vec3(0.0f, 1.0f, 0.0f)._v,
             chr->m_ModelLoads.m_Model.operator->()->getObj()->m_Srt->m_WorldMatrix._m));
         modelUp.Normalize();
         // The start: the character's rotation (degrees about x, y and z) as a quaternion.
-        math::Vec3 rot = chr->m_Rot;
-        math::Quat start = math::Quat::FromEulerianAngle(nn::util::DegreeToRadian(rot.get_z()),
-                                                         nn::util::DegreeToRadian(rot.get_y()),
-                                                         nn::util::DegreeToRadian(rot.get_x()));
-        as::Context::current()->m_NativeWorks[2].setFloat(start.get_x());
-        as::Context::current()->m_NativeWorks[3].setFloat(start.get_y());
-        as::Context::current()->m_NativeWorks[4].setFloat(start.get_z());
-        as::Context::current()->m_NativeWorks[1].setFloat(start.get_w());
+        math::Vec3 rot = chr->m_Rot * 0.017453292f;
+        math::Quat start = math::Quat::FromEulerianAngle(rot.get_z(), rot.get_y(), rot.get_x());
+        StoreXYZW(start, as::Context::current()->m_NativeWorks[2].refFloat(), as::Context::current()->m_NativeWorks[3].refFloat(), as::Context::current()->m_NativeWorks[4].refFloat(), as::Context::current()->m_NativeWorks[1].refFloat());
         math::Quat end = math::Quat::MakeVectorRotation(modelUp, up) * start;
-        as::Context::current()->m_NativeWorks[6].setFloat(end.get_x());
-        as::Context::current()->m_NativeWorks[7].setFloat(end.get_y());
-        as::Context::current()->m_NativeWorks[8].setFloat(end.get_z());
-        as::Context::current()->m_NativeWorks[5].setFloat(end.get_w());
-        math::Vec3 axis = (dest_pos - chr->m_Position).Cross(math::Vec3(0.0f, 1.0f, 0.0f));
-        as::Context::current()->m_NativeWorks[9].setFloat(axis.get_x());
-        as::Context::current()->m_NativeWorks[10].setFloat(axis.get_y());
-        as::Context::current()->m_NativeWorks[11].setFloat(axis.get_z());
+        StoreXYZW(end, as::Context::current()->m_NativeWorks[6].refFloat(), as::Context::current()->m_NativeWorks[7].refFloat(), as::Context::current()->m_NativeWorks[8].refFloat(), as::Context::current()->m_NativeWorks[5].refFloat());
+        math::Vec3 axis = (pos - handle->m_Position).Cross(math::Vec3(0.0f, 1.0f, 0.0f));
+        StoreXYZ(axis, as::Context::current()->m_NativeWorks[9].refFloat(), as::Context::current()->m_NativeWorks[10].refFloat(), as::Context::current()->m_NativeWorks[11].refFloat());
         as::Context::current()->m_NativeWork.setFloat(0.0f);
     }
 
-    f32 frames = as::Context::current()->m_NativeWork2.getFloat();
-    f32 spinDeg = as::Context::current()->m_NativeWorks[0].getFloat();
-    math::Quat start(as::Context::current()->m_NativeWorks[2].getFloat(),
-                     as::Context::current()->m_NativeWorks[3].getFloat(),
-                     as::Context::current()->m_NativeWorks[4].getFloat(),
-                     as::Context::current()->m_NativeWorks[1].getFloat());
-    math::Quat end(as::Context::current()->m_NativeWorks[6].getFloat(),
-                   as::Context::current()->m_NativeWorks[7].getFloat(),
-                   as::Context::current()->m_NativeWorks[8].getFloat(),
-                   as::Context::current()->m_NativeWorks[5].getFloat());
-    math::Vec3 axis(as::Context::current()->m_NativeWorks[9].getFloat(),
-                    as::Context::current()->m_NativeWorks[10].getFloat(),
-                    as::Context::current()->m_NativeWorks[11].getFloat());
-    f32 frame = as::Context::current()->m_NativeWork.getFloat() + sys::time::g_TimeManager->m_Timers[sys::time::TIMER_FIELD].m_Rate;
-    if (frames <= frame) {
+    f32 frames = as::Context::current()->m_NativeWork2.refFloat();
+    f32 spinDeg = as::Context::current()->m_NativeWorks[0].refFloat();
+    math::Quat start(as::Context::current()->m_NativeWorks[2].refFloat(),
+                     as::Context::current()->m_NativeWorks[3].refFloat(),
+                     as::Context::current()->m_NativeWorks[4].refFloat(),
+                     as::Context::current()->m_NativeWorks[1].refFloat());
+    math::Quat end(as::Context::current()->m_NativeWorks[6].refFloat(),
+                   as::Context::current()->m_NativeWorks[7].refFloat(),
+                   as::Context::current()->m_NativeWorks[8].refFloat(),
+                   as::Context::current()->m_NativeWorks[5].refFloat());
+    math::Vec3 axis(as::Context::current()->m_NativeWorks[9].refFloat(),
+                    as::Context::current()->m_NativeWorks[10].refFloat(),
+                    as::Context::current()->m_NativeWorks[11].refFloat());
+    f32 frame = as::Context::current()->m_NativeWork.refFloat();
+    // FAKE: main looks the current context up here and drops it.
+    as::Context::current();
+    frame += sys::time::g_TimeManager->m_Timers[sys::time::TIMER_FIELD].m_Rate;
+    if (frame > frames) {
         frame = frames;
     }
-    f32 linear = frames != 0.0f && frame < frames ? frame / frames : 1.0f;
     f32 rate;
-    if (interp_pow <= 0.0f) {
-        rate = linear;
-    } else {
+    if (!(interp_pow <= 0.0f)) {
         rate = ::intplGetValue(interp_type, 0.0f, 1.0f, frame, frames);
-        if (interp_pow < 1.0f) {
-            rate = rate * interp_pow + (1.0f - interp_pow) * linear;
+        if (!(interp_pow >= 1.0f)) {
+            rate = rate * interp_pow + LinearRate(frame, frames) * (1.0f - interp_pow);
         }
+    } else {
+        rate = LinearRate(frame, frames);
     }
     math::Quat turn = math::Quat::Slerp(start, end, rate);
-    // The spin so far about the axis, as the half angle of a quaternion.
-    f32 half = spinDeg * rate * 0.017453292f * 0.5f;
-    f32 sinHalf = nn::util::SinEst(half);
-    math::Quat spin(axis.get_x() * sinHalf, axis.get_y() * sinHalf, axis.get_z() * sinHalf, nn::util::CosEst(half));
-    math::Quat q = spin * turn;
+    // The spin so far about the axis.
+    math::Quat q = math::Quat::FromAxisAngle(axis, spinDeg * rate * 0.017453292f) * turn;
     // Back to the character's rotation in degrees (x from atan2, y from asin, z from atan2).
     f32 qx = q.get_x();
     f32 qy = q.get_y();
     f32 qz = q.get_z();
     f32 qw = q.get_w();
-    f32 rotX = std::atan2(2.0f * (qw * qx + qy * qz), 1.0f - 2.0f * (qx * qx + qy * qy));
-    f32 sinY = 2.0f * (qw * qy - qz * qx);
-    if (sinY > 1.0f) {
-        sinY = 1.0f;
-    }
-    if (sinY <= -1.0f) {
-        sinY = -1.0f;
-    }
-    f32 rotY = std::asin(sinY);
-    f32 rotZ = std::atan2(2.0f * (qw * qz + qx * qy), 1.0f - 2.0f * (qy * qy + qz * qz));
-    Chr* chr = handle.get();
-    chr->m_Rot = math::Vec3(rotX * 57.29578f, rotY * 57.29578f, rotZ * 57.29578f);
+    f64 ysqr = qy * qy;
+    f64 t0 = 2.0 * (qw * qx + qy * qz);
+    f64 t1 = 1.0 - 2.0 * (qx * qx + ysqr);
+    f32 rotX = std::atan2(t0, t1);
+    f64 t2 = 2.0 * (qw * qy - qz * qx);
+    t2 = t2 > 1.0 ? 1.0 : t2;
+    t2 = t2 < -1.0 ? -1.0 : t2;
+    f32 rotY = std::asin(t2);
+    f64 t3 = 2.0 * (qw * qz + qx * qy);
+    f64 t4 = 1.0 - 2.0 * (ysqr + qz * qz);
+    f32 rotZ = std::atan2(t3, t4);
+    handle->m_Rot = WithZeroW(math::Vec3(rotX, rotY, rotZ) * 57.29578f);
     as::Context::current()->m_NativeWork.setFloat(frame);
     if (frame < frames) {
-        as::Context::current()->wait();
+        as::Context::running()->wait();
         return;
     }
-    chr->m_Direction.setPeraType(as::Context::current()->m_NativeWorks[12].getInt());
+    Chr* chr = handle.get();
+    s32 peraType = as::Context::current()->m_NativeWorks[12].refInt();
+    chr->m_Direction.setPeraType(peraType);
     as::Context::current()->end(as::NATIVE_SUSPEND);
 }
 

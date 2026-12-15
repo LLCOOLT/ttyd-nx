@@ -335,9 +335,11 @@ void CaptureFloor::findFloorMobjs() {
             if (strcmp(entry->m_Kind, "クルリン床通常") != 0 && strcmp(entry->m_Kind, "クルリン床金属") != 0) {
                 continue;
             }
-            m_FloorPositions[m_FloorCount]._v =
+            auto& position = m_FloorPositions[m_FloorCount];
+            position._v =
                 nn::util::neon::VectorSet(entry->m_Position[0], entry->m_Position[1], entry->m_Position[2]);
-            m_FloorRotations[m_FloorCount]._v =
+            auto& rotation = m_FloorRotations[m_FloorCount];
+            rotation._v =
                 nn::util::neon::VectorSet(degreeToRadian * entry->m_Rotation[0], degreeToRadian * entry->m_Rotation[1],
                                           degreeToRadian * entry->m_Rotation[2]);
             if (m_FloorCount == 0) {

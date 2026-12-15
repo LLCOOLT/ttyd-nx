@@ -22,7 +22,7 @@ namespace fld {
 namespace mobj {
 
 Manager::Manager(cam::RoadData* road)
-    : m_Road(road), pad_50(0), m_DrawDebugInfo(false), m_AccessFromPartyDisabled(false) {
+    : chr::Manager(road), pad_50(0), m_DrawDebugInfo(false), m_AccessFromPartyDisabled(false) {
     m_MobjAlloc.Initialize(0x400, 0x20);
 }
 

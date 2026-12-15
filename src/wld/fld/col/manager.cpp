@@ -121,6 +121,9 @@ inline s32 GetPriority(const std::string& name, const std::regex& number) {
     return std::regex_search(name, match, number) ? std::stoi(match.str()) : -1;
 }
 
+// Sets the first bit of a shape's mark. Main writes it while the copy of the shape is still alive.
+inline void SetMark(u8* mark, bool enabled) { *mark = (*mark & ~1) | (enabled ? 1 : 0); }
+
 }  // namespace
 
 Manager::Manager() : m_Initialized(false) {}
@@ -517,15 +520,13 @@ void Manager::setEnabledBoundingShape(std::string_view name, bool enabled) {
         const CBShapeData& shapes = GetMapShapes(tree);
         for (u64 i = 0; i < shapes.CountObbs(); i++) {
             if (GetObb(shapes, i).m_Name == name) {
-                u8* mark = GetObb(shapes, i).m_Mark;
-                *mark = (*mark & ~1) | (enabled ? 1 : 0);
+                SetMark(GetObb(shapes, i).m_Mark, enabled);
                 return;
             }
         }
         for (u64 i = 0; i < shapes.CountAabbs(); i++) {
             if (GetAabb(shapes, i).m_Name == name) {
-                u8* mark = GetAabb(shapes, i).m_Mark;
-                *mark = (*mark & ~1) | (enabled ? 1 : 0);
+                SetMark(GetAabb(shapes, i).m_Mark, enabled);
                 return;
             }
         }
@@ -538,7 +539,7 @@ void Manager::setEnabledBoundingShape(std::string_view name, bool enabled) {
                 reinterpret_cast<collision::object::ObjRoot*>(gmap->m_HitShape)->FindShape(name));
             if (part->m_Active &&
                 (part->m_Type == BOUNDING_SHAPE_SPHERE || part->m_Type == BOUNDING_SHAPE_BOX)) {
-                part->m_Enabled = enabled;
+                part->setEnabled(enabled);
             }
         }
     }

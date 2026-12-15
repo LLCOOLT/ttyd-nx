@@ -66,7 +66,7 @@ void CreatePunis(s32 count, const char* nameTable, void (*init)(Puni*), void (*u
     work.m_Matrices = g_ScriptAllocator.Allocate(static_cast<size_t>(count) * 0x40, 0x20);
     work.m_Pattern = g_PuniPattern;
     work.m_Objects = static_cast<void**>(g_ScriptAllocator.Allocate(static_cast<size_t>(count) * 8, 0x20));
-    work.m_LightModel = nullptr;
+    work.m_LightAnimSet = nullptr;
     work.m_LightWork = nullptr;
     work.m_ModelNames = names;
     for (s32 i = 0; i < count; i++) {
@@ -125,16 +125,18 @@ void CreatePunis(s32 count, const char* nameTable, void (*init)(Puni*), void (*u
             const char* animName = *puni + 0x20;
             it->second->m_InstanceSets[setIdx].m_AnimSet->play(animName, 0, 0);
             gfx::ModelAnim* anim0 = it->second->m_InstanceSets[setIdx].m_AnimSet->m_Anims[0].get();
-            if (anim0 != nullptr) {
+            if (anim0 != nullptr && anim0->m_FrameCtrl != nullptr) {
                 anim0->setFrame(*reinterpret_cast<const f32*>(*puni + 0x40));
             }
             if (std::strcmp(*puni, TOGESTRING.c_str()) == 0 && std::strcmp(animName, TOGEANIM_DWN.c_str()) == 0) {
                 it->second->m_InstanceSets[setIdx].m_AnimSet->play("N_Light_WaitA1", 1, 0);
+                f32 frame = flag ? 0.0f : 20.0f;
                 gfx::ModelAnim* anim1 = it->second->m_InstanceSets[setIdx].m_AnimSet->m_Anims[1].get();
-                if (anim1 != nullptr) {
-                    anim1->setFrame(flag ? 20.0f : 0.0f);
+                if (anim1 != nullptr && anim1->m_FrameCtrl != nullptr) {
+                    anim1->setFrame(frame);
                 }
                 flag = !flag;
+                work.m_LightAnimSet = it->second->m_InstanceSets[setIdx].m_AnimSet.get();
             }
             setIdx++;
         }
@@ -142,7 +144,7 @@ void CreatePunis(s32 count, const char* nameTable, void (*init)(Puni*), void (*u
     for (s32 i = 0; i < count; i++) {
         *reinterpret_cast<s32*>(&work.m_Objects[i]) = i;
         *reinterpret_cast<void**>(reinterpret_cast<u8*>(&work.m_Entries[i]) + 0x18) =
-            static_cast<u8*>(work.m_Matrices) + i * 0x40;
+            static_cast<u8*>(work.m_Matrices) + static_cast<u64>(i) * 0x40;
         *reinterpret_cast<f32*>(reinterpret_cast<u8*>(&work.m_Entries[i]) + 0x14) = 1.0f;
     }
     if (init != nullptr) {

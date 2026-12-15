@@ -31,7 +31,7 @@ nn::util::Vector3fType CalcLightDirection(f32 azimuth, f32 altitude);
 // (std::shared_ptr<gfx::LightInfo> in RTTI) and the renderer's own lights (OwnedLight). It is
 // changed through the LightBase handles and DefaultObj::forEachLight. Members not named here are
 // unmapped.
-struct alignas(16) __attribute__((visibility("hidden"))) LightInfo {
+struct alignas(16) LightInfo {
     // The kinds of light (m_Type).
     enum Type {
         TYPE_POINT = 1,
@@ -42,16 +42,8 @@ struct alignas(16) __attribute__((visibility("hidden"))) LightInfo {
 
     // The defaults (inlined into std::make_shared<LightInfo>: 0x7100347da4,
     // LightGroup::createPointLight and createSpotLight).
-    LightInfo()
-        : m_Type(0), m_Direction{nn::util::neon::VectorSet(0.0f, -1.0f, 0.0f, 0.0f)},
-          m_Color{nn::util::neon::VectorSet(1.0f, 1.0f, 1.0f, 0.0f)}, m_Position{nn::util::neon::VectorZero()},
-          m_OuterConeAngle(80.0f), m_InnerConeAngle(20.0f), m_OuterRadius(5.0f), m_InnerRadius(1.0f),
-          m_Visible(true), m_Azimuth(0.0f), m_Altitude(90.0f), m_AnimIntensity(1.0f), m_IntensitySubMul(1.0f),
-          m_Intensity(1.0f), m_ShaderParams{1.0f, 1.0f}, m_RadiusScale(false), m_RadiusScaleFactor(1.0f),
-          m_Matrix(nn::util::MatrixRowMajor4x3f::ConstantIdentity), m_BoneIndex(-1), m_UsesMatrix(0),
-          m_Param5Tenths(0), m_CastShadow(false), m_DefaultCastShadow(false), m_ScaleWithoutProbes(false),
-          m_ModelControlled(true), pad_d0(false), m_Animated(true), m_ScalesWithProbes(true), m_ApplyBackSurface(true),
-          m_BackFlag(false), m_DiffuseOff(false), m_ParamD6(0), m_ParamD8(0), m_Name() {}
+    // Out of line (src/gfx/omni_shadow.cpp): inlined only at link time, as in main.
+    LightInfo();
 
     // Whether the light is called `name`.
     bool isNamed(const as::basic_string& name) const;
@@ -234,17 +226,17 @@ public:
 
 // A light that owns its data rather than leaving it to a light group: the renderer's global,
 // event and effect lights (0x30 bytes each, from 0x60 in gfx::Renderer). The name is invented.
-struct LightOwner {
-    std::shared_ptr<LightData> m_Owner;  // 0x20
-};
-
-// FAKE: the owning pointer sits in a base, not a field: a field with a destructor keeps the
-// OwnedLight vtable store in gfx::Renderer's destructor, which main does not have.
+// The light and the pointer that owns its data sit side by side (no class of its own with a
+// vtable): the renderer's constructor stores the light's own vtable, builds the light before
+// clearing the pointer, and its destructor stores no other vtable, as in main.
 template <class T>
-struct OwnedLight : public T, public LightOwner {
+struct OwnedLight {
     // Makes new data of the light's type called `name` and points the light at it
     // (0x7100347da4 for DirectionalLight, 0x7100347fac for AmbientLight).
     void create(const char* name);
+
+    T m_Handle;                          // 0x00
+    std::shared_ptr<LightData> m_Owner;  // 0x20
 };
 
 // The point and spot lights of one scene (std::shared_ptr<gfx::LightGroup> in RTTI).

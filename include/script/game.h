@@ -14,6 +14,7 @@
 
 #include "as/handle.h"
 #include "as/string.h"
+#include "hid/base_pad.h"
 #include "math/matrix.h"
 #include "math/vector.h"
 #include "nn/mem/mem_StandardAllocator.h"
@@ -138,39 +139,55 @@ struct Buttons {
 class Manager {
 public:
     // Builds the pads, reads which controllers are connected and the operation mode
-    // (0x7100311c18). The manager is itself a hid::BasePad (its vtable at 0), with a hid::JoyPad
-    // at 0x1b0 and a hid::DebugPad at 0x2e0; this view does not map them.
+    // (0x7100311e28).
     Manager();
     // Updates the three pads and copies the joy pad's buttons and sticks to m_PadHold onward;
     // then follows the controllers being connected and the operation mode (0x7100311ed4).
     bool main();
 
-    u8 pad_0[0x8];
-    Buttons m_Hold;     // held this frame
-    Buttons m_Repeat;   // held, with key repeat
-    Buttons m_Trigger;  // pressed this frame
-    Buttons m_Release;  // released this frame
-    u8 pad_18[0x2b8 - 0x18];
-    // The controller vibration (snd::TargetVibration makes its players on its motors).
-    class JoyVibration* m_JoyVibration;  // 0x2b8
-    u8 pad_2c0[0x2c1 - 0x2c0];
-    // maps: the console is in handheld mode.
-    bool m_IsHandheld;
-    // A Pro Controller (full key) is in use: the menus show its button pictures.
-    bool m_IsFullKey;  // 0x2c2
-    u8 pad_2c3[0x3f0 - 0x2c3];
+    // The pads the manager owns, built in place: a hid::DebugPad at 0 (the manager's own button
+    // masks are its BasePad fields), a hid::JoyPad at 0x1b0 and a hid::DebugInput at 0x2e0.
+    struct Pads {
+        Pads() {}
+        DebugPad m_DebugPad;      // 0x000
+        JoyPad m_JoyPad;          // 0x1b0
+        DebugInput m_DebugInput;  // 0x2e0
+        u8 pad_3e8[0x3f0 - 0x3e8];
+    };
+    union {
+        Pads m_Pads;
+        // The fields of the pads that the rest of the game reads, by offset.
+        struct {
+            u8 pad_0[0x8];
+            Buttons m_Hold;     // held this frame
+            Buttons m_Repeat;   // held, with key repeat
+            Buttons m_Trigger;  // pressed this frame
+            Buttons m_Release;  // released this frame
+            u8 pad_18[0x2b8 - 0x18];
+            // The controller vibration (snd::TargetVibration makes its players on its motors).
+            class JoyVibration* m_JoyVibration;  // 0x2b8
+            u8 pad_2c0[0x2c1 - 0x2c0];
+            // maps: the console is in handheld mode.
+            bool m_IsHandheld;
+            // A Pro Controller (full key) is in use: the menus show its button pictures.
+            bool m_IsFullKey;  // 0x2c2
+            u8 pad_2c3[0x3f0 - 0x2c3];
+        };
+    };
     // maps: the buttons the script's hid natives test (PAD_*): held, repeating, just pressed and
     // just released, in the same bit order as Buttons.
-    u32 m_PadHold;
-    u32 m_PadRepeat;
-    u32 m_PadTrigger;
-    u32 m_PadRelease;
+    u32 m_PadHold = 0;
+    u32 m_PadRepeat = 0;
+    u32 m_PadTrigger = 0;
+    u32 m_PadRelease = 0;
     // maps: the left stick's x and y, then the right stick's.
-    float32x4_t m_Sticks;
-    u8 pad_410[0x418 - 0x410];
+    float32x4_t m_Sticks = {};
+    u8 m_410 = 0;  // not traced
+    u8 m_411 = 1;  // not traced
+    u8 pad_412[0x418 - 0x412];
     // The lock of m_ResumeCount (the notification thread counts a resume under it).
     nn::os::ReaderWriterLock m_ResumeLock;  // 0x418
-    s32 m_ResumeCount;                      // 0x448: set to 1 on a resume notification
+    s32 m_ResumeCount = 0;                  // 0x448: set to 1 on a resume notification
     u8 pad_44c[0x450 - 0x44c];
     nn::os::TimerEventType m_Timer;         // 0x450
     // Set when the console is docked (sys::NotificationMessage).
@@ -460,13 +477,10 @@ public:
         return util::GetRegistered(m_Links[index]);
     }
 
-    // The link `index`, or null.
-    LinkNode* get(u32 index) {
-        if (index >= m_Count) {
-            return nullptr;
-        }
-        return util::GetRegistered(m_Links[index]);
-    }
+    // The link `index`, or null. Out of line (maplink/manager.cpp; main inlines it everywhere): ThinLTO
+    // inlines it into other units only at the link, so their callers keep its null paths in front of
+    // the first access (mri::CountMapLinks reads the name of a link that may be null).
+    LinkNode* get(u32 index);
 
     // gmap: where the link `index` puts the player, on the ground when `checkGround` is set
     // (0x7100560298), and the point it walks to (0x7100560a0c; false when there is none).

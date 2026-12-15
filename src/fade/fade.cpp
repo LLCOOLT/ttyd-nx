@@ -441,7 +441,8 @@ inline void SetDepthTest(gfx::SceneObjOrthoClipZ* scene, bool enable) {
     gfx::element::Manager* elements = scene->m_ElementManager.get();
     elements->m_DepthTest = enable;
     for (s32 i = 0; i < 3; i++) {
-        pfnc_nvnDepthStencilStateSetDepthTestEnable(elements->m_DepthStencilStates[i].GetNvnDepthStencilState(), enable);
+        // Through the nvn wrapper: main stores the flag before it loads the function pointer.
+        nvnDepthStencilStateSetDepthTestEnable(elements->m_DepthStencilStates[i].GetNvnDepthStencilState(), enable);
     }
 }
 
@@ -474,19 +475,28 @@ Manager::Manager()
     // The orthographic camera the fades are drawn with: 1920x1080 around the origin.
     {
         gfx::Camera::InitArg cameraArg;
-        cameraArg.m_Name = "fade_camera";
-        cameraArg.m_IsOrtho = true;
+        // The argument's defaults (a perspective camera), then the fade camera's own values.
+        cameraArg.m_Name = nullptr;
+        cameraArg.m_IsOrtho = false;
         cameraArg.m_FovyRad = nn::util::detail::FloatPi / nn::util::detail::FloatDegree180 * 45.0f;
         cameraArg.m_Aspect = 16.0f / 9.0f;
+        cameraArg.m_Near = 1.0f;
+        cameraArg.m_Far = 10000.0f;
         cameraArg.m_Left = -960.0f;
         cameraArg.m_Right = 960.0f;
-        cameraArg.m_Near = 0.0f;
-        cameraArg.m_Far = 500.0f;
         cameraArg.m_Bottom = -540.0f;
         cameraArg.m_Top = 540.0f;
         cameraArg.m_Unk2c = 0.0f;
         cameraArg.m_Scale = 1.0f;
         cameraArg.m_Memory = nullptr;
+        cameraArg.m_Name = "fade_camera";
+        cameraArg.m_Left = -960.0f;
+        cameraArg.m_Right = 960.0f;
+        cameraArg.m_Bottom = -540.0f;
+        cameraArg.m_Top = 540.0f;
+        cameraArg.m_Near = 0.0f;
+        cameraArg.m_Far = 500.0f;
+        cameraArg.m_IsOrtho = true;
         gfx::Manager* gfxManager = gfx::g_Manager;
         gfx::Camera* camera = new gfx::Camera(gfxManager, cameraArg);
         gfxManager->addCamera(camera);

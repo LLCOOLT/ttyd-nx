@@ -16,34 +16,37 @@ namespace cases {
 // push stops.
 // 0x71008f095c
 bool Check_HitObjPushMsec::check(Obj* obj, chr::Chr* chr) {
-    Work* work = obj->m_Param.get<Work>();
+    Work* work = obj->m_Param.m_Ptr != nullptr
+                     ? obj->m_Param.get<Work>()
+                     : reinterpret_cast<Work*>(reinterpret_cast<u8*>(this) + 8);
     collision::hit::RelayPoint* point = _isHit(obj, chr);
+    bool pushed = false;
     if (point != nullptr) {
         u32 flags = point->m_Flags;
         u32 mask = ContactStayMask(obj, point);
-        math::Vec3 normal;
+        u32 hit = flags & mask;
         const collision::result::ResultMeshHit* mesh =
             point->m_Info->GetResult<collision::result::ResultMeshHit>();
-        if (mesh != nullptr) {
-            normal = mesh->normal;
-        }
+        math::Vec3 normal = mesh != nullptr ? mesh->normal : math::Vec3();
         math::Vec3 dir = chr->getDirVec();
-        if ((mask & flags) == mask) {
+        if (hit == mask) {
             math::Vec3 move = dir * chr->m_MoveSpeed;
             if (move.Dot(normal) < -0.1f) {
                 work->m_Elapsed +=
                     sys::time::g_TimeManager->m_Timers[sys::time::TIMER_FIELD].m_Rate * 16.666666f;
-                goto compare;
+                pushed = true;
             }
         }
     }
-    work->m_Elapsed = 0.0f;
-compare:
-    if (work->m_Msec < work->m_Elapsed) {
-        KeepContactChr(obj, point);
-        return true;
+    if (!pushed) {
+        work->m_Elapsed = 0.0f;
     }
-    return false;
+    f32 elapsed = work->m_Elapsed;
+    f32 msec = work->m_Msec;
+    if (elapsed > msec) {
+        KeepContactChr(obj, point);
+    }
+    return elapsed > msec;
 }
 
 }  // namespace cases

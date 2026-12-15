@@ -80,7 +80,6 @@ public:
     bool isDisposGot(const DisposData* dispos);
 
     // The pool the items are made in (RTTI util::FastAllocLite<wld::fld::item::Item, 0>).
-    cam::RoadData* m_Road;  // 0x20
     util::FastAllocLite<Item, 0> m_ItemAlloc;  // 0x28
 
     s32 m_DropItemMax;           // 0x50 (item::SetItemMax)

@@ -88,10 +88,19 @@ public:
     // Registers the handle, names the render object and enters `scene` (inlined into every
     // subclass's constructor).
     ModelObj(Manager* manager, SceneObj* scene, const char* name)
-        : HandlePtr(0), RenderObj(*manager, name), m_Scene(scene), m_ElementDepth(0.0f) {}
+        : HandlePtr(0), RenderObj(*manager, name), m_Scene(scene), m_ElementDepth(0.0f) {
+        // FAKE: the byte at 0x5d0 (the first byte after ModelObj: DefaultObj's m_MaskFromGfxFilter, the
+        // others' m_Reserved) is cleared here, before the subclass's vptr stores, as every subclass
+        // constructor in main shows. Written through `this` so that ModelObj's type (and so DefaultObj's)
+        // stays as it was: making it a ModelObj member changes the IR of DefaultObj users.
+        reinterpret_cast<bool*>(this)[0x5d0] = false;
+    }
     // The same from the model's description (inlined into DefaultObj's constructor).
     ModelObj(Manager& manager, SceneObj* scene, const InitArg& arg)
-        : HandlePtr(0), RenderObj(manager, arg.m_Name), m_Scene(scene), m_ElementDepth(0.0f) {}
+        : HandlePtr(0), RenderObj(manager, arg.m_Name), m_Scene(scene), m_ElementDepth(0.0f) {
+        // The same store as in the other constructor.
+        reinterpret_cast<bool*>(this)[0x5d0] = false;
+    }
     ~ModelObj() override;  // 0x7100358778
     // Leaves the scene the model is in, or queues the model for deletion (slot 3, 0x71003588e4).
     bool destroy() override;

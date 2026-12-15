@@ -135,7 +135,6 @@ public:
     // (0x71007a2908).
     class ModelHandle entry(const char* name, const char* file);
 
-    u8 pad_20[0x28 - 0x20];
     // What the models are made with (copied to Model::m_Group; the class is not mapped).
     void* m_Group;  // 0x28
     // The models' slots (sizeof(Model) bytes each; BattleWork::init sizes it).

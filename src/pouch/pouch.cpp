@@ -105,7 +105,7 @@ inline const char* GetYoshiNameText(PouchData& pouch, u16* text) {
 }
 
 // The base maximum HP of each partner by level (PouchParty::lv).
-const s16 s_PartyMaxHp[PARTY_COUNT][4] = {
+const u16 s_PartyMaxHp[PARTY_COUNT][4] = {
     {0, 0, 0, 0},       {10, 20, 30, 200}, {10, 15, 25, 200}, {20, 30, 40, 200},
     {10, 20, 30, 200}, {15, 25, 35, 200}, {15, 20, 30, 200}, {15, 20, 25, 200},
 };
@@ -919,11 +919,13 @@ void PouchData::revisePartyParam() {
     s32 count = equipCheckBadge("ITEM_BADGE_HEART_FUERU_P");
     for (s32 id = 1; id < PARTY_COUNT; id++) {
         PouchParty& member = party[id];
-        s16 hp = member.hp;
-        member.maxHpBase = s_PartyMaxHp[id][member.lv];
-        s32 newMaxHp = count * 5 + member.maxHpBase;
+        s32 base = s_PartyMaxHp[id][member.lv];
+        member.maxHpBase = base;
+        s32 newMaxHp = count * 5 + base;
+        // FAKE: (docs/FAKES.md) keeps the sum i32 so the hp compare folds sxth.
+        FAKE_VALUE(newMaxHp);
         member.maxHp = newMaxHp;
-        if (hp > member.maxHp) {
+        if (member.hp > static_cast<s16>(newMaxHp)) {
             member.hp = newMaxHp;
         }
     }
@@ -1039,20 +1041,16 @@ bool PouchData::isGalleryArtAllOpen(s32 group) {
     return true;
 }
 
-namespace {
-// The starting event of a new game's settings. Built in a helper (NRVO): main zeroes the member,
-// then assigns the name out of line, in place of the inline constructor from a pointer.
-std::string DefaultGswEvent() {
-    std::string event;
-    event = "STG0_00";
-    return event;
-}
-}  // namespace
-
 // 0x71002a6fa8
+// The settings record builds itself first (its own constructor merges its zero stores), and
+// koopaWork's constructor is out of line (script/koopa.cpp), so the follower and koopa fields are
+// zeroed together only at link time.
+// FAKE: encountHandle is built with its fields stored before its vptr (main's order here; see
+// util::HandleBase(FieldsFirst) and docs/FAKES.md).
 PouchData::PouchData()
-    : followingParty(0), exParty(0), followerPartyId(0), koopaCoin(0), koopaScore(0), loadSlot(0), saveSlot(0),
-      configVibe(0), configBright(0), configGswEvent(DefaultGswEvent()) {}
+    : followingParty(0), exParty(0), followerPartyId(0), encountHandle(util::HandleBase::FieldsFirst()) {
+    statusBlinkTime = 60;
+}
 
 // 0x71002a6a04
 PouchData::~PouchData() = default;
@@ -1132,8 +1130,8 @@ void PouchData::initWork() {
     battleFlag = false;
     majinaiCoinUpDisabled = false;
     yuugijouWork.init();
-    koopaScore = 0;
-    koopaCoin = 0;
+    koopaWork.score = 0;
+    koopaWork.coin = 0;
     titleSeq = 0;
     countDown.flags = 0;
     gobjItemCount = 0;

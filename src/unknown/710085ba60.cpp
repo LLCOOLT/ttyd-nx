@@ -8,6 +8,7 @@
 #include <random>
 
 #include "eft/manager.h"
+#include "nn/util/util_VectorZeroW.h"
 #include "math/random.h"
 #include "pouch/pouch.h"
 #include "script/game.h"
@@ -49,43 +50,45 @@ static inline bool IsFightable(const Puni& other) {
            other.m_Mode != PUNI_MODE_WIND;
 }
 
+// The nearest of the `count` characters from `first` that `puni` can fight, within reach on the
+// XZ plane, or null (puniModeChangeAttack's search, 71008524e0.cpp).
+static inline Puni* SearchBattle(Puni* puni, Puni* first, s32 count) {
+    f32 nearest = PUNI_BATTLE_SEARCH_MAX;
+    Puni* found = nullptr;
+    Puni* other = first;
+    for (s32 i = 0; i < count; i++, other++) {
+        if (!IsFightable(*other)) {
+            continue;
+        }
+        f32 distance = (math::Vec3(puni->m_Pos.get_x(), 0.0f, puni->m_Pos.get_z()) -
+                        math::Vec3(other->m_Pos.get_x(), 0.0f, other->m_Pos.get_z())).Length();
+        if (isnan(distance)) {
+            distance = 0.0f;
+        }
+        // FAKE: branch weight (docs/FAKES.md, as in puniModeChangeAttack).
+        if (__builtin_expect(distance < nearest, 0)) {
+            nearest = distance;
+            found = other;
+        }
+    }
+    if (!(nearest < PUNI_BATTLE_SEARCH_MAX)) {
+        return nullptr;
+    }
+    return found;
+}
+
 // The nearest character of the other side on the XZ plane, searched for one character in four each
 // frame (by its number); the others keep the last one.
 static inline Puni* SearchOpponent(Puni* puni) {
     if (((puni->m_Random ^ static_cast<u32>(g_PuniRetraceCount)) & 3) != 0) {
         return puni->m_Opponent;
     }
-    f32 nearest = PUNI_BATTLE_SEARCH_MAX;
-    Puni* found = nullptr;
+    // The same search as puniModeChangeAttack's (71008524e0.cpp).
+    Puni* found;
     if (puni->m_Flags & PUNI_FLAG_Mikata) {
-        for (s32 i = 0; i < TEKI_KAZU; i++) {
-            Puni& other = g_Punis[TEKI_NUM + i];
-            if (IsFightable(other)) {
-                f32 distance = math::Vec3(puni->m_Pos.get_x() - other.m_Pos.get_x(), 0.0f,
-                                          puni->m_Pos.get_z() - other.m_Pos.get_z())
-                                   .Length();
-                if (distance < nearest) {
-                    nearest = distance;
-                    found = &other;
-                }
-            }
-        }
+        found = SearchBattle(puni, &PuniNo(TEKI_NUM), TEKI_KAZU);
     } else {
-        for (s32 i = 0; i < MIKATA_KAZU; i++) {
-            Puni& other = g_Punis[MIKATA_NUM + i];
-            if (IsFightable(other)) {
-                f32 distance = math::Vec3(puni->m_Pos.get_x() - other.m_Pos.get_x(), 0.0f,
-                                          puni->m_Pos.get_z() - other.m_Pos.get_z())
-                                   .Length();
-                if (distance < nearest) {
-                    nearest = distance;
-                    found = &other;
-                }
-            }
-        }
-    }
-    if (nearest >= PUNI_BATTLE_SEARCH_MAX) {
-        found = nullptr;
+        found = SearchBattle(puni, &PuniNo(MIKATA_NUM), MIKATA_KAZU);
     }
     puni->m_Opponent = found;
     return found;
@@ -142,7 +145,10 @@ void puniModeAttack(Puni* puni) {
     if (target == nullptr) {
         return;
     }
-    math::Vec3 offset = target->m_Pos - puni->m_Pos;
+    // Assigned rather than initialised, here and below: Vec3::operator= clears the w lane (main's
+    // `mov v.s[3], wzr` after the difference, the normalised direction and the step).
+    math::Vec3 offset;
+    offset = target->m_Pos - puni->m_Pos;
     f32 dist = (math::Vec3::Zero() - offset).Length();
     if (std::isnan(dist)) {
         dist = 0.0f;
@@ -151,19 +157,60 @@ void puniModeAttack(Puni* puni) {
         puniParaAttack(puni, puni->m_Opponent);
         return;
     }
-    offset.Normalize();
+    math::Vec3 dir = offset;
+    dir.Normalize();
+    offset = dir;
     puni->m_Speed = PUNI_WALK_MAX_SPEED;
     offset.set_y(0.0f);
-    puni->m_Velocity = puni->m_Velocity + offset * PUNI_WALK_SPEED;
+    math::Vec3 step;
+    step = offset * PUNI_WALK_SPEED;
+    puni->m_Velocity = puni->m_Velocity + step;
+}
+
+// The segment test in its own function: inlined, its segment's slot comes first in the frame,
+// as in main.
+static bool CheckMoveSegment(Puni* puni, CollisionResult* result) {
+    CollisionSegment segment;
+    math::Vec3 end = puni->m_Pos + puni->m_Velocity;
+    segment.m_Start = puni->m_Pos;
+    segment.m_End = math::Vec3(nn::util::neon::VectorZeroW(end._v));
+    return g_CollisionScene->checkSegment(result, segment, nullptr, COLLISION_MASK_FLOOR);
 }
 
 // 0x710085be80
 void puniModeDamage(Puni* puni) {
     switch (puni->m_SubMode) {
     case 0:
-        PlayVoice(puni, "SE_EVT_mri_PuniToge_PNI_Rebound", "SE_EVT_mri_PuniToge_PNIG_Rebound",
-                  "SE_EVT_mri_PuniToge_PNIS_Rebound", "SE_EVT_mri_PuniToge_TGET_Rebound",
-                  "SE_EVT_mri_PuniToge_PNIR_Rebound", "SE_EVT_mri_PuniToge_TGE_Rebound");
+        // PlayVoice written out: inlined, its Fade temporaries get lifetimes and share slots, where
+        // main gives each of the eight its own.
+        {
+            s32 no = puni->m_Random;
+            if (no < DUMMY_NUM) {
+                if (puni->m_Flags & PUNI_FLAG_Active) {
+                    if (no >= PUNI_NUM) {
+                        snd::se::PlayPos("", "SE_EVT_mri_PuniToge_PNI_Rebound", puni->m_Pos.get_x(), puni->m_Pos.get_y(),
+                                         puni->m_Pos.get_z(), snd::Fade(0.0f), 0.0f, 1.0f);
+                    } else if (no == GUIDE_NUM) {
+                        snd::se::PlayPos("", "SE_EVT_mri_PuniToge_PNIG_Rebound", puni->m_Pos.get_x(), puni->m_Pos.get_y(),
+                                         puni->m_Pos.get_z(), snd::Fade(0.0f), 0.0f, 1.0f);
+                    } else if (no == GUIDESIS_NUM) {
+                        snd::se::PlayPos("", "SE_EVT_mri_PuniToge_PNIS_Rebound", puni->m_Pos.get_x(), puni->m_Pos.get_y(),
+                                         puni->m_Pos.get_z(), snd::Fade(0.0f), 0.0f, 1.0f);
+                    } else if (no == CHIBITOGE_NUM) {
+                        snd::se::PlayPos("", "SE_EVT_mri_PuniToge_TGET_Rebound", puni->m_Pos.get_x(), puni->m_Pos.get_y(),
+                                         puni->m_Pos.get_z(), snd::Fade(0.0f), 0.0f, 1.0f);
+                    } else if (no == RIVAL_NUM) {
+                        snd::se::PlayPos("", "SE_EVT_mri_PuniToge_PNIR_Rebound", puni->m_Pos.get_x(), puni->m_Pos.get_y(),
+                                         puni->m_Pos.get_z(), snd::Fade(0.0f), 0.0f, 1.0f);
+                    }
+                }
+            } else if (no >= TOGE_NUM) {
+                if (puni->m_Flags & PUNI_FLAG_Active) {
+                    snd::se::PlayPos("", "SE_EVT_mri_PuniToge_TGE_Rebound", puni->m_Pos.get_x(), puni->m_Pos.get_y(),
+                                     puni->m_Pos.get_z(), snd::Fade(0.0f), 0.0f, 1.0f);
+                }
+            }
+        }
         if (g_PuniSystem->m_FightSeCount1++ < 6) {
             snd::se::PlayPos("", "SFX_STG2_FIGHT_TOGE1", puni->m_Pos.get_x(), puni->m_Pos.get_y(),
                              puni->m_Pos.get_z(), snd::Fade(0.0f), 0.0f, 1.0f);
@@ -183,66 +230,68 @@ void puniModeDamage(Puni* puni) {
     case 2: {
         math::Vec3 dir;
         f32 ySpeed;
-        if (puni->m_HitCount < 1) {
-            // Thrown back from the opponent.
-            math::Vec3 offset = puni->m_Pos - puni->m_Opponent->m_Pos;
-            if ((math::Vec3::Zero() - offset).Length() == 0.0f) {
-                dir = math::Vec3(0.0f, 0.0f, 0.0f);
-            } else {
-                offset.Normalize();
-                dir = math::Vec3(offset.get_x(), 0.0f, offset.get_z());
-            }
-            ySpeed = PUNI_DAMAGE_YSPEED;
-        } else {
+        if (puni->m_HitCount > 0) {
             // Bounced between the front and the back of the field, lower the farther from z 5.
             f32 z = puni->m_Pos.get_z();
-            CollisionSegment segment(puni->m_Pos, puni->m_Pos + puni->m_Velocity);
-            CollisionResult result;
             f32 height = (16.0f - std::fabs(z - 5.0f)) * 0.0625f;
+            static_cast<nn::util::Vector3f&>(dir) = z < 5.0f ? math::Vec3(0.0f, 0.0f, -1.0f) : math::Vec3(0.0f, 0.0f, 1.0f);
+            CollisionResult result;
             bool wall = false;
-            if (g_CollisionScene->checkSegment(&result, segment, nullptr, COLLISION_MASK_FLOOR) &&
+            if (CheckMoveSegment(puni, &result) &&
                 !(result.m_Hit.m_Attribute & 8) && static_cast<char>(result.m_Hit.m_Word28) != 'c') {
                 wall = !(result.m_Hit.m_Attribute & 0x80000000);
             }
-            std::uniform_real_distribution<f32> chance(0.0f, 1.0f);
             s32 count = 0;
-            if (chance(math::g_RandomEngine) * 0.15f + 0.05f <= height && !wall) {
+            if (!(height < std::generate_canonical<f32, 24>(math::g_RandomEngine) * 0.15f + 0.05f) && !wall) {
                 count = puni->m_HitCount - 1;
             }
-            dir = z < 5.0f ? math::Vec3(0.0f, 0.0f, -1.0f) : math::Vec3(0.0f, 0.0f, 1.0f);
             puni->m_HitCount = count;
-            ySpeed = std::min(height * 3.0f, 1.0f) * 0.5f;
+            ySpeed = std::fmin(height * 3.0f, 1.0f) * 0.5f;
+        } else {
+            // Thrown back from the opponent.
+            math::Vec3 offset;
+            offset = puni->m_Pos - puni->m_Opponent->m_Pos;
+            if (math::Vec3Static::Distance(math::Vec3::Zero(), offset) == 0.0f) {
+                dir = math::Vec3(0.0f, 0.0f, 0.0f);
+            } else {
+                math::Normalize(offset, &offset);
+                dir = offset;
+            }
+            dir.set_y(0.0f);
+            ySpeed = PUNI_DAMAGE_YSPEED;
         }
         puni->m_YSpeed = ySpeed;
         puni->m_Anim = POSE_DMG_NUM;
+        puni->m_Velocity = math::Vec3(nn::util::neon::VectorZeroW((dir * PUNI_DAMAGE_XZSPEED)._v));
         puni->m_SubMode = 3;
-        puni->m_Velocity = dir * PUNI_DAMAGE_XZSPEED;
         break;
     }
     case 3: {
         f32 step = std::min(pouch::g_PouchData->fieldTimeStep, 2.0f);
-        f32 y = step * puni->m_YSpeed + puni->m_Pos.get_y();
+        f32 y = puni->m_YSpeed * step + puni->m_Pos.get_y();
         puni->m_Pos.set_y(y);
         puni->m_YSpeed += step * -PUNI_DAMAGE_ADD_YSPEED;
-        if (y > 0.001f) {
+        if (!(y <= 0.001f)) {
             return;
         }
-        if (puni->m_HitCount < 1) {
-            puni->m_YSpeed = 0.0f;
-            s32 hp = puni->m_Hp - puni->m_Damage;
-            puni->m_Damage = 0;
-            puni->m_Flags &= ~PUNI_FLAG_Damage;
-            puni->m_Hp = hp;
+        if (puni->m_HitCount > 0) {
             puni->m_Pos.set_y(0.0f);
             puni->m_PrevPos = math::Vec3(puni->m_Pos.get_x(), 0.0f, puni->m_Pos.get_z());
-            if (hp < 1) {
-                hp = 0;
+            puni->m_YSpeed = 0.0f;
+            puni->m_SubMode = 2;
+        } else {
+            puni->m_YSpeed = 0.0f;
+            puni->m_Hp -= puni->m_Damage;
+            puni->m_Damage = 0;
+            puni->m_Flags &= ~PUNI_FLAG_Damage;
+            puni->m_Pos.set_y(0.0f);
+            puni->m_PrevPos = math::Vec3(puni->m_Pos.get_x(), 0.0f, puni->m_Pos.get_z());
+            if (puni->m_Hp < 1) {
                 puni->m_Hp = 0;
                 puni->m_Flags |= PUNI_FLAG_Dead;
                 puni->m_Flags2 |= PUNI_FLAG2_DeadTrg;
             }
-            s32 rate = puni->m_MaxHp != 0 ? hp * 100 / puni->m_MaxHp : 0;
-            if (rate <= PUNI_DANGER_RATE) {
+            if (!(puni->m_Hp * 100 / puni->m_MaxHp > PUNI_DANGER_RATE)) {
                 puni->m_Mode = PUNI_MODE_ESCAPE;
                 puni->m_Anim = POSE_RUN2_NUM;
             } else {
@@ -250,11 +299,6 @@ void puniModeDamage(Puni* puni) {
                 puni->m_Anim = POSE_NOM2_NUM;
             }
             puni->m_SubMode = 0;
-        } else {
-            puni->m_YSpeed = 0.0f;
-            puni->m_SubMode = 2;
-            puni->m_Pos.set_y(0.0f);
-            puni->m_PrevPos = math::Vec3(puni->m_Pos.get_x(), 0.0f, puni->m_Pos.get_z());
         }
         break;
     }
@@ -393,7 +437,16 @@ void puniModeEscape(Puni* puni) {
         return;
     }
     if (puni->m_Wind > 10.0f) {
-        StartWind(puni);
+        // StartWind written out: inlined, its Fade temporary gets a lifetime and takes dir's slot;
+        // written here it has none, so dir shares the sound handle's slot instead.
+        puni->m_PrevMode = puni->m_Mode;
+        puni->m_Floor = g_PuniSystem->m_KururinFloor;
+        puni->m_Mode = PUNI_MODE_WIND;
+        if (!(puni->m_Flags & PUNI_FLAG_ChibiToge)) {
+            puni->m_WindSe = snd::se::PlayPos("", "SE_EVT_mri_Bubble_Voice1", puni->m_Pos.get_x(), puni->m_Pos.get_y(),
+                                              puni->m_Pos.get_z(), snd::Fade(0.0f), 0.0f, 1.0f);
+        }
+        puni->m_SubMode = 0;
         return;
     }
     if (puni->m_Hp * 100 / puni->m_MaxHp >= PUNI_SAFE_RATE) {
@@ -406,27 +459,27 @@ void puniModeEscape(Puni* puni) {
     if (opponent == nullptr) {
         return;
     }
-    math::Vec3 offset = opponent->m_Pos - puni->m_Pos;
-    f32 dist = (math::Vec3::Zero() - offset).Length();
-    if (std::isnan(dist)) {
-        dist = 0.0f;
-    }
-    if (dist < PUNI_ESCAPE_END_DIST) {
-        math::Vec3 dir = offset;
-        if (dist != 0.0f) {
-            math::Normalize(dir, &dir);
-        } else {
-            dir = math::Vec3(0.0f, 0.0f, 0.0f);
-        }
-        puni->m_Speed = PUNI_AWAY_MAX_SPEED;
-        dir.set_y(0.0f);
-        puni->m_Velocity = puni->m_Velocity - dir * PUNI_AWAY_SPEED;
+    math::Vec3 dir;
+    dir = opponent->m_Pos - puni->m_Pos;
+    f32 dist = math::Vec3Static::Distance(math::Vec3::Zero(), dir);
+    if (dist >= PUNI_ESCAPE_END_DIST) {
+        puni->m_Velocity = math::Vec3(0.0f, 0.0f, 0.0f);
+        puni->m_Mode = PUNI_MODE_NORMAL;
+        puni->m_SubMode = 0;
+        puni->m_Anim = POSE_NOM2_NUM;
         return;
     }
-    puni->m_Velocity = math::Vec3(0.0f, 0.0f, 0.0f);
-    puni->m_Mode = PUNI_MODE_NORMAL;
-    puni->m_SubMode = 0;
-    puni->m_Anim = POSE_NOM2_NUM;
+    if (dist == 0.0f) {
+        dir = math::Vec3(0.0f, 0.0f, 0.0f);
+    } else {
+        math::Normalize(dir, &dir);
+    }
+    puni->m_Speed = PUNI_AWAY_MAX_SPEED;
+    dir.set_y(0.0f);
+    // The step as its own assigned vector, so the subtraction stays a vector one.
+    math::Vec3 away;
+    away = dir * PUNI_AWAY_SPEED;
+    puni->m_Velocity = puni->m_Velocity - away;
 }
 
 // 0x710085cf30

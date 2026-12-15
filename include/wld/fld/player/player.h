@@ -44,6 +44,20 @@ namespace player {
 
 class Manager;
 class Player;
+}  // namespace player
+}  // namespace fld
+
+namespace chr {
+// Player's node inlines Chr's guard and node in its cold path (Check_Door::check,
+// Check_Bero::check). FAKE: see InlinesChrNode in wld/chr/chr.h.
+template <>
+struct InlinesChrNode<fld::player::Player> {
+    static constexpr bool value = true;
+};
+}  // namespace chr
+
+namespace fld {
+namespace player {
 
 // Player states (PlayerStateManager's current state id; RTTI wld::fld::player::PlayerStateId).
 // The ids are the indices the PlayerStateManager constructor (0x710053b324) stores each

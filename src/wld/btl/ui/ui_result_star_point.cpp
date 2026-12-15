@@ -23,7 +23,7 @@ namespace ui {
 void AddShownExp(BattleWork* work, s32 delta) { work->m_ShownExp += delta; }
 
 // 0x71007dd8a8
-UIResultStarPoint::UIResultStarPoint(Manager* manager) : UIBase(manager), m_State(0) {}
+UIResultStarPoint::UIResultStarPoint(Manager* manager) : UIBase(manager), m_FlyStars{}, m_State(0) {}
 
 UIResultStarPoint::~UIResultStarPoint() {}
 

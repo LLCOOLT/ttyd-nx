@@ -602,15 +602,12 @@ static inline void ResetDestinationParty(Party* party) {
              it != party->m_Trace.m_Path.end(); ++it) {
             count++;
         }
-        // FAKE: register hint (docs/FAKES.md): main counts the points up and the unlink loop back
-        // down to zero; without it the count is kept negated.
-        FAKE_VALUE(count);
-        do {
+        for (s32 i = 0; i < count; i++) {
             wld::fld::party::Trace::TracePoint& point = party->m_Trace.m_Path.back();
             // Unlinked as a node: main has no end() test of erase().
             point.Unlink();
             party->m_Trace.m_Free.push_front(point);
-        } while (--count != 0);
+        }
     }
 }
 
@@ -682,7 +679,18 @@ static __attribute__((always_inline)) inline void StopWaitOne(PartyHandle& handl
     if (context->isFirstCall()) {
         StopParty(party, wait_ground, no_move, force_reset_follow, name);
     }
-    if (!IsStopped(party)) {
+        // FAKE (docs/FAKES.md): main forms the m_Action base in this block and reads m_Request and
+    // m_NoFollowMove from the party as separate reg+reg loads.
+    const wld::fld::party::Flag* action = &party->m_Action;
+    FAKE_VALUE(action);
+    bool active = action->m_Prev ? (action->m_Current && party->m_Action.m_Request)
+                                 : (action->m_Current || party->m_Action.m_Request);
+    bool stopped = false;
+    if (!active) {
+        FAKE_VALUE(party);
+        stopped = party->m_NoFollowMove;
+    }
+    if (!stopped) {
         as::Context::current()->wait();
         return;
     }
@@ -894,11 +902,15 @@ static void MoveBehind(PartyHandle handle) {
         offset = -offset;
     }
     pos.set_x(pos.get_x() + offset);
+    Party* self = handle.get();
     CollisionSegment segment(math::Vec3(pos.get_x(), pos.get_y() + 1.2f, pos.get_z()),
                              math::Vec3(pos.get_x(), pos.get_y() - 1.2f, pos.get_z()));
+    // FAKE: (docs/FAKES.md) the ends assigned again through Vec3::operator=, whose set_z puts z and
+    // w = 0 back into each built vector as in main (556 -> 588 bytes).
+    segment.m_Start = segment.m_Start;
+    segment.m_End = segment.m_End;
     CollisionResult result;
-    u64 mask = handle.get()->getCollisionMask();
-    if (g_CollisionScene->checkSegment(&result, segment, nullptr, mask)) {
+    if (g_CollisionScene->checkSegment(&result, segment, nullptr, self->getCollisionMask())) {
         handle.get()->m_Position = pos;
     }
     as::Context::current()->done();
@@ -1190,6 +1202,14 @@ static inline bool IsRunning(const as::ContextHandle& handle) {
     return context != nullptr && context->m_State == as::Context::STATE_RUNNING;
 }
 
+// The same for the sub command, read through its base handle: the serial load then folds
+// into its own address, apart from the handle address passed to stopContext.
+static inline bool IsSubCommandRunning(Party* party) {
+    const as::Handle<as::Context>& handle = party->m_SubCommand;
+    as::Context* context = handle.get();
+    return context != nullptr && context->m_State == as::Context::STATE_RUNNING;
+}
+
 // The steps of the CancelAction natives (kept in the native's work variable).
 enum CancelStep {
     CANCEL_STEP_START = 0,
@@ -1217,13 +1237,14 @@ __attribute__((always_inline)) static inline void CancelFollowingAction(bool for
             as::Context::current()->done();
             return;
         }
-        if (!party->canBeCalled() || std::string_view(mario->m_Style->m_Name) == "MarioYoshiRide") {
+        // isYoshiRide is inlined at link time from another unit: its literal is loaded from memory.
+        if (!party->canBeCalled() || mario->isYoshiRide()) {
             if (force) {
                 party->forceCancelAction();
             } else {
                 party->cancelAction();
             }
-        } else if (!force && IsRunning(party->m_SubCommand)) {
+        } else if (!force && IsSubCommandRunning(party)) {
             if (party->m_FloatState->actionScript != nullptr) {
                 as::g_Manager->stopContext(party->m_SubCommand, true);
             }
@@ -1233,15 +1254,19 @@ __attribute__((always_inline)) static inline void CancelFollowingAction(bool for
         }
         step = CANCEL_STEP_WAIT;
     } else if (step != CANCEL_STEP_WAIT) {
-        as::Context::current()->wait();
-        return;
+        // One shared wait: main has a single wait block for both waits, so the final
+        // Context::current() load is not hoisted above the canBeCalled test.
+        goto wait;
     }
-    Party* party = wld::fld::party::g_Manager->m_Following;
-    if (!party->canBeCalled()) {
-        as::Context::current()->wait();
-    } else {
-        as::Context::current()->done();
+    {
+        Party* party = wld::fld::party::g_Manager->m_Following;
+        if (party->canBeCalled()) {
+            as::Context::current()->done();
+            return;
+        }
     }
+wait:
+    as::Context::current()->wait();
 }
 
 // 0x7100638790
@@ -1311,11 +1336,30 @@ static void CancelActionWithIndependentlyAction() {
 static void ForceCancelAction() {
     CancelFollowingAction(true);
 }
-// 0x710063a100
+// 0x710063a330
 static void ResetDestination() {
     std::list<Party*> list = wld::fld::g_Manager->m_PartyManager->getActivePartyList();
     for (Party* party : list) {
-        ResetDestinationParty(party);
+        if (!party->m_FollowReset.get()) {
+            continue;
+        }
+        wld::chr::Chr* target = party->m_Target.get();
+        if (target != nullptr) {
+            party->m_FollowDest =
+                math::Vec3(target->m_Position.get_x(), target->m_Position.get_y(), target->m_Position.get_z());
+        }
+        if (!party->m_Trace.m_Path.empty()) {
+            s32 count = 0;
+            for (wld::fld::party::Trace::PointList::iterator it = party->m_Trace.m_Path.begin();
+                 it != party->m_Trace.m_Path.end(); ++it) {
+                count++;
+            }
+            for (s32 i = 0; i < count; i++) {
+                wld::fld::party::Trace::TracePoint& point = party->m_Trace.m_Path.back();
+                point.Unlink();
+                party->m_Trace.m_Free.push_front(point);
+            }
+        }
     }
     as::Context::current()->done();
 }

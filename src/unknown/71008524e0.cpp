@@ -24,13 +24,16 @@ static inline Puni* SearchBattle(Puni* puni, Puni* first, s32 count) {
             other->m_Mode == PUNI_MODE_WIND) {
             continue;
         }
-        f32 distance = math::Vec3(puni->m_Pos.get_x() - other->m_Pos.get_x(), 0.0f,
-                                  puni->m_Pos.get_z() - other->m_Pos.get_z())
-                           .Length();
+        // Two XZ vectors subtracted (VectorSet keeps the lanes scalar): one Vec3 of two scalar
+        // differences lets VectorCombine fold the lane subtracts into one vector fsub.
+        f32 distance = (math::Vec3(puni->m_Pos.get_x(), 0.0f, puni->m_Pos.get_z()) -
+                        math::Vec3(other->m_Pos.get_x(), 0.0f, other->m_Pos.get_z())).Length();
         if (isnan(distance)) {
             distance = 0.0f;
         }
-        if (distance < nearest) {
+        // FAKE: branch weight (docs/FAKES.md): main branches over the update (CodeGenPrepare turns
+        // the two selects back into a branch only for a strongly predicted condition).
+        if (__builtin_expect(distance < nearest, 0)) {
             nearest = distance;
             found = other;
         }
@@ -56,9 +59,11 @@ void puniModeChangeAttack() {
         case PUNI_MODE_CUSTOM: {
             Puni* opponent;
             if (puni->m_Flags & PUNI_FLAG_Mikata) {
-                opponent = SearchBattle(puni, &g_Punis[TEKI_NUM], TEKI_KAZU);
+                // FAKE: PuniNo (docs/FAKES.md): with &g_Punis[MIKATA_NUM] InstCombine sinks the
+                // start's `+1` GEP below the loop phi and LSR then steps the pointer after the count.
+                opponent = SearchBattle(puni, &PuniNo(TEKI_NUM), TEKI_KAZU);
             } else {
-                opponent = SearchBattle(puni, &g_Punis[MIKATA_NUM], MIKATA_KAZU);
+                opponent = SearchBattle(puni, &PuniNo(MIKATA_NUM), MIKATA_KAZU);
             }
             if (opponent != nullptr) {
                 puni->m_Opponent = opponent;

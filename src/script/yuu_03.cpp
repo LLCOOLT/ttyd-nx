@@ -422,29 +422,25 @@ void setupRunner(wld::fld::nannpc::MassNpc* npc, Runner* runner, s32 kind, const
     npc->pos.set_x(x);
     npc->pos.set_y(0.0f);
     // Draws a z in the row until no runner before stands within 3 in x and 0.14 in z (at most 100
-    // draws).
-    for (s32 tries = 0;;) {
+    // draws). A do-while walking the table by pointer: main keeps the overlap flag to the loop's end.
+    s32 tries = 0;
+    bool overlap;
+    do {
         f32 z = (row - 12.5f) + (std::generate_canonical<f32, 24>(math::g_RandomEngine) * 2.0f - 1.0f);
         npc->pos.set_z(z);
-        if (runner->m_Index < 1) {
-            break;
-        }
-        bool overlap = false;
-        for (s32 i = 0; i < runner->m_Index; i++) {
-            const wld::fld::nannpc::MassNpc& other = wld::fld::nannpc::GetMassWork().table[i];
-            f32 dx = other.pos.get_x() - npc->pos.get_x();
+        const wld::fld::nannpc::MassNpc* other = wld::fld::nannpc::GetMassWork().table.get();
+        overlap = false;
+        for (s32 i = 0; i < runner->m_Index; i++, other++) {
+            f32 dx = other->pos.get_x() - npc->pos.get_x();
             if (dx >= -3.0f && dx <= 3.0f) {
-                f32 dz = other.pos.get_z() - z;
+                f32 dz = other->pos.get_z() - z;
                 if (dz >= 0.0f && dz < 0.14f) {
                     overlap = true;
                     break;
                 }
             }
         }
-        if (!overlap || ++tries == 100) {
-            break;
-        }
-    }
+    } while (overlap && ++tries != 100);
     math::Vec3 start(x + 338.0f + 5.0f, npc->pos.get_y(), npc->pos.get_z());
     runner->m_StartPos = start;
     runner->m_Pos = start;

@@ -116,8 +116,8 @@ nn::util::Vector3fType PeraShadowComponent::clampLightDirection(f32 maxAngle, co
     // The angle between the two lines, whichever way they point.
     f32 cosine = vget_lane_f32(nn::util::neon::VectorDot(ref, dir), 0);
     f32 radians = std::acos(cosine);
-    f32 sign = cosine < 0.0f ? 1.0f : -1.0f;
     f32 angle = cosine < 0.0f ? 180.0f - radians * RAD_TO_DEG : radians * RAD_TO_DEG;
+    f32 sign = cosine < 0.0f ? 1.0f : -1.0f;
     if (angle > maxAngle) {
         // Turn about Y by the excess, toward the reference.
         if (vgetq_lane_f32(nn::util::neon::VectorCross(ref, dir), 1) < 0.0f) {

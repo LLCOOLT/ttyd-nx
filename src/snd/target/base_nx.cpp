@@ -12,6 +12,7 @@
 #include "nn/os/os_Tick.h"
 #include "nn/os/os_TimerEvent.h"
 #include "nn/util/util_MathTypes.h"
+#include "nn/util/util_Vector.h"
 #include "snd/data/data.h"
 #include "snd/fnd/fast_alloc.h"
 #include "snd/fnd/vec3.h"
@@ -2785,18 +2786,6 @@ void SoundHandleNX::SetTrackVolume(u32 tracks, f32 volume, s32 frames) {
     }
 }
 
-// The milliseconds of `position` samples, wrapped into the loop.
-static f32 ToPlayMilliSeconds(f32 position, const nn::atk::SoundInfo& info) {
-    f32 sampleRate = static_cast<f32>(info.sampleRate);
-    if (info.isLoop && info.loopEnd != 0) {
-        f32 loopEnd = static_cast<f32>(info.loopEnd);
-        while (!(position < loopEnd)) {
-            position = position - loopEnd + static_cast<f32>(info.loopStart);
-        }
-    }
-    return position / sampleRate * 1000.0f;
-}
-
 // 0x710006070c
 f32 SoundHandleNX::GetPlayPosition(s32 offset) {
     nn::atk::SoundThreadLock lock;
@@ -2806,9 +2795,16 @@ f32 SoundHandleNX::GetPlayPosition(s32 offset) {
         if (!sequence.m_Sound->ReadSoundInfo(&info)) {
             return 0.0f;
         }
+        f32 sampleRate = static_cast<f32>(info.sampleRate);
         s64 pos = sequence.m_Sound != nullptr ? sequence.m_Sound->GetPlaySamplePosition(true) : -1;
         f32 position = static_cast<f32>(pos - offset);
-        return ToPlayMilliSeconds(position, info);
+        if (info.isLoop && info.loopEnd != 0) {
+            f32 loopEnd = static_cast<f32>(info.loopEnd);
+            while (!(position < loopEnd)) {
+                position = position - loopEnd + static_cast<f32>(info.loopStart);
+            }
+        }
+        return position / sampleRate * 1000.0f;
     }
     nn::atk::detail::StreamSoundRef stream(&m_Handle);
     if (stream.m_Sound == nullptr) {
@@ -2818,9 +2814,16 @@ f32 SoundHandleNX::GetPlayPosition(s32 offset) {
     if (!stream.m_Sound->ReadSoundInfo(&info)) {
         return GetPlayTime();
     }
+    f32 sampleRate = static_cast<f32>(info.sampleRate);
     s64 pos = stream.m_Sound != nullptr ? stream.m_Sound->GetPlaySamplePosition(true) : -1;
     f32 position = static_cast<f32>(pos - offset);
-    return ToPlayMilliSeconds(position, info);
+    if (info.isLoop && info.loopEnd != 0) {
+        f32 loopEnd = static_cast<f32>(info.loopEnd);
+        while (!(position < loopEnd)) {
+            position = position - loopEnd + static_cast<f32>(info.loopStart);
+        }
+    }
+    return position / sampleRate * 1000.0f;
 }
 
 // 0x71000608f0
@@ -2996,47 +2999,24 @@ void Sound3DListenerNX::UpdateMatrix(Listener* listener) {
     // A look-at matrix from the listener's position along the direction it faces, with y up.
     f32 x, y, z;
     listener->GetPosition(&x, &y, &z);
-    f32 backX = x - (listener->m_Front.x + x);
-    f32 backY = y - (listener->m_Front.y + y);
-    f32 backZ = z - (listener->m_Front.z + z);
-    f32 length = sqrtf(backX * backX + backY * backY + backZ * backZ);
-    if (length != 0.0f) {
-        backX /= length;
-        backY /= length;
-        backZ /= length;
-    }
-    // right = up x back, with up (0, 1, 0).
-    f32 rightX = backZ;
-    f32 rightY = 0.0f;
-    f32 rightZ = -backX;
-    length = sqrtf(rightX * rightX + rightZ * rightZ);
-    if (length != 0.0f) {
-        rightX /= length;
-        rightZ /= length;
-    }
-    // up = back x right.
-    f32 upX = backY * rightZ - backZ * rightY;
-    f32 upY = backZ * rightX - backX * rightZ;
-    f32 upZ = backX * rightY - backY * rightX;
-
-    m_Matrix[0][0] = rightX;
-    m_Matrix[0][1] = upX;
-    m_Matrix[0][2] = backX;
-    m_Matrix[0][3] = 0.0f;
-    m_Matrix[1][0] = rightY;
-    m_Matrix[1][1] = upY;
-    m_Matrix[1][2] = backY;
-    m_Matrix[1][3] = 0.0f;
-    m_Matrix[2][0] = rightZ;
-    m_Matrix[2][1] = upZ;
-    m_Matrix[2][2] = backZ;
-    m_Matrix[2][3] = 0.0f;
-    m_Matrix[3][0] = -(rightX * x + rightY * y + rightZ * z);
-    m_Matrix[3][1] = -(upX * x + upY * y + upZ * z);
-    m_Matrix[3][2] = -(backX * x + backY * y + backZ * z);
-    m_Matrix[3][3] = 1.0f;
-    // TODO: the original is the SDK's vectorized look-at (nn::util), storing the rows in a
-    // different order; check the element order against 0x7100061168.
+    float32x2_t frontXY;
+    frontXY = vset_lane_f32(listener->m_Front.x, frontXY, 0);
+    f32 frontY = listener->m_Front.y;
+    float32x2_t eyeZ0 = {z, 0.0f};
+    float32x2_t frontZ0 = {listener->m_Front.z, 0.0f};
+    float32x2_t eyeXY = {x, y};
+    // Main sets the front's y lane after the eye's halves are built (the order of that one lane
+    // decides the post-RA load order).
+    frontXY = vset_lane_f32(frontY, frontXY, 1);
+    float32x4_t front = vcombine_f32(frontXY, frontZ0);
+    float32x4_t eye = vcombine_f32(eyeXY, eyeZ0);
+    float32x4_t up = nn::util::neon::VectorSet(0.0f, 1.0f, 0.0f);
+    float32x4x4_t matrix;
+    nn::util::neon::MatrixLookAtRightHanded(&matrix, eye, vaddq_f32(front, eye), up);
+    vst1q_f32(m_Matrix[0], matrix.val[0]);
+    vst1q_f32(m_Matrix[1], matrix.val[1]);
+    vst1q_f32(m_Matrix[2], matrix.val[2]);
+    vst1q_f32(m_Matrix[3], matrix.val[3]);
 
     nn::atk::SoundThreadLock lock;
     m_Listener->SetMatrix(m_Matrix);

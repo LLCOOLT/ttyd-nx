@@ -9,6 +9,7 @@
 #include <cmath>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "collision/dbg/debug_flag.h"
@@ -184,26 +185,31 @@ static bool s_HammerSweepBuilt = (BuildHammerSweep(), true);
 std::unique_ptr<FaceHitList, FaceHitListDeleter> g_HammerFaces;
 
 // The sample of the head's path that `frame` lies in and the fraction past it.
-static void GetSample(f32 frame, s32* sample, f32* fraction) {
+struct HeadSample {
+    f32 fraction;
+    s32 sample;
+};
+
+static HeadSample GetSample(f32 frame) {
     f32 at = frame + frame;
     if (at < 0.0f) {
-        *sample = 0;
-        *fraction = 0.0f;
-    } else if (at > 13.0f) {
-        // FIXME: main clamps to the sample 13 and reads one past the end of the tables.
-        *sample = HAMMER_SAMPLES;
-        *fraction = 0.0f;
-    } else {
-        *sample = static_cast<s32>(at);
-        *fraction = at - static_cast<f32>(static_cast<s32>(std::floor(at)));
+        return {0.0f, 0};
     }
+    if (at > 13.0f) {
+        return {0.0f, HAMMER_SAMPLES};
+    }
+    return {at - static_cast<f32>(static_cast<s32>(std::floor(at))), static_cast<s32>(std::floor(at))};
 }
 
 // `v` turned by `angle` (radians) about the Y axis.
-static math::Vec3 TurnY(const math::Vec3& v, f32 angle) {
+static math::Vec3 TurnY(const math::Vec3& v, f32 yaw) {
+    f32 angle = nn::util::DegreeToRadian(yaw - 90.0f);
     f32 s = sinf(angle);
     f32 c = cosf(angle);
-    return math::Vec3(c * v.get_x() - s * v.get_z(), v.get_y(), s * v.get_x() + c * v.get_z());
+    math::Vec3 turned = v;
+    turned.set_x(c * v.get_x() - s * v.get_z());
+    turned.set_z(s * v.get_x() + c * v.get_z());
+    return turned;
 }
 
 static void SetFloat3(math::Vec3& out, const math::Vec3& v) {
@@ -215,14 +221,14 @@ static void SetFloat3(math::Vec3& out, const math::Vec3& v) {
 // The head's position (scaled, from the character) and direction at `frame`, turned to the
 // character's yaw.
 static void GetHead(const HammerHitCheck& check, f32 frame, math::Vec3* pos, math::Vec3* dir) {
-    s32 sample;
-    f32 fraction;
-    GetSample(frame, &sample, &fraction);
-    math::Vec3 headPos = math::Vec3Static::Lerp(s_HeadPos[sample], s_HeadPos[sample + 1], fraction) * check.m_Scale;
-    math::Vec3 headDir = math::Vec3Static::Lerp(s_HeadDir[sample], s_HeadDir[sample + 1], fraction);
-    f32 angle = nn::util::DegreeToRadian(check.m_Yaw - 90.0f);
-    *pos = TurnY(headPos, angle) + check.m_Pos;
-    *dir = TurnY(headDir, angle);
+    HeadSample at = GetSample(frame);
+    math::Vec3 headPos =
+        math::Vec3Static::Lerp(s_HeadPos[at.sample], s_HeadPos[at.sample + 1], at.fraction) * check.m_Scale;
+    math::Vec3 headDir = math::Vec3Static::Lerp(s_HeadDir[at.sample], s_HeadDir[at.sample + 1], at.fraction);
+    math::Vec3 turnedPos = TurnY(headPos, check.m_Yaw);
+    math::Vec3 turnedDir = TurnY(headDir, check.m_Yaw);
+    *pos = turnedPos + check.m_Pos;
+    *dir = turnedDir;
 }
 
 // The map's octree, which main calls the segment and face queries of CollisionWorld on.
@@ -604,33 +610,42 @@ void HammerHitCheck::checkShapes(const CollisionSegment& segment, const SweepCur
 
 // 0x7100565e14
 void HammerHitCheck::entryMeshHit(f32 frame, const CollisionResult& result) {
-    std::string name(static_cast<const char*>(result.m_Object));
-    // The shape "mesh" of the object the face belongs to, else the first map shape that is on.
-    std::vector<ShapeObj*>::const_iterator it = m_Others->begin();
-    for (; it != m_Others->end(); ++it) {
-        ShapeObj* shape = *it;
-        if (shape->m_Owner->m_Name == name && shape->m_Name == std::string("mesh")) {
-            break;
-        }
-    }
-    if (it == m_Others->end()) {
-        for (it = m_Others->begin(); it != m_Others->end(); ++it) {
-            ShapeObj* shape = *it;
-            if (shape->m_ShapeKind == collision::hit::SHAPE_KIND_POINT) {
+    ShapeObj* mesh;
+    {
+        std::string name(static_cast<const char*>(result.m_Object));
+        // The shape "mesh" of the object the face belongs to, else the first mesh shape that is on.
+        const std::vector<ShapeObj*>& others = *m_Others;
+        std::vector<ShapeObj*>::const_iterator it =
+            std::find_if(others.begin(), others.end(), [&name](ShapeObj* shape) {
+                const std::string& owner = shape->m_Owner->m_Name;
+                return std::string_view(shape->m_Name) == std::string_view("mesh") &&
+                       std::string_view(name) == std::string_view(owner);
+            });
+        if (it != others.end()) {
+            mesh = *it;
+        } else {
+            it = std::find_if(others.begin(), others.end(), [](ShapeObj* shape) {
+                if (shape->m_ShapeKind != collision::hit::SHAPE_KIND_SMESH) {
+                    return false;
+                }
                 shape->MarkChanged();
                 // FIXME: main reads the byte at ShapeObj + 0x54 (in m_Shape) as "on".
-                if (shape->m_Shape[0x24] != 0) {
-                    break;
-                }
-            }
+                return shape->m_Shape[0x24] != 0;
+            });
+            mesh = it == others.end() ? nullptr : *it;
         }
     }
-    if (it == m_Others->end()) {
+    if (mesh == nullptr) {
         return;
     }
-    ShapeObj* mesh = *it;
 
-    HammerHit hit = {};
+    HammerHit hit;
+    hit.m_Result.pad_44 = 0;
+    hit.m_Result.isDamage = false;
+    hit.m_Result.isShake = false;
+    hit.m_Mesh.face = 0;
+    hit.m_Mesh.flags = 0;
+    hit.m_Mesh.attribute = 0;
     SetFloat3(hit.m_Result.pos, result.m_Hit.m_Pos);
     SetFloat3(hit.m_Result.normal, result.m_Hit.m_Normal);
     hit.m_Result.passes = (result.m_Hit.m_Attribute & 0x80001000) != 0;
@@ -643,9 +658,8 @@ void HammerHitCheck::entryMeshHit(f32 frame, const CollisionResult& result) {
     hit.m_Mesh.node.assign(result.m_Shape);
     hit.m_Mesh.pos = result.m_Hit.m_Pos;
     hit.m_Mesh.normal = result.m_Hit.m_Normal;
-    hit.m_Mesh.face = 0;
     hit.m_Mesh.flags = result.m_Hit.m_Attribute;
-    hit.m_Mesh.attribute = static_cast<u8>(result.m_Hit.m_Word28);
+    hit.m_Mesh.attribute = result.m_Hit.m_Word28;
     hit.m_Other = mesh;
     m_Hits.push_back(hit);
     m_HitFrame = frame;

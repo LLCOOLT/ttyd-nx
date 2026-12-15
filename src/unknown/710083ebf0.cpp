@@ -914,6 +914,18 @@ static inline void AdvanceRetraceCounters() {
     g_PuniRetraceCount = retrace;
 }
 
+// The same step with the frame counter last: the branch of UpdatePuniCallback where the player
+// moved (main keeps the two branches apart by this order).
+static inline void AdvanceRetraceCountersMoved() {
+    f32 retrace = g_PuniRetraceCount + 1.0f;
+    if (retrace >= 99999.0f) {
+        retrace += -99999.0f;
+    }
+    g_PuniFrame++;
+    g_PuniRetraceCount = retrace;
+    s_PuniFrameCounter++;
+}
+
 // Returns the territory spacing multiplier based on active puni count and intro state.
 static inline f32 GetTerritoryScale(s32 count, bool allowRival) {
     if (count == 0) {
@@ -1113,7 +1125,7 @@ void UpdatePuniCallback(Puni* puni) {
     if (posChangeCount == prevPosChangeCount) {
         AdvanceRetraceCounters();
     } else {
-        AdvanceRetraceCounters();
+        AdvanceRetraceCountersMoved();
     }
 
     guide->m_Pos = math::Vec3(marioPos.get_x(), marioPos.get_y(), marioPos.get_z());
@@ -1288,7 +1300,12 @@ void UpdatePuniCallback(Puni* puni) {
 // 0x7100842850
 void InitPuniMemory() {
     g_PuniSystem = static_cast<PuniSystem*>(g_ScriptAllocator.Allocate(sizeof(PuniSystem), 0x20));
-    new (g_PuniSystem) PuniSystem();
+    std::memset(g_PuniSystem, 0, sizeof(PuniSystem));
+    g_PuniSystem->m_FollowSe.Invalidate();
+    g_PuniSystem->m_DokanSe.Invalidate();
+    g_PuniSystem->m_SurpriseSe.Invalidate();
+    g_PuniSystem->m_Talk1Event.reset();
+    g_PuniSystem->m_Talk2Event.reset();
     g_Punis = static_cast<Puni*>(g_ScriptAllocator.Allocate(0xd3 * sizeof(Puni), 0x20));
     for (s32 i = 0; i < 0xd3; i++) {
         new (&g_Punis[i]) Puni();
@@ -1303,70 +1320,109 @@ void InitPuniMemory() {
 // 0x7100842a50
 void InitPuniCallback(Puni* puni) {
     (void)puni;
+    PuniScriptWork::Entry* pe = g_PuniScriptWork.m_Entries;
     wld::fld::player::Player* mario = wld::fld::g_Manager->m_PlayerManager->find("mario");
     const char* mapName = pouch::g_PouchData->mapName.c_str();
     g_PuniFallCheckA = strcmp(mapName, "mri_05") == 0;
     g_PuniSpotMap = strcmp(mapName, "mri_12") == 0;
 
-    std::uniform_int_distribution<s32> dist(0, 0x7fff);
-    f32 r = static_cast<f32>(dist(math::g_RandomEngine)) / 32767.0f;
-    g_PuniSystem->m_RandA = static_cast<s32>(pouch::g_PouchData->fieldTime) +
-                            static_cast<s32>(r * 100000000.0f + 100000000.0f) + 0x3a3b01f9;
+    s32 seed = static_cast<s32>(RandRange(0.0f, 100000000.0f));
+    g_PuniSystem->m_RandA = static_cast<s32>(pouch::g_PouchData->fieldTime) + seed + 0x3a3b01f9;
     g_PuniSystem->m_RandB = 0x21708331;
-    g_PuniSystem->m_Guide = g_Punis;
+    Puni* punis = g_Punis;
+    g_PuniSystem->m_KururinFloor = punis;
+    punis[0].m_Flags |= 0x180404;
+    math::Vec3 pos(mario->m_Position);
+    punis[0].m_Pos = pos;
 
-    g_Punis[0].m_Flags |= 0x180404;
-    g_Punis[0].m_Anim = 0x22;
-    g_Punis[0].m_Pos = mario->m_Position;
-    g_Punis[0].m_PrevPos = mario->m_Position;
-    g_Punis[0].m_RollScale = 1.0f;
-    g_Punis[0].m_LinkIndex = 0;
-    g_Punis[0].m_Order = 0;
+    punis[0].m_PrevPos = pos;
+
     s_MarioPosChangeCount = mario->m_PosChangeCount;
-
-    for (s32 i = 1; i < 0xd3; i++) {
-        Puni& cur = g_Punis[i];
-        PuniScriptWork::Entry& entry = g_PuniScriptWork.m_Entries[i - 1];
+    punis[0].m_Radius = 1.0f;
+    punis[0].m_Random = 0;
+    punis[0].m_Side = 0;
+    punis[0].m_Mode = 0x22;
+    Puni* pp = &punis[1];
+    for (s32 i = 1; i < 0xd3; i++, pp++, pe++) {
+        Puni& cur = *pp;
+        PuniScriptWork::Entry& entry = *pe;
         *reinterpret_cast<u64*>(&entry) = 3;
-        *reinterpret_cast<u32*>(reinterpret_cast<u8*>(&entry) + 0xc) = 0;
-
-        nn::util::MatrixRowMajor4x3f* mtx =
-            *reinterpret_cast<nn::util::MatrixRowMajor4x3f**>(reinterpret_cast<u8*>(&entry) + 0x18);
-        *mtx = nn::util::MatrixRowMajor4x3f::ConstantIdentity;
-        mtx->_m.val[3] = nn::util::neon::VectorSet(0.0f, -1000.0f, 0.0f);
-
+        { math::Mtx43* m = entry.m_Matrix; *m = math::Mtx43::Identity(); }
+        reinterpret_cast<math::Vec3&>(entry.m_Matrix->_m.val[3]).set_x(0.0f);
+        reinterpret_cast<math::Vec3&>(entry.m_Matrix->_m.val[3]).set_y(-1000.0f);
+        reinterpret_cast<math::Vec3&>(entry.m_Matrix->_m.val[3]).set_z(0.0f);
         cur.m_Model = reinterpret_cast<PuniModel*>(&entry);
-        cur.m_Flags2 = 0;
-        cur.m_Side = i;
-        cur.m_Order = -1;
+        *reinterpret_cast<u32*>(reinterpret_cast<u8*>(&cur) + 0x70) = 0;
+        cur.m_AttackRange = 1.0f;
+        cur.m_Random = i;
         cur.m_Scale = 1.0f;
-        cur.m_Speed = 0.3f;
-        cur.m_Sway = 0.0f;
-        cur.m_RollSpeed = 0.0f;
-        *reinterpret_cast<u32*>(reinterpret_cast<u8*>(&cur) + 0x78) = 0;
-        *reinterpret_cast<u32*>(reinterpret_cast<u8*>(&cur) + 0x7c) = 0;
-        cur.m_Dir = 0.0f;
         *reinterpret_cast<u32*>(reinterpret_cast<u8*>(&cur) + 0xc0) = 0;
-        cur.m_Roll = 0.0f;
-        cur.m_RollScale = 1.0f;
-
+        *reinterpret_cast<u32*>(reinterpret_cast<u8*>(&cur) + 0x78) = 0;
+        cur.m_Dir = 0.0f;
+        cur.m_RollScale = 0.0f;
+        entry.m_RotY = 0.0f;
+        *reinterpret_cast<f32*>(reinterpret_cast<u8*>(&cur) + 0x74) = 0.0f;
+        cur.m_Flags = 0;
+        *reinterpret_cast<u32*>(reinterpret_cast<u8*>(&cur) + 0x7c) = 0;
+        cur.m_Side = -1;
+        cur.m_Speed = 0.3f;
         if (g_PuniFallCheckA && i <= 0x66) {
-            wld::fld::mobj::EntryParam param = {};
-            param.name = "Mobj_BubbleSoap";
-            param.kind = "Mobj_BubbleSoap";
+            wld::fld::mobj::EntryParam param;
+            param.pos[1] = 0.0f;
+            param.rot[1] = 0.0f;
+            param.pos[0] = 0.0f;
+            param.rot[0] = 0.0f;
+            param.pos[2] = 0.0f;
+            param.rot[2] = 0.0f;
+            param.words[0] = -1;
             param.index = -1;
+            param.words[1] = -1;
+            param.kind = "Mobj_BubbleSoap";
+            param.extra = 0;
+            param.pad_40 = false;
+            param.dispos = nullptr;
+            param.isAobj = false;
+            param.name = "Mobj_BubbleSoap";
             wld::fld::mobj::Manager* mobjMgr = wld::fld::g_Manager->m_MobjManager;
             wld::fld::mobj::Mobj* mobj = new (mobjMgr->m_MobjAlloc.Alloc()) wld::fld::mobj::Mobj(mobjMgr);
             mobj->init(param);
             mobjMgr->m_ChrList.push_back(*mobj);
-            cur.m_Chr = wld::Handle<wld::chr::Chr>(mobj);
-            if (cur.m_Chr.isValid()) {
-                cur.m_Chr->hide();
-                cur.m_Chr->m_ModelLoads.m_Model.get()->disableSoundSignal(true, true);
-                cur.m_Chr->m_HitShape->enabled = false;
-                cur.m_Chr->updateVisibility();
-                f32 scale = (cur.m_Side == 4) ? 1.4f : 1.1f;
-                cur.m_Chr->m_Scale *= scale;
+            ::util::HandlePtr* ho = nullptr;
+            u64 hs = 0;
+            u32 hi = ::util::HANDLE_INDEX_NONE;
+            u32 ht = ::util::HANDLE_TYPE_NONE;
+            {
+                ::util::HandlePtr* p = static_cast<wld::chr::Chr*>(mobj);
+                if (p != nullptr) {
+                    u32 index = p->m_Index;
+                    if (index != ::util::HANDLE_INDEX_NONE) {
+                        ::util::HandleSlot& slot = ::util::g_HandleSlots[p->m_Type][index];
+                        if (slot.object == p) {
+                            hi = index;
+                            hs = slot.serial;
+                            ht = p->m_Type;
+                            ho = p;
+                        }
+                    }
+                }
+            }
+            cur.m_Chr.m_Serial = hs;
+            cur.m_Chr.m_Index = hi;
+            cur.m_Chr.m_Type = ht;
+            cur.m_Chr.m_Object = ho;
+            // FAKE: keeps a Handle<Chr> temporary in the unit (see docs/FAKES.md).
+            { wld::Handle<wld::chr::Chr> keep; }
+            if (wld::chr::Chr* chr = cur.m_Chr.get()) {
+                chr->hide();
+                cur.m_Chr->m_ModelLoads.m_Model.operator->()->disableSoundSignal(true, true);
+                wld::chr::Chr* c = cur.m_Chr.operator->();
+                c->m_HitShape->enabled = false;
+                c->setCheckToHitMap(false);
+                if (cur.m_Random == 4) {
+                    cur.m_Chr->m_Scale = cur.m_Chr->m_Scale * 1.4f;
+                } else {
+                    cur.m_Chr->m_Scale = cur.m_Chr->m_Scale * 1.1f;
+                }
             }
         }
     }
@@ -1374,6 +1430,8 @@ void InitPuniCallback(Puni* puni) {
     g_PuniSystem->m_PuniNumDisp = 1;
     g_PuniSystem->m_PuniNumAlpha = 0xff;
     g_PuniSystem->m_FollowSeWait = 0.0f;
+    *reinterpret_cast<u32*>(g_PuniSystem->pad_848) = 0;
+    g_PuniSystem->m_PuniNumMode = 0;
     g_PuniMaze = static_cast<PuniMaze*>(g_ScriptAllocator.Allocate(sizeof(PuniMaze), 0x20));
     memset(g_PuniMaze, 0, sizeof(PuniMaze));
 }
@@ -1395,6 +1453,7 @@ void DrawPuniCallback(Puni* /* puni */) {
                 puni.m_Flags2 &= ~PUNI_FLAG2_HPUP;
             }
         }
+        auto star = puni.m_Effect;
         if (!(puni.m_Flags2 & PUNI_FLAG2_PIYOPIYO)) {
             if (puni.m_Effect.isValid()) {
                 eft::g_Manager->killEffect(puni.m_Effect.m_Effect);
@@ -1402,7 +1461,7 @@ void DrawPuniCallback(Puni* /* puni */) {
             }
             continue;
         }
-        if (!puni.m_Effect.isValid()) {
+        if (!star.isValid()) {
             math::Vec3 pos(0.0f, -1000.0f, 0.0f);
             puni.m_Effect = eft::g_Manager->entry("Eff_chTGE_FLD_Star", pos, nn::util::Vector3f::ConstantZero,
                                                   1.0f, false);

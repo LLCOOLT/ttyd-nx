@@ -201,6 +201,26 @@ static inline void ChangePose(s32 index, const char* name, const char* anim) {
     }
 }
 
+// ChangePose's search as ext_fan_init has it: switches the fan `index` to the motion `anim` of the
+// character `name` (unless it has that motion already) and returns that motion, so the caller draws
+// its random frame; nullptr when nothing changed. Returning the entry leaves its start/end reads after
+// the switch, on the entry pointer (main keeps it in a register) rather than folded onto the loop.
+static inline const tou_02::FanAnim* FindPose(s32 index, const char* name, const char* anim) {
+    tou_02::FanWork* work = tou_02::g_FanWork;
+    const tou_02::FanAnim* a = work->anim;
+    for (s32 i = 0; i < work->animNum; i++, a++) {
+        if (std::strcmp(a->name, name) == 0 && std::strcmp(a->anim, anim) == 0) {
+            tou_02::Fan& fan = work->fans[index];
+            if (fan.animIdx != i) {
+                fan.animIdx = i;
+                return a;
+            }
+            return nullptr;
+        }
+    }
+    return nullptr;
+}
+
 // Sets up the crowd: the motions found in s_Entries, then each fan walking about near the base
 // point, facing a random way, as a toad, a toadette or a lakitu.
 // 0x7100a397e0
@@ -245,8 +265,8 @@ void tou_02::ext_fan_init() {
         work->animNum++;
     }
 
-    wld::fld::nannpc::MassNpc* pose = wld::fld::nannpc::GetMassWork().table.get();
     Fan* fan = work->fans;
+    wld::fld::nannpc::MassNpc* pose = wld::fld::nannpc::GetMassWork().table.get();
     // The first test reads the count already loaded; each later one reads g_FanWork again.
     s32 n = 0;
     if (work->num > 0) {
@@ -256,24 +276,29 @@ void tou_02::ext_fan_init() {
             pose->pos = math::Vec3(0.0f, 0.0f, 0.0f);
             pose->dir = RandRange(0.0f, 360.0f);
             fan->animIdx = -1;
+            const FanAnim* found;
             switch (std::uniform_int_distribution<s32>(0, 999)(math::g_RandomEngine) % 3) {
             case 0:
-                ChangePose(n, "キノピオ", "N_WalkA1");
+                found = FindPose(n, "キノピオ", "N_WalkA1");
                 break;
             case 1:
-                ChangePose(n, "キノピオ女", "N_WalkA1");
+                found = FindPose(n, "キノピオ女", "N_WalkA1");
                 break;
             default:
-                ChangePose(n, "ジュゲム", "N_WalkA1");
+                found = FindPose(n, "ジュゲム", "N_WalkA1");
                 break;
+            }
+            if (found != nullptr) {
+                wld::fld::nannpc::MassNpc& npc = wld::fld::nannpc::GetMassWork().table[n];
+                npc.texId = std::uniform_int_distribution<s32>(found->start, found->end)(math::g_RandomEngine);
             }
             fan->state = 0;
             f32 x = RandRange(-100.0f, 100.0f);
             f32 z = RandRange(-100.0f, 100.0f);
             fan->vel = math::Vec3(0.0f, 0.0f, 0.0f);
             fan->voice = snd::VoiceHandle();
-            fan->back = false;
             fan->pos = s_BasePos + math::Vec3(x, 0.0f, z) * 0.1f;
+            fan->back = false;
         } while (pose++, fan++, ++n < g_FanWork->num);
     }
     g_TouchVib = 0;

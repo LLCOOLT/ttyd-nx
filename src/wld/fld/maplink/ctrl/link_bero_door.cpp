@@ -47,6 +47,9 @@ static const s32 BERO_DOOR_BALLOON = 8;
 static const s32 BERO_DOOR_HIT_TYPE = 0xd;
 static const u32 BERO_DOOR_HIT_PLACES = 0x1200c03;
 
+// FAKE: a second, kept user of GetDefaultExitFunc's switch table (as in link_door.cpp).
+__attribute__((used)) static const char* DefaultExitFuncUse(s32 type) { return GetDefaultExitFunc(type); }
+
 // The door is a case the player accesses (Check_Access), like a door, that runs the link's exit
 // like a bero.
 // 0x7100aa69d4
@@ -55,16 +58,24 @@ void LinkBeroDoor::entry(LinkNode* link) {
     cases::EntryData data;
     static cases::Check_Access s_Check;
     data.m_Check = &s_Check;
+    data.m_Param.reset();
     data.m_Param = cases::any_unique(param);
     data.m_Flags = 0x20;
     data.m_Name = link->nameOrNull();
     data.m_Locate = link->locateOrNull();
     data.m_Func = link->getExitFunc();
     data.m_Type = BERO_DOOR_HIT_TYPE;
-    data.m_Script = g_Manager->m_GmapManager->getGmap()->m_ScriptRes.getAs<res::ResScript>()->getScript();
+    as::ScriptHandle script = g_Manager->m_GmapManager->getGmap()->m_ScriptRes.getAs<res::ResScript>()->getScript();
+    // FAKE: dead store of the cached pointer before the assignment.
+    data.m_Script.m_Ptr = script.m_Ptr;
+    data.m_Script = script;
     data.m_Callback = ExitByCase;
     g_Manager->m_CasesManager->entry(data);
-    cases::Obj* obj = g_Manager->m_CasesManager->find(data.m_Name, data.m_Arg, data.m_Func);
+    // The search keys read into locals, the argument first (main's reload order after entry()).
+    const void* arg = data.m_Arg;
+    const char* name = data.m_Name;
+    const char* func = data.m_Func;
+    cases::Obj* obj = g_Manager->m_CasesManager->find(name, arg, func);
     if (obj != nullptr) {
         obj->m_TypeMask |= BERO_DOOR_HIT_PLACES;
     }
@@ -1109,27 +1120,33 @@ __attribute__((weak)) void winArtViewExit(WinWork*) {
     }
 }
 
+// FAKE (run10-7): the seen flag read through a PouchStatus reference parameter, see docs/FAKES.md.
+static inline bool ArtOpen(const pouch::PouchStatus& status, s64 slot) {
+    return status.galleryArtOpen[slot];
+}
+
 // Shows the art units of row `row` of the open chapter (four to a row, from the row before):
 // each with its picture and its new mark, those past the chapter's pictures hidden.
-// 0x7100aad3f0
+// 0x7100aadde0
 void winArtUnitsSet(WinWork* wp, s32 row) {
     if (ui::g_Manager->m_Files[2] == nullptr) {
         return;
     }
     s32 chapter = wp->artChapter;
     s32 count = wp->galleryCount;
-    for (s32 i = 0; i < WIN_ART_UNIT_COUNT; i++) {
+    s64 base = row * 4 - 4;
+    for (s64 i = 0; i < WIN_ART_UNIT_COUNT; i++) {
         Layer& unit = g_WinModel.m_ArtUnits[i];
         if (unit.m_Parts.empty()) {
             continue;
         }
-        s32 index = i + row * 4 - 4;
+        s64 index = i + base;
         if (index < 0 || index >= count) {
             unit.refresh();
             continue;
         }
         ShowLayer(unit);
-        bool seen = pouch::g_PouchData->galleryArtOpen[chapter * pouch::GALLERY_GROUP_SIZE + index];
+        bool seen = ArtOpen(*pouch::g_PouchData, chapter * pouch::GALLERY_GROUP_SIZE + index);
         unit.playPartAnim("Lct_New", seen ? "Info_New_Off" : "Info_New_On", 0, false, false, false);
         if (const wld::fld::data::UIGalleryArtData* art = wld::fld::data::GetGalleryArt(wp->artChapter, index)) {
             ui::g_Manager->bindTexture(unit.m_Model->m_Obj->getG3dModel(), "Cmn_Dummy_AM", art->texture,
@@ -1327,7 +1344,10 @@ s32 winArtGalleryOpen(WinWork* wp) {
 void winArtSeenSet(WinWork* wp) {
     s32 chapter = wp->artChapter;
     s32 cursor = wp->artLists[chapter].cursor;
-    bool& seen = pouch::g_PouchData->galleryArtOpen[chapter * pouch::GALLERY_GROUP_SIZE + cursor];
+    FAKE_BARRIER();
+    u8* data = reinterpret_cast<u8*>(pouch::g_PouchData) + (chapter * pouch::GALLERY_GROUP_SIZE + cursor);
+    FAKE_VALUE(data);
+    bool& seen = reinterpret_cast<pouch::PouchData*>(data)->galleryArtOpen[0];
     if (seen) {
         return;
     }
@@ -1336,16 +1356,8 @@ void winArtSeenSet(WinWork* wp) {
                                                                                    false, false, false);
     chapter = wp->artChapter;
     auto& button = g_WinModel.m_GalleryButtons[chapter];
-    pouch::PouchData* data = pouch::g_PouchData;
-    s32 count = wld::fld::data::GetGalleryArtCount(chapter);
-    const bool* open = &data->galleryArtOpen[chapter * pouch::GALLERY_GROUP_SIZE];
-    s32 i = 0;
-    for (; i < count; i++) {
-        if (!open[i]) {
-            break;
-        }
-    }
-    button.playPartAnim("Lct_New", i < count ? "Info_New_On" : "Info_New_Off", 0, false, false, false);
+    button.playPartAnim("Lct_New", pouch::g_PouchData->isGalleryArtAllOpen(chapter) ? "Info_New_Off" : "Info_New_On", 0,
+                        false, false, false);
 }
 
 // The art list: the stick moves the cursor over the units (four to a row), A shows the picture

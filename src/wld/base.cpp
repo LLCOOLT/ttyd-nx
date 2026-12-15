@@ -278,16 +278,28 @@ static inline f32 Wrap360(f32 deg) {
     return deg;
 }
 
+static inline f32 WrapCameraRy(f32 deg) {
+    while (deg >= 360.0f) {
+        deg -= 360.0f;
+    }
+    if (deg < 0.0f) {
+        deg += 360.0f;
+    }
+    return deg;
+}
+
 static inline f32 GetCameraRy() {
     gfx::Camera* camera = g_Wld->m_GfxObj->getCamera3d();
     const gfx::cam::View* view = camera->m_View;
-    return Wrap360(Atan2(-(view->m_At.GetX() - view->m_Eye.GetX()), -(view->m_At.GetZ() - view->m_Eye.GetZ())) *
-                   57.29579f);
+    f32 dx = view->m_At.GetX() - view->m_Eye.GetX();
+    f32 dz = view->m_At.GetZ() - view->m_Eye.GetZ();
+    return WrapCameraRy(Atan2(-dx, -dz) * 57.29579f);
 }
 
 // 0x710045e910
 void extMain() {
     MassWork* work = &fld::nannpc::GetMassWork();
+    void* cameraRx;
     if (!(sys::GetActiveSystemFlags() & (sys::SYSTEM_FLAG_MENU | 0x8))) {
         if (work->main) {
             work->main();
@@ -297,17 +309,19 @@ void extMain() {
     // The camera's direction on the ground, in degrees from 0 to 360, and whether it looks
     // from behind.
     f32 cameraRy = GetCameraRy();
-    bool cameraBack = wld::cam::GetManager()->m_ForceUpdatePera;
+    wld::cam::Manager* camManager = wld::cam::GetManager();
+    bool cameraBack = camManager != nullptr && camManager->m_ForceUpdatePera;
     struct {
         f32* ry;
-        void* unused;
+        void** rx;
         bool* back;
-    } camInfo = {&cameraRy, nullptr, &cameraBack};
+    } camInfo = {&cameraRy, &cameraRx, &cameraBack};
 
     if (work->num >= 1) {
         // 0x710045f798
         // Each worker takes the poses by the counter and builds their matrices.
-        gfx::WorkerPool::run([&work, &camInfo](std::atomic<int>* counter) {
+        std::atomic<int> counter(0);
+        gfx::WorkerFunction function([&work, &camInfo](std::atomic<int>* counter) {
             f32& cameraRy = *camInfo.ry;
             bool& cameraBack = *camInfo.back;
             s32 next = (*counter)++;
@@ -415,20 +429,32 @@ void extMain() {
                 next = (*counter)++;
             }
         });
+        gfx::g_WorkerPool->start(&function, &counter);
+        function(&counter);
+        gfx::g_WorkerPool->waitIdle();
     }
 
     // One instance per pose in its character's model.
+    if (work->models.empty()) {
+        return;
+    }
     for (auto it = work->models.begin(); it != work->models.end(); ++it) {
         it->second->m_InstanceCount = 0;
     }
-    for (s32 i = 0; i < work->num; i++) {
-        MassNpc& pose = work->table[i];
-        gfx::models::ExtObj* model = work->models.find(std::string(work->entries[pose.texId].chr))->second;
-        gfx::models::ExtObj::Instance& instance = model->m_Instances[model->m_InstanceCount++];
-        instance.m_Mtx = pose.mtx;
-        instance.m_Set = work->entrySets[pose.texId];
-        instance.m_Visible = work->disp ? (pose.flags & 1) != 0 : false;
-        instance.m_Alpha = pose.alpha;
+    MassNpc* pose = work->table.get();
+    MassWork* cur = work;
+    for (s32 i = 0; i < cur->num; i++, pose++) {
+        auto found = cur->models.find(std::string(cur->entries[pose->texId].chr));
+        s32 set = work->entrySets[pose->texId];
+        gfx::models::ExtObj* model = found->second;
+        gfx::models::ExtObj::Instance& instance = model->m_Instances[model->m_InstanceCount];
+        model->m_InstanceCount++;
+        instance.m_Mtx = pose->mtx;
+        instance.m_Set = set;
+        instance.m_Visible = (pose->flags & 1) != 0;
+        cur = work;
+        if (cur->disp == false) { instance.m_Visible = false; }
+        instance.m_Alpha = pose->alpha;
     }
 }
 

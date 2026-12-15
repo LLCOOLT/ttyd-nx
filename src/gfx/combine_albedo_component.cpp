@@ -152,6 +152,8 @@ void CombineAlbedoCore::setup(::util::PtrHolder<models::DefaultObj> model, const
     // FAKE: a lambda that takes the number $_0 of main's first one, which is gone after inlining.
     StandIn([] {});
     m_Flip = arg.m_Flip;
+    f32 offsetX = m_Flip ? -0.02f : 0.0f;
+    f32 offsetY = m_Flip ? -0.2f : 0.0f;
     m_FollowModel = arg.m_FollowModel;
     m_Unk1a = arg.m_Unk2f;
     m_FitBounds = arg.m_FitBounds;
@@ -160,11 +162,12 @@ void CombineAlbedoCore::setup(::util::PtrHolder<models::DefaultObj> model, const
     s32 mipCount = arg.m_MipCount;
     m_MipCount = mipCount;
     math::Vec2 volumeSize = arg.m_Size;
-    math::Vec2 volumeCenter = arg.m_Center;
+    f32 centerY = arg.m_Center.y;
+    f32 centerX = arg.m_Center.x;
+    math::Vec2 volumeCenter(centerX, centerY);
     m_Size = volumeSize;
     m_Center = volumeCenter;
-    f32 offsetX = m_Flip ? -0.02f : 0.0f;
-    m_Offset.set_y(m_Flip ? -0.2f : 0.0f);
+    m_Offset.set_y(offsetY);
     m_Offset.set_x(offsetX);
     s32 width = arg.m_Width;
     m_Width = width;
@@ -216,28 +219,28 @@ void CombineAlbedoCore::setup(::util::PtrHolder<models::DefaultObj> model, const
     {
     Camera::InitArg cameraArg;
     cameraArg.m_Name = "CombineAlbedo";
-    cameraArg.m_IsOrtho = true;
     cameraArg.m_FovyRad = nn::util::detail::FloatPi / nn::util::detail::FloatDegree180 * 45.0f;
     cameraArg.m_Aspect = 16.0f / 9.0f;
     f32 halfWidth = volumeSize.x * 0.5f;
     f32 halfHeight = volumeSize.y * -0.5f;
     cameraArg.m_Left = volumeCenter.x - halfWidth;
     cameraArg.m_Right = volumeCenter.x + halfWidth;
-    cameraArg.m_Near = 1.0f;
-    cameraArg.m_Far = 200.0f;
     cameraArg.m_Bottom = volumeCenter.y - halfHeight;
-    cameraArg.m_Top = volumeCenter.y + halfHeight;
+    cameraArg.m_Top = halfHeight + volumeCenter.y;
     cameraArg.m_Unk2c = 0.0f;
     cameraArg.m_Scale = 1.0f;
+    cameraArg.m_Near = 1.0f;
+    cameraArg.m_Far = 200.0f;
     cameraArg.m_Memory = model.get()->m_BufferMemory;
+    cameraArg.m_IsOrtho = true;
     Manager* manager = g_Manager;
     m_CameraHolder.reset(new Camera(manager, cameraArg));
     }
     camera = m_CameraHolder.get();
     cam::View* view = camera->m_View;
-    nn::util::VectorSet(&view->m_Eye, 0.0f, 0.0f, 100.0f);
     nn::util::VectorSet(&view->m_At, 0.0f, 0.0f, 0.0f);
     nn::util::VectorSet(&view->m_Up, 0.0f, 1.0f, 0.0f);
+    nn::util::VectorSet(&view->m_Eye, 0.0f, 0.0f, 100.0f);
     view->calcLookAt();
     camera->calc();
     camera->m_IsCalcedByOwner = true;

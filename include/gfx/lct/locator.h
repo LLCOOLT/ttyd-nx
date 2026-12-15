@@ -18,8 +18,10 @@ namespace lct {
 
 class Manager;
 
-// A transform that follows a bone of the manager's model, or overrides it.
-class Locator : public Srt, public nn::util::IntrusiveListBaseNode<Locator> {
+// A transform that follows a bone of the manager's model, or overrides it. The list node is the first
+// base (the constructor sets its self links before the Srt is built), while Srt, being dynamic, is
+// still the primary base at offset 0 and the node sits at 0x78.
+class Locator : public nn::util::IntrusiveListBaseNode<Locator>, public Srt {
 public:
     // A locator on bone `boneIndex` of the manager's model (0x7100254354).
     Locator(Manager* manager, s32 boneIndex);

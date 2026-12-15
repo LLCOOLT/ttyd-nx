@@ -53,10 +53,35 @@ public:
     u32 m_Index;
 };
 
+// HandleBase's fields, in a base of their own, so a handle can be built with them stored before
+// its vptr (HandleBase(FieldsFirst); main's order in PouchData's constructor at 0x71002a6fa8).
+struct HandleData {
+    HandleData() : m_Serial(0), m_Index(HANDLE_INDEX_NONE), m_Type(HANDLE_TYPE_NONE), m_Object(nullptr) {}
+    // Leaves the fields to the handle's own constructor (the copy constructor clears them after
+    // the vptr, as main does).
+    struct NoInit {};
+    explicit HandleData(NoInit) {}
+
+    u64 m_Serial;
+    u32 m_Index;
+    u32 m_Type;
+    // The object, cached while the slot still holds it.
+    HandlePtr* m_Object;
+};
+
 // A handle to an object of any type.
-class HandleBase {
+class HandleBase : public HandleData {
 public:
-    HandleBase() : m_Serial(0), m_Index(HANDLE_INDEX_NONE), m_Type(HANDLE_TYPE_NONE), m_Object(nullptr) {}
+    HandleBase() : HandleData(NoInit()) {
+        m_Serial = 0;
+        m_Index = HANDLE_INDEX_NONE;
+        m_Type = HANDLE_TYPE_NONE;
+        m_Object = nullptr;
+    }
+    // FAKE: the fields stored before the vptr (main's order in PouchData's constructor); the
+    // default constructor stores them after it, as main does everywhere else. See docs/FAKES.md.
+    struct FieldsFirst {};
+    explicit HandleBase(FieldsFirst) {}
     // Clears the new handle first, then copies (the script registrations' copy constructors
     // keep both).
     HandleBase(const HandleBase& h) : HandleBase() {
@@ -108,12 +133,6 @@ public:
         m_Type = HANDLE_TYPE_NONE;
         m_Object = nullptr;
     }
-
-    u64 m_Serial;
-    u32 m_Index;
-    u32 m_Type;
-    // The object, cached while the slot still holds it.
-    HandlePtr* m_Object;
 };
 
 // The object `handle` names, or null (HandleBase::get out of line; util/handle.cpp).

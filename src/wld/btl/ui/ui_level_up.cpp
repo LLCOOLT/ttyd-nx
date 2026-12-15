@@ -336,41 +336,41 @@ void UILevelUp::startEntryOpen() {
     math::Vec3 hp = m_Layout->getLocatorWorldPos("Lct_HP");
     math::Vec3 fp = m_Layout->getLocatorWorldPos("Lct_FP");
     math::Vec3 bp = m_Layout->getLocatorWorldPos("Lct_BP");
-    const math::Vec3 scale(0.025f, 0.025f, 1.0f);
     // Each object shows the stat now and after a level up: 5 more HP or FP below 200, 3 more BP
     // below 99.
     SelectObject& hpObject = m_SelectObjects[LEVEL_UP_SELECT_HP];
     hpObject.m_State = LEVEL_UP_OBJECT_STATE_NONE;
     m_SelectObjects[LEVEL_UP_SELECT_FP].m_Position = fp;
     m_SelectObjects[LEVEL_UP_SELECT_BP].m_Position = bp;
+    hpObject.m_Position = hp;
+    const math::Vec3 scale(0.025f, 0.025f, 1.0f);
     m_SelectObjects[LEVEL_UP_SELECT_FP].m_Scale = scale;
     m_SelectObjects[LEVEL_UP_SELECT_BP].m_Scale = scale;
-    hpObject.m_Position = hp;
     hpObject.m_Scale = scale;
-    hpObject.m_Value = pouch->maxHp;
-    hpObject.m_NextValue = pouch->maxHpBase < 200 ? pouch->maxHp + 5 : pouch->maxHp;
+    hpObject.m_Value = pouch::g_PouchData->maxHp;
+    hpObject.m_NextValue = pouch->maxHpBase >= 200 ? hpObject.m_Value : hpObject.m_Value + 5;
     hpObject.m_Layer->changeAnime("Result_LvUp_Unit_Default", 1, 0, 0.0f);
-    hpObject.m_Panel->get()->changeAnime("静止", 0.0f, 1, false, false);
+    (*hpObject.m_Panel)->changeAnime("静止", 0.0f, 1, false, false);
     SelectObject& fpObject = m_SelectObjects[LEVEL_UP_SELECT_FP];
     fpObject.m_State = LEVEL_UP_OBJECT_STATE_NONE;
     hpObject.m_ScaleRate = 1.0f;
-    fpObject.m_Value = pouch->maxFp;
-    fpObject.m_NextValue = pouch->maxFpBase < 200 ? pouch->maxFp + 5 : pouch->maxFp;
+    fpObject.m_Value = pouch::g_PouchData->maxFp;
+    fpObject.m_NextValue = pouch->maxFpBase >= 200 ? fpObject.m_Value : fpObject.m_Value + 5;
     fpObject.m_Layer->changeAnime("Result_LvUp_Unit_Default", 1, 0, 0.0f);
-    fpObject.m_Panel->get()->changeAnime("静止", 0.0f, 1, false, false);
+    (*fpObject.m_Panel)->changeAnime("静止", 0.0f, 1, false, false);
     fpObject.m_ScaleRate = 1.0f;
     SelectObject& bpObject = m_SelectObjects[LEVEL_UP_SELECT_BP];
     bpObject.m_State = LEVEL_UP_OBJECT_STATE_NONE;
     bpObject.m_Value = pouch->maxBp;
-    bpObject.m_NextValue = pouch->maxBp < 99 ? pouch->maxBp + 3 : pouch->maxBp;
+    bpObject.m_NextValue = bpObject.m_Value >= 99 ? bpObject.m_Value : bpObject.m_Value + 3;
     bpObject.m_Layer->changeAnime("Result_LvUp_Unit_Default", 1, 0, 0.0f);
-    bpObject.m_Panel->get()->changeAnime("静止", 0.0f, 1, false, false);
+    (*bpObject.m_Panel)->changeAnime("静止", 0.0f, 1, false, false);
     bpObject.m_ScaleRate = 1.0f;
     m_SelectIndex = LEVEL_UP_SELECT_NONE;
     command->m_LvupDispFlags |= 8;
     // The curtain goes up.
     StageObject* curtain = FindStageObject("curtain_b");
-    curtain->m_Mobj.get()->changeAnime("開く", 0.0f, 0, true, false);
+    curtain->m_Mobj->changeAnime("開く", 0.0f, 0, true, false);
     curtain->m_Flags &= ~STAGE_OBJECT_FLAG_HIDE;
     snd::se::Play("", "SE_BTL_CMN_LvUp_Curtain_Open", snd::Fade(0.0f), 0.0f, 1.0f);
     g_BattleWork->m_StageData->changeSubRenderParams("C2", 500.0f);
@@ -382,16 +382,16 @@ void UILevelUp::startEntryOpen() {
         *m_Lights[LEVEL_UP_SELECT_FP] = FindMobj("lvup_light_select_fp");
         *m_Lights[LEVEL_UP_SELECT_BP] = FindMobj("lvup_light_select_bp");
         for (s32 i = 0; i < LEVEL_UP_SELECT_MAX; i++) {
-            m_Lights[i]->get()->changeAnime("C1", 0.0f, 0, false, false);
+            (*m_Lights[i])->changeAnime("C1", 0.0f, 0, false, false);
         }
         for (s32 i = 0; i < LEVEL_UP_SELECT_MAX; i++) {
-            m_Lights[i]->get()->changeLightAnime("C1", 0);
+            (*m_Lights[i])->changeLightAnime("C1", 0);
         }
-        m_Lights[LEVEL_UP_SELECT_HP]->get()->m_Position = math::Vec3(-11.0f, 8.0f, 0.0f);
-        m_Lights[LEVEL_UP_SELECT_FP]->get()->m_Position = math::Vec3(0.0f, 8.0f, 0.0f);
-        m_Lights[LEVEL_UP_SELECT_BP]->get()->m_Position = math::Vec3(11.5f, 8.0f, 0.0f);
+        (*m_Lights[LEVEL_UP_SELECT_HP])->m_Position = math::Vec3(-11.0f, 8.0f, 0.0f);
+        (*m_Lights[LEVEL_UP_SELECT_FP])->m_Position = math::Vec3(0.0f, 8.0f, 0.0f);
+        (*m_Lights[LEVEL_UP_SELECT_BP])->m_Position = math::Vec3(11.5f, 8.0f, 0.0f);
         for (s32 i = 0; i < LEVEL_UP_SELECT_MAX; i++) {
-            m_Lights[i]->get()->show();
+            (*m_Lights[i])->show();
         }
     }
     m_State = LEVEL_UP_STATE_SELECT;

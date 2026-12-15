@@ -7,6 +7,7 @@
 
 #include "as/context.h"
 #include "as/manager.h"
+#include "as/register.h"
 #include "as/script.h"
 
 namespace as {
@@ -507,3 +508,36 @@ bool Manager::NoticeInOrder(s32 type, bool descending, s32 begin_index, s32 num_
 }  // namespace notice
 }  // namespace util
 }  // namespace as
+
+// The script API (util::notice), in the order of the records in .bss.
+static as::RegisterGlobalProperty s_PriorityLevel_Lowest("util::notice", "const as_s32 PriorityLevel_Lowest", &as::util::notice::PriorityLevel_Lowest);
+static as::RegisterGlobalProperty s_PriorityLevel_Low("util::notice", "const as_s32 PriorityLevel_Low", &as::util::notice::PriorityLevel_Low);
+static as::RegisterGlobalProperty s_PriorityLevel_Normal("util::notice", "const as_s32 PriorityLevel_Normal", &as::util::notice::PriorityLevel_Normal);
+static as::RegisterGlobalProperty s_PriorityLevel_High("util::notice", "const as_s32 PriorityLevel_High", &as::util::notice::PriorityLevel_High);
+static as::RegisterGlobalProperty s_PriorityLevel_Highest("util::notice", "const as_s32 PriorityLevel_Highest", &as::util::notice::PriorityLevel_Highest);
+static as::RegisterFuncdef s_NoticeCallback("util::notice", "void NoticeCallback()");
+static as::RegisterObjectType s_TypeManager("util::notice", "Manager", sizeof(as::util::notice::Manager), asOBJ_VALUE | asOBJ_APP_CLASS_CDAK);
+static as::RegisterObjectBehaviour s_ManagerConstruct("util::notice", "Manager", asFUNCTION(as::util::notice::Manager::Construct), "void f()", asBEHAVE_CONSTRUCT, asCALL_CDECL_OBJLAST);
+static as::RegisterObjectBehaviour s_ManagerDestruct("util::notice", "Manager", asFUNCTION(as::util::notice::Manager::Destruct), "void f()", asBEHAVE_DESTRUCT, asCALL_CDECL_OBJLAST);
+static as::RegisterObjectProperty s_Manager_TypeMax("util::notice", "Manager", "const s32 TypeMax", offsetof(as::util::notice::Manager, TypeMax));
+static as::RegisterObjectMethod s_Manager_AddFunc("util::notice", "Manager", asMETHOD(as::util::notice::Manager, AddFunc), "u32 AddFunc(s32 type, NoticeCallback ref func, s32 priority_level=util::notice::PriorityLevel_Normal)", asCALL_THISCALL);
+static as::RegisterObjectMethod s_Manager_AddFuncInsert("util::notice", "Manager", asMETHOD(as::util::notice::Manager, AddFuncInsert), "u32 AddFuncInsert(s32 type, s32 index, NoticeCallback ref func, s32 priority_level=util::notice::PriorityLevel_Normal)", asCALL_THISCALL);
+static as::RegisterObjectMethod s_Manager_RemoveFunc("util::notice", "Manager", asMETHOD(as::util::notice::Manager, RemoveFunc), "bool RemoveFunc(s32 type, NoticeCallback ref func, s32 begin_index=0, s32 num_index=-1)", asCALL_THISCALL);
+static as::RegisterObjectMethod s_Manager_RemoveID("util::notice", "Manager", asMETHOD(as::util::notice::Manager, RemoveID), "bool RemoveID(s32 type, u32 id)", asCALL_THISCALL);
+static as::RegisterObjectMethod s_Manager_RemoveIndex("util::notice", "Manager", asMETHOD(as::util::notice::Manager, RemoveIndex), "bool RemoveIndex(s32 type, s32 index)", asCALL_THISCALL);
+static as::RegisterObjectMethod s_Manager_RemoveTypeAll("util::notice", "Manager", asMETHOD(as::util::notice::Manager, RemoveTypeAll), "bool RemoveTypeAll(s32 type)", asCALL_THISCALL);
+static as::RegisterObjectMethod s_Manager_RemoveAll("util::notice", "Manager", asMETHOD(as::util::notice::Manager, RemoveAll), "bool RemoveAll()", asCALL_THISCALL);
+static as::RegisterObjectMethod s_Manager_SetPriorityFunc("util::notice", "Manager", asMETHOD(as::util::notice::Manager, SetPriorityFunc), "bool SetPriorityFunc(s32 type, NoticeCallback ref func, s32 priority_level, s32 begin_index=0, s32 num_index=-1)", asCALL_THISCALL);
+static as::RegisterObjectMethod s_Manager_SetPriorityID("util::notice", "Manager", asMETHOD(as::util::notice::Manager, SetPriorityID), "bool SetPriorityID(s32 type, u32 id, s32 priority_level)", asCALL_THISCALL);
+static as::RegisterObjectMethod s_Manager_SetPriorityIndex("util::notice", "Manager", asMETHOD(as::util::notice::Manager, SetPriorityIndex), "bool SetPriorityIndex(s32 type, s32 index, s32 priority_level)", asCALL_THISCALL);
+static as::RegisterObjectMethod s_Manager_GetIndex("util::notice", "Manager", asMETHODPR(as::util::notice::Manager, GetIndex, (s32, asIScriptFunction*, s32, s32), s32), "s32 GetIndex(s32 type, NoticeCallback ref func, s32 begin_index=0, s32 num_index=-1)", asCALL_THISCALL);
+static as::RegisterObjectMethod s_Manager_GetIndex2("util::notice", "Manager", asMETHODPR(as::util::notice::Manager, GetIndex, (s32, u32), s32), "s32 GetIndex(s32 type, as_u32 id)", asCALL_THISCALL);
+static as::RegisterObjectMethod s_Manager_GetFunc("util::notice", "Manager", asMETHODPR(as::util::notice::Manager, GetFunc, (s32, s32), asIScriptFunction*), "NoticeCallback ref GetFunc(s32 type, s32 index)", asCALL_THISCALL);
+static as::RegisterObjectMethod s_Manager_GetFunc2("util::notice", "Manager", asMETHODPR(as::util::notice::Manager, GetFunc, (s32, u32), asIScriptFunction*), "NoticeCallback ref GetFunc(s32 type, u32 id)", asCALL_THISCALL);
+static as::RegisterObjectMethod s_Manager_GetID("util::notice", "Manager", asMETHODPR(as::util::notice::Manager, GetID, (s32, asIScriptFunction*, s32, s32), u32), "u32 GetID(s32 type, NoticeCallback ref func, s32 begin_index=0, s32 num_index=-1)", asCALL_THISCALL);
+static as::RegisterObjectMethod s_Manager_GetID2("util::notice", "Manager", asMETHODPR(as::util::notice::Manager, GetID, (s32, s32), u32), "u32 GetID(s32 type, s32 index)", asCALL_THISCALL);
+static as::RegisterObjectMethod s_Manager_Size("util::notice", "Manager", asMETHOD(as::util::notice::Manager, Size), "s32 Size()", asCALL_THISCALL);
+static as::RegisterObjectMethod s_Manager_TypeSize("util::notice", "Manager", asMETHOD(as::util::notice::Manager, TypeSize), "s32 TypeSize(s32 type)", asCALL_THISCALL);
+static as::RegisterObjectMethod s_Manager_Notice("util::notice", "Manager", asMETHOD(as::util::notice::Manager, Notice), "bool Notice(s32 type, s32 begin_index=0, s32 num_index=-1)", asCALL_THISCALL);
+static as::RegisterObjectMethod s_Manager_NoticeAscending("util::notice", "Manager", asMETHOD(as::util::notice::Manager, NoticeAscending), "bool NoticeAscending(s32 type, s32 begin_index=0, s32 num_index=-1)", asCALL_THISCALL);
+static as::RegisterObjectMethod s_Manager_NoticeDescending("util::notice", "Manager", asMETHOD(as::util::notice::Manager, NoticeDescending), "bool NoticeDescending(s32 type, s32 begin_index=0, s32 num_index=-1)", asCALL_THISCALL);

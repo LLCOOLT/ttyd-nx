@@ -21,6 +21,20 @@ void Init::enter(Item* item) {
     m_Step = 0;
 }
 
+// FAKE: the handle copied with its object read first and the fields stored in assign()'s order
+// (index, serial, type, object); a plain assignment orders the merged values the other way round
+// (see docs/FAKES.md).
+static inline void CopyHandleObjectFirst(util::HandleBase& dst, const util::HandleBase& h) {
+    util::HandlePtr* object = h.m_Object;
+    u32 index = h.m_Index;
+    u32 type = h.m_Type;
+    u64 serial = h.m_Serial;
+    dst.m_Index = index;
+    dst.m_Serial = serial;
+    dst.m_Type = type;
+    dst.m_Object = object;
+}
+
 // 0x710079aa58
 void Init::update(Item* item) {
     if (m_Step == 0) {
@@ -55,7 +69,7 @@ void Init::update(Item* item) {
         effect::EffectHandle handle = effect::Entry(1.0f, g_BattleWork->m_EffectManager, "itemEffect",
                                                     data->btlEffect, math::Vec3(), math::Vec3());
         effect::Effect* effect = handle.get();
-        effect->m_FollowItem = util::Handle<Item>(item);
+        CopyHandleObjectFirst(effect->m_FollowItem, util::Handle<Item>(item));
         effect->m_FollowItemOn = true;
         effect->m_FollowItemScale = true;
         effect->m_FollowItemPosOnly = false;

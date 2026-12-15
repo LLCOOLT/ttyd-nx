@@ -43,7 +43,7 @@ bool IsSameBattleSet(Npc* a, Npc* b) {
 }
 
 Manager::Manager(cam::RoadData* road)
-    : m_Road(road),
+    : chr::Manager(road),
       m_Unk50(0),
       m_ReactionNpc(nullptr),
       pad_98{},
@@ -239,11 +239,11 @@ NpcHandle Manager::entry(const EntryData* data) {
 void Manager::entryBattle(Npc* npc, s32 arg1, s32 arg2, s32 mode) {
     m_BattleEncountType = arg1;
     m_BattleAttackMode = arg2;
-    m_BattleAttackFlag = mode;
     npc->m_BattleStarted = false;
     m_BattleEntries.push_back(NpcHandle(npc));
-    // TODO: about 0.7 KB: also enters the NPCs of the same battle set (IsSameBattleSet) that are
-    // not in m_BattleEntries yet, and their children.
+    m_BattleAttackFlag = mode;
+    // NOTE: main's only calls are the allocator, the old buffer's free and the length-error
+    // throws, so the whole body is this push_back inlined; the rest is register allocation.
 }
 
 // 0x710054a6e0

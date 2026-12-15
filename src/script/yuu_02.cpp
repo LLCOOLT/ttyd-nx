@@ -27,8 +27,6 @@ static void putFloor(wld::fld::item::ItemHandle handle) {
     wld::fld::g_Manager->m_GmapManager->getGmap();
     f32 step = 0.1f;
     bool hit;
-    f32 y = pos.get_y();
-    f32 lower;
     do {
         hit = false;
         f32 length = (math::Vec3::Zero() - math::Vec3(0.0f, -1.0f, 0.0f)).Length();
@@ -37,8 +35,14 @@ static void putFloor(wld::fld::item::ItemHandle handle) {
         }
         f32 next = step;
         if (length * length != 0.0f) {
-            math::Vec3 start(pos.get_x(), y, pos.get_z());
-            CollisionSegment segment(start, start + math::Vec3(0.0f, -1.0f, 0.0f) * step);
+            math::Vec3 start(pos.get_x(), pos.get_y(), pos.get_z());
+            math::Vec3 move;
+            move = math::Vec3(0.0f, -1.0f, 0.0f) * step;
+            math::Vec3 end;
+            end = start + move;
+            CollisionSegment segment;
+            segment.m_Start = start;
+            segment.m_End = end;
             CollisionResult result;
             hit = g_CollisionScene->checkSegment(&result, segment, nullptr, COLLISION_MASK_FLOOR);
             if (hit) {
@@ -46,13 +50,12 @@ static void putFloor(wld::fld::item::ItemHandle handle) {
             }
         }
         step = next;
-        lower = y - step;
-        if (lower < 0.0f) {
+        pos.set_y(pos.get_y() - step);
+        if (pos.get_y() < 0.0f) {
             break;
         }
-        y = lower;
     } while (!hit);
-    handle.get()->m_Position = math::Vec3(pos.get_x(), lower, pos.get_z());
+    handle.get()->m_Position = pos;
     as::Context::current()->done();
 }
 

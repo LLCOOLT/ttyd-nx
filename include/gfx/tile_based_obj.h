@@ -51,21 +51,7 @@ public:
     // The program of the option values `values` (one per option, in the options' order): the
     // programs are stored by the values as digits of the options' counts. Only inlined copies
     // exist (gfx::OffScreenShadowObj::draw; provisional name).
-    const Shader* find(const s32* values, size_t count) const {
-        struct Combination {
-            s32 m_Index = 0;
-            s32 m_Stride = 1;
-            s32 m_Depth = 0;
-            s32 m_Values[32];
-        } combination;
-        size_t optionCount = m_OptionCounts.size();
-        for (size_t i = 0; i < optionCount; i++) {
-            combination.m_Index += combination.m_Stride * values[i];
-            combination.m_Stride *= m_OptionCounts[i];
-            combination.m_Values[combination.m_Depth++] = values[i];
-        }
-        return m_Programs[combination.m_Index].get();
-    }
+    const Shader* find(const s32* values, size_t count) const;
 
     // The programs of every combination of option values (filled by initialize).
     std::vector<std::shared_ptr<Shader>> m_Programs;  // 0x00

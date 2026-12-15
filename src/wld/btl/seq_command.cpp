@@ -1727,13 +1727,11 @@ static inline CommandCursor* GetCommandCursor(CommandWork* command, BTLUNIT* uni
     return nullptr;
 }
 
-// 0x71006c7f98
+// 0x71006c8988
+// Main has no null test on the cursor (a kind past the table reads through null).
 void CommandWork::updateSelectWeaponTable(s32 kind) {
     BTLUNIT* unit = GetActUnit();
     CommandCursor* cursor = GetCommandCursor(this, unit, kind);
-    if (cursor == nullptr) {
-        return;
-    }
     // Why an entry is off: its FP or star power is short (2 for the special moves), or it has
     // no event or no target (4 for the jumps, 5 for the hammers, 3 for the rest).
     s32 shortReason = kind == seq::ACTCLASS_SUPER_ACTION ? 2 : 1;
@@ -1765,14 +1763,13 @@ BTLUNIT* BattleGetUnitPtr(BattleWork* work, s32 id);
 s32 CommandWork::selectWeaponDecide(s32 kind, s32 index) {
     BTLUNIT* unit = GetActUnit();
     makeSelectWeaponTable(kind);
-    s32 belong = unit->m_Belong;
     data::WEAPON* weapon = m_Weapons[index].m_Weapon;
     BattleWork* wp = g_BattleWork;
     u32 attackUnitId = wp->m_AttackUnitId;
-    s32 target = belong;
-    if (belong == unit::BTL_BELONG_MONSTER) {
+    s32 target = unit->m_Belong;
+    if (unit->m_Belong == unit::BTL_BELONG_MONSTER) {
         target = unit::BTL_BELONG_PLAYER;
-    } else if (belong == unit::BTL_BELONG_PLAYER) {
+    } else if (unit->m_Belong == unit::BTL_BELONG_PLAYER) {
         target = unit::BTL_BELONG_MONSTER;
     }
     // FAKE: a second use of the target belong (it is a side, 0 to 2) keeps the s8 conversion
@@ -1783,7 +1780,7 @@ s32 CommandWork::selectWeaponDecide(s32 kind, s32 index) {
     s32 targetBelong = static_cast<s8>(target);
     u32 targetFlags = weapon->m_TargetFlags;
     u32 attackFlags = weapon->m_AttackFlags;
-    s8 dir = static_cast<s8>(wp->m_Alliances[belong].m_FaceDirection);
+    s8 dir = static_cast<s8>(wp->m_Alliances[unit->m_Belong].m_FaceDirection);
     WeaponTargetWork& work = g_WeaponTargetWork;
     work.m_Weapon = weapon;
     work.m_AttackUnitId = attackUnitId;
@@ -1801,12 +1798,13 @@ s32 CommandWork::selectWeaponDecide(s32 kind, s32 index) {
     }
     SamplingEnemy(&work);
     // A weapon that can aim at both sides starts the cursor on the first target of the other
-    // side, or on the last of the unit's own.
+    // side, or on the last of the unit's own. The belong is read before the loop (not with the
+    // target count test), so the count keeps its own address load as in main.
     work.m_Current = 0;
-    if ((weapon->m_AttackFlags & WEAPON_ATTACK_FLAG_SELECT_SIDE_MASK) && work.m_TargetCount > 0) {
+    if (weapon->m_AttackFlags & WEAPON_ATTACK_FLAG_SELECT_SIDE_MASK) {
         s32 found = -1;
+        s32 ownBelong = unit->m_Belong;
         for (s32 i = 0; i < work.m_TargetCount; i++) {
-            s32 ownBelong = unit->m_Belong;
             BTLUNIT* target = BattleGetUnitPtr(g_BattleWork, work.m_Targets[work.m_Order[i]].m_UnitId);
             bool other = target->m_Belong != ownBelong;
             if (weapon->m_AttackFlags & WEAPON_ATTACK_FLAG_SELECT_OWN_LAST) {

@@ -1507,16 +1507,15 @@ static void Hammer() {
         mario->m_StopWait->keepFlags |= wld::fld::player::STOP_KEEP_HAMMER_SWING;
     }
     as::Context* context;
-    as::NativeResult result;
     if (!(mario->m_StopWait->keepFlags & wld::fld::player::STOP_KEEP_HAMMER_SWING)) {
         mario->changeAnime("静止", 0.0f, 0, false, false);
         context = as::Context::running();
-        result = as::NATIVE_DONE;
+        context->m_ScriptContext->SetCustomInt(as::NATIVE_DONE);
     } else {
         context = as::Context::running();
-        result = as::NATIVE_SUSPEND;
+        context->m_ScriptContext->SetCustomInt(as::NATIVE_SUSPEND);
     }
-    context->end(result);
+    context->m_AbortHandler = nullptr;
 }
 static void StarCancel() {
     Player* mario = GetMario();

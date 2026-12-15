@@ -2,6 +2,7 @@
 
 #include "gfx/aurora_film_component.h"
 
+#include "fake.h"
 #include "gfx/models/default_obj.h"
 #include "math/random.h"
 #include "nn/g3d/g3d_ModelObj.h"
@@ -20,6 +21,9 @@ AuroraFilmComponent::~AuroraFilmComponent() {}
 // 0x71009d517c
 void AuroraFilmComponent::calc() {
     for (size_t i = 0; i < static_cast<nn::g3d::ModelObj*>(m_Model->getG3dModel())->GetShapeCount(); i++) {
+        // FAKE: (docs/FAKES.md) m_ShadingModel's inline text (this + 0x29) is first taken here, so
+        // LICM hoists it before the name's (sp + 9) and it gets the first callee-saved register.
+        FAKE_USE_VOLATILE(reinterpret_cast<const char*>(&m_ShadingModel) + 1);
         nn::g3d::ModelObj* g3dModel = static_cast<nn::g3d::ModelObj*>(m_Model->getG3dModel());
         s32 materialIndex = (g3dModel->GetShape(0) + i)->GetResource()->GetMaterialIndex();
         std::string name(m_Model->m_Materials[materialIndex]->m_ShaderAssign->GetShadingModelName());

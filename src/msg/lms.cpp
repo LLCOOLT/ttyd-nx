@@ -6,10 +6,10 @@ extern "C" {
 
 // SEARCH
 static s32 LMSi_SearchLabelByName(const LMS_Binary* binary, s32 block, const char* label) {
-    const char* p = label;
-    while (*p++ != '\0') {
+    size_t length = 0;
+    while (label[length++] != '\0') {
     }
-    size_t length = p - label;
+    s32 size = length - 1;
     const u32* table = static_cast<const u32*>(binary->blocks[block].data);
     const u8* bytes = reinterpret_cast<const u8*>(table);
     u32 slot = LMSi_GetHashTableIndexFromLabel(label, table[0]);
@@ -20,20 +20,22 @@ static s32 LMSi_SearchLabelByName(const LMS_Binary* binary, s32 block, const cha
     }
     s32 offsetIndex = slot * 2 + 2;
     u32 offset = table[offsetIndex];
-    for (u32 i = 0; i < count; i++) {
+    u32 i = 0;
+    for (;;) {
         u8 labelLength = bytes[offset];
         if (labelLength + 1 == static_cast<s32>(length)) {
-            const char* name = reinterpret_cast<const char*>(bytes + offset + 1);
-            s32 size = length - 1;
-            s32 j;
-            for (j = 0; j < size; j++) {
-                if (label[j] != name[j]) {
-                    break;
-                }
+            size_t start = static_cast<size_t>(offset) + 1;
+            const char* name = reinterpret_cast<const char*>(bytes + start);
+            s32 j = 0;
+            while (j < size && label[j] == name[j]) {
+                j++;
             }
             if (j >= size) {
-                return *reinterpret_cast<const u32*>(bytes + (static_cast<size_t>(offset) + 1 + labelLength));
+                return *reinterpret_cast<const u32*>(bytes + (start + labelLength));
             }
+        }
+        if (++i == count) {
+            return -1;
         }
         offset += labelLength + 5;
     }
@@ -223,7 +225,8 @@ static const char* LMS_GetAttrListItemName(const LMS_ProjectBinary* prj, s32 att
     if (attr >= static_cast<s32>(info->count)) {
         return nullptr;
     }
-    if (info->entries[attr].type != LMS_ATTR_TYPE_LIST) {
+    const u8* entries = reinterpret_cast<const u8*>(info) + 4;
+    if (entries[static_cast<u64>(attr) * 8] != LMS_ATTR_TYPE_LIST) {
         return nullptr;
     }
     if (prj->ali2 == -1) {
@@ -231,7 +234,7 @@ static const char* LMS_GetAttrListItemName(const LMS_ProjectBinary* prj, s32 att
     }
     const LMS_OffsetTable* lists = static_cast<const LMS_OffsetTable*>(prj->common.blocks[prj->ali2].data);
     const LMS_OffsetTable* list = reinterpret_cast<const LMS_OffsetTable*>(
-        reinterpret_cast<const u8*>(lists) + lists->offsets[info->entries[attr].listIndex]);
+        reinterpret_cast<const u8*>(lists) + lists->offsets[reinterpret_cast<const LMS_AttrInfo*>(entries)[static_cast<u64>(attr)].listIndex]);
     if (index >= static_cast<s32>(list->count)) {
         return nullptr;
     }

@@ -1,6 +1,7 @@
 // The named values of fs::ArchiveProperties::Property. This file is separate from the parser: the
 // callers still compute the length that add() ignores.
 
+#define FS_ARCHIVE_PROPERTY_CPP
 #include "fs/archive_property_file.h"
 
 namespace fs {

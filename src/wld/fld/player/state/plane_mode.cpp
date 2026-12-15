@@ -38,7 +38,6 @@ static void ResetHitObj(chr::HitObj* hit) {
         push = math::Vec3(0.0f, 0.0f, 0.0f);
     }
     hit->pushCount = 0;
-    hit->m_Airborne = false;
 }
 
 static inline std::vector<math::Vec3>& TouchedVec() {
@@ -70,7 +69,9 @@ void PlaneMode::enter(Player* player) {
         g_CollisionScene->checkSegment(&result, segment, nullptr, PLANE_GROUND_COLLISION_MASK);
         m_FrontStart = false;
     }
-    m_Work = std::make_unique<Glide>();
+    // The work is copied from a default-constructed local (main stores it as four 8-byte words).
+    Glide glide;
+    m_Work = std::make_unique<Glide>(glide);
     m_SubWork = std::make_unique<Roll>();
     m_SeStep = 0.0f;
     m_StepTime = 0.0f;
@@ -84,17 +85,18 @@ void PlaneMode::enter(Player* player) {
     player->changeAnime("ジャンプ", 0.0f, 0, false, false);
     player->playSE("V_MAR_Jump_PaperPlane", 1.0f, 0.0f);
     const chr::JumpData* jump = player->m_Jump.data;
+    std::copy(jump->params, jump->params + 4, player->m_Jump.params);
     player->m_Jump.falling = false;
     player->m_Jump.started = false;
-    std::copy(jump->params, jump->params + 4, player->m_Jump.params);
     player->m_Jump.step = 0;
     ResetHitObj(player->m_HitObj);
+    player->m_HitObj->m_Airborne = false;
     player->m_StatusFlags = (player->m_StatusFlags & 0xfffffe78) | chr::STATUS_JUMP;
 
     // The plane's hit is half the size of the style's.
     PlayerStyle* style = player->m_Style.get();
-    f32 width = style->m_HitSize.get_x() + style->m_HitSize.get_x();
-    f32 height = (style->m_HitOffsetY + (style->m_HitSize.get_y() + style->m_HitSize.get_y())) * 0.5f;
+    f32 width = style->m_HitSize.get_x() * 2.0f;
+    f32 height = (style->m_HitOffsetY + style->m_HitSize.get_y() * 2.0f) * 0.5f;
     math::Vec3 hitSize(width, height, width);
     math::Vec3 size = hitSize / 2.0f;
     player->setHitSize(hitSize);

@@ -111,7 +111,7 @@ void SsaoObj::draw(CommandBuffer& buffer) {
     drawEx(buffer, false);
 }
 
-// 0x7100380778
+// 0x7100380988
 void SsaoObj::drawEx(CommandBuffer& buffer, bool afterReflection) {
     if (!afterReflection) {
         s32 index = buffer.m_Current;
@@ -119,7 +119,11 @@ void SsaoObj::drawEx(CommandBuffer& buffer, bool afterReflection) {
         buffer.m_Buffers[index].ClearColor(clearTarget, 1.0f, 1.0f, 1.0f, 1.0f, nullptr);
         m_IsOcclusionCleared = false;
     }
-    if (!m_IsHidden && !(m_AppliesOnlyToAR && !afterReflection) && m_Intensity > 0.001f) {
+    bool hidden = m_IsHidden;
+    if (m_AppliesOnlyToAR && !afterReflection) {
+        hidden = true;
+    }
+    if (!hidden && m_Intensity > 0.001f) {
         nn::gfx::DescriptorSlot normalSlot = std::shared_ptr<FrameBuffer>(m_Manager->m_GBuffer)->getColorSlot(1);
         nn::gfx::DescriptorSlot depthSlot = std::shared_ptr<FrameBuffer>(m_Manager->m_GBuffer)->getDepthSlot();
         nn::gfx::DescriptorSlot albedoSlot = std::shared_ptr<FrameBuffer>(m_Manager->m_GBuffer)->getColorSlot(0);
@@ -144,13 +148,13 @@ void SsaoObj::drawEx(CommandBuffer& buffer, bool afterReflection) {
         }
 
         if (!m_UsesStencil && m_AppliesOnlyToChara) {
-            m_CharaShader->load(buffer.current());
+            m_CharaShader->m_Program->Load(&buffer.current());
             ExtraMaterials* materials = m_Manager->m_Renderer->m_ExtraMaterials.get();
             nn::gfx::GpuAddress address;
             materials->m_Buffer.getGpuAddress(&address);
             buffer.current().SetUnorderedAccessBuffer(3, nn::gfx::ShaderStage_Pixel, address, materials->getSize());
         } else {
-            m_Shader->load(buffer.current());
+            m_Shader->m_Program->Load(&buffer.current());
         }
         m_Camera->setConstantBuffer(buffer, true, true, false, false);
         {
@@ -171,7 +175,7 @@ void SsaoObj::drawEx(CommandBuffer& buffer, bool afterReflection) {
             // stencil marks the reflection.
             if (afterReflection && m_UsesStencil && m_AppliesOnlyToChara && m_IsOcclusionCleared) {
                 buffer.current().SetDepthStencilState(&m_ARStencilTest);
-                m_ClearShader->load(buffer.current());
+                m_ClearShader->m_Program->Load(&buffer.current());
                 nvnCommandBufferDrawArrays(buffer.currentNvn(), NVN_DRAW_PRIMITIVE_TRIANGLES, 0, 3);
             }
         } else {
@@ -181,8 +185,9 @@ void SsaoObj::drawEx(CommandBuffer& buffer, bool afterReflection) {
         }
         m_IsOcclusionCleared = true;
         Renderer* renderer = m_Manager->m_Renderer;
+        bool chara = m_AppliesOnlyToChara;
         renderer->m_HasSsao = true;
-        renderer->m_HasSsaoCharaOnly = m_AppliesOnlyToChara;
+        renderer->m_HasSsaoCharaOnly = chara;
     }
     buffer.current().SetTextureAndSampler(15, nn::gfx::ShaderStage_Pixel, m_Occlusion.m_TextureSlot,
                                           m_Occlusion.m_SamplerSlot);

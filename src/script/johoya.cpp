@@ -53,6 +53,51 @@ static void SetFlag(Flags* flags, s16 no) {
     byte = (byte & ~mask) + (1 << shift);
 }
 
+// FAKE: main inlines johoya::GetFlag (muj_10.cpp) here; this copy differs from it only in the
+// result's type. The u16 cast makes InstCombine do the tail in 16 bits after the last Reassociate
+// pass, so the byte stays a zext (lower complexity) and the mask phi keeps the left operand of the
+// `and`, and the 16-bit shift phi is never forwarded from the i32 switch condition (main's
+// `and w16` index, constants per case)..
+static s32 GetFlagLocal(const Flags* flags, s16 no) {
+    u32 shift;
+    u32 mask;
+    switch (no & 7) {
+    case 0:
+        mask = 0x01;
+        shift = 0;
+        break;
+    case 1:
+        mask = 0x02;
+        shift = 1;
+        break;
+    case 2:
+        mask = 0x04;
+        shift = 2;
+        break;
+    case 3:
+        mask = 0x08;
+        shift = 3;
+        break;
+    case 4:
+        mask = 0x10;
+        shift = 4;
+        break;
+    case 5:
+        mask = 0x20;
+        shift = 5;
+        break;
+    case 6:
+        mask = 0x40;
+        shift = 6;
+        break;
+    case 7:
+        mask = 0x80;
+        shift = 7;
+        break;
+    }
+    return static_cast<u16>((mask & reinterpret_cast<const u8*>(flags)[no / 8]) >> shift);
+}
+
 }  // namespace johoya
 
 static void DataAlloc(as::string& meshead) {
@@ -77,7 +122,7 @@ static s32 GetKetiNewjohoCount() {
     johoya::Data& data = johoya::g_Data;
     s32 count = 0;
     for (s32 i = 0; i < data.m_Count; i++) {
-        if (johoya::GetFlag(data.m_ReadFlags + johoya::FLAGS_KETI, data.m_Entries[i].m_No) == 0) {
+        if (johoya::GetFlagLocal(data.m_ReadFlags + johoya::FLAGS_KETI, data.m_Entries[i].m_No) == 0) {
             count++;
         }
     }
@@ -90,7 +135,7 @@ static s32 GetKetiOldspeakCount() {
     johoya::Data& data = johoya::g_Data;
     s32 count = 0;
     for (s32 i = 0; i < data.m_Count; i++) {
-        if (johoya::GetFlag(data.m_ReadFlags + johoya::FLAGS_KETI, data.m_Entries[i].m_No) != 0) {
+        if (johoya::GetFlagLocal(data.m_ReadFlags + johoya::FLAGS_KETI, data.m_Entries[i].m_No) != 0) {
             count++;
         }
     }

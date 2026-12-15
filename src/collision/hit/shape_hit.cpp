@@ -29,6 +29,25 @@ static inline bool CanHit(const ShapeObj& a, const ShapeObj& b) {
     return ownerHit && active && (b.m_Group & a.m_CollideMask) != 0;
 }
 
+// The object test on a reference (as collision_step.cpp): its dereferenceable parameter lets the
+// two flag loads merge into one compare (ccmp), as main does for the first shape's object.
+static inline bool IsOwnerActive(const object::ObjRoot& obj) { return obj.m_Enabled && obj.m_Active; }
+
+// The result's copy, in a helper: its inlined temporary goes first in the frame.
+static inline void CopyResult(HitContact& info, const std::unique_ptr<util::DynamicTuple::DynamicTupleBase>& result) {
+    info.m_Result = result != nullptr ? result->Clone() : nullptr;
+}
+
+// Whether `a` reacts to `b` in EntryHit: the form collision_step.cpp's step test uses (the object
+// masks, then the shape masks only when both are active). HitShapeObj keeps CanHit's form.
+static inline bool CanHitEntry(const ShapeObj& a, const ShapeObj& b) {
+    bool groups = a.m_Owner == nullptr || b.m_Owner == nullptr || (a.m_Owner->m_CollideMask & b.m_Owner->m_Group) != 0;
+    bool active = (a.m_Owner == nullptr || IsOwnerActive(*a.m_Owner)) && a.m_Enabled && a.m_Active &&
+                  (b.m_Owner == nullptr || IsOwnerActive(*b.m_Owner)) && b.m_Enabled && b.m_Active;
+    bool mask = (a.m_CollideMask & b.m_Group) != 0;
+    return groups && (active ? mask : false);
+}
+
 // The test of the placed copies of two shapes; `pos` gets the hit position when it is given.
 // The matrices are not read: the placing takes each owner's own.
 // 0x71008c6bf4
@@ -59,13 +78,12 @@ bool HitShapeObj(const ShapeObj& a, const ShapeObj& b, const math::Mtx43& ma, co
 // 0x71008c708c
 void EntryHit(ShapeObj* self, ShapeObj* other, std::unique_ptr<util::DynamicTuple::DynamicTupleBase>& result,
               bool react) {
-    if (!CanHit(*self, *other)) {
+    if (!CanHitEntry(*self, *other)) {
         return;
     }
-    HitInfo info;
+    HitContact info;
     info.m_Self = self;
     info.m_Other = other;
-    info.m_State = HIT_STATE_NONE;
     info.m_Group = static_cast<u32>(-1);
     s32 place = -1;
     if (result != nullptr) {
@@ -75,7 +93,7 @@ void EntryHit(ShapeObj* self, ShapeObj* other, std::unique_ptr<util::DynamicTupl
             info.m_Group = place;
         }
     }
-    info.m_Result = result != nullptr ? result->Clone() : nullptr;
+    CopyResult(info, result);
     wld::chr::Chr* chr = static_cast<wld::chr::Chr*>(self->m_Owner->m_User);
     if (chr != nullptr && !chr->m_FollowsHit && !chr->m_MoveByOwner && !wld::fld::g_Manager->m_InBattle &&
         !pouch::g_PouchData->gameoverNoCheck) {

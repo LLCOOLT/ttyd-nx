@@ -55,7 +55,19 @@ T* FindComponent(gfx::models::DefaultObj* obj) {
     return it != obj->m_Components.end() ? static_cast<T*>(it->second) : nullptr;
 }
 
-// The character of `manager` called `name`, as a handle (empty when there is none).
+// The first character of `manager` called `name`, as a handle (empty when there is none, or
+// when that character no longer owns its handle slot).
+template <class M>
+ChrHandle FindHandleByName(M* manager, const char* name) {
+    for (Chr& chr : manager->m_ChrList) {
+        if (std::strcmp(chr.m_Name, name) == 0) {
+            return ChrHandle(&chr);
+        }
+    }
+    return ChrHandle();
+}
+
+// The character of `manager` called `name` that still owns its handle slot, or null.
 template <class M>
 Chr* FindByName(M* manager, const char* name) {
     for (Chr& chr : manager->m_ChrList) {
@@ -317,23 +329,28 @@ ChrHandle GetFieldHandle(const char* name, ChrHandle owner) {
     if (owner.get() != nullptr && std::strcmp(name, "me") == 0) {
         return owner;
     }
-    Chr* chr = FindByName(fld::player::g_Manager, name);
-    if (chr == nullptr) {
-        chr = FindByName(fld::party::g_Manager, name);
+    ChrHandle chr = FindHandleByName(fld::player::g_Manager, name);
+    if (chr.m_Index == util::HANDLE_INDEX_NONE) {
+        static_cast<util::HandleBase&>(chr) = FindHandleByName(fld::party::g_Manager, name);
     }
-    if (chr == nullptr) {
-        chr = FindByName(fld::npc::g_Manager, name);
+    if (chr.m_Index == util::HANDLE_INDEX_NONE) {
+        static_cast<util::HandleBase&>(chr) = FindHandleByName(fld::npc::g_Manager, name);
     }
-    if (chr == nullptr) {
-        chr = FindByName(chr::g_Manager, name);
+    if (chr.m_Index == util::HANDLE_INDEX_NONE) {
+        static_cast<util::HandleBase&>(chr) = FindHandleByName(fld::mobj::g_Manager, name);
     }
-    if (chr == nullptr) {
-        chr = FindByName(fld::item::g_Manager, name);
+    if (chr.m_Index == util::HANDLE_INDEX_NONE) {
+        static_cast<util::HandleBase&>(chr) = FindHandleByName(fld::item::g_Manager, name);
     }
-    if (chr == nullptr) {
-        chr = FindByName(fld::gmap::g_Manager, name);
+    if (chr.m_Index == util::HANDLE_INDEX_NONE) {
+        static_cast<util::HandleBase&>(chr) = FindHandleByName(fld::gmap::g_Manager, name);
     }
-    return chr != nullptr ? ChrHandle(chr) : ChrHandle();
+    ChrHandle result;
+    result.m_Object = chr.m_Object;
+    result.m_Index = chr.m_Index;
+    result.m_Type = chr.m_Type;
+    result.m_Serial = chr.m_Serial;
+    return result;
 }
 
 // 0x7100510b60
@@ -344,24 +361,37 @@ ChrHandle GetManagerHandle(const char* name, ChrHandle owner) {
     if (owner.get() != nullptr && std::strcmp(name, "me") == 0) {
         return owner;
     }
+    // Each manager in turn, until one has a character of that name. The handles are copied with
+    // HandleBase's assignment: ChrHandle's own looks the object up again (assign(get())), which
+    // main does not do here.
     fld::Manager* field = fld::g_Manager;
-    Chr* chr = FindByName(field->m_PlayerManager, name);
-    if (chr == nullptr) {
-        chr = FindByName(field->m_PartyManager, name);
+    ChrHandle chr = FindHandleByName(field->m_PlayerManager, name);
+    if (chr.m_Index == util::HANDLE_INDEX_NONE) {
+        static_cast<util::HandleBase&>(chr) = FindHandleByName(field->m_PartyManager, name);
     }
-    if (chr == nullptr) {
-        chr = FindByName(field->m_NpcManager, name);
+    if (chr.m_Index == util::HANDLE_INDEX_NONE) {
+        static_cast<util::HandleBase&>(chr) = FindHandleByName(field->m_NpcManager, name);
     }
-    if (chr == nullptr) {
-        chr = FindByName(field->m_MobjManager, name);
+    if (chr.m_Index == util::HANDLE_INDEX_NONE) {
+        static_cast<util::HandleBase&>(chr) = FindHandleByName(field->m_MobjManager, name);
     }
-    if (chr == nullptr) {
-        chr = FindByName(field->m_ItemManager, name);
+    if (chr.m_Index == util::HANDLE_INDEX_NONE) {
+        static_cast<util::HandleBase&>(chr) = FindHandleByName(field->m_ItemManager, name);
     }
-    if (chr == nullptr) {
-        chr = FindByName(field->m_GmapManager, name);
+    if (chr.m_Index == util::HANDLE_INDEX_NONE) {
+        static_cast<util::HandleBase&>(chr) = FindHandleByName(field->m_GmapManager, name);
     }
-    return chr != nullptr ? ChrHandle(chr) : ChrHandle();
+    // TODO: 2 lines off. The empty handle of the last manager's "found but stale" path sets the
+    // type before the index in main (`mov w22, #5; mov w10, #0x4000`), ours after. The copy order
+    // below sets the order of GVN's phis (and so of the constant moves); the orders that give
+    // main's also give a common `mov w10` tail with the "not found" path, which branch folding
+    // merges (44 lines). See
+    ChrHandle result;
+    result.m_Index = chr.m_Index;
+    result.m_Type = chr.m_Type;
+    result.m_Object = chr.m_Object;
+    result.m_Serial = chr.m_Serial;
+    return result;
 }
 
 // 0x71005109f0
@@ -373,16 +403,29 @@ math::Vec3 Param::getDirVec() const {
     return dir;
 }
 
-// 0x7100510ec0
+// Element count taken from the raw byte span. The shift is then not known to be exact, so the
+// loop guard compares the shifted span with 0x100000000 as in main. See docs/FAKES.md.
+template <typename T>
+static inline s32 RawCount(const std::vector<T>& v) {
+    return static_cast<s32>((reinterpret_cast<uintptr_t>(v.data() + v.size()) -
+                             reinterpret_cast<uintptr_t>(v.data())) /
+                            sizeof(T));
+}
+
+// Defined in chr.cpp and inlined at link time (see the note there and docs/FAKES.md).
+base::Model* ForEachModelGetModel(Chr* chr);
+gfx::models::DefaultObj* ForEachModelGetObj(base::Model* model);
+
+// 0x71005110f0. The index is size_t so the bound test is the 32-bit `cmp w22, w10` of main.
 void ForEachModel(Chr* chr, const std::function<void(gfx::models::DefaultObj*)>& func) {
     if (chr == nullptr) {
         return;
     }
-    base::Model* model = chr->m_ModelLoads.m_Model.get();
+    base::Model* model = ForEachModelGetModel(chr);
     s32 current = model->m_CurrentObj;
-    for (s32 i = 0; i < (s32)model->m_Objs.size(); i++) {
+    for (size_t i = 0; (s32)i < (s32)model->m_Objs.size(); i++) {
         model->m_CurrentObj = i;
-        gfx::models::DefaultObj* obj = model->getCurrentObj();
+        gfx::models::DefaultObj* obj = ForEachModelGetObj(model);
         if (obj != nullptr) {
             func(obj);
         }
@@ -484,7 +527,7 @@ void EnablePeraShadow(Chr* chr, bool castShadow) {
     if (FindComponent<gfx::PeraShadowComponent>(first) != nullptr) {
         return;
     }
-    for (s32 i = 0; i < (s32)model->m_Objs.size(); i++) {
+    for (s64 i = 0; i < RawCount(model->m_Objs); i++) {
         auto at = [model](size_t n) -> base::ModelUnit* { return n < model->m_Objs.size() ? model->m_Objs[n] : nullptr; };
         base::ModelUnit* unit = at(i);
         if (unit == nullptr) {
@@ -615,6 +658,13 @@ static void ReplaceMapTexture(void* material, u32 index) {
         reinterpret_cast<void (**)(nn::g3d::MaterialObj*, int)>(mat)[0x78 / sizeof(void*)] =
             reinterpret_cast<void (*)(nn::g3d::MaterialObj*, int)>(ReplaceMapTexture);
     }
+}
+
+// FAKE: opaque pre-link guard for SetAlbedoAndEmission_Internal (src/script/chr_11.cpp); ThinLTO
+// folds it to false before post-link GVN/PostGenericScheduler, keeping each(model) virtual via
+// mem::Manager::Alloc non-noalias without leaving an inline asm in bb.9 (docs/FAKES.md).
+bool IsAlbedoPrelinkGuard() {
+    return false;
 }
 
 }  // namespace chr

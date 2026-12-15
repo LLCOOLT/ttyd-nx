@@ -203,19 +203,47 @@ void FFT::Initialize(s32 size, s32 window) {
     s32 half = n / 2;
     s32 quarter = n / 4;
     s32 eighth = n / 8;
-    f32 t = nn::util::SinEst(3.1415927f / n);
+    // nn::util::SinEst written out here: through the always_inline helper, ReduceRadian is
+    // simplified on its own first and its radian * Float1Divided2Pi comes out commuted.
+    f32 t;
+    {
+        f32 radian = 3.1415927f / n;
+        f32 rounding = radian >= 0.0f ? 0.5f : -0.5f;
+        f32 turns = static_cast<f32>(static_cast<s32>(radian * nn::util::detail::Float1Divided2Pi + rounding));
+        radian -= nn::util::detail::Float2Pi * turns;
+        if (radian > nn::util::detail::FloatPiDivided2) {
+            radian = nn::util::detail::FloatPi - radian;
+        } else if (radian < -nn::util::detail::FloatPiDivided2) {
+            radian = -nn::util::detail::FloatPi - radian;
+        }
+        f32 x2 = radian * radian;
+        f32 y = nn::util::detail::SinCoefficients[0];
+        y = nn::util::detail::SinCoefficients[1] - y * x2;
+        y = x2 * y - nn::util::detail::SinCoefficients[2];
+        y = nn::util::detail::SinCoefficients[3] + x2 * y;
+        y = x2 * y - nn::util::detail::SinCoefficients[4];
+        y = x2 * y + 1.0f;
+        t = radian * y;
+    }
     f32 dc = 2.0f * t * t;
+    f32 s;
     f32 ds = std::sqrt(dc * (2.0f - dc));
     t = 2.0f * dc;
     f32 c = table[quarter] = 1.0f;
-    f32 s = table[0] = 0.0f;
-    for (s32 i = 1; i < eighth; i++) {
-        c -= dc;
-        dc += t * c;
-        s += ds;
-        ds -= t * s;
-        table[i] = s;
-        table[quarter - i] = c;
+    s = table[0] = 0.0f;
+    {
+        // FAKE (docs/FAKES.md): two walking pointers and a 64-bit counter compared as s32. Main's preheader
+        // computes the 64-bit trip count before the up pointer.
+        f32* up = table;
+        f32* down = table + quarter;
+        for (s64 i = 1; static_cast<s32>(i) < eighth; i++) {
+            c -= dc;
+            dc += t * c;
+            s += ds;
+            ds -= t * s;
+            *++up = s;
+            *--down = c;
+        }
     }
     if (eighth != 0) {
         table[eighth] = 0.70710677f;

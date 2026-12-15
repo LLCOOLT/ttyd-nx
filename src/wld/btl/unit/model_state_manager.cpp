@@ -869,13 +869,20 @@ void UnitItemDisp(BTLUNIT* unit) {
         obj->calcAnim();
         obj->m_SkipsAnim = true;
         pos = body->m_Model->m_Placement->m_Position;
-        pos /= ui::g_DispScale;
+        // The mask written out, not `pos /= ui::g_DispScale`: through the member operator the masked
+        // lanes reach the merge as integers and the base offset becomes the add's first operand.
+        pos._v = nn::util::neon::VectorMaskW(vmulq_n_f32(pos._v, 1.0f / ui::g_DispScale));
     } else {
         pos = unit->m_Position;
     }
     pos += unit->m_PositionItemBaseOffset;
     pos += unit->m_PositionItemOffset;
-    unit->m_PossessionItemIcon.get()->m_Position = pos * ui::g_DispScale;
+    // FAKE: (docs/FAKES.md) main rebuilds (x, y, z, 0) from the sum before the scale with four `ext`s:
+    // a shuffle taking x and w from the w-cleared sum and y, z from the sum itself.
+    float32x4_t lanes = pos._v;
+    float32x4_t xyz0 = vsetq_lane_f32(0.0f, lanes, 3);
+    math::Vec3 disp(__builtin_shufflevector(xyz0, lanes, 0, 5, 6, 3));
+    unit->m_PossessionItemIcon.get()->m_Position = disp * ui::g_DispScale;
     unit->m_PossessionItemIcon.get()->show();
 }
 

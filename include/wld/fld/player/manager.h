@@ -185,7 +185,6 @@ public:
     // position, or with `restart` restarts it and puts it back there.
     void encountStop(bool restart, const char* name);
 
-    cam::RoadData* m_Road;  // 0x20: create's argument
     util::FastAllocLite<Player, 0> m_Pool;  // 0x28: the players' storage (one slot)
     std::unique_ptr<PlayerParam> m_Param;  // 0x50
     u8 pad_58[0x60 - 0x58];

@@ -54,7 +54,7 @@ void RayVoice::Update() {
     m_LastLength = m_Count > 0 ? m_Length : 0.0f;
 }
 
-// 0x710083b250
+// 0x710083bc40
 void RayVoice::Trace(Entry& entry, bool immediate) {
     if (m_Length >= m_LengthMax) {
         return;
@@ -75,8 +75,9 @@ void RayVoice::Trace(Entry& entry, bool immediate) {
     gfx::cam::View* view = g_Wld->m_CamManager->current()->m_View;
     math::Vec3 eye = view->m_Eye;
     math::Vec3 target = view->m_At;
-    f32 angle = math::AngleABf(eye, target) * (nn::util::FloatPi / nn::util::detail::FloatDegree180);
+    f32 angle = math::AngleABf(eye, target);
     fnd::Vec3 center = actor->GetPos();
+    math::Vec3 base(center.x, center.y, center.z);
 
     s32 blocked = 0;
     for (s32 i = 0; i < entry.m_PointCount; i++) {
@@ -88,28 +89,31 @@ void RayVoice::Trace(Entry& entry, bool immediate) {
         f32 x = point.m_Offset.get_x();
         f32 y = point.m_Offset.get_y();
         f32 z = point.m_Offset.get_z();
-        f32 s = sinf(angle);
-        f32 c = cosf(angle);
-        math::Vec3 pos(center.x + (x * c - z * s), center.y + y, center.z + x * s + z * c);
-        math::Vec3 diff = eye - pos;
-        f32 length = diff.Length();
+        f32 rad = angle * (nn::util::detail::FloatPi / nn::util::detail::FloatDegree180);
+        f32 s = sinf(rad);
+        f32 c = cosf(rad);
+        math::Vec3 pos = base + math::Vec3(x * c - z * s, y, x * s + z * c);
+        CollisionSegment segment;
+        segment.m_Start = eye;
+        segment.m_End = pos;
+        f32 length = (segment.m_Start - segment.m_End).Length();
         if (isnan(length)) {
             length = 0.0f;
         }
         m_Length += length;
-        if (m_LengthMax <= m_Length) {
+        if (m_Length >= m_LengthMax) {
             return;
         }
         CollisionResult result;
-        CollisionSegment segment(eye, pos);
         if (g_CollisionScene->checkSegment(&result, segment, nullptr, RAY_VOICE_COLLISION_MASK)) {
             blocked++;
         }
     }
-    f32 occlusion = entry.m_Strength * (static_cast<f32>(blocked) / static_cast<f32>(entry.m_PointCount)) * 0.8f;
+    f32 occlusion = static_cast<f32>(blocked) / static_cast<f32>(entry.m_PointCount) * 0.8f * entry.m_Strength;
+    f32 volume = 1.0f - occlusion;
     f32 time = immediate ? 0.0f : 300.0f;
     Param* param = voice;
-    param->SetVolume(1.0f - occlusion, Fade(time));
+    param->SetVolume(volume, Fade(time));
     param->SetLpf(occlusion, time);
 }
 

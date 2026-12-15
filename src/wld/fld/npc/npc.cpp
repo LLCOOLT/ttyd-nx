@@ -143,8 +143,9 @@ void Npc::popActionPrev(bool state, bool anime, bool dir, bool prevClear) {
         return;
     }
     if (state && !m_PrevMotion.empty()) {
+        auto& loads = m_ModelLoads;
         const char* motion = m_PrevMotion.c_str();
-        if (m_ModelLoads.m_MotionSource != nullptr &&
+        if (loads.m_MotionSource != nullptr &&
             std::strcmp(m_ModelLoads.m_MotionName.c_str(), motion) != 0) {
             m_ModelLoads.m_MotionName.assign(motion);
             m_ModelLoads.reload();
@@ -389,9 +390,6 @@ static const ActionTypeName s_ActionTypeNames[ACTION_TYPE_COUNT] = {
     {"npc_event_wait", "npc_default_event_wait", "npc_default_event_wait"},
 };
 
-// The scripts the NPCs share (npc_default.bin, 0x7102573808 / 0x710257381c).
-extern res::ResHandle s_DefaultScript;
-
 // Stops the action `type` if its script runs, keeping its context as the one stopped last.
 inline void StopAction(chr::ActionScripts& scripts, s32 type) {
     as::ContextHandle& handle = scripts.m_Funcs[type].m_Context;
@@ -407,6 +405,11 @@ inline void StopAction(chr::ActionScripts& scripts, s32 type) {
 
 }  // namespace
 
+// By-value ScriptHandle parameter gives the caller's temporary no lifetime markers.
+static inline void SetFunc(chr::ScriptFunc* func, const char* funcName, const char* name, as::ScriptHandle target) {
+    func->set(funcName, name, target, true, false, nullptr);
+}
+
 // Points `func` at "void <funcName>(void)" of `script` when the script has it, else at
 // `defaultFuncName` of the shared default script; `name` keeps the name used.
 // 0x710040a550
@@ -414,11 +417,18 @@ __attribute__((noinline)) static void SetScriptFunc(chr::ScriptFunc* func, as::s
                                                     const char* defaultFuncName, const as::ScriptHandle& script) {
     as::ScriptHandle target(script.get());
     if (funcName != nullptr) {
+        as::Manager* mgr = as::g_Manager;
         char decl[0x100];
         std::sprintf(decl, "void %s(void)", funcName);
-        if (as::g_Manager->findFunction(target.get(), std::string(decl).c_str(), nullptr, false) != nullptr) {
+        bool found;
+        {
+            std::string declStr(decl);
+            const char* cstr = declStr.c_str();
+            found = mgr->findFunction(target.get(), cstr, nullptr, false) != nullptr;
+        }
+        if (found) {
             name = funcName;
-            func->set(funcName, name.c_str(), as::ScriptHandle(script.get()), true, false, nullptr);
+            SetFunc(func, funcName, name.c_str(), as::ScriptHandle(script.get()));
             return;
         }
     }
@@ -426,8 +436,9 @@ __attribute__((noinline)) static void SetScriptFunc(chr::ScriptFunc* func, as::s
         return;
     }
     name = defaultFuncName;
-    as::ScriptHandle defaultTarget(res::ResHandle(s_DefaultScript.get()).getAs<res::ResScript>()->m_Script.get());
-    func->set(defaultFuncName, name.c_str(), defaultTarget, true, false, nullptr);
+    SetFunc(func, defaultFuncName, name.c_str(),
+            as::ScriptHandle(
+                res::ResHandle(fld::g_Manager->m_NpcDefaultScript.get()).getAs<res::ResScript>()->m_Script.get()));
 }
 
 // 0x7100401b68
@@ -1690,9 +1701,16 @@ void Npc::beginEvent(s32 eventStateType) {
         // Pauses the main action.
         as::Context* context = m_ActionScripts.m_Current.get();
         if (context != nullptr) {
-            as::Context* current = as::ContextHandle(context).get();
-            if (current != nullptr && context->m_State == as::Context::STATE_RUNNING) {
-                current->m_PauseCount++;
+            // FAKE: the handle's slot test written out, with the slot's pointer compared as an integer: a
+            // pointer compare lets the compiler swap the slot's pointer for the context below, and main
+            // adds to the pause count through the slot's pointer (see docs/FAKES.md).
+            u32 index = context->m_HandleIndex;
+            if (index != as::HandlePtr::INVALID_INDEX &&
+                *reinterpret_cast<const u64*>(&as::g_HandleTable[index].ptr) == reinterpret_cast<u64>(context)) {
+                as::Context* current = static_cast<as::Context*>(as::g_HandleTable[index].ptr);
+                if (context->m_State == as::Context::STATE_RUNNING) {
+                    current->m_PauseCount++;
+                }
             }
         }
     } else if (eventStateType == 2) {
@@ -1756,13 +1774,20 @@ static __attribute__((always_inline)) inline as::string RangeActionName(const Np
     return as::string(name);
 }
 
+// The declaration "void <func>(void)" (main moves the joined text out through a local, so the
+// declaration is stored only once the joining temporary is gone, and takes its stack slot).
+static inline std::string RangeActionDecl(const std::string& func) {
+    std::string s = "void " + func + "(void)";
+    return std::move(s);
+}
+
 // Runs "<name>_<suffix>" of the range action's owner (m_Gmap) or the NPC's own range action function.
 static __attribute__((always_inline)) inline void RunRangeAction(Npc* npc, const char* suffix,
                                                                  const std::string& func) {
     as::ScriptHandle script =
         npc->m_Gmap != nullptr ? npc->m_Gmap->m_ScriptRes.getAs<res::ResScript>()->getScript() : as::ScriptHandle();
     as::string ctxName = RangeActionName(npc, suffix);
-    std::string decl = func.empty() ? std::string() : "void " + func + "(void)";
+    std::string decl = func.empty() ? std::string() : RangeActionDecl(func);
     as::ContextHandle ctx = as::g_Manager->createNamedContext(ctxName.c_str(), script, decl.c_str(), 0, 8, 2);
     if (as::Context* context = ctx.get()) {
         context->m_Npc = util::Handle<Npc>(npc);
@@ -1789,7 +1814,7 @@ void Npc::getActionPrevInfo(bool* exists, std::string* info) {
     if (m_PrevAnime.empty()) {
         return;
     }
-    char dirText[0x20];
+    char dirText[0x100];
     std::sprintf(dirText, "%.1f", m_PrevDir);
     f32 camDir = 0.0f;
     if (g_Wld != nullptr && g_Wld->m_GfxObj != nullptr) {
@@ -1800,31 +1825,37 @@ void Npc::getActionPrevInfo(bool* exists, std::string* info) {
     }
     f32 rel = std::fmod(m_PrevDir - camDir + 22.5f, 360.0f);
     rel = std::fmod(rel + 360.0f, 360.0f);
-    u32 index = static_cast<u32>((rel + 0.0f) / 45.0f);
-    if (index > 7) {
+    s32 index = static_cast<s32>((rel + 0.0f) / 45.0f);
+    if (static_cast<u32>(index) > 7) {
         index = 8;
     }
     // The direction relative to the camera, in eighths: 上 右上 右 右下 下 左下 左 左上.
-    std::string dirNames[9] = {"上", "右上", "右", "右下", "下", "左下", "左", "左上", "？"};
-    std::string text;
-    if (!m_PrevMotion.empty()) {
-        text = m_PrevMotion + ":";
+    std::string dirNames[9] = {"後", "右後", "右", "右前", "前", "左前", "左", "左後", "？"};
+    *info = (!m_PrevMotion.empty() ? (std::string("") + m_PrevMotion + std::string(":")) : std::string("")) +
+            m_PrevAnime + std::string("(") + dirText + std::string(":") + dirNames[index] + std::string(")");
+}
+
+static inline as::string MakeSwitchFuncName(const char* prefix, const char* category) {
+    if (prefix == nullptr) {
+        return category;
     }
-    text += m_PrevAnime + "(" + dirText + ":" + dirNames[index] + ")";
-    *info = text;
+    return as::string(prefix) + "::" + category;
+}
+
+static inline void CallSetScriptFunc(chr::ScriptFunc* func, as::string& name, const char* funcName,
+                                     const char* defaultFuncName, as::ScriptHandle script) {
+    SetScriptFunc(func, name, funcName, defaultFuncName, script);
 }
 
 // 0x710040a040
 // FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
 // would inline this draft otherwise (smaller than the original, or another shape).
 __attribute__((noinline)) void Npc::resetSwitch(s32 actionType) {
-    res::ResScript* resScript = m_Script.getAs<res::ResScript>();
+    as::ScriptHandle npcScript = m_Script.getAs<res::ResScript>()->getScript();
     const char* category = s_ActionTypeNames[actionType].category;
-    as::string funcName = m_Data->scriptPrefix != nullptr
-                              ? as::string(as::string(m_Data->scriptPrefix) + "::" + category)
-                              : as::string(category);
-    SetScriptFunc(&m_ActionWork.m_Actions[actionType], m_ActionWork.m_ActionNames[actionType], funcName.c_str(),
-                  s_ActionTypeNames[actionType].suffix, resScript->getScript());
+    CallSetScriptFunc(&m_ActionWork.m_Actions[actionType], m_ActionWork.m_ActionNames[actionType],
+                      MakeSwitchFuncName(m_Data->scriptPrefix, category).c_str(),
+                      s_ActionTypeNames[actionType].suffix, as::ScriptHandle(npcScript.get()));
 }
 
 // setTalkEvent's body, which main inlines into switchAll.
@@ -1975,14 +2006,20 @@ __attribute__((noinline)) void Npc::switchAll(const char* nameSpace) {
 
 // 0x710040b84c
 void Npc::switchDefault(s32 type) {
+    // The index widened before the test (main keeps one sign-extended copy), then the name and the
+    // action taken in that order (the action's 0x70 stride gets the later register).
+    s64 i = type;
     if (type == ACTION_TYPE_TALK) {
         return;
     }
     m_Script.getAs<res::ResScript>();
-    const char* suffix = s_ActionTypeNames[type].suffix;
-    m_ActionWork.m_ActionNames[type] = suffix;
-    m_ActionWork.m_Actions[type].set(
-        suffix, m_ActionWork.m_ActionNames[type].c_str(),
+    const char* suffix = s_ActionTypeNames[i].suffix;
+    as::string& actionName = m_ActionWork.m_ActionNames[i];
+    chr::ScriptFunc* func = &m_ActionWork.m_Actions[i];
+    actionName = suffix;
+    const char* name = actionName.c_str();
+    func->set(
+        suffix, name,
         as::ScriptHandle(
             res::ResHandle(fld::g_Manager->m_NpcDefaultScript.get()).getAs<res::ResScript>()->m_Script.get()),
         true, false, nullptr);
@@ -2174,24 +2211,30 @@ void Npc::nextProwlPoint() {
         m_ProwlOrder = next + m_ProwlStep;
     } else if (m_ProwlType == 2) {
         math::Vec3 from = ProwlPoint(this, m_ProwlOrder);
+        // The step in a local (stored back when it flips): main adds next + step in the unrolled
+        // passes. A do/while gives main's loop entry (no `cmp; b.lt` before the first pass).
+        s32 step = m_ProwlStep;
         s32 next = m_ProwlOrder;
-        for (s32 i = 0; i < PROWL_POINT_MAX; i++) {
-            next += m_ProwlStep;
-            if (m_ProwlStep > 0) {
+        s32 i = 0;
+        do {
+            next += step;
+            if (step > 0) {
                 if (next >= PROWL_POINT_MAX) {
                     next = 2;
-                    m_ProwlStep = -m_ProwlStep;
+                    step = -step;
+                    m_ProwlStep = step;
                 }
-            } else if (m_ProwlStep != 0 && next < 0) {
+            } else if (step != 0 && next < 0) {
                 next = 1;
-                m_ProwlStep = -m_ProwlStep;
+                step = -step;
+                m_ProwlStep = step;
             }
             if (math::Vec3Static::DistanceSquared(from, ProwlPoint(this, next)) > FLT_EPSILON) {
                 m_ProwlOrder = next;
                 return;
             }
-        }
-        m_ProwlOrder = next + m_ProwlStep;
+        } while (++i < PROWL_POINT_MAX);
+        m_ProwlOrder = next + step;
     }
 }
 
@@ -2239,6 +2282,121 @@ static inline void AddHammerHitPartImpl(collision::object::ObjRoot* root, std::s
 template <typename T>
 void AddHammerHitPart(const T& src, Npc* const* npc) {
     AddHammerHitPartImpl<T>(reinterpret_cast<collision::object::ObjRoot*>((*npc)->m_HitShape), "hammerhit", src);
+}
+// The spinning hammer, as the box above (0x710040ee88): main copies the shape into a 0x30-byte stack
+// buffer as the position and the next 0x18 bytes, and into the new shape the same way after the
+// allocation; the owner's hit root is read before the copy.
+// FAKE: the copy held as bytes and the shape allocated by a plain call of the global operator new,
+// as AddHammerHitPartYAOBB (docs/FAKES.md).
+static inline void AddHammerHitPartKaiten(collision::object::ObjRoot* root, std::string_view name, const u8* desc) {
+    std::string partName(name);
+    std::string_view sv(partName);
+    collision::hit::ShapeObj* raw = new (::operator new(sizeof(collision::hit::ShapeObj))) collision::hit::ShapeObj();
+    u8* dst = reinterpret_cast<u8*>(&raw->GetShape<user::HammerKaitenShape>());
+    std::memcpy(dst, desc, sizeof(math::Vec3));
+    std::memcpy(dst + sizeof(math::Vec3), desc + sizeof(math::Vec3), 0x18);
+    raw->m_ShapeKind = collision::hit::ShapeKindOf<user::HammerKaitenShape>::value;
+    raw->m_ShapeFuncs = &util::type_traits::SpecialFunctionsTemplate<user::HammerKaitenShape>::s_Instance;
+    std::unique_ptr<collision::hit::ShapeObj> shape(raw);
+    collision::hit::ShapeObj* added = root->m_Shapes.AddShape(std::move(shape));
+    root->m_Changed = true;
+    added->m_Name.assign(sv.data(), sv.size());
+    added->m_Owner = root;
+    root->m_Dirty = true;
+    added->SetGroup(0x4000);
+    added->m_CollideMask = 0x11020;
+}
+template <>
+void AddHammerHitPart<user::HammerKaitenShape>(const user::HammerKaitenShape& src, Npc* const* npc) {
+    collision::object::ObjRoot* root = reinterpret_cast<collision::object::ObjRoot*>((*npc)->m_HitShape);
+    alignas(16) u8 desc[0x30];
+    std::memcpy(desc, &src, sizeof(math::Vec3));
+    std::memcpy(desc + sizeof(math::Vec3), reinterpret_cast<const u8*>(&src) + sizeof(math::Vec3), 0x18);
+    AddHammerHitPartKaiten(root, "hammerhit", desc);
+}
+
+// The box rotated about the vertical axis: main copies the box into its own stack bytes as the
+// extent and the matrix (16 + 64 bytes) and from there into the new shape the same way, after the
+// allocation (0x710040e4c8).
+// FAKE: the copy held as bytes, and the shape allocated by a plain call of the global operator new.
+// With the box itself on the stack the extent is kept in a vector register across the allocation,
+// and the builtin `new` lets the matrix be copied from `src` after it (docs/FAKES.md).
+static inline void AddHammerHitPartYAOBB(collision::object::ObjRoot* root, std::string_view name, const u8* desc) {
+    std::string partName(name);
+    std::string_view sv(partName);
+    collision::hit::ShapeObj* raw = new (::operator new(sizeof(collision::hit::ShapeObj))) collision::hit::ShapeObj();
+    u8* dst = reinterpret_cast<u8*>(&raw->GetShape<collision::shape::YAOBB>());
+    std::memcpy(dst, desc, sizeof(math::Vec3));
+    std::memcpy(dst + sizeof(math::Vec3), desc + sizeof(math::Vec3), sizeof(math::Mtx43));
+    raw->m_ShapeKind = collision::hit::ShapeKindOf<collision::shape::YAOBB>::value;
+    raw->m_ShapeFuncs = &util::type_traits::SpecialFunctionsTemplate<collision::shape::YAOBB>::s_Instance;
+    std::unique_ptr<collision::hit::ShapeObj> shape(raw);
+    collision::hit::ShapeObj* added = root->m_Shapes.AddShape(std::move(shape));
+    root->m_Changed = true;
+    added->m_Name.assign(sv.data(), sv.size());
+    added->m_Owner = root;
+    root->m_Dirty = true;
+    added->SetGroup(0x4000);
+    added->m_CollideMask = 0x11020;
+}
+template <>
+void AddHammerHitPart<collision::shape::YAOBB>(const collision::shape::YAOBB& src, Npc* const* npc) {
+    alignas(16) u8 desc[sizeof(collision::shape::YAOBB)];
+    std::memcpy(desc, &src, sizeof(math::Vec3));
+    std::memcpy(desc + sizeof(math::Vec3), reinterpret_cast<const u8*>(&src) + sizeof(math::Vec3), sizeof(math::Mtx43));
+    AddHammerHitPartYAOBB(reinterpret_cast<collision::object::ObjRoot*>((*npc)->m_HitShape), "hammerhit", desc);
+}
+
+static inline void AddHammerHitPartOBB(collision::object::ObjRoot* root, std::string_view name, const u8* desc) {
+    std::string partName(name);
+    std::string_view sv(partName);
+    collision::hit::ShapeObj* raw = new (::operator new(sizeof(collision::hit::ShapeObj))) collision::hit::ShapeObj();
+    u8* dst = reinterpret_cast<u8*>(&raw->GetShape<collision::shape::OBB>());
+    std::memcpy(dst, desc, sizeof(math::Vec3));
+    std::memcpy(dst + sizeof(math::Vec3), desc + sizeof(math::Vec3), sizeof(math::Mtx43));
+    raw->m_ShapeKind = collision::hit::ShapeKindOf<collision::shape::OBB>::value;
+    raw->m_ShapeFuncs = &util::type_traits::SpecialFunctionsTemplate<collision::shape::OBB>::s_Instance;
+    std::unique_ptr<collision::hit::ShapeObj> shape(raw);
+    collision::hit::ShapeObj* added = root->m_Shapes.AddShape(std::move(shape));
+    root->m_Changed = true;
+    added->m_Name.assign(sv.data(), sv.size());
+    added->m_Owner = root;
+    root->m_Dirty = true;
+    added->SetGroup(0x4000);
+    added->m_CollideMask = 0x11020;
+}
+template <>
+void AddHammerHitPart<collision::shape::OBB>(const collision::shape::OBB& src, Npc* const* npc) {
+    alignas(16) u8 desc[sizeof(collision::shape::OBB)];
+    std::memcpy(desc, &src, sizeof(math::Vec3));
+    std::memcpy(desc + sizeof(math::Vec3), reinterpret_cast<const u8*>(&src) + sizeof(math::Vec3), sizeof(math::Mtx43));
+    AddHammerHitPartOBB(reinterpret_cast<collision::object::ObjRoot*>((*npc)->m_HitShape), "hammerhit", desc);
+}
+
+static inline void AddHammerHitPartEllipse(collision::object::ObjRoot* root, std::string_view name, const u8* desc) {
+    std::string partName(name);
+    std::string_view sv(partName);
+    collision::hit::ShapeObj* raw = new (::operator new(sizeof(collision::hit::ShapeObj))) collision::hit::ShapeObj();
+    u8* dst = reinterpret_cast<u8*>(&raw->GetShape<collision::shape::Ellipse>());
+    std::memcpy(dst, desc, sizeof(math::Mtx43));
+    std::memcpy(dst + sizeof(math::Mtx43), desc + sizeof(math::Mtx43), 0xc);
+    raw->m_ShapeKind = collision::hit::ShapeKindOf<collision::shape::Ellipse>::value;
+    raw->m_ShapeFuncs = &util::type_traits::SpecialFunctionsTemplate<collision::shape::Ellipse>::s_Instance;
+    std::unique_ptr<collision::hit::ShapeObj> shape(raw);
+    collision::hit::ShapeObj* added = root->m_Shapes.AddShape(std::move(shape));
+    root->m_Changed = true;
+    added->m_Name.assign(sv.data(), sv.size());
+    added->m_Owner = root;
+    root->m_Dirty = true;
+    added->SetGroup(0x4000);
+    added->m_CollideMask = 0x11020;
+}
+template <>
+void AddHammerHitPart<collision::shape::Ellipse>(const collision::shape::Ellipse& src, Npc* const* npc) {
+    alignas(16) u8 desc[sizeof(collision::shape::Ellipse)];
+    std::memcpy(desc, &src, sizeof(math::Mtx43));
+    std::memcpy(desc + sizeof(math::Mtx43), reinterpret_cast<const u8*>(&src) + sizeof(math::Mtx43), 0xc);
+    AddHammerHitPartEllipse(reinterpret_cast<collision::object::ObjRoot*>((*npc)->m_HitShape), "hammerhit", desc);
 }
 
 // 0x710040ca74

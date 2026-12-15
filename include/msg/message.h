@@ -211,7 +211,9 @@ struct InsertValuesBase {
 };
 
 struct InsertValues : InsertValuesBase {
-    InsertValues() : InsertValuesBase() {}
+    // Out of line (src/msg/message.cpp): inline, the optimiser merges a holder's zero member stores
+    // before the values into a memset after the values' own one, where main keeps them before it.
+    InsertValues();
     explicit InsertValues(const InsertValuesBase& base) : InsertValuesBase(base) {}
 
     bool set = false;

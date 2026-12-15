@@ -352,6 +352,7 @@ void UIGenki::open() {
     m_HasParty = true;
     if (party == nullptr) {
         m_HasParty = false;
+        m_Position = math::Vec3();
     } else {
         s32 turn;
         s32 power;
@@ -359,8 +360,8 @@ void UIGenki::open() {
         if (turn != 0) {
             m_HasParty = false;
         }
+        m_Position = math::Vec3();
     }
-    m_Position = math::Vec3();
     m_Base->m_Position = math::Vec3();
     m_Base->show();
     if (!m_HasParty) {

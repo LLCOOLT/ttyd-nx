@@ -138,14 +138,16 @@ inline s32 CompareLogEvent(const as::string& name) {
 }
 
 // Makes the log's button for page `page`, titled by the message `label` (GC winLogAddMenu).
-inline void AddLogText(WinWork* wp, s32 page, const char* label, bool enabled) {
+inline void AddLogText(WinWork* wp, s32 page, const char* label, s32 enabled) {
     WinLogText& text = wp->logTexts[page];
     std::string name = "";
     name = label;
     text.page = page;
+    // The page's flag comes in as an int and is made a bool here (main's `and #1` before the copy).
+    bool on = enabled;
     text.text = name;
     s32 count = wp->logTextCount;
-    text.enabled = enabled;
+    text.enabled = on;
     wp->logTextCount = count + 1;
 }
 
@@ -172,10 +174,10 @@ void winLogListMake(WinWork* wp) {
     wp->logMapOpen = true;
     wp->logMapScroll = wld::fld::item::SetupZeroPos();
     wp->logMapZoomFrom = wld::fld::item::SetupZeroPos();
+    wp->logMapZoomTo = wld::fld::item::SetupZeroPos();
     wp->logEntries.clear();
     wp->logMapZoomed = true;
     wp->logMapZooming = true;
-    wp->logMapZoomTo = wld::fld::item::SetupZeroPos();
     winLogStarStoneMake(wp);
     winLogEnemyListMake(wp);
     winMemoSetup(wp);
@@ -186,32 +188,19 @@ void winLogListMake(WinWork* wp) {
     wp->artChapter = 0;
     wp->artSelected = -1;
     wp->artView = nullptr;
-    #pragma clang loop unroll(full)
-    for (s32 i = 0; i < 10; i++) {
-        WinGalleryList& list = wp->artLists[i];
-        list.cursor = 0;
-        list.selected = 0;
-        list.top = 0;
-        list.row = 0;
-        list.scroll = 0.0f;
-        list.settled = false;
-    }
     wp->logPos = wld::fld::item::SetupZeroPos();
+    // Each list is cleared up to its settled flag (not its padding), as select_window.cpp's lists.
+    for (s32 i = 0; i < 10; i++) {
+        std::memset(&wp->artLists[i].cursor, 0, offsetof(WinGalleryList, settled) + 1);
+    }
     winArtViewExit(wp);
     wp->galleryCount = 0;
     wp->soundPaused = false;
     wp->soundPlayMode = 0;
-    wp->soundTrack = nullptr;
-    #pragma clang loop unroll(full)
     for (s32 i = 0; i < 10; i++) {
-        WinGalleryList& list = wp->soundLists[i];
-        list.cursor = 0;
-        list.selected = 0;
-        list.top = 0;
-        list.row = 0;
-        list.scroll = 0.0f;
-        list.settled = false;
+        std::memset(&wp->soundLists[i].cursor, 0, offsetof(WinGalleryList, settled) + 1);
     }
+    wp->soundTrack = nullptr;
     wp->soundChapter = 0;
     wp->soundTracks.clear();
     wp->soundTitleScroll = 0.0f;

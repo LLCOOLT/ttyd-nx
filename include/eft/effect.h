@@ -98,19 +98,31 @@ public:
     // The emitter in slot `index`, or null past the last one. Out of line: the script natives
     // that loop over the emitters keep the loop's shape from before link-time inlining.
     Emitter* getEmitter(s32 index) const;
-    // Forgets the emitter in slot `index`; the effect is empty once every slot is null.
+    // Forgets the emitter in slot `index`; the effect is empty once every slot is null. The scan
+    // tests slot 0 apart, ends when the next index reaches the count, and tests the index against
+    // the count again after a slot in use (main keeps that `i < count` as a b.lo).
     void removeEmitter(s32 index) {
         m_Emitters[index] = nullptr;
         u32 count = m_EmitterCount;
         size_t i = 0;
-        for (; i < count; i++) {
-            if (m_Emitters[i] != nullptr) {
-                break;
+        if (count != 0) {
+            if (m_Emitters[0] != nullptr) {
+                return;
+            }
+            for (;;) {
+                i++;
+                if (i == count) {
+                    break;
+                }
+                if (m_Emitters[i] != nullptr) {
+                    if (i < count) {
+                        return;
+                    }
+                    break;
+                }
             }
         }
-        if (i == count) {
-            m_IsEmpty = true;
-        }
+        m_IsEmpty = true;
     }
     // Shown by its script and by its group. Both flags are read before either is tested.
     bool isShown() const { return m_IsVisible && m_IsGroupVisible; }

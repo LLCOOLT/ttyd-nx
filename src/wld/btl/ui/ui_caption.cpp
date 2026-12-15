@@ -112,6 +112,10 @@ const UIType* UICaption::getType() {
 // s_Position5 for mri_09 and s_Position8 for mri_16; mri_17's are absolute.
 namespace mri {
 
+// The maze of the current map (InitPuniCallback allocates it). Defined with its readers here:
+// the puni core (unknown/710083ebf0) reaches it through the GOT.
+PuniMaze* g_PuniMaze;
+
 // The bounds from an origin lie one part in 2^26 beyond the edges of the cells.
 static constexpr f64 Edge(f64 v) {
     return v * (1.0 + 0x1p-26);

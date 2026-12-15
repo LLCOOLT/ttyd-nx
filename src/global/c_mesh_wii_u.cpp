@@ -60,58 +60,76 @@ static const math::Mtx43& GetIdentity() {
     return math::Mtx43::Identity();
 }
 
+// The off-diagonal terms of the rotation part are all zero (z.y is checked by the caller). A
+// separate test keeps the scale-only path warm enough for Mtx43::Identity to be inlined there.
+static bool IsDiagonal(const math::Vec3& x, const math::Vec3& y, const math::Vec3& z) {
+    return x.get_y() == 0.0f && x.get_z() == 0.0f && y.get_x() == 0.0f && y.get_z() == 0.0f && z.get_x() == 0.0f;
+}
+
 // 0x710020f654
 void CMeshWiiU::SetMatrix(const math::Mtx43& mtx) {
     m_IsTransformed = false;
     m_IsScaled = false;
     m_IsNonUniform = false;
     m_Scale = 1.0f;
-    m_Matrix.Set(mtx.get_axis_x(), mtx.get_axis_y(), mtx.get_axis_z(), math::Vec3(0.0f, 0.0f, 0.0f));
+    math::Vec3 x = mtx.get_axis_x();
+    m_Matrix.set_axis_x(x);
+    math::Vec3 y = mtx.get_axis_y();
+    m_Matrix.set_axis_y(y);
+    math::Vec3 z = mtx.get_axis_z();
+    m_Matrix.set_axis_z(z);
+    m_Matrix.set_axis_w(math::Vec3(0.0f, 0.0f, 0.0f));
     if (m_Matrix == GetIdentity()) {
         m_InvMatrix = GetIdentity();
         m_WorldCenter = m_Center;
         return;
     }
-    math::Vec3 x = mtx.get_axis_x();
-    math::Vec3 y = mtx.get_axis_y();
-    math::Vec3 z = mtx.get_axis_z();
-    math::Vec3 w = mtx.get_axis_w();
-    if (x.get_y() == 0.0f && x.get_z() == 0.0f && y.get_x() == 0.0f && y.get_z() == 0.0f && z.get_x() == 0.0f) {
-        // No rotation: a scale (and a move) only.
+    if (IsDiagonal(x, y, z)) {
+        // Only a scale on the diagonal: a mirrored one (a product not above zero) is kept as a scale.
+        f32 sz = z.get_z();
         m_IsTransformed = z.get_y() != 0.0f;
-        if (m_IsTransformed || (m_IsTransformed = (z.get_z() * (x.get_x() * y.get_y())) > 0.0f)) {
+        if (!m_IsTransformed && !(m_IsTransformed = sz * (x.get_x() * y.get_y()) > 0.0f)) {
             m_IsScaled = true;
-            f32 scale = y.get_y() <= x.get_x() ? x.get_x() : y.get_y();
-            m_IsNonUniform = x.get_x() != y.get_y() || x.get_x() != z.get_z();
-            m_Scale = z.get_z() <= scale ? scale : z.get_z();
+            m_IsNonUniform = x.get_x() != y.get_y() || x.get_x() != sz;
+            f32 scale = x.get_x() < y.get_y() ? y.get_y() : x.get_x();
+            m_Scale = scale < sz ? sz : scale;
             m_InvMatrix = GetIdentity();
             m_WorldCenter = m_Matrix.Transform(m_Center);
             return;
         }
+    } else {
+        // A rotation: each axis that is not of unit length marks the matrix scaled and is made one.
+        m_IsTransformed = true;
     }
-    // A rotation: each axis that is not of unit length marks the matrix scaled and is made one.
-    m_IsTransformed = true;
-    math::Vec3 axes[3] = {x, y, z};
+    math::Vec3 axes[3];
+    axes[0] = m_Matrix.get_axis_x();
+    axes[1] = m_Matrix.get_axis_y();
+    axes[2] = m_Matrix.get_axis_z();
     f32 lengthSq[3];
     for (u32 i = 0; i < 3; i++) {
         f32 lengthSquared = axes[i].LengthSquared();
         lengthSq[i] = lengthSquared;
         if (lengthSquared > 1.01f || lengthSquared < 0.99f) {
             m_IsScaled = true;
-            if (lengthSquared >= 0.0001f) {
-                axes[i].Normalize();
-            } else {
+            if (lengthSquared < 0.0001f) {
                 axes[i] = math::Vec3(i == 0 ? 1.0f : 0.0f, i == 1 ? 1.0f : 0.0f, i == 2 ? 1.0f : 0.0f);
+            } else {
+                axes[i] = axes[i];  // the copy back through operator= clears w again
+                axes[i].Normalize();
             }
         }
     }
     if (m_IsScaled) {
         m_IsNonUniform = std::fabs(lengthSq[0] - lengthSq[1]) > 0.001f || std::fabs(lengthSq[0] - lengthSq[2]) > 0.001f;
+    } else if (axes[0].Cross(axes[1]).Dot(axes[2]) < 0.0f) {
+        // A mirrored rotation counts as a non-uniform scale.
+        m_IsScaled = true;
+        m_IsNonUniform = true;
+    }
+    if (m_IsScaled) {
         f32 maxSq = lengthSq[1] > lengthSq[0] ? lengthSq[1] : lengthSq[0];
-        if (lengthSq[2] > maxSq) {
-            maxSq = lengthSq[2];
-        }
-        m_Scale = std::sqrt(maxSq);
+        m_Scale = maxSq < lengthSq[2] ? lengthSq[2] : maxSq;
+        m_Scale = std::sqrt(m_Scale);
     }
     m_InvMatrix.Set(axes[0], axes[1], axes[2], math::Vec3(0.0f, 0.0f, 0.0f));
     m_WorldCenter = m_Matrix.Transform(m_Center);
@@ -132,19 +150,18 @@ void CMeshWiiU::GetNormalMatrix(math::Mtx43* out) const {
 
 // The box's centre through the matrix, half size and radius.
 inline void CMeshWiiU::UpdateBounds() {
-    math::Vec3 center;
-    center.set_x((m_Min.get_x() + m_Max.get_x()) * 0.5f);
-    center.set_y((m_Min.get_y() + m_Max.get_y()) * 0.5f);
-    center.set_z((m_Min.get_z() + m_Max.get_z()) * 0.5f);
-    m_Center = center;
+    m_Center.set_x((m_Min.get_x() + m_Max.get_x()) * 0.5f);
+    m_Center.set_y((m_Min.get_y() + m_Max.get_y()) * 0.5f);
+    m_Center.set_z((m_Min.get_z() + m_Max.get_z()) * 0.5f);
+    math::Vec3 center = m_Center;
     if (m_IsTransformed || m_IsScaled) {
         m_WorldCenter = m_Matrix.Transform(center);
     } else {
         m_WorldCenter = center;
     }
-    math::Vec3 half((m_Max.get_x() - m_Min.get_x()) * 0.5f, (m_Max.get_y() - m_Min.get_y()) * 0.5f,
-                    (m_Max.get_z() - m_Min.get_z()) * 0.5f);
-    m_HalfSize = math::Vec3(std::fabs(half.get_x()), std::fabs(half.get_y()), std::fabs(half.get_z()));
+    m_HalfSize = math::Vec3(std::fabs((m_Max.get_x() - m_Min.get_x()) * 0.5f),
+                            std::fabs((m_Max.get_y() - m_Min.get_y()) * 0.5f),
+                            std::fabs((m_Max.get_z() - m_Min.get_z()) * 0.5f));
     m_Radius = m_HalfSize.Length();
 }
 
@@ -165,9 +182,9 @@ void CMeshWiiU::ApplyTranslate() {
         vst1q_f32(m_Vertices[i].m_Pos, vaddq_f32(m_Translate._v, pos));
     }
     math::Vec3 move = m_Translate;
-    m_Translate = math::Vec3(0.0f, 0.0f, 0.0f);
     m_Min = move + m_Min;
     m_Max = move + m_Max;
+    m_Translate = math::Vec3(0.0f, 0.0f, 0.0f);
     m_Origin -= move;
     UpdateBounds();
 }

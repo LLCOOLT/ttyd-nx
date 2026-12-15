@@ -26,58 +26,79 @@ static inline math::Vec3 GetScreenPosition(const math::Vec3& world) {
     return pos;
 }
 
-// Bursts `count` effects `label` from `pos` over a fan from `angle`, `step` degrees apart, while
-// the effect manager has room (fewer than `max` - 100 effects).
-static inline void BurstEffects(const char* label, const math::Vec3& pos, s32 count, f32 angle, f32 step,
-                                s32 max) {
-    s32 limit = max - 100;
-    while (true) {
-        effect::EffectManager* manager = g_BattleWork->m_EffectManager;
-        if (manager->m_EffectCount < limit) {
-            effect::Entry(1.0f, manager, "damage_star", label, math::Vec3(pos), math::Vec3(0.0f, 0.0f, angle));
-        }
-        if (--count == 0) {
-            break;
-        }
-        angle += step;
+// The effects of a damage number `num` from `pos`: one per point up to 9 (fanned over 60
+// degrees), up to 32 for two digits and 32 in a tight fan for three, each burst while the effect
+// manager has room (fewer than its capacity, read once, less 100).
+// FAKE: a macro, not an inline function: main keeps a separate slot for each burst's discarded
+// EffectHandle (frame 0x120), which an inlined function's lifetime markers would let clang merge.
+#define BURST_DAMAGE_EFFECTS(label, pos, num, isPlayer)                                            \
+    if (num >= 1) {                                                                                \
+        s32 max = g_BattleWork->m_EffectManager->m_EffectMax;                                      \
+        if (num < 10) {                                                                            \
+            s32 count = num;                                                                       \
+            f32 angle;                                                                             \
+            f32 step;                                                                              \
+            if (isPlayer) {                                                                        \
+                if (num == 1) {                                                                    \
+                    angle = 45.0f;                                                                 \
+                    step = 0.0f;                                                                   \
+                } else {                                                                           \
+                    step = 60.0f / num;                                                            \
+                    angle = 15.0f;                                                                 \
+                }                                                                                  \
+            } else {                                                                               \
+                if (num == 1) {                                                                    \
+                    angle = -45.0f;                                                                \
+                    step = 0.0f;                                                                   \
+                } else {                                                                           \
+                    step = -60.0f / num;                                                           \
+                    angle = -15.0f;                                                                \
+                }                                                                                  \
+            }                                                                                      \
+        {                                                                                          \
+            s32 limit = max - 100;                                                                 \
+            for (s32 i = 0; i < count; i++) {                                                      \
+            effect::EffectManager* manager = g_BattleWork->m_EffectManager;                        \
+            if (manager->m_EffectCount < limit) {                                                  \
+            effect::Entry(1.0f, manager, "damage_star", label, math::Vec3(pos),                    \
+            math::Vec3(0.0f, 0.0f, angle));                                                        \
+            }                                                                                      \
+            angle += step;                                                                         \
+            }                                                                                      \
+        }                                                                                          \
+        } else if (num < 100) {                                                                    \
+            s32 count = num > 0x1f ? 0x20 : num;                                                   \
+            f32 fcount = static_cast<f32>(count);                                                  \
+            f32 step = (isPlayer ? 60.0f : -60.0f) / fcount;                                       \
+            f32 angle = isPlayer ? 15.0f : -15.0f;                                                 \
+        {                                                                                          \
+            s32 limit = max - 100;                                                                 \
+            for (s32 i = 0; i < count; i++) {                                                      \
+            effect::EffectManager* manager = g_BattleWork->m_EffectManager;                        \
+            if (manager->m_EffectCount < limit) {                                                  \
+            effect::Entry(1.0f, manager, "damage_star", label, math::Vec3(pos),                    \
+            math::Vec3(0.0f, 0.0f, angle));                                                        \
+            }                                                                                      \
+            angle += step;                                                                         \
+            }                                                                                      \
+        }                                                                                          \
+        } else if (num <= 999) {                                                                   \
+            s32 count = 32;                                                                        \
+            f32 angle = isPlayer ? -15.0f : 15.0f;                                                 \
+            f32 step = isPlayer ? 3.75f : -3.75f;                                                  \
+        {                                                                                          \
+            s32 limit = max - 100;                                                                 \
+            for (s32 i = 0; i < count; i++) {                                                      \
+            effect::EffectManager* manager = g_BattleWork->m_EffectManager;                        \
+            if (manager->m_EffectCount < limit) {                                                  \
+            effect::Entry(1.0f, manager, "damage_star", label, math::Vec3(pos),                    \
+            math::Vec3(0.0f, 0.0f, angle));                                                        \
+            }                                                                                      \
+            angle += step;                                                                         \
+            }                                                                                      \
+        }                                                                                          \
+        }                                                                                          \
     }
-}
-
-// The effects of a damage number: one per point up to 9 (fanned over 60 degrees), up to 32 for
-// two digits and 32 in a tight fan for three. The manager's capacity is read once.
-static inline void BurstDamageEffects(const char* label, const math::Vec3& pos, s32 num, bool isPlayer) {
-    if (num < 1) {
-        return;
-    }
-    s32 max = g_BattleWork->m_EffectManager->m_EffectMax;
-    if (num < 10) {
-        f32 angle;
-        f32 step;
-        if (!isPlayer) {
-            if (num == 1) {
-                angle = -45.0f;
-                step = 0.0f;
-            } else {
-                step = -60.0f / num;
-                angle = -15.0f;
-            }
-        } else {
-            if (num == 1) {
-                angle = 45.0f;
-                step = 0.0f;
-            } else {
-                step = 60.0f / num;
-                angle = 15.0f;
-            }
-        }
-        BurstEffects(label, pos, num, angle, step, max);
-    } else if (num < 100) {
-        s32 count = num > 0x1f ? 0x20 : num;
-        BurstEffects(label, pos, count, isPlayer ? 15.0f : -15.0f, (isPlayer ? 60.0f : -60.0f) / count, max);
-    } else if (num <= 999) {
-        BurstEffects(label, pos, 32, isPlayer ? -15.0f : 15.0f, isPlayer ? 3.75f : -3.75f, max);
-    }
-}
 
 // Writes `num` (or "max" from 999) in both text panes of `layer`.
 static inline void SetNumberText(UILayer* layer, s32 num, char16_t* text) {
@@ -111,54 +132,80 @@ void UIDamage::entry() {
     UIBase::entry();
 }
 
+// A position with its depth replaced: x and y copied lane by lane into a zero vector.
+// (set_z would insert into the old vector instead.)
+static inline void SetDepth(math::Vec3& position, f32 depth) {
+    math::Vec3 moved;
+    moved.SetX(position.get_x());
+    moved.SetY(position.get_y());
+    moved.SetZ(depth);
+    position._v = moved._v;
+}
+
+// A number whose animation is over: hidden and freed.
+static inline void FinishNumber(UIDamage::Number& number, UILayer* layer) {
+    layer->hide();
+    number.m_Kind = DAMAGE_NUMBER_KIND_NONE;
+    number.m_Position = math::Vec3::Zero();
+    number.m_Value = 0;
+}
+
 // 0x710083d0ac
 void UIDamage::draw() {
     if (m_State == 1) {
         f32 upperLower = data::GetParamData("DAMAGE_UI_LIMIT_SCREEN_UPPER_LOWER", 0)->m_Value;
         f32 leftRight = data::GetParamData("DAMAGE_UI_LIMIT_SCREEN_LEFT_RIGHT", 0)->m_Value;
-        f32 bottom = upperLower - 540.0f;
-        f32 top = 540.0f - upperLower;
         f32 left = leftRight - 960.0f;
         f32 right = 960.0f - leftRight;
-        for (s32 i = 0; i < DAMAGE_NUMBER_MAX; i++) {
-            Number& number = m_Numbers[i];
-            UILayer* done = nullptr;
+        f32 bottom = upperLower - 540.0f;
+        f32 top = 540.0f - upperLower;
+        // A 64-bit count beside the walking pointer, as in main's loop.
+        Number* it = m_Numbers;
+        for (s64 i = 0; i < DAMAGE_NUMBER_MAX; i++, it++) {
+            Number& number = *it;
             switch (number.m_Kind) {
             case DAMAGE_NUMBER_KIND_DAMAGE_HP:
                 if (number.m_Damage->isAnimeLooped(0)) {
-                    done = number.m_Damage;
+                    FinishNumber(number, number.m_Damage);
                 } else {
                     math::Vec3 screen = GetScreenPosition(number.m_Position);
-                    f32 x = screen.get_x() < left ? left : screen.get_x();
+                    f32 x = screen.get_x();
+                    f32 y = screen.get_y() - 60.0f;
+                    x = x < left ? left : x;
                     x = x > right ? right : x;
-                    f32 y = screen.get_y() - 60.0f < bottom ? bottom : screen.get_y() - 60.0f;
+                    y = y < bottom ? bottom : y;
                     y = y > top ? top : y;
-                    number.m_Damage->m_Position = math::Vec3(x, y, m_Depth);
+                    number.m_Damage->m_Position._v = math::Vec3(x, y, m_Depth)._v;
                 }
                 break;
             case DAMAGE_NUMBER_KIND_DAMAGE_FP:
                 if (number.m_Damage->isAnimeLooped(0)) {
-                    done = number.m_Damage;
+                    FinishNumber(number, number.m_Damage);
                 } else {
                     math::Vec3 screen = GetScreenPosition(number.m_Position);
-                    number.m_Damage->m_Position = math::Vec3(screen.get_x(), screen.get_y() - 60.0f, m_Depth);
+                    number.m_Damage->m_Position._v = math::Vec3(screen.get_x(), screen.get_y() - 60.0f, m_Depth)._v;
                 }
                 break;
+            // The two heal kinds as separate cases: main switches through a jump table over kinds 1-5
+            // (four cases), and its branch folding merges the two copies.
             case DAMAGE_NUMBER_KIND_HEAL_HP:
+                if (number.m_Recovery->isAnimeLooped(0)) {
+                    FinishNumber(number, number.m_Recovery);
+                } else {
+                    math::Vec3 screen = GetScreenPosition(number.m_Position);
+                    SetDepth(screen, m_Depth);
+                    number.m_Recovery->m_Position._v = screen._v;
+                }
+                break;
             case DAMAGE_NUMBER_KIND_HEAL_FP:
                 if (number.m_Recovery->isAnimeLooped(0)) {
-                    done = number.m_Recovery;
+                    FinishNumber(number, number.m_Recovery);
                 } else {
                     math::Vec3 screen = GetScreenPosition(number.m_Position);
-                    number.m_Recovery->m_Position = math::Vec3(screen.get_x(), screen.get_y(), m_Depth);
+                    SetDepth(screen, m_Depth);
+                    number.m_Recovery->m_Position._v = screen._v;
                 }
                 break;
-            }
-            if (done != nullptr) {
-                done->hide();
-                number.m_Kind = DAMAGE_NUMBER_KIND_NONE;
-                number.m_Position = math::Vec3::Zero();
-                number.m_Value = 0;
             }
         }
     }
@@ -174,9 +221,8 @@ void UIDamage::damageHP(f32 x, f32 y, f32 z, s32 num, bool isPlayer) {
     number->m_Kind = DAMAGE_NUMBER_KIND_DAMAGE_HP;
     number->m_Value = num;
     UILayer* layer = number->m_Damage;
-    f32 side = isPlayer ? -20.0f : 20.0f;
     math::Vec3 pos(x, y, z);
-    number->m_Position = pos + math::Vec3(side * g_DispScale, g_DispScale * 35.0f, 0.0f);
+    number->m_Position._v = (pos + math::Vec3((isPlayer ? -20.0f : 20.0f) * g_DispScale, g_DispScale * 35.0f, 0.0f))._v;
     if (layer != nullptr) {
         layer->changeAnime("Eff_Damage_IO", 0, 1, 0.0f);
         layer->changeAnime("Eff_Damage_Star", 1, 1, 0.0f);
@@ -187,18 +233,9 @@ void UIDamage::damageHP(f32 x, f32 y, f32 z, s32 num, bool isPlayer) {
             number->m_Damage->hideLocator("Txt_Num");
         }
     }
-    BurstDamageEffects("Eff_CMN_GEN_Star_Hit", pos, num, isPlayer);
+    BURST_DAMAGE_EFFECTS("Eff_CMN_GEN_Star_Hit", pos, num, isPlayer);
 }
 
-// A position with its depth replaced: x and y copied lane by lane into a zero vector.
-// (set_z would insert into the old vector instead.)
-static inline void SetDepth(math::Vec3& position, f32 depth) {
-    math::Vec3 moved;
-    moved.SetX(position.get_x());
-    moved.SetY(position.get_y());
-    moved.SetZ(depth);
-    position._v = moved._v;
-}
 
 // 0x710083da34
 UIDamage::Number* UIDamage::getFreeNumber() {
@@ -247,9 +284,8 @@ void UIDamage::damageFP(f32 x, f32 y, f32 z, s32 num, bool isPlayer) {
     number->m_Kind = DAMAGE_NUMBER_KIND_DAMAGE_FP;
     number->m_Value = num;
     UILayer* layer = number->m_Damage;
-    f32 side = isPlayer ? -20.0f : 20.0f;
     math::Vec3 pos(x, y, z);
-    number->m_Position = pos + math::Vec3(side * g_DispScale, g_DispScale * 35.0f, 0.0f);
+    number->m_Position._v = (pos + math::Vec3((isPlayer ? -20.0f : 20.0f) * g_DispScale, g_DispScale * 35.0f, 0.0f))._v;
     if (layer != nullptr) {
         layer->changeAnime("Eff_Damage_IO", 0, 1, 0.0f);
         layer->changeAnime("Eff_Damage_Flower", 1, 1, 0.0f);
@@ -260,7 +296,7 @@ void UIDamage::damageFP(f32 x, f32 y, f32 z, s32 num, bool isPlayer) {
             number->m_Damage->hideLocator("Txt_Num");
         }
     }
-    BurstDamageEffects("Eff_CMN_BTL_Damage_Flower", pos, num, isPlayer);
+    BURST_DAMAGE_EFFECTS("Eff_CMN_BTL_Damage_Flower", pos, num, isPlayer);
 }
 
 // 0x710083e31c

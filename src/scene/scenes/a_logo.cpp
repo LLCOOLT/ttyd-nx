@@ -82,28 +82,30 @@ A_Logo::A_Logo(Manager* manager)
     // The camera the logos are drawn with, 200 in front of the origin.
     {
         gfx::Camera::InitArg cameraArg;
-        cameraArg.m_Name = "logo_camera";
-        cameraArg.m_IsOrtho = true;
+        // The fields are filled in the order main stores them (paired stores: Unk2c/Scale before Near/Far,
+        // the memory before the ortho flag); in field order the merged stores come out swapped.
         cameraArg.m_FovyRad = nn::util::detail::FloatPi / nn::util::detail::FloatDegree180 * 45.0f;
         cameraArg.m_Aspect = 16.0f / 9.0f;
-        cameraArg.m_Left = -960.0f;
         cameraArg.m_Right = 960.0f;
-        cameraArg.m_Near = 0.0f;
-        cameraArg.m_Far = 500.0f;
+        cameraArg.m_Unk2c = 0.0f;
+        cameraArg.m_Left = -960.0f;
+        cameraArg.m_Name = "logo_camera";
+        cameraArg.m_Memory = nullptr;
+        cameraArg.m_Scale = 1.0f;
         cameraArg.m_Bottom = -540.0f;
         cameraArg.m_Top = 540.0f;
-        cameraArg.m_Unk2c = 0.0f;
-        cameraArg.m_Scale = 1.0f;
-        cameraArg.m_Memory = nullptr;
+        cameraArg.m_Near = 0.0f;
+        cameraArg.m_Far = 500.0f;
+        cameraArg.m_IsOrtho = true;
         gfx::Manager* gfxManager = gfx::g_Manager;
         gfx::Camera* camera = new gfx::Camera(gfxManager, cameraArg);
         gfxManager->addCamera(camera);
         m_Camera = camera;
     }
     gfx::cam::View* view = m_Camera->m_View;
-    view->m_Eye = math::Vec3(0.0f, 0.0f, 200.0f);
-    view->m_At = math::Vec3(0.0f, 0.0f, 0.0f);
     view->m_Up = math::Vec3(0.0f, 1.0f, 0.0f);
+    view->m_At = math::Vec3(0.0f, 0.0f, 0.0f);
+    view->m_Eye = math::Vec3(0.0f, 0.0f, 200.0f);
     view->calcLookAt(false);
 
     // The scene the logos are drawn in.
@@ -121,7 +123,8 @@ A_Logo::A_Logo(Manager* manager)
     gfx::element::Manager* elementManager = m_Scene->m_ElementManager.get();
     elementManager->m_DepthTest = false;
     for (s32 i = 0; i < 3; i++) {
-        pfnc_nvnDepthStencilStateSetDepthTestEnable(elementManager->m_DepthStencilStates[i].GetNvnDepthStencilState(), false);
+        NVNdepthStencilState* state = elementManager->m_DepthStencilStates[i].GetNvnDepthStencilState();
+        pfnc_nvnDepthStencilStateSetDepthTestEnable(state, false);
     }
     {
         gfx::SceneObj* target = m_Scene;
@@ -148,7 +151,7 @@ bool A_Logo::exec() {
     // Once the save system's tasks are idle, preload the first map's files: the title demo's
     // when the save's event is not the start ("STG0_00").
     if (!m_Started && save::g_Manager->m_Storage->m_Tasks->isIdle()) {
-        m_IsDemo = std::string(pouch::g_PouchData->configGswEvent) != "STG0_00";
+        m_IsDemo = std::string(pouch::g_PouchData->config.configGswEvent) != "STG0_00";
         fs::g_Manager->preLoad(m_IsDemo ? "dmo_00" : "sys_03", true, false, false);
         m_Started = true;
     }

@@ -301,6 +301,7 @@ MainCamera::MainCamera(gfx::CameraController* controller)
       m_RoadProjectionNear(1.0f),
       m_Road(nullptr),
       m_Active(true),
+      m_AnimTarget(util::HandleBase::FieldsFirst()),
       m_Controller(controller) {
     m_Name[0] = '\0';
     m_Road = new RoadCamera();
@@ -316,22 +317,58 @@ MainCamera::~MainCamera() {
 // 0x71003cad98
 void MainCamera::reset(s32 option) {
     if ((option >> 1) & 1) {
-        ResetShift(m_ShiftTranslateX, m_ShiftXReserveCount, m_ShiftXMaxSpeed, m_ShiftXMaxAccel);
-        ResetShift(m_ShiftX, m_ShiftXReserveCount, m_ShiftXMaxSpeed, m_ShiftXMaxAccel);
-        ResetShift(m_PartyShift, m_ShiftXReserveCount, m_ShiftXMaxSpeed, m_ShiftXMaxAccel);
+        m_ShiftTranslateX.Shift::reset();
+        m_ShiftX.Shift::reset();
+        m_PartyShift.Shift::reset();
         m_PartyShift.m_Damp = 0.0f;
         m_PartyShift.m_LastValue = 0.0f;
         m_PartyShift.m_Paused = false;
+        m_ShiftTranslateX.m_Max = m_ShiftXMaxSpeed;
+        m_ShiftX.m_Max = m_ShiftXMaxSpeed;
+        m_PartyShift.m_Max = m_ShiftXMaxSpeed;
+        m_ShiftTranslateX.m_ReserveCount = m_ShiftXReserveCount;
+        m_ShiftX.m_ReserveCount = m_ShiftXReserveCount;
+        m_PartyShift.m_ReserveCount = m_ShiftXReserveCount;
+        m_ShiftTranslateX.m_Accel = m_ShiftXMaxAccel;
+        m_ShiftX.m_Accel = m_ShiftXMaxAccel;
+        m_PartyShift.m_Accel = m_ShiftXMaxAccel;
     }
     if ((option >> 2) & 1) {
-        ResetShift(m_ShiftTranslateY, m_ShiftYReserveCount, m_ShiftYMaxSpeed, m_ShiftYMaxAccel);
-        ResetShift(m_ShiftY, m_ShiftYReserveCount, m_ShiftYMaxSpeed, m_ShiftYMaxAccel);
+        m_ShiftTranslateY.Shift::reset();
+        m_ShiftY.Shift::reset();
+        m_ShiftTranslateY.m_Max = m_ShiftYMaxSpeed;
+        m_ShiftY.m_Max = m_ShiftYMaxSpeed;
+        m_ShiftTranslateY.m_ReserveCount = m_ShiftYReserveCount;
+        m_ShiftY.m_ReserveCount = m_ShiftYReserveCount;
+        m_ShiftTranslateY.m_Accel = m_ShiftYMaxAccel;
+        m_ShiftY.m_Accel = m_ShiftYMaxAccel;
     }
     if ((option >> 3) & 1) {
         m_ResetRoad = true;
     }
     m_Listener.m_Disable = false;
 }
+
+namespace {
+struct ShiftParam {
+    bool disable;
+    f32 rate;
+    f32 rateZScale;
+    f32 viewRate;
+    f32 reserveCount;
+    f32 maxSpeed;
+    f32 maxAccel;
+};
+struct ListenerPrefix {
+    s32 mode;
+    f32 param[3];
+    nn::util::Vector3f pos;
+    bool disable;
+    bool settled;
+    bool alwaysHomingPlayer;
+    bool smoothMove;
+};
+}  // namespace
 
 // 0x71003caf08
 void MainCamera::copyState(const MainCamera& source) {
@@ -344,49 +381,35 @@ void MainCamera::copyState(const MainCamera& source) {
     copyTo(const_cast<MainCamera*>(&source));
     m_Name[0] = '\0';
     m_UseRoad = source.m_UseRoad;
+    m_UseAnim = source.m_UseAnim;
     m_StaticTarget.m_Pos = source.m_StaticTarget.m_Pos;
-    m_ViewAngleY = source.m_ViewAngleY;
-    m_DisableShiftX = source.m_DisableShiftX;
-    m_ShiftXRate = source.m_ShiftXRate;
-    m_ShiftXRateZScale = source.m_ShiftXRateZScale;
-    m_ShiftXViewRate = source.m_ShiftXViewRate;
-    m_ShiftXReserveCount = source.m_ShiftXReserveCount;
-    m_ShiftXMaxSpeed = source.m_ShiftXMaxSpeed;
-    m_ShiftXMaxAccel = source.m_ShiftXMaxAccel;
-    m_DisableShiftY = source.m_DisableShiftY;
-    m_ShiftYRate = source.m_ShiftYRate;
-    m_ShiftYRateZScale = source.m_ShiftYRateZScale;
-    m_ShiftYViewRate = source.m_ShiftYViewRate;
-    m_ShiftYReserveCount = source.m_ShiftYReserveCount;
-    m_ShiftYMaxSpeed = source.m_ShiftYMaxSpeed;
-    m_ShiftYMaxAccel = source.m_ShiftYMaxAccel;
-    m_ShiftTranslateX = source.m_ShiftTranslateX;
-    m_ShiftTranslateY = source.m_ShiftTranslateY;
-    m_ShiftX = source.m_ShiftX;
-    m_ShiftY = source.m_ShiftY;
-    static_cast<Shift&>(m_PartyShift) = source.m_PartyShift;
-    m_PartyShift.m_LastValue = source.m_PartyShift.m_LastValue;
-    m_PartyShift.m_Paused = source.m_PartyShift.m_Paused;
+    memcpy(&m_DisableShiftX, &source.m_DisableShiftX, sizeof(ShiftParam));
+    memcpy(&m_DisableShiftY, &source.m_DisableShiftY, sizeof(ShiftParam));
+    memcpy(&m_ShiftTranslateX.m_Inverted, &source.m_ShiftTranslateX.m_Inverted, 0x49);
+    memcpy(&m_ShiftTranslateY.m_Inverted, &source.m_ShiftTranslateY.m_Inverted, 0x49);
+    memcpy(&m_ShiftX.m_Inverted, &source.m_ShiftX.m_Inverted, 0x49);
+    memcpy(&m_ShiftX.m_Inverted, &source.m_ShiftX.m_Inverted, 0x49);
+    memcpy(&m_PartyShift.m_Inverted, &source.m_PartyShift.m_Inverted, 0x49);
+    memcpy(&m_PartyShift.m_Damp, &source.m_PartyShift.m_Damp, 0x11);
     m_AnimOffset = source.m_AnimOffset;
     m_AnimRotateY = source.m_AnimRotateY;
-    m_Target = source.m_Target;
+    Target* target = const_cast<Target*>(source.m_Target.get());
+    m_Target.reset();
+    if (target != nullptr) {
+        m_Target.set(target);
+    }
     m_ResetRoad = source.m_ResetRoad;
     strcpy(m_AnimName, source.m_AnimName);
     m_AnimTarget = source.m_AnimTarget;
     m_AnimFrame = source.m_AnimFrame;
     m_Road->copyState(*source.m_Road);
     m_Active = true;
-    m_Listener.m_Mode = source.m_Listener.m_Mode;
-    m_Listener.m_Param[0] = source.m_Listener.m_Param[0];
-    m_Listener.m_Param[1] = source.m_Listener.m_Param[1];
-    m_Listener.m_Param[2] = source.m_Listener.m_Param[2];
-    m_Listener.m_Pos = source.m_Listener.m_Pos;
-    m_Listener.m_Disable = source.m_Listener.m_Disable;
-    m_Listener.m_AlwaysHomingPlayer = source.m_Listener.m_AlwaysHomingPlayer;
-    m_Listener.m_SmoothMove = source.m_Listener.m_SmoothMove;
+    *reinterpret_cast<ListenerPrefix*>(&m_Listener.m_Mode) =
+        *reinterpret_cast<const ListenerPrefix*>(&source.m_Listener.m_Mode);
     if (this != &source) {
         m_Listener.m_History = source.m_Listener.m_History;
     }
+    m_ViewAngleY = source.m_ViewAngleY;
 }
 
 // The camera animation of the model camera->m_AnimTarget names: camera->m_AnimFrame (0-15) picks the model's

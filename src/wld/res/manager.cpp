@@ -1163,6 +1163,9 @@ void Manager::setupMap() {
     if (m_MapLoaded) {
         return;
     }
+    // Declared first: its stack slot (shared by StackColoring with the later temporaries) comes
+    // before the script context's in the frame, as in main.
+    char path[0x80];
     snd::SetListenerPos(0.0f, LISTENER_AWAY_Y, 0.0f);
     res::PushCategory(RES_CATEGORY_MAP);
     if (!m_SceneMap && m_MapDefaultScript.get() != nullptr) {
@@ -1187,13 +1190,14 @@ void Manager::setupMap() {
 
     // The field camera goes back to its bottom state, which follows Mario again with its
     // defaults: target distance 25 at a 10 degree pitch, no zoom, the listener on the view.
-    player::PlayerHandle handle = g_Manager->m_PlayerManager->entry();
-    player::Player* mario = handle.get();
+    player::Player* mario = g_Manager->m_PlayerManager->entry().get();
     cam::Manager* camera = g_Wld->m_CamManager;
     if (camera->m_Level >= 1) {
         camera->revertState(0, 0.0f, 1.0f, 0xb);
     }
-    g_Wld->m_GfxObj->getCamera3d()->m_ParentTimer = m_Timer;
+    // The camera first, then the timer (main reads m_Timer after the scene pick).
+    auto* camera3d = g_Wld->m_GfxObj->getCamera3d();
+    camera3d->m_ParentTimer = m_Timer;
     cam::MainCamera* bottom = g_Wld->m_CamManager->m_States[0];
     bottom->m_Target.assign(mario->m_CamTarget.get());
     g_Wld->m_CamManager->m_States[0]->m_RoadProjectionNear = 1.0f;
@@ -1224,8 +1228,11 @@ void Manager::setupMap() {
     // The map character: made from the map's entry and named after its map id; it loads the
     // map's model, collision, road camera and script (Gmap::init).
     gmap::Manager* gmaps = g_Manager->m_GmapManager;
+    // init's arguments are read before the allocation (main keeps them across operator new).
+    const gmap::MapData* data = m_MapData;
+    const char* mapId = data->m_MapId;
     gmap::Gmap* gmap = new gmap::Gmap(gmaps);
-    gmap->init(m_MapData->m_MapId, m_MapData);
+    gmap->init(mapId, data);
     gmaps->m_ChrList.push_back(*gmap);
     // Outside the viewer the map's "prepare" script starts at once (the Prepare state).
     gmap = g_Manager->m_GmapManager->getGmap();
@@ -1252,13 +1259,16 @@ void Manager::setupMap() {
     const char* params = m_MapData->m_RenderParamsId != nullptr ? m_MapData->m_RenderParamsId : m_MapData->m_MapId;
     g_Wld->m_GfxObj->loadSettings(0, params, m_MapData->m_Group, true);
     g_Wld->m_GfxObj->setupMapGfx(GfxObj::CATEGORY_FLD, m_MapData->m_MapId, nullptr, nullptr);
-    g_Wld->m_GfxObj->m_MapOption = m_MapData->m_MapOption > 0;
+    GfxObj* gfxObj = g_Wld->m_GfxObj;
+    gfxObj->m_MapOption = m_MapData->m_MapOption > 0;
 
     // The image-based lighting cubes: the course's ("map" slot) and the room's ("dispos" slot).
-    char path[0x80];
-    snprintf(path, sizeof(path), "contents:/graphics/textures/ibl/%s.bntx", m_MapData->m_CourseId);
+    // Both ids are read once, before the first path (main: one ldp, the room id kept across loadMap).
+    const char* courseId = m_MapData->m_CourseId;
+    const char* roomId = m_MapData->m_MapId;
+    snprintf(path, sizeof(path), "contents:/graphics/textures/ibl/%s.bntx", courseId);
     gfx::g_Manager->m_TextureLibrary->loadMap(1, path);
-    snprintf(path, sizeof(path), "contents:/graphics/textures/ibl/%s.bntx", m_MapData->m_MapId);
+    snprintf(path, sizeof(path), "contents:/graphics/textures/ibl/%s.bntx", roomId);
     gfx::g_Manager->m_TextureLibrary->loadDispos(1, path);
 
     eft::g_Manager->pushCategory(g_Wld->m_GfxObj->m_Scenes[0].m_SceneObj, g_Wld->m_GfxObj->m_Scenes[0].m_SceneObj2d,
@@ -1929,6 +1939,13 @@ void Manager::setupViewerMap() {
 // Clears the switches of the map left behind: the groups named, comma-separated, by the exit
 // link's sub-direction ("ALL" every local switch, "" the course's), or the course's group when
 // the next map is in another course.
+static inline std::vector<std::string> SplitSwitchGroups(const std::string& text, const std::string& sep) {
+    std::regex separator(sep);
+    std::sregex_token_iterator it(text.begin(), text.end(), separator, -1);
+    std::sregex_token_iterator end;
+    return std::vector<std::string>(it, end);
+}
+
 // 0x71003efe84
 void Manager::clearSwitchGroups() {
     const gmap::MapData* next =
@@ -1942,21 +1959,31 @@ void Manager::clearSwitchGroups() {
         return;
     }
 
-    std::string text = groups;
-    std::regex separator(std::string(","));
-    std::sregex_token_iterator it(text.begin(), text.end(), separator, -1);
-    std::sregex_token_iterator end;
-    std::vector<std::string> names(it, end);
-    for (const std::string& group : names) {
-        if (group == "ALL") {
-            pouch::g_Switch->m_Lsw.clear();
-            pouch::g_Switch->m_Lswf.clear();
-        } else if (group == "") {
-            if (!sameCourse) {
-                pouch::g_Switch->clearGroup("COURCE");
+    std::vector<std::string> names = SplitSwitchGroups(groups, ",");
+    if (!names.empty()) {
+        if (sameCourse) {
+            for (const std::string& group : names) {
+                if (group == "ALL") {
+                    pouch::Switch* sw = pouch::g_Switch;
+                    sw->m_Lsw.clear();
+                    sw->m_Lswf.clear();
+                } else if (group == "") {
+                } else {
+                    pouch::g_Switch->clearGroup(group.c_str());
+                }
             }
         } else {
-            pouch::g_Switch->clearGroup(group.c_str());
+            for (const std::string& group : names) {
+                if (group == "ALL") {
+                    pouch::Switch* sw = pouch::g_Switch;
+                    sw->m_Lsw.clear();
+                    sw->m_Lswf.clear();
+                } else if (group == "") {
+                    pouch::g_Switch->clearGroup("COURCE");
+                } else {
+                    pouch::g_Switch->clearGroup(group.c_str());
+                }
+            }
         }
     }
 }
@@ -2001,16 +2028,20 @@ void Manager::clearNpcGroups() {
     }
     std::string& log0 = DeathGroupLog(pouch->deathInfo, 0);
     if (!log0.empty()) {
-        std::string tmp = "NPC_";
-        tmp.append(log0.c_str());
-        group = tmp;
+        {
+            std::string tmp = "NPC_";
+            tmp.append(log0.c_str());
+            group = tmp;
+        }
         pouch::g_Switch->clearGroup(group.c_str());
     }
     std::string& log1 = DeathGroupLog(pouch->deathInfo, 1);
     if (!log1.empty()) {
-        std::string tmp = "NPC_";
-        tmp.append(log1.c_str());
-        group = tmp;
+        {
+            std::string tmp = "NPC_";
+            tmp.append(log1.c_str());
+            group = tmp;
+        }
         pouch::g_Switch->clearGroup(group.c_str());
     }
     log0 = "";

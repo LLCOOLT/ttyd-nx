@@ -25,6 +25,23 @@ VirtualRenderComponent::~VirtualRenderComponent() {}
 
 void VirtualRenderComponent::calc() {}
 
+// The shader for the material's shading model: pera and mario by their thickness option.
+// FAKE: an invented function with external linkage and one caller, inlined only at the link
+// (docs/FAKES.md); in beginShape itself the string compares would cost the tail call.
+std::shared_ptr<Shader> SelectVirtualShader(const VirtualRenderComponent* component,
+                                            const nn::g3d::ResShaderAssign* assign) {
+    std::string archive(assign->GetShaderArchiveName());
+    std::string shadingModel(assign->GetShadingModelName());
+    if (shadingModel == "pera" || shadingModel == "mario") {
+        const char* thickness = assign->FindShaderOption("thickness");
+        return component->m_PeraShaders[thickness != nullptr && *thickness == '1'];
+    }
+    if (archive == "base") {
+        return component->m_BaseShader;
+    }
+    return component->m_PeraShaders[0];
+}
+
 // 0x71009dddc0
 void VirtualRenderComponent::beginShape(CommandBuffer& buffer, u64 shaderType, ModelShaderType collectType, s32 shapeIndex) {
     if (collectType != 0x14 || !m_Enable) {
@@ -33,20 +50,7 @@ void VirtualRenderComponent::beginShape(CommandBuffer& buffer, u64 shaderType, M
     const nn::g3d::ResModel* resModel = static_cast<const nn::g3d::ResModel*>(m_Model->getResFile());
     s32 materialIndex = resModel->GetShape(shapeIndex)->GetMaterialIndex();
     const nn::g3d::ResShaderAssign* assign = m_Model->m_Materials[materialIndex]->m_ShaderAssign;
-    // The shader for the material's shading model: pera and mario by their thickness option.
-    auto selectShader = [&]() -> std::shared_ptr<Shader> {
-        std::string archive(assign->GetShaderArchiveName());
-        std::string shadingModel(assign->GetShadingModelName());
-        if (shadingModel == "pera" || shadingModel == "mario") {
-            const char* thickness = assign->FindShaderOption("thickness");
-            return m_PeraShaders[thickness != nullptr && *thickness == '1'];
-        }
-        if (archive == "base") {
-            return m_BaseShader;
-        }
-        return m_PeraShaders[0];
-    };
-    std::shared_ptr<Shader> shader = selectShader();
+    std::shared_ptr<Shader> shader = SelectVirtualShader(this, assign);
     shader->load(buffer.current());
 }
 

@@ -11,6 +11,31 @@
 #include "global/c_tree_wii_u.h"
 #include "math/vec3.h"
 
+// Fake form (docs/FAKES.md): main inlines the four-element step of HitCapsule's sort into the sort,
+// its five-element step and its insertion step; ours finds it too costly (cost 610 against 394),
+// so this copy of the library's __sort4 is forced inline.
+namespace std {
+template <>
+__attribute__((always_inline)) inline unsigned __sort4<__less<CFaceHitQuery::Hit, CFaceHitQuery::Hit>&, CFaceHitQuery::Hit*>(
+    CFaceHitQuery::Hit* __x1, CFaceHitQuery::Hit* __x2, CFaceHitQuery::Hit* __x3, CFaceHitQuery::Hit* __x4,
+    __less<CFaceHitQuery::Hit, CFaceHitQuery::Hit>& __c) {
+    unsigned __r = __sort3<__less<CFaceHitQuery::Hit, CFaceHitQuery::Hit>&>(__x1, __x2, __x3, __c);
+    if (__c(*__x4, *__x3)) {
+        swap(*__x3, *__x4);
+        ++__r;
+        if (__c(*__x3, *__x2)) {
+            swap(*__x2, *__x3);
+            ++__r;
+            if (__c(*__x2, *__x1)) {
+                swap(*__x1, *__x2);
+                ++__r;
+            }
+        }
+    }
+    return __r;
+}
+}  // namespace std
+
 // The unit normal of the triangle a, b, c (0x710020b930; returned in memory). The declaration in
 // global/c_collision_scene.h with an out pointer is an older guess at the signature.
 math::Vec3 CalcTriangleNormal(const math::Vec3& a, const math::Vec3& b, const math::Vec3& c);
@@ -964,57 +989,70 @@ static const char s_NoName[] = "";
 
 // 0x710020d8d0
 const char* CCollisionScene::GetGroupName(const GroupNode& node, bool withParts) const {
+    u16 group = node.m_Group;
     if (node.m_Kind == KIND_PART) {
-        s32 part = m_Parts.FindGroup(node.m_Group);
+        s32 part = m_Parts.FindGroup(group);
         if (part < 0) {
             return nullptr;
         }
         if (m_Parts.m_NamePool == nullptr || m_Parts.m_NameOffsets == nullptr) {
             return s_NoName;
         }
-        if ((u32)part >= m_Parts.m_Count) {
-            part = m_Parts.m_Count - 1;
+        u32 name = part;
+        if (name >= m_Parts.m_Count) {
+            name = m_Parts.m_Count - 1;
         }
-        return m_Parts.m_NamePool + m_Parts.m_NameOffsets[part];
+        return m_Parts.m_NamePool + m_Parts.m_NameOffsets[name];
     }
     if (node.m_Kind == KIND_MESH) {
-        s32 mesh = FindMeshGroup(node.m_Group);
+        s32 mesh = -1;
+        const CMeshWiiU* m = m_Model.m_Meshes;
+        for (u32 i = 0, n = m_Model.m_MeshCount; i < n; i++, m++) {
+            if (m->m_Group == group) {
+                mesh = m - m_Model.m_Meshes;
+                break;
+            }
+        }
         if (mesh >= 0) {
             return GetMesh(mesh)->m_Name;
         }
         if (!withParts) {
             return nullptr;
         }
-        s32 part = m_Parts.FindGroup(node.m_Group);
+        s32 part = m_Parts.FindGroup(group);
         if (part < 0) {
             return nullptr;
         }
         if (m_Parts.m_NamePool == nullptr || m_Parts.m_NameOffsets == nullptr) {
             return s_NoName;
         }
-        if ((u32)part >= m_Parts.m_Count) {
-            part = m_Parts.m_Count - 1;
+        u32 name = part;
+        if (name >= m_Parts.m_Count) {
+            name = m_Parts.m_Count - 1;
         }
-        return m_Parts.m_NamePool + m_Parts.m_NameOffsets[part];
+        return m_Parts.m_NamePool + m_Parts.m_NameOffsets[name];
     }
     const CBShapeData& data = m_ShapeData;
     if (data.m_Groups == nullptr) {
         return nullptr;
     }
-    u16 group = node.m_Group;
-    s32 index;
-    if ((index = data.FindAabbGroup(group)) >= 0) {
+    s32 index = -1;
+    for (u32 i = 0; i < data.m_Aabbs.m_Count; i++) {
+        if (data.m_Groups[i] == group) {
+            index = i;
+            break;
+        }
+    }
+    if (index >= 0) {
     } else if ((index = data.FindObbGroup(group)) >= 0) {
-        index += data.m_Aabbs.m_Count;
     } else if ((index = data.FindHullGroup(group)) >= 0) {
-        index += data.m_Aabbs.m_Count + data.m_Obbs.m_Count;
     } else {
         return nullptr;
     }
-    if ((u32)index >= data.m_Aabbs.m_Count + data.m_Obbs.m_Count + data.m_Hulls.m_Count) {
+    if (data.m_Aabbs.m_Count + data.m_Obbs.m_Count + data.m_Hulls.m_Count <= (u32)index) {
         return nullptr;
     }
-    return data.m_NamePool + data.m_NameOffsets[index];
+    return data.m_NamePool + data.m_NameOffsets[(u32)index];
 }
 
 // 0x710020dac0

@@ -50,7 +50,7 @@ static inline bool ProjectAbove(math::Vec3* screen, const math::Vec3& pos) {
 }
 
 // Shows the button over the first audience member about to throw something, and sounds the
-// caution as the button appears: "Bad" when the thrown item is of kind 12, else "Good".
+// caution as the button appears: "Bad" when item 0 (see below) is of kind 12, else "Good".
 // 0x710086bb8c
 void UIAudienceAttack::draw() {
     UIBase::draw();
@@ -61,26 +61,29 @@ void UIAudienceAttack::draw() {
     bool found = false;
     math::Vec3 memberPos(0.0f, 0.0f, 0.0f);
     bool bad = false;
-    for (s32 i = 0; i < AUDIENCE_MAX; i++) {
-        const AudienceMember& member = audience->m_Members[i];
-        if ((member.m_Flags & 0x103) != 1 || member.m_ItemOnIndex == -1) {
+    const AudienceMember* member = audience->m_Members;
+    for (s32 i = 0; i < AUDIENCE_MAX; i++, member++) {
+        if ((member->m_Flags & 0x103) != 1 || member->m_ItemOnIndex == -1) {
             continue;
         }
-        const AudienceItem& item = audience->m_Items[member.m_ItemOnIndex];
+        const AudienceItem& item = audience->m_Items[member->m_ItemOnIndex];
         if ((item.m_Seq >= 5 && item.m_Seq != 7) || !(item.m_Flags & 2)) {
             continue;
         }
+        const f32* p = reinterpret_cast<const f32*>(&member->m_Position);
         audience->m_AttackAudienceNo = i;
-        f32 x = member.m_Position.get_x();
-        f32 y = member.m_Position.get_y();
-        f32 z = member.m_Position.get_z();
+        f32 x = p[0];
         audience->m_AttackAudienceX = x;
+        f32 y = p[1];
         audience->m_AttackAudienceY = y;
+        f32 z = p[2];
         audience->m_AttackAudienceZ = z + 3.0f;
         memberPos = math::Vec3(x, y, z);
         found = true;
 
-        const fld::item::ItemData* itemData = fld::data::GetItemData(item.m_ItemNo);
+        // The game reads the id of item 0 here, not of the item this member throws.
+        const fld::item::ItemData* itemData =
+            fld::data::GetItemData(g_BattleWork->m_Audience->m_Items[0].m_ItemNo);
         if (itemData != nullptr && itemData->kind == 12) {
             bad = true;
         }

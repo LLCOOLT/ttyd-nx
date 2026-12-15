@@ -96,15 +96,20 @@ static CommandBuffer* GetOwner(nn::gfx::CommandBuffer* buffer) {
 }
 
 // 0x71002496e0
+// The InitArg is cleared before the name is formatted, as in the constructor; the offset and size are
+// read into locals before the buffer is picked (main's order).
 void CommandBuffer::outOfCommandMemory(nn::gfx::CommandBuffer* buffer, const nn::gfx::OutOfMemoryEventArg& arg) {
     CommandBuffer* self = GetOwner(buffer);
     s32 current = self->m_Current;
     Memory& memory = self->m_Memory[current];
     u64 index = ++memory.m_Used[0];
     if (memory.m_Commands.size() <= index) {
+        GpuMemory::InitArg memoryArg;
+        memoryArg.m_Name = nullptr;
+        memoryArg.m_Property = nn::gfx::MemoryPoolProperty_CpuUncached | nn::gfx::MemoryPoolProperty_GpuCached;
+        memoryArg.m_Size = 0;
         char name[0x20];
         snprintf(name, sizeof(name), "CmdBuf_%s%d_%zd", self->m_Name, current, index);
-        GpuMemory::InitArg memoryArg;
         memoryArg.m_Name = name;
         memoryArg.m_Property = nn::gfx::MemoryPoolProperty_CpuUncached | nn::gfx::MemoryPoolProperty_GpuCached;
         memoryArg.m_Size = self->m_CommandSize;
@@ -115,8 +120,9 @@ void CommandBuffer::outOfCommandMemory(nn::gfx::CommandBuffer* buffer, const nn:
     }
     size_t alignment = nn::gfx::CommandBuffer::GetCommandMemoryAlignment(&self->m_Manager->m_Device);
     GpuMemory* block = memory.m_Commands[index];
-    self->m_Buffers[self->m_Current].AddCommandMemory(&block->m_Pool, (block->m_Offset + alignment - 1) & -alignment,
-                                                      block->m_Size);
+    size_t offset = (block->m_Offset + alignment - 1) & -alignment;
+    size_t size = block->m_Size;
+    self->m_Buffers[self->m_Current].AddCommandMemory(&block->m_Pool, offset, size);
 }
 
 // 0x7100249900

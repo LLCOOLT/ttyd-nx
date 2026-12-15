@@ -54,6 +54,12 @@ struct GpuMemory {
         return offset;
     }
 
+    // Goes back to the offset pushMemoryOffsets saved last.
+    void popOffset() {
+        m_Offset = m_SavedOffsets.back();
+        m_SavedOffsets.pop_back();
+    }
+
     Manager* m_Manager;               // 0x00
     char m_Name[0x20];                // 0x08
     s32 m_Property;                   // 0x28

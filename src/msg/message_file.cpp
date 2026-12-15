@@ -213,7 +213,7 @@ static inline __attribute__((always_inline)) s32 LabelTextSize(const std::vector
 // FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
 // would inline this draft otherwise (smaller than the original, or another shape).
 __attribute__((noinline)) s32 Manager::getTextSize(const char* label) {
-    return LabelTextSize(m_Files, label, sizeof(u" "));
+    return LabelTextSize(m_Files, label, sizeof(char16_t));
 }
 
 // 0x7100289788
@@ -627,7 +627,7 @@ size_t Manager::copyText(u16* out, size_t outSize, const u16* text, size_t size,
 // 0x710028a658
 s32 Manager::getCharNum(const char* label) {
     const u16* text = getText(label);
-    s32 units = sizeof(u" ");
+    size_t units = sizeof(u" ") / sizeof(u16);
     for (const FileEntry& entry : m_Files) {
         MessageFile* file = entry.first;
         if (file->isFlag(fs::File::FLAG_READY)) {
@@ -639,19 +639,25 @@ s32 Manager::getCharNum(const char* label) {
         }
     }
     s32 count = 0;
-    for (s32 i = 0; i < units; i++, text++) {
+    for (size_t i = 0; i < units; i++, text++) {
         switch (*text) {
         case 0:
             return count;
         case u'\n':
             break;
-        case LMS_CHAR_TAG:
+        case LMS_CHAR_TAG: {
             // A ruby tag (group 0, type 0) counts as its base text.
-            if (text[1] == 0 && text[2] == 0) {
+            const u16* params = text + 3;
+            size_t size = *params / 2;
+            u16 group = text[1];
+            u16 type = text[2];
+            bool ruby = group == 0 && type == 0;
+            if (ruby) {
                 count += text[5] / 2;
             }
-            text += 3 + text[3] / 2;
+            text = params + size;
             break;
+        }
         case LMS_CHAR_TAG_END:
             text += 2;
             break;
@@ -714,40 +720,30 @@ const char* Manager::getHolder(const char* label) {
 // FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
 // would inline this draft otherwise (smaller than the original, or another shape).
 __attribute__((noinline)) const char* Manager::getVoice(const char* label) {
-    const char* holder = FindHolder(m_Files, m_Project, label);
+    const TextAttr* attr = FindTextAttr(m_Files, label);
+    if (attr == nullptr) {
+        return nullptr;
+    }
+    const char* holder = LMS_GetAttrListItemNameByLabel(m_Project->m_Binary, "holder", attr->holder);
     if (holder == nullptr) {
         return nullptr;
     }
-    s32 index = -1;
-    for (s32 i = 0; i < 20; i++) {
+    s64 i = 0;
+    for (; i < 20; i++) {
         if (strcmp(holder, s_VoiceTable[i].holder) == 0) {
-            index = i;
-            break;
+            // FAKE: keeps `i` as a single index into s_VoiceTable after the unrolled strcmp loop.
+            FAKE_VALUE(i);
+            goto found;
         }
     }
-    switch (index) {
-    case 0:
-    case 1:
-    case 2:
-    case 3:
-    case 4:
-    case 5:
-    case 6:
-    case 7:
-    case 8:
-    case 9:
-    case 17:
-    case 18:
-    case 19:
-        return s_VoiceTable[index].voice;
-    case 10:
-    case 11:
-    case 12:
-    case 13:
-    case 14:
-    case 15:
-    case 16: {
-        const char* name = s_VoiceTable[index].dataName;
+    return nullptr;
+found:
+    // FAKE: reproduces main's 0x11fc00 (cases 10..16, 20) bit-test before the 10..16 range check.
+    if ((0x11fc00ULL >> i) & 1) {
+        if (static_cast<u64>(i - 10) > 6) {
+            return nullptr;
+        }
+        const char* name = s_VoiceTable[i].dataName;
         if (const wld::fld::data::PartyData* party = wld::fld::data::FindPartyData(name)) {
             return party->voiceSE;
         }
@@ -756,9 +752,7 @@ __attribute__((noinline)) const char* Manager::getVoice(const char* label) {
         }
         return nullptr;
     }
-    default:
-        return nullptr;
-    }
+    return s_VoiceTable[i].voice;
 }
 
 // 0x710028ae5c

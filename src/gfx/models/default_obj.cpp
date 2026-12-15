@@ -1109,7 +1109,10 @@ bool DefaultObj::isShapeVisible(s32 shapeIndex) const {
 // 0x710026bd90
 nn::util::MatrixRowMajor4x3fType DefaultObj::getShapeMatrix(s32 shapeIndex) const {
     if (shapeIndex < 0 && shapeIndex >= m_G3dModel.GetShapeCount()) {
-        return nn::util::MatrixRowMajor4x3f::ConstantIdentity;
+        const nn::util::MatrixRowMajor4x3fType* identity = &nn::util::MatrixRowMajor4x3f::ConstantIdentity;
+        // FAKE: hides the identity's address so its row addresses come in the same order as the world matrix's (docs/FAKES.md)
+        FAKE_VALUE(identity);
+        return *identity;
     }
     s32 boneIndex = m_G3dModel.GetShape(shapeIndex)->GetResource()->GetBoneIndex();
     return m_G3dModel.GetSkeleton()->GetWorldMtxArray()[boneIndex];
@@ -2007,9 +2010,10 @@ void DefaultObj::setupShape(CommandBuffer& buffer, CollectType type, s32 shapeIn
     const nn::g3d::SkeletonObj* skeleton = m_G3dModel.GetSkeleton();
     if (skeleton->IsBlockBufferValid()) {
         nn::gfx::GpuAddress address;
-        skeleton->GetMtxBlock(m_CalcBufferIndex)->GetGpuAddress(&address);
+        address.ToData()->value = nvnBufferGetAddress(skeleton->GetMtxBlock(m_CalcBufferIndex)->GetNvnBuffer());
+        size_t size = skeleton->GetMtxBlockSize();
         if (!m_Renderer->isCachedConstantBuffer(Renderer::DRAW_CACHE_SKELETON, address)) {
-            buffer.current().SetConstantBuffer(5, nn::gfx::ShaderStage_Vertex, address, skeleton->GetMtxBlockSize());
+            nvnCommandBufferBindUniformBuffer(buffer.currentNvn(), 0, 5, address.ToData()->value, size);
         }
     }
     const nn::g3d::ShapeObj* shape = m_G3dModel.GetShape(shapeIndex);
@@ -2017,9 +2021,9 @@ void DefaultObj::setupShape(CommandBuffer& buffer, CollectType type, s32 shapeIn
         return;
     }
     nn::gfx::GpuAddress address;
-    shape->GetShapeBlock(m_CalcBufferIndex)->GetGpuAddress(&address);
+    address.ToData()->value = nvnBufferGetAddress(shape->GetShapeBlock(m_CalcBufferIndex)->GetNvnBuffer());
     if (!m_Renderer->isCachedConstantBuffer(Renderer::DRAW_CACHE_SHAPE, address)) {
-        buffer.current().SetConstantBuffer(7, nn::gfx::ShaderStage_Vertex, address, 0x100);
+        nvnCommandBufferBindUniformBuffer(buffer.currentNvn(), 0, 7, address.ToData()->value, 0x100);
     }
 }
 
@@ -2153,7 +2157,7 @@ __attribute__((always_inline)) static inline void DrawShapeMesh(DefaultObj* mode
             (!tess->m_Model->isBatched() || static_cast<PeraChara*>(tess->m_Model)->m_YFlipBits[4])) {
             nn::g3d::ModelObj* g3d = static_cast<nn::g3d::ModelObj*>(tess->m_Model->getG3dModel());
             s32 materialIndex = g3d->GetShape(shapeIndex)->GetResource()->GetMaterialIndex();
-            if (tess->m_Shaders[materialIndex].get() != nullptr) {
+            if (tess->m_Shaders[materialIndex]->m_Program != nullptr) {
                 struct SubMeshData {
                     u32 offset;
                     u32 count;
@@ -2163,10 +2167,10 @@ __attribute__((always_inline)) static inline void DrawShapeMesh(DefaultObj* mode
                 const nn::gfx::Buffer* indexBuffer = *reinterpret_cast<const nn::gfx::Buffer* const*>(raw + 0x10);
                 nn::gfx::IndexFormat indexFormat = *reinterpret_cast<const nn::gfx::IndexFormat*>(raw + 0x28);
                 s32 baseVertex = *reinterpret_cast<const s32*>(raw + 0x30);
-                u32 firstOffset = subMeshes[start].offset;
+                s64 firstOffset = subMeshes[start].offset;
                 const SubMeshData& last = subMeshes[start + count - 1];
-                s32 indexCount =
-                    static_cast<s32>(last.count + ((last.offset - firstOffset) >> static_cast<s32>(indexFormat)));
+                s32 indexCount = static_cast<s32>(
+                    last.count + ((static_cast<s64>(last.offset) - firstOffset) >> static_cast<s32>(indexFormat)));
                 nn::gfx::GpuAddress addr;
                 indexBuffer->GetGpuAddress(&addr);
                 addr.ToData()->value += firstOffset;
@@ -2179,18 +2183,33 @@ __attribute__((always_inline)) static inline void DrawShapeMesh(DefaultObj* mode
     mesh->Draw(&commands, start, count, 1);
 }
 
+static inline s32 LodFor(const DefaultObj* model, s32 DefaultObj::*level, s32 shapeIndex) {
+    if (model->m_RenderPass == DefaultObj::RENDER_PASS_AFTER_2D) {
+        return 0;
+    }
+    s32 count = model->m_ShapeLodCounts[shapeIndex];
+    if (count <= model->*level) {
+        return count - 1;
+    }
+    return model->*level;
+}
+
 // 0x7100266de4
 void DefaultObj::drawShape(CommandBuffer& buffer, ModelShaderType shaderType, CollectType type, s32 shapeIndex,
                            bool useLod) {
-    bool doSubMesh = !(g_Manager->m_UpdateFlags & 2);
+    bool doSubMesh = !(g_Manager->m_UpdateFlags & 2) && useLod;
     if (!m_IsWorldCalculated) {
         return;
     }
-    // The shape's constants: buffer 3 of the vertex and pixel stages.
-    ShapeDraw* draw = m_ShapeDraws[shapeIndex].get();
-    nn::gfx::GpuAddress address = draw->m_ParamBuffer.gpuAddress();
-    buffer.current().SetConstantBuffer(3, nn::gfx::ShaderStage_Vertex, address, draw->m_ParamBuffer.m_Size);
-    buffer.current().SetConstantBuffer(3, nn::gfx::ShaderStage_Pixel, address, draw->m_ParamBuffer.m_Size);
+    const nn::g3d::ShapeObj* shapeObj = m_G3dModel.GetShape(shapeIndex);
+    // The shape's constants: buffer 3 of the pixel and vertex stages.
+    {
+        ShapeDraw* draw = m_ShapeDraws[shapeIndex].get();
+        nn::gfx::GpuAddress address;
+        draw->m_ParamBuffer.m_Buffers[draw->m_ParamBuffer.m_Current].m_Buffer.GetGpuAddress(&address);
+        buffer.current().SetConstantBuffer(3, nn::gfx::ShaderStage_Pixel, address, draw->m_ParamBuffer.m_Size);
+        buffer.current().SetConstantBuffer(3, nn::gfx::ShaderStage_Vertex, address, draw->m_ParamBuffer.m_Size);
+    }
     Shape* shape = m_Shapes[shapeIndex];
     if (!shape->m_Drawers.empty()) {
         for (ShapeDrawer& drawer : shape->m_Drawers) {
@@ -2198,39 +2217,42 @@ void DefaultObj::drawShape(CommandBuffer& buffer, ModelShaderType shaderType, Co
         }
         return;
     }
-    const nn::g3d::ShapeObj* shapeObj = m_G3dModel.GetShape(shapeIndex);
     nn::gfx::CommandBuffer& commands = buffer.current();
     commands.SetVertexState(&shape->m_VertexState);
-    for (s32 i = 0; i < shape->m_VertexBufferCount; i++) {
-        commands.SetVertexBuffer(i, shape->vertexBufferAddress(i), shape->m_VertexStrides[i],
-                                 shape->m_VertexBufferSizes[i]);
+    s32 vertexCount = shape->m_VertexBufferCount;
+    NVNcommandBuffer* nvn = commands.GetNvnCommandBuffer();
+    for (s32 i = 0; i < vertexCount; i++) {
+        nvnCommandBufferBindVertexBuffer(nvn, i, shape->m_VertexBufferAddresses[i], shape->m_VertexBufferSizes[i]);
     }
     // The level of detail: the model's, clamped to the shape's levels (0 in the after-2D pass).
-    s32 lod = 0;
-    if (m_RenderPass != RENDER_PASS_AFTER_2D) {
-        lod = type == 0x12 ? m_ShadowLodLevel : m_LodLevel;
-        if (m_ShapeLodCounts[shapeIndex] <= lod) {
-            lod = m_ShapeLodCounts[shapeIndex] - 1;
-        }
+    s32 lod;
+    if (type == 0x12) {
+        lod = LodFor(this, &DefaultObj::m_ShadowLodLevel, shapeIndex);
+    } else {
+        lod = LodFor(this, &DefaultObj::m_LodLevel, shapeIndex);
     }
-    doSubMesh = doSubMesh && useLod;
     const nn::g3d::ResMesh* mesh = shapeObj->GetResource()->GetMesh(lod);
-    const bool querySamples = (type == 0xd && m_SilhouetteVisibilitySource && draw->m_CountsSamples);
-    if (querySamples) {
+    if (type == 0xd && m_SilhouetteVisibilitySource && m_ShapeDraws[shapeIndex]->m_CountsSamples) {
         pfnc_nvnCommandBufferBeginQuery(buffer.currentNvn(), 1);
     }
-    if (doSubMesh && (reinterpret_cast<const u8*>(m_Renderer)[0x7451] & 2) && mesh->GetSubMeshCount() > 1) {
+    // With the manager's submesh culling on, only the submesh runs the view sees are drawn.
+    if (doSubMesh && (m_Manager->m_UpdateFlags & (1 << 9)) != 0 &&
+        shapeObj->GetResource()->GetMesh(0)->GetSubMeshCount() > 1) {
         nn::g3d::SubMeshRange range;
         while (shapeObj->MakeSubMeshRange(&range, m_Renderer->m_Views[type], 0)) {
-            DrawShapeMesh(this, commands, mesh, type, shapeIndex, range.m_Start, range.m_Count);
+            DrawShapeMesh(this, buffer.current(), mesh, type, shapeIndex, range.m_Start, range.m_Count);
         }
     } else {
-        DrawShapeMesh(this, commands, mesh, type, shapeIndex, 0, mesh->GetSubMeshCount());
+        DrawShapeMesh(this, buffer.current(), mesh, type, shapeIndex, 0, mesh->GetSubMeshCount());
     }
-    if (querySamples) {
-        const UniformBuffer& query =
-            (m_Renderer->m_SilhouetteDrawPass != 0) ? draw->m_HiddenSamples : draw->m_VisibleSamples;
-        nn::gfx::GpuAddress queryAddr = query.gpuAddress();
+    if (type == 0xd && m_SilhouetteVisibilitySource && m_ShapeDraws[shapeIndex]->m_CountsSamples) {
+        nn::gfx::GpuAddress queryAddr;
+        ShapeDraw* samples = m_ShapeDraws[shapeIndex].get();
+        if (m_Renderer->m_SilhouetteDrawPass != 0) {
+            samples->m_HiddenSamples.m_Buffers[samples->m_HiddenSamples.m_Current].m_Buffer.GetGpuAddress(&queryAddr);
+        } else {
+            samples->m_VisibleSamples.m_Buffers[samples->m_VisibleSamples.m_Current].m_Buffer.GetGpuAddress(&queryAddr);
+        }
         pfnc_nvnCommandBufferEndQuery(buffer.currentNvn(), 1, *reinterpret_cast<const NVNbufferAddress*>(&queryAddr));
     }
 }
@@ -3411,7 +3433,6 @@ void DefaultObj::_setupSkeletonBlockAddresses() {
 // 0x71002596c4
 DefaultObj::DefaultObj(Manager& manager, SceneObj* scene, const CreateArg& arg)
     : ModelObj(manager, scene, reinterpret_cast<const ModelObj::InitArg&>(arg)),
-      m_MaskFromGfxFilter(false),
       m_Renderer(m_Manager->m_Renderer),
       m_File(static_cast<fs::ResFile*>(const_cast<void*>(arg.m_File))),
       m_GobjGroup(nullptr),

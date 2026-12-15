@@ -433,8 +433,9 @@ s32 winArtViewMain(WinWork* wp) {
 
 // 0x7100ab0750
 s32 winArtViewZoomMain(WinWork* wp) {
+    const wld::fld::data::UIGalleryArtData* art = wp->artView;
     bool zoomed = wp->artZoomed;
-    f32 scale = wp->artView != nullptr ? wp->artView->zoomScale : 0.0f;
+    f32 zoomScale = art != nullptr ? art->zoomScale : 0.0f;
     math::Vec3 pos = math::Vec3::Zero();
     f32 t;
     if (!zoomed) {
@@ -442,17 +443,19 @@ s32 winArtViewZoomMain(WinWork* wp) {
     } else {
         t = ZoomEase(math::bezier::CurveType_Back, wp->artZoomTime);
     }
-    // Where the zoom is at `t` (kept when it is over).
-    math::Vec3 zoomPos = wp->logPos * t;
+    // Where the zoom is at `t`.
+    pos = wp->logPos * t;
+    // Worked out before the test, so the 1.0 is shared with the compare (the else path is a sunk edge block).
+    f32 scale = zoomScale * t + 1.0f;
     wp->artZoomTime += pouch::g_PouchData->fieldTimeStep * 0.05f;
     if (wp->artZoomTime >= 1.0f) {
         // The zoom is over: back to the picture shown.
         wp->galleryState = 3;
-        scale = zoomed ? scale + 1.0f : 1.0f;
-        pos = zoomed ? wp->logPos : math::Vec3::Zero();
-    } else {
-        pos = zoomPos;
-        scale = scale * t + 1.0f;
+        scale = zoomed ? zoomScale + 1.0f : 1.0f;
+        const math::Vec3* src = zoomed ? &wp->logPos : &math::Vec3::Zero();
+        // FAKE: main reloads the position through the picked pointer (docs/FAKES.md).
+        FAKE_VALUE(src);
+        pos = *src;
     }
     // The picture fits the screen.
     const nn::gfx::TextureInfo* texture = static_cast<const nn::gfx::TextureInfo*>(g_Manager->findTexture(
@@ -481,13 +484,15 @@ s32 winArtViewZoomMain(WinWork* wp) {
     return 0;
 }
 
-// 0x7100ab11b0
+// 0x7100ab1ba0
 void winArtGalleryScroll(WinWork* wp) {
     Layer& gallery = g_WinModel.m_LogGallery;
     gfx::lct::Locator* lct = gallery.findLocator("Lct_ArtTmb_1");
     math::Vec3 first = math::Vec3((lct != nullptr ? lct->m_WorldPos : nn::util::Vector3f::ConstantZero)._v);
     lct = gallery.findLocator("Lct_ArtTmb_2");
-    f32 secondX = lct != nullptr ? lct->m_WorldPos.GetX() : nn::util::Vector3f::ConstantZero.GetX();
+    // FAKE (run10-7, docs/FAKES.md): x read as a plain float, so it is loaded here (a lane of the vector
+    // load would be sunk past the next call and the vector spilled).
+    f32 secondX = *reinterpret_cast<const f32*>(&(lct != nullptr ? lct->m_WorldPos : nn::util::Vector3f::ConstantZero));
     lct = gallery.findLocator("Lct_ArtTmb_3");
     f32 thirdY = lct != nullptr ? lct->m_WorldPos.GetY() : nn::util::Vector3f::ConstantZero.GetY();
     // The height of a row, from the first and the next row's units.
@@ -499,6 +504,7 @@ void winArtGalleryScroll(WinWork* wp) {
     WinGalleryList& list = wp->artLists[wp->artChapter];
     s32 row = list.row;
     f32 scroll = list.scroll;
+    s32 cursor = list.cursor;
     // A quarter of the way towards the row, there once within a pixel.
     f32 step = (rowHeight * row - scroll) * 0.25f;
     f32 next = std::fabs(step) > 1.0f ? scroll + step : rowHeight * row;
@@ -506,36 +512,47 @@ void winArtGalleryScroll(WinWork* wp) {
     while (wrapped > rowGap) {
         wrapped -= rowGap;
     }
-    f32 base = first.get_y() - rowHeight;
-    f32 offset = base - (next >= 0.0f ? wrapped : -wrapped);
-    f32 back = rowHeight > 0.0f ? -rowHeight : rowHeight;
+    f32 shift = next < 0.0f ? -wrapped : wrapped;
     f32 margin = rowHeight * 0.5f + 10.0f;
-    while (offset >= base - margin) {
+    f32 base = first.get_y() - rowHeight;
+    f32 offset = base - shift;
+    f32 limit = base - margin;
+    f32 back = rowHeight > 0.0f ? -rowHeight : rowHeight;
+    while (offset >= limit) {
         offset += back;
     }
+    s32 prevTop = static_cast<s32>((rowHeight + (scroll - margin)) / rowHeight);
     s32 top = static_cast<s32>((rowHeight + (next - margin)) / rowHeight);
-    if (static_cast<s32>((rowHeight + (scroll - margin)) / rowHeight) != top) {
-        s32 cursor = list.cursor;
+    if (prevTop != top) {
         winArtUnitsSet(wp, top);
         s32 rows = (wp->galleryCount - 1) / ART_COLUMN_COUNT + 1;
         winScrollBar(gallery.findPartModel("Lct_Scroll_Art"), row, rows, 1, "Scroll_L");
         if (std::abs(top - row) < 2) {
-            u32 selected = cursor + top * -ART_COLUMN_COUNT + ART_COLUMN_COUNT;
+            u32 selected = cursor - top * ART_COLUMN_COUNT + ART_COLUMN_COUNT;
             u32 prev = wp->artLists[wp->artChapter].selected;
-            if (prev < WIN_ART_UNIT_COUNT) {
-                g_WinModel.m_ArtUnits[prev].playAnim("Unit_ArtGallery_Default", 0, false, false, false);
-            }
-            if (selected < WIN_ART_UNIT_COUNT) {
+            // FAKE (run10-7, docs/FAKES.md): the old unit's reset written in both arms of the new one's
+            // test, as main's blocks are laid out; the first arm's test negated for its branch sense.
+            if (selected >= WIN_ART_UNIT_COUNT) {
+                if (!(prev >= WIN_ART_UNIT_COUNT)) {
+                    g_WinModel.m_ArtUnits[prev].playAnim("Unit_ArtGallery_Default", 0, false, false, false);
+                }
+            } else {
+                if (prev < WIN_ART_UNIT_COUNT) {
+                    g_WinModel.m_ArtUnits[prev].playAnim("Unit_ArtGallery_Default", 0, false, false, false);
+                }
                 g_WinModel.m_ArtUnits[selected].playAnim("Unit_ArtGallery_Select", 0, false, false, false);
             }
             wp->artLists[wp->artChapter].selected = selected;
         }
     }
-    for (u32 i = 0; i < WIN_ART_UNIT_COUNT; i++) {
+    f32 width = secondX - first.get_x();
+    f32 y = (offset - base) - rowHeight;
+    for (s32 i = 0; i < WIN_ART_UNIT_COUNT; i++) {
         Layer& unit = g_WinModel.m_ArtUnits[i];
         if (!unit.m_Parts.empty()) {
-            math::Vec3 pos((secondX - first.get_x()) * static_cast<f32>(i % ART_COLUMN_COUNT),
-                           ((offset - base) - rowHeight) + rowHeight * static_cast<f32>(i / ART_COLUMN_COUNT), 0.0f);
+            s32 column = i % ART_COLUMN_COUNT;
+            s32 line = i / ART_COLUMN_COUNT;
+            math::Vec3 pos(width * static_cast<f32>(column), y + rowHeight * static_cast<f32>(line), 0.0f);
             gallery.attach("Lct_ArtTmb_1", &unit, pos);
         }
     }

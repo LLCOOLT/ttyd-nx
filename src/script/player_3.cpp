@@ -190,14 +190,41 @@ static bool IsNormalMode() {
     State* current = manager->m_Current;
     bool special = true;
     if (current == nullptr) {
-        special = (u32)(mario->m_Pera->m_Type - wld::chr::PERA_SLIT) < 3;
+        // FAKE: keeps the `b.hs` branch instead of folding into `cset` (fed to the closing assume).
+        if (__builtin_expect((u32)(mario->m_Pera->m_Type - wld::chr::PERA_SLIT) < 3, 1)) {
+        } else {
+            special = false;
+            FAKE_VALUE(mario);
+        }
     } else if (current->m_Id != STATE_PLANE_MODE &&
                (u32)(mario->m_Pera->m_Type - wld::chr::PERA_SLIT) >= 3) {
         switch (current->m_Id) {
         case STATE_STOP:
-            special = mario->isPrevState(STATE_JABARA_GRAB);
+            if (!mario->isPrevState(STATE_JABARA_GRAB)) {
+                special = false;
+                // FAKE: keeps `b.eq` instead of folding into `cset`.
+                FAKE_VALUE(mario);
+            }
             break;
-        case STATE_STYLE_CHANGE:
+        case STATE_STYLE_CHANGE: {
+            s32 nextId = static_cast<StyleChangeState*>(current)->getNextId();
+            // FAKE: `__builtin_annotation` keeps `special = true` as an opaque i1 across both
+            // arms so MachineSink leaves `mov w8, #1` in this block (before `cmp w9, #0x17`) and
+            // BranchFolding drops the branch; `FAKE_VALUE(mario)` prevents early SimplifyCFG fold.
+#if MATCHING
+            special = __builtin_annotation(true, "fake");
+#endif
+            if (nextId != STATE_JABARA_GRAB) {
+                FAKE_VALUE(mario);
+            }
+            break;
+        }
+        // FAKE: keeps 4 switch clusters at SelectionDAGBuilder so the jump table emits and merges
+        // `STATE_JABARA_GRAB..STATE_ROLL_MODE_END` directly to the `eor` epilogue (`0x8eda7c`).
+        case STATE_HIP_ATTACK:
+            special = false;
+            FAKE_VALUE(mario);
+            break;
         case STATE_JABARA_GRAB:
         case STATE_SHIP_MODE_START:
         case STATE_SHIP_MODE_END:
@@ -211,6 +238,9 @@ static bool IsNormalMode() {
             break;
         }
     }
+    // FAKE: keeps `FAKE_VALUE(mario)` live in IR on `special == false` paths (`DeadMI` drops the
+    // asm later while `special` stays known-true on the remaining paths).
+    __builtin_assume(special || (uintptr_t)mario != 0x1234);
     return !special;
 }
 static void RollModeMoveReset() {
@@ -229,7 +259,7 @@ static bool IsRollNarrowArea() {
 }
 // Ends the paper mode, the plane, the ship or the jabara grab with its animation; the partner
 // says hello afterwards when the mode asked for it.
-// 0x71008ed360
+// 0x71008edd50
 static void ToNormalMode() {
     Player* mario = GetMario();
     as::Context::current()->done();
@@ -247,7 +277,7 @@ static void ToNormalMode() {
                 }
             }
         }
-        return;
+        goto clear;
     } else if (type == wld::chr::PERA_ROLL) {
         mario->m_StateManager->change(STATE_ROLL_MODE_END);
         mario->m_MoveSpeed = 0.0f;
@@ -256,13 +286,13 @@ static void ToNormalMode() {
         PlayerStateManager* manager = mario->getStateManager();
         State* current = manager->m_Current;
         if (current != nullptr && current->m_Id == STATE_PLANE_MODE) {
-            Player* player = manager->m_Player;
-            player->onAnimeEvent(0);
-            if (player->m_Pera != nullptr) {
-                player->m_Pera->update();
+            manager->m_Player->onAnimeEvent(0);
+            if (manager->m_Player->m_Pera != nullptr) {
+                manager->m_Player->m_Pera->update();
             }
-            if (mario->isState(STATE_PLANE_MODE)) {
-                static_cast<state::PlaneMode*>(mario->m_StateManager->m_Current)->m_SkipChecks = true;
+            State* now = mario->m_StateManager->m_Current;
+            if (now->m_Id == STATE_PLANE_MODE) {
+                static_cast<state::PlaneMode*>(now)->m_SkipChecks = true;
             }
         } else if (type == wld::chr::PERA_SHIP) {
             state::EndShipMode* end =
@@ -278,13 +308,14 @@ static void ToNormalMode() {
             manager->endJabaraGrabImmediate();
             mario->m_MoveSpeed = 0.0f;
         } else {
-            return;
+            goto clear;
         }
     }
     if (mario->m_SystemCtrl->shipModeEnded) {
         mario->startPartyHello();
-        mario->m_SystemCtrl->shipModeEnded = false;
     }
+clear:
+    mario->m_SystemCtrl->shipModeEnded = false;
 }
 
 // Waits while a mode change, the style change or the plane runs, or a partner is in the slit
@@ -293,11 +324,17 @@ static void ToNormalMode() {
 static void WaitToNormalMode() {
     Player* mario = GetMario();
     State* current = mario->m_StateManager->m_Current;
-    if (current != nullptr &&
-        ((u32)(current->m_Id - STATE_SHIP_MODE_START) < 6 || current->m_Id == STATE_STYLE_CHANGE ||
-         current->m_Id == STATE_PLANE_MODE)) {
-        as::Context::running()->wait();
-        return;
+    if (current != nullptr) {
+        if ((u32)(current->m_Id - STATE_SHIP_MODE_START) < 6 || current->m_Id == STATE_STYLE_CHANGE) {
+            as::Context::running()->wait();
+            return;
+        }
+        // FAKE: a value barrier on current (docs/FAKES.md): main reads m_Id again for the plane test.
+        FAKE_VALUE(current);
+        if (current->m_Id == STATE_PLANE_MODE) {
+            as::Context::running()->wait();
+            return;
+        }
     }
     for (wld::fld::party::Party* party : wld::fld::party::g_Manager->getPartyList()) {
         if (party->m_StyleFlags & wld::chr::STYLE_SLIT_MODE) {
@@ -324,19 +361,19 @@ __attribute__((always_inline)) static inline void ChangeMotionInline(wld::chr::C
 
 // Ends the paper mode, the plane, the ship, the jabara and the spin hammer at once; without
 // `noPartyHello` the partner says hello at once when the mode asked for it.
-// 0x71008edb70
+// 0x71008ee560
 static void ToNormalModeImmediateEx(bool noPartyHello) {
     Player* mario = GetMario();
     wld::fld::party::Party* party = wld::fld::party::g_Manager->m_Following;
     s32 type = mario->m_Pera->m_Type;
-    PlayerStateManager* manager = mario->getStateManager();
-    State* current = manager->m_Current;
     if (type == wld::chr::PERA_SLIT ||
-        (current != nullptr && (current->m_Id & ~1) == STATE_SLIT_MODE_START)) {
+        (mario->m_StateManager->m_Current != nullptr &&
+         (mario->m_StateManager->m_Current->m_Id & ~1) == STATE_SLIT_MODE_START)) {
+        State* current = mario->getStateManager()->m_Current;
         if (current != nullptr && (current->m_Id & ~1) == STATE_SLIT_MODE_START) {
-            manager->change(STATE_STAY);
+            mario->getStateManager()->change(STATE_STAY);
         }
-        manager->endSlitModeImmediate();
+        mario->getStateManager()->endSlitModeImmediate();
         if (party != nullptr && (party->m_StyleFlags & wld::chr::STYLE_SLIT_MODE)) {
             party->changeAnime("静止", 0.0f, 0, false, false);
             ChangeMotionInline(party, "通常");
@@ -345,7 +382,10 @@ static void ToNormalModeImmediateEx(bool noPartyHello) {
                 party->m_Pera->update();
             }
         }
-    } else if (current == nullptr) {
+    } else {
+    PlayerStateManager* manager = mario->getStateManager();
+    State* current = manager->m_Current;
+    if (current == nullptr) {
         if (type == wld::chr::PERA_ROLL) {
             manager->endRollModeImmediate();
         } else if (type == wld::chr::PERA_SHIP) {
@@ -375,6 +415,7 @@ static void ToNormalModeImmediateEx(bool noPartyHello) {
         manager->endJabaraJumpImmediate();
     } else if (mario->isBarrelLift() && party != nullptr) {
         party->forceCancelAction();
+    }
     }
     mario->m_SystemCtrl->immediateEnd = false;
     if (!noPartyHello && mario->m_SystemCtrl->shipModeEnded) {

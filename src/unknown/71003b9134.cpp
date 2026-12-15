@@ -251,6 +251,18 @@ void GridLightProbe::addSearchPath(const char* path) {
     m_SearchPaths.emplace_back(path);
 }
 
+// FAKE: ClearProbeSearchPaths and UnloadProbes are invented out-of-line helpers for GfxObj::finalize
+// 0x71003628b4 (docs/FAKES.md): left as calls before link, JumpThreading splits finalize's
+// shared_ptr copy on the null control block, and ThinLTO inlines them into both copies.
+void ClearProbeSearchPaths(GridLightProbe* probes) { probes->m_SearchPaths.clear(); }
+
+void UnloadProbes(GridLightProbe* probes) {
+    while (probes->m_Depth >= 1) {
+        probes->pop();
+    }
+    probes->reset(false);
+}
+
 // 0x71003bad74
 nn::gfx::DescriptorSlot GridLightProbe::findTexture(const char* name) const {
     return FindTextureSlot(m_Textures, name);
@@ -269,6 +281,41 @@ nn::gfx::DescriptorSlot GridLightProbe::findLevelTexture(const char* name) const
 // Whether the probes have their header and textures loaded (every copy is inlined).
 bool AreProbesLoaded(const GridLightProbe& probes) {
     return (probes.m_Header != nullptr) & (probes.m_Textures != nullptr);
+}
+
+void GridLightProbe::selectSubProbe(const char* name) {
+    m_SubProbeIndex = 0;
+    for (s32 i = 0; i < static_cast<s32>(m_SubProbes.size()); i++) {
+        if (m_SubProbes[i].m_Name == name) {
+            m_SubProbeIndex = i + 1;
+            break;
+        }
+    }
+}
+
+const GridLightProbe::Header* GridLightProbe::getSunHeader() const {
+    if (m_Header == nullptr) {
+        return nullptr;
+    }
+    size_t index = m_SubProbeIndex - 1;
+    if (index < m_SubProbes.size()) {
+        return m_SubProbes[index].m_Header;
+    }
+    return m_Header;
+}
+
+void GridLightProbe::getSunColor(f32& red, f32& green, f32& blue) const {
+    if (m_Header == nullptr) {
+        return;
+    }
+    const Header* header = m_Header;
+    size_t index = m_SubProbeIndex - 1;
+    if (index < m_SubProbes.size()) {
+        header = m_SubProbes[index].m_Header;
+    }
+    red = header->m_SunColor[0];
+    green = header->m_SunColor[1];
+    blue = header->m_SunColor[2];
 }
 
 }  // namespace gfx

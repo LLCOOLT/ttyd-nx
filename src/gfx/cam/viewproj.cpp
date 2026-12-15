@@ -289,8 +289,8 @@ void Projection::setTypeToPerspective(bool ignored) {
     f32 top = m_Near * nn::util::TanEst(m_FovyRad * m_FovyScale * 0.5f);
     f32 bottom = -top;
     f32 right = m_Aspect * top;
-    FrustumMtx(&m_BaseProjMtx, -right, right, bottom, top, m_Near, m_Far);
-    f32 left = -(top * m_Aspect);
+    f32 left = -right;
+    FrustumMtx(&m_BaseProjMtx, left, right, bottom, top, m_Near, m_Far);
     calcZoom(&left, &right, &bottom, &top);
     FrustumMtx(m_ProjMtx, left, right, bottom, top, m_Near, m_Far);
     ViewProjMtx(m_ViewProjMtx, m_ViewMtx->_m, m_ProjMtx->_m);

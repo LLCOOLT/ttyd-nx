@@ -6,6 +6,8 @@
 #include <cmath>
 #include <cstring>
 
+#include "fake.h"
+
 #include "gfx/charge_component.h"
 #include "gfx/element.h"
 #include "gfx/manager.h"
@@ -161,11 +163,21 @@ s32 FindNodeShapeIndex(models::DefaultObj* model, const std::string& name) {
         static_cast<const nn::g3d::ResModel*>(model->getResFile())->GetShape(0);
         return 0;
     }
+    // FAKE: FAKE_VALUE + FAKE_BARRIER (docs/FAKES.md): keeps main's loop-carried `i < shapeCount`
+    // flag (`cset w25, lo`) and `tbnz w25, #0` return guard instead of folding it to true on break.
+    s32 valid = 1;
     for (s32 i = 0; i < shapeCount; i++) {
         const nn::g3d::ResShape* shape = static_cast<const nn::g3d::ResModel*>(model->getResFile())->GetShape(i);
         if (FollowsNode(skeleton, shape->GetBoneIndex(), nodeIndex)) {
+            FAKE_VALUE(valid);
+            if ((valid & 1) == 0) {
+                FAKE_BARRIER();
+                return -1;
+            }
             return i;
         }
+        valid = (i + 1 < shapeCount);
+        FAKE_VALUE(valid);
     }
     return -1;
 }

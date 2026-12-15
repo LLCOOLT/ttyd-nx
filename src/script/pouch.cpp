@@ -675,28 +675,28 @@ static void SetTitleSeq(s32 seq) {
 
 static as::string GetConfigGswEvent() {
     as::Context::current()->done();
-    std::string event = g_PouchData->configGswEvent;
+    std::string event = g_PouchData->config.configGswEvent;
     return as::string(event.c_str());
 }
 
 static bool GetConfigJoinChuchurina() {
     as::Context::current()->done();
-    return g_PouchData->configJoinChuchurina;
+    return g_PouchData->config.configJoinChuchurina;
 }
 
 static bool GetConfigJoinYoshi() {
     as::Context::current()->done();
-    return g_PouchData->configJoinYoshi;
+    return g_PouchData->config.configJoinYoshi;
 }
 
 static s32 GetConfigLuigiStory() {
     as::Context::current()->done();
-    return g_PouchData->configLuigiStory;
+    return g_PouchData->config.configLuigiStory;
 }
 
 static s32 GetConfigYoshiColor() {
     as::Context::current()->done();
-    return g_PouchData->configYoshiColor;
+    return g_PouchData->config.configYoshiColor;
 }
 
 static bool GameoverIsLeft() {

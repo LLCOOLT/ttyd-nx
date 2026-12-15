@@ -685,13 +685,26 @@ static void SetBattleRule(NpcHandle handle, s32 type, s32 param0, s32 param1) {
     as::Context::current()->done();
 }
 
-// The battle of `npc` declared to the field: the NPC manager and the pouch keep the NPC.
+// FAKE (docs/FAKES.md): not asm. Main takes the NPC straight from the handle's slot (no serial
+// test) and builds both handles to it with no null test; the assume drops the null test of the
+// NpcHandle constructor. Nothing with MATCHING=0.
+#if MATCHING
+#define FAKE_NPC_NOT_NULL(p) __builtin_assume((p) != nullptr)
+#else
+#define FAKE_NPC_NOT_NULL(p) ((void)(p))
+#endif
+
+// The battle of `npc` declared to the field: the NPC manager and the pouch keep the NPC. The
+// handle was just looked up by the caller, so its slot still holds the NPC.
 static void SetBattleNpc(const NpcHandle& handle) {
     wld::fld::npc::Manager* npcs = wld::fld::g_Manager->m_NpcManager;
-    Npc* npc = handle.operator->();
+    Npc* npc = static_cast<Npc*>(util::g_HandleSlots[handle.m_Type][handle.m_Index].object);
+    FAKE_NPC_NOT_NULL(npc);
     npcs->m_BattleNpc = NpcHandle(npc);
     npc->m_BattleStarted = true;
-    pouch::g_PouchData->encountHandle = NpcHandle(npc);
+    // Read after the flag store: main loads the pouch between the manager handle's fields.
+    pouch::PouchData* pouch = pouch::g_PouchData;
+    pouch->encountHandle = NpcHandle(npc);
 }
 
 // 0x710065a540
@@ -717,13 +730,13 @@ static void StartEx(NpcHandle handle, bool is_dead, s32 encount_type, s32 attack
     if (encount_type != 0) {
         wld::fld::g_Manager->m_NpcManager->m_BattleEncountType = encount_type;
     }
-    wld::fld::Manager* field = wld::fld::g_Manager;
     if (attack_mode != 0) {
-        field->m_NpcManager->m_BattleAttackMode = attack_mode;
+        wld::fld::g_Manager->m_NpcManager->m_BattleAttackMode = attack_mode;
     }
     if (attack_flag != 0) {
-        field->m_NpcManager->m_BattleAttackFlag = attack_flag;
+        wld::fld::g_Manager->m_NpcManager->m_BattleAttackFlag = attack_flag;
     }
+    wld::fld::Manager* field = wld::fld::g_Manager;
     SetBattleNpc(handle);
     pouch->battleResult = 0;
     field->m_BattleStarting = true;
@@ -1334,9 +1347,9 @@ static void DropCoin(s32 coin, f32 x, f32 y, f32 z) {
         room = 100 - counted;
     }
     f32 step = 360.0f / coin;
-    wld::fld::item::SetupParam param = {};
-    param.name = "dropitem";
+    wld::fld::item::SetupParam param;
     param.itemId = room > 0 ? "ITEM_USE_COIN" : "ITEM_IMM_COIN";
+    param.name = "dropitem";
     param.pos = math::Vec3(x, y, z);
     param.dir = angle;
     param.moveSpeed = 0.1f;
@@ -1344,29 +1357,25 @@ static void DropCoin(s32 coin, f32 x, f32 y, f32 z) {
     param.dropKind = 1;
     param.entryKind = 3;
     wld::fld::g_Manager->m_ItemManager->entry(&param);
-    s32 left = room;
     dropped++;
-    room--;
     angle += step;
-    if (left <= 0) {
+    if (room-- <= 0) {
         // The rest go into the pouch.
         s32 rest = coin - dropped;
         dropped = coin;
         pouch::PouchData* pouch = pouch::g_PouchData;
-        if (pouch->coin == 9999 && rest > 0) {
+        if (pouch->coin == pouch::COIN_MAX && rest > 0) {
             pouch::g_CoinOverflow = true;
         }
-        s16 total = pouch->coin + rest;
-        if (total < 0) {
-            total = 0;
-        }
-        pouch->coin = total > 9999 ? 9999 : total;
+        pouch->coin = std::min<s16>(std::max<s16>(pouch->coin + rest, 0), pouch::COIN_MAX);
     }
-    if (dropped < coin) {
-        as::Context::running()->wait();
-        return;
+    s32 d = dropped;
+    as::Context* ctx = as::Context::current();
+    if (d < coin) {
+        ctx->wait();
+    } else {
+        ctx->done();
     }
-    as::Context::current()->done();
 }
 
 // 0x7100661b10
@@ -1399,6 +1408,9 @@ static snd::VoiceHandle PlaySE(s32 id, s32 parts_id, const as::string& flag) {
     unit::UNITPARTS* parts = unit != nullptr ? unit->getParts(parts_id) : nullptr;
     snd::VoiceHandle handle;
     if (parts != nullptr) {
+        // FAKE: the handle's address escapes here, so the zero serial stored before the sound
+        // starts stays on this path (main stores it on every path, as in the other PlaySE forms).
+        FAKE_USE_VOLATILE(&handle);
         handle = parts->playSePos(flag.c_str(), 0.0f, 1.0f, 0.0f);
     }
     as::Context::current()->done();

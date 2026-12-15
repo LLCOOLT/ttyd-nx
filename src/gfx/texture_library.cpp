@@ -199,36 +199,53 @@ TextureLibrary::TextureRef TextureLibrary::findTextureOrDefault(s32 group, const
 
 // 0x710024ba40
 nn::gfx::ResTexture* TextureLibrary::find(const FindArg& arg, const Entry* begin, const Entry* end) {
+    nn::gfx::ResTexture* result;
     for (const Entry* entry = begin; entry != end; ++entry) {
         if (!entry->m_IsLoaded || entry->m_Group != *arg.m_Group) {
             continue;
         }
+        nn::gfx::ResTextureFile* archive = entry->m_Archive;
         std::string key = *arg.m_Prefix + *arg.m_Name;
-        const nn::g3d::ResDic* dic = entry->m_Archive->GetTextureDic();
-        for (s32 i = 0; i < dic->GetCount(); ++i) {
+        const nn::g3d::ResDic* dic = archive->GetTextureDic();
+        s32 count = dic->GetCount();
+        for (s32 i = 0; i < count; ++i) {
             std::string_view texName = dic->GetKey(i);
             const char* keyStr = key.c_str();
             size_t keyLen = keyStr != nullptr ? std::strlen(keyStr) : 0;
-            if (texName.substr(0, keyLen) == keyStr) {
-                return FindInEntry(*entry, texName.data());
+            size_t len = std::min(texName.length(), keyLen);
+            int cmp = len != 0 ? std::memcmp(texName.data(), keyStr, len) : 0;
+            if (cmp == 0 && keyLen >= texName.length() && keyLen <= texName.length()) {
+                s32 index = dic->FindIndex(texName);
+                if (index != -1) {
+                    result = archive->GetResTexture(index);
+                    goto done;
+                }
             }
         }
-        for (s32 i = 0; i < dic->GetCount(); ++i) {
-            std::string_view texName = dic->GetKey(i);
-            const char* prefix = arg.m_Prefix->c_str();
-            size_t prefixLen = prefix != nullptr ? std::strlen(prefix) : 0;
-            if (texName.length() >= prefixLen &&
-                (prefixLen == 0 || std::memcmp(texName.data(), prefix, prefixLen) == 0)) {
-                const char* name = arg.m_Name->c_str();
-                size_t nameLen = name != nullptr ? std::strlen(name) : 0;
-                if (texName.length() >= nameLen &&
-                    (nameLen == 0 || std::memcmp(texName.data() + texName.length() - nameLen, name, nameLen) == 0)) {
-                    return FindInEntry(*entry, texName.data());
+        if (!arg.m_Name->empty()) {
+            for (s32 i = 0; i < count; ++i) {
+                std::string_view texName = dic->GetKey(i);
+                const char* prefix = arg.m_Prefix->c_str();
+                size_t prefixLen = prefix != nullptr ? std::strlen(prefix) : 0;
+                if (texName.length() >= prefixLen &&
+                    (prefixLen == 0 || std::memcmp(texName.data(), prefix, prefixLen) == 0)) {
+                    const char* name = arg.m_Name->c_str();
+                    size_t nameLen = name != nullptr ? std::strlen(name) : 0;
+                    if (texName.length() >= nameLen &&
+                        (nameLen == 0 || std::memcmp(texName.data() + texName.length() - nameLen, name, nameLen) == 0)) {
+                        s32 index = dic->FindIndex(texName);
+                        if (index != -1) {
+                            result = archive->GetResTexture(index);
+                            goto done;
+                        }
+                    }
                 }
             }
         }
     }
-    return nullptr;
+    result = nullptr;
+done:
+    return result;
 }
 
 // 0x710024b9a4

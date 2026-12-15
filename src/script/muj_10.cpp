@@ -10,6 +10,7 @@
 #include "as/context.h"
 #include "as/register.h"
 #include "as/string.h"
+#include "fake.h"
 #include "gfx/manager.h"
 #include "math/random.h"
 #include "math/vector.h"
@@ -312,12 +313,13 @@ void DataAlloc(as::string& meshead) {
 
 // 0x71009b6b40
 s32 GetFlag(const Flags* flags, s16 no) {
-    // The bit's mask and position, then one test after the switch. FAKE: the 64-bit condition keeps
-    // SimplifyCFG from forwarding it into the i32 shift phi (main keeps both constants per case); the
-    // s32 result keeps the `and` in 32 bits, mask first.
+    // The bit's mask and position, then one test after the switch. FAKE: the u16 cast of the result
+    // makes InstCombine do the tail in 16 bits, so the i16 shift phi is never forwarded from the i32
+    // switch condition (main keeps both constants per case and an `and w` jump-table index in the
+    // inlined copies), and the byte stays a zext so the mask stays the left operand..
     u32 shift;
     u32 mask;
-    switch (static_cast<u64>(no & 7)) {
+    switch (no & 7) {
     case 0:
         mask = 0x01;
         shift = 0;
@@ -347,14 +349,11 @@ s32 GetFlag(const Flags* flags, s16 no) {
         shift = 6;
         break;
     case 7:
-        // FAKE: an instruction in a case keeps SimplifyCFG from turning the switch into lookup tables
-        // (main keeps the jump table); the assume emits nothing.
-        __builtin_assume(flags != nullptr);
         mask = 0x80;
         shift = 7;
         break;
     }
-    return (mask & reinterpret_cast<const u8*>(flags)[no / 8]) >> shift;
+    return static_cast<u16>((mask & reinterpret_cast<const u8*>(flags)[no / 8]) >> shift);
 }
 
 // The `labelIndex`th of Keti's news not read yet: its label, title and price.
@@ -362,12 +361,11 @@ s32 GetFlag(const Flags* flags, s16 no) {
 bool MakeKetiNewjohoLabel(s32 labelIndex, as::string& retLabel, as::string& retTitle, s32& retCostCoin) {
     s32 n = 0;
     for (s32 i = 0; i < g_Data.m_Count; i++) {
-        const Entry& entry = g_Data.m_Entries[i];
-        if (GetFlag(g_Data.m_ReadFlags + FLAGS_KETI, entry.m_No) == 0) {
+        if (GetFlag(g_Data.m_ReadFlags + FLAGS_KETI, g_Data.m_Entries[i].m_No) == 0) {
             if (n == labelIndex) {
-                retTitle = g_KetiNews[entry.m_No].title;
-                retLabel = g_KetiNews[entry.m_No].code;
-                retCostCoin = entry.m_Cost;
+                retTitle = g_KetiNews[g_Data.m_Entries[i].m_No].title;
+                retLabel = g_KetiNews[g_Data.m_Entries[i].m_No].code;
+                retCostCoin = g_Data.m_Entries[i].m_Cost;
                 g_Data.m_Index = i;
                 return true;
             }
@@ -387,8 +385,8 @@ bool MakeKetiNewjohoLabel(s32 labelIndex, as::string& retLabel, as::string& retT
 as::string GetKetiOldjohoLabel(s32 labelIndex) {
     s32 n = 0;
     for (s32 i = 0; i < g_Data.m_Count; i++) {
-        const Entry& entry = g_Data.m_Entries[i];
-        if (GetFlag(g_Data.m_ReadFlags + FLAGS_KETI, entry.m_No) != 0 && (entry.m_Flags & ENTRY_READ) == 0) {
+        if (GetFlag(g_Data.m_ReadFlags + FLAGS_KETI, g_Data.m_Entries[i].m_No) != 0 && (g_Data.m_Entries[i].m_Flags & ENTRY_READ) == 0) {
+            const Entry& entry = g_Data.m_Entries[i];
             if (n == labelIndex) {
                 sprintf(g_Data.m_Label, "%s_%04d", g_Data.m_Prefix, entry.m_No);
                 g_Data.m_Index = i;
@@ -530,21 +528,116 @@ s16 AddCount(u8* bits, const ItemKey& item, s32 add) { return AddKind(bits, Item
 
 const s32 BADGE_TABLE_BYTES = 0x80;
 
+// One less of badge `index` in `bits`, for an index from the script: its default value stands
+// for the first badge, and 0 for none.
+static inline void DecScriptKind(u8* bits, s32 index) {
+    u16 mask;
+    s32 at;
+    s32 shift;
+    if (index == -250000000) {
+        at = 0;
+        shift = 0;
+        mask = 0x3;
+    } else {
+        if (index == 0) {
+            return;
+        }
+        at = index;
+        switch (index & 3) {
+        case 0:
+            shift = 0;
+            mask = 0x3;
+            break;
+        case 1:
+            shift = 2;
+            mask = 0xc;
+            break;
+        case 2:
+            shift = 4;
+            mask = 0x30;
+            break;
+        case 3:
+            shift = 6;
+            mask = 0xc0;
+            break;
+        default:
+            __builtin_unreachable();
+        }
+    }
+    u8& byte = bits[(s16)at / 4];
+    s16 kind = ((byte & mask) >> shift) - 1;
+    kind = std::min<s16>(kind, KIND_MAX);
+    if (kind < 0) {
+        kind = 0;
+    }
+    byte &= ~mask;
+    byte += static_cast<u16>(kind) << shift;
+}
+
+// Save flag `name` is set.
+static inline bool IsFlagSet(const char* name) { return pouch::g_Switch->getGswf(name); }
+
 // Puts badge `id` on offer when the shop has it and the player has not picked it up yet.
 __attribute__((always_inline)) /* FAKE: main inlines every call, docs/FAKES.md */ static inline void OfferUnlessCollected(const char* id) {
     s32 index = GetItemIndex(id);
-    if (!pouch::g_Switch->getGswf(wld::fld::item::GetCollectedFlag(id).c_str()) &&
-        GetKind(g_Data->specialKinds, index) != 0) {
+    if (IsFlagSet(wld::fld::item::GetCollectedFlag(id).c_str())) {
+        return;
+    }
+    const u8* bits = g_Data->specialKinds;
+    // The script's default value reads the first badge's kind.
+    s32 at;
+    s32 shift;
+    u16 mask;
+    if (index == -250000000) {
+        at = 0;
+        shift = 0;
+        mask = 0x3;
+    } else {
+        at = index;
+        switch (static_cast<s64>(index) & 3) {
+        case 0:
+            shift = 0;
+            mask = 0x3;
+            break;
+        case 1:
+            shift = 2;
+            mask = 0xc;
+            break;
+        case 2:
+            shift = 4;
+            mask = 0x30;
+            break;
+        case 3:
+            shift = 6;
+            mask = 0xc0;
+            break;
+        default:
+            __builtin_unreachable();
+        }
+    }
+    if (((bits[(s16)at / 4] & mask) >> shift) != 0) {
         g_Data->bargainItems[g_Data->bargainKindNum].itemNo = index;
         g_Data->bargainKindNum++;
     }
 }
 
+// The two bits of badge `index` in `bits`, with the masks as one 64-bit map (as main's lookup reads it).
+static inline s32 KindAt(const u8* bits, s64 index) {
+    s32 slot = index & 3;
+    s32 shift = slot * 2;
+    u16 mask = static_cast<u16>(0x00c00030000c0003ULL >> (slot * 16));
+    return (bits[(s16)index / 4] & mask) >> shift;
+}
+
 // Badge `index` is already on offer.
-static inline bool IsOffered(s32 index) {
-    for (s32 i = 0; i < g_Data->bargainKindNum; i++) {
-        if (g_Data->bargainItems[i].itemNo == index) {
-            return true;
+static inline bool IsOffered(s64 index) {
+    s32 count = g_Data->bargainKindNum;
+    const pouch::BadgeBargain* item = g_Data->bargainItems;
+    if (count > 0) {
+        for (u64 n = count; n != 0; n--, item++) {
+            if (static_cast<u32>(item->itemNo) == index) {
+                return true;
+            }
         }
     }
     return false;
@@ -590,13 +683,13 @@ void UpdateSpecialTable() {
         std::string flag = std::move(std::to_string(i).insert(0, "GSWF_EVT_BADGESHOP_SOLDOUT_"));
         pouch::g_Switch->setGswf(flag.c_str(), false);
     }
+    u8 picked[0x80] = {};
     g_Data->bargainKindNum = 0;
     g_Data->throwKindNum = 0;
 #pragma clang loop unroll(full)
     for (s32 i = 0; i < 5; i++) {
         g_Data->bargainItems[i].itemNo = 0;
     }
-    u8 picked[0x80] = {};
     OfferUnlessCollected("ITEM_BADGE_MUSIC_CHANGE");
     OfferUnlessCollected("ITEM_BADGE_YATTUKE_ATTACK");
     // The special badges not on offer yet: one to the pick, in `picked`.
@@ -604,47 +697,53 @@ void UpdateSpecialTable() {
     s16 left = 0;
     s16 rare = 0;
     for (s64 i = 0; i != 0x200; i++) {
-        if (GetKind(g_Data->specialKinds, i) != 0 && !IsOffered(i)) {
+        if (KindAt(g_Data->specialKinds, i) != 0 && !IsOffered(i)) {
             SetKind(picked, i, 1);
             left++;
             total++;
         }
     }
     s16 want = total < 5 ? total : 5;
+    // Past the third pick only badges that are not rare. The pick is skipped inside the loop, not with
+    // `continue`: a continue path that stores nothing becomes an endless inner loop in ours.
     while (g_Data->bargainKindNum + g_Data->throwKindNum < want) {
-        if (g_Data->bargainKindNum >= 3 && rare != 0) {
-            continue;
-        }
-        s32 pick = 0;
-        if (left != 0) {
-            std::uniform_int_distribution<s32> dist(0, static_cast<u16>(left < 0 ? -left : left) - 1);
-            pick = dist(math::g_RandomEngine);
-        }
-        s32 n = 0;
-        for (s64 i = 0; i != 0x200; i++) {
-            s32 kind = GetKind(picked, i);
-            if ((kind & 1) != 0) {
-                if (n == pick) {
-                    SetKind(picked, i, 0);
-                    g_Data->bargainItems[g_Data->bargainKindNum].itemNo = i;
-                    left -= kind & 1;
-                    g_Data->bargainKindNum++;
-                    rare += -((kind >> 1) & 1);
-                    break;
+        if (g_Data->bargainKindNum < 3 || rare == 0) {
+            s32 pick = 0;
+            if (left != 0) {
+                std::uniform_int_distribution<s32> dist(0, static_cast<u16>(left < 0 ? -left : left) - 1);
+                pick = dist(math::g_RandomEngine);
+            }
+            s32 n = 0;
+            for (s64 i = 0; i != 0x200; i++) {
+                if ((KindAt(picked, i) & 1) != 0) {
+                    if (n == pick) {
+                        s32 kind = KindAt(picked, i);
+                        g_Data->bargainItems[g_Data->bargainKindNum].itemNo = i;
+                        g_Data->bargainKindNum++;
+                        SetKind(picked, i, 0);
+                        left -= kind & 1;
+                        if ((kind & 2) != 0) {
+                            rare--;
+                        }
+                        break;
+                    }
+                    n++;
                 }
-                n++;
             }
         }
     }
-    for (s32 i = 0; i < BADGE_TABLE_BYTES; i++) {
+    // FAKE: the first byte copied before the loop (docs/FAKES.md). Main's copy loop has its first
+    // iteration peeled and the rest unrolled by two with the exit test in the middle.
+    g_Data->throwKinds[0] = g_Data->specialKinds[0];
+    for (s32 i = 1; i < BADGE_TABLE_BYTES; i++) {
         g_Data->throwKinds[i] = g_Data->specialKinds[i];
     }
 #pragma clang loop unroll(full)
     for (s32 i = 0; i < 5; i++) {
-        DecKind(g_Data->throwKinds, g_Data->bargainItems[i].itemNo);
+        DecScriptKind(g_Data->throwKinds, g_Data->bargainItems[i].itemNo);
     }
     for (s64 i = 0; i != 0x200; i++) {
-        if (GetKind(g_Data->specialKinds, i) != 0) {
+        if (KindAt(g_Data->specialKinds, i) != 0) {
             ::g_Wld->m_ItemData.getAs<wld::res::ResElf>()->getSymbol("wld::fld::data::s_Data");
         }
     }
@@ -802,7 +901,35 @@ s32 GetBottakuruKinds() {
 
 // 0x71009bb5b0
 // FAKE: noinline (docs/FAKES.md): main keeps it out of line from badgeshop::GetSpecialZaikoCount(as::string).
-__attribute__((noinline)) s32 GetSpecialZaikoCount(const ItemKey& item) { return GetKind(g_Data->specialKinds, ItemIndex(item)); }
+// Written out (not GetKind): main reads the table before the index, keeps the slot switch on a 64-bit
+// index (shift 0 is its own constant there, not the switched value) and sets the shift before the mask.
+__attribute__((noinline)) s32 GetSpecialZaikoCount(const ItemKey& item) {
+    const u8* bits = g_Data->specialKinds;
+    s64 index = ItemIndex(item);
+    s32 shift;
+    u16 mask;
+    switch (index & 3) {
+    case 0:
+        shift = 0;
+        mask = 0x3;
+        break;
+    case 1:
+        shift = 2;
+        mask = 0xc;
+        break;
+    case 2:
+        shift = 4;
+        mask = 0x30;
+        break;
+    case 3:
+        shift = 6;
+        mask = 0xc0;
+        break;
+    default:
+        __builtin_unreachable();
+    }
+    return (bits[(s16)index / 4] & mask) >> shift;
+}
 
 }  // namespace badgeshop
 
@@ -908,6 +1035,8 @@ static inline wld::fld::nannpc::Id MakeId(s32 index) {
 static void SetRandomAnime(wld::fld::nannpc::NanNpc* npc, const s16* table) {
     s32 count = -1;
     const s16* step = table;
+    // FAKE: keeps the -1 sentinel counting loop instead of constant-folding static tables (docs/FAKES.md).
+    FAKE_VALUE(step);
     do {
         count++;
     } while (*step++ != -1);
@@ -918,6 +1047,8 @@ static void SetRandomAnime(wld::fld::nannpc::NanNpc* npc, const s16* table) {
         table = nullptr;
         npc->animeNum = 0;
     }
+    // FAKE: keeps the animeTable store in a single merge block instead of sinking it into both branches (docs/FAKES.md).
+    FAKE_VALUE(table);
     npc->animeTable = table;
 }
 
@@ -963,11 +1094,13 @@ void muj_10::updateSteppingBack(wld::fld::nannpc::NanNpc* npc) {
         npc->startTime = pouch::g_PouchData->fieldTime;
         npc->mode = STEP_MOVE;
         npc->prevPos = npc->pos;
-        npc->hpos = math::Vec3(npc->pos.get_x() - 0.8f, npc->pos.get_y(), npc->pos.get_z());
+        npc->hpos = npc->pos;
+        npc->hpos.set_x(npc->pos.get_x() - 0.8f);
         npc->speed = (math::Randi(19) + 30.0f) * 0.1f;
         SetRandomAnime(npc, s_SuifuRunAnime);
     }
-    math::Vec3 delta = npc->hpos - npc->prevPos;
+    math::Vec3 delta;
+    delta = npc->hpos - npc->prevPos;
     f32 distance = math::Vec3Static::Distance(math::Vec3::Zero(), delta);
     if (std::isnan(distance)) {
         distance = 0.0f;
@@ -975,13 +1108,16 @@ void muj_10::updateSteppingBack(wld::fld::nannpc::NanNpc* npc) {
     f32 msec = distance * 1000.0f / npc->speed;
     f32 elapsed = static_cast<f32>(static_cast<u32>(TicksToMsec(pouch::g_PouchData->fieldTime - npc->startTime)));
     if (!(msec > elapsed)) {
-        npc->mode = STEP_DONE;
         npc->pos = npc->hpos;
+        npc->mode = STEP_DONE;
+        // FAKE: prevents s_SuifuWaitAnime address materialization from hoisting above npc->mode = STEP_DONE (docs/FAKES.md).
+        FAKE_CLOBBER();
         SetRandomAnime(npc, s_SuifuWaitAnime);
     } else {
         f32 t = elapsed / msec;
-        npc->pos = math::Vec3(delta.get_x() * t + npc->prevPos.get_x(), npc->prevPos.get_y() + npc->optionY,
-                     delta.get_z() * t + npc->prevPos.get_z());
+        delta = delta * t;
+        npc->pos = delta + npc->prevPos;
+        npc->pos.set_y(npc->prevPos.get_y() + npc->optionY);
     }
 }
 

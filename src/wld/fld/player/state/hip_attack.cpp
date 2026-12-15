@@ -258,12 +258,16 @@ void HipAttack::postCollision(Player* player) {
         if ((hid::g_Manager->m_PadHold & hid::PAD_A) && !(m_PrevY <= player->m_Position.get_y()) && player->m_Koopa2D &&
             player->getKoopa2DLevel() >= 2) {
             chr::ContactList<chr::MapContact>& floors = player->m_HitObj->floors;
-            chr::MapContact* begin = floors.count == 0 ? nullptr : floors.data;
-            chr::MapContact* end = begin + static_cast<s32>(floors.count);
-            for (chr::MapContact* floor = begin; floor != end; floor++) {
-                if (floor->info.m_Mesh >= -1 && (floor->info.m_Attribute & 0x400000) != 0) {
-                    goto afterLanding;
-                }
+            // A counted walk guarded by the 32-bit count (main tests w8, then steps the pointer).
+            chr::MapContact* floor = floors.begin();
+            s32 n = static_cast<s32>(floors.count);
+            if (n != 0) {
+                chr::MapContact* end = floor + n;
+                do {
+                    if (floor->info.m_Mesh >= -1 && (floor->info.m_Attribute & 0x400000) != 0) {
+                        goto afterLanding;
+                    }
+                } while (++floor != end);
             }
         }
         player->m_Flags->action &= ~ACTION_MOVE;
@@ -299,8 +303,8 @@ void HipAttack::postCollision(Player* player) {
 afterLanding:
     m_PrevY = player->m_Position.get_y();
     player->getStateManager()->postCollisionCommon();
-    bool deep = player->m_Koopa2D && player->getKoopa2DLevel() > 1;
-    if (deep && (drawFlags & 0x80) && !m_YSaved && !m_NoSave) {
+    // Bowser's level is asked again at each test (main calls getKoopa2DLevel each time).
+    if (player->m_Koopa2D && player->getKoopa2DLevel() >= 2 && (drawFlags & 0x80) && !m_YSaved && !m_NoSave) {
         m_YSaved = true;
         m_SavedY = player->m_Position.get_y();
     }
@@ -308,11 +312,12 @@ afterLanding:
         return;
     }
     if (!m_NoSave) {
-        if (!deep || !m_YSaved || m_SavedY <= player->m_Position.get_y()) {
+        if (!player->m_Koopa2D || player->getKoopa2DLevel() < 2 || !m_YSaved ||
+            !(player->m_Position.get_y() < m_SavedY)) {
             return;
         }
         m_PassedSavedY = true;
-    } else if (deep && m_YSaved) {
+    } else if (player->m_Koopa2D && player->getKoopa2DLevel() >= 2 && m_YSaved) {
         m_PassedSavedY = true;
     }
     m_Step = 2;

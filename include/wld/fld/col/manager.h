@@ -38,6 +38,9 @@ struct BoundingShape {
         }
     }
 
+    // Turns the shape's collision on or off (setEnabledBoundingShape).
+    void setEnabled(bool enabled) { m_Enabled = enabled; }
+
     std::string m_Name;  // 0x0
     chr::HitShape* m_Owner;  // 0x18
     bool m_Enabled;  // 0x20: setEnabledBoundingShape

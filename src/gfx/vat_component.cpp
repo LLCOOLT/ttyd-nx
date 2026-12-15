@@ -33,6 +33,7 @@ VatComponent::~VatComponent() {
 
 // 0x71009ed4e8
 void VatComponent::calc() {
+    f32 last;
     f32 speed;
     f32 frame;
     if (!m_IsPlaying) {
@@ -45,15 +46,17 @@ void VatComponent::calc() {
         f32 time = m_Time;
         f32 end;
         if (time < 0.0f) {
-            frame = m_LastFrame - std::ceil(std::fabs(time) * 30.0f);
+            last = m_LastFrame;
+            frame = last - std::ceil(std::fabs(time) * 30.0f);
             end = 0.0f;
         } else {
             frame = std::ceil(std::fabs(time) * 30.0f);
-            end = m_LastFrame;
+            last = m_LastFrame;
+            end = last;
         }
         m_Frame = frame;
         bool atStart = frame <= 0.0f;
-        bool atEnd = frame >= m_LastFrame;
+        bool atEnd = frame >= last;
         s32 ended = speed < 0.0f ? atStart : atEnd;
         // FAKE: (docs/FAKES.md) main tests the selected flag with `cmp w8, #1`, which a bool test
         // folds to `tbnz` (as VAT_WaitAnimeEnd).
@@ -77,16 +80,23 @@ void VatComponent::beginShape(CommandBuffer& buffer, u64 shaderType, ModelShader
     nn::g3d::MaterialObj* materialObj = static_cast<nn::g3d::ModelObj*>(m_Model->getG3dModel())->GetMaterial(materialIndex);
     models::ModelMaterial* material = m_Model->m_Materials[materialIndex];
     Shader* shader = material->m_Shaders[0].get();
+    nn::g3d::ResShaderProgram* program = shader->m_Program;
     const nn::g3d::ResShadingModel* shadingModel = shader->m_ShadingModel;
-    for (s32 i = 0; i < shadingModel->GetSamplerCount(); i++) {
+    s32 samplerCount = shadingModel->GetSamplerCount();
+    for (s32 i = 0; i < samplerCount; i++) {
         s32 slot = material->m_SamplerSlots[i];
         if (slot < 0) {
             continue;
         }
-        const char* name = shadingModel->GetSamplerName(i);
+        const char* name = shadingModel->GetSamplerDic() != nullptr ? shadingModel->GetSamplerName(i) : nullptr;
+        // FAKE: (docs/FAKES.md) main keeps the null name of a missing dictionary into strcmp; the libcall's
+        // nonnull arguments let SimplifyCFG drop that path in ours (as snd::FileStreamManager::AddFile).
+        FAKE_VALUE(name);
         nn::gfx::DescriptorSlot texture = materialObj->GetTexture(slot).descriptorSlot;
         if (std::strcmp(name, "_vp0") == 0 || std::strcmp(name, "_vr0") == 0) {
-            util::SetTextureAndSampler(&buffer.current(), texture, m_Sampler.m_Slot, shader->m_Program, i);
+            // A copy at the call: main keeps the slot in a register over the compares and stores it here.
+            util::SetTextureAndSampler(&buffer.current(), nn::gfx::DescriptorSlot(texture), m_Sampler.m_Slot, program,
+                                       i);
         }
     }
 }

@@ -34,21 +34,23 @@ bool UsesPairFonts(s32 language) {
 inline void SetCodeRange(FontFile* file, s32 count, u32* first, u32* last) { file->getGlyph(count, first, last); }
 
 // Pairs the scalable font `file` (limited to the CJK ideographs) with the bitmap font `base`.
-inline void PairWithIdeographs(nn::font::PairFont& pair, FontFile* file, FontFile* base) {
-    u32 first = 0x4e00;
-    u32 last = 0x9fef;
-    SetCodeRange(file, 1, &first, &last);
-    pair.SetFont(file->getFont(), base->getFont());
-}
+#define PAIR_WITH_IDEOGRAPHS(pair, file, base)                 \
+    do {                                                       \
+        u32 first = 0x4e00;                                    \
+        u32 last = 0x9fef;                                     \
+        SetCodeRange(file, 1, &first, &last);                  \
+        (pair).SetFont((file)->getFont(), (base)->getFont());  \
+    } while (0)
 
 // Pairs `base` with the scalable font `file`, limited to the Hangul syllables and the CJK
 // ideographs.
-inline void PairWithHangul(nn::font::PairFont& pair, FontFile* base, FontFile* file) {
-    u32 first[2] = {0xac00, 0x4e00};
-    u32 last[2] = {0xd7af, 0x9fef};
-    SetCodeRange(file, 2, first, last);
-    pair.SetFont(base->getFont(), file->getFont());
-}
+#define PAIR_WITH_HANGUL(pair, base, file)                     \
+    do {                                                       \
+        u32 first[2] = {0xac00, 0x4e00};                       \
+        u32 last[2] = {0xd7af, 0x9fef};                        \
+        SetCodeRange(file, 2, first, last);                    \
+        (pair).SetFont((base)->getFont(), (file)->getFont());  \
+    } while (0)
 
 }  // namespace
 
@@ -102,32 +104,42 @@ void Manager::main() {
             // Pair font 4 (file 3's style) is left unpaired in every language.
             switch (static_cast<s32>(sys::g_Language)) {
             case 6:
-            case 15:
-                PairWithIdeographs(pairFont(3), m_Files[23], m_Files[2]);
+            case 15: {
+                u32 first = 0x4e00;
+                u32 last = 0x9fef;
+                SetCodeRange(m_Files[23], 1, &first, &last);
+                pairFont(3).SetFont(m_Files[23]->getFont(), m_Files[2]->getFont());
                 pairFont(8).SetFont(m_Files[35]->getFont(), &pairFont(3));
                 pairFont(8).SetAlternateChar(0x25a1);
-                PairWithIdeographs(pairFont(5), m_Files[25], m_Files[4]);
+                first = 0x4e00;
+                last = 0x9fef;
+                SetCodeRange(m_Files[25], 1, &first, &last);
+                pairFont(5).SetFont(m_Files[25]->getFont(), m_Files[4]->getFont());
                 pairFont(10).SetFont(m_Files[37]->getFont(), &pairFont(5));
                 pairFont(10).SetAlternateChar(0x25a1);
-                PairWithIdeographs(pairFont(6), m_Files[26], m_Files[5]);
+                first = 0x4e00;
+                last = 0x9fef;
+                SetCodeRange(m_Files[26], 1, &first, &last);
+                pairFont(6).SetFont(m_Files[26]->getFont(), m_Files[5]->getFont());
                 pairFont(11).SetFont(m_Files[38]->getFont(), &pairFont(6));
                 pairFont(11).SetAlternateChar(0x25a1);
                 break;
+            }
             case 7:
-                PairWithHangul(pairFont(3), m_Files[2], m_Files[28]);
+                PAIR_WITH_HANGUL(pairFont(3), m_Files[2], m_Files[28]);
                 pairFont(3).SetAlternateChar(0x25a1);
-                PairWithHangul(pairFont(5), m_Files[4], m_Files[30]);
+                PAIR_WITH_HANGUL(pairFont(5), m_Files[4], m_Files[30]);
                 pairFont(5).SetAlternateChar(0x25a1);
-                PairWithHangul(pairFont(6), m_Files[5], m_Files[31]);
+                PAIR_WITH_HANGUL(pairFont(6), m_Files[5], m_Files[31]);
                 pairFont(6).SetAlternateChar(0x25a1);
                 break;
             case 11:
             case 16:
-                PairWithIdeographs(pairFont(3), m_Files[18], m_Files[2]);
+                PAIR_WITH_IDEOGRAPHS(pairFont(3), m_Files[18], m_Files[2]);
                 pairFont(3).SetAlternateChar(0x25a1);
-                PairWithIdeographs(pairFont(5), m_Files[20], m_Files[4]);
+                PAIR_WITH_IDEOGRAPHS(pairFont(5), m_Files[20], m_Files[4]);
                 pairFont(5).SetAlternateChar(0x25a1);
-                PairWithIdeographs(pairFont(6), m_Files[21], m_Files[5]);
+                PAIR_WITH_IDEOGRAPHS(pairFont(6), m_Files[21], m_Files[5]);
                 pairFont(6).SetAlternateChar(0x25a1);
                 break;
             default:

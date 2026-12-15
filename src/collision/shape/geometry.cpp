@@ -1,6 +1,7 @@
 // The geometry behind the shape hit tests, built on math::Vec3's and math::Mtx43's NEON operations.
 
 #include "collision/shape/shape.h"
+#include "fake.h"
 
 #include <cmath>
 #include <typeinfo>
@@ -67,26 +68,44 @@ static inline f32 ClampToExtent(f32 v, f32 extent) {
     return -extent <= clamped ? clamped : -extent;
 }
 
+// The distance of `d` along `axis`, clamped to [-extent, extent].
+static inline f32 BoxAxisDistance(const math::Vec3& axis, const math::Vec3& d, f32 extent) {
+    math::Vec3 m(vmulq_f32(axis._v, d._v));
+    f32 dist = m.get_x() + axis.get_y() * d.get_y() + axis.get_z() * d.get_z();
+    if (dist > extent) {
+        dist = extent;
+    }
+    if (dist < -extent) {
+        dist = -extent;
+    }
+    return dist;
+}
+
 // The point of the box (half extents `extent`, centre `center`, axes the rows of `matrix`) closest to `p`.
-static inline math::Vec3 ClosestPointOnBox(const math::Vec3& p, const math::Vec3& center, const math::Vec3& extent,
-                                           const math::Mtx43& matrix) {
+// The matrix comes first: argument promotion loads the arguments at the call in parameter order, so the
+// rows load before `p` and `center` and rank lower in Reassociate, which puts each axis on the left of
+// its products as main has them.
+static inline math::Vec3 ClosestPointOnBox(const math::Mtx43& matrix, const math::Vec3& p, const math::Vec3& center,
+                                           const math::Vec3& extent) {
+    math::Vec3 axis0 = BoxAxis(matrix, 0);
+    math::Vec3 axis1 = BoxAxis(matrix, 1);
     math::Vec3 d = p - center;
+    math::Vec3 axis2 = BoxAxis(matrix, 2);
     f32 qx = center.get_x();
     f32 qy = center.get_y();
     f32 qz = center.get_z();
-    f32 ext[3] = {extent.get_x(), extent.get_y(), extent.get_z()};
-    for (s32 i = 0; i < 3; i++) {
-        f32 dist = d.get_x() * matrix._m.val[i][0] + d.get_y() * matrix._m.val[i][1] + d.get_z() * matrix._m.val[i][2];
-        if (dist > ext[i]) {
-            dist = ext[i];
-        }
-        if (dist < -ext[i]) {
-            dist = -ext[i];
-        }
-        qx += dist * matrix._m.val[i][0];
-        qy += dist * matrix._m.val[i][1];
-        qz += dist * matrix._m.val[i][2];
-    }
+    f32 dist = BoxAxisDistance(axis0, d, extent.get_x());
+    qx += dist * axis0.get_x();
+    qy += dist * axis0.get_y();
+    qz += dist * axis0.get_z();
+    dist = BoxAxisDistance(axis1, d, extent.get_y());
+    qx += dist * axis1.get_x();
+    qy += dist * axis1.get_y();
+    qz += dist * axis1.get_z();
+    dist = BoxAxisDistance(axis2, d, extent.get_z());
+    qx += dist * axis2.get_x();
+    qy += dist * axis2.get_y();
+    qz += dist * axis2.get_z();
     return math::Vec3(qx, qy, qz);
 }
 
@@ -289,7 +308,7 @@ bool HitSegmentCylinder(const math::Vec3& start, const math::Vec3& end, const ma
 bool HitCylinderAABB(const math::Vec3& center, f32 radius, f32 height, const math::Vec3& boxCenter,
                      const math::Vec3& extent) {
     math::Vec3 point = ClosestPointOnAxis(center, height, boxCenter);
-    math::Vec3 closest = ClosestPointOnBox(point, boxCenter, extent, AxisAlignedFrame());
+    math::Vec3 closest = ClosestPointOnBox(AxisAlignedFrame(), point, boxCenter, extent);
     math::Vec3 d = closest - point;
     if (std::fabs(d.get_z() * d.get_z() + d.get_x() * d.get_x() + d.get_y() * d.get_y()) > radius * radius) {
         return false;
@@ -302,7 +321,7 @@ bool HitCylinderAABB(const math::Vec3& center, f32 radius, f32 height, const mat
 bool CalcPushCylinderAABB(const math::Vec3& center, f32 radius, f32 height, const math::Vec3& boxCenter,
                           const math::Vec3& extent, math::Vec3& push) {
     math::Vec3 point = ClosestPointOnAxis(center, height, boxCenter);
-    math::Vec3 closest = ClosestPointOnBox(point, boxCenter, extent, AxisAlignedFrame());
+    math::Vec3 closest = ClosestPointOnBox(AxisAlignedFrame(), point, boxCenter, extent);
     math::Vec3 d = closest - point;
     if (std::fabs(d.get_z() * d.get_z() + d.get_x() * d.get_x() + d.get_y() * d.get_y()) > radius * radius) {
         return false;
@@ -326,7 +345,7 @@ bool HitCylinderYAOBB(const math::Vec3& center, f32 radius, f32 height, const ma
                       const math::Vec3& extent) {
     math::Vec3 boxCenter = BoxAxis(matrix, 3);
     math::Vec3 point = ClosestPointOnAxis(center, height, boxCenter);
-    math::Vec3 closest = ClosestPointOnBox(point, boxCenter, extent, matrix);
+    math::Vec3 closest = ClosestPointOnBox(matrix, point, boxCenter, extent);
     math::Vec3 d = closest - point;
     if (!(std::fabs(d.get_z() * d.get_z() + d.get_x() * d.get_x() + d.get_y() * d.get_y()) < radius * radius)) {
         return false;
@@ -340,7 +359,7 @@ bool CalcPushCylinderYAOBB(const math::Vec3& center, f32 radius, f32 height, con
                            const math::Vec3& extent, math::Vec3& push) {
     math::Vec3 boxCenter = BoxAxis(matrix, 3);
     math::Vec3 point = ClosestPointOnAxis(center, height, boxCenter);
-    math::Vec3 closest = ClosestPointOnBox(point, boxCenter, extent, matrix);
+    math::Vec3 closest = ClosestPointOnBox(matrix, point, boxCenter, extent);
     math::Vec3 d = closest - point;
     if (std::fabs(d.get_z() * d.get_z() + d.get_x() * d.get_x() + d.get_y() * d.get_y()) > radius * radius) {
         return false;
@@ -376,7 +395,7 @@ bool HitCylinderOBB(const math::Vec3& center, f32 radius, f32 height, const math
     t = std::min(std::max(t, 0.0f), 1.0f);
     math::Vec3 point(center.get_x() + t * axis.get_x(), center.get_y() + t * axis.get_y(),
                      center.get_z() + t * axis.get_z());
-    math::Vec3 closest = ClosestPointOnBox(point, boxCenter, extent, matrix);
+    math::Vec3 closest = ClosestPointOnBox(matrix, point, boxCenter, extent);
     f32 dx = closest.get_x() - point.get_x();
     f32 dz = closest.get_z() - point.get_z();
     if (radius * radius < std::fabs(dx * dx + dz * dz)) {
@@ -455,8 +474,9 @@ __attribute__((noinline)) bool HitSphereAABB(const math::Vec3& center, const f32
     if ((boxCenter - center).LengthSquared() < radius * radius) {
         return true;
     }
-    math::Vec3 closest = ClosestPointOnBox(center, boxCenter, extent, AxisAlignedFrame());
-    return (closest - center).LengthSquared() < radius * radius;
+    math::Vec3 diff;
+    diff = ClosestPointOnBox(AxisAlignedFrame(), center, boxCenter, extent) - center;
+    return diff.LengthSquared() < radius * radius;
 }
 
 // 0x71002296a0
@@ -533,15 +553,24 @@ bool CalcPushCylinderCylinder(const math::Vec3& centerA, f32 radiusA, f32 height
         return false;
     }
     f32 reach = radiusA + radiusB;
-    if (reach * reach <= distanceSquared) {
+    // FAKE: keep centerB.x out of ClosestSegmentSegment's (p1 - p2) CSE so push.x stays a scalar fsub.
+    f32 bx = centerB.get_x();
+    FAKE_VALUE_FP(bx);
+    if (!(distanceSquared < reach * reach)) {
         return false;
     }
-    push = math::Vec3(centerA.get_x() - centerB.get_x(), 0.0f, centerA.get_z() - centerB.get_z());
+    push = math::Vec3(centerA.get_x() - bx, 0.0f, centerA.get_z() - centerB.get_z());
     f32 distance = std::sqrt(push.LengthSquared());
-    if (push.LengthSquared() != 0.0f) {
-        push.Normalize();
+    f32 pushLength = reach - distance;
+    math::Vec3 dir = push;
+    dir.set_y(0.0f);
+    if (dir.LengthSquared() != 0.0f) {
+        dir.set_z(push.get_z());
+        dir.Normalize();
     }
-    push *= reach - distance;
+    dir.set_x(pushLength * dir.get_x());
+    dir.set_z(pushLength * dir.get_z());
+    push = dir;
     return true;
 }
 

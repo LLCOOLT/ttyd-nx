@@ -142,7 +142,7 @@ void JoyPad::read(u32* hold, f32 (*sticks)[4]) {
         if ((buttons & (1ULL << 9)) != 0) {
             *hold |= PAD_ZR;
         }
-        if (g_Manager->pad_410[0] != 0) {
+        if (g_Manager->m_410 != 0) {
             if ((buttons & (1ULL << 11)) != 0) {
                 *hold |= PAD_SELECT;
             }
@@ -244,29 +244,17 @@ static inline bool IsNpadConnected(nn::hid::NpadIdType id, u64* outButtons = nul
     return false;
 }
 
-// 0x7100311c18
-Manager::Manager() {
-    std::memset(reinterpret_cast<u8*>(this) + 8, 0, 0x100);
-    std::memset(reinterpret_cast<u8*>(this) + 0x158, 0, 0x192 - 0x158);
-    JoyPad* joyPad = reinterpret_cast<JoyPad*>(reinterpret_cast<u8*>(this) + 0x1b0);
-    new (joyPad) JoyPad();
-    DebugPad* debugPad = reinterpret_cast<DebugPad*>(reinterpret_cast<u8*>(this) + 0x2e0);
-    new (debugPad) DebugPad();
-    std::memset(reinterpret_cast<u8*>(debugPad) + 8, 0, 0x100);
-    m_PadHold = 0;
-    m_PadRepeat = 0;
-    m_PadTrigger = 0;
-    m_PadRelease = 0;
-    m_Sticks = float32x4_t{};
-    pad_410[0] = 0;
-    pad_410[1] = 1;
-    m_ResumeCount = 0;
+// 0x7100311e28
+Manager::Manager() : m_Pads() {
     nn::os::InitializeTimerEvent(&m_Timer, nn::os::EventClearMode_AutoClear);
     m_PadHold = 0;
     m_PadRepeat = 0;
     m_PadTrigger = 0;
     m_PadRelease = 0;
     m_IsConsoleMode = false;
+    m_No1Connected = false;
+    m_HandheldConnected = false;
+    m_DisconnectPending = false;
     m_OperationMode = false;
     m_No1Connected = IsNpadConnected(nn::hid::NpadId_No1);
     m_HandheldConnected = IsNpadConnected(nn::hid::NpadId_Handheld);

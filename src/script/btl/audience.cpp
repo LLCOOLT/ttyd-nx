@@ -1,6 +1,7 @@
 // The script namespace `btl::audience`: natives that move and query the battle's audience
 // (wld::btl::AudienceWork).
 
+#define SND_FND_STRING_FIND_HASH_ESCAPES
 #include <cmath>
 #include <cstring>
 #include <new>
@@ -962,17 +963,24 @@ static inline wld::base::Model* GetMemberModel(AudienceMember* member) {
 
 // Seats a member that is there (and not the empty second seat of a large one): its back-facing
 // wait animation, and the animation timers cleared.
-static inline void SetSeatedPose(AudienceMember* member) {
+// Takes the seat, not the member: the timers' loop then becomes a memset at base + no * 0x340 + 0x4a4
+// (one stp), as in main.
+static inline void SetSeatedPose(s32 no) {
+    AudienceMember* member = &g_BattleWork->m_Audience->m_Members[no];
     if ((member->m_Flags & (BATTLE_AUDIENCE_FLAG_ENABLE | BATTLE_AUDIENCE_FLAG_NO_EMPTY_L_SIZED)) ==
         BATTLE_AUDIENCE_FLAG_ENABLE) {
         const char* anim = member->m_Anims[AUDIENCE_POSE_WAIT_BACK];
         wld::base::Model* model;
         if (anim != nullptr && (model = GetMemberModel(member)) != nullptr) {
+            // The pose's address is taken before the call (main keeps it in a callee-saved register).
+            s32& anime = member->m_Anime;
             model->changeAnime(anim, 0, 0);
-            member->m_Anime = AUDIENCE_POSE_WAIT_BACK;
+            anime = AUDIENCE_POSE_WAIT_BACK;
         }
         member->m_Timer = 0.0f;
-        std::memset(member->m_AnimeWork, 0, sizeof(member->m_AnimeWork));
+        for (s32 k = 0; k < 4; k++) {
+            member->m_AnimeWork[k] = 0.0f;
+        }
     }
 }
 
@@ -1105,7 +1113,7 @@ static as::string _get_present_item() {
 // 0x7100769f90
 static void Entry(s32 no, s32 kind) {
     if (g_BattleWork->m_Audience->entry(no, kind, 0)) {
-        SetSeatedPose(&g_BattleWork->m_Audience->m_Members[no]);
+        SetSeatedPose(no);
     }
     as::Context::current()->done();
 }
@@ -1156,7 +1164,7 @@ static void EntryAndWait(s32 no, s32 kind) {
 static void EntryForce(s32 no, s32 kind) {
     g_BattleWork->m_Audience->removeMember(no);
     if (g_BattleWork->m_Audience->entry(no, kind, 0)) {
-        SetSeatedPose(&g_BattleWork->m_Audience->m_Members[no]);
+        SetSeatedPose(no);
     }
     as::Context::current()->done();
 }
@@ -1427,22 +1435,26 @@ static void GetTargetHitPosition(s32 no, f32& x, f32& y, f32& z) {
     s32 face = g_BattleWork->m_Alliances[target->m_Belong].m_FaceDirection;
     if (!(parts->m_Attribute & unit::PARTSATTR_Independence)) {
         unit::BTLUNIT* owner = parts->m_Unit;
-        f32 px = owner->m_Position.get_x() + parts->m_OffsetPos.get_x() * static_cast<f32>(owner->m_FaceDirection);
-        f32 py = owner->m_Position.get_y() + parts->m_OffsetPos.get_y();
-        f32 pz = owner->m_Position.get_z() + parts->m_OffsetPos.get_z();
-        x = px;
-        y = py;
-        z = pz;
+        // Both points are read in full before the sums (main loads the owner's position and the
+        // offset first, then stores each sum), and the face is converted at each use.
+        f32 qx = owner->m_Position.get_x();
+        f32 qy = owner->m_Position.get_y();
+        f32 qz = owner->m_Position.get_z();
+        f32 ox = parts->m_OffsetPos.get_x();
+        f32 oy = parts->m_OffsetPos.get_y();
+        f32 oz = parts->m_OffsetPos.get_z();
+        x = qx + ox * static_cast<f32>(owner->m_FaceDirection);
+        y = qy + oy;
+        z = qz + oz;
     } else {
         x = parts->m_Position.get_x();
         y = parts->m_Position.get_y();
         z = parts->m_Position.get_z();
     }
-    f32 dir = static_cast<f32>(face);
-    x += parts->m_HitBaseOffset.get_x() * target->m_StatusMg * dir;
+    x += parts->m_HitBaseOffset.get_x() * target->m_StatusMg * static_cast<f32>(face);
     y += parts->m_HitBaseOffset.get_y() * target->m_StatusMg;
     z += parts->m_HitBaseOffset.get_z() * target->m_StatusMg;
-    x += parts->m_HitOffset.get_x() * target->m_StatusMg * dir;
+    x += parts->m_HitOffset.get_x() * target->m_StatusMg * static_cast<f32>(face);
     y += parts->m_HitOffset.get_y() * target->m_StatusMg;
     z += parts->m_HitOffset.get_z() * target->m_StatusMg;
     as::Context::current()->done();
@@ -1698,28 +1710,31 @@ static inline s32 CountAcrobatAudience(AudienceWork* audience) {
 // A stylish move of the weapon `weapon` by the script's unit succeeded: the AP report takes the
 // weapon's stylish values, the waiting audience cheers, and the stylish mark is shown by the
 // unit, offset by (x, y, z).
-static inline __attribute__((always_inline)) void DeclareAcrobat(const as::string& weapon, f32 x, f32 y, f32 z) {
+static inline __attribute__((always_inline)) void DeclareAcrobat(const as::string& weapon, const math::Vec3* offset) {
     as::Context* ctx = as::Context::current();
-    data::WEAPON* data = data::GetWeapon(weapon.c_str());
+    data::WEAPON* data = data::g_WeaponTable.Find(weapon.c_str());
     unit::BTLUNIT* unit = g_BattleWork->getUnit(ctx->m_BattleUnitId);
     if (unit == nullptr) {
         return;
     }
+    math::Vec3 pos;
+    pos = unit->m_Position;
+    AudienceApInfoReport* report = &g_BattleWork->m_Audience->m_ApInfoReport;
+    report->m_AcrobatRate = data->m_AcrobatRate;
+    report->m_AcrobatBonus = data->m_AcrobatBonus;
+    report->m_Count = data->m_AcrobatCount;
     AudienceWork* audience = g_BattleWork->m_Audience;
-    math::Vec3 offset(x, y, z);
-    math::Vec3 pos = unit->m_Position;
-    audience->m_ApInfoReport.m_AcrobatRate = data->m_AcrobatRate;
-    audience->m_ApInfoReport.m_AcrobatBonus = data->m_AcrobatBonus;
-    audience->m_ApInfoReport.m_Count = data->m_AcrobatCount;
     if (CountAcrobatAudience(audience) != 0) {
         audience->joy(0, 100, 0, 1);
         audience->soundCheer();
     }
     audience->m_ActReactionNum = audience->m_ActReactionNum < 5 ? audience->m_ActReactionNum + 1 : 5;
     audience->m_BaseFlags |= BATTLE_AUDIENCEBASE_FLAG_ACROBAT_GOOD;
-    pos.set_x(pos.get_x() + static_cast<f32>(unit->m_Width / 2));
     pos.set_y(pos.get_y() + static_cast<f32>(unit->m_Height));
-    pos = offset + pos;
+    pos.set_x(pos.get_x() + static_cast<f32>(unit->m_Width / 2));
+    if (offset != nullptr) {
+        pos = *offset + pos;
+    }
     if (pos.get_x() > 150.0f) {
         pos.set_x(150.0f);
     }
@@ -1729,13 +1744,14 @@ static inline __attribute__((always_inline)) void DeclareAcrobat(const as::strin
 
 // 0x7100766490
 static void DeclareAcrobatSuccess(const as::string& weapon) {
-    DeclareAcrobat(weapon, 0.0f, 0.0f, 0.0f);
+    DeclareAcrobat(weapon, nullptr);
     as::Context::current()->done();
 }
 
 // 0x7100766770
 static void DeclareAcrobatSuccessOffset(const as::string& weapon, f32 x, f32 y, f32 z) {
-    DeclareAcrobat(weapon, x, y, z);
+    math::Vec3 offset(x, y, z);
+    DeclareAcrobat(weapon, &offset);
     as::Context::current()->done();
 }
 
@@ -1762,16 +1778,20 @@ static inline f32 FrameStep() {
 // out to land there.
 // 0x710076ecd0
 static void JumpPositionFirstSp(s32 no, f32 x, f32 y, f32 z, f32 frame, f32 speed) {
-    AudienceMember* member = &g_BattleWork->m_Audience->m_Members[no];
-    if (as::Context::current()->isFirstCall()) {
+    AudienceWork* aud = g_BattleWork->m_Audience;
+    as::Manager* mgr = as::g_Manager;
+    AudienceMember* member = &aud->m_Members[no];
+    if (mgr->getCurrentContext()->isFirstCall()) {
+        f32 fs = frame * speed;
         member->m_MoveEndX = x;
         member->m_MoveEndY = y;
         member->m_MoveEndZ = z;
         member->m_WorkCount = frame;
         member->m_WorkFrame = frame;
-        f32 rise = (y - member->m_Position.get_y()) - frame * speed;
-        member->m_MoveDelta = math::Vec3((x - member->m_Position.get_x()) / frame, speed,
-                                         (z - member->m_Position.get_z()) / frame);
+        f32 vx = (x - member->m_Position.get_x()) / frame;
+        f32 rise = (y - member->m_Position.get_y()) - fs;
+        f32 vz = (z - member->m_Position.get_z()) / frame;
+        member->m_MoveDelta = math::Vec3(vx, speed, vz);
         member->m_MoveGravity = (rise + rise) / (frame * frame);
     }
     f32 step = FrameStep();
@@ -1779,68 +1799,97 @@ static void JumpPositionFirstSp(s32 no, f32 x, f32 y, f32 z, f32 frame, f32 spee
     if (step > 0.0f) {
         do {
             f32 t = std::fmin(step, 1.0f);
-            math::Vec3 delta = member->m_MoveDelta;
-            member->m_MoveDelta.set_y(delta.get_y() + t * member->m_MoveGravity);
             math::Vec3 pos = member->m_Position;
-            member->m_Position = math::Vec3(pos.get_x() + t * delta.get_x(), pos.get_y() + t * delta.get_y(),
-                                            pos.get_z() + t * delta.get_z());
+            math::Vec3 delta = member->m_MoveDelta;
+            f32 dx = t * delta.get_x();
+            f32 dy = t * delta.get_y();
+            f32 dz = t * delta.get_z();
+            delta.set_y(delta.get_y() + t * member->m_MoveGravity);
+            f32 nx = pos.get_x() + dx;
+            f32 ny = pos.get_y() + dy;
+            f32 nz = pos.get_z() + dz;
+            member->m_MoveDelta._v = delta._v;
+            g_BattleWork->m_Audience->m_Members[no].m_Position = math::Vec3(nx, ny, nz);
             count = member->m_WorkCount - t;
-            step -= t;
             member->m_WorkCount = count;
             if (count <= 0.0f) {
                 break;
             }
+            step -= t;
         } while (step > 0.0f);
     } else {
         count = member->m_WorkCount;
     }
-    if (count > 0.0f) {
-        as::Context::current()->wait();
+    if (count <= 0.0f) {
+        AudienceMember& target = g_BattleWork->m_Audience->m_Members[no];
+        target.m_Position = math::Vec3(member->m_MoveEndX, member->m_MoveEndY, member->m_MoveEndZ);
+        as::Context::current()->done();
         return;
     }
-    member->m_Position = math::Vec3(member->m_MoveEndX, member->m_MoveEndY, member->m_MoveEndZ);
-    as::Context::current()->done();
+    as::Context::running()->wait();
 }
 
 // A jump of the member to (x, y, z) in `frame` frames under the gravity `g`, the first speed
 // worked out to land there.
-// 0x710076f000
+// 0x710076f9f0
 static void JumpPositionGravity(s32 no, f32 x, f32 y, f32 z, f32 frame, f32 g) {
-    AudienceMember* member = &g_BattleWork->m_Audience->m_Members[no];
-    if (as::Context::current()->isFirstCall()) {
+    // Main reads as::g_Manager after the audience and before indexing the member (the
+    // Context::current() inline), so the manager is read here first.
+    AudienceWork* aud = g_BattleWork->m_Audience;
+    as::Manager* mgr = as::g_Manager;
+    AudienceMember* member = &aud->m_Members[no];
+    if (mgr->getCurrentContext()->isFirstCall()) {
+        f32 dx = x - member->m_Position.get_x();
+        f32 dy = y - member->m_Position.get_y();
+        f32 vy = dy / frame + g * -0.5f * frame;
+        math::Vec3 delta;
+        delta.set_x(dx / frame);
+        f32 dz = z - member->m_Position.get_z();
+        delta.set_y(vy);
+        delta.set_z(dz / frame);
         member->m_MoveEndX = x;
         member->m_MoveEndY = y;
         member->m_MoveEndZ = z;
-        member->m_WorkCount = frame;
-        member->m_WorkFrame = frame;
         member->m_MoveGravity = g;
-        member->m_MoveDelta = math::Vec3((x - member->m_Position.get_x()) / frame,
-                                         (y - member->m_Position.get_y()) / frame + g * -0.5f * frame,
-                                         (z - member->m_Position.get_z()) / frame);
+        member->m_WorkCount = frame;
+        member->m_MoveDelta = delta;
+        member->m_WorkFrame = frame;
     }
     f32 step = FrameStep();
     f32 count;
     if (step > 0.0f) {
         do {
-            f32 t = std::fmin(step, 1.0f);
-            math::Vec3 delta = member->m_MoveDelta;
-            member->m_MoveDelta.set_y(delta.get_y() + t * member->m_MoveGravity);
+            // The step is capped by a test of the frame count, not of the step (as main has it).
+            f32 t = frame < 1.0f ? step : 1.0f;
             math::Vec3 pos = member->m_Position;
-            member->m_Position = math::Vec3(pos.get_x() + t * delta.get_x(), pos.get_y() + t * delta.get_y(),
-                                            pos.get_z() + t * delta.get_z());
+            math::Vec3 delta = member->m_MoveDelta;
+            f32 dx = t * delta.get_x();
+            f32 dy = t * delta.get_y();
+            f32 dz = t * delta.get_z();
+            delta.set_y(delta.get_y() + t * member->m_MoveGravity);
+            f32 nx = pos.get_x() + dx;
+            f32 ny = pos.get_y() + dy;
+            f32 nz = pos.get_z() + dz;
+            // The whole vector is stored back (Vec3's operator= would clear w), after the adds.
+            member->m_MoveDelta._v = delta._v;
+            g_BattleWork->m_Audience->m_Members[no].m_Position = math::Vec3(nx, ny, nz);
             count = member->m_WorkCount - t;
-            step -= t;
             member->m_WorkCount = count;
-        } while (count > 0.0f && step > 0.0f);
+            if (count <= 0.0f) {
+                break;
+            }
+            step -= t;
+        } while (step > 0.0f);
     } else {
         count = member->m_WorkCount;
     }
-    if (count > 0.0f) {
-        as::Context::current()->wait();
+    if (count <= 0.0f) {
+        AudienceMember& target = g_BattleWork->m_Audience->m_Members[no];
+        target.m_Position = math::Vec3(member->m_MoveEndX, member->m_MoveEndY, member->m_MoveEndZ);
+        as::Context::current()->done();
         return;
     }
-    member->m_Position = math::Vec3(member->m_MoveEndX, member->m_MoveEndY, member->m_MoveEndZ);
-    as::Context::current()->done();
+    as::Context::current()->wait();
 }
 
 // Turns the member right (90) or left (270) for a move by `dx`.
@@ -1853,45 +1902,51 @@ static inline void FaceMoveX(AudienceMember* member, f32 dx) {
 }
 
 // Moves the member to (x, y, z) over `frame` frames with the interpolation `type`.
-// 0x710076f330
+// 0x710076fd20
 static void MovePositionFrame(s32 no, f32 x, f32 y, f32 z, s32 type, f32 frame) {
     AudienceMember* member = &g_BattleWork->m_Audience->m_Members[no];
-    if (as::Context::current()->isFirstCall()) {
+    if (as::Context::running()->isFirstCall()) {
+        math::Vec3 pos = member->m_Position;
         member->m_MoveEndX = x;
         member->m_MoveEndY = y;
         member->m_MoveEndZ = z;
+        member->m_MoveStartX = pos.get_x();
+        member->m_MoveStartY = pos.get_y();
+        member->m_MoveStartZ = pos.get_z();
         member->m_MoveType = type;
         member->m_WorkCount = frame;
         member->m_WorkFrame = frame;
-        member->m_MoveStartX = member->m_Position.get_x();
-        member->m_MoveStartY = member->m_Position.get_y();
-        member->m_MoveStartZ = member->m_Position.get_z();
     }
     FaceMoveX(member, member->m_MoveEndX - member->m_MoveStartX);
     f32 px = IntplValue(member->m_MoveStartX, member->m_MoveEndX, member->m_MoveType,
                         static_cast<s32>(member->m_WorkFrame - member->m_WorkCount),
                         static_cast<s32>(member->m_WorkFrame), false);
-    f32 py = IntplValue(member->m_MoveStartY, member->m_MoveEndY, member->m_MoveType,
+    s32 typeY = member->m_MoveType;
+    f32 py = IntplValue(member->m_MoveStartY, member->m_MoveEndY, typeY,
                         static_cast<s32>(member->m_WorkFrame - member->m_WorkCount),
                         static_cast<s32>(member->m_WorkFrame), false);
-    f32 pz = IntplValue(member->m_MoveStartZ, member->m_MoveEndZ, member->m_MoveType,
+    s32 typeZ = member->m_MoveType;
+    f32 pz = IntplValue(member->m_MoveStartZ, member->m_MoveEndZ, typeZ,
                         static_cast<s32>(member->m_WorkFrame - member->m_WorkCount),
                         static_cast<s32>(member->m_WorkFrame), false);
     g_BattleWork->m_Audience->m_Members[no].m_Position = math::Vec3(px, py, pz);
-    member->m_WorkCount = member->m_WorkCount - FrameStep();
-    if (member->m_WorkCount > 0.0f) {
+    member->m_WorkCount -= FrameStep();
+    if (!(member->m_WorkCount <= 0.0f)) {
         as::Context::current()->wait();
         return;
     }
-    member->m_Position = math::Vec3(member->m_MoveEndX, member->m_MoveEndY, member->m_MoveEndZ);
+    g_BattleWork->m_Audience->m_Members[no].m_Position = math::Vec3(member->m_MoveEndX, member->m_MoveEndY, member->m_MoveEndZ);
     as::Context::current()->done();
 }
 
 // Moves the member to (x, y, z) at `speed` a frame.
-// 0x710076f670
+// 0x7100770060
 static void MovePositionSpeed(s32 no, f32 x, f32 y, f32 z, f32 speed) {
-    AudienceMember* member = &g_BattleWork->m_Audience->m_Members[no];
-    if (as::Context::current()->isFirstCall()) {
+    // The manager is read before the member is indexed, as main has it (as JumpPositionGravity).
+    AudienceWork* aud = g_BattleWork->m_Audience;
+    as::Manager* mgr = as::g_Manager;
+    AudienceMember* member = &aud->m_Members[no];
+    if (mgr->getCurrentContext()->isFirstCall()) {
         member->m_MoveEndX = x;
         member->m_MoveEndY = y;
         member->m_MoveEndZ = z;
@@ -1900,9 +1955,18 @@ static void MovePositionSpeed(s32 no, f32 x, f32 y, f32 z, f32 speed) {
         f32 dz = z - member->m_Position.get_z();
         f32 distance = std::sqrt(dx * dx + dy * dy + dz * dz);
         f32 frames = static_cast<f32>(static_cast<s32>(distance / speed));
-        member->m_MoveDelta.set_x(dx != 0.0f ? (dx / distance) * speed : 0.0f);
-        member->m_MoveDelta.set_y(dy != 0.0f ? (dy / distance) * speed : 0.0f);
-        member->m_MoveDelta.set_z(dz != 0.0f ? (dz / distance) * speed : 0.0f);
+        // x is worked out before the delta is read (main's ldr q comes after it).
+        f32 vx = dx != 0.0f ? (dx / distance) * speed : 0.0f;
+        math::Vec3 delta = member->m_MoveDelta;
+        delta.set_x(vx);
+        delta.set_y(dy != 0.0f ? (dy / distance) * speed : 0.0f);
+        if (dz != 0.0f) {
+            delta.set_z((dz / distance) * speed);
+        } else {
+            delta.set_z(0.0f);
+        }
+        // Stored whole; Vec3's operator= would rebuild the lanes.
+        member->m_MoveDelta._v = delta._v;
         member->m_WorkCount = frames;
         member->m_WorkFrame = frames;
     }
@@ -1912,8 +1976,12 @@ static void MovePositionSpeed(s32 no, f32 x, f32 y, f32 z, f32 speed) {
         f32 t = std::fmin(step, 1.0f);
         math::Vec3 delta = member->m_MoveDelta;
         math::Vec3 pos = member->m_Position;
-        member->m_Position = math::Vec3(pos.get_x() + t * delta.get_x(), pos.get_y() + t * delta.get_y(),
-                                        pos.get_z() + t * delta.get_z());
+        // Updated lane by lane on the copy: a Vec3 built from the sums lets VectorCombine
+        // split the position load into three scalar loads; main keeps the ldr q.
+        pos.set_x(pos.get_x() + t * delta.get_x());
+        pos.set_y(pos.get_y() + t * delta.get_y());
+        pos.set_z(pos.get_z() + t * delta.get_z());
+        g_BattleWork->m_Audience->m_Members[no].m_Position = pos;
         f32 count = member->m_WorkCount;
         if (count > 0.0f) {
             count -= t;
@@ -1926,6 +1994,7 @@ static void MovePositionSpeed(s32 no, f32 x, f32 y, f32 z, f32 speed) {
             count += t;
             member->m_WorkCount = count;
             if (count > 0.0f) {
+                member->m_WorkCount = 0.0f;
                 break;
             }
         }
@@ -1935,7 +2004,8 @@ static void MovePositionSpeed(s32 no, f32 x, f32 y, f32 z, f32 speed) {
         as::Context::current()->wait();
         return;
     }
-    member->m_Position = math::Vec3(member->m_MoveEndX, member->m_MoveEndY, member->m_MoveEndZ);
+    AudienceMember& target = g_BattleWork->m_Audience->m_Members[no];
+    target.m_Position = math::Vec3(member->m_MoveEndX, member->m_MoveEndY, member->m_MoveEndZ);
     as::Context::current()->done();
 }
 
@@ -1953,17 +2023,23 @@ static inline f32 StartMemberMove(AudienceMember* member, f32 ex, f32 ey, f32 ez
 
 // The member jumps to (ex, ey, ez) in `count` frames (0: at its move speed) under its fall
 // acceleration.
-// 0x7100774080
+// 0x7100774a70
 static void JumpPosition(s32 no, f32 ex, f32 ey, f32 ez, f32 count) {
     AudienceMember* member = &g_BattleWork->m_Audience->m_Members[no];
-    if (as::Context::current()->isFirstCall()) {
+    if (as::Context::running()->isFirstCall()) {
         member->m_MoveMode = unit::MOVEMODE_MOVE;
         if (count != 0.0f) {
             member->m_MoveFrame = count;
         }
-        member->m_MoveStartPosition = member->m_Position;
-        f32 dx = ex - member->m_Position.get_x();
-        f32 distance = StartMemberMove(member, ex, ey, ez);
+        math::Vec3 pos = member->m_Position;
+        member->m_MoveStartPosition = pos;
+        member->m_MovePosition = pos;
+        member->m_MoveTargetPosition = math::Vec3(ex, ey, ez);
+        f32 dx = ex - pos.get_x();
+        f32 dz = ez - pos.get_z();
+        member->m_MoveAngle = wld::AngleABf(pos.get_x(), pos.get_z(), ex, ez);
+        f32 distance = std::sqrt(dx * dx + dz * dz);
+        f32& rest = member->m_MoveDistance;
         if (dx >= 0.0f) {
             member->m_MoveDirection = 1;
         } else if (dx < 0.0f) {
@@ -1972,7 +2048,7 @@ static void JumpPosition(s32 no, f32 ex, f32 ey, f32 ez, f32 count) {
         f32 frame = member->m_MoveFrame;
         f32 speed;
         f32 moved;
-        if (frame == 0.0f) {
+        if (!(frame != 0.0f)) {
             speed = member->m_MoveSpeed;
             frame = distance / speed;
             member->m_MoveFrame = frame;
@@ -1982,43 +2058,44 @@ static void JumpPosition(s32 no, f32 ex, f32 ey, f32 ez, f32 count) {
             moved = frame * speed;
             member->m_MoveSpeed = speed;
         }
-        member->m_MoveDistance = distance - moved;
+        rest = distance - moved;
         if (frame == 0.0f) {
             as::Context::current()->done();
             return;
         }
-        member->m_MoveSpeed = speed + (distance - moved) / frame;
-        member->m_JumpSpeed =
-            (ey - member->m_MoveStartPosition.get_y()) / frame + frame * member->m_FallAccel * 0.5f;
+        member->m_JumpSpeed = (ey - pos.get_y()) / frame + frame * member->m_FallAccel * 0.5f;
+        member->m_MoveSpeed = speed + rest / frame;
     }
     f32 step = FrameStep();
-    f32 frame = member->m_MoveFrame;
+    math::Vec3& mpos = member->m_MovePosition;
     if (step > 0.0f) {
+        f32 frame;
         do {
             f32 t = std::fmin(step, 1.0f);
             f32 speedY = member->m_JumpSpeed;
-            f32 y = member->m_MovePosition.get_y() + speedY * t;
+            f32 y = mpos.get_y() + speedY * t;
+            mpos.set_y(y);
             speedY -= t * member->m_FallAccel;
             member->m_JumpSpeed = speedY;
-            member->m_MovePosition.set_y(y);
             if (speedY < 0.0f && y < member->m_MoveTargetPosition.get_y()) {
-                member->m_MovePosition.set_y(member->m_MoveTargetPosition.get_y());
+                mpos.set_y(member->m_MoveTargetPosition.get_y());
             }
-            f32 x = member->m_MovePosition.get_x();
-            f32 z = member->m_MovePosition.get_z();
+            f32 x = mpos.get_x();
+            f32 z = mpos.get_z();
             MovePos(t * member->m_MoveSpeed, member->m_MoveAngle, &x, &z);
+            mpos.set_x(x);
+            mpos.set_z(z);
             frame = member->m_MoveFrame - t;
             member->m_MoveFrame = frame;
-            if (frame > 0.0f) {
-                step -= t;
+            if (frame <= 0.0f) {
+                break;
             }
-            member->m_MovePosition.set_x(x);
-            member->m_MovePosition.set_z(z);
-        } while (frame > 0.0f && step > 0.0f);
+            step -= t;
+        } while (step > 0.0f);
     }
-    member->m_Position = member->m_MovePosition;
-    if (frame > 0.0f) {
-        as::Context::current()->wait();
+    member->m_Position = mpos;
+    if (!(member->m_MoveFrame <= 0.0f)) {
+        as::Context::running()->wait();
         return;
     }
     member->m_Position = member->m_MoveTargetPosition;
@@ -2074,11 +2151,18 @@ static void JumpContinue(s32 no) {
 // 0x7100774ed0
 static void MovePosition(s32 no, f32 ex, f32 ey, f32 ez, f32 count) {
     AudienceMember* member = &g_BattleWork->m_Audience->m_Members[no];
-    if (as::Context::current()->isFirstCall()) {
+    if (as::Context::running()->isFirstCall()) {
         member->m_MoveFrame = count;
         member->m_MoveMode = unit::MOVEMODE_MOVE;
-        f32 dx = ex - member->m_Position.get_x();
-        f32 distance = StartMemberMove(member, ex, ey, ez);
+        // StartMemberMove written out: with its own dx beside this one, the two values get
+        // split registers and a copy around sqrtf's cold call; one dx stays in s8.
+        math::Vec3 pos = member->m_Position;
+        member->m_MovePosition = pos;
+        member->m_MoveTargetPosition = math::Vec3(ex, ey, ez);
+        f32 dx = ex - pos.get_x();
+        f32 dz = ez - pos.get_z();
+        member->m_MoveAngle = wld::AngleABf(pos.get_x(), pos.get_z(), ex, ez);
+        f32 distance = std::sqrt(dx * dx + dz * dz);
         member->m_MoveDistance = distance;
         if (dx > 0.0f) {
             member->m_MoveDirection = 1;
@@ -2096,24 +2180,28 @@ static void MovePosition(s32 no, f32 ex, f32 ey, f32 ez, f32 count) {
         }
     }
     f32 step = FrameStep();
-    f32 frame = member->m_MoveFrame;
     if (step > 0.0f) {
         do {
             f32 t = std::fmin(step, 1.0f);
             f32 x = member->m_MovePosition.get_x();
             f32 z = member->m_MovePosition.get_z();
             MovePos(t * member->m_MoveSpeed, member->m_MoveAngle, &x, &z);
-            frame = member->m_MoveFrame - t;
-            member->m_MoveFrame = frame;
-            if (frame > 0.0f) {
+            math::Vec3 pos = member->m_MovePosition;
+            member->m_MoveFrame -= t;
+            bool more = !(member->m_MoveFrame <= 0.0f);
+            if (more) {
                 step -= t;
             }
-            member->m_MovePosition.set_x(x);
-            member->m_MovePosition.set_z(z);
-        } while (frame > 0.0f && step > 0.0f);
+            pos.set_x(x);
+            pos.set_z(z);
+            member->m_MovePosition = pos;
+            if (!more) {
+                break;
+            }
+        } while (step > 0.0f);
     }
     member->m_Position = member->m_MovePosition;
-    if (frame <= 0.0f) {
+    if (member->m_MoveFrame <= 0.0f) {
         member->m_Position = member->m_MoveTargetPosition;
         as::Context::current()->end(as::NATIVE_SUSPEND);
         return;

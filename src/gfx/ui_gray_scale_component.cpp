@@ -11,6 +11,13 @@ static nn::g3d::ModelObj* GetG3dModel(models::DefaultObj* model) {
     return static_cast<nn::g3d::ModelObj*>(model->getG3dModel());
 }
 
+static inline void SetShapeDrawEffectParams(models::ShapeDraw* draw, f32 x, f32 y, f32 z) {
+    draw->m_Params->m_EffectParams[0] = x;
+    draw->m_Params->m_EffectParams[1] = y;
+    draw->m_Params->m_EffectParams[2] = z;
+    draw->m_ParamsWriteCount = 2;
+}
+
 UiGrayScaleComponent::~UiGrayScaleComponent() {}
 
 void UiGrayScaleComponent::initialize(models::DefaultObj* model) {
@@ -26,12 +33,16 @@ void UiGrayScaleComponent::calc() {
     if (!m_IsDirty) {
         return;
     }
-    for (s32 i = 0; i < GetG3dModel(m_Model)->GetShapeCount(); i++) {
-        if (m_Rate != 0.0f) {
-            m_Model->setShapeEffectParams(i, m_Rate, 0.0f, 0.0f);
+    for (size_t i = 0; i < GetG3dModel(m_Model)->GetShapeCount(); i++) {
+        // FAKE: __builtin_expect_with_probability (docs/FAKES.md): keeps the material-rate arm first
+        // in LSR's IVUsers order (s32 shl/ashr indexing) while placing it before the LSR-indexed
+        // m_Rate arm in block layout, and keeps m_ShapeDraws[i].get() separate per arm until the load.
+        if (__builtin_expect_with_probability(m_Rate == 0.0f, 0, 0.51)) {
+            u16 materialIndex = (GetG3dModel(m_Model)->GetShape(0) + i)->GetResource()->GetMaterialIndex();
+            models::ShapeDraw* draw = m_Model->m_ShapeDraws[static_cast<s32>(i)].get();
+            SetShapeDrawEffectParams(draw, m_MaterialRates[materialIndex], 0.0f, 0.0f);
         } else {
-            m_Model->setShapeEffectParams(
-                i, m_MaterialRates[GetG3dModel(m_Model)->GetShape(i)->GetResource()->GetMaterialIndex()], 0.0f, 0.0f);
+            SetShapeDrawEffectParams(m_Model->m_ShapeDraws[i].get(), m_Rate, 0.0f, 0.0f);
         }
     }
     m_IsDirty = false;

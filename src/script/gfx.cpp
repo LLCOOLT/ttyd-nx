@@ -116,12 +116,12 @@ static void EndOtherRenderParams() {
 }
 
 static void ChangeSubRenderParams(const as::string& id, f32 msec) {
-    gfx::g_Manager->m_Renderer->changeSubRenderParams(std::string(id.c_str()), 0, 0, msec * 0.001f);
+    gfx::g_Manager->m_Renderer->changeSubRenderParams(std::string(id.c_str()), msec * 0.001f, 0, 0);
     as::Context::current()->done();
 }
 
 static void ChangeSubRenderParamsEaseInOut(const as::string& id, f32 msec) {
-    gfx::g_Manager->m_Renderer->changeSubRenderParams(std::string(id.c_str()), 0, 16, msec * 0.001f);
+    gfx::g_Manager->m_Renderer->changeSubRenderParams(std::string(id.c_str()), msec * 0.001f, 0, 16);
     as::Context::current()->done();
 }
 
@@ -158,7 +158,7 @@ static void SetEnableAfterReflection(bool enable) {
 }
 
 static void SetGlobalLightColor(const math::Vec3& color) {
-    gfx::DirectionalLight& light = gfx::g_Manager->m_Renderer->m_GlobalLight;
+    gfx::DirectionalLight& light = gfx::g_Manager->m_Renderer->m_GlobalLight.m_Handle;
     if (light.isValid()) {
         light.m_Light->m_Color = color;
     }
@@ -166,7 +166,7 @@ static void SetGlobalLightColor(const math::Vec3& color) {
 }
 
 static void SetGlobalLightDirection(f32 azimuth, f32 altitude) {
-    gfx::DirectionalLight& light = gfx::g_Manager->m_Renderer->m_GlobalLight;
+    gfx::DirectionalLight& light = gfx::g_Manager->m_Renderer->m_GlobalLight.m_Handle;
     if (light.isValid()) {
         light.m_Light->m_Azimuth = azimuth;
         light.m_Light->m_Altitude = altitude;

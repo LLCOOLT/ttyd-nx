@@ -86,9 +86,10 @@ f32 Shift::update(f32 maxSpeed, f32 rate, f32 step, Target* target, bool reset, 
         }
         if (move != 0.0f) {
             f32 prev = m_Count;
-            f32 count = move * step;
             if (!(move < 0.0f)) {
-                if (!(prev < 0.0f)) {
+                bool keep = prev < 0.0f;
+                f32 count = move * step;
+                if (!keep) {
                     count += prev;
                 }
                 m_Count = count;
@@ -101,7 +102,9 @@ f32 Shift::update(f32 maxSpeed, f32 rate, f32 step, Target* target, bool reset, 
                     m_Count = m_ReserveCount;
                 }
             } else {
-                if (!(prev > 0.0f)) {
+                bool keep = prev > 0.0f;
+                f32 count = move * step;
+                if (!keep) {
                     count += prev;
                 }
                 m_Count = count;
@@ -165,7 +168,7 @@ moved:
         }
         move = 0.0f;
     }
-    if (stopped || move != 0.0f) {
+    if (!((move == 0.0f) & !stopped)) {
         m_Value += stepSpeed * step;
         if (!(m_Speed < 0.0f)) {
             if (m_Value > m_Speed) {

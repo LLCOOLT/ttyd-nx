@@ -198,10 +198,10 @@ Silhouette::Silhouette(Manager& manager, CollectType collectType, SpecialMaskFla
     m_Uniform.clear<Constants>();
     m_Color[0] = 45;
     m_Color[1] = 30;
+    m_Alpha = 0.75f;
+    m_Color[2] = 20;
     m_ThresholdBegin = 0.0f;
     m_ThresholdEnd = 0.01f;
-    m_Color[2] = 20;
-    m_Alpha = 0.75f;
     m_FadeRate = 0.2f;
 
     util::InitializeBlendState(&m_Blend2, 0, 1, 0xf, false);

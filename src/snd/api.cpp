@@ -42,6 +42,9 @@ VoiceHandle Prepare(const char* name, const char* flag_name, Fade fade, f32 dly,
 // 0x7100025da0
 VoiceHandle PreparePos(const char* name, const char* flag_name, f32 x, f32 y, f32 z, Fade fade, f32 dly,
                        f32 vol, s32 mode, u32 flags, s32 id) {
+    // FAKE: one more instruction in z's live range makes it longer than 64 instructions, so the
+    // greedy allocator takes it as a global range and gives it d8 before dly and vol (docs/FAKES.md).
+    FAKE_BARRIER();
     PlayParam param(fade, dly, vol, mode, flags, id);
     param.m_Prepare = true;
     return Manager::s_Instance->PlayVoicePos(Handle(), x, y, z, name, flag_name, nullptr, param);

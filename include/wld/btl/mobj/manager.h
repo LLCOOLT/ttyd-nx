@@ -28,7 +28,6 @@ public:
     // (btl::mobj::Entry; 0x710079ddd4).
     MobjHandle entry(const char* name, const char* modelId);
 
-    u8 pad_20[0x28 - 0x20];
     // What the objects are made with (copied to Mobj::m_Group; the class is not mapped).
     void* m_Group;  // 0x28
     // The objects' slots (sizeof(Mobj) bytes each; BattleWork::init sizes it).

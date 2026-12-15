@@ -74,17 +74,10 @@
 namespace wld {
 namespace chr {
 
-// Whether the std::string `str` holds the `len` characters at `text`.
+// Whether the std::string `str` holds the characters of `text`.
 // 0x7100419da0 (internal to wld::chr)
-static __attribute__((noinline)) bool IsEqual(const std::string& str, const char* text, size_t len) {
-    if (str.size() != len) {
-        return false;
-    }
-    int result = 0;
-    if (len != 0) {
-        result = std::memcmp(str.data(), text, len);
-    }
-    return result == 0;
+static __attribute__((noinline)) bool IsEqual(const std::string& str, std::string_view text) {
+    return std::string_view(str) == text;
 }
 
 // Out of line in main (0x710041d700): three levels of the type tree are not inlined.
@@ -925,7 +918,7 @@ void Chr::updateRide() {
 
 static void PauseAnimeBySystemFlag(u32 flag, base::Model* model);
 template <typename ModelPtr>
-static void PauseAnimeBySystemFlagPtr(u32 flag, const ModelPtr& model) {
+static inline void PauseAnimeBySystemFlagPtr(u32 flag, const ModelPtr& model) {
     if (flag == 0) {
         return;
     }
@@ -1207,9 +1200,11 @@ std::string FindModelName(const std::string& name) {
 void Chr::setupHitObj() {
     HitObj* obj = m_HitObj;
     if (obj != nullptr) {
+        f32 width = m_HitWidth;
+        f32 height = m_HitHeight;
         obj->offsetY = 1.2f;
-        f32 halfW = m_HitWidth * 0.5f;
-        f32 halfH = m_HitHeight * 0.5f;
+        f32 halfW = width * 0.5f;
+        f32 halfH = height * 0.5f;
         f32 halfD = m_HitDepth * 0.5f;
         obj->maxRadius = halfW < halfD ? halfD : halfW;
         obj->minRadius = halfD < halfW ? halfD : halfW;
@@ -1231,7 +1226,7 @@ void Chr::setupHitObj() {
         m_GroundInfo->moving = false;
         m_GroundInfo->isResolved = false;
         m_GroundInfo->part = -1;
-        m_GroundInfo->origin = nn::util::Vector3f::ConstantZero;
+        nn::util::VectorZero(&m_GroundInfo->origin);
     }
 }
 
@@ -1242,7 +1237,9 @@ void Chr::setPos(f32 x, f32 y, f32 z) {
     math::Vec3 pos(x, y, z);
     m_Position = pos;
     m_SetPosPrev = m_SetPos;
-    m_SetPos = pos;
+    // A copy of the stored position, assigned with Vec3's operator= (keeps main's lane-3 clear).
+    math::Vec3 cur = m_Position;
+    m_SetPos = cur;
     if (obj != nullptr) {
         obj->pos = m_Position;
         obj->nextPos = m_Position;
@@ -1679,7 +1676,7 @@ Param::~Param() {}
 
 // Slot 4: the paper turn's squash (the object at 0x928) around the turn, the children, then the
 // wind, the sound trigger's pause mask and the system flag's pause of the animations.
-// 0x7100411728
+// 0x7100411938
 // FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
 // would inline this draft otherwise (smaller than the original, or another shape).
 __attribute__((noinline)) void Chr::updateBefore() {
@@ -1690,24 +1687,29 @@ __attribute__((noinline)) void Chr::updateBefore() {
     if (m_WasPeraEnd && !m_Direction.isPeraEnd()) {
         fld::player::Player* mario = fld::player::g_Manager->find("mario");
         if (mario == this && pouch::g_PouchData->side == 2) {
-            if (prBase.m_Ended) {
-                prBase.m_OnlyX = false;
-                prBase.m_Speed = fld::player::g_MoveWork.unk_1ac;
-                prBase.m_UseCos = fld::player::g_MoveWork.unk_1a8;
-                prBase.m_Duration = fld::player::g_MoveWork.unk_1b0;
-                prBase.m_Time = 0.0f;
-                prBase.m_PowerX = fld::player::g_MoveWork.unk_1b4;
-                prBase.m_PowerZ = fld::player::g_MoveWork.unk_1b8;
+            if (m_BounceEnabled) {
+                m_Bouncing = false;
+                m_BounceLoop = fld::player::g_MoveWork.unk_1a8;
+                m_BounceScaleX = fld::player::g_MoveWork.unk_1ac;
+                // FAKE (docs/FAKES.md): the assume gives the load a second use until isel, so the
+                // pre-link SimplifyCFG does not sink this arm's tail into the other's; main's
+                // pre-link left both arms whole (the back end then sinks from ScaleY's store on).
+                f32 scaleY = fld::player::g_MoveWork.unk_1b0;
+                __builtin_assume(scaleY == scaleY);
+                m_BounceScaleY = scaleY;
+                m_BounceTime = 0.0f;
+                m_BounceFrame = fld::player::g_MoveWork.unk_1b4;
+                m_BounceSpeed = fld::player::g_MoveWork.unk_1b8;
             }
         } else {
-            if (prBase.m_Ended) {
-                prBase.m_OnlyX = false;
-                prBase.m_Speed = fld::player::g_MoveWork.unk_198;
-                prBase.m_UseCos = fld::player::g_MoveWork.unk_194;
-                prBase.m_Duration = fld::player::g_MoveWork.unk_19c;
-                prBase.m_Time = 0.0f;
-                prBase.m_PowerX = fld::player::g_MoveWork.unk_1a0;
-                prBase.m_PowerZ = fld::player::g_MoveWork.unk_1a4;
+            if (m_BounceEnabled) {
+                m_Bouncing = false;
+                m_BounceLoop = fld::player::g_MoveWork.unk_194;
+                m_BounceScaleX = fld::player::g_MoveWork.unk_198;
+                m_BounceScaleY = fld::player::g_MoveWork.unk_19c;
+                m_BounceTime = 0.0f;
+                m_BounceFrame = fld::player::g_MoveWork.unk_1a0;
+                m_BounceSpeed = fld::player::g_MoveWork.unk_1a4;
             }
         }
     }
@@ -1750,10 +1752,22 @@ __attribute__((noinline)) void Chr::updateBefore() {
             if (flags & sys::SYSTEM_FLAG_BTL_UNIT) {
                 mask |= 0x17f;
             }
-            ctx->m_RunCtrl = mask;
+            ctx->m_FrameRunCtrl = mask;
         }
     }
-    PauseAnimeBySystemFlag(m_SystemFlag, m_ModelLoads.m_Model.get());
+    if (m_SystemFlag != 0) {
+        PauseAnimeBySystemFlagPtr(m_SystemFlag, m_ModelLoads.m_Model);
+    }
+}
+
+// The limits and timers sit in m_PlayerActionCounts[3..5] and [6..8] as floats. Each use takes
+// the address afresh (not one local pointer): the direction arm's two `timer = 0` stores then sink
+// into one store through a phi of two addresses (`add x8, x19, #0xacc; str wzr, [x8]`), as in main.
+static inline f32* ActionLimits(Chr* chr) {
+    return reinterpret_cast<f32*>(&chr->m_PlayerActionCounts[3]);
+}
+static inline f32* ActionTimers(Chr* chr) {
+    return reinterpret_cast<f32*>(&chr->m_PlayerActionCounts[6]);
 }
 
 // Counts the player's direction changes, hammer swings and jumps while m_GetPlayerAction is set
@@ -1765,79 +1779,78 @@ void Chr::updatePlayerActionCount() {
         return;
     }
     fld::player::Player* mario = fld::player::g_Manager->find("mario");
-    f32* limits = reinterpret_cast<f32*>(&m_PlayerActionCounts[3]);
-    f32* timers = reinterpret_cast<f32*>(&m_PlayerActionCounts[6]);
-    bool useMario = false;
-    bool running = false;
+    // Both flags start true (Mario's path leaves `running` at true): main keeps them in w8/w9
+    // with these polarities, and the hammer/jump tests read them as `usePad ? running && ... : ...`.
+    bool usePad = true;
+    bool running = true;
     if (fld::g_Manager != nullptr && fld::g_Manager->m_PlayerManager != nullptr &&
         fld::g_Manager->m_PlayerManager->find("mario") != nullptr &&
         !fld::g_Manager->m_PlayerManager->find("mario")->isLowPriorityStop()) {
         if (std::fabs(mario->m_Dir - m_PlayerActionLastDir) >= 30.0f) {
             m_PlayerActionCounts[PLAYER_ACTION_DIR]++;
-            timers[PLAYER_ACTION_DIR] = 0.0f;
+            ActionTimers(this)[PLAYER_ACTION_DIR] = 0.0f;
         } else {
             f32 frames = m_Owner->m_Clock->m_Frames;
-            timers[PLAYER_ACTION_DIR] += frames;
-            if (limits[PLAYER_ACTION_DIR] < timers[PLAYER_ACTION_DIR]) {
+            ActionTimers(this)[PLAYER_ACTION_DIR] += frames;
+            if (ActionLimits(this)[PLAYER_ACTION_DIR] < ActionTimers(this)[PLAYER_ACTION_DIR]) {
                 m_PlayerActionCounts[PLAYER_ACTION_DIR] = 0;
-                timers[PLAYER_ACTION_DIR] = 0.0f;
+                ActionTimers(this)[PLAYER_ACTION_DIR] = 0.0f;
             }
         }
         m_PlayerActionLastDir = mario->m_Dir;
-        useMario = true;
+        usePad = false;
     } else {
         fld::Manager* field = fld::g_Manager;
         running = !field->m_InBattle &&
-                       static_cast<s32>(field->m_NpcManager->m_BattleEntries.size()) <= 0 &&
-                       !field->m_BattleStarting &&
-                       !pouch::g_PouchData->gameoverNoCheck &&
-                       (sys::GetActiveSystemFlags() & sys::SYSTEM_FLAG_MENU) == 0;
+                  static_cast<s32>(field->m_NpcManager->m_BattleEntries.size()) <= 0 &&
+                  !field->m_BattleStarting && !pouch::g_PouchData->gameoverNoCheck &&
+                  (sys::GetActiveSystemFlags() & sys::SYSTEM_FLAG_MENU) == 0;
         if (running && (hid::g_Manager->m_PadTrigger & 0x780000) != 0) {
             if (!m_PlayerActionDirHeld) {
-                timers[PLAYER_ACTION_DIR] = 0.0f;
+                ActionTimers(this)[PLAYER_ACTION_DIR] = 0.0f;
                 m_PlayerActionCounts[PLAYER_ACTION_DIR]++;
                 m_PlayerActionDirHeld = true;
             }
         } else {
             m_PlayerActionDirHeld = false;
             f32 frames = m_Owner->m_Clock->m_Frames;
-            timers[PLAYER_ACTION_DIR] += frames;
-            if (limits[PLAYER_ACTION_DIR] < timers[PLAYER_ACTION_DIR]) {
+            ActionTimers(this)[PLAYER_ACTION_DIR] += frames;
+            if (ActionLimits(this)[PLAYER_ACTION_DIR] < ActionTimers(this)[PLAYER_ACTION_DIR]) {
                 m_PlayerActionCounts[PLAYER_ACTION_DIR] = 0;
-                timers[PLAYER_ACTION_DIR] = 0.0f;
+                ActionTimers(this)[PLAYER_ACTION_DIR] = 0.0f;
             }
         }
     }
 
-    if (useMario ? (mario->m_Flags->action & 2) != 0 : running && (hid::g_Manager->m_PadTrigger & 2) != 0) {
+    if (usePad ? running && (hid::g_Manager->m_PadTrigger & 2) != 0 : (mario->m_Flags->action & 2) != 0) {
         if (!m_PlayerActionHammerHeld) {
-            timers[PLAYER_ACTION_HAMMER] = 0.0f;
-            m_PlayerActionHammerHeld = true;
+            ActionTimers(this)[PLAYER_ACTION_HAMMER] = 0.0f;
             m_PlayerActionCounts[PLAYER_ACTION_HAMMER]++;
+            m_PlayerActionHammerHeld = true;
         }
     } else {
         m_PlayerActionHammerHeld = false;
         f32 frames = m_Owner->m_Clock->m_Frames;
-        timers[PLAYER_ACTION_HAMMER] += frames;
-        if (limits[PLAYER_ACTION_HAMMER] < timers[PLAYER_ACTION_HAMMER]) {
+        ActionTimers(this)[PLAYER_ACTION_HAMMER] += frames;
+        if (ActionLimits(this)[PLAYER_ACTION_HAMMER] < ActionTimers(this)[PLAYER_ACTION_HAMMER]) {
             m_PlayerActionCounts[PLAYER_ACTION_HAMMER] = 0;
-            timers[PLAYER_ACTION_HAMMER] = 0.0f;
+            ActionTimers(this)[PLAYER_ACTION_HAMMER] = 0.0f;
         }
     }
 
-    if (useMario ? (mario->m_Flags->action & 1) != 0 : running && (hid::g_Manager->m_PadTrigger & 1) != 0) {
+    if (usePad ? running && (hid::g_Manager->m_PadTrigger & 1) != 0 : (mario->m_Flags->action & 1) != 0) {
         if (!m_PlayerActionJumpHeld) {
-            timers[PLAYER_ACTION_JUMP] = 0.0f;
-            m_PlayerActionJumpHeld = true;
+            ActionTimers(this)[PLAYER_ACTION_JUMP] = 0.0f;
             m_PlayerActionCounts[PLAYER_ACTION_JUMP]++;
+            m_PlayerActionJumpHeld = true;
         }
     } else {
         m_PlayerActionJumpHeld = false;
         f32 frames = m_Owner->m_Clock->m_Frames;
-        timers[PLAYER_ACTION_JUMP] += frames;
-        if (limits[PLAYER_ACTION_JUMP] < timers[PLAYER_ACTION_JUMP]) {
+        ActionTimers(this)[PLAYER_ACTION_JUMP] += frames;
+        if (ActionLimits(this)[PLAYER_ACTION_JUMP] < ActionTimers(this)[PLAYER_ACTION_JUMP]) {
             m_PlayerActionCounts[PLAYER_ACTION_JUMP] = 0;
-            timers[PLAYER_ACTION_JUMP] = 0.0f;
+            ActionTimers(this)[PLAYER_ACTION_JUMP] = 0.0f;
         }
     }
 }
@@ -1877,7 +1890,7 @@ void Chr::correctOverlap(Chr* other, f32 range, f32 scale, bool onlyInEvent, boo
     if (dist > (other->m_HitWidth + m_HitWidth) * scale * 0.5f) {
         return;
     }
-    if (otherPos.get_y() + 5.0f < pos.get_y() || !(otherPos.get_y() < pos.get_y() + 5.0f)) {
+    if (otherPos.get_y() + 5.0f < pos.get_y() || otherPos.get_y() >= pos.get_y() + 5.0f) {
         return;
     }
     math::Vec3 relOther = otherPos - otherPos;
@@ -2042,10 +2055,9 @@ __attribute__((always_inline)) static inline void ShowEmotionBalloon(Chr* chr, s
     if (balloon.m_Effect.isValid()) {
         math::Mtx43 mtx;
         mtx.SetRotate(math::Vec3(0.0f, nn::util::DegreeToRadian(360.0f - camAngle), 0.0f));
-        eft::Effect* effect = balloon.m_Effect.m_Effect;
-        mtx._m.val[3] = effect->m_Emitters[0]->m_Translate->m_Vec;
-        for (u32 i = 0; i < static_cast<u32>(effect->m_EmitterCount); i++) {
-            if (eft::Emitter* emitter = effect->getEmitter(i)) {
+        mtx._m.val[3] = balloon.m_Effect.m_Effect->m_Emitters[0]->m_Translate->m_Vec;
+        for (u32 i = 0; i < static_cast<u32>(balloon.m_Effect.m_Effect->m_EmitterCount); i++) {
+            if (eft::Emitter* emitter = balloon.m_Effect.m_Effect->getEmitter(i)) {
                 emitter->setWorldMatrix(mtx);
             }
         }
@@ -2223,7 +2235,7 @@ void Chr::setFollow(const ChrHandle& target, const FollowParam& param) {
             if (ride->field_7b) {
                 math::Mtx43 inv = ride->localMtx;
                 inv.Inverse();
-                placement = inv * placement;
+                placement = placement * inv;
             }
             relative = &placement;
         }
@@ -2280,7 +2292,8 @@ void FollowChr(Chr* chr, const ChrHandle& target, const char* locator, bool keep
 // Places the character on what it rides: updates the ride, follows the ridden model's fade (unless
 // ignored), then sets the model's parent matrix from the ride's locator, and the position from its
 // translation. A ride that only moves the character (Ride::moveOnly) sets the position alone.
-// 0x710041a9f4
+// The fade is only followed when it changes: the new state is stored inside that test.
+// 0x710041ac04
 void Chr::applyRideMtx() {
     if (m_Ride == nullptr || m_Ride->chr.get() == nullptr) {
         return;
@@ -2296,15 +2309,17 @@ void Chr::applyRideMtx() {
         if (gfx::models::DefaultObj* obj = model->getObj()) {
             obj->m_LocatorChanged = true;
             if (!m_Ride->ignoreVisible) {
+                bool fadeOut = m_RideFadeOut;
                 s32 rideDisplay =
                     m_Ride->chr.get()->m_ModelLoads.m_Model.get()->getObj()->m_DisplayType;
                 bool faded = rideDisplay == 1;
-                if (m_RideFadeOut != faded) {
+                if (fadeOut != faded) {
+                    s32 fade = faded ? 2 : 1;
                     obj->m_DisplayType = faded ? 1 : 0;
-                    obj->startFade(faded ? 2 : 1);
+                    obj->startFade(fade);
+                    m_RideFadeOut =
+                        m_Ride->chr.get()->m_ModelLoads.m_Model.get()->getObj()->m_DisplayType == 1;
                 }
-                m_RideFadeOut =
-                    m_Ride->chr.get()->m_ModelLoads.m_Model.get()->getObj()->m_DisplayType == 1;
             }
         }
     }
@@ -2330,6 +2345,9 @@ void Chr::applyRideMtx() {
     math::Mtx43 mtx = m_Ride->getMtx();
     if (m_ModelLoads.m_ModelKind == 1) {
         if (m_Ride->isFlipped()) {
+            // FAKE: barrier (docs/FAKES.md): main reads m_Ride again after the call; our link
+            // imports Ride::isFlipped and sees it as read-only, so it would keep the pointer.
+            FAKE_BARRIER();
             m_ModelLoads.setFlip(m_Ride->flipScale < 0.0f);
         }
     } else if (m_Ride->chr.get()->m_ModelLoads.m_ModelKind == 1) {
@@ -3198,24 +3216,24 @@ void Chr::checkHit(void* data, s32 kind) {
         if (m_ReactionFlags & 0x10000) {
             info->m_Group = 16;
         }
-    } else if (other != nullptr && IsEqual(other->m_Name, "wind_hit", 8)) {
+    } else if (other != nullptr && IsEqual(other->m_Name, "wind_hit")) {
         if ((m_ReactionFlags & 0x10000000) || self->m_Group == 0x200) {
             info->m_Group = 28;
         }
-    } else if (other != nullptr && IsEqual(other->m_Name, "blast_hit", 9)) {
+    } else if (other != nullptr && IsEqual(other->m_Name, "blast_hit")) {
         if ((m_ReactionFlags & 0x20000000) || self->m_Group == 0x200) {
             info->m_Group = 29;
         }
     } else if (other != nullptr &&
-               (IsEqual(other->m_Name, "breath_hit", 10) || IsEqual(other->m_Name, "breath_hit_nemoto", 17))) {
+               (IsEqual(other->m_Name, "breath_hit") || IsEqual(other->m_Name, "breath_hit_nemoto"))) {
         if ((m_ReactionFlags & 0x2000000) || self->m_Group == 0x200) {
             info->m_Group = 25;
         }
-    } else if (other != nullptr && IsEqual(other->m_Name, "hipattack_shake", 15)) {
+    } else if (other != nullptr && IsEqual(other->m_Name, "hipattack_shake")) {
         if (m_ReactionFlags & 0x800000) {
             info->m_Group = 23;
         }
-    } else if (other != nullptr && IsEqual(other->m_Name, "hipattack_impact", 16)) {
+    } else if (other != nullptr && IsEqual(other->m_Name, "hipattack_impact")) {
         if (m_ReactionFlags & 0x400000) {
             info->m_Group = 22;
         }
@@ -4014,6 +4032,19 @@ void Chr::updateHit() {
             }
         }
     }
+}
+
+// ForEachModel's model and current object (pera_calculator_no_flip_for_pera_dir_check.cpp).
+// Out of line here so that unit's loop has opaque calls when its own passes run: inline, the
+// per-unit -O3 passes split off an empty-list loop (partial unswitching) and fold the model
+// handle's null paths into a select, which main has neither of. The link (-O2) inlines both.
+// See docs/FAKES.md.
+base::Model* ForEachModelGetModel(Chr* chr) {
+    return chr->m_ModelLoads.m_Model.get();
+}
+
+gfx::models::DefaultObj* ForEachModelGetObj(base::Model* model) {
+    return model->getCurrentObj();
 }
 
 }  // namespace chr

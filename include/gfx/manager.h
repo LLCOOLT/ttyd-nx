@@ -282,15 +282,7 @@ public:
     nn::util::Vector3fType m_BaseOffset;  // 0x140: where the probes are sampled from
 
     // Uses the sub probe set called `name`, or none (only inlined copies exist).
-    void selectSubProbe(const char* name) {
-        m_SubProbeIndex = 0;
-        for (s32 i = 0; i < static_cast<s32>(m_SubProbes.size()); i++) {
-            if (m_SubProbes[i].m_Name == name) {
-                m_SubProbeIndex = i + 1;
-                break;
-            }
-        }
-    }
+    void selectSubProbe(const char* name);
     // The header of the sub probe set in use, else of the probes, for loaded probes (only inlined
     // copies exist).
     const Header* getLevelHeader() const {
@@ -301,16 +293,8 @@ public:
         return m_Header;
     }
     // The header of the sub probe set in use, else of the probes (only inlined copies exist).
-    const Header* getSunHeader() const {
-        if (m_Header == nullptr) {
-            return nullptr;
-        }
-        size_t index = m_SubProbeIndex - 1;
-        if (index < m_SubProbes.size()) {
-            return m_SubProbes[index].m_Header;
-        }
-        return m_Header;
-    }
+    const Header* getSunHeader() const;
+    void getSunColor(f32& red, f32& green, f32& blue) const;
 };
 // The name the renderer's code uses.
 using LightProbeManager = GridLightProbe;
@@ -665,17 +649,19 @@ public:
     // Puts back the defaults of the character and item settings (inlined into startup,
     // reloadRenderParams and, the character half, changeCharaParams).
     void resetCharaSettings() {
+        // This order (not the members') gives main's store schedule in changeCharaParams and
+        // reloadRenderParams.
         m_PeraCharaUseSubSetting = false;
         m_PeraCharaSubSettingApplied = false;
+        m_PeraCharaDirection = 0.2f;
         m_PeraCharaIndirectIntensity = 0.85f;
         m_PeraCharaEmission = 0.15f;
-        m_PeraCharaDirection = 0.2f;
-        m_PeraCharaEnableAddColorParam = false;
-        m_PeraCharaAddColorParam._v = nn::util::neon::VectorZero();
+        m_PeraCharaProbeShadowIntensity = 1.0f;
         m_PeraCharaShadingType = 0.5f;
         m_PeraCharaLightingRatio = 100;
-        m_PeraCharaProbeShadowIntensity = 1.0f;
+        m_PeraCharaEnableAddColorParam = false;
         m_PeraCharaDirectIntensity = 1.0f;
+        m_PeraCharaAddColorParam._v = nn::util::neon::VectorZero();
     }
     void resetItemSettings() {
         struct ItemSettings {
@@ -690,8 +676,8 @@ public:
             nn::util::Vector3fType m_StarstoneIBLIntensity{1.0f, 1.0f, 1.0f};
         };
         static_assert(sizeof(ItemSettings) == 0x60, "ItemSettings size mismatch");
-        *reinterpret_cast<ItemSettings*>(&m_ItemNonMetalBeautyLightingRatio) = ItemSettings();
         m_ItemSubSettingApplied = false;
+        *reinterpret_cast<ItemSettings*>(&m_ItemNonMetalBeautyLightingRatio) = ItemSettings();
     }
     // The parameters of category `category`, or the current ones (inlined into the
     // changeSubRenderParams functions).
@@ -740,7 +726,9 @@ public:
     // Blends towards the sub render parameters `id` over `sec` seconds (0x710035133c), by place
     // (0x7100351be0), or sets the blend rate directly (0x710035181c).
     // They return whether render parameters are loaded.
-    bool changeSubRenderParams(std::string id, s32 mode, s32 ease, f32 sec);
+    // Uses asm label for the legacy ...iif mangled name in data/functions.csv; main declared sec before mode/ease.
+    bool changeSubRenderParams(std::string id, f32 sec, s32 mode, s32 ease)
+        __asm__("_ZN3gfx8Renderer21changeSubRenderParamsENSt3__112basic_stringIcNS1_11char_traitsIcEENS1_9allocatorIcEEEEiif");
     bool changeSubRenderParamsByPlace(std::string place, f32 sec);
     bool changeSubRenderParamsDirect(std::string id, bool noFinish, f32 rate);
     // Switches the grid light probe to `id` (0x7100351fa8).
@@ -917,7 +905,7 @@ public:
     u8 pad_1da0[0x1fc0 - 0x1da0];
     // Cleared by gfx::DepthShadowObj::draw while the draw thread waits for the cascades
     // recorded on their threads (provisional name).
-    bool m_UsesDrawCache[3];  // 0x1fc0: by Manager::getDrawThreadIndex
+    bool m_UsesDrawCache[3] = {true};  // 0x1fc0: by Manager::getDrawThreadIndex
     u8 pad_1fc3[0x1fc8 - 0x1fc3];
     // What a draw thread bound last (six pointers; not traced further).
     struct DrawCache {
@@ -990,7 +978,9 @@ public:
     // The sub probes the loaded categories name, each once.
     std::vector<std::string> m_SubProbeNames;  // 0x2610
     s32 m_ParamsFileIndex = 0;                    // 0x2628: which of m_ParamsFiles is in use
-    std::vector<fs::File*> m_ParamsFiles[2];  // 0x2630
+    // FAKE: the same construct()-declaring allocator as GridLightProbe's levels keeps libc++'s
+    // element-by-element relocation in reserve (main's ctor has the loop; docs/FAKES.md).
+    std::vector<fs::File*, GridLightProbe::LevelAllocator<fs::File*> > m_ParamsFiles[2];  // 0x2630
     std::set<std::string> m_LoadedNames;      // 0x2660 (provisional name)
     // Bit 0 (docked) and bit 1 (handheld) let a scene draw its depth first; bit 3 (docked) and
     // bit 4 (handheld) lower the screen size (provisional name).

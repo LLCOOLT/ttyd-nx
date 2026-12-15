@@ -76,7 +76,7 @@ public:
     // Sets Group::m_Flag of the groups whose bone name starts with `bonePrefix` (0x710038a368).
     void setGroupFlag(const char* bonePrefix, bool flag);
 
-    bool m_Reserved;      // 0x5d0: cleared by the constructor; nothing else reads it
+    bool m_Reserved;      // 0x5d0: cleared by ModelObj's constructor; nothing else reads it
     GpuMemory* m_Memory;  // 0x5d8: holds the uniform buffers ("Pool_BatchObj")
     // The model whose shapes the groups name: bone names, matrices, visibility and bounds.
     ModelObj* m_Source;   // 0x5e0

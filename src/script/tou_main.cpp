@@ -137,8 +137,10 @@ struct Rule {
     const char* msg[3][2];
 };
 
-// The rules (0x7100efcfd8).
-static const Rule s_Rules[19] = {
+// The rules (0x7100efcfd8). Not static or const: main's evt_tou_get_rule_msg2 tests the entries
+// one by one in order, so the table was only known in the link (a constant table here turns the
+// unrolled search into a jump table on the rule id).
+Rule s_Rules[19] = {
     {18, 3, 3, {{"stg3_tou_107_01_minor", "stg3_tou_cp_000_gba"}, {"stg3_tou_107_01_minor", "stg3_tou_cp_000_gba"}, {"stg3_tou_107_01_minor", "stg3_tou_cp_000_gba"}}},
     {18, 5, 5, {{"stg3_tou_107_01", "stg3_tou_cp_010_gba"}, {"stg3_tou_107_01", "stg3_tou_cp_010_gba"}, {"stg3_tou_re_362", "stg3_tou_cp_040_gba"}}},
     {1, 1, 1, {{"stg3_tou_107_02_minor", "stg3_tou_cp_001_gba"}, {"stg3_tou_107_02", "stg3_tou_cp_011_gba"}, {"stg3_tou_re_363", "stg3_tou_cp_041_gba"}}},
@@ -197,10 +199,11 @@ static inline bool IsListed(const tou_main::Fighter& fighter, bool exhibition) {
 // 0x7100a34920
 const char* tou_main::GetListFighterName(s32 index, bool exhibition) {
     s32 n = 0;
-    for (s32 i = 0; i < g_Ranking.count; i++) {
+    // FAKE: a 64-bit counter and a 32-bit index for the found entry.
+    for (s64 i = 0; i < g_Ranking.count; i++) {
         if (IsListed(g_Ranking.fighters[i], exhibition)) {
             if (n == index) {
-                return GetFighters()[g_Ranking.fighters[i].id].name;
+                return GetFighters()[g_Ranking.fighters[(u32)i].id].name;
             }
             n++;
         }
@@ -211,10 +214,13 @@ const char* tou_main::GetListFighterName(s32 index, bool exhibition) {
 // 0x7100a34ab0
 const char* tou_main::GetListFighterSelectMsg(s32 index, bool exhibition) {
     s32 n = 0;
-    for (s32 i = 0; i < g_Ranking.count; i++) {
+    // FAKE: a 64-bit counter and a 32-bit index for the found entry. Main zero-extends the index
+    // after the table lookup (its own extension); with one s32 counter the return reuses the
+    // loop's extension, which is computed before the lookup's calls.
+    for (s64 i = 0; i < g_Ranking.count; i++) {
         if (IsListed(g_Ranking.fighters[i], exhibition)) {
             if (n == index) {
-                return GetFighters()[g_Ranking.fighters[i].id].selectMsg;
+                return GetFighters()[g_Ranking.fighters[(u32)i].id].selectMsg;
             }
             n++;
         }
@@ -274,10 +280,10 @@ u32 tou_main::GetArenaPhase() {
 // at this point of the story.
 // 0x7100a34e90
 static void rankingInit() {
-    tou_main::g_Ranking.count = 0;
-    tou_main::g_Ranking.fighters = nullptr;
     // The table is chosen once without its result being used.
     GetFighters();
+    tou_main::g_Ranking.count = 0;
+    tou_main::g_Ranking.fighters = nullptr;
     tou_main::g_Ranking.count = FIGHTER_NUM;
     tou_main::g_Ranking.fighters =
         static_cast<tou_main::Fighter*>(g_ScriptAllocator.Allocate(FIGHTER_NUM * sizeof(tou_main::Fighter), 0x20));
@@ -1003,10 +1009,10 @@ static as::string evt_tou_get_rule_msg2(s32 rule_id, s32 p0, s32 p1) {
     const pouch::GswEvent* event;
     if (event->CompareNo(as::string("STG3_34").c_str()) != -1) {
         msg = s_Rules[index].msg[2][1];
-    } else if (tou_main::GetPlayerRank() < 11) {
-        msg = s_Rules[index].msg[1][1];
-    } else {
+    } else if (!(tou_main::GetPlayerRank() < 11)) {  // written negated: main's compare is `cmp #11; b.ge`
         msg = s_Rules[index].msg[0][1];
+    } else {
+        msg = s_Rules[index].msg[1][1];
     }
     as::Context::current()->done();
     return msg;

@@ -153,8 +153,9 @@ bool Manager::getGoalPos(s32 index, f32& x, f32& y, f32& z, bool checkGround) {
         return false;
     }
     math::Vec3 pos = g_Manager->m_ColManager->getBoundingShapePos(goal);
-    LinkNode* node = handle.get();
-    math::Vec3 size = g_Manager->m_ColManager->getBoundingShapeSize(node->goalLocateOrNull());
+    // FAKE: (docs/FAKES.md) the out-of-line handle lookup, inlined only at the link, keeps main's null test.
+    math::Vec3 size = g_Manager->m_ColManager->getBoundingShapeSize(
+        static_cast<LinkNode*>(util::GetHandleObject(handle))->goalLocateOrNull());
     if (!checkGround) {
         x = pos.get_x();
         y = pos.get_y() - size.get_y();
@@ -210,15 +211,19 @@ static bool IsWalkLink(s32 type) {
     }
 }
 
-// 0x7100562de4
+// FAKE: the map's name through a helper, so its address is formed in the entry block until inlining.
+static inline const char* MapName(gmap::Gmap* gmap) { return gmap->m_Name; }
+
+// 0x7100563014
 void Manager::exit(const char* name, bool start) {
     LinkNode* link = find(name);
     m_Flags &= ~FLAG_EXIT_EVENT;
     const char* nextMap = link->nextMapOrNull();
     gmap::Gmap* gmap = g_Manager->m_GmapManager->getGmap();
+    const char* mapName = MapName(gmap);
     // A link to the loaded map that the player walks through keeps what the player entered by.
     bool keepEnter = false;
-    if (!link->m_ForceChange && strcmp(nextMap, gmap->m_Name) == 0) {
+    if (!link->m_ForceChange && strcmp(nextMap, mapName) == 0) {
         s32 type = link->getType();
         if (start && IsWalkLink(type)) {
             m_Flags |= FLAG_EXIT_CANCEL;
@@ -1031,6 +1036,13 @@ void Manager::reset() {
     m_LastCourseId = "";
     m_LastEnterNode = "";
     m_LastExitNode = "";
+}
+
+LinkNode* Manager::get(u32 index) {
+    if (index >= m_Count) {
+        return nullptr;
+    }
+    return util::GetRegistered(m_Links[index]);
 }
 
 }  // namespace maplink

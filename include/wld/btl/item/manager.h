@@ -38,7 +38,6 @@ public:
     // The same for an item that falls and stays (0x710079cd6c).
     ItemHandle entryFall(f32 time, const char* name, const char* id);
 
-    u8 pad_20[0x28 - 0x20];
     // What the items are made with (copied to Item::m_Group; the class is not mapped).
     void* m_Group;  // 0x28
     // The items' slots (sizeof(Item) bytes each; BattleWork::init sizes it).

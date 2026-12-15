@@ -9,6 +9,7 @@
 #include "wld/chr/kind_cast.h"
 #include "as/manager.h"
 #include "dbg/draw_manager.h"
+#include "fake.h"
 #include "gfx/cam/viewproj.h"
 #include "gfx/scene_obj.h"
 #include "wld/chr/chr.h"
@@ -38,7 +39,7 @@ static inline bool IsContextRunning(const as::ContextHandle& handle) {
 }
 
 Manager::Manager(cam::RoadData* road)
-    : m_Road(road),
+    : chr::Manager(road),
       m_Following(nullptr),
       m_ScriptEntry(false),
       m_CloudWindTimeMax(1000.0f),
@@ -224,24 +225,22 @@ void Manager::removeParty(Party* party) {
 // Makes `party` follow Mario directly, ahead of the partner that did.
 static inline void FollowMario(Party* party) {
     player::Player* mario = player::g_Manager->find("mario");
-    Party* first = mario->m_Party;
+    Party* prev = mario->m_Party;
     mario->m_Party = party;
     party->m_Target.isSecond = true;
     party->m_Target.first = nullptr;
     party->m_Target.second = player::g_Manager->find("mario");
-    if (first != nullptr) {
-        party->m_NextFollower = first;
-        first->m_Target.isSecond = false;
-        first->m_Target.first = party;
-        first->m_Target.second = nullptr;
+    if (prev != nullptr) {
+        party->m_NextFollower = prev;
+        prev->m_Target.isSecond = false;
+        prev->m_Target.first = party;
+        prev->m_Target.second = nullptr;
     }
 }
 
 // 0x710055c878
 void Manager::addParty(Party* party, bool last) {
-    for (Party* p : m_PartyList) {
-        (void)p;
-    }
+    (void)std::distance(m_PartyList.begin(), m_PartyList.end());
     player::Player* mario = player::g_Manager->find("mario");
     if (!last) {
         // The new partner is the one following Mario.
@@ -255,13 +254,20 @@ void Manager::addParty(Party* party, bool last) {
         FollowMario(party);
     } else {
         Party* tail = first;
-        while (tail->m_NextFollower != nullptr) {
-            tail = tail->m_NextFollower;
+        Party* next = first->m_NextFollower;
+        if (next != nullptr) {
+            do {
+                tail = next;
+                next = next->m_NextFollower;
+            } while (next != nullptr);
         }
-        party->m_Target.isSecond = false;
-        party->m_Target.first = tail;
-        party->m_Target.second = nullptr;
-        tail->m_NextFollower = party;
+        Party** nextFollowerPtr = &tail->m_NextFollower;
+        Target* target = &party->m_Target;
+        FAKE_VALUE2(nextFollowerPtr, target);
+        target->isSecond = false;
+        target->first = tail;
+        target->second = nullptr;
+        *nextFollowerPtr = party;
         party->m_NextFollower = nullptr;
     }
     m_PartyList.push_back(party);
@@ -372,10 +378,7 @@ void Manager::checkCancelAction() {
             if (target->m_FloatState->actionScript != nullptr && target->m_SubCommand.get() != nullptr) {
                 as::g_Manager->stopContext(target->m_SubCommand, true);
             }
-            if (target->m_StateManager->m_Current->m_Id != STATE_COMMAND) {
-                target->m_PrevStateId = target->m_StateManager->m_Current->m_Id;
-            }
-            target->m_StateManager->change(STATE_COMMAND);
+            target->changeState(STATE_COMMAND, true);
             return;
         }
     }

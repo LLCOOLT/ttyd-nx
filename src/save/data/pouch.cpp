@@ -109,8 +109,11 @@ const char* Pouch::copy(s32 slot, s32 fromSlot) {
     static std::string s_ToPath;
     s_FromPath = MakeFileName(g_Manager->m_Paths->m_BasePath, fromSlot);
     s_ToPath = MakeFileName(g_Manager->m_Paths->m_BasePath, slot);
+    Manager* manager = g_Manager;
     const char* from = s_FromPath.c_str();
-    g_Manager->m_Paths->setCopyPath(from);
+    // FAKE: (docs/FAKES.md) setCopyPath makes the same "" choice; doing it here first puts the choice before
+    // the copy path's address, as main computes them.
+    manager->m_Paths->setCopyPath(from != nullptr ? from : "");
     const char* to = s_ToPath.c_str();
     g_Manager->m_Paths->setPath(to);
     if (slot != SLOT_CURRENT) {
@@ -194,7 +197,7 @@ const char* Pouch::save(s32 slot, const char* path) {
         m_WriteSlot = slot;
     }
     pouch::PouchData* data = pouch::g_PouchData;
-    data->saveSlot = saveSlot;
+    data->config.saveSlot = saveSlot;
 
     // The time of the save.
     nn::time::PosixTime now;
@@ -214,29 +217,29 @@ const char* Pouch::save(s32 slot, const char* path) {
         // The settings remember the furthest story progress and who has joined.
         bool changed;
         {
-            as::string event(std::string(data->configGswEvent).c_str());
+            as::string event(std::string(data->config.configGswEvent).c_str());
             changed = pouch::GswEvent().CompareNo(event.c_str()) == 1;
         }
         if (changed) {
             as::string current(pouch::g_PouchData->gswEvent);
-            data->configGswEvent = std::string_view(current.c_str());
+            data->config.configGswEvent = std::string_view(current.c_str());
         }
-        if (!data->configJoinChuchurina && pouch::g_PouchData->party[7].joined) {
+        if (!data->config.configJoinChuchurina && pouch::g_PouchData->party[7].joined) {
             changed = true;
-            data->configJoinChuchurina = true;
+            data->config.configJoinChuchurina = true;
         }
-        if (!data->configJoinYoshi && pouch::g_PouchData->party[pouch::PARTY_YOSHI].joined) {
+        if (!data->config.configJoinYoshi && pouch::g_PouchData->party[pouch::PARTY_YOSHI].joined) {
             changed = true;
-            data->configJoinYoshi = true;
+            data->config.configJoinYoshi = true;
         }
         if (pouch::g_PouchData->party[pouch::PARTY_YOSHI].joined) {
             changed = true;
-            data->configYoshiColor = pouch::g_PouchData->party[pouch::PARTY_YOSHI].color;
+            data->config.configYoshiColor = pouch::g_PouchData->party[pouch::PARTY_YOSHI].color;
         }
-        if (data->configLuigiStory == 0 && pouch::g_PouchData->checkItem("ITEM_KEY_LUIGI__BOOK5") != 0) {
-            data->configLuigiStory = 1;
+        if (data->config.configLuigiStory == 0 && pouch::g_PouchData->checkItem("ITEM_KEY_LUIGI__BOOK5") != 0) {
+            data->config.configLuigiStory = 1;
             g_Manager->m_Storage->post(std::bind(&Config::save, g_Manager->m_Config), false);
-        } else if (data->loadSlot != data->saveSlot || changed) {
+        } else if (data->config.loadSlot != data->config.saveSlot || changed) {
             g_Manager->m_Storage->post(std::bind(&Config::save, g_Manager->m_Config), false);
         }
     }

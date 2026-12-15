@@ -329,25 +329,28 @@ static void Free(as::Variable& work) {
     as::Context::current()->done();
 }
 
-// The axis and direction of each side of the turning mode's rectangle.
-static const s32 s_KaitenAxis[4] = {MOVE_FLOOR_AXIS_Z, MOVE_FLOOR_AXIS_X, MOVE_FLOOR_AXIS_Z, MOVE_FLOOR_AXIS_X};
-static const bool s_KaitenReverse[4] = {false, false, true, true};
-
-// 0x710069dab0
+// 0x710069e390
 // Starts the next move of the floor's sequence: from start to end, or back when `reverse`,
 // beginning `phase` of the way along.
 static void Initialize(as::Variable& work) {
     Work* w = static_cast<Work*>(work.getPointer());
-    bool reverse = false;
-    f32 phase = 0.0f;
+    // Left unset on the paths that do not use them (main reads whatever the registers hold).
+    s32 reverse;
+    f32 phase;
     switch (w->mode) {
     case MOVE_FLOOR_MODE_YOKO:
     case MOVE_FLOOR_MODE_TATE:
     case MOVE_FLOOR_MODE_OKUTEMAE: {
         // There and back.
         s32 step = w->step;
-        reverse = step >= 1;
-        w->step = step < 1 ? step + 1 : 0;
+        phase = 0.0f;
+        if (step > 0) {
+            w->step = 0;
+            reverse = 1;
+        } else {
+            w->step = step + 1;
+            reverse = step;
+        }
         break;
     }
     case MOVE_FLOOR_MODE_JUJI: {
@@ -356,93 +359,115 @@ static void Initialize(as::Variable& work) {
         switch (step) {
         case 0:
             phase = 0.5f;
-            w->speed = 1.0f;
             w->flags &= ~wld::fld::movefloor::FLAG_NO_STOP;
+            w->speed = 1.0f;
             w->stage = MOVE_FLOOR_AXIS_X;
-            reverse = true;
+            reverse = 1;
             break;
         case 1:
             phase = 0.0f;
-            w->speed = 0.5f;
             w->flags |= wld::fld::movefloor::FLAG_NO_STOP;
+            w->speed = 0.5f;
             w->stage = MOVE_FLOOR_AXIS_X;
-            reverse = false;
+            reverse = 0;
             break;
         case 2:
             phase = 0.5f;
-            w->speed = 1.0f;
             w->flags &= ~wld::fld::movefloor::FLAG_NO_STOP;
+            w->speed = 1.0f;
             w->stage = MOVE_FLOOR_AXIS_Z;
-            reverse = true;
+            reverse = 1;
             break;
         case 3:
             phase = 0.0f;
-            w->speed = 0.5f;
             w->flags |= wld::fld::movefloor::FLAG_NO_STOP;
+            w->speed = 0.5f;
             w->stage = MOVE_FLOOR_AXIS_Z;
-            reverse = false;
+            reverse = 0;
             break;
         case 4:
             phase = 0.5f;
-            w->speed = 1.0f;
             w->flags &= ~wld::fld::movefloor::FLAG_NO_STOP;
+            w->speed = 1.0f;
             w->stage = MOVE_FLOOR_AXIS_X;
-            reverse = false;
+            reverse = 0;
             break;
         case 5:
             phase = 0.0f;
-            w->speed = 0.5f;
             w->flags |= wld::fld::movefloor::FLAG_NO_STOP;
+            w->speed = 0.5f;
             w->stage = MOVE_FLOOR_AXIS_X;
-            reverse = true;
+            reverse = 1;
             break;
         case 6:
             phase = 0.5f;
-            w->speed = 1.0f;
             w->flags &= ~wld::fld::movefloor::FLAG_NO_STOP;
+            w->speed = 1.0f;
             w->stage = MOVE_FLOOR_AXIS_Z;
-            reverse = false;
+            reverse = 0;
             break;
         case 7:
             phase = 0.0f;
-            w->speed = 0.5f;
             w->flags |= wld::fld::movefloor::FLAG_NO_STOP;
+            w->speed = 0.5f;
             w->stage = MOVE_FLOOR_AXIS_Z;
-            reverse = true;
-            break;
-        default:
-            reverse = true;
+            reverse = 1;
             break;
         }
-        w->step = step < 7 ? step + 1 : 0;
+        if (++w->step > 7) {
+            w->step = 0;
+        }
         break;
     }
     case MOVE_FLOOR_MODE_KAITEN: {
         // Round the rectangle, one side at a time.
         s32 step = w->step;
-        reverse = true;
-        if (static_cast<u32>(step) < 4) {
-            w->stage = s_KaitenAxis[step];
-            reverse = s_KaitenReverse[step];
+        phase = 0.0f;
+        switch (step) {
+        case 0:
+            w->stage = MOVE_FLOOR_AXIS_Z;
+            reverse = 0;
             w->speed = 1.0f;
+            break;
+        case 1:
+            w->stage = MOVE_FLOOR_AXIS_X;
+            reverse = 0;
+            w->speed = 1.0f;
+            break;
+        case 2:
+            w->stage = MOVE_FLOOR_AXIS_Z;
+            reverse = 1;
+            w->speed = 1.0f;
+            break;
+        case 3:
+            w->stage = MOVE_FLOOR_AXIS_X;
+            reverse = 1;
+            w->speed = 1.0f;
+            break;
         }
-        w->step = step < 3 ? step + 1 : 0;
+        if (++w->step > 3) {
+            w->step = 0;
+        }
         break;
     }
     case MOVE_FLOOR_MODE_TEISI:
         // Stopped at the end.
-        reverse = w->step != 0;
         phase = 1.0f;
-        break;
-    default:
+        reverse = w->step;
         break;
     }
-    s32 axis = w->stage;
-    f32 from = reverse ? w->end[axis] : w->start[axis];
-    f32 to = reverse ? w->start[axis] : w->end[axis];
-    w->velocity = (to - from) / (f32)w->moveMsec[axis];
-    w->value = (1.0f - phase) * from + phase * to;
-    w->elapsed = phase * (f32)w->moveMsec[axis];
+    f32* from;
+    f32* to;
+    if (reverse) {
+        to = &w->start[w->stage];
+        from = &w->end[w->stage];
+    } else {
+        to = &w->end[w->stage];
+        from = &w->start[w->stage];
+    }
+    w->velocity = (*to - *from) / (f32)w->moveMsec[w->stage];
+    w->value = (1.0f - phase) * (reverse ? w->end[w->stage] : w->start[w->stage]) + phase * (reverse ? w->start[w->stage] : w->end[w->stage]);
+    w->elapsed = phase * (f32)w->moveMsec[w->stage];
     as::Context::current()->done();
 }
 

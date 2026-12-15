@@ -67,6 +67,7 @@ static void AnnounceMessage(s32 type, f32 x, f32 y, const as::string& msg, f32 f
     as::Context* context = as::Context::current();
     btlui::Manager* manager = g_BattleWork->m_UIManager;
     f32& left = context->m_NativeWork.refFloat();
+    btlui::Manager::Work& work = manager->m_Works[type];
     size_t length = msg.size();
     as::Context* current = as::Context::current();
     if (length == 0) {
@@ -75,12 +76,13 @@ static void AnnounceMessage(s32 type, f32 x, f32 y, const as::string& msg, f32 f
     }
     if (current->isFirstCall()) {
         left = frame;
-        btlui::Manager::Work& work = manager->m_Works[type];
+        // The window and the y position are written through a second lookup of the work: main
+        // keeps the cleared id (the union under m_Place) because only x goes through `work`.
         ClearAnnounce(work);
-        work.m_Place.m_Window = type;
-        work.m_Message.m_Frames = frame;
+        manager->m_Works[type].m_Place.m_Window = type;
         work.m_Place.m_X = static_cast<s32>(x);
-        work.m_Place.m_Y = static_cast<s32>(y);
+        work.m_Message.m_Frames = frame;
+        manager->m_Works[type].m_Place.m_Y = static_cast<s32>(y);
         strcpy(work.m_Message.m_Text, msg.c_str());
         g_BattleWork->m_UIManager->getUI<btlui::UIMessage>()->announce();
     }
@@ -123,26 +125,24 @@ static void AnnounceMessageArgString(s32 type, f32 x, f32 y, const as::string& m
             }
         }
         s32 free;
-        if (!IsAnnounceOpen(1)) {
-            free = 1;
-        } else if (!IsAnnounceOpen(2)) {
-            free = 2;
-        } else if (!IsAnnounceOpen(3)) {
-            free = 3;
-        } else if (!IsAnnounceOpen(4)) {
-            free = 4;
-        } else if (!IsAnnounceOpen(5)) {
-            free = 5;
-        } else {
+        for (free = ANNOUNCE_STACK_FIRST; free <= ANNOUNCE_STACK_LAST; free++) {
+            if (!IsAnnounceOpen(free)) {
+                break;
+            }
+        }
+        if (free > ANNOUNCE_STACK_LAST) {
             free = type;
         }
         window = free;
-        btlui::Manager::Work& work = g_BattleWork->m_UIManager->m_Works[free];
+        // The window goes through a second lookup of the work, as in AnnounceMessage: main keeps
+        // the cleared id (the union under m_Place) instead of folding it into the place stores.
+        btlui::Manager* ui = g_BattleWork->m_UIManager;
+        btlui::Manager::Work& work = ui->m_Works[free];
         ClearAnnounce(work);
-        work.m_Place.m_Window = free;
-        work.m_Message.m_Frames = frame;
+        ui->m_Works[free].m_Place.m_Window = free;
         work.m_Message.m_Delay = delay;
         work.m_Place.m_X = static_cast<s32>(x);
+        work.m_Message.m_Frames = frame;
         work.m_Place.m_Y = static_cast<s32>(y);
         work.m_Values[0].m_Value = reinterpret_cast<s64>(param.c_str());
         work.m_Values[0].m_Type = unit::UNITWORK_STRING;
@@ -150,16 +150,14 @@ static void AnnounceMessageArgString(s32 type, f32 x, f32 y, const as::string& m
         g_BattleWork->m_UIManager->getUI<btlui::UIMessage>()->announce();
     }
     btlui::Manager::Work& work = g_BattleWork->m_UIManager->m_Works[window];
-    // Still waiting to open, or open with frames left.
-    if (work.m_Message.m_Delay > 0.0f) {
+    // Still waiting to open, or open with frames left (one wait call: main's register choice for
+    // the two as globals follows from it).
+    if (work.m_Message.m_Delay > 0.0f ||
+        (!(work.m_Message.m_Frames <= 0.0f) && IsAnnounceOpen(window))) {
         as::Context::running()->wait();
         return;
     }
-    if (work.m_Message.m_Frames <= 0.0f || !IsAnnounceOpen(window)) {
-        as::Context::current()->end(as::NATIVE_SUSPEND);
-        return;
-    }
-    as::Context::running()->wait();
+    as::Context::current()->end(as::NATIVE_SUSPEND);
 }
 
 // AnnounceMessage with the number `param` for the message's insert value.
@@ -261,14 +259,14 @@ static void StatusWindowOff() {
         as::Context::running()->wait();
         return;
     }
-    f32 rest = left - pouch::g_PouchData->fieldTimeStep;
-    left = rest;
+    left -= pouch::g_PouchData->fieldTimeStep;
+    f32 rest = left;
     as::Context* context = as::Context::current();
-    if (rest <= 0.0f) {
-        context->done();
+    if (!(rest <= 0.0f)) {
+        context->wait();
         return;
     }
-    context->wait();
+    context->done();
 }
 
 static void StatusWindowOffNoWait() {

@@ -20,7 +20,7 @@ class ResScript;
 }
 namespace btl {
 
-// The stage's script module (0x7102573b28, defined in work.cpp).
+// The stage's script module (0x7102573b28, defined in data.cpp).
 extern __attribute__((visibility("hidden"))) res::ResHandle g_StageScript;
 namespace data {
 // The auto script module (0x7102573b68, defined in data.cpp).

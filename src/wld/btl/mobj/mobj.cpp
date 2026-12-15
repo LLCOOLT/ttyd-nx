@@ -2,6 +2,7 @@
 
 #include "wld/btl/mobj/mobj.h"
 #include "wld/manager.h"
+#include "fake.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -28,6 +29,10 @@
 template class wld::base::StateManager<wld::btl::mobj::Mobj, wld::btl::mobj::MobjStateId>;
 
 namespace wld {
+namespace chr {
+gfx::models::DefaultObj* ForEachModelGetObj(base::Model* model);
+}  // namespace chr
+
 namespace btl {
 namespace mobj {
 
@@ -86,6 +91,9 @@ void Mobj::updateBefore() {
                 mtx.set_axis_x(idMtx.TransformNormal(rotation.get_axis_x()));
                 m_Ride->relativeMtx = mtx;
             }
+            // FAKE: (docs/FAKES.md) a barrier at the merge stops GVN's load PRE of m_Ride, so the
+            // inner null test and main's reload on the null path stay (74 -> 31 lines).
+            FAKE_BARRIER();
             const math::Mtx43& mtx = m_Ride->getMtx();
             m_Position = mtx.get_axis_w();
         }
@@ -177,11 +185,12 @@ void Mobj::setModelFadeModeToOriginalOpacity() {
     if (obj == nullptr) {
         return;
     }
-    // The fade component (component id 6) is made the first time, bound to the model looked up
-    // again (main keeps that lookup's empty-list test; ours drops it).
+    // The fade component (component id 6) is made the first time, bound to the model looked up again.
     auto it = obj->m_Components.find(gfx::ModelFadeComponent::KIND);
     if (it == obj->m_Components.end() || it->second == nullptr) {
-        obj->addComponent<gfx::ModelFadeComponent>()->attach(GetObj(this));
+        // FAKE: (docs/FAKES.md) the model looked up again through chr.cpp's out-of-line getter: inlined
+        // only at the link, it keeps the empty-list test that main has.
+        obj->addComponent<gfx::ModelFadeComponent>()->attach(chr::ForEachModelGetObj(m_ModelLoads.m_Model.operator->()));
     }
     GetObj(this)->m_FadeMode = 4;
 }

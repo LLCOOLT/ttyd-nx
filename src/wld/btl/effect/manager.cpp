@@ -82,6 +82,20 @@ EffectHandle Entry(f32 scale, Manager* owner, const char* name, const char* labe
     return Finish(owner, effect);
 }
 
+// FAKE: the 0x14-byte handle copy written as head, id word and tail pieces, each loaded just before
+// it is needed. A plain assignment right after the call stores the tail first; main stores the head
+// first, then the id word, then the tail (see docs/FAKES.md).
+static inline void AssignHeadFirst(eft::Handle& dst, const eft::Handle& src) {
+    u64 a, b;
+    u32 c;
+    std::memcpy(&a, &src, 8);
+    std::memcpy(&b, reinterpret_cast<const u8*>(&src) + 8, 8);
+    std::memcpy(&dst, &a, 8);
+    std::memcpy(&c, reinterpret_cast<const u8*>(&src) + 0x10, 4);
+    std::memcpy(reinterpret_cast<u8*>(&dst) + 8, &b, 8);
+    std::memcpy(reinterpret_cast<u8*>(&dst) + 0x10, &c, 4);
+}
+
 // 0x71007ad388
 EffectHandle Entry(Manager* owner, const char* name, const char* label, unit::UNITPARTS* parts,
                    const char* locator) {
@@ -93,8 +107,9 @@ EffectHandle Entry(Manager* owner, const char* name, const char* label, unit::UN
     std::strcpy(effect->m_Name, name);
     std::strcpy(effect->m_Label, label);
     if (parts != nullptr) {
-        chr::ChrHandle model(parts->m_Model.get());
-        effect->m_Handle = eft::g_Manager->entry(label, model, locator, nn::util::Vector3f::ConstantZero, 1.0f);
+        AssignHeadFirst(effect->m_Handle,
+                        eft::g_Manager->entry(label, chr::ChrHandle(parts->m_Model.get()), locator,
+                                              nn::util::Vector3f::ConstantZero, 1.0f));
     }
     return Finish(owner, effect);
 }

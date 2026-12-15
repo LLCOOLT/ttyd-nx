@@ -133,12 +133,12 @@ public:
 };
 
 // The loop information a sound reports, and its sample rate.
-struct alignas(16) SoundInfo {
+struct SoundInfo {
     bool isLoop;
     int32_t sampleRate;
     int64_t loopStart;
     int64_t loopEnd;
-    uint8_t pad_18[0x10];
+    uint8_t pad_18[0x18];
 };
 
 // The toolkit's sounds of each kind (detail classes, as the references above name them).

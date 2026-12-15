@@ -193,4 +193,5 @@ public:
 // has them, reached directly there); the other units reach them through the GOT.
 #ifndef SND_STRING_FIND_DEFINE_INT
 extern template class snd::fnd::StringFind<s32>;
+extern template class snd::fnd::StringFindSearchData<s32>;
 #endif

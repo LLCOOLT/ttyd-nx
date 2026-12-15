@@ -933,11 +933,18 @@ __attribute__((noinline)) static void name_disp_all() {
             if (item != nullptr) {
                 itemPos = item->m_Position;
             }
-            if (layer->m_Model != nullptr) {
-                layer->m_Model->m_Translate = itemPos._v;
+            ui::Layer* l = layer;
+            ui::BindModel* m = l->m_Model;
+            // FAKE: an opaque copy of the layer on the null path, so GVN cannot forward the tested null
+            // into the scale store's model load there (it would drop the test as UB). The store path
+            // reloads the layer after the translate store, as main does.
+            FAKE_VALUE_VOLATILE(l);
+            if (m != nullptr) {
+                m->m_Translate = itemPos._v;
+                l = layer;
             }
             float32x4_t scale = {0.0225f, 0.0225f, 0.0225f, 0.0f};
-            layer->m_Model->m_Scale = scale;
+            l->m_Model->m_Scale = scale;
             layer->playAnim("Unit_Price_In", 0, false, false, false);
             SetPriceText(layer, price);
         };
@@ -1306,6 +1313,31 @@ __attribute__((noinline)) void UIStartLayout(bool usu) {
     }
 }
 
+// FAKE: prevents GVN/CSE from merging the second `find("ShopMain")` in `UIEndLayout` with the
+// outer existence check without reloading `g_Manager`/`m_Lists[0]` or hoisting the string load.
+static inline sys::proc::Proc* FindProcNoCse(sys::proc::Manager* mgr, const char* name) {
+    if (!mgr->m_Lists[0].empty()) {
+        const char* n = name;
+        FAKE_VALUE(n);
+        for (sys::proc::Proc& proc : mgr->m_Lists[0]) {
+            if (std::strcmp(proc.m_Name, n) == 0) {
+                return &proc;
+            }
+        }
+    }
+    if (!mgr->m_Lists[1].empty()) {
+        const char* n = name;
+        FAKE_VALUE(n);
+        for (sys::proc::Proc& proc : mgr->m_Lists[1]) {
+            const char* s = proc.m_Name;
+            if (std::strcmp(s ? s : "", n) == 0) {
+                return &proc;
+            }
+        }
+    }
+    return nullptr;
+}
+
 // Ends the shop's layout and its processes.
 // 0x71006819b0
 void UIEndLayout(bool usu) {
@@ -1328,13 +1360,13 @@ void UIEndLayout(bool usu) {
         }
     }
     if (sys::proc::g_Manager->find("ShopMain") != nullptr) {
-        if (sys::proc::Proc* proc = sys::proc::g_Manager->find("ShopMain")) {
+        if (sys::proc::Proc* proc = FindProcNoCse(sys::proc::g_Manager, "ShopMain")) {
             sys::proc::g_Manager->release(proc);
         }
-    }
-    if (!usu) {
-        if (sys::proc::Proc* proc = sys::proc::g_Manager->find("ItemLctMain")) {
-            sys::proc::g_Manager->release(proc);
+        if (!usu) {
+            if (sys::proc::Proc* proc = sys::proc::g_Manager->find("ItemLctMain")) {
+                sys::proc::g_Manager->release(proc);
+            }
         }
     }
 }

@@ -35,15 +35,17 @@ struct RoadHitWork {
     const RoadData* m_Data;
 };
 
+// A point of a curve, clamp outline, or vertex array.
+struct RoadVertex {
+    f32 x;
+    f32 y;
+    f32 z;
+};
+
 namespace {
 
 // The height below every floor.
 const f32 NO_FLOOR = -1e8f;
-
-inline math::Vec3 Vertex(const RoadData* data, s32 base, s32 index) {
-    const f32* v = &data->m_Vertices[(base + index) * 3];
-    return math::Vec3(v[0], v[1], v[2]);
-}
 
 // The smallest angle between two headings, degrees.
 inline f32 AngleDiff(f32 a, f32 b) {
@@ -61,7 +63,12 @@ inline f32 BlendRate(f32 t) {
 }  // namespace
 
 // 0x71003d5390
-static __attribute__((noinline)) bool collisionTri_simple(math::Vec3 p, math::Vec3 a, math::Vec3 b, math::Vec3 c, f32* dist) {
+static __attribute__((noinline)) s32 collisionTri_simple(f32 px, f32 py, f32 pz, f32 ax, f32 ay, f32 az,
+                                                       f32 bx, f32 by, f32 bz, f32 cx, f32 cy, f32 cz, f32* dist) {
+    math::Vec3 p(px, py, pz);
+    math::Vec3 a(ax, ay, az);
+    math::Vec3 b(bx, by, bz);
+    math::Vec3 c(cx, cy, cz);
     // Straight down from `p` onto the triangle abc; keeps the highest hit in `dist`.
     const math::Vec3 dir(0.0f, -1.0f, 0.0f);
     math::Vec3 e2 = c - a;
@@ -99,33 +106,6 @@ static __attribute__((noinline)) bool collisionTri_simple(math::Vec3 p, math::Ve
     return true;
 }
 
-namespace {
-
-// The triangle fans of `stripCount` strips from `stripStart` under `pos`: the highest hit goes into
-// `dist`, and each strip stops at its first hit.
-inline bool CollisionStrips(const RoadData* data, s32 vertexBase, s32 stripStart, s32 stripCount,
-                            const math::Vec3& pos, f32* dist) {
-    bool hit = false;
-    for (s32 i = 0; i < stripCount; i++) {
-        const RoadStrip& strip = data->m_Strips[stripStart + i];
-        s32 count = strip.m_Count - 1;
-        if (count < 2) {
-            count = 1;
-        }
-        const s32* indices = &data->m_Indices[strip.m_Start];
-        for (s32 j = 1; j < count; j++) {
-            if (collisionTri_simple(pos, Vertex(data, vertexBase, indices[0]), Vertex(data, vertexBase, indices[j]),
-                                    Vertex(data, vertexBase, indices[j + 1]), dist)) {
-                hit = true;
-                break;
-            }
-        }
-    }
-    return hit;
-}
-
-}  // namespace
-
 // The play models under `pos` (those g_HiddenPlayModels does not hide); the highest goes into
 // `out` and its height into `dist`.
 // 0x71003d23d4
@@ -141,12 +121,29 @@ static __attribute__((noinline)) bool collisionPlayModels(RoadHitWork* work, con
         if (i < 0x80 && ((g_HiddenPlayModels[i >> 5] >> (i & 0x1f)) & 1) != 0) {
             continue;
         }
-        if (model->m_StripCount < 1) {
+        s32 stripCount = model->m_StripCount;
+        if (stripCount < 1) {
             continue;
         }
-        if (CollisionStrips(data, model->m_VertexBase, model->m_StripStart, model->m_StripCount, *pos, dist)) {
-            *out = model;
-            found = true;
+        s32 vbase = model->m_VertexBase;
+        const RoadVertex* verts = reinterpret_cast<const RoadVertex*>(data->m_Vertices) + vbase;
+        const RoadStrip* strips = &data->m_Strips[model->m_StripStart];
+        for (s32 j = 0; j < stripCount; j++, strips++) {
+            s32 start = strips->m_Start;
+            s32 end = strips->m_Count - 1;
+            const RoadData* curData = work->m_Data;
+            const s32* indices = &curData->m_Indices[start];
+            for (s32 k = 1; k < end; k++) {
+                const RoadVertex& a = verts[indices[0]];
+                const RoadVertex& b = verts[indices[k]];
+                const RoadVertex& c = verts[indices[k + 1]];
+                if (collisionTri_simple(pos->get_x(), pos->get_y(), pos->get_z(), a.x, a.y, a.z, b.x, b.y, b.z,
+                                        c.x, c.y, c.z, dist)) {
+                    *out = model;
+                    found = true;
+                    break;
+                }
+            }
         }
         data = work->m_Data;
     }
@@ -156,15 +153,36 @@ static __attribute__((noinline)) bool collisionPlayModels(RoadHitWork* work, con
 // The floor shapes of `curve` under `pos`; the highest hit goes into `dist`.
 // 0x71003d257c
 static __attribute__((noinline)) bool collisionGroup(RoadHitWork* work, const math::Vec3* pos, const CRCurve* curve, f32* dist) {
+    s32 shapeCount = curve->m_ShapeCount;
+    if (shapeCount < 1) {
+        return false;
+    }
     bool found = false;
-    for (s32 i = 0; i < curve->m_ShapeCount; i++) {
+    const RoadGroup* shape = &work->m_Data->m_Groups[curve->m_ShapeOffset];
+    for (s32 i = 0; i < shapeCount; i++, shape++) {
         const RoadData* data = work->m_Data;
-        const RoadGroup& shape = data->m_Groups[curve->m_ShapeOffset + i];
-        if (shape.m_StripCount < 1) {
+        s32 stripCount = shape->m_StripCount;
+        if (stripCount < 1) {
             continue;
         }
-        if (CollisionStrips(data, shape.m_VertexBase, shape.m_StripStart, shape.m_StripCount, *pos, dist)) {
-            found = true;
+        s32 vbase = shape->m_VertexBase;
+        const RoadVertex* verts = reinterpret_cast<const RoadVertex*>(data->m_Vertices) + vbase;
+        const RoadStrip* strips = &data->m_Strips[shape->m_StripStart];
+        for (s32 j = 0; j < stripCount; j++, strips++) {
+            s32 start = strips->m_Start;
+            s32 end = strips->m_Count - 1;
+            const RoadData* curData = work->m_Data;
+            const s32* indices = &curData->m_Indices[start];
+            for (s32 k = 1; k < end; k++) {
+                const RoadVertex& a = verts[indices[0]];
+                const RoadVertex& b = verts[indices[k]];
+                const RoadVertex& c = verts[indices[k + 1]];
+                if (collisionTri_simple(pos->get_x(), pos->get_y(), pos->get_z(), a.x, a.y, a.z, b.x, b.y, b.z,
+                                        c.x, c.y, c.z, dist)) {
+                    found = true;
+                    break;
+                }
+            }
         }
     }
     return found;
@@ -263,11 +281,6 @@ bool RoadData::hitCurve(const CRCurve* curve, const math::Vec3* pos, RoadHit* hi
 // A point of a curve or of a clamp outline in RoadData::m_CurvePoints. The first half of a
 // curve's points are its positions; the second half, as many, are its directions on the ground
 // (x, z) with the curve's parameter at that point in y.
-struct RoadVertex {
-    f32 x;
-    f32 y;
-    f32 z;
-};
 
 namespace {
 

@@ -34,7 +34,7 @@ namespace ui {
 extern fs::BntxFile* g_BattleIconFile;
 
 // 0x71007d4eec
-UIEnemyName::UIEnemyName(Manager* manager) : UIBase(manager) {}
+UIEnemyName::UIEnemyName(Manager* manager) : UIBase(manager), m_Names{} {}
 
 UIEnemyName::~UIEnemyName() {}
 

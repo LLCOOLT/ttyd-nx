@@ -245,6 +245,23 @@ static inline RelayPoint* FindStayPoint(RelayTable& table, u32 group) {
     return found;
 }
 
+// FindStayPoint as IsGroupHit inlines it. FAKE: a memory barrier on the stay break (docs/FAKES.md):
+// main reloads the found point's m_Info at the loop top instead of load-PREing it from this loop's
+// load (the latch's next->m_Info still is PRE'd into the back edge).
+static inline RelayPoint* FindStayPointReload(RelayTable& table, u32 group) {
+    RelayPoint* found = nullptr;
+    for (RelayPoint* point = table.m_Lists[group]; point != nullptr; point = point->m_Next) {
+        if (point->m_Info->m_Group == group) {
+            found = point;
+            if ((point->m_Flags & collision::hit::RELAY_FLAG_STAY) != 0) {
+                FAKE_CLOBBER();
+                break;
+            }
+        }
+    }
+    return found;
+}
+
 // The point after `point` when it is of the same group, else null.
 static inline RelayPoint* NextInGroup(const RelayPoint* point) {
     RelayPoint* next = point->m_Next;
@@ -256,10 +273,7 @@ static inline RelayPoint* NextInGroup(const RelayPoint* point) {
 
 // Whether a point of group `group` is a contact that has not ended and is not a mesh's side.
 static inline bool IsGroupHit(RelayTable& table, u32 group) {
-    for (RelayPoint* point = FindStayPoint(table, group); point != nullptr; point = NextInGroup(point)) {
-        // FAKE: a value barrier on point (docs/FAKES.md): main reloads point->m_Info in the body
-        // (no PRE of the load from FindStayPoint's and the latch's).
-        FAKE_VALUE(point);
+    for (RelayPoint* point = FindStayPointReload(table, group); point != nullptr; point = NextInGroup(point)) {
         if (point->m_Info->m_State != collision::hit::HIT_STATE_LEAVE &&
             point->getPlace() != collision::hit::RELAY_PLACE_MESH_SIDE) {
             return true;
@@ -561,20 +575,34 @@ static bool IsHitCollision(wld::chr::ChrHandle mesh_owner, const as::string& mes
     if (point == nullptr) {
         return false;
     }
-    do {
+    // The info is carried from the group test to the next pass (main keeps next->m_Info from the
+    // latch's group test; the call clobbers the current one, which the latch reads again).
+    const collision::hit::HitInfo* info = point->m_Info;
+    for (;;) {
         // FIXME: RelayPoint::m_Shape is the character the shape belongs to here.
+        // State and owner tests joined with & (state first): main branches on the state, then the
+        // owner, and puts the string's out_of_range throw ahead of the relay table's static init.
         wld::chr::Chr* owner = mesh_owner.get();
-        if (point->m_Info->m_State != collision::hit::HIT_STATE_LEAVE &&
-            reinterpret_cast<wld::chr::Chr*>(point->m_Shape) == owner &&
-            mesh_name.compare(point->m_Info->getMeshName().c_str()) == 0) {
+        if ((info->m_State != collision::hit::HIT_STATE_LEAVE) &
+                (reinterpret_cast<wld::chr::Chr*>(point->m_Shape) == owner) &&
+            mesh_name.compare(info->getMeshName().c_str()) == 0) {
             return true;
         }
-    } while ((point = NextInGroup(point)) != nullptr);
-    return false;
+        RelayPoint* next = point->m_Next;
+        if (next == nullptr) {
+            return false;
+        }
+        if (point->m_Info->m_Group != next->m_Info->m_Group) {
+            return false;
+        }
+        point = next;
+        info = next->m_Info;
+    }
 }
 
 // 0x71005ff650
 static as::string GetHitMeshName(const as::string& mesh_owner, s32 hitplace) {
+    RelayTable& table = GetRelayTable();
     if (hitplace == HIT_PLACE_NONE) {
         // The first place with a hit.
         for (s32 place = 0; place < static_cast<s32>(RelayTable::GROUP_MAX); place++) {
@@ -585,14 +613,27 @@ static as::string GetHitMeshName(const as::string& mesh_owner, s32 hitplace) {
         }
         return as::string("");
     }
-    RelayTable& table = GetRelayTable();
-    for (RelayPoint* point = FindStayPoint(table, hitplace); point != nullptr; point = NextInGroup(point)) {
-        if (point->m_Shape == nullptr) {
-            continue;
-        }
-        const wld::chr::Chr* owner = reinterpret_cast<const wld::chr::Chr*>(point->m_Shape);
-        if (mesh_owner == owner->m_Name && point->m_Info->m_State != collision::hit::HIT_STATE_LEAVE) {
-            return as::string(point->m_Info->getMeshName().c_str());
+    RelayPoint* point = FindStayPoint(table, hitplace);
+    if (point != nullptr) {
+        const collision::hit::HitInfo* info = point->m_Info;
+        for (;;) {
+            if (point->m_Shape != nullptr) {
+                const wld::chr::Chr* owner = reinterpret_cast<const wld::chr::Chr*>(point->m_Shape);
+                bool sameOwner = mesh_owner.compare(owner->m_Name) == 0;
+                if (info->m_State != collision::hit::HIT_STATE_LEAVE && sameOwner) {
+                    return as::string(info->getMeshName().c_str());
+                }
+            }
+            RelayPoint* next = point->m_Next;
+            if (next == nullptr) {
+                break;
+            }
+            const collision::hit::HitInfo* nextInfo = next->m_Info;
+            if (info->m_Group != nextInfo->m_Group) {
+                break;
+            }
+            point = next;
+            info = next->m_Info;
         }
     }
     return as::string("");
@@ -600,6 +641,7 @@ static as::string GetHitMeshName(const as::string& mesh_owner, s32 hitplace) {
 
 // 0x71005ff900
 static as::string GetHitMeshName(wld::chr::ChrHandle mesh_owner, s32 hitplace) {
+    RelayTable& table = GetRelayTable();
     if (hitplace == HIT_PLACE_NONE) {
         for (s32 place = 0; place < static_cast<s32>(RelayTable::GROUP_MAX); place++) {
             as::string name = GetHitMeshName(mesh_owner, place);
@@ -609,10 +651,9 @@ static as::string GetHitMeshName(wld::chr::ChrHandle mesh_owner, s32 hitplace) {
         }
         return as::string("");
     }
-    RelayTable& table = GetRelayTable();
     for (RelayPoint* point = FindStayPoint(table, hitplace); point != nullptr; point = NextInGroup(point)) {
         if (point->m_Info->m_State != collision::hit::HIT_STATE_LEAVE &&
-            reinterpret_cast<wld::chr::Chr*>(point->m_Shape) == mesh_owner.operator->()) {
+            reinterpret_cast<wld::chr::Chr*>(point->m_Shape) == mesh_owner.get()) {
             return as::string(point->m_Info->getMeshName().c_str());
         }
     }
@@ -630,7 +671,9 @@ static bool CheckHitWaterSurface(wld::chr::ChrHandle handle) {
     if (segment.m_End.get_y() < segment.m_Start.get_y()) {
         CollisionResult result;
         bool hit = g_CollisionScene->checkSegment(&result, segment, nullptr, 0x1000000000002);
-        if (result.m_Object != nullptr && hit && static_cast<s32>(result.m_Hit.m_Attribute) < 0) {
+        // FAKE: (docs/FAKES.md) the branch hint puts the land block inline after the attribute
+        // test, as in main; main's null-object exit still goes to the early-return block (4 lines).
+        if (result.m_Object != nullptr && hit && __builtin_expect(static_cast<s32>(result.m_Hit.m_Attribute) < 0, 1)) {
             chr->m_Position = math::Vec3(result.m_Hit.m_Pos);
             landed = true;
         }

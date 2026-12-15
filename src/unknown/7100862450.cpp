@@ -37,6 +37,9 @@ static __attribute__((always_inline)) inline void LandOnFloor(Puni* puni, math::
             if (no < DUMMY_NUM) {
                 char name[64];
                 sprintf(name, "GSW_MRI_TRAP_%d", no / 8);
+                // FAKE: `no` passed through an empty asm after the sprintf, so Reassociate ranks the
+                // cleared bit's mask above getGsw's result and keeps it first in the `and` (docs/FAKES.md).
+                FAKE_VALUE(no);
                 u8 bits = pouch::g_Switch->getGsw(name);
                 // The trap's bit is cleared.
                 bits &= ~(1 << (no & 7));
@@ -71,12 +74,13 @@ void puniModeFall(Puni* puni) {
             puniReturnHamari(puni);
             puni->m_NextMode = PUNI_MODE_HAGURE;
             puni->m_Velocity = math::Vec3(0.0f, 0.0f, 0.0f);
-        } else if (puni->m_HitKind[0] == PUNI_HIT_FLOOR || puni->m_HitKind[1] == PUNI_HIT_FLOOR) {
-            LandOnFloor(puni, pos);
-        } else if (puni->m_HitKind[0] == PUNI_HIT_UPDRAFT || puni->m_HitKind[1] == PUNI_HIT_UPDRAFT) {
+        } else if (!(puni->m_HitKind[0] == PUNI_HIT_FLOOR || puni->m_HitKind[1] == PUNI_HIT_FLOOR) &&
+                   (puni->m_HitKind[0] == PUNI_HIT_UPDRAFT || puni->m_HitKind[1] == PUNI_HIT_UPDRAFT)) {
+            // A floor hit lands below, with every other hit (one LandOnFloor site; see the FAKE above).
             puni->m_Anim = POSE_NOM_NUM;
             puni->m_NextMode = PUNI_MODE_PREUPDRAFT;
-        } else if (puni->m_HitKind[0] == PUNI_HIT_WATER || puni->m_HitKind[1] == PUNI_HIT_WATER) {
+        } else if (!(puni->m_HitKind[0] == PUNI_HIT_FLOOR || puni->m_HitKind[1] == PUNI_HIT_FLOOR) &&
+                   (puni->m_HitKind[0] == PUNI_HIT_WATER || puni->m_HitKind[1] == PUNI_HIT_WATER)) {
             eft::g_Manager->entryByMap("Eff_CMN_FLD_Water_Drop", puni->m_Pos, math::Vec3::Zero(), 0.4f, true);
             puni->m_NextMode = PUNI_MODE_WATER;
             puni->m_Anim = POSE_DMG_NUM;

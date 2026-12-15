@@ -55,7 +55,6 @@ public:
     // Cancels the partner's action when the field's main state asks (0x710055d1d4).
     void checkCancelAction();
 
-    cam::RoadData* m_Road;  // 0x20
     // The pool the partners are made in (RTTI util::FastAllocLite<wld::fld::party::Party, 0>).
     util::FastAllocLite<Party, 0> m_PartyAlloc;  // 0x28
     // The partners on the field.

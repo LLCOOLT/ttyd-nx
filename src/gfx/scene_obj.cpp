@@ -368,8 +368,9 @@ void SetElementView(element::Manager* manager, const Camera* camera, bool usesMa
             nn::util::MatrixStore(&manager->m_ViewProjMtx, viewProj);
         }
     } else {
+        const auto* view = camera->m_View;
         manager->m_ViewMode = 1;
-        manager->m_Eye = camera->m_View->m_Eye;
+        manager->m_Eye = view->m_Eye;
     }
 }
 
@@ -530,16 +531,18 @@ void SceneObj::calc() {
             _update(false);
             return;
         }
-        SetElementView(m_ElementManager.get(), m_Camera, m_UsesSharedTarget);
+        bool shared = m_UsesSharedTarget;
+        SetElementView(m_ElementManager.get(), m_Camera, shared);
         if (m_SubElementManager != nullptr) {
-            SetElementView(m_SubElementManager.get(), m_Camera, m_UsesSharedTarget);
+            SetElementView(m_SubElementManager.get(), m_Camera, shared);
         }
         return;
     }
     // The update ran as tasks (makeUpdateTask): only the view is left to set.
-    SetElementView(m_ElementManager.get(), m_Camera, m_UsesSharedTarget);
+    bool shared = m_UsesSharedTarget;
+    SetElementView(m_ElementManager.get(), m_Camera, shared);
     if (m_SubElementManager != nullptr) {
-        SetElementView(m_SubElementManager.get(), m_Camera, m_UsesSharedTarget);
+        SetElementView(m_SubElementManager.get(), m_Camera, shared);
     }
     m_UsesUpdateTasks = false;
 }
@@ -2087,19 +2090,19 @@ void CaptureParamTable::load(s32 slot, const std::string& name, const std::strin
 // parameter neutral (1), the silhouette fully visible, and the draw ordering and start-up switches
 // as the boot scene finds them.
 // 0x7100346284
-// TODO: the members that start at zero and the unmapped ones (0x258 and 0x260 are 1, 0x284 is 0.2
-// and 0x290 and 0x294 are 1) are not written; the others of the 0x27c0 bytes follow.
+// The order of the statements (and the categories cleared by a loop before the first is set)
+// gives main's store schedule.
 Renderer::Renderer(Manager& manager) : m_Manager(&manager) {
+    m_AfterReflectionSsrImageShading = true;
     for (s32 i = 0; i < 3; i++) {
         m_UsesDrawCache[i] = true;
     }
-    resetCharaSettings();
-    m_AfterReflectionSsrImageShading = true;
-    resetItemSettings();
+    for (s32 i = 0; i < 4; i++) {
+        m_AfterReflectionCategories[i] = false;
+    }
     m_AfterReflectionCategories[0] = true;
-    m_AfterReflectionCategories[1] = false;
-    m_AfterReflectionCategories[2] = false;
-    m_AfterReflectionCategories[3] = false;
+    resetCharaSettings();
+    resetItemSettings();
     m_ParamsFiles[0].reserve(8);
     m_ParamsFiles[1].reserve(8);
 }
@@ -2109,10 +2112,17 @@ Renderer::Renderer(Manager& manager) : m_Manager(&manager) {
 // 0x710034681c
 Renderer::~Renderer() {}
 
+// The lights' key functions are here, so their vtables are in this unit and the renderer's
+// constructor reaches them directly, as in main.
+// 0x7100353074 (deleting)
+DirectionalLight::~DirectionalLight() {}
+
+// 0x71003530e0 (deleting)
+AmbientLight::~AmbientLight() {}
+
 // 0x7100347da4 (DirectionalLight)
 // 0x7100347fac (AmbientLight)
-// Here with the renderer's constructor, as in main: a copy of the OwnedLight vtables in a unit
-// linked after this one would make them reached through the GOT here.
+// Here with the renderer's constructor, as in main.
 template <class T>
 void OwnedLight<T>::create(const char* name) {
     std::shared_ptr<LightData> data = std::make_shared<LightData>();
@@ -2120,8 +2130,8 @@ void OwnedLight<T>::create(const char* name) {
     data->setName(name);
     m_Owner = data;
     std::weak_ptr<LightData> weak = data;
-    this->m_Data = weak;
-    this->m_Light = data.get();
+    m_Handle.m_Data = weak;
+    m_Handle.m_Light = data.get();
 }
 
 template struct OwnedLight<DirectionalLight>;
@@ -2141,17 +2151,17 @@ void Renderer::initialize() {
     // The directional lights: the sun, the one the baked sun is described by, the event shadow's
     // (grey, shining from 225 degrees at 45) and the effects'.
     m_GlobalLight.create("Sun Directional Light");
-    m_LastSunAzimuth = m_GlobalLight.m_Light->m_Azimuth;
-    m_LastSunAltitude = m_GlobalLight.m_Light->m_Altitude;
+    m_LastSunAzimuth = m_GlobalLight.m_Handle.m_Light->m_Azimuth;
+    m_LastSunAltitude = m_GlobalLight.m_Handle.m_Light->m_Altitude;
     m_BakeSunLight.create("Bake Sun Info");
     m_EventShadowLight.create("Event Shadow Light");
-    if (m_EventShadowLight.isValid()) {
-        m_EventShadowLight.m_Light->m_Color._v = nn::util::neon::VectorSet(0.5f, 0.5f, 0.5f, 0.5f);
+    if (m_EventShadowLight.m_Handle.isValid()) {
+        m_EventShadowLight.m_Handle.m_Light->m_Color._v = nn::util::neon::VectorSet(0.5f, 0.5f, 0.5f, 0.5f);
     }
-    if (m_EventShadowLight.isValid()) {
-        m_EventShadowLight.m_Light->m_Azimuth = 225.0f;
-        m_EventShadowLight.m_Light->m_Altitude = 45.0f;
-        m_EventShadowLight.m_Light->m_Direction = CalcLightDirection(225.0f, 45.0f);
+    if (m_EventShadowLight.m_Handle.isValid()) {
+        m_EventShadowLight.m_Handle.m_Light->m_Azimuth = 225.0f;
+        m_EventShadowLight.m_Handle.m_Light->m_Altitude = 45.0f;
+        m_EventShadowLight.m_Handle.m_Light->m_Direction = CalcLightDirection(225.0f, 45.0f);
     }
     m_EffectLight.create("Effect Directional Light");
     // The ambient lights, and the multipliers of the image based lighting, which are lights of

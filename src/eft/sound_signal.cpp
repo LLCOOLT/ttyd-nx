@@ -200,14 +200,14 @@ snd::EffectTarget* EffectSignal::create(snd::SoundSignal* signal, const char* la
 }
 
 // `model` is the wld::base::SoundSignalTarget of the model the signal follows.
-// 0x71003bb684
+// 0x71003bb894
 snd::EffectTarget* EffectSignal::create(snd::SoundSignal* signal, const char* label, const char* bone,
                                         void* model) {
     EffectTarget* target = new EffectTarget(m_Manager);
     wld::base::SoundSignalTarget* owner = static_cast<wld::base::SoundSignalTarget*>(model);
-    target->m_Handle = m_Manager->entry(
+    target->m_Handle.assignInPieces(m_Manager->entry(
         label, gfx::Handle<gfx::models::DefaultObj>(owner->m_Model->getCurrentObj()), bone,
-        nn::util::Vector3f::ConstantZero, 1.0f);
+        nn::util::Vector3f::ConstantZero, 1.0f));
     return target;
 }
 

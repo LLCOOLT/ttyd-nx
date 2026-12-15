@@ -61,7 +61,6 @@ public:
     // stage set, the lighting, and the level-up objects out of sight (0x71007a7d74).
     void entryStageMobjs(const BgSetAttackData* data);
 
-    u8 pad_20[0x28 - 0x20];
     // What the maps are made with (the Map constructor's second argument; not mapped).
     void* m_Group;  // 0x28
     Map* m_Main;    // 0x30: "main"

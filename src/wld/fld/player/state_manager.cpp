@@ -684,21 +684,34 @@ void PlayerStateManager::setSwimJumpData(bool swim) {
     player->m_JumpDataOnce = true;
 }
 
+// The swim jump data for each of Bowser's levels. FAKE: kept with `used`, or link-time optimisation
+// turns it into a table of relative offsets.
+__attribute__((used)) static const char* const s_SwimJumpNames[] = {
+    "koopa_swim_lv0", "koopa_swim_lv1", "koopa_swim_lv2", "koopa_swim_lv3",
+};
+
+// Not static: a file-local helper gets its `const f32&` turned into a value, loaded before the height,
+// and the multiply then takes its operands the other way round.
+inline bool IsKoopaInWater(Player* player, const f32& scale) {
+    if (!player->m_Koopa2D) {
+        return false;
+    }
+    f32 height = player->m_Style->m_HitSize.get_y() * 2.0f + player->m_Style->m_HitOffsetY;
+    math::Vec3 pos = player->m_Position + math::Vec3(0.0f, height * scale, 0.0f);
+    return !col::FindHitShape("BB_Water", pos, 0.0f).empty();
+}
+
 // 0x710053e708
 void PlayerStateManager::updateJumpData() {
     Player* player = m_Player;
-    if (player->m_Koopa2D) {
-        // Bowser swims when the water reaches up his body (or seven tenths of it).
-        f32 height = player->m_Style->m_HitOffsetY + player->m_Style->m_HitSize.get_y() * 2.0f;
-        math::Vec3 pos = player->m_Position + math::Vec3(0.0f, height * g_MoveWork.koopaWaterCheckScale, 0.0f);
-        bool swim = !col::FindHitShape("BB_Water", pos, 0.0f).empty();
-        if (!swim && player->m_Koopa2D) {
-            height = player->m_Style->m_HitOffsetY + player->m_Style->m_HitSize.get_y() * 2.0f;
-            pos = player->m_Position + math::Vec3(0.0f, height * 0.7f, 0.0f);
-            swim = !col::FindHitShape("BB_Water", pos, 0.0f).empty();
-        }
-        if (swim) {
-            setSwimJumpData(true);
+    // Bowser swims when the water reaches up his body (or seven tenths of it).
+    if (IsKoopaInWater(player, g_MoveWork.koopaWaterCheckScale) || IsKoopaInWater(player, 0.7f)) {
+        player = m_Player;
+        s32 level = player->getKoopa2DLevel();
+        if ((u32)level <= 3) {
+            FAKE_VALUE(level);  // FAKE: keeps the index signed (`sxtw`, as in main)
+            player->m_Jump.data = FindJumpData(s_SwimJumpNames[level]);
+            player->m_JumpDataOnce = true;
         }
     }
     player = m_Player;
@@ -944,16 +957,22 @@ void PlayerStateManager::checkModeChange() {
         }
     } else if (((player->m_HintFlags | player->m_ModeMask) & 1) == 0) {
         player->m_StatusFlags |= 0x80;
-        if (g_Manager->m_Param->m_ShellTime > 0.0f) {
-            m_Player->m_StatusFlags |= 0x400;
-        }
         next = STATE_JUMP;
+        if (g_Manager->m_Param->m_ShellTime > 0.0f) {
+            Player* shell = m_Player;
+            // FAKE: main sets the jump state again right after reloading the player here, so the
+            // block does not end in the same `mov #5` as the other arm and is not tail-merged.
+            FAKE_VALUE(next);
+            shell->m_StatusFlags |= 0x400;
+        }
     }
+    s32 side = pouch::g_PouchData->side;
     player = m_Player;
     u32 party = player->m_PartyAbilityButtons;
-    if (pouch::g_PouchData->side == pouch::SIDE_KOOPA) {
-        if ((player->m_DisabledButtons & BUTTON_KOOPA_BREATH_DISABLED) == 0) {
-            if ((party >> 4) & 1) {
+    u32 disabledButtons = player->m_DisabledButtons;
+    if (side == pouch::SIDE_KOOPA) {
+        if ((party >> 4) & 1) {
+            if ((disabledButtons & BUTTON_KOOPA_BREATH_DISABLED) == 0) {
                 next = STATE_KOOPA_BREATH;
             }
         }
@@ -1016,6 +1035,15 @@ void PlayerStateManager::checkModeChange() {
 }
 
 // 0x710053f29c
+// FAKE: the inverse of Player::isPlainStage as a unit-local helper, so the `||` is formed inside the inlined
+// body; with `!isPlainStage()` in the caller InstCombine swaps the select instead and the fcsel polarity
+// flips (docs/FAKES.md).
+static inline bool IsFlatStage(const Player& player) {
+    s32 type = player.m_Pera->m_Type;
+    bool koopa = player.m_Koopa2D;
+    return type == chr::PERA_BACKGROUND || koopa;
+}
+
 void PlayerStateManager::updateMoveLevel() {
     Player* player = m_Player;
     f32 speed = player->m_MoveSpeed;
@@ -1036,7 +1064,7 @@ void PlayerStateManager::updateMoveLevel() {
     if (StickYOn(*player)) {
         y = player->m_HitOffsetZ;
     }
-    if (!player->isPlainStage()) {
+    if (IsFlatStage(*player)) {
         y = 0.0f;
     }
     s32 stick = getStickLevel(x, y);

@@ -146,6 +146,8 @@ public:
         // two per corner) and the cell there (0x7100914c9c, 0x7100914e04; not decompiled yet).
         s32 GetCellIndex(const u8* code) const;
         Cell GetCell(const u8* code) const;
+        // The cell index of the box from `min` to `max` (inlined into its callers).
+        s32 GetCellIndex(const math::Vec3& min, const math::Vec3& max) const;
 
         // The meshes of every cell the box from `min` to `max` touches (0x710021db28).
         List GetEntries(const math::Vec3& min, const math::Vec3& max) const;
@@ -633,10 +635,13 @@ struct FaceHitListDeleter {
 // What the segment test of CollisionWorld::checkSegmentScene finds (0x50 bytes; copied to
 // CollisionResult + 0x20).
 struct SegmentHit {
+    // The "no mesh" mark is set after the vectors are zeroed.
+    SegmentHit() { m_Mesh = -2; }
+
     u64 m_Attribute;       // 0x00
     u32 m_Word08;          // 0x08
     u32 m_Face;            // 0x0c: in the scene's mesh
-    s16 m_Mesh = -2;       // 0x10: the model's mesh, -1 for the scene's mesh, below -1 for none
+    s16 m_Mesh;            // 0x10: the model's mesh, -1 for the scene's mesh, below -1 for none
     u8 pad_12[0x18 - 0x12];
     f32 m_Distance;        // 0x18
     math::Vec3 m_Normal;   // 0x20

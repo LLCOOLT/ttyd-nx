@@ -1038,8 +1038,8 @@ static void FlattenPath(ChrHandle handle, math::RoundedNonuniformSpline& path) {
     }
     Chr* chr = handle.operator->();
     std::vector<math::RoundedNonuniformSpline::Node>& nodes = path.getNodes();
-    std::vector<math::Vec3> points(nodes.size());
     f32 y = chr->m_Position.get_y();
+    std::vector<math::Vec3> points(nodes.size());
     for (u32 i = 0; i < points.size(); i++) {
         const math::Vec3& node = static_cast<const math::Vec3&>(nodes[i].position);
         points[i] = math::Vec3(node.get_x(), y, node.get_z());

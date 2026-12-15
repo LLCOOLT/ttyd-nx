@@ -81,10 +81,10 @@ static inline void InsertEnd(Manager* manager) {
     end.type = Manager::CREDIT_END;
     end.label = "";
     end.lifeTime = 1.0f;
-    end.start[0] = 0.0f;
-    end.start[1] = 0.0f;
-    end.end[0] = 0.0f;
-    end.end[1] = 0.0f;
+    end.start.x = 0.0f;
+    end.start.y = 0.0f;
+    end.end.x = 0.0f;
+    end.end.y = 0.0f;
     end.location = LOCATION_CENTER;
     end.speed = 1.0f;
     end.rotZ = 0.0f;
@@ -264,11 +264,12 @@ void Manager::load() {
 
     std::vector<std::string> lines;
     util::Split(lines, std::string(text), '\n');
-    for (std::vector<std::string>::iterator line = lines.begin(); line != lines.end(); ++line) {
+    for (const std::string& line : lines) {
         std::vector<std::string> cols;
-        util::Split(cols, *line, '\t');
+        util::Split(cols, line, '\t');
         // Column 1: the regions the line is for.
-        if ((m_Region & std::stoi(cols[1], nullptr, 10)) == 0) {
+        s32 regions = std::stoi(cols[1], nullptr, 10);
+        if ((m_Region & regions) == 0) {
             continue;
         }
         if (cols[0].compare(0, 7, "SETTING") == 0) {
@@ -291,15 +292,15 @@ void Manager::load() {
             m_PartBaseX = partBaseX;
             m_TwoPersonsBaseX[1] = rightBaseX;
             m_OnePersonBaseX = onePersonBaseX;
-            m_TwoPersonsBaseX[0] = leftBaseX;
             m_CompanyHeight = companyHeight;
             m_PartHeight = partHeight;
             m_CenterSpace = centerSpace;
             m_Time = time;
-            m_OnePersonInterval = onePersonHeight / speed;
-            m_CompanyInterval = companyHeight / speed;
             m_PartInterval = partHeight / speed;
+            m_CompanyInterval = companyHeight / speed;
+            m_OnePersonInterval = onePersonHeight / speed;
             m_ScreenTime = 1200.0f / speed;
+            m_TwoPersonsBaseX[0] = leftBaseX;
         } else if (cols[0].compare(0, 4, "PART") == 0) {
             // Columns 3-8: the label, the scales of both layouts, the anime (not used) and the
             // anime channel.
@@ -377,12 +378,13 @@ void Manager::load() {
 // (TWOPERSONS) shares one line, the left name first.
 // 0x71008bc7ac
 void Manager::addCredit(s32 type, const char* label, u32 channel, f32 scale, f32 scaleRegion1, f32 baseX) {
+    Credit credit;
     if (m_PairCount == 1 && channel == 0) {
         m_PairCount = 0;
         advance(m_OnePersonInterval);
     }
-    f32 interval = -1.0f;
     s32 side = LOCATION_CENTER;
+    f32 interval = -1.0f;
     switch (type) {
     case CREDIT_PART:
         interval = m_PartInterval;
@@ -407,28 +409,29 @@ void Manager::addCredit(s32 type, const char* label, u32 channel, f32 scale, f32
         interval = m_OnePersonInterval;
         break;
     }
-    Credit credit;
-    credit.startTime = m_LoadTime;
-    credit.type = type;
-    credit.label = label;
-    credit.location = side;
-    credit.speed = 1.0f;
-    credit.start[0] = 0.0f;
-    credit.start[1] = 0.0f;
-    credit.end[0] = 0.0f;
-    credit.end[1] = 0.0f;
-    credit.lifeTime = 1.0f;
-    credit.rotZ = 0.0f;
-    credit.scale = scale;
-    credit.scaleRegion1 = scaleRegion1;
-    credit.baseX = baseX;
-    credit.align = side;
-    credit.moveType = 0;
-    credit.animeChannel = channel;
+    {
+        Credit tmp;
+        tmp.startTime = m_LoadTime;
+        tmp.type = type;
+        tmp.label = label;
+        tmp.location = side;
+        tmp.speed = 1.0f;
+        tmp.start = math::Vec2(0.0f, 0.0f);
+        tmp.end = math::Vec2(0.0f, 0.0f);
+        tmp.lifeTime = 1.0f;
+        tmp.rotZ = 0.0f;
+        tmp.scale = scale;
+        tmp.scaleRegion1 = scaleRegion1;
+        tmp.baseX = baseX;
+        tmp.align = side;
+        tmp.moveType = 0;
+        tmp.animeChannel = channel;
+        credit = std::move(tmp);
+    }
     if (interval > 0.0f) {
         advance(interval);
     }
-    m_Credits.push_back(std::move(credit));
+    m_Credits.emplace_back(credit);
     m_LastPairCount = m_PairCount;
 }
 
@@ -449,7 +452,7 @@ void Manager::insert(const Credit& credit) {
             return;
         }
     }
-    m_Credits.push_back(credit);
+    m_Credits.emplace_back(credit);
 }
 
 }  // namespace staffcredit
@@ -527,7 +530,7 @@ static math::Vec2 GetCurrentCreditStart() {
     if (manager == nullptr) {
         return math::Vec2(0.0f, 0.0f);
     }
-    return math::Vec2(manager->m_Current->start[0], manager->m_Current->start[1]);
+    return manager->m_Current->start;
 }
 
 static math::Vec2 GetCurrentCreditEnd() {
@@ -536,7 +539,7 @@ static math::Vec2 GetCurrentCreditEnd() {
     if (manager == nullptr) {
         return math::Vec2(0.0f, 0.0f);
     }
-    return math::Vec2(manager->m_Current->end[0], manager->m_Current->end[1]);
+    return manager->m_Current->end;
 }
 
 static f32 GetCurrentCreditLifeTime() {
@@ -581,7 +584,7 @@ static f32 GetCurrentCreditAppearRate() {
     if (manager == nullptr) {
         return 0.0f;
     }
-    return manager->m_Current->start[0];
+    return manager->m_Current->start.x;
 }
 
 static f32 GetCurrentCreditBaseX() {
@@ -635,7 +638,7 @@ static f32 GetCurrentCreditStartFrame() {
     if (manager == nullptr) {
         return 0.0f;
     }
-    return manager->m_Current->start[0];
+    return manager->m_Current->start.x;
 }
 
 static void CorrectCurrentCredit() {

@@ -2854,18 +2854,41 @@ as::ContextHandle BTLUNIT::startDamageEvent(s32 code) {
 
 // 0x710071f9a0
 as::ContextHandle BTLUNIT::startPhaseEvent(bool unison) {
-    as::ContextHandle handle;
+    // FAKE: UninitHandle + [[clang::nomerge]] + __builtin_expect on expanded lookup
+    // keep RunUnitEvent sret writes direct, prevent prelink tail merging, and give
+    // MachineCSE sufficient block frequency to hoist g_HandleTable into x21.
+    union UninitHandle {
+        as::ContextHandle h;
+        UninitHandle() {}
+        ~UninitHandle() {}
+    };
+    UninitHandle out;
     if (unison) {
-        handle = RunUnitEvent(m_ScriptRes, m_UnitData->m_ScriptName, m_Id, "phase",
-                              reinterpret_cast<const char*>(m_UnisonPhaseEvent.m_Func.getEventFunc()), 0);
+        UninitHandle u;
+        new (&u.h) as::ContextHandle(RunUnitEvent(m_ScriptRes, m_UnitData->m_ScriptName, m_Id, "phase",
+                                                  reinterpret_cast<const char*>(m_UnisonPhaseEvent.m_Func.getEventFunc()), 0));
+        u.h->m_BattleUnitId = m_Id;
+        [[clang::nomerge]] m_PhaseEventContext.as::Handle<as::Context>::operator=(u.h);
+        new (&out.h) as::ContextHandle(u.h);
     } else {
-        handle = RunUnitEvent(m_ScriptRes, m_UnitData->m_ScriptName, m_Id, "phase",
-                              reinterpret_cast<const char*>(m_PhaseEvent.m_Func.getEventFunc()), 0);
+        UninitHandle u;
+        new (&u.h) as::ContextHandle(RunUnitEvent(m_ScriptRes, m_UnitData->m_ScriptName, m_Id, "phase",
+                                                  reinterpret_cast<const char*>(m_PhaseEvent.m_Func.getEventFunc()), 0));
+        u.h->m_BattleUnitId = m_Id;
+        [[clang::nomerge]] m_PhaseEventContext.as::Handle<as::Context>::operator=(u.h);
+        new (&out.h) as::ContextHandle(u.h);
     }
-    handle->m_BattleUnitId = m_Id;
-    m_PhaseEventContext = handle;
     as::ContextHandle result;
-    result = handle;
+    result.m_Serial = out.h.m_Serial;
+    result.m_Index = out.h.m_Index;
+    as::Context* ptr = nullptr;
+    if (__builtin_expect(result.m_Index != as::HandlePtr::INVALID_INDEX, 1)) {
+        as::HandleEntry& entry = as::g_HandleTable[result.m_Index];
+        if (entry.ptr != nullptr) {
+            ptr = entry.serial == result.m_Serial ? static_cast<as::Context*>(entry.ptr) : nullptr;
+        }
+    }
+    result.m_Ptr = ptr;
     return result;
 }
 
@@ -3239,10 +3262,10 @@ void BattleAcHelpMain() {
         help->m_Timer = 10.0f;
         help->m_State = ui::HELP_AC_STATE_TIMED;
     }
-    bool closing = g_ACHelpDisp.m_Closing;
     if (g_ACHelpDisp.m_Speed > 0.0f) {
         g_ACHelpDisp.m_Speed -= pouch::g_PouchData->fieldTimeStep;
-    } else if (closing != g_ACHelpDisp.m_ClosingApplied) {
+    } else if (g_ACHelpDisp.m_Closing != g_ACHelpDisp.m_ClosingApplied) {
+        bool closing = g_ACHelpDisp.m_Closing;
         g_ACHelpDisp.m_ClosingApplied = closing;
         g_BattleWork->m_UIManager->getUI<ui::UIAudience>()->m_WindowVisible = closing;
         if (g_BattleWork->m_FieldBattleInfo->m_ArenaMatch != 0) {

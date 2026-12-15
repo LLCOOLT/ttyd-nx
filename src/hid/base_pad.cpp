@@ -6,13 +6,15 @@
 
 namespace hid {
 
-// Stays U: the instructions match except for the order of the arguments' setup and two
-// registers (the local sits at sp+0x18 in main, 0x1c here).
+// The sticks pointer is taken before the source select so that its add comes first, and hold is
+// 8-aligned so that it sits at sp+0x18 as in main. The read call's hold argument is noescape (see
+// base_pad.h): fake, docs/FAKES.md.
 // 0x71003115c8
 void BasePad::update() {
+    auto* sticks = &m_Sticks;
     BasePad* source = m_Source != nullptr ? m_Source : this;
-    u32 hold = 0;
-    source->read(&hold, &m_Sticks);
+    alignas(8) u32 hold = 0;
+    source->read(&hold, sticks);
     u32 previous = m_Hold;
     u32 pressed = hold & ~previous;
     u32 released = previous & ~hold;
@@ -21,7 +23,7 @@ void BasePad::update() {
     m_Hold = hold;
     m_Repeat[0] = pressed;
     sys::time::Manager* timeManager = sys::time::g_TimeManager;
-    for (s32 i = 0; i < BUTTON_COUNT; i++) {
+    for (s32 i = 0; i != BUTTON_COUNT; i++) {
         u32 bit = 1u << i;
         if ((hold & bit) == 0) {
             m_HoldFrames[i] = 0.0f;

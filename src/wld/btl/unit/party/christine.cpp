@@ -1,6 +1,7 @@
 // The battle unit data file party/christine: fixed data for the battle data module.
 
 #include <string>
+#include "fake.h"
 
 #include "as/string.h"
 #include "snd/fade.h"
@@ -20,6 +21,16 @@ namespace btl {
 // Out of line at compile time so ThinLTO keeps the 0..63 range test before dereferencing `unit`.
 unit::BTLUNIT* BattleGetUnitPtr(BattleWork* work, s32 id);
 
+// FAKE (docs/FAKES.md): not asm. An assume on the fetched unit gives its pointer a use that is no
+// load, so SimplifyCFG keeps the null result of BattleGetUnitPtr's range test after the link-time
+// inline (main reads through the null pointer there). An empty asm does the same but stops the
+// switch's jump table from being compressed to bytes. Nothing with MATCHING=0.
+#if MATCHING
+#define FAKE_KEEP_NULL_PATH(p) __builtin_assume((p) != nullptr)
+#else
+#define FAKE_KEEP_NULL_PATH(p) ((void)(p))
+#endif
+
 namespace unit {
 namespace party {
 
@@ -29,6 +40,9 @@ namespace party {
 as::string ChristineGetTattle(u32 id, s32 partsId) {
     std::string kind;
     BTLUNIT* unit = BattleGetUnitPtr(g_BattleWork, id);
+    // FAKE: keeps the null result of the range test once BattleGetUnitPtr is inlined at link time
+    // (docs/FAKES.md); without it the null path is dropped when the import's BTLUNIT type differs.
+    FAKE_BARRIER();
     kind = unit->m_KindMonosiri == "" ? unit->m_Kind : unit->m_KindMonosiri;
     return as::string(::ui::hud::GetMonosiriData(kind.c_str())->tattle);
 }
@@ -39,6 +53,14 @@ void ChristineSetTattleFlag(u32 id) {
     ::ui::hud::SetMonosiriFlag(kind);
 }
 
+// Plays the Tattle window's closing animation and sound and marks it closing (inlined; its
+// Fade temporary then gets the inliner's lifetime markers and shares the hash slot, as in main).
+static inline void CloseMonosiriView(ui::UIMonosiriView* view) {
+    view->m_Base->changeAnime("AC_Layout_KURS2_Out", 0, 0, 0.0f);
+    snd::se::Play("window_out", "SE_BTL_KURS_Learning_Window_Out", snd::Fade(0.0f), 0.0f, 1.0f);
+    view->m_State = ui::MONOSIRI_VIEW_STATE_END;
+}
+
 // One step of the Tattle window that Goombella's _dictionary drives, by the step in her unit
 // work CHRISTINE_WORK_DICTIONARY: 1 opens the notes of the unit `targetId`'s kind (then 2), 2
 // waits a frame (3), 4 closes the window (5), 5 waits until it is closed (6).
@@ -46,12 +68,14 @@ void ChristineSetTattleFlag(u32 id) {
 void ChristineDictionary(u32 id, u32 targetId, u32 targetPartsId) {
     BattleWork* work = g_BattleWork;
     BTLUNIT* unit = BattleGetUnitPtr(work, id);
+    FAKE_KEEP_NULL_PATH(unit);
     UnitWork& uw = unit->m_UnitWork[CHRISTINE_WORK_DICTIONARY];
     s32 step = uw.getInt();
     switch (step) {
     case 1: {
         ui::UIMonosiriView* view = work->m_UIManager->getUI<ui::UIMonosiriView>();
         BTLUNIT* target = BattleGetUnitPtr(g_BattleWork, targetId);
+        FAKE_KEEP_NULL_PATH(target);
         view->open(data::g_UnitDataTable.Find(target->m_Kind.c_str()));
         step = 2;
         break;
@@ -61,9 +85,7 @@ void ChristineDictionary(u32 id, u32 targetId, u32 targetPartsId) {
         break;
     case 4: {
         ui::UIMonosiriView* view = work->m_UIManager->getUI<ui::UIMonosiriView>();
-        view->m_Base->changeAnime("AC_Layout_KURS2_Out", 0, 0, 0.0f);
-        snd::se::Play("window_out", "SE_BTL_KURS_Learning_Window_Out", snd::Fade(0.0f), 0.0f, 1.0f);
-        view->m_State = ui::MONOSIRI_VIEW_STATE_END;
+        CloseMonosiriView(view);
         step = 5;
         break;
     }

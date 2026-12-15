@@ -5,6 +5,8 @@
 
 #include <cstring>
 
+#include "fake.h"
+
 #include "gfx/anim/anim_set.h"
 #include "gfx/anim/skeletal_blend.h"
 #include "gfx/anim/skeletal_blend.h"
@@ -338,10 +340,8 @@ void GrassModel::calcWorld() {
     BonesBlock* block = m_Bones.map<BonesBlock>();
     if (block != nullptr) {
         for (s32 i = 0; i < BONE_MATRIX_COUNT; i++) {
-            // The 4x4 matrix's rows taken as a 4x3 one, stored by columns.
-            nn::util::MatrixRowMajor4x3fType matrix;
-            matrix._m = m_BoneMatrices[i]._m;
-            nn::util::MatrixStore(&block->m_Bones[i].m_Matrix, matrix);
+            // The 4x4 matrix's rows taken as a 4x3 one, stored by columns (FAKE: the cast; see docs/FAKES.md).
+            nn::util::MatrixStore(&block->m_Bones[i].m_Matrix, reinterpret_cast<const nn::util::MatrixRowMajor4x3fType&>(m_BoneMatrices[i]));
             nn::util::VectorStore(&block->m_Bones[i].m_Color, m_BoneColors[i]);
         }
         m_Bones.unmap();
@@ -491,8 +491,13 @@ void GrassModel::setMaterialTextures(const void* textureFile) {
         if (matIndex == -1) {
             continue;
         }
-        m_MaterialParams[matIndex].m_Texture = texture->GetUserDescriptorSlot();
-        m_MaterialParams[matIndex].m_Format = texture->GetTextureInfo().GetArrayLength();
+        // Main reads the array length before it stores the slot.
+        nn::gfx::DescriptorSlot slot = texture->GetUserDescriptorSlot();
+        s32 format = texture->GetTextureInfo().GetArrayLength();
+        m_MaterialParams[matIndex].m_Texture = slot;
+        // FAKE: (docs/FAKES.md) memory clobber between the two element stores (gives main's x20/x21 allocation).
+        FAKE_CLOBBER();
+        m_MaterialParams[matIndex].m_Format = format;
     }
 }
 

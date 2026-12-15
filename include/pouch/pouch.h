@@ -336,7 +336,43 @@ struct PouchData : PouchEventName, PouchStatus {
     void serialize(Archive& archive);
     // The groups of fields the save data writes as one object (serialize.h).
     struct FollowerWork;
-    struct KoopaWork;
+    // The koopa minigame's coins and score (koopa::GetCoin, GetScore). Its constructor is in
+    // script/koopa.cpp, so the pouch's constructor calls it until link time.
+    struct KoopaWork {
+        KoopaWork();
+        template <class Archive>
+        void serialize(Archive& archive);
+
+        u8 coin;
+        u32 score;
+    };
+    // The settings record (save:/cf.bin, save::data::Config): the save slots, the settings menu
+    // and the starting event. Built by its own constructor, before the pouch's later fields.
+    struct SaveConfig {
+        // The starting event of a new game. Built in a helper (NRVO): main zeroes the member, then
+        // assigns the name out of line, in place of the inline constructor from a pointer.
+        static std::string DefaultGswEvent() {
+            std::string event;
+            event = "STG0_00";
+            return event;
+        }
+
+        // The save slot the pouch was last read from (save::data::Pouch's save posts the settings
+        // when it differs from saveSlot).
+        s32 loadSlot = 0;
+        // The save slot the pouch was last saved to (save::data::Pouch's save stores it; the file
+        // select starts its cursor there).
+        s32 saveSlot = 0;
+        // The settings menu's vibration level (its text "MainMenuLog_Setting_Vibe_State_" + level
+        // + 3) and brightness (0x4968, 0x496c).
+        s32 configVibe = 0;
+        s32 configBright = 0;
+        std::string configGswEvent = DefaultGswEvent();
+        bool configJoinChuchurina = false;
+        bool configJoinYoshi = false;
+        s32 configLuigiStory = 0;
+        s32 configYoshiColor = 0;
+    };
     struct NextFadeInfo;
     struct YuugijouWork {
         ~YuugijouWork();  // 0x71002adbd4
@@ -494,10 +530,7 @@ struct PouchData : PouchEventName, PouchStatus {
     s32 followingParty;
     s32 exParty;
     s32 followerPartyId;
-    // The koopa minigame (koopa::GetCoin, GetScore).
-    u8 koopaCoin;
-    u8 pad_47f5[0x47f8 - 0x47f5];
-    u32 koopaScore;
+    KoopaWork koopaWork;  // 0x47f4
     std::string stageName;
     std::string courseName;
     std::string mapName;
@@ -514,21 +547,7 @@ struct PouchData : PouchEventName, PouchStatus {
     std::string nextRunName;
     s32 nextRunMsec;
     u8 pad_495c[0x4960 - 0x495c];
-    // The save slot the pouch was last read from (save::data::Pouch's save posts the settings
-    // when it differs from saveSlot).
-    s32 loadSlot;
-    // The save slot the pouch was last saved to (save::data::Pouch's save stores it; the file
-    // select starts its cursor there).
-    s32 saveSlot;
-    // The settings menu's vibration level (its text "MainMenuLog_Setting_Vibe_State_" + level +
-    // 3) and brightness (0x4968, 0x496c).
-    s32 configVibe;
-    s32 configBright;
-    std::string configGswEvent;
-    bool configJoinChuchurina;
-    bool configJoinYoshi;
-    s32 configLuigiStory;
-    s32 configYoshiColor;
+    SaveConfig config;  // 0x4960
     // The date and time of the last save.
     alignas(8) u16 year;
     u8 month;
@@ -652,9 +671,11 @@ static_assert(offsetof(PouchData, keyItems) == 0x50, "PouchData layout");
 static_assert(offsetof(PouchData, mails) == 0x3778, "PouchData layout");
 static_assert(offsetof(PouchData, party) == 0x4788, "PouchData layout");
 static_assert(offsetof(PouchData, stageName) == 0x4800, "PouchData layout");
-static_assert(offsetof(PouchData, configGswEvent) == 0x4970, "PouchData layout");
+static_assert(offsetof(PouchData, config) == 0x4960, "PouchData layout");
+static_assert(offsetof(PouchData, koopaWork) == 0x47f4, "PouchData layout");
 static_assert(offsetof(PouchData, titleSeq) == 0x49a8, "PouchData layout");
 static_assert(offsetof(PouchData, deathInfo) == 0x48f8, "PouchData layout");
+static_assert(sizeof(PouchData::SaveConfig) == 0x38, "SaveConfig layout");
 static_assert(offsetof(PouchData, year) == 0x4998, "PouchData layout");
 static_assert(offsetof(PouchData, battleEntryFlag) == 0x49a4, "PouchData layout");
 static_assert(offsetof(PouchData, cameraShake) == 0x4b24, "PouchData layout");

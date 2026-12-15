@@ -2,9 +2,12 @@
 
 #include "gfx/las_star_plane_component.h"
 
+#include <algorithm>
 #include <cfloat>
 #include <cstring>
 #include <string>
+
+#include "fake.h"
 
 #include "gfx/anim/anim_set.h"
 #include "gfx/manager.h"
@@ -108,8 +111,9 @@ void LasStarPlaneComponent::initialize(models::DefaultObj* model) {
     if (anim == nullptr) {
         m_IsReady = false;
     }
+    TextureLibrary* library = g_Manager->m_TextureLibrary;
     std::string textureName = "Cmn_las_StarTileA1_FM";
-    nn::gfx::DescriptorSlot texture = g_Manager->m_TextureLibrary->findTexture(0, textureName.c_str());
+    nn::gfx::DescriptorSlot texture = library->findTexture(0, textureName.c_str());
     if (!texture.IsValid()) {
         m_IsReady = false;
     }
@@ -135,17 +139,19 @@ void LasStarPlaneComponent::initialize(models::DefaultObj* model) {
         if (uniformIndex >= PLANE_COUNT) {
             break;
         }
+        if (m_Planes.find(shapeIndex) != m_Planes.end()) {
+            continue;
+        }
         Plane plane;
         m_Planes[shapeIndex] = plane;
-        for (s32 i = 0; i < FRAME_COUNT; i++) {
-            m_Planes[shapeIndex].m_Emission[i] = -1.0f;
-        }
+        std::fill_n(m_Planes[shapeIndex].m_Emission, static_cast<size_t>(FRAME_COUNT), -1.0f);
         m_Planes[shapeIndex].m_UniformIndex = uniformIndex++;
         m_Planes[shapeIndex].m_Texture = texture;
     }
 
     // Samples the materials' emission at every frame of the animation.
     s32 endFrame = anim->m_FrameCtrl != nullptr ? static_cast<s32>(anim->m_FrameCtrl->m_EndFrame) : 0;
+    FAKE_VALUE(endFrame);  // FAKE: keeps s32->f32 conversion of endFrame + 1 instead of folding into the branch
     m_FrameCount = endFrame + 1;
     for (s32 frame = 0; frame < m_FrameCount; frame++) {
         if (anim->m_FrameCtrl != nullptr) {
@@ -153,20 +159,26 @@ void LasStarPlaneComponent::initialize(models::DefaultObj* model) {
         }
         anim->calc();
         anim->applyModelAnims();
-        for (size_t i = 0; i < m_Shapes.size(); i++) {
+        size_t count = m_Shapes.size();
+        for (size_t i = 0; i < count; i++) {
             s32 shapeIndex = m_Shapes[i];
             nn::g3d::ModelObj* g3dModel = static_cast<nn::g3d::ModelObj*>(m_Model->getG3dModel());
             s32 materialIndex = g3dModel->GetShape(shapeIndex)->GetResource()->GetMaterialIndex();
             nn::g3d::MaterialObj* material =
                 static_cast<nn::g3d::ModelObj*>(m_Model->getG3dModel())->GetMaterial(materialIndex);
-            s32 param = material->FindShaderParamIndex("emission");
-            if (param < 0) {
-                continue;
+            const nn::g3d::ResDic* dic = material->GetResource()->GetShaderParamDic();
+            if (dic != nullptr) {
+                s32 param = dic->FindIndex("emission");
+                if (param >= 0) {
+                    const nn::g3d::ResShaderParam* shaderParam = material->GetResource()->GetShaderParam(param);
+                    const void* srcParam = material->GetSrcParam();
+                    f32 emission =
+                        *reinterpret_cast<const f32*>(static_cast<const u8*>(srcParam) + shaderParam->GetSrcOffset());
+                    m_Planes[shapeIndex].m_Emission[frame] = emission;
+                    m_MaxEmission = m_MaxEmission < emission ? emission : m_MaxEmission;
+                    m_MinEmission = emission < m_MinEmission ? emission : m_MinEmission;
+                }
             }
-            f32 emission = *static_cast<const f32*>(material->GetShaderParam(param));
-            m_Planes[shapeIndex].m_Emission[frame] = emission;
-            m_MaxEmission = emission > m_MaxEmission ? emission : m_MaxEmission;
-            m_MinEmission = emission < m_MinEmission ? emission : m_MinEmission;
         }
     }
 }

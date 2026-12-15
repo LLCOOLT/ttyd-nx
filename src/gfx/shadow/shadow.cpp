@@ -820,6 +820,8 @@ void Shadow::calcMatrices(const nn::util::Vector3fType& cameraView, const nn::ut
     viewProj->_m = nn::util::neon::MatrixMultiply4x4(m_View._m, m_Projection._m);
 
     // The light's volume: the cube's corners in the world, their box and the six sides.
+    // FAKE: main keeps the corner loop rolled (docs/FAKES.md).
+#pragma clang loop unroll(disable)
     for (s32 i = 0; i < 8; i++) {
         m_Vectors[i]._v = nn::util::neon::VectorSet(VOLUME_CORNERS[i][0], VOLUME_CORNERS[i][1], VOLUME_CORNERS[i][2], 0.0f);
     }

@@ -503,6 +503,9 @@ struct ContactList {
         }
     }
 
+    // The first record, or null when the list is empty.
+    T* begin() { return count == 0 ? nullptr : data; }
+
     T* data;       // 0x00
     s32 capacity;  // 0x08
     u8 pad_0c[0x10 - 0x0c];
@@ -1707,10 +1710,26 @@ public:
 // The node of class T, whose base class is B (NoBase for Chr): a function-local static.
 // FAKE: always_inline (docs/FAKES.md). main has no out-of-line copy of it or of the GetStaticType
 // functions; a unit with cold GetStaticType calls makes clang defer inlining it into them.
+// Whether T's node inlines Chr's guard and node in its cold path instead of calling
+// Chr::GetStaticType. FAKE (docs/FAKES.md): main does this for Player's node (Check_Door::check,
+// Check_Bero::check) and calls it for the others (btl::mobj::Mobj's, fld::mobj::Mobj's);
+// wld/fld/player/player.h specialises it.
+struct NoBase;
+
+template <class T>
+struct InlinesChrNode {
+    static constexpr bool value = false;
+};
+
 template <class T, class B>
 __attribute__((always_inline)) inline const ChrType* StaticChrType() {
-    static ChrType s_Type(B::GetStaticType());
-    return &s_Type;
+    if constexpr (!InlinesChrNode<T>::value) {
+        static ChrType s_Type(B::GetStaticType());
+        return &s_Type;
+    } else {
+        static ChrType s_Type(StaticChrType<B, NoBase>());
+        return &s_Type;
+    }
 }
 
 // The base of the tree's root.

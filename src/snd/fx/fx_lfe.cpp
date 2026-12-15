@@ -74,19 +74,32 @@ void FxLFE::UpdateSamples(int32_t* samples, const UpdateSamplesArg& arg) {
             float b1 = coef->m_Coef.b1;
             float b2 = coef->m_Coef.b2;
             for (int i = 0; i < arg.sampleCountPerAudioFrame; i++) {
-                float x = static_cast<float>((channels[0][i] + channels[1][i] + channels[2][i] + channels[3][i]) / 2);
-                channels[4][i] += static_cast<int>(m_CenterVolume * x);
+                // FAKE: (docs/FAKES.md) the sample references are made from the last channel down, so loop
+                // strength reduction (which works through the loop counter's users newest first) computes the
+                // channel bases ch1..ch5 in order before the loop, as main does.
+                int32_t& s5 = channels[5][i];
+                int32_t& s4 = channels[4][i];
+                int32_t& s3 = channels[3][i];
+                int32_t& s2 = channels[2][i];
+                int32_t& s1 = channels[1][i];
+                int32_t& s0 = channels[0][i];
+                int32_t v0 = s0;
+                int32_t v1 = s1;
+                int32_t v2 = s2;
+                int32_t v3 = s3;
+                float x = static_cast<float>((v0 + v1 + v2 + v3) / 2);
+                s4 += static_cast<int>(m_CenterVolume * x);
                 float y = b0 * x + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2;
                 x2 = x1;
                 x1 = x;
                 y2 = y1;
                 y1 = y;
-                channels[5][i] = static_cast<int>(m_LfeVolume * y);
+                s5 = static_cast<int>(m_LfeVolume * y);
                 if (m_IsMuteOthers) {
-                    channels[0][i] = 0;
-                    channels[1][i] = 0;
-                    channels[2][i] = 0;
-                    channels[3][i] = 0;
+                    s0 = 0;
+                    s1 = 0;
+                    s2 = 0;
+                    s3 = 0;
                 }
             }
             history.x1 = x1;

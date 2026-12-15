@@ -65,7 +65,8 @@ inline bool CanHit(const ShapeObj& a, const ShapeObj& b) {
     bool groups = a.m_Owner == nullptr || b.m_Owner == nullptr || (a.m_Owner->m_CollideMask & b.m_Owner->m_Group) != 0;
     bool active = (a.m_Owner == nullptr || IsOwnerActive(*a.m_Owner)) && a.m_Enabled && a.m_Active &&
                   (b.m_Owner == nullptr || IsOwnerActive(*b.m_Owner)) && b.m_Enabled && b.m_Active;
-    return groups && (active & ((a.m_CollideMask & b.m_Group) != 0));
+    bool mask = (a.m_CollideMask & b.m_Group) != 0;
+    return groups && (active ? mask : false);
 }
 
 // ResultPair::m_Pos holds the hit position the pair tests give, as a math::Vec3's bytes.
@@ -167,11 +168,9 @@ inline bool TestsMap(wld::chr::Chr* chr) { return chr->isCheckToHitMap() || chr-
 
 }  // namespace
 
-// 0x71008daf54
+// 0x71008db944
 void CollisionMap::ObjTree::entry(const math::Vec3& min, const math::Vec3& max, collision::hit::ShapeObj* shape) {
-    u8 code[4];
-    CellCode(*this, min, max, code);
-    s32 index = AsFaceLists(*this).GetCellIndex(code);
+    s32 index = AsFaceLists(*this).GetCellIndex(min, max);
     m_Cells[index].push_back(shape);
 }
 
@@ -616,7 +615,7 @@ void CollisionStep::checkShapes(u32 flags) {
     }
 }
 
-// 0x71008dac78
+// 0x71008db668
 void CollisionStep::entryResults(bool both) {
     for (result::ResultPair& pair : m_Results) {
         ShapeObj* self = pair.m_Self;
@@ -632,7 +631,7 @@ void CollisionStep::entryResults(bool both) {
             }
             continue;
         }
-        if ((other->m_Owner->m_Group & self->m_Owner->m_CollideMask) == 0) {
+        if ((self->m_Owner->m_CollideMask & other->m_Owner->m_Group) == 0) {
             continue;
         }
         // The character of `self` is pushed out of `other` by the hit position, unless the
@@ -644,7 +643,7 @@ void CollisionStep::entryResults(bool both) {
             if (otherChr != nullptr && otherChr->m_HitCorrect == 0) {
                 push = math::Vec3();
             }
-            chr->m_Position += push;
+            chr->m_Position = chr->m_Position + push;
         }
         // The pair is read again (the character's position may share its memory).
         EntryHit(pair.m_Self, pair.m_Other, pair.m_Result, true);

@@ -456,13 +456,18 @@ static void SetLightIntensitySubMulAll(const as::string& houseId, f32 intensity)
     as::Context::current()->done();
 }
 
-// 0x7100aa1cb0
+// 0x7100aa26a0: every store branches on mask (a plain `= mask` keeps one zext at entry and
+// moves the handle-table load into each loop).
 void SetMaskFromGfxFilterAllDispos(const as::string& houseId, bool mask) {
     std::list<wld::fld::mobj::Mobj*> mobjs = GetMobjList();
     for (wld::fld::mobj::Mobj* mobj : mobjs) {
         if (mobj->m_HouseId == houseId.c_str()) {
             if (gfx::models::DefaultObj* model = GetCurrentObj(mobj)) {
-                model->m_MaskFromGfxFilter = mask;
+                if (mask) {
+                    model->m_MaskFromGfxFilter = true;
+                } else {
+                    model->m_MaskFromGfxFilter = false;
+                }
             }
         }
     }
@@ -471,7 +476,11 @@ void SetMaskFromGfxFilterAllDispos(const as::string& houseId, bool mask) {
     for (wld::fld::npc::Npc* npc : npcs) {
         if (npc->m_HouseId == houseId.c_str()) {
             if (gfx::models::DefaultObj* model = GetCurrentObj(npc)) {
-                model->m_MaskFromGfxFilter = mask;
+                if (mask) {
+                    model->m_MaskFromGfxFilter = true;
+                } else {
+                    model->m_MaskFromGfxFilter = false;
+                }
             }
         }
     }
@@ -488,7 +497,11 @@ void SetMaskFromGfxFilterAllDispos(const as::string& houseId, bool mask) {
         }
         if (item->m_HouseId == houseId.c_str()) {
             if (gfx::models::DefaultObj* model = GetCurrentObj(item)) {
-                model->m_MaskFromGfxFilter = mask;
+                if (mask) {
+                    model->m_MaskFromGfxFilter = true;
+                } else {
+                    model->m_MaskFromGfxFilter = false;
+                }
             }
         }
     }

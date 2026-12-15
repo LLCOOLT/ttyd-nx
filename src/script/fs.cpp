@@ -99,8 +99,8 @@ namespace {
 
 const size_t CONFIG_BUFFER_SIZE = 0x100000;
 
-// The settings fields of PouchData, from loadSlot on, as one record of the save archives. Main
-// serializes a record at PouchData::loadSlot (0x4960); PouchData keeps the fields flat.
+// The settings record of PouchData (PouchData::SaveConfig, 0x4960) with the keys of the save
+// archives.
 struct ConfigRecord {
     s32 loadSlot;
     s32 saveSlot;
@@ -123,29 +123,26 @@ struct ConfigRecord {
         loadSlot = saveSlot;
     }
 };
-static_assert(offsetof(pouch::PouchData, configGswEvent) - offsetof(pouch::PouchData, loadSlot) ==
-                  offsetof(ConfigRecord, configGswEvent),
-              "ConfigRecord layout");
-static_assert(offsetof(pouch::PouchData, configYoshiColor) - offsetof(pouch::PouchData, loadSlot) ==
-                  offsetof(ConfigRecord, configYoshiColor),
+static_assert(sizeof(ConfigRecord) == sizeof(pouch::PouchData::SaveConfig), "ConfigRecord layout");
+static_assert(offsetof(ConfigRecord, configYoshiColor) == offsetof(pouch::PouchData::SaveConfig, configYoshiColor),
               "ConfigRecord layout");
 
 // The settings record of `data`.
 inline ConfigRecord& GetConfigRecord(pouch::PouchData* data) {
-    return *reinterpret_cast<ConfigRecord*>(&data->loadSlot);
+    return *reinterpret_cast<ConfigRecord*>(&data->config);
 }
 
 // The settings of a new game. Only inlined copies exist.
 inline void ResetConfig(pouch::PouchData* data) {
-    data->loadSlot = 0;
-    data->saveSlot = 0;
-    data->configVibe = 0;
-    data->configBright = 0;
-    data->configGswEvent = "STG0_00";
-    data->configJoinChuchurina = false;
-    data->configJoinYoshi = false;
-    data->configLuigiStory = 0;
-    data->configYoshiColor = 0;
+    data->config.loadSlot = 0;
+    data->config.saveSlot = 0;
+    data->config.configVibe = 0;
+    data->config.configBright = 0;
+    data->config.configGswEvent = "STG0_00";
+    data->config.configJoinChuchurina = false;
+    data->config.configJoinYoshi = false;
+    data->config.configLuigiStory = 0;
+    data->config.configYoshiColor = 0;
 }
 
 }  // namespace

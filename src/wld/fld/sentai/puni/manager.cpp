@@ -22,6 +22,23 @@
 
 namespace {
 
+// The allocator of buildLines' queue: the plain (not builtin) ::operator new. With std::allocator
+// clang knows the node allocation leaves the fresh list alone and folds its head; main reloads it
+// after the call [FAKE, docs/FAKES.md].
+template <typename T>
+struct QueueAllocator {
+    typedef T value_type;
+    QueueAllocator() {}
+    template <typename U>
+    QueueAllocator(const QueueAllocator<U>&) {}
+    T* allocate(size_t n) { return static_cast<T*>(::operator new(n * sizeof(T))); }
+    void deallocate(T* ptr, size_t) { ::operator delete(ptr); }
+    template <typename U>
+    bool operator==(const QueueAllocator<U>&) const { return true; }
+    template <typename U>
+    bool operator!=(const QueueAllocator<U>&) const { return false; }
+};
+
 // What a hit of the punis' collision tests touched (Puni::m_HitKind): a floor, an updraft (the
 // sign bit of the attribute), water (the material 'c') or anything else.
 inline s32 GetHitKind(const CollisionResult& result) {
@@ -54,15 +71,19 @@ Manager::~Manager() {}
 
 // Links every character into the line tree from the first (Mario's) down: each character gets
 // the nearest leader as its first follower, and the characters of the first two places a second
-// one, until no leader is left (0x7100a2e0b4; provisional name).
-// 0x7100a2e0b4
+// one, until no leader is left (provisional name). Main reloads the queue's head after each node allocation,
+// which the plain ::operator new of QueueAllocator gives; the walk is a do-while (no empty test).
+// 0x7100a2eaa4
 void Manager::buildLines() {
     if (m_Leaders.empty()) {
         return;
     }
-    std::list<mri::Puni*> queue;
-    queue.push_back(mri::g_Punis);
-    for (std::list<mri::Puni*>::iterator it = queue.begin(); it != queue.end(); ++it) {
+    typedef std::list<mri::Puni*, QueueAllocator<mri::Puni*> > Queue;
+    Queue queue;
+    mri::Puni* first = mri::g_Punis;
+    queue.push_back(first);
+    Queue::iterator it = queue.begin();
+    do {
         mri::Puni* puni = *it;
         if (puni->m_Follower == nullptr) {
             puni->m_Follower = takeNearest(puni);
@@ -79,14 +100,14 @@ void Manager::buildLines() {
         if (m_Leaders.empty()) {
             return;
         }
-    }
+    } while (++it != queue.end());
     m_Leaders.clear();
 }
 
 // Takes the leader nearest to `puni` out of m_Leaders and hangs it under `puni`; null when there
-// is none (0x7100a2e2f4; provisional name). A character without a leader on a map with
+// is none (0x7100a2ece4; provisional name). A character without a leader on a map with
 // g_PuniFallCheckB first takes the nearest one it can see, then one of the trees it touches.
-// 0x7100a2e2f4
+// 0x7100a2ece4
 mri::Puni* Manager::takeNearest(mri::Puni* puni) {
     s32 order = puni->m_Order;
     f32 nearest = 10000.0f;
@@ -96,9 +117,12 @@ mri::Puni* Manager::takeNearest(mri::Puni* puni) {
             mri::Puni* leader = *it;
             f32 distance = Distance(puni->m_Pos, leader->m_Pos);
             if (nearest > distance) {
-                math::Vec3 start(nn::util::neon::VectorZeroW((puni->m_Pos + math::Vec3(0.0f, 0.1f, 0.0f))._v));
-                math::Vec3 end = start + (leader->m_Pos - puni->m_Pos + math::Vec3(0.0f, 0.1f, 0.0f));
-                CollisionSegment segment(start, math::Vec3(nn::util::neon::VectorZeroW(end._v)));
+                math::Vec3 start = puni->m_Pos + math::Vec3(0.0f, 0.1f, 0.0f);
+                math::Vec3 end;
+                end = start + (leader->m_Pos - puni->m_Pos + math::Vec3(0.0f, 0.1f, 0.0f));
+                CollisionSegment segment;
+                segment.m_Start = start;
+                segment.m_End = end;
                 CollisionResult result;
                 if (!g_CollisionScene->checkSegment(&result, segment, nullptr, COLLISION_MASK_FLOOR)) {
                     found = leader;

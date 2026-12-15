@@ -10,6 +10,7 @@
 #include "collision/hit/relay_point.h"
 #include "collision/object/obj_root.h"
 #include "collision/shape/shape.h"
+#include "fake.h"
 #include "gfx/camera.h"
 #include "gfx/scene_obj.h"
 #include "math/angle.h"
@@ -619,6 +620,7 @@ bool PlayerParam::isActionBalloon(std::string_view name) {
     if (data->subType == 4) {
         return false;
     }
+    bool differs = true;
     u32 flags = FindActionBalloon(type)->flags;
     if ((m_Player->m_DisabledButtons & flags) != 0) {
         return false;
@@ -629,7 +631,6 @@ bool PlayerParam::isActionBalloon(std::string_view name) {
     if ((m_Player->m_Buttons & flags) == 0 || (m_Player->m_Flags->action & 0x4) != 0) {
         return false;
     }
-    bool differs = true;
     {
         std::string text(name);
         const char* b = text.c_str();
@@ -640,6 +641,9 @@ bool PlayerParam::isActionBalloon(std::string_view name) {
             differs = false;
         }
     }
+    // FAKE: an opaque flag keeps main's single string destructor with the test after it (no jump
+    // threading); declared before `flags` so its returns join the earlier ones.
+    FAKE_VALUE(differs);
     if (differs) {
         return false;
     }
@@ -651,16 +655,29 @@ bool PlayerParam::isActionBalloon(std::string_view name) {
 // Whether the access `name` is the one offered.
 // 0x71008f43b0
 bool PlayerParam::hasAccess(std::string_view name) {
+    // FAKE: an int flag hidden behind empty asm keeps main's constant flag (mov w24, #0/#1),
+    // the shared destructor and the branch after it; see docs/FAKES.md.
+    int same = 0;
     if (!m_YAccess) {
         return false;
     }
-    std::string text(name);
-    const char* a = m_SEVariant.empty() ? nullptr : m_SEVariant.c_str();
-    const char* b = text.c_str();
-    if (a == nullptr || b == nullptr) {
+    {
+        std::string text(name);
+        const char* b = text.c_str();
+        bool empty = m_SEVariant.empty();
+        const char* variant = m_SEVariant.c_str();
+        const char* a = empty ? nullptr : variant;
+        if (a != nullptr && b != nullptr && std::string_view(a) == std::string_view(b)) {
+            same = 1;
+            asm("" : "+r"(same));
+        }
+    }
+    asm("" : "+r"(same));
+    if (__builtin_expect(!(same & 1), 0)) {
         return false;
     }
-    return std::string_view(a) == std::string_view(b);
+    FAKE_BARRIER();
+    return true;
 }
 
 // The mobj the player touches in front (the first contact of group 2, else of group 0), or

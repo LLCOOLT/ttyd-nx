@@ -1603,16 +1603,20 @@ void GfxObj::endBattle() {
 
 // 0x7100362f84
 void GfxObj::setupMapGfx(Category category, const char* label, const char* params, const char* preferred) {
-    if (category == CATEGORY_BTL) {
-        m_Scenes[1].m_SceneObj->m_Label = std::string(label);
-    } else if (category == CATEGORY_FLD) {
-        m_Scenes[0].m_SceneObj->m_Label = std::string(label);
+    if (category == CATEGORY_FLD) {
+        auto* scene = m_Scenes[0].m_SceneObj;
+        const std::string name(label);
+        scene->m_Label = name;
+    } else if (category == CATEGORY_BTL) {
+        auto* scene = m_Scenes[1].m_SceneObj;
+        const std::string name(label);
+        scene->m_Label = name;
     }
     const char* id = params != nullptr ? params : label;
     gfx::Renderer* renderer = gfx::g_Manager->m_Renderer;
     std::size_t idLength = std::strlen(id);
     if (preferred == nullptr || !renderer->changeCharaParams(preferred, std::strlen(preferred), true, true)) {
-        gfx::g_Manager->m_Renderer->changeCharaParams(id, idLength, true, false);
+        renderer->changeCharaParams(id, idLength, true, false);
     }
     renderer = gfx::g_Manager->m_Renderer;
     if (preferred == nullptr ||
@@ -1693,6 +1697,16 @@ void GfxObj::resetScene(Category category, s32 what) {
     }
 }
 
+}  // namespace wld
+
+namespace gfx {
+// FAKE: out-of-line helpers in src/unknown/71003b9134.cpp for GfxObj::finalize (docs/FAKES.md).
+void ClearProbeSearchPaths(GridLightProbe* probes);
+void UnloadProbes(GridLightProbe* probes);
+}  // namespace gfx
+
+namespace wld {
+
 // 0x71003626a4
 void GfxObj::finalize() {
     gfx::g_Manager->m_IsFinalizing = true;
@@ -1707,14 +1721,12 @@ void GfxObj::finalize() {
     m_Scenes[1].m_SceneObj->m_LightGroup = nullptr;
     {
         std::shared_ptr<gfx::LightProbeManager> probes = gfx::g_Manager->m_LightProbes;
-        probes->m_SearchPaths.clear();
+        // FAKE: an out-of-line helper in another unit (docs/FAKES.md, GfxObj::finalize).
+        gfx::ClearProbeSearchPaths(probes.get());
     }
     if (std::shared_ptr<gfx::LightProbeManager>(gfx::g_Manager->m_LightProbes)->m_Header != nullptr) {
         std::shared_ptr<gfx::LightProbeManager> probes = gfx::g_Manager->m_LightProbes;
-        while (probes->m_Depth >= 1) {
-            probes->pop();
-        }
-        probes->reset(false);
+        gfx::UnloadProbes(probes.get());
     }
     m_Scenes[1].m_OffscreenCamera->m_Manager->removeCamera(m_Scenes[1].m_OffscreenCamera);
     m_Scenes[1].m_OffscreenOrthoCamera->m_Manager->removeCamera(m_Scenes[1].m_OffscreenOrthoCamera);
@@ -1730,7 +1742,6 @@ void GfxObj::finalize() {
          it != s_RenderObjNames.rend(); ++it) {
         gfx::g_Manager->m_Renderer->remove(it->c_str());
     }
-    s_RenderObjNames.clear();
     gfx::g_Manager->destroyColorBuffer("full_r10g10b10a2");
     gfx::g_Manager->destroyColorBuffer("capture_r10g10b10a2");
     gfx::g_Manager->destroyColorBuffer("capture_r10g10b10a2-1");
@@ -1762,7 +1773,7 @@ void GfxObj::requestStopBlur(s32 blurLevel, s32 frame, bool enableFade, f32 alph
 void GfxObj::releaseStopBlur() {
     {
         gfx::Renderer* renderer = gfx::g_Manager->m_Renderer;
-        gfx_obj_event::RenderEventArg arg;
+        gfx_obj_event::StopBlurEventArg arg;
         arg.m_Type = 1;
         renderer->sendEvent(gfx_obj_event::EVENT_STOP_BLUR, &arg);
     }

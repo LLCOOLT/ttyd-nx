@@ -118,11 +118,14 @@ s32 YoshiYoroyoroJumpMove(bool isFirstCall, u32 id, f32 x, f32 y, f32 z, f32 spe
     }
     f32 total = unit->m_MoveTotalFrame;
     f32 phase = (total - static_cast<s32>(unit->m_MoveFrame) % 90) * 360.0f / 90.0f;
+    f32 sj = math::SinDeg(phase + 180.0f);
     f32 sy = unit->m_MoveStartPosition.get_y();
     f32 posY = unit->m_JumpSpeed +
                (sy + (total - unit->m_MoveFrame) * (unit->m_MoveTargetPosition.get_y() - sy) / total);
+
+    f32 jump = sj * 10.0f;
+    unit->m_JumpSpeed = jump;
     unit->m_MovePosition.set_y(posY);
-    unit->m_JumpSpeed = math::SinDeg(phase + 180.0f) * 10.0f;
     unit->m_UnitWork[YOSHI_WORK_STEP_PITCH_SCALE] = UnitWork(static_cast<s32>(math::SinDeg(phase) * -25.0f + 75.0f));
     unit->m_Position = math::Vec3(unit->m_MovePosition.get_x(), posY, unit->m_MovePosition.get_z());
     f32 frame = pouch::g_PouchData->fieldTimeStep + timer;

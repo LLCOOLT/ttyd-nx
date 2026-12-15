@@ -27,6 +27,26 @@ struct RenderEventArg {
     std::string m_Name;      // 0x38
 };
 
+// The argument of the stop blur event (0xe): the same 0x50 bytes as RenderEventArg, but its
+// tail (8 unknown bytes and a name) is built by its own constructor; main clears that 0x20
+// block before the members in front of it.
+struct StopBlurEventName {
+    u8 pad_00[8] = {};    // 0x00
+    std::string m_Name;   // 0x08
+};
+
+struct StopBlurEventArg {
+    f32 m_Rate = 0.0f;       // 0x00
+    f32 m_BlurLevel = 0.0f;  // 0x04
+    f32 m_Frame = 0.0f;      // 0x08
+    f32 m_Fade = 0.0f;       // 0x0c: 1 when the blur fades
+    f32 m_AlphaTo = 0.0f;    // 0x10
+    u8 pad_14[0x28 - 0x14] = {};
+    s32 m_Type = 0;          // 0x28
+    u8 pad_2c[4];            // 0x2c: never initialised
+    StopBlurEventName m_Name;  // 0x30
+};
+
 // The renderer's events (provisional names).
 const s32 EVENT_UPDATE_STATIC_OBJ_SHADOW = 4;
 const s32 EVENT_STOP_BLUR = 0xe;

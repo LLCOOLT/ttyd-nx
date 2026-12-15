@@ -364,7 +364,7 @@ static void MoamoaKouraHitCheck() {
 }
 
 // The little Moamoas of the crowd.
-static const wld::fld::nannpc::Entry s_Entries[] = {
+static wld::fld::nannpc::Entry s_Entries[] = {
     {"モアモア", "N_WaitA1", 0.0f},
     {"モアモア", "N_WaitA1", 2.0f},
     {"モアモア", "N_WaitA1", 4.0f},
@@ -398,6 +398,27 @@ static math::Vec3 s_FallPos(0.0f, -128.5f, 0.0f);
 // initializer).
 static math::Vec3 s_Center(17.5f, -128.5f, -4.0f);
 
+// Gives `part` the motion `anime` of `chr`, restarting it if it changes.
+static inline void SetPartAnime(eki_00::Moamoa* moamoa, eki_00::MoamoaPart* part, const char* chr,
+                                const char* anime) {
+    const eki_00::MoamoaAnime* entry = moamoa->m_Animes;
+    for (s32 i = 0; i < moamoa->m_AnimeNum; i++, entry++) {
+        if (std::strcmp(entry->chr, chr) == 0 && std::strcmp(entry->anime, anime) == 0) {
+            if (part->m_Anime != i) {
+                part->m_Anime = i;
+                part->m_AnimeChanged = true;
+                part->m_AnimeStartTime = pouch::g_PouchData->fieldTime;
+            }
+            return;
+        }
+    }
+}
+
+// The same, in the crowd's work.
+static inline void SetPartAnime(eki_00::MoamoaPart* part, const char* chr, const char* anime) {
+    SetPartAnime(eki_00::g_Moamoa, part, chr, anime);
+}
+
 // 0x7100a6f010
 void eki_00::initMoamoa() {
     wld::fld::g_Manager->m_GmapManager->getGmap();
@@ -415,13 +436,15 @@ void eki_00::initMoamoa() {
 
     // The motion table: one motion for each run of entries with the same character and motion.
     moamoa2->m_AnimeNum = -1;
+    {
     char chr[0x10];
     chr[0] = '\0';
     char anime[0x10];
     anime[0] = '\0';
-    s32 first = 0;
+    s32 first;
     s32 i = 0;
-    for (const wld::fld::nannpc::Entry* entry = s_Entries; entry->chr != nullptr; entry++, i++) {
+    const wld::fld::nannpc::Entry* entry = s_Entries;
+    do {
         if (std::strcmp(entry->chr, chr) != 0) {
             std::strcpy(chr, entry->chr);
             anime[0] = '\0';
@@ -431,16 +454,18 @@ void eki_00::initMoamoa() {
             std::strcpy(anime, entry->anime);
             moamoa2->m_AnimeNum++;
         }
-        MoamoaAnime& motion = moamoa2->m_Animes[moamoa2->m_AnimeNum];
-        std::strcpy(motion.chr, chr);
-        std::strcpy(motion.anime, anime);
-        motion.first = first;
-        motion.count = i + 1 - first;
-        motion.frame = entry->frame;
-        motion.loop = true;
-        motion.loop = anime[0] != 'J';
-    }
+        std::strcpy(moamoa2->m_Animes[moamoa2->m_AnimeNum].chr, chr);
+        std::strcpy(moamoa2->m_Animes[moamoa2->m_AnimeNum].anime, anime);
+        moamoa2->m_Animes[moamoa2->m_AnimeNum].first = first;
+        moamoa2->m_Animes[moamoa2->m_AnimeNum].count = i + 1 - first;
+        moamoa2->m_Animes[moamoa2->m_AnimeNum].frame = entry->frame;
+        moamoa2->m_Animes[moamoa2->m_AnimeNum].loop = true;
+        moamoa2->m_Animes[moamoa2->m_AnimeNum].loop = anime[0] != 'J';
+        entry++;
+        i++;
+    } while (entry->chr != nullptr);
     moamoa2->m_AnimeNum++;
+    }
 
     // Each part waits at a random place within 10 of the centre, on the floor below it.
     if (moamoa2->m_PartNum <= 0) {
@@ -448,17 +473,14 @@ void eki_00::initMoamoa() {
     }
     MoamoaPart* part = moamoa2->m_Parts;
     wld::fld::nannpc::MassNpc* npc = wld::fld::nannpc::GetMassWork().table.get();
-    i = 0;
+    s32 i = 0;
     do {
+        Moamoa* work = g_Moamoa;
         part->m_Flags = 0;
         part->m_State = 0;
+        part->m_StateTimer = 0.0f;
         part->m_AnimeChanged = true;
-        s32 index = FindAnime(moamoa2, "モアモア", "N_WaitA1");
-        if (index != -1 && part->m_Anime != index) {
-            part->m_Anime = index;
-            part->m_AnimeChanged = true;
-            part->m_AnimeStartTime = pouch::g_PouchData->fieldTime;
-        }
+        SetPartAnime(work, part, "モアモア", "N_WaitA1");
         npc->flags |= 0x13;
         npc->mtx = math::Mtx43::Identity();
         f32 x = s_Center.get_x() + ((math::Randi(0, 0x7fff) / 32767.0f) * 20.0f - 10.0f);
@@ -466,16 +488,16 @@ void eki_00::initMoamoa() {
         npc->pos.set_y(s_Center.get_y());
         f32 z = s_Center.get_z() + ((math::Randi(0, 0x7fff) / 32767.0f) * 20.0f - 10.0f);
         npc->pos.set_z(z);
+        math::Vec3 pos = npc->pos;
         math::Vec3 up = math::Vec3::Zero() + math::Vec3(0.0f, 1.0f, 0.0f);
         f32 length = up.Length();
         if (std::isnan(length)) {
             length = 0.0f;
         }
         if (length * length != 0.0f) {
-            CollisionResult result;
-            math::Vec3 pos = npc->pos;
             math::Vec3 start(pos.get_x(), pos.get_y() + 10.0f, pos.get_z());
             CollisionSegment segment(start, start + math::Vec3(0.0f, -1000000.0f, 0.0f));
+            CollisionResult result;
             if (g_CollisionScene->checkSegment(&result, segment, nullptr, COLLISION_MASK_FLOOR)) {
                 npc->pos.set_y(result.m_Hit.m_Pos.get_y());
             }
@@ -513,21 +535,6 @@ static inline bool IsRootOn(const collision::object::ObjRoot& root) {
 // Whether the shape is switched on, with its owner.
 static inline bool IsShapeOn(const collision::hit::ShapeObj* shape) {
     return (shape->m_Owner == nullptr || IsRootOn(*shape->m_Owner)) && shape->m_Enabled && shape->m_Active;
-}
-
-// Gives `part` the motion `anime` of `chr`, restarting it if it changes.
-static inline void SetPartAnime(eki_00::MoamoaPart* part, const char* chr, const char* anime) {
-    eki_00::Moamoa* moamoa = eki_00::g_Moamoa;
-    for (s32 i = 0; i < moamoa->m_AnimeNum; i++) {
-        if (std::strcmp(moamoa->m_Animes[i].chr, chr) == 0 && std::strcmp(moamoa->m_Animes[i].anime, anime) == 0) {
-            if (part->m_Anime != i) {
-                part->m_Anime = i;
-                part->m_AnimeChanged = true;
-                part->m_AnimeStartTime = pouch::g_PouchData->fieldTime;
-            }
-            return;
-        }
-    }
 }
 
 // The motion `anime` ("N_WaitA1", "N_DamageA1"), as its kind's once PART_FLAG_KIND_ANIME is set.

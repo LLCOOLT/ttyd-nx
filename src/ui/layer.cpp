@@ -221,26 +221,42 @@ const nn::util::Vector3f& Layer::getLocatorPos(const char* part, const char* lct
     gfx::lct::Locator* locator;
     if (lct == nullptr) {
         locator = findLocator(part);
+        if (locator == nullptr) {
+            return nn::util::Vector3f::ConstantZero;
+        }
     } else {
         BindModel* model = findPartModel(part);
         if (model == nullptr) {
             return nn::util::Vector3f::ConstantZero;
         }
-        gfx::lct::Manager* locators = model->m_Obj->m_Locators;
-        s32 index = gfx::lct::FindBoneIndex(locators->m_Skeleton, lct);
-        gfx::lct::LocatorList::iterator it = locators->m_Locators.begin();
-        for (; it != locators->m_Locators.end(); ++it) {
-            if (it->m_BoneIndex == index) {
-                break;
+        locator = model->findLocator(lct);
+        if (locator == nullptr) {
+            gfx::lct::Manager* locators = model->m_Obj->m_Locators;
+            s32 index = gfx::lct::FindBoneIndex(locators->m_Skeleton, lct);
+            if (index == 0xffff || index < 0) {
+                return nn::util::Vector3f::ConstantZero;
+            }
+            gfx::lct::LocatorList::iterator it = std::find_if(
+                locators->m_Locators.begin(), locators->m_Locators.end(),
+                [index](const gfx::lct::Locator& loc) { return loc.m_BoneIndex == index; });
+            // FAKE: __builtin_expect_with_probability(..., 0, 0.75) makes addLocator cold (< 2% of
+            // entry) so it stays out of line as in main (while findLocator/showLocator/hideLocator
+            // still inline it), and FAKE_VALUE(locator) keeps the null check after addLocator.
+            if (__builtin_expect_with_probability(it == locators->m_Locators.end(), 0, 0.75)) {
+                locator = model->m_Obj->addLocator(index);
+                FAKE_VALUE(locator);
+                gfx::models::DefaultObj* obj = model->m_Obj;
+                if (!obj->m_SkipsAnim) {
+                    obj->calcAnim();
+                    obj->m_SkipsAnim = true;
+                }
+                if (locator == nullptr) {
+                    return nn::util::Vector3f::ConstantZero;
+                }
+            } else {
+                locator = &*it;
             }
         }
-        if (it != locators->m_Locators.end()) {
-            return reinterpret_cast<const nn::util::Vector3f&>(it->m_WorldPos);
-        }
-        locator = GetLocator(model, lct);
-    }
-    if (locator == nullptr) {
-        return nn::util::Vector3f::ConstantZero;
     }
     return reinterpret_cast<const nn::util::Vector3f&>(locator->m_WorldPos);
 }

@@ -37,8 +37,9 @@ void SetElementView(element::Manager* manager, const Camera* camera, bool usesMa
             nn::util::MatrixStore(&manager->m_ViewProjMtx, viewProj);
         }
     } else {
+        auto* view = camera->m_View;
         manager->m_ViewMode = 1;
-        manager->m_Eye = camera->m_View->m_Eye;
+        manager->m_Eye = view->m_Eye;
     }
 }
 

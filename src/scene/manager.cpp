@@ -15,43 +15,57 @@ namespace scene {
 // 0x7100313d00
 Manager::~Manager() { m_Params.reset(); }
 
+// A label and the scene it names, as the menus pair them.
+struct MenuPair {
+    const char* label;
+    const char* scene;
+};
+
 // 0x7100313e64
 bool Manager::exec() {
     if (m_ChangeRequest) {
         m_Scene = nullptr;
     }
     const s64 SECOND = 1000000000;
-    s64 tickVal = m_Tick + sys::time::g_TimeManager->m_DeltaTick;
-    while (true) {
-        m_Tick = tickVal;
-        nn::os::Tick tick = {tickVal};
+    m_Tick += sys::time::g_TimeManager->m_DeltaTick;
+    for (;;) {
+        nn::os::Tick tick = {m_Tick};
         if (nn::os::ConvertToTimeSpan(tick).m_NanoSeconds < SECOND) {
             break;
         }
         nn::TimeSpan second = {SECOND};
-        tickVal = m_Tick - nn::os::ConvertToTick(second).m_Value;
+        m_Tick -= nn::os::ConvertToTick(second).m_Value;
     }
 
-    bool hasNextEntry = m_HasNextEntry;
     bool changeRequest = m_ChangeRequest;
+    bool hasNextEntry = m_HasNextEntry;
     for (;;) {
         const SceneEntry* next;
-        if (m_HasNextEntry) {
+        bool useNext;
+        if (m_ChangeRequest) {
+            useNext = m_HasNextEntry;
+        } else {
+            if (!m_HasNextEntry) {
+                break;
+            }
+            useNext = true;
+        }
+        if (useNext) {
             next = m_NextEntry;
-        } else if (m_ChangeRequest) {
+        } else {
+            const char* name;
             if (m_CurrentEntry == nullptr) {
-                next = findEntry("A_Boot", 0);
+                name = "A_Boot";
             } else {
                 // The scene the current scene's menu pairs with the label.
-                const char* const* menu = m_CurrentEntry->menu;
+                const MenuPair* menu = reinterpret_cast<const MenuPair*>(m_CurrentEntry->menu);
                 s32 i = 0;
-                while (strcmp(menu[i * 2], m_NextLabel) != 0) {
+                while (strcmp(menu[i].label, m_NextLabel) != 0) {
                     i++;
                 }
-                next = findEntry(menu[i * 2 + 1], 0);
+                name = menu[i].scene;
             }
-        } else {
-            break;
+            next = findEntry(name, 0);
         }
         m_PrevEntry = m_CurrentEntry;
         m_CurrentEntry = next;
@@ -61,7 +75,7 @@ bool Manager::exec() {
         m_LabelSet = false;
         m_Scene = next->create(this, next->name);
     }
-    if (hasNextEntry || changeRequest) {
+    if (changeRequest || hasNextEntry) {
         Params* params = m_Params.get();
         for (s32 i = 0; i < Params::RECORD_COUNT; i++) {
             params->m_Records[i].name[0] = '\0';

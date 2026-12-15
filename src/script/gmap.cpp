@@ -303,15 +303,20 @@ static as::string GetAnimeName(s32 index) {
     return as::string(name);
 }
 
-// 0x71005f5330
+// 0x71005f5560. Only the first lookup of the context is null-tested in main: the others are
+// running(). The two early returns are separate tests in main (one `||` changes the registers).
 static void WaitAnimeFrame(f32 frame, s32 index) {
-    if (GetGmap(as::Context::current()) == nullptr || GetTotalAnimeFrame(index) < frame) {
-        as::Context::current()->done();
+    if (GetGmap(as::Context::current()) == nullptr) {
+        as::Context::running()->done();
+        return;
+    }
+    if (GetTotalAnimeFrame(index) < frame) {
+        as::Context::running()->done();
         return;
     }
     f32 now = GetAnimeFrame(index);
     f32 total = GetTotalAnimeFrame(index);
-    as::Context* context = as::Context::current();
+    as::Context* context = as::Context::running();
     if (now < frame && now < total && frame < total) {
         context->end(as::NATIVE_SUSPEND);
     } else {
@@ -506,9 +511,10 @@ static void LinkGetDokanConfig(const as::string& id, as::string& lobj, as::strin
     LinkNode* link = wld::fld::g_Manager->m_MaplinkManager->find(id.c_str());
     if (link->getType() == LINK_TYPE_DOKAN || link->getType() == LINK_TYPE_DOKAN_BG) {
         lobj = link->m_DokanLobj.c_str();
+        s32 index = link->m_DokanAnimIndex;
         anim = link->m_DokanAnim.c_str();
         camera = link->m_DokanCamera.c_str();
-        animIndex = link->m_DokanAnimIndex;
+        animIndex = index;
         isReverse = link->m_DokanReverse;
     }
     as::Context::current()->done();
@@ -595,24 +601,30 @@ static bool LinkCheckSameGroup() {
     // Mario's event flags: bit 2 takes the next map from the link the player arrives by, bit 1 the
     // course id the links kept.
     u32 events = wld::fld::player::g_Manager->find("mario")->m_Flags->event;
-    const wld::fld::gmap::MapData* here;
+    // Declared in this order: main zeroes `there` first on the empty course path.
     const wld::fld::gmap::MapData* there;
+    const wld::fld::gmap::MapData* here;
     if (events & 4) {
         wld::fld::maplink::Manager* links = wld::fld::g_Manager->m_MaplinkManager;
-        u32 side = links->m_ArriveSide;
-        if (side > 5) {
-            return false;
-        }
-        bool enterSide = ((1u << side) & 0x32) != 0;
         const char* next;
-        if (enterSide && links->m_EnterName.c_str_or_null() != nullptr) {
-            next = links->m_EnterName.c_str_or_null();
-        } else if (enterSide || ((1u << side) & 0xc) != 0) {
+        // A switch (bit tests 0x32 and 0xc, the default unlikely), not the hand-written masks.
+        switch (links->m_ArriveSide) {
+        case 1:
+        case 4:
+        case 5:
+            if (links->m_EnterName.c_str_or_null() != nullptr) {
+                next = links->m_EnterName.c_str_or_null();
+                break;
+            }
+            [[fallthrough]];
+        case 2:
+        case 3:
             next = links->m_ExitLink.m_NextMap.c_str();
             if (*next == '\0') {
                 return false;
             }
-        } else {
+            break;
+        default:
             return false;
         }
         if (next == nullptr) {
@@ -627,9 +639,9 @@ static bool LinkCheckSameGroup() {
             here = nullptr;
             there = nullptr;
         } else {
-            const wld::fld::gmap::MapData* data = wld::fld::g_Manager->m_MapData;
-            here = wld::fld::gmap::FindMapData(data->m_MapId, data->m_Group);
-            there = wld::fld::gmap::FindMapData(course.c_str(), data->m_Group);
+            here = wld::fld::gmap::FindMapData(wld::fld::g_Manager->m_MapData->m_MapId,
+                                               wld::fld::g_Manager->m_MapData->m_Group);
+            there = wld::fld::gmap::FindMapData(course.c_str(), wld::fld::g_Manager->m_MapData->m_Group);
         }
     } else {
         return false;

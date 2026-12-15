@@ -153,11 +153,11 @@ void puniModeBubbleFloat(Puni* puni) {
         back.Normalize();
         math::Vec3 dest = puni->m_Pos + back * -2.0f;
         puni->m_JumpBaseY = -8.0f;  // FIXME: the hop's t*t factor
-        puni->m_SubMode = 3;
         puni->m_StartTime = pouch::g_PouchData->fieldTime;
         puni->m_MoveStart = puni->m_Pos;
         puni->m_SafePos.set_x(dest.get_x());
         puni->m_SafePos.set_z(dest.get_z());
+        puni->m_SubMode = 3;
         puni->m_JumpA = (puni->m_SafePos.get_y() - puni->m_Pos.get_y()) + 8.0f;  // FIXME: the hop's t factor
     }
         // fall through
@@ -172,7 +172,10 @@ void puniModeBubbleFloat(Puni* puni) {
             f32 y = t * (t * puni->m_JumpBaseY + puni->m_JumpA) + puni->m_MoveStart.get_y();
             puni->m_Pos.set_y(y);
             puni->m_Pos.set_z(z);
-            puni->m_PrevPos = puni->m_Pos;
+            // Main stores the previous position as its own lane-2/lane-3 inserts after m_Pos's
+            // store; a plain copy is folded into one stp.
+            puni->m_PrevPos._v = nn::util::neon::VectorZeroW(puni->m_Pos._v);
+            puni->m_PrevPos.set_z(z);
             return;
         }
         puni->m_SubMode = 4;

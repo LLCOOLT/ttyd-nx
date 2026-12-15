@@ -1,6 +1,7 @@
 // The held power gauge action command (unit ui/hud, entry 10 of the action command table at
 // 0x7100ecefe0).
 
+#include <cstring>
 #include <random>
 
 #include "math/random.h"
@@ -35,6 +36,19 @@ const s32 AUTO_SUCCESS_RATE = 0;
 
 inline f32 FrameStep() { return pouch::g_PouchData->fieldTimeStep; }
 
+struct PowerGaugeInit {
+    f32 time;
+    f32 gauge;
+    f32 fillTime;
+    s32 maxFrames;
+};
+
+// FAKE: nested sub-struct wrapper keeps ACWork+0xe88 as a two-level GEP base for str w10, [x9, #0xc]
+struct ACPowerWrap {
+    u8 pad[0xe88];
+    PowerGaugeInit power;
+};
+
 }  // namespace
 
 // Runs a frame of the command: 0 once the result is drawn for a unit that plays it itself,
@@ -45,14 +59,12 @@ s32 PowerGaugeMain() {
     switch (ac->m_Timer) {
     case 0:
         g_BattleWork->m_UIManager->getUI<ui::UIPowerGauge>()->start();
-        ac->m_PowerTime = 0.0f;
-        ac->m_PowerGauge = 0.0f;
-        ac->m_PowerFillTime = 0.0f;
+        ac->m_Timer = 99;
+        std::memset(&reinterpret_cast<ACPowerWrap*>(ac)->power, 0, 12);
         ac->m_OutputParams[0] = 0;
-        ac->m_PowerMaxFrames = ac->m_Params[1] + ac->m_Params[2];
         ac->m_Result = 1;
         ac->m_ResultAC = 0;
-        ac->m_Timer = 99;
+        reinterpret_cast<ACPowerWrap*>(ac)->power.maxFrames = ac->m_Params[1] + ac->m_Params[2];
         switch (ac->m_Params[0]) {
         case 0:
             ac->m_PowerKeys = BTLPAD_TRIGGERLEFT | BTLPAD_TRIGGERRIGHT;
@@ -72,6 +84,12 @@ s32 PowerGaugeMain() {
             ac->m_PowerHoldMode = 0;
             break;
         case 1:
+            __builtin_assume(ac->m_Params[0] == 1);  // FAKE: keeps 4-case jump table separate from default
+            ac->m_PowerKeys = BTLPAD_A;
+            ac->m_PowerStep = 1;
+            ac->m_PowerHoldMode = 1;
+            ac->m_OutputParams[0] = 1;
+            break;
         default:
             ac->m_PowerKeys = BTLPAD_A;
             ac->m_PowerStep = 1;
@@ -83,9 +101,10 @@ s32 PowerGaugeMain() {
     case 100: {
         if ((ac->m_Flags & AC_FLAG_AUTO) && (ac->m_Unit->m_Token & unit::UNITTOKEN_CONFUSE_ACT)) {
             std::uniform_int_distribution<s32> dist(0, 99);
-            ac->m_PowerAutoResult = dist(math::g_RandomEngine) < AUTO_SUCCESS_RATE ? 1 : 0;
+            s32 r = dist(math::g_RandomEngine);
             ac->m_Delay = 30.0f;
             ac->m_Timer = 1002;
+            ac->m_PowerAutoResult = r < AUTO_SUCCESS_RATE ? 1 : 0;
             ac->m_OutputParams[0] = 1;
             return 1;
         }
@@ -114,14 +133,21 @@ s32 PowerGaugeMain() {
                     ac->m_PowerStep = 2;
                 }
             } else {
-                if (!(g_BtlPads[0].m_Hold[0] & ac->m_PowerKeys) && (g_BtlPads[0].m_Up[0] & ac->m_PowerKeys)) {
+                if (!(ac->m_PowerKeys & g_BtlPads[0].m_Hold[0]) && (g_BtlPads[0].m_Up[0] & ac->m_PowerKeys)) {
                     ac->m_PowerStep = 2;
                 }
             }
             break;
         }
+        __builtin_assume(ac->m_PowerStep != 999);  // FAKE: preserves SimplifyCFG/block layout for m_PowerStep == 1
         if (!(ac->m_Flag & 1) || ac->m_PowerStep == 1) {
-            ac->m_PowerFillTime += (static_cast<f32>(ac->m_Params[5]) / 100.0f) * FrameStep();
+            f32 rate = static_cast<f32>(ac->m_Params[5]) / 100.0f;
+            union {
+                f32 f;
+                u32 u;
+            } step{FrameStep()};
+            step.u = __builtin_annotation(step.u, "fake");  // FAKE: keeps fmul(rate, step) order
+            ac->m_PowerFillTime += rate * step.f;
         }
         if (ac->m_Timer == 1000) {
             if (ac->m_PowerTime > 120.0f) {
@@ -160,22 +186,29 @@ s32 PowerGaugeMain() {
             }
         }
         if (ac->m_PowerStep == 2) {
-            if (ac->m_PowerGauge >= static_cast<f32>(ac->m_Params[4])) {
-                ac->m_Result = AC_RESULT_SUCCESS;
-                ac->m_ResultAC = 3;
-                ac->m_ResultCountAC++;
-            } else {
+            if (ac->m_PowerGauge < static_cast<f32>(ac->m_Params[4])) {
                 ac->m_Result = AC_RESULT_MISS;
                 switch (ac->m_Params[0]) {
                 case 0:
+                    ac->m_ResultAC = 2;
+                    break;
                 case 1:
+                    __builtin_assume(ac->m_Params[0] == 1);  // FAKE: keeps 4-case jump table until BranchFolding
                     ac->m_ResultAC = 1;
                     break;
                 case 2:
+                    __builtin_assume(ac->m_Params[0] == 2);  // FAKE: keeps 4-case jump table until BranchFolding
+                    ac->m_ResultAC = 1;
+                    break;
                 case 3:
-                    ac->m_ResultAC = 2;
+                    __builtin_assume(ac->m_Params[0] == 3);  // FAKE: keeps 4-case jump table until BranchFolding
+                    ac->m_ResultAC = 1;
                     break;
                 }
+            } else {
+                ac->m_Result = AC_RESULT_SUCCESS;
+                ac->m_ResultAC = 3;
+                ac->m_ResultCountAC++;
             }
             ac->m_Timer = 1003;
         }
@@ -188,8 +221,10 @@ s32 PowerGaugeMain() {
         }
         if (ac->m_PowerAutoResult != 0) {
             ac->m_ResultCountAC++;
+            ac->m_Result = AC_RESULT_SUCCESS;
+        } else {
+            ac->m_Result = AC_RESULT_MISS;
         }
-        ac->m_Result = AC_RESULT_SUCCESS;
         ac->m_DispFlags |= 1;
         ac->m_PowerEndWait = 60.0f;
         ac->m_Timer = 1005;

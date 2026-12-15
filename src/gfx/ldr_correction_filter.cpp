@@ -41,6 +41,10 @@ struct LdrCorrectionEvent {
 // Sets the viewport and scissor to the rectangle at `pos` of `size`, scaled from 1920x1080 to the
 // screen.
 inline void SetViewportRect(Manager* manager, CommandBuffer& buffer, const math::Vec2& pos, const math::Vec2& size) {
+    f32 fx = pos.x / 1920.0f;
+    f32 fw = size.x / 1920.0f;
+    f32 fy = pos.y / 1080.0f;
+    f32 fh = size.y / 1080.0f;
     f32 width = manager->m_IsDocked ? 1920.0f : 1280.0f;
     f32 height = manager->m_IsDocked ? 1080.0f : 720.0f;
     // FAKE: `&` rather than `&&`, so both compares are made and the sizes are selected without a
@@ -48,10 +52,10 @@ inline void SetViewportRect(Manager* manager, CommandBuffer& buffer, const math:
     bool is4k = (manager->m_Width == 3840) & (manager->m_Height == 2160);
     f32 screenWidth = is4k ? 3840.0f : width;
     f32 screenHeight = is4k ? 2160.0f : height;
-    f32 x = pos.x / 1920.0f * screenWidth;
-    f32 w = size.x / 1920.0f * screenWidth;
-    f32 y = pos.y / 1080.0f * screenHeight;
-    f32 h = size.y / 1080.0f * screenHeight;
+    f32 x = fx * screenWidth;
+    f32 w = fw * screenWidth;
+    f32 y = fy * screenHeight;
+    f32 h = fh * screenHeight;
     nn::gfx::ViewportScissorState& state = manager->m_ViewportStates[manager->getDrawThreadIndex()].m_State;
     nn::gfx::ViewportScissorState::Data* data = state.ToData();
     data->viewport[0] = x;

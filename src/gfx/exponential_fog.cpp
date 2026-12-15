@@ -4,6 +4,8 @@
 
 #include <cmath>
 
+#include "fake.h"
+
 #include "gfx/cam/viewproj.h"
 #include "gfx/camera.h"
 #include "gfx/frame_buffer.h"
@@ -233,38 +235,30 @@ void ExponentialFog::calc() {
     m_Uniform.unmap();
 }
 
-// TODO: main copies the frame buffer's shared pointer twice (the target setup and the depth slot),
-// duplicating the reference-count code for the null case; this version copies it once per use and
-// the stack frame differs (0x50 against 0x60).
-// 0x7100387b68
+// 0x7100387d78
 void ExponentialFog::draw(CommandBuffer& buffer) {
     nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_FRAGMENTS_BIT | NVN_BARRIER_INVALIDATE_TEXTURE_BIT);
-    {
-        std::shared_ptr<FrameBuffer> frame = m_Manager->m_FrameBuffer;
-        nn::gfx::DepthStencilView* depthTarget = frame->getDepthTarget();
-        const nn::gfx::ColorTargetView* target = frame->m_ColorTargets[0];
-        buffer.current().SetRenderTargets(1, &target, depthTarget);
-    }
+    std::shared_ptr<FrameBuffer>(m_Manager->m_FrameBuffer)->setRenderTarget(buffer, 0);
     m_Manager->setScreenViewport(buffer);
 
     s32 program = m_DistFogEnable;
     if (m_HeightFogEnable) {
         program = m_DistFogEnable | 2;
     }
-    m_Shaders[program]->load(buffer.current());
+    nn::g3d::ResShaderProgram* prog = m_Shaders[program]->m_Program;
+    FAKE_VALUE_VOLATILE(prog);  // FAKE: keeps buffer.current() load after m_Program load
+    prog->Load(&buffer.current());
 
     nn::gfx::GpuAddress address;
     m_Camera->m_Uniform.getGpuAddress(&address);
-    buffer.current().SetConstantBuffer(CAMERA_SLOT, nn::gfx::ShaderStage_Vertex, address, CAMERA_BLOCK_SIZE);
-    buffer.current().SetConstantBuffer(CAMERA_SLOT, nn::gfx::ShaderStage_Pixel, address, CAMERA_BLOCK_SIZE);
+    nn::gfx::CommandBuffer& cmd = buffer.current();
+    cmd.SetConstantBuffer(CAMERA_SLOT, nn::gfx::ShaderStage_Vertex, address, CAMERA_BLOCK_SIZE);
+    cmd.SetConstantBuffer(CAMERA_SLOT, nn::gfx::ShaderStage_Pixel, address, CAMERA_BLOCK_SIZE);
+    address = nn::gfx::GpuAddress();
     m_Uniform.getGpuAddress(&address);
     buffer.current().SetConstantBuffer(BLOCK_SLOT, nn::gfx::ShaderStage_Pixel, address, sizeof(Block));
 
-    nn::gfx::DescriptorSlot depth;
-    {
-        std::shared_ptr<FrameBuffer> frame = m_Manager->m_FrameBuffer;
-        depth = frame->getDepthBuffer()->getSlot();
-    }
+    nn::gfx::DescriptorSlot depth = std::shared_ptr<FrameBuffer>(m_Manager->m_FrameBuffer)->getDepthSlot();
     buffer.current().SetTextureAndSampler(0, nn::gfx::ShaderStage_Pixel, depth, m_SamplerSlot);
 
     buffer.current().SetBlendState(&m_Blend);

@@ -14,6 +14,10 @@ public:
     // assignment move only the 0x14 bytes of members (the script's opAssign).
     Handle() : m_Effect(nullptr), m_Id(0) {}
     Handle(Effect* effect, s32 id) : m_Effect(effect), m_Id(id) {}
+    // FAKE: leaves the members as they are (docs/FAKES.md): eft::EffectTarget's handle is
+    // assigned before anything reads it, and main has no store clearing it first.
+    struct NoInit {};
+    explicit Handle(NoInit) {}
 
     bool isValid() const { return m_Effect != nullptr && m_Effect->m_Id == m_Id; }
     // The script's opEquals: the same effect object, whatever the ids.

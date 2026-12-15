@@ -37,7 +37,7 @@ static void SetAttribute(nn::gfx::VertexAttributeStateInfo* attribute, s32 slot,
 
 // 0x710094d570
 PrimObj::PrimObj(Manager& manager, SceneObj* scene, const CreateArg& arg)
-    : ModelObj(&manager, scene, arg.m_Name), m_Reserved(false), m_VertexBuffer() {
+    : ModelObj(&manager, scene, arg.m_Name), m_VertexBuffer() {
     m_Mask = nullptr;
     m_VertexCount = arg.m_VertexCount;
     m_LineWidth = arg.m_LineWidth;
@@ -97,7 +97,7 @@ PrimObj::PrimObj(Manager& manager, SceneObj* scene, const CreateArg& arg)
 
 // Inlined into PrimObj's constructor.
 PrimMaskObj::PrimMaskObj(Manager* manager, SceneObj* scene, const char* name, s32 vertexCount, PrimObj* owner)
-    : ModelObj(manager, scene, name), m_Reserved(false), m_VertexBuffer() {
+    : ModelObj(manager, scene, name), m_VertexBuffer() {
     m_Memory = nullptr;
     m_VertexCount = vertexCount;
     m_Owner = owner;
@@ -264,7 +264,7 @@ void PrimObj::draw(CommandBuffer& buffer) {
     buffer.current().Draw(static_cast<nn::gfx::PrimitiveTopology>(m_PrimitiveTopology), count, 0);
 }
 
-// 0x710094e7a0
+// 0x710094f190
 void PrimObj::addVertex(nn::util::Vector3fType position) {
     Vertex vertex;
     vertex.m_Position = position;

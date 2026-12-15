@@ -8,6 +8,7 @@
 
 #include "nn/util/util_MathEst.h"
 #include "pouch/pouch.h"
+#include "wld/angle.h"
 #include "wld/btl/battle.h"
 #include "wld/btl/command.h"
 #include "wld/btl/stage.h"
@@ -32,6 +33,7 @@ namespace party {
 s32 ShotMove(bool isFirstCall, u32 id, s32 angle, s32 power, f32* x, f32* y, f32* z, f32* speed) {
     BattleWork* wp = g_BattleWork;
     BTLUNIT* unit = id < UNIT_MAX ? wp->m_Units[id] : nullptr;
+    s32 strength = power * 0.1f;
     if (isFirstCall) {
         unit->m_MovePosition = unit->m_Position;
         s32 count = 0;
@@ -40,50 +42,54 @@ s32 ShotMove(bool isFirstCall, u32 id, s32 angle, s32 power, f32* x, f32* y, f32
                 count++;
             }
         }
-        // FIXME: main adds a float global times 0 here (0x7100f0d000's target).
-        unit->m_MoveAngle = 90.0f + static_cast<f32>(count != 0 ? static_cast<s32>(id) % count : static_cast<s32>(id));
+        // Straight along +X (90), fanned out one degree per shot.
+        unit->m_MoveAngle = wld::AngleABf(0.0f, 0.0f, 1.0f, 0.0f) + static_cast<f32>(static_cast<s32>(id) % count);
         unit->m_FallAccel = 0.2f;
-        f32 strength = static_cast<f32>(static_cast<s32>(power * 0.1f));
         f32 radians = nn::util::DegreeToRadian(static_cast<f32>(angle));
-        unit->m_JumpSpeed = nn::util::CosEst(radians) * strength * 0.9f * 0.8f;
-        unit->m_MoveSpeed = nn::util::SinEst(radians) * strength * 0.75f * 0.8f;
+        f32 force = static_cast<f32>(strength);
+        unit->m_JumpSpeed = nn::util::CosEst(radians) * force * 0.9f * 0.8f;
+        unit->m_MoveSpeed = nn::util::SinEst(radians) * force * 0.75f * 0.8f;
     }
     f32 time = pouch::g_PouchData->fieldTimeStep;
-    math::Vec3 pos = unit->m_MovePosition;
-    f32 floor = 0.0f;
-    if (time <= 0.0f) {
-        // FIXME: without time the position is copied with its components moved round (main's
-        // lane shuffle), and the shot counts as landed.
-        unit->m_Position = unit->m_MovePosition;
-    } else {
+    // Steps of at most one frame. The landing test is the negated rise test, and the step is taken
+    // off with its own fmin, as the original's code shows.
+    f32 floor;
+    f32 posY;
+    if (time > 0.0f) {
         do {
             f32 step = std::fmin(time, 1.0f);
             f32 jump = unit->m_JumpSpeed;
+            f32 posX = unit->m_MovePosition.get_x();
             unit->m_JumpSpeed = jump - step * unit->m_FallAccel;
-            pos.set_y(pos.get_y() + jump * step);
-            unit->m_MovePosition = pos;
-            f32 posX = pos.get_x();
-            f32 posZ = pos.get_z();
+            unit->m_MovePosition.set_y(unit->m_MovePosition.get_y() + jump * step);
+            f32 posZ = unit->m_MovePosition.get_z();
             MovePos(step * unit->m_MoveSpeed, unit->m_MoveAngle, &posX, &posZ);
-            pos.set_x(posX);
-            pos.set_z(posZ);
-            unit->m_MovePosition = pos;
+            unit->m_MovePosition.set_x(posX);
+            unit->m_MovePosition.set_z(posZ);
             floor = 0.0f;
-            if (pos.get_z() > g_BattleWork->m_StageData->m_Depth) {
+            if (!(g_BattleWork->m_StageData->m_Depth >= posZ)) {
                 floor = g_BattleWork->m_StageData->m_AudienceAreaHeight;
             }
-            if (!(floor < pos.get_y())) {
+            posY = unit->m_MovePosition.get_y();
+            if (!(posY > floor)) {
                 break;
             }
-            time -= step;
+            time -= std::fmin(time, 1.0f);
         } while (time > 0.0f);
-        unit->m_Position = pos;
-        if (floor < pos.get_y()) {
-            return 0;
-        }
+    } else {
+        posY = unit->m_MovePosition.get_y();
     }
-    unit->m_Position = math::Vec3(pos.get_x(), floor, pos.get_z());
-    *x = pos.get_x();
+    unit->m_Position = unit->m_MovePosition;
+    unit->m_Position.SetY(posY);
+    unit->m_Position.SetZ(unit->m_MovePosition.get_z());
+    bool landed = !(posY > floor);
+    if (!landed) {
+        return 0;
+    }
+    unit->m_Position = unit->m_MovePosition;
+    unit->m_Position.SetY(floor);
+    unit->m_Position.SetZ(unit->m_MovePosition.get_z());
+    *x = unit->m_MovePosition.get_x();
     *y = floor;
     *z = unit->m_MovePosition.get_z();
     *speed = unit->m_MoveSpeed;

@@ -22,7 +22,7 @@
 
 namespace eft {
 
-// 0x710092dec8
+// 0x710092e8b8
 Emitter::~Emitter() {
     Effect* effect = m_Effect;
     if (effect != nullptr) {
@@ -633,7 +633,10 @@ static EmitterLight AddSpotLight(Emitter* emitter, const EmitterLightParam* para
     name.append("." + std::to_string(static_cast<s32>(light.m_Id)));
     light.m_SpotLight.setName(name.c_str());
     light.m_SpotLight.setConeAngles(param->m_InnerCone, param->m_OuterCone);
-    light.m_SpotLight.setRadius(param->m_OuterRadius, param->m_InnerRadius);
+    // Main loads the inner radius first.
+    f32 inner = param->m_InnerRadius;
+    f32 outer = param->m_OuterRadius;
+    light.m_SpotLight.setRadius(outer, inner);
     light.m_SpotLight.setColor(LoadVector3(param->m_Color));
     light.m_SpotLight.setIntensity(param->m_Intensity);
     light.m_SpotLight.setScalesWithProbes(false);

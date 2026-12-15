@@ -26,9 +26,7 @@ static inline bool IsFieldQuiet() {
 
 // The distance from `a` to `b` on the XZ plane.
 static inline f32 DistanceXZ(const math::Vec3& a, const math::Vec3& b) {
-    f32 dx = a.get_x() - b.get_x();
-    f32 dz = a.get_z() - b.get_z();
-    f32 distance = math::Vec3(dx, 0.0f, dz).Length();
+    f32 distance = (math::Vec3(a.get_x(), 0.0f, a.get_z()) - math::Vec3(b.get_x(), 0.0f, b.get_z())).Length();
     return isnan(distance) ? 0.0f : distance;
 }
 
@@ -45,6 +43,14 @@ static inline math::Vec3 GetInstancePosition(gfx::models::BatchObj* batch, s32 i
                              ? batch->m_Source->getShapeMatrix(batch->m_Groups[instance.m_Group].m_Shape)._m
                              : nn::util::MatrixRowMajor4x3f::ConstantIdentity._m;
     return math::Vec3(nn::util::neon::VectorTransform(instance.m_Matrix._m.val[3], bone));
+}
+
+// Clears an entry's crush state: m_Crushed, the padding after it and m_Time.
+// FAKE: one 8-byte clear in place of `m_Crushed = false; m_Time = 0.0f;`. Main stores the three
+// as one zero doubleword (`stp xzr, name` into the vector's new element), which needs the padding
+// bytes written too; two field stores leave them out.
+static inline void ClearCrushState(Gobj::Entry& entry) {
+    memset(&entry.m_Crushed, 0, 8);
 }
 
 // Plays the sound `format` names for `entry` ("SE_<name>_Touch") at `pos`, in the sound group of
@@ -138,6 +144,8 @@ void Gobj::Update() {
 // 0x7100839328
 void Gobj::Prepare() {
     Clear();
+    // The loop below counts the rows.
+    m_Rows = 0;
     for (s32 x = -CELL_RANGE; x < CELL_RANGE; x += CELL_SIZE) {
         m_Columns = 0;
         for (s32 z = -CELL_RANGE; z < CELL_RANGE; z += CELL_SIZE) {
@@ -169,16 +177,15 @@ void Gobj::Prepare() {
         }
         // One radius for every instance: the shape's, or half the bounding box's diagonal.
         if (data->m_HasBoundingBox) {
-            f32 dx = data->m_BoundingMax.get_x() - data->m_BoundingMin.get_x();
-            f32 dz = data->m_BoundingMax.get_z() - data->m_BoundingMin.get_z();
-            f32 radius = math::Vec3(dx, 0.0f, dz).Length();
+            // The box flattened to XZ: subtracting the flattened corners keeps the lanes scalar.
+            f32 radius = (math::Vec3(data->m_BoundingMax.get_x(), 0.0f, data->m_BoundingMax.get_z()) -
+                          math::Vec3(data->m_BoundingMin.get_x(), 0.0f, data->m_BoundingMin.get_z())).Length();
             if (isnan(radius)) {
                 radius = 0.0f;
             }
             radius *= 0.5f;
-            gfx::models::BatchObj* batch = GetBatch(&model);
-            for (s32 i = 0; i < static_cast<s32>(batch->m_Instances.size()); i++) {
-                math::Vec3 pos = GetInstancePosition(batch, i);
+            for (s32 i = 0; i < static_cast<s32>(GetBatch(&model)->m_Instances.size()); i++) {
+                math::Vec3 pos = GetInstancePosition(GetBatch(&model), i);
                 Cell* cell = getCell(pos.get_x(), pos.get_z());
                 if (cell == nullptr) {
                     continue;
@@ -189,16 +196,14 @@ void Gobj::Prepare() {
                 entry.m_Model = &model;
                 entry.m_Instance = i;
                 entry.m_Kind = kind;
-                entry.m_Crushed = false;
-                entry.m_Time = 0.0f;
+                ClearCrushState(entry);
                 entry.m_Name = name;
                 cell->m_Entries.push_back(entry);
             }
         } else {
             f32 radius = data->m_Shape->m_Radius;
-            gfx::models::BatchObj* batch = GetBatch(&model);
-            for (s32 i = 0; i < static_cast<s32>(batch->m_Instances.size()); i++) {
-                math::Vec3 pos = GetInstancePosition(batch, i);
+            for (s32 i = 0; i < static_cast<s32>(GetBatch(&model)->m_Instances.size()); i++) {
+                math::Vec3 pos = GetInstancePosition(GetBatch(&model), i);
                 Cell* cell = getCell(pos.get_x(), pos.get_z());
                 if (cell == nullptr) {
                     continue;
@@ -209,8 +214,7 @@ void Gobj::Prepare() {
                 entry.m_Model = &model;
                 entry.m_Instance = i;
                 entry.m_Kind = kind;
-                entry.m_Crushed = false;
-                entry.m_Time = 0.0f;
+                ClearCrushState(entry);
                 entry.m_Name = name;
                 cell->m_Entries.push_back(entry);
             }
@@ -293,12 +297,20 @@ void Gobj::Touch(Walker& walker, const math::Vec3& pos) {
     }
     for (Entry& entry : cell->m_Entries) {
         if (DistanceXZ(pos, entry.m_Position) < entry.m_Radius) {
-            if (entry.m_Kind == KIND_WHEAT) {
-                PLAY_ENTRY_SOUND("wheat", entry, "SE_%s_Touch", entry.m_Position);
-            } else if (entry.m_Kind == KIND_GRASS) {
-                PLAY_ENTRY_SOUND("grass", entry, "SE_%s_Touch", entry.m_Position);
+            math::Vec3 entryPos = entry.m_Position;
+            char name[0x100];
+            if (entry.m_Kind == KIND_GRASS) {
+                sprintf(name, "SE_%s_Touch", entry.m_Name);
+                se::PlayPos("grass", name, fnd::Vec3(entryPos.get_x(), entryPos.get_y(), entryPos.get_z()),
+                            Fade(0.0f), 0.0f, 1.0f);
+            } else if (entry.m_Kind == KIND_WHEAT) {
+                sprintf(name, "SE_%s_Touch", entry.m_Name);
+                se::PlayPos("wheat", name, fnd::Vec3(entryPos.get_x(), entryPos.get_y(), entryPos.get_z()),
+                            Fade(0.0f), 0.0f, 1.0f);
             } else {
-                PLAY_ENTRY_SOUND("flower", entry, "SE_%s_Touch", entry.m_Position);
+                sprintf(name, "SE_%s_Touch", entry.m_Name);
+                se::PlayPos("flower", name, fnd::Vec3(entryPos.get_x(), entryPos.get_y(), entryPos.get_z()),
+                            Fade(0.0f), 0.0f, 1.0f);
             }
             return;
         }

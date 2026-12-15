@@ -89,6 +89,15 @@ inline const char* GetTabSe(s32 menu) {
     }
 }
 
+// SetMenuPos with x and y read by reference, in the block that stores them.
+inline void SetMenuPosRef(s32 menu, const f32& x, const f32& y, f32 z) {
+    if (static_cast<u32>(menu) < WIN_MENU_COUNT && !g_WinModel.m_Menus[menu].m_Parts.empty() &&
+        g_WinModel.m_Menus[menu].m_Model != nullptr) {
+        float32x4_t pos = {x, y, z, 0.0f};
+        g_WinModel.m_Menus[menu].m_Model->m_Translate = pos;
+    }
+}
+
 // Pushes the sheets back and puts the open tab's on top, `timer` frames from its place; then
 // places the two top sheets' menus, flips the sheets with `anim` and plays the tab's sound.
 __attribute__((always_inline)) inline void PushSheet(WinWork* wp, s32 timer, const char* anim) {
@@ -99,9 +108,11 @@ __attribute__((always_inline)) inline void PushSheet(WinWork* wp, s32 timer, con
     top.timer = timer;
     top.menu = wp->tabs[wp->tab].menu;
     winTabSelect(wp, wp->tabs[wp->tab].menu);
-    // x read through the top sheet, y through the work (main keeps the sheet's address across
-    // winTabSelect for x only).
-    SetMenuPos(top.menu, top.x, wp->sheets[0].y, 0.0f);
+    // FAKE: x's address is held opaque so it stays `&sheets[0] + 4` (the register kept across
+    // winTabSelect) and both loads stay in the store block (ld1 lanes). See docs/FAKES.md.
+    const f32* xp = &top.x;
+    FAKE_VALUE(xp);
+    SetMenuPosRef(top.menu, *xp, wp->sheets[0].y, 0.0f);
     SetMenuPos(wp->sheets[1].menu, wp->sheets[1], -50.0f);
     g_WinModel.m_Common.m_Model->m_Obj->m_AnimSet->play(anim, 0, 0);
     PlayMenuSe(GetTabSe(top.menu));
@@ -1280,18 +1291,36 @@ s32 winCompNameItemReverse2(const void* a, const void* b) {
 
 // 0x71004a3800
 void winSortLogBadgeAiueo(WinWork* wp) {
-    bool byTable = IsSortTableLanguage();
-    QQSortCompare compare = byTable ? msg::CompareItemSortIndex : winCompNameItem;
+    bool desc = wp->sortDescending != 0;
+    // As winSortLogFoodAiueo. FAKE: IsSortTableLanguage as a bit test (docs/FAKES.md).
+    u32 lang = sys::g_Language - 6;
+    bool byTable = lang < 11 && ((0x623u >> lang) & 1) != 0;
+    s32 n = wp->logBadgeList.count;
     QQSortCompare reverse = byTable ? msg::CompareItemSortIndexReverse : winCompNameItemReverse;
-    SortItemList(wp->logBadgeList, wp->sortDescending == 0 ? compare : reverse);
+    QQSortCompare compare = byTable ? msg::CompareItemSortIndex : winCompNameItem;
+    qqsort(wp->logBadgeList.ids, n, sizeof(wp->logBadgeList.ids[0]), desc ? reverse : compare);
+    wp->logBadgeList.cursor = 0;
+    wp->logBadgeList.scroll = 0.0f;
+    wp->logBadgeList.top = 0;
+    wp->logBadgeList.topPrev = 0;
 }
 
-// 0x71004a42e0
+// 0x71004a4510
 void winSortLogFoodAiueo(WinWork* wp) {
-    bool byTable = IsSortTableLanguage();
-    QQSortCompare compare = byTable ? msg::CompareItemSortIndex : winCompNameItem2;
+    bool desc = wp->sortDescending != 0;
+    // IsSortTableLanguage as a bit test (languages 6, 7, 11, 15 and 16). FAKE: the switch gives two lookup
+    // tables of the compare functions; main tests the language as one bitmap and picks with csel (docs/FAKES.md).
+    u32 lang = sys::g_Language - 6;
+    bool byTable = lang < 11 && ((0x623u >> lang) & 1) != 0;
+    // SortItemList written out: the count is read before the compare functions are picked, as in main.
+    s32 n = wp->logFoodList.count;
     QQSortCompare reverse = byTable ? msg::CompareItemSortIndexReverse : winCompNameItemReverse2;
-    SortItemList(wp->logFoodList, wp->sortDescending == 0 ? compare : reverse);
+    QQSortCompare compare = byTable ? msg::CompareItemSortIndex : winCompNameItem2;
+    qqsort(wp->logFoodList.ids, n, sizeof(wp->logFoodList.ids[0]), desc ? reverse : compare);
+    wp->logFoodList.cursor = 0;
+    wp->logFoodList.scroll = 0.0f;
+    wp->logFoodList.top = 0;
+    wp->logFoodList.topPrev = 0;
 }
 
 void winSortLogBadgeKind(WinWork* wp) {

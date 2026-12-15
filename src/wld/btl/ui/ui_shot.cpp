@@ -139,12 +139,20 @@ void UIShot::start() {
         // The layout is drawn from behind when the partner throwing stands in front/behind Mario.
         unit::BTLUNIT* mario = g_BattleWork->getMario();
         unit::BTLUNIT* party = g_BattleWork->getParty();
-        if (party != nullptr && mario != nullptr &&
-            g_BattleWork->m_Units[static_cast<u32>(g_BattleWork->m_AttackUnitId)]->m_KindId != unit::KIND_ID_MARIO &&
-            party->m_Position.get_x() < mario->m_Position.get_x()) {
-            m_Base->changeAnime("AC_BOMB2_Layout_Back", 0, 0, 0.0f);
-            m_Base->setFollow("Lct_Arrow_Back", m_Arrow, false);
-            m_Base->setFollow("Lct_Key_Back", m_InputBase, false);
+        if (party != nullptr && mario != nullptr) {
+            // The positions are read before the kind test: main loads them first and joins both tests in one compare.
+            f32 partyX = party->m_Position.get_x();
+            f32 marioX = mario->m_Position.get_x();
+            if (g_BattleWork->m_Units[static_cast<u32>(g_BattleWork->m_AttackUnitId)]->m_KindId != unit::KIND_ID_MARIO &&
+                partyX < marioX) {
+                m_Base->changeAnime("AC_BOMB2_Layout_Back", 0, 0, 0.0f);
+                m_Base->setFollow("Lct_Arrow_Back", m_Arrow, false);
+                m_Base->setFollow("Lct_Key_Back", m_InputBase, false);
+            } else {
+                m_Base->changeAnime("AC_BOMB2_Layout_Front", 0, 0, 0.0f);
+                m_Base->setFollow("Lct_Arrow_Front", m_Arrow, false);
+                m_Base->setFollow("Lct_Key_Front", m_InputBase, false);
+            }
         } else {
             m_Base->changeAnime("AC_BOMB2_Layout_Front", 0, 0, 0.0f);
             m_Base->setFollow("Lct_Arrow_Front", m_Arrow, false);

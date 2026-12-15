@@ -362,11 +362,11 @@ void DepthShadowObj::calc() {
     // The light: the custom direction, or the event shadow light's, the manual sun's or the
     // baked sun's.
     Renderer* renderer = m_Manager->m_Renderer;
-    const OwnedLight<DirectionalLight>* light;
+    const DirectionalLight* light;
     if (renderer->m_EventShadowLightEnable) {
-        light = &renderer->m_EventShadowLight;
+        light = &renderer->m_EventShadowLight.m_Handle;
     } else {
-        light = renderer->m_ManualSunEnable ? &renderer->m_GlobalLight : &renderer->m_BakeSunLight;
+        light = renderer->m_ManualSunEnable ? &renderer->m_GlobalLight.m_Handle : &renderer->m_BakeSunLight.m_Handle;
     }
     nn::util::Vector4fType lightDir;
     if (m_UsesCustomLightDir) {
@@ -411,7 +411,7 @@ void DepthShadowObj::calc() {
     // The shadow's colour: the event shadow light's (each channel 0 to 1), else m_ShadowColor.
     Renderer* target = m_Renderer;
     if (renderer->m_EventShadowLightEnable) {
-        const nn::util::Vector3fType& color = renderer->m_EventShadowLight.m_Light->m_Color;
+        const nn::util::Vector3fType& color = renderer->m_EventShadowLight.m_Handle.m_Light->m_Color;
         target->m_SunShadowColor = {std::min(std::max(color._v[0], 0.0f), 1.0f),
                                     std::min(std::max(color._v[1], 0.0f), 1.0f),
                                     std::min(std::max(color._v[2], 0.0f), 1.0f), 1.0f};
@@ -927,7 +927,12 @@ DepthShadowObj::~DepthShadowObj() {
         m_CascadeBuffers[i]->destroy();
     }
     for (s32 i = 0; i < CASCADE_COUNT; i++) {
-        m_CasterFrames[i]->finalize();
+        // FAKE: the first frame read as a raw word through its slot's own address, so the address of
+        // m_CasterFrames[0] stays a value of its own that the member destructor's reset reuses; register
+        // allocation then keeps it in x20 from the m_Elements resets on, as main does.
+        FrameBuffer* frame = i == 0 ? reinterpret_cast<FrameBuffer*>(*reinterpret_cast<const uintptr_t*>(&m_CasterFrames[i]))
+                                    : m_CasterFrames[i].get();
+        frame->finalize();
     }
     Manager* manager = g_Manager;
     m_NoDepth.Finalize(&manager->m_Device);

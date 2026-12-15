@@ -1,5 +1,8 @@
 // The script namespace `badgeshop`.
 
+// FAKE: ItemHandle copies keep the base vtable store (include/wld/fld/item/item.h).
+#define TTYD_ITEM_HANDLE_COPY_DEFERRED
+
 #include <cstdio>
 #include <cstring>
 #include <functional>
@@ -222,12 +225,43 @@ static void BunnyTeresaDec(as::string item_id) {
     as::Context::current()->done();
 }
 
+// FAKE: a unit-local copy of badgeshop::GetKind returning u16 (shift declared before mask). The u16 result
+// reaches the caller as a zext, so InstCombine puts `count` first in the add, and the switch becomes its
+// lookup late with the shift map first; with the shared GetKind the add operands come out swapped
+// (docs/FAKES.md).
+static inline u16 GetThrowKind(const u8* bits, s32 index) {
+    s32 slot = index & 3;
+    s32 shift;
+    u16 mask;
+    switch (slot) {
+    case 0:
+        mask = 0x3;
+        shift = 0;
+        break;
+    case 1:
+        mask = 0xc;
+        shift = 2;
+        break;
+    case 2:
+        mask = 0x30;
+        shift = 4;
+        break;
+    case 3:
+        mask = 0xc0;
+        shift = 6;
+        break;
+    default:
+        __builtin_unreachable();
+    }
+    return (bits[(s16)index / 4] & mask) >> shift;
+}
+
 // 0x7100675a50
 static s32 GetThrowKindCount() {
     as::Context::current()->done();
     s32 count = 0;
     for (s64 i = 0; i != 0x200; i++) {
-        count += badgeshop::GetKind(badgeshop::g_Data->throwKinds, i);
+        count += GetThrowKind(badgeshop::g_Data->throwKinds, i);
     }
     return count;
 }
@@ -368,8 +402,15 @@ namespace {
 
 void SetPriceText(ui::Layer* layer, s32 price);
 
+// Whether a renderer entry is called `name` (a named predicate: a lambda here would take the
+// closure number of name_disp_all's own lambda).
+struct IsNamed {
+    const char* name;
+    bool operator()(const gfx::Renderer::Entry& entry) const { return std::strcmp(entry.m_Name, name) == 0; }
+};
+
 // Shows the price unit "Unit_Price<i>" over each goods not sold, bound to its item "bdg<i>".
-// 0x7100677f20
+// 0x71006787c0
 void name_disp_all() {
     for (s64 i = 0; i < s_Work.goodsCount; i++) {
         char name[0x20];
@@ -378,7 +419,7 @@ void name_disp_all() {
         if (item.get() == nullptr) {
             continue;
         }
-        bool show = (s_Work.soldOut[i] & 1) == 0;
+        u8 show = ~s_Work.soldOut[i] & 1;
         math::Vec3 pos = item.get()->m_Position;
         gfx::Camera* camera = ::g_Wld->m_GfxObj->getCamera3d();
         math::Mtx43 view = camera->m_ViewMtx;
@@ -407,14 +448,10 @@ void name_disp_all() {
             root = root->m_Next;
         }
         std::vector<gfx::Renderer::Entry>& scenes = gfx::g_Manager->m_Renderer->m_Entries;
+        std::vector<gfx::Renderer::Entry>::iterator it = std::find_if(scenes.begin(), scenes.end(), IsNamed{"fldScene3d"});
         gfx::SceneObj* scene = nullptr;
-        for (std::vector<gfx::Renderer::Entry>::iterator it = scenes.begin(); it != scenes.end(); ++it) {
-            if (std::strcmp(it->m_Name, "fldScene3d") == 0) {
-                if (it->m_Obj != nullptr) {
-                    scene = dynamic_cast<gfx::SceneObj*>(it->m_Obj.get());
-                }
-                break;
-            }
+        if (it != scenes.end() && it->m_Obj != nullptr) {
+            scene = dynamic_cast<gfx::SceneObj*>(it->m_Obj.get());
         }
         layer->setup("Unit_Price", root, scene);
         math::Vec3 screen = proj.TransformCoord(view.Transform(math::Vec3(pos.get_x(), pos.get_y() + 2.0f, pos.get_z())));
@@ -433,16 +470,25 @@ void name_disp_all() {
             } else {
                 layer->hide();
             }
-            if (layer->m_Model != nullptr) {
-                layer->m_Model->m_Obj->m_Srt->setBillboardType(1);
-                layer->m_Model->m_Obj->m_Srt->setBillboard(::g_Wld->m_GfxObj->getCamera3d());
+            if (ui::BindModel* model = layer->m_Model) {
+                model->m_Obj->m_Srt->setBillboardType(1);
+                model->m_Obj->m_Srt->setBillboard(::g_Wld->m_GfxObj->getCamera3d());
             }
-            wld::fld::item::Item* pItem = item.get();
-            if (layer->m_Model != nullptr) {
-                layer->m_Model->m_Translate = vsetq_lane_f32(0.0f, pItem->m_Position._v, 3);
+            // The item's position is read before the model test (main's get() has no null paths:
+            // the read derefs it on every path; ldr q0 is sunk below the test only in the back end).
+            float32x4_t pos = vsetq_lane_f32(0.0f, item.get()->m_Position._v, 3);
+            ui::Layer* l = layer;
+            ui::BindModel* m = l->m_Model;
+            // FAKE (as shop's $_1), so GVN cannot forward the tested null into the scale
+            // store and drop the test. The asm is a scheduling barrier: main loads the handle's type,
+            // serial, row, then index (no ldp); ours pairs index and type (4 bytes, not matched).
+            FAKE_VALUE_VOLATILE(l);
+            if (m != nullptr) {
+                m->m_Translate = pos;
+                l = layer;
             }
             float32x4_t scale = {0.0225f, 0.0225f, 0.0225f, 0.0f};
-            layer->m_Model->m_Scale = scale;
+            l->m_Model->m_Scale = scale;
             layer->playAnim("Unit_Price_In", 0, false, false, false);
             SetPriceText(layer, price);
         };

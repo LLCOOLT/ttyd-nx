@@ -30,7 +30,12 @@ bool RoadData::forEachCurve(const char* name, const std::function<void(CRCurve*,
 // 0x71003d6d00
 bool RoadData::forEachPlayModel(const char* name, const std::function<void(int, bool)>& func, bool startWith,
                                 bool exclusive) const {
-    size_t length = startWith ? strlen(name) : 0;
+    size_t length;
+    if (startWith) {
+        length = strlen(name);
+    } else {
+        length = 0;
+    }
     s32 count = 0;
     RoadPlayModel* model = m_PlayModels;
     for (s32 i = 0; i < m_PlayModelCount; i++, model++) {

@@ -43,7 +43,7 @@ chr::ChrHandle ItemHandle::toChrHandle() const {
 }
 
 Manager::Manager(cam::RoadData* road)
-    : m_Road(road),
+    : chr::Manager(road),
       m_DropItemMax(0x100),
       m_DisposItemMax(0xff),
       m_VanishCount(false),

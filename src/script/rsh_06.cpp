@@ -466,11 +466,11 @@ __attribute__((always_inline)) static inline void SetPartKindAnim(rsh_06::Moamoa
 // fused with their waiting animation.
 // FAKE: always_inline (docs/FAKES.md): main inlines it into both natives before their done() call is
 // marked a tail call (the rotation matrix escapes), so done()'s handler release is a plain call.
-__attribute__((always_inline)) static inline void FuseParts() {
-    rsh_06::Moamoa* moamoa = rsh_06::g_Moamoa;
+// It takes the caller's moamoa: main reuses the parts pointer of the caller's wait loop.
+__attribute__((always_inline)) static inline void FuseParts(rsh_06::Moamoa* moamoa) {
     rsh_06::MoamoaPart* part = moamoa->m_Parts;
     wld::fld::nannpc::MassNpc* npc = wld::fld::nannpc::GetMassWork().table.get();
-    for (s32 i = 0; i < moamoa->m_PartCount; i++, part++, npc++) {
+    for (s32 i = 0; i < moamoa->m_PartCount; i++, npc++, part++) {
         npc->flags |= 4;
         part->m_Flags |= rsh_06::MOAMOA_PART_FLAG_HOLD;
         math::Mtx43 rot;
@@ -487,7 +487,7 @@ __attribute__((always_inline)) static inline void FuseParts() {
 // holds them turned in the boss.
 // 0x7100a677b0
 static void MoamoaFusion() {
-    bool first = as::Context::current()->isFirstCall();
+    bool first = as::Context::running()->isFirstCall();
     rsh_06::Moamoa* moamoa = rsh_06::g_Moamoa;
     if (first) {
         rsh_06::MoamoaPart* part = moamoa->m_Parts;
@@ -501,22 +501,24 @@ static void MoamoaFusion() {
             part->m_Flags |= rsh_06::MOAMOA_PART_FLAG_FUSE;
         }
     }
-    for (s32 i = 0; i < moamoa->m_PartCount; i++) {
-        if (!(moamoa->m_Parts[i].m_Flags & rsh_06::MOAMOA_PART_FLAG_FUSED)) {
-            as::Context::current()->wait();
+    rsh_06::MoamoaPart* part = moamoa->m_Parts;
+    for (s32 i = 0; i < moamoa->m_PartCount; i++, part++) {
+        if (!(part->m_Flags & rsh_06::MOAMOA_PART_FLAG_FUSED)) {
+            as::Context::running()->wait();
             return;
         }
     }
-    FuseParts();
+    FuseParts(moamoa);
     as::Context::current()->done();
 }
 
 // The same at once: every part starts fusing with no delay.
 // 0x7100a67be0
 static void MoamoaFusionSkip() {
-    bool first = as::Context::current()->isFirstCall();
+    bool first = as::Context::running()->isFirstCall();
     rsh_06::Moamoa* moamoa = rsh_06::g_Moamoa;
-    if (first) {
+    // The count is tested with the first call (main reads it once for both paths).
+    if (first && moamoa->m_PartCount > 0) {
         rsh_06::MoamoaPart* part = moamoa->m_Parts;
         wld::fld::nannpc::MassNpc* npc = wld::fld::nannpc::GetMassWork().table.get();
         for (s32 i = 0; i < moamoa->m_PartCount; i++, part++, npc++) {
@@ -530,13 +532,14 @@ static void MoamoaFusionSkip() {
             part->m_Flags |= rsh_06::MOAMOA_PART_FLAG_FUSE;
         }
     }
-    for (s32 i = 0; i < moamoa->m_PartCount; i++) {
-        if (!(moamoa->m_Parts[i].m_Flags & rsh_06::MOAMOA_PART_FLAG_FUSED)) {
+    rsh_06::MoamoaPart* part = moamoa->m_Parts;
+    for (s32 i = 0; i < moamoa->m_PartCount; i++, part++) {
+        if (!(part->m_Flags & rsh_06::MOAMOA_PART_FLAG_FUSED)) {
             as::Context::running()->wait();
             return;
         }
     }
-    FuseParts();
+    FuseParts(moamoa);
     as::Context::current()->done();
 }
 

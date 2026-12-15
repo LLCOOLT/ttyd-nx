@@ -18,7 +18,7 @@ public:
     SND_RUNTIME_TYPEINFO_ROOT()
     virtual ~FxBase() {
         m_Effect.reset();
-        m_Aux.reset(nullptr);
+        m_Aux.reset();
     }
 
     fnd::UniquePtr<nn::atk::EffectBase> m_Effect;

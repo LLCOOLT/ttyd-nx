@@ -18,3 +18,7 @@ wld/fld/col/regex_owner
 # every shader user (Fxaa, FinalObj, AuroraCoatingComponent, ...) reaches its vtable through the GOT.
 # FAKE emitter MakeShader in the unit.
 gfx/shader_library
+
+# The trigger parameter holder's vtable (any_ptr<Check_HitObjTrigger::Param>): main's
+# LinkGoalBlock::entry reaches it directly (adrp/add), the cases natives through the GOT.
+wld/fld/maplink/ctrl/link_goal_block

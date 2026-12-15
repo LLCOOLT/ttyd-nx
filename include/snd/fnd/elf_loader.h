@@ -104,7 +104,9 @@ private:
     // The globals with a size lie in [m_FirstGlobal, m_GlobalEnd).
     s32 m_FirstGlobal;
     s32 m_GlobalEnd;
-    std::map<std::string, void*> m_Cache;
+    // A map type of its own: main's sound file unit keeps a file-local copy of its __tree::destroy
+    // (0x71003c1418, `this` dropped), apart from fs::ResFile's map<std::string, void*>.
+    std::map<std::string, const void*> m_Cache;
 };
 
 }  // namespace fnd

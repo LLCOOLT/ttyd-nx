@@ -344,80 +344,80 @@ static void SetFallAccel(const ModelHandle& handle, f32 spd) {
 static void JumpPosition(const ModelHandle& handle, f32 ex, f32 ey, f32 ez, f32 count) {
     Model* model = handle.get();
     as::Context* context = as::Context::current();
-    if (model == nullptr) {
-        context->done();
-        return;
-    }
-    if (context->isFirstCall()) {
-        model->m_MoveMode = 1;
-        if (count != 0.0f) {
-            model->m_MoveFrame = count;
+    if (model != nullptr) {
+        if (context->isFirstCall()) {
+            model->m_MoveMode = 1;
+            if (count != 0.0f) {
+                model->m_MoveFrame = count;
+            }
+            math::Vec3 pos = model->m_Position;
+            model->m_MoveStartPosition = pos;
+            model->m_MovePosition = pos;
+            model->m_MoveTargetPosition = math::Vec3(ex, ey, ez);
+            f32 dx = ex - pos.get_x();
+            f32 dz = ez - pos.get_z();
+            model->m_MoveAngle = wld::AngleABf(pos.get_x(), pos.get_z(), ex, ez);
+            f32 distance = std::sqrt(dx * dx + dz * dz);
+            if (dx >= 0.0f) {
+                model->m_MoveDirection = 1;
+            } else if (dx < 0.0f) {
+                model->m_MoveDirection = -1;
+            }
+            f32 frame = model->m_MoveFrame;
+            f32 speed;
+            f32 moved;
+            if (!(frame != 0.0f)) {
+                speed = model->m_MoveSpeed;
+                frame = distance / speed;
+                model->m_MoveFrame = frame;
+                moved = speed * frame;
+            } else {
+                speed = distance / frame;
+                moved = frame * speed;
+                model->m_MoveSpeed = speed;
+            }
+            f32 rest = distance - moved;
+            model->m_MoveDistance = rest;
+            if (frame == 0.0f) {
+                as::Context::current()->done();
+                return;
+            }
+            model->m_JumpSpeed = (ey - pos.get_y()) / frame + frame * model->m_FallAccel * 0.5f;
+            model->m_MoveSpeed = speed + rest / frame;
         }
-        math::Vec3 pos = model->m_Position;
-        model->m_MoveStartPosition = pos;
-        model->m_MovePosition = pos;
-        model->m_MoveTargetPosition = math::Vec3(ex, ey, ez);
-        f32 dx = ex - pos.get_x();
-        f32 dz = ez - pos.get_z();
-        model->m_MoveAngle = wld::AngleABf(pos.get_x(), pos.get_z(), ex, ez);
-        f32 distance = std::sqrt(dx * dx + dz * dz);
-        if (dx >= 0.0f) {
-            model->m_MoveDirection = 1;
-        } else if (dx < 0.0f) {
-            model->m_MoveDirection = -1;
+        f32 step = pouch::g_PouchData->fieldTimeStep;
+        if (step > 0.0f) {
+            do {
+                f32 t = std::fmin(step, 1.0f);
+                f32 speed = model->m_JumpSpeed;
+                model->m_MovePosition.set_y(model->m_MovePosition.get_y() + speed * t);
+                model->m_JumpSpeed = speed - t * model->m_FallAccel;
+                if (model->m_JumpSpeed < 0.0f &&
+                    model->m_MovePosition.get_y() < model->m_MoveTargetPosition.get_y()) {
+                    model->m_MovePosition.set_y(model->m_MoveTargetPosition.get_y());
+                }
+                f32 x = model->m_MovePosition.get_x();
+                f32 z = model->m_MovePosition.get_z();
+                MovePos(t * model->m_MoveSpeed, model->m_MoveAngle, &x, &z);
+                model->m_MovePosition.set_x(x);
+                model->m_MovePosition.set_z(z);
+                model->m_MoveFrame -= t;
+                if (model->m_MoveFrame <= 0.0f) {
+                    break;
+                }
+                step -= t;
+            } while (step > 0.0f);
         }
-        f32 frame = model->m_MoveFrame;
-        f32 speed;
-        f32 moved;
-        if (frame != 0.0f) {
-            speed = distance / frame;
-            moved = frame * speed;
-            model->m_MoveSpeed = speed;
-        } else {
-            speed = model->m_MoveSpeed;
-            frame = distance / speed;
-            model->m_MoveFrame = frame;
-            moved = speed * frame;
-        }
-        f32 rest = distance - moved;
-        model->m_MoveDistance = rest;
-        if (frame == 0.0f) {
-            as::Context::current()->done();
+        model->m_Position = model->m_MovePosition;
+        if (model->m_MoveFrame <= 0.0f) {
+            model->m_Position = model->m_MoveTargetPosition;
+            as::Context::current()->end(as::NATIVE_SUSPEND);
             return;
         }
-        model->m_MoveSpeed = speed + rest / frame;
-        model->m_JumpSpeed = (ey - pos.get_y()) / frame + frame * model->m_FallAccel * 0.5f;
-    }
-    f32 step = pouch::g_PouchData->fieldTimeStep;
-    if (step > 0.0f) {
-        do {
-            f32 t = std::fmin(step, 1.0f);
-            f32 speed = model->m_JumpSpeed;
-            model->m_MovePosition.set_y(model->m_MovePosition.get_y() + speed * t);
-            model->m_JumpSpeed = speed - t * model->m_FallAccel;
-            if (model->m_JumpSpeed < 0.0f &&
-                model->m_MovePosition.get_y() < model->m_MoveTargetPosition.get_y()) {
-                model->m_MovePosition.set_y(model->m_MoveTargetPosition.get_y());
-            }
-            f32 x = model->m_MovePosition.get_x();
-            f32 z = model->m_MovePosition.get_z();
-            MovePos(t * model->m_MoveSpeed, model->m_MoveAngle, &x, &z);
-            model->m_MovePosition.set_x(x);
-            model->m_MovePosition.set_z(z);
-            model->m_MoveFrame -= t;
-            if (model->m_MoveFrame <= 0.0f) {
-                break;
-            }
-            step -= t;
-        } while (step > 0.0f);
-    }
-    model->m_Position = model->m_MovePosition;
-    if (model->m_MoveFrame <= 0.0f) {
-        model->m_Position = model->m_MoveTargetPosition;
-        as::Context::current()->end(as::NATIVE_SUSPEND);
+        as::Context::running()->wait();
         return;
     }
-    as::Context::running()->wait();
+    context->done();
 }
 
 // The jump on with the speeds it has, until it lands on the floor.

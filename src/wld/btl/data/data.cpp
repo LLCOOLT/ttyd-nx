@@ -63,15 +63,79 @@ extern template wld::res::ResHandle wld::res::Manager::loadNow<wld::res::ResElf>
 namespace wld {
 namespace btl {
 
-// The stage's script module (0x7102573b28, defined in work.cpp).
-extern __attribute__((visibility("hidden"))) res::ResHandle g_StageScript;
+// The unit's globals, in main's order (0x7102573808-0x7102573d9c). Their constructors are the
+// unit's static initialiser (0x71004eeb40); the handles' destructors leave no __cxa_atexit.
+namespace data {
+// The battle placements (dispos) of the area and the common ones (0x7102573808, 0x7102573828).
+__attribute__((visibility("hidden"))) res::ResHandle g_DisposRes;
+__attribute__((visibility("hidden"))) res::ResHandle g_DisposCommonRes;
+// The unit, parts and pose modules (0x7102573848-0x7102573908).
+__attribute__((visibility("hidden"))) res::ResHandle g_UnitEnemyDataRes;
+__attribute__((visibility("hidden"))) res::ResHandle g_UnitMapObjDataRes;
+__attribute__((visibility("hidden"))) res::ResHandle g_UnitMarioDataRes;
+__attribute__((visibility("hidden"))) res::ResHandle g_UnitNpcDataRes;
+__attribute__((visibility("hidden"))) res::ResHandle g_UnitPartyDataRes;
+__attribute__((visibility("hidden"))) res::ResHandle g_UnitPartsDataRes;
+__attribute__((visibility("hidden"))) res::ResHandle g_PoseTableDataRes;
+// The weapon modules (0x7102573928-0x71025739a8).
+__attribute__((visibility("hidden"))) res::ResHandle g_WeaponEnemyDataRes;
+__attribute__((visibility("hidden"))) res::ResHandle g_WeaponMarioDataRes;
+__attribute__((visibility("hidden"))) res::ResHandle g_WeaponPartyDataRes;
+__attribute__((visibility("hidden"))) res::ResHandle g_WeaponItemDataRes;
+__attribute__((visibility("hidden"))) res::ResHandle g_WeaponOtherDataRes;
+// data_ItemList, data_HeartParam and data_FallObj (0x71025739c8-0x7102573a08).
+__attribute__((visibility("hidden"))) res::ResHandle g_ItemListDataRes;
+__attribute__((visibility("hidden"))) res::ResHandle g_HeartParamDataRes;
+__attribute__((visibility("hidden"))) res::ResHandle g_FallObjDataRes;
+// The action command modules of Mario and the partners (0x7102573a28, 0x7102573a48).
+static res::ResHandle s_WeaponACMarioDataRes;
+static res::ResHandle s_WeaponACPartyDataRes;
+// The module that holds "wld::btl::data::s_resourceData" (0x7102573a68).
+__attribute__((visibility("hidden"))) res::ResHandle g_ResourceDataRes;
+__attribute__((visibility("hidden"))) res::ResHandle g_EnemyDataRes;     // 0x7102573a88
+__attribute__((visibility("hidden"))) res::ResHandle g_AudienceDataRes;  // 0x7102573aa8
+__attribute__((visibility("hidden"))) res::ResHandle g_ParamDataRes;     // 0x7102573ac8
+__attribute__((visibility("hidden"))) res::ResHandle g_NozzleDataRes;    // 0x7102573ae8
+static res::ResHandle s_BlendMMDataRes;  // 0x7102573b08
+}  // namespace data
+
+// The stage's script module (0x7102573b28).
+__attribute__((visibility("hidden"))) res::ResHandle g_StageScript;
+
+namespace data {
+// FIXME: one handle in main (0x7102573b48), also declared static in work.cpp and seq_phase.cpp.
+static res::ResHandle s_AudienceScript;
+__attribute__((visibility("hidden"))) res::ResHandle g_AutoScript;  // 0x7102573b68
+}  // namespace data
+
+__attribute__((visibility("hidden"))) res::ResHandle g_BreakSlotScript;  // 0x7102573b88
 
 namespace unit {
-// The battle's scripts LoadData loads (0x7102573bc8, 0x7102573ba8): the win events' and the common
-// one the recovery events run in (btl_system.bin). Not defined yet (data/lto_symbols.txt `direct`).
-extern __attribute__((visibility("hidden"))) res::ResHandle g_WinScript;
-extern __attribute__((visibility("hidden"))) res::ResHandle g_CommonScript;
+// The battle's scripts LoadData loads: the common one the recovery events run in (btl_system.bin,
+// 0x7102573ba8) and the win events' (0x7102573bc8).
+__attribute__((visibility("hidden"))) res::ResHandle g_CommonScript;
+__attribute__((visibility("hidden"))) res::ResHandle g_WinScript;
 }  // namespace unit
+
+namespace data {
+// The area LoadDispos last loaded (0x7102573be8).
+__attribute__((visibility("hidden"))) std::string g_DisposArea;
+
+// The tables by name (0x7102573c00-0x7102573d80, 0x20 apart).
+__attribute__((visibility("hidden"))) snd::fnd::StringFind<WEAPON> g_WeaponTable(0x400);
+__attribute__((visibility("hidden"))) snd::fnd::StringFind<UNITDATA> g_UnitDataTable(0x200);
+__attribute__((visibility("hidden"))) snd::fnd::StringFind<UNITFIXDATA> g_UnitFixDataTable(0x100);
+__attribute__((visibility("hidden"))) snd::fnd::StringFind<fld::data::ItemData> g_ItemDataTable(0x200);
+__attribute__((visibility("hidden"))) snd::fnd::StringFind<BtlUnitItemList> g_UnitItemListTable(0x100);
+__attribute__((visibility("hidden"))) snd::fnd::StringFind<REGISTSTATUS> g_RegistTable(0x200);
+__attribute__((visibility("hidden"))) snd::fnd::StringFind<s32> g_DefenceTable(0x210);
+__attribute__((visibility("hidden"))) snd::fnd::StringFind<s32> g_DefenceAttrTable(0x200);
+__attribute__((visibility("hidden"))) snd::fnd::StringFind<WeaponAC> g_WeaponACTable(0x100);
+__attribute__((visibility("hidden"))) snd::fnd::StringFind<BATTLEPOSE> g_PoseTable(0x200);
+__attribute__((visibility("hidden"))) snd::fnd::StringFind<BATTLEDATA> g_BattleDataTable(0x80);
+__attribute__((visibility("hidden"))) snd::fnd::StringFind<UNITPARTSFIXDATA> g_UnitPartsFixDataTable(0x200);
+__attribute__((visibility("hidden"))) snd::fnd::StringFind<ENTRYUNIT> g_EntryUnitTable(0x80);
+}  // namespace data
 
 namespace data {
 
@@ -296,16 +360,6 @@ struct ResourceGroup {
     const ResourceEntry* m_Entries;  // 0x10
     s32 m_EntryNum;                  // 0x18
 };
-// The handle of the module that holds "wld::btl::data::s_resourceData" (0x7102573a68; FIXME:
-// defined with the other module handles, which LoadData does not set up yet).
-extern __attribute__((visibility("hidden"))) res::ResHandle g_ResourceDataRes;
-
-static res::ResHandle s_WeaponACMarioDataRes;
-static res::ResHandle s_WeaponACPartyDataRes;
-static res::ResHandle s_BlendMMDataRes;
-// FIXME: one handle in main (0x7102573b48), also declared static in work.cpp and seq_phase.cpp.
-static res::ResHandle s_AudienceScript;
-__attribute__((visibility("hidden"))) res::ResHandle g_AutoScript;
 
 // Loads the resources of one group of "wld::btl::data::s_resourceData" (LoadData's "BattleCommon").
 static void LoadGroupResources(const ResourceGroup* group) {
@@ -857,7 +911,7 @@ void SetupTables() {
 }  // namespace data
 
 // The audience kinds' Japanese names, by AUDIENCE_KIND_* (0x7100ed2438).
-static const char* const s_AudienceKindNames[AUDIENCE_KIND_NUM] = {
+extern const char* const s_AudienceKindNames[AUDIENCE_KIND_NUM] = {
     "キノピオ",
     "キノピオ_中",
     "キノピオ_大",
@@ -881,45 +935,32 @@ static const char* const s_AudienceKindNames[AUDIENCE_KIND_NUM] = {
 
 // The suffix of an audience kind's name for each stage set (PouchData::batStageSet;
 // 0x7100ed24d0).
-static const char* const s_AudienceStageSetSuffix[] = {
+extern const char* const s_AudienceStageSetSuffix[] = {
     "",
     "_小",
     "_中",
     "_大",
 };
 
-// The audience kind called `name`, or null.
-static const AudienceData* FindAudienceData(const char* name) {
-    const AudienceData* data =
-        static_cast<const AudienceData*>(data::GetModuleSymbol(data::g_AudienceDataRes, "wld::btl::data::s_data"));
-    for (; strcmp(data->m_Name, "NULL") != 0; data++) {
-        if (strcmp(data->m_Name, name) == 0) {
-            return data;
-        }
-    }
-    return nullptr;
-}
+// FAKE: defined out of line in src/wld/btl/handles.cpp and inlined at link time (--lto-O2) so
+// per-unit -O3 SimpleLoopUnswitch does not unswitch SetupAudienceKindParams on `baseOnly`, and
+// noinline keeps LoadData from inlining the pre-link stub body.
+const AudienceData* FindAudienceKindDataFake(s64 kind, bool baseOnly);
 
+#include "fake.h"
 // 0x71004e1de0
-void SetupAudienceKindParams(bool baseOnly) {
+__attribute__((noinline)) void SetupAudienceKindParams(bool baseOnly) {
     for (s32 i = 0; i < AUDIENCE_KIND_NUM; i++) {
-        const char* name = s_AudienceKindNames[i];
-        const AudienceData* data = nullptr;
-        if (!baseOnly) {
-            char stageName[0x108];
-            sprintf(stageName, "%s%s", name, s_AudienceStageSetSuffix[pouch::g_PouchData->batStageSet]);
-            data = FindAudienceData(stageName);
-        }
-        if (data == nullptr) {
-            data = FindAudienceData(name);
-        }
+        const AudienceData* data = FindAudienceKindDataFake(i, baseOnly);
         AudienceKindParam& param = g_AudienceKindParams[i];
         param.m_Model = data->m_Model;
         param.m_SpWeight = data->m_SpWeight;
         param.m_Flags = data->m_Flags;
         param.m_Items = data->m_Items;
         param.m_ItemOffsetX = data->m_ItemOffsetX;
-        param.m_ItemOffsetY = data->m_ItemOffsetY;
+        f32 offsetY = data->m_ItemOffsetY;
+        FAKE_VALUE_FP(offsetY);
+        param.m_ItemOffsetY = offsetY;
         param.m_Anims = data->m_Anims;
         param.m_KindData = &data->m_KindData;
     }

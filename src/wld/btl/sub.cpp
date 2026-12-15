@@ -13,6 +13,7 @@
 #include "as/context.h"
 #include "gfx/cam/viewproj.h"
 #include "math/angle.h"
+#include "math/math.h"
 #include "math/random.h"
 #include "nn/mem/mem_StandardAllocator.h"
 #include "nn/util/util_MathEst.h"
@@ -194,7 +195,10 @@ extern __attribute__((visibility("hidden"))) u8 g_RainbowB;
 // 0x71004508d0
 void DispMain() {
     for (s32 i = 0; i < UNIT_MAX; i++) {
-        unit::BTLUNIT* unit = g_BattleWork->m_Units[i];
+        // FAKE: a volatile read of g_BattleWork. Main reads it at the top of each iteration; written
+        // plainly, GVN load PRE moves the read to the preheader and after the disp call (an empty asm
+        // also works but makes the jump table below 4-byte entries).
+        unit::BTLUNIT* unit = (*static_cast<BattleWork* volatile*>(&g_BattleWork))->m_Units[i];
         if (unit != nullptr) {
             unit->disp();
         }
@@ -237,11 +241,13 @@ void DispMain() {
     // The members' damage timers run down while they are seated and awake.
     AudienceWork* audience = work->m_Audience;
     AudienceMember* member = audience->m_Members;
-    for (s32 i = 0; i < AUDIENCE_MAX + AUDIENCE_GUEST_MAX; i++, member++) {
+    s32 i = 0;
+    do {
         if ((member->m_Flags & 5) == 5 && member->m_Timer > 0.0f) {
             member->m_Timer -= pouch::g_PouchData->fieldTimeStep;
         }
-    }
+        member++;
+    } while (++i < AUDIENCE_MAX + AUDIENCE_GUEST_MAX);
     if (!(audience->m_BaseFlags & AUDIENCE_BASE_FLAG_STOP)) {
         audience->dispAudience();
         audience->dispItem();
@@ -255,10 +261,13 @@ void DispMain() {
 }
 
 // 0x7100450ac0
+// math::SinRad and math::CosRad, not the SDK estimates inline: link-time optimisation inlines the
+// bodies already simplified in math.cpp, so the sine's reduced angle (selects only, its sign
+// unused) stays apart from the cosine's (branches with the sign), as in main.
 void MovePos(f32 distance, f32 angle, f32* x, f32* z) {
     f32 rad = angle * 6.2831855f / 360.0f;
-    f32 s = nn::util::SinEst(rad);
-    f32 c = nn::util::CosEst(rad);
+    f32 s = math::SinRad(rad);
+    f32 c = math::CosRad(rad);
     *x = s * distance + *x;
     *z = *z - c * distance;
 }
@@ -266,8 +275,8 @@ void MovePos(f32 distance, f32 angle, f32* x, f32* z) {
 // 0x7100450c50
 void MovePos(f32 distance, f32 angle, math::Vec3& pos) {
     f32 rad = angle * 6.2831855f / 360.0f;
-    f32 c = nn::util::CosEst(rad);
-    f32 s = nn::util::SinEst(rad);
+    f32 s = math::SinRad(rad);
+    f32 c = math::CosRad(rad);
     f32 x = s * distance + pos.get_x();
     pos.set_z(pos.get_z() - c * distance);
     pos.set_x(x);
@@ -424,7 +433,12 @@ void SplineMakeTable(s32 n, math::Vec3* points, f32* times, math::Vec3* table) {
     table[n - 2].set_y(table[n - 2].get_y() - h[n - 2] * table[n - 1].get_y());
     table[n - 2].set_z(table[n - 2].get_z() - h[n - 2] * table[n - 1].get_z());
     for (s32 i = n - 2; i > 0; i--) {
-        table[i].set_x((table[i].get_x() - h[i] * table[i + 1].get_x()) / d[i].get_x());
+        // x through named locals: their debug values put table[i]'s load more than 30 instructions
+        // before the x store, so VectorCombine leaves it a whole q store as in main.
+        f32 cx = table[i].get_x();
+        f32 nx = table[i + 1].get_x();
+        f32 x = (cx - h[i] * nx) / d[i].get_x();
+        table[i].set_x(x);
         table[i].set_y((table[i].get_y() - h[i] * table[i + 1].get_y()) / d[i].get_y());
         table[i].set_z((table[i].get_z() - h[i] * table[i + 1].get_z()) / d[i].get_z());
     }
@@ -610,6 +624,8 @@ void GetFirstAttackUnit(unit::BTLUNIT** __attribute__((noescape)) attacker,
     default:
         // The monster struck first, at Mario.
         second = work->getMario();
+        // FAKE: keeps the inlined getMario's result in its own block before the stores (docs/FAKES.md).
+        FAKE_BARRIER();
         break;
     }
     *attacker = first;

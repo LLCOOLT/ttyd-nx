@@ -94,10 +94,11 @@ void FxMSEQ::UpdateSamples(int32_t* samples, const UpdateSamplesArg& arg) {
         for (int index = 0; index < FILTER_COUNT; index++) {
             snd::coef::BiQuadCoef* coef = m_Filters->m_Coefs[index].get();
             float mix = coef->m_Mix;
-            if (mix != 0.0f && coef->m_Type != snd::coef::FILTER_TYPE_NONE) {
-                FilterPair(channels[0], channels[1], arg, 0, index, mix);
-                FilterPair(channels[2], channels[3], arg, 1, index, mix);
+            if (mix == 0.0f || coef->m_Type == snd::coef::FILTER_TYPE_NONE) {
+                continue;
             }
+            FilterPair(channels[0], channels[1], arg, 0, index, mix);
+            FilterPair(channels[2], channels[3], arg, 1, index, mix);
         }
     }
 }

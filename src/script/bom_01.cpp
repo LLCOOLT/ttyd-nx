@@ -99,15 +99,15 @@ void Hop(s32 index);
 
 // The crowd's entries (0x710260c168), filled by the events that set the crowd up.
 static wld::fld::nannpc::Entry s_Entries[51];
-// The route the walking bob-ombs go round (0x710260be40), ended by a zero point, and the point
-// the staying ones gather round (0x710260be30).
+// The point the staying bob-ombs gather round (0x710260be30; initialised first, as in main), and
+// the route the walking ones go round (0x710260be40), ended by a zero point.
+static math::Vec3 s_StayCenter(44.5f, 0.0f, 0.0f);
 static math::Vec3 s_Route[] = {
     math::Vec3(-4.3f, 0.0f, 20.2f),  math::Vec3(-4.3f, 0.0f, -20.2f), math::Vec3(24.3f, 0.0f, -48.85f),
     math::Vec3(60.3f, 0.0f, -48.85f), math::Vec3(93.3f, 0.0f, -20.2f), math::Vec3(93.3f, 0.0f, 20.2f),
     math::Vec3(65.1f, 0.0f, 49.23f), math::Vec3(23.7f, 0.0f, 49.23f), math::Vec3(-4.3f, 0.0f, 20.2f),
     math::Vec3(0.0f, 0.0f, 0.0f),
 };
-static math::Vec3 s_StayCenter(44.5f, 0.0f, 0.0f);
 
 static const char* const BOM_NAME = "ボム兵";
 static const char* const PARA_BOM_NAME = "パラシュートボム";
@@ -207,15 +207,19 @@ static void evt_bom1000() {
 }
 
 // 0x7100a48d90
-static bool check_bom1000_all_stay() {
-    as::Context::current()->done();
-    bom_01::BomWork* work = bom_01::g_Bom->m_Disp;
+// FAKE: (docs/FAKES.md) the loop sits in its own inlined helper: written inline, LLVM keeps the
+// counter phi on both exits; through the helper the full exit reads the count.
+static bool bom_all_stay(bom_01::BomWork* work) {
     for (s32 i = 0; i < work->m_Num; i++) {
         if (work->m_Boms[i].m_State != bom_01::BOM_STATE_STAY) {
             return false;
         }
     }
     return true;
+}
+static bool check_bom1000_all_stay() {
+    as::Context::current()->done();
+    return bom_all_stay(bom_01::g_Bom->m_Disp);
 }
 
 
@@ -664,19 +668,22 @@ void bom_01::JumpTo(f32 x, f32 y, f32 z, f32 speed, f32 gravity, s32 index, u8 n
     BomWork* work = g_Bom->m_Disp;
     BomOne& bom = work->m_Boms[index];
     wld::fld::nannpc::MassNpc& npc = wld::fld::nannpc::GetMassWork().table[index];
-    bom.m_Gravity = gravity;
     bom.m_Target = math::Vec3(x, y, z);
     bom.m_Speed = speed;
+    bom.m_Gravity = gravity;
     f32 dx = x - npc.pos.get_x();
     f32 dy = y - npc.pos.get_y();
     f32 dz = z - npc.pos.get_z();
     f32 dist = std::sqrt(dx * dx + dz * dz);
     bom.m_Turn = false;
-    bom.m_NextState = next;
     s16 frames = static_cast<s16>(dist / bom.m_Speed);
+    // The fall term first, kept in m_SpeedY rather than a named local: a local's debug value after the
+    // product stops the A57 FP balancing pass from moving it to an odd register (s7) as main has it.
+    bom.m_SpeedY = bom.m_Gravity * frames * 0.5f;
+    bom.m_NextState = next;
     bom.m_State = BOM_STATE_JUMP;
     bom.m_Frames = frames;
-    bom.m_SpeedY = dy / frames + bom.m_Gravity * frames * 0.5f;
+    bom.m_SpeedY = dy / frames + bom.m_SpeedY;
     math::Vec3 pos = npc.pos;
     npc.dir = wld::AngleABf(x, z, pos.get_x(), pos.get_z());
     if (index % 20 == 0 && (work->m_Flags & BOM_DISP_OFF) == 0) {

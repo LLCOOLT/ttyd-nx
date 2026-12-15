@@ -43,9 +43,16 @@ FxSurround::~FxSurround() { m_Filters.reset(nullptr); }
 
 // Runs one sample through a biquad section and its history.
 static inline float RunBiQuad(snd::coef::BiQuadHistory& history, const snd::coef::Coefficients& coef, float x) {
+    float b2 = coef.b2;
     float x1 = history.x1;
+    float x2 = history.x2;
+    float b0 = coef.b0;
+    float b1 = coef.b1;
     float y1 = history.y1;
-    float y = coef.b2 * history.x2 + (coef.b0 * x + coef.b1 * x1) - coef.a1 * y1 - coef.a2 * history.y2;
+    float y2 = history.y2;
+    float a1 = coef.a1;
+    float a2 = coef.a2;
+    float y = x2 * b2 + (b0 * x + x1 * b1) - y1 * a1 - y2 * a2;
     history.x1 = x;
     history.x2 = x1;
     history.y2 = y1;

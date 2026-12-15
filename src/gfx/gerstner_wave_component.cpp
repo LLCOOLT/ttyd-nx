@@ -54,8 +54,9 @@ void GerstnerWaveComponent::addShape(models::DefaultObj* model, s32 shapeIndex) 
     if (m_Model == nullptr) {
         m_Model = model;
     }
-    UniformBuffer* uniform = new UniformBuffer;
-    uniform->initialize(m_Model->m_BufferMemory, CONSTANTS_SIZE);
+    MemoryPoolSet* memory = m_Model->m_BufferMemory.get();
+    UniformBuffer* uniform = new UniformBuffer();
+    uniform->initialize(memory, CONSTANTS_SIZE);
     uniform->zero();
 
     // The fog values are the user data of the shape's bone.
@@ -71,11 +72,11 @@ void GerstnerWaveComponent::addShape(models::DefaultObj* model, s32 shapeIndex) 
     const nn::g3d::ResUserData* heightFog = bone->FindUserData("WaveHeightFog");
     if (heightFog != nullptr && heightFog->GetType() == nn::g3d::ResUserData::Type_Float && heightFog->GetCount() >= 7) {
         const f32* values = heightFog->GetFloat();
+        heightColor = {values[0], values[1], values[2], 0.0f};
         shape.m_HeightFog[0] = values[4];
         shape.m_HeightFog[1] = values[5];
-        shape.m_HeightFog[2] = values[6];
         shape.m_HeightFog[3] = values[3];
-        heightColor = {values[0], values[1], values[2], 0.0f};
+        shape.m_HeightFog[2] = values[6];
     } else {
         shape.m_HeightFog[0] = 20.0f;
         shape.m_HeightFog[1] = 45.0f;
@@ -88,16 +89,19 @@ void GerstnerWaveComponent::addShape(models::DefaultObj* model, s32 shapeIndex) 
     const nn::g3d::ResUserData* meshFog = bone->FindUserData("WaveMeshFog");
     if (meshFog != nullptr && meshFog->GetType() == nn::g3d::ResUserData::Type_Float && meshFog->GetCount() > 4) {
         const f32* values = meshFog->GetFloat();
+        meshColor = {values[0], values[1], values[2], 0.0f};
         shape.m_MeshFog[0] = values[3];
         shape.m_MeshFog[1] = values[4];
-        meshColor = {values[0], values[1], values[2], 0.0f};
     } else {
         shape.m_MeshFog[0] = 5.0f;
         shape.m_MeshFog[1] = 1.0f;
         meshColor = {1.0f, 0.0f, 0.0f, 0.0f};
     }
     vst1q_f32(shape.m_MeshFogColor, meshColor);
-    m_Shapes.push_back(shape);
+    m_Shapes.emplace_back(shape);
+    const std::string& mapName = pouch::g_PouchData->mapName;
+    const char* mapId = mapName.c_str();
+    size_t mapLength = std::strlen(mapId);
 
     // The waves are the map's parameters.
     // The kind, the archive, the property and its name in one block (as the renderer's scopes).
@@ -108,8 +112,7 @@ void GerstnerWaveComponent::addShape(models::DefaultObj* model, s32 shapeIndex) 
         std::string name;
     } scope;
     ParamArchive& archive = scope.archive;
-    const std::string& mapName = pouch::g_PouchData->mapName;
-    FindWaveProperty(scope, mapName.c_str(), std::strlen(mapName.c_str()));
+    FindWaveProperty(scope, mapId, mapLength);
     if (scope.property == nullptr) {
         return;
     }

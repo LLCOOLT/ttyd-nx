@@ -656,11 +656,12 @@ static void RecastAt(const math::Vec3& target_pos) {
 static void SetEventAtParam(const math::Vec3& at, f32 zoom) {
     math::Vec3 target(at);
     gfx::cam::View* view = GetManager()->current()->m_View;
+    math::Vec3 eye(view->m_Eye);
     f32 rate = zoom / 100.0f;
     view->m_At = at;
+    math::Vec3 newEye = eye + (target - eye) * rate;
     view->m_Up = math::Vec3(0.0f, 1.0f, 0.0f);
-    math::Vec3 eye(view->m_Eye);
-    view->m_Eye = eye + (target - eye) * rate;
+    view->m_Eye = newEye;
     view->calcLookAt();
     ClearViewExt(view);
     GetManager()->current()->m_Projection->clearZoom();

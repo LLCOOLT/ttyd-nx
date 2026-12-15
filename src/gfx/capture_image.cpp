@@ -278,11 +278,14 @@ void CaptureImage::calc() {
     scene->waitUpdateTask();
     f32 screenWidth = static_cast<f32>(width);
     f32 scaleX = screenWidth / vget_lane_f32(screen, 0);
-    f32 widthRate = (viewWidth * scaleX) / screenWidth;
     f32 screenHeight = static_cast<f32>(height);
     f32 scaleY = screenHeight / vget_lane_f32(screen, 1);
-    f32 yRate = (y * scaleY) / screenHeight;
-    f32 heightRate = (viewHeight * scaleY) / screenHeight;
+    f32 scaledY = y * scaleY;
+    f32 scaledWidth = viewWidth * scaleX;
+    f32 scaledHeight = viewHeight * scaleY;
+    f32 yRate = scaledY / screenHeight;
+    f32 widthRate = scaledWidth / screenWidth;
+    f32 heightRate = scaledHeight / screenHeight;
     f32 param0 = 1.0f / widthRate;
     f32 param2 = ((-x * scaleX) / screenWidth) * param0;
     f32 param1 = 1.0f / heightRate;
@@ -408,32 +411,37 @@ void CaptureImage::draw(CommandBuffer& buffer) {
     nvnCommandBufferBarrier(buffer.currentNvn(), COPY_BARRIER);
 }
 
-// 0x71009cdeac
+// 0x71009ce89c
 void CaptureImage::setToModel(const char* model, const char* scene, const char* material, const char* suffix,
                               bool useStackTex) {
-    s32 index = useStackTex ? 1 - m_StackIndex : m_StackIndex;
+    // 64-bit: main sign-extends the index on its own (`sxtw`), not folded into the address add.
+    s64 index = useStackTex ? 1 - m_StackIndex : m_StackIndex;
     SceneObj* target = m_Manager->m_Renderer->find<SceneObj>(scene);
     if (target == nullptr) {
         return;
     }
     target->waitUpdateTask();
-    for (ModelObj* obj : target->m_Models) {
+    // By reference: main reads each model pointer from the vector again after every call.
+    for (auto& obj : target->m_Models) {
         if (std::strcmp(model, obj->m_Name) != 0) {
             continue;
         }
         for (s32 i = 0; i < static_cast<nn::g3d::ModelObj*>(obj->getG3dModel())->GetMaterialCount(); i++) {
             nn::g3d::MaterialObj* materialObj =
                 static_cast<nn::g3d::ModelObj*>(obj->getG3dModel())->GetMaterial(i);
-            const nn::g3d::ResMaterial* res = materialObj->GetResource();
-            if (material != nullptr && *material != '\0' && std::strcmp(material, res->GetName()) != 0) {
+            if (material != nullptr && *material != '\0' &&
+                std::strcmp(material, materialObj->GetResource()->GetName()) != 0) {
                 continue;
             }
-            for (s32 sampler = 0; sampler < res->GetSamplerCount(); sampler++) {
-                if (suffix == nullptr || std::strcmp(res->GetSamplerName(sampler), suffix) == 0) {
-                    nn::g3d::TextureRef ref;
-                    ref.pTextureView = m_StackTextures[index].m_View;
-                    ref.descriptorSlot = m_StackTextures[index].m_Slot;
-                    materialObj->SetTexture(sampler, ref);
+            s32 count = materialObj->GetResource()->GetSamplerCount();
+            for (s32 sampler = 0; sampler < count; sampler++) {
+                if (suffix == nullptr ||
+                    std::strcmp(materialObj->GetResource()->GetSamplerName(sampler), suffix) == 0) {
+                    // FAKE: the capture's view and slot are handed over in place as a TextureRef
+                    // (docs/FAKES.md): main reads the new slot only after storing the new view, and
+                    // reads the view again for the change test.
+                    materialObj->SetTexture(sampler,
+                                            reinterpret_cast<const nn::g3d::TextureRef&>(m_StackTextures[index]));
                 }
             }
         }

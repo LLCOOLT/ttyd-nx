@@ -254,8 +254,12 @@ public:
     // An entry of the play history: a voice's name and what happened to it.
     class PlayList {
     public:
-        PlayList(const char* name_, bool start_, bool loop_, bool stop_)
-            : name(), start(), loop(), stop() {
+        // FAKE: the name is cleared by a loop (docs/FAKES.md): while the loop is there, the
+        // flags' bool conversions are sunk to its exit in reverse order, as main has them.
+        PlayList(const char* name_, bool start_, bool loop_, bool stop_) : start(), loop(), stop() {
+            for (s32 i = 0; i < 0x80; i++) {
+                name[i] = 0;
+            }
             strcpy(name, name_);
             start = start_;
             loop = loop_;

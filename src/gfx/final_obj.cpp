@@ -42,11 +42,12 @@ void FinalObj::draw(CommandBuffer& buffer) {
         std::shared_ptr<FrameBuffer> frame = m_Manager->m_SharedFrameBuffer;
         texture = frame->m_Colors[0]->getSlot();
     }
+    nn::gfx::DescriptorSlot sampler = m_SamplerSlot;
     {
         std::shared_ptr<FrameBuffer> frame = m_Manager->m_SceneFrameBuffer;
         texture = frame->m_Colors[0]->getSlot();
     }
-    buffer.current().SetTextureAndSampler(0, nn::gfx::ShaderStage_Pixel, texture, m_SamplerSlot);
+    buffer.current().SetTextureAndSampler(0, nn::gfx::ShaderStage_Pixel, texture, sampler);
     m_Manager->setSceneViewport(buffer);
     ScreenSpaceObj::draw(buffer);
 }

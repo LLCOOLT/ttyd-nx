@@ -15,18 +15,29 @@ Reaction::Reaction(const char* name, s32 id) : State(name, id) {}
 
 // 0x7100547750
 void Reaction::enter(Npc* npc) {
+    // Main inlines changeState into each branch that does not react (two copies, tails merged).
     player::Player* mario = player::GetMario();
-    bool react = npc->m_IsEnemy ? mario->isEnableEncount() : mario->canAct();
-    if (react) {
-        npc->pauseMainAction();
-        npc->runAction(ACTION_TYPE_REACTION, 0x10);
-        if (npc->m_Access != nullptr) {
-            npc->m_Access->state = -1;
+    if (npc->m_IsEnemy) {
+        if (!mario->isEnableEncount()) {
+            npc->changeState(static_cast<NpcStateId>(npc->m_PrevStateId), false);
+            if (g_Manager->m_ReactionNpc == npc) {
+                g_Manager->m_ReactionNpc = nullptr;
+            }
+            return;
+        }
+    } else {
+        if (!mario->canAct()) {
+            npc->changeState(static_cast<NpcStateId>(npc->m_PrevStateId), false);
+            if (g_Manager->m_ReactionNpc == npc) {
+                g_Manager->m_ReactionNpc = nullptr;
+            }
+            return;
         }
     }
-    npc->changeState(static_cast<NpcStateId>(npc->m_PrevStateId), false);
-    if (g_Manager->m_ReactionNpc == npc) {
-        g_Manager->m_ReactionNpc = nullptr;
+    npc->pauseMainAction();
+    npc->runAction(ACTION_TYPE_REACTION, 0x10);
+    if (npc->m_Access != nullptr) {
+        npc->m_Access->state = -1;
     }
 }
 

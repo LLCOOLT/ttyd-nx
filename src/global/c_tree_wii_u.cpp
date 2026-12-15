@@ -211,6 +211,55 @@ static u32 CalcCellCode(const CCollisionScene::FaceLists* lists, const math::Vec
            static_cast<u32>(static_cast<u8>(cellMaxB)) << 16 | static_cast<u32>(static_cast<u8>(cellMinB)) << 24;
 }
 
+// Not a function of its own in main: inlined at link time into CollisionMap::ObjTree::entry. Kept in
+// this unit, the code's stack slot never escapes in entry's own unit, so entry's free of the old
+// cell buffer stays a tail call as in main.
+s32 CCollisionScene::FaceLists::GetCellIndex(const math::Vec3& min, const math::Vec3& max) const {
+    math::Vec3 lo = min - m_Min;
+    math::Vec3 hi = max - m_Min;
+    f32 maxA;
+    f32 minA;
+    f32 sizeA;
+    f32 sizeB;
+    s32 axisB;
+    if (m_Dimension == 2) {
+        maxA = hi.get_z();
+        minA = lo.get_z();
+        sizeA = m_Size.get_z();
+        sizeB = m_Size.get_y();
+        axisB = 1;
+    } else if (m_Dimension == 1) {
+        maxA = hi.get_x();
+        minA = lo.get_x();
+        sizeA = m_Size.get_x();
+        sizeB = m_Size.get_y();
+        axisB = 1;
+    } else {
+        maxA = hi.get_x();
+        minA = lo.get_x();
+        sizeA = m_Size.get_x();
+        sizeB = m_Size.get_z();
+        axisB = 2;
+    }
+    f32 maxB = hi._v[axisB];
+    f32 minB = lo._v[axisB];
+    if (sizeA == 0.0f) {
+        sizeA = 0.01f;
+    }
+    if (sizeB == 0.0f) {
+        sizeB = 0.01f;
+    }
+    f32 resolution = static_cast<f32>(static_cast<s32>(m_Resolution));
+    f32 last = resolution - 1.0f;
+    f32 cellMaxA = std::fmin(std::fmax(maxA / sizeA * resolution, 0.0f), last);
+    f32 cellMinA = std::fmin(std::fmax(minA / sizeA * resolution, 0.0f), last);
+    f32 cellMaxB = std::fmin(std::fmax(maxB / sizeB * resolution, 0.0f), last);
+    f32 cellMinB = std::fmin(std::fmax(minB / sizeB * resolution, 0.0f), last);
+    u32 code = static_cast<u32>(static_cast<u8>(cellMinB)) << 24 | static_cast<u32>(static_cast<u8>(cellMaxB)) << 16 |
+               static_cast<u32>(static_cast<u8>(cellMinA)) << 8 | static_cast<u32>(static_cast<u8>(cellMaxA));
+    return GetCellIndex(reinterpret_cast<const u8*>(&code));
+}
+
 // 0x710021c820
 void CCollisionScene::BuildFaceLists() {
     FaceLists* lists = m_FaceLists;

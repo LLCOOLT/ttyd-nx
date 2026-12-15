@@ -125,7 +125,13 @@ void Manager::main() {
             bool stopped = mario->m_StopWait->isStop();
             bool runTimer = !IsStatusHold(mario);
             if (runTimer) {
-                if (!stopped && IsPlayerInput()) {
+                // The input test first and written out: main tests the sticks as "not all zero" without
+                // branches and joins that with the stop flag (an inline helper returning it does not).
+                const auto& sticks = hid::g_Manager->m_Sticks;
+                if (((hid::g_Manager->m_PadHold & 0x7bc0f) != 0 ||
+                     !(vgetq_lane_f32(sticks, 0) == 0.0f && vgetq_lane_f32(sticks, 1) == 0.0f &&
+                       vgetq_lane_f32(sticks, 2) == 0.0f)) &&
+                    !stopped) {
                     m_StatusTimer = 180;
                 }
                 if (m_StatusTimer != 0) {

@@ -739,6 +739,12 @@ struct CameraLook : public CameraController::VectorBlend {};
 // Takes the view's look-at point when it moved on its own, then, while the free camera is
 // driving this blender (`state` is its input), moves the offset by the input: up with the
 // lift, otherwise along the camera's right and forward directions on the ground.
+// `v` times half of `step`. FAKE (docs/FAKES.md): nodebug, so no variable location is recorded
+// between the two multiplies; main's code is scheduled as if the half had no debug value there.
+__attribute__((nodebug)) static inline f32 HalfStepTimes(f32 v, f32 step) {
+    return (step * 0.5f) * v;
+}
+
 void UpdateCameraLook(CameraLook* look, const Camera* camera, const void* state, f32 step) {
     look->follow(camera->m_View->m_At);
     if (!look->m_Blending || state == nullptr) {
@@ -754,7 +760,6 @@ void UpdateCameraLook(CameraLook* look, const Camera* camera, const void* state,
         f32 move = (step * 0.5f) * lift;
         offset.set_y(y + scale * move);
     } else {
-        f32 half = step * 0.5f;
         // The camera's right and forward directions on the ground, from its view matrix.
         const float32x4_t row0 = camera->m_ViewMtx._m.val[0];
         const float32x4_t row2 = camera->m_ViewMtx._m.val[2];
@@ -768,11 +773,11 @@ void UpdateCameraLook(CameraLook* look, const Camera* camera, const void* state,
         }
         const float32x4_t mx = vld1q_f32(&input->m_Move.x);
         f32 moveX = (right * vgetq_lane_f32(mx, 0) - forward * vgetq_lane_f32(mx, 1)).get_x();
-        offset.set_x(offset.get_x() + scale * (half * (((*look->m_Speed * moveX) * 0.1f) * 50.0f)));
+        offset.set_x(offset.get_x() + scale * HalfStepTimes(((*look->m_Speed * moveX) * 0.1f) * 50.0f, step));
         look->m_Offset._v = offset._v;
         const float32x4_t mz = vld1q_f32(&input->m_Move.x);
         f32 moveZ = right.get_z() * vgetq_lane_f32(mz, 0) - forward.get_z() * vgetq_lane_f32(mz, 1);
-        offset.set_z(offset.get_z() + scale * (half * (((*look->m_Speed * moveZ) * 0.1f) * 50.0f)));
+        offset.set_z(offset.get_z() + scale * HalfStepTimes(((*look->m_Speed * moveZ) * 0.1f) * 50.0f, step));
     }
     look->m_Offset._v = offset._v;
 }

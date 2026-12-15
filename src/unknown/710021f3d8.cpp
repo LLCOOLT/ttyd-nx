@@ -52,6 +52,7 @@ bool collision::hit::CheckCTree::checkSegmentScene(const CollisionSegment& segme
                                                    const u64* filter, const void* ignore, u64 mask,
                                                    u64 exclude) const {
     CCollisionScene* scene = m_MeshData->m_Scene.get();
+    CMeshT* sceneMesh = &scene->m_Mesh;
     const math::Vec3& end = segment.m_End;
     CFaceList faces;
     SegmentHit hit;
@@ -61,7 +62,9 @@ bool collision::hit::CheckCTree::checkSegmentScene(const CollisionSegment& segme
                                  m_MeshData->m_Tree.get(), m_MeshData->m_Scene.get(), false, mask, exclude, nullptr,
                                  reinterpret_cast<FaceFilter>(const_cast<void*>(ignore)));
     } else {
-        std::memcpy(&faces, reinterpret_cast<const void*>(*filter), 12);
+        const CFaceList* src = reinterpret_cast<const CFaceList*>(*filter);
+        faces.m_Faces = src->m_Faces;
+        faces.m_Count = src->m_Count;
         found = HitSegmentFaceList(segment.m_Start, end, reinterpret_cast<CFaceHitQuery*>(&hit),
                                    &faces, false, mask, reinterpret_cast<FaceFilter>(const_cast<void*>(ignore)),
                                    exclude);
@@ -71,7 +74,6 @@ bool collision::hit::CheckCTree::checkSegmentScene(const CollisionSegment& segme
     }
     f32 distance = (hit.m_Pos - segment.m_Start).Length();
 
-    CMeshT* sceneMesh = &scene->m_Mesh;
     const char* object = sceneMesh->GetName();
     const char* shape;
     CCollisionSceneWiiU* meshes = m_MeshData->m_Scene.get();
@@ -86,14 +88,14 @@ bool collision::hit::CheckCTree::checkSegmentScene(const CollisionSegment& segme
         CMeshWiiU* mesh = m_MeshData->m_Scene.get()->GetMesh(hit.m_Mesh);
         object = reinterpret_cast<const std::string*>(reinterpret_cast<const u8*>(mesh) + 0x1b0)->c_str();
     }
-    result->m_Shape = shape;
-    result->m_Object = object;
-    result->m_Distance = distance;
     std::memcpy(&result->m_Hit.m_Attribute, &hit, sizeof(CFaceHitQuery::FaceInfo));
     result->m_Hit.m_HitDistance = hit.m_Distance;
     result->m_Hit.m_Normal = hit.m_Normal;
     result->m_Hit.m_Pos = hit.m_Pos;
     result->m_Hit.m_Contact = hit.m_Contact;
+    result->m_Shape = shape;
+    result->m_Object = object;
+    result->m_Distance = distance;
     return true;
 }
 

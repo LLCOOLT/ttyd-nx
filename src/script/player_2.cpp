@@ -1156,7 +1156,7 @@ void GetRollSpeedParams(Player* player, f32* speed, f32* accel) {
     if (pouch::g_PouchData->isSlowGo()) {
         baseSpeed = player->m_Style->m_WalkSpeed;
     }
-    f32 s9 = player->m_StickMoveScale * (baseSpeed * 0.5f * 10.0f);
+    f32 s9 = (baseSpeed * 0.5f * 10.0f) * player->m_StickMoveScale;
     f32 s10 = g_MoveWork.rollFlagA8 ? g_MoveWork.rollFloatAC : 0.025f;
     f32 s12 = s9 / 0.05f;
 
@@ -1182,13 +1182,14 @@ void GetRollSpeedParams(Player* player, f32* speed, f32* accel) {
     f32 multX = (scaleX - 1.0f) * tX + 1.0f;
     bool moonX = player->isMoonGravity();
     f32 adjX = moonX ? multX * 0.5f : multX;
+    f32 limitX = s12 * adjX * g_RollUnk540;
     f32 clampLimX = moonX ? 30.0f : 60.0f;
     f32 maxSpeedX = adjX * 60.0f;
 
     f32 d1 = s10 * g_RollUnk530;
     f32 d2 = s10 * g_RollUnk538;
     if (g_MoveWork.rollFlagA9) {
-        f32 limit = s12 * adjX * g_RollUnk540;
+        f32 limit = limitX;
         if (d1 > 0.0f) {
             d1 = std::fmax(std::fmin(d1, limit - *speed), 0.0f);
         } else {
@@ -1229,13 +1230,14 @@ void GetRollSpeedParams(Player* player, f32* speed, f32* accel) {
     f32 multZ = (scaleZ - 1.0f) * tZ + 1.0f;
     bool moonZ = player->isMoonGravity();
     f32 adjZ = moonZ ? multZ * 0.5f : multZ;
+    f32 limitZ = s12 * adjZ * g_RollUnk540;
     f32 clampLimZ = moonZ ? 30.0f : 60.0f;
     f32 maxSpeedZ = adjZ * 60.0f;
 
     f32 a1 = s10 * -g_RollUnk534;
     f32 a2 = s10 * -g_RollUnk53c;
     if (g_MoveWork.rollFlagA9) {
-        f32 limit = s12 * adjZ * g_RollUnk540;
+        f32 limit = limitZ;
         if (a1 > 0.0f) {
             a1 = std::fmax(std::fmin(a1, limit - *accel), 0.0f);
         } else {

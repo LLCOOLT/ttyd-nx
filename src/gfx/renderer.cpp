@@ -7,6 +7,7 @@
 #include <functional>
 #include <memory>
 
+#include "fake.h"
 #include "fs/manager.h"
 #include "gfx/env2d_obj.h"
 #include "gfx/env_obj.h"
@@ -472,13 +473,13 @@ void Renderer::sendEvent(s32 event, const void* arg) {
                 }
             }
         }
-        if (m_BakeSunLight.isValid()) {
-            m_BakeSunLight.m_Light->m_Azimuth = azimuth;
-            m_BakeSunLight.m_Light->m_Altitude = altitude;
-            m_BakeSunLight.m_Light->m_Direction = CalcLightDirection(azimuth, altitude);
+        if (m_BakeSunLight.m_Handle.isValid()) {
+            m_BakeSunLight.m_Handle.m_Light->m_Azimuth = azimuth;
+            m_BakeSunLight.m_Handle.m_Light->m_Altitude = altitude;
+            m_BakeSunLight.m_Handle.m_Light->m_Direction = CalcLightDirection(azimuth, altitude);
         }
-        if (m_BakeSunLight.isValid()) {
-            m_BakeSunLight.m_Light->m_Color._v = nn::util::neon::VectorSetLanes(red, green, blue);
+        if (m_BakeSunLight.m_Handle.isValid()) {
+            m_BakeSunLight.m_Handle.m_Light->m_Color._v = nn::util::neon::VectorSetLanes(red, green, blue);
         }
         sendToTarget = true;
         break;
@@ -562,6 +563,11 @@ void Renderer::bindMaterialBlock(CommandBuffer& buffer, const nn::g3d::MaterialO
     if (material.IsBlockBufferValid()) {
         size_t size = material.GetMaterialBlockSize();
         s32 current = buffer.m_Current;
+        // FAKE (docs/FAKES.md): three empty asm lines lengthen the block's live range past the
+        // material's, so the register allocator hands the block x20 and the material x21.
+        FAKE_BARRIER();
+        FAKE_BARRIER();
+        FAKE_BARRIER();
         nn::gfx::GpuAddress address;
         block->GetGpuAddress(&address);
         nn::gfx::CommandBuffer& commands = buffer.m_Buffers[current];
@@ -605,6 +611,7 @@ void Renderer::loadOptimization(const std::string& id) {
 
 // 0x710034ddf0
 void Renderer::startup() {
+    m_ManualSunEnable = true;
     {
         std::shared_ptr<LightProbeManager> probes = m_Manager->m_LightProbes;
         while (probes->m_Depth > 0) {
@@ -613,13 +620,12 @@ void Renderer::startup() {
         probes->reset(0);
     }
     for (s32 i = 0; i < 2; i++) {
-        std::vector<fs::File*>& files = m_ParamsFiles[i];
+        auto& files = m_ParamsFiles[i];
         for (fs::File* file : files) {
             file->m_Manager->release(file);
         }
         files.clear();
     }
-    m_ManualSunEnable = true;
     m_StartupFlags[0] = false;
     m_StartupFlags[1] = false;
     m_StartupFlags[2] = false;
@@ -728,12 +734,21 @@ bool Renderer::changeItemParams(const char* id, size_t length, bool reset, bool 
         m_ItemSubSettingApplied = applied;
         m_ItemParamsId.clear();
     }
+    // FAKE: a local archive type with a constructor (docs/FAKES.md). Main zeroes the archive in a
+    // constructor of its own and the scope's other fields in place, with &scope.name between the two.
+    struct EmptyArchive : ParamArchive {
+        EmptyArchive() {
+            m_Property = nullptr;
+            m_Table = nullptr;
+            m_IsReading = false;
+        }
+    };
     struct {
         s32 kind = scene::StartupData::KIND_ITEM;
-        ParamArchive archive = {nullptr, nullptr, false};
+        EmptyArchive archive;
         fs::ArchiveProperties::Property* property = nullptr;
         std::string name;
-    } scope;
+    } scope{};
     ParamArchive& archive = scope.archive;
     FindProperty(scope, id, length, reset);
     if (scope.property != nullptr) {
@@ -759,7 +774,24 @@ bool Renderer::changeItemParams(const char* id, size_t length, bool reset, bool 
         } else {
             useSubSettingRef = useSubSetting;
         }
-        archive.popPrefix();
+        // FAKE: archive.popPrefix() with a plain load of m_Property (docs/FAKES.md): main loads it
+        // before the flag store, which the header's volatile load keeps after it.
+        {
+            fs::ArchiveProperties::Property* property = archive.m_Property;
+            if (property != nullptr) {
+                std::string& prefix = property->m_Prefix;
+                size_t pos = prefix.find_last_of("/", prefix.size() - 2);
+                if (pos != std::string::npos) {
+                    prefix.erase(pos + 1);
+                }
+            } else if (ParamTable* table = archive.loadTable()) {
+                std::string& prefix = table->m_Prefix;
+                size_t pos = prefix.find_last_of("/", prefix.size() - 2);
+                if (pos != std::string::npos) {
+                    prefix.erase(pos + 1);
+                }
+            }
+        }
         m_ItemParamsId = scope.name;
     }
     m_ItemSubSettingApplied = m_ItemUseSubSetting;
@@ -781,7 +813,7 @@ static inline const RenderParamsEntry* FindParams(const Renderer* renderer, cons
 }
 
 // 0x710035133c
-bool Renderer::changeSubRenderParams(std::string id, s32 mode, s32 ease, f32 sec) {
+bool Renderer::changeSubRenderParams(std::string id, f32 sec, s32 mode, s32 ease) {
     bool loaded = m_HasRenderParams;
     if (!loaded) {
         return false;
@@ -813,16 +845,11 @@ bool Renderer::changeSubRenderParams(std::string id, s32 mode, s32 ease, f32 sec
     f32 blue = 0.0f;
     {
         std::shared_ptr<LightProbeManager> probes = m_Manager->m_LightProbes;
-        if (probes->m_Header != nullptr) {
-            const LightProbeManager::Header* header = probes->getLevelHeader();
-            red = header->m_SunColor[0];
-            green = header->m_SunColor[1];
-            blue = header->m_SunColor[2];
-        }
+        probes->getSunColor(red, green, blue);
     }
-    if (m_BakeSunLight.isValid()) {
-        m_BakeSunLight.m_Light->m_Color._v = nn::util::neon::VectorSetLanes(red, green, blue);
-    }
+    nn::util::Vector3fType color;
+    color._v = nn::util::neon::VectorSetLanes(red, green, blue);
+    m_BakeSunLight.m_Handle.setColor(color);
     m_SubBlendState = 0;
     return loaded;
 }
@@ -869,7 +896,7 @@ bool Renderer::changeSubRenderParamsByPlace(std::string place, f32 sec) {
                 if (base == nullptr) {
                     return false;
                 }
-                return changeSubRenderParams(std::string(base[static_cast<u32>(i)].m_Category), 0, 0, sec);
+                return changeSubRenderParams(std::string(base[static_cast<u32>(i)].m_Category), sec, 0, 0);
             }
             count++;
         }
@@ -896,20 +923,11 @@ void Renderer::changeGridLightProbe(const char* id, size_t length) {
     f32 blue = 0.0f;
     {
         std::shared_ptr<LightProbeManager> probes = m_Manager->m_LightProbes;
-        const LightProbeManager::Header* header = probes->m_Header;
-        if (header != nullptr) {
-            size_t index = probes->m_SubProbeIndex - 1;
-            if (index < probes->m_SubProbes.size()) {
-                header = probes->m_SubProbes[index].m_Header;
-            }
-            red = header->m_SunColor[0];
-            green = header->m_SunColor[1];
-            blue = header->m_SunColor[2];
-        }
+        probes->getSunColor(red, green, blue);
     }
     nn::util::Vector3fType color;
     color._v = nn::util::neon::VectorSetLanes(red, green, blue);
-    m_BakeSunLight.setColor(color);
+    m_BakeSunLight.m_Handle.setColor(color);
 }
 
 // 0x710035226c
@@ -942,7 +960,7 @@ void Renderer::clearOtherRenderParams() {
 // A call of changeSubRenderParams from an inlined helper: its string argument then gets lifetime
 // markers and shares its stack slot.
 __attribute__((always_inline)) static inline void ChangeSubParams(Renderer* renderer, const char* category) {
-    renderer->changeSubRenderParams(std::string(category), 1, 0, 0.0f);
+    renderer->changeSubRenderParams(std::string(category), 0.0f, 1, 0);
 }
 
 // 0x71003524dc
@@ -1215,10 +1233,10 @@ void Renderer::exchangeEnvParams(fs::ArchiveProperties::Property* property, bool
     if (reset) {
         f32 azimuth = m_EventShadowLight.m_Owner->m_Azimuth;
         f32 altitude = m_EventShadowLight.m_Owner->m_Altitude;
-        if (m_EventShadowLight.isValid()) {
-            m_EventShadowLight.m_Light->m_Azimuth = azimuth;
-            m_EventShadowLight.m_Light->m_Altitude = altitude;
-            m_EventShadowLight.m_Light->m_Direction = CalcLightDirection(azimuth, altitude);
+        if (m_EventShadowLight.m_Handle.isValid()) {
+            m_EventShadowLight.m_Handle.m_Light->m_Azimuth = azimuth;
+            m_EventShadowLight.m_Handle.m_Light->m_Altitude = altitude;
+            m_EventShadowLight.m_Handle.m_Light->m_Direction = CalcLightDirection(azimuth, altitude);
         }
     }
     archive.popPrefix();
@@ -1902,7 +1920,7 @@ void Renderer::calc() {
     }
     // When the sun in use (the manual or the baked one) has turned, every render object hears of it.
     {
-        const DirectionalLight& sun = m_ManualSunEnable ? m_GlobalLight : m_BakeSunLight;
+        const DirectionalLight& sun = m_ManualSunEnable ? m_GlobalLight.m_Handle : m_BakeSunLight.m_Handle;
         if (sun.m_Light->m_Azimuth != m_LastSunAzimuth || sun.m_Light->m_Altitude != m_LastSunAltitude) {
             m_LastSunAzimuth = sun.m_Light->m_Azimuth;
             m_LastSunAltitude = sun.m_Light->m_Altitude;
@@ -2003,7 +2021,7 @@ void Renderer::calc() {
         exposure = exp2f(sceneExposureBias);
     }
     f32 inverseExposure = 1.0f / exposure;
-    const DirectionalLight& sun = m_ManualSunEnable ? m_GlobalLight : m_BakeSunLight;
+    const DirectionalLight& sun = m_ManualSunEnable ? m_GlobalLight.m_Handle : m_BakeSunLight.m_Handle;
     f32 sunLuminance = vget_lane_f32(
         nn::util::neon::VectorDot(sun.m_Light->m_Color._v, nn::util::neon::VectorSet(1.0f, 1.0f, 1.0f, 0.0f)), 0);
     f32 sunShare = sunLuminance > 1.1920929e-07f ? 1.0f : 0.5f;
@@ -2103,9 +2121,5 @@ RenderParamsEntry::RenderParamsEntry() {
     init();
     std::memset(m_Category, 0, sizeof(m_Category));
 }
-
-DirectionalLight::~DirectionalLight() {}
-
-AmbientLight::~AmbientLight() {}
 
 }  // namespace gfx

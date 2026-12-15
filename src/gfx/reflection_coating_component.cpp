@@ -25,6 +25,36 @@ ReflectionCoatingComponent::~ReflectionCoatingComponent() {
     m_Sampler.finalize();
 }
 
+// FAKE: unit-local ResMaterial::FindUserData without the m_pUserDataArray null check in
+// ResMaterial::FindUserDataInline (include/nn/g3d/g3d_MaterialObj.h), which main's inlined
+// FindUserData omits.
+static inline const nn::g3d::ResUserData* FindMaterialUserData(const nn::g3d::ResMaterial* mat, const char* name) {
+    const auto* dic = *reinterpret_cast<const nn::g3d::ResDic* const*>(reinterpret_cast<const u8*>(mat) + 0x70);
+    if (dic == nullptr) {
+        return nullptr;
+    }
+    int index = dic->FindIndex(name);
+    if (index == -1) {
+        return nullptr;
+    }
+    const auto* arr = *reinterpret_cast<const nn::g3d::ResUserData* const*>(reinterpret_cast<const u8*>(mat) + 0x68);
+    return &arr[index];
+}
+
+static inline void SplitValue(const std::string& entry, std::string& key, std::string& value) {
+    std::string* part = &key;
+    size_t size = entry.size();
+    const char* data = entry.data();
+    for (size_t i = 0; i < size; i++) {
+        char c = data[i];
+        if (c == '=') {
+            part = &value;
+        } else {
+            part->push_back(c);
+        }
+    }
+}
+
 // 0x7100a7f7fc
 void ReflectionCoatingComponent::addCoating(models::DefaultObj* model, s32 shapeIndex, s32 subIndex) {
     if (m_Model == nullptr) {
@@ -32,7 +62,7 @@ void ReflectionCoatingComponent::addCoating(models::DefaultObj* model, s32 shape
     }
     nn::g3d::ModelObj* g3d = static_cast<nn::g3d::ModelObj*>(m_Model->getG3dModel());
     u16 materialIndex = g3d->GetShape(shapeIndex)->GetResource()->GetMaterialIndex();
-    const nn::g3d::ResUserData* data = model->m_Materials[materialIndex]->m_Res->FindUserData("Coating");
+    const nn::g3d::ResUserData* data = FindMaterialUserData(model->m_Materials[materialIndex]->m_Res, "Coating");
 
     // The values are "key=value" strings; "DM" names the texture.
     nn::gfx::DescriptorSlot texture;
@@ -40,15 +70,8 @@ void ReflectionCoatingComponent::addCoating(models::DefaultObj* model, s32 shape
         std::string entry(data->GetString()[i]->chars);
         std::string key;
         std::string value;
-        std::string* part = &key;
-        for (char c : entry) {
-            if (c == '=') {
-                part = &value;
-            } else {
-                part->push_back(c);
-            }
-        }
-        if (key.size() == 2 && key.compare(0, std::string::npos, "DM", 2) == 0) {
+        SplitValue(entry, key, value);
+        if (key == "DM") {
             texture = g_Manager->m_TextureLibrary->findTexture(0, value.c_str());
         }
     }
@@ -57,7 +80,7 @@ void ReflectionCoatingComponent::addCoating(models::DefaultObj* model, s32 shape
     coating.m_ShapeIndex = shapeIndex;
     coating.m_SubIndex = subIndex;
     coating.m_TextureSlot = texture;
-    m_Coatings.push_back(coating);
+    m_Coatings.emplace_back(coating);
 }
 
 // 0x7100a7fca4

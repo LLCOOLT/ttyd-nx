@@ -10,12 +10,23 @@
 #include "wld/chr/chr.h"
 
 namespace wld {
+namespace cam {
+class RoadData;
+}
 namespace chr {
 
 class Manager {
 public:
+    // The battle's managers leave m_Road unset; the field's pass their road camera data.
     Manager()
         : m_Stopped(false), pad_19(0), m_DrawDebugState(false), m_DrawDebugNameState(false), m_DrawDebugName(0) {}
+    explicit Manager(cam::RoadData* road)
+        : m_Stopped(false),
+          pad_19(0),
+          m_DrawDebugState(false),
+          m_DrawDebugNameState(false),
+          m_DrawDebugName(0),
+          m_Road(road) {}
     virtual ~Manager();
     // Slots 2 and 3 (0x710041fd58, 0x710041fddc): the field's update and updateLate call them on
     // every sub-manager.
@@ -42,6 +53,9 @@ public:
     bool m_DrawDebugState;      // 0x1a (drawDebugState)
     bool m_DrawDebugNameState;  // 0x1b (drawDebugName: also print State[...])
     s32 m_DrawDebugName;        // 0x1c (drawDebugName, when above 0)
+    // 0x20: the field's managers keep their road camera data here (fld::Manager::setup reads it
+    // through the base).
+    cam::RoadData* m_Road;
 };
 
 // The characters' manager (0x710257a1b0, reached directly).

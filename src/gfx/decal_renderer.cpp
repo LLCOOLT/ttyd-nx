@@ -84,24 +84,22 @@ struct UniformBlock {
     // The decal's shields (world to each shield's space), by DecalRenderer::calc.
     nn::util::FloatColumnMajor4x3 m_ShieldMatrices[DecalRenderer::DECAL_SHIELD_COUNT];  // 0x060
     u8 pad_2a0[0x360 - 0x2a0];
-    // As the constructor writes them; calc writes the same space through the named members.
+    nn::util::Float4 m_ViewNormal;  // 0x360: the box's normal in view space, w 1
+    // DecalParams 4-7: the size of the part of the texture used, then its start.
+    nn::util::Float4 m_TexRange;  // 0x370
+    // The intensity (over the height for "fake_reflection", the edge colour for "kururin"),
+    // DecalParams 10, 0 and the opacity.
+    nn::util::Float4 m_Values;   // 0x380
+    nn::util::Float4 m_Normal;   // 0x390: w 1
+    nn::util::Float4 m_Tangent;  // 0x3a0: w 1
     union {
-        nn::util::Float4 m_Params[6];  // 0x360
+        // As the constructor writes them: a vector, then eight cleared values.
         struct {
-            nn::util::Float4 m_ViewNormal;  // 0x360: the box's normal in view space, w 1
-            // DecalParams 4-7: the size of the part of the texture used, then its start.
-            nn::util::Float4 m_TexRange;  // 0x370
-            // The intensity (over the height for "fake_reflection", the edge colour for
-            // "kururin"), DecalParams 10, 0 and the opacity.
-            nn::util::Float4 m_Values;   // 0x380
-            nn::util::Float4 m_Normal;   // 0x390: w 1
-            nn::util::Float4 m_Tangent;  // 0x3a0: w 1
-            f32 m_TexSrt[4];             // 0x3b0: the material's "texsrt0", then m_TexSrtRest
-        };
-    };
-    union {
-        f32 m_Extra[8];  // 0x3c0: cleared by the constructor
+            nn::util::Float4 m_Srt;  // 0x3b0
+            f32 m_Cleared[8];        // 0x3c0
+        } m_Tail;
         struct {
+            f32 m_TexSrt[4];                   // 0x3b0: the material's "texsrt0", then m_TexSrtRest
             f32 m_TexSrtRest[2];               // 0x3c0: the rest of "texsrt0"
             f32 m_TexSrtPad[2];                // 0x3c8
             nn::util::Float4 m_EmissionRates;  // 0x3d0: the emission and the two apply rates
@@ -512,22 +510,20 @@ DecalRenderer::DecalRenderer(Manager& manager)
         constants.initialize(memory, sizeof(UniformBlock));
         constants.fill<UniformBlock>(MakeFunction<void(UniformBlock*)>([](UniformBlock* block) {
             nn::util::MatrixStore(&block->m_Matrices[0], nn::util::MatrixRowMajor4x3f::ConstantIdentity);
-            nn::util::Vector4fType params0 = {nn::util::neon::VectorSet(0.0f, 1.0f, 0.0f, 0.0f)};
-            nn::util::VectorStore(&block->m_Params[0], params0);
-            nn::util::Vector4fType params1 = {nn::util::neon::VectorSet(1.0f, 1.0f, 0.0f, 0.0f)};
-            nn::util::VectorStore(&block->m_Params[1], params1);
-            nn::util::Vector4fType params2 = {nn::util::neon::VectorSet(0.0f, 0.0f, 0.0f, 0.0f)};
-            nn::util::VectorStore(&block->m_Params[2], params2);
-            nn::util::Vector4fType params3 = {nn::util::neon::VectorSet(0.0f, 1.0f, 0.0f, 1.0f)};
-            nn::util::VectorStore(&block->m_Params[3], params3);
-            nn::util::Vector4fType params4 = {nn::util::neon::VectorSet(1.0f, 0.0f, 0.0f, 1.0f)};
-            nn::util::VectorStore(&block->m_Params[4], params4);
-            nn::util::Vector4fType params5 = {nn::util::neon::VectorSet(1.0f, 0.0f, 0.0f, 1.0f)};
-            nn::util::VectorStore(&block->m_Params[5], params5);
             nn::util::MatrixStore(&block->m_Matrices[1], nn::util::MatrixRowMajor4x3f::ConstantIdentity);
-            for (f32& value : block->m_Extra) {
-                value = 0.0f;
-            }
+            nn::util::Vector4fType params0 = {nn::util::neon::VectorSet(0.0f, 1.0f, 0.0f, 0.0f)};
+            nn::util::VectorStore(&block->m_ViewNormal, params0);
+            nn::util::Vector4fType params1 = {nn::util::neon::VectorSet(1.0f, 1.0f, 0.0f, 0.0f)};
+            nn::util::VectorStore(&block->m_TexRange, params1);
+            nn::util::Vector4fType params2 = {nn::util::neon::VectorSet(0.0f, 0.0f, 0.0f, 0.0f)};
+            nn::util::VectorStore(&block->m_Values, params2);
+            nn::util::Vector4fType params3 = {nn::util::neon::VectorSet(0.0f, 1.0f, 0.0f, 1.0f)};
+            nn::util::VectorStore(&block->m_Normal, params3);
+            nn::util::Vector4fType params4 = {nn::util::neon::VectorSet(1.0f, 0.0f, 0.0f, 1.0f)};
+            nn::util::VectorStore(&block->m_Tangent, params4);
+            nn::util::Vector4fType params5 = {nn::util::neon::VectorSet(1.0f, 0.0f, 0.0f, 1.0f)};
+            nn::util::VectorStore(&block->m_Tail.m_Srt, params5);
+            std::memset(block->m_Tail.m_Cleared, 0, sizeof(block->m_Tail.m_Cleared));
         }));
     }
 
@@ -1264,13 +1260,35 @@ void DecalRendererOnOcclusion::exchangeParams(ParamArchive& archive) {
     }
 }
 
+// FAKE (docs/FAKES.md): main inlines the out-of-line ResShaderArchive::FindShadingModel
+// (0x710024fdc8, default_obj.cpp), whose array load stays behind the index test. The header's const
+// inline lets SimplifyCFG hoist it (a dereferenceable `this`), and MachineCSE then shares the
+// zero-length compare. This copy reads the archive through a mirror of its first fields.
+struct ShaderArchiveFields {
+    u8 m_Reserved00[0x10];
+    nn::g3d::ResShadingModel* m_pShadingModelArray;
+    const nn::util::ResDic* m_pShadingModelDic;
+};
+static nn::g3d::ResShadingModel* FindShadingModelOutOfLine(const nn::g3d::ResShaderArchive* archive,
+                                                            const char* name) {
+    const ShaderArchiveFields* fields = reinterpret_cast<const ShaderArchiveFields*>(archive);
+    if (fields->m_pShadingModelDic == nullptr) {
+        return nullptr;
+    }
+    int index = fields->m_pShadingModelDic->FindIndex(name);
+    if (index == -1) {
+        return nullptr;
+    }
+    return &fields->m_pShadingModelArray[index];
+}
+
 // 0x710039a94c
 void DecalShader::load(const std::string& name) {
     std::vector<std::shared_ptr<Shader>> none;
     ShaderVariations variations = {};
     variations.m_Options.reserve(16);
     const nn::g3d::ResShaderArchive* archive = g_Manager->m_ShaderLibrary->find("decal");
-    const nn::g3d::ResShadingModel* model = archive->FindShadingModel(name.c_str());
+    const nn::g3d::ResShadingModel* model = FindShadingModelOutOfLine(archive, name.c_str());
     s32 count = model->GetStaticOptionCount();
     for (s32 i = 0; i < count; i++) {
         const nn::g3d::ResShaderOption* option = model->GetStaticOption(i);

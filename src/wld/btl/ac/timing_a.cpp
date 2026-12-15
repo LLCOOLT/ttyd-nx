@@ -151,53 +151,63 @@ s32 TimingAResult() {
         frames = entry->frames;
     }
 
-    if ((ac->m_Flags & AC_FLAG_AUTO) && (ac->m_Unit->m_Token & unit::UNITTOKEN_CONFUSE_ACT)) {
-        std::uniform_int_distribution<s32> dist(0, 99);
-        if (dist(math::g_RandomEngine) < AUTO_SUCCESS_RATE) {
-            ac->m_ResultCountAC++;
-            ac->m_Result = AC_RESULT_SUCCESS;
-            return AC_RESULT_SUCCESS;
+    // The auto (confused) branch is written last: main places its join block (the m_Result store)
+    // just before the return block, so post-RA tail duplication leaves it alone.
+    if (!((ac->m_Flags & AC_FLAG_AUTO) && (ac->m_Unit->m_Token & unit::UNITTOKEN_CONFUSE_ACT))) {
+        s32 windowStart = ac->m_Params[0];
+        s32 windowEnd = ac->m_Params[1];
+        ac->m_Result = AC_RESULT_MISS;
+        // Presses in the frames before the window: two or more is mashing.
+        u32 early = 0;
+        for (s32 i = 0; i < windowStart; i++) {
+            early += PressedA(i);
         }
+        if (!(early >= 2)) {
+            // A press between the window's start and end loses the command. Counted down from the
+            // window's length (main's guard is a signed `subs; b.le`, the frame index stays 32 bit).
+            u32 late = 0;
+            u32 frame = windowStart;
+            for (s32 n = windowEnd - windowStart; n > 0; n--) {
+                late += PressedA(frame++);
+            }
+            if (late != 0) {
+                ac->m_OutputParams[0] = 0;
+                ac->m_ResultAC = 0;
+                return AC_RESULT_MISS;
+            }
+            // A press in the timing frames succeeds. A pointer walk: main's loop steps the pointer
+            // before the counter (LSR follows the IV's use order L7).
+            u32* trig = g_BtlPads[0].m_Trigger;
+            if (frames > 0) {
+                for (u64 i = 0; i < (u32)frames; i++, trig++) {
+                    if ((*trig >> 8) & 1) {
+                        ac->m_OutputParams[0] = 3;
+                        ac->m_Result = AC_RESULT_SUCCESS;
+                        ac->m_ResultAC = 3;
+                        ac->m_ResultCountAC = count + 1;
+                        return AC_RESULT_SUCCESS;
+                    }
+                }
+            }
+            if (early == 0) {
+                ac->m_OutputParams[0] = 2;
+                ac->m_ResultAC = 2;
+                return AC_RESULT_MISS;
+            }
+        }
+        ac->m_OutputParams[0] = 1;
+        ac->m_ResultAC = 1;
         return AC_RESULT_MISS;
     }
 
-    s32 windowStart = ac->m_Params[0];
-    s32 windowEnd = ac->m_Params[1];
-    ac->m_Result = AC_RESULT_MISS;
-    // Presses in the frames before the window: two or more is mashing.
-    u32 early = 0;
-    for (s32 i = 0; i < windowStart; i++) {
-        early += PressedA(i);
+    std::uniform_int_distribution<s32> dist(0, 99);
+    s32 result = AC_RESULT_MISS;
+    if (dist(math::g_RandomEngine) < AUTO_SUCCESS_RATE) {
+        ac->m_ResultCountAC++;
+        result = AC_RESULT_SUCCESS;
     }
-    if (early < 2) {
-        // A press between the window's start and end loses the command.
-        u32 late = 0;
-        for (u32 i = windowStart; i < windowEnd; i++) {
-            late += PressedA(i);
-        }
-        if (late != 0) {
-            ac->m_OutputParams[0] = 0;
-            ac->m_ResultAC = 0;
-            return AC_RESULT_MISS;
-        }
-        for (s32 i = 0; i < frames; i++) {
-            if (PressedA(i)) {
-                ac->m_OutputParams[0] = 3;
-                ac->m_Result = AC_RESULT_SUCCESS;
-                ac->m_ResultAC = 3;
-                ac->m_ResultCountAC = count + 1;
-                return AC_RESULT_SUCCESS;
-            }
-        }
-        if (early == 0) {
-            ac->m_OutputParams[0] = 2;
-            ac->m_ResultAC = 2;
-            return AC_RESULT_MISS;
-        }
-    }
-    ac->m_OutputParams[0] = 1;
-    ac->m_ResultAC = 1;
-    return AC_RESULT_MISS;
+    ac->m_Result = result;
+    return result;
 }
 
 // Stops the action command: moves its step (ACWork::m_Timer) to the closing one.

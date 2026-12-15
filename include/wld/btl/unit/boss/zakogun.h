@@ -54,50 +54,69 @@ struct ZakoGun {
     u8 pad_9c[0xa0 - 0x9c];
 };
 
+// FAKE: one of the work's models. Main never stores the handle's vptr in the work: it sets only the
+// handle's fields after it (util::HandleData's defaults), so the handle sits in raw storage with only
+// those constructed (docs/FAKES.md).
+class ZakoModelSlot {
+public:
+    ZakoModelSlot() { util::HandleData* d = new (m_Storage + sizeof(void*)) util::HandleData(util::HandleData::NoInit()); d->m_Index = util::HANDLE_INDEX_NONE; d->m_Serial = 0; d->m_Object = nullptr; d->m_Type = util::HANDLE_TYPE_NONE; }
+    ZakoModelSlot& operator=(const ModelHandle& handle) {
+        *reinterpret_cast<ModelHandle*>(m_Storage) = handle;
+        return *this;
+    }
+    Model* operator->() { return reinterpret_cast<ModelHandle*>(m_Storage)->operator->(); }
+    Model* get() { return reinterpret_cast<ModelHandle*>(m_Storage)->get(); }
+
+private:
+    alignas(ModelHandle) u8 m_Storage[sizeof(ModelHandle)];
+};
+
 // The horde's shared work (0x1a0 bytes; allocated by ZakogunExtInit).
 struct ZakoGunWork {
     // The formation in use: 0 to 2 for group1 to group3.
-    s32 flag;      // 0x00
+    s32 flag = 0;      // 0x00
     // The index of the unit the formation attacks (BattleWork::m_Units).
-    s32 targetId;  // 0x04
-    u8 pad_8[0x20 - 0x8];
+    s32 targetId = 0;  // 0x04
+    u8 pad_8[0x10 - 0x8];
+    math::Vec3 unk_10;  // 0x10: only cleared
     // The third formation's ball (ZakogunAttack32): its state and timer, position, turn and speed,
     // and the time of its stop.
-    s32 state;        // 0x20
-    f32 timer;        // 0x24
+    s32 state = 0;        // 0x20
+    f32 timer = 0.0f;     // 0x24
     u8 pad_28[0x30 - 0x28];
     math::Vec3 pos;   // 0x30
-    u8 pad_40[0x60 - 0x40];
+    math::Vec3 unk_40;  // 0x40: only cleared
+    math::Vec3 unk_50;  // 0x50: only cleared
     // The ball's radius: the members gather in a 22 by 22 grid over it (ZakogunExtMain3).
-    f32 radius;       // 0x60
-    f32 angle;        // 0x64
+    f32 radius = 0.0f;  // 0x60
+    f32 angle = 0.0f;   // 0x64
     u8 pad_68[0x70 - 0x68];
-    f32 speed;        // 0x70
-    u8 pad_74[0x80 - 0x74];
-    f32 stopTime;     // 0x80
+    f32 speed = 0.0f;   // 0x70
+    f32 unk_74[3] = {};  // 0x74: only cleared
+    f32 stopTime = 0.0f;  // 0x80
     u8 pad_84[0x90 - 0x84];
     // The ceiling's move (DownCeil, UpCeil): its start and end, the frames left of it and its
     // length.
     math::Vec3 start;  // 0x90
     math::Vec3 end;    // 0xa0
-    f32 timer2;        // 0xb0
-    f32 steps;         // 0xb4
+    f32 timer2 = 0.0f;  // 0xb0
+    f32 steps = 0.0f;   // 0xb4
     // The members that have landed (ZakogunAttack2).
-    s32 count;         // 0xb8
+    s32 count = 0;      // 0xb8
     u8 pad_bc[0xc0 - 0xbc];
     // The rolling sound of the third formation's ball.
     snd::VoiceHandle ballSe;  // 0xc0
     // Whether the second formation's fall attack played its sounds of the members going aside
     // and coming back; cleared once all are back in line. The third formation uses the same two
     // for its ball's landing and breaking apart (ZakogunExtMain3), and the next for its leaving.
-    bool fallAsideSe;   // 0xd0
-    bool fallReturnSe;  // 0xd1
-    bool disappearSe;   // 0xd2
+    bool fallAsideSe = false;   // 0xd0
+    bool fallReturnSe = false;  // 0xd1
+    bool disappearSe = false;   // 0xd2
     u8 pad_d3[0xd8 - 0xd3];
     // The members (zakogun).
-    ZakoGun* members;  // 0xd8
+    ZakoGun* members = nullptr;  // 0xd8
     // The models "zako1" to "zako6" of the members in front.
-    ModelHandle models[6];  // 0xe0
+    ZakoModelSlot models[6];  // 0xe0
 };
 
 // The work (0x71025b5e90) and the members (0x71025b5e98), defined with group1.

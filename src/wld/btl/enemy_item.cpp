@@ -145,23 +145,23 @@ const char* _check_status_attack_item(unit::BTLUNIT* unit) {
             const char* id = fld::data::GetItemData(itemName)->id;
             if (strcmp(id, "ITEM_USE_NEMURE_YOIKOYO") == 0 || strcmp(id, "ITEM_USE_STOP_WATCH") == 0) {
                 if (CanAct(target)) {
-                    return fld::data::GetItemData(itemName)->weapon;
+                    return fld::data::g_ItemFind.Get(itemName)->weapon;
                 }
             } else if (strcmp(id, "ITEM_USE_MINIMINI_KUN") == 0) {
                 if (CanAct(target) && !HasStatus(target, STATUS_SMALL)) {
-                    return fld::data::GetItemData(itemName)->weapon;
+                    return fld::data::g_ItemFind.Get(itemName)->weapon;
                 }
             } else if (strcmp(id, "ITEM_USE_FUNYAFUNYA_KUN") == 0) {
                 if (CanAct(target) && !HasStatus(target, STATUS_SOFT)) {
-                    return fld::data::GetItemData(itemName)->weapon;
+                    return fld::data::g_ItemFind.Get(itemName)->weapon;
                 }
             } else if (strcmp(id, "ITEM_USE_MADOWASENO_KONA") == 0) {
                 if (CanAct(target) && !HasStatus(target, STATUS_CONFUSION)) {
-                    return fld::data::GetItemData(itemName)->weapon;
+                    return fld::data::g_ItemFind.Get(itemName)->weapon;
                 }
             } else if (strcmp(id, "ITEM_USE_GURUGURU_MEMAWASHI") == 0) {
                 if (CanAct(target) && !HasStatus(target, STATUS_GURUGURU)) {
-                    return fld::data::GetItemData(itemName)->weapon;
+                    return fld::data::g_ItemFind.Get(itemName)->weapon;
                 }
             }
         }

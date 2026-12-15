@@ -912,7 +912,7 @@ void ReflectionObj::draw(CommandBuffer& buffer) {
     // the IBL alone, 2 is unused here. The sun's specular is on when the sun is lit and
     // "skipSunSpecular" is off ("skipSunSpecular_ssr" drops it for type 0).
     Renderer* renderer = m_Manager->m_Renderer;
-    const LightData* sun = (renderer->m_ManualSunEnable ? renderer->m_GlobalLight : renderer->m_BakeSunLight).m_Light;
+    const LightData* sun = (renderer->m_ManualSunEnable ? renderer->m_GlobalLight.m_Handle : renderer->m_BakeSunLight.m_Handle).m_Light;
     float32x4_t bakeScale = renderer->m_SunColorScale._v;
     float32x4_t one = vdupq_n_f32(1.0f);
     float32x4_t scale = renderer->m_ManualSunEnable ? one : bakeScale;
@@ -2797,22 +2797,23 @@ void ReflectionObj::calc() {
         f32 bufferWidthF = bufferWidth;
         f32 bufferHeightF = bufferHeight;
         f32 width = screenWidth;
-        f32 height = screenHeight;
-        f32 heightInv = 1.0f / height;
         m_BufferWidthF = bufferWidthF;
         m_BufferHeightF = bufferHeightF;
         m_BufferScale[0] = bufferWidthF / width;
+        f32 height = screenHeight;
         m_BufferScale[1] = bufferHeightF / height;
         f32 widthInv = 1.0f / width;
+        f32 heightInv = 1.0f / height;
         constants->m_ScreenSize[0] = width;
         f32 bufferWidthInv = 1.0f / bufferWidthF;
         constants->m_ScreenSize[1] = height;
         constants->m_ScreenSizeInv[1] = heightInv;
+        constants->m_ScreenSizeInv[0] = widthInv;
+        f32 bufferHeightInv = 1.0f / bufferHeightF;
         constants->m_BufferSize[0] = bufferWidthF;
         constants->m_BufferSize[1] = bufferHeightF;
-        constants->m_ScreenSizeInv[0] = widthInv;
         constants->m_BufferSizeInv[0] = bufferWidthInv;
-        constants->m_BufferSizeInv[1] = 1.0f / bufferHeightF;
+        constants->m_BufferSizeInv[1] = bufferHeightInv;
         f32 scaleX = m_BufferScale[0];
         f32 scaleY = m_BufferScale[1];
         constants->m_BufferDiv = div;
@@ -2859,14 +2860,15 @@ void ReflectionObj::calc() {
         constants->m_StrideLong = strideLong;
         constants->m_StrideNearLength = strideNear;
         constants->m_StartStep = startStep;
-        for (s32 i = 0; i < 3; i++) {
-            constants->m_Zero[i] = 0.0f;
-        }
-        constants->m_StepLoopLimit = m_StepLoopLimit;
+        f32 stepLoopLimit = m_StepLoopLimit;
+        constants->m_Zero[0] = 0.0f;
+        constants->m_Zero[1] = 0.0f;
+        constants->m_Zero[2] = 0.0f;
+        constants->m_StepLoopLimit = stepLoopLimit;
         constants->m_LengthFadeShort = m_LengthFadeShort;
+        constants->m_LengthFadeLong = m_LengthFadeLong;
         constants->m_BaseAlpha = 1.0f;
         constants->m_ShadowIntensity = 0.0f;
-        constants->m_LengthFadeLong = m_LengthFadeLong;
         constants->m_ScreenFadeRange = m_ScreenFadeRange;
         constants->m_DisableUpperRange = m_DisableUpperRange;
         constants->m_CorrectsScreenEnd = m_CorrectsScreenEnd ? 1.0f : 0.0f;

@@ -291,6 +291,23 @@ void Manager::update() {
     }
 }
 
+// FAKE: (docs/FAKES.md) main hoists the three executer slots in the order [2], [0], [1] (the wait
+// loop's order); the inlined dispatch otherwise hoists [1], [0], [2] first. Taking the slots up front
+// in that order fixes which register each one gets.
+static inline bool DispatchTo(Executer** e0, Executer** e1, Executer** e2, Context* context) {
+    Executer** slots[EXECUTER_COUNT] = {e0, e1, e2};
+    for (s32 i = EXECUTER_COUNT - 1; i >= 0; i--) {
+        if ((*slots[i])->m_Context == nullptr) {
+            (*slots[i])->m_Context = context;
+            (*slots[i])->m_Event.Signal();
+            return true;
+        }
+    }
+    return false;
+}
+static inline bool IsExecutingIn(Executer** e0, Executer** e1, Executer** e2) {
+    return (*e0)->m_Context != nullptr || (*e1)->m_Context != nullptr || (*e2)->m_Context != nullptr;
+}
 // 0x71002f5794
 void Manager::updateThreaded() {
     g_FrameBuildCount = 0;
@@ -338,6 +355,9 @@ void Manager::updateThreaded() {
     }
     m_ScriptMutex.Unlock();
 
+    Executer** slot2 = &m_Executers[2];
+    Executer** slot0 = &m_Executers[0];
+    Executer** slot1 = &m_Executers[1];
     for (s32 i = 0; i < PRIORITY_COUNT; i++) {
         m_ScriptMutex.Lock();
         for (Context* context = m_ContextLists[i]; context != nullptr; context = context->m_Next) {
@@ -348,7 +368,7 @@ void Manager::updateThreaded() {
                 context->m_Flags = flags & ~Context::FLAG_INHERITED;
                 if ((flags & Context::FLAG_MULTI_THREAD) != 0) {
                     // Waits for an executer thread that is free.
-                    while (!dispatch(context)) {
+                    while (!DispatchTo(slot0, slot1, slot2, context)) {
                         nn::os::YieldThread();
                     }
                 } else {
@@ -359,7 +379,7 @@ void Manager::updateThreaded() {
         }
         m_ScriptMutex.Unlock();
         // The next priority starts once the threads are done with this one.
-        while (isExecuting()) {
+        while (IsExecutingIn(slot0, slot1, slot2)) {
             nn::os::YieldThread();
         }
     }
@@ -1335,14 +1355,15 @@ void Manager::destroyScripts() {
     Script* script = m_Scripts;
     while (script != nullptr) {
         Script* next = script->m_Next;
-        // Every use is dropped; the last one stops the script's contexts.
+        // Every use is dropped; the last one stops the script's contexts. FAKE: the handle is
+        // taken out of line (ScriptHandle::Make, docs/FAKES.md).
         if (m_ThreadBuild) {
             while (script->m_BuildState > 0) {
-                releaseScript(ScriptHandle(script));
+                releaseScript(ScriptHandle::Make(script));
             }
         } else {
             while (script->m_BuildState > 0) {
-                releaseScript(ScriptHandle(script));
+                releaseScript(ScriptHandle::Make(script));
             }
             destroyScript(script);
         }
@@ -1487,6 +1508,14 @@ done:
 #undef FIND_METHOD
 
 
+// Frees `ptr` to `heap`; null is ignored. The manager comes in as an argument, so it is loaded
+// before the null test (main keeps the load above each test in finalize).
+static inline void FreeTo(void* ptr, mem::Manager* manager, s32 heap) {
+    if (ptr != nullptr) {
+        manager->GetAllocator(heap)->Free(ptr);
+    }
+}
+
 // Ends and frees an executer (inline in finalize): its thread is ended and freed with its stack
 // through a local copy of the pointer, then the slot is read again for the destructor (the event)
 // and the free, as in main.
@@ -1497,22 +1526,13 @@ static inline void DestroyExecuter(Executer*& executer) {
     ending->m_Event.Signal();
     nn::os::WaitThread(ending->m_Thread);
     nn::os::DestroyThread(ending->m_Thread);
-    mem::Manager* manager = mem::g_Manager;
-    if (ending->m_Thread != nullptr) {
-        manager->GetAllocator(Executer::HEAP)->Free(ending->m_Thread);
-    }
+    FreeTo(ending->m_Thread, mem::g_Manager, Executer::HEAP);
     ending->m_Thread = nullptr;
-    manager = mem::g_Manager;
-    if (ending->m_Stack != nullptr) {
-        manager->GetAllocator(Executer::HEAP)->Free(ending->m_Stack);
-    }
+    FreeTo(ending->m_Stack, mem::g_Manager, Executer::HEAP);
     ending->m_Stack = nullptr;
     Executer* dead = executer;
     dead->~Executer();
-    manager = mem::g_Manager;
-    if (dead != nullptr) {
-        manager->GetAllocator(SCRIPT_HEAP)->Free(dead);
-    }
+    FreeTo(dead, mem::g_Manager, SCRIPT_HEAP);
     executer = nullptr;
 }
 
@@ -1528,13 +1548,9 @@ void Manager::finalize() {
         m_BuildExit = true;
         nn::os::WaitThread(m_BuildThread);
         nn::os::DestroyThread(m_BuildThread);
-        if (m_BuildThread != nullptr) {
-            mem::g_Manager->GetAllocator(SCRIPT_HEAP)->Free(m_BuildThread);
-        }
+        FreeTo(m_BuildThread, mem::g_Manager, SCRIPT_HEAP);
         m_BuildThread = nullptr;
-        if (m_BuildStack != nullptr) {
-            mem::g_Manager->GetAllocator(SCRIPT_HEAP)->Free(m_BuildStack);
-        }
+        FreeTo(m_BuildStack, mem::g_Manager, SCRIPT_HEAP);
         m_BuildStack = nullptr;
     }
     for (s32 i = 0; i < PRIORITY_COUNT; i++) {
@@ -1807,12 +1823,12 @@ __attribute__((noinline)) ContextHandle Manager::createContext(const char* name,
     context->m_Function = func;
     context->m_ScriptContext->Prepare(func);
     popContext();
-    context->m_State = Context::STATE_RUNNING;
     context->m_ScriptContext->SetCustomFlag(true);
     context->m_RunCtrl = runCtrl;
     context->m_Flags = (context->m_Flags & ~(Context::FLAG_LATE | Context::FLAG_MULTI_THREAD)) |
                        ((flags & 1) ? Context::FLAG_LATE : 0) |
                        ((flags & 2) ? 0 : Context::FLAG_MULTI_THREAD);
+    context->m_State = Context::STATE_RUNNING;
 
     m_ScriptMutex.Lock();
     Context** link = &m_ContextLists[context->m_Priority];

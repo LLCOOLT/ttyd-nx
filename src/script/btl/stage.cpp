@@ -1225,50 +1225,53 @@ static void _bgset_audience_bgset_access() {
 // 0x710074e5d0
 static void _mobj_destroy(s32 belong) {
     using namespace wld::btl::stage;
+    // FAKE: every case but A2P is [[likely]]. Main's back end sees the A2P case as slightly less
+    // likely than the other one-flag cases (it is placed last, falling into the shared OR); equal
+    // weights place it in case-value order. See docs/FAKES.md.
     switch (belong) {
-    case BTLBGSETBELONG_A1:
-    case BTLBGSETBELONG_A1PE:
+    [[likely]] case BTLBGSETBELONG_A1:
+    [[likely]] case BTLBGSETBELONG_A1PE:
         g_BattleWork->m_StageWork->m_Flags |= STAGE_FLAG_DESTROYED_A1P;
         g_BattleWork->m_StageWork->m_Flags |= STAGE_FLAG_DESTROYED_A1E;
         g_BattleWork->m_StageWork->m_Flags |= STAGE_FLAG_DESTROYED_A1;
         break;
-    case BTLBGSETBELONG_A1P:
+    [[likely]] case BTLBGSETBELONG_A1P:
         g_BattleWork->m_StageWork->m_Flags |= STAGE_FLAG_DESTROYED_A1P;
         break;
-    case BTLBGSETBELONG_A1E:
+    [[likely]] case BTLBGSETBELONG_A1E:
         g_BattleWork->m_StageWork->m_Flags |= STAGE_FLAG_DESTROYED_A1E;
         break;
-    case BTLBGSETBELONG_A2:
-    case BTLBGSETBELONG_A2PE:
+    [[likely]] case BTLBGSETBELONG_A2:
+    [[likely]] case BTLBGSETBELONG_A2PE:
         g_BattleWork->m_StageWork->m_Flags |= STAGE_FLAG_DESTROYED_A2P;
         g_BattleWork->m_StageWork->m_Flags |= STAGE_FLAG_DESTROYED_A2E;
         g_BattleWork->m_StageWork->m_Flags |= STAGE_FLAG_DESTROYED_A2;
         break;
-    case BTLBGSETBELONG_A2E:
+    [[likely]] case BTLBGSETBELONG_A2E:
         g_BattleWork->m_StageWork->m_Flags |= STAGE_FLAG_DESTROYED_A2E;
         break;
-    case BTLBGSETBELONG_A2R:
-    case BTLBGSETBELONG_A2RPE:
+    [[likely]] case BTLBGSETBELONG_A2R:
+    [[likely]] case BTLBGSETBELONG_A2RPE:
         g_BattleWork->m_StageWork->m_Flags |= STAGE_FLAG_DESTROYED_A2RP;
         g_BattleWork->m_StageWork->m_Flags |= STAGE_FLAG_DESTROYED_A2RE;
         g_BattleWork->m_StageWork->m_Flags |= STAGE_FLAG_DESTROYED_A2R;
         break;
-    case BTLBGSETBELONG_A2RP:
+    [[likely]] case BTLBGSETBELONG_A2RP:
         g_BattleWork->m_StageWork->m_Flags |= STAGE_FLAG_DESTROYED_A2RP;
         break;
-    case BTLBGSETBELONG_A2RE:
+    [[likely]] case BTLBGSETBELONG_A2RE:
         g_BattleWork->m_StageWork->m_Flags |= STAGE_FLAG_DESTROYED_A2RE;
         break;
-    case BTLBGSETBELONG_B:
-    case BTLBGSETBELONG_BPE:
+    [[likely]] case BTLBGSETBELONG_B:
+    [[likely]] case BTLBGSETBELONG_BPE:
         g_BattleWork->m_StageWork->m_Flags |= STAGE_FLAG_DESTROYED_BP;
         g_BattleWork->m_StageWork->m_Flags |= STAGE_FLAG_DESTROYED_BE;
         g_BattleWork->m_StageWork->m_Flags |= STAGE_FLAG_DESTROYED_B;
         break;
-    case BTLBGSETBELONG_BP:
+    [[likely]] case BTLBGSETBELONG_BP:
         g_BattleWork->m_StageWork->m_Flags |= STAGE_FLAG_DESTROYED_BP;
         break;
-    case BTLBGSETBELONG_BE:
+    [[likely]] case BTLBGSETBELONG_BE:
         g_BattleWork->m_StageWork->m_Flags |= STAGE_FLAG_DESTROYED_BE;
         break;
     case BTLBGSETBELONG_A2P:
@@ -1679,15 +1682,19 @@ static bool _object_fall_setup_weapon(const as::string& name, s32 kind, s32 side
     weapon->m_TargetFlags = flags;
     WeaponTargetWork work;
     memset(&work, 0, sizeof(work));
-    if (side == 0 || side == 1) {
-        unit::BTLUNIT* attacker = side == 0 ? g_BattleWork->getMario() : FindSystemUnit();
-        work.m_AttackUnitId = attacker->m_Id;
-        work.m_TargetBelong = side;
-        work.m_TargetFlags = weapon->m_TargetFlags;
-        work.m_AttackFlags = weapon->m_AttackFlags;
-        work.m_Dir = static_cast<s8>(g_BattleWork->m_Alliances[side].m_FaceDirection);
-        // A confused attacker aims at the other side.
-        if (g_BattleWork->m_Units[work.m_AttackUnitId]->m_Token & unit::UNITTOKEN_CONFUSE_ACT) {
+    if (side == 1) {
+        unit::BTLUNIT* attacker = FindSystemUnit();
+        s32 face = g_BattleWork->m_Alliances[1].m_FaceDirection;
+        s32 attackUnitId = attacker->m_Id;
+        u32 targetFlags = weapon->m_TargetFlags;
+        u32 attackFlags = weapon->m_AttackFlags;
+        work.m_Weapon = weapon;
+        work.m_AttackUnitId = attackUnitId;
+        work.m_TargetBelong = 1;
+        work.m_TargetFlags = targetFlags;
+        work.m_AttackFlags = attackFlags;
+        work.m_Dir = static_cast<s8>(-face);
+        if (g_BattleWork->m_Units[static_cast<u32>(work.m_AttackUnitId)]->m_Token & unit::UNITTOKEN_CONFUSE_ACT) {
             u32 sides = work.m_TargetFlags & 0x300;
             if (sides == 0x100) {
                 work.m_TargetFlags = (work.m_TargetFlags & ~0x300u) | 0x200;
@@ -1695,15 +1702,40 @@ static bool _object_fall_setup_weapon(const as::string& name, s32 kind, s32 side
                 work.m_TargetFlags = (work.m_TargetFlags & ~0x300u) | 0x100;
             }
         }
-        work.m_Weapon = weapon;
         SamplingEnemy(&work);
         if (work.m_TargetCount < 1) {
-            work.m_TargetFlags = (work.m_TargetFlags & ~0x300u) | 0x200;
-            SamplingEnemy(&work);
-            if (work.m_TargetCount <= 0) {
-                as::Context::current()->done();
-                return false;
+            as::Context::current()->done();
+            return false;
+        }
+        s32 unit;
+        s32 parts;
+        ChoiceSamplingEnemy(&work, weapon->m_ChoiceFlags, &unit, &parts);
+        unitId = unit;
+        partsId = parts;
+    } else if (side == 0) {
+        unit::BTLUNIT* attacker = g_BattleWork->getMario();
+        s32 face = g_BattleWork->m_Alliances[0].m_FaceDirection;
+        s32 attackUnitId = attacker->m_Id;
+        u32 targetFlags = weapon->m_TargetFlags;
+        u32 attackFlags = weapon->m_AttackFlags;
+        work.m_Weapon = weapon;
+        work.m_AttackUnitId = attackUnitId;
+        work.m_TargetBelong = 0;
+        work.m_TargetFlags = targetFlags;
+        work.m_AttackFlags = attackFlags;
+        work.m_Dir = static_cast<s8>(-face);
+        if (g_BattleWork->m_Units[static_cast<u32>(work.m_AttackUnitId)]->m_Token & unit::UNITTOKEN_CONFUSE_ACT) {
+            u32 sides = work.m_TargetFlags & 0x300;
+            if (sides == 0x100) {
+                work.m_TargetFlags = (work.m_TargetFlags & ~0x300u) | 0x200;
+            } else if (sides == 0x200) {
+                work.m_TargetFlags = (work.m_TargetFlags & ~0x300u) | 0x100;
             }
+        }
+        SamplingEnemy(&work);
+        if (work.m_TargetCount <= 0) {
+            as::Context::current()->done();
+            return false;
         }
         s32 unit;
         s32 parts;

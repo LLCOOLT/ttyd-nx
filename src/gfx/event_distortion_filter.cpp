@@ -15,6 +15,7 @@
 #include "gfx/param_archive.h"
 #include "math/vector.h"
 #include "nn/util/util_MathEst.h"
+#include "nn/util/util_VectorApi.h"
 #include "wld/gfx_obj.h"
 #include "wld/manager.h"
 
@@ -42,12 +43,11 @@ EventDistortionFilter::EventDistortionFilter(Manager& manager)
     m_ClipPosZ = 0.0f;
     nn::gfx::Device* device = &m_Manager->m_Device;
 
-    m_Shaders[0] = std::make_shared<Shader>("filter", "distortion");
-    m_Shaders[0]->addOption("clip_yz", 0);
-    m_Shaders[0]->selectProgram();
-    m_Shaders[1] = std::make_shared<Shader>("filter", "distortion");
-    m_Shaders[1]->addOption("clip_yz", 1);
-    m_Shaders[1]->selectProgram();
+    for (s32 i = 0; i < 2; i++) {
+        m_Shaders[i] = std::make_shared<Shader>("filter", "distortion");
+        m_Shaders[i]->addOption("clip_yz", i);
+        m_Shaders[i]->selectProgram();
+    }
     m_CopyShader = std::make_shared<Shader>("filter", "copy");
     m_CopyShader->selectProgram();
 
@@ -95,54 +95,50 @@ EventDistortionFilter::~EventDistortionFilter() {
 // 0x7100966968
 void EventDistortionFilter::calc() {
     ScreenSpaceObj::calc();
-    math::Vec3 world(m_Center._v[0], m_Center._v[1] + 2.0f,
-                     m_Center._v[2]);
-    math::Vec3 screen;
-    f32 x;
-    f32 y;
-    f32 z;
-    if (m_Viewproj->calcScreenPos(&screen, world)) {
-        x = screen.get_x() * 960.0f + 960.0f;
-        y = 540.0f - screen.get_y() * 540.0f;
-        z = 0.0f;
+    // Main switches to the other buffer before projecting (map() below has no flip of its own).
+    m_Constants.m_Current ^= 1;
+    nn::util::Vector3f screen;
+    math::Vec3 world = math::Vec3(m_Center._v) + math::Vec3(0.0f, 2.0f, 0.0f);
+    math::Vec3 pos;
+    if (m_Viewproj->calcScreenPos(static_cast<math::Vec3*>(&screen), world)) {
+        f32 x = nn::util::VectorGetX(screen) * 960.0f + 960.0f;
+        f32 y = 540.0f - nn::util::VectorGetY(screen) * 540.0f;
+        pos = math::Vec3(x, y, 0.0f);
     } else {
-        x = 1920.0f;
-        y = 1080.0f;
-        z = 1.0f;
+        pos = math::Vec3(1920.0f, 1080.0f, 1.0f);
     }
-    bool is4k = m_Manager->m_Width == 3840 && m_Manager->m_Height == 2160;
-    f32 width = is4k ? 3840.0f : (m_Manager->m_IsDocked ? 1920.0f : 1280.0f);
-    f32 height = is4k ? 2160.0f : (m_Manager->m_IsDocked ? 1080.0f : 720.0f);
-    m_ScreenCenter._v = nn::util::neon::VectorSet(x / width, 1.0f - y / height, z);
+    m_ScreenCenter = pos;
+    m_ScreenCenter._v = vsetq_lane_f32(
+        nn::util::VectorGetX(m_ScreenCenter) / static_cast<f32>(m_Manager->getScreenWidth()), m_ScreenCenter._v, 0);
+    m_ScreenCenter._v = vsetq_lane_f32(
+        1.0f - nn::util::VectorGetY(m_ScreenCenter) / static_cast<f32>(m_Manager->getScreenHeight()),
+        m_ScreenCenter._v, 1);
 
     Constants* constants = static_cast<Constants*>(m_Constants.m_Buffers[m_Constants.m_Current].m_Buffer.Map());
     if (!m_IgnoresRadius) {
-        constants->m_CenterX = -1.0f;
-        constants->m_CenterY = -1.0f;
-        constants->m_InnerRadius = 0.0f;
-        constants->m_InverseRange = 1.0f;
+        vst1q_f32(&constants->m_CenterX, nn::util::neon::VectorSet(-1.0f, -1.0f, 0.0f, 1.0f));
     } else {
-        constants->m_CenterX = m_ScreenCenter._v[0];
-        constants->m_CenterY = m_ScreenCenter._v[1];
-        constants->m_InnerRadius = m_InnerRadius;
-        constants->m_InverseRange = 1.0f / (m_OuterRadius - m_InnerRadius);
+        vst1q_f32(&constants->m_CenterX,
+                  nn::util::neon::VectorSet(nn::util::VectorGetX(m_ScreenCenter), nn::util::VectorGetY(m_ScreenCenter),
+                                            m_InnerRadius, 1.0f / (m_OuterRadius - m_InnerRadius)));
     }
-    constants->m_CycleU = m_HorizontalDistortionCycleU;
-    constants->m_CycleV = m_HorizontalDistortionCycleV;
-    constants->m_Speed = m_Speed;
-    constants->m_Amplitude = m_Amplitude * m_Intensity;
-    constants->m_Angle = nn::util::FloatPi * m_Angle / 180.0f;
-    constants->m_AmplitudeBasePosZ = m_AmplitudeBasePosZ;
-    constants->m_AmplitudeMaxPosZ = m_AmplitudeMaxPosZ;
-    constants->m_AmplitudeMax =
-        (m_AmplitudeBasePosZ != m_AmplitudeMaxPosZ ? m_AmplitudeMax : m_Amplitude) * m_Intensity;
-    constants->m_ClipPosY = m_ClipPosY;
-    constants->m_ClipPosZ = m_ClipPosZ;
+    vst1q_f32(&constants->m_CycleU, nn::util::neon::VectorSet(m_HorizontalDistortionCycleU, m_HorizontalDistortionCycleV,
+                                                              m_Speed, m_Amplitude * m_Intensity));
+    f32 amplitudeMax = m_AmplitudeBasePosZ == m_AmplitudeMaxPosZ ? m_Amplitude : m_AmplitudeMax;
+    vst1q_f32(&constants->m_Angle, nn::util::neon::VectorSet(nn::util::FloatPi * m_Angle / 180.0f, m_AmplitudeBasePosZ,
+                                                             m_AmplitudeMaxPosZ, amplitudeMax * m_Intensity));
     const cam::Projection* proj = ::g_Wld->m_GfxObj->getCamera3d()->m_Projection;
-    constants->m_ViewportScaleX =
-        (proj->m_OrthoRight - proj->m_OrthoLeft) / static_cast<f32>(m_Manager->m_Width);
-    constants->m_ViewportScaleY =
-        (proj->m_OrthoTop - proj->m_OrthoBottom) / static_cast<f32>(m_Manager->m_Height);
+    // The load order sets main's float registers.
+    Manager* manager = m_Manager;
+    f32 dx = proj->m_OrthoRight - proj->m_OrthoLeft;
+    f32 top = proj->m_OrthoTop;
+    f32 bottom = proj->m_OrthoBottom;
+    f32 width = static_cast<f32>(manager->m_Width);
+    f32 height = static_cast<f32>(manager->m_Height);
+    f32 dy = top - bottom;
+    f32 scaleX = dx / width;
+    f32 scaleY = dy / height;
+    vst1q_f32(&constants->m_ClipPosY, nn::util::neon::VectorSet(m_ClipPosY, m_ClipPosZ, scaleX, scaleY));
     m_Constants.unmap();
 }
 

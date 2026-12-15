@@ -9,6 +9,7 @@
 #include "as/handle.h"
 #include "as/register.h"
 #include "as/string.h"
+#include "fake.h"
 #include "gfx/darkness_event_component.h"
 #include "gfx/decal_component.h"
 #include "gfx/darkness_filter.h"
@@ -99,11 +100,28 @@ static void ForEachModel(ChrHandle handle, const std::function<void(DefaultObj*)
 // Sets the colour drawn over the character's current render object, or over all of them.
 // 0x71005c9840 (main keeps the copy for the current object; the one for all of them is inlined
 // into SetAllModel_AlbedoAndEmission).
+static void ForCurrentModel(ChrHandle handle, const std::function<void(DefaultObj*)>& func) {
+    if (Chr* chr = GetObject(handle)) {
+        if (DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj()) {
+            func(model);
+        }
+    }
+}
+
+namespace wld {
+namespace chr {
+bool IsAlbedoPrelinkGuard();
+}  // namespace chr
+}  // namespace wld
+
 void SetAlbedoAndEmission_Internal(ChrHandle handle, bool all_model, math::Vec3& albedo, f32 alpha, f32 emission,
                                    f32 emission_alpha) {
+    u64 serial = handle.m_Serial;
+    u64 index = handle.m_Index;
+    u64 type = handle.m_Type;
     // The lambda
     // 0x71005d14bc
-    std::function<void(DefaultObj*)> func = [&albedo, &alpha, &emission, &emission_alpha](DefaultObj* model) {
+    auto func = [&albedo, &alpha, &emission, &emission_alpha](DefaultObj* model) {
         gfx::OverWriteColorComponent* color = model->getComponent<gfx::OverWriteColorComponent>();
         color->m_Enable = true;
         color->m_Albedo = math::Vec3(albedo.get_x(), albedo.get_y(), albedo.get_z());
@@ -115,11 +133,28 @@ void SetAlbedoAndEmission_Internal(ChrHandle handle, bool all_model, math::Vec3&
             color->m_EmissionAlpha = 0.0f;
         }
     };
+    std::function<void(DefaultObj*)> each = func;
     if (all_model) {
-        wld::chr::ForEachModel(GetObject(handle), func);
-    } else if (Chr* chr = GetObject(handle)) {
-        if (DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj()) {
-            func(model);
+        wld::chr::ForEachModel(GetObject(handle), each);
+    } else {
+        if (static_cast<u32>(index) != util::HANDLE_INDEX_NONE) {
+            // FAKE: split GetObject's handle lookup so each's null check is folded before GVN
+            // while keeping the handle-slot branches separate (docs/FAKES.md).
+            FAKE_VALUE(serial);
+            FAKE_VALUE2(index, type);
+            util::HandleSlot& slot = util::g_HandleSlots[type][index];
+            if (slot.object != nullptr && slot.serial == serial) {
+                Chr* chr = static_cast<Chr*>(slot.object);
+                if (DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj()) {
+                    // FAKE: opaque pre-link clobber guard (pera_calculator_no_flip_for_pera_dir_check.cpp);
+                    // prevents pre-link GVN from devirtualizing each(model) while ThinLTO removes
+                    // the guard before post-link GVN and PostGenericScheduler (docs/FAKES.md).
+                    if (wld::chr::IsAlbedoPrelinkGuard()) {
+                        FAKE_CLOBBER();
+                    }
+                    each(model);
+                }
+            }
         }
     }
 }
@@ -194,7 +229,7 @@ static void NotifyLocatorChanged(const ChrHandle& handle) {
 }
 
 // Shows or hides the bone of `locator` and the locator.
-// 0x71005cdae0
+// 0x71005cdd10
 static void SetLocatorVisible(const ChrHandle& handle, gfx::lct::Locator* locator, bool visible) {
     if (locator == nullptr) {
         return;
@@ -208,8 +243,11 @@ static void SetLocatorVisible(const ChrHandle& handle, gfx::lct::Locator* locato
         static_cast<nn::g3d::ModelObj*>(model->getG3dModel())->SetBoneVisibility(locator->m_BoneIndex, visible);
     }
     if (visible) {
-        if (model != nullptr && !locator->m_IsVisible) {
-            model->m_LocatorChanged = true;
+        // The visible test outside the model test: main reuses this read when nothing was stored.
+        if (!locator->m_IsVisible) {
+            if (model != nullptr) {
+                model->m_LocatorChanged = true;
+            }
         }
         if (!locator->m_IsVisible) {
             if (!locator->m_IsEnabled) {
@@ -1029,21 +1067,57 @@ static void DisablePlaneClip(ChrHandle handle) {
     }
     as::Context::current()->done();
 }
+// FAKE (docs/FAKES.md): the slot's object word as a u64, with no serial test (copy of the one in
+// src/wld/fld/party/party.cpp). Main's loop loads it once per pass, before the size read
+// through operator->, and tests index then value; a typed pointer load is merged with operator->'s.
+template <class T>
+static inline u64 LooseRaw(const gfx::Handle<T>& handle) {
+    return *reinterpret_cast<const u64*>(&::util::g_HandleSlots[handle.m_Type][handle.m_Index].object);
+}
+
+// FAKE (docs/FAKES.md): ModelObj::getComponent<T>() with the model passed by reference. Main finds
+// and emplaces through the model it loaded, but re-reads `unit->obj` for the attach after the map's
+// insert (`ldr x8, [x19]`).
+template <class T>
+static inline T* UnitComponent(gfx::models::DefaultObj*& ref) {
+    gfx::models::DefaultObj* obj = ref;
+    auto it = obj->m_Components.find(T::KIND);
+    if (it != obj->m_Components.end() && it->second != nullptr) {
+        return static_cast<T*>(it->second);
+    }
+    T* component = new (::operator new(sizeof(T))) T;
+    obj->m_Components.emplace(T::KIND, component);
+    component->attach(ref);
+    return component;
+}
+
 // Puts every render object of the character in fade type 4 (the fade keeps the
 // model's own opacity), each with its fade component.
-// 0x71005c6340
+// 0x71005c6570
 static void EnableModelFade_OriginalOpacity(ChrHandle handle) {
-    if (Chr* chr = GetObject(handle)) {
-        wld::base::Model* base = chr->m_ModelLoads.m_Model.operator->();
-        u32 current = base->m_CurrentObj;
-        for (s32 i = 0; i < static_cast<s32>(chr->m_ModelLoads.m_Model->m_Objs.size()); i++) {
-            chr->m_ModelLoads.m_Model->m_CurrentObj = i;
-            if (DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj()) {
-                model->getComponent<gfx::ModelFadeComponent>();
-                model->m_FadeType = 4;
+    if (Chr* chr = handle.get()) {
+        u32 current = chr->m_ModelLoads.m_Model->m_CurrentObj;
+        s32 i = 0;
+        wld::base::Model* model;
+        while (true) {
+            u64 raw = LooseRaw(chr->m_ModelLoads.m_Model);
+            s32 count = static_cast<s32>(chr->m_ModelLoads.m_Model->m_Objs.size());
+            model = (chr->m_ModelLoads.m_Model.m_Index == ::util::HANDLE_INDEX_NONE || raw == 0)
+                        ? nullptr
+                        : reinterpret_cast<wld::base::Model*>(raw);
+            if (i >= count) {
+                break;
             }
+            model->m_CurrentObj = i;
+            wld::base::Model* base = chr->m_ModelLoads.m_Model.operator->();
+            wld::base::ModelUnit* unit = base->m_Objs.empty() ? nullptr : base->m_Objs[base->m_CurrentObj];
+            if (unit != nullptr) {
+                UnitComponent<gfx::ModelFadeComponent>(unit->obj);
+                unit->obj->m_FadeType = 4;
+            }
+            i++;
         }
-        chr->m_ModelLoads.m_Model->m_CurrentObj = current;
+        model->m_CurrentObj = current;
     }
     as::Context::current()->done();
 }
@@ -1072,7 +1146,7 @@ static void StartModelFadeOut(ChrHandle handle) {
 // 0x71005c6a50
 static bool IsModelFadeOut(ChrHandle handle) {
     bool fading = false;
-    if (Chr* chr = GetObject(handle)) {
+    if (Chr* chr = handle.get()) {
         u32 current = chr->m_ModelLoads.m_Model->m_CurrentObj;
         s32 i = 0;
         while ((fading = i < static_cast<s32>(chr->m_ModelLoads.m_Model->m_Objs.size()))) {
@@ -1494,6 +1568,8 @@ static void SetMaskedOffscreenEnable(ChrHandle handle, const as::string& node_na
         s32 count = GetResModel(model)->GetShapeCount();
         for (s32 i = 0; i < count; i++) {
             const nn::g3d::ModelObj* g3d = static_cast<nn::g3d::ModelObj*>(model->getG3dModel());
+            // FAKE: FAKE_VALUE (docs/FAKES.md): keeps SimpleLoopUnswitch from splitting the loop on boneIndex > 0.
+            FAKE_VALUE(boneIndex);
             if (boneIndex > 0 && !IsBoneUnder(skeleton, g3d->GetShape(i)->GetResource()->GetBoneIndex(), boneIndex)) {
                 continue;
             }

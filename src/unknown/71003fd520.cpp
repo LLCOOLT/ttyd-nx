@@ -379,10 +379,11 @@ void MovePos(f32 dist, f32 degree, f32* x, f32* z) {
 
 // 0x71003ff1b0
 s32 Irand(s32 max) {
+    s32 top = std::abs(max) - 1;
     if (max == 0) {
         return 0;
     }
-    std::uniform_int_distribution<s32> dist(0, std::abs(max) - 1);
+    std::uniform_int_distribution<s32> dist(0, top);
     return dist(math::g_RandomEngine);
 }
 

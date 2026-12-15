@@ -8,6 +8,9 @@ namespace fs {
 
 // 0x7100301db0
 void* Elf::getSymbol(const char* name) const {
+    // The demangled match returns through a label at the end: main places that return block last,
+    // after the plain-name loop, so tail merging shares its last two instructions with the plain return.
+    const Elf64_Sym* found;
     if (strstr(name, "::") != nullptr) {
         if (m_GlobalEnd != 0) {
             const char* strings = reinterpret_cast<const char*>(m_Base + m_StrtabSection->sh_offset);
@@ -19,7 +22,8 @@ void* Elf::getSymbol(const char* name) const {
                     size_t length = 0x200;
                     const char* demangled = abi::__cxa_demangle(strings + symbol->st_name, buffer, &length, &status);
                     if (status == 0 && strcmp(name, demangled) == 0) {
-                        return reinterpret_cast<void*>(m_Base + symbol->st_value + m_Sections[symbol->st_shndx].sh_offset);
+                        found = symbol;
+                        goto match;
                     }
                 }
             }
@@ -36,31 +40,40 @@ void* Elf::getSymbol(const char* name) const {
         }
     }
     return nullptr;
-}
 
-// The address a relocation stores: an undefined global (no size) is absolute, any other symbol
-// is relative to the start of its section in the image.
-static uintptr_t RelocationValue(const Elf& elf, const Elf64_Rela& rela) {
-    u32 index = ELF64_R_SYM(rela.r_info);
-    if (index == 0) {
-        return 0;
-    }
-    const Elf64_Sym& symbol = elf.m_Symbols[index];
-    if (symbol.st_size == 0 && ELF64_ST_BIND(symbol.st_info) == STB_GLOBAL) {
-        return symbol.st_value != 0 ? symbol.st_value + rela.r_addend : 0;
-    }
-    return symbol.st_value + rela.r_addend + elf.m_Base + elf.m_Sections[symbol.st_shndx].sh_offset;
+match:
+    // Pointer arithmetic here (integer adds in the plain loop) keeps the two returns from being sunk together.
+    return reinterpret_cast<u8*>(m_Base + found->st_value) + m_Sections[found->st_shndx].sh_offset;
 }
 
 // Applies the relocations of `relaSection` to `section` (the slots already filled are kept).
-static void Relocate(const Elf& elf, const Elf64_Shdr* section, const Elf64_Shdr* relaSection, uintptr_t image) {
+static void Relocate(const Elf& elf, const Elf64_Shdr* section, const Elf64_Shdr* relaSection) {
+    if (section == nullptr || relaSection == nullptr) {
+        return;
+    }
     s32 count = static_cast<s32>(relaSection->sh_size / relaSection->sh_entsize);
-    const Elf64_Rela* rela = reinterpret_cast<const Elf64_Rela*>(image + relaSection->sh_offset);
+    const Elf64_Rela* rela = reinterpret_cast<const Elf64_Rela*>(elf.m_Base + relaSection->sh_offset);
+    uintptr_t base = elf.m_Base + section->sh_offset;
     for (s32 i = 0; i < count; i++, rela++) {
-        uintptr_t* slot = reinterpret_cast<uintptr_t*>(image + section->sh_offset + rela->r_offset);
-        if (*slot == 0) {
-            *slot = RelocationValue(elf, *rela);
+        uintptr_t* slot = reinterpret_cast<uintptr_t*>(base + rela->r_offset);
+        if (*slot != 0) {
+            continue;
         }
+        u64 index = ELF64_R_SYM(rela->r_info);
+        uintptr_t value = 0;
+        if (index != 0) {
+            s64 addend = rela->r_addend;
+            const Elf64_Sym& symbol = elf.m_Symbols[index];
+            if (symbol.st_size == 0 && ELF64_ST_BIND(symbol.st_info) == STB_GLOBAL) {
+                value = symbol.st_value != 0 ? symbol.st_value + addend : 0;
+            } else {
+                u64 symValue = symbol.st_value;
+                uintptr_t imageBase = elf.m_Base;
+                const Elf64_Shdr& target = elf.m_Sections[symbol.st_shndx];
+                value = symValue + addend + imageBase + target.sh_offset;
+            }
+        }
+        *slot = value;
     }
 }
 
@@ -79,15 +92,16 @@ void Elf::load(u8* image) {
     if (header->e_shoff == 0) {
         m_Symbols = nullptr;
         m_SymbolCount = 0;
+        m_GlobalBegin = 0;
         m_GlobalEnd = 0;
         return;
     }
 
-    m_Sections = reinterpret_cast<const Elf64_Shdr*>(image + header->e_shoff);
+    m_Sections = reinterpret_cast<const Elf64_Shdr*>(m_Base + header->e_shoff);
     m_SectionNames = &m_Sections[header->e_shstrndx];
-    const char* names = reinterpret_cast<const char*>(image + m_SectionNames->sh_offset);
+    const char* names = reinterpret_cast<const char*>(m_Base + m_SectionNames->sh_offset);
     const Elf64_Shdr* section = m_Sections;
-    for (u32 i = header->e_shnum; i != 0; i--, section++) {
+    for (u32 i = header->e_shnum; i != 0; section++, i--) {
         const char* name = section->sh_name != 0 ? names + section->sh_name : "<null>";
         if (strcmp(name, ".rela.rodata") == 0) {
             m_RelaRodataSection = section;
@@ -106,9 +120,10 @@ void Elf::load(u8* image) {
 
     m_Symbols = nullptr;
     m_SymbolCount = 0;
+    m_GlobalBegin = 0;
     m_GlobalEnd = 0;
     if (m_SymtabSection != nullptr) {
-        m_Symbols = reinterpret_cast<const Elf64_Sym*>(image + m_SymtabSection->sh_offset);
+        m_Symbols = reinterpret_cast<const Elf64_Sym*>(m_Base + m_SymtabSection->sh_offset);
         s32 count = static_cast<s32>(m_SymtabSection->sh_size / m_SymtabSection->sh_entsize);
         m_SymbolCount = count;
         const Elf64_Sym* sym = m_Symbols;
@@ -122,12 +137,8 @@ void Elf::load(u8* image) {
         }
     }
 
-    if (m_RodataSection != nullptr && m_RelaRodataSection != nullptr) {
-        Relocate(*this, m_RodataSection, m_RelaRodataSection, reinterpret_cast<uintptr_t>(image));
-    }
-    if (m_DataSection != nullptr && m_RelaDataSection != nullptr) {
-        Relocate(*this, m_DataSection, m_RelaDataSection, reinterpret_cast<uintptr_t>(image));
-    }
+    Relocate(*this, m_RodataSection, m_RelaRodataSection);
+    Relocate(*this, m_DataSection, m_RelaDataSection);
 }
 
 // 0x7100301ba0

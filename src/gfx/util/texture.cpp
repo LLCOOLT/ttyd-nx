@@ -4,6 +4,7 @@
 
 #include <cstdio>
 #include <cstring>
+#include <algorithm>
 #include <string>
 
 #include "gfx/manager.h"
@@ -119,17 +120,12 @@ void FinalizeTextureFile(nn::gfx::ResTextureFile* file) {
     g_Manager->unregisterTextureFile(file);
 }
 
-// Whether `name` starts with `prefix` (the bone names are the language code, "__" and more).
-static inline bool StartsWith(const std::string& name, const std::string& prefix) {
-    size_t size = prefix.size();
-    const char* p = prefix.data();
-    const char* q = name.data();
-    for (; size != 0; size--, p++, q++) {
-        if (*p != *q) {
-            return false;
-        }
-    }
-    return true;
+// A bone's name, read the way the SDK's BinPtr reads it: the pointer word loaded as an integer and
+// cast. FAKE: ResBone::GetName() reads the field as a pointer, and LLVM then folds the bone's address
+// into a fresh one in the name's block; main keeps the bone pointer it computed for the parent check.
+static inline const char* GetBoneName(const nn::g3d::ResBone* bone) {
+    const uintptr_t name = *reinterpret_cast<const uintptr_t*>(bone);
+    return reinterpret_cast<const nn::util::BinString*>(name)->chars;
 }
 
 // Whether a bone name starts with "LANG" (the parent of the per-language bones).
@@ -182,10 +178,14 @@ void InitializeResFileTextures(nn::g3d::ResFile* file) {
                 nn::g3d::ResBone* bone = skeleton->GetBone(i);
                 s32 parentIndex = bone->GetParentIndex();
                 if (parentIndex < boneCount && IsLangBone(skeleton->GetBone(parentIndex)->GetName())) {
-                    std::string boneName(bone->GetName());
-                    if (StartsWith(boneName, lang)) {
+                    std::string boneName(GetBoneName(bone));
+                    // Whether the name starts with the language code and "__", compared in place: the
+                    // name's data pointer is read before the length check and its dtor reuses it.
+                    if (std::equal(lang.data(), lang.data() + lang.size(), boneName.data())) {
                         bone->SetFlag(bone->GetFlag() | 0x0f000000);
                         bone->SetScale(nn::util::Float3{1.0f, 1.0f, 1.0f});
+                        bone->SetRotate(nn::util::Float4{0.0f, 0.0f, 0.0f, 1.0f});
+                        bone->SetTranslate(nn::util::Float3{0.0f, 0.0f, 0.0f});
                     } else {
                         bone->SetFlag((bone->GetFlag() & ~0x0f000000) | 0x0d000000);
                         bone->SetScale(nn::util::Float3{0.0f, 0.0f, 0.0f});

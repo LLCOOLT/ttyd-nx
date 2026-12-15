@@ -607,10 +607,11 @@ void Manager::main() {
 
     // Kill the empty effects of the active categories.
     for (std::unique_ptr<Category>& category : m_Categories) {
-        if (category->m_IsSuspended) {
+        Category* cat = category.get();
+        if (cat->m_IsSuspended) {
             continue;
         }
-        for (EffectList::iterator it = category->m_Effects.begin(); it != category->m_Effects.end();) {
+        for (EffectList::iterator it = cat->m_Effects.begin(); it != cat->m_Effects.end();) {
             Effect& effect = *it++;
             if (!effect.m_KeepEmpty && effect.m_IsEmpty) {
                 g_Manager->killEffect(&effect);
@@ -619,11 +620,13 @@ void Manager::main() {
     }
     // Pause or resume each emitter by its pause flags, and delete those that are done.
     for (std::unique_ptr<Category>& category : m_Categories) {
-        if (category->m_IsSuspended) {
+        Category* cat = category.get();
+        if (cat->m_IsSuspended) {
             continue;
         }
-        for (EmitterList::iterator it = category->m_Emitters.begin(); it != category->m_Emitters.end();) {
-            Emitter& emitter = *it++;
+        for (EmitterList::iterator it = cat->m_Emitters.begin(); it != cat->m_Emitters.end();) {
+            Emitter& emitter = *it;
+            ++it;
             if (emitter.m_PauseFlags != 0) {
                 if ((sys::GetActiveSystemFlags() & emitter.m_PauseFlags) != 0) {
                     emitter.pause();
@@ -639,16 +642,18 @@ void Manager::main() {
     }
     if (m_FinalizesEmitters) {
         for (std::unique_ptr<Category>& category : m_Categories) {
-            if (category->m_IsSuspended) {
+            Category* cat = category.get();
+            if (cat->m_IsSuspended) {
                 continue;
             }
-            for (EmitterList::iterator it = category->m_Emitters.begin(); it != category->m_Emitters.end();) {
+            for (EmitterList::iterator it = cat->m_Emitters.begin(); it != cat->m_Emitters.end();) {
                 Emitter& emitter = *it++;
                 emitter.finalize();
             }
         }
     }
 
+    s32 groupId = m_Categories.empty() ? 0 : static_cast<s32>(m_Categories.size()) - 1;
     // The emitters run on the battle's timer during a battle, on the field's otherwise.
     f32 frameRate;
     if (wld::fld::g_Manager->isBattle()) {
@@ -656,7 +661,6 @@ void Manager::main() {
     } else {
         frameRate = m_Time->m_Timers[2].m_Rate;
     }
-    s32 groupId = m_Categories.empty() ? 0 : static_cast<s32>(m_Categories.size()) - 1;
     m_System->BeginFrame();
     m_System->Calculate(groupId, frameRate, nn::vfx::BufferSwapMode_Swap);
     m_System->SwapBuffer();

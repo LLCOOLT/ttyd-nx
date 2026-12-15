@@ -17,13 +17,19 @@ namespace fld {
 namespace maplink {
 namespace ctrl {
 
+// FAKE: a second, kept user of GetDefaultExitFunc's switch table (as in link_door.cpp).
+__attribute__((used)) static const char* DefaultExitFuncUse(s32 type) { return GetDefaultExitFunc(type); }
+
 // 0x7100579c20
 void LinkDokan::entry(LinkNode* link) {
     cases::Check_Dokan::Param* param = new cases::Check_Dokan::Param();
     param->m_LinkType = link->getType();
     param->m_Direction = link->getDirection();
-    strncpy(param->m_Kind, as::string(link->m_Kind.c_str()).c_str(), sizeof(param->m_Kind));
-    param->m_Kind[sizeof(param->m_Kind) - 1] = 0;
+    {
+        as::string kind(link->m_Kind.c_str());
+        strncpy(param->m_Kind, kind.c_str(), sizeof(param->m_Kind));
+        param->m_Kind[sizeof(param->m_Kind) - 1] = 0;
+    }
     cases::EntryData data;
     cases::any_unique any(param);
     static cases::Check_Dokan s_Check;
@@ -35,7 +41,10 @@ void LinkDokan::entry(LinkNode* link) {
     data.m_Func = link->getExitFunc();
     // The hit place: 2 for a sideways pipe, 0 for the others.
     data.m_Type = strcmp(param->m_Kind, "土管：横") == 0 ? 2 : 0;
-    data.m_Script = gmap::g_Manager->getGmap()->m_ScriptRes.getAs<res::ResScript>()->getScript();
+    as::ScriptHandle script = gmap::g_Manager->getGmap()->m_ScriptRes.getAs<res::ResScript>()->getScript();
+    // FAKE: dead store of the cached pointer before the assignment.
+    data.m_Script.m_Ptr = script.m_Ptr;
+    data.m_Script = script;
     data.m_Callback = ExitByCase;
     g_Manager->m_CasesManager->entry(data);
 }

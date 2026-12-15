@@ -8,7 +8,9 @@
 #include "math/interp.h"
 #include "nn/g3d/g3d_ModelObj.h"
 #include "nn/os/os_Tick.h"
+#include <cstddef>
 #include <cstdio>
+#include "fake.h"
 
 #include "fade/fade.h"
 #include "fs/manager.h"
@@ -631,9 +633,9 @@ void UIModel::release() {
     }
     UIBase::release();
     m_Model = gfx::Handle<base::Model>();
-    m_ModelRes = res::ResHandle();
-    m_AnimeRes = res::ResHandle();
-    m_TextureRes = res::ResHandle();
+    m_ModelRes.reset();
+    m_AnimeRes.reset();
+    m_TextureRes.reset();
 }
 
 // 0x71006a9fe4
@@ -757,17 +759,33 @@ void UIModel::createModel() {
     gfx::SceneObj* scene = m_Scene;
     base::Model* model = new base::Model(scene);
     scene->addUpdateObj(model);
-    m_Model = gfx::Handle<base::Model>(model);
-
-    s32 hasTexture = m_TextureRes.get() != nullptr ? 1 : 0;
-    m_Model.get()->addObj(m_Name, m_ModelRes.getAs<res::ResModel>(), hasTexture);
+    char* name = m_Name;
+    {
+        // FAKE: `m_Model = gfx::Handle<base::Model>(model)` with the serial, index and type copied as
+        // one 16-byte block and the object after it (as SlitModelCtrl's SetModelHandle; FAKES.md):
+        // main sets the null handle's serial before its object.
+        gfx::Handle<base::Model> handle(model);
+        std::memcpy(&m_Model.m_Serial, &handle.m_Serial,
+                    offsetof(util::HandleBase, m_Object) - offsetof(util::HandleBase, m_Serial));
+        m_Model.m_Object = handle.m_Object;
+    }
+    // addObj's option passed as an 8-byte aligned local (main stores the 2 at x29+0x18 early).
+    alignas(8) s32 option = 2;
+    s32 hasTexture = 0;
+    if (m_TextureRes.get() != nullptr) {
+        hasTexture = 1;
+        // FAKE (FAKES.md): main sets the flag with a branch, ours would select it with cset.
+        FAKE_VALUE(hasTexture);
+    }
+    m_Model.get()->addObj(name, m_ModelRes.getAs<res::ResModel>(), hasTexture, option);
     m_Model->m_CurrentObj = 0;
 
     if (m_AnimeRes.get() != nullptr) {
         res::ResLight* light = m_AnimeRes.getAs<res::ResLight>();
         light->m_File->m_RefCount++;
+        gfx::SceneObj* lscene = m_Model->m_Scene;
         gfx::models::DefaultObj* obj = m_Model->getCurrentObj();
-        AddLightAnim(m_Model->m_Scene, obj, m_AnimeRes.getAs<res::ResLight>());
+        AddLightAnim(lscene, obj, m_AnimeRes.getAs<res::ResLight>());
     }
 
     if (m_TextureRes.get() != nullptr) {

@@ -76,21 +76,30 @@ void FxFFTNX::UpdateEQ(EQLink* link, FxEQNX* eq) {
             continue;
         }
         // The level in decibels, whole (kept as a float for the thresholds); the band's peak is
-        // raised before the thresholds and after each one.
-        s32& maxLevel = link->m_Levels[band];
+        // raised before the thresholds and after each one. The band's rows are taken before the
+        // level, its peak and gain slots after it.
+        const f32*& thresholds = link->m_Thresholds[band];
+        const f32*& gains = link->m_Gains[band];
         f32 level = static_cast<s32>(effect->ToDecibels(effect->m_Spectrum.get()[i]));
+        s32& maxLevel = link->m_Levels[band];
+        f32& setGain = link->m_SetGains[band];
+        f32& userValue = eq->m_BandUserValues[band];
         if (maxLevel < static_cast<s32>(level)) {
             maxLevel = static_cast<s32>(level);
         }
-        for (s32 j = 0; j < nn::atk::FxEQ::BAND_COUNT; j++) {
-            f32 threshold = link->m_Thresholds[band][j];
+        // The peak is raised after each threshold but the last (main has no update after the eighth).
+        for (s32 j = 0;;) {
+            f32 threshold = thresholds[j];
             if (threshold >= 0.0f) {
                 break;
             }
             if (threshold <= level) {
+                setGain = gains[j];
+                userValue = thresholds[j];
                 bands |= 1 << band;
-                link->m_SetGains[band] = link->m_Gains[band][j];
-                eq->m_BandUserValues[band] = link->m_Thresholds[band][j];
+            }
+            if (++j >= nn::atk::FxEQ::BAND_COUNT) {
+                break;
             }
             if (maxLevel < static_cast<s32>(level)) {
                 maxLevel = static_cast<s32>(level);

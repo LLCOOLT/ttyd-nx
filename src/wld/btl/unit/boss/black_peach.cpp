@@ -440,12 +440,16 @@ s32 QueenHandSmallRecoveryEvt(bool isFirstCall) {
         if (work->num > 0) {
             fld::nannpc::MassNpc* pose = GetHandPoses();
             QueenHand* hand = work->hands;
-            for (s32 i = 0; i < work->num; i++, pose++, hand++) {
+            s32 i = 0;
+            do {
                 pose->flags = (pose->flags & ~3u) | 1;
                 hand->jumpSpeed = 2.0f;
                 hand->jumpY = 0.0f;
                 hand->animIdx = 1;
-            }
+                i++;
+                pose++;
+                hand++;
+            } while (i < work->num);
         }
         work->state++;
         work = s_QueenHand;
@@ -455,15 +459,27 @@ s32 QueenHandSmallRecoveryEvt(bool isFirstCall) {
         f32 rest = GetTimeStep();
         if (rest > 0.0f) {
             bool landed = true;
+            s32 num = work->num;
             do {
                 f32 step = std::fmin(rest, 1.0f);
-                QueenHand* hand = work->hands;
-                for (s32 i = 0; i < work->num; i++, hand++) {
-                    hand->jumpSpeed -= step * 0.25f;
-                    f32 jumpY = hand->jumpY + step * hand->jumpSpeed;
-                    landed = jumpY <= 0.0f && landed;
-                    hand->jumpY = jumpY > 0.0f ? jumpY : 0.0f;
-                    hand->pos.y = hand->jumpY + (work->y * hand->speed - hand->ofs);
+                if (num > 0) {
+                    f32 dSpeed = step * 0.25f;
+                    QueenHand* hand = work->hands;
+                    s32 i = 0;
+                    do {
+                        hand->jumpSpeed -= dSpeed;
+                        f32 jumpY = hand->jumpY + step * hand->jumpSpeed;
+                        if (jumpY <= 0.0f) {
+                            jumpY = 0.0f;
+                        } else {
+                            landed = false;
+                        }
+                        hand->jumpY = jumpY;
+                        hand->pos.y = jumpY + (work->y * hand->speed - hand->ofs);
+                        i++;
+                        hand++;
+                        num = work->num;
+                    } while (i < num);
                 }
                 rest -= step;
             } while (rest > 0.0f);

@@ -6,6 +6,7 @@
 #include "gfx/post/dof.h"
 
 #include <cstring>
+#include <new>
 
 #include <algorithm>
 
@@ -28,9 +29,34 @@ static_assert(sizeof(EventDof) == 0x8f0, "");
 
 namespace {
 
-const nn::util::Float3 BOX_VERTICES[8] = {
+// Not const: main keeps it in .data, so the optimiser can't treat it as constant memory and the copy
+// below loads each 32-byte group before storing it. `used` stands in for whatever kept the original
+// writable (FAKE, docs/FAKES.md).
+__attribute__((used)) nn::util::Float3 BOX_VERTICES[8] = {
     {-0.5f, 0.5f, -0.5f},  {-0.5f, 0.5f, 0.5f},  {0.5f, 0.5f, -0.5f},  {0.5f, 0.5f, 0.5f},
     {-0.5f, -0.5f, -0.5f}, {-0.5f, -0.5f, 0.5f}, {0.5f, -0.5f, -0.5f}, {0.5f, -0.5f, 0.5f},
+};
+
+// FAKE (docs/FAKES.md): Dof's parameter block, written through its own pointer. main stores
+// m_OnlyFarOptimization through `this + 0x8b8` (the DAG keeps that base for an i8 store because an i64
+// store already uses it L112), and only when the flag's address exists before the
+// float stores and the flag is written after them.
+struct DofSettings {
+    DofSettings() {
+        bool& onlyFar = m_OnlyFarOptimization;
+        m_NearStart = 0.0f;
+        m_NearEnd = 10.0f;
+        m_FarStart = 100.0f;
+        m_FarEnd = 1000.0f;
+        m_BlurSize = 4.0f;
+        onlyFar = false;
+    }
+    f32 m_NearStart;
+    f32 m_NearEnd;
+    f32 m_FarStart;
+    f32 m_FarEnd;
+    f32 m_BlurSize;
+    bool m_OnlyFarOptimization;
 };
 
 const u32 BOX_INDICES[36] = {
@@ -48,8 +74,11 @@ void FillBuffers(UniformBuffer& buffer, Setup setup) {
     }
 }
 
-void* InitializeStaticBuffer(nn::gfx::Buffer* buffer, nn::gfx::Device* device, GpuMemory* memory, size_t size,
-                             s32 gpuAccessFlags) {
+// Creates `buffer` in `memory` and copies `data` into it. The copy has to sit inside the helper: the
+// BufferInfo's lifetime then ends after the copy, which lets the copy's loads take the call's chain the
+// way main's do.
+void InitializeStaticBuffer(nn::gfx::Buffer* buffer, nn::gfx::Device* device, GpuMemory* memory, const void* data,
+                            size_t size, s32 gpuAccessFlags) {
     nn::gfx::BufferInfo info = {};
     info.SetDefault();
     info.SetSize(size);
@@ -57,7 +86,8 @@ void* InitializeStaticBuffer(nn::gfx::Buffer* buffer, nn::gfx::Device* device, G
     size_t alignment = nn::gfx::Buffer::GetBufferAlignment(device, info);
     ptrdiff_t offset = memory->allocate(alignment, size);
     buffer->Initialize(device, info, &memory->m_Pool, offset, info.GetSize());
-    return buffer->Map();
+    std::memcpy(buffer->Map(), data, size);
+    buffer->Unmap();
 }
 
 }  // namespace
@@ -85,15 +115,10 @@ DofBuffer::DofBuffer(Manager* manager) : m_Manager(manager), m_Blur1(nullptr) {
 // 0x7100912390
 Dof::Dof(Manager& manager)
     : ScreenSpaceObj(manager, InitArg(true, 1, 7, 7, nn::gfx::ComparisonFunction_Equal)),
-      m_Camera(nullptr),
-      m_NearStart(0.0f),
-      m_NearEnd(10.0f),
-      m_FarStart(100.0f),
-      m_FarEnd(1000.0f),
-      m_BlurSize(4.0f),
-      m_OnlyFarOptimization(false) {
+      m_Camera(nullptr) {
     // main reads the manager once here for the sampler and the static buffers' device; the buffer
     // memory and the sampler's registration read it again, the mask rasterizer uses g_Manager's.
+    new (&m_NearStart) DofSettings;
     Manager* owner = m_Manager;
     for (s32 i = 0; i < SHADER_COUNT; i++) {
         m_Shaders[i] = std::make_shared<Shader>("posteft", "dof");
@@ -138,14 +163,10 @@ Dof::Dof(Manager& manager)
     }
     m_VertexCount = 8;
     m_IndexCount = 36;
-    void* vertices = InitializeStaticBuffer(&m_VertexBuffer, &owner->m_Device, memory, sizeof(BOX_VERTICES),
-                                            nn::gfx::GpuAccess_VertexBuffer);
-    std::memcpy(vertices, BOX_VERTICES, sizeof(BOX_VERTICES));
-    m_VertexBuffer.Unmap();
-    void* indices = InitializeStaticBuffer(&m_IndexBuffer, &owner->m_Device, memory, sizeof(BOX_INDICES),
-                                           nn::gfx::GpuAccess_IndexBuffer);
-    std::memcpy(indices, BOX_INDICES, sizeof(BOX_INDICES));
-    m_IndexBuffer.Unmap();
+    InitializeStaticBuffer(&m_VertexBuffer, &owner->m_Device, memory, BOX_VERTICES, sizeof(BOX_VERTICES),
+                           nn::gfx::GpuAccess_VertexBuffer);
+    InitializeStaticBuffer(&m_IndexBuffer, &owner->m_Device, memory, BOX_INDICES, sizeof(BOX_INDICES),
+                           nn::gfx::GpuAccess_IndexBuffer);
     m_VertexLayout.addAttribute(0, nn::gfx::AttributeFormat_32_32_32_Float);
     m_VertexLayout.initialize(0xc);
 }

@@ -98,6 +98,7 @@ void OffscreenComponent::calc() {
     updateClip();
     nn::util::Vector3fType scale = nn::util::MakeVector3fType(
         m_ClipScale[0] * m_ModelScale.x, m_ClipScale[1] * m_ModelScale.y, m_ClipScale[2] * m_ModelScaleZ);
+    math::Vec2 uvScale(m_ClipScale[0] * m_UvScale.x, m_ClipScale[1] * m_UvScale.y);
     nn::util::Vector3fType translate = nn::util::MakeVector3fType(m_Translate.x, -m_Translate.y, 0.0f);
     static const uint32x4_t kMaskX = {0xffffffff, 0, 0, 0};
     static const uint32x4_t kMaskY = {0, 0xffffffff, 0, 0};
@@ -107,7 +108,6 @@ void OffscreenComponent::calc() {
     mtx._m.val[1] = vreinterpretq_f32_u32(vandq_u32(vreinterpretq_u32_f32(scale._v), kMaskY));
     mtx._m.val[2] = vreinterpretq_f32_u32(vandq_u32(vreinterpretq_u32_f32(scale._v), kMaskZ));
     mtx._m.val[3] = translate._v;
-    math::Vec2 uvScale(m_ClipScale[0] * m_UvScale.x, m_ClipScale[1] * m_UvScale.y);
     math::Vec2 translateRate = m_TranslateRate;
     f32 blendRate0 = m_BlendRate[0];
     f32 blendRate1 = m_BlendRate[1];
@@ -121,15 +121,20 @@ void OffscreenComponent::calc() {
     constants->m_BlendRate[1] = blendRate1;
     constants->m_BlendRateSet = blendRateSet;
     constants->m_BlendToFrameBuffer = blendToFrameBuffer;
-    std::memcpy(constants->m_MulColor, m_MulColor, 2 * sizeof(f32));
-    constants->m_MulColor[2] = m_MulColor[2];
-    std::memcpy(constants->m_AddColor, m_AddColor, 2 * sizeof(f32));
-    constants->m_AddColor[2] = m_AddColor[2];
+    // FAKE: the first two multiply colors go through a local copy so they are loaded with the third before the stores
+    f32 mul[2];
+    std::memcpy(mul, m_MulColor, 2 * sizeof(f32));
+    f32 mul2 = m_MulColor[2];
+    std::memcpy(constants->m_MulColor, mul, 2 * sizeof(f32));
+    constants->m_MulColor[2] = mul2;
     constants->m_MulColor[3] = 1.0f;
+    f32 add2 = m_AddColor[2];
+    std::memcpy(constants->m_AddColor, m_AddColor, 2 * sizeof(f32));
+    constants->m_AddColor[2] = add2;
     constants->m_AddColor[3] = 1.0f;
-    std::memcpy(constants->m_EdgeParams, m_EdgeParams, 2 * sizeof(f32));
     f32 edge2 = m_EdgeParams[2];
     f32 edge3 = m_EdgeParams[3];
+    std::memcpy(constants->m_EdgeParams, m_EdgeParams, 2 * sizeof(f32));
     constants->m_EdgeParams[2] = edge2;
     constants->m_EdgeParams[3] = edge3;
     constants->m_BlendPixelPattern = m_BlendPixelPattern;
@@ -137,38 +142,55 @@ void OffscreenComponent::calc() {
     m_Constants.unmap();
 }
 
-// 0x71009df7d0
+// 0x71009e01c0
 void OffscreenComponent::updateClip() {
     if (!m_Clip.m_Dirty) {
         return;
     }
-    const math::Vec3 corners[8] = {
-        math::Vec3(-0.5f, -0.5f, -0.5f), math::Vec3(0.5f, 0.5f, 0.5f),   math::Vec3(-0.5f, 0.5f, 0.5f),
-        math::Vec3(-0.5f, -0.5f, 0.5f),  math::Vec3(0.5f, -0.5f, 0.5f),  math::Vec3(0.5f, 0.5f, -0.5f),
-        math::Vec3(-0.5f, 0.5f, -0.5f),  math::Vec3(0.5f, -0.5f, -0.5f),
+    float32x4_t pos = m_Clip.m_Pos._v;
+    float32x4_t scale = m_Clip.m_Scale._v;
+    auto corner = [pos, scale](f32 x, f32 y, f32 z) {
+        return math::Vec3(vaddq_f32(pos, vmulq_f32(scale, math::Vec3(x, y, z)._v)));
     };
-    math::Vec3 screen[8];
-    f32 minX = FLT_MAX;
-    f32 minY = FLT_MAX;
-    f32 maxX = -FLT_MAX;
-    f32 maxY = -FLT_MAX;
+    const math::Vec3 corners[8] = {
+        corner(-0.5f, -0.5f, -0.5f), corner(0.5f, 0.5f, 0.5f),   corner(-0.5f, 0.5f, 0.5f),
+        corner(-0.5f, -0.5f, 0.5f),  corner(0.5f, -0.5f, 0.5f),  corner(0.5f, 0.5f, -0.5f),
+        corner(-0.5f, 0.5f, -0.5f),  corner(0.5f, -0.5f, -0.5f),
+    };
+    nn::util::Vector3f screenPos[8];
+    math::Vec3 maxPos(-FLT_MAX, -FLT_MAX, -FLT_MAX);
+    math::Vec3 minPos(FLT_MAX, FLT_MAX, FLT_MAX);
     for (s32 i = 0; i < 8; i++) {
-        math::Vec3 corner(m_Clip.m_Pos.GetX() + m_Clip.m_Scale.GetX() * corners[i].GetX(),
-                          m_Clip.m_Pos.GetY() + m_Clip.m_Scale.GetY() * corners[i].GetY(),
-                          m_Clip.m_Pos.GetZ() + m_Clip.m_Scale.GetZ() * corners[i].GetZ());
-        ::g_Wld->m_GfxObj->getSceneObj()->m_Camera->calcScreenPos(&screen[i], corner);
-        f32 x = screen[i].GetX() * 960.0f + 960.0f;
-        f32 y = 540.0f - screen[i].GetY() * 540.0f;
-        screen[i] = math::Vec3(x, y, 0.0f);
-        maxX = std::max(maxX, x);
-        minX = std::min(minX, x);
-        maxY = std::max(maxY, y);
-        minY = std::min(minY, y);
+        auto* camera = ::g_Wld->m_GfxObj->getSceneObj()->m_Camera;
+        math::Vec3& screen = static_cast<math::Vec3&>(screenPos[i]);
+        camera->calcScreenPos(&screen, corners[i]);
+        f32 x = screen.get_x() * 960.0f + 960.0f;
+        f32 y = 540.0f - screen.get_y() * 540.0f;
+        u32 zb = vgetq_lane_u32(vreinterpretq_u32_f32(screen._v), 2);
+        float32x2_t xy = {x, y};
+        screen._v = vcombine_f32(xy, vcreate_f32(zb));
+        if (x > maxPos.get_x()) {
+            maxPos.set_x(x);
+        }
+        if (x < minPos.get_x()) {
+            minPos.set_x(x);
+        }
+        if (y > maxPos.get_y()) {
+            maxPos.set_y(y);
+        }
+        if (y < minPos.get_y()) {
+            minPos.set_y(y);
+        }
     }
-    m_ClipScale[0] = (maxX - minX) / m_SettingSize.x;
-    m_ClipScale[1] = (maxY - minY) / m_SettingSize.y;
-    f32 translateX = (minX + maxX) * 0.5f - m_SettingCenter.x;
-    f32 translateY = (minY + maxY) * 0.5f - m_SettingCenter.y;
+    f32 sizeY = maxPos.get_y() - minPos.get_y();
+    math::Vec3 size = maxPos - minPos;
+    f32 centerY = minPos.get_y() + maxPos.get_y();
+    math::Vec3 center = minPos + maxPos;
+    f32 centerX = 0.5f * center.get_x();
+    m_ClipScale[0] = size.get_x() / m_SettingSize.x;
+    m_ClipScale[1] = sizeY / m_SettingSize.y;
+    f32 translateX = centerX - m_SettingCenter.x;
+    f32 translateY = centerY * 0.5f - m_SettingCenter.y;
     m_Translate = math::Vec2(translateX, translateY);
     m_TranslateRate = math::Vec2(translateX / 1920.0f, translateY / 1080.0f);
     if (!m_Clip.m_EveryTime) {
@@ -312,6 +334,9 @@ void OffscreenComponent::forEachNodeShape(const std::string& node, const std::fu
     s32 nodeIndex = 0;
     if (!node.empty()) {
         nodeIndex = skeleton->FindBoneIndex(node.c_str());
+        // FAKE: main reads the name again after the lookup (for `node == ""` below); ours knows
+        // FindBoneIndex only reads memory and keeps the first read (docs/FAKES.md).
+        FAKE_BARRIER();
         if (nodeIndex == -1) {
             return;
         }
@@ -336,9 +361,10 @@ void OffscreenComponent::forEachNodeShape(const std::string& node, const std::fu
             continue;
         }
         for (s32 bone = shape->GetBoneIndex(); bone != nn::g3d::ResBone::InvalidIndex;) {
+            // The first shape under the node is the only one: main returns after it.
             if (bone == nodeIndex) {
                 func(i);
-                break;
+                return;
             }
             if (skeleton->GetBoneArray() == nullptr) {
                 break;

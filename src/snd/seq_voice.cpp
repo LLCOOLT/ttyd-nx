@@ -499,7 +499,7 @@ bool SeqVoice::UpdateVoice(bool force) {
     if (m_OwnsActor && actor != nullptr && !actor->m_Following) {
         actor->SetPos(GetPos());
     }
-    if (EffectSignal* signal = m_EffectSignal.Get<EffectSignal>()) {
+    if (evt::TriggerSet* signal = m_EffectSignal.Get<evt::TriggerSet>()) {
         signal->SetPos(GetPos());
     }
     evt::ActionSet* event = m_Event.Get<evt::ActionSet>();
@@ -516,7 +516,7 @@ bool SeqVoice::UpdateVoice(bool force) {
             m_Owner->AddPlayHistory(m_Buffer->m_Name, true, false, m_Invalid);
         }
         g_Proxy->OnVoiceStart(this);
-        Param::Update(0.0f);
+        static_cast<Param*>(this)->UpdateAfterDelay(0.0f);
     }
     if (IsPositionVolume() && actor != nullptr) {
         UpdatePositionVolume(actor);
@@ -530,7 +530,7 @@ bool SeqVoice::UpdateVoice(bool force) {
         if (m_Data->m_AutoRelease != 0 && m_Data->m_AutoReleaseWait != 0 && !IsEnvelopeEnd()) {
             return true;
         }
-        if (IsEnvelopeRelease() || m_State == STATE_END) {
+        if (IsEnvelopeDone() || m_State == STATE_END) {
             KillVoice();
             return false;
         }

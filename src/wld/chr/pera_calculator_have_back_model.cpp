@@ -7,6 +7,7 @@
 #include <cstddef>
 #include <cstdio>
 #include <cstring>
+#include <algorithm>
 #include <map>
 #include <string_view>
 #include <utility>
@@ -1917,7 +1918,12 @@ f32 Jump::calcHeight(f32 y, Chr* chr, bool noRise, bool fixed) {
     f32 rise = 0.0f;
     if (count > 0.0f) {
         f32 scale = this->scale;
-        if (!fixed) {
+        if (fixed) {
+            do {
+                count -= 1.0f;
+                rise = scale * speed() + rise;
+            } while (count > 0.0f);
+        } else {
             f32 step = this->step;
             do {
                 step += 1.0f;
@@ -1930,11 +1936,6 @@ f32 Jump::calcHeight(f32 y, Chr* chr, bool noRise, bool fixed) {
                 rise += scale * speed();
             } while (count > 0.0f);
             this->step = step;
-        } else {
-            do {
-                count -= 1.0f;
-                rise = scale * speed() + rise;
-            } while (count > 0.0f);
         }
     }
     if (slow) {
@@ -1959,6 +1960,8 @@ f32 Jump::calcHeight(f32 y, Chr* chr, bool noRise, bool fixed) {
             return limit + y;
         }
     }
+    // FAKE: hides y from the merge, so main's register for y (s4 against frames' s3) stays through the function.
+    FAKE_VALUE_FP(y);
     return rise + y;
 }
 
@@ -2457,17 +2460,26 @@ void DestroyModelAnime(ModelCtrl& ctrl, s32 index) {
 // Takes the texture of render object `index` off.
 // 0x7100507904
 void ModelCtrl::resetTexture(u32 index) {
-    nn::g3d::ModelObj* modelObj = &m_Model->m_Objs[index]->obj->m_G3dModel;
-    for (int i = 0; i < modelObj->GetMaterialCount(); i++) {
+    ModelSet* set = m_Set.get();
+    base::Model* model = static_cast<base::Model*>(util::GetHandleObject(m_Model));
+    base::ModelUnit* unit = model->m_Objs[index];
+    nn::g3d::ModelObj* modelObj = &unit->obj->m_G3dModel;
+    int matCount = modelObj->GetMaterialCount();
+    for (int i = 0; i < matCount; i++) {
         nn::g3d::MaterialObj* mat = modelObj->GetMaterial(i);
         const nn::g3d::ResMaterial* resMat = mat->GetResource();
-        for (int j = 0; j < resMat->GetTextureCount(); j++) {
-            mat->SetTexture(j, resMat->GetTexture(j));
+        int texCount = resMat->GetTextureCount();
+        for (int j = 0; j < texCount; j++) {
+            mat->SetTexture(j, mat->GetResource()->GetTexture(j));
         }
     }
-    m_Model->m_Objs[index]->obj->setTextureFile(0, nullptr);
-    ResSlot<res::ResTexture> none;
-    m_Set->loads[index].texture = std::move(none);
+    // FAKE: block GVN LoadPRE from hoisting unit->obj out of the join block across the matCount == 0 edge.
+    if (matCount != 0) {
+        unit = model->m_Objs[index];
+    }
+    FAKE_VALUE(unit);
+    unit->obj->setTextureFile(0, nullptr);
+    set->loads[static_cast<s32>(index)].texture = ResSlot<res::ResTexture>();
 }
 
 // FAKE: an inline setter, so that `flip`'s bool conversion is made where it is used.
@@ -2616,26 +2628,29 @@ s32 ModelCtrl::changeAnime(const char* name, s32 index, bool force, u64 flags) {
     return 0;
 }
 
-// 0x7100508340
+// 0x7100508570
 const ModelCtrl::AnimeEntry* ModelCtrl::findAnime(std::string_view motion, s32 style,
                                                      std::string_view name, bool fallback) {
-    Motion* found = nullptr;
-    for (Motion& entry : m_Motions) {
-        if (SameName(entry.name, motion)) {
-            found = &entry;
+    auto it = m_Motions.begin();
+    auto end = m_Motions.end();
+    for (; it != end; ++it) {
+        if (SameName(it->name, motion)) {
             break;
         }
     }
-    if (found == nullptr) {
+    if (it == end) {
         return nullptr;
     }
-    s32 group = style;
+    u32 group = style;
     for (;;) {
-        s32 tried = group;
-        for (const AnimeEntry& anime : found->styles[group]) {
-            if (name.empty() ? anime.key.empty() : SameName(anime.key, name)) {
-                return &anime;
-            }
+        u32 tried = group;
+        const std::vector<AnimeEntry>& list = it->styles[group];
+        auto e = list.end();
+        auto a = std::find_if(list.begin(), e, [&](const AnimeEntry& x) {
+            return name.empty() ? x.key.empty() : SameName(x.key, name);
+        });
+        if (a != e) {
+            return &*a;
         }
         if (!fallback || tried == 0) {
             return nullptr;
@@ -2805,11 +2820,12 @@ bool ModelCtrl::hasMotion() {
 // 0x710050a65c
 // FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers.
 __attribute__((noinline)) void ModelSet::build(base::Model* model, const char* name, s32 type, const s32& option) {
-    for (Load& load : loads) {
+    for (auto it = loads.begin(); it != loads.end(); ++it) {
+        s32 i = it - loads.begin();
+        Load& load = *it;
         if (!load.model.isReady()) {
             continue;
         }
-        size_t i = &load - loads.data();
         Load& item = loads.at(i);
         if (item.texture.isReady()) {
             res::Res* res = item.texture.handle.get();
@@ -2831,21 +2847,24 @@ __attribute__((noinline)) void ModelSet::build(base::Model* model, const char* n
         if (load.texture.isReady()) {
             nn::gfx::ResTextureFile* texFile = nn::gfx::ResTextureFile::ResCast(
                 load.texture.handle.getAs<res::ResTexture>()->m_File->getData());
-            model->m_CurrentObj = static_cast<u32>(i);
+            model->m_CurrentObj = i;
             model->getObj()->setTextureFile(0, texFile);
         }
         if (load.light.isReady()) {
-            model->m_CurrentObj = static_cast<u32>(i);
-            res::Res* lightRes = load.light.handle.get();
-            res::ResLight* light =
-                (lightRes != nullptr && lightRes->getType() == res::GetResType<res::ResLight>())
-                    ? static_cast<res::ResLight*>(lightRes)
-                    : nullptr;
+            model->m_CurrentObj = i;
+            const res::ResHandle& lightHandle = load.light.handle;
+            u32 lightIndex = lightHandle.m_Index;
+            res::Res* lightRes = static_cast<res::Res*>(
+                util::g_HandleSlots[lightHandle.m_Type][lightIndex].object);
+            res::ResLight* light = lightRes->getType()->isKindOf(res::GetResType<res::ResLight>())
+                                       ? static_cast<res::ResLight*>(lightRes)
+                                       : nullptr;
             fs::LightResFile* lightFile = light->m_File;
             ++lightFile->m_RefCount;
-            if (gfx::LightGroup* lightGroup = model->m_Scene->m_LightGroup) {
-                lightGroup->addLightAnim(model->getCurrentObj(),
-                                         reinterpret_cast<gfx::LightSetting*>(lightFile));
+            gfx::SceneObj* scene = model->m_Scene;
+            gfx::models::DefaultObj* obj = model->getCurrentObj();
+            if (gfx::LightGroup* lightGroup = scene->m_LightGroup) {
+                lightGroup->addLightAnim(obj, reinterpret_cast<gfx::LightSetting*>(lightFile));
             }
         }
     }

@@ -238,9 +238,19 @@ void SlitModelCtrl::setAnime(std::string_view name, bool restart) {
 
 // The combined albedo of every render object of `model` takes the mode's volume (inlined three
 // times into setMode).
+// FAKE: the count from the raw byte span (as in pera_calculator_no_flip_for_pera_dir_check.cpp),
+// so the loop guard is main's `cmp x9, x13, lsl #29` against 0x100000000.
+template <typename T>
+static inline s32 RawCount(const std::vector<T>& v) {
+    return static_cast<s32>((reinterpret_cast<uintptr_t>(v.data() + v.size()) -
+                             reinterpret_cast<uintptr_t>(v.data())) /
+                            sizeof(T));
+}
+
 static inline void SetAlbedoVolume(SlitModelCtrl::Model& model, f32 width, f32 height) {
+    f32 half = height * 0.5f;  // main reads the mode's sizes and halves the height before the model
     base::Model* built = model.m_Model.get();
-    for (s32 i = 0; i < static_cast<s32>(built->m_Objs.size()); i++) {
+    for (s64 i = 0; i < RawCount(built->m_Objs); i++) {
         base::ModelUnit* unit = i < built->m_Objs.size() ? built->m_Objs[i] : nullptr;
         if (unit == nullptr) {
             continue;
@@ -251,7 +261,7 @@ static inline void SetAlbedoVolume(SlitModelCtrl::Model& model, f32 width, f32 h
         }
         gfx::CombineAlbedoCore* core = component->m_Core.get();
         core->m_Size = math::Vec2(width, height);
-        core->m_Center = math::Vec2(0.0f, height * 0.5f);
+        core->m_Center = math::Vec2(0.0f, half);
     }
 }
 

@@ -785,20 +785,6 @@ direct _ZN3wld3btl12g_ACHelpDispE
 # The weapon target table (0x7102559ba0), reached directly from several btl units.
 direct _ZN3wld3btl18g_WeaponTargetWorkE
 # The battle data tables by name (0x7102573c00 onward), reached directly from the btl natives.
-direct _ZN3wld3btl4data13g_WeaponTableE
-direct _ZN3wld3btl4data14g_DefenceTableE
-direct _ZN3wld3btl4data18g_DefenceAttrTableE
-direct _ZN3wld3btl4data11g_PoseTableE
-direct _ZN3wld3btl4data23g_UnitPartsFixDataTableE
-direct _ZN3wld3btl4data13g_RegistTableE
-direct _ZN3wld3btl4data17g_BattleDataTableE
-direct _ZN3wld3btl4data15g_UnitDataTableE
-direct _ZN3wld3btl4data18g_UnitFixDataTableE
-direct _ZN3wld3btl4data15g_ItemDataTableE
-direct _ZN3wld3btl4data19g_UnitItemListTableE
-direct _ZN3wld3btl4data15g_WeaponACTableE
-direct _ZN3wld3btl4data16g_EntryUnitTableE
-direct _ZN3wld3btl4data14g_ParamDataResE
 extern _ZN3snd3fnd10StringFindIN3wld3btl4data8WeaponACEvE6SearchEPPNS0_20StringFindSearchDataIS5_vEEjRKjPKcj
 # Sorts of the tables that main passes the comparator to (it is kept: other units sort them too).
 extern _ZNSt3__16__sortIRN3snd3fnd10StringFindIN3wld3btl4data16UNITPARTSFIXDATAEvE4LessEPPNS2_20StringFindSearchDataIS7_vEEEEvT0_SF_T_
@@ -2056,6 +2042,9 @@ extern _ZN3wld3fld7maplink7ManagerC2Ev
 # src/script/end_00.cpp: std::map<as::string, s32> is instantiated in another unit of main too, so its
 # destroy keeps the tree argument that dead-argument elimination drops from the u64 map's.
 extern _ZNSt3__16__treeINS_12__value_typeIN2as6stringEiEENS_19__map_value_compareIS3_S4_NS_4lessIS3_EELb1EEENS_9allocatorIS4_EEE7destroyEPNS_11__tree_nodeIS4_PvEE
+# __find_equal of the int map stays external in main: its __parent argument is then not known to be
+# nocapture, so DictionaryStrS32::Add/TryAdd keep the node's value store before the left/right zeroing.
+extern _ZNSt3__16__treeINS_12__value_typeIN2as6stringEiEENS_19__map_value_compareIS3_S4_NS_4lessIS3_EELb1EEENS_9allocatorIS4_EEE12__find_equalIS3_EERPNS_16__tree_node_baseIPvEERPNS_15__tree_end_nodeISG_EERKT_
 # vector<int>::__append(n, value) (0x7100270c94): called by DefaultObj and PeraChara constructors and
 # three other units, so main keeps it out of line.
 extern _ZNSt3__16vectorIiNS_9allocatorIiEEE8__appendEmRKi
@@ -2194,7 +2183,6 @@ direct _Z18GetCurrentHintTextv
 direct _ZN2ui3hud14g_MenuOpenItemE
 direct _ZN2ui3hud17g_MenuOpenRequestE
 direct _ZN2ui3hud18g_MonosiriMapAreasE
-direct _ZN3mri10g_PuniMazeE
 direct _ZN3mri11g_PuniFrameE
 direct _ZN3mri12g_PuniMaze06E
 direct _ZN3mri12g_PuniMaze09E
@@ -2222,36 +2210,12 @@ direct _ZN3wld3btl13g_RainbowStepE
 direct _ZN3wld3btl15g_BreakSlotWorkE
 direct _ZN3wld3btl17g_BattleAllocatorE
 direct _ZN3wld3btl12g_BattleHeapE
-direct _ZN3wld3btl17g_BreakSlotScriptE
 direct _ZN3wld3btl22g_BtlPadStickThresholdE
 direct _ZN3wld3btl3sac16g_StarModelNamesE
 direct _ZN3wld3btl3sac17g_StarEffectNamesE
-direct _ZN3wld3btl4data11g_DisposResE
-direct _ZN3wld3btl4data12g_DisposAreaE
 direct _ZN3wld3btl4data13g_DropDataResE
-direct _ZN3wld3btl4data14g_EnemyDataResE
-direct _ZN3wld3btl4data16g_FallObjDataResE
-direct _ZN3wld3btl4data16g_UnitNpcDataResE
-direct _ZN3wld3btl4data17g_AudienceDataResE
-direct _ZN3wld3btl4data17g_DisposCommonResE
-direct _ZN3wld3btl4data17g_ItemListDataResE
-direct _ZN3wld3btl4data17g_ResourceDataResE
-direct _ZN3wld3btl4data18g_PoseTableDataResE
-direct _ZN3wld3btl4data18g_UnitEnemyDataResE
-direct _ZN3wld3btl4data18g_UnitMarioDataResE
-direct _ZN3wld3btl4data18g_UnitPartsDataResE
-direct _ZN3wld3btl4data18g_UnitPartyDataResE
-direct _ZN3wld3btl4data19g_HeartParamDataResE
-direct _ZN3wld3btl4data19g_UnitMapObjDataResE
-direct _ZN3wld3btl4data19g_WeaponItemDataResE
-direct _ZN3wld3btl4data20g_WeaponEnemyDataResE
-direct _ZN3wld3btl4data20g_WeaponMarioDataResE
-direct _ZN3wld3btl4data20g_WeaponOtherDataResE
-direct _ZN3wld3btl4data20g_WeaponPartyDataResE
 direct _ZN3wld3btl4unit11g_SubScriptE
-direct _ZN3wld3btl4unit11g_WinScriptE
 direct _ZN3wld3btl4unit12g_ItemScriptE
-direct _ZN3wld3btl4unit14g_CommonScriptE
 direct _ZN3wld3btl9g_ACTableE
 direct _ZN3wld3fld3col9g_ManagerE
 direct _ZN3wld3fld4mobj9g_ManagerE
@@ -2269,8 +2233,6 @@ direct _ZN6jin_008g_FloorYE
 direct _ZN6jin_079g_TeresasE
 direct _ZN6las_058g_KaronsE
 direct _ZN6muj_0010g_TobiWorkE
-direct _ZN6muj_0011g_ShipGridsE
-direct _ZN6muj_0013g_SuifuOriginE
 direct _ZN6tou_0210g_TouchVibE
 direct _ZN6tou_0211g_EntryFlagE
 direct _ZN6tou_029g_FanWorkE
@@ -2281,7 +2243,6 @@ direct g_SinTableDeg
 # The colour copy for one model: main keeps no all_model argument (the all-models copy is inlined into SetAllModel_AlbedoAndEmission).
 local _Z29SetAlbedoAndEmission_InternalN3wld3chr9ChrHandleEbRN4math4Vec3Efff
 # data_Nozzle (StageWork::init), loaded by LoadData, which is not written that far yet.
-direct _ZN3wld3btl4data15g_NozzleDataResE
 direct _ZN3wld3chr16s_FootprintsDataE
 direct _ZN3wld3fld6player9g_KeyLockE
 direct _ZN3wld3fld6player16g_KeyLockReleaseE
@@ -2531,3 +2492,5 @@ extern _ZNKSt3__112regex_traitsIcE20__lookup_collatenameIPKcEENS_12basic_stringI
 # regex_traits<char>::__lookup_classname<const char*>: kept out of line for __parse_expression_term
 # (0x710033fd8c); explicitly instantiated in wld/fld/col/manager.cpp, internalised and inlined otherwise.
 extern _ZNKSt3__112regex_traitsIcE18__lookup_classnameIPKcEEtT_S5_bc
+# TextWriterBase<char>::CalcStringRectImpl: main drops its return value (no caller of the char instance reads it).
+local _ZN2nn4font14TextWriterBaseIcE18CalcStringRectImplEPNS0_9RectangleEPPKci

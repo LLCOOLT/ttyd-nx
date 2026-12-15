@@ -447,6 +447,9 @@ void Message::stateSelect() {
         m_SelectResult = select->m_Result;
         SelectMessage* message = m_SelectMessage.operator->();
         Manager* manager = message->m_Manager;
+        // FAKE: a use of the manager here keeps its load in this block (InstCombine sinks a one-use load
+        // into the IsLinked block), so the IsLinked and list-end tests fold into cmp + ccmp as in main
+        FAKE_USE_VOLATILE(manager);
         if (message->IsLinked()) {
             manager->m_Messages.erase(*message);
         }
@@ -626,6 +629,14 @@ bool GetSkipFlag(const char* label) {
     return std::find(hashes.begin(), hashes.end(), hash) != hashes.end();
 }
 
+// FAKE: noinline (docs/FAKES.md): main keeps vector<u32>::push_back(u32&&) out of line
+// (0x71002b3474 in src/pouch/switch.cpp); with _LIBCPP_HIDE_FROM_ABI_PER_TU, clang gives
+// push_back internal linkage and inlines it here.
+__attribute__((noinline)) static void PushBackFlagHash(
+    std::vector<u32, pouch::detail::scoped_allocator<u32> >& hashes, u32&& hash) {
+    hashes.push_back(std::move(hash));
+}
+
 // 0x710029a994
 void SetReadFlag(const char* label) {
     // The game flag of the label.
@@ -639,7 +650,7 @@ void SetReadFlag(const char* label) {
     pouch::detail::vector<u32>& hashes = pouch::g_Switch->m_MessageFlagHashes;
     u32 hash = FlagHash(name.c_str());
     if (std::find(hashes.begin(), hashes.end(), hash) == hashes.end()) {
-        hashes.push_back(hash);
+        PushBackFlagHash(hashes, std::move(hash));
     }
 }
 
@@ -691,9 +702,11 @@ void Message::setSpeaker(const char* name) {
     wld::fld::player::PlayerHandle player = wld::fld::player::GetHandle(name, wld::fld::player::PlayerHandle());
     wld::fld::npc::NpcHandle npc = wld::fld::npc::GetHandle(name, wld::fld::npc::NpcHandle());
     wld::fld::party::PartyHandle party = wld::fld::party::GetHandle(name, wld::fld::party::PartyHandle());
-    const char* voice;
     if (player.get() != nullptr) {
-        voice = g_Manager->getVoice(m_Label);
+        const char* voice = g_Manager->getVoice(m_Label);
+        if (voice != nullptr) {
+            setVoice(voice);
+        }
     } else {
         // What the characters' slot 80 returns for an NPC or a partner is their voice's name.
         wld::chr::Chr* chr = party.get();
@@ -703,10 +716,10 @@ void Message::setSpeaker(const char* name) {
                 return;
             }
         }
-        voice = static_cast<const char*>(chr->getKeyControl());
-    }
-    if (voice != nullptr) {
-        setVoice(voice);
+        const char* voice = static_cast<const char*>(chr->getKeyControl());
+        if (voice != nullptr) {
+            setVoice(voice);
+        }
     }
 }
 
@@ -1122,14 +1135,20 @@ f32 CalcLinesWidth(TextWriter* writer, const u16* text, s32 length, s32 first, s
     return MeasureText(writer, start, printLength);
 }
 
+// Stores `text` as insert value `i`. An inline helper: its Value temporary is an inlined alloca,
+// which moves to the top of the caller's entry block and so gets the highest stack slot, as in main.
+static inline void SetTextValue(pm2::InsertValues& values, s32 i, const char* text) {
+    values.values[i] = Message::Value(text);
+}
+
 // 0x71002a4ee4
 f32 CalcLabelLinesWidth(TextWriter* writer, const char* label, s32 first, s32 count, const char* arg0,
                         const char* arg1) {
     ApplyTextStyle(writer, label);
-    pm2::InsertValues values;
-    values.values[0] = Message::Value(arg0);
-    values.values[1] = Message::Value(arg1);
     char16_t text[0x400];
+    pm2::InsertValues values;
+    SetTextValue(values, 0, arg0);
+    SetTextValue(values, 1, arg1);
     s32 length = pm2::ExpandText(values, text, 0x800, label);
     return CalcLinesWidth(writer, reinterpret_cast<const u16*>(text), length, first, count);
 }
@@ -1178,11 +1197,34 @@ f32 CalcPageWidth(TextWriter* writer, const u16* text, s32 length, s32 page) {
 }
 
 // 0x71002a53ac
+// FAKE: (docs/FAKES.md) SetTextStyle + MeasureText written out with the font size, scale, font and
+// final cursor stored through raw writer offsets: main addresses those fields from the TextWriter
+// pointer itself and only uses the TextWriterBase pointer (writer+8) from SetTextColor on; the
+// halved length is computed before the copy (main's schedule).
 f32 CalcLabelWidth(TextWriter* writer, const char* label) {
-    ApplyTextStyle(writer, label);
+    u8* raw = reinterpret_cast<u8*>(writer);
+    const UIStyleData* style = g_Manager->getStyleData(label);
+    f32 fontSize = style->fontSize;
+    *reinterpret_cast<f32*>(raw + 0x2c) = fontSize;  // SetFontSize
+    f32 scaleX = fontSize * (writer->m_BaseScaleX * writer->m_WidthRatio);
+    f32 scaleY = fontSize * writer->m_BaseScaleY;
+    *reinterpret_cast<f32*>(raw + 0x14) = scaleX;  // SetScale
+    *reinterpret_cast<f32*>(raw + 0x18) = scaleY;
+    writer->m_Pane->m_NarrowStyle = style->widthRate < 100.0f;
+    Manager* manager = g_Manager;
+    u32 styleIndex = manager->getStyleIndex(label);
+    s32 fontIndex = StyleFontIndex(manager->m_Project->m_Binary, styleIndex);
+    *reinterpret_cast<const nn::font::Font**>(raw + 0x30) = font::g_Manager->getFont(fontIndex);  // SetFont
+    writer->SetTextColor(g_Manager->getTextColor(label));
+    writer->SetLineSpace(static_cast<f32>(-style->lineSpace));
     const u16* text = g_Manager->getText(label);
     s32 size = g_Manager->getTextSize(label);
-    return MeasureText(writer, text, size / 2);
+    s32 length = size / 2;
+    nn::font::TextWriterBase<u16> copy = writer->copyBase();
+    f32 width = copy.PrintImpl(text, length, 0, nullptr, nullptr);
+    *reinterpret_cast<f32*>(raw + 0x1c) = copy.GetCursorX();  // SetCursor
+    *reinterpret_cast<f32*>(raw + 0x20) = copy.GetCursorY();
+    return width;
 }
 
 // 0x71002a55bc
@@ -1268,44 +1310,41 @@ inline wld::btl::unit::UNITPARTS* GetTalkParts(wld::btl::unit::BTLUNIT* unit) {
 
 // 0x71002a3160
 void Message::startTalk() {
+    bool found;
     switch (m_Toge.m_TargetType) {
     case TARGET_POS:
-        if (!m_Toge.m_TargetSet) {
-            break;
-        }
-        m_TalkEndState = TALK_PLAY;
-        m_TalkState = TALK_PLAY;
+        found = m_Toge.m_TargetSet;
         break;
-    case TARGET_CHR: {
-        if (m_Toge.m_TargetChr.get() == nullptr) {
-            break;
-        }
-        m_TalkEndState = TALK_PLAY;
-        const char* anime = m_Toge.m_TalkAnime.c_str();
-        if (m_Toge.m_TargetChr.get()->hasTalkAnime(anime)) {
-            m_Toge.m_TargetChr.get()->startTalk(anime);
-            m_Toge.m_TalkWait = static_cast<s32>(m_Toge.m_TargetChr.get()->getModelAlpha() * 0.5f * 1.5f);
-        }
-        m_TalkState = TALK_PLAY;
+    case TARGET_CHR:
+        found = m_Toge.m_TargetChr.get() != nullptr;
         break;
-    }
-    case TARGET_UNIT: {
-        if (m_Toge.m_TargetUnit.get() == nullptr) {
-            break;
-        }
-        m_TalkEndState = TALK_PLAY;
-        const char* anime = m_Toge.m_TalkAnime.c_str();
-        wld::btl::unit::BTLUNIT* unit = m_Toge.m_TargetUnit.get();
-        if (unit != nullptr) {
-            GetTalkParts(unit)->changeTalkPose(anime, 0, true);
-        }
-        m_TalkState = TALK_PLAY;
+    case TARGET_UNIT:
+        found = m_Toge.m_TargetUnit.get() != nullptr;
         break;
-    }
     default:
-        m_TalkEndState = TALK_PLAY;
-        m_TalkState = TALK_PLAY;
+        found = true;
         break;
+    }
+    if (found) {
+        m_TalkEndState = TALK_PLAY;
+        const char* anime = m_Toge.m_TalkAnime.c_str();
+        if (m_Toge.m_TargetType == TARGET_CHR) {
+            // FAKE: an empty asm with a memory clobber (docs/FAKES.md): main reloads the target handle for the second get().
+            asm volatile("" ::: "memory");
+            wld::chr::Chr* chr = m_Toge.m_TargetChr.get();
+            if (chr != nullptr && chr->hasTalkAnime(anime)) {
+                m_Toge.m_TargetChr.get()->startTalk(anime);
+                m_Toge.m_TalkWait = static_cast<s32>(m_Toge.m_TargetChr.get()->getModelAlpha() * 0.5f * 1.5f);
+            }
+        } else if (m_Toge.m_TargetType == TARGET_UNIT) {
+            // FAKE: an empty asm with a memory clobber (docs/FAKES.md): main reloads the target handle for the second get().
+            asm volatile("" ::: "memory");
+            wld::btl::unit::BTLUNIT* unit = m_Toge.m_TargetUnit.get();
+            if (unit != nullptr) {
+                GetTalkParts(unit)->changeTalkPose(anime, 0, true);
+            }
+        }
+        m_TalkState = TALK_PLAY;
     }
     if (m_PeraChara != nullptr) {
         if (m_PeraAnime != "N_TalkA1") {
@@ -1508,8 +1547,15 @@ void CalcPaneBox(gfx::shapes::TextPane* pane, math::Vec3* min, math::Vec3* max);
 // The page break and the text addText appends (0x7102505c68).
 static char16_t s_AddText[0x2000];
 
+// FAKE: (docs/FAKES.md) a by-value parameter: the call's temporary has no lifetime markers, so the
+// copy keeps a slot of its own apart from addText's min/max, as in main's frame (0x90).
+static inline void SetValue(pm2::InsertValues& values, s32 n, Value v) { values.values[n] = v; }
+
 // 0x71002a2690
 void Message::addText(const MessageParam& param) {
+    // Declared first: main's bounds sit above the value copy in the frame.
+    nn::util::Vector3fType min;
+    nn::util::Vector3fType max;
     const char* label = param.label != nullptr ? param.label : "<noname>";
     nn::util::Strlcpy(m_Label, label, sizeof(m_Label));
     m_Skippable = false;
@@ -1519,8 +1565,7 @@ void Message::addText(const MessageParam& param) {
     SetReadFlag(param.label);
 #pragma clang loop unroll(full)
     for (s32 n = 0; n < 8; n++) {
-        Value v(param.values.values[n]);
-        m_Values.values[n] = v;
+        SetValue(m_Values, n, param.values.values[n]);
     }
     // A page break, then the expanded text.
     s_AddText[0] = LMS_CHAR_TAG;
@@ -1544,19 +1589,16 @@ void Message::addText(const MessageParam& param) {
     }
     if (m_Model != nullptr) {
         // Scroll the text up by the height of the text pane.
-        nn::util::Vector3fType min;
-        nn::util::Vector3fType max;
         getTextPane()->m_Locator->getShapeBounds(&min, &max);
         f32 height = max._v[1] - min._v[1];
         if (m_ScrollTo != height) {
             s32 frames = g_Manager->m_AddScrollFrames;
+            bool hold = hid::g_Manager->m_Hold.b;
             m_ScrollFrom = m_ScrollY;
             m_ScrollFrame = 0.0f;
             m_ScrollTo = height;
-            if (m_ScrollFrameNum <= frames) {
-                frames = m_ScrollFrameNum;
-            }
-            if (hid::g_Manager->m_Hold.b) {
+            frames = std::min(m_ScrollFrameNum, frames);
+            if (hold) {
                 frames = 0;
             }
             m_ScrollInterp = math::MOVE_TYPE_SIN;
@@ -1929,6 +1971,9 @@ namespace pm2 {
 // Destroys the values' texts, last first.
 // 0x710029a3dc
 InsertValuesBase::~InsertValuesBase() = default;
+
+// Inlined only at link time (no address of its own in main); see include/msg/message.h.
+InsertValues::InsertValues() : InsertValuesBase() {}
 
 // 0x710029f12c
 // FAKE: noinline (docs/FAKES.md): stub; main calls ExpandText with an unused 5th pointer arg (`mov x4, xzr`).
@@ -3628,6 +3673,30 @@ inline void playSe3D(const char* name, f32 x, f32 y, f32 z) {
 }
 }  // namespace
 
+// The small-talk voice for one printed character.
+static inline void PlaySmallTalkVoice(Message* msg) {
+    std::string se = "SE_SYS_MSG_System_Mini";
+    if (!msg->m_Voice.empty()) {
+        se = msg->m_Voice + "_Mini";
+    }
+    if (msg->m_SmallVoice2DMode ||
+        (msg->m_Toge.m_TargetType == Message::TARGET_POS && !msg->m_Toge.m_TargetSet)) {
+        if (!msg->isSmallTalk() ||
+            (sys::GetActiveSystemFlags() & sys::SYSTEM_FLAG_MENU) == 0 ||
+            !msg->m_AutoHide) {
+            playSe2D(se.c_str());
+        }
+    } else {
+        math::Vec3 pos(0.0f, 0.0f, 0.0f);
+        msg->m_Toge.getTargetPos(&pos);
+        if (!msg->isSmallTalk() ||
+            (sys::GetActiveSystemFlags() & sys::SYSTEM_FLAG_MENU) == 0 ||
+            !msg->m_AutoHide) {
+            playSe3D(se.c_str(), pos.get_x(), pos.get_y(), pos.get_z());
+        }
+    }
+}
+
 // 0x7100296604
 void Message::statePrint() {
     if (!m_Skip) {
@@ -3679,7 +3748,8 @@ void Message::statePrint() {
         }
 
         gfx::shapes::TextPane* pane = getTextPane();
-        nn::font::CharStrmReader reader = pane->m_Writer->GetFont()->GetCharStrmReader(0);
+        TextWriter* writer = pane->m_Writer.get();
+        nn::font::CharStrmReader reader = writer->GetFont()->GetCharStrmReader(0);
         reader.Set(&m_Text[m_TextPos]);
         auto runCharLoop = [&]() {
             bool skipStop = false;
@@ -3724,8 +3794,8 @@ void Message::statePrint() {
                                 skipStop = true;
                             } else {
                                 bool playShort = true;
+                                nn::font::CharStrmReader lookahead = reader;
                                 if (ch == '.' || ch == 0x2026 || ch == 0x30fb || ch == 0x3000) {
-                                    nn::font::CharStrmReader lookahead = reader;
                                     for (;;) {
                                         u16 nc = static_cast<u16>(lookahead.Next());
                                         if (nc == '.' || nc == 0x2026 || nc == 0x30fb || nc == 0x3000 || nc == '\n') {
@@ -3739,7 +3809,7 @@ void Message::statePrint() {
                                             u16 group = static_cast<u16>(lookahead.Next());
                                             u16 type = static_cast<u16>(lookahead.Next());
                                             u16 byteSize = static_cast<u16>(lookahead.Next());
-                                            for (u16 i = 0; i < (byteSize >> 1); i++) {
+                                            for (u32 n = byteSize >> 1; n > 0; n--) {
                                                 lookahead.Next();
                                             }
                                             if (group == 0 && (type == 1 || type == 4)) {
@@ -3763,7 +3833,8 @@ void Message::statePrint() {
                                         if (m_Voice.empty()) {
                                             playSe2D("SE_SYS_MSG_System_Short");
                                         } else {
-                                            std::string se = std::move(std::string("_Short").insert(0, m_Voice));
+                                            std::string shortName("_Short");
+                                            std::string se = std::move(shortName.insert(0, m_Voice));
                                             playSe2D(se.c_str());
                                         }
                                     }
@@ -3779,26 +3850,7 @@ void Message::statePrint() {
                                     if (iswgraph(ch)) {
                                         startTalk();
                                         if (!m_Skip && !m_VoiceDisabled) {
-                                            std::string se = "SE_SYS_MSG_System_Mini";
-                                            if (!m_Voice.empty()) {
-                                                se = m_Voice + "_Mini";
-                                            }
-                                            if (m_SmallVoice2DMode ||
-                                                (m_Toge.m_TargetType == TARGET_POS && !m_Toge.m_TargetSet)) {
-                                                if (!isSmallTalk() ||
-                                                    (sys::GetActiveSystemFlags() & sys::SYSTEM_FLAG_MENU) == 0 ||
-                                                    !m_AutoHide) {
-                                                    playSe2D(se.c_str());
-                                                }
-                                            } else {
-                                                math::Vec3 pos(0.0f, 0.0f, 0.0f);
-                                                m_Toge.getTargetPos(&pos);
-                                                if (!isSmallTalk() ||
-                                                    (sys::GetActiveSystemFlags() & sys::SYSTEM_FLAG_MENU) == 0 ||
-                                                    !m_AutoHide) {
-                                                    playSe3D(se.c_str(), pos.get_x(), pos.get_y(), pos.get_z());
-                                                }
-                                            }
+                                            PlaySmallTalkVoice(this);
                                         }
                                     } else if (ch == 0x30fb || ch == '.') {
                                         stopTalk();
@@ -3832,24 +3884,13 @@ void Message::statePrint() {
                     }
                 }
 
-                if (ch == LMS_CHAR_TAG_END) {
-                    u32 group = reader.Next();
-                    u32 type = reader.Next();
-                    if (group == 1 && type == 0x10) {
-                        m_SkipLocked = false;
-                        return;
-                    }
-                    continue;
-                }
-                if (ch != LMS_CHAR_TAG) {
-                    continue;
-                }
+                if (ch == LMS_CHAR_TAG) {
 
                 u32 group = reader.Next();
                 u32 type = reader.Next();
-                u16 byteSize = static_cast<u16>(reader.Next());
+                u32 byteSize = reader.Next();
                 const u16* params = static_cast<const u16*>(reader.GetCurrentPos());
-                for (u16 i = 0; i < (byteSize >> 1); i++) {
+                for (u32 n = byteSize / 2; n > 0 && byteSize > 1; n--) {
                     reader.Next();
                 }
 
@@ -4081,6 +4122,14 @@ void Message::statePrint() {
                 } else if (group == TAG_GROUP_ALIGN && type == 3) {
                     m_CenteringY = true;
                 }
+                } else if (ch == LMS_CHAR_TAG_END) {
+                    u32 group = reader.Next();
+                    u32 type = reader.Next();
+                    if (group == 1 && type == 0x10) {
+                        m_SkipLocked = false;
+                        return;
+                    }
+                }
             }
         };
         runCharLoop();
@@ -4093,7 +4142,6 @@ void Message::statePrint() {
         f32 posY;
         calcTextPos(&posX, &posY);
 
-        TextWriter* writer = getTextWriter();
         writer->setOrigin(posX, posY);
         writer->SetTextColor(m_TextColor);
         writer->SetDrawFlag(*reinterpret_cast<const u32*>(&m_Style->pad_6b[0x90 - 0x6b]));

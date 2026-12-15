@@ -85,12 +85,12 @@ void Manager::pushMemoryOffsets() {
 
 // 0x7100309cec
 void Manager::popMemoryOffsets() {
-    m_BufferMemory->m_Offset = m_BufferMemory->m_SavedOffsets.back();
-    m_BufferMemory->m_SavedOffsets.pop_back();
-    m_CachedMemory->m_Offset = m_CachedMemory->m_SavedOffsets.back();
-    m_CachedMemory->m_SavedOffsets.pop_back();
-    m_InvisibleMemory->m_Offset = m_InvisibleMemory->m_SavedOffsets.back();
-    m_InvisibleMemory->m_SavedOffsets.pop_back();
+    GpuMemory* buffer = m_BufferMemory;
+    GpuMemory* cached = m_CachedMemory;
+    GpuMemory* invisible = m_InvisibleMemory;
+    buffer->popOffset();
+    cached->popOffset();
+    invisible->popOffset();
 }
 
 // The depth-stencil format of the G-buffer and of "full_d24s8" (NVN's D24S8: channel format
@@ -767,14 +767,18 @@ f32 s_ScreenMarginBottom;  // 0x710251c904
 
 // 0x710030e064
 void Manager::setScreenViewport(CommandBuffer& buffer) {
-    nn::gfx::ViewportScissorState& state = m_ViewportStates[getDrawThreadIndex()].m_State;
-    nn::gfx::ViewportScissorState::Data* data = state.ToData();
+    // The state is looked up after the sizes and margins are read (main computes its address after
+    // the FP setup), and the top margin is read before the height.
+    s32 index = getDrawThreadIndex();
     f32 width = static_cast<f32>(m_Width);
+    f32 marginTop = s_ScreenMarginTop;
     f32 height = static_cast<f32>(m_Height);
     // The margins are given in lines of a 480-line screen.
-    f32 top = (s_ScreenMarginTop * height) / 480.0f;
+    f32 top = (marginTop * height) / 480.0f;
     f32 bottom = (s_ScreenMarginBottom * height) / 480.0f;
     f32 x = (width - width) * 0.5f;
+    nn::gfx::ViewportScissorState& state = m_ViewportStates[index].m_State;
+    nn::gfx::ViewportScissorState::Data* data = state.ToData();
     data->depthRange[0] = 0.0;
     data->viewport[0] = x;
     data->viewport[1] = 0.0f;
@@ -880,21 +884,43 @@ void Manager::resizeGeneralDepthBuffers(s32 width, s32 height) {
 // The screen size of handheld or docked mode; the render parameters' flags lower it.
 // The flags count only once optimization settings are loaded (a copy of their id is tested).
 static void PickScreenSize(const Renderer* renderer, bool docked, s32* width, s32* height) {
-    u64 flags = 0;
-    {
-        std::string id(renderer->m_OptimizationId);
-        if (!id.empty()) {
-            flags = renderer->m_DepthPrepassFlags;
+    union RawString {
+        std::string str;
+        RawString() {}
+        ~RawString() {}
+    } raw;
+    new (&raw.str) std::string(renderer->m_OptimizationId);
+    s32 w;
+    s32 h;
+    if (!raw.str.empty()) {
+        u64 flags = renderer->m_DepthPrepassFlags;
+        raw.str.~basic_string();
+        bool reduced = (flags & (docked ? 0x8 : 0x10)) != 0;
+        if (docked) {
+            w = reduced ? 1536 : 1600;
+            FAKE_VALUE(w);
+            h = reduced ? 864 : 900;
+        } else {
+            w = reduced ? 1024 : 1152;
+            FAKE_VALUE(w);
+            h = reduced ? 576 : 648;
+        }
+    } else {
+        raw.str.~basic_string();
+        if (docked) {
+            h = 900;
+            FAKE_VALUE_VOLATILE(h);
+            w = 1600;
+            FAKE_VALUE_VOLATILE(w);
+        } else {
+            h = 648;
+            FAKE_VALUE_VOLATILE(h);
+            w = 1152;
+            FAKE_VALUE_VOLATILE(w);
         }
     }
-    bool reduced = (flags & (docked ? 0x8 : 0x10)) != 0;
-    if (docked) {
-        *width = reduced ? 1536 : 1600;
-        *height = reduced ? 864 : 900;
-    } else {
-        *width = reduced ? 1024 : 1152;
-        *height = reduced ? 576 : 648;
-    }
+    *width = w;
+    *height = h;
 }
 
 // 0x710030eb0c

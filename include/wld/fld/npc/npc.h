@@ -262,10 +262,12 @@ struct DisposNpc {
     NpcArea prowlArea;  // 0xc0
     s32 prowlType;      // 0xdc
     NpcArea traceArea;  // 0xe0
-    u8 pad_fc[0x100 - 0xfc];
+    s32 traceType;      // 0xfc
     const char* traceActionType;  // 0x100
     f32 distanceHideLength;       // 0x108
-    u8 pad_10c[0x114 - 0x10c];
+    bool unk_10c;                 // 0x10c (DisposData 0xfc)
+    u8 pad_10d[0x110 - 0x10d];
+    f32 unk_110;                  // 0x110 (DisposData 0x100)
     bool useCameraFade;           // 0x114
     u8 pad_115[0x118 - 0x115];
     const char* distEraseParent;  // 0x118

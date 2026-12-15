@@ -51,7 +51,7 @@ public:
     void build();
     // Puts the balloon over `player`, moved by `offset` and kept between the screen heights `top`
     // and `bottom` (0x71006a1420).
-    void updatePosition(wld::fld::player::Player* player, const math::Vec3& offset, f32 top, f32 bottom);
+    void updatePosition(wld::fld::player::Player* player, math::Vec3 offset, f32 top, f32 bottom);
     // Shows the balloon of button `button` with message `label`, keeping the two vectors in
     // m_Pos0 and m_Pos1 (0x71006a094c).
     void open(const char* button, const char* label, const math::Vec3* pos0, const math::Vec3* pos1);

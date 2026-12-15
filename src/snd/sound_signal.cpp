@@ -319,7 +319,7 @@ void SoundSignal::UpdateRangeVoices() {
             channel.voice.Invalidate();
         }
         if (distance < channel.range && voice == nullptr) {
-            const char* name = m_Owner->MakeSoundSignalName(m_Target->getAnimeName(), channel.name, i);
+            const char* name = m_Owner->MakeSoundSignalName(m_Target->getAnimeName(), channel.name, -1);
             u32 id = m_Owner->FindData(name);
             if ((id & Manager::ID_SIGNAL_DATA) == 0) {
                 channel.voice =
@@ -960,12 +960,14 @@ void SoundSignal::StartAnime(SoundSignal* signal, SoundSignalTarget* target, con
     }
     Channel* channels = signal->m_AnimeChannels.get();
     Channel& channel = channels[index];
+    // FAKE: (docs/FAKES.md) as in StartLightAnime, main takes the address of channel.data before the stop call.
+    const data::SoundSignalData*& channelData = channel.data;
     StopAnime(signal, index, false, ANIME_STOP_FADE);
     signal->m_Target = target;
     if (signal->m_Started) {
         signal->m_Actor.Get<Actor>()->SetPos(signal->m_Target->getPosition());
     }
-    channel.data = nullptr;
+    channelData = nullptr;
     const char* signalName = signal->m_Owner->MakeSoundSignalName(signal->m_Target->getAnimeName(), name, -1);
     u32 id = signal->m_Owner->FindSoundSignalData(signalName);
     if (id != ~0u) {
@@ -1029,12 +1031,15 @@ void SoundSignal::StartLightAnime(SoundSignal* signal, SoundSignalTarget* target
     }
     Channel* channels = signal->m_LightChannels.get();
     Channel& channel = channels[index];
+    // FAKE: (docs/FAKES.md) main takes the address of channel.data before the stop call, so the channel's
+    // address is computed there; through `channel.data` later the address is rebuilt after the if.
+    const data::SoundSignalData*& channelData = channel.data;
     StopLightAnime(signal, index, false);
     signal->m_Target = target;
     if (signal->m_Started) {
         signal->m_Actor.Get<Actor>()->SetPos(signal->m_Target->getPosition());
     }
-    channel.data = nullptr;
+    channelData = nullptr;
     const char* signalName = signal->m_Owner->MakeSoundSignalLoopName(signal->m_Target->getAnimeName(), name, -1);
     u32 id = signal->m_Owner->FindSoundSignalData(signalName);
     if (id != ~0u) {

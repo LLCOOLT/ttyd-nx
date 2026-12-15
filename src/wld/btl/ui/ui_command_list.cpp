@@ -711,8 +711,8 @@ void UICommandList::updateWeapon() {
 
 // 0x71007d35b0
 void UICommandList::updateOperation() {
-    CommandCursor* cursor = m_Entries;
     CommandWork* command = g_BattleWork->m_Command;
+    CommandCursor* cursor = m_Entries;
     updateScroll();
     #pragma clang loop unroll(disable)
     for (s32 i = 0; i < COMMAND_LIST_BUTTON_MAX; i++) {
@@ -804,8 +804,8 @@ void UICommandList::updateChangeParty() {
 
 // 0x71007d3bfc
 void UICommandList::updateMultiItem() {
-    CommandCursor* cursor = m_Entries;
     CommandWork* command = g_BattleWork->m_Command;
+    CommandCursor* cursor = m_Entries;
     updateScroll();
     #pragma clang loop unroll(disable)
     for (s32 i = 0; i < COMMAND_LIST_BUTTON_MAX; i++) {
@@ -851,8 +851,8 @@ void UICommandList::updateMultiItem() {
 
 // 0x71007d3f00
 void UICommandList::updateMonosiri() {
-    CommandCursor* cursor = m_Entries;
     CommandWork* command = g_BattleWork->m_Command;
+    CommandCursor* cursor = m_Entries;
     updateScroll();
     for (s32 i = 0; i < COMMAND_LIST_BUTTON_MAX; i++) {
         UICommandListButton& button = m_Buttons[i];
@@ -893,7 +893,7 @@ void UICommandList::end(s32 mode) {
     bool push = mode & 1;
     m_Cursor->hide();
     m_ScrollArrow->hide();
-    for (s32 i = 0; i < entries->m_Num; i++) {
+    for (s32 i = 0; i < entries->m_Num && i < 7; i++) {
         if (std::strcmp(m_Buttons[i].m_Layout->getAnimeName(1), "Btn_Sub_Select") == 0) {
             if (push) {
                 m_Buttons[i].m_Layout->changeAnime("Btn_Sub_Push", 2, 0, 0.0f);
@@ -906,9 +906,6 @@ void UICommandList::end(s32 mode) {
             } else {
                 m_Buttons[i].m_Layout->changeAnime("Btn_Sub_Out", 2, 0, 0.0f);
             }
-        }
-        if (i > 5) {
-            break;
         }
     }
     for (s32 i = 0; i < COMMAND_LIST_BUTTON_MAX; i++) {
@@ -972,35 +969,27 @@ static inline bool AllButtonsIn(const UICommandList* list, s32 state) {
 
 // 0x71007d4698
 void UICommandList::updateScroll() {
-    CommandCursor* cursor = m_Entries;
     CommandWork* command = g_BattleWork->m_Command;
+    CommandCursor* cursor = m_Entries;
     s32 top = cursor->m_Top;
     s32 num = cursor->m_Num;
-    s32 shown = num > 5 ? 6 : num;
+    s32 index = cursor->m_Index;
+    s32 shown = num < 6 ? num : 6;
     // Keeps the cursor inside the rows shown.
-    s32 newTop = top;
-    if (cursor->m_Index <= top) {
-        newTop = cursor->m_Index - 1;
-    } else if (top + shown - 1 <= cursor->m_Index) {
-        newTop = cursor->m_Index - shown + 2;
+    if (index <= top) {
+        cursor->m_Top = index - 1;
+    } else if (index >= top + shown - 1) {
+        cursor->m_Top = index - shown + 2;
     }
-    if (newTop < 0) {
-        newTop = 0;
-    } else if (newTop > num - shown) {
-        newTop = num - shown;
+    if (cursor->m_Top < 0) {
+        cursor->m_Top = 0;
     }
-    cursor->m_Top = newTop;
+    if (cursor->m_Top >= num - shown) {
+        cursor->m_Top = num - shown;
+    }
 
-    s32 state = m_ScrollState;
-    if (state >= 10 && state <= 13) {
-        if (AllButtonsIn(this, COMMAND_LIST_BUTTON_SHOWN)) {
-            m_ScrollState = COMMAND_LIST_SCROLL_SETTLED;
-            m_Scroll = (f32)cursor->m_Top;
-        }
-    } else if (state == COMMAND_LIST_SCROLL_SETTLED) {
-        command->m_RingTurning = true;
-        m_Scroll = (f32)cursor->m_Top;
-    } else if (state == COMMAND_LIST_SCROLL_NONE) {
+    switch (m_ScrollState) {
+    case COMMAND_LIST_SCROLL_NONE: {
         command->m_RingTurning = false;
         m_Scroll = (f32)cursor->m_Top;
         // Settled once the ring's buttons have gone and every button is in.
@@ -1012,57 +1001,80 @@ void UICommandList::updateScroll() {
                 gone++;
             }
         }
-        if (gone == ringNum && AllButtonsIn(this, COMMAND_LIST_BUTTON_SHOWN)) {
+        bool allIn = AllButtonsIn(this, COMMAND_LIST_BUTTON_SHOWN);
+        if (gone == ringNum && allIn) {
             m_ScrollState = COMMAND_LIST_SCROLL_SETTLED;
         }
-    } else {
+        break;
+    }
+    case COMMAND_LIST_SCROLL_SETTLED:
+        command->m_RingTurning = true;
+        m_Scroll = (f32)cursor->m_Top;
+        break;
+    case 10:
+    case 11:
+    case 12:
+    case 13:
+        if (AllButtonsIn(this, COMMAND_LIST_BUTTON_SHOWN)) {
+            m_ScrollState = COMMAND_LIST_SCROLL_SETTLED;
+            m_Scroll = (f32)cursor->m_Top;
+        }
+        break;
+    default:
         updateButtons();
         return;
     }
 
     // Starts a scroll when the top moved.
+    command = g_BattleWork->m_Command;
     s32 buttonState;
     bool turning;
     f32 to;
-    if (num < 6 || !(num >= 7 && num - 6 == top && cursor->m_Top == 0 && cursor->m_Index != 1) &&
-                       !(num >= 7 && top == 0 && cursor->m_Top == num - 6 && cursor->m_Index != 5)) {
-        if (cursor->m_Top == top + 1) {
-            m_ScrollState = 10;
-            buttonState = COMMAND_LIST_BUTTON_SCROLL_DOWN;
-            to = (f32)cursor->m_Top;
-        } else if (cursor->m_Top == top - 1) {
-            m_ScrollState = 11;
-            buttonState = COMMAND_LIST_BUTTON_SCROLL_UP;
-            to = (f32)(top - 1);
-        } else {
-            updateButtons();
-            return;
+    if (num >= 6) {
+        if (cursor->m_Num >= 7 && cursor->m_Num - 6 == top && cursor->m_Top == 0 && cursor->m_Index != 1) {
+            // From the bottom round to the top.
+            m_ScrollState = 12;
+            m_ScrollFrame = 0;
+            m_ScrollFrom = (f32)(cursor->m_Num - 6);
+            buttonState = COMMAND_LIST_BUTTON_SCROLL_TOP;
+            to = 0.0f;
+            turning = false;
+            goto start_scroll;
         }
+        if (cursor->m_Num >= 7 && top == 0 && cursor->m_Top == cursor->m_Num - 6 && cursor->m_Index != 5) {
+            // From the top round to the bottom.
+            m_ScrollState = 13;
+            m_ScrollFrame = 0;
+            m_ScrollFrom = 0.0f;
+            buttonState = COMMAND_LIST_BUTTON_SCROLL_BOTTOM;
+            to = (f32)(cursor->m_Num - 6);
+            turning = false;
+            goto start_scroll;
+        }
+    }
+    if (cursor->m_Top == top + 1) {
+        m_ScrollState = 10;
         m_ScrollFrame = 0;
         m_ScrollFrom = (f32)top;
+        buttonState = COMMAND_LIST_BUTTON_SCROLL_DOWN;
+        to = (f32)(top + 1);
         turning = true;
-    } else if (num - 6 == top) {
-        // From the bottom round to the top.
-        m_ScrollState = 12;
+    } else if (cursor->m_Top == top - 1) {
+        m_ScrollState = 11;
         m_ScrollFrame = 0;
-        m_ScrollFrom = (f32)(num - 6);
-        buttonState = COMMAND_LIST_BUTTON_SCROLL_TOP;
-        to = 0.0f;
-        turning = false;
+        m_ScrollFrom = (f32)top;
+        buttonState = COMMAND_LIST_BUTTON_SCROLL_UP;
+        to = (f32)(top - 1);
+        turning = true;
     } else {
-        // From the top round to the bottom.
-        m_ScrollState = 13;
-        m_ScrollFrame = 0;
-        m_ScrollFrom = 0.0f;
-        buttonState = COMMAND_LIST_BUTTON_SCROLL_BOTTOM;
-        to = (f32)(num - 6);
-        turning = false;
+        updateButtons();
+        return;
     }
-    for (s32 i = 0; i < COMMAND_LIST_BUTTON_MAX; i++) {
-        m_ButtonState[i] = buttonState;
-    }
+
+start_scroll:
     m_ScrollTo = to;
     for (s32 i = 0; i < COMMAND_LIST_BUTTON_MAX; i++) {
+        m_ButtonState[i] = buttonState;
         m_ButtonTimer[i] = 0.0f;
     }
     command->m_RingTurning = turning;

@@ -828,25 +828,48 @@ void CommandWork::startTargetSelect() {
 // 0x71006cd714
 void CommandWork::changeFightingPose2() {
     unit::BTLUNIT* unit = g_BattleWork->getUnit(g_BattleWork->m_AttackUnitId);
+    s32 kind = unit->m_KindId;
     bool ended = false;
-    if (unit::UNITPARTS* body = unit->getBodyParts()) {
-        if (unit::Model* model = body->m_Model.get()) {
-            if (model->m_StateReady) {
-                gfx::ModelAnim* anim = model->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[0].get();
-                ended = anim == nullptr || anim->m_IsLooped;
+    if (unit::Model* model = unit->findBodyParts()->m_Model.get()) {
+        if (model->m_StateReady) {
+            gfx::ModelAnim* anim = nullptr;
+            if (auto* obj = model->m_ModelLoads.m_Model.get()) {
+                anim = obj->getObj()->m_AnimSet->m_Anims[0].get();
             }
+            ended = anim == nullptr || anim->m_IsLooped;
         }
     }
-    if (!ended) {
-        return;
-    }
-    if (unit->m_KindId == unit::KIND_ID_MARIO) {
-        ChangeFightingPose(unit, "N_FightA2");
+    // ChangePose (no blend, flags 3) with the pose copied in each arm and the rest written once after
+    // them: main has one shared copy of the rest.
+    unit::UNITPARTS* parts;
+    if (kind == unit::KIND_ID_MARIO) {
+        if (!ended) {
+            return;
+        }
+        parts = unit->getBodyParts();
+        strcpy(parts->m_PoseName, "N_FightA2");
     } else {
+        if (!ended) {
+            return;
+        }
         s32 turn, power;
         unit->getStatus(STATUS_BOMB_COUNTER, &turn, &power);
-        ChangeFightingPose(unit, turn == 0 ? "N_FightingA2" : "B_FightingA2");
+        s32 t = turn;
+        parts = unit->findBodyParts();
+        if (t == 0) {
+            strcpy(parts->m_PoseName, "N_FightingA2");
+        } else {
+            strcpy(parts->m_PoseName, "B_FightingA2");
+        }
     }
+    parts->m_Unit->m_AnimeAutoBlend = false;
+    parts->m_Unit->m_AnimeAutoBlendCount = 0;
+    parts->m_PoseBlend = 0.0f;
+    parts->m_PoseSpeedRate = 1.0f;
+    parts->m_PoseFrameRate = 1.0f;
+    parts->m_MotionSpeed = 1.0f;
+    parts->m_MotionFrame = 0.0f;
+    parts->m_AnimeFlags = (parts->m_AnimeFlags & ~0x69b) | 3;
 }
 
 // The context `handle` names if it is still registered, else null.
@@ -862,7 +885,7 @@ static inline as::Context* GetLiveContext(const as::ContextHandle& handle) {
     return context;
 }
 
-// 0x71006cd9ec
+// 0x71006ce3dc
 bool CommandWork::waitCommandEvent() {
     if (isCommandEventEnd()) {
         m_EventStarted = 1;
@@ -874,34 +897,41 @@ bool CommandWork::waitCommandEvent() {
         m_Flags |= COMMAND_FLAG_OPENED;
         return false;
     }
-    as::Context* running = GetLiveContext(m_Event);
-    if (running != nullptr && running->m_State == as::Context::STATE_RUNNING) {
+    // FAKE: serial read first, the lookup below on a handle built from it (docs/FAKES.md): main
+    // loads the handle's serial once, before the inlined IsRunningEvent, and reuses it below.
+    u64 serial = m_Event.m_Serial;
+    if (unit::IsRunningEvent(m_Event)) {
         return false;
     }
     // The event's result: nonzero goes back to the menu (step 7), else the menu ends (0x24).
     // FIXME: the result is the Variable at 0x200 of the context, taken here as m_LocalWork[0].
-    as::Context* context = GetLiveContext(m_Event);
+    as::ContextHandle h;
+    h.m_Index = m_Event.m_Index;
+    h.m_Serial = serial;
+    as::Context* context = GetLiveContext(h);
     as::Variable& result = context->m_LocalWork[0];
     s32 value = 0;
-    if (result.m_Type == as::Variable::TYPE_ANY) {
+    if (result.m_Type == as::Variable::TYPE_STRING) {
+        result.clear();
+        result.m_Type = as::Variable::TYPE_INT;
+    } else if (result.m_Type == as::Variable::TYPE_ANY) {
         result.m_Value.any->Release();
         result.m_Value.any = nullptr;
-        result.m_Type = as::Variable::TYPE_INT;
-    } else if (result.m_Type == as::Variable::TYPE_STRING) {
-        result.clear();
         result.m_Type = as::Variable::TYPE_INT;
     } else {
         result.m_Type = as::Variable::TYPE_INT;
         value = result.m_Value.i;
     }
-    m_Event = as::ContextHandle();
+    m_Event.reset();
     if (value != 0) {
         m_State = 7;
-        return true;
+    } else {
+        m_EventEnded = true;
+        m_State = 0x24;
     }
-    m_EventEnded = true;
-    m_State = 0x24;
-    return true;
+    // FAKE: the state tested for the result (always true; docs/FAKES.md): main keeps each
+    // path's state store and `true` apart instead of one shared store.
+    return m_State != 0;
 }
 
 // The cursor of the menu of class or kind `kind` (ACTCLASS_*, ACTKIND_SPECIAL,
@@ -1114,6 +1144,9 @@ __attribute__((always_inline)) static inline bool IsSelectablePlayer(u64 i, unit
 // FAKE: always_inline (docs/FAKES.md): main inlines it into both findTargetPlayer and
 // findTargetPlayerEx.
 __attribute__((always_inline)) static inline unit::BTLUNIT* FindTargetPlayer(bool canAct) {
+    // power is declared first so its slot sits above ids, as in main. Still off: main branches
+    // tbz w1,#0 to the plain loop with the canAct loop falling through (see run10-3 notes).
+    s32 power;
     s32 ids[UNIT_MAX];
     u64 i = 0;
     s32 num = 0;
@@ -1128,7 +1161,7 @@ __attribute__((always_inline)) static inline unit::BTLUNIT* FindTargetPlayer(boo
                 (body->m_Attribute & unit::PARTSATTR_NoSelect)) {
                 continue;
             }
-            s32 turn, power;
+            s32 turn;
             unit->getStatus(STATUS_SLEEP, &turn, &power);
             if (turn != 0) {
                 continue;
@@ -1164,7 +1197,8 @@ __attribute__((always_inline)) static inline unit::BTLUNIT* FindTargetPlayer(boo
     if (num == 0) {
         return nullptr;
     }
-    return g_BattleWork->getUnit(ids[Irand(num)]);
+    s32 id = ids[Irand(num)];
+    return g_BattleWork->getUnit(id);
 }
 
 // 0x71006ce880
@@ -2310,8 +2344,6 @@ static const u32 AUDIENCE_BASE_FLAG_NO_ITEM_MASK = 0xc0000;
 static const u32 AUDIENCE_BASE_FLAG_NO_LEAVE = 0x4000;
 // The statuses a member is not sent away in (addNum): escaping, asleep, in an event and the like.
 static const u32 AUDIENCE_NO_LEAVE_STATUS_MASK = 0x326fc000;
-// The statuses from AUDIENCE_STATUS_ITEMON on that a member cannot take an item in (itemOn).
-static const u32 AUDIENCE_NO_ITEMON_STATUS_MASK = 0x1e63fb;
 // The kinds of audience entry weights (AudienceWork::m_EntryKindRates).
 static const s32 AUDIENCE_ENTRY_KIND_NUM = 14;
 
@@ -2457,19 +2489,27 @@ __attribute__((noinline)) s32 AudienceWork::pickEmptyCenterSeat() {
         addRow(8);
         addRow(9);
     }
-    if (num < 1) {
-        return -1;
+    // FAKE: the single return sits before the pick (docs/FAKES.md): clang emits the return in the
+    // `done` block, so the -1 path is the next block after the test and the test stays `num > 0` as in main.
+    s32 result = -1;
+    if (num > 0) {
+        goto pick;
     }
-    return seats[Irand(num)];
+done:
+    return result;
+pick:
+    result = seats[Irand(num)];
+    goto done;
 }
 
-// 0x71006d2588
+// 0x71006d2f78
 bool AudienceWork::itemOn(s32 no, const char* item, s32 max, bool force) {
+    // Taken before the tests: main sign-extends `no` once, up front.
+    AudienceMember* member = &m_Members[no];
     if ((m_BaseFlags & AUDIENCE_BASE_FLAG_NO_ITEM_MASK) ||
         !pouch::g_Switch->getGswf("GSWF_BTL_LECTURE_AUDIENCE_THROW")) {
         return false;
     }
-    AudienceMember* member = &m_Members[no];
     if (g_AudienceKindParams[static_cast<u32>(member->m_Kind)].m_Items->m_Item == nullptr) {
         return false;
     }
@@ -2486,8 +2526,11 @@ bool AudienceWork::itemOn(s32 no, const char* item, s32 max, bool force) {
                             BATTLE_AUDIENCE_FLAG_NO_EMPTY_L_SIZED)) != BATTLE_AUDIENCE_FLAG_ENABLE) {
         return false;
     }
-    u32 status = member->m_Status - AUDIENCE_STATUS_ITEMON;
-    if (status < 21 && ((AUDIENCE_NO_ITEMON_STATUS_MASK >> status) & 1)) {
+    // The statuses from AUDIENCE_STATUS_ITEMON (8) on that a member cannot take an item in. A switch:
+    // its bit test checks the range with `cmp #21; b.hs` as main does.
+    switch (member->m_Status) {
+    case 8: case 9: case 11: case 12: case 13: case 14: case 15: case 16: case 17:
+    case 21: case 22: case 25: case 26: case 27: case 28:
         return false;
     }
     if (!(member->m_Flags & BATTLE_AUDIENCE_FLAG_ITEMTHROW)) {
@@ -2501,19 +2544,27 @@ bool AudienceWork::itemOn(s32 no, const char* item, s32 max, bool force) {
     s32 hp2 = data::GetParamData("ADJUST_PLAYER_HP2", 0)->m_Value;
     const char* thrown = item;
     u32 kind = member->m_Kind;
-    if (kind < 15 && ((1u << kind) & 0x4007) != 0) {
+    // Kinds 0 to 2 and Luigi (14). A switch: main tests the kinds with a bit mask and places the
+    // other kinds' block after the return, as a switch's default.
+    switch (kind) {
+    case 0:
+    case 1:
+    case 2:
+    case 14: {
         f32 heart1 = data::GetParamData("ADJUST_HP1_THROW_HEART", 0)->m_Value;
         f32 heart2 = data::GetParamData("ADJUST_HP2_THROW_HEART", 0)->m_Value;
         s32 roll = math::Randi(99);
         s32 rate = mario->m_Hp * 100 / mario->m_MaxHp;
         if (rate > hp2) {
-            if (roll < static_cast<s32>(heart1) && rate <= hp1) {
+            if (rate <= hp1 && roll < static_cast<s32>(heart1)) {
                 thrown = "ITEM_USE_HEART";
             }
         } else if (roll < static_cast<s32>(heart2)) {
             thrown = "ITEM_USE_HEART";
         }
-    } else {
+        break;
+    }
+    default: {
         f32 cancel1 = data::GetParamData("ADJUST_HP1_THROW_CANCEL", 0)->m_Value;
         f32 cancel2 = data::GetParamData("ADJUST_HP2_THROW_CANCEL", 0)->m_Value;
         s32 roll = math::Randi(99);
@@ -2525,6 +2576,8 @@ bool AudienceWork::itemOn(s32 no, const char* item, s32 max, bool force) {
         } else if (roll < static_cast<s32>(cancel2)) {
             return false;
         }
+        break;
+    }
     }
 
     AudienceItem* slot = m_Items;
@@ -2679,19 +2732,18 @@ inline void AudienceWork::joyMember(s32 no, s32 raiseRate, s32 jumpRate, s32 jum
         static_cast<u32>(member->m_Status) > AUDIENCE_STATUS_WAIT_JUMP) {
         return;
     }
-    if (member->m_Kind != AUDIENCE_KIND_PAKKUN) {
-        s32 rate = Irand(raiseRate + jumpRate + jump2Rate);
-        if (rate >= raiseRate) {
-            if (rate < raiseRate + jumpRate) {
-                changeStatus(no, AUDIENCE_STATUS_JOY_JUMP);
-            } else if (rate < raiseRate + jumpRate + jump2Rate) {
-                changeStatus(no, AUDIENCE_STATUS_JOY_JUMP2);
-            }
-            return;
-        }
+    s32 rate;
+    if (member->m_Kind == AUDIENCE_KIND_PAKKUN ||
+        (rate = Irand(raiseRate + jumpRate + jump2Rate)) < raiseRate) {
+        changeStatus(no, AUDIENCE_STATUS_JOY_RAISE_ARM);
+        member->m_Params[0] = time;
+        return;
     }
-    changeStatus(no, AUDIENCE_STATUS_JOY_RAISE_ARM);
-    member->m_Params[0] = time;
+    if (rate < raiseRate + jumpRate) {
+        changeStatus(no, AUDIENCE_STATUS_JOY_JUMP);
+    } else if (rate < raiseRate + jumpRate + jump2Rate) {
+        changeStatus(no, AUDIENCE_STATUS_JOY_JUMP2);
+    }
 }
 
 // 0x71006e0fcc
@@ -6291,7 +6343,7 @@ void StageData::init() {
 
 // 0x71006e807c
 void StageData::changeSubRenderParams(const char* id, f32 msec) {
-    gfx::g_Manager->m_Renderer->changeSubRenderParams(std::string(id), 0, 0, msec * 0.001f);
+    gfx::g_Manager->m_Renderer->changeSubRenderParams(std::string(id), msec * 0.001f, 0, 0);
     strcpy(m_PrevSubRenderParams, m_SubRenderParams);
     strcpy(m_SubRenderParams, id);
 }
@@ -6305,8 +6357,6 @@ s32 StageWork::findObject(const char* name) {
     return -1;
 }
 
-// The stage's script module (0x7102573b28).
-__attribute__((visibility("hidden"))) res::ResHandle g_StageScript;
 
 // The stage's own objects (0x7100edd3f0-0x7100ede750, in this order): their names, kinds,
 // belongings and places. The nozzles, speakers and floor only lend their names (StageWork::init
@@ -7430,46 +7480,55 @@ bool StageWork::nozzleWorkCheck(bool aftereffect, u32 kind) {
 }
 
 // 0x71006f0f74
-// TODO: main computes the same, but merges the three end-script calls into one call site and
-// keeps the result in a register set before the calls (248 against 292 bytes).
+// TODO: one line off: main ORs P | E, ours E | P (Reassociate ranks E - 1 above P - 1, because E is
+// loaded after P's check). The gotos give main's layout: one call per script, result kept in w19.
 // FAKE: noinline (docs/FAKES.md): CommandWork::startTurn calls it out of line.
 __attribute__((noinline)) bool StageWork::turnFog() {
     // Runs the end script of whichever fogs ran out this turn: fog_pe_end for both, fog_p_end for
-    // the player's side, fog_e_end for the enemies'.
-    bool result = true;
-    const char* name = nullptr;
-    const char* work = nullptr;
-    if (m_FogTurnCountP > 0) {
-        m_FogTurnCountP--;
-        if (m_FogTurnCountE > 0) {
-            m_FogTurnCountE--;
-            result = m_FogTurnCountP != 0 || m_FogTurnCountE != 0;
-            if (!result) {
-                name = "fog_pe_end";
-                work = "_fog_work_end_pe";
-            } else if (m_FogTurnCountP == 0) {
-                name = "fog_p_end";
-                work = "_fog_work_end_p";
-            } else if (m_FogTurnCountE == 0) {
-                name = "fog_e_end";
-                work = "_fog_work_end_e";
-            }
-        } else if (m_FogTurnCountP == 0) {
-            result = false;
-            name = "fog_p_end";
-            work = "_fog_work_end_p";
+    // the player's side, fog_e_end for the enemies'. Returns whether any fog is still up.
+    bool result;
+    if (m_FogTurnCountP <= 0) {
+        if (m_FogTurnCountE <= 0) {
+            return true;
         }
-    } else if (m_FogTurnCountE > 0) {
         m_FogTurnCountE--;
-        if (m_FogTurnCountE == 0) {
-            result = false;
-            name = "fog_e_end";
-            work = "_fog_work_end_e";
+        if (m_FogTurnCountE != 0) {
+            return true;
         }
+        result = false;
+        goto e_end;
     }
-    if (name != nullptr) {
-        unit::RunEvent(g_StageScript.getAs<res::ResScript>(), name, 0, work, 0);
+    m_FogTurnCountP--;
+    if (m_FogTurnCountE > 0) {
+        m_FogTurnCountE--;
+        // FAKE: both counts read into locals and tested with a logical or. A bitwise or (or the same test on
+        // the fields) has its operands put in value-rank order, enemy count first; main ors the player's
+        // count first (see docs/FAKES.md).
+        int p = m_FogTurnCountP;
+        int e = m_FogTurnCountE;
+        result = p != 0 || e != 0;
+        if (m_FogTurnCountP == 0 && m_FogTurnCountE == 0) {
+            unit::RunEvent(g_StageScript.getAs<res::ResScript>(), "fog_pe_end", 0, "_fog_work_end_pe", 0);
+            return result;
+        }
+        if (m_FogTurnCountP == 0) {
+            goto p_end;
+        }
+        if (m_FogTurnCountE == 0) {
+            goto e_end;
+        }
+        return result;
     }
+    if (m_FogTurnCountP == 0) {
+        result = false;
+        goto p_end;
+    }
+    return true;
+e_end:
+    unit::RunEvent(g_StageScript.getAs<res::ResScript>(), "fog_e_end", 0, "_fog_work_end_e", 0);
+    return result;
+p_end:
+    unit::RunEvent(g_StageScript.getAs<res::ResScript>(), "fog_p_end", 0, "_fog_work_end_p", 0);
     return result;
 }
 
@@ -7486,6 +7545,22 @@ s32 StageWork::endFog() {
 }
 
 // 0x71006f126c
+// Starts the stage's "_object_fall_event", keeps it in `member` and returns a copy of it.
+// FAKE: a helper so the copy is built in the return slot (NRVO; objectFallCheck's early returns
+// return temporaries), field by field with a fresh lookup: its stores' addresses are known before
+// the member's lookup, which keeps the merge block after that lookup small enough to be
+// jump-threaded, but only after GVN, as main is.
+static inline as::ContextHandle RunObjectFall(as::ContextHandle& member) {
+    as::ContextHandle event = unit::RunEvent(g_StageScript.getAs<res::ResScript>(), "_object_fall_event", 0,
+                                             "_object_fall_event", 0);
+    member = event;
+    as::ContextHandle result;
+    result.m_Serial = event.m_Serial;
+    result.m_Index = event.m_Index;
+    result.m_Ptr = result.get();
+    return result;
+}
+
 as::ContextHandle StageWork::objectFallCheck() {
     if (g_BattleWork->m_BattleFlags & 0x400) {
         return as::ContextHandle();
@@ -7496,13 +7571,7 @@ as::ContextHandle StageWork::objectFallCheck() {
     if (unit::IsRunningEvent(m_ObjectFallEvent)) {
         return as::ContextHandle();
     }
-    as::ContextHandle event = unit::RunEvent(g_StageScript.getAs<res::ResScript>(), "_object_fall_event", 0,
-                                             "_object_fall_event", 0);
-    m_ObjectFallEvent = event;
-    // Returned through an assignment (main looks the context up again for the result).
-    as::ContextHandle result;
-    result = event;
-    return result;
+    return RunObjectFall(m_ObjectFallEvent);
 }
 
 // True while the context `handle` names is registered and runs.

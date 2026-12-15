@@ -902,7 +902,7 @@ bool C_Load::exec() {
         }
         break;
     case LOAD_STEP_NEW_GAME: {
-        pouch::g_PouchData->saveSlot = m_Cursor;
+        pouch::g_PouchData->config.saveSlot = m_Cursor;
         save::data::Pouch* pouch = save::g_Manager->m_Pouch;
         SetSlot(pouch, m_Cursor);
         CheckSlot(pouch, 0);
@@ -951,7 +951,7 @@ bool C_Load::exec() {
         save::g_Manager->m_Pouch->revert();
         pouch::PouchData* data = pouch::g_PouchData;
         data->entryMode = 0;
-        data->saveSlot = m_Cursor;
+        data->config.saveSlot = m_Cursor;
         SetSlot(save::g_Manager->m_Pouch, m_Cursor);
         if (m_Cursor != save::data::Pouch::SLOT_TEMP) {
             save::g_Manager->m_Pouch->save(save::data::Pouch::SLOT_TEMP, nullptr);
@@ -1062,7 +1062,7 @@ bool C_Load::moveCursor() {
 
 // 0x7100a1e6c0
 void C_Load::openWindow() {
-    m_Cursor = pouch::g_PouchData->saveSlot;
+    m_Cursor = pouch::g_PouchData->config.saveSlot;
     snd::se::Play("", "SE_SYS_Title_SaveMenu_In", snd::Fade(0.0f), 0.0f, 1.0f);
     m_BaseLayer.playAnim("SaveSlot_Layout_Wdw_In", 0, false, false, false);
     m_SubStep = 0;

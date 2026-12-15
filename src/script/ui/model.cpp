@@ -1630,6 +1630,17 @@ static void Offscreen_NonBlendPixelAlphaType(u64& work, s32 nonBlendPixelAlphaTy
     as::Context::current()->done();
 }
 
+// Copies a Vec2 as two 32-bit words, as main does for the UV scale (`ldp w9, w10` / `stp w9, w10`);
+// a FAKE (docs/FAKES.md): the float copy gives `ldp s0, s1`, memcpy an 8-byte `ldr x9`.
+static inline void CopyVec2Words(math::Vec2& dst, const math::Vec2& src) {
+    const u32* from = reinterpret_cast<const u32*>(&src);
+    u32 x = from[0];
+    u32 y = from[1];
+    u32* to = reinterpret_cast<u32*>(&dst);
+    to[0] = x;
+    to[1] = y;
+}
+
 // 0x710098d2c0
 static void OffscreenSetUVScale(u64& work, math::Vec2 mulUvScale) {
     gfx::OffscreenComponent* part = gfx::FindComponent<gfx::OffscreenComponent>(GetObj(work));
@@ -1637,7 +1648,7 @@ static void OffscreenSetUVScale(u64& work, math::Vec2 mulUvScale) {
         as::Context::running()->wait();
         return;
     }
-    part->m_UvScale = mulUvScale;
+    CopyVec2Words(part->m_UvScale, mulUvScale);
     as::Context::current()->done();
 }
 

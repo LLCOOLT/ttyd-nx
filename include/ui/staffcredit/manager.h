@@ -9,6 +9,7 @@
 #include <string>
 #include <vector>
 
+#include "math/vector.h"
 #include "sys/proc/proc.h"
 #include "types.h"
 
@@ -23,8 +24,8 @@ struct Credit {
     s32 location;
     f32 speed;
     // Where the entry moves (2D); startFrame and appearRate are read from the same place.
-    f32 start[2] = {};
-    f32 end[2] = {};
+    math::Vec2 start;
+    math::Vec2 end;
     f32 lifeTime;
     f32 rotZ;
     f32 scale;

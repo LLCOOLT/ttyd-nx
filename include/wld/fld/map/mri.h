@@ -33,6 +33,7 @@ namespace fs {
 class File;
 }
 namespace gfx {
+struct ModelAnimSet;
 namespace models {
 class ExtObj;
 }
@@ -445,20 +446,45 @@ struct Puni {
           m_ModeWait(0), m_Pos(), m_PrevPos(), m_Sway(0), m_RollSpeed(0), pad_78(), m_SafePos(), m_Velocity(),
           m_LastVelocity(), m_Speed(0), m_YSpeed(0), pad_b8(), m_Dir(0), pad_c0(), m_Roll(0), m_RollScale(0),
           m_Scale(0), m_Radius(0), m_Height(0), m_Weight(0), m_AttackRange(0), m_Wind(0), m_SearchDistance(0),
-          m_MarioDistance(0), m_LeaderDistance(0), m_AwayTarget(0), m_AwayTargetDistance(0), m_Leader(nullptr),
+          m_MarioDistance(0), m_LeaderDistance(0), m_MoveDistance(0), m_PrevLeaderDistance(0), m_MassTarget(0),
+          m_MassTargetDistance(0), m_AwayTarget(0), m_AwayTargetDistance(0), m_Leader(nullptr),
           m_Follower(nullptr), m_Target(nullptr), m_SavedLeader(nullptr), m_SavedFollower(nullptr),
           m_SavedTarget(nullptr), m_Floor(nullptr), m_RouteIndex(0), m_RouteEnd(0), pad_158(), m_JumpBaseY(0),
-          m_JumpA(0), m_JumpB(0), m_FallSpeedZ(0), m_MoveStart(), m_MoveEnd(), m_HitKind(), m_BalloonSe(),
-          m_EffectPtr(nullptr), m_StateFunc(nullptr), m_MoveFunc(nullptr), m_WindSe(), m_DokanOutSe(), m_DokanInSe(),
-          m_FallSe(), m_SurpriseSe(), m_ExtraSe(), m_DokanOutCount(0), m_DokanInCount(0), m_Hp(0), m_MaxHp(0),
-          m_HpAdd(0), m_HpTimer(0), m_HpCount(0), m_Str(0), m_Def(0), m_Agi(0), m_Damage(0), m_DamageCount(0),
-          m_Hit(0), m_EscapeHit(0), m_HitCount(0), m_Dash(false), m_DokanEnabled(false), m_ExitShrink(false) {
+          m_JumpA(0), m_JumpB(0), m_FallSpeedZ(0), m_MoveStart(), m_MoveEnd(), m_HitKind() {
         // FAKE: the two handles are never constructed (they sit in unions): main sets their fields
         // but stores no vtable pointer, and leaves the effect's id unset.
         m_Chr.m_Serial = 0;
         m_Chr.m_Index = util::HANDLE_INDEX_NONE;
         m_Chr.m_Type = util::HANDLE_TYPE_NONE;
         m_Chr.m_Object = nullptr;
+        m_BalloonSe.Invalidate();
+        m_EffectPtr = nullptr;
+        m_StateFunc = nullptr;
+        m_MoveFunc = nullptr;
+        m_WindSe.Invalidate();
+        m_DokanOutSe.Invalidate();
+        m_DokanInSe.Invalidate();
+        m_FallSe.Invalidate();
+        m_SurpriseSe.Invalidate();
+        m_ExtraSe.Invalidate();
+        m_DokanOutCount = 0;
+        m_DokanInCount = 0;
+        m_Hp = 0;
+        m_MaxHp = 0;
+        m_HpAdd = 0;
+        m_HpTimer = 0;
+        m_HpCount = 0;
+        m_Str = 0;
+        m_Def = 0;
+        m_Agi = 0;
+        m_Damage = 0;
+        m_DamageCount = 0;
+        m_Hit = 0;
+        m_EscapeHit = 0;
+        m_HitCount = 0;
+        m_Dash = false;
+        m_DokanEnabled = false;
+        m_ExitShrink = false;
     }
 
     PuniModel* m_Model;
@@ -832,7 +858,9 @@ struct PuniMaze {
         return (info & 0xff) == 0 ? 0xffff : info;
     }
 };
-extern __attribute__((visibility("hidden"))) PuniMaze* g_PuniMaze;
+// Defined with the maze code (wld/btl/ui/ui_caption.cpp); main reaches it through the GOT from
+// every other unit.
+extern PuniMaze* g_PuniMaze;
 // The cell of the maze under (`x`, `z`) and the centre of a cell (0x71008013d0, 0x7100801a40).
 void puniMapPos2Blk(f32 x, f32 z, s32* bx, s32* bz);
 void puniMapBlk2Pos(s32 bx, s32 bz, f32* x, f32* z);
@@ -1049,9 +1077,9 @@ struct PuniScriptWork {
     std::vector<fs::File*> m_Files;     // 0x48: the models' resource files
     // The crowd model of each name.
     std::map<std::string, gfx::models::ExtObj*> m_Models;  // 0x60
-    // puniAnimation reads the frame of channel 1 of this model's first instance set for the
-    // "N_Light_WaitA1" pose; CreatePunis clears both. UNKNOWN: what sets them.
-    gfx::models::ExtObj* m_LightModel;  // 0x78
+    // The animation set of the last "N_Light_WaitA1" character CreatePunis posed (puniAnimation
+    // reads the frame of its channel 1); CreatePunis clears both first. UNKNOWN: m_LightWork's use.
+    gfx::ModelAnimSet* m_LightAnimSet;  // 0x78
     void* m_LightWork;                  // 0x80
 };
 

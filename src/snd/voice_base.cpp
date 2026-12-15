@@ -111,9 +111,9 @@ void ElfLoader::Load(const void* image) {
 
 // 0x710005f310
 void* ElfLoader::FindSymbol(const char* name) {
-    std::map<std::string, void*>::iterator it = m_Cache.find(name);
+    std::map<std::string, const void*>::iterator it = m_Cache.find(name);
     if (it != m_Cache.end()) {
-        return it->second;
+        return const_cast<void*>(it->second);
     }
     if (m_GlobalEnd == 0) {
         return nullptr;
@@ -136,9 +136,9 @@ void* ElfLoader::FindSymbol(const char* name) {
 
 // 0x710005f68c
 void* ElfLoader::FindQualifiedSymbol(const char* name) {
-    std::map<std::string, void*>::iterator it = m_Cache.find(name);
+    std::map<std::string, const void*>::iterator it = m_Cache.find(name);
     if (it != m_Cache.end()) {
-        return it->second;
+        return const_cast<void*>(it->second);
     }
     if (strstr(name, "::") == nullptr) {
         return FindSymbol(name);
@@ -146,23 +146,23 @@ void* ElfLoader::FindQualifiedSymbol(const char* name) {
     if (m_GlobalEnd == 0) {
         return nullptr;
     }
-    const char* strings = reinterpret_cast<const char*>(GetSectionData(m_Strtab));
-    for (s32 i = m_FirstGlobal; i < m_GlobalEnd; i++) {
-        const ElfSymbol* symbol = &m_Symbols[i];
+    u64 strings = m_Strtab->offset + reinterpret_cast<u64>(m_Image);
+    const ElfSymbol* symbol = &m_Symbols[m_FirstGlobal];
+    for (s32 i = m_FirstGlobal; i < m_GlobalEnd; i++, symbol++) {
         if (symbol->name == 0 || !symbol->IsGlobal() || symbol->size == 0) {
             continue;
         }
         // Spells a nested name "_ZN3snd4data14s_slotDataListE" as "snd::data::s_slotDataList".
         std::string demangled;
-        const char* mangled = strings + symbol->name;
-        if (mangled[0] == '_' && mangled[1] == 'Z' && mangled[2] == 'N' && mangled[3] != 'E') {
+        const char* mangled = reinterpret_cast<const char*>(strings + symbol->name);
+        if (mangled[0] == '_' && mangled[1] == 'Z' && mangled[2] == 'N') {
             s32 pos = 3;
-            while (true) {
+            while (mangled[pos] != 'E') {
                 s32 length = 0;
-                while (mangled[pos] >= '0' && mangled[pos] <= '9') {
-                    length = length * 10 + (mangled[pos] - '0');
+                do {
+                    length = length * 10 + (static_cast<u8>(mangled[pos]) - '0');
                     pos++;
-                }
+                } while (mangled[pos] >= '0' && mangled[pos] <= '9');
                 demangled.append(mangled + pos, length);
                 pos += length;
                 if (mangled[pos] == 'E') {
@@ -172,8 +172,8 @@ void* ElfLoader::FindQualifiedSymbol(const char* name) {
             }
         }
         if (demangled.compare(name) == 0) {
-            void* address = const_cast<u8*>(GetSectionData(&m_Sections[symbol->shndx])) +
-                            symbol->value;
+            void* address = reinterpret_cast<void*>(symbol->value + reinterpret_cast<u64>(m_Image) +
+                                                    m_Sections[symbol->shndx].offset);
             m_Cache[name] = address;
             return address;
         }

@@ -151,8 +151,8 @@ snd::fnd::Vec3 SoundSignalTarget::getBonePosition(const char* bone) {
         u32 hash = snd::fnd::CalcCrc32(bone, 0);
         for (size_t i = 0; i < m_Points.size(); i++) {
             if (m_Points[i].m_Hash == hash) {
-                const nn::util::Float3& pos = m_Points[i].m_Pos;
-                return snd::fnd::Vec3(pos.x, pos.y, pos.z);
+                const math::Vec3& pos = m_Points[i].m_Pos;
+                return snd::fnd::Vec3(pos.get_x(), pos.get_y(), pos.get_z());
             }
         }
         return snd::fnd::Vec3();
@@ -192,9 +192,9 @@ void SoundSignalTarget::notifyVoice(snd::Handle voice, snd::Handle actor) {
     }
 }
 
-// 0x71003c96a4
+// 0x71003c98b4
 void SoundSignalTarget::setupPoints() {
-    if (!m_Points.empty()) {
+    if (m_Points.size() != 0) {
         return;
     }
     const fs::LightResFile* file =
@@ -206,8 +206,10 @@ void SoundSignalTarget::setupPoints() {
     }
     for (u32 i = 0; i < header->m_Count; i++) {
         Point point;
-        point.m_Name = std::string(points[i].m_Name).insert(0, "*");
-        point.m_Pos = points[i].m_Pos;
+        point.m_Name = "*" + std::string(points[i].m_Name);
+        point.m_Pos.set_x(points[i].m_Pos.x);
+        point.m_Pos.set_y(points[i].m_Pos.y);
+        point.m_Pos.set_z(points[i].m_Pos.z);
         point.m_Hash = snd::fnd::CalcCrc32(point.m_Name.c_str(), 0);
         m_Points.push_back(point);
     }

@@ -22,4 +22,8 @@ bool Handle<T>::operator==(const Handle& handle) const {
 template class Handle<Script>;
 template class Handle<Context>;
 
+ScriptHandle ScriptHandle::Make(Script* script) {
+    return ScriptHandle(script);
+}
+
 }  // namespace as

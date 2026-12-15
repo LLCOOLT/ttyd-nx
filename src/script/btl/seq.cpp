@@ -358,7 +358,7 @@ static s32 _check_guard_koura(s32 id) {
     return koura;
 }
 
-// 0x71007aeae0
+// 0x71007af4d0
 static void _set_effect_luck() {
     // The lucky weapon takes one of the status effects of the base weapon at random.
     data::WEAPON* base = data::g_WeaponTable.Find("OTHER_WEAPON_NANIKA_LUCKY_BASE");
@@ -368,61 +368,78 @@ static void _set_effect_luck() {
         if (unit == nullptr || unit->m_BadgeNanikaLucky == 0) {
             continue;
         }
+        // The picked effect's two values are copied from `base`, and the other three effects of
+        // `lucky` are cleared (the last two of them through one 16-byte clear).
+        // Field addresses that several cases share are taken next to getStatus, before the dead
+        // check (a block of its own, so they are not sunk into the case that uses them), and the
+        // pointers are declared last-used first: main's hoisted address order and phi order.
+        s32* clearPair;
+        s32* clearSecond;
+        s32* clearFirst;
+        s32* toSecond;
+        s32* fromSecond;
+        s32* toFirst;
+        s32* fromFirst;
+        s32* luckyHpTurn;
+        s32* baseHpTurn;
+        s32* baseHpStrength;
+        s32* luckyHpStrength;
+        s32* luckyBiriRate;
+        s32* luckyBiriTurn;
+        s32* luckyYokeRate;
+        s32* luckyYokeTurn;
         {
             s32 turn;
             s32 power;
             unit->getStatus(STATUS_DEAD, &turn, &power);
+            luckyHpTurn = &lucky->m_RegenerationHpTurn;
+            baseHpTurn = &base->m_RegenerationHpTurn;
+            baseHpStrength = &base->m_RegenerationHpStrength;
+            luckyHpStrength = &lucky->m_RegenerationHpStrength;
+            luckyBiriRate = &lucky->m_BiribiriRate;
+            luckyBiriTurn = &lucky->m_BiribiriTurn;
+            luckyYokeRate = &lucky->m_YokeyokeRate;
+            luckyYokeTurn = &lucky->m_YokeyokeTurn;
             if (turn != 0) {
                 continue;
             }
         }
-        s32 pick = math::Randi(3);
-        // The picked effect is copied from `base`; two of the others are cleared.
-        // The picked effect's rate (or turns) and turns (or strength) are copied from `base`,
-        // and the other three effects of `lucky` are cleared (two of them lie side by side).
-        s32* fromFirst;
-        s32* toFirst;
-        s32* fromSecond;
-        s32* toSecond;
-        s32* clearFirst;
-        s32* clearSecond;
-        s32* clearPair;
-        switch (pick) {
+        switch (math::Randi(3)) {
         case 0:
             fromFirst = &base->m_BiribiriRate;
             fromSecond = &base->m_BiribiriTurn;
-            toFirst = &lucky->m_BiribiriRate;
-            toSecond = &lucky->m_BiribiriTurn;
-            clearFirst = &lucky->m_YokeyokeRate;
-            clearSecond = &lucky->m_YokeyokeTurn;
-            clearPair = &lucky->m_RegenerationHpTurn;
+            toFirst = luckyBiriRate;
+            toSecond = luckyBiriTurn;
+            clearFirst = luckyYokeRate;
+            clearSecond = luckyYokeTurn;
+            clearPair = luckyHpTurn;
             break;
         case 1:
             fromFirst = &base->m_YokeyokeRate;
             fromSecond = &base->m_YokeyokeTurn;
-            toFirst = &lucky->m_YokeyokeRate;
-            toSecond = &lucky->m_YokeyokeTurn;
-            clearFirst = &lucky->m_BiribiriRate;
-            clearSecond = &lucky->m_BiribiriTurn;
-            clearPair = &lucky->m_RegenerationHpTurn;
+            toFirst = luckyYokeRate;
+            toSecond = luckyYokeTurn;
+            clearFirst = luckyBiriRate;
+            clearSecond = luckyBiriTurn;
+            clearPair = luckyHpTurn;
             break;
         case 2:
-            fromFirst = &base->m_RegenerationHpTurn;
-            fromSecond = &base->m_RegenerationHpStrength;
-            toFirst = &lucky->m_RegenerationHpTurn;
-            toSecond = &lucky->m_RegenerationHpStrength;
+            fromFirst = baseHpTurn;
+            fromSecond = baseHpStrength;
+            toFirst = luckyHpTurn;
+            toSecond = luckyHpStrength;
             clearFirst = &lucky->m_RegenerationFpTurn;
             clearSecond = &lucky->m_RegenerationFpStrength;
-            clearPair = &lucky->m_BiribiriRate;
+            clearPair = luckyBiriRate;
             break;
         default:
             fromFirst = &base->m_RegenerationFpTurn;
             fromSecond = &base->m_RegenerationFpStrength;
             toFirst = &lucky->m_RegenerationFpTurn;
             toSecond = &lucky->m_RegenerationFpStrength;
-            clearFirst = &lucky->m_RegenerationHpTurn;
-            clearSecond = &lucky->m_RegenerationHpStrength;
-            clearPair = &lucky->m_BiribiriRate;
+            clearFirst = luckyHpTurn;
+            clearSecond = luckyHpStrength;
+            clearPair = luckyBiriRate;
             break;
         }
         *toFirst = *fromFirst;

@@ -197,7 +197,10 @@ static const PlayerStyle* FindPlayerData(const char* name) {
 // FAKE: always_inline; main has the three copies whole (setPeachSizeNormal, Big, Small).
 __attribute__((always_inline)) static inline void SetStyleSize(Player* player, const char* name) {
     *player->m_Style = *FindPlayerData(name);
-    player->m_HitObj->offsetY = player->m_Style->m_HitOffsetY;
+    // The hit object's field is addressed before the style is read again (main loads m_HitObj
+    // first; the plain assignment reads the style first and changes the copy above).
+    f32& offsetY = player->m_HitObj->offsetY;
+    offsetY = player->m_Style->m_HitOffsetY;
     math::Vec3 size = player->m_Style->m_HitSize;
     chr::HitObj* hit = player->m_HitObj;
     f32 x = size.get_x();
@@ -995,18 +998,18 @@ static const nn::util::Vector3fType s_HammerHeadPos[13] = {
     {{1.2393693f, -1.1217959f, -0.2f, 0.0f}},
 };
 
-// 0x7100532cfc
+// 0x7100532f2c (1.0.1)
 bool Player::getHammerHeadPos(f32 frame, math::Vec3* pos) {
     if (frame > 6.0f) {
         frame = 6.0f;
     }
     f32 key = frame * 2.0f;
     s32 index = static_cast<s32>(key);
-    f32 t = key - static_cast<f32>(static_cast<s32>(key));
-    f32 rest = 1.0f - t;
     s32 next = index < 12 ? index + 1 : 12;
     math::Vec3 from(s_HammerHeadPos[index]._v);
     math::Vec3 to(s_HammerHeadPos[next]._v);
+    f32 t = key - static_cast<f32>(static_cast<s32>(key));
+    f32 rest = 1.0f - t;
     math::Vec3 offset = from * rest + to * t;
     math::Vec3 scaled = math::Mtx43::MakeScale(m_Scale).Transform(offset);
     f32 angle = -nn::util::DegreeToRadian(m_Dir - 90.0f);
@@ -1924,18 +1927,20 @@ void Player::updateBefore() {
     }
 
     gfx::models::DefaultObj* obj = m_ModelLoads.m_Model->getCurrentObj();
-    bool enabled = pera->m_Type != chr::PERA_ROLL;
+    s32 type = pera->m_Type;
     if (gfx::AfterReflectionComponent* reflect = FindModelComponent<gfx::AfterReflectionComponent>(obj)) {
-        reflect->m_Setting->m_Enable = enabled;
-        if (reflect->m_Setting->m_Link != nullptr) {
-            reflect->m_Setting->m_Link->m_Target->m_Enable = enabled;
+        gfx::AfterReflectionCore* setting = reflect->m_Setting.get();
+        setting->m_Enable = type != chr::PERA_ROLL;
+        if (setting->m_Link != nullptr) {
+            setting->m_Link->m_Target->m_Enable = type != chr::PERA_ROLL;
         }
     }
 
     obj = m_ModelLoads.m_Model->getCurrentObj();
+    s32 peraType = m_Pera->m_Type;
     if (gfx::AfterReflectionComponent* reflect = FindModelComponent<gfx::AfterReflectionComponent>(obj)) {
         if (reflect->m_Link != nullptr) {
-            reflect->m_Link->m_Target->m_Show = m_Pera->m_Type != chr::PERA_SLIT;
+            reflect->m_Link->m_Target->m_Show = peraType != chr::PERA_SLIT;
         }
     }
 }
@@ -2010,7 +2015,7 @@ void Player::updateModelSrt() {
 
 // Slot 35: the base's footstep effect; in Bowser's 2D stages, out of the water, the effect is
 // placed at the effect locator (or the model) without the base's turns.
-// 0x7100536334
+// 0x7100536564
 void Player::updateModelAnime() {
     if (!m_Koopa2D) {
         Chr::updateModelAnime();
@@ -2018,9 +2023,11 @@ void Player::updateModelAnime() {
     if (!m_Koopa2D) {
         return;
     }
-    math::Vec3 pos = m_Position;
-    if (!col::FindHitShape("BB_Water", pos, 0.0f).empty()) {
-        return;
+    {
+        math::Vec3 pos = m_Position;
+        if (!col::FindHitShape("BB_Water", pos, 0.0f).empty()) {
+            return;
+        }
     }
     snd::Handle signal = m_ModelLoads.m_Model->m_EffectSignal;
     if (!signal.isValid()) {
@@ -2030,20 +2037,19 @@ void Player::updateModelAnime() {
     const std::string& footModel = *reinterpret_cast<const std::string*>(reinterpret_cast<const u8*>(this) + 0x2e8);
     std::string model = chr::FindModelName(std::string(footModel));
     if (signal.Get<snd::EffectSignal>()->m_DebugState == 1 && m_FootstepEffect) {
-        base::Model* base = m_ModelLoads.m_Model.operator->();
-        const nn::util::MatrixRowMajor4x3fType* place = &base->getSrt().m_WorldMatrix;
         if (!m_EffectLctName.empty()) {
-            gfx::lct::Manager* locators = base->getObj()->m_Locators;
+            gfx::lct::Manager* locators = m_ModelLoads.m_Model->getObj()->m_Locators;
             s32 bone = gfx::lct::FindBoneIndex(locators->m_Skeleton, m_EffectLctName.c_str());
             if (bone >= 0) {
-                place = &locators->m_Skeleton->GetWorldMtxArray()[bone];
+                m_EffectMtx = math::Mtx43(locators->m_Skeleton->GetWorldMtxArray()[bone]._m);
             } else {
-                place = &m_ModelLoads.m_Model->getSrt().m_WorldMatrix;
+                m_EffectMtx = math::Mtx43(m_ModelLoads.m_Model->getSrt().m_WorldMatrix._m);
             }
+        } else {
+            m_EffectMtx = math::Mtx43(m_ModelLoads.m_Model->getSrt().m_WorldMatrix._m);
         }
-        m_EffectMtx = *reinterpret_cast<const math::Mtx43*>(place);
-        signal.GetPtr();
         std::string name;
+        signal.GetPtr();
         name.assign(signal.Get<snd::EffectSignal>()->m_DebugName);
         playMaterialEffect(name.c_str(), model.c_str(), material, &m_EffectMtx, nullptr, nullptr, false);
     }
@@ -2123,35 +2129,44 @@ Player::~Player() {
     }
 }
 
+// The part `name` of `shape`: HitShape::findPart is the declaration of ObjRoot::FindShape
+// (0x71008cb710), which main calls here.
+static chr::HitShape::Part* FindHitPart(chr::HitShape* shape, std::string_view name) {
+    return reinterpret_cast<chr::HitShape::Part*>(
+        reinterpret_cast<collision::object::ObjRoot*>(shape)->FindShape(name));
+}
+
 // 0x71005246b8
 void Player::setupStyle() {
     if (m_UpdateEnabled) {
         return;
     }
     u8 side = pouch::g_PouchData->side;
-    if (side == pouch::SIDE_KOOPA) {
+    if (side == pouch::SIDE_PEACH) {
+        *m_Style = *FindPlayerData("Peach");
+    } else if (side == pouch::SIDE_KOOPA) {
         *m_Style = *FindPlayerData("Koopa");
         // Bowser's breath: two boxes, both off until the breath state turns them on.
-        chr::HitShape::Box box;
-        box.halfSize = math::Vec3(12.5f, 6.5f, 3.0f);
-        box.rows[0] = math::Vec3(1.0f, 0.0f, 0.0f);
-        box.rows[1] = math::Vec3(0.0f, 1.0f, 0.0f);
-        box.rows[2] = math::Vec3(0.0f, 0.0f, 1.0f);
-        box.offset = math::Vec3::Zero();
+        // FAKE: the box is built as a collision::shape::OBB (extent + Mtx43); with HitShape::Box's
+        // Vec3 members the default constructors leave zero stores and the rows copy through x registers.
+        collision::shape::OBB obb;
+        obb.extent = math::Vec3(12.5f, 6.5f, 3.0f);
+        obb.matrix = math::Mtx43::Identity();
+        const chr::HitShape::Box& box = reinterpret_cast<const chr::HitShape::Box&>(obb);
         m_HitShape->addBox("breath_hit", box, 0x10000, 0x411a);
-        m_HitShape->findPart("breath_hit")->reaction = 0;
-        m_HitShape->findPart("breath_hit")->enabled = false;
+        FindHitPart(m_HitShape, "breath_hit")->reaction = 0;
+        FindHitPart(m_HitShape, "breath_hit")->enabled = false;
         m_HitShape->addBox("breath_hit_nemoto", box, 0x10000, 0x411a);
-        m_HitShape->findPart("breath_hit_nemoto")->reaction = 0;
-        m_HitShape->findPart("breath_hit_nemoto")->enabled = false;
-    } else if (side == pouch::SIDE_PEACH) {
-        *m_Style = *FindPlayerData("Peach");
+        FindHitPart(m_HitShape, "breath_hit_nemoto")->reaction = 0;
+        FindHitPart(m_HitShape, "breath_hit_nemoto")->enabled = false;
     } else {
         *m_Style = *FindPlayerData("NormalMario");
     }
     m_Jump.data = FindJumpData(m_Style->m_JumpDataName);
-    delete m_GroundInfo;
-    m_GroundInfo = nullptr;
+    if (m_GroundInfo != nullptr) {
+        delete m_GroundInfo;
+        m_GroundInfo = nullptr;
+    }
     if (m_HitObj == nullptr) {
         m_HitObj = new chr::HitObj();
     }
@@ -4354,7 +4369,7 @@ namespace player {
 
 // The offset Bowser's landing smoke is started at.
 static inline const math::Vec3& LandingSmokeOffset() {
-    static const math::Vec3 s_Offset = math::Vec3Static::Zero();
+    static const math::Vec3 s_Offset(nn::util::Vector3f::ConstantZero);
     return s_Offset;
 }
 
@@ -4362,10 +4377,10 @@ static inline const math::Vec3& LandingSmokeOffset() {
 static inline void ShakeLanding() {
     gfx::cam::Shake::Channel& shake = cam::GetCamera()->m_Shake->m_Channels[0];
     shake.m_Type = gfx::cam::Shake::TYPE_DEFAULT;
-    shake.m_Count = 6.0f;
-    shake.m_Frames = 6.0f;
     shake.m_Width = 0.1f;
     shake.m_Height = 0.1f;
+    shake.m_Count = 6.0f;
+    shake.m_Frames = 6.0f;
 }
 
 // Slot 36: the base's landing sound and effect (with the spin jump's splash on water); Bowser's
@@ -4398,9 +4413,12 @@ void Player::updateDispModel(bool on) {
         }
     }
     StopWait* stop = m_StopWait.get();
-    bool stopped = (stop->stopped && !stop->restarting) ? true : stop->request;
+    bool stopped = (stop->stopped && __builtin_expect_with_probability(!stop->restarting, 1, 0.7))
+                       ? true
+                       : (*reinterpret_cast<const u8*>(&stop->request) != 0);
     if (m_Koopa2D) {
-        if (!stopped && m_FallStartY - m_Position.get_y() < 4.8f) {
+        bool highFall = (m_FallStartY - m_Position.get_y()) >= 4.8f;
+        if ((stopped | highFall) != 1) {
             return;
         }
         switch (getKoopa2DLevel()) {
@@ -4430,14 +4448,18 @@ void Player::updateDispModel(bool on) {
         }
     }
     // Bowser off the 2D stages: the base's landing again with his landing sound and no effect.
+    std::strcpy(m_LandingSELabel, "SE_KPA_LND");
     bool landingSE = m_LandingSE;
     bool landingEffect = m_LandingEffect;
     m_LandingSE = true;
     m_LandingEffect = false;
-    std::strcpy(m_LandingSELabel, "SE_KPA_LND");
     Chr::updateDispModel(on);
-    m_LandingSE = landingSE;
-    m_LandingEffect = landingEffect;
+    if (!landingSE) {
+        m_LandingSE = false;
+    }
+    if (landingEffect) {
+        m_LandingEffect = true;
+    }
     m_LandingSELabel[0] = '\0';
 }
 

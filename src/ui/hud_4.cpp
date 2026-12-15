@@ -199,7 +199,14 @@ bool StatusIsIdle() {
     return g_StatusWork.shown.starPoint == now.starPoint;
 }
 
-// 0x710096ce60
+// Printer copy kept in a helper: its inlined alloca goes first in the frame.
+static inline void PrintStatusText(msg::TextWriter* writer, const char16_t* text, s32 length) {
+    nn::font::TextWriterBase<u16> printer(*writer);
+    printer.PrintImpl(reinterpret_cast<const u16*>(text), length, 0, nullptr, nullptr);
+    writer->SetCursor(printer.GetCursorX(), printer.GetCursorY());
+}
+
+// 0x710096d850
 void StatusSetText(const std::string& node, const std::string& label, s32 value) {
     std::unordered_map<std::string, s32>::iterator it = s_StatusTexts.find(node);
     if (it != s_StatusTexts.end() && it->second == value) {
@@ -223,13 +230,11 @@ void StatusSetText(const std::string& node, const std::string& label, s32 value)
     writer->StartPrint();
     writer->resetCursor();
     msg::pm2::InsertValues values;
+    char16_t text[0x20];
     values.values[0] = msg::Message::Value(value);
-    char16_t text[0x40];
     s32 length = msg::pm2::ExpandText(values, text, sizeof(text), label.c_str());
     msg::SetTextStyle(writer, label.c_str());
-    nn::font::TextWriterBase<u16> printer(*writer);
-    printer.PrintImpl(reinterpret_cast<const u16*>(text), length, 0, nullptr, nullptr);
-    writer->SetCursor(printer.GetCursorX(), printer.GetCursorY());
+    PrintStatusText(writer, text, length);
     writer->EndPrint();
 }
 

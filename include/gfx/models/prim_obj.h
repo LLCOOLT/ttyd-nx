@@ -5,6 +5,7 @@
 // the mask its triangles draw into the stencil. Both are in one file: PrimMaskObj's collect
 // lambda is $_1 after PrimObj's $_0. Member names are invented (NAME_PROVENANCE.md).
 
+#include <cstring>
 #include <memory>
 #include <vector>
 
@@ -34,6 +35,21 @@ public:
         nn::util::Vector2fType m_TexCoord;  // 0x10
         u8 pad_18[0x20 - 0x18];
         nn::util::Vector4fType m_Color;     // 0x20: replaced by a cycling hue in rainbow mode
+
+        // FAKE (docs/FAKES.md): a copy constructor that takes the tail's address before the
+        // position and the texture coordinate are copied. In vector growth the newest use of the
+        // new buffer is then the texture coordinate's store, so the inliner's SimplifyCFG drops
+        // libc++'s `cap != 0 ? allocate : nullptr` test as main does.
+        // The move constructor stays trivial, so growth still moves the old elements by memcpy.
+        Vertex() = default;
+        Vertex(Vertex&&) = default;
+        Vertex& operator=(const Vertex&) = default;
+        Vertex(const Vertex& other) {
+            u8* rest = pad_18;
+            m_Position = other.m_Position;
+            m_TexCoord = other.m_TexCoord;
+            std::memcpy(rest, other.pad_18, sizeof(pad_18) + sizeof(m_Color));
+        }
     };
     // One triangle of the mask (0x30 bytes).
     struct Triangle {
@@ -56,7 +72,7 @@ public:
     // Creates the vertex buffer, the "ui"/"prim" shader and, with m_HasMask, the mask in the
     // world's scene (0x710094d570).
     PrimObj(Manager& manager, SceneObj* scene, const CreateArg& arg);
-    // Adds a white vertex at `position` to m_Vertices (0x710094e7a0).
+    // Adds a white vertex at `position` to m_Vertices (0x710094f190).
     void addVertex(nn::util::Vector3fType position);
     // Rebuilds the mask from the vertices (0x710094e940; the name is a
     // guess from the scissor game, which calls it once its loop is closed).
@@ -74,7 +90,7 @@ public:
     // Draws the vertices with the topology and line width set (0x710094e58c).
     void draw(CommandBuffer& buffer) override;
 
-    bool m_Reserved;                     // 0x5d0: cleared by the constructor; nothing else reads it (as BatchObj)
+    bool m_Reserved;                     // 0x5d0: cleared by ModelObj's constructor; nothing else reads it (as BatchObj)
     u8 pad_5d1[0x5d8 - 0x5d1];
     u8 m_VertexStateMemory[0x48];        // 0x5d8: the vertex state's memory
     nn::gfx::VertexState m_VertexState;  // 0x620
@@ -109,7 +125,7 @@ public:
     void calc() override {}  // 0x710094f1d8
     void draw(CommandBuffer& buffer) override;  // 0x710094f2c0
 
-    bool m_Reserved;                     // 0x5d0: cleared by the constructor; nothing else reads it (as BatchObj)
+    bool m_Reserved;                     // 0x5d0: cleared by ModelObj's constructor; nothing else reads it (as BatchObj)
     u8 pad_5d1[0x5d8 - 0x5d1];
     u8 m_VertexStateMemory[0x48];        // 0x5d8: the vertex state's memory
     nn::gfx::VertexState m_VertexState;  // 0x620

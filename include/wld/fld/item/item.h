@@ -284,7 +284,16 @@ namespace item {
 inline ItemHandle::ItemHandle(Item* item) : Handle<Item>(item) {}
 inline ItemHandle::ItemHandle(Item* item, typename util::Handle<Item>::DeferredTag tag)
     : Handle<Item>(item, tag) {}
+#ifdef TTYD_ITEM_HANDLE_COPY_DEFERRED
+// FAKE: a unit that defines this copies with the out-of-line setLink (inlined only at link time), so
+// the copy keeps util::Handle<Item>'s vtable store before ItemHandle's, as main does in badgeshop's
+// name_disp_all lambda __clone (0x710067a060). Not the default: script GetItemHandle (0x7100585370)
+// loses its owner's base vtable store when every unit copies this way. See docs/FAKES.md.
+inline ItemHandle::ItemHandle(const ItemHandle& h)
+    : Handle<Item>(h.get(), typename util::Handle<Item>::DeferredTag()) {}
+#else
 inline ItemHandle::ItemHandle(const ItemHandle& h) : Handle<Item>(h.get()) {}
+#endif
 inline ItemHandle::ItemHandle(const chr::ChrHandle& h) : Handle<Item>(chr::DynamicCast<Item>(h.get())) {}
 
 // The item called `name` (0x71003f8180).

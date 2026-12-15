@@ -282,12 +282,13 @@ static inline __attribute__((always_inline)) void SetInsertValues(msg::pm2::Inse
 // from the arguments, then it opens and the native waits until it closes (0x7100693450).
 // 0x7100693450
 // FAKE: noinline (docs/FAKES.md): main calls it out of line from PrintInsert, PrintNpcInsert and PrintCallbackInsert.
-__attribute__((noinline)) static s32 PrintInsertCore(f32 pan, bool first, const as::string& msg, u32* toge,
+// `pan` is the last parameter: PrintCallbackInsert reads s_VoicePan only after it copies the voice string.
+__attribute__((noinline)) static s32 PrintInsertCore(bool first, const as::string& msg, u32* toge,
                                                      const math::Vec3* pos, msg::pm2::PrintCallbackFunc callback,
                                                      const char* speaker, wld::chr::ChrHandle chr, s32 num,
                                                      const as::Variable& arg0, const as::Variable& arg1,
                                                      const as::Variable& arg2, const as::Variable& arg3,
-                                                     std::string voice) {
+                                                     std::string voice, f32 pan) {
     const char* label = msg.c_str();
     s32& result = as::Context::current()->m_InheritWork[0].refInt();
     s32& state = as::Context::current()->m_NativeWork.refInt();
@@ -379,8 +380,8 @@ static void PrintCallbackInsert(const as::string& msg, const as::string& callbac
     }
     bool first = as::Context::running()->isFirstCall();
     math::Vec3 pos(x, y, z);
-    s32 closed = PrintInsertCore(s_VoicePan, first, msg, reinterpret_cast<u32*>(&toge), &pos, MsgCallback, nullptr,
-                                 wld::chr::ChrHandle(), num, arg0, arg1, arg2, arg3, msg::pm2::g_Voice);
+    s32 closed = PrintInsertCore(first, msg, reinterpret_cast<u32*>(&toge), &pos, MsgCallback, nullptr,
+                                 wld::chr::ChrHandle(), num, arg0, arg1, arg2, arg3, msg::pm2::g_Voice, s_VoicePan);
     if (!closed) {
         as::Context::current()->wait();
         return;
@@ -482,8 +483,8 @@ static void PrintInsert(const as::string& msg, s32 num, as::Variable arg0, as::V
     }
     bool first = as::Context::running()->isFirstCall();
     math::Vec3 pos(x, y, z);
-    s32 closed = PrintInsertCore(pan, first, msg, reinterpret_cast<u32*>(&toge), &pos, nullptr, nullptr,
-                                 wld::chr::ChrHandle(), num, arg0, arg1, arg2, arg3, voice);
+    s32 closed = PrintInsertCore(first, msg, reinterpret_cast<u32*>(&toge), &pos, nullptr, nullptr,
+                                 wld::chr::ChrHandle(), num, arg0, arg1, arg2, arg3, voice, pan);
     EndPrint(closed);
 }
 
@@ -509,8 +510,8 @@ static void PrintNpcInsert(wld::fld::npc::NpcHandle handle, const as::string& ms
     }
     bool first = as::Context::running()->isFirstCall();
     math::Vec3 pos(x, y, z);
-    s32 closed = PrintInsertCore(pan, first, msg, reinterpret_cast<u32*>(&toge), &pos, nullptr, npc->m_Name,
-                                 wld::chr::ChrHandle(handle), num, arg0, arg1, arg2, arg3, voice);
+    s32 closed = PrintInsertCore(first, msg, reinterpret_cast<u32*>(&toge), &pos, nullptr, npc->m_Name,
+                                 wld::chr::ChrHandle(handle), num, arg0, arg1, arg2, arg3, voice, pan);
     EndPrint(closed);
 }
 

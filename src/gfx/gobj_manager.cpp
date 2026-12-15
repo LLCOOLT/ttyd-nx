@@ -173,6 +173,8 @@ void GobjManager::ModelEntry::crushInstance(s32 instance) {
         newSlot = StartSlot(data, "C1_H_Hit_C2", GobjGroup::INSTANCE_STATE_CRUSHED);
         data->m_HitSlot = newSlot;
     }
+    // FAKE: keep `data` in x22 / `slot` in w23 and re-test `slot < 0` after `StartSlot` (docs/FAKES.md).
+    FAKE_VALUE2(data, slot);
     if (slot < 0) {
         // The instances of a slot that took another state stop waiting on it.
         for (s32 i = 0; i < static_cast<s32>(GetBatch(this)->m_Instances.size()); i++) {
@@ -180,12 +182,16 @@ void GobjManager::ModelEntry::crushInstance(s32 instance) {
                 continue;
             }
             GobjGroup* group = m_Owner->m_Groups[m_GroupIndex].m_Data.get();
-            if (group != nullptr && static_cast<u32>(newSlot) < GobjGroup::SLOT_COUNT &&
-                group->m_InstanceStates[newSlot] == GobjGroup::INSTANCE_STATE_CRUSHED) {
+            if (group != nullptr && static_cast<u32>(m_StateSlots[i]) < GobjGroup::SLOT_COUNT &&
+                group->m_InstanceStates[m_StateSlots[i]] == GobjGroup::INSTANCE_STATE_CRUSHED) {
                 m_StateSlots[i] = GobjGroup::SLOT_COUNT;
                 m_Timers[i] = 0;
-            } else if (group != nullptr && newSlot >= 0 &&
-                       group->m_InstanceStates[newSlot] == GobjGroup::INSTANCE_STATE_GROWN) {
+                continue;
+            }
+            // FAKE: prevent GVN/SimplifyCFG from folding `group` and `m_InstanceStates` across the two checks (docs/FAKES.md).
+            FAKE_VALUE(group);
+            if (group != nullptr && m_StateSlots[i] >= 0 &&
+                group->m_InstanceStates[m_StateSlots[i]] == GobjGroup::INSTANCE_STATE_GROWN) {
                 m_StateSlots[i] = -1;
             }
         }
@@ -205,18 +211,24 @@ void GobjManager::ModelEntry::restoreInstance(s32 instance) {
         newSlot = StartSlot(data, "C2_H_Return_C1", GobjGroup::INSTANCE_STATE_GROWN);
         data->m_ReturnSlot = newSlot;
     }
+    // FAKE: keep `data` in x22 / `slot` in w23 and re-test `slot < 0` after `StartSlot` (docs/FAKES.md).
+    FAKE_VALUE2(data, slot);
     if (slot < 0) {
         for (s32 i = 0; i < static_cast<s32>(GetBatch(this)->m_Instances.size()); i++) {
             if (m_StateSlots[i] != newSlot) {
                 continue;
             }
             GobjGroup* group = m_Owner->m_Groups[m_GroupIndex].m_Data.get();
-            if (group != nullptr && static_cast<u32>(newSlot) < GobjGroup::SLOT_COUNT &&
-                group->m_InstanceStates[newSlot] == GobjGroup::INSTANCE_STATE_CRUSHED) {
+            if (group != nullptr && static_cast<u32>(m_StateSlots[i]) < GobjGroup::SLOT_COUNT &&
+                group->m_InstanceStates[m_StateSlots[i]] == GobjGroup::INSTANCE_STATE_CRUSHED) {
                 m_StateSlots[i] = GobjGroup::SLOT_COUNT;
                 m_Timers[i] = 0;
-            } else if (group != nullptr && newSlot >= 0 &&
-                       group->m_InstanceStates[newSlot] == GobjGroup::INSTANCE_STATE_GROWN) {
+                continue;
+            }
+            // FAKE: prevent GVN/SimplifyCFG from folding `group` and `m_InstanceStates` across the two checks (docs/FAKES.md).
+            FAKE_VALUE(group);
+            if (group != nullptr && m_StateSlots[i] >= 0 &&
+                group->m_InstanceStates[m_StateSlots[i]] == GobjGroup::INSTANCE_STATE_GROWN) {
                 m_StateSlots[i] = -1;
             }
         }

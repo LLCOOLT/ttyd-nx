@@ -161,8 +161,11 @@ struct ScriptCallback {
     static void* operator new(size_t size) { return mem::g_Manager->Alloc(size, 0x10, DEBUG_HEAP); }
     static void operator delete(void* ptr) { mem::g_Manager->GetAllocator(DEBUG_HEAP)->Free(ptr); }
 
-    ScriptCallback(asIScriptFunction* func, CScriptAny* arg, ui::ColorType displayColorType)
-        : m_Func(func), m_Arg(arg), m_DisplayColorType(displayColorType) {}
+    ScriptCallback(asIScriptFunction* func, CScriptAny* arg, ui::ColorType displayColorType) {
+        m_Func = func;
+        m_Arg = arg;
+        m_DisplayColorType = displayColorType;
+    }
     ~ScriptCallback() {
         m_Func->Release();
         if (m_Arg != nullptr) {

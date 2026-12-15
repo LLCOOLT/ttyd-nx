@@ -27,6 +27,10 @@
 
 using pouch::g_PouchData;
 
+// The koopa minigame's coins and score start at zero. Defined here, away from the pouch, so link
+// time inlines it into PouchData's constructor after that unit merged its other zero stores.
+pouch::PouchData::KoopaWork::KoopaWork() : coin(0), score(0) {}
+
 namespace {
 
 // The shape "." of the character's collision.
@@ -61,43 +65,43 @@ inline void RunReaction(const std::string& name, const as::ScriptHandle& script,
 
 static s32 GetCoin() {
     as::Context::current()->done();
-    return g_PouchData->koopaCoin;
+    return g_PouchData->koopaWork.coin;
 }
 
 // Adds `num` coins; the count wraps at 100.
 static bool AddCoin(u32 num) {
     as::Context::current()->done();
-    u8 coin = g_PouchData->koopaCoin + num;
+    u8 coin = g_PouchData->koopaWork.coin + num;
     if (coin >= 100) {
         coin -= 100;
     }
-    g_PouchData->koopaCoin = coin;
+    g_PouchData->koopaWork.coin = coin;
     return false;
 }
 
 static void SetCoin(u32 num) {
     as::Context::current()->done();
-    g_PouchData->koopaCoin = num;
+    g_PouchData->koopaWork.coin = num;
 }
 
 static s32 GetScore() {
     as::Context::current()->done();
-    return g_PouchData->koopaScore;
+    return g_PouchData->koopaWork.score;
 }
 
 // Scores the koopa `handle` defeated: 300 points, on top of at most 10000.
 static void AddScore(wld::fld::npc::NpcHandle handle) {
     as::Context::current()->done();
-    u32 score = g_PouchData->koopaScore;
+    u32 score = g_PouchData->koopaWork.score;
     if (score >= 10000) {
         score = 10000;
     }
-    g_PouchData->koopaScore = score + 300;
+    g_PouchData->koopaWork.score = score + 300;
 }
 
 static void SetScore(u32 num) {
     as::Context::current()->done();
-    g_PouchData->koopaScore = num;
+    g_PouchData->koopaWork.score = num;
 }
 
 // 0x7100a23280

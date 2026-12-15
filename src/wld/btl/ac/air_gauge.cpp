@@ -60,6 +60,7 @@ s32 AirGaugeMain() {
     switch (ac->m_Timer) {
     case 0:
         g_BattleWork->m_UIManager->getUI<ui::UIAirGauge>()->start();
+        ac->m_Timer = 99;
         ac->m_AirTime = 0.0f;
         ac->m_AirGauge = 0.0f;
         ac->m_AirPressCount = 0;
@@ -70,7 +71,7 @@ s32 AirGaugeMain() {
         ac->m_OutputParams[2] = 0;
         ac->m_Result = 1;
         ac->m_ResultAC = 0;
-        ac->m_Timer = 99;
+
         return 1;
     case 100:
         if ((ac->m_Flags & AC_FLAG_AUTO) && (ac->m_Unit->m_Token & unit::UNITTOKEN_CONFUSE_ACT)) {
@@ -112,7 +113,7 @@ s32 AirGaugeMain() {
             ac->m_AirTime += step;
             if (g_BtlPads[0].m_Hold[0] & BTLPAD_A) {
                 ac->m_OutputParams[1] = 1;
-                if ((g_BtlPads[0].m_Trigger[0] & BTLPAD_A) && canPress) {
+                if (canPress & ((g_BtlPads[0].m_Trigger[0] & BTLPAD_A) != 0)) {
                     canPress = false;
                     ac->m_AirPressCount++;
                     ac->m_AirIdleTime = 0.0f + step;
@@ -121,6 +122,7 @@ s32 AirGaugeMain() {
                 }
             } else {
                 ac->m_OutputParams[1] = 0;
+                ac->m_AirIdleTime = 0.0f;
             }
             ACWork* cur = g_BattleWork->m_AC;
             s32 idleFrame = static_cast<s32>(cur->m_AirIdleTime);
@@ -135,16 +137,18 @@ s32 AirGaugeMain() {
                     goto apply_gain;
                 }
             }
-            if (entry->frame > 0) {
+            if (entry->frame <= 0) {
+                if (entry->frame >= 0) {
+                    cur->m_AirMashing = true;
+                } else {
+                    cur->m_AirMashing = false;
+                }
+            } else {
                 cur->m_AirMashing = entry->mashing;
                 gain -= IntplValue(entry[-1].rate, entry->rate, 0,
                                    static_cast<s32>(cur->m_AirIdleTime -
                                                     static_cast<f32>(entry[-1].frame)),
                                    entry->frame - entry[-1].frame, false);
-            } else if (entry->frame >= 0) {
-                cur->m_AirMashing = true;
-            } else {
-                cur->m_AirMashing = false;
             }
         apply_gain:
             ac->m_AirGauge -= step * gain;
@@ -155,7 +159,7 @@ s32 AirGaugeMain() {
             }
             remaining -= step;
         }
-        if (ac->m_Params[1] <= static_cast<s32>(ac->m_AirTime)) {
+        if (static_cast<s32>(ac->m_AirTime) >= ac->m_Params[1]) {
             if (ac->m_AirPressCount == 0) {
                 ac->m_OutputParams[0] = 0;
                 ac->m_OutputParams[2] = 0;
@@ -174,18 +178,14 @@ s32 AirGaugeMain() {
                     f32 gauge = ac->m_AirGauge;
                     if (gauge < static_cast<f32>(ac->m_Params[3])) {
                         ac->m_OutputParams[0] = 1;
-                    } else if (ac->m_Params[2] > 2 && gauge >= static_cast<f32>(ac->m_Params[4])) {
-                        if (ac->m_Params[2] > 3 && gauge >= static_cast<f32>(ac->m_Params[5])) {
-                            if (ac->m_Params[2] > 4 && gauge >= static_cast<f32>(ac->m_Params[6])) {
-                                ac->m_OutputParams[0] = 5;
-                            } else {
-                                ac->m_OutputParams[0] = 4;
-                            }
-                        } else {
-                            ac->m_OutputParams[0] = 3;
-                        }
-                    } else {
+                    } else if (ac->m_Params[2] <= 2 || gauge < static_cast<f32>(ac->m_Params[4])) {
                         ac->m_OutputParams[0] = 2;
+                    } else if (ac->m_Params[2] <= 3 || gauge < static_cast<f32>(ac->m_Params[5])) {
+                        ac->m_OutputParams[0] = 3;
+                    } else if (ac->m_Params[2] <= 4 || gauge < static_cast<f32>(ac->m_Params[6])) {
+                        ac->m_OutputParams[0] = 4;
+                    } else {
+                        ac->m_OutputParams[0] = 5;
                     }
                     ac->m_OutputParams[2] = static_cast<s32>(gauge);
                 }

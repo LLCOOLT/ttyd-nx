@@ -129,16 +129,16 @@ EnvObj::EnvObj(Manager& manager) : RenderObj(manager) {
     m_GlobalLightDirection = CalcLightDirection(m_GlobalLightAzimuth, m_GlobalLightAltitude);
     m_DirtyCount = 2;
     Renderer* renderer = m_Manager->m_Renderer;
-    renderer->m_GlobalLight.setDirection(m_GlobalLightAzimuth, m_GlobalLightAltitude);
-    renderer->m_GlobalLight.setColor(m_GlobalLightColor);
+    renderer->m_GlobalLight.m_Handle.setDirection(m_GlobalLightAzimuth, m_GlobalLightAltitude);
+    renderer->m_GlobalLight.m_Handle.setColor(m_GlobalLightColor);
     renderer = m_Manager->m_Renderer;
-    renderer->m_DiffuseAmbientLight.setColor(m_GlobalLightAmbient);
+    renderer->m_DiffuseAmbientLight.m_Handle.setColor(m_GlobalLightAmbient);
     renderer = m_Manager->m_Renderer;
-    renderer->m_SpecularIblMultiplier.setColor(m_GlobalLightSpecAmbient);
+    renderer->m_SpecularIblMultiplier.m_Handle.setColor(m_GlobalLightSpecAmbient);
     renderer = m_Manager->m_Renderer;
-    renderer->m_SpecularIblMetalMultiplier.setColor(m_GlobalLightSpecAmbientMetal);
+    renderer->m_SpecularIblMetalMultiplier.m_Handle.setColor(m_GlobalLightSpecAmbientMetal);
     renderer = m_Manager->m_Renderer;
-    renderer->m_DiffuseIblMultiplier.setColor(m_GlobalLightDiffIblIntensity);
+    renderer->m_DiffuseIblMultiplier.m_Handle.setColor(m_GlobalLightDiffIblIntensity);
 
     // The effects' light: white from azimuth 180 on the horizon, with the same ambient.
     m_EffectLightColor = white;
@@ -148,10 +148,10 @@ EnvObj::EnvObj(Manager& manager) : RenderObj(manager) {
     m_EffectLightDirection = CalcLightDirection(m_EffectLightAzimuth, m_EffectLightAltitude);
     m_DirtyCount = 2;
     renderer = m_Manager->m_Renderer;
-    renderer->m_EffectLight.setDirection(m_EffectLightAzimuth, m_EffectLightAltitude);
-    renderer->m_EffectLight.setColor(m_EffectLightColor);
+    renderer->m_EffectLight.m_Handle.setDirection(m_EffectLightAzimuth, m_EffectLightAltitude);
+    renderer->m_EffectLight.m_Handle.setColor(m_EffectLightColor);
     renderer = m_Manager->m_Renderer;
-    renderer->m_EffectDiffuseAmbientLight.setColor(m_EffectLightAmbient);
+    renderer->m_EffectDiffuseAmbientLight.m_Handle.setColor(m_EffectLightAmbient);
 
     m_Uniform.zero();
     m_DirtyCount = 2;
@@ -239,7 +239,7 @@ void EnvObj::calc() {
     // it, else the baked sun of the probes ("Bake Sun Info") scaled by the bake intensity.
     Renderer* renderer = m_Manager->m_Renderer;
     {
-        const LightData* sun = (renderer->m_ManualSunEnable ? renderer->m_GlobalLight : renderer->m_BakeSunLight).m_Light;
+        const LightData* sun = (renderer->m_ManualSunEnable ? renderer->m_GlobalLight.m_Handle : renderer->m_BakeSunLight.m_Handle).m_Light;
         f32 azimuth = sun->m_Azimuth;
         f32 altitude = sun->m_Altitude;
         m_GlobalLightAltitude = altitude;
@@ -249,7 +249,7 @@ void EnvObj::calc() {
     }
     {
         renderer = m_Manager->m_Renderer;
-        const LightData* sun = (renderer->m_ManualSunEnable ? renderer->m_GlobalLight : renderer->m_BakeSunLight).m_Light;
+        const LightData* sun = (renderer->m_ManualSunEnable ? renderer->m_GlobalLight.m_Handle : renderer->m_BakeSunLight.m_Handle).m_Light;
         float32x4_t one = vdupq_n_f32(1.0f);
         float32x4_t bakeScale = renderer->m_SunColorScale._v;
         float32x4_t scale = renderer->m_ManualSunEnable ? one : bakeScale;
@@ -259,20 +259,20 @@ void EnvObj::calc() {
     }
     renderer = m_Manager->m_Renderer;
     {
-        const LightData* light = renderer->m_EffectLight.m_Light;
+        const LightData* light = renderer->m_EffectLight.m_Handle.m_Light;
         f32 azimuth = light->m_Azimuth;
         f32 altitude = light->m_Altitude;
         m_EffectLightAltitude = altitude;
         m_EffectLightAzimuth = azimuth;
         m_EffectLightDirection = CalcLightDirection(azimuth, altitude);
         m_DirtyCount = 2;
-        m_EffectLightColor._v = renderer->m_EffectLight.m_Light->m_Color._v;
+        m_EffectLightColor._v = renderer->m_EffectLight.m_Handle.m_Light->m_Color._v;
     }
-    m_GlobalLightAmbient = m_Manager->m_Renderer->m_DiffuseAmbientLight.m_Light->m_Color;
-    m_EffectLightAmbient = m_Manager->m_Renderer->m_EffectDiffuseAmbientLight.m_Light->m_Color;
-    m_GlobalLightSpecAmbient = m_Manager->m_Renderer->m_SpecularIblMultiplier.m_Light->m_Color;
-    m_GlobalLightSpecAmbientMetal = m_Manager->m_Renderer->m_SpecularIblMetalMultiplier.m_Light->m_Color;
-    m_GlobalLightDiffIblIntensity = m_Manager->m_Renderer->m_DiffuseIblMultiplier.m_Light->m_Color;
+    m_GlobalLightAmbient = m_Manager->m_Renderer->m_DiffuseAmbientLight.m_Handle.m_Light->m_Color;
+    m_EffectLightAmbient = m_Manager->m_Renderer->m_EffectDiffuseAmbientLight.m_Handle.m_Light->m_Color;
+    m_GlobalLightSpecAmbient = m_Manager->m_Renderer->m_SpecularIblMultiplier.m_Handle.m_Light->m_Color;
+    m_GlobalLightSpecAmbientMetal = m_Manager->m_Renderer->m_SpecularIblMetalMultiplier.m_Handle.m_Light->m_Color;
+    m_GlobalLightDiffIblIntensity = m_Manager->m_Renderer->m_DiffuseIblMultiplier.m_Handle.m_Light->m_Color;
 }
 
 // 0x710032bad4
@@ -592,8 +592,8 @@ bool EnvObj::onEvent(s32 event, const void* arg) {
 // calc reads back every frame. The probe settings go to the renderer too.
 void EnvObj::exchangeParams(ParamArchive& archive) {
     Renderer* renderer = m_Manager->m_Renderer;
-    const LightData* sun = renderer->m_GlobalLight.m_Light;
-    const LightData* effect = renderer->m_EffectLight.m_Light;
+    const LightData* sun = renderer->m_GlobalLight.m_Handle.m_Light;
+    const LightData* effect = renderer->m_EffectLight.m_Handle.m_Light;
     f32 azimuth = sun->m_Azimuth;
     f32 altitude = sun->m_Altitude;
     nn::util::Vector3fType sunColor;
@@ -751,7 +751,7 @@ void EnvObj::exchangeParams(ParamArchive& archive) {
     m_Manager->m_Renderer->m_ProbeShadowEnhanceHigh = probeShadowHigh;
     m_Manager->m_Renderer->m_EnablesDepthShadow = sunShadowEnable;
     {
-        LightBase& light = m_Manager->m_Renderer->m_GlobalLight;
+        LightBase& light = m_Manager->m_Renderer->m_GlobalLight.m_Handle;
         light.setDirection(azimuth, altitude);
         if (light.isValid()) {
             light.m_Light->m_Color = sunColor;
@@ -763,31 +763,31 @@ void EnvObj::exchangeParams(ParamArchive& archive) {
     m_DirtyCount = 2;
     m_GlobalLightColor = sunColor;
     {
-        LightBase& light = m_Manager->m_Renderer->m_DiffuseAmbientLight;
+        LightBase& light = m_Manager->m_Renderer->m_DiffuseAmbientLight.m_Handle;
         if (light.isValid()) {
             light.m_Light->m_Color = m_GlobalLightAmbient;
         }
     }
     {
-        LightBase& light = m_Manager->m_Renderer->m_SpecularIblMultiplier;
+        LightBase& light = m_Manager->m_Renderer->m_SpecularIblMultiplier.m_Handle;
         if (light.isValid()) {
             light.m_Light->m_Color = m_GlobalLightSpecAmbient;
         }
     }
     {
-        LightBase& light = m_Manager->m_Renderer->m_SpecularIblMetalMultiplier;
+        LightBase& light = m_Manager->m_Renderer->m_SpecularIblMetalMultiplier.m_Handle;
         if (light.isValid()) {
             light.m_Light->m_Color = m_GlobalLightSpecAmbientMetal;
         }
     }
     {
-        LightBase& light = m_Manager->m_Renderer->m_DiffuseIblMultiplier;
+        LightBase& light = m_Manager->m_Renderer->m_DiffuseIblMultiplier.m_Handle;
         if (light.isValid()) {
             light.m_Light->m_Color = m_GlobalLightDiffIblIntensity;
         }
     }
     {
-        LightBase& light = m_Manager->m_Renderer->m_EffectLight;
+        LightBase& light = m_Manager->m_Renderer->m_EffectLight.m_Handle;
         light.setDirection(effectAzimuth, effectAltitude);
         if (light.isValid()) {
             light.m_Light->m_Color = effectColor;
@@ -799,7 +799,7 @@ void EnvObj::exchangeParams(ParamArchive& archive) {
     m_DirtyCount = 2;
     m_EffectLightColor = effectColor;
     {
-        LightBase& light = m_Manager->m_Renderer->m_EffectDiffuseAmbientLight;
+        LightBase& light = m_Manager->m_Renderer->m_EffectDiffuseAmbientLight.m_Handle;
         if (light.isValid()) {
             light.m_Light->m_Color = m_EffectLightAmbient;
         }

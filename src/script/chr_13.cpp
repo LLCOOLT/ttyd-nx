@@ -45,9 +45,18 @@ bool IsInScreen(ChrHandle handle, f32 expand_w, f32 expand_h) {
     if (!camera->calcScreenPos(&screenUpper, upper) || !camera->calcScreenPos(&screenLower, lower)) {
         return false;
     }
-    auto [minX, maxX] = std::minmax(screenLower.get_x(), screenUpper.get_x());
-    auto [minY, maxY] = std::minmax(screenUpper.get_y(), screenLower.get_y());
-    bool out = (maxX < -SCREEN_MARGIN) | (minX > SCREEN_MARGIN) | (maxY < -SCREEN_MARGIN) | (minY > SCREEN_MARGIN);
+    f32 upperY = screenUpper.get_y();
+    f32 lowerY = screenLower.get_y();
+    auto [minY, maxY] = std::minmax(lowerY, upperY);
+    bool upperRight = screenLower.get_x() < screenUpper.get_x();
+    f32 minX = upperRight ? screenLower.get_x() : screenUpper.get_x();
+    f32 maxX = upperRight ? screenUpper.get_x() : screenLower.get_x();
+    // The y bounds taken as values (main reads them out of the pair before the x tests).
+    f32 hiY = maxY, loY = minY;
+    bool out = (maxX < -SCREEN_MARGIN) | (minX > SCREEN_MARGIN);
+    // Each y test joins as its own select (main keeps the earlier result as the first operand).
+    out = out ? true : hiY < -SCREEN_MARGIN;
+    out = out ? true : loY > SCREEN_MARGIN;
     if (!out) {
         as::Context::current()->done();
     }

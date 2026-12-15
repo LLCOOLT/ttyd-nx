@@ -26,6 +26,7 @@
 #include "snd/group_ctrl.h"
 #include "snd/listener.h"
 #include "snd/manager.h"
+#include "snd/pending_voice.h"
 #include "snd/proxy.h"
 #include "snd/slot.h"
 #include "snd/snd.h"
@@ -862,14 +863,18 @@ void GogoS::SetMonoPeraEffectParam(f32 rate, f32 lpf_max, f32 fade) {
     }
 }
 
+static inline BGM::Entry* TopEntry(CustomBGM* bgm);
+
 // 0x71003c5270
 void GogoS::SetVolumeForCrossFade(s32 ch, f32 vol, f32 fade) {
     CustomBGM* bgm = GetBGM();
     if (m_BadgeBGMPM2 && bgm->m_Stack.size() != 0) {
-        BGM::Entry& entry = bgm->m_Stack.back();
+        BGM::Entry& entry = *TopEntry(bgm);
         if (IsMergedEntry(entry)) {
             // The first channel plays them all at the loudest volume asked for.
-            entry.GetChannel(ch).m_Volume = vol;
+            // FAKE: byte offset from the entry (docs/FAKES.md), as in SetTrackVolume: GetChannel(ch) folds
+            // into the vector's end pointer where main indexes from the entry's register.
+            reinterpret_cast<BGM::Channel*>(reinterpret_cast<u8*>(&entry) + static_cast<u32>(ch) * sizeof(BGM::Channel))->m_Volume = vol;
             f32 loudest = entry.m_Channels[0].m_Voice.GetPtr() != nullptr
                               ? fmaxf(entry.m_Channels[0].m_Volume, 0.0f)
                               : 0.0f;
@@ -1082,10 +1087,8 @@ void GogoS::ChangeBadgeBGM() {
             } else if (saved.m_Paused) {
                 voice->Pause(0.0f, false);
             }
-            CustomBGM::PendingVoice* pending = new CustomBGM::PendingVoice;
-            pending->m_Voice.Set(voice);
-            strcpy(pending->m_FlagName, channel.m_FlagName);
-            bgm->m_PendingVoices.push_back(pending);
+            // GetBGM() again: main reloads the music player for the list.
+            PushPendingVoice(GetBGM()->m_PendingVoices, voice, channel.m_FlagName);
         }
         MergeChannels(entry, fade);
         entry.m_StartOnPrepared = true;

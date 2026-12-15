@@ -875,8 +875,10 @@ void BGM::Update() {
     {
         s32 bpm = entry.m_CtrlData->m_Bpm;
         s32 beats = entry.m_CtrlData->m_Beats;
-        f32 half = static_cast<f32>(bpm) + static_cast<f32>(bpm);
-        entry.m_HalfBeat = BeatTime(*handle, &time) ? static_cast<s32>(time / (60000.0f / half)) % (beats * 2) : -1;
+        entry.m_HalfBeat =
+            BeatTime(*handle, &time)
+                ? static_cast<s32>(time / (60000.0f / (static_cast<f32>(bpm) + static_cast<f32>(bpm)))) % (beats * 2)
+                : -1;
     }
     {
         s32 bpm = entry.m_CtrlData->m_Bpm;
@@ -898,10 +900,9 @@ void BGM::Update() {
     {
         s32 bpm = entry.m_CtrlData->m_Bpm;
         s32 beats = entry.m_CtrlData->m_Beats;
-        f32 half = static_cast<f32>(bpm) + static_cast<f32>(bpm);
         f32 pos;
         if (BeatTime(*handle, &time)) {
-            pos = time / (60000.0f / half);
+            pos = time / (60000.0f / (static_cast<f32>(bpm) + static_cast<f32>(bpm)));
             pos -= static_cast<f32>(static_cast<s32>(pos) / (beats * 2) * (beats * 2));
         } else {
             pos = -1.0f;

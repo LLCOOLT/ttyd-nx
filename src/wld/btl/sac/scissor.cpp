@@ -513,8 +513,14 @@ s32 ScissorControl(bool first) {
                     memcpy(&points[k], &points[i], sizeof(math::Vec2));
                 }
                 ac->m_ScissorLine->m_Vertices.clear();
-                for (s64 k = i; k < (*pointCount); k++) {
-                    ac->m_ScissorLine->addVertex(ToClip(points[k].x, points[k].y));
+                // The guard compares the 64-bit index, the loop's own test the 32-bit count (main: ldrsw/cmp x
+                // before the loop, cmp w inside it).
+                if (i < (*pointCount)) {
+                    s64 k = i;
+                    do {
+                        ac->m_ScissorLine->addVertex(ToClip(points[k].x, points[k].y));
+                        k++;
+                    } while (static_cast<s32>(k) < (*pointCount));
                 }
                 ac->m_ScissorLine->updateMask();
                 if (ac->m_ScissorDrawSe.isValid()) {

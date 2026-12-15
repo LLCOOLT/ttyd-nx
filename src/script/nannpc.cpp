@@ -452,8 +452,9 @@ static void MovePosition2(bool& trg, s32 index, math::Vec3& pos, f32 secspeed) {
     if (std::isnan(distance)) {
         distance = 0.0f;
     }
+    s64 ticks = now - npc->startTime;
     f32 msec = distance * 1000.0f / secspeed;
-    f32 elapsed = static_cast<f32>(static_cast<u32>(TicksToMsec(now - npc->startTime)));
+    f32 elapsed = static_cast<f32>(static_cast<u32>(TicksToMsec(ticks)));
     if (elapsed < msec) {
         npc->pos = delta * (elapsed / msec) + npc->moveStart;
         as::Context::running()->wait();
@@ -544,15 +545,13 @@ static f32 WrapDir(f32 dir) {
     return std::fmod(dir + 360.0f, 360.0f) + 0.0f;
 }
 
-static f32 LookDir(s32 codeLook, f32 camRy) {
-    return WrapDir(s_LookDirs[codeLook] - camRy);
-}
-
 // The direction the camera looks in on the XZ plane, in degrees from 0 to 360.
 static f32 CameraYaw() {
     const gfx::cam::View* view = CameraView();
-    f32 yaw = wld::Atan2(-(view->m_At.GetX() - view->m_Eye.GetX()),
-                         -(view->m_At.GetZ() - view->m_Eye.GetZ())) * 57.29579f;
+    // Main works out the z part first (its lane extract comes before the x part's negate).
+    f32 dz = -(view->m_At.GetZ() - view->m_Eye.GetZ());
+    f32 dx = -(view->m_At.GetX() - view->m_Eye.GetX());
+    f32 yaw = wld::Atan2(dx, dz) * 57.29579f;
     while (yaw >= 360.0f) {
         yaw -= 360.0f;
     }
@@ -566,11 +565,28 @@ static f32 CameraYaw() {
 // 0x710066c4a0
 static void Look(s32 index, s32 codeLook, bool direct) {
     f32 camRy = CameraView()->m_RotDeg.GetY();
-    if (static_cast<u32>(codeLook) > 3) {
+    // A switch, not a read of s_LookDirs: main's table load keeps the sign extension (sxtw) and
+    // branches over the body on `codeLook > 3`, the shape of a switch that the back end turns into
+    // a lookup table after CorrelatedValuePropagation has run.
+    f32 base;
+    switch (codeLook) {
+    case 0:
+        base = -90.0f;
+        break;
+    case 1:
+        base = 90.0f;
+        break;
+    case 2:
+        base = -90.0f;
+        break;
+    case 3:
+        base = 90.0f;
+        break;
+    default:
         return;
     }
     NanNpc* npc = Find(index);
-    f32 dir = LookDir(codeLook, camRy);
+    f32 dir = WrapDir(base - camRy);
     npc->dir = dir;
     Paper* paper = npc->paper;
     if (direct && (paper->flags & 2) != 0) {
@@ -586,11 +602,12 @@ static void Look(s32 index, s32 codeLook, bool direct) {
         f32 ry;
         if ((diff > 90.0f && diff <= 270.0f) || (diff < -90.0f && diff >= -270.0f)) {
             ry = yaw + 180.0f;
-            while (ry < -360.0f) {
-                ry += 360.0f;
+            // Main wraps `diff` here, not `ry` (ry is stored unwrapped); the loops are kept as in main.
+            while (diff < -360.0f) {
+                diff += 360.0f;
             }
-            while (ry >= 360.0f) {
-                ry -= 360.0f;
+            while (diff >= 360.0f) {
+                diff -= 360.0f;
             }
         } else {
             ry = CameraYaw();
@@ -602,17 +619,38 @@ static void Look(s32 index, s32 codeLook, bool direct) {
 }
 
 // Turns `num` crowd NPCs from `start_index` to `codeLook` (0 to 3).
-// 0x710066c890
+// 0x710066d130. In main the range test is the `!(a && b)` form (the `||` form lays the early return
+// out after the test), the camera is the scene-0-first ternary (getCamera3d's order swaps the csel),
+// and the code's direction is a switch read after the camera, so its table load keeps the sxtw and
+// comes after the camera loads; the 64-bit counter compares with the guarded (zero-extended) count.
 static void ArrayLook(s32 start_index, s32 num, s32 codeLook) {
-    if (codeLook < 0 || codeLook > 3) {
+    if (!(codeLook >= 0 && codeLook < 4)) {
         return;
     }
-    const gfx::cam::View* view = CameraView();
+    auto* gfx = ::g_Wld->m_GfxObj;
+    f32 camRy = (gfx->m_SceneIndex == 0 ? gfx->m_Scenes[0].m_Camera3d : gfx->m_Scenes[1].m_Camera3d)->m_View->m_RotDeg.GetY();
+    f32 base;
+    switch (codeLook) {
+    case 0:
+        base = -90.0f;
+        break;
+    case 1:
+        base = 90.0f;
+        break;
+    case 2:
+        base = -90.0f;
+        break;
+    case 3:
+        base = 90.0f;
+        break;
+    default:
+        return;
+    }
+    f32 look = base - camRy;
     if (num > 0) {
-        f32 camRy = view->m_RotDeg.GetY();
-        for (u32 i = 0; i != static_cast<u32>(num); i++) {
+        for (s64 i = 0; i < num; i++) {
             NanNpc* npc = Find(start_index + i);
-            npc->dir = LookDir(codeLook, camRy);
+            npc->dir = WrapDir(look);
         }
     }
     as::Context::current()->done();

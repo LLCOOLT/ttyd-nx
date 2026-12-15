@@ -92,7 +92,7 @@ static void TogeMakeRetsu(const math::Vec3& pos, s32 parent, s32 child_start, s3
     math::Vec3 at = pos;
     s16 parentIndex = parent;
     s16 start = child_start;
-    s16 end = child_end;
+    s32 end = static_cast<s16>(child_end);
     Puni& leader = mri::g_Punis[parentIndex];
     leader.m_StateFunc = nullptr;
     leader.m_MoveFunc = nullptr;
@@ -101,11 +101,12 @@ static void TogeMakeRetsu(const math::Vec3& pos, s32 parent, s32 child_start, s3
     leader.m_Anim = 2;
     leader.m_Flags |= mri::PUNI_FLAG_Parent;
     if (start <= end) {
-        for (s32 i = start; i <= end; i++) {
+        s32 i = start;
+        do {
         Puni& child = mri::g_Punis[i];
-        child.m_Anim = 2;
         child.m_StateFunc = FollowLeader;
         child.m_MoveFunc = TurnInLine;
+        child.m_Anim = 2;
         child.m_Pos = at;
         child.m_Flags |= mri::PUNI_FLAG_Parent;
         s16 order = 10000;
@@ -126,7 +127,7 @@ static void TogeMakeRetsu(const math::Vec3& pos, s32 parent, s32 child_start, s3
             child.m_Side = last->m_Side;
             last->m_Follower = &child;
         }
-    }
+        } while (i++ != end);
     }
     as::Context::current()->done();
 }

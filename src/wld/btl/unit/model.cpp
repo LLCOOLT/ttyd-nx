@@ -29,6 +29,12 @@
 template class wld::base::StateManager<wld::btl::unit::Model, wld::btl::unit::ModelStateId>;
 
 namespace wld {
+namespace chr {
+gfx::models::DefaultObj* ForEachModelGetObj(base::Model* model);
+}  // namespace chr
+}  // namespace wld
+
+namespace wld {
 namespace btl {
 namespace unit {
 
@@ -278,11 +284,12 @@ void Model::setModelFadeModeToOriginalOpacity() {
     if (obj == nullptr) {
         return;
     }
-    // The fade component (component id 6) is made the first time, bound to the model looked up
-    // again (main keeps that lookup's empty-list test; ours drops it).
+    // The fade component (component id 6) is made the first time, bound to the model looked up again.
     auto it = obj->m_Components.find(gfx::ModelFadeComponent::KIND);
     if (it == obj->m_Components.end() || it->second == nullptr) {
-        obj->addComponent<gfx::ModelFadeComponent>()->attach(GetObj(this));
+        // FAKE: (docs/FAKES.md) the model looked up again through chr.cpp's out-of-line getter: inlined
+        // only at the link, it keeps the empty-list test that main has.
+        obj->addComponent<gfx::ModelFadeComponent>()->attach(chr::ForEachModelGetObj(m_ModelLoads.m_Model.operator->()));
     }
     GetObj(this)->m_FadeMode = 4;
 }

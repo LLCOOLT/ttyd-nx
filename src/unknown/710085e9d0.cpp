@@ -246,42 +246,89 @@ void puniModeWind(Puni* puni) {
     puni->m_RollScale = 0.0f;
 }
 
-// 0x710085f5e0
+// 0x710085ffd0
 s32 puniModeWind_sub(Puni* puni) {
     // Nothing reads it; main still builds it on the first call.
     static const math::Vec3 s_Zero(nn::util::Vector3f::ConstantZero);
     (void)s_Zero;
-    math::Vec3 from = puni->m_Pos;
+    math::Vec3 from;
+    from = puni->m_Pos;
     wld::fld::g_Manager->m_PuniManager->move(puni, 0);
-    s32 hit0 = puni->m_HitKind[0];
-    s32 hit1 = puni->m_HitKind[1];
-    bool battle = g_PuniSystem->m_Attack == PUNI_MODEALL_ATTACK;
-    bool floor = hit0 == PUNI_HIT_FLOOR || hit1 == PUNI_HIT_FLOOR;
-    if (battle ? (hit0 != PUNI_HIT_NONE || hit1 != PUNI_HIT_NONE)
-               : (!floor && (hit0 != PUNI_HIT_NONE || hit1 != PUNI_HIT_NONE))) {
-        if (!battle) {
-            // Pushed back out of what it ran into.
-            math::Vec3 back = puni->m_Velocity;
-            back.Normalize();
-            puni->m_Pos = puni->m_Pos - back * puni->m_Radius;
+    if (g_PuniSystem->m_Attack == PUNI_MODEALL_ATTACK) {
+        if (puni->m_HitKind[0] != PUNI_HIT_NONE || puni->m_HitKind[1] != PUNI_HIT_NONE) {
+            puni->m_SubMode = 5;
+            return 2;
         }
+    } else if (puni->m_HitKind[0] != PUNI_HIT_NONE || puni->m_HitKind[1] != PUNI_HIT_NONE) {
+        if (puni->m_HitKind[0] == PUNI_HIT_FLOOR || puni->m_HitKind[1] == PUNI_HIT_FLOOR) {
+            // Over a floor: look back one step along the push and keep its way when no wall is ahead.
+            math::Vec3 velocity = puni->m_Velocity;
+            math::Vec3 dir = velocity;
+            dir.Normalize();
+            math::Vec3 base = from - velocity;
+            math::Vec3 start = base + math::Vec3(0.0f, 0.02f, 0.0f);
+            math::Vec3 unit;
+            unit = dir;
+            math::Vec3 push;
+            push = unit * puni->m_Radius;
+            math::Vec3 step = (puni->m_Pos - base) + push;
+            math::Vec3 end;
+            end = start + step;
+            CollisionSegment segment;
+            segment.m_Start = start;
+            segment.m_End = end;
+            segment.m_End = end;
+            CollisionResult result;
+            if (!g_CollisionScene->checkSegment(&result, segment, nullptr, COLLISION_MASK_FLOOR) ||
+                !(result.m_Hit.m_Attribute & 8)) {
+                math::Vec3 v = puni->m_Velocity;
+                puni->m_LastVelocity = math::Vec3(v.get_x(), 0.0f, v.get_z());
+            } else {
+                puni->m_LastVelocity = step;
+            puni->m_LastVelocity.set_y(0.0f);
+                puni->m_Pos = result.m_Hit.m_Pos;
+            }
+            puni->m_SafePos = from;
+            puni->m_SubMode = 3;
+            return 1;
+        }
+        // Pushed back out of what it ran into.
+        math::Vec3 back = puni->m_Velocity;
+        back.Normalize();
+        math::Vec3 unit;
+        unit = back;
+        math::Vec3 push;
+        push = unit * puni->m_Radius;
+        puni->m_Pos -= push;
         puni->m_SubMode = 5;
         return 2;
     }
 
-    // A wall ahead along the push: stand against it and slide. Over a floor it looks back one
-    // step and keeps its way when there is none, otherwise it looks back two and has nothing to
-    // do. Main keeps the two checks apart, so the body is expanded at both.
+    // Nothing hit: look back two steps; a wall ahead stops it there.
     math::Vec3 velocity = puni->m_Velocity;
     math::Vec3 dir = velocity;
     dir.Normalize();
-#define WIND_WALL_CHECK(BEHIND, NO_WALL)                                                                    {                                                                                                           math::Vec3 base = from - (BEHIND);                                                                      math::Vec3 start = base + math::Vec3(0.0f, 0.02f, 0.0f);                                                math::Vec3 step = (puni->m_Pos - base) + dir * puni->m_Radius;                                          math::Vec3 end = start + step;                                                                          CollisionSegment segment(start, end);                                                                   CollisionResult result;                                                                                 if (!g_CollisionScene->checkSegment(&result, segment, nullptr, COLLISION_MASK_FLOOR) ||                     !(result.m_Hit.m_Attribute & 8)) {                                                                      NO_WALL                                                                                             } else {                                                                                                    puni->m_LastVelocity = math::Vec3(step.get_x(), 0.0f, step.get_z());                                    puni->m_Pos = result.m_Hit.m_Pos;                                                                   }                                                                                                   }
-    if (floor && !battle) {
-        WIND_WALL_CHECK(velocity, puni->m_LastVelocity = math::Vec3(velocity.get_x(), 0.0f, velocity.get_z());)
-    } else {
-        WIND_WALL_CHECK(velocity + velocity, return 0;)
+    math::Vec3 base = from - (velocity + velocity);
+    math::Vec3 start = base + math::Vec3(0.0f, 0.02f, 0.0f);
+    math::Vec3 unit;
+    unit = dir;
+    math::Vec3 push;
+    push = unit * puni->m_Radius;
+    math::Vec3 step = (puni->m_Pos - base) + push;
+    math::Vec3 end;
+    end = start + step;
+    CollisionSegment segment;
+    segment.m_Start = start;
+    segment.m_End = end;
+    segment.m_End = end;
+    CollisionResult result;
+    if (!g_CollisionScene->checkSegment(&result, segment, nullptr, COLLISION_MASK_FLOOR) ||
+        !(result.m_Hit.m_Attribute & 8)) {
+        return 0;
     }
-#undef WIND_WALL_CHECK
+    puni->m_LastVelocity = step;
+    puni->m_LastVelocity.set_y(0.0f);
+    puni->m_Pos = result.m_Hit.m_Pos;
     puni->m_SafePos = from;
     puni->m_SubMode = 3;
     return 1;

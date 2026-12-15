@@ -2,7 +2,14 @@
 
 // The script types gmap::Handle, mobj::Handle, item::Handle, player::Handle, npc::Handle and
 // party::Handle (0x20 bytes each; RTTI wld::fld::gmap::GmapHandle, ..., wld::fld::party::PartyHandle).
-// Their vtables are defined outside the natives (the player's at 0x7100ebe738).
+// Their vtables are defined outside the natives (the player's at 0x7100ebe738). All six
+// destructors are inline, as in the game: the map, object and item handles' vtables belong to
+// the first unit in link order that uses them (as/context, 0x7100ebf240...), which reaches them
+// with adrp/add (as::Context's constructor, 0x71002ff04c), and the player, NPC and partner
+// handles' vtables belong to msg/message (Message::setSpeaker, 0x710029ab38, and their deleting
+// destructors sit at 0x71002a5cbc..), while every later unit reaches them through the GOT. Out of
+// line, every unit that constructs one gets an available_externally copy of the vtable, which
+// then loses dso_local, and the owning unit goes through the GOT.
 //
 // Only the classes' declarations live here, so that headers the objects' own headers include
 // (as/context.h) can hold members of these types; the constructors that take an object or another
@@ -58,7 +65,7 @@ public:
     inline GmapHandle(Gmap* gmap, typename util::Handle<Gmap>::DeferredTag tag);
     inline GmapHandle(const GmapHandle& h);
     inline explicit GmapHandle(const chr::ChrHandle& h);
-    virtual ~GmapHandle();
+    virtual ~GmapHandle() {}
     GmapHandle& operator=(const GmapHandle& h) = default;
 
     // The script's opImplConv to chr::Handle (0x71005154ac).
@@ -77,7 +84,7 @@ public:
     inline MobjHandle(Mobj* mobj, typename util::Handle<Mobj>::DeferredTag tag);
     inline MobjHandle(const MobjHandle& h);
     inline explicit MobjHandle(const chr::ChrHandle& h);
-    virtual ~MobjHandle();
+    virtual ~MobjHandle() {}
     MobjHandle& operator=(const MobjHandle& h) = default;
 
     // The script's opImplConv to chr::Handle (0x710056ac40).
@@ -96,7 +103,7 @@ public:
     inline ItemHandle(Item* item, typename util::Handle<Item>::DeferredTag tag);
     inline ItemHandle(const ItemHandle& h);
     inline explicit ItemHandle(const chr::ChrHandle& h);
-    virtual ~ItemHandle();
+    virtual ~ItemHandle() {}
     ItemHandle& operator=(const ItemHandle& h) = default;
 
     // The script's opImplConv to chr::Handle (0x7100557784).
@@ -115,7 +122,7 @@ public:
     inline PlayerHandle(Player* player, typename util::Handle<Player>::DeferredTag tag);
     inline PlayerHandle(const PlayerHandle& h);
     inline explicit PlayerHandle(const chr::ChrHandle& h);
-    virtual ~PlayerHandle();
+    virtual ~PlayerHandle() {}
     PlayerHandle& operator=(const PlayerHandle& h) = default;
 
     // The script's opImplConv to chr::Handle (0x710053b244).
@@ -134,7 +141,7 @@ public:
     inline NpcHandle(Npc* npc, typename util::Handle<Npc>::DeferredTag tag);
     inline NpcHandle(const NpcHandle& h);
     inline explicit NpcHandle(const chr::ChrHandle& h);
-    virtual ~NpcHandle();
+    virtual ~NpcHandle() {}
     NpcHandle& operator=(const NpcHandle& h) = default;
 
     // The script's opImplConv to chr::Handle (0x710054c048).
@@ -153,7 +160,7 @@ public:
     inline PartyHandle(Party* party, typename util::Handle<Party>::DeferredTag tag);
     inline PartyHandle(const PartyHandle& h);
     inline explicit PartyHandle(const chr::ChrHandle& h);
-    virtual ~PartyHandle();
+    virtual ~PartyHandle() {}
     PartyHandle& operator=(const PartyHandle& h) = default;
 
     // The script's opImplConv to chr::Handle (0x710057690c).

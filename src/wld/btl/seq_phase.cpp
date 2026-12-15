@@ -177,6 +177,7 @@ const s32 UNIT_DATA_BATTLE_END_EVENT = 0x43;
 const u32 AUDIENCE_BASE_FLAG_LECTURE_X = 0x400000;
 
 static void MakePhaseEventTable();
+BTLUNIT* BattleGetUnitPtr(BattleWork* work, s32 id);
 
 namespace {
 
@@ -186,7 +187,7 @@ inline bool IsEventRunning(as::ContextHandle& handle) {
         return false;
     }
     if (!unit::IsRunningEvent(handle)) {
-        handle = as::ContextHandle();
+        handle.reset();
         return false;
     }
     return true;
@@ -200,7 +201,8 @@ inline bool IsPlayerUnitAlive(BTLUNIT* unit) {
 // The first unit of the player whose status flags have `flag` and that can act, or null.
 inline BTLUNIT* FindPinchUnit(u32 flag) {
     for (s32 i = 0; i < UNIT_MAX; i++) {
-        BTLUNIT* unit = g_BattleWork->m_Units[i];
+        // FAKE: main reads g_BattleWork at the top of every pass.
+        BTLUNIT* unit = (*static_cast<BattleWork* volatile*>(&g_BattleWork))->m_Units[i];
         if (unit != nullptr && (unit->m_StatusFlags & flag) && IsPlayerUnitAlive(unit)) {
             return unit;
         }
@@ -1485,10 +1487,9 @@ void CommandWork::seqInit() {
         g_BattleWork->m_SeqInit = BTLSEQ_INIT_WAIT_INIT_EVENT;
         return;
     case BTLSEQ_INIT_WAIT_INIT_EVENT: {
-        wp = g_BattleWork;
         bool done = true;
         for (s32 i = 0; i < UNIT_MAX; i++) {
-            BTLUNIT* unit = wp->m_Units[i];
+            BTLUNIT* unit = g_BattleWork->m_Units[i];
             if (unit != nullptr && IsEventRunning(unit->m_InitEventContext)) {
                 done = false;
             }
@@ -1521,29 +1522,33 @@ void CommandWork::seqInit() {
 // 0x71006ba654
 void CommandWork::checkPinchStatus(bool first) {
     for (s32 i = 0; i < UNIT_MAX; i++) {
-        if (BTLUNIT* unit = g_BattleWork->m_Units[i]) {
+        // FAKE: main reads g_BattleWork at the top of every pass.
+        if (BTLUNIT* unit = (*static_cast<BattleWork* volatile*>(&g_BattleWork))->m_Units[i]) {
             unit->checkPinchStatus(first);
         }
     }
     // Mario or the partner in danger, then in a pinch, plays the pinch sound every second.
+    // A flag per search keeps main's registers; the reset first puts it next in main's block order.
     BTLUNIT* unit = FindPinchUnit(unit::STATUSFLAG_DANGER);
-    if (unit == nullptr || !(unit->m_KindId == unit::KIND_ID_MARIO || unit->m_KindId == unit::KIND_ID_PARTY) ||
-        unit->m_Hp <= 0) {
+    bool ok = unit != nullptr && (unit->m_KindId == unit::KIND_ID_MARIO || unit->m_KindId == unit::KIND_ID_PARTY) &&
+              unit->m_Hp > 0;
+    if (!ok) {
         unit = FindPinchUnit(unit::STATUSFLAG_PINCH);
+        ok = unit != nullptr && (unit->m_KindId == unit::KIND_ID_MARIO || unit->m_KindId == unit::KIND_ID_PARTY) &&
+             unit->m_Hp > 0;
     }
-    if (unit != nullptr && (unit->m_KindId == unit::KIND_ID_MARIO || unit->m_KindId == unit::KIND_ID_PARTY) &&
-        unit->m_Hp > 0) {
-        g_BattleWork->m_PinchSoundTimer -= pouch::g_PouchData->fieldTimeStep;
-        if (g_BattleWork->m_PinchSoundTimer <= 0.0f) {
-            g_BattleWork->m_PinchSoundTimer = PINCH_SOUND_INTERVAL;
+    if (!ok) {
+        if (BTLUNIT* mario = g_BattleWork->getMario()) {
+            mario->m_UnitWork[8].m_Type = unit::UNITWORK_INT;
+            mario->m_UnitWork[8].m_Value.i = 0;
         }
+        g_BattleWork->m_PinchSoundTimer = 0.0f;
         return;
     }
-    if (BTLUNIT* mario = g_BattleWork->getMario()) {
-        mario->m_UnitWork[8].m_Type = unit::UNITWORK_INT;
-        mario->m_UnitWork[8].m_Value.i = 0;
+    g_BattleWork->m_PinchSoundTimer -= pouch::g_PouchData->fieldTimeStep;
+    if (g_BattleWork->m_PinchSoundTimer <= 0.0f) {
+        g_BattleWork->m_PinchSoundTimer = PINCH_SOUND_INTERVAL;
     }
-    g_BattleWork->m_PinchSoundTimer = 0.0f;
 }
 
 // The slowed unit waits this many turns between moves, or this many when it has none.
@@ -1630,12 +1635,11 @@ void CommandWork::phaseFirstProcess() {
     BattleWork* wp = g_BattleWork;
     wp->m_Command->m_RestoreCursor = 0;
     wp->m_Command->m_EventStarted = 0;
-    for (s32 i = 0; i < UNIT_MAX; i++) {
-        wp->m_UnitOrder[i] = -1;
-    }
+    std::memset(wp->m_UnitOrder, -1, sizeof(wp->m_UnitOrder));
+    s32 i;
     s32 num = 0;
-    for (s32 i = 0; i < UNIT_MAX; i++) {
-        BTLUNIT* unit = g_BattleWork->getUnit(i);
+    for (i = 0; i < UNIT_MAX; i++) {
+        BTLUNIT* unit = BattleGetUnitPtr(g_BattleWork, i);
         if (unit == nullptr) {
             continue;
         }
@@ -1686,31 +1690,34 @@ __attribute__((noinline)) static void MakePhaseEventTable() {
     }
 }
 
-// 0x71006bb288
+// 0x71006bbb78
 bool CommandWork::waitAllActiveEvtEndEx(bool all, bool party) {
     BattleWork* wp = g_BattleWork;
     bool done = true;
-    for (s32 i = 0; i < UNIT_MAX; i++) {
-        BTLUNIT* unit = wp->m_Units[i];
-        if (unit == nullptr) {
-            continue;
+    BTLUNIT** units = wp->m_Units;
+    // FAKE (run10-7, docs/FAKES.md): keeps &m_Units a separate base, computed once at the entry.
+    FAKE_VALUE(units);
+    s32 i = 0;
+    do {
+        BTLUNIT* unit = i >= 0 && i < UNIT_MAX ? units[i] : nullptr;
+        if (unit != nullptr) {
+            if (IsEventRunning(unit->m_PhaseEventContext)) {
+                done = false;
+            }
+            if (IsEventRunning(unit->m_AttackEventContext)) {
+                done = false;
+            }
+            if (party && IsEventRunning(unit->m_AttackSubEventContext)) {
+                done = false;
+            }
+            if (!all && IsEventRunning(unit->m_DamageEventContext)) {
+                done = false;
+            }
+            if (IsEventRunning(unit->m_EntryEventContext)) {
+                done = false;
+            }
         }
-        if (IsEventRunning(unit->m_PhaseEventContext)) {
-            done = false;
-        }
-        if (IsEventRunning(unit->m_AttackEventContext)) {
-            done = false;
-        }
-        if (party && IsEventRunning(unit->m_AttackSubEventContext)) {
-            done = false;
-        }
-        if (!all && IsEventRunning(unit->m_DamageEventContext)) {
-            done = false;
-        }
-        if (IsEventRunning(unit->m_EntryEventContext)) {
-            done = false;
-        }
-    }
+    } while (++i != UNIT_MAX);
     if (!done) {
         return false;
     }

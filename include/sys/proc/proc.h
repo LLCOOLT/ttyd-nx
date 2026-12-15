@@ -108,9 +108,18 @@ public:
 
     // Creates a TProc2 that calls `object->*method()` every frame (the std::function holds a
     // std::__bind of the two lvalues, as main's RTTI names it).
+    // Written out rather than through CreateChild: passing the bind by value lets the copy into
+    // the std::function share the temporary, and the bound members are then stored before the
+    // __func vtable (main stores the vtable first, ui::hud::Manager::Manager).
     template <class T>
     TProc2* CreateMethodChild(const char* name, u16 priority, void (T::*method)(), T* object) {
-        return CreateChild<TProc2>(name, priority, std::bind(method, object));
+        Proc* parent = m_Current;
+        m_NextName = name;
+        m_NextPriority = priority;
+        TProc2* proc = new (Alloc(sizeof(TProc2), LINK_CHILD)) TProc2(std::bind(method, object));
+        m_Current = parent;
+        m_Lists[1].push_back(*proc);
+        return proc;
     }
 
     // Marks `proc` killed when its priority masked by `mask` equals `value` (0, 0: always), and

@@ -46,13 +46,14 @@ extern __attribute__((visibility("hidden"))) const u16* g_Dai3AnimeOverride[OVER
 extern __attribute__((visibility("hidden"))) const u16* g_SuifuAnimeOverride[OVERRIDE_HISTORY];  // 0x710260b848
 extern __attribute__((visibility("hidden"))) bool g_AvoidCamera;   // 0x710260b44c
 extern __attribute__((visibility("hidden"))) f32 g_AvoidRadius;    // 0x710260b448
+// The point the sailors' places are measured from (0x710260b120), built by the static initialiser.
+// FAKE: `used` keeps the reads in muj_00_suifu_random_sub: the code that changes it in main is not written.
+__attribute__((visibility("hidden"), used)) math::Vec3 g_SuifuOrigin(-141.0f, -3.5f, 0.0f);
 // FAKE: `used` keeps the stores while the camera code that reads them is not written (0x710260b920, 0x710260b930).
 __attribute__((used)) math::Vec3 g_AvoidEye;
 __attribute__((used)) math::Vec3 g_AvoidDir;
 // The adjustment rates of the five crowds of Elmos' followers.
 extern __attribute__((visibility("hidden"))) f32 g_AdjustRates[5];  // 0x710260b130
-// The point the sailors' places are measured from (0x710260b120).
-extern __attribute__((visibility("hidden"))) math::Vec3 g_SuifuOrigin;
 // The update of a sailor that starts its motion after its lag.
 void suifu_lag_update(wld::fld::nannpc::NanNpc* npc);
 
@@ -420,6 +421,7 @@ struct ShipCell {
 // The layout of a ship's cells (0xc bytes): rows of `layers` x `columns` cells (0x710260b450, by
 // ship kind).
 struct ShipGrid {
+    ShipGrid(s32 c, s32 l, s32 r) : columns(c), layers(l), rows(r) {}
     s32 columns;
     s32 layers;
     s32 rows;
@@ -487,7 +489,8 @@ static const s16 s_Dai3Anime2Afford[] = {62, 62, 62, 63, 63, 63, 64, 64, 64, 65,
                                          71, 71, 72, 72, 72, 73, 73, 73, 74, 74, 74, 75, -1};
 static const s16 s_Dai3Anime2Loser[] = {165, 165, 166, 166, 167, 167, 168, 168, 169, 169, 170, 170, -1};
 static const s16* const s_Dai3Animes[3] = {s_Dai3AnimeAfford, s_Dai3AnimeFighting, s_Dai3AnimeLoser};
-static const s16* const s_Dai3Animes2[3] = {s_Dai3Anime2Afford, s_Dai3Anime2Afford, s_Dai3Anime2Loser};
+// FAKE: `used` and non-const pointer elements keep s_Dai3Animes2 as an 8-byte pointer table in .data.rel.ro rather than 32-bit offsets.
+static __attribute__((used)) const s16* s_Dai3Animes2[3] = {s_Dai3Anime2Afford, s_Dai3Anime2Afford, s_Dai3Anime2Loser};
 
 // Gives `npc` a random step of `table` (ids ended by -1), or none for an empty table.
 static void SetRandomStep(wld::fld::nannpc::NanNpc* npc, const s16* table) {
@@ -1455,39 +1458,41 @@ void muj_00::PlaceCrowd(CScriptArray& array, s32 len, std::vector<ShipCell>* cel
 static void nannpc_main_func(CScriptArray& nannpc_array, s32 nannpc_array_len) {
     std::vector<muj_00::ShipCell> crtz;
     bool noCrtz = true;
-    wld::fld::mobj::MobjHandle crtzShip =
-        wld::fld::mobj::GetHandle("Mobj_ShipCRTZ", wld::fld::mobj::MobjHandle(nullptr));
-    if (crtzShip.get() != nullptr) {
-        muj_00::CollectShipCells(wld::fld::mobj::MobjHandle(crtzShip.get()), 2, &crtz);
-        noCrtz = false;
+    {
+        wld::fld::mobj::MobjHandle crtzShip =
+            wld::fld::mobj::GetHandle("Mobj_ShipCRTZ", wld::fld::mobj::MobjHandle(nullptr));
+        if (crtzShip.get() != nullptr) {
+            muj_00::CollectShipCells(wld::fld::mobj::MobjHandle(crtzShip.get()), 2, &crtz);
+            noCrtz = false;
+        }
     }
     std::vector<muj_00::ShipCell> pkd;
     bool noPkd = true;
-    wld::fld::mobj::MobjHandle pkdShip =
-        wld::fld::mobj::GetHandle("Mobj_ShipPKD", wld::fld::mobj::MobjHandle(nullptr));
-    if (pkdShip.get() != nullptr) {
-        muj_00::CollectShipCells(wld::fld::mobj::MobjHandle(pkdShip.get()), 3, &pkd);
-        noPkd = false;
+    {
+        wld::fld::mobj::MobjHandle pkdShip =
+            wld::fld::mobj::GetHandle("Mobj_ShipPKD", wld::fld::mobj::MobjHandle(nullptr));
+        if (pkdShip.get() != nullptr) {
+            muj_00::CollectShipCells(wld::fld::mobj::MobjHandle(pkdShip.get()), 3, &pkd);
+            noPkd = false;
+        }
     }
     std::memmove(&muj_00::g_SuifuAnimeOverride[1], &muj_00::g_SuifuAnimeOverride[0],
                  sizeof(muj_00::g_SuifuAnimeOverride) - sizeof(muj_00::g_SuifuAnimeOverride[0]));
     std::memmove(&muj_00::g_Dai3AnimeOverride[1], &muj_00::g_Dai3AnimeOverride[0],
                  sizeof(muj_00::g_Dai3AnimeOverride) - sizeof(muj_00::g_Dai3AnimeOverride[0]));
-    if (!noCrtz && !noPkd) {
+    if (!noCrtz & !noPkd) {
         muj_00::PlaceCrowd(nannpc_array, nannpc_array_len, &crtz, &pkd, 10, 95, s_SuifuAnime1, s_SuifuAnime1,
                            muj_00::g_SuifuAnimeOverride);
         muj_00::PlaceCrowd(nannpc_array, nannpc_array_len, &crtz, &pkd, 105, 100, s_Crowd2Anime, s_Crowd2Anime,
                            nullptr);
+        u32 dai3 = muj_00::g_Dai3Anime;
         muj_00::PlaceCrowd(nannpc_array, nannpc_array_len, &pkd, &crtz, 205, 100,
-                           s_Dai3Animes[muj_00::g_Dai3Anime], s_Dai3Animes2[muj_00::g_Dai3Anime],
+                           s_Dai3Animes[dai3], s_Dai3Animes2[dai3],
                            muj_00::g_Dai3AnimeOverride);
     }
     f32* rates = muj_00::g_AdjustRates;
     if (rates[0] != 0.0f || rates[1] != 0.0f || rates[2] != 0.0f || rates[3] != 0.0f || rates[4] != 0.0f) {
-        rates[4] = rates[3];
-        rates[3] = rates[2];
-        rates[2] = rates[1];
-        rates[1] = rates[0];
+        std::memmove(&rates[1], &rates[0], sizeof(f32) * 4);
     }
 }
 
@@ -1543,27 +1548,31 @@ static void tobikakaru_end() {
 static void suifu_update(wld::fld::nannpc::NanNpc* npc) {
     switch (npc->mode) {
     case 0:
-        break;
+        npc->mode = 101;
+        npc->lag = math::Randf(30.0f);
+        return;
     case 1:
         SetRandomStep(npc, s_SuifuAnime1);
-        break;
+        npc->mode = 101;
+        npc->lag = math::Randf(30.0f);
+        return;
     case 2:
         SetRandomStep(npc, s_SuifuAnime2);
-        break;
+        npc->mode = 101;
+        npc->lag = math::Randf(30.0f);
+        return;
     default:
         npc->lag = npc->lag - pouch::g_PouchData->fieldTimeStep;
         if (npc->lag <= 0.0f) {
             npc->lag = math::Randf(21.0f) + 21.0f;
-            f32 dir = 90.0f;
-            if (npc->dir >= 0.0f) {
-                dir = npc->dir > 180.0f ? 90.0f : 270.0f;
+            f32 dir = npc->dir <= 180.0f ? 270.0f : 90.0f;
+            if (!(npc->dir >= 0.0f)) {
+                dir = 90.0f;
             }
             npc->dir = dir;
         }
         return;
     }
-    npc->mode = 101;
-    npc->lag = math::Randf(30.0f);
 }
 
 const s32 NanNpcActionMode_Default = 0;  // 0x7100d4fd94
@@ -1595,6 +1604,11 @@ static as::RegisterGlobalFunction s_suifu_kyorokyoro_start("muj_00", asFUNCTION(
 static as::RegisterGlobalFunction s_suifu_kyorokyoro_end("muj_00", asFUNCTION(suifu_kyorokyoro_end), "void suifu_kyorokyoro_end(int nCode)");
 static as::RegisterGlobalFunction s_suifu_set_anime("muj_00", asFUNCTION(suifu_set_anime), "void suifu_set_anime(int nAnime)");
 static as::RegisterGlobalFunction s_suifu_set_anime_lag("muj_00", asFUNCTION(suifu_set_anime_lag), "void suifu_set_anime_lag(int nLag, int nAnime)");
+// The kinds 0 and 1 have no cells. Defined here: main's .bss has it after s_suifu_set_anime_lag.
+namespace muj_00 {
+__attribute__((visibility("hidden"))) ShipGrid g_ShipGrids[4] = {ShipGrid(0, 0, 0), ShipGrid(0, 0, 0), ShipGrid(4, 9, 2),
+                                                                 ShipGrid(5, 2, 3)};
+}  // namespace muj_00
 static as::RegisterGlobalFunction s_nannpc_set_action_mode("muj_00", asFUNCTION(nannpc_set_action_mode), "void nannpc_set_action_mode(s32 action_mode)");
 static as::RegisterGlobalFunction s_nannpc_get_action_mode("muj_00", asFUNCTION(nannpc_get_action_mode), "s32 nannpc_get_action_mode()");
 static as::RegisterGlobalFunction s_nannpc_set_dai3_anime_afford("muj_00", asFUNCTION(nannpc_set_dai3_anime_afford), "void nannpc_set_dai3_anime_afford()");

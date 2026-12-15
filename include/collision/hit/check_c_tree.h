@@ -79,9 +79,20 @@ struct ResultHitPlace {
     hit::HitPlace m_Place;
 };
 
-// The two shapes of a ResultPair: a base of their own, as main's copies and moves take the
-// 16 bytes in one ldp/stp.
+// The two shapes of a ResultPair: a base of their own, as main's moves take the 16 bytes in one
+// ldp/stp.
 struct ResultShapes {
+    ResultShapes(hit::ShapeObj* self, hit::ShapeObj* other) : m_Self(self), m_Other(other) {}
+    ResultShapes(const ResultShapes&) = default;
+    // The copy ResultPair's copy constructor makes: main copies m_Other first, then m_Self, one at a
+    // time (ldr/str pairs), and with this form CheckCTree::entryMeshHit keeps the vector growth's
+    // zero-capacity test as main does (the copy's stores are not the null phi's first user).
+    struct Reversed {};
+    ResultShapes(const ResultShapes& other, Reversed) {
+        m_Other = other.m_Other;
+        m_Self = other.m_Self;
+    }
+
     hit::ShapeObj* m_Self;   // 0x00
     hit::ShapeObj* m_Other;  // 0x08
 };
@@ -91,7 +102,7 @@ struct alignas(16) ResultPair : ResultShapes {
     ResultPair() : ResultShapes{nullptr, nullptr}, m_Pos(), m_Result() {}
     // Copying clones the result (main's vector::push_back(const&) calls the tuple's Clone).
     ResultPair(const ResultPair& other)
-        : ResultShapes(other), m_Pos(other.m_Pos),
+        : ResultShapes(other, ResultShapes::Reversed{}), m_Pos(other.m_Pos),
           m_Result(other.m_Result ? other.m_Result->Clone() : nullptr) {}
     ResultPair(ResultPair&&) = default;
 

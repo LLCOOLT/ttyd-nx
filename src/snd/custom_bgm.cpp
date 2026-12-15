@@ -9,6 +9,7 @@
 #include "snd/gogo_s.h"
 #include "snd/listener.h"
 #include "snd/manager.h"
+#include "snd/pending_voice.h"
 #include "snd/snd.h"
 #include "snd/voice.h"
 
@@ -95,20 +96,6 @@ void CustomBGM::UpdateTrain(Entry& entry) {
             param->SetLpfEx(lpf, 0.0f);
         }
     }
-}
-
-// Keeps `voice` with `flag_name` for Update.
-static inline void PushPendingVoice(std::list<CustomBGM::PendingVoice*>& list, Voice* voice,
-                                    const char* flag_name) {
-    CustomBGM::PendingVoice* pending = new CustomBGM::PendingVoice;
-    Handle handle;
-    handle.Invalidate();
-    if (voice != nullptr) {
-        handle.Set(voice);
-    }
-    pending->m_Voice = handle;
-    strcpy(pending->m_FlagName, flag_name);
-    list.push_back(pending);
 }
 
 // The same for a voice with a flag name only.

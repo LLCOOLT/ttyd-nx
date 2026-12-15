@@ -60,22 +60,28 @@ bool IsHit(const AABB& a, const Point& b) {
     return true;
 }
 
-// 0x71008cd5a0
+// 0x71008cdf90
 bool IsHit(const AACylinder& a, const Point& b) {
     const math::Vec3& bottom = a.center;
+    f32 lengthSquared = a.height * a.height;
     math::Vec3 top = bottom;
-    top.set_y(bottom.get_y() + a.height);
+    top.set_y(a.height + bottom.get_y());
     f32 ax = top.get_x() - bottom.get_x();
     f32 ay = top.get_y() - bottom.get_y();
     f32 az = top.get_z() - bottom.get_z();
     math::Vec3 d = b.pos - bottom;
-    f32 lengthSquared = a.height * a.height;
-    f32 t = ax * d.get_x() + ay * d.get_y() + az * d.get_z();
+    f32 t = ax * d.get_x() + ay * d.get_y() + az * (b.pos.get_z() - bottom.get_z());
     if (t < 0.0f || t > lengthSquared) {
         return false;
     }
-    f32 distanceSquared = d.get_x() * d.get_x() + d.get_y() * d.get_y() + d.get_z() * d.get_z() - t * t / lengthSquared;
-    if (distanceSquared > a.radius * a.radius) {
+    f32 radius = a.radius;
+    f32 tt = t * t / lengthSquared;
+    f32 radiusSquared = radius * radius;
+    f32 xy = d.get_x() * d.get_x() + d.get_y() * d.get_y();
+    f32 dz = b.pos.get_z() - bottom.get_z();
+    f32 z2 = dz * dz;
+    f32 distanceSquared = xy + z2 - tt;
+    if (distanceSquared > radiusSquared) {
         return false;
     }
     return true;
@@ -187,22 +193,27 @@ bool IsHit(const Sphere& a, const AACylinder& b) {
     if (a.center.get_y() > top) {
         d = a.center - math::Vec3(center.get_x(), top, center.get_z());
     } else {
-        d = a.center - center;
+        math::Vec3 diff = a.center - center;
         if (a.center.get_y() < center.get_y()) {
+            d = diff;
         } else {
+            d = diff;
             d.set_y(0.0f);
         }
     }
     f32 radius = a.radius;
-    if (radius > 0.0f) {
+    // FAKE: the branch hint makes the early-out edges cold enough that block placement lays the
+    // `return true` block out right before the shared epilogue, as main.
+    if (__builtin_expect(radius > 0.0f, 1)) {
         if (std::fabs(d.get_y()) <= radius) {
             f32 bRadius = b.radius;
             if (d.get_y() != 0.0f) {
                 radius = std::sqrt(radius * radius - d.get_y() * d.get_y());
             }
             d.set_y(0.0f);
+            f32 lengthSquared = d.LengthSquared();
             f32 sum = bRadius + radius;
-            if (d.LengthSquared() <= sum * sum) {
+            if (lengthSquared <= sum * sum) {
                 return true;
             }
         }

@@ -143,7 +143,7 @@ void winMemoShineSelect(WinWork* wp, s32 index);
 
 // Records where the crystal star page's centre locator is, while the page is shown
 // (0x7100483f38).
-void winLogStarStoneCenterUpdate();
+void winLogStarStoneCenterUpdate(WinWork* wp);  // wp is not read (main passes it)
 // Records `pos` as that centre unless it is the same or not a number; one off the screen is
 // clamped (0x7100480a7c).
 void winLogStoneCenterSet(WinWork* wp, const nn::util::Vector3f& pos);
@@ -270,7 +270,7 @@ void winItemWindowClose(WinWork* wp, bool now);
 // Stops the log's sounds, the first one last (0x71004834fc).
 void winLogVoicesStop(WinWork* wp);
 // Closes the log's window, fades the menu's effects and stops the log's sounds (0x71004836bc).
-void winLogWindowOut();
+void winLogWindowOut(WinWork* wp);  // wp is not read (main passes it)
 
 // Clears the menu's work for a new map (0x710047751c).
 void winReInit(WinWork* wp);
@@ -306,9 +306,9 @@ void setLayerText(Layer* layer, const std::string& node, const std::string& msgL
 void winLogEnemyThumbSet(WinWork* wp, s32 enemy);
 // The preview of row `row` of the badge (`list` 0) or recipe (1) log list (0x71004850f4).
 void winLogListPreviewSet(WinWork* wp, s32 list, s32 row);
-// Scrolls the badge or recipe log list towards `row` (0x7100485c48).
+// Scrolls the badge or recipe log list towards `row` (0x7100485e78).
 void winLogListScroll(WinWork* wp, s32 list, f32* scroll, s32* top, s32 row, s32 cursor, s32 count,
-                      s32 visible);
+                      s32 visible, s32 rows);
 
 
 // ---- 0x710048612c to 0x7100490000 (src/ui/hud.cpp).

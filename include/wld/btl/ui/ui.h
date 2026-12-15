@@ -650,17 +650,15 @@ public:
 
     // One target's name plate (TargetName) and the name it shows.
     struct Name {
+        Name() = default;
         UILayer* m_Layer = nullptr;
-        u8 pad_8[0x10 - 0x8];
         math::Vec3 m_Position = math::Vec3(0.0f, 0.0f, 0.0f);  // 0x10
         math::Vec3 m_Scale = math::Vec3(1.0f, 1.0f, 1.0f);     // 0x20
         // The name, how many targets have it, and whether they are enemies.
         const char* m_Name = nullptr;  // 0x30
         s32 m_Count = 0;               // 0x38
         bool m_IsEnemy = true;         // 0x3c
-        u8 pad_3d[0x3e - 0x3d];
         char16_t m_Text[0x100] = {};  // 0x3e
-        u8 pad_23e[0x240 - 0x23e];
     };
     // One finger cursor (Cursor_Finger1) pointing at a target.
     struct Cursor {
@@ -994,19 +992,20 @@ public:
     };
     Star m_Stars[RESULT_STAR_POINT_STAR_MAX];  // 0x610 (0x50 bytes each)
     // A star flying from its place to the star point counter, with its effect.
+    // Declared default constructor and no pad members: the constructor initializes m_FlyStars
+    // with {} (aggregate initialization, each star's members set in the constructor itself, no
+    // memset of the array since the constructor is user-declared), which gives main's store order.
     struct FlyStar {
+        FlyStar() = default;
         math::Vec3 m_From = math::Vec3(0.0f, 0.0f, 0.0f);  // 0x0
         f32 m_Time = 0.0f;         // 0x10
-        u8 pad_14[0x18 - 0x14];
         util::Unowned<effect::EffectHandle> m_Effect;  // 0x18
         // The curves of the move in x and y (IntplValue).
         s32 m_MoveTypeX = 0;  // 0x38
         s32 m_MoveTypeY = 0;  // 0x3c
         bool m_Arrived = false;   // 0x40
         bool m_Active = false;    // 0x41
-        u8 pad_42[0x44 - 0x42];
         f32 m_CountTime = 0.0f;  // 0x44
-        u8 pad_48[0x50 - 0x48];
     };
     FlyStar m_FlyStars[RESULT_STAR_POINT_STAR_MAX];  // 0xc00
     // RESULT_STAR_POINT_STATE_*

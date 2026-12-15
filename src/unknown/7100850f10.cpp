@@ -13,16 +13,24 @@ namespace mri {
 
 namespace {
 
-// `v` with w cleared, scaled to length 1 (y counts) and then flattened: y and w cleared.
+// `v` with w cleared (float lane, so the normalize multiplies v by the root), scaled to length 1 (y counts) and then flattened: y and w cleared.
 inline math::Vec3 FlatDirection(const math::Vec3& v) {
     f32 lengthSquared;
-    float32x4_t dir = nn::util::neon::VectorNormalize(&lengthSquared, nn::util::neon::VectorZeroW(v._v));
-    return math::Vec3(nn::util::neon::VectorZeroW(vsetq_lane_f32(0.0f, dir, 1)));
+    float32x4_t dir = nn::util::neon::VectorNormalize(&lengthSquared, vsetq_lane_f32(0.0f, v._v, 3));
+    float32x4_t flat = nn::util::neon::VectorZeroW(vsetq_lane_f32(0.0f, dir, 1));
+    // FAKE: keeps the w clear that main does before the PUNI_EXIT_SPEED2 multiply (InstCombine drops it).
+    FAKE_VALUE_FP(flat);
+    return math::Vec3(flat);
 }
 
 // `v` times `f`, w cleared.
 inline math::Vec3 Scale(const math::Vec3& v, f32 f) {
     return math::Vec3(nn::util::neon::VectorZeroW(vmulq_n_f32(v._v, f)));
+}
+
+// As Scale, with w cleared through the float lane (the step comes first in the add).
+inline math::Vec3 ScaleF(const math::Vec3& v, f32 f) {
+    return math::Vec3(vsetq_lane_f32(0.0f, vmulq_n_f32(v._v, f), 3));
 }
 
 }  // namespace
@@ -48,7 +56,7 @@ void puniModeExit(Puni* puni) {
                 puni->m_Dash = true;
                 puni->m_Velocity = Scale(dir, std::max(distance / 15.0f, PUNI_EXIT_SPEED));
             } else {
-                puni->m_Velocity = puni->m_Velocity + Scale(dir, PUNI_EXIT_SPEED);
+                puni->m_Velocity = ScaleF(dir, PUNI_EXIT_SPEED) + puni->m_Velocity;
                 puni->m_Dash = false;
             }
         } else {
@@ -82,14 +90,15 @@ void puniModeExit(Puni* puni) {
         }
         if (distance > system->m_WinEndSpeed) {
             puni->m_Velocity = puni->m_Velocity + Scale(FlatDirection(offset), PUNI_EXIT_SPEED2);
+            puni->m_Dash = false;
         } else {
             puni->m_SubMode = 0;
             puni->m_Dash = false;
             puni->m_Mode = PUNI_MODE_FREE;
             puni->m_Flags &= ~PUNI_FLAG_Option;
-            puni->m_Velocity = math::Vec3(0.0f, 0.0f, 0.0f);
             puni->m_Pos = math::Vec3(0.0f, -1000.0f, 0.0f);
             puni->m_PrevPos = math::Vec3(0.0f, -1000.0f, 0.0f);
+            puni->m_Velocity = math::Vec3(0.0f, 0.0f, 0.0f);
         }
         break;
     }

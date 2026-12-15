@@ -279,20 +279,33 @@ void Main() {
 
 // 0x710045cbb0
 void AddNpc(__attribute__((noescape)) const Id& id) {
-    MassNpc* pose = GetMassWork().table.get();
+    auto* tableRef = &GetMassWork().table;
+    // FAKE: keeps the crowd-table select in the entry block as one load of the picked
+    // address (InstCombine would load both tables); volatile so it is not sunk into the
+    // preheader, where a plain asm splits the scheduling region (docs/FAKES.md).
+    FAKE_VALUE_VOLATILE(tableRef);
+    MassNpc* pose = tableRef->get();
     NanNpc* table = g_Work.table;
     for (s32 i = 0; i < g_Work.tableSize; i++, pose++) {
+        NanNpc& npc = table[i];
+        const char* idName = id.name;
         const char* name;
-        if (id.kind == ID_POINTER) {
-            name = id.name;
-        } else if (id.kind == ID_INDEX) {
+        // FAKE: branch weights give main's block order: pointer first, then the
+        // name/none select, index (sprintf) last.
+        if (__builtin_expect_with_probability(id.kind == ID_POINTER, 1, 0.375)) {
+            name = idName;
+        } else if (!__builtin_expect_with_probability(id.kind == ID_INDEX, 1, 0.375)) {
+            const bool nn = id.kind != ID_NAME;
+            // FAKE: a second use of the compare stops InstCombine turning select(ne, null, name)
+            // into select(eq, name, null); main has `csel x2, xzr, x2, ne` (strcpy of a null name
+            // is undefined anyway).
+            __builtin_assume(nn || idName != nullptr);
+            name = nn ? nullptr : idName;
+        } else {
             sprintf(g_NameBuffer, "%06x", (s32)id.index);
             name = g_NameBuffer;
             table = g_Work.table;
-        } else {
-            name = id.kind == ID_NAME ? id.name : nullptr;
         }
-        NanNpc& npc = table[i];
         if (npc.paper == nullptr) {
             strcpy(npc.name, name);
             npc.paper = reinterpret_cast<Paper*>(pose);

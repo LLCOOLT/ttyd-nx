@@ -178,7 +178,9 @@ static const char* const s_MoamoaChainBones[EXT_MOAMOA_CHAIN_NUM][2] = {
 static inline bool IsGone(const UnitWork& work) {
     switch (work.m_Type) {
     case UNITWORK_POINTER:
-        return (s32)work.m_Value.i == -1;
+        // The pointer member: the same 64-bit test as the string's, but another IR block, so the
+        // switch keeps two compares (they merge only after instruction selection), as in main.
+        return work.m_Value.pointer == reinterpret_cast<void*>(-1);
     case UNITWORK_STRING:
         return work.m_Value.i == -1;
     case UNITWORK_INT:

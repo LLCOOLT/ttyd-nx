@@ -2,6 +2,7 @@
 
 #include "gfx/models/scissor_obj.h"
 
+#include <new>
 #include "gfx/command_buffer.h"
 #include "gfx/manager.h"
 #include "gfx/scene_obj.h"
@@ -14,8 +15,12 @@ static_assert(offsetof(ScissorObj, m_Scissor) == 0x628, "");
 
 // 0x71009609cc
 ScissorObj::ScissorObj(Manager* manager, SceneObj* scene, const InitArg& arg)
-    : ModelObj(*manager, scene, reinterpret_cast<const ModelObj::InitArg&>(arg)), m_Reserved(false) {
+    : ModelObj(*manager, scene, reinterpret_cast<const ModelObj::InitArg&>(arg)) {
     u8* memory = m_StateMemory;
+    // FAKE: m_State is built here in the body (it is in an anonymous union, so not by the member
+    // initialisers), after the address of its memory is taken: main computes that address before the
+    // state's constructor call and keeps it in x22 across it.
+    new (&m_State) nn::gfx::ViewportScissorState;
     m_Scissor[0] = arg.m_Scissor[0];
     m_Scissor[1] = arg.m_Scissor[1];
     m_Scissor[2] = arg.m_Scissor[2];
@@ -54,6 +59,8 @@ ScissorObj::ScissorObj(Manager* manager, SceneObj* scene, const InitArg& arg)
 // 0x7100960d28
 ScissorObj::~ScissorObj() {
     m_State.Finalize(&m_Manager->m_Device);
+    // m_State is in an anonymous union (see the constructor), so its destructor is called here.
+    m_State.~TViewportScissorState();
 }
 
 // 0x7100960ea8

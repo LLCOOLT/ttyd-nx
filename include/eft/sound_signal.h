@@ -72,7 +72,7 @@ public:
 
 class EffectTarget : public snd::EffectTarget {
 public:
-    explicit EffectTarget(Manager* manager) : m_Manager(manager) {}
+    explicit EffectTarget(Manager* manager) : m_Manager(manager), m_Handle(Handle::NoInit()) {}
     ~EffectTarget() override;  // 0x71003bb7d8
     bool isAlive() override;                                // 0x71003bb498
     void fade() override;                                   // 0x71003bb4bc

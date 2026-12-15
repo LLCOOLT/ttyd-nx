@@ -32,6 +32,7 @@ namespace wld {
 namespace chr {
 // FAKE: invented helper of pera_calculator_have_back_model.cpp (docs/FAKES.md).
 void BuildModelSet(ModelSet* set, base::Model* model, const char* name, s32 type);
+gfx::models::DefaultObj* ForEachModelGetObj(base::Model* model);
 }  // namespace chr
 
 namespace btl {
@@ -179,12 +180,31 @@ void Item::setupModel() {
     (void)model;
 }
 
-// 0x710079ba38
+// The character's current model in fade type 4 (the fade keeps the model's own opacity), with its
+// fade component (component id 6) made the first time, bound to the model looked up again.
+// 0x710079c428
 void SetOriginalOpacityFade(chr::Chr* chr) {
     if (chr->m_ModelLoads.m_Model.get() == nullptr) {
         return;
     }
-    chr->m_ModelLoads.m_Model->getCurrentObj()->getComponent<gfx::ModelFadeComponent>();
+    // The current model as getCurrentObj gives it, null when the model has no objects. Main keeps that
+    // null arm though the find reads through it, and looks the model up again for the new component.
+    base::Model* model = chr->m_ModelLoads.m_Model.operator->();
+    gfx::models::DefaultObj* obj;
+    if (model->m_Objs.empty()) {
+        obj = nullptr;
+        // FAKE: (docs/FAKES.md) the null made opaque, so SimplifyCFG does not drop the arm as undefined
+        // (the find's first load is in the join block).
+        FAKE_VALUE(obj);
+    } else {
+        obj = model->m_Objs[model->m_CurrentObj]->obj;
+    }
+    auto it = obj->m_Components.find(gfx::ModelFadeComponent::KIND);
+    if (it == obj->m_Components.end() || it->second == nullptr) {
+        // FAKE: (docs/FAKES.md) the model for attach through chr.cpp's out-of-line getter.
+        chr->m_ModelLoads.m_Model->getCurrentObj()->addComponent<gfx::ModelFadeComponent>()->attach(
+            chr::ForEachModelGetObj(chr->m_ModelLoads.m_Model.operator->()));
+    }
     chr->m_ModelLoads.m_Model->getObj()->m_FadeType = 4;
 }
 

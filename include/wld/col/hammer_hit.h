@@ -190,10 +190,34 @@ void HitHammerMesh(user::HammerShape& shape, collision::hit::ShapeObj* self,
                    std::vector<collision::result::ResultPair>& results);
 
 // A shape the spinning hammer met and how far from the swing (0x10 bytes; names invented).
+// Fake form (docs/FAKES.md): main copies and swaps it field by field, never the padding, as a
+// std::pair<ShapeObj*, f32> would be (pair's assignment is user-provided and pair::swap swaps each
+// member). So its sort keeps the 6-element insertion limit, __sort4 and __sort5 out of line and
+// swaps two loads and two stores a field.
 struct HammerKaitenShapeHit {
     collision::hit::ShapeObj* m_Other;  // 0x00
     f32 m_Distance;                     // 0x08
+
+    HammerKaitenShapeHit& operator=(const HammerKaitenShapeHit& other) noexcept {
+        m_Other = other.m_Other;
+        m_Distance = other.m_Distance;
+        return *this;
+    }
 };
+
+}  // namespace col
+}  // namespace wld
+
+namespace std {
+template <>
+inline void swap(wld::col::HammerKaitenShapeHit& a, wld::col::HammerKaitenShapeHit& b) noexcept {
+    swap(a.m_Other, b.m_Other);
+    swap(a.m_Distance, b.m_Distance);
+}
+}  // namespace std
+
+namespace wld {
+namespace col {
 
 // Sorts the shapes met nearest first (the comparator of HitHammerKaitenMesh's sort).
 struct NearerShapeHit {

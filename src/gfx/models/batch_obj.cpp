@@ -60,7 +60,7 @@ bool StartsWith(const std::string& str, const char* prefix) {
 // 0x7100388aec
 BatchObj::BatchObj(Manager& manager, ::util::PtrHolder<SceneObj> scene, const ModelObj::InitArg& arg)
     : ModelObj(manager, scene.get(), arg),
-      m_Reserved(false), m_Memory(nullptr), m_Source(nullptr), m_Model(nullptr), m_Radius(1.0f),
+      m_Memory(nullptr), m_Source(nullptr), m_Model(nullptr), m_Radius(1.0f),
       m_InstanceCount(0) {
     m_TiltsBySway = false;
     m_SwayScale = 0.01f;
@@ -294,10 +294,7 @@ void BatchObj::setGroupFlag(const char* bonePrefix, bool flag) {
     }
     for (Group& group : m_Groups) {
         const char* bone = m_Source->getShapeBoneName(group.m_Shape);
-        if (bone == nullptr) {
-            continue;
-        }
-        if (StartsWith(std::string(bone), bonePrefix)) {
+        if (bone != nullptr && StartsWith(std::string(bone), bonePrefix)) {
             group.m_Flag = flag;
         }
     }

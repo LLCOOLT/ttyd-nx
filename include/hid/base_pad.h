@@ -19,7 +19,9 @@ public:
     // Starts with no button held and nothing to forward to.
     BasePad() : m_Hold(0), m_Repeat(), m_Trigger(0), m_Release(0), m_HoldFrames(), m_RepeatFrames(), m_Sticks(), m_Source(nullptr) {}
 
-    virtual void read(u32* hold, f32 (*sticks)[4]) = 0;
+    // hold is noescape so BasicAA knows the call's vtable loads can't touch it: the post-RA
+    // scheduler then puts update()'s `add x1` before the `str wzr` as main does (fake, run 10-2).
+    virtual void read(u32* hold __attribute__((noescape)), f32 (*sticks)[4]) = 0;
 
     // Reads the buttons and works out which were pressed, released and repeated since the last
     // call (0x71003115c8).
@@ -63,8 +65,11 @@ public:
     // Clears the buttons and the sticks (0x71003116c0).
     void read(u32* hold, f32 (*sticks)[4]) override;
 
-    u8 pad_108[0x191 - 0x108];
-    bool m_IsConnected;  // 0x191
+    u8 pad_108[0x158 - 0x108];
+    // Cleared when the pad is built (not traced further).
+    u8 m_State[0x191 - 0x158] = {};
+    bool m_IsConnected = false;  // 0x191
+    u8 pad_192[0x1b0 - 0x192];
 };
 
 // Another pad that reads nothing in this build (RTTI hid::DebugInput).

@@ -41,10 +41,11 @@ bool Check_VariableIsTrue::check(Obj* obj, chr::Chr* chr) {
     bool value;
     if (variable != nullptr) {
         switch (variable->m_Type) {
-        case as::Variable::TYPE_HEX:
-            value = variable->m_Value.i != 0;
-            break;
         case as::Variable::TYPE_INT:
+            // FAKE: keeps INT's switch target apart from HEX's, as two cases sharing one block (docs/FAKES.md)
+            FAKE_BARRIER();
+            [[fallthrough]];
+        case as::Variable::TYPE_HEX:
             value = variable->m_Value.i != 0;
             break;
         case as::Variable::TYPE_FLOAT:
@@ -54,11 +55,14 @@ bool Check_VariableIsTrue::check(Obj* obj, chr::Chr* chr) {
             value = variable->m_Value.boolean;
             break;
         }
+        // FAKE: &m_Done taken in each switch arm and kept as a pointer (docs/FAKES.md)
+        bool* done = &param->m_Done;
+        FAKE_VALUE(done);
         if (!value) {
-            param->m_Done = false;
+            *done = false;
             return false;
         }
-        return !param->m_Done;
+        return !*done;
     }
     if (param->m_Flag != nullptr) {
         value = *param->m_Flag;
@@ -83,7 +87,11 @@ bool Check_VariableIsTrue::check(Obj* obj, chr::Chr* chr) {
                 param->m_Value = false;
             }
         }
-        value = param->m_Changed;
+        if (!param->m_Changed) {
+            param->m_Done = false;
+            return false;
+        }
+        return !param->m_Done;
     }
     if (!value) {
         param->m_Done = false;

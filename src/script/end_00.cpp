@@ -599,15 +599,16 @@ static NanNpc* Find(s32 index) {
     return &table[i - 1];
 }
 
-// The end (-1) of a motion table, looked for in its first 256 ids.
+// The end (-1) of a motion table, looked for in its first 256 ids. A pointer that steps with the count
+// (main's loop steps a 32-bit byte offset, compared with 0x200, and returns table + 0x200 at the end).
 static const s16* GetAnimeEnd(const s16* table) {
-    s32 i;
-    for (i = 0; i < 0x100; i++) {
-        if (table[i] == -1) {
+    const s16* p = table;
+    for (s32 i = 0; i < 0x100; i++, p++) {
+        if (*p == -1) {
             break;
         }
     }
-    return &table[i];
+    return p;
 }
 
 // 0x71008c2970
@@ -631,19 +632,22 @@ static void nannpc_mode_setup(s32 nanNpcChrNum) {
     as::Context::current()->done();
 }
 
-// 0x71008c2c30
+// 0x71008c3620
 static void nannpc_change_anime(s32 index, s32 ext_npc_id, s32 ext_anime_id) {
     NanNpc* npc = Search(index);
     npc->mode = ext_npc_id;
     npc->subMode = ext_anime_id;
-    // A new motion unless the NPC already plays one of the table (the tables end apart).
+    // A new motion unless the NPC already plays one of the table (the tables end apart). Each arm takes
+    // its table first, so the arms differ from their first instruction and the animeTable load is not hoisted.
     if (ext_anime_id < ExtAnimeID_num) {
-        if (GetAnimeEnd(npc->animeTable) != GetAnimeEnd(s_NpcAnime[ext_npc_id][ext_anime_id])) {
-            wld::fld::nannpc::SetAnimeTable(npc, s_NpcAnime[ext_npc_id][ext_anime_id], -1.0f);
+        const s16* table = s_NpcAnime[ext_npc_id][ext_anime_id];
+        if (GetAnimeEnd(npc->animeTable) != GetAnimeEnd(table)) {
+            wld::fld::nannpc::SetAnimeTable(npc, table, -1.0f);
         }
     } else {
-        if (GetAnimeEnd(npc->animeTable) != GetAnimeEnd(s_ExtAnime[ext_anime_id - ExtAnimeID_num])) {
-            wld::fld::nannpc::SetAnimeTable(npc, s_ExtAnime[ext_anime_id - ExtAnimeID_num], -1.0f);
+        const s16* table = s_ExtAnime[ext_anime_id - ExtAnimeID_num];
+        if (GetAnimeEnd(npc->animeTable) != GetAnimeEnd(table)) {
+            wld::fld::nannpc::SetAnimeTable(npc, table, -1.0f);
         }
     }
     as::Context::current()->done();

@@ -29,8 +29,11 @@ public:
     using Link = LinkNode<T>;
 
     // `offset` is the offset of the LinkNode<T> in T.
-    explicit LinkList(size_t offset)
-        : m_Head(nullptr), m_Tail(nullptr), m_Offset(offset), m_HeadRef(&m_Head), m_TailRef(&m_Tail) {}
+    // The offset is stored after the head and tail pointers (snd::evt::Manager's constructor
+    // writes it last for each of its four lists).
+    explicit LinkList(size_t offset) : m_Head(nullptr), m_Tail(nullptr), m_HeadRef(&m_Head), m_TailRef(&m_Tail) {
+        m_Offset = offset;
+    }
 
     T* Front() const { return *m_HeadRef; }
     T* Back() const { return *m_TailRef; }

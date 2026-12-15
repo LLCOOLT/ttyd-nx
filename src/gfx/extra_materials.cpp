@@ -67,20 +67,21 @@ void ExtraMaterials::update() {
         out->m_FrontZ = entry.m_Front[2];
         out->m_Alpha = entry.m_Alpha;
         out->m_Scale = entry.m_Scale;
-        out->m_Metalness = entry.m_Metalness;
-        out->m_IsVariation = entry.m_IsVariation ? 1.0f : 0.0f;
         // FAKE: the sum is taken before the test, as main does (it would otherwise be done only when the direction is negative).
         f32 frontSum = entry.m_Front[0] + entry.m_Front[1];
-        out->m_FacesFront = entry.m_Direction < 0.0f && frontSum > 0.0f ? 0.0f : 1.0f;
+        out->m_Metalness = entry.m_Metalness;
+        out->m_IsVariation = entry.m_IsVariation ? 1.0f : 0.0f;
+        out->m_FacesFront = (entry.m_Direction < 0.0f) & (frontSum > 0.0f) ? 0.0f : 1.0f;
         out->m_Intensity = entry.m_Intensity;
         out->m_Threshold = entry.m_Threshold;
         out->m_Specular = entry.m_Specular;
         out->m_Direction = entry.m_Direction;
-        out->m_Mode = static_cast<f32>(entry.m_Mode % 2 | entry.m_UsesMask << 1);
+        out->m_Mode = static_cast<f32>(entry.m_UsesMask << 1 | entry.m_Mode % 2);
         out->m_Layer = static_cast<f32>(entry.m_Layer);
         f32 value;
         if (entry.m_HasColor) {
-            nn::util::VectorStore(&out->m_Color, entry.m_Color);
+            nn::util::Vector3fType color = entry.m_Color;
+            nn::util::VectorStore(&out->m_Color, color);
             value = entry.m_Value;
         } else {
             u32 type = entry.m_Type % 4;
@@ -88,10 +89,9 @@ void ExtraMaterials::update() {
             if (type < 4) {
                 color = m_Renderer->m_SpecularGroupIntensity[type];
             }
-            // The fixed slots of type 0 keep white.
-            if (!entry.m_IsVariation && type == 0 && i < FIXED_COUNT) {
-                color = 1.0f;
-            }
+            // The fixed slots of type 0 keep white unless they are variations.
+            f32 white = entry.m_IsVariation ? color : 1.0f;
+            color = (i < FIXED_COUNT && type == 0) ? white : color;
             nn::util::Vector3f c;
             nn::util::VectorSet(&c, color, color, color);
             nn::util::VectorStore(&out->m_Color, c);
@@ -110,12 +110,12 @@ void ExtraMaterials::update() {
         }
         out->m_IsLit = lit;
         out->m_Softness = entry.m_Softness;
+        nn::util::Vector3fType emission = entry.m_HasEmission ? entry.m_Emission
+                                                              : static_cast<const nn::util::Vector3fType&>(
+                                                                    nn::util::Vector3f::ConstantZero);
+        nn::util::VectorStore(&out->m_Emission, emission);
         out->m_TextureHandle = 0;
         out->m_MaskTextureHandle = 0;
-        nn::util::VectorStore(&out->m_Emission,
-                              entry.m_HasEmission ? entry.m_Emission
-                                                     : static_cast<const nn::util::Vector3fType&>(
-                                                           nn::util::Vector3f::ConstantZero));
         if (!entry.m_Texture.empty()) {
             nn::gfx::DescriptorSlot slot = library->findTexture(1, entry.m_Texture.c_str());
             if (slot.IsValid()) {

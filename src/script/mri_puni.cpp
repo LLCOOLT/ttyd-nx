@@ -71,6 +71,7 @@ extern __attribute__((visibility("hidden"))) const u16 g_PuniMaze17[];
 // The first call only resets the script work and waits a frame.
 // 0x7100a91a50
 static void Init() {
+    const char* name = mri::g_PuniGroupName;
     if (as::Context::running()->isFirstCall()) {
         mri::PuniScriptWork& work = mri::g_PuniScriptWork;
         work.m_InitState = 0;
@@ -84,22 +85,23 @@ static void Init() {
         const u32* path = mri::g_PuniPathsA[i];
         system->m_PathsA[i] = path;
         s32 length = 0;
-        while (path[length] < 0xfffffffe) {
+        u32 end;
+        while ((end = path[length]) < 0xfffffffe) {
             length++;
         }
         system->m_PathLengthsA[i] = length;
-        system->m_PathEndsA[i] = path[length];
+        system->m_PathEndsA[i] = end;
         path = mri::g_PuniPathsB[i];
         system->m_PathsB[i] = path;
         length = 0;
-        while (path[length] < 0xfffffffe) {
+        while ((end = path[length]) < 0xfffffffe) {
             length++;
         }
-        system->m_PathEndsB[i] = path[length];
+        system->m_PathEndsB[i] = end;
         system->m_PathLengthsB[i] = length;
     }
     mri::InitPuniSystem();
-    mri::CreatePunis(0xd2, mri::g_PuniGroupName, mri::InitPuniCallback, mri::UpdatePuniCallback,
+    mri::CreatePunis(0xd2, name, mri::InitPuniCallback, mri::UpdatePuniCallback,
                      mri::DrawPuniCallback);
     as::Context::current()->done();
 }
@@ -296,11 +298,6 @@ static void PidersCheck() {
     as::Context::current()->done();
 }
 
-// The punis leave the map by the link the player left by: the system learns the kind of the link
-// (a pipe up, down or to a side, and whether it leads back into this map) and where the punis
-// walk to; the punis following the player take the exit mode, and the stray punis keep their
-// place in their LSW_MRI_GUIDE_HAGURE words (or stay, when the link leads back into the map).
-// Leaving for mri_00 forgets every stray puni. `kind`, `kind2` and `dir` are not read.
 // Writes `pos` into the data in tenths, a byte at a time (the data is not aligned), and gives the
 // data back for SetLswData: main fills it after the call's name and index.
 static const mri::LswData* PackLswData(mri::LswData* data, const math::Vec3& pos) {
@@ -317,15 +314,38 @@ static const mri::LswData* PackLswData(mri::LswData* data, const math::Vec3& pos
     return data;
 }
 
+// FAKE: (docs/FAKES.md) PuniSystem::nearestFloor with the first distance taken inside the loop: Exit
+// reads the second floor before the first difference and keeps the distance select first.
+static inline f32 NearestFloor(const mri::PuniSystem* system, f32 y) {
+    f32 floor = system->m_FloorY[0];
+    f32 distance;
+    for (s32 i = 1; i < 4; i++) {
+        f32 f = system->m_FloorY[i];
+        if (i == 1) distance = std::fabs(y - floor);
+        f32 d = std::fabs(y - f);
+        if (distance > d) {
+            distance = d;
+            floor = f;
+        }
+    }
+    return floor;
+}
+
+// The punis leave the map by the link the player left by: the system learns the kind of the link
+// (a pipe up, down or to a side, and whether it leads back into this map) and where the punis
+// walk to; the punis following the player take the exit mode, and the stray punis keep their
+// place in their LSW_MRI_GUIDE_HAGURE words (or stay, when the link leads back into the map).
+// Leaving for mri_00 forgets every stray puni. `kind`, `kind2` and `dir` are not read.
 // 0x7100a98160
 static void Exit(s32 kind, const as::string& kind2, s32 dir, const as::string& areaname) {
     (void)kind;
     (void)kind2;
     (void)dir;
     mri::LswData data;
-    f32 x = 0.0f;
+    f32 x;
     f32 y = 0.0f;
     f32 z = 0.0f;
+    x = 0.0f;
     mri::g_PuniSystem->m_Attack = 5;
     wld::fld::maplink::Manager* links = wld::fld::g_Manager->m_MaplinkManager;
     const char* mapId = wld::fld::g_Manager->m_MapData->m_MapId;
@@ -347,7 +367,7 @@ static void Exit(s32 kind, const as::string& kind2, s32 dir, const as::string& a
     }
     bool sameMap = std::strcmp(mapId, nextMap) == 0;
     mri::g_PuniSystem->m_MapFlags &= ~0xfu;
-    wld::fld::maplink::LinkNode* link = links->get(links->findIndex(links->m_LastExitNode.c_str()));
+    wld::fld::maplink::LinkNode* link = links->find(links->m_LastExitNode.c_str());
     if (link != nullptr) {
         if (std::strcmp(link->m_Kind.c_str(), "土管：上") == 0) {
             mri::g_PuniSystem->m_MapFlags |= 4;
@@ -371,9 +391,8 @@ static void Exit(s32 kind, const as::string& kind2, s32 dir, const as::string& a
     f32 endX = x;
     f32 endZ = z;
     system = mri::g_PuniSystem;
-    y = system->nearestFloor(y);
+    y = NearestFloor(system, y);
     f32 endY = y;
-    f32 startSpeed = 100.0f;
     if ((system->m_MapFlags & 0xf) != 0) {
         // Through a pipe the punis start a little in front of it.
         f32 angle = link->getDirection();
@@ -382,15 +401,20 @@ static void Exit(s32 kind, const as::string& kind2, s32 dir, const as::string& a
         }
         math::MoveDir(startX, startZ, 3.0f, angle);
         system = mri::g_PuniSystem;
-        if ((system->m_MapFlags & 0xf) != 0) {
-            startSpeed = 0.1f;
-        }
     }
     system->m_WinState = 2;
-    system->m_WinStartSpeed = startSpeed;
+    system->m_WinStartSpeed = (system->m_MapFlags & 0xf) != 0 ? 0.1f : 100.0f;
     system->m_WinEndSpeed = 0.1f;
-    system->m_WinStart = math::Vec3(startX, endY, startZ);
-    system->m_WinEnd = math::Vec3(endX, endY, endZ);
+    math::Vec3 start;
+    start.set_x(startX);
+    start.set_y(endY);
+    start.set_z(startZ);
+    math::Vec3 end;
+    end.set_x(endX);
+    end.set_y(endY);
+    end.set_z(endZ);
+    system->m_WinStart = start;
+    system->m_WinEnd = end;
 
     Puni* punis = mri::g_Punis;
     Puni* next = &punis[1];
@@ -404,8 +428,8 @@ static void Exit(s32 kind, const as::string& kind2, s32 dir, const as::string& a
             mri::SetLswData("LSW_MRI_GUIDE_HAGURE", puni.m_Random - 1, &data);
             mri::ResetPuni(&puni);
             bool toEntrance = std::strcmp(areaname.c_str(), "mri_00") == 0;
-            puni.m_SubMode = 0;
             puni.m_Mode = toEntrance ? mri::PUNI_MODE_STOP : mri::PUNI_MODE_EXIT;
+            puni.m_SubMode = 0;
             puni.m_Anim = toEntrance ? 0 : 4;
         } else if (sameMap) {
             puni.m_Flags |= mri::PUNI_FLAG_NoExit;
@@ -417,8 +441,7 @@ static void Exit(s32 kind, const as::string& kind2, s32 dir, const as::string& a
     }
     if (!sameMap && std::strcmp(areaname.c_str(), "mri_00") == 0) {
         for (s32 i = 0; i < 0x66; i++) {
-            data = {};
-            mri::SetLswData("LSW_MRI_GUIDE_HAGURE", i, &data);
+            mri::SetLswData("LSW_MRI_GUIDE_HAGURE", i, &(data = {}));
         }
     }
     as::Context::current()->done();
@@ -915,29 +938,27 @@ static void Korokoro(s32 num, f32 setturn, f32 setend) {
 }
 
 // Moves puni `num` to `pos` in `msec` milliseconds.
-// 0x7100a92f50
+// 0x7100a93940
 static void MovePosition(s32 num, math::Vec3 pos, s32 msec) {
-    Puni* punis = mri::g_Punis;
-    if (as::Context::running()->isFirstCall()) {
-        Puni& puni = punis[num];
-        puni.m_StartTime = pouch::g_PouchData->fieldTime;
+    Puni& puni = mri::g_Punis[num];
+    bool first = as::Context::running()->isFirstCall();
+    pouch::PouchData* pouchData = pouch::g_PouchData;
+    if (first) {
+        puni.m_StartTime = pouchData->fieldTime;
         puni.m_MoveStart = puni.m_Pos;
         puni.m_MoveEnd.set_x(pos.get_x());
         puni.m_MoveEnd.set_y(puni.m_Pos.get_y());
         puni.m_MoveEnd.set_z(pos.get_z());
     }
-    s32 elapsed = mri::FieldMsecSince(punis[num].m_StartTime);
+    s32 elapsed = static_cast<s32>(
+        nn::os::ConvertToTimeSpan(nn::os::Tick(pouchData->fieldTime - puni.m_StartTime)).GetMilliSeconds());
     if (elapsed < msec) {
-        Puni& puni = punis[num];
-        f32 x = IntplValue(puni.m_MoveStart.get_x(), puni.m_MoveEnd.get_x(), 0, elapsed, msec, false);
-        f32 z = IntplValue(puni.m_MoveStart.get_z(), puni.m_MoveEnd.get_z(), 0, elapsed, msec, false);
-        puni.m_Pos.set_x(x);
-        puni.m_Pos.set_z(z);
+        puni.m_Pos.set_x(IntplValue(puni.m_MoveStart.get_x(), puni.m_MoveEnd.get_x(), 0, elapsed, msec, false));
+        puni.m_Pos.set_z(IntplValue(puni.m_MoveStart.get_z(), puni.m_MoveEnd.get_z(), 0, elapsed, msec, false));
         puni.m_PrevPos = puni.m_Pos;
         as::Context::running()->wait();
         return;
     }
-    Puni& puni = punis[num];
     puni.m_Pos = puni.m_MoveEnd;
     puni.m_PrevPos = puni.m_MoveEnd;
     as::Context::current()->done();
@@ -947,22 +968,28 @@ static void MovePosition(s32 num, math::Vec3 pos, s32 msec) {
 // 0x7100a934c0
 static void JumpPosition(s32 num, math::Vec3 pos, f32 height, s32 msec) {
     Puni* punis = mri::g_Punis;
+    // Main forms the addresses of the two jump factors once, ahead of the first-call test.
+    f32& baseY = punis[num].m_JumpBaseY;
+    f32& jumpA = punis[num].m_JumpA;
     Puni& jumper = punis[num];
-    if (as::Context::running()->isFirstCall()) {
-        jumper.m_StartTime = pouch::g_PouchData->fieldTime;
-        f32 y = jumper.m_Pos.get_y();
+    bool first = as::Context::running()->isFirstCall();
+    pouch::PouchData* pouchData = pouch::g_PouchData;
+    if (first) {
+        jumper.m_StartTime = pouchData->fieldTime;
         jumper.m_MoveStart = jumper.m_Pos;
-        jumper.m_JumpBaseY = height * -4.0f;
-        jumper.m_JumpA = (pos.get_y() - y) - height * -4.0f;
+        baseY = height * -4.0f;
+        f32 y = jumper.m_Pos.get_y();
+        jumpA = (pos.get_y() - y) - height * -4.0f;
     }
-    s32 elapsed = mri::FieldMsecSince(jumper.m_StartTime);
+    s32 elapsed = static_cast<s32>(
+        nn::os::ConvertToTimeSpan(nn::os::Tick(pouchData->fieldTime - jumper.m_StartTime)).GetMilliSeconds());
     if (elapsed < msec) {
         f32 t = static_cast<f32>(elapsed) / static_cast<f32>(msec);
         f32 x = IntplValue(jumper.m_MoveStart.get_x(), pos.get_x(), 0, elapsed, msec, false);
         jumper.m_Pos.set_x(x);
         f32 z = IntplValue(jumper.m_MoveStart.get_z(), pos.get_z(), 0, elapsed, msec, false);
         jumper.m_Pos.set_z(z);
-        jumper.m_Pos.set_y(t * (t * jumper.m_JumpBaseY + jumper.m_JumpA) + jumper.m_MoveStart.get_y());
+        jumper.m_Pos.set_y(t * (t * baseY + jumpA) + jumper.m_MoveStart.get_y());
         as::Context::running()->wait();
         return;
     }
@@ -1312,7 +1339,9 @@ static s32 CountAreaRaw(math::Vec3 center, f32 size) {
     while (i < mri::MIKATA_KAZU) {
         Puni& puni = *reinterpret_cast<Puni*>(reinterpret_cast<u8*>(mri::g_Punis) + offset);
         if (puni.m_Flags & mri::PUNI_FLAG_Active) {
-            math::Vec3 diff = center - puni.m_Pos;
+            // The position is read through the index, not the offset pointer: the loop's pointer then
+            // starts at m_Flags as in main (the strength reduction takes the first use's address).
+            math::Vec3 diff = center - mri::g_Punis[i + mri::MIKATA_NUM].m_Pos;
             if (std::fabs(diff.get_y()) > 1.0f || std::fabs(diff.get_x()) > size ||
                 std::fabs(diff.get_z()) > size) {
                 i++;

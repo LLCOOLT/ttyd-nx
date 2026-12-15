@@ -341,26 +341,63 @@ static void SetHitShape(ChrHandle handle, s32 kind) {
 // The collision of the map's own mesh: main tests segments on the object at 0x20 of the field's
 // CollisionMap (its octree, m_Tree).
 // FIXME: CheckCTree is not a CollisionWorld; the class main calls checkSegmentScene on is not mapped.
-static inline CollisionWorld* GetMapMeshCollision() {
-    return reinterpret_cast<CollisionWorld*>(g_CollisionScene->m_Scene->m_Tree.get());
+inline f32 MapMeshHitY(CollisionWorld* world, const CollisionSegment& segment, f32 fallbackY) {
+    struct RawResult {
+        const void* m_Object;
+        f32 m_Distance;
+        u8 pad_c[0x10 - 0xc];
+        const char* m_Shape;
+        alignas(16) struct {
+            u64 m_Attribute;
+            u32 m_Word28;
+            u32 m_Face;
+            u16 m_Material;
+            u8 pad_12[0x18 - 0x12];
+            f32 m_HitDistance;
+            float32x4_t m_Normal;
+            float32x4_t m_Pos;
+            float32x4_t m_Contact;
+        } m_Hit;
+    } result;
+    result.m_Object = nullptr;
+    result.m_Distance = __FLT_MAX__;
+    result.m_Shape = nullptr;
+    result.m_Hit.m_Normal = vdupq_n_f32(0.0f);
+    result.m_Hit.m_Pos = vdupq_n_f32(0.0f);
+    result.m_Hit.m_Material = 0xfffe;
+    CollisionMap* map = world->m_Scene;
+    // FAKE: FAKE_VALUE (docs/FAKES.md): keeps `world->m_Scene` loaded before `m_Contact` zeroing (`stp [sp, #0xa0]`).
+    FAKE_VALUE(map);
+    result.m_Hit.m_Contact = vdupq_n_f32(0.0f);
+    CollisionWorld* scene = reinterpret_cast<CollisionWorld*>(map->m_Tree.get());
+    if (scene != nullptr) {
+        u64 filter = 0;
+        scene->checkSegmentScene(segment, reinterpret_cast<CollisionResult*>(&result), &filter, nullptr, 0, 0);
+        if (result.m_Object != nullptr) {
+            return vgetq_lane_f32(result.m_Hit.m_Pos, 1);
+        }
+    }
+    return fallbackY;
 }
 
 // 0x71005bb640
 static f32 GetFloorHeight(f32 x, f32 y, f32 z, f32 length) {
-    f32 top = y + 1.0f;
-    as::Context::current()->done();
-    CollisionSegment segment;
-    segment.m_Start = math::Vec3(x, top, z);
-    segment.m_End = segment.m_Start + math::Vec3Static::UnitY() * -length;
-    CollisionResult result;
-    if (CollisionWorld* world = GetMapMeshCollision()) {
-        u64 filter = 0;
-        world->checkSegmentScene(segment, &result, &filter, nullptr, 0, 0);
-        if (result.m_Object != nullptr) {
-            return result.m_Hit.m_Pos.get_y();
-        }
-    }
-    return y;
+    float32x4_t startV = vdupq_n_f32(0.0f);
+    startV = vsetq_lane_f32(x, startV, 0);
+    startV = vsetq_lane_f32(y + 1.0f, startV, 1);
+    // FAKE: FAKE_VALUE_FP (docs/FAKES.md): keeps (x, y + 1.0f, 0, 0) built before `as::Context::current()`'s `cbz`.
+    FAKE_VALUE_FP(startV);
+    as::Context* context = as::Context::current();
+    startV = vsetq_lane_f32(z, startV, 2);
+    math::Vec3 start(startV);
+    context->done();
+    struct RawSegment {
+        float32x4_t m_Start;
+        float32x4_t m_End;
+    } segment;
+    segment.m_Start = start._v;
+    segment.m_End = (start + math::Vec3Static::UnitY() * -length)._v;
+    return MapMeshHitY(g_CollisionScene, *reinterpret_cast<const CollisionSegment*>(&segment), y);
 }
 
 // The placement of a character's collision object: wld::chr::HitShape is the unmapped view of a

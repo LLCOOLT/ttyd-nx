@@ -761,4 +761,19 @@ void OmniShadow::exchangeParams(ParamArchive& archive) {
     archive.popPrefix();
 }
 
+// The defaults of a light. Out of line in a unit that never makes a light: main's link inlines it
+// into std::make_shared<LightInfo> (0x7100347da4) and LightGroup::createPointLight/createSpotLight
+// only after their own units are optimised, which leaves the m_Type zero store where main has it.
+// Its real file is not known (no out-of-line copy survives); this unit stands in for it.
+LightInfo::LightInfo()
+    : m_Type(0), m_Direction{nn::util::neon::VectorSet(0.0f, -1.0f, 0.0f, 0.0f)},
+      m_Color{nn::util::neon::VectorSet(1.0f, 1.0f, 1.0f, 0.0f)}, m_Position{nn::util::neon::VectorZero()},
+      m_OuterConeAngle(80.0f), m_InnerConeAngle(20.0f), m_OuterRadius(5.0f), m_InnerRadius(1.0f),
+      m_Visible(true), m_Azimuth(0.0f), m_Altitude(90.0f), m_AnimIntensity(1.0f), m_IntensitySubMul(1.0f),
+      m_Intensity(1.0f), m_ShaderParams{1.0f, 1.0f}, m_RadiusScale(false), m_RadiusScaleFactor(1.0f),
+      m_Matrix(nn::util::MatrixRowMajor4x3f::ConstantIdentity), m_BoneIndex(-1), m_UsesMatrix(0),
+      m_Param5Tenths(0), m_CastShadow(false), m_DefaultCastShadow(false), m_ScaleWithoutProbes(false),
+      m_ModelControlled(true), pad_d0(false), m_Animated(true), m_ScalesWithProbes(true), m_ApplyBackSurface(true),
+      m_BackFlag(false), m_DiffuseOff(false), m_ParamD6(0), m_ParamD8(0), m_Name() {}
+
 }  // namespace gfx

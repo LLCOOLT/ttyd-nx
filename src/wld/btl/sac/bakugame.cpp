@@ -259,7 +259,7 @@ s32 MainStar() {
         ac->m_BakuStarFrame = 0.0f;
         ac->m_BakuStar = CreateStarModel(0.0f, -1000.0f, 0.0f, 1.0f, 1, false);
         ac->m_BakuStarPos = mario->m_Position;
-        ac->m_BakuStarPos.set_y(ac->m_BakuStarPos.get_y() + mario->m_StatusMg * mario->m_Height + 37.0f);
+        ac->m_BakuStarPos.set_y(ac->m_BakuStarPos.get_y() + (mario->m_StatusMg * mario->m_Height + 37.0f));
         ac->m_BakuStarScale = math::Vec4(0.0f, 0.0f, 0.0f, 0.0f);
         ac->m_BakuStarRot = math::Vec4(0.0f, 0.0f, 0.0f, 0.0f);
         f32 x = ac->m_BakuStarPos.get_x();
@@ -296,9 +296,9 @@ s32 MainStar() {
             f32 scale = ui::g_DispScale;
             ac->m_BakuStarEnd.set_y(300.0f);
             ac->m_BakuStarStart = math::Vec3(x, ac->m_BakuStarPos.get_y(), z);
-            ac->m_BakuStarSe = snd::se::PlayPos("", "SE_BTL_CMN_Sp_Jikan_Star_Up", x * scale,
-                                                ac->m_BakuStarPos.get_y() * scale, z * scale, snd::Fade(0.0f), 0.0f,
-                                                1.0f);
+            math::Vec3 sePos = ac->m_BakuStarPos * scale;
+            ac->m_BakuStarSe = snd::se::PlayPos("", "SE_BTL_CMN_Sp_Jikan_Star_Up", sePos.get_x(), sePos.get_y(),
+                                                sePos.get_z(), snd::Fade(0.0f), 0.0f, 1.0f);
             if (g_BattleWork->m_BattleFlags & BATTLE_FLAG_AC_MASTER) {
                 ac->m_BakuHeihoEvent = g_BattleWork->m_Audience->runMemberEvent(
                     BAKU_BLACK_HEIHO_MEMBER, true, "black_heiho", "btl_audience_kinopio_audience_in");
@@ -589,6 +589,12 @@ static void bakuGameEnemySurprise() {
 const s32 AUDIENCE_ANIME_JUMP_BACK = 3;
 const s32 AUDIENCE_ANIME_RUN_FRONT = 7;
 
+// FAKE (docs/FAKES.md): stores an angle's bits as an integer. Main keeps the two angle stores of
+// bakuGameAudienceSurprise apart (a branch, not a select); with two float stores clang merges them.
+static inline void SetDirBits(AudienceMember& member, u32 dirBits) {
+    *reinterpret_cast<u32*>(&member.m_Dir) = dirBits;
+}
+
 // The waiting audience members, under the event's control, jump back when the bomb lands among
 // them, or run off to the left or right; not in the action-command master mode.
 // 0x71004c6930
@@ -615,11 +621,7 @@ static void bakuGameAudienceSurprise() {
         member.m_MoveGravity = 0.0f;
         member.m_MoveType = 0;
         g_BattleWork->m_Audience->changeStatus(i, audience::AUDIENCE_STATUS_EVENT);
-        if (IsThrowSeat(i)) {
-            if ((g_BattleWork->m_Audience->m_Members[i].m_Flags & 0x101) == 1) {
-                SetMemberAnime(i, AUDIENCE_ANIME_JUMP_BACK);
-            }
-        } else {
+        if (!IsThrowSeat(i)) {
             if ((g_BattleWork->m_Audience->m_Members[i].m_Flags & 0x101) == 1) {
                 SetMemberAnime(i, AUDIENCE_ANIME_RUN_FRONT);
             }
@@ -627,10 +629,28 @@ static void bakuGameAudienceSurprise() {
             if (dist(math::g_RandomEngine) == 0) {
                 member.m_Dir = 90.0f;
             } else {
-                member.m_Dir = 270.0f;
+                SetDirBits(member, __builtin_bit_cast(u32, 270.0f));
+            }
+        } else {
+            if ((g_BattleWork->m_Audience->m_Members[i].m_Flags & 0x101) == 1) {
+                SetMemberAnime(i, AUDIENCE_ANIME_JUMP_BACK);
             }
         }
     }
+}
+
+// FAKE: gfx::Handle::operator-> with the stand-in's animation name read between the slot's loads
+// and the serial test, where main reads it (see docs/FAKES.md). Not static, so ArgumentPromotion
+// does not load the handle's fields at the call.
+inline base::Model* HeihoWithAnime(const gfx::Handle<base::Model>& model, s32 index, const char*& anime) {
+    u32 slotIndex = model.m_Index;
+    ::util::HandleSlot* slots = ::util::g_HandleSlots[model.m_Type];
+    ::util::HandleSlot& slot = slots[slotIndex];
+    base::Model* object = reinterpret_cast<base::Model*>(slot.object);
+    u64 serial = slot.serial;
+    u64 expected = model.m_Serial;
+    anime = g_AudienceKindParams[audience::AUDIENCE_KIND_HEIHO].m_Anims[index];
+    return serial == expected ? object : nullptr;
 }
 
 // The Shy Guy stand-in drops to the floor and walks off to the right (bakuGameHeihoReturn); 2
@@ -647,8 +667,9 @@ s32 BakuGameHeihoReturn(bool first) {
     ModelSrt(heiho).m_Pos->set(pos);
     if (ac->m_BakuHeihoAnimeShown != ac->m_BakuHeihoAnime) {
         ac->m_BakuHeihoAnimeShown = ac->m_BakuHeihoAnime;
-        const char* anime = g_AudienceKindParams[audience::AUDIENCE_KIND_HEIHO].m_Anims[ac->m_BakuHeihoAnime];
-        ac->m_BakuHeiho->changeAnime(anime, 0, 0);
+        const char* anime;
+        base::Model* model = HeihoWithAnime(ac->m_BakuHeiho, ac->m_BakuHeihoAnime, anime);
+        model->changeAnime(anime, 0, 0);
     }
     if (first) {
         ac->m_BakuHeihoState = 0;

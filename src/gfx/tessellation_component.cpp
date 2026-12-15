@@ -40,7 +40,8 @@ TessellationComponent::~TessellationComponent() {
 void TessellationComponent::setup(models::DefaultObj* model) {
     m_Model = model;
     nn::g3d::ModelObj* g3d = static_cast<nn::g3d::ModelObj*>(model->getG3dModel());
-    for (s32 i = 0; i < g3d->GetMaterialCount(); i++) {
+    s32 count = g3d->GetMaterialCount();
+    for (s32 i = 0; i < count; i++) {
         const nn::g3d::ResShaderAssign* assign = g3d->GetMaterial(i)->GetResource()->GetShaderAssign();
         char name[0x100];
         std::snprintf(name, sizeof(name), "%s_%s", assign->GetShaderArchiveName(), assign->GetShadingModelName());

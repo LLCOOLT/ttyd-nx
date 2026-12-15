@@ -1580,16 +1580,21 @@ static as::Variable GetPartsWork(s32 id, s32 parts, s32 no) {
     return value;
 }
 
-// The part's work `no` as a string: its pointer for a pointer, number or string work, else null.
+// The part's work `no` as a string: its pointer for a string, pointer or number work, else null
+// (tested in that order, as GetUnitWorkString does).
 // 0x71007b6e20
 static as::Variable GetPartsWorkString(s32 id, s32 parts, s32 no) {
     UNITPARTS* p = GetParts(id, parts);
     as::Variable value;
     if (p != nullptr) {
-        const UnitWork& work = p->m_PartsWork[no];
+        UnitWork& work = p->m_PartsWork[no];
         const char* str;
-        if (work.m_Type == UNITWORK_POINTER || work.m_Type == UNITWORK_INT || work.m_Type == UNITWORK_STRING) {
-            str = p->m_PartsWork[no].m_Value.str;
+        if (work.m_Type == UNITWORK_STRING) {
+            str = work.m_Value.str;
+        } else if (work.m_Type == UNITWORK_POINTER) {
+            str = static_cast<const char*>(work.m_Value.pointer);
+        } else if (work.m_Type == UNITWORK_INT) {
+            str = reinterpret_cast<const char*>(work.m_Value.i);
         } else {
             str = nullptr;
         }
@@ -2113,8 +2118,11 @@ static void SetFollow(s32 id, s32 parts, s32 targetId, s32 targetParts, const as
     as::Context* context = as::Context::current();
     BTLUNIT* unit = GetUnit(context, id);
     UNITPARTS* p = unit != nullptr ? unit->getParts(parts) : nullptr;
+    // FAKE: main tests both unit pointers again; known non-null, each test folds into a flag
+    FAKE_VALUE(unit);
     BTLUNIT* targetUnit = GetUnit(context, targetId);
     UNITPARTS* target = targetUnit != nullptr ? targetUnit->getParts(targetParts) : nullptr;
+    FAKE_VALUE(targetUnit);
     if (unit != nullptr && p != nullptr && targetUnit != nullptr && target != nullptr) {
         SetFollowTarget(p, target, locator.c_str(), keepRelative);
     }

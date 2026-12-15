@@ -13,9 +13,11 @@ public:
     // The parameters of a door's case (RTTI wld::fld::cases::Check_Door::Param; 0xc bytes, cleared
     // by LinkDoor::entry, 0x710057a0a0).
     struct Param {
-        u32 pad_0[2];
-        bool m_Touching;  // 0x8: touched last frame
-        u8 m_Entered;     // 0x9: the touch that started at the last change
+        // Set member by member (main's LinkDoor::entry clears 0x8 with a 16-bit store, leaving
+        // the padding alone), so no value-initialization.
+        u32 pad_0[2] = {};
+        bool m_Touching = false;  // 0x8: touched last frame
+        u8 m_Entered = 0;         // 0x9: the touch that started at the last change
     };
 
     void onEntry(Obj* obj) override;               // 0x7100570920

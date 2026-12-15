@@ -595,81 +595,80 @@ static void SetFallAccel(const MobjHandle& handle, f32 spd) {
 static void JumpPosition(const MobjHandle& handle, f32 ex, f32 ey, f32 ez, f32 count) {
     Mobj* mobj = handle.get();
     as::Context* context = as::Context::current();
-    if (mobj == nullptr) {
-        context->done();
-        return;
-    }
-    if (context->isFirstCall()) {
-        mobj->m_Moving = 1;
-        if (count != 0.0f) {
-            mobj->m_MoveCount = count;
+    if (mobj != nullptr) {
+        if (context->isFirstCall()) {
+            mobj->m_Moving = 1;
+            if (count != 0.0f) {
+                mobj->m_MoveCount = count;
+            }
+            math::Vec3 pos = mobj->m_Position;
+            mobj->m_MoveStart = pos;
+            mobj->m_MovePos = pos;
+            mobj->m_MoveTarget = math::Vec3(ex, ey, ez);
+            f32 dx = ex - pos.get_x();
+            f32 dz = ez - pos.get_z();
+            mobj->m_MoveDir = wld::AngleABf(pos.get_x(), pos.get_z(), ex, ez);
+            f32 distance = std::sqrt(dx * dx + dz * dz);
+            if (dx >= 0.0f) {
+                mobj->m_MoveSide = 1;
+            } else if (dx < 0.0f) {
+                mobj->m_MoveSide = -1;
+            }
+            f32 frame = mobj->m_MoveCount;
+            f32 speed;
+            f32 moved;
+            if (!(frame != 0.0f)) {
+                speed = mobj->m_MoveSpeed;
+                frame = distance / speed;
+                mobj->m_MoveCount = frame;
+                moved = speed * frame;
+            } else {
+                speed = distance / frame;
+                moved = frame * speed;
+                mobj->m_MoveSpeed = speed;
+            }
+            f32 rest = distance - moved;
+            mobj->m_MoveDistance = rest;
+            if (frame == 0.0f) {
+                as::Context::current()->done();
+                return;
+            }
+            mobj->m_JumpSpeed = (ey - pos.get_y()) / frame + frame * mobj->m_FallAccel * 0.5f;
+            mobj->m_MoveSpeed = speed + rest / frame;
         }
-        math::Vec3 pos = mobj->m_Position;
-        mobj->m_MoveStart = pos;
-        mobj->m_MovePos = pos;
-        mobj->m_MoveTarget = math::Vec3(ex, ey, ez);
-        f32 dx = ex - pos.get_x();
-        f32 dz = ez - pos.get_z();
-        mobj->m_MoveDir = wld::AngleABf(pos.get_x(), pos.get_z(), ex, ez);
-        f32 distance = std::sqrt(dx * dx + dz * dz);
-        if (dx >= 0.0f) {
-            mobj->m_MoveSide = 1;
-        } else if (dx < 0.0f) {
-            mobj->m_MoveSide = -1;
+        f32 step = pouch::g_PouchData->fieldTimeStep;
+        if (step > 0.0f) {
+            do {
+                f32 t = std::fmin(step, 1.0f);
+                f32 speed = mobj->m_JumpSpeed;
+                mobj->m_MovePos.set_y(mobj->m_MovePos.get_y() + speed * t);
+                mobj->m_JumpSpeed = speed - t * mobj->m_FallAccel;
+                if (mobj->m_JumpSpeed < 0.0f &&
+                    mobj->m_MovePos.get_y() < mobj->m_MoveTarget.get_y()) {
+                    mobj->m_MovePos.set_y(mobj->m_MoveTarget.get_y());
+                }
+                f32 x = mobj->m_MovePos.get_x();
+                f32 z = mobj->m_MovePos.get_z();
+                wld::btl::MovePos(t * mobj->m_MoveSpeed, mobj->m_MoveDir, &x, &z);
+                mobj->m_MovePos.set_x(x);
+                mobj->m_MovePos.set_z(z);
+                mobj->m_MoveCount -= t;
+                if (mobj->m_MoveCount <= 0.0f) {
+                    break;
+                }
+                step -= t;
+            } while (step > 0.0f);
         }
-        // The speed from the frames, or the frames from the speed; the rest of the distance
-        // is spread over the frames.
-        f32 frames = mobj->m_MoveCount;
-        f32 speed;
-        f32 covered;
-        if (frames != 0.0f) {
-            speed = distance / frames;
-            covered = frames * speed;
-            mobj->m_MoveSpeed = speed;
-        } else {
-            speed = mobj->m_MoveSpeed;
-            frames = distance / speed;
-            mobj->m_MoveCount = frames;
-            covered = speed * frames;
-        }
-        f32 rest = distance - covered;
-        mobj->m_MoveDistance = rest;
-        if (frames == 0.0f) {
-            as::Context::current()->done();
+        mobj->m_Position = mobj->m_MovePos;
+        if (mobj->m_MoveCount <= 0.0f) {
+            mobj->m_Position = mobj->m_MoveTarget;
+            as::Context::current()->end(as::NATIVE_SUSPEND);
             return;
         }
-        mobj->m_MoveSpeed = speed + rest / frames;
-        mobj->m_JumpSpeed = (ey - pos.get_y()) / frames + frames * mobj->m_FallAccel * 0.5f;
-    }
-    f32 step = pouch::g_PouchData->fieldTimeStep;
-    if (step > 0.0f) {
-        do {
-            f32 t = std::fmin(step, 1.0f);
-            f32 speed = mobj->m_JumpSpeed;
-            mobj->m_MovePos.set_y(mobj->m_MovePos.get_y() + speed * t);
-            mobj->m_JumpSpeed = speed - t * mobj->m_FallAccel;
-            if (mobj->m_JumpSpeed < 0.0f && mobj->m_MovePos.get_y() < mobj->m_MoveTarget.get_y()) {
-                mobj->m_MovePos.set_y(mobj->m_MoveTarget.get_y());
-            }
-            f32 x = mobj->m_MovePos.get_x();
-            f32 z = mobj->m_MovePos.get_z();
-            wld::btl::MovePos(t * mobj->m_MoveSpeed, mobj->m_MoveDir, &x, &z);
-            mobj->m_MovePos.set_x(x);
-            mobj->m_MovePos.set_z(z);
-            mobj->m_MoveCount -= t;
-            if (mobj->m_MoveCount <= 0.0f) {
-                break;
-            }
-            step -= t;
-        } while (step > 0.0f);
-    }
-    mobj->m_Position = mobj->m_MovePos;
-    if (mobj->m_MoveCount <= 0.0f) {
-        mobj->m_Position = mobj->m_MoveTarget;
-        as::Context::current()->end(as::NATIVE_SUSPEND);
+        as::Context::running()->wait();
         return;
     }
-    as::Context::running()->wait();
+    context->done();
 }
 
 // 0x71008242d0

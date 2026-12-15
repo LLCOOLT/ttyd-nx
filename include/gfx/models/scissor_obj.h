@@ -29,11 +29,14 @@ public:
     // Sets the viewport and scissor (slot 19; thunk slot 7, 0x7100960f8c).
     void draw(CommandBuffer& buffer) override;  // 0x7100960eb0
 
-    bool m_Reserved;  // 0x5d0: cleared by the constructor; nothing else reads it (as BatchObj)
+    bool m_Reserved;  // 0x5d0: cleared by ModelObj's constructor; nothing else reads it (as BatchObj)
     u8 pad_5d1[0x5d8 - 0x5d1];
     // The work memory of m_State (none is needed for one viewport).
     u8 m_StateMemory[8];                    // 0x5d8
-    nn::gfx::ViewportScissorState m_State;  // 0x5e0
+    // FAKE: in an anonymous union so that the constructor builds it in its body.
+    union {
+        nn::gfx::ViewportScissorState m_State;  // 0x5e0
+    };
     // The scissor rectangle in 1920x1080 units: x, y, width, height.
     s32 m_Scissor[4];  // 0x628
 };

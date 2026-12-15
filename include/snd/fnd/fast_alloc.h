@@ -285,7 +285,7 @@ public:
         }
         u16 index = m_List.m_Indices[m_List.m_Used];
         m_List.m_Indices[m_List.m_Used++] = 0xffff;
-        T* obj = &m_List.m_Buffer[index];
+        T* obj = reinterpret_cast<T*>(reinterpret_cast<u8*>(m_List.m_Buffer) + static_cast<size_t>(index) * (sizeof(T) + N));
         nn::os::UnlockMutex(&m_List.m_Mutex);
         return obj;
     }

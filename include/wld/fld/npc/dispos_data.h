@@ -23,13 +23,16 @@ struct DisposData {
     u8 pad_5a[0x60 - 0x5a];
     as::string btlSetId;   // m_btlSetId
     as::string modelName;  // 0x78 (not registered)
-    u8 pad_90[0x98 - 0x90];
+    u32 mapCheck;          // 0x90 (DisposNpc::mapCheck)
+    bool traceHitOff;      // 0x94 (DisposNpc::traceHitOff)
+    u8 pad_95[0x98 - 0x95];
     f32 viewAngle;  // m_viewAngle
     f32 viewDist;   // m_viewDist
     // The rest is copied into the dispos record by npc::EntryGenerate.
     f32 viewTop;     // 0xa0
     f32 viewBottom;  // 0xa4
-    u8 pad_a8[0xac - 0xa8];
+    bool viewLineDisabled;  // 0xa8 (DisposNpc::viewLineDisabled)
+    u8 pad_a9[0xac - 0xa9];
     nn::util::Float3 prowlCenter;  // 0xac
     nn::util::Float3 prowlSize;    // 0xb8
     f32 prowlRot;                  // 0xc4
@@ -38,7 +41,13 @@ struct DisposData {
     nn::util::Float3 traceCenter;  // 0xd0
     nn::util::Float3 traceSize;    // 0xdc
     f32 traceRot;                  // 0xe8
-    u8 pad_ec[0x108 - 0xec];
+    s32 traceType;                 // 0xec (DisposNpc::traceType)
+    const char* traceActionType;   // 0xf0 (DisposNpc::traceActionType)
+    f32 distanceHideLength;        // 0xf8 (DisposNpc::distanceHideLength)
+    bool unk_fc;                   // 0xfc (DisposNpc::unk_10c)
+    u8 pad_fd[0x100 - 0xfd];
+    f32 unk_100;                   // 0x100 (DisposNpc::unk_110)
+    u8 pad_104[0x108 - 0x104];
     as::string funcInit;    // m_func_INIT
     as::string funcEntry;   // m_func_ENTRY
     as::string funcMain;    // m_func_MAIN

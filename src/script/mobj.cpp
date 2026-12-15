@@ -92,13 +92,30 @@ static MobjHandle Entry(const as::string& name, const as::string& kind, const ma
     manager->m_ChrList.push_back(*mobj);
     return MobjHandle(mobj);
 }
+// FAKE: gfx::Handle::operator-> with the texture name read between the slot's loads and the
+// serial test (main reads it there; see docs/FAKES.md). Not static: an internal helper would have
+// its handle fields promoted to arguments (ArgumentPromotion), loaded at the call in field order.
+inline wld::base::Model* ModelWithTexture(const gfx::Handle<wld::base::Model>& model, s32 color,
+                                                 const char*& texture) {
+    u32 index = model.m_Index;
+    ::util::HandleSlot* slots = ::util::g_HandleSlots[model.m_Type];
+    ::util::HandleSlot& slot = slots[index];
+    wld::base::Model* object = reinterpret_cast<wld::base::Model*>(slot.object);
+    u64 serial = slot.serial;
+    u64 expected = model.m_Serial;
+    texture = s_ColorTextures[color];
+    return serial == expected ? object : nullptr;
+}
+
 // 0x710060af10
 static void SetColor(MobjHandle handle, s32 color) {
     as::Context::current()->done();
     if (color > TexColorORANGE) {
         return;
     }
-    handle->m_ModelLoads.m_Model->replaceTexture("Main_Albedo", s_ColorTextures[color]);
+    const char* texture;
+    wld::base::Model* model = ModelWithTexture(handle->m_ModelLoads.m_Model, color, texture);
+    model->replaceTexture("Main_Albedo", texture);
 }
 static void SetUniqueColor(MobjHandle handle, as::string color_id) {
     as::Context::current()->done();
