@@ -27,6 +27,11 @@ public:
     // The bytes the vertices (0x710017cf64) and the indices (0x710017cf6c) take.
     ptrdiff_t GetVertexBufferSize() const;
     ptrdiff_t GetIndexBufferSize() const;
+    // The topology (0x710017cf74), the index format (0x710017cf7c) and the index count
+    // (0x710017cf84).
+    PrimitiveTopology GetPrimitiveTopology() const;
+    IndexFormat GetIndexFormat() const;
+    int GetIndexCount() const;
     // Writes the vertices and the indices into the memory of the buffers (calls slot 2,
     // 0x710017cf8c).
     void Calculate(void* vertices, ptrdiff_t vertexSize, void* indices, ptrdiff_t indexSize);

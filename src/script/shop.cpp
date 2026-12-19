@@ -250,19 +250,21 @@ void UpdateShopInfo1() {
         layer->setText(std::string("Lct_Info_Shop_01/Txt_Num_Sdw"), std::string("Shop_Info_Num0"), point);
         layer->playPartAnim("Lct_Info_Shop_01", "Info_Shop_Type_Point", 1, false, false, false);
         std::string id;
-        {
-            std::string name;
-            s32 i = 0;
-            for (shop::ShopPointItem* item = shop::g_ShopPointItems; item->m_Point != -1; item++, i++) {
-                pouch::PouchData* pouch = pouch::g_PouchData;
-                if (item->m_Point <= pouch->shopPoint && ((pouch->shopPointExchanged >> i) & 1) == 0) {
-                    const as::basic_string& itemId = item->m_ItemId;
-                    id.assign(itemId.data(), itemId.size());
-                    name.assign(FindItemData(item->m_ItemId.c_str())->labelName);
-                    layer->playPartAnim("Lct_Info_Shop_01", "Info_Shop_Stock_Present", 2, false, false, false);
-                    return;
-                }
+        std::string name;
+        s32 i = 0;
+        shop::ShopPointItem* item;
+        for (item = shop::g_ShopPointItems; item->m_Point != -1; item++, i++) {
+            pouch::PouchData* pouch = pouch::g_PouchData;
+            if (item->m_Point <= pouch->shopPoint && ((pouch->shopPointExchanged >> i) & 1) == 0) {
+                break;
             }
+        }
+        if (item->m_Point != -1) {
+            const as::basic_string& itemId = item->m_ItemId;
+            id.assign(itemId.data(), itemId.size());
+            name.assign(FindItemData(item->m_ItemId.c_str())->labelName);
+            layer->playPartAnim("Lct_Info_Shop_01", "Info_Shop_Stock_Present", 2, false, false, false);
+            return;
         }
         layer->playPartAnim("Lct_Info_Shop_01", "Info_Shop_Stock_None", 2, false, false, false);
     }
@@ -1118,6 +1120,7 @@ static void ShopMain() {
     // No access while the player cannot take one: the shell's time runs, or Mario is stopped
     // (the goods he stands at is then kept).
     bool noAccess = false;
+    s32 prevCursor = g_ShopWork.m_Unknown144;
     if (!wld::fld::g_Manager->m_PlayerManager->m_Param->canAccess(0)) {
         if (wld::fld::g_Manager->m_PlayerManager->m_Param->m_ShellTime > 0.0f) {
             noAccess = true;
@@ -1133,7 +1136,6 @@ static void ShopMain() {
     if (stopped) {
         noAccess = true;
     }
-    s32 prevCursor = g_ShopWork.m_Unknown144;
 
     g_ShopWork.m_Flags |= 1;
     if (g_ShopWork.m_Flags & 2) {

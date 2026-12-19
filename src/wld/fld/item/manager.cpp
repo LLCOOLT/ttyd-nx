@@ -218,7 +218,7 @@ void Manager::drawDebugName() {
                           item->m_Vanish.timer.elapsed;
                 std::string vanish;
                 char buf[256];
-                if (rem >= 1) {
+                if (static_cast<u32>(rem) >= static_cast<u32>(1)) {
                     f32 ms = (rem * 2) * (1000.0f / 60.0f);
                     sprintf(buf, "%3d:%02d", static_cast<s32>(ms / 1000.0f),
                             static_cast<s32>(fmodf(ms, 1000.0f) / 10.0f));

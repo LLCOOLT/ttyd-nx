@@ -49,20 +49,16 @@ s32 ReadIntUserData(const nn::g3d::ResBone* bone, const char* name, s32 fallback
 
 // 0x710038a93c
 GrassModel::GrassModel(Manager& manager, SceneObj* scene, const models::DefaultObj::CreateArg& arg)
-    : models::DefaultObj(manager, scene, arg) {
-    std::memset(m_InstanceStates, 0, sizeof(m_InstanceStates));
-    std::memset(m_SlotWeights, 0, sizeof(m_SlotWeights));
-    m_NextSlot = 0;
-    m_HitSlot = -1;
-    m_ReturnSlot = -1;
-    m_TextureFile = nullptr;
-
+    : models::DefaultObj(manager, scene, arg), m_NextSlot(0), m_HitSlot(-1), m_ReturnSlot(-1),
+      m_TextureFile(nullptr) {
     GobjManager* gobj = m_Manager->m_GobjManager;
     for (std::unique_ptr<ModelAnimSet>& set : m_AnimSets) {
         ModelAnimSet::CreateArg animArg = {this, m_G3dFile};
         set.reset(new ModelAnimSet(animArg));
         set->m_Timer = static_cast<const sys::time::Timer*>(gobj->m_AnimClock);
     }
+    std::memset(m_InstanceStates, 0, sizeof(m_InstanceStates));
+    std::memset(m_SlotWeights, 0, sizeof(m_SlotWeights));
 
     s32 materialCount = m_G3dModel.GetMaterialCount();
     MaterialParam none = {};
@@ -80,14 +76,16 @@ GrassModel::GrassModel(Manager& manager, SceneObj* scene, const models::DefaultO
         m_UsesEdgeAreaMap[i] = ReadSwitchOption(material, "use_edgearea_map");
     }
 
-    m_BoneMatrices.resize(BONE_MATRIX_COUNT, nn::util::MatrixRowMajor4x4f::ConstantIdentity);
-    nn::util::Vector4fType zero;
-    zero._v = nn::util::neon::VectorZero();
-    m_BoneColors.resize(BONE_MATRIX_COUNT, zero);
-
-    if (m_ShapeVisibility.empty()) {
-        m_ShapeVisibility.resize(1);
+    m_BoneMatrices.resize(BONE_MATRIX_COUNT);
+    for (nn::util::MatrixRowMajor4x4f& matrix : m_BoneMatrices) {
+        matrix = nn::util::MatrixRowMajor4x4f::ConstantIdentity;
     }
+    m_BoneColors.resize(BONE_MATRIX_COUNT);
+    for (nn::util::Vector4f& color : m_BoneColors) {
+        color = nn::util::Vector4f::ConstantZero;
+    }
+
+    m_ShapeVisibility.resize(1);
     for (std::vector<s32>& shapes : m_ShapeVisibility) {
         shapes.resize(m_G3dModel.GetShapeCount(), 0);
     }
@@ -451,6 +449,8 @@ void GrassModel::drawShapes(CommandBuffer& buffer, s32 count) {
             continue;
         }
         const nn::g3d::ResMesh* mesh = m_G3dModel.GetShape(i)->GetResource()->GetMesh(0);
+        // FAKE: FAKE_VALUE (docs/FAKES.md): main keeps the instance count apart from the loop's values.
+        FAKE_VALUE(count);
         mesh->Draw(&buffer.current(), 0, mesh->GetSubMeshCount(), count);
     }
 }

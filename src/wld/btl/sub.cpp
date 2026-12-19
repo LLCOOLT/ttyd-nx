@@ -10,6 +10,7 @@
 #include <random>
 #include <string>
 
+#include "fake.h"
 #include "as/context.h"
 #include "gfx/cam/viewproj.h"
 #include "math/angle.h"
@@ -82,8 +83,9 @@ u32 BtlPadGetTrigger(s32 pad) {
 
 // 0x7100450200
 void BtlPad::update(s32 chan) {
+    f32 step = pouch::g_PouchData->fieldTimeStep;
     m_Data[1] = m_Data[0];
-    m_FrameTime += pouch::g_PouchData->fieldTimeStep;
+    m_FrameTime += step;
     if (m_FrameTime >= 1.0f) {
         ShiftHistory(this);
     }
@@ -113,6 +115,8 @@ void BtlPad::update(s32 chan) {
     }
     if (m_Data[0].stickY <= -threshold) {
         m_Hold[0] |= BTLPAD_STICK_DOWN;
+        // FAKE: see docs/FAKES.md (BtlPad::update).
+        FAKE_BARRIER();
     }
     if (m_Data[0].stickX <= -threshold) {
         m_Hold[0] |= BTLPAD_STICK_LEFT;
@@ -428,12 +432,13 @@ void SplineMakeTable(s32 n, math::Vec3* points, f32* times, math::Vec3* table) {
         f32 rx = h[i] / d[i].get_x();
         f32 ry = h[i] / d[i].get_y();
         f32 rz = h[i] / d[i].get_z();
-        table[i + 1].set_x((d[i + 2].get_x() - d[i + 1].get_x()) - rx * table[i].get_x());
-        table[i + 1].set_y((d[i + 2].get_y() - d[i + 1].get_y()) - ry * table[i].get_y());
-        table[i + 1].set_z((d[i + 2].get_z() - d[i + 1].get_z()) - rz * table[i].get_z());
-        d[i + 1].set_x(2.0f * (times[i + 2] - times[i]) - rx * h[i]);
-        d[i + 1].set_y(2.0f * (times[i + 2] - times[i]) - ry * h[i]);
-        d[i + 1].set_z(2.0f * (times[i + 2] - times[i]) - rz * h[i]);
+        const auto next2 = i + 2;
+        table[i + 1].set_x((d[next2].get_x() - d[i + 1].get_x()) - rx * table[i].get_x());
+        table[i + 1].set_y((d[next2].get_y() - d[i + 1].get_y()) - ry * table[i].get_y());
+        table[i + 1].set_z((d[next2].get_z() - d[i + 1].get_z()) - rz * table[i].get_z());
+        d[i + 1].set_x(2.0f * (times[next2] - times[i]) - rx * h[i]);
+        d[i + 1].set_y(2.0f * (times[next2] - times[i]) - ry * h[i]);
+        d[i + 1].set_z(2.0f * (times[next2] - times[i]) - rz * h[i]);
     }
     table[n - 2].set_x(table[n - 2].get_x() - h[n - 2] * table[n - 1].get_x());
     table[n - 2].set_y(table[n - 2].get_y() - h[n - 2] * table[n - 1].get_y());

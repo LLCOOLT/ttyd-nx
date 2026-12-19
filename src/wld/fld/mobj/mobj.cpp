@@ -1719,10 +1719,9 @@ void Mobj::setMultimapTexture(const std::string& textureName) {
     s32 materialCount = g3dModel->GetMaterialCount();
     for (s32 i = 0; i < materialCount; i++) {
         nn::g3d::MaterialObj* material = g3dModel->GetMaterial(i);
-        const nn::g3d::ResMaterial* res = material->GetResource();
-        s32 textureCount = res->GetTextureCount();
+        s32 textureCount = material->GetResource()->GetTextureCount();
         for (s32 j = 0; j < textureCount; j++) {
-            const char* name = res->GetTextureName(j);
+            const char* name = material->GetResource()->GetTextureName(j);
             size_t len = strlen(name);
             const char* dot = strchr(name, '.');
             if (dot != nullptr) {
@@ -1735,7 +1734,7 @@ void Mobj::setMultimapTexture(const std::string& textureName) {
             if (strncmp(&name[len - 3], "_MM", 3) == 0) {
                 std::string mapName(fld::g_Manager->m_MapData->m_ModelName);
                 std::string objName(m_Name);
-                std::string prefix = mapName + "_" + objName + "_" + res->GetName() + "_";
+                std::string prefix = mapName + "_" + objName + "_" + material->GetResource()->GetName() + "_";
                 std::stringstream prefixSs;
                 for (u8 c : prefix) {
                     if ((c & 0x80) != 0) {
@@ -3124,14 +3123,14 @@ u8 BattleWork::checkMajinai() {
         pouch->majinaiLeft = static_cast<s8>(base + extra - 1);
         return ret;
     }
-    if (pouch->majinaiUsed != 0) {
-        return pouch->majinaiUsed;
+    if (pouch::g_PouchData->majinaiUsed != 0) {
+        return pouch::g_PouchData->majinaiUsed;
     }
-    pouch->majinaiLeft--;
-    if (pouch->majinaiLeft > 0) {
+    pouch::g_PouchData->majinaiLeft--;
+    if (pouch::g_PouchData->majinaiLeft > 0) {
         return ret;
     }
-    pouch->majinaiLeft = 0;
+    pouch::g_PouchData->majinaiLeft = 0;
     if ((m_FieldBattleInfo->m_SetData->m_Flags & 0x20) != 0) {
         s32 powerRate = static_cast<s32>(FindBtlParamValue("MJEFF_POWER_UP_RATE_EVENT"));
         s32 defRate = static_cast<s32>(FindBtlParamValue("MJEFF_DEFENCE_UP_RATE_EVENT"));
@@ -3165,7 +3164,7 @@ u8 BattleWork::checkMajinai() {
             ret = 3;
         }
     }
-    pouch->majinaiUsed = ret;
+    pouch::g_PouchData->majinaiUsed = ret;
     return ret;
 }
 

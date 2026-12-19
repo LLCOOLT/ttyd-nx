@@ -485,7 +485,8 @@ inline void MulAxisRotate(nn::util::MatrixRowMajor4x3fType* matrix, s32 axis, f3
 void Srt::setTransform(const nn::util::Vector3fType& translate,
                        const nn::util::Vector3fType& rotate,
                        const nn::util::Vector3fType& scale) {
-    if (translate._v[0] == 0.0f && translate._v[1] == 0.0f && translate._v[2] == 0.0f &&
+    float32x4_t t = translate._v;
+    if (t[0] == 0.0f && t[1] == 0.0f && t[2] == 0.0f &&
         rotate._v[0] == 0.0f && rotate._v[1] == 0.0f && rotate._v[2] == 0.0f &&
         scale._v[0] == 1.0f && scale._v[1] == 1.0f && scale._v[2] == 1.0f) {
         return;
@@ -506,7 +507,7 @@ void Srt::setTransform(const nn::util::Vector3fType& translate,
         s.val[3] = vdupq_n_f32(0.0f);
         matrix._m = nn::util::neon::MatrixMultiply4x3(matrix._m, s);
     }
-    matrix._m.val[3] = translate._v;
+    matrix._m.val[3] = t;
     m_Matrix->m_Mtx = matrix;
     *m_Matrix->m_OwnerDirty = true;
 }
@@ -1133,6 +1134,16 @@ bool HasAnim(const nn::g3d::ResFile* res, const char* name) {
 // What the model is built from: the usual arguments, then the effect's data and the emitter that
 // shows it.
 struct EffectModelCreateArg : gfx::models::DefaultObj::CreateArg {
+    EffectModelCreateArg() {
+        m_Name = nullptr;
+        m_File = nullptr;
+        m_Option = nullptr;
+        m_Flags = 0;
+        m_MemoryPoolSet = nullptr;
+        m_Data = nullptr;
+        m_Emitter = nullptr;
+    }
+
     const EffectData* m_Data;  // 0x28
     ModelEmitter* m_Emitter;   // 0x30
 };
@@ -1154,25 +1165,21 @@ struct EffectModelCreateArg : gfx::models::DefaultObj::CreateArg {
 // would inline this draft otherwise (smaller than the original, or another shape).
 __attribute__((noinline)) ModelEmitter::ModelEmitter(u32 category, gfx::SceneObj* scene, const char* name, fs::File* file,
                            const EffectData* data)
-    : Emitter(category, scene, name, data), m_IsKilled(false), m_Model(nullptr) {
+    : Emitter(category, scene, name, data), m_IsKilled(false) {
     EffectModelCreateArg arg;
-    arg.m_Name = nullptr;
     arg.m_File = file;
-    arg.m_Option = nullptr;
-    arg.m_Flags = 0;
-    arg.m_MemoryPoolSet = nullptr;
-    arg.m_Data = data;
-    arg.m_Emitter = this;
     nn::g3d::ResFile* res = nn::g3d::ResFile::ResCast(file->getData());
     arg.m_Flags = res->GetModelDic() != nullptr ? res->GetModelDic()->FindIndex(data->m_ModelName) : -1;
+    arg.m_Data = data;
+    arg.m_Emitter = this;
     gfx::models::EffectModelObj* model = new (mem::g_Manager->Alloc(sizeof(gfx::models::EffectModelObj), 0x10, 0))
         gfx::models::EffectModelObj(*scene->m_Manager, scene, arg);
-    model->m_Emitter = this;
+    model->m_Emitter = arg.m_Emitter;
     scene->addModel(model);
     m_Model = model;
     model->prepare();
     // The animations run on this emitter's clock.
-    model->m_AnimSet->m_Timer = reinterpret_cast<const sys::time::Timer*>(&m_Timer);
+    m_Model->m_AnimSet->m_Timer = reinterpret_cast<const sys::time::Timer*>(&m_Timer);
 
     bool playedFirst = false;
     s32 startFrame = -1;
@@ -1198,7 +1205,10 @@ __attribute__((noinline)) ModelEmitter::ModelEmitter(u32 category, gfx::SceneObj
         if (data->m_RandomStartFrame) {
             if (startFrame < 0) {
                 gfx::ModelAnim* first = m_Model->m_AnimSet->m_Anims[i].get();
-                f32 end = first != nullptr && first->m_FrameCtrl != nullptr ? first->m_FrameCtrl->m_EndFrame : 0.0f;
+                f32 end = 0.0f;
+                if (first != nullptr && first->m_FrameCtrl != nullptr) {
+                    end = first->m_FrameCtrl->m_EndFrame;
+                }
                 std::uniform_int_distribution<s32> dist(0, static_cast<s32>(end) - 1);
                 startFrame = dist(math::g_RandomEngine);
             }

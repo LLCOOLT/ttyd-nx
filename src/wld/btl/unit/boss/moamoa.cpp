@@ -388,8 +388,10 @@ s32 MoamoaBomb(bool isFirstCall) {
             for (f32 step = pouch::g_PouchData->fieldTimeStep; step > 0.0f;) {
                 f32 dt = std::fmin(step, 1.0f);
                 if (elem->pos2.get_y() >= -500.0f) {
-                    elem->pos2 = math::Vec3(elem->pos2.get_x() + elem->vel.get_x(), elem->pos2.get_y() + elem->vel.get_y(),
-                                            elem->pos2.get_z() + elem->vel.get_z());
+                    auto mut_a179 = elem->pos2.get_y() + elem->vel.get_y();
+                    auto mut_a180 = elem->pos2.get_z() + elem->vel.get_z();
+                    elem->pos2 = math::Vec3(elem->pos2.get_x() + elem->vel.get_x(), mut_a179,
+                                            mut_a180);
                     elem->vel.set_y(elem->vel.get_y() - dt);
                 }
                 step -= dt;

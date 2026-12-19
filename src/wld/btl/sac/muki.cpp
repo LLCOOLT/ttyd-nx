@@ -382,11 +382,15 @@ void MukiCursor() {
         f32 moveFrame;
         if (!(ac->m_MukiFlags & SAC_MUKI_FLAG_WEAK)) {
             moveFrame = GetParam("SAC_MUKI_NORMAL_CURSOR_MOVE_FRAME");
+            if (ac->m_MukiCursorTimer > moveFrame) {
+                ac->m_MukiCursorTimer = moveFrame;
+            }
         } else {
+            // The clamp in each arm, as main lays it out.
             moveFrame = GetParam("SAC_MUKI_DOKU_CURSOR_MOVE_FRAME");
-        }
-        if (ac->m_MukiCursorTimer > moveFrame) {
-            ac->m_MukiCursorTimer = moveFrame;
+            if (ac->m_MukiCursorTimer > moveFrame) {
+                ac->m_MukiCursorTimer = moveFrame;
+            }
         }
         ac->m_MukiCursorPos.set_x(IntplValue(ac->m_MukiCursorStart.get_x(), ac->m_MukiCursorEnd.get_x(),
                                              decelType + 4, static_cast<s32>(ac->m_MukiCursorTimer),
@@ -545,13 +549,14 @@ void MukiIcon() {
                 panel.m_Kind = kind;
                 work->m_MukiNoPoisonCount++;
             }
+            s32& panelKind = panel.m_Kind;
             if (work->m_MukiNoPoisonCount >= static_cast<s32>(GetParam("SAC_MUKI_DOKU_KINOKO_NOT_APPEAR"))) {
                 work->m_MukiNoPoisonCount = 0;
                 if (work->m_MukiPoisonLeft > 0) {
-                    panel.m_Kind = 2;
+                    panelKind = 2;
                 }
             }
-            if (panel.m_Kind == 2) {
+            if (panelKind == 2) {
                 work->m_MukiPoisonLeft--;
             }
             panel.m_Rot.set_y(0.0f);

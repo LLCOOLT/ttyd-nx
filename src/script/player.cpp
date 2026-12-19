@@ -447,6 +447,7 @@ __attribute__((noinline)) void _StopPlayer(as::Context* context, const char* nam
 void _StopWaitPlayer(as::Context* context, const char* name, bool wait_ground, bool no_move, s32 pri,
                      bool wait_state, bool no_hit, bool auto_fall, bool ride_off, bool stay_anim) {
     s32& step = as::Context::current()->m_NativeWork.refInt();
+    wld::fld::party::Party* party = wld::fld::party::g_Manager->m_Following;
     as::ContextHandle& waiting = as::Context::current()->m_NativeWork2.refHandle();
     s32& retries = as::Context::current()->m_NativeWorks[0].refInt();
     if (context->isFirstCall()) {
@@ -455,7 +456,6 @@ void _StopWaitPlayer(as::Context* context, const char* name, bool wait_ground, b
         waiting = as::ContextHandle();
     }
     Player* mario = GetMario();
-    wld::fld::party::Party* party = wld::fld::party::g_Manager->m_Following;
     if (step == 0) {
         const char* styleName = mario->m_Style->m_Name;
         if (std::string_view(styleName) == "MarioBarrelLift") {
@@ -1376,9 +1376,10 @@ static bool CheckFreeSpace() {
         math::Vec3 to = from + offset;
         CollisionSegment segment;
         segment.m_Start = from;
+        auto mut_h22 = g_CollisionScene;
         segment.m_End = to;
         CollisionResult result;
-        if (g_CollisionScene->checkFloor(segment, &result)) {
+        if (mut_h22->checkFloor(segment, &result)) {
             return false;
         }
     }

@@ -62,16 +62,6 @@ inline nn::util::Vector3fType ToClip(f32 x, f32 y) {
 // The battle's 3D camera.
 inline gfx::Camera* GetCamera3d() { return g_Wld->m_GfxObj->getCamera3d(); }
 
-// Mario's unit (the loop's search has no end test: Mario is always there).
-inline unit::BTLUNIT* FindMario() {
-    unit::BTLUNIT** units = g_BattleWork->m_Units;
-    while (*units == nullptr || (*units)->m_KindId != unit::KIND_ID_MARIO ||
-           (*units)->m_Belong != unit::BTL_BELONG_PLAYER) {
-        units++;
-    }
-    return *units;
-}
-
 // True for the units the scissors do not hurt (the Shadow Queen's invincible forms).
 inline bool IsScissorImmune(const unit::BTLUNIT* unit) {
     return unit->m_Kind == "UNITKIND_ENEMY_BLACK_PEACH" || unit->m_Kind == "UNITKIND_ENEMY_SHADOW_QUEEN_MUTEKI" ||
@@ -168,8 +158,10 @@ void Tess(math::Vec2* points, s32 count) {
     }
     SacScissorTri* tri = &ac->m_ScissorTris[ac->m_ScissorTriCount];
     for (s32 k = 0; k < 3; k++) {
-        tri->m_X[k] = points[k].x;
-        tri->m_Y[k] = points[k].y;
+        f32 x = points[k].x;
+        f32 y = points[k].y;
+        tri->m_X[k] = x;
+        tri->m_Y[k] = y;
     }
     ac->m_ScissorTriCount++;
     g_BattleAllocator.Free(points);
@@ -502,7 +494,8 @@ s32 ScissorControl(bool first) {
             s32 count = (*pointCount);
             f32 ox;
             f32 oy;
-            for (s64 i = 0; i < count - 3; i++) {
+            s64 i = 0;
+            for (; i < count - 3; i++) {
                 if (!ScissorIntersection(points[i].x, points[i].y, points[i + 1].x, points[i + 1].y, points[count - 2].x,
                                          points[count - 2].y, points[count - 1].x, points[count - 1].y, &ox, &oy)) {
                     count = (*pointCount);
@@ -563,7 +556,6 @@ s32 ScissorControl(bool first) {
 bool ScissorIntersection(f32 x1, f32 y1, f32 x2, f32 y2, f32 x3, f32 y3, f32 x4, f32 y4, f32* ox, f32* oy) {
     f32 dx1 = x2 - x1;
     f32 dy1 = y2 - y1;
-    f32 dx2 = x4 - x3;
     f32 maxx, minx;
     if (x1 <= x2) {
         minx = x1;
@@ -599,6 +591,7 @@ bool ScissorIntersection(f32 x1, f32 y1, f32 x2, f32 y2, f32 x3, f32 y3, f32 x4,
     }
     // Per segment: 0 sloped, 1 vertical, 2 horizontal.
     s32 kind1 = dy1 == 0.0f ? 2 : (dx1 == 0.0f ? 1 : 0);
+    f32 dx2 = x4 - x3;
     s32 kind2 = dy2 == 0.0f ? 2 : (dx2 == 0.0f ? 1 : 0);
 
     if ((kind1 | kind2) == 0) {
@@ -706,7 +699,7 @@ bool ScissorIntersection(f32 x1, f32 y1, f32 x2, f32 y2, f32 x3, f32 y3, f32 x4,
 // 0x71004d5390
 s32 ScissorDamage(bool pre) {
     ACWork* ac = g_BattleWork->m_AC;
-    unit::BTLUNIT* mario = FindMario();
+    unit::BTLUNIT* mario = g_BattleWork->getMario();
     s32 hitCount = 0;
     s32 unitCount = 0;
     bool allHit = true;
@@ -1012,18 +1005,20 @@ bool ScissorCross(math::Vec2* a, math::Vec2* b, math::Vec2* points, s32 count) {
     f32 ox;
     f32 oy;
     // A chord that crosses an edge is no diagonal.
-    for (s32 k = 0; k < count; k++) {
+    s32 k = 0;
+    do {
         const math::Vec2& p = points[k];
         const math::Vec2& q = points[k + 1 != count ? k + 1 : 0];
         if (Intersection2(a->x, a->y, b->x, b->y, p.x, p.y, q.x, q.y, xs, ys)) {
             return 0;
         }
-    }
+    } while (++k != count);
     // The crossings of the chord's line with the edges, from -1000 to 1000 along it.
     xs[0] = -1000.0f;
     ys[0] = -1000.0f;
     s32 n = 1;
-    for (s32 i = 0; i < count; i++) {
+    s32 i = 0;
+    do {
         math::Vec2* cur = &points[i];
         math::Vec2* next = &points[i + 1 != count ? i + 1 : 0];
         if (!Intersection4(a->x + 1.0f, a->y, b->x + 1.0f, b->y, cur->x, cur->y, next->x, next->y, &ox, &oy)) {
@@ -1050,7 +1045,7 @@ bool ScissorCross(math::Vec2* a, math::Vec2* b, math::Vec2* points, s32 count) {
         xs[n] = ox;
         ys[n] = oy;
         n++;
-    }
+    } while (++i != count);
     xs[n] = 1000.0f;
     ys[n] = 1000.0f;
     // Sorted along the chord: the chord's middle is inside when an odd number come before it.

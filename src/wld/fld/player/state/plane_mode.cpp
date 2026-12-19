@@ -56,9 +56,7 @@ PlaneMode::~PlaneMode() {}
 // 0x71008dc6b0
 void PlaneMode::enter(Player* player) {
     s32 side = m_Side;
-    if (side != 0) {
-        m_FrontStart = side == PLANE_SIDE_FRONT;
-    } else {
+    if (!(side != 0)) {
         // A look for the ground under the player; what it finds is not used.
         math::Vec3 from = player->m_Position + math::Vec3(0.0f, 0.1f, 0.0f);
         math::Vec3 to = player->m_Position + math::Vec3(0.0f, -8.0f, 0.0f);
@@ -68,6 +66,8 @@ void PlaneMode::enter(Player* player) {
         CollisionResult result;
         g_CollisionScene->checkSegment(&result, segment, nullptr, PLANE_GROUND_COLLISION_MASK);
         m_FrontStart = false;
+    } else {
+        m_FrontStart = side == PLANE_SIDE_FRONT;
     }
     // The work is copied from a default-constructed local (main stores it as four 8-byte words).
     Glide glide;
@@ -117,8 +117,10 @@ void PlaneMode::enter(Player* player) {
     player->m_Direction.m_CorrectAngle = 0.0f;
     TouchedPrevVec().clear();
     cam::CharacterBlend* blend = g_Wld->m_CamManager->m_CharacterBlend;
-    blend->m_Target = s_Params.m_CameraBlend;
-    blend->m_Step = s_Params.m_CameraBlend * s_Params.m_CameraBlendRate;
+    auto target = s_Params.m_CameraBlend;
+    auto step = s_Params.m_CameraBlend * s_Params.m_CameraBlendRate;
+    blend->m_Target = target;
+    blend->m_Step = step;
     player->startPartyBye();
     if (m_FrontStart) {
         // The model turned to face the other way.

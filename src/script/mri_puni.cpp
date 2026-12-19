@@ -101,13 +101,13 @@ static void Init() {
 
         PathTable* tableB = reinterpret_cast<PathTable*>(system->m_PathsB);
         path = mri::g_PuniPathsB[i];
-        tableB->paths[i] = path;
         length = 0;
         while ((end = path[length]) < 0xfffffffe) {
             length++;
         }
         tableB->ends[i] = end;
         tableB->lengths[i] = length;
+        tableB->paths[i] = path;
     }
     mri::InitPuniSystem();
     mri::CreatePunis(0xd2, name, mri::InitPuniCallback, mri::UpdatePuniCallback,

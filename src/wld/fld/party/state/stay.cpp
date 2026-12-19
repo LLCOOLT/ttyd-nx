@@ -5,6 +5,7 @@
 #include <string_view>
 
 #include "as/manager.h"
+#include "fake.h"
 #include "nn/util/util_MathEst.h"
 #include "nn/util/util_VectorZeroW.h"
 #include "pouch/pouch.h"
@@ -118,6 +119,26 @@ static bool HitsToMarioSide(Party* party, player::Player* mario, const math::Vec
     return g_CollisionScene->checkSegment(&result, seg, nullptr, FOLLOW_COLLISION_MASK);
 }
 
+// Follows again once the target has gone far enough (inline in Stay::update; the party and the
+// follow test come by reference, which sets main's frame).
+static inline void FollowWhenFar(Party*& party, const bool& canFollow) {
+    if (canFollow && party->m_FollowReset.get() && party->m_LostLevel != 2 &&
+        party->m_TargetDistance > party->m_LostTime) {
+        f32 distance = party->m_TargetDistance;
+        bool nearFollow = party->m_NearFollow;
+        f32 radius = FollowRadius(party);
+        if (!nearFollow) {
+            if (distance >= radius + 1.5f) {
+                party->changeState(STATE_DASH, false);
+            } else if (distance >= FollowRadius(party) + 1.0f) {
+                party->changeState(STATE_WALK, false);
+            }
+        } else if (distance >= radius + 0.0f) {
+            party->changeState(STATE_DASH, false);
+        }
+    }
+}
+
 // 0x710057562c
 void Stay::update(Party* party) {
     player::Player* mario = fld::g_Manager->m_PlayerManager->find("mario");
@@ -180,27 +201,15 @@ void Stay::update(Party* party) {
                     static_cast<s32>(manager->m_NpcManager->m_BattleEntries.size()) <= 0 &&
                     !manager->m_BattleStarting && !pouch::g_PouchData->gameoverNoCheck;
     } else {
+        // FAKE: FAKE_VALUE (docs/FAKES.md): main keeps Mario's pointer in its own register here.
+        FAKE_VALUE(mario);
         canFollow = !manager->m_InBattle &&
                     static_cast<s32>(manager->m_NpcManager->m_BattleEntries.size()) <= 0 &&
                     !manager->m_BattleStarting && !(mario->m_InDamageEvent | pouch::g_PouchData->gameoverNoCheck) &&
                     !player::Player::isRunning(mario->m_DamageEvent) &&
                     !player::Player::isRunning(mario->m_SystemCtrlEvent) && !mario->m_PartyNoFollowArea;
     }
-    if (canFollow && party->m_FollowReset.get() && party->m_LostLevel != 2 &&
-        party->m_TargetDistance > party->m_LostTime) {
-        f32 distance = party->m_TargetDistance;
-        bool nearFollow = party->m_NearFollow;
-        f32 radius = FollowRadius(party);
-        if (!nearFollow) {
-            if (distance >= radius + 1.5f) {
-                party->changeState(STATE_DASH, false);
-            } else if (distance >= FollowRadius(party) + 1.0f) {
-                party->changeState(STATE_WALK, false);
-            }
-        } else if (distance >= radius + 0.0f) {
-            party->changeState(STATE_DASH, false);
-        }
-    }
+    FollowWhenFar(party, canFollow);
     if (party->m_FollowJump) {
         party->changeState(STATE_JUMP);
     }

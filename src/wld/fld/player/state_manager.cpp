@@ -109,6 +109,14 @@
 
 template class wld::base::StateManager<wld::fld::player::Player, wld::fld::player::PlayerStateId>;
 
+// FAKE: an annotation on a bool (as u32) that ranks it above later loads in Reassociate; nothing
+// is emitted for it. Without MATCHING it is the plain value.
+#if MATCHING
+#define FAKE_ORDER_FLAG(x) static_cast<bool>(__builtin_annotation(static_cast<u32>(x), "fake"))
+#else
+#define FAKE_ORDER_FLAG(x) (x)
+#endif
+
 namespace wld {
 namespace fld {
 namespace player {
@@ -290,7 +298,7 @@ void PlayerStateManager::updateMoveSpeed() {
     Player* player = m_Player;
     PlayerKey& key = player->getKey();
     bool walkOnly = (key.keys.hold & KEY_WALK) == 0 || (key.disabled & KEY_WALK) != 0;
-    bool flat = (player->m_Pera->m_Type == chr::PERA_BACKGROUND) | player->m_Koopa2D;
+    bool flat = (player->m_Pera->m_Type == chr::PERA_BACKGROUND) || player->m_Koopa2D;
     s32 level = updateStick(walkOnly, flat | walkOnly);
     player = m_Player;
     const PlayerStyle* style = player->m_Style.get();
@@ -700,17 +708,6 @@ void PlayerStateManager::setSwimJumpData(bool swim) {
 __attribute__((used)) static const char* const s_SwimJumpNames[] = {
     "koopa_swim_lv0", "koopa_swim_lv1", "koopa_swim_lv2", "koopa_swim_lv3",
 };
-
-// Not static: a file-local helper gets its `const f32&` turned into a value, loaded before the height,
-// and the multiply then takes its operands the other way round.
-inline bool IsKoopaInWater(Player* player, const f32& scale) {
-    if (!player->m_Koopa2D) {
-        return false;
-    }
-    f32 height = player->m_Style->m_HitSize.get_y() * 2.0f + player->m_Style->m_HitOffsetY;
-    math::Vec3 pos = player->m_Position + math::Vec3(0.0f, height * scale, 0.0f);
-    return !col::FindHitShape("BB_Water", pos, 0.0f).empty();
-}
 
 // 0x710053e708
 void PlayerStateManager::updateJumpData() {
@@ -1882,8 +1879,10 @@ void PlayerStateManager::postCollisionCommon() {
     collision::dbg::DebugFlag& flags = collision::dbg::g_DebugFlag;
     bool slide = ice || flags.m_SlideAlways;
     bool keep = slide && !flags.m_NoSlide;
+    // FAKE: FAKE_ORDER_FLAG keeps the or as airborne | rising (Reassociate otherwise puts the
+    // later-loaded rising flag first; main `orr w10, w11, w10`). docs/FAKES.md.
     if (keep && (player->m_SlideWithStick || level == 0) &&
-        !(player->m_HitObj->m_Airborne | player->m_HitObj->m_Rising)) {
+        !(FAKE_ORDER_FLAG(player->m_HitObj->m_Airborne) | player->m_HitObj->m_Rising)) {
         player->m_MoveSpeed = 0.0f;
         f32 speed = m_Player->m_SlideVecPrev.Length();
         flags.m_Friction = speed < flags.m_SlideFastSpeed ? flags.m_SlideFriction : flags.m_SlideFrictionFast;
@@ -1900,9 +1899,8 @@ bool StopWait::requestStop(Player* player, std::string_view name, const as::Cont
     StopRestart& entry = restarts.back();
     entry.name.assign(name.data(), name.size());
     entry.context = context;
-    entry.mode = 2;
     bool take;
-    if ((!stopped || restarting) && !request) {
+    if ((!stopped | restarting) && !request) {
         nextNoWaitAccess = false;
         this->priority = 0;
         flags = 0;
@@ -1932,6 +1930,7 @@ bool StopWait::requestStop(Player* player, std::string_view name, const as::Cont
     }
     stopFrames = 0;
     sys::SetSystemFlag(sys::SYSTEM_FLAG_STOP, true);
+    entry.mode = 2;
     restarting = false;
     this->name.assign(name.data(), name.size());
     this->priority = priority;

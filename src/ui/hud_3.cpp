@@ -1415,7 +1415,7 @@ inline const char* GetMonosiriPlaceLabel(const char* kind) {
                                                  std::strcmp(place, "menu_monosiri_nara") != 0))) {
         s32 index = GetMonosiriPlaceIndex(kind);
         if (index == 0) {
-            if (data == nullptr || (place = data->place) == nullptr) {
+            if (__builtin_expect(data == nullptr || (place = data->place) == nullptr, 0)) {
                 place = "menu_monosiri_nara";
             }
         } else {

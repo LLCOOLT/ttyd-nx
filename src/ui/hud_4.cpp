@@ -993,7 +993,7 @@ bool StatusWindowCheck() {
     }
     Layer* status = g_Manager->findBind("Info_Status");
     if (status == nullptr || !IsAnimEndAs(status, 0, "Info_Status_In")) {
-        if (!(coinIn || coinMax)) {
+        if (!(coinMax || coinIn)) {
             return false;
         }
     }

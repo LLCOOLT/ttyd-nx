@@ -198,7 +198,7 @@ void winMarioDisp(s32 camera, WinWork* wp, s32 sheet) {
     }
     const char* title = rank != nullptr ? rank->msg : nullptr;
     if (!menu.m_Parts.empty()) {
-        s32 width = winCalcTextWidth(wp, &menu, nullptr, "Txt_Rank", "MainMenuMario_Status_06", title);
+        u32 width = winCalcTextWidth(wp, &menu, nullptr, "Txt_Rank", "MainMenuMario_Status_06", title);
         gfx::lct::Locator* lct = menu.m_Parts.empty() ? nullptr : menu.findLocator("Lct_Rank");
         if (lct != nullptr) {
             // The title is centred on the locator: it moves left by half its width.

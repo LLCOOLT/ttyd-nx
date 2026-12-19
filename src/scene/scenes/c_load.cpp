@@ -685,9 +685,7 @@ void C_Load::updateSelect() {
             CheckSlot(pouch, 1);
             m_Mode = MODE_DELETE_CHECK_1;
         } else {
-            save::g_Manager->m_Storage->post(
-                std::bind(&save::data::Config::remove, static_cast<save::data::Config*>(save::g_Manager->m_Config)),
-                false);
+            save::g_Manager->m_Config->requestRemove();
             m_Mode = MODE_DELETE_DONE_WAIT;
         }
         break;
@@ -1120,14 +1118,18 @@ void C_Load::openWindow() {
     m_Target = -1;
 }
 
+static inline void AppendNumber(std::string& type, s32 n) {
+    type += std::to_string(n);
+}
+
 // 0x7100a1eb4c
 void C_Load::setupSlot(s32 slot, s32 pouchIndex) {
-    pouch::PouchData data = m_Pouches[pouchIndex];
     ui::Layer& layer = m_SlotLayers[slot];
+    pouch::PouchData data = m_Pouches[pouchIndex];
     bool hasData = m_SlotHasData[pouchIndex];
 
     std::string type = "SaveSlot_Type_";
-    type += std::to_string(slot + 1);
+    AppendNumber(type, slot + 1);
     layer.playAnim(type.c_str(), 0, false, false, false);
     layer.playAnim("SaveSlot_Arrow_Off", ARROW_CHANNEL, false, false, false);
     layer.setText("Txt_SlotTitle", "SaveSlot_SlotTitle", slot + 1, 0, 0, 0, 0);

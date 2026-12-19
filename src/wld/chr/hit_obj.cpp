@@ -345,12 +345,11 @@ __attribute__((noinline)) void HitObj::updateProbes() {
     // player) and the centre.
     headProbes[4].offset = math::Vec3(0.0f, 0.0f, 0.0f);
     f32 wide = probeRateWide;
-    f32 x = wide * baseSize.get_x();
     f32 z = wide * baseSize.get_z();
-    math::Vec3 h0(x, 0.0f, z);
-    math::Vec3 h1(x, 0.0f, -z);
-    math::Vec3 h2(-x, 0.0f, -z);
-    math::Vec3 h3(-x, 0.0f, z);
+    math::Vec3 h0(wide * baseSize.get_x(), 0.0f, z);
+    math::Vec3 h2(-(wide * baseSize.get_x()), 0.0f, -z);
+    math::Vec3 h1(wide * baseSize.get_x(), 0.0f, -z);
+    math::Vec3 h3(-(wide * baseSize.get_x()), 0.0f, z);
     headProbes[4].dir = matrix.get_axis_y();
     headProbes[3].dir = matrix.get_axis_y();
     headProbes[2].dir = matrix.get_axis_y();
@@ -766,7 +765,7 @@ static void SetFaceHit(FaceHit* hit, const FaceHit& query) {
 // switched-off part of `scene`; -1 after the last.
 static inline void SelectCeilings(const HitObj* obj, const CCollisionScene& scene, u64 exclude, s32* indices) {
     s32 count = 0;
-    for (s32 i = 0; i < obj->faceCount; i++) {  // unsigned compare: cbz guard, as main
+    for (s32 i = 0; i < static_cast<s32>(obj->faceCount); i++) {
         indices[count] = -1;
         const CFaceHitQuery::Face& face = obj->faces.data[i];
         if (vgetq_lane_f32(face.m_Normal._v, 0) == 2.0f || (face.m_Info.m_Attribute & exclude) ||
@@ -820,8 +819,8 @@ bool GroundRing::check() {
             continue;
         }
         m_Found = true;
-        m_Time = time;
         m_Info = lower.m_Info;
+        m_Time = time;
         m_Normal._v = vsetq_lane_f32(0.0f, lower.m_Normal._v, 3);
         m_Pos._v = vsetq_lane_f32(0.0f, lower.m_Pos._v, 3);
         reinterpret_cast<nn::util::Vector3fType*>(m_Work)->_v = vsetq_lane_f32(0.0f, lower.m_Work._v, 3);
@@ -964,8 +963,9 @@ bool HitObj::checkHead(const CCollisionScene* scene, u64 exclude, FaceHit* out) 
     SelectCeilings(this, *scene, exclude, indices);
     // From the feet to the top of the head: the step height and twice the half height.
     math::Vec3 start(pos);
+    f32 step = offsetY;
     math::Vec3 end(pos);
-    end.set_y(offsetY + (baseSize.get_y() + baseSize.get_y()) + end.get_y());
+    end.set_y(step + (baseSize.get_y() + baseSize.get_y()) + end.get_y());
     FaceHit query;
     CFaceList list = {faces.data, faces.size};
     if (!HitSegmentFaces(start, end, reinterpret_cast<CFaceHitQuery*>(&query), &list, nullptr, indices, 0, 0) ||
@@ -1561,11 +1561,11 @@ void HitFaceSelection::selectFloors(HitObj* obj, const CCollisionScene* scene, u
 
 // 0x71009006a8
 namespace {
-// Incomplete (add stays U, 9 instructions left): main keeps the vector's begin and end from before
-// the allocation and the new element's copy and walks the old elements with them, which clang only
-// does when the list cannot alias that memory, so the push goes through a __restrict pointer.
-// Left: main reads m_Hits' begin again after moving the old elements (ours reuses it), i.e. main's
-// relocation loop was not covered by the noalias scope.
+// Main keeps the vector's begin and end from before the allocation and the new element's copy and
+// walks the old elements with them, which clang only does when the list cannot alias that memory,
+// so the push goes through a __restrict pointer. Main reads m_Hits' begin again after moving the
+// old elements: its relocation loop is outside the noalias scope, which MemAllocator::construct's
+// assume gives (FAKE, see include/global/c_collision_scene.h).
 void PushHit(HitFaceHitList* __restrict list, const HitFaceHit& hit) {
     list->m_Hits.push_back(hit);
 }
@@ -1796,6 +1796,23 @@ void SweepProbeFaces(f32 radius, HitFaceHitList* list, const math::Vec3& center,
     }
 }
 
+// FAKE: always_inline copy of libc++'s std::remove_if (docs/FAKES.md): main inlines the three
+// remove_if calls of SortFaceHits; ours keeps two of them out of line.
+template <class It, class Pred>
+static __attribute__((always_inline)) inline It RemoveIfInline(It first, It last, Pred pred) {
+    first = std::find_if<It, Pred&>(first, last, pred);
+    if (first != last) {
+        It i = first;
+        while (++i != last) {
+            if (!pred(*i)) {
+                *first = std::move(*i);
+                ++first;
+            }
+        }
+    }
+    return first;
+}
+
 // 0x71008fef40
 void SortFaceHits(HitFaceHitList* list, const math::Vec3& velocity, bool skipSideTest) {
     list->m_Push = math::Vec3(0.0f, 0.0f, 0.0f);
@@ -1853,7 +1870,7 @@ void SortFaceHits(HitFaceHitList* list, const math::Vec3& velocity, bool skipSid
         break;
     case 2:
         // Only the face hits.
-        sorted.erase(std::remove_if(sorted.begin(), sorted.end(),
+        sorted.erase(RemoveIfInline(sorted.begin(), sorted.end(),
                                     [](const SortedFaceHit& entry) { return entry.m_Edge; }),
                      sorted.end());
         break;
@@ -1867,7 +1884,7 @@ void SortFaceHits(HitFaceHitList* list, const math::Vec3& velocity, bool skipSid
         // Only the face hits when there is one.
         if (std::count_if(sorted.begin(), sorted.end(), [](const SortedFaceHit& entry) { return !entry.m_Edge; }) !=
             0) {
-            sorted.erase(std::remove_if(sorted.begin(), sorted.end(),
+            sorted.erase(RemoveIfInline(sorted.begin(), sorted.end(),
                                         [](const SortedFaceHit& entry) { return entry.m_Edge; }),
                          sorted.end());
         }
@@ -1876,7 +1893,7 @@ void SortFaceHits(HitFaceHitList* list, const math::Vec3& velocity, bool skipSid
         // Only the face hits when there is one; otherwise mode 6 works as mode 1.
         if (std::count_if(sorted.begin(), sorted.end(), [](const SortedFaceHit& entry) { return !entry.m_Edge; }) !=
             0) {
-            sorted.erase(std::remove_if(sorted.begin(), sorted.end(),
+            sorted.erase(RemoveIfInline(sorted.begin(), sorted.end(),
                                         [](const SortedFaceHit& entry) { return entry.m_Edge; }),
                          sorted.end());
         } else {

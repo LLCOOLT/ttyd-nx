@@ -4,6 +4,7 @@
 #include <new>
 
 #include "eft/manager.h"
+#include "fake.h"
 #include "math/vector.h"
 #include "wld/btl/effect.h"
 #include "wld/btl/unit/model.h"
@@ -46,6 +47,26 @@ EffectHandle Finish(Manager* owner, Effect* effect) {
     return EffectHandle(effect);
 }
 
+// FAKE: Finish with the handle test split as main has it for the scaled Entry (the id read
+// through the handle's own address); see docs/FAKES.md.
+EffectHandle FinishSplit(Manager* owner, Effect* effect) {
+    eft::Handle* handle = &effect->m_Handle;
+    bool valid = false;
+    auto* target = handle->m_Effect;
+    if (target != nullptr) {
+        FAKE_VALUE_VOLATILE(handle);
+        valid = target->m_Id == handle->m_Id;
+    }
+    if (!valid) {
+        effect->~Effect();
+        owner->m_Alloc.Free(effect);
+        effect = nullptr;
+    } else {
+        owner->m_List.push_back(*effect);
+    }
+    return EffectHandle(effect);
+}
+
 }  // namespace
 
 Manager::Manager() : m_Owner(nullptr), m_List(), m_Alloc() {}
@@ -68,20 +89,6 @@ Effect* Manager::find(const char* name) {
     return nullptr;
 }
 
-// 0x71007ad14c
-EffectHandle Entry(f32 scale, Manager* owner, const char* name, const char* label, const math::Vec3& pos,
-                   const math::Vec3& rot) {
-    Effect* effect = new (owner->m_Alloc.Alloc()) Effect(owner);
-    std::strcpy(effect->m_Name, name);
-    std::strcpy(effect->m_Label, label);
-    effect->m_Position = pos;
-    effect->m_Scale = math::Vec3(scale, scale, scale);
-    effect->m_Rot = rot;
-    effect->m_Handle = eft::g_Manager->entry(label, pos, rot, scale, false);
-    effect->setDefaultRotateOrder();
-    return Finish(owner, effect);
-}
-
 // FAKE: the 0x14-byte handle copy written as head, id word and tail pieces, each loaded just before
 // it is needed. A plain assignment right after the call stores the tail first; main stores the head
 // first, then the id word, then the tail (see docs/FAKES.md).
@@ -94,6 +101,20 @@ static inline void AssignHeadFirst(eft::Handle& dst, const eft::Handle& src) {
     std::memcpy(&c, reinterpret_cast<const u8*>(&src) + 0x10, 4);
     std::memcpy(reinterpret_cast<u8*>(&dst) + 8, &b, 8);
     std::memcpy(reinterpret_cast<u8*>(&dst) + 0x10, &c, 4);
+}
+
+// 0x71007ad14c
+EffectHandle Entry(f32 scale, Manager* owner, const char* name, const char* label, const math::Vec3& pos,
+                   const math::Vec3& rot) {
+    Effect* effect = new (owner->m_Alloc.Alloc()) Effect(owner);
+    std::strcpy(effect->m_Name, name);
+    std::strcpy(effect->m_Label, label);
+    effect->m_Position = pos;
+    effect->m_Scale = math::Vec3(scale, scale, scale);
+    effect->m_Rot = rot;
+    AssignHeadFirst(effect->m_Handle, eft::g_Manager->entry(label, pos, rot, scale, false));
+    effect->setDefaultRotateOrder();
+    return FinishSplit(owner, effect);
 }
 
 // 0x71007ad388

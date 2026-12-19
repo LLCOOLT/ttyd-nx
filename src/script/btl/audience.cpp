@@ -2305,10 +2305,12 @@ static void _damage(const as::string& se) {
                 }
             }
             as::Context* attack = as::ContextHandle(enemy->m_AttackEventContext.get()).get();
+            // The damage event's context is read before the attack test, as main does.
+            auto* damageContext = enemy->m_DamageEventContext.get();
             if (attack != nullptr && attack->m_State == as::Context::STATE_RUNNING) {
                 continue;
             }
-            as::Context* damage = as::ContextHandle(enemy->m_DamageEventContext.get()).get();
+            as::Context* damage = as::ContextHandle(damageContext).get();
             if (damage != nullptr && damage->m_State == as::Context::STATE_RUNNING) {
                 continue;
             }

@@ -224,7 +224,9 @@ static void GetHead(const HammerHitCheck& check, f32 frame, math::Vec3* pos, mat
     HeadSample at = GetSample(frame);
     math::Vec3 headPos =
         math::Vec3Static::Lerp(s_HeadPos[at.sample], s_HeadPos[at.sample + 1], at.fraction) * check.m_Scale;
-    math::Vec3 headDir = math::Vec3Static::Lerp(s_HeadDir[at.sample], s_HeadDir[at.sample + 1], at.fraction);
+    // static_cast: main indexes the second direction with a 64-bit sum.
+    math::Vec3 headDir =
+        math::Vec3Static::Lerp(s_HeadDir[at.sample], s_HeadDir[static_cast<size_t>(at.sample) + 1], at.fraction);
     math::Vec3 turnedPos = TurnY(headPos, check.m_Yaw);
     math::Vec3 turnedDir = TurnY(headDir, check.m_Yaw);
     *pos = turnedPos + check.m_Pos;

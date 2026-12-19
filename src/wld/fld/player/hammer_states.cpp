@@ -268,11 +268,10 @@ void Fall::enter(Player* player) {
         static const math::Vec3 s_Zero(nn::util::Vector3f::ConstantZero);
         player->m_SystemCtrl->moveVec = s_Zero;
     }
-    player->m_StatusFlags = (player->m_StatusFlags & ~0x7u) | chr::STATUS_FALL;
     const chr::JumpData* data = player->m_Jump.data;
     std::memcpy(player->m_Jump.params, data->fallParams, sizeof(player->m_Jump.params));
-    player->m_Jump.step = 0.0f;
     player->m_Jump.falling = true;
+    player->m_StatusFlags = (player->m_StatusFlags & ~0x7u) | chr::STATUS_FALL;
     State* prev = player->m_StateManager->m_Prev;
     if (prev != nullptr && (prev->m_Id == STATE_WALK || prev->m_Id == STATE_RUN)) {
         player->m_FallFromWalk = true;
@@ -306,6 +305,7 @@ void Fall::enter(Player* player) {
     } else {
         player->m_StateManager->change(STATE_AIR_DOWN);
     }
+    player->m_Jump.step = 0.0f;
 }
 
 // 0x7100518960
@@ -551,23 +551,23 @@ void Hammer::update(Player* player) {
             if (stick >= 0.0f) {
                 player->m_SystemCtrl->stickAngle = stick;
             }
-            SystemCtrl* ctrl = player->m_SystemCtrl.get();
-            bool stickActive = !(player->m_DisabledButtons & 0x10) && (player->getKey().keys.hold & KEY_WALK);
-            f32 sx = stickActive ? ctrl->stick.get_x() : 0.0f;
-            f32 sy = stickActive ? ctrl->stick.get_y() : 0.0f;
+            math::Vec3 stickVec = player->m_SystemCtrl->stick;
+            PlayerKey& key = player->getKey();
+            bool active = (key.keys.hold & KEY_WALK) != 0 && (key.disabled & KEY_WALK) == 0;
+            f32 sx = active ? stickVec.get_x() : 0.0f;
+            f32 sy = active ? stickVec.get_y() : 0.0f;
             f32 len = (sx != 0.0f || sy != 0.0f) ? std::sqrt(sx * sx + sy * sy) : 0.0f;
             const StickParam* param = player->m_StickParam.get();
-            if (len >= param->walkLevel || len >= param->runLevel) {
-                ctrl->lastStick.set_x(sx);
-                ctrl->lastStick.set_y(sy);
-                ctrl->stopTime = g_ActionParam.stopTime;
-                ctrl->stickOn = true;
-            } else {
-                if (ctrl->stopTime > 0.0f) {
-                    ctrl->stopTime -= delta;
-                    ctrl->stopTime = std::fmax(ctrl->stopTime, 0.0f);
-                }
+            bool on = len >= param->runLevel || len >= param->walkLevel;
+            if (on) {
+                player->m_SystemCtrl->lastStick._v[0] = sx;
+                player->m_SystemCtrl->lastStick._v[1] = sy;
+                player->m_SystemCtrl->stopTime = g_ActionParam.stopTime;
+            } else if (player->m_SystemCtrl->stopTime > 0.0f) {
+                player->m_SystemCtrl->stopTime -= sys::time::g_TimeManager->m_Timers[sys::time::TIMER_FIELD].m_Rate;
+                player->m_SystemCtrl->stopTime = std::fmax(player->m_SystemCtrl->stopTime, 0.0f);
             }
+            player->m_SystemCtrl->stickOn = on;
             player->m_SystemCtrl->hammerDir = dir.angle;
             player->m_Dir = dir.angle;
             player->m_Hammer->m_Swinging = true;
@@ -599,16 +599,17 @@ void Hammer::update(Player* player) {
     }
 
     if (hammer->m_State == HAMMER_STATE_END &&
-        hammer->m_Frame >= hammer->m_HitFrame + static_cast<f32>(g_ActionParam.hammerEndFrames * 2) &&
+        hammer->m_HitFrame + static_cast<f32>(g_ActionParam.hammerEndFrames) * 2.0f <= hammer->m_Frame &&
         !(player->m_StopWait->keepFlags & STOP_KEEP_HAMMER)) {
         if (!hammer->m_Kept) {
             hammer->m_State = HAMMER_STATE_NONE;
         }
         bool hitStop = (hammer->m_HitFlags & HAMMER_HIT) &&
                        (hammer->m_HitKind == 1 || hammer->m_HitKind == 2 || hammer->m_HitKind == 4);
-        if (hitStop || player->isOnGround()) {
-            if (!(player->m_StopWait->keepFlags & STOP_KEEP_HAMMER) && !hammer->m_Kept &&
-                hammer->m_State == HAMMER_STATE_NONE) {
+        bool blocked = (player->m_StopWait->keepFlags & STOP_KEEP_HAMMER) || hammer->m_Kept ||
+                       player->m_Hammer->m_State != HAMMER_STATE_NONE;
+        if (hitStop | player->isOnGround()) {
+            if (!blocked) {
                 m_Locked = false;
                 player->m_StateManager->change(STATE_STAY);
             }
@@ -1092,17 +1093,11 @@ static void EmitGobjItem(const math::Vec3& pos) {
     if (std::uniform_int_distribution<s32>(0, 99)(math::g_RandomEngine) >= rate) {
         return;
     }
-    item::SetupParam setup = {
-        {},
-        nullptr,
-        nullptr,
-        nullptr,
-        math::Vec3Static::Zero(),
-    };
+    item::SetupParam setup;
+    setup.itemId = *reinterpret_cast<const char* const*>(rawParam + 0x08);
     setup.speed = 1.0f;
     setup.entryCount = 1;
     setup.name = "gobjitem";
-    setup.itemId = *reinterpret_cast<const char* const*>(rawParam + 0x08);
     setup.pos = pos;
     setup.dir = std::uniform_real_distribution<f32>(0.0f, 360.0f)(math::g_RandomEngine);
     setup.moveSpeed = 0.2f;
@@ -1163,11 +1158,10 @@ f32 Player::getMoveStickAngle(bool raw) {
             f32 length = std::sqrt(x * x + y * y);
             f32 prev = math::Vec2(m_SystemCtrl->stick.get_x(), m_SystemCtrl->stick.get_y()).Length();
             if (prev > 0.0f && length < prev * 0.9f) {
-                f32 scale = length / prev;
                 bool noX = m_DisableMoveStickX | m_DisableMoveStickXSys;
                 bool noY = m_DisableMoveStickY | m_DisableMoveStickYSys;
-                x = noX ? 0.0f : scale * m_SystemCtrl->stick.get_x();
-                y = noY ? 0.0f : scale * m_SystemCtrl->stick.get_y();
+                x = noX ? 0.0f : (length / prev) * m_SystemCtrl->stick.get_x();
+                y = noY ? 0.0f : (length / prev) * m_SystemCtrl->stick.get_y();
                 releasing = true;
             }
         }

@@ -266,6 +266,26 @@ public:
         return new (item) T(args...);
     }
 
+    // FAKE (docs/FAKES.md): Create forced inline, for snd::Manager::PlayVoiceData, where
+    // main inlines the voice pools' instances that it keeps out of line elsewhere.
+    template <typename... Args>
+    __attribute__((always_inline)) T* CreateInline(Args... args) {
+        nn::os::LockMutex(&m_List.m_Mutex);
+        nn::os::LockMutex(&m_List.m_Mutex);
+        u16 used = m_List.m_Used;
+        u16 capacity = m_List.m_Capacity;
+        nn::os::UnlockMutex(&m_List.m_Mutex);
+        if (used >= capacity) {
+            AbortFull(&m_List.m_Mutex);
+            nn::diag::detail::AbortImpl();
+        }
+        u16 index = m_List.m_Indices[m_List.m_Used];
+        m_List.m_Indices[m_List.m_Used++] = 0xffff;
+        T* item = reinterpret_cast<T*>(reinterpret_cast<u8*>(m_List.m_Buffer) + static_cast<size_t>(index) * (sizeof(T) + N));
+        nn::os::UnlockMutex(&m_List.m_Mutex);
+        return new (item) T(args...);
+    }
+
     List m_List;
     bool m_Initialized;
 

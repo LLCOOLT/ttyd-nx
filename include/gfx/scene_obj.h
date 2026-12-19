@@ -78,8 +78,9 @@ public:
     // The scene draws its depth before its colours: the renderer allows it for the screen in
     // use, and the scene has a second element manager, its own frame buffer and its own models.
     bool drawsDepthFirst() const {
+        bool docked = m_Manager->m_IsDocked;
         u64 flags = m_Renderer->m_DepthPrepassFlags;
-        if (m_Manager->m_IsDocked) {
+        if (docked) {
             if ((flags & 1) == 0) {
                 return false;
             }

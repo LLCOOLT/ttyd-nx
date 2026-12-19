@@ -21,14 +21,19 @@ namespace gfx {
 
 // 0x71009deffc
 OffscreenComponent::OffscreenComponent()
-    : m_TargetModel(nullptr), m_RenderType(0), m_DepthCompType(0), m_SettingSize(), m_SettingCenter(),
-      m_BlendRate(), m_BlendRateSet(false), m_BlendToFrameBuffer(false), m_BlendPixelPattern(0),
+    : m_TargetModel(nullptr), m_RenderType(0), m_DepthCompType(0), m_BlendPixelPattern(0),
       m_NonBlendPixelAlphaType(0) {
     m_Clip.m_EveryTime = false;
     m_Clip.m_Dirty = false;
+    m_BlendRate[0] = 0.0f;
+    m_BlendRate[1] = 0.0f;
+    m_BlendRateSet = false;
+    m_BlendToFrameBuffer = false;
     m_Shaders.m_Shaders[0] = std::make_shared<Shader>("ui", "offscreen_overwrite_alpha");
     m_Shaders.m_Shaders[0]->addOption("overWriteAlpha", 0);
     m_Shaders.m_Shaders[0]->selectProgram();
+    // FAKE: unroll(disable) (docs/FAKES.md): main keeps this loop rolled.
+#pragma clang loop unroll(disable)
     for (s32 i = 1; i < SHADER_COUNT; i++) {
         m_Shaders.m_Shaders[i] = std::make_shared<Shader>("ui", "offscreen_overwrite_alpha");
         m_Shaders.m_Shaders[i]->addOption("overWriteAlpha", 1);
@@ -69,14 +74,20 @@ OffscreenComponent::OffscreenComponent()
         back.SetComparisonFunction(nn::gfx::ComparisonFunction_NotEqual);
         back.SetStencilRef(2);
     });
+    m_ClipScale[0] = 1.0f;
+    m_ClipScale[1] = 1.0f;
+    m_ClipScale[2] = 1.0f;
     m_TranslateRate = math::Vec2(0.0f, 0.0f);
     m_Translate = math::Vec2(0.0f, 0.0f);
     m_UvScale = math::Vec2(1.0f, 1.0f);
     m_ModelScale = math::Vec2(1.0f, 1.0f);
     m_ModelScaleZ = 1.0f;
-    m_ClipScale[0] = m_ClipScale[1] = m_ClipScale[2] = 1.0f;
-    m_MulColor[0] = m_MulColor[1] = m_MulColor[2] = 1.0f;
-    m_AddColor[0] = m_AddColor[1] = m_AddColor[2] = 1.0f;
+    m_MulColor[0] = 1.0f;
+    m_MulColor[1] = 1.0f;
+    m_MulColor[2] = 1.0f;
+    m_AddColor[0] = 1.0f;
+    m_AddColor[1] = 1.0f;
+    m_AddColor[2] = 1.0f;
     m_EdgeParams[0] = 0.04f;
     m_EdgeParams[1] = 0.1f;
     m_EdgeParams[2] = 0.0f;

@@ -78,9 +78,33 @@ void Shadow::initialize(int index, int size, bool second, bool usesAltFormat, bo
         info.m_HasColor = false;
         info.m_DepthFormat = nn::gfx::ImageFormat_D24_Unorm_S8_Uint;
     }
-    CreateFrameBuffer(*this, m_Manager, m_FrameBuffer0, info);
+    {
+        Manager* manager = m_Manager;
+        m_FrameBuffer0 = std::unique_ptr<FrameBuffer>(new FrameBuffer(manager));
+    }
+    m_FrameBuffer0->initialize(info, nullptr);
+    {
+        f32* color = m_FrameBuffer0->m_ClearColor;
+        color[0] = 1.0f;
+        color[1] = 1.0f;
+        color[2] = 1.0f;
+        color[3] = 1.0f;
+    }
+    *this += m_FrameBuffer0.get();
     if (second) {
-        CreateFrameBuffer(*this, m_Manager, m_FrameBuffer1, info);
+        {
+        Manager* manager = m_Manager;
+        m_FrameBuffer1 = std::unique_ptr<FrameBuffer>(new FrameBuffer(manager));
+    }
+        m_FrameBuffer1->initialize(info, nullptr);
+        {
+            f32* color = m_FrameBuffer1->m_ClearColor;
+            color[0] = 1.0f;
+            color[1] = 1.0f;
+            color[2] = 1.0f;
+            color[3] = 1.0f;
+        }
+        *this += m_FrameBuffer1.get();
     }
     m_SamplerSlot = m_Manager->registerSampler(&m_Sampler);
     util::InitializeBlendState(&m_BlendState, 0, 1, 0xf, false, this);
@@ -88,7 +112,7 @@ void Shadow::initialize(int index, int size, bool second, bool usesAltFormat, bo
     util::InitializeDepthStencilState(&m_DepthStencilState, nullptr, this);
     m_Params.initialize(m_Manager->m_BufferMemory, sizeof(Params));
     *this += &m_Params;
-    for (s32 i = 0; i < UniformBuffer::BUFFER_COUNT; i++) {
+    for (s32 i = 0; i != UniformBuffer::BUFFER_COUNT; i++) {
         new (m_Params.m_Buffers[m_Params.m_Current].m_Buffer.Map()) Params();
         m_Params.unmap();
         m_Params.m_Current ^= 1;

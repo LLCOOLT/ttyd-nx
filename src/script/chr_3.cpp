@@ -639,7 +639,7 @@ static void FlattenPath(ChrHandle handle, math::RoundedNonuniformSpline& path);
 // The walk at the walk speed: on the first call, turns the character toward `pos` (or along the
 // start of `rnsPos`, flattened to its height unless `height`) and works out the distance and the
 // direction; then WalkMain walks it there.
-// 0x710058d950
+// 0x710058db80
 HIDDEN void WalkCore(const ChrHandle& handle, const math::Vec3& pos, math::RoundedNonuniformSpline* rnsPos,
                      bool height, bool alwaysWalk, const char* walkAnime, const char* runAnime) {
     math::Vec3 target = pos;
@@ -648,32 +648,42 @@ HIDDEN void WalkCore(const ChrHandle& handle, const math::Vec3& pos, math::Round
     if (as::Context::running()->isFirstCall()) {
         Chr* chr = handle.get();
         if (rnsPos == nullptr) {
-            math::Vec3 diff = pos - chr->m_Position;
             if (!height) {
-                diff.set_y(0.0f);
-                dist = diff.Length();
+                math::Vec3 p = pos;
+                p.set_y(chr->m_Position.get_y());
+                dist = math::Vec3Static::XZ_Distance(chr->m_Position, pos);
+                math::Vec3 t;
+                t = p - chr->m_Position;
                 if (dist != 0.0f) {
-                    dir = diff;
-                    dir.Normalize();
-                    chr->m_Dir = math::CalcDir(diff.get_x(), diff.get_z());
+                    t.XZ_Normalize();
+                    dir._v = t._v;
+                    chr->m_Dir = math::CalcDir(pos.get_x() - chr->m_Position.get_x(),
+                                               pos.get_z() - chr->m_Position.get_z());
                 }
             } else {
-                dist = diff.Length();
+                math::Vec3 cur = chr->m_Position;
+                math::Vec3 n;
+                n = pos - cur;
+                f32 xzDist = math::Vec3Static::XZ_Distance(cur, pos);
+                dist = n.Length();
                 if (dist != 0.0f) {
-                    dir = diff;
-                    dir.Normalize();
+                    n.Normalize();
+                    dir._v = n._v;
                 }
-                if (diff.XZ_Length() != 0.0f) {
-                    chr->m_Dir = math::CalcDir(diff.get_x(), diff.get_z());
+                if (xzDist != 0.0f) {
+                    chr->m_Dir = math::CalcDir(pos.get_x() - chr->m_Position.get_x(),
+                                               pos.get_z() - chr->m_Position.get_z());
                 }
             }
         } else {
-            if (!height) {
+            if (height) {
+                dist = rnsPos->getLength(14);
+                dir = math::Vec3Static::Normalize(rnsPos->getVelocity(0.0f));
+            } else {
                 FlattenPath(ChrHandle(chr), *rnsPos);
+                dist = rnsPos->getLength(14);
+                dir = math::Vec3Static::Normalize(rnsPos->getVelocity(0.0f));
             }
-            dist = rnsPos->getLength(14);
-            dir = rnsPos->getVelocity(0.0f);
-            dir.Normalize();
             chr->m_Dir = math::CalcDir(dir.get_x(), dir.get_z());
             // The walk ends at the path's end.
             target = rnsPos->getPosition(1.0f);
@@ -694,34 +704,44 @@ __attribute__((noinline)) HIDDEN void WalkMSecCore(ChrHandle handle, f32 msec, c
     if (as::Context::running()->isFirstCall()) {
         Chr* chr = handle.get();
         if (rnsPos == nullptr) {
-            math::Vec3 diff = pos - chr->m_Position;
             if (!height) {
-                diff.set_y(0.0f);
-                dist = diff.Length();
+                math::Vec3 p = pos;
+                p.set_y(chr->m_Position.get_y());
+                dist = math::Vec3Static::XZ_Distance(chr->m_Position, pos);
+                math::Vec3 t;
+                t = p - chr->m_Position;
                 if (dist != 0.0f) {
-                    dir = diff;
-                    dir.Normalize();
+                    t.XZ_Normalize();
+                    dir._v = t._v;
                     if (!fixDir) {
-                        chr->m_Dir = math::CalcDir(diff.get_x(), diff.get_z());
+                        chr->m_Dir = math::CalcDir(pos.get_x() - chr->m_Position.get_x(),
+                                                   pos.get_z() - chr->m_Position.get_z());
                     }
                 }
             } else {
-                dist = diff.Length();
+                math::Vec3 cur = chr->m_Position;
+                math::Vec3 n;
+                n = pos - cur;
+                f32 xzDist = math::Vec3Static::XZ_Distance(cur, pos);
+                dist = n.Length();
                 if (dist != 0.0f) {
-                    dir = diff;
-                    dir.Normalize();
+                    n.Normalize();
+                    dir._v = n._v;
                 }
-                if (diff.XZ_Length() != 0.0f && !fixDir) {
-                    chr->m_Dir = math::CalcDir(diff.get_x(), diff.get_z());
+                if (xzDist != 0.0f && !fixDir) {
+                    chr->m_Dir = math::CalcDir(pos.get_x() - chr->m_Position.get_x(),
+                                               pos.get_z() - chr->m_Position.get_z());
                 }
             }
         } else {
-            if (!height) {
+            if (height) {
+                dist = rnsPos->getLength(14);
+                dir = math::Vec3Static::Normalize(rnsPos->getVelocity(0.0f));
+            } else {
                 FlattenPath(ChrHandle(chr), *rnsPos);
+                dist = rnsPos->getLength(14);
+                dir = math::Vec3Static::Normalize(rnsPos->getVelocity(0.0f));
             }
-            dist = rnsPos->getLength(14);
-            dir = rnsPos->getVelocity(0.0f);
-            dir.Normalize();
             if (!fixDir) {
                 chr->m_Dir = math::CalcDir(dir.get_x(), dir.get_z());
             }
@@ -1309,6 +1329,7 @@ static bool TrailToSpeed(ChrHandle handle, s32& work, f32 move_speed, ChrHandle 
 static bool TrailToSpeed_Anime(ChrHandle handle, s32& work, f32 move_speed, ChrHandle target, f32 trail_r,
                                as::string walkAnime, as::string runAnime, as::string stayAnime,
                                bool always_walk) {
+    FAKE_VALUE(always_walk);
     return TrailToTarget(handle, work, target, false, always_walk, walkAnime.c_str(), runAnime.c_str(),
                          stayAnime.c_str(), move_speed, trail_r);
 }

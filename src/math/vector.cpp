@@ -115,11 +115,11 @@ Vec3 Vec3Static::Rotate(const Vec3& value, const Vec3& rotation) {
     f64 cosPitch = std::cos(pitch * 0.5);
     f64 sinPitch = std::sin(pitch * 0.5);
     f32 fw = static_cast<f32>(cosYaw * cosRoll * cosPitch + sinYaw * sinRoll * sinPitch);
-    f32 fy = static_cast<f32>(cosYaw * cosRoll * sinPitch + sinYaw * sinRoll * cosPitch);
     f32 fx = static_cast<f32>(cosYaw * sinRoll * cosPitch - sinYaw * cosRoll * sinPitch);
     f32 fz = static_cast<f32>(sinYaw * cosRoll * cosPitch - cosYaw * sinRoll * sinPitch);
     float32x4_t v;
     v = vsetq_lane_f32(fx, v, 0);
+    f32 fy = static_cast<f32>(cosYaw * cosRoll * sinPitch + sinYaw * sinRoll * cosPitch);
     v = vsetq_lane_f32(fy, v, 1);
     v = vsetq_lane_f32(fz, v, 2);
     v = vsetq_lane_f32(fw, v, 3);

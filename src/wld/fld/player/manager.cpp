@@ -3,6 +3,7 @@
 // FastAlloc<Player>'s deferred members end it). Run::update and Walk::update pass Player::isMoonGravity
 // its argument (another unit). Split from player.cpp.
 
+#include "fake.h"
 #include "wld/chr/kind_cast.h"
 #include "wld/fld/player/player.h"
 #include "wld/fld/player/state.h"
@@ -181,6 +182,41 @@ __attribute__((always_inline)) inline void SetSlitEnterAnime(Player* player) {
     player->changeAnime(anime, 0.0f, 0, false, false);
 }
 
+// Player::isYoshiRide as main has it where ThinLTO inlined it from style.cpp: the name is compared
+// by loads from the literal.
+// FAKE: the opaque literal pointer stands for the cross-unit inlining (docs/FAKES.md).
+inline __attribute__((always_inline)) bool IsYoshiRideInlined(const Player* player) {
+    std::string_view name(player->m_Style->m_Name);
+    if (name.size() != 14) {
+        return false;
+    }
+    const char* yoshiRide = "MarioYoshiRide";
+    FAKE_VALUE(yoshiRide);
+    return std::memcmp(name.data(), yoshiRide, 14) == 0;
+}
+
+// Player::isJabaraJumpData and isJumpStandData as main has them inlined from style.cpp.
+// FAKE: the opaque literal pointers, as for IsYoshiRideInlined (docs/FAKES.md).
+inline __attribute__((always_inline)) bool IsJabaraJumpInlined(const Player* player) {
+    std::string_view name(player->m_Jump.data->name);
+    if (name.size() != 16) {
+        return false;
+    }
+    const char* jabara = "mario_jabarajump";
+    FAKE_VALUE(jabara);
+    return std::memcmp(name.data(), jabara, 16) == 0;
+}
+
+inline __attribute__((always_inline)) bool IsJumpStandInlined(const Player* player) {
+    std::string_view name(player->m_Jump.data->name);
+    if (name.size() != 15) {
+        return false;
+    }
+    const char* stand = "mario_jumpstand";
+    FAKE_VALUE(stand);
+    return std::memcmp(name.data(), stand, 15) == 0;
+}
+
 // The walk's animation: in water in Bowser's stages, the weak Ototo, the slit mode's approach to
 // a gap (and the sub model's walk), and Yoshi's walk under Mario. Walk::enter and Walk::update.
 // `inlineSlit`: see SetSlitEnterAnime (true for Walk::enter only; Walk::update's call is not cold).
@@ -207,7 +243,8 @@ inline __attribute__((always_inline)) void SetWalkAnime(Player* player, bool inl
         player->m_SubModel->setAnime("歩き", true);
         return;
     }
-    if (player->isYoshiRide()) {
+    // Main inlines Player::isYoshiRide in Walk::update, not in Walk::enter.
+    if (inlineSlit ? player->isYoshiRide() : IsYoshiRideInlined(player)) {
         party::Party* yoshi = fld::g_Manager->m_PartyManager->m_Following;
         if (yoshi != nullptr) {
             yoshi->changeAnime("歩き", 0.0f, 0, false, false);
@@ -240,13 +277,13 @@ void Jump::enter(Player* player) {
 
     bool paperRelease = player->isAnime("紙解除");
 
-    if (player->m_Jump.data->name == "mario_jabarajump") {
+    if (IsJabaraJumpInlined(player)) {
         base::Model* model = player->m_ModelLoads.m_Model.get();
         model->disableSoundSignal(true, true);
         player->changeAnime("ジャンプ", 0.0f, 0, false, false);
         model->enableSoundSignal(true, true);
     } else if (!paperRelease) {
-        if (std::strcmp(player->m_Style->m_Name, "MarioYoshiRide") == 0 && pouch::g_PouchData->isSlowGo()) {
+        if (IsYoshiRideInlined(player) && pouch::g_PouchData->isSlowGo()) {
             player->changeAnime("乗せてふんばりノロノロ", 0.0f, 0, false, false);
         } else {
             player->changeAnime("ジャンプ", 0.0f, 0, false, false);
@@ -260,25 +297,28 @@ void Jump::enter(Player* player) {
 
     *reinterpret_cast<u32*>(player->m_Flags.get()) |= 1;
 
-    bool stickUsed = false;
     if (player->m_Pera->m_Type != chr::PERA_BACKGROUND) {
-        f32 stickX = (player->m_DisableMoveStickX || player->m_DisableMoveStickXSys) ? 0.0f : player->m_HitOffsetY;
-        f32 stickY = (player->m_DisableMoveStickY || player->m_DisableMoveStickYSys) ? 0.0f : player->m_HitOffsetZ;
+        f32 stickX = (player->m_DisableMoveStickX | player->m_DisableMoveStickXSys) ? 0.0f : player->m_HitOffsetY;
+        f32 stickY = (player->m_DisableMoveStickY | player->m_DisableMoveStickYSys) ? 0.0f : player->m_HitOffsetZ;
         u32 attr = player->m_AttributeFlags;
-        bool checkStick = ((attr >= 11 && (attr - 11) < 0x39 && ((0x100000000008001ull >> (attr - 11)) & 1) != 0) ||
-                           collision::dbg::g_DebugFlag.m_SlideAlways) &&
-                          !collision::dbg::g_DebugFlag.m_NoSlide;
+        bool slide = ((attr >= 11 && (attr - 11) < 0x39 && ((0x100000000008001ull >> (attr - 11)) & 1) != 0) ||
+                      collision::dbg::g_DebugFlag.m_SlideAlways) &&
+                     !collision::dbg::g_DebugFlag.m_NoSlide;
         if (player->getStateManager()->getStickLevel(stickX, stickY) == 2) {
-            if (checkStick) {
+            if (slide) {
+                // On ice the jump keeps the slide: the run speed scaled by how far the facing
+                // turns from it.
+                f32 dir = player->m_Dir;
                 player->getStateManager()->updateMoveSpeed();
                 math::Vec3 dirVec;
-                math::MoveDir(dirVec, 1.0f, player->m_Dir);
-                math::Vec3 slide = player->m_SlideVecPrev;
-                f32 lenSq = slide.Dot(slide);
-                if (lenSq != 0.0f) {
-                    slide.Normalize();
+                math::MoveDir(dirVec, 1.0f, dir);
+                math::Vec3 prev = player->m_SlideVecPrev;
+                math::Vec3 along = dirVec;
+                if (prev.Dot(prev) != 0.0f) {
+                    prev.Normalize();
+                    along = prev;
                 }
-                f32 speed = player->getRunSpeed() * (0.5f + 0.5f * dirVec.Dot(slide));
+                f32 speed = player->getRunSpeed() * (0.5f * dirVec.Dot(along) + 0.5f);
                 player->m_MoveSpeed = speed;
                 math::Vec3 moveVec;
                 math::MoveDir(moveVec, speed, player->m_Dir);
@@ -293,11 +333,10 @@ void Jump::enter(Player* player) {
                 player->m_SlideVec = moveVec.XZ();
                 player->m_SlideVecPrev = moveVec.XZ();
             }
-            stickUsed = true;
         }
+        player->m_NoLandSlide = slide;
     }
 
-    *reinterpret_cast<bool*>(reinterpret_cast<u8*>(player) + 0x1250) = stickUsed;
     g_MoveWork.waterBaseY = player->m_Position.get_y();
     player->m_Jump.falling = false;
     player->m_Jump.started = false;
@@ -320,33 +359,37 @@ void Jump::enter(Player* player) {
             v.set_y(0.0f);
             f32 len = v.Length();
             if (len > 0.0f) {
-                f32 ang = math::AngleABf(math::Vec3::Zero(), v);
+                f32 ang = math::CalcDir(v.get_x(), v.get_z());
                 player->m_SystemCtrl->pushDir = ang;
                 player->m_SystemCtrl->pushSpeed = len;
             }
             // Also check mobj at hitObj + 0x24
-            s32 partId = *reinterpret_cast<const s32*>(hitObj + 0x24);
-            CCollisionSceneWiiU* scene = g_CollisionScene->m_Scene->m_Tree->m_MeshData->m_Scene.get();
-            CMeshWiiU* mesh = (static_cast<u32>(partId) < scene->m_Model.m_MeshCount)
-                                  ? &scene->m_Model.m_Meshes[partId]
-                                  : scene->m_Model.m_ExtraMeshes[partId - scene->m_Model.m_MeshCount];
-            mobj::MobjHandle h = mobj::GetHandle(mesh->m_Name, mobj::MobjHandle());
-            f32 flag = 0.0f;
-            if (h.get() != nullptr && (h.get()->m_AttributeFlags & 0x40000000u)) {
-                flag = 1.0f;
+            // The push is boosted on a map object of attribute bit 30 (the tree is held while it
+            // is looked at).
+            std::shared_ptr<collision::hit::CheckCTree> tree = g_CollisionScene->m_Scene->m_Tree;
+            bool boost = false;
+            if (tree) {
+                s32 partId = *reinterpret_cast<const s32*>(reinterpret_cast<u8*>(player->m_HitObj) + 0x24);
+                CCollisionSceneWiiU* scene = tree->m_MeshData->m_Scene.get();
+                CMeshWiiU* mesh = (static_cast<u32>(partId) < scene->m_Model.m_MeshCount)
+                                      ? &scene->m_Model.m_Meshes[partId]
+                                      : scene->m_Model.m_ExtraMeshes[partId - scene->m_Model.m_MeshCount];
+                mobj::MobjHandle h = mobj::GetHandle(mesh->m_Name, mobj::MobjHandle());
+                mobj::Mobj* mobj = h.get();
+                boost = mobj != nullptr && (mobj->m_AttributeFlags & 0x40000000u) != 0;
             }
-            player->m_SystemCtrl->pushBoost = flag;
+            player->m_SystemCtrl->pushBoost = static_cast<f32>(boost);
         }
     }
 
     if (player->m_StatusFlags & chr::STATUS_GROUND) {
         *reinterpret_cast<math::Vec3*>(reinterpret_cast<u8*>(player->m_SystemCtrl.get()) + 0x50) =
-            math::Vec3Static::Zero();
+            fld::item::SetupZeroPos();
     }
 
-    if (player->m_Jump.data->name == "mario_jumpstand") {
+    if (IsJumpStandInlined(player)) {
         *reinterpret_cast<math::Vec3*>(reinterpret_cast<u8*>(player->m_SystemCtrl.get()) + 0x50) =
-            math::Vec3Static::Zero();
+            fld::item::SetupZeroPos();
         player->m_MoveSpeed = 0.0f;
     }
 
@@ -362,59 +405,66 @@ void Jump::enter(Player* player) {
 
     player->m_StatusFlags = (player->m_StatusFlags & ~chr::STATUS_AIR_MASK) | chr::STATUS_JUMP | 0x100;
 
-    if (player->m_Pera->m_Type != chr::PERA_DOT && player->m_Jump.data->name != "mario_jabarajump") {
+    if (player->m_Pera->m_Type != chr::PERA_DOT && !IsJabaraJumpInlined(player)) {
         player->updateHitShape();
     }
 
-    const char* seName = nullptr;
     if (player->m_Koopa2D) {
         auto* st = player->m_StateManager->m_Prev;
         if (st != nullptr && (st->m_Id & ~1) == 0x1e) {
-            static const char* const s_WaterSE[4] = {
-                "SE_KPA_Jump_2D_Small_Water",
-                "SE_KPA_Jump_2D_Water",
-                "SE_KPA_Jump_2D_Large1_Water",
-                "SE_KPA_Jump_2D_Large2_Water",
-            };
-            s32 lv = player->getKoopa2DLevel();
-            if (static_cast<u32>(lv) <= 3) {
-                seName = s_WaterSE[lv];
+            switch (player->getKoopa2DLevel()) {
+            case 0:
+                player->playSE("SE_KPA_Jump_2D_Small_Water", 1.0f, 0.0f);
+                break;
+            case 1:
+                player->playSE("SE_KPA_Jump_2D_Water", 1.0f, 0.0f);
+                break;
+            case 2:
+                player->playSE("SE_KPA_Jump_2D_Large1_Water", 1.0f, 0.0f);
+                break;
+            case 3:
+                player->playSE("SE_KPA_Jump_2D_Large2_Water", 1.0f, 0.0f);
+                break;
             }
-        } else if (std::strcmp(pouch::g_PouchData->stageName.c_str(), "kpa_30") == 0) {
-            static const char* const s_SeabedSE[4] = {
-                "SE_KPA_Jump_2D_Small_Seabed",
-                "SE_KPA_Jump_2D_Seabed",
-                "SE_KPA_Jump_2D_Large1_Seabed",
-                "SE_KPA_Jump_2D_Large2_Seabed",
-            };
-            s32 lv = player->getKoopa2DLevel();
-            if (static_cast<u32>(lv) <= 3) {
-                seName = s_SeabedSE[lv];
+        } else if (std::string_view(pouch::g_PouchData->stageName.c_str()) == "kpa_30") {
+            switch (player->getKoopa2DLevel()) {
+            case 0:
+                player->playSE("SE_KPA_Jump_2D_Small_Seabed", 1.0f, 0.0f);
+                break;
+            case 1:
+                player->playSE("SE_KPA_Jump_2D_Seabed", 1.0f, 0.0f);
+                break;
+            case 2:
+                player->playSE("SE_KPA_Jump_2D_Large1_Seabed", 1.0f, 0.0f);
+                break;
+            case 3:
+                player->playSE("SE_KPA_Jump_2D_Large2_Seabed", 1.0f, 0.0f);
+                break;
             }
         } else {
-            static const char* const s_NormalSE[4] = {
-                "SE_KPA_Jump_2D_Small",
-                "SE_KPA_Jump_2D",
-                "SE_KPA_Jump_2D_Large1",
-                "SE_KPA_Jump_2D_Large2",
-            };
-            s32 lv = player->getKoopa2DLevel();
-            if (static_cast<u32>(lv) <= 3) {
-                seName = s_NormalSE[lv];
+            switch (player->getKoopa2DLevel()) {
+            case 0:
+                player->playSE("SE_KPA_Jump_2D_Small", 1.0f, 0.0f);
+                break;
+            case 1:
+                player->playSE("SE_KPA_Jump_2D", 1.0f, 0.0f);
+                break;
+            case 2:
+                player->playSE("SE_KPA_Jump_2D_Large1", 1.0f, 0.0f);
+                break;
+            case 3:
+                player->playSE("SE_KPA_Jump_2D_Large2", 1.0f, 0.0f);
+                break;
             }
         }
     } else if (pouch::g_PouchData->side == 2) {
-        seName = "V_KPA_Jump";
+        player->playSE("V_KPA_Jump", 1.0f, 0.0f);
     } else if (player->m_Pera->m_Type == chr::PERA_BACKGROUND) {
-        seName = nullptr;
     } else if (player->m_Pera->m_Type == chr::PERA_DOT) {
-        seName = "SE_MAR_DotMario_Jump";
-    } else if (player->m_Jump.data->name != "mario_jabarajump" &&
-               std::strcmp(player->m_Style->m_Name, "MarioYoshiRide") != 0) {
-        seName = "V_MAR_Jump";
-    }
-    if (seName != nullptr) {
-        player->playSE(seName, 1.0f, 0.0f);
+        player->playSE("SE_MAR_DotMario_Jump", 1.0f, 0.0f);
+    } else if (!IsJabaraJumpInlined(player) &&
+               !IsYoshiRideInlined(player)) {
+        player->playSE("V_MAR_Jump", 1.0f, 0.0f);
     }
 
     player->getStateManager()->updateHeight();
@@ -428,25 +478,12 @@ void Jump::enter(Player* player) {
     sm[0xac] = 0;
     *reinterpret_cast<u32*>(sm + 0xa8) = 0;
 
-    if (player->m_Koopa2D) {
-        math::Vec3 checkPos = player->m_Position +
-                              math::Vec3(0.0f, (player->m_Style->m_HitOffsetY + player->m_Style->m_HitSize.get_y() * 2.0f) *
-                                                   g_MoveWork.koopaWaterCheckScale,
-                                         0.0f);
-        if (!col::FindHitShape("BB_Water", checkPos, 0.0f).empty()) {
-            player->m_StateManager->change(STATE_WATER_UP);
-            return;
-        }
-        math::Vec3 checkPos2 = player->m_Position +
-                               math::Vec3(0.0f, (player->m_Style->m_HitOffsetY + player->m_Style->m_HitSize.get_y() * 2.0f) * 0.7f,
-                                          0.0f);
-        if (!col::FindHitShape("BB_Water", checkPos2, 0.0f).empty()) {
-            player->m_StateManager->change(STATE_WATER_UP);
-            return;
-        }
+    if (IsKoopaInWater(player, g_MoveWork.koopaWaterCheckScale) || IsKoopaInWater(player, 0.7f)) {
+        player->m_StateManager->change(STATE_WATER_UP);
+        return;
     }
 
-    if (std::strcmp(player->m_Style->m_Name, "MarioYoshiRide") == 0 && player->m_Jump.data->name != "mario_jumpstand") {
+    if (IsYoshiRideInlined(player) && !IsJumpStandInlined(player)) {
         player->m_StateManager->change(static_cast<PlayerStateId>(0x13));
     }
 }
@@ -754,6 +791,7 @@ void Run::enter(Player* player) {
     m_Dir = dir;
 }
 
+
 // 0x710051ea40
 void Run::update(Player* player) {
     if (player->m_InDamageEvent || Player::isRunning(player->m_DamageEvent) ||
@@ -761,29 +799,7 @@ void Run::update(Player* player) {
         return;
     }
     if (!player->m_UsePushAnime) {
-        if (player->m_Koopa2D &&
-            !col::FindHitShape("BB_Water",
-                                          player->m_Position +
-                                              math::Vec3(0.0f,
-                                                         (player->m_Style->m_HitOffsetY +
-                                                          player->m_Style->m_HitSize.get_y() +
-                                                          player->m_Style->m_HitSize.get_y()) *
-                                                             g_MoveWork.koopaWaterCheckScale,
-                                                         0.0f),
-                                          0.0f)
-                 .empty()) {
-            player->changeAnime("歩き(水中床)", 0.0f, 0, false, false);
-        } else if (player->m_Koopa2D &&
-                   !col::FindHitShape("BB_Water",
-                                                 player->m_Position +
-                                                     math::Vec3(0.0f,
-                                                                (player->m_Style->m_HitOffsetY +
-                                                                 player->m_Style->m_HitSize.get_y() +
-                                                                 player->m_Style->m_HitSize.get_y()) *
-                                                                    0.7f,
-                                                                0.0f),
-                                                 0.0f)
-                        .empty()) {
+        if (IsKoopaInWater(player, g_MoveWork.koopaWaterCheckScale) || IsKoopaInWater(player, 0.7f)) {
             player->changeAnime("歩き(水中床)", 0.0f, 0, false, false);
         } else if (player->m_DisablePartyAbility) {
             player->changeAnime("おっとっと弱め", 0.0f, 0, false, false);
@@ -833,25 +849,14 @@ void Run::update(Player* player) {
             manager = player->getStateManager();
             manager->updateMoveSpeed();
             manager->updateGroundMove();
-            u32 limit = g_ActionParam.ototoCount;
-            switch (player->checkEdge()) {
-            case 1:
-                if (++player->m_SystemCtrl->edgeCount >= limit) {
-                    player->m_SystemCtrl->edgeCount = limit;
+            s32 edge = player->checkEdge();
+            if (edge == 1 || (edge == 2 && player->m_SystemCtrl->edgeCount >= g_ActionParam.ototoCount)) {
+                player->m_SystemCtrl->edgeCount++;
+                if (player->m_SystemCtrl->edgeCount >= g_ActionParam.ototoCount) {
+                    player->m_SystemCtrl->edgeCount = g_ActionParam.ototoCount;
                 }
-                break;
-            case 2:
-                if (player->m_SystemCtrl->edgeCount >= limit) {
-                    if (++player->m_SystemCtrl->edgeCount >= limit) {
-                        player->m_SystemCtrl->edgeCount = limit;
-                    }
-                    break;
-                }
+            } else {
                 player->m_SystemCtrl->edgeCount = 0;
-                break;
-            default:
-                player->m_SystemCtrl->edgeCount = 0;
-                break;
             }
             player->m_SlitFrame++;
         }
@@ -859,14 +864,16 @@ void Run::update(Player* player) {
     player->getStateManager()->checkArea(player);
     SystemCtrl* ctrl = player->m_SystemCtrl.get();
     if (ctrl->onDownDokan && ctrl->downDokanWait > 0.0f) {
-        math::Vec3 diff = ctrl->downDokanPos - player->m_Position;
+        math::Vec3 pos = player->m_Position;
+        math::Vec3 diff = ctrl->downDokanPos - pos;
         diff.set_y(0.0f);
         f32 step = collision::dbg::g_DebugFlag.m_DownDokanStep;
         if (diff.LengthSquared() > step) {
             diff.Normalize();
             diff *= step;
         }
-        player->m_Position += diff;
+        pos += diff;
+        player->m_Position = math::Vec3(pos.get_x(), pos.get_y(), pos.get_z());
         if (player->m_HitObj != nullptr) {
             player->m_HitObj->noStepWalls = true;
         }
@@ -874,8 +881,7 @@ void Run::update(Player* player) {
         player->m_HitObj->noStepWalls = false;
     }
     if (player->m_Direction.m_PeraType == 11) {
-        static math::Vec3 s_PrevDir = math::Vec3Static::Zero();
-        math::Vec3 dir = s_PrevDir;
+        math::Vec3 dir = fld::item::SetupZeroPos();
         math::MoveDir(dir, 1.0f, m_Dir);
         f32 dot = dir.get_x() * player->getDirVec().get_x();
         m_TurnTime -= sys::time::g_TimeManager->m_Timers[sys::time::TIMER_FIELD].m_Rate;
@@ -1090,7 +1096,7 @@ void Stay::update(Player* player) {
             player->changeAnime("静止", 0.0f, 0, false, false);
             player->m_SubModel->setMode(0);
             player->m_SubModel->setAnime("静止", true);
-        } else if (player->m_Style->m_JumpDataName == "MarioYoshiRide") {
+        } else if (IsYoshiRideInlined(player)) {
             player->changeAnime("静止", 0.0f, 0, false, false);
         }
     }
@@ -1118,14 +1124,16 @@ void Stay::update(Player* player) {
     player->getStateManager()->checkArea(player);
     SystemCtrl* ctrl = player->m_SystemCtrl.get();
     if (ctrl->onDownDokan && ctrl->downDokanWait > 0.0f) {
-        math::Vec3 diff = ctrl->downDokanPos - player->m_Position;
+        math::Vec3 pos = player->m_Position;
+        math::Vec3 diff = ctrl->downDokanPos - pos;
         diff.set_y(0.0f);
         f32 step = collision::dbg::g_DebugFlag.m_DownDokanStep;
         if (diff.LengthSquared() > step) {
             diff.Normalize();
             diff *= step;
         }
-        player->m_Position += diff;
+        pos += diff;
+        player->m_Position = math::Vec3(pos.get_x(), pos.get_y(), pos.get_z());
         if (player->m_HitObj != nullptr) {
             player->m_HitObj->noStepWalls = true;
         }
@@ -1209,38 +1217,30 @@ void Walk::update(Player* player) {
             manager = player->getStateManager();
             manager->updateMoveSpeed();
             manager->updateGroundMove();
-            u32 limit = g_ActionParam.ototoCount;
-            switch (player->checkEdge()) {
-            case 1:
-                if (++player->m_SystemCtrl->edgeCount >= limit) {
-                    player->m_SystemCtrl->edgeCount = limit;
+            s32 edge = player->checkEdge();
+            if (edge == 1 || (edge == 2 && player->m_SystemCtrl->edgeCount >= g_ActionParam.ototoCount)) {
+                player->m_SystemCtrl->edgeCount++;
+                if (player->m_SystemCtrl->edgeCount >= g_ActionParam.ototoCount) {
+                    player->m_SystemCtrl->edgeCount = g_ActionParam.ototoCount;
                 }
-                break;
-            case 2:
-                if (player->m_SystemCtrl->edgeCount >= limit) {
-                    if (++player->m_SystemCtrl->edgeCount >= limit) {
-                        player->m_SystemCtrl->edgeCount = limit;
-                    }
-                    break;
-                }
+            } else {
                 player->m_SystemCtrl->edgeCount = 0;
-                break;
-            default:
-                player->m_SystemCtrl->edgeCount = 0;
-                break;
             }
         }
     }
     player->getStateManager()->checkArea(player);
     SystemCtrl* ctrl = player->m_SystemCtrl.get();
     if (ctrl->onDownDokan && ctrl->downDokanWait > 0.0f) {
-        math::Vec3 diff = (ctrl->downDokanPos - player->m_Position).XZ();
+        math::Vec3 pos = player->m_Position;
+        math::Vec3 diff = ctrl->downDokanPos - pos;
+        diff.set_y(0.0f);
         f32 step = collision::dbg::g_DebugFlag.m_DownDokanStep;
         if (diff.LengthSquared() > step) {
             diff.Normalize();
             diff *= step;
         }
-        player->m_Position += diff;
+        pos += diff;
+        player->m_Position = math::Vec3(pos.get_x(), pos.get_y(), pos.get_z());
         if (player->m_HitObj != nullptr) {
             player->m_HitObj->noStepWalls = true;
         }
@@ -1366,6 +1366,8 @@ Manager::~Manager() {
 // 0x7100521938
 Manager* Manager::create(cam::RoadData* road) {
     Manager* manager = new Manager(road);
+    // FAKE: see docs/FAKES.md (player Manager::create).
+    FAKE_VALUE(manager);
     g_Manager = manager;
     return manager;
 }

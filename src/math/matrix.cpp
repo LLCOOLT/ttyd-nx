@@ -37,6 +37,47 @@ void Mtx43::SetTranslate(const Vec3& v) { _m.val[3] = v._v; }
 
 namespace {
 
+// The SDK's VectorSinCosEst with its coefficient vectors and polynomial steps in the order
+// main's code schedules them for SetRotate (sine steps first, cosine after).
+inline void VectorSinCosEstLocal(float32x4_t* pOutSin, float32x4_t* pOutCos, float32x4_t radian) {
+    using namespace ::nn::util::detail;
+    float32x4_t turnsFloat = vmulq_n_f32(radian, Float1Divided2Pi);
+    uint32x4_t isNonNeg = vcgeq_f32(turnsFloat, vdupq_n_f32(0.0f));
+    float32x4_t rounding = vbslq_f32(isNonNeg, vdupq_n_f32(0.5f), vdupq_n_f32(-0.5f));
+    int32x4_t turns = vcvtq_s32_f32(vaddq_f32(turnsFloat, rounding));
+    float32x4_t x = vfmsq_f32(radian, vcvtq_f32_s32(turns), vdupq_n_f32(Float2Pi));
+    uint32x4_t gtPi2 = vcgtq_f32(x, vdupq_n_f32(FloatPiDivided2));
+    x = vbslq_f32(gtPi2, vsubq_f32(vdupq_n_f32(::nn::util::detail::FloatPi), x), x);
+    uint32x4_t ltNegPi2 = vcgtq_f32(vdupq_n_f32(-FloatPiDivided2), x);
+    x = vbslq_f32(ltNegPi2, vsubq_f32(vdupq_n_f32(-::nn::util::detail::FloatPi), x), x);
+    uint32x4_t notReflected = vbicq_u32(vmvnq_u32(ltNegPi2), gtPi2);
+    float32x4_t x2 = vmulq_f32(x, x);
+    float32x4_t sv3 = vdupq_n_f32(SinCoefficients[3]);
+    float32x4_t sv2 = vdupq_n_f32(-SinCoefficients[2]);
+    float32x4_t sv4 = vdupq_n_f32(-SinCoefficients[4]);
+    float32x4_t sv1 = vdupq_n_f32(SinCoefficients[1]);
+    float32x4_t sv0 = vdupq_n_f32(-SinCoefficients[0]);
+    float32x4_t cv1 = vdupq_n_f32(CosCoefficients[1]);
+    float32x4_t cv0 = vdupq_n_f32(-CosCoefficients[0]);
+    float32x4_t s = vfmaq_f32(sv1, sv0, x2);
+    float32x4_t cv2 = vdupq_n_f32(-CosCoefficients[2]);
+    s = vfmaq_f32(sv2, s, x2);
+    float32x4_t cv3 = vdupq_n_f32(CosCoefficients[3]);
+    s = vfmaq_f32(sv3, s, x2);
+    float32x4_t c = vfmaq_f32(cv1, cv0, x2);
+    float32x4_t cv4 = vdupq_n_f32(-CosCoefficients[4]);
+    s = vfmaq_f32(sv4, s, x2);
+    s = vfmaq_f32(vdupq_n_f32(1.0f), s, x2);
+    c = vfmaq_f32(cv2, c, x2);
+    c = vfmaq_f32(cv3, c, x2);
+    c = vfmaq_f32(cv4, c, x2);
+    c = vfmaq_f32(vdupq_n_f32(1.0f), c, x2);
+    s = vmulq_f32(x, s);
+    c = vbslq_f32(notReflected, c, vnegq_f32(c));
+    *pOutSin = s;
+    *pOutCos = c;
+}
+
 // Byte indices for vtbl4_u8 over the four halves of two vectors (a: lanes 0-3, b: lanes 4-7),
 // named after the two lanes they pick.
 const uint8x8_t Shuffle04 = {0, 1, 2, 3, 16, 17, 18, 19};
@@ -98,7 +139,7 @@ void Mtx43::SetRotate(const Quat& v) {
 // MatrixSetRotateXyz, inlined); the translation stays.
 void Mtx43::SetRotate(const Vec3& v) {
     float32x4_t s, c;
-    nn::util::neon::VectorSinCosEst(&s, &c, v._v);
+    VectorSinCosEstLocal(&s, &c, v._v);
     f32 sx = vgetq_lane_f32(s, 0);
     f32 sy = vgetq_lane_f32(s, 1);
     f32 sz = vgetq_lane_f32(s, 2);
@@ -111,9 +152,9 @@ void Mtx43::SetRotate(const Vec3& v) {
     float32x2_t szcz2 = vzip_f32(sinZw, cosZw).val[0];
     float32x4_t szcz = vcombine_f32(szcz2, vdup_n_f32(0.0f));
     float32x2_t sinY0 = {sy, 0.0f};
+    float32x2_t cosYY = {cy, cy};
     float32x2_t cosY0 = {cy, 0.0f};
     float32x2_t sinYY = {sy, sy};
-    float32x2_t cosYY = {cy, cy};
     float32x4_t q = vcombine_f32(vmul_f32(sinYY, czsz), vmul_f32(cosY0, float32x2_t{1.0f, 0.0f}));
     float32x4_t row1 = vaddq_f32(vmulq_f32(vmulq_n_f32(szcz, cx), float32x4_t{-1.0f, 1.0f, 0.0f, 0.0f}), vmulq_n_f32(q, sx));
     float32x4_t row2 = vaddq_f32(vmulq_f32(vmulq_n_f32(szcz, sx), float32x4_t{1.0f, -1.0f, 0.0f, 0.0f}), vmulq_n_f32(q, cx));
@@ -143,8 +184,9 @@ inline void SetRotateAxisAngle(Mtx43& m, const Vec3& axis, f32 degree) {
     f32 t = 1.0f - c;
     m._m.val[3] = nn::util::neon::VectorZero();
     f32 ux = vgetq_lane_f32(u, 0);
-    f32 uy = vgetq_lane_f32(u, 1);
     f32 uz = vgetq_lane_f32(u, 2);
+    f32 zz = uz * uz;
+    f32 uy = vgetq_lane_f32(u, 1);
     // Every entry first, column by column, then the three rows: the row builds and stores then end each
     // switch arm alike, so all three are sunk into the shared tail (as in main) and none is left in the arms.
     f32 m00 = c + t * (ux * ux);
@@ -155,7 +197,7 @@ inline void SetRotateAxisAngle(Mtx43& m, const Vec3& axis, f32 degree) {
     f32 m21 = t * uy * uz - s * ux;
     f32 m02 = t * ux * uz - s * uy;
     f32 m12 = t * uy * uz + s * ux;
-    f32 m22 = c + t * (uz * uz);
+    f32 m22 = c + t * zz;
     m._m.val[0] = nn::util::neon::VectorSet(m00, m01, m02);
     m._m.val[1] = nn::util::neon::VectorSet(m10, m11, m12);
     m._m.val[2] = nn::util::neon::VectorSet(m20, m21, m22);

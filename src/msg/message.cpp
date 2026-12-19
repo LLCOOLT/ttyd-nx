@@ -1942,8 +1942,9 @@ static inline void NormalizeRect(nn::font::Rectangle* rect) {
 // extended), and with the mask gone it lays the line feed block out after the tag end.
 TagProcessor::Operation TagProcessor::CalculateRect(nn::font::Rectangle* rect, nn::font::PrintContext<u16>* context,
                                                     u16 code) {
+    const u16* str = context->str;
     nn::font::CharStrmReader reader = context->writer->GetFont()->GetCharStrmReader(0);
-    reader.Set(context->str);
+    reader.Set(str);
     if (code == LMS_CHAR_TAG) {
         u32 group = reader.Next();
         u32 type = reader.Next();
@@ -1957,7 +1958,8 @@ TagProcessor::Operation TagProcessor::CalculateRect(nn::font::Rectangle* rect, n
         }
         context->str = static_cast<const u16*>(reader.GetCurrentPos());
         if (group == TAG_GROUP_SYSTEM) {
-            if (type == TAG_SIZE) {
+            // FAKE: see docs/FAKES.md (CalculateRect).
+            if (__builtin_expect(type == TAG_SIZE, 1)) {
                 // The size keeps the sign of each scale; main loads both scales before the font size.
                 f32 scale = static_cast<f32>(params[0]) * 0.01f;
                 f32 scaleX = context->writer->GetScaleX();
@@ -3309,8 +3311,9 @@ void Message::stateCreate() {
         gfx::models::DefaultObj* model =
             new gfx::models::DefaultObj(*scene->m_Manager, scene, arg);
         scene->addModel(model);
+        math::Vec3 pos = m_Pos;
         m_Model = model;
-        model->setTranslate(m_Pos);
+        model->setTranslate(pos);
         m_Model->m_HideFlags |= gfx::RenderObj::HIDE_BY_SCRIPT;
         m_Model->m_VisibilityAnimToScale = true;
         if (m_Billboard) {
@@ -4822,7 +4825,6 @@ void Message::updateToge() {
     if (m_Model == nullptr) {
         return;
     }
-    static const math::Mtx43 s_Identity(nn::util::MatrixRowMajor4x3f::ConstantIdentity);
     if (strcmp(m_Style->name, "small_3d") == 0) {
         if (m_Follow) {
             bool valid = true;
@@ -4892,13 +4894,14 @@ void Message::updateToge() {
             pos.set_y(pos.get_y() + 10000.0f);
             m_PageTimerExtraMsec += sys::time::g_TimeManager->m_Timers[MESSAGE_TIMER].m_Rate * 16.666666f;
         }
+        static const math::Mtx43 s_Identity(nn::util::MatrixRowMajor4x3f::ConstantIdentity);
         math::Mtx43 rotMtx = s_Identity;
         rotMtx.SetRotate(m_Rot);
         math::Mtx43 scaleMtx(math::Vec3(m_Scale.get_x(), 0.0f, 0.0f), math::Vec3(0.0f, m_Scale.get_y(), 0.0f),
                              math::Vec3(0.0f, 0.0f, m_Scale.get_z()), math::Vec3(0.0f, 0.0f, 0.0f));
         math::Mtx43 mtx = scaleMtx * rotMtx;
         mtx.set_axis_w(mtx.get_axis_w() + pos);
-        m_Model->setMatrix(mtx);
+        m_Model->setMatrixLate(mtx);
 
         if ((m_FaceLeft || m_FaceRight) && m_SpeakerIconModel != nullptr) {
             if (m_State >= STATE_PRINT) {
@@ -4907,12 +4910,13 @@ void Message::updateToge() {
             }
             m_SpeakerIconModel->m_HideFlags =
                 (m_SpeakerIconModel->m_HideFlags & ~1u) | ((m_Model->m_HideFlags & 7u) != 0);
+            static const math::Mtx43 s_Identity(nn::util::MatrixRowMajor4x3f::ConstantIdentity);
             math::Mtx43 iconMtx = s_Identity;
             iconMtx.SetRotate(math::Vec3(0.0f, 0.0f, 0.0f));
             iconMtx.SetScale(math::Vec3(m_FaceLeft ? -1.0f : 1.0f, 1.0f, 1.0f));
             math::Mtx43 boneMtx(
                 m_SpeakerIconLocator->m_Skeleton->GetWorldMtxArray()[m_SpeakerIconLocator->m_BoneIndex]._m);
-            m_SpeakerIconModel->setMatrix(boneMtx * iconMtx);
+            m_SpeakerIconModel->setMatrixLate(boneMtx * iconMtx);
         }
         if (m_PeraChara != nullptr) {
             if (m_State >= STATE_PRINT) {
@@ -4921,11 +4925,12 @@ void Message::updateToge() {
             }
             m_PeraChara->m_HideFlags =
                 (m_PeraChara->m_HideFlags & ~1u) | ((m_Model->m_HideFlags & 7u) != 0);
+            static const math::Mtx43 s_Identity(nn::util::MatrixRowMajor4x3f::ConstantIdentity);
             math::Mtx43 peraMtx = s_Identity;
             peraMtx.SetRotate(math::Vec3(0.0f, 0.0f, 0.0f));
             math::Mtx43 boneMtx(
                 m_PeraCharaLocator->m_Skeleton->GetWorldMtxArray()[m_PeraCharaLocator->m_BoneIndex]._m);
-            m_PeraChara->setMatrix(boneMtx * peraMtx);
+            m_PeraChara->setMatrixLate(boneMtx * peraMtx);
         }
     } else if (m_Follow) {
         bool valid = true;
@@ -4948,13 +4953,14 @@ void Message::updateToge() {
         math::Vec3 targetPos(0.0f, 0.0f, 0.0f);
         m_Toge.getTargetPos(&targetPos);
         m_Pos = targetPos;
+        static const math::Mtx43 s_Identity(nn::util::MatrixRowMajor4x3f::ConstantIdentity);
         math::Mtx43 rotMtx = s_Identity;
         rotMtx.SetRotate(m_Rot);
         math::Mtx43 scaleMtx(math::Vec3(m_Scale.get_x(), 0.0f, 0.0f), math::Vec3(0.0f, m_Scale.get_y(), 0.0f),
                              math::Vec3(0.0f, 0.0f, m_Scale.get_z()), math::Vec3(0.0f, 0.0f, 0.0f));
         math::Mtx43 mtx = scaleMtx * rotMtx;
         mtx.set_axis_w(mtx.get_axis_w() + m_Pos);
-        m_Model->setMatrix(mtx);
+        m_Model->setMatrixLate(mtx);
     }
 }
 

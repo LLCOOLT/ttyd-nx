@@ -199,7 +199,7 @@ void UIMuki::draw() {
         }
         if (m_State == MUKI_STATE_SHOWN) {
             for (s32 i = 0; i < SAC_MUKI_PANEL_MAX; i++) {
-                SacMukiPanel& panel = ac->m_MukiPanels[i];
+                SacMukiPanel panel = ac->m_MukiPanels[i];
                 if (static_cast<u32>(panel.m_State - 1) >= 9) {
                     continue;
                 }

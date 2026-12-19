@@ -69,7 +69,7 @@ void CreatePunis(s32 count, const char* nameTable, void (*init)(Puni*), void (*u
     work.m_LightAnimSet = nullptr;
     work.m_LightWork = nullptr;
     work.m_ModelNames = names;
-    for (u32 i = 0; i < count; i++) {
+    for (s32 i = 0; i < count; i++) {
         PuniScriptWork::Entry& entry = work.m_Entries[i];
         entry.m_Flags = 0;
         entry.m_Dir = 0.0f;

@@ -2079,12 +2079,16 @@ static f32 GetAngleXZ(f32 dx, f32 dz) {
 // 0x71002c8eb0
 static s32 GetVectorLook(f32 dir, math::Vec3 vec, f32 diagonal_dir, f32 scale_whidth, f32 scale_depth) {
     as::Context::current()->done();
+    // The clamp is taken up front (main materialises its 90 apart from the divide's).
+    f32 clamped = diagonal_dir > 90.0f ? 90.0f : diagonal_dir;
     math::Vec3 v = vec;
     f32 rad = nn::util::DegreeToRadian(-dir);
     f32 sin = std::sin(rad);
     f32 cos = std::cos(rad);
-    f32 across = (cos * v.get_x() - sin * v.get_z()) * scale_whidth;
-    f32 along = (sin * v.get_x() + cos * v.get_z()) * scale_depth;
+    f32 across = cos * v.get_x() - sin * v.get_z();
+    f32 along = sin * v.get_x() + cos * v.get_z();
+    across *= scale_whidth;
+    along *= scale_depth;
     rad = nn::util::DegreeToRadian(dir);
     sin = std::sin(rad);
     cos = std::cos(rad);
@@ -2099,16 +2103,23 @@ static s32 GetVectorLook(f32 dir, math::Vec3 vec, f32 diagonal_dir, f32 scale_wh
     }
     f32 diagonal = 0.0f;
     if (!(diagonal_dir < 0.0f)) {
-        diagonal = (diagonal_dir > 90.0f ? 90.0f : diagonal_dir) / 90.0f;
+        diagonal = clamped / 90.0f;
     }
     f32 angle = std::fmod(180.0f - GetAngleXZ(look.get_x(), look.get_z()) + dir, 360.0f);
-    angle = std::fmod(angle + 360.0f, 360.0f);
+    angle = std::fmod(angle + 360.0f, 360.0f) + 0.0f;
     f32 octant = angle / 45.0f;
     s32 index = static_cast<s32>(octant);
     f32 width = (index & 1) ? diagonal : 1.0f - diagonal;
     width *= 45.0f;
-    if (width <= 0.0f || (width < 45.0f && angle - static_cast<s32>(octant) * 45.0f > width)) {
+    // FAKE: a second truncation of `octant` (kept apart from `index`'s) so the start of the
+    // octant is computed with fcvtzs/scvtf in s registers and its 45 shared with the divide.
+    FAKE_VALUE_FP(octant);
+    f32 base = static_cast<s32>(octant) * 45.0f;
+    // Past the middle of a diagonal (or straight) section, the next direction.
+    if (width <= 0.0f) {
         index++;
+    } else if (!(width >= 45.0f)) {
+        index += !(angle - base <= width);
     }
     return (index & 7) + 1;
 }

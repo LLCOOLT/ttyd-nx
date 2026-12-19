@@ -37,8 +37,9 @@ namespace ui {
 // FAKE: noinline (docs/FAKES.md): main's Manager::createUIs calls it out of line.
 // 0x71007e03c0
 __attribute__((noinline)) UILevelUp::UILevelUp(Manager* manager)
-    : UIBase(manager), m_Layout(nullptr), m_Trans(nullptr) {
+    : UIBase(manager), m_Trans(nullptr) {
     m_SelectIndex = LEVEL_UP_SELECT_NONE;
+    m_Layout = nullptr;
     std::strcpy(m_Name, "UILevelUp");
     m_State = LEVEL_UP_STATE_NONE;
 }
@@ -243,22 +244,23 @@ void UILevelUp::draw() {
         f32 y = pos.get_y();
         object.m_Layer->m_Position = pos;
         object.m_Layer->m_Scale = object.m_Scale * object.m_ScaleRate;
+        auto scaleRate = object.m_ScaleRate;
         object.m_Layer->show();
         // The panel stands under the block, raised by the bounce.
         object.m_Panel->get()->m_Position = math::Vec3(pos.get_x(), y - 3.0f + object.m_Bounce, pos.get_z());
         mobj::Mobj* panel = object.m_Panel->get();
         static const math::Vec3 s_One(nn::util::Vector3f::ConstantOne);
-        panel->m_Scale = s_One * object.m_ScaleRate;
+        panel->m_Scale = s_One * scaleRate;
         object.m_Panel->get()->show();
-        if (i == LEVEL_UP_SELECT_BP) {
-            object.m_Layer->setText("Battle_LvUp_Block_03", "Txt_BP", 0x10004, 1.0f);
-            object.m_Layer->setText("Battle_LvUp_Block_03", "Txt_BP_Thick", 0x10004, 1.0f);
+        if (i == LEVEL_UP_SELECT_HP) {
+            object.m_Layer->setText("Battle_LvUp_Block_01", "Txt_HP", 0x10004, 1.0f);
+            object.m_Layer->setText("Battle_LvUp_Block_01", "Txt_HP_Thick", 0x10004, 1.0f);
         } else if (i == LEVEL_UP_SELECT_FP) {
             object.m_Layer->setText("Battle_LvUp_Block_02", "Txt_FP", 0x10004, 1.0f);
             object.m_Layer->setText("Battle_LvUp_Block_02", "Txt_FP_Thick", 0x10004, 1.0f);
-        } else if (i == LEVEL_UP_SELECT_HP) {
-            object.m_Layer->setText("Battle_LvUp_Block_01", "Txt_HP", 0x10004, 1.0f);
-            object.m_Layer->setText("Battle_LvUp_Block_01", "Txt_HP_Thick", 0x10004, 1.0f);
+        } else if (i == LEVEL_UP_SELECT_BP) {
+            object.m_Layer->setText("Battle_LvUp_Block_03", "Txt_BP", 0x10004, 1.0f);
+            object.m_Layer->setText("Battle_LvUp_Block_03", "Txt_BP_Thick", 0x10004, 1.0f);
         }
         object.m_Layer->setText("Battle_LvUp_Num_01", object.m_Value, object.m_ValueText, 0x100, "Txt_Num1", 0x10004,
                                 1.0f);

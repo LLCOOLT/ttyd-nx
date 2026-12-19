@@ -70,10 +70,51 @@ const DarknessEventComponent::MaskType* GetMaskType(const element::Element* e) {
 // The two rows of the 2D rotation of a filter shadow's texture: half a turn for type 1, none
 // otherwise (main builds them with its vectorised sine and cosine). Draft: the
 // lanes past the rotation are not checked.
+// The SDK's VectorSinCosEst with its coefficient vectors and polynomial steps in the order
+// main's code schedules them (as Mtx43::SetRotate's copy in src/math/matrix.cpp).
+inline void VectorSinCosEstLocal(float32x4_t* pOutSin, float32x4_t* pOutCos, float32x4_t radian) {
+    using namespace ::nn::util::detail;
+    float32x4_t turnsFloat = vmulq_n_f32(radian, Float1Divided2Pi);
+    uint32x4_t isNonNeg = vcgeq_f32(turnsFloat, vdupq_n_f32(0.0f));
+    float32x4_t rounding = vbslq_f32(isNonNeg, vdupq_n_f32(0.5f), vdupq_n_f32(-0.5f));
+    int32x4_t turns = vcvtq_s32_f32(vaddq_f32(turnsFloat, rounding));
+    float32x4_t x = vfmsq_f32(radian, vcvtq_f32_s32(turns), vdupq_n_f32(Float2Pi));
+    uint32x4_t gtPi2 = vcgtq_f32(x, vdupq_n_f32(FloatPiDivided2));
+    x = vbslq_f32(gtPi2, vsubq_f32(vdupq_n_f32(::nn::util::detail::FloatPi), x), x);
+    uint32x4_t ltNegPi2 = vcgtq_f32(vdupq_n_f32(-FloatPiDivided2), x);
+    x = vbslq_f32(ltNegPi2, vsubq_f32(vdupq_n_f32(-::nn::util::detail::FloatPi), x), x);
+    uint32x4_t notReflected = vbicq_u32(vmvnq_u32(ltNegPi2), gtPi2);
+    float32x4_t sv4 = vdupq_n_f32(-SinCoefficients[4]);
+    float32x4_t x2 = vmulq_f32(x, x);
+    float32x4_t cv1 = vdupq_n_f32(CosCoefficients[1]);
+    float32x4_t sv2 = vdupq_n_f32(-SinCoefficients[2]);
+    float32x4_t cv4 = vdupq_n_f32(-CosCoefficients[4]);
+    float32x4_t sv3 = vdupq_n_f32(SinCoefficients[3]);
+    float32x4_t cv0 = vdupq_n_f32(-CosCoefficients[0]);
+    float32x4_t cv2 = vdupq_n_f32(-CosCoefficients[2]);
+    float32x4_t sv0 = vdupq_n_f32(-SinCoefficients[0]);
+    float32x4_t cv3 = vdupq_n_f32(CosCoefficients[3]);
+    float32x4_t c = vfmaq_f32(cv1, cv0, x2);
+    float32x4_t sv1 = vdupq_n_f32(SinCoefficients[1]);
+    float32x4_t s = vfmaq_f32(sv1, sv0, x2);
+    s = vfmaq_f32(sv2, s, x2);
+    s = vfmaq_f32(sv3, s, x2);
+    c = vfmaq_f32(cv2, c, x2);
+    s = vfmaq_f32(sv4, s, x2);
+    s = vfmaq_f32(vdupq_n_f32(1.0f), s, x2);
+    s = vmulq_f32(x, s);
+    c = vfmaq_f32(cv3, c, x2);
+    c = vfmaq_f32(cv4, c, x2);
+    c = vfmaq_f32(vdupq_n_f32(1.0f), c, x2);
+    c = vbslq_f32(notReflected, c, vnegq_f32(c));
+    *pOutSin = s;
+    *pOutCos = c;
+}
+
 // 0x71003b3fe0
 inline void MatrixSetRotateXyz(math::Mtx43& mtx, const math::Vec3& v) {
     float32x4_t s, c;
-    nn::util::neon::VectorSinCosEst(&s, &c, v._v);
+    VectorSinCosEstLocal(&s, &c, v._v);
     f32 sx = vgetq_lane_f32(s, 0);
     f32 sy = vgetq_lane_f32(s, 1);
     f32 sz = vgetq_lane_f32(s, 2);
@@ -85,9 +126,9 @@ inline void MatrixSetRotateXyz(math::Mtx43& mtx, const math::Vec3& v) {
     float32x2_t czsz = vzip_f32(cosZw, sinZw).val[0];
     float32x4_t szcz = vcombine_f32(vzip_f32(sinZw, cosZw).val[0], vdup_n_f32(0.0f));
     float32x2_t sinY0 = {sy, 0.0f};
+    float32x2_t cosYY = {cy, cy};
     float32x2_t cosY0 = {cy, 0.0f};
     float32x2_t sinYY = {sy, sy};
-    float32x2_t cosYY = {cy, cy};
     float32x4_t q = vcombine_f32(vmul_f32(sinYY, czsz), vmul_f32(cosY0, float32x2_t{1.0f, 0.0f}));
     float32x4_t row1 = vaddq_f32(vmulq_f32(vmulq_n_f32(szcz, cx), float32x4_t{-1.0f, 1.0f, 0.0f, 0.0f}), vmulq_n_f32(q, sx));
     float32x4_t row2 = vaddq_f32(vmulq_f32(vmulq_n_f32(szcz, sx), float32x4_t{1.0f, -1.0f, 0.0f, 0.0f}), vmulq_n_f32(q, cx));
@@ -164,7 +205,7 @@ DarknessFilter::~DarknessFilter() {
 // not its instruction sequence, so the function stays U.
 static void applyEventTrack(DarknessFilter::Event& event, s32 frame, const char* name,
                             f32* progress, DarknessFilter::EventTrack* track) {
-    const DarknessFilter::EventParam& param = event.m_Params[name];
+    DarknessFilter::EventParam param = event.m_Params[name];
     if (!param.m_UseLock) {
         f32 elapsed = static_cast<f32>(frame) - event.m_BeginTime;
         track->m_Start = param.m_Start;
@@ -194,37 +235,33 @@ void DarknessFilter::EventPlayer::play(Params* params, EventState* state) {
 
         s32 begin = static_cast<s32>(event.m_BeginTime);
         s32 end = static_cast<s32>(event.m_EndTime);
-        if (m_Frame < begin || m_Frame > end) {
-            continue;
-        }
-        if (state != nullptr) {
-            // Each value a running event moves: its progress, and the track it follows (the
-            // frames since the event began, the change per frame and the first value).
-            applyEventTrack(event, m_Frame, "filterShadow0_Progress",
-                            &state->m_FilterShadowProgress[0], &state->m_FilterShadowTracks[0]);
-            applyEventTrack(event, m_Frame, "filterShadow1_Progress",
-                            &state->m_FilterShadowProgress[1], &state->m_FilterShadowTracks[1]);
-            applyEventTrack(event, m_Frame, "decalHShadowProgress",
-                            &state->m_DecalHProgress, &state->m_DecalHTrack);
-            applyEventTrack(event, m_Frame, "decalVShadowProgress",
-                            &state->m_DecalVProgress, &state->m_DecalVTrack);
-        }
-        // The sub render params change: "default", or "C" and the id, blended from m_Start to m_End
-        // over the event.
-        EventParam change = event.m_Params["subRenderParamsChange"];
-        if (!change.m_UseLock && !m_IsEnded) {
-            std::string name = "default";
-            if (change.m_Id > 0) {
-                name = "C" + std::to_string(change.m_Id);
+        if (m_Frame >= begin && m_Frame <= end) {
+            if (state != nullptr) {
+                // Each value a running event moves: its progress, and the track it follows (the
+                // frames since the event began, the change per frame and the first value).
+                applyEventTrack(event, m_Frame, "filterShadow0_Progress",
+                                &state->m_FilterShadowProgress[0], &state->m_FilterShadowTracks[0]);
+                applyEventTrack(event, m_Frame, "filterShadow1_Progress",
+                                &state->m_FilterShadowProgress[1], &state->m_FilterShadowTracks[1]);
+                applyEventTrack(event, m_Frame, "decalHShadowProgress",
+                                &state->m_DecalHProgress, &state->m_DecalHTrack);
+                applyEventTrack(event, m_Frame, "decalVShadowProgress",
+                                &state->m_DecalVProgress, &state->m_DecalVTrack);
             }
-            const RenderParamsEntry* current = g_Manager->m_Renderer->m_SubParamsTo;
-            std::string currentName = current != nullptr ? current->m_Category : "Undefined";
-            if (name != currentName) {
-                f32 rate = static_cast<f32>(m_Frame - begin) / static_cast<f32>(end - begin);
-                f32 blended = (1.0f - rate) * change.m_Start + rate * change.m_End;
-                m_SubRenderName = name;
-                m_SubRenderValue = blended;
-                g_Manager->m_Renderer->changeSubRenderParamsDirect(std::move(name), false, blended);
+            // The sub render params change: "default", or "C" and the id, blended from m_Start to m_End
+            // over the event.
+            EventParam change = event.m_Params["subRenderParamsChange"];
+            if (!change.m_UseLock && !m_IsEnded) {
+                std::string name = change.m_Id > 0 ? "C" + std::to_string(change.m_Id) : "default";
+                const RenderParamsEntry* current = g_Manager->m_Renderer->m_SubParamsTo;
+                std::string currentName = current != nullptr ? current->m_Category : "Undefined";
+                if (name != currentName) {
+                    f32 rate = static_cast<f32>(m_Frame - begin) / static_cast<f32>(end - begin);
+                    f32 blended = (1.0f - rate) * change.m_Start + rate * change.m_End;
+                    m_SubRenderName = name;
+                    m_SubRenderValue = blended;
+                    g_Manager->m_Renderer->changeSubRenderParamsDirect(std::move(name), false, blended);
+                }
             }
         }
         }
@@ -332,9 +369,9 @@ void DarknessFilter::calc() {
     {
         f32 angle = nn::util::DegreeToRadian(applied.m_DecalHShadowAngleDeg);
         math::Mtx43 turn;
-        turn.SetRotate(math::Vec3(0.0f, angle, 0.0f));
+        MatrixSetRotateXyz(turn, math::Vec3(0.0f, angle, 0.0f));
         math::Mtx43 lookDown;
-        lookDown.SetRotate(math::Vec3(-nn::util::FloatPi * 0.5f, angle, 0.0f));
+        MatrixSetRotateXyz(lookDown, math::Vec3(-nn::util::FloatPi * 0.5f, angle, 0.0f));
         math::Vec3 eye = turn.TransformNormal(forward) * m_EventState.m_DecalHProgress;
         math::Vec3 target = eye + lookDown.TransformNormal(forward);
         math::Mtx43 view;
@@ -344,7 +381,7 @@ void DarknessFilter::calc() {
     {
         f32 angle = nn::util::DegreeToRadian(applied.m_DecalVShadowAngleDeg);
         math::Mtx43 turn;
-        turn.SetRotate(math::Vec3(0.0f, 0.0f, angle));
+        MatrixSetRotateXyz(turn, math::Vec3(0.0f, 0.0f, angle));
         math::Vec3 eye = turn.TransformNormal(forward) * m_EventState.m_DecalVProgress;
         math::Vec3 target = eye + forward;
         math::Mtx43 view;
@@ -1039,9 +1076,9 @@ DarknessFilter::DarknessFilter(Manager& manager)
     // one, called in place, takes its number ($_3).
     [] {}();
     EventPlayer* player = new EventPlayer;
+    m_EventPlayer.reset(player);
     player->m_EndFrame = 1000;
     player->m_IsPaused = true;
-    m_EventPlayer.reset(player);
     m_IsEventReady = true;
     m_ChecksUnlocked = true;
     for (s32 i = 0; i < LIGHT_COUNT; i++) {

@@ -20,10 +20,6 @@
 #include "nn/vfx/vfx_Emitter.h"
 
 // NVN entry points the blend callbacks call (gfx_Nvn.h has no declarations for them yet).
-struct NVNblendState;
-struct NVNcolorState {
-    char reserved[4];
-};
 extern void (*pfnc_nvnCommandBufferBindBlendState)(NVNcommandBuffer* commandBuffer,
                                                    const NVNblendState* state);  // 0x7102501ef8
 extern void (*pfnc_nvnCommandBufferBindColorState)(NVNcommandBuffer* commandBuffer,
@@ -50,20 +46,23 @@ static_assert(offsetof(EffectDrawObjFakeShadow, m_BlendState) == 0x630, "");
 
 static inline void InitEffectBlend(nn::gfx::BlendState* blendState, Finalizer& finalizer) {
     util::InitializeBlendState(blendState, 1, 1, nn::gfx::ChannelMask_All, false, &finalizer);
+    u8* raw = reinterpret_cast<u8*>(blendState);
+    nvnColorStateSetBlendEnable(reinterpret_cast<NVNcolorState*>(raw + 0x8), 0, true);
+    nvnColorStateSetBlendEnable(reinterpret_cast<NVNcolorState*>(raw + 0x8), 1, true);
+    nvnBlendStateSetBlendTarget(*reinterpret_cast<NVNblendState**>(raw), 1);
     nvnChannelMaskStateSetChannelMask(
         reinterpret_cast<NVNchannelMaskState*>(reinterpret_cast<u8*>(blendState) + 0xc), 1, 1, 1, 1, 1);
 }
 
 // 0x7100256214
-EffectDrawObj::EffectDrawObj(Manager& manager, u32 drawFlags) : RenderObj(manager) {
-    m_Camera = nullptr;
-    m_Scene = nullptr;
-    m_MeshMaskFlag = static_cast<SpecialMaskFlag>(0);
-    m_DrawFlags = drawFlags;
-    m_SortsEmitters = (drawFlags & 0x11909) != 0;
+EffectDrawObj::EffectDrawObj(Manager& manager, u32 drawFlags)
+    : RenderObj(manager), m_Camera(nullptr), m_ReplacementDepth(nullptr), m_ColorCapture(nullptr),
+      m_DepthCapture(nullptr), m_Scene(nullptr), m_MeshMaskFlag(static_cast<SpecialMaskFlag>(0)),
+      m_DrawFlags(drawFlags) {
     m_SkipsHidden = false;
     m_DrawsFromHook = false;
     m_IsMeshMaskEmpty = false;
+    m_SortsEmitters = (drawFlags & 0x11909) != 0;
     // Each draw path gets its states.
     if ((drawFlags & 0x40) != 0) {
         _createDepthStencilStates();
@@ -73,7 +72,6 @@ EffectDrawObj::EffectDrawObj(Manager& manager, u32 drawFlags) : RenderObj(manage
     }
     if ((m_DrawFlags & 0x8) != 0) {
         InitEffectBlend(&m_BlendState, m_Finalizer);
-        _createDepthStencilStates();
     }
     if ((m_DrawFlags & 0x10000) != 0) {
         _createDepthStencilStates();

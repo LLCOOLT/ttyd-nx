@@ -61,12 +61,12 @@ typedef UniquePtr<MpObject, MpObjectDeleter> MpObjectPtr;
 
 // How a parser reads (field names after nlib's documentation).
 struct JsonStreamParserSettings {
-    size_t max_array_size = 0;     // 0x00
-    size_t max_map_size = 0;       // 0x08
-    size_t token_buffer_size = 0;  // 0x10
-    size_t max_depth = 0;          // 0x18
-    int64_t format = 0;            // 0x20: 0 for JSON
-    bool strict = false;           // 0x28
+    size_t max_array_size;         // 0x00
+    size_t max_map_size;           // 0x08
+    size_t token_buffer_size;      // 0x10
+    size_t max_depth;              // 0x18
+    int64_t format;                // 0x20: 0 for JSON
+    bool strict;                   // 0x28
 };
 
 class JsonStreamParser {

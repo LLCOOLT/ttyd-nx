@@ -94,10 +94,10 @@ s32 RelayPoint::getPlace() const {
 }
 
 // The partners whose contacts do not count as Mario's (wld::chr::Chr::m_Name, UTF-8).
-static bool IsSeparatePartner(const char* name) {
-    return strcmp(name, "\xe3\x83\x90\xe3\x83\xac\xe3\x83\xab") == 0 ||                          // Bobbery
-           strcmp(name, "\xe3\x82\xaf\xe3\x83\xa9\xe3\x82\xa6\xe3\x83\x80") == 0 ||              // Flurrie
-           strcmp(name, "\xe3\x83\x8e\xe3\x82\xb3\xe3\x82\xbf\xe3\x83\xad\xe3\x82\xa6") == 0;  // Koops
+static bool IsSeparatePartner(std::string_view name) {
+    return name == "\xe3\x83\x90\xe3\x83\xac\xe3\x83\xab" ||                          // Bobbery
+           name == "\xe3\x82\xaf\xe3\x83\xa9\xe3\x82\xa6\xe3\x83\x80" ||              // Flurrie
+           name == "\xe3\x83\x8e\xe3\x82\xb3\xe3\x82\xbf\xe3\x83\xad\xe3\x82\xa6";  // Koops
 }
 
 // The object a shape belongs to, or null.
@@ -108,8 +108,7 @@ static object::ObjRoot* GetShapeOwner(const ShapeObj* shape) {
 // 0x7100223114
 void RelayTable::update() {
     for (size_t i = 0; i < m_Count; i++) {
-        m_Points[i].m_Name.clear();
-        m_Points[i].m_Name.shrink_to_fit();
+        m_Points[i].m_Name = std::string();
     }
     m_Count = 0;
     for (u32 i = 0; i < GROUP_MAX; i++) {
@@ -122,11 +121,13 @@ void RelayTable::update() {
     }
     object::ObjRoot* marioObj = reinterpret_cast<object::ObjRoot*>(mario->m_HitShape);
     wld::chr::Chr* partner = nullptr;
-    std::list<wld::fld::party::Party*> parties = wld::fld::g_Manager->m_PartyManager->getPartyList();
-    if (!parties.empty()) {
-        wld::fld::party::Party* first = parties.front();
-        if (!IsSeparatePartner(first->m_Name)) {
-            partner = first;
+    {
+        std::list<wld::fld::party::Party*> parties = wld::fld::g_Manager->m_PartyManager->getPartyList();
+        if (!parties.empty()) {
+            wld::fld::party::Party* first = parties.front();
+            if (!IsSeparatePartner(first->m_Name)) {
+                partner = first;
+            }
         }
     }
 
@@ -176,7 +177,7 @@ void RelayTable::update() {
             point->m_ShapeGroup = point->m_Shape->m_Group;
             switch (point->m_ShapeGroup) {
             case 0x10:
-                point->m_Name = point->m_Shape->m_Name;
+                point->m_Name = point->m_Shape->m_Name.c_str();
                 break;
             case 0x100:
             case 0x200:
@@ -186,7 +187,7 @@ void RelayTable::update() {
                 if (point->m_ShapeGroup == 0 && info->getType() == HIT_TYPE_MESH) {
                     point->m_Name = info->getName();
                 } else {
-                    point->m_Name = point->m_Shape->m_Name;
+                    point->m_Name = point->m_Shape->m_Name.c_str();
                 }
                 break;
             }

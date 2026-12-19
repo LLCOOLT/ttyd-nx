@@ -106,6 +106,31 @@ inline const wld::fld::data::UIShopData* FindShop(const char* shop, s32* count) 
     return first;
 }
 
+// FindShop as BottakuruDec inlines it: the same search, giving the count and the first item through
+// `items`.
+inline s32 FindShopCount(const char* shop, const wld::fld::data::UIShopData** items) {
+    wld::res::ResElf* elf = ::g_Wld->m_UiData.getAs<wld::res::ResElf>();
+    *items = nullptr;
+    if (elf->m_File == nullptr) {
+        return 0;
+    }
+    const wld::fld::data::UIShopData* first =
+        static_cast<const wld::fld::data::UIShopData*>(elf->getSymbol("wld::fld::data::s_UIShopData"));
+    if (first == nullptr) {
+        return 0;
+    }
+    while (first->shop == nullptr || strcmp(first->shop, shop) != 0) {
+        first++;
+    }
+    s32 n = 0;
+    while (first[n].shop == nullptr ||
+           (strcmp(first[n].shop, "END") != 0 && strcmp(first[n].shop, first->shop) == 0)) {
+        n++;
+    }
+    *items = first;
+    return n;
+}
+
 }  // namespace
 
 // ---------------------------------------------------------------------------------------------
@@ -427,8 +452,13 @@ inline s32 ItemIndex(const ItemKey& item) {
 
 // The name of `item`, for a key that holds one.
 inline const char* ItemName(const ItemKey& item) {
-    if (item.type == ITEM_KEY_INDEX || item.type == ITEM_KEY_STRING || item.type == ITEM_KEY_POINTER) {
+    if (item.type == ITEM_KEY_INDEX || item.type == ITEM_KEY_STRING) {
         return item.id;
+    }
+    if (item.type == ITEM_KEY_POINTER) {
+        // FAKE: the pointer kind's id read as an integer (docs/FAKES.md): its own case block, so the
+        // unrolled copies of BottakuruDec's test order the key types as main.
+        return reinterpret_cast<const char*>(*reinterpret_cast<const uintptr_t*>(&item.id));
     }
     return nullptr;
 }
@@ -864,8 +894,8 @@ void BottakuruInc(const ItemKey& item) { IncKind(g_Data->bottakuruZaiko, ItemInd
 // 0x71009bade0
 void BottakuruDec(const ItemKey& item) {
     DecKind(g_Data->bottakuruZaiko, ItemIndex(item));
-    s32 itemCount;
-    const wld::fld::data::UIShopData* items = FindShop("badge_bottakuru_table", &itemCount);
+    const wld::fld::data::UIShopData* items;
+    s32 itemCount = FindShopCount("badge_bottakuru_table", &items);
     char name[0x40];
     // FIXME: main unrolls this loop (four copies).
 #pragma clang loop unroll(full)

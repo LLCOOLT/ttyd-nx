@@ -42,10 +42,14 @@ void FxFinalMix::UpdateSamples(int32_t* samples, const UpdateSamplesArg& arg) {
                     continue;
                 }
                 snd::coef::BiQuadHistory& history = m_Filters->m_History[channel][index];
-                float x1 = history.x1;
-                float x2 = history.x2;
-                float y1 = history.y1;
-                float y2 = history.y2;
+                float* px1 = &history.x1;
+                float* px2 = &history.x2;
+                float* py1 = &history.y1;
+                float* py2 = &history.y2;
+                float x1 = *px1;
+                float x2 = *px2;
+                float y2 = *py2;
+                float y1 = *py1;
                 m_Mutex.Lock();
                 snd::coef::BiQuadCoef* coef = m_Filters->m_Coefs[index].get();
                 m_Mutex.Unlock();
@@ -65,10 +69,10 @@ void FxFinalMix::UpdateSamples(int32_t* samples, const UpdateSamplesArg& arg) {
                     *sample = static_cast<int>(y);
                     sample++;
                 }
-                history.x1 = x1;
-                history.x2 = x2;
-                history.y1 = y1;
-                history.y2 = y2;
+                *px1 = x1;
+                *px2 = x2;
+                *py1 = y1;
+                *py2 = y2;
             }
         }
     }

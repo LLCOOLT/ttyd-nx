@@ -1,3 +1,4 @@
+#include "fake.h"
 #include "save/data/pouch.h"
 
 #include <stdio.h>
@@ -228,7 +229,7 @@ static inline void SetGswEvent(pouch::PouchData::SaveConfig& config, const std::
 
 // Writes the settings on the storage thread.
 static inline void PostConfigSave() {
-    g_Manager->m_Storage->post(std::bind(&Config::save, g_Manager->m_Config), false);
+    g_Manager->m_Config->requestSave();
 }
 
 // 0x71009f8cb4
@@ -273,6 +274,9 @@ const char* Pouch::save(s32 slot, const char* path) {
         if (!config.configJoinChuchurina && pouch::g_PouchData->party[7].joined) {
             changed = true;
             config.configJoinChuchurina = true;
+            // FAKE: FAKE_BARRIER (docs/FAKES.md): main keeps this branch apart and reads the pouch
+            // pointer again after it.
+            FAKE_BARRIER();
         }
         if (!config.configJoinYoshi && pouch::g_PouchData->party[pouch::PARTY_YOSHI].joined) {
             changed = true;

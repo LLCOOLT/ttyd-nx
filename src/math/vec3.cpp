@@ -8,6 +8,7 @@
 #include <string>
 #include <vector>
 
+#include "fake.h"
 #include "collision/hit/check_c_tree.h"
 #include "collision/hit/collision_step.h"
 #include "collision/hit/hit_info.h"
@@ -80,14 +81,18 @@ void CollisionMap::setTree(const std::shared_ptr<collision::hit::CheckCTree>& tr
 void CollisionMap::addMesh(const std::shared_ptr<collision::mesh::MeshData>& mesh) {
     CCollisionSceneWiiU* added = mesh->m_Scene.get();
     CModel* addedModel = &added->m_Model;
-    for (u32 i = 0; i < addedModel->m_MeshCount; i++) {
-        *reinterpret_cast<std::string*>(reinterpret_cast<u8*>(&addedModel->m_Meshes[i]) + 0x1b0) =
-            mesh->m_Name.c_str();
+    // FAKE: FAKE_VALUE (docs/FAKES.md): main keeps the added model's address in its own register.
+    FAKE_VALUE(addedModel);
+    for (u32 i = 0; i < added->m_Model.m_MeshCount; i++) {
+        // The mesh array is read before the name, as main does.
+        auto* meshes = added->m_Model.m_Meshes;
+        *reinterpret_cast<std::string*>(reinterpret_cast<u8*>(&meshes[i]) + 0x1b0) = mesh->m_Name.c_str();
     }
     CModel* sceneModel = &getScene()->m_Model;
-    if (sceneModel != addedModel) {
-        for (u32 i = 0; i < addedModel->m_MeshCount; i++) {
-            CMeshWiiU& part = addedModel->m_Meshes[i];
+    // Compared as addresses: the integer compare keeps main's operand order.
+    if (reinterpret_cast<uintptr_t>(sceneModel) != reinterpret_cast<uintptr_t>(addedModel)) {
+        for (u32 i = 0; i < added->m_Model.m_MeshCount; i++) {
+            CMeshWiiU& part = added->m_Model.m_Meshes[i];
             if (part.m_Kind != 1) {
                 continue;
             }
@@ -1678,9 +1683,9 @@ bool TestAABBPlane(f32 distance, const nn::util::Vector3fType* extent, const nn:
 // axis test into two branches where ours makes an fccmp, plus register allocation.
 bool TestAABBTriangle(const nn::util::Vector3fType* center, const f32* extent, const nn::util::Vector3fType* a,
                       const nn::util::Vector3fType* b, const nn::util::Vector3fType* c, f32* depth, f32* axis) {
+    f32 v1x, v1y, v1z;
     float32x4_t va = a->_v;
     f32 v0x, v0y, v0z;
-    f32 v1x, v1y, v1z;
     float32x4_t v2;
     if (extent != nullptr) {
         float32x4_t boxCenter = reinterpret_cast<const nn::util::Vector3fType*>(extent)->_v;
@@ -1697,11 +1702,11 @@ bool TestAABBTriangle(const nn::util::Vector3fType* center, const f32* extent, c
         float32x4_t vb = b->_v;
         v0x = vgetq_lane_f32(va, 0);
         v0y = vgetq_lane_f32(va, 1);
+        v2 = c->_v;
         v0z = vgetq_lane_f32(va, 2);
         v1x = vgetq_lane_f32(vb, 0);
         v1y = vgetq_lane_f32(vb, 1);
         v1z = vgetq_lane_f32(vb, 2);
-        v2 = c->_v;
     }
     float32x4_t vb = b->_v;
     float32x4_t vc = c->_v;
@@ -1723,7 +1728,10 @@ bool TestAABBTriangle(const nn::util::Vector3fType* center, const f32* extent, c
     {
         f32 lo = lt(vgetq_lane_f32(v2, 1), lt(v1y, v0y));
         f32 hi = gt(vgetq_lane_f32(v2, 1), gt(v1y, v0y));
-        if (lo > vgetq_lane_f32(e, 1) || hi < -vgetq_lane_f32(e, 1)) {
+        if (lo > vgetq_lane_f32(e, 1)) {
+            return false;
+        }
+        if (hi < -vgetq_lane_f32(e, 1)) {
             return false;
         }
     }
@@ -1785,11 +1793,10 @@ bool TestAABBTriangle(const nn::util::Vector3fType* center, const f32* extent, c
         f32 fez = std::fabs(f1z);
         f32 f1x = vgetq_lane_f32(f1, 0);
         {
-            f32 p0 = f1z * v0y - f1y * v0z;
             f32 p2 = vgetq_lane_f32(v2, 1) * f1z - f1y * vgetq_lane_f32(v2, 2);
             f32 r = fez * vgetq_lane_f32(e, 1) + fey * vgetq_lane_f32(e, 2);
-            f32 mn = min2(p0, p2);
-            f32 mx = max2(p0, p2);
+            f32 mn = min2(f1z * v0y - f1y * v0z, p2);
+            f32 mx = max2(f1z * v0y - f1y * v0z, p2);
             if (mn > r || mx < -r) {
                 return false;
             }
@@ -1887,19 +1894,15 @@ bool HitSphereTriangle(f32 radius, CapsuleTriangleHit* hit, const nn::util::Vect
     math::Vec3 upV = Load(up);
     math::Vec3 proj;
     ProjectOnto(proj, n, upV);
+    math::Vec3 ab = Load(b) - Load(a);
+    math::Vec3 ac = Load(c) - Load(a);
     math::Vec3 perp;
     perp = n - proj;
 
-    math::Vec3 ab = Load(b) - Load(a);
-    math::Vec3 ac = Load(c) - Load(a);
 
     static const math::Vec3 s_Zero(nn::util::Vector3f::ConstantZero);
-    f32 perpLenSq = perp.Dot(perp);
-    math::Vec3 dir;
-    if (perpLenSq != 0.0f) {
-        f32 lenSq;
-        dir._v = nn::util::neon::VectorNormalize(&lenSq, perp._v);
-    } else {
+    math::Vec3 dir = perp;
+    if (!dir.Normalize()) {
         dir = s_Zero;
     }
 
@@ -1924,9 +1927,13 @@ bool HitSphereTriangle(f32 radius, CapsuleTriangleHit* hit, const nn::util::Vect
         return false;
     }
 
-    math::Vec3 da = Load(a) - Load(velocity);
-    math::Vec3 db = Load(b) - Load(velocity);
-    math::Vec3 dc = Load(c) - Load(velocity);
+    math::Vec3 va = Load(a);
+    math::Vec3 vb = Load(b);
+    math::Vec3 vc = Load(c);
+    math::Vec3 vel = Load(velocity);
+    math::Vec3 da = va - vel;
+    math::Vec3 db = vb - vel;
+    math::Vec3 dc = vc - vel;
     math::Vec3 bc = Load(c) - Load(b);
     // Each crossing point starts from a fresh read of its corner (main reloads b and c after the
     // stores of the edge before); the third is taken back from c along ac.
@@ -1946,6 +1953,8 @@ bool HitSphereTriangle(f32 radius, CapsuleTriangleHit* hit, const nn::util::Vect
             found = true;
         }
     }
+    // FAKE: see docs/FAKES.md (HitSphereTriangle).
+    FAKE_BARRIER();
     if (db.get_y() * dc.get_y() <= 0.0f) {
         math::Vec3 p = bc * (db.get_y() / (db.get_y() - dc.get_y())) + Load(b);
         math::Vec3 d = p - Load(velocity);
@@ -2034,15 +2043,17 @@ bool HitCapsuleTriangle(f32 radius, f32 height, CapsuleTriangleHit* hit, const n
     hit->m_Hit = false;
     hit->m_Time = 0.0f;
 
-    math::Vec3 p = Load(velocity);
+    const math::Vec3& p = *reinterpret_cast<const math::Vec3*>(velocity);
     f32 baseY = p.get_y();
-    f32 topY = baseY + height;
     math::Vec3 va = Load(a);
-    math::Vec3 vb = Load(b);
-    math::Vec3 vc = Load(c);
+    const math::Vec3* pb = reinterpret_cast<const math::Vec3*>(b);
+    const math::Vec3* pc = reinterpret_cast<const math::Vec3*>(c);
 
-    if ((baseY > va.get_y() && baseY > vb.get_y() && baseY > vc.get_y()) ||
-        (va.get_y() > topY && vb.get_y() > topY && vc.get_y() > topY)) {
+    if (va.get_y() < baseY && pb->get_y() < baseY && pc->get_y() < baseY) {
+        return false;
+    }
+    f32 topY = baseY + height;
+    if (va.get_y() > topY && pb->get_y() > topY && pc->get_y() > topY) {
         return false;
     }
 
@@ -2054,20 +2065,27 @@ bool HitCapsuleTriangle(f32 radius, f32 height, CapsuleTriangleHit* hit, const n
             return false;
         }
     }
-    math::Vec3 pTop = p + math::Vec3(0.0f, height, 0.0f);
-
-    nn::util::Vector3fType topPos;
-    topPos._v = pTop._v;
+    nn::util::Vector3fType topPos = *velocity;
+    bool flatX = n.get_x() == 0.0f;
+    bool flatZ = n.get_z() == 0.0f;
+    reinterpret_cast<f32*>(&topPos)[1] += height;
     if (n.get_y() != 0.0f) {
         f32 t = 0.0f;
         if (IntersectSegmentTriangleTwoSided(velocity, &topPos, a, b, c, &t)) {
+            const math::Vec3* vel = reinterpret_cast<const math::Vec3*>(velocity);
+            math::Vec3* pos = reinterpret_cast<math::Vec3*>(&hit->m_Pos);
+            pos->set_x(vel->get_x());
+            pos->set_y(vel->get_y());
+            pos->set_z(vel->get_z());
+            pos->set_y(pos->get_y() + t * height);
+            hit->m_Time = 0.0f;
             hit->m_Hit = true;
-            hit->m_Pos._v = math::Vec3(p.get_x(), baseY + t * height, p.get_z())._v;
             hit->m_Push._v = math::Vec3::Zero()._v;
             return true;
         }
     }
 
+    if (!hit->m_Hit) {
     f32 minDistSq = radius * radius;
     bool noEdgeHit = true;
     const nn::util::Vector3fType* verts[4] = {a, b, c, a};
@@ -2162,9 +2180,16 @@ bool HitCapsuleTriangle(f32 radius, f32 height, CapsuleTriangleHit* hit, const n
     if (!noEdgeHit) {
         hit->m_Time = std::sqrt(minDistSq) / radius;
     }
+    }
 
-    if (n.get_x() != 0.0f || n.get_z() != 0.0f) {
-        math::Vec3 nXZ = math::Vec3Static::XZ_Normalize(n);
+    if (!(flatX && flatZ)) {
+        math::Vec3 nXZ = Load(normal).XZ();
+        const math::Vec3& zero = math::Vec3::Zero();
+        if (nXZ.LengthSquared() == 0.0f) {
+            nXZ = zero;
+        } else {
+            nXZ.Normalize();
+        }
         math::Vec3 p1 = p - nXZ * radius;
         nn::util::Vector3fType q0;
         q0._v = p1._v;
@@ -2186,6 +2211,7 @@ bool HitCapsuleTriangle(f32 radius, f32 height, CapsuleTriangleHit* hit, const n
         if (IntersectSegmentTriangle(&topPos, &q1, a, b, c, &t) && (!hit->m_Hit || t < hit->m_Time)) {
             hit->m_Time = t;
             hit->m_Hit = true;
+            math::Vec3 pTop = Load(&topPos);
             math::Vec3 pos = pTop + (p1Top - pTop) * t;
             hit->m_Pos._v = pos._v;
             math::Vec3 diff = (pos - p).XZ();

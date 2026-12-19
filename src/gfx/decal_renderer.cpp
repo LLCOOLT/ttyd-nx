@@ -1826,7 +1826,7 @@ void DecalRendererOnOcclusion::draw(CommandBuffer& buffer) {
 
     for (s32 i = 0; i < m_Renderer->m_DecalTableCount; i++) {
         const DecalRenderer::LocalData& decal = m_Renderer->m_Decals[i];
-        if (std::strcmp(decal.m_KindName, "occlusion_ex") != 0) {
+        if (std::memcmp(decal.m_KindName, "occlusion_ex", sizeof("occlusion_ex")) != 0) {
             continue;
         }
         // The box around the square and its far face.

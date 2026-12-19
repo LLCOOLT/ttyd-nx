@@ -1338,22 +1338,19 @@ void EndBattle() {
         pouch::PouchData* pData = pouch::g_PouchData;
         pData->followingParty = 0;
         pData->exParty = 0;
-        s32 extra = 0;
-        s32 primary = 0;
+        // The first partner found of each kind wins (the slots were cleared above).
         for (party::Party* p : partyMgr->m_PartyList) {
             if (p != nullptr) {
                 if (p == partyMgr->m_Following) {
                     s32 id = pouch::GetPartyId(p->m_Name);
-                    if (primary == 0) {
+                    if (pData->followingParty == 0) {
                         pData->followingParty = id;
                         pData->followerPartyId = id;
-                        primary = id;
                     }
                 } else {
                     s32 id = pouch::GetExPartyId(p->m_Name);
-                    if (extra == 0) {
+                    if (pData->exParty == 0) {
                         pData->exParty = id;
-                        extra = id;
                     }
                 }
             }

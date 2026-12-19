@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cmath>
 
+#include "fake.h"
 #include "gfx/models/default_obj.h"
 #include "math/vector.h"
 #include "pouch/pouch.h"
@@ -43,9 +44,9 @@ void Fall::update(Item* item) {
     if (frames > 0.0f) {
         do {
             f32 step = std::fminf(frames, 1.0f);
-            frames -= step;
             bound.speedY -= bound.fallGravity * step;
             pos.set_y(pos.get_y() + step * bound.speedY);
+            frames -= step;
         } while (frames > 0.0f);
     }
 
@@ -55,17 +56,18 @@ void Fall::update(Item* item) {
         snd::se::PlayPos("", "SE_BTL_CMN_Coin_Landing", start.get_x(), start.get_y(), start.get_z(), snd::Fade(0.0f),
                          0.0f, 1.0f);
         BattleWork* battle = g_BattleWork;
-        math::Vec3 land;
+        float32x4_t land;
         f32 audienceY;
         if (battle->m_BattleFlags & BATTLEFLAG_BATTLE_ON_AUDIENCE_AREA) {
             audienceY = ui::g_DispScale * -50.0f;
-            land = math::Vec3(nn::util::neon::VectorSetLanes(pos.get_x(), audienceY, pos.get_z()));
+            land = nn::util::neon::VectorSetLanes(pos.get_x(), audienceY, 0.0f);
         } else {
-            land = math::Vec3(nn::util::neon::VectorSetLanes(pos.get_x(), 0.0f, pos.get_z()));
+            land = nn::util::neon::VectorSetLanes(pos.get_x(), 0.0f, 0.0f);
             audienceY = ui::g_DispScale * -50.0f;
         }
+        land = vsetq_lane_f32(pos.get_z(), land, 2);
+        item->m_FirstBoundPos._v = land;
         item->m_BoundCount++;
-        item->m_FirstBoundPos = land;
         bound.landCount += 1.0f;
         pos.set_y((battle->m_BattleFlags & BATTLEFLAG_BATTLE_ON_AUDIENCE_AREA) ? audienceY : 0.0f);
         bound.speedY *= -0.5f;

@@ -95,9 +95,8 @@ void Bound::update(Item* item) {
             frames = item->m_Owner->m_Clock->m_Frames;
         }
         bound.time -= frames;
-        u32 moving = bound.chr->m_StatusFlags & (chr::STATUS_JUMP | chr::STATUS_FALL);
-        if ((moving != 0 || speed > 0.0f) &&
-            !(bound.time <= 0.0f)) {
+        if (!(bound.time <= 0.0f) &&
+            ((bound.chr->m_StatusFlags & (chr::STATUS_JUMP | chr::STATUS_FALL)) != 0 || speed > 0.0f)) {
             return;
         }
 

@@ -233,7 +233,8 @@ void Npc::changeState(NpcStateId id, bool force) {
     m_ReservedStateId = id;
 }
 
-void Npc::changeStateExit(s32 reason) {
+// FAKE: noinline (docs/FAKES.md): main calls it out of line from Npc::access in this unit.
+__attribute__((noinline)) void Npc::changeStateExit(s32 reason) {
     m_ExitReason = reason;
     if (reason == EXIT_REASON_FIRST_ATTACK) {
         changeState(NPC_STATE_EXIT_BY_FIRST_ATTACK, false);
@@ -1411,8 +1412,9 @@ static void ApplyBattleGroup(Npc* npc, const char* id) {
 
 // 0x7100407204
 void Npc::selectBattleSet() {
+    const char* flagName = m_BattleSetFlag;
     m_BattleSetData.clear();
-    bool flag = m_BattleSetFlag != nullptr ? pouch::g_Switch->getGswf(m_BattleSetFlag) : false;
+    bool flag = flagName != nullptr ? pouch::g_Switch->getGswf(flagName) : false;
 
     s32 count = 0;
     std::string names[10];
@@ -1425,7 +1427,10 @@ void Npc::selectBattleSet() {
         s32* weights;
         s32& count;
         void operator()(const char* name, const s32& weight, bool cond) const {
-            if (name != nullptr && weight >= 1 && (flag ? cond : !cond)) {
+            // FAKE: __builtin_expect_with_probability and __builtin_expect (docs/FAKES.md): main's block
+            // weights for this test.
+            if (__builtin_expect_with_probability(name != nullptr, 1, 0.6) && __builtin_expect(weight >= 1, 1) &&
+                (flag ? cond : !cond)) {
                 names[count] = name;
                 weights[count] = weight;
                 count++;
@@ -2029,12 +2034,33 @@ void Npc::switchDefault(s32 type) {
         true, false, nullptr);
 }
 
+
+// chr::DynamicCast<party::Party> written out.
+// FAKE: always_inline (docs/FAKES.md): main inlines the cast in Npc::access; ours called it.
+__attribute__((always_inline)) inline party::Party* CastToParty(chr::Chr* chr) {
+    if (chr == nullptr) {
+        return nullptr;
+    }
+    const chr::ChrType* type = static_cast<const chr::ChrType*>(chr->getDefaultParam());
+    const chr::ChrType* target = party::Party::GetStaticType();
+    if (type != target) {
+        do {
+            type = type->m_Parent;
+        } while (type != nullptr && type != target);
+        if (type == nullptr) {
+            return nullptr;
+        }
+    }
+    return static_cast<party::Party*>(chr);
+}
+
 // 0x710040ba5c
 // FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
 // would inline this draft otherwise (smaller than the original, or another shape).
 __attribute__((noinline)) bool Npc::access(u32 flags, Npc* other) {
     player::Player* mario = player::g_Manager->find("mario");
     u32 playerAction = mario->m_Flags->action;
+    bool isVehicleHorn = (playerAction & 0x10000) != 0;
     const collision::hit::HitInfo* hit1 = reinterpret_cast<const collision::object::ObjRoot*>(m_HitShape)->m_HitInfos.find([flags](const collision::hit::HitInfo& info) {
         bool match = info.m_Other != nullptr && info.m_Other->m_Owner != nullptr &&
                      (*reinterpret_cast<const u8*>(&info.m_Other->m_Owner->m_Group) & 1) != 0;
@@ -2048,7 +2074,6 @@ __attribute__((noinline)) bool Npc::access(u32 flags, Npc* other) {
         bool hit = ((flags >> group) & 1) != 0;
         return hit && match;
     });
-    bool isVehicleHorn = (playerAction & 0x10000) != 0;
     const collision::hit::HitInfo* hit3 =
         reinterpret_cast<const collision::object::ObjRoot*>(m_HitShape)->m_HitInfos.find([flags, isVehicleHorn](const collision::hit::HitInfo& info) {
             if (info.m_Other == nullptr) {
@@ -2114,7 +2139,7 @@ __attribute__((noinline)) bool Npc::access(u32 flags, Npc* other) {
                     continue;
                 }
                 if (chr::DynamicCast<player::Player>(c) == nullptr &&
-                    (chr::DynamicCast<party::Party>(c) == nullptr || (mario->m_Flags->action & 0x1800) == 0)) {
+                    (CastToParty(c) == nullptr || (mario->m_Flags->action & 0x1800) == 0)) {
                     continue;
                 }
                 m_DrawFlags = flags;

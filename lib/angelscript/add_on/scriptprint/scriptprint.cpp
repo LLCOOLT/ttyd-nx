@@ -63,6 +63,7 @@ static void FormatArgs(const string &fmt, const string &p0, const string &p1, co
 
 		// Copy the conversion into s_Work up to its type character
 		spec = s_Work;
+		const char *text = args[arg].c_str();
 		do
 		{
 			*spec++ = *src;
@@ -88,12 +89,12 @@ static void FormatArgs(const string &fmt, const string &p0, const string &p1, co
 				break;
 			case 'f':
 				spec[0] = '\0';
-				sscanf(args[arg].c_str(), "%f", &s_FloatValue);
+				sscanf(text, "%f", &s_FloatValue);
 				sprintf(s_Args[arg], s_Work, s_FloatValue);
 				break;
 			case 's':
 				spec[0] = '\0';
-				sprintf(s_Args[arg], s_Work, args[arg].c_str());
+				sprintf(s_Args[arg], s_Work, text);
 				break;
 			case 'l':
 				// The game reads the bytes after the 'l' in s_Work, not in the format

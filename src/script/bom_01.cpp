@@ -132,7 +132,7 @@ static void SetRandomAnime(wld::fld::nannpc::MassNpc& npc, const char* anime) {
 
 // Takes a free script node for the bob-ombs' work and groups the crowd's entries by motion.
 static __attribute__((always_inline)) inline bom_01::BomWork* AllocWork() {
-    u32 i = 0;
+    s32 i = 0;
     while (bom_01::g_ScriptNodes[i].m_Disp != nullptr) {
         i++;
     }
@@ -145,7 +145,7 @@ static __attribute__((always_inline)) inline bom_01::BomWork* AllocWork() {
     std::memset(work, 0, sizeof(bom_01::BomWork));
     work->m_Num = wld::fld::nannpc::GetMassWork().num;
 
-    char name[8];
+    char name[32];
     name[0] = '\0';
     work->m_AnimeNum = -1;
     s32 count = 0;

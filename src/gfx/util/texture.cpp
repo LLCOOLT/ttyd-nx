@@ -214,23 +214,23 @@ void FinalizeResFileTextures(nn::g3d::ResFile* file) {
 
 // 0x7100250be0
 void CopyTextureMemory(nn::gfx::ResTextureFile* dst, nn::gfx::ResTextureFile* src) {
-    g_Manager->m_Queue.Sync();
+    nn::gfx::Queue& queue = g_Manager->m_Queue;
+    queue.Sync();
     CommandBuffer::InitArg arg;
     arg.m_Name = "CopyTextureMemory";
     arg.m_Type = 0;
     arg.m_CommandSize = 0x100000;
     arg.m_ControlSize = 0x1000;
-    CommandBuffer* buffer = new CommandBuffer(g_Manager, arg);
-    g_Manager->addCommandBuffer(buffer);
+    Manager* manager = g_Manager;
+    CommandBuffer* buffer = new CommandBuffer(manager, arg);
+    manager->addCommandBuffer(buffer);
     buffer->reset();
-    nn::gfx::CommandBuffer& commands = buffer->current();
-    commands.Begin();
-    nn::gfx::TextureSubresource subresource;
-    subresource.SetDefault();
-    for (s32 i = 0; i < dst->GetTextureCount(); i++) {
+    buffer->current().Begin();
+    s32 count = dst->GetTextureCount();
+    for (s32 i = 0; i < count; i++) {
         nn::gfx::ResTexture* to = dst->GetResTexture(i);
         int index = src->FindTextureIndex(to->GetName());
-        if (index == -1) {
+        if (index < 0) {
             continue;
         }
         nn::gfx::ResTexture* from = src->GetResTexture(index);
@@ -241,7 +241,7 @@ void CopyTextureMemory(nn::gfx::ResTextureFile* dst, nn::gfx::ResTextureFile* sr
         const nn::gfx::TextureInfo& fromInfo = from->GetTextureInfo();
         if (fromInfo.GetImageFormat() != info.GetImageFormat() || fromInfo.GetTileMode() != info.GetTileMode() ||
             fromInfo.GetMultisampleCount() != info.GetMultisampleCount() ||
-            fromInfo.GetSwizzle() != info.GetSwizzle()) {
+            fromInfo.GetMipCountField() != info.GetMipCountField()) {
             continue;
         }
         // Every mip level of every array layer, halving the size each level.
@@ -257,16 +257,16 @@ void CopyTextureMemory(nn::gfx::ResTextureFile* dst, nn::gfx::ResTextureFile* sr
                 region.SetMipLevel(level);
                 region.SetArrayIndex(layer);
                 region.SetArrayLength(info.GetArrayLength());
-                commands.CopyImage(to->GetTexture(), subresource, 0, 0, 0, from->GetTexture(), region);
+                buffer->current().CopyImage(to->GetTexture(), region.EditSubresource(), 0, 0, 0, from->GetTexture(), region);
                 width >>= 1;
                 height >>= 1;
             }
         }
     }
-    commands.End();
-    g_Manager->m_Queue.ExecuteCommand(&commands, nullptr);
-    g_Manager->m_Queue.Sync();
-    buffer->destroy();
+    buffer->current().End();
+    queue.ExecuteCommand(&buffer->current(), nullptr);
+    queue.Sync();
+    g_Manager->destroyCommandBuffer(buffer);
 }
 
 // 0x7100251620

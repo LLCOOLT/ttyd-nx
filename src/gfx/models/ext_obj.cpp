@@ -81,7 +81,7 @@ bool ExtObj::collect(element::Manager& manager, CollectType type) const {
                 continue;
             }
             s32 shapeCount = m_G3dModel.GetShapeCount();
-            for (s32 shapeIndex = 0; shapeIndex < shapeCount; shapeIndex++) {
+            for (u64 shapeIndex = 0; shapeIndex < shapeCount; shapeIndex++) {
                 if (IsInDrawPasses(m_Shapes[shapeIndex]->m_DrawPass, 0xefc, 11)) {
                     continue;
                 }
@@ -837,10 +837,8 @@ void ExtObj::drawShapes(CommandBuffer& buffer, ModelShaderType shaderType) const
             if (!set.m_ShapeVisible[shapeIndex]) {
                 continue;
             }
-            // Main keeps the shape object and reads its resource again for the mesh.
-            const nn::g3d::ShapeObj* shapeObj = m_G3dModel.GetShape(shapeIndex);
-            bool isCullNone =
-                (m_Materials[shapeObj->GetResource()->GetMaterialIndex()]->m_CullMode == ModelMaterial::CULL_NONE);
+            bool isCullNone = (m_Materials[m_G3dModel.GetShape(shapeIndex)->GetResource()->GetMaterialIndex()]->m_CullMode ==
+                               ModelMaterial::CULL_NONE);
             buffer.current().SetRasterizerState(isCullNone ? &m_CullNoneRasterizer : &m_CullBackRasterizer);
 
             const nn::g3d::SkeletonObj* skeleton = m_G3dModel.GetSkeleton();
@@ -872,7 +870,7 @@ void ExtObj::drawShapes(CommandBuffer& buffer, ModelShaderType shaderType) const
                 nvnCommandBufferBindVertexBuffer(nvnCommands, i, shape->m_VertexBufferAddresses[i],
                                                  shape->m_VertexBufferSizes[i]);
             }
-            const nn::g3d::ResMesh* mesh = shapeObj->GetResource()->GetMesh(0);
+            const nn::g3d::ResMesh* mesh = m_G3dModel.GetShape(shapeIndex)->GetResource()->GetMesh(0);
             mesh->Draw(&buffer.current(), 0, mesh->GetSubMeshCount(), set.m_ShadowCount);
         }
     }

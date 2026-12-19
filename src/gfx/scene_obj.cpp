@@ -1,5 +1,6 @@
 // gfx::ParamArchive's exchange functions, gfx::SceneObj and the scenes derived from it.
 
+#include "fake.h"
 #include "gfx/scene_obj.h"
 
 #include <stdio.h>
@@ -926,32 +927,32 @@ SceneObjAfterPP::~SceneObjAfterPP() {
     m_Uniform.finalize();
 }
 
-// Stays U (1908 bytes against 1900): main tests m_UsesSharedTarget and m_ModelScene with two
-// branches where the first drawsDepthFirst() is folded into a flag here, loads the command
-// buffer's index after the frame buffer's colour count in the copies of
-// FrameBuffer::setRenderTargets, and lays out the depth target's choice before the depth is drawn
-// the other way round.
 // 0x71003307ec
 bool SceneObj::drawMain(CommandBuffer& buffer, int taskIndex) {
     // The elements are drawn as one list, rather than by the element manager's tasks.
     bool drawsList = true;
     if (m_ModelScene == nullptr) {
-        drawsList = (m_Manager->m_UpdateFlags & 0x10) == 0 || taskIndex >= 0;
+        bool assigned = taskIndex >= 0;
+        drawsList = (m_Manager->m_UpdateFlags & 0x10) == 0 || assigned;
     }
+    Renderer* renderer = m_Renderer;
     if (drawsDepthFirst()) {
+        // FAKE: FAKE_BARRIER (docs/FAKES.md): main sets the flag through the depth-first
+        // case's branches; without it the last two tests fold into the flag as an and/or.
+        FAKE_BARRIER();
         drawsList = true;
     }
     if ((m_CollectMask & 6) != 0) {
         {
-            SceneDrawEvent event;
-            event.m_Buffer = &buffer;
-            m_Renderer->sendEvent(12, &event);
+            SceneDrawEvent event = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, {}, 0, &buffer};
+            renderer->sendEvent(12, &event);
         }
         ExtraMaterials* materials = m_Manager->m_Renderer->m_ExtraMaterials.get();
         nn::gfx::GpuAddress address;
         materials->m_Buffer.getGpuAddress(&address);
+        s32 current = buffer.m_Current;
         size_t size = materials->getSize();
-        buffer.current().SetUnorderedAccessBuffer(3, nn::gfx::ShaderStage_Pixel, address, size);
+        buffer.m_Buffers[current].SetUnorderedAccessBuffer(3, nn::gfx::ShaderStage_Pixel, address, size);
     }
     {
         nn::gfx::GpuAddress address;
@@ -960,15 +961,16 @@ bool SceneObj::drawMain(CommandBuffer& buffer, int taskIndex) {
         current.SetConstantBuffer(2, nn::gfx::ShaderStage_Vertex, address, 0x1f0);
         current.SetConstantBuffer(2, nn::gfx::ShaderStage_Pixel, address, 0x1f0);
     }
+    Manager* gfxManager = m_Manager;
     if (m_UsesSharedTarget && !m_DrawsAlone) {
         {
-            std::shared_ptr<FrameBuffer> frameBuffer = m_Manager->m_SceneFrameBuffer;
+            std::shared_ptr<FrameBuffer> frameBuffer = gfxManager->m_SceneFrameBuffer;
             frameBuffer->setRenderTargets(buffer);
         }
         m_Manager->setSceneViewport(buffer);
     } else {
         if (m_UsesSharedTarget) {
-            std::shared_ptr<FrameBuffer> frameBuffer = m_Manager->m_SharedFrameBuffer;
+            std::shared_ptr<FrameBuffer> frameBuffer = gfxManager->m_SharedFrameBuffer;
             frameBuffer->setRenderTargets(buffer);
         } else {
             setRenderTargets(buffer);

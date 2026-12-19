@@ -58,8 +58,8 @@ public:
 
     // What a PrimObj is created from: the vertex count, the line width, the flags copied to the
     // members of the same names (a PrimMaskObj is made with m_HasMask) and the topology.
-    struct CreateArg {
-        const char* m_Name;        // 0x00
+    // The name comes from ModelObj::InitArg (0x00).
+    struct CreateArg : ModelObj::InitArg {
         s32 m_VertexCount;         // 0x08
         f32 m_LineWidth;           // 0x0c
         bool m_IsRainbow;          // 0x10

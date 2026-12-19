@@ -13,6 +13,7 @@
 #include <string_view>
 #include <typeinfo>
 
+#include "fake.h"
 #include "as/manager.h"
 #include "as/string.h"
 #include "collision/hit/check_c_tree.h"
@@ -579,7 +580,11 @@ bool Party::checkFollowJump() {
     }
     m_StateTime = 0;
     math::Vec3 diff = dest - pos;
-    return diff.get_y() > 0.0f && diff.get_y() / diff.Length() > 10.0f;
+    if (__builtin_expect(!(diff.get_y() > 0.0f) || !(diff.get_y() / diff.Length() > 10.0f), 0)) {
+        return false;
+    }
+    FAKE_BARRIER();
+    return true;
 }
 
 // Tests the way from `from` to `to` against the map at one and two and a half units up; what it
@@ -696,15 +701,22 @@ void Party::resetFollow(bool reset) {
     m_FollowDest = math::Vec3(m_Position.get_x(), m_Position.get_y(), m_Position.get_z());
 }
 
+// Takes `name` off the stop list (inline in Party::restart; the party comes by reference, which
+// sets main's frame).
+static inline void RemoveStopName(Party* const& party, const std::string& name) {
+    party->m_StopNames.erase(std::remove(party->m_StopNames.begin(), party->m_StopNames.end(), name),
+                             party->m_StopNames.end());
+}
+
 // 0x710042e7dc
 void Party::restart(std::string stopName) {
-    m_StopNames.erase(std::remove(m_StopNames.begin(), m_StopNames.end(), stopName), m_StopNames.end());
+    Party* self = this;
+    RemoveStopName(self, stopName);
     m_StopNames.shrink_to_fit();
     if (!m_StopNames.empty()) {
         return;
     }
     m_StopRequest.m_Request = false;
-    m_StopWaitGround.m_Request = false;
     if (m_FollowReset.get()) {
         if (chr::Chr* target = m_Target.get()) {
             m_FollowDest = math::Vec3(target->m_Position.get_x(), target->m_Position.get_y(), target->m_Position.get_z());
@@ -722,6 +734,7 @@ void Party::restart(std::string stopName) {
             m_StopNames.clear();
         }
     }
+    m_StopWaitGround.m_Request = false;
     m_StopNoMove = false;
 }
 
@@ -3169,6 +3182,15 @@ void Party::startWarpFollow() {
     }
 }
 
+// Runs the action's script with the partner's name as its argument.
+static inline void RunActionScript(Party* party, const char* decl) {
+    as::ContextHandle handle = party->runAction(decl);
+    if (as::Context* ctx = party->m_ActionContext.get()) {
+        as::string name(party->m_Name);
+        ctx->m_ScriptContext->SetArgObject(0, &name);
+    }
+}
+
 // 0x710042d04c
 // The handle runAction returns stays in scope over the name argument, so the name keeps its own
 // stack slot and the handle's slot is shared with the callback of the inlined executeContext
@@ -3178,15 +3200,10 @@ as::ContextHandle Party::startAction(s32 action, bool wait, bool flag) {
     m_StopWaitGround.m_Current = flag;
     const std::string* decls =
         reinterpret_cast<const std::string*>(reinterpret_cast<const u8*>(this) + 0x25b8);
-    {
-        as::ContextHandle handle = runAction(decls[static_cast<u32>(action)].c_str());
-        if (as::Context* ctx = m_ActionContext.get()) {
-            as::string name(m_Name);
-            ctx->m_ScriptContext->SetArgObject(0, &name);
-        }
-    }
+    RunActionScript(this, decls[static_cast<u32>(action)].c_str());
     if (wait && m_ActionId != -1 && m_ActionContext.get() != nullptr) {
-        as::g_Manager->executeContext(m_ActionContext);
+        as::ContextHandle context = m_ActionContext;
+        as::g_Manager->executeContext(context);
         if (m_Access != nullptr && m_Access->balloonType != 0) {
             m_HitCheckFlags &= ~4;
         }

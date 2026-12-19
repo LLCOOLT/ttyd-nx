@@ -99,8 +99,9 @@ void UIRepeatDly::drawAC() {
                         m_Mash->changeAnime("AC_Parts_Mash_Loop", 1, 0, 0.0f);
                         m_Key->changeAnime(m_PressTimer > 0.0f ? "AC_Parts_Key_Glow" : "AC_Parts_Key_Type", 0, 0, 0.0f);
                     } else {
+                        auto mut_h19 = m_Mash;
                         m_Key->changeAnime("AC_Parts_Key_Dark", 1, 0, 0.0f);
-                        m_Mash->changeAnime("AC_Parts_Mash_Off", 1, 0, 0.0f);
+                        mut_h19->changeAnime("AC_Parts_Mash_Off", 1, 0, 0.0f);
                         m_Key->changeAnime("AC_Parts_Key_Type", 0, 0, 0.0f);
                     }
                     m_Key->setAnimeFrame(0.0f, 0);

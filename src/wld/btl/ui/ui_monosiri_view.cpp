@@ -105,8 +105,9 @@ void UIMonosiriView::draw() {
 
         SetMonosiriValue(m_Memo, monosiri->attack, m_PowerText, "Txt_Attack_Num");
         SetMonosiriValue(m_Memo, monosiri->defense, m_PowerText, "Txt_Defense_Num");
+        auto mut_h43 = m_Memo;
         SetMonosiriValue(m_Memo, m_Data->m_MaxHp, m_HpText, "Txt_HP_Num");
-        m_Memo->setText("MainMenuLog_List_Enemy10", "Txt_HP", 0x20001, 1.0f);
+        mut_h43->setText("MainMenuLog_List_Enemy10", "Txt_HP", 0x20001, 1.0f);
         m_Memo->setText("MainMenuLog_List_Enemy11", "Txt_Attack", 0x20001, 1.0f);
         m_Memo->setText("MainMenuLog_List_Enemy12", "Txt_Defense", 0x20001, 1.0f);
         m_Memo->setText("MainMenuLog_List_Enemy13", "Txt_EnemyPlace", 0x20001, 1.0f);

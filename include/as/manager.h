@@ -168,18 +168,20 @@ public:
     // Lets the script's functions be found from every other script, or not (0x71002f98b4). Not
     // decompiled yet.
     void setGlobalSearch(Script* script, bool global);
-    // The same after marking every script to be visited (0x71002f7dcc).
-    void setGlobalSearch(const ScriptHandle& script, bool global);
+    // The same after marking every script to be visited (0x71002f7fdc).
+    // FAKE: noinline. Main calls it out of line from openScript and openScriptNow (its only
+    // callers) where the script came by path; where it came by name the same steps are inlined.
+    __attribute__((noinline)) void setGlobalSearch(const ScriptHandle& script, bool global);
     ContextHandle createContext(const char* name, const ScriptHandle& script, const char* decl,
                                 s32 priority, s32 runCtrl, u64 flags);
     // The same for the script function `func` (its declaration `decl`) (0x71002fbc34). Not
     // decompiled yet.
     ContextHandle createContext(const char* name, const ScriptHandle& script, const char* decl,
-                                asIScriptFunction* func, s32 priority, s32 runCtrl, u32 flags);
+                                asIScriptFunction* func, s32 priority, s32 runCtrl, u64 flags);
     // The same as the first form, but the context is named `name` as it is (no serial number is
     // appended) and a context of that name is looked up first (0x71002f9978). Not decompiled yet.
     ContextHandle createNamedContext(const char* name, const ScriptHandle& script, const char* decl,
-                                     s32 priority, s32 runCtrl, u32 flags);
+                                     s32 priority, s32 runCtrl, u64 flags);
     // One frame of the scripts: runs every running context (0x71002f642c), then the late ones
     // and the clean-up (0x71002f6638). Not decompiled yet.
     void update();

@@ -97,11 +97,11 @@ __attribute__((always_inline)) inline void StopChannel(SoundSignal* signal,
             snd::Free(entries);
         }
     }
-    channel.entryCount = 0;
     channelData = nullptr;
     channel.frame = -1.0f;
     channel.voice.Invalidate();
     channel.stopOnDestroy = false;
+    channel.entryCount = 0;
     channel.range = 0.0f;
     channel.name[0] = '\0';
     channel.active = false;

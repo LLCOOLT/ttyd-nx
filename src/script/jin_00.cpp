@@ -160,8 +160,9 @@ static void Syugo() {
             seq.m_To.set_z(pos.get_z() + r2 * nn::util::CosEst(a2));
             seq.m_Rate = 0.0f;
         }
+        jin_00::Seq* seqs = jin_00::g_Seqs;
         f32 wait = static_cast<f32>(i & 0xf) + static_cast<f32>(math::Randi(0, 9) * 30);
-        jin_00::Seq& seq = jin_00::g_Seqs[i];
+        jin_00::Seq& seq = seqs[i];
         seq.m_Alpha = 254.0f;
         seq.m_Seq = 20;
         seq.m_Time = wait + 1.0f;

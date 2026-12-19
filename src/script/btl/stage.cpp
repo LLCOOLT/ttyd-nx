@@ -1717,11 +1717,10 @@ static bool _object_fall_setup_weapon(const as::string& name, s32 kind, s32 side
     if (side == 1) {
         unit::BTLUNIT* attacker = FindSystemUnit();
         s32 face = g_BattleWork->m_Alliances[1].m_FaceDirection;
-        s32 attackUnitId = attacker->m_Id;
         u32 targetFlags = weapon->m_TargetFlags;
         u32 attackFlags = weapon->m_AttackFlags;
         work.m_Weapon = weapon;
-        work.m_AttackUnitId = attackUnitId;
+        work.m_AttackUnitId = attacker->m_Id;
         work.m_TargetBelong = 1;
         work.m_TargetFlags = targetFlags;
         work.m_AttackFlags = attackFlags;
@@ -1735,7 +1734,7 @@ static bool _object_fall_setup_weapon(const as::string& name, s32 kind, s32 side
             }
         }
         SamplingEnemy(&work);
-        if (work.m_TargetCount < 1) {
+        if (work.m_TargetCount == 0) {
             as::Context::current()->done();
             return false;
         }
@@ -1765,7 +1764,8 @@ static bool _object_fall_setup_weapon(const as::string& name, s32 kind, s32 side
             }
         }
         SamplingEnemy(&work);
-        if (work.m_TargetCount <= 0) {
+        // FAKE: see docs/FAKES.md (_object_fall_setup_weapon).
+        if (__builtin_expect_with_probability(work.m_TargetCount <= 0, 0, 0.6)) {
             as::Context::current()->done();
             return false;
         }

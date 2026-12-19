@@ -334,15 +334,20 @@ s32 PouchData::checkItem(const char* id) {
     return count;
 }
 
-// The name of the badge `data` in UTF-8 into `name` (0x80 bytes); empty without a label.
-static inline void CopyBadgeName(char* name, const ItemData* data) {
+// The label `label` in UTF-8 into `name` (0x80 bytes); empty without a label.
+static inline void CopyLabelUtf8(msg::Manager* manager, char* name, const char* label) {
     u16 text[0x400];
-    if (data->labelName != nullptr) {
-        msg::g_Manager->copyLabelText(text, sizeof(text), data->labelName, false, true, false);
+    if (label != nullptr) {
+        manager->copyLabelText(text, sizeof(text), label, false, true, false);
         nn::util::ConvertStringUtf16NativeToUtf8(name, 0x80, text);
     } else {
         name[0] = '\0';
     }
+}
+
+// The name of the badge `data` in UTF-8 into `name` (0x80 bytes); empty without a label.
+inline void CopyBadgeName(char* name, const ItemData* data) {
+    CopyLabelUtf8(msg::g_Manager, name, data->labelName);
 }
 
 // 0x71002a9824
@@ -468,10 +473,8 @@ void PouchData::sortItems(s32 type) {
                 bool swap = false;
                 switch (type) {
                 case POUCH_SORT_BADGE_AIUEO:
-                    if (sortTable) {
-                        swap = indexA > indexB;
-                    } else {
-                        swap = std::strcmp(nameA, nameB) > 0;
+                    if (sortTable ? indexA > indexB : std::strcmp(nameA, nameB) > 0) {
+                        swap = true;
                     }
                     break;
                 case POUCH_SORT_BADGE_KIND:

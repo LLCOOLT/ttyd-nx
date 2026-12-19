@@ -171,8 +171,7 @@ void KoopaBreath::update(Player* player) {
         m_Step = 2;
         EnableBreathHit(player, true);
         math::Vec3 pos = math::Vec3::Zero();
-        base::Model* model = player->m_ModelLoads.m_Model.get();
-        gfx::models::DefaultObj* obj = model->m_Objs.empty() ? nullptr : model->m_Objs[model->m_CurrentObj]->obj;
+        gfx::models::DefaultObj* obj = player->m_ModelLoads.m_Model.get()->m_Objs.empty() ? nullptr : player->m_ModelLoads.m_Model.get()->m_Objs[player->m_ModelLoads.m_Model.get()->m_CurrentObj]->obj;
         gfx::lct::Locator* locator = FindLocator(player, "Lct_Ef_Fire");
         if (locator != nullptr) {
             obj->calcLocators();

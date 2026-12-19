@@ -38,28 +38,6 @@ static_assert(offsetof(MovieDrawObj, m_Sampler) == 0xa68, "");
 static_assert(offsetof(MovieDrawObj, m_Frames) == 0xb18, "");
 static_assert(offsetof(MovieDrawObj, m_IsDone) == 0xb30, "");
 
-// How the draw object blends: no blending, the stencil left alone.
-static gfx::ScreenSpaceObj::InitArg MovieInitArg() {
-    gfx::ScreenSpaceObj::InitArg arg;
-    arg.m_BlendMode = 0;
-    arg.m_Stencil.m_StencilTest = false;
-    arg.m_Stencil.m_StencilRef = 0;
-    arg.m_Stencil.m_StencilReadMask = 0xff;
-    arg.m_Stencil.m_StencilWriteMask = 0xff;
-    arg.m_Stencil.m_StencilFunction = static_cast<nn::gfx::ComparisonFunction>(2);
-    arg.m_Stencil.m_ClearsStencil = false;
-    return arg;
-}
-
-// The "ui" archive's "movie" shader with the options `name0` and `name1` (inlined into the
-// constructor).
-static std::shared_ptr<gfx::Shader> MovieShader(const char* name0, s32 value0, const char* name1, s32 value1) {
-    std::shared_ptr<gfx::Shader> shader = std::make_shared<gfx::Shader>("ui", "movie");
-    shader->addOption(name0, value0);
-    shader->addOption(name1, value1);
-    shader->selectProgram();
-    return shader;
-}
 
 // A plane or colour texture of `width` x `height` in `format` (inlined into the constructor).
 static nn::gfx::TextureInfo MovieTextureInfo(s32 width, s32 height, nn::gfx::ImageFormat format) {
@@ -72,75 +50,90 @@ static nn::gfx::TextureInfo MovieTextureInfo(s32 width, s32 height, nn::gfx::Ima
     return info;
 }
 
+// The memory a texture of the movie needs, aligned after `offset`.
+static size_t AddTextureSize(size_t offset, s32 width, s32 height,
+                             nn::gfx::ImageFormat format) {
+    nn::gfx::TextureInfo info = MovieTextureInfo(width, height, format);
+    size_t size;
+    size_t alignment;
+    nn::gfx::Texture::CalculateMipDataSizeAndAlignment(&size, &alignment, &gfx::g_Manager->m_Device, info);
+    return ((offset + alignment - 1) & -alignment) + size;
+}
+
 // 0x7100951954
 MovieDrawObj::MovieDrawObj(gfx::Manager& manager, Movie* movie, s32 width, s32 height)
-    : gfx::ScreenSpaceObj(manager, MovieInitArg()), m_Movie(movie), m_VideoWidth(width), m_VideoHeight(height), m_FramesMutex(true) {
+    : gfx::ScreenSpaceObj(manager, gfx::ScreenSpaceObj::InitArg(0, false, 0, 0xff, 0xff, nn::gfx::ComparisonFunction_Equal, false)), m_Movie(movie), m_VideoWidth(width), m_VideoHeight(height), m_FramesMutex(true) {
     // The screen shaders by chromakey mask (bit 0) and gamma (bit 1), then the one that draws
     // into the rendering targets' texture.
-    m_Shaders[0] = MovieShader("mask", 0, "gamma", 0);
-    m_Shaders[1] = MovieShader("mask", 1, "gamma", 0);
-    m_Shaders[2] = MovieShader("mask", 0, "gamma", 1);
-    m_Shaders[3] = MovieShader("mask", 1, "gamma", 1);
-    m_Shaders[4] = MovieShader("flipY", 1, "gamma", m_Movie->m_Background);
+    m_Shaders[0] = std::make_shared<gfx::Shader>("ui", "movie");
+    m_Shaders[0]->addOption("mask", 0);
+    m_Shaders[0]->addOption("gamma", 0);
+    m_Shaders[0]->selectProgram();
+    m_Shaders[1] = std::make_shared<gfx::Shader>("ui", "movie");
+    m_Shaders[1]->addOption("mask", 1);
+    m_Shaders[1]->addOption("gamma", 0);
+    m_Shaders[1]->selectProgram();
+    m_Shaders[2] = std::make_shared<gfx::Shader>("ui", "movie");
+    m_Shaders[2]->addOption("mask", 0);
+    m_Shaders[2]->addOption("gamma", 1);
+    m_Shaders[2]->selectProgram();
+    m_Shaders[3] = std::make_shared<gfx::Shader>("ui", "movie");
+    m_Shaders[3]->addOption("mask", 1);
+    m_Shaders[3]->addOption("gamma", 1);
+    m_Shaders[3]->selectProgram();
+    m_Shaders[4] = std::make_shared<gfx::Shader>("ui", "movie");
+    m_Shaders[4]->addOption("flipY", 1);
+    m_Shaders[4]->addOption("gamma", m_Movie->m_Background);
+    m_Shaders[4]->selectProgram();
 
     // The buffer a decoded NV12 frame is copied into: the luma, then the chroma at half size.
-    nn::gfx::Device* device = &gfx::g_Manager->m_Device;
     size_t bufferSize = width * height * 3 / 2;
-    gfx::GpuMemory::InitArg bufferArg;
-    bufferArg.m_Name = "movie:buffer";
-    bufferArg.m_Property = 0x22;
-    bufferArg.m_Size = bufferSize;
-    gfx::GpuMemory* bufferMemory = new gfx::GpuMemory(gfx::g_Manager, bufferArg);
-    gfx::g_Manager->addGpuMemory(bufferMemory);
-    m_BufferMemory = bufferMemory;
-    nn::gfx::BufferInfo info;
-    info.SetDefault();
-    info.SetSize(bufferSize);
-    info.SetGpuAccessFlags(0x21);
-    m_Buffer.Initialize(device, info, &m_BufferMemory->m_Pool, 0, info.GetSize());
+    {
+        nn::gfx::Device* device = &gfx::g_Manager->m_Device;
+        gfx::GpuMemory::InitArg bufferArg;
+        bufferArg.m_Name = "movie:buffer";
+        bufferArg.m_Property = 0x22;
+        bufferArg.m_Size = bufferSize;
+        gfx::GpuMemory* bufferMemory = new gfx::GpuMemory(gfx::g_Manager, bufferArg);
+        gfx::g_Manager->addGpuMemory(bufferMemory);
+        m_BufferMemory = bufferMemory;
+        nn::gfx::BufferInfo info = {};
+        info.SetDefault();
+        info.SetSize(bufferSize);
+        info.SetGpuAccessFlags(0x21);
+        m_Buffer.Initialize(device, info, &m_BufferMemory->m_Pool, 0, info.GetSize());
+    }
     m_BufferSize = bufferSize;
 
     // The textures' memory: the two pairs of planes and the two colour textures, each aligned,
     // and 1 MB more.
     s32 halfWidth = width / 2;
     s32 halfHeight = height / 2;
-    const nn::gfx::TextureInfo infos[] = {
-        MovieTextureInfo(width, height, nn::gfx::ImageFormat_R8_Unorm),
-        MovieTextureInfo(halfWidth, halfHeight, nn::gfx::ImageFormat_R8_G8_Unorm),
-        MovieTextureInfo(width, height, nn::gfx::ImageFormat_R8_G8_B8_A8_Unorm),
-        MovieTextureInfo(width, height, nn::gfx::ImageFormat_R8_Unorm),
-        MovieTextureInfo(halfWidth, halfHeight, nn::gfx::ImageFormat_R8_G8_Unorm),
-        MovieTextureInfo(width, height, nn::gfx::ImageFormat_R8_G8_B8_A8_Unorm),
-    };
-    size_t textureSize = 0;
-    for (const nn::gfx::TextureInfo& textureInfo : infos) {
-        size_t size = nn::gfx::Texture::CalculateMipDataSize(device, textureInfo);
-        size_t alignment = nn::gfx::Texture::CalculateMipDataAlignment(device, textureInfo);
-        textureSize = ((textureSize + alignment - 1) & -alignment) + size;
+    {
+        gfx::GpuMemory::InitArg textureArg;
+        textureArg.m_Property = 0xa1;
+        size_t textureSize = 0;
+        textureSize = AddTextureSize(textureSize, width, height, nn::gfx::ImageFormat_R8_Unorm);
+        textureSize = AddTextureSize(textureSize, halfWidth, halfHeight, nn::gfx::ImageFormat_R8_G8_Unorm);
+        textureSize = AddTextureSize(textureSize, width, height, nn::gfx::ImageFormat_R8_G8_B8_A8_Unorm);
+        textureSize = AddTextureSize(textureSize, width, height, nn::gfx::ImageFormat_R8_Unorm);
+        textureSize = AddTextureSize(textureSize, halfWidth, halfHeight, nn::gfx::ImageFormat_R8_G8_Unorm);
+        textureSize = AddTextureSize(textureSize, width, height, nn::gfx::ImageFormat_R8_G8_B8_A8_Unorm);
+        textureArg.m_Name = "movie:texture";
+        textureArg.m_Size = textureSize + 0x100000;
+        gfx::Manager* gfxManager = gfx::g_Manager;
+        gfx::GpuMemory* textureMemory = new gfx::GpuMemory(gfxManager, textureArg);
+        gfxManager->addGpuMemory(textureMemory);
+        m_TextureMemory = textureMemory;
     }
-    gfx::GpuMemory::InitArg textureArg;
-    textureArg.m_Name = "movie:texture";
-    textureArg.m_Property = 0xa1;
-    textureArg.m_Size = textureSize + 0x100000;
-    gfx::GpuMemory* textureMemory = new gfx::GpuMemory(gfx::g_Manager, textureArg);
-    gfx::g_Manager->addGpuMemory(textureMemory);
-    m_TextureMemory = textureMemory;
 
     // The luma planes, the chroma planes and the colour textures, by pair.
-    std::function<void(gfx::TextureInitArg&)> emptyTexFn;
-    std::function<void(nn::gfx::SamplerInfo&)> emptySamplerFn;
-    m_Textures[0].initialize(width, height, nn::gfx::ImageFormat_R8_Unorm, m_TextureMemory, emptyTexFn,
-                             emptySamplerFn);
-    m_Textures[2].initialize(halfWidth, halfHeight, nn::gfx::ImageFormat_R8_G8_Unorm, m_TextureMemory, emptyTexFn,
-                             emptySamplerFn);
-    m_Textures[1].initialize(width, height, nn::gfx::ImageFormat_R8_Unorm, m_TextureMemory, emptyTexFn,
-                             emptySamplerFn);
-    m_Textures[3].initialize(halfWidth, halfHeight, nn::gfx::ImageFormat_R8_G8_Unorm, m_TextureMemory, emptyTexFn,
-                             emptySamplerFn);
-    m_Textures[4].initialize(width, height, nn::gfx::ImageFormat_R8_G8_B8_A8_Unorm, m_TextureMemory, emptyTexFn,
-                             emptySamplerFn);
-    m_Textures[5].initialize(width, height, nn::gfx::ImageFormat_R8_G8_B8_A8_Unorm, m_TextureMemory, emptyTexFn,
-                             emptySamplerFn);
+    m_Textures[0].initialize(width, height, nn::gfx::ImageFormat_R8_Unorm, m_TextureMemory);
+    m_Textures[2].initialize(halfWidth, halfHeight, nn::gfx::ImageFormat_R8_G8_Unorm, m_TextureMemory);
+    m_Textures[1].initialize(width, height, nn::gfx::ImageFormat_R8_Unorm, m_TextureMemory);
+    m_Textures[3].initialize(halfWidth, halfHeight, nn::gfx::ImageFormat_R8_G8_Unorm, m_TextureMemory);
+    m_Textures[4].initialize(width, height, nn::gfx::ImageFormat_R8_G8_B8_A8_Unorm, m_TextureMemory);
+    m_Textures[5].initialize(width, height, nn::gfx::ImageFormat_R8_G8_B8_A8_Unorm, m_TextureMemory);
 }
 
 MovieDrawObj::~MovieDrawObj() {

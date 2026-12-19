@@ -374,7 +374,7 @@ public:
 };
 static_assert(sizeof(KeyModel) == 0x1c0, "KeyModel layout");
 
-// The directions of the keyboard's cursor (Keyboard::moveCursor).
+// The directions of the keyboard's cursor (update's moveCursor lambda).
 const u32 KEY_DIR_UP = 0x1;
 const u32 KEY_DIR_DOWN = 0x2;
 const u32 KEY_DIR_LEFT = 0x4;
@@ -392,10 +392,6 @@ public:
     // The word typed so far: the typed keys' characters up to the last one, a space for an
     // empty slot between them (0x71009ac280; name invented).
     std::string getInputWord();
-    // Moves the key cursor in direction `dir` (KEY_DIR_*), to the decision button and back at the
-    // grid's edges (0x71009ac7b0; name invented). FIXME: main passes an out byte in x0 that it
-    // sets to 1; not modelled.
-    void moveCursor(u32 dir);
 
     s32 m_State = 0;  // 0x60: the step update() is at
     u8 pad_64[0x68 - 0x64];

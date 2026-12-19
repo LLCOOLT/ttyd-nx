@@ -111,8 +111,8 @@ public:
     std::vector<nn::util::Vector4fType> m_List68;  // 0xa68: per variant, a colour (x, y, z)
     // Always empty like m_List68: option bit 4 (detail_pattern) is never set.
     std::vector<s32> m_DetailLayers;      // 0xa80
-    std::vector<nn::util::MatrixRowMajor4x4fType> m_BoneMatrices;  // 0xa98: BONE_MATRIX_COUNT
-    std::vector<nn::util::Vector4fType> m_BoneColors;              // 0xab0: BONE_MATRIX_COUNT
+    std::vector<nn::util::MatrixRowMajor4x4f> m_BoneMatrices;      // 0xa98: BONE_MATRIX_COUNT
+    std::vector<nn::util::Vector4f> m_BoneColors;                  // 0xab0: BONE_MATRIX_COUNT
     // The shapes each visibility set of the graphics-object manager shows (non-zero: drawn).
     std::vector<std::vector<s32>> m_ShapeVisibility;  // 0xac8
     // The bones whose "GobjFitJoint" user data is 1.

@@ -2,6 +2,7 @@
 
 #include "global/c_model.h"
 #include "mem/manager.h"
+#include "fake.h"
 
 #include <cmath>
 #include <string.h>
@@ -88,7 +89,10 @@ void CMeshWiiU::SetMatrix(const math::Mtx43& mtx) {
         // Only a scale on the diagonal: a mirrored one (a product not above zero) is kept as a scale.
         f32 sz = z.get_z();
         m_IsTransformed = z.get_y() != 0.0f;
-        if (!m_IsTransformed && !(m_IsTransformed = sz * (x.get_x() * y.get_y()) > 0.0f)) {
+        f32 xy = x.get_x() * y.get_y();
+        // FAKE: keeps z first in `sz * xy` (Reassociate ranks z's load above the product otherwise).
+        FAKE_VALUE_FP(xy);
+        if (!m_IsTransformed && !(m_IsTransformed = sz * xy > 0.0f)) {
             m_IsScaled = true;
             m_IsNonUniform = x.get_x() != y.get_y() || x.get_x() != sz;
             f32 scale = x.get_x() < y.get_y() ? y.get_y() : x.get_x();
@@ -114,17 +118,24 @@ void CMeshWiiU::SetMatrix(const math::Mtx43& mtx) {
             if (lengthSquared < 0.0001f) {
                 axes[i] = math::Vec3(i == 0 ? 1.0f : 0.0f, i == 1 ? 1.0f : 0.0f, i == 2 ? 1.0f : 0.0f);
             } else {
-                axes[i] = axes[i];  // the copy back through operator= clears w again
+                // z re-read from the matrix row and w cleared (main's `mov s[2]; mov s[3], wzr`).
+                axes[i].set_z(vgetq_lane_f32(m_Matrix._m.val[i], 2));
                 axes[i].Normalize();
             }
         }
     }
     if (m_IsScaled) {
-        m_IsNonUniform = std::fabs(lengthSq[0] - lengthSq[1]) > 0.001f || std::fabs(lengthSq[0] - lengthSq[2]) > 0.001f;
-    } else if (axes[0].Cross(axes[1]).Dot(axes[2]) < 0.0f) {
-        // A mirrored rotation counts as a non-uniform scale.
-        m_IsScaled = true;
-        m_IsNonUniform = true;
+        f32 diffY = std::fabs(lengthSq[0] - lengthSq[1]);
+        f32 diffZ = std::fabs(lengthSq[0] - lengthSq[2]);
+        m_IsNonUniform = diffY > 0.001f || diffZ > 0.001f;
+    } else {
+        math::Vec3 cross;
+        cross = axes[0].Cross(axes[1]);  // assigned through operator=, which clears w
+        if (cross.Dot(axes[2]) < 0.0f) {
+            // A mirrored rotation counts as a non-uniform scale.
+            m_IsScaled = true;
+            m_IsNonUniform = true;
+        }
     }
     if (m_IsScaled) {
         f32 maxSq = lengthSq[1] > lengthSq[0] ? lengthSq[1] : lengthSq[0];

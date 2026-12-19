@@ -651,29 +651,6 @@ void TileBasedObj::draw(CommandBuffer& buffer) {
 
 // 0x710037d37c
 __attribute__((noinline)) void TileBasedObj::drawEx(CommandBuffer& buffer, bool afterReflection) {
-    struct PrimitiveMesh {
-        u8 pad_00[0x18];
-        u32 m_Flags;
-        nn::gfx::IndexFormat m_IndexFormat;
-        nn::gfx::PrimitiveTopology m_Topology;
-        u32 pad_24;
-        s32 m_IndexCount;
-        u32 pad_2c;
-        size_t m_VertexSize;
-        size_t m_IndexSize;
-
-        ptrdiff_t getVertexStride() const {
-            ptrdiff_t stride = (m_Flags & 1) ? 12 : 0;
-            if (m_Flags & 2) {
-                stride += 12;
-            }
-            if (m_Flags & 4) {
-                stride += 8;
-            }
-            return stride;
-        }
-    };
-
     nn::gfx::ShaderStage stage = afterReflection ? nn::gfx::ShaderStage_Pixel : nn::gfx::ShaderStage_Compute;
     Renderer* renderer = m_Manager->m_Renderer;
 
@@ -701,10 +678,10 @@ __attribute__((noinline)) void TileBasedObj::drawEx(CommandBuffer& buffer, bool 
 
         if (m_PrimitiveCount > 0) {
             m_PrimitiveShader->load(buffer.current());
-            const PrimitiveMesh* mesh = reinterpret_cast<const PrimitiveMesh*>(m_Primitives.get());
             nn::gfx::GpuAddress vtxAddr;
             m_VertexBuffer.GetGpuAddress(&vtxAddr);
-            buffer.current().SetVertexBuffer(0, vtxAddr, mesh->getVertexStride(), mesh->m_VertexSize);
+            buffer.current().SetVertexBuffer(0, vtxAddr, m_Primitives->GetVertexStride(),
+                                             m_Primitives->GetVertexBufferSize());
             nn::gfx::GpuAddress idxAddr;
             m_IndexBuffer.GetGpuAddress(&idxAddr);
 
@@ -715,7 +692,8 @@ __attribute__((noinline)) void TileBasedObj::drawEx(CommandBuffer& buffer, bool 
                     m_PrimitiveFlags[1] = true;
                 }
             }
-            buffer.current().DrawIndexed(mesh->m_Topology, mesh->m_IndexFormat, idxAddr, mesh->m_IndexCount, 0);
+            buffer.current().DrawIndexed(m_Primitives->GetPrimitiveTopology(), m_Primitives->GetIndexFormat(),
+                                         idxAddr, m_Primitives->GetIndexCount(), 0, m_PrimitiveCount, 0);
             if (m_PrimitiveFlags[0]) {
                 pfnc_nvnCommandBufferSetConservativeRasterEnable(buffer.currentNvn(), 0);
             }
@@ -731,8 +709,10 @@ __attribute__((noinline)) void TileBasedObj::drawEx(CommandBuffer& buffer, bool 
     nn::gfx::DescriptorSlot normalSlot = std::shared_ptr<FrameBuffer>(m_Manager->m_GBuffer)->m_Colors[1]->getSlot();
     nn::gfx::DescriptorSlot materialSlot = std::shared_ptr<FrameBuffer>(m_Manager->m_GBuffer)->m_Colors[2]->getSlot();
     nn::gfx::DescriptorSlot depthSlot = std::shared_ptr<FrameBuffer>(m_Manager->m_GBuffer)->getDepthBuffer()->getSlot();
-    nn::gfx::DescriptorSlot sceneColor0Slot = std::shared_ptr<FrameBuffer>(m_Manager->m_FrameBuffer)->m_Colors[0]->getImageSlot(0);
-    nn::gfx::DescriptorSlot sceneColor1Slot = std::shared_ptr<FrameBuffer>(m_Manager->m_FrameBuffer)->m_Colors[1]->getImageSlot(0);
+    ColorBuffer* sceneColor0 = std::shared_ptr<FrameBuffer>(m_Manager->m_FrameBuffer)->m_Colors[0].get();
+    nn::gfx::DescriptorSlot sceneColor0Slot = sceneColor0->getImageSlot(0);
+    ColorBuffer* sceneColor1 = std::shared_ptr<FrameBuffer>(m_Manager->m_FrameBuffer)->m_Colors[1].get();
+    nn::gfx::DescriptorSlot sceneColor1Slot = sceneColor1->getImageSlot(0);
 
     nvnCommandBufferBarrier(buffer.currentNvn(),
                             NVN_BARRIER_ORDER_FRAGMENTS_BIT | NVN_BARRIER_INVALIDATE_TEXTURE_BIT |
@@ -853,19 +833,25 @@ __attribute__((noinline)) void TileBasedObj::drawEx(CommandBuffer& buffer, bool 
     extraMaterials->m_Buffer.getGpuAddress(&extraAddr);
     buffer.current().SetUnorderedAccessBuffer(3, stage, extraAddr, extraMaterials->getSize());
 
+    buffer.current().SetTexture(0, nn::gfx::ShaderStage_Compute, albedoSlot);
     buffer.current().SetTextureAndSampler(0, nn::gfx::ShaderStage_Pixel, albedoSlot, m_PointSampler.m_Slot);
+    buffer.current().SetTexture(1, nn::gfx::ShaderStage_Compute, normalSlot);
     buffer.current().SetTextureAndSampler(1, nn::gfx::ShaderStage_Pixel, normalSlot, m_PointSampler.m_Slot);
+    buffer.current().SetTexture(2, nn::gfx::ShaderStage_Compute, materialSlot);
     buffer.current().SetTextureAndSampler(2, nn::gfx::ShaderStage_Pixel, materialSlot, m_PointSampler.m_Slot);
+    buffer.current().SetTexture(4, nn::gfx::ShaderStage_Compute, depthSlot);
     buffer.current().SetTextureAndSampler(4, nn::gfx::ShaderStage_Pixel, depthSlot, m_PointSampler.m_Slot);
     if (m_CausticsSlot.IsValid()) {
         buffer.current().SetTextureAndSampler(24, stage, m_CausticsSlot, m_CausticsSampler.m_Slot);
     }
 
-    SceneDrawEvent ev;
-    ev.m_Width = 12.0f;
-    ev.m_Arg = 1;
-    ev.m_Buffer = &buffer;
-    m_Manager->m_Renderer->sendEvent(13, &ev);
+    {
+        SceneDrawEvent ev;
+        ev.m_Width = 12.0f;
+        ev.m_Arg = 1;
+        ev.m_Buffer = &buffer;
+        m_Manager->m_Renderer->sendEvent(13, &ev);
+    }
 
     nn::gfx::GpuAddress indexAddr;
     m_LightIndexBuffer.getGpuAddress(&indexAddr);
@@ -876,10 +862,7 @@ __attribute__((noinline)) void TileBasedObj::drawEx(CommandBuffer& buffer, bool 
         buffer.current().SetImage(1, nn::gfx::ShaderStage_Compute, sceneColor1Slot);
         buffer.current().Dispatch((m_Manager->m_Width + 15) / 16, (m_Manager->m_Height + 15) / 16, 1);
     } else {
-        const nn::gfx::ColorTargetView* targets[2] = {
-            std::shared_ptr<FrameBuffer>(m_Manager->m_FrameBuffer)->m_Colors[0]->m_Targets.get(),
-            std::shared_ptr<FrameBuffer>(m_Manager->m_FrameBuffer)->m_Colors[1]->m_Targets.get(),
-        };
+        const nn::gfx::ColorTargetView* targets[2] = {sceneColor0->m_Targets.get(), sceneColor1->m_Targets.get()};
         nn::gfx::DepthStencilView* depthTarget = std::shared_ptr<FrameBuffer>(m_Manager->m_GBuffer)->getDepthTarget();
         buffer.current().SetRenderTargets(2, targets, depthTarget);
         m_Manager->setScreenViewport(buffer);

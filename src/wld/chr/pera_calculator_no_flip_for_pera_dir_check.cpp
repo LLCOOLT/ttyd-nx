@@ -80,7 +80,8 @@ Chr* FindByName(M* manager, const char* name) {
 
 // The action flag of action `type` (ActionScripts::m_RunWords).
 inline void SetRunFlag(ActionScripts& scripts, u32 type) {
-    scripts.m_RunWords[type >> 3] |= 1u << (type & 7);
+    auto& word = scripts.m_RunWords[type >> 3];
+    word |= 1u << (type & 7);
 }
 inline void ClearRunFlag(ActionScripts& scripts, u32 type) {
     scripts.m_RunWords[type >> 3] &= ~(1u << (type & 7));
@@ -208,11 +209,11 @@ void ActionScripts::start(s32 mode) {
                                                     func->m_Script, ("void " + func->m_FuncName + "(void)").c_str(), 0, mode, 2);
         as::Context* ctx = m_Last->m_Context.get();
         if (ctx != nullptr) {
-            m_Last->m_Started = true;
             SetRunFlag(*this, m_LastType);
             Chr* owner = m_Owner.get();
             ctx->m_Player = ::util::Handle<fld::player::Player>(DynamicCast<fld::player::Player>(owner));
             ctx->m_Npc = ::util::Handle<fld::npc::Npc>(DynamicCast<fld::npc::Npc>(owner));
+            m_Last->m_Started = true;
             ctx->m_Party = ::util::Handle<fld::party::Party>(DynamicCast<fld::party::Party>(owner));
             ctx->m_Mobj = fld::mobj::MobjHandle(DynamicCast<fld::mobj::Mobj>(owner));
             ctx->m_Item = fld::item::ItemHandle(DynamicCast<fld::item::Item>(owner));
@@ -232,7 +233,7 @@ void ActionScripts::start(s32 mode) {
 void ActionScripts::request(u32 type, bool force, const as::Variable& arg0, const as::Variable& arg1,
                             const as::Variable& arg2) {
     ScriptFunc* target = nullptr;
-    if (m_Last != nullptr && !force) {
+    if (!force & (m_Last != nullptr)) {
         target = m_Last;
     } else if (m_Funcs != nullptr) {
         target = &m_Funcs[type];
@@ -251,12 +252,12 @@ void ActionScripts::request(u32 type, bool force, const as::Variable& arg0, cons
         as::Variable var2;
         var2.setVariable(arg2);
 
-        if (m_Last == nullptr || force) {
+        if (force || m_Last == nullptr) {
             m_Last = &m_Funcs[type];
             m_Last->m_Started = true;
-            m_LastType = type;
             SetRunFlag(*this, type);
             m_Args[0].setVariable(var0);
+            m_LastType = type;
             m_Args[1].setVariable(var1);
             m_Args[2].setVariable(var2);
         }

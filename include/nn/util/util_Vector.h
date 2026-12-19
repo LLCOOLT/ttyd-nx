@@ -79,6 +79,7 @@ public:
 
 class Vector4f : public Vector4fType {
 public:
+    Vector4f() {}
     static const Vector4f ConstantZero;
     static const Vector4f ConstantOne;
     static const Vector4f ConstantUnitX;
@@ -95,6 +96,7 @@ public:
 
 class MatrixRowMajor4x4f : public MatrixRowMajor4x4fType {
 public:
+    MatrixRowMajor4x4f() {}
     static const MatrixRowMajor4x4f ConstantZero;
     static const MatrixRowMajor4x4f ConstantIdentity;
 };

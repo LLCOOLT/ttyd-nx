@@ -350,19 +350,19 @@ inline void InvertVolume(ReflectionShapeList::Volume& volume) {
     rcp = vmulq_f32(rcp, vrecpsq_f32(rcp, determinant));
     float32x4x4_t transposed;
     MatrixTranspose4x3(&transposed, r0, r1, r2);
-    float32x4_t t0_yzxw = VectorSwizzle(transposed.val[0], detail::SwizzleYZ, detail::SwizzleXW);
-    float32x4_t t0_zxyw = VectorSwizzle(transposed.val[0], detail::SwizzleZX, detail::SwizzleYW);
     float32x4_t t1_yzxw = VectorSwizzle(transposed.val[1], detail::SwizzleYZ, detail::SwizzleXW);
-    float32x4_t t1_zxyw = VectorSwizzle(transposed.val[1], detail::SwizzleZX, detail::SwizzleYW);
-    float32x4_t t2_yzxw = VectorSwizzle(transposed.val[2], detail::SwizzleYZ, detail::SwizzleXW);
     float32x4_t t2_zxyw = VectorSwizzle(transposed.val[2], detail::SwizzleZX, detail::SwizzleYW);
-    float32x4_t i0 = vmulq_f32(rcp, vfmsq_f32(vmulq_f32(t1_yzxw, t2_zxyw), t1_zxyw, t2_yzxw));
+    float32x4_t t2_yzxw = VectorSwizzle(transposed.val[2], detail::SwizzleYZ, detail::SwizzleXW);
+    float32x4_t t1_zxyw = VectorSwizzle(transposed.val[1], detail::SwizzleZX, detail::SwizzleYW);
+    float32x4_t t0_zxyw = VectorSwizzle(transposed.val[0], detail::SwizzleZX, detail::SwizzleYW);
+    float32x4_t t0_yzxw = VectorSwizzle(transposed.val[0], detail::SwizzleYZ, detail::SwizzleXW);
     float32x4_t i1 = vmulq_f32(rcp, vfmsq_f32(vmulq_f32(t2_yzxw, t0_zxyw), t2_zxyw, t0_yzxw));
-    float32x4_t i2 = vmulq_f32(rcp, vfmsq_f32(vmulq_f32(t0_yzxw, t1_zxyw), t0_zxyw, t1_yzxw));
+    float32x4_t i0 = vmulq_f32(rcp, vfmsq_f32(vmulq_f32(t1_yzxw, t2_zxyw), t1_zxyw, t2_yzxw));
     float32x4_t i3 = vmulq_laneq_f32(vnegq_f32(i0), t, 0);
+    uint32x4_t isZero = vceqq_f32(determinant, vdupq_n_f32(0.0f));
+    float32x4_t i2 = vmulq_f32(rcp, vfmsq_f32(vmulq_f32(t0_yzxw, t1_zxyw), t0_zxyw, t1_yzxw));
     i3 = vfmsq_laneq_f32(i3, i1, t, 1);
     i3 = vfmsq_laneq_f32(i3, i2, t, 2);
-    uint32x4_t isZero = vceqq_f32(determinant, vdupq_n_f32(0.0f));
     vst1q_f32(rows, vreinterpretq_f32_u32(vbicq_u32(vreinterpretq_u32_f32(i0), isZero)));
     vst1q_f32(rows + 4, vreinterpretq_f32_u32(vbicq_u32(vreinterpretq_u32_f32(i1), isZero)));
     vst1q_f32(rows + 8, vreinterpretq_f32_u32(vbicq_u32(vreinterpretq_u32_f32(i2), isZero)));
@@ -485,8 +485,8 @@ void AddForwardShape(f32 intensity, f32 alpha, ReflectionShapeList* list, const 
     }
     ReflectionShapeList::Image& image = list->m_Images[list->m_VolumeCount];
     image.m_Texture = slot;
-    const u8* srcBytes = reinterpret_cast<const u8*>(link->m_Target->m_ImageMatrix);
     u8* dstBytes = reinterpret_cast<u8*>(&list->m_Volumes[list->m_VolumeCount]);
+    const u8* srcBytes = reinterpret_cast<const u8*>(link->m_Target->m_ImageMatrix);
     std::memcpy(dstBytes + 0x08, srcBytes + 0x08, 8);
     std::memcpy(dstBytes + 0x18, srcBytes + 0x18, 8);
     std::memcpy(dstBytes + 0x00, srcBytes + 0x00, 8);
@@ -622,10 +622,10 @@ void ReflectionObj::resetParams() {
     m_IsFaceTargetEnabled = false;
     m_IsRealTargetEnabled = false;
     m_NormalYThreshold = 0.9f;
+    reinterpret_cast<ReflectionObj*>(__builtin_annotation(reinterpret_cast<uintptr_t>(this), "fake"))->m_CorrectsScreenEnd = true;
     m_IsNormalYAbs = false;
     m_MasksByDetail = false;
     m_ColorRange = 1.0f;
-    reinterpret_cast<ReflectionObj*>(__builtin_annotation(reinterpret_cast<uintptr_t>(this), "fake"))->m_CorrectsScreenEnd = true;
     m_RayMaxLength = 2.0f;
     m_SkipsSunSpecular = false;
     m_SkipsSunSpecularSsr = false;
@@ -1486,7 +1486,7 @@ bool ReflectionObj::_drawReflectionCoating(CommandBuffer& buffer, ColorBuffer* c
                 },
                 [](const element::Element* a, const element::Element* b) {
                     return a->m_Depth < b->m_Depth;
-                }) > 0) {
+                }) != 0) {
             const nn::gfx::BlendState* blend = &m_EqualBlend;
             const nn::gfx::DepthStencilState* depthStencil = &m_EqualDepth;
             {
@@ -2509,6 +2509,7 @@ ReflectionObj::ReflectionObj(Manager& manager)
             info.SetAddressW(nn::gfx::TextureAddressMode_ClampToEdge);
         },
         &m_Finalizer);
+    m_IsVisible = false;
     resetParams();
 }
 

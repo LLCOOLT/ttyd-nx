@@ -537,7 +537,6 @@ bool Manager::destroyContext(Context* context) {
     if (!m_ThreadBuild && context->m_ExitFunc[0] != '\0') {
         runExitFunction(context);
     }
-    context->m_ExitFunc[0] = '\0';
 
     // The contexts it started with run_brother go first.
     for (s32 i = 0; i < PRIORITY_COUNT; i++) {
@@ -565,6 +564,7 @@ bool Manager::destroyContext(Context* context) {
     }
 
     m_ScriptMutex.Lock();
+    context->m_ExitFunc[0] = '\0';
     bool result;
     Context* other = m_ContextLists[context->m_Priority];
     if (other == nullptr) {
@@ -849,8 +849,10 @@ ContextHandle Manager::createContext(const char* name, const ScriptHandle& scrip
     pushContext(handle.get());
     context->initialize(text, g_Engine->CreateContext(), priority);
     popContext();
+    // The module is read before the script handle is made, as main does.
+    asIScriptModule* module = owner->m_Module;
     context->m_Script = ScriptHandle(owner);
-    context->m_Module = owner->m_Module;
+    context->m_Module = module;
     if (context->m_Module == nullptr) {
         return ContextHandle();
     }
@@ -1725,8 +1727,9 @@ inline __attribute__((always_inline)) bool Manager::newContext(Context* context,
     pushContext(handle.get());
     context->initialize(contextName, g_Engine->CreateContext(), priority);
     popContext();
+    auto mut_h4 = owner->m_Module;
     context->m_Script = ScriptHandle(owner);
-    context->m_Module = owner->m_Module;
+    context->m_Module = mut_h4;
     return context->m_Module != nullptr;
 }
 
@@ -1773,10 +1776,9 @@ static inline void ReportMissingFunction(const char* name, Script* script, const
 
 // 0x71002f9978
 ContextHandle Manager::createNamedContext(const char* name, const ScriptHandle& script,
-                                          const char* decl, s32 priority, s32 runCtrl, u32 flags) {
+                                          const char* decl, s32 priority, s32 runCtrl, u64 flags) {
     Script* owner = script.get();
-    ContextHandle found = findContext(name);
-    if (found.get() != nullptr) {
+    if (findContext(name).get() != nullptr) {
         return ContextHandle();
     }
     asIScriptFunction* func = findFunction(owner, decl, nullptr, false);
@@ -1808,9 +1810,10 @@ found_func:
 // FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
 // would inline this draft otherwise (smaller than the original, or another shape).
 __attribute__((noinline)) ContextHandle Manager::createContext(const char* name, const ScriptHandle& script, const char* decl,
-                                     asIScriptFunction* func, s32 priority, s32 runCtrl, u32 flags) {
+                                     asIScriptFunction* func, s32 priority, s32 runCtrl, u64 flags) {
     if (func == nullptr) {
-        return createContext(name, script, decl, priority, runCtrl, flags);
+        // Only the low 32 bits of the flags are passed on (main zero-extends them).
+        return createContext(name, script, decl, priority, runCtrl, static_cast<u32>(flags));
     }
 
     Context* context = new (m_ContextAlloc.m_List.alloc()) Context(this);
@@ -1832,12 +1835,12 @@ __attribute__((noinline)) ContextHandle Manager::createContext(const char* name,
     context->m_Function = func;
     context->m_ScriptContext->Prepare(func);
     popContext();
+    context->m_State = Context::STATE_RUNNING;
     context->m_ScriptContext->SetCustomFlag(true);
     context->m_RunCtrl = runCtrl;
     context->m_Flags = (context->m_Flags & ~(Context::FLAG_LATE | Context::FLAG_MULTI_THREAD)) |
                        ((flags & 1) ? Context::FLAG_LATE : 0) |
                        ((flags & 2) ? 0 : Context::FLAG_MULTI_THREAD);
-    context->m_State = Context::STATE_RUNNING;
 
     m_ScriptMutex.Lock();
     Context** link = &m_ContextLists[context->m_Priority];
@@ -1926,7 +1929,10 @@ __attribute__((always_inline)) inline bool Manager::useLoadedScript(const char* 
     if (found.get() != nullptr) {
         if (strcmp(path, found.get()->m_Path) == 0) {
             if (globalSearch) {
-                setGlobalSearch(found, true);
+                for (Script* other = m_Scripts; other != nullptr; other = other->m_Next) {
+                    other->m_SearchChanged = true;
+                }
+                setGlobalSearch(found.get(), true);
             }
             found.get()->m_BuildState++;
             if (found.get()->m_BuildState == 1) {

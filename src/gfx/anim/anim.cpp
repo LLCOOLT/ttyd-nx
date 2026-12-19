@@ -62,13 +62,13 @@ inline void VectorSinCosEstLocal(float32x4_t* pOutSin, float32x4_t* pOutCos, flo
     x = vbslq_f32(ltNegPi2, vsubq_f32(vdupq_n_f32(-::nn::util::detail::FloatPi), x), x);
     uint32x4_t notReflected = vbicq_u32(vmvnq_u32(ltNegPi2), gtPi2);
     float32x4_t x2 = vmulq_f32(x, x);
-    float32x4_t sv1 = vdupq_n_f32(SinCoefficients[1]);
     float32x4_t sv0 = vdupq_n_f32(-SinCoefficients[0]);
+    float32x4_t sv1 = vdupq_n_f32(SinCoefficients[1]);
     float32x4_t sv2 = vdupq_n_f32(-SinCoefficients[2]);
     float32x4_t sv3 = vdupq_n_f32(SinCoefficients[3]);
     float32x4_t sv4 = vdupq_n_f32(-SinCoefficients[4]);
-    float32x4_t cv1 = vdupq_n_f32(CosCoefficients[1]);
     float32x4_t cv0 = vdupq_n_f32(-CosCoefficients[0]);
+    float32x4_t cv1 = vdupq_n_f32(CosCoefficients[1]);
     float32x4_t cv2 = vdupq_n_f32(-CosCoefficients[2]);
     float32x4_t cv3 = vdupq_n_f32(CosCoefficients[3]);
     float32x4_t cv4 = vdupq_n_f32(-CosCoefficients[4]);
@@ -106,7 +106,15 @@ __attribute__((always_inline)) inline void ResetLocalMtx(nn::g3d::LocalMtx* loca
     f32 sy = vgetq_lane_f32(s, 1);
     f32 cy = vgetq_lane_f32(c, 1);
     float32x4_t row0 = vcombine_f32(vmul_f32(czsz, float32x2_t{cy, cy}), vmul_f32(float32x2_t{sy, 0.0f}, float32x2_t{-1.0f, 0.0f}));
-    float32x4_t q = vcombine_f32(vmul_f32(czsz, float32x2_t{sy, sy}), vmul_f32(float32x2_t{cy, 0.0f}, float32x2_t{1.0f, 0.0f}));
+    // FAKE: an annotation on {sy, sy} keeps q's product as czsz * {sy, sy} (InstCombine otherwise
+    // commutes it; main's `fmul v10, v29, v10`). docs/FAKES.md.
+#if MATCHING
+    float32x2_t sysy = vreinterpret_f32_u64(
+        vcreate_u64(__builtin_annotation(vget_lane_u64(vreinterpret_u64_f32(float32x2_t{sy, sy}), 0), "fake")));
+#else
+    float32x2_t sysy = {sy, sy};
+#endif
+    float32x4_t q = vcombine_f32(vmul_f32(czsz, sysy), vmul_f32(float32x2_t{cy, 0.0f}, float32x2_t{1.0f, 0.0f}));
     float32x4_t szcz = vcombine_f32(szcz2, vdup_n_f32(0.0f));
     float32x4_t row1 = vaddq_f32(vmulq_f32(vmulq_laneq_f32(szcz, c, 0), float32x4_t{-1.0f, 1.0f, 0.0f, 0.0f}), vmulq_laneq_f32(q, s, 0));
     float32x4_t row2 = vaddq_f32(vmulq_f32(vmulq_laneq_f32(szcz, s, 0), float32x4_t{1.0f, -1.0f, 0.0f, 0.0f}), vmulq_laneq_f32(q, c, 0));
@@ -495,7 +503,8 @@ void Anim::unbind() {
                 continue;
             }
             const nn::g3d::SkeletonObj* skeleton = m_ModelObj->GetSkeleton();
-            ResetLocalMtx(&skeleton->GetLocalMtxArray()[boneIndex], skeleton->GetBoneArray()[boneIndex]);
+            const nn::g3d::ResBone& bone = skeleton->GetBoneArray()[boneIndex];
+            ResetLocalMtx(&skeleton->GetLocalMtxArray()[boneIndex], bone);
         }
     }
     if (m_BoneVisibilityAnim.HasResource() && m_ModelObj->GetSkeleton() != nullptr) {
@@ -514,7 +523,8 @@ void Anim::unbind() {
                     continue;
                 }
                 const nn::g3d::SkeletonObj* skeleton = m_ModelObj->GetSkeleton();
-                ResetLocalMtx(&skeleton->GetLocalMtxArray()[boneIndex], skeleton->GetBoneArray()[boneIndex]);
+                const nn::g3d::ResBone& bone = skeleton->GetBoneArray()[boneIndex];
+                ResetLocalMtx(&skeleton->GetLocalMtxArray()[boneIndex], bone);
             }
         }
     }
@@ -553,7 +563,8 @@ void Anim::unbindVisibleBones() {
             continue;
         }
         const nn::g3d::SkeletonObj* skeleton = m_ModelObj->GetSkeleton();
-        ResetLocalMtx(&skeleton->GetLocalMtxArray()[boneIndex], skeleton->GetBoneArray()[boneIndex]);
+        const nn::g3d::ResBone& bone = skeleton->GetBoneArray()[boneIndex];
+        ResetLocalMtx(&skeleton->GetLocalMtxArray()[boneIndex], bone);
     }
 }
 

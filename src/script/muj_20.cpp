@@ -111,7 +111,7 @@ void muj_20::updateNpc(wld::fld::nannpc::NanNpc* npc) {
         npc->mode = MODE_WAIT;
         // fall through
     case MODE_WAIT:
-        if (npc->subMode <= GetElapsed(npc)) {
+        if (GetElapsed(npc) >= npc->subMode) {
             npc->startTime = pouch::g_PouchData->fieldTime;
             npc->mode = MODE_FADE_IN;
             npc->subMode = 500;

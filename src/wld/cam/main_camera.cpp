@@ -317,30 +317,30 @@ MainCamera::~MainCamera() {
 // 0x71003cad98
 void MainCamera::reset(s32 option) {
     if ((option >> 1) & 1) {
-        m_ShiftTranslateX.Shift::reset();
-        m_ShiftX.Shift::reset();
         m_PartyShift.Shift::reset();
+        m_ShiftX.Shift::reset();
         m_PartyShift.m_Damp = 0.0f;
+        m_ShiftTranslateX.Shift::reset();
         m_PartyShift.m_LastValue = 0.0f;
-        m_PartyShift.m_Paused = false;
         m_ShiftTranslateX.m_Max = m_ShiftXMaxSpeed;
-        m_ShiftX.m_Max = m_ShiftXMaxSpeed;
-        m_PartyShift.m_Max = m_ShiftXMaxSpeed;
-        m_ShiftTranslateX.m_ReserveCount = m_ShiftXReserveCount;
-        m_ShiftX.m_ReserveCount = m_ShiftXReserveCount;
         m_PartyShift.m_ReserveCount = m_ShiftXReserveCount;
         m_ShiftTranslateX.m_Accel = m_ShiftXMaxAccel;
+        m_PartyShift.m_Max = m_ShiftXMaxSpeed;
+        m_PartyShift.m_Paused = false;
+        m_ShiftX.m_Max = m_ShiftXMaxSpeed;
+        m_ShiftX.m_ReserveCount = m_ShiftXReserveCount;
+        m_ShiftTranslateX.m_ReserveCount = m_ShiftXReserveCount;
         m_ShiftX.m_Accel = m_ShiftXMaxAccel;
         m_PartyShift.m_Accel = m_ShiftXMaxAccel;
     }
     if ((option >> 2) & 1) {
         m_ShiftTranslateY.Shift::reset();
+        m_ShiftTranslateY.m_Accel = m_ShiftYMaxAccel;
         m_ShiftY.Shift::reset();
-        m_ShiftTranslateY.m_Max = m_ShiftYMaxSpeed;
         m_ShiftY.m_Max = m_ShiftYMaxSpeed;
         m_ShiftTranslateY.m_ReserveCount = m_ShiftYReserveCount;
         m_ShiftY.m_ReserveCount = m_ShiftYReserveCount;
-        m_ShiftTranslateY.m_Accel = m_ShiftYMaxAccel;
+        m_ShiftTranslateY.m_Max = m_ShiftYMaxSpeed;
         m_ShiftY.m_Accel = m_ShiftYMaxAccel;
     }
     if ((option >> 3) & 1) {

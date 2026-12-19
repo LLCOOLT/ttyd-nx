@@ -6,6 +6,8 @@
 
 #include <algorithm>
 
+#include "fake.h"
+
 // DRAFT: the field's map loading, 0x71003ebcc4-0x71003f2404. These are
 // wld::fld::Manager methods that main keeps between the field's loaders and this file's code;
 // the unit boundary is not proven. The std::regex, regex_token_iterator, deque<std::string> and
@@ -2002,6 +2004,8 @@ void Manager::clearNpcGroups() {
     }
     pouch::PouchData* pouch = pouch::g_PouchData;
     const char* nextMap = g_Manager->m_MaplinkManager->getExitLink()->nextMapOrNull();
+    // FAKE: FAKE_CLOBBER (docs/FAKES.md): main reads the manager again after the exit link.
+    FAKE_CLOBBER();
     const gmap::MapData* next = gmap::FindMapData(nextMap, g_Manager->m_MapData->m_Group);
     if (next == nullptr || g_Manager->m_MapData->m_NpcGroup == next->m_NpcGroup) {
         // Within one NPC group: only the log of the map two changes ago goes, when it is not the
@@ -2080,13 +2084,18 @@ void Manager::pushDeathGroupLog() {
     }
     if (!maps.empty()) {
         DeathGroupLog(info, 0) = maps[0];
-    } else {
-        DeathGroupLog(info, 0) = "";
-    }
-    if (maps.size() > 1) {
+        if (maps.size() > 1) {
         DeathGroupLog(info, 1) = maps[1];
     } else {
         DeathGroupLog(info, 1) = "";
+    }
+    } else {
+        DeathGroupLog(info, 0) = "";
+        if (maps.size() > 1) {
+        DeathGroupLog(info, 1) = maps[1];
+    } else {
+        DeathGroupLog(info, 1) = "";
+    }
     }
 }
 

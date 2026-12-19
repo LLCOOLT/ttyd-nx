@@ -120,7 +120,8 @@ void CommandWork::endRing() {
     m_Flags &= ~COMMAND_FLAG_RING;
 }
 
-void CommandWork::closeSubList() {
+// FAKE: noinline (docs/FAKES.md): main calls it from mainSubList.
+__attribute__((noinline)) void CommandWork::closeSubList() {
     g_BattleWork->m_UIManager->getUI<ui::UICommandList>()->end(0);
     m_Flags &= ~COMMAND_FLAG_SUB_LIST;
 }
@@ -150,7 +151,8 @@ void CommandWork::cancelRingList() {
     m_Flags &= ~COMMAND_FLAG_RING_LIST;
 }
 
-void CommandWork::closeOperationList() {
+// FAKE: noinline (docs/FAKES.md): main calls it from mainOperationList.
+__attribute__((noinline)) void CommandWork::closeOperationList() {
     g_BattleWork->m_UIManager->getUI<ui::UICommandList>()->end(0);
     m_Flags &= ~COMMAND_FLAG_OPERATION_LIST;
 }
@@ -160,7 +162,8 @@ void CommandWork::cancelOperationList() {
     m_Flags &= ~COMMAND_FLAG_OPERATION_LIST;
 }
 
-void CommandWork::closeOperationListAndRing() {
+// FAKE: noinline (docs/FAKES.md): main calls it from mainOperationList.
+__attribute__((noinline)) void CommandWork::closeOperationListAndRing() {
     g_BattleWork->m_UIManager->getUI<ui::UICommandList>()->end(0);
     g_BattleWork->m_UIManager->getUI<ui::UIRingCommand>()->end(0, 0);
     m_Flags &= ~COMMAND_FLAG_OPERATION_LIST;
@@ -184,34 +187,35 @@ __attribute__((always_inline)) static inline void PlayMenuSe(const char* name) {
     snd::se::Play("", name, snd::Fade(0.0f), 0.0f, 1.0f);
 }
 
-// Moves the cursor of a list one down or up with the keys (wrapping round at the ends, on a
-// press only); true when it moved.
-__attribute__((always_inline)) static inline bool MoveListCursor(CommandCursor* cursor) {
-    s32 index = cursor->m_Index;
-    if (index < cursor->m_Num - 1) {
-        if (PadRepeat() & PAD_KEY_DOWN) {
-            cursor->m_Index = index + 1;
-            snd::se::Play("", "SE_BTL_SYS_Command_Cursor", snd::Fade(0.0f), 0.0f, 1.0f);
-            return true;
-        }
-    } else if (PadTrigger() & PAD_KEY_DOWN) {
-        cursor->m_Index = 0;
-        snd::se::Play("", "SE_BTL_SYS_Command_Cursor", snd::Fade(0.0f), 0.0f, 1.0f);
-        return true;
-    }
-    if (index < 1) {
-        if (PadTrigger() & PAD_KEY_UP) {
-            cursor->m_Index = cursor->m_Num - 1;
-            snd::se::Play("", "SE_BTL_SYS_Command_Cursor", snd::Fade(0.0f), 0.0f, 1.0f);
-            return true;
-        }
-    } else if (PadRepeat() & PAD_KEY_UP) {
-        cursor->m_Index = index - 1;
-        snd::se::Play("", "SE_BTL_SYS_Command_Cursor", snd::Fade(0.0f), 0.0f, 1.0f);
-        return true;
-    }
-    return false;
-}
+// Moves a list's cursor by the pad and returns `result` from the caller when it moved. A macro,
+// not a helper: main has the four sounds' Fade temporaries in slots of their own (no lifetime
+// markers, so no shared tail); an inlined helper's temporaries get markers and share one.
+#define MOVE_LIST_CURSOR_OR_RETURN(cursor, result)                                       \
+    do {                                                                                 \
+        s32 index_ = (cursor)->m_Index;                                                  \
+        if (index_ < (cursor)->m_Num - 1) {                                              \
+            if (PadRepeat() & PAD_KEY_DOWN) {                                            \
+                (cursor)->m_Index = index_ + 1;                                          \
+                snd::se::Play("", "SE_BTL_SYS_Command_Cursor", snd::Fade(0.0f), 0.0f, 1.0f); \
+                return result;                                                           \
+            }                                                                            \
+        } else if (PadTrigger() & PAD_KEY_DOWN) {                                        \
+            (cursor)->m_Index = 0;                                                       \
+            snd::se::Play("", "SE_BTL_SYS_Command_Cursor", snd::Fade(0.0f), 0.0f, 1.0f); \
+            return result;                                                               \
+        }                                                                                \
+        if (index_ < 1) {                                                                \
+            if (PadTrigger() & PAD_KEY_UP) {                                             \
+                (cursor)->m_Index = (cursor)->m_Num - 1;                                 \
+                snd::se::Play("", "SE_BTL_SYS_Command_Cursor", snd::Fade(0.0f), 0.0f, 1.0f); \
+                return result;                                                           \
+            }                                                                            \
+        } else if (PadRepeat() & PAD_KEY_UP) {                                           \
+            (cursor)->m_Index = index_ - 1;                                              \
+            snd::se::Play("", "SE_BTL_SYS_Command_Cursor", snd::Fade(0.0f), 0.0f, 1.0f); \
+            return result;                                                               \
+        }                                                                                \
+    } while (0)
 
 // The disabled button under the cursor of an open list plays its push.
 static inline void PushDisabledButtons(ui::UICommandList* list) {
@@ -588,10 +592,9 @@ bool CommandWork::mainSubList() {
     }
     CommandCursor* cursor = &m_Cursors[COMMAND_CURSOR_CHANGE_PARTY];
     if ((PadTrigger() & BTLPAD_A) || m_EventStarted != 0) {
-        CommandParty& entry = m_ChangeParty[cursor->m_Index];
-        if (entry.m_Enable) {
+        if (m_ChangeParty[cursor->m_Index].m_Enable) {
             snd::se::Play("", "SE_BTL_SYS_Command_Decide2", snd::Fade(0.0f), 0.0f, 1.0f);
-            m_ChangePartyKind = entry.m_Kind;
+            m_ChangePartyKind = m_ChangeParty[cursor->m_Index].m_Kind;
             m_State = 0x24;
             g_BattleWork->m_UIManager->getUI<ui::UICommandList>()->end(1);
             g_BattleWork->m_UIManager->getUI<ui::UIRingCommand>()->end(1, 0);
@@ -605,9 +608,9 @@ bool CommandWork::mainSubList() {
         }
         m_EventStarted = 0;
     }
-    if (MoveListCursor(cursor)) {
-        return false;
-    }
+    MOVE_LIST_CURSOR_OR_RETURN(cursor, false);
+    // FAKE: FAKE_CLOBBER (docs/FAKES.md): main reads the battle state again after the cursor move.
+    FAKE_CLOBBER();
     if (PadTrigger() & BTLPAD_B) {
         snd::se::Play("", "SE_BTL_SYS_Command_Cancel", snd::Fade(0.0f), 0.0f, 1.0f);
         if (g_BattleWork->m_BattleFlags & BATTLEFLAG_BADGE_SWITCH) {
@@ -776,9 +779,7 @@ bool CommandWork::mainSubListOverRing() {
     CommandCursor* cursor = act->m_KindId == unit::KIND_ID_MARIO ? &m_MarioOperation : &m_PartyOperation;
     s32 index = cursor->m_Index;
     if (!(PadTrigger() & BTLPAD_A)) {
-        if (MoveListCursor(cursor)) {
-            return false;
-        }
+        MOVE_LIST_CURSOR_OR_RETURN(cursor, false);
         if (!(PadTrigger() & BTLPAD_B)) {
             if (isCommandEventEnd()) {
                 m_EventStarted = 1;
@@ -1063,9 +1064,7 @@ bool CommandWork::mainOperationList(s32 kind) {
     }
     CommandCursor* cursor = GetMenuCursor(this, g_BattleWork->getUnit(g_BattleWork->m_AttackUnitId), kind);
     if (!(PadTrigger() & BTLPAD_A)) {
-        if (MoveListCursor(cursor)) {
-            return false;
-        }
+        MOVE_LIST_CURSOR_OR_RETURN(cursor, false);
         if (!(PadTrigger() & BTLPAD_B)) {
             if (isCommandEventEnd()) {
                 closeOperationListAndRing();
@@ -1105,7 +1104,7 @@ bool CommandWork::mainOperationList(s32 kind) {
     g_BattleWork->m_UIManager->getUI<ui::UICommandList>()->end(1);
     // The ring's button of the class slides out with the ring's change button.
     ui::UIRingCommand* ring = g_BattleWork->m_UIManager->getUI<ui::UIRingCommand>();
-    s32 num = ring->m_Cursor->m_Num;
+    u32 num = ring->m_Cursor->m_Num;
     if (num > 0) {
         s32 index = ring->m_Cursor->m_Index;
         for (s32 i = 0; i < num; i++) {
@@ -1157,16 +1156,19 @@ void DisableEnemyUnitDisp() {
         if (unit == nullptr || (unit->m_UnitFlags & unit::UNITFLAG_Broken)) {
             continue;
         }
+        s32 kindId = unit->m_KindId;
         if (unit->m_Kind == "UNITKIND_NPC_SYSTEM" || unit->m_KindId == unit::KIND_ID_MARIO) {
             continue;
         }
-        if (unit->m_KindId == unit::KIND_ID_PARTY && unit->m_Belong == unit::BTL_BELONG_PLAYER &&
+        if (kindId == unit::KIND_ID_PARTY && unit->m_Belong == unit::BTL_BELONG_PLAYER &&
             unit->m_Kind != "UNITKIND_PARTY_BARREL") {
             continue;
         }
         unit::UnitWork event = FindUnitDataForDisableDisp(unit, BATTLEDATA_LVUP_DELETE);
         if (event.getInt() != 0) {
-            as::ContextHandle context = unit::RunUnitEvent(unit->m_ScriptRes, unit->m_UnitData->m_ScriptName, unit->m_Id,
+            const char* script = unit->m_UnitData->m_ScriptName;
+            s32 id = unit->m_Id;
+            as::ContextHandle context = unit::RunUnitEvent(unit->m_ScriptRes, script, id,
                                                            "lvup_delete",
                                                            reinterpret_cast<const char*>(event.getEventFunc()), 0);
             context->m_BattleUnitId = unit->m_Id;
@@ -1481,7 +1483,10 @@ void AudienceWork::perAct() {
     // The cheer: the bigger after a clean stylish move.
     s32 cheer = 2;
     if (m_BaseFlags & AUDIENCE_BASE_FLAG_ACROBAT_GOOD) {
-        cheer = (m_BaseFlags & AUDIENCE_BASE_FLAG_ACROBAT_BAD) ? 2 : 3;
+        cheer = 2;
+        if (__builtin_expect(!((m_BaseFlags & AUDIENCE_BASE_FLAG_ACROBAT_BAD)), 0)) {
+            cheer = 3;
+        }
     }
     if (m_UpDownPP > 0) {
         if (m_UpDownPP > AUDIENCE_CHEER_PP_MAX) {
@@ -2717,7 +2722,8 @@ void AudienceWork::declareACBad(data::WEAPON* weapon) {
     m_BaseFlags |= BATTLE_AUDIENCEBASE_FLAG_ATTACK_AC_BAD;
 }
 
-void AudienceWork::leaveBooing() {
+// FAKE: noinline (docs/FAKES.md): BattleDamageDirect calls it out of line.
+__attribute__((noinline)) void AudienceWork::leaveBooing() {
     addTargetNum(m_BaseNum * -0.25f, 0.0f);
     soundBooing();
 }
@@ -5057,7 +5063,7 @@ void AudienceWork::fallObject(s32 no, s32 type) {
         for (s32 i = 0; i < 8; i++) {
             s32 step = kAround[i][0];
             s32 row = kAround[i][1];
-            if (static_cast<u32>(column + step) >= AUDIENCE_COLUMNS) {
+            if (!(static_cast<u32>(column + step) < AUDIENCE_COLUMNS)) {
                 continue;
             }
             s32 seat = no + row * AUDIENCE_COLUMNS + step;
@@ -7461,9 +7467,8 @@ void StartNozzleTurn(u32 nozzle) {
 void StageNozzleTurn(s32 nozzle) {
     StageWork* stage = g_BattleWork->m_StageWork;
     u32 uNozzle = static_cast<u32>(nozzle);
-    s32 dir = stage->m_NozzleDir[uNozzle];
     bool busy = IsBusy(stage->m_NozzleTurnEvent[uNozzle]);
-    if (dir != 1) {
+    if ((stage->m_NozzleDir[uNozzle]) != 1) {
         RunNozzleEvent(stage, uNozzle, busy, 1, "_nozzle_turn_event");
     } else {
         RunNozzleEvent(stage, uNozzle, busy, 0, "_nozzle_return_event");

@@ -88,7 +88,8 @@ __attribute__((always_inline)) static inline void HideTrainNode(const char* name
 // moamoa node and the moamoa zone shows noon.
 static void applyTrainEnvironment() {
     s32 zone = pouch::g_Switch->getGsw("GSW_RSH_TIME_ZONE");
-    std::string map(pouch::g_PouchData->mapName.c_str());
+    auto mut_r10 = pouch::g_PouchData->mapName;
+    std::string map(mut_r10.c_str());
     {
         pouch::GswEvent event;
         if (event.CompareBW(as::string("STG6_46"), pouch::GetGswEventNo("STG6_48", -1))) {

@@ -2416,8 +2416,8 @@ void DefaultObj::updateLightAnim() {
             const f32* params = paramData->GetFloat();
             f32 outer = params[2];
             f32 intensity = params[0];
-            f32 inner = params[1];
             auto point = light.m_PointLight;
+            f32 inner = params[1];
             LightInfo* info = point.m_Light;
             info->m_OuterRadius = outer;
             info->m_InnerRadius = inner;

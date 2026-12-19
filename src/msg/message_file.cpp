@@ -605,7 +605,7 @@ size_t Manager::copyText(u16* out, size_t outSize, const u16* text, size_t size,
                     u16 key = c;
                     if (c == 0x3063 || c == 0x30c3) {
                         key = 0x30c4;
-                    } else if (static_cast<u16>(c - 0x3041) < 0x56) {
+                    } else if (!(static_cast<u16>(c - 0x3041) >= 0x56)) {
                         *dst++ = c + 0x60;
                         break;
                     } else if (static_cast<u16>(c - 0xff21) < 26 || static_cast<u16>(c - 0xff41) < 26) {

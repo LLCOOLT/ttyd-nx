@@ -608,13 +608,15 @@ public:
     };
 
     UniformBuffer m_Constants;  // 0x08
-    math::Vec2 m_UvScale;     // 0xa8
-    math::Vec2 m_ModelScale;  // 0xb0
+    // FAKE: each Vec2 in an anonymous union (docs/FAKES.md): main's constructor leaves them unset
+    // until its body assigns them (no zeroing stores up front, as Vec2's constructor would give).
+    union { math::Vec2 m_UvScale; };     // 0xa8
+    union { math::Vec2 m_ModelScale; };  // 0xb0
     f32 m_ModelScaleZ;        // 0xb8
     // Where the clip is moved on screen (OffscreenClip_Translate): in screen fractions and in
     // pixels from the centre of a 1920 x 1080 screen.
-    math::Vec2 m_TranslateRate;  // 0xbc
-    math::Vec2 m_Translate;      // 0xc4
+    union { math::Vec2 m_TranslateRate; };  // 0xbc
+    union { math::Vec2 m_Translate; };      // 0xc4
     // The size of the clip on screen against m_SettingSize (updateClip).
     f32 m_ClipScale[3];          // 0xcc
     f32 m_MulColor[3];           // 0xd8: 1, 1, 1 (the setters are not traced; invented names)
@@ -633,8 +635,8 @@ public:
     // "ui"/"offscreen_overwrite_alpha": overWriteAlpha 0, then overWriteAlpha 1 with types 0-3.
     static const s32 SHADER_COUNT = SharpenShaders::SHADER_COUNT;
     SharpenShaders m_Shaders;  // 0x1b0
-    math::Vec2 m_SettingSize;    // 0x200
-    math::Vec2 m_SettingCenter;  // 0x208: 960 x 540 once the size is set
+    union { math::Vec2 m_SettingSize; };    // 0x200 (FAKE: union, as m_UvScale)
+    union { math::Vec2 m_SettingCenter; };  // 0x208: 960 x 540 once the size is set
     // The blend rate of the capture taken before (index 0) and after (index 1) the frame.
     f32 m_BlendRate[2];  // 0x210
     bool m_BlendRateSet;  // 0x218

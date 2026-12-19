@@ -37,7 +37,7 @@ static void SetAttribute(nn::gfx::VertexAttributeStateInfo* attribute, s32 slot,
 
 // 0x710094d570
 PrimObj::PrimObj(Manager& manager, SceneObj* scene, const CreateArg& arg)
-    : ModelObj(&manager, scene, arg.m_Name), m_VertexBuffer() {
+    : ModelObj(manager, scene, arg), m_VertexBuffer() {
     m_Mask = nullptr;
     m_VertexCount = arg.m_VertexCount;
     m_LineWidth = arg.m_LineWidth;

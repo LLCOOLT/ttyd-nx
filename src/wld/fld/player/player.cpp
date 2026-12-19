@@ -2311,7 +2311,12 @@ void Player::updateMove() {
         static_cast<state::KoopaBreath*>(m_StateManager->m_States[STATE_KOOPA_BREATH].get())->m_Time;
     f32 breathLen = math::intplGetValue(0, g_MoveWork.breathLen, g_MoveWork.breathTime, breathTime, 1.0f);
     f32 breathHeight = math::intplGetValue(0, g_MoveWork.breathHeight, g_MoveWork.breathTime, breathTime, 1.0f);
-    s32 dir = m_Direction.isLeft() ? -1 : 1;
+    s32 dir;
+    if (m_Direction.isLeft()) {
+        dir = -1;
+    } else {
+        dir = 1;
+    }
     static const f32 s_KoopaScale[4] = {0.3f, 1.0f, 1.4f, 3.1f};
     f32 koopaScale = 1.0f;
     if (m_Koopa2D) {
@@ -4998,7 +5003,7 @@ void PlayAttackFxSE(Player* player, const math::Vec3& pos) {
     (void)player;
     std::vector<s32> sounds;
 #pragma clang loop unroll(full)
-    for (s32 i = 0; i < 5; i++) {
+    for (u32 i = 0; i < 5; i++) {
         if (CountEquippedBadge(sAttackFxBadges[i]) != 0) {
             sounds.push_back(i);
         }

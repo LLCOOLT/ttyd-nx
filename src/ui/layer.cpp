@@ -497,11 +497,11 @@ __attribute__((always_inline)) inline void SetValue(msg::pm2::InsertValues& valu
 }
 }  // namespace
 
-// 0x71002eac9c
+// 0x71002eaeac
 UI* Layer::findUI(const char* part, const char* name) {
     BindModel* model;
     if (part == nullptr) {
-        if (m_Model == nullptr || m_Root == nullptr) {
+        if ((m_Model == nullptr) | (m_Root == nullptr)) {
             return nullptr;
         }
         model = m_Model;
@@ -1370,10 +1370,11 @@ __attribute__((always_inline)) inline msg::TextWriter* Layer::findTextWriter(con
         BindModel* model = findPartModel(partName);
         ui = model != nullptr ? findUI(model, nodeName) : nullptr;
     }
+    const auto& mut_r25 = ui->m_TextPane.get()->m_Writer;
     if (ui == nullptr) {
         return nullptr;
     }
-    return ui->m_TextPane.get()->m_Writer.get();
+    return mut_r25.get();
 }
 
 // 0x71002efaac
@@ -1388,8 +1389,8 @@ void Layer::setTextBox(const std::string& node, const std::string& msgLabel, mat
     writer->SetCursor(origin.get_x(), origin.get_y());
     writer->m_OriginX = origin.get_x();
     writer->m_OriginY = origin.get_y();
-    msg::pm2::InsertValues values;
     char16_t text[0x200];
+    msg::pm2::InsertValues values;
     size_t length = msg::pm2::ExpandText(values, text, sizeof(text), msgLabel.c_str());
     // The width is measured for nothing: neither result is used.
     msg::CalcLinesWidth(writer, reinterpret_cast<const u16*>(text), length, option0, option1);

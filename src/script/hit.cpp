@@ -2,6 +2,8 @@
 
 #include <cstring>
 
+#include "fake.h"
+
 #include "as/context.h"
 #include "as/handle.h"
 #include "as/register.h"
@@ -554,6 +556,8 @@ static bool IsHitCollision(const as::string& mesh_owner, const as::string& mesh_
         bool sameOwner = mesh_owner.compare(owner->m_Name) == 0;
         if (info->m_State != collision::hit::HIT_STATE_LEAVE && sameOwner &&
             mesh_name.compare(info->getMeshName().c_str()) == 0) {
+            // FAKE: FAKE_BARRIER (docs/FAKES.md): main keeps the found return apart from the loop exit.
+            FAKE_BARRIER();
             return true;
         }
     }

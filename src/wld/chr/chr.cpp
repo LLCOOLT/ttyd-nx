@@ -2042,15 +2042,16 @@ void Chr::fitHitSizeToModel(const collision::mesh::MeshData* mesh) {
         size.set_z(size.get_z() + std::fabs(offset.get_z()) * 2.0f);
         offset.set_z(0.0f);
     }
+    math::Vec3 scale = m_Scale;
     if (std::fabs(offset.get_y()) < size.get_y() * 0.01f) {
         size.set_y(size.get_y() + offset.get_y());
         offset.set_y(0.0f);
     }
-    setHitSize(math::Vec3(size.get_x() * m_Scale.get_x(), size.get_y() * m_Scale.get_y(),
-                          size.get_z() * m_Scale.get_z()));
-    m_RenderHeight = size.get_y() * m_Scale.get_y();
-    m_RenderWidth = size.get_x() * m_Scale.get_x();
+    setHitSize(math::Vec3(size.get_x() * scale.get_x(), size.get_y() * scale.get_y(),
+                          size.get_z() * scale.get_z()));
     m_RenderDepth = size.get_z() * m_Scale.get_z();
+    m_RenderWidth = size.get_x() * m_Scale.get_x();
+    m_RenderHeight = size.get_y() * m_Scale.get_y();
     m_HitOffsetPos = offset;
 }
 
@@ -2816,7 +2817,7 @@ static inline void PrepareAccessShape(collision::object::ObjRoot* root, const T&
         obj->SetShape<T>() = value;
         collision::hit::ShapeObj* added = root->m_Shapes.AddShape(std::move(obj));
         root->m_Changed = true;
-        added->m_Name = name;
+        added->m_Name.assign(name.data(), name.size());
         added->m_Owner = root;
         root->m_Dirty = true;
         added->SetGroup(0);
@@ -2840,19 +2841,19 @@ void Chr::setupAccessShape(const AccessShape& shape, bool box) {
         yaobb.extent = math::Vec3(shape.size[0] * 0.5f, shape.size[1] * 0.5f, shape.size[2] * 0.5f);
         yaobb.matrix = math::Mtx43::MakeTranslation(offsetPos + math::Vec3(0.0f, shape.size[1] * 0.5f, 0.0f));
         PrepareAccessShape(root, yaobb);
-    } else if (shape.size[2] != shape.size[0] && shape.size[2] != 0.0f) {
+    } else if (!(shape.size[2] != shape.size[0] && shape.size[2] != 0.0f)) {
+        collision::shape::AACylinder cyl;
+        cyl.center = offsetPos;
+        cyl.radius = shape.size[0] * 0.5f;
+        cyl.height = shape.size[1];
+        PrepareAccessShape(root, cyl);
+    } else {
         collision::shape::Ellipse ellipse;
         ellipse.matrix = math::Mtx43::MakeTranslation(offsetPos);
         ellipse.radiusX = shape.size[0] * 0.5f;
         ellipse.radiusZ = shape.size[2] * 0.5f;
         ellipse.height = shape.size[1];
         PrepareAccessShape(root, ellipse);
-    } else {
-        collision::shape::AACylinder cyl;
-        cyl.center = offsetPos;
-        cyl.radius = shape.size[0] * 0.5f;
-        cyl.height = shape.size[1];
-        PrepareAccessShape(root, cyl);
     }
     root->FindShape("access")->SetGroup(0x80);
     root->FindShape("access")->m_CollideMask = 1;

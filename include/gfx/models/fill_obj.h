@@ -42,7 +42,8 @@ public:
     UniformBuffer m_ConstantBuffer;             // 0x6c0
     nn::gfx::Buffer m_IndexBuffer;              // 0x760: the quad's four indices
     nn::util::Color4f m_Color;                  // 0x7b0: black until set
-    u8 pad_7c0[0x7c8 - 0x7c0];
+    u32 m_Unk7c0;                               // 0x7c0: cleared by the constructor; its use is not traced
+    u8 pad_7c4[0x7c8 - 0x7c4];
     std::shared_ptr<Shader> m_Shader;           // 0x7c8
     GpuMemory* m_Memory;                        // 0x7d8
 };

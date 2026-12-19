@@ -89,7 +89,6 @@ void Manager::drawDebugName() {
     if (m_DrawDebugName <= 0) {
         return;
     }
-    dbg::g_DrawManager->m_Style2D->m_Mode = 0;
     dbg::g_DrawManager->m_Style2D->m_Color = math::Vec4(0.0f, 0.0f, 0.0f, 0.8f);
     std::list<Mobj*> mobjs;
     for (chr::Chr& chr : m_ChrList) {
@@ -131,6 +130,7 @@ void Manager::drawDebugName() {
             groups.push_front(group);
         }
     }
+    dbg::g_DrawManager->m_Style2D->m_Mode = 0;
     for (std::list<Mobj*>& group : groups) {
         // The group's screen position (the text drawn at it is left out of the release build).
         {

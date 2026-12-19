@@ -156,8 +156,8 @@ void BattleDamageDirect(s32 attackerId, unit::BTLUNIT* target, unit::UNITPARTS* 
                         s32 fpLost, u32 result, u32 pattern, s32 unused, u32 soundKind, bool canWake, s32 sourceId,
                         u32 soundFlags) {
     (void)unused;
-    unit::BTLUNIT* attacker = GetUnit(attackerId);
-    unit::BTLUNIT* source = GetUnit(sourceId);
+    unit::BTLUNIT* attacker = GetUnit(static_cast<u32>(attackerId));
+    unit::BTLUNIT* source = GetUnit(static_cast<u32>(sourceId));
     s32 maxDamage = static_cast<s32>(ParamValue("MAX_DAMAGE"));
     if (damage < -maxDamage) {
         damage = -maxDamage;

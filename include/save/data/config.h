@@ -18,6 +18,8 @@ public:
     // Posts load(path) to the save thread (inlined into A_Boot's constructor, its only caller;
     // the bound task's vtable lives in this unit).
     void requestLoad(const char* path);
+    void requestSave();
+    void requestRemove();
 };
 
 }  // namespace data

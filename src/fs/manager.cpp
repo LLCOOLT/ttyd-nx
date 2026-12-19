@@ -222,8 +222,11 @@ void Manager::updateSetup() {
 void Manager::addCacheEntry(CacheEntry::Info& info) { m_CacheList.emplace_back(info); }
 
 bool ExistsZst(const char* path) {
-    nn::fs::DirectoryEntryType type;
-    char zstPath[FilePath::LENGTH];
+    // FAKE: u64 out-param (docs/FAKES.md): main's slot for the entry type is 8 bytes, which puts it
+    // where its callers' frames have it.
+    u64 typeStorage;
+    nn::fs::DirectoryEntryType& type = *reinterpret_cast<nn::fs::DirectoryEntryType*>(&typeStorage);
+    char zstPath[FilePath::LENGTH + 4];
     strcpy(zstPath, path);
     strcat(zstPath, ".zst");
     return nn::fs::GetEntryType(&type, zstPath).IsSuccess();

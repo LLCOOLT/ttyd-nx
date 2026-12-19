@@ -339,6 +339,22 @@ extern void (*pfnc_nvnChannelMaskStateSetChannelMask)(NVNchannelMaskState* state
 extern void (*pfnc_nvnCommandBufferBindChannelMaskState)(NVNcommandBuffer* commandBuffer,
                                                         const NVNchannelMaskState* state);  // 0x7102501f00
 inline void nvnChannelMaskStateSetDefaults(NVNchannelMaskState* state) { pfnc_nvnChannelMaskStateSetDefaults(state); }
+
+// Blend set-up after util::InitializeBlendState (gfx::EffectDrawObj's states): a colour state given a
+// target index and an on flag, and a blend state given a target index. Named after their arguments;
+// not checked against the SDK's table.
+struct NVNcolorState {
+    char reserved[4];
+};
+struct NVNblendState {
+    char reserved[8];
+};
+extern void (*pfnc_nvnColorStateSetBlendEnable)(NVNcolorState* state, int index, NVNboolean enable);  // 0x7102501c60
+extern void (*pfnc_nvnBlendStateSetBlendTarget)(NVNblendState* state, int target);                    // 0x7102501be8
+inline void nvnColorStateSetBlendEnable(NVNcolorState* state, int index, NVNboolean enable) {
+    pfnc_nvnColorStateSetBlendEnable(state, index, enable);
+}
+inline void nvnBlendStateSetBlendTarget(NVNblendState* state, int target) { pfnc_nvnBlendStateSetBlendTarget(state, target); }
 inline void nvnChannelMaskStateSetChannelMask(NVNchannelMaskState* state, int index, NVNboolean red, NVNboolean green,
                                               NVNboolean blue, NVNboolean alpha) {
     pfnc_nvnChannelMaskStateSetChannelMask(state, index, red, green, blue, alpha);

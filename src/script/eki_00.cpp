@@ -266,36 +266,40 @@ inline void StartJump(f32 x, f32 y, f32 z, f32 speed, f32 gravity, wld::fld::nan
     wld::fld::g_Manager->m_GmapManager->getGmap();
     if (toGround) {
         math::Vec3 up = math::Vec3::Zero() + math::Vec3(0.0f, 1.0f, 0.0f);
-        f32 length = up.Length();
+        f32 length = math::Vec3Static::Distance(up, math::Vec3(0.0f, 0.0f, 0.0f));
         if (length * length != 0.0f) {
+            CollisionSegment segment;
             CollisionResult result;
-            CollisionSegment segment(math::Vec3(x, y + 5.0f, z), math::Vec3(x + 0.0f, y + 5.0f - 1000000.0f, z + 0.0f));
+            math::Vec3 start(x, y + 5.0f, z);
+            segment.m_Start = start;
+            segment.m_End = start + math::Vec3(0.0f, -1000000.0f, 0.0f);
             if (g_CollisionScene->checkSegment(&result, segment, nullptr, COLLISION_MASK_FLOOR)) {
                 f32 dy = y - result.m_Hit.m_Pos.get_y();
                 y = result.m_Hit.m_Pos.get_y();
                 if (std::fabs(dy) > 3.0f) {
-                    gravity += 0.01f;
                     speed -= 0.01f;
+                    gravity += 0.01f;
                 }
             }
         }
     }
     part->m_JumpSpeed = speed;
     part->m_JumpGravity = gravity;
-    part->m_JumpStart = npc->pos;
+    part->m_JumpStart = math::Vec3(npc->pos);
     part->m_JumpTarget = math::Vec3(x, y, z);
 
-    f32 dx = x - npc->pos.get_x();
-    f32 dz = z - npc->pos.get_z();
-    f32 distance = std::sqrt(dx * dx + dz * dz);
-    f32 angle = OctantAngle(part->m_JumpTarget.get_x() - npc->pos.get_x(),
-                              part->m_JumpTarget.get_z() - npc->pos.get_z());
+    math::Vec3 pos(npc->pos);
+    f32 dx = x - pos.get_x();
+    f32 dz = z - pos.get_z();
+    f32 distance = std::sqrt(dz * dz + dx * dx);
+    math::Vec3 diff = part->m_JumpTarget - math::Vec3(npc->pos);
+    f32 angle = OctantAngle(diff.get_x(), diff.get_z());
 
     part->m_State = PART_STATE_JUMP;
     part->m_JumpFrame = 0;
     part->m_JumpNextState = nextState;
     part->m_JumpFrames = distance / part->m_JumpSpeed;
-    part->m_JumpSpeedY = (y - npc->pos.get_y()) / part->m_JumpFrames +
+    part->m_JumpSpeedY = (y - pos.get_y()) / part->m_JumpFrames +
                          part->m_JumpFrames * part->m_JumpGravity * 0.5f;
     npc->dir = angle + 180.0f;
     part->m_Flags |= PART_FLAG_JUMP;

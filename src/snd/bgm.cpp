@@ -863,9 +863,9 @@ void BGM::Update() {
     // Each value reads the tempo and the voice again.
     f32 time;
     {
-        s32 bpm = entry.m_CtrlData->m_Bpm;
         s32 beats = entry.m_CtrlData->m_Beats;
-        entry.m_Measure = BeatTime(*handle, &time) ? static_cast<s32>(time / (60000.0f / bpm)) / beats : -1;
+        entry.m_Measure =
+            BeatTime(*handle, &time) ? static_cast<s32>(time / (60000.0f / entry.m_CtrlData->m_Bpm)) / beats : -1;
     }
     {
         s32 bpm = entry.m_CtrlData->m_Bpm;
@@ -1246,11 +1246,14 @@ bool BGM::Play(const bgm::NameList& list, f32 fade, f32 dly, f32 vol, s32 skip_t
         if (entry.m_IsTimer) {
             return false;
         }
-        if (entry.m_IsMutedForFF || entry.m_IsMuted || entry.m_IsPaused || entry.m_IsPaused2) {
+        // FAKE: see docs/FAKES.md (BGM::Play).
+        if (__builtin_expect_with_probability(entry.m_IsMutedForFF || entry.m_IsMuted || entry.m_IsPaused ||
+                                                  entry.m_IsPaused2,
+                                              0, 0.6)) {
             if (!resume) {
                 // Other music goes over the muted one.
                 u32 i;
-                for (i = 0; i < list.m_Count; i++) {
+                for (i = 0; i != list.m_Count; i++) {
                     if (strcmp(entry.m_Channels[i].m_FlagName, list.m_Names[i]) != 0) {
                         break;
                     }
@@ -1266,10 +1269,12 @@ bool BGM::Play(const bgm::NameList& list, f32 fade, f32 dly, f32 vol, s32 skip_t
                 if (entry.m_IsMuted) {
                     ResumeMute(2000.0f);
                 }
+                // The second pause flag is read before the first is resumed (ResumePause leaves it).
+                bool paused2 = entry.m_IsPaused2;
                 if (entry.m_IsPaused) {
                     ResumePause(2000.0f);
                 }
-                if (entry.m_IsPaused2) {
+                if (paused2) {
                     ResumePause2(2000.0f);
                 }
             }

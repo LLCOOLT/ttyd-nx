@@ -108,9 +108,9 @@ gfx::lct::Locator* GetBoneLocator(gfx::models::DefaultObj* obj, s32 bone, const 
 
 // 0x7100513b1c
 Gmap::Gmap(Manager* manager) : MapBase(reinterpret_cast<chr::Owner*>(manager)) {
+    setWorkCount(0x10);
     m_Preparing = false;
     m_ExitActionRun = false;
-    setWorkCount(0x10);
     m_StateManager = new GmapStateManager(this);
 }
 

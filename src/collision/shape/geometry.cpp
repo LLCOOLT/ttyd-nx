@@ -3,6 +3,7 @@
 #include "collision/shape/shape.h"
 #include "fake.h"
 #include "nn/util/util_Color.h"
+#include "util/color.h"
 
 #include <cmath>
 #include <typeinfo>
@@ -17,95 +18,68 @@ extern const std::type_info* const g_ShapeTypes[] = {
     &typeid(AACylinder), &typeid(YAOBB), &typeid(OBB), &typeid(Ellipse),
 };
 
-// One channel of a tint: `c * mul / 256 + add`, and `full` for a full channel (255). Main computes
+// One channel of a tint: `(c * mul >> shift) + add`, and `full` for a full channel (255). Main computes
 // each tint at start-up from the colours above it (unorm8 fixed point: 255 counts as 256).
-static inline u8 TintChannel(u8 c, u32 mul, u32 add, u8 full) {
-    return c == 0xff ? full : static_cast<u8>(((c * mul) >> 8) + add);
-}
-
-// Halfway to white in red, a quarter of the way to mid-grey in green and blue (entry 13).
-static inline nn::util::Color4u8 TintWarm(const nn::util::Color4u8& c) {
-    return {TintChannel(c.r, 128, 128, 0xff), TintChannel(c.g, 64, 64, 0x80), TintChannel(c.b, 64, 64, 0x80), 0xff};
-}
-
-// The light red of a colour (entries 25 and 33 to 36).
-static inline nn::util::Color4u8 TintLight(const nn::util::Color4u8& c) {
-    return {TintChannel(c.r, 64, 192, 0xff), TintChannel(c.g, 56, 8, 0x40), TintChannel(c.b, 28, 4, 0x20), 0xff};
-}
-
-// Entry 37.
-static inline nn::util::Color4u8 TintPink(const nn::util::Color4u8& c) {
-    return {TintChannel(c.r, 80, 176, 0xff), TintChannel(c.g, 64, 64, 0xc0), TintChannel(c.b, 64, 64, 0xc0), 0xff};
-}
-
-// The pale version of a colour: 3/8 of the way to white (entries 45 to 48).
-static inline nn::util::Color4u8 TintPale(const nn::util::Color4u8& c) {
-    return {TintChannel(c.r, 160, 96, 0xff), TintChannel(c.g, 160, 96, 0xff), TintChannel(c.b, 160, 96, 0xff), 0xff};
-}
-
-// A colour made at start-up (main stores each constant colour as one word when the unit starts).
-static inline nn::util::Color4u8 MakeColor(u8 r, u8 g, u8 b, u8 a) {
-    nn::util::Color4u8 c;
-    c.r = r;
-    c.g = g;
-    c.b = b;
-    c.a = a;
-    return c;
+static inline u8 TintChannel(u8 c, u32 mul, u32 shift, u32 add, u8 full) {
+    return c == 0xff ? full : static_cast<u8>(((c * mul) >> shift) + add);
 }
 
 // 0x7102504c38..0x7102504cf8: 49 colours built at start-up (_GLOBAL__sub_I_geometry.cpp, 0x7100229e10),
-// one global each (main stores each with its own adrp). Nothing in main reads them; 1 is
-// nn::util::Color4u8::ConstantWhite and the tints are made from white and from 9 to 12. A semantic
-// draft: main's tint arithmetic is not matched yet.
-nn::util::Color4u8 g_ShapeColor00 = MakeColor(0xff, 0x90, 0x90, 0xff);
-nn::util::Color4u8 g_ShapeColor01 = nn::util::Color4u8::ConstantWhite;
-nn::util::Color4u8 g_ShapeColor02 = MakeColor(0x86, 0xb1, 0xd0, 0xff);
-nn::util::Color4u8 g_ShapeColor03 = MakeColor(0xbf, 0xbf, 0x73, 0xff);
-nn::util::Color4u8 g_ShapeColor04 = MakeColor(0x40, 0x40, 0x40, 0xff);
-nn::util::Color4u8 g_ShapeColor05 = MakeColor(0xff, 0x30, 0x30, 0xff);
-nn::util::Color4u8 g_ShapeColor06 = MakeColor(0xff, 0x80, 0x20, 0xff);
-nn::util::Color4u8 g_ShapeColor07 = MakeColor(0xff, 0xff, 0x10, 0xff);
-nn::util::Color4u8 g_ShapeColor08 = MakeColor(0x20, 0xff, 0x20, 0xff);
-nn::util::Color4u8 g_ShapeColor09 = MakeColor(0x40, 0x40, 0xff, 0xff);
-nn::util::Color4u8 g_ShapeColor10 = MakeColor(0xff, 0x30, 0xff, 0xff);
-nn::util::Color4u8 g_ShapeColor11 = MakeColor(0xff, 0x82, 0xbe, 0xff);
-nn::util::Color4u8 g_ShapeColor12 = MakeColor(0x12, 0x90, 0x3d, 0xff);
-nn::util::Color4u8 g_ShapeColor13 = TintWarm(g_ShapeColor01);
-nn::util::Color4u8 g_ShapeColor14 = MakeColor(0xc3, 0x6c, 0x74, 0xff);
-nn::util::Color4u8 g_ShapeColor15 = MakeColor(0xdf, 0x6f, 0x5c, 0xff);
-nn::util::Color4u8 g_ShapeColor16 = MakeColor(0xa0, 0x50, 0x50, 0xff);
-nn::util::Color4u8 g_ShapeColor17 = MakeColor(0xa0, 0x1c, 0x24, 0xff);
-nn::util::Color4u8 g_ShapeColor18 = MakeColor(0xa0, 0x4c, 0x18, 0xff);
-nn::util::Color4u8 g_ShapeColor19 = MakeColor(0xa0, 0x98, 0x0c, 0xff);
-nn::util::Color4u8 g_ShapeColor20 = MakeColor(0x14, 0x98, 0x18, 0xff);
-nn::util::Color4u8 g_ShapeColor21 = MakeColor(0x28, 0x26, 0xc0, 0xff);
-nn::util::Color4u8 g_ShapeColor22 = MakeColor(0xa0, 0x1c, 0xc0, 0xff);
-nn::util::Color4u8 g_ShapeColor23 = MakeColor(0xa0, 0x4d, 0x8e, 0xff);
-nn::util::Color4u8 g_ShapeColor24 = MakeColor(0x0b, 0x55, 0x2d, 0xff);
-nn::util::Color4u8 g_ShapeColor25 = TintLight(g_ShapeColor01);
-nn::util::Color4u8 g_ShapeColor26 = MakeColor(0xe1, 0x2e, 0x1a, 0xff);
-nn::util::Color4u8 g_ShapeColor27 = MakeColor(0xef, 0x31, 0x10, 0xff);
-nn::util::Color4u8 g_ShapeColor28 = MakeColor(0xd0, 0x16, 0x0b, 0xff);
-nn::util::Color4u8 g_ShapeColor29 = MakeColor(0xff, 0x12, 0x09, 0xff);
-nn::util::Color4u8 g_ShapeColor30 = MakeColor(0xff, 0x24, 0x07, 0xff);
-nn::util::Color4u8 g_ShapeColor31 = MakeColor(0xff, 0x40, 0x05, 0xff);
-nn::util::Color4u8 g_ShapeColor32 = MakeColor(0xc8, 0x40, 0x07, 0xff);
-nn::util::Color4u8 g_ShapeColor33 = TintLight(g_ShapeColor09);
-nn::util::Color4u8 g_ShapeColor34 = TintLight(g_ShapeColor10);
-nn::util::Color4u8 g_ShapeColor35 = TintLight(g_ShapeColor11);
-nn::util::Color4u8 g_ShapeColor36 = TintLight(g_ShapeColor12);
-nn::util::Color4u8 g_ShapeColor37 = TintPink(g_ShapeColor01);
-nn::util::Color4u8 g_ShapeColor38 = MakeColor(0xd9, 0x6c, 0x74, 0xff);
-nn::util::Color4u8 g_ShapeColor39 = MakeColor(0xeb, 0x6f, 0x5c, 0xff);
-nn::util::Color4u8 g_ShapeColor40 = MakeColor(0xc4, 0x50, 0x50, 0xff);
-nn::util::Color4u8 g_ShapeColor41 = MakeColor(0xff, 0x7e, 0x7e, 0xff);
-nn::util::Color4u8 g_ShapeColor42 = MakeColor(0xff, 0xb0, 0x74, 0xff);
-nn::util::Color4u8 g_ShapeColor43 = MakeColor(0xff, 0xff, 0x6a, 0xff);
-nn::util::Color4u8 g_ShapeColor44 = MakeColor(0x74, 0xff, 0x74, 0xff);
-nn::util::Color4u8 g_ShapeColor45 = TintPale(g_ShapeColor09);
-nn::util::Color4u8 g_ShapeColor46 = TintPale(g_ShapeColor10);
-nn::util::Color4u8 g_ShapeColor47 = TintPale(g_ShapeColor11);
-nn::util::Color4u8 g_ShapeColor48 = TintPale(g_ShapeColor12);
+// one const global each. Nothing in main reads them; 1 is nn::util::Color4u8::ConstantWhite, and the
+// tints are made from 1 (13, 25, 37) and from 9 to 12 (33 to 36 light, 45 to 48 pale).
+// The const matters: each dynamically initialised const global gets an llvm.invariant.start, so
+// the tints' channel loads of 9 to 12 are not forwarded from the stores (too many memory defs
+// between) but 45 to 48 share 33 to 36's loads (invariant memory), as in main. The
+// util::Color4u8 constructor stores each channel by itself, so the tints are byte stores.
+const util::Color4u8 g_ShapeColor00(0xff, 0x90, 0x90, 0xff);
+const nn::util::Color4u8 g_ShapeColor01 = nn::util::Color4u8::ConstantWhite;
+const util::Color4u8 g_ShapeColor02(0x86, 0xb1, 0xd0, 0xff);
+const util::Color4u8 g_ShapeColor03(0xbf, 0xbf, 0x73, 0xff);
+const util::Color4u8 g_ShapeColor04(0x40, 0x40, 0x40, 0xff);
+const util::Color4u8 g_ShapeColor05(0xff, 0x30, 0x30, 0xff);
+const util::Color4u8 g_ShapeColor06(0xff, 0x80, 0x20, 0xff);
+const util::Color4u8 g_ShapeColor07(0xff, 0xff, 0x10, 0xff);
+const util::Color4u8 g_ShapeColor08(0x20, 0xff, 0x20, 0xff);
+const util::Color4u8 g_ShapeColor09(0x40, 0x40, 0xff, 0xff);
+const util::Color4u8 g_ShapeColor10(0xff, 0x30, 0xff, 0xff);
+const util::Color4u8 g_ShapeColor11(0xff, 0x82, 0xbe, 0xff);
+const util::Color4u8 g_ShapeColor12(0x12, 0x90, 0x3d, 0xff);
+const util::Color4u8 g_ShapeColor13(TintChannel(g_ShapeColor01.r, 1, 1, 128, 0xff), TintChannel(g_ShapeColor01.g, 1, 2, 64, 0x80), TintChannel(g_ShapeColor01.b, 1, 2, 64, 0x80), 0xff);
+const util::Color4u8 g_ShapeColor14(0xc3, 0x6c, 0x74, 0xff);
+const util::Color4u8 g_ShapeColor15(0xdf, 0x6f, 0x5c, 0xff);
+const util::Color4u8 g_ShapeColor16(0xa0, 0x50, 0x50, 0xff);
+const util::Color4u8 g_ShapeColor17(0xa0, 0x1c, 0x24, 0xff);
+const util::Color4u8 g_ShapeColor18(0xa0, 0x4c, 0x18, 0xff);
+const util::Color4u8 g_ShapeColor19(0xa0, 0x98, 0x0c, 0xff);
+const util::Color4u8 g_ShapeColor20(0x14, 0x98, 0x18, 0xff);
+const util::Color4u8 g_ShapeColor21(0x28, 0x26, 0xc0, 0xff);
+const util::Color4u8 g_ShapeColor22(0xa0, 0x1c, 0xc0, 0xff);
+const util::Color4u8 g_ShapeColor23(0xa0, 0x4d, 0x8e, 0xff);
+const util::Color4u8 g_ShapeColor24(0x0b, 0x55, 0x2d, 0xff);
+const util::Color4u8 g_ShapeColor25(TintChannel(g_ShapeColor01.r, 1, 2, 192, 0xff), TintChannel(g_ShapeColor01.g, 7, 5, 8, 0x40), TintChannel(g_ShapeColor01.b, 7, 6, 4, 0x20), 0xff);
+const util::Color4u8 g_ShapeColor26(0xe1, 0x2e, 0x1a, 0xff);
+const util::Color4u8 g_ShapeColor27(0xef, 0x31, 0x10, 0xff);
+const util::Color4u8 g_ShapeColor28(0xd0, 0x16, 0x0b, 0xff);
+const util::Color4u8 g_ShapeColor29(0xff, 0x12, 0x09, 0xff);
+const util::Color4u8 g_ShapeColor30(0xff, 0x24, 0x07, 0xff);
+const util::Color4u8 g_ShapeColor31(0xff, 0x40, 0x05, 0xff);
+const util::Color4u8 g_ShapeColor32(0xc8, 0x40, 0x07, 0xff);
+const util::Color4u8 g_ShapeColor33(TintChannel(g_ShapeColor09.r, 1, 2, 192, 0xff), TintChannel(g_ShapeColor09.g, 7, 5, 8, 0x40), TintChannel(g_ShapeColor09.b, 7, 6, 4, 0x20), 0xff);
+const util::Color4u8 g_ShapeColor34(TintChannel(g_ShapeColor10.r, 1, 2, 192, 0xff), TintChannel(g_ShapeColor10.g, 7, 5, 8, 0x40), TintChannel(g_ShapeColor10.b, 7, 6, 4, 0x20), 0xff);
+const util::Color4u8 g_ShapeColor35(TintChannel(g_ShapeColor11.r, 1, 2, 192, 0xff), TintChannel(g_ShapeColor11.g, 7, 5, 8, 0x40), TintChannel(g_ShapeColor11.b, 7, 6, 4, 0x20), 0xff);
+const util::Color4u8 g_ShapeColor36(TintChannel(g_ShapeColor12.r, 1, 2, 192, 0xff), TintChannel(g_ShapeColor12.g, 7, 5, 8, 0x40), TintChannel(g_ShapeColor12.b, 7, 6, 4, 0x20), 0xff);
+const util::Color4u8 g_ShapeColor37(TintChannel(g_ShapeColor01.r, 5, 4, 176, 0xff), TintChannel(g_ShapeColor01.g, 1, 2, 64, 0xc0), TintChannel(g_ShapeColor01.b, 1, 2, 64, 0xc0), 0xff);
+const util::Color4u8 g_ShapeColor38(0xd9, 0x6c, 0x74, 0xff);
+const util::Color4u8 g_ShapeColor39(0xeb, 0x6f, 0x5c, 0xff);
+const util::Color4u8 g_ShapeColor40(0xc4, 0x50, 0x50, 0xff);
+const util::Color4u8 g_ShapeColor41(0xff, 0x7e, 0x7e, 0xff);
+const util::Color4u8 g_ShapeColor42(0xff, 0xb0, 0x74, 0xff);
+const util::Color4u8 g_ShapeColor43(0xff, 0xff, 0x6a, 0xff);
+const util::Color4u8 g_ShapeColor44(0x74, 0xff, 0x74, 0xff);
+const util::Color4u8 g_ShapeColor45(TintChannel(g_ShapeColor09.r, 5, 3, 96, 0xff), TintChannel(g_ShapeColor09.g, 5, 3, 96, 0xff), TintChannel(g_ShapeColor09.b, 5, 3, 96, 0xff), 0xff);
+const util::Color4u8 g_ShapeColor46(TintChannel(g_ShapeColor10.r, 5, 3, 96, 0xff), TintChannel(g_ShapeColor10.g, 5, 3, 96, 0xff), TintChannel(g_ShapeColor10.b, 5, 3, 96, 0xff), 0xff);
+const util::Color4u8 g_ShapeColor47(TintChannel(g_ShapeColor11.r, 5, 3, 96, 0xff), TintChannel(g_ShapeColor11.g, 5, 3, 96, 0xff), TintChannel(g_ShapeColor11.b, 5, 3, 96, 0xff), 0xff);
+const util::Color4u8 g_ShapeColor48(TintChannel(g_ShapeColor12.r, 5, 3, 96, 0xff), TintChannel(g_ShapeColor12.g, 5, 3, 96, 0xff), TintChannel(g_ShapeColor12.b, 5, 3, 96, 0xff), 0xff);
 
 // Whether the segment with the midpoint `mid` and the half length `half` touches the box with the
 // half extents `extent` centred on the origin (separating axes: the box's three, then their cross
@@ -657,7 +631,7 @@ bool HitCylinderOBB(const math::Vec3& center, f32 radius, f32 height, const math
     math::Vec3 middle(center.get_x(), center.get_y() + halfHeight, center.get_z());
     math::Vec3 axisY;
     axisY = BoxAxis(matrix, 1);
-    f32 boxHalfHeight = extent.get_x() * std::fabs(axisY.get_x()) + extent.get_y() * std::fabs(axisY.get_y());
+    f32 boxHalfHeight = extent.get_y() * std::fabs(axisY.get_y()) + extent.get_x() * std::fabs(axisY.get_x());
     boxHalfHeight = extent.get_z() * std::fabs(axisY.get_z()) + boxHalfHeight;
     if (std::fabs(middle.get_y() - boxCenter.get_y()) > halfHeight + boxHalfHeight) {
         return false;
@@ -666,8 +640,8 @@ bool HitCylinderOBB(const math::Vec3& center, f32 radius, f32 height, const math
     // (its x and z) and its half height.
     math::Vec3 axisX;
     axisX = BoxAxis(matrix, 0);
-    f32 reachX = extent.get_x() + (std::fabs(axisX.get_z()) * radius +
-                                   (std::fabs(axisX.get_x()) * radius + halfHeight * std::fabs(axisX.get_y())));
+    f32 reachX = extent.get_x() + ((std::fabs(axisX.get_x()) * radius + halfHeight * std::fabs(axisX.get_y())) +
+                                   std::fabs(axisX.get_z()) * radius);
     if (std::fabs(middle.Dot(axisX) - boxCenter.Dot(axisX)) > reachX) {
         return false;
     }
@@ -678,9 +652,10 @@ bool HitCylinderOBB(const math::Vec3& center, f32 radius, f32 height, const math
     }
     math::Vec3 axisZ;
     axisZ = BoxAxis(matrix, 2);
-    f32 reachZ = extent.get_z() + (std::fabs(axisZ.get_z()) * radius +
-                                   (std::fabs(axisZ.get_x()) * radius + halfHeight * std::fabs(axisZ.get_y())));
-    if (std::fabs(middle.Dot(axisZ) - boxCenter.Dot(axisZ)) > reachZ) {
+    f32 reachZ = extent.get_z() + ((std::fabs(axisZ.get_x()) * radius + halfHeight * std::fabs(axisZ.get_y())) +
+                                   std::fabs(axisZ.get_z()) * radius);
+    f32 centerZ = boxCenter.Dot(axisZ);
+    if (std::fabs(middle.Dot(axisZ) - centerZ) > reachZ) {
         return false;
     }
     return true;

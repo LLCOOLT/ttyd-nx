@@ -454,10 +454,10 @@ void SkeletalAnimBlender::BlendImpl(SkeletalAnimObj* anim, f32 weight) {
                 result->scale._v = scale;
                 result->translate._v = LoadFloat3(animResult->translate);
             } else {
-                f32 from = 1.0f - boneWeight;
-                result->scale._v = BlendVector(result->scale._v, scale, from, to);
+                // The weight's complement written at each blend, as main computes it.
+                result->scale._v = BlendVector(result->scale._v, scale, 1.0f - boneWeight, to);
                 float32x4_t translate = LoadFloat3(animResult->translate);
-                result->translate._v = BlendVector(result->translate._v, translate, from, to);
+                result->translate._v = BlendVector(result->translate._v, translate, 1.0f - boneWeight, to);
             }
             result->flag |= ~animResult->flag;
             result->weight = 0.0f;

@@ -44,13 +44,12 @@ void CacheFile::_loadingTask() {
             onFlag(FLAG_COMPRESSED);
         }
 
+        const char* path = m_Path.getPath();
+        const char* cachePath = m_Path.getCachePath();
         m_LoadTicks[0] = 0;
         m_LoadTicks[1] = 0;
         m_LoadTicks[2] = 0;
         m_LoadTicks[3] = 0;
-
-        const char* path = m_Path.getPath();
-        const char* cachePath = m_Path.getCachePath();
         {
             std::unique_lock<nn::os::Mutex> lock(m_Manager->m_CacheMutex);
             std::list<CacheEntry>& cache = m_Manager->m_CacheList;

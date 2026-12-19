@@ -1021,9 +1021,8 @@ static bool IsFinish(msg::Handle<msg::Message> handle) {
 }
 
 // Waits for the window to finish, playing the speaker's talk and stay animations or running the
-// talk and stay scripts while it prints; a positive `msec` ends each page after that time
-// (0x7100617ce0; not decompiled yet).
-// 0x7100617ce0
+// talk and stay scripts while it prints; a positive `msec` ends each page after that time.
+// 0x7100617f10
 s32 WaitMessage(msg::Handle<msg::Message> handle, const as::string& talkAnime, const as::string& stayAnime,
                 const as::string& talkScript, const as::string& stayScript, f32 msec) {
     if (handle.get() == nullptr) {
@@ -1049,7 +1048,8 @@ s32 WaitMessage(msg::Handle<msg::Message> handle, const as::string& talkAnime, c
     if (msec == 0.0f) {
         // FIXME: the window states (Message::m_State) are not named; state 0x11 also ends the wait.
         if (handle->m_State == 0x11 || handle->isTextEnd()) {
-            s32 result = handle->m_SelectResult;
+            // FAKE: getSetWord (docs/FAKES.md): main reads the object from the slot again here.
+            s32 result = handle.getSetWord()->m_SelectResult;
             as::Context::current()->done();
             return result;
         }

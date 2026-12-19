@@ -3,6 +3,7 @@
 // Handles to messages. RTTI: msg::HandlePtr derives from util::HandlePtr, the base of every object
 // that util::Handle<T> can refer to; msg::Handle<T> derives from util::Handle<T>.
 
+#include "fake.h"
 #include "util/handle.h"
 
 namespace msg {
@@ -37,6 +38,22 @@ public:
 
     // The message, or null when it is gone.
     T* get() const { return static_cast<T*>(static_cast<msg::HandlePtr*>(util::HandleBase::get())); }
+
+    // operator-> again, for script::WaitMessage's read of the choice (0x7100617f10).
+    // FAKE: the slot's object is read as a 64-bit word (docs/FAKES.md), so GVN does not carry the
+    // object from the earlier operator-> into the merge of WaitMessage's two end tests; main reads
+    // it again there from the slot, with the serial number and the handle's serial carried over.
+    T* getSetWord() const {
+        u32 index = this->m_Index;
+        util::HandleSlot& slot = util::g_HandleSlots[this->m_Type][index];
+#if MATCHING
+        u64 object = *reinterpret_cast<const u64*>(&slot.object);
+        return slot.serial == this->m_Serial ? reinterpret_cast<T*>(object) : nullptr;
+#else
+        T* object = static_cast<T*>(static_cast<msg::HandlePtr*>(slot.object));
+        return slot.serial == this->m_Serial ? object : nullptr;
+#endif
+    }
 
     // The same without the tests of an empty handle, for a handle known to be set.
     T* operator->() const {

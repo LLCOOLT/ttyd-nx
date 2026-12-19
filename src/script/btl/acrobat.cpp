@@ -876,7 +876,6 @@ void UIBreakSlot::update() {
     if (static_cast<u32>(m_State - 1) >= 2) {
         return;
     }
-    AudienceWork* audience = g_BattleWork->m_Audience;
     // The reels' icons move from the mini slots' locators.
     math::Vec3 slot1 = m_Layout->getLocatorWorldPos("Lct_Minislot_1");
     math::Vec3 slot2 = m_Layout->getLocatorWorldPos("Lct_Minislot_2");
@@ -1043,7 +1042,7 @@ void UIBreakSlot::update() {
                 // The reel spins on past a third poison mushroom (unless the audience or the queen
                 // allows it) and, in the lecture or the black peach's second battle, past
                 // anything but a Shine.
-                if ((audience->m_BaseFlags & 0x4000) &&
+                if ((g_BattleWork->m_Audience->m_BaseFlags & 0x4000) &&
                     work.m_Reels[0].m_Item == wld::btl::ui::BREAKSLOT_ITEM_KIND_DOKU_KINOKO &&
                     work.m_Reels[1].m_Item == wld::btl::ui::BREAKSLOT_ITEM_KIND_DOKU_KINOKO &&
                     item == wld::btl::ui::BREAKSLOT_ITEM_KIND_DOKU_KINOKO) {

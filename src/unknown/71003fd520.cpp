@@ -132,7 +132,7 @@ void CountDownMain() {
     s32 msec = remain % 1000;
     if (ui::g_Manager != nullptr && ui::g_Manager->m_Timer != nullptr) {
         ui::g_Manager->m_Timer->setTime(sec, static_cast<s16>(msec) / 10,
-                                        shown && !bright && active && (work.flags & 4) == 0);
+                                        (shown && !bright && active) & ((work.flags & 4) == 0));
     }
     if ((work.flags & 5) != 1) {
         return;

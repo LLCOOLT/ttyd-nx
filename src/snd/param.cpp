@@ -170,8 +170,14 @@ bool Param::IsEnvelopeDone() const { return m_Envelope.m_State == Fade::CtrlType
 // 0x7100041548
 void Param::UpdateDelay(f32 time) {
     f32 frames = ToFrames(time);
+    // FAKE: see docs/FAKES.md (snd::Param::UpdateDelay).
+    FAKE_USE_FP_VOLATILE(frames);
     if (m_Delay > 0.0f) {
-        m_Delay = std::max(m_Delay - frames, 0.0f);
+        f32 zero = 0.0f;
+        f32 d = m_Delay - frames;
+        FAKE_USE_FP_VOLATILE(frames);
+        m_Delay = std::max(d, zero);
+        FAKE_USE_FP_VOLATILE(zero);
     }
 }
 
@@ -220,6 +226,7 @@ void Param::Update(f32 frames) {
 
 void Param::UpdateAfterDelay(f32 time) {
     f32 frames = ToFrames(time);
+    asm volatile("" : : "w"(frames));
     if (m_Delay > 0.0f) {
         m_Delay = std::max(m_Delay - frames, 0.0f);
         Update(0.0f);

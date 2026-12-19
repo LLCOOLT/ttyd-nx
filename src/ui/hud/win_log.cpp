@@ -238,19 +238,10 @@ void winLogInit(WinWork* wp) {
                 s32 chapter = winGetChapter();
                 s32 galleryChapter = winGetGalleryChapter();
                 if ((galleryChapter > ch + 1 || chapter == 10) &&
-                    (ch > 8 || wld::fld::data::IsStarpieceAllGot(ch))) {
-                    const bool* open = &pouch::g_PouchData->galleryArtOpen[ch * pouch::GALLERY_GROUP_SIZE];
-                    s32 count = wld::fld::data::GetGalleryArtCount(ch);
-                    s32 j = 0;
-                    for (; j < count; j++) {
-                        if (!open[j]) {
-                            break;
-                        }
-                    }
-                    if (j < count) {
-                        newAnim = "Info_New_On";
-                        break;
-                    }
+                    (ch > 8 || wld::fld::data::IsStarpieceAllGot(ch)) &&
+                    !pouch::g_PouchData->isGalleryArtAllOpen(ch)) {
+                    newAnim = "Info_New_On";
+                    break;
                 }
             }
         } else if (i == 7) {

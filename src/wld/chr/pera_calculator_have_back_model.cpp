@@ -1,6 +1,7 @@
 // wld::chr::PeraCalculator and its derived classes (how a paper model turns toward the camera),
 // with the members of wld::chr::Direction that use them.
 
+#include "fake.h"
 #include "wld/chr/pera_calculator.h"
 
 #include <cmath>
@@ -1414,7 +1415,16 @@ void EmotionBalloon::start(f32 frame, s32 type, EmotionBalloonViewType view, boo
         label = view == EMOTION_BALLOON_VIEW_UPSIDE_DOWN ? "Eff_CMN_FLD_Fukidashi_Question_02"
                                                          : "Eff_CMN_FLD_Fukidashi_Question";
     }
-    m_Effect = eft::g_Manager->entry(label.c_str());
+    // The handle's 0x14 bytes copied as two words and the id word, so &m_Effect is not kept in a
+    // register for a memcpy (main addresses every access from this).
+    eft::Handle effect = eft::g_Manager->entry(label.c_str());
+    u64* dst = reinterpret_cast<u64*>(&m_Effect);
+    const u64* src = reinterpret_cast<const u64*>(&effect);
+    dst[0] = src[0];
+    dst[1] = src[1];
+    reinterpret_cast<u32*>(dst)[4] = reinterpret_cast<const u32*>(src)[4];
+    // FAKE: FAKE_CLOBBER (docs/FAKES.md): main reads m_Effect's effect back after the copy.
+    FAKE_CLOBBER();
     m_Effect.m_Effect->m_GroupId = "OffscreenCaptureHide";
     m_Frame = frame;
     m_Deferred = deferred;
@@ -1554,7 +1564,7 @@ void DrawView(f32 r, f32 g, f32 b, const NpcView& view, const chr::Chr* npc) {
         mtx.set_axis_w(center);
     }
     dbg::g_DrawManager->m_Style->m_Color = math::Vec4(1.0f, 1.0f, 1.0f, 0.8f);
-    for (s32 i = 0; i <= count; i++) {
+    for (s32 i = 0; i != count + 1; i++) {
         if (i == 0 || i == count) {
             static_cast<void>(ViewOrigin());
         }
@@ -2126,7 +2136,7 @@ void ModelCtrl::setup(const ModelData* data, bool now, const char* textureSuffix
     s32 loaded = 0;
     s32 count = data->modelCount;
     const ModelData::Model* models = data->models;
-    for (s32 i = 0; i < count; i++) {
+    for (s32 i = 0; i != count; i++) {
         ModelData::Model model = models[i];
         if (filter && !filter(model)) {
             continue;
@@ -2606,16 +2616,15 @@ void ModelCtrl::resizeCh(s32 count) {
 // The render object of the motion entry `anime` shown, switching to it (with every channel's
 // animation removed but channel `index`) when another is shown.
 inline void ModelCtrl::selectObj(const AnimeEntry* anime, s32 index) {
-    base::Model* model = m_Model.get();
     s32 obj = m_Variants[m_Variant].objBase + anime->objIndex;
-    if (static_cast<s32>(model->m_CurrentObj) == obj) {
+    if (static_cast<s32>(m_Model.get()->m_CurrentObj) == obj) {
         return;
     }
     ModelSet::Load& load = m_Set->loads.at(obj);
     if (load.model.handle.get() == nullptr) {
         return;
     }
-    model->destroyAllAnime();
+    m_Model.get()->destroyAllAnime();
     for (size_t i = 0; m_AnimeNames.size() > i; i++) {
         if (static_cast<s32>(i) != index) {
             m_AnimeNames[i] = "";
@@ -2773,6 +2782,8 @@ s32 ModelCtrl::changeObjAnime(std::string_view model, std::string_view name, s32
         if (model.empty() ? m_MotionSource->models[i].name[0] == '\0'
                           : SameName(m_MotionSource->models[i].name, model)) {
             obj = i;
+            // FAKE: see docs/FAKES.md (changeObjAnime).
+            FAKE_VALUE(obj);
             break;
         }
     }
@@ -2792,7 +2803,8 @@ s32 ModelCtrl::changeObjAnime(std::string_view model, std::string_view name, s32
         }
     }
     m_Model.get()->changeAnime(animeStr, index, 0);
-    if (m_Flat) {
+    // FAKE: see docs/FAKES.md (changeObjAnime).
+    if (__builtin_expect(m_Flat, 0)) {
         setFlat(true);
     }
     return 0;

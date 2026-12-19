@@ -376,7 +376,11 @@ void NotificationItem::update() {
         if (kind == 5) {
             m_Badge = true;
             m_MuteTimer = GetJingleWait("SND_WAIT_BADGE");
-            m_IconScale = item != nullptr ? 5.0f : 4.0f;
+            if (item != nullptr) {
+                m_IconScale = 5.0f;
+            } else {
+                m_IconScale = 4.0f;
+            }
         } else {
             m_Badge = false;
             m_MuteTimer = GetJingleWait("SND_WAIT_NORMAL");

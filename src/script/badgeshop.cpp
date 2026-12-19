@@ -879,6 +879,7 @@ static void ShopMain() {
     // No access while the player cannot take one: the shell's time runs, or Mario is stopped
     // (the goods he stands at is then kept).
     bool noAccess = false;
+    s32 prevCursor = s_Work.selected;
     if (!wld::fld::g_Manager->m_PlayerManager->m_Param->canAccess(0)) {
         if (wld::fld::g_Manager->m_PlayerManager->m_Param->m_ShellTime > 0.0f) {
             noAccess = true;
@@ -893,7 +894,6 @@ static void ShopMain() {
     if (stopped) {
         noAccess = true;
     }
-    s32 prevCursor = s_Work.selected;
 
     if (s_Work.flags & 2) {
         as::Context* ctx = s_Work.mainEvt.get();

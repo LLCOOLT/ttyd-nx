@@ -3600,7 +3600,7 @@ static inline __attribute__((always_inline)) as::ContextHandle StartDataEvent(BT
                     for (s32 i = 0; i < as::LOCAL_WORK_COUNT; i++) {
                         handle.get()->m_LocalWork[i].setVariable(context->m_LocalWork[i]);
                     }
-                    context->m_NativeWork.setHandle(handle);
+                    context->m_NativeWork.refHandle() = handle;
                     return handle;
                 }
             }
@@ -3636,7 +3636,7 @@ static void RunDataEventChild(s32 id, s32 index) {
             }
         }
         if (context->m_NativeWork.m_Type == as::Variable::TYPE_HANDLE &&
-            IsRunningEvent(context->m_NativeWork.getHandle())) {
+            IsRunningEvent(as::ContextHandle(context->m_NativeWork.m_Value.handle.get()))) {
             as::Context::current()->wait();
             return;
         }
@@ -3792,8 +3792,8 @@ static void GetAndRunConfuseActEvent(s32 id) {
             context->m_NativeWork.m_Value.i = CONFUSE_STEP_RUN_WEAPON;
         } else {
             context->m_NativeWork2.setString(as::string(weapon->m_AttackEvent));
-            LoadSubScript(weapon->m_SubScript, weapon->m_SubScriptFunc);
             context->m_NativeWork.m_Value.i = CONFUSE_STEP_LOAD_SCRIPT;
+            LoadSubScript(weapon->m_SubScript, weapon->m_SubScriptFunc);
         }
         break;
     }

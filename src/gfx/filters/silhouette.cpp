@@ -28,10 +28,7 @@ void Silhouette::draw(CommandBuffer& buffer) {
         return;
     }
     nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_PRIMITIVES_BIT);
-    if (DepthBuffer* depth = std::shared_ptr<FrameBuffer>(m_Manager->m_FrameBuffer)->getDepthBuffer()) {
-        buffer.current().ClearDepthStencil(depth->m_Targets.get(), 0.0f, 0, nn::gfx::DepthStencilClearMode_Stencil,
-                                           nullptr);
-    }
+    std::shared_ptr<FrameBuffer>(m_Manager->m_FrameBuffer)->setDepthTarget(buffer);
     m_Manager->setScreenViewport(buffer);
 
     if (m_HiddenMaskFlag != 0) {

@@ -49,7 +49,11 @@ __attribute__((always_inline)) inline unsigned __sort4<__less<CFaceHitQuery::Hit
 
 // The unit normal of the triangle a, b, c (0x710020b930; returned in memory). The declaration in
 // global/c_collision_scene.h with an out pointer is an older guess at the signature.
-math::Vec3 CalcTriangleNormal(const math::Vec3& a, const math::Vec3& b, const math::Vec3& c);
+// FAKE: main calls it out of line from HitSegmentMeshes, its only caller; plain inlining folds it in.
+__attribute__((noinline)) math::Vec3 CalcTriangleNormal(const math::Vec3& a, const math::Vec3& b, const math::Vec3& c);
+static inline __attribute__((always_inline)) bool IntersectSegmentTriangleInline(
+    const math::Vec3& start, const math::Vec3& delta, const math::Vec3& a, const math::Vec3& b,
+    const math::Vec3& c, f32* t);
 
 CBShapeData* CBShapeDataWiiU::GetDefault() {
     static CBShapeDataWiiU s_Default;
@@ -404,8 +408,8 @@ u32 FindShapesAt(const math::Vec3& pos, CCollisionScene* scene, ShapeHit* hits, 
             }
             ShapeHit& hit = hits[found++];
             hit.m_Kind = CCollisionScene::SHAPE_AABB;
-            hit.m_Index = i;
             hit.m_Attribute = *shape.m_Attribute;
+            hit.m_Index = i;
             hit.m_Depth = -1.0f;
         }
     }
@@ -433,12 +437,12 @@ u32 FindShapesAt(const math::Vec3& pos, CCollisionScene* scene, ShapeHit* hits, 
                 return max;
             }
             ShapeHit& hit = hits[found++];
-            hit.m_Kind = CCollisionScene::SHAPE_OBB;
             hit.m_Index = i;
             hit.m_Attribute = *shape.m_Attribute;
             hit.m_Depth = -1.0f;
             // The height of the point above the bottom of the box.
             hit.m_Depth = pos.get_y() - (vgetq_lane_f32(obb->m_Center._v, 1) - vgetq_lane_f32(obb->m_HalfSize._v, 1));
+            hit.m_Kind = CCollisionScene::SHAPE_OBB;
         }
     }
 
@@ -452,14 +456,18 @@ u32 FindShapesAt(const math::Vec3& pos, CCollisionScene* scene, ShapeHit* hits, 
         const nn::util::Vector3fType* normals = static_cast<const nn::util::Vector3fType*>(hull->m_Planes);
         const nn::util::Vector3fType* points = static_cast<const nn::util::Vector3fType*>(hull->m_Points);
         // The point is in the hull when it is behind every plane.
-        u32 plane;
-        for (plane = 0; plane < hull->m_PlaneCount; plane++) {
-            float32x4_t offset = vsetq_lane_f32(0.0f, vsubq_f32(pos._v, points[plane]._v), 3);
-            float32x4_t product = vmulq_f32(normals[plane]._v, offset);
-            float32x2_t sum = vadd_f32(vget_high_f32(product), vget_low_f32(product));
-            if (vget_lane_f32(vpadd_f32(sum, sum), 0) > 0.0f) {
-                break;
-            }
+        // A guarded do-while, as main lays the loop out.
+        u32 plane = 0;
+        if (plane < hull->m_PlaneCount) {
+            do {
+                float32x4_t offset = vsetq_lane_f32(0.0f, vsubq_f32(pos._v, points[plane]._v), 3);
+                float32x4_t product = vmulq_f32(normals[plane]._v, offset);
+                float32x2_t sum = vadd_f32(vget_high_f32(product), vget_low_f32(product));
+                if (vget_lane_f32(vpadd_f32(sum, sum), 0) > 0.0f) {
+                    break;
+                }
+                plane++;
+            } while (plane < hull->m_PlaneCount);
         }
         if (plane < hull->m_PlaneCount) {
             continue;
@@ -521,7 +529,7 @@ bool HitSegmentMeshes(const math::Vec3& start, const math::Vec3& end, CFaceHitQu
         all = meshes.empty();
     }
     u32 count = all ? sceneW->GetMeshCount() : static_cast<u32>(meshes.size());
-    f32 length = std::sqrt(lengthSquared);
+    f32 length = delta.Length();
 
     f32 nearest = 1e11f;
     bool hit = false;
@@ -548,12 +556,13 @@ bool HitSegmentMeshes(const math::Vec3& start, const math::Vec3& end, CFaceHitQu
             localStart = normalMtx.Transform(localStart);
             localEnd = normalMtx.Transform(localEnd);
         }
-        if (std::min(localStart.get_x(), localEnd.get_x()) > mesh->m_Max.get_x() ||
-            std::max(localStart.get_x(), localEnd.get_x()) < mesh->m_Min.get_x() ||
-            std::min(localStart.get_y(), localEnd.get_y()) > mesh->m_Max.get_y() ||
-            std::max(localStart.get_y(), localEnd.get_y()) < mesh->m_Min.get_y() ||
-            std::min(localStart.get_z(), localEnd.get_z()) > mesh->m_Max.get_z() ||
-            std::max(localStart.get_z(), localEnd.get_z()) < mesh->m_Min.get_z()) {
+        const f32* s0 = reinterpret_cast<const f32*>(&localStart);
+        const f32* s1 = reinterpret_cast<const f32*>(&localEnd);
+        math::Vec3 localMin(std::min(s0[0], s1[0]), std::min(s0[1], s1[1]), std::min(s0[2], s1[2]));
+        math::Vec3 localMax(std::max(s0[0], s1[0]), std::max(s0[1], s1[1]), std::max(s0[2], s1[2]));
+        if (localMax.get_x() < mesh->m_Min.get_x() || localMin.get_x() > mesh->m_Max.get_x() ||
+            localMax.get_y() < mesh->m_Min.get_y() || localMin.get_y() > mesh->m_Max.get_y() ||
+            localMax.get_z() < mesh->m_Min.get_z() || localMin.get_z() > mesh->m_Max.get_z()) {
             continue;
         }
         math::Vec3 localDelta = localStart - localEnd;
@@ -584,7 +593,7 @@ bool HitSegmentMeshes(const math::Vec3& start, const math::Vec3& end, CFaceHitQu
             math::Vec3 vb(mesh->m_Vertices[b].m_Pos);
             math::Vec3 vc(mesh->m_Vertices[c].m_Pos);
             f32 t;
-            if (IntersectSegmentTriangle(localStart, localDelta, va, vb, vc, &t) && t < nearest && t > 0.0f) {
+            if (IntersectSegmentTriangleInline(localStart, localDelta, va, vb, vc, &t) && t < nearest && t > 0.0f) {
                 math::Vec3 worldNormal = normal;
                 if (mesh->m_IsNonUniform) {
                     math::Vec3 wa = mesh->m_Matrix.Transform(va);
@@ -694,32 +703,44 @@ bool HitSegmentMeshes(const math::Vec3& start, const math::Vec3& end, CFaceHitQu
                         continue;
                     }
                     const CMeshT::Face& face = sceneW->m_Mesh.m_Faces[faceIdx];
-                    math::Vec3 normal(face.m_Normal);
+                    const math::Vec3* normal = reinterpret_cast<const math::Vec3*>(face.m_Normal);
+                    math::Vec3 flipped;
                     u32 a = face.m_Indices[0];
                     u32 b = face.m_Indices[1];
                     u32 c = face.m_Indices[2];
-                    bool back = (-delta).Dot(normal) < 0.0f;
                     if (twoSided || ((attr >> 5) & 1) != 0) {
-                        if (back) {
-                            normal = -normal;
+                        if ((-delta).Dot(*normal) < 0.0f) {
+                            flipped = -*normal;
+                            normal = &flipped;
                             b = face.m_Indices[2];
                             c = face.m_Indices[1];
                         }
                     }
-                    if (filter != nullptr && filter(normal)) {
+                    if (filter != nullptr && filter(*normal)) {
                         continue;
                     }
-                    math::Vec3 va(sceneW->m_Mesh.m_Vertices[a].m_Pos);
-                    math::Vec3 vb(sceneW->m_Mesh.m_Vertices[b].m_Pos);
-                    math::Vec3 vc(sceneW->m_Mesh.m_Vertices[c].m_Pos);
-                    va.set_y(va.get_y() + offsetY);
-                    vb.set_y(vb.get_y() + offsetY);
-                    vc.set_y(vc.get_y() + offsetY);
                     f32 t;
-                    if (IntersectSegmentTriangle(start, -delta, va, vb, vc, &t) && t < nearest && t > 0.0f) {
+                    bool found;
+                    if (offsetY == 0.0f) {
+                        found = IntersectSegmentTriangleInline(
+                            start, -delta, reinterpret_cast<const math::Vec3&>(sceneW->m_Mesh.m_Vertices[a]),
+                            reinterpret_cast<const math::Vec3&>(sceneW->m_Mesh.m_Vertices[b]),
+                            reinterpret_cast<const math::Vec3&>(sceneW->m_Mesh.m_Vertices[c]), &t);
+                    } else {
+                        CMeshT::Vertex va = sceneW->m_Mesh.m_Vertices[a];
+                        va.m_Pos[1] += offsetY;
+                        CMeshT::Vertex vb = sceneW->m_Mesh.m_Vertices[b];
+                        vb.m_Pos[1] += offsetY;
+                        CMeshT::Vertex vc = sceneW->m_Mesh.m_Vertices[c];
+                        vc.m_Pos[1] += offsetY;
+                        found = IntersectSegmentTriangle(start, -delta, reinterpret_cast<const math::Vec3&>(va),
+                                                         reinterpret_cast<const math::Vec3&>(vb),
+                                                         reinterpret_cast<const math::Vec3&>(vc), &t);
+                    }
+                    if (found && t < nearest && t > 0.0f) {
                         nearest = t;
                         result->m_Time = t;
-                        result->m_Normal._v = normal._v;
+                        result->m_Normal._v = normal->_v;
                         result->m_Pos._v = (start + delta * t)._v;
                         result->m_Info.m_Attribute = sceneW->m_Parts.m_Attributes[clampedPart];
                         result->m_Info.m_PartWord = sceneW->m_Parts.m_Flags[clampedPart];
@@ -760,9 +781,42 @@ bool HitSegmentMeshes(const math::Vec3& start, const math::Vec3& end, CFaceHitQu
     return hit;
 }
 
+// The body of IntersectSegmentTriangle, for the sites where main inlines it.
+// FAKE: main inlines IntersectSegmentTriangle into HitSegmentMeshes' first test and into
+// 0x710020ba00 but calls it out of line for HitSegmentMeshes' back-face test.
+static inline __attribute__((always_inline)) bool IntersectSegmentTriangleInline(
+    const math::Vec3& start, const math::Vec3& delta, const math::Vec3& a, const math::Vec3& b,
+    const math::Vec3& c, f32* t) {
+    math::Vec3 ab = b - a;
+    math::Vec3 ac = c - a;
+    math::Vec3 normal = ab.Cross(ac);
+    f32 denom = delta.Dot(normal);
+    if (denom <= 0.0f) {
+        return false;
+    }
+    math::Vec3 toStart = start - a;
+    *t = normal.Dot(toStart);
+    if (*t < 0.0f || *t > denom) {
+        return false;
+    }
+    math::Vec3 e = delta.Cross(toStart);
+    e._v = vsetq_lane_f32(0.0f, e._v, 3);
+    f32 v = ac.Dot(e);
+    if (v < 0.0f || v > denom) {
+        return false;
+    }
+    f32 w = ab.Dot(e);
+    if (w > 0.0f || v - w > denom) {
+        return false;
+    }
+    *t = (1.0f / denom) * *t;
+    return true;
+}
+
 // 0x710020b7b0
-bool IntersectSegmentTriangle(const math::Vec3& start, const math::Vec3& delta, const math::Vec3& a,
-                              const math::Vec3& b, const math::Vec3& c, f32* t) {
+__attribute__((noinline)) bool IntersectSegmentTriangle(const math::Vec3& start, const math::Vec3& delta,
+                                                        const math::Vec3& a, const math::Vec3& b,
+                                                        const math::Vec3& c, f32* t) {
     math::Vec3 ab = b - a;
     math::Vec3 ac = c - a;
     math::Vec3 normal = ab.Cross(ac);
@@ -825,7 +879,7 @@ bool HitSegmentFaceList(const math::Vec3& start, const math::Vec3& end, CFaceHit
             continue;
         }
         u64 attribute = face.m_Info.m_Attribute;
-        if ((attribute & exclude) != 0 || (mask != 0 && (attribute & mask) == 0)) {
+        if (((attribute & exclude) != 0) | (mask != 0 && (attribute & mask) == 0)) {
             continue;
         }
         // Main tests twoSided on its own branch: with the dot product computed before the bit
@@ -844,7 +898,7 @@ bool HitSegmentFaceList(const math::Vec3& start, const math::Vec3& end, CFaceHit
         math::Vec3 b(face.m_Vertices[1]._v);
         math::Vec3 c(face.m_Vertices[2]._v);
         f32 t;
-        if (IntersectSegmentTriangle(start, back, a, b, c, &t) && t < nearest && t > 0.0f) {
+        if (IntersectSegmentTriangleInline(start, back, a, b, c, &t) && t < nearest && t > 0.0f) {
             nearest = t;
             hit = &face;
         }

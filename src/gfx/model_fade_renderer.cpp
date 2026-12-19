@@ -89,8 +89,7 @@ s32 ModelFadeRenderer::_drawTranslucency(CommandBuffer& buffer, bool targetSet) 
 
 // 0x710095dd18
 ModelFadeRenderer::ModelFadeRenderer(Manager& manager)
-    : ScreenSpaceObj(manager, InitArg(1)),
-      m_Renderer(m_Manager->m_Renderer) {
+    : ScreenSpaceObj(manager, InitArg(1)) {
     // 0x710095eba0
     m_Target.initialize(1600, 900, nn::gfx::ImageFormat_R16_G16_B16_A16_Float, nullptr,
                         [](nn::gfx::SamplerInfo& info) {
@@ -100,6 +99,7 @@ ModelFadeRenderer::ModelFadeRenderer(Manager& manager)
     m_Shader = std::make_shared<Shader>("forward", "resolve_fade");
     m_Shader->selectProgram();
     _initializeState();
+    m_Renderer = m_Manager->m_Renderer;
 }
 
 void ModelFadeRenderer::_initializeState() {

@@ -878,10 +878,9 @@ void SeqVoice::UpdateDistance() {
         if (!IsEnvelopeEnd()) {
             m_Length = 0.0f;
             for (s32 i = 0; i < m_Info->m_Count; i++) {
-                u8 element = m_Info->m_Order[i];
                 f32 length;
-                m_Children->m_Distance[i] =
-                    PlayChild(&m_Buffer->m_Elements[element], &m_Info->m_Elements[element], &length, false);
+                m_Children->m_Distance[i] = PlayChild(&m_Buffer->m_Elements[m_Info->m_Order[i]],
+                                                      &m_Info->m_Elements[m_Info->m_Order[i]], &length, false);
                 if (length > m_Length) {
                     m_Length = length;
                 }
@@ -906,10 +905,12 @@ void SeqVoice::UpdateDistance() {
                 f32 step = (m_Length / static_cast<f32>(segments)) * 0.5f;
                 f32 threshold = step;
                 // A found flag, not a break: main loads the sine constants before the loop, so the
-                // sine code was inside the loop when LICM ran. Still differs in the loop counter.
+                // sine code was inside the loop when LICM ran. Still differs in the loop counter: our
+                // latch keeps `i + 1 < segments` (ult; the flag's phi blocks IndVars' LFTR), main's is
+                // `!=` (an IR edit of that one compare gives main's counter, offset IV and the i + 2 IV).
                 bool done = false;
                 for (s32 i = 0; !done && i < segments; i++) {
-                    if (dist < threshold) {
+                    if (!(dist >= threshold)) {
                         f32 t = (threshold - dist) / step;
                         if (Voice* child = GetChild(m_Children->m_Distance[i])) {
                             child->SetDataVolume(nn::util::SinEst((t * 90.0f * 3.1415927f) / 180.0f));

@@ -382,7 +382,8 @@ void puniSound() {
     s32 jumps = 0;
     s32 outs = 0;
     s32 ins = 0;
-    for (s32 i = 1; i <= MIKATA_END; i++) {
+    s32 i = 1;
+    for (; i <= MIKATA_END; i++) {
         Puni* puni = &g_Punis[i];
         if ((puni->m_Flags & PUNI_FLAG_Active) == 0) {
             continue;

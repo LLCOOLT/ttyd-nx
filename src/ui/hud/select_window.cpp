@@ -588,7 +588,7 @@ __attribute__((always_inline)) inline void SettingWindowClose(WinWork* wp) {
     }
     if (wp->settingVibeOpen != pouch::g_PouchData->config.configVibe ||
         wp->settingBrightOpen != pouch::g_PouchData->config.configBright) {
-        save::g_Manager->m_Storage->post(std::bind(&save::data::Config::save, save::g_Manager->m_Config), false);
+        save::g_Manager->m_Config->requestSave();
     }
 }
 
@@ -1629,7 +1629,7 @@ bool IsCompleteCooking() {
         if (item != nullptr && item->kind == ITEM_KIND_RECIPE && !IsItemCollected(item->id)) {
             break;
         }
-        more = i < count - 1;
+        more = i + 1 < count;
         i++;
     }
     return !more;
@@ -2562,6 +2562,8 @@ s32 winLogEnemyListMain(WinWork* wp) {
             g_WinModel.m_LogWindow.playAnim("Wdw_Common_L_Out", 0, false, false, false);
             PlaySe("SE_SYS_Menu_Record_Window_Out");
         }
+        // FAKE (docs/FAKES.md): an empty asm keeps this arm's return -2 apart from the others, as main has it.
+        asm("");
         return -2;
     } else if ((wp->stickRepeat & WIN_KEY_STICK_RIGHT) != 0) {
         if (prevCursor / 16 != wp->logEnemyCount / 16) {

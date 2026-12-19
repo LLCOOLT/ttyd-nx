@@ -309,12 +309,28 @@ static inline void BlackmanHarrisWindow(f32* window, s32 n) {
     }
 }
 
+// FAKE: nn::util::CosEst with the coefficients read into locals first and the polynomial as one
+// expression (docs/FAKES.md; the name is invented). Through CosEst, a stale DBG_VALUE of y after the
+// second polynomial step keeps the A57 FP load balancer from renaming two fmuls of the flat-top loop.
+static inline __attribute__((always_inline)) f32 FlatCosEst(f32 radian) {
+    f32 sign;
+    f32 x = nn::util::detail::ReduceRadian(&sign, radian);
+    f32 x2 = x * x;
+    const f32* k = nn::util::detail::CosCoefficients;
+    f32 k0 = k[0];
+    f32 k1 = k[1];
+    f32 k2 = k[2];
+    f32 k3 = k[3];
+    f32 k4 = k[4];
+    return sign * (x2 * (x2 * (k3 + x2 * (x2 * (k1 - k0 * x2) - k2)) - k4) + 1.0f);
+}
+
 static inline void FlatTopWindow(f32* window, s32 n) {
     for (s32 i = 0; i < n; i++) {
-        window[i] = 1.0f - 1.93f * nn::util::CosEst(i * kTwoPi / (n - 1)) +
-                    1.29f * nn::util::CosEst(i * kFourPi / (n - 1)) -
-                    0.388f * nn::util::CosEst(i * kSixPi / (n - 1)) +
-                    0.032f * nn::util::CosEst(i * kEightPi / (n - 1));
+        window[i] = 1.0f - 1.93f * FlatCosEst(i * kTwoPi / (n - 1)) +
+                    1.29f * FlatCosEst(i * kFourPi / (n - 1)) -
+                    0.388f * FlatCosEst(i * kSixPi / (n - 1)) +
+                    0.032f * FlatCosEst(i * kEightPi / (n - 1));
     }
 }
 

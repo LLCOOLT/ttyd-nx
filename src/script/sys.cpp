@@ -34,7 +34,8 @@ static void SetSystemFlag_Event(bool on) {
                 as::string anim(npc->m_ModelLoads.m_AnimeNames[0].c_str());
                 const char* dmg = npc->m_DamageAnim.empty() ? "ダメージ" : npc->m_DamageAnim.c_str();
                 if (anim != "歩き" && anim != "走り" && anim != dmg) {
-                    npc->m_ModelLoads.m_AnimeNames[1] = npc->m_ModelLoads.m_AnimeNames[0];
+                    auto mut_r18 = npc->m_ModelLoads.m_AnimeNames;
+                    mut_r18[1] = npc->m_ModelLoads.m_AnimeNames[0];
                     npc->changeAnime("静止", 0.0f, 0, false, false);
                 }
             } else {

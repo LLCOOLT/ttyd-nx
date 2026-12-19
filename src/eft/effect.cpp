@@ -47,28 +47,34 @@ struct EntryNameLess {
 
 // 0x7100927e84
 std::pair<const EffectData*, const EffectData*> DataTable::findCached(const char* name, bool orDefault) {
-    if (m_Data != nullptr) {
-        if (name != nullptr) {
-            if (name[0] != '\0') {
-                auto it = m_Cache.find(std::string(name));
-                if (it != m_Cache.end()) {
-                    return it->second;
-                }
-                const EffectData* end = m_Data + m_DataCount;
-                std::pair<const EffectData*, const EffectData*> range =
-                    std::equal_range(m_Data, end, name, EntryNameLess{strlen(name)});
-                if (range.first != end) {
-                    m_Cache[name] = range;
-                    return range;
-                }
-                if (!orDefault) {
-                    m_Cache[name] = std::pair<const EffectData*, const EffectData*>(nullptr, nullptr);
-                }
-            }
-        }
+    if (m_Data == nullptr) {
+        const EffectData* notFound = orDefault ? &g_DefaultEffectData : nullptr;
+        return {notFound, notFound};
     }
-    const EffectData* notFound = orDefault ? &g_DefaultEffectData : nullptr;
-    return {notFound, notFound};
+    if (name == nullptr || name[0] == '\0') {
+        const EffectData* notFound = orDefault ? &g_DefaultEffectData : nullptr;
+        return {notFound, notFound};
+    }
+    auto it = m_Cache.find(std::string(name));
+    if (it != m_Cache.end()) {
+        return it->second;
+    }
+    size_t length = strlen(name);
+    const EffectData* end = m_Data + m_DataCount;
+    std::pair<const EffectData*, const EffectData*> range =
+        std::equal_range(m_Data, end, name, EntryNameLess{length});
+    if (range.first != end) {
+        m_Cache[name] = range;
+        return range;
+    }
+    if (orDefault) {
+        return {&g_DefaultEffectData, &g_DefaultEffectData};
+    }
+    // FAKE: branch weight; without it the null-entry insert is a cold call site and its key string's __init stays a call.
+    if (__builtin_expect(name[0] != '\0', 1)) {
+        m_Cache[name] = std::pair<const EffectData*, const EffectData*>(nullptr, nullptr);
+    }
+    return {nullptr, nullptr};
 }
 
 bool DataTable::load() {

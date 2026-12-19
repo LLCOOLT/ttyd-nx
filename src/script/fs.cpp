@@ -151,10 +151,12 @@ inline void ResetConfig(pouch::PouchData* data) {
 JsonReader::JsonReader(nn::nlib::InputStream* stream) : m_Parser(), m_Root(), m_Stack() {
     m_Parser.reset(new nn::nlib::msgpack::JsonStreamParser());
     nn::nlib::msgpack::JsonStreamParserSettings settings;
-    settings.max_array_size = 0x2000;
-    settings.max_map_size = 0x8000;
-    settings.token_buffer_size = 0x800;
     settings.max_depth = 0x10;
+    settings.max_array_size = 0x2000;
+    settings.token_buffer_size = 0x800;
+    settings.format = 0;
+    settings.strict = false;
+    settings.max_map_size = 0x8000;
     m_Parser->Init(settings);
     m_Parser->Open(stream);
     m_Root = nn::nlib::msgpack::JsonStreamParser::Parse(m_Parser.get(), nullptr);
@@ -230,6 +232,10 @@ void Config::remove() {
 void Config::requestLoad(const char* path) {
     g_Manager->m_Storage->post(std::bind(&Config::load, this, path), false);
 }
+
+// Inlined into their callers (Pouch::save, the settings windows, C_Load).
+void Config::requestSave() { g_Manager->m_Storage->post(std::bind(&Config::save, this), false); }
+void Config::requestRemove() { g_Manager->m_Storage->post(std::bind(&Config::remove, this), false); }
 
 }  // namespace data
 }  // namespace save

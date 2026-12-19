@@ -491,8 +491,8 @@ OmniShadow::OmniShadow(Manager& manager)
         count = 0;
     }
     info.m_ViewKind = 4;
-    info.m_MipCounts[0] = 1;
     m_ShadowMap = std::make_unique<FrameBuffer>(m_Manager);
+    info.m_MipCounts[0] = 1;
     m_ShadowMap->initialize(info, nullptr);
     std::fill(m_ShadowMap->m_ClearColor, m_ShadowMap->m_ClearColor + 4, 1.0f);
     info.m_ViewKind = 1;

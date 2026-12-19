@@ -13,6 +13,7 @@
 #include <utility>
 #include <vector>
 
+#include "fake.h"
 #include "gfx/shapes/text_pane.h"
 #include "math/bezier.h"
 #include "math/random.h"
@@ -158,6 +159,8 @@ inline void ChapterExplainSet(WinWork* wp, s32 chapter, bool sound) {
         const char* stg = chapter == 8 ? "msg_menu_kiroku_gallery_unopen_stg8" : unopen;
         text = chapter == 0 ? (sound ? "msg_menu_kiroku_soundgallery_unopen_1" : "msg_menu_kiroku_artgallery_unopen_1") : stg;
         text2 = sound ? "MainMenuMario_Info3_04" : "MainMenuMario_Info3_03";
+        // FAKE: FAKE_VALUE (docs/FAKES.md): main keeps the second text apart in this arm.
+        FAKE_VALUE(text2);
     }
     winExplainSet(wp, 0, text, label, text2, -1);
 }

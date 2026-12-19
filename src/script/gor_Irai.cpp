@@ -203,9 +203,12 @@ static void irai_init_func() {
     gor_Irai::IraiWork* work =
         static_cast<gor_Irai::IraiWork*>(g_ScriptAllocator.Allocate(sizeof(gor_Irai::IraiWork), 0x20));
     gor_Irai::g_Work = work;
-    work->m_State = 0;
     for (s32 i = 0; i < gor_Irai::IRAI_MAX; i++) {
-        work->m_List[i] = i < 6 ? i + 1 : 0;
+        work->m_List[i] = 0;
+    }
+    work->m_State = 0;
+    for (s32 i = 0; i < 6; i++) {
+        work->m_List[i] = i + 1;
     }
 
     u32 num = 6;

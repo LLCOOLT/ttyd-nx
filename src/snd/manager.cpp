@@ -878,6 +878,31 @@ void Manager::SetSound3DEngine(target::Sound3DEngineNX* engine, s32 archive, s32
     target::g_Target->SetSound3DEngine(engine, archive, index);
 }
 
+// FAKE (docs/FAKES.md): this pool function is spelled out so that it can be noinline. Main keeps it
+// out of line (0x7100033d58) for PlayVoice's two calls; once PlayVoiceData builds its voices
+// inline (see FastAlloc::CreateInline), LTO would fold it into PlayVoice.
+template <>
+template <>
+__attribute__((noinline)) Voice* fnd::FastAlloc<Voice, 0>::Create(Manager* manager, Slot* slot, const char* name,
+                                                                  const char* flag_name, int flag_hash,
+                                                                  const char* sub_name, Actor* actor, PlayParam param,
+                                                                  VoiceBase* listener) {
+    nn::os::LockMutex(&m_List.m_Mutex);
+    nn::os::LockMutex(&m_List.m_Mutex);
+    u16 used = m_List.m_Used;
+    u16 capacity = m_List.m_Capacity;
+    nn::os::UnlockMutex(&m_List.m_Mutex);
+    if (used >= capacity) {
+        AbortFull(&m_List.m_Mutex);
+        nn::diag::detail::AbortImpl();
+    }
+    u16 index = m_List.m_Indices[m_List.m_Used];
+    m_List.m_Indices[m_List.m_Used++] = 0xffff;
+    Voice* item = reinterpret_cast<Voice*>(reinterpret_cast<u8*>(m_List.m_Buffer) + static_cast<size_t>(index) * sizeof(Voice));
+    nn::os::UnlockMutex(&m_List.m_Mutex);
+    return new (item) Voice(manager, slot, name, flag_name, flag_hash, sub_name, actor, param, listener);
+}
+
 // 0x7100033470
 VoiceHandle Manager::PlayVoice(const Handle& owner, const char* name, const char* flag_name, const char* sub_name,
                                const Handle& actor, const PlayParam& param, const Handle& listener) {
@@ -896,7 +921,7 @@ VoiceHandle Manager::PlayVoice(const Handle& owner, const char* name, const char
     u32 id = FindData(flag_name, flag_hash);
     Voice* voice = nullptr;
     if (id == static_cast<u32>(-1)) {
-        voice = m_VoicePool.Create(this, const_cast<Handle&>(owner).Get<Slot>(), name, flag_name, flag_hash,
+        voice = m_VoicePool.Create(this, const_cast<Handle&>(owner).Get<Slot>(), name, flag_name, static_cast<s32>(flag_hash),
                                    sub_name, const_cast<Handle&>(actor).Get<Actor>(), param,
                                    const_cast<Handle&>(listener).Get<VoiceBase>());
     } else if ((id & 0x02000000) != 0) {
@@ -909,7 +934,7 @@ VoiceHandle Manager::PlayVoice(const Handle& owner, const char* name, const char
     } else if ((id & 0x08000000) != 0) {
         data::VibrationInfo* info = nullptr;
         const data::VibrationData* data = data::GetVibrationData(id, &info, false);
-        voice = m_VibVoicePool.Create(this, const_cast<Handle&>(owner).Get<Slot>(), name, data, info, nullptr,
+        voice = m_VibVoicePool.CreateInline(this, const_cast<Handle&>(owner).Get<Slot>(), name, data, info, nullptr,
                                       sub_name, const_cast<Handle&>(actor).Get<Actor>(), param,
                                       const_cast<Handle&>(listener).Get<VoiceBase>());
     } else if ((id & 0x01000000) != 0) {
@@ -937,16 +962,16 @@ VoiceHandle Manager::PlayVoice(const Handle& owner, const char* name, const char
         data::VibrationInfo* vibInfo = nullptr;
         const data::VibrationData* vibData = data::FindVibrationData(data->m_SoundLabel, &vibInfo);
         if (vibData != nullptr) {
-            voice = m_VibVoicePool.Alloc(this, const_cast<Handle&>(owner).Get<Slot>(), name, vibData, vibInfo, data,
+            voice = m_VibVoicePool.New(this, const_cast<Handle&>(owner).Get<Slot>(), name, vibData, vibInfo, data,
                                          sub_name, const_cast<Handle&>(actor).Get<Actor>(), param,
                                          const_cast<Handle&>(listener).Get<VoiceBase>());
         } else {
-            voice = m_VoicePool.Alloc(this, const_cast<Handle&>(owner).Get<Slot>(), name, data, info, sub_name,
+            voice = m_VoicePool.New(this, const_cast<Handle&>(owner).Get<Slot>(), name, data, info, sub_name,
                                       const_cast<Handle&>(actor).Get<Actor>(), param,
                                       const_cast<Handle&>(listener).Get<VoiceBase>());
         }
     } else {
-        voice = m_VoicePool.Create(this, const_cast<Handle&>(owner).Get<Slot>(), name, flag_name, flag_hash,
+        voice = m_VoicePool.Create(this, const_cast<Handle&>(owner).Get<Slot>(), name, flag_name, static_cast<s32>(flag_hash),
                                    sub_name, const_cast<Handle&>(actor).Get<Actor>(), param,
                                    const_cast<Handle&>(listener).Get<VoiceBase>());
     }
@@ -1331,11 +1356,11 @@ VoiceHandle Manager::PlayVoiceData(const Handle& owner, const char* name, const 
     Voice* voice = nullptr;
     if (id == static_cast<u32>(-1)) {
         if (buf->m_StreamType != 0) {
-            voice = m_VoicePool.Create(this, const_cast<Handle&>(owner).Get<Slot>(), name, buf->m_SoundLabel,
-                                       buf->m_PlayType, flag_name, const_cast<Handle&>(actor).Get<Actor>(), param,
+            voice = m_VoicePool.CreateInline(this, const_cast<Handle&>(owner).Get<Slot>(), name, buf->m_SoundLabel,
+                                       static_cast<u32>(buf->m_PlayType), flag_name, const_cast<Handle&>(actor).Get<Actor>(), param,
                                        const_cast<Handle&>(listener).Get<VoiceBase>());
         } else {
-            voice = m_VoicePool.Create(this, const_cast<Handle&>(owner).Get<Slot>(), name, voiceData, info,
+            voice = m_VoicePool.CreateInline(this, const_cast<Handle&>(owner).Get<Slot>(), name, voiceData, info,
                                        const_cast<Handle&>(actor).Get<Actor>(), param,
                                        const_cast<Handle&>(listener).Get<VoiceBase>());
         }
@@ -1347,14 +1372,14 @@ VoiceHandle Manager::PlayVoiceData(const Handle& owner, const char* name, const 
                                           const_cast<Handle&>(actor).Get<Actor>(), param,
                                           const_cast<Handle&>(listener).Get<Listener>());
         } else {
-            voice = m_VoicePool.Create(this, const_cast<Handle&>(owner).Get<Slot>(), name, voiceData, info,
+            voice = m_VoicePool.CreateInline(this, const_cast<Handle&>(owner).Get<Slot>(), name, voiceData, info,
                                        const_cast<Handle&>(actor).Get<Actor>(), param,
                                        const_cast<Handle&>(listener).Get<VoiceBase>());
         }
     } else if ((id & 0x08000000) != 0) {
         data::VibrationInfo* vibInfo = nullptr;
         const data::VibrationData* vibData = data::GetVibrationData(id, &vibInfo, false);
-        voice = m_VibVoicePool.Create(this, const_cast<Handle&>(owner).Get<Slot>(), name, vibData, vibInfo, nullptr,
+        voice = m_VibVoicePool.CreateInline(this, const_cast<Handle&>(owner).Get<Slot>(), name, vibData, vibInfo, nullptr,
                                       flag_name, const_cast<Handle&>(actor).Get<Actor>(), param,
                                       const_cast<Handle&>(listener).Get<VoiceBase>());
     } else if ((id & 0x01000000) != 0) {
@@ -1368,16 +1393,16 @@ VoiceHandle Manager::PlayVoiceData(const Handle& owner, const char* name, const 
         data::VibrationInfo* vibInfo = nullptr;
         const data::VibrationData* vibData = data::FindVibrationData(buf->m_SoundLabel, &vibInfo);
         if (vibData != nullptr) {
-            voice = m_VibVoicePool.Alloc(this, const_cast<Handle&>(owner).Get<Slot>(), name, vibData, vibInfo, nullptr,
+            voice = m_VibVoicePool.New(this, const_cast<Handle&>(owner).Get<Slot>(), name, vibData, vibInfo, nullptr,
                                          flag_name, const_cast<Handle&>(actor).Get<Actor>(), param,
                                          const_cast<Handle&>(listener).Get<VoiceBase>());
         } else {
-            voice = m_VoicePool.Alloc(this, const_cast<Handle&>(owner).Get<Slot>(), name, voiceData, info,
+            voice = m_VoicePool.New(this, const_cast<Handle&>(owner).Get<Slot>(), name, voiceData, info,
                                       const_cast<Handle&>(actor).Get<Actor>(), param,
                                       const_cast<Handle&>(listener).Get<VoiceBase>());
         }
     } else {
-        voice = m_VoicePool.Create(this, const_cast<Handle&>(owner).Get<Slot>(), name, voiceData, info,
+        voice = m_VoicePool.CreateInline(this, const_cast<Handle&>(owner).Get<Slot>(), name, voiceData, info,
                                    const_cast<Handle&>(actor).Get<Actor>(), param,
                                    const_cast<Handle&>(listener).Get<VoiceBase>());
     }

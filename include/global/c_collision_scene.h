@@ -55,6 +55,15 @@ struct MemAllocator {
         return static_cast<T*>(mem::g_Manager->Alloc(n * sizeof(T), 0x10, 0));
     }
     void deallocate(T* ptr, size_t) { mem::g_Manager->Free(ptr); }
+    // The moves of a reallocation go through here. FAKE (wld::chr::HitFaceHitList::add, docs/FAKES.md):
+    // reading this allocator's address counts as a capture of the vector, so when push_back is inlined
+    // through a __restrict pointer the moved elements' stores get no noalias scope and m_Hits' begin
+    // is read again after them, as in main. It folds away wherever the vector's alignment is known.
+    template <typename U>
+    void construct(U* p, U&& v) {
+        ::new (static_cast<void*>(p)) U(static_cast<U&&>(v));
+        FAKE_CAPTURE_ALIGNED16(this);  // FAKE
+    }
 
     template <typename U>
     bool operator==(const MemAllocator<U>&) const { return true; }

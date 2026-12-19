@@ -1,6 +1,7 @@
 // gfx::Camera: a Viewproj the renderer draws with, its controller and its uniform buffer.
 
 #include "gfx/camera.h"
+#include "nn/util/util_StringUtil.h"
 
 #include "gfx/manager.h"
 #include "mem/manager.h"
@@ -16,13 +17,15 @@ static const nn::util::Float2 s_JitterSamples[8] = {
 
 // 0x7100247c4c
 Camera::Camera(Manager* manager, const InitArg& arg) : cam::Viewproj(), DelayDelete(), m_Manager(manager), m_Uniform() {
+    auto scale = arg.m_Scale;
     m_IsOrtho = arg.m_IsOrtho;
     m_Unk2c = arg.m_Unk2c;
-    m_Scale = arg.m_Scale;
+    m_Scale = scale;
     m_StopFlags = sys::SYSTEM_FLAG_PAUSE | sys::SYSTEM_FLAG_DEBUG_PAUSE;
     m_PendingStopFlags = 0;
     m_LastCounter = 0;
     m_Jitters = false;
+    m_IsCalcedByOwner = false;
     m_Speed = 1.0f;
     m_Step = 1.0f;
     m_ParentTimer = &sys::time::g_TimeManager->m_Timers[sys::time::TIMER_BASE];
@@ -30,11 +33,7 @@ Camera::Camera(Manager* manager, const InitArg& arg) : cam::Viewproj(), DelayDel
     m_JitterScale = 1.0f;
 
     const char* name = arg.m_Name ? arg.m_Name : "<noname>";
-    size_t i = 0;
-    for (; i < sizeof(m_Name) - 1 && name[i] != '\0'; i++) {
-        m_Name[i] = name[i];
-    }
-    m_Name[i] = '\0';
+    nn::util::Strlcpy(m_Name, name, static_cast<int>(sizeof(m_Name)));
 
     if (arg.m_Memory == nullptr) {
         // The manager's buffer memory (UniformBuffer::initialize, inlined).
@@ -46,30 +45,30 @@ Camera::Camera(Manager* manager, const InitArg& arg) : cam::Viewproj(), DelayDel
         info.SetGpuAccessFlags(nn::gfx::GpuAccess_ConstantBuffer);
         nn::gfx::Device* device = &g_Manager->m_Device;
         for (s32 j = 0; j < UniformBuffer::BUFFER_COUNT; j++) {
+            size_t size = info.GetSize();
             size_t alignment = nn::gfx::Buffer::GetBufferAlignment(device, info);
-            ptrdiff_t offset = memory->allocate(alignment, info.GetSize());
+            ptrdiff_t offset = memory->allocate(alignment, size);
             m_Uniform.m_Buffers[j].m_Buffer.Initialize(device, info, &memory->m_Pool, offset, info.GetSize());
         }
     } else {
         m_Uniform.initialize(arg.m_Memory, sizeof(Uniform));
     }
 
+    bool ortho = m_IsOrtho;
     cam::Projection* projection = m_Projection;
-    if (!m_IsOrtho) {
-        projection->m_Aspect = arg.m_Aspect;
-        projection->m_Far = arg.m_Far;
-        projection->m_FovyRad = arg.m_FovyRad;
-        projection->m_Near = arg.m_Near;
-        projection->m_FovyDeg = nn::util::RadianToDegree(arg.m_FovyRad);
+    if (!ortho) {
+        f32 fovyRad = arg.m_FovyRad;
+        f32 aspect = arg.m_Aspect;
+        f32 near = arg.m_Near;
+        f32 far = arg.m_Far;
+        projection->m_Aspect = aspect;
+        projection->m_Far = far;
+        projection->m_FovyRad = fovyRad;
+        projection->m_Near = near;
+        projection->m_FovyDeg = nn::util::RadianToDegree(fovyRad);
         projection->setTypeToPerspective(false);
     } else {
-        projection->m_Near = arg.m_Near;
-        projection->m_Far = arg.m_Far;
-        projection->m_OrthoLeft = arg.m_Left;
-        projection->m_OrthoRight = arg.m_Right;
-        projection->m_OrthoBottom = arg.m_Bottom;
-        projection->m_OrthoTop = arg.m_Top;
-        projection->setTypeToOrtho(false);
+        projection->setOrtho(arg.m_Left, arg.m_Right, arg.m_Bottom, arg.m_Top, arg.m_Near, arg.m_Far);
     }
 
     m_Controller = new CameraController(this);

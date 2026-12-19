@@ -110,10 +110,12 @@ static const wld::fld::nannpc::Entry s_CrowdEntries[] = {
 // each row starting three frames after the one before.
 // 0x7100a57e40
 void usu_00::prepareCrowd() {
+    math::Vec3 basePos = s_BasePos;
     g_Soldiers = static_cast<Soldier*>(g_ScriptAllocator.Allocate(0x3200, 0x20));
     wld::fld::nannpc::MassWork& mass = wld::fld::nannpc::GetMassWork();
-    f32 baseX = s_BasePos.get_x() + 8.5f;
-    f32 baseZ = s_BasePos.get_z() + 7.5f;
+    math::Vec3 base = basePos + math::Vec3(8.5f, 0.0f, 7.5f);
+    f32 baseX = base.get_x();
+    f32 baseZ = base.get_z();
     for (s32 i = 0; i < wld::fld::nannpc::GetMassWork().num; i++) {
         wld::fld::nannpc::MassNpc& npc = mass.table[i];
         Soldier& soldier = g_Soldiers[i];
@@ -128,11 +130,11 @@ void usu_00::prepareCrowd() {
             soldier.m_To = math::Vec3(baseX + (i / 10.0f) * 3.0f - 0.9f, 0.0f, baseZ + col * 5.0f);
             npc.pos = soldier.m_From;
             soldier.m_Count = row * 3 + 1;
-            soldier.m_StandFirst = 0;
             soldier.m_StandLast = 5;
             soldier.m_RunFirst = 6;
             soldier.m_RunLast = 8;
             range = 0.2f;
+            soldier.m_StandFirst = 0;
         } else {
             s32 k = i - ZAKO_NUM;
             npc.dir = 270.0f;
@@ -199,12 +201,14 @@ void usu_00::updateCrowd() {
     }
     Soldier* soldiers = g_Soldiers;
     wld::fld::nannpc::MassNpc* table = wld::fld::nannpc::GetMassWork().table.get();
-    for (s64 i = 0; i < wld::fld::nannpc::GetMassWork().num; i++) {
+    for (s32 i = 0; i < wld::fld::nannpc::GetMassWork().num; i++) {
         wld::fld::nannpc::MassNpc& npc = table[i];
         Soldier& soldier = soldiers[i];
-        if (soldier.m_Mode == 1) {
+        // FAKE: see docs/FAKES.md (updateCrowd).
+        if (__builtin_expect_with_probability(soldier.m_Mode == 1, 0, 0.6)) {
+            f32 fromX = soldier.m_From.get_x();
             f32 rate = soldier.m_Rate;
-            f32 x = (1.0f - rate) * soldier.m_From.get_x() + rate * soldier.m_To.get_x();
+            f32 x = (1.0f - rate) * fromX + rate * soldier.m_To.get_x();
             f32 z = (1.0f - rate) * soldier.m_From.get_z() + rate * soldier.m_To.get_z();
             npc.pos.set_x(x);
             npc.pos.set_z(z);
@@ -218,8 +222,7 @@ void usu_00::updateCrowd() {
                     u32 frames = (soldier.m_StandLast - soldier.m_StandFirst + 1) * 7;
                     npc.texId = soldier.m_StandFirst + (time % frames) / 7;
                 } else {
-                    s64 k = i - ZAKO_NUM;
-                    u32 time = pouch::g_PouchData->vCount + k * k;
+                    u32 time = pouch::g_PouchData->vCount + (i - ZAKO_NUM) * (i - ZAKO_NUM);
                     u32 frames = (soldier.m_StandLast - soldier.m_StandFirst + 1) * 7;
                     npc.texId = soldier.m_StandFirst + (time % frames) / 7;
                 }
@@ -228,7 +231,8 @@ void usu_00::updateCrowd() {
                 }
                 soldier.m_Mode = SOLDIER_ARRIVED;
             }
-        } else if (soldier.m_Mode == 0 && --soldier.m_Count == 0) {
+        // FAKE: see docs/FAKES.md (updateCrowd).
+        } else if (__builtin_expect_with_probability(soldier.m_Mode == 0 && --soldier.m_Count == 0, 1, 0.6)) {
             if (i < ZAKO_NUM) {
                 u32 time = pouch::g_PouchData->vCount + i * i;
                 u32 frames = (soldier.m_RunLast - soldier.m_RunFirst + 1) * 6;

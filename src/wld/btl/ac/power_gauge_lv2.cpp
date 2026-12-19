@@ -139,7 +139,7 @@ s32 PowerGaugeLv2Main() {
             val = maxOut - 1;
         }
         ac->m_OutputParams[0] = val;
-        if (!(ac->m_Flag & 1) && ac->m_PowerLv2Gauge >= 100.0f) {
+        if (!(ac->m_Flag & 1) & (ac->m_PowerLv2Gauge >= 100.0f)) {
             ac->m_OutputParams[0] = val + 1;
         }
         return 1;

@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "fake.h"
 #include "fs/crc32.h"
 
 namespace fs {
@@ -129,6 +130,8 @@ void ArchivePropertyFile::_setupTask() {
                     s32 key = 0;
                     sscanf(text, "%x", &key);
                     value = property->add(key);
+                    // FAKE: FAKE_BARRIER (docs/FAKES.md): main keeps the hex key's arm apart.
+                    FAKE_BARRIER();
                 } else {
                     value = property->add(text, strlen(text));
                 }

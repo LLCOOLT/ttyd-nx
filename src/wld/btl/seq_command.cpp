@@ -1383,8 +1383,12 @@ s32 CommandWork::makePartyTable() {
         if (act->m_Kind == kind || OtherPlayerUnchecked(act)->m_Kind == kind) {
             // Out now: it cannot be chosen, the list shows its unit's HP and starts on it.
             entry.m_Enable = false;
-            entry.m_Cost = act->m_Kind == kind ? act->m_Hp : other->m_Hp;
             select = num;
+            if (act->m_Kind == kind) {
+                entry.m_Cost = act->m_Hp;
+            } else {
+                entry.m_Cost = other->m_Hp;
+            }
         } else if (party.hp < 1) {
             entry.m_Enable = false;
         }

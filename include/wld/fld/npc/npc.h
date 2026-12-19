@@ -300,7 +300,8 @@ void DrawArea(f32 r, f32 g, f32 b, const NpcArea& area);
 // Npc constructor builds the whole block, then resets every function and name (this constructor,
 // before the members after it).
 struct NpcActions {
-    NpcActions() {
+    // FAKE: always_inline (docs/FAKES.md): main builds it inside Npc::Npc.
+    __attribute__((always_inline)) NpcActions() {
         m_ActionType = -1;
         for (s32 i = 0; i < ACTION_TYPE_COUNT; i++) {
             chr::ScriptFunc& func = m_Actions[i];

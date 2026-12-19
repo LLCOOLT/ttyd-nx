@@ -56,10 +56,14 @@ __attribute__((always_inline, nodebug)) inline f32 ScaleCurve(f32 rate) {
 __attribute__((always_inline)) inline f32 ScaleGain(f32 gain, f32 min, f32 max, f32 rate) {
     f32 scale = ScaleCurve(rate);
     if (max == 0.0f) {
-        return min * (1.0f - (1.0f - gain / min) * scale);
+        f32 part = (1.0f - gain / min) * scale;
+        f32 result = min * (1.0f - part);
+        return result;
     }
-    f32 ratio = 1.0f - (1.0f - (gain - max) / (min - max)) * scale;
-    return max + (min - max) * ratio;
+    f32 part = (1.0f - (gain - max) / (min - max)) * scale;
+    f32 ratio = 1.0f - part;
+    f32 offset = (min - max) * ratio;
+    return max + offset;
 }
 
 class FxI3dl2Reverb : public FxBase {

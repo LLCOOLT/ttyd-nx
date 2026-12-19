@@ -79,10 +79,10 @@ static void AnnounceMessage(s32 type, f32 x, f32 y, const as::string& msg, f32 f
         // The window and the y position are written through a second lookup of the work: main
         // keeps the cleared id (the union under m_Place) because only x goes through `work`.
         ClearAnnounce(work);
-        manager->m_Works[type].m_Place.m_Window = type;
         work.m_Place.m_X = static_cast<s32>(x);
-        work.m_Message.m_Frames = frame;
         manager->m_Works[type].m_Place.m_Y = static_cast<s32>(y);
+        manager->m_Works[type].m_Place.m_Window = type;
+        work.m_Message.m_Frames = frame;
         strcpy(work.m_Message.m_Text, msg.c_str());
         g_BattleWork->m_UIManager->getUI<btlui::UIMessage>()->announce();
     }
@@ -178,10 +178,10 @@ static void AnnounceMessageArgNum(s32 type, f32 x, f32 y, const as::string& msg,
         ClearAnnounce(work);
         manager->m_Works[type].m_Place.m_Window = type;
         work.m_Place.m_X = static_cast<s32>(x);
-        work.m_Message.m_Frames = frame;
-        manager->m_Works[type].m_Place.m_Y = static_cast<s32>(y);
         work.m_Values[0].m_Type = unit::UNITWORK_INT;
+        manager->m_Works[type].m_Place.m_Y = static_cast<s32>(y);
         work.m_Values[0].m_Value = param;
+        work.m_Message.m_Frames = frame;
         strcpy(work.m_Message.m_Text, msg.c_str());
         g_BattleWork->m_UIManager->getUI<btlui::UIMessage>()->announce();
     }
@@ -746,8 +746,8 @@ static void ClearFollowUI(UIHandle handle, UIHandle target) {
         for (std::list<std::unique_ptr<UILayer::LocatorText> >::iterator it = layer->m_LocatorTexts.begin();
              it != layer->m_LocatorTexts.end(); ++it) {
             if ((*it)->m_Target == object) {
+                // The text read after the flag store: main reads it again there (`ldr x8, [x1]`).
                 object->m_FixAngle = false;
-                // One load of the text for both stores (main: `stp xzr, xzr`).
                 UILayer::LocatorText* text = it->get();
                 text->m_Target = nullptr;
                 text->m_Locator = nullptr;

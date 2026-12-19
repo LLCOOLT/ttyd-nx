@@ -68,6 +68,18 @@ __attribute__((always_inline)) inline const chr::JumpData* FindJumpData(const ch
 
 }  // namespace
 
+// Bowser in the water at his height scaled by `scale` (PlayerStateManager and Run::update).
+// Not static: a file-local helper gets its `const f32&` turned into a value, loaded before the height,
+// and the multiply then takes its operands the other way round.
+inline bool IsKoopaInWater(Player* player, const f32& scale) {
+    if (!player->m_Koopa2D) {
+        return false;
+    }
+    f32 height = player->m_Style->m_HitSize.get_y() * 2.0f + player->m_Style->m_HitOffsetY;
+    math::Vec3 pos = player->m_Position + math::Vec3(0.0f, height * scale, 0.0f);
+    return !col::FindHitShape("BB_Water", pos, 0.0f).empty();
+}
+
 static inline s32 StickRoundToInt(f32 value) {
     return value >= 0.0f ? static_cast<s32>(value + 0.5f) : -static_cast<s32>(0.5f - value);
 }

@@ -198,6 +198,11 @@ s32 Manager::checkHit(const math::Vec3& pos, const math::Vec3& dir, CollisionRes
 
 bool g_PuniSideCheck = false;
 
+// FAKE: always_inline (docs/FAKES.md): main inlines every Normalize in Manager::move.
+static __attribute__((always_inline)) inline void NormalizeInline(math::Vec3& v) {
+    v.Normalize();
+}
+
 // Moves `puni` by its velocity against the map; `mode` 0 keeps the speed, 1 and 2 also slide
 // along what it hits (0x7100a2e884).
 // 0x7100a2e884
@@ -206,7 +211,7 @@ void Manager::move(mri::Puni* puni, s32 mode) {
     if (!puni->m_Dash && mode != 0) {
         f32 speed = Distance(velocity, math::Vec3::Zero());
         if (puni->m_Speed < speed) {
-            velocity.Normalize();
+            NormalizeInline(velocity);
             velocity = velocity * puni->m_Speed;
         }
         puni->m_Velocity = velocity;
@@ -219,7 +224,7 @@ void Manager::move(mri::Puni* puni, s32 mode) {
     puni->m_HitKind[0] = mri::PUNI_HIT_NONE;
     puni->m_HitKind[1] = mri::PUNI_HIT_NONE;
     math::Vec3 dir = velocity;
-    dir.Normalize();
+    NormalizeInline(dir);
     if (puni->m_Rolling) {
         puni->m_Rolling = false;
         puni->m_Pos = puni->m_Pos + velocity;
@@ -321,7 +326,7 @@ void Manager::move(mri::Puni* puni, s32 mode) {
     f32 speed = Distance(math::Vec3::Zero(), velocity);
     math::Vec3 slideDelta = puni->m_Velocity + (puni->m_Pos - (velocity + puni->m_Pos - slideDir * speed));
     math::Vec3 slideNorm = slideDelta;
-    slideNorm.Normalize();
+    NormalizeInline(slideNorm);
     math::Vec3 slideStep = slideDelta + slideNorm * mri::PUNI_HANKEI;
     CollisionSegment slideSeg(start, math::Vec3(nn::util::neon::VectorZeroW((start + slideStep)._v)));
     if (!g_CollisionScene->checkSegment(&result, slideSeg, nullptr, COLLISION_MASK_FLOOR)) {
@@ -354,7 +359,7 @@ void Manager::move(mri::Puni* puni, s32 mode) {
     s32 leftSlideHit = checkHit(start, leftStep, &result);
     if (leftSlideHit == mri::PUNI_HIT_NONE) {
         math::Vec3 leftStepNorm = leftStep;
-        leftStepNorm.Normalize();
+        NormalizeInline(leftStepNorm);
         s32 lHit = mri::PUNI_HIT_NONE;
         if (side || checkBoth) {
             math::Vec3 lRot = RotateEuler(leftStepNorm, math::Vec3(0.0f, -45.0f, 0.0f));
@@ -374,7 +379,7 @@ void Manager::move(mri::Puni* puni, s32 mode) {
     s32 rightSlideHit = checkHit(start, rightStep, &result);
     if (rightSlideHit == mri::PUNI_HIT_NONE) {
         math::Vec3 rightStepNorm = rightStep;
-        rightStepNorm.Normalize();
+        NormalizeInline(rightStepNorm);
         s32 lHit = mri::PUNI_HIT_NONE;
         if (side || checkBoth) {
             math::Vec3 lRot = RotateEuler(rightStepNorm, math::Vec3(0.0f, -45.0f, 0.0f));

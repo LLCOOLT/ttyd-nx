@@ -185,7 +185,10 @@ void Model::init(const char* name, const char* modelId) {
 // 0x71007a0f78
 void Model::setup() {
     m_ModelLoads.m_ModelKind = m_ModelData->m_Files->m_Kind == 0;
-    m_ModelLoads.m_Set->build(m_ModelLoads.m_Model.get(), m_Name, m_ModelLoads.m_ModelKind);
+    // The name and the kind are read before the model.
+    const char* name = m_Name;
+    s32 kind = m_ModelLoads.m_ModelKind;
+    m_ModelLoads.m_Set->build(m_ModelLoads.m_Model.get(), name, kind);
     if (strcmp(m_ModelData->id, "b_mario") == 0) {
         chr::color::SetBadgeColor(chr::ChrHandle(this));
         s32 goldCount = 0;

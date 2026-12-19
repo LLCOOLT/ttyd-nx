@@ -421,7 +421,7 @@ void UILayer::setText(const char* label, const char* text, char16_t* buffer, s32
 void UILayer::setText(const char* label, const char* text, s32 value, char16_t* buffer, s32 size,
                       const char* pane, u32 flags, f32 scale) {
     msg::pm2::InsertValues values;
-    values.values[0] = text;
+    SetTextValue(values, 0, text);
     values.values[1] = value;
     SetExpandedText(this, label, values, buffer, size, pane, flags, scale);
 }

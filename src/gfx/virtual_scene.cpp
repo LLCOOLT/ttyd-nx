@@ -474,9 +474,8 @@ void VirtualScene::draw(CommandBuffer& buffer) {
                                                                                  filter->m_ParamBuffer.m_Size);
                                  }
                                  {
-                                     s32 current = buffer.m_Current;
                                      const nn::gfx::GpuAddress& address = filter->m_ParamBuffer.gpuAddress();
-                                     buffer.m_Buffers[current].SetConstantBuffer(4, nn::gfx::ShaderStage_Compute,
+                                     buffer.m_Buffers[(buffer.m_Current)].SetConstantBuffer(4, nn::gfx::ShaderStage_Compute,
                                                                                  address,
                                                                                  filter->m_ParamBuffer.m_Size);
                                  }

@@ -156,8 +156,8 @@ void Manager::run(u32 ch, const char* name, s32 msec, __attribute__((noescape)) 
     {
         FadeStandard* fade =
             CreateChild<FadeStandard>("FadeStandard", 0x26, ch, name, data, msec, center);
-        m_Fades[ch] = fade;
         Unlink(fade);
+        m_Fades[ch] = fade;
     }
 end:
     m_Fades[ch]->m_IsWaiting = GetFadeType(data->m_Type);

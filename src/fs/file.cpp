@@ -51,32 +51,29 @@ void File::_loadingTask() {
         goto done;
     }
     {
-        {
-            char zstPath[FilePath::LENGTH + 4];
-            strcpy(zstPath, m_Path.m_Path);
-            strcat(zstPath, ".zst");
-            nn::fs::DirectoryEntryType type;
-            if (nn::fs::GetEntryType(&type, zstPath).IsSuccess()) {
-                strcat(m_Path.m_Path, ".zst");
-                onFlag(FLAG_COMPRESSED);
-            }
+        if (ExistsZst(m_Path.m_Path)) {
+            strcat(m_Path.m_Path, ".zst");
+            onFlag(FLAG_COMPRESSED);
         }
 
+        const char* path = m_Path.getPath();
         m_LoadTicks[0] = 0;
         m_LoadTicks[1] = 0;
         m_LoadTicks[2] = 0;
         m_LoadTicks[3] = 0;
 
-        const char* path = m_Path.getPath();
         const char* cachePath;
         if (m_Manager->isCacheAvailable() && (cachePath = m_Path.getCachePath()) != nullptr) {
             std::lock_guard<nn::os::Mutex> lock(m_Manager->m_CacheMutex);
             std::list<CacheEntry>& cache = m_Manager->m_CacheList;
             std::list<CacheEntry>::iterator it = cache.begin();
-            for (; it != cache.end(); ++it) {
-                if (it->cachePath.compare(cachePath) == 0) {
-                    break;
-                }
+            if (it != cache.end()) {
+                do {
+                    if (it->cachePath.compare(cachePath) == 0) {
+                        break;
+                    }
+                    ++it;
+                } while (it != cache.end());
             }
             if (it != cache.end()) {
                 onFlag(FLAG_CACHED);
@@ -119,7 +116,11 @@ void File::_uncompZst(nn::fs::FileHandle& handle) {
     m_Data.reset(static_cast<u8*>(m_Memory->allocate(size, alignment)));
     m_Data.get_deleter() = [this](u8* data) { m_Memory->deallocate(data, 0); };
 
-    ZSTD_customMem customMem = {ZstdAlloc, ZstdFree, nullptr};
+    // Set field by field: main stores the two functions and the null opaque.
+    ZSTD_customMem customMem;
+    customMem.customAlloc = ZstdAlloc;
+    customMem.customFree = ZstdFree;
+    customMem.opaque = nullptr;
     ZSTD_DStream* stream = ZSTD_createDStream_advanced(customMem);
     ZSTD_initDStream(stream);
     ZSTD_outBuffer output = {m_Data.get(), size, 0};
@@ -166,7 +167,8 @@ void File::_uncompZst(nn::fs::FileHandle& handle) {
         chunk->input.src = chunk->data.get();
         chunk->output = &output;
         chunk->done = &done;
-        nn::os::SendLightMessageQueue(&m_Manager->m_DecodeQueues[thread], reinterpret_cast<uintptr_t>(chunk));
+        nn::os::SendLightMessageQueue(&m_Manager->m_DecodeQueues[static_cast<u32>(thread)],
+                                      reinterpret_cast<uintptr_t>(chunk));
     }
     nn::fs::CloseFile(handle);
 

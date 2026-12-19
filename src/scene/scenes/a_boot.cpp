@@ -150,7 +150,9 @@ bool A_Boot::exec() {
             eft::g_Manager->m_Resources->loadStartup();
         }
         gfx::Manager* manager = gfx::g_Manager;
-        gfx::Renderer* renderer = manager->m_Renderer;
+        // FAKE: a relaxed atomic read, so that GVN does not forward it into the reload before
+        // startup() (main keeps the null check and reloads m_Renderer); see docs/FAKES.md.
+        gfx::Renderer* renderer = __atomic_load_n(&manager->m_Renderer, __ATOMIC_RELAXED);
         manager->m_StartupMask = 0xf;
         manager->m_UpdateFlags |= 0x7fff;
         if (renderer != nullptr) {

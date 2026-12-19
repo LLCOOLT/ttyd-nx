@@ -69,7 +69,8 @@ void OffScreenShadowObj::draw(CommandBuffer& buffer) {
     SceneObjOffscreen* scene = m_Scene;
     scene->waitUpdateTask();
     util::Collect(scene->m_Models, m_ElementManager.get(), static_cast<CollectType>(0x13), true);
-    m_PickedCount = m_ElementManager->pickup([](const element::Element* e) { return e->m_ShaderType != 0xd; }, 0);
+    s32 picked = m_ElementManager->pickup([](const element::Element* e) { return e->m_ShaderType != 0xd; }, 0);
+    m_PickedCount = picked;
     if (m_PickedCount == 0) {
         return;
     }

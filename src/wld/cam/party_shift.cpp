@@ -52,7 +52,7 @@ f32 PartyShift::update(f32 maxSpeed, f32 rate, f32 step, Target* target, bool re
         if (frames > 0.0f) {
             f32 left = frames;
             do {
-                damp = damp * m_DampRate * fminf(left, 1.0f);
+                damp = damp * (m_DampRate * fminf(left, 1.0f));
                 left -= 1.0f;
             } while (left > 0.0f);
             m_Damp = damp;

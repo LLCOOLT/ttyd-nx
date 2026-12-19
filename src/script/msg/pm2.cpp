@@ -210,6 +210,9 @@ static void Print(const as::string& msg) {
         msg::pm2::g_Voice = "";
         s_Index = 0;
         s_VoicePan = 0.0f;
+        // FAKE: FAKE_VALUE (docs/FAKES.md): main keeps `index` in a register across the call and
+        // spills a pointer instead; this changes the register allocator's choice to match.
+        FAKE_VALUE(index);
     }
     bool first = as::Context::running()->isFirstCall();
     math::Vec3 pos(x, y, z);
@@ -337,10 +340,10 @@ static inline __attribute__((always_inline)) void PrintField(const as::string& m
         }
         index = s_Index;
         toge = s_TogeFlags;
+        s_TogeFlags = 0;
         x = msg::pm2::g_TogePos.get_x();
         y = msg::pm2::g_TogePos.get_y();
         z = msg::pm2::g_TogePos.get_z();
-        s_TogeFlags = 0;
         msg::pm2::g_TogePos = math::Vec3();
         msg::pm2::g_Voice = "";
         s_VoicePan = 0.0f;
@@ -502,7 +505,6 @@ static void PrintNpcInsert(wld::fld::npc::NpcHandle handle, const as::string& ms
     f32& y = as::Context::current()->m_NativeWorks[1].refFloat();
     f32& z = as::Context::current()->m_NativeWorks[2].refFloat();
     std::string voice(msg::pm2::g_Voice.c_str());
-    f32 pan = s_VoicePan;
     if (as::Context::running()->isFirstCall()) {
         toge = s_TogeFlags;
         s_TogeFlags = 0;
@@ -516,7 +518,7 @@ static void PrintNpcInsert(wld::fld::npc::NpcHandle handle, const as::string& ms
     bool first = as::Context::running()->isFirstCall();
     math::Vec3 pos(x, y, z);
     s32 closed = PrintInsertCore(first, msg, reinterpret_cast<u32*>(&toge), &pos, nullptr, npc->m_Name,
-                                 wld::chr::ChrHandle(handle), num, arg0, arg1, arg2, arg3, voice, pan);
+                                 wld::chr::ChrHandle(handle), num, arg0, arg1, arg2, arg3, voice, s_VoicePan);
     EndPrint(closed);
 }
 

@@ -166,12 +166,13 @@ public:
             m_pBoneVisibilityCallback(this, boneIndex);
         }
     }
-    // Shows or hides material `materialIndex`; the callback hears of a change.
+    // Shows or hides material `materialIndex`; the callback hears of a change (main passes it only
+    // the model and the index: Anim::unbind sets no w2 before the call).
     void SetMatVisibility(int materialIndex, bool visible) {
         bool wasVisible = IsBitOn(m_pMatVisArray, materialIndex);
         SetBit(m_pMatVisArray, materialIndex, visible);
         if (m_pMatVisibilityCallback != nullptr && wasVisible != visible) {
-            m_pMatVisibilityCallback(this, materialIndex, visible);
+            m_pMatVisibilityCallback(this, materialIndex);
         }
     }
 
@@ -202,7 +203,7 @@ private:
     // Called when a bone is shown or hidden.
     void (*m_pBoneVisibilityCallback)(ModelObj* model, int boneIndex);  // 0x78
     // Called when a material is shown or hidden.
-    void (*m_pMatVisibilityCallback)(ModelObj* model, int materialIndex, bool visible);  // 0x80
+    void (*m_pMatVisibilityCallback)(ModelObj* model, int materialIndex);  // 0x80
     bool m_IsBlockBufferValid;  // 0x88 (provisional name)
     u8 pad_89[0x8c - 0x89];
     int m_LodCount;  // 0x8c: InitializeArgument's

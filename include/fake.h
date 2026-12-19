@@ -33,10 +33,16 @@
 #define FAKE_VALUE_FP(x) asm("" : "+w"(x))
 // `x` is read here (an unused argument kept alive); it is not modified.
 #define FAKE_USE_VOLATILE(x) asm volatile("" : : "r"(x))
+// The same for a floating-point value in a vector/FP register ("w", AArch64).
+#define FAKE_USE_FP_VOLATILE(x) asm volatile("" : : "w"(x))
 // Not asm: `v` (a float32x4_t local just loaded from memory) has a non-NaN lane 0. The assume sits between
 // the vector load and its lane extracts, so VectorCombine keeps one `ldr q` + lane moves instead of
 // scalar loads. Read every lane from `v` after it.
 #define FAKE_KEEP_VECTOR(v) __builtin_assume((v)[0] == (v)[0])
+// Not asm: reads `p`'s address (a capture of whatever it points into) in an assume that folds away once
+// `p` is known 16-byte aligned. Inlined through a __restrict pointer before it folds, the accesses after
+// it lose that pointer's noalias scope (docs/FAKES.md, MemAllocator::construct).
+#define FAKE_CAPTURE_ALIGNED16(p) __builtin_assume((reinterpret_cast<__UINTPTR_TYPE__>(p) & 15) == 0)
 
 #else
 
@@ -49,6 +55,8 @@
 #define FAKE_VALUE2_VOLATILE(a, b) ((void)(a), (void)(b))
 #define FAKE_VALUE_FP(x) ((void)(x))
 #define FAKE_USE_VOLATILE(x) ((void)(x))
+#define FAKE_USE_FP_VOLATILE(x) ((void)(x))
 #define FAKE_KEEP_VECTOR(v) ((void)0)
+#define FAKE_CAPTURE_ALIGNED16(p) ((void)(p))
 
 #endif

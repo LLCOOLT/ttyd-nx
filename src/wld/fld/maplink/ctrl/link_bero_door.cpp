@@ -1369,11 +1369,10 @@ s32 winArtListMain(WinWork* wp) {
         snd::se::Play("", "SE_SYS_Menu_ArtGallery_Out", snd::Fade(0.0f), 0.0f, 1.0f);
         snd::se::Play("", "SE_SYS_Menu_ArtGallery_Out_Board", snd::Fade(0.0f), 0.0f, 1.0f);
         wp->galleryState = 0;
-        Explain* explain = ui::g_Manager->m_Explain;
-        explain->m_InRequested = true;
-        explain->m_Layer.playAnim("Wdw_Explain_In", 2, false, false, false);
-        explain->m_Ending = true;
-        explain->m_Shown = true;
+        ui::g_Manager->m_Explain->m_InRequested = true;
+        ui::g_Manager->m_Explain->m_Layer.playAnim("Wdw_Explain_In", 2, false, false, false);
+        ui::g_Manager->m_Explain->m_Ending = true;
+        ui::g_Manager->m_Explain->m_Shown = true;
         g_WinModel.m_LogGallery.playAnim("MainMenu_Log_Gallery_Art_Out", 1, false, false, false);
         return 0;
     }

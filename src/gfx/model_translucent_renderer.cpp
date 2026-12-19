@@ -103,7 +103,7 @@ void ModelTranslucentRenderer::draw(CommandBuffer& buffer) {
     }
     // Back to the frame buffer.
     {
-        std::shared_ptr<FrameBuffer> frame = m_Manager->m_FrameBuffer;
+        const std::shared_ptr<FrameBuffer>& frame = m_Manager->m_FrameBuffer;
         buffer.current().SetRenderTargets(frame->m_ColorCount, frame->m_ColorTargets,
                                           FrameBuffer::SelectDepthTarget(frame->m_Depth.get(), frame->m_SharedDepth));
     }

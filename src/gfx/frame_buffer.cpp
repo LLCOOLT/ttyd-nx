@@ -10,7 +10,6 @@ namespace gfx {
 
 // 0x7100915844
 void FrameBuffer::initialize(const Info& info, void* memory) {
-    GpuMemory* gpuMemory = static_cast<GpuMemory*>(memory);
     for (s32 i = 0; i < COLOR_COUNT_MAX; i++) {
         m_ColorTargets[i] = nullptr;
     }
@@ -22,18 +21,18 @@ void FrameBuffer::initialize(const Info& info, void* memory) {
             Manager* manager = m_Manager;
             m_Colors[i].reset(new ColorBuffer(manager));
             TextureInitArg arg;
-            arg.m_Width = info.m_Width;
+            arg.m_GpuAccessFlags = 0xa0;
             arg.m_Height = info.m_Height;
-            arg.m_Depth = 1;
             arg.m_ArrayLength = info.m_ViewKind;
             arg.m_Format = info.m_ColorFormats[i];
-            arg.m_GpuAccessFlags = 0xa0;
+            arg.m_Width = info.m_Width;
             arg.m_MemoryIndex = 2;
+            arg.m_Depth = 1;
             arg.m_TileMode = 2;
             // FIXME: the last field of the arg takes the mip count here.
             arg.m_MultisampleCount = info.m_MipCounts[i] < 2 ? 1 : info.m_MipCounts[i];
-            if (gpuMemory != nullptr) {
-                m_Colors[i]->initialize(arg, gpuMemory);
+            if (static_cast<GpuMemory*>(memory) != nullptr) {
+                m_Colors[i]->initialize(arg, static_cast<GpuMemory*>(memory));
             } else {
                 m_Colors[i]->initialize(arg);
             }
@@ -47,17 +46,17 @@ void FrameBuffer::initialize(const Info& info, void* memory) {
         Manager* manager = m_Manager;
         m_Depth.reset(new DepthBuffer(manager));
         TextureInitArg arg;
-        arg.m_Width = info.m_Width;
+        arg.m_MemoryIndex = 2;
         arg.m_Height = info.m_Height;
         arg.m_Depth = 1;
         arg.m_ArrayLength = info.m_ViewKind;
         arg.m_Format = info.m_DepthFormat;
         arg.m_GpuAccessFlags = 0x120;
-        arg.m_MemoryIndex = 2;
+        arg.m_Width = info.m_Width;
         arg.m_TileMode = 2;
         arg.m_MultisampleCount = 1;
-        if (gpuMemory != nullptr) {
-            m_Depth->initialize(arg, gpuMemory);
+        if (static_cast<GpuMemory*>(memory) != nullptr) {
+            m_Depth->initialize(arg, static_cast<GpuMemory*>(memory));
         } else {
             m_Depth->initialize(arg);
         }

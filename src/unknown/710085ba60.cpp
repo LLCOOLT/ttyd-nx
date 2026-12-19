@@ -211,7 +211,7 @@ void puniModeDamage(Puni* puni) {
                 }
             }
         }
-        if (g_PuniSystem->m_FightSeCount1++ < 6) {
+        if (!(g_PuniSystem->m_FightSeCount1++ >= 6)) {
             snd::se::PlayPos("", "SFX_STG2_FIGHT_TOGE1", puni->m_Pos.get_x(), puni->m_Pos.get_y(),
                              puni->m_Pos.get_z(), snd::Fade(0.0f), 0.0f, 1.0f);
         }
@@ -482,38 +482,43 @@ void puniModeEscape(Puni* puni) {
     puni->m_Velocity = puni->m_Velocity - away;
 }
 
+// A character standing on a trap floor is put back at the trap's spot, a little apart (inline in
+// puniModeRecover; the character comes by reference, which sets main's frame).
+static inline void ReturnFromTrap(Puni*& puni) {
+    // The test's segment and result end with their block, before the random draws (main
+    // draws in the result's slot).
+    bool onTrap;
+    {
+        math::Vec3 start = puni->m_Pos + math::Vec3(0.0f, 0.1f, 0.0f);
+        math::Vec3 end;
+        end = start + math::Vec3(0.0f, -0.3f, 0.0f);
+        CollisionSegment segment;
+        segment.m_Start = start;
+        segment.m_End = end;
+        CollisionResult result;
+        onTrap = g_CollisionScene->checkSegment(&result, segment, nullptr, COLLISION_MASK_FLOOR) &&
+                 !(result.m_Hit.m_Attribute & 8) && static_cast<char>(result.m_Hit.m_Word28) != 'c' &&
+                 (result.m_Hit.m_Attribute & 0x80000000);
+    }
+    if (onTrap) {
+        const math::Vec3& spot = g_PuniSystem->m_HamariPos;
+        puni->m_Pos = spot;
+        // The offsets are drawn in 0..2 less 1, before the position is read again.
+        f32 dx = (RandRange(0.0f, 2.0f) - 1.0f) * 0.1f;
+        puni->m_Pos.set_x(puni->m_Pos.get_x() + dx);
+        f32 dz = (RandRange(0.0f, 2.0f) - 1.0f) * 0.1f;
+        puni->m_Pos.set_z(puni->m_Pos.get_z() + dz);
+        puni->m_PrevPos = puni->m_Pos;
+    }
+}
+
 // 0x710085cf30
 void puniModeRecover(Puni* puni) {
     // A switch on the sub-mode: case 0 is laid out first, case 1 tested first (main's cmp #1, cbnz).
     switch (puni->m_SubMode) {
     case 0:
         if (g_PuniFallCheckA) {
-            // A character standing on a trap floor is put back at the trap's spot, a little apart.
-            // The test's segment and result end with their block, before the random draws (main
-            // draws in the result's slot).
-            bool onTrap;
-            {
-                math::Vec3 start = puni->m_Pos + math::Vec3(0.0f, 0.1f, 0.0f);
-                math::Vec3 end;
-                end = start + math::Vec3(0.0f, -0.3f, 0.0f);
-                CollisionSegment segment;
-                segment.m_Start = start;
-                segment.m_End = end;
-                CollisionResult result;
-                onTrap = g_CollisionScene->checkSegment(&result, segment, nullptr, COLLISION_MASK_FLOOR) &&
-                         !(result.m_Hit.m_Attribute & 8) && static_cast<char>(result.m_Hit.m_Word28) != 'c' &&
-                         (result.m_Hit.m_Attribute & 0x80000000);
-            }
-            if (onTrap) {
-                const math::Vec3& spot = g_PuniSystem->m_HamariPos;
-                puni->m_Pos = spot;
-                // The offsets are drawn in 0..2 less 1, before the position is read again.
-                f32 dx = (RandRange(0.0f, 2.0f) - 1.0f) * 0.1f;
-                puni->m_Pos.set_x(puni->m_Pos.get_x() + dx);
-                f32 dz = (RandRange(0.0f, 2.0f) - 1.0f) * 0.1f;
-                puni->m_Pos.set_z(puni->m_Pos.get_z() + dz);
-                puni->m_PrevPos = puni->m_Pos;
-            }
+            ReturnFromTrap(puni);
         }
         puni->m_Velocity = math::Vec3(0.0f, 0.0f, 0.0f);
         puni->m_SubMode = 1;
@@ -553,9 +558,9 @@ void puniModeRecover(Puni* puni) {
             puni->m_SubMode = 0;
             return;
         }
+        puni->m_SubMode = 0;
         puni->m_Mode = PUNI_MODE_NORMAL;
         puni->m_Anim = POSE_NOM2_NUM;
-        puni->m_SubMode = 0;
         break;
     }
 }

@@ -8,6 +8,7 @@
 #include <cmath>
 #include <random>
 #include "as/manager.h"
+#include "fake.h"
 #include "collision/dbg/debug_flag.h"
 #include "collision/hit/check_c_tree.h"
 #include "collision/hit/hit_info.h"
@@ -225,7 +226,8 @@ eft::Handle Chr::playMaterialEffect(const char* name, const char* suffix, u32 ma
                     }
                 }
             }
-            if (mtx != nullptr) {
+            // FAKE: __builtin_expect (docs/FAKES.md): main's block weights for the matrix test.
+            if (__builtin_expect(mtx != nullptr, 0)) {
                 for (s32 i = 0; i < effect->m_EmitterCount; i++) {
                     if (eft::Emitter* emitter = effect->getEmitter(i)) {
                         emitter->setWorldMatrix(*mtx);
@@ -283,6 +285,8 @@ snd::VoiceHandle Chr::playMaterialSE(const char* name, const char* suffix, u32 m
             TRY_MATERIAL_NAMES(play, chr, attribute, style, base, material, s_Name, s_Try)
         },
         play, this, name, suffix, material, s_Base);
+    // FAKE: FAKE_USE_VOLATILE (docs/FAKES.md): keeps `ray` live to the end so greedy allocates it before `result`.
+    FAKE_USE_VOLATILE(ray);
     return result;
 }
 #undef TRY_MATERIAL_NAMES

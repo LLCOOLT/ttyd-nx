@@ -833,11 +833,11 @@ void winPartyDisp(s32 camera, WinWork* wp, s32 sheet) {
         math::Vec3 pos = tilt.Transform(turn.Transform(math::Vec3(0.0f, 0.0f, 100.0f)));
         s32 id = wp->partyIds[i];
         const char* name = g_WinPartyLocators[id];
-        gfx::lct::Locator* locator = PartyLocator(name);
-        SetOrder(locator->m_Translate, place.x + pos.get_x() * 3.0f, place.y + pos.get_y() * 3.0f,
-                 pos.get_z() / 10.0f + 10.0f);
         Layer& chr = g_WinModel.m_PartyChrs[id];
         if (static_cast<u32>(i) == static_cast<u32>(wp->partyCursor)) {
+            gfx::lct::Locator* locator = PartyLocator(name);
+            SetOrder(locator->m_Translate, place.x + pos.get_x() * 3.0f, place.y + pos.get_y() * 3.0f,
+                     pos.get_z() / 10.0f + 10.0f);
             // The cloud is drawn smaller.
             f32 scale = id == 5 ? 0.9f : 1.0f;
             SetOrder(locator->m_Scale, scale, scale, scale);
@@ -851,6 +851,9 @@ void winPartyDisp(s32 camera, WinWork* wp, s32 sheet) {
                 chr.playAnim("N_WalkA1", 0, false, false, false);
             }
         } else {
+            gfx::lct::Locator* locator = PartyLocator(name);
+            SetOrder(locator->m_Translate, place.x + pos.get_x() * 3.0f, place.y + pos.get_y() * 3.0f,
+                     pos.get_z() / 10.0f + 10.0f);
             SetOrder(locator->m_Scale, 0.65f, 0.65f, 0.65f);
             if (!locator->m_IsVisible) {
                 if (!locator->m_IsEnabled) {
@@ -865,8 +868,8 @@ void winPartyDisp(s32 camera, WinWork* wp, s32 sheet) {
     }
     // The name of the front partner (the Yoshi's own name).
     if (wp->partyCount > 0) {
-        s32 front = wp->partyIds[wp->partyCursor];
         for (s32 i = 0; i < WIN_PARTY_ENTRY_COUNT; i++) {
+            s32 front = wp->partyIds[wp->partyCursor];
             if (g_WinPartyEntries[i].id == front) {
                 const char* partyName =
                     front == pouch::PARTY_YOSHI ? pouch::g_PouchData->getYoshiName() : g_WinPartyEntries[i].name;

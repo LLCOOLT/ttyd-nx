@@ -72,6 +72,8 @@ public:
     s32 GetDepth() const { return m_Depth; }
     s32 GetSwizzle() const { return m_Swizzle; }
     s32 GetMipCount() const { return m_MultisampleCount; }
+    // The u16 at 0x04 (gfx::util::CopyTextureMemory compares it; see the FIXME on the names below).
+    s32 GetMipCountField() const { return m_MipCount; }
     ImageFormat GetImageFormatPublic() const { return static_cast<ImageFormat>(m_ImageFormat); }
 };
 
@@ -297,6 +299,9 @@ public:
     // call both; 0x7100206d88 returns the two at once).
     static size_t CalculateMipDataSize(TDevice<TTarget>* device, const TextureInfo& info);
     static size_t CalculateMipDataAlignment(TDevice<TTarget>* device, const TextureInfo& info);
+    // Both at once (0x7100206d88; invented name, NAME_PROVENANCE.md).
+    static void CalculateMipDataSizeAndAlignment(size_t* size, size_t* alignment, TDevice<TTarget>* device,
+                                                 const TextureInfo& info);
 
     // Makes the texture in `size` bytes of `pool` at `offset` (0x7100206e50,
     // TextureImpl::Initialize in the SDK), and destroys it (0x7100206f20).

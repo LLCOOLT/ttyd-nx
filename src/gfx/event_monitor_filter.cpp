@@ -131,13 +131,13 @@ void EventMonitorFilter::draw(CommandBuffer& buffer) {
 
     buffer.current().SetBlendState(&this->ScreenSpaceObj::m_Blend);
     if (drewStencil) {
+        nn::gfx::GpuAddress camAddr;
         buffer.current().SetRasterizerState(&m_Rasterizer);
         nvnCommandBufferDrawArrays(buffer.currentNvn(), NVN_DRAW_PRIMITIVE_TRIANGLES, 0, 3);
         nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_PRIMITIVES_BIT);
         std::shared_ptr<FrameBuffer>(m_Manager->m_FrameBuffer)->setDepthTarget(buffer);
         m_Manager->setScreenViewport(buffer);
         Camera* cam = static_cast<Camera*>(m_StencilSource);
-        nn::gfx::GpuAddress camAddr;
         cam->m_Uniform.getGpuAddress(&camAddr);
         buffer.current().SetConstantBuffer(2, nn::gfx::ShaderStage_Vertex, camAddr, sizeof(Camera::Uniform));
         buffer.current().SetConstantBuffer(2, nn::gfx::ShaderStage_Pixel, camAddr, sizeof(Camera::Uniform));

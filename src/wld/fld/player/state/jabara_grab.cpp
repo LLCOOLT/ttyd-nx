@@ -607,16 +607,17 @@ void PlayerParam::updateAccessWait() {
             if (party != nullptr && party->m_PartyMemberType == 1 && m_Player->isEnablePartyAbility()) {
                 as::Context* ctx = party->m_DamageEvent.get();
                 if (ctx == nullptr || ctx->m_State != 1) {
+                    auto& mut_r150 = wait.get()->m_HelpLabel;
                     if (wait.get() != nullptr && wait.get()->isVisible() && wait.get()->m_Access != nullptr &&
-                        wait.get()->m_Access->balloonType != 0 && !wait.get()->m_HelpLabel.empty()) {
+                        wait.get()->m_Access->balloonType != 0 && !mut_r150.empty()) {
                         target = wait.get();
                     }
                 }
             }
         }
     }
-    m_Unk40 = chr::ChrHandle(target);
     party::Party* party2 = m_Player->m_Party;
+    m_Unk40 = chr::ChrHandle(target);
     if (party2 != nullptr) {
         if (as::Context* ctx = party2->m_DamageEvent.get()) {
             if (ctx->m_State == 1) {
@@ -792,9 +793,9 @@ static inline void SetAccessIndices(s32* dst, s32 i0, s32 i1, s32 i2, s32 i3, s3
 }
 
 bool PlayerParam::isAccessHit(Player* player, chr::Chr* chr) {
-    collision::object::ObjRoot* chrObj = reinterpret_cast<collision::object::ObjRoot*>(chr->m_HitShape);
+    collision::hit::ShapeObj* chrAccess =
+        reinterpret_cast<collision::object::ObjRoot*>(chr->m_HitShape)->FindShape("access");
     collision::object::ObjRoot* playerObj = reinterpret_cast<collision::object::ObjRoot*>(player->m_HitShape);
-    collision::hit::ShapeObj* chrAccess = chrObj->FindShape("access");
     collision::hit::ShapeObj* playerDot = playerObj->FindShape(".");
 
     bool hasAccessBox = false;
@@ -804,6 +805,8 @@ bool PlayerParam::isAccessHit(Player* player, chr::Chr* chr) {
     }
 
     s32 balloonType = chr->m_Access != nullptr ? chr->m_Access->balloonType : 0;
+    s32 accessType;
+    bool hit = true;
     if (std::string_view(chrAccess->m_Name) == "access" && std::string_view(playerDot->m_Name) == "." &&
         hasAccessBox) {
         const collision::shape::YAOBB* chrAccessBox = nullptr;
@@ -811,7 +814,7 @@ bool PlayerParam::isAccessHit(Player* player, chr::Chr* chr) {
             chrAccess->MarkChanged();
             chrAccessBox = &chrAccess->GetShape<collision::shape::YAOBB>();
         }
-        collision::hit::ShapeObj* chrDot = chrObj->FindShape(".");
+        collision::hit::ShapeObj* chrDot = reinterpret_cast<collision::object::ObjRoot*>(chr->m_HitShape)->FindShape(".");
         const collision::shape::YAOBB* chrDotBox = nullptr;
         if (chrDot->m_ShapeKind == collision::hit::SHAPE_KIND_YAOBB) {
             chrDot->MarkChanged();
@@ -829,15 +832,16 @@ bool PlayerParam::isAccessHit(Player* player, chr::Chr* chr) {
         }
         switch (dirType) {
         case 0: {
-            if (!chrObj->m_Shapes.empty()) {
-                collision::hit::ShapeObj* baseShape = chrObj->m_Shapes[0].get();
+            if (!reinterpret_cast<collision::object::ObjRoot*>(chr->m_HitShape)->m_Shapes.empty()) {
+                collision::hit::ShapeObj* baseShape = reinterpret_cast<collision::object::ObjRoot*>(chr->m_HitShape)->m_Shapes[0].get();
                 if (baseShape->m_ShapeKind == collision::hit::SHAPE_KIND_YAOBB) {
                     baseShape->MarkChanged();
                     const collision::shape::YAOBB& box = baseShape->GetShape<collision::shape::YAOBB>();
                     if (player->m_Position.get_y() >=
                         chr->m_Position.get_y() + box.GetCenter().get_y() + box.extent.get_y() * 0.9f) {
                         s32 bt = chr->m_Access != nullptr ? chr->m_Access->balloonType : 0;
-                        return g_Manager->m_Param->canAccess(bt);
+                        accessType = bt;
+                        goto access;
                     }
                 }
             }
@@ -891,15 +895,16 @@ bool PlayerParam::isAccessHit(Player* player, chr::Chr* chr) {
             break;
         }
         case 13: {
-            if (!chrObj->m_Shapes.empty()) {
-                collision::hit::ShapeObj* baseShape = chrObj->m_Shapes[0].get();
+            if (!reinterpret_cast<collision::object::ObjRoot*>(chr->m_HitShape)->m_Shapes.empty()) {
+                collision::hit::ShapeObj* baseShape = reinterpret_cast<collision::object::ObjRoot*>(chr->m_HitShape)->m_Shapes[0].get();
                 if (baseShape->m_ShapeKind == collision::hit::SHAPE_KIND_YAOBB) {
                     baseShape->MarkChanged();
                     const collision::shape::YAOBB& box = baseShape->GetShape<collision::shape::YAOBB>();
                     if (player->m_Position.get_y() >=
                         chr->m_Position.get_y() + box.GetCenter().get_y() + box.extent.get_y() * 0.9f) {
                         s32 bt = chr->m_Access != nullptr ? chr->m_Access->balloonType : 0;
-                        return g_Manager->m_Param->canAccess(bt);
+                        accessType = bt;
+                        goto access;
                     }
                 }
             }
@@ -927,7 +932,6 @@ bool PlayerParam::isAccessHit(Player* player, chr::Chr* chr) {
         return false;
     }
 
-    bool hit = true;
     if (chr->m_Access != nullptr && chr->m_Access->limitMax > 0.0f) {
         f32 limitMax = chr->m_Access->limitMax;
         math::Vec3 diff = player->m_Position - chr->m_Position;
@@ -935,19 +939,23 @@ bool PlayerParam::isAccessHit(Player* player, chr::Chr* chr) {
             f32 dx = 0.0f;
             f32 dz = 0.0f;
             math::MoveDir(dx, dz, 1.0f, player->m_Dir);
-            f32 lenSq = diff.get_x() * diff.get_x() + diff.get_y() * diff.get_y() + diff.get_z() * diff.get_z();
-            f32 invLen = lenSq != 0.0f ? 1.0f / std::sqrtf(lenSq) : 0.0f;
-            f32 nx = diff.get_x() * invLen;
-            f32 nz = diff.get_z() * invLen;
+            math::Vec3 facing(dx, 0.0f, dz);
+            math::Vec3 to = diff;
             f32 cosHalf = 0.0f;
             if (limitMax != 180.0f) {
-                cosHalf = std::cosf(limitMax * 0.5f * (nn::util::FloatPi / 180.0f));
+                to.Normalize();
+                cosHalf = nn::util::CosEst(limitMax * 0.5f * (nn::util::FloatPi / 180.0f));
             }
-            hit = (dx * nx + dz * nz) >= cosHalf;
+            hit = facing.Dot(to) >= cosHalf;
         }
     }
-    return hit && g_Manager->m_Param->canAccess(
-                      chr->m_Access != nullptr ? chr->m_Access->balloonType : 0);
+    if (!hit) {
+        return false;
+    }
+    accessType = chr->m_Access != nullptr ? chr->m_Access->balloonType : 0;
+access:
+    // One call for every exit (main shares it).
+    return g_Manager->m_Param->canAccess(accessType);
 }
 
 // Offers the access of the case `name` at its locator `locate`.

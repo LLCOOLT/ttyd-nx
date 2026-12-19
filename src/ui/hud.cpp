@@ -423,17 +423,17 @@ void winMailUnitsHide() {
 // 0x710048c090
 void winLugBookOpen() {
     WinModel& model = g_WinModel;
-    const math::Vec3& zero = math::Vec3Static::Zero();
+    math::Vec3 zero = math::Vec3Static::Zero();
     model.m_MailOpenWindow.refresh();
     model.m_LugBook.refresh();
     math::Vec3 pos = zero;
     if (Layer* badgeWindow = g_Manager->findBind("Wdw_Badge")) {
         badgeWindow->refresh();
     }
-    model.m_ItemWindow.playAnim("Wdw_Common_In", 0, false, false, false);
     if (model.m_ItemWindow.m_Model != nullptr) {
         model.m_ItemWindow.m_Model->m_Translate = pos._v;
     }
+    model.m_ItemWindow.playAnim("Wdw_Common_In", 0, false, false, false);
     if (model.m_LugBook.m_Parts.empty()) {
         return;
     }
@@ -1412,7 +1412,7 @@ s32 winGetGalleryChapter() {
 
 // Clears count gallery lists (the art's and the sound's): a helper so that each list's clear
 // is its own loop, as in the game.
-static void winGalleryListClear(WinGalleryList* lists, s32 count) {
+inline void winGalleryListClear(WinGalleryList* lists, s32 count) {
     for (s32 i = 0; i < count; i++) {
         lists[i].cursor = 0;
         lists[i].selected = 0;
@@ -2766,6 +2766,8 @@ void winMemoStarPieceButtonsUpdate(WinWork* wp, s32 top) {
         s32 row = i + top - 1;
         if (row < 0 || static_cast<u32>(row) >= g_WinWork.memoStarPieces.size()) {
             button.hide();
+            // FAKE: see docs/FAKES.md (winMemoStarPieceButtonsUpdate).
+            FAKE_BARRIER();
         } else {
             button.show();
             std::string msg = "un_starpiece_00" + g_WinWork.memoStarPieces.at(row);

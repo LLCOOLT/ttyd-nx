@@ -10,6 +10,7 @@
 #include <string>
 
 #include "as/context.h"
+#include "fake.h"
 #include "gfx/cam/viewproj.h"
 #include "math/angle.h"
 #include "math/math.h"
@@ -69,13 +70,20 @@ void AudienceWork::checkMemberOutOfScreen(s32 no) {
         pos.set_y(screen.get_y() * 1080.0f * 0.5f);
     }
     // A margin keeps a member at the edge from blinking in and out.
-    bool outside = (pos.get_x() < -1010.0f) | (pos.get_x() > 1010.0f) | (pos.get_y() < -690.0f);
-    bool inside = (pos.get_x() >= -980.0f) & (pos.get_x() <= 980.0f) & (pos.get_y() >= -640.0f);
+    s32 outsideX = (pos.get_x() < -1010.0f) | (pos.get_x() > 1010.0f);
+    // FAKE: keeps the x half of the test apart so it stays the left operand of the or, as in main.
+    FAKE_VALUE(outsideX);
+    bool outside = outsideX | (pos.get_y() < -690.0f);
+    bool inside = pos.get_x() >= -980.0f && pos.get_x() <= 980.0f && pos.get_y() >= -640.0f;
     if (member->m_OutOfScreen && outside) {
         goto done_check;
     }
-    if (((member->m_OutOfScreen == false) & inside) == 1) {
-        goto done_check;
+    if (!member->m_OutOfScreen && inside) {
+    done_check:
+        if (member->m_OutOfScreen) {
+            return;
+        }
+        goto check_parity;
     }
     if (outside) {
         member->m_OutOfScreen = true;
@@ -89,11 +97,6 @@ void AudienceWork::checkMemberOutOfScreen(s32 no) {
         goto step_true;
     }
     goto check_parity;
-
-done_check:
-    if (member->m_OutOfScreen) {
-        return;
-    }
 
 check_parity:
     if ((m_FrameCount & 1) != 0) {
