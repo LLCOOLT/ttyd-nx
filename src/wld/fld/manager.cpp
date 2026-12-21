@@ -340,7 +340,7 @@ void Manager::updateFade() {
         states->m_Current->update();
     }
     if (!m_InBattle && !pouch::g_PouchData->gameoverNoCheck) {
-        if (m_CinemaSaved) {
+        if (!m_CinemaIsOut && m_CinemaSaved) {
             RunCinemaFade("cinema_out_2d", 250);
             snd::SilentCinemaIn(500.0f);
             m_CinemaIsOut = std::exchange(m_CinemaSaved, false);
@@ -358,7 +358,7 @@ void Manager::updateFade() {
         if (!m_CinemaIsOut) {
             f32 fade;
             if (m_CinemaQuick) {
-                RunCinemaFade("cinema_out_2d", 1);
+                fade::g_Manager->runOrNext(fade::CH_Cinema, "cinema_out_2d", 1, math::Vec3());
                 fade = 0.0f;
             } else {
                 RunCinemaFade("cinema_out_2d", 500);
@@ -368,13 +368,13 @@ void Manager::updateFade() {
             m_CinemaIsOut = true;
         }
         m_CinemaOut = false;
-        m_CinemaIn = false;
+        m_CinemaQuick = false;
     }
     if (m_CinemaIn) {
         if (m_CinemaIsOut) {
             f32 fade;
             if (m_CinemaQuick) {
-                RunCinemaFade("cinema_in_2d", 1);
+                fade::g_Manager->runOrNext(fade::CH_Cinema, "cinema_in_2d", 1, math::Vec3());
                 fade = 0.0f;
             } else {
                 RunCinemaFade("cinema_in_2d", 500);
@@ -390,11 +390,11 @@ void Manager::updateFade() {
         m_CinemaIn = false;
         m_CinemaQuick = false;
     }
-    if (!m_InBattle && m_NpcManager->m_BattleEntries.empty() && !m_SceneMap &&
-        !pouch::g_PouchData->gameoverNoCheck) {
-        if (m_HouseSaved) {
+    if (!isBattle()) {
+        if (!m_HouseIsOut && m_HouseSaved) {
             snd::SilentHouseIn(snd::data::GetDefineData("SND_FADE_IN_OUT")->value.f);
             m_HouseIsOut = std::exchange(m_HouseSaved, false);
+            m_HouseChanged = false;
         }
     } else if (m_HouseIsOut) {
         snd::GogoS::Silent& silent = snd::g_GogoS->m_SilentHouse;
@@ -415,7 +415,7 @@ void Manager::updateFade() {
             m_HouseChanged = false;
         }
         m_HouseOut = false;
-        m_HouseIn = false;
+        m_HouseQuick = false;
     }
     if (m_HouseIn) {
         if (m_HouseIsOut) {

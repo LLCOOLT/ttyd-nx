@@ -50,12 +50,12 @@ inline const wld::fld::data::UIMailData* FindMail(const char* id) {
     if (id == nullptr) {
         return nullptr;
     }
-    wld::res::ResElf* elf = g_Wld->m_UiData.getAs<wld::res::ResElf>();
-    if (elf == nullptr) {
+    fs::ElfFile* file = g_Wld->m_UiData.getAs<wld::res::ResElf>()->m_File;
+    if (file == nullptr) {
         return nullptr;
     }
     const wld::fld::data::UIMailData* mail =
-        static_cast<const wld::fld::data::UIMailData*>(elf->getSymbol("wld::fld::data::s_UIMailData"));
+        static_cast<const wld::fld::data::UIMailData*>(file->getSymbol("wld::fld::data::s_UIMailData"));
     if (mail == nullptr) {
         return nullptr;
     }
@@ -69,20 +69,148 @@ inline const wld::fld::data::UIMailData* FindMail(const char* id) {
 
 // Prints the mail's title (and its sender) on Txt_SenderTitle, `x` from the left.
 inline void PrintSenderTitle(Layer& layer, const wld::fld::data::UIMailData* mail, f32 x) {
-    if (mail->title == nullptr) {
-        layer.setText("Txt_SenderTitle", "Info_NewMail_Title", mail->subject, nullptr, nullptr, nullptr, x, 0.0f);
-    } else {
+    if (mail->title != nullptr) {
         layer.setText("Txt_SenderTitle", "Info_NewMail_SenderTitle", mail->title, mail->subject, nullptr, nullptr, x,
                       0.0f);
+    } else {
+        layer.setText("Txt_SenderTitle", "Info_NewMail_Title", mail->subject, nullptr, nullptr, nullptr, x, 0.0f);
     }
 }
 
-// Drops the first mail of the queue.
-inline void PopItem(std::vector<Incoming::DisplayItem>& items) {
-    items.erase(items.begin());
-}
+
+
 
 }  // namespace
+
+// The steps of Incoming::update(). They have external linkage and are not `inline`, so they stay
+// out of line before the link: ThinLTO imports Layer::findUI and Layer::show into them, then
+// internalizes them and inlines each into update() as its only caller, as in main.
+
+// Step 0: drops the mail read already or kept too long, then lets the notice open.
+void UpdateWait(Incoming* self) {
+    if (self->m_Items.empty()) {
+        return;
+    }
+    if (pouch::g_PouchData->getMailState(std::string(std::string(self->m_Items.front().m_Id).c_str())) ==
+        pouch::MAIL_OPENED) {
+        // Read already: dropped.
+        self->m_Items.erase(self->m_Items.begin());
+        return;
+    }
+    s32 limit = static_cast<s32>(GetParameter("UI_PARAM_INCOMING_OPEN_TIME_LIMIT", 0)->m_Float);
+    if (self->m_Items.front().m_Time < limit) {
+        self->m_Items.erase(self->m_Items.begin());
+        return;
+    }
+    s32 pay = static_cast<s32>(GetParameter("UI_PARAM_INCOMING_OPEN_TIME_PAY", 0)->m_Float);
+    s32 time = self->m_Items.front().m_Time;
+    self->m_Items.front().m_Time = time > pay ? time - pay : 0;
+    if (!self->isBlocked()) {
+        self->m_State = 1;
+    }
+}
+
+// Step 1: fills in the notice for the first mail and brings it in.
+void UpdateOpen(Incoming* self) {
+    if (self->m_Items.empty()) {
+        self->m_State = 0;
+        return;
+    }
+    Incoming::DisplayItem& item = self->m_Items.front();
+    {
+        std::string id = item.m_Id;
+        if (const wld::fld::data::UIMailData* mail = FindMail(id.c_str())) {
+            // The width of the sender title decides whether it scrolls.
+            if (UI* ui = self->m_Layer.findUI("Txt_SenderTitle")) {
+                self->m_TextWidth = 0.0f;
+                ui->m_TextPane.get()->m_Clip = true;
+                msg::TextWriter* writer = ui->m_TextPane.get()->m_Writer.get();
+                if (mail->subject != nullptr) {
+                    self->m_TextWidth += std::fabs(msg::CalcTextSize(writer, mail->subject).x);
+                }
+                if (mail->title != nullptr) {
+                    self->m_TextWidth += std::fabs(msg::CalcTextSize(writer, "Info_NewMail_SenderTitle").x);
+                    self->m_TextWidth += std::fabs(msg::CalcTextSize(writer, mail->title).x);
+                }
+            }
+            PrintSenderTitle(self->m_Layer, mail, 10.0f);
+            // The letter's kind.
+            const char* type;
+            if (mail->flags & wld::fld::data::UI_MAIL_COMP_ENEMY) {
+                type = "Info_NewMail_Type_Comp_List_Enemy";
+            } else if (mail->flags & wld::fld::data::UI_MAIL_COMP_BADGE) {
+                type = "Info_NewMail_Type_Comp_List_Badge";
+            } else if (mail->flags & wld::fld::data::UI_MAIL_COMP_COOK) {
+                type = "Info_NewMail_Type_Comp_List_Cook";
+            } else if (mail->flags & wld::fld::data::UI_MAIL_COMP_ALL) {
+                type = "Info_NewMail_Type_Comp_List_All";
+            } else {
+                type = "Info_NewMail_Type_Normal";
+            }
+            self->m_Layer.playAnim(type, 2, false, false, false);
+        }
+    }
+    bool first = item.m_First;
+    self->m_Layer.show();
+    self->m_Layer.playAnim("Info_NewMail_In", 0, false, false, false);
+    if (first) {
+        snd::ff::Play("FF_Incoming_Call_3", 0.0f, 0.0f, 1.0f);
+        snd::se::Play("", "VIB_SYS_Receive_Mail", snd::Fade(0.0f), 0.0f, 1.0f);
+    }
+    item.m_First = false;
+    self->m_State = 2;
+}
+
+// Step 3, scroll step 1: scrolls the sender title while it is wider than the notice.
+void ScrollTitle(Incoming* self) {
+    self->m_ScrollCount--;
+    if (self->m_TextWidth > 430.0f && self->m_Scroll < self->m_TextWidth - 430.0f) {
+        if (const wld::fld::data::UIMailData* mail = FindMail(std::string(self->m_Items.front().m_Id).c_str())) {
+            f32 scroll = self->m_Scroll;
+            self->m_Scroll = scroll + 2.0f;
+            PrintSenderTitle(self->m_Layer, mail, 10.0f - (scroll + 2.0f));
+            return;
+        }
+    }
+    if (self->m_ScrollCount < 0) {
+        self->m_Scroll = 0.0f;
+        self->m_ScrollState = 2;
+        self->m_ScrollCount = 45;
+    }
+}
+
+// Step 3: counts the mail's time down and scrolls its title, then takes the notice out.
+void UpdateScroll(Incoming* self) {
+    if (self->m_DemoMode == 1) {
+        return;
+    }
+    s32 time = self->m_Items.front().m_Time;
+    s32 elapsed = static_cast<s32>(sys::time::g_TimeManager->m_Timers[1].m_Rate * (1000.0f / 60.0f));
+    self->m_Items.front().m_Time = time > elapsed ? time - elapsed : 0;
+    switch (self->m_ScrollState) {
+    case 0:
+        // Waits, then scrolls a title too long for the notice.
+        if (self->m_ScrollCount-- < 1) {
+            self->m_ScrollState = 1;
+            self->m_ScrollCount = 30;
+        }
+        break;
+    case 1:
+        ScrollTitle(self);
+        break;
+    case 2:
+        if (self->m_ScrollCount > 0) {
+            self->m_ScrollCount--;
+            break;
+        }
+        // Done: the next mail.
+        self->m_Items.erase(self->m_Items.begin());
+        self->m_ScrollCount = 0;
+        self->m_Layer.playAnim("Info_NewMail_Out", 0, false, false, false);
+        self->m_State = 4;
+        break;
+    }
+}
 
 // 0x71009b1b1c
 Incoming::Incoming(Manager* manager) : Item(manager), m_Node(nullptr) {
@@ -132,80 +260,12 @@ void Incoming::update() {
         return;
     }
     switch (m_State) {
-    case 0: {
-        if (m_Items.empty()) {
-            break;
-        }
-        DisplayItem& item = m_Items.front();
-        if (pouch::g_PouchData->getMailState(std::string(item.m_Id.c_str())) == pouch::MAIL_OPENED) {
-            // Read already: dropped.
-            PopItem(m_Items);
-            break;
-        }
-        if (item.m_Time < static_cast<s32>(GetParameter("UI_PARAM_INCOMING_OPEN_TIME_LIMIT", 0)->m_Float)) {
-            PopItem(m_Items);
-            break;
-        }
-        s32 pay = static_cast<s32>(GetParameter("UI_PARAM_INCOMING_OPEN_TIME_PAY", 0)->m_Float);
-        s32 time = m_Items.front().m_Time - pay;
-        m_Items.front().m_Time = time > 0 ? time : 0;
-        if (!isBlocked()) {
-            m_State = 1;
-        }
+    case 0:
+        UpdateWait(this);
         break;
-    }
-    case 1: {
-        if (m_Items.empty()) {
-            m_State = 0;
-            break;
-        }
-        DisplayItem& item = m_Items.front();
-        std::string id = item.m_Id;
-        const wld::fld::data::UIMailData* mail = FindMail(id.c_str());
-        if (mail == nullptr) {
-            break;
-        }
-        // The width of the sender title decides whether it scrolls.
-        if (m_Layer.m_Model != nullptr && m_Layer.m_Root != nullptr) {
-            if (UI* ui = m_Layer.findUI("Txt_SenderTitle")) {
-                m_TextWidth = 0.0f;
-                ui->m_TextPane.get()->m_Clip = true;
-                msg::TextWriter* writer = ui->m_TextPane.get()->m_Writer.get();
-                if (mail->subject != nullptr) {
-                    m_TextWidth += std::fabs(msg::CalcTextSize(writer, mail->subject).x);
-                }
-                if (mail->title != nullptr) {
-                    m_TextWidth += std::fabs(msg::CalcTextSize(writer, "Info_NewMail_SenderTitle").x);
-                    m_TextWidth += std::fabs(msg::CalcTextSize(writer, mail->title).x);
-                }
-            }
-        }
-        PrintSenderTitle(m_Layer, mail, 10.0f);
-        // The letter's kind.
-        const char* type;
-        if (mail->flags & wld::fld::data::UI_MAIL_COMP_ENEMY) {
-            type = "Info_NewMail_Type_Comp_List_Enemy";
-        } else if (mail->flags & wld::fld::data::UI_MAIL_COMP_BADGE) {
-            type = "Info_NewMail_Type_Comp_List_Badge";
-        } else if (mail->flags & wld::fld::data::UI_MAIL_COMP_COOK) {
-            type = "Info_NewMail_Type_Comp_List_Cook";
-        } else if (mail->flags & wld::fld::data::UI_MAIL_COMP_ALL) {
-            type = "Info_NewMail_Type_Comp_List_All";
-        } else {
-            type = "Info_NewMail_Type_Normal";
-        }
-        m_Layer.playAnim(type, 2, false, false, false);
-        bool first = item.m_First;
-        m_Layer.show();
-        m_Layer.playAnim("Info_NewMail_In", 0, false, false, false);
-        if (first) {
-            snd::ff::Play("FF_Incoming_Call_3", 0.0f, 0.0f, 1.0f);
-            snd::se::Play("", "VIB_SYS_Receive_Mail", snd::Fade(0.0f), 0.0f, 1.0f);
-        }
-        item.m_First = false;
-        m_State = 2;
+    case 1:
+        UpdateOpen(this);
         break;
-    }
     case 2:
         // Waits for the notice to come in.
         if (!m_Layer.m_Parts.empty()) {
@@ -218,53 +278,9 @@ void Incoming::update() {
         m_ScrollState = 0;
         m_ScrollCount = 45;
         break;
-    case 3: {
-        if (m_DemoMode == 1) {
-            break;
-        }
-        s32 elapsed = static_cast<s32>(sys::time::g_TimeManager->m_Timers[1].m_Rate * (1000.0f / 60.0f));
-        s32 time = m_Items.front().m_Time - elapsed;
-        m_Items.front().m_Time = time > 0 ? time : 0;
-        if (m_ScrollState == 0) {
-            // Waits, then scrolls a title too long for the notice.
-            if (m_ScrollCount-- < 1) {
-                m_ScrollState = 1;
-                m_ScrollCount = 30;
-            }
-            break;
-        }
-        if (m_ScrollState == 1) {
-            m_ScrollCount--;
-            if (m_TextWidth > 430.0f && m_Scroll < m_TextWidth - 430.0f) {
-                std::string id = m_Items.front().m_Id;
-                if (const wld::fld::data::UIMailData* mail = FindMail(id.c_str())) {
-                    f32 scroll = m_Scroll;
-                    m_Scroll = scroll + 2.0f;
-                    PrintSenderTitle(m_Layer, mail, 10.0f - (scroll + 2.0f));
-                    break;
-                }
-            }
-            if (m_ScrollCount < 0) {
-                m_Scroll = 0.0f;
-                m_ScrollState = 2;
-                m_ScrollCount = 45;
-            }
-            break;
-        }
-        if (m_ScrollState != 2) {
-            break;
-        }
-        if (m_ScrollCount > 0) {
-            m_ScrollCount--;
-            break;
-        }
-        // Done: the next mail.
-        PopItem(m_Items);
-        m_ScrollCount = 0;
-        m_Layer.playAnim("Info_NewMail_Out", 0, false, false, false);
-        m_State = 4;
+    case 3:
+        UpdateScroll(this);
         break;
-    }
     case 4:
         if (!m_Layer.m_Parts.empty()) {
             gfx::ModelAnim* anim = m_Layer.m_Model->m_Obj->m_AnimSet->m_Anims[0].get();

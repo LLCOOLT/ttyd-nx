@@ -2344,6 +2344,7 @@ static inline __attribute__((always_inline)) void SpawnCureRotateEffects(const m
 s32 BattleCheckDamage(unit::BTLUNIT* attacker, unit::BTLUNIT* target, unit::UNITPARTS* part, data::WEAPON* weapon,
                       u32 flags) {
     u32 result;
+    u32 resCopy = 0;
     s32 ret;
     s32 fpDamage;
     s32 damage;
@@ -2561,8 +2562,7 @@ s32 BattleCheckDamage(unit::BTLUNIT* attacker, unit::BTLUNIT* target, unit::UNIT
             kind = 4;
             stepE = -1;
         }
-        num--;
-        if (num == 0) {
+        if (num == 1) {
             switch (kind) {
             case 0:
             pik_a:
@@ -2586,7 +2586,7 @@ s32 BattleCheckDamage(unit::BTLUNIT* attacker, unit::BTLUNIT* target, unit::UNIT
                 break;
             }
         } else {
-            std::uniform_int_distribution<s32> dist(0, num);
+            std::uniform_int_distribution<s32> dist(0, num - 1);
             s32 r = dist(math::g_RandomEngine);
             r += stepE;
             if (r < 0) {
@@ -2610,21 +2610,27 @@ s32 BattleCheckDamage(unit::BTLUNIT* attacker, unit::BTLUNIT* target, unit::UNIT
     flags = stayOut;
 
     damage = BattleCalculateDamage(attacker, target, part, weapon, &result, stayOut);
+    resCopy = result;
     fpDamage = 0;
     if (!(result & BTL_CODE_FLAG_ABSORB) && weapon->m_FPDamageFunction != nullptr &&
         !(part->m_Attribute & unit::PARTSATTR_Invincible)) {
+        u32 curFlags = flags;
         if (attacker == nullptr || !(weapon->m_SpecialFlags & 1) || attacker->m_BadgeIchikaBachika == 0 ||
             (g_BattleWork->m_AC->m_Result & AC_RESULT_SUCCESS)) {
             weapon::DamageFunction fn = data::GetDamageFunction(weapon->m_FPDamageFunction);
+            s32 fp = 0;
             if (fn != nullptr) {
-                fpDamage = fn(attacker, weapon, target, part) + ((flags & BTL_CODE_FLAG_DEFENCE_AC_SUCCESS) ? -1 : 0);
-                if (fpDamage >= 1) {
-                    if ((result & 0xff) == BTL_CODE_DMG_NOTHING) {
-                        result = (result & ~0xffu) | BTL_CODE_DMG_NORMAL;
-                    }
-                } else {
-                    fpDamage = 0;
+                fp = fn(attacker, weapon, target, part);
+            }
+            fpDamage = fp + ((curFlags & BTL_CODE_FLAG_DEFENCE_AC_SUCCESS) ? -1 : 0);
+            resCopy = result;
+            if (fpDamage >= 1) {
+                if ((result & 0xff) == BTL_CODE_DMG_NOTHING) {
+                    result = (result & ~0xffu) | BTL_CODE_DMG_NORMAL;
+                    resCopy = result;
                 }
+            } else {
+                fpDamage = 0;
             }
         }
     }
@@ -2646,8 +2652,8 @@ s32 BattleCheckDamage(unit::BTLUNIT* attacker, unit::BTLUNIT* target, unit::UNIT
         }
     }
 
-    if (dummyTurnCheck && (result & 0xff) == BTL_CODE_DMG_NOTHING) {
-        result = (result & 0x10000000u) | flags | BTL_CODE_DMG_NORMAL;
+    if (dummyTurnCheck & ((result & 0xff) == BTL_CODE_DMG_NOTHING)) {
+        result = (resCopy & 0x10000000u) | flags | BTL_CODE_DMG_NORMAL;
     }
     if ((result & 0xff) == BTL_CODE_DMG_NOTHING && (weapon->m_DamagePattern == 0x13 || weapon->m_DamagePattern == 0x1b)) {
         result = flags | BTL_CODE_DMG_NORMAL;
@@ -2658,7 +2664,7 @@ s32 BattleCheckDamage(unit::BTLUNIT* attacker, unit::BTLUNIT* target, unit::UNIT
                 result = flags | BTL_CODE_DMG_SUPPORT;
             }
         } else if (statusRes & 1) {
-            result = (result & 0x10000000u) | flags | BTL_CODE_DMG_NORMAL;
+            result = (resCopy & 0x10000000u) | flags | BTL_CODE_DMG_NORMAL;
         } else {
             result = flags | BTL_CODE_DMG_SUPPORT;
         }
@@ -2742,6 +2748,8 @@ after_damage:
     }
 
     if (!(flags & BTL_CODE_FLAG_DEFENCE_AC_SUCCESS)) {
+        // FAKE: keeps attacker/part/weapon in x20/x21/x22 across TryCureStatus (docs/FAKES.md).
+        FAKE_VALUE2(attacker, part);
         s32 cureSleep = weapon->m_CureSleepRate;
         TryCureStatus(target, STATUS_SLEEP, cureSleep, target->m_Status.m_SleepTurn);
         s32 cureStop = weapon->m_CureStopRate;
@@ -3166,6 +3174,8 @@ __attribute__((noinline)) static void RegistEffectEntry(unit::BTLUNIT* unit, uni
 // 0x710046aa10
 s32 BattleCalculateDamage(unit::BTLUNIT* attacker, unit::BTLUNIT* target, unit::UNITPARTS* part, data::WEAPON* weapon,
                           u32* result, u32 flags) {
+    // FAKE: suppresses inferred nocapture on result (docs/FAKES.md) so BattleCheckDamage keeps [x29,#-0x78].
+    FAKE_VALUE(result);
     s32 element = weapon->m_Element;
     s_DamageElement = 0;
     if (attacker != nullptr && (weapon->m_SpecialFlags & 0x400) != 0) {

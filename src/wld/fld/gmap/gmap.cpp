@@ -171,33 +171,40 @@ void Gmap::init(const char* name, const MapData* data) {
             std::strcpy(path, "contents:/script/wld/fld/map/fld_map_dummy.bin");
         }
         m_ScriptRes = res::g_ResManager->loadNow<res::ResScript>(path);
-        as::ScriptHandle script = m_ScriptRes.getAs<res::ResScript>()->getScript();
+        [this](const as::ScriptHandle& script) {
+        chr::ScriptFunc* funcs = m_ActionFuncs;
+        // FAKE: adds JumpThreading cost so prepare's get() is not threaded into a flag (docs/FAKES.md).
+        FAKE_CLOBBER();
         // Each function takes its own copy of the script's handle; "exit" only when the script
         // has it (looked up even without a script).
         as::ScriptHandle prepare(script.get());
-        m_ActionFuncs[GMAP_ACTION_PREPARE].set("prepare", "prepare", prepare, true, false, nullptr);
+        funcs[GMAP_ACTION_PREPARE].set("prepare", "prepare", prepare, true, false, nullptr);
+        chr::ScriptFunc& startFunc = m_ActionFuncs[GMAP_ACTION_START];
         as::ScriptHandle start(script.get());
-        m_ActionFuncs[GMAP_ACTION_START].set("start", "start", start, true, false, nullptr);
+        startFunc.set("start", "start", start, true, false, nullptr);
         if (as::g_Manager->findFunction(script.get(), "void exit(void)", nullptr, false) != nullptr) {
-            as::ScriptHandle exit(script.get());
-            m_ActionFuncs[GMAP_ACTION_EXIT].set("exit", "exit", exit, true, false, nullptr);
+            as::Script* exitScript = script.get();
+            chr::ScriptFunc& exitFunc = m_ActionFuncs[GMAP_ACTION_EXIT];
+            as::ScriptHandle exit(exitScript);
+            exitFunc.set("exit", "exit", exit, true, false, nullptr);
         }
 
         // The action table is the map's three functions, none running.
         m_ActionScripts.m_Owner.assign(this);
-        m_ActionScripts.m_Funcs = m_ActionFuncs;
+        m_ActionScripts.m_Funcs = funcs;
         m_ActionScripts.m_Num = GMAP_ACTION_NUM;
         m_ActionScripts.m_Last = nullptr;
         m_ActionScripts.m_LastType = 0;
-        m_ActionScripts.m_Stopped = as::ContextHandle();
-        m_ActionScripts.m_Current = as::ContextHandle();
+        m_ActionScripts.m_Stopped.reset();
+        m_ActionScripts.m_Current.reset();
         for (u32 i = 0; i < m_ActionScripts.m_Num; i++) {
-            m_ActionScripts.m_Funcs[i].m_Context = as::ContextHandle();
+            m_ActionScripts.m_Funcs[i].m_Context.reset();
             m_ActionScripts.m_Funcs[i].m_Started = false;
         }
         for (u32& word : m_ActionScripts.m_RunWords) {
             word = 0;
         }
+        }(m_ScriptRes.getAs<res::ResScript>()->getScript());
     }
 
     // The links of the model's nodes: each bone's parent, its first child and the next child of
@@ -213,10 +220,11 @@ void Gmap::init(const char* name, const MapData* data) {
     }
     for (u32 i = 0; i < count; i++) {
         const nn::g3d::ResBone* bone = skeleton->GetBone(i);
+        NodeLink& node = m_NodeLinks[bone->GetIndex()];
         if (bone->GetParentIndex() == nn::g3d::ResBone::InvalidIndex) {
             continue;
         }
-        m_NodeLinks[bone->GetIndex()].parent = bone->GetParentIndex();
+        node.parent = bone->GetParentIndex();
         s32* link = &m_NodeLinks[bone->GetParentIndex()].child;
         while (*link >= 0) {
             link = &m_NodeLinks[*link].next;

@@ -47,6 +47,7 @@
 #include "as_debug.h" // mkdir()
 #include "as_bytecode.h"
 #include "as_scriptobject.h"
+#include "../../../include/fake.h"
 
 #ifdef _MSC_VER
 #pragma warning(disable:4702) // unreachable code
@@ -3040,6 +3041,7 @@ void asCContext::ExecuteNext()
 	case asBC_PshNull:
 		// Push a null pointer on the stack
 		l_sp -= AS_PTR_SIZE;
+		FAKE_BARRIER(); // FAKE: no pre-indexed store from ISel; main's add of l_bc comes before the str xzr pre-index
 		*(asPWORD*)l_sp = 0;
 		l_bc++;
 		break;
@@ -3174,10 +3176,12 @@ void asCContext::ExecuteNext()
 		{
 			// The pointer in the register points to a word, and *(l_fp - offset) will also point to a word
 			asWORD *wPtr = (asWORD*)(l_fp - asBC_SWORDARG0(l_bc));
-			wPtr[0] = **(asWORD**)&m_regs.valueRegister; // read the word
+			asWORD w = **(asWORD**)&m_regs.valueRegister; // read the word
 			wPtr[1] = 0;                      // 0 the rest of the DWORD
+			l_bc++;
+			FAKE_VALUE(wPtr); // FAKE: keeps the offset load first before RA (main's x8/x9)
+			wPtr[0] = w;
 		}
-		l_bc++;
 		break;
 
 	case asBC_RDR4:

@@ -1064,6 +1064,48 @@ HitShape::Part* HitShape::addCylinder(std::string_view name, const collision::sh
 namespace fld {
 namespace player {
 
+// FAKE: wld::fld::item::SetupParam with the position's address taken ahead of SetupZeroPos's
+// guard, which main's EmitGobjItem computes before the guard and keeps in a register (as
+// script/item.cpp's RecycleSetupParam; docs/FAKES.md). Same layout; handed to the manager as a
+// SetupParam.
+static inline const math::Vec3& GobjSetupEarlyPos(math::Vec3* pos) {
+    FAKE_USE_VOLATILE(pos);
+    return item::SetupZeroPos();
+}
+struct GobjSetupParam {
+    u8 pad_0[0x8 - 0x0] = {};
+    void* mobj = nullptr;
+    const char* name = nullptr;
+    const char* itemId = nullptr;
+    math::Vec3 pos = GobjSetupEarlyPos(&pos);
+    f32 dir = 0.0f;
+    union {
+        f32 moveSpeed = 0.0f;
+        f32 unk34;
+    };
+    f32 speed = 1.0f;
+    u8 pad_3c[0x40 - 0x3c];
+    const char* getFlag = nullptr;
+    s32 noEntry = 0;
+    s32 entryKind = 0;
+    s32 vanishState = 0;
+    s32 dropKind = 0;
+    u8 pad_58[0x59 - 0x58] = {};
+    bool noTypeSetup = false;
+    u8 pad_5a = 0;
+    bool noHitBox = false;
+    u8 pad_5c[0x60 - 0x5c];
+    void* dispos = nullptr;
+    f32 unk_68 = 0.0f;
+    bool outSideControl = false;
+    bool gallery = false;
+    u8 pad_6e[0x70 - 0x6e];
+    s32 entryCount = 1;
+};
+static_assert(sizeof(GobjSetupParam) == sizeof(item::SetupParam), "layout");
+static_assert(offsetof(GobjSetupParam, pos) == offsetof(item::SetupParam, pos), "layout");
+static_assert(offsetof(GobjSetupParam, entryCount) == offsetof(item::SetupParam, entryCount), "layout");
+
 // 0x710051b960
 // Rolls a hidden item out of the object hit at `pos`: the chance is the current gobj item's
 // (100 once its "GF_GOBJ_ITEM_EMISSION_<n>" flag is clear), the item a "gobjitem" thrown from
@@ -1093,10 +1135,8 @@ static void EmitGobjItem(const math::Vec3& pos) {
     if (std::uniform_int_distribution<s32>(0, 99)(math::g_RandomEngine) >= rate) {
         return;
     }
-    item::SetupParam setup;
+    GobjSetupParam setup;
     setup.itemId = *reinterpret_cast<const char* const*>(rawParam + 0x08);
-    setup.speed = 1.0f;
-    setup.entryCount = 1;
     setup.name = "gobjitem";
     setup.pos = pos;
     setup.dir = std::uniform_real_distribution<f32>(0.0f, 360.0f)(math::g_RandomEngine);
@@ -1104,7 +1144,7 @@ static void EmitGobjItem(const math::Vec3& pos) {
     setup.entryKind = 0;
     setup.vanishState = 1;
     setup.dropKind = 1;
-    fld::g_Manager->m_ItemManager->entry(&setup);
+    fld::g_Manager->m_ItemManager->entry(reinterpret_cast<item::SetupParam*>(&setup));
     pouch::g_PouchData->gobjItemCount++;
     pouch::g_Switch->setGswf(flagName.c_str(), true);
 }
@@ -1146,6 +1186,15 @@ void Player::endHammer() {
     }
 }
 
+// FAKE: the inverse of Player::isPlainStage as a unit-local helper, so the `||` is formed inside the inlined
+// body; with `!isPlainStage()` in the caller InstCombine swaps the select instead and the fcsel polarity
+// flips (as state_manager.cpp; docs/FAKES.md).
+static inline bool IsFlatStage(const Player& player) {
+    s32 type = player.m_Pera->m_Type;
+    bool koopa = player.m_Koopa2D;
+    return type == chr::PERA_BACKGROUND || koopa;
+}
+
 // 0x710051c040
 f32 Player::getMoveStickAngle(bool raw) {
     bool releasing = false;
@@ -1158,14 +1207,13 @@ f32 Player::getMoveStickAngle(bool raw) {
             f32 length = std::sqrt(x * x + y * y);
             f32 prev = math::Vec2(m_SystemCtrl->stick.get_x(), m_SystemCtrl->stick.get_y()).Length();
             if (prev > 0.0f && length < prev * 0.9f) {
-                bool noX = m_DisableMoveStickX | m_DisableMoveStickXSys;
-                bool noY = m_DisableMoveStickY | m_DisableMoveStickYSys;
-                x = noX ? 0.0f : (length / prev) * m_SystemCtrl->stick.get_x();
-                y = noY ? 0.0f : (length / prev) * m_SystemCtrl->stick.get_y();
+                x = isDisableMoveStickX() ? 0.0f : (length / prev) * m_SystemCtrl->stick.get_x();
+                y = isDisableMoveStickY() ? 0.0f : (length / prev) * m_SystemCtrl->stick.get_y();
                 releasing = true;
             }
         }
-        if ((x == 0.0f || y == 0.0f) && x != y && std::fabs(y) + std::fabs(x) < 100.0f) {
+        f32 ax = std::fabs(x);
+        if ((x == 0.0f || y == 0.0f) && x != y && std::fabs(y) + ax < 100.0f) {
             if (m_SystemCtrl->stick.get_x() == 0.0f && m_SystemCtrl->stick.get_y() == 0.0f) {
                 m_SystemCtrl->stick.set_x(x);
                 m_SystemCtrl->stick.set_y(y);
@@ -1179,24 +1227,33 @@ f32 Player::getMoveStickAngle(bool raw) {
         }
         m_SystemCtrl->rawStick.set_x(x);
         m_SystemCtrl->rawStick.set_y(y);
-        dx = (m_DisableMoveStickX | m_DisableMoveStickXSys) ? 0.0f : m_SystemCtrl->stick.get_x();
-        dy = (m_DisableMoveStickY | m_DisableMoveStickYSys) ? 0.0f : m_SystemCtrl->stick.get_y();
+        dx = isDisableMoveStickX() ? 0.0f : m_SystemCtrl->stick.get_x();
+        dy = isDisableMoveStickY() ? 0.0f : m_SystemCtrl->stick.get_y();
     } else {
-        dx = (m_DisableMoveStickX | m_DisableMoveStickXSys) ? 0.0f : m_SystemCtrl->lastStick.get_x();
-        dy = (m_DisableMoveStickY | m_DisableMoveStickYSys) ? 0.0f : m_SystemCtrl->lastStick.get_y();
+        dx = isDisableMoveStickX() ? 0.0f : m_SystemCtrl->lastStick.get_x();
+        dy = isDisableMoveStickY() ? 0.0f : m_SystemCtrl->lastStick.get_y();
     }
-    if (!releasing && std::fabs(dy) < std::fabs(dx) && std::fabs(dy) < 0.375f) {
-        dy = std::fabs(dy) >= 0.1875f ? dy * 0.5f : 0.0f;
+    // FAKE: the two tests held as negated bools ("skip" sense), so SimplifyCFG folds the chain as an `||` to the skip
+    // block with no `not` of `releasing` (main tests it with tbnz), and the merge block is too costly for
+    // JumpThreading to thread the raw path past the test (docs/FAKES.md).
+    bool steep = !(std::fabs(dx) > std::fabs(dy));
+    bool far = !(std::fabs(dy) < 0.375f);
+    if (!releasing && !steep && !far) {
+        if (std::fabs(dy) < 0.1875f) {
+            dy = 0.0f;
+        } else {
+            dy *= 0.5f;
+        }
     }
-    if (m_Koopa2D || m_Pera->m_Type == chr::PERA_BACKGROUND) {
+    if (IsFlatStage(*this)) {
         dy = 0.0f;
     }
-    f32 len = math::Vec2(dx, dy).Length();
-    if (len < m_StickParam->runLevel && len < m_StickParam->walkLevel) {
-        return -1.0f;
+    f32 len = (dx == 0.0f && dy == 0.0f) ? 0.0f : math::Vec2(dx, dy).Length();
+    if (len >= m_StickParam->runLevel || len >= m_StickParam->walkLevel) {
+        f32 angle = StickAngle(dx, -dy);
+        return WrapAngle(WrapAngle(angle + m_ModelLoads.m_Model->getCamAngle()));
     }
-    f32 angle = (dx == 0.0f && dy == 0.0f) ? 0.0f : StickAngle(dx, -dy);
-    return WrapAngle(WrapAngle(angle + m_ModelLoads.m_Model->getCamAngle()));
+    return -1.0f;
 }
 
 namespace state {

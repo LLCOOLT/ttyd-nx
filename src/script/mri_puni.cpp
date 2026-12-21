@@ -353,6 +353,15 @@ static inline f32 NearestFloor(const mri::PuniSystem* system, f32 y) {
     return floor;
 }
 
+// FAKE: (docs/FAKES.md) the zeroing of the data as two overlapping words, the last first: Exit's
+// last loop stores offset 3 before offset 0 (a 7-byte memset is emitted the other way round).
+static inline const mri::LswData* ZeroLswData(mri::LswData* data) {
+    const u32 zero = 0;
+    std::memcpy(reinterpret_cast<u8*>(data) + 3, &zero, sizeof(zero));
+    std::memcpy(data, &zero, sizeof(zero));
+    return data;
+}
+
 // The punis leave the map by the link the player left by: the system learns the kind of the link
 // (a pipe up, down or to a side, and whether it leads back into this map) and where the punis
 // walk to; the punis following the player take the exit mode, and the stray punis keep their
@@ -463,7 +472,7 @@ static void Exit(s32 kind, const as::string& kind2, s32 dir, const as::string& a
     }
     if (!sameMap && std::strcmp(areaname.c_str(), "mri_00") == 0) {
         for (s32 i = 0; i < 0x66; i++) {
-            mri::SetLswData("LSW_MRI_GUIDE_HAGURE", i, &(data = {}));
+            mri::SetLswData("LSW_MRI_GUIDE_HAGURE", i, ZeroLswData(&data));
         }
     }
     as::Context::current()->done();

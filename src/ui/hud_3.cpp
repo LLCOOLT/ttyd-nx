@@ -1410,19 +1410,21 @@ const char* const s_MonosiriPlaceOrder[] = {
 // data gives when that is fixed or is the unknown place, else the place it was met in.
 inline const char* GetMonosiriPlaceLabel(const char* kind) {
     const MonosiriData* data = GetMonosiriData(kind);
-    const char* place;
-    if (data == nullptr || (place = data->place, !data->placeFixed && (place == nullptr ||
-                                                 std::strcmp(place, "menu_monosiri_nara") != 0))) {
-        s32 index = GetMonosiriPlaceIndex(kind);
-        if (index == 0) {
-            if (__builtin_expect(data == nullptr || (place = data->place) == nullptr, 0)) {
-                place = "menu_monosiri_nara";
-            }
-        } else {
-            place = g_MonosiriPlaces[index].label;
-        }
+    if (data != nullptr &&
+        (data->placeFixed || (data->place != nullptr && std::strcmp(data->place, "menu_monosiri_nara") == 0))) {
+        return data->place;
     }
-    return place;
+    s32 index = GetMonosiriPlaceIndex(kind);
+    if (index != 0) {
+        return g_MonosiriPlaces[index].label;
+    }
+    // FAKE: main tests the data again after the place index; without the opaque value the null path is
+    // jump-threaded through a second GetMonosiriPlaceIndex call.
+    FAKE_VALUE(data);
+    if (data != nullptr && data->place != nullptr) {
+        return data->place;
+    }
+    return "menu_monosiri_nara";
 }
 
 // Where the place whose message is `label` comes in the tattle log's order; first when unknown.
@@ -1441,39 +1443,41 @@ inline s32 GetMonosiriPlaceOrder(const char* label) {
 
 // 0x71004a4a00
 void winSortLogEnemyPlace(WinWork* wp) {
-    std::unordered_map<std::string_view, s32> order;
-    for (const WinMonosiriEntry* const& entry : wp->logEnemies) {
-        std::string kind = "UNITKIND_ENEMY_" + std::string(entry->kind);
-        const char* place = GetMonosiriPlaceLabel(kind.c_str());
-        s32 placeOrder = GetMonosiriPlaceOrder(place);
-        order.emplace(std::string_view(entry->kind), placeOrder);
-    }
-    if (wp->sortDescending == 0) {
-        std::sort(wp->logEnemies.begin(), wp->logEnemies.end(),
-                  [&order](const WinMonosiriEntry* a, const WinMonosiriEntry* b) {
-                      s32 orderA = order[a->kind];
-                      s32 orderB = order[b->kind];
-                      if (orderA == orderB) {
-                          if (a->sortLast == b->sortLast) {
-                              return a->no < b->no;
+    {
+        std::unordered_map<std::string_view, s32> order;
+        for (const WinMonosiriEntry* const& entry : wp->logEnemies) {
+            std::string kind = "UNITKIND_ENEMY_" + std::string(entry->kind);
+            const char* place = GetMonosiriPlaceLabel(kind.c_str());
+            s32 placeOrder = GetMonosiriPlaceOrder(place);
+            order.emplace(std::string_view(entry->kind), placeOrder);
+        }
+        if (wp->sortDescending == 0) {
+            std::sort(wp->logEnemies.begin(), wp->logEnemies.end(),
+                      [&order](const WinMonosiriEntry* a, const WinMonosiriEntry* b) {
+                          s32 orderA = order[a->kind];
+                          s32 orderB = order[b->kind];
+                          if (orderA == orderB) {
+                              if (a->sortLast == b->sortLast) {
+                                  return a->no < b->no;
+                              }
+                              return !a->sortLast && b->sortLast;
                           }
-                          return !a->sortLast && b->sortLast;
-                      }
-                      return orderA < orderB;
-                  });
-    } else {
-        std::sort(wp->logEnemies.begin(), wp->logEnemies.end(),
-                  [&order](const WinMonosiriEntry* a, const WinMonosiriEntry* b) {
-                      s32 orderA = order[a->kind];
-                      s32 orderB = order[b->kind];
-                      if (orderA == orderB) {
-                          if (a->sortLast == b->sortLast) {
-                              return a->no > b->no;
+                          return orderA < orderB;
+                      });
+        } else {
+            std::sort(wp->logEnemies.begin(), wp->logEnemies.end(),
+                      [&order](const WinMonosiriEntry* a, const WinMonosiriEntry* b) {
+                          s32 orderA = order[a->kind];
+                          s32 orderB = order[b->kind];
+                          if (orderA == orderB) {
+                              if (a->sortLast == b->sortLast) {
+                                  return a->no > b->no;
+                              }
+                              return a->sortLast && !b->sortLast;
                           }
-                          return a->sortLast && !b->sortLast;
-                      }
-                      return orderA > orderB;
-                  });
+                          return orderA > orderB;
+                      });
+        }
     }
     wp->logEnemyCursor = 0;
     wp->logEnemyTop = 0;

@@ -125,6 +125,10 @@ void TaskManager::push(Task* task) {
 
 namespace {
 
+// Run by one worker only, which takes it off the queue up front.
+inline bool IsSingle(const TaskDesc& d) { return !d.m_IsParallel && d.m_IsExclusive; }
+inline bool IsShared(const TaskDesc& d) { return d.m_IsParallel || !d.m_IsExclusive; }
+
 // Makes one call of `task` on worker `index`.
 void RunTask(Task* task, s32 index) {
     if (!task->m_Desc.m_IsParallel) {
@@ -136,9 +140,6 @@ void RunTask(Task* task, s32 index) {
 
 }  // namespace
 
-// Incomplete: same size and control flow as main; 5 instructions differ in the non-last
-// worker's flag block (main emits the cset eq for m_IsParallel before the cset ne, which
-// also swaps the operands of the orr/and/orr that use them). The function stays U.
 // 0x7100a8dc90
 void TaskManager::ThreadMain(void* arg) {
     Thread* thread = static_cast<Thread*>(arg);
@@ -180,11 +181,12 @@ void TaskManager::ThreadMain(void* arg) {
                     continue;
                 }
                 Task* task = manager->m_Queue[next];
-                bool exclusive = task->m_Desc.m_IsExclusive;
                 bool parallel = task->m_Desc.m_IsParallel;
-                bool single = !parallel && exclusive;
-                bool shared = parallel || !exclusive;
-                if (!(exclusive || parallel) && thread->m_Index != 1) {
+                bool exclusive = task->m_Desc.m_IsExclusive;
+                bool idle = !(parallel || exclusive);
+                bool single = IsSingle(task->m_Desc);
+                bool shared = IsShared(task->m_Desc);
+                if (idle && thread->m_Index != 1) {
                     continue;
                 }
                 s32 entered = task->m_Entered++;

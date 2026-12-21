@@ -58,21 +58,13 @@ void UIMonosiriView::update() {
 static const s32 MONOSIRI_VALUE_NONE = 888;
 static const s32 MONOSIRI_VALUE_UNKNOWN = 999;
 
-// Writes `value` into the pane `pane`: a number, "-" or "?".
-static void SetMonosiriValue(UILayer* layer, s32 value, char16_t* buffer, const char* pane) {
-    if (value == MONOSIRI_VALUE_NONE) {
-        layer->setText("MainMenuLog_List_Enemy17", pane, 0x20004, 1.0f);
-    } else if (value == MONOSIRI_VALUE_UNKNOWN) {
-        layer->setText("MainMenuLog_List_Enemy16", pane, 0x20004, 1.0f);
-    } else {
-        layer->setText("MainMenuLog_List_Enemy05", value, buffer, 0x100, pane, 0x20004, 1.0f);
-    }
-}
-
 // The message the place line uses: "etc" for the kinds met in more places than listed.
 static const char* GetPlaceFormat(const char* kind) {
     const ::ui::hud::MonosiriData* entry = ::ui::hud::GetMonosiriData(kind);
-    return entry != nullptr && entry->placeEtc ? "MainMenuLog_List_Enemy09_etc" : "MainMenuLog_List_Enemy09";
+    if (entry != nullptr && entry->placeEtc) {
+        return "MainMenuLog_List_Enemy09_etc";
+    }
+    return "MainMenuLog_List_Enemy09";
 }
 
 // The label of the place where the kind `kind` was met: its fixed place, else the place of the
@@ -87,6 +79,9 @@ static const char* GetPlace(const char* kind) {
     if (index != 0) {
         return ::ui::hud::g_MonosiriPlaces[index].label;
     }
+    // FAKE: main tests the entry again after the place index; without the opaque value the null path is
+    // jump-threaded through a second GetMonosiriPlaceIndex call.
+    FAKE_VALUE(entry);
     if (entry != nullptr && entry->place != nullptr) {
         return entry->place;
     }
@@ -103,22 +98,42 @@ void UIMonosiriView::draw() {
         m_Memo->setText(GetPlaceFormat(m_Data->m_Name), GetPlace(m_Data->m_Name), m_PlaceText, 0x100,
                         "Txt_EnemyPlace_Num", 0x20004, 1.0f);
 
-        SetMonosiriValue(m_Memo, monosiri->attack, m_PowerText, "Txt_Attack_Num");
-        SetMonosiriValue(m_Memo, monosiri->defense, m_PowerText, "Txt_Defense_Num");
-        auto mut_h43 = m_Memo;
-        SetMonosiriValue(m_Memo, m_Data->m_MaxHp, m_HpText, "Txt_HP_Num");
-        mut_h43->setText("MainMenuLog_List_Enemy10", "Txt_HP", 0x20001, 1.0f);
+        if (monosiri->attack == MONOSIRI_VALUE_UNKNOWN) {
+            m_Memo->setText("MainMenuLog_List_Enemy16", "Txt_Attack_Num", 0x20004, 1.0f);
+        } else if (monosiri->attack == MONOSIRI_VALUE_NONE) {
+            m_Memo->setText("MainMenuLog_List_Enemy17", "Txt_Attack_Num", 0x20004, 1.0f);
+        } else {
+            m_Memo->setText("MainMenuLog_List_Enemy05", monosiri->attack, m_PowerText, 0x100,
+                            "Txt_Attack_Num", 0x20004, 1.0f);
+        }
+        if (monosiri->defense == MONOSIRI_VALUE_UNKNOWN) {
+            m_Memo->setText("MainMenuLog_List_Enemy16", "Txt_Defense_Num", 0x20004, 1.0f);
+        } else if (monosiri->defense == MONOSIRI_VALUE_NONE) {
+            m_Memo->setText("MainMenuLog_List_Enemy17", "Txt_Defense_Num", 0x20004, 1.0f);
+        } else {
+            m_Memo->setText("MainMenuLog_List_Enemy05", monosiri->defense, m_PowerText, 0x100,
+                            "Txt_Defense_Num", 0x20004, 1.0f);
+        }
+        if (m_Data->m_MaxHp == MONOSIRI_VALUE_UNKNOWN) {
+            m_Memo->setText("MainMenuLog_List_Enemy16", "Txt_HP_Num", 0x20004, 1.0f);
+        } else if (m_Data->m_MaxHp == MONOSIRI_VALUE_NONE) {
+            m_Memo->setText("MainMenuLog_List_Enemy17", "Txt_HP_Num", 0x20004, 1.0f);
+        } else {
+            m_Memo->setText("MainMenuLog_List_Enemy05", m_Data->m_MaxHp, m_HpText, 0x100,
+                            "Txt_HP_Num", 0x20004, 1.0f);
+        }
+        m_Memo->setText("MainMenuLog_List_Enemy10", "Txt_HP", 0x20001, 1.0f);
         m_Memo->setText("MainMenuLog_List_Enemy11", "Txt_Attack", 0x20001, 1.0f);
         m_Memo->setText("MainMenuLog_List_Enemy12", "Txt_Defense", 0x20001, 1.0f);
         m_Memo->setText("MainMenuLog_List_Enemy13", "Txt_EnemyPlace", 0x20001, 1.0f);
 
-        if (monosiri->picture < 0) {
-            m_Photo->changeAnime("List_Enemy_Thumb_Unknown", 0, 0, 0.0f);
-        } else {
+        if (monosiri->picture >= 0) {
             // The thumbnail is the texture named by the picture number in the UI's second file.
             m_Photo->replaceTexture("Cmn_Dummy_AM", std::to_string(monosiri->picture).c_str(),
                                     nn::gfx::ResTextureFile::ResCast(::ui::g_Manager->m_Files[1]->getData()));
             m_Photo->changeAnime("List_Enemy_Thumb_Open", 0, 0, 0.0f);
+        } else {
+            m_Photo->changeAnime("List_Enemy_Thumb_Unknown", 0, 0, 0.0f);
         }
     }
     UIBase::draw();

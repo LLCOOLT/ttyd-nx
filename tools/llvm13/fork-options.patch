@@ -179,3 +179,41 @@ index d86ecbb6d..a036e8d26 100644
        return false;
    }
  
+diff --git a/llvm/lib/Target/AArch64/AArch64CompressJumpTables.cpp b/llvm/lib/Target/AArch64/AArch64CompressJumpTables.cpp
+index 2328a8b4d..077be5826 100644
+--- a/llvm/lib/Target/AArch64/AArch64CompressJumpTables.cpp
++++ b/llvm/lib/Target/AArch64/AArch64CompressJumpTables.cpp
+@@ -21,12 +21,17 @@
+ #include "llvm/CodeGen/TargetSubtargetInfo.h"
+ #include "llvm/MC/MCContext.h"
+ #include "llvm/Support/Alignment.h"
++#include "llvm/Support/CommandLine.h"
+ #include "llvm/Support/Debug.h"
+ 
+ using namespace llvm;
+ 
+ #define DEBUG_TYPE "aarch64-jump-tables"
+ 
++static cl::opt<bool> CompressJTEmptyAsm(
++    "aarch64-compress-jt-empty-asm", cl::Hidden, cl::init(false),
++    cl::desc("Treat empty inline asm as size 0 when compressing jump tables"));
++
+ STATISTIC(NumJT8, "Number of jump-tables with 1-byte entries");
+ STATISTIC(NumJT16, "Number of jump-tables with 2-byte entries");
+ STATISTIC(NumJT32, "Number of jump-tables with 4-byte entries");
+@@ -77,8 +82,14 @@ AArch64CompressJumpTables::computeBlockSize(MachineBasicBlock &MBB) {
+     // currently have the ability to parse accurately. To be safe, just avoid
+     // computing a size and bail out.
+     if (MI.getOpcode() == AArch64::INLINEASM ||
+-        MI.getOpcode() == AArch64::INLINEASM_BR)
++        MI.getOpcode() == AArch64::INLINEASM_BR) {
++      // Fork option: an empty asm string emits nothing, so it has size 0 and
++      // need not stop compression (used by the decomp's FAKE barriers).
++      if (CompressJTEmptyAsm && MI.getOperand(0).isSymbol() &&
++          StringRef(MI.getOperand(0).getSymbolName()).empty())
++        continue;
+       return None;
++    }
+     Size += TII->getInstSizeInBytes(MI);
+   }
+   return Size;

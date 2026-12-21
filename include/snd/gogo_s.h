@@ -39,27 +39,28 @@ class Voice;
 class RayVoice {
 public:
     // The points of an entry.
-    static const s32 POINT_MAX = 7;
+    static const s32 POINT_MAX = 5;
     static const s32 ENTRY_MAX = 16;
 
     // A point around the actor, before its turn by the camera's angle (0x20 bytes).
     struct Point {
         math::Vec3 m_Offset;  // 0x00
-        s32 m_Enabled;        // 0x10: 1 to test it
+        s32 m_Enabled = 0;     // 0x10: 1 to test it
         u8 pad_14[0x20 - 0x14];
     };
 
     // One voice (0x120 bytes).
     struct Entry {
         Point m_Points[POINT_MAX];  // 0x00
+        math::Vec3 m_Unk_a0[4];     // 0xa0: only cleared, by the constructor
         Handle m_Voice;             // 0xe0
         Handle m_Actor;             // 0xf0
-        f32 m_Height;               // 0x100
-        f32 m_Width;                // 0x104
-        s32 m_PointCount;           // 0x108
+        f32 m_Height = 0.0f;        // 0x100
+        f32 m_Width = 0.0f;         // 0x104
+        s32 m_PointCount = 0;       // 0x108
         // The occlusion when every point is blocked (times 0.8).
-        f32 m_Strength;             // 0x10c
-        s32 m_State;                // 0x110: 1 while in use; cleared by GogoS::Reset
+        f32 m_Strength = 0.0f;      // 0x10c
+        s32 m_State = 0;            // 0x110: 1 while in use; cleared by GogoS::Reset
         u8 pad_114[0x120 - 0x114];
     };
 
@@ -77,15 +78,17 @@ public:
 
     u8 pad_08[0x10 - 0x08];
     Entry m_Entries[ENTRY_MAX];  // 0x10
-    bool m_Enabled;  // 0x1210
-    u8 pad_1211[0x1214 - 0x1211];
-    s32 m_Count;  // 0x1214: cleared by Reset
-    s32 m_Max;    // 0x1218: 5
+    bool m_Enabled = true;  // 0x1210
+    bool m_Unk1211 = false;  // only cleared, by the constructor
+    u8 pad_1212[0x1214 - 0x1212];
+    s32 m_Count = 0;  // 0x1214: cleared by Reset
+    s32 m_Max = 5;    // 0x1218: 5
     // The length of the segments tested this frame, the last frame's, and the budget (1000).
-    f32 m_Length;      // 0x121c
-    f32 m_LastLength;  // 0x1220
-    f32 m_LengthMax;   // 0x1224
-    u8 pad_1228[0x1230 - 0x1228];
+    f32 m_Length = 0.0f;      // 0x121c
+    f32 m_LastLength = 0.0f;  // 0x1220
+    f32 m_LengthMax = 1000.0f;  // 0x1224
+    bool m_Unk1228 = false;  // only cleared, by the constructor
+    u8 pad_1229[0x1230 - 0x1229];
 };
 
 // FIXME: the name GogoS's code knew the object by before its RTTI was matched.

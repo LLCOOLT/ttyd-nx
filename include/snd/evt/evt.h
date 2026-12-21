@@ -538,6 +538,8 @@ public:
 
     // A value moving towards a target by `step` per 60th of a second.
     struct Ramp {
+        // Left unset: ActionSet's constructor sets the groups' ramps.
+        Ramp() {}
         Ramp(f32 initial) : value(initial), target(initial), step(0.0f) {}
 
         // Moves `value` by `rate` steps, stopping at the target.
@@ -568,8 +570,6 @@ public:
     };
 
     struct Group {
-        Group() : volume(1.0f), lpf(0.0f), biquad(0.0f), sendAuxA(0.0f) {}
-
         Ramp volume;
         Ramp lpf;
         Ramp biquad;

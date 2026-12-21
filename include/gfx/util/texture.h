@@ -44,9 +44,10 @@ void SetTextureAndSampler(nn::gfx::CommandBuffer* buffer, const nn::gfx::Descrip
 void SetRenderTargets(CommandBuffer& buffer, ColorBuffer* color, DepthBuffer* depth, bool setViewport);
 
 // Draws a screen-filling triangle into `target`: `setup` gets the target's view first, then
-// `source` is bound with `sampler` at pixel slot 0 (0x7100251f00).
+// `source` is bound with `sampler` at pixel slot 0 (0x7100251f00). `setup` is taken by value: main's callers
+// give each call's std::function its own stack slot, as argument temporaries get.
 void DrawFullScreen(CommandBuffer& buffer, Texture* source, ColorBuffer* target, const Sampler& sampler,
-                    const std::function<void(CommandBuffer&, nn::gfx::ColorTargetView*)>& setup);
+                    std::function<void(CommandBuffer&, nn::gfx::ColorTargetView*)> setup);
 
 }  // namespace util
 }  // namespace gfx

@@ -477,7 +477,7 @@ void MukiPoint() {
                         p.m_Point = i;
                         p.m_Pos.set_x(hit.m_Pos.get_x());
                         p.m_Pos.set_y(hit.m_Pos.get_y());
-                        p.m_Pos.set_z(0.0f);
+                        p.m_Pos = p.m_Pos.XY();
                         hit.m_Panel = &p;
                         break;
                     }
@@ -641,23 +641,28 @@ void MukiStar() {
                                             ac->m_MukiStarStonePos.get_y() + 50.0f,
                                             ac->m_MukiStarStonePos.get_z() - 1.0f);
         // fall through
-    case 2:
-        ac->m_MukiStarStoneFrame += pouch::g_PouchData->fieldTimeStep;
-        if (static_cast<s32>(ac->m_MukiStarStoneFrame) <= 100) {
+    case 2: {
+        f32 frame = pouch::g_PouchData->fieldTimeStep + ac->m_MukiStarStoneFrame;
+        ac->m_MukiStarStoneFrame = frame;
+        s32 time = static_cast<s32>(frame);
+        if (time <= 100) {
             ac->m_MukiStarStonePos.set_x(IntplValue(ac->m_MukiStarStoneStart.get_x(), ac->m_MukiStarStoneEnd.get_x(),
-                                                    0, static_cast<s32>(ac->m_MukiStarStoneFrame), 100, false));
+                                                    0, time, 100, false));
             ac->m_MukiStarStonePos.set_y(IntplValue(ac->m_MukiStarStoneStart.get_y(), ac->m_MukiStarStoneEnd.get_y(),
                                                     0, static_cast<s32>(ac->m_MukiStarStoneFrame), 100, false));
             ac->m_MukiStarStonePos.set_z(IntplValue(ac->m_MukiStarStoneStart.get_z(), ac->m_MukiStarStoneEnd.get_z(),
                                                     0, static_cast<s32>(ac->m_MukiStarStoneFrame), 100, false));
             f32 s = IntplValue(0.0f, 2.0f, 0, static_cast<s32>(ac->m_MukiStarStoneFrame), 100, false);
-            ac->m_MukiStarStoneScale._v = nn::util::neon::VectorSetLanes(s, s, s);
+            // FAKE: lane shuffle (docs/FAKES.md): main broadcasts the scale out of the z lane of
+            // (0, 0, s) (zip2/uzp1/ext), not with a dup, as MainStar; Vec3(s, s, s) gives the dup.
+            float32x4_t zv = nn::util::neon::VectorSet(0.0f, 0.0f, s);
+            ac->m_MukiStarStoneScale._v = __builtin_shufflevector(zv, zv, 2, 2, 2, 3);
+            time = static_cast<s32>(ac->m_MukiStarStoneFrame);
         } else {
             ac->m_MukiStarStonePos = ac->m_MukiStarStoneEnd;
             ac->m_MukiStarStoneScale = math::Vec3(2.0f, 2.0f, 2.0f);
         }
-        ac->m_MukiStarStoneRot.set_y(
-            IntplValue(0.0f, 2160.0f, 4, static_cast<s32>(ac->m_MukiStarStoneFrame), 120, false));
+        ac->m_MukiStarStoneRot.set_y(IntplValue(0.0f, 2160.0f, 4, time, 120, false));
         if (static_cast<s32>(ac->m_MukiStarStoneFrame) >= 120) {
             ac->m_MukiStarStoneStep = 3;
             ac->m_MukiStarStoneFrame = 0.0f;
@@ -665,6 +670,7 @@ void MukiStar() {
             ac->m_MukiStarStoneStart = ac->m_MukiStarStonePos;
         }
         break;
+    }
     case 3:
         ac->m_MukiStarStoneFrame += pouch::g_PouchData->fieldTimeStep;
         ac->m_MukiStarStonePos.set_y(IntplValue(ac->m_MukiStarStoneStart.get_y(), ac->m_MukiStarStoneEnd.get_y(), 1,

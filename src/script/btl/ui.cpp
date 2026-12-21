@@ -52,7 +52,7 @@ static inline void ClearAnnounce(btlui::Manager::Work& work) {
         work.m_Values[i].m_Type = unit::UNITWORK_INT;
         work.m_Values[i].m_Value = 0;
     }
-    memset(work.m_Data, 0, sizeof(work.m_Data));
+    memset(work.m_Text, 0, sizeof(work.m_Text) + sizeof(f32) * 3);
 }
 
 // Whether message window `window` is still open.
@@ -82,8 +82,8 @@ static void AnnounceMessage(s32 type, f32 x, f32 y, const as::string& msg, f32 f
         work.m_Place.m_X = static_cast<s32>(x);
         manager->m_Works[type].m_Place.m_Y = static_cast<s32>(y);
         manager->m_Works[type].m_Place.m_Window = type;
-        work.m_Message.m_Frames = frame;
-        strcpy(work.m_Message.m_Text, msg.c_str());
+        work.m_Frames = frame;
+        strcpy(work.m_Text, msg.c_str());
         g_BattleWork->m_UIManager->getUI<btlui::UIMessage>()->announce();
     }
     left -= pouch::g_PouchData->fieldTimeStep;
@@ -118,7 +118,7 @@ static void AnnounceMessageArgString(s32 type, f32 x, f32 y, const as::string& m
         f32 delay = 0.0f;
         if (type == ANNOUNCE_STACK_FIRST) {
             for (s32 i = ANNOUNCE_STACK_FIRST; i <= ANNOUNCE_STACK_LAST; i++) {
-                f32 wait = manager->m_Works[i].m_Message.m_Frames;
+                f32 wait = manager->m_Works[i].m_Frames;
                 if (wait > 0.0f) {
                     delay = wait + ANNOUNCE_STACK_GAP + delay;
                 }
@@ -140,20 +140,21 @@ static void AnnounceMessageArgString(s32 type, f32 x, f32 y, const as::string& m
         btlui::Manager::Work& work = ui->m_Works[free];
         ClearAnnounce(work);
         ui->m_Works[free].m_Place.m_Window = free;
-        work.m_Message.m_Delay = delay;
         work.m_Place.m_X = static_cast<s32>(x);
-        work.m_Message.m_Frames = frame;
+        work.m_Frames = frame;
         work.m_Place.m_Y = static_cast<s32>(y);
-        work.m_Values[0].m_Value = reinterpret_cast<s64>(param.c_str());
+        work.m_Delay = delay;
+        const char* text = param.c_str();
         work.m_Values[0].m_Type = unit::UNITWORK_STRING;
-        strcpy(work.m_Message.m_Text, msg.c_str());
+        work.m_Values[0].m_Value = reinterpret_cast<s64>(text);
+        strcpy(work.m_Text, msg.c_str());
         g_BattleWork->m_UIManager->getUI<btlui::UIMessage>()->announce();
     }
     btlui::Manager::Work& work = g_BattleWork->m_UIManager->m_Works[window];
     // Still waiting to open, or open with frames left (one wait call: main's register choice for
     // the two as globals follows from it).
-    if (work.m_Message.m_Delay > 0.0f ||
-        (!(work.m_Message.m_Frames <= 0.0f) && IsAnnounceOpen(window))) {
+    if (work.m_Delay > 0.0f ||
+        (!(work.m_Frames <= 0.0f) && IsAnnounceOpen(window))) {
         as::Context::running()->wait();
         return;
     }
@@ -176,13 +177,17 @@ static void AnnounceMessageArgNum(s32 type, f32 x, f32 y, const as::string& msg,
     if (current->isFirstCall()) {
         left = frame;
         ClearAnnounce(work);
+        s16 px = static_cast<s32>(x);
+        s16 py = static_cast<s32>(y);
+        work.m_Frames = frame;
         manager->m_Works[type].m_Place.m_Window = type;
-        work.m_Place.m_X = static_cast<s32>(x);
         work.m_Values[0].m_Type = unit::UNITWORK_INT;
-        manager->m_Works[type].m_Place.m_Y = static_cast<s32>(y);
-        work.m_Values[0].m_Value = param;
-        work.m_Message.m_Frames = frame;
-        strcpy(work.m_Message.m_Text, msg.c_str());
+        work.m_Place.m_X = px;
+        manager->m_Works[type].m_Place.m_Y = py;
+        s64 value = param;
+        char* text = work.m_Text;
+        work.m_Values[0].m_Value = value;
+        strcpy(text, msg.c_str());
         g_BattleWork->m_UIManager->getUI<btlui::UIMessage>()->announce();
     }
     left -= pouch::g_PouchData->fieldTimeStep;

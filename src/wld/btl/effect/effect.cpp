@@ -11,6 +11,7 @@
 #include "eft/emitter.h"
 #include "eft/manager.h"
 #include "eft/sound_signal.h"
+#include "fake.h"
 #include "gfx/anim/anim_set.h"
 #include "gfx/camera.h"
 #include "gfx/lct/locator.h"
@@ -291,6 +292,9 @@ void Effect::update() {
 
     if (m_FollowEffectOn) {
         Effect* target = static_cast<Effect*>(m_FollowEffect.util::HandleBase::get());
+        // FAKE: re-reads target after the handle lookup; main lays the follow-effect paths out
+        // around one shared position/m_UseFollowMtx store tail (docs/FAKES.md).
+        FAKE_VALUE(target);
         if (target != nullptr) {
             if (m_FollowEffectIgnoreVisible) {
                 if (m_FollowEffectLocator == nullptr) {

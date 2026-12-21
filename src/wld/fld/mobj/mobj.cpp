@@ -193,12 +193,16 @@ Mobj::Mobj(Manager* manager)
       m_ItemDir(-1.0f),
       m_ItemDirRange(-1.0f),
       m_ItemSpd(-1.0f),
-      m_Data(nullptr),
+      m_UnkF3c(0.0f),
+      // FAKE: m_ReactionMask is cleared inside m_Data's initialiser, after the item values
+      // (docs/FAKES.md): main stores it apart from m_ItemDir's word.
+      m_Data((m_ReactionMask = 0, nullptr)),
       m_NextData(nullptr),
       m_Dispos(nullptr),
       m_ItemCountGlobal(false),
       m_ItemSetFromData(false),
       m_ReactionPlayable(false),
+      m_KindActive(false),
       m_Hidden(false),
       m_StateManager(new MobjStateManager(this)),
       m_StateId(MOBJ_STATE_WAIT),
@@ -207,12 +211,6 @@ Mobj::Mobj(Manager* manager)
       m_KouraHitReaction(false),
       m_ReactionNoCheckPlayer(false),
       m_SwitchAction("") {
-    m_ReactionMask = 0;
-    m_SubActionScripts.m_Funcs = nullptr;
-    std::memset(m_SubActionScripts.m_RunWords, 0, sizeof(m_SubActionScripts.m_RunWords));
-    m_SubActionScripts.m_Num = 0;
-    m_SubActionScripts.m_Last = nullptr;
-    m_SubActionScripts.m_LastType = 0;
     setWorkCount(0x10);
     m_UseWorkCount = true;
 }
@@ -473,27 +471,28 @@ static void RunFirstFunction(chr::ScriptFunc* func, const char* name, const char
 
 // Gives texture `index` of `material` the multimap texture "<map>_<object>_<material><suffix>"
 // of `group`, its name with the bytes from 0x80 up written in hex, when the library has it.
-// FAKE: always_inline (docs/FAKES.md).
-__attribute__((always_inline)) static inline void SetMultimapTexture(nn::g3d::MaterialObj* material, s32 index, const char* map,
-                               const std::string& objName, s32 group, const char* suffix) {
-    std::string mapName(map);
-    std::string key = mapName + "_" + objName + "_" + material->GetResource()->GetName();
-    std::stringstream ss;
-    for (u8 c : key) {
-        if (c >= 0x80) {
-            ss << std::hex << static_cast<s32>(c);
-        } else {
-            ss << static_cast<char>(c);
-        }
-    }
-    key = ss.str();
-    gfx::TextureLibrary::TextureRef found =
-        gfx::g_Manager->m_TextureLibrary->findTexture(group, key, std::string(suffix));
-    if (found.m_View != nullptr && found.m_Slot.IsValid()) {
-        nn::g3d::TextureRef ref = {found.m_View, found.m_Slot};
-        material->SetTexture(index, ref);
-    }
-}
+// A macro, not a function: main has each copy's locals in Mobj::init's own frame order, after
+// `name` and `objName` (an inlined function's locals would come first; the stack slots follow).
+#define SET_MULTIMAP_TEXTURE(material, index, map, objName, group, suffix)                                   \
+    do {                                                                                                      \
+        std::string mapName(map);                                                                             \
+        std::string key = mapName + "_" + (objName) + "_" + (material)->GetResource()->GetName();            \
+        std::stringstream ss;                                                                                 \
+        for (u8 c : key) {                                                                                    \
+            if (c >= 0x80) {                                                                                  \
+                ss << std::hex << static_cast<s32>(c);                                                        \
+            } else {                                                                                          \
+                ss << static_cast<char>(c);                                                                   \
+            }                                                                                                 \
+        }                                                                                                     \
+        key = ss.str();                                                                                       \
+        gfx::TextureLibrary::TextureRef found =                                                               \
+            gfx::g_Manager->m_TextureLibrary->findTexture(group, key, std::string(suffix));                  \
+        if (found.m_View != nullptr && found.m_Slot.IsValid()) {                                              \
+            nn::g3d::TextureRef ref = {found.m_View, found.m_Slot};                                           \
+            (material)->SetTexture(index, ref);                                                               \
+        }                                                                                                     \
+    } while (0)
 
 // The textures the "jon_NN" floors give their objects: on the floors of `floors` (bit NN), the
 // textures of material `material` of the object `object` whose names end in `suffix` become
@@ -605,18 +604,19 @@ void Mobj::init(const EntryParam& param) {
     if (g3dModel != nullptr) {
         std::string objName(name);
         if (std::strcmp(fld::g_Manager->m_MapData->m_MapId, "las_06") == 0) {
-            for (s32 i = 0; i < g3dModel->GetMaterialCount(); i++) {
+            s32 materialCount = g3dModel->GetMaterialCount();
+            for (s32 i = 0; i < materialCount; i++) {
                 nn::g3d::MaterialObj* material = g3dModel->GetMaterial(i);
                 for (s32 j = 0; j < material->GetResource()->GetTextureCount(); j++) {
                     const char* texName = material->GetResource()->GetTextureName(j);
                     if (std::strcmp(texName + std::strlen(texName) - 3, "_MM") == 0) {
-                        SetMultimapTexture(material, j, fld::g_Manager->m_MapData->m_MapId, objName, 4, "_MM");
+                        SET_MULTIMAP_TEXTURE(material, j, fld::g_Manager->m_MapData->m_MapId, objName, 4, "_MM");
                     }
                     if (std::strcmp(texName + std::strlen(texName) - 4, "_MM2") == 0) {
-                        SetMultimapTexture(material, j, fld::g_Manager->m_MapData->m_MapId, objName, 4, "_MM2");
+                        SET_MULTIMAP_TEXTURE(material, j, fld::g_Manager->m_MapData->m_MapId, objName, 4, "_MM2");
                     }
                     if (std::strcmp(texName + std::strlen(texName) - 3, "_DM") == 0) {
-                        SetMultimapTexture(material, j, fld::g_Manager->m_MapData->m_MapId, objName, 5, "_DM");
+                        SET_MULTIMAP_TEXTURE(material, j, fld::g_Manager->m_MapData->m_MapId, objName, 5, "_DM");
                     }
                 }
             }
@@ -641,27 +641,25 @@ void Mobj::init(const EntryParam& param) {
                     len = static_cast<size_t>(dot - texName);
                 }
                 if (std::strncmp(&texName[len - 3], "_MM", 3) == 0) {
-                    SetMultimapTexture(material, j, fld::g_Manager->m_MapData->m_ModelName, objName, 4, "_MM");
+                    SET_MULTIMAP_TEXTURE(material, j, fld::g_Manager->m_MapData->m_ModelName, objName, 4, "_MM");
                 }
                 if (std::strncmp(&texName[len - 4], "_MM2", 4) == 0) {
-                    SetMultimapTexture(material, j, fld::g_Manager->m_MapData->m_ModelName, objName, 4, "_MM2");
+                    SET_MULTIMAP_TEXTURE(material, j, fld::g_Manager->m_MapData->m_ModelName, objName, 4, "_MM2");
                 }
                 if (std::strncmp(&texName[len - 3], "_DM", 3) == 0) {
-                    SetMultimapTexture(material, j, fld::g_Manager->m_MapData->m_ModelName, objName, 5, "_DM");
+                    SET_MULTIMAP_TEXTURE(material, j, fld::g_Manager->m_MapData->m_ModelName, objName, 5, "_DM");
                 }
             }
         }
         if (std::strncmp(fld::g_Manager->m_MapData->m_MapId, "jon", 3) == 0) {
-            s32 floor;
-            for (floor = 0; floor < JON_FLOOR_NUM; floor++) {
+            for (s32 floor = 0; floor < JON_FLOOR_NUM; floor++) {
                 char floorId[0x20];
                 std::snprintf(floorId, sizeof(floorId), "jon_%02d", floor);
-                if (std::strcmp(floorId, fld::g_Manager->m_MapData->m_MapId) == 0) {
-                    break;
+                if (std::strcmp(floorId, fld::g_Manager->m_MapData->m_MapId) != 0) {
+                    continue;
                 }
-            }
-            if (floor < JON_FLOOR_NUM) {
-                for (const JonTexture& entry : s_JonTextures) {
+                for (s32 i = 0; i < static_cast<s32>(sizeof(s_JonTextures) / sizeof(s_JonTextures[0])); i++) {
+                    const JonTexture& entry = s_JonTextures[i];
                     if ((entry.floors & (1 << floor)) == 0 || name.compare(entry.object) != 0) {
                         continue;
                     }
@@ -686,6 +684,7 @@ void Mobj::init(const EntryParam& param) {
                         }
                     }
                 }
+                break;
             }
         }
     }
@@ -693,7 +692,7 @@ void Mobj::init(const EntryParam& param) {
     // The hit shape, from the model's record.
     m_HitShapeKind = model->m_HitObjType;
     m_HitObject = reinterpret_cast<chr::HitObject*>(
-        m_HitShapeKind != -1 ? g_Wld->m_ShapeObjManager->m_Ctrls[m_HitShapeKind]
+        m_HitShapeKind != -1 ? g_Wld->m_ShapeObjManager->m_Ctrls[static_cast<u32>(m_HitShapeKind)]
                              : g_Wld->m_ShapeObjManager->m_NoShapeCtrl);
     m_HitObject->setupShape(m_HitShape, this);
     refreshHitShape();
@@ -717,7 +716,7 @@ void Mobj::init(const EntryParam& param) {
     m_HitOffsetPos = math::Vec3(model->m_HitOffset.x, model->m_HitOffset.y, model->m_HitOffset.z);
     m_HitShapeKind = model->m_HitObjType;
     m_HitObject = reinterpret_cast<chr::HitObject*>(
-        m_HitShapeKind != -1 ? g_Wld->m_ShapeObjManager->m_Ctrls[m_HitShapeKind]
+        m_HitShapeKind != -1 ? g_Wld->m_ShapeObjManager->m_Ctrls[static_cast<u32>(m_HitShapeKind)]
                              : g_Wld->m_ShapeObjManager->m_NoShapeCtrl);
     m_HitObject->setupShape(m_HitShape, this);
     refreshHitShape();
@@ -787,13 +786,14 @@ void Mobj::init(const EntryParam& param) {
         m_ScriptRes = res::g_ResManager->loadNow<res::ResScript>(path);
     }
     m_ScriptRes.getAs<res::ResScript>();
-    m_Script = m_ScriptRes.getAs<res::ResScript>()->getScript();
+    as::ScriptHandle script = m_ScriptRes.getAs<res::ResScript>()->getScript();
+    m_Script = script;
     RunFirstFunction(&m_ScriptFuncs[0], "mobj_init", m_Data->funcInit, "mobj_default_init",
-                     as::ScriptHandle(m_Script.get()));
+                     as::ScriptHandle(script.get()));
     RunFirstFunction(&m_ScriptFuncs[1], "mobj_main", m_Data->funcMain, "mobj_default_main",
-                     as::ScriptHandle(m_Script.get()));
+                     as::ScriptHandle(script.get()));
     RunFirstFunction(&m_ScriptFuncs[2], "mobj_action", m_Data->funcAction, "mobj_default_action",
-                     as::ScriptHandle(m_Script.get()));
+                     as::ScriptHandle(script.get()));
     m_ActionScripts.m_Owner = chr::ChrHandle(this);
     m_ActionScripts.m_Funcs = m_ScriptFuncs;
     m_ActionScripts.m_Num = 3;
@@ -930,7 +930,8 @@ void Mobj::init(const EntryParam& param) {
                 }
                 std::vector<std::string> order;
                 util::Split(order, option, '=');
-                if (order[0] == "translucency_render_order") {
+                // FAKE: branch weight; main lays the store out as the fall-through (docs/FAKES.md).
+                if (__builtin_expect_with_probability(order[0] == "translucency_render_order", 1, 0.5)) {
                     modelObj->m_TranslucencyRenderOrder = std::stoi(order[1]);
                 }
             }
@@ -2113,18 +2114,17 @@ void BattleWork::init(FieldBattleInfo* info) {
                               sizeof(m_SeqEnd));
     m_BattleFlags = 0;
     m_FieldBattleInfo = nullptr;
-    m_StatusWindowEpilogue = false;
-    m_StatusWindowLecture = false;
-    m_StatusWindowSystem = false;
-    m_StatusWindowOn = false;
+    *reinterpret_cast<u32*>(&m_StatusWindowEpilogue) = 0;
     m_StatusWindowAPRecovery = false;
+    *reinterpret_cast<u32*>(&pad_18e9[3]) = 0;
     #pragma clang loop unroll(full)
     for (s32 i = 0; i < PARTY_KEEP_MAX; i++) {
         // The disable turns are kept.
         std::memset(&m_PartyKeep[i], 0, offsetof(BattlePartyKeep, m_SkillDisableTurn));
     }
     std::memset(m_MonosiriFlags, 0,
-                offsetof(BattleWork, m_StatusChangeText) - offsetof(BattleWork, m_MonosiriFlags) + 1);
+                offsetof(BattleWork, m_StatusChangeText) - offsetof(BattleWork, m_MonosiriFlags));
+    m_StatusChangeText[0] = '\0';
     m_StatusChangeMsgMask = 0;
     m_PinchSoundTimer = 0.0f;
     m_MajinaiDone = 0;
@@ -2140,7 +2140,6 @@ void BattleWork::init(FieldBattleInfo* info) {
     for (s32 i = 0; i < 4; i++) {
         m_ReserveItems[i].assign("ITEM_NULL");
     }
-    *reinterpret_cast<u32*>(&pad_18e9[3]) = 0;
     m_FirstActSe.clear();
     m_SacFrankliACResult = 0;
     m_LectureFlags = 0;
@@ -2262,8 +2261,8 @@ void BattleWork::init(FieldBattleInfo* info) {
     *reinterpret_cast<u64*>(reinterpret_cast<u8*>(ac) + 0x4a48) = 0;
     *reinterpret_cast<u64*>(reinterpret_cast<u8*>(ac) + 0x4a50) = 0;
     *reinterpret_cast<u64*>(reinterpret_cast<u8*>(ac) + 0x4a58) = 0;
-    reinterpret_cast<unit::ModelHandle*>(reinterpret_cast<u8*>(ac) + 0x4a98)->reset();
-    reinterpret_cast<unit::ModelHandle*>(reinterpret_cast<u8*>(ac) + 0x4ab8)->reset();
+    ac->m_Models[0].reset();
+    ac->m_Models[1].reset();
 
     m_FirstActSe.clear();
     m_LectureUnitId = -1;

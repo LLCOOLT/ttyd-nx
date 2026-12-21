@@ -506,7 +506,10 @@ bool SeqVoice::UpdateVoice(bool force) {
     if (event != nullptr) {
         event->SetPos(GetPos());
     }
-    if (m_Starting) {
+    // FAKE: branch weight. Main calls Param::IsEnvelopeEnd out of line at the auto-stop test below:
+    // that call site is under 2% of the entry there (cold threshold 45); with the plain test ours is
+    // at 2.008% and inlines it. The real cause of main's lower frequency is not found.
+    if (__builtin_expect_with_probability(m_Starting, 1, 0.7)) {
         m_Starting = false;
         if ((IsAutoStop() && IsOutOfRange()) || !IsSlotActive()) {
             SetStopped();
@@ -523,7 +526,7 @@ bool SeqVoice::UpdateVoice(bool force) {
     }
     if (m_Data->m_AutoStop >= 0.0f && !IsEnvelopeEnd()) {
         if (m_TimeOver) {
-            StopNow();
+            Kill();
             return false;
         }
     } else {
@@ -587,7 +590,10 @@ bool SeqVoice::UpdateVoice(bool force) {
                 }
             }
         }
-        return !force || !m_Stopped;
+        if (force && m_Stopped) {
+            return false;
+        }
+        return true;
     }
     return true;
 }
@@ -892,6 +898,7 @@ void SeqVoice::UpdateDistance() {
         if (Actor* actor = m_Actor.Get<Actor>()) {
             s32 count = m_Info->m_Count;
             s32 segments = count - 1;
+            size_t n = static_cast<u32>(segments);
             if (segments > 0) {
                 f32 lx, ly, lz;
                 {
@@ -905,11 +912,11 @@ void SeqVoice::UpdateDistance() {
                 f32 step = (m_Length / static_cast<f32>(segments)) * 0.5f;
                 f32 threshold = step;
                 // A found flag, not a break: main loads the sine constants before the loop, so the
-                // sine code was inside the loop when LICM ran. Still differs in the loop counter: our
-                // latch keeps `i + 1 < segments` (ult; the flag's phi blocks IndVars' LFTR), main's is
-                // `!=` (an IR edit of that one compare gives main's counter, offset IV and the i + 2 IV).
+                // sine code was inside the loop when LICM ran. The outer loop counts with `!=` against
+                // a zero-extended count (main's offset IV and 32-bit i + 2 IV); the inner loop is a
+                // signed guard plus a `!=` do-while (main's signed guard and 32-bit count-down).
                 bool done = false;
-                for (s32 i = 0; !done && i < segments; i++) {
+                for (size_t i = 0; !done && i != n; i++) {
                     if (!(dist >= threshold)) {
                         f32 t = (threshold - dist) / step;
                         if (Voice* child = GetChild(m_Children->m_Distance[i])) {
@@ -919,10 +926,13 @@ void SeqVoice::UpdateDistance() {
                             child->SetDataVolume(
                                 nn::util::SinEst(((1.0f - t) * 90.0f * 3.1415927f) / 180.0f));
                         }
-                        for (s32 j = i + 2; j < count; j++) {
-                            if (Voice* child = GetChild(m_Children->m_Distance[j])) {
-                                child->SetDataVolume(0.0f);
-                            }
+                        s32 j = i + 2;
+                        if (j < count) {
+                            do {
+                                if (Voice* child = GetChild(m_Children->m_Distance[j])) {
+                                    child->SetDataVolume(0.0f);
+                                }
+                            } while (++j != count);
                         }
                         done = true;
                         continue;
@@ -930,7 +940,7 @@ void SeqVoice::UpdateDistance() {
                     if (Voice* child = GetChild(m_Children->m_Distance[i])) {
                         child->SetDataVolume(0.0f);
                     }
-                    if (i == segments - 1) {
+                    if (i == n - 1) {
                         if (Voice* child = GetChild(m_Children->m_Distance[segments])) {
                             child->SetDataVolume(1.0f);
                         }

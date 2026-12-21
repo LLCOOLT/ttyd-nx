@@ -245,7 +245,17 @@ void Gobj::Crush(gfx::GobjManager::ModelEntry* model, s32 instance) {
     if (cell == nullptr) {
         return;
     }
-    for (Entry& entry : cell->m_Entries) {
+    if (cell->m_Entries.empty()) {
+        return;
+    }
+    Entry* first = cell->m_Entries.data();
+    size_t offset = 0;
+    u8* next;
+    do {
+        Entry& entry = *reinterpret_cast<Entry*>(reinterpret_cast<u8*>(first) + offset);
+        offset += sizeof(Entry);
+        // FAKE: FAKE_VALUE (docs/FAKES.md): keep main's byte-offset IV (add x21, begin, off) instead of LSR's pointer IV.
+        FAKE_VALUE(offset);
         if (DistanceXZ(pos, entry.m_Position) < entry.m_Radius && entry.m_Model == model) {
             if (entry.m_Kind == KIND_GRASS) {
                 PLAY_ENTRY_SOUND("grass", entry, "SE_%s_Crush", pos);
@@ -262,7 +272,8 @@ void Gobj::Crush(gfx::GobjManager::ModelEntry* model, s32 instance) {
             m_Crushed.push_back(&entry);
             return;
         }
-    }
+        next = reinterpret_cast<u8*>(&entry + 1);
+    } while (next != reinterpret_cast<u8*>(&*cell->m_Entries.end()));
 }
 
 // 0x710083a354

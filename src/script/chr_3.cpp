@@ -632,8 +632,8 @@ static const u64 COL_FLAG_IGNORE_NPC_MASK = 0x210b6c084318b15;
 // The walk cores behind the Walk* natives (to a position or along a spline, in a time or at the
 // walk speed, or over a distance; with their own walk and run motions). WalkMain is below.
 HIDDEN void WalkMain(ChrHandle handle, math::Vec3 pos, math::RoundedNonuniformSpline* rnsPos, math::Vec3 dir,
-                     bool height, bool alwaysWalk, const char* walkAnime,
-                     const char* runAnime, f32 msec, f32 dist);
+                     bool height, f32 msec, f32 dist, bool alwaysWalk, const char* walkAnime,
+                     const char* runAnime);
 static void FlattenPath(ChrHandle handle, math::RoundedNonuniformSpline& path);
 
 // The walk at the walk speed: on the first call, turns the character toward `pos` (or along the
@@ -689,7 +689,7 @@ HIDDEN void WalkCore(const ChrHandle& handle, const math::Vec3& pos, math::Round
             target = rnsPos->getPosition(1.0f);
         }
     }
-    WalkMain(handle, target, rnsPos, dir, height, alwaysWalk, walkAnime, runAnime, 0.0f, dist);
+    WalkMain(handle, target, rnsPos, dir, height, 0.0f, dist, alwaysWalk, walkAnime, runAnime);
 }
 
 // The walk in `msec`: as WalkCore, but the character keeps its direction when `fixDir`.
@@ -748,7 +748,7 @@ __attribute__((noinline)) HIDDEN void WalkMSecCore(ChrHandle handle, f32 msec, c
             target = rnsPos->getPosition(1.0f);
         }
     }
-    WalkMain(handle, target, rnsPos, dir, height, alwaysWalk, walkAnime, runAnime, msec, dist);
+    WalkMain(handle, target, rnsPos, dir, height, msec, dist, alwaysWalk, walkAnime, runAnime);
 }
 
 static Chr* LookupSerialFirst(const ChrHandle& handle);
@@ -760,30 +760,35 @@ static Chr* LookupSerialFirst(const ChrHandle& handle);
 // distance is used up the character is put on the target if it is near and the script resumes.
 // 0x710058c1f0
 HIDDEN void WalkMain(ChrHandle handle, math::Vec3 pos, math::RoundedNonuniformSpline* rnsPos, math::Vec3 dir,
-                     bool height, bool alwaysWalk, const char* walkAnime,
-                     const char* runAnime, f32 msec, f32 dist) {
+                     bool height, f32 msec, f32 dist, bool alwaysWalk, const char* walkAnime,
+                     const char* runAnime) {
     Chr* chr = LookupSerialFirst(handle);
     f32 posX = chr->m_Position.get_x();
     f32 posY = chr->m_Position.get_y();
     f32 posZ = chr->m_Position.get_z();
     if (as::Context::running()->isFirstCall()) {
-        as::Context::current()->m_NativeWorks[3].setFloat(pos.get_x());
-        as::Context::current()->m_NativeWorks[4].setFloat(pos.get_y());
-        as::Context::current()->m_NativeWorks[5].setFloat(pos.get_z());
+        f32 targetX = pos.get_x();
+        as::Context::current()->m_NativeWorks[3].setFloat(targetX);
+        f32 targetY = pos.get_y();
+        as::Context::current()->m_NativeWorks[4].setFloat(targetY);
+        f32 targetZ = pos.get_z();
+        as::Context::current()->m_NativeWorks[5].setFloat(targetZ);
         // FAKE: shared tail Variable* (docs/FAKES.md): keeps the final `setFloat` cleanup merged
         // across `rnsPos == nullptr` (`m_NativeWorks[0]`) and `rnsPos != nullptr` (`m_NativeWork`),
         // matching main's 10 `FreeString`/`Release` calls instead of duplicating it to 11.
         as::Variable* dirWork;
         f32 dirVal;
-        if (rnsPos == nullptr) {
-            as::Context::current()->m_NativeWork.setFloat(dir.get_x());
-            as::Context::current()->m_NativeWork2.setFloat(dir.get_y());
-            dirWork = &as::Context::current()->m_NativeWorks[0];
-            dirVal = dir.get_z();
-        } else {
+        if (rnsPos != nullptr) {
             // A path keeps its length instead.
             dirWork = &as::Context::current()->m_NativeWork;
             dirVal = dist;
+        } else {
+            f32 dirX = dir.get_x();
+            as::Context::current()->m_NativeWork.setFloat(dirX);
+            f32 dirY = dir.get_y();
+            as::Context::current()->m_NativeWork2.setFloat(dirY);
+            dirVal = dir.get_z();
+            dirWork = &as::Context::current()->m_NativeWorks[0];
         }
         dirWork->setFloat(dirVal);
         as::Context::current()->m_NativeWorks[1].setFloat(dist);
@@ -792,7 +797,8 @@ HIDDEN void WalkMain(ChrHandle handle, math::Vec3 pos, math::RoundedNonuniformSp
         f32 speed = msec <= 0.0f ? chr->m_MoveSpeed : dist / (msec / FRAME_TO_MSEC);
         as::Context::current()->m_NativeWorks[2].setFloat(speed);
         if (!chr->m_FixAnime && !noAnime) {
-            if (alwaysWalk || (speed >= 0.0f ? speed : chr->m_MoveSpeed) < chr->m_RunSpeed) {
+            f32 moveSpeed = chr->m_MoveSpeed;
+            if (alwaysWalk) {
                 const char* anime = walkAnime;
                 if (anime == nullptr) {
                     if (chr->m_ModelLoads.hasAnime("歩き", chr->m_ModelLoads.m_ModelStyle, true)) {
@@ -801,11 +807,21 @@ HIDDEN void WalkMain(ChrHandle handle, math::Vec3 pos, math::RoundedNonuniformSp
                 } else {
                     chr->changeAnime(anime, 0.0f, 0, false, false);
                 }
-            } else {
+            } else if (chr->m_RunSpeed <= (speed < 0.0f ? moveSpeed : speed)) {
                 const char* anime = runAnime;
                 if (anime == nullptr) {
                     if (chr->m_ModelLoads.hasAnime("走り", chr->m_ModelLoads.m_ModelStyle, true)) {
                         chr->changeAnime("走り", 0.0f, 0, false, false);
+                    }
+                } else {
+                    chr->changeAnime(anime, 0.0f, 0, false, false);
+                }
+            } else {
+                // Below the run speed: the walk motion as well.
+                const char* anime = walkAnime;
+                if (anime == nullptr) {
+                    if (chr->m_ModelLoads.hasAnime("歩き", chr->m_ModelLoads.m_ModelStyle, true)) {
+                        chr->changeAnime("歩き", 0.0f, 0, false, false);
                     }
                 } else {
                     chr->changeAnime(anime, 0.0f, 0, false, false);
@@ -816,8 +832,8 @@ HIDDEN void WalkMain(ChrHandle handle, math::Vec3 pos, math::RoundedNonuniformSp
 
     // The direction (or the path's length), the target and the speed.
     f32 dirX = as::Context::current()->m_NativeWork.getFloat();
-    f32 dirY = 0.0f;
-    f32 dirZ = 0.0f;
+    f32 dirY;
+    f32 dirZ;
     f32 length = dirX;
     if (rnsPos == nullptr) {
         dirY = as::Context::current()->m_NativeWork2.getFloat();
@@ -839,32 +855,41 @@ HIDDEN void WalkMain(ChrHandle handle, math::Vec3 pos, math::RoundedNonuniformSp
     }
     while (frames > 0.0f) {
         f32 left = as::Context::current()->m_NativeWorks[1].getFloat();
-        f32 step = frames <= 1.0f ? speed * frames : speed;
+        f32 step = frames > 1.0f ? speed : speed * frames;
         f32 rest;
-        if (left <= step) {
+        if (left > step) {
+            rest = left - step;
+        } else {
             // The last step: only what is left.
-            as::Context::current()->m_NativeWorks[2].setFloat(left);
+            as::Context::current()->m_NativeWorks[2].refFloat() = left;
             rest = 0.0f;
             step = left;
-        } else {
-            rest = left - step;
         }
-        as::Context::current()->m_NativeWorks[1].setFloat(rest);
+        as::Context::current()->m_NativeWorks[1].refFloat() = rest;
 
-        math::Vec3 move;
+        f32 moveZ;
+        f32 moveY;
+        f32 moveX;
         if (rnsPos == nullptr) {
-            move = math::Vec3(dirX * step, dirY * step, dirZ * step);
+            moveX = dirX * step;
+            moveY = dirY * step;
+            moveZ = dirZ * step;
         } else {
             math::Vec3 next = rnsPos->getPosition((length - rest) / length);
-            move = next - pathPos;
-            pathPos = next;
-            if (move.XZ_LengthSquared() > 0.0f) {
-                chr->m_Dir = math::CalcDir(move.get_x(), move.get_z());
+            math::Vec3 move = next - pathPos;
+            moveX = move.get_x();
+            moveZ = move.get_z();
+            math::Vec3 moveXZ = move;
+            moveXZ.set_y(0.0f);
+            if (moveXZ.LengthSquared() > 0.0f) {
+                chr->m_Dir = math::CalcDir(moveX, moveZ);
             }
+            pathPos = next;
+            moveY = move.get_y();
         }
-        posX += move.get_x();
-        posY += move.get_y();
-        posZ += move.get_z();
+        posX += moveX;
+        posY += moveY;
+        posZ += moveZ;
         if (!height) {
             // On the ground the height is the character's own.
             chr->m_Position.set_x(posX);
@@ -876,16 +901,18 @@ HIDDEN void WalkMain(ChrHandle handle, math::Vec3 pos, math::RoundedNonuniformSp
             }
             chr->m_Position = math::Vec3(posX, posY, posZ);
         }
-        if (rest <= 0.0f || step <= 0.0f) {
-            f32 dx = targetX - posX;
-            f32 dz = targetZ - posZ;
-            f32 dy = height ? targetY - posY : 0.0f;
-            if (std::sqrt(dx * dx + dz * dz + dy * dy) < step + 0.005f) {
-                // Close enough: put it on the target.
-                chr->m_Position.set_x(targetX);
-                chr->m_Position.set_z(targetZ);
-                if (height) {
-                    chr->m_Position.set_y(targetY);
+        if (!(rest > 0.0f) || !(step > 0.0f)) {
+            if (!height) {
+                f32 dx = targetX - posX;
+                f32 dz = targetZ - posZ;
+                if (std::sqrt(dz * dz + dx * dx) < step + 0.005f) {
+                    // Close enough: put it on the target.
+                    chr->m_Position.set_x(targetX);
+                    chr->m_Position.set_z(targetZ);
+                }
+            } else {
+                if (math::Vec3(targetX - posX, targetY - posY, targetZ - posZ).Length() < step + 0.005f) {
+                    chr->m_Position = math::Vec3(targetX, targetY, targetZ);
                 }
             }
             // The script yields once more after the walk.
@@ -911,7 +938,7 @@ HIDDEN void WalkDistanceCore(ChrHandle handle, bool alwaysWalk, const char* walk
         dir = math::Vec3(sin, 0.0f, -cos);
         pos = chr->m_Position + dir * dist;
     }
-    WalkMain(handle, pos, nullptr, dir, false, alwaysWalk, walkAnime, runAnime, 0.0f, dist);
+    WalkMain(handle, pos, nullptr, dir, false, 0.0f, dist, alwaysWalk, walkAnime, runAnime);
 }
 
 // 0x710058eef0
@@ -927,7 +954,7 @@ HIDDEN void WalkDistanceMSecCore(ChrHandle handle, f32 msec, f32 dist, bool alwa
         dir = math::Vec3(sin, 0.0f, -cos);
         pos = chr->m_Position + dir * dist;
     }
-    WalkMain(handle, pos, nullptr, dir, false, alwaysWalk, walkAnime, runAnime, msec, dist);
+    WalkMain(handle, pos, nullptr, dir, false, msec, dist, alwaysWalk, walkAnime, runAnime);
 }
 
 // The bits of a trail's `work` (InitTrail clears them; CheckStalledTrail counts 1 to 4).

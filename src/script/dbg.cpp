@@ -226,7 +226,7 @@ static std::list<DebugWindow*> s_Entries;
 // the function.
 static void AddButtonEntry(const std::string& path, std::function<void()> func) {}
 static void AddLabelEntry(const std::string& path, std::function<void(ui::CanvasRenderer*)> draw) {}
-static void AddWindowEntry(const std::string& path, const std::string& name, std::function<void()> open,
+static void AddWindowEntry(const std::string& path, const std::string& name, const std::function<void()>& open,
                            std::function<void(ui::Window*)> close) {}
 
 // Empties the system root menu (0x71008805f0; wld::fld::Manager::releaseMap calls it).
@@ -612,12 +612,12 @@ void DebugWindow::AddLabelEx(const as::string& button_name, nn::util::Color4f co
 u32 DebugWindow::AddChildWindow(const as::string& window_name, asIScriptFunction* func, CScriptAny* func_arg,
                                 asIScriptFunction* destructor_callback, ui::ColorType displayColorType) {
     AddEntry((GetFullPath() + "_f").c_str());
-    std::list<ChildWindow*>::iterator it = m_ChildWindows.begin();
-    for (; it != m_ChildWindows.end(); ++it) {
-        if ((*it)->m_Window->GetWindowName() == window_name) {
-            break;
-        }
-    }
+    struct HasName {
+        const as::string& name;
+        bool operator()(ChildWindow* c) const { return c->m_Window->GetWindowName() == name; }
+    };
+    std::list<ChildWindow*>::iterator it =
+        std::find_if(m_ChildWindows.begin(), m_ChildWindows.end(), HasName{window_name});
     DebugWindow* window;
     if (it != m_ChildWindows.end()) {
         u32 windowId = (*it)->m_Window->m_WindowId;
@@ -641,14 +641,14 @@ u32 DebugWindow::AddChildWindow(const as::string& window_name, asIScriptFunction
         window->m_WindowId = GenerateWindowID();
     }
     as::ScriptHandle* script = &GetScriptRoot()->m_Script;
-    std::function<void(ui::Window*)> close;
-    if ((*child)->m_DestructorCallback != nullptr) {
-        close = [child, script, this](ui::Window*) {
-            if (!m_ChildWindows.empty()) {
-                CallWindowFunc((*child)->m_DestructorCallback, *script, (*child)->m_Window, (*child)->m_Arg);
-            }
-        };
-    }
+    std::function<void(ui::Window*)> close =
+        (*child)->m_DestructorCallback != nullptr
+            ? std::function<void(ui::Window*)>([child, script, this](ui::Window*) {
+                  if (!m_ChildWindows.empty()) {
+                      CallWindowFunc((*child)->m_DestructorCallback, *script, (*child)->m_Window, (*child)->m_Arg);
+                  }
+              })
+            : std::function<void(ui::Window*)>();
     AddWindowEntry(std::string(GetFullPath().c_str()), std::string((*child)->m_Window->GetWindowName().c_str()),
                    [child, script]() {
                        AddEntry(((*child)->m_Window->GetFullPath() + "_f").c_str());
@@ -662,9 +662,8 @@ u32 DebugWindow::AddChildWindow(const as::string& window_name, asIScriptFunction
     if (destructor_callback != nullptr) {
         destructor_callback->Release();
     }
-    u32 id = window->m_WindowId;
-    window->Release();
-    return id;
+    (*child)->m_Window->Release();
+    return (*child)->m_Window->m_WindowId;
 }
 
 as::string DebugWindow::GetWindowName() const {

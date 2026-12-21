@@ -86,11 +86,9 @@ void DeferredCoating::calc() {
 
 // 0x71003abe20
 void DeferredCoating::draw(CommandBuffer& buffer) {
-    element::Manager* elements = m_Scene->m_ElementManager.get();
-    nn::gfx::GpuAddress address;
 
     // The rainbow coatings of the opaque and translucent collects.
-    s32 count = elements->pickup(
+    s32 count = m_Scene->m_ElementManager->pickup(
         [](const element::Element* e) {
             return (e->m_CollectType & 0x101) != 0 && static_cast<u32>(e->m_ShaderType - 0x11) < 2;
         },
@@ -98,32 +96,42 @@ void DeferredCoating::draw(CommandBuffer& buffer) {
     if (count > 0 && m_RainbowLut.IsValid()) {
         {
             std::shared_ptr<FrameBuffer> frame = m_Manager->m_FrameBuffer;
-            const nn::gfx::ColorTargetView* target = frame->m_ColorTargets[0];
-            buffer.current().SetRenderTargets(1, &target, frame->getDepthTarget());
+            frame->setRenderTarget(buffer, 0);
         }
         m_Manager->setScreenViewport(buffer);
-        m_Camera->m_Uniform.getGpuAddress(&address);
-        nn::gfx::CommandBuffer& cmd = buffer.current();
-        cmd.SetConstantBuffer(2, nn::gfx::ShaderStage_Vertex, address, 0x1f0);
-        cmd.SetConstantBuffer(2, nn::gfx::ShaderStage_Pixel, address, 0x1f0);
+        {
+            nn::gfx::GpuAddress address;
+            m_Camera->m_Uniform.getGpuAddress(&address);
+            nn::gfx::CommandBuffer& cmd = buffer.current();
+            cmd.SetConstantBuffer(2, nn::gfx::ShaderStage_Vertex, address, 0x1f0);
+            cmd.SetConstantBuffer(2, nn::gfx::ShaderStage_Pixel, address, 0x1f0);
+        }
         buffer.current().SetBlendState(&m_Opaque);
         buffer.current().SetDepthStencilState(&m_DepthEqual);
-        m_Constants.getGpuAddress(&address);
-        buffer.current().SetConstantBuffer(0xc, nn::gfx::ShaderStage_Pixel, address, m_Constants.m_Size);
         {
-            SceneDrawEvent event;
-            event.m_Buffer = &buffer;
+            s32 current = buffer.m_Current;
+            nn::gfx::GpuAddress constants = m_Constants.gpuAddress();
+            buffer.m_Buffers[current].SetConstantBuffer(0xc, nn::gfx::ShaderStage_Pixel, constants, m_Constants.m_Size);
+        }
+        {
+            SceneDrawEvent event = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, {}, 0, &buffer};
             m_Manager->m_Renderer->sendEvent(12, &event);
         }
         ExtraMaterials* materials = m_Manager->m_Renderer->m_ExtraMaterials.get();
-        materials->m_Buffer.getGpuAddress(&address);
-        buffer.current().SetUnorderedAccessBuffer(3, nn::gfx::ShaderStage_Pixel, address, materials->getSize());
+        {
+            nn::gfx::GpuAddress address;
+            materials->m_Buffer.getGpuAddress(&address);
+            s32 current = buffer.m_Current;
+            size_t size = materials->getSize();
+            buffer.m_Buffers[current].SetUnorderedAccessBuffer(3, nn::gfx::ShaderStage_Pixel, address, size);
+        }
 
         EnvObj* env = m_Manager->m_Renderer->find<EnvObj>("Environment");
-        if (m_EnvTexture.empty() || env == nullptr) {
+        // FAKE: branch weight on the no-env test; main lays the no-env tail out before the env tail (see docs/FAKES.md)
+        if (__builtin_expect_with_probability(m_EnvTexture.empty() || env == nullptr, 1, 0.6)) {
             buffer.current().SetTextureAndSampler(7, nn::gfx::ShaderStage_Pixel, m_RainbowLut, m_Sampler.m_Slot);
             m_Manager->m_Renderer->clearDrawCache();
-            elements->drawPicked(buffer, 5, 0x10);
+            m_Scene->m_ElementManager->drawPicked(buffer, 5, 0x10);
         } else {
             const char* name = m_EnvTexture.c_str();
             if (name != nullptr && name[0] != '\0') {
@@ -135,40 +143,49 @@ void DeferredCoating::draw(CommandBuffer& buffer) {
             }
             buffer.current().SetTextureAndSampler(7, nn::gfx::ShaderStage_Pixel, m_RainbowLut, m_Sampler.m_Slot);
             m_Manager->m_Renderer->clearDrawCache();
-            elements->drawPicked(buffer, 5, 0x10);
+            m_Scene->m_ElementManager->drawPicked(buffer, 5, 0x10);
             env->setTextures(buffer);
         }
     }
 
     // The elements of shader type 0x29.
-    count = elements->pickup(
+    count = m_Scene->m_ElementManager->pickup(
         [](const element::Element* e) { return (e->m_CollectType & 1) != 0 && e->m_ShaderType == 0x29; },
         [](const element::Element* a, const element::Element* b) { return a->m_Depth < b->m_Depth; });
     if (count > 0) {
         {
             std::shared_ptr<FrameBuffer> frame = m_Manager->m_FrameBuffer;
-            const nn::gfx::ColorTargetView* target = frame->m_ColorTargets[0];
-            buffer.current().SetRenderTargets(1, &target, frame->getDepthTarget());
+            frame->setRenderTarget(buffer, 0);
         }
         m_Manager->setScreenViewport(buffer);
-        m_Camera->m_Uniform.getGpuAddress(&address);
-        nn::gfx::CommandBuffer& cmd = buffer.current();
-        cmd.SetConstantBuffer(2, nn::gfx::ShaderStage_Vertex, address, 0x1f0);
-        cmd.SetConstantBuffer(2, nn::gfx::ShaderStage_Pixel, address, 0x1f0);
+        {
+            nn::gfx::GpuAddress address;
+            m_Camera->m_Uniform.getGpuAddress(&address);
+            nn::gfx::CommandBuffer& cmd = buffer.current();
+            cmd.SetConstantBuffer(2, nn::gfx::ShaderStage_Vertex, address, 0x1f0);
+            cmd.SetConstantBuffer(2, nn::gfx::ShaderStage_Pixel, address, 0x1f0);
+        }
         buffer.current().SetBlendState(&m_Opaque);
         buffer.current().SetDepthStencilState(&m_DepthEqual);
-        m_Constants.getGpuAddress(&address);
-        buffer.current().SetConstantBuffer(0xc, nn::gfx::ShaderStage_Pixel, address, m_Constants.m_Size);
         {
-            SceneDrawEvent event;
-            event.m_Buffer = &buffer;
+            s32 current = buffer.m_Current;
+            nn::gfx::GpuAddress constants = m_Constants.gpuAddress();
+            buffer.m_Buffers[current].SetConstantBuffer(0xc, nn::gfx::ShaderStage_Pixel, constants, m_Constants.m_Size);
+        }
+        {
+            SceneDrawEvent event = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, {}, 0, &buffer};
             m_Manager->m_Renderer->sendEvent(12, &event);
         }
         ExtraMaterials* materials = m_Manager->m_Renderer->m_ExtraMaterials.get();
-        materials->m_Buffer.getGpuAddress(&address);
-        buffer.current().SetUnorderedAccessBuffer(3, nn::gfx::ShaderStage_Pixel, address, materials->getSize());
+        {
+            nn::gfx::GpuAddress address;
+            materials->m_Buffer.getGpuAddress(&address);
+            s32 current = buffer.m_Current;
+            size_t size = materials->getSize();
+            buffer.m_Buffers[current].SetUnorderedAccessBuffer(3, nn::gfx::ShaderStage_Pixel, address, size);
+        }
         m_Manager->m_Renderer->clearDrawCache();
-        elements->drawPicked(buffer, 5, 0x25);
+        m_Scene->m_ElementManager->drawPicked(buffer, 5, 0x25);
     }
 
     // The third pass: clears m_Depth, draws into it with m_DepthLessEqual.
@@ -176,8 +193,7 @@ void DeferredCoating::draw(CommandBuffer& buffer) {
 }
 
 void DeferredCoating::foremostCoating(CommandBuffer& buffer) {
-    element::Manager* elements = m_Scene->m_ElementManager.get();
-    s32 count = elements->pickup(
+    s32 count = m_Scene->m_ElementManager->pickup(
         [](const element::Element* e) {
             const Shape* owner = e->m_Owner.get<Shape>();
             bool noOwner = owner == nullptr;
@@ -189,22 +205,28 @@ void DeferredCoating::foremostCoating(CommandBuffer& buffer) {
         },
         [](const element::Element* a, const element::Element* b) { return a->m_Depth < b->m_Depth; });
     if (count > 0) {
-        const nn::gfx::ColorTargetView* target = m_Manager->m_FrameBuffer->m_Colors[0]->m_Targets.get();
+        const nn::gfx::ColorTargetView* target =
+            std::shared_ptr<FrameBuffer>(m_Manager->m_FrameBuffer)->m_Colors[0]->m_Targets.get();
         nn::gfx::DepthStencilView* depth = m_Depth->m_Targets.get();
         buffer.current().ClearDepthStencil(depth, 1.0f, 0, nn::gfx::DepthStencilClearMode_DepthStencil, nullptr);
         buffer.current().SetRenderTargets(1, &target, depth);
         m_Manager->setScreenViewport(buffer);
-        nn::gfx::GpuAddress address;
-        m_Camera->m_Uniform.getGpuAddress(&address);
-        nn::gfx::CommandBuffer& cmd = buffer.current();
-        cmd.SetConstantBuffer(2, nn::gfx::ShaderStage_Vertex, address, 0x1f0);
-        cmd.SetConstantBuffer(2, nn::gfx::ShaderStage_Pixel, address, 0x1f0);
+        {
+            nn::gfx::GpuAddress address;
+            m_Camera->m_Uniform.getGpuAddress(&address);
+            nn::gfx::CommandBuffer& cmd = buffer.current();
+            cmd.SetConstantBuffer(2, nn::gfx::ShaderStage_Vertex, address, 0x1f0);
+            cmd.SetConstantBuffer(2, nn::gfx::ShaderStage_Pixel, address, 0x1f0);
+        }
         buffer.current().SetBlendState(&m_Opaque);
         buffer.current().SetDepthStencilState(&m_DepthLessEqual);
-        m_Constants.getGpuAddress(&address);
-        buffer.current().SetConstantBuffer(0xc, nn::gfx::ShaderStage_Pixel, address, m_Constants.m_Size);
+        {
+            s32 current = buffer.m_Current;
+            nn::gfx::GpuAddress constants = m_Constants.gpuAddress();
+            buffer.m_Buffers[current].SetConstantBuffer(0xc, nn::gfx::ShaderStage_Pixel, constants, m_Constants.m_Size);
+        }
         m_Manager->m_Renderer->clearDrawCache();
-        elements->drawPicked(buffer, 5, 0xc);
+        m_Scene->m_ElementManager->drawPicked(buffer, 5, 0xc);
     }
 }
 

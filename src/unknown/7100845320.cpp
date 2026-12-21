@@ -88,8 +88,10 @@ MovieStatus MovieAudioOut::open(s32 sampleRate, s32 channelCount, bool* resample
     }
 
     // Each buffer starts silent; with the resampler its data goes through it first.
-    s32 frameBytes = m_InputChannels * (s32)m_SampleByteSize * 16;
-    size_t dataSize = (size_t)(s64)frameBytes <= m_BufferSize ? frameBytes : (s32)m_BufferSize;
+    s32 inputChannels = m_InputChannels;
+    s32 sampleByteSize = (s32)m_SampleByteSize;
+    s32 frameBytes = inputChannels * sampleByteSize * 16;
+    s32 dataSize = (size_t)(s64)frameBytes <= m_BufferSize ? frameBytes : (s32)m_BufferSize;
     s32 outCount = 0;
     for (s32 i = 0; i < MOVIE_AUDIO_OUT_BUFFER_COUNT; i++) {
         size_t bufferSize = m_BufferSize;
@@ -106,7 +108,9 @@ MovieStatus MovieAudioOut::open(s32 sampleRate, s32 channelCount, bool* resample
                 return MOVIE_STATUS_OUT_OF_MEMORY;
             }
             memset(resampled, 0, resampledSize);
-            s32 inCount = (s32)dataSize / (s32)m_SampleByteSize;
+            // FAKE: the first buffer divides by the byte size read for frameBytes, the others
+            // reread m_SampleByteSize (main reuses the first read only on the peeled first pass).
+            s32 inCount = dataSize / (i == 0 ? sampleByteSize : (s32)m_SampleByteSize);
             nn::audio::ProcessResamplerBuffer(&m_Resampler, &outCount, (int16_t*)resampled, resampledSize,
                                               (const int16_t*)data, inCount);
             s32 size = outCount * channelCount * (s32)nn::audio::GetSampleByteSize(m_SampleFormat);

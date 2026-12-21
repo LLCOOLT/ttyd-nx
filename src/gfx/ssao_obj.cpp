@@ -8,6 +8,7 @@
 #include "gfx/manager.h"
 #include "gfx/param_archive.h"
 #include "gfx/util/state.h"
+#include "fake.h"
 
 namespace gfx {
 
@@ -57,13 +58,16 @@ SsaoObj::SsaoObj(Manager& manager)
     m_PointSampler.initialize(
         [](nn::gfx::SamplerInfo& info) { info.SetFilterMode(nn::gfx::FilterMode_MinPoint_MagPoint_MipPoint); },
         &m_Finalizer);
+    // FAKE: `self` laundered after the linear-sampler call (before its std::function temporary dies) so the
+    // unrolled m_StencilTests loop gets fresh GEPs instead of reusing the constructor's this+0x8b0/0x8cc.
+    SsaoObj* self = this;
     m_LinearSampler.initialize(
         [](nn::gfx::SamplerInfo& info) { info.SetFilterMode(nn::gfx::FilterMode_MinLinear_MagLinear_MipLinear); },
-        &m_Finalizer);
+        &m_Finalizer), ({ FAKE_VALUE(self); });
 
     for (s32 i = 0; i < 2; i++) {
         util::InitializeDepthStencilState(
-            &m_StencilTests[i],
+            &self->m_StencilTests[i],
             [i](nn::gfx::DepthStencilStateInfo& info) {
                 u8 mask = i == 1 ? 0x48 : 0x40;
                 SetStencilEqual(info, mask, mask, mask);

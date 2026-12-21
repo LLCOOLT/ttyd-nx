@@ -214,43 +214,60 @@ s32 GetStatusPoseType(BTLUNIT* unit) {
 
 // 0x71007a3ca4
 void BTLUNIT::disp() {
-    if (m_KindId == UNITKIND_MARIO_ETC && m_UnitWork[2].getInt() != 0) {
-        if (BTLUNIT* ref = g_BattleWork->getUnit(m_UnitWork[0].getInt())) {
-            if ((!IsEventRunning(ref->m_AttackEventContext) || (ref->m_AttackEventMode & 4) != 0) &&
-                !IsEventRunning(ref->m_DamageEventContext)) {
-                math::Vec3 refPos = ref->m_Position;
-                f32 z = refPos.get_z() + 3.0f;
-                math::Vec3 pos = m_Position;
-                f32 y = g_BattleWork->m_StageData->m_Depth < z ? g_BattleWork->m_StageData->m_AudienceAreaHeight : 0.0f;
-                y += ref->m_DispOffset.get_y();
-                switch (m_UnitWork[2].getInt()) {
-                case 2: {
-                    f32 x = pos.get_x();
-                    if (std::fabsf(x - refPos.get_x()) > 10.0f) {
-                        if (refPos.get_x() > x) {
-                            x += (refPos.get_x() - x) - 10.0f;
-                        } else {
-                            x -= (x - refPos.get_x()) - 10.0f;
+    if (m_KindId == UNITKIND_MARIO_ETC) {
+        bool work2NonZero = true;
+        switch (m_UnitWork[2].m_Type) {
+        case UNITWORK_POINTER:
+        case UNITWORK_STRING:
+            work2NonZero = m_UnitWork[2].m_Value.i != 0;
+            break;
+        case UNITWORK_INT:
+            work2NonZero = static_cast<s32>(m_UnitWork[2].m_Value.i) != 0;
+            break;
+        case UNITWORK_FLOAT:
+            work2NonZero = static_cast<s32>(m_UnitWork[2].m_Value.f) != 0;
+            break;
+        default:
+            break;
+        }
+        if (work2NonZero) {
+            if (BTLUNIT* ref = g_BattleWork->getUnit(m_UnitWork[0].getInt())) {
+                if ((!IsEventRunning(ref->m_AttackEventContext) || (ref->m_AttackEventMode & 4) != 0) &&
+                    !IsEventRunning(ref->m_DamageEventContext)) {
+                    math::Vec3 refPos = ref->m_Position;
+                    f32 z = refPos.get_z() + 3.0f;
+                    math::Vec3 pos = m_Position;
+                    f32 y = g_BattleWork->m_StageData->m_Depth < z ? g_BattleWork->m_StageData->m_AudienceAreaHeight : 0.0f;
+                    y += ref->m_DispOffset.get_y();
+                    switch (m_UnitWork[2].getInt()) {
+                    case 2: {
+                        f32 x = pos.get_x();
+                        if (std::fabsf(x - refPos.get_x()) > 10.0f) {
+                            if (refPos.get_x() > x) {
+                                x += (refPos.get_x() - x) - 10.0f;
+                            } else {
+                                x -= (x - refPos.get_x()) - 10.0f;
+                            }
                         }
+                        pos = math::Vec3(x, refPos.get_y(), z);
+                        break;
                     }
-                    pos = math::Vec3(x, refPos.get_y(), z);
-                    break;
-                }
-                case 3:
-                    if (std::fabsf(pos.get_x() - refPos.get_x()) < 1.0f) {
-                        m_UnitWork[2] = 1;
+                    case 3:
+                        if (std::fabsf(pos.get_x() - refPos.get_x()) < 1.0f) {
+                            m_UnitWork[2] = 1;
+                            pos = math::Vec3(refPos.get_x(), y, z);
+                        } else if (refPos.get_x() > pos.get_x()) {
+                            pos = math::Vec3(pos.get_x() + 1.0f, y, z);
+                        } else {
+                            pos = math::Vec3(pos.get_x() - 1.0f, y, z);
+                        }
+                        break;
+                    default:
                         pos = math::Vec3(refPos.get_x(), y, z);
-                    } else if (refPos.get_x() > pos.get_x()) {
-                        pos = math::Vec3(pos.get_x() + 1.0f, y, z);
-                    } else {
-                        pos = math::Vec3(pos.get_x() - 1.0f, y, z);
+                        break;
                     }
-                    break;
-                default:
-                    pos = math::Vec3(refPos.get_x(), y, z);
-                    break;
+                    m_Position = pos;
                 }
-                m_Position = pos;
             }
         }
     }
@@ -349,11 +366,20 @@ void BTLUNIT::disp() {
             }
             u32 oldFlags = parts->m_AnimeFlags;
             parts->m_AnimeFlags = oldFlags & ~(disp::BTL_ANMFLG_CHANGE_TRG | 0x800u);
-            bool force = (oldFlags & disp::BTL_ANMFLG_FORCE_POSE_CHANGE) != 0;
             if (oldFlags & 0x400u) {
-                model->changeAnime(poseName, parts->m_PoseBlend, 0, force, false);
+                if (oldFlags & disp::BTL_ANMFLG_FORCE_POSE_CHANGE) {
+                    model->changeAnime(poseName, parts->m_PoseBlend, 0, true, false);
+                } else {
+                    model->changeAnime(poseName, parts->m_PoseBlend, 0, false, false);
+                }
             } else {
-                if (model->changeAnime(poseName, 0.0f, 0, force, false)) {
+                bool changed;
+                if (oldFlags & disp::BTL_ANMFLG_FORCE_POSE_CHANGE) {
+                    changed = model->changeAnime(poseName, 0.0f, 0, true, false);
+                } else {
+                    changed = model->changeAnime(poseName, 0.0f, 0, false, false);
+                }
+                if (changed) {
                     if (gfx::ModelAnim* anim = model->m_ModelLoads.m_Model.get()->getObj()->m_AnimSet->m_Anims[0].get()) {
                         anim->m_Speed = 1.0f;
                     }
@@ -368,21 +394,19 @@ void BTLUNIT::disp() {
             parts->m_Unknown4d0 = 0;
             parts->m_AnimeFlags &= ~(0x400u | disp::BTL_ANMFLG_FORCE_POSE_CHANGE);
 
-            bool paper = false;
-            bool disp = false;
+            bool hasPaper = false;
             if (!(parts->m_AnimeFlags & disp::BTL_ANMFLG_PERA_DIRECT)) {
                 parts->m_DispMode = 1;
-                disp = true;
                 getStatus(STATUS_TRANS, &turn, &power);
                 if (turn != 0 || parts->m_Alpha != 0xff) {
                     parts->m_DispMode = 7;
-                    paper = true;
+                    hasPaper = true;
+                } else {
+                    parts->m_DispMode = 0;
                 }
             } else {
                 parts->m_DispMode = 0;
-                paper = true;
             }
-            bool hasPaper = false;
             if ((parts->m_AnimeFlags &
                  (disp::BTL_ANMFLG_DIRECT | disp::BTL_ANMFLG_DAMAGE | disp::BTL_ANMFLG_COMMAND)) !=
                 disp::BTL_ANMFLG_DIRECT) {
@@ -390,20 +414,16 @@ void BTLUNIT::disp() {
                 getStatus(STATUS_TRANS, &turn, &power);
                 if (turn != 0 || parts->m_Alpha != 0xff) {
                     parts->m_DispMode = 7;
-                    disp = true;
-                } else {
-                    getStatus(STATUS_DODGE, &turn, &power);
-                    if (turn != 0) {
-                        parts->m_DispMode = 4;
-                        disp = true;
-                    }
-                }
-                paper = true;
-            }
-            if (paper) {
-                if (disp && !(parts->m_Attribute & PARTSATTR_DisablePaperAnim)) {
                     hasPaper = true;
-                } else {
+                }
+                getStatus(STATUS_DODGE, &turn, &power);
+                if (turn != 0) {
+                    parts->m_DispMode = 4;
+                    hasPaper = true;
+                }
+            }
+            if (hasPaper) {
+                if (parts->m_Attribute & PARTSATTR_DisablePaperAnim) {
                     parts->m_DispMode = 0;
                     hasPaper = false;
                 }
@@ -529,21 +549,20 @@ void BTLUNIT::disp() {
                         model->m_Dir = dirAngle;
                     } else {
                         f32 dispScale = ui::g_DispScale;
+                        math::Vec3 sumPos = unitPos + offsetPos;
+                        math::Vec3 diffDisp = unitDisp - dispOffset;
                         model->m_2ndRot = math::Vec3(rot.get_x(), rotY, rot.get_z());
                         model->m_RotCenter = rotCenter;
                         model->m_Position.Set(
-                            (unitPos.get_x() + faceSign * offsetPos.get_x()) * dispScale +
-                                (unitDisp.get_x() - dispOffset.get_x()) * dispScale,
-                            (unitPos.get_y() + offsetPos.get_y() + floatOffsetY) * dispScale +
-                                (unitDisp.get_y() - dispOffset.get_y()) * dispScale,
-                            (unitPos.get_z() + offsetPos.get_z()) * dispScale +
-                                (unitDisp.get_z() - dispOffset.get_z()) * dispScale);
+                            (unitPos.get_x() + faceSign * offsetPos.get_x()) * dispScale + diffDisp.get_x() * dispScale,
+                            (sumPos.get_y() + floatOffsetY) * dispScale + diffDisp.get_y() * dispScale,
+                            sumPos.get_z() * dispScale + diffDisp.get_z() * dispScale);
                         model->m_Scale = math::Vec3(scaleX, scaleY, scaleZ);
                         model->m_Dir = dirAngle;
-                        if (parts->m_FirstDisp) {
-                            parts->m_FirstDisp = false;
-                            model->applyDir(true, false);
-                        }
+                    }
+                    if (parts->m_FirstDisp) {
+                        parts->m_FirstDisp = false;
+                        model->applyDir(true, false);
                     }
                 } else {
                     f32 dirAngle = parts->m_FaceDirection >= 0 ? 90.0f : 270.0f;
@@ -568,8 +587,12 @@ void BTLUNIT::disp() {
                     f32 rotY = rot.get_y();
                     math::Vec3 offsetPos = parts->m_OffsetPos;
                     math::Vec3 partsPos = parts->m_Position;
-                    math::Vec3 dispOffset = parts->m_DispOffset;
-                    math::Vec3 partsRotOff = parts->m_RotateOffset;
+                    f32 dispOffX = parts->m_DispOffset.get_x();
+                    f32 dispOffY = parts->m_DispOffset.get_y();
+                    f32 dispOffZ = parts->m_DispOffset.get_z();
+                    f32 rotOffX = parts->m_RotateOffset.get_x();
+                    f32 rotOffY = parts->m_RotateOffset.get_y();
+                    f32 rotOffZ = parts->m_RotateOffset.get_z();
 
                     if (model->m_Direction.m_PeraType == 5) {
                         dirAngle -= 90.0f;
@@ -586,8 +609,7 @@ void BTLUNIT::disp() {
                     }
 
                     f32 dispScale = ui::g_DispScale;
-                    math::Vec3 rotCenter(partsRotOff.get_x() * dispScale, partsRotOff.get_y() * dispScale,
-                                         partsRotOff.get_z() * dispScale);
+                    math::Vec3 rotCenter(rotOffX * dispScale, rotOffY * dispScale, rotOffZ * dispScale);
 
                     if (model->m_Ride != nullptr && model->m_Ride->chr.get() != nullptr && model->m_Ride->moveOnly) {
                         model->m_2ndRot = math::Vec3(rot.get_x(), rotY, rot.get_z());
@@ -598,16 +620,15 @@ void BTLUNIT::disp() {
                         math::Vec3 sumPos = partsPos + offsetPos;
                         model->m_2ndRot = math::Vec3(rot.get_x(), rotY, rot.get_z());
                         model->m_RotCenter = rotCenter;
-                        model->m_Position.Set(sumPos.get_x() * dispScale - dispOffset.get_x() * dispScale,
-                                              (sumPos.get_y() + floatOffsetY) * dispScale -
-                                                  dispOffset.get_y() * dispScale,
-                                              sumPos.get_z() * dispScale - dispOffset.get_z() * dispScale);
+                        model->m_Position.Set(sumPos.get_x() * dispScale - dispOffX * dispScale,
+                                              (sumPos.get_y() + floatOffsetY) * dispScale - dispOffY * dispScale,
+                                              sumPos.get_z() * dispScale - dispOffZ * dispScale);
                         model->m_Scale = math::Vec3(scaleX, scaleY, scaleZ);
                         model->m_Dir = dirAngle;
-                        if (parts->m_FirstDisp) {
-                            parts->m_FirstDisp = false;
-                            model->applyDir(true, false);
-                        }
+                    }
+                    if (parts->m_FirstDisp) {
+                        parts->m_FirstDisp = false;
+                        model->applyDir(true, false);
                     }
                 }
 
@@ -690,14 +711,12 @@ void BTLUNIT::disp() {
 
                 f32 blurColorFloat;
                 std::memcpy(&blurColorFloat, parts->m_DrawColor, sizeof(f32));
+                math::Mtx43 mtx;
+                std::memcpy(&mtx, &model->m_ModelLoads.m_Model.get()->getSrt().m_WorldMatrix, sizeof(mtx));
                 if (parts->m_Attribute & PARTSATTR_BlurOn) {
-                    PartsBlurControl(parts, 1,
-                                     math::Mtx43(model->m_ModelLoads.m_Model.get()->getSrt().m_WorldMatrix._m),
-                                     blurColorFloat);
+                    PartsBlurControl(parts, 1, mtx, blurColorFloat);
                 } else {
-                    PartsBlurControl(parts, 0,
-                                     math::Mtx43(model->m_ModelLoads.m_Model.get()->getSrt().m_WorldMatrix._m),
-                                     blurColorFloat);
+                    PartsBlurControl(parts, 0, mtx, blurColorFloat);
                 }
             }
 
@@ -720,8 +739,8 @@ void BTLUNIT::disp() {
                     }
                     if (blurWork.pose != blurWork.anime) {
                         blurModel->changeAnime(blurWork.pose.c_str(), 0.0f, 0, false, false);
+                        blurModel->m_ModelLoads.m_Model.get()->disableSoundSignal(true, true);
                     }
-                    blurModel->m_ModelLoads.m_Model.get()->disableSoundSignal(true, true);
                     blurModel->m_ModelLoads.m_Model.get()->setAnimeFrame(blurWork.frame, 0);
                     if (gfx::ModelAnim* blurAnim =
                             blurModel->m_ModelLoads.m_Model.get()->getObj()->m_AnimSet->m_Anims[0].get()) {
@@ -779,7 +798,9 @@ void BTLUNIT::disp() {
             }
         }
 
-            if ((m_Attribute & UNITATTR_NoShadow) || (parts->m_Attribute & PARTSATTR_ShadowOff)) {
+            if (m_Attribute & UNITATTR_NoShadow) {
+                model->disableShadow();
+            } else if (parts->m_Attribute & PARTSATTR_ShadowOff) {
                 model->disableShadow();
             } else {
                 model->enableShadow();
@@ -816,8 +837,8 @@ void BTLUNIT::disp() {
     } else {
         if (item::Item* icon = m_StolenItemIcon.get()) {
             icon->attach();
+            InvalidateHandle(m_StolenItemIcon);
         }
-        m_StolenItemIcon.assign(nullptr);
     }
 
     if (m_PossessionItem != "ITEM_NULL") {
@@ -837,11 +858,21 @@ void BTLUNIT::disp() {
                 break;
             }
         }
-    } else if (!(g_BattleWork->m_BattleFlags2 & 0x20000)) {
+    } else if (g_BattleWork->m_BattleFlags2 & BATTLE_FLAG2_FORCE_ITEM_ICONS) {
+        switch (m_KindId) {
+        case UNITKIND_ENEMY:
+        case UNITKIND_MARIO:
+        case UNITKIND_PARTY:
+            UnitItemDisp(this);
+            break;
+        default:
+            break;
+        }
+    } else {
         if (item::Item* icon = m_PossessionItemIcon.get()) {
             icon->attach();
+            InvalidateHandle(m_PossessionItemIcon);
         }
-        m_PossessionItemIcon.assign(nullptr);
     }
 }
 

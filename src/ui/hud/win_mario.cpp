@@ -294,9 +294,11 @@ inline void PrintStyled(msg::TextWriter* writer, const char16_t* text, s32 lengt
     writer->StartPrint();
     writer->resetCursor();
     msg::SetTextStyle(writer, style);
-    nn::font::TextWriterBase<u16> printer(*writer);
-    printer.PrintImpl(reinterpret_cast<const u16*>(text), length, 0, nullptr, nullptr);
-    writer->SetCursor(printer.GetCursorX(), printer.GetCursorY());
+    {
+        nn::font::TextWriterBase<u16> printer(*writer);
+        printer.PrintImpl(reinterpret_cast<const u16*>(text), length, 0, nullptr, nullptr);
+        writer->SetCursor(printer.GetCursorX(), printer.GetCursorY());
+    }
     writer->EndPrint();
 }
 
@@ -319,11 +321,11 @@ inline s32 CountPresentPartners() {
 
 }  // namespace
 
-// The weapons of Mario's special moves, by WIN_MARIO_CURSOR_SKILL order (0x7100ecc288).
-const char* const g_MarioSkillWeapons[WIN_MARIO_SKILL_COUNT] = {
-    "MARIO_WEAPON_GENKI0", "MARIO_WEAPON_DEKA",    "MARIO_WEAPON_BAKUGAME", "MARIO_WEAPON_MUKI",
-    "MARIO_WEAPON_SCISSOR", "MARIO_WEAPON_GENKI1", "MARIO_WEAPON_SUKI",     "MARIO_WEAPON_ZUBASTAR",
-};
+// g_MarioSkillWeapons (0x7100ecc288, hud_3.h) is defined in another file, next to the battle
+// weapon names of seq_command.h (0x7100ecc258-0x7100ecc280): main reaches it through the GOT
+// Its entries, by WIN_MARIO_CURSOR_SKILL order:
+// "MARIO_WEAPON_GENKI0", "MARIO_WEAPON_DEKA", "MARIO_WEAPON_BAKUGAME", "MARIO_WEAPON_MUKI",
+// "MARIO_WEAPON_SCISSOR", "MARIO_WEAPON_GENKI1", "MARIO_WEAPON_SUKI", "MARIO_WEAPON_ZUBASTAR".
 
 // 0x71004abb80
 void winMarioInit(WinWork* wp) {
@@ -919,35 +921,33 @@ s32 winMarioMain(WinWork* wp) {
                         FadeInBehind(z);
                         picture->playAnim("Wdw_AcImg_In", 0, false, false, false);
                         picture->playAnim("Wdw_AcImg_Type_SpSkill", 1, false, false, false);
-                        if (!picture->m_Parts.empty()) {
-                            if (gfx::ModelAnim* anim = picture->m_Model->m_Obj->m_AnimSet->m_Anims[1].get()) {
-                                anim->m_Speed = 0.0f;
-                            }
-                            picture->setAnimFrame(1, static_cast<f32>(skill));
-                        }
+                        picture->setAnimSpeed(1, 0.0f);
+                        picture->setAnimFrame(1, static_cast<f32>(skill));
                         if (picture->m_Model != nullptr) {
                             picture->m_Model->m_Translate = float32x4_t{0.0f, 0.0f, z, 0.0f};
                         }
-                        const char* name = g_MarioSkillWeapons[skill];
-                        snd::fnd::StringFind<wld::btl::data::WEAPON>::SearchData** found =
-                            wld::btl::data::g_WeaponTable.SearchHash(name, snd::fnd::CalcCrc32(name, 0));
-                        const wld::btl::data::WEAPON* weapon = found != nullptr ? (*found)->m_Data : nullptr;
+                        const wld::btl::data::WEAPON* weapon = FindMarioSkillWeapon(skill);
 
-                        msg::pm2::InsertValues values;
-                        values.values[0] = msg::Message::Value(weapon->m_MsgName);
-                        char16_t text[0x80];
-                        s32 length = msg::pm2::ExpandText(values, text, 0x100, "Wdw_AcImg_00");
-                        PrintStyled(NodeWriter(picture, "Txt_Title"), text, length, "Wdw_AcImg_00");
+                        {
+                            msg::pm2::InsertValues values;
+                            values.values[0] = msg::Message::Value(weapon->m_MsgName);
+                            char16_t text[0x80];
+                            s32 length = msg::pm2::ExpandText(values, text, 0x100, "Wdw_AcImg_00");
+                            PrintStyled(NodeWriter(picture, "Txt_Title"), text, length, "Wdw_AcImg_00");
+                        }
+                        {
+                            msg::pm2::InsertValues values;
+                            values.values[0] = msg::Message::Value(weapon->m_MsgAc);
+                            char16_t text[0x80];
+                            s32 length = msg::pm2::ExpandText(values, text, 0x100, "Wdw_AcImg_02");
+                            PrintStyled(NodeWriter(picture, "Txt_Ac"), text, length, "Wdw_AcImg_02");
+                        }
 
-                        values.values[0] = msg::Message::Value(weapon->m_MsgAc);
-                        length = msg::pm2::ExpandText(values, text, 0x100, "Wdw_AcImg_02");
-                        PrintStyled(NodeWriter(picture, "Txt_Ac"), text, length, "Wdw_AcImg_02");
-
-                        if (weapon->m_MsgNote != nullptr) {
+                        if (const char* note = weapon->m_MsgNote) {
                             msg::TextWriter* writer = NodeWriter(picture, "Txt_Note");
                             writer->StartPrint();
                             writer->resetCursor();
-                            msg::CalcLabelWidth(writer, weapon->m_MsgNote);
+                            msg::CalcLabelWidth(writer, note);
                             writer->EndPrint();
                         }
                     });

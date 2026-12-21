@@ -122,12 +122,10 @@ struct StageObjectFixData {
     // The model (a battle set's map objects; map::Manager::entryStageMobjs makes them).
     const char* m_ModelId;  // 0x10
     u8 pad_18[0x20 - 0x18];
-    // Where the object stands and how it is turned (x, y, z; float arrays so that the built-in
-    // tables are constant data).
-    f32 m_Position[3];  // 0x20
-    u8 pad_2c[0x30 - 0x2c];
-    f32 m_Rotation[3];  // 0x30
-    u8 pad_3c[0x40 - 0x3c];
+    // Where the object stands and how it is turned (StageWork::init copies them with
+    // Vec3::operator=, lane by lane; the built-in tables stay constant data).
+    math::Vec3 m_Position;  // 0x20
+    math::Vec3 m_Rotation;  // 0x30
     u32 m_OpenDelay;
     u32 m_DestroyDelay;
     u32 m_StayDelay;

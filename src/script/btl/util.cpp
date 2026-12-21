@@ -1,5 +1,6 @@
 // The script namespace `btl::util`: natives for battle helpers.
 
+#include <cstdlib>
 #include <string>
 #include <vector>
 
@@ -47,7 +48,7 @@ struct StealPriority {
     s32 m_Priority;
 };
 
-// 0x7100edfc28
+// 0x7100edfc28, ended by a null entry
 static const StealPriority s_StealPriorities[] = {
     {"ITEM_BADGE_GATSUN_JUMP", 2},
     {"ITEM_BADGE_TUGITUGI_JUMP", 2},
@@ -137,6 +138,7 @@ static const StealPriority s_StealPriorities[] = {
     {"ITEM_BADGE_3KAI_ITEM", 3},
     {"ITEM_BADGE_MUSIC_CHANGE", 0},
     {"ITEM_BADGE_SUPER_EMBLEM_GOLD", 1},
+    {nullptr, 0},
 };
 
 // A badge Mario has of steal priority `pri`, "ITEM_NULL" for none: the badges are shuffled, and
@@ -145,15 +147,15 @@ static const StealPriority s_StealPriorities[] = {
 // One copy per priority, each inlined into its one thief; the three copies' push_back calls keep
 // vector<string>::push_back out of line, as main has it.
 template <s32 pri>
-static std::string StealBadge() {
+static as::string StealBadge() {
     std::string result = "ITEM_NULL";
     std::vector<std::string> badges;
     s32 count = pouch::g_PouchData->getHaveBadgeCount();
-    for (s32 i = 0; i < count; i++) {
-        badges.push_back(std::string(pouch::g_PouchData->haveBadges[i]));
+    for (s32 i = 0; i < count;) {
+        badges.push_back(std::string(pouch::g_PouchData->haveBadges[i++]));
     }
+    s32 max = std::abs(count) - 1;
     if (count > 0) {
-        s32 max = (count < 0 ? -count : count) - 1;
         for (s32 n = count; n != 0; n--) {
             s32 a = std::uniform_int_distribution<s32>(0, max)(math::g_RandomEngine);
             s32 b = std::uniform_int_distribution<s32>(0, max)(math::g_RandomEngine);
@@ -162,12 +164,12 @@ static std::string StealBadge() {
             badges[b] = tmp;
         }
         s32 index = std::uniform_int_distribution<s32>(0, max)(math::g_RandomEngine);
-        s32 tries = count < 2 ? 1 : count;
-        for (s32 n = 0; n != tries; n++) {
+        u32 tries = u32(count) < 2 ? 1 : u32(count);
+        for (u32 n = 0; n != tries; n++) {
             const StealPriority* entry = nullptr;
-            for (const StealPriority& e : s_StealPriorities) {
-                if (badges[index] == e.m_Item) {
-                    entry = &e;
+            for (s32 i = 0; s_StealPriorities[i].m_Item != nullptr; i++) {
+                if (badges[index] == s_StealPriorities[i].m_Item) {
+                    entry = &s_StealPriorities[i];
                     break;
                 }
             }
@@ -182,22 +184,22 @@ static std::string StealBadge() {
         }
     }
     as::Context::current()->done();
-    return result;
+    return as::string(result.c_str());
 }
 
 // 0x71007637a0
 static as::string _steal_pri0() {
-    return as::string(StealBadge<1>().c_str());
+    return StealBadge<1>();
 }
 
 // 0x7100763c10
 static as::string _steal_pri1() {
-    return as::string(StealBadge<2>().c_str());
+    return StealBadge<2>();
 }
 
 // 0x7100764080
 static as::string _steal_pri2() {
-    return as::string(StealBadge<3>().c_str());
+    return StealBadge<3>();
 }
 
 static as::RegisterNamespace s_Namespace("btl::util");

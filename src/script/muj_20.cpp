@@ -1,5 +1,8 @@
 // The script namespace `muj_20`.
 
+// FAKE: SetAnimeTable's `Id` is noescape here, as link-time optimisation infers it in main for this
+// unit: elmos1000tai_nannpc_mode_setup's closing done() stays a tail call (docs/FAKES.md).
+#define WLD_FLD_NANNPC_ANIME_ID_NOESCAPE
 #include "as/context.h"
 #include "as/register.h"
 #include "as/string.h"
@@ -9,6 +12,7 @@
 #include "math/angle.h"
 #include "math/bezier.h"
 #include "math/interp.h"
+#include "math/math.h"
 #include "math/quat.h"
 #include "math/random.h"
 #include "nn/os/os_Tick.h"
@@ -17,6 +21,64 @@
 #include <cstdlib>
 #include <random>
 #include "wld/fld/nannpc.h"
+
+// FAKE: libc++ 13's uniform_int_distribution for u32, as the class template but without the
+// overlay's noinline on the two-argument operator() (docs/FAKES.md): main inlines the crowd's u32
+// draws (only this unit uses them); the overlay keeps the int draws out of line.
+template <>
+class std::uniform_int_distribution<u32> {
+public:
+    typedef u32 result_type;
+
+    class param_type {
+        result_type __a_;
+        result_type __b_;
+
+    public:
+        typedef uniform_int_distribution distribution_type;
+
+        explicit param_type(result_type __a = 0, result_type __b = std::numeric_limits<result_type>::max())
+            : __a_(__a), __b_(__b) {}
+
+        result_type a() const { return __a_; }
+        result_type b() const { return __b_; }
+    };
+
+private:
+    param_type __p_;
+
+public:
+    explicit uniform_int_distribution(result_type __a, result_type __b = std::numeric_limits<result_type>::max())
+        : __p_(param_type(__a, __b)) {}
+
+    template <class _URNG>
+    result_type operator()(_URNG& __g) {
+        return (*this)(__g, __p_);
+    }
+    template <class _URNG>
+    result_type operator()(_URNG& __g, const param_type& __p);
+};
+
+template <class _URNG>
+u32 std::uniform_int_distribution<u32>::operator()(_URNG& __g, const param_type& __p) {
+    typedef u32 _UIntType;
+    const _UIntType _Rp = _UIntType(__p.b()) - _UIntType(__p.a()) + _UIntType(1);
+    if (_Rp == 1)
+        return __p.a();
+    const size_t _Dt = std::numeric_limits<_UIntType>::digits;
+    typedef std::__independent_bits_engine<_URNG, _UIntType> _Eng;
+    if (_Rp == 0)
+        return static_cast<result_type>(_Eng(__g, _Dt)());
+    size_t __w = _Dt - std::__libcpp_clz(_Rp) - 1;
+    if ((_Rp & (std::numeric_limits<_UIntType>::max() >> (_Dt - __w))) != 0)
+        ++__w;
+    _Eng __e(__g, __w);
+    _UIntType __u;
+    do {
+        __u = __e();
+    } while (__u >= _Rp);
+    return static_cast<result_type>(__u + __p.a());
+}
 
 namespace muj_20 {
 
@@ -326,27 +388,31 @@ static void elmos1000tai_nannpc_mode_setup(u32 initFixedSeed) {
         npc->frameNum = i;
         npc->dir = 90.0f;
         f32 startX, startZ, endX, endZ, len, r;
-        do {
-            u32 angle = std::uniform_int_distribution<u32>(0, 359)(muj_20::g_Random);
+        for (;;) {
+            s32 angle = std::uniform_int_distribution<u32>(0, 359)(muj_20::g_Random);
             // The ring is farther out towards the back (180 degrees).
-            s32 off = std::abs(180 - static_cast<s32>(angle));
+            s32 off = std::abs(180 - angle);
             s32 outer = 630;
             if (off < 70) {
                 outer = ((70 - off) * 1000) / 70 + 630;
             }
             f32 rad = static_cast<f32>(angle) * 6.2831855f / 360.0f;
-            f32 s = std::sin(rad);
-            f32 c = std::cos(rad);
-            f32 k = c >= 0.0f ? 0.64f : 0.5f;
+            f32 s = math::SinRad(rad);
+            f32 c = math::CosRad(rad);
+            f32 k = c < 0.0f ? 0.5f : 0.64f;
+            f32 innerZ = k * 300.0f;
             startX = (s * 270.0f + 0.0f) * 0.1f;
-            startZ = (c * k * 300.0f - 100.0f) * 0.1f;
-            endX = (static_cast<f32>(outer) * 0.9f * s + 0.0f) * 0.1f;
-            endZ = (c * k * static_cast<f32>(outer) - 100.0f) * 0.1f;
-            f32 dx = startX - endX;
-            f32 dz = startZ - endZ;
-            len = math::Vec3(dx, 0.0f, dz).Length();
-            r = static_cast<f32>(std::uniform_int_distribution<u32>(0, 65)(muj_20::g_Random));
-        } while (len < r);
+            startZ = (c * innerZ - 100.0f) * 0.1f;
+            f32 outerX = static_cast<f32>(outer) * 0.9f;
+            f32 outerZ = k * static_cast<f32>(outer);
+            endX = (outerX * s + 0.0f) * 0.1f;
+            endZ = (c * outerZ - 100.0f) * 0.1f;
+            len = math::Vec3Static::Distance(math::Vec3(startX, 0.0f, startZ), math::Vec3(endX, 0.0f, endZ));
+            r = static_cast<f32>(static_cast<s32>(std::uniform_int_distribution<u32>(0, 65)(muj_20::g_Random)));
+            if (len >= r) {
+                break;
+            }
+        }
         npc->pos.set_x(math::intplGetValue(0, startX, endX, r, len));
         npc->pos.set_z(math::intplGetValue(0, startZ, endZ, r, len));
         npc->pos.set_y(10.0f);

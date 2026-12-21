@@ -429,8 +429,27 @@ void extMain() {
                 next = (*counter)++;
             }
         });
-        gfx::g_WorkerPool->start(&function, &counter);
-        function(&counter);
+        std::atomic<int>* pc = &counter;
+        // WorkerPool::start by hand.
+        {
+            gfx::WorkerPool* pool = gfx::g_WorkerPool;
+            size_t count = pool->m_Workers.size();
+            if (count != 0) {
+                for (size_t i = 0; i < count; i++) {
+                    gfx::Worker* worker = pool->m_Workers[i].get();
+                    worker->m_Idle.wait();
+                    worker->m_Function = &function;
+                    worker->m_Counter = &counter;
+                    worker->m_Idle.clear();
+                    worker->m_Start.signal();
+                }
+            } else {
+                // FAKE: keeps the empty-pool path a block of its own after the loop, so the
+                // jump-threaded call block lands after the loop and falls into the call (FAKES.md).
+                FAKE_VALUE(pc);
+            }
+        }
+        function(pc);
         gfx::g_WorkerPool->waitIdle();
     }
 

@@ -49,6 +49,18 @@ static inline bool IsLive(const chr::Chr& obj) {
     return obj.m_ExistState != chr::EXIST_STATE_REMOVED && obj.m_StateReady;
 }
 
+// The live map objects of `chrs`, in order.
+template <class List>
+static inline std::list<Mobj*> GetLiveMobjs(List& chrs) {
+    std::list<Mobj*> list;
+    for (chr::Chr& chr : chrs) {
+        if (IsLive(chr)) {
+            list.push_back(chr::DynamicCast<Mobj>(&chr));
+        }
+    }
+    return list;
+}
+
 // 0x7100568b44
 void Manager::runExit() {
     std::list<Mobj*> list;
@@ -89,29 +101,26 @@ void Manager::drawDebugName() {
     if (m_DrawDebugName <= 0) {
         return;
     }
+    dbg::g_DrawManager->m_Style2D->m_Mode = 0;
     dbg::g_DrawManager->m_Style2D->m_Color = math::Vec4(0.0f, 0.0f, 0.0f, 0.8f);
-    std::list<Mobj*> mobjs;
-    for (chr::Chr& chr : m_ChrList) {
-        if (!IsLive(chr)) {
-            continue;
-        }
-        mobjs.push_back(chr::DynamicCast<Mobj>(&chr));
-    }
+    std::list<Mobj*> mobjs = GetLiveMobjs(m_ChrList);
     // The map objects in range, grouped by place: one within a unit of a group's first joins
     // it. Mode 3 takes only the map objects with the flag at +0x11c0 of the character, mode 2
     // only those without.
     std::list<std::list<Mobj*>> groups;
     for (Mobj*& mobj : mobjs) {
-        math::Vec3 pos = mobj->m_Position;
-        if (!isDebugDrawRange(pos) || !isDebugDrawTarget(mobj)) {
-            continue;
-        }
-        if (m_DrawDebugName == 3) {
-            if (!mobj->m_ItemCountGlobal) {
+        {
+            math::Vec3 pos = mobj->m_Position;
+            if (!isDebugDrawRange(pos) || !isDebugDrawTarget(mobj)) {
                 continue;
             }
-        } else if (m_DrawDebugName == 2) {
+        }
+        if (m_DrawDebugName == 2) {
             if (mobj->m_ItemCountGlobal) {
+                continue;
+            }
+        } else if (m_DrawDebugName == 3) {
+            if (!mobj->m_ItemCountGlobal) {
                 continue;
             }
         }
@@ -127,28 +136,30 @@ void Manager::drawDebugName() {
         if (!joined) {
             std::list<Mobj*> group;
             group.push_back(mobj);
-            groups.push_front(group);
+            groups.push_back(group);
         }
     }
-    dbg::g_DrawManager->m_Style2D->m_Mode = 0;
     for (std::list<Mobj*>& group : groups) {
         // The group's screen position (the text drawn at it is left out of the release build).
         {
             nn::util::Vector3f screen;  // not zeroed (main stores nothing to it before the call)
+            math::Vec3 world = group.front()->m_Position;
             group.front()->m_ModelLoads.m_Model->m_Scene->m_Camera->calcScreenPos(
-                static_cast<math::Vec3*>(&screen), group.front()->m_Position);
+                static_cast<math::Vec3*>(&screen), world);
         }
         for (Mobj*& mobj : group) {
-            std::string state;
-            if (!mobj->m_ModelLoads.m_Model->m_Visible) {
-                state += "Hide";
+            std::string text;
+            {
+                std::string state = "";
+                if (!mobj->m_ModelLoads.m_Model->m_Visible) {
+                    state += "Hide";
+                }
+                if (state != "") {
+                    state = " - " + state;
+                }
+                const char* id = mobj->getId();
+                text = std::string(mobj->m_Name) + (id != nullptr ? "  [" + std::string(id) + "]" : "") + state;
             }
-            if (state != "") {
-                state = " - " + state;
-            }
-            const char* id = mobj->getId();
-            std::string text =
-                std::string(mobj->m_Name) + (id != nullptr ? "  [" + std::string(id) + "]" : "") + state;
             (void)text;
         }
     }

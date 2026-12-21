@@ -141,8 +141,9 @@ inline void PrintText(msg::TextWriter* writer, const char16_t* text, s32 length)
 
 // The colour of the project's label `label`.
 inline nn::util::Color4u8 GetProjectColor(const char* label) {
+    msg::Manager* manager = msg::g_Manager;
     LMS_Color color;
-    LMS_GetColorByLabel(msg::g_Manager->m_Project->m_Binary, label, &color);
+    LMS_GetColorByLabel(manager->m_Project->m_Binary, label, &color);
     nn::util::Color4u8 result;
     result.r = color.r;
     result.g = color.g;
@@ -162,14 +163,18 @@ inline void SetLocatorVisible(gfx::lct::Locator* locator, bool visible) {
 // Sets the "opacity" parameter of every material of `obj` to `alpha`.
 inline void SetOpacity(gfx::models::DefaultObj* obj, f32 alpha) {
     nn::g3d::ModelObj& model = obj->m_G3dModel;
-    for (s32 i = 0; i < model.GetMaterialCount(); i++) {
+    nn::util::Vector3fType value = {nn::util::neon::VectorSet(alpha, 0.0f, 0.0f)};
+    s32 count = model.GetMaterialCount();
+    for (s32 i = 0; i < count; i++) {
         nn::g3d::MaterialObj* material = model.GetMaterial(i);
-        s32 index = material->FindShaderParamIndex("opacity");
+        // MaterialObj::FindShaderParamIndex, inlined.
+        const nn::g3d::ResDic* dic = material->GetResource()->GetShaderParamDic();
+        if (dic == nullptr) {
+            continue;
+        }
+        s32 index = dic->FindIndex("opacity");
         if (index >= 0) {
-            nn::util::Float3* value = static_cast<nn::util::Float3*>(material->EditShaderParam(index));
-            value->x = alpha;
-            value->y = 0.0f;
-            value->z = 0.0f;
+            nn::util::VectorStore(static_cast<nn::util::Float3*>(material->EditShaderParam(index)), value);
         }
     }
 }
@@ -193,20 +198,20 @@ inline const char* GetIconTextureName(nn::gfx::ResTextureFile* file, const wld::
 
 // Binds texture `index` of `file` to every sampler of `obj` that shows the stand-in icon
 // "Bicon_BOOTS".
-inline void SetIconTexture(gfx::models::DefaultObj* obj, nn::gfx::ResTextureFile* file, s32 index) {
-    nn::g3d::ModelObj* model = static_cast<nn::g3d::ModelObj*>(obj->getG3dModel());
-    if (index < 0 || model->GetMaterialCount() == 0) {
+inline void SetIconTexture(nn::g3d::ModelObj* model, nn::gfx::ResTextureFile* file, s32 index) {
+    if (index == -1 || model->GetMaterialCount() == 0) {
         return;
     }
     const nn::gfx::ResTexture* texture = file->GetResTexture(index);
     nn::g3d::TextureRef ref;
-    ref.pTextureView = texture->GetTextureView();
     ref.descriptorSlot = texture->GetUserDescriptorSlot();
-    for (s32 i = 0; i < model->GetMaterialCount(); i++) {
+    ref.pTextureView = texture->GetTextureView();
+    s32 count = model->GetMaterialCount();
+    for (s32 i = 0; i < count; i++) {
         nn::g3d::MaterialObj* material = model->GetMaterial(i);
-        const nn::g3d::ResMaterial* res = material->GetResource();
-        for (s32 j = 0; j < res->GetTextureCount(); j++) {
-            if (std::strcmp(res->GetTextureName(j), "Bicon_BOOTS") == 0) {
+        s32 textureCount = material->GetResource()->GetTextureCount();
+        for (s32 j = 0; j < textureCount; j++) {
+            if (std::strcmp(material->GetResource()->GetTextureName(j), "Bicon_BOOTS") == 0) {
                 material->SetTexture(j, ref);
             }
         }
@@ -488,20 +493,26 @@ NotificationNews::~NotificationNews() {
 
 // Moves the notice a quarter of the way to its target and fades it to shown, or to hidden while
 // the menu is open.
+// Starts a fade of the opacity to `to` unless it is already headed there.
+static inline void FadeTo(NotificationNews::Fade& fade, f32 to) {
+    if (fade.to != to) {
+        fade.frame = 0.0f;
+        fade.frames = 6.0f;
+        fade.from = fade.value;
+        fade.to = to;
+        fade.type = 11;
+    }
+}
+
 void NotificationNews::step() {
-    m_CurPos.set_x(m_CurPos.get_x() + ((m_TargetPos.get_x() - m_CurPos.get_x()) * 0.25f));
-    m_CurPos.set_y(m_CurPos.get_y() + ((m_TargetPos.get_y() - m_CurPos.get_y()) * 0.25f));
-    m_CurPos.set_z(m_CurPos.get_z() + ((m_TargetPos.get_z() - m_CurPos.get_z()) * 0.25f));
-    BindModel* model = m_Layer.m_Model;
-    model->m_Translate = (float32x4_t){m_CurPos.get_x(), m_CurPos.get_y(), m_CurPos.get_z(), 0.0f};
-    model->m_Scale = (float32x4_t){0.75f, 0.75f, 0.75f, 0.0f};
-    f32 alpha = (sys::GetActiveSystemFlags() & sys::SYSTEM_FLAG_MENU) ? 0.0f : 1.0f;
-    if (m_Fade.to != alpha) {
-        m_Fade.frame = 0.0f;
-        m_Fade.frames = 6.0f;
-        m_Fade.to = alpha;
-        m_Fade.type = 11;
-        m_Fade.from = m_Fade.value;
+    m_CurPos += (m_TargetPos - m_CurPos) / 4.0f;
+    // FAKE: the translation is assigned through a nn::util::Vector3f& (see winItemWindowOpen).
+    reinterpret_cast<nn::util::Vector3f&>(m_Layer.m_Model->m_Translate) = m_CurPos;
+    m_Layer.m_Model->m_Scale = (float32x4_t){0.75f, 0.75f, 0.75f, 0.0f};
+    if (sys::GetActiveSystemFlags() & sys::SYSTEM_FLAG_MENU) {
+        FadeTo(m_Fade, 0.0f);
+    } else {
+        FadeTo(m_Fade, 1.0f);
     }
 }
 
@@ -527,7 +538,12 @@ void NotificationNews::update() {
         s32 length = msg::pm2::ExpandText(m_Values, m_Text, sizeof(m_Text), m_Label.c_str());
         writer->resetCursor();
         writer->StartPrint();
-        writer->SetTextColor(m_Flag ? msg::g_Manager->getTextColor(m_Label.c_str()) : GetProjectColor("RED"));
+        nn::util::Color4u8 color = m_Flag ? msg::g_Manager->getTextColor(m_Label.c_str()) : GetProjectColor("RED");
+        // FAKE: SetTextColor written through the writer (its two colours at writer + 8 and + 12), so
+        // the writer itself is used in this block and CodeGenPrepare folds the colour and the final
+        // cursor stores into writer + 8 / + 0x1c (main) instead of the base subobject.
+        *reinterpret_cast<nn::util::Color4u8*>(reinterpret_cast<u8*>(writer) + 8) = color;
+        *reinterpret_cast<nn::util::Color4u8*>(reinterpret_cast<u8*>(writer) + 12) = color;
         PrintText(writer, m_Text, length);
         writer->EndPrint();
         m_Layer.playAnim("Get_In", 0, false, false, false);
@@ -537,16 +553,15 @@ void NotificationNews::update() {
         // The frame the icon sits in, by the kind of the item.
         const wld::fld::item::ItemData* item = wld::fld::item::GetData(m_ItemId.c_str());
         s32 kind = GetKeyStarKind(item);
-        gfx::lct::Manager* locators = m_Layer.m_Model->m_Obj->m_Locators;
-        gfx::lct::Locator* weapon = locators->find("Lct_Weapon");
-        gfx::lct::Locator* normal = locators->find("Lct_Item");
-        gfx::lct::Locator* keyItem = locators->find("Lct_KeyItem");
-        gfx::lct::Locator* accessory = locators->find("Lct_Accessory");
+        gfx::lct::Locator* weapon = m_Layer.m_Model->m_Obj->m_Locators->find("Lct_Weapon");
+        gfx::lct::Locator* normal = m_Layer.m_Model->m_Obj->m_Locators->find("Lct_Item");
+        gfx::lct::Locator* keyItem = m_Layer.m_Model->m_Obj->m_Locators->find("Lct_KeyItem");
+        gfx::lct::Locator* accessory = m_Layer.m_Model->m_Obj->m_Locators->find("Lct_Accessory");
         SetLocatorVisible(weapon, false);
         SetLocatorVisible(normal, false);
         SetLocatorVisible(keyItem, false);
         SetLocatorVisible(accessory, false);
-        gfx::lct::Locator* frame;
+        gfx::lct::Locator* frame = weapon;
         switch (kind) {
         case 1:
         case 6:
@@ -558,9 +573,6 @@ void NotificationNews::update() {
             break;
         case 3:
             frame = accessory;
-            break;
-        default:
-            frame = weapon;
             break;
         }
         if (!frame->m_IsVisible) {
@@ -578,7 +590,7 @@ void NotificationNews::update() {
         } else {
             nn::gfx::ResTextureFile* file = nn::gfx::ResTextureFile::ResCast(m_IconFile->getData());
             gfx::models::DefaultObj* icon = FindPartModel(m_Layer, "l_KeyIcon")->m_Obj;
-            SetIconTexture(icon, file, file->FindTextureIndex(GetIconTextureName(file, item)));
+            SetIconTexture(static_cast<nn::g3d::ModelObj*>(icon->getG3dModel()), file, file->FindTextureIndex(GetIconTextureName(file, item)));
         }
 
         UI* title = nullptr;

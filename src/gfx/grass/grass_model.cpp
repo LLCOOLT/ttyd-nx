@@ -45,40 +45,58 @@ s32 ReadIntUserData(const nn::g3d::ResBone* bone, const char* name, s32 fallback
     return data != nullptr ? data->GetInt()[0] : fallback;
 }
 
+// util::InitializeRasterizerState with the setup called directly rather than through a
+// std::function: main inlines the lambda and keeps no function object for it.
+template <typename Setup>
+inline void InitializeRasterizerState(nn::gfx::RasterizerState* state, Setup setup) {
+    nn::gfx::RasterizerStateInfo info = {};
+    info.SetDefault();
+    setup(info);
+    state->Initialize(&g_Manager->m_Device, info);
+}
+
 }  // namespace
 
 // 0x710038a93c
 GrassModel::GrassModel(Manager& manager, SceneObj* scene, const models::DefaultObj::CreateArg& arg)
-    : models::DefaultObj(manager, scene, arg), m_NextSlot(0), m_HitSlot(-1), m_ReturnSlot(-1),
-      m_TextureFile(nullptr) {
-    GobjManager* gobj = m_Manager->m_GobjManager;
+    : models::DefaultObj(manager, scene, arg), m_AnimSets{nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr}, m_NextSlot(0), m_HitSlot(-1), m_ReturnSlot(-1),
+      // The bounding box (min, max and the flag, 33 bytes) is cleared by one memset of its own
+      // ahead of the texture file and vectors: main keeps it in place, before the 0x110-byte
+      // clear MemCpyOpt makes of the vectors at the end of its scan.
+      m_TextureFile((std::memset(&m_BoundingMin, 0, 33), nullptr)),
+      m_RotationFlags(), m_BendStrength(1.0f), m_Memory(nullptr), m_Behavior(0), m_FitShader(0) {
+    m_AnimSet->m_Timer = static_cast<const sys::time::Timer*>(manager.m_GobjManager->m_AnimClock);
     for (std::unique_ptr<ModelAnimSet>& set : m_AnimSets) {
         ModelAnimSet::CreateArg animArg = {this, m_G3dFile};
         set.reset(new ModelAnimSet(animArg));
-        set->m_Timer = static_cast<const sys::time::Timer*>(gobj->m_AnimClock);
+        set->m_Timer = static_cast<const sys::time::Timer*>(manager.m_GobjManager->m_AnimClock);
     }
     std::memset(m_InstanceStates, 0, sizeof(m_InstanceStates));
     std::memset(m_SlotWeights, 0, sizeof(m_SlotWeights));
 
-    s32 materialCount = m_G3dModel.GetMaterialCount();
-    MaterialParam none = {};
-    none.m_Texture = nn::gfx::DescriptorSlot();  // -1
-    m_MaterialParams.resize(materialCount, none);
-    m_UsesOcclusionMap.resize(materialCount);
-    m_UsesNormalMap.resize(materialCount);
-    m_UsesPatternMap.resize(materialCount);
-    m_UsesEdgeAreaMap.resize(materialCount);
-    for (s32 i = 0; i < materialCount; i++) {
-        const models::ModelMaterial* material = m_Materials[i];
-        m_UsesOcclusionMap[i] = ReadSwitchOption(material, "use_occlusion_map");
-        m_UsesNormalMap[i] = ReadSwitchOption(material, "use_normal_map");
-        m_UsesPatternMap[i] = ReadSwitchOption(material, "use_pattern_map");
-        m_UsesEdgeAreaMap[i] = ReadSwitchOption(material, "use_edgearea_map");
+    m_MaterialParams.resize(m_Materials.size());  // m_Texture -1 (none), the rest 0
+    m_UsesOcclusionMap.resize(m_Materials.size());
+    m_UsesNormalMap.resize(m_Materials.size());
+    m_UsesPatternMap.resize(m_Materials.size());
+    m_UsesEdgeAreaMap.resize(m_Materials.size());
+    for (size_t i = 0; i < m_UsesOcclusionMap.size(); i++) {
+        if (ReadSwitchOption(m_Materials[i], "use_occlusion_map")) {
+            m_UsesOcclusionMap[i] = 1;
+        } else {
+            m_UsesOcclusionMap[i] = 0;
+        }
+        if (ReadSwitchOption(m_Materials[i], "use_normal_map")) {
+            m_UsesNormalMap[i] = 1;
+        } else {
+            m_UsesNormalMap[i] = 0;
+        }
+        m_UsesPatternMap[i] = ReadSwitchOption(m_Materials[i], "use_pattern_map");
+        m_UsesEdgeAreaMap[i] = ReadSwitchOption(m_Materials[i], "use_edgearea_map");
     }
 
     m_BoneMatrices.resize(BONE_MATRIX_COUNT);
     for (nn::util::MatrixRowMajor4x4f& matrix : m_BoneMatrices) {
-        matrix = nn::util::MatrixRowMajor4x4f::ConstantIdentity;
+        matrix._m = nn::util::MatrixRowMajor4x3f::ConstantIdentity._m;  // main reads the 4x3 identity
     }
     m_BoneColors.resize(BONE_MATRIX_COUNT);
     for (nn::util::Vector4f& color : m_BoneColors) {
@@ -90,34 +108,43 @@ GrassModel::GrassModel(Manager& manager, SceneObj* scene, const models::DefaultO
         shapes.resize(m_G3dModel.GetShapeCount(), 0);
     }
 
-    GpuMemory::InitArg memoryArg;
-    memoryArg.m_Name = "Pool_GrassModel";
-    memoryArg.m_Property = 0x22;
-    memoryArg.m_Size = 0x6000;
-    m_Memory = new GpuMemory(m_Manager, memoryArg);
-    m_Manager->addGpuMemory(m_Memory);
-    m_Bones.initialize(m_Memory, sizeof(BonesBlock));
-    m_Bones.clear<BonesBlock>();
+    GpuMemory* memory;
+    {
+        GpuMemory::InitArg memoryArg;
+        memoryArg.m_Name = "Pool_GrassModel";
+        memoryArg.m_Property = 0x22;
+        memoryArg.m_Size = 0x6000;
+        Manager* gfxManager = m_Manager;
+        memory = new GpuMemory(gfxManager, memoryArg);
+        gfxManager->addGpuMemory(memory);
+    }
+    m_Memory = memory;
+    m_Bones.initialize(memory, sizeof(BonesBlock));
+    m_Bones.zero();
 
-    util::InitializeRasterizerState(&m_CullRasterizer, [](nn::gfx::RasterizerStateInfo& info) {
+    InitializeRasterizerState(&m_CullRasterizer, [](nn::gfx::RasterizerStateInfo& info) {
+        info.SetFillMode(nn::gfx::FillMode_Solid);
         info.SetCullMode(nn::gfx::CullMode_Back);
         info.SetPrimitiveTopologyType(nn::gfx::PrimitiveTopologyType_Triangle);
-        info.SetDepthClipEnabled(true);
+        info.SetDepthClipEnabled(false);
         info.SetScissorEnabled(true);
     });
-    util::InitializeRasterizerState(&m_NoCullRasterizer, [](nn::gfx::RasterizerStateInfo& info) {
+    InitializeRasterizerState(&m_NoCullRasterizer, [](nn::gfx::RasterizerStateInfo& info) {
+        info.SetFillMode(nn::gfx::FillMode_Solid);
         info.SetCullMode(nn::gfx::CullMode_None);
         info.SetPrimitiveTopologyType(nn::gfx::PrimitiveTopologyType_Triangle);
-        info.SetDepthClipEnabled(true);
+        info.SetDepthClipEnabled(false);
         info.SetScissorEnabled(true);
     });
 
     // The animated sets play "C1", each a frame offset further on.
     for (s32 i = 0; i < ANIMATED_SET_COUNT; i++) {
-        ModelAnimSet* set = m_AnimSets[i].get();
-        if (set->hasAnime("C1")) {
-            ModelAnim* anim = set->play("C1", 0, 0);
-            anim->setFrame(gobj->m_AnimFrameOffset * static_cast<f32>(i));
+        if (m_AnimSets[i]->hasAnime("C1")) {
+            m_AnimSets[i]->play("C1", 0, 0);
+        }
+        ModelAnim* anim = m_AnimSets[i]->getAnime(0);
+        if (anim != nullptr && anim->m_FrameCtrl != nullptr) {
+            anim->setFrame(m_Manager->m_GobjManager->m_AnimFrameOffset * static_cast<f32>(i));
         }
     }
 
@@ -128,30 +155,43 @@ GrassModel::GrassModel(Manager& manager, SceneObj* scene, const models::DefaultO
     m_FitShader = 0;
 
     // The bones' user data.
-    const nn::g3d::ResSkeleton* skeleton = m_G3dModel.GetSkeleton()->GetResource();
-    m_FitJoints.resize(skeleton->GetBoneCount());
-    for (s32 i = 0; i < skeleton->GetBoneCount(); i++) {
-        const nn::g3d::ResBone* bone = skeleton->GetBone(i);
-        const nn::g3d::ResUserData* box = bone->FindUserData("BoundingBox");
-        if (box != nullptr && !m_HasBoundingBox) {
-            const f32* values = box->GetFloat();
-            m_BoundingMin = {values[0], values[1], values[2], 0.0f};
-            m_BoundingMax = {values[3], values[4], values[5], 0.0f};
-            m_HasBoundingBox = true;
+    const nn::g3d::ResModel* resModel = static_cast<const nn::g3d::ResModel*>(m_ResFile);
+    size_t boneCount = resModel->GetSkeleton()->GetBoneCount();
+    m_FitJoints.resize(boneCount);
+    for (size_t i = 0; i < boneCount; i++) {
+        const nn::g3d::ResBone* bone =
+            static_cast<const nn::g3d::ResModel*>(m_ResFile)->GetSkeleton()->GetBone(i);
+        if (!m_HasBoundingBox) {
+            const nn::g3d::ResUserData* box = bone->FindUserData("BoundingBox");
+            if (box != nullptr) {
+                m_HasBoundingBox = true;
+                vst1q_f32(&m_BoundingMin.x, nn::util::neon::VectorSet(box->GetFloat()[0], box->GetFloat()[1],
+                                                                      box->GetFloat()[2]));
+                vst1q_f32(&m_BoundingMax.x, nn::util::neon::VectorSet(box->GetFloat()[3], box->GetFloat()[4],
+                                                                      box->GetFloat()[5]));
+            }
         }
         const nn::g3d::ResUserData* rotation = bone->FindUserData("GobjRotationFlag");
         if (rotation != nullptr) {
-            const s32* values = rotation->GetInt();
-            m_RotationFlags[0] = values[0];
-            m_RotationFlags[1] = values[1];
+            m_RotationFlags[0] = rotation->GetInt()[0];
+            m_RotationFlags[1] = rotation->GetInt()[1];
             // The third value counts only when the user data holds one (else it stays 1).
             if (rotation->GetCount() >= 3) {
-                m_BendStrength = static_cast<f32>(values[2]) / 100.0f;
+                m_BendStrength = static_cast<f32>(rotation->GetInt()[2]) * 0.01f;
             }
         }
-        m_Behavior = ReadIntUserData(bone, "GobjBehavior", m_Behavior);
-        m_FitShader = ReadIntUserData(bone, "GobjFitShader", m_FitShader);
-        m_FitJoints[i] = ReadIntUserData(bone, "GobjFitJoint", 0) == 1;
+        const nn::g3d::ResUserData* behavior = bone->FindUserData("GobjBehavior");
+        if (behavior != nullptr) {
+            m_Behavior = behavior->GetInt()[0];
+        }
+        const nn::g3d::ResUserData* fitShader = bone->FindUserData("GobjFitShader");
+        if (fitShader != nullptr && fitShader->GetInt()[0] == 1) {
+            m_FitShader = 1;
+        }
+        const nn::g3d::ResUserData* fitJoint = bone->FindUserData("GobjFitJoint");
+        if (fitJoint != nullptr && fitJoint->GetInt()[0] == 1) {
+            m_FitJoints[i] = true;
+        }
     }
     m_LocatorChanged = true;
 }

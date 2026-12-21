@@ -537,6 +537,7 @@ bool Manager::destroyContext(Context* context) {
     if (!m_ThreadBuild && context->m_ExitFunc[0] != '\0') {
         runExitFunction(context);
     }
+    context->m_ExitFunc[0] = '\0';
 
     // The contexts it started with run_brother go first.
     for (s32 i = 0; i < PRIORITY_COUNT; i++) {
@@ -557,46 +558,51 @@ bool Manager::destroyContext(Context* context) {
         ContextHandle handle(context);
         for (Context* child = m_ContextLists[i]; child != nullptr; child = child->m_Next) {
             if (child->m_State == Context::STATE_RUNNING && child->m_Parent == handle) {
-                child->m_Parent = context->m_Parent;
+                // FAKE: Handle::operator= (handle.cpp, inlined at the link) written out, so both
+                // index addresses are formed before the null test as in main.
+                child->m_Parent.m_Serial = context->m_Parent.m_Serial;
+                child->m_Parent.m_Index = context->m_Parent.m_Index;
+                child->m_Parent.m_Ptr = child->m_Parent.get();
             }
         }
         m_ScriptMutex.Unlock();
     }
 
     m_ScriptMutex.Lock();
-    context->m_ExitFunc[0] = '\0';
-    bool result;
-    Context* other = m_ContextLists[context->m_Priority];
-    if (other == nullptr) {
-        result = false;
-        goto end;
-    }
-    if (other == context) {
-        m_ContextLists[context->m_Priority] = context->m_Next;
-    } else {
-        Context* prev;
-        do {
-            prev = other;
-            other = prev->m_Next;
-            if (other == nullptr) {
-                result = false;
-                goto end;
+    Context* prev = nullptr;
+    bool result = false;
+    for (Context* other = m_ContextLists[context->m_Priority]; other != nullptr;
+         prev = other, other = other->m_Next) {
+        if (other == context) {
+            if (prev == nullptr) {
+                m_ContextLists[context->m_Priority] = context->m_Next;
+                pushContext(context);
+                if (context->m_AbortHandler) {
+                    context->m_AbortHandler();
+                    context->m_AbortHandler = nullptr;
+                }
+                context->m_ScriptContext->Abort();
+                context->finalize();
+                context->~Context();
+                m_ContextAlloc.m_List.free(context);
+                popContext();
+            } else {
+                prev->m_Next = context->m_Next;
+                pushContext(context);
+                if (context->m_AbortHandler) {
+                    context->m_AbortHandler();
+                    context->m_AbortHandler = nullptr;
+                }
+                context->m_ScriptContext->Abort();
+                context->finalize();
+                context->~Context();
+                m_ContextAlloc.m_List.free(context);
+                popContext();
             }
-        } while (other != context);
-        prev->m_Next = context->m_Next;
+            result = true;
+            break;
+        }
     }
-    pushContext(context);
-    if (context->m_AbortHandler) {
-        context->m_AbortHandler();
-        context->m_AbortHandler = nullptr;
-    }
-    context->m_ScriptContext->Abort();
-    context->finalize();
-    context->~Context();
-    m_ContextAlloc.m_List.free(context);
-    popContext();
-    result = true;
-end:
     m_ScriptMutex.Unlock();
     return result;
 }
@@ -811,6 +817,10 @@ asIScriptFunction* Manager::findFunction(Script* script, const char* decl, Scrip
     return nullptr;
 }
 
+// The error print, compiled out in the release build.
+// FAKE: the message is passed by value, so the string is still built and its size store kept (docs/FAKES.md).
+static void PrintError(std::string) {}
+
 // 0x71002fb52c
 ContextHandle Manager::createContext(const char* name, const ScriptHandle& script, const char* decl,
                                      s32 priority, s32 runCtrl, u64 flags) {
@@ -828,7 +838,7 @@ ContextHandle Manager::createContext(const char* name, const ScriptHandle& scrip
                     char text[0x80];
                     sprintf(text, "[%s:%s] %s 関数が見つかりません！", name,
                             caller == nullptr ? "null" : caller->m_Name, decl);
-                    std::string message(text);
+                    PrintError(std::string(text));
                 }
                 return ContextHandle();
             }
@@ -849,10 +859,43 @@ ContextHandle Manager::createContext(const char* name, const ScriptHandle& scrip
     pushContext(handle.get());
     context->initialize(text, g_Engine->CreateContext(), priority);
     popContext();
-    // The module is read before the script handle is made, as main does.
-    asIScriptModule* module = owner->m_Module;
-    context->m_Script = ScriptHandle(owner);
-    context->m_Module = module;
+    // context->m_Script = ScriptHandle(owner), written out (constructor and operator=).
+    // FAKE (docs/FAKES.md): the entry pointer and the serial's byte offset pass through
+    // FAKE_VALUE, so the pointer is read at [entry, #8] and both serial reads share one
+    // `lsl` offset off the table, as in main.
+    {
+        Script* ptr = nullptr;
+        u32 slot;
+        HandleEntry* entry;
+        if (owner != nullptr) {
+            slot = owner->m_HandleIndex;
+            if (slot != HandlePtr::INVALID_INDEX) {
+                entry = g_HandleTable + slot;
+                FAKE_VALUE(entry);  // FAKE: see above
+                if (entry->ptr == owner) {
+                    goto found;
+                }
+            }
+        }
+        context->m_Script.m_Serial = 0;
+        context->m_Script.m_Index = HandlePtr::INVALID_INDEX;
+        goto done;
+    found: {
+        u64 offset = slot * sizeof(HandleEntry);
+        FAKE_VALUE(offset);  // FAKE: see above
+        const u64* serial =
+            reinterpret_cast<const u64*>(reinterpret_cast<const char*>(g_HandleTable) + offset);
+        u64 value = *serial;
+        context->m_Script.m_Serial = value;
+        context->m_Script.m_Index = slot;
+        if (entry->ptr != nullptr) {
+            ptr = *serial == value ? static_cast<Script*>(entry->ptr) : nullptr;
+        }
+    }
+    done:
+        context->m_Script.m_Ptr = ptr;
+    }
+    context->m_Module = owner->m_Module;
     if (context->m_Module == nullptr) {
         return ContextHandle();
     }
@@ -1227,17 +1270,21 @@ void Manager::initialize() {
         g_Engine->RegisterObjectProperty(r->m_Object, r->m_Declaration, r->m_Offset);
     });
     RegisterAll(RegisterObjectBehaviour::s_Head, [](RegisterObjectBehaviour* r) {
+        const char* obj = r->m_Object;
+        const char* decl = r->m_Declaration;
         asSFuncPtr func = r->m_Function;
-        g_Engine->RegisterObjectBehaviour(r->m_Object, r->m_Behaviour, r->m_Declaration,
+        g_Engine->RegisterObjectBehaviour(obj, r->m_Behaviour, decl,
                                           func, r->m_CallConv);
     });
     RegisterAll(RegisterObjectMethod::s_Head, [](RegisterObjectMethod* r) {
+        const char* obj = r->m_Object;
         asSFuncPtr func = r->m_Function;
-        g_Engine->RegisterObjectMethod(r->m_Object, r->m_Declaration, func, r->m_CallConv);
+        g_Engine->RegisterObjectMethod(obj, r->m_Declaration, func, r->m_CallConv);
     });
     RegisterAll(RegisterGlobalFunction::s_Head, [](RegisterGlobalFunction* r) {
+        const char* decl = r->m_Declaration;
         asSFuncPtr func = r->m_Function;
-        g_Engine->RegisterGlobalFunction(r->m_Declaration, func, asCALL_CDECL);
+        g_Engine->RegisterGlobalFunction(decl, func, asCALL_CDECL);
     });
     RegisterAll(RegisterGlobalProperty::s_Head, [](RegisterGlobalProperty* r) {
         g_Engine->RegisterGlobalProperty(r->m_Declaration, const_cast<void*>(r->m_Pointer));
@@ -1245,8 +1292,9 @@ void Manager::initialize() {
     g_Engine->BeginConfigGroup("AS");
 
     // m_Scripts and m_ContextLists, and the context stacks up to the depths.
+    asIScriptContext** stacks = m_ContextStacks[0];
     memset(&m_Scripts, 0, sizeof(m_Scripts) + sizeof(m_ContextLists));
-    memset(m_ContextStacks, 0,
+    memset(stacks, 0,
            sizeof(m_ContextStacks) + sizeof(m_CurrentContexts) + sizeof(m_ContextDepths));
     m_BuildExit = false;
     m_Building = false;
@@ -1392,34 +1440,31 @@ std::string GetScriptName(const char* path) {
     g_ProxyAS->GetThreadIndex();
     s64 length = strlen(path);
     const char* start = path + length - 1;
-    const char* end = path;
-    if (length >= 2) {
-        const char* dot = path;
-        do {
-            if (*dot == '.') {
-                dot--;
-                break;
-            }
-            dot++;
-        } while (dot < start);
-        end = dot != start ? dot : path;
-        do {
-            if (*start == '\\' || *start == '/') {
-                start++;
-                break;
-            }
-            start--;
-        } while (path < start);
-    }
-    if (start < end) {
-        char* out = s_ScriptName;
-        for (const char* c = start; c <= end; c++) {
-            *out++ = *c;
+    const char* dot = path;
+    while (dot < start) {
+        if (*dot == '.') {
+            dot--;
+            break;
         }
-        *out = '\0';
-        return std::string(s_ScriptName);
+        dot++;
     }
-    return "dummy";
+    const char* end = dot != start ? dot : path;
+    while (path < start) {
+        if (*start == '\\' || *start == '/') {
+            start++;
+            break;
+        }
+        start--;
+    }
+    if (start >= end) {
+        return "dummy";
+    }
+    char* out = s_ScriptName;
+    while (start <= end) {
+        *out++ = *start++;
+    }
+    *out = '\0';
+    return std::string(s_ScriptName);
 }
 
 // 0x71002fab70
@@ -1890,7 +1935,7 @@ found:
 ContextHandle Manager::createNamedMethodContext(const char* name, const ScriptHandle& script,
                                                 void* object, const char* ns, const char* type,
                                                 const char* decl, s32 priority, s32 runCtrl,
-                                                u32 flags) {
+                                                u64 flags) {
     Script* owner = script.get();
     ContextHandle found = findContext(name);
     if (found.get() != nullptr) {

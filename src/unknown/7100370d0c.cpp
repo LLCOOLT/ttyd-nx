@@ -244,14 +244,14 @@ inline float32x2_t SinEst2(float32x2_t radian) {
     return vmul_f32(x, s);
 }
 
-// The SDK's MatrixSetRotateXyz as Mtx43::SetRotate builds it (cos(y) times (1, 0) is a real fmul
-// by the (1, 0) constant in main), with VectorSinCosEst's sine polynomial finished before the
-// cosine's (main computes the whole sine first here). Each step is `vfmaq(coefficient, poly, x2)`
-// (main's `fmla v, x2, poly` operand order) and the cosine starts from its first coefficient
-// (main loads CosCoefficients[0] before [1]). 0x7100374b10 is still U: 61 lines differ, all
-// in the scheduling of this block (main moves sin(y), -sin(y) and the sine's high half up
-// next to `x * s`).
-inline float32x4x4_t RotateXyz(float32x4_t radian) {
+// SlerpImpl<1>'s copy: the SDK's MatrixSetRotateXyz as Mtx43::SetRotate builds it (cos(y) times (1, 0)
+// is a real fmul by the (1, 0) constant in main), with VectorSinCosEst's sine polynomial finished
+// before the cosine's (main computes the whole sine first here). Each step is `vfmaq(coefficient,
+// poly, x2)` (main's `fmla v, x2, poly` operand order) and the cosine starts from its first
+// coefficient (main loads CosCoefficients[0] before [1]). 0x7100374b10 is still U: 61 lines differ,
+// all in the scheduling of this block (main moves sin(y), -sin(y) and the sine's high half up next to
+// `x * s`).
+inline float32x4x4_t RotateXyzForSlerp(float32x4_t radian) {
     using namespace ::nn::util::detail;
     float32x4_t turnsFloat = vmulq_n_f32(radian, Float1Divided2Pi);
     uint32x4_t isNonNeg = vcgeq_f32(turnsFloat, vdupq_n_f32(0.0f));
@@ -299,6 +299,63 @@ inline float32x4x4_t RotateXyz(float32x4_t radian) {
     m.val[3] = vdupq_n_f32(0.0f);
     return m;
 }
+
+// The same rotation for the bind pose of BlendImpl, in the statement order main's schedule of that
+// loop follows: the cos(y) products first (cosYY, then czsz * cosYY), then sin(y), with q * sin(x)
+// as its own temporary. SlerpImpl<1> keeps the form above (this order costs it lines).
+// czsz is one shuffle of c and s (not a zip of their high halves): one level less of Reassociate
+// rank, so the post-link pass puts it left of sinYY in their product as main has it.
+inline float32x4x4_t RotateXyz(float32x4_t radian) {
+    using namespace ::nn::util::detail;
+    float32x4_t turnsFloat = vmulq_n_f32(radian, Float1Divided2Pi);
+    uint32x4_t isNonNeg = vcgeq_f32(turnsFloat, vdupq_n_f32(0.0f));
+    float32x4_t rounding = vbslq_f32(isNonNeg, vdupq_n_f32(0.5f), vdupq_n_f32(-0.5f));
+    int32x4_t turns = vcvtq_s32_f32(vaddq_f32(turnsFloat, rounding));
+    float32x4_t x = vfmsq_f32(radian, vcvtq_f32_s32(turns), vdupq_n_f32(Float2Pi));
+    uint32x4_t gtPi2 = vcgtq_f32(x, vdupq_n_f32(FloatPiDivided2));
+    x = vbslq_f32(gtPi2, vsubq_f32(vdupq_n_f32(FloatPi), x), x);
+    uint32x4_t ltNegPi2 = vcgtq_f32(vdupq_n_f32(-FloatPiDivided2), x);
+    x = vbslq_f32(ltNegPi2, vsubq_f32(vdupq_n_f32(-FloatPi), x), x);
+    uint32x4_t notReflected = vbicq_u32(vmvnq_u32(ltNegPi2), gtPi2);
+    float32x4_t x2 = vmulq_f32(x, x);
+    float32x4_t s = vdupq_n_f32(-SinCoefficients[0]);
+    s = vfmaq_f32(vdupq_n_f32(SinCoefficients[1]), s, x2);
+    s = vfmaq_f32(vdupq_n_f32(-SinCoefficients[2]), s, x2);
+    s = vfmaq_f32(vdupq_n_f32(SinCoefficients[3]), s, x2);
+    s = vfmaq_f32(vdupq_n_f32(-SinCoefficients[4]), s, x2);
+    s = vfmaq_f32(vdupq_n_f32(1.0f), s, x2);
+    s = vmulq_f32(x, s);
+    float32x4_t c = vdupq_n_f32(-CosCoefficients[0]);
+    c = vfmaq_f32(vdupq_n_f32(CosCoefficients[1]), c, x2);
+    c = vfmaq_f32(vdupq_n_f32(-CosCoefficients[2]), c, x2);
+    c = vfmaq_f32(vdupq_n_f32(CosCoefficients[3]), c, x2);
+    c = vfmaq_f32(vdupq_n_f32(-CosCoefficients[4]), c, x2);
+    c = vfmaq_f32(vdupq_n_f32(1.0f), c, x2);
+    c = vbslq_f32(notReflected, c, vnegq_f32(c));
+    float32x2_t cosYdup = vdup_n_f32(vgetq_lane_f32(c, 1));
+    float32x2_t cosYY = vset_lane_f32(vgetq_lane_f32(c, 1), cosYdup, 1);
+    float32x2_t cosZw = vget_high_f32(c);
+    float32x2_t sinZw = vget_high_f32(s);
+    float32x2_t czsz = vget_low_f32(vzip2q_f32(c, s));
+    float32x2_t m0lo = vmul_f32(czsz, cosYY);
+    float32x2_t cosY0 = vset_lane_f32(0.0f, cosYdup, 1);
+    float32x2_t qhi = vmul_f32(cosY0, float32x2_t{1.0f, 0.0f});
+    float32x2_t sinYdup = vdup_n_f32(vgetq_lane_f32(s, 1));
+    float32x2_t row0hi = vmul_f32(vset_lane_f32(0.0f, sinYdup, 1), float32x2_t{-1.0f, 0.0f});
+    float32x2_t sinYY = vset_lane_f32(vgetq_lane_f32(s, 1), sinYdup, 1);
+    f32 sx = vgetq_lane_f32(s, 0);
+    f32 cx = vgetq_lane_f32(c, 0);
+    float32x2_t szcz2 = vzip_f32(sinZw, cosZw).val[0];
+    float32x4_t szcz = vcombine_f32(szcz2, vdup_n_f32(0.0f));
+    float32x4_t q = vcombine_f32(vmul_f32(sinYY, czsz), qhi);
+    float32x4x4_t m;
+    float32x4_t qsx = vmulq_n_f32(q, sx);
+    m.val[1] = vaddq_f32(vmulq_f32(vmulq_n_f32(szcz, cx), float32x4_t{-1.0f, 1.0f, 0.0f, 0.0f}), qsx);
+    m.val[2] = vaddq_f32(vmulq_f32(vmulq_n_f32(szcz, sx), float32x4_t{1.0f, -1.0f, 0.0f, 0.0f}), vmulq_n_f32(q, cx));
+    m.val[0] = vcombine_f32(m0lo, row0hi);
+    m.val[3] = vdupq_n_f32(0.0f);
+    return m;
+}
 }  // namespace
 
 // 0x7100374608 (0), 0x7100374b10 (1): the spherical interpolation of the result's quaternion
@@ -318,7 +375,7 @@ void SkeletalAnimBlender::SlerpImpl(void* pResult, const void* pTarget, f32 weig
         u32 zbits;
         __builtin_memcpy(&zbits, source + 2, 4);
         float32x4_t angles = vcombine_f32(xy, vcreate_f32(zbits));
-        target = nn::util::neon::QuaternionFromMatrix(RotateXyz(angles));
+        target = nn::util::neon::QuaternionFromMatrix(RotateXyzForSlerp(angles));
     } else {
         target = *reinterpret_cast<const float32x4_t*>(source);
     }
@@ -465,10 +522,10 @@ void SkeletalAnimBlender::BlendImpl(SkeletalAnimObj* anim, f32 weight) {
         return;
     }
     m_Flag |= 8;
-    BlendResult* results = static_cast<BlendResult*>(m_pResultBuffer);
-    for (int i = 0, count = m_pSkeleton->GetBoneCount(); i < count; ++i) {
+    // The result walked as a pointer of its own (main's preheader sets it up after the flag mask).
+    BlendResult* result = static_cast<BlendResult*>(m_pResultBuffer);
+    for (int i = 0, count = m_pSkeleton->GetBoneCount(); i < count; ++i, ++result) {
         const BindBone* bone = reinterpret_cast<const BindBone*>(m_pSkeleton->GetResource()->GetBone(i));
-        BlendResult* result = &results[i];
         float32x4_t rotation;
         if ((bone->flag & 0x7000) != 0) {
             rotation = QuaternionFromMatrix(RotateXyz(LoadFloat3(bone->rotate)));

@@ -80,6 +80,18 @@ static inline void EndGame(wld::Manager* world) {
     world->m_InGame = false;
 }
 
+static bool IsAllLoaded(gfx::TextureLibrary* library) {
+    if (library->m_Entries.empty()) {
+        return false;
+    }
+    for (gfx::TextureLibrary::Entry& entry : library->m_Entries) {
+        if (!entry.m_IsLoaded) {
+            return false;
+        }
+    }
+    return true;
+}
+
 A_Boot::A_Boot(Manager* manager) : Scene(manager, NoStep()) {
     m_Step = 0;
     m_NoSaveData = false;
@@ -194,13 +206,8 @@ bool A_Boot::exec() {
         if (!snd::g_GogoS->m_GroupCtrl->IsLoaded()) {
             break;
         }
-        if (gfx::g_Manager->m_TextureLibrary->m_Entries.empty()) {
+        if (!IsAllLoaded(gfx::g_Manager->m_TextureLibrary)) {
             break;
-        }
-        for (gfx::TextureLibrary::Entry& entry : gfx::g_Manager->m_TextureLibrary->m_Entries) {
-            if (!entry.m_IsLoaded) {
-                return true;
-            }
         }
         return false;
     }

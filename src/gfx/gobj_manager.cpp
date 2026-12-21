@@ -61,16 +61,6 @@ inline s32 StartSlot(GobjGroup* data, const char* name, s32 state) {
 
 namespace {
 
-// The instance matrix of a record: its three rows and its position.
-nn::util::MatrixRowMajor4x3fType MakeMatrix(const f32 (&rows)[3][3], const f32 (&position)[3]) {
-    nn::util::MatrixRowMajor4x3fType matrix = nn::util::MatrixRowMajor4x3f::ConstantIdentity;
-    matrix._m.val[0] = nn::util::neon::VectorSet(rows[0][0], rows[0][1], rows[0][2]);
-    matrix._m.val[1] = nn::util::neon::VectorSet(rows[1][0], rows[1][1], rows[1][2]);
-    matrix._m.val[2] = nn::util::neon::VectorSet(rows[2][0], rows[2][1], rows[2][2]);
-    matrix._m.val[3] = nn::util::neon::VectorSet(position[0], position[1], position[2]);
-    return matrix;
-}
-
 // The user data of an instance: the four record numbers as floats.
 nn::util::Vector4fType MakeUserData(const u32 (&user)[4]) {
     nn::util::Vector4fType data;
@@ -84,7 +74,8 @@ nn::util::Vector4fType MakeUserData(const u32 (&user)[4]) {
 // 0x7100926410
 // Makes the batched model "GrassGroup" for group `group` of `data`: one instance for every point
 // of every shape of the group. Version 2 of the data has 0x40-byte points, every other version
-// 0x50-byte ones with an optional sway vector.
+// 0x50-byte ones with an optional sway vector. The entry takes the group index of the group's
+// last shape (0 without shapes).
 GobjManager::ModelEntry* GobjManager::createBatchObj(models::DefaultObj* model, const void* data, s32 group) {
     const GobjFile::Header* header = static_cast<const GobjFile::Header*>(data);
     const GobjFile::Group& groupData = header->m_Groups[group];
@@ -94,40 +85,63 @@ GobjManager::ModelEntry* GobjManager::createBatchObj(models::DefaultObj* model, 
     batch->m_Source = model;
     batch->m_Model = nullptr;
     batch->m_Radius = m_BatchRadius;
+    s32 groupIndex = 0;
     if (header->m_Version == 2) {
         for (u32 k = 0; k < groupData.m_ShapeCount; k++) {
             const GobjFile::GroupShape& shape = groupData.m_Shapes[k];
             s32 shapeIndex = shape.m_ShapeIndex;
             for (u32 i = 0; i < shape.m_PointCount; i++) {
-                nn::util::Vector4fType sway = nn::util::Vector4f::ConstantUnitY;
                 const GobjFile::PointV2& point = static_cast<const GobjFile::PointV2*>(shape.m_Points)[i];
-                nn::util::MatrixRowMajor4x3fType matrix = MakeMatrix(point.m_Matrix, point.m_Position);
-                batch->addInstance(shapeIndex, matrix, MakeUserData(point.m_User), sway);
+                nn::util::MatrixRowMajor4x3fType matrix = nn::util::MatrixRowMajor4x3f::ConstantIdentity;
+                matrix._m.val[0] = nn::util::neon::VectorSet(point.m_Matrix[0][0], point.m_Matrix[0][1],
+                                                             point.m_Matrix[0][2]);
+                matrix._m.val[1] = nn::util::neon::VectorSet(point.m_Matrix[1][0], point.m_Matrix[1][1],
+                                                             point.m_Matrix[1][2]);
+                matrix._m.val[2] = nn::util::neon::VectorSet(point.m_Matrix[2][0], point.m_Matrix[2][1],
+                                                             point.m_Matrix[2][2]);
+                matrix._m.val[3] = nn::util::neon::VectorSet(point.m_Position[0], point.m_Position[1],
+                                                             point.m_Position[2]);
+                nn::util::Vector4fType user = MakeUserData(point.m_User);
+                nn::util::Vector4fType sway;
+                sway._v = nn::util::neon::VectorSet(0.0f, 1.0f, 0.0f);
+                batch->addInstance(shapeIndex, matrix, user, sway);
             }
+            groupIndex = shape.m_GroupIndex;
         }
     } else {
         for (u32 k = 0; k < groupData.m_ShapeCount; k++) {
             const GobjFile::GroupShape& shape = groupData.m_Shapes[k];
+            s32 shapeIndex = shape.m_ShapeIndex;
             for (u32 i = 0; i < shape.m_PointCount; i++) {
-                nn::util::Vector4fType sway = nn::util::Vector4f::ConstantUnitY;
                 const GobjFile::Point& point = static_cast<const GobjFile::Point*>(shape.m_Points)[i];
-                nn::util::MatrixRowMajor4x3fType matrix = MakeMatrix(point.m_Matrix, point.m_Position);
+                nn::util::MatrixRowMajor4x3fType matrix = nn::util::MatrixRowMajor4x3f::ConstantIdentity;
+                matrix._m.val[0] = nn::util::neon::VectorSet(point.m_Matrix[0][0], point.m_Matrix[0][1],
+                                                             point.m_Matrix[0][2]);
+                matrix._m.val[1] = nn::util::neon::VectorSet(point.m_Matrix[1][0], point.m_Matrix[1][1],
+                                                             point.m_Matrix[1][2]);
+                matrix._m.val[2] = nn::util::neon::VectorSet(point.m_Matrix[2][0], point.m_Matrix[2][1],
+                                                             point.m_Matrix[2][2]);
+                matrix._m.val[3] = nn::util::neon::VectorSet(point.m_Position[0], point.m_Position[1],
+                                                             point.m_Position[2]);
                 nn::util::Vector4fType user = MakeUserData(point.m_User);
+                nn::util::Vector4fType sway;
+                sway._v = nn::util::neon::VectorSet(0.0f, 1.0f, 0.0f);
                 if (static_cast<s32>(point.m_SwayFlag) == 1) {
                     sway._v = nn::util::neon::VectorSet(point.m_Sway[0], point.m_Sway[1], point.m_Sway[2]);
                 }
-                batch->addInstance(shape.m_ShapeIndex, matrix, user, sway);
+                batch->addInstance(shapeIndex, matrix, user, sway);
             }
+            groupIndex = shape.m_GroupIndex;
         }
     }
     ModelEntry entry;
     entry.m_Owner = this;
     entry.m_Model = reinterpret_cast<models::DefaultObj*>(batch);
-    entry.m_GroupIndex = group;
-    m_Models.push_back(entry);
+    entry.m_GroupIndex = groupIndex;
+    m_Models.emplace_back(entry);
     // One state slot (none) and one timer per instance.
-    m_Models.back().m_StateSlots.resize(static_cast<s32>(batch->m_Instances.size()), -1);
-    m_Models.back().m_Timers.resize(static_cast<s32>(batch->m_Instances.size()), 0.0f);
+    m_Models.back().m_StateSlots.resize(static_cast<s32>(GetBatch(&entry)->m_Instances.size()), -1);
+    m_Models.back().m_Timers.resize(static_cast<s32>(GetBatch(&entry)->m_Instances.size()), 0.0f);
     return &m_Models.back();
 }
 

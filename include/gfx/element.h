@@ -148,9 +148,11 @@ static_assert(sizeof(ElementArg) == 0x50, "ElementArg layout");
 // FAKE: a filter or compare lambda turned into its std::function by a function template with a
 // deduced return type, which clang instantiates (and mangles with the lambda's type) while the
 // caller is parsed. Main numbers such lambdas before the file's other lambdas, the order this
-// gives.
+// gives. The filter is taken by value: a filter
+// lambda with padding (VirtualScene::draw's [this, i]) built in a loop otherwise keeps the
+// previous iteration's padding bits.
 template <class F>
-auto MakeFilter(F&& filter) {
+auto MakeFilter(F filter) {
     return Filter(static_cast<F&&>(filter));
 }
 template <class F>
@@ -186,8 +188,9 @@ public:
     // Gathers the elements `filter` accepts into `list`, sorts them with `compare` and returns
     // their number (0x71002433b4).
     s32 pickup(List* list, const Filter& filter, const Compare& compare) const;
-    // The same, sorted farthest first. Only inlined copies exist.
-    inline s32 pickup(List* list, const Filter& filter) const;
+    // The same, sorted farthest first. Only inlined copies exist: every caller imports it at
+    // link time, and its sort (0x7100244040) is local to element_manager.cpp.
+    s32 pickup(List* list, const Filter& filter) const;
     // Draws the picked elements with model shader `shaderType`; returns how many were drawn
     // (0x7100243498).
     s32 drawPicked(CommandBuffer& buffer, s32 shaderType, u64 flags);
@@ -294,23 +297,6 @@ public:
     s32 m_DrawStep = 0;                  // 0x20: the manager's when they were picked
     bool m_IsDrawn = false;              // 0x24: cleared by each pickup (provisional name)
 };
-
-s32 Manager::pickup(List* list, const Filter& filter) const {
-    list->m_Elements.clear();
-    list->m_Manager = this;
-    list->m_DrawStep = m_DrawStep;
-    list->m_IsDrawn = false;
-    for (s32 i = 0; i < m_ElementCount; i++) {
-        const Element* element = &m_Elements[i];
-        if (filter(element)) {
-            list->add(element);
-        }
-    }
-    // The sort is libc++'s std::__sort for this lambda (0x7100244040).
-    std::sort(list->m_Elements.begin(), list->m_Elements.end(),
-              [](const Element* a, const Element* b) { return a->m_Depth > b->m_Depth; });
-    return list->m_Elements.size();
-}
 
 }  // namespace element
 }  // namespace gfx

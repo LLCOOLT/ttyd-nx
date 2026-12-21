@@ -221,19 +221,23 @@ void winLogExit(WinWork* wp) {
 void winLogInit(WinWork* wp) {
     WinModel& model = g_WinModel;
     // Each page's button: its title, and locked until the page opens.
-    for (s32 i = 0; i < WIN_LOG_BUTTON_COUNT; i++) {
-        Layer& button = model.m_LogButtons[i];
+    // FAKE: a 64-bit counter made opaque with FAKE_VALUE after its step, with the button index and
+    // the 6/7 tests on its low 32 bits. Main forms the button's address from a sign-extended 32-bit
+    // index (smaddl) while the text index and the counter are 64-bit, as if the button half of the
+    // body were inlined at link time with an s32 index; a plain s32 loop widens every use.
+    for (s64 i = 0; i != WIN_LOG_BUTTON_COUNT;) {
+        Layer& button = model.m_LogButtons[static_cast<s32>(i)];
         const WinLogText& text = wp->logTexts[i];
         button.show();
-        std::string anim = i == wp->logCursor ? "Btn_Common_Log_Select" : "Btn_Common_Log_Default";
+        std::string anim = i == static_cast<u32>(wp->logCursor) ? "Btn_Common_Log_Select" : "Btn_Common_Log_Default";
         button.playAnim(anim.c_str(), 0, false, false, false);
         std::string lockAnim = text.enabled ? "Btn_Common_Log_Unlock" : "Btn_Common_Log_Lock";
         button.playAnim(lockAnim.c_str(), 1, false, false, false);
-        std::string label = std::move(std::to_string(i + 1).insert(0, "MainMenuLog_Btn0"));
+        std::string label = std::move(std::to_string(static_cast<s32>(i + 1)).insert(0, "MainMenuLog_Btn0"));
         button.setText("Txt_Btn", label.c_str());
         button.setText("Txt_Btn_Sdw", label.c_str());
         const char* newAnim = "Info_New_Off";
-        if (i == 6) {
+        if (static_cast<s32>(i) == 6) {
             for (s32 ch = 0; ch < 10; ch++) {
                 s32 chapter = winGetChapter();
                 s32 galleryChapter = winGetGalleryChapter();
@@ -244,7 +248,7 @@ void winLogInit(WinWork* wp) {
                     break;
                 }
             }
-        } else if (i == 7) {
+        } else if (static_cast<s32>(i) == 7) {
             for (s32 ch = 0; ch < 10; ch++) {
                 s32 chapter = winGetChapter();
                 s32 galleryChapter = winGetGalleryChapter();
@@ -256,6 +260,8 @@ void winLogInit(WinWork* wp) {
             }
         }
         button.playPartAnim("Lct_New", newAnim, 0, false, false, false);
+        i++;
+        FAKE_VALUE(i);
     }
     Explain* explain = g_Manager->m_Explain;
     explain->m_InRequested = true;

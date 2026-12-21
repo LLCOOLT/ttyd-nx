@@ -18,6 +18,14 @@ class SystemEvent {
 public:
     // One started function (0x30 bytes).
     struct Entry {
+        // The handle is taken again from the context the caller's handle names.
+        Entry(const std::string& name, const as::ContextHandle& context)
+            : m_Name(name), m_Context(context.get()) {}
+        // Moving an entry (the vector growing) takes the handle again too.
+        Entry(Entry&& entry) noexcept
+            : m_Name(std::move(entry.m_Name)), m_Context(entry.m_Context.get()) {}
+        Entry& operator=(Entry&& entry) = default;
+
         std::string m_Name;
         as::ContextHandle m_Context;
     };

@@ -111,6 +111,22 @@ s32 Manager::pickup(List* list, const Filter& filter, const Compare& compare) co
     return list->m_Elements.size();
 }
 
+s32 Manager::pickup(List* list, const Filter& filter) const {
+    list->m_Elements.clear();
+    list->m_Manager = this;
+    list->m_DrawStep = m_DrawStep;
+    list->m_IsDrawn = false;
+    for (s32 i = 0; i < m_ElementCount; i++) {
+        const Element* element = &m_Elements[i];
+        if (filter(element)) {
+            list->add(element);
+        }
+    }
+    std::sort(list->m_Elements.begin(), list->m_Elements.end(),
+              [](const Element* a, const Element* b) { return a->m_Depth > b->m_Depth; });
+    return list->m_Elements.size();
+}
+
 s32 Manager::drawPicked(CommandBuffer& buffer, s32 stateMask, u64 shaderType) {
     const Element* previous = nullptr;
     s32 count = 0;

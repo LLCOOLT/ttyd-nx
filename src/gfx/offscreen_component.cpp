@@ -215,18 +215,27 @@ void OffscreenComponent::updateClip() {
     }
 }
 
+// FAKE: invented helper (docs/FAKES.md): main tests `find(...) != npos` as and(ne, ne). Written in
+// isShapeVisible itself, InstCombine turns the one-use `icmp ne` under the branch into `icmp eq` with
+// the successors swapped before find is inlined, giving or(eq, eq); a separate function returns the
+// compare, so it is folded into and(ne, ne) before it reaches the branch. Also used by beginShape.
+static bool ContainsText(const std::string& text, const char* part) {
+    return text.find(part) != std::string::npos;
+}
+
 // Whether the shading model of the material of shape `shapeIndex` of `model` names an "offscreen"
-// material; `assign` gets its shader.
+// material; `assign` gets its shader. A statement expression: as a lambda, main's and(ne, ne) of the
+// find result (computed before the strings are freed, tested after) becomes two branches.
 #define IsOffscreenMaterial(model, shapeIndex, assignPtr)                                       \
-    ([&]() -> bool {                                                                            \
+    ({                                                                                          \
         const nn::g3d::ResModel* resModel =                                                     \
             static_cast<const nn::g3d::ResModel*>(static_cast<models::DefaultObj*>(model)->getResFile()); \
         s32 materialIndex = resModel->GetShape(shapeIndex)->GetMaterialIndex();                 \
         *(assignPtr) = static_cast<models::DefaultObj*>(model)->m_Materials[materialIndex]->m_ShaderAssign; \
         std::string archive((*(assignPtr))->GetShaderArchiveName());                            \
         std::string shadingModel((*(assignPtr))->GetShadingModelName());                        \
-        return shadingModel.find("offscreen") != std::string::npos;                             \
-    }())
+        ContainsText(shadingModel, "offscreen");                                                \
+    })
 
 // 0x71009dfa24
 void OffscreenComponent::beginShape(CommandBuffer& buffer, u64 shaderType, ModelShaderType collectType, s32 shapeIndex) {
@@ -260,10 +269,11 @@ void OffscreenComponent::beginShape(CommandBuffer& buffer, u64 shaderType, Model
             // The shader of the material's options: clouds and edge-area maps, alpha from the
             // albedo, both options off, or the plain one.
             shader = [&]() -> std::shared_ptr<Shader> {
-                bool cloud = std::string(assign->GetShadingModelName()) == "offscreen_clouda";
-                const char* edgeArea = nullptr;
-                if (cloud ||
-                    ((edgeArea = assign->FindShaderOption("use_edgearea_map")) != nullptr && *edgeArea == '1')) {
+                if (std::string(assign->GetShadingModelName()) == "offscreen_clouda") {
+                    return m_Shaders.m_Shaders[1];
+                }
+                const char* edgeArea = assign->FindShaderOption("use_edgearea_map");
+                if (edgeArea != nullptr && *edgeArea == '1') {
                     return m_Shaders.m_Shaders[1];
                 }
                 const char* albedoAlpha = assign->FindShaderOption("use_albedo_alpha");
@@ -277,7 +287,8 @@ void OffscreenComponent::beginShape(CommandBuffer& buffer, u64 shaderType, Model
             }();
         }
         if (shader != nullptr) {
-            shader->load(buffer.current());
+            // The program is read before the command buffer's address (load() reads it after).
+            shader->m_Program->Load(&buffer.current());
         }
         buffer.current().SetBlendState(&m_AlphaBlend);
         break;
@@ -286,8 +297,8 @@ void OffscreenComponent::beginShape(CommandBuffer& buffer, u64 shaderType, Model
         const nn::g3d::ResShaderAssign* assign;
         if (IsOffscreenMaterial(m_TargetModel, shapeIndex, &assign)) {
             std::shared_ptr<Shader> shader = std::string(assign->GetShadingModelName()) == "offscreen_tear"
-                                                 ? m_Shaders.m_Shaders[4]
-                                                 : m_Shaders.m_Shaders[3];
+                                                 ? std::shared_ptr<Shader>(m_Shaders.m_Shaders[4])
+                                                 : std::shared_ptr<Shader>(m_Shaders.m_Shaders[3]);
             if (shader != nullptr) {
                 shader->load(buffer.current());
             }
@@ -311,25 +322,29 @@ void OffscreenComponent::beginShape(CommandBuffer& buffer, u64 shaderType, Model
     if (capture == nullptr) {
         return;
     }
-    const ShapeCapture& binding = m_ShapeCaptures[shapeIndex];
-    s32 before = binding.m_CaptureIndex[0];
-    s32 after = binding.m_CaptureIndex[1];
+    s32 before = m_ShapeCaptures[shapeIndex].m_CaptureIndex[0];
+    s32 after = m_ShapeCaptures[shapeIndex].m_CaptureIndex[1];
     if (before == -1 && after == -1) {
-        buffer.current().SetTextureAndSampler(8, nn::gfx::ShaderStage_Pixel,
-                                              capture->m_StackBuffers[capture->m_StackIndex]->getSlot(),
-                                              capture->m_Sampler.m_Slot);
-        buffer.current().SetTextureAndSampler(7, nn::gfx::ShaderStage_Pixel,
-                                              capture->m_StackBuffers[1 - capture->m_StackIndex]->getSlot(),
-                                              capture->m_Sampler.m_Slot);
+        s32 index = buffer.m_Current;
+        nn::gfx::DescriptorSlot slot = capture->m_StackBuffers[capture->m_StackIndex]->getSlot();
+        buffer.m_Buffers[index].SetTextureAndSampler(8, nn::gfx::ShaderStage_Pixel, slot, capture->m_Sampler.m_Slot);
+        s32 other = 1 - capture->m_StackIndex;
+        index = buffer.m_Current;
+        slot = capture->m_StackBuffers[other]->getSlot();
+        buffer.m_Buffers[index].SetTextureAndSampler(7, nn::gfx::ShaderStage_Pixel, slot, capture->m_Sampler.m_Slot);
         return;
     }
     if (before != -1) {
-        buffer.current().SetTextureAndSampler(7, nn::gfx::ShaderStage_Pixel,
-                                              capture->m_StackBuffers[before]->getSlot(), capture->m_Sampler.m_Slot);
+        s32 index = buffer.m_Current;
+        nn::gfx::DescriptorSlot slot = capture->m_StackBuffers[before]->getSlot();
+        buffer.m_Buffers[index].SetTextureAndSampler(7, nn::gfx::ShaderStage_Pixel, slot, capture->m_Sampler.m_Slot);
     }
-    if (after != -1) {
-        buffer.current().SetTextureAndSampler(8, nn::gfx::ShaderStage_Pixel,
-                                              capture->m_StackBuffers[after]->getSlot(), capture->m_Sampler.m_Slot);
+    // Read again after the call (main reloads the vector and the index).
+    s32 second = m_ShapeCaptures[shapeIndex].m_CaptureIndex[1];
+    if (second != -1) {
+        s32 index = buffer.m_Current;
+        nn::gfx::DescriptorSlot slot = capture->m_StackBuffers[second]->getSlot();
+        buffer.m_Buffers[index].SetTextureAndSampler(8, nn::gfx::ShaderStage_Pixel, slot, capture->m_Sampler.m_Slot);
     }
 }
 
@@ -388,14 +403,6 @@ void OffscreenComponent::forEachNodeShape(const std::string& node, const std::fu
             bone = skeleton->GetBone(bone)->GetParentIndex();
         }
     }
-}
-
-// FAKE: invented helper (docs/FAKES.md): main tests `find(...) != npos` as and(ne, ne). Written in
-// isShapeVisible itself, InstCombine turns the one-use `icmp ne` under the branch into `icmp eq` with
-// the successors swapped before find is inlined, giving or(eq, eq); a separate function returns the
-// compare, so it is folded into and(ne, ne) before it reaches the branch.
-static bool ContainsText(const std::string& text, const char* part) {
-    return text.find(part) != std::string::npos;
 }
 
 // 0x71009e0874

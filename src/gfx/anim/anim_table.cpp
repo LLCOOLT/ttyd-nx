@@ -116,26 +116,35 @@ AnimTable::~AnimTable() {}
 
 // 0x7100922124
 void AnimTable::addAnim(const char* name, u64 kind, s32 index) {
-    size_t end = 0;
-    while (name[end] != '.' && name[end] != '\0') {
+    s32 end = 0;
+    for (;;) {
+        if (name[end] == '.') {
+            break;
+        }
+        // FAKE: [[unlikely]] weights the switch SimplifyCFG builds from the two tests so the back end
+        // tests '.' first (cmp + ccmp, loop unrotated as main); without it the tests are lowered 0-first.
+        if (name[end] == '\0') [[unlikely]] {
+            break;
+        }
         end++;
     }
     u32 length = static_cast<u32>(end);
     u32 hash = crc32(0, name, length);
+    u32 k = static_cast<u32>(kind);
     std::unordered_map<u32, AnimTableEntry*>::iterator it = m_Entries.find(hash);
     if (it != m_Entries.end()) {
         AnimTableEntry* entry = it->second;
         entry->m_Kinds |= 1 << kind;
-        entry->m_Indices[kind] = index;
+        entry->m_Indices[k] = index;
         return;
     }
     AnimTableEntry blank;
     m_AnimEntries.push_back(blank);
     AnimTableEntry& entry = m_AnimEntries.back();
     entry.m_Name = std::string(name, length);
-    entry.m_Hash = hash;
     entry.m_Kinds = 1 << kind;
-    entry.m_Indices[kind] = index;
+    entry.m_Hash = hash;
+    entry.m_Indices[k] = index;
     m_Entries.emplace(hash, &entry);
     m_EntryCount++;
 }

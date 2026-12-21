@@ -345,17 +345,21 @@ static inline u8* StatusWorkPtr(uintptr_t off) {
     return reinterpret_cast<u8*>(&g_StatusWork) + off;
 }
 
-static inline void StepStatusVal(s16& cur, s16 target) {
+// How far a shown number steps towards its target this frame.
+static inline s16 StatusStepDelta(s16 cur, s16 target) {
     s32 diff = target - cur;
     s16 delta = 0;
     if (diff != 0) {
-        if (diff >= -9 && diff <= 9) {
+        delta = static_cast<s16>(diff / 10);
+        if (delta == 0) {
             delta = (target > cur) ? 1 : -1;
-        } else {
-            delta = static_cast<s16>(diff / 10);
         }
     }
-    cur += delta;
+    return delta;
+}
+
+static inline void StepStatusVal(s16& cur, s16 target) {
+    cur += StatusStepDelta(cur, target);
 }
 
 // The numbers the bar shows step towards the real ones (inlined into StatusWindowMain).
@@ -405,8 +409,9 @@ static void StatusStepValues(s32& spBlinkCounter) {
                 StepStatusVal(g_StatusWork.shown.maxFp, now.maxFp);
                 StepStatusVal(g_StatusWork.shown.ap, now.ap);
                 StepStatusVal(g_StatusWork.shown.maxAp, now.maxAp);
-                if (g_StatusWork.shown.starPoint < now.starPoint) {
-                    StepStatusVal(g_StatusWork.shown.starPoint, now.starPoint);
+                s16 spDelta = StatusStepDelta(g_StatusWork.shown.starPoint, now.starPoint);
+                if (spDelta > 0) {
+                    g_StatusWork.shown.starPoint += spDelta;
                 } else {
                     g_StatusWork.shown.starPoint = now.starPoint;
                 }

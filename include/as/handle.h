@@ -124,6 +124,10 @@ class ContextHandle : public Handle<Context> {
 public:
     ContextHandle() {}
     explicit ContextHandle(Context* context) : Handle<Context>(context) {}
+    ContextHandle(const ContextHandle&) = default;
+    // A moved handle is made again from the live context (StopRestart's move, vector growth).
+    ContextHandle(ContextHandle&& other) noexcept : Handle<Context>(other.get()) {}
+    ContextHandle& operator=(const ContextHandle&) = default;
 
     // The live context in slot `index` with serial `serial`, or null (the scenes keep a thread as
     // its serial and slot).

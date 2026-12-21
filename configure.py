@@ -61,7 +61,7 @@ def _default_clang():
 DEFAULT_CLANG = _default_clang()
 # Back-end options always passed to the patched clang and the ThinLTO link (docs/TOOLCHAIN.md):
 # the SDK fork's trap word 0xe7ffdefe for llvm.trap instead of brk #1.
-DEFAULT_MLLVM = ["-aarch64-trap-a32-udf"]
+DEFAULT_MLLVM = ["-aarch64-trap-a32-udf", "-aarch64-compress-jt-empty-asm"]
 
 # Code generation flags shared by every unit (measured, docs/TOOLCHAIN.md).
 CODEGEN = [

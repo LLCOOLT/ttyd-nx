@@ -39,7 +39,7 @@ void CacheFile::_loadingTask() {
         goto done;
     }
     {
-        if (ExistsZst(m_Path.m_Path)) {
+        if (CacheExistsZst(m_Path.m_Path)) {
             strcat(m_Path.m_Path, ".zst");
             onFlag(FLAG_COMPRESSED);
         }
@@ -102,9 +102,15 @@ void CacheFile::_loadingTask() {
                 goto done;
             }
             std::lock_guard<nn::os::Mutex> lock(m_Manager->m_CacheMutex);
-            CacheEntry::Info info = {m_Path.getCachePath(), m_Path.getPath(), m_Size, m_LoadTicks[1],
-                                     isFlag(FLAG_CACHE_KEEP), false};
-            m_Manager->addCacheEntry(info);
+            // Main reads every field before it stores the Info.
+            const char* infoCache = m_Path.getCachePath();
+            bool infoKeep = isFlag(FLAG_CACHE_KEEP);
+            s64 infoSize = m_Size;
+            s64 infoTick = m_LoadTicks[1];
+            const char* infoPath = m_Path.getPath();
+            Manager* manager = m_Manager;
+            CacheEntry::Info info = {infoCache, infoPath, infoSize, infoTick, infoKeep, false};
+            manager->addCacheEntry(info);
         } else {
             s64 size = ZSTD_getFrameContentSize(m_Data.get(), ZSTD_FRAMEHEADERSIZE_MAX);
             _reserveCache(size);
@@ -119,9 +125,14 @@ void CacheFile::_loadingTask() {
             nn::fs::CloseFile(handle);
             if (result.IsSuccess()) {
                 std::lock_guard<nn::os::Mutex> lock(m_Manager->m_CacheMutex);
-                CacheEntry::Info info = {m_Path.getCachePath(), m_Path.getPath(), size, m_LoadTicks[1],
-                                         isFlag(FLAG_CACHE_KEEP), true};
-                m_Manager->m_CacheList.emplace_back(info);
+                const char* infoCache = m_Path.getCachePath();
+                s64 infoSize = size;
+                s64 infoTick = m_LoadTicks[1];
+                const char* infoPath = m_Path.getPath();
+                bool infoKeep = isFlag(FLAG_CACHE_KEEP);
+                Manager* manager = m_Manager;
+                CacheEntry::Info info = {infoCache, infoPath, infoSize, infoTick, infoKeep, true};
+                manager->m_CacheList.emplace_back(info);
             }
             if (decompressed != nullptr) {
                 m_Memory->deallocate(decompressed, 0);

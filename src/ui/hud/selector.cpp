@@ -771,6 +771,28 @@ inline s32 GetKindValue(const SelectValue& val) {
     }
 }
 
+// The same read without narrowing the STRING/LIST value (the kind tests after sorting compare all 64 bits).
+inline s64 GetKindValueWide(const SelectValue& val) {
+    if (val.type == SELECT_VALUE_INT) {
+        return static_cast<s32>(val.value.i);
+    } else if (val.type == SELECT_VALUE_FLOAT) {
+        return static_cast<s32>(val.value.f);
+    } else if (val.type == SELECT_VALUE_STRING || val.type == SELECT_VALUE_LIST) {
+        return val.value.i;
+    } else {
+        return 0;
+    }
+}
+
+// The two bits of badge `index` in `bits`, the form the badge shop's own unit uses (mask from a packed
+// 64-bit table, not badgeshop::GetKind's switch).
+inline s32 GetBadgeKind(const u8* bits, s32 index) {
+    s32 slot = index & 3;
+    s32 shift = slot * 2;
+    u16 mask = static_cast<u16>(0x00c00030000c0003ULL >> (slot * 16));
+    return (bits[(s16)index / 4] & mask) >> shift;
+}
+
 // Clears a SelectWork before repopulating it in OpenSelectWindow.
 inline void ResetSelectWork(SelectWork* work) {
     work->flags = 0;
@@ -933,7 +955,7 @@ SelectWork* OpenSelectWindow(const SelectValue& kind, s32 arg1, s32 arg2, bool a
                 work->itemCount++;
             }
         }
-        if (GetKindValue(kind) == 2 && work->itemCount > 2) {
+        if (GetKindValueWide(kind) == 2 && work->itemCount > 2) {
             qqsort(&work->items[1], work->itemCount - 1, sizeof(SelectWork::Item), SelectCompType);
         }
         break;
@@ -960,7 +982,7 @@ SelectWork* OpenSelectWindow(const SelectValue& kind, s32 arg1, s32 arg2, bool a
                 work->itemCount++;
             }
         }
-        if (GetKindValue(kind) == 28 && work->itemCount > 2) {
+        if (GetKindValueWide(kind) == 28 && work->itemCount > 2) {
             qqsort(&work->items[1], work->itemCount - 1, sizeof(SelectWork::Item), SelectCompType);
         }
         break;
@@ -1016,10 +1038,9 @@ SelectWork* OpenSelectWindow(const SelectValue& kind, s32 arg1, s32 arg2, bool a
         work->itemCount = 0;
         for (s32 i = 0; i < 7; i++) {
             u16 id = s_PartyIds[i];
-            pouch::PouchParty& party = g_PouchData->party[id];
-            if (party.joined && g_Manager->m_SelectWindow->m_Arg != id) {
+            if (g_PouchData->party[id].joined && g_Manager->m_SelectWindow->m_Arg != id) {
                 work->items[work->itemCount].itemId = i;
-                if (party.lv == 0) {
+                if (g_PouchData->party[id].lv == 0) {
                     work->items[work->itemCount].flags |= 3;
                 }
                 work->itemCount++;
@@ -1085,7 +1106,7 @@ SelectWork* OpenSelectWindow(const SelectValue& kind, s32 arg1, s32 arg2, bool a
                     bargainCount++;
                 }
             }
-            s32 count = badgeshop::GetKind(g_PouchData->badgeShopWork.badgeTableThrow, i) - bargainCount;
+            s32 count = GetBadgeKind(g_PouchData->badgeShopWork.badgeTableThrow, i) - bargainCount;
             for (s32 j = 0; j < count; j++) {
                 if (work->itemCount >= 300) {
                     break;
@@ -1117,16 +1138,25 @@ SelectWork* OpenSelectWindow(const SelectValue& kind, s32 arg1, s32 arg2, bool a
         wld::fld::data::GetShopItemCount("badge_starmaniac_table");
         work->itemCount = 0;
         for (s32 i = 0; i < 0x200; i++) {
-            if (badgeshop::GetKind(g_PouchData->badgeShopWork.badgeTableStarmaniac, i) != 0) {
-                work->items[work->itemCount++].itemId = i;
+            if (GetBadgeKind(g_PouchData->badgeShopWork.badgeTableStarmaniac, i) != 0) {
+                work->items[work->itemCount].itemId = i;
+                work->itemCount++;
             }
         }
         qqsort(work->items, work->itemCount, sizeof(SelectWork::Item), SelectCompStarPiece);
         break;
     }
     case 15: {
+        const wld::fld::data::UIShopData* shopData = FindShopStart("badge_bottakuru_table");
         s32 shopCount = 0;
-        const wld::fld::data::UIShopData* shopData = FindShopStart("badge_bottakuru_table", &shopCount);
+        if (shopData != nullptr) {
+            const char* firstShop = shopData->shop;
+            for (const wld::fld::data::UIShopData* p = shopData;
+                 p->shop == nullptr || (std::strcmp(p->shop, "END") != 0 && std::strcmp(p->shop, firstShop) == 0);
+                 p++) {
+                shopCount++;
+            }
+        }
         work->itemCount = 0;
         for (s32 i = 0; i < 4; i++) {
             char flag[128];
@@ -1135,8 +1165,8 @@ SelectWork* OpenSelectWindow(const SelectValue& kind, s32 arg1, s32 arg2, bool a
             if (slot < shopCount) {
                 const wld::fld::data::UIShopData& entry = shopData[slot];
                 s32 itemId = wld::fld::data::GetItemIndex(entry.item);
-                work->items[work->itemCount].itemId = itemId;
                 s32 price = entry.price;
+                work->items[work->itemCount].itemId = itemId;
                 if (price <= 0) {
                     price = wld::fld::data::GetItemTable()[itemId].price *
                             static_cast<s32>(GetParameter("GOR_SHOP_PRICE_PARAM", 0)->m_Float) / 10;
@@ -1212,7 +1242,7 @@ SelectWork* OpenSelectWindow(const SelectValue& kind, s32 arg1, s32 arg2, bool a
         wld::fld::data::GetShopItemCount("badge_bteresa_table_card_platinum");
         work->itemCount = 0;
         for (s32 i = 0; i < 0x200; i++) {
-            if (badgeshop::GetKind(g_PouchData->badgeShopWork.badgeItemTableBteresa, i) != 0) {
+            if (GetBadgeKind(g_PouchData->badgeShopWork.badgeItemTableBteresa, i) != 0) {
                 s32 price = wld::fld::data::GetShopPrice("badge_bteresa_table", i);
                 if (price <= 0) {
                     price = wld::fld::data::GetShopPrice("badge_bteresa_table_card_special", i);
@@ -1227,7 +1257,9 @@ SelectWork* OpenSelectWindow(const SelectValue& kind, s32 arg1, s32 arg2, bool a
                     price = wld::fld::data::GetShopPrice("badge_bteresa_table_card_platinum", i);
                 }
                 if (price <= 0) {
-                    price = (static_cast<u32>(wld::fld::data::GetItemTable()[i].price) * 2 + 2) / 3;
+                    const wld::fld::item::ItemData* items = static_cast<const wld::fld::item::ItemData*>(
+                        ::g_Wld->m_ItemData.getAs<wld::res::ResElf>()->getSymbol("wld::fld::data::s_Data"));
+                    price = (static_cast<u32>(items[i].price) * 2 + 2) / 3;
                 }
                 work->items[work->itemCount].itemId = i;
                 work->items[work->itemCount].value = price;
@@ -3110,7 +3142,27 @@ void ReInitMessageWindows() {
     }
 #pragma clang loop unroll(full)
     for (MessageWindow& window : g_MessageWindowManager->m_Windows) {
-        window.clearAll();
+        // clearAll's fields, with both handles reset() field by field (index, serial, type).
+        window.m_Request = MessageWindow::REQUEST_NONE;
+        window.m_Flags = 0;
+        window.m_Priority = 0;
+        window.m_Alpha = 0;
+        window.m_Type = 0;
+        window.m_Width = 0.0f;
+        window.m_Height = 0.0f;
+        window.m_Reserved14 = 0;
+        window.m_Time = 0;
+        window.m_Reserved20 = 0;
+        window.m_Owner = nullptr;
+        window.m_TogeStyle = 0;
+        window.m_TogePos = math::Vec3(0.0f, 0.0f, 0.0f);
+        window.m_Main = nullptr;
+        window.m_Delete = nullptr;
+        window.m_Message.reset();
+        window.m_Speaker.reset();
+        if (window.m_Selector != nullptr) {
+            window.closeSelector();
+        }
         window.m_Flags = 0;
         window.m_Owner = nullptr;
         window.m_Selector = nullptr;
@@ -3543,24 +3595,46 @@ void Selector::update() {
     }
 }
 
+// FAKE: a file-local copy of Layer::show(). Inlined in this unit before its optimisation, the
+// "was it shown" test stays one branch after the loop, as in main; Layer::show() itself is only
+// inlined at link time, after jump threading has duplicated the call for the no-model path
+// (Selector::updateCursor).
+static inline void ShowLayer(Layer& layer) {
+    for (const std::unique_ptr<BindModel>& part : layer.m_Parts) {
+        part->m_Obj->m_HideFlags &= ~gfx::RenderObj::HIDE_BY_LAYER;
+    }
+    if (layer.m_ScissorTop != nullptr) {
+        layer.m_ScissorTop->m_Flags &= ~Layer::OBJECT_DIRTY;
+    }
+    if (layer.m_ScissorBottom != nullptr) {
+        layer.m_ScissorBottom->m_Flags &= ~Layer::OBJECT_DIRTY;
+    }
+}
+
+// Whether both pads of `pair` are held, and whether pad `pad` repeats this frame (read from the
+// pad manager on each use).
+static inline bool IsPadPairHeld(u32 pair) {
+    return (hid::g_Manager->m_PadHold & pair) == pair;
+}
+static inline bool IsPadRepeated(u32 pad) {
+    return (hid::g_Manager->m_PadRepeat & pad) != 0;
+}
+
 // 0x710097def4
 void Selector::updateCursor() {
     if (pad_6f4) {
         return;
     }
 
-    u32 hold = hid::g_Manager->m_PadHold;
-    u32 repeat = hid::g_Manager->m_PadRepeat;
-
-    bool dpadLR = (hold & (hid::PAD_LEFT | hid::PAD_LS_RIGHT)) != (hid::PAD_LEFT | hid::PAD_LS_RIGHT);
-    bool stickLR = (hold & (hid::PAD_RIGHT | hid::PAD_LS_LEFT)) != (hid::PAD_RIGHT | hid::PAD_LS_LEFT);
-    bool left = (dpadLR && (repeat & hid::PAD_LEFT) != 0) || (stickLR && (repeat & hid::PAD_LS_LEFT) != 0);
-    bool right = (stickLR && (repeat & hid::PAD_RIGHT) != 0) || (dpadLR && (repeat & hid::PAD_LS_RIGHT) != 0);
-
-    bool dpadUD = (hold & (hid::PAD_UP | hid::PAD_LS_DOWN)) != (hid::PAD_UP | hid::PAD_LS_DOWN);
-    bool stickUD = (hold & (hid::PAD_DOWN | hid::PAD_LS_UP)) != (hid::PAD_DOWN | hid::PAD_LS_UP);
-    bool up = (dpadUD && (repeat & hid::PAD_UP) != 0) || (stickUD && (repeat & hid::PAD_LS_UP) != 0);
-    bool down = (stickUD && (repeat & hid::PAD_DOWN) != 0) || (dpadUD && (repeat & hid::PAD_LS_DOWN) != 0);
+    // A direction counts when it repeats and the two pads it pairs with are not both held.
+    bool left = (!IsPadPairHeld(hid::PAD_LEFT | hid::PAD_LS_RIGHT) && IsPadRepeated(hid::PAD_LEFT)) ||
+                (!IsPadPairHeld(hid::PAD_RIGHT | hid::PAD_LS_LEFT) && IsPadRepeated(hid::PAD_LS_LEFT));
+    bool right = (!IsPadPairHeld(hid::PAD_RIGHT | hid::PAD_LS_LEFT) && IsPadRepeated(hid::PAD_RIGHT)) ||
+                 (!IsPadPairHeld(hid::PAD_LEFT | hid::PAD_LS_RIGHT) && IsPadRepeated(hid::PAD_LS_RIGHT));
+    bool up = (!IsPadPairHeld(hid::PAD_UP | hid::PAD_LS_DOWN) && IsPadRepeated(hid::PAD_UP)) ||
+              (!IsPadPairHeld(hid::PAD_DOWN | hid::PAD_LS_UP) && IsPadRepeated(hid::PAD_LS_UP));
+    bool down = (!IsPadPairHeld(hid::PAD_DOWN | hid::PAD_LS_UP) && IsPadRepeated(hid::PAD_DOWN)) ||
+                (!IsPadPairHeld(hid::PAD_UP | hid::PAD_LS_DOWN) && IsPadRepeated(hid::PAD_LS_DOWN));
 
     if (pad_730 - 1 >= 0) {
         pad_730--;
@@ -3570,8 +3644,11 @@ void Selector::updateCursor() {
         return;
     }
 
-    if (!m_Window.isPartAnimEnd(nullptr, 0)) {
-        return;
+    if (!m_Window.m_Parts.empty()) {
+        gfx::ModelAnim* anim = m_Window.m_Model->m_Obj->m_AnimSet->m_Anims[0].get();
+        if (anim != nullptr && !anim->isEnd()) {
+            return;
+        }
     }
 
     if (!m_CursorFinger.m_Parts.empty()) {
@@ -3579,15 +3656,20 @@ void Selector::updateCursor() {
             playButtonAnim(m_CursorRow, "Btn_Select_Talk_Select", 0);
             pad_734 = false;
         }
-        m_CursorFinger.show();
+        bool shown = m_CursorFinger.isShown();
+        ShowLayer(m_CursorFinger);
+        if (!shown) {
+            m_CursorFinger.update();
+        }
     }
 
     s32 prev = m_CursorRow;
     s32 rowsPerCol = pad_6c8;
-    if (up && (prev % rowsPerCol) > 0) {
+    s32 col = prev % rowsPerCol;
+    if (up && col > 0) {
         m_CursorRow = prev - 1;
     }
-    s32 last = static_cast<s32>(m_Cells.size()) - 1;
+    s32 last = m_Cells.size() - 1;
     if (down) {
         s32 maxInCol = rowsPerCol - 1;
         if (last < maxInCol) {
@@ -3597,7 +3679,7 @@ void Selector::updateCursor() {
             m_CursorRow++;
         }
     }
-    if (left && m_CursorRow - rowsPerCol >= 0) {
+    if (left && m_CursorRow >= rowsPerCol) {
         s32 next = m_CursorRow - rowsPerCol;
         if (next < 0) {
             next = 0;
@@ -3625,27 +3707,29 @@ void Selector::updateCursor() {
 
     u32 trigger = hid::g_Manager->m_PadTrigger;
     if (trigger & hid::PAD_A) {
-        if (static_cast<u32>(m_CursorRow) < m_Cells.size() && m_Cells[m_CursorRow]->m_Enabled) {
+        if (static_cast<size_t>(m_CursorRow) < m_Cells.size() && m_Cells[m_CursorRow]->m_Enabled) {
             playButtonAnim(m_CursorRow, "Btn_Select_Talk_Push", 0);
             if (m_DisabledChoice == getRowChoice(m_CursorRow)) {
                 snd::se::Play("CmdUI", "SE_SYS_NG", snd::Fade(0.0f), 0.0f, 1.0f, 0, 0x10001, 0);
                 return;
             }
             playDecideSE(m_CursorRow == m_DefaultChoice);
+            s32 cursor = m_CursorRow;
             pad_6f4 = true;
-            m_Cursor = m_CursorRow;
+            m_Cursor = cursor;
             m_State = 1;
             return;
         }
     }
     if (trigger & hid::PAD_X) {
-        if (static_cast<u32>(m_CursorRow) < m_Cells.size() && m_Cells[m_CursorRow]->m_Enabled &&
+        if (static_cast<size_t>(m_CursorRow) < m_Cells.size() && m_Cells[m_CursorRow]->m_Enabled &&
             m_Cells[m_CursorRow]->m_CanX) {
             playButtonAnim(m_CursorRow, "Btn_Select_Talk_Push", 0);
             playDecideSE(m_CursorRow == m_DefaultChoice);
+            s32 cursor = m_CursorRow;
             pad_6f4 = true;
             pad_6f6 = true;
-            m_Cursor = m_CursorRow;
+            m_Cursor = cursor;
             m_State = 1;
             return;
         }

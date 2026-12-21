@@ -199,7 +199,7 @@ public:
     f32 m_ItemDir;       // 0xf30
     f32 m_ItemDirRange;  // 0xf34
     f32 m_ItemSpd;       // 0xf38
-    u8 pad_f3c[0xf40 - 0xf3c];
+    f32 m_UnkF3c;  // 0xf3c: cleared by the constructor (unknown; a float, by the stores)
     gmap::Gmap* m_Gmap;  // 0xf40: the field's map at init (its script holds the dispos functions)
     MobjData* m_Data;  // 0xf48
     MobjData* m_NextData;  // 0xf50: the record the Zombie state changes to, instead of ending

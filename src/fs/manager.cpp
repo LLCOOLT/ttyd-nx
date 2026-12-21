@@ -232,6 +232,16 @@ bool ExistsZst(const char* path) {
     return nn::fs::GetEntryType(&type, zstPath).IsSuccess();
 }
 
+bool CacheExistsZst(const char* path) {
+    // FAKE: u64 out-param (docs/FAKES.md), as in ExistsZst.
+    u64 typeStorage;
+    nn::fs::DirectoryEntryType& type = *reinterpret_cast<nn::fs::DirectoryEntryType*>(&typeStorage);
+    char zstPath[FilePath::LENGTH];
+    strcpy(zstPath, path);
+    strcat(zstPath, ".zst");
+    return nn::fs::GetEntryType(&type, zstPath).IsSuccess();
+}
+
 bool Manager::exists(const char* name) {
     std::lock_guard<nn::os::Mutex> lock(m_ExistsMutex);
     std::unordered_map<std::string, bool>::iterator it = m_Exists.find(name);
@@ -545,7 +555,11 @@ void Manager::preLoad(const char* name, bool dispos, bool script, bool decomped)
         std::sort(paths.begin(), paths.end());
         // On pointers: main calls std::unique<std::string*> (as the map preload), not the __wrap_iter one.
         std::string* last = std::unique(paths.data(), paths.data() + paths.size());
-        paths.erase(paths.begin() + (last - paths.data()), paths.end());
+        std::vector<std::string>::iterator first = paths.begin() + (last - paths.data());
+        // FAKE: keeps end - first computed before erase's first != last test, where main has it (subs).
+        ptrdiff_t n = paths.end() - first;
+        FAKE_ASSUME_NONNEG(n);
+        paths.erase(first, paths.end());
         for (std::vector<std::string>::iterator it = paths.begin(); it != paths.end(); ++it) {
             load(it->c_str());
         }
@@ -592,7 +606,11 @@ void Manager::preLoad(const char* name, bool dispos, bool script, bool decomped)
         std::sort(paths.begin(), paths.end());
         // On pointers: main calls std::unique<std::string*> (as the map preload), not the __wrap_iter one.
         std::string* last = std::unique(paths.data(), paths.data() + paths.size());
-        paths.erase(paths.begin() + (last - paths.data()), paths.end());
+        std::vector<std::string>::iterator first = paths.begin() + (last - paths.data());
+        // FAKE: keeps end - first computed before erase's first != last test, where main has it (subs).
+        ptrdiff_t n = paths.end() - first;
+        FAKE_ASSUME_NONNEG(n);
+        paths.erase(first, paths.end());
         for (std::vector<std::string>::iterator it = paths.begin(); it != paths.end(); ++it) {
             load(it->c_str());
         }

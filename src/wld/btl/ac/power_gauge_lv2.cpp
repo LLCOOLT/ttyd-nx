@@ -48,14 +48,22 @@ s32 PowerGaugeLv2Main() {
         ac->m_Timer = 99;
         ac->m_OutputParams[0] = 0;
         ac->m_ResultAC = 0;
-        ac->m_PowerLv2HasMax = false;
-        ac->m_PowerLv2Held = false;
         ac->m_Result = 1;
-        ac->m_PowerLv2Time = 0.0f;
-        ac->m_PowerLv2MaxFrames = 420;
-        ac->m_PowerLv2Gauge = 0.0f;
-        ac->m_PowerLv2Key = BTLPAD_A;
-        ac->m_PowerLv2Active = false;
+        // FAKE: the block from m_PowerLv2Time to m_PowerLv2Active is written as one aggregate
+        // (rates zero, set below), as if it were a sub-struct of ACWork (docs/FAKES.md).
+        struct Init {
+            f32 time;
+            s32 maxFrames;
+            f32 gauge;
+            u32 key;
+            f32 fillRate;
+            f32 decayRate;
+            bool hasMax;
+            bool held;
+            bool active;
+        };
+        *reinterpret_cast<Init*>(&ac->m_PowerLv2Time) =
+            Init{0.0f, 420, 0.0f, BTLPAD_A, 0.0f, 0.0f, false, false, false};
         ac->m_PowerLv2FillRate = static_cast<f32>(ac->m_Params[1]) * 0.01f;
         ac->m_PowerLv2DecayRate = static_cast<f32>(ac->m_Params[2]) * 0.01f;
         ac->m_PowerLv2PauseStart[0] =
@@ -99,7 +107,7 @@ s32 PowerGaugeLv2Main() {
             ac->m_Timer = 1002;
             return 1;
         }
-        u32 held = g_BtlPads[0].m_Hold[0] & ac->m_PowerLv2Key;
+        u32 held = ac->m_PowerLv2Key & g_BtlPads[0].m_Hold[0];
         ac->m_PowerLv2Held = true;
         bool paused = false;
         for (s32 i = 0; i < 3; i++) {
@@ -139,7 +147,7 @@ s32 PowerGaugeLv2Main() {
             val = maxOut - 1;
         }
         ac->m_OutputParams[0] = val;
-        if (!(ac->m_Flag & 1) & (ac->m_PowerLv2Gauge >= 100.0f)) {
+        if (!(ac->m_Flag & 1) && ac->m_PowerLv2Gauge >= 100.0f) {
             ac->m_OutputParams[0] = val + 1;
         }
         return 1;

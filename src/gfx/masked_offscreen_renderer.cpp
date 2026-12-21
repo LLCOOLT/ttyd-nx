@@ -31,8 +31,9 @@ static_assert(offsetof(MaskedOffscreenRenderer, m_StencilClear) == 0x600, "");
 static void BindCamera(CommandBuffer& buffer, Camera* camera) {
     nn::gfx::GpuAddress address;
     camera->m_Uniform.getGpuAddress(&address);
-    buffer.current().SetConstantBuffer(2, nn::gfx::ShaderStage_Vertex, address, sizeof(Camera::Uniform));
-    buffer.current().SetConstantBuffer(2, nn::gfx::ShaderStage_Pixel, address, sizeof(Camera::Uniform));
+    auto& current = buffer.current();
+    current.SetConstantBuffer(2, nn::gfx::ShaderStage_Vertex, address, sizeof(Camera::Uniform));
+    current.SetConstantBuffer(2, nn::gfx::ShaderStage_Pixel, address, sizeof(Camera::Uniform));
 }
 
 // Forgets what the draw thread bound last, so that the next draws bind their states again.
@@ -133,83 +134,98 @@ const auto StencilSetup = [](s32, nn::gfx::DepthStencilState& state, const eleme
 };
 }
 
+// Sets the depth-stencil state and setup that drawPicked applies to `elements`.
+static void SetDepthStencil(element::Manager* elements, nn::gfx::DepthStencilState* state,
+                            decltype(elements->m_DepthStencilSetup) setup) {
+    elements->m_DepthStencilOverride = state;
+    elements->m_DepthStencilSetup = setup;
+}
+
 // 0x7100956fe4
 // The opaque models of the off-screen scene mark the stencil, the elements of shader type 0x2b
 // of m_Scene are drawn with the stencil test (those without flag 0x40, then those with it), and
 // the stencil is cleared again.
 void MaskedOffscreenRenderer::draw(CommandBuffer& buffer) {
-    SceneObjOffscreen* offscreen = m_Manager->m_Renderer->find<SceneObjOffscreen>("offScreenScene");
-    if (offscreen == nullptr) {
-        return;
-    }
+    // FAKE: the scene is looked up as a RenderObj and cast here, so that the cast takes the null of
+    // a failed lookup (main calls __dynamic_cast on both paths, without a null check).
+    SceneObjOffscreen* offscreen =
+        dynamic_cast<SceneObjOffscreen*>(m_Manager->m_Renderer->find<RenderObj>("offScreenScene"));
     offscreen->waitUpdateTask();
-    std::vector<ModelObj*> models = offscreen->m_Models;
-    if (models.empty()) {
-        return;
+    // The models are copied for the collection only: the copy is freed before the loop.
+    bool hasMask = false;
+    {
+        std::vector<ModelObj*> models = offscreen->m_Models;
+        if (models.empty()) {
+            return;
+        }
+        util::Collect(models, m_Elements.get(), static_cast<CollectType>(9), true);
+        s32 maskCount = m_Elements->pickup(
+                           element::MakeFilter([](const element::Element* e) {
+                               bool opaque = (e->m_CollectType & 0x3ff) != 0 && static_cast<u32>(e->m_ShaderType) <= 0x2a &&
+                                             ((0x631083e8015ULL >> e->m_ShaderType) & 1) != 0;
+                               const OffscreenComponent* owner = e->m_Owner.get<OffscreenComponent>();
+                               if (owner == nullptr) {
+                                   return false;
+                               }
+                               s32 renderType = owner->m_RenderType;
+                               return opaque && renderType == 0;
+                           }),
+                           element::MakeCompare(
+                               [](const element::Element* a, const element::Element* b) { return a->m_Depth > b->m_Depth; }));
+        hasMask = maskCount > 0;
     }
-    util::Collect(models, m_Elements.get(), static_cast<CollectType>(9), true);
-    bool hasMask = m_Elements->pickup(
-                       element::MakeFilter([](const element::Element* e) {
-                           bool opaque = (e->m_CollectType & 0x3ff) != 0 && static_cast<u32>(e->m_ShaderType) <= 0x2a &&
-                                         ((0x631083e8015ULL >> e->m_ShaderType) & 1) != 0;
-                           const OffscreenComponent* owner = e->m_Owner.get<OffscreenComponent>();
-                           if (owner == nullptr) {
-                               return false;
-                           }
-                           s32 renderType = owner->m_RenderType;
-                           return opaque && renderType == 0;
-                       }),
-                       element::MakeCompare(
-                           [](const element::Element* a, const element::Element* b) { return a->m_Depth > b->m_Depth; })) > 0;
 
     bool isStencilWritten = false;
-    element::Manager* elements = m_Scene->m_ElementManager.get();
     for (s32 i = 0; i < 2; i++) {
-        s32 count = elements->pickup(
-            i == 0 ? element::MakeFilter([](const element::Element* e) {
-                u32 flags = e->m_Flags;
-                return e->m_ShaderType == 0x2b && (flags & 0x40) == 0;
-            })
-                   : element::MakeFilter([](const element::Element* e) {
-                         u32 flags = e->m_Flags;
-                         return e->m_ShaderType == 0x2b && (flags & 0x40) != 0;
-                     }),
+        element::Filter filters[2] = {element::MakeFilter([](const element::Element* e) {
+                                          u32 flags = e->m_Flags;
+                                          return e->m_ShaderType == 0x2b && (flags & 0x40) == 0;
+                                      }),
+                                      element::MakeFilter([](const element::Element* e) {
+                                          u32 flags = e->m_Flags;
+                                          return e->m_ShaderType == 0x2b && (flags & 0x40) != 0;
+                                      })};
+        s32 count = m_Scene->m_ElementManager->pickup(
+            filters[i],
             element::MakeCompare([](const element::Element* a, const element::Element* b) { return a->m_Depth > b->m_Depth; }));
-        if (count <= 0) {
-            continue;
-        }
-        if (hasMask && !isStencilWritten) {
-            isStencilWritten = true;
-            SceneObjOffscreen* maskScene = m_Manager->m_Renderer->find<SceneObjOffscreen>("offScreenScene");
-            std::shared_ptr<FrameBuffer>(m_Manager->m_GBuffer)->setDepthTarget(buffer);
-            BindCamera(buffer, maskScene->m_Camera);
+        if (count > 0) {
+            if (!isStencilWritten && hasMask) {
+                isStencilWritten = true;
+                SceneObjOffscreen* maskScene = m_Manager->m_Renderer->find<SceneObjOffscreen>("offScreenScene");
+                // FAKE: the models are named before the camera is read, which keeps the null check of
+                // the lookup (main loads the camera first, from the null of a failed lookup too).
+                const std::vector<ModelObj*>& maskModels = maskScene->m_Models;
+                Camera* camera = maskScene->m_Camera;
+                std::shared_ptr<FrameBuffer>(m_Manager->m_GBuffer)->setDepthTarget(buffer);
+                BindCamera(buffer, camera);
+                ResetDrawCache(m_Manager);
+                buffer.current().SetDepthStencilState(&m_StencilWrite);
+                SetOffscreenRenderType(maskModels, 2);
+                m_Elements->drawPicked(buffer, 4, 0x16);
+                SetOffscreenRenderType(maskModels, 0);
+                nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_PRIMITIVES_BIT);
+                std::shared_ptr<FrameBuffer>(m_Manager->m_GBuffer)->setRenderTargets(buffer);
+            }
+            BindCamera(buffer, m_Camera);
             ResetDrawCache(m_Manager);
-            buffer.current().SetDepthStencilState(&m_StencilWrite);
-            SetOffscreenRenderType(maskScene->m_Models, 2);
-            m_Elements->drawPicked(buffer, 4, 0x16);
-            SetOffscreenRenderType(maskScene->m_Models, 0);
+            // The stencil test of an element of shader type 0x2b: equal to its layer bit, or not equal
+            // with flag 0x40.
+            SetDepthStencil(m_Scene->m_ElementManager.get(), &m_StencilTest, StencilSetup);
+            m_Scene->m_ElementManager->drawPicked(buffer, 0, 0x25);
+            SetDepthStencil(m_Scene->m_ElementManager.get(), nullptr, nullptr);
             nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_PRIMITIVES_BIT);
-            std::shared_ptr<FrameBuffer>(m_Manager->m_GBuffer)->setRenderTargets(buffer);
         }
-        BindCamera(buffer, m_Camera);
-        ResetDrawCache(m_Manager);
-        elements->m_DepthStencilOverride = &m_StencilTest;
-        // The stencil test of an element of shader type 0x2b: equal to its layer bit, or not equal
-        // with flag 0x40.
-        decltype(elements->m_DepthStencilSetup) setup = StencilSetup;
-        setup.swap(elements->m_DepthStencilSetup);
-        elements->drawPicked(buffer, 0, 0x25);
-        elements->m_DepthStencilOverride = nullptr;
-        setup.swap(elements->m_DepthStencilSetup);
-        nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_PRIMITIVES_BIT);
     }
 
     if (isStencilWritten) {
-        SceneObjOffscreen* clearScene = m_Manager->m_Renderer->find<SceneObjOffscreen>("offScreenScene");
+        // FAKE: looked up as a RenderObj and cast, as at the top.
+        SceneObjOffscreen* clearScene =
+            dynamic_cast<SceneObjOffscreen*>(m_Manager->m_Renderer->find<RenderObj>("offScreenScene"));
+        Camera* camera = clearScene->m_Camera;
         std::shared_ptr<FrameBuffer>(m_Manager->m_GBuffer)->setDepthTarget(buffer);
-        BindCamera(buffer, clearScene->m_Camera);
         ResetDrawCache(m_Manager);
         buffer.current().SetDepthStencilState(&m_StencilClear);
+        BindCamera(buffer, camera);
         SetOffscreenRenderType(clearScene->m_Models, 2);
         m_Elements->drawPicked(buffer, 4, 0x16);
         SetOffscreenRenderType(clearScene->m_Models, 0);

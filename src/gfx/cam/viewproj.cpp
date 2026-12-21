@@ -438,6 +438,66 @@ bool View::getExtLookAt(math::Vec3* eye, math::Vec3* up, math::Vec3* at) const {
     return true;
 }
 
+// The translation row of nn::util::neon::MatrixInverse4x3(m), written out: main builds r2's two
+// swizzles from four halves and combines them only after r1's (as sync_bones.cpp/locator.cpp
+// write their own copies).
+static inline float32x4_t InverseTranslation(float32x4x4_t m) {
+    using namespace nn::util::neon;
+    using namespace nn::util::neon::detail;
+    float32x4_t r1_yzxw = VectorSwizzle(m.val[1], SwizzleYZ, SwizzleXW);
+    float32x4_t r1_zxyw = VectorSwizzle(m.val[1], SwizzleZX, SwizzleYW);
+    float32x2_t r2_zx = VectorSwizzle2(m.val[2], SwizzleZX);
+    float32x2_t r2_yw = VectorSwizzle2(m.val[2], SwizzleYW);
+    float32x2_t r2_yz = VectorSwizzle2(m.val[2], SwizzleYZ);
+    float32x2_t r2_xw = VectorSwizzle2(m.val[2], SwizzleXW);
+    float32x4_t r2_zxyw = vcombine_f32(r2_zx, r2_yw);
+    float32x4_t r2_yzxw = vcombine_f32(r2_yz, r2_xw);
+    float32x4_t p0 = vmulq_f32(vmulq_f32(m.val[0], r1_yzxw), r2_zxyw);
+    // FAKE: __builtin_annotation (docs/FAKES.md): rank r0 after r1_zxyw and r2_yzxw after
+    // (r1_zxyw * r0) so Reassociate keeps (r1_zxyw * r0) * r2_yzxw without INLINEASM
+    // scheduling effects (as MatrixInverse4x3 does).
+    uint64x2_t m0u = vreinterpretq_u64_f32(m.val[0]);
+    uint64x2_t m0u_ann = {__builtin_annotation(vgetq_lane_u64(m0u, 0), "fake"),
+                          __builtin_annotation(vgetq_lane_u64(m0u, 1), "fake")};
+    float32x4_t r0 = vreinterpretq_f32_u64(m0u_ann);
+    uint64x2_t r2u = vreinterpretq_u64_f32(r2_yzxw);
+    uint64x2_t r2u_ann = {__builtin_annotation(vgetq_lane_u64(r2u, 0), "fake"),
+                          __builtin_annotation(vgetq_lane_u64(r2u, 1), "fake")};
+    float32x4_t p1 = vmulq_f32(vmulq_f32(r1_zxyw, r0), vreinterpretq_f32_u64(r2u_ann));
+    float32x4_t detTerm = vsubq_f32(p0, p1);
+    float32x2_t detPair = vpadd_f32(vget_low_f32(detTerm), vget_high_f32(detTerm));
+    float32x2_t det2 = vadd_f32(detPair, vdup_lane_f32(detPair, 1));
+    float32x4_t det4 = vdupq_lane_f32(det2, 0);
+
+    float32x4_t rcp = vrecpeq_f32(det4);
+    rcp = vmulq_f32(rcp, vrecpsq_f32(rcp, det4));
+    float32x4_t rcpStep2 = vrecpsq_f32(rcp, det4);
+
+    float32x4x4_t t;
+    MatrixTranspose4x3(&t, r0, m.val[1], m.val[2]);
+    float32x4_t t1_yzxw = VectorSwizzle(t.val[1], SwizzleYZ, SwizzleXW);
+    float32x4_t t2_zxyw = VectorSwizzle(t.val[2], SwizzleZX, SwizzleYW);
+    rcp = vmulq_f32(rcp, rcpStep2);
+    float32x4_t t2_yzxw = VectorSwizzle(t.val[2], SwizzleYZ, SwizzleXW);
+    float32x4_t t1_zxyw = VectorSwizzle(t.val[1], SwizzleZX, SwizzleYW);
+    float32x4_t t0_zxyw = VectorSwizzle(t.val[0], SwizzleZX, SwizzleYW);
+    float32x4_t t0_yzxw = VectorSwizzle(t.val[0], SwizzleYZ, SwizzleXW);
+    float32x4_t c0 = vfmsq_f32(vmulq_f32(t1_yzxw, t2_zxyw), t2_yzxw, t1_zxyw);
+    float32x4_t c1 = vfmsq_f32(vmulq_f32(t2_yzxw, t0_zxyw), t0_yzxw, t2_zxyw);
+    float32x4_t c2 = vfmsq_f32(vmulq_f32(t1_zxyw, t0_yzxw), t1_yzxw, t0_zxyw);
+
+    float32x4_t row0 = vmulq_f32(rcp, c0);
+    float32x4_t row1 = vmulq_f32(rcp, c1);
+    float32x4_t row2 = vmulq_f32(rcp, c2);
+    float32x4_t tr = m.val[3];
+    float32x4_t row3 = vmulq_laneq_f32(vnegq_f32(row0), tr, 0);
+    row3 = vfmsq_laneq_f32(row3, row1, tr, 1);
+    row3 = vfmsq_laneq_f32(row3, row2, tr, 2);
+
+    uint32x4_t isZero = vceqq_f32(det4, vdupq_n_f32(0.0f));
+    return vreinterpretq_f32_u32(vbicq_u32(vreinterpretq_u32_f32(row3), isZero));
+}
+
 // 0x710023cdd0
 void View::getEyeAndDir(math::Vec3* eye, math::Vec3* dir) const {
     // Left uninitialized and copied whole (lane 3 too) when there is no extra look-at.
@@ -450,15 +510,29 @@ void View::getEyeAndDir(math::Vec3* eye, math::Vec3* dir) const {
         lookUp = m_Up;
         lookAt = m_At;
     }
+    // math::Mtx43::LookAtRightHanded's body: negated eye up front, all three dots taken before the lane inserts.
     math::Mtx43 view;
-    nn::util::neon::MatrixLookAtRightHanded(&view._m, lookEye._v, lookAt._v, lookUp._v);
+    {
+        using namespace nn::util::neon;
+        float32x4_t eye = lookEye._v;
+        f32 lengthSquared;
+        float32x4_t axisZ = VectorNormalize(&lengthSquared, vsubq_f32(eye, lookAt._v));
+        float32x4_t negEye = vnegq_f32(eye);
+        float32x4_t axisX = VectorNormalize(&lengthSquared, VectorCross(lookUp._v, axisZ));
+        float32x4_t axisY = VectorCross(axisZ, axisX);
+        float32x2_t dotX = VectorDot(axisX, negEye);
+        float32x2_t dotY = VectorDot(axisY, negEye);
+        float32x2_t dotZ = VectorDot(axisZ, negEye);
+        axisX = vsetq_lane_f32(vget_lane_f32(dotX, 1), axisX, 3);
+        axisY = vsetq_lane_f32(vget_lane_f32(dotY, 1), axisY, 3);
+        axisZ = vsetq_lane_f32(vget_lane_f32(dotZ, 1), axisZ, 3);
+        MatrixTranspose4x3(&view._m, axisX, axisY, axisZ);
+    }
     if (m_ShakeOffset != nullptr) {
         view.set_axis_w(view.get_axis_w() + *m_ShakeOffset);
     }
-    math::Mtx43 inverse = view;
-    inverse.Inverse();
     // Both stored whole, lane 3 as computed.
-    eye->_v = inverse.get_axis_w()._v;
+    eye->_v = InverseTranslation(view._m);
     dir->_v = Normalized(math::Vec3(lookAt) - math::Vec3(lookEye))._v;
 }
 
@@ -674,7 +748,8 @@ __attribute__((noinline)) bool Viewproj::calcWorldPos(math::Vec3* world, const m
 
 // Each angle of `to` moved by whole turns to within half a turn of the same angle of `from`
 // (main adjusts the vector's lanes in place; set_z clears w again).
-static void NearestAngle(const math::Vec3& from, math::Vec3& to) {
+static math::Vec3 NearestAngle(const math::Vec3& from, const nn::util::Vector3f& toDeg) {
+    math::Vec3 to(toDeg);
     while (to.get_x() < from.get_x() - 180.0f) {
         to.set_x(to.get_x() + 360.0f);
     }
@@ -693,6 +768,7 @@ static void NearestAngle(const math::Vec3& from, math::Vec3& to) {
     while (to.get_z() >= from.get_z() + 180.0f) {
         to.set_z(to.get_z() - 360.0f);
     }
+    return to;
 }
 
 // main lerps a vector with one fused multiply-add (fmla).
@@ -714,15 +790,15 @@ void Viewproj::lerp(const Viewproj* from, const Viewproj* to, f32 rate, f32 zoom
     f32 fromDistance = fromView->m_TargetDistance;
     f32 toDistance = toView->m_TargetDistance;
     // The view: the target, its rotation (each angle the short way round), distance and offsets.
+    f32 targetDistance = Lerp(fromDistance, toDistance, rate);
+    math::Vec3 toAt(toView->m_At);
     math::Vec3 fromEye(fromView->m_Eye);
     math::Vec3 fromAt = fromEye + (math::Vec3(fromView->m_At) - fromEye) * toDistance / fromDistance;
-    f32 targetDistance = Lerp(fromDistance, toDistance, rate);
-    math::Vec3 targetAt = Lerp(fromAt, toView->m_At, rate);
+    math::Vec3 targetAt = Lerp(fromAt, toAt, rate);
     math::Vec3 extPosOffset = Lerp(fromView->m_ExtPosOffset, toView->m_ExtPosOffset, rate);
     f32 rotRate = separateZoom ? zoomRate : rate;
     math::Vec3 fromRot(fromView->m_TargetRotDeg);
-    math::Vec3 toRot(toView->m_TargetRotDeg);
-    NearestAngle(fromRot, toRot);
+    math::Vec3 toRot = NearestAngle(fromRot, toView->m_TargetRotDeg);
     math::Vec3 targetRot = Lerp(fromRot, toRot, rotRate);
     math::Vec3 extRotOffset = Lerp(fromView->m_ExtTargetRotDegOffset, toView->m_ExtTargetRotDegOffset, rotRate);
     f32 extDistanceScale = Lerp(fromView->m_ExtTargetDistanceScale, toView->m_ExtTargetDistanceScale, rate);

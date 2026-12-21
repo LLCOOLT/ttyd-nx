@@ -561,15 +561,39 @@ static inline void ClearViewExt(gfx::cam::View* view) {
     view->m_ExtTargetDistanceScale = 1.0f;
 }
 
+// Quat::FromEulerianAngle (yaw z, pitch y, roll x, halves in double precision), with the lanes
+// set one at a time as Vec3Static::Rotate does.
+static math::Quat EulerQuat(const math::Vec3& rot) {
+    f32 yaw = rot.get_z(), pitch = rot.get_y(), roll = rot.get_x();
+    f64 cosYaw = std::cos(yaw * 0.5);
+    f64 sinYaw = std::sin(yaw * 0.5);
+    f64 cosRoll = std::cos(roll * 0.5);
+    f64 sinRoll = std::sin(roll * 0.5);
+    f64 cosPitch = std::cos(pitch * 0.5);
+    f64 sinPitch = std::sin(pitch * 0.5);
+    f32 fx = static_cast<f32>(cosYaw * sinRoll * cosPitch - sinYaw * cosRoll * sinPitch);
+    f32 fy = static_cast<f32>(cosYaw * cosRoll * sinPitch + sinYaw * sinRoll * cosPitch);
+    f32 fw = static_cast<f32>(cosYaw * cosRoll * cosPitch + sinYaw * sinRoll * sinPitch);
+    f32 fz = static_cast<f32>(sinYaw * cosRoll * cosPitch - cosYaw * sinRoll * sinPitch);
+    float32x4_t v;
+    v = vsetq_lane_f32(fx, v, 0);
+    v = vsetq_lane_f32(fy, v, 1);
+    v = vsetq_lane_f32(fz, v, 2);
+    v = vsetq_lane_f32(fw, v, 3);
+    return math::Quat(v);
+}
+
 // A camera exported from Maya: its position, its rotation in degrees and its vertical field of
 // view. The point it looks at lies the current target distance ahead of it. `near` and `far`
 // are not read.
 // 0x71002bb990
 static void SetMayaParam(f32 x, f32 y, f32 z, f32 rx, f32 ry, f32 rz, f32 fovy, f32 near, f32 far) {
-    math::Vec3 pos(x, y, z);
     f32 distance = GetManager()->current()->m_View->m_TargetDistance;
-    math::Quat rot = math::Quat::FromEulerianAngle(math::Vec3(rx, ry, rz) * (math::PI / 180.0f));
-    math::Vec3 ahead = rot.Rotate(math::Vec3(0.0f, 0.0f, -distance));
+    math::Vec3 back(0.0f, 0.0f, -distance);
+    math::Vec3 pos(x, y, z);
+    math::Vec3 rotDeg(rx, ry, rz);
+    math::Quat rot = EulerQuat(rotDeg * (math::PI / 180.0f));
+    math::Vec3 ahead = rot.Rotate(back);
     gfx::cam::View* view = GetManager()->current()->m_View;
     view->m_TargetDistance = distance;
     view->m_At = pos + ahead;

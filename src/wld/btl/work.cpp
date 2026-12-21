@@ -64,6 +64,7 @@
 #include "wld/manager.h"
 #include "wld/res/manager.h"
 #include "wld/res/res_script.h"
+#include "wld/fld/find_function.h"
 #include "wld/gfx_obj.h"
 #include "wld/res/res_model.h"
 
@@ -594,7 +595,8 @@ bool CommandWork::mainSubList() {
     if ((PadTrigger() & BTLPAD_A) || m_EventStarted != 0) {
         if (m_ChangeParty[cursor->m_Index].m_Enable) {
             snd::se::Play("", "SE_BTL_SYS_Command_Decide2", snd::Fade(0.0f), 0.0f, 1.0f);
-            m_ChangePartyKind = m_ChangeParty[cursor->m_Index].m_Kind;
+            const std::string& kind = m_ChangeParty[cursor->m_Index].m_Kind;
+            m_ChangePartyKind = kind;
             m_State = 0x24;
             g_BattleWork->m_UIManager->getUI<ui::UICommandList>()->end(1);
             g_BattleWork->m_UIManager->getUI<ui::UIRingCommand>()->end(1, 0);
@@ -608,9 +610,30 @@ bool CommandWork::mainSubList() {
         }
         m_EventStarted = 0;
     }
-    MOVE_LIST_CURSOR_OR_RETURN(cursor, false);
-    // FAKE: FAKE_CLOBBER (docs/FAKES.md): main reads the battle state again after the cursor move.
-    FAKE_CLOBBER();
+    // MOVE_LIST_CURSOR_OR_RETURN written out: here the up test takes the repeat arm first.
+    s32 index_ = cursor->m_Index;
+    if (index_ < cursor->m_Num - 1) {
+        if (PadRepeat() & PAD_KEY_DOWN) {
+            cursor->m_Index = index_ + 1;
+            snd::se::Play("", "SE_BTL_SYS_Command_Cursor", snd::Fade(0.0f), 0.0f, 1.0f);
+            return false;
+        }
+    } else if (PadTrigger() & PAD_KEY_DOWN) {
+        cursor->m_Index = 0;
+        snd::se::Play("", "SE_BTL_SYS_Command_Cursor", snd::Fade(0.0f), 0.0f, 1.0f);
+        return false;
+    }
+    if (index_ > 0) {
+        if (PadRepeat() & PAD_KEY_UP) {
+            cursor->m_Index = index_ - 1;
+            snd::se::Play("", "SE_BTL_SYS_Command_Cursor", snd::Fade(0.0f), 0.0f, 1.0f);
+            return false;
+        }
+    } else if (PadTrigger() & PAD_KEY_UP) {
+        cursor->m_Index = cursor->m_Num - 1;
+        snd::se::Play("", "SE_BTL_SYS_Command_Cursor", snd::Fade(0.0f), 0.0f, 1.0f);
+        return false;
+    }
     if (PadTrigger() & BTLPAD_B) {
         snd::se::Play("", "SE_BTL_SYS_Command_Cancel", snd::Fade(0.0f), 0.0f, 1.0f);
         if (g_BattleWork->m_BattleFlags & BATTLEFLAG_BADGE_SWITCH) {
@@ -4299,21 +4322,26 @@ void AudienceWork::inviteApInfoReport(AudienceApInfoReport* report) {
     f32 weight = 0.0f;
     for (s32 kind = 0; kind < AUDIENCE_KIND_NUM; kind++) {
         s32 num = 0;
-        for (s32 no = 0; no < AUDIENCE_MAX; no++) {
-            if (IsPPMember(&m_Members[no]) && m_Members[no].m_Kind == kind) {
+        const AudienceMember* member = m_Members;
+        // FAKE: unroll(disable) (docs/FAKES.md): main keeps the member count a loop; clang unrolls it twice.
+#pragma clang loop unroll(disable)
+        for (s64 no = 0; no < AUDIENCE_MAX; no++, member++) {
+            if (IsPPMember(member) && member->m_Kind == kind) {
                 num++;
             }
         }
-        weight += g_AudienceKindParams[kind].m_SpWeight * num;
+        weight += num * g_AudienceKindParams[kind].m_SpWeight;
     }
     f32 root = std::sqrt(weight);
     f32 ac = report->m_AcSuccessRate;
     f32 acrobat = report->m_AcrobatRate;
-    f32 rate;
+    f32 rate = 0.0f;
     if (ac > 0.0f && acrobat > 0.0f) {
-        rate = GetParamRate("AP_RATE_AC_ACROBAT_SUCCESS");
+        rate += GetParamRate("AP_RATE_AC_ACROBAT_SUCCESS");
     } else {
-        rate = ac > 0.0f ? GetParamRate("AP_RATE_AC_SUCCESS") + 0.0f : 0.0f;
+        if (ac > 0.0f) {
+            rate += GetParamRate("AP_RATE_AC_SUCCESS");
+        }
         if (acrobat > 0.0f) {
             rate += GetParamRate("AP_RATE_ACROBAT_SUCCESS");
         }
@@ -4451,24 +4479,23 @@ as::ContextHandle AudienceWork::runMemberEvent(s32 no, bool back, const char* na
     }
     res::ResScript* script = s_AudienceScript.getAs<res::ResScript>();
     as::ScriptHandle module = script->getScript();
-    char text[0x100];
-    sprintf(text, "void %s(int no, int front)", func);
-    if (as::g_Manager->findFunction(module.get(), std::string(text).c_str(), nullptr, false) == nullptr) {
-        return as::ContextHandle();
-    }
-    {
-        sprintf(text, "aud_%d_%s", no, name);
-        std::string contextName(text);
-        sprintf(text, "void %s(int no, int front)", func);
-        std::string decl(text);
-        member->m_Event = as::g_Manager->createNamedContext(contextName.c_str(), module, decl.c_str(), 0,
+    auto format = [](const char* fmt, auto... args) -> std::string {
+        char text[0x100];
+        sprintf(text, fmt, args...);
+        return std::string(text);
+    };
+    if (as::g_Manager->findFunction(module, format("void %s(int no, int front)", func).c_str()) != nullptr) {
+        member->m_Event = as::g_Manager->createNamedContext(format("aud_%d_%s", no, name).c_str(), script->getScript(),
+                                                            format("void %s(int no, int front)", func).c_str(), 0,
                                                             0x80, 2);
+        if (member->m_Event.get() != nullptr) {
+            member->m_Event.get()->m_ScriptContext->SetArgDWord(0, no);
+            as::Context* context = member->m_Event.get();
+            s32 front = back;
+            context->m_ScriptContext->SetArgDWord(1, front);
+        }
     }
-    if (member->m_Event.get() != nullptr) {
-        member->m_Event.get()->m_ScriptContext->SetArgDWord(0, no);
-        member->m_Event.get()->m_ScriptContext->SetArgDWord(1, back);
-    }
-    return member->m_Event;
+    return as::ContextHandle(member->m_Event.get());
 }
 
 // 0x71006d48f8
@@ -6510,11 +6537,15 @@ namespace {
 
 // The battle's map object called `name` that is set up and not being removed, or null (what the
 // script's MobjHandle(name) finds).
+// Whether the chr is in the scene and ready (not removed).
+inline bool IsLive(const chr::Chr& obj) {
+    return obj.m_ExistState != chr::EXIST_STATE_REMOVED && obj.m_StateReady;
+}
+
 inline mobj::Mobj* FindStageMobj(const char* name) {
     for (chr::Chr& chr : g_BattleWork->m_MobjManager->m_ChrList) {
         mobj::Mobj* found = chr::DynamicCast<mobj::Mobj>(&chr);
-        if (found->m_ExistState != chr::EXIST_STATE_REMOVED && found->m_StateReady &&
-            std::strcmp(found->m_Name, name) == 0) {
+        if (IsLive(*found) && std::strcmp(found->m_Name, name) == 0) {
             return found;
         }
     }
@@ -6546,8 +6577,19 @@ inline void SetupObject(StageObject* object, const StageObjectFixData* fix, s32 
     object->m_FixData = fix;
     object->m_Id = id;
     object->m_Belong = fix->m_Belong;
-    object->m_Position = math::Vec3(fix->m_Position);
+    object->m_Position = fix->m_Position;
     object->m_Rotation = math::Vec3(0.0f, 0.0f, 0.0f);
+    ResetLastTransform(object);
+}
+
+// Puts `object` (number `id`) to use with `fix`: its belonging, position and rotation from the
+// data.
+inline void SetupTurnedObject(StageObject* object, const StageObjectFixData* fix, s32 id) {
+    object->m_FixData = fix;
+    object->m_Id = id;
+    object->m_Belong = fix->m_Belong;
+    object->m_Position = fix->m_Position;
+    object->m_Rotation = fix->m_Rotation;
     ResetLastTransform(object);
 }
 
@@ -6584,7 +6626,7 @@ inline void RunCtrlEvent(as::ContextHandle& event, s32 count, const char* func, 
 // The lighting rig's entry in a stage set's stage data (null without one).
 static inline StageObjectFixData* FindLightingData(const char* stage) {
     data::BattleStageData* data = data::GetBattleStageData(stage);
-    for (u32 i = 0; i < data->m_ObjectNum; i++) {
+    for (s32 i = 0; i < static_cast<s32>(data->m_ObjectNum); i++) {
         if (std::strcmp(data->m_Objects[i].m_Name, "lighting") == 0) {
             return &data->m_Objects[i];
         }
@@ -6592,47 +6634,30 @@ static inline StageObjectFixData* FindLightingData(const char* stage) {
     return nullptr;
 }
 
-// A speaker of stage set 0: its decal, and its cone lit or not.
-static inline void SetSpeakerDecal(StageObject* object, const char* decal, f32 lit) {
-    object->m_Mobj->changeAnime(decal, 0.0f, 1, false, false);
-    if (gfx::models::DefaultObj* obj = object->m_Mobj->m_ModelLoads.m_Model->getCurrentObj()) {
-        obj->setBakeFade("Mt_Speaker", lit);
-    }
-}
-
-// A speaker of stage set 2: its inner and outer cones lit or not.
-static inline void SetSpeakerCones(StageObject* object, f32 lit) {
-    if (gfx::models::DefaultObj* obj = object->m_Mobj->m_ModelLoads.m_Model->getCurrentObj()) {
-        obj->setBakeFade("Mt_SpeakerBIn", lit);
-    }
-    if (gfx::models::DefaultObj* obj = object->m_Mobj->m_ModelLoads.m_Model->getCurrentObj()) {
-        obj->setBakeFade("Mt_SpeakerBOut", lit);
-    }
-}
-
 // The stage's set-up for a battle: the stage objects of the battle set (the background walls
 // with their sides), the nozzles, spotlight, seats, curtains, cover, rope, speakers, floor and
 // lighting rig of the stage set, each holding its first pose, then the stage's scripts and the
 // walls that count as down from the start.
-// TODO: not matching yet: getMotionAnimeName / changeLightAnime are inlined here (cold site in
-// main), StageAttackData uses the 0x58 stride once stage.h is updated, and the battle set loop's
-// block order / stack slots differ.
-// 0x71006e8238
+// TODO: not matching yet: the control flow follows main's, but registers and stack slots differ
+// throughout (most visibly the unrolled FindFreeObject chains, whose last objects get their own
+// blocks in main).
+// 0x71006e8c28
 void StageWork::init() {
     const BgSetAttackData* bgSet = g_BattleWork->m_FieldBattleInfo->m_SetData->m_BgSetAttack;
     u32 partNum = bgSet->m_MobjNum;
     BgSetMobj* parts = bgSet->m_Mobjs;
-    s64 set = pouch::g_PouchData->batStageSet;
+    s32 set = pouch::g_PouchData->batStageSet;
     for (s32 i = 0; i < STAGE_OBJECT_MAX; i++) {
         m_Objects[i].clear();
     }
 
     // The attack data of the stage set (data_Nozzle) and its falling objects (data_FallObj, a
     // table ended by an entry without a frame weapon).
-    if (static_cast<u16>(set) <= 3) {
+    u16 attackSet = pouch::g_PouchData->batStageSet;
+    if (attackSet <= 3) {
         const StageAttackData* attack = static_cast<const StageAttackData*>(
             data::g_NozzleDataRes.getAs<res::ResElf>()->getSymbol("wld::btl::data::s_Data"));
-        m_AttackData = &attack[static_cast<u16>(set)];
+        m_AttackData = &attack[attackSet];
     } else {
         m_AttackData = nullptr;
     }
@@ -6641,13 +6666,14 @@ void StageWork::init() {
                                 ? data::g_FallObjDataRes.getAs<res::ResElf>()->m_File
                                 : nullptr;
     const StageFallData* fall = static_cast<const StageFallData*>(fallFile->getSymbol("wld::btl::data::s_Data"));
-    m_FallData = nullptr;
-    for (s32 i = 0; fall[i].m_FrameWeapon != nullptr; i++) {
+    const StageFallData* fallData = nullptr;
+    for (s32 i = 0; fall->m_FrameWeapon != nullptr; i++, fall++) {
         if (i == fallSet) {
-            m_FallData = &fall[i];
+            fallData = fall;
             break;
         }
     }
+    m_FallData = fallData;
     m_FogTurnCountP = 0;
     m_FogTurnCountE = 0;
     m_NozzleType = -1;
@@ -6661,12 +6687,12 @@ void StageWork::init() {
     u32 curtainDelay = 60;
     u32 lightingDelay = 0;
     const char* curtainPattern = "Ptn1";
-    if (parts != nullptr && partNum > 0) {
-        for (u32 i = 0;;) {
+    if (parts != nullptr) {
+        for (u32 i = 0; i != partNum;) {
             while (parts->m_Belong == stage::BTLBGSETBELONG_LIGHTING) {
                 lightingDelay = parts->m_OpenDelay;
                 parts++;
-                if (++i >= partNum) {
+                if (++i == partNum) {
                     goto parts_done;
                 }
             }
@@ -6697,7 +6723,7 @@ void StageWork::init() {
                     }
                 }
                 parts++;
-                if (++i >= partNum) {
+                if (++i == partNum) {
                     break;
                 }
                 continue;
@@ -6713,11 +6739,11 @@ void StageWork::init() {
             switch (belong) {
             case stage::BTLBGSETBELONG_A1:
                 // P (left), E (right) or PE (centre) after the x position, kept in the data too.
-                if (part->m_Position[0] == 0.0f) {
+                if (part->m_Position.get_x() == 0.0f) {
                     object->m_Belong = stage::BTLBGSETBELONG_A1PE;
                     part->m_Belong = stage::BTLBGSETBELONG_A1PE;
                     counts[stage::BTLBGSETBELONG_A1PE]++;
-                } else if (part->m_Position[0] >= 0.0f) {
+                } else if (part->m_Position.get_x() >= 0.0f) {
                     object->m_Belong = stage::BTLBGSETBELONG_A1E;
                     part->m_Belong = stage::BTLBGSETBELONG_A1E;
                     counts[stage::BTLBGSETBELONG_A1E]++;
@@ -6729,11 +6755,11 @@ void StageWork::init() {
                 break;
             case stage::BTLBGSETBELONG_A2:
                 // P (left), E (right) or PE (centre) after the x position, kept in the data too.
-                if (part->m_Position[0] == 0.0f) {
+                if (part->m_Position.get_x() == 0.0f) {
                     object->m_Belong = stage::BTLBGSETBELONG_A2PE;
                     part->m_Belong = stage::BTLBGSETBELONG_A2PE;
                     counts[stage::BTLBGSETBELONG_A2PE]++;
-                } else if (part->m_Position[0] >= 0.0f) {
+                } else if (part->m_Position.get_x() >= 0.0f) {
                     object->m_Belong = stage::BTLBGSETBELONG_A2E;
                     part->m_Belong = stage::BTLBGSETBELONG_A2E;
                     counts[stage::BTLBGSETBELONG_A2E]++;
@@ -6745,11 +6771,11 @@ void StageWork::init() {
                 break;
             case stage::BTLBGSETBELONG_A2R:
                 // P (left), E (right) or PE (centre) after the x position, kept in the data too.
-                if (part->m_Position[0] == 0.0f) {
+                if (part->m_Position.get_x() == 0.0f) {
                     object->m_Belong = stage::BTLBGSETBELONG_A2RPE;
                     part->m_Belong = stage::BTLBGSETBELONG_A2RPE;
                     counts[stage::BTLBGSETBELONG_A2RPE]++;
-                } else if (part->m_Position[0] >= 0.0f) {
+                } else if (part->m_Position.get_x() >= 0.0f) {
                     object->m_Belong = stage::BTLBGSETBELONG_A2RE;
                     part->m_Belong = stage::BTLBGSETBELONG_A2RE;
                     counts[stage::BTLBGSETBELONG_A2RE]++;
@@ -6761,11 +6787,11 @@ void StageWork::init() {
                 break;
             case stage::BTLBGSETBELONG_B:
                 // P (left), E (right) or PE (centre) after the x position, kept in the data too.
-                if (part->m_Position[0] == 0.0f) {
+                if (part->m_Position.get_x() == 0.0f) {
                     object->m_Belong = stage::BTLBGSETBELONG_BPE;
                     part->m_Belong = stage::BTLBGSETBELONG_BPE;
                     counts[stage::BTLBGSETBELONG_BPE]++;
-                } else if (part->m_Position[0] >= 0.0f) {
+                } else if (part->m_Position.get_x() >= 0.0f) {
                     object->m_Belong = stage::BTLBGSETBELONG_BE;
                     part->m_Belong = stage::BTLBGSETBELONG_BE;
                     counts[stage::BTLBGSETBELONG_BE]++;
@@ -6823,13 +6849,32 @@ void StageWork::init() {
             // Where the object stands: its data's position (the iron frame 70 higher); a nozzle and
             // the props from the curtain on stay at the origin.
             belong = object->m_Belong;
-            if ((belong >= stage::BTLBGSETBELONG_A1 && belong <= stage::BTLBGSETBELONG_A2RPE) ||
-                belong == stage::BTLBGSETBELONG_SPOT_LIGHT) {
-                object->m_Position = math::Vec3(part->m_Position);
-            } else if (belong >= stage::BTLBGSETBELONG_B && belong <= stage::BTLBGSETBELONG_C) {
-                object->m_Position = math::Vec3(part->m_Position);
-            } else if (belong == stage::BTLBGSETBELONG_IRON_FRAME) {
-                object->m_Position = math::Vec3(part->m_Position) + math::Vec3(0.0f, 70.0f, 0.0f);
+            switch (belong) {
+            case stage::BTLBGSETBELONG_A1:
+            case stage::BTLBGSETBELONG_A1P:
+            case stage::BTLBGSETBELONG_A1E:
+            case stage::BTLBGSETBELONG_A1PE:
+            case stage::BTLBGSETBELONG_A2:
+            case stage::BTLBGSETBELONG_A2P:
+            case stage::BTLBGSETBELONG_A2E:
+            case stage::BTLBGSETBELONG_A2PE:
+            case stage::BTLBGSETBELONG_A2R:
+            case stage::BTLBGSETBELONG_A2RP:
+            case stage::BTLBGSETBELONG_A2RE:
+            case stage::BTLBGSETBELONG_A2RPE:
+            case stage::BTLBGSETBELONG_SPOT_LIGHT:
+                object->m_Position = part->m_Position;
+                break;
+            case stage::BTLBGSETBELONG_B:
+            case stage::BTLBGSETBELONG_BP:
+            case stage::BTLBGSETBELONG_BE:
+            case stage::BTLBGSETBELONG_BPE:
+            case stage::BTLBGSETBELONG_C:
+                object->m_Position = part->m_Position;
+                break;
+            case stage::BTLBGSETBELONG_IRON_FRAME:
+                object->m_Position = part->m_Position + math::Vec3(0.0f, 70.0f, 0.0f);
+                break;
             }
             ResetLastTransform(object);
             object->m_Rotation = math::Vec3(0.0f, 0.0f, 0.0f);
@@ -6879,7 +6924,7 @@ void StageWork::init() {
             }
             id++;
             parts++;
-            if (++i >= partNum) {
+            if (++i == partNum) {
                 break;
             }
         }
@@ -6905,8 +6950,7 @@ void StageWork::init() {
                 break;
             }
             fix = FindStageFixData(s_StageDataNames[set], fix->m_Name);
-            SetupObject(object, fix, id);
-            object->m_Rotation = math::Vec3(fix->m_Rotation);
+            SetupTurnedObject(object, fix, id);
             AttachMobj(object);
             object->m_Shown = true;
             id++;
@@ -6914,11 +6958,13 @@ void StageWork::init() {
     }
 
     // The spotlights, hidden (the last object is taken when none is free).
-    for (StageObjectFixData* spot = s_SpotlightFixData; spot->m_Name != nullptr; spot++) {
-        StageObject* object = m_Objects;
-        for (s32 i = 0; object->m_Id > 0 && i < STAGE_OBJECT_MAX - 1; i++) {
-            object++;
+    for (s32 j = 0; s_SpotlightFixData[j].m_Name != nullptr; j++) {
+        StageObjectFixData* spot = &s_SpotlightFixData[j];
+        s32 i = 0;
+        while (m_Objects[i].m_Id > 0 && i < STAGE_OBJECT_MAX - 1) {
+            i++;
         }
+        StageObject* object = &m_Objects[i];
         SetupObject(object, spot, id);
         AttachMobj(object);
         object->m_Shown = false;
@@ -7006,42 +7052,61 @@ void StageWork::init() {
         fix = s_TheaterSpeakerFixData;
     speaker_loop:
         // FIXME: as for the nozzles, the second name is that of the entry after the first found.
-        for (s32 i = 0; i < 2; i++, fix++) {
+        s32 i = 0;
+        do {
             StageObject* object = FindFreeObject(m_Objects, STAGE_OBJECT_MAX);
             if (object == nullptr) {
                 break;
             }
-            if (set == 1) {
-                object->m_Rotation.set_y(0.0f);
-            } else if (set == 0) {
+            if (set == 0) {
                 object->m_Rotation.set_y(i == 0 ? 20.0f : -20.0f);
+            } else if (set == 1) {
+                object->m_Rotation.set_y(0.0f);
             } else if (static_cast<u16>(set) == 2) {
                 object->m_Rotation.set_y(theaterRotY);
             }
             fix = FindStageFixData(s_StageDataNames[set], fix->m_Name);
-            SetupObject(object, fix, id);
-            object->m_Rotation = math::Vec3(fix->m_Rotation);
+            SetupTurnedObject(object, fix, id);
             if (mobj::Mobj* mobj = AttachMobj(object)) {
                 mobj->changeAnime("静止", 0.0f, 0, false, false);
                 HoldFrame(object, 0.0f);
                 if (set == 0) {
+                    mobj::Mobj* sm = object->m_Mobj.get();
                     if (object->m_Position.get_x() >= 0.0f) {
-                        SetSpeakerDecal(object, "Decal_R", 0.0f);
+                        sm->changeAnime("Decal_R", 0.0f, 1, false, false);
+                        if (gfx::models::DefaultObj* obj = object->m_Mobj->m_ModelLoads.m_Model->getCurrentObj()) {
+                            obj->setBakeFade("Mt_Speaker", 0.0f);
+                        }
                     } else {
-                        SetSpeakerDecal(object, "Decal_L", 1.0f);
+                        sm->changeAnime("Decal_L", 0.0f, 1, false, false);
+                        if (gfx::models::DefaultObj* obj = object->m_Mobj->m_ModelLoads.m_Model->getCurrentObj()) {
+                            obj->setBakeFade("Mt_Speaker", 1.0f);
+                        }
                     }
                 } else if (set == 2) {
+                    gfx::models::DefaultObj* obj = object->m_Mobj->m_ModelLoads.m_Model->getCurrentObj();
                     if (object->m_Position.get_x() >= 0.0f) {
-                        SetSpeakerCones(object, 0.0f);
+                        if (obj) {
+                            obj->setBakeFade("Mt_SpeakerBIn", 0.0f);
+                        }
+                        if (gfx::models::DefaultObj* obj2 = object->m_Mobj->m_ModelLoads.m_Model->getCurrentObj()) {
+                            obj2->setBakeFade("Mt_SpeakerBOut", 0.0f);
+                        }
                     } else {
-                        SetSpeakerCones(object, 1.0f);
+                        if (obj) {
+                            obj->setBakeFade("Mt_SpeakerBIn", 1.0f);
+                        }
+                        if (gfx::models::DefaultObj* obj2 = object->m_Mobj->m_ModelLoads.m_Model->getCurrentObj()) {
+                            obj2->setBakeFade("Mt_SpeakerBOut", 1.0f);
+                        }
                     }
                 }
             }
             id++;
             object->m_Shown = true;
             theaterRotY = -10.0f;
-        }
+            fix++;
+        } while (++i < 2);
     } else {
         FindStageMobj("speaker_l")->hide();
         FindStageMobj("speaker_r")->hide();
@@ -7088,7 +7153,7 @@ void StageWork::init() {
     if (FindStageMobj("lighting") != nullptr) {
         // FIXME: with stage set 0 (which has no lighting map object) the entry after the floor's
         // would be taken.
-        switch (set) {
+        switch (static_cast<u16>(set)) {
         case 1:
             fix = FindLightingData("bti_02");
             break;

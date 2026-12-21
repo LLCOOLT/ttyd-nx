@@ -113,38 +113,38 @@ void UIMessage::update() {
         switch (explain.m_State) {
         case EXPLAIN_STATE_OPEN: {
             Manager::Work& work = m_Manager->m_Works[i];
-            if (work.m_Message.m_Delay > 0.0f) {
-                work.m_Message.m_Delay -= pouch::g_PouchData->fieldTimeStep;
-                if (work.m_Message.m_Delay <= 0.0f) {
+            if (work.m_Delay > 0.0f) {
+                work.m_Delay -= pouch::g_PouchData->fieldTimeStep;
+                if (work.m_Delay <= 0.0f) {
                     explain.m_Layer->setAnimeSpeed(1.0f, 0);
                     explain.m_Layer->setAnimeFrame(0.0f, 0);
                 }
                 continue;
             }
             f32 step = pouch::g_PouchData->fieldTimeStep;
-            f32 left = work.m_Message.m_Frames - step;
-            work.m_Message.m_Frames = left;
+            f32 left = work.m_Frames - step;
+            work.m_Frames = left;
             if (left <= 0.0f) {
-                work.m_Message.m_Frames = 0.0f;
+                work.m_Frames = 0.0f;
                 closeExplain(i);
                 continue;
             }
             f32 minFrames = FindParamValue("SYS_MSG_MIN_DISP_FRAME");
             // How long it has been up, taken before the pad check (main reads both frames first).
-            f32 shown = work.m_Message.m_FramesTotal - work.m_Message.m_Frames;
+            f32 shown = work.m_FramesTotal - work.m_Frames;
             if (g_BtlPads[0].m_Trigger[0] & (BTLPAD_A | BTLPAD_B)) {
                 explain.m_SkipRequested = true;
             }
             if (shown >= minFrames && explain.m_SkipRequested) {
-                f32 skipped = work.m_Message.m_Frames;
-                work.m_Message.m_Frames = 0.0f;
+                f32 skipped = work.m_Frames;
+                work.m_Frames = 0.0f;
                 closeExplain(i);
                 // The stacked windows still waiting open sooner by the frames skipped.
                 if (static_cast<u32>(i - EXPLAIN_STACK_FIRST) < EXPLAIN_STACK_COUNT) {
                     for (s32 j = EXPLAIN_STACK_FIRST; j < EXPLAIN_STACK_FIRST + EXPLAIN_STACK_COUNT; j++) {
                         Manager::Work& other = m_Manager->m_Works[j];
-                        if (other.m_Message.m_Delay > 0.0f) {
-                            other.m_Message.m_Delay -= skipped;
+                        if (other.m_Delay > 0.0f) {
+                            other.m_Delay -= skipped;
                         }
                     }
                 }
@@ -191,7 +191,7 @@ void UIMessage::draw() {
         for (s32 i = 0; i < MESSAGE_EXPLAIN_MAX; i++) {
             Explain& explain = m_Explains[i];
             Manager::Work& work = m_Manager->m_Works[i];
-            if (explain.m_State == EXPLAIN_STATE_CLOSED || work.m_Message.m_Delay > 0.0f) {
+            if (explain.m_State == EXPLAIN_STATE_CLOSED || work.m_Delay > 0.0f) {
                 explain.m_Layer->hide();
                 continue;
             }
@@ -206,20 +206,20 @@ void UIMessage::draw() {
             case EXPLAIN_STACK_FIRST + 3:
             case EXPLAIN_STACK_FIRST + 4:
                 if (ArgPointer(arg) != 0) {
-                    explain.m_Layer->setText(work.m_Message.m_Text, reinterpret_cast<const char*>(ArgPointer(arg)),
+                    explain.m_Layer->setText(work.m_Text, reinterpret_cast<const char*>(ArgPointer(arg)),
                                              buffer, EXPLAIN_TEXT_SIZE, EXPLAIN_TEXT_PANE, EXPLAIN_TEXT_FLAGS, 1.0f);
                 }
                 break;
             case EXPLAIN_NUMBER_WINDOW:
-                explain.m_Layer->setText(work.m_Message.m_Text, arg.getInt(), buffer, EXPLAIN_TEXT_SIZE, EXPLAIN_TEXT_PANE,
+                explain.m_Layer->setText(work.m_Text, arg.getInt(), buffer, EXPLAIN_TEXT_SIZE, EXPLAIN_TEXT_PANE,
                                          EXPLAIN_TEXT_FLAGS, 1.0f);
                 break;
             case EXPLAIN_NUMBER_WINDOW2:
-                explain.m_Layer->setText(work.m_Message.m_Text, arg.getInt(), buffer, EXPLAIN_TEXT_SIZE, EXPLAIN_TEXT_PANE,
+                explain.m_Layer->setText(work.m_Text, arg.getInt(), buffer, EXPLAIN_TEXT_SIZE, EXPLAIN_TEXT_PANE,
                                          EXPLAIN_TEXT_FLAGS, 1.0f);
                 break;
             default:
-                explain.m_Layer->setTextLines(work.m_Message.m_Text, EXPLAIN_TEXT_PANE, EXPLAIN_TEXT_FLAGS, 1.0f);
+                explain.m_Layer->setTextLines(work.m_Text, EXPLAIN_TEXT_PANE, EXPLAIN_TEXT_FLAGS, 1.0f);
                 break;
             }
             explain.m_Layer->m_Position = math::Vec3(0.0f, 100.0f, 20.0f);
@@ -243,17 +243,17 @@ void UIMessage::announce() {
     for (s32 i = 0; i < MESSAGE_EXPLAIN_MAX; i++) {
         Manager::Work& work = m_Manager->m_Works[i];
         Explain& explain = m_Explains[i];
-        if (work.m_Message.m_Frames == 0.0f || explain.m_State != EXPLAIN_STATE_CLOSED) {
+        if (work.m_Frames == 0.0f || explain.m_State != EXPLAIN_STATE_CLOSED) {
             continue;
         }
-        work.m_Message.m_FramesTotal = work.m_Message.m_Frames;
+        work.m_FramesTotal = work.m_Frames;
         UIHelpAC* help = g_BattleWork->m_UIManager->getUI<UIHelpAC>();
         s32 helpState = help->m_State;
         explain.m_Layer->changeAnime("Command_Explain_In", 0, 0, 0.0f);
         if (helpState == HELP_AC_STATE_SHOWN) {
             explain.m_Layer->setAnimeFrame(999.0f, 0);
             help->m_Position = math::Vec3(0.0f, -1000.0f, 0.0f);
-        } else if (work.m_Message.m_Delay > 0.0f) {
+        } else if (work.m_Delay > 0.0f) {
             explain.m_Layer->setAnimeSpeed(0.0f, 0);
             explain.m_Layer->setAnimeFrame(0.0f, 0);
         }

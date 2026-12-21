@@ -168,10 +168,10 @@ struct SacDekaTiming {
     s32 m_Type;         // 0x08
     f32 m_Pos;          // 0x0c
     // Added to the button's place on the display (UIDeka::draw).
-    f32 m_DispOffset;   // 0x10
-    f32 m_DispOffset1;  // 0x14
-    f32 m_DispOffset2;  // 0x18
-    f32 m_DispOffset3;  // 0x1c
+    f32 m_DispOffset = 0.0f;   // 0x10
+    f32 m_DispOffset1 = 0.0f;  // 0x14
+    f32 m_DispOffset2 = 0.0f;  // 0x18
+    f32 m_DispOffset3 = 0.0f;  // 0x1c
     math::Vec4 m_DispPos;    // 0x20
     math::Vec4 m_DispScale;  // 0x30
     u8 m_Alpha;         // 0x40
@@ -654,7 +654,7 @@ public:
     f32 m_TimingKeyPos[8];     // 0xfc8
     s32 m_TimingKeyResult[8];  // 0xfe8
     s32 m_TimingKeyMissed[8];  // 0x1008
-    u8 pad_1028[0x10a8 - 0x1028];
+    snd::Handle m_TimingSounds[8];  // 0x1028
     // The timed gauge: 60 frames for each button (not read here), whether a confused unit's
     // command succeeds, and the frames the display stays after the end.
     s32 m_TimingTotalTime;  // 0x10a8
@@ -784,6 +784,9 @@ public:
     f32 m_DekaEnemyIdleTime[SAC_DEKA_ENEMY_MAX];    // 0x27d0
     f32 m_DekaEnemyRotVel[SAC_DEKA_ENEMY_MAX];      // 0x280c
     u8 pad_2848[0x2850 - 0x2848];
+    // The bakugame's fields form one unnamed sub-object (0x2850-0x2e90): BakuGameMain reaches
+    // the flags and the throw target from its base (ac + 0x2850).
+    struct {
     // The bakugame (Clock Out; the GameCube release's BakuWork). SAC_BAKU_FLAG_*, the step of
     // BakuGameMain (0 waits for the buttons, the bomb's landing and the stand-in, 1 starts the
     // fuse, 2 runs the game) and the frames since the buttons were last shuffled.
@@ -877,6 +880,7 @@ public:
     // The black Shy Guy's event in the audience (btl_audience_kinopio_audience_in, _out).
     as::ContextHandle m_BakuHeihoEvent;  // 0x2e70
     u8 pad_2e88[0x2e90 - 0x2e88];
+    };
     struct MukiHit {
         s32 m_State;         // 0x00
         f32 m_Timer;         // 0x04
@@ -1115,6 +1119,10 @@ public:
     f32 m_PartyCounterMashTime;  // 0x4a88
     f32 m_PartyGuardFrames;      // 0x4a8c
     f32 m_PartyCounterFrames;    // 0x4a90
+    u8 pad_4a94[0x4a98 - 0x4a94];
+    // Two model handles BattleWork::init resets (their use is not mapped yet).
+    unit::ModelHandle m_Models[2];  // 0x4a98
+    u8 pad_4ad8[0x4ae0 - 0x4ad8];
 };
 // The objects the end_* natives of the special moves delete (0x71007f7510, 0x71007f7c50,
 // 0x71007f9b70).

@@ -19,13 +19,16 @@ public:
 
     // Takes the scene's "Environment" render object (inlined into DefaultObj::getComponent).
     inline void attach(models::DefaultObj* model);
-    // Gives shape `shapeIndex` the three textures, each left as it is when null (0x7100a7da7c;
-    // not decompiled yet).
+    // Gives shape `shapeIndex` the three textures, an empty name for each null one (0x7100a7da7c).
     void addShape(s32 shapeIndex, const char* specular, const char* diffuse, const char* metalSpecular);
     // One shape's textures (0x50 bytes), bound at slots 0xd, 0x1e and 0x1c when named.
     struct Shape {
-        s32 m_ShapeIndex;               // 0x00
-        std::string m_TextureNames[3];  // 0x08
+        s32 m_ShapeIndex;                 // 0x00
+        // Three members, not an array: main's copy has no array-copy loop (pos + 0x50 shared
+        // with the new vector end in addShape).
+        std::string m_SpecularName;       // 0x08
+        std::string m_DiffuseName;        // 0x20
+        std::string m_MetalSpecularName;  // 0x38
     };
 
     // FAKE: out of line in src/gfx/change_ibl_component.cpp: main inlines the construction (DefaultObj::getComponent), and a

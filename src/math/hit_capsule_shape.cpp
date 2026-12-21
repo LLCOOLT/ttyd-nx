@@ -23,11 +23,21 @@ bool HitCapsuleShape::Hit(HitCapsuleShape& b) { return Length(b) <= m_R + b.m_R;
 // closest to the other; this one's m_AnsVec and m_AnsLen get the vector between the two.
 f32 HitCapsuleShape::Length(HitCapsuleShape& b) {
     if (b.m_LenSquared == 0.0f) {
-        m_AnsPos = m_LenSquared == 0.0f ? m_Pos : Line_Pos_Length(b.m_Pos);
+        if (m_LenSquared == 0.0f) {
+            m_AnsPos = m_Pos;
+        } else {
+            m_AnsPos = Line_Pos_Length(b.m_Pos);
+        }
         b.m_AnsPos = b.m_Pos;
+        m_AnsVec = b.m_Pos - m_AnsPos;
+        m_AnsLen = m_AnsVec.Length();
+        return m_AnsLen;
     } else if (m_LenSquared == 0.0f) {
         b.m_AnsPos = b.Line_Pos_Length(m_Pos);
         m_AnsPos = m_Pos;
+        m_AnsVec = b.m_AnsPos - m_Pos;
+        m_AnsLen = m_AnsVec.Length();
+        return m_AnsLen;
     } else {
         if (!m_LenValid) {
             UpdateLen();
@@ -41,24 +51,44 @@ f32 HitCapsuleShape::Length(HitCapsuleShape& b) {
         if (dot == 1.0f || dot == -1.0f) {
             // Parallel axes: the ends of the shorter one against the longer one.
             if (m_LenSquared > b.m_LenSquared) {
-                Vec3 start = Line_Pos_Length(b.m_Pos);
-                Vec3 end = Line_Pos_Length(b.m_EndPos);
-                if ((b.m_EndPos - end).LengthSquared() > (b.m_Pos - start).LengthSquared()) {
+                Vec3 start;
+                start = Line_Pos_Length(b.m_Pos);
+                Vec3 end;
+                end = Line_Pos_Length(b.m_EndPos);
+                Vec3 vecStart = b.m_Pos - start;
+                Vec3 vecEnd = b.m_EndPos - end;
+                if (vecStart.LengthSquared() < vecEnd.LengthSquared()) {
                     b.m_AnsPos = b.m_Pos;
                     m_AnsPos = start;
+                    m_AnsVec = vecStart;
+                    m_AnsLen = m_AnsVec.Length();
+                    return m_AnsLen;
                 } else {
                     b.m_AnsPos = b.m_EndPos;
                     m_AnsPos = end;
+                    m_AnsVec = vecEnd;
+                    m_AnsLen = m_AnsVec.Length();
+                    return m_AnsLen;
                 }
             } else {
-                Vec3 start = b.Line_Pos_Length(m_Pos);
-                Vec3 end = b.Line_Pos_Length(m_EndPos);
-                if ((m_EndPos - end).LengthSquared() > (m_Pos - start).LengthSquared()) {
+                Vec3 start;
+                start = b.Line_Pos_Length(m_Pos);
+                Vec3 end;
+                end = b.Line_Pos_Length(m_EndPos);
+                Vec3 vecStart = start - m_Pos;
+                Vec3 vecEnd = end - m_EndPos;
+                if (vecStart.LengthSquared() < vecEnd.LengthSquared()) {
                     m_AnsPos = m_Pos;
                     b.m_AnsPos = start;
+                    m_AnsVec = vecStart;
+                    m_AnsLen = m_AnsVec.Length();
+                    return m_AnsLen;
                 } else {
                     m_AnsPos = m_EndPos;
                     b.m_AnsPos = end;
+                    m_AnsVec = vecEnd;
+                    m_AnsLen = m_AnsVec.Length();
+                    return m_AnsLen;
                 }
             }
         } else {
@@ -71,11 +101,11 @@ f32 HitCapsuleShape::Length(HitCapsuleShape& b) {
             f32 tB = (dot * projA - projB) / denom;
             m_AnsPos = Line_Pos_Length(m_Pos + m_Vec * tA);
             b.m_AnsPos = b.Line_Pos_Length(b.m_Pos + b.m_Vec * tB);
+            m_AnsVec = b.m_AnsPos - m_AnsPos;
+            m_AnsLen = m_AnsVec.Length();
+            return m_AnsLen;
         }
     }
-    m_AnsVec = b.m_AnsPos - m_AnsPos;
-    m_AnsLen = m_AnsVec.Length();
-    return m_AnsLen;
 }
 
 // 0x71002876e8

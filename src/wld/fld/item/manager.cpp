@@ -147,17 +147,19 @@ bool Manager::isDisposGot(const DisposData* dispos) {
     return pouch::g_Switch->getGswf(MakeDisposGetFlag(dispos->map, dispos->name).c_str());
 }
 
+// FAKE: `used` keeps the table out of RelLookupTableConverter (one use), so it stays absolute 8-byte entries as main.
+__attribute__((used)) static const char* const s_ItemStateNames[ITEM_STATE_NUM] = {
+    "EntryWait", "WaitOrder",      "Entry",          "Bound",     "EscapeBound", "Fall",
+    "Rise",      "WaterFall",      "Wait",           "Reaction",  "AroundReaction",
+    "GetAction", "GetQuick",       "NoTouchGetQuick", "Pause",    "Zombie",
+    "OutSideControl",
+};
+
 // 0x7100557ac8
 void Manager::drawDebugName() {
     if (m_DrawDebugName <= 0) {
         return;
     }
-    static const char* s_StateNames[ITEM_STATE_NUM] = {
-        "EntryWait", "WaitOrder",      "Entry",          "Bound",     "EscapeBound", "Fall",
-        "Rise",      "WaterFall",      "Wait",           "Reaction",  "AroundReaction",
-        "GetAction", "GetQuick",       "NoTouchGetQuick", "Pause",    "Zombie",
-        "OutSideControl",
-    };
     dbg::g_DrawManager->m_Style2D->m_Mode = 0;
     dbg::g_DrawManager->m_Style2D->m_Color = math::Vec4(0.0f, 0.0f, 0.0f, 0.8f);
     std::list<chr::Chr*> chrs = getChrList();
@@ -211,22 +213,11 @@ void Manager::drawDebugName() {
             if (m_DrawDebugNameState) {
                 text += "\n";
                 text += "State[";
-                text += s_StateNames[item->m_StateManager->m_Current->m_Id];
+                text += s_ItemStateNames[static_cast<u32>(item->m_StateManager->m_Current->m_Id)];
                 text += "]";
             } else if (item->m_VanishState == 1) {
-                s32 rem = item->m_Vanish.timer.limit + item->m_Vanish.blink.start -
-                          item->m_Vanish.timer.elapsed;
                 std::string vanish;
-                char buf[256];
-                if (static_cast<u32>(rem) >= static_cast<u32>(1)) {
-                    f32 ms = (rem * 2) * (1000.0f / 60.0f);
-                    sprintf(buf, "%3d:%02d", static_cast<s32>(ms / 1000.0f),
-                            static_cast<s32>(fmodf(ms, 1000.0f) / 10.0f));
-                } else {
-                    strcpy(buf, "---:--");
-                }
-                vanish = buf;
-                if (item->m_Vanish.active) {
+                if (GetVanishTime(item, vanish)) {
                     text += "\n";
                     text += "Vanish[";
                     text += vanish;
@@ -296,75 +287,85 @@ static inline as::ScriptHandle FindScript(as::Manager* manager, const char* name
     return as::ScriptHandle();
 }
 
+// FAKE: UseItem's argument setters. The string goes by value so the temporary gets no lifetime
+// markers and keeps a stack slot of its own in each branch, as in main; the int form keeps main's
+// load order (docs/FAKES.md).
+static inline void SetArgString(as::Context* context, u32 index, as::string value) {
+    context->m_ScriptContext->SetArgObject(index, &value);
+}
+
+// FAKE: the name buffer in its own scope, so it is dead before the context runs and shares its
+// stack slot with executeContext's std::function, as in main (docs/FAKES.md).
+static inline as::string MakeContextName(const std::string& prefix, const char* suffix) {
+    char name[256];
+    sprintf(name, "%s_%s", prefix.c_str(), suffix);
+    return as::string(name);
+}
+
+static inline void SetArgDWord(as::Context* context, u32 index, u32 value) {
+    context->m_ScriptContext->SetArgDWord(index, value);
+}
+
 // 0x7100559360
 void UseItem(ItemHandle item, const std::string& id) {
     const ItemData* data = GetData(id.c_str());
     if (strcmp(data->id, "IC_STAR") == 0) {
-        fld::g_Manager->m_PlayerManager->find("mario")->m_StarRequest = true;
+        player::GetMario()->m_StarRequest = true;
         return;
     }
     if (strcmp(data->id, "ITEM_IMM_COIN_KPA") == 0 || strcmp(data->id, "ITEM_USE_COIN_KPA") == 0) {
         return;
     }
-    as::ContextHandle ctx;
     if (data->hpGain != 0) {
         static s32 s_HpCount = 0;
-        std::string prefix = "item";
-        prefix.append(std::to_string(++s_HpCount).c_str());
+        s32 count = ++s_HpCount;
+        std::string prefix = std::string("item") + std::to_string(count).c_str();
         as::ScriptHandle script = FindScript(as::g_Manager, "player_default");
-        char name[256];
-        sprintf(name, "%s_%s", prefix.c_str(), "item_recovery");
-        ctx = as::g_Manager->createNamedContext(as::string(name).c_str(), script,
-                                                "void player_recovery_item(string, int, int)", 0, 0x40, 2);
-        ctx.get()->m_Item = item;
-        as::string itemName(id.c_str());
-        ctx.get()->m_ScriptContext->SetArgObject(0, &itemName);
-        ctx.get()->m_ScriptContext->SetArgDWord(1, 0);
-        ctx.get()->m_ScriptContext->SetArgDWord(2, data->hpGain);
-    } else if (data->fpGain != 0) {
-        static s32 s_FpCount = 0;
-        std::string prefix = "item";
-        prefix.append(std::to_string(++s_FpCount).c_str());
-        as::ScriptHandle script = FindScript(as::g_Manager, "player_default");
-        char name[256];
-        sprintf(name, "%s_%s", prefix.c_str(), "item_recovery");
-        ctx = as::g_Manager->createNamedContext(as::string(name).c_str(), script,
-                                                "void player_recovery_item(string, int, int)", 0, 0x40, 2);
-        ctx.get()->m_Item = item;
-        as::string itemName(id.c_str());
-        ctx.get()->m_ScriptContext->SetArgObject(0, &itemName);
-        ctx.get()->m_ScriptContext->SetArgDWord(1, 0);
-        ctx.get()->m_ScriptContext->SetArgDWord(2, data->fpGain);
-    } else if (data->spGain != 0) {
-        static s32 s_SpCount = 0;
-        std::string prefix = "item";
-        prefix.append(std::to_string(++s_SpCount).c_str());
-        as::ScriptHandle script = FindScript(as::g_Manager, "player_default");
-        char name[256];
-        sprintf(name, "%s_%s", prefix.c_str(), "item_recovery");
-        ctx = as::g_Manager->createNamedContext(as::string(name).c_str(), script,
-                                                "void player_recovery_item(string, int, int)", 0, 0x40, 2);
-        ctx.get()->m_Item = item;
-        as::string itemName(id.c_str());
-        ctx.get()->m_ScriptContext->SetArgObject(0, &itemName);
-        ctx.get()->m_ScriptContext->SetArgDWord(1, 0);
-        ctx.get()->m_ScriptContext->SetArgDWord(2, data->spGain);
-    } else {
-        s16 starPoint = pouch::g_PouchData->starPoint;
-        if (starPoint == pouch::COIN_MAX) {
-            pouch::g_CoinOverflow = true;
-        }
-        s16 next = starPoint + 1;
-        if (next < 0) {
-            next = 0;
-        }
-        if (next > pouch::COIN_MAX) {
-            next = pouch::COIN_MAX;
-        }
-        pouch::g_PouchData->starPoint = next;
+        as::ContextHandle ctx =
+            as::g_Manager->createNamedContext(MakeContextName(prefix, "item_recovery").c_str(), script,
+                                              "void player_recovery_item(string, int, int)", 0, 0x40, 2);
+        ctx->m_Item = item;
+        SetArgString(ctx.get(), 0, as::string(id.c_str()));
+        SetArgDWord(ctx.operator->(), 1, 0);
+        SetArgDWord(ctx.operator->(), 2, data->hpGain);
+        as::g_Manager->executeContext(ctx);
         return;
     }
-    as::g_Manager->executeContext(ctx);
+    if (data->fpGain != 0) {
+        static s32 s_FpCount = 0;
+        s32 count = ++s_FpCount;
+        std::string prefix = std::string("item") + std::to_string(count).c_str();
+        as::ScriptHandle script = FindScript(as::g_Manager, "player_default");
+        as::ContextHandle ctx =
+            as::g_Manager->createNamedContext(MakeContextName(prefix, "item_recovery").c_str(), script,
+                                              "void player_recovery_item(string, int, int)", 0, 0x40, 2);
+        ctx->m_Item = item;
+        SetArgString(ctx.get(), 0, as::string(id.c_str()));
+        SetArgDWord(ctx.operator->(), 1, 0);
+        SetArgDWord(ctx.operator->(), 2, data->fpGain);
+        as::g_Manager->executeContext(ctx);
+        return;
+    }
+    if (data->spGain != 0) {
+        static s32 s_SpCount = 0;
+        s32 count = ++s_SpCount;
+        std::string prefix = std::string("item") + std::to_string(count).c_str();
+        as::ScriptHandle script = FindScript(as::g_Manager, "player_default");
+        as::ContextHandle ctx =
+            as::g_Manager->createNamedContext(MakeContextName(prefix, "item_recovery").c_str(), script,
+                                              "void player_recovery_item(string, int, int)", 0, 0x40, 2);
+        ctx->m_Item = item;
+        SetArgString(ctx.get(), 0, as::string(id.c_str()));
+        SetArgDWord(ctx.operator->(), 1, 0);
+        SetArgDWord(ctx.operator->(), 2, data->spGain);
+        as::g_Manager->executeContext(ctx);
+        return;
+    }
+    pouch::PouchData* pouch = pouch::g_PouchData;
+    if (pouch->coin == pouch::COIN_MAX) {
+        pouch::g_CoinOverflow = true;
+    }
+    pouch->coin = std::min<s16>(std::max<s16>(pouch->coin + 1, 0), pouch::COIN_MAX);
 }
 
 // 0x7100559e70

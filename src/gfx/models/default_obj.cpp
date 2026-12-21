@@ -2135,36 +2135,36 @@ void DefaultObj::setTranslucentOpacity(f32 opacity) {
 }
 
 // 0x7100264868
-// TODO: written in full; not matched (main reaches the animations' callbacks through inlined
-// copies and inlines calcLocators).
-// FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
-// would inline this draft otherwise (smaller than the original, or another shape).
-__attribute__((noinline)) void DefaultObj::calcAnim() {
+void DefaultObj::calcAnim() {
     // A hidden model with an update optimisation mode leaves the skeleton to the chr update.
     bool deferred = (m_Manager->m_UpdateFlags & UPDATE_DEFERS_HIDDEN) != 0 && isHidden() && m_UpdateOptimizeMode != 0;
-    for (size_t i = 0; i < m_AnimSet->m_Anims.size(); i++) {
-        if (ModelAnim* anim = m_AnimSet->m_Anims[i].get()) {
+    bool worldOnly = deferred && m_UpdateOptimizeMode == 2;
+    ModelAnimSet* set = m_AnimSet.get();
+    for (size_t i = 0; i < set->m_Anims.size(); i++) {
+        if (ModelAnim* anim = set->m_Anims[i].get()) {
             anim->calc();
         }
     }
-    m_AnimSet->m_SkeletalBlend->calculate();
+    set->m_SkeletalBlend->calculate();
     if (!deferred) {
-        for (const std::unique_ptr<gfx::anim::Anim>& animSlot : m_AnimSet->m_Anims) {
+        set = m_AnimSet.get();
+        for (const std::unique_ptr<gfx::anim::Anim>& animSlot : set->m_Anims) {
             ModelAnim* anim = animSlot.get();
             if (anim != nullptr) {
                 anim->applyModelAnims();
             }
         }
-        m_AnimSet->m_SkeletalBlend->applyTo();
+        set->m_SkeletalBlend->applyTo();
     }
     m_AnimSet->calc();
     if (m_LightAnim != nullptr) {
         // The light animation writes the lights it animates.
         m_LightAnim->calc();
         for (ModelLight& light : m_Lights) {
-            LightInfo* info = light.m_PointLight.isValid() ? light.m_PointLight.m_Light : light.m_SpotLight.m_Light;
-            if (info->m_Animated) {
-                m_LightAnim->applyTo(info, light.m_NameHash);
+            LightBase& handle = light.m_PointLight.isValid() ? static_cast<LightBase&>(light.m_PointLight)
+                                                             : static_cast<LightBase&>(light.m_SpotLight);
+            if (handle.m_Light->m_Animated) {
+                m_LightAnim->applyTo(handle.m_Light, light.m_NameHash);
             }
         }
         if (m_UpdatesLightAnim) {
@@ -2173,15 +2173,22 @@ __attribute__((noinline)) void DefaultObj::calcAnim() {
     } else {
         // Each light fades by its step (per the animation clock) and stops at 0 or 1.
         for (ModelLight& light : m_Lights) {
-            LightInfo* info = light.m_PointLight.isValid() ? light.m_PointLight.m_Light : light.m_SpotLight.m_Light;
-            if (!info->m_ModelControlled) {
-                continue;
+            LightBase* handle;
+            if (light.m_PointLight.isValid()) {
+                if (!light.m_PointLight.m_Light->m_ModelControlled) {
+                    continue;
+                }
+                handle = &light.m_PointLight;
+            } else {
+                if (!light.m_SpotLight.m_Light->m_ModelControlled) {
+                    continue;
+                }
+                handle = &light.m_SpotLight;
             }
-            f32 fade = light.m_Fade;
-            info->m_AnimIntensity = fade;
+            handle->m_Light->m_AnimIntensity = light.m_Fade;
             const AnimClock* clock = reinterpret_cast<const AnimClock*>(m_AnimSet->m_Timer);
-            fade = fade + light.m_FadeStep * clock->m_Step;
-            light.m_Fade = fade;
+            light.m_Fade += light.m_FadeStep * clock->m_Step;
+            f32 fade = light.m_Fade;
             if (fade <= 0.0f || fade >= 1.0f) {
                 light.m_Fade = std::min(std::max(fade, 0.0f), 1.0f);
                 light.m_FadeStep = 0.0f;
@@ -2189,7 +2196,12 @@ __attribute__((noinline)) void DefaultObj::calcAnim() {
         }
     }
     if (!deferred) {
-        CalcLocatorsInline(this);
+        // worldOnly implies deferred, so this always takes the locator path (main's form).
+        if (!worldOnly) {
+            CalcLocatorsInline(this);
+        } else {
+            m_G3dModel.CalculateWorld(m_Srt->m_WorldMatrix);
+        }
     }
 }
 
@@ -3059,6 +3071,24 @@ static void SetResolutionParam(nn::g3d::MaterialObj* material, const nn::util::V
     }
 }
 
+// Writes the "PeraSize" values `values` (width, height, depth) into the shader parameter
+// "resolution" of `material` as (width, height, depth / width, 0), when it has one.
+static void SetPeraSizeParam(nn::g3d::MaterialObj* material, const f32* values) {
+    s32 index = material->FindShaderParamIndex("resolution");
+    if (index >= 0) {
+        f32 depth = values[0] > 0.001f ? values[2] / values[0] : values[2];
+        *static_cast<nn::util::Vector4fType*>(material->EditShaderParam(index)) =
+            nn::util::Vector4fType{nn::util::neon::VectorSet(values[0], values[1], depth, 0.0f)};
+    }
+}
+
+// PeraChara::calc's "resolution" write. Defined here and only inlined into calc at the link, which
+// keeps the parameter index's use order of main (name invented).
+void SetResolutionRatio(nn::g3d::MaterialObj* material, s32 index, f32 ratio) {
+    f32* resolution = static_cast<f32*>(material->EditShaderParam(index));
+    *reinterpret_cast<float32x4_t*>(resolution) = float32x4_t{0.0f, 0.0f, ratio, 0.0f};
+}
+
 // The GPU memory the draw data of one shape takes: its two sample-count buffers and its
 // constants, each double-buffered.
 static size_t ShapeDrawMemorySize() {
@@ -3160,12 +3190,13 @@ void DefaultObj::_createShapes() {
     for (s32 i = 0; i < shapeCount; i++) {
         const nn::g3d::ShapeObj* shapeObj = m_G3dModel.GetShape(i);
         s32 materialIndex = shapeObj->GetResource()->GetMaterialIndex();
+        const nn::g3d::ResShaderAssign* shaderAssign = res->GetMaterial(materialIndex)->GetShaderAssign();
         m_DrawFlags += shapeObj->GetResource()->GetMesh(0)->GetIndexCount() / 3;
         Shape::CreateArg shapeArg;
         shapeArg.m_Index = i;
         shapeArg.m_Model = m_ResFile;
         shapeArg.m_Res = res->GetShape(i);
-        shapeArg.m_ShapeObj = res->GetMaterial(materialIndex)->GetShaderAssign();
+        shapeArg.m_ShapeObj = shaderAssign;
         shapeArg.m_Material = m_Materials[materialIndex]->m_Shaders[SHADER_SLOT_BASE]->m_ShadingModel;
         m_Shapes.emplace_back(new Shape(this, shapeArg));
         m_ShapeLodCounts[i] = shapeObj->GetResource()->GetMeshCount();
@@ -3398,12 +3429,14 @@ void DefaultObj::_createExtraSamplers() {
         enableKey = options[0].substr(0, equals);
         value = std::stoi(options[0].substr(equals + 1));
             size_t first = 0;
-            bool enabled = true;
             if (enableKey.size() == 6 && enableKey.compare(0, std::string::npos, "enable", 6) == 0) {
-                enabled = value != 0;
+                if (value == 0) {
+                    m_ExtraSamplers.push_back(std::move(samplers));
+                    continue;
+                }
                 first = 1;
             }
-            if (enabled) {
+            {
                 for (size_t k = first; k < options.size(); k++) {
                     equals = options[k].find("=");
                 key = options[k].substr(0, equals);
@@ -3420,14 +3453,16 @@ void DefaultObj::_createExtraSamplers() {
                     if (it == values.end() || material->GetSamplerDic() == nullptr) {
                         continue;
                     }
+                    s32 option = it->second;
                     s32 index = material->GetSamplerDic()->FindIndex(name);
-                    if (index < 0 || material->GetSamplerArray() == nullptr) {
+                    if (index == -1 || material->GetSamplerArray() == nullptr) {
                         continue;
                     }
+                    auto* samplerObj = &material->GetSamplerArray()[index];
+                    Manager* manager = m_Manager;
                     std::string_view label = ExtraSamplerLabel(name);
-                    ExtraSampler* entry = new ExtraSampler(label.data(), label.size(), m_Manager,
-                                                           &material->GetSamplerArray()[index], it->second, name,
-                                                           strlen(name));
+                    ExtraSampler* entry = new ExtraSampler(label.data(), label.size(), manager, samplerObj, option,
+                                                           name, strlen(name));
                     // main's libc++ gives a shared_ptr made from a raw pointer a default_delete
                     // (__shared_ptr_pointer<ExtraSampler*, default_delete<ExtraSampler>>, RTTI); this
                     // libc++ uses __shared_ptr_default_delete, so the deleter is named.
@@ -3455,22 +3490,22 @@ void DefaultObj::_setResolutionParams() {
         }
         const nn::g3d::ResUserData* size = material->FindUserData("PeraSize");
         if (size != nullptr && size->GetType() == nn::g3d::ResUserData::Type_Float && size->GetCount() > 2) {
-            const f32* values = size->GetFloat();
-            f32 depth = values[0] > 0.001f ? values[2] / values[0] : values[2];
-            SetResolutionParam(materialObj, {nn::util::neon::VectorSet(values[0], values[1], depth, 0.0f)});
+            SetPeraSizeParam(materialObj, size->GetFloat());
         }
     }
 }
 
 void DefaultObj::_setupSkeletonBlockAddresses() {
     // The GPU addresses of the skeleton's two matrix palettes.
-    const nn::g3d::SkeletonObj* skeletonObj = m_G3dModel.GetSkeleton();
     for (s32 buffer = 0; buffer < 2; buffer++) {
-        nn::gfx::GpuAddress address;
+        const nn::g3d::SkeletonObj* skeletonObj = m_G3dModel.GetSkeleton();
         if (skeletonObj->IsBlockBufferValid()) {
+            nn::gfx::GpuAddress address;
             skeletonObj->GetMtxBlock(buffer)->GetGpuAddress(&address);
+            m_SkeletonBlockAddresses[buffer] = address.ToData()->value;
+        } else {
+            m_SkeletonBlockAddresses[buffer] = 0;
         }
-        m_SkeletonBlockAddresses[buffer] = address.ToData()->value;
     }
 }
 

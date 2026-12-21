@@ -89,7 +89,7 @@ s32 ModelFadeRenderer::_drawTranslucency(CommandBuffer& buffer, bool targetSet) 
 
 // 0x710095dd18
 ModelFadeRenderer::ModelFadeRenderer(Manager& manager)
-    : ScreenSpaceObj(manager, InitArg(1)) {
+    : ScreenSpaceObj(manager, InitArg(1)), m_Renderer(m_Manager->m_Renderer) {
     // 0x710095eba0
     m_Target.initialize(1600, 900, nn::gfx::ImageFormat_R16_G16_B16_A16_Float, nullptr,
                         [](nn::gfx::SamplerInfo& info) {
@@ -99,7 +99,6 @@ ModelFadeRenderer::ModelFadeRenderer(Manager& manager)
     m_Shader = std::make_shared<Shader>("forward", "resolve_fade");
     m_Shader->selectProgram();
     _initializeState();
-    m_Renderer = m_Manager->m_Renderer;
 }
 
 void ModelFadeRenderer::_initializeState() {
@@ -117,8 +116,13 @@ void ModelFadeRenderer::_initializeState() {
         info.SetDepthWriteEnabled(false);
         info.SetStencilTestEnabled(false);
     });
+    // FAKE: (docs/FAKES.md) the blend states' addresses formed from `this` as integers: main forms
+    // them again at each call instead of keeping the constructor's in saved registers.
     // 0x710095f2c8
-    util::InitializeBlendState(&m_TranslucentBlend, 1, 1, 0xf, true, [](nn::gfx::BlendTargetStateInfo& info, int) {
+    util::InitializeBlendState(
+        reinterpret_cast<nn::gfx::BlendState*>(reinterpret_cast<uintptr_t>(this) +
+                                               offsetof(ModelFadeRenderer, m_TranslucentBlend)),
+        1, 1, 0xf, true, [](nn::gfx::BlendTargetStateInfo& info, int) {
         info.SetDefault();
         info.SetBlendEnabled(true);
         info.SetDestinationColorBlendFactor(nn::gfx::BlendFactor_OneMinusSourceAlpha);
@@ -129,7 +133,9 @@ void ModelFadeRenderer::_initializeState() {
         info.SetAlphaBlendFunction(nn::gfx::BlendFunction_Add);
         info.SetChannelMask(0xf);
     });
-    util::InitializeBlendState(&m_OpaqueBlend, 0, 1, 0xf, false);
+    util::InitializeBlendState(reinterpret_cast<nn::gfx::BlendState*>(reinterpret_cast<uintptr_t>(this) +
+                                                                      offsetof(ModelFadeRenderer, m_OpaqueBlend)),
+                               0, 1, 0xf, false);
 }
 
 // 0x710095ea1c (the deleting destructor is 0x710095eac0)

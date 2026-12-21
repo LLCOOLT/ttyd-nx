@@ -255,11 +255,12 @@ const auto LayerStencilSetup = [](s32 pass, nn::gfx::DepthStencilState& state, c
 
 }  // namespace
 
-// Incomplete: the shaders, constant buffers, states and sampler are written; the rest of the
-// members' defaults are those onEvent(1) resets (the function stays U).
+// The members' defaults are those onEvent(1) resets (the layers through their member initializers).
 // 0x7100396d30
 EventFilter::EventFilter(Manager& manager)
-    : ScreenSpaceObj(manager, MakeStencilInitArg(3, true, 0, 7, 7, true)) {
+    : ScreenSpaceObj(manager, MakeStencilInitArg(3, true, 0, 7, 7, true)), m_Scene(nullptr),
+      m_Camera(nullptr), m_DarkFrameCount(-1), m_MaskMode(0), m_PassMode(0), m_DrawStage(0),
+      m_NoDepthTestWhenMask(false), m_LayerCount(1) {
     m_BrightnessShader = std::make_shared<Shader>("filter", "brightness");
     m_BrightnessShader->selectProgram();
     m_ColorShader = std::make_shared<Shader>("filter", "event_color");
@@ -268,19 +269,16 @@ EventFilter::EventFilter(Manager& manager)
     m_GrayscaleShader->selectProgram();
     m_DarknessFrameShader = std::make_shared<Shader>("filter", "darkness_frame");
     m_DarknessFrameShader->selectProgram();
+    GpuMemory* memory = m_Manager->m_BufferMemory;
     for (s32 i = 0; i < LAYER_COUNT; i++) {
-        m_LayerParams[i].initialize(m_Manager->m_BufferMemory, LAYER_PARAMS_SIZE);
+        m_LayerParams[i].initialize(memory, LAYER_PARAMS_SIZE);
         m_LayerParams[i].zero();
-    }
-    for (s32 i = 0; i < LAYER_COUNT; i++) {
-        m_LayerAlphas[i].initialize(m_Manager->m_BufferMemory, LAYER_ALPHA_SIZE);
+        m_LayerAlphas[i].initialize(memory, LAYER_ALPHA_SIZE);
         m_LayerAlphas[i].zero();
-    }
-    for (s32 i = 0; i < LAYER_COUNT; i++) {
-        m_LayerExtras[i].initialize(m_Manager->m_BufferMemory, LAYER_EXTRA_SIZE);
+        m_LayerExtras[i].initialize(memory, LAYER_EXTRA_SIZE);
         m_LayerExtras[i].zero();
     }
-    m_DarkFrameBuffer.initialize(m_Manager->m_BufferMemory, DARK_FRAME_BUFFER_SIZE);
+    m_DarkFrameBuffer.initialize(memory, DARK_FRAME_BUFFER_SIZE);
     m_DarkFrameBuffer.zero();
     util::InitializeBlendState(&m_Blend, 0, 1, nn::gfx::ChannelMask_All, false);
     util::InitializeBlendState(&m_AlphaBlend, 1, 2, nn::gfx::ChannelMask_All, true);
@@ -341,20 +339,33 @@ EventFilter::EventFilter(Manager& manager)
         info.EditBackStencilStateInfo().SetStencilRef(0);
     });
     {
-        nn::gfx::SamplerInfo info;
-        info.SetDefault();
-        std::function<void(nn::gfx::SamplerInfo&)> setup = [](nn::gfx::SamplerInfo& info) {
+        const std::function<void(nn::gfx::SamplerInfo&)>& setup = [](nn::gfx::SamplerInfo& info) {
             info.SetFilterMode(nn::gfx::FilterMode_MinLinear_MagLinear_MipLinear);
         };
+        nn::gfx::SamplerInfo info = {};
+        info.SetDefault();
         if (setup) {
             setup(info);
         }
-        m_Sampler.Initialize(&m_Manager->m_Device, info);
-        m_SamplerSlot = m_Manager->registerSampler(&m_Sampler);
+        m_Sampler.Initialize(&g_Manager->m_Device, info);
+        m_SamplerSlot = g_Manager->registerSampler(&m_Sampler);
     }
+    // FAKE: __builtin_annotation(m_DarkFrames) (docs/FAKES.md): keeps &m_DarkFrames[0]
+    // materialized before the special dark frame's stores so the loop's base and constant are set
+    // up before the flag store as in main (as in EventFilter::reset()).
+    DarkFrame* dark = reinterpret_cast<DarkFrame*>(
+        __builtin_annotation(reinterpret_cast<uintptr_t>(m_DarkFrames), "fake"));
     m_SpecialDarkColor = {nn::util::neon::VectorZero()};
     m_SpecialDarkAlpha = 1.0f;
-    onEvent(1, nullptr);
+    m_UsesSpecialDarkFrame = false;
+    // FAKE: unroll_count(4) (docs/FAKES.md): main's loop is unrolled by 4 from the first frame's
+    // address; the default unroll forms the addresses from the last one.
+#pragma clang loop unroll_count(4)
+    for (s32 i = 0; i < DARK_FRAME_MAX; i++) {
+        // The position and the radius are stored as one vector (as AddDarkFrameData).
+        nn::util::VectorStore(reinterpret_cast<nn::util::Float4*>(&dark[i]),
+                              math::Vec4(0.0f, 0.0f, 0.0f, -1.0f));
+    }
 }
 
 // 0x7100397c78

@@ -29,12 +29,13 @@ struct CCollisionReader {
             m_Cursor++;
         }
     }
-    // Three floats, as a vector with 0 in its w lane.
+    // Three floats, as a vector with 0 in its w lane: x and y loaded as a pair, z as the low word
+    // of the high half (main keeps x and y on the stack and builds z | 0 << 32 in a register).
     nn::util::Vector3fType ReadVec3() {
         nn::util::Float3 value;
         Read(&value);
         nn::util::Vector3fType vector;
-        nn::util::VectorLoad(&vector, value);
+        vector._v = vcombine_f32(vld1_f32(&value.x), vcreate_f32(*reinterpret_cast<const u32*>(&value.z)));
         return vector;
     }
 

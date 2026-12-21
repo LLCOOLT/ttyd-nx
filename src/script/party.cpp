@@ -804,6 +804,16 @@ static inline bool IsStopParty(Party* party) {
     return party->m_NoFollowMove || party->m_StopRequest.get() || party->m_Action.get();
 }
 
+// The last partner of the list, or null when there is none.
+static inline Party* GetLastParty() {
+    Party* last = nullptr;
+    std::list<Party*> list = wld::fld::party::g_Manager->getPartyList();
+    if (!list.empty()) {
+        last = list.back();
+    }
+    return last;
+}
+
 // Whether the last partner of the list is stopped.
 // 0x7100633dc0
 static bool IsStop() {
@@ -818,8 +828,10 @@ static bool IsStop() {
     if (last == nullptr) {
         return false;
     }
-    Party* party = wld::fld::party::g_Manager->getPartyList().back();
-    return IsStopParty(party);
+    // Bound by reference: with the null deref in the first block the empty list's guard goes away.
+    Party* party = GetLastParty();
+    const Party& p = *party;
+    return p.m_NoFollowMove || p.m_StopRequest.get() || p.m_Action.get();
 }
 
 // 0x7100634080
@@ -1428,39 +1440,50 @@ static bool CheckDangerPos(const math::Vec3& pos) {
     return danger;
 }
 
+// One of CheckNoRecoverPos's segments: a dangerous kind or a no-recover attribute.
+static inline bool CheckNoRecoverSegment(const math::Vec3& pos, f32 top, f32 bottom) {
+    CollisionResult result;
+    if (!CheckPosSegment(result, pos, top, bottom)) {
+        return false;
+    }
+    if (IsDangerKind(static_cast<u8>(result.m_Hit.m_Word28))) {
+        return true;
+    }
+    return (result.m_Hit.m_Attribute & NO_RECOVER_ATTRIBUTE) != 0;
+}
+
+// The segment below, with the attribute tested first.
+static inline bool CheckNoRecoverBelow(const math::Vec3& pos) {
+    CollisionResult result;
+    if (!CheckPosSegment(result, pos, 0.1f, -2.0f)) {
+        return false;
+    }
+    bool danger = (result.m_Hit.m_Attribute & NO_RECOVER_ATTRIBUTE) != 0;
+    switch (static_cast<u8>(result.m_Hit.m_Word28)) {
+    case 0x18:
+    case 0x1c:
+    case 0x29:
+    case 0x41:
+    case 99:
+        danger = true;
+        break;
+    }
+    return danger;
+}
+
 // The same, and inside a "BB_NoRecover" hit shape; the attribute bits differ.
 // 0x710063a670
 static bool CheckNoRecoverPos(const math::Vec3& pos) {
-    bool danger = false;
-    {
-        if (!wld::fld::col::FindHitShape("BB_NoRecover", pos + math::Vec3(0.0f, 0.1f, 0.0f), 0.0f)
-                 .empty()) {
-            danger = true;
-        }
+    bool danger =
+        !wld::fld::col::FindHitShape("BB_NoRecover", pos + math::Vec3(0.0f, 0.1f, 0.0f), 0.0f).empty();
+    if (!danger) {
+        danger = CheckNoRecoverSegment(pos, 3.0f, 0.1f);
     }
     if (!danger) {
-        CollisionResult result;
-        if (CheckPosSegment(result, pos, 3.0f, 0.1f) &&
-            (IsDangerKind(static_cast<u8>(result.m_Hit.m_Word28)) ||
-             (result.m_Hit.m_Attribute & NO_RECOVER_ATTRIBUTE) != 0)) {
-            danger = true;
-        }
+        danger = CheckNoRecoverSegment(pos, 1.5f, 0.1f);
     }
     if (!danger) {
-        CollisionResult result;
-        if (CheckPosSegment(result, pos, 1.5f, 0.1f) &&
-            (IsDangerKind(static_cast<u8>(result.m_Hit.m_Word28)) ||
-             (result.m_Hit.m_Attribute & NO_RECOVER_ATTRIBUTE) != 0)) {
-            danger = true;
-        }
-    }
-    if (!danger) {
-        CollisionResult result;
-        if (CheckPosSegment(result, pos, 0.1f, -2.0f) &&
-            ((result.m_Hit.m_Attribute & NO_RECOVER_ATTRIBUTE) != 0 ||
-             IsDangerKind(static_cast<u8>(result.m_Hit.m_Word28)))) {
-            danger = true;
-        }
+        danger = CheckNoRecoverBelow(pos);
     }
     as::Context::current()->done();
     return danger;

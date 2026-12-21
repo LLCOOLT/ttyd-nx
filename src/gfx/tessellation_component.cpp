@@ -36,23 +36,31 @@ TessellationComponent::~TessellationComponent() {
     m_Constants.finalize();
 }
 
+// The tessellation shader of material shader assignment `assign`.
+// FAKE: weak, so that it is inlined into setup only at the ThinLTO back end, after `operator new` became a
+// plain mem::Manager::Alloc call (main tests the shared_ptr's control block before releasing it, keeps the
+// allocator's GOT address across the loop and reloads the vector's begin/end in the growth path).
+__attribute__((weak)) std::shared_ptr<Shader> CreateTessellationShader(const nn::g3d::ResShaderAssign* assign, const char* name) {
+    std::shared_ptr<Shader> shader = std::make_shared<Shader>("tessellation", name);
+    if (shader->m_ShadingModel != nullptr) {
+        for (s32 j = 0; j < assign->GetShaderOptionCount(); j++) {
+            shader->addOption(assign->GetShaderOptionName(j), std::atoi(assign->GetShaderOptionValue(j)));
+        }
+        shader->m_IsFresh = false;
+        shader->selectProgram();
+    }
+    return shader;
+}
+
 // 0x7100956340
 void TessellationComponent::setup(models::DefaultObj* model) {
     m_Model = model;
     nn::g3d::ModelObj* g3d = static_cast<nn::g3d::ModelObj*>(model->getG3dModel());
-    s32 count = g3d->GetMaterialCount();
-    for (s32 i = 0; i < count; i++) {
+    for (s32 i = 0; i < g3d->GetMaterialCount(); i++) {
         const nn::g3d::ResShaderAssign* assign = g3d->GetMaterial(i)->GetResource()->GetShaderAssign();
         char name[0x100];
         std::snprintf(name, sizeof(name), "%s_%s", assign->GetShaderArchiveName(), assign->GetShadingModelName());
-        std::shared_ptr<Shader> shader = std::make_shared<Shader>("tessellation", name);
-        if (shader->m_ShadingModel != nullptr) {
-            for (s32 j = 0; j < assign->GetShaderOptionCount(); j++) {
-                shader->addOption(assign->GetShaderOptionName(j), std::atoi(assign->GetShaderOptionValue(j)));
-            }
-            shader->m_IsFresh = false;
-            shader->selectProgram();
-        }
+        std::shared_ptr<Shader> shader = CreateTessellationShader(assign, name);
         m_Shaders.emplace_back(shader);
     }
     m_Constants.initialize(m_Model->m_BufferMemory, sizeof(Constants));

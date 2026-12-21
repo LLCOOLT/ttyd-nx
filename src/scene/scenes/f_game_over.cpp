@@ -19,7 +19,9 @@
 #include "ui/hud/select_window.h"
 #include "ui/hud/selector.h"
 #include "ui/manager.h"
+#include "wld/cam/manager.h"
 #include "wld/fld/manager.h"
+#include "wld/fld/state_exit_field.h"
 #include "wld/gfx_obj.h"
 #include "wld/manager.h"
 #include "wld/res/manager.h"
@@ -32,15 +34,92 @@ namespace scenes {
 namespace {
 
 bool IsRunning(const ScriptThread& thread) {
-    as::Context* context = as::ContextHandle::Find(thread.index, thread.serial);
+    // FAKE: the thread read as the as::ContextHandle it is laid out as (docs/FAKES.md): get() loads the
+    // serial only after the slot tests, as main.
+    as::Context* context = reinterpret_cast<const as::ContextHandle&>(thread).get();
     return context != nullptr && context->m_State == as::Context::STATE_RUNNING;
 }
 
-__attribute__((always_inline)) /* FAKE: main inlines every call, docs/FAKES.md */ void RunScript(ScriptThread& thread, const char* name, const char* decl) {
-    as::ContextHandle context = as::g_Manager->createNamedContext(name, as::ScriptHandle(), decl, 0, 0x8000, 2);
-    thread.serial = context.m_Serial;
-    thread.index = context.m_Index;
-    thread.object = context.get();
+// Puts camera state `state` on the road or off it (as the cam natives' UseRoad).
+void UseRoad(wld::cam::MainCamera* state, bool use) {
+    if (state->m_UseRoad != use) {
+        state->m_UseRoad = use;
+        if (use) {
+            state->reset(-1);
+        }
+    }
+}
+
+// The cell of offered choice `choice`: one per offered choice before it.
+u32 CellOf(u32 choices, s32 choice) {
+    u32 cell = 0;
+    for (s32 i = 0; i < choice; i++) {
+        cell += (choices >> i) & 1;
+    }
+    return cell;
+}
+
+// Opens the game over's choices (with their explanation window) when there is a save to go back
+// to; false when there is none.
+bool OpenSelector(void*& object) {
+    msg::pm2::InsertValues values;
+    u64 hasTemp = save::g_Manager->m_Pouch->m_HasTemp;
+    bool missing = save::g_Manager->m_Pouch->m_IsMissing;
+    if (!hasTemp && missing) {
+        return false;
+    }
+    ui::Manager* hud = ui::g_Manager;
+    if (hud->m_Explain == nullptr) {
+        ui::hud::Explain* explain = new ui::hud::Explain(hud);
+        hud->m_Items.push_back(*explain);
+        hud->m_Explain = explain;
+    }
+    // The choices offered: back to the last save (with a temporary save only), the
+    // file's save (when there is one) and the title.
+    u32 choices = hasTemp | (missing ? 0 : 2) | 4;
+    hud = ui::g_Manager;
+    ui::hud::Selector* selector = new ui::hud::Selector(hud);
+    hud->m_Items.push_back(*selector);
+    object = selector;
+    selector->setup("Gameover_Select", &values, choices);
+    // The explanations of the choices offered, in order.
+    if (CellOf(choices, 1) != 0) {
+        static_cast<ui::hud::Selector*>(object)->m_Cells[CellOf(choices, 0)]->m_Texts[1].assign("Gameover_Select_Explain1");
+    }
+    selector = static_cast<ui::hud::Selector*>(object);
+    if (choices & 2) {
+        selector->m_Cells[CellOf(choices, 1)]->m_Texts[1].assign("Gameover_Select_Explain2");
+        selector = static_cast<ui::hud::Selector*>(object);
+    }
+    selector->m_Cells[CellOf(choices, 2)]->m_Texts[1].assign("Gameover_Select_Explain3");
+    static_cast<ui::hud::Selector*>(object)->m_ShowsExplain = true;
+    // A skipped game over opens its choices at once.
+    bool skip = pouch::g_PouchData->gameoverIsSkip;
+    selector = static_cast<ui::hud::Selector*>(object);
+    if (skip) {
+        s32 printWait = msg::g_Manager->m_DefaultPrintWait;
+        selector->pad_6f0 = true;
+        selector->pad_6f1 = true;
+        selector->m_Decided = true;
+        selector->pad_6f4 = false;
+        selector->m_DecideWait = 39;
+        selector->m_SkipOpenAnim = true;
+        selector->pad_730 = printWait;
+    } else {
+        s32 wait = msg::g_Manager->m_KeyLockFrames;
+        if (wait < 0) {
+            wait = 2;
+        }
+        s32 printWait = msg::g_Manager->m_DefaultPrintWait;
+        selector->pad_6f0 = true;
+        selector->pad_6f1 = true;
+        selector->m_Decided = true;
+        selector->pad_6f4 = false;
+        selector->m_DecideWait = wait;
+        selector->m_SkipOpenAnim = false;
+        selector->pad_730 = printWait;
+    }
+    return true;
 }
 
 }  // namespace
@@ -71,32 +150,31 @@ bool F_GameOver::exec() {
     case 0: {
         g_Wld->startGame();
         wld::res::PushCategory(RES_CATEGORY_SCENE);
-        wld::res::g_ResManager->load<wld::res::ResScript>("contents:/script/wld/fld/evt/evt_save.bin", true, false);
-        wld::res::g_ResManager->load<wld::res::ResScript>("contents:/script/wld/fld/evt/evt_gameover.bin", true, false);
+        wld::res::g_ResManager->load<wld::res::ResScript>("contents:/script/wld/fld/evt/evt_save.bin", false, true);
+        wld::res::g_ResManager->load<wld::res::ResScript>("contents:/script/wld/fld/evt/evt_gameover.bin", false, true);
+        pouch::g_PouchData->entryMode = 0;
+        wld::fld::g_Manager->m_SceneMap = true;
         wld::fld::g_Manager->enterMap("sys_02", nullptr);
         wld::fld::g_Manager->loadScripts();
         wld::fld::g_Manager->setupMap();
+        wld::fld::g_Manager->m_StateManager->change(wld::fld::STATE_IDLE);
+        UseRoad(g_Wld->m_CamManager->m_States[0], true);
         g_Wld->m_GfxObj->createMemoryPoolSet(wld::GfxObj::CATEGORY_FLD);
         gfx::SceneObj* fadeScene = gfx::g_Manager->m_Renderer->find<gfx::SceneObj>("fade_scene");
         if (fadeScene != nullptr) {
-            fadeScene->m_MemoryPoolSet =
-                g_Wld->m_GfxObj->m_MemoryPoolSets[wld::GfxObj::CATEGORY_FLD].get();
+            fadeScene->m_MemoryPoolSet = g_Wld->m_GfxObj->getSceneObj()->m_MemoryPoolSet;
         }
         m_Step = 1;
         return true;
     }
     case 1: {
-        if (!wld::res::g_ResManager->isLoaded() || !wld::fld::g_Manager->isMapReady()) {
+        if (!wld::res::g_ResManager->isLoaded() || wld::fld::g_Manager->isMapReady()) {
             return true;
         }
         wld::fld::g_Manager->disposMap();
-        u8* gfxObj = reinterpret_cast<u8*>(g_Wld->m_GfxObj);
-        s32 modelCount = *reinterpret_cast<const s32*>(gfxObj + 0x2d4);
-        if (modelCount >= 0) {
-            u8* const* models = *reinterpret_cast<u8* const* const*>(gfxObj + 0x238);
-            for (s32 i = 0; i <= modelCount; i++) {
-                models[i][0x610] = 0;
-            }
+        // Every camera state's listener follows again.
+        for (s32 i = 0; i <= g_Wld->m_CamManager->m_Level; i++) {
+            g_Wld->m_CamManager->m_States[i]->m_Listener.m_Disable = false;
         }
         save::g_Manager->m_Pouch->check(5, nullptr);
         m_Step = 2;
@@ -112,7 +190,12 @@ bool F_GameOver::exec() {
             m_Step = 3;
             return true;
         }
-        RunScript(m_Thread, "gameover_save", "void save::gameover_saving()");
+        {
+            as::ContextHandle context = as::g_Manager->createNamedContext("gameover_save", as::ScriptHandle(), "void save::gameover_saving()", 0, 0x8000, 2);
+            m_Thread.serial = context.m_Serial;
+            m_Thread.index = context.m_Index;
+            m_Thread.object = context.get();
+        }
         m_Step = 3;
         [[fallthrough]];
     case 3:
@@ -121,7 +204,12 @@ bool F_GameOver::exec() {
         }
         snd::slot::SetVolume("SE_Group", 1.0f, 100.0f);
         snd::slot::SetVolume("SE_Voice", 1.0f, 100.0f);
-        RunScript(m_Thread, "gameover_event", "void gameover::start()");
+        {
+            as::ContextHandle context = as::g_Manager->createNamedContext("gameover_event", as::ScriptHandle(), "void gameover::start()", 0, 0x8000, 2);
+            m_Thread.serial = context.m_Serial;
+            m_Thread.index = context.m_Index;
+            m_Thread.object = context.get();
+        }
         pouch::g_PouchData->gameoverIsSkip = false;
         m_Step = 4;
         [[fallthrough]];
@@ -131,28 +219,16 @@ bool F_GameOver::exec() {
         }
         m_Step = 5;
         [[fallthrough]];
-    case 5: {
-        msg::pm2::InsertValues values;
-        if (!save::g_Manager->m_Pouch->m_HasTemp && save::g_Manager->m_Pouch->m_IsMissing) {
+    case 5:
+        if (!OpenSelector(m_Object)) {
             if (!IsRunning(m_Thread)) {
                 m_Step = 8;
                 m_SubStep = 14;
             }
             return true;
         }
-        ui::Manager* hud = ui::g_Manager;
-        if (hud->m_Explain == nullptr) {
-            hud->m_Explain = new ui::hud::Explain(hud);
-        }
-        ui::hud::Selector* selector = new ui::hud::Selector(hud);
-        selector->setup("Gameover_Select", &values, 7);
-        selector->m_Cells[0]->m_Texts[1].assign("Gameover_Select_Explain1");
-        selector->m_Cells[1]->m_Texts[1].assign("Gameover_Select_Explain2");
-        selector->m_Cells[2]->m_Texts[1].assign("Gameover_Select_Explain3");
-        m_Object = selector;
         m_Step = 6;
         return true;
-    }
     case 6: {
         if (IsRunning(m_Thread)) {
             return true;
@@ -177,29 +253,32 @@ bool F_GameOver::exec() {
         }
         return true;
     }
-    case 7:
+    case 7: {
         if (m_SubStep == 10) {
+            // Back to the temporary save: the play time goes on.
             s64 playTime = pouch::g_PouchData->playTime;
             save::g_Manager->m_Pouch->revertTemp();
             pouch::g_PouchData->playTime = playTime;
-            m_Step = 9;
+            pouch::g_PouchData->startMode = pouch::START_AUTO_SAVE;
         } else {
             save::g_Manager->m_Pouch->revert();
             pouch::g_PouchData->entryMode = 0;
-            pouch::g_PouchData->startMode = 1;
-            s32 slot = pouch::g_PouchData->config.saveSlot;
-            if ((slot & ~1) != 4) {
-                save::g_Manager->m_Pouch->m_Slot = slot;
-                save::g_Manager->m_Pouch->m_WriteSlot = slot;
-            }
-            save::g_Manager->m_Pouch->save(save::data::Pouch::SLOT_TEMP, nullptr);
-            if (!pouch::g_PouchData->nextRunName.empty()) {
-                fade::g_Manager->setNextRun(0, pouch::g_PouchData->nextRunName.c_str(),
-                                            pouch::g_PouchData->nextRunMsec);
-            }
-            m_Step = 8;
+            pouch::g_PouchData->startMode = pouch::START_LOAD_GAME;
         }
+        save::data::Pouch* pouch = save::g_Manager->m_Pouch;
+        s32 slot = pouch::g_PouchData->config.saveSlot;
+        if ((slot & ~1) != 4) {
+            pouch->m_Slot = slot;
+            pouch->m_WriteSlot = slot;
+        }
+        save::g_Manager->m_Pouch->save(save::data::Pouch::SLOT_TEMP, nullptr);
+        if (!pouch::g_PouchData->nextRunName.empty()) {
+            fade::g_Manager->setNextRun(0, pouch::g_PouchData->nextRunName.c_str(),
+                                        pouch::g_PouchData->nextRunMsec);
+        }
+        m_Step = 8;
         return true;
+    }
     case 8:
         m_Step = 9;
         [[fallthrough]];
@@ -211,11 +290,13 @@ bool F_GameOver::exec() {
         return true;
     case 10:
     case 11:
-        RunScript(m_Thread, "gameover_event", "void gameover::from_save()");
-        m_Step = 12;
-        if (IsRunning(m_Thread)) {
-            return true;
+        {
+            as::ContextHandle context = as::g_Manager->createNamedContext("gameover_event", as::ScriptHandle(), "void gameover::from_save()", 0, 0x8000, 2);
+            m_Thread.serial = context.m_Serial;
+            m_Thread.index = context.m_Index;
+            m_Thread.object = context.get();
         }
+        m_Step = 12;
         [[fallthrough]];
     case 12:
         if (IsRunning(m_Thread)) {
@@ -223,11 +304,11 @@ bool F_GameOver::exec() {
         }
         if (m_Object != nullptr) {
             static_cast<ui::hud::Selector*>(m_Object)->close();
-            m_Object = nullptr;
         }
-        if (ui::g_Manager->m_Explain != nullptr) {
-            ui::g_Manager->m_Explain->close();
-            ui::g_Manager->m_Explain = nullptr;
+        m_Object = nullptr;
+        if (ui::Manager* hud = ui::g_Manager; hud->m_Explain != nullptr) {
+            hud->m_Explain->close();
+            hud->m_Explain = nullptr;
         }
         wld::fld::g_Manager->releaseMap();
         wld::fld::g_Manager->exitMap();
@@ -235,46 +316,61 @@ bool F_GameOver::exec() {
         m_Step = 13;
         return true;
     case 14:
-        if (m_Object != nullptr) {
-            static_cast<ui::hud::Selector*>(m_Object)->close();
-            m_Object = nullptr;
-        }
         save::g_Manager->m_Pouch->initSlot();
-        RunScript(m_Thread, "gameover_event", "void gameover::to_title()");
+        {
+            as::ContextHandle context = as::g_Manager->createNamedContext("gameover_event", as::ScriptHandle(), "void gameover::to_title()", 0, 0x8000, 2);
+            m_Thread.serial = context.m_Serial;
+            m_Thread.index = context.m_Index;
+            m_Thread.object = context.get();
+        }
         m_Step = 15;
-        return true;
+        [[fallthrough]];
     case 15:
         if (IsRunning(m_Thread)) {
             return true;
         }
+        if (m_Object != nullptr) {
+            static_cast<ui::hud::Selector*>(m_Object)->close();
+        }
+        m_Object = nullptr;
+        if (ui::Manager* hud = ui::g_Manager; hud->m_Explain != nullptr) {
+            hud->m_Explain->close();
+            hud->m_Explain = nullptr;
+        }
         wld::fld::g_Manager->releaseMap();
         wld::fld::g_Manager->exitMap();
-        m_Manager->m_NextLabel = "B_Title";
-        m_Manager->m_ChangeRequest = true;
-        return false;
+        wld::fld::g_Manager->m_SceneMap = false;
+        m_Step = 16;
+        return true;
     case 16:
         if (!gfx::g_Manager->m_DelayQueue.m_List.empty()) {
             return true;
         }
-        m_Manager->m_NextLabel = "B_Title";
+        m_Manager->m_NextLabel = "*タイトル";
         m_Manager->m_ChangeRequest = true;
         return false;
     case 17: {
         if (m_Object != nullptr) {
             static_cast<ui::hud::Selector*>(m_Object)->close();
-            m_Object = nullptr;
         }
-        if (ui::g_Manager->m_Explain != nullptr) {
-            ui::g_Manager->m_Explain->close();
-            ui::g_Manager->m_Explain = nullptr;
+        m_Object = nullptr;
+        if (ui::Manager* hud = ui::g_Manager; hud->m_Explain != nullptr) {
+            hud->m_Explain->close();
+            hud->m_Explain = nullptr;
         }
-        RunScript(m_Thread, "gameover_event", "void gameover::to_boot()");
-        as::Context* context = as::ContextHandle::Find(m_Thread.index, m_Thread.serial);
-        m_Thread.object = context;
-        if (context->m_State == as::Context::STATE_RUNNING) {
-            as::g_Manager->executeContext(context, false, {}, false);
+        {
+            as::ContextHandle context = as::g_Manager->createNamedContext("gameover_event", as::ScriptHandle(), "void gameover::to_boot()", 0, 0x8000, 2);
+            m_Thread.serial = context.m_Serial;
+            m_Thread.index = context.m_Index;
+            m_Thread.object = context.get();
         }
-        as::g_Manager->executeInherited();
+        {
+            // Run at once: the boot menu comes next.
+            as::ContextHandle context;
+            context.m_Serial = m_Thread.serial;
+            context.m_Index = m_Thread.index;
+            as::g_Manager->executeContext(context);
+        }
         wld::fld::g_Manager->releaseMap();
         wld::fld::g_Manager->exitMap();
         wld::fld::g_Manager->m_SceneMap = false;
@@ -285,7 +381,7 @@ bool F_GameOver::exec() {
         if (!gfx::g_Manager->m_DelayQueue.m_List.empty()) {
             return true;
         }
-        m_Manager->m_NextLabel = "A_Boot";
+        m_Manager->m_NextLabel = "起動メニューに戻る";
         m_Manager->m_ChangeRequest = true;
         return false;
     case 0xd: {
@@ -294,21 +390,21 @@ bool F_GameOver::exec() {
         if (!gfx::g_Manager->m_DelayQueue.m_List.empty()) {  // the delayed graphics work has to finish
             return true;
         }
-        Params* params = m_Manager->m_Params.get();
         if (!m_Flag || m_SubStep == 10) {
-            params->set("mapId", pouch::g_PouchData->mapName.c_str());
-            params->set("linkId", pouch::g_PouchData->beroName.c_str());
+            m_Manager->m_Params->set("mapId", pouch::g_PouchData->mapName.c_str());
+            m_Manager->m_Params->set("linkId", pouch::g_PouchData->beroName.c_str());
         } else {
             s32 slot = pouch::g_PouchData->config.saveSlot;
             pouch::g_PouchData->initGame("DEMO", false);
             if ((slot & ~1) != 4) {
-                save::g_Manager->m_Pouch->m_Slot = slot;
-                save::g_Manager->m_Pouch->m_WriteSlot = slot;
+                save::data::Pouch* pouch = save::g_Manager->m_Pouch;
+                pouch->m_Slot = slot;
+                pouch->m_WriteSlot = slot;
             }
-            params->set("mapId", "aaa_00");
-            params->set("linkId", "prologue_from_the_start");
+            m_Manager->m_Params->set("mapId", "aaa_00");
+            m_Manager->m_Params->set("linkId", "prologue_from_the_start");
         }
-        m_Manager->m_NextLabel = "D_GamePlay";
+        m_Manager->m_NextLabel = "*マップチェンジ";
         m_Manager->m_ChangeRequest = true;
         return false;
     }

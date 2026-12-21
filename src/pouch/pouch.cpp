@@ -1327,11 +1327,11 @@ void PouchData::initStatus() {
     for (s32 i = 0; i < KEEP_ITEM_COUNT; i++) {
         keepItems[i] = "";
     }
-    for (s32 i = 0; i < BADGE_COUNT; i++) {
-        haveBadges[i] = "";
+    for (s32 i = 0; i < BADGE_COUNT;) {
+        haveBadges[i++] = "";
     }
-    for (s32 i = 0; i < BADGE_COUNT; i++) {
-        equipBadges[i] = "";
+    for (s32 i = 0; i < BADGE_COUNT;) {
+        equipBadges[i++] = "";
     }
     for (s32 i = 0; i < BADGE_COUNT; i++) {
         newBadge[i] = false;
@@ -1370,21 +1370,21 @@ void PouchData::initStatus() {
     for (s32 i = 0; i < BADGE_COUNT; i++) {
         equipBadges[i] = ITEM_NULL;
     }
-    maxBp = 3;
-    maxFpBase = 5;
     unallocatedBp = 3;
+    maxHpBase = 10;
+    maxHp = 10;
+    maxFpBase = 5;
+    maxBp = 3;
+    hp = 10;
+    maxFp = 5;
+    batStageSet = 0;
+    audienceCount = 0.0f;
+    level = 1;
     ap = 0;
     maxAp = 0;
     pp = 0;
     starRank = 0;
-    hp = 10;
-    maxHp = 10;
     fp = 5;
-    maxFp = 5;
-    maxHpBase = 10;
-    audienceCount = 0.0f;
-    batStageSet = 0;
-    level = 1;
     bootsLv = 0;
     hammerLv = 0;
     for (s32 id = 1; id < PARTY_COUNT; id++) {

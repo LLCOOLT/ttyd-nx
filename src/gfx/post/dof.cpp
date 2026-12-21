@@ -102,10 +102,10 @@ DofBuffer::DofBuffer(Manager* manager) : m_Manager(manager), m_Blur1(nullptr) {
     arg.m_Height = 900;
     arg.m_Depth = 1;
     arg.m_ArrayLength = 1;
-    arg.m_Format = nn::gfx::ImageFormat_R16_G16_Float;
-    arg.m_GpuAccessFlags = nn::gfx::GpuAccess_Texture | nn::gfx::GpuAccess_ColorBuffer;
     arg.m_MemoryIndex = 2;
     arg.m_TileMode = 2;
+    arg.m_Format = nn::gfx::ImageFormat_R16_G16_Float;
+    arg.m_GpuAccessFlags = nn::gfx::GpuAccess_Texture | nn::gfx::GpuAccess_ColorBuffer;
     arg.m_MultisampleCount = 1;
     coc->initialize(arg);
     coc->createTargets(arg.m_ArrayLength, arg.m_Format);

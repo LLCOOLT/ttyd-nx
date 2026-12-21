@@ -3,6 +3,7 @@
 #include "collision/shape/shape.h"
 #include "fake.h"
 #include "nn/util/util_Color.h"
+#include "nn/util/util_VectorZeroW.h"
 #include "util/color.h"
 
 #include <cmath>
@@ -466,19 +467,21 @@ bool CalcPushCylinderAABB(const math::Vec3& center, f32 radius, f32 height, cons
     if (std::fabs(d.get_z() * d.get_z() + (d.get_x() * d.get_x() + d.get_y() * d.get_y())) > radius * radius) {
         return false;
     }
+    f32 cy = center.get_y();
     f32 halfHeight = height * 0.5f;
-    f32 gap = std::fabs(halfHeight + center.get_y() - boxCenter.get_y());
+    f32 gap = std::fabs(halfHeight + cy - boxCenter.get_y());
     f32 reach = halfHeight + extent.get_y();
     if (gap > reach) {
         return false;
     }
     f32 distance = std::sqrt(std::fabs(d.get_x() * d.get_x() + d.get_z() * d.get_z()));
     f32 pushLength = radius - distance;
-    push = boxCenter - center;
-    math::Vec3 dir = push;
+    math::Vec3 diff(nn::util::neon::VectorZeroW((boxCenter - center)._v));
+    push = diff;
+    math::Vec3 dir = diff;
     dir.set_y(0.0f);
     if (dir.LengthSquared() != 0.0f) {
-        dir.set_z(push.get_z());
+        dir.set_z(diff.get_z());
         dir.Normalize();
     }
     dir.set_x(pushLength * dir.get_x());

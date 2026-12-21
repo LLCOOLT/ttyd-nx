@@ -747,8 +747,10 @@ void winOpen() {
                 model.m_PartyChrs[id].setup(s_PartyChrNames[id - 1], root, scene);
             }
         }
+        const char* locator = g_WinPartyLocators[id];
+        const math::Vec3& offset = math::Vec3Static::Zero();
         Layer& chr = model.m_PartyChrs[id];
-        model.m_Menus[WIN_MENU_PARTY].attach(g_WinPartyLocators[id], &chr);
+        model.m_Menus[WIN_MENU_PARTY].attach(locator, &chr, offset);
         chr.setOnLoaded([&chr] {
             chr.refresh();
             chr.m_Model->m_Obj->m_MenuDrawMode = gfx::models::DefaultObj::MENU_DRAW_MODE;
@@ -2267,7 +2269,6 @@ void winLogEnemyThumbSet(WinWork* wp, s32 enemy) {
 namespace {
 inline const wld::fld::item::ItemData* WinItemData(s32 id);
 inline void SetItemIcon(BindModel* model, const char* itemId);
-inline void SetListItemIcon(Layer& layer, const wld::fld::item::ItemData* entry);
 inline bool IsItemCollected(const wld::fld::item::ItemData* item);
 inline bool IsItemCollected(const as::string& id);
 }  // namespace
@@ -2496,24 +2497,6 @@ inline bool IsItemCollected(const as::string& id) {
     return pouch::g_Switch->getGswf(flag.c_str());
 }
 
-// The same for the units of the log's lists: a copy, so that SetItemIcon(Layer&, entry) keeps one
-// caller (winLogListPreviewShow inlines it as main does only then).
-inline void SetListItemIcon(Layer& layer, const wld::fld::item::ItemData* entry) {
-    Manager* manager = g_Manager;
-    void* g3dModel = layer.m_Model->m_Obj->getG3dModel();
-    const char* texture = nullptr;
-    Manager* icons = g_Manager;
-    const wld::fld::item::ItemData* item = wld::fld::item::GetData(entry->id);
-    if (item != nullptr && item->icon != nullptr) {
-        const char* icon =
-            std::strcmp(item->icon, "ICON_ID_EVENT_ENGAEDGE_RING_S") == 0 ? "ICON_ID_EVENT_ENGAEDGE_RING" : item->icon;
-        s32 index = IconGetIndex(icon, false);
-        texture = nn::gfx::ResTextureFile::ResCast(icons->m_Files[0]->getData())->GetTextureName(index);
-    }
-    manager->setIconTexture(g3dModel, "Cmn_Dummy_AM", texture);
-}
-
-
 // Whether item `item` was ever collected (its "SysItem_<id>_Collected" save flag).
 inline bool IsItemCollected(const wld::fld::item::ItemData* item) {
     return pouch::g_Switch->getGswf(wld::fld::item::GetCollectedFlag(as::string(item->id)).c_str());
@@ -2626,12 +2609,30 @@ void winLogListUnitsUpdate(WinWork* wp, s32 list, s32 top, s32 columns) {
         std::string anim = (i & 1) == top % 2 ? unit + "1" : unit + "2";
         layer.playAnim(anim.c_str(), 0, false, false, false);
         const wld::fld::item::ItemData* item = WinItemData(ids[row]);
-        if (IsItemCollected(as::string(item->id))) {
+        // The unknown frame is picked before the flag is read and tested in its own if, so that the
+        // pick stays here and is hoisted out of the loop in main's order.
+        const char* unknown = list != 0 ? "Unit_List_Icon_Unkown" : "Unit_List_Icon_Unkown_Badge";
+        bool collected = IsItemCollected(as::string(item->id));
+        if (collected) {
             layer.playAnim("Unit_List_Icon_Open", 1, false, false, false);
-            SetListItemIcon(layer, item);
-        } else {
-            layer.playAnim(list != 0 ? "Unit_List_Icon_Unkown" : "Unit_List_Icon_Unkown_Badge", 1, false, false,
-                           false);
+            // The icon is set here, not in a helper taking the layer: main reads g_Manager before the
+            // unit's model (the helper's model loads were moved to its call).
+            Manager* manager = g_Manager;
+            void* g3dModel = layer.m_Model->m_Obj->getG3dModel();
+            const char* texture = nullptr;
+            Manager* icons = g_Manager;
+            const wld::fld::item::ItemData* data = wld::fld::item::GetData(item->id);
+            if (data != nullptr && data->icon != nullptr) {
+                const char* icon = std::strcmp(data->icon, "ICON_ID_EVENT_ENGAEDGE_RING_S") == 0
+                                       ? "ICON_ID_EVENT_ENGAEDGE_RING"
+                                       : data->icon;
+                s32 index = IconGetIndex(icon, false);
+                texture = nn::gfx::ResTextureFile::ResCast(icons->m_Files[0]->getData())->GetTextureName(index);
+            }
+            manager->setIconTexture(g3dModel, "Cmn_Dummy_AM", texture);
+        }
+        if (!collected) {
+            layer.playAnim(unknown, 1, false, false, false);
         }
     }
 }
@@ -3058,6 +3059,12 @@ void winBadgeUnitsShow(WinWork* wp, bool show) {
     }
 }
 
+// The same in grey if `gray`, else in black (the colour is picked in each print: main reads it after
+// StartPrint each time).
+inline void PrintExpanded(msg::TextWriter* writer, const char16_t* text, s32 length, bool gray) {
+    PrintExpanded(writer, text, length, gray ? nn::util::Color4u8::ConstantGray : nn::util::Color4u8::ConstantBlack);
+}
+
 // 0x710048b5d8
 void winBadgeUnitSet(WinWork* wp, s32 index, math::Vec3 pos, s32 id, bool window, s32 bp, bool equipped,
                      bool disabled, bool selected, bool isNew) {
@@ -3072,15 +3079,19 @@ void winBadgeUnitSet(WinWork* wp, s32 index, math::Vec3 pos, s32 id, bool window
     unit.setPartAnimFrame("Lct_BP_Off", 0, static_cast<f32>(bp));
     StopPartAnim(unit, "Lct_BP_Off");
 
-    const char* anim;
     if (!selected) {
-        anim = equipped ? "Btn_Select_Badge_Equip" : disabled ? "Btn_Select_Badge_Disable" : "Btn_Select_Badge_Default";
+        if (equipped) {
+            unit.playAnim("Btn_Select_Badge_Equip", 0, false, false, false);
+        } else {
+            unit.playAnim(disabled ? "Btn_Select_Badge_Disable" : "Btn_Select_Badge_Default", 0, false, false, false);
+        }
     } else {
-        anim = equipped   ? "Btn_Select_Badge_EquipSelect"
-               : disabled ? "Btn_Select_Badge_DisableSelect"
-                          : "Btn_Select_Badge_Select";
+        if (equipped) {
+            unit.playAnim("Btn_Select_Badge_EquipSelect", 0, false, false, false);
+        } else {
+            unit.playAnim(disabled ? "Btn_Select_Badge_DisableSelect" : "Btn_Select_Badge_Select", 0, false, false, false);
+        }
     }
-    unit.playAnim(anim, 0, false, false, false);
     if (!unit.m_Parts.empty()) {
         gfx::ModelAnim* push = unit.m_Model->m_Obj->m_AnimSet->m_Anims[1].get();
         if (push != nullptr && push->isEnd()) {
@@ -3089,16 +3100,18 @@ void winBadgeUnitSet(WinWork* wp, s32 index, math::Vec3 pos, s32 id, bool window
     }
 
     // The BP the badge needs, and the same on the node its animation moves.
-    msg::TextWriter* bpWriter = FindWriter(unit, "Txt_BP");
-    if (bpWriter == nullptr) {
+    UI* bpUI = unit.m_Model != nullptr && unit.m_Root != nullptr ? unit.findUI(unit.m_Model, "Txt_BP") : nullptr;
+    if (bpUI == nullptr) {
         return;
     }
-    msg::TextWriter* animWriter = FindWriter(unit, "Txt_BP_Anm");
+    UI* animUI = unit.m_Model != nullptr && unit.m_Root != nullptr ? unit.findUI(unit.m_Model, "Txt_BP_Anm") : nullptr;
     if (bp < 0) {
+        msg::TextWriter* bpWriter = bpUI->m_TextPane.get()->m_Writer.get();
         bpWriter->StartPrint();
         bpWriter->resetCursor();
         bpWriter->EndPrint();
-        if (animWriter != nullptr) {
+        if (animUI != nullptr) {
+            msg::TextWriter* animWriter = animUI->m_TextPane.get()->m_Writer.get();
             animWriter->StartPrint();
             animWriter->resetCursor();
             animWriter->EndPrint();
@@ -3109,10 +3122,9 @@ void winBadgeUnitSet(WinWork* wp, s32 index, math::Vec3 pos, s32 id, bool window
     values.values[0] = msg::Value(bp);
     char16_t text[0x100];
     s32 length = msg::pm2::ExpandText(values, text, 0x200, "MainMenuBadge_00");
-    nn::util::Color4u8 color = disabled ? nn::util::Color4u8::ConstantGray : nn::util::Color4u8::ConstantBlack;
-    PrintExpanded(bpWriter, text, length, color);
-    if (animWriter != nullptr) {
-        PrintExpanded(animWriter, text, length, color);
+    PrintExpanded(bpUI->m_TextPane.get()->m_Writer.get(), text, length, disabled);
+    if (animUI != nullptr) {
+        PrintExpanded(animUI->m_TextPane.get()->m_Writer.get(), text, length, disabled);
     }
 }
 

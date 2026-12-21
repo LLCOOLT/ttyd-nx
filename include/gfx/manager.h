@@ -297,6 +297,9 @@ public:
     // The header of the sub probe set in use, else of the probes (only inlined copies exist).
     const Header* getSunHeader() const;
     void getSunColor(f32& red, f32& green, f32& blue) const;
+    // The baked sun of the probes: its colour from the header, its direction from the first probe
+    // that has one. Writes nothing without a header (inlined at link time into Renderer::sendEvent).
+    void getBakeSun(f32& azimuth, f32& altitude, f32& red, f32& green, f32& blue) const;
 };
 // The name the renderer's code uses.
 using LightProbeManager = GridLightProbe;
@@ -349,7 +352,9 @@ public:
     };
     // One run of instances of one shape (0x20 bytes; the rest is not mapped).
     struct GroupShape {
-        u8 pad_0[0x8];
+        // Into GobjManager::m_Groups; createBatchObj gives its entry the last shape's.
+        u32 m_GroupIndex;  // 0x00
+        u8 pad_4[0x8 - 0x4];
         u32 m_ShapeIndex;  // 0x08: of the model
         u8 pad_c[0x14 - 0xc];
         u32 m_PointCount;     // 0x14
@@ -1450,8 +1455,9 @@ public:
     s32 getScreenWidth() const {
         s32 screenWidth = m_Width;
         s32 screenHeight = m_Height;
+        bool is4k = screenWidth == 3840 && screenHeight == 2160;
         s32 width = m_IsDocked ? 1920 : 1280;
-        if (screenWidth == 3840 && screenHeight == 2160) {
+        if (is4k) {
             width = 3840;
         }
         return width;
@@ -1459,8 +1465,9 @@ public:
     s32 getScreenHeight() const {
         s32 screenWidth = m_Width;
         s32 screenHeight = m_Height;
+        bool is4k = screenWidth == 3840 && screenHeight == 2160;
         s32 height = m_IsDocked ? 1080 : 720;
-        if (screenWidth == 3840 && screenHeight == 2160) {
+        if (is4k) {
             height = 2160;
         }
         return height;

@@ -38,18 +38,21 @@ struct LdrCorrectionEvent {
     }
 };
 
+}  // namespace
+
 // Sets the viewport and scissor to the rectangle at `pos` of `size`, scaled from 1920x1080 to the
 // screen.
+// Not in the anonymous namespace: ArgumentPromotion would load pos and size at the call sites.
 inline void SetViewportRect(Manager* manager, CommandBuffer& buffer, const math::Vec2& pos, const math::Vec2& size) {
     f32 fx = pos.x / 1920.0f;
-    f32 fw = size.x / 1920.0f;
     f32 fy = pos.y / 1080.0f;
+    f32 fw = size.x / 1920.0f;
     f32 fh = size.y / 1080.0f;
     f32 screenWidth = manager->getScreenWidth();
     f32 screenHeight = manager->getScreenHeight();
     f32 x = fx * screenWidth;
-    f32 w = fw * screenWidth;
     f32 y = fy * screenHeight;
+    f32 w = fw * screenWidth;
     f32 h = fh * screenHeight;
     nn::gfx::ViewportScissorState& state = manager->m_ViewportStates[manager->getDrawThreadIndex()].m_State;
     nn::gfx::ViewportScissorState::Data* data = state.ToData();
@@ -65,8 +68,6 @@ inline void SetViewportRect(Manager* manager, CommandBuffer& buffer, const math:
     data->scissor[3] = static_cast<s32>(h);
     buffer.current().SetViewportScissorState(&state);
 }
-
-}  // namespace
 
 // 0x71003aebc8
 LdrCorrectionFilter::LdrCorrectionFilter(Manager& manager)
@@ -106,9 +107,6 @@ void LdrCorrectionFilter::calc() {
 }
 
 // 0x71003af1d4
-// TODO: stays U: in both inlined SetViewportRect copies main loads m_IsDocked after the 4K
-// compares and divides pos.y after scaling size.x; ours loads it first. Only the scheduling of
-// those blocks differs (the size 4K test now comes from Manager::getScreenWidth/Height).
 void LdrCorrectionFilter::draw(CommandBuffer& buffer) {
     if (!m_Enable && !m_ShowsGradation) {
         return;

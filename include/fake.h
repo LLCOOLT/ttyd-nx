@@ -43,6 +43,10 @@
 // `p` is known 16-byte aligned. Inlined through a __restrict pointer before it folds, the accesses after
 // it lose that pointer's noalias scope (docs/FAKES.md, MemAllocator::construct).
 #define FAKE_CAPTURE_ALIGNED16(p) __builtin_assume((reinterpret_cast<__UINTPTR_TYPE__>(p) & 15) == 0)
+// Not asm: `x` (an integer that is never negative, e.g. a pointer difference end - first) is >= 0. The
+// assume keeps `x`'s computation alive where it is written, so a later identical computation is merged into
+// it instead of being sunk past a branch (docs/FAKES.md, fs::Manager::preLoad $_4).
+#define FAKE_ASSUME_NONNEG(x) __builtin_assume((x) >= 0)
 
 #else
 
@@ -58,5 +62,6 @@
 #define FAKE_USE_FP_VOLATILE(x) ((void)(x))
 #define FAKE_KEEP_VECTOR(v) ((void)0)
 #define FAKE_CAPTURE_ALIGNED16(p) ((void)(p))
+#define FAKE_ASSUME_NONNEG(x) ((void)(x))
 
 #endif

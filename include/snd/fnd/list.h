@@ -22,8 +22,9 @@ struct ListNode {
 template <typename T>
 class List {
 public:
-    explicit List(size_t offset)
-        : m_Head(nullptr), m_Tail(nullptr), m_Offset(offset), m_HeadRef(&m_Head), m_TailRef(&m_Tail) {}
+    explicit List(size_t offset) : m_Head(nullptr), m_Tail(nullptr), m_HeadRef(&m_Head), m_TailRef(&m_Tail) {
+        m_Offset = offset;
+    }
     // The default node offset is 0x8a0, where every list of snd::Manager (the fx list array
     // included) threads its objects; FileManager sets its own afterwards.
     List() : List(0x8a0) {}

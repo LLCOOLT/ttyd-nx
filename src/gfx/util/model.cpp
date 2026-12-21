@@ -250,10 +250,16 @@ namespace util {
 namespace {
 
 // Library texture `prefix + name` of group `group` as g3d binds it.
-inline nn::g3d::TextureRef FindLibraryTexture(s32 group, const std::string& prefix, const std::string& name) {
-    TextureLibrary::TextureRef found = g_Manager->m_TextureLibrary->findTexture(group, prefix, name);
+inline nn::g3d::TextureRef FindLibraryTexture(TextureLibrary* library, s32 group, const std::string& prefix,
+                                              const std::string& name) {
+    TextureLibrary::TextureRef found = library->findTexture(group, prefix, name);
     nn::g3d::TextureRef ref = {found.m_View, found.m_Slot};
     return ref;
+}
+
+// Whether `ref` names a bound texture.
+inline bool IsBound(const nn::g3d::TextureRef& ref) {
+    return ref.pTextureView != nullptr && ref.descriptorSlot.IsValid();
 }
 
 // Whether `name` ends in `suffix`.
@@ -269,7 +275,7 @@ inline bool EndsWith(const char* name, const char* suffix) {
 __attribute__((always_inline)) inline void SetSuffixedTexture(ModelObj* model, const std::string& material,
                                                               const std::string& texture, const char* suffix,
                                                               s32 kind) {
-    nn::g3d::TextureRef ref = FindLibraryTexture(kind, texture, std::string(""));
+    nn::g3d::TextureRef ref = FindLibraryTexture(g_Manager->m_TextureLibrary, kind, texture, std::string(""));
     if (ref.pTextureView == nullptr || !ref.descriptorSlot.IsValid()) {
         return;
     }
@@ -308,15 +314,16 @@ void SetupBattleStageTextures(ModelObj* model, bool flag) {
     if (bgSet == nullptr) {
         return;
     }
+    const char* stageId = bgSet->m_StageId;
     const char* stageName = bgSet->m_StageName;
-    if (bgSet->m_StageId != nullptr && stageName != nullptr && std::strcmp(bgSet->m_StageId, "las_stg6") == 0) {
+    if (stageId != nullptr && stageName != nullptr && std::strcmp(stageId, "las_stg6") == 0) {
         stageName = "stg6";
     }
     const char* modelName = model->m_Name;
     s32 matCount = static_cast<nn::g3d::ModelObj*>(model->getG3dModel())->GetMaterialCount();
     for (s32 i = 0; i < matCount; i++) {
         nn::g3d::MaterialObj* mat = static_cast<nn::g3d::ModelObj*>(model->getG3dModel())->GetMaterial(i);
-        std::string baseName = std::string(setData->m_Name).substr(0, 3);
+        std::string baseName(std::string(setData->m_Name), 0, 3);
         baseName += "_";
         baseName += stageName;
         if (!flag) {
@@ -332,29 +339,29 @@ void SetupBattleStageTextures(ModelObj* model, bool flag) {
         for (s32 t = 0; t < texCount; t++) {
             const char* texName = mat->GetResource()->GetTextureName(t);
             if (std::strcmp(texName + std::strlen(texName) - 3, "_MM") == 0) {
-                nn::g3d::TextureRef ref = FindLibraryTexture(6, fullName, "_MM");
-                if (ref.pTextureView == nullptr || !ref.descriptorSlot.IsValid()) {
-                    ref = FindLibraryTexture(6, baseName, "_MM");
+                nn::g3d::TextureRef ref = FindLibraryTexture(g_Manager->m_TextureLibrary, 6, fullName, "_MM");
+                if (!IsBound(ref)) {
+                    ref = FindLibraryTexture(g_Manager->m_TextureLibrary, 6, baseName, "_MM");
                 }
-                if (ref.pTextureView != nullptr && ref.descriptorSlot.IsValid()) {
+                if (IsBound(ref)) {
                     mat->SetTexture(t, ref);
                 }
             }
             if (std::strcmp(texName + std::strlen(texName) - 3, "_DM") == 0) {
-                nn::g3d::TextureRef ref = FindLibraryTexture(7, fullName, "_DM");
-                if (ref.pTextureView == nullptr || !ref.descriptorSlot.IsValid()) {
-                    ref = FindLibraryTexture(7, baseName, "_DM");
+                nn::g3d::TextureRef ref = FindLibraryTexture(g_Manager->m_TextureLibrary, 7, fullName, "_DM");
+                if (!IsBound(ref)) {
+                    ref = FindLibraryTexture(g_Manager->m_TextureLibrary, 7, baseName, "_DM");
                 }
-                if (ref.pTextureView != nullptr && ref.descriptorSlot.IsValid()) {
+                if (IsBound(ref)) {
                     mat->SetTexture(t, ref);
                 }
             }
             if (std::strcmp(texName + std::strlen(texName) - 4, "_MM2") == 0) {
-                nn::g3d::TextureRef ref = FindLibraryTexture(6, fullName, "_MM2");
-                if (ref.pTextureView == nullptr || !ref.descriptorSlot.IsValid()) {
-                    ref = FindLibraryTexture(6, baseName, "_MM2");
+                nn::g3d::TextureRef ref = FindLibraryTexture(g_Manager->m_TextureLibrary, 6, fullName, "_MM2");
+                if (!IsBound(ref)) {
+                    ref = FindLibraryTexture(g_Manager->m_TextureLibrary, 6, baseName, "_MM2");
                 }
-                if (ref.pTextureView != nullptr && ref.descriptorSlot.IsValid()) {
+                if (IsBound(ref)) {
                     mat->SetTexture(t, ref);
                 }
             }

@@ -1994,15 +1994,11 @@ public:
             } m_Place;
         };
         WorkValue m_Values[4];         // 0x008
-        union {
-            u8 m_Data[0x154 - 0x48];   // 0x048: cleared with the last value by clearWork
-            struct {
-                char m_Text[0x100];    // 0x048
-                f32 m_Frames;          // 0x148
-                f32 m_FramesTotal;     // 0x14c
-                f32 m_Delay;           // 0x150
-            } m_Message;
-        };
+        // The message and its frames (cleared together, with the last value, by clearWork).
+        char m_Text[0x100];            // 0x048
+        f32 m_Frames;                  // 0x148
+        f32 m_FramesTotal;             // 0x14c
+        f32 m_Delay;                   // 0x150
         u8 m_Data2[0x200];             // 0x154: cleared by the constructor
         u8 pad_354[0x358 - 0x354];
     };

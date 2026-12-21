@@ -41,7 +41,7 @@ static_assert(offsetof(ReflectionObj, m_Blend0) == 0xa00, "");
 static_assert(offsetof(ReflectionObj, m_StencilState0) == 0xaa0, "");
 static_assert(offsetof(ReflectionObj, m_DepthState0) == 0xd40, "");
 static_assert(offsetof(ReflectionObj, m_EqualDepth) == 0xdc0, "");
-static_assert(offsetof(ReflectionObj, m_UniformBuffers) == 0xdf8, "");
+static_assert(offsetof(ReflectionObj, m_SceneUniforms) == 0xdf8, "");
 static_assert(offsetof(ReflectionObj, m_PointSampler) == 0xfd8, "");
 static_assert(offsetof(ReflectionObj, m_IsForwardEnabled) == 0x1311, "");
 static_assert(offsetof(ReflectionObj, m_SkipsTrace) == 0x750, "");
@@ -317,7 +317,7 @@ inline u64 TextureHandle(nn::gfx::Device* device, const Texture* texture, const 
     return nvnDeviceGetTextureHandle(device->ToNvnDevice(), texture->getSlot().GetIndex(), sampler.GetIndex());
 }
 
-// The constants of the coating pass (constant buffer 11 of the coating shaders, m_UniformBuffers[2]):
+// The constants of the coating pass (constant buffer 11 of the coating shaders, m_CoatingUniforms):
 // the coating shapes' images and volumes, as calc writes them. Names invented.
 struct CoatingConstants {
     static const s32 SHAPE_COUNT = 32;
@@ -330,43 +330,87 @@ struct CoatingConstants {
 };
 static_assert(offsetof(CoatingConstants, m_RmapIntensity) == 0x700, "");
 
-// Inverts `volume` in place, a 4x3 matrix (zero when it has no inverse): the SDK's 4x3 inverse as
-// main inlines it, the determinant summed pairwise and divided through the reciprocal estimate.
+// The SDK's 4x3 inverse (zero when the determinant is 0) in the statement order of
+// gfx/lct/locator.cpp's copy (getBoneLocalMatrix, matched): each cofactor row is scaled by the
+// reciprocal right after its fmls and isZero is taken before the transpose, which gives main's
+// schedule (the last cofactor's fmls before rcp * c0 and its fneg, fcmeq after the translation
+// row, the four bics at the end).
+static inline float32x4x4_t MatrixInverse4x3Local(float32x4x4_t m) {
+    float32x4_t r1_yzxw = nn::util::neon::VectorSwizzle(
+        m.val[1], nn::util::neon::detail::SwizzleYZ, nn::util::neon::detail::SwizzleXW);
+    float32x4_t r0_r1 = vmulq_f32(m.val[0], r1_yzxw);
+    float32x4_t r2_zxyw = nn::util::neon::VectorSwizzle(
+        m.val[2], nn::util::neon::detail::SwizzleZX, nn::util::neon::detail::SwizzleYW);
+    float32x4_t p0 = vmulq_f32(r0_r1, r2_zxyw);
+    float32x4_t r1_zxyw = nn::util::neon::VectorSwizzle(
+        m.val[1], nn::util::neon::detail::SwizzleZX, nn::util::neon::detail::SwizzleYW);
+    float32x4_t r2_yzxw = nn::util::neon::VectorSwizzle(
+        m.val[2], nn::util::neon::detail::SwizzleYZ, nn::util::neon::detail::SwizzleXW);
+    // FAKE: FAKE_VALUE_FP (docs/FAKES.md): rank r0 after r1_zxyw so Reassociate keeps r1_zxyw * r0.
+    float32x4_t r0 = m.val[0];
+    FAKE_VALUE_FP(r0);
+    float32x4_t p1 = vmulq_f32(vmulq_f32(r1_zxyw, r0), r2_yzxw);
+    float32x4_t detTerm = vsubq_f32(p0, p1);
+    float32x2_t detPair = vpadd_f32(vget_low_f32(detTerm), vget_high_f32(detTerm));
+    float32x2_t det2 = vadd_f32(detPair, vdup_lane_f32(detPair, 1));
+    float32x4_t det4 = vdupq_lane_f32(det2, 0);
+
+    float32x4_t rcp = vrecpeq_f32(det4);
+    rcp = vmulq_f32(rcp, vrecpsq_f32(rcp, det4));
+    float32x4_t rcpStep2 = vrecpsq_f32(rcp, det4);
+    uint32x4_t isZero = vceqq_f32(det4, vdupq_n_f32(0.0f));
+    rcp = vmulq_f32(rcp, rcpStep2);
+
+    float32x4x4_t t;
+    nn::util::neon::MatrixTranspose4x3(&t, r0, m.val[1], m.val[2]);
+    float32x4_t t1_yzxw = nn::util::neon::VectorSwizzle(
+        t.val[1], nn::util::neon::detail::SwizzleYZ, nn::util::neon::detail::SwizzleXW);
+    float32x4_t t2_zxyw = nn::util::neon::VectorSwizzle(
+        t.val[2], nn::util::neon::detail::SwizzleZX, nn::util::neon::detail::SwizzleYW);
+    float32x4_t c0_mul = vmulq_f32(t1_yzxw, t2_zxyw);
+    float32x4_t t2_yzxw = nn::util::neon::VectorSwizzle(
+        t.val[2], nn::util::neon::detail::SwizzleYZ, nn::util::neon::detail::SwizzleXW);
+    float32x4_t t1_zxyw = nn::util::neon::VectorSwizzle(
+        t.val[1], nn::util::neon::detail::SwizzleZX, nn::util::neon::detail::SwizzleYW);
+    float32x4_t c0 = vfmsq_f32(c0_mul, t2_yzxw, t1_zxyw);
+    float32x4_t row0 = vmulq_f32(rcp, c0);
+
+    float32x4_t t0_zxyw = nn::util::neon::VectorSwizzle(
+        t.val[0], nn::util::neon::detail::SwizzleZX, nn::util::neon::detail::SwizzleYW);
+    float32x4_t c1_mul = vmulq_f32(t2_yzxw, t0_zxyw);
+    float32x4_t t0_yzxw = nn::util::neon::VectorSwizzle(
+        t.val[0], nn::util::neon::detail::SwizzleYZ, nn::util::neon::detail::SwizzleXW);
+    float32x4_t c1 = vfmsq_f32(c1_mul, t0_yzxw, t2_zxyw);
+    float32x4_t row1 = vmulq_f32(rcp, c1);
+
+    float32x4_t c2 = vfmsq_f32(vmulq_f32(t1_zxyw, t0_yzxw), t1_yzxw, t0_zxyw);
+    float32x4_t row2 = vmulq_f32(rcp, c2);
+    float32x4_t tr = m.val[3];
+    float32x4_t row3 = vmulq_laneq_f32(vnegq_f32(row0), tr, 0);
+    row3 = vfmsq_laneq_f32(row3, row1, tr, 1);
+    row3 = vfmsq_laneq_f32(row3, row2, tr, 2);
+
+    float32x4x4_t inverse;
+    inverse.val[0] = vreinterpretq_f32_u32(vbicq_u32(vreinterpretq_u32_f32(row0), isZero));
+    inverse.val[1] = vreinterpretq_f32_u32(vbicq_u32(vreinterpretq_u32_f32(row1), isZero));
+    inverse.val[2] = vreinterpretq_f32_u32(vbicq_u32(vreinterpretq_u32_f32(row2), isZero));
+    inverse.val[3] = vreinterpretq_f32_u32(vbicq_u32(vreinterpretq_u32_f32(row3), isZero));
+    return inverse;
+}
+
+// Inverts `volume` in place, a 4x3 matrix (zero when it has no inverse).
 inline void InvertVolume(ReflectionShapeList::Volume& volume) {
-    using namespace nn::util::neon;
     f32* rows = &volume.m_Rows[0].x;
-    float32x4_t r0 = vld1q_f32(rows);
-    float32x4_t r1 = vld1q_f32(rows + 4);
-    float32x4_t r2 = vld1q_f32(rows + 8);
-    float32x4_t t = vld1q_f32(rows + 12);
-    float32x4_t triple = vmulq_f32(vmulq_f32(r0, VectorSwizzle(r1, detail::SwizzleYZ, detail::SwizzleXW)),
-                                   VectorSwizzle(r2, detail::SwizzleZX, detail::SwizzleYW));
-    triple = vsubq_f32(triple, vmulq_f32(vmulq_f32(VectorSwizzle(r1, detail::SwizzleZX, detail::SwizzleYW), r0),
-                                         VectorSwizzle(r2, detail::SwizzleYZ, detail::SwizzleXW)));
-    float32x2_t sum = vpadd_f32(vget_low_f32(triple), vget_high_f32(triple));
-    float32x4_t determinant = vdupq_lane_f32(vadd_f32(sum, vdup_lane_f32(sum, 1)), 0);
-    float32x4_t rcp = vrecpeq_f32(determinant);
-    rcp = vmulq_f32(rcp, vrecpsq_f32(rcp, determinant));
-    rcp = vmulq_f32(rcp, vrecpsq_f32(rcp, determinant));
-    float32x4x4_t transposed;
-    MatrixTranspose4x3(&transposed, r0, r1, r2);
-    float32x4_t t1_yzxw = VectorSwizzle(transposed.val[1], detail::SwizzleYZ, detail::SwizzleXW);
-    float32x4_t t2_zxyw = VectorSwizzle(transposed.val[2], detail::SwizzleZX, detail::SwizzleYW);
-    float32x4_t t2_yzxw = VectorSwizzle(transposed.val[2], detail::SwizzleYZ, detail::SwizzleXW);
-    float32x4_t t1_zxyw = VectorSwizzle(transposed.val[1], detail::SwizzleZX, detail::SwizzleYW);
-    float32x4_t t0_zxyw = VectorSwizzle(transposed.val[0], detail::SwizzleZX, detail::SwizzleYW);
-    float32x4_t t0_yzxw = VectorSwizzle(transposed.val[0], detail::SwizzleYZ, detail::SwizzleXW);
-    float32x4_t i1 = vmulq_f32(rcp, vfmsq_f32(vmulq_f32(t2_yzxw, t0_zxyw), t2_zxyw, t0_yzxw));
-    float32x4_t i0 = vmulq_f32(rcp, vfmsq_f32(vmulq_f32(t1_yzxw, t2_zxyw), t1_zxyw, t2_yzxw));
-    float32x4_t i3 = vmulq_laneq_f32(vnegq_f32(i0), t, 0);
-    uint32x4_t isZero = vceqq_f32(determinant, vdupq_n_f32(0.0f));
-    float32x4_t i2 = vmulq_f32(rcp, vfmsq_f32(vmulq_f32(t0_yzxw, t1_zxyw), t0_zxyw, t1_yzxw));
-    i3 = vfmsq_laneq_f32(i3, i1, t, 1);
-    i3 = vfmsq_laneq_f32(i3, i2, t, 2);
-    vst1q_f32(rows, vreinterpretq_f32_u32(vbicq_u32(vreinterpretq_u32_f32(i0), isZero)));
-    vst1q_f32(rows + 4, vreinterpretq_f32_u32(vbicq_u32(vreinterpretq_u32_f32(i1), isZero)));
-    vst1q_f32(rows + 8, vreinterpretq_f32_u32(vbicq_u32(vreinterpretq_u32_f32(i2), isZero)));
-    vst1q_f32(rows + 12, vreinterpretq_f32_u32(vbicq_u32(vreinterpretq_u32_f32(i3), isZero)));
+    float32x4x4_t m;
+    m.val[0] = vld1q_f32(rows);
+    m.val[1] = vld1q_f32(rows + 4);
+    m.val[2] = vld1q_f32(rows + 8);
+    m.val[3] = vld1q_f32(rows + 12);
+    float32x4x4_t inverse = MatrixInverse4x3Local(m);
+    vst1q_f32(rows, inverse.val[0]);
+    vst1q_f32(rows + 4, inverse.val[1]);
+    vst1q_f32(rows + 8, inverse.val[2]);
+    vst1q_f32(rows + 12, inverse.val[3]);
 }
 
 // Stores `volume` transposed into `out` (a ColumnMajor4x3) using nn::util::MatrixStore.
@@ -429,7 +473,7 @@ void AddFaceShape(ReflectionShapeList* list, const ReflectionMapComponent* compo
     if (sampler < 0) {
         return;
     }
-    s32 material = g3d->GetShape(shape->m_ShapeIndex)->GetResource()->GetMaterialIndex();
+    s32 material = (&g3d->GetShape(0)[shape->m_ShapeIndex])->GetResource()->GetMaterialIndex();
     nn::gfx::DescriptorSlot slot = GetG3dModel(component)->GetMaterial(material)->GetTexture(sampler).descriptorSlot;
     ReflectionShapeList::Image& image = list->m_Images[list->m_VolumeCount];
     image.m_Texture = slot;
@@ -460,7 +504,9 @@ void AddFaceShape(ReflectionShapeList* list, const ReflectionMapComponent* compo
     } else if (shape->m_Range == 2) {
         image.m_Weight = -1.0f;
     }
-    list->m_Images[list->m_VolumeCount++].m_Bounds = DefaultImageBounds();
+    s32 index = list->m_VolumeCount;
+    list->m_Images[index].m_Bounds = DefaultImageBounds();
+    list->m_VolumeCount = index + 1;
     list->m_ImageCount++;
     list->m_ShapeCount++;
 }
@@ -863,8 +909,6 @@ void SetClearColor(FrameBuffer* frame, f32 r, f32 g, f32 b, f32 a) {
     frame->m_ClearColor[3] = a;
 }
 
-// The farther element first (element::Manager::pickup(List*, filter)'s order).
-bool IsFarther(const element::Element* a, const element::Element* b) { return a->m_Depth > b->m_Depth; }
 
 // Gathers the elements of `manager` that `filter` accepts into `list`, in the manager's order
 // (element::Manager::pickup(List*, ...) without its sort; only inlined copies exist).
@@ -967,7 +1011,7 @@ void ReflectionObj::draw(CommandBuffer& buffer) {
     // The scene camera (constant buffer 2) and the reflection constants (11) for the vertex,
     // pixel and compute stages.
     SetSceneConstants(buffer, m_Camera);
-    SetReflectionConstants(buffer, m_UniformBuffers[0]);
+    SetReflectionConstants(buffer, m_SceneUniforms);
     nn::gfx::DescriptorSlot frameSlot = std::shared_ptr<FrameBuffer>(m_Manager->m_FrameBuffer)->getColorSlot(0);
     nn::gfx::DescriptorSlot lightSlot = lightColor->getSlot();
     nn::gfx::DescriptorSlot lightSlot2 = lightColor2->getSlot();
@@ -1207,7 +1251,7 @@ void ReflectionObj::draw(CommandBuffer& buffer) {
         buffer.current().SetBlendState(&m_Blend);
         buffer.current().SetRasterizerState(&m_Rasterizer);
         SetSceneConstants(buffer, m_Camera);
-        SetReflectionConstants(buffer, m_UniformBuffers[0]);
+        SetReflectionConstants(buffer, m_SceneUniforms);
         drawsRealReflection = true;
     }
     // main copies the third variant here and never reads the copy.
@@ -1222,7 +1266,7 @@ void ReflectionObj::draw(CommandBuffer& buffer) {
         m_Manager->setScreenViewport(buffer);
         if (static_cast<s32>(faceList.m_Elements.size()) > 0) {
             const nn::gfx::BlendState* blend = m_BlendsAdditive ? &m_Blend1 : &m_Blend0;
-            SetReflectionConstants(buffer, m_UniformBuffers[1]);
+            SetReflectionConstants(buffer, m_ModelUniforms);
             buffer.current().SetBlendState(blend);
             buffer.current().SetDepthStencilState(&m_StencilState18);
             m_Manager->m_Renderer->clearDrawCache();
@@ -1230,7 +1274,7 @@ void ReflectionObj::draw(CommandBuffer& buffer) {
             faceList.draw(buffer, 0, 5, 0x1c);
             nvnCommandBufferBarrier(buffer.currentNvn(), 0x12);
             m_FaceTargetIndex = -1;
-            SetReflectionConstants(buffer, m_UniformBuffers[0]);
+            SetReflectionConstants(buffer, m_SceneUniforms);
         }
     }
 
@@ -1456,7 +1500,7 @@ void ReflectionObj::draw(CommandBuffer& buffer) {
 // 0x71009c5e3c
 // The reflection coating: the shapes with special mask bit 3 (a "reflection_cube" or
 // "reflection_plane" coating), nearest first, drawn again with the coating constants
-// (m_UniformBuffers[2]) into the lit colour and its second target where their depth is equal;
+// (m_CoatingUniforms) into the lit colour and its second target where their depth is equal;
 // false when there is nothing to draw.
 bool ReflectionObj::_drawReflectionCoating(CommandBuffer& buffer, ColorBuffer* color, ColorBuffer* color2) {
     bool isDrawn = false;
@@ -1500,10 +1544,10 @@ bool ReflectionObj::_drawReflectionCoating(CommandBuffer& buffer, ColorBuffer* c
             SetCameraConstants(buffer, m_Camera);
             buffer.current().SetBlendState(blend);
             buffer.current().SetDepthStencilState(depthStencil);
-            SetUniformConstants(buffer, m_UniformBuffers[2], sizeof(CoatingConstants));
+            SetUniformConstants(buffer, m_CoatingUniforms, sizeof(CoatingConstants));
             m_Manager->m_Renderer->clearDrawCache();
             m_Scene->m_ElementManager->drawPicked(buffer, 5, 0x10);
-            SetUniformConstants(buffer, m_UniformBuffers[0], sizeof(ReflectionConstants));
+            SetUniformConstants(buffer, m_SceneUniforms, sizeof(ReflectionConstants));
             isDrawn = true;
         }
     }
@@ -1599,9 +1643,6 @@ bool ReflectionObj::_drawRealReflection(CommandBuffer& buffer) {
 void ReflectionObj::_drawPlaneReflectionDepth(CommandBuffer& buffer) {
     {
         element::List list;
-        // FAKE: main inlines element::Manager::pickup(List*, filter) and its std::sort here; the
-        // out-of-line pickup with an equal comparison keeps that sort's prevailing copy in
-        // scene_obj.cpp (this unit's copy compiles differently and breaks its matched users).
         m_Scene->m_ElementManager->pickup(
             &list,
             [](const element::Element* e) {
@@ -1610,8 +1651,7 @@ void ReflectionObj::_drawPlaneReflectionDepth(CommandBuffer& buffer) {
                 }
                 Shape* shape = e->m_Owner.get<Shape>();
                 return shape != nullptr && shape->m_PlaneReflectionCount > 0;
-            },
-            IsFarther);
+            });
         if (static_cast<s32>(list.m_Elements.size()) > 0) {
             m_RealPlaneFrame->clearDepthStencil(buffer);
             m_RealPlaneFrame->setDepthTarget(buffer);
@@ -1948,7 +1988,10 @@ ReflectionObj::ReflectionObj(Manager& manager)
     m_RealPlaneDepth = m_Manager->findDepthBuffer("full_d24s8");
     // The plane depth: depth only, 800 x 450.
     {
-        FrameBuffer::Info info = {};
+        // Only the arrays are cleared (main leaves the padding after m_HasDepth untouched).
+        FrameBuffer::Info info;
+        std::memset(info.m_ColorFormats, 0, sizeof(info.m_ColorFormats));
+        std::memset(info.m_MipCounts, 0, sizeof(info.m_MipCounts));
         info.m_Width = 800;
         info.m_Height = 450;
         info.m_ColorFormats[0] = nn::gfx::ImageFormat_R8_G8_B8_A8_Unorm;
@@ -1965,7 +2008,10 @@ ReflectionObj::ReflectionObj(Manager& manager)
     }
     // The face target: 512 x 64 with 4 mips, which the mip shader writes as images.
     {
-        FrameBuffer::Info info = {};
+        // Only the arrays are cleared (main leaves the padding after m_HasDepth untouched).
+        FrameBuffer::Info info;
+        std::memset(info.m_ColorFormats, 0, sizeof(info.m_ColorFormats));
+        std::memset(info.m_MipCounts, 0, sizeof(info.m_MipCounts));
         info.m_Width = 512;
         info.m_Height = 64;
         info.m_ColorFormats[0] = nn::gfx::ImageFormat_R8_G8_B8_A8_Unorm;
@@ -1985,22 +2031,23 @@ ReflectionObj::ReflectionObj(Manager& manager)
     // the plane depth's. calc sets them each frame; the manager does not calc them.
     f32 fovy = nn::util::DegreeToRadian(45.0f);
     {
-        Camera::InitArg arg = {};
-        arg.m_Name = "ReflectionFaceTarget";
-        arg.m_IsOrtho = true;
-        arg.m_FovyRad = fovy;
+        Camera::InitArg arg;
+        arg.m_Memory = nullptr;
         arg.m_Aspect = 16.0f / 9.0f;
+        arg.m_Unk2c = 0.0f;
+        arg.m_Scale = 1.0f;
+        arg.m_Bottom = 5.0f;
+        arg.m_Top = 0.0f;
+        Manager* manager = m_Manager;
         arg.m_Near = 1.0f;
         arg.m_Far = 100.0f;
         arg.m_Left = -15.0f;
         arg.m_Right = 15.0f;
-        arg.m_Bottom = 5.0f;
-        arg.m_Top = 0.0f;
-        arg.m_Unk2c = 0.0f;
-        arg.m_Scale = 1.0f;
-        arg.m_Memory = nullptr;
-        Camera* camera = new Camera(m_Manager, arg);
-        m_Manager->addCamera(camera);
+        arg.m_IsOrtho = true;
+        arg.m_Name = "ReflectionFaceTarget";
+        arg.m_FovyRad = fovy;
+        Camera* camera = new Camera(manager, arg);
+        manager->addCamera(camera);
         cam::View* view = camera->m_View;
         nn::util::VectorSet(&view->m_At, 0.0f, 0.0f, 100.0f);
         nn::util::VectorSet(&view->m_Up, 0.0f, 1.0f, 0.0f);
@@ -2011,22 +2058,23 @@ ReflectionObj::ReflectionObj(Manager& manager)
         m_RealCamera = camera;
     }
     {
-        Camera::InitArg arg = {};
-        arg.m_Name = "ReflectionRealTarget";
-        arg.m_IsOrtho = true;
-        arg.m_FovyRad = fovy;
+        Camera::InitArg arg;
+        arg.m_Memory = nullptr;
         arg.m_Aspect = 16.0f / 9.0f;
+        arg.m_Unk2c = 0.0f;
+        arg.m_Scale = 1.0f;
+        arg.m_Bottom = -5.0f;
+        arg.m_Top = 5.0f;
+        Manager* manager = m_Manager;
         arg.m_Near = 1.0f;
         arg.m_Far = 100.0f;
         arg.m_Left = -5.0f;
         arg.m_Right = 5.0f;
-        arg.m_Bottom = -5.0f;
-        arg.m_Top = 5.0f;
-        arg.m_Unk2c = 0.0f;
-        arg.m_Scale = 1.0f;
-        arg.m_Memory = nullptr;
-        Camera* camera = new Camera(m_Manager, arg);
-        m_Manager->addCamera(camera);
+        arg.m_IsOrtho = true;
+        arg.m_Name = "ReflectionRealTarget";
+        arg.m_FovyRad = fovy;
+        Camera* camera = new Camera(manager, arg);
+        manager->addCamera(camera);
         cam::View* view = camera->m_View;
         nn::util::VectorSet(&view->m_Eye, 0.0f, 0.0f, 0.0f);
         nn::util::VectorSet(&view->m_At, 0.0f, 0.0f, 100.0f);
@@ -2037,7 +2085,7 @@ ReflectionObj::ReflectionObj(Manager& manager)
         m_RealPlaneCamera = camera;
     }
     {
-        Camera::InitArg arg = {};
+        Camera::InitArg arg;
         arg.m_Name = "PlaneReflectionDepth";
         arg.m_IsOrtho = false;
         arg.m_FovyRad = fovy;
@@ -2059,15 +2107,15 @@ ReflectionObj::ReflectionObj(Manager& manager)
     }
     // The reflection constants of the scene and of the model reflections, and the coating's.
     GpuMemory* memory = m_Manager->m_BufferMemory;
-    m_UniformBuffers[0].initialize(memory, sizeof(ReflectionConstants));
-    m_UniformBuffers[0].zero();
-    m_Finalizer += &m_UniformBuffers[0];
-    m_UniformBuffers[1].initialize(memory, sizeof(ReflectionConstants));
-    m_UniformBuffers[1].zero();
-    m_Finalizer += &m_UniformBuffers[1];
-    m_UniformBuffers[2].initialize(memory, sizeof(CoatingConstants));
-    m_UniformBuffers[2].zero();
-    m_Finalizer += &m_UniformBuffers[2];
+    m_SceneUniforms.initialize(memory, sizeof(ReflectionConstants));
+    m_SceneUniforms.zero();
+    m_Finalizer += &m_SceneUniforms;
+    m_ModelUniforms.initialize(memory, sizeof(ReflectionConstants));
+    m_ModelUniforms.zero();
+    m_Finalizer += &m_ModelUniforms;
+    m_CoatingUniforms.initialize(memory, sizeof(CoatingConstants));
+    m_CoatingUniforms.zero();
+    m_Finalizer += &m_CoatingUniforms;
 
     // The blend states: the resolve (mode 12, mode 0 with the additive switch), two unused ones,
     // the mask and the depth passes.
@@ -2538,7 +2586,7 @@ static inline void SetMirroredView(Camera* camera, const Camera* sceneCamera, fl
 // Before each frame: the cameras of the face target, the real target and the plane depth, then
 // the lists of shapes the rays are tested against (the reflection-map shapes and the characters
 // drawn from their own images), which go into the constants of the scene's reflections
-// (m_UniformBuffers[0]), the model reflections ([1]) and the coating pass ([2]).
+// (m_SceneUniforms), the model reflections ([1]) and the coating pass ([2]).
 // TODO: not compared yet; main inlines the inverse of InvertVolume three times here and the
 // lists' default stores interleave (U).
 void ReflectionObj::calc() {
@@ -3104,11 +3152,11 @@ void ReflectionObj::calc() {
         constants->m_PlaneDepthYRange = m_PlaneDepthYRange;
         buffer.unmap();
     };
-    upload(m_UniformBuffers[0], sceneList, false);
-    upload(m_UniformBuffers[1], modelList, true);
+    upload(m_SceneUniforms, sceneList, false);
+    upload(m_ModelUniforms, modelList, true);
 
     // The constants of the coating pass.
-    CoatingConstants* coating = m_UniformBuffers[2].map<CoatingConstants>();
+    CoatingConstants* coating = m_CoatingUniforms.map<CoatingConstants>();
     for (s32 i = 0; i < CoatingConstants::SHAPE_COUNT; i++) {
         coating->m_Textures[i] = 0;
         if (i >= m_CoatingShapeCount) {
@@ -3127,7 +3175,7 @@ void ReflectionObj::calc() {
     nn::util::VectorMultiply(&rmapIntensity, m_RmapIntensityV, intensity);
     nn::util::VectorStore(&coating->m_RmapIntensity, rmapIntensity);
     coating->m_RmapUsesDetailTex = m_RmapUsesDetailTex ? 1.0f : 0.0f;
-    m_UniformBuffers[2].unmap();
+    m_CoatingUniforms.unmap();
     m_UnusedIndex = -1;
     m_FaceTargetIndex = -1;
 }

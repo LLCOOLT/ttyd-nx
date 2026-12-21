@@ -9,6 +9,7 @@
 #include <functional>
 #include <list>
 #include <memory>
+#include <numeric>
 #include <string>
 #include <string_view>
 #include <typeinfo>
@@ -1173,7 +1174,9 @@ Party::Party(Manager* manager)
       m_StopFall(false), m_StopResolve(false), m_StrongStopResolve(false), m_NearFollow(false), m_LostTime(0.0f),
       m_FollowTakingPlayer(false), m_CheckToHitMapUpper(true), m_CheckToHitMapLower(true),
       m_CheckToHitMapSide(true), m_SeparateTime(0), m_SeparateDistance(0.0f), m_Separating(false),
-      m_StuckCount(0), m_StuckTargetPos(), m_AirTime(0), m_StopNames(), m_StopTime(0), m_FollowWait(0),
+      m_StuckCount(0), m_StuckTargetPos(), m_AirTime(0), m_StopNames(),
+      // FAKE: a load MemCpyOpt stops at; GVN folds it once the run is one memset
+      m_StopTime((__builtin_assume(*reinterpret_cast<const u64*>(&m_SeparateTime) == 0), 0)), m_FollowWait(0),
       m_LostCount(0), m_DebugDraw(false), m_DebugDrawFollowPath(false), m_IsFollower(false),
       m_DebugDrawFollowRays(false), m_Unk26a0(0), m_ReturnPos(), m_StayTime(0),
       m_ReturnLimit(10), m_Unk26d0(), m_MoveVoicePhase(0.0f), m_MoveVoiceFadeTime(0.0f),
@@ -1706,7 +1709,7 @@ void Party::updateVisibility() {
     applySystemFlag(&slit->m_Loads);
     applySystemFlag(&slit->m_Loads2);
     applySystemFlag(&slit->m_Loads3);
-    player::Player* mario = fld::g_Manager->m_PlayerManager->find("mario");
+    player::Player* mario = fld::g_Instance->m_PlayerManager->find("mario");
 
     if (!m_NoFollowMove && m_StopRequest.get() && m_Action.get()) {
         f32 dt = m_Owner->m_Clock->m_Frames;
@@ -1722,7 +1725,7 @@ void Party::updateVisibility() {
                 wait = true;
             }
         } else if (!m_StopWaitGround.get()) {
-            if ((actionCmd || !isDrawn()) && m_StopTime <= 300.0f &&
+            if ((actionCmd | !isDrawn()) && m_StopTime <= 300.0f &&
                 (m_FloatState == nullptr || !m_FloatState->floating)) {
                 wait = true;
             }
@@ -1760,22 +1763,23 @@ void Party::updateVisibility() {
     }
 
     if (!m_NoFollowMove && m_FollowReset.get()) {
-        chr::Chr* target = m_Target.get();
-        if (target != nullptr) {
-            bool targetBlocked = false;
-            if (m_Target.isSecond && m_Target.second != nullptr) {
-                player::Player* p = static_cast<player::Player*>(m_Target.second);
-                if (p->isDamageEvent(true)) {
-                    targetBlocked = true;
+        if (m_Target.get() != nullptr) {
+            chr::Chr* target;
+            if (!m_Target.isSecond) {
+                target = m_Target.first;
+            } else {
+                target = m_Target.second;
+                if (target != nullptr &&
+                    static_cast<player::Player*>(target)->isDamageEvent(true)) {
+                    goto after_follow_reset;
                 }
             }
-            if (!targetBlocked) {
-                if ((m_LostLevel != 1 || isDrawn()) && m_TargetDistance <= 20.0f &&
-                    target->m_Position.get_y() - m_Position.get_y() <= 3.0f) {
-                    if (chr::Chr* t = m_Target.get()) {
-                        CheckWallBetween(math::Vec3(m_Position), math::Vec3(t->m_Position));
-                    }
+            if ((m_LostLevel != 1 || isDrawn()) && m_TargetDistance <= 20.0f &&
+                target->m_Position.get_y() - m_Position.get_y() <= 3.0f) {
+                if (chr::Chr* t = m_Target.get()) {
+                    CheckWallBetween(math::Vec3(m_Position), math::Vec3(t->m_Position));
                 }
+            }
                 if (m_LostLevel == 1) {
                     if (!m_Trace.m_Path.empty()) {
                         Trace::TracePoint& pt = m_Trace.m_Path.front();
@@ -1796,6 +1800,7 @@ void Party::updateVisibility() {
                                 }
                             } else {
                                 m_FollowWait = 0;
+                                m_LostCount = 0;
                             }
                         }
                     }
@@ -1804,43 +1809,52 @@ void Party::updateVisibility() {
                     m_FollowWait = 4;
                     m_LostCount = 0;
                 }
-            }
         }
     }
+after_follow_reset:;
 
     u32 sysFlags = sys::GetActiveSystemFlags();
     if (!m_DamageEventStarted) {
         // Mario is busy: his mode or state, or his goodbye event to a partner, rules the checks out.
         auto isPlayerBusy = [&]() -> bool {
             player::Player* pMario = player::g_Manager->find("mario");
-            bool playerBusy = false;
-            if (pMario != nullptr) {
-                s32 modeId = *reinterpret_cast<const s32*>(
-                    *reinterpret_cast<const uintptr_t*>(reinterpret_cast<const u8*>(pMario) + 0xc90) + 8);
-                bool modeBusy = false;
-                if (modeId == 5 || modeId == 4) {
-                    modeBusy = true;
-                } else if (pMario->m_StateManager->m_Current != nullptr) {
-                    s32 sid = pMario->m_StateManager->m_Current->m_Id;
-                    if (sid == 0xe || sid == 0x17) {
-                        modeBusy = true;
-                    } else if (sid == 0xf) {
-                        modeBusy = (*reinterpret_cast<const s32*>(
-                                        reinterpret_cast<const u8*>(pMario->m_StateManager->m_Current) +
-                                        0x50) == 0x17);
-                    } else if (sid == 0xb && pMario->m_StateManager->m_Prev != nullptr) {
-                        modeBusy = (pMario->m_StateManager->m_Prev->m_Id == 0x17);
-                    }
-                }
-                playerBusy = modeBusy || player::Player::isRunning(pMario->m_PartyByeEvent);
+            if (pMario == nullptr) {
+                return false;
             }
-            return playerBusy;
+            auto isModeBusy = [&]() -> bool {
+                if (pMario->isPeraType(5)) {
+                    return true;
+                }
+                auto* cur = pMario->m_StateManager->m_Current;
+                if (cur == nullptr) {
+                    return pMario->isPeraType(4);
+                }
+                if (cur->m_Id == 0xe) {
+                    return true;
+                }
+                if (pMario->isPeraType(4)) {
+                    return true;
+                }
+                if (cur->m_Id == 0x17) {
+                    return true;
+                }
+                if (cur->m_Id == 0xf &&
+                    *reinterpret_cast<const s32*>(reinterpret_cast<const u8*>(cur) + 0x50) == 0x17) {
+                    return true;
+                }
+                if (cur->m_Id == 0xb && pMario->isPrevState(player::PlayerStateId(0x17))) {
+                    return true;
+                }
+                return false;
+            };
+            return isModeBusy() | player::Player::isRunning(pMario->m_PartyByeEvent);
         };
         bool playerBusy = isPlayerBusy();
 
         bool canCheck = true;
-        if (m_NoFollowMove || !m_HitShape->enabled || !m_HitShape->active || !isActive() ||
-            playerBusy || (sysFlags & (sys::SYSTEM_FLAG_BERO | sys::SYSTEM_FLAG_ITEMGET)) != 0 ||
+        if (m_NoFollowMove || !m_HitShape->enabled || !m_HitShape->active || !isVisible() ||
+            playerBusy || (sysFlags & sys::SYSTEM_FLAG_BERO) != 0 ||
+            (sysFlags & sys::SYSTEM_FLAG_ITEMGET) != 0 ||
             (!(ui::hud::g_WinWork.flags & ui::hud::WIN_HIDDEN) &&
              ((ui::hud::g_WinWork.openTimer != 0 && ui::hud::g_WinWork.openTimer < 200) ||
               ui::hud::g_WinWork.openRequested))) {
@@ -1889,7 +1903,11 @@ void Party::updateVisibility() {
                 }
             }
             if (!needToge) {
-                if (isCheckToHitMapSide() && static_cast<s8>(m_HitMapFlag) >= 0) {
+                if (!isCheckToHitMapSide()) {
+                    m_HitMapFlag = 0;
+                } else if (static_cast<s8>(m_HitMapFlag) < 0) {
+                    needToge = true;
+                } else {
                     f32 halfW = m_HitWidth * 0.5f;
                     f32 fullW = halfW + halfW;
                     f32 negHalfW = -halfW;
@@ -1959,7 +1977,7 @@ after_damage_check:
         };
 
         if (m_FloatState != nullptr && m_FloatState->floating && m_PartyMemberType == 5) {
-            bool busy = player::Player::isRunning(m_Command) || player::Player::isRunning(m_CancelAction);
+            bool busy = player::Player::isRunning(m_Command) | player::Player::isRunning(m_CancelAction);
             player::Player* pMario = player::g_Manager->find("mario");
             f32 targetAlpha = 0.0f;
             if ((m_StatusFlags & 1) != 0 && (pMario->m_Flags->action & 0xa00) == 0 && !busy) {
@@ -1970,26 +1988,30 @@ after_damage_check:
             }
             f32 curAlpha = m_DispOffsetPos.get_y();
             m_DispOffsetPos.set_y(curAlpha + (targetAlpha - curAlpha) / 3.0f);
-            if (((m_StatusFlags >> 9) & 1) == 0) {
+            if ((m_StyleFlags & chr::STYLE_SLIT_MODE) == 0) {
                 if (!col::FindHitShape("BB_PartyBigSlim", math::Vec3(m_Position), 0.0f).empty()) {
                     const data::ModelData* npcData = data::FindModelNpc(m_FloatState->dataName);
-                    m_HitHeight = npcData->m_HitHeight;
-                    m_HitWidth += (npcData->m_HitWidth * 0.5f - m_HitWidth) * 0.2f;
+                    f32 h = npcData->m_HitHeight;
+                    f32 w = m_HitWidth + (npcData->m_HitWidth * 0.5f - m_HitWidth) * 0.2f;
+                    m_HitHeight = h;
+                    m_HitWidth = w;
                     m_HitDepth += (npcData->m_HitDepth * 0.5f - m_HitDepth) * 0.2f;
                     refreshHitShape();
                     m_SlimTimer = 10.0f;
                     m_StatusFlags = (m_StatusFlags & ~0x2000u) |
-                                    (static_cast<u32>(m_HitHeight * m_HitWidth == 0.0f) << 13);
+                                    (static_cast<u32>(h * w == 0.0f) << 13);
                 } else {
                     m_SlimTimer -= m_Owner->m_Clock->m_Frames;
                     if (m_SlimTimer <= 0.0f) {
                         const data::ModelData* npcData = data::FindModelNpc(m_FloatState->dataName);
-                        m_HitHeight = npcData->m_HitHeight;
-                        m_HitWidth += (npcData->m_HitWidth - m_HitWidth) * 0.2f;
+                        f32 h = npcData->m_HitHeight;
+                        f32 w = m_HitWidth + (npcData->m_HitWidth - m_HitWidth) * 0.2f;
+                        m_HitHeight = h;
+                        m_HitWidth = w;
                         m_HitDepth += (npcData->m_HitDepth - m_HitDepth) * 0.2f;
                         refreshHitShape();
                         m_StatusFlags = (m_StatusFlags & ~0x2000u) |
-                                        (static_cast<u32>(m_HitWidth * m_HitHeight == 0.0f) << 13);
+                                        (static_cast<u32>(w * h == 0.0f) << 13);
                     }
                 }
             } else {
@@ -2014,22 +2036,18 @@ after_damage_check:
 
                     bool takingPlayer = prevTaking;
                     f32 dt = sys::time::g_Manager->m_Timers[sys::time::TIMER_FIELD].m_Rate;
-                    if (!m_Target.isSecond) {
-                        m_FollowTakingPlayer = prevTaking;
-                    } else {
-                        if (m_Target.second != nullptr) {
-                            player::Player* p = static_cast<player::Player*>(m_Target.second);
-                            if (p->isDamageEvent(true)) {
-                                goto after_follow_move;
-                            }
-                            if (!p->m_StopWait->stopped || p->m_StopWait->restarting) {
-                                takingPlayer = p->m_StopWait->request && prevTaking;
-                            }
+                    if (m_Target.isSecond && m_Target.second != nullptr) {
+                        player::Player* p = static_cast<player::Player*>(m_Target.second);
+                        if (p->isDamageEvent(true)) {
+                            goto after_follow_move;
                         }
-                        m_FollowTakingPlayer = takingPlayer;
+                        if (!p->m_StopWait->stopped || p->m_StopWait->restarting) {
+                            takingPlayer = p->m_StopWait->request && prevTaking;
+                        }
                     }
 
                     chr::Chr* curTarget = m_Target.get();
+                    m_FollowTakingPlayer = takingPlayer;
                     bool targetDrawn = curTarget->isDrawn();
                     f32 halfDt = dt * 0.5f;
                     if (m_MoveSpeed > 0.0001f) {
@@ -2037,8 +2055,7 @@ after_damage_check:
                         f32 step = halfDt * m_MoveSpeed;
                         bool arrived = false;
                         if (targetDrawn) {
-                            math::Vec3 d = m_Position - m_FollowDest;
-                            f32 distSq = d.Length() * d.Length();
+                            f32 distSq = (m_Position - m_FollowDest).LengthSquared();
                             if (distSq < step * step) {
                                 moveX = m_FollowDest.get_x();
                                 moveZ = m_FollowDest.get_z();
@@ -2049,7 +2066,7 @@ after_damage_check:
                             f32 hspd = math::Vec3(m_Velocity.get_x(), 0.0f, m_Velocity.get_z()).Length();
                             if (hspd < 0.5f && m_Velocity.get_y() < -1.0f) {
                                 bool floating = (m_FloatState != nullptr && m_FloatState->floating);
-                                if (!floating && !(m_Direction.m_Flags & 0x80)) {
+                                if (!floating && !(m_DrawFlags & chr::DRAW_FLAG_DRAWN)) {
                                     if (fabsf(math::CompareAngle(savedPrevDir, moveDir)) > 20.0f) {
                                         step = 0.0f;
                                     }
@@ -2099,9 +2116,12 @@ after_damage_check:
                                 canFloatFollow = true;
                             }
                         }
-                        if (canBeCalled() && isActive() && (m_StatusFlags & 6) == 0 && canFloatFollow) {
-                            f32 destY = m_Target.isSecond ? m_Target.second->m_Position.get_y()
-                                                          : m_FollowDest.get_y();
+                        u32 hidden = m_StatusFlags & 6;
+                        if (canBeCalled() && (isVisible() & (hidden == 0) & canFloatFollow)) {
+                            math::Vec3 dest = m_FollowDest;
+                            if (m_Target.isSecond) {
+                                dest.set_y(m_Target.second->m_Position.get_y());
+                            }
                             f32 maxStep = halfDt * m_MoveSpeed;
                             if (maxStep <
                                 ((player::g_Manager->find("mario") != nullptr) ? 0.25f : 0.0f)) {
@@ -2113,8 +2133,8 @@ after_damage_check:
                             if (frames > 0.0f) {
                                 math::Vec3 pos = m_Position;
                                 while (frames > 0.0f) {
-                                    f32 stepF = std::min(frames, 1.0f);
-                                    f32 dy = stepF * ((destY - pos.get_y()) / 3.0f);
+                                    f32 stepF = std::fmin(frames, 1.0f);
+                                    f32 dy = stepF * ((dest - pos).get_y() / 3.0f);
                                     if (dy < -maxStep) {
                                         dy = -maxStep;
                                     } else if (dy > maxStep) {
@@ -2168,17 +2188,22 @@ after_follow_move:
             // Beside the target (on the side it faces from, then behind, in front, ...), turned
             // with the camera: the first place reached from the target with safe ground under it.
             f32 width = m_HitWidth + target->m_HitWidth;
-            f32 offset = (target->m_Direction.isLeft() ? width : -width) * 0.5f;
+            f32 signedWidth = target->m_Direction.isLeft() ? width : -width;
+            f32 offset = signedWidth * 0.5f;
             math::Vec3 tPos = target->m_Position;
             math::Vec3 start(tPos.get_x(), tPos.get_y() + 1.21f, tPos.get_z());
             f32 rad = nn::util::DegreeToRadian(camAngle);
-            math::Vec3 foundPos;
+            math::Vec3 foundPos = tPos;
+            // FAKE: keep foundPos on stack so switch 2 stays b.hi+tst
+            FAKE_USE_VOLATILE(&foundPos);
 
             // FAKE: always_inline; main has the five tries written out (the fourth repeats the first).
-            auto tryHomeOffset = [&](f32 offX, f32 offZ) __attribute__((always_inline)) -> bool {
+            auto tryHomeOffset = [&](const math::Vec3& off) __attribute__((always_inline)) -> bool {
                 f32 s = sinf(rad);
                 f32 c = cosf(rad);
-                math::Vec3 cand = start + math::Vec3(offX * c - offZ * s, 0.0f, offX * s + offZ * c);
+                math::Vec3 cand =
+                    start + math::Vec3(off.get_x() * c - off.get_z() * s, 0.0f,
+                                       off.get_x() * s + off.get_z() * c);
                 {
                     CollisionResult wallRes;
                     if (g_CollisionScene->checkSegment(&wallRes, CollisionSegment(start, cand), nullptr,
@@ -2197,16 +2222,34 @@ after_follow_move:
                     return false;
                 }
                 u32 mat = res.m_Hit.m_Word28 & 0xff;
-                if (!(mat == 0x18 || mat == 0x1c || mat == 0x2d || mat == 0x41)) {
+                switch (mat) {
+                case 0x18:
+                case 0x1c:
+                case 0x29:
+                case 0x41:
+                    break;
+                default:
                     foundPos = res.m_Hit.m_Pos;
+                    break;
                 }
-                return !(mat == 0x18 || mat == 0x1c || mat == 0x2d || mat == 0x41);
+                // FAKE: prevent merging the two mat switches
+                FAKE_VALUE(mat);
+                switch (mat) {
+                case 0x18:
+                case 0x1c:
+                case 0x29:
+                case 0x41:
+                    return false;
+                default:
+                    return true;
+                }
             };
 
-            if (!tryHomeOffset(offset, 0.0f) && !tryHomeOffset(0.0f, -offset) &&
-                !tryHomeOffset(0.0f, offset) && !tryHomeOffset(offset, 0.0f) &&
-                !tryHomeOffset(-offset, 0.0f)) {
-                foundPos = tPos;
+            if (!tryHomeOffset(math::Vec3(offset, 0.0f, 0.0f)) &&
+                !tryHomeOffset(math::Vec3(0.0f, 0.0f, -offset)) &&
+                !tryHomeOffset(math::Vec3(0.0f, 0.0f, offset)) &&
+                !tryHomeOffset(math::Vec3(offset, 0.0f, 0.0f)) &&
+                !tryHomeOffset(math::Vec3(-offset, 0.0f, 0.0f))) {
             }
             m_HomePosCandidate = foundPos;
         }
@@ -2226,7 +2269,7 @@ after_follow_move:
             if (p != nullptr &&
                 (p->m_SystemCtrl->type != 0 || !p->canAct() || p->m_InDamageEvent ||
                  player::Player::isRunning(p->m_DamageEvent) ||
-                 player::Player::isRunning(p->m_SystemCtrlEvent) || !p->isDrawn())) {
+                 player::Player::isRunning(p->m_SystemCtrlEvent) || !p->chr::Chr::isDrawn())) {
                 m_ValidHomePos = player::g_Manager->find("mario")->getRecoverPos();
             }
         }
@@ -2237,7 +2280,7 @@ after_follow_move:
             if (p != nullptr) {
                 if (p->m_SystemCtrl->type != 0 || !p->canAct() || p->m_InDamageEvent ||
                     player::Player::isRunning(p->m_DamageEvent) ||
-                    player::Player::isRunning(p->m_SystemCtrlEvent) || !p->isDrawn()) {
+                    player::Player::isRunning(p->m_SystemCtrlEvent) || !p->chr::Chr::isDrawn()) {
                     m_ValidHomePos = player::g_Manager->find("mario")->getRecoverPos();
                 } else if (p->m_PartyNoFollowArea) {
                     m_ValidHomePos = p->m_PartyNoFollowWarpPos;
@@ -2265,7 +2308,7 @@ after_follow_move:
         }
     }
 
-    if ((m_FloatState == nullptr || !m_FloatState->floating) && !(m_StatusFlags & 0x200) &&
+    if ((m_FloatState == nullptr || !m_FloatState->floating) && !(m_StatusFlags & chr::STATUS_NO_HIT_MAP) &&
         (sys::GetActiveSystemFlags() & m_SystemFlag) == 0) {
         if (!m_Following) {
             if (!m_StepJumpUp) {
@@ -2289,7 +2332,7 @@ after_follow_move:
                                 }
                             } else if (isHiddenFollowing() &&
                                        static_cast<Party*>(m_Target.first)->m_PrevStateId == 4) {
-                                s32 wait = static_cast<s32>(3.0f / dt);
+                                u32 wait = static_cast<u32>(3.0f / dt);
                                 m_JumpWait = (wait == 0) ? 3 : wait;
                             }
                         }
@@ -2300,8 +2343,10 @@ after_follow_move:
                             }
                         } else if (m_FollowPointJump && !m_JumpDisabled) {
                             m_FollowPointJump = false;
-                            s32 wait = static_cast<s32>(3.0f / dt);
-                            m_JumpWait = (wait == 0) ? 1 : wait;
+                            m_JumpWait = static_cast<u32>(3.0f / dt);
+                            if (m_JumpWait == 0) {
+                                m_JumpWait = 1;
+                            }
                         }
                     }
                 }
@@ -2326,9 +2371,7 @@ after_follow_move:
             // and the head) hit something for a second.
             auto isWallBlocked = [&]() -> bool {
                 player::Player* pM = player::g_Manager->find("mario");
-                bool barrelLift = pM->isBarrelLift();
-                bool yoshiRide = pM->isYoshiRide();
-                if (barrelLift || yoshiRide) {
+                if (pM->isBarrelLift() || pM->isYoshiRide()) {
                     return false;
                 }
                 chr::Chr* t = m_Target.get();
@@ -2365,9 +2408,7 @@ after_follow_move:
             };
             auto isLowBlocked = [&]() -> bool {
                 player::Player* pM = player::g_Manager->find("mario");
-                bool barrelLift = pM->isBarrelLift();
-                bool yoshiRide = pM->isYoshiRide();
-                if (barrelLift || yoshiRide) {
+                if (pM->isBarrelLift() || pM->isYoshiRide()) {
                     return false;
                 }
                 chr::Chr* t = m_Target.get();
@@ -2390,13 +2431,11 @@ after_follow_move:
             bool lowBlocked = isLowBlocked();
             bool stuckInHistory = false;
             if ((m_StateManager->m_Current->m_Id & ~1u) == 2 && m_FollowHistory.size() > 0x14) {
-                math::Vec3 avg = math::Vec3::Zero();
-                for (const math::Vec3& v : m_FollowHistory) {
-                    avg += v;
-                }
+                auto first = m_FollowHistory.begin();
+                auto last = m_FollowHistory.end();
+                math::Vec3 avg = std::accumulate(first, last, math::Vec3::Zero());
                 avg *= (1.0f / static_cast<f32>(m_FollowHistory.size()));
-                f32 dAvg = (avg - m_Position).Length();
-                if (dAvg * dAvg < 2.0f) {
+                if ((avg - m_Position).LengthSquared() < 2.0f) {
                     stuckInHistory = true;
                 }
             }
@@ -2416,7 +2455,7 @@ after_follow_move:
                                 (m_LostLevel == 2 && isOutOfScreen())) {
                                 m_StuckCount++;
                                 m_StuckTargetPos = target->m_Position;
-                                if (m_StuckCount > 0xe) {
+                                if (m_StuckCount > 0xf) {
                                     if (!m_Target.isSecond) {
                                         startAction(2, true, false);
                                     } else if (m_Target.second != nullptr &&
@@ -2435,7 +2474,7 @@ after_follow_move:
     }
 
 after_stuck:
-    if (!player::Player::isRunning(m_ActionContext)) {
+    if (m_ActionContext.get() == nullptr) {
         if (m_ActionRunning) {
             m_ActionContext.reset();
             m_Action.m_Current = false;
@@ -2499,10 +2538,9 @@ after_stuck:
     auto updateMoveSe = [&](const char* name, f32 baseDiv, f32 slowDiv,
                             f32 pitchScale) __attribute__((always_inline)) {
         bool playing = false;
-        if (isActive() && !m_JumpVoice.isValid()) {
+        if (isVisible() && !m_JumpVoice.isValid()) {
             auto* state = m_StateManager->m_Current;
             s32 sid = state != nullptr ? state->m_Id : -1;
-            f32 div = 0.0f;
             bool moving = true;
             if (sid == 10) {
                 f32 hspd = math::Vec3(m_Velocity.get_x(), 0.0f, m_Velocity.get_z()).Length();
@@ -2511,27 +2549,28 @@ after_stuck:
                     moving = false;
                 } else {
                     f32 minSpd = (player::g_Manager->find("mario") != nullptr) ? 0.25f : 0.0f;
-                    div = (hspd <= minSpd) ? slowDiv : baseDiv;
+                    if (hspd <= minSpd) {
+                        m_MoveVoicePhase = (m_Owner->m_Clock->m_Frames * 16.666666f) / slowDiv + m_MoveVoicePhase;
+                    } else {
+                        m_MoveVoicePhase = (m_Owner->m_Clock->m_Frames * 16.666666f) / baseDiv + m_MoveVoicePhase;
+                    }
                 }
             } else if (sid == 3) {
-                div = baseDiv;
+                m_MoveVoicePhase = (m_Owner->m_Clock->m_Frames * 16.666666f) / baseDiv + m_MoveVoicePhase;
             } else if (sid == 2) {
-                div = slowDiv;
+                m_MoveVoicePhase = (m_Owner->m_Clock->m_Frames * 16.666666f) / slowDiv + m_MoveVoicePhase;
             } else {
                 if (m_MoveVoice.isValid()) {
                     m_MoveVoicePhase += (m_Owner->m_Clock->m_Frames * 16.666666f) / baseDiv;
                 }
                 moving = false;
             }
-            if (moving) {
-                m_MoveVoicePhase += (m_Owner->m_Clock->m_Frames * 16.666666f) / div;
-                if (moveSeAllowed) {
-                    if (!m_MoveVoice.isValid()) {
-                        m_MoveVoice = playSE(name, 1.0f, 0.0f);
-                    }
-                    m_MoveVoiceFadeTime = 0.0f;
-                    playing = true;
+            if (moving && moveSeAllowed) {
+                if (!m_MoveVoice.isValid()) {
+                    m_MoveVoice = playSE(name, 1.0f, 0.0f);
                 }
+                m_MoveVoiceFadeTime = 0.0f;
+                playing = true;
             }
         }
         if (!playing && m_MoveVoice.isValid()) {
@@ -2549,9 +2588,9 @@ after_stuck:
         }
     };
     if (m_PartyMemberType == 6) {
-        updateMoveSe("SE_VVA_Move_lp", 250.0f, 400.0f, 0.2f);
-    } else if (m_PartyMemberType == 5) {
         updateMoveSe("SE_CLDA_Move_lp", 300.0f, 500.0f, 1.0f);
+    } else if (m_PartyMemberType == 5) {
+        updateMoveSe("SE_VVA_Move_lp", 250.0f, 400.0f, 0.2f);
     } else if (m_MoveVoice.isValid()) {
         stopMoveSe();
     }
@@ -2573,37 +2612,28 @@ after_stuck:
         return;
     }
 
-    const nn::util::Color4f* wallColor = &nn::util::Color4f::ConstantWhite;
     CollisionResult res;
+    math::Vec3 lowStart(m_Position.get_x(), m_Position.get_y() + 1.2f, m_Position.get_z());
+    math::Vec3 lowEnd(m_FollowDest.get_x(), m_Position.get_y() + 1.2f, m_FollowDest.get_z());
+    math::Vec3 highStart(m_Position.get_x(), m_Position.get_y() + 3.75f, m_Position.get_z());
+    math::Vec3 highEnd(m_FollowDest.get_x(), m_Position.get_y() + 3.75f, m_FollowDest.get_z());
+
+    const nn::util::Color4f* wallColor = &nn::util::Color4f::ConstantWhite;
     if (!CheckMapSegment(CollisionSegment(m_Position + math::Vec3(0.0f, 1.0f, 0.0f),
                                           m_FollowDest + math::Vec3(0.0f, 1.0f, 0.0f)),
                          &res)) {
         wallColor = &nn::util::Color4f::ConstantRed;
-        CollisionResult highRes;
         if (CheckMapSegment(CollisionSegment(m_Position + math::Vec3(0.0f, m_HitHeight, 0.0f),
                                              m_FollowDest + math::Vec3(0.0f, m_HitHeight, 0.0f)),
-                            &highRes)) {
+                            &res)) {
             wallColor = &nn::util::Color4f::ConstantWhite;
         }
     }
 
-    bool lowHit;
-    {
-        CollisionResult lowRes;
-        lowHit = g_CollisionScene->checkSegment(
-            &lowRes,
-            CollisionSegment(math::Vec3(m_Position.get_x(), m_Position.get_y() + 1.2f, m_Position.get_z()),
-                             math::Vec3(m_FollowDest.get_x(), m_Position.get_y() + 1.2f,
-                                        m_FollowDest.get_z())),
-            nullptr, getCollisionMask());
-    }
-    CollisionResult highRes;
+    bool lowHit = g_CollisionScene->checkSegment(
+        &res, CollisionSegment(lowStart, lowEnd), nullptr, getCollisionMask());
     bool highHit = g_CollisionScene->checkSegment(
-        &highRes,
-        CollisionSegment(math::Vec3(m_Position.get_x(), m_Position.get_y() + 3.75f, m_Position.get_z()),
-                         math::Vec3(m_FollowDest.get_x(), m_Position.get_y() + 3.75f,
-                                    m_FollowDest.get_z())),
-        nullptr, getCollisionMask());
+        &res, CollisionSegment(highStart, highEnd), nullptr, getCollisionMask());
 
     dbg::g_DrawManager->m_Style->m_Enabled = false;
     dbg::g_DrawManager->m_Style->m_Color = reinterpret_cast<const math::Vec4&>(*wallColor);
@@ -3191,6 +3221,22 @@ static inline void RunActionScript(Party* party, const char* decl) {
     }
 }
 
+// m_ActionContext.get() for startAction's result.
+// FAKE: FAKE_VALUE (docs/FAKES.md) on the slot hides the entry's address from the link-time GVN,
+// so it does not reuse the wait test's slot load here (main reloads the slot on every path).
+static inline as::Context* GetActionContext(const as::ContextHandle& handle) {
+    u32 index = handle.m_Index;
+    if (index == as::HandlePtr::INVALID_INDEX) {
+        return nullptr;
+    }
+    FAKE_VALUE(index);
+    as::HandleEntry& entry = as::g_HandleTable[index];
+    if (entry.ptr == nullptr) {
+        return nullptr;
+    }
+    return entry.serial == handle.m_Serial ? static_cast<as::Context*>(entry.ptr) : nullptr;
+}
+
 // 0x710042d04c
 // The handle runAction returns stays in scope over the name argument, so the name keeps its own
 // stack slot and the handle's slot is shared with the callback of the inlined executeContext
@@ -3213,7 +3259,7 @@ as::ContextHandle Party::startAction(s32 action, bool wait, bool flag) {
             m_ActionId = -1;
         }
     }
-    return as::ContextHandle(m_ActionContext.get());
+    return as::ContextHandle(GetActionContext(m_ActionContext));
 }
 
 namespace state {

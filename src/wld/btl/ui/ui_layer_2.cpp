@@ -409,6 +409,12 @@ static inline void SetTextValue(msg::pm2::InsertValues& values, s32 index, const
     values.values[index] = text;
 }
 
+// FAKE: inline helper (docs/FAKES.md): with the slot as a parameter, the zeroed text of the
+// temporary is cleared through a pointer to the slot, as in main, and not through the insert values.
+static inline void SetIntValue(msg::Value& slot, s32 value) {
+    slot = value;
+}
+
 // 0x71006af2f0
 void UILayer::setText(const char* label, const char* text, char16_t* buffer, s32 size, const char* pane,
                       u32 flags, f32 scale) {
@@ -422,7 +428,7 @@ void UILayer::setText(const char* label, const char* text, s32 value, char16_t* 
                       const char* pane, u32 flags, f32 scale) {
     msg::pm2::InsertValues values;
     SetTextValue(values, 0, text);
-    values.values[1] = value;
+    SetIntValue(values.values[1], value);
     SetExpandedText(this, label, values, buffer, size, pane, flags, scale);
 }
 

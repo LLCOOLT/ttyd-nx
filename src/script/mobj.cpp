@@ -635,24 +635,27 @@ __attribute__((noinline)) static bool IsActionName(const std::string& name) {
 static bool IsHoveChuchurinaItem(wld::fld::mobj::MobjHandle handle) {
     as::Context::current()->done();
     Mobj* mobj = handle.get();
-    if (mobj == nullptr || mobj->m_Data == nullptr) {
-        return false;
+    if (mobj != nullptr && mobj->m_Data != nullptr) {
+        const wld::fld::mobj::MobjData* data = mobj->m_Data;
+        if (data->script != nullptr && data->funcAction != nullptr) {
+            // The kinds whose action the partner's slap sets off.
+            if ((std::string(data->script) == "default/mobj_default_reactionOnly" &&
+                 std::string(data->funcAction).find("action") != std::string::npos) ||
+                (std::string(data->script) == "default/mobj_default_rsh" &&
+                 std::string(data->funcAction) == "action") ||
+                (std::string(data->script) == "mobj_BarrelBomb" &&
+                 std::string(data->funcAction) == "action") ||
+                (std::string(data->script) == "mobj_CloudWind" &&
+                 std::string(data->funcAction) == "action") ||
+                // FAKE: branch weight (docs/FAKES.md): makes the Locker arm cold (< 2% of entry), so the
+                // funcAction string's __init stays a call there as in main.
+                (__builtin_expect_with_probability(std::string(data->script) == "mobj_Locker", 1, 0.35) &&
+                 IsActionName(std::string(data->funcAction)))) {
+                return true;
+            }
+        }
     }
-    const wld::fld::mobj::MobjData* data = mobj->m_Data;
-    if (data->script == nullptr || data->funcAction == nullptr) {
-        return false;
-    }
-    // The kinds whose action the partner's slap sets off.
-    return (std::string(data->script) == "default/mobj_default_reactionOnly" &&
-            std::string(data->funcAction).find("action") != std::string::npos) ||
-           (std::string(data->script) == "default/mobj_default_rsh" &&
-            std::string(data->funcAction) == "action") ||
-           (std::string(data->script) == "mobj_BarrelBomb" &&
-            std::string(data->funcAction) == "action") ||
-           (std::string(data->script) == "mobj_CloudWind" &&
-            std::string(data->funcAction) == "action") ||
-           (std::string(data->script) == "mobj_Locker" &&
-            IsActionName(std::string(data->funcAction)));
+    return false;
 }
 static void SetReactionNoCheckPlayer(MobjHandle handle, bool v) {
     as::Context::current()->done();

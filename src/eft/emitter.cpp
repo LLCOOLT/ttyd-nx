@@ -674,7 +674,9 @@ static void SetSpotLightTarget(gfx::SpotLight* light, const float32x4_t* matrix,
     rot.val[1] = nn::util::neon::VectorSet(sx * sy * cz - cx * sz, sx * sy * sz + cx * cz, sx * cy);
     rot.val[2] = nn::util::neon::VectorSet(cx * sy * cz + sx * sz, cx * sy * sz - sx * cz, cx * cy);
     rot.val[3] = nn::util::neon::VectorZero();
-    float32x4x4_t world = {{matrix[0], matrix[1], matrix[2], nn::util::neon::VectorZero()}};
+    // FAKE: the translation row is the matrix's own rather than zero (the direction ignores it),
+    // which keeps the matrix in memory as main has it.
+    float32x4x4_t world = {{matrix[0], matrix[1], matrix[2], matrix[3]}};
     float32x4x4_t combined = nn::util::neon::MatrixMultiply4x3(rot, world);
     float32x4_t direction = nn::util::neon::VectorTransformNormal(
         nn::util::neon::VectorSetLanes(0.0f, 0.0f, 1.0f), combined);
@@ -724,10 +726,15 @@ static std::string MakeEmitterLightName(const Emitter* emitter) {
 
 // The brightness an effect light follows from the vfx emitter: its two scale values (its fade
 // and the like), each used only when the emitter's data asks for it.
-static f32 EmitterBrightness(nn::vfx::Emitter* vfxEmitter) {
+// FAKE: `inline` rather than `static` (no argument promotion), and the scales read in this order,
+// so that the reads and the multiply come in main's order.
+inline f32 EmitterBrightness(nn::vfx::Emitter* vfxEmitter) {
     const nn::vfx::detail::ResEmitter* data = vfxEmitter->m_pEmitterRes->m_pResEmitter;
-    f32 brightness = data->m_UsesScaleB ? vfxEmitter->m_ScaleB : 1.0f;
-    return data->m_UsesScaleA ? brightness * vfxEmitter->m_ScaleA : brightness;
+    f32 scaleB = vfxEmitter->m_ScaleB;
+    f32 brightness = data->m_UsesScaleB ? scaleB : 1.0f;
+    bool usesA = data->m_UsesScaleA;
+    f32 scaleA = vfxEmitter->m_ScaleA;
+    return usesA ? brightness * scaleA : brightness;
 }
 
 // Whether an effect light is shown: not while the effects are hidden, and while its emitter is
@@ -795,31 +802,41 @@ void OnEmitterPostCalcSpotLight(nn::vfx::EmitterPostCalcArg& arg) {
     if (!light.m_SpotLight.isValid()) {
         std::string name = MakeEmitterLightName(emitter);
         light = AddSpotLight(emitter, param, name);
+        // FAKE: a self-copy of the handle, which main has here.
+        light.m_SpotLight = light.m_SpotLight;
+        if (!light.m_SpotLight.isValid()) {
+            return;
+        }
         // Named after the vfx emitter, which is how the next frame finds it.
+        u64 id = light.m_Id;
         std::string foundName(arg.pEmitter->m_pEmitterResource->name);
-        for (EmitterLight& entry : emitter->m_Lights) {
-            if (entry.m_Id == light.m_Id) {
-                entry.m_Name = foundName;
-                break;
-            }
+        std::vector<EmitterLight>::iterator it =
+            std::find_if(emitter->m_Lights.begin(), emitter->m_Lights.end(),
+                         [id](const EmitterLight& entry) { return entry.m_Id == id; });
+        if (it != emitter->m_Lights.end()) {
+            it->m_Name = foundName;
         }
     }
-    float32x4_t axes[4] = {arg.pEmitter->m_WorldAxes[0], arg.pEmitter->m_WorldAxes[1],
-                           arg.pEmitter->m_WorldAxes[2], arg.pEmitter->m_WorldPosition};
+    // FAKE: the axes and the position copied as one block (main copies them with x-register pairs).
+    float32x4_t axes[4];
+    memcpy(axes, arg.pEmitter->m_WorldAxes, sizeof(axes));
+    nn::util::Vector3fType position;
+    position._v = axes[3];
     if (param->m_Flags & EmitterLightParam::FLAG_SCALE_RADII) {
+        // FAKE: the radius scale worked out before the cone angles (main's scalar multiplies).
+        float32x4_t zAxis = axes[2];
+        f32 radiusScale = nn::util::neon::VectorLength(zAxis);
         f32 coneScale = nn::util::neon::VectorLength(axes[0]);
         light.m_SpotLight.setConeAngles(std::max(param->m_InnerCone * coneScale, 1.0f),
                                         std::max(param->m_OuterCone * coneScale, 1.0f));
-        f32 radiusScale = nn::util::neon::VectorLength(axes[2]);
-        light.m_SpotLight.setRadius(std::max(radiusScale * param->m_OuterRadius, 1.0f),
-                                    std::max(radiusScale * param->m_InnerRadius, 1.0f));
+        f32 inner = std::max(radiusScale * param->m_InnerRadius, 1.0f);
+        f32 outer = std::max(radiusScale * param->m_OuterRadius, 1.0f);
+        light.m_SpotLight.setRadius(outer, inner);
     }
     if (param->m_Flags & EmitterLightParam::FLAG_FOLLOW_BRIGHTNESS) {
         light.m_SpotLight.setAnimIntensity(EmitterBrightness(arg.pEmitter));
     }
     light.m_SpotLight.setVisible(IsEmitterLightShown(emitter));
-    nn::util::Vector3fType position;
-    position._v = axes[3];
     light.m_SpotLight.setPosition(position);
     SetSpotLightTarget(&light.m_SpotLight, axes, param->m_TargetRotation.x, param->m_TargetRotation.y,
                        param->m_TargetRotation.z);
@@ -1150,6 +1167,12 @@ struct EffectModelCreateArg : gfx::models::DefaultObj::CreateArg {
 
 }  // namespace
 
+// A random frame of [0, last] (ModelEmitter's random start frame).
+static s32 RandomFrame(s32 last) {
+    std::uniform_int_distribution<s32> dist(0, last);
+    return dist(math::g_RandomEngine);
+}
+
 // 0x710092f698
 // Creates the model effect `data->m_ModelName` of the resource file `file` as an EffectModelObj
 // in `scene` (the effect's category draws it with the rest of the scene), then plays the effect
@@ -1159,8 +1182,8 @@ struct EffectModelCreateArg : gfx::models::DefaultObj::CreateArg {
 // The transform orders (scale, rotation, translation under the names "スケール（１）",
 // "回転（１）", "座標（１）") are the base Srt's, made in its constructor; the emitter's own clock
 // drives the model's animations.
-// TODO: calls, frame and slots as main (32 bytes short): HasAnim reads the resource file again
-// for each animation and looks in five dictionaries (scene included).
+// HasAnim reads the resource file again for each animation and looks in five dictionaries
+// (scene included).
 // FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
 // would inline this draft otherwise (smaller than the original, or another shape).
 __attribute__((noinline)) ModelEmitter::ModelEmitter(u32 category, gfx::SceneObj* scene, const char* name, fs::File* file,
@@ -1179,7 +1202,8 @@ __attribute__((noinline)) ModelEmitter::ModelEmitter(u32 category, gfx::SceneObj
     m_Model = model;
     model->prepare();
     // The animations run on this emitter's clock.
-    m_Model->m_AnimSet->m_Timer = reinterpret_cast<const sys::time::Timer*>(&m_Timer);
+    gfx::ModelAnimSet* animSet = m_Model->m_AnimSet.get();
+    animSet->m_Timer = reinterpret_cast<const sys::time::Timer*>(&m_Timer);
 
     bool playedFirst = false;
     s32 startFrame = -1;
@@ -1189,30 +1213,30 @@ __attribute__((noinline)) ModelEmitter::ModelEmitter(u32 category, gfx::SceneObj
         if (animName == nullptr || !HasAnim(nn::g3d::ResFile::ResCast(file->getData()), animName)) {
             continue;
         }
+        gfx::ModelAnimSet* set = m_Model->m_AnimSet.get();
         if (!playedFirst) {
             // Empties every channel of the animation set before the first one is played.
 #pragma clang loop unroll(full)
             for (s32 channel = 0; channel < 16; channel++) {
-                gfx::ModelAnimSet* set = m_Model->m_AnimSet.get();
                 if (set->m_Anims[channel] != nullptr) {
                     set->m_Anims[channel]->unbind();
                     set->m_Anims[channel].reset();
                 }
+                set = m_Model->m_AnimSet.get();
             }
         }
-        m_Model->m_AnimSet->play(animName, i, 0);
+        set->play(animName, i, 0);
         playedFirst = true;
         if (data->m_RandomStartFrame) {
             if (startFrame < 0) {
-                gfx::ModelAnim* first = m_Model->m_AnimSet->m_Anims[i].get();
+                gfx::ModelAnim* first = m_Model->m_AnimSet->getAnime(i);
                 f32 end = 0.0f;
                 if (first != nullptr && first->m_FrameCtrl != nullptr) {
                     end = first->m_FrameCtrl->m_EndFrame;
                 }
-                std::uniform_int_distribution<s32> dist(0, static_cast<s32>(end) - 1);
-                startFrame = dist(math::g_RandomEngine);
+                startFrame = RandomFrame(static_cast<s32>(end) - 1);
             }
-            gfx::ModelAnim* anim = m_Model->m_AnimSet->m_Anims[i].get();
+            gfx::ModelAnim* anim = m_Model->m_AnimSet->getAnime(i);
             if (anim != nullptr && anim->m_FrameCtrl != nullptr) {
                 anim->setFrame(static_cast<f32>(startFrame));
             }

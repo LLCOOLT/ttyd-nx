@@ -24,6 +24,7 @@
 #include "wld/chr/manager.h"
 #include "wld/chr/script_func.h"
 #include "wld/fld/data.h"
+#include "wld/fld/find_function.h"
 #include "wld/fld/gmap/manager.h"
 #include "wld/fld/item/item.h"
 #include "wld/fld/item/manager.h"
@@ -93,6 +94,13 @@ inline bool IsFuncRunning(const ScriptFunc& func) {
     return context != nullptr && context->m_State == as::Context::STATE_RUNNING;
 }
 
+// The declaration `void <funcName>(void)` of a script function.
+inline std::string MakeVoidDecl(const char* funcName) {
+    char decl[0x100];
+    std::sprintf(decl, "void %s(void)", funcName);
+    return std::string(decl);
+}
+
 }  // namespace
 
 // 0x710050eb48
@@ -101,21 +109,23 @@ void ScriptFunc::set(const char* category, const char* funcName, const as::Scrip
     if (funcName == nullptr) {
         return;
     }
-    if (check) {
-        char decl[0x108];
-        asIScriptFunction* func;
-        if (arg == nullptr) {
-            std::sprintf(decl, "void %s(void)", funcName);
-            func = as::g_Manager->findFunction(script.get(), std::string(decl).c_str(), nullptr, false);
-        } else {
+    if (arg != nullptr) {
+        if (check) {
             // A function taking the argument's object type: looked up as a method of that type.
             asITypeInfo* type = as::g_ScriptEngine->GetTypeInfoById(arg->GetTypeId());
-            std::sprintf(decl, "void %s(void)", funcName);
-            func = as::g_Manager->findMethod(script.get(), type->GetNamespace(), type->GetName(),
-                                             std::string(decl).c_str());
+            // The type's namespace and name are read but the method is looked up without them.
+            type->GetNamespace();
+            type->GetName();
+            asIScriptFunction* func =
+                as::g_Manager->findMethod(script, nullptr, nullptr, MakeVoidDecl(funcName).c_str());
+            if (func == nullptr) {
+                // FIXME: main clears the caller's handle here although it is passed as const.
+                const_cast<as::ScriptHandle&>(script) = as::ScriptHandle();
+            }
         }
+    } else if (check) {
+        asIScriptFunction* func = as::g_Manager->findFunction(script, MakeVoidDecl(funcName).c_str());
         if (func == nullptr) {
-            // FIXME: main clears the caller's handle here although it is passed as const.
             const_cast<as::ScriptHandle&>(script) = as::ScriptHandle();
         }
     }
@@ -189,41 +199,57 @@ void ActionScripts::releaseEnded(s32 mode) {
     }
 }
 
+// The declaration "void <func>(void)" (moved out through a local, so the joining temporary is gone
+// before the declaration is stored, as in main).
+static std::string JoinDecl(const std::string& func) {
+    std::string decl = "void " + func + "(void)";
+    return std::move(decl);
+}
+
+// The declaration of `func`, empty without a name.
+static std::string MakeDecl(const std::string& func) {
+    return func.empty() ? std::string() : JoinDecl(func);
+}
+
 // 0x710050f208
 void ActionScripts::start(s32 mode) {
-    ScriptFunc* func = m_Last;
-    if (func == nullptr) {
+    if (m_Last == nullptr) {
         return;
     }
-    if (!func->m_FuncName.empty()) {
-        Chr* chr = m_Owner.get();
-        const char* chrName = chr != nullptr ? chr->m_Name : "noname";
-        // The name and declaration temporaries live to the end of the statement (main frees them after the join).
-        void* object = *reinterpret_cast<void**>(&m_Pending);
-        func->m_Context =
-            object != nullptr
-                ? as::g_Manager->createNamedMethodContext(JoinName(std::string(chrName), m_Last->m_Category).c_str(),
-                                                          func->m_Script, object, nullptr, nullptr,
-                                                          ("void " + func->m_FuncName + "(void)").c_str(), 0, mode, 2)
-                : as::g_Manager->createNamedContext(JoinName(std::string(chrName), m_Last->m_Category).c_str(),
-                                                    func->m_Script, ("void " + func->m_FuncName + "(void)").c_str(), 0, mode, 2);
+    if (!m_Last->m_FuncName.empty()) {
+        const char* chrName = m_Owner.get() != nullptr ? m_Owner.get()->m_Name : "noname";
+        // FIXME: m_Pending is read as the object, namespace and type of a method call (request
+        // keeps the object in its first word and clears the rest).
+        void** words = reinterpret_cast<void**>(&m_Pending);
+        if (words[0] != nullptr) {
+            m_Last->m_Context = as::g_Manager->createNamedMethodContext(
+                JoinName(std::string(chrName), m_Last->m_Category).c_str(), m_Last->m_Script, words[0],
+                (const char*)words[1], (const char*)words[2], MakeDecl(m_Last->m_FuncName).c_str(), 0, mode, 2);
+        } else {
+            m_Last->m_Context = as::g_Manager->createNamedContext(
+                JoinName(std::string(chrName), m_Last->m_Category).c_str(), m_Last->m_Script,
+                MakeDecl(m_Last->m_FuncName).c_str(), 0, mode, 2);
+        }
         as::Context* ctx = m_Last->m_Context.get();
         if (ctx != nullptr) {
-            SetRunFlag(*this, m_LastType);
-            Chr* owner = m_Owner.get();
-            ctx->m_Player = ::util::Handle<fld::player::Player>(DynamicCast<fld::player::Player>(owner));
-            ctx->m_Npc = ::util::Handle<fld::npc::Npc>(DynamicCast<fld::npc::Npc>(owner));
             m_Last->m_Started = true;
-            ctx->m_Party = ::util::Handle<fld::party::Party>(DynamicCast<fld::party::Party>(owner));
-            ctx->m_Mobj = fld::mobj::MobjHandle(DynamicCast<fld::mobj::Mobj>(owner));
-            ctx->m_Item = fld::item::ItemHandle(DynamicCast<fld::item::Item>(owner));
-            ctx->m_LocalWork[0].setVariable(m_Args[0]);
-            ctx->m_LocalWork[1].setVariable(m_Args[1]);
-            ctx->m_LocalWork[2].setVariable(m_Args[2]);
-            if (ctx->m_State == as::Context::STATE_RUNNING) {
-                as::g_Manager->executeContext(ctx, false, std::function<void(as::Context*)>(), false);
+            // SetRunFlag's word with the bit computed in the compound assignment.
+            u32 word = m_LastType >> 3;
+            m_RunWords[word] |= 1u << (m_LastType & 7);
+            // Without an owner the context keeps its handles.
+            Chr* owner = m_Owner.get();
+            if (owner != nullptr) {
+                ctx->m_Player = ::util::Handle<fld::player::Player>(DynamicCast<fld::player::Player>(owner));
+                ctx->m_Npc = ::util::Handle<fld::npc::Npc>(DynamicCast<fld::npc::Npc>(owner));
+                ctx->m_Party = ::util::Handle<fld::party::Party>(DynamicCast<fld::party::Party>(owner));
+                ctx->m_Mobj = fld::mobj::MobjHandle(DynamicCast<fld::mobj::Mobj>(owner));
+                ctx->m_Item = fld::item::ItemHandle(DynamicCast<fld::item::Item>(owner));
             }
-            as::g_Manager->executeInherited();
+            // Assignments (the arguments' addresses are formed first).
+            ctx->m_LocalWork[0] = m_Args[0];
+            ctx->m_LocalWork[1] = m_Args[1];
+            ctx->m_LocalWork[2] = m_Args[2];
+            as::g_Manager->executeContext(m_Last->m_Context);
         }
     }
     m_Last = nullptr;
@@ -358,6 +384,24 @@ ChrHandle GetFieldHandle(const char* name, ChrHandle owner) {
     return result;
 }
 
+// FindHandleByName with the search ending at the first match and the handle built after the
+// loop: the found path then comes after the loop in block order, which keeps the empty handle's
+// stale path from tail-merging with the not-found path (see GetManagerHandle).
+template <class M>
+ChrHandle FindManagerHandleByName(M* manager, const char* name) {
+    Chr* found = nullptr;
+    for (Chr& chr : manager->m_ChrList) {
+        if (std::strcmp(chr.m_Name, name) == 0) {
+            found = &chr;
+            break;
+        }
+    }
+    if (found == nullptr) {
+        return ChrHandle();
+    }
+    return ChrHandle(found);
+}
+
 // 0x7100510b60
 ChrHandle GetManagerHandle(const char* name, ChrHandle owner) {
     if (name == nullptr) {
@@ -370,32 +414,29 @@ ChrHandle GetManagerHandle(const char* name, ChrHandle owner) {
     // HandleBase's assignment: ChrHandle's own looks the object up again (assign(get())), which
     // main does not do here.
     fld::Manager* field = fld::g_Manager;
-    ChrHandle chr = FindHandleByName(field->m_PlayerManager, name);
+    ChrHandle chr = FindManagerHandleByName(field->m_PlayerManager, name);
     if (chr.m_Index == util::HANDLE_INDEX_NONE) {
-        static_cast<util::HandleBase&>(chr) = FindHandleByName(field->m_PartyManager, name);
+        static_cast<util::HandleBase&>(chr) = FindManagerHandleByName(field->m_PartyManager, name);
     }
     if (chr.m_Index == util::HANDLE_INDEX_NONE) {
-        static_cast<util::HandleBase&>(chr) = FindHandleByName(field->m_NpcManager, name);
+        static_cast<util::HandleBase&>(chr) = FindManagerHandleByName(field->m_NpcManager, name);
     }
     if (chr.m_Index == util::HANDLE_INDEX_NONE) {
-        static_cast<util::HandleBase&>(chr) = FindHandleByName(field->m_MobjManager, name);
+        static_cast<util::HandleBase&>(chr) = FindManagerHandleByName(field->m_MobjManager, name);
     }
     if (chr.m_Index == util::HANDLE_INDEX_NONE) {
-        static_cast<util::HandleBase&>(chr) = FindHandleByName(field->m_ItemManager, name);
+        static_cast<util::HandleBase&>(chr) = FindManagerHandleByName(field->m_ItemManager, name);
     }
     if (chr.m_Index == util::HANDLE_INDEX_NONE) {
-        static_cast<util::HandleBase&>(chr) = FindHandleByName(field->m_GmapManager, name);
+        static_cast<util::HandleBase&>(chr) = FindManagerHandleByName(field->m_GmapManager, name);
     }
-    // TODO: 2 lines off. The empty handle of the last manager's "found but stale" path sets the
-    // type before the index in main (`mov w22, #5; mov w10, #0x4000`), ours after. The copy order
-    // below sets the order of GVN's phis (and so of the constant moves); the orders that give
-    // main's also give a common `mov w10` tail with the "not found" path, which branch folding
-    // merges (44 lines). See
+    // The copy order sets the order of GVN's phis, and so main's constant moves on the empty
+    // handle's paths (type before index).
     ChrHandle result;
-    result.m_Index = chr.m_Index;
-    result.m_Type = chr.m_Type;
     result.m_Object = chr.m_Object;
     result.m_Serial = chr.m_Serial;
+    result.m_Type = chr.m_Type;
+    result.m_Index = chr.m_Index;
     return result;
 }
 
@@ -592,10 +633,10 @@ void SetupMapTextures(Chr* chr) {
                 std::string base = mapName + "_" + chrName + "_" + mat->GetResource()->GetName();
                 std::stringstream ss;
                 for (u8 c : base) {
-                    if (c >= 0x80) {
-                        ss << std::hex << static_cast<s32>(c);
-                    } else {
+                    if ((c & 0x80) == 0) {
                         ss << static_cast<char>(c);
+                    } else {
+                        ss << std::hex << static_cast<s32>(c);
                     }
                 }
                 base = ss.str();
@@ -612,10 +653,10 @@ void SetupMapTextures(Chr* chr) {
                 std::string base = mapName + "_" + chrName + "_" + mat->GetResource()->GetName();
                 std::stringstream ss;
                 for (u8 c : base) {
-                    if (c >= 0x80) {
-                        ss << std::hex << static_cast<s32>(c);
-                    } else {
+                    if ((c & 0x80) == 0) {
                         ss << static_cast<char>(c);
+                    } else {
+                        ss << std::hex << static_cast<s32>(c);
                     }
                 }
                 base = ss.str();

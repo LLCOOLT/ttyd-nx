@@ -42,6 +42,27 @@
 #include "wld/res/res_texture.h"
 
 namespace wld {
+namespace res {
+
+// FAKE: main has a second copy of getAs<ResTexture> in this unit's code (next to
+// ModelSet's slots), with the shared not-found block of getAs<ResModel>; res_light.cpp's copy has
+// the direct null branch. A file-local specialization gives this unit its own copy.
+namespace {
+__attribute__((noinline)) ResTexture* GetAsTextureLocal(const ResHandle* h) asm("_ZNK3wld3res9ResHandle5getAsINS0_10ResTextureEEEPT_v");
+ResTexture* GetAsTextureLocal(const ResHandle* h) {
+    Res* res = h->get();
+    if (res != nullptr && res->getType()->isKindOf(GetResType<ResTexture>())) {
+        return static_cast<ResTexture*>(res);
+    }
+    FAKE_BARRIER();
+    return nullptr;
+}
+}  // namespace
+
+}  // namespace res
+}  // namespace wld
+
+namespace wld {
 namespace chr {
 
 namespace {
@@ -2467,7 +2488,7 @@ void ModelSet::applyTextures(base::Model* model) {
             continue;
         }
         nn::gfx::ResTextureFile* texFile =
-            nn::gfx::ResTextureFile::ResCast(slot.handle.getAs<res::ResTexture>()->m_File->getData());
+            nn::gfx::ResTextureFile::ResCast(res::GetAsTextureLocal(&slot.handle)->m_File->getData());
         base::ModelUnit* unit = model->m_Objs[static_cast<u32>(index)];
         nn::g3d::ModelObj* modelObj = &unit->obj->m_G3dModel;
         int materialCount = modelObj->GetMaterialCount();
@@ -2926,7 +2947,7 @@ __attribute__((noinline)) void ModelSet::build(base::Model* model, const char* n
         model->addObj(name, load.model.handle.getAs<res::ResModel>(), type, option);
         if (load.texture.isReady()) {
             nn::gfx::ResTextureFile* texFile = nn::gfx::ResTextureFile::ResCast(
-                load.texture.handle.getAs<res::ResTexture>()->m_File->getData());
+                res::GetAsTextureLocal(&load.texture.handle)->m_File->getData());
             model->m_CurrentObj = i;
             model->getObj()->setTextureFile(0, texFile);
         }

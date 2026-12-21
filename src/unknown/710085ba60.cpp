@@ -494,7 +494,8 @@ static inline void ReturnFromTrap(Puni*& puni) {
         end = start + math::Vec3(0.0f, -0.3f, 0.0f);
         CollisionSegment segment;
         segment.m_Start = start;
-        segment.m_End = end;
+        // Lane 3 cleared again on the segment end (main's doubled mov v.s[3], wzr).
+        segment.m_End = math::Vec3(nn::util::neon::VectorZeroW(end._v));
         CollisionResult result;
         onTrap = g_CollisionScene->checkSegment(&result, segment, nullptr, COLLISION_MASK_FLOOR) &&
                  !(result.m_Hit.m_Attribute & 8) && static_cast<char>(result.m_Hit.m_Word28) != 'c' &&
@@ -507,8 +508,11 @@ static inline void ReturnFromTrap(Puni*& puni) {
         f32 dx = (RandRange(0.0f, 2.0f) - 1.0f) * 0.1f;
         puni->m_Pos.set_x(puni->m_Pos.get_x() + dx);
         f32 dz = (RandRange(0.0f, 2.0f) - 1.0f) * 0.1f;
-        puni->m_Pos.set_z(puni->m_Pos.get_z() + dz);
-        puni->m_PrevPos = puni->m_Pos;
+        // The final position as a local stored to both (main's stp q1, q1).
+        math::Vec3 pos = puni->m_Pos;
+        pos.set_z(pos.get_z() + dz);
+        puni->m_Pos = pos;
+        puni->m_PrevPos = pos;
     }
 }
 
@@ -524,8 +528,14 @@ void puniModeRecover(Puni* puni) {
         puni->m_SubMode = 1;
         break;
     case 1:
-        // The life rate, with no zero check (main divides directly).
-        if (puni->m_Hp * 100 / puni->m_MaxHp < PUNI_SAFE_RATE) {
+        // The life rate, with no zero check (main divides directly). Written as !(rate < SAFE) with
+        // the safe arm first: the branch stays slt 80 to the wind test with the safe block next in
+        // order, as in main (cmp #0x50, b.ge).
+        if (!(puni->m_Hp * 100 / puni->m_MaxHp < PUNI_SAFE_RATE)) {
+            puni->m_Mode = PUNI_MODE_NORMAL;
+            puni->m_Anim = POSE_NOM2_NUM;
+            puni->m_SubMode = 0;
+        } else {
             if (puni->m_Wind > 10.0f) {
                 // StartWind written out: its Fade temporary then has no lifetime and keeps a slot
                 // of its own (main's Fade at sp+0x10), as in puniModeEscape.
@@ -558,9 +568,6 @@ void puniModeRecover(Puni* puni) {
             puni->m_SubMode = 0;
             return;
         }
-        puni->m_SubMode = 0;
-        puni->m_Mode = PUNI_MODE_NORMAL;
-        puni->m_Anim = POSE_NOM2_NUM;
         break;
     }
 }

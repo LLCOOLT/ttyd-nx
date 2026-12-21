@@ -671,35 +671,35 @@ data::BATTLEDATA black_peach_data_table[] = {
     {0, 0},
 };
 
-data::UNITFIXDATA unit_black_peach("ENEMY_BLACK_PEACH_BASIC_PARAM", 0, "ENEMY_BLACK_PEACH_REGIST_STATUS", 7,
-                                   "bossBlackPeach_parts", "bossBlackPeach_init_event", black_peach_data_table);
-
-data::UNITFIXDATA unit_shadow_hand_big1_muteki("ENEMY_SHADOW_HAND_BIG1_MUTEKI_BASIC_PARAM", 0x2000080,
-                                               "ENEMY_SHADOW_HAND_BIG1_REGIST_STATUS", 1, "bossQueenHand1_parts",
-                                               "bossQueenHand1_init_event", shadow_hand_big1_muteki_data_table);
-
-data::UNITFIXDATA unit_shadow_hand_big2_muteki("ENEMY_SHADOW_HAND_BIG2_MUTEKI_BASIC_PARAM", 0x2000080,
-                                               "ENEMY_SHADOW_HAND_BIG2_REGIST_STATUS", 1, "bossQueenHand2_parts",
-                                               "bossQueenHand2_init_event", shadow_hand_big2_muteki_data_table);
-
-data::UNITFIXDATA unit_shadow_hand_small_muteki("ENEMY_SHADOW_HAND_SMALL_MUTEKI_BASIC_PARAM", 0x80,
-                                                "ENEMY_SHADOW_HAND_SMALL_REGIST_STATUS", 1, "bossQueenHandSmall_parts",
-                                                "bossQueenHandSmall_init_event", shadow_hand_small_muteki_data_table);
-
-data::UNITFIXDATA unit_shadow_queen("ENEMY_SHADOW_QUEEN_BASIC_PARAM", 0x80, "ENEMY_SHADOW_QUEEN_REGIST_STATUS", 5,
-                                    "bossShadowQueen_parts", "bossShadowQueen_init_event", shadow_queen_data_table);
-
-data::UNITFIXDATA unit_shadow_hand_big1("ENEMY_SHADOW_HAND_BIG1_BASIC_PARAM", 0x2000080,
-                                        "ENEMY_SHADOW_HAND_BIG1_REGIST_STATUS", 1, "bossQueenHand1_parts",
-                                        "bossQueenHand1_init_event", shadow_hand_big1_muteki_data_table);
+data::UNITFIXDATA unit_shadow_hand_small("ENEMY_SHADOW_HAND_SMALL_BASIC_PARAM", 0x80,
+                                         "ENEMY_SHADOW_HAND_SMALL_REGIST_STATUS", 1, "bossQueenHandSmall_parts",
+                                         "bossQueenHandSmall_init_event", shadow_hand_small_muteki_data_table);
 
 data::UNITFIXDATA unit_shadow_hand_big2("ENEMY_SHADOW_HAND_BIG2_BASIC_PARAM", 0x2000080,
                                         "ENEMY_SHADOW_HAND_BIG2_REGIST_STATUS", 1, "bossQueenHand2_parts",
                                         "bossQueenHand2_init_event", shadow_hand_big2_muteki_data_table);
 
-data::UNITFIXDATA unit_shadow_hand_small("ENEMY_SHADOW_HAND_SMALL_BASIC_PARAM", 0x80,
-                                         "ENEMY_SHADOW_HAND_SMALL_REGIST_STATUS", 1, "bossQueenHandSmall_parts",
-                                         "bossQueenHandSmall_init_event", shadow_hand_small_muteki_data_table);
+data::UNITFIXDATA unit_shadow_hand_big1("ENEMY_SHADOW_HAND_BIG1_BASIC_PARAM", 0x2000080,
+                                        "ENEMY_SHADOW_HAND_BIG1_REGIST_STATUS", 1, "bossQueenHand1_parts",
+                                        "bossQueenHand1_init_event", shadow_hand_big1_muteki_data_table);
+
+data::UNITFIXDATA unit_shadow_queen("ENEMY_SHADOW_QUEEN_BASIC_PARAM", 0x80, "ENEMY_SHADOW_QUEEN_REGIST_STATUS", 5,
+                                    "bossShadowQueen_parts", "bossShadowQueen_init_event", shadow_queen_data_table);
+
+data::UNITFIXDATA unit_shadow_hand_small_muteki("ENEMY_SHADOW_HAND_SMALL_MUTEKI_BASIC_PARAM", 0x80,
+                                                "ENEMY_SHADOW_HAND_SMALL_REGIST_STATUS", 1, "bossQueenHandSmall_parts",
+                                                "bossQueenHandSmall_init_event", shadow_hand_small_muteki_data_table);
+
+data::UNITFIXDATA unit_shadow_hand_big2_muteki("ENEMY_SHADOW_HAND_BIG2_MUTEKI_BASIC_PARAM", 0x2000080,
+                                               "ENEMY_SHADOW_HAND_BIG2_REGIST_STATUS", 1, "bossQueenHand2_parts",
+                                               "bossQueenHand2_init_event", shadow_hand_big2_muteki_data_table);
+
+data::UNITFIXDATA unit_shadow_hand_big1_muteki("ENEMY_SHADOW_HAND_BIG1_MUTEKI_BASIC_PARAM", 0x2000080,
+                                               "ENEMY_SHADOW_HAND_BIG1_REGIST_STATUS", 1, "bossQueenHand1_parts",
+                                               "bossQueenHand1_init_event", shadow_hand_big1_muteki_data_table);
+
+data::UNITFIXDATA unit_black_peach("ENEMY_BLACK_PEACH_BASIC_PARAM", 0, "ENEMY_BLACK_PEACH_REGIST_STATUS", 7,
+                                   "bossBlackPeach_parts", "bossBlackPeach_init_event", black_peach_data_table);
 
 }  // namespace boss
 }  // namespace unit

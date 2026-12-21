@@ -82,6 +82,36 @@ s32 IconGetIndex(const char* name, bool is3d) {
 namespace msg {
 namespace pm2 {
 
+// The battle unit counterpart of msg::Message::setTargetChr: the tail follows `unit` if it names
+// one (main has it inline only).
+static inline void SetTargetUnit(msg::Message* message, const wld::btl::unit::UnitHandle& unit) {
+    if (unit.get() == nullptr) {
+        return;
+    }
+    wld::btl::unit::UnitHandle handle = unit;
+    message->m_Toge.m_TargetUnit = handle;
+    if (handle.get() != nullptr) {
+        message->m_Toge.m_TargetType = msg::Message::TARGET_UNIT;
+        message->m_Toge.m_Visible = true;
+    } else {
+        message->m_Toge.m_TargetType = msg::Message::TARGET_POS;
+        message->m_Toge.m_Visible = false;
+    }
+}
+
+// The NPC `handle` names. The handle is a by-value argument: its temporary has no lifetime markers,
+// so the search that finds no one goes straight to the voice.
+static inline wld::fld::npc::Npc* NpcOf(wld::fld::npc::NpcHandle handle) {
+    return handle.get();
+}
+
+// Points the message's tail at `chr`. The handle is a by-value argument: its temporary has no
+// lifetime markers, so each of the six finds keeps its own slot and ends with the call (main's
+// six calls are then merged into one).
+static inline void SetTargetChr(msg::Message* message, wld::chr::ChrHandle chr) {
+    message->setTargetChr(chr);
+}
+
 // 0x710096de30
 __attribute__((noinline)) s32 PrintCore(bool first, s32* result, s32* state, u32* toge, s32 index,
                                         const math::Vec3* pos, s32 kind, const char* label,
@@ -95,23 +125,22 @@ __attribute__((noinline)) s32 PrintCore(bool first, s32* result, s32* state, u32
             textLabel = label;
             settings = "DIRECT";
         } else {
-            if (label != nullptr) {
-                u16 text[0x400];
-                msg::g_Manager->copyLabelText(text, sizeof(text), label, false, false, false);
-                nn::util::ConvertStringUtf16NativeToUtf8(g_HelpText, sizeof(g_HelpText), text);
-            } else {
-                g_HelpText[0] = '\0';
-            }
+            SetHelpText(label);
             textLabel = g_HelpText;
         }
         WindowParam param;
         param.label = settings;
         param.values = values;
-        *result = ui::hud::EntryMessage(textLabel, &param, static_cast<s16>(index), &param);
+        {
+            // `callback` goes in as the window's settings (EntryMessage reads its type from them).
+            s16 priority = static_cast<s16>(*state);
+            WindowParam copy = param;
+            *result = ui::hud::EntryMessage(textLabel, reinterpret_cast<const void*>(callback), priority, &copy);
+        }
         *state = 0;
 
         ui::hud::MessageWindow& win = ui::hud::g_MessageWindowManager->m_Windows[*result];
-        (*win.m_Owner)->m_Label = label;
+        (*win.m_Owner)->m_Label = settings;
         // The speaker's animations while it talks and while it waits.
         if (talk != "") {
             std::strncpy((*win.m_Owner)->m_TalkPose, talk.c_str(), sizeof((*win.m_Owner)->m_TalkPose));
@@ -127,7 +156,7 @@ __attribute__((noinline)) s32 PrintCore(bool first, s32* result, s32* state, u32
         // A macro: main keeps one copy of this for each way of finding the speaker.
 #define POINT(CHR)                                                         \
     {                                                                      \
-        wld::chr::Chr* chr_ = (CHR);                                       \
+        auto* chr_ = (CHR);                                                \
         if ((*toge & 0x1e3fffff) == 0) {                                   \
             math::Vec3 pos = chr_->m_Position;                             \
             win.m_TogePos = pos;                                           \
@@ -135,7 +164,7 @@ __attribute__((noinline)) s32 PrintCore(bool first, s32* result, s32* state, u32
         }                                                                  \
         std::strcpy((*win.m_Owner)->m_SpeakerName, speaker);               \
         win.m_Message.get()->setSpeaker(speaker);                          \
-        win.m_Message.get()->setTargetChr(wld::chr::ChrHandle(chr_));      \
+        SetTargetChr(win.m_Message.get(), wld::chr::ChrHandle(chr_));      \
         target = chr_;                                                     \
     }
 
@@ -143,19 +172,18 @@ __attribute__((noinline)) s32 PrintCore(bool first, s32* result, s32* state, u32
             // The speaker is a battle unit: its index is passed in `speaker`.
             (*win.m_Owner)->m_Flags |= ui::hud::MessageWindowOwner::FLAG_BATTLE_UNIT;
             (*win.m_Owner)->m_UnitId = static_cast<s32>(reinterpret_cast<intptr_t>(speaker));
-            wld::btl::unit::BTLUNIT* unit = wld::btl::g_BattleWork->getUnit((*win.m_Owner)->m_UnitId);
-            math::Vec3 sum = unit->m_UnitData->m_TogeOffset + unit->m_TogeOffset;
+            // The tail offset is read through the unit table directly (no range test in main), the
+            // unit the message follows through getUnit.
+            wld::btl::unit::BTLUNIT* offsetUnit = wld::btl::g_BattleWork->m_Units[static_cast<u32>((*win.m_Owner)->m_UnitId)];
+            math::Vec3 sum = offsetUnit->m_UnitData->m_TogeOffset + offsetUnit->m_TogeOffset;
             f32 scale = wld::btl::ui::g_DispScale;
-            f32 x = scale * (static_cast<f32>(unit->m_FaceDirection) * sum.get_x());
+            f32 x = scale * (static_cast<f32>(offsetUnit->m_FaceDirection) * sum.get_x());
             f32 y = scale * sum.get_y();
             f32 z = scale * sum.get_z();
+            wld::btl::unit::BTLUNIT* unit = wld::btl::g_BattleWork->getUnit((*win.m_Owner)->m_UnitId);
             wld::btl::unit::UnitHandle handle;
             handle.assign(unit);
-            msg::Message* message = win.m_Message.get();
-            message->m_Toge.m_TargetUnit = handle;
-            bool valid = message->m_Toge.m_TargetUnit.get() != nullptr;
-            message->m_Toge.m_TargetType = valid ? msg::Message::TARGET_UNIT : msg::Message::TARGET_POS;
-            message->m_Toge.m_Visible = valid;
+            SetTargetUnit(win.m_Message.get(), handle);
             win.m_Message.get()->setChrAnime(unit->m_TalkPose, unit->m_StayPose);
             math::Vec3 follow = unit->m_MsgOffset;
             win.m_Message.get()->m_FollowOffset = follow;
@@ -192,22 +220,16 @@ __attribute__((noinline)) s32 PrintCore(bool first, s32* result, s32* state, u32
                 POINT(player)
             } else if (wld::fld::npc::Npc* npc = wld::chr::DynamicCast<wld::fld::npc::Npc>(chr.get())) {
                 POINT(npc)
-            } else {
-                wld::fld::party::PartyHandle party = wld::fld::party::GetHandle(speaker, wld::fld::party::PartyHandle());
-                if (party.get() != nullptr) {
-                    POINT(party.get())
-                } else {
-                    wld::fld::player::PlayerHandle player =
-                        wld::fld::player::GetHandle(speaker, wld::fld::player::PlayerHandle());
-                    if (player.get() != nullptr) {
-                        POINT(player.get())
-                    } else {
-                        wld::fld::npc::NpcHandle npc = wld::fld::npc::GetHandle(speaker, wld::fld::npc::NpcHandle());
-                        if (npc.get() != nullptr) {
-                            POINT(npc.get())
-                        }
-                    }
-                }
+            } else if (wld::fld::party::Party* partyByName =
+                           wld::fld::party::GetHandle(speaker, wld::fld::party::PartyHandle()).get()) {
+                // By name: the handle is a temporary of the test, so it is gone before the pointing.
+                POINT(partyByName)
+            } else if (wld::fld::player::Player* playerByName =
+                           wld::fld::player::GetHandle(speaker, wld::fld::player::PlayerHandle()).get()) {
+                POINT(playerByName)
+            } else if (wld::fld::npc::Npc* npcByName =
+                           NpcOf(wld::fld::npc::GetHandle(speaker, wld::fld::npc::NpcHandle()))) {
+                POINT(npcByName)
             }
             if (!voice.empty()) {
                 msg::Message* voiceMessage = win.m_Message.get();
@@ -296,20 +318,27 @@ __attribute__((noinline)) s32 PrintCore(bool first, s32* result, s32* state, u32
                 const u32 autoFixed = MessageWindow::TOGE_STYLE_AUTO | MessageWindow::TOGE_STYLE_SHOW |
                                       MessageWindow::TOGE_STYLE_FIXED;
                 const u32 fixed = MessageWindow::TOGE_STYLE_SHOW | MessageWindow::TOGE_STYLE_FIXED;
-                bool corner = style & MessageWindow::TOGE_STYLE_CORNER;
-                bool side = style & MessageWindow::TOGE_STYLE_SIDE;
+                // The fix is stored through a fresh lookup of the message each time.
                 if ((style & upFixed) == upFixed) {
                     if ((style & right) == right) {
-                        message->m_Toge.m_Fix = corner ? 0xb : 0xd;
-                    } else {
-                        message->m_Toge.m_Fix = corner ? 0xa : 0xc;
+                        win.m_Message.get()->m_Toge.m_Fix = (style & MessageWindow::TOGE_STYLE_CORNER) ? 0xb : 0xd;
+                    } else if ((style & fixed) == fixed) {
+                        win.m_Message.get()->m_Toge.m_Fix = (style & MessageWindow::TOGE_STYLE_CORNER) ? 0xa : 0xc;
                     }
                 } else if ((style & right) == right) {
-                    message->m_Toge.m_Fix = corner ? 3 : side ? 9 : 5;
+                    if (style & MessageWindow::TOGE_STYLE_CORNER) {
+                        win.m_Message.get()->m_Toge.m_Fix = 3;
+                    } else {
+                        win.m_Message.get()->m_Toge.m_Fix = (style & MessageWindow::TOGE_STYLE_SIDE) ? 9 : 5;
+                    }
                 } else if ((style & autoFixed) == autoFixed) {
-                    message->m_Toge.m_Fix = 7;
+                    win.m_Message.get()->m_Toge.m_Fix = 7;
                 } else if ((style & fixed) == fixed) {
-                    message->m_Toge.m_Fix = corner ? 2 : side ? 8 : 4;
+                    if (style & MessageWindow::TOGE_STYLE_CORNER) {
+                        win.m_Message.get()->m_Toge.m_Fix = 2;
+                    } else {
+                        win.m_Message.get()->m_Toge.m_Fix = (style & MessageWindow::TOGE_STYLE_SIDE) ? 8 : 4;
+                    }
                 }
             }
             if (index >= 1) {
@@ -323,8 +352,6 @@ __attribute__((noinline)) s32 PrintCore(bool first, s32* result, s32* state, u32
         }
     }
 
-    // `callback` is not called here (main's body has no call through it).
-    (void)callback;
     ui::hud::MessageWindow& win = ui::hud::g_MessageWindowManager->m_Windows[*result];
     return (~win.m_Flags) & ui::hud::MessageWindow::FLAG_BUSY;
 }

@@ -2357,9 +2357,9 @@ static void _get_item_announce() {
             work.m_Values[i].m_Type = unit::UNITWORK_INT;
             work.m_Values[i].m_Value = 0;
         }
-        memset(work.m_Data, 0, sizeof(work.m_Data));
-        work.m_Message.m_Frames = frame;
-        strcpy(work.m_Message.m_Text, "btl_msg_get_item");
+        memset(work.m_Text, 0, sizeof(work.m_Text) + sizeof(f32) * 3);
+        work.m_Frames = frame;
+        strcpy(work.m_Text, "btl_msg_get_item");
         const char* label = wld::fld::data::GetItemData(g_BattleWork->m_Audience->m_PresentItem)->labelName;
         work.m_Values[0].m_Type = unit::UNITWORK_STRING;
         work.m_Values[0].m_Value = reinterpret_cast<s64>(label);
@@ -2384,7 +2384,7 @@ static void _wait_other_announce() {
     if (as::Context::running()->isFirstCall()) {
         for (s32 i = 0; i < wld::btl::ui::MESSAGE_EXPLAIN_MAX; i++) {
             g_BattleWork->m_UIManager->getUI<wld::btl::ui::UIMessage>()->closeExplain(i);
-            g_BattleWork->m_UIManager->m_Works[i].m_Message.m_Frames = 0.0f;
+            g_BattleWork->m_UIManager->m_Works[i].m_Frames = 0.0f;
         }
     }
     wld::btl::ui::UIMessage* message = g_BattleWork->m_UIManager->getUI<wld::btl::ui::UIMessage>();

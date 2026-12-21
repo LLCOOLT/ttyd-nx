@@ -248,9 +248,8 @@ __attribute__((always_inline)) inline PeraObjShadow::Mesh::~Mesh() {
     }
 }
 
-// The destructor is complete; it stays U (1976 of 1808 bytes) until the constructor creates the mesh and
-// the blur passes: main keeps the unique_ptr resets of Mesh and BlurPass out of line, as their callers in the
-// constructor are more.
+// The volumes' destructors finalize their buffers (Volume::~Volume, inlined here); the depth-stencil
+// pairs are destroyed as two element arrays.
 // 0x71009e3b30
 PeraObjShadow::~PeraObjShadow() {
     m_Casters.clear();
@@ -663,7 +662,7 @@ void PeraObjShadow::_createDisableSunShadowMask(CommandBuffer& buffer, bool afte
         static_cast<Camera*>(m_Camera)->m_Uniform.getGpuAddress(&camAddr);
         buffer.current().SetConstantBuffer(2, nn::gfx::ShaderStage_Vertex, camAddr, 0x1f0);
         buffer.current().SetConstantBuffer(2, nn::gfx::ShaderStage_Pixel, camAddr, 0x1f0);
-        buffer.current().SetDepthStencilState(&m_DepthStencil[3]);
+        buffer.current().SetDepthStencilState(&m_ReceiverDs);
         buffer.current().SetBlendState(&m_Blend);
         m_Manager->m_Renderer->clearDrawCache();
         m_CasterScene->m_ElementManager->drawPicked(buffer, 5, 1);
@@ -705,9 +704,9 @@ __attribute__((noinline)) void PeraObjShadow::_drawCore(CommandBuffer& buffer, s
     s32 drawnCount = 0;
     // The receive draw's depth-stencil states (the last caster's differs), and the stencil marking
     // state of the volume cube (built in _initializeDepthStencilState).
-    const nn::gfx::DepthStencilState* receiveDs = &m_DepthStencil[afterReflection ? 5 : 4];
-    const nn::gfx::DepthStencilState* lastReceiveDs = &m_DepthStencil[afterReflection ? 7 : 6];
-    const nn::gfx::DepthStencilState* volumeMaskDs = &m_DepthStencil[afterReflection ? 2 : 1];
+    const nn::gfx::DepthStencilState* receiveDs = &m_ReceiveDs[afterReflection ? 1 : 0];
+    const nn::gfx::DepthStencilState* lastReceiveDs = &m_LastReceiveDs[afterReflection ? 1 : 0];
+    const nn::gfx::DepthStencilState* volumeMaskDs = &m_VolumeMaskDs[afterReflection ? 1 : 0];
 
     SizeGroup* sizeGroups = reinterpret_cast<SizeGroup*>(reinterpret_cast<u8*>(this) + 0x880);
 
@@ -848,7 +847,7 @@ __attribute__((noinline)) void PeraObjShadow::_drawCore(CommandBuffer& buffer, s
                             *reinterpret_cast<std::shared_ptr<Shader>*>(reinterpret_cast<u8*>(this) + 0x88e8);
                         // Shader::load with the program read before the command buffer.
                         owShader->m_Program->Load(&buf.current());
-                        buf.current().SetDepthStencilState(&m_DepthStencil[0]);
+                        buf.current().SetDepthStencilState(&m_ClearDs);
                     });
 
                 nn::gfx::GpuAddress blurScaleAddr;
@@ -994,10 +993,10 @@ void Volume::update(const nn::util::MatrixRowMajor4x3f& world, const nn::util::M
 }
 
 // The states are built by the constructor in main (inlined there).
-// Eight depth-stencil states over the stencil buffer's bits. The first six come in pairs, for the
-// passes before and after the reflection (the second of each pair also takes the bit 8):
-// [1], [2] mark the shadow volume's cube, [4], [5] and [6], [7] are the two receive draws; [3] and
-// [0] are the unpaired ones.
+// Eight depth-stencil states over the stencil buffer's bits. Six come in pairs, for the passes
+// before and after the reflection (the second of each pair also takes the bit 8): m_VolumeMaskDs
+// marks the shadow volume's cube, m_ReceiveDs and m_LastReceiveDs are the two receive draws;
+// m_ReceiverDs and m_ClearDs are the unpaired ones.
 void PeraObjShadow::_initializeDepthStencilState() {
     static const u8 AFTER_REFLECTION_BIT[2] = {0, 8};
     static const u8 NOT_AFTER_REFLECTION_BIT[2] = {2, 0};
@@ -1008,7 +1007,7 @@ void PeraObjShadow::_initializeDepthStencilState() {
         u8 reflectionBit = AFTER_REFLECTION_BIT[i];
         // 0x71009ea424 (the volume's cube: written where it is in front of the depth)
         util::InitializeDepthStencilState(
-            &m_DepthStencil[1 + i],
+            &m_VolumeMaskDs[i],
             [receiverBit, shadowBit, maskBit, reflectionBit](nn::gfx::DepthStencilStateInfo& info) {
                 u8 stencilRef = shadowBit | reflectionBit;
                 info.SetDepthTestEnabled(true);
@@ -1029,7 +1028,7 @@ void PeraObjShadow::_initializeDepthStencilState() {
             &m_Finalizer);
         // 0x71009ea564
         util::InitializeDepthStencilState(
-            &m_DepthStencil[4 + i],
+            &m_ReceiveDs[i],
             [shadowBit, reflectionBit](nn::gfx::DepthStencilStateInfo& info) {
                 info.SetDepthTestEnabled(false);
                 info.SetDepthWriteEnabled(false);
@@ -1051,7 +1050,7 @@ void PeraObjShadow::_initializeDepthStencilState() {
         u8 clearBit = NOT_AFTER_REFLECTION_BIT[i];
         // 0x71009ea6b0
         util::InitializeDepthStencilState(
-            &m_DepthStencil[6 + i],
+            &m_LastReceiveDs[i],
             [shadowBit, clearBit, reflectionBit](nn::gfx::DepthStencilStateInfo& info) {
                 info.SetDepthTestEnabled(false);
                 info.SetDepthWriteEnabled(false);
@@ -1076,7 +1075,7 @@ void PeraObjShadow::_initializeDepthStencilState() {
     // 0x71009ea7ec
     u8 receiverBit = 2;
     util::InitializeDepthStencilState(
-        &m_DepthStencil[3],
+        &m_ReceiverDs,
         [receiverBit](nn::gfx::DepthStencilStateInfo& info) {
             info.SetDepthTestEnabled(true);
             info.SetDepthWriteEnabled(false);
@@ -1096,7 +1095,7 @@ void PeraObjShadow::_initializeDepthStencilState() {
         &m_Finalizer);
     // 0x71009ea8fc
     util::InitializeDepthStencilState(
-        &m_DepthStencil[0],
+        &m_ClearDs,
         [](nn::gfx::DepthStencilStateInfo& info) {
             info.SetDepthTestEnabled(false);
             info.SetDepthWriteEnabled(false);

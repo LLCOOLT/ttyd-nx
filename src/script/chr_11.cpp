@@ -1067,14 +1067,6 @@ static void DisablePlaneClip(ChrHandle handle) {
     }
     as::Context::current()->done();
 }
-// FAKE (docs/FAKES.md): the slot's object word as a u64, with no serial test (copy of the one in
-// src/wld/fld/party/party.cpp). Main's loop loads it once per pass, before the size read
-// through operator->, and tests index then value; a typed pointer load is merged with operator->'s.
-template <class T>
-static inline u64 LooseRaw(const gfx::Handle<T>& handle) {
-    return *reinterpret_cast<const u64*>(&::util::g_HandleSlots[handle.m_Type][handle.m_Index].object);
-}
-
 // FAKE (docs/FAKES.md): ModelObj::getComponent<T>() with the model passed by reference. Main finds
 // and emplaces through the model it loaded, but re-reads `unit->obj` for the attach after the map's
 // insert (`ldr x8, [x19]`).
@@ -1100,8 +1092,17 @@ static void EnableModelFade_OriginalOpacity(ChrHandle handle) {
         s32 i = 0;
         wld::base::Model* model;
         while (true) {
-            u64 raw = LooseRaw(chr->m_ModelLoads.m_Model);
-            s32 count = static_cast<s32>(chr->m_ModelLoads.m_Model->m_Objs.size());
+            // FAKE (docs/FAKES.md): operator-> by hand, with the slot's object word read as a u64
+            // (no serial test: main loads it once per pass and tests index then value) through a
+            // __builtin_annotation of the index, so GVN does not share the index zext with the body
+            // through a phi (main zero-extends it in the latch: `uxtw`).
+            const gfx::Handle<wld::base::Model>& h = chr->m_ModelLoads.m_Model;
+            u32 index = h.m_Index;
+            ::util::HandleSlot* slots = ::util::g_HandleSlots[h.m_Type];
+            u64 raw = *reinterpret_cast<const u64*>(&slots[__builtin_annotation(index, "fake")].object);
+            wld::base::Model* cur =
+                slots[index].serial == h.m_Serial ? reinterpret_cast<wld::base::Model*>(raw) : nullptr;
+            s32 count = static_cast<s32>(cur->m_Objs.size());
             model = (chr->m_ModelLoads.m_Model.m_Index == ::util::HANDLE_INDEX_NONE || raw == 0)
                         ? nullptr
                         : reinterpret_cast<wld::base::Model*>(raw);

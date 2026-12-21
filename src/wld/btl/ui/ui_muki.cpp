@@ -199,24 +199,31 @@ void UIMuki::draw() {
         }
         if (m_State == MUKI_STATE_SHOWN) {
             for (s32 i = 0; i < SAC_MUKI_PANEL_MAX; i++) {
-                SacMukiPanel panel = ac->m_MukiPanels[i];
+                SacMukiPanel& panel = ac->m_MukiPanels[i];
+                // Bound before the state check: main keeps the panel's address from that check for this read.
+                UILayer*& layer = m_Panels[panel.m_DispPanel];
                 if (static_cast<u32>(panel.m_State - 1) >= 9) {
                     continue;
                 }
-                UILayer*& layer = m_Panels[panel.m_DispPanel];
                 // The panel's leaving or coming animation starts once, at the speed of its parameter.
                 const char* frames = nullptr;
-                if (static_cast<u32>(panel.m_State - 3) >= 2) {
-                    if (static_cast<u32>(panel.m_State - 1) < 2 &&
-                        std::strcmp(layer->getAnimeName(1), "AC_SpSkill4_TargetStar_In") != 0) {
+                switch (panel.m_State) {
+                case 1:
+                case 2:
+                    if (std::strcmp(layer->getAnimeName(1), "AC_SpSkill4_TargetStar_In") != 0) {
                         PlaySe("SE_BTL_CMN_Sp_Mukimuki_Flip");
                         layer->changeAnime("AC_SpSkill4_TargetStar_In", 1, 1, 0.0f);
                         frames = "SAC_MUKI_PANEL_APPEAR_FRAME";
                     }
-                } else if (std::strcmp(layer->getAnimeName(1), "AC_SpSkill4_TargetStar_Hit") != 0 &&
-                           std::strcmp(layer->getAnimeName(1), "AC_SpSkill4_TargetStar_Out") != 0) {
-                    layer->changeAnime("AC_SpSkill4_TargetStar_Out", 1, 1, 0.0f);
-                    frames = "SAC_MUKI_PANEL_GOODBY_FRAME";
+                    break;
+                case 3:
+                case 4:
+                    if (std::strcmp(layer->getAnimeName(1), "AC_SpSkill4_TargetStar_Hit") != 0 &&
+                        std::strcmp(layer->getAnimeName(1), "AC_SpSkill4_TargetStar_Out") != 0) {
+                        layer->changeAnime("AC_SpSkill4_TargetStar_Out", 1, 1, 0.0f);
+                        frames = "SAC_MUKI_PANEL_GOODBY_FRAME";
+                    }
+                    break;
                 }
                 if (frames != nullptr) {
                     // Main reads the panel's layer after looking the parameter up.
@@ -227,17 +234,19 @@ void UIMuki::draw() {
                 switch (panel.m_Kind) {
                 case 0:
                     layer->setAnimeFrame(0.0f, 0);
-                    layer->m_Position = m_TargetPoints[panel.m_Point];
                     break;
                 case 1:
                     layer->setAnimeFrame(1.0f, 0);
-                    layer->m_Position = m_TargetPoints[panel.m_Point];
                     break;
                 case 2:
                     layer->setAnimeFrame(2.0f, 0);
-                    layer->m_Position = m_TargetPoints[panel.m_Point];
                     break;
+                default:
+                    goto show;
                 }
+                // One copy after the frame switch (main sinks it); the left side is evaluated first.
+                layer->m_Position.operator=(m_TargetPoints[panel.m_Point]);
+            show:
                 layer->show();
             }
             if (static_cast<u32>(ac->m_MukiCursorStep - 2) < 5) {

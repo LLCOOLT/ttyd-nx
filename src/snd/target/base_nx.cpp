@@ -2665,7 +2665,9 @@ void StartInfoNX::SetParams(void* params) {
     u32 last = partCount - 1 < 3 ? partCount - 1 : 3;
     u32 count = 0;
     const char* src = stream + 7;
-    while (true) {
+    u32 n = 0;
+    do {
+        count = n;
         char* dst = parts[count];
         char c = *src++;
         while (true) {
@@ -2680,14 +2682,11 @@ void StartInfoNX::SetParams(void* params) {
             }
         }
         *dst = '\0';
-        if (count == last || *src == '.') {
+        if (count == last) {
             break;
         }
-        count++;
-        if (count > 3) {
-            __builtin_unreachable();
-        }
-    }
+        n = count + 1;
+    } while (*src != '.');
 
     switch (count) {
     case 0:

@@ -23,22 +23,8 @@ namespace snd {
 static const u64 RAY_VOICE_COLLISION_MASK = 0x210b6e080110b1dULL;
 
 // 0x710083a8b0
-RayVoice::RayVoice() {
-    for (Entry& entry : m_Entries) {
-        for (Point& point : entry.m_Points) {
-            point.m_Enabled = 0;
-        }
-        entry.m_Height = 0.0f;
-        entry.m_Width = 0.0f;
-        entry.m_PointCount = 0;
-        entry.m_Strength = 0.0f;
-        entry.m_State = 0;
-    }
-    m_Enabled = true;
-    m_Count = 0;
-    m_Max = 5;
-    m_LengthMax = 1000.0f;
-}
+// Everything is set by the members' initializers.
+RayVoice::RayVoice() {}
 
 // 0x710083b028
 RayVoice::~RayVoice() {}

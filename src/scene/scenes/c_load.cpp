@@ -213,7 +213,7 @@ inline void SetSlot(save::data::Pouch* pouch, s32 slot) {
 __attribute__((always_inline)) inline void PutCursor(C_Load& self, s32 slot) {
     const nn::util::Vector3f& pos = LocatorPos(self.m_SlotLayers[slot], "Lct_C_");
     if (self.m_CursorLayer.m_Model != nullptr) {
-        self.m_CursorLayer.m_Model->m_Translate = pos._v;
+        reinterpret_cast<nn::util::Vector3f&>(self.m_CursorLayer.m_Model->m_Translate) = pos;
     }
 }
 
@@ -225,9 +225,10 @@ __attribute__((always_inline)) inline void OpenSelector(C_Load& self, const char
     hud->m_Items.push_back(*selector);
     self.m_Selector = selector;
     selector->setup(label, nullptr, 0xffffffff);
-    self.m_Selector->m_CellPos = pos;
-    for (ui::hud::Selector::Cell* cell : self.m_Selector->m_Cells) {
-        const math::Vec3& p = self.m_Selector->m_CellPos;
+    ui::hud::Selector* s = self.m_Selector;
+    s->m_CellPos = pos;
+    for (ui::hud::Selector::Cell* cell : s->m_Cells) {
+        const math::Vec3& p = s->m_CellPos;
         cell->m_Pos = math::Vec3(p.get_x(), p.get_y(), p.get_z());
     }
     // The choice the cursor tag names: the second.
@@ -248,12 +249,13 @@ __attribute__((always_inline)) inline void OpenSelector(C_Load& self, const char
         self.m_Selector->m_DecideSE.assign("SE_SYS_Title_SaveMenu_Decide_Start");
     }
     self.m_Selector->m_CancelSE.assign("SE_SYS_Title_SaveMenu_Cancel");
-    self.m_Selector->pad_6f0 = true;
-    self.m_Selector->pad_6f1 = true;
-    self.m_Selector->m_Decided = true;
-    self.m_Selector->pad_6f4 = false;
-    self.m_Selector->m_SkipOpenAnim = false;
-    self.m_Selector->m_DecideWait = 2;
+    ui::hud::Selector* opened = self.m_Selector;
+    opened->pad_6f0 = true;
+    opened->pad_6f1 = true;
+    opened->m_Decided = true;
+    opened->pad_6f4 = false;
+    opened->m_SkipOpenAnim = false;
+    opened->m_DecideWait = 2;
 }
 
 // Opens a message window with `param` in front of the slots.
@@ -358,13 +360,13 @@ C_Load::~C_Load() {
 
 void C_Load::CreateSaveSlot() {
     // FAKE: shift lambda numbering so the m_OnLoaded lambdas match $_1..$_4.
-    ui::SceneNode* root = []() -> ui::SceneNode* { return FindRootNode(); }();
     gfx::SceneObj* scene = FindScene2d();
+    ui::SceneNode* root = []() -> ui::SceneNode* { return FindRootNode(); }();
 
     ui::Layer* base = &m_BaseLayer;
     base->setup("SaveSlot_Layout", root, scene, false);
     // 0x7100a225d4
-    base->m_OnLoaded = [base] {
+    base->setOnLoaded([base] {
         for (s32 i = 1; i <= SAVE_SLOT_COUNT; i++) {
             std::string out = "Lct_Out_";
             out += std::to_string(i).c_str();
@@ -382,31 +384,31 @@ void C_Load::CreateSaveSlot() {
         if (base->m_Model != nullptr) {
             base->m_Model->m_Translate = math::Vec3(0.0f, 0.0f, LAYER_Z)._v;
         }
-    };
+    });
 
     for (s32 i = 0; i < SAVE_SLOT_COUNT; i++) {
         ui::Layer* slot = &m_SlotLayers[i];
         slot->setup("SaveSlot", root, scene, false);
         // 0x7100a22968
-        slot->m_OnLoaded = [slot] {
+        slot->setOnLoaded([slot] {
             slot->findLocator("Lct_C_");
             slot->playAnim("SaveSlot_State_Default", SLOT_STATE_CHANNEL, false, false, false);
             slot->refresh();
-        };
+        });
     }
 
     ui::Layer* cursor = &m_CursorLayer;
     cursor->setup("Cursor_Finger", root, scene, false);
     // 0x7100a22ae8
-    cursor->m_OnLoaded = [cursor] {
+    cursor->setOnLoaded([cursor] {
         cursor->playAnim("Cursor_Finger1_Loop", 0, false, false, false);
         cursor->refresh();
-    };
+    });
 
     ui::Layer* keyGuide = &m_KeyGuideLayer;
     keyGuide->setup("Info_System_Key", root, scene, false);
     // 0x7100a22c5c
-    keyGuide->m_OnLoaded = [keyGuide] {
+    keyGuide->setOnLoaded([keyGuide] {
         keyGuide->playAnim("Info_System_Key_Off", 0, false, false, false);
         keyGuide->playAnim("Info_System_Key_TypeL", 1, false, false, false);
         keyGuide->setText("Txt_Key_L", "SaveSlot_Keyassign_1");
@@ -415,15 +417,15 @@ void C_Load::CreateSaveSlot() {
         if (keyGuide->m_Model != nullptr) {
             keyGuide->m_Model->m_Translate = math::Vec3(0.0f, 0.0f, LAYER_Z)._v;
         }
-    };
+    });
 }
 
 // The slot window: the window text, then the current mode (inlined into exec).
 void C_Load::updateSelect() {
     // The window's text changes once its out animation has ended.
-    if (m_SubStep == 3) {
+    if (m_SubStep == 0) {
         if (IsAnimEnd(m_BaseLayer)) {
-            m_SubStep = 4;
+            m_SubStep = 1;
         }
     } else if (m_SubStep == 2) {
         if (IsAnimEnd(m_BaseLayer)) {
@@ -436,8 +438,8 @@ void C_Load::updateSelect() {
             }
             openKeyGuide(true);
         }
-    } else if (m_SubStep == 0 && IsAnimEnd(m_BaseLayer)) {
-        m_SubStep = 1;
+    } else if (m_SubStep == 3 && IsAnimEnd(m_BaseLayer)) {
+        m_SubStep = 4;
     }
     s32 mode = m_Mode;
     switch (mode) {
@@ -456,11 +458,11 @@ void C_Load::updateSelect() {
             for (s32 i = 0; i < SAVE_SLOT_COUNT; i++) {
                 m_SlotOutPos[i] = m_SlotInPos[i];
                 if (m_SlotLayers[i].m_Model != nullptr) {
-                    m_SlotLayers[i].m_Model->m_Translate = m_SlotOutPos[i]._v;
+                    reinterpret_cast<nn::util::Vector3f&>(m_SlotLayers[i].m_Model->m_Translate) = m_SlotOutPos[i];
                 }
             }
             m_Mode = m_NextMode;
-            if (m_Mode == MODE_KEY_TYPE_M || m_Mode == MODE_KEY_TYPE_L) {
+            if (m_Mode == MODE_KEY_TYPE_L || m_Mode == MODE_KEY_TYPE_M) {
                 m_CursorLayer.show();
                 PutCursor(*this, m_Cursor);
                 if (m_Mode == MODE_KEY_TYPE_M) {
@@ -725,11 +727,11 @@ void C_Load::updateSelect() {
     case MODE_COPY_ASK: {
         msg::MessageParam param = {};
         param.flag = true;
-        param.label = m_SlotHasData[m_Cursor] ? "SaveSlot_Wdw_Decide_Copy" : "SaveSlot_Wdw_Decide_Copy_ToNull";
-        param.target = g_Wld->m_GfxObj->m_Scenes[0].m_SceneObj2d;
         param.values[0] = m_Target + 1;
         param.values[1] = m_Cursor + 1;
         param.values[2] = m_Cursor + 1;
+        param.label = m_SlotHasData[m_Cursor] ? "SaveSlot_Wdw_Decide_Copy" : "SaveSlot_Wdw_Decide_Copy_ToNull";
+        param.target = g_Wld->m_GfxObj->m_Scenes[0].m_SceneObj2d;
         OpenMessage(*this, param);
         return;
     }
@@ -744,18 +746,18 @@ void C_Load::updateSelect() {
     case MODE_DELETE_ASK: {
         msg::MessageParam param = {};
         param.flag = true;
+        param.values[0] = m_Cursor + 1;
         param.label = "SaveSlot_Wdw_Decide_Delete";
         param.target = g_Wld->m_GfxObj->m_Scenes[0].m_SceneObj2d;
-        param.values[0] = m_Cursor + 1;
         OpenMessage(*this, param);
         return;
     }
     case MODE_DELETE_ASK2: {
         msg::MessageParam param = {};
         param.flag = true;
+        param.values[0] = m_Cursor + 1;
         param.label = "SaveSlot_Wdw_Decide_Delete2";
         param.target = g_Wld->m_GfxObj->m_Scenes[0].m_SceneObj2d;
-        param.values[0] = m_Cursor + 1;
         m_Message->addText(param);
         return;
     }
@@ -805,9 +807,7 @@ bool C_Load::exec() {
         }
         m_Cursor = 0;
         m_LoadStep = LOAD_STEP_READ_SLOT;
-        ReadSlot(0);
-        m_LoadStep = LOAD_STEP_WAIT_SLOT;
-        break;
+        // fallthrough
     case LOAD_STEP_READ_SLOT:
         ReadSlot(m_Cursor);
         m_LoadStep = LOAD_STEP_WAIT_SLOT;
@@ -817,7 +817,6 @@ bool C_Load::exec() {
             break;
         }
         save::data::Pouch* pouch = save::g_Manager->m_Pouch;
-        bool hasData;
         if (!pouch->m_IsMissing) {
             if (m_Cursor == save::data::Pouch::SLOT_TEMP) {
                 pouch->revertTemp();
@@ -825,12 +824,11 @@ bool C_Load::exec() {
                 pouch->revert();
             }
             m_Pouches[m_Cursor] = *pouch::g_PouchData;
-            hasData = true;
+            m_SlotHasData[m_Cursor] = true;
         } else {
             m_Pouches[m_Cursor].initWork();
-            hasData = false;
+            m_SlotHasData[m_Cursor] = false;
         }
-        m_SlotHasData[m_Cursor] = hasData;
         s32 read = m_Cursor++;
         if (read < SAVE_SLOT_COUNT - 1) {
             m_LoadStep = LOAD_STEP_READ_SLOT;
@@ -858,13 +856,12 @@ bool C_Load::exec() {
         snd::bgm::Stop(snd::GetDefineFloat("SND_FADE_VERY_SLOW"));
         as::g_Manager->stopScripts(false);
         m_BaseLayer.playAnim("SaveSlot_Layout_All_Out", 0, false, false, false);
-        const nn::util::Vector3f& decide = LocatorPos(m_BaseLayer, "Lct_Decide");
+        math::Vec3 decide = LocatorPos(m_BaseLayer, "Lct_Decide");
         for (s32 i = 0; i < SAVE_SLOT_COUNT; i++) {
-            m_BaseLayer.attach("Lct_Decide", &m_SlotLayers[i],
-                               math::Vec3(m_SlotInPos[i].get_x() - decide.GetX(), m_SlotInPos[i].get_y() - decide.GetY(),
-                                          m_SlotInPos[i].get_z() - decide.GetZ()));
+            m_BaseLayer.attach("Lct_Decide", &m_SlotLayers[i], m_SlotInPos[i] - decide);
+            const math::Vec3& zero = math::Vec3::Zero();
             if (m_SlotLayers[i].m_Model != nullptr) {
-                m_SlotLayers[i].m_Model->m_Translate = math::Vec3::Zero()._v;
+                reinterpret_cast<nn::util::Vector3f&>(m_SlotLayers[i].m_Model->m_Translate) = zero;
             }
         }
         PlaySE("SE_SYS_Title_SaveMenu_Up");

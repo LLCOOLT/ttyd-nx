@@ -15,8 +15,49 @@
 namespace nn {
 namespace g3d {
 
+// The evaluation cache of an animation object: one entry (12 bytes) per curve and the frame they
+// were evaluated at (AnimObj + 0x30).
+class AnimContext {
+public:
+    AnimContext() : m_pFrameCacheArray(nullptr), m_MaxFrameCache(0), m_FrameCacheCount(0), m_LastFrame(0.0f) {}
+
+    void* m_pFrameCacheArray;  // 0x00: set with its capacity by SetFrameCacheBuffer (0x71001e8cdc)
+    s32 m_MaxFrameCache;       // 0x08
+    s32 m_FrameCacheCount;     // 0x0c: the curves of the bound resource
+    f32 m_LastFrame;           // 0x10
+};
+
+// The base of all animation objects (no vtable in main): the frame controller, the evaluation
+// cache, the result and the work memory. Its constructor is inlined into the array new of each
+// derived object.
+class AnimObj {
+public:
+    AnimObj()
+        : m_pFrameCtrl(&m_DefaultFrameCtrl),
+          m_DefaultFrameCtrl{0.0f, 0.0f, 0.0f, 1.0f, PlayPolicy_Onetime, nullptr},
+          m_pResult(nullptr),
+          m_pBufferPtr(nullptr) {}
+    virtual ~AnimObj() {}
+    virtual void Reserved1() = 0;
+    virtual void Calculate() = 0;
+
+    // Restarts the default frame controller over [0, frameCount] (0x71001e8cf0).
+    void ResetFrameCtrl(int frameCount, bool loop);
+
+    // The frame controller in use: its own, or one shared with others.
+    ::gfx::AnimFrameCtrl* m_pFrameCtrl;       // 0x08
+    ::gfx::AnimFrameCtrl m_DefaultFrameCtrl;  // 0x10
+    AnimContext m_Context;                    // 0x30
+    LightAnimResult* m_pResult;               // 0x48
+    // The work memory given to Build, freed by its owner (heap 3).
+    void* m_pBufferPtr;  // 0x50
+};
+
+// The camera, light and fog animations (no members of its own; no vtable in main).
+class SceneAnimObj : public AnimObj {};
+
 // A light animation bound to its resource (0x68 bytes).
-class LightAnimObj {
+class LightAnimObj : public SceneAnimObj {
 public:
     // Sizes the work memory of an animation object (inlined into gfx::LightAnimSet::bindAnim).
     class Builder {
@@ -48,22 +89,16 @@ public:
         MemoryBlock m_MemoryBlocks[2];     // 0x18
     };
 
+    LightAnimObj() : pad_58(), m_pRes(nullptr) {}
     // Slots 0 and 1: the complete and the deleting destructor (0x71001f1d3c).
-    virtual ~LightAnimObj() {}
-    virtual void Reserved1();
+    ~LightAnimObj() override {}
+    void Reserved1() override;
     // Evaluates the animation at its frame (slot 3).
-    virtual void Calculate();
+    void Calculate() override;
 
     // Binds the animation to `pRes` (0x71001f1a04).
     void SetResource(const ResLightAnim* pRes);
 
-    // The frame controller in use: its own, or one shared with others.
-    ::gfx::AnimFrameCtrl* m_pFrameCtrl;    // 0x08
-    ::gfx::AnimFrameCtrl m_DefaultFrameCtrl;  // 0x10
-    u8 pad_30[0x48 - 0x30];
-    LightAnimResult* m_pResult;  // 0x48
-    // The work memory given to Build, freed by its owner (heap 3).
-    void* m_pBufferPtr;     // 0x50
     u8 pad_58[0x60 - 0x58];
     const ResLightAnim* m_pRes;  // 0x60
 };

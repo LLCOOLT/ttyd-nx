@@ -1058,13 +1058,13 @@ void SetupCase(as::Context* context, EntryData& data, any_unique&& param, const 
             }
         }
     }
-    data.m_Callback = nullptr;
     any_unique local;
     data.m_Flags = 0x1000;
     data.m_Count = 1;
     MoveParam(local, param);
     data.m_Check = T::instance();
     MoveParam(data.m_Param, local);
+    data.m_Callback = nullptr;
 }
 
 // A case the player starts by talking: the access balloon of type `balloon_type` shows when the

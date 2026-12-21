@@ -36,9 +36,9 @@ void ChangeIblComponent::beginShape(CommandBuffer& buffer, u64 shaderType, Model
         if (shape.m_ShapeIndex != shapeIndex) {
             continue;
         }
-        BindIblTexture(buffer, m_Environment, 0xd, shape.m_TextureNames[0].c_str());
-        BindIblTexture(buffer, m_Environment, 0x1e, shape.m_TextureNames[1].c_str());
-        BindIblTexture(buffer, m_Environment, 0x1c, shape.m_TextureNames[2].c_str());
+        BindIblTexture(buffer, m_Environment, 0xd, shape.m_SpecularName.c_str());
+        BindIblTexture(buffer, m_Environment, 0x1e, shape.m_DiffuseName.c_str());
+        BindIblTexture(buffer, m_Environment, 0x1c, shape.m_MetalSpecularName.c_str());
         return;
     }
 }
@@ -58,17 +58,17 @@ void ChangeIblComponent::addShape(s32 shapeIndex, const char* specular, const ch
                                   const char* metalSpecular) {
     for (Shape& shape : m_Shapes) {
         if (shape.m_ShapeIndex == shapeIndex) {
-            shape.m_TextureNames[0] = specular != nullptr ? specular : "";
-            shape.m_TextureNames[1] = diffuse != nullptr ? diffuse : "";
-            shape.m_TextureNames[2] = metalSpecular != nullptr ? metalSpecular : "";
+            shape.m_SpecularName = specular != nullptr ? specular : "";
+            shape.m_DiffuseName = diffuse != nullptr ? diffuse : "";
+            shape.m_MetalSpecularName = metalSpecular != nullptr ? metalSpecular : "";
             return;
         }
     }
     Shape shape;
     shape.m_ShapeIndex = shapeIndex;
-    shape.m_TextureNames[0] = specular != nullptr ? specular : "";
-    shape.m_TextureNames[1] = diffuse != nullptr ? diffuse : "";
-    shape.m_TextureNames[2] = metalSpecular != nullptr ? metalSpecular : "";
+    shape.m_SpecularName = specular != nullptr ? specular : "";
+    shape.m_DiffuseName = diffuse != nullptr ? diffuse : "";
+    shape.m_MetalSpecularName = metalSpecular != nullptr ? metalSpecular : "";
     m_Shapes.emplace_back(shape);
 }
 

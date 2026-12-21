@@ -67,7 +67,8 @@ void Bound::update(Item* item) {
                                      pos.get_x(), y, pos.get_z(), snd::Fade(0.0f), 0.0f, 1.0f);
                     speedY = std::fabs(bound.speedY) * ((bound.bounce * 0.5f) / item->m_Weight);
                     bound.speedY = speedY;
-                    speed = bound.speed / (item->m_Weight * bound.damping * 1.75f);
+                    f32 drag = item->m_Weight * bound.damping * 1.75f;
+                    speed = bound.speed / drag;
                     bound.speed = speed;
                     if (speedY < step * 0.1f) {
                         bound.speedY = 0.0f;
@@ -94,9 +95,12 @@ void Bound::update(Item* item) {
             } while (frames > 0.0f);
             frames = item->m_Owner->m_Clock->m_Frames;
         }
-        bound.time -= frames;
-        if (!(bound.time <= 0.0f) &&
-            ((bound.chr->m_StatusFlags & (chr::STATUS_JUMP | chr::STATUS_FALL)) != 0 || speed > 0.0f)) {
+        // FAKE: the bound again through the address of the whole buffer (not getBound's first word),
+        // so GVN does not merge it with the loop's: main forms it in this block (docs/FAKES.md).
+        chr::Bound& end = *reinterpret_cast<chr::Bound*>(&item->m_BoundBuffer);
+        end.time -= frames;
+        if (((end.chr->m_StatusFlags & (chr::STATUS_JUMP | chr::STATUS_FALL)) != 0 || speed > 0.0f) &&
+            !(end.time <= 0.0f)) {
             return;
         }
 

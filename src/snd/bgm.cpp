@@ -825,12 +825,13 @@ void BGM::Update() {
     }
     Entry& entry = m_Stack.back();
     // The voice the beat is taken from.
-    Handle* handle;
-    if (entry.m_IsBeat) {
+    Handle* handle = &entry.m_Channels[0].m_Voice;
+    // FAKE: branch weight (0.70 to 0.73 work): sync 0's block is then too cold for block placement to
+    // copy the return block in after it, so the last value's store falls into the epilogue as in main.
+    if (__builtin_expect_with_probability(entry.m_IsBeat, true, 0.72)) {
         if (entry.m_CtrlData == nullptr) {
             return;
         }
-        handle = &entry.m_Channels[0].m_Voice;
         if (!handle->isValid()) {
             return;
         }
@@ -840,7 +841,11 @@ void BGM::Update() {
         }
         if (entry.m_Sync == 0) {
             handle = &entry.GetChannel(entry.m_CtrlNo).m_Voice;
-            if (!handle->isValid()) {
+            bool valid;
+            // FAKE: nomerge keeps this test out of the post-RA tail merge with the beat test and the last
+            // loop step (main keeps all three apart).
+            [[clang::nomerge]] valid = handle->isValid();
+            if (!valid) {
                 return;
             }
         } else if (entry.m_Sync == 1) {
@@ -863,9 +868,9 @@ void BGM::Update() {
     // Each value reads the tempo and the voice again.
     f32 time;
     {
+        s32 bpm = entry.m_CtrlData->m_Bpm;
         s32 beats = entry.m_CtrlData->m_Beats;
-        entry.m_Measure =
-            BeatTime(*handle, &time) ? static_cast<s32>(time / (60000.0f / entry.m_CtrlData->m_Bpm)) / beats : -1;
+        entry.m_Measure = BeatTime(*handle, &time) ? static_cast<s32>(time / (60000.0f / bpm)) / beats : -1;
     }
     {
         s32 bpm = entry.m_CtrlData->m_Bpm;

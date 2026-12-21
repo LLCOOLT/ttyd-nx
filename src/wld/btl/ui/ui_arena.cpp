@@ -352,16 +352,16 @@ void UIArena::update() {
         }
     } else if (m_WindowState == ARENA_WINDOW_MESSAGE) {
         Manager::Work& work = m_Manager->m_Works[ARENA_WORK];
-        work.m_Message.m_Frames -= pouch::g_PouchData->fieldTimeStep;
-        if (!(work.m_Message.m_Frames <= 0.0f)) {
+        work.m_Frames -= pouch::g_PouchData->fieldTimeStep;
+        if (!(work.m_Frames <= 0.0f)) {
             f32 minFrames = FindParamValue("SYS_MSG_MIN_DISP_FRAME");
             if (g_BtlPads[0].m_Trigger[0] & (BTLPAD_A | BTLPAD_B)) {
                 m_Skipped = true;
             }
-            if (work.m_Message.m_FramesTotal - work.m_Message.m_Frames < minFrames || !m_Skipped) {
+            if (work.m_FramesTotal - work.m_Frames < minFrames || !m_Skipped) {
                 return;
             }
-            work.m_Message.m_Frames = 0.0f;
+            work.m_Frames = 0.0f;
         }
         m_Window->changeAnime("Wdw_Arena_Out", 0, 0, 0.0f);
         m_WindowState = ARENA_WINDOW_STAND;
@@ -406,10 +406,10 @@ void UIArena::update() {
 void UIArena::draw() {
     if (m_State >= 1 && m_State <= 3 && m_WindowState != ARENA_WINDOW_NONE) {
         Manager::Work& work = m_Manager->m_Works[ARENA_WORK];
-        m_Window->setText(work.m_Message.m_Text, GetArgValue(work.m_Values[0]),
+        m_Window->setText(work.m_Text, GetArgValue(work.m_Values[0]),
                           reinterpret_cast<char16_t*>(work.m_Data2), REQUEST_TEXT_SIZE, "Txt_Request",
                           REQUEST_TEXT_FLAGS, 1.0f);
-        m_Window->setText(work.m_Message.m_Text, GetArgValue(work.m_Values[0]),
+        m_Window->setText(work.m_Text, GetArgValue(work.m_Values[0]),
                           reinterpret_cast<char16_t*>(work.m_Data2), REQUEST_TEXT_SIZE, "Txt_Request_Sdw",
                           REQUEST_TEXT_FLAGS, 1.0f);
         m_Window->show();
@@ -432,11 +432,11 @@ void UIArena::start() {
     Manager::Work& work = m_Manager->m_Works[ARENA_WORK];
     m_Position = math::Vec3();
     m_WindowState = ARENA_WINDOW_NONE;
-    if (work.m_Message.m_Frames == 0.0f) {
+    if (work.m_Frames == 0.0f) {
         return;
     }
     m_RuleResult = RULE_OPEN;
-    work.m_Message.m_FramesTotal = work.m_Message.m_Frames;
+    work.m_FramesTotal = work.m_Frames;
     m_Window->m_Position = math::Vec3(0.0f, 0.0f, WINDOW_OPEN_Z);
     m_Window->show();
     m_Window->changeAnime("Wdw_Arena_In", 0, 0, 0.0f);

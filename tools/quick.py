@@ -353,6 +353,28 @@ def abs_flags(flags, unit):
 LR_DIR = "build/quick_lr"
 
 
+def build_mllvm():
+    """The -mllvm options build.ninja passes (configure.py DEFAULT_MLLVM + --mllvm), as back-end flags.
+    The real ThinLTO back end gets them from the link; without them quick.py's code generation differed
+    from the gate's (e.g. -aarch64-compress-jt-empty-asm: jump tables of functions with a FAKE)."""
+    opts = []
+    try:
+        with open(os.path.join(ROOT, "build.ninja")) as f:
+            toks = f.read().replace("$\n", " ").splitlines()
+    except OSError:
+        return []
+    # The ThinLTO link command (the line with --lto-O2) carries exactly what the real back end gets;
+    # per-unit compile options (e.g. -clang-argtemp-lifetime) are not back-end flags.
+    for line in toks:
+        if "--lto-O2" not in line:
+            continue
+        w = line.split()
+        for i, x in enumerate(w[:-1]):
+            if x == "-mllvm" and w[i + 1] not in opts:
+                opts.append(w[i + 1])
+    return [y for o in opts for y in ("-mllvm", o)]
+
+
 def linkreuse_on():
     """QUICK_LINKREUSE=0 always runs the thin link (default: reuse an earlier index when it is safe)."""
     return os.environ.get("QUICK_LINKREUSE", "1") != "0"
@@ -837,7 +859,7 @@ def main(argv=None, qdir=None):
         obj = qout + ".lto.o"
         be = cc + ["--target=aarch64-linux-musl", "-mcpu=cortex-a57", "-fPIC", "-O2", "-ffunction-sections",
                    "-fdata-sections", "-x", "ir", qout, f"-fthinlto-index={index}", "-c", "-o", obj] \
-            + os.environ.get("QUICK_BEFLAGS", "").split()
+            + build_mllvm() + os.environ.get("QUICK_BEFLAGS", "").split()
         with open(exports, "rb") as f:
             extra = f.read()
         with open(stubs_o, "rb") as f:

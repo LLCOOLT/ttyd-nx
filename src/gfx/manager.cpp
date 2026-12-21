@@ -608,7 +608,13 @@ void Manager::registerTextureFile(nn::gfx::ResTextureFile* file) {
         s32 slot;
         {
             std::lock_guard<nn::os::Mutex> bitsLock(m_DescriptorMutex);
-            slot = m_TextureSlotBits.acquire(m_TextureSlotBase);
+            // m_TextureSlotBits.acquire(m_TextureSlotBase) written out.
+            s32 index;
+            bool found = m_TextureSlotBits.tryAcquire(&index);
+            // FAKE: found is expected true (main branches on the index test, CodeGenPrepare's
+            // select-to-branch needs the weight); see docs/FAKES.md.
+            s32 base = m_TextureSlotBase;
+            slot = __builtin_expect(found, 1) ? base + index : base;
         }
         m_TextureViewSlots[view] = slot;
         view->ToData()->pUserPtr = texture;

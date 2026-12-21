@@ -269,38 +269,32 @@ void LightAnim::stop() {
 }
 
 // 0x7100395d4c
-// TODO: main starts m_Clock at 0x58 of the object the global 0x7100f0bea0 points to (not mapped);
-// DefaultObj::createLights then sets the model's clock.
-LightAnimSet::LightAnimSet(fs::LightResFile* const& file) : m_File(file), m_Clock(nullptr) {
-    for (LightAnim& anim : m_Anims) {
-        anim.m_IsPlaying = false;
-        anim.m_AnimObjs = nullptr;
-        anim.m_LightHashes = nullptr;
-        anim.m_AnimObjCount = 0;
-        anim.m_FrameCtrl = nullptr;
-        anim.m_Speed = 1.0f;
-        anim.m_IsPaused = false;
-        anim.m_IsLooped = false;
-        anim.m_IsEnd = false;
-    }
-    nn::g3d::ResFile* res = nn::g3d::ResFile::ResCast(file->getData());
+// m_Clock starts at the base timer (read as an AnimClock, as DefaultObj does); DefaultObj::createLights
+// then sets the model's clock.
+LightAnimSet::LightAnimSet(fs::LightResFile* const& file)
+    : m_File(file),
+      m_Clock(reinterpret_cast<const AnimClock*>(&sys::time::g_TimeManager->m_Timers[sys::time::TIMER_BASE])) {
+    nn::g3d::ResFile* res = nn::g3d::ResFile::ResCast(static_cast<fs::LightResFile*>(m_File)->getData());
     const nn::g3d::ResSceneAnim* scene = nullptr;
     u16 count = 0;
     if (res->GetSceneAnimCount() != 0) {
-        scene = nn::g3d::ResFile::ResCast(file->getData())->GetSceneAnim(0);
+        scene = nn::g3d::ResFile::ResCast(static_cast<fs::LightResFile*>(m_File)->getData())->GetSceneAnim(0);
         count = scene->GetLightAnimCount();
     }
     m_Enables.resize(count, 0);
     for (LightAnim& anim : m_Anims) {
         nn::g3d::LightAnimObj* objs = new nn::g3d::LightAnimObj[count];
-        delete[] anim.m_AnimObjs;
+        nn::g3d::LightAnimObj* oldObjs = anim.m_AnimObjs;
         anim.m_AnimObjs = objs;
+        delete[] oldObjs;
         u32* hashes = new u32[count]();
-        delete[] anim.m_LightHashes;
+        u32* oldHashes = anim.m_LightHashes;
         anim.m_LightHashes = hashes;
+        delete[] oldHashes;
         for (s32 i = 0; i < count; i++) {
             const char* name = scene->GetLightAnimName(i);
-            anim.m_LightHashes[i] = crc32(0, name, strlen(name));
+            size_t length = strlen(name);
+            anim.m_LightHashes[i] = crc32(0, name, length);
         }
     }
 }

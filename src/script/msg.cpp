@@ -288,9 +288,10 @@ static const char* const s_PartyHelpNames[][2] = {
     {"\xe3\x83\x81\xe3\x83\xa5\xe3\x83\x81\xe3\x83\xa5\xe3\x83\xaa\xe3\x83\xbc\xe3\x83\x8a", "Chuchulina"},  // チュチュリーナ
 };
 
-// The handle is passed by value: its copy keeps a stack slot of its own.
-static inline bool IsTogeOverLimit(wld::chr::ChrHandle chr) {
-    return msg::g_Manager->isTogeOverLimit(chr);
+// The handle is passed by value: its copy keeps a stack slot of its own. The manager is read
+// before the copy is made.
+static inline bool IsTogeOverLimit(msg::Manager* manager, wld::chr::ChrHandle chr) {
+    return manager->isTogeOverLimit(chr);
 }
 
 // 0x7100611bc0
@@ -303,7 +304,10 @@ static s32 PrintPartyHelp(wld::chr::ChrHandle handle, const as::string& label) {
         const char* holder = msg::g_Manager->getHolder(label.c_str());
         if (holder != nullptr) {
             const char* name = handle->m_Name;
-            if (name[0] != '\0' || holder[0] != '\0') {
+            // A character with no name speaks a message with no holder.
+            if (name[0] == '\0' && holder[0] == '\0') {
+                own = true;
+            } else {
                 for (u32 i = 0; i < sizeof(s_PartyHelpNames) / sizeof(s_PartyHelpNames[0]); i++) {
                     if (std::strcmp(s_PartyHelpNames[i][0], name) == 0 && std::strcmp(s_PartyHelpNames[i][1], holder) == 0) {
                         own = true;
@@ -320,12 +324,13 @@ static s32 PrintPartyHelp(wld::chr::ChrHandle handle, const as::string& label) {
         // Riding Yoshi, Mario speaks for him.
         wld::fld::player::Player* mario = wld::fld::g_Manager->m_PlayerManager->find("mario");
         if (mario->isYoshiRide()) {
-            handle.assign(mario);
+            handle.reset();
+            handle.set(mario);
         }
         PrintStart(handle, label, true);
         msg::Handle<msg::Message> msgHandle(
             static_cast<msg::Message*>(as::Context::running()->m_NativeWork.getPointer()));
-        if (IsTogeOverLimit(handle)) {
+        if (IsTogeOverLimit(msg::g_Manager, handle)) {
             msgHandle->m_Toge.m_Visible = false;
         }
         return -1;

@@ -26,6 +26,10 @@ void Texture::initialize(const TextureInitArg& arg) {
     m_Width = m_Info->GetWidth();
     m_Height = m_Info->GetHeight();
     m_GpuOffset = create(~0ull);
+    // FAKE: one more IR instruction (71, over the 70 of ThinLTO's second-level import limit), so that
+    // modules that import an inline caller (gfx::post::DofBuffer's constructor) do not import this
+    // function too: main's wld::GfxObj::initialize reloads the argument after the call.
+    FAKE_BARRIER();
 }
 
 void Texture::initialize(const TextureInitArg& arg, GpuMemory* memory) {

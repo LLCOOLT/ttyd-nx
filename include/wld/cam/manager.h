@@ -56,8 +56,8 @@ public:
     Shift(bool inverted, f32 reserveCount, f32 maxSpeed, f32 maxAccel) {
         m_Inverted = inverted;
         m_Use = true;
-        m_ReserveCount = reserveCount;
         m_Max = maxSpeed;
+        m_ReserveCount = reserveCount;
         m_Accel = maxAccel;
         m_Value = 0.0f;
         m_Speed = 0.0f;
@@ -110,9 +110,7 @@ public:
     PartyShift(f32 reserveCount, f32 maxSpeed, f32 maxAccel) : Shift(false, reserveCount, maxSpeed, maxAccel) {
         m_DampStart = 20.0f;
         m_DampRate = 0.96f;
-        m_Damp = 0.0f;
-        m_LastValue = 0.0f;
-        m_Paused = false;
+        reset();
     }
     // Slot 0: Shift's reset, and the party's own state (0x71008682a4).
     void reset() override;

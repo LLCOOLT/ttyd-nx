@@ -110,8 +110,7 @@ void PeraChara::calc() {
             ratio = values[2] / values[0];
         }
         if (ratio > 0.0f && m_ParamIndices[i][PARAM_RESOLUTION] >= 0) {
-            f32* resolution = static_cast<f32*>(material->EditShaderParam(m_ParamIndices[i][PARAM_RESOLUTION]));
-            *reinterpret_cast<float32x4_t*>(resolution) = float32x4_t{0.0f, 0.0f, ratio, 0.0f};
+            SetResolutionRatio(material, m_ParamIndices[i][PARAM_RESOLUTION], ratio);
         }
     }
 

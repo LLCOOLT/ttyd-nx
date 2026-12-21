@@ -41,7 +41,7 @@ struct Ranking {
     Fighter* fighters;
 };
 extern __attribute__((visibility("hidden"))) Ranking g_Ranking;  // 0x710260a360
-u8 GetArenaPhase();
+u32 GetArenaPhase();
 const char* GetListFighterName(s32 index, bool exhibition);
 const char* GetListFighterSelectMsg(s32 index, bool exhibition);
 s32 GetListFighterNo(s32 index);
@@ -133,7 +133,7 @@ const s32 ROW_COUNT = 21;
 // The rows the window shows at once.
 const s32 ROWS_SHOWN = 7;
 
-inline void PlaySe(const char* name) {
+inline __attribute__((always_inline)) void PlaySe(const char* name) {
     snd::se::Play("", name, snd::Fade(0.0f), 0.0f, 1.0f);
 }
 
@@ -143,7 +143,7 @@ inline bool IsWindowAnimEnd(const Layer& window) {
         return true;
     }
     gfx::ModelAnim* anim = window.m_Model->m_Obj->m_AnimSet->m_Anims[0].get();
-    return anim == nullptr || anim->m_FrameCtrl == nullptr || anim->m_IsEnded;
+    return anim == nullptr || anim->isEnd();
 }
 
 // Whether fighter `fighter` is a row of the ranking list.
@@ -151,8 +151,16 @@ inline bool IsRankingRow(const tou_main::Fighter& fighter) {
     if (!fighter.inactive) {
         return !fighter.excluded;
     }
-    u8 phase = tou_main::GetArenaPhase();
-    return phase > 3 || phase == 1;
+    switch (tou_main::GetArenaPhase()) {
+    case 1:
+        return true;
+    case 0:
+    case 2:
+    case 3:
+        return false;
+    default:
+        return true;
+    }
 }
 
 // The rank of the player in the ranking: the fighters counted before the player's row.
@@ -173,7 +181,7 @@ inline s32 PlayerRank() {
 
 // The animation of the member picture for the row chosen: the fighters above the player are
 // unknown until the player has come back to Rogueport.
-inline const char* MemberAnim(s32 cursor) {
+inline __attribute__((always_inline)) const char* MemberAnim(s32 cursor) {
     if (pouch::g_Switch->getGswf("GSWF_TOU_RE_RETURN_GOR")) {
         return "Wdw_Select_Arena_Member_Open";
     }
@@ -184,12 +192,11 @@ inline const char* MemberAnim(s32 cursor) {
 inline __attribute__((always_inline)) const char* RankingTypeAnim(s32 row) {
     s32 n = 0;
     for (s32 i = 0; i < tou_main::g_Ranking.count; i++) {
-        const tou_main::Fighter& fighter = tou_main::g_Ranking.fighters[i];
-        if (!IsRankingRow(fighter)) {
+        if (!IsRankingRow(tou_main::g_Ranking.fighters[i])) {
             continue;
         }
         if (n == row) {
-            return fighter.inactive ? "Unit_Select_Arena_Type_Mine" : "Unit_Select_Arena_Type_Enemy";
+            return tou_main::g_Ranking.fighters[i].inactive ? "Unit_Select_Arena_Type_Mine" : "Unit_Select_Arena_Type_Enemy";
         }
         n++;
     }
@@ -209,11 +216,34 @@ inline __attribute__((always_inline)) void ShowLayer(Layer& layer) {
     }
 }
 
+// Hides every part of `layer` (Layer::refresh inlined).
+inline __attribute__((always_inline)) void HideLayer(Layer& layer) {
+    for (const std::unique_ptr<BindModel>& part : layer.m_Parts) {
+        part->m_Obj->m_HideFlags |= gfx::RenderObj::HIDE_BY_LAYER;
+    }
+    if (layer.m_ScissorTop != nullptr) {
+        layer.m_ScissorTop->m_Flags |= Layer::OBJECT_DIRTY;
+    }
+    if (layer.m_ScissorBottom != nullptr) {
+        layer.m_ScissorBottom->m_Flags |= Layer::OBJECT_DIRTY;
+    }
+}
+
+// The place of locator `part` of `layer`, zero when there is none (Layer::getLocatorPos inlined).
+inline __attribute__((always_inline)) const nn::util::Vector3f& LocatorPos(Layer& layer, const char* part) {
+    gfx::lct::Locator* locator = layer.findLocator(part);
+    if (locator == nullptr) {
+        return nn::util::Vector3f::ConstantZero;
+    }
+    return locator->m_WorldPos;
+}
+
 }  // namespace
 
 void TouRanking::buildModel() {
     const char* name = m_Type != 0 ? "Btn_Select_Arena" : "Unit_Select_Arena";
-    for (Layer& unit : m_Units) {
+    for (s32 i = 0; i < ROW_COUNT; i++) {
+        Layer& unit = m_Units[i];
         unit.setup(name, m_Node, g_Wld->m_GfxObj->m_Scenes[0].m_SceneObj2d, false);
         Layer* layer = &unit;
         unit.setOnLoaded([layer] {
@@ -236,15 +266,15 @@ void TouRanking::update() {
         if (!prepare()) {
             break;
         }
-        if (m_Type == 1) {
-            m_Layer.setText("Txt_Title", "Wdw_Select_Arena_Title_Exh");
-            m_Layer.setText("Txt_Key", "Wdw_Select_Arena_Key_Exh");
-        } else if (m_Type == 0) {
+        if (m_Type == 0) {
             m_Layer.setText("Txt_Title", "Wdw_Select_Arena_Title_Ranking");
             m_Layer.setText("Txt_Key", "Wdw_Select_Arena_Key_Ranking");
+        } else if (m_Type == 1) {
+            m_Layer.setText("Txt_Title", "Wdw_Select_Arena_Title_Exh");
+            m_Layer.setText("Txt_Key", "Wdw_Select_Arena_Key_Exh");
         }
         if (m_Layer.m_Model != nullptr) {
-            m_Layer.m_Model->m_Translate = nn::util::Vector3f::ConstantZero._v;
+            m_Layer.m_Model->m_Translate = math::Vec3()._v;
         }
         m_Window.attach("Lct_IO", &m_Layer, math::Vec3Static::Zero());
         if (m_Type == 1) {
@@ -306,21 +336,21 @@ void TouRanking::update() {
             m_Layer.playAnim(tou_main::GetListFighterSelectMsg(m_Choice, false), 1, false, false, false);
         }
         if (m_Window.m_Model != nullptr) {
-            m_Window.m_Model->m_Translate = nn::util::Vector3f::ConstantZero._v;
+            m_Window.m_Model->m_Translate = math::Vec3()._v;
         }
         m_Window.playAnim("Wdw_Common_In", 0, false, false, false);
-        snd::se::Play("", "SE_SYS_Arena_Window_Open", snd::Fade(0.0f), 0.0f, 1.0f);
+        PlaySe("SE_SYS_Arena_Window_Open");
         // The scroll bar, when the rows do not fit.
-        if (m_Count < 8) {
-            m_Layer.playPartAnim("Lct_Scroll", "Scroll_S_Off", 0, false, false, false);
-        } else {
+        if (m_Count > ROWS_SHOWN) {
             m_Layer.playPartAnim("Lct_Scroll", "Scroll_S_On", 0, false, false, false);
             m_Layer.playPartAnim("Lct_Scroll", "Scroll_S_Move", 2, false, false, false);
             SetPartAnimSpeed(m_Layer, "Lct_Scroll", 2, 0.0f);
-            f32 ratio = std::fmin((static_cast<f32>(ROWS_SHOWN) / m_Count) * 100.0f, 100.0f);
+            f32 ratio = std::fmin(std::fmax((static_cast<f32>(ROWS_SHOWN) / m_Count) * 100.0f, 0.0f), 100.0f);
             m_Layer.playPartAnim("Lct_Scroll", "Scroll_S_Ratio", 1, false, false, false);
             SetPartAnimSpeed(m_Layer, "Lct_Scroll", 1, 0.0f);
             m_Layer.setPartAnimFrame("Lct_Scroll", 1, ratio);
+        } else {
+            m_Layer.playPartAnim("Lct_Scroll", "Scroll_S_Off", 0, false, false, false);
         }
         m_State = 2;
         break;
@@ -337,45 +367,58 @@ void TouRanking::update() {
         u32 repeat = hid::g_Manager->m_PadRepeat;
         u32 trigger = hid::g_Manager->m_PadTrigger;
         if (repeat & hid::PAD_LEFT) {
-            m_Choice = prev > 5 ? prev - 6 : 0;
+            m_Choice -= 6;
+            if (m_Choice < 0) {
+                m_Choice = 0;
+            }
         } else if (repeat & hid::PAD_RIGHT) {
-            m_Choice = std::min(prev + 6, m_Count - 1);
+            m_Choice += 6;
+            if (m_Choice >= m_Count) {
+                m_Choice = m_Count - 1;
+            }
         } else if (repeat & (hid::PAD_DOWN | hid::PAD_LS_DOWN)) {
-            if ((trigger & (hid::PAD_DOWN | hid::PAD_LS_DOWN)) != 0 || prev < m_Count - 1) {
-                m_Choice = prev + 1 >= m_Count ? 0 : prev + 1;
+            if ((trigger & (hid::PAD_DOWN | hid::PAD_LS_DOWN)) != 0 || m_Choice < m_Count - 1) {
+                m_Choice++;
+            }
+            if (m_Choice >= m_Count) {
+                m_Choice = 0;
             }
         } else if (repeat & (hid::PAD_UP | hid::PAD_LS_UP)) {
-            if ((trigger & (hid::PAD_UP | hid::PAD_LS_UP)) != 0 || prev > 0) {
-                m_Choice = prev - 1 < 0 ? m_Count - 1 : prev - 1;
+            if ((trigger & (hid::PAD_UP | hid::PAD_LS_UP)) != 0 || m_Choice > 0) {
+                m_Choice--;
+            }
+            if (m_Choice < 0) {
+                m_Choice = m_Count - 1;
             }
         } else if (trigger & hid::PAD_A) {
             if (m_Type == 1) {
                 // An exhibition fighter is chosen: the question follows.
                 m_State = 4;
                 m_Units[prev].playAnim("Btn_Select_Push", 0, false, false, false);
-                snd::se::Play("", "SE_SYS_Arena_Menu_Decide", snd::Fade(0.0f), 0.0f, 1.0f);
+                PlaySe("SE_SYS_Arena_Menu_Decide");
                 m_Window.playAnim("Wdw_Common_Out", 0, false, false, false);
-                snd::se::Play("", "SE_SYS_Arena_Window_Close", snd::Fade(0.0f), 0.0f, 1.0f);
-                m_Cursor.refresh();
+                PlaySe("SE_SYS_Arena_Window_Close");
+                HideLayer(m_Cursor);
             }
         } else if (trigger & hid::PAD_B) {
             m_State = 7;
             m_Window.playAnim("Wdw_Common_Out", 0, false, false, false);
-            snd::se::Play("", "SE_SYS_Arena_Window_Close", snd::Fade(0.0f), 0.0f, 1.0f);
+            PlaySe("SE_SYS_Arena_Window_Close");
         }
         // The rows shown follow the cursor, and the list eases there.
-        f32 rowHeight = m_Layer.findLocator("Lct_Pos_Hight")->m_WorldPos.GetY() - m_Layer.findLocator("Lct_Pos_00")->m_WorldPos.GetY();
+        f32 rowTop = LocatorPos(m_Layer, "Lct_Pos_00").GetY();
+        f32 rowHeight = LocatorPos(m_Layer, "Lct_Pos_Hight").GetY() - rowTop;
         if (m_Choice < m_Top) {
-            m_Top = std::min(m_Choice, m_Top - 1);
+            m_Top = std::min(m_Top - 1, m_Choice);
         } else if (m_Choice > m_Top + ROWS_SHOWN - 1) {
-            m_Top = std::max(m_Choice, m_Top + ROWS_SHOWN) - (ROWS_SHOWN - 1);
+            m_Top = (m_Choice > m_Top + ROWS_SHOWN ? m_Choice : m_Top + ROWS_SHOWN) - (ROWS_SHOWN - 1);
         }
         f32 target = rowHeight * m_Top;
         f32 step = (target - m_Scroll) * 0.5f;
-        m_Scroll = std::fabs(step) <= 0.5f ? target : m_Scroll + step;
+        m_Scroll = std::fabs(step) > 0.5f ? m_Scroll + step : target;
         if (m_Count > ROWS_SHOWN) {
             f32 ratio = target / (rowHeight * m_Count) * 100.0f;
-            m_Layer.setPartAnimFrame("Lct_Scroll", 2, std::fmin(ratio > 0.0f ? ratio : 0.0f, 100.0f));
+            m_Layer.setPartAnimFrame("Lct_Scroll", 2, std::fmin(std::fmax(ratio, 0.0f), 100.0f));
         }
         if (prev != m_Choice) {
             if (m_Type == 0) {
@@ -387,15 +430,15 @@ void TouRanking::update() {
                 m_Units[prev].playAnim("Btn_Select_Default", 0, false, false, false);
             }
             m_Layer.playAnim(tou_main::GetListFighterSelectMsg(m_Choice, m_Type != 0), 1, false, false, false);
-            snd::se::Play("", "SE_SYS_Arena_Menu_Cursor", snd::Fade(0.0f), 0.0f, 1.0f);
+            PlaySe("SE_SYS_Arena_Menu_Cursor");
         }
         // The cursor finger points at the chosen row, kept within the rows shown.
-        f32 topY = m_Layer.findLocator("Lct_Pos_00")->m_WorldPos.GetY();
-        const nn::util::Vector3f& choicePos = m_Units[m_Choice].getLocatorPos("Lct_C_", nullptr);
-        nn::util::Float3 pos = {choicePos.GetX(), choicePos.GetY(), choicePos.GetZ()};
+        f32 topY = LocatorPos(m_Layer, "Lct_Pos_00").GetY();
+        const nn::util::Vector3f& choicePos = LocatorPos(m_Units[m_Choice], "Lct_C_");
         if (m_Cursor.m_Model != nullptr) {
-            pos.y = std::fmin(std::fmax(pos.y, rowHeight * 6.0f + topY), topY);
-            m_Cursor.m_Model->m_Translate = math::Vec3(pos.x, pos.y, pos.z)._v;
+            nn::util::Vector3f pos = choicePos;
+            pos.SetY(std::fmin(std::fmax(pos.GetY(), rowHeight * 6.0f + topY), topY));
+            m_Cursor.m_Model->m_Translate = pos._v;
         }
         break;
     }
@@ -415,37 +458,42 @@ void TouRanking::update() {
             msg::Message* message = new msg::Message(manager, param);
             manager->m_Messages.push_back(*message);
             *m_Message = msg::Handle<msg::Message>(message);
-            m_Message->get()->m_Pos = math::Vec3(nn::util::Vector3f::ConstantZero._v);
-            m_Message->get()->m_OpenRequest = true;
+            (*m_Message)->m_Pos.set_z(10.0f);
+            (*m_Message)->m_OpenRequest = true;
         }
         break;
     case 5: {
-        msg::Message* message = m_Message->get();
+        msg::Message* message = (*m_Message).operator->();
         if (message->m_State != msg::Message::STATE_IDLE) {
             break;
         }
         m_State = 6;
-        Selector* selector = new Selector(m_Manager);
-        m_Manager->m_Items.push_back(*selector);
+        Manager* manager = g_Manager;
+        Selector* selector = new Selector(manager);
+        manager->m_Items.push_back(*selector);
         m_Selector = selector;
         selector->setup("stg3_tou_480_yn", nullptr, ~0u);
-        selector->m_CellPos = math::Vec3(nn::util::Vector3f::ConstantZero._v);
-        for (Selector::Cell* cell : selector->m_Cells) {
-            cell->m_Pos = selector->m_CellPos;
+        Selector* s = m_Selector;
+        s->m_CellPos = math::Vec3(0.0f, 0.0f, 10.0f);
+        for (Selector::Cell* cell : s->m_Cells) {
+            const math::Vec3& p = s->m_CellPos;
+            cell->m_Pos = math::Vec3(p.get_x(), p.get_y(), p.get_z());
         }
-        selector->m_NoDefault = true;
-        selector->m_DefaultChoice = ((selector->m_Choices & 1) + ((selector->m_Choices >> 1) & 1)) - 1;
-        if (!selector->m_Cells.empty()) {
-            s32 count = static_cast<s32>(selector->m_Cells.size());
-            selector->m_CursorRow = count > 0 ? 0 : count - 1;
+        Selector* s2 = m_Selector;
+        s2->m_NoDefault = true;
+        s2->m_DefaultChoice = ((s2->m_Choices & 1) + ((s2->m_Choices >> 1) & 1)) - 1;
+        Selector* s3 = m_Selector;
+        if (!s3->m_Cells.empty()) {
+            s3->m_CursorRow = std::min<s32>(static_cast<s32>(s3->m_Cells.size()) - 1, 0);
         }
-        selector->pad_6f0 = true;
-        selector->pad_6f1 = true;
-        selector->m_Decided = true;
-        selector->pad_6f4 = false;
-        selector->m_DecideWait = 2;
-        selector->pad_730 = 0;
-        selector->m_SkipOpenAnim = false;
+        Selector* s4 = m_Selector;
+        s4->pad_6f0 = true;
+        s4->pad_6f1 = true;
+        s4->m_Decided = true;
+        s4->pad_6f4 = false;
+        s4->m_DecideWait = 2;
+        s4->pad_730 = 0;
+        s4->m_SkipOpenAnim = false;
         break;
     }
     case 6: {
@@ -456,7 +504,7 @@ void TouRanking::update() {
             m_Result = tou_main::GetListFighterNo(m_Choice);
         }
         m_Selector->close();
-        msg::Message* message = m_Message->get();
+        msg::Message* message = (*m_Message).operator->();
         message->m_OpenRequest = false;
         if (message->m_State < msg::Message::STATE_READY) {
             message->m_CloseRequest = true;
@@ -480,7 +528,7 @@ void TouRanking::update() {
             break;
         }
         m_Window.playAnim("Wdw_Common_In", 0, false, false, false);
-        snd::se::Play("", "SE_SYS_Arena_Window_Open", snd::Fade(0.0f), 0.0f, 1.0f);
+        PlaySe("SE_SYS_Arena_Window_Open");
         m_State = 2;
         break;
     }
@@ -501,11 +549,11 @@ void TouRanking::update() {
             m_Units[i].update();
         }
         if (!m_Units[i].m_Parts.empty()) {
-            f32 rowHeight =
-                m_Layer.findLocator("Lct_Pos_Hight")->m_WorldPos.GetY() - m_Layer.findLocator("Lct_Pos_00")->m_WorldPos.GetY();
+            f32 rowTop = LocatorPos(m_Layer, "Lct_Pos_00").GetY();
+            f32 rowHeight = LocatorPos(m_Layer, "Lct_Pos_Hight").GetY() - rowTop;
             for (s32 j = 0; j < ROW_COUNT; j++) {
                 if (m_Units[j].m_Model != nullptr) {
-                    m_Units[j].m_Model->m_Translate = nn::util::Vector3f::ConstantZero._v;
+                    m_Units[j].m_Model->m_Translate = math::Vec3()._v;
                 }
                 m_Layer.attach("Lct_Pos_00", &m_Units[j], math::Vec3(0.0f, rowHeight * j - m_Scroll, 0.0f));
             }

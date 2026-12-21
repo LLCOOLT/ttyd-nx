@@ -84,7 +84,9 @@ void qqsortPointers(void** ptrs, size_t num) {
         s_Tail = &base[n - 1];
         if (n == 2) {
             if (s_Compare(*base, *s_Tail) > 0) {
-                Swap(base, s_Tail);
+                s_Swap = *base;
+                *base = *s_Tail;
+                *s_Tail = s_Swap;
             }
             return;
         }
@@ -109,12 +111,16 @@ void qqsortPointers(void** ptrs, size_t num) {
                     *mid = *s_Tail;
                     *s_Tail = s_Swap;
                 } else {
-                    Swap(base, s_Tail);
+                    s_Swap = *base;
+                    *base = *s_Tail;
+                    *s_Tail = s_Swap;
                 }
             } else if (firstMid > 0) {
                 Swap(base, mid);
             } else if (s_Compare(*mid, *s_Tail) > 0) {
-                Swap(mid, s_Tail);
+                s_Swap = *mid;
+                *mid = *s_Tail;
+                *s_Tail = s_Swap;
             }
             if (n == 3) {
                 return;
@@ -123,104 +129,128 @@ void qqsortPointers(void** ptrs, size_t num) {
             s_Gt = s_Tail;
             s_Hi = s_Tail - 1;
         } else {
-            // TODO: main computes the sample size from the bit length of `n` folded to a
-            // constant (s = n != 0); the GameCube release samples about sqrt(n) elements.
-            size_t s = n != 0 ? 1 : 0;
-            size_t g = s != 0 ? n / s : 0;
-            mid = &base[g * (s - 1)];
+            // The sample: one element in g. Its size tests the low half of n through a shift (n << 32),
+            // which keeps main's `csinc` select; testing `s` itself folds it into a `cset`.
+            s32 s = n;
+            if ((n << 32) != 0) {
+                s = 1;
+            }
+            size_t g = n / s;
+            mid = &base[g * (s / 2)];
+            s_Tail = &base[g * (s - 1)];
             void** first = base;
             // Quickselect the median of the sample into *mid.
             do {
-                size_t half = (mid - first) / 2;
-                void** pivot = &first[(g != 0 ? half / g : 0) * g];
+                void** pivot = &first[(s_Tail - first) / 2 / g * g];
+                s_Gt = s_Tail;
+                s_Hi = s_Tail;
                 s_Lo = first;
-                s_Hi = s_Gt = mid;
-                while (s_Lo <= s_Hi) {
+                while (s_Hi >= s_Lo) {
+                sbody:
                     s32 c = s_Compare(*s_Hi, *pivot);
                     if (c > 0) {
                         s_Gt = s_Hi;
                     } else if (c < 0) {
-                        bool swapped = false;
-                        while (s_Lo < s_Hi) {
-                            s32 d = s_Compare(*s_Lo, *pivot);
+                        s32 d;
+                        while (true) {
+                            if (s_Lo >= s_Hi) {
+                                goto sampled;
+                            }
+                            d = s_Compare(*s_Lo, *pivot);
                             if (d >= 0) {
-                                Swap(s_Lo, s_Hi);
-                                if (d > 0) {
-                                    s_Gt = s_Hi;
-                                } else {
-                                    pivot = s_Hi;
-                                }
-                                s_Lo += g;
-                                swapped = true;
                                 break;
                             }
                             s_Lo += g;
                         }
-                        if (!swapped) {
-                            break;
+                        s_Swap = *s_Lo;
+                        *s_Lo = *s_Hi;
+                        *s_Hi = s_Swap;
+                        if (d > 0) {
+                            s_Gt = s_Hi;
+                        } else {
+                            pivot = s_Hi;
                         }
+                        s_Lo += g;
+                        s_Hi -= g;
+                        if (s_Hi >= s_Lo) {
+                            goto sbody;
+                        }
+                        break;
                     }
                     s_Hi -= g;
                 }
+            sampled:
                 if (s_Gt < pivot) {
                     Swap(s_Gt, pivot);
                     s_Gt += g;
                 }
-                if (s_Gt <= first) {
+                if (s_Gt <= mid) {
+                    first = s_Gt;
+                } else if (s_Hi >= mid) {
+                    s_Tail = s_Hi;
+                } else {
                     break;
                 }
-                first = s_Gt;
-            } while (first < mid);
+            } while (first < s_Tail);
             s_Lo = base;
             s_Hi = s_Gt = s_Tail = &base[n - 1];
         }
         // The three-way partition around *mid.
-        while (s_Hi >= s_Lo) {
+        if (s_Hi >= s_Lo) {
+            do {
+            body:
             s32 c = s_Compare(*s_Hi, *mid);
             if (c > 0) {
                 s_Gt = s_Hi;
             } else if (c < 0) {
-                bool swapped = false;
-                while (s_Lo < s_Hi) {
-                    s32 d = s_Compare(*s_Lo, *mid);
+                s32 d;
+                while (true) {
+                    if (s_Lo >= s_Hi) {
+                        goto partitioned;
+                    }
+                    d = s_Compare(*s_Lo, *mid);
                     if (d >= 0) {
-                        Swap(s_Lo, s_Hi);
-                        if (d > 0) {
-                            s_Gt = s_Hi;
-                        } else {
-                            mid = s_Hi;
-                        }
-                        s_Lo++;
-                        swapped = true;
                         break;
                     }
                     s_Lo++;
                 }
-                if (!swapped) {
-                    break;
+                s_Swap = *s_Lo;
+                *s_Lo = *s_Hi;
+                *s_Hi = s_Swap;
+                if (d > 0) {
+                    s_Gt = s_Hi;
+                } else {
+                    mid = s_Hi;
                 }
+                s_Lo++;
+                s_Hi--;
+                if (s_Hi >= s_Lo) {
+                    goto body;
+                }
+                break;
             }
             s_Hi--;
+            } while (s_Hi >= s_Lo);
         }
+    partitioned:
         if (s_Gt < mid) {
-            Swap(s_Gt, mid);
-            s_Gt++;
+            s_Swap = *s_Gt;
+            *s_Gt++ = *mid;
+            *mid = s_Swap;
         }
         // Recurse into the smaller side, loop on the larger.
-        void** low;
-        void** high;
         if (s_Hi - base < s_Tail - s_Gt) {
-            low = base;
-            high = s_Hi;
+            s_Lo = s_Hi;
+            s_Hi = base;
             base = s_Gt;
         } else {
-            low = s_Gt;
-            high = s_Tail;
+            s_Lo = s_Tail;
             s_Tail = s_Hi;
+            s_Hi = s_Gt;
         }
         n = s_Tail - base + 1;
-        if (high > low) {
-            qqsortPointers(low, high - low + 1);
+        if (s_Lo > s_Hi) {
+            qqsortPointers(s_Hi, s_Lo - s_Hi + 1);
         }
     } while (n > 1);
 }

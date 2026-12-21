@@ -570,10 +570,10 @@ extern const s64 g_StatusChangeMsgIndex[25];
 // 0x71004bdd90
 void BattleStatusChangeInfoSetAnnouce(BTLUNIT* unit, s32 type, s32 strength, s32 changed) {
     unit::StatusChangeInfo* e = unit->m_StatusChangeInfo;
-    s8 pri = GetStatusChangePriority(type);
+    s32 pri = GetStatusChangePriority(type);
     s32 i;
     for (i = 0; i < STATUS_CHANGE_INFO_MAX; i++) {
-        if (GetStatusChangePriority(e[i].m_Status) <= pri) {
+        if (pri >= GetStatusChangePriority(e[i].m_Status)) {
             break;
         }
     }
@@ -588,12 +588,13 @@ void BattleStatusChangeInfoSetAnnouce(BTLUNIT* unit, s32 type, s32 strength, s32
         e[i].m_Status = type;
     } else {
         unit::StatusChangeInfo tmp;
+        unit::StatusChangeInfo swap;
         tmp.m_Status = type;
         tmp.m_Strength = strength;
         tmp.m_Changed = changed;
         tmp.m_Serial = serial;
         for (; i < STATUS_CHANGE_INFO_MAX; i++) {
-            unit::StatusChangeInfo swap = e[i];
+            swap = e[i];
             e[i] = tmp;
             tmp = swap;
         }
@@ -721,13 +722,13 @@ bool BattleStatusChangeMsgMain() {
                 work.m_Values[i].m_Type = unit::UNITWORK_INT;
                 work.m_Values[i].m_Value = 0;
             }
-            memset(work.m_Data, 0, sizeof(work.m_Data));
+            memset(work.m_Text, 0, sizeof(work.m_Text) + sizeof(f32) * 3);
             work.m_Place.m_Window = 0;
             if (msg->m_Strength >= 1) {
                 work.m_Values[0].m_Value = msg->m_Strength;
             }
-            work.m_Message.m_Frames = msg->m_Timer;
-            strcpy(work.m_Message.m_Text, label);
+            work.m_Frames = msg->m_Timer;
+            strcpy(work.m_Text, label);
             msg->m_Timer += 6.0f;
             wp->m_UIManager->getUI<ui::UIMessage>()->announce();
         }

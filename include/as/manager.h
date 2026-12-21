@@ -76,7 +76,7 @@ public:
                                       s32 priority, s32 runCtrl, u32 flags);
     ContextHandle createNamedMethodContext(const char* name, const ScriptHandle& script, void* object,
                                            const char* ns, const char* type, const char* decl,
-                                           s32 priority, s32 runCtrl, u32 flags);
+                                           s32 priority, s32 runCtrl, u64 flags);
     // The parts every createContext form shares (inline): a context of `owner` named `name`
     // (with its address appended when `serial`) in list `priority`, null when the script has no
     // module; and the start of `context` running `func`, on `object` for a method.
@@ -260,8 +260,12 @@ public:
         u32 thread = g_ProxyAS->GetThreadIndex();
         g_Manager->m_ContextStacks[thread][g_Manager->m_ContextDepths[thread]] = nullptr;
         g_Manager->m_ContextDepths[thread]--;
-        g_Manager->m_CurrentContexts[thread] =
+        // Both slots are addressed before the copy (destroyContext's two inlined copies are
+        // tail-merged around the load and store only in that order).
+        asIScriptContext*& top =
             g_Manager->m_ContextStacks[thread][g_Manager->m_ContextDepths[thread]];
+        asIScriptContext*& current = g_Manager->m_CurrentContexts[thread];
+        current = top;
     }
 
     // The same without the null checks: only valid while the thread runs a script.

@@ -11,6 +11,9 @@ bool RoadData::forEachCurve(const char* name, const std::function<void(CRCurve*,
                             bool exclusive) const {
     CRCurve* curve = m_Curves;
     size_t length = startWith ? strlen(name) : 0;
+    if (m_CurveCount <= 0) {
+        return false;
+    }
     s32 count = 0;
     for (s32 i = 0; i < m_CurveCount; i++, curve++) {
         bool match = startWith ? strncmp(curve->m_Name, name, length) == 0 : strcmp(curve->m_Name, name) == 0;
@@ -18,7 +21,7 @@ bool RoadData::forEachCurve(const char* name, const std::function<void(CRCurve*,
             func(curve, false);
             count++;
             if (!exclusive && !startWith) {
-                break;
+                return count != 0;
             }
         } else if (exclusive) {
             func(curve, true);
@@ -36,6 +39,9 @@ bool RoadData::forEachPlayModel(const char* name, const std::function<void(int, 
     } else {
         length = 0;
     }
+    if (m_PlayModelCount <= 0) {
+        return false;
+    }
     s32 count = 0;
     RoadPlayModel* model = m_PlayModels;
     for (s32 i = 0; i < m_PlayModelCount; i++, model++) {
@@ -48,7 +54,7 @@ bool RoadData::forEachPlayModel(const char* name, const std::function<void(int, 
             func(i, false);
             count++;
             if (!exclusive && !startWith) {
-                break;
+                return count != 0;
             }
         }
     }

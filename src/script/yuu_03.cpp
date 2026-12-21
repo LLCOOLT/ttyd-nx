@@ -735,7 +735,7 @@ void resetRace() {
 // its holes.
 static inline f32 GetCourseHeight(f32 x, f32 z) {
     if (x >= -43.0f && x < 347.0f && z >= -15.0f && z < 15.0f) {
-        f32 cell = static_cast<s32>((x + 43.0f) / 5.0f) + static_cast<s32>((z + 15.0f) / 5.0f) * 78;
+        f32 cell = static_cast<s32>(std::floor((x + 43.0f) / 5.0f)) + static_cast<s32>(std::floor((z + 15.0f) / 5.0f)) * 78;
         s16 height = (&g_Course[0][0])[static_cast<s32>(cell)];
         if (height == -50 || height == 0) {
             return height;
@@ -749,8 +749,8 @@ static inline f32 GetCourseHeight(f32 x, f32 z) {
 static inline u32 GetCourseTile(f32 x) {
     u32 tile = 0;
     if (!(x > 302.0f)) {
-        s64 at = static_cast<s32>((x + 43.0f) / 5.0f) << 1;
-        tile = s_Course[at] * 10 + s_Course[at + 1] - '0' * 11;
+        const char* at = &s_Course[static_cast<s32>(std::floor((x + 43.0f) / 5.0f)) << 1];
+        tile = static_cast<s8>(at[0]) * 10 + static_cast<s8>(at[1]) - '0' * 11;
     }
     return tile;
 }
@@ -915,15 +915,26 @@ void updateRace() {
     }
     // By group (0 every running plain runner, 1 to 3 the plain kinds): the nearest distance to
     // Mario and the farthest and nearest x.
-    f32 nearest[4] = {10000.0f, 10000.0f, 10000.0f, 10000.0f};
-    f32 maxX[4] = {-10000.0f, -10000.0f, -10000.0f, -10000.0f};
-    f32 minX[4] = {10000.0f, 10000.0f, 10000.0f, 10000.0f};
-    f32 frames[4];
+    f32 nearest[4];
+    f32 maxX[4];
+    f32 minX[4];
     for (s32 i = 0; i < 4; i++) {
-        frames[i] = wld::fld::nannpc::GetEntryAnimeFrame(45 + i);
+        nearest[i] = 10000.0f;
+        maxX[i] = -10000.0f;
+        minX[i] = 10000.0f;
     }
-    f32* lowest = std::min_element(frames, frames + 4);
-    f32 frame = *lowest;
+    f32 frame;
+    s32 pose;
+    {
+        f32 frames[4];
+        for (s32 i = 0; i < 4; i++) {
+            frames[i] = wld::fld::nannpc::GetEntryAnimeFrame(45 + i);
+        }
+        f32* lowest = std::min_element(frames, frames + 4);
+        frame = *lowest;
+        pose = static_cast<s32>(lowest - frames);
+    }
+    bool slit = mario->m_Pera->m_Type == wld::chr::PERA_SLIT;
 
     // The fans' boxes, from the map's shapes named after them.
     g_Fans.clear();
@@ -955,18 +966,15 @@ void updateRace() {
     }
 
     if (wld::fld::nannpc::GetMassWork().num > 0) {
-        s32 pose = static_cast<s32>(lowest - frames);
-        bool slit = mario->m_Pera->m_Type == wld::chr::PERA_SLIT;
         math::Vec3 touch = slit ? math::Vec3(1.3f, 2.5f, 2.5f) : math::Vec3(2.5f, 2.5f, 2.5f);
         f32 cheerExcite = std::fmin(std::fmax(frame, 1.0f), 29.0f);
         f32 calmExcite = std::fmin(std::fmax(30.0f - frame, 1.0f), 29.0f);
-        for (s32 i = 0; i < wld::fld::nannpc::GetMassWork().num; i++) {
-            Runner* runner = &runners[i];
-            wld::fld::nannpc::MassNpc* npc = &table[i];
+        Runner* runner = runners;
+        wld::fld::nannpc::MassNpc* npc = table;
+        for (s32 i = 0; i < wld::fld::nannpc::GetMassWork().num; i++, runner++, npc++) {
             if (!g_RacePlaying) {
                 continue;
             }
-            math::Vec3 pos = npc->pos;
             if (runner->m_State == RUNNER_STATE_GOAL) {
                 if (runner->m_Cheer) {
                     runner->m_Cheer = false;
@@ -982,6 +990,7 @@ void updateRace() {
                 }
                 // Making room at the goal for a runner just behind.
                 if (std::uniform_int_distribution<s32>(0, 1000)(math::g_RandomEngine) < 500) {
+                    math::Vec3 pos = npc->pos;
                     for (s32 j = 0; j < wld::fld::nannpc::GetMassWork().num; j++) {
                         Runner* other = &g_Race.m_Runners[j];
                         if (other->m_State == RUNNER_STATE_GOAL && other != runner) {
@@ -994,9 +1003,11 @@ void updateRace() {
                             }
                         }
                     }
+                    npc->pos = pos;
                 }
-                npc->pos = pos;
-            } else if (runner->m_State == RUNNER_STATE_FALLEN) {
+            } else {
+                math::Vec3 pos = npc->pos;
+                if (runner->m_State == RUNNER_STATE_FALLEN) {
                 if (pos.get_y() > -50.0f) {
                     pos.set_y(pos.get_y() + runner->m_SpeedY);
                     npc->pos = pos;
@@ -1083,23 +1094,35 @@ void updateRace() {
                     case 13:
                     case 14:
                     case 15:
-                    case 16:
-                    case 17:
-                    case 18:
-                    case 19:
-                    case 20:
-                    case 21:
-                    case 22:
-                    case 23: {
-                        s32 row = (tile - 12) / 4;
-                        if (runner->m_Move <= static_cast<s32>(tile - 12 - row * 4)) {
-                            math::Vec3 to = GetSteer(here, lane * 10.0f + (row - 1) * 10.0f + 0.0f, runner->m_Stamina);
+                        if (runner->m_Move <= static_cast<s32>(tile - 12)) {
+                            math::Vec3 to = GetSteer(here, lane * 10.0f + -10.0f + 0.0f, runner->m_Stamina);
                             if (__builtin_fabsf(to.get_z()) <= pattern->m_SteerLimit) {
                                 dir = to;
                             }
                         }
                         break;
-                    }
+                    case 16:
+                    case 17:
+                    case 18:
+                    case 19:
+                        if (runner->m_Move <= static_cast<s32>(tile - 16)) {
+                            math::Vec3 to = GetSteer(here, lane * 10.0f + 0.0f + 0.0f, runner->m_Stamina);
+                            if (__builtin_fabsf(to.get_z()) <= pattern->m_SteerLimit) {
+                                dir = to;
+                            }
+                        }
+                        break;
+                    case 20:
+                    case 21:
+                    case 22:
+                    case 23:
+                        if (runner->m_Move <= static_cast<s32>(tile - 20)) {
+                            math::Vec3 to = GetSteer(here, lane * 10.0f + 10.0f + 0.0f, runner->m_Stamina);
+                            if (__builtin_fabsf(to.get_z()) <= pattern->m_SteerLimit) {
+                                dir = to;
+                            }
+                        }
+                        break;
                     case 24:
                     case 25:
                     case 26:
@@ -1110,16 +1133,16 @@ void updateRace() {
                         dodge = 2;
                         break;
                     default:
-                        if (runner->m_Cheer) {
-                            dodge = pattern->m_Dodge == 1 ? 1 : (pattern->m_Dodge == 2 ? 2 : 0);
-                        }
                         break;
                     }
+                    if (dodge == 0 && runner->m_Cheer) {
+                        dodge = pattern->m_Dodge == 1 ? 1 : (pattern->m_Dodge == 2 ? 2 : 0);
+                    }
                     // Off the course or over a hole ahead: stop, or turn aside.
-                    f32 nextX = x + dir.get_x() * runner->m_Speed;
-                    f32 nextZ = z + dir.get_z() * runner->m_Speed;
-                    if (!(nextX >= -43.0f && nextX < 347.0f && nextZ >= -15.0f && nextZ < 15.0f) ||
-                        GetCourseHeight(nextX, nextZ) <= -10.0f) {
+                    math::Vec3 next = here + dir * runner->m_Speed;
+                    if (!(next.get_x() >= -43.0f && next.get_x() < 347.0f && next.get_z() >= -15.0f &&
+                          next.get_z() < 15.0f) ||
+                        GetCourseHeight(next.get_x(), next.get_z()) <= -10.0f) {
                         if (dodge == 1) {
                             dir = math::Vec3(0.0f, 0.0f, 0.0f);
                         } else if (dodge == 2) {
@@ -1132,6 +1155,8 @@ void updateRace() {
                             case 25:
                             case 26:
                             case 27:
+                                dir = left ? math::Vec3(0.0f, 0.0f, 1.0f) : math::Vec3(0.0f, 0.0f, -1.0f);
+                                break;
                             case 16:
                             case 17:
                             case 18:
@@ -1142,13 +1167,13 @@ void updateRace() {
                             case 21:
                             case 22:
                             case 23:
-                                dir = math::Vec3(0.0f, 0.0f, -1.0f);
+                                dir = math::Vec3(0.0f, 0.0f, 1.0f);
                                 break;
                             case 12:
                             case 13:
                             case 14:
                             case 15:
-                                dir = math::Vec3(0.0f, 0.0f, 1.0f);
+                                dir = math::Vec3(0.0f, 0.0f, -1.0f);
                                 break;
                             default:
                                 break;
@@ -1265,6 +1290,8 @@ void updateRace() {
                 pos = math::Vec3(x, y, z);
                 npc->pos = pos;
             }
+            }
+            math::Vec3 pos = npc->pos;
             // The special runners' voices follow them.
             s32 kind = runner->m_Kind;
             snd::Handle actor;
@@ -1346,12 +1373,13 @@ void updateRace() {
         StopRaceSounds();
     }
     // Mario's place now: one more than the runners ahead of him or at the goal.
+    wld::fld::nannpc::MassNpc* crowd = wld::fld::nannpc::GetMassWork().table.get();
     g_Race.m_NowRanking = 1;
-    wld::fld::nannpc::MassWork& crowd = wld::fld::nannpc::GetMassWork();
-    for (s32 i = 0; i < crowd.num; i++) {
+    wld::fld::player::Player* me = wld::fld::player::g_Manager->find("mario");
+    for (s32 i = 0; i < wld::fld::nannpc::GetMassWork().num; i++) {
         Runner* runner = &g_Race.m_Runners[i];
         if (runner->m_State != RUNNER_STATE_FALLEN &&
-            (runner->m_State == RUNNER_STATE_GOAL || marioPos.get_x() < crowd.table[i].pos.get_x())) {
+            (runner->m_State == RUNNER_STATE_GOAL || me->m_Position.get_x() < crowd[i].pos.get_x())) {
             g_Race.m_NowRanking++;
         }
     }

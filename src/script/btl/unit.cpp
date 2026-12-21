@@ -3715,7 +3715,8 @@ static const s32 CONFUSE_STEP_RUN_WEAPON = 30;
 static const u32 CONFUSE_CHOOSE_TRIES = 20;
 
 // Frees an owned string or `any` of `value` without marking it empty (Variable::clear() without
-// its TYPE_NONE stores): main has no type store before GetAndRunConfuseActEvent's TYPE_INT.
+// its TYPE_NONE stores): main has no type store before the TYPE_INT of GetAndRunConfuseActEvent
+// and EnemyItemUse.
 static inline void DropOwnedValue(as::Variable& value) {
     if (value.m_Type == as::Variable::TYPE_STRING) {
         as::string* str = value.m_Value.str;
@@ -4055,14 +4056,25 @@ static const s32 ENEMY_ITEM_STEP_LOAD = 0;
 static const s32 ENEMY_ITEM_STEP_RUN = 1;
 static const s32 ENEMY_ITEM_STEP_WAIT = 2;
 
-// The weapon an enemy uses the item weapon `weapon` with: its "_E" variant when there is one.
-static inline __attribute__((always_inline)) data::WEAPON* GetEnemyItemWeapon(const as::string& weapon) {
-    as::string enemy(weapon + "_E");
+// The weapon an enemy uses the item weapon `weapon` with: `enemy` (its "_E" variant) when there
+// is one.
+static inline __attribute__((always_inline)) data::WEAPON* FindEnemyItemWeapon(const as::string& enemy,
+                                                                            const as::string& weapon) {
     data::WEAPON* found = data::g_WeaponTable.Find(enemy.c_str());
     if (found == nullptr) {
         found = data::g_WeaponTable.Find(weapon.c_str());
     }
     return found;
+}
+
+// FAKE: `handle = from` written out, the pointer looked up from `from` (as::Handle::operator= is
+// out of line and inlined only at link time): main drops the assignment's index test together
+// with the get() after it on the path where the store through get() would be undefined
+// (docs/FAKES.md).
+static inline void AssignItemEvent(as::ContextHandle& handle, const as::ContextHandle& from) {
+    handle.m_Serial = from.m_Serial;
+    handle.m_Index = from.m_Index;
+    handle.m_Ptr = from.get();
 }
 
 // 0x7100741530
@@ -4072,7 +4084,7 @@ static void EnemyItemUse(s32 id, const as::string& weapon) {
     as::Context* context = as::Context::current();
     s32 index = wld::btl::BattleTransID(context, id);
     BTLUNIT* unit = (static_cast<u32>(index) < 64) ? wld::btl::g_BattleWork->m_Units[index] : nullptr;
-    context->m_NativeWork.clear();
+    DropOwnedValue(context->m_NativeWork);
     context->m_NativeWork.m_Type = as::Variable::TYPE_INT;
     static as::ContextHandle s_ItemEvent;
     as::Context* current = as::Context::current();
@@ -4085,34 +4097,34 @@ static void EnemyItemUse(s32 id, const as::string& weapon) {
     }
     switch (context->m_NativeWork.m_Value.i) {
     case ENEMY_ITEM_STEP_LOAD: {
-        data::WEAPON* data = GetEnemyItemWeapon(weapon);
+        as::string enemy(weapon + "_E");
+        data::WEAPON* data = FindEnemyItemWeapon(enemy, weapon);
         LoadItemScript(data->m_SubScript, data->m_SubScriptFunc);
         context->m_NativeWork.m_Value.i++;
     }
     // fall through
     case ENEMY_ITEM_STEP_RUN: {
         if (!g_ItemScript.get()->isLoaded()) {
-            as::Context::current()->wait();
-            return;
+            break;
         }
-        data::WEAPON* data = GetEnemyItemWeapon(weapon);
-        s_ItemEvent = RunUnitEvent(unit->m_ScriptRes, unit->m_UnitData->m_ScriptName, unit->m_Id, "EnemyItemUse",
-                                   data->m_AttackEvent, context->m_Priority);
+        as::string enemy(weapon + "_E");
+        data::WEAPON* data = FindEnemyItemWeapon(enemy, weapon);
+        AssignItemEvent(s_ItemEvent, RunUnitEvent(unit->m_ScriptRes, unit->m_UnitData->m_ScriptName, unit->m_Id,
+                                                  "EnemyItemUse", data->m_AttackEvent, context->m_Priority));
         s_ItemEvent.get()->m_BattleUnitId = unit->m_Id;
         context->m_NativeWork.m_Value.i++;
-        break;
     }
+    // fall through
     case ENEMY_ITEM_STEP_WAIT:
+        if (!IsEventBusy(s_ItemEvent)) {
+            as::Context::current()->done();
+            return;
+        }
         break;
     default:
-        as::Context::current()->wait();
-        return;
+        break;
     }
-    if (IsRunningEvent(s_ItemEvent)) {
-        as::Context::current()->wait();
-        return;
-    }
-    as::Context::current()->done();
+    as::Context::current()->wait();
 }
 // 0x7100741eb0
 // Plays the sound `flag` from the unit's body.
@@ -4502,9 +4514,17 @@ static void GetTakeoffPosition(s32 id, s32 t_unit, s32 t_parts, f32& x, f32& y, 
             z = tp->m_Position.get_z();
         }
         x += tp->m_HitBaseOffset.get_x() * target->m_StatusMg * static_cast<f32>(dir);
-        z += target->m_StatusMg * tp->m_HitBaseOffset.get_z();
+        {
+            math::Vec3 off = tp->m_HitBaseOffset;
+            f32 mg = target->m_StatusMg;
+            z += off.get_z() * mg;
+        }
         x += tp->m_HitOffset.get_x() * target->m_StatusMg * static_cast<f32>(dir);
-        z += target->m_StatusMg * tp->m_HitOffset.get_z();
+        {
+            math::Vec3 off = tp->m_HitOffset;
+            f32 mg = target->m_StatusMg;
+            z += off.get_z() * mg;
+        }
 
         WeaponTargetWork work;
         memset(&work, 0, sizeof(work));
@@ -4539,7 +4559,14 @@ static void GetTakeoffPosition(s32 id, s32 t_unit, s32 t_parts, f32& x, f32& y, 
             }
             if (tp == np) {
                 f32 jump = static_cast<f32>(tp->m_Data->m_JumpOffset) + 60.0f;
+                // FAKE: an unused getHitPos call (defined in btlunit.cpp, so opaque until the
+                // ThinLTO back end inlines it to nothing) keeps the pre-link GVN from forwarding
+                // x into this arm, and the assume adds one memory-dependent instruction between
+                // the face read and the x read, so Reassociate ranks x above `jump * face` and
+                // puts the product on the left of the add as main does (docs/FAKES.md).
+                (void)nearest->getHitPos(np);
                 s32 face = g_BattleWork->m_Alliances[belong].m_FaceDirection;
+                __builtin_assume(face != 0);
                 if (token & UNITTOKEN_CONFUSE_ACT) {
                     x -= jump * static_cast<f32>(face);
                 } else {
@@ -4556,10 +4583,12 @@ static void GetTakeoffPosition(s32 id, s32 t_unit, s32 t_parts, f32& x, f32& y, 
                     a = static_cast<f32>(face * -30);
                     b = -((static_cast<f32>(tp->m_Data->m_JumpOffset) + 30.0f) * static_cast<f32>(face));
                 }
-                if (std::fabs(from_x - (x + a)) > std::fabs(from_x - (x + b))) {
-                    x = x + b;
+                f32 xa = x + a;
+                f32 xb = x + b;
+                if (std::fabs(from_x - xa) > std::fabs(from_x - xb)) {
+                    x = xb;
                 } else {
-                    x = x + a;
+                    x = xa;
                 }
             }
         } else {

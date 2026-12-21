@@ -724,7 +724,9 @@ const VoiceEntry s_VoiceTable[20] = {
 }  // namespace
 
 // 0x710028acc8
-const char* Manager::getHolder(const char* label) {
+// FAKE: noinline (docs/FAKES.md): main calls it out of line from PrintPartyHelp (script/msg.cpp),
+// which would inline it otherwise.
+__attribute__((noinline)) const char* Manager::getHolder(const char* label) {
     const TextAttr* attr = FindTextAttr(m_Files, label);
     if (attr == nullptr) {
         return nullptr;
@@ -776,20 +778,38 @@ found:
 // would inline this draft otherwise (smaller than the original, or another shape).
 __attribute__((noinline)) u32 Manager::getSortIndex(const char* label) {
     s32 language = sys::g_Language;
-    const TextAttr* attr = FindTextAttr(m_Files, label);
-    if (attr == nullptr) {
-        return 0;
+    u32 result = 0;
+    for (const FileEntry& entry : m_Files) {
+        MessageFile* file = entry.first;
+        if (!file->isFlag(fs::File::FLAG_READY)) {
+            continue;
+        }
+        const LMS_MessageBinary* msg = file->m_Binary;
+        if (msg->lbl1 == -1) {
+            continue;
+        }
+        s32 index = LMS_GetTextIndexByLabel(msg, label);
+        if (index < 0) {
+            continue;
+        }
+        const u32* block = static_cast<const u32*>(msg->common.blocks[msg->atr1].data);
+        const TextAttr* attr = reinterpret_cast<const TextAttr*>(reinterpret_cast<const u8*>(block) + 8 + block[1] * index);
+        switch (language) {
+        case 6:
+        case 15:
+            result = attr->sortIndex[2];
+            break;
+        case 11:
+        case 16:
+            result = attr->sortIndex[1];
+            break;
+        default:
+            result = attr->sortIndex[0];
+            break;
+        }
+        break;
     }
-    switch (language) {
-    case 6:
-    case 15:
-        return attr->sortIndex[2];
-    case 11:
-    case 16:
-        return attr->sortIndex[1];
-    default:
-        return attr->sortIndex[0];
-    }
+    return result;
 }
 
 // 0x710028b014

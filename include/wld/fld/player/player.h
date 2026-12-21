@@ -419,11 +419,7 @@ struct Blink {
 struct StopRestart {
     StopRestart() = default;
     StopRestart(const StopRestart&) = default;
-    StopRestart(StopRestart&& other) noexcept
-        : name(std::move(other.name)),
-          context(other.context.get()),
-          mode(other.mode),
-          restart(other.restart) {}
+    StopRestart(StopRestart&&) = default;
     StopRestart& operator=(const StopRestart&) = default;
     StopRestart& operator=(StopRestart&&) = default;
 

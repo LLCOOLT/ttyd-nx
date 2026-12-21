@@ -79,8 +79,10 @@ void CombineAlbedoComponent::calc() {
         yAxis._v = vsubq_f32(yPos._v, at._v);
         nn::util::Vector3fType up;
         nn::util::VectorNormalize(&up, yAxis);
-        f32 scaleY = nn::util::neon::VectorLength(vsubq_f32(at._v, yPos._v));
-        f32 scaleX = nn::util::neon::VectorLength(vsubq_f32(at._v, xPos._v));
+        float32x4_t toY = vsubq_f32(at._v, yPos._v);
+        float32x4_t toX = vsubq_f32(at._v, xPos._v);
+        f32 scaleY = nn::util::neon::VectorLength(toY);
+        f32 scaleX = nn::util::neon::VectorLength(toX);
 
         cam::View* view = core->m_Camera->m_View;
         view->m_At._v = at._v;
@@ -109,16 +111,21 @@ void CombineAlbedoComponent::calc() {
         // The volume: scaled by the view size, at the view center moved by the offset (in y and z).
         nn::util::Vector2fType size = core->m_ViewSize;
         nn::util::Vector2fType center = core->m_ViewCenter;
-        f32 y = nn::util::VectorGetY(center) + core->m_Offset.x;
+        f32 volumeY = nn::util::VectorGetY(center);
         f32 z = 0.0f + core->m_Offset.y;
+        f32 shiftY = core->m_Offset.x;
         float32x4_t scale = nn::util::neon::VectorSet(nn::util::VectorGetX(size), nn::util::VectorGetY(size), 1.0f);
+        f32 y = volumeY + shiftY;
+        // The translation row is built as two halves (x, y) and (z, 0), joined at its store.
+        float32x2_t translateXY = {nn::util::VectorGetX(center), y};
+        float32x2_t translateZ = {z, 0.0f};
         const uint32x4_t maskX = {0xffffffff, 0, 0, 0};
         const uint32x4_t maskY = {0, 0xffffffff, 0, 0};
         const uint32x4_t maskZ = {0, 0, 0xffffffff, 0};
         core->m_VolumeMtx._m.val[0] = vreinterpretq_f32_u32(vandq_u32(vreinterpretq_u32_f32(scale), maskX));
         core->m_VolumeMtx._m.val[1] = vreinterpretq_f32_u32(vandq_u32(vreinterpretq_u32_f32(scale), maskY));
         core->m_VolumeMtx._m.val[2] = vreinterpretq_f32_u32(vandq_u32(vreinterpretq_u32_f32(scale), maskZ));
-        core->m_VolumeMtx._m.val[3] = nn::util::neon::VectorSet(nn::util::VectorGetX(center), y, z);
+        core->m_VolumeMtx._m.val[3] = vcombine_f32(translateXY, translateZ);
         core->m_VolumeMtx._m = nn::util::neon::MatrixMultiply4x3(core->m_VolumeMtx._m, world._m);
     } else {
         // Looks along z at the volume, from behind when mirrored.

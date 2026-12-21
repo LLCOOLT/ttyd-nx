@@ -110,6 +110,8 @@ Manager::Manager()
       m_EvtManager(nullptr), m_TriggerManager(nullptr), m_ActionManager(nullptr), m_Setting(),
       m_DefaultLength(), m_ListenerIndex(0), m_BadgeBGMMode(0), m_MoonMode(0), m_ListenerOffset(),
       m_UseListenerOffset(false), m_MasterVolume(1.0f), m_DummySurround(), m_ListenerParams(), m_PlayHistory() {
+    // The dummy surround's interior size is addressed once up front, before the set-up below.
+    f32* interiorSize = &m_DummySurround.interiorSize;
     ClearHandles();
     // The pools take their sizes from the memory proxy (as 16-bit counts); the voice buffers serve
     // the three kinds of voice.
@@ -129,12 +131,14 @@ Manager::Manager()
     g_FlagNames.Initialize(g_ProxyMem->GetPlayListCount());
     target::g_Target = target::BaseNX::Create(this);
     m_DummySurround.name = "Dummy";
-    m_DummySurround.interiorSize = 1.0f;
+    *interiorSize = 1.0f;
+    m_DummySurround.fadeTime = 340.0f;
     m_DummySurround.maxVolumeDistance = 1.0f;
     m_DummySurround.unitDistance = 20.0f;
-    m_DummySurround.fadeTime = 340.0f;
     memset(m_ListenerParams, 0, sizeof(m_ListenerParams));
-    memset(m_PlayHistory, 0, sizeof(m_PlayHistory));
+    // The history is cleared from an empty copy.
+    PlayList* emptyHistory[PLAY_HISTORY_COUNT] = {};
+    memcpy(m_PlayHistory, emptyHistory, sizeof(m_PlayHistory));
 }
 
 // 0x710002f2ec
@@ -914,7 +918,8 @@ VoiceHandle Manager::PlayVoice(const Handle& owner, const char* name, const char
                                const char* sub_name, const Handle& actor, const PlayParam& param,
                                const Handle& listener) {
     if (m_Finalized) {
-        return VoiceHandle();
+        VoiceHandle handle;
+        return handle;
     }
     s_Created->m_Mutex.Lock();
     CheckVoicePools();
@@ -924,22 +929,28 @@ VoiceHandle Manager::PlayVoice(const Handle& owner, const char* name, const char
         voice = m_VoicePool.Create(this, const_cast<Handle&>(owner).Get<Slot>(), name, flag_name, static_cast<s32>(flag_hash),
                                    sub_name, const_cast<Handle&>(actor).Get<Actor>(), param,
                                    const_cast<Handle&>(listener).Get<VoiceBase>());
+    }
+    // One info slot for the three data kinds, scoped to the whole function so that every return
+    // path shares its cleanup (and with it the single mutex-unlock tail).
+    union {
+        data::SeqVoiceInfo* seq;
+        data::VibrationInfo* vib;
+        data::VoiceInfo* voice;
+    } info;
+    if (id == static_cast<u32>(-1)) {
     } else if ((id & 0x02000000) != 0) {
-        data::SeqVoiceInfo* info = nullptr;
-        const data::SeqVoiceData* data = data::GetSeqVoiceData(id, &info, false);
-        voice = m_SeqVoicePool.Create(this, const_cast<Handle&>(owner).Get<Slot>(), name, data, info,
+        const data::SeqVoiceData* data = data::GetSeqVoiceData(id, &info.seq, false);
+        voice = m_SeqVoicePool.Create(this, const_cast<Handle&>(owner).Get<Slot>(), name, data, info.seq,
                                       reinterpret_cast<const data::VoiceBuffer*>(sub_name),
                                       const_cast<Handle&>(actor).Get<Actor>(), param,
                                       const_cast<Handle&>(listener).Get<Listener>());
     } else if ((id & 0x08000000) != 0) {
-        data::VibrationInfo* info = nullptr;
-        const data::VibrationData* data = data::GetVibrationData(id, &info, false);
-        voice = m_VibVoicePool.CreateInline(this, const_cast<Handle&>(owner).Get<Slot>(), name, data, info, nullptr,
+        const data::VibrationData* data = data::GetVibrationData(id, &info.vib, false);
+        voice = m_VibVoicePool.CreateInline(this, const_cast<Handle&>(owner).Get<Slot>(), name, data, info.vib, nullptr,
                                       sub_name, const_cast<Handle&>(actor).Get<Actor>(), param,
                                       const_cast<Handle&>(listener).Get<VoiceBase>());
     } else if ((id & 0x01000000) != 0) {
-        data::VoiceInfo* info = nullptr;
-        const data::VoiceData* data = data::GetVoiceData(id, &info, false);
+        const data::VoiceData* data = data::GetVoiceData(id, &info.voice, false);
         if (data->m_StreamType != 0) {
             const_cast<PlayParam&>(param).m_Count++;
             if (sub_name != nullptr) {
@@ -959,14 +970,14 @@ VoiceHandle Manager::PlayVoice(const Handle& owner, const char* name, const char
                 return handle;
             }
         }
-        data::VibrationInfo* vibInfo = nullptr;
+        data::VibrationInfo* vibInfo;
         const data::VibrationData* vibData = data::FindVibrationData(data->m_SoundLabel, &vibInfo);
         if (vibData != nullptr) {
             voice = m_VibVoicePool.New(this, const_cast<Handle&>(owner).Get<Slot>(), name, vibData, vibInfo, data,
                                          sub_name, const_cast<Handle&>(actor).Get<Actor>(), param,
                                          const_cast<Handle&>(listener).Get<VoiceBase>());
         } else {
-            voice = m_VoicePool.New(this, const_cast<Handle&>(owner).Get<Slot>(), name, data, info, sub_name,
+            voice = m_VoicePool.New(this, const_cast<Handle&>(owner).Get<Slot>(), name, data, info.voice, sub_name,
                                       const_cast<Handle&>(actor).Get<Actor>(), param,
                                       const_cast<Handle&>(listener).Get<VoiceBase>());
         }
@@ -982,15 +993,17 @@ VoiceHandle Manager::PlayVoice(const Handle& owner, const char* name, const char
         m_DefaultLength = voice->GetDistance();
         if (!voice->m_Invalid) {
             voice->Release();
-            s_Created->m_Mutex.Unlock();
             VoiceHandle handle;
+            s_Created->m_Mutex.Unlock();
             return handle;
         }
     }
-    VoiceHandle handle;
-    handle.Set(voice);
-    s_Created->m_Mutex.Unlock();
-    return handle;
+    {
+        VoiceHandle handle;
+        handle.Set(voice);
+        s_Created->m_Mutex.Unlock();
+        return handle;
+    }
 }
 
 namespace {

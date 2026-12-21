@@ -253,7 +253,9 @@ bool winMemoCanScroll(WinWork* wp, s32 page) {
 
 // Slides the memo's pages in up to `page` (each on channel 3 + its number).
 // 0x7100aa6e10
-void winMemoPagesIn(WinWork* wp, s32 page) {
+// FAKE: weak (docs/FAKES.md): it never reads its WinWork, which main's callers pass; for a
+// non-weak definition dead-argument elimination drops it at the calls.
+__attribute__((weak)) void winMemoPagesIn(WinWork* wp, s32 page) {
     if (page > 3) {
         return;
     }
@@ -274,7 +276,9 @@ void winMemoPagesIn(WinWork* wp, s32 page) {
 
 // Slides the memo's pages after `page` out.
 // 0x7100aa7700
-void winMemoPagesOut(WinWork* wp, s32 page) {
+// FAKE: weak (docs/FAKES.md): it never reads its WinWork, which main's callers pass; for a
+// non-weak definition dead-argument elimination drops it at the calls.
+__attribute__((weak)) void winMemoPagesOut(WinWork* wp, s32 page) {
     if (page > 3) {
         return;
     }
@@ -841,6 +845,17 @@ static s32 CountFortunesRead(const char* prefix) {
     return count;
 }
 
+// The label of the next goal's fortune ("%s_%04d" by uranaisi's data prefix) when `number` is the
+// loaded fortune's, else "".
+static as::string NextFortuneLabel(s32 number) {
+    if (number == uranaisi::g_Data.m_Entries[0].m_No) {
+        char label[0x80];
+        std::sprintf(label, "%s_%04d", uranaisi::g_Data.m_Prefix, number);
+        return as::string(label);
+    }
+    return as::string("");
+}
+
 // Sets the memo page up: the request's texts and tip, the fortune teller's next goal, the lists
 // of the star pieces and shine sprites told about and not found yet, and the pages' scroll bars;
 // then shows page memoPage (the fortunes alone before the first request, the requests alone before
@@ -848,11 +863,13 @@ static s32 CountFortunesRead(const char* prefix) {
 // 0x7100aaafc0
 void winMemoSetup(WinWork* wp) {
     bool hasRequests = pouch::g_Switch->getGswf("GSWF_IRI_1ST");
-    bool hasFortunes = pouch::g_Switch->getGswf("GSWF_EVT_URANAISI_FIRST");
     // 0 the requests alone, 1 the fortunes alone, 2 both.
-    s32 pages = (hasRequests && hasFortunes) ? 2 : (hasRequests ? 0 : 1);
+    bool fortunesOnly = !hasRequests;
+    bool hasFortunes = pouch::g_Switch->getGswf("GSWF_EVT_URANAISI_FIRST");
+    s32 pages = (hasRequests && hasFortunes) ? 2 : fortunesOnly;
     wp->memoState = 0;
     wp->memoPage = 0;
+    Layer* layer = &g_WinModel.m_LogMemo;
     wp->memoScroll = 0.0f;
     wp->memoScrollTo = 0.0f;
     wp->memoScrollMax[0] = 0.0f;
@@ -878,7 +895,6 @@ void winMemoSetup(WinWork* wp) {
     wp->logMessage3 = "";
     wp->memoPage = pages == 1 ? 1 : 0;
 
-    Layer* layer = &g_WinModel.m_LogMemo;
     std::string anim = "MainMenu_Log_Memo_Select_" + std::to_string(wp->memoPage + 1);
     layer->playAnim(anim.c_str(), 0, false, false, false);
     layer->playAnim("MainMenu_Log_Memo_KeyAssign_Disable", 13, false, false, false);
@@ -898,69 +914,64 @@ void winMemoSetup(WinWork* wp) {
         setLayerText(&g_WinModel.m_LogMemo, "Txt_SubTitle_Quest", label);
         std::sprintf(label, "irai_client_%02d", request);
         setLayerText(&g_WinModel.m_LogMemo, "Txt_Client_Quest", label);
+        std::string node = "Txt_Body_Quest";
         std::sprintf(label, "irai_help_%02d", request);
         wp->logMessage0 = label;
-        winMemoPrintText(wp, "Txt_Body_Quest", wp->logMessage0, math::Vec3(0.0f, -70.0f, 0.0f), 0, 7,
+        winMemoPrintText(wp, node, wp->logMessage0, math::Vec3(0.0f, -70.0f, 0.0f), 0, 7,
                          "MainMenuLog_Memo_Quest_Body", true);
-        wp->memoScrollMax[0] = std::max(winMemoTextHeight(wp, "Txt_Body_Quest", label) - 490.0f, 0.0f);
+        f32 height = winMemoTextHeight(wp, node, label) - 490.0f;
+        wp->memoScrollMax[0] = std::fmax(height, 0.0f);
     }
 
     // The tip of the request's hint level, sliding in on the requests' page; with its page count,
     // the page shown and a check mark when the hint is the latest.
-    gor_Irai::PrepareHintLevel();
-    s32 tipRequest = pouch::g_Switch->getGsw("GSW_IRI_NUM");
-    s32 level = pouch::g_Switch->getGsw("GSW_IRI_HINT_LEVEL");
-    std::string tip = level < 1 ? "" : g_IraiHintTips[tipRequest][level - 1];
-    anim = "MainMenu_Log_Memo_Quest_Tips_Out";
-    if (request >= 1 && tip.size() != 0) {
-        anim = wp->memoPage == 0 ? "MainMenu_Log_Memo_Quest_Tips_In" : "MainMenu_Log_Memo_Quest_Tips_Out";
-    }
-    layer->playAnim(anim.c_str(), 3, false, false, false);
-    if (tip.size() != 0) {
-        s32 tipPages = msg::GetPageNum(tip.c_str());
-        layer->playPartAnim("Lct_Tips", "Unit_Memo_Tips_PageMax", 1, false, false, false);
-        layer->setPartAnimSpeed("Lct_Tips", 1, 0.0f);
-        layer->setPartAnimFrame("Lct_Tips", 1, static_cast<f32>(tipPages));
-        layer->playPartAnim("Lct_Tips", "Unit_Memo_Tips_PageProgress", 0, false, false, false);
-        layer->setPartAnimSpeed("Lct_Tips", 0, 0.0f);
-        layer->setPartAnimFrame("Lct_Tips", 0, static_cast<f32>(wp->memoTipsPage));
-        layer->setPartText("Lct_Tips", "Txt_Body_Tips", tip.c_str(), wp->memoTipsPage);
+    {
         gor_Irai::PrepareHintLevel();
-        s32 current = pouch::g_Switch->getGsw("GSW_IRI_HINT_LEVEL");
-        layer->playPartAnim("Lct_Tips",
-                            current == gor_Irai::GetProgressHintLevel() ? "Unit_Memo_Tips_Check_Off"
-                                                                       : "Unit_Memo_Tips_Check_On",
-                            2, false, false, false);
+        s32 tipRequest = pouch::g_Switch->getGsw("GSW_IRI_NUM");
+        s32 level = pouch::g_Switch->getGsw("GSW_IRI_HINT_LEVEL");
+        std::string tip = level < 1 ? "" : g_IraiHintTips[tipRequest][level - 1];
+        anim = request >= 1 && tip.size() != 0 && wp->memoPage == 0 ? "MainMenu_Log_Memo_Quest_Tips_In"
+                                                                      : "MainMenu_Log_Memo_Quest_Tips_Out";
+        layer->playAnim(anim.c_str(), 3, false, false, false);
+        if (tip.size() != 0) {
+            s32 tipPages = msg::GetPageNum(tip.c_str());
+            layer->playPartAnim("Lct_Tips", "Unit_Memo_Tips_PageMax", 1, false, false, false);
+            layer->setPartAnimSpeed("Lct_Tips", 1, 0.0f);
+            layer->setPartAnimFrame("Lct_Tips", 1, static_cast<f32>(tipPages));
+            layer->playPartAnim("Lct_Tips", "Unit_Memo_Tips_PageProgress", 0, false, false, false);
+            layer->setPartAnimSpeed("Lct_Tips", 0, 0.0f);
+            layer->setPartAnimFrame("Lct_Tips", 0, static_cast<f32>(wp->memoTipsPage));
+            layer->setPartText("Lct_Tips", "Txt_Body_Tips", tip.c_str(), wp->memoTipsPage);
+            gor_Irai::PrepareHintLevel();
+            s32 current = pouch::g_Switch->getGsw("GSW_IRI_HINT_LEVEL");
+            layer->playPartAnim("Lct_Tips",
+                                current == gor_Irai::GetProgressHintLevel() ? "Unit_Memo_Tips_Check_Off"
+                                                                           : "Unit_Memo_Tips_Check_On",
+                                2, false, false, false);
+        }
     }
 
     // The next goal: the fortune of uranaisi's data for GSW_URANAI_NEXT_NUM ("%s_%04d"), unless
     // the story is past STG8_END; printed as "MainMenuLog_Memo_Next_Body".
-    std::string next;
-    pouch::GswEvent progress;
-    if (progress.CompareNo(as::string("STG8_END").c_str()) == -1) {
+    bool hasNext = false;
+    // FAKE: CompareNo works on the global pouch and never reads its object.
+    const pouch::GswEvent* progress;
+    if (progress->CompareNo(as::string("STG8_END").c_str()) == -1) {
         as::string prefix("un_next");
         uranaisi::DataAlloc(MODE_NEXT, prefix);
+        std::string next = "";
         if (uranaisi::g_Data.m_Count == 1) {
-            s32 number = pouch::g_Switch->getGsw("GSW_URANAI_NEXT_NUM");
-            as::string text;
-            if (number == uranaisi::g_Data.m_Entries[0].m_No) {
-                char label[0x40];
-                std::sprintf(label, "%s_%04d", uranaisi::g_Data.m_Prefix, number);
-                text = as::string(label);
-            } else {
-                text = as::string("");
-            }
-            next = text.c_str();
+            next = NextFortuneLabel(pouch::g_Switch->getGsw("GSW_URANAI_NEXT_NUM")).c_str();
         }
         if (next.size() != 0) {
             std::string node = "Txt_Body_Next";
             wp->logMessage1 = next;
             // German needs two lines more.
-            s32 lines = sys::g_Language == 3 ? 2 : 1;
-            winMemoPrintText(wp, node, wp->logMessage1, math::Vec3(0.0f, -70.0f, 0.0f), lines, 9,
-                             "MainMenuLog_Memo_Next_Body", true);
-            f32 height = winMemoTextHeight(wp, node, next);
-            wp->memoScrollMax[1] = std::max(height - 630.0f + static_cast<f32>(lines) * -70.0f, 0.0f);
+            winMemoPrintText(wp, node, wp->logMessage1, math::Vec3(0.0f, -70.0f, 0.0f),
+                             sys::g_Language == 3 ? 2 : 1, 9, "MainMenuLog_Memo_Next_Body", true);
+            f32 offset = static_cast<f32>(sys::g_Language == 3 ? 2 : 1) * -70.0f;
+            wp->memoScrollMax[1] = std::fmax(winMemoTextHeight(wp, node, next) - 630.0f + offset, 0.0f);
+            hasNext = true;
         }
         FreeFortuneData();
     }
@@ -976,8 +987,9 @@ void winMemoSetup(WinWork* wp) {
         for (s32 i = 0; i < told; i++) {
             std::string label = uranaisi::GetStarpieceReadLabel(i).c_str();
             if (label != "") {
-                std::string number(label, label.size() - 2, 2);
-                if (!pouch::g_Switch->getGswf(("GSWF_STARPIECE_" + number).c_str())) {
+                std::string number = label.substr(label.size() - 2, 2);
+                std::string flag = "GSWF_STARPIECE_" + number;
+                if (!pouch::g_Switch->getGswf(flag.c_str())) {
                     wp->memoStarPieces.emplace_back(number);
                     anyStarPiece = true;
                 }
@@ -993,8 +1005,9 @@ void winMemoSetup(WinWork* wp) {
         for (s32 i = 0; i < told; i++) {
             std::string label = uranaisi::GetSupercoinReadLabel(i).c_str();
             if (label != "") {
-                std::string number(label, label.size() - 2, 2);
-                if (!pouch::g_Switch->getGswf(("GSWF_SHINE_" + number).c_str())) {
+                std::string number = label.substr(label.size() - 2, 2);
+                std::string flag = "GSWF_SHINE_" + number;
+                if (!pouch::g_Switch->getGswf(flag.c_str())) {
                     wp->memoShines.emplace_back(number);
                     anyShine = true;
                 }
@@ -1006,7 +1019,7 @@ void winMemoSetup(WinWork* wp) {
     // Which of the request, goal, star piece and shine sprite windows have something to show.
     anim = "MainMenu_Log_Memo_Category_";
     anim += request > 0 ? "1" : "0";
-    anim += next.size() != 0 ? "1" : "0";
+    anim += hasNext ? "1" : "0";
     anim += anyStarPiece ? "1" : "0";
     anim += anyShine ? "1" : "0";
     layer->playAnim(anim.c_str(), 2, false, false, false);

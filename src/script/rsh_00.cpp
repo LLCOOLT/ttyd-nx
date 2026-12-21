@@ -86,8 +86,8 @@ extern __attribute__((visibility("hidden"))) MoamoaWork* g_MoamoaWork;
 
 }  // namespace rsh_00
 
-// The moamoas of the crowd (0x7100f01e58).
-static const wld::fld::nannpc::Entry s_Entries[] = {
+// The moamoas of the crowd (0x7100f01e58; in .data in main, so initMoamoa walks it to the null entry).
+static wld::fld::nannpc::Entry s_Entries[] = {
     {"モアモア", "N_WaitC1", 0.0f},
     {"モアモア", "N_WaitC1", 2.0f},
     {"モアモア", "N_WaitC1", 4.0f},
@@ -175,8 +175,9 @@ static inline f32 RandRange(f32 min, f32 max) {
 // Gives `moamoa` the animation `anim` of `chr`, restarting it if it changes.
 static inline void SetMoamoaAnim(rsh_00::Moamoa* moamoa, const char* chr, const char* anim) {
     rsh_00::MoamoaWork* work = rsh_00::g_MoamoaWork;
-    for (s32 i = 0; i < work->m_AnimNum; i++) {
-        if (std::strcmp(work->m_Anims[i].m_Chr, chr) == 0 && std::strcmp(work->m_Anims[i].m_Anim, anim) == 0) {
+    rsh_00::MoamoaAnim* a = work->m_Anims;
+    for (s32 i = 0; i < work->m_AnimNum; i++, a++) {
+        if (std::strcmp(a->m_Chr, chr) == 0 && std::strcmp(a->m_Anim, anim) == 0) {
             if (moamoa->m_Anim != i) {
                 moamoa->m_Anim = i;
                 moamoa->m_AnimChanged = true;
@@ -196,6 +197,17 @@ static inline void ResetMoamoa(wld::fld::nannpc::MassNpc* npc, rsh_00::Moamoa* m
     moamoa->m_Seq = rsh_00::MOAMOA_SEQ_WAIT;
     moamoa->m_AnimChanged = true;
     SetMoamoaAnim(moamoa, "モアモア", "N_WaitC1");
+}
+
+// Runs `f` with two name buffers: a character's and an animation's. Main keeps the buffers above
+// the crowd's places in the frame (an inlined callee's locals come first), the character's sharing
+// its slot with RandRange's distribution; inside `f` they are plain pointers, so the loop reloads
+// the animation's first char as main does.
+template <typename F>
+static inline void WithAnimNames(F f) {
+    char chr[32];
+    char anim[32];
+    f(chr, anim);
 }
 
 // Sets up the moamoas: groups of 80 in blocks at the map's places (the first 35 of each in a
@@ -235,69 +247,77 @@ void rsh_00::initMoamoa() {
         groups = 0;
     }
 
-    g_MoamoaWork = static_cast<MoamoaWork*>(g_ScriptAllocator.Allocate(sizeof(MoamoaWork), 0x20));
-    std::memset(g_MoamoaWork, 0, sizeof(MoamoaWork));
+    MoamoaWork* work0 = static_cast<MoamoaWork*>(g_ScriptAllocator.Allocate(sizeof(MoamoaWork), 0x20));
+    g_MoamoaWork = work0;
+    std::memset(work0, 0, sizeof(MoamoaWork));
+    work0->m_Count = wld::fld::nannpc::GetMassWork().num;
+    void* moamoas = g_ScriptAllocator.Allocate(work0->m_Count * sizeof(Moamoa), 0x20);
     MoamoaWork* work = g_MoamoaWork;
-    work->m_Count = wld::fld::nannpc::GetMassWork().num;
-    work->m_Moamoas = static_cast<Moamoa*>(g_ScriptAllocator.Allocate(work->m_Count * sizeof(Moamoa), 0x20));
+    work->m_Moamoas = static_cast<Moamoa*>(moamoas);
     for (s32 i = 0; i < work->m_Count; i++) {
-        new (&work->m_Moamoas[i].m_Se) snd::Handle();
+        // FAKE: main's loop stores the handle's index before its serial; Handle() stores the
+        // serial first (the FakeTag constructor and Invalidate give the same empty handle).
+        snd::Handle* se = new (&work->m_Moamoas[i].m_Se) snd::Handle(snd::Handle::FakeTag());
+        se->Invalidate();
     }
 
     // The animations: one per run of entries with the same character and animation.
-    char chr[32];
-    char anim[32];
-    chr[0] = '\0';
-    anim[0] = '\0';
-    work->m_AnimNum = -1;
-    s32 first = 0;
-    s32 n = 1;
-    for (const wld::fld::nannpc::Entry* entry = s_Entries; entry->chr != nullptr; entry++, n++) {
-        if (std::strcmp(entry->chr, chr) != 0) {
-            std::strcpy(chr, entry->chr);
-            anim[0] = '\0';
-        }
-        if (std::strcmp(entry->anime, anim) != 0) {
-            first = n - 1;
-            std::strcpy(anim, entry->anime);
-            work->m_AnimNum++;
-        }
-        MoamoaAnim* a = &work->m_Anims[work->m_AnimNum];
-        std::strcpy(a->m_Chr, chr);
-        std::strcpy(a->m_Anim, anim);
-        a->m_First = first;
-        a->m_Num = n - first;
-        a->m_Frames = entry->frame;
-        a->m_Loop = 1;
-        a->m_Loop = anim[0] != 'J';
-    }
-    work->m_AnimNum++;
+    WithAnimNames([work](char* chr, char* anim) {
+        chr[0] = '\0';
+        anim[0] = '\0';
+        work->m_AnimNum = -1;
+        s32 first;
+        s32 n = 0;
+        const wld::fld::nannpc::Entry* entry = s_Entries;
+        do {
+            if (std::strcmp(entry->chr, chr) != 0) {
+                std::strcpy(chr, entry->chr);
+                anim[0] = '\0';
+            }
+            if (std::strcmp(entry->anime, anim) != 0) {
+                first = n;
+                std::strcpy(anim, entry->anime);
+                work->m_AnimNum++;
+            }
+            std::strcpy(work->m_Anims[work->m_AnimNum].m_Chr, chr);
+            std::strcpy(work->m_Anims[work->m_AnimNum].m_Anim, anim);
+            work->m_Anims[work->m_AnimNum].m_First = first;
+            work->m_Anims[work->m_AnimNum].m_Num = n + 1 - first;
+            work->m_Anims[work->m_AnimNum].m_Frames = entry->frame;
+            work->m_Anims[work->m_AnimNum].m_Loop = 1;
+            work->m_Anims[work->m_AnimNum].m_Loop = anim[0] != 'J';
+            entry++;
+            n++;
+        } while (entry->chr != nullptr);
+        work->m_AnimNum++;
+    });
 
-    Moamoa* moamoa = work->m_Moamoas;
     wld::fld::nannpc::MassNpc* npc = wld::fld::nannpc::GetMassWork().table.get();
+    Moamoa* moamoa = work->m_Moamoas;
     if (hasGroups) {
-        for (s32 g = 0; g < (groups < 2 ? 1 : groups); g++) {
-            for (u32 k = 0; k < 80; k++, moamoa++, npc++) {
+        s32 g = 0;
+        do {
+            for (u32 k = 0; k < 80; k++, npc++, moamoa++) {
                 ResetMoamoa(npc, moamoa);
                 math::Vec3 base = bases[g];
                 f32 x, y;
                 if (k < 35) {
-                    x = (k % 7) * 1.75f;
-                    y = (k / 7) * 1.75f;
+                    x = base.get_x() + (k % 7) * 1.75f;
+                    y = base.get_y() + (k / 7) * 1.75f;
                 } else {
-                    x = RandRange(0.0f, 12.25f);
-                    y = RandRange(0.0f, 8.0f);
+                    x = base.get_x() + RandRange(0.0f, 12.25f);
+                    y = base.get_y() + RandRange(0.0f, 8.0f);
                 }
                 f32 z = base.get_z() + RandRange(-2.0f, 0.0f);
-                moamoa->m_Pos = math::Vec3(base.get_x() + x, base.get_y() + y, z);
+                moamoa->m_Pos = math::Vec3(x, y, z);
                 npc->pos = math::Vec3(0.0f, -1000.0f, 0.0f);
             }
-        }
+        } while (++g < groups);
     }
 
     // rsh_00: the rest sit on the slope.
     if (std::strncmp(pouch::g_PouchData->mapName.c_str(), "rsh_00", 6) == 0) {
-        for (s32 i = groups * 80; i < work->m_Count - groups * 80; i++, moamoa++, npc++) {
+        for (s32 i = groups * 80; i < g_MoamoaWork->m_Count - groups * 80; i++, moamoa++, npc++) {
             ResetMoamoa(npc, moamoa);
             if (std::strncmp(pouch::g_PouchData->mapName.c_str(), "rsh_00", 6) == 0) {
                 u32 j = i - groups * 80;
@@ -309,7 +329,8 @@ void rsh_00::initMoamoa() {
                     x = RandRange(37.5f, 55.0f);
                     y = RandRange(2.0f, 10.0f);
                 }
-                f32 z = (((x - 37.5f) * 0.8f - 6.0f) - RandRange(0.0f, 2.0f)) - 10.0f;
+                f32 r = RandRange(0.0f, 2.0f);
+                f32 z = (((x - 37.5f) * 0.8f - 6.0f) - r) - 10.0f;
                 npc->angle = -45.0f;
                 moamoa->m_Flags |= MOAMOA_FLAG_APPEARED;
                 moamoa->m_Pos = math::Vec3(x, y, z);

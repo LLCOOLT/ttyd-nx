@@ -405,7 +405,8 @@ struct PouchData : PouchEventName, PouchStatus {
     };
 
     PouchData();  // 0x71002a6fa8
-    ~PouchData();  // 0x71002a6a04
+    // FAKE: hidden, so gsw_event.cpp's static initializer registers it with adrp/add as main does (kept whole by an extern line in data/lto_symbols.txt).
+    __attribute__((visibility("hidden"))) ~PouchData();  // 0x71002a6a04
     PouchData& operator=(const PouchData& other);  // 0x71002a847c
 
     // How many of item `id` the pouch holds (0x71002abae0).

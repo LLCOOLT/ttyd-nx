@@ -49,6 +49,9 @@ public:
 // inlined at link time into the loading tasks, as in main: there the copy of ".zst" is a load
 // from the other unit's string, and the buffer and the entry type sit apart from the task's frame.
 bool ExistsZst(const char* path);
+// The same test as CacheFile's loading task has it: main's frame there holds a path buffer of
+// FilePath::LENGTH bytes, File's holds a longer one.
+bool CacheExistsZst(const char* path);
 
 // Data owned by a file, released through the deleter of whoever allocated it.
 typedef std::unique_ptr<u8, std::function<void(u8*)> > FileData;

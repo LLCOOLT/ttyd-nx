@@ -49,53 +49,50 @@ static void FormatArgs(const string &fmt, const string &p0, const string &p1, co
 	const char *src = fmt.c_str();
 	char *out = s_Format;
 	int arg = 0;
-	for( ;; )
+	for( ;; src++ )
 	{
-		while( *src != '%' )
+		if( *src != '%' )
 		{
 			if( *src == '\0' )
-			{
-				*out = '\0';
-				return;
-			}
-			*out++ = *src++;
+				break;
+			*out++ = *src;
+			continue;
 		}
 
 		// Copy the conversion into s_Work up to its type character
 		spec = s_Work;
-		const char *text = args[arg].c_str();
 		do
 		{
-			*spec++ = *src;
-			bool done = true;
-			switch( *src )
+			char c = *src;
+			*spec++ = c;
+			switch( c )
 			{
+			case 's':
+				spec[0] = '\0';
+				sprintf(s_Args[arg], s_Work, args[arg].c_str());
+				goto next;
 			case 'c':
 			case 'd':
 				spec[0] = '\0';
 				sscanf(args[arg].c_str(), "%d", &s_IntValue);
 				sprintf(s_Args[arg], s_Work, s_IntValue);
-				break;
+				goto next;
 			case 'X':
 			case 'x':
 				spec[0] = '\0';
 				sscanf(args[arg].c_str(), "%x", &s_HexValue);
 				sprintf(s_Args[arg], s_Work, s_HexValue);
-				break;
+				goto next;
 			case 'u':
 				spec[0] = '\0';
 				sscanf(args[arg].c_str(), "%u", &s_UIntValue);
 				sprintf(s_Args[arg], s_Work, s_UIntValue);
-				break;
+				goto next;
 			case 'f':
 				spec[0] = '\0';
-				sscanf(text, "%f", &s_FloatValue);
+				sscanf(args[arg].c_str(), "%f", &s_FloatValue);
 				sprintf(s_Args[arg], s_Work, s_FloatValue);
-				break;
-			case 's':
-				spec[0] = '\0';
-				sprintf(s_Args[arg], s_Work, text);
-				break;
+				goto next;
 			case 'l':
 				// The game reads the bytes after the 'l' in s_Work, not in the format
 				if( spec[0] == 'l' && spec[1] == 'x' )
@@ -103,31 +100,28 @@ static void FormatArgs(const string &fmt, const string &p0, const string &p1, co
 					spec[0] = '\0';
 					sscanf(args[arg].c_str(), "%llx", &s_LongValue);
 					sprintf(s_Args[arg], s_Work, s_LongValue);
-					break;
+					goto next;
 				}
 				if( spec[0] == 'x' )
 				{
 					spec[0] = '\0';
 					sscanf(args[arg].c_str(), "%lx", &s_HexValue);
 					sprintf(s_Args[arg], s_Work, s_HexValue);
-					break;
+					goto next;
 				}
-				done = false;
 				break;
 			default:
-				done = false;
 				break;
 			}
-			if( done )
-				break;
 		} while( *++src != '\0' );
+	next:
 
 		// The output takes the formatted argument in place of the conversion
 		arg++;
 		*out++ = '%';
 		*out++ = 's';
-		src++;
 	}
+	*out = '\0';
 }
 
 // 0x71000c58f0

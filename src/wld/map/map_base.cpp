@@ -86,6 +86,7 @@ void MapBase::updateHit() {
 
 // 0x7100543a34
 void MapBase::load(const char* name, const char* dir, const char* model, const char* variant, const char* extra) {
+    char path[0x100];
     std::strcpy(m_Name, name);
     m_ModelLoads.request(dir, model, true, fld::g_Manager->m_ViewerMode, variant, extra);
     m_ModelLoads.m_Set->build(m_ModelLoads.m_Model.get(), m_Name, 0);
@@ -96,37 +97,36 @@ void MapBase::load(const char* name, const char* dir, const char* model, const c
             std::string ctbPath = std::string("contents:/") + dir + "/" + model + ".ctb";
             fs::File* csb = fs::g_Manager->openNow<fs::File>(csbPath.c_str(), &fs::g_Memory);
             fs::File* ctb = fs::g_Manager->openNow<fs::File>(ctbPath.c_str(), &fs::g_Memory);
-            m_MapMesh = collision::mesh::MeshData::Create(*csb, *ctb, nullptr);
+            std::shared_ptr<collision::mesh::MeshData> mesh = collision::mesh::MeshData::Create(*csb, *ctb, nullptr);
             fs::g_Manager->release(ctb);
             fs::g_Manager->release(csb);
+            m_MapMesh = std::move(mesh);
         }
-        bool isBattle = false;
+        // A map without a collision mesh (other than the battle stages) gets an empty one and no synced bones.
+        bool isEmpty = false;
         if (m_MapMesh == nullptr) {
-            if (std::string("map/battle") == dir) {
+            if (std::string("map/battle") != dir) {
                 m_MapMesh = collision::mesh::MeshData::CreateEmpty();
-                isBattle = true;
+                isEmpty = true;
             }
         }
-        std::shared_ptr<collision::hit::CheckCTree> tree =
-            std::make_shared<collision::hit::CheckCTree>(m_MapMesh);
-        g_CollisionScene->m_Scene->setTree(tree);
+        g_CollisionScene->m_Scene->setTree(std::make_shared<collision::hit::CheckCTree>(m_MapMesh));
         chr::HitShape::PartDesc desc;
         desc.data = m_MapMesh;
         m_HitShape->addPart("mesh", desc, 0x100, 0x21);
         m_HitShape->name = std::string_view("map");
         g_CollisionScene->m_MapHitShape = m_HitShape;
-        if (!isBattle) {
+        if (!isEmpty) {
+            gfx::models::DefaultObj* syncModelObj = m_ModelLoads.m_Model->getCurrentObj();
             chr::SyncBones* sync = new chr::SyncBones();
-            sync->setup(&m_MapMesh, m_ModelLoads.m_Model.get()->getCurrentObj());
-            delete m_SyncBones.release();
+            sync->setup(&m_MapMesh, syncModelObj);
             m_SyncBones.reset(sync);
             nn::util::MatrixRowMajor4x3fType mtx = m_ModelLoads.m_Model.get()->getSrt().m_WorldMatrix;
             mtx._m.val[3] = m_Position._v;
             m_SyncBones->update(&mtx, (m_AttributeFlags >> 29) & 1, true);
         }
-        m_ModelLoads.m_Model.get()->getObj()->m_IsOpaque = true;
     }
-    char path[0x100];
+    m_ModelLoads.m_Model.get()->getObj()->m_IsOpaque = true;
     RoadCamera* camera = m_RoadCamera;
     std::sprintf(path, "contents:/%s/%s.cam", dir, model);
     camera->m_File = fs::g_Manager->openNow<fs::ElfFile>(path, &fs::g_Memory);

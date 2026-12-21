@@ -1,5 +1,7 @@
 #include "scene/scenes/a_logo.h"
 
+#include <algorithm>
+#include <cstdio>
 #include <string>
 
 #include "as/context.h"
@@ -53,17 +55,33 @@ inline bool IsFadeEnd(u32 ch) {
     return fade == nullptr || fade->isEnd();
 }
 
-// Shows the logo model `name` of `file` in the logo scene.
-gfx::models::DefaultObj* CreateLogo(gfx::SceneObj* scene, const char* name, const fs::File* file) {
-    gfx::models::DefaultObj::CreateArg arg;
-    arg.m_Name = name;
+// Shows the logo model `name` of `file` in the logo scene, built from `arg` (the caller's: main keeps it
+// in its own stack slot, live up to the fade after the logo).
+gfx::models::DefaultObj* CreateLogo(gfx::models::DefaultObj::CreateArg& arg, gfx::SceneObj* scene, const char* name,
+                                    const fs::File* file) {
+    arg.m_MemoryPoolSet = nullptr;
     arg.m_File = file;
     arg.m_Option = nullptr;
+    arg.m_Name = name;
     arg.m_Flags = 0;
-    arg.m_MemoryPoolSet = nullptr;
     gfx::models::DefaultObj* logo = new gfx::models::DefaultObj(*scene->m_Manager, scene, arg);
     scene->addModel(logo);
     return logo;
+}
+
+// Turns the script manager's threaded build off once its current build is done; false while it
+// is still building.
+inline bool EndThreadBuild() {
+    // FAKE: __builtin_expect (docs/FAKES.md): main lays the skip step out cold (it calls
+    // fade::Manager::clear and runOrNext out of line there) and places the shared "to the title" tail
+    // after it; unhinted both fades inline and the blocks are ordered differently.
+    if (__builtin_expect(as::g_Manager->m_ThreadBuild, 1)) {
+        if (__builtin_expect(as::g_Manager->m_Building, 1)) {
+            return false;
+        }
+        as::g_Manager->m_ThreadBuild = false;
+    }
+    return true;
 }
 
 // The frame step and the clock of the game timer.
@@ -163,12 +181,14 @@ bool A_Logo::exec() {
     switch (m_Step) {
     case STEP_NINTENDO_LOGO:
         {
-            // Main opens the path from a copy on the stack.
-            const char path[] = "contents:/ui/demo/Nin_Logo.bfres";
+            // Main prints the path into a 128-byte buffer on the stack, live up to the fade.
+            char path[128];
+            std::snprintf(path, sizeof(path), "contents:/ui/demo/Nin_Logo.bfres");
             m_LogoFiles[0] = fs::g_Manager->openNow<fs::ResFile>(path, &fs::g_Memory);
+            gfx::models::DefaultObj::CreateArg arg;
+            m_Logos[0] = CreateLogo(arg, m_Scene, "NinLogo", m_LogoFiles[0]);
+            RunFade(1, "black_in", 1000);
         }
-        m_Logos[0] = CreateLogo(m_Scene, "NinLogo", m_LogoFiles[0]);
-        RunFade(1, "black_in", 1000);
         m_Step = STEP_NINTENDO_LOGO_WAIT;
         m_Timer = LOGO_FRAMES;
         // fallthrough
@@ -190,13 +210,9 @@ bool A_Logo::exec() {
         m_LoadStartTick = TotalTicks();
         {
             const std::vector<gfx::TextureLibrary::Entry>& entries = gfx::g_Manager->m_TextureLibrary->m_Entries;
-            if (entries.empty()) {
+            if (entries.empty() || !std::all_of(entries.begin(), entries.end(),
+                                                [](const gfx::TextureLibrary::Entry& e) { return e.m_IsLoaded; })) {
                 return true;
-            }
-            for (const gfx::TextureLibrary::Entry& entry : entries) {
-                if (!entry.m_IsLoaded) {
-                    return true;
-                }
             }
         }
         if (!as::g_Manager->m_ThreadBuild) {
@@ -214,12 +230,14 @@ bool A_Logo::exec() {
         }
         m_Logos[0]->m_HideFlags |= 1;
         {
-            // Main opens the path from a copy on the stack.
-            const char path[] = "contents:/ui/demo/IS_Logo.bfres";
+            // Main prints the path into a 128-byte buffer on the stack, live up to the fade.
+            char path[128];
+            std::snprintf(path, sizeof(path), "contents:/ui/demo/IS_Logo.bfres");
             m_LogoFiles[1] = fs::g_Manager->openNow<fs::ResFile>(path, &fs::g_Memory);
+            gfx::models::DefaultObj::CreateArg arg;
+            m_Logos[1] = CreateLogo(arg, m_Scene, "IsLogo", m_LogoFiles[1]);
+            RunFade(1, "black_in", 1000);
         }
-        m_Logos[1] = CreateLogo(m_Scene, "IsLogo", m_LogoFiles[1]);
-        RunFade(1, "black_in", 1000);
         m_Step = STEP_IS_LOGO_WAIT;
         m_Timer = LOGO_FRAMES;
         // fallthrough
@@ -241,21 +259,19 @@ bool A_Logo::exec() {
         if (!wld::res::g_ResManager->isLoaded()) {
             return true;
         }
-        // FAKE: __builtin_expect (docs/FAKES.md): main keeps fade::Manager::clear and runOrNext calls in this
-        // block (cold call sites); unhinted both inline.
-        if (__builtin_expect(!snd::Game::s_Instance->m_GroupCtrl->IsLoaded(), 1)) {
+        if (!snd::Game::s_Instance->m_GroupCtrl->IsLoaded()) {
             return true;
         }
-        if (as::g_Manager->m_ThreadBuild) {
-            if (as::g_Manager->m_Building) {
-                return true;
-            }
-            as::g_Manager->m_ThreadBuild = false;
+        if (!EndThreadBuild()) {
+            return true;
         }
         fade::g_Manager->clear(5);
         RunFade(1, "black_out", 0);
-        m_Step = STEP_FADE_OUT;
-        break;
+        // Skipping goes straight to the title.
+        m_Manager->m_NextLabel = "*タイトルへ";
+        m_Manager->m_ChangeRequest = true;
+        pouch::g_PouchData->titleSeq = 0;
+        return false;
     case STEP_FADE_OUT:
     case STEP_NEXT:
         break;
@@ -281,25 +297,24 @@ bool A_Logo::exec() {
     if (!snd::Game::s_Instance->m_GroupCtrl->IsLoaded()) {
         return true;
     }
-    if (as::g_Manager->m_ThreadBuild) {
-        if (as::g_Manager->m_Building) {
-            return true;
-        }
-        as::g_Manager->m_ThreadBuild = false;
+    if (!EndThreadBuild()) {
+        return true;
     }
     if (m_IsDemo) {
         // The title demo: the field's dmo_00 through the "demo_title" link.
         wld::fld::g_Manager->m_SceneMap = false;
         m_Manager->m_Params->set("mapId", "dmo_00");
         m_Manager->m_Params->set("linkId", "demo_title");
-        pouch::g_PouchData->titleSeq = 1;
         m_Manager->m_NextLabel = "*客待ちデモへ";
+        m_Manager->m_ChangeRequest = true;
+        pouch::g_PouchData->titleSeq = 1;
     } else {
-        pouch::g_PouchData->titleSeq = 0;
         m_Manager->m_NextLabel = "*タイトルへ";
+        m_Manager->m_ChangeRequest = true;
+        pouch::g_PouchData->titleSeq = 0;
     }
-    m_Manager->m_ChangeRequest = true;
-    return true;
+    // Main returns false once the change of scene is requested.
+    return false;
 }
 
 A_Logo::~A_Logo() {

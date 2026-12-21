@@ -71,8 +71,16 @@ struct HitFaceHit {
 static_assert(sizeof(HitFaceHit) == 0x50, "HitFaceHit layout");
 
 // A hit as SortFaceHits orders them: its index in HitFaceHitList::m_Hits and whether it was met
-// on an edge of its face rather than straight against it (8 bytes; name invented).
+// on an edge of its face rather than straight against it (8 bytes; name invented). Assigned
+// member by member (deque::erase and the partitions store the two fields apart), so it has a
+// written-out operator=.
 struct SortedFaceHit {
+    SortedFaceHit& operator=(const SortedFaceHit& other) {
+        m_Index = other.m_Index;
+        m_Edge = other.m_Edge;
+        return *this;
+    }
+
     s32 m_Index;
     bool m_Edge;
 };

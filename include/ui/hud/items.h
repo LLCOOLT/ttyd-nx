@@ -58,9 +58,11 @@ public:
     s32 m_State = 0;
     s32 m_Timer = 0;  // frames a held caption stays
     u8 pad_1dc[0x1e0 - 0x1dc];
-    // The labels of the message open() shows and of the one that stays, then the last pair set
-    // with `overwrite` (the message and the map's name).
-    std::string m_Texts[4];  // 0x1e0
+    // Separate members, not an array: the constructor's zeroing stores schedule as main's only so.
+    std::string m_MsgLabel;        // 0x1e0: the label of the message open() shows
+    std::string m_StayMsgLabel;    // 0x1f8: the label of the message that stays
+    std::string m_CourseMsgLabel;  // 0x210: the message last set with `overwrite`
+    std::string m_CourseMap;       // 0x228: the map's name when it was set
 };
 static_assert(sizeof(Caption) == 0x240, "Caption layout");
 

@@ -142,16 +142,19 @@ void Listener::update(const gfx::cam::View* view) {
     if (m_Disable) {
         return;
     }
+    // The new position of the modes that share the final store.
+    float32x4_t newPos;
     switch (m_Mode) {
     case LISTENER_MODE_DEFAULT: {
+        const nn::util::Vector3f& at = view->m_At;
         // The newest point the view looked at replaces the oldest; the view has settled when
         // they are all the same.
-        m_History.pop_back();
-        m_History.push_front(view->m_At);
+        m_History.pop_front();
+        m_History.push_back(at);
         bool settled = true;
         for (const MainCameraHistoryEntry& old : m_History) {
-            if (old.GetX() != view->m_At.GetX() || old.GetY() != view->m_At.GetY() ||
-                old.GetZ() != view->m_At.GetZ()) {
+            if (old.GetX() != at.GetX() || old.GetY() != at.GetY() ||
+                old.GetZ() != at.GetZ()) {
                 settled = false;
                 break;
             }
@@ -160,32 +163,29 @@ void Listener::update(const gfx::cam::View* view) {
         if (mario == nullptr) {
             if (m_SmoothMove) {
                 // A third of the way to the point looked at each frame.
-                m_Settled = false;
-                m_Pos._v = nn::util::neon::VectorSet(
-                    m_Pos._v[0] + (view->m_At._v[0] - m_Pos._v[0]) * (1.0f / 3.0f),
-                    m_Pos._v[1] + (view->m_At._v[1] - m_Pos._v[1]) * (1.0f / 3.0f),
-                    m_Pos._v[2] + (view->m_At._v[2] - m_Pos._v[2]) * (1.0f / 3.0f));
-                return;
+                math::Vec3 to(at._v);
+                math::Vec3 pos(m_Pos);
+                pos += (to - pos) / 3.0f;
+                m_Pos._v = pos._v;
+            } else {
+                m_Pos = at;
             }
-            m_Pos = view->m_At;
             m_Settled = false;
             return;
         }
-        f32 x;
-        f32 y;
-        f32 z;
+        math::Vec3 target;
         if (!m_AlwaysHomingPlayer) {
             // Over the point looked at: at Mario's height while he is not stopped by a script,
             // else at the view's while he is hidden or the view moves (unless a door is being
             // gone through).
-            x = view->m_At._v[0];
-            z = view->m_At._v[2];
+            float32x4_t over = {at.GetX(), 0.0f, at.GetZ(), 0.0f};
+            target._v = over;
             bool home = true;
             if (!mario->m_StopWait->isStop()) {
-                y = mario->m_Position.get_y() + mario->m_HitHeight;
+                target.set_y(mario->m_Position.get_y() + mario->m_HitHeight);
                 m_Settled = settled;
             } else {
-                y = view->m_At._v[1];
+                target.set_y(at.GetY());
                 if (!mario->isVisible() ||
                     ((!settled || !m_Settled) && !(sys::GetActiveSystemFlags() & sys::SYSTEM_FLAG_BERO))) {
                     m_Settled = false;
@@ -194,9 +194,8 @@ void Listener::update(const gfx::cam::View* view) {
             }
             if (home) {
                 // Moved towards the eye until it is as far from it as Mario is, at his height.
-                math::Vec3 point(x, y, z);
-                math::Vec3 eye;
-                eye._v = view->m_Eye._v;
+                math::Vec3 eye(view->m_Eye);
+                math::Vec3 point(target);
                 f32 far = (eye - point).Length();
                 f32 near = (eye - mario->m_Position).Length();
                 if (far != far) {
@@ -207,66 +206,72 @@ void Listener::update(const gfx::cam::View* view) {
                 }
                 f32 dir = math::AngleABf(point, eye);
                 math::MoveDir(point, far - near, dir);
-                y = mario->m_Position.get_y() + mario->m_HitHeight;
-                x = point.get_x();
-                z = point.get_z();
+                float32x4_t moved = {point.get_x(), mario->m_Position.get_y() + mario->m_HitHeight, point.get_z(),
+                                     0.0f};
+                target._v = moved;
             }
         } else {
             // On Mario, at his height unless his fall script is running.
-            x = mario->m_Position.get_x();
-            z = mario->m_Position.get_z();
-            y = 0.0f;
+            float32x4_t on = {mario->m_Position.get_x(), 0.0f, mario->m_Position.get_z(), 0.0f};
+            target._v = on;
             as::Context* event = mario->m_SystemCtrlEvent.get();
             if (event == nullptr || event->m_State != as::Context::STATE_RUNNING) {
-                y = mario->m_Position.get_y() + mario->m_HitHeight;
+                target.set_y(mario->m_Position.get_y() + mario->m_HitHeight);
             }
         }
         if (!m_SmoothMove) {
-            m_Pos._v = nn::util::neon::VectorSet(x, y, z);
+            m_Pos = target;
             return;
         }
-        m_Pos._v = float32x4_t{m_Pos._v[0] + (x - m_Pos._v[0]) * (1.0f / 3.0f),
-                               m_Pos._v[1] + (y - m_Pos._v[1]) * (1.0f / 3.0f),
-                               m_Pos._v[2] + (z - m_Pos._v[2]) * (1.0f / 3.0f), m_Pos._v[3] + 0.0f};
+        math::Vec3 cur(m_Pos);
+        cur += (target - cur) / 3.0f;
+        newPos = cur._v;
         break;
     }
     case LISTENER_MODE_SCALE: {
         // Between the eye and the point looked at, by m_Param[0].
+        math::Vec3 diff(vsubq_f32(view->m_At._v, view->m_Eye._v));
         f32 rate = m_Param[0];
-        m_Pos._v = nn::util::neon::VectorSet(view->m_Eye._v[0] + rate * (view->m_At._v[0] - view->m_Eye._v[0]),
-                                             view->m_Eye._v[1] + rate * (view->m_At._v[1] - view->m_Eye._v[1]),
-                                             view->m_Eye._v[2] + rate * (view->m_At._v[2] - view->m_Eye._v[2]));
-        break;
+        m_Pos._v = vsetq_lane_f32(view->m_Eye.GetX() + rate * diff.get_x(), m_Pos._v, 0);
+        m_Pos._v = vsetq_lane_f32(view->m_Eye.GetY() + rate * diff.get_y(), m_Pos._v, 1);
+        m_Pos._v = vsetq_lane_f32(view->m_Eye.GetZ() + rate * diff.get_z(), m_Pos._v, 2);
+        m_Pos._v = vsetq_lane_f32(0.0f, m_Pos._v, 3);
+        return;
     }
     case LISTENER_MODE_NEAR_XZ: {
-        // The point of the line of sight nearest to m_Param.
-        math::Vec3 eye;
-        eye._v = view->m_Eye._v;
-        math::Vec3 dir;
-        dir._v = vsubq_f32(view->m_At._v, view->m_Eye._v);
+        // The point of the line of sight nearest to (m_Param[0], m_Param[1]) on the XZ plane,
+        // at the height of the point looked at.
+        math::Vec3 param(m_Param[0], view->m_At.GetY(), m_Param[1]);
+        math::Vec3 eye(view->m_Eye);
+        math::Vec3 dir(vsubq_f32(view->m_At._v, view->m_Eye._v));
+        math::Vec3 toParam = param - eye;
         dir.Normalize();
-        float32x4_t param = {m_Param[0], m_Param[1], m_Param[2], 0.0f};
-        math::Vec3 toParam;
-        toParam._v = vsubq_f32(param, eye._v);
-        f32 along = vaddvq_f32(vmulq_f32(toParam._v, dir._v));
-        m_Pos._v = vmlaq_n_f32(eye._v, dir._v, along);
+        newPos = (eye + dir * toParam.Dot(dir))._v;
         break;
     }
-    case LISTENER_MODE_FIX_XYZ:
-        m_Pos._v = nn::util::neon::VectorSet(m_Param[0], m_Param[1], m_Param[2]);
+    case LISTENER_MODE_FIX_XYZ: {
+        float32x4_t param = {m_Param[0], m_Param[1], m_Param[2], 0.0f};
+        newPos = param;
         break;
+    }
     case LISTENER_MODE_HOMING_Y: {
         // Under the point looked at, at Mario's height.
+        const nn::util::Vector3f& at = view->m_At;
         fld::player::Player* mario = fld::g_Manager->m_PlayerManager->find("mario");
         if (mario == nullptr) {
-            m_Pos = view->m_At;
+            m_Pos = at;
         } else {
-            m_Pos._v = nn::util::neon::VectorSet(view->m_At._v[0], mario->m_Position.get_y() + mario->m_HitHeight,
-                                                 view->m_At._v[2]);
+            m_Pos._v = vsetq_lane_f32(mario->m_Position.get_y() + mario->m_HitHeight, m_Pos._v, 1);
+            m_Pos._v = vsetq_lane_f32(at.GetX(), m_Pos._v, 0);
+            m_Pos._v = vsetq_lane_f32(at.GetZ(), m_Pos._v, 2);
+            m_Pos._v = vsetq_lane_f32(0.0f, m_Pos._v, 3);
         }
-        break;
+        return;
     }
+    default:
+        return;
     }
+    m_Pos._v = newPos;
 }
 
 // 0x71003ca6ec
@@ -317,30 +322,27 @@ MainCamera::~MainCamera() {
 // 0x71003cad98
 void MainCamera::reset(s32 option) {
     if ((option >> 1) & 1) {
-        m_PartyShift.Shift::reset();
-        m_ShiftX.Shift::reset();
-        m_PartyShift.m_Damp = 0.0f;
         m_ShiftTranslateX.Shift::reset();
-        m_PartyShift.m_LastValue = 0.0f;
-        m_ShiftTranslateX.m_Max = m_ShiftXMaxSpeed;
-        m_PartyShift.m_ReserveCount = m_ShiftXReserveCount;
-        m_ShiftTranslateX.m_Accel = m_ShiftXMaxAccel;
-        m_PartyShift.m_Max = m_ShiftXMaxSpeed;
-        m_PartyShift.m_Paused = false;
-        m_ShiftX.m_Max = m_ShiftXMaxSpeed;
-        m_ShiftX.m_ReserveCount = m_ShiftXReserveCount;
+        m_ShiftX.Shift::reset();
+        m_PartyShift.reset();
         m_ShiftTranslateX.m_ReserveCount = m_ShiftXReserveCount;
+        m_ShiftTranslateX.m_Max = m_ShiftXMaxSpeed;
+        m_ShiftTranslateX.m_Accel = m_ShiftXMaxAccel;
+        m_ShiftX.m_ReserveCount = m_ShiftXReserveCount;
+        m_ShiftX.m_Max = m_ShiftXMaxSpeed;
         m_ShiftX.m_Accel = m_ShiftXMaxAccel;
+        m_PartyShift.m_ReserveCount = m_ShiftXReserveCount;
+        m_PartyShift.m_Max = m_ShiftXMaxSpeed;
         m_PartyShift.m_Accel = m_ShiftXMaxAccel;
     }
     if ((option >> 2) & 1) {
         m_ShiftTranslateY.Shift::reset();
-        m_ShiftTranslateY.m_Accel = m_ShiftYMaxAccel;
         m_ShiftY.Shift::reset();
-        m_ShiftY.m_Max = m_ShiftYMaxSpeed;
         m_ShiftTranslateY.m_ReserveCount = m_ShiftYReserveCount;
-        m_ShiftY.m_ReserveCount = m_ShiftYReserveCount;
         m_ShiftTranslateY.m_Max = m_ShiftYMaxSpeed;
+        m_ShiftTranslateY.m_Accel = m_ShiftYMaxAccel;
+        m_ShiftY.m_ReserveCount = m_ShiftYReserveCount;
+        m_ShiftY.m_Max = m_ShiftYMaxSpeed;
         m_ShiftY.m_Accel = m_ShiftYMaxAccel;
     }
     if ((option >> 3) & 1) {

@@ -1470,25 +1470,29 @@ static void PointWinDisp(shop::WinEntry* win) {
     }
 }
 
+namespace shop {
+inline void PrintPriceText(msg::TextWriter* writer, const char16_t* text, s32 length);
+}  // namespace shop
+
 // Fills the shop point window: the rewards (Unit_ShopPoint_Done, _Yet, _Default by whether
 // they are taken or reached), their names ("Txt_Name") and points ("Txt_Point"), the windows
 // "Wdw_ShopPoint_01"/"_02", then plays "Wdw_ShopPoint_In".
 // 0x7100682cb0
-// FAKE: noinline (docs/FAKES.md): this draft is far smaller than main's 1904 bytes, which the
-// callers call out of line.
-__attribute__((noinline)) static void SetupShopPointWindow(ui::Layer* layer) {
+static void SetupShopPointWindow(ui::Layer* layer) {
     for (s32 i = 0; i < 10; i++) {
-        std::string part("L_ct");
+        std::string part("Lct_");
+        s32 number = i + 1;
         if (i != 9) {
             part += "0";
         }
-        part += std::to_string(i + 1);
+        part += std::to_string(number);
 
         const shop::ShopPointItem& item = shop::g_ShopPointItems[i];
+        s32 point = item.m_Point;
         const char* anim;
         if ((pouch::g_PouchData->shopPointExchanged >> i) & 1) {
             anim = "Unit_ShopPoint_Done";
-        } else if (item.m_Point > pouch::g_PouchData->shopPoint) {
+        } else if (point > pouch::g_PouchData->shopPoint) {
             anim = "Unit_ShopPoint_Default";
         } else {
             anim = "Unit_ShopPoint_Yet";
@@ -1496,34 +1500,30 @@ __attribute__((noinline)) static void SetupShopPointWindow(ui::Layer* layer) {
         layer->playPartAnim(part.c_str(), anim, 0, false, false, false);
 
         const char* label = FindItemData(item.m_ItemId.c_str())->labelName;
-        char16_t buf[0x40];
         {
             msg::pm2::InsertValues values;
-            msg::Value val;
-            val.type = &typeid(std::string);
-            val.text = label;
-            values.values[0] = std::move(val);
+            values[0] = label;
+            char16_t buf[0x40];
             size_t len = msg::pm2::ExpandText(values, buf, 0x80, "Wdw_ShopPoint_02");
             ui::UI* ui = layer->findUI(part.c_str(), "Txt_Name");
             msg::TextWriter writer(*ui->m_TextPane.get()->m_Writer.get());
             writer.StartPrint();
+            writer.resetCursor();
             msg::SetTextStyle(&writer, "Wdw_ShopPoint_02");
-            nn::font::TextWriterBase<u16> printer(writer);
-            printer.PrintImpl(reinterpret_cast<const u16*>(buf), static_cast<s32>(len), 0, nullptr, nullptr);
-            writer.SetCursor(printer.GetCursorX(), printer.GetCursorY());
+            shop::PrintPriceText(&writer, buf, static_cast<s32>(len));
             writer.EndPrint();
         }
         {
             msg::pm2::InsertValues values;
-            values.values[0] = item.m_Point;
+            values.values[0] = point;
+            char16_t buf[0x40];
             size_t len = msg::pm2::ExpandText(values, buf, 0x80, "Wdw_ShopPoint_01");
             ui::UI* ui = layer->findUI(part.c_str(), "Txt_Point");
             msg::TextWriter writer(*ui->m_TextPane.get()->m_Writer.get());
             writer.StartPrint();
+            writer.resetCursor();
             msg::SetTextStyle(&writer, "Wdw_ShopPoint_01");
-            nn::font::TextWriterBase<u16> printer(writer);
-            printer.PrintImpl(reinterpret_cast<const u16*>(buf), static_cast<s32>(len), 0, nullptr, nullptr);
-            writer.SetCursor(printer.GetCursorX(), printer.GetCursorY());
+            shop::PrintPriceText(&writer, buf, static_cast<s32>(len));
             writer.EndPrint();
         }
     }

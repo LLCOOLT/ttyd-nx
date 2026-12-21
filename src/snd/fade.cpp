@@ -175,7 +175,22 @@ void Fade::Load(const char* name) {
 
 // 0x7100098780
 void Fade::Assign(const Fade& fade) {
-    if (m_Ctrl == nullptr || m_Type != fade.m_Type) {
+    if (m_Ctrl == nullptr) {
+        switch (fade.m_Type) {
+        case TYPE_TIME:
+            m_Ctrl = new (&m_Storage) CtrlTypeTime();
+            m_Type = TYPE_TIME;
+            break;
+        case TYPE_AHDSR:
+            m_Ctrl = new (&m_Storage) CtrlTypeAHDSR();
+            m_Type = TYPE_AHDSR;
+            break;
+        case TYPE_POINT:
+            m_Ctrl = new (&m_Storage) CtrlTypePoint();
+            m_Type = TYPE_POINT;
+            break;
+        }
+    } else if (m_Type != fade.m_Type) {
         switch (fade.m_Type) {
         case TYPE_TIME:
             m_Ctrl = new (&m_Storage) CtrlTypeTime();
@@ -220,17 +235,17 @@ void Fade::Set(f32 target, const Fade& fade) {
 Fade::CtrlTypeAHDSR::CtrlTypeAHDSR()
     : m_DataAttack(0.0f), m_DataAttackCurve(0), m_DataHold(0.0f), m_DataDecay(0.0f), m_DataDecayCurve(0),
       m_DataSustain(0.0f), m_DataRelease(0.0f), m_DataReleaseCurve(0), m_UseData(false) {
+    m_From = 0.0f;
     m_Value = 1.0f;
+    m_Sustain = 1.0f;
     m_AttackCurve = 0;
     m_DecayCurve = 0;
     m_ReleaseCurve = 0;
-    m_Sustain = 1.0f;
     m_ReleaseElapsed = 0.0f;
     m_Attack = 0.0f;
     m_Hold = 0.0f;
     m_Decay = 0.0f;
     m_Release = 0.0f;
-    m_From = 0.0f;
     m_State = STATE_START;
     m_AttackElapsed = 0.0f;
     m_HoldElapsed = 0.0f;

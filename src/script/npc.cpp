@@ -1802,8 +1802,8 @@ static f32 GetProwlIntervalWithRandom(NpcHandle handle) {
 
 // The walk core of the chr Walk* natives (src/script/chr_3.cpp).
 void WalkMain(wld::chr::ChrHandle handle, math::Vec3 pos, math::RoundedNonuniformSpline* rnsPos,
-              math::Vec3 dir, bool height, bool alwaysWalk, const char* walkAnime,
-              const char* runAnime, f32 msec, f32 dist);
+              math::Vec3 dir, bool height, f32 msec, f32 dist, bool alwaysWalk, const char* walkAnime,
+              const char* runAnime);
 // FAKE: WalkMain as AutoProwl calls it, with the by-value handle and vectors written as the
 // pointers they are passed as, the handle marked noescape. In main WalkMain's pre-link body was
 // small enough for ThinLTO to import into this unit, so the link inferred that it does not capture
@@ -1812,9 +1812,8 @@ void WalkMain(wld::chr::ChrHandle handle, math::Vec3 pos, math::RoundedNonunifor
 using WalkMainNoEscape = void (*)(__attribute__((noescape)) wld::chr::ChrHandle* handle,
                                   math::Vec3* pos,
                                   math::RoundedNonuniformSpline* rnsPos,
-                                  math::Vec3* dir, bool height,
-                                  bool alwaysWalk, const char* walkAnime, const char* runAnime,
-                                  f32 msec, f32 dist);
+                                  math::Vec3* dir, bool height, f32 msec, f32 dist,
+                                  bool alwaysWalk, const char* walkAnime, const char* runAnime);
 
 // An angle in degrees brought into [0, 360).
 static inline f32 NormalizeDegree(f32 degree) {
@@ -1915,8 +1914,8 @@ static void AutoProwl(NpcHandle handle) {
             wld::chr::ChrHandle chr(handle.get());
             math::Vec3 to = pos;
             math::Vec3 way = dir;
-            reinterpret_cast<WalkMainNoEscape>(&WalkMain)(&chr, &to, nullptr, &way, floating, false,
-                                                          nullptr, nullptr, 0.0f, dist);
+            reinterpret_cast<WalkMainNoEscape>(&WalkMain)(&chr, &to, nullptr, &way, floating, 0.0f, dist,
+                                                          false, nullptr, nullptr);
             return;
         }
     }

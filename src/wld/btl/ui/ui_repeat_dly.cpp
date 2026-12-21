@@ -87,6 +87,15 @@ void UIRepeatDly::update() {
     }
 }
 
+// Lights the key while it is being pressed (the two-button game's keys).
+static inline void ChangeKeyType(UILayer* key, f32 timer) {
+    if (timer > 0.0f) {
+        key->changeAnime("AC_Parts_Key_Glow", 0, 0, 0.0f);
+    } else {
+        key->changeAnime("AC_Parts_Key_Type", 0, 0, 0.0f);
+    }
+}
+
 void UIRepeatDly::drawAC() {
     if (m_State == REPEAT_DLY_STATE_SHOWN || m_State == REPEAT_DLY_STATE_END) {
         ACWork* ac = g_BattleWork->m_AC;
@@ -97,11 +106,10 @@ void UIRepeatDly::drawAC() {
                     if (ac->m_MashKey == ac->m_MashKeys[0]) {
                         m_Key->changeAnime("AC_Parts_Key_Mash", 1, 0, 0.0f);
                         m_Mash->changeAnime("AC_Parts_Mash_Loop", 1, 0, 0.0f);
-                        m_Key->changeAnime(m_PressTimer > 0.0f ? "AC_Parts_Key_Glow" : "AC_Parts_Key_Type", 0, 0, 0.0f);
+                        ChangeKeyType(m_Key, m_PressTimer);
                     } else {
-                        auto mut_h19 = m_Mash;
                         m_Key->changeAnime("AC_Parts_Key_Dark", 1, 0, 0.0f);
-                        mut_h19->changeAnime("AC_Parts_Mash_Off", 1, 0, 0.0f);
+                        m_Mash->changeAnime("AC_Parts_Mash_Off", 1, 0, 0.0f);
                         m_Key->changeAnime("AC_Parts_Key_Type", 0, 0, 0.0f);
                     }
                     m_Key->setAnimeFrame(0.0f, 0);
@@ -109,7 +117,7 @@ void UIRepeatDly::drawAC() {
                     if (ac->m_MashKey == ac->m_MashKeys[1]) {
                         m_Key2->changeAnime("AC_Parts_Key_Mash", 1, 0, 0.0f);
                         m_Mash2->changeAnime("AC_Parts_Mash_Loop", 1, 0, 0.0f);
-                        m_Key2->changeAnime(m_PressTimer > 0.0f ? "AC_Parts_Key_Glow" : "AC_Parts_Key_Type", 0, 0, 0.0f);
+                        ChangeKeyType(m_Key2, m_PressTimer);
                     } else {
                         m_Key2->changeAnime("AC_Parts_Key_Dark", 1, 0, 0.0f);
                         m_Mash2->changeAnime("AC_Parts_Mash_Off", 1, 0, 0.0f);
@@ -118,7 +126,9 @@ void UIRepeatDly::drawAC() {
                     m_Key2->setAnimeFrame(1.0f, 0);
                     m_Key2->setAnimeSpeed(0.0f, 0);
                 } else {
-                    if (ac->m_MashKeys[0] == ac->m_MashKey) {
+                    // FAKE: the keys pointer taken first keeps this compare from being hoisted with the one above
+                    u32* keys = ac->m_MashKeys;
+                    if (ac->m_MashKey == keys[0]) {
                         m_Key->changeAnime("AC_Parts_Key_Default", 1, 0, 0.0f);
                         m_Key2->changeAnime("AC_Parts_Key_Dark", 1, 0, 0.0f);
                     } else {

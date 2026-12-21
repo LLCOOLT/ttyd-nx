@@ -4,6 +4,7 @@
 // The NPC keeps one per action type; the npc Switch* natives replace them.
 
 #include <cstddef>
+#include <cstring>
 #include <string>
 
 #include "angelscript.h"
@@ -22,14 +23,25 @@ class Chr;
 
 class ScriptFunc {
 public:
-    // The function name is cleared again after its construction (main's constructors of the
-    // owners store its first two bytes after zeroing it).
-    ScriptFunc() { m_FuncName.clear(); }
+    // The function name is cleared again after its construction, then the other members are reset
+    // (main's constructors of the owners store the name's first two bytes between the names'
+    // zeroing and the argument's; the handles' own constructor stores are dead).
+    ScriptFunc() {
+        m_FuncName.clear();
+        m_Arg = nullptr;
+        m_Script.reset();
+        m_Context.reset();
+        m_Started = false;
+    }
     // FAKE: the same with the category cleared too (docs/FAKES.md): Party's m_InitFunc only.
     struct ClearBoth {};
     explicit ScriptFunc(ClearBoth) {
         m_Category.clear();
         m_FuncName.clear();
+        m_Arg = nullptr;
+        m_Script.reset();
+        m_Context.reset();
+        m_Started = false;
     }
 
     // Sets the function `funcName` of `script` ("void <funcName>(void)", or taking `arg`'s type
@@ -41,10 +53,10 @@ public:
 
     std::string m_Category;    // 0x00: set's `category`, written by every set
     std::string m_FuncName;    // 0x18
-    CScriptAny* m_Arg = nullptr;  // 0x30: the function's argument, or null
+    CScriptAny* m_Arg;  // 0x30: the function's argument, or null
     as::ScriptHandle m_Script;  // 0x38
     as::ContextHandle m_Context;  // 0x50: the context running the function, if any
-    bool m_Started = false;  // 0x68: the function was run (cleared when its context is stopped)
+    bool m_Started;  // 0x68: the function was run (cleared when its context is stopped)
     u8 pad_69[0x70 - 0x69];
 };
 
@@ -103,6 +115,18 @@ public:
     void start(s32 mode);
     // Releases the arguments after stopping the actions (0x710050ef0c).
     ~ActionScripts();
+    // The handles are cleared again after their construction (main's constructors of the owners
+    // store their fields after the arguments'); the pending context is left as it is.
+    ActionScripts() {
+        m_Owner.reset();
+        m_Funcs = nullptr;
+        m_Num = 0;
+        m_Last = nullptr;
+        m_LastType = 0;
+        m_Stopped.reset();
+        m_Current.reset();
+        std::memset(m_RunWords, 0, sizeof(m_RunWords));
+    }
 
     Handle<Chr> m_Owner;          // 0x00: the character
     as::ContextHandle m_Stopped;  // 0x20: the context of the action stopped last
@@ -117,7 +141,11 @@ public:
     u32 m_Num;            // 0x80: the number of action types
     ScriptFunc* m_Last;   // 0x88: an entry that keeps the table busy once the search reaches it
     as::Variable m_Args[3];       // 0x90: the arguments of the pending action (request)
-    as::ContextHandle m_Pending;  // 0x108: cleared by request
+    // FAKE: in a union (docs/FAKES.md) so that the constructor leaves it unconstructed, as main's
+    // owners do (request and start treat it as raw memory).
+    union {
+        as::ContextHandle m_Pending;  // 0x108: cleared by request
+    };
     u32 m_LastType;               // 0x120: the type request was given last
     u8 pad_124[0x128 - 0x124];
     as::ContextHandle m_Current;  // 0x128: the context of the action run last

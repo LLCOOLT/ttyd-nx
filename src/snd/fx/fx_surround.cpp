@@ -42,21 +42,23 @@ FxSurround::FxSurround()
 FxSurround::~FxSurround() { m_Filters.reset(nullptr); }
 
 // Runs one sample through a biquad section and its history.
-static inline float RunBiQuad(snd::coef::BiQuadHistory& history, const snd::coef::Coefficients& coef, float x) {
-    float b2 = coef.b2;
+static inline float RunBiQuad(snd::coef::BiQuadHistory& history, const snd::coef::Coefficients& coef,
+                              int32_t sample) {
     float x1 = history.x1;
     float x2 = history.x2;
-    float b0 = coef.b0;
-    float b1 = coef.b1;
     float y1 = history.y1;
     float y2 = history.y2;
     float a1 = coef.a1;
     float a2 = coef.a2;
-    float y = x2 * b2 + (b0 * x + x1 * b1) - y1 * a1 - y2 * a2;
+    float b0 = coef.b0;
+    float b1 = coef.b1;
+    float b2 = coef.b2;
+    float x = static_cast<float>(sample);
+    float y = b2 * x2 + (b0 * x + b1 * x1) - a1 * y1 - a2 * y2;
     history.x1 = x;
     history.x2 = x1;
-    history.y2 = y1;
     history.y1 = y;
+    history.y2 = y1;
     return y;
 }
 
@@ -104,31 +106,35 @@ void FxSurround::UpdateSamples(int32_t* samples, const UpdateSamplesArg& arg) {
             int32_t eqRight = right;
             if (m_Filters->m_Coefs[0]->m_Type != snd::coef::FILTER_TYPE_NONE) {
                 eqLeft = static_cast<int32_t>(RunBiQuad(m_Filters->m_History[0][0], m_Filters->m_Coefs[0]->m_Coef,
-                                                        static_cast<float>(left)));
+                                                        left));
                 if (m_Filters->m_Coefs[0]->m_Type != snd::coef::FILTER_TYPE_NONE) {
                     eqRight = static_cast<int32_t>(RunBiQuad(m_Filters->m_History[1][0],
-                                                             m_Filters->m_Coefs[0]->m_Coef, static_cast<float>(right)));
+                                                             m_Filters->m_Coefs[0]->m_Coef, right));
                 }
             }
             int32_t mid = (eqLeft + eqRight) * m_MidGain / GAIN_MAX;
             int32_t side = m_SideGain * (eqLeft - eqRight) / GAIN_MAX;
-            write(DELAY_FRONT_L, (mid - side) * m_FrontGain / GAIN_MAX);
-            write(DELAY_FRONT_R, m_FrontGain * (side + mid) / GAIN_MAX);
+            int32_t frontSum = side + mid;
+            int32_t frontDiff = mid - side;
+            write(DELAY_FRONT_L, frontDiff * m_FrontGain / GAIN_MAX);
+            write(DELAY_FRONT_R, m_FrontGain * frontSum / GAIN_MAX);
             int32_t frontLeft = read(DELAY_FRONT_L);
             int32_t frontRight = read(DELAY_FRONT_R);
 
             // The rear pair: the delayed input through equaliser 1, then the same mix
             write(DELAY_CENTER_L, left);
             write(DELAY_CENTER_R, right);
+            // centerRight is declared first: its phi then comes first and the sum reads centerLeft + centerRight
+            int32_t centerRight;
             int32_t centerLeft = read(DELAY_CENTER_L);
-            int32_t centerRight = read(DELAY_CENTER_R);
+            centerRight = read(DELAY_CENTER_R);
             if (m_Filters->m_Coefs[1]->m_Type != snd::coef::FILTER_TYPE_NONE) {
                 centerLeft = static_cast<int32_t>(RunBiQuad(m_Filters->m_History[0][1],
-                                                            m_Filters->m_Coefs[1]->m_Coef, static_cast<float>(centerLeft)));
+                                                            m_Filters->m_Coefs[1]->m_Coef, centerLeft));
                 if (m_Filters->m_Coefs[1]->m_Type != snd::coef::FILTER_TYPE_NONE) {
                     centerRight = static_cast<int32_t>(RunBiQuad(m_Filters->m_History[1][1],
                                                                  m_Filters->m_Coefs[1]->m_Coef,
-                                                                 static_cast<float>(centerRight)));
+                                                                 centerRight));
                 }
             }
             int32_t rearSum = (centerLeft + centerRight) * m_SideGain / GAIN_MAX;

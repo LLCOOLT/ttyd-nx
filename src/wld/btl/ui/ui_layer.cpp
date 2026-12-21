@@ -250,7 +250,7 @@ Manager::Manager() : m_UIs(UI_COUNT), m_Created(false) {
 // Copies `text` into announcement `work`. Out of line: the turn sequence's rule message works the
 // text's address out after the work is cleared.
 void SetAnnounceText(Manager::Work& work, const char* text) {
-    strcpy(work.m_Message.m_Text, text);
+    strcpy(work.m_Text, text);
 }
 
 // 0x71006a577c
@@ -322,7 +322,7 @@ void Manager::clearWork() {
             work.m_Values[j].m_Type = wld::btl::unit::UNITWORK_INT;
             work.m_Values[j].m_Value = 0;
         }
-        memset(work.m_Data, 0, sizeof(work.m_Data));
+        memset(work.m_Text, 0, sizeof(work.m_Text) + sizeof(f32) * 3);
     }
     m_EntryStep = -1;
     m_EntryState = 0;

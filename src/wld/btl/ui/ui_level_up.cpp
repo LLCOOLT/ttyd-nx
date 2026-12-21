@@ -44,13 +44,6 @@ __attribute__((noinline)) UILevelUp::UILevelUp(Manager* manager)
     m_State = LEVEL_UP_STATE_NONE;
 }
 
-// The materials of the stage's three panels whose bake fade shows the decided one.
-static const char* const s_PlateMaterials[LEVEL_UP_SELECT_MAX] = {
-    "Mt_LvUpPlateA",
-    "Mt_LvUpPlateB",
-    "Mt_LvUpPlateC",
-};
-
 // The stage object called `name` (main inlines StageWork::findObject without its bound).
 static StageObject* FindStageObject(const char* name) {
     StageObject* object = g_BattleWork->m_StageWork->m_Objects;
@@ -98,9 +91,23 @@ static inline __attribute__((always_inline)) bool IsLightAnimeEnd(mobj::Mobj* ob
     return !(playing && !looped);
 }
 
+// The material of the stage panel `select` whose bake fade shows the decided one.
+static inline const char* PlateMaterial(s32 select) {
+    switch (select) {
+    case LEVEL_UP_SELECT_HP:
+        return "Mt_LvUpPlateA";
+    case LEVEL_UP_SELECT_FP:
+        return "Mt_LvUpPlateB";
+    case LEVEL_UP_SELECT_BP:
+        return "Mt_LvUpPlateC";
+    default:
+        return nullptr;
+    }
+}
+
 // Turns a stage light that has finished turning on ("C1_ON_C2") to its lit loop ("C2"), and
 // one that has finished turning off to its dark one ("C1").
-static inline __attribute__((always_inline)) void UpdateLight(mobj::MobjHandle& light) {
+static inline __attribute__((always_inline)) void UpdateLight(mobj::MobjHandle& light, bool keepNullPaths = false) {
     mobj::Mobj* object = light.get();
     if (object == nullptr) {
         return;
@@ -108,16 +115,24 @@ static inline __attribute__((always_inline)) void UpdateLight(mobj::MobjHandle& 
     const char* anime = object->m_ModelLoads.m_LightAnimeNames[0].c_str();
     const char* next;
     if (std::strcmp(anime, "C1_ON_C2") == 0) {
+        if (!IsLightAnimeEnd(object)) {
+            return;
+        }
         next = "C2";
     } else if (std::strcmp(anime, "C2_OFF_C1") == 0) {
+        if (!IsLightAnimeEnd(object)) {
+            return;
+        }
         next = "C1";
     } else {
         return;
     }
-    if (!IsLightAnimeEnd(object)) {
-        return;
+    object->changeAnime(next, 0.0f, 0, false, false);
+    mobj::Mobj* lit = light.get();
+    if (keepNullPaths) {
+        FAKE_VALUE(lit); // FAKE: main keeps the checked get's null paths for the HP light call
     }
-    ChangeLight(light, next);
+    lit->changeLightAnime(next, 0);
 }
 
 // Closes the action command's help display.
@@ -176,8 +191,8 @@ void UILevelUp::update() {
             object.m_Position.set_y(IntplValue(object.m_Position.get_y(), select.get_y(), 5,
                                                static_cast<s32>(object.m_Time), 60, false));
             object.m_ScaleRate = IntplValue(1.0f, 1.2f, 5, static_cast<s32>(object.m_Time), 60, false);
-            if (mobj::Mobj* panel = object.m_Panel->get()) {
-                panel->setBakeFade(s_PlateMaterials[i], object.m_Time / 60.0f);
+            if (const char* material = PlateMaterial(i)) {
+                (*object.m_Panel)->setBakeFade(material, object.m_Time / 60.0f);
             }
             if (object.m_Time >= 60.0f) {
                 object.m_Time = 0.0f;
@@ -194,7 +209,7 @@ void UILevelUp::update() {
         case LEVEL_UP_OBJECT_STATE_BOUND: {
             object.m_Time += pouch::g_PouchData->fieldTimeStep;
             f32 angle = IntplValue(0.0f, 180.0f, 0, static_cast<s32>(object.m_Time), 20, false);
-            object.m_Bounce = nn::util::SinEst(angle * (nn::util::FloatPi / nn::util::detail::FloatDegree180)) * 2.0f;
+            object.m_Bounce = nn::util::SinEst(angle * (nn::util::detail::FloatPi / nn::util::detail::FloatDegree180)) * 2.0f;
             if (object.m_Time >= 20.0f) {
                 object.m_Layer->changeAnime("Result_LvUp_Unit_Decide2", 1, 0, 0.0f);
                 object.m_Visible = false;
@@ -203,10 +218,10 @@ void UILevelUp::update() {
             break;
         }
         case LEVEL_UP_OBJECT_STATE_DECIDED:
-            if (object.m_Layer->getAnimeFrame(1) >= 14.0f) {
-                object.m_Visible = true;
-            } else {
+            if (object.m_Layer->getAnimeFrame(1) < 14.0f) {
                 object.m_Visible = false;
+            } else {
+                object.m_Visible = true;
             }
             break;
         case LEVEL_UP_OBJECT_STATE_OFF:
@@ -218,7 +233,7 @@ void UILevelUp::update() {
         }
     }
     // The lights run on from turning on or off to lit or dark.
-    UpdateLight(*m_Lights[LEVEL_UP_SELECT_HP]);
+    UpdateLight(*m_Lights[LEVEL_UP_SELECT_HP], true);
     UpdateLight(*m_Lights[LEVEL_UP_SELECT_FP]);
     UpdateLight(*m_Lights[LEVEL_UP_SELECT_BP]);
 }
@@ -480,10 +495,10 @@ void UILevelUp::startSelectMove() {
     }
     // The decided object's panel turns; the layout moves back to the middle.
     (*m_SelectObjects[m_SelectIndex].m_Panel)->changeAnime("回転", 0.0f, 1, false, false);
-    if (m_SelectIndex == LEVEL_UP_SELECT_BP) {
-        m_Layout->changeAnime("Result_LvUp_Layout_Select_BPtoFP", 0, 0, 0.0f);
-    } else if (m_SelectIndex == LEVEL_UP_SELECT_HP) {
+    if (m_SelectIndex == LEVEL_UP_SELECT_HP) {
         m_Layout->changeAnime("Result_LvUp_Layout_Select_HPtoFP", 0, 0, 0.0f);
+    } else if (m_SelectIndex == LEVEL_UP_SELECT_BP) {
+        m_Layout->changeAnime("Result_LvUp_Layout_Select_BPtoFP", 0, 0, 0.0f);
     }
     // The other objects go off.
     for (s32 i = 0; i < LEVEL_UP_SELECT_MAX; i++) {
@@ -497,23 +512,29 @@ void UILevelUp::startSelectMove() {
     object.m_Time = 0.0f;
     CloseHelp();
     // The decided object's light goes out, and the other objects' panels hide.
+    // The last panel to hide is hidden once, after the switch.
+    mobj::MobjHandle* last;
     switch (m_SelectIndex) {
     case LEVEL_UP_SELECT_HP:
         ChangeLight(*m_Lights[LEVEL_UP_SELECT_HP], "C2_OFF_C1");
         (*m_SelectObjects[LEVEL_UP_SELECT_FP].m_Panel)->hide();
-        (*m_SelectObjects[LEVEL_UP_SELECT_BP].m_Panel)->hide();
+        last = &*m_SelectObjects[LEVEL_UP_SELECT_BP].m_Panel;
         break;
     case LEVEL_UP_SELECT_FP:
         ChangeLight(*m_Lights[LEVEL_UP_SELECT_FP], "C2_OFF_C1");
         (*m_SelectObjects[LEVEL_UP_SELECT_HP].m_Panel)->hide();
-        (*m_SelectObjects[LEVEL_UP_SELECT_BP].m_Panel)->hide();
+        last = &*m_SelectObjects[LEVEL_UP_SELECT_BP].m_Panel;
         break;
     case LEVEL_UP_SELECT_BP:
         ChangeLight(*m_Lights[LEVEL_UP_SELECT_BP], "C2_OFF_C1");
         (*m_SelectObjects[LEVEL_UP_SELECT_HP].m_Panel)->hide();
-        (*m_SelectObjects[LEVEL_UP_SELECT_FP].m_Panel)->hide();
+        last = &*m_SelectObjects[LEVEL_UP_SELECT_FP].m_Panel;
         break;
+    default:
+        goto done;
     }
+    (*last)->hide();
+done:
     g_BattleWork->m_StageData->changeSubRenderParams("default", 500.0f);
     unit::RunEvent(unit::g_WinScript.getAs<res::ResScript>(), "btl_win_deside_panel_callback", 0,
                    "btl_win_deside_panel_callback", 0);

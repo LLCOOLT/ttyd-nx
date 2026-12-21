@@ -55,14 +55,14 @@ public:
     };
     // One of the two layers of the filter.
     struct Layer {
-        f32 m_Brightness;                 // 0x00
+        f32 m_Brightness = 0.0f;          // 0x00
         u8 pad_04[0x10 - 0x04];
-        nn::util::Vector3fType m_Color;   // 0x10
-        f32 m_Alpha;                      // 0x20
-        f32 m_FillStrength;               // 0x24: 0 to 1
-        s32 m_FillType;                   // 0x28: a FillType
+        nn::util::Vector3fType m_Color = nn::util::Vector3f::ConstantZero;  // 0x10
+        f32 m_Alpha = 0.0f;               // 0x20
+        f32 m_FillStrength = 0.0f;        // 0x24: 0 to 1
+        s32 m_FillType = FILL_NONE;       // 0x28: a FillType
         // Set when m_FillType was changed by the last write.
-        bool m_FillTypeChanged;           // 0x2c
+        bool m_FillTypeChanged = false;   // 0x2c
         u8 pad_2d[0x30 - 0x2d];
     };
     static const s32 LAYER_COUNT = 2;

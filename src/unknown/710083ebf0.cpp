@@ -448,41 +448,41 @@ void puniMoveMain(Puni* puni) {
 
     f32& dirWait = *reinterpret_cast<f32*>(puni->pad_c0);
     if (!g_PuniTurnEnabledA || !g_PuniTurnEnabledB) {
-        if (puni->m_Mode == 0x19) {
-            if (g_PuniMoveAreaB) {
+        if (puni->m_Mode != 0x19) {
+            if (puni->m_Mode == 0xf && g_PuniTurnIdle) {
                 maybeFlip();
             }
-        } else if (puni->m_Mode == 0xf && g_PuniTurnIdle) {
-            maybeFlip();
+        } else if (g_PuniMoveAreaB) {
+            if (math::Randi(0, 600) > 0) {
+            } else {
+                puni->m_Dir = puni->m_Dir > 180.0f ? 90.0f : 270.0f;
+            }
         }
     } else if (static_cast<s32>(puni->m_Flags) < 0) {
-        if (puni->m_Mode == 0x19) {
-            if (g_PuniMoveAreaB) {
+        if (puni->m_Mode != 0x19) {
+            if (puni->m_Mode == 0xf && g_PuniTurnIdle) {
                 maybeFlip();
             }
-        } else if (puni->m_Mode == 0xf && g_PuniTurnIdle) {
+        } else if (g_PuniMoveAreaB) {
             maybeFlip();
         }
-    } else if ((puni->m_Mode == 1 || puni->m_Mode == 2) && g_PuniTurnMario) {
-        // The mario test is part of the mode test: as a branch of its own it would make the random
-        // wait's block rare enough (under 2% of entry) that the LTO back end keeps math::Randf out of
-        // line, but main inlines it here (and keeps math::RandRange, the 0x22 copy, out of line).
-        if (wld::fld::player::Player* mario = wld::fld::player::GetMario()) {
-            if (puni->m_Dir == mario->m_Dir) {
+    } else if (puni->m_Mode == 1 || puni->m_Mode == 2) {
+        if (g_PuniTurnMario) {
+            if (wld::fld::player::Player* mario = wld::fld::player::GetMario()) {
+                if (puni->m_Dir != mario->m_Dir) {
+                    if (dirWait == 0.0f) {
+                        dirWait = math::Randf(0.0f, 30.0f) * 10.0f;
+                        return;
+                    }
+                    dirWait += sys::time::g_TimeManager->m_Timers[sys::time::TIMER_FIELD].m_Rate * -16.666666f;
+                    if (!(dirWait <= 0.0f)) {
+                        return;
+                    }
+                    puni->m_Dir = mario->m_Dir;
+                }
                 dirWait = 0.0f;
                 return;
             }
-            if (dirWait == 0.0f) {
-                dirWait = math::Randf(0.0f, 30.0f) * 10.0f;
-                return;
-            }
-            dirWait += sys::time::g_TimeManager->m_Timers[sys::time::TIMER_FIELD].m_Rate * -16.666666f;
-            if (dirWait > 0.0f) {
-                return;
-            }
-            puni->m_Dir = mario->m_Dir;
-            dirWait = 0.0f;
-            return;
         }
     } else if (puni->m_Mode == 0x22 && g_PuniMoveAreaA && g_PuniTurnWin) {
         if (wld::fld::player::Player* mario = wld::fld::player::GetMario()) {
@@ -499,7 +499,7 @@ void puniMoveMain(Puni* puni) {
                 return;
             }
             dirWait += sys::time::g_TimeManager->m_Timers[sys::time::TIMER_FIELD].m_Rate * -16.666666f;
-            if (dirWait > 0.0f) {
+            if (!(dirWait <= 0.0f)) {
                 return;
             }
             puni->m_Dir = mario->m_Dir;
@@ -540,7 +540,9 @@ void puniMoveMain(Puni* puni) {
         } else {
             puni->m_Flags |= 0x400000u;
         }
-        break;
+        // Its own tail call (not `break`): main merges the flag store of both arms into one.
+        puniMapCheck(puni);
+        return;
     }
     case 5:
     case 6:
@@ -562,7 +564,8 @@ void puniMoveMain(Puni* puni) {
         } else {
             puni->m_Flags |= 0x400000u;
         }
-        break;
+        puniMapCheck(puni);
+        return;
     }
     case 0x21:
         if (puni->m_MoveFunc != nullptr) {

@@ -2628,9 +2628,12 @@ void Player::updateVisibility() {
         *reinterpret_cast<f32*>(reinterpret_cast<u8*>(this) + 0x1300) = m_Position.get_z();
     }
     Chr::updateVisibility();
-    applySystemFlag(&m_SubModel->m_Loads);
-    applySystemFlag(&m_SubModel->m_Loads2);
-    applySystemFlag(&m_SubModel->m_Loads3);
+    {
+        auto* sub = m_SubModel.get();
+        applySystemFlag(&sub->m_Loads);
+        applySystemFlag(&sub->m_Loads2);
+        applySystemFlag(&sub->m_Loads3);
+    }
     if (pouch::g_PouchData->hp <= 0) {
         m_StatusFlags |= 0x40000;
     }
@@ -2756,13 +2759,13 @@ blink_done:
         {
             std::shared_ptr<collision::hit::CheckCTree> tree = g_CollisionScene->m_Scene->m_Tree;
             std::unique_ptr<FaceHitList, FaceHitListDeleter> filter;
-            reinterpret_cast<CollisionWorld*>(tree.get())->checkSegmentScene(
+            tree->checkSegmentScene(
                 seg0, &res0, reinterpret_cast<const u64*>(&filter), nullptr, 0, 0x2000000);
         }
         {
             std::shared_ptr<collision::hit::CheckCTree> tree = g_CollisionScene->m_Scene->m_Tree;
             std::unique_ptr<FaceHitList, FaceHitListDeleter> filter;
-            reinterpret_cast<CollisionWorld*>(tree.get())->checkSegmentScene(
+            tree->checkSegmentScene(
                 seg1, &res1, reinterpret_cast<const u64*>(&filter), nullptr, 0, 0x2000000);
         }
         CollisionResult res2;
@@ -2778,13 +2781,13 @@ blink_done:
         {
             std::shared_ptr<collision::hit::CheckCTree> tree = g_CollisionScene->m_Scene->m_Tree;
             std::unique_ptr<FaceHitList, FaceHitListDeleter> filter;
-            reinterpret_cast<CollisionWorld*>(tree.get())->checkSegmentScene(
+            tree->checkSegmentScene(
                 seg2, &res2, reinterpret_cast<const u64*>(&filter), nullptr, 0, 0x2000000);
         }
         {
             std::shared_ptr<collision::hit::CheckCTree> tree = g_CollisionScene->m_Scene->m_Tree;
             std::unique_ptr<FaceHitList, FaceHitListDeleter> filter;
-            reinterpret_cast<CollisionWorld*>(tree.get())->checkSegmentScene(
+            tree->checkSegmentScene(
                 seg3, &res3, reinterpret_cast<const u64*>(&filter), nullptr, 0, 0x2000000);
         }
         f32 distBack = std::fmin(res2.m_Distance, res3.m_Distance);
@@ -2940,7 +2943,7 @@ blink_done:
         {
             std::shared_ptr<collision::hit::CheckCTree> tree = g_CollisionScene->m_Scene->m_Tree;
             std::unique_ptr<FaceHitList, FaceHitListDeleter> filter;
-            hit = reinterpret_cast<CollisionWorld*>(tree.get())->checkSegmentScene(
+            hit = tree->checkSegmentScene(
                 seg, &result, reinterpret_cast<const u64*>(&filter), nullptr, 0, 0x2000000);
         }
         moveWorkF(0x110) = hit ? (1.0f - result.m_Distance / halfHeight) : 0.0f;
@@ -3007,7 +3010,10 @@ blink_done:
     moveWorkF(0x124) = maxDepth;
     moveWorkF(0x128) = blendVal;
 
-    bool ototoBlocked = (m_Pera->m_Type != chr::PERA_BACKGROUND && !m_Koopa2D) ? !isCountedFall() : false;
+    bool ototoBlocked = false;
+    if (m_Pera->m_Type != chr::PERA_BACKGROUND && !m_Koopa2D) {
+        ototoBlocked = !isCountedFall();
+    }
     if (State* state = m_StateManager->m_Current) {
         ototoBlocked |= (state->m_Id < STATE_STAY || state->m_Id > STATE_RUN);
     } else {
@@ -3145,21 +3151,22 @@ blink_done:
             camAngle = math::AngleABf(view->m_Eye._v[0], view->m_Eye._v[2], view->m_At._v[0], view->m_At._v[2]);
         }
     }
-    math::Vec3 dirVec1(stickAngle + camAngle, 0.0f, 0.0f);
+    // The probes' direction is a lone f32 in main's frame (4-byte stores, the lambda reads only x).
+    f32 dir1 = stickAngle + camAngle;
     if (sx == 0.0f && sy == 0.0f) {
-        dirVec1.set_x(m_Dir);
+        dir1 = m_Dir;
     }
-    s32 edge1 = probeEdge(dirVec1, !(rawStickSum < 0.1f), true);
-    f32 probeAngle1 = dirVec1.get_x();
+    s32 edge1 = probeEdge(reinterpret_cast<math::Vec3&>(dir1), !(rawStickSum < 0.1f), true);
+    f32 probeAngle1 = dir1;
 
     s32 edge2 = 0;
     if (!(m_MovePowerForPaperModeGame && m_Pera->m_Type == chr::PERA_SLIT)) {
         math::Vec3 mp = m_MovePower;
         if (mp.get_x() != 0.0f || mp.get_z() != 0.0f) {
-            math::Vec3 dirVec2(StickAngle(mp.get_x(), mp.get_z()), 0.0f, 0.0f);
-            edge2 = probeEdge(dirVec2, true, false);
+            f32 dir2 = StickAngle(mp.get_x(), mp.get_z());
+            edge2 = probeEdge(reinterpret_cast<math::Vec3&>(dir2), true, false);
             if (edge2 > 0) {
-                angle2 = dirVec2.get_x();
+                angle2 = dir2;
             }
         }
     }
@@ -3511,9 +3518,8 @@ blink_done:
             math::Vec3 mp = (m_MovePowerForPaperModeGame && m_Pera->m_Type == chr::PERA_SLIT)
                                 ? math::Vec3(0.0f, 0.0f, 0.0f)
                                 : m_MovePower;
-            if (!(mp == math::Vec3Static::Zero())) {
-                moving = true;
-            }
+            const math::Vec3& zero = math::Vec3Static::Zero();
+            moving |= (mp.get_x() != zero.get_x() || mp.get_y() != zero.get_y() || mp.get_z() != zero.get_z());
         }
         s32 stickLv = getStateManager()->getStickLevel(hid::g_Manager->m_Sticks[0], hid::g_Manager->m_Sticks[1]);
         f32 moveDir = StickAngle(m_MoveVec.get_x(), m_MoveVec.get_z());
@@ -4171,7 +4177,8 @@ __attribute__((always_inline)) static inline void AddMobjs(std::list<mobj::Mobj*
 __attribute__((always_inline)) static inline std::list<mobj::Mobj*> GetMobjList() {
     std::list<mobj::Mobj*> list;
     for (chr::Chr& chr : fld::g_Manager->m_MobjManager->m_ChrList) {
-        if (chr.m_ExistState != chr::EXIST_STATE_REMOVED && chr.m_StateReady) {
+        bool active = chr.m_ExistState != chr::EXIST_STATE_REMOVED && chr.m_StateReady;
+        if (active) {
             // chr::DynamicCast<mobj::Mobj>, inline as in main.
             const chr::ChrType* type = static_cast<const chr::ChrType*>(chr.getDefaultParam());
             const chr::ChrType* target = mobj::Mobj::GetStaticType();
@@ -4181,6 +4188,7 @@ __attribute__((always_inline)) static inline std::list<mobj::Mobj*> GetMobjList(
                     type = type->m_Parent;
                 } while (type != nullptr && type != target);
                 if (type == nullptr) {
+                    FAKE_BARRIER();  // FAKE: keep branchy DynamicCast tail
                     found = nullptr;
                 }
             }
@@ -4258,7 +4266,7 @@ __attribute__((always_inline)) static inline void HitKoopa2DSphere(const collisi
         }
         collision::hit::ShapeObj* body = root->FindShape(".");
         if (!off && IsKoopa2DShapeOn(body) &&
-            collision::hit::HitShapeObj(probe, *body, math::Mtx43(1.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f), root->m_Matrix, nullptr)) {
+            collision::hit::HitShapeObj(probe, *body, math::Mtx43::Identity(), root->m_Matrix, nullptr)) {
             hits.push_back(chr);
         }
     }
@@ -4294,8 +4302,6 @@ __attribute__((always_inline)) static inline void HitKoopa2DLevel(Player* player
 // (draw flag bit 31; the jump turns into a fall) and those his body touches (bit 30).
 // 0x710052af00
 void Player::updateKoopa2DHit() {
-    f32 moved = m_Position.get_y() - m_SetPos.get_y();
-    u32 status = m_StatusFlags;
     const Koopa2DBodyProbe body1[] = {
         {math::Vec3(3.2f, 5.5f, 0.0f), 2.4f, 0},
         {math::Vec3(2.6f, 3.0f, 0.0f), 1.6f, 2},
@@ -4348,6 +4354,8 @@ void Player::updateKoopa2DHit() {
     };
 
     // How far up the head probes reach this frame.
+    f32 moved = m_Position.get_y() - m_SetPos.get_y();
+    u32 status = m_StatusFlags;
     s32 level = getKoopa2DLevel();
     f32 rise;
     if ((status & 2) == 0) {
@@ -5002,13 +5010,22 @@ static inline s32 CountEquippedBadge(const char* id) {
 void PlayAttackFxSE(Player* player, const math::Vec3& pos) {
     (void)player;
     std::vector<s32> sounds;
-#pragma clang loop unroll(full)
-    for (u32 i = 0; i < 5; i++) {
-        if (CountEquippedBadge(sAttackFxBadges[i]) != 0) {
-            sounds.push_back(i);
-        }
+    if (CountEquippedBadge(sAttackFxBadges[0]) != 0) {
+        sounds.push_back(0);
     }
-    if (sounds.empty()) {
+    if (CountEquippedBadge(sAttackFxBadges[1]) != 0) {
+        sounds.push_back(1);
+    }
+    if (CountEquippedBadge(sAttackFxBadges[2]) != 0) {
+        sounds.push_back(2);
+    }
+    if (CountEquippedBadge(sAttackFxBadges[3]) != 0) {
+        sounds.push_back(3);
+    }
+    if (CountEquippedBadge(sAttackFxBadges[4]) != 0) {
+        sounds.push_back(4);
+    }
+    if (sounds.size() == 0) {
         return;
     }
     std::string label;

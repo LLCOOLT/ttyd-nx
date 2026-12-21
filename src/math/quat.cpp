@@ -36,7 +36,8 @@ inline float32x2_t SinEst2(float32x2_t radian) {
     uint32x2_t ltNegPi2 = vcgt_f32(vdup_n_f32(-FloatPiDivided2), x);
     x = vbsl_f32(ltNegPi2, vsub_f32(vdup_n_f32(-FloatPi), x), x);
     float32x2_t x2 = vmul_f32(x, x);
-    float32x2_t s = vfma_f32(vdup_n_f32(SinCoefficients[1]), x2, vdup_n_f32(-SinCoefficients[0]));
+    float32x2_t nc0 = vdup_n_f32(-SinCoefficients[0]);
+    float32x2_t s = vfma_f32(vdup_n_f32(SinCoefficients[1]), nc0, x2);
     s = vfma_f32(vdup_n_f32(-SinCoefficients[2]), s, x2);
     s = vfma_f32(vdup_n_f32(SinCoefficients[3]), s, x2);
     s = vfma_f32(vdup_n_f32(-SinCoefficients[4]), s, x2);
@@ -163,15 +164,45 @@ __attribute__((always_inline)) inline Quat SlerpInline(const Quat& a, const Quat
     return Quat(vfmaq_n_f32(vmulq_n_f32(va, scale0), vb, scale1));
 }
 
+// FAKE (docs/FAKES.md): a copy of SlerpInline for Squad's final slerp only, with `sign * t` computed
+// after scale1 (main's register choice for the tail there; the first two copies need the other order).
+__attribute__((always_inline)) inline Quat SlerpInlineLast(const Quat& a, const Quat& b, f32 t) {
+    float32x4_t va = a._v;
+    float32x4_t vb = b._v;
+    f32 dot = vget_lane_f32(nn::util::neon::VectorDot(va, vb), 0);
+    f32 cosTheta = dot >= 0.0f ? dot : -dot;
+    f32 sign = dot >= 0.0f ? 1.0f : -1.0f;
+    dot = cosTheta;
+    f32 theta = nn::util::AcosEst(dot);
+    f32 sinTheta = nn::util::SinEst(theta);
+    float32x2_t angles = vmul_n_f32(float32x2_t{1.0f - t, t}, theta);
+    float32x2_t sins = SinEst2(angles);
+    f32 sin0 = vget_lane_f32(sins, 0);
+    f32 sin1 = vget_lane_f32(sins, 1);
+    f32 invSin = 1.0f / sinTheta;
+    f32 scale0 = invSin * sin0;
+    f32 scale1 = invSin * (sign * sin1);
+    f32 st = sign * t;
+    bool small = dot > 1.0f - nn::util::detail::FloatQuaternionEpsilon;
+    scale0 = small ? (1.0f - t) : scale0;
+    scale1 = small ? st : scale1;
+    return Quat(vfmaq_n_f32(vmulq_n_f32(va, scale0), vb, scale1));
+}
+
 }  // namespace
 
 // 0x710028523c
 // FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
 // would inline this draft otherwise (smaller than the original, or another shape).
 __attribute__((noinline)) Quat Quat::Squad(const Quat& a, const Quat& b, const Quat& c, const Quat& d, f32 t) {
-    Quat outer = SlerpInline(a, d, t);
-    Quat inner = SlerpInline(b, c, t);
-    return SlerpInline(outer, inner, 2.0f * t * (1.0f - t));
+    f32 t2 = 2.0f * t * (1.0f - t);
+    Quat qa = a;
+    Quat qd = d;
+    Quat qb = b;
+    Quat qc = c;
+    Quat outer = SlerpInline(qa, qd, t);
+    Quat inner = SlerpInline(qb, qc, t);
+    return SlerpInlineLast(outer, inner, t2);
 }
 
 // 0x71002838f8

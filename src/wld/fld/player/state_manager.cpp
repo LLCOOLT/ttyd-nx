@@ -904,42 +904,6 @@ std::string_view StateNameHammerKaitenSwing() {
     return "HammerKaitenSwing";
 }
 
-__attribute__((used)) std::string_view (*const sStateNames[STATE_NUM])() = {
-    StateNameIdle,
-    StateNameInit,
-    StateNameStay,
-    StateNameWalk,
-    StateNameRun,
-    StateNameJump,
-    StateNameFall,
-    StateNameAirUp,
-    StateNameAirDown,
-    StateNameHammer,
-    StateNameDamage,
-    StateNameStop,
-    StateNameOtoto,
-    StateNameKnockBack,
-    StateNamePlaneMode,
-    StateNameStyleChange,
-    StateNameHipAttack,
-    StateNamePartyAbility,
-    StateNameHammerKaiten,
-    StateNameYoshiFlying,
-    StateNameKoopaBreath,
-    StateNameJabaraJump,
-    StateNameJabaraHitFall,
-    StateNameJabaraGrab,
-    StateNameBeginShipMode,
-    StateNameEndShipMode,
-    StateNameBeginSlitMode,
-    StateNameEndSlitMode,
-    StateNameBeginRollMode,
-    StateNameEndRollMode,
-    StateNameWaterUp,
-    StateNameWaterDown,
-    StateNameHammerKaitenSwing,
-};
-
 // 0x710053ee70
 void PlayerStateManager::checkModeChange() {
     bool jump = isStartJump();
@@ -1899,8 +1863,10 @@ bool StopWait::requestStop(Player* player, std::string_view name, const as::Cont
     StopRestart& entry = restarts.back();
     entry.name.assign(name.data(), name.size());
     entry.context = context;
+    entry.mode = 2;
+    std::string& own = this->name;
     bool take;
-    if ((!stopped | restarting) && !request) {
+    if ((!stopped || restarting) && !request) {
         nextNoWaitAccess = false;
         this->priority = 0;
         flags = 0;
@@ -1913,16 +1879,15 @@ bool StopWait::requestStop(Player* player, std::string_view name, const as::Cont
     } else if (priority < this->priority) {
         take = true;
     } else {
-        take = (flags & STOP_WAIT_DEFER) != 0 && std::string_view(this->name) == name;
+        take = (flags & STOP_WAIT_DEFER) != 0 && std::string_view(own) == name;
     }
     // Another script's stop: the player is put in the stop state at once.
     if (as::Context* own = context.get()) {
-        for (StopRestart& other : restarts) {
-            as::Context* script = other.context.get();
-            if (script != nullptr && script != own) {
-                player->m_StateManager->change(STATE_STOP);
-                break;
-            }
+        auto end = restarts.end();
+        if (std::find_if(restarts.begin(), end, [own](StopRestart& other) {
+                return other.context.get() != nullptr && other.context.get() != own;
+            }) != restarts.end()) {
+            player->m_StateManager->change(STATE_STOP);
         }
     }
     if (!take) {
@@ -1930,9 +1895,8 @@ bool StopWait::requestStop(Player* player, std::string_view name, const as::Cont
     }
     stopFrames = 0;
     sys::SetSystemFlag(sys::SYSTEM_FLAG_STOP, true);
-    entry.mode = 2;
     restarting = false;
-    this->name.assign(name.data(), name.size());
+    own.assign(name.data(), name.size());
     this->priority = priority;
     if (noMove) {
         flags |= STOP_WAIT_NO_MOVE;

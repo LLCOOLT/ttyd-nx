@@ -29,6 +29,8 @@
 #include "nn/g3d/g3d_ModelObj.h"
 #include "nn/gfx/gfx_Texture.h"
 #include "nn/util/util_MathEst.h"
+#include "nn/util/util_FormatString.h"
+#include "mem/manager.h"
 #include "pouch/pouch.h"
 #include "ui/manager.h"
 #include "ui/hud/message_window.h"
@@ -1576,8 +1578,7 @@ void Message::addText(const MessageParam& param) {
     // Declared first: main's bounds sit above the value copy in the frame.
     nn::util::Vector3fType min;
     nn::util::Vector3fType max;
-    const char* label = param.label != nullptr ? param.label : "<noname>";
-    nn::util::Strlcpy(m_Label, label, sizeof(m_Label));
+    nn::util::Strlcpy(m_Label, param.label != nullptr ? param.label : "<noname>", sizeof(m_Label));
     m_Skippable = false;
     if (!isSmallTalk() && GetSkipFlag(m_Label)) {
         m_Skippable = true;
@@ -1612,17 +1613,21 @@ void Message::addText(const MessageParam& param) {
         getTextPane()->m_Locator->getShapeBounds(&min, &max);
         f32 height = max._v[1] - min._v[1];
         if (m_ScrollTo != height) {
-            s32 frames = g_Manager->m_AddScrollFrames;
-            bool hold = hid::g_Manager->m_Hold.b;
+            // All loads first (hold before the stores), m_ScrollTo stored last.
+            Manager* manager = g_Manager;
+            hid::Manager* input = hid::g_Manager;
+            s32 num = m_ScrollFrameNum;
+            s32 add = manager->m_AddScrollFrames;
+            bool hold = input->m_Hold.b;
             m_ScrollFrom = m_ScrollY;
             m_ScrollFrame = 0.0f;
-            m_ScrollTo = height;
-            frames = std::min(m_ScrollFrameNum, frames);
+            s32 frames = std::min(num, add);
             if (hold) {
                 frames = 0;
             }
-            m_ScrollInterp = math::MOVE_TYPE_SIN;
             m_ScrollFrames = static_cast<f32>(frames);
+            m_ScrollInterp = math::MOVE_TYPE_SIN;
+            m_ScrollTo = height;
         }
         m_VoiceCount = 0;
     }
@@ -2022,6 +2027,150 @@ InsertValuesBase::~InsertValuesBase() = default;
 // Inlined only at link time (no address of its own in main); see include/msg/message.h.
 InsertValues::InsertValues() : InsertValuesBase() {}
 
+// The language writes digits full width (Japanese, the Chinese and Korean languages).
+static inline bool FullwidthDigits() {
+    return static_cast<u32>(sys::g_Language) <= 16 && ((1u << sys::g_Language) & 0x18841) != 0;
+}
+
+// Formats `value` and writes it at `p`; returns the position of its last character.
+static inline char16_t* EmitNumber(char16_t* p, char16_t* out, size_t size, char* buf, size_t bufSize, const char* fmt,
+                                   s32 value) {
+    s32 n = nn::util::SNPrintf(buf, bufSize, fmt, value);
+    int length = 0;
+    nn::util::GetLengthOfConvertedStringUtf8ToUtf16Native(&length, buf, n);
+    nn::util::ConvertStringUtf8ToUtf16Native(reinterpret_cast<u16*>(p), static_cast<s32>(size - (p - out)), buf);
+    if (FullwidthDigits()) {
+        for (s32 k = 0; k < n; k++) {
+            if (p[k] >= '0' && p[k] <= '9') {
+                p[k] += 0xfee0;
+            }
+        }
+    }
+    return p + length - 1;
+}
+
+// Lower-cases the first letter of `len` units at `s` (Dutch 'IJ' as a pair); true when there was none.
+static inline bool LowerFirstLetter(char16_t* s, s32 len) {
+    for (s32 i = 0; i < len; i++) {
+        u16 c = s[i];
+        if (c == LMS_CHAR_TAG) {
+            i += 3 + s[i + 3];
+            continue;
+        }
+        if (c == LMS_CHAR_TAG_END) {
+            i += 2;
+            continue;
+        }
+        if (c == 0 || !iswalpha(c)) {
+            break;
+        }
+        if (c >= 'A' && c <= 'Z') {
+            if (sys::g_Language == 8 && i + 1 < len && c == 'I' && s[i + 1] == 'J') {
+                s[i] = 'i';
+                s[i + 1] = 'j';
+            } else {
+                s[i] = c + 0x20;
+            }
+        }
+        return false;
+    }
+    return true;
+}
+
+// Upper-cases the first letter of `len` units at `s` (Dutch 'ij' as a pair); true when there was none.
+static inline bool UpperFirstLetter(char16_t* s, s32 len) {
+    for (s32 i = 0; i < len; i++) {
+        u16 c = s[i];
+        if (c == LMS_CHAR_TAG) {
+            i += 3 + s[i + 3];
+            continue;
+        }
+        if (c == LMS_CHAR_TAG_END) {
+            i += 2;
+            continue;
+        }
+        if (c == 0 || !iswalpha(c)) {
+            break;
+        }
+        if (c >= 'a' && c <= 'z') {
+            if (sys::g_Language == 8 && i + 1 < len && c == 'i' && s[i + 1] == 'j') {
+                s[i] = 'I';
+                s[i + 1] = 'J';
+            } else {
+                s[i] = c - 0x20;
+            }
+        }
+        return false;
+    }
+    return true;
+}
+
+struct ExpandIcon {
+    const char* name;
+    u16 code;
+};
+static const ExpandIcon kExpandIcons[14] = {
+    {"PAD_A", 0xe0e0},     {"PAD_B", 0xe0e1},     {"STICK", 0xe101},          {"HM", 0x2665},
+    {"PAD_X_ON", 0xe0e2},  {"PAD_Y_ON", 0xe0e3},  {"PAD_Z_OFF", 0xe0e7},      {"BUTTON_L", 0xe0e4},
+    {"BUTTON_R", 0xe0e5},  {"ANM_PAD_A", 0xe0e0}, {"ANM_PAD_START", 0xe0f1},  {"ANM_STICK_RIGHT", 0xe101},
+    {"AC_ON", 0x2605},     {"black_key", 0x2605},
+};
+
+
+// Writes the Yoshi's name between two tags; returns the position of the last one's parameter.
+static inline char16_t* EmitYoshi(char16_t* p) {
+    p[0] = LMS_CHAR_TAG;
+    p[1] = 0;
+    p[2] = 1;
+    p[3] = 2;
+    p[4] = 1;
+    char16_t* name = p + 5;
+    const char* yoshi = pouch::g_PouchData->getYoshiNameText();
+    int length = 0;
+    nn::util::GetLengthOfConvertedStringUtf8ToUtf16Native(&length, yoshi, std::strlen(yoshi));
+    nn::util::ConvertStringUtf8ToUtf16Native(reinterpret_cast<u16*>(name), 0x40, yoshi, std::strlen(yoshi));
+    p = name + length;
+    p[0] = LMS_CHAR_TAG;
+    p[1] = 0;
+    p[2] = 1;
+    p[3] = 2;
+    p[4] = 0;
+    return p + 4;
+}
+
+static const char* const kFrUpper[6] = {"Article_Un", "Article_Une", "Article_Les", "Article_Des", "", ""};
+static const char* const kFrLower[6] = {"Article_un", "Article_une", "Article_les", "Article_des", "", ""};
+static const char* const kEsUpper[6] = {"Article_Un", "Article_Una", "", "", "Article_Unos", "Article_Unas"};
+static const char* const kEsLower[6] = {"Article_un", "Article_una", "", "", "Article_unos", "Article_unas"};
+static const char* const kDeEinLower[6] = {"Article_ein", "Article_eine", "Article_ein", "", "", ""};
+static const char* const kDeEinenUpper[6] = {"Article_Einen", "Article_Eine", "Article_Ein", "", "", ""};
+static const char* const kDeEinem[6] = {"Article_einem", "Article_einer", "Article_einem",
+                                        "Article_den",   "Article_den",   "Article_den"};
+static const char* const kNlDe[6] = {"Article_de", "Article_de", "Article_het", "Article_de", "", ""};
+static const char* const kNlEen[6] = {"Article_een", "Article_een", "Article_een", "", "", ""};
+
+// The German articles main looks up with a switch (relative lookup tables in .rodata).
+static inline const char* DeEinUpper(s32 gender) {
+    switch (gender) {
+    case 0: return "Article_Ein";
+    case 1: return "Article_Eine";
+    case 2: return "Article_Ein";
+    case 3: return "Article_Die";
+    case 4: return "Article_Die";
+    default: return "Article_Die";
+    }
+}
+static inline const char* DeEinenLower(s32 gender) {
+    switch (gender) {
+    case 0: return "Article_einen";
+    case 1: return "Article_eine";
+    case 2: return "Article_ein";
+    case 3: return "Article_die";
+    case 4: return "Article_die";
+    default: return "Article_die";
+    }
+}
+
 // 0x710029f12c
 // FAKE: noinline (docs/FAKES.md): stub; main calls ExpandText with an unused 5th pointer arg (`mov x4, xzr`).
 __attribute__((noinline)) size_t ExpandText(const InsertValues& values, char16_t* out, size_t size, const char* label,
@@ -2029,564 +2178,543 @@ __attribute__((noinline)) size_t ExpandText(const InsertValues& values, char16_t
     (void)reserved;
     const u16* text = g_Manager->getText(label);
 
+    // The first text value's label (the subject of the articles), every text value's label and
+    // the gender its text's tags give.
+    std::string name;
     std::string subLabels[8];
     s32 subGenders[8] = {};
-    for (s32 i = 0; i < 8; i++) {
-        if (values.values[i].type == &typeid(std::string)) {
-            subLabels[i] = values.values[i].text;
-            const u16* subText = g_Manager->getText(subLabels[i].c_str());
-            if (subText != nullptr) {
-                while (*subText != 0) {
-                    if (*subText == LMS_CHAR_TAG) {
-                        u16 g = subText[1];
-                        u16 t = subText[2];
-                        u16 p = subText[3] / 2;
-                        if (g == 6 && t >= 6 && t <= 28) {
-                            static const u8 kGenderMap[23] = {
-                                0, 1, 2, 2, 3, 4, 5, 2, 3, 4, 5, 0, 0, 0, 0, 0, 3, 0, 0, 3, 0, 0, 1,
-                            };
-                            subGenders[i] = kGenderMap[t - 6];
-                        }
-                        subText += 4 + p;
-                        if (*subText == LMS_CHAR_TAG_END) {
-                            subText++;
-                        }
-                    } else if (*subText == LMS_CHAR_TAG_END) {
-                        subText += 3;
-                    } else {
-                        subText++;
+    auto readGender = [](const u16* p) {
+        s32 gender = 0;
+        while (*p != 0) {
+            s32 n = 1;
+            if (*p == LMS_CHAR_TAG) {
+                n = 4 + p[3] / 2;
+                if (p[1] == 6) {
+                    switch (p[2]) {
+                    case 6: gender = 0; break;
+                    case 7: gender = 1; break;
+                    case 8: gender = 2; break;
+                    case 9: gender = 2; break;
+                    case 10: gender = 3; break;
+                    case 11: gender = 4; break;
+                    case 12: gender = 5; break;
+                    case 13: gender = 2; break;
+                    case 14: gender = 3; break;
+                    case 15: gender = 4; break;
+                    case 16: gender = 5; break;
+                    case 22: gender = 3; break;
+                    case 25: gender = 3; break;
+                    case 28: gender = 1; break;
                     }
                 }
+            } else if (*p == LMS_CHAR_TAG_END) {
+                n = 3;
             }
+            p += n;
+        }
+        return gender;
+    };
+    for (s32 i = 0; i < 8; i++) {
+        if (*values.values[i].type == typeid(std::string)) {
+            name = values.values[i].text;
+            subLabels[i] = values.values[i].text;
+            subGenders[i] = readGender(g_Manager->getText(subLabels[i].c_str()));
+            break;
+        }
+    }
+    for (s32 i = 0; i < 8; i++) {
+        if (*values.values[i].type == typeid(std::string)) {
+            subLabels[i] = values.values[i].text;
+            subGenders[i] = readGender(g_Manager->getText(subLabels[i].c_str()));
         }
     }
 
     s32 firstInt = 0;
     bool hasFirstInt = false;
     for (s32 i = 0; i < 8; i++) {
-        if (values.values[i].type == &typeid(s32)) {
+        if (*values.values[i].type == typeid(s32)) {
             firstInt = values.values[i].intValue;
             hasFirstInt = true;
             break;
         }
     }
+    s32 nameGender = readGender(g_Manager->getText(name.c_str()));
+    (void)nameGender;
 
-    auto appendAscii = [&](const char* str, bool fullwidthDigits) {
-        for (const char* p = str; *p != '\0' && out != nullptr; p++) {
-            u16 ch = static_cast<u16>(static_cast<u8>(*p));
-            if (fullwidthDigits && ch >= '0' && ch <= '9') {
-                ch = static_cast<u16>(ch + 0xfee0);
-            }
-            if (size > 1) {
-                *out++ = static_cast<char16_t>(ch);
-                size--;
-            }
-        }
-    };
-    (void)appendAscii;
-
-    const u32 lang = static_cast<u32>(sys::g_Language);
-    const bool useFullwidthDigits = (lang <= 16) && ((0x18841U >> lang) & 1U) != 0;
-    const bool dutch = (lang == 8);
-
-    size_t length = 0;
-    bool capitalize = true;
-    u16 activeScale = 100;
+    // The output position; main keeps no count, the conversions get the room left.
+    char16_t* p = out;
+    bool upper = false;
+    bool lower = false;
+    bool newlineTag = false;
+    u16 scale = 100;
     bool hasColor = false;
-    u8 activeColor[4] = {};
-    bool activeWave = false;
-    bool activeShake = false;
-    f32 activeFloat = 0.0f;
-    while (*text != 0 && length + 1 < size) {
-        if (*text == LMS_CHAR_TAG_END) {
-            for (u16 k = 0; k < 3 && length + 1 < size; k++) {
-                out[length++] = text[k];
-            }
-            if (text[1] == 0 && text[2] > 2) {
-                hasColor = false;
-            }
-            text += 3;
-            continue;
+    u8 color0 = 0, color1 = 0, color2 = 0, color3 = 0;
+    bool wave = false;
+    bool shake = false;
+    f32 activeFloat = 1.0f;
+    char buf[0x100];
+    for (;; p++, text++) {
+        if (newlineTag && *text == '\n') {
+            text++;
+            p[0] = '\n';
+            p[1] = LMS_CHAR_TAG;
+            p[2] = 4;
+            p[3] = 0;
+            p[4] = 0;
+            p += 5;
         }
-        if (*text == LMS_CHAR_TAG) {
-            u16 group = text[1];
-            u16 type = text[2];
+        u16 ch = *text;
+        *p = ch;
+        if (ch == LMS_CHAR_TAG) {
             u16 paramUnits = text[3] / 2;
-            u16 tagUnits = 4 + paramUnits;
-            if (text[tagUnits] == LMS_CHAR_TAG_END) {
-                tagUnits++;
-            }
-
-            if (group == 0) {
-                if (type == 2) {
-                    activeScale = text[4];
-                } else if (type == 3) {
-                    activeColor[0] = static_cast<u8>(text[4] & 0xff);
-                    activeColor[1] = static_cast<u8>(text[4] >> 8);
-                    activeColor[2] = static_cast<u8>(text[5] & 0xff);
-                    activeColor[3] = static_cast<u8>(text[5] >> 8);
+            switch (text[1]) {
+            case 0:
+                if (text[2] == 2) {
+                    scale = text[4];
+                } else if (text[2] == 3) {
+                    const u8* bytes = reinterpret_cast<const u8*>(&text[4]);
+                    color0 = bytes[0];
+                    color1 = bytes[1];
+                    color2 = bytes[2];
+                    color3 = bytes[3];
                     hasColor = true;
                 }
-            } else if (group == 2 && type < 3) {
-                capitalize = true;
-            } else if (group == 3) {
+                break;
+            case 2:
+                newlineTag |= text[2] < 3;
+                break;
+            case 3: {
+                u16 type = text[2];
                 if (type == 7) {
                     std::memcpy(&activeFloat, &text[4], sizeof(f32));
-                } else if (type == 9) {
-                    u32 v = static_cast<u32>(text[4]) | (static_cast<u32>(text[5]) << 16);
-                    activeWave = (v != 0);
                 } else if (type == 10) {
-                    activeShake = true;
+                    shake = *reinterpret_cast<const u32*>(&text[4]) != 0;
+                } else if (type == 9) {
+                    wave = *reinterpret_cast<const u32*>(&text[4]) != 0;
                 }
+                if (type == 0x11) {
+                    lower = true;
+                }
+                if (type == 0x12) {
+                    upper = true;
+                }
+                break;
             }
-
-            auto appendFormattedInt = [&](const char* fmt, s32 val) {
-                char buf[64];
-                s32 n = std::snprintf(buf, sizeof(buf), fmt, val);
-                for (s32 k = 0; k < n && length + 1 < size; k++) {
-                    u16 ch = static_cast<u16>(static_cast<u8>(buf[k]));
-                    if (useFullwidthDigits && ch >= '0' && ch <= '9') {
-                        ch = static_cast<u16>(ch + 0xfee0);
+            case 6: {
+                const u16* nameText = g_Manager->getText(name.c_str());
+                u16 type = text[2];
+                const char* article = nullptr;
+                bool withName = false;
+                switch (sys::g_Language) {
+                case 1:
+                case 12: {
+                    const char16_t* en = u"a ";
+                    if (g_Manager->getTextSize(name.c_str()) != 0) {
+                        u16 first = nameText[0];
+                        if (first == 'A' || first == 'E' || first == 'I' || first == 'O' || first == 'U' ||
+                            first == 'a' || first == 'e' || first == 'i' || first == 'o' || first == 'u') {
+                            en = u"an ";
+                        }
                     }
-                    out[length++] = ch;
+                    if (type == 2) {
+                        goto caseName;
+                    }
+                    if (type == 1) {
+                        if (nameGender == 0) {
+                            for (const char16_t* a = en; *a != 0; a++) {
+                                *p++ = *a;
+                            }
+                        }
+                        for (const u16* n = nameText; *n != 0; n++) {
+                            *p++ = *n;
+                        }
+                        p--;
+                        text += 3 + paramUnits;
+                        continue;
+                    }
+                    if (type == 0) {
+                        if (nameGender == 0) {
+                            for (const char16_t* a = en; *a != 0; a++) {
+                                *p++ = *a;
+                            }
+                        }
+                        p--;
+                        text += 3 + paramUnits;
+                        continue;
+                    }
+                    break;
                 }
-            };
+                case 2:
+                case 13:
+                    switch (type) {
+                    case 2: goto caseName;
+                    case 3: article = kFrLower[nameGender]; break;
+                    case 4: article = kFrLower[nameGender]; withName = true; break;
+                    case 5: article = kFrUpper[nameGender]; withName = true; break;
+                    case 30: article = kFrLower[subGenders[text[4]]]; break;
+                    case 31: goto caseLabel;
+                    }
+                    break;
+                case 3:
+                    switch (type) {
+                    case 2: goto caseName;
+                    case 17: article = kDeEinenUpper[nameGender]; break;
+                    case 18: article = DeEinUpper(nameGender); withName = true; break;
+                    case 19: article = kDeEinLower[nameGender]; withName = true; break;
+                    case 20: article = kDeEinenUpper[nameGender]; withName = true; break;
+                    case 21: article = DeEinenLower(nameGender); withName = true; break;
+                    case 23: article = kDeEinem[nameGender]; break;
+                    case 24: article = kDeEinem[nameGender]; withName = true; break;
+                    case 29: article = kDeEinem[subGenders[text[4]]]; break;
+                    case 31: goto caseLabel;
+                    }
+                    break;
+                case 4:
+                    if (type == 2) {
+                        goto caseName;
+                    }
+                    break;
+                case 5:
+                case 14:
+                    switch (type) {
+                    case 2: goto caseName;
+                    case 3: article = kEsLower[nameGender]; break;
+                    case 4: article = kEsLower[nameGender]; withName = true; break;
+                    case 5: article = kEsUpper[nameGender]; withName = true; break;
+                    case 30: article = kEsLower[subGenders[text[4]]]; break;
+                    case 31: goto caseLabel;
+                    }
+                    break;
+                case 8:
+                    if (type == 2) {
+                        goto caseName;
+                    }
+                    if (type == 0x1b) {
+                        article = kNlEen[nameGender];
+                    } else if (type == 0x1a) {
+                        article = kNlDe[nameGender];
+                    }
+                    break;
+                }
+                if (article != nullptr) {
+                    p += g_Manager->copyLabelCaseText(reinterpret_cast<u16*>(p), 100, article, false, false);
+                    if (withName) {
+                        p += g_Manager->copyLabelCaseText(reinterpret_cast<u16*>(p), 100, name.c_str(), false, false);
+                    }
+                    p--;
+                    text += 3 + paramUnits;
+                    continue;
+                }
+                break;
+            caseName:
+                p += g_Manager->copyLabelCaseText(reinterpret_cast<u16*>(p), 100, name.c_str(), lower, upper) - 1;
+                lower = false;
+                text += 3 + paramUnits;
+                continue;
+            caseLabel:
+                p += g_Manager->copyLabelCaseText(reinterpret_cast<u16*>(p), 100, subLabels[text[4]].c_str(), lower,
+                                                  upper) - 1;
+                lower = false;
+                text += 3 + paramUnits;
+                continue;
+            }
+            case 7: {
+                const char* plural = nullptr;
+                switch (text[2]) {
+                case 0:
+                    p = EmitNumber(p, out, size, buf, sizeof(buf), "%d", firstInt);
+                    text += 3 + paramUnits;
+                    continue;
+                case 1:
+                    plural = firstInt == 1 ? "Plural_COIN" : "Plural_COINS";
+                    break;
+                case 2:
+                    plural = firstInt == 1 ? "Plural_POINT" : "Plural_POINTS";
+                    break;
+                case 3:
+                    if (firstInt != 1) {
+                        plural = "Plural_S";
+                    }
+                    break;
+                case 4:
+                    if (firstInt != 1) {
+                        plural = "Plural_X";
+                    }
+                    break;
+                }
+                if (plural != nullptr) {
+                    p += g_Manager->copyLabelCaseText(reinterpret_cast<u16*>(p), 100, plural, false, false) - 1;
+                    text += 3 + paramUnits;
+                    continue;
+                }
+                break;
+            }
+            }
+            (void)hasFirstInt;
 
-            if (group == 1 && type == 9 && paramUnits >= 1) {
-                char iconName[64];
-                u16 strLen = std::min<u16>(text[4] / 2, 63);
-                for (u16 k = 0; k < strLen; k++) {
-                    iconName[k] = static_cast<char>(text[5 + k] & 0xff);
+            if (text[1] == 3) {
+                switch (text[2]) {
+                case 0:
+                case 14: {
+                    s32 idx = *reinterpret_cast<const s32*>(&text[4]);
+                    s32 width = std::min(*reinterpret_cast<const s32*>(&text[6]), 6);
+                    const Value& value = values.values[idx];
+                    if (*value.type == typeid(s32)) {
+                        std::string fmt = "%d";
+                        if (width >= 1) {
+                            fmt = "%0" + std::to_string(width) + "d";
+                        }
+                        p = EmitNumber(p, out, size, buf, sizeof(buf), fmt.c_str(), value.intValue);
+                    } else if (*value.type == typeid(f32)) {
+                        std::string fmt = "%.2f";
+                        if (width >= 1) {
+                            fmt = "%0" + std::to_string(width) + ".2f";
+                        }
+                        f32 f = reinterpret_cast<const f32*>(&value.bits)[1];
+                        s32 n = nn::util::SNPrintf(buf, sizeof(buf), fmt.c_str(), static_cast<double>(f));
+                        int length = 0;
+                        nn::util::GetLengthOfConvertedStringUtf8ToUtf16Native(&length, buf, n);
+                        nn::util::ConvertStringUtf8ToUtf16Native(reinterpret_cast<u16*>(p),
+                                                                 static_cast<s32>(size - (p - out)), buf);
+                        p += length - 1;
+                    } else if (*value.type == typeid(std::string)) {
+                        const std::string& s = value.text;
+                        if (s == "name_party3_naming") {
+                            p = EmitYoshi(p);
+                        } else {
+                            const u16* sub = g_Manager->getText(s.c_str());
+                            s32 bytes = g_Manager->getTextSize(s.c_str());
+                            std::memcpy(p, sub, bytes);
+                            lower = lower && LowerFirstLetter(p, bytes / 2);
+                            upper = upper && UpperFirstLetter(p, bytes / 2);
+                            p += bytes / 2 - 1;
+                        }
+                    }
+                    text += 3 + paramUnits;
+                    continue;
                 }
-                iconName[strLen] = '\0';
-                struct IconEntry {
-                    const char* name;
-                    u16 code;
-                };
-                static const IconEntry kIcons[] = {
-                    {"PAD_A", 0xe0e0},        {"PAD_B", 0xe0e1},      {"STICK", 0xe101},
-                    {"HM", 0x2665},           {"PAD_X_ON", 0xe0e2},   {"PAD_Y_ON", 0xe0e3},
-                    {"PAD_Z_OFF", 0xe0e7},    {"BUTTON_L", 0xe0e4},   {"BUTTON_R", 0xe0e5},
-                    {"PAD_MAIN_A", 0xe0e0},   {"PAD_MAIN_START", 0xe0f1}, {"STICK_RIGHT", 0xe101},
-                    {"A_CON", 0x2605},        {"black_key", 0x2605},
-                };
-                bool matched = false;
-                for (const IconEntry& e : kIcons) {
-                    if (std::strcmp(iconName, e.name) == 0) {
-                        out[length++] = e.code;
-                        matched = true;
+                case 11: {
+                    if (!values.set) {
+                        p[0] = LMS_CHAR_TAG;
+                        p[1] = 0;
+                        p[2] = 1;
+                        p[3] = 2;
+                        p[4] = 1;
+                        p += 5;
+                    }
+                    const char* yoshi = pouch::g_PouchData->getYoshiNameText();
+                    int length = 0;
+                    nn::util::GetLengthOfConvertedStringUtf8ToUtf16Native(&length, yoshi, std::strlen(yoshi));
+                    nn::util::ConvertStringUtf8ToUtf16Native(reinterpret_cast<u16*>(p), 0x40, yoshi,
+                                                             std::strlen(yoshi));
+                    p += length - 1;
+                    if (!values.set) {
+                        p[1] = LMS_CHAR_TAG;
+                        p[2] = 0;
+                        p[3] = 1;
+                        p[4] = 2;
+                        p[5] = 0;
+                        p += 5;
+                    }
+                    text += 3 + paramUnits;
+                    continue;
+                }
+                case 12: {
+                    std::string fmt = "%d";
+                    p = EmitNumber(p, out, size, buf, 0x40, fmt.c_str(), pouch::g_PouchData->renzokuJumpRecord);
+                    text += 3 + paramUnits;
+                    continue;
+                }
+                case 13: {
+                    s32 kind = static_cast<u8>(text[4]);
+                    char paramName[0x100] = {};
+                    nn::util::ConvertStringUtf16NativeToUtf8(paramName, 0x100, &text[6], text[5] / 2);
+                    s32 val = wld::fld::data::GetMessageValue(paramName, kind, label);
+                    std::string fmt = "%d";
+                    char num[0x40];
+                    p = EmitNumber(p, out, size, num, 0x40, fmt.c_str(), val);
+                    text += 3 + paramUnits;
+                    continue;
+                }
+                case 15: {
+                    std::string fmt = "%d";
+                    p = EmitNumber(p, out, size, buf, 0x40, fmt.c_str(), 20);
+                    text += 3 + paramUnits;
+                    continue;
+                }
+                case 16: {
+                    std::string fmt = "%04d";
+                    p = EmitNumber(p, out, size, buf, 0x40, fmt.c_str(), pouch::g_PouchData->shopPoint);
+                    text += 3 + paramUnits;
+                    continue;
+                }
+                default:
+                    if (sys::g_Language == 7 && text[2] == 5) {
+                        // Korean particle: the form after a final consonant, or the one after a vowel.
+                        s32 idx = *reinterpret_cast<const s32*>(&text[4]);
+                        const u8* q = reinterpret_cast<const u8*>(&text[7]);
+                        u16 len1 = text[6];
+                        u16* first = static_cast<u16*>(mem::g_Manager->Alloc((len1 / 2 + 1) * sizeof(u16), 0x10, 0));
+                        std::memset(first, 0, (len1 / 2 + 1) * sizeof(u16));
+                        std::memcpy(first, q, len1);
+                        first[len1] = 0;
+                        q += len1;
+                        u16 len2 = *reinterpret_cast<const u16*>(q);
+                        q += 2;
+                        u16* second = static_cast<u16*>(mem::g_Manager->Alloc((len2 / 2 + 1) * sizeof(u16), 0x10, 0));
+                        std::memset(second, 0, (len2 / 2 + 1) * sizeof(u16));
+                        std::memcpy(second, q, len2);
+                        second[len2] = 0;
+                        bool yoshi = static_cast<u32>(idx) < 8 && *values.values[idx].type == typeid(std::string) &&
+                                     values.values[idx].text == "name_party3_naming";
+                        // 0: the form after a vowel, 1: after a consonant, 2: after a final l.
+                        s32 form = 0;
+                        u16 last = 0;
+                        bool haveLast = false;
+                        if (yoshi || idx == -1) {
+                            const char* name8 = pouch::g_PouchData->getYoshiNameText();
+                            int length = 0;
+                            nn::util::GetLengthOfConvertedStringUtf8ToUtf16Native(&length, name8, std::strlen(name8));
+                            u16* wide = reinterpret_cast<u16*>(buf);
+                            nn::util::ConvertStringUtf8ToUtf16Native(wide, 0x40, name8, std::strlen(name8));
+                            last = wide[length - 1];
+                            haveLast = true;
+                        } else if (*values.values[idx].type == typeid(s32)) {
+                            s32 d = values.values[idx].intValue % 10;
+                            if (static_cast<u32>(d) <= 8 && ((1u << d) & 0x49) != 0) {
+                                form = 1;
+                            } else if (static_cast<u32>(d) <= 8 && ((1u << d) & 0x182) != 0) {
+                                form = 2;
+                            }
+                        } else if (*values.values[idx].type == typeid(std::string)) {
+                            u16* wide = reinterpret_cast<u16*>(buf);
+                            s32 n = g_Manager->copyLabelText(wide, 0x200, values.values[idx].text.c_str(), false,
+                                                             false, false);
+                            last = wide[n - 1];
+                            haveLast = true;
+                        }
+                        if (haveLast) {
+                            if (last >= '0' && last <= '9') {
+                                if (((1ull << last) & 0x0234000000000000ull) != 0) {
+                                    form = 0;
+                                } else if (((1ull << last) & 0x0049000000000000ull) != 0) {
+                                    form = 1;
+                                } else {
+                                    form = 2;
+                                }
+                            } else if (static_cast<u16>(last - 0xac00) <= 0x2ba3) {
+                                s32 batchim = (last - 0xac00) % 28;
+                                form = batchim == 8 ? 2 : batchim != 0 ? 1 : 0;
+                            }
+                        }
+                        if (form == 2) {
+                            form = first[0] == 0xc73c && first[1] == 0xb85c && second[0] == 0xb85c ? 0 : 1;
+                        }
+                        const u16* chosen = form != 0 ? first : second;
+                        for (; *chosen != 0; chosen++) {
+                            *p++ = *chosen;
+                        }
+                        p--;
+                        mem::g_Manager->Free(second);
+                        mem::g_Manager->Free(first);
+                        text += 3 + paramUnits;
+                        continue;
+                    }
+                    break;
+                }
+            } else if (text[1] == 1 && text[2] == 9) {
+                u16 nameUnits = text[4] / 2;
+                u16* wide = reinterpret_cast<u16*>(buf);
+                for (u16 k = 0; k < nameUnits; k++) {
+                    wide[k] = text[5 + k];
+                }
+                wide[nameUnits] = 0;
+                char name8[0x40];
+                nn::util::ConvertStringUtf16NativeToUtf8(name8, 0x40, wide);
+                for (s32 k = 0; k < 14; k++) {
+                    if (std::strcmp(name8, kExpandIcons[k].name) == 0) {
+                        *p = kExpandIcons[k].code;
                         break;
                     }
                 }
-                if (!matched) {
-                    for (u16 k = 0; k < tagUnits && length + 1 < size; k++) {
-                        out[length++] = text[k];
-                    }
-                }
-                capitalize = false;
-            } else if ((group == 3 && (type == 0 || type == 14)) || (group == 5 && (type == 0 || type == 1))) {
-                s32 idx = 0;
-                s32 width = 0;
-                if (paramUnits >= 4) {
-                    idx = static_cast<s32>(text[4] | (static_cast<u32>(text[5]) << 16));
-                    width = static_cast<s32>(text[6] | (static_cast<u32>(text[7]) << 16));
-                } else if (group == 5 && type == 1) {
-                    for (s32 i = 0; i < 8; i++) {
-                        if (!subLabels[i].empty()) {
-                            idx = i;
-                            break;
-                        }
-                    }
-                } else if (group == 5 && type == 0) {
-                    for (s32 i = 0; i < 8; i++) {
-                        if (values.values[i].type == &typeid(s32)) {
-                            idx = i;
-                            break;
-                        }
-                    }
-                }
-                width = std::min(width, 5);
-                if (idx >= 0 && idx < 8 && values.values[idx].type == &typeid(s32)) {
-                    char fmt[16];
-                    if (width > 0) {
-                        std::snprintf(fmt, sizeof(fmt), "%%0%dd", width);
-                    } else {
-                        std::snprintf(fmt, sizeof(fmt), "%%d");
-                    }
-                    char buf[64];
-                    s32 n = std::snprintf(buf, sizeof(buf), fmt, values.values[idx].intValue);
-                    for (s32 k = 0; k < n && length + 1 < size; k++) {
-                        u16 ch = static_cast<u16>(static_cast<u8>(buf[k]));
-                        if (useFullwidthDigits && ch >= '0' && ch <= '9') {
-                            ch = static_cast<u16>(ch + 0xfee0);
-                        }
-                        out[length++] = ch;
-                    }
-                    capitalize = false;
-                } else if (idx >= 0 && idx < 8 && values.values[idx].type == &typeid(f32)) {
-                    char fmt[16];
-                    if (width > 0) {
-                        std::snprintf(fmt, sizeof(fmt), "%%0%d.2f", width);
-                    } else {
-                        std::snprintf(fmt, sizeof(fmt), "%%.2f");
-                    }
-                    f32 floatVal = 0.0f;
-                    std::memcpy(&floatVal, &values.values[idx].intValue, sizeof(f32));
-                    char buf[64];
-                    s32 n = std::snprintf(buf, sizeof(buf), fmt, static_cast<double>(floatVal));
-                    for (s32 k = 0; k < n && length + 1 < size; k++) {
-                        u16 ch = static_cast<u16>(static_cast<u8>(buf[k]));
-                        if (useFullwidthDigits && ch >= '0' && ch <= '9') {
-                            ch = static_cast<u16>(ch + 0xfee0);
-                        }
-                        out[length++] = ch;
-                    }
-                    capitalize = false;
-                } else if (idx >= 0 && idx < 8 && values.values[idx].type == &typeid(std::string)) {
-                    const std::string& s = values.values[idx].text;
-                    if (s == "name_party3_naming") {
-                        const char* yoshi = pouch::g_PouchData->getYoshiNameText();
-                        for (const char* p = yoshi; *p != '\0' && length + 1 < size; p++) {
-                            out[length++] = static_cast<char16_t>(static_cast<u8>(*p));
-                        }
-                    } else {
-                        const u16* sub = g_Manager->getText(s.c_str());
-                        while (*sub != 0 && length + 1 < size) {
-                            const u16* next = SkipChar(sub);
-                            for (const u16* p = sub; p < next && length + 1 < size; p++) {
-                                out[length++] = *p;
-                            }
-                            sub = next;
-                        }
-                        auto emitTag = [&](u16 g, u16 t, u16 pBytes, const u16* params) {
-                            u16 units = pBytes / 2;
-                            if (length + 4 + units < size) {
-                                out[length++] = LMS_CHAR_TAG;
-                                out[length++] = g;
-                                out[length++] = t;
-                                out[length++] = pBytes;
-                                for (u16 k = 0; k < units; k++) {
-                                    out[length++] = params[k];
-                                }
-                            }
-                        };
-                        if (hasColor) {
-                            u16 p[2] = {
-                                static_cast<u16>(activeColor[0] | (static_cast<u16>(activeColor[1]) << 8)),
-                                static_cast<u16>(activeColor[2] | (static_cast<u16>(activeColor[3]) << 8)),
-                            };
-                            emitTag(0, 3, 4, p);
-                        }
-                        if (activeScale != 100) {
-                            emitTag(0, 2, 2, &activeScale);
-                        }
-                        if (activeWave) {
-                            u16 p = 1;
-                            emitTag(3, 9, 2, &p);
-                        }
-                        if (activeShake) {
-                            u16 p = 1;
-                            emitTag(3, 10, 2, &p);
-                        }
-                        if (activeFloat != 0.0f) {
-                            u16 p[2];
-                            std::memcpy(p, &activeFloat, sizeof(f32));
-                            emitTag(3, 7, 4, p);
-                        }
-                    }
-                    capitalize = false;
-                } else {
-                    for (u16 k = 0; k < tagUnits && length + 1 < size; k++) {
-                        out[length++] = text[k];
-                    }
-                }
-            } else if (group == 3 && type == 1 && paramUnits >= 4) {
-                s32 idx = static_cast<s32>(text[4] | (static_cast<u32>(text[5]) << 16));
-                u16 len1 = text[6] / 2;
-                const u16* str1 = &text[7];
-                u16 len2 = text[7 + len1] / 2;
-                const u16* str2 = &text[8 + len1];
-                u16 lastChar = 0;
-                if (idx >= 0 && idx < 8) {
-                    if (values.values[idx].type == &typeid(s32)) {
-                        s32 d = std::abs(values.values[idx].intValue) % 10;
-                        lastChar = static_cast<u16>('0' + d);
-                    } else if (values.values[idx].type == &typeid(std::string)) {
-                        u16 tmp[256] = {};
-                        s32 copied = g_Manager->copyLabelText(
-                            tmp, 256, values.values[idx].text.c_str(), false, false, false);
-                        if (copied > 0) {
-                            lastChar = tmp[copied - 1];
-                        }
-                    }
-                }
-                s32 batchim = 0;
-                if (lastChar >= '0' && lastChar <= '9') {
-                    static const u8 kDigitBatchim[10] = {1, 8, 0, 1, 0, 0, 1, 8, 8, 0};
-                    batchim = kDigitBatchim[lastChar - '0'];
-                } else if (lastChar >= 0xac00 && lastChar <= 0xd7a3) {
-                    batchim = (lastChar - 0xac00) % 28;
-                }
-                bool useSecond = (batchim == 0) ||
-                                 (batchim == 8 && len1 == 2 && str1[0] == 0xc73c && str1[1] == 0xb85c &&
-                                  len2 == 1 && str2[0] == 0xb85c);
-                const u16* chosen = useSecond ? str2 : str1;
-                u16 chosenLen = useSecond ? len2 : len1;
-                for (u16 k = 0; k < chosenLen && length + 1 < size; k++) {
-                    out[length++] = chosen[k];
-                }
-                capitalize = false;
-            } else if (group == 3 && type == 11) {
-                const char* yoshi = pouch::g_PouchData->getYoshiNameText();
-                for (const char* p = yoshi; *p != '\0' && length + 1 < size; p++) {
-                    out[length++] = static_cast<char16_t>(static_cast<u8>(*p));
-                }
-                capitalize = false;
-            } else if (group == 3 && (type == 12 || type == 13 || type == 15 || type == 16)) {
-                if (type == 12) {
-                    appendFormattedInt("%d", static_cast<s32>(pouch::g_PouchData->renzokuJumpRecord));
-                } else if (type == 13) {
-                    s32 kind = static_cast<u8>(text[4]);
-                    u16 strLen = std::min<u16>(text[5] / 2, 255);
-                    char paramName[256] = {};
-                    for (u16 k = 0; k < strLen; k++) {
-                        paramName[k] = static_cast<char>(text[6 + k] & 0xff);
-                    }
-                    s32 val = wld::fld::data::GetMessageValue(paramName, kind, label);
-                    appendFormattedInt("%d", val);
-                } else if (type == 15) {
-                    appendFormattedInt("%d", 20);
-                } else {
-                    appendFormattedInt("%04d", static_cast<s32>(pouch::g_PouchData->shopPoint));
-                }
-                capitalize = false;
-            } else if (group == 7 && type <= 4) {
-                if (type == 0) {
-                    appendFormattedInt("%d", firstInt);
-                } else {
-                    const char* pluralLabel = nullptr;
-                    if (type == 1) {
-                        pluralLabel = (hasFirstInt && firstInt == 1) ? "Plural_COIN" : "Plural_COINS";
-                    } else if (type == 2) {
-                        pluralLabel = (hasFirstInt && firstInt == 1) ? "Plural_POINT" : "Plural_POINTS";
-                    } else if (type == 3 && (!hasFirstInt || firstInt != 1)) {
-                        pluralLabel = "Plural_S";
-                    } else if (type == 4 && (!hasFirstInt || firstInt != 1)) {
-                        pluralLabel = "Plural_X";
-                    }
-                    if (pluralLabel != nullptr && length + 1 < size) {
-                        s32 copied = g_Manager->copyLabelCaseText(
-                            reinterpret_cast<u16*>(&out[length]), static_cast<s32>(size - length), pluralLabel,
-                            false, false);
-                        if (copied > 0) {
-                            length += static_cast<size_t>(copied);
-                        }
-                    }
-                }
-                capitalize = false;
-            } else if (group == 6 &&
-                       (lang == 1 || lang == 2 || lang == 3 || lang == 4 || lang == 5 || lang == 8 || lang == 12 ||
-                        lang == 13 || lang == 14)) {
-                const char* subLabel = !subLabels[0].empty() ? subLabels[0].c_str() : label;
-                s32 gender = subGenders[0];
-                auto appendLabelCase = [&](const char* lbl) {
-                    if (lbl != nullptr && length + 1 < size) {
-                        s32 copied = g_Manager->copyLabelCaseText(
-                            reinterpret_cast<u16*>(&out[length]), static_cast<s32>(size - length), lbl,
-                            false, false);
-                        if (copied > 0) {
-                            length += static_cast<size_t>(copied);
-                        }
-                    }
-                };
-                if (type == 2) {
-                    appendLabelCase(subLabel);
-                    capitalize = false;
-                } else if (type == 31 && (lang == 2 || lang == 3 || lang == 5 || lang == 13 || lang == 14)) {
-                    u16 idx = text[4];
-                    if (idx < 8 && !subLabels[idx].empty()) {
-                        appendLabelCase(subLabels[idx].c_str());
-                    }
-                    capitalize = false;
-                } else if (lang == 1 || lang == 12) {
-                    const u16* subText = g_Manager->getText(subLabel);
-                    const char16_t* article = u"a ";
-                    if (g_Manager->getTextSize(subLabel) != 0 && subText != nullptr) {
-                        u16 first = subText[0];
-                        if (first == 'A' || first == 'E' || first == 'I' || first == 'O' || first == 'U' ||
-                            first == 'a' || first == 'e' || first == 'i' || first == 'o' || first == 'u') {
-                            article = u"an ";
-                        }
-                    }
-                    if (type == 0 || type == 1) {
-                        for (const char16_t* p = article; *p != 0 && length + 1 < size; p++) {
-                            out[length++] = *p;
-                        }
-                        if (type == 1 && subText != nullptr) {
-                            for (const u16* p = subText; *p != 0 && length + 1 < size; p++) {
-                                out[length++] = *p;
-                            }
-                        }
-                        capitalize = false;
-                    } else {
-                        for (u16 k = 0; k < tagUnits && length + 1 < size; k++) {
-                            out[length++] = text[k];
-                        }
-                    }
-                } else if (lang == 2 || lang == 13) {
-                    static const char* const kFrLower[6] = {"Article_un", "Article_une", "Article_les", "Article_des",
-                                                            "Article_les", "Article_des"};
-                    static const char* const kFrUpper[6] = {"Article_Un", "Article_Une", "Article_Les", "Article_Des",
-                                                            "Article_Les", "Article_Des"};
-                    if (type == 3 || type == 4) {
-                        appendLabelCase(kFrLower[gender]);
-                        if (type == 4) {
-                            appendLabelCase(subLabel);
-                        }
-                        capitalize = false;
-                    } else if (type == 5) {
-                        appendLabelCase(kFrUpper[gender]);
-                        appendLabelCase(subLabel);
-                        capitalize = false;
-                    } else if (type == 30) {
-                        u16 idx = text[4];
-                        appendLabelCase(kFrLower[idx < 8 ? subGenders[idx] : 0]);
-                        capitalize = false;
-                    } else {
-                        for (u16 k = 0; k < tagUnits && length + 1 < size; k++) {
-                            out[length++] = text[k];
-                        }
-                    }
-                } else if (lang == 5 || lang == 14) {
-                    static const char* const kEsLower[6] = {"Article_un", "Article_una", "Article_un", "Article_unos",
-                                                            "Article_unos", "Article_unas"};
-                    static const char* const kEsUpper[6] = {"Article_Un", "Article_Una", "Article_Un", "Article_Unos",
-                                                            "Article_Unos", "Article_Unas"};
-                    if (type == 3 || type == 4) {
-                        appendLabelCase(kEsLower[gender]);
-                        if (type == 4) {
-                            appendLabelCase(subLabel);
-                        }
-                        capitalize = false;
-                    } else if (type == 5) {
-                        appendLabelCase(kEsUpper[gender]);
-                        appendLabelCase(subLabel);
-                        capitalize = false;
-                    } else if (type == 30) {
-                        u16 idx = text[4];
-                        appendLabelCase(kEsLower[idx < 8 ? subGenders[idx] : 0]);
-                        capitalize = false;
-                    } else {
-                        for (u16 k = 0; k < tagUnits && length + 1 < size; k++) {
-                            out[length++] = text[k];
-                        }
-                    }
-                } else {
-                    bool copyTag = true;
-                    if (lang == 3) {
-                        static const char* const kDeEinLower[6] = {"Article_ein", "Article_eine", "Article_ein",
-                                                                    "Article_den", "Article_den", "Article_den"};
-                        static const char* const kDeEinenUpper[6] = {"Article_Einen", "Article_Eine", "Article_Ein",
-                                                                      "Article_Die", "Article_Die", "Article_Die"};
-                        static const char* const kDeEinUpper[6] = {"Article_Ein", "Article_Eine", "Article_Ein",
-                                                                    "Article_Die", "Article_Die", "Article_Die"};
-                        static const char* const kDeEinenLower[6] = {"Article_einen", "Article_eine", "Article_ein",
-                                                                      "Article_die", "Article_die", "Article_die"};
-                        static const char* const kDeEinem[6] = {"Article_einem", "Article_einer", "Article_einem",
-                                                                "Article_den", "Article_den", "Article_den"};
-                        const char* art = nullptr;
-                        bool withSub = false;
-                        if (type == 17 || type == 20) {
-                            art = kDeEinenUpper[gender];
-                            withSub = true;
-                        } else if (type == 18) {
-                            art = kDeEinUpper[gender];
-                            withSub = true;
-                        } else if (type == 19) {
-                            art = kDeEinLower[gender];
-                            withSub = true;
-                        } else if (type == 21) {
-                            art = kDeEinenLower[gender];
-                            withSub = true;
-                        } else if (type == 23 || type == 24) {
-                            art = kDeEinem[gender];
-                            withSub = (type == 24);
-                        } else if (type == 29) {
-                            u16 idx = text[4];
-                            art = kDeEinem[idx < 8 ? subGenders[idx] : 0];
-                        }
-                        if (art != nullptr) {
-                            appendLabelCase(art);
-                            if (withSub) {
-                                appendLabelCase(subLabel);
-                            }
-                            capitalize = false;
-                            copyTag = false;
-                        }
-                    } else if (lang == 8) {
-                        static const char* const kNlDe[6] = {"Article_de", "Article_de", "Article_het",
-                                                             "Article_de", "Article_de", "Article_de"};
-                        static const char* const kNlEen[6] = {"Article_een", "Article_een", "Article_een",
-                                                              "", "", ""};
-                        if (type == 0x1a) {
-                            appendLabelCase(kNlDe[gender]);
-                            capitalize = false;
-                            copyTag = false;
-                        } else if (type == 0x1b) {
-                            appendLabelCase(kNlEen[gender]);
-                            capitalize = false;
-                            copyTag = false;
-                        }
-                    }
-                    if (copyTag) {
-                        for (u16 k = 0; k < tagUnits && length + 1 < size; k++) {
-                            out[length++] = text[k];
-                        }
-                    }
-                }
-            } else {
-                for (u16 k = 0; k < tagUnits && length + 1 < size; k++) {
-                    out[length++] = text[k];
-                }
+                text += 3 + paramUnits;
+                continue;
             }
-            text += tagUnits;
+
+            // Any other tag is copied; a reset tag restores the tags in effect.
+            p[1] = text[1];
+            p[2] = text[2];
+            p[3] = paramUnits * 2;
+            p += 3;
+            const u16* src = text + 3;
+            for (u16 k = 0; k < paramUnits; k++) {
+                *++p = *++src;
+            }
+            if (text[1] == 0 && text[2] == 4 && hasColor) {
+                p[1] = LMS_CHAR_TAG;
+                p[2] = 0;
+                p[3] = 3;
+                p[4] = 4;
+                u8* bytes = reinterpret_cast<u8*>(&p[5]);
+                bytes[0] = color0;
+                bytes[1] = color1;
+                bytes[2] = color2;
+                bytes[3] = color3;
+                p += 6;
+            }
+            if (text[1] == 0 && text[2] == 4 && scale != 100) {
+                p[1] = LMS_CHAR_TAG;
+                p[2] = 0;
+                p[3] = 2;
+                p[4] = 2;
+                p[5] = scale;
+                p += 5;
+            }
+            if (text[1] == 0 && text[2] == 4 && wave) {
+                p[1] = LMS_CHAR_TAG;
+                p[2] = 3;
+                p[3] = 9;
+                p[4] = 2;
+                p[5] = 1;
+                p += 5;
+            }
+            if (text[1] == 0 && text[2] == 4 && shake) {
+                p[1] = LMS_CHAR_TAG;
+                p[2] = 3;
+                p[3] = 10;
+                p[4] = 2;
+                p[5] = 1;
+                p += 5;
+            }
+            if (text[1] == 0 && text[2] == 4 && activeFloat != 1.0f) {
+                p[1] = LMS_CHAR_TAG;
+                p[2] = 3;
+                p[3] = 7;
+                p[4] = 4;
+                std::memcpy(&p[5], &activeFloat, sizeof(f32));
+                p += 6;
+            }
+            text = src;
             continue;
         }
-
-        const u16* next = SkipChar(text);
-        u16 ch = *text;
-        if (ch == '\n' || ch == '.' || ch == '!' || ch == '?') {
-            capitalize = true;
-        } else if (ch != ' ') {
-            if (capitalize && ch >= 'a' && ch <= 'z') {
-                if (dutch && ch == 'i' && text + 1 < next && text[1] == 'j') {
-                    ch = 'I';
-                } else {
-                    ch = static_cast<u16>(ch - 'a' + 'A');
-                }
-            } else if (!capitalize && ch >= 'A' && ch <= 'Z') {
-                if (dutch && ch == 'I' && text + 1 < next && text[1] == 'J') {
-                    ch = 'i';
-                }
+        if (ch == LMS_CHAR_TAG_END) {
+            p[1] = text[1];
+            p[2] = text[2];
+            if (text[1] == 2) {
+                newlineTag = newlineTag && text[2] > 2;
             }
-            capitalize = false;
+            p += 2;
+            text += 2;
+            continue;
         }
-        if (length + 1 < size) {
-            out[length++] = ch;
+        if (ch == 0) {
+            break;
         }
-        for (const u16* p = text + 1; p < next && length + 1 < size; p++) {
-            u16 c = *p;
-            if (dutch && ch == 'I' && p == text + 1 && c == 'j') {
-                c = 'J';
-            } else if (dutch && ch == 'i' && p == text + 1 && c == 'J') {
-                c = 'j';
-            }
-            out[length++] = c;
-        }
-        text = next;
+        lower = lower && LowerFirstLetter(p, 1);
+        upper = upper && UpperFirstLetter(p, 1);
     }
-    out[length] = 0;
-    return length;
+    (void)nameGender;
+    return p - out;
 }
 
 }  // namespace pm2
@@ -3831,7 +3959,47 @@ void Message::statePrint() {
 
                 if (iswprint(ch)) {
                     m_NextKeyWait = true;
-                    if (m_Skip) {
+                    if (!m_Skip) {
+                        if (printSpeed > 0) {
+                            u16 c = static_cast<u16>(ch);
+                            *waitMsec = printSpeed;
+                            if (isSmallTalk()) {
+                                if (c != '.' && c != 0x2026 && c != 0x30fb) {
+                                    if (iswgraph(c)) {
+                                        startTalk();
+                                        if (!m_Skip && !m_VoiceDisabled) {
+                                            PlaySmallTalkVoice(this);
+                                        }
+                                    } else if (c == 0x30fb || c == '.') {
+                                        stopTalk();
+                                    }
+                                } else {
+                                    stopTalk();
+                                }
+                            } else {
+                                if (c != '.' && c != 0x2026 && c != 0x30fb) {
+                                    if (iswgraph(c)) {
+                                        if (m_TalkState == 0) {
+                                            startTalk();
+                                        }
+                                        playVoice();
+                                    } else if (c == 0x30fb || c == '.') {
+                                        stopTalk();
+                                    }
+                                } else {
+                                    stopTalk();
+                                }
+                            }
+                            f32 rate = sys::time::g_TimeManager->m_Timers[MESSAGE_TIMER].m_Rate;
+                            if (rate <= 1.0f) {
+                                rate = 1.0f;
+                            }
+                            printAccum = std::fmax(0.0f, printAccum + -2.0f / rate);
+                            if (!(printAccum >= 1.0f)) {
+                                return;
+                            }
+                        }
+                    } else {
                         if (!isSmallTalk() && !skipStop) {
                             if (m_VoiceCount != 0) {
                                 playVoice();
@@ -3884,45 +4052,6 @@ void Message::statePrint() {
                                     }
                                 }
                                 skipStop = true;
-                            }
-                        }
-                    } else {
-                        if (printSpeed > 0) {
-                            *waitMsec = printSpeed;
-                            if (isSmallTalk()) {
-                                if (ch != '.' && ch != 0x2026 && ch != 0x30fb) {
-                                    if (iswgraph(ch)) {
-                                        startTalk();
-                                        if (!m_Skip && !m_VoiceDisabled) {
-                                            PlaySmallTalkVoice(this);
-                                        }
-                                    } else if (ch == 0x30fb || ch == '.') {
-                                        stopTalk();
-                                    }
-                                } else {
-                                    stopTalk();
-                                }
-                            } else {
-                                if (ch != '.' && ch != 0x2026 && ch != 0x30fb) {
-                                    if (iswgraph(ch)) {
-                                        if (m_TalkState == 0) {
-                                            startTalk();
-                                        }
-                                        playVoice();
-                                    } else if (ch == 0x30fb || ch == '.') {
-                                        stopTalk();
-                                    }
-                                } else {
-                                    stopTalk();
-                                }
-                            }
-                            f32 rate = sys::time::g_TimeManager->m_Timers[MESSAGE_TIMER].m_Rate;
-                            if (rate <= 1.0f) {
-                                rate = 1.0f;
-                            }
-                            printAccum = std::fmax(0.0f, printAccum + -2.0f / rate);
-                            if (printAccum < 1.0f) {
-                                return;
                             }
                         }
                     }
@@ -4032,9 +4161,15 @@ void Message::statePrint() {
                         printSpeed = speed < 0 ? 0x18 : speed;
                         break;
                     }
-                    case 4: {
+                    case 0x11:
+                        m_NextKeyWait = false;
+                        return;
+                    default:
+                        if (type == 4) {
                         stopTalk();
                         u16 strBytes = *params++;
+                        char labelBuf[0x100] = {};
+                        nn::util::ConvertStringUtf16NativeToUtf8(labelBuf, sizeof(labelBuf), params, strBytes >> 1);
                         const s32* afterStr =
                             reinterpret_cast<const s32*>(reinterpret_cast<const u8*>(params) + strBytes);
                         s32 defaultChoice = afterStr[0];
@@ -4048,10 +4183,9 @@ void Message::statePrint() {
                         if (ix > 0x293) {
                             ix = 0x294;
                         }
-                        math::Vec3 selPos(static_cast<f32>(ix), pos.get_y(), pos.get_z());
+                        math::Vec3 selPos = pos;
+                        selPos.set_x(static_cast<f32>(ix));
 
-                        char labelBuf[0x100] = {};
-                        nn::util::ConvertStringUtf16NativeToUtf8(labelBuf, sizeof(labelBuf), params, strBytes >> 1);
                         ui::hud::Manager* uiMgr = ui::g_Manager;
                         ui::hud::Selector* selector = new ui::hud::Selector(uiMgr);
                         uiMgr->m_Items.push_back(*selector);
@@ -4098,7 +4232,8 @@ void Message::statePrint() {
                         m_Toge.m_ShrinkDelay = TOGE_SHRINK_DELAY;
                         m_State = STATE_SELECT_WAIT;
                         return;
-                    }
+                        }
+                        switch (type) {
                     case 5: {
                         m_NextKeyWait = false;
                         stopTalk();
@@ -4139,9 +4274,6 @@ void Message::statePrint() {
                         m_Skip = false;
                         m_SkipLocked = true;
                         return;
-                    case 0x11:
-                        m_NextKeyWait = false;
-                        return;
                     case 0x12: {
                         u16 strBytes = *params++;
                         s32 len = 0;
@@ -4160,7 +4292,9 @@ void Message::statePrint() {
                         }
                         return;
                     }
-                    default:
+                        default:
+                            break;
+                        }
                         break;
                     }
                 } else if (group == TAG_GROUP_ALIGN && type == 3) {
@@ -4238,7 +4372,7 @@ void Message::statePrint() {
                 u16 type = static_cast<u16>(iconReader.Next());
                 u16 byteSize = static_cast<u16>(iconReader.Next());
                 const u16* params = static_cast<const u16*>(iconReader.GetCurrentPos());
-                for (u16 i = 0; i < (byteSize >> 1); i++) {
+                for (u32 n = byteSize >> 1; n > 0; n--) {
                     iconReader.Next();
                 }
                 if (group == 1 && type == 8) {
@@ -4256,6 +4390,9 @@ void Message::statePrint() {
                     nn::util::ConvertStringUtf16NativeToUtf8(nameBuf, sizeof(nameBuf), params, nameUnits);
                     nameBuf[len] = '\0';
 
+                    f32 posX = static_cast<f32>(iconX) - 350.0f + static_cast<f32>(iconX);
+                    f32 posY = static_cast<f32>(iconY) - 150.0f;
+                    f32 posZ = m_Pos.get_z() + 50.0f;
                     s32 slot = -1;
                     if (m_Icons[0].name.empty()) {
                         slot = 0;
@@ -4265,9 +4402,7 @@ void Message::statePrint() {
                     if (slot >= 0) {
                         Icon& icon = m_Icons[slot];
                         icon.name = nameBuf;
-                        icon.pos = math::Vec3(
-                            static_cast<f32>(iconX) - 350.0f + static_cast<f32>(iconX),
-                            static_cast<f32>(iconY) - 150.0f, m_Pos.get_z() + 50.0f);
+                        icon.pos = math::Vec3(posX, posY, posZ);
                         icon.param = iconParam;
                         const IconData* iconData = SearchIconData(nameBuf);
                         if (iconData != nullptr && iconData->se != nullptr && !iconSePlayed) {

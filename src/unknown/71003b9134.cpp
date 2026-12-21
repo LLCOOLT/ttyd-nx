@@ -320,4 +320,22 @@ void GridLightProbe::getSunColor(f32& red, f32& green, f32& blue) const {
     blue = header->m_SunColor[2];
 }
 
+void GridLightProbe::getBakeSun(f32& azimuth, f32& altitude, f32& red, f32& green, f32& blue) const {
+    const Header* header = m_Header;
+    if (header == nullptr) {
+        return;
+    }
+    red = header->m_SunColor[0];
+    green = header->m_SunColor[1];
+    blue = header->m_SunColor[2];
+    for (s32 i = 0; i < header->m_ProbeCount; i++) {
+        const Probe* probe = m_Probes[i].get();
+        if (probe->m_HasSun != 0) {
+            azimuth = probe->m_SunAzimuth;
+            altitude = probe->m_SunAltitude;
+            return;
+        }
+    }
+}
+
 }  // namespace gfx

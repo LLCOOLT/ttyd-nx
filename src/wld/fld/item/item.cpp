@@ -2,6 +2,7 @@
 
 #include "wld/fld/item/item.h"
 
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <string>
@@ -889,6 +890,23 @@ void Item::Vanish::update(Item* item) {
         item->changeState(ITEM_STATE_ZOMBIE);
     }
     blinkTimer.elapsed = blinkTimer.elapsed + 1 < blink.interval ? blinkTimer.elapsed + 1 : 0;
+}
+
+// Not in the game as a function of its own: inlined at link time into item::Manager::drawDebugName
+// (0x7100557cf8), which is why its "---:--" copy is two loads from the literal there.
+bool GetVanishTime(const Item* item, std::string& out) {
+    bool active = item->m_Vanish.active;
+    s32 rem = item->m_Vanish.timer.limit + item->m_Vanish.blink.start - item->m_Vanish.timer.elapsed;
+    char buf[256];
+    if (rem > 0) {
+        f32 ms = (rem * 2) * (1000.0f / 60.0f);
+        std::sprintf(buf, "%3d:%02d", static_cast<s32>(ms / 1000.0f),
+                     static_cast<s32>(fmodf(ms, 1000.0f) / 10.0f));
+    } else {
+        std::strcpy(buf, "---:--");
+    }
+    out = buf;
+    return active;
 }
 
 // 0x710045a770

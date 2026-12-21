@@ -459,29 +459,12 @@ void Renderer::sendEvent(s32 event, const void* arg) {
         f32 blue = 0.0f;
         {
             std::shared_ptr<LightProbeManager> probes = m_Manager->m_LightProbes;
-            const LightProbeManager::Header* header = probes->m_Header;
-            if (header != nullptr) {
-                red = header->m_SunColor[0];
-                green = header->m_SunColor[1];
-                blue = header->m_SunColor[2];
-                for (s32 i = 0; i < header->m_ProbeCount; i++) {
-                    const LightProbeManager::Probe* probe = probes->m_Probes[i].get();
-                    if (probe->m_HasSun != 0) {
-                        azimuth = probe->m_SunAzimuth;
-                        altitude = probe->m_SunAltitude;
-                        break;
-                    }
-                }
-            }
+            probes->getBakeSun(azimuth, altitude, red, green, blue);
         }
-        if (m_BakeSunLight.m_Handle.isValid()) {
-            m_BakeSunLight.m_Handle.m_Light->m_Azimuth = azimuth;
-            m_BakeSunLight.m_Handle.m_Light->m_Altitude = altitude;
-            m_BakeSunLight.m_Handle.m_Light->m_Direction = CalcLightDirection(azimuth, altitude);
-        }
-        if (m_BakeSunLight.m_Handle.isValid()) {
-            m_BakeSunLight.m_Handle.m_Light->m_Color._v = nn::util::neon::VectorSetLanes(red, green, blue);
-        }
+        m_BakeSunLight.m_Handle.setDirection(azimuth, altitude);
+        nn::util::Vector3fType color;
+        color._v = nn::util::neon::VectorSetLanes(red, green, blue);
+        m_BakeSunLight.m_Handle.setColor(color);
         sendToTarget = true;
         break;
     }

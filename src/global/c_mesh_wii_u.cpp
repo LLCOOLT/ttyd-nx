@@ -308,8 +308,12 @@ inline void ReadCommonTailAndApply(CMeshWiiU* mesh, CCollisionReader* reader, H&
 // 0x710021012c
 void CMeshWiiU::Load(const void* data) {
     CCollisionReader* reader = const_cast<CCollisionReader*>(static_cast<const CCollisionReader*>(data));
-    u32 version;
-    reader->Read(&version);
+    u8 b[4];
+    reader->Read(&b);
+    // FAKE: keeps main's or-tree for the version, ((b3 << 24 | b2 << 16) | b1 << 8) | b0 (lsl, bfi,
+    // bfi, orr); Reassociate re-sorts it by load order otherwise (as in CModelWiiU::Load).
+    u32 hi = __builtin_annotation((static_cast<u32>(b[3]) << 24) | (static_cast<u32>(b[2]) << 16), "fake");
+    u32 version = __builtin_annotation(hi | (static_cast<u32>(b[1]) << 8), "fake") | static_cast<u32>(b[0]);
     m_Flags = 0;
     if (version == 1) {
         MeshHeaderV1 hdr = {};

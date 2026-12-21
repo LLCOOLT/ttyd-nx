@@ -9,6 +9,7 @@
 #include <string>
 
 #include "as/string.h"
+#include "fake.h"
 #include "fs/elf_file.h"
 #include "gfx/frame_buffer.h"
 #include "gfx/manager.h"
@@ -74,8 +75,7 @@ CaptureFloor::~CaptureFloor() {
 static const char* const s_TrainTimeNodes[] = {"Evt_noon", "Evt_evening", "Evt_night", "Evt_moamoa"};
 
 // Hides the train map's nodes `zone` does not show (inlined into applyTrainEnvironment).
-__attribute__((always_inline)) static inline void HideTrainNode(const char* name) {
-    std::string node(name);
+__attribute__((always_inline)) static inline void HideTrainNode(const std::string& node) {
     wld::fld::gmap::Gmap* gmap = wld::fld::g_Manager->m_GmapManager->getGmap();
     if (gmap != nullptr) {
         gmap->hideNode(node.c_str(), true);
@@ -88,31 +88,28 @@ __attribute__((always_inline)) static inline void HideTrainNode(const char* name
 // moamoa node and the moamoa zone shows noon.
 static void applyTrainEnvironment() {
     s32 zone = pouch::g_Switch->getGsw("GSW_RSH_TIME_ZONE");
-    auto mut_r10 = pouch::g_PouchData->mapName;
-    std::string map(mut_r10.c_str());
-    {
-        pouch::GswEvent event;
+    std::string map(pouch::g_PouchData->mapName.c_str());
+    // One event for the whole function: main keeps its vtable store (a block-scoped event loses it).
+    pouch::GswEvent event;
+    if (event.CompareBW(as::string("STG6_46"), pouch::GetGswEventNo("STG6_48", -1))) {
         if (event.CompareBW(as::string("STG6_46"), pouch::GetGswEventNo("STG6_48", -1))) {
-            pouch::GswEvent again;
-            if (again.CompareBW(as::string("STG6_46"), pouch::GetGswEventNo("STG6_48", -1))) {
-                zone = 3;
-            }
+            zone = 3;
         }
     }
     if (map == "rsh_00") {
         switch (zone) {
         case 0:
         case 3:
-            HideTrainNode("Evt_evening");
-            HideTrainNode("Evt_night");
+            HideTrainNode(std::string("Evt_evening"));
+            HideTrainNode(std::string("Evt_night"));
             break;
         case 1:
-            HideTrainNode("Evt_noon");
-            HideTrainNode("Evt_night");
+            HideTrainNode(std::string("Evt_noon"));
+            HideTrainNode(std::string("Evt_night"));
             break;
         case 2:
-            HideTrainNode("Evt_noon");
-            HideTrainNode("Evt_evening");
+            HideTrainNode(std::string("Evt_noon"));
+            HideTrainNode(std::string("Evt_evening"));
             break;
         default:
             break;
@@ -120,24 +117,24 @@ static void applyTrainEnvironment() {
     } else {
         switch (zone) {
         case 0:
-            HideTrainNode("Evt_evening");
-            HideTrainNode("Evt_night");
-            HideTrainNode("Evt_moamoa");
+            HideTrainNode(std::string("Evt_evening"));
+            HideTrainNode(std::string("Evt_night"));
+            HideTrainNode(std::string("Evt_moamoa"));
             break;
         case 1:
-            HideTrainNode("Evt_noon");
-            HideTrainNode("Evt_night");
-            HideTrainNode("Evt_moamoa");
+            HideTrainNode(std::string("Evt_noon"));
+            HideTrainNode(std::string("Evt_night"));
+            HideTrainNode(std::string("Evt_moamoa"));
             break;
         case 2:
-            HideTrainNode("Evt_noon");
-            HideTrainNode("Evt_evening");
-            HideTrainNode("Evt_moamoa");
+            HideTrainNode(std::string("Evt_noon"));
+            HideTrainNode(std::string("Evt_evening"));
+            HideTrainNode(std::string("Evt_moamoa"));
             break;
         case 3:
-            HideTrainNode("Evt_noon");
-            HideTrainNode("Evt_evening");
-            HideTrainNode("Evt_night");
+            HideTrainNode(std::string("Evt_noon"));
+            HideTrainNode(std::string("Evt_evening"));
+            HideTrainNode(std::string("Evt_night"));
             break;
         default:
             break;
@@ -397,10 +394,16 @@ static void WriteTexels(const util::TextureSet& set, const NVNcopyRegion& region
     nvnTextureFlushTexels(NvnTexture(set), nullptr, &region);
 }
 
+// Binds `set` as texture `sampler` of `material`.
+static void BindTexture(nn::g3d::MaterialObj* material, s32 sampler, const util::TextureSet& set) {
+    nn::g3d::TextureRef ref;
+    ref.pTextureView = set.m_Texture->m_Views.get();
+    ref.descriptorSlot = set.m_TextureSlot;
+    material->SetTexture(sampler, ref);
+}
+
 static void FreeTexels(u8* texels) {
-    if (texels != nullptr) {
-        ::mem::g_Manager->Free(texels);
-    }
+    ::mem::g_Manager->Free(texels);
 }
 
 // The region of the whole of `set`.
@@ -422,53 +425,70 @@ static NVNcopyRegion WholeRegion(const util::TextureSet& set) {
 // the colours, masks and second colours to the samplers _a0, _d0 and _m0 of the floors' materials
 // (Mt_FloorKururin, Mt_FloorKururinMetal).
 void CaptureFloor::initializeTextures() {
-    s32 level = 0;
+    s32 level;
     EnvObj* env = m_Manager->m_Renderer->find<EnvObj>("Environment");
-    if (env != nullptr && env->m_HighLuminanceIntensity != 0.0f) {
+    if (env == nullptr || env->m_HighLuminanceIntensity == 0.0f) {
+        level = 0;
+    } else {
         level = env->m_HighLuminanceBufferLevel;
     }
 
     for (s32 i = 0; i < BUFFER_COUNT; i++) {
-        NVNcopyRegion region = WholeRegion(m_Textures[TEXTURE_MASK][i]);
-        s32 size = m_Textures[TEXTURE_MASK][i].m_Width * m_Textures[TEXTURE_MASK][i].m_Height * 2;
-        u8* texels = ReadTexels(m_Textures[TEXTURE_MASK][i], region, size);
-        for (s32 j = 1; j < m_Textures[TEXTURE_MASK][i].m_Width * m_Textures[TEXTURE_MASK][i].m_Height * 2; j += 2) {
-            texels[j] = ~texels[j];
+        s32 width = m_Textures[TEXTURE_MASK][i].m_Width;
+        s32 height = m_Textures[TEXTURE_MASK][i].m_Height;
+        s64 size = width * height * 2;
+        u8* texels = static_cast<u8*>(::mem::g_Manager->Alloc(size, 0x10, 0));
+        memset(texels, 0, size);
+        NVNcopyRegion region;
+        region.xoffset = 0;
+        region.yoffset = 0;
+        region.zoffset = 0;
+        region.width = width;
+        region.height = height;
+        region.depth = 1;
+        nvnTextureInvalidateTexels(NvnTexture(m_Textures[TEXTURE_MASK][i]), nullptr, &region);
+        nvnTextureReadTexels(NvnTexture(m_Textures[TEXTURE_MASK][i]), nullptr, &region, texels);
+        s32 n = m_Textures[TEXTURE_MASK][i].m_Width * m_Textures[TEXTURE_MASK][i].m_Height * 2;
+        for (s32 j = 0; j < n; j += 2) {
+            texels[j + 1] = ~texels[j + 1];
         }
         WriteTexels(m_Textures[TEXTURE_MASK][i], region, texels);
         FreeTexels(texels);
     }
 
     s32 below = 0xff - level;
-    for (s32 i = 0; i < BUFFER_COUNT; i++) {
-        NVNcopyRegion region = WholeRegion(m_Textures[TEXTURE_SECOND_COLOR][i]);
-        s32 size = m_Textures[TEXTURE_SECOND_COLOR][i].m_Width * m_Textures[TEXTURE_SECOND_COLOR][i].m_Height * 4;
+    s32 i = 0;
+    for (util::TextureSet& set : m_Textures[TEXTURE_SECOND_COLOR]) {
+        NVNcopyRegion region = WholeRegion(set);
+        s32 size = set.m_Width * set.m_Height * 4;
         u8* third = ReadTexels(m_Textures[TEXTURE_THIRD_COLOR][i], region, size);
-        u8* color = ReadTexels(m_Textures[TEXTURE_COLOR][i], region, m_Textures[TEXTURE_SECOND_COLOR][i].m_Width * m_Textures[TEXTURE_SECOND_COLOR][i].m_Height * 4);
-        s32 outSize = m_Textures[TEXTURE_SECOND_COLOR][i].m_Width * m_Textures[TEXTURE_SECOND_COLOR][i].m_Height * 4;
+        u8* color = ReadTexels(m_Textures[TEXTURE_COLOR][i], region, set.m_Width * set.m_Height * 4);
+        s32 outSize = set.m_Width * set.m_Height * 4;
         u8* out = static_cast<u8*>(::mem::g_Manager->Alloc(outSize, 0x10, 0));
         memset(out, 0, outSize);
-        for (u32 j = 0; j < static_cast<u32>(m_Textures[TEXTURE_SECOND_COLOR][i].m_Width * m_Textures[TEXTURE_SECOND_COLOR][i].m_Height * 4); j += 4) {
+        s32 n = set.m_Width * set.m_Height * 4;
+        for (s32 j = 0; j < n; j += 4) {
             out[j + 0] = color[j + 3];
             u8 value = ~third[j + 2];
             out[j + 3] = 0xff;
-            if (level >= 0xff) {
-                out[j + 1] = value;
+            if (level < 0xff) {
+                s32 low = value * 0xff / below;
+                out[j + 1] = low < 0xff ? low : 0xff;
             } else {
-                s32 low = below != 0 ? value * 0xff / below : 0;
-                out[j + 1] = low > 0xfe ? 0xff : low;
+                out[j + 1] = value;
             }
-            if (level >= 1) {
-                s32 high = level != 0 ? (value - below) * 0xff / level : 0;
+            if (level > 0) {
+                s32 high = (value - below) * 0xff / level;
                 out[j + 2] = high < 0 ? 0 : high;
             } else {
                 out[j + 2] = 0;
             }
         }
-        WriteTexels(m_Textures[TEXTURE_SECOND_COLOR][i], region, out);
+        WriteTexels(set, region, out);
         FreeTexels(out);
         FreeTexels(color);
         FreeTexels(third);
+        i++;
     }
 
     // Bind the textures to the floors' materials, the first floor's pair to the first floor.
@@ -478,10 +498,7 @@ void CaptureFloor::initializeTextures() {
     }
     fs::ElfFile* elf = res->m_File;
     const s32* countSymbol = static_cast<const s32*>(elf->getSymbol("wld::fld::data::disposMobj_num"));
-    if (countSymbol == nullptr) {
-        return;
-    }
-    s32 count = *countSymbol;
+    s32 count = countSymbol != nullptr ? *countSymbol : 0;
     s32 floor = 0;
     for (s32 i = 0; i < count; i++) {
         const DisposMobj* entries = static_cast<const DisposMobj*>(elf->getSymbol("wld::fld::data::s_disposMobj"));
@@ -495,35 +512,34 @@ void CaptureFloor::initializeTextures() {
             continue;
         }
         nn::g3d::ModelObj* model = static_cast<nn::g3d::ModelObj*>(mobj->m_ModelLoads.m_Model->getObj()->getG3dModel());
-        for (s32 m = 0; m < model->GetMaterialCount(); m++) {
+        s32 materialCount = model->GetMaterialCount();
+        for (s32 m = 0; m < materialCount; m++) {
             nn::g3d::MaterialObj* material = model->GetMaterial(m);
             const nn::g3d::ResMaterial* resource = material->GetResource();
             const char* name = resource->GetName();
             if (strcmp(name, "Mt_FloorKururin") != 0 && strcmp(name, "Mt_FloorKururinMetal") != 0) {
                 continue;
             }
-            for (s32 sampler = 0; sampler < resource->GetSamplerCount(); sampler++) {
-                const char* samplerName = resource->GetSamplerName(sampler);
-                const util::TextureSet* set;
-                if (strcmp(samplerName, "_a0") == 0) {
-                    set = &m_Textures[TEXTURE_COLOR][floor];
-                } else if (strcmp(samplerName, "_d0") == 0) {
-                    set = &m_Textures[TEXTURE_MASK][floor];
-                } else if (strcmp(samplerName, "_m0") == 0) {
-                    set = &m_Textures[TEXTURE_SECOND_COLOR][floor];
-                } else {
-                    continue;
+            s32 samplerCount = resource->GetSamplerCount();
+            for (s32 sampler = 0; sampler < samplerCount; sampler++) {
+                const nn::g3d::ResMaterial* res = material->GetResource();
+                const char* samplerName = res->GetSamplerDic() != nullptr ? res->GetSamplerName(sampler) : nullptr;
+                // FAKE: (docs/FAKES.md) main keeps the null name of a missing sampler dictionary into strcmp; the
+                // libcall's nonnull arguments let SimplifyCFG drop that path in ours (as gfx::VatComponent::beginShape).
+                FAKE_VALUE(samplerName);
+                if (std::strcmp(samplerName, "_a0") == 0) {
+                    BindTexture(material, sampler, m_Textures[TEXTURE_COLOR][floor]);
+                } else if (std::strcmp(samplerName, "_d0") == 0) {
+                    BindTexture(material, sampler, m_Textures[TEXTURE_MASK][floor]);
+                } else if (std::strcmp(samplerName, "_m0") == 0) {
+                    BindTexture(material, sampler, m_Textures[TEXTURE_SECOND_COLOR][floor]);
                 }
-                nn::g3d::TextureRef ref;
-                ref.pTextureView = set->m_Texture->m_Views.get();
-                ref.descriptorSlot = set->m_TextureSlot;
-                material->SetTexture(sampler, ref);
             }
         }
-        if (floor > 0) {
+        floor++;
+        if (floor >= BUFFER_COUNT) {
             return;
         }
-        floor++;
     }
 }
 

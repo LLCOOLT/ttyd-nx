@@ -528,6 +528,24 @@ const char* const BOTTAKURU_SLOT = "GSW_GOR_BOTAKURU0_%d";
 const s32 BOTTAKURU_SLOTS = 4;
 const s32 BOTTAKURU_SOLD = 0x1f;
 
+// The index of the item called `name` in the item table, or -1 as a u32.
+// FAKE: wld::fld::data::GetItemIndex written in the unit returning size_t (docs/FAKES.md): main merges
+// its "none" (0xffffffff) with the 64-bit quotient before UpdateBottakuruTable's comparison.
+inline size_t FindItemIndex(const char* name) {
+    typedef snd::fnd::StringFind<const wld::fld::item::ItemData> Table;
+    const Table& table = wld::fld::data::g_ItemFind;
+    if (table.m_Sorted == nullptr) {
+        return static_cast<u32>(-1);
+    }
+    u32 hash = snd::fnd::CalcCrc32(name, 0);
+    Table::SearchData** found = Table::Search(table.m_Sorted, table.m_Count, hash, name, 0);
+    if (found == nullptr) {
+        return static_cast<u32>(-1);
+    }
+    const u8* first = reinterpret_cast<const u8*>(table.m_SearchData);
+    return static_cast<size_t>(reinterpret_cast<const u8*>(*found) - first) / sizeof(Table::SearchData);
+}
+
 // A badge of the Bottakuru's stock with the random rank UpdateBottakuruTable sorts by.
 struct BottakuruPick {
     s32 item;
@@ -799,38 +817,39 @@ static s32 CompareRank(const void* a, const void* b) {
 void UpdateBottakuruTable() {
     BottakuruPick picks[BOTTAKURU_PICKS];
     for (s32 i = 0; i < BOTTAKURU_PICKS; i++) {
-        picks[i].item = 0;
         picks[i].rank = 200;
+        picks[i].item = 0;
     }
+    // GetKind written out: main's mask is a 64-bit shift and its shift is set first.
+    s64 badge = 0;
     s32 count = 0;
-    for (s64 i = 0; i != 0x200; i++) {
-        for (s32 n = GetKind(g_Data->bottakuruZaiko, i); n != 0; n--) {
-            picks[count].item = i;
+    for (; badge != 0x200; badge++) {
+        const u8* bits = g_Data->bottakuruZaiko;
+        s32 slot = badge & 3;
+        s32 shift = slot * 2;
+        u16 mask = static_cast<u16>(0x00c00030000c0003ULL >> (slot * 16));
+        s32 kind = (bits[(s16)badge / 4] & mask) >> shift;
+        for (s32 n = 0; n < kind; n++) {
             picks[count].rank = math::Randi(99);
-            if (count == BOTTAKURU_PICKS - 2) {
+            picks[count].item = badge;
+            if (count++ >= BOTTAKURU_PICKS - 2) {
                 goto sort;
             }
-            count++;
         }
     }
 sort:
     qqsort(picks, BOTTAKURU_PICKS, sizeof(BottakuruPick), CompareRank);
-    s32 itemCount;
-    const wld::fld::data::UIShopData* items = FindShop("badge_bottakuru_table", &itemCount);
-    char name[0x40];
+    const wld::fld::data::UIShopData* items;
+    s32 itemCount = FindShopCount("badge_bottakuru_table", &items);
     for (s32 slot = 0; slot < BOTTAKURU_SLOTS; slot++) {
+        char name[0x40];
         sprintf(name, BOTTAKURU_SLOT, slot);
         pouch::g_Switch->setGsw(name, BOTTAKURU_SOLD);
     }
-    if (itemCount == 0) {
-        return;
-    }
-    s32 last = itemCount - 1 > BOTTAKURU_PICKS - 1 ? BOTTAKURU_PICKS - 1 : itemCount - 1;
-    // FIXME: main unrolls the loop over the slots.
-#pragma clang loop unroll(full)
     for (s32 slot = 0; slot < BOTTAKURU_SLOTS; slot++) {
-        for (s32 i = 0; i <= last; i++) {
-            if (picks[slot].item == GetItemIndex(items[i].item)) {
+        for (s32 i = 0; i != itemCount && i < BOTTAKURU_PICKS; i++) {
+            if (picks[slot].item == static_cast<s32>(FindItemIndex(items[i].item))) {
+                char name[0x40];
                 sprintf(name, BOTTAKURU_SLOT, slot);
                 pouch::g_Switch->setGsw(name, i);
             }

@@ -316,7 +316,7 @@ void SetRenderTargets(CommandBuffer& buffer, ColorBuffer* color, DepthBuffer* de
 
 // 0x7100251f00
 void DrawFullScreen(CommandBuffer& buffer, Texture* source, ColorBuffer* target, const Sampler& sampler,
-                    const std::function<void(CommandBuffer&, nn::gfx::ColorTargetView*)>& setup) {
+                    std::function<void(CommandBuffer&, nn::gfx::ColorTargetView*)> setup) {
     nvnCommandBufferBarrier(buffer.currentNvn(),
                             NVN_BARRIER_ORDER_FRAGMENTS_BIT | NVN_BARRIER_INVALIDATE_TEXTURE_BIT);
     const nn::gfx::ColorTargetView* views[1] = {target->m_Targets.get()};

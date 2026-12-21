@@ -376,23 +376,26 @@ void VirtualScene::draw(CommandBuffer& buffer) {
     util::Collect(m_Models, m_ElementManager.get(), static_cast<CollectType>(m_Pass), true);
     m_Manager->m_UpdateFlags |= 0x40ull;
 
-    nn::gfx::GpuAddress address;
     if (m_CameraType == CAMERA_ORTHO) {
+        nn::gfx::GpuAddress address;
         m_Camera->m_Uniform.getGpuAddress(&address);
-        buffer.current().SetConstantBuffer(2, nn::gfx::ShaderStage_Vertex, address, sizeof(Camera::Uniform));
-        buffer.current().SetConstantBuffer(2, nn::gfx::ShaderStage_Pixel, address, sizeof(Camera::Uniform));
+        nn::gfx::CommandBuffer& current = buffer.current();
+        current.SetConstantBuffer(2, nn::gfx::ShaderStage_Vertex, address, sizeof(Camera::Uniform));
+        current.SetConstantBuffer(2, nn::gfx::ShaderStage_Pixel, address, sizeof(Camera::Uniform));
     } else {
+        nn::gfx::GpuAddress address;
+        s32 current = buffer.m_Current;
         m_Constants.getGpuAddress(&address);
-        buffer.current().SetConstantBuffer(11, nn::gfx::ShaderStage_Vertex, address, sizeof(Constants));
-        buffer.current().SetConstantBuffer(11, nn::gfx::ShaderStage_Pixel, address, sizeof(Constants));
+        buffer.m_Buffers[current].SetConstantBuffer(11, nn::gfx::ShaderStage_Vertex, address, sizeof(Constants));
+        buffer.m_Buffers[current].SetConstantBuffer(11, nn::gfx::ShaderStage_Pixel, address, sizeof(Constants));
     }
 
     for (s32 i = 0; i < m_MonitorCount; i++) {
         util::TextureSet& monitor = m_Monitors[i];
         const nn::gfx::ColorTargetView* target = monitor.m_Texture->m_Targets.get();
         nn::gfx::DepthStencilView* depth = m_MonitorDepth->m_Targets.get();
-        buffer.current().ClearColor(const_cast<nn::gfx::ColorTargetView*>(target), 0.0f, 0.0f, 0.0f,
-                                    m_ClearsAlphaZero ? 0.0f : 1.0f, nullptr);
+        f32 alpha = m_ClearsAlphaZero ? 0.0f : 1.0f;
+        buffer.current().ClearColor(const_cast<nn::gfx::ColorTargetView*>(target), 0.0f, 0.0f, 0.0f, alpha, nullptr);
         buffer.current().ClearDepthStencil(depth, 1.0f, 0, nn::gfx::DepthStencilClearMode_DepthStencil, nullptr);
         buffer.current().SetRenderTargets(1, &target, depth);
         m_Manager->setViewport(buffer, static_cast<f32>(m_Monitors[0].m_Width),

@@ -34,6 +34,7 @@ class ResFile;
 
 namespace nn {
 namespace g3d {
+class MaterialObj;
 class ResFile;
 }
 namespace gfx {
@@ -61,6 +62,10 @@ namespace models {
 
 class BatchObj;
 class DefaultObj;
+
+// Writes (0, 0, `ratio`, 0) into shader parameter `index` of `material` (PeraChara::calc's
+// "resolution"; in default_obj.cpp, inlined at the link; name invented).
+void SetResolutionRatio(nn::g3d::MaterialObj* material, s32 index, f32 ratio);
 
 // The number of model shader types (ModelShaderType 0-0x23): each material keeps a shader per type.
 static const s32 MODEL_SHADER_TYPE_COUNT = 0x24;

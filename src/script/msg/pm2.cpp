@@ -57,6 +57,13 @@ std::vector<s32> g_MessageIndices;
 }  // namespace pm2
 }  // namespace msg
 
+// FAKE: used member pointer (docs/FAKES.md): main does not promote push_back's `const s32&` to a
+// value (its battle Print natives load the window after the `end == cap` test), but clang 13's -O3
+// ArgumentPromotion does so for the per-unit (internal) libc++ push_back as long as every use is a
+// direct call. This non-call use stops it; it also emits an out-of-line copy main does not have.
+__attribute__((used)) static void (std::vector<s32>::*const s_KeepMessageIndexPushBack)(const s32&) =
+    &std::vector<s32>::push_back;
+
 // How the next balloon's tail is placed (TogeNone, TogeLeft, TogeSetPos, ...).
 const u32 TOGE_NONE = 0x1;         // no tail
 const u32 TOGE_POS = 0x2;          // points at g_TogePos
@@ -286,6 +293,14 @@ static inline __attribute__((always_inline)) void SetInsertValues(msg::pm2::Inse
     }
 }
 
+// FAKE: by-value copy (docs/FAKES.md): main passes PrintCore a copy of *pos in a stack slot of its
+// own. Vec3 has a user copy constructor, so the argument is a caller-owned temporary that lives to
+// the end of the full expression (Itanium ABI) and clang 13 gives it no lifetime markers; a local
+// copy shares its slot with Message::Value's buffer (frame 0x500 against 0x510).
+static inline const math::Vec3* TailCopy(math::Vec3 tail) {
+    return &tail;
+}
+
 // The body of the *Insert Print natives: on the first call the message takes the insert values
 // from the arguments, then it opens and the native waits until it closes (0x7100693450).
 // 0x7100693450
@@ -309,8 +324,8 @@ __attribute__((noinline)) static s32 PrintInsertCore(bool first, const as::strin
         s_Index = 0;
         SetInsertValues(values.values, num, arg0, arg1, arg2, arg3);
     }
-    return msg::pm2::PrintCore(first, &result, &state, toge, index, pos, msg::pm2::PRINT_FIELD, label, callback,
-                               speaker, chr, values, voice, "会話", "静止", pan);
+    return msg::pm2::PrintCore(first, &result, &state, toge, index, TailCopy(*pos), msg::pm2::PRINT_FIELD, label,
+                               callback, speaker, chr, values, voice, "会話", "静止", pan);
 }
 
 // The body of the field Print natives that name a speaker: on the first call the message takes
@@ -401,7 +416,38 @@ static void PrintCallbackInsert(const as::string& msg, const as::string& callbac
 
 // 0x7100686540
 static void Print(wld::chr::ChrHandle handle, const as::string& msg) {
-    PrintField(msg, nullptr, true, handle, nullptr, nullptr);
+    const char* label = msg.c_str();
+    const char* speaker = handle.get()->m_Name;
+    s32& result = as::Context::current()->m_InheritWork[0].refInt();
+    s32& state = as::Context::current()->m_NativeWork.refInt();
+    s32& toge = as::Context::current()->m_NativeWork2.refInt();
+    f32& x = as::Context::current()->m_NativeWorks[0].refFloat();
+    f32& y = as::Context::current()->m_NativeWorks[1].refFloat();
+    f32& z = as::Context::current()->m_NativeWorks[2].refFloat();
+    as::string voice(msg::pm2::g_Voice.c_str());
+    f32 pan = s_VoicePan;
+    s32 index = 0;
+    if (as::Context::running()->isFirstCall()) {
+        result = 0;
+        s32 flags = s_TogeFlags;
+        state = 0;
+        toge = flags;
+        x = msg::pm2::g_TogePos.get_x();
+        y = msg::pm2::g_TogePos.get_y();
+        z = msg::pm2::g_TogePos.get_z();
+        index = s_Index;
+        s_TogeFlags = 0;
+        msg::pm2::g_TogePos = math::Vec3();
+        msg::pm2::g_Voice = "";
+        s_VoicePan = 0.0f;
+        s_Index = 0;
+    }
+    bool first = as::Context::running()->isFirstCall();
+    math::Vec3 pos(x, y, z);
+    s32 closed = msg::pm2::PrintCore(first, &result, &state, reinterpret_cast<u32*>(&toge), index, &pos,
+                                     msg::pm2::PRINT_FIELD, label, nullptr, speaker, handle, msg::pm2::PrintValues(),
+                                     voice.c_str(), std::string("会話"), std::string("静止"), pan);
+    EndPrint(closed);
 }
 
 // 0x7100686e80
@@ -504,7 +550,12 @@ static void PrintNpcInsert(wld::fld::npc::NpcHandle handle, const as::string& ms
     f32& x = as::Context::current()->m_NativeWorks[0].refFloat();
     f32& y = as::Context::current()->m_NativeWorks[1].refFloat();
     f32& z = as::Context::current()->m_NativeWorks[2].refFloat();
+    // FAKE: asm value pin (docs/FAKES.md): main forms &npc->m_Name early and spills it, keeping the
+    // npc pointer free; unpinned, the address is sunk to the PrintInsertCore call and npc is spilled.
+    const char* name = npc->m_Name;
+    FAKE_VALUE(name);
     std::string voice(msg::pm2::g_Voice.c_str());
+    f32 pan = s_VoicePan;
     if (as::Context::running()->isFirstCall()) {
         toge = s_TogeFlags;
         s_TogeFlags = 0;
@@ -518,7 +569,7 @@ static void PrintNpcInsert(wld::fld::npc::NpcHandle handle, const as::string& ms
     bool first = as::Context::running()->isFirstCall();
     math::Vec3 pos(x, y, z);
     s32 closed = PrintInsertCore(first, msg, reinterpret_cast<u32*>(&toge), &pos, nullptr, npc->m_Name,
-                                 wld::chr::ChrHandle(handle), num, arg0, arg1, arg2, arg3, voice, s_VoicePan);
+                                 wld::chr::ChrHandle(handle), num, arg0, arg1, arg2, arg3, voice, pan);
     EndPrint(closed);
 }
 
@@ -1198,20 +1249,32 @@ static inline const char* BattleSpeaker(s32 index) {
 template <bool AutoBlend, bool IsParty, bool HasWaitFrame>
 static inline __attribute__((always_inline)) void PrintBattleCore(s32 index, const char* label, bool isFirst,
                                                                   f32 waitFrame) {
-    s32& window = as::Context::current()->m_InheritWork[0].refInt();
-    s32& state = as::Context::current()->m_NativeWork.refInt();
-    s32& toge = as::Context::current()->m_NativeWork2.refInt();
+    const bool Plain = !AutoBlend && !IsParty && !HasWaitFrame;
+    as::Variable& windowVar = as::Context::current()->m_InheritWork[0];
+    s32& window0 = windowVar.refInt();
+    as::Variable& stateVar = as::Context::current()->m_NativeWork;
+    s32& state0 = stateVar.refInt();
+    as::Variable& togeVar = as::Context::current()->m_NativeWork2;
+    s32& toge0 = togeVar.refInt();
     f32& x = as::Context::current()->m_NativeWorks[0].refFloat();
     f32& y = as::Context::current()->m_NativeWorks[1].refFloat();
     f32& z = as::Context::current()->m_NativeWorks[2].refFloat();
     s32 localIndex = 0;
-    s32& msgIndex = IsParty ? localIndex : as::Context::current()->m_NativeWorks[3].refInt();
+    s32& otherIndex = (IsParty || AutoBlend) ? localIndex : as::Context::current()->m_NativeWorks[3].refInt();
+    // AutoBlend's natives fetch the context for the message index here, but take the index after `idx`.
+    as::Context* msgContext = AutoBlend ? as::Context::current() : nullptr;
     // FAKE: asm barrier (docs/FAKES.md): for !HasWaitFrame, keep Clang 13's CodeGenPrepare from
     // sinking `sxtw` (intptr_t(index)) past `voice` / `isFirstCall` to the `PrintCore` call site.
     s64 idx = index;
     if (!HasWaitFrame) {
         FAKE_VALUE(idx);
     }
+    // The plain PrintBattle takes the work references from the variables again here (after
+    // `idx`), so the adds of their addresses follow the sxtw as in main.
+    s32& window = Plain ? windowVar.m_Value.i : window0;
+    s32& state = Plain ? stateVar.m_Value.i : state0;
+    s32& toge = Plain ? togeVar.m_Value.i : toge0;
+    s32& msgIndex = AutoBlend ? msgContext->m_NativeWorks[3].refInt() : otherIndex;
     as::string voice(msg::pm2::g_Voice.c_str());
     f32 pan = s_VoicePan;
     s32 localPhase = 0;

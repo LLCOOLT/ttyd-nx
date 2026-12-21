@@ -28,8 +28,8 @@ const f32 ANIME_STOP_FADE = 33.0f;
 // The output mode (IProxy) at which a channel plays its surround sounds.
 const s32 OUTPUT_MODE_SURROUND = 2;
 
-// FAKE: always_inline (docs/FAKES.md): main inlines it into StopAnime, StopLightAnime, StopEffectAnime,
-// and StopVoiceAnime.
+// FAKE: always_inline (docs/FAKES.md): main inlines it into StopLightAnime, StopEffectAnime and
+// StopVoiceAnime (StopAnime has the body written out).
 // Stops channel `index` of `channels` and forgets its data: its own voice (if it stops with the
 // anime, or if `kill`), its trigger and action sets, its entries' voices and effect emitters. Clears
 // the channel's bit in `mask`; the signal goes idle once no channel of any kind plays.
@@ -1014,9 +1014,93 @@ void SoundSignal::StopAnime(SoundSignal* signal, s32 index, bool kill, f32 fade)
     if (index >= signal->m_AnimeChannelCount || signal->m_AnimeMask == 0) {
         return;
     }
-    StopChannel(signal, signal->m_AnimeChannels, index, signal->m_AnimeMask, kill, fade,
-                "#SoundLibrary warning : SoundSignal Stop by destory anime : %s\n",
-                "#SoundLibrary warning : SoundSignal Kill by destory anime : %s\n");
+    // StopChannel written out: main optimises this body within StopAnime only once (the emitter loop
+    // reloads the entries in its latch; through the helper they are reloaded after the call), and
+    // clears entryCount first. The entries are reached through the array read again (main reloads it
+    // after the sets are destroyed).
+    {
+        SoundSignal::Channel& channel = signal->m_AnimeChannels.get()[index];
+        if (channel.stopOnDestroy || kill) {
+            Voice* voice = channel.voice.Get<Voice>();
+            if (voice != nullptr && voice->IsActive()) {
+                if (!kill) {
+                    // TODO: IProxy slot 62 (0x1f0) prints the warning; declare it.
+                    g_Proxy->Print("#SoundLibrary warning : SoundSignal Stop by destory anime : %s\n",
+                                   voice->m_Label);
+                    voice->Stop(Fade(fade), false);
+                } else {
+                    g_Proxy->Print("#SoundLibrary warning : SoundSignal Kill by destory anime : %s\n",
+                                   voice->m_Label);
+                    voice->Kill();
+                }
+            }
+        }
+        channel.voice.Invalidate();
+        if (channel.triggerSet.isValid()) {
+            signal->GetOwner()->m_TriggerManager->DestroyTriggerSet(channel.triggerSet);
+            channel.triggerSet.clear();
+        }
+        if (channel.actionSet.isValid()) {
+            signal->GetOwner()->m_ActionManager->DestroyActionSet(channel.actionSet);
+            channel.actionSet.clear();
+        }
+    }
+    SoundSignal::Channel& channel = signal->m_AnimeChannels.get()[index];
+    // The data pointer's address is taken here, before the loops: main keeps the channel's address
+    // live (spilled) across them and clears `data` through it at the end, while the other fields are
+    // addressed afresh (StopAnime, StopLightAnime, StopEffectAnime and StopVoiceAnime alike).
+    const data::SoundSignalData*& channelData = channel.data;
+    for (s32 i = 0; i < channel.entryCount; i++) {
+        SoundSignal::Entry& entry = channel.entries[i];
+        if (entry.data == nullptr || (!kill && !entry.data->stopWithAnime)) {
+            continue;
+        }
+        Voice* voice = entry.voice.Get<Voice>();
+        if (voice != nullptr && voice->IsActive()) {
+            g_Proxy->Print("#SoundLibrary warning : SoundSignal Stop by destory anime : %s\n", voice->m_Label);
+            if (!kill) {
+                voice->Stop(Fade(fade), false);
+            } else {
+                voice->Kill();
+            }
+            entry.voice.clear();
+        }
+    }
+    if (channel.entries != nullptr) {
+        for (s32 i = 0; i < channel.entryCount; i++) {
+            if (channel.entries[i].emitter != nullptr && signal->m_Target != nullptr) {
+                signal->m_Target->destroyEffectEmitter(channel.entries[i].emitter);
+            }
+        }
+        SoundSignal::Entry* entries = channel.entries;
+        channel.entries = nullptr;
+        if (entries != nullptr) {
+            snd::Free(entries);
+        }
+    }
+    channel.entryCount = 0;
+    channelData = nullptr;
+    channel.frame = -1.0f;
+    channel.voice.Invalidate();
+    channel.stopOnDestroy = false;
+    channel.range = 0.0f;
+    channel.name[0] = '\0';
+    channel.active = false;
+    channel.surround = false;
+    if (channel.triggerSet.isValid()) {
+        signal->GetOwner()->m_TriggerManager->DestroyTriggerSet(channel.triggerSet);
+        channel.triggerSet.clear();
+    }
+    if (channel.actionSet.isValid()) {
+        signal->GetOwner()->m_ActionManager->DestroyActionSet(channel.actionSet);
+        channel.actionSet.clear();
+    }
+    signal->m_AnimeMask &= ~(1u << (index & 0x1f));
+    if (signal->m_AnimeMask == 0 && signal->m_EffectAnimeMask == 0 && signal->m_LightAnimeMask == 0 &&
+        signal->m_VoiceAnimeMask == 0) {
+        signal->GetOwner()->ActivateSoundSignal(signal);
+    }
+    signal->m_Paused = false;
 }
 
 // 0x71000538c0
@@ -1086,9 +1170,91 @@ void SoundSignal::StopLightAnime(SoundSignal* signal, s32 index, bool kill) {
     if (index >= signal->m_LightChannelCount || signal->m_LightAnimeMask == 0) {
         return;
     }
-    StopChannel(signal, signal->m_LightChannels, index, signal->m_LightAnimeMask, kill, ANIME_STOP_FADE,
-                "#SoundLibrary warning : SoundSignal Stop by destory light anime : %s\n",
-                "#SoundLibrary warning : SoundSignal Kill by destory light anime : %s\n");
+    // StopChannel written out as in StopAnime (the emitter loop reloads the entries in its latch,
+    // entryCount is cleared first).
+    {
+        SoundSignal::Channel& channel = signal->m_LightChannels.get()[index];
+        if (channel.stopOnDestroy || kill) {
+            Voice* voice = channel.voice.Get<Voice>();
+            if (voice != nullptr && voice->IsActive()) {
+                if (!kill) {
+                    // TODO: IProxy slot 62 (0x1f0) prints the warning; declare it.
+                    g_Proxy->Print("#SoundLibrary warning : SoundSignal Stop by destory light anime : %s\n",
+                                   voice->m_Label);
+                    voice->Stop(Fade(ANIME_STOP_FADE), false);
+                } else {
+                    g_Proxy->Print("#SoundLibrary warning : SoundSignal Kill by destory light anime : %s\n",
+                                   voice->m_Label);
+                    voice->Kill();
+                }
+            }
+        }
+        channel.voice.Invalidate();
+        if (channel.triggerSet.isValid()) {
+            signal->GetOwner()->m_TriggerManager->DestroyTriggerSet(channel.triggerSet);
+            channel.triggerSet.clear();
+        }
+        if (channel.actionSet.isValid()) {
+            signal->GetOwner()->m_ActionManager->DestroyActionSet(channel.actionSet);
+            channel.actionSet.clear();
+        }
+    }
+    SoundSignal::Channel& channel = signal->m_LightChannels.get()[index];
+    // The data pointer's address is taken here, before the loops: main keeps the channel's address
+    // live (spilled) across them and clears `data` through it at the end, while the other fields are
+    // addressed afresh (StopAnime, StopLightAnime, StopEffectAnime and StopVoiceAnime alike).
+    const data::SoundSignalData*& channelData = channel.data;
+    for (s32 i = 0; i < channel.entryCount; i++) {
+        SoundSignal::Entry& entry = channel.entries[i];
+        if (entry.data == nullptr || (!kill && !entry.data->stopWithAnime)) {
+            continue;
+        }
+        Voice* voice = entry.voice.Get<Voice>();
+        if (voice != nullptr && voice->IsActive()) {
+            g_Proxy->Print("#SoundLibrary warning : SoundSignal Stop by destory light anime : %s\n", voice->m_Label);
+            if (!kill) {
+                voice->Stop(Fade(ANIME_STOP_FADE), false);
+            } else {
+                voice->Kill();
+            }
+            entry.voice.clear();
+        }
+    }
+    if (channel.entries != nullptr) {
+        for (s32 i = 0; i < channel.entryCount; i++) {
+            if (channel.entries[i].emitter != nullptr && signal->m_Target != nullptr) {
+                signal->m_Target->destroyEffectEmitter(channel.entries[i].emitter);
+            }
+        }
+        SoundSignal::Entry* entries = channel.entries;
+        channel.entries = nullptr;
+        if (entries != nullptr) {
+            snd::Free(entries);
+        }
+    }
+    channel.entryCount = 0;
+    channelData = nullptr;
+    channel.frame = -1.0f;
+    channel.voice.Invalidate();
+    channel.stopOnDestroy = false;
+    channel.range = 0.0f;
+    channel.name[0] = '\0';
+    channel.active = false;
+    channel.surround = false;
+    if (channel.triggerSet.isValid()) {
+        signal->GetOwner()->m_TriggerManager->DestroyTriggerSet(channel.triggerSet);
+        channel.triggerSet.clear();
+    }
+    if (channel.actionSet.isValid()) {
+        signal->GetOwner()->m_ActionManager->DestroyActionSet(channel.actionSet);
+        channel.actionSet.clear();
+    }
+    signal->m_LightAnimeMask &= ~(1u << (index & 0x1f));
+    if (signal->m_AnimeMask == 0 && signal->m_EffectAnimeMask == 0 && signal->m_LightAnimeMask == 0 &&
+        signal->m_VoiceAnimeMask == 0) {
+        signal->GetOwner()->ActivateSoundSignal(signal);
+    }
+    signal->m_Paused = false;
 }
 
 // 0x71000541b0
@@ -1168,9 +1334,91 @@ void SoundSignal::StopEffectAnime(SoundSignal* signal, s32 index, bool kill) {
     if (index >= signal->m_AnimeChannelCount || signal->m_EffectAnimeMask == 0) {
         return;
     }
-    StopChannel(signal, signal->m_AnimeChannels, index, signal->m_EffectAnimeMask, kill, ANIME_STOP_FADE,
-                "#SoundLibrary warning : SoundSignal Stop by destory effect anime : %s\n",
-                "#SoundLibrary warning : SoundSignal Kill by destory effect anime : %s\n");
+    // StopChannel written out as in StopAnime (the emitter loop reloads the entries in its latch,
+    // entryCount is cleared first).
+    {
+        SoundSignal::Channel& channel = signal->m_AnimeChannels.get()[index];
+        if (channel.stopOnDestroy || kill) {
+            Voice* voice = channel.voice.Get<Voice>();
+            if (voice != nullptr && voice->IsActive()) {
+                if (!kill) {
+                    // TODO: IProxy slot 62 (0x1f0) prints the warning; declare it.
+                    g_Proxy->Print("#SoundLibrary warning : SoundSignal Stop by destory effect anime : %s\n",
+                                   voice->m_Label);
+                    voice->Stop(Fade(ANIME_STOP_FADE), false);
+                } else {
+                    g_Proxy->Print("#SoundLibrary warning : SoundSignal Kill by destory effect anime : %s\n",
+                                   voice->m_Label);
+                    voice->Kill();
+                }
+            }
+        }
+        channel.voice.Invalidate();
+        if (channel.triggerSet.isValid()) {
+            signal->GetOwner()->m_TriggerManager->DestroyTriggerSet(channel.triggerSet);
+            channel.triggerSet.clear();
+        }
+        if (channel.actionSet.isValid()) {
+            signal->GetOwner()->m_ActionManager->DestroyActionSet(channel.actionSet);
+            channel.actionSet.clear();
+        }
+    }
+    SoundSignal::Channel& channel = signal->m_AnimeChannels.get()[index];
+    // The data pointer's address is taken here, before the loops: main keeps the channel's address
+    // live (spilled) across them and clears `data` through it at the end, while the other fields are
+    // addressed afresh (StopAnime, StopLightAnime, StopEffectAnime and StopVoiceAnime alike).
+    const data::SoundSignalData*& channelData = channel.data;
+    for (s32 i = 0; i < channel.entryCount; i++) {
+        SoundSignal::Entry& entry = channel.entries[i];
+        if (entry.data == nullptr || (!kill && !entry.data->stopWithAnime)) {
+            continue;
+        }
+        Voice* voice = entry.voice.Get<Voice>();
+        if (voice != nullptr && voice->IsActive()) {
+            g_Proxy->Print("#SoundLibrary warning : SoundSignal Stop by destory effect anime : %s\n", voice->m_Label);
+            if (!kill) {
+                voice->Stop(Fade(ANIME_STOP_FADE), false);
+            } else {
+                voice->Kill();
+            }
+            entry.voice.clear();
+        }
+    }
+    if (channel.entries != nullptr) {
+        for (s32 i = 0; i < channel.entryCount; i++) {
+            if (channel.entries[i].emitter != nullptr && signal->m_Target != nullptr) {
+                signal->m_Target->destroyEffectEmitter(channel.entries[i].emitter);
+            }
+        }
+        SoundSignal::Entry* entries = channel.entries;
+        channel.entries = nullptr;
+        if (entries != nullptr) {
+            snd::Free(entries);
+        }
+    }
+    channel.entryCount = 0;
+    channelData = nullptr;
+    channel.frame = -1.0f;
+    channel.voice.Invalidate();
+    channel.stopOnDestroy = false;
+    channel.range = 0.0f;
+    channel.name[0] = '\0';
+    channel.active = false;
+    channel.surround = false;
+    if (channel.triggerSet.isValid()) {
+        signal->GetOwner()->m_TriggerManager->DestroyTriggerSet(channel.triggerSet);
+        channel.triggerSet.clear();
+    }
+    if (channel.actionSet.isValid()) {
+        signal->GetOwner()->m_ActionManager->DestroyActionSet(channel.actionSet);
+        channel.actionSet.clear();
+    }
+    signal->m_EffectAnimeMask &= ~(1u << (index & 0x1f));
+    if (signal->m_AnimeMask == 0 && signal->m_EffectAnimeMask == 0 && signal->m_LightAnimeMask == 0 &&
+        signal->m_VoiceAnimeMask == 0) {
+        signal->GetOwner()->ActivateSoundSignal(signal);
+    }
+    signal->m_Paused = false;
 }
 
 // 0x7100054af0
@@ -1239,9 +1487,91 @@ void SoundSignal::StopVoiceAnime(SoundSignal* signal, s32 index, bool kill) {
     if (index >= signal->m_AnimeChannelCount || signal->m_VoiceAnimeMask == 0) {
         return;
     }
-    StopChannel(signal, signal->m_AnimeChannels, index, signal->m_VoiceAnimeMask, kill, ANIME_STOP_FADE,
-                "#SoundLibrary warning : SoundSignal Stop by destory voice anime : %s\n",
-                "#SoundLibrary warning : SoundSignal Kill by destory voice anime : %s\n");
+// StopChannel written out as in StopAnime (the emitter loop reloads the entries in its latch,
+    // entryCount is cleared first).
+    {
+        SoundSignal::Channel& channel = signal->m_AnimeChannels.get()[index];
+        if (channel.stopOnDestroy || kill) {
+            Voice* voice = channel.voice.Get<Voice>();
+            if (voice != nullptr && voice->IsActive()) {
+                if (!kill) {
+                    // TODO: IProxy slot 62 (0x1f0) prints the warning; declare it.
+                    g_Proxy->Print("#SoundLibrary warning : SoundSignal Stop by destory voice anime : %s\n",
+                                   voice->m_Label);
+                    voice->Stop(Fade(ANIME_STOP_FADE), false);
+                } else {
+                    g_Proxy->Print("#SoundLibrary warning : SoundSignal Kill by destory voice anime : %s\n",
+                                   voice->m_Label);
+                    voice->Kill();
+                }
+            }
+        }
+        channel.voice.Invalidate();
+        if (channel.triggerSet.isValid()) {
+            signal->GetOwner()->m_TriggerManager->DestroyTriggerSet(channel.triggerSet);
+            channel.triggerSet.clear();
+        }
+        if (channel.actionSet.isValid()) {
+            signal->GetOwner()->m_ActionManager->DestroyActionSet(channel.actionSet);
+            channel.actionSet.clear();
+        }
+    }
+    SoundSignal::Channel& channel = signal->m_AnimeChannels.get()[index];
+    // The data pointer's address is taken here, before the loops: main keeps the channel's address
+    // live (spilled) across them and clears `data` through it at the end, while the other fields are
+    // addressed afresh (StopAnime, StopLightAnime, StopEffectAnime and StopVoiceAnime alike).
+    const data::SoundSignalData*& channelData = channel.data;
+    for (s32 i = 0; i < channel.entryCount; i++) {
+        SoundSignal::Entry& entry = channel.entries[i];
+        if (entry.data == nullptr || (!kill && !entry.data->stopWithAnime)) {
+            continue;
+        }
+        Voice* voice = entry.voice.Get<Voice>();
+        if (voice != nullptr && voice->IsActive()) {
+            g_Proxy->Print("#SoundLibrary warning : SoundSignal Stop by destory voice anime : %s\n", voice->m_Label);
+            if (!kill) {
+                voice->Stop(Fade(ANIME_STOP_FADE), false);
+            } else {
+                voice->Kill();
+            }
+            entry.voice.clear();
+        }
+    }
+    if (channel.entries != nullptr) {
+        for (s32 i = 0; i < channel.entryCount; i++) {
+            if (channel.entries[i].emitter != nullptr && signal->m_Target != nullptr) {
+                signal->m_Target->destroyEffectEmitter(channel.entries[i].emitter);
+            }
+        }
+        SoundSignal::Entry* entries = channel.entries;
+        channel.entries = nullptr;
+        if (entries != nullptr) {
+            snd::Free(entries);
+        }
+    }
+    channel.entryCount = 0;
+    channelData = nullptr;
+    channel.frame = -1.0f;
+    channel.voice.Invalidate();
+    channel.stopOnDestroy = false;
+    channel.range = 0.0f;
+    channel.name[0] = '\0';
+    channel.active = false;
+    channel.surround = false;
+    if (channel.triggerSet.isValid()) {
+        signal->GetOwner()->m_TriggerManager->DestroyTriggerSet(channel.triggerSet);
+        channel.triggerSet.clear();
+    }
+    if (channel.actionSet.isValid()) {
+        signal->GetOwner()->m_ActionManager->DestroyActionSet(channel.actionSet);
+        channel.actionSet.clear();
+    }
+    signal->m_VoiceAnimeMask &= ~(1u << (index & 0x1f));
+    if (signal->m_AnimeMask == 0 && signal->m_EffectAnimeMask == 0 && signal->m_LightAnimeMask == 0 &&
+        signal->m_VoiceAnimeMask == 0) {
+        signal->GetOwner()->ActivateSoundSignal(signal);
+    }
+    signal->m_Paused = false;
 }
 
 // 0x710005537c

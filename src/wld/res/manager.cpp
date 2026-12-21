@@ -332,7 +332,8 @@ void Manager::exitMap() {
     changeState(STATE_IDLE);
     m_MapData = nullptr;
 
-    if (!m_GameOverEnd && !m_SceneMap && !m_ReturnTitle && !m_ReturnStaffCredit) {
+    const bool skip = m_GameOverEnd || m_SceneMap;
+    if (!skip && !m_ReturnTitle && !m_ReturnStaffCredit) {
         fade::g_Manager->clear(fade::CH_System);
     }
     fade::g_Manager->clear(fade::CH_Skip);
@@ -804,14 +805,14 @@ void Manager::loadScripts() {
 }
 
 // The first chapter's "muj" course up to story event STG0_02, where the map places no NPCs and
-// shows the ships, the cloud and the sun and moon as the NOK-T marker (inline in loadModels and
-// disposMap).
+// shows the ships, the cloud and the sun and moon as the NOK-T marker (inline in disposMap;
+// loadModels writes the test in its if conditions).
 static inline bool IsMujBeforeStg0_02() {
-    pouch::GswEvent progress;
-    if (static_cast<u32>(progress.CompareNo(as::string("STG0_02").c_str()) + 1) > 1) {
-        return false;
-    }
-    return strcmp(pouch::g_PouchData->courseName.c_str(), "muj") == 0;
+    // FAKE: CompareNo works on the global pouch and never reads its object; main passes none (as in
+    // src/ui/hud.cpp).
+    const pouch::GswEvent* progress;
+    return static_cast<u32>(progress->CompareNo(as::string("STG0_02").c_str()) + 1) <= 1 &&
+           strcmp(pouch::g_PouchData->courseName.c_str(), "muj") == 0;
 }
 
 // The map object kinds shown as "Mobj_NOKTMarker" there.
@@ -820,58 +821,28 @@ static inline bool IsNoktMarkerMobj(const char* kind) {
            strcmp(kind, "Mobj_CloudF") == 0 || strcmp(kind, "Mobj_SunAndMoon") == 0;
 }
 
-// Loads the files of a model record: each file's .bfres and, when it names one, its texture
-// variant (inline in loadModels).
-static inline void LoadModelFiles(const data::ModelData* model) {
-    if (model == nullptr) {
-        return;
-    }
-    for (u32 i = 0; i < model->m_FileCount; i++) {
-        const data::ModelFile& file = model->m_Files[i];
-        char path[0x100];
-        sprintf(path, "contents:/%s/%s.bfres", file.m_Directory, file.m_Name);
-        res::g_ResManager->load<res::ResModel>(path);
-        if (file.m_Texture != nullptr) {
-            char texture[0x80];
-            sprintf(texture, "contents:/%s/%s.%s.bntx", file.m_Directory, file.m_Name, file.m_Texture);
-            res::g_ResManager->load<res::ResTexture>(texture);
-        }
-    }
-}
-
 // The model of the partner in pouch slot `id` (none when negative; an unknown one above the
-// eight partners), loaded as above (inline in loadModels).
-static inline void LoadPartyModel(s32 id) {
+// eight partners).
+static inline const data::ModelData* FindPartyModel(s32 id) {
     if (id < 0) {
-        return;
+        return nullptr;
     }
     const data::PartyData* party =
         data::FindPartyData(static_cast<u32>(id) > 7 ? "不明" : party::g_PartyNames[id]);
     if (party == nullptr) {
-        return;
+        return nullptr;
     }
-    LoadModelFiles(data::FindModelNpc(party->model));
+    return data::FindModelNpc(party->model);
 }
 
-// The files of a map object's model: each file's .bfres, its collision mesh and light set when
-// they exist (inline in loadModels).
-static inline void LoadMobjModelFiles(const data::ModelData* model) {
-    if (model == nullptr) {
-        return;
-    }
-    char path[0x100];
-    for (u32 i = 0; i < model->m_FileCount; i++) {
-        const data::ModelFile& file = model->m_Files[i];
-        sprintf(path, "contents:/%s/%s.bfres", file.m_Directory, file.m_Name);
-        res::g_ResManager->load<res::ResModel>(path);
-        sprintf(path, "contents:/%s/%s.csb", file.m_Directory, file.m_Name);
-        if (fs::g_Manager->exists(path)) {
-            res::g_ResManager->load<res::ResFile>(path);
-        }
-        sprintf(path, "contents:/%s/%s.light.bfres", file.m_Directory, file.m_Name);
-        if (fs::g_Manager->exists(path)) {
-            res::g_ResManager->load<res::ResLight>(path);
-        }
+// A model file's .bfres and its collision mesh when it exists, the paths built in `path`
+// (inline in loadModels' map object loop, which loads the light set itself).
+static inline void LoadModelFileWithCollision(char* path, const data::ModelFile& file) {
+    sprintf(path, "contents:/%s/%s.bfres", file.m_Directory, file.m_Name);
+    res::g_ResManager->load<res::ResModel>(path);
+    sprintf(path, "contents:/%s/%s.csb", file.m_Directory, file.m_Name);
+    if (fs::g_Manager->exists(path)) {
+        res::g_ResManager->load<res::ResFile>(path);
     }
 }
 
@@ -893,12 +864,52 @@ static inline void LoadItemModelFiles(const data::ModelData* model) {
     }
 }
 
+// FAKE: a copy of res::Manager::load<T> (include/wld/res/manager.h), which is noinline there: main
+// inlines it at link time at the gobj model files and at the item lots' model files of loadModels,
+// and keeps it out of line everywhere else.
+template <class T>
+static inline __attribute__((always_inline)) res::ResHandle LoadInline(res::Manager* manager, const char* path) {
+    res::Manager::List& list = manager->m_Lists[manager->m_Category];
+    res::Manager::List::iterator it =
+        std::find_if(list.begin(), list.end(), [path](res::Res& r) { return strcmp(path, r.m_Name) == 0; });
+    if (it != list.end()) {
+        it->m_RefCount++;
+        return res::ResHandle(&*it, util::Handle<res::Res>::DeferredTag{});
+    }
+    T* res = new (manager->m_Alloc.Alloc()) T;
+    res->load(path);
+    res->m_RefCount++;
+    res->m_Category = manager->m_Category;
+    manager->m_Lists[manager->m_Category].push_back(*res);
+    return res::ResHandle(res);
+}
+
+// The files of an item's model as the item lots load them: as LoadItemModelFiles, with the
+// resource loads inlined (see LoadInline).
+static inline void LoadLotItemModelFiles(const data::ModelData* model) {
+    if (model == nullptr) {
+        return;
+    }
+    char path[0x100];
+    for (u32 i = 0; i < model->m_FileCount; i++) {
+        const data::ModelFile& file = model->m_Files[i];
+        sprintf(path, "contents:/%s/%s.bfres", file.m_Directory, file.m_Name);
+        LoadInline<res::ResModel>(res::g_ResManager, path);
+        sprintf(path, "contents:/%s/%s.csb", file.m_Directory, file.m_Name);
+        if (fs::g_Manager->exists(path)) {
+            LoadInline<res::ResFile>(res::g_ResManager, path);
+        }
+    }
+}
+
 // The models of the items of the item lots `lots` names (up to three, by name in the field's lot
 // table "wld::fld::data::s_data"; inline in loadModels).
 static inline void LoadItemLotModels(const data::ItemLotRef* lots) {
     if (lots == nullptr) {
         return;
     }
+    // FAKE: main keeps the loop over the three lots (docs/FAKES.md).
+#pragma clang loop unroll(disable)
     for (s32 i = 0; i < data::OBJ_ITEM_LOT_NUM; i++) {
         const char* name = lots[i].lot;
         if (name == nullptr) {
@@ -926,7 +937,7 @@ static inline void LoadItemLotModels(const data::ItemLotRef* lots) {
             if (data == nullptr || data->model == nullptr) {
                 continue;
             }
-            LoadItemModelFiles(data::FindModelItem(data->model));
+            LoadLotItemModelFiles(data::FindModelItem(data->model));
         }
     }
 }
@@ -946,19 +957,59 @@ void Manager::loadModels() {
     g_Wld->m_GfxObj->resetScene(GfxObj::CATEGORY_FLD, 0);
     g_Wld->m_GfxObj->createMemoryPoolSet(GfxObj::CATEGORY_FLD);
 
-    LoadModelFiles(data::FindModelPlayer("P_MAR"));
-    LoadPartyModel(pouch::g_PouchData->followingParty);
-    LoadPartyModel(pouch::g_PouchData->exParty);
+    // Mario's and the partners' models: each file's .bfres and, when it names one, its texture
+    // variant. The loads are written out here, so each discarded handle keeps a stack slot of its
+    // own as in main.
+    if (const data::ModelData* model = data::FindModelPlayer("P_MAR")) {
+        for (u32 i = 0; i < model->m_FileCount; i++) {
+            const data::ModelFile& file = model->m_Files[i];
+            char path[0x100];
+            sprintf(path, "contents:/%s/%s.bfres", file.m_Directory, file.m_Name);
+            res::g_ResManager->load<res::ResModel>(path);
+            if (file.m_Texture != nullptr) {
+                char texture[0x80];
+                sprintf(texture, "contents:/%s/%s.%s.bntx", file.m_Directory, file.m_Name, file.m_Texture);
+                res::g_ResManager->load<res::ResTexture>(texture);
+            }
+        }
+    }
+    if (const data::ModelData* model = FindPartyModel(pouch::g_PouchData->followingParty)) {
+        for (u32 i = 0; i < model->m_FileCount; i++) {
+            const data::ModelFile& file = model->m_Files[i];
+            char path[0x100];
+            sprintf(path, "contents:/%s/%s.bfres", file.m_Directory, file.m_Name);
+            res::g_ResManager->load<res::ResModel>(path);
+            if (file.m_Texture != nullptr) {
+                char texture[0x80];
+                sprintf(texture, "contents:/%s/%s.%s.bntx", file.m_Directory, file.m_Name, file.m_Texture);
+                res::g_ResManager->load<res::ResTexture>(texture);
+            }
+        }
+    }
+    if (const data::ModelData* model = FindPartyModel(pouch::g_PouchData->exParty)) {
+        for (u32 i = 0; i < model->m_FileCount; i++) {
+            const data::ModelFile& file = model->m_Files[i];
+            char path[0x100];
+            sprintf(path, "contents:/%s/%s.bfres", file.m_Directory, file.m_Name);
+            res::g_ResManager->load<res::ResModel>(path);
+            if (file.m_Texture != nullptr) {
+                char texture[0x80];
+                sprintf(texture, "contents:/%s/%s.%s.bntx", file.m_Directory, file.m_Name, file.m_Texture);
+                res::g_ResManager->load<res::ResTexture>(texture);
+            }
+        }
+    }
 
-    char path[0x100];
     // The room's own files: its model, collision mesh and tree, road camera and light set by the
     // map entry's model directory and name, its light probes by the map id.
     if (m_MapData != nullptr) {
+        char path[0x100];
         const gmap::MapData* map = nullptr;
-        const gmap::MapData* table = static_cast<const gmap::MapData*>(
-            g_Wld->m_MapIdData.getAs<res::ResElf>()->getSymbol("wld::fld::data::s_data"));
+        res::ResElf* elf = g_Wld->m_MapIdData.getAs<res::ResElf>();
+        const char* name = m_MapData->m_Name;
+        const gmap::MapData* table = static_cast<const gmap::MapData*>(elf->getSymbol("wld::fld::data::s_data"));
         for (const gmap::MapData* entry = table; entry != nullptr && entry->m_Name != nullptr; entry++) {
-            if (strcmp(entry->m_Name, m_MapData->m_Name) == 0) {
+            if (strcmp(entry->m_Name, name) == 0) {
                 map = entry;
                 break;
             }
@@ -1008,8 +1059,9 @@ void Manager::loadModels() {
                 }
                 for (u32 j = 0; j < model->m_FileCount; j++) {
                     const data::ModelFile& file = model->m_Files[j];
+                    char path[0x100];
                     sprintf(path, "contents:/%s/%s.bfres", file.m_Directory, file.m_Name);
-                    res::g_ResManager->load<res::ResModel>(path);
+                    LoadInline<res::ResModel>(res::g_ResManager, path);
                     sprintf(path, "contents:/%s/%s.bntx", file.m_Directory, file.m_Name);
                     if (fs::g_Manager->exists(path)) {
                         res::g_ResManager->load<res::ResTexture>(path);
@@ -1043,7 +1095,10 @@ void Manager::loadModels() {
     if (m_NpcElf != nullptr) {
         const s32* npc_num = static_cast<const s32*>(m_NpcElf->getSymbol("wld::fld::data::disposNpc_num"));
         s32 count = npc_num != nullptr ? *npc_num : 0;
-        if (IsMujBeforeStg0_02()) {
+        // FAKE: CompareNo never reads its object (see IsMujBeforeStg0_02).
+        const pouch::GswEvent* progress;
+        if (static_cast<u32>(progress->CompareNo(as::string("STG0_02").c_str()) + 1) <= 1 &&
+            strcmp(pouch::g_PouchData->courseName.c_str(), "muj") == 0) {
             count = 0;
         }
         for (s32 i = 0; i < count; i++) {
@@ -1093,13 +1148,30 @@ void Manager::loadModels() {
                 }
                 const data::DisposMobj& record = records[i];
                 const data::ObjData* kind = data::FindMobjData(record.kind);
-                if (IsMujBeforeStg0_02() && IsNoktMarkerMobj(record.kind)) {
-                    kind = data::FindMobjData("Mobj_NOKTMarker");
+                // FAKE: CompareNo never reads its object (see IsMujBeforeStg0_02).
+                const pouch::GswEvent* progress;
+                if (static_cast<u32>(progress->CompareNo(as::string("STG0_02").c_str()) + 1) <= 1 &&
+                    strcmp(pouch::g_PouchData->courseName.c_str(), "muj") == 0) {
+                    if (IsNoktMarkerMobj(record.kind)) {
+                        kind = data::FindMobjData("Mobj_NOKTMarker");
+                    }
                 }
                 if (kind == nullptr) {
                     continue;
                 }
-                LoadMobjModelFiles(data::FindModelMobj(kind->model, false));
+                // Each file of the kind's model: its .bfres, collision mesh and light set. The light
+                // set's load is written here: its discarded handle keeps a stack slot of its own.
+                if (const data::ModelData* model = data::FindModelMobj(kind->model, false)) {
+                    for (u32 j = 0; j < model->m_FileCount; j++) {
+                        const data::ModelFile& file = model->m_Files[j];
+                        char path[0x100];
+                        LoadModelFileWithCollision(path, file);
+                        sprintf(path, "contents:/%s/%s.light.bfres", file.m_Directory, file.m_Name);
+                        if (fs::g_Manager->exists(path)) {
+                            res::g_ResManager->load<res::ResLight>(path);
+                        }
+                    }
+                }
             }
         }
     }
@@ -1121,9 +1193,13 @@ void Manager::loadModels() {
                     continue;
                 }
                 LoadItemModelFiles(data::FindModelMobj(kind->model, true));
-                const data::ItemLotRef* lots = kind->lots[0].lot != nullptr     ? kind->lots
-                                               : record.lots[0].lot != nullptr ? record.lots
-                                                                                : nullptr;
+                const data::ItemLotRef* lots = nullptr;
+                if (record.lots[0].lot != nullptr) {
+                    lots = record.lots;
+                }
+                if (kind->lots[0].lot != nullptr) {
+                    lots = kind->lots;
+                }
                 LoadItemLotModels(lots);
             }
         }
@@ -2070,32 +2146,23 @@ void Manager::pushDeathGroupLog() {
     }
     pouch::DeathInfo& info = pouch::g_PouchData->deathInfo;
     std::deque<std::string> maps;
-    if (DeathGroupLog(info, 0) != pouch::g_PouchData->mapName.c_str() && !DeathGroupLog(info, 0).empty()) {
-        maps.emplace_front(DeathGroupLog(info, 0));
-    }
-    if (DeathGroupLog(info, 1) != pouch::g_PouchData->mapName.c_str() && !DeathGroupLog(info, 1).empty()) {
-        maps.emplace_front(DeathGroupLog(info, 1));
+    for (s32 i = 0; i < 2; i++) {
+        if (info.mapIdLog[i] != pouch::g_PouchData->mapName.c_str() && !info.mapIdLog[i].empty()) {
+            maps.emplace_front(info.mapIdLog[i]);
+        }
     }
     maps.emplace_front(pouch::g_PouchData->mapName.c_str());
     // The newest three are kept, the newest first.
     if (maps.size() > 1) {
-        DeathGroupLog(info, 2) = maps.back();
+        info.clearMapId = maps.back();
         maps.pop_back();
     }
-    if (!maps.empty()) {
-        DeathGroupLog(info, 0) = maps[0];
-        if (maps.size() > 1) {
-        DeathGroupLog(info, 1) = maps[1];
-    } else {
-        DeathGroupLog(info, 1) = "";
-    }
-    } else {
-        DeathGroupLog(info, 0) = "";
-        if (maps.size() > 1) {
-        DeathGroupLog(info, 1) = maps[1];
-    } else {
-        DeathGroupLog(info, 1) = "";
-    }
+    for (s32 i = 0; i < 2; i++) {
+        if (i < maps.size()) {
+            info.mapIdLog[i] = maps[i];
+        } else {
+            info.mapIdLog[i] = "";
+        }
     }
 }
 

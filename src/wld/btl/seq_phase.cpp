@@ -2432,14 +2432,16 @@ void CommandWork::seqFirstAct() {
 }
 
 // FAKE: always_inline (docs/FAKES.md): keeps seqEnd's local helpers inlined as in main under -O3 / ThinLTO.
-__attribute__((always_inline)) static inline void StartOwnedUnitEvent(unit::BTLUNIT* u, const char* eventName,
+__attribute__((always_inline)) static inline bool StartOwnedUnitEvent(unit::BTLUNIT* u, const char* eventName,
                                                                  const char* funcName, as::ContextHandle& out) {
     as::ContextHandle handle =
         unit::RunUnitEvent(u->m_ScriptRes, u->m_UnitData->m_ScriptName, u->m_Id, eventName, funcName, 0);
     if (handle.get() != nullptr) {
         handle->m_BattleUnitId = u->m_Id;
         out = handle;
+        return true;
     }
+    return false;
 }
 
 // The same with the event function taken from a data value (read after the unit's script).
@@ -2455,22 +2457,23 @@ __attribute__((always_inline)) static inline void StartOwnedUnitDataEvent(unit::
     }
 }
 
-__attribute__((always_inline)) static inline void RunDataEventForIndex(unit::BTLUNIT* u, s32 index,
+__attribute__((always_inline)) static inline bool RunDataEventForIndex(unit::BTLUNIT* u, s32 index,
                                                                   const char* eventName, as::ContextHandle& out) {
     if (u->m_DataTable == nullptr) {
-        return;
+        return false;
     }
     for (const data::BATTLEDATA* entry = u->m_DataTable; entry->m_Index != 0; entry++) {
         if (entry->m_Index == index) {
             if (entry->m_Data.m_Type == unit::UNITWORK_STRING) {
-                StartOwnedUnitEvent(u, eventName, entry->m_Data.m_Value.str, out);
+                return StartOwnedUnitEvent(u, eventName, entry->m_Data.m_Value.str, out);
             }
             break;
         }
     }
+    return false;
 }
 
-__attribute__((always_inline)) static inline void SetWinCamera(FieldBattleInfo* info) {
+__attribute__((always_inline)) static inline void SetWinCamera(BattleSetData* setData) {
     g_BattleWork->m_Camera->setMode(
         0, (g_BattleWork->m_BattleFlags & BATTLEFLAG_BATTLE_ON_AUDIENCE_AREA) ? 0x15 : 0x14);
     if (BattleCamera* cam = g_BattleWork->m_Camera; cam->m_PriLimit <= 0) {
@@ -2481,7 +2484,7 @@ __attribute__((always_inline)) static inline void SetWinCamera(FieldBattleInfo* 
         cam->m_PosOffset = math::Vec3();
         cam->m_Flags |= CAMERA_FLAG_POS_OFFSET;
     }
-    if (info->m_SetData->m_Group->m_StarPointBonus != 0) {
+    if (setData->m_Group->m_StarPointBonus != 0) {
         snd::g_GogoS->m_Battle->SetVolume(0.7f, static_cast<f32>(snd::SND_FADE_FAST));
     }
 }
@@ -2566,6 +2569,15 @@ __attribute__((always_inline)) static inline bool IsRunningEventInline(const as:
            ctx->m_State == as::Context::STATE_RUNNING;
 }
 
+// Stops the battle fanfare if it plays; the Fade temporary of an inlined function gets lifetime
+// markers and shares the state's slot, as in main.
+__attribute__((always_inline)) static inline void StopBattleFanfareInline() {
+    snd::Voice* fanfare = snd::g_Battle->m_Fanfare.Get<snd::Voice>();
+    if (fanfare != nullptr && fanfare->IsActive()) {
+        fanfare->Stop(snd::Fade(1000.0f), false);
+    }
+}
+
 __attribute__((always_inline)) static inline void FadeMgrRunOrNextInline(s32 ch, const char* name, s32 msec) {
     fade::g_Manager->runOrNext(ch, name, msec, math::Vec3());
 }
@@ -2584,7 +2596,8 @@ __attribute__((always_inline)) static inline void FadeRunOrNextInline(s32 ch, co
 void CommandWork::seqEnd() {
     FieldBattleInfo* info = g_BattleWork->m_FieldBattleInfo;
     BattleSetData* setData = info->m_SetData;
-    pouch::CountDown& countDown = pouch::g_PouchData->countDown;
+    pouch::PouchData* pouchData = pouch::g_PouchData;
+    pouch::CountDown& countDown = pouchData->countDown;
 
     if (!(g_BattleWork->m_BattleFlags & BATTLEFLAG_NO_TIME_UP) &&
         static_cast<u32>(g_BattleWork->m_SeqEnd - 0x7000007) <= 0xe &&
@@ -2608,6 +2621,7 @@ void CommandWork::seqEnd() {
         break;
     }
     case 0x7000001: {
+        s32* endWork = &m_EndStep;
         unit::BTLUNIT* mario = g_BattleWork->getMario();
         if ((g_BattleWork->m_BattleFlags & BATTLEFLAG_REACTION_STAR_POINT) ||
             !g_BattleWork->m_UIManager->getUI<ui::UILevelUp>()->isReady() ||
@@ -2630,13 +2644,14 @@ void CommandWork::seqEnd() {
         wp->m_AC->m_CounterButtonMode = false;
 
         s32 myBelong = mario->m_Belong;
-        s32 otherBelong;
-        if (myBelong == unit::BTL_BELONG_PLAYER) {
-            otherBelong = unit::BTL_BELONG_MONSTER;
-        } else if (myBelong == unit::BTL_BELONG_MONSTER) {
+        s32 otherBelong = myBelong;
+        switch (myBelong) {
+        case unit::BTL_BELONG_MONSTER:
             otherBelong = unit::BTL_BELONG_PLAYER;
-        } else {
-            otherBelong = myBelong;
+            break;
+        case unit::BTL_BELONG_PLAYER:
+            otherBelong = unit::BTL_BELONG_MONSTER;
+            break;
         }
         if (g_BattleWork->m_BattleFlags & BATTLEFLAG_INTERRUPT_DEBUG) {
             info->m_Unk488 = 4;
@@ -2679,9 +2694,9 @@ void CommandWork::seqEnd() {
             }
             break;
         }
-        ResetSeqEndWork(&m_EndStep);
+        ResetSeqEndWork(endWork);
         m_LvupDispFlags = 0;
-        m_EndStep = 0;
+        *endWork = 0;
         m_WinRankWork = 0;
         break;
     }
@@ -2767,7 +2782,7 @@ void CommandWork::seqEnd() {
         break;
     case 0x7000007: {
         if (pouch::g_PouchData->majinaiUsed != 3) {
-            SetWinCamera(info);
+            SetWinCamera(setData);
         }
         if (info->m_ArenaMatch != 0 && g_BattleWork->m_FieldBattleInfo->m_ArenaMatch != 0) {
             g_BattleWork->m_UIManager->getUI<ui::UIArena>()->m_Visible = true;
@@ -2854,7 +2869,7 @@ void CommandWork::seqEnd() {
     }
     case 0x7000009: {
         if (waitAllActiveEvtEnd(false)) {
-            SetWinCamera(info);
+            SetWinCamera(setData);
             g_BattleWork->m_SeqEnd = 0x700000a;
         }
         break;
@@ -2954,32 +2969,42 @@ void CommandWork::seqEnd() {
                     }
                     doubleCoin = (j < count - 1);
                 }
-                item::Manager* itemMgr = static_cast<item::Manager*>(g_BattleWork->m_ItemManager);
                 item::ItemHandle coin;
-                coin = (setData->m_Group->m_StarPointBonus > 0)
-                        ? itemMgr->entryFallGet(delay, "", "ITEM_USE_COIN")
-                        : itemMgr->entryFall(delay, "", "ITEM_USE_COIN");
+                if (setData->m_Group->m_StarPointBonus > 0) {
+                    coin = static_cast<item::Manager*>(g_BattleWork->m_ItemManager)
+                               ->entryFallGet(delay, "", "ITEM_USE_COIN");
+                } else {
+                    coin = static_cast<item::Manager*>(g_BattleWork->m_ItemManager)
+                               ->entryFall(delay, "", "ITEM_USE_COIN");
+                }
                 if (coin.get() != nullptr) {
                     f32 px = mario->m_Position.get_x();
                     f32 py = mario->m_Position.get_y() + 150.0f;
                     f32 pz = mario->m_Position.get_z();
                     px += static_cast<f32>(std::uniform_int_distribution<s32>(0, 199)(math::g_RandomEngine) - 100);
                     pz += static_cast<f32>(std::uniform_int_distribution<s32>(0, 49)(math::g_RandomEngine) - 25);
-                    coin->m_Position = math::Vec3(px * ui::g_DispScale, py * ui::g_DispScale, pz * ui::g_DispScale);
+                    math::Vec3 pos;
+                    pos.set_x(px * ui::g_DispScale);
+                    pos.set_y(py * ui::g_DispScale);
+                    pos.set_z(pz * ui::g_DispScale);
+                    coin->m_Position = pos;
                     if (item::Item* c = coin.get()) {
                         f32 boundY = (g_BattleWork->m_BattleFlags & BATTLEFLAG_BATTLE_ON_AUDIENCE_AREA) ? -50.0f : 0.0f;
-                        c->m_FirstBoundPos =
-                            math::Vec3(px * ui::g_DispScale, boundY * ui::g_DispScale, pz * ui::g_DispScale);
+                        math::Vec3 boundPos;
+                        boundPos.set_x(px * ui::g_DispScale);
+                        boundPos.set_y(boundY * ui::g_DispScale);
+                        boundPos.set_z(pz * ui::g_DispScale);
+                        c->m_FirstBoundPos = boundPos;
+                        if (doubleCoin) {
+                            coin->m_Count = 2;
+                        }
                     }
-                    if (doubleCoin) {
-                        coin->m_Count = 2;
+                    if (batch == 0) {
+                        s_BonusCoinSoundLowered = false;
+                        s_FirstBonusCoin = coin;
                     }
+                    s_LastBonusCoin = coin;
                 }
-                if (batch == 0) {
-                    s_BonusCoinSoundLowered = false;
-                    s_FirstBonusCoin = coin;
-                }
-                s_LastBonusCoin = coin;
             }
             batch++;
         }
@@ -3040,7 +3065,7 @@ void CommandWork::seqEnd() {
                 s32 rate = static_cast<s32>(data::GetParamData("MAJINAI_UP_EXP_RATE", 0)->m_Value);
                 m_TotalStarPoint = (m_TotalStarPoint * rate) / 100;
             }
-            if (pouch::g_PouchData->level >= 99) {
+            if (pouchData->level >= 99) {
                 m_TotalStarPoint = 0;
             } else if (m_TotalStarPoint >= 101) {
                 m_TotalStarPoint = 100;
@@ -3050,9 +3075,8 @@ void CommandWork::seqEnd() {
             if (m_TotalStarPoint >= 1) {
                 g_BattleWork->m_UIManager->getUI<ui::UIResultStarPoint>()->startResult();
                 if (g_BattleWork->m_ContinueFieldEnv) {
-                    pouch::GswEvent event;
-                    if (static_cast<u32>(event.CompareNo(as::string("STG2_23").c_str())) < 2 &&
-                        event.CompareNo(as::string("STG2_24").c_str()) == -1) {
+                    if (static_cast<u32>(CompareEventInline(as::string("STG2_23"))) < 2 &&
+                        CompareEventInline(as::string("STG2_24")) == -1) {
                         snd::se::Play("", "SE_BTL_CMN_mri_BattleEnd", snd::Fade(0.0f), 0.0f, 1.0f);
                     } else {
                         snd::se::Play("", "SE_BTL_CMN_las_BattleEnd", snd::Fade(0.0f), 0.0f, 1.0f);
@@ -3083,8 +3107,10 @@ void CommandWork::seqEnd() {
             }
             for (s32 i = 0; i < UNIT_MAX; i++) {
                 unit::BTLUNIT* u = g_BattleWork->m_Units[i];
-                if (u != nullptr && u != mario && u != party) {
-                    RunDataEventForIndex(u, BATTLEDATAINDEX_EVT_WIN_REACTION, "win", m_LvupEventContext);
+                // Only the first unit whose reaction event starts gets one.
+                if (u != nullptr && u != mario && u != party &&
+                    RunDataEventForIndex(u, BATTLEDATAINDEX_EVT_WIN_REACTION, "win", m_LvupEventContext)) {
+                    break;
                 }
             }
             g_BattleWork->m_SeqEnd = 0x7000011;
@@ -3118,10 +3144,10 @@ void CommandWork::seqEnd() {
             f32 timer;
             if (m_EndTimer >= 1000.0f) {
                 timer = 10.0f;
-            } else if (m_EndTimer >= 120.0f) {
-                timer = 20.0f;
-            } else {
+            } else if (m_EndTimer < 120.0f) {
                 timer = (120.0f - m_EndTimer) + 20.0f;
+            } else {
+                timer = 20.0f;
             }
             m_EndTimer = timer;
             g_BattleWork->m_SeqEnd = 0x7000012;
@@ -3208,7 +3234,7 @@ void CommandWork::seqEnd() {
             }
             m_LvupEventContext = unit::RunEvent(unit::g_WinScript.getAs<res::ResScript>(), "close_curtain", 0,
                                                 "btl_win_curtain_close_event", 0);
-            g_BattleWork->m_StatusWindowEpilogue = false;
+            g_BattleWork->m_StatusWindowSystem = false;
             g_BattleWork->updateStatusWindow();
             if (!g_BattleWork->m_ContinueFieldBGM) {
                 snd::g_Battle->Stop(100.0f);
@@ -3224,9 +3250,9 @@ void CommandWork::seqEnd() {
         }
         m_LvupEventContext = as::ContextHandle();
         SelectLvupStat(m_LvupStatusCursor);
-        g_BattleWork->m_StatusWindowEpilogue = true;
+        g_BattleWork->m_StatusWindowSystem = true;
         g_BattleWork->updateStatusWindow();
-        g_BattleWork->m_StatusWindowLecture = true;
+        g_BattleWork->m_StatusWindowOn = true;
         g_BattleWork->updateStatusWindow();
         g_BattleWork->m_SeqEnd = 0x7000018;
         break;
@@ -3255,20 +3281,20 @@ void CommandWork::seqEnd() {
         }
         if (m_LvupStatusCursor != prevCursor) {
             SelectLvupStat(m_LvupStatusCursor);
+            m_LvupDispFlags &= ~0x20u;
         }
-        m_LvupDispFlags &= ~0x20u;
-        if (trig & BTLPAD_A) {
-            pouch::PouchData* pouch = pouch::g_PouchData;
+        if (g_BtlPads[0].m_Trigger[0] & BTLPAD_A) {
+            pouch::PouchData* pouch = pouchData;
             bool maxed = true;
             switch (m_LvupStatusCursor) {
+            case ui::LEVEL_UP_SELECT_BP:
+                maxed = pouch->maxBp >= 99;
+                break;
             case ui::LEVEL_UP_SELECT_HP:
                 maxed = pouch->maxHpBase >= 200;
                 break;
             case ui::LEVEL_UP_SELECT_FP:
                 maxed = pouch->maxFpBase >= 200;
-                break;
-            case ui::LEVEL_UP_SELECT_BP:
-                maxed = pouch->maxBp >= 99;
                 break;
             }
             if (!maxed) {
@@ -3378,10 +3404,10 @@ void CommandWork::seqEnd() {
         f32 prev = m_EndTimer;
         m_EndTimer -= pouch::g_PouchData->fieldTimeStep;
         if (m_EndTimer <= 270.0f && prev > 270.0f) {
-            pouch::g_PouchData->reviseMarioParam();
-            pouch::g_PouchData->hp = pouch::g_PouchData->maxHp;
+            pouchData->reviseMarioParam();
+            pouchData->hp = pouchData->maxHp;
             unit::BTLUNIT* mario = g_BattleWork->getMario();
-            mario->m_Hp = pouch::g_PouchData->maxHp;
+            mario->m_Hp = pouchData->maxHp;
             mario->reviseHpFp(false);
             if (unit::BTLUNIT* party = GetParty()) {
                 s32 id = g_BattleWork->getPartyId(party->m_Kind);
@@ -3405,9 +3431,9 @@ void CommandWork::seqEnd() {
             }
         }
         if (m_EndTimer <= 150.0f && prev > 150.0f) {
-            pouch::g_PouchData->fp = pouch::g_PouchData->maxFp;
+            pouchData->fp = pouchData->maxFp;
             unit::BTLUNIT* mario = g_BattleWork->getMario();
-            mario->m_Fp = pouch::g_PouchData->maxFp;
+            mario->m_Fp = pouchData->maxFp;
             mario->reviseHpFp(false);
         }
         if (m_EndTimer <= 120.0f && prev > 120.0f) {
@@ -3424,8 +3450,9 @@ void CommandWork::seqEnd() {
     case 0x700001d: {
         ui::UIElementAP* apUI = g_BattleWork->m_UIManager->getUI<ui::UIElementAP>();
         s32 active = 0;
-        for (s32 i = 0; i < 100; i++) {
-            active += (apUI->m_Stars[i].m_Active & 1);
+        const ui::UIElementAP::Star* star = apUI->m_Stars;
+        for (s32 i = 0; i < 100; i++, star++) {
+            active += (star->m_Active & 1);
         }
         if (active != 0) {
             return;
@@ -3438,9 +3465,6 @@ void CommandWork::seqEnd() {
             }
             ::ui::hud::StatusFlash(s_LvupMarioHpRecovered, s_LvupPartyHpRecovered, s_LvupMarioFpRecovered,
                                    s_LvupSpRecovered);
-        } else {
-            ::ui::hud::StatusFlash(s_LvupMarioHpRecovered, s_LvupPartyHpRecovered, s_LvupMarioFpRecovered,
-                                   false);
         }
         if (m_EndTimer <= 0.0f) {
             if (effect::Effect* eff = g_BattleWork->m_EffectManager->find("Eff_CMN_BTL_Levelup_Confetti")) {
@@ -3497,9 +3521,10 @@ void CommandWork::seqEnd() {
         }
         for (s32 i = 0; i < UNIT_MAX; i++) {
             unit::BTLUNIT* u = g_BattleWork->m_Units[i];
-            if (u != nullptr) {
-                RunDataEventForIndex(u, BATTLEDATAINDEX_LECTURE_STAR_POINT, "Lecture_StarPoint",
-                                     m_LvupEventContext);
+            // Only the first unit whose lecture event starts gets one.
+            if (u != nullptr && RunDataEventForIndex(u, BATTLEDATAINDEX_LECTURE_STAR_POINT, "Lecture_StarPoint",
+                                                     m_LvupEventContext)) {
+                break;
             }
         }
         if (IsRunningEventInline(m_LvupEventContext)) {
@@ -3554,10 +3579,7 @@ void CommandWork::seqEnd() {
             }
             snd::g_Battle->Stop(fade);
         }
-        snd::Voice* fanfare = snd::g_Battle->m_Fanfare.Get<snd::Voice>();
-        if (fanfare != nullptr && fanfare->IsActive()) {
-            fanfare->Stop(snd::Fade(1000.0f), false);
-        }
+        StopBattleFanfareInline();
         u32 hash = snd::fnd::CalcCrc32("STG9_00", 0);
         s32 stg9 = *(*snd::fnd::StringFind<s32>::Search(pouch::s_GswEventTable.m_Sorted,
                                                          pouch::s_GswEventTable.m_Count, hash, "STG9_00", 0))
@@ -3586,7 +3608,8 @@ void CommandWork::seqEnd() {
         }
         g_BattleWork->getPartyId(partyKind);
         unit::BTLUNIT* mario = g_BattleWork->getMario();
-        if (setData->m_Flags & 0x40) {
+        BattleSetData* endSetData = g_BattleWork->m_FieldBattleInfo->m_SetData;
+        if (endSetData->m_Flags & 0x40) {
             if (mario->m_Hp <= 0) {
                 mario->m_Hp = 1;
             }
@@ -3596,32 +3619,32 @@ void CommandWork::seqEnd() {
             party->setParamToPouch();
         }
         g_BattleWork->m_SeqStage = 4;
-        info->m_Unk4D0 = 0;
+        g_BattleWork->m_FieldBattleInfo->m_Unk4D0 = 0;
         if (partyKind != "UNITKIND_NULL") {
             switch (TransPartyId(partyKind)) {
             case 0:
-                info->m_Unk4D0 = 1;
+                g_BattleWork->m_FieldBattleInfo->m_Unk4D0 = 1;
                 break;
             case 1:
-                info->m_Unk4D0 = 2;
+                g_BattleWork->m_FieldBattleInfo->m_Unk4D0 = 2;
                 break;
             case 2:
-                info->m_Unk4D0 = 4;
+                g_BattleWork->m_FieldBattleInfo->m_Unk4D0 = 4;
                 break;
             case 3:
-                info->m_Unk4D0 = 5;
+                g_BattleWork->m_FieldBattleInfo->m_Unk4D0 = 5;
                 break;
             case 4:
-                info->m_Unk4D0 = 6;
+                g_BattleWork->m_FieldBattleInfo->m_Unk4D0 = 6;
                 break;
             case 5:
-                info->m_Unk4D0 = 3;
+                g_BattleWork->m_FieldBattleInfo->m_Unk4D0 = 3;
                 break;
             case 6:
-                info->m_Unk4D0 = 7;
+                g_BattleWork->m_FieldBattleInfo->m_Unk4D0 = 7;
                 break;
             default:
-                info->m_Unk4D0 = 0x11;
+                g_BattleWork->m_FieldBattleInfo->m_Unk4D0 = 0x11;
                 break;
             }
         }

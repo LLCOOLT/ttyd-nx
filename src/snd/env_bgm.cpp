@@ -69,29 +69,6 @@ inline f32 ClampHeight(const EnvBGM::Pos* pos, const fnd::Vec3& listener) {
     return listener.y;
 }
 
-// Places the sound trigger set of an ELEMENT_TRIGGER element at its first placement: its height
-// band, its range for a circle, and the listener's height kept in the band. As in Env.
-// FAKE: always_inline (docs/FAKES.md): main inlines it into AddElement and UpdateGroup.
-__attribute__((always_inline)) inline void PlaceTriggerSet(EnvBGM::Element* element, const EnvBGM::Pos* pos,
-                                                           const fnd::Vec3& listener) {
-    if (evt::TriggerSet* triggers = element->m_TriggerSet.Get<evt::TriggerSet>()) {
-        triggers->SetHeight(pos->m_Pos1.y, pos->m_Pos2.y);
-        if (pos->m_Type == Env::POS_CIRCLE) {
-            triggers->SetRange(fnd::Distance(pos->m_Pos1.x, pos->m_Pos1.z, pos->m_Pos2.x, pos->m_Pos2.z));
-        }
-        triggers->SetPos(element->m_Pos.x, ClampHeight(pos, listener), element->m_Pos.z);
-    }
-}
-
-// The same for the element's action set.
-// FAKE: always_inline (docs/FAKES.md): main inlines it into AddElement and UpdateGroup.
-__attribute__((always_inline)) inline void PlaceActionSet(EnvBGM::Element* element, const EnvBGM::Pos* pos,
-                                                          const fnd::Vec3& listener) {
-    if (evt::ActionSet* actions = element->m_ActionSet.Get<evt::ActionSet>()) {
-        actions->SetPos(element->m_Pos.x, ClampHeight(pos, listener), element->m_Pos.z);
-    }
-}
-
 // Takes the positions of an element's data into the pool.
 inline void AddPositions(EnvBGM* envBGM, EnvBGM::Element* element, const data::EnvBGMElementData& elementData) {
     for (s32 j = 0; j < 32; j++) {
@@ -122,44 +99,6 @@ __attribute__((always_inline)) inline EnvBGM::Element* NewElement(EnvBGM* envBGM
     return element;
 }
 
-// Prepares the voices of a voice element at `pos`; `dly` is the delay of the prepare. Both
-// channel voices are written to m_Voices[0], as the original code does.
-// FAKE: a macro (docs/FAKES.md): main writes it out in AddElement and PlayElement, and its by-value Fade
-// temporaries keep a stack slot per site.
-#define PREPARE_ELEMENT_VOICES(element, name, pos, dly)                                                               \
-    do {                                                                                                              \
-        Handle& handle = (element)->m_Voices[0];                                                                      \
-        if ((element)->m_Type == EnvBGM::ELEMENT_CHANNELS || (element)->m_Type == EnvBGM::ELEMENT_CHANNELS_2) {       \
-            char channelName[0x100];                                                                                  \
-            sprintf(channelName, "%s_0ch", (name));                                                                   \
-            handle = se::PreparePos("EnvBGM_0ch", channelName, (pos), Fade(0.0f), (dly), 1.0f, 0, 0x10001, 0);        \
-            if (Voice* voice = handle.Get<Voice>()) {                                                                 \
-                static_cast<Param*>(voice)->SetVolume(1.0f, Fade(0.0f));                                              \
-                voice->SetFlags(1);                                                                                   \
-                voice->m_Switches[2].m_On = true;                                                                     \
-                (element)->m_Range = voice->GetDistance();                                                            \
-                (element)->m_Lpf = static_cast<Param*>(voice)->GetLpf();                                              \
-            }                                                                                                         \
-            sprintf(channelName, "%s_1ch", (name));                                                                   \
-            handle = (element)->m_Voices[1];                                                                          \
-            handle = se::PreparePos("EnvBGM_1ch", channelName, (pos), Fade(0.0f), (dly), 1.0f, 0, 0x10001, 0);        \
-            if (Voice* voice = handle.Get<Voice>()) {                                                                 \
-                static_cast<Param*>(voice)->SetVolume(0.0f, Fade(0.0f));                                              \
-                voice->SetFlags(1);                                                                                   \
-                voice->m_Switches[2].m_On = true;                                                                     \
-            }                                                                                                         \
-            (element)->m_Preparing = true;                                                                            \
-        } else if ((element)->m_Type == EnvBGM::ELEMENT_VOICE || (element)->m_Type == EnvBGM::ELEMENT_VOICE_2) {      \
-            handle = se::PreparePos("EnvBGM", (name), (pos), Fade(0.0f), (dly), 1.0f, 0, 0x10001, 0);                 \
-            if (Voice* voice = handle.Get<Voice>()) {                                                                 \
-                voice->SetFlags(1);                                                                                   \
-                voice->m_Switches[2].m_On = true;                                                                     \
-                (element)->m_Range = voice->GetDistance();                                                            \
-                (element)->m_Lpf = static_cast<Param*>(voice)->GetLpf();                                              \
-            }                                                                                                         \
-            (element)->m_Preparing = true;                                                                            \
-        }                                                                                                             \
-    } while (0)
 }  // namespace
 
 // 0x710007b244
@@ -762,16 +701,71 @@ void EnvBGM::AddElement(const char* name, Element* element, const Handle& slot) 
         Pos* pos = element->m_Positions[0];
         element->m_Pos = pos->m_Pos1;
         element->m_TriggerSet = CreateSoundTrigger(element->m_Name);
-        PlaceTriggerSet(element, pos, listenerPos);
+        if (evt::TriggerSet* triggers = element->m_TriggerSet.Get<evt::TriggerSet>()) {
+            triggers->SetHeight(pos->m_Pos1.y, pos->m_Pos2.y);
+            if (pos->m_Type == Env::POS_CIRCLE) {
+                triggers->SetRange(fnd::Distance(pos->m_Pos1.x, pos->m_Pos1.z, pos->m_Pos2.x, pos->m_Pos2.z));
+            }
+            if (pos->m_Pos1.y <= -100.0f && pos->m_Pos2.y >= 100.0f) {
+                triggers->SetPos(element->m_Pos.x, listenerPos.y, element->m_Pos.z);
+            } else if (listenerPos.y < pos->m_Pos1.y) {
+                triggers->SetPos(element->m_Pos.x, pos->m_Pos1.y, element->m_Pos.z);
+            } else if (listenerPos.y > pos->m_Pos2.y) {
+                triggers->SetPos(element->m_Pos.x, pos->m_Pos2.y, element->m_Pos.z);
+            } else {
+                triggers->SetPos(element->m_Pos.x, listenerPos.y, element->m_Pos.z);
+            }
+        }
         element->m_ActionSet = CreateSoundAction(element->m_Name);
-        PlaceActionSet(element, pos, listenerPos);
+        if (evt::ActionSet* actions = element->m_ActionSet.Get<evt::ActionSet>()) {
+            if (pos->m_Pos1.y <= -100.0f && pos->m_Pos2.y >= 100.0f) {
+                actions->SetPos(element->m_Pos.x, listenerPos.y, element->m_Pos.z);
+            } else if (listenerPos.y < pos->m_Pos1.y) {
+                actions->SetPos(element->m_Pos.x, pos->m_Pos1.y, element->m_Pos.z);
+            } else if (listenerPos.y > pos->m_Pos2.y) {
+                actions->SetPos(element->m_Pos.x, pos->m_Pos2.y, element->m_Pos.z);
+            } else {
+                actions->SetPos(element->m_Pos.x, listenerPos.y, element->m_Pos.z);
+            }
+        }
         break;
     }
     default: {
         fnd::Vec3 pos = GetListenerPos();
         fnd::Vec3 elementPos;
         CalcElementPos(element, elementPos, pos);
-        PREPARE_ELEMENT_VOICES(element, name, elementPos, 200.0f);
+        if (element->m_Type == ELEMENT_VOICE || element->m_Type == ELEMENT_VOICE_2) {
+            Handle& handle = element->m_Voices[0];
+            handle = se::PreparePos("EnvBGM", name, elementPos, Fade(0.0f), 200.0f, 1.0f, 0, 0x10001, 0);
+            if (Voice* voice = handle.Get<Voice>()) {
+                voice->SetFlags(1);
+                voice->m_Switches[2].m_On = true;
+                element->m_Range = voice->GetDistance();
+                element->m_Lpf = static_cast<Param*>(voice)->GetLpf();
+            }
+            element->m_Preparing = true;
+        } else if (element->m_Type == ELEMENT_CHANNELS || element->m_Type == ELEMENT_CHANNELS_2) {
+            Handle& handle = element->m_Voices[0];
+            char channelName[0x100];
+            sprintf(channelName, "%s_0ch", name);
+            handle = se::PreparePos("EnvBGM_0ch", channelName, elementPos, Fade(0.0f), 200.0f, 1.0f, 0, 0x10001, 0);
+            if (Voice* voice = handle.Get<Voice>()) {
+                static_cast<Param*>(voice)->SetVolume(1.0f, Fade(0.0f));
+                voice->SetFlags(1);
+                voice->m_Switches[2].m_On = true;
+                element->m_Range = voice->GetDistance();
+                element->m_Lpf = static_cast<Param*>(voice)->GetLpf();
+            }
+            sprintf(channelName, "%s_1ch", name);
+            handle = element->m_Voices[1];
+            handle = se::PreparePos("EnvBGM_1ch", channelName, elementPos, Fade(0.0f), 200.0f, 1.0f, 0, 0x10001, 0);
+            if (Voice* voice = handle.Get<Voice>()) {
+                static_cast<Param*>(voice)->SetVolume(0.0f, Fade(0.0f));
+                voice->SetFlags(1);
+                voice->m_Switches[2].m_On = true;
+            }
+            element->m_Preparing = true;
+        }
         element->m_Stopped = false;
         break;
     }

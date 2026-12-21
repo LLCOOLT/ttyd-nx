@@ -43,6 +43,8 @@ public:
 
     // Both buffers start as the identity (inlined into PeraObjShadow's constructor).
     explicit Volume(Manager& manager);
+    // Finalizes the buffers (inlined into PeraObjShadow's destructor).
+    ~Volume() { m_Buffer.finalize(); }
     // Writes the other buffer (inlined into PeraObjShadow::calc).
     void update(const nn::util::MatrixRowMajor4x3f& world, const nn::util::MatrixRowMajor4x3f& inverse);
 
@@ -178,8 +180,14 @@ public:
     // The blend and depth-stencil states and the rasterizers of the shadow passes (names invented).
     nn::gfx::BlendState m_Blend;            // 0xd80: blend mode 0
     nn::gfx::BlendState m_MaskBlend;        // 0xda8: blend mode 10, red and alpha written
-    static const s32 DEPTH_STENCIL_COUNT = 8;
-    nn::gfx::DepthStencilState m_DepthStencil[DEPTH_STENCIL_COUNT];  // 0xdd0 (_initializeDepthStencilState)
+    // The depth-stencil states (_initializeDepthStencilState). The pairs are arrays of their own:
+    // main's destructor destroys each pair as a two element array. Each pair's [1] is the one used
+    // after the reflection.
+    nn::gfx::DepthStencilState m_ClearDs;           // 0xdd0: no depth or stencil test
+    nn::gfx::DepthStencilState m_VolumeMaskDs[2];   // 0xdec: marks the shadow volume's cube
+    nn::gfx::DepthStencilState m_ReceiverDs;        // 0xe24: marks the receivers
+    nn::gfx::DepthStencilState m_ReceiveDs[2];      // 0xe40: the receive draw
+    nn::gfx::DepthStencilState m_LastReceiveDs[2];  // 0xe78: the last caster's receive draw
     nn::gfx::RasterizerState m_Rasterizer;        // 0xeb0
     nn::gfx::RasterizerState m_ScissorRasterizer;  // 0xee0
     util::Sampler m_ShadowSampler;          // 0xf10 (provisional name)

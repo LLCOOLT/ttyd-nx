@@ -45,6 +45,20 @@ static inline void SetModelHandle(gfx::Handle<base::Model>& dst, base::Model* cr
     dst.m_Object = handle.m_Object;
 }
 
+// Names a render object: at most 63 characters of `name`, "<noname>" for null.
+static inline void SetObjName(gfx::models::DefaultObj* obj, const char* name) {
+    nn::util::Strlcpy(obj->m_Name, name != nullptr ? name : "<noname>", static_cast<int>(sizeof(obj->m_Name)));
+}
+
+// FAKE: the count from the raw byte span (as in pera_calculator_no_flip_for_pera_dir_check.cpp),
+// so the loop guard is main's `cmp x9, x13, lsl #29` against 0x100000000.
+template <typename T>
+static inline s32 RawCount(const std::vector<T>& v) {
+    return static_cast<s32>((reinterpret_cast<uintptr_t>(v.data() + v.size()) -
+                             reinterpret_cast<uintptr_t>(v.data())) /
+                            sizeof(T));
+}
+
 // 0x7100a84dac
 SlitModelCtrl::SlitModelCtrl()
     : m_Loads(nullptr), m_Loads2(nullptr), m_Loads3(nullptr), m_Mode(MODE_SLIT), m_NoBackModel(false),
@@ -84,19 +98,24 @@ void SlitModelCtrl::initialize(const fld::data::ModelData* set, const char* name
     m_NoBackModel = false;
     m_DotMode = false;
     for (s32 i = 0; i < 3; i++) {
-        Model& model = getSlitModel(i);
+        Model& model = (&m_Loads)[i];
         // The files of the part: the front and back by their kind, the dot one by its name.
-        bool found = false;
-        for (u32 f = 0; f < set->m_FileCount && !found; f++) {
-            const fld::data::ModelFile& file = set->m_Files[f];
-            if (i == 2) {
-                size_t length = strlen(file.m_Name);
-                found = length > 3 && memcmp(file.m_Name + length - 4, "_Dot", 4) == 0;
-            } else {
-                found = file.m_SlitPart == i + 1;
+        const fld::data::ModelFile* file = set->m_Files;
+        const fld::data::ModelFile* end = file + set->m_FileCount;
+        for (; file != end; file++) {
+            if (i == 0) {
+                if (file->m_SlitPart == 1) break;
+            } else if (i == 1) {
+                if (file->m_SlitPart == 2) break;
+            } else if (i == 2) {
+                size_t length = strlen(file->m_Name);
+                if (length > 3 && memcmp(file->m_Name + length - 4, "_Dot", 4) == 0) break;
             }
         }
-        if (found) {
+        bool found = file != end;
+        if (!found) {
+            model.setup(reinterpret_cast<const ModelData*>(set), true, nullptr, false, nullptr);
+        } else {
             model.setup(reinterpret_cast<const ModelData*>(set), true, nullptr, false,
                         [i](const ModelData::Model& file) {
                             if (i == 0) {
@@ -114,16 +133,14 @@ void SlitModelCtrl::initialize(const fld::data::ModelData* set, const char* name
                             }
                             return false;
                         });
-        } else {
-            model.setup(reinterpret_cast<const ModelData*>(set), true, nullptr, false, nullptr);
         }
         model.m_ModelKind = 1;
         model.m_Set->build(model.m_Model.get(), name, 1);
-        if (!found && i == 1) {
+        if (!(found || i != 1)) {
             m_NoBackModel = true;
         }
-        model.m_Model.get()->disableSoundSignal(true, true);
         s32 style = i == 1 ? 1 : 0;
+        model.m_Model->disableSoundSignal(true, true);
         if (model.m_ModelStyle != style) {
             model.m_ModelStyle = style;
             model.reload();
@@ -131,53 +148,53 @@ void SlitModelCtrl::initialize(const fld::data::ModelData* set, const char* name
         model.changeAnime(s_RestAnime, 0, false, 0);
         // The render object gets a CombineAlbedoComponent "<name><suffix>" drawn into a 215x250
         // texture of a 5 by 5.8 volume.
-        base::Model* built = model.m_Model.get();
-        gfx::models::DefaultObj* obj = built->getCurrentObj();
-        if (obj == nullptr) {
+        base::Model* built = model.m_Model.operator->();
+        if (built->m_Objs.empty()) {
             continue;
         }
-        const char* suffix = i == 0 ? "_slit_front" : i == 1 ? "_slit_back" : "_slit_dot";
-        std::string albedoName(name);
-        albedoName += suffix;
-        // The render object's name: the albedo name, "-" and its file's, "<noname>" for none.
-        {
-            std::string fullName = albedoName + "-" + obj->m_G3dFile->GetName();
-            const char* objName = fullName.c_str();
-            nn::util::Strlcpy(obj->m_Name, objName != nullptr ? objName : "<noname>",
-                              static_cast<int>(sizeof(obj->m_Name)));
+        base::ModelUnit* unit = built->m_Objs[built->m_CurrentObj];
+        if (unit == nullptr) {
+            continue;
         }
+        std::string albedoName(name);
+        albedoName += i == 0 ? "_slit_front" : i == 1 ? "_slit_back" : "_slit_dot";
+        // The render object's name: the albedo name, "-" and its file's, "<noname>" for none.
+        SetObjName(unit->obj, (albedoName + "-" + unit->obj->m_G3dFile->GetName()).c_str());
+        gfx::models::DefaultObj* obj = unit->obj;
         gfx::CombineAlbedoComponent* component = new gfx::CombineAlbedoComponent();
-        obj->m_Components[gfx::CombineAlbedoComponent::KIND] = component;
+        obj->m_Components.emplace(gfx::CombineAlbedoComponent::KIND, component);
         gfx::CombineAlbedoCore::InitArg arg = {};
         arg.m_Name = albedoName.c_str();
         arg.m_Width = 215;
         arg.m_Height = 250;
         arg.m_Size = math::Vec2(5.0f, 5.8f);
         arg.m_Center = math::Vec2(0.0f, 2.9f);
-        arg.m_MipCount = 1;
-        component->setup(obj, nullptr, arg);
+        component->setup(unit->obj, nullptr, arg);
     }
     // The reflection model: every file, one component per render object, sharing the first one's
     // core.
     m_Loads4.setup(reinterpret_cast<const ModelData*>(set), true, nullptr, false, nullptr);
     m_Loads4.m_ModelKind = 1;
     m_Loads4.m_Set->build(m_Loads4.m_Model.get(), name, 1);
-    base::Model* reflection = m_Loads4.m_Model.get();
+    base::Model* reflection = static_cast<base::Model*>(::util::GetHandleObject(m_Loads4.m_Model));
     reflection->disableSoundSignal(true, true);
     gfx::CombineAlbedoComponent* first = nullptr;
-    for (s32 i = 0; i < static_cast<s32>(reflection->m_Objs.size()); i++) {
-        base::ModelUnit* unit = reflection->m_Objs[i];
+    for (s64 i = 0; i < RawCount(reflection->m_Objs); i++) {
+        // FAKE: as in SetAlbedoVolume, keeps main's separate `end - begin` at the loop head.
+        uintptr_t begin = __builtin_annotation(reinterpret_cast<uintptr_t>(reflection->m_Objs.data()), "fake");
+        uintptr_t end = reinterpret_cast<uintptr_t>(reflection->m_Objs.end().base());
+        u64 count = static_cast<u64>(static_cast<s64>(end - begin) >> 3);
+        base::ModelUnit* unit = static_cast<u64>(i) < count ? reflection->m_Objs[i] : nullptr;
         if (unit == nullptr) {
             continue;
         }
-        gfx::models::DefaultObj* obj = unit->obj;
         std::string albedoName(name);
         albedoName += "_reflection_";
-        albedoName += obj->m_G3dFile->GetName();
-        const char* objName = albedoName.c_str();
-        nn::util::Strlcpy(obj->m_Name, objName != nullptr ? objName : "<noname>", static_cast<int>(sizeof(obj->m_Name)));
+        albedoName += unit->obj->m_G3dFile->GetName();
+        SetObjName(unit->obj, albedoName.c_str());
+        gfx::models::DefaultObj* obj = unit->obj;
         gfx::CombineAlbedoComponent* component = new gfx::CombineAlbedoComponent();
-        obj->m_Components[gfx::CombineAlbedoComponent::KIND] = component;
+        obj->m_Components.emplace(gfx::CombineAlbedoComponent::KIND, component);
         gfx::CombineAlbedoCore::InitArg arg = {};
         arg.m_Name = albedoName.c_str();
         arg.m_Width = 215;
@@ -185,11 +202,10 @@ void SlitModelCtrl::initialize(const fld::data::ModelData* set, const char* name
         arg.m_Size = math::Vec2(5.0f, 5.8f);
         arg.m_Center = math::Vec2(0.0f, 2.9f);
         arg.m_MipCount = 4;
+        arg.m_FitBounds = true;
         arg.m_Flip = true;
-        arg.m_FollowModel = true;
-        component->setup(obj, first, arg);
+        component->setup(unit->obj, first, arg);
         if (first == nullptr) {
-            component->m_Core->m_IsDrawn = true;
             first = component;
         }
     }
@@ -233,15 +249,6 @@ void SlitModelCtrl::setAnime(std::string_view name, bool restart) {
 
 // The combined albedo of every render object of `model` takes the mode's volume (inlined three
 // times into setMode).
-// FAKE: the count from the raw byte span (as in pera_calculator_no_flip_for_pera_dir_check.cpp),
-// so the loop guard is main's `cmp x9, x13, lsl #29` against 0x100000000.
-template <typename T>
-static inline s32 RawCount(const std::vector<T>& v) {
-    return static_cast<s32>((reinterpret_cast<uintptr_t>(v.data() + v.size()) -
-                             reinterpret_cast<uintptr_t>(v.data())) /
-                            sizeof(T));
-}
-
 static inline void SetAlbedoVolume(SlitModelCtrl::Model& model, f32 width, f32 height) {
     f32 half = height * 0.5f;  // main reads the mode's sizes and halves the height before the model
     base::Model* built = model.m_Model.get();

@@ -294,6 +294,9 @@ struct ModelAnimSet {
 // object per light, all sharing the first one's frame controller (the members after m_IsPlaying
 // are named by DefaultObj::updateLightAnim and the fs/light_res_file unit; NAME_PROVENANCE.md).
 struct LightAnim {
+    LightAnim()
+        : m_IsPlaying(false), m_Name(), m_AnimObjs(nullptr), m_LightHashes(nullptr), m_AnimObjCount(0),
+          m_FrameCtrl(nullptr), m_Speed(1.0f), m_IsPaused(false), m_IsLooped(false), m_IsEnd(false) {}
     ~LightAnim() {
         u32* hashes = m_LightHashes;
         m_LightHashes = nullptr;

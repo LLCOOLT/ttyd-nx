@@ -1872,7 +1872,6 @@ direct _ZN6muj_0020g_SuifuAnimeOverrideE
 direct _ZN6muj_0013g_AvoidCameraE
 direct _ZN6muj_0013g_AvoidRadiusE
 direct _ZN6muj_0013g_AdjustRatesE
-direct _ZN6jin_006g_SeqsE
 direct _ZN6jin_0012g_EndProcNumE
 direct _ZN6jin_0013g_HaritukiNumE
 direct _ZN6jin_0012g_HuttobiNumE
@@ -2481,6 +2480,13 @@ direct _ZN3wld3chr15g_MaterialNamesE
 direct _ZN3gfx16g_SrtAlwaysDirtyE
 # ui::hud::g_CaptionPlaces (0x7100ef3500): Caption::getCourseName reaches the table with adrp/add.
 direct _ZN2ui3hud15g_CaptionPlacesE
+# wld::fld::player::state HammerKaiten anime tables (0x7100eed0a8..): HammerKaiten::update reaches them with adrp/add.
+direct _ZN3wld3fld6player5state18s_KaitenStartAnimeE
+direct _ZN3wld3fld6player5state16s_KaitenLv1AnimeE
+direct _ZN3wld3fld6player5state22s_KaitenLv1ChargeAnimeE
+direct _ZN3wld3fld6player5state16s_KaitenLv2AnimeE
+direct _ZN3wld3fld6player5state22s_KaitenLv2ChargeAnimeE
+direct _ZN3wld3fld6player5state16s_KaitenLv3AnimeE
 # std::stringstream (wld::chr ReplaceMapTexture 0x7100513080): main reaches the vtables through the GOT.
 extern _ZTVNSt3__118basic_stringstreamIcNS_11char_traitsIcEENS_9allocatorIcEEEE
 extern _ZTCNSt3__118basic_stringstreamIcNS_11char_traitsIcEENS_9allocatorIcEEEE0_NS_13basic_istreamIcS2_EE
@@ -2552,3 +2558,6 @@ extern _ZN9collision5shape14g_ShapeColor45E
 extern _ZN9collision5shape14g_ShapeColor46E
 extern _ZN9collision5shape14g_ShapeColor47E
 extern _ZN9collision5shape14g_ShapeColor48E
+# pouch::PouchData::~PouchData is declared hidden (gsw_event.cpp registers it with adrp/add, as main does);
+# a regular-object reference keeps the hidden D2 from being internalised into its D1 alias.
+extern _ZN5pouch9PouchDataD2Ev

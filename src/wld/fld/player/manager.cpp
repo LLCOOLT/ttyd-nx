@@ -143,7 +143,77 @@ __attribute__((visibility("hidden"))) extern u32 g_KeyLock;
 // The keys of the actions the player stops while it is not free.
 const u32 KEY_MASK_ACTIONS = 0xf1e0;
 
-extern std::string_view (*const sStateNames[STATE_NUM])();
+// The state names (defined in state_manager.cpp).
+std::string_view StateNameIdle();
+std::string_view StateNameInit();
+std::string_view StateNameStay();
+std::string_view StateNameWalk();
+std::string_view StateNameRun();
+std::string_view StateNameJump();
+std::string_view StateNameFall();
+std::string_view StateNameAirUp();
+std::string_view StateNameAirDown();
+std::string_view StateNameHammer();
+std::string_view StateNameDamage();
+std::string_view StateNameStop();
+std::string_view StateNameOtoto();
+std::string_view StateNameKnockBack();
+std::string_view StateNamePlaneMode();
+std::string_view StateNameStyleChange();
+std::string_view StateNameHipAttack();
+std::string_view StateNamePartyAbility();
+std::string_view StateNameHammerKaiten();
+std::string_view StateNameYoshiFlying();
+std::string_view StateNameKoopaBreath();
+std::string_view StateNameJabaraJump();
+std::string_view StateNameJabaraHitFall();
+std::string_view StateNameJabaraGrab();
+std::string_view StateNameBeginShipMode();
+std::string_view StateNameEndShipMode();
+std::string_view StateNameBeginSlitMode();
+std::string_view StateNameEndSlitMode();
+std::string_view StateNameBeginRollMode();
+std::string_view StateNameEndRollMode();
+std::string_view StateNameWaterUp();
+std::string_view StateNameWaterDown();
+std::string_view StateNameHammerKaitenSwing();
+
+// The state names by id, for drawDebugName (main defines the table in this unit: adrp/add).
+std::string_view (*const sStateNames[STATE_NUM])() = {
+    StateNameIdle,
+    StateNameInit,
+    StateNameStay,
+    StateNameWalk,
+    StateNameRun,
+    StateNameJump,
+    StateNameFall,
+    StateNameAirUp,
+    StateNameAirDown,
+    StateNameHammer,
+    StateNameDamage,
+    StateNameStop,
+    StateNameOtoto,
+    StateNameKnockBack,
+    StateNamePlaneMode,
+    StateNameStyleChange,
+    StateNameHipAttack,
+    StateNamePartyAbility,
+    StateNameHammerKaiten,
+    StateNameYoshiFlying,
+    StateNameKoopaBreath,
+    StateNameJabaraJump,
+    StateNameJabaraHitFall,
+    StateNameJabaraGrab,
+    StateNameBeginShipMode,
+    StateNameEndShipMode,
+    StateNameBeginSlitMode,
+    StateNameEndSlitMode,
+    StateNameBeginRollMode,
+    StateNameEndRollMode,
+    StateNameWaterUp,
+    StateNameWaterDown,
+    StateNameHammerKaitenSwing,
+};
 
 namespace state {
 
@@ -243,8 +313,8 @@ inline __attribute__((always_inline)) void SetWalkAnime(Player* player, bool inl
         player->m_SubModel->setAnime("歩き", true);
         return;
     }
-    // Main inlines Player::isYoshiRide in Walk::update, not in Walk::enter.
-    if (inlineSlit ? player->isYoshiRide() : IsYoshiRideInlined(player)) {
+    // Main inlines Player::isYoshiRide (style.cpp, at link time) in Walk::update, not in Walk::enter.
+    if (player->isYoshiRide()) {
         party::Party* yoshi = fld::g_Manager->m_PartyManager->m_Following;
         if (yoshi != nullptr) {
             yoshi->changeAnime("歩き", 0.0f, 0, false, false);
@@ -1043,8 +1113,8 @@ void Stay::update(Player* player) {
     }
     if (m_DangerTime >= 0.0f && player->m_StateManager->m_Prev != nullptr &&
         player->m_StateManager->m_Prev->m_Id == STATE_HAMMER) {
-        if (hid::g_Manager->m_PadHold & hid::PAD_B) {
-            pouch::g_PouchData->getHammerLv();
+        // The spin hammer needs the second hammer or better.
+        if ((hid::g_Manager->m_PadHold & hid::PAD_B) && pouch::g_PouchData->getHammerLv() >= 2) {
             m_DangerTime += 2.0f;
             if (m_DangerTime > 0.0f) {
                 g_MoveWork.fallCount = 0;
@@ -1057,8 +1127,8 @@ void Stay::update(Player* player) {
     }
     if (m_DangerTime >= 0.0f && player->m_StateManager->m_Prev != nullptr &&
         player->m_StateManager->m_Prev->m_Id == STATE_AIR_DOWN) {
-        if (hid::g_Manager->m_PadHold & hid::PAD_A) {
-            pouch::g_PouchData->getBootsLv();
+        // The spring jump needs the third boots.
+        if ((hid::g_Manager->m_PadHold & hid::PAD_A) && pouch::g_PouchData->getBootsLv() == 3) {
             m_DangerTime += 2.0f;
             if (m_DangerTime >= 0.0f && (hid::g_Manager->m_PadHold & hid::PAD_A)) {
                 PlayerStateManager* mgr = player->getStateManager();
@@ -1067,7 +1137,7 @@ void Stay::update(Player* player) {
                     mgr->m_StickSpin.done = false;
                     mgr->m_StickSpin.frames = 0.0f;
                     mgr->m_StickSpin.turned = g_MoveWork.jabaraSpinDefault * 360.0f;
-                    mgr->change(STATE_JABARA_JUMP);
+                    player->getStateManager()->change(STATE_JABARA_JUMP);
                     g_MoveWork.fallCount = 0;
                     return;
                 }
@@ -1078,7 +1148,7 @@ void Stay::update(Player* player) {
                 mgr->m_StickSpin.active = false;
                 mgr->m_StickSpin.done = false;
                 mgr->m_StickSpin.frames = 0.0f;
-                mgr->change(STATE_JABARA_JUMP);
+                player->getStateManager()->change(STATE_JABARA_JUMP);
                 g_MoveWork.fallCount = 0;
                 return;
             }
@@ -1096,11 +1166,11 @@ void Stay::update(Player* player) {
             player->changeAnime("静止", 0.0f, 0, false, false);
             player->m_SubModel->setMode(0);
             player->m_SubModel->setAnime("静止", true);
-        } else if (IsYoshiRideInlined(player)) {
+        } else if (player->isYoshiRide()) {
             player->changeAnime("静止", 0.0f, 0, false, false);
         }
     }
-    player->m_HitObj->stayTime = std::fmin(
+    player->m_HitObj->stayTime = std::min(
         player->m_HitObj->stayTime + sys::time::g_TimeManager->m_Timers[sys::time::TIMER_FIELD].m_Rate,
         1000.0f);
     if (player->m_SystemCtrl->onDownDokan) {
@@ -1190,8 +1260,11 @@ void Walk::enter(Player* player) {
 
 // 0x7100520c70
 void Walk::update(Player* player) {
-    if (player->m_InDamageEvent || Player::isRunning(player->m_DamageEvent) ||
-        Player::isRunning(player->m_SystemCtrlEvent)) {
+    // FAKE: __builtin_expect (docs/FAKES.md): without it SetWalkAnime's isYoshiRide call is a cold site
+    // (under 2% of the entry, threshold 45 against its cost 70) and ThinLTO leaves it out of line.
+    if (__builtin_expect(player->m_InDamageEvent || Player::isRunning(player->m_DamageEvent) ||
+                             Player::isRunning(player->m_SystemCtrlEvent),
+                         0)) {
         return;
     }
     if (!player->m_UsePushAnime) {
@@ -1382,70 +1455,74 @@ void Manager::remove(chr::Chr* chr) {
 
 // 0x7100521dd4
 void Manager::drawDebugName() {
-    if (m_DrawDebugName <= 0) {
-        return;
-    }
-    dbg::DrawManager::Style* style = dbg::g_DrawManager->m_Style2D.get();
-    style->m_Mode = 0;
-    style->m_Color = math::Vec4(0.0f, 0.0f, 0.0f, 0.8f);
-    std::list<chr::Chr*> chrs = getChrList();
-    std::list<std::list<chr::Chr*>> groups;
-    for (chr::Chr*& chr : chrs) {
-        {
-            math::Vec3 pos = chr->m_Position;
-            if (!isDebugDrawRange(pos) || !isDebugDrawTarget(chr)) {
-                continue;
-            }
-        }
-        bool joined = false;
-        for (std::list<chr::Chr*>& group : groups) {
-            math::Vec3 d = group.front()->m_Position - chr->m_Position;
-            if (d.LengthSquared() <= 1.0f) {
-                group.push_back(chr);
-                joined = true;
-                break;
-            }
-        }
-        if (!joined) {
-            std::list<chr::Chr*> group;
-            group.push_back(chr);
-            groups.push_back(group);
-        }
-    }
-    for (std::list<chr::Chr*>& group : groups) {
-        // The group's screen position (the text drawn at it is left out of the release build).
-        {
-            nn::util::Vector3f screen;  // not zeroed (main stores nothing to it before the call)
-            math::Vec3 world = group.front()->m_Position;
-            group.front()->m_ModelLoads.m_Model->m_Scene->m_Camera->calcScreenPos(
-                static_cast<math::Vec3*>(&screen), world);
-        }
-        for (chr::Chr* chr : group) {
-            Player* player = static_cast<Player*>(chr);
-            std::string text;
-            std::string state = "";
-            if (!player->m_ModelLoads.m_Model->m_Visible) {
-                state += "Hide";
-            }
-            if (chr->isCheckToHitMapLower() && !chr->isDrawn()) {
-                if (state != "") {
-                    state += ", ";
+    if (m_DrawDebugName > 0) {
+        dbg::g_DrawManager->m_Style2D->m_Mode = 0;
+        dbg::g_DrawManager->m_Style2D->m_Color = math::Vec4(0.0f, 0.0f, 0.0f, 0.8f);
+        std::list<chr::Chr*> chrs = getChrList();
+        std::list<std::list<chr::Chr*>> groups;
+        for (chr::Chr*& chr : chrs) {
+            bool joined;  // declared before the range test (its lifetime starts first, as in main)
+            {
+                math::Vec3 pos = chr->m_Position;
+                if (!isDebugDrawRange(pos) || !isDebugDrawTarget(chr)) {
+                    continue;
                 }
-                state += "Fly";
             }
-            if (state != "") {
-                state = " - " + state;
+            joined = false;
+            for (std::list<chr::Chr*>& group : groups) {
+                math::Vec3 d = group.front()->m_Position - chr->m_Position;
+                if (d.LengthSquared() <= 1.0f) {
+                    group.push_back(chr);
+                    joined = true;
+                    break;
+                }
             }
-            const char* id = player->getId();
-            text = std::string(player->m_Name) + (id != nullptr ? "  [" + std::string(id) + "]" : "") + state;
-            if (m_DrawDebugNameState) {
-                text += "\n";
-                text += "State[";
-                text += sStateNames[player->getStateId()]().data();
-                text += "]";
+            if (!joined) {
+                std::list<chr::Chr*> group;
+                group.push_back(chr);
+                groups.push_back(group);
             }
-            (void)text;
         }
+        for (std::list<chr::Chr*>& group : groups) {
+            // The group's screen position (the text drawn at it is left out of the release build).
+            {
+                nn::util::Vector3f screen;  // not zeroed (main stores nothing to it before the call)
+                math::Vec3 world = group.front()->m_Position;
+                group.front()->m_ModelLoads.m_Model->m_Scene->m_Camera->calcScreenPos(
+                    static_cast<math::Vec3*>(&screen), world);
+            }
+            for (chr::Chr*& chr : group) {
+                std::string text;
+                std::string state = "";
+                if (!chr->m_ModelLoads.m_Model->m_Visible) {
+                    state += "Hide";
+                }
+                if (chr->isCheckToHitMapLower() && !chr->isDrawn()) {
+                    if (state != "") {
+                        state += ", ";
+                    }
+                    state += "Fly";
+                }
+                if (state != "") {
+                    state = " - " + state;
+                }
+                const char* id = chr->getId();
+                text = std::string(chr->m_Name) + (id != nullptr ? "  [" + std::string(id) + "]" : "") + state;
+                if (m_DrawDebugNameState) {
+                    text += "\n";
+                    text += "State[";
+                    text += sStateNames[static_cast<u32>(static_cast<Player*>(chr)->m_StateManager->m_Current->m_Id)]().data();
+                    text += "]";
+                }
+                (void)text;
+            }
+        }
+    }
+    // The plane mode's debug colours (what is drawn with them is left out of the release build).
+    if (state::PlaneMode::s_Params.m_Unused22) {
+        dbg::g_DrawManager->m_Style->m_Enabled = true;
+        dbg::g_DrawManager->m_Style->m_Color = math::Vec4(1.0f, 0.0f, 0.0f, 0.8f);
+        dbg::g_DrawManager->m_Style->m_Color = math::Vec4(0.0f, 0.0f, 1.0f, 0.8f);
     }
 }
 

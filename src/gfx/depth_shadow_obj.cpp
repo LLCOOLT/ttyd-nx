@@ -635,17 +635,18 @@ inline s32 DepthShadowObj::getBlurMapSize() const {
 // caller passes both sizes; the checks read the table again (the game folds the second read into a
 // bit test on the preset). Every "keep the size" path ends at one shared return, as in the game.
 inline s32 DepthShadowObj::getCascadeMapSize(s32 index, s32 size, s32 blurSize) const {
-    if (m_BlurSamplingCount >= 2) {
+    // FAKE: weak branch weight (docs/FAKES.md) keeps the blur path out of line, as main.
+    if (__builtin_expect_with_probability(m_BlurSamplingCount >= 2, 0, 0.6)) {
         if (s_PresetMapSizes[getMapSizePreset()][index] == getBlurMapSize()) {
             return blurSize;
         }
-        if (m_UseUpScale >= 0) {
-            if (m_UseUpScale == 0) {
+        if (m_UseUpScale < 0) {
+            if (s_PresetMapSizes[getMapSizePreset()][index] < 1024) {
+                // The automatic choice: maps smaller than 1024 keep their own size.
+            } else {
                 return blurSize;
             }
-        } else if (s_PresetMapSizes[getMapSizePreset()][index] < 1024) {
-            // The automatic choice: maps smaller than 1024 keep their own size.
-        } else {
+        } else if (m_UseUpScale == 0) {
             return blurSize;
         }
     }
@@ -690,8 +691,7 @@ inline __attribute__((always_inline)) void DepthShadowObj::resizeCascade(s32 ind
     ResizeCascade(this, s_PresetMapSizes[getMapSizePreset()], getBlurMapSize(), index);
 }
 
-// Written from the disassembly and not yet compared, so the function stays U. Main computes the
-// blur map size once and resizes the first cascade's four row textures before the second's.
+// Main computes the blur map size once and resizes the first cascade's four row textures before the second's.
 // 0x7100919898
 bool DepthShadowObj::onEvent(s32 event, const void*) {
     if (event == 0) {
@@ -702,6 +702,9 @@ bool DepthShadowObj::onEvent(s32 event, const void*) {
         ResizeCascade(this, sizes, blurSize, 1);
         m_BlurMaps[1].resize(blurSize, blurSize);
         m_BlurMaps[0].resize(blurSize, blurSize);
+        // FAKE: an empty asm (docs/FAKES.md) adds one instruction to the store-pair suppression trace, so the
+        // first cascade's viewport floats are stored one at a time and the second's paired, as in main.
+        FAKE_BARRIER();
     }
     return event == 0;
 }

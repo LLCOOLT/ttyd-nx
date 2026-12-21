@@ -65,7 +65,7 @@ inline void InvalidateContext(as::ContextHandle& handle) {
 
 inline void BTLUNIT::clear() {
     m_Id = 0;
-    m_KindBase = "";
+    m_KindBase = "UNITKIND_NULL";
     m_DataKindId = 0;
     m_KindMonosiri = "";
     m_Kind = "UNITKIND_NULL";
@@ -137,7 +137,7 @@ inline void BTLUNIT::clear() {
     m_JumpStep = math::Vec3::Zero();
     m_JumpAngle = 0.0f;
     m_JumpAngleSpeed = 0.0f;
-    m_JumpY = 0.0f;
+    std::memset(&m_JumpY, 0, sizeof(m_JumpY) + sizeof(pad_6cc));
     m_MoveMode = 0;
 
     m_JumpSound = nullptr;
@@ -260,7 +260,7 @@ inline void BTLUNIT::clear() {
     std::memset(&m_StatusIconWork, 0,
                 offsetof(BTLUNIT, m_StatusChangeSerial) + sizeof(m_StatusChangeSerial) -
                     offsetof(BTLUNIT, m_StatusIconWork));
-    std::memset(&m_AttackCount, 0, offsetof(BTLUNIT, m_SoundSignalAddName) - offsetof(BTLUNIT, m_AttackCount));
+    std::memset(&pad_19ec[4], 0, offsetof(BTLUNIT, m_SoundSignalAddName) - (offsetof(BTLUNIT, pad_19ec) + 4));
     m_SoundSignalAddName = "";
 }
 
@@ -353,7 +353,11 @@ inline void UNITPARTS::clear() {
 
 // Inlined into BattleUnitEntry.
 BTLUNIT::BTLUNIT() : HandlePtr(HANDLE_TYPE_WORLD) {}
-UNITPARTS::UNITPARTS() : HandlePtr(HANDLE_TYPE_WORLD) {}
+// Clears the links and the name: BattleUnitEntry keeps &m_Next of the last part from this memset
+// for the `prev->m_Next = nullptr` after its loop.
+UNITPARTS::UNITPARTS() : HandlePtr(HANDLE_TYPE_WORLD) {
+    std::memset(&m_Next, 0, offsetof(UNITPARTS, pad_28) - offsetof(UNITPARTS, m_Next));
+}
 
 // 0x710071690c
 BTLUNIT* BattleUnitEntry(data::ENTRYUNIT* entry) {
@@ -372,12 +376,22 @@ BTLUNIT* BattleUnitEntry(data::ENTRYUNIT* entry) {
     BTLUNIT* unit = new (mem) BTLUNIT();
     unit->clear();
 
-    g_BattleWork->m_Units[id] = unit;
+    // FAKE: FAKE_VALUE (docs/FAKES.md): keeps `cmp w22, #0x3f; b.hi` around `g_BattleWork->m_Units[id]`.
+    FAKE_VALUE(id);
+    if (id >= 0 && id < UNIT_MAX) {
+        g_BattleWork->m_Units[id] = unit;
+    }
     unit->m_Id = id;
 
-    unit->m_FixData = data::g_UnitFixDataTable.Find(entry->m_Name);
+    data::UNITFIXDATA* fix = data::g_UnitFixDataTable.Find(entry->m_Name);
+    // FAKE: FAKE_VALUE (docs/FAKES.md): stops SimplifyCFG from dropping Find's `name == nullptr || m_Sorted == nullptr` checks.
+    FAKE_VALUE(fix);
+    unit->m_FixData = fix;
     unit->m_DataTable = unit->m_FixData->m_DataTable;
-    unit->m_UnitData = data::g_UnitDataTable.Find(unit->m_FixData->m_BasicParam);
+    data::UNITDATA* ud0 = data::g_UnitDataTable.Find(unit->m_FixData->m_BasicParam);
+    // FAKE: FAKE_VALUE (docs/FAKES.md): stops SimplifyCFG from dropping Find's `name == nullptr || m_Sorted == nullptr` checks.
+    FAKE_VALUE(ud0);
+    unit->m_UnitData = ud0;
     unit->m_Kind = unit->m_UnitData->m_Name;
     unit->m_DataKindId = unit->m_UnitData->m_KindId;
     unit->m_KindMonosiri = unit->m_UnitData->m_Name;
@@ -385,12 +399,17 @@ BTLUNIT* BattleUnitEntry(data::ENTRYUNIT* entry) {
 
     g_BattleWork->m_UIManager->getUI<ui::UIStatusIcon>();
     unit->m_StatusIconWork =
-        new (g_BattleAllocator.Allocate(sizeof(ui::StatusIconWork), 0x20)) ui::StatusIconWork();
+        static_cast<ui::StatusIconWork*>(g_BattleAllocator.Allocate(sizeof(ui::StatusIconWork), 0x20));
+    new (unit->m_StatusIconWork) ui::StatusIconWork();
     unit->m_StatusChangeSerial = 0;
     for (s32 i = 0; i < 6; i++) {
         StatusChangeInfo& info = unit->m_StatusChangeInfo[i];
         info.m_Status = -1;
-        std::memset(&info.m_Strength, 0, offsetof(StatusChangeInfo, m_Changed) - offsetof(StatusChangeInfo, m_Strength));
+        // FAKE: FAKE_VALUE (docs/FAKES.md): stops InstCombine/DAG from folding the hoisted array base
+        // into &m_StatusChangeInfo[i].m_Strength, keeping `add x8, x19, #off; stp xzr, xzr, [x8]; str wzr, [x8, #0x10]`.
+        void* p = &info.m_Strength;
+        FAKE_VALUE(p);
+        std::memset(p, 0, offsetof(StatusChangeInfo, m_Changed) - offsetof(StatusChangeInfo, m_Strength));
     }
     unit->m_PartyNumber = -1;
 
@@ -487,6 +506,8 @@ BTLUNIT* BattleUnitEntry(data::ENTRYUNIT* entry) {
 
     s32 partCount = unit->m_FixData->m_Group;
     const data::UNITPARTSFIXDATA* partsFix = data::g_UnitPartsFixDataTable.Find(unit->m_FixData->m_Parts);
+    // FAKE: FAKE_VALUE (docs/FAKES.md): stops SimplifyCFG from dropping Find's `name == nullptr || m_Sorted == nullptr` checks.
+    FAKE_VALUE(partsFix);
 
     UNITPARTS* prev = nullptr;
     s32 partIndex = 0;
@@ -499,7 +520,11 @@ BTLUNIT* BattleUnitEntry(data::ENTRYUNIT* entry) {
         if (prev != nullptr) {
             prev->m_Next = parts;
         }
-        unit->m_PartsTable[partIndex] = parts;
+        // FAKE: FAKE_VALUE (docs/FAKES.md): stops LICM/LSR from hoisting &unit->m_PartsTable[0]
+        // into a spill slot (frame 0x200 -> 0x1f0), keeping `add x8, x19, x8, lsl #3; str x21, [x8, #0x88]`.
+        BTLUNIT* u = unit;
+        FAKE_VALUE(u);
+        u->m_PartsTable[partIndex] = parts;
         parts->m_Data = partsFix;
         parts->m_Unit = unit;
         parts->m_Attribute = partsFix->m_Attribute;
@@ -2384,22 +2409,19 @@ bool HasEventFunction(res::ResHandle& script, const char* func) {
     return manager->findFunction(module, decl.c_str()) != nullptr;
 }
 
+static inline std::string FormatEventName(const char* kind, u32 id, const char* event);
+static inline std::string FormatEventDecl(const char* func);
+
 // 0x7100724470
 as::ContextHandle RunEvent(res::ResScript* script, const char* name, u32 id, const char* func, s32 arg) {
     as::ContextHandle context;
+    as::Manager* manager = as::g_Manager;
     as::ScriptHandle module = script->getScript();
-    char buf[0x100];
-    sprintf(buf, "void %s(void)", func);
-    std::string decl(buf);
-    if (as::g_Manager->findFunction(module.get(), decl.c_str(), nullptr, false) == nullptr) {
+    if (manager->findFunction(module, FormatEventDecl(func).c_str()) == nullptr) {
         return context;
     }
-    sprintf(buf, "%s_%d_%s", name, id, "none");
-    std::string context_name(buf);
-    as::ScriptHandle run = script->getScript();
-    sprintf(buf, "void %s(void)", func);
-    std::string run_decl(buf);
-    context = as::g_Manager->createNamedContext(context_name.c_str(), run, run_decl.c_str(), arg, EVENT_RUN_CTRL,
+    context = as::g_Manager->createNamedContext(FormatEventName(name, id, "none").c_str(), script->getScript(),
+                                                FormatEventDecl(func).c_str(), arg, EVENT_RUN_CTRL,
                                                 EVENT_CREATE_FLAGS);
     return context;
 }
@@ -3062,87 +3084,6 @@ void UNITPARTS::soundSignalMain() {
     }
 }
 
-// The event runs from the item script when it has the function, else from the sub script when
-// that has it, else from the unit's own script (or from no module when it has none).
-// 0x7100724990
-as::ContextHandle RunUnitEvent(res::ResHandle& script, const char* kind, u32 id, const char* event,
-                               const char* func, s32 arg) {
-    as::ContextHandle context;
-    char buf[0x100];
-    if (g_ItemScript.get() != nullptr) {
-        as::ScriptHandle borrowed = GetScriptOf(g_ItemScript);
-        sprintf(buf, "void %s(void)", func);
-        std::string decl(buf);
-        if (as::g_Manager->findFunction(borrowed.get(), decl.c_str(), nullptr, false) != nullptr) {
-            sprintf(buf, "%s_%d_%s", kind, id, event);
-            std::string name(buf);
-            as::ScriptHandle module = GetScriptOf(g_ItemScript);
-            sprintf(buf, "void %s(void)", func);
-            std::string run(buf);
-            context = as::g_Manager->createNamedContext(name.c_str(), module, run.c_str(), arg, EVENT_RUN_CTRL,
-                                                      EVENT_CREATE_FLAGS);
-            return context;
-        }
-    }
-    if (g_SubScript.get() != nullptr) {
-        as::ScriptHandle borrowed = GetScriptOf(g_SubScript);
-        sprintf(buf, "void %s(void)", func);
-        std::string decl(buf);
-        if (as::g_Manager->findFunction(borrowed.get(), decl.c_str(), nullptr, false) != nullptr) {
-            sprintf(buf, "%s_%d_%s", kind, id, event);
-            std::string name(buf);
-            as::ScriptHandle module = GetScriptOf(g_SubScript);
-            sprintf(buf, "void %s(void)", func);
-            std::string run(buf);
-            context = as::g_Manager->createNamedContext(name.c_str(), module, run.c_str(), arg, EVENT_RUN_CTRL,
-                                                      EVENT_CREATE_FLAGS);
-            return context;
-        }
-    }
-    sprintf(buf, "%s_%d_%s", kind, id, event);
-    std::string name(buf);
-    as::ScriptHandle module;
-    if (script.get() != nullptr) {
-        module = GetScriptOf(script);
-    }
-    sprintf(buf, "void %s(void)", func);
-    std::string decl(buf);
-    context = as::g_Manager->createNamedContext(name.c_str(), module, decl.c_str(), arg, EVENT_RUN_CTRL,
-                                              EVENT_CREATE_FLAGS);
-    return context;
-}
-
-// 0x71007256c0
-as::ContextHandle RunUnitEvent(res::ResHandle& script, const char* kind, u32 id, u32 sub,
-                               const char* event, const char* func, s32 arg) {
-    as::ContextHandle context;
-    char buf[0x100];
-    // A kind's event borrowed through the sub script runs from there when the function is in it.
-    if (g_SubScript.get() != nullptr) {
-        as::ScriptHandle borrowed = GetScriptOf(g_SubScript);
-        sprintf(buf, "void %s(void)", func);
-        std::string decl(buf);
-        if (as::g_Manager->findFunction(borrowed.get(), decl.c_str(), nullptr, false) != nullptr) {
-            sprintf(buf, "%s_%d_%d_%s", kind, id, sub, event);
-            std::string name(buf);
-            as::ScriptHandle module = GetScriptOf(g_SubScript);
-            sprintf(buf, "void %s(void)", func);
-            std::string run(buf);
-            context = as::g_Manager->createNamedContext(name.c_str(), module, run.c_str(), arg, EVENT_RUN_CTRL,
-                                                      EVENT_CREATE_FLAGS);
-            return context;
-        }
-    }
-    sprintf(buf, "%s_%d_%d_%s", kind, id, sub, event);
-    std::string name(buf);
-    as::ScriptHandle module = GetScriptOf(script);
-    sprintf(buf, "void %s(void)", func);
-    std::string decl(buf);
-    context = as::g_Manager->createNamedContext(name.c_str(), module, decl.c_str(), arg, EVENT_RUN_CTRL,
-                                              EVENT_CREATE_FLAGS);
-    return context;
-}
-
 static inline std::string FormatEventName(const char* kind, u32 id, const char* event) {
     char buf[0x100];
     sprintf(buf, "%s_%d_%s", kind, id, event);
@@ -3153,6 +3094,73 @@ static inline std::string FormatEventDecl(const char* func) {
     char buf[0x100];
     sprintf(buf, "void %s(void)", func);
     return std::string(buf);
+}
+
+// The event runs from the item script when it has the function, else from the sub script when
+// that has it, else from the unit's own script (or from no module when it has none).
+// 0x7100724990
+as::ContextHandle RunUnitEvent(res::ResHandle& script, const char* kind, u32 id, const char* event,
+                               const char* func, s32 arg) {
+    as::ContextHandle context;
+    if (g_ItemScript.get() != nullptr &&
+        as::g_Manager->findFunction(GetScriptOf(g_ItemScript), FormatEventDecl(func).c_str()) != nullptr) {
+        context = as::g_Manager->createNamedContext(FormatEventName(kind, id, event).c_str(),
+                                                  g_ItemScript.getAs<res::ResScript>()->getScript(),
+                                                  FormatEventDecl(func).c_str(), arg,
+                                                  EVENT_RUN_CTRL, EVENT_CREATE_FLAGS);
+        return context;
+    }
+    if (g_SubScript.get() != nullptr &&
+        as::g_Manager->findFunction(GetScriptOf(g_SubScript), FormatEventDecl(func).c_str()) != nullptr) {
+        context = as::g_Manager->createNamedContext(FormatEventName(kind, id, event).c_str(),
+                                                  g_SubScript.getAs<res::ResScript>()->getScript(),
+                                                  FormatEventDecl(func).c_str(), arg,
+                                                  EVENT_RUN_CTRL, EVENT_CREATE_FLAGS);
+        return context;
+    }
+    if (script.get() != nullptr) {
+        context = as::g_Manager->createNamedContext(FormatEventName(kind, id, event).c_str(),
+                                                  script.getAs<res::ResScript>()->getScript(),
+                                                  FormatEventDecl(func).c_str(), arg, EVENT_RUN_CTRL,
+                                                  EVENT_CREATE_FLAGS);
+    } else {
+        context = as::g_Manager->createNamedContext(FormatEventName(kind, id, event).c_str(), as::ScriptHandle(),
+                                                  FormatEventDecl(func).c_str(), arg, EVENT_RUN_CTRL,
+                                                  EVENT_CREATE_FLAGS);
+    }
+    return context;
+}
+
+static inline std::string FormatSubEventName(const char* kind, u32 id, u32 sub, const char* event) {
+    char buf[0x100];
+    sprintf(buf, "%s_%d_%d_%s", kind, id, sub, event);
+    return std::string(buf);
+}
+
+// 0x71007256c0
+as::ContextHandle RunUnitEvent(res::ResHandle& script, const char* kind, u32 id, u32 sub,
+                               const char* event, const char* func, s32 arg) {
+    as::ContextHandle context;
+    // A kind's event borrowed through the sub script runs from there when the function is in it.
+    if (g_SubScript.get() != nullptr &&
+        as::g_Manager->findFunction(GetScriptOf(g_SubScript), FormatEventDecl(func).c_str()) != nullptr) {
+        context = as::g_Manager->createNamedContext(FormatSubEventName(kind, id, sub, event).c_str(),
+                                                  g_SubScript.getAs<res::ResScript>()->getScript(),
+                                                  FormatEventDecl(func).c_str(), arg,
+                                                  EVENT_RUN_CTRL, EVENT_CREATE_FLAGS);
+        return context;
+    }
+    if (script.get() != nullptr) {
+        context = as::g_Manager->createNamedContext(FormatSubEventName(kind, id, sub, event).c_str(),
+                                                  script.getAs<res::ResScript>()->getScript(),
+                                                  FormatEventDecl(func).c_str(), arg, EVENT_RUN_CTRL,
+                                                  EVENT_CREATE_FLAGS);
+    } else {
+        context = as::g_Manager->createNamedContext(FormatSubEventName(kind, id, sub, event).c_str(),
+                                                  as::ScriptHandle(), FormatEventDecl(func).c_str(), arg,
+                                                  EVENT_RUN_CTRL, EVENT_CREATE_FLAGS);
+    }
+    return context;
 }
 
 // 0x7100725f40

@@ -7,6 +7,7 @@
 #include <string>
 
 #include "eft/manager.h"
+#include "fake.h"
 #include "math/matrix.h"
 #include "nn/util/util_MathEst.h"
 #include "pouch/switch.h"
@@ -91,31 +92,54 @@ void puniAnimation(Puni* puni, PuniPose* pose) {
         return;
     }
     PuniSystem* system = g_PuniSystem;
+    // The translation of the drawn pose, one coordinate at a time.
+    auto setPoseX = [pose](f32 v) {
+        math::Vec3 t = pose->m_Mtx->get_axis_w();
+        t.set_x(v);
+        pose->m_Mtx->set_axis_w(t);
+    };
+    auto setPoseY = [pose](f32 v) {
+        math::Vec3 t = pose->m_Mtx->get_axis_w();
+        t.set_y(v);
+        pose->m_Mtx->set_axis_w(t);
+    };
+    auto setPoseZ = [pose](f32 v) {
+        math::Vec3 t = pose->m_Mtx->get_axis_w();
+        t.set_z(v);
+        pose->m_Mtx->set_axis_w(t);
+    };
     if ((flags & PUNI_FLAG_Animdrv) == 0) {
-        s32 anim = puni->m_Anim;
-        bool toge = (flags & PUNI_FLAG_Toge) != 0;
-        const u32* table = toge ? system->m_PathsB[anim] : system->m_PathsA[anim];
-        s32 count = toge ? system->m_PathLengthsB[anim] : system->m_PathLengthsA[anim];
-        u32 end = toge ? system->m_PathEndsB[anim] : system->m_PathEndsA[anim];
+        u32 anim = static_cast<u32>(puni->m_Anim);
+        // The two path sets as the lists, lengths and end markers of one table each.
+        struct PathTable {
+            const u32* paths[PuniSystem::PATH_TABLE_COUNT];
+            s32 lengths[PuniSystem::PATH_TABLE_COUNT];
+            u32 ends[PuniSystem::PATH_TABLE_COUNT];
+        };
+        PathTable* paths = reinterpret_cast<PathTable*>((flags & PUNI_FLAG_Toge) == 0 ? system->m_PathsA : system->m_PathsB);
+        s32 count = paths->lengths[anim];
+        const u32* table = paths->paths[anim];
         if ((flags & PUNI_FLAG_PoseCount) == 0) {
             s32 offset;
             if (puni->m_Mode == PUNI_MODE_PARENT_MAIN) {
-                offset = static_cast<s32>(static_cast<f32>(static_cast<s32>(puni->m_MarioDistance / 0.1f)) * 0.125f);
+                // Converted through s16: main converts back from the general register.
+                offset = static_cast<s32>(static_cast<f32>(static_cast<s16>(puni->m_MarioDistance / 0.1f)) * 0.125f);
                 if (anim == 0) {
                     offset += puni->m_Random * (count / 3);
                 }
             } else {
                 offset = puni->m_Random;
             }
-            if (anim != puni->m_AnimTime) {
-                u32 frame = static_cast<u32>(offset + static_cast<s32>(g_PuniRetraceCount));
-                pose->m_TexId = static_cast<s32>(table[count != 0 ? frame % static_cast<u32>(count) : frame]);
+            if (anim != static_cast<u32>(puni->m_AnimTime)) {
+                u32 frame = static_cast<u32>(offset) + static_cast<u32>(g_PuniRetraceCount);
+                pose->m_TexId = static_cast<s32>(table[frame % static_cast<u32>(count)]);
             }
         } else {
             s32 time = puni->m_JumpFrame;
-            if (anim != puni->m_AnimTime) {
-                s32 frame = count != 0 ? time % count : time;
-                if (count <= time && static_cast<s32>(end) == -2) {
+            if (anim != static_cast<u32>(puni->m_AnimTime)) {
+                u32 end = paths->ends[anim];
+                s32 frame = time % count;
+                if (static_cast<s32>(end) == -2 && count <= time) {
                     frame = count - 1;
                 }
                 pose->m_TexId = static_cast<s32>(table[frame]);
@@ -124,12 +148,28 @@ void puniAnimation(Puni* puni, PuniPose* pose) {
             puni->m_JumpFrame = time + 1;
         }
         if ((puni->m_Flags & (PUNI_FLAG_Active | PUNI_FLAG_NoDisp)) == PUNI_FLAG_Active) {
-            math::Vec3 pos(puni->m_Pos.get_x() + puni->m_Sway, puni->m_Pos.get_y() + puni->m_RollSpeed,
-                           puni->m_Pos.get_z() + *reinterpret_cast<const f32*>(puni->pad_78));
-            pose->m_Mtx->SetTranslate(pos);
+            math::Vec3 tx = pose->m_Mtx->get_axis_w();
+            tx.set_x(puni->m_Pos.get_x() + puni->m_Sway);
+            pose->m_Mtx->set_axis_w(tx);
+            math::Vec3 ty = pose->m_Mtx->get_axis_w();
+            f32 y = puni->m_Pos.get_y() + puni->m_RollSpeed;
+            // FAKE: (docs/FAKES.md) main stores the whole row after its y lane; the three assumes
+            // put the row's load and store more than 30 instructions apart, past VectorCombine's
+            // scan, so it does not narrow the store to the lane.
+            FAKE_KEEP_VECTOR(ty._v);
+            FAKE_KEEP_VECTOR(puni->m_Pos._v);
+            FAKE_KEEP_VECTOR(puni->m_PrevPos._v);
+            ty.set_y(y);
+            pose->m_Mtx->set_axis_w(ty);
+            math::Vec3 tz = pose->m_Mtx->get_axis_w();
+            tz.set_z(puni->m_Pos.get_z() + *reinterpret_cast<const f32*>(puni->pad_78));
+            pose->m_Mtx->set_axis_w(tz);
         } else {
-            pose->m_Mtx->SetTranslate(math::Vec3(0.0f, -1000.0f, 0.0f));
+            setPoseX(0.0f);
+            setPoseY(-1000.0f);
+            setPoseZ(0.0f);
         }
+        pose->m_Spin = puni->m_Scale;
         pose->m_Dir = -puni->m_Dir;
         pose->m_ScaleX = puni->m_Roll;
         pose->m_ScaleY = puni->m_RollScale;
@@ -137,64 +177,94 @@ void puniAnimation(Puni* puni, PuniPose* pose) {
         return;
     }
 
-    s32 set = 3;
-    wld::fld::npc::Npc* npc = nullptr;
+    // The character drawn for the special puni, kept out of the collisions, and its
+    // animation names.
+    wld::fld::npc::Npc* npc;
+    const char (*names)[0x10];
     if (flags & PUNI_FLAG_Guide) {
-        set = 0;
-        npc = wld::fld::npc::GetHandle(g_PuniAnimName00.c_str(), wld::fld::npc::NpcHandle()).get();
-        npc->show();
+        npc = wld::fld::npc::GetHandle(g_PuniAnimName00.c_str(), wld::fld::npc::NpcHandle()).operator->();
+        npc->m_HitShape->enabled = false;
+        npc->setCheckToHitMap(false);
+        names = system->m_AnimNames[0];
     } else if (flags & PUNI_FLAG_GuideSis) {
-        set = 1;
-        npc = wld::fld::npc::GetHandle(g_PuniAnimName17.c_str(), wld::fld::npc::NpcHandle()).get();
-        npc->show();
+        npc = wld::fld::npc::GetHandle(g_PuniAnimName17.c_str(), wld::fld::npc::NpcHandle()).operator->();
+        npc->m_HitShape->enabled = false;
+        npc->setCheckToHitMap(false);
+        names = system->m_AnimNames[1];
     } else if (flags & PUNI_FLAG_ChibiToge) {
-        set = 2;
-        npc = wld::fld::npc::GetHandle(g_PuniAnimName34.c_str(), wld::fld::npc::NpcHandle()).get();
-        npc->show();
+        npc = wld::fld::npc::GetHandle(g_PuniAnimName34.c_str(), wld::fld::npc::NpcHandle()).operator->();
+        npc->m_HitShape->enabled = false;
+        npc->setCheckToHitMap(false);
+        names = system->m_AnimNames[2];
     } else if (flags & PUNI_FLAG_Rival) {
-        set = 3;
-        npc = wld::fld::npc::GetHandle(g_PuniAnimName48.c_str(), wld::fld::npc::NpcHandle()).get();
-        npc->show();
+        npc = wld::fld::npc::GetHandle(g_PuniAnimName48.c_str(), wld::fld::npc::NpcHandle()).operator->();
+        npc->m_HitShape->enabled = false;
+        npc->setCheckToHitMap(false);
+        names = system->m_AnimNames[3];
     } else {
-        npc = wld::fld::npc::GetHandle(g_PuniAnimName48.c_str(), wld::fld::npc::NpcHandle()).get();
-        npc->show();
+        npc = wld::fld::npc::GetHandle(g_PuniAnimName48.c_str(), wld::fld::npc::NpcHandle()).operator->();
+        npc->m_HitShape->enabled = false;
+        npc->setCheckToHitMap(false);
+        names = system->m_AnimNames[3];
     }
-    if ((puni->m_Flags & PUNI_FLAG_PoseCount) == 0) {
+    flags = puni->m_Flags;
+    if ((flags & PUNI_FLAG_PoseCount) == 0) {
         s32 offset;
         if (puni->m_Mode == PUNI_MODE_PARENT_MAIN) {
-            offset = static_cast<s32>(static_cast<f32>(static_cast<s32>(puni->m_MarioDistance / 0.1f)) * 0.125f);
+            offset = static_cast<s32>(static_cast<f32>(static_cast<s16>(puni->m_MarioDistance / 0.1f)) * 0.125f);
             if (puni->m_Anim == 0) {
                 offset += puni->m_Random * 40;
             }
         } else {
             offset = puni->m_Random;
         }
-        puni->m_JumpFrame = offset + static_cast<s32>(g_PuniRetraceCount);
+        puni->m_JumpFrame = offset + static_cast<u32>(g_PuniRetraceCount);
     } else {
         puni->m_JumpFrame++;
     }
-    if ((puni->m_Flags & 0x20000) == 0 && puni->m_Anim != puni->m_AnimTime) {
-        npc->changeAnime(system->m_AnimNames[set][puni->m_Anim], 0.0f, 0, false, false);
+    if ((flags & 0x20000) == 0 && puni->m_Anim != puni->m_AnimTime) {
+        npc->changeAnime(names[static_cast<u32>(puni->m_Anim)], 0.0f, 0, false, false);
         if (puni->m_Flags & (PUNI_FLAG_Guide | PUNI_FLAG_GuideSis | PUNI_FLAG_Rival)) {
             if (puni->m_Anim == 10) {
                 npc->changeAnime("N_Light_WaitA1", 0.0f, 1, false, false);
-            } else {
-                npc->m_ModelLoads.m_Model.get()->destroyAnime(1);
+                f32 frame = 0.0f;
+                gfx::ModelAnimSet* animSet = g_PuniScriptWork.m_LightAnimSet;
+                if (animSet != nullptr) {
+                    gfx::ModelAnim* light = animSet->m_Anims[1].get();
+                    if (light != nullptr && light->m_FrameCtrl != nullptr) {
+                        frame = light->m_FrameCtrl->m_Frame;
+                    }
+                }
+                npc->m_ModelLoads.m_Model->setAnimeFrame(frame, 1);
+            } else if (!npc->m_ModelLoads.m_AnimeNames[1].empty()) {
+                npc->m_ModelLoads.m_AnimeNames[1] = "";
+                npc->m_ModelLoads.m_Model->destroyAnime(1);
             }
         }
     }
     if ((puni->m_Flags & (PUNI_FLAG_Active | PUNI_FLAG_NoDisp)) == PUNI_FLAG_Active) {
         npc->m_Position = puni->m_Pos + *reinterpret_cast<const math::Vec3*>(&puni->m_Sway);
+        wld::chr::HitShape* hit = npc->m_HitShape;
+        for (wld::chr::HitShape::Part* part : hit->parts) {
+            part->setGroup(0);
+        }
+        hit->group = 0;
+        hit = npc->m_HitShape;
+        for (wld::chr::HitShape::Part* part : hit->parts) {
+            part->setCollideMask(0);
+        }
+        hit->collideMask = 0;
     } else {
         npc->m_Position = math::Vec3(0.0f, -1000.0f, 0.0f);
     }
-    for (wld::chr::HitShape::Part* part : npc->m_HitShape->parts) {
-        part->setGroup(0);
-    }
-    npc->m_HitShape->group = 0;
-    pose->m_Mtx->SetTranslate(math::Vec3(0.0f, -1000.0f, 0.0f));
-    npc->m_Scale = math::Vec3(puni->m_Scale, puni->m_Scale, puni->m_Scale);
-    npc->m_Direction.m_Angle = puni->m_Dir;
+    setPoseX(0.0f);
+    setPoseY(-1000.0f);
+    setPoseZ(0.0f);
+    npc->m_Scale.set_x(puni->m_Scale);
+    npc->m_Scale.set_y(puni->m_Scale);
+    npc->m_Rot = math::Vec3(0.0f, puni->m_Dir, -puni->m_Roll);
+    npc->m_Dir = puni->m_Dir;
+    npc->m_RotCenter.set_y(puni->m_RollScale);
     puni->m_AnimTime = puni->m_Anim;
 }
 
@@ -350,14 +420,14 @@ s32 CountMapLinks() {
 }
 
 // The label of the sound by the number of punis it is played for (1, 2-5, 6-10, 11-50, more):
-// main writes the six names out in each place it chooses one.
-#define PUNI_COUNT_LABEL(count, prefix, suffix)                                                               ((count) == 1                                                                                                   ? prefix "1" suffix                                                                                        : (count) < 3 ? prefix "2" suffix                                                                                        : (count) < 6 ? prefix "3" suffix                                                                                        : (count) < 11 ? prefix "4" suffix                                                                                        : (count) < 51 ? prefix "5" suffix : prefix "6" suffix)
+// main writes the six names out in each place it chooses one, as an if/else chain on one label.
+#define PUNI_COUNT_LABEL(count, prefix, suffix) ({ const char* l_; if ((count) == 1) l_ = prefix "1" suffix; else if ((count) < 3) l_ = prefix "2" suffix; else if ((count) < 6) l_ = prefix "3" suffix; else if ((count) < 11) l_ = prefix "4" suffix; else if ((count) < 51) l_ = prefix "5" suffix; else l_ = prefix "6" suffix; l_; })
 
 // Plays `label` at `pos` on `handle`, replacing the sound it plays unless that is `label` already;
 // with `onlyIdle` a playing sound is never replaced. Main has the code at each of the call sites, so each
 // keeps its own stack slot for the Fade.
 // FAKE: macros instead of inline helpers (docs/FAKES.md).
-#define PLAY_PUNI_SE(handle, label, pos, onlyIdle)                                                                    do {                                                                                                                  const char* seLabel = (label);                                                                                    if ((handle).isValid()) {                                                                                             if (!(onlyIdle) && strcmp((handle).Get<snd::VoiceBase>()->m_SubLabel, seLabel) != 0) {                               snd::se::Stop((handle), snd::Fade(0.0f));                                                                         (handle) = snd::se::PlayPos("", seLabel, (pos).get_x(), (pos).get_y(), (pos).get_z(),                                                        snd::Fade(0.0f), 0.0f, 1.0f, 0, 0x10001, 0);                                      }                                                                                                             } else {                                                                                                              (handle) = snd::se::PlayPos("", seLabel, (pos).get_x(), (pos).get_y(), (pos).get_z(), snd::Fade(0.0f),                                         0.0f, 1.0f, 0, 0x10001, 0);                                                       }                                                                                                             } while (0)
+#define PLAY_PUNI_SE(handle, label, pos, onlyIdle) do { const char* seLabel = (label); if (!(handle).isValid()) { (handle) = snd::se::PlayPos("", seLabel, (pos).get_x(), (pos).get_y(), (pos).get_z(), snd::Fade(0.0f), 0.0f, 1.0f, 0, 0x10001, 0); } else if (!(onlyIdle) && strcmp((handle).Get<snd::VoiceBase>()->m_SubLabel, seLabel) != 0) { snd::se::Stop((handle), snd::Fade(0.0f)); (handle) = snd::se::PlayPos("", seLabel, (pos).get_x(), (pos).get_y(), (pos).get_z(), snd::Fade(0.0f), 0.0f, 1.0f, 0, 0x10001, 0); } } while (0)
 
 // Stops the sound of `handle`, leaving it empty (at each call site, as above).
 #define STOP_PUNI_SE(handle)                                                                                      \
@@ -376,12 +446,12 @@ void puniSound() {
     Puni* leader = &g_Punis[0];
     math::Vec3 followPos = leader->m_Pos;
     math::Vec3 jumpPos = leader->m_Pos;
-    bool firstFollow = true;
     bool firstJump = true;
-    s32 follows = 0;
+    bool firstFollow = true;
     s32 jumps = 0;
     s32 outs = 0;
     s32 ins = 0;
+    s32 follows = 0;
     s32 i = 1;
     for (; i <= MIKATA_END; i++) {
         Puni* puni = &g_Punis[i];
@@ -410,20 +480,21 @@ void puniSound() {
             firstFollow = false;
         }
     }
-    if (ins < 1) {
-        leader->m_DokanInCount = 0;
-    } else {
+    if (ins > 0) {
         const char* label = PUNI_COUNT_LABEL(ins, "SE_PNI_FS_Dokan_In_", "");
         if (leader->m_DokanInCount < ins) {
             leader->m_DokanInCount = ins;
             PLAY_PUNI_SE(leader->m_DokanInSe, label, leader->m_Pos, false);
         }
         STOP_PUNI_SE(leader->m_WindSe);
+    } else {
+        leader->m_DokanInCount = 0;
     }
     if (outs >= 1) {
+        const char* label = PUNI_COUNT_LABEL(outs, "SE_PNI_FS_Dokan_Out_", "");
         if (leader->m_DokanOutCount < outs) {
             leader->m_DokanOutCount = outs;
-            PLAY_PUNI_SE(leader->m_DokanOutSe, PUNI_COUNT_LABEL(outs, "SE_PNI_FS_Dokan_Out_", ""), leader->m_Pos, false);
+            PLAY_PUNI_SE(leader->m_DokanOutSe, label, leader->m_Pos, false);
         }
     } else {
         leader->m_DokanOutCount = 0;
@@ -434,10 +505,10 @@ void puniSound() {
             if (jumps > 0) {
                 PLAY_PUNI_SE(leader->m_SurpriseSe, PUNI_COUNT_LABEL(jumps, "SE_PNI_Surprise_Jump_", ""), jumpPos, true);
             }
-            if (follows < 1) {
-                STOP_PUNI_SE(leader->m_WindSe);
-            } else {
+            if (follows > 0) {
                 PLAY_PUNI_SE(leader->m_WindSe, PUNI_COUNT_LABEL(follows, "SE_PNI_FS_Follows_", "_lp"), followPos, false);
+            } else {
+                STOP_PUNI_SE(leader->m_WindSe);
             }
         }
     }

@@ -145,27 +145,27 @@ void Caption::setMessage(const char* msgLabel, const char* stayMsgLabel, bool ov
         return;
     }
     if (overwrite) {
-        m_Texts[2] = msgLabel;
-        m_Texts[3] = pouch::g_PouchData->mapName.c_str();
+        m_CourseMsgLabel = msgLabel;
+        m_CourseMap = pouch::g_PouchData->mapName.c_str();
     }
     if (msgLabel == nullptr || msgLabel[0] == '\0') {
         m_OpenRequest = false;
-        m_Texts[0].clear();
+        m_MsgLabel.clear();
         return;
     }
-    const char* shown = m_Texts[0].c_str();
+    const char* shown = m_MsgLabel.c_str();
     for (const Pair* pair = pairs; pair->from != nullptr; pair++) {
         if (strcmp(shown, pair->from) == 0 && strcmp(msgLabel, pair->to) == 0) {
             m_OpenRequest = false;
-            m_Texts[0] = msgLabel;
-            m_Texts[1] = stay;
+            m_MsgLabel = msgLabel;
+            m_StayMsgLabel = stay;
             return;
         }
     }
     s32 msgDiff = strcmp(shown, msgLabel);
-    s32 stayDiff = strcmp(m_Texts[1].c_str(), stay);
-    m_Texts[0] = msgLabel;
-    m_Texts[1] = stay;
+    s32 stayDiff = strcmp(m_StayMsgLabel.c_str(), stay);
+    m_MsgLabel = msgLabel;
+    m_StayMsgLabel = stay;
     if (openRequest && !m_OpenRequest && msgDiff != 0 && stayDiff != 0) {
         m_Timer = 0;
         m_OpenRequest = true;
@@ -179,7 +179,7 @@ void Caption::open(bool holding, bool useStay, bool force) {
     if (sys::proc::g_Manager->find("ShopMain") != nullptr) {
         return;
     }
-    if (m_Texts[0].empty()) {
+    if (m_MsgLabel.empty()) {
         return;
     }
     m_Holding = holding;
@@ -190,7 +190,7 @@ void Caption::open(bool holding, bool useStay, bool force) {
         return;
     }
     if (useStay) {
-        m_Texts[0] = m_Texts[1];
+        m_MsgLabel = m_StayMsgLabel;
     }
     m_OpenRequest = false;
     m_State = 1;
@@ -199,11 +199,11 @@ void Caption::open(bool holding, bool useStay, bool force) {
 // 0x7100991e28
 std::string Caption::getCourseName() {
     const char* map = pouch::g_PouchData->mapName.c_str();
-    if (m_Texts[3] == std::string(map)) {
-        return m_Texts[2];
+    if (m_CourseMap == std::string(map)) {
+        return m_CourseMsgLabel;
     }
-    m_Texts[3].clear();
-    m_Texts[2].clear();
+    m_CourseMap.clear();
+    m_CourseMsgLabel.clear();
     for (const CaptionPlace& place : g_CaptionPlaces) {
         if (strcmp(map, place.map) == 0 && place.msgLabel != nullptr) {
             return std::string(place.msgLabel);
@@ -290,7 +290,7 @@ void Caption::update() {
                 writer->resetCursor();
                 msg::SetTextColorWhite(writer);
                 writer->StartPrint();
-                msg::CalcLabelWidth(writer, m_Texts[0].c_str());
+                msg::CalcLabelWidth(writer, m_MsgLabel.c_str());
                 writer->EndPrint();
             }
             m_Layer.show();
@@ -633,18 +633,23 @@ void winSettingVibeOpen(WinWork* wp) {
 
 // The dim event of winSettingBrightOpen. A function of its own, inlined: main puts the event above the
 // loop's strings in the frame, where an inlined callee's local goes.
-static void SendBrightDimEvent() {
-    gfx::SceneDrawEvent ev;
+static void SendBrightDimEvent(wld::GfxObj* gfx) {
+    gfx::Renderer* renderer;
+    // FAKE: the scene hiding and the renderer load sit in m_Arg's initializer (docs/FAKES.md), so the
+    // event's pad is zeroed before them and m_Buffer/m_Name after them, as in main (MemCpyOpt then
+    // merges the two zeroings separately). Declared ahead, all zeroing lands before the hide flags.
+    gfx::SceneDrawEvent ev = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, {},
+                              (gfx->m_Scenes[0].m_Scene2dEarly->m_HideFlags |= 1,
+                               gfx->m_Scenes[1].m_Scene2dEarly->m_HideFlags |= 1,
+                               renderer = gfx::g_Manager->m_Renderer, 0)};
     ev.m_Width = 1.0f;
     ev.m_Height = 8.0f;
     ev.m_Param0 = 8.0f;
     ev.m_Param1 = 0.0f;
     ev.m_Param2 = 0.75f;
     ev.m_Param3 = 1.0f;
-    ev.pad_18[0] = 0;
-    ev.pad_18[1] = 0;
     ev.m_Arg = 6;
-    gfx::g_Manager->m_Renderer->sendEvent(0xe, &ev);
+    renderer->sendEvent(0xe, &ev);
 }
 
 // 0x7100994040
@@ -674,16 +679,18 @@ void winSettingBrightOpen(WinWork* wp) {
         SetGaugeFrame(bright, static_cast<f32>(pouch::g_PouchData->config.configBright + 4));
     }
     wld::GfxObj* gfx = g_Wld->m_GfxObj;
-    gfx->m_Scenes[0].m_Scene2dEarly->m_HideFlags |= 1;
-    gfx->m_Scenes[1].m_Scene2dEarly->m_HideFlags |= 1;
-    SendBrightDimEvent();
+    SendBrightDimEvent(gfx);
     if (wld::fld::player::Player* mario = wld::fld::g_Manager->m_PlayerManager->find("mario")) {
         wld::chr::color::SetBadgeColor(wld::chr::ChrHandle(mario));
     }
     if (wld::fld::party::Party* partner = wld::fld::g_Manager->m_PartyManager->m_Following) {
         wld::chr::color::SetBadgeColor(wld::chr::ChrHandle(partner));
     }
-    if (wld::fld::player::Player* mario = wld::fld::g_Manager->m_PlayerManager->find("mario")) {
+    wld::fld::player::Player* goldMario = wld::fld::g_Manager->m_PlayerManager->find("mario");
+    // FAKE: the model control taken before the null test (docs/FAKES.md): InstCombine then sinks the
+    // address only into the loop preheader, where main computes it (add x20, x0, #0x740).
+    wld::chr::ModelCtrl* goldCtrl = &goldMario->m_ModelLoads;
+    if (goldMario != nullptr) {
         s32 goldCount = 0;
         const std::string* badges = pouch::g_PouchData->equipBadges;
         for (s32 i = 0; i < pouch::BADGE_COUNT; i++) {
@@ -691,7 +698,7 @@ void winSettingBrightOpen(WinWork* wp) {
                 goldCount++;
             }
         }
-        wld::chr::pera_model::SetEffectEnable(&mario->m_ModelLoads, gfx::models::PeraChara::EFFECT_TYPE_GOLD,
+        wld::chr::pera_model::SetEffectEnable(goldCtrl, gfx::models::PeraChara::EFFECT_TYPE_GOLD,
                                               goldCount > 0);
     }
     if (wld::fld::player::Player* mario = wld::fld::g_Manager->m_PlayerManager->find("mario")) {

@@ -881,6 +881,12 @@ void Manager::update() {
     }
 }
 
+// FAKE: (docs/FAKES.md) the node read back through the out-of-line handle lookup, inlined only at
+// the link, keeps main's null test of the slot's object before each serial reload.
+static inline LinkNode* HandleNode(const wld::Handle<LinkNode>& handle) {
+    return static_cast<LinkNode*>(util::GetHandleObject(handle));
+}
+
 // 0x7100560298
 bool Manager::getPos(s32 index, f32& x, f32& y, f32& z, bool checkGround) {
     LinkNode* link = get(index);
@@ -897,49 +903,67 @@ bool Manager::getPos(s32 index, f32& x, f32& y, f32& z, bool checkGround) {
         z = m_ArrivePos[2];
         return true;
     }
-    if (handle.get()->getType() == LINK_TYPE_DOOR) {
-        chr::ChrHandle ch = chr::GetManagerHandle(handle.get()->locateOrNull(), chr::ChrHandle());
-        chr::Chr* c = ch.get();
-        x = c->m_Position.get_x();
-        y = c->m_Position.get_y();
-        z = c->m_Position.get_z();
+    if (HandleNode(handle)->getType() == LINK_TYPE_DOOR) {
+        const char* locate = HandleNode(handle)->locateOrNull();
+        chr::ChrHandle ch = chr::GetManagerHandle(locate, chr::ChrHandle());
+        math::Vec3 p = ch.get()->m_Position;
+        x = p.get_x();
+        y = p.get_y();
+        z = p.get_z();
         return true;
     }
-    const char* enter = handle.get()->m_EnterLocate.c_str();
+    const char* enter = HandleNode(handle)->m_EnterLocate.c_str();
     math::Vec3 pos(0.0f, 0.0f, 0.0f);
     if (*enter == 0 || strcmp(enter, "none") == 0) {
-        if (strcmp(handle.get()->locateOrNull(), "none") != 0 && *handle.get()->locateOrNull() != 0) {
-            pos = g_Manager->m_ColManager->getBoundingShapePos(handle.get()->locateOrNull());
-            g_Manager->m_ColManager->getBoundingShapeSize(handle.get()->locateOrNull());
+        if (strcmp(HandleNode(handle)->locateOrNull(), "none") != 0 &&
+            *HandleNode(handle)->locateOrNull() != 0) {
+            pos = g_Manager->m_ColManager->getBoundingShapePos(HandleNode(handle)->locateOrNull());
+            g_Manager->m_ColManager->getBoundingShapeSize(HandleNode(handle)->locateOrNull());
         }
     } else {
-        pos = g_Manager->m_ColManager->getBoundingShapePos(handle.get()->enterLocateOrNull());
-        g_Manager->m_ColManager->getBoundingShapeSize(handle.get()->enterLocateOrNull());
+        pos =
+            g_Manager->m_ColManager->getBoundingShapePos(HandleNode(handle)->enterLocateOrNull());
+        g_Manager->m_ColManager->getBoundingShapeSize(HandleNode(handle)->enterLocateOrNull());
     }
     if (std::isnan(pos.get_y())) {
         pos = math::Vec3(0.0f, 0.0f, 0.0f);
     }
-    if (!checkGround) {
+    if (checkGround) {
+        CollisionSegment segment;
+        segment.m_Start = pos;
+        math::Vec3 end = pos;
+        end.set_y(pos.get_y() + -100.0f);
+        segment.m_End = end;
+        CollisionResult result;
+        u64 mask = 0x210b6e080110b1d;
+        player::Player* mario = player::GetMario();
+        if (mario != nullptr && mario->m_Pera->m_Type == 5) {
+            mask = mario->getCollisionMask();
+        }
+        bool hit = g_CollisionScene->checkSegment(&result, segment, nullptr, mask);
         x = pos.get_x();
-        y = pos.get_y();
+        y = hit ? result.m_Hit.m_Pos.get_y() - 0.0001f : pos.get_y();
         z = pos.get_z();
-        return true;
+        return hit;
     }
-    CollisionSegment segment;
-    segment.m_Start = pos;
-    segment.m_End = math::Vec3(pos.get_x(), pos.get_y() - 100.0f, pos.get_z());
-    CollisionResult result;
-    u64 mask = 0x210b6e080110b1d;
-    player::Player* mario = g_Manager->m_PlayerManager->find("mario");
-    if (mario != nullptr && mario->m_Pera->m_Type == 5) {
-        mask = mario->getCollisionMask();
-    }
-    bool hit = g_CollisionScene->checkSegment(&result, segment, nullptr, mask);
-    f32 groundY = hit ? result.m_Hit.m_Pos.get_y() - 0.0001f : pos.get_y();
     x = pos.get_x();
-    y = groundY;
+    y = pos.get_y();
     z = pos.get_z();
-    return hit;
+    return true;
+}
+
+// FAKE: (docs/FAKES.md) party::Manager::getActivePartyList written out as a local inline copy: main inlines
+// it here (its block frequencies hoist the mem::g_Manager GOT load above the chr-list guard); the
+// cross-unit call is not inlined in ours.
+static inline std::list<party::Party*> ActivePartyList(party::Manager* manager) {
+    std::list<party::Party*> parties;
+    for (chr::Chr& chr : manager->m_ChrList) {
+        bool active = chr.m_ExistState != chr::EXIST_STATE_REMOVED && chr.m_StateReady;
+        if (active) {
+            parties.push_back(chr::DynamicCast<party::Party>(&chr));
+        }
+    }
+    return parties;
 }
 
 // 0x7100561918
@@ -964,17 +988,12 @@ void Manager::disposPlayer() {
         vec = math::Vec3(s + c * 0.0f, 0.0f, s * 0.0f - c);
         vec.Normalize();
     }
-    std::list<party::Party*> parties;
-    for (chr::Chr& chr : g_Manager->m_PartyManager->m_ChrList) {
-        if (chr.m_ExistState != chr::EXIST_STATE_REMOVED && chr.m_StateReady) {
-            parties.push_back(chr::DynamicCast<party::Party>(&chr));
-        }
-    }
-    if (!parties.empty()) {
-        f32 px = x;
-        f32 py = y;
-        f32 pz = z;
-        math::Vec3 pos(px, py, pz);
+    std::list<party::Party*> parties = ActivePartyList(g_Manager->m_PartyManager);
+    f32 px = x;
+    f32 py = y;
+    f32 pz = z;
+    math::Vec3 pos(px, py, pz);
+    if (parties.begin() != parties.end()) {
         if (linkType == LINK_TYPE_BERO) {
             s32 idx = 1;
             for (party::Party* party : parties) {

@@ -942,10 +942,11 @@ void Npc::entry(const EntryData* data) {
             if (btlSetId[0] == '/') {
                 selectBattleSet();
             } else {
-                res::ResElf* elf = s_BattleDataRes.getAs<res::ResElf>();
+                fs::ElfFile* file =
+                    s_BattleDataRes.get() != nullptr ? s_BattleDataRes.getAs<res::ResElf>()->m_File : nullptr;
                 const btl::data::BattleGroupData* group =
                     static_cast<const btl::data::BattleGroupData*>(
-                        elf->getSymbol("wld::btl::data::btlgrp_tbl"));
+                        file->getSymbol("wld::btl::data::btlgrp_tbl"));
                 for (; group->name != nullptr; group++) {
                     if (std::strcmp(group->name, btlSetId) == 0) {
                         setBattleGroup(group);
@@ -1051,9 +1052,10 @@ void Npc::entry(const EntryData* data) {
         setHammerHitOffsetPos(math::Vec3(modelData->m_HammerHitOffset.x, modelData->m_HammerHitOffset.y,
                                          modelData->m_HammerHitOffset.z));
     } else {
+        f32 hammerMargin = collision::dbg::g_DebugFlag.m_138;
         setSeparateHammerHit(true);
         math::Vec3 baseSize(modelData->m_HitWidth, modelData->m_HitHeight, modelData->m_HitDepth);
-        setHammerHitSize(baseSize + math::Vec3(1.0f, 0.0f, 1.0f) * collision::dbg::g_DebugFlag.m_138);
+        setHammerHitSize(baseSize + math::Vec3(1.0f, 0.0f, 1.0f) * hammerMargin);
         setHammerHitOffsetPos(math::Vec3(modelData->m_HitOffset.x, modelData->m_HitOffset.y,
                                          modelData->m_HitOffset.z));
         if (collision::dbg::g_DebugFlag.m_0da && dispos->enemy) {
@@ -1102,10 +1104,15 @@ void Npc::entry(const EntryData* data) {
     }
     applyDir(true, false);
 
+    NpcArea prowl = m_DisposProwlArea;
+    math::Vec3 center(prowl.center.x, prowl.center.y, prowl.center.z);
+    f32 sizeX = prowl.size.x;
+    f32 sizeZ = prowl.size.z;
     m_ActionWork.m_AdditionalEntry = data->fromDispos;
     m_Position = data->forcePos ? math::Vec3(data->pos.x, data->pos.y, data->pos.z)
                                 : math::Vec3(dispos->pos.x, dispos->pos.y, dispos->pos.z);
     m_Rot = math::Vec3(0.0f, data->forceDir ? data->dir : dispos->rot, 0.0f);
+    s32 prowlStep = m_ProwlStep;
 
     m_WalkMoveSpeed = m_Data->walkSpeed > 0.0f ? m_Data->walkSpeed : 0.065f;
     m_ChaseMoveSpeed = m_Data->chaseSpeed > 0.0f ? m_Data->chaseSpeed : 0.2f;
@@ -1114,24 +1121,35 @@ void Npc::entry(const EntryData* data) {
     m_View.top = *(m_DisposViewTop != 0.0f ? &m_DisposViewTop : &m_Data->viewTop);
     m_View.bottom = *(m_DisposViewBottom != 0.0f ? &m_DisposViewBottom : &m_Data->viewBottom);
 
-    math::Vec3 center(m_DisposProwlArea.center.x, m_DisposProwlArea.center.y, m_DisposProwlArea.center.z);
-    f32 sizeX = m_DisposProwlArea.size.x;
-    f32 sizeZ = m_DisposProwlArea.size.z;
-    m_ProwlArea = m_DisposProwlArea;
+    m_TraceArea.center.x = m_DisposTraceArea.center.x;
+    m_TraceArea.center.y = m_DisposTraceArea.center.y;
     m_ProwlType = m_DisposProwlType;
-    m_TraceArea = m_DisposTraceArea;
+    m_ProwlArea.center.x = prowl.center.x;
+    m_ProwlArea.center.y = prowl.center.y;
+    m_ProwlArea.center.z = prowl.center.z;
+    m_ProwlArea.size.x = prowl.size.x;
+    m_ProwlArea.size.z = prowl.size.z;
+    m_TraceArea.center.z = m_DisposTraceArea.center.z;
+    m_TraceArea.size.x = m_DisposTraceArea.size.x;
+    m_TraceArea.size.z = m_DisposTraceArea.size.z;
+    m_TraceArea.size.y = m_DisposTraceArea.size.y;
+    m_ProwlArea.size.y = prowl.size.y;
+    m_TraceArea.rot = m_DisposTraceArea.rot;
+    m_ProwlArea.rot = prowl.rot;
 
-    math::Mtx43 rot = math::Mtx43::Identity();
-    rot.SetRotate(math::Vec3(
-        0.0f, static_cast<f32>(m_ProwlStep) * (nn::util::detail::FloatPi / nn::util::detail::FloatDegree180),
-        0.0f));
-    math::Vec3 right = rot.TransformNormal(math::Vec3(sizeX, 0.0f, 0.0f));
-    math::Vec3 left = rot.TransformNormal(math::Vec3(-sizeX, 0.0f, 0.0f));
-    math::Vec3 front = rot.get_axis_z() * sizeZ;
-    m_ProwlPoints[0] = center + (left - front);
-    m_ProwlPoints[1] = center + (right - front);
-    m_ProwlPoints[2] = center + (right + front);
-    m_ProwlPoints[3] = center + (left + front);
+    {
+        math::Mtx43 rot = math::Mtx43::Identity();
+        rot.SetRotate(math::Vec3(
+            0.0f, static_cast<f32>(prowlStep) * (nn::util::detail::FloatPi / nn::util::detail::FloatDegree180),
+            0.0f));
+        math::Vec3 right = rot.TransformNormal(math::Vec3(sizeX, 0.0f, 0.0f));
+        math::Vec3 left = rot.TransformNormal(math::Vec3(-sizeX, 0.0f, 0.0f));
+        math::Vec3 front = rot.get_axis_z() * sizeZ;
+        m_ProwlPoints[0] = center + (left - front);
+        m_ProwlPoints[1] = center + (right - front);
+        m_ProwlPoints[2] = center + (right + front);
+        m_ProwlPoints[3] = center + (left + front);
+    }
 
     m_ViewLineDisabled = dispos->viewLineDisabled;
 
@@ -1213,23 +1231,22 @@ void Npc::entry(const EntryData* data) {
     m_BattleParam54 = m_Data->battleParam54;
     m_Floating = m_Data->floating;
 
-    {
-        chr::ModelFilter filter;
-        const char* textureSuffix =
-            (m_Data->texture != nullptr &&
-             static_cast<u32>(m_Direction.m_PeraType - 1) <= 3)
-                ? m_Data->texture
-                : nullptr;
-        m_ModelLoads.setup(reinterpret_cast<const chr::ModelData*>(modelData), true, textureSuffix, false, filter);
+    if (m_Data->texture != nullptr && static_cast<u32>(m_Direction.m_PeraType - 1) <= 3) {
+        m_ModelLoads.setup(reinterpret_cast<const chr::ModelData*>(modelData), true, m_Data->texture, false,
+                           chr::ModelFilter());
+    } else {
+        m_ModelLoads.setup(reinterpret_cast<const chr::ModelData*>(modelData), true, nullptr, false,
+                           chr::ModelFilter());
     }
 
+    bool noLight = (modelData->m_Files->m_Kind == 0);
     std::string objName(m_Name);
     if (m_Prowl != nullptr && std::strcmp(m_StateManager.m_DisposName, objName.c_str()) != 0) {
         objName = std::string(m_StateManager.m_DisposName);
     }
-    bool noLight = (modelData->m_Files->m_Kind == 0);
     m_ModelLoads.m_ModelKind = noLight ? 1 : 0;
-    m_ModelLoads.m_Set->build(m_ModelLoads.m_Model.get(), objName.c_str(), noLight);
+    const char* objNameStr = objName.c_str();
+    m_ModelLoads.m_Set->build(m_ModelLoads.m_Model.get(), objNameStr, noLight);
 
     if (m_Data->texture != nullptr && static_cast<u32>(m_Direction.m_PeraType - 1) >= 4) {
         m_ModelLoads.m_Model->getObj()->replaceTexture("Main_Albedo", m_Data->texture);
@@ -1241,14 +1258,14 @@ void Npc::entry(const EntryData* data) {
         if (m_Data->fixPera) {
             m_Direction.setPeraType(chr::PeraType_Normal);
         } else {
-            m_Direction.setPeraType(m_ModelLoads.m_ModelKind == 1 && m_ModelLoads.hasBackModel()
-                                        ? chr::PeraType_HaveBackModel
-                                        : chr::PeraType_Normal);
+            if (m_ModelLoads.m_ModelKind == 1 && m_ModelLoads.hasBackModel()) {
+                m_Direction.setPeraType(chr::PeraType_HaveBackModel);
+            } else {
+                m_Direction.setPeraType(chr::PeraType_Normal);
+            }
+            m_Direction.m_CheckFront = m_ModelLoads.hasBackModel();
+            m_Direction.m_FrontOnly = m_ModelLoads.hasNoBackModel();
         }
-    } else {
-        m_Direction.setPeraType(chr::PeraType_Normal);
-        m_Direction.m_CheckFront = m_ModelLoads.hasBackModel();
-        m_Direction.m_FrontOnly = m_ModelLoads.hasNoBackModel();
     }
 
     char scriptPath[0x80] = {};
@@ -1260,29 +1277,27 @@ void Npc::entry(const EntryData* data) {
 
     as::ScriptHandle npcScript = m_Script.getAs<res::ResScript>()->getScript();
     for (s32 i = 0; i < ACTION_TYPE_COUNT; i++) {
+        const char* category = s_ActionTypeNames[i].category;
         as::string funcName =
             m_Data->scriptPrefix != nullptr
-                ? as::string(as::string(m_Data->scriptPrefix) + "::" + s_ActionTypeNames[i].suffix)
-                : as::string(s_ActionTypeNames[i].suffix);
-        SetScriptFunc(&m_ActionWork.m_Actions[i], m_ActionWork.m_ActionNames[i], funcName.c_str(), s_ActionTypeNames[i].suffix,
-                      as::ScriptHandle(npcScript.get()));
+                ? as::string(as::string(m_Data->scriptPrefix) + "::" + category)
+                : as::string(category);
+        SetScriptFunc(&m_ActionWork.m_Actions[i], m_ActionWork.m_ActionNames[i], funcName.c_str(),
+                      s_ActionTypeNames[i].suffix, as::ScriptHandle(npcScript.get()));
     }
 
     m_ActionScripts.m_Owner = chr::ChrHandle(this);
-    m_ActionScripts.m_Stopped = as::ContextHandle();
     m_ActionScripts.m_Funcs = m_ActionWork.m_Actions;
     m_ActionScripts.m_Num = ACTION_TYPE_COUNT;
     m_ActionScripts.m_Last = nullptr;
     m_ActionScripts.m_LastType = 0;
-    m_ActionScripts.m_Pending = as::ContextHandle();
+    m_ActionScripts.m_Stopped = as::ContextHandle();
     m_ActionScripts.m_Current = as::ContextHandle();
     m_ActionWork.m_Actions[ACTION_TYPE_INIT].m_Context = as::ContextHandle();
     m_ActionWork.m_Actions[ACTION_TYPE_INIT].m_Started = false;
     m_ActionWork.m_Actions[ACTION_TYPE_MAIN].m_Context = as::ContextHandle();
     m_ActionWork.m_Actions[ACTION_TYPE_MAIN].m_Started = false;
-    m_ActionWork.m_Actions[ACTION_TYPE_ENTRY].m_Context = as::ContextHandle();
-    m_ActionWork.m_Actions[ACTION_TYPE_ENTRY].m_Started = false;
-    for (u32 i = 3; i < m_ActionScripts.m_Num; i++) {
+    for (u32 i = 2; i < m_ActionScripts.m_Num; i++) {
         m_ActionScripts.m_Funcs[i].m_Context = as::ContextHandle();
         m_ActionScripts.m_Funcs[i].m_Started = false;
     }
@@ -1294,19 +1309,19 @@ void Npc::entry(const EntryData* data) {
                                      ? m_Gmap->m_ScriptRes.getAs<res::ResScript>()->getScript()
                                      : as::ScriptHandle();
     m_ActionWork.m_Actions[ACTION_TYPE_INIT].set("npc_init", m_DisposFuncInit, as::ScriptHandle(gmapScript.get()),
-                                    true, true, nullptr);
+                                                 true, true, nullptr);
     m_ActionWork.m_Actions[ACTION_TYPE_MAIN].set("npc_main", m_DisposFuncMain, as::ScriptHandle(gmapScript.get()),
-                                    true, true, nullptr);
+                                                 true, true, nullptr);
     m_ActionWork.m_Actions[ACTION_TYPE_ENTRY].set("npc_entry", m_DisposFuncEntry, as::ScriptHandle(gmapScript.get()),
-                                     true, true, nullptr);
-    m_ActionWork.m_Actions[ACTION_TYPE_REACTION].set("npc_action", m_DisposFuncAction, as::ScriptHandle(gmapScript.get()),
-                                        true, true, nullptr);
-    m_ActionWork.m_Actions[ACTION_TYPE_ESCAPED].set("npc_escaped", m_DisposFuncEscape, as::ScriptHandle(gmapScript.get()),
-                                       true, true, nullptr);
+                                                  true, true, nullptr);
+    m_ActionWork.m_Actions[ACTION_TYPE_REACTION].set("npc_action", m_DisposFuncAction,
+                                                     as::ScriptHandle(gmapScript.get()), true, true, nullptr);
+    m_ActionWork.m_Actions[ACTION_TYPE_ESCAPED].set("npc_escaped", m_DisposFuncEscape,
+                                                    as::ScriptHandle(gmapScript.get()), true, true, nullptr);
     m_ActionWork.m_Actions[ACTION_TYPE_EXIT].set("npc_exit", m_DisposFuncExit, as::ScriptHandle(gmapScript.get()),
-                                    true, true, nullptr);
+                                                 true, true, nullptr);
     m_ActionWork.m_Actions[ACTION_TYPE_TALK].set("npc_talk", m_DisposFuncTalk, as::ScriptHandle(gmapScript.get()),
-                                    true, true, nullptr);
+                                                 true, true, nullptr);
 
     if (m_DisposFuncTalk != nullptr) {
         s32 type = (m_Access != nullptr && m_Access->balloonType != 0) ? m_Access->balloonType : 2;
@@ -1334,21 +1349,27 @@ void Npc::entry(const EntryData* data) {
             }
         }
         std::uniform_int_distribution<s32> dist(0, static_cast<s32>(endFrame) / 2);
-        m_ModelLoads.m_Model->setAnimeFrame(static_cast<f32>(dist(math::g_RandomEngine)), 0);
+        s32 frame = dist(math::g_RandomEngine);
+        m_ModelLoads.m_Model->setAnimeFrame(static_cast<f32>(frame), 0);
     }
 
-    for (s32 i = 0; i < static_cast<s32>(m_ModelLoads.m_Model->m_Objs.size()); i++) {
+    for (s32 i = 0; i < static_cast<s32>(m_ModelLoads.m_Model.get()->m_Objs.size()); i++) {
         m_ModelLoads.m_Model->m_CurrentObj = i;
-        if (m_ModelLoads.m_Model->m_Objs[m_ModelLoads.m_Model->m_CurrentObj] != nullptr) {
-            m_ModelLoads.m_Model->m_Objs[m_ModelLoads.m_Model->m_CurrentObj]->obj->m_CastOmniShadow = true;
+        base::ModelUnit* unit = m_ModelLoads.m_Model->m_Objs.empty()
+                                    ? nullptr
+                                    : m_ModelLoads.m_Model->m_Objs[m_ModelLoads.m_Model->m_CurrentObj];
+        if (unit != nullptr) {
+            unit->obj->m_CastOmniShadow = true;
         }
     }
     m_ModelLoads.m_Model->m_CurrentObj = 0;
 
     if (static_cast<u32>(m_Direction.m_PeraType - 1) <= 3) {
-        for (s32 i = 0; i < static_cast<s32>(m_ModelLoads.m_Model->m_Objs.size()); i++) {
+        for (s32 i = 0; i < static_cast<s32>(m_ModelLoads.m_Model.get()->m_Objs.size()); i++) {
             m_ModelLoads.m_Model->m_CurrentObj = i;
-            base::ModelUnit* unit = m_ModelLoads.m_Model->m_Objs[m_ModelLoads.m_Model->m_CurrentObj];
+            base::ModelUnit* unit = m_ModelLoads.m_Model->m_Objs.empty()
+                                        ? nullptr
+                                        : m_ModelLoads.m_Model->m_Objs[m_ModelLoads.m_Model->m_CurrentObj];
             if (unit != nullptr) {
                 const std::type_info* type = reinterpret_cast<const std::type_info*>(unit->m_TypeInfo);
                 gfx::models::PeraChara* pera = *type == typeid(gfx::models::PeraChara)
@@ -1370,11 +1391,11 @@ void Npc::entry(const EntryData* data) {
     chr::SetupAfterReflection(this, "npc", 3, 0x80, 10);
 
     if (m_UseCameraFade) {
-        m_ModelLoads.m_Model->getObj()->getComponent<gfx::ModelFadeComponent>();
-    }
-    m_CameraFadeNear = m_DisposCameraFadeNear;
-    if (m_DisposDistEraseParent != nullptr) {
-        m_DistEraseParent = m_DisposDistEraseParent;
+        m_ModelLoads.m_Model->getCurrentObj()->getComponent<gfx::ModelFadeComponent>();
+        m_CameraFadeNear = m_DisposCameraFadeNear;
+        if (m_DisposDistEraseParent != nullptr) {
+            m_DistEraseParent = m_DisposDistEraseParent;
+        }
     }
 
     if (std::strcmp(pouch::g_PouchData->courseName.c_str(), "bom") == 0) {
@@ -1412,8 +1433,8 @@ static void ApplyBattleGroup(Npc* npc, const char* id) {
 
 // 0x7100407204
 void Npc::selectBattleSet() {
-    const char* flagName = m_BattleSetFlag;
     m_BattleSetData.clear();
+    const char* flagName = m_BattleSetFlag;
     bool flag = flagName != nullptr ? pouch::g_Switch->getGswf(flagName) : false;
 
     s32 count = 0;
@@ -1437,7 +1458,12 @@ void Npc::selectBattleSet() {
             }
         }
     } addCandidate = {flag, names, weights, count};
-    addCandidate(m_BattleSetName0, m_BattleSetWeight0, m_BattleSetCond0);
+    // The first candidate written out (count = 1, not count++): main sets count = 0 on its fail edges.
+    if (m_BattleSetName0 != nullptr && m_BattleSetWeight0 >= 1 && (flag ? m_BattleSetCond0 : !m_BattleSetCond0)) {
+        names[0] = m_BattleSetName0;
+        weights[0] = m_BattleSetWeight0;
+        count = 1;
+    }
     addCandidate(m_BattleSetName1, m_BattleSetWeight1, m_BattleSetCond1);
     addCandidate(m_BattleSetName2, m_BattleSetWeight2, m_BattleSetCond2);
     addCandidate(m_BattleSetName3, m_BattleSetWeight3, m_BattleSetCond3);
@@ -2218,6 +2244,16 @@ static inline const math::Vec3& ProwlPoint(const Npc* npc, s32 index) {
     return npc->m_ProwlPoints[static_cast<u32>(index)];
 }
 
+static inline const math::Vec3& ProwlPointIn(const math::Vec3* points, s32 index) {
+    while (index < 0) {
+        index += PROWL_POINT_MAX;
+    }
+    while (index >= PROWL_POINT_MAX) {
+        index -= PROWL_POINT_MAX;
+    }
+    return points[static_cast<u32>(index)];
+}
+
 // 0x710040c564
 void Npc::nextProwlPoint() {
     if (m_ProwlOrderSet) {
@@ -2225,7 +2261,10 @@ void Npc::nextProwlPoint() {
         return;
     }
     if (m_ProwlType == 1) {
-        math::Vec3 from = ProwlPoint(this, m_ProwlOrder);
+        // FAKE: the points reached through the first point's vector (a separate base gep that InstCombine
+        // does not merge): main computes &m_ProwlPoints at the top of this block for `from` and the first pass.
+        const math::Vec3* points = reinterpret_cast<const math::Vec3*>(&m_ProwlPoints[0]._v);
+        math::Vec3 from = ProwlPointIn(points, m_ProwlOrder);
         s32 next = m_ProwlOrder;
         for (s32 i = 0; i < PROWL_POINT_MAX; i++) {
             next += m_ProwlStep;
@@ -2239,10 +2278,13 @@ void Npc::nextProwlPoint() {
         }
         m_ProwlOrder = next + m_ProwlStep;
     } else if (m_ProwlType == 2) {
-        math::Vec3 from = ProwlPoint(this, m_ProwlOrder);
+        // The point's vector bound first and copied after the step is read: main computes its address,
+        // loads the step, then loads the point.
+        const float32x4_t& fromv = ProwlPoint(this, m_ProwlOrder)._v;
         // The step in a local (stored back when it flips): main adds next + step in the unrolled
         // passes. A do/while gives main's loop entry (no `cmp; b.lt` before the first pass).
         s32 step = m_ProwlStep;
+        math::Vec3 from(fromv);
         s32 next = m_ProwlOrder;
         s32 i = 0;
         do {

@@ -362,7 +362,7 @@ public:
     f32 m_BaseSpeed;              // 0x2434
     // Counted down by updateVisibility while the partner may jump; the BeginSlitMode state only
     // falls once it is 0 (provisional name).
-    s32 m_JumpWait;               // 0x2438
+    u32 m_JumpWait;               // 0x2438
     s32 m_StepCount;              // 0x243c
     bool m_StepCheckRecursive;    // 0x2440
     u8 pad_2441[0x2448 - 0x2441];
@@ -420,11 +420,11 @@ public:
     s32 m_StuckCount;             // 0x2650: frames the partner was found stuck in a row
     u8 pad_2654[0x2660 - 0x2654];
     math::Vec3 m_StuckTargetPos;  // 0x2660: the target's position at the last stuck test
-    s32 m_AirTime;                // 0x2670: cleared as the jump, fall, stop and moving states start
+    f32 m_AirTime;                // 0x2670: cleared as the jump, fall, stop and moving states start
     u8 pad_2674[0x2678 - 0x2674];
     // The names of the stops in force ("#no_name" for an unnamed one).
     std::vector<std::string> m_StopNames;  // 0x2678
-    s32 m_StopTime;               // 0x2690: reset by the first stop
+    f32 m_StopTime;               // 0x2690: reset by the first stop
     s32 m_FollowWait;             // 0x2694: frames before a lost partner counts as lost again
     s32 m_LostCount;              // 0x2698: frames the lost partner stayed away from its target
     // Debug draws (nothing in the game sets them): one with no draw left, the follow path, the follow rays.

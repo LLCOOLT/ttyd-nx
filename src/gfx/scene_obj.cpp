@@ -1314,13 +1314,16 @@ SceneObjOffscreen::SceneObjOffscreen(Manager& manager)
       m_Cameras(),
       m_CaptureParamTable(new CaptureParamTable("contents:/graphics/settings/capt/")) {
     m_HasOwnParams = true;
-    m_Params.m_EdgeColor._v = nn::util::neon::VectorSet(0.5882f, 0.5882f, 0.5882f, 0.0f);
+    m_Params.m_EdgeColor._v = nn::util::neon::VectorSet(150.0f / 255.0f, 150.0f / 255.0f, 150.0f / 255.0f, 0.0f);
     m_Params.m_DirLightColor._v = nn::util::neon::VectorSet(1.0f, 1.0f, 1.0f, 0.0f);
     _setup();
 }
 
 void SceneObjOffscreen::_setup() {
-    util::InitializeDepthStencilState(
+    // FAKE: each state goes to the finalizer with `m_Finalizer +=` instead of the helper's
+    // finalizer argument, and m_MaskClear/m_MaskMark are reached through member pointers, so that
+    // their addresses are not shared with the constructor's (main recomputes them from this).
+    m_Finalizer += util::InitializeDepthStencilState(
         &m_MaskWrite,
         [](nn::gfx::DepthStencilStateInfo& info) {
             info.SetStencilWriteMask(2);
@@ -1337,10 +1340,9 @@ void SceneObjOffscreen::_setup() {
             back.SetDepthPassOperation(nn::gfx::StencilOperation_Replace);
             back.SetComparisonFunction(nn::gfx::ComparisonFunction_Always);
             back.SetStencilRef(2);
-        },
-        &m_Finalizer);
-    util::InitializeDepthStencilState(
-        &m_MaskClear,
+        });
+    m_Finalizer += util::InitializeDepthStencilState(
+        &(this->*&SceneObjOffscreen::m_MaskClear),
         [](nn::gfx::DepthStencilStateInfo& info) {
             info.SetStencilWriteMask(1);
             info.SetDepthWriteEnabled(false);
@@ -1356,10 +1358,9 @@ void SceneObjOffscreen::_setup() {
             back.SetDepthPassOperation(nn::gfx::StencilOperation_Zero);
             back.SetComparisonFunction(nn::gfx::ComparisonFunction_NotEqual);
             back.SetStencilRef(3);
-        },
-        &m_Finalizer);
-    util::InitializeDepthStencilState(
-        &m_MaskMark,
+        });
+    m_Finalizer += util::InitializeDepthStencilState(
+        &(this->*&SceneObjOffscreen::m_MaskMark),
         [](nn::gfx::DepthStencilStateInfo& info) {
             info.SetStencilWriteMask(1);
             info.SetDepthWriteEnabled(false);
@@ -1375,8 +1376,7 @@ void SceneObjOffscreen::_setup() {
             back.SetDepthPassOperation(nn::gfx::StencilOperation_Replace);
             back.SetComparisonFunction(nn::gfx::ComparisonFunction_NotEqual);
             back.SetStencilRef(3);
-        },
-        &m_Finalizer);
+        });
 }
 
 // Draws the alpha of the shader-13 elements into both captures of "CaptureImage" (the one before

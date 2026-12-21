@@ -12,6 +12,7 @@
 #include "as/context.h"
 #include "as/handle.h"
 #include "as/string.h"
+#include "gfx/scene_obj.h"
 #include "math/random.h"
 #include "pouch/gsw_event.h"
 #include "pouch/pouch.h"
@@ -29,6 +30,7 @@
 #include "wld/btl/ui/ui.h"
 #include "wld/btl/unit/btlunit.h"
 #include "wld/btl/unit/parts.h"
+#include "wld/btl/unit/unit_fix_data.h"
 
 namespace wld {
 namespace btl {
@@ -278,10 +280,10 @@ inline const char* BattleGroupId() {
 }  // namespace
 
 // 1.0.1 skips the Happy Heart and Happy Flower badges in the tutorial lecture battles too (24740 bytes, was 24484 in
-// 1.0.0; data/version_diff.csv).
-// TODO(1.0.1): U in 1.0.1. Main keeps &m_SeqTurn in x22 (CodeGenPrepare leaves the address unsunk once it has more
-// than ~21 memory uses, so the lecture skips are separate blocks here: 23 uses); what is left is a regalloc swap of
-// w27/w28 in one SEQ_TURN_STATUS case (status recovery) and the tail block that follows from it.
+// 1.0.0; data/version_diff.csv). Main keeps &m_SeqTurn in x22 (CodeGenPrepare leaves the address unsunk once it has more
+// than ~21 memory uses, so the lecture skips are separate blocks here: 23 uses; unit_fix_data.h and scene_obj.h are
+// included so that BattleWork is one LLVM type with work.cpp's, else GVN splits the g_BattleWork phis and the uses
+// stay below the limit).
 // 0x71006bd2ec
 void CommandWork::seqTurn() {
     // Whether a unit of the state at hand had something to show, and whether one recovered.
@@ -381,12 +383,12 @@ void CommandWork::seqTurn() {
                     uiWork.m_Values[i].m_Type = unit::UNITWORK_INT;
                     uiWork.m_Values[i].m_Value = 0;
                 }
-                memset(uiWork.m_Data, 0, sizeof(uiWork.m_Data));
+                memset(uiWork.m_Text, 0, sizeof(uiWork.m_Text) + sizeof(f32) * 3);
                 uiWork.m_Place.m_Window = 8;
                 f32 frames = RuleDispTime(g_BattleWork);
                 uiWork.m_Values[0].m_Type = unit::UNITWORK_INT;
                 uiWork.m_Values[0].m_Value = param;
-                uiWork.m_Message.m_Frames = frames;
+                uiWork.m_Frames = frames;
                 ui::SetAnnounceText(uiWork, message);
                 g_BattleWork->m_UIManager->getUI<ui::UIArena>()->start();
                 return;
@@ -935,6 +937,11 @@ void CommandWork::seqTurn() {
                     RunRecoveryEvent(unit, "status_recovery", "subsetevt_status_recovery", -1);
                     any = true;
                     recovered = true;
+                } else {
+                    // FAKE: keeps the false paths merged before `if (recovered)` so SimplifyCFG does not duplicate
+                    // the check onto KoTurn != 0 and turn == 0, shrinking `any`'s LiveInterval below the hoisted -1
+                    // so greedy allocates -1 to w27 and `any` to w28 as in main (docs/FAKES.md).
+                    FAKE_BARRIER();
                 }
                 if (recovered) {
                     PlayRecoverySe(unit);

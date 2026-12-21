@@ -30,3 +30,10 @@ wld/chr/chr_handle
 # util::Handle<wld::res::Res>: main defines its vtable in the world manager unit next to
 # ResHandle's (Manager::loadNow<ResElf> stores it with adrp/add).
 wld/manager
+
+# pouch::GswEvent's vtable (and its D0/D2): main defines them in the pouch unit (D2 at 0x71002a785c,
+# after PouchData::initWork) and gfx::applyTrainEnvironment reaches the vtable through the GOT. The
+# message unit stays ahead of it: it keeps NpcHandle's vtable, which PouchData's constructor reaches
+# through the GOT.
+msg/message
+pouch/pouch

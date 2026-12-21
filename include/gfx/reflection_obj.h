@@ -158,7 +158,9 @@ public:
     bool m_HasCubeBase;       // 0xdf0: a shown reflection-map shape is a Cube with the Base target
     u8 pad_df1[0xdf4 - 0xdf1];
     s32 m_FaceShapeCount;     // 0xdf4: shapes drawn into the face target
-    UniformBuffer m_UniformBuffers[3];  // 0xdf8
+    UniformBuffer m_SceneUniforms;     // 0xdf8: the scene's ReflectionConstants
+    UniformBuffer m_ModelUniforms;     // 0xe98: the model reflections' ReflectionConstants
+    UniformBuffer m_CoatingUniforms;   // 0xf38: the CoatingConstants
     util::Sampler m_PointSampler;       // 0xfd8
     util::Sampler m_LinearSampler;      // 0x1058: linear with linear mips
     util::Sampler m_BilinearSampler;    // 0x10d8: linear without mip blending

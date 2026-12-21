@@ -10,13 +10,13 @@ namespace cam {
 
 // 0x71003d723c
 void Shift::reset() {
-    m_PrevPos[0] = 0.0f;
-    m_PrevPos[1] = 0.0f;
     m_Value = 0.0f;
     m_Speed = 0.0f;
     m_Rate = 0.0f;
     m_Count = 0.0f;
     m_Moving = 0.0f;
+    m_PrevPos[0] = 0.0f;
+    m_PrevPos[1] = 0.0f;
     m_Velocity._v = vsetq_lane_f32(0.0f, m_Velocity._v, 0);
     m_Velocity._v = vsetq_lane_f32(0.0f, m_Velocity._v, 1);
 }

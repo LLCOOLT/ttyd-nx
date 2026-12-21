@@ -997,7 +997,9 @@ static const s16* s_TobiLeapAnimes[3] = {s_TobiSuifuLeap, s_TobiElmosWalk, s_Tob
 
 // The end (-1) of the motion ids at `table`, looked for in at most 256 of them.
 static inline const s16* FindAnimeEnd(const s16* table) {
-    return std::find(table, table + 256, static_cast<s16>(-1));
+    const s16* end = table;
+    for (s32 i = 0; i < 256 && *end != -1; ++i, ++end) {}
+    return end;
 }
 
 // Gives `npc` a random step of `table` unless it already steps through that sequence.
@@ -1087,7 +1089,7 @@ static inline void UpdateHurt(muj_00::TobiWork* tobi) {
 
 // The NPC `npc` of the array index `i` walks across between its place `here` (facing `dir`) and
 // its seat on the other ship (g_ActionMode 2 on the deck).
-static inline void WalkAcross(wld::fld::nannpc::NanNpc* npc, u32 i, const math::Vec3& here, f32 dir,
+static inline void WalkAcross(wld::fld::nannpc::NanNpc* npc, u32 i, const math::Vec3& here, const f32& dir,
                               std::vector<muj_00::ShipCell>* cells, std::vector<muj_00::ShipCell>* others) {
     muj_00::TobiWork* tobi = static_cast<muj_00::TobiWork*>(npc->userWork);
     math::Vec3 seat(0.0f, 0.0f, 0.0f);
@@ -1103,10 +1105,10 @@ static inline void WalkAcross(wld::fld::nannpc::NanNpc* npc, u32 i, const math::
         tobi->m_StartFrame = sys::g_Counter;
         if (math::Randf(1.0f) >= 0.5f) {
             tobi->m_State = muj_00::TOBI_WAIT;
-            tobi->m_Duration = static_cast<s32>(math::Randf(1.0f) * 40.0f) * 2.0f;
+            tobi->m_Duration = std::floor(math::Randf(1.0f) * 40.0f) * 2.0f;
         } else {
             tobi->m_State = muj_00::TOBI_WAIT;
-            tobi->m_Duration = static_cast<s32>(math::Randf(1.0f) * 100.0f) * 2.0f + 80.0f;
+            tobi->m_Duration = std::floor(math::Randf(1.0f) * 100.0f) * 2.0f + 80.0f;
             ChangeAnime(npc, s_TobiAttackAnimes[tobi->m_Group]);
         }
         break;
@@ -1116,7 +1118,7 @@ static inline void WalkAcross(wld::fld::nannpc::NanNpc* npc, u32 i, const math::
         if (IsInCameraWay(at)) {
             f32 left = tobi->m_Duration - tobi->m_Timer;
             if (left > 90.0f) {
-                tobi->m_Timer += static_cast<s32>(left / 90.0f) * 90.0f;
+                tobi->m_Timer += std::floor(left / 90.0f) * 90.0f;
             }
         }
         f32 duration = tobi->m_Duration;
@@ -1124,8 +1126,8 @@ static inline void WalkAcross(wld::fld::nannpc::NanNpc* npc, u32 i, const math::
         tobi->m_Timer = timer;
         if (timer < duration) {
             if (timer >= 54.0f &&
-                static_cast<s32>((tobi->m_Duration - tobi->m_Timer) / 60.0f) <
-                    static_cast<s32>((duration - (timer - GetFrameRate())) / 60.0f)) {
+                std::floor((tobi->m_Duration - tobi->m_Timer) / 60.0f) <
+                    std::floor((duration - (timer - GetFrameRate())) / 60.0f)) {
                 UpdateHurt(tobi);
                 const s16** tables = s_TobiAttackAnimes;
                 if (math::Randf(1.0f) >= 0.5f && tobi->m_Hurt) {
@@ -1142,7 +1144,7 @@ static inline void WalkAcross(wld::fld::nannpc::NanNpc* npc, u32 i, const math::
             math::Vec3 to = state == muj_00::TOBI_WAIT ? seat : here;
             if (IsInCameraWay(to)) {
                 tobi->m_Timer = 0.0f;
-                tobi->m_Duration = static_cast<s32>(math::Randf(1.0f) * 120.0f) * 2.0f + 60.0f;
+                tobi->m_Duration = std::floor(math::Randf(1.0f) * 120.0f) * 2.0f + 60.0f;
                 UpdateHurt(tobi);
                 const s16** tables = s_TobiAttackAnimes;
                 if (math::Randf(1.0f) >= 0.5f && tobi->m_Hurt) {
@@ -1175,452 +1177,494 @@ static inline void WalkAcross(wld::fld::nannpc::NanNpc* npc, u32 i, const math::
             tobi->m_Timer = duration;
             t = duration;
         }
-        // The sway of the walk: up and down along the curve, faded in and out over 4 frames.
+        // The work again, read after the timer is stored. The sway of the walk (up and down along
+        // the curve, faded in and out over 4 frames) is worked out apart for each way.
+        muj_00::TobiWork* work = static_cast<muj_00::TobiWork*>(npc->userWork);
         f32 sway = 0.0f;
-        if (tobi->m_Duration >= 8.0f) {
-            f32 now = tobi->m_Timer;
-            f32 fade;
-            if (now < 4.0f) {
-                fade = now * 0.25f;
+        const f32* facing;
+        if (state == muj_00::TOBI_BACK) {
+            if (work->m_Duration >= 8.0f) {
+                f32 now = work->m_Timer;
+                f32 fade;
+                if (now < 4.0f) {
+                    fade = now * 0.25f;
+                } else {
+                    fade = 1.0f;
+                    if (now > work->m_Duration - 4.0f) {
+                        fade = (work->m_Duration - now) * 0.25f;
+                    }
+                }
+                f32 phase = std::fmodf(now + std::roundf(work->m_SwayPhase * work->m_SwayPeriod), work->m_SwayPeriod);
+                f32 period = work->m_SwayPeriod;
+                math::bezier::EasingParam ease(5, 3);
+                f32 x = 0.0f;
+                f32 k;
+                if (!(phase < 0.0f)) {
+                    x = phase > period ? period : phase / period;
+                }
+                if (x < 0.5f) {
+                    k = math::bezier::Evaluate<f32>(x, 0.5f, ease);
+                } else {
+                    k = math::bezier::Evaluate<f32>(0.5f, 0.5f, ease) - math::bezier::Evaluate<f32>(x - 0.5f, 0.5f, ease);
+                }
+                sway = fade * ((k - 0.5f) * 1.2f);
+                }
+                facing = &seatDir;
             } else {
-                fade = 1.0f;
-                if (now > tobi->m_Duration - 4.0f) {
-                    fade = (tobi->m_Duration - now) * 0.25f;
+            if (work->m_Duration >= 8.0f) {
+                f32 now = work->m_Timer;
+                f32 fade;
+                if (now < 4.0f) {
+                    fade = now * 0.25f;
+                } else {
+                    fade = 1.0f;
+                    if (now > work->m_Duration - 4.0f) {
+                        fade = (work->m_Duration - now) * 0.25f;
+                    }
+                }
+                f32 phase = std::fmodf(now + std::roundf(work->m_SwayPhase * work->m_SwayPeriod), work->m_SwayPeriod);
+                f32 period = work->m_SwayPeriod;
+                math::bezier::EasingParam ease(5, 3);
+                f32 x = 0.0f;
+                f32 k;
+                if (!(phase < 0.0f)) {
+                    x = phase > period ? period : phase / period;
+                }
+                if (x < 0.5f) {
+                    k = math::bezier::Evaluate<f32>(x, 0.5f, ease);
+                } else {
+                    k = math::bezier::Evaluate<f32>(0.5f, 0.5f, ease) - math::bezier::Evaluate<f32>(x - 0.5f, 0.5f, ease);
+                }
+                sway = fade * ((k - 0.5f) * 1.2f);
+                }
+                facing = &dir;
+            }
+            t /= duration;
+            f32 rest = 1.0f - t;
+            npc->pos = math::Vec3(work->m_From.get_x() * rest + work->m_To.get_x() * t + 0.0f,
+                                  sway + work->m_From.get_y() * rest + work->m_To.get_y() * t,
+                                  work->m_From.get_z() * rest + work->m_To.get_z() * t + 0.0f);
+            npc->dir = *facing;
+            if (timer >= duration) {
+                work->m_Timer = 0.0f;
+                work->m_State = state == muj_00::TOBI_BACK ? muj_00::TOBI_WAIT : muj_00::TOBI_SEAT_WAIT;
+                work->m_Duration = std::floor(math::Randf(1.0f) * 120.0f) * 2.0f + 60.0f;
+                UpdateHurt(tobi);
+                const s16** tables = s_TobiAttackAnimes;
+                if (math::Randf(1.0f) >= 0.5f && work->m_Hurt) {
+                    tables = s_TobiDamageAnimes;
+                }
+                ChangeAnime(npc, tables[work->m_Group]);
+            }
+            break;
+        }
+        }
+    }
+
+    // The NPC `npc` leaps across between its place `here` (facing `dir`) and its seat on the other
+    // ship (g_ActionMode 2 at sea), along GetJumpPos's arc.
+    static inline void LeapAcross(wld::fld::nannpc::NanNpc* npc, const math::Vec3& here, const f32& dir,
+                                  std::vector<muj_00::ShipCell>* cells, std::vector<muj_00::ShipCell>* others) {
+        muj_00::TobiWork* tobi = static_cast<muj_00::TobiWork*>(npc->userWork);
+        math::Vec3 seat(0.0f, 0.0f, 0.0f);
+        f32 seatDir;
+        f32 seatRate;
+        muj_00::GetCrowdPos(tobi->m_Param[0], tobi->m_Param[1], tobi->m_Param[2], tobi->m_Cell, others, cells, &seat,
+                            &seatDir, &seatRate);
+        s32 state = tobi->m_State;
+        switch (state) {
+        case muj_00::TOBI_START:
+            tobi->m_Timer = 0.0f;
+            if (math::Randf(1.0f) >= 0.5f) {
+                tobi->m_State = muj_00::TOBI_WAIT;
+                tobi->m_Duration = std::floor(math::Randf(1.0f) * 40.0f) * 2.0f;
+            } else {
+                tobi->m_State = muj_00::TOBI_WAIT;
+                tobi->m_Duration = std::floor(math::Randf(1.0f) * 100.0f) * 2.0f + 80.0f;
+                ChangeAnime(npc, s_TobiAttackAnimes[tobi->m_Group]);
+            }
+            break;
+        case muj_00::TOBI_WAIT:
+        case muj_00::TOBI_SEAT_WAIT: {
+            math::Vec3 at = state == muj_00::TOBI_WAIT ? here : seat;
+            if (IsInCameraWay(at)) {
+                f32 left = tobi->m_Duration - tobi->m_Timer;
+                if (left > 90.0f) {
+                    tobi->m_Timer += std::floor(left / 90.0f) * 90.0f;
                 }
             }
-            f32 phase = std::fmodf(now + std::roundf(tobi->m_SwayPhase * tobi->m_SwayPeriod), tobi->m_SwayPeriod);
-            f32 period = tobi->m_SwayPeriod;
-            math::bezier::EasingParam ease(5, 3);
-            f32 x = 0.0f;
-            f32 k;
-            if (!(phase < 0.0f)) {
-                x = phase > period ? period : phase / period;
-            }
-            if (x < 0.5f) {
-                k = math::bezier::Evaluate<f32>(x, 0.5f, ease);
+            f32 duration = tobi->m_Duration;
+            f32 timer = GetFrameRate() + tobi->m_Timer;
+            tobi->m_Timer = timer;
+            if (timer < duration) {
+                if (timer >= 54.0f &&
+                    std::floor((tobi->m_Duration - tobi->m_Timer) / 60.0f) <
+                        std::floor((duration - (timer - GetFrameRate())) / 60.0f)) {
+                    const s16** tables = s_TobiAttackAnimes;
+                    if (math::Randf(1.0f) >= 0.5f) {
+                        tables = s_TobiDamageAnimes;
+                    }
+                    ChangeAnime(npc, tables[tobi->m_Group]);
+                }
             } else {
-                k = math::bezier::Evaluate<f32>(0.5f, 0.5f, ease) - math::bezier::Evaluate<f32>(x - 0.5f, 0.5f, ease);
+                tobi->m_Timer = duration;
             }
-            sway = fade * ((k - 0.5f) * 1.2f);
-        }
-        f32 facing = state == muj_00::TOBI_BACK ? seatDir : dir;
-        t /= duration;
-        f32 rest = 1.0f - t;
-        npc->pos = math::Vec3(tobi->m_From.get_x() * rest + tobi->m_To.get_x() * t + 0.0f,
-                              sway + tobi->m_From.get_y() * rest + tobi->m_To.get_y() * t,
-                              tobi->m_From.get_z() * rest + tobi->m_To.get_z() * t + 0.0f);
-        npc->dir = facing;
-        if (timer >= duration) {
-            tobi->m_Timer = 0.0f;
-            tobi->m_State = state == muj_00::TOBI_BACK ? muj_00::TOBI_WAIT : muj_00::TOBI_SEAT_WAIT;
-            tobi->m_Duration = static_cast<s32>(math::Randf(1.0f) * 120.0f) * 2.0f + 60.0f;
-            UpdateHurt(tobi);
-            const s16** tables = s_TobiAttackAnimes;
-            if (math::Randf(1.0f) >= 0.5f && tobi->m_Hurt) {
-                tables = s_TobiDamageAnimes;
+            npc->dir = dir;
+            npc->pos = at;
+            if (timer >= duration) {
+                math::Vec3 to = state == muj_00::TOBI_WAIT ? seat : here;
+                if (IsInCameraWay(to)) {
+                    tobi->m_Timer = 0.0f;
+                    tobi->m_Duration = std::floor(math::Randf(1.0f) * 120.0f) * 2.0f + 60.0f;
+                    const s16** tables = s_TobiAttackAnimes;
+                    if (math::Randf(1.0f) >= 0.5f) {
+                        tables = s_TobiDamageAnimes;
+                    }
+                    const s16* table = tables[tobi->m_Group];
+                    if (FindAnimeEnd(npc->animeTable) != FindAnimeEnd(table)) {
+                        wld::fld::nannpc::SetAnimeTable(npc, table, -1.0f);
+                    }
+                    break;
+                }
+                tobi->m_From = at;
+                tobi->m_To = to;
+                // The top of the leap: 15 above the start, nearer the end the more it climbs.
+                f32 dx = to.get_x() - at.get_x();
+                f32 dz = to.get_z() - at.get_z();
+                f32 dy = to.get_y() - at.get_y();
+                f32 across = math::Vec3(dx, 0.0f, dz).Length();
+                f32 angle = GetAngleXZ(dy, -across);
+                tobi->m_Timer = 0.0f;
+                f32 top = at.get_y() + 15.0f;
+                if (angle > 180.0f) {
+                    angle -= 360.0f;
+                }
+                f32 k = (angle / 90.0f) * 0.5f + 0.5f;
+                math::Vec3 peak(k * to.get_x() + (1.0f - k) * at.get_x(), top, k * to.get_z() + (1.0f - k) * at.get_z());
+                f32 rise = (peak - at).Length();
+                f32 total = rise + (to - peak).Length();
+                tobi->m_Duration = total / 0.7f;
+                tobi->m_Height = top;
+                tobi->m_Peak = rise / total;
+                tobi->m_State = state == muj_00::TOBI_WAIT ? muj_00::TOBI_GO : muj_00::TOBI_BACK;
+                ChangeAnime(npc, s_TobiLeapAnimes[tobi->m_Group]);
             }
-            ChangeAnime(npc, tables[tobi->m_Group]);
+            break;
         }
-        break;
-    }
-    }
-}
-
-// The NPC `npc` leaps across between its place `here` (facing `dir`) and its seat on the other
-// ship (g_ActionMode 2 at sea), along GetJumpPos's arc.
-static inline void LeapAcross(wld::fld::nannpc::NanNpc* npc, const math::Vec3& here, f32 dir,
-                              std::vector<muj_00::ShipCell>* cells, std::vector<muj_00::ShipCell>* others) {
-    muj_00::TobiWork* tobi = static_cast<muj_00::TobiWork*>(npc->userWork);
-    math::Vec3 seat(0.0f, 0.0f, 0.0f);
-    f32 seatDir;
-    f32 seatRate;
-    muj_00::GetCrowdPos(tobi->m_Param[0], tobi->m_Param[1], tobi->m_Param[2], tobi->m_Cell, others, cells, &seat,
-                        &seatDir, &seatRate);
-    s32 state = tobi->m_State;
-    switch (state) {
-    case muj_00::TOBI_START:
-        tobi->m_Timer = 0.0f;
-        if (math::Randf(1.0f) >= 0.5f) {
-            tobi->m_State = muj_00::TOBI_WAIT;
-            tobi->m_Duration = static_cast<s32>(math::Randf(1.0f) * 40.0f) * 2.0f;
-        } else {
-            tobi->m_State = muj_00::TOBI_WAIT;
-            tobi->m_Duration = static_cast<s32>(math::Randf(1.0f) * 100.0f) * 2.0f + 80.0f;
-            ChangeAnime(npc, s_TobiAttackAnimes[tobi->m_Group]);
-        }
-        break;
-    case muj_00::TOBI_WAIT:
-    case muj_00::TOBI_SEAT_WAIT: {
-        math::Vec3 at = state == muj_00::TOBI_WAIT ? here : seat;
-        if (IsInCameraWay(at)) {
-            f32 left = tobi->m_Duration - tobi->m_Timer;
-            if (left > 90.0f) {
-                tobi->m_Timer += static_cast<s32>(left / 90.0f) * 90.0f;
+        case muj_00::TOBI_GO:
+        case muj_00::TOBI_BACK: {
+            f32 duration = tobi->m_Duration;
+            f32 timer = GetFrameRate() + tobi->m_Timer;
+            tobi->m_Timer = timer;
+            f32 t = timer;
+            if (timer >= duration) {
+                tobi->m_Timer = duration;
+                t = duration;
             }
-        }
-        f32 duration = tobi->m_Duration;
-        f32 timer = GetFrameRate() + tobi->m_Timer;
-        tobi->m_Timer = timer;
-        if (timer < duration) {
-            if (timer >= 54.0f &&
-                static_cast<s32>((tobi->m_Duration - tobi->m_Timer) / 60.0f) <
-                    static_cast<s32>((duration - (timer - GetFrameRate())) / 60.0f)) {
+            t /= duration;
+            const f32* facing;
+            if (state == muj_00::TOBI_BACK) {
+                math::Vec3 pos = muj_00::GetJumpPos(t, npc, s_TobiLandAnimes[tobi->m_Group]);
+                npc->pos = pos;
+                facing = &seatDir;
+            } else {
+                math::Vec3 pos = muj_00::GetJumpPos(t, npc, s_TobiLandAnimes[tobi->m_Group]);
+                npc->pos = pos;
+                facing = &dir;
+            }
+            npc->dir = *facing;
+            if (timer >= duration) {
+                tobi->m_Timer = 0.0f;
+                tobi->m_State = state == muj_00::TOBI_BACK ? muj_00::TOBI_WAIT : muj_00::TOBI_SEAT_WAIT;
+                tobi->m_Duration = std::floor(math::Randf(1.0f) * 120.0f) * 2.0f + 60.0f;
                 const s16** tables = s_TobiAttackAnimes;
                 if (math::Randf(1.0f) >= 0.5f) {
                     tables = s_TobiDamageAnimes;
                 }
                 ChangeAnime(npc, tables[tobi->m_Group]);
             }
-        } else {
-            tobi->m_Timer = duration;
+            break;
         }
-        npc->dir = dir;
-        npc->pos = at;
-        if (timer >= duration) {
-            math::Vec3 to = state == muj_00::TOBI_WAIT ? seat : here;
-            if (IsInCameraWay(to)) {
-                tobi->m_Timer = 0.0f;
-                tobi->m_Duration = static_cast<s32>(math::Randf(1.0f) * 120.0f) * 2.0f + 60.0f;
-                const s16** tables = s_TobiAttackAnimes;
-                if (math::Randf(1.0f) >= 0.5f) {
-                    tables = s_TobiDamageAnimes;
-                }
-                const s16* table = tables[tobi->m_Group];
-                if (FindAnimeEnd(npc->animeTable) != FindAnimeEnd(table)) {
-                    wld::fld::nannpc::SetAnimeTable(npc, table, -1.0f);
-                }
-                break;
-            }
-            tobi->m_From = at;
-            tobi->m_To = to;
-            // The top of the leap: 15 above the start, nearer the end the more it climbs.
-            f32 dx = to.get_x() - at.get_x();
-            f32 dz = to.get_z() - at.get_z();
-            f32 dy = to.get_y() - at.get_y();
-            f32 across = math::Vec3(dx, 0.0f, dz).Length();
-            f32 angle = GetAngleXZ(dy, -across);
-            tobi->m_Timer = 0.0f;
-            f32 top = at.get_y() + 15.0f;
-            if (angle > 180.0f) {
-                angle -= 360.0f;
-            }
-            f32 k = (angle / 90.0f) * 0.5f + 0.5f;
-            math::Vec3 peak(k * to.get_x() + (1.0f - k) * at.get_x(), top, k * to.get_z() + (1.0f - k) * at.get_z());
-            f32 rise = (peak - at).Length();
-            f32 total = rise + (to - peak).Length();
-            tobi->m_Duration = total / 0.7f;
-            tobi->m_Height = top;
-            tobi->m_Peak = rise / total;
-            tobi->m_State = state == muj_00::TOBI_WAIT ? muj_00::TOBI_GO : muj_00::TOBI_BACK;
-            ChangeAnime(npc, s_TobiLeapAnimes[tobi->m_Group]);
         }
-        break;
     }
-    case muj_00::TOBI_GO:
-    case muj_00::TOBI_BACK: {
-        f32 duration = tobi->m_Duration;
-        f32 timer = GetFrameRate() + tobi->m_Timer;
-        tobi->m_Timer = timer;
-        f32 t = timer;
-        if (timer >= duration) {
-            tobi->m_Timer = duration;
-            t = duration;
-        }
-        math::Vec3 pos = muj_00::GetJumpPos(t / duration, npc, s_TobiLandAnimes[tobi->m_Group]);
-        npc->pos = pos;
-        npc->dir = state == muj_00::TOBI_BACK ? seatDir : dir;
-        if (timer >= duration) {
-            tobi->m_Timer = 0.0f;
-            tobi->m_State = state == muj_00::TOBI_BACK ? muj_00::TOBI_WAIT : muj_00::TOBI_SEAT_WAIT;
-            tobi->m_Duration = static_cast<s32>(math::Randf(1.0f) * 120.0f) * 2.0f + 60.0f;
-            const s16** tables = s_TobiAttackAnimes;
-            if (math::Randf(1.0f) >= 0.5f) {
-                tables = s_TobiDamageAnimes;
-            }
-            ChangeAnime(npc, tables[tobi->m_Group]);
-        }
-        break;
-    }
-    }
-}
 
-// Places the crowd's NPCs `first` to `first + count - 1` from `array` (`len` floats per NPC):
-// standing on or between the ships of `cells` and `others` (GetCrowdPos), flying over in arcs
-// (GetJumpPos) with the motions `anime` and `anime2`, and the motion override history
-// `override`.
-// 0x7100a41b50
-void muj_00::PlaceCrowd(CScriptArray& array, s32 len, std::vector<ShipCell>* cells, std::vector<ShipCell>* others,
-                        s32 first, s32 count, const s16* anime, const s16* anime2, const u16** override) {
-    f32* rates = g_AdjustRates;
-    bool adjusting = (rates[0] != 0.0f) | (rates[1] != 0.0f) | (rates[2] != 0.0f) | (rates[3] != 0.0f) |
-                     (rates[4] != 0.0f);
-    u32 i = 0;
-    do {
-        u32 index = first + i;
-        wld::fld::nannpc::NanNpc* npc = &wld::fld::nannpc::g_Work.table[index];
-        if (index - 10 >= 295) {
-            npc->pos = math::Vec3(0.0f, -1000.0f, 0.0f);
-            continue;
-        }
-        u32 base = (index - 10) * len;
-        s32 cell = static_cast<s32>(*static_cast<f32*>(array.At(base)));
-        f32 u = *static_cast<f32*>(array.At(base + 1));
-        f32 v = *static_cast<f32*>(array.At(base + 2));
-        f32 h = *static_cast<f32*>(array.At(base + 3));
-        // The second crowd on the deck closes in on the event by the adjustment rates.
-        if (adjusting && cell == -2 && index - 105 < 100) {
-            f32 rate = rates[i * 53 % 113 % 5];
-            f32 rest = 1.0f - rate;
-            u = (u * 0.6f + 0.0f) * rate + u * rest;
-            v = (v * 0.6f + 6.0f) * rate + v * rest;
-            h = (h * 0.6f + 1.0f) * rate + h * rest;
-        }
-        math::Vec3 pos(0.0f, 0.0f, 0.0f);
-        f32 dir;
-        f32 rate;
-        s32 where = GetCrowdPos(u, v, h, cell, cells, others, &pos, &dir, &rate);
-        if (where == 3) {
-            // In a cell of a ship: tilted with the deck, seen from the camera.
-            npc->dir = dir;
-            npc->pos = pos;
-            if (anime2 != nullptr) {
-                ChangeAnime(npc, anime2);
+    // Places the crowd's NPCs `first` to `first + count - 1` from `array` (`len` floats per NPC):
+    // standing on or between the ships of `cells` and `others` (GetCrowdPos), flying over in arcs
+    // (GetJumpPos) with the motions `anime` and `anime2`, and the motion override history
+    // `override`.
+    // 0x7100a41b50
+    void muj_00::PlaceCrowd(CScriptArray& array, s32 len, std::vector<ShipCell>* cells, std::vector<ShipCell>* others,
+                            s32 first, s32 count, const s16* anime, const s16* anime2, const u16** override) {
+        f32* rates = g_AdjustRates;
+        bool adjusting = (rates[0] != 0.0f) | (rates[1] != 0.0f) | (rates[2] != 0.0f) | (rates[3] != 0.0f) |
+                         (rates[4] != 0.0f);
+        u32 i = 0;
+        do {
+            u32 index = first + i;
+            wld::fld::nannpc::NanNpc* npc = &wld::fld::nannpc::g_Work.table[index];
+            if (index - 10 >= 295) {
+                npc->pos = math::Vec3(0.0f, -1000.0f, 0.0f);
+                continue;
             }
-            f32 angle = std::fmodf(wld::cam::GetCamera()->m_View->m_RotDeg._v[1] - (180.0f - npc->dir), 360.0f);
-            angle = std::fmodf(angle + 360.0f, 360.0f) + 0.0f;
-            if (angle > 180.0f) {
-                angle -= 360.0f;
+            u32 base = (index - 10) * len;
+            s32 cell = static_cast<s32>(*static_cast<f32*>(array.At(base)));
+            f32 u = *static_cast<f32*>(array.At(base + 1));
+            f32 v = *static_cast<f32*>(array.At(base + 2));
+            f32 h = *static_cast<f32*>(array.At(base + 3));
+            // The second crowd on the deck closes in on the event by the adjustment rates.
+            if (adjusting && cell == -2 && index - 105 < 100) {
+                f32 rate = rates[i * 53 % 113 % 5];
+                f32 rest = 1.0f - rate;
+                u = (u * 0.6f + 0.0f) * rate + u * rest;
+                v = (v * 0.6f + 6.0f) * rate + v * rest;
+                h = (h * 0.6f + 1.0f) * rate + h * rest;
             }
-            angle = __builtin_fabsf(angle);
-            if (angle > 90.0f) {
-                angle = 180.0f - angle;
+            math::Vec3 pos(0.0f, 0.0f, 0.0f);
+            f32 dir;
+            f32 rate;
+            s32 where = GetCrowdPos(u, v, h, cell, cells, others, &pos, &dir, &rate);
+            if (where == 3) {
+                // In a cell of a ship: tilted with the deck, seen from the camera.
+                npc->dir = dir;
+                npc->pos = pos;
+                if (anime2 != nullptr) {
+                    ChangeAnime(npc, anime2);
+                }
+                f32 angle = std::fmodf(wld::cam::GetCamera()->m_View->m_RotDeg._v[1] - (180.0f - npc->dir), 360.0f);
+                angle = std::fmodf(angle + 360.0f, 360.0f) + 0.0f;
+                if (angle > 180.0f) {
+                    angle -= 360.0f;
+                }
+                angle = __builtin_fabsf(angle);
+                if (angle > 90.0f) {
+                    angle = 180.0f - angle;
+                }
+                npc->paper->rotX = rate * (1.0f - angle / 90.0f);
+                npc->paper->rotZ = rate * (angle / 90.0f);
+                npc->paper->rotCenterX = 0.8f;
+                npc->paper->rotCenterY = 3.0f;
+                npc->paper->basePosX = 0.8f;
+                npc->paper->basePosY = 3.0f;
+                continue;
             }
-            npc->paper->rotX = rate * (1.0f - angle / 90.0f);
-            npc->paper->rotZ = rate * (angle / 90.0f);
-            npc->paper->rotCenterX = 0.8f;
-            npc->paper->rotCenterY = 3.0f;
-            npc->paper->basePosX = 0.8f;
-            npc->paper->basePosY = 3.0f;
-            continue;
+            if (where == 2) {
+                if (g_ActionMode != 3) {
+                    if (g_ActionMode == 2) {
+                        WalkAcross(npc, i, pos, dir, cells, others);
+                        continue;
+                    }
+                    npc->dir = dir;
+                }
+                npc->pos = pos;
+                if (anime != nullptr) {
+                    ChangeAnime(npc, anime);
+                }
+            } else if (where == 1) {
+                if (g_ActionMode != 3) {
+                    if (g_ActionMode == 2) {
+                        LeapAcross(npc, pos, dir, cells, others);
+                        continue;
+                    }
+                    npc->dir = dir;
+                }
+                npc->pos = pos;
+                // A motion of the override history, picked by the NPC.
+                const s16* table = nullptr;
+                if (override != nullptr) {
+                    u32 odd = i & 1;
+                    s32 pick = static_cast<s32>((i * 37 + 163) % 181 * odd +
+                                                static_cast<s32>((179 - i) * 29 + 331) % 311 * (odd ^ 1)) %
+                                   11 +
+                               1;
+                    table = reinterpret_cast<const s16*>(override[pick]);
+                }
+                if (table != nullptr) {
+                    ChangeAnime(npc, table);
+                } else if (anime != nullptr) {
+                    ChangeAnime(npc, anime);
+                }
+            } else {
+                npc->pos = math::Vec3(0.0f, -1000.0f, 0.0f);
+                continue;
+            }
+            npc->paper->rotX = 0.0f;
+            npc->paper->rotZ = 0.0f;
+            npc->paper->rotCenterX = 0.0f;
+            npc->paper->rotCenterY = 0.0f;
+            npc->paper->basePosX = 0.0f;
+            npc->paper->basePosY = 0.0f;
+        } while (++i != static_cast<u32>(count));
+    }
+
+    // The crowd's frame: the three crowds placed clear of the two ships, and the override and
+    // adjustment histories moved on by one frame.
+    // 0x7100a45510
+    static void nannpc_main_func(CScriptArray& nannpc_array, s32 nannpc_array_len) {
+        std::vector<muj_00::ShipCell> crtz;
+        bool noCrtz = true;
+        {
+            wld::fld::mobj::MobjHandle crtzShip =
+                wld::fld::mobj::GetHandle("Mobj_ShipCRTZ", wld::fld::mobj::MobjHandle(nullptr));
+            if (crtzShip.get() != nullptr) {
+                muj_00::CollectShipCells(wld::fld::mobj::MobjHandle(crtzShip.get()), 2, &crtz);
+                noCrtz = false;
+            }
         }
-        if (where == 2) {
-            if (g_ActionMode != 3) {
-                if (g_ActionMode == 2) {
-                    WalkAcross(npc, i, pos, dir, cells, others);
-                    continue;
+        std::vector<muj_00::ShipCell> pkd;
+        bool noPkd = true;
+        {
+            wld::fld::mobj::MobjHandle pkdShip =
+                wld::fld::mobj::GetHandle("Mobj_ShipPKD", wld::fld::mobj::MobjHandle(nullptr));
+            if (pkdShip.get() != nullptr) {
+                muj_00::CollectShipCells(wld::fld::mobj::MobjHandle(pkdShip.get()), 3, &pkd);
+                noPkd = false;
+            }
+        }
+        std::memmove(&muj_00::g_SuifuAnimeOverride[1], &muj_00::g_SuifuAnimeOverride[0],
+                     sizeof(muj_00::g_SuifuAnimeOverride) - sizeof(muj_00::g_SuifuAnimeOverride[0]));
+        std::memmove(&muj_00::g_Dai3AnimeOverride[1], &muj_00::g_Dai3AnimeOverride[0],
+                     sizeof(muj_00::g_Dai3AnimeOverride) - sizeof(muj_00::g_Dai3AnimeOverride[0]));
+        if (!noCrtz & !noPkd) {
+            muj_00::PlaceCrowd(nannpc_array, nannpc_array_len, &crtz, &pkd, 10, 95, s_SuifuAnime1, s_SuifuAnime1,
+                               muj_00::g_SuifuAnimeOverride);
+            muj_00::PlaceCrowd(nannpc_array, nannpc_array_len, &crtz, &pkd, 105, 100, s_Crowd2Anime, s_Crowd2Anime,
+                               nullptr);
+            u32 dai3 = muj_00::g_Dai3Anime;
+            muj_00::PlaceCrowd(nannpc_array, nannpc_array_len, &pkd, &crtz, 205, 100,
+                               s_Dai3Animes[dai3], s_Dai3Animes2[dai3],
+                               muj_00::g_Dai3AnimeOverride);
+        }
+        f32* rates = muj_00::g_AdjustRates;
+        if (rates[0] != 0.0f || rates[1] != 0.0f || rates[2] != 0.0f || rates[3] != 0.0f || rates[4] != 0.0f) {
+            std::memmove(&rates[1], &rates[0], sizeof(f32) * 4);
+        }
+    }
+
+    // Gives each NPC of the three crowds its flying work, with four values per NPC from
+    // `nannpc_array2` (`nannpc_array_len` floats per NPC): its wait and three parameters.
+    // 0x7100a45890
+    static void tobikakaru_init(CScriptArray& nannpc_array2, s32 nannpc_array_len) {
+        muj_00::TobiWork* tobi = static_cast<muj_00::TobiWork*>(g_ScriptAllocator.Allocate(0x7260, 0x20));
+        muj_00::g_TobiWork = tobi;
+        muj_00::g_AvoidCamera = false;
+        // The three crowds' npcs (from 10, 105 and 205) read their rows of the array in turn.
+        auto initGroup = [&](s64 group, s32 first, s32 count, u32 start) {
+            for (s32 i = 0; i < count; i++, tobi++) {
+                wld::fld::nannpc::NanNpc* npc = &wld::fld::nannpc::g_Work.table[first + i];
+                u32 k = start + i * nannpc_array_len;
+                npc->mode = 0;
+                npc->userWork = tobi;
+                tobi->m_Group = group;
+                tobi->m_State = muj_00::TOBI_START;
+                tobi->m_Cell = static_cast<s32>(*static_cast<f32*>(nannpc_array2.At(k)));
+                tobi->m_Param[0] = *static_cast<f32*>(nannpc_array2.At(k + 1));
+                tobi->m_Param[1] = *static_cast<f32*>(nannpc_array2.At(k + 2));
+                tobi->m_Param[2] = *static_cast<f32*>(nannpc_array2.At(k + 3));
+            }
+        };
+        initGroup(0, 10, 95, 0);
+        initGroup(1, 105, 100, nannpc_array_len * 95);
+        initGroup(2, 205, 100, nannpc_array_len * 195);
+    }
+
+    // The crowds land: the sailors and the minions stop flying and take a random step of their
+    // motions, the second crowd only stops.
+    // 0x7100a45aa0
+    static void tobikakaru_end() {
+        for (s32 i = 0; i < 95; i++) {
+            wld::fld::nannpc::NanNpc* npc = &wld::fld::nannpc::g_Work.table[10 + i];
+            npc->update = nullptr;
+            SetRandomStep(npc, s_SuifuAnime1);
+        }
+        for (s32 i = 0; i < 100; i++) {
+            wld::fld::nannpc::g_Work.table[105 + i].update = nullptr;
+        }
+        for (s32 i = 0; i < 100; i++) {
+            wld::fld::nannpc::NanNpc* npc = &wld::fld::nannpc::g_Work.table[205 + i];
+            npc->update = nullptr;
+            SetRandomStep(npc, s_Dai3AnimeAfford);
+        }
+    }
+
+    // A sailor looking about: in mode 1 or 2 it takes a random step of that motion, then (mode 101)
+    // it turns round every 21 to 42 frames.
+    // 0x7100a45df0
+    static void suifu_update(wld::fld::nannpc::NanNpc* npc) {
+        switch (npc->mode) {
+        case 0:
+            npc->mode = 101;
+            npc->lag = math::Randf(30.0f);
+            return;
+        case 1:
+            SetRandomStep(npc, s_SuifuAnime1);
+            npc->mode = 101;
+            npc->lag = math::Randf(30.0f);
+            return;
+        case 2:
+            SetRandomStep(npc, s_SuifuAnime2);
+            npc->mode = 101;
+            npc->lag = math::Randf(30.0f);
+            return;
+        default:
+            npc->lag = npc->lag - pouch::g_PouchData->fieldTimeStep;
+            if (npc->lag <= 0.0f) {
+                npc->lag = math::Randf(21.0f) + 21.0f;
+                f32 dir = npc->dir <= 180.0f ? 270.0f : 90.0f;
+                if (!(npc->dir >= 0.0f)) {
+                    dir = 90.0f;
                 }
                 npc->dir = dir;
             }
-            npc->pos = pos;
-            if (anime != nullptr) {
-                ChangeAnime(npc, anime);
-            }
-        } else if (where == 1) {
-            if (g_ActionMode != 3) {
-                if (g_ActionMode == 2) {
-                    LeapAcross(npc, pos, dir, cells, others);
-                    continue;
-                }
-                npc->dir = dir;
-            }
-            npc->pos = pos;
-            // A motion of the override history, picked by the NPC.
-            const s16* table = nullptr;
-            if (override != nullptr) {
-                u32 odd = i & 1;
-                s32 pick = static_cast<s32>((i * 37 + 163) % 181 * odd +
-                                            static_cast<s32>((179 - i) * 29 + 331) % 311 * (odd ^ 1)) %
-                               11 +
-                           1;
-                table = reinterpret_cast<const s16*>(override[pick]);
-            }
-            if (table != nullptr) {
-                ChangeAnime(npc, table);
-            } else if (anime != nullptr) {
-                ChangeAnime(npc, anime);
-            }
-        } else {
-            npc->pos = math::Vec3(0.0f, -1000.0f, 0.0f);
-            continue;
-        }
-        npc->paper->rotX = 0.0f;
-        npc->paper->rotZ = 0.0f;
-        npc->paper->rotCenterX = 0.0f;
-        npc->paper->rotCenterY = 0.0f;
-        npc->paper->basePosX = 0.0f;
-        npc->paper->basePosY = 0.0f;
-    } while (++i != static_cast<u32>(count));
-}
-
-// The crowd's frame: the three crowds placed clear of the two ships, and the override and
-// adjustment histories moved on by one frame.
-// 0x7100a45510
-static void nannpc_main_func(CScriptArray& nannpc_array, s32 nannpc_array_len) {
-    std::vector<muj_00::ShipCell> crtz;
-    bool noCrtz = true;
-    {
-        wld::fld::mobj::MobjHandle crtzShip =
-            wld::fld::mobj::GetHandle("Mobj_ShipCRTZ", wld::fld::mobj::MobjHandle(nullptr));
-        if (crtzShip.get() != nullptr) {
-            muj_00::CollectShipCells(wld::fld::mobj::MobjHandle(crtzShip.get()), 2, &crtz);
-            noCrtz = false;
+            return;
         }
     }
-    std::vector<muj_00::ShipCell> pkd;
-    bool noPkd = true;
-    {
-        wld::fld::mobj::MobjHandle pkdShip =
-            wld::fld::mobj::GetHandle("Mobj_ShipPKD", wld::fld::mobj::MobjHandle(nullptr));
-        if (pkdShip.get() != nullptr) {
-            muj_00::CollectShipCells(wld::fld::mobj::MobjHandle(pkdShip.get()), 3, &pkd);
-            noPkd = false;
-        }
-    }
-    std::memmove(&muj_00::g_SuifuAnimeOverride[1], &muj_00::g_SuifuAnimeOverride[0],
-                 sizeof(muj_00::g_SuifuAnimeOverride) - sizeof(muj_00::g_SuifuAnimeOverride[0]));
-    std::memmove(&muj_00::g_Dai3AnimeOverride[1], &muj_00::g_Dai3AnimeOverride[0],
-                 sizeof(muj_00::g_Dai3AnimeOverride) - sizeof(muj_00::g_Dai3AnimeOverride[0]));
-    if (!noCrtz & !noPkd) {
-        muj_00::PlaceCrowd(nannpc_array, nannpc_array_len, &crtz, &pkd, 10, 95, s_SuifuAnime1, s_SuifuAnime1,
-                           muj_00::g_SuifuAnimeOverride);
-        muj_00::PlaceCrowd(nannpc_array, nannpc_array_len, &crtz, &pkd, 105, 100, s_Crowd2Anime, s_Crowd2Anime,
-                           nullptr);
-        u32 dai3 = muj_00::g_Dai3Anime;
-        muj_00::PlaceCrowd(nannpc_array, nannpc_array_len, &pkd, &crtz, 205, 100,
-                           s_Dai3Animes[dai3], s_Dai3Animes2[dai3],
-                           muj_00::g_Dai3AnimeOverride);
-    }
-    f32* rates = muj_00::g_AdjustRates;
-    if (rates[0] != 0.0f || rates[1] != 0.0f || rates[2] != 0.0f || rates[3] != 0.0f || rates[4] != 0.0f) {
-        std::memmove(&rates[1], &rates[0], sizeof(f32) * 4);
-    }
-}
 
-// Gives each NPC of the three crowds its flying work, with four values per NPC from
-// `nannpc_array2` (`nannpc_array_len` floats per NPC): its wait and three parameters.
-// 0x7100a45890
-static void tobikakaru_init(CScriptArray& nannpc_array2, s32 nannpc_array_len) {
-    muj_00::TobiWork* tobi = static_cast<muj_00::TobiWork*>(g_ScriptAllocator.Allocate(0x7260, 0x20));
-    muj_00::g_TobiWork = tobi;
-    muj_00::g_AvoidCamera = false;
-    // The three crowds' npcs (from 10, 105 and 205) read their rows of the array in turn.
-    auto initGroup = [&](s64 group, s32 first, s32 count, u32 start) {
-        for (s32 i = 0; i < count; i++, tobi++) {
-            wld::fld::nannpc::NanNpc* npc = &wld::fld::nannpc::g_Work.table[first + i];
-            u32 k = start + i * nannpc_array_len;
-            npc->mode = 0;
-            npc->userWork = tobi;
-            tobi->m_Group = group;
-            tobi->m_State = muj_00::TOBI_START;
-            tobi->m_Cell = static_cast<s32>(*static_cast<f32*>(nannpc_array2.At(k)));
-            tobi->m_Param[0] = *static_cast<f32*>(nannpc_array2.At(k + 1));
-            tobi->m_Param[1] = *static_cast<f32*>(nannpc_array2.At(k + 2));
-            tobi->m_Param[2] = *static_cast<f32*>(nannpc_array2.At(k + 3));
-        }
-    };
-    initGroup(0, 10, 95, 0);
-    initGroup(1, 105, 100, nannpc_array_len * 95);
-    initGroup(2, 205, 100, nannpc_array_len * 195);
-}
+    const s32 NanNpcActionMode_Default = 0;  // 0x7100d4fd94
+    const s32 NanNpcActionMode_LookShip = 1;  // 0x7100d4fd98
+    const s32 NanNpcActionMode_Attack = 2;  // 0x7100d4fd9c
+    const s32 NanNpcActionMode_Event = 3;  // 0x7100d4fda0
+    const s32 NanNpcActionMode_num = 4;  // 0x7100d4fda4
+    const s32 NanNpcPhase_None = 0;  // 0x7100d4fda8
+    const s32 NanNpcPhase_Ground = 1;  // 0x7100d4fdac
+    const s32 NanNpcPhase_Floating = 2;  // 0x7100d4fdb0
+    const s32 NanNpcPhase_Sail = 3;  // 0x7100d4fdb4
+    const s32 NanNpcPhase_num = 4;  // 0x7100d4fdb8
 
-// The crowds land: the sailors and the minions stop flying and take a random step of their
-// motions, the second crowd only stops.
-// 0x7100a45aa0
-static void tobikakaru_end() {
-    for (s32 i = 0; i < 95; i++) {
-        wld::fld::nannpc::NanNpc* npc = &wld::fld::nannpc::g_Work.table[10 + i];
-        npc->update = nullptr;
-        SetRandomStep(npc, s_SuifuAnime1);
-    }
-    for (s32 i = 0; i < 100; i++) {
-        wld::fld::nannpc::g_Work.table[105 + i].update = nullptr;
-    }
-    for (s32 i = 0; i < 100; i++) {
-        wld::fld::nannpc::NanNpc* npc = &wld::fld::nannpc::g_Work.table[205 + i];
-        npc->update = nullptr;
-        SetRandomStep(npc, s_Dai3AnimeAfford);
-    }
-}
-
-// A sailor looking about: in mode 1 or 2 it takes a random step of that motion, then (mode 101)
-// it turns round every 21 to 42 frames.
-// 0x7100a45df0
-static void suifu_update(wld::fld::nannpc::NanNpc* npc) {
-    switch (npc->mode) {
-    case 0:
-        npc->mode = 101;
-        npc->lag = math::Randf(30.0f);
-        return;
-    case 1:
-        SetRandomStep(npc, s_SuifuAnime1);
-        npc->mode = 101;
-        npc->lag = math::Randf(30.0f);
-        return;
-    case 2:
-        SetRandomStep(npc, s_SuifuAnime2);
-        npc->mode = 101;
-        npc->lag = math::Randf(30.0f);
-        return;
-    default:
-        npc->lag = npc->lag - pouch::g_PouchData->fieldTimeStep;
-        if (npc->lag <= 0.0f) {
-            npc->lag = math::Randf(21.0f) + 21.0f;
-            f32 dir = npc->dir <= 180.0f ? 270.0f : 90.0f;
-            if (!(npc->dir >= 0.0f)) {
-                dir = 90.0f;
-            }
-            npc->dir = dir;
-        }
-        return;
-    }
-}
-
-const s32 NanNpcActionMode_Default = 0;  // 0x7100d4fd94
-const s32 NanNpcActionMode_LookShip = 1;  // 0x7100d4fd98
-const s32 NanNpcActionMode_Attack = 2;  // 0x7100d4fd9c
-const s32 NanNpcActionMode_Event = 3;  // 0x7100d4fda0
-const s32 NanNpcActionMode_num = 4;  // 0x7100d4fda4
-const s32 NanNpcPhase_None = 0;  // 0x7100d4fda8
-const s32 NanNpcPhase_Ground = 1;  // 0x7100d4fdac
-const s32 NanNpcPhase_Floating = 2;  // 0x7100d4fdb0
-const s32 NanNpcPhase_Sail = 3;  // 0x7100d4fdb4
-const s32 NanNpcPhase_num = 4;  // 0x7100d4fdb8
-
-// The script API of namespace `muj_00`.
-static as::RegisterGlobalProperty s_NanNpcActionMode_Default("muj_00", "const as_s32 NanNpcActionMode_Default", &NanNpcActionMode_Default);
-static as::RegisterGlobalProperty s_NanNpcActionMode_LookShip("muj_00", "const as_s32 NanNpcActionMode_LookShip", &NanNpcActionMode_LookShip);
-static as::RegisterGlobalProperty s_NanNpcActionMode_Attack("muj_00", "const as_s32 NanNpcActionMode_Attack", &NanNpcActionMode_Attack);
-static as::RegisterGlobalProperty s_NanNpcActionMode_Event("muj_00", "const as_s32 NanNpcActionMode_Event", &NanNpcActionMode_Event);
-static as::RegisterGlobalProperty s_NanNpcActionMode_num("muj_00", "const as_s32 NanNpcActionMode_num", &NanNpcActionMode_num);
-static as::RegisterGlobalProperty s_NanNpcPhase_None("muj_00", "const as_s32 NanNpcPhase_None", &NanNpcPhase_None);
-static as::RegisterGlobalProperty s_NanNpcPhase_Ground("muj_00", "const as_s32 NanNpcPhase_Ground", &NanNpcPhase_Ground);
-static as::RegisterGlobalProperty s_NanNpcPhase_Floating("muj_00", "const as_s32 NanNpcPhase_Floating", &NanNpcPhase_Floating);
-static as::RegisterGlobalProperty s_NanNpcPhase_Sail("muj_00", "const as_s32 NanNpcPhase_Sail", &NanNpcPhase_Sail);
-static as::RegisterGlobalProperty s_NanNpcPhase_num("muj_00", "const as_s32 NanNpcPhase_num", &NanNpcPhase_num);
-static as::RegisterGlobalFunction s_nannpc_mode_setup("muj_00", asFUNCTION(nannpc_mode_setup), "void nannpc_mode_setup()");
-static as::RegisterGlobalFunction s_muj_00_suifu_random_sub("muj_00", asFUNCTION(muj_00_suifu_random_sub), "void muj_00_suifu_random_sub()");
-static as::RegisterGlobalFunction s_muj_00_suifu_random_loop("muj_00", asFUNCTION(muj_00_suifu_random_loop), "void muj_00_suifu_random_loop()");
-static as::RegisterGlobalFunction s_suifu_kyorokyoro_start("muj_00", asFUNCTION(suifu_kyorokyoro_start), "void suifu_kyorokyoro_start(int nAnime)");
-static as::RegisterGlobalFunction s_suifu_kyorokyoro_end("muj_00", asFUNCTION(suifu_kyorokyoro_end), "void suifu_kyorokyoro_end(int nCode)");
-static as::RegisterGlobalFunction s_suifu_set_anime("muj_00", asFUNCTION(suifu_set_anime), "void suifu_set_anime(int nAnime)");
-static as::RegisterGlobalFunction s_suifu_set_anime_lag("muj_00", asFUNCTION(suifu_set_anime_lag), "void suifu_set_anime_lag(int nLag, int nAnime)");
-// The kinds 0 and 1 have no cells. Defined here: main's .bss has it after s_suifu_set_anime_lag.
-namespace muj_00 {
-__attribute__((visibility("hidden"))) ShipGrid g_ShipGrids[4] = {ShipGrid(0, 0, 0), ShipGrid(0, 0, 0), ShipGrid(4, 9, 2),
-                                                                 ShipGrid(5, 2, 3)};
-}  // namespace muj_00
-static as::RegisterGlobalFunction s_nannpc_set_action_mode("muj_00", asFUNCTION(nannpc_set_action_mode), "void nannpc_set_action_mode(s32 action_mode)");
-static as::RegisterGlobalFunction s_nannpc_get_action_mode("muj_00", asFUNCTION(nannpc_get_action_mode), "s32 nannpc_get_action_mode()");
-static as::RegisterGlobalFunction s_nannpc_set_dai3_anime_afford("muj_00", asFUNCTION(nannpc_set_dai3_anime_afford), "void nannpc_set_dai3_anime_afford()");
-static as::RegisterGlobalFunction s_nannpc_set_dai3_anime_fighting("muj_00", asFUNCTION(nannpc_set_dai3_anime_fighting), "void nannpc_set_dai3_anime_fighting()");
-static as::RegisterGlobalFunction s_nannpc_set_dai3_anime_loser("muj_00", asFUNCTION(nannpc_set_dai3_anime_loser), "void nannpc_set_dai3_anime_loser()");
-static as::RegisterGlobalFunction s_nannpc_change_anime_dai3_fall("muj_00", asFUNCTION(nannpc_change_anime_dai3_fall), "void nannpc_change_anime_dai3_fall(s32 phase)");
-static as::RegisterGlobalFunction s_nannpc_change_anime_dai3_default("muj_00", asFUNCTION(nannpc_change_anime_dai3_default), "void nannpc_change_anime_dai3_default(s32 phase)");
-static as::RegisterGlobalFunction s_nannpc_change_anime_suifu_glad("muj_00", asFUNCTION(nannpc_change_anime_suifu_glad), "void nannpc_change_anime_suifu_glad(s32 phase)");
-static as::RegisterGlobalFunction s_nannpc_change_anime_suifu_default("muj_00", asFUNCTION(nannpc_change_anime_suifu_default), "void nannpc_change_anime_suifu_default(s32 phase)");
-static as::RegisterGlobalFunction s_nannpc_main_func("muj_00", asFUNCTION(nannpc_main_func), "void nannpc_main_func(array<f32>& nannpc_array, s32 nannpc_array_len)");
-static as::RegisterGlobalFunction s_nannpc_adjus_elmost_init("muj_00", asFUNCTION(nannpc_adjus_elmost_init), "void nannpc_adjus_elmost_init(f32 adjustRate)");
-static as::RegisterGlobalFunction s_tobikakaru_init("muj_00", asFUNCTION(tobikakaru_init), "void tobikakaru_init(array<f32>& nannpc_array2, s32 nannpc_array_len)");
-static as::RegisterGlobalFunction s_tobikakaru_end("muj_00", asFUNCTION(tobikakaru_end), "void tobikakaru_end()");
-static as::RegisterGlobalFunction s_tobikakaru_avoid_camera_on("muj_00", asFUNCTION(tobikakaru_avoid_camera_on), "void tobikakaru_avoid_camera_on(const math::Vec3& eye, const math::Vec3& at, const f32 radius)");
-static as::RegisterGlobalFunction s_tobikakaru_avoid_camera_off("muj_00", asFUNCTION(tobikakaru_avoid_camera_off), "void tobikakaru_avoid_camera_off()");
+    // The script API of namespace `muj_00`.
+    static as::RegisterGlobalProperty s_NanNpcActionMode_Default("muj_00", "const as_s32 NanNpcActionMode_Default", &NanNpcActionMode_Default);
+    static as::RegisterGlobalProperty s_NanNpcActionMode_LookShip("muj_00", "const as_s32 NanNpcActionMode_LookShip", &NanNpcActionMode_LookShip);
+    static as::RegisterGlobalProperty s_NanNpcActionMode_Attack("muj_00", "const as_s32 NanNpcActionMode_Attack", &NanNpcActionMode_Attack);
+    static as::RegisterGlobalProperty s_NanNpcActionMode_Event("muj_00", "const as_s32 NanNpcActionMode_Event", &NanNpcActionMode_Event);
+    static as::RegisterGlobalProperty s_NanNpcActionMode_num("muj_00", "const as_s32 NanNpcActionMode_num", &NanNpcActionMode_num);
+    static as::RegisterGlobalProperty s_NanNpcPhase_None("muj_00", "const as_s32 NanNpcPhase_None", &NanNpcPhase_None);
+    static as::RegisterGlobalProperty s_NanNpcPhase_Ground("muj_00", "const as_s32 NanNpcPhase_Ground", &NanNpcPhase_Ground);
+    static as::RegisterGlobalProperty s_NanNpcPhase_Floating("muj_00", "const as_s32 NanNpcPhase_Floating", &NanNpcPhase_Floating);
+    static as::RegisterGlobalProperty s_NanNpcPhase_Sail("muj_00", "const as_s32 NanNpcPhase_Sail", &NanNpcPhase_Sail);
+    static as::RegisterGlobalProperty s_NanNpcPhase_num("muj_00", "const as_s32 NanNpcPhase_num", &NanNpcPhase_num);
+    static as::RegisterGlobalFunction s_nannpc_mode_setup("muj_00", asFUNCTION(nannpc_mode_setup), "void nannpc_mode_setup()");
+    static as::RegisterGlobalFunction s_muj_00_suifu_random_sub("muj_00", asFUNCTION(muj_00_suifu_random_sub), "void muj_00_suifu_random_sub()");
+    static as::RegisterGlobalFunction s_muj_00_suifu_random_loop("muj_00", asFUNCTION(muj_00_suifu_random_loop), "void muj_00_suifu_random_loop()");
+    static as::RegisterGlobalFunction s_suifu_kyorokyoro_start("muj_00", asFUNCTION(suifu_kyorokyoro_start), "void suifu_kyorokyoro_start(int nAnime)");
+    static as::RegisterGlobalFunction s_suifu_kyorokyoro_end("muj_00", asFUNCTION(suifu_kyorokyoro_end), "void suifu_kyorokyoro_end(int nCode)");
+    static as::RegisterGlobalFunction s_suifu_set_anime("muj_00", asFUNCTION(suifu_set_anime), "void suifu_set_anime(int nAnime)");
+    static as::RegisterGlobalFunction s_suifu_set_anime_lag("muj_00", asFUNCTION(suifu_set_anime_lag), "void suifu_set_anime_lag(int nLag, int nAnime)");
+    // The kinds 0 and 1 have no cells. Defined here: main's .bss has it after s_suifu_set_anime_lag.
+    namespace muj_00 {
+    __attribute__((visibility("hidden"))) ShipGrid g_ShipGrids[4] = {ShipGrid(0, 0, 0), ShipGrid(0, 0, 0), ShipGrid(4, 9, 2),
+                                                                     ShipGrid(5, 2, 3)};
+    }  // namespace muj_00
+    static as::RegisterGlobalFunction s_nannpc_set_action_mode("muj_00", asFUNCTION(nannpc_set_action_mode), "void nannpc_set_action_mode(s32 action_mode)");
+    static as::RegisterGlobalFunction s_nannpc_get_action_mode("muj_00", asFUNCTION(nannpc_get_action_mode), "s32 nannpc_get_action_mode()");
+    static as::RegisterGlobalFunction s_nannpc_set_dai3_anime_afford("muj_00", asFUNCTION(nannpc_set_dai3_anime_afford), "void nannpc_set_dai3_anime_afford()");
+    static as::RegisterGlobalFunction s_nannpc_set_dai3_anime_fighting("muj_00", asFUNCTION(nannpc_set_dai3_anime_fighting), "void nannpc_set_dai3_anime_fighting()");
+    static as::RegisterGlobalFunction s_nannpc_set_dai3_anime_loser("muj_00", asFUNCTION(nannpc_set_dai3_anime_loser), "void nannpc_set_dai3_anime_loser()");
+    static as::RegisterGlobalFunction s_nannpc_change_anime_dai3_fall("muj_00", asFUNCTION(nannpc_change_anime_dai3_fall), "void nannpc_change_anime_dai3_fall(s32 phase)");
+    static as::RegisterGlobalFunction s_nannpc_change_anime_dai3_default("muj_00", asFUNCTION(nannpc_change_anime_dai3_default), "void nannpc_change_anime_dai3_default(s32 phase)");
+    static as::RegisterGlobalFunction s_nannpc_change_anime_suifu_glad("muj_00", asFUNCTION(nannpc_change_anime_suifu_glad), "void nannpc_change_anime_suifu_glad(s32 phase)");
+    static as::RegisterGlobalFunction s_nannpc_change_anime_suifu_default("muj_00", asFUNCTION(nannpc_change_anime_suifu_default), "void nannpc_change_anime_suifu_default(s32 phase)");
+    static as::RegisterGlobalFunction s_nannpc_main_func("muj_00", asFUNCTION(nannpc_main_func), "void nannpc_main_func(array<f32>& nannpc_array, s32 nannpc_array_len)");
+    static as::RegisterGlobalFunction s_nannpc_adjus_elmost_init("muj_00", asFUNCTION(nannpc_adjus_elmost_init), "void nannpc_adjus_elmost_init(f32 adjustRate)");
+    static as::RegisterGlobalFunction s_tobikakaru_init("muj_00", asFUNCTION(tobikakaru_init), "void tobikakaru_init(array<f32>& nannpc_array2, s32 nannpc_array_len)");
+    static as::RegisterGlobalFunction s_tobikakaru_end("muj_00", asFUNCTION(tobikakaru_end), "void tobikakaru_end()");
+    static as::RegisterGlobalFunction s_tobikakaru_avoid_camera_on("muj_00", asFUNCTION(tobikakaru_avoid_camera_on), "void tobikakaru_avoid_camera_on(const math::Vec3& eye, const math::Vec3& at, const f32 radius)");
+    static as::RegisterGlobalFunction s_tobikakaru_avoid_camera_off("muj_00", asFUNCTION(tobikakaru_avoid_camera_off), "void tobikakaru_avoid_camera_off()");
