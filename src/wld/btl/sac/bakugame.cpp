@@ -363,8 +363,8 @@ void BakuGameInit() {
            offsetof(ACWork, m_BakuFrameTotal) + sizeof(ac->m_BakuFrameTotal) - offsetof(ACWork, m_BakuUnk2920));
     memset(&ac->m_BakuBombPos, 0,
            offsetof(ACWork, m_BakuGaugeDrain) + sizeof(ac->m_BakuGaugeDrain) - offsetof(ACWork, m_BakuBombPos));
-    memset(&ac->m_BakuGaugeX, 0,
-           offsetof(ACWork, m_BakuPressWait) + sizeof(ac->m_BakuPressWait) - offsetof(ACWork, m_BakuGaugeX));
+    memset(&ac->m_BakuGaugePos.x, 0,
+           offsetof(ACWork, m_BakuPressWait) + sizeof(ac->m_BakuPressWait) - offsetof(ACWork, m_BakuGaugePos));
     memset(&ac->m_BakuWeapon, 0, sizeof(ac->m_BakuWeapon));
     ac->m_BakuBombSe.clear();
     ac->m_BakuHeihoAnime = BAKU_HEIHO_ANIME_STAND;
@@ -1298,7 +1298,7 @@ s32 BakuGameMain(bool first, s32 marioId, s32 partyId, s32& holder, s32& gauge, 
         // The gauge slides in; the bomb waits under the stage.
         ac->m_BakuPhase = 1;
         ac->m_BakuFrame = 0.0f;
-        ac->m_BakuGaugeY = 50.0f;
+        ac->m_BakuGaugePos.y = 50.0f;
         ac->m_BakuBombPos = math::Vec4(0.0f, -1000.0f, 0.0f, 0.0f);
         ac->m_BakuFuse = -1.0f;
         ac->m_BakuBombScale = 1.0f;
@@ -1310,7 +1310,7 @@ s32 BakuGameMain(bool first, s32 marioId, s32 partyId, s32& holder, s32& gauge, 
     case 1:
         frame = static_cast<s32>(ac->m_BakuFrame);
     slide:
-        ac->m_BakuGaugeX = IntplValue(-1000.0f, 50.0f, 4, frame, 30, false);
+        ac->m_BakuGaugePos.x = IntplValue(-1000.0f, 50.0f, 4, frame, 30, false);
         ac->m_BakuFrame += pouch::g_PouchData->fieldTimeStep;
         if (ac->m_BakuFrame > 30.0f) {
             ac->m_BakuPhase = 2;

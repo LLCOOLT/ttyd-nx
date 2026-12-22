@@ -54,9 +54,7 @@ static void ResetHitObjForFall(Player* player) {
     hit->isResolved = false;
     hit->m_Airborne = true;
     hit->pushCount = 0;
-    for (math::Vec3& push : hit->pushes) {
-        push = math::Vec3(0.0f, 0.0f, 0.0f);
-    }
+    hit->clearPushes();
 }
 
 // Lowers the "Export" bone by `offset` (0 puts it back).
@@ -76,9 +74,7 @@ void HipAttack::enter(Player* player) {
     chr::HitObj* hit = player->m_HitObj;
     hit->m_Rising = true;
     hit->isResolved = false;
-    for (math::Vec3& push : hit->pushes) {
-        push = math::Vec3(0.0f, 0.0f, 0.0f);
-    }
+    hit->clearPushes();
     hit->pushCount = 0;
     player->m_HitObj->m_Airborne = false;
     player->m_HitObj->hipAttack = true;

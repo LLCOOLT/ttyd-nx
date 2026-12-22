@@ -158,151 +158,185 @@ __attribute__((noinline)) static bool IsHintFlagSet(const std::string& name) {
     return pouch::g_Switch->getLswf("COURCE", name.c_str());
 }
 
-// Whether a list of names (comma-separated, "-" in front of an excluded one) lets `match` pass:
-// no excluded name may match, and when the list names any other, one of those must.
-template <class F>
-static inline bool MatchHintList(const char* list, F match) {
-    std::vector<std::string> names;
-    util::Split(names, std::string(list), ',');
-    if (names.empty()) {
-        return false;
-    }
-    bool wanted = false;
-    for (std::string& name : names) {
-        if (name.find('-') == 0) {
-            if (match(std::string(name, 1))) {
-                return false;
-            }
-        } else {
-            wanted = true;
-        }
-    }
-    if (!wanted) {
+// Whether every flag of `list` is as it asks ("-" in front for clear; HINT_COND_ALL).
+static inline bool CheckHintFlagsAll(std::string str) {
+    if (str.empty()) {
         return true;
     }
-    for (std::string& name : names) {
-        if (name.find('-') != 0 && match(name)) {
-            return true;
-        }
-    }
-    return false;
-}
-
-// Whether every flag of `list` is as it asks (HINT_COND_ALL), or one is (HINT_COND_ANY).
-static inline bool CheckHintFlags(const char* list, bool all) {
     std::vector<std::string> names;
-    util::Split(names, std::string(list), ',');
+    util::Split(names, str, ',');
+    bool result = true;
     for (std::string& name : names) {
         std::string flag = name;
         bool wanted = true;
         if (flag.find('-') == 0) {
-            flag = std::string(flag, 1, flag.size() - 1);
+            flag = flag.substr(1, flag.size() - 1);
             wanted = false;
         }
-        bool ok = wanted == IsHintFlagSet(flag);
-        if (all && !ok) {
-            return false;
-        }
-        if (!all && ok) {
-            return true;
+        result = wanted == IsHintFlagSet(flag);
+        if (!result) {
+            break;
         }
     }
-    return all;
+    return result;
 }
 
-// Whether the script function `decl` of the hint script returns true; it runs as the thread
-// "party_hint_script_check".
-static inline bool CheckHintScript(const char* funcName) {
-    std::string decl = "as_u8 " + std::string(funcName) + "(void)";
-    as::Script* script = s_HintScript.getAs<res::ResScript>()->getScript().get();
-    if (as::g_Manager->findFunction(script, decl.c_str(), nullptr, false) == nullptr) {
-        return false;
+// Whether one flag of `list` is (HINT_COND_ANY).
+static inline bool CheckHintFlagsAny(std::string str) {
+    if (str.empty()) {
+        return true;
+    }
+    std::vector<std::string> names;
+    util::Split(names, str, ',');
+    bool result = false;
+    for (std::string& name : names) {
+        std::string flag = name;
+        bool wanted = true;
+        if (flag.find('-') == 0) {
+            flag = flag.substr(1, flag.size() - 1);
+            wanted = false;
+        }
+        result = wanted == IsHintFlagSet(flag);
+        if (result) {
+            break;
+        }
+    }
+    return result;
+}
+
+// Runs the function `decl` of the hint script, when the script has it, as the thread
+// "party_hint_script_check"; `result` gets what it returns.
+void CheckHintScript(const std::string& decl, bool* result) {
+    if (as::g_Manager->findFunction(s_HintScript.getAs<res::ResScript>()->getScript().get(), decl.c_str(), nullptr,
+                                    false) == nullptr) {
+        return;
     }
     as::ContextHandle context = as::g_Manager->createNamedContext(
         "party_hint_script_check", as::ScriptHandle(s_HintScript.getAs<res::ResScript>()->getScript()),
         decl.c_str(), 0, 0x10, 2);
-    bool result = false;
-    as::g_Manager->executeContext(context, &result);
-    return result;
+    if (context.get() == nullptr) {
+        return;
+    }
+    as::g_Manager->executeContext(context, result);
 }
 
 // The label of the hint that fits best now, or "" (0x7100aa3970). Hints of the current event
 // range whose needed partner has joined count when their place and partner fit; the highest
 // score wins, a random one among them when every candidate has HINT_PRIORITY_RANDOM.
 // 0x7100aa3970
-void SelectHint(std::string& hint) {
+std::string SelectHint() {
     static pouch::GswEvent s_Event;
     s32 event = s_Event.get_no();
-    hint.clear();
-    if (s_HintEntries.empty()) {
-        return;
-    }
+    std::string hint = "";
     // The first entry past the current event.
     std::vector<HintEntry>::iterator end = std::upper_bound(
         s_HintEntries.begin(), s_HintEntries.end(), event,
         [](s32 no, const HintEntry& entry) { return no < entry.eventFrom; });
-    if (end == s_HintEntries.begin()) {
-        return;
+    if (s_HintEntries.begin() == end) {
+        return hint;
     }
 
-    pouch::PouchData* pouch = pouch::g_PouchData;
+    // Whether Mario stands in a box of the list (comma-separated, "-" in front of an excluded
+    // one): in none of the excluded ones, and in one of the others when the list names any.
+    auto isInBox = [](std::string list) {
+        std::vector<std::string> names;
+        util::Split(names, list, ',');
+        math::Vec3 pos = player::g_Manager->find("mario")->m_Position;
+        bool result = false;
+        for (std::string& name : names) {
+            if (name.find('-') == 0) {
+                std::string box = name.substr(1);
+                if (g_Manager->m_ColManager->isContainBoundingBox(box, pos, 0.0f)) {
+                    return false;
+                }
+                result = true;
+            }
+        }
+        for (std::string& name : names) {
+            if (name.find('-') != 0) {
+                result = g_Manager->m_ColManager->isContainBoundingBox(name, pos, 0.0f);
+                if (result) {
+                    break;
+                }
+            }
+        }
+        return result;
+    };
+    // Whether the current course or map is one of the list, the same way (an excluded short name
+    // is a course name, a longer one a map name).
+    auto isOnMap = [](std::string list) {
+        std::vector<std::string> names;
+        util::Split(names, list, ',');
+        pouch::PouchData* pouch = pouch::g_PouchData;
+        const char* course = pouch->courseName.c_str();
+        const char* map = pouch->mapName.c_str();
+        bool result = false;
+        for (std::string& name : names) {
+            if (name.find('-') == 0) {
+                std::string excluded = name.substr(1);
+                if (excluded.compare(excluded.size() > 3 ? map : course) == 0) {
+                    return false;
+                }
+                result = true;
+            }
+        }
+        for (std::string& name : names) {
+            if (name.find('-') != 0) {
+                result = name.compare(course) == 0 || name.compare(map) == 0;
+                if (result) {
+                    break;
+                }
+            }
+        }
+        return result;
+    };
+
     std::vector<HintCandidate> candidates;
     for (std::vector<HintEntry>::iterator it = s_HintEntries.begin(); it != end; ++it) {
         const HintEntry& entry = *it;
         if (entry.eventTo < event) {
             continue;
         }
-        const pouch::PouchParty& needed = pouch->party[entry.partyNeeded];
+        const pouch::PouchParty& needed = pouch::g_PouchData->party[entry.partyNeeded];
         if (!needed.joined || needed.away) {
             continue;
         }
         const HintData* data = entry.data;
         s32 score;
-        // The boxes Mario stands in.
-        math::Vec3 pos = player::g_Manager->find("mario")->m_Position;
-        bool inBox = MatchHintList(data->boxes, [&pos](const std::string& box) {
-            return g_Manager->m_ColManager->isContainBoundingBox(box, pos, 0.0f);
-        });
-        if (inBox) {
+        if (isInBox(data->boxes)) {
             score = 2;
+        } else if (isOnMap(entry.data->maps)) {
+            score = 1;
+        } else if (entry.hasPlace) {
+            continue;
         } else {
-            // The course name for a short name, else the map name.
-            const char* course = pouch->courseName.c_str();
-            const char* map = pouch->mapName.c_str();
-            bool onMap = MatchHintList(data->maps, [course, map](const std::string& name) {
-                return name.compare(name.size() < 4 ? course : map) == 0;
-            });
-            if (onMap) {
-                score = 1;
-            } else if (entry.hasPlace) {
-                continue;
-            } else {
-                score = 0;
-            }
+            score = 0;
         }
         if (entry.partyId != 0) {
-            if (entry.partyId != pouch->followingParty) {
+            if (entry.partyId != pouch::g_PouchData->followingParty) {
                 continue;
             }
             score += 3;
         }
         if (data->condType != HINT_COND_NONE) {
-            bool ok;
+            bool ok = false;
             switch (data->condType) {
-            case HINT_COND_SCRIPT:
-                ok = CheckHintScript(data->cond);
+            case HINT_COND_SCRIPT: {
+                std::string decl;
+                decl = "as_u8 " + std::string(data->cond) + "(void)";
+                CheckHintScript(decl, &ok);
                 break;
+            }
             case HINT_COND_ALL:
-                ok = CheckHintFlags(data->cond, true);
+                ok = CheckHintFlagsAll(data->cond);
                 break;
             case HINT_COND_ANY:
-                ok = CheckHintFlags(data->cond, false);
+                ok = CheckHintFlagsAny(data->cond);
                 break;
             case HINT_COND_ALWAYS:
                 ok = true;
                 break;
             default:
-                ok = false;
                 break;
             }
             if (!ok) {
@@ -310,11 +344,10 @@ void SelectHint(std::string& hint) {
             }
             score += 6;
         }
-        HintCandidate candidate(&entry, score);
-        candidates.push_back(candidate);
+        candidates.push_back(std::make_pair(&entry, score));
     }
-    if (candidates.empty()) {
-        return;
+    if (candidates.size() == 0) {
+        return hint;
     }
 
     size_t chosen = 0;
@@ -337,7 +370,8 @@ void SelectHint(std::string& hint) {
             return a.second > b.second;
         });
     }
-    hint.assign(candidates[chosen].first->data->label);
+    hint = candidates[chosen].first->data->label;
+    return hint;
 }
 
 }  // namespace party

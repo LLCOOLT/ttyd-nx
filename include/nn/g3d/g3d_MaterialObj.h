@@ -255,6 +255,14 @@ public:
     const char* GetShaderOptionName(int optionIndex) const {
         return m_pShaderOptionDic != nullptr ? m_pShaderOptionDic->GetKeyString(optionIndex) : nullptr;
     }
+    // The name of the vertex attribute assigned to the shading model's attribute `id`, or null.
+    const char* FindAttrAssign(const char* id) const {
+        if (m_pAttrAssignDic == nullptr) {
+            return nullptr;
+        }
+        int index = m_pAttrAssignDic->FindIndex(std::string_view(id, id != nullptr ? std::strlen(id) : 0));
+        return index != -1 && m_pAttrAssignArray != nullptr ? m_pAttrAssignArray[index]->chars : nullptr;
+    }
     // The name of the material sampler assigned to the shading model's sampler `id`, or null.
     const char* FindSamplerAssign(const char* id) const {
         if (m_pSamplerAssignDic == nullptr) {
@@ -267,7 +275,9 @@ public:
 private:
     const nn::util::BinString* m_pShaderArchiveName;  // 0x0
     const nn::util::BinString* m_pShadingModelName;   // 0x8
-    u8 pad_10[0x20 - 0x10];
+    // The vertex attribute names, keyed by the shading model's attribute ids.
+    const nn::util::BinString* const* m_pAttrAssignArray;  // 0x10
+    const ResDic* m_pAttrAssignDic;                         // 0x18
     // The material sampler names, keyed by the shading model's sampler ids.
     const nn::util::BinString* const* m_pSamplerAssignArray;  // 0x20
     const ResDic* m_pSamplerAssignDic;                         // 0x28

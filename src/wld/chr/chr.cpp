@@ -1,6 +1,7 @@
 // wld::chr::Chr: members the chr natives call that the game inlined into them at link time; it
 // has no out-of-line copies.
 
+#include "util/handle_construct.h"
 #include "wld/chr/kind_cast.h"
 #include "wld/chr/chr.h"
 
@@ -51,6 +52,7 @@
 #include "wld/cam/manager.h"
 #include "wld/cam/target.h"
 #include "wld/chr/key_control.h"
+#include "wld/chr/parts.h"
 #include "wld/chr/sync_bones.h"
 #include "wld/fld/col/manager.h"
 #include "wld/fld/gmap/gmap.h"
@@ -1307,9 +1309,7 @@ void Chr::setPos(f32 x, f32 y, f32 z) {
         obj->updateProbes();
         obj->isResolved = false;
         obj->pushCount = 0;
-        for (s32 i = 0; i < 5; i++) {
-            obj->pushes[i] = math::Vec3();
-        }
+        obj->clearPushes();
         obj->prevPos = obj->pos;
         for (s32 i = 0; i < obj->contactCount; i++) {
             obj->contacts[i].reset();
@@ -2021,7 +2021,11 @@ void Chr::fitHitSizeToModel(const collision::mesh::MeshData* mesh) {
             hiTmp._v = (partMin.get_z() > hi.get_z()) ? partMin._v : hi._v;
         }
         math::Vec3 hiOld = hi;
-        math::Vec3 partMax = part.m_Max + part.m_Translate;
+        math::Vec3 partMax = part.m_Max;
+        math::Vec3 move = part.m_Translate;
+        // FAKE: FAKE_VALUE_FP (docs/FAKES.md): main adds the move as the later value (`fadd max, move`).
+        FAKE_VALUE_FP(move._v);
+        partMax += move;
         hi.set_z(hiTmp.get_z());
         // FAKE: FAKE_VALUE_FP (docs/FAKES.md): keep hi.xy from v1 in the sunk set_z result v4.
         FAKE_VALUE_FP(hi._v);
@@ -2031,14 +2035,17 @@ void Chr::fitHitSizeToModel(const collision::mesh::MeshData* mesh) {
         lo.set_z(lo.get_z());
         if (partMax.get_x() > hiOld.get_x()) hiOld.set_x(partMax.get_x());
         if (partMax.get_y() > hiOld.get_y()) hiOld.set_y(partMax.get_y());
+        hiTmp._v = (partMax.get_z() > hiTmp.get_z()) ? partMax._v : hiTmp._v;
         hi.set_x(hiOld.get_x());
         hi.set_y(hiOld.get_y());
         // FAKE: FAKE_VALUE_FP (docs/FAKES.md): keep the intermediate hi.zw lanes alive across the xy merge.
         FAKE_VALUE_FP(hi._v);
-        hiTmp._v = (partMax.get_z() > hiTmp.get_z()) ? partMax._v : hiTmp._v;
         hi.set_z(hiTmp.get_z());
     }
-    if (first) {
+    // FAKE: FAKE_VALUE_FP (docs/FAKES.md): puts hi's exit phi before lo's, main's operand order in hi + lo.
+    FAKE_VALUE_FP(hi._v);
+    // FAKE: the probability (docs/FAKES.md) keeps the block frequencies, so the spill slots, in main's order.
+    if (__builtin_expect_with_probability(first, false, 0.6)) {
         return;
     }
     math::Vec3 center = (hi + lo) * 0.5f;
@@ -2917,21 +2924,21 @@ void Chr::setupAccessShape(const AccessShape& shape, bool box) {
 // Moves what follows the character to its place (slot 12; the name chr.h gave it): the sound actor
 // (and the model's sound signal, told its actor), the sound triggers and the model's transform
 // nodes (translation, scale, rotation, order and pivot); a paper model's flip follows the sign of
-// its scale. The "!"/"?" balloon is turned to the camera and placed over the head, and dropped
+// the direction's flip. The "!"/"?" balloon is turned to the camera and placed over the head, and dropped
 // when its time is up; a trailing tail runs last.
 // 0x7100415204
 void Chr::updateShadow() {
-    math::Vec3 pos = m_Position + m_DispOffsetPos + m_SubOffsetPos;
     f32 flipScale = m_ImageFlip ? -m_Direction.m_FlipScale : m_Direction.m_FlipScale;
+    f32 dirScale = m_Direction.m_FlipDir;
+    math::Vec3 pos = m_Position + m_DispOffsetPos + m_SubOffsetPos;
     base::Model* model = m_ModelLoads.m_Model.get();
     math::Vec3 modelScale = m_ModelScale;
     math::Vec3 scale = m_Scale;
     math::Vec3 fallRot = *reinterpret_cast<const math::Vec3*>(&m_FallAngle);
     math::Vec3 rot = m_Rot;
+    math::Vec3 rotCenter = -m_RotCenter;
     math::Vec3 rot2 = m_2ndRot;
-    math::Vec3 rotCenter = m_RotCenter;
     s32 rotOrder = m_RotOrder;
-    f32 dirScale = m_Direction.m_FlipDir;
     snd::Actor* actor = m_SoundActor.Get<snd::Actor>();
     if (actor != nullptr) {
         actor->SetPos(pos.get_x(), pos.get_y(), pos.get_z());
@@ -2954,77 +2961,58 @@ void Chr::updateShadow() {
             action->SetActor(h);
         }
     }
+    f32 flip = flipScale * dirScale;
+    f32 scaleX = dirScale * totalScale.get_x();
     math::Vec3 totalRot = fallRot + rot;
     if (m_Wind != nullptr) {
         totalRot._v = vaddq_f32(totalRot._v, m_Wind->m_Offset._v);
     }
+    math::Vec3 finalScale(scaleX, totalScale.get_y(), dirScale * (flip * totalScale.get_z()));
     base::Srt& srt = model->getSrt();
-    f32 scaleX = dirScale * totalScale.get_x();
-    f32 scaleZ = (flipScale * dirScale) * (dirScale * totalScale.get_z());
     srt.m_Pos->set(pos);
-    srt.m_Scale->set(math::Vec3(scaleX, totalScale.get_y(), scaleZ));
+    srt.m_Scale->set(finalScale);
     srt.m_Rotate1->set(totalRot);
     srt.m_Rotate2->set(rot2);
-    srt.m_RotateOffset->set(-rotCenter);
-    if (srt.m_Rotate1->m_AxisOrder != rotOrder) {
-        srt.m_Rotate1->m_AxisOrder = rotOrder;
-        *srt.m_Rotate1->m_OwnerDirty = true;
+    srt.m_RotateOffset->set(rotCenter);
+    if (gfx::SrtOrderRotateVec3* rotate = srt.m_Rotate1; rotate->m_AxisOrder != rotOrder) {
+        rotate->m_AxisOrder = rotOrder;
+        *rotate->m_OwnerDirty = true;
     }
-    if (srt.m_Rotate2->m_AxisOrder != rotOrder) {
-        srt.m_Rotate2->m_AxisOrder = rotOrder;
-        *srt.m_Rotate2->m_OwnerDirty = true;
+    if (gfx::SrtOrderRotateVec3* rotate = srt.m_Rotate2; rotate->m_AxisOrder != rotOrder) {
+        rotate->m_AxisOrder = rotOrder;
+        *rotate->m_OwnerDirty = true;
     }
-    if (m_ModelLoads.m_ModelKind == 1) {
-        base::ModelUnit* unit = model->m_Objs[model->m_CurrentObj];
-        const std::type_info* type = reinterpret_cast<const std::type_info*>(unit->m_TypeInfo);
-        gfx::models::PeraChara* pera =
-            *type == typeid(gfx::models::PeraChara)
-                ? static_cast<gfx::models::PeraChara*>(unit->obj)
-                : nullptr;
-        bool flip = scaleX < 0.0f;
-        if (pera->m_Flag != flip) {
-            pera->m_FirstCalcFlags[0] = true;
-            pera->m_Flag = flip;
-        }
-    }
+    m_ModelLoads.setFlip(flip < 0.0f);
     if (m_EmotionBalloon.m_Effect.isValid()) {
-        math::Vec3 balloonOffset = m_TalkableIconOffset;
-        math::Vec3 basePos = m_Position;
         f32 height = m_RenderHeight;
+        math::Vec3 basePos = m_Position;
+        math::Vec3 balloonOffset = m_TalkableIconOffset;
         f32 camAngle = m_ModelLoads.m_Model.get()->getCameraAngle();
-        if (eft::Effect* effect = m_EmotionBalloon.m_Effect.isValid()
-                                      ? m_EmotionBalloon.m_Effect.m_Effect
-                                      : nullptr) {
-            math::Mtx43 rotMtx;
-            f32 rad = (360.0f - camAngle) * (nn::util::detail::FloatPi / nn::util::detail::FloatDegree180);
-            rotMtx.SetRotate(math::Vec3(0.0f, rad, 0.0f));
-            rotMtx._m.val[3] = m_EmotionBalloon.m_Effect.m_Effect->m_Emitters[0]->m_Translate->m_Vec;
+        if (m_EmotionBalloon.m_Effect.isValid()) {
+            math::Mtx43 mtx;
+            mtx.SetRotate(math::Vec3(0.0f, nn::util::DegreeToRadian(360.0f - camAngle), 0.0f));
+            eft::Effect* effect = m_EmotionBalloon.m_Effect.m_Effect;
+            mtx._m.val[3] = effect->m_Emitters[0]->m_Translate->m_Vec;
             for (u32 i = 0; i < effect->m_EmitterCount; i++) {
                 if (eft::Emitter* emitter = effect->getEmitter(i)) {
-                    emitter->setWorldMatrix(rotMtx);
+                    emitter->m_IsDirty = true;
+                    emitter->m_IsMatrixSet = true;
+                    emitter->m_WorldMatrix = mtx;
+                    emitter->m_IsIdentity = emitter->isIdentity();
                 }
             }
         }
-        if (eft::Effect* effect = m_EmotionBalloon.m_Effect.isValid()
-                                      ? m_EmotionBalloon.m_Effect.m_Effect
-                                      : nullptr) {
-            math::Vec3 balloonPos = balloonOffset + math::Vec3(basePos.get_x(), height + basePos.get_y(), basePos.get_z());
+        if (m_EmotionBalloon.m_Effect.isValid()) {
+            eft::Effect* effect = m_EmotionBalloon.m_Effect.m_Effect;
+            basePos.set_y(height + basePos.get_y());
+            math::Vec3 balloonPos = balloonOffset + basePos;
             for (u32 i = 0; i < effect->m_EmitterCount; i++) {
                 if (eft::Emitter* emitter = effect->getEmitter(i)) {
                     emitter->m_Translate->set(balloonPos);
                 }
             }
         }
-        if (m_EmotionBalloon.m_Effect.isValid() && !m_EmotionBalloon.m_Deferred) {
-            m_EmotionBalloon.m_Elapsed +=
-                sys::time::g_TimeManager->m_Timers[sys::time::TIMER_FIELD].m_Rate;
-            if (m_EmotionBalloon.m_Elapsed > m_EmotionBalloon.m_Frame) {
-                if (m_EmotionBalloon.m_Effect.isValid()) {
-                    eft::g_Manager->killEffect(m_EmotionBalloon.m_Effect.m_Effect);
-                    m_EmotionBalloon.m_Effect.m_Effect = nullptr;
-                }
-            }
-        }
+        UpdateEmotionBalloon(&m_EmotionBalloon);
     }
     if (m_Tail != nullptr) {
         m_Tail->update();
@@ -3174,46 +3162,139 @@ Param::Param()
       m_Unk69c(0),
       m_SlitFrame(0) {}
 
+// The constructors of the members of Chr that wld/chr/chr.h (694 units) declares without one, on structs of the
+// same layout.
+// FAKE: in-place stand-ins for those constructors (docs/FAKES.md): what Chr's constructor stores for them.
+
+// Direction: a paper model that turns normally.
+static inline Direction MakeDirection() {
+    static const f32 s_DefaultAngles[6] = {150.0f, 210.0f, 330.0f, 30.0f, 180.0f, 0.0f};
+    Direction d;
+    d.m_PeraType = PeraType_Normal;
+    d.m_PrevPeraType = PeraType_Normal;
+    d.m_Side = 0;
+    d.m_Flags = 0;
+    d.m_TargetAngle = 0.0f;
+    d.m_TargetOffset = 0.0f;
+    std::memcpy(d.pad_18, s_DefaultAngles, sizeof(s_DefaultAngles));
+    d.m_Angle = 0.0f;
+    d.m_CorrectAngle = 45.0f;
+    d.m_BaseAngle = 0.0f;
+    d.m_FlipScale = 1.0f;
+    d.m_FlipDir = 1.0f;
+    d.m_Dir = 0.0f;
+    d.m_CheckFront = false;
+    d.m_FrontOnly = false;
+    d.m_StopTurn = false;
+    d.m_FixFrontAngle = 0.0f;
+    d.m_ViewSide = 1.0f;
+    d.m_CorrectAngleMax = 180.0f;
+    d.m_Calc = &Direction::calcNormal;
+    d.m_Started = false;
+    d.m_FrameCount = 0.0f;
+    d.m_FrameStep = 0.0f;
+    d.m_BaseFlipDir = 1.0f;
+    d.m_BaseFlipScale = 1.0f;
+    d.m_SideChanged = false;
+    d.m_Pera.reset();
+    return d;
+}
+
+// PrBase (Chr + 0x928).
+struct PrBaseInit {
+    PrBaseInit() {
+        m_Curve = 0;
+        m_OnlyX = false;
+        m_UseCos = false;
+        m_Ended = false;
+    }
+
+    std::vector<gfx::models::DefaultObj*> m_Models;
+    std::vector<PrBase::Bone> m_Bones;
+    f32 m_Time = 0.0f;
+    f32 m_Speed = 23.0f;
+    f32 m_Duration = 30.0f;
+    s32 m_Curve;
+    f32 m_PowerX = 8.0f;
+    f32 m_PowerZ = 4.0f;
+    bool m_OnlyX;
+    bool m_UseCos;
+    bool m_Ended;
+};
+static_assert(sizeof(PrBaseInit) == sizeof(PrBase), "PrBaseInit layout");
+
+// The flags (Chr + 0x978, up to m_FollowFlags; the struct they are in is not mapped).
+struct FlagsInit {
+    bool m_WasPeraEnd = false;  // 0x00
+    s32 m_Unk4 = 0;             // 0x04
+    bool m_Unk8 = false;        // 0x08
+    u32 m_Flags[6] = {};        // 0x0c: m_StatusFlags to m_ReactionFlags
+    u32 m_FollowFlags = 1;      // 0x24
+};
+static_assert(sizeof(FlagsInit) == 0x28, "FlagsInit layout");
+
+// Bound (Chr + 0xa10).
+struct BoundInit {
+    explicit BoundInit(Chr* chr) : m_Chr(chr) {}
+
+    Chr* m_Chr;
+    math::Vec3 m_Vecs[4];                // 0x10
+    f32 m_Unk50[7] = {};                 // 0x50: speedY, speed, dir and time among them
+    f32 m_Rates[2] = {0.07f, 0.07f};     // 0x6c
+    f32 m_Unk74[7] = {};                 // 0x74
+    f32 m_Scales[3] = {1.0f, 1.0f, 1.0f};  // 0x90: gravity, damping, bounce
+};
+static_assert(sizeof(BoundInit) == sizeof(Bound), "BoundInit layout");
+
+// The counts of the player's actions (Chr + 0xab0).
+struct PlayerActionInit {
+    bool m_Enabled = false;
+    s32 m_Counts[3] = {};
+    f32 m_Limits[3] = {10.0f, 20.0f, 10.0f};
+    f32 m_Timers[3] = {};
+    f32 m_LastDir = 0.0f;
+    bool m_Held[3] = {false, false, false};
+};
+static_assert(sizeof(PlayerActionInit) == 0x30, "PlayerActionInit layout");
+
+// Constructs the swing and the flags; the value of m_FollowFlags.
+static inline u32 InitFlags(Chr* chr) {
+    new (&chr->m_PrBaseLists) PrBaseInit;
+    new (&chr->m_WasPeraEnd) FlagsInit;
+    return 1;
+}
+
+// Clears the damage event, then constructs the bound and the action counts; the value of m_CamTarget.
+static inline std::nullptr_t InitActions(Chr* chr) {
+    chr->m_DamageEventStarted = false;
+    chr->m_DamageEventCount = 0;
+    chr->m_DamageEvent.reset();
+    chr->m_DamageHitChr.reset();
+    new (chr->m_BoundBuffer) BoundInit(chr);
+    new (&chr->m_GetPlayerAction) PlayerActionInit;
+    return nullptr;
+}
+
 // Builds a character for `owner` (its update and draw hooks) with the model data `data`: the
 // parameters, the model loads, the model (made on the scene object when there is one), the hit
-// shape object named "chr", the camera target, the tail and the sync bones. The idle timer starts
+// shape object named "unnamed", the camera target, the tail and the sync bones. The idle timer starts
 // at a random frame in [0, 60).
 // 0x710040f238
 Chr::Chr(Owner* owner, void* data)
-    : m_Owner(owner),
+    // FAKE: Object(HANDLE_TYPE_WORLD) in main (docs/FAKES.md): the handle part is made first, then copied onto
+    // itself, because wld/handle.h's Object has only the default constructor.
+    : Object((::util::ConstructHandlePtr(static_cast<Object*>(this), HANDLE_TYPE_WORLD), static_cast<Object&>(*this))),
+      m_Owner(owner),
       m_UpdateEnabled(false),
       m_MapMesh(),
       m_SyncBones(nullptr),
+      m_Name{},
       m_ExistState(3),
       m_ModelLoads(static_cast<gfx::SceneObj*>(data)),
-      m_BounceTime(0.0f),
-      m_BounceScaleX(1.0f),
-      m_BounceScaleY(1.0f),
-      m_BounceFrame(0.0f),
-      m_BounceSpeed(0.0f),
-      m_Bouncing(false),
-      m_BounceLoop(false),
-      m_BounceEnabled(false),
-      m_WasPeraEnd(false),
-      m_StatusFlags(0),
-      m_StyleFlags(0),
-      m_AttributeFlags(0),
-      m_HitResultFlags(0),
-      m_HitCheckFlags(0),
-      m_ReactionFlags(0),
-      m_FollowFlags(1),
+      m_Direction(MakeDirection()),
+      m_FollowFlags(InitFlags(this)),
       m_Jump{false, false, {}, 0.0f, nullptr, 1.0f},
-      m_DamageEventStarted(false),
-      m_DamageEventCount(0),
-      m_DamageEvent(),
-      m_DamageHitChr(),
-      m_GetPlayerAction(false),
-      m_PlayerActionCounts{},
-      m_PlayerActionLastDir(0.0f),
-      m_PlayerActionHammerHeld(false),
-      m_PlayerActionJumpHeld(false),
-      m_PlayerActionDirHeld(false),
-      m_CamTarget(nullptr),
+      m_CamTarget(InitActions(this)),
       m_Tail(nullptr),
       m_HitShape(nullptr),
       m_HitObject(nullptr),
@@ -3225,7 +3306,7 @@ Chr::Chr(Owner* owner, void* data)
       m_Works(nullptr),
       m_WorkCount(0),
       m_SoundActor(),
-      m_HidingSE(false),
+      m_HidingSE(true),
       m_ForceDir(false),
       m_HitMapDisabled(false),
       m_StateReady(false),
@@ -3234,25 +3315,33 @@ Chr::Chr(Owner* owner, void* data)
       m_ForceShowEffect(false),
       m_DisableDistanceHide(false),
       m_DistanceHidden(false),
+      pad_c81(0),
       m_DistErased(false),
       m_FollowHidden(false),
       m_Wind(),
       m_Pera(nullptr),
       m_Footprints(),
+      pad_ca0{},
       m_UnkCAC(false),
       m_SoundTrigger(),
       m_SoundAction(),
       m_UseWorkCount(false),
+      pad_cd1{},
       m_LockLook(false),
       m_LockLookPos(),
       m_LockLookTarget(),
+      m_WasWalkSpeed(false),
+      m_WasFlowAttr(false),
       m_EffectMtx(),
-      m_EffectLctName(),
+      m_LoopEffectAttr(""),
+      m_EffectLctName(""),
       m_BlendFrame(0.0f),
       m_BlendDuration(0.0f),
       m_BlendCh(7),
+      m_CheckGroundShadow(false),
       m_OverrideMaterialSet(false),
       m_Ride(nullptr),
+      pad_de8(0),
       m_Ridden(false),
       m_FollowUpdated(false),
       m_RideFadeOut(false),
@@ -3262,15 +3351,11 @@ Chr::Chr(Owner* owner, void* data)
       m_BomBreath(false),
       m_BomBreathTimer(0.0f),
       m_BomBreathEffect() {
-    memset(m_Name, 0, sizeof(m_Name));
-    getBound().chr = this;
-    getBound().gravity = 0.07f;
-    getBound().damping = 0.07f;
-
-    if (m_ModelLoads.m_Scene != nullptr) {
-        base::Model* model = new base::Model(m_ModelLoads.m_Scene);
-        m_ModelLoads.m_Scene->addUpdateObj(model);
-        m_ModelLoads.m_Model.assign(model);
+    gfx::SceneObj* scene = m_ModelLoads.m_Scene;
+    if (scene != nullptr) {
+        base::Model* model = new base::Model(scene);
+        scene->addUpdateObj(model);
+        static_cast<::util::HandleBase&>(m_ModelLoads.m_Model) = ::util::Handle<base::Model>(model, ::util::Handle<base::Model>::SetTag());
     }
 
     if (m_HitShape == nullptr) {
@@ -3279,28 +3364,22 @@ Chr::Chr(Owner* owner, void* data)
     m_FollowsHit = false;
     m_MoveByOwner = false;
     reinterpret_cast<collision::object::ObjRoot*>(m_HitShape)->m_User = this;
-    m_HitShape->name = "chr";
+    std::string_view name("unnamed");
+    m_HitShape->name.assign(name.data(), name.size());
 
-    Target* target = new Target();
+    // FAKE: `new Target` in main, whose constructor registers it (docs/FAKES.md).
+    void* targetStorage = operator new(sizeof(Target));
+    ::util::ConstructHandlePtr(targetStorage, HANDLE_TYPE_WORLD);
+    Target* target = new (targetStorage) Target;
     target->m_Chr = this;
     m_CamTarget.reset(target);
 
-    Tail* tail = new Tail();
-    tail->hasPosY = false;
-    tail->hasFixPos = false;
-    tail->posY = 0.0f;
-    tail->fixPos = math::Vec3(0.0f, 0.0f, 0.0f);
-    tail->enabled = true;
+    Tail* tail = CreateTail(this);
+    Tail* oldTail = m_Tail;
     m_Tail = tail;
+    delete oldTail;
 
-    Footprints* footprints = new Footprints();
-    footprints->m_Files[0] = nullptr;
-    footprints->m_Files[1] = nullptr;
-    memset(footprints->m_Prints, 0, sizeof(footprints->m_Prints));
-    footprints->m_NextIsLeft = false;
-    footprints->m_LastStepTicks = 0;
-    footprints->m_Initialized = false;
-    m_Footprints.reset(footprints);
+    m_Footprints.reset(CreateFootprints(this));
 
     std::uniform_real_distribution<f32> dist(0.0f, 60.0f);
     m_BomBreathTimer = dist(math::g_RandomEngine);
@@ -3671,9 +3750,9 @@ static inline float32x4x4_t MatrixInverse4x3Mesh(float32x4x4_t m) {
         t.val[1], nn::util::neon::detail::SwizzleYZ, nn::util::neon::detail::SwizzleXW);
     float32x4_t t2_zxyw = nn::util::neon::VectorSwizzle(
         t.val[2], nn::util::neon::detail::SwizzleZX, nn::util::neon::detail::SwizzleYW);
+    float32x4_t c0_mul = vmulq_f32(t1_yzxw, t2_zxyw);
     float32x4_t t2_yzxw = nn::util::neon::VectorSwizzle(
         t.val[2], nn::util::neon::detail::SwizzleYZ, nn::util::neon::detail::SwizzleXW);
-    float32x4_t c0_mul = vmulq_f32(t1_yzxw, t2_zxyw);
     float32x4_t t1_zxyw = nn::util::neon::VectorSwizzle(
         t.val[1], nn::util::neon::detail::SwizzleZX, nn::util::neon::detail::SwizzleYW);
     float32x4_t c0 = vfmsq_f32(c0_mul, t2_yzxw, t1_zxyw);
@@ -3687,7 +3766,8 @@ static inline float32x4x4_t MatrixInverse4x3Mesh(float32x4x4_t m) {
     float32x4_t c1 = vfmsq_f32(c1_mul, t0_yzxw, t2_zxyw);
     float32x4_t row1 = vmulq_f32(rcp, c1);
 
-    float32x4_t c2 = vfmsq_f32(vmulq_f32(t1_zxyw, t0_yzxw), t1_yzxw, t0_zxyw);
+    float32x4_t c2_mul = vmulq_f32(t1_zxyw, t0_yzxw);
+    float32x4_t c2 = vfmsq_f32(c2_mul, t1_yzxw, t0_zxyw);
     float32x4_t row2 = vmulq_f32(rcp, c2);
     float32x4_t tr = m.val[3];
     float32x4_t row3 = vmulq_laneq_f32(vnegq_f32(row0), tr, 0);
@@ -3797,14 +3877,14 @@ static inline void MoveWithGround(Chr* chr, GroundInfoEx* ground, bool prevResol
                               ? &scene->m_Model.m_Meshes[part]
                               : scene->m_Model.m_ExtraMeshes[part - scene->m_Model.m_MeshCount];
         math::Vec3 origin(mesh->m_Origin.get_x(), mesh->m_Origin.get_y(), mesh->m_Origin.get_z());
-        bool originChanged = ground->pos.get_x() != origin.get_x() || ground->pos.get_y() != origin.get_y() ||
-                             ground->pos.get_z() != origin.get_z();
         float32x4x4_t invMatrix = mesh->m_InvMatrix._m;
         bool transformed = mesh->m_IsTransformed;
         auto vecNeq = [](float32x4_t a, float32x4_t b) {
             return a[0] != b[0] || a[1] != b[1] || a[2] != b[2];
         };
         bool hasMatrix = ground->hasMatrix;
+        bool originChanged = ground->pos.get_x() != origin.get_x() || ground->pos.get_y() != origin.get_y() ||
+                             ground->pos.get_z() != origin.get_z();
         bool mtxChanged = vecNeq(ground->matrix._m.val[0], invMatrix.val[0]) ||
                           vecNeq(ground->matrix._m.val[1], invMatrix.val[1]) ||
                           vecNeq(ground->matrix._m.val[2], invMatrix.val[2]) ||
@@ -3842,9 +3922,18 @@ static inline void MoveWithGround(Chr* chr, GroundInfoEx* ground, bool prevResol
         if (originChanged) {
             ground->pos = origin;
         }
+        ground->moving = ground->isResolved;
     } else {
         ground->part = -1;
+        ground->moving = ground->isResolved;
     }
+}
+
+// Whether the difference of the radii covers the distance of the centres: one sphere lies inside the other.
+static inline bool IsSphereInside(const math::Vec3& center, f32 radius, const math::Vec3& other, f32 otherRadius) {
+    math::Vec3 diff = other - center;
+    f32 inner = (radius - otherRadius) * (radius - otherRadius);
+    return diff.LengthSquared() < inner;
 }
 
 // Sets the bounding sphere of the "mesh" shape from the map mesh's parts, in the space of `mtx`.
@@ -3865,14 +3954,13 @@ static inline void UpdateMeshSphere(Chr* chr, const nn::util::MatrixRowMajor4x3f
                         const CMeshWiiU& sub = scene->m_Model.m_Meshes[i];
                         f32 subRadius = (sub.m_Max - sub.m_Min).Length() * 0.5f;
                         math::Vec3 subCenter = sub.m_Origin + sub.m_WorldCenter;
-                        math::Vec3 diff = subCenter - center;
-                        f32 inner = (radius - subRadius) * (radius - subRadius);
-                        f32 distSq = diff.LengthSquared();
-                        if (radius == 0.0f || subRadius == 0.0f || distSq < inner) {
+                        if (radius == 0.0f || subRadius == 0.0f || IsSphereInside(center, radius, subCenter, subRadius)) {
                             if (!(radius < subRadius)) {
                                 continue;
                             }
                         } else {
+                            math::Vec3 diff = subCenter - center;
+                            f32 distSq = diff.LengthSquared();
                             subRadius = (radius + subRadius + diff.Length()) * 0.5f;
                             diff.Normalize();
                             if (distSq == 0.0f) {
@@ -3886,12 +3974,12 @@ static inline void UpdateMeshSphere(Chr* chr, const nn::util::MatrixRowMajor4x3f
                 }
             }
             collision::SMesh& smesh2 = meshShape2->GetShape<collision::SMesh>();
-            smesh2.m_Radius = radius;
             math::Mtx43 inverse(MatrixInverse4x3Mesh(mtx._m));
             math::Vec3 localCenter = inverse.Transform(center);
             smesh2.m_Center.set_x(localCenter.get_x());
             smesh2.m_Center.set_y(localCenter.get_y());
             smesh2.m_Center.set_z(localCenter.get_z());
+            smesh2.m_Radius = radius;
 
             if (reinterpret_cast<const u8*>(&collision::dbg::g_DebugFlag)[0x1b7] != 0) {
                 DrawMapMesh(chr);
@@ -3922,10 +4010,6 @@ void Chr::updateMove() {
         bool prevResolved = ground->prevResolved;
         ground->delta = math::Vec3(0.0f, 0.0f, 0.0f);
         MoveWithGround(this, ground, prevResolved);
-        bool resolved = ground->isResolved;
-        // FAKE: a new block (docs/FAKES.md): main schedules these stores apart from the load above.
-        FAKE_NEW_BLOCK();
-        ground->moving = resolved;
         bool prevHasMatrix = ground->prevHasMatrix;
         u64 unk88 = ground->unk88;
         ground->isResolved = false;

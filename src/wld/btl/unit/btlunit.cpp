@@ -1383,6 +1383,40 @@ void UNITPARTS::getPosition(f32* x, f32* y, f32* z) {
     *z = uz + oz;
 }
 
+void UNITPARTS::setMoveTargetPosition(f32 x, f32 y, f32 z) {
+    if (y != static_cast<f32>(Same)) {
+        m_MoveTargetPosition.set_y(y);
+    }
+    if (x != static_cast<f32>(Same)) {
+        m_MoveTargetPosition.set_x(x);
+    }
+    if (z != static_cast<f32>(Same)) {
+        m_MoveTargetPosition.set_z(z);
+    }
+}
+
+// FAKE: UNITPARTS::getPosition's body as a free function of another unit, inlined in the status effects at
+// link time only: as a member its `this` is never null, so the callers' null path (which reads through a
+// null part) folds away. Name invented. See docs/FAKES.md.
+void LoadPartsPosition(UNITPARTS* parts, f32* x, f32* y, f32* z) {
+    if (parts->m_Attribute & PARTSATTR_Independence) {
+        *x = parts->m_Position.get_x();
+        *y = parts->m_Position.get_y();
+        *z = parts->m_Position.get_z();
+        return;
+    }
+    BTLUNIT* unit = parts->m_Unit;
+    f32 ux = unit->m_Position.get_x();
+    f32 uy = unit->m_Position.get_y();
+    f32 uz = unit->m_Position.get_z();
+    f32 ox = parts->m_OffsetPos.get_x();
+    f32 oy = parts->m_OffsetPos.get_y();
+    f32 oz = parts->m_OffsetPos.get_z();
+    *x = ux + ox * unit->m_FaceDirection;
+    *y = uy + oy;
+    *z = uz + oz;
+}
+
 bool UNITPARTS::getModelPosition(f32* x, f32* y, f32* z) {
     if (Model* model = m_Model.get()) {
         if (ModelPlacement* placement = model->m_Placement) {

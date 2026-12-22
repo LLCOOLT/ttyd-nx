@@ -1830,12 +1830,7 @@ void Mobj::setMultimapTexture(const std::string& textureName) {
         for (s32 j = 0; j < textureCount; j++) {
             const char* name = material->GetResource()->GetTextureName(j);
             size_t len = strlen(name);
-            const char* dot = strchr(name, '.');
-            if (dot != nullptr) {
-                const char* next;
-                while ((next = strchr(dot + 1, '.')) != nullptr) {
-                    dot = next;
-                }
+            for (const char* dot = strchr(name, '.'); dot != nullptr; dot = strchr(dot + 1, '.')) {
                 len = static_cast<size_t>(dot - name);
             }
             if (strncmp(&name[len - 3], "_MM", 3) == 0) {
@@ -2119,14 +2114,14 @@ void BattleWork::onEnterField() {
         info.m_Unk4D0 = 0;
     }
     m_FieldBattleInfoIndex = 0;
-    pouch::g_PouchData->encountFlags.battleFlag = false;
-    pouch::g_PouchData->encountFlags.majinaiCoinUpDisabled = false;
+    pouch::g_PouchData->encount.flags.battleFlag = false;
+    pouch::g_PouchData->encount.flags.majinaiCoinUpDisabled = false;
 }
 
 // 0x7100445edc
 void BattleWork::onExitField() {
     s_UIManager->getUI<ui::UICaption>()->release();
-    BattleSetData* set = pouch::g_PouchData->battleInfo.m_SetData;
+    BattleSetData* set = pouch::g_PouchData->encount.battleInfo.m_SetData;
     if (set == nullptr) {
         return;
     }
@@ -2148,6 +2143,145 @@ void BattleWork::onExitField() {
 
 
 
+// The loops index the tables: with the member address computed each time, the 21 weapons stay a loop.
+inline void CommandWork::reset() {
+    m_State = 0;
+    m_Flags = 0;
+    for (s32 i = 0; i < 6; i++) {
+        m_Ring[i].m_Kind = 0;
+        m_Ring[i].m_Enable = false;
+        m_Ring[i].m_Layout[0] = '\0';
+        m_Ring[i].m_Icon = nullptr;
+        m_Ring[i].m_Disable = 0;
+    }
+    for (s32 i = 0; i < 21; i++) {
+        m_Weapons[i].m_Weapon = nullptr;
+        m_Weapons[i].m_Enable = false;
+        m_Weapons[i].m_Name[0] = '\0';
+        m_Weapons[i].m_Icon = nullptr;
+        m_Weapons[i].m_ItemIndex = 0;
+        m_Weapons[i].m_ItemId[0] = '\0';
+        m_Weapons[i].m_Disable = 0;
+    }
+    for (s32 i = 0; i < 7; i++) {
+        m_Operations[i].m_Kind = 0;
+        m_Operations[i].m_Enable = false;
+        m_Operations[i].m_Disable = 0;
+        m_Operations[i].m_Name[0] = '\0';
+        m_Operations[i].m_Icon = nullptr;
+        m_Operations[i].m_Help = nullptr;
+        m_Operations[i].m_Cost = 0;
+    }
+    for (s32 i = 0; i < 8; i++) {
+        m_ChangeParty[i].m_Kind.assign("UNITKIND_NULL");
+        m_ChangeParty[i].m_Enable = false;
+        m_ChangeParty[i].m_Name = nullptr;
+        m_ChangeParty[i].m_Icon = nullptr;
+        m_ChangeParty[i].m_Help = nullptr;
+        m_ChangeParty[i].m_Cost = 0;
+        m_ChangeParty[i].m_Count = 0;
+    }
+    for (s32 i = 0; i < 3; i++) {
+        m_MultiItems[i].m_Enable = false;
+        m_MultiItems[i].m_Name[0] = '\0';
+        m_MultiItems[i].m_Help = nullptr;
+        m_MultiItems[i].m_Icon = nullptr;
+        m_MultiItems[i].m_Kind = 0;
+        m_MultiItems[i].m_Cost = 0;
+        m_MultiItems[i].m_Disable = 0;
+    }
+    for (s32 i = 0; i < 20; i++) {
+        m_MonosiriList[i].m_Enable = false;
+        m_MonosiriList[i].m_Disable = 0;
+        m_MonosiriList[i].m_Name[0] = '\0';
+        m_MonosiriList[i].m_Id = 0;
+        m_MonosiriList[i].m_Help = nullptr;
+        m_MonosiriList[i].m_Icon = nullptr;
+    }
+    std::memset(m_Cursors, 0, sizeof(m_Cursors));
+    m_ActKind = 0;
+    m_PrevActKind = 0;
+    m_OperationKind = 0;
+    m_ChangePartyKind.assign("UNITKIND_NULL");
+    m_MultiItemKind = 0;
+    m_EventEnded = false;
+    m_RestoreCursor = 0;
+    m_EventStarted = 0;
+    m_RingTurning = false;
+    m_RingWork = 0.0f;
+    m_RingFlag = false;
+    m_CmdError = 0;
+    m_Event.reset();
+    std::memset(pad_1dc8, 0, sizeof(pad_1dc8));
+    m_EndStep = 0;
+    m_EndTimer = 0.0f;
+    m_TotalStarPoint = 0;
+    m_ResultStarPoint = 0;
+    m_ResultBonus = 0;
+    m_IsLevelUp = false;
+    m_LvupStatusCursor = 0;
+    m_LvupStatusSelect = 0;
+    m_LvupStatusNum = 0;
+    m_LvupWork1DF4 = 0;
+    m_LvupWork1DF8 = 0;
+    m_LvupConfirmCursor = 0;
+    m_LvupConfirmSelect = 0;
+    m_LvupConfirmNum = 0;
+    m_LvupDispFlags = 0;
+    m_LvupEventContext.reset();
+    for (s32 i = 0; i < 3; i++) {
+        m_LvupObjects[i].m_Pos = math::Vec3(0.0f, 0.0f, 0.0f);
+        m_LvupObjects[i].m_Scale = math::Vec3(1.0f, 1.0f, 1.0f);
+        m_LvupObjects[i].m_Work20 = 0;
+        m_LvupObjects[i].m_Work28 = 0;
+        m_LvupObjects[i].m_Work30 = 0;
+        m_LvupObjects[i].m_ParamDisp = 0;
+        m_LvupObjects[i].m_Work3C = 0;
+        m_LvupObjects[i].m_Work40 = 0;
+        m_LvupObjects[i].m_Work44 = false;
+    }
+    m_WinRankWork = 0;
+    m_WinRankEventContext.reset();
+    m_RoomtoneSe.Invalidate();
+}
+
+// FAKE: out of line (docs/FAKES.md). Main emits the four handles' vtables and deleting destructors in this
+// unit (0x710044e764-0x710044f604), so it reaches them directly and the others through the GOT.
+mobj::MobjHandle::~MobjHandle() {}
+item::ItemHandle::~ItemHandle() {}
+unit::ModelHandle::~ModelHandle() {}
+effect::EffectHandle::~EffectHandle() {}
+
+// The battle's stage, and the map in front of it.
+static inline void EntryMainMap(map::Manager* manager, const char* model) {
+    map::Map* map = new map::Map(manager, manager->m_Group);
+    map->init("main", model, false);
+    manager->m_ChrList.push_back(*map);
+    manager->m_Main = map;
+}
+static inline void EntrySubMap(map::Manager* manager, const char* model) {
+    map::Map* map = new map::Map(manager, manager->m_Group);
+    map->init("sub", model, true);
+    manager->m_ChrList.push_back(*map);
+    manager->m_Sub = map;
+}
+
+void BattleSetUnitPtr(BattleWork* work, s32 id, unit::BTLUNIT* unit);
+
+// Whether the battle stage has render parameters of its own for the set's background event.
+static inline bool HasStageParam(FieldBattleInfo* info) {
+    const char* bgEvent = *reinterpret_cast<const char* const*>(
+        reinterpret_cast<const u8*>(info->m_SetData->m_BgSetAttack) + 0x20);
+    if (bgEvent == nullptr || bgEvent[0] == '\0') {
+        return false;
+    }
+    static const char* const s_StagePrefixes[4] = {"bti_01", "bti_02", "bti_03", "bti_04"};
+    char buf[264];
+    std::sprintf(buf, "%s_%s", s_StagePrefixes[pouch::g_PouchData->batStageSet], bgEvent);
+    std::string name(buf);
+    return scene::g_StartupData->hasProperty(0, name.c_str(), name.size());
+}
+
 // Puts a new stage work in its starting state: every object cleared, no scripts, attacks or
 // weapons, the nozzles and the fog reset (main inlines it right after the work's construction).
 static inline void ResetStageWork(StageWork* work) {
@@ -2159,6 +2293,7 @@ static inline void ResetStageWork(StageWork* work) {
     work->m_ResetWords[2] = 0;
     work->m_FogCount = 0;
     work->m_BRotation = fld::item::SetupZeroPos();
+    work->m_LastBRotation = fld::item::SetupZeroPos();
     work->m_Flags = 0;
     for (s32 i = 0; i < STAGE_EVENT_MAX; i++) {
         work->m_Events[i].reset();
@@ -2196,7 +2331,6 @@ static inline void ResetStageWork(StageWork* work) {
     work->m_FogWaitsEnemy = false;
     work->m_NozzleWaitsEnemy = false;
     work->m_SpeakerEvent.reset();
-    work->m_LastBRotation = fld::item::SetupZeroPos();
 }
 // 0x7100446024
 void BattleWork::init(FieldBattleInfo* info) {
@@ -2207,8 +2341,8 @@ void BattleWork::init(FieldBattleInfo* info) {
     m_SeqStage = 0;
     #pragma clang loop unroll(full)
     for (s32 i = 0; i < 3; i++) {
-        m_Alliances[i].m_LossCondition = 0;
-        m_Alliances[i].m_FaceDirection = 0;
+        // FAKE: the two fields before m_Defeated as one word (docs/FAKES.md).
+        *reinterpret_cast<u64*>(&m_Alliances[i]) = 0;
         m_Alliances[i].m_Defeated = false;
     }
     std::memset(m_Units, 0, sizeof(m_Units) + sizeof(m_UnitOrder) + sizeof(m_PhaseEventTable) +
@@ -2222,7 +2356,8 @@ void BattleWork::init(FieldBattleInfo* info) {
     m_FieldBattleInfo = nullptr;
     *reinterpret_cast<u32*>(&m_StatusWindowEpilogue) = 0;
     m_StatusWindowAPRecovery = false;
-    *reinterpret_cast<u32*>(&pad_18e9[3]) = 0;
+    // FAKE: the word before m_PartyKeep by its offset (docs/FAKES.md).
+    *reinterpret_cast<u32*>(reinterpret_cast<u8*>(this) + offsetof(BattleWork, m_PartyKeep) - sizeof(u32)) = 0;
     #pragma clang loop unroll(full)
     for (s32 i = 0; i < PARTY_KEEP_MAX; i++) {
         // The disable turns are kept.
@@ -2266,61 +2401,23 @@ void BattleWork::init(FieldBattleInfo* info) {
 
     std::memset(&g_WeaponTargetWork, 0, sizeof(g_WeaponTargetWork));
 
-    map::Manager* mapMgr = new map::Manager();
-    void* owner = reinterpret_cast<void*>(reinterpret_cast<uintptr_t>(sys::time::g_Manager) + 0x58);
-    *reinterpret_cast<void**>(reinterpret_cast<u8*>(mapMgr) + 0x20) = owner;
-    mapMgr->m_Group = this;
-    mapMgr->m_Main = nullptr;
-    mapMgr->m_Sub = nullptr;
-    map::g_Manager = mapMgr;
-    m_MapManager = mapMgr;
-
-    mobj::Manager* mobjMgr = new mobj::Manager;
-    *reinterpret_cast<void**>(reinterpret_cast<u8*>(mobjMgr) + 0x20) = owner;
-    mobjMgr->m_Group = this;
-    mobjMgr->m_MobjAlloc.Initialize(0x200, 0x20);
-    mobjMgr->m_EntryCount = 0;
-    mobj::g_Manager = mobjMgr;
-    m_MobjManager = mobjMgr;
-
-    item::Manager* itemMgr = new item::Manager;
-    *reinterpret_cast<void**>(reinterpret_cast<u8*>(itemMgr) + 0x20) = owner;
-    itemMgr->m_Group = this;
-    itemMgr->m_ItemAlloc.Initialize(0x400, 0x20);
-    itemMgr->m_EntryCount = 0;
-    item::g_Manager = itemMgr;
-    m_ItemManager = itemMgr;
-
-    unit::ModelManager* modelMgr =
-        static_cast<unit::ModelManager*>(::operator new(sizeof(unit::ModelManager)));
-    std::memset(modelMgr, 0, sizeof(unit::ModelManager));
-    new (&modelMgr->m_ChrList)
-        nn::util::IntrusiveList<chr::Chr, nn::util::IntrusiveListBaseNodeTraits<chr::Chr>>();
-    new (&modelMgr->m_ModelAlloc) util::FastAllocLite<unit::Model, 0>();
-    *reinterpret_cast<void**>(reinterpret_cast<u8*>(modelMgr) + 0x20) = owner;
-    modelMgr->m_Group = this;
-    modelMgr->m_ModelAlloc.Initialize(0x200, 0x20);
-    modelMgr->m_EntryCount = 0;
-    unit::g_ModelManager = modelMgr;
-    m_UnitModelManager = modelMgr;
-
-    effect::Manager* effectMgr = new effect::Manager();
-    effectMgr->m_Owner = this;
-    effectMgr->m_Alloc.Initialize(0x200, 0x20);
-    effect::g_Manager = effectMgr;
-    m_EffectManager = effectMgr;
+    m_MapManager = map::g_Manager = new map::Manager(this);
+    m_MobjManager = mobj::g_Manager = new mobj::Manager(this);
+    m_ItemManager = item::g_Manager = new item::Manager(this);
+    m_UnitModelManager = unit::g_ModelManager = new unit::ModelManager(this);
+    m_EffectManager = effect::g_Manager = new effect::Manager(this);
 
     m_UIManager->entry();
 
-    CommandWork* cmd = new CommandWork();
-    m_Command = cmd;
+    m_Command = new CommandWork();
+    m_Command->reset();
 
     StageData* stageData = static_cast<StageData*>(::operator new(sizeof(StageData)));
     std::memset(stageData, 0, sizeof(StageData));
+    m_StageData = stageData;
     stageData->m_Flags = 0;
     stageData->m_Size = fld::item::SetupZeroPos();
     stageData->m_AudienceArea = fld::item::SetupZeroPos();
-    m_StageData = stageData;
 
     StageWork* stageWork = static_cast<StageWork*>(::operator new(sizeof(StageWork)));
     std::memset(stageWork, 0, sizeof(StageWork));
@@ -2338,18 +2435,18 @@ void BattleWork::init(FieldBattleInfo* info) {
     std::memset(ac, 0, sizeof(ACWork));
     new (ac) ACWork();
     m_AC = ac;
-    *reinterpret_cast<u64*>(reinterpret_cast<u8*>(ac) + 0x00) = 0;
-    *reinterpret_cast<u64*>(reinterpret_cast<u8*>(ac) + 0x08) = 0;
-    *reinterpret_cast<u32*>(reinterpret_cast<u8*>(ac) + 0x10) = 0;
-    *reinterpret_cast<u64*>(reinterpret_cast<u8*>(ac) + 0x20) = 0;
-    *reinterpret_cast<u64*>(reinterpret_cast<u8*>(ac) + 0x28) = 0;
-    *reinterpret_cast<u64*>(reinterpret_cast<u8*>(ac) + 0x30) = 0;
-    *reinterpret_cast<u64*>(reinterpret_cast<u8*>(ac) + 0x38) = 0;
     *reinterpret_cast<u64*>(reinterpret_cast<u8*>(ac) + 0x44) = 0;
     *reinterpret_cast<u64*>(reinterpret_cast<u8*>(ac) + 0x8a0) = 0;
     *reinterpret_cast<u64*>(reinterpret_cast<u8*>(ac) + 0x8a8) = 0;
     *reinterpret_cast<u64*>(reinterpret_cast<u8*>(ac) + 0x8b0) = 0;
     *reinterpret_cast<u64*>(reinterpret_cast<u8*>(ac) + 0x8b8) = 0;
+    *reinterpret_cast<u32*>(reinterpret_cast<u8*>(ac) + 0x10) = 0;
+    *reinterpret_cast<u64*>(reinterpret_cast<u8*>(ac) + 0x00) = 0;
+    *reinterpret_cast<u64*>(reinterpret_cast<u8*>(ac) + 0x08) = 0;
+    *reinterpret_cast<u64*>(reinterpret_cast<u8*>(ac) + 0x20) = 0;
+    *reinterpret_cast<u64*>(reinterpret_cast<u8*>(ac) + 0x28) = 0;
+    *reinterpret_cast<u64*>(reinterpret_cast<u8*>(ac) + 0x30) = 0;
+    *reinterpret_cast<u64*>(reinterpret_cast<u8*>(ac) + 0x38) = 0;
     std::memset(reinterpret_cast<u8*>(ac) + 0x50, 0, 0x848);
     *reinterpret_cast<math::Vec3*>(reinterpret_cast<u8*>(ac) + 0x8c0) = fld::item::SetupZeroPos();
     *reinterpret_cast<u64*>(reinterpret_cast<u8*>(ac) + 0x8d0) = 0;
@@ -2357,7 +2454,6 @@ void BattleWork::init(FieldBattleInfo* info) {
     *reinterpret_cast<u64*>(reinterpret_cast<u8*>(ac) + 0x8e0) = 0;
     std::memset(ac->m_TargetPositions, 0, sizeof(ac->m_TargetPositions));
     ac->m_AcrobatActive = false;
-    ac->m_ResultACDefence = 0;
     *reinterpret_cast<u32*>(reinterpret_cast<u8*>(ac) + 0x4c) = 0;
     *reinterpret_cast<u32*>(reinterpret_cast<u8*>(ac) + 0xaf4) = 0;
     *reinterpret_cast<u16*>(reinterpret_cast<u8*>(ac) + 0xaf8) = 0;
@@ -2367,8 +2463,8 @@ void BattleWork::init(FieldBattleInfo* info) {
     *reinterpret_cast<u64*>(reinterpret_cast<u8*>(ac) + 0x4a48) = 0;
     *reinterpret_cast<u64*>(reinterpret_cast<u8*>(ac) + 0x4a50) = 0;
     *reinterpret_cast<u64*>(reinterpret_cast<u8*>(ac) + 0x4a58) = 0;
-    ac->m_Models[0].reset();
-    ac->m_Models[1].reset();
+    ac->m_Effects[0].reset();
+    ac->m_Effects[1].reset();
 
     m_FirstActSe.clear();
     m_LectureUnitId = -1;
@@ -2384,11 +2480,14 @@ void BattleWork::init(FieldBattleInfo* info) {
     g_BtlPadStickThreshold = static_cast<s32>(param->m_Value);
 
     g_ACHelpOpen = false;
-    std::memset(&g_ACHelpDisp, 0, sizeof(g_ACHelpDisp));
+    g_ACHelpDisp.m_Message = nullptr;
+    g_ACHelpDisp.m_State = 0;
+    g_ACHelpDisp.m_Speed = 0.0f;
     g_ACHelpDisp.m_ClosingApplied = true;
     g_ACHelpDisp.m_Closing = true;
 
-    ACWork* guardAc = g_BattleWork->m_AC;
+    BattleWork* work = g_BattleWork;
+    ACWork* guardAc = work->m_AC;
     guardAc->m_GuardInputCount = 0;
     guardAc->m_GuardInputTime = 0;
     std::memset(&guardAc->m_GuardInput, 0, sizeof(guardAc->m_GuardInput));
@@ -2400,70 +2499,54 @@ void BattleWork::init(FieldBattleInfo* info) {
     guardAc->m_ResultACDefence = 0;
 
     for (s32 i = 0; i < UNIT_MAX; i++) {
-        m_AfterReactions[i].m_UnitId = -1;
-        m_AfterReactions[i].m_DataIndex = 0;
+        work->m_AfterReactions[i].m_UnitId = -1;
+        work->m_AfterReactions[i].m_DataIndex = 0;
     }
     BattleWork* msgWork = g_BattleWork;
     msgWork->m_StatusChangeMsgMask = 0;
     std::memset(msgWork->m_StatusChangeMsgs, 0, sizeof(msgWork->m_StatusChangeMsgs) + 1);
     #pragma clang loop unroll(full)
     for (s32 i = 0; i < STATUS_CHANGE_MSG_MAX; i++) {
-        m_StatusChangeMsgs[i].m_Type = -1;
+        msgWork->m_StatusChangeMsgs[i].m_Type = -1;
     }
 
-    BattleCamera* cam = g_BattleWork->m_Camera;
+    BattleCamera* cam = msgWork->m_Camera;
     new (cam) BattleCamera();
     cam->m_Flags = 0;
     ui::g_DispScale = 0.1f;
     static const s32 s_InitModes[10] = {17, 18, 18, 18, 18, 18, 18, 18, 18, 19};
-    if (static_cast<u32>(g_BattleWork->m_FieldBattleInfo->m_FirstAttack) < 10) {
-        cam->m_Mode = s_InitModes[g_BattleWork->m_FieldBattleInfo->m_FirstAttack];
+    s64 firstAttack = g_BattleWork->m_FieldBattleInfo->m_FirstAttack;
+    if (static_cast<u32>(firstAttack) < 10) {
+        cam->m_Mode = s_InitModes[firstAttack];
     }
     cam->m_ModeStep = 0;
     cam->m_PriLimit = 0;
+    cam->m_Zoom = 0.0f;
     cam->m_MoveSpeedLv = 1;
     cam->m_ZoomSpeedLv = 1;
     cam->m_DefaultAt[0] = 0.0f;
     cam->m_DefaultAt[1] = 60.0f;
-    cam->m_DefaultAt[2] = 0.0f;
-    cam->m_DefaultPos[0] = -32.0f;
+    cam->m_DefaultAt[2] = -32.0f;
+    cam->m_DefaultPos[0] = 0.0f;
     cam->m_DefaultPos[1] = 109.0f;
     cam->m_DefaultPos[2] = 717.0f;
     cam->m_PosOffset = math::Vec3(0.0f, 0.0f, 0.0f);
     g_BattleWork->m_BattleFlags2 |= 4;
 
-    map::Map* mainMap = new map::Map(m_MapManager, m_MapManager->m_Group);
-    mainMap->init("main", info->m_StageModelName.c_str(), false);
-    m_MapManager->m_ChrList.push_back(*mainMap);
-    m_MapManager->m_Main = mainMap;
-
-    if (!info->m_Unk4B8.empty() && info->m_Unk4B8[0] != '/') {
-        map::Map* subMap = new map::Map(m_MapManager, m_MapManager->m_Group);
-        subMap->init("sub", info->m_Unk4B8.c_str(), true);
-        m_MapManager->m_ChrList.push_back(*subMap);
-        m_MapManager->m_Sub = subMap;
+    EntryMainMap(m_MapManager, info->m_StageModelName.c_str());
+    const char* subModel = info->m_Unk4B8.c_str();
+    if (subModel[0] != '/') {
+        EntrySubMap(m_MapManager, subModel);
     }
 
     m_MapManager->entryStageMobjs(info->m_SetData->m_BgSetAttack);
 
-    const char* bgEvent = *reinterpret_cast<const char* const*>(
-        reinterpret_cast<const u8*>(info->m_SetData->m_BgSetAttack) + 0x20);
-    bool hasBgProp = false;
-    if (bgEvent != nullptr && bgEvent[0] != '\0') {
-        static const char* const s_StagePrefixes[4] = {"bti_01", "bti_02", "bti_03", "bti_04"};
-        char buf[264];
-        std::sprintf(buf, "%s_%s", s_StagePrefixes[pouch::g_PouchData->batStageSet], bgEvent);
-        std::string name(buf);
-        if (scene::g_StartupData->hasProperty(0, name.c_str(), name.size())) {
-            hasBgProp = true;
-        }
-    }
-    if (!hasBgProp) {
+    if (!HasStageParam(info)) {
         g_BattleWork->m_BattleFlags2 |= BATTLE_FLAG2_NO_GFX_SUB_PARAM;
     }
 
     for (s32 i = 0; i < UNIT_MAX; i++) {
-        g_BattleWork->m_Units[i] = nullptr;
+        BattleSetUnitPtr(g_BattleWork, i, nullptr);
     }
     m_Active = true;
 }
@@ -2787,17 +2870,17 @@ void BattleWork::freeWork() {
 
         // The battle being fought stays: only the pouch around it is put back.
         struct EncountBackup {
-            pouch::EncountEntry encount;
+            pouch::EncountEntry entry;
             FieldBattleInfo battleInfo;
-            pouch::EncountFlags encountFlags;
+            pouch::EncountFlags flags;
         };
         pouch::PouchData* pouch = pouch::g_PouchData;
-        EncountBackup backup = {pouch->encount, pouch->battleInfo, pouch->encountFlags};
+        EncountBackup backup = {pouch->encount.entry, pouch->encount.battleInfo, pouch->encount.flags};
         *pouch::g_PouchData = pouch::g_PushedPouch;
         pouch = pouch::g_PouchData;
-        pouch->encount = backup.encount;
-        pouch->battleInfo = backup.battleInfo;
-        pouch->encountFlags = backup.encountFlags;
+        pouch->encount.entry = backup.entry;
+        pouch->encount.battleInfo = backup.battleInfo;
+        pouch->encount.flags = backup.flags;
     }
 }
 
@@ -2817,8 +2900,8 @@ void BattleWork::end() {
     }
 
     pouch::PouchData* pouch = pouch::g_PouchData;
-    if (!(pouch->encount.flag & 2) && !pouch->encountFlags.majinaiCoinUpDisabled) {
-        BattleSetData* setData = pouch->battleInfo.m_SetData;
+    if (!(pouch->encount.entry.flag & 2) && !pouch->encount.flags.majinaiCoinUpDisabled) {
+        BattleSetData* setData = pouch->encount.battleInfo.m_SetData;
         bool hasItem = false;
         for (s32 i = 0; i < 8; i++) {
             if (setData->m_StolenItem[i] != "ITEM_NULL") {
@@ -3229,27 +3312,59 @@ extern __attribute__((visibility("hidden"))) res::ResHandle g_CommonScript;
 
 static inline s32 CountEquipBadge(const char* name) {
     s32 count = 0;
+    const std::string* badges = pouch::g_PouchData->equipBadges;
     for (s32 i = 0; i < pouch::BADGE_COUNT; i++) {
-        if (pouch::g_PouchData->equipBadges[i] == name) {
+        if (badges[i] == name) {
             count++;
         }
     }
     return count;
 }
 
-static inline void DropFieldItem(const char* itemId, const math::Vec3& pos, f32 dir, f32 unk34) {
-    fld::item::SetupParam param = {};
-    param.name = "dropitem";
+// (x, y, z) with w cleared again by the copy into the item's parameters.
+static inline math::Vec3 DropPos(const math::Vec3& base, f32 y) {
+    return math::Vec3(nn::util::neon::VectorZeroW(nn::util::neon::VectorSetLanes(base.get_x(), y, base.get_z())));
+}
+
+static inline fld::item::ItemHandle DropFieldItem(const char* itemId, const math::Vec3& pos, f32 dir, f32 moveSpeed) {
+    fld::item::SetupParam param;
     param.itemId = itemId;
+    param.name = "dropitem";
     param.pos = pos;
     param.dir = dir;
-    param.unk34 = unk34;
-    param.speed = 1.0f;
-    param.entryKind = 3;
+    param.moveSpeed = moveSpeed;
     param.vanishState = 1;
     param.dropKind = 1;
-    param.entryCount = 1;
-    fld::g_Manager->m_ItemManager->entry(&param);
+    param.entryKind = 3;
+    return fld::g_Manager->m_ItemManager->entry(&param);
+}
+
+// FAKE (docs/FAKES.md): an empty std::function that is never destroyed, as party.cpp's. Main inlines
+// as::Manager::executeContext(const ContextHandle&) in BattleWork::drop; this unit's call site is too
+// rare for that inline, and a plain temporary keeps its destructor.
+struct EmptyReturnCallback {
+    union {
+        std::function<void(as::Context*)> func;
+    };
+    EmptyReturnCallback() : func() {}
+    ~EmptyReturnCallback() {}
+};
+
+// Gives the coin event its arguments and starts it. The handle is taken by value: main keeps it in a
+// stack slot of its own.
+static inline void StartDropCoin(as::ContextHandle event, s32 count, const math::Vec3& pos, f32 y) {
+    if (event.get() != nullptr) {
+        event.getLW_Var(0) = count;
+        event.getLW_Var(1) = pos.get_x();
+        event.getLW_Var(2) = y;
+        event.getLW_Var(3) = pos.get_z();
+        // FAKE: executeContext(event) by hand; see EmptyReturnCallback.
+        as::Manager* manager = as::g_Manager;
+        if (event->m_State == as::Context::STATE_RUNNING) {
+            manager->executeContext(event.operator->(), false, EmptyReturnCallback().func, false);
+        }
+        manager->executeInherited();
+    }
 }
 
 // 0x710044ce8c
@@ -3261,15 +3376,14 @@ void BattleWork::drop(const fld::npc::NpcHandle& npc) {
 
     math::Vec3 npcPos = npcPtr->m_Position;
     f32 height = std::min(npcPtr->m_HitHeight, 2.0f);
+    f32 dropY = npcPos.get_y() + height;
     pouch::PouchData* pouch = pouch::g_PouchData;
 
     s32 coinRate = 100;
-    if (pouch->encountFlags.battleFlag) {
-        pouch->encountFlags.battleFlag = false;
+    if (pouch->encount.flags.battleFlag) {
+        pouch->encount.flags.battleFlag = false;
         coinRate = static_cast<s32>(FindBtlParamValue("MAJINAI_UP_COIN_RATE"));
     }
-
-    math::Vec3 dropPos(npcPos.get_x(), npcPos.get_y() + height, npcPos.get_z());
 
     if (CountEquipBadge("ITEM_BADGE_COIN_COIN") > 0) {
         coinRate += CountEquipBadge("ITEM_BADGE_COIN_COIN") * 100;
@@ -3299,32 +3413,40 @@ void BattleWork::drop(const fld::npc::NpcHandle& npc) {
 
     if (setData.m_SetItem1 != "ITEM_NULL") {
         f32 dir = std::uniform_real_distribution<f32>(0.0f, 360.0f)(math::g_RandomEngine);
-        DropFieldItem(setData.m_SetItem1.c_str(), dropPos, dir, 0.2f);
+        fld::item::SetupParam param;
+        param.itemId = setData.m_SetItem1.c_str();
+        param.name = "dropitem";
+        param.pos = DropPos(npcPos, dropY);
+        param.dir = dir;
+        param.moveSpeed = 0.2f;
+        param.vanishState = 1;
+        param.dropKind = 1;
+        param.entryKind = 3;
+        fld::g_Manager->m_ItemManager->entry(&param);
     } else if (coinCount == 0 && fpCount == 0 && hpCount == 0) {
         f32 dir = std::uniform_real_distribution<f32>(0.0f, 360.0f)(math::g_RandomEngine);
-        DropFieldItem("ITEM_USE_COIN", dropPos, dir, 0.1f);
+        fld::item::SetupParam param;
+        param.itemId = "ITEM_USE_COIN";
+        param.name = "dropitem";
+        param.pos = DropPos(npcPos, dropY);
+        param.dir = dir;
+        param.moveSpeed = 0.1f;
+        param.vanishState = 1;
+        param.dropKind = 1;
+        param.entryKind = 3;
+        fld::g_Manager->m_ItemManager->entry(&param);
     }
 
     if (coinTotal >= 100) {
-        as::ContextHandle event = unit::RunEvent(unit::g_CommonScript.getAs<res::ResScript>(), "btl_drop_coin", 0,
-                                                 "btl_drop_coin", 0);
-        if (event.get() != nullptr) {
-            event.getLW_Var(0) = coinCount;
-            event.getLW_Var(1) = npcPos.get_x();
-            event.getLW_Var(2) = dropPos.get_y();
-            event.getLW_Var(3) = npcPos.get_z();
-            if (event->m_State == as::Context::STATE_RUNNING) {
-                as::g_Manager->executeContext(event.get(), false, nullptr, false);
-            }
-            as::g_Manager->executeInherited();
-        }
+        StartDropCoin(unit::RunEvent(unit::g_CommonScript.getAs<res::ResScript>(), "btl_drop_coin", 0, "btl_drop_coin", 0),
+                      coinCount, npcPos, dropY);
     }
 
     if (fpCount > 0) {
         f32 step = 360.0f / static_cast<f32>(fpCount);
         f32 dir = 0.0f;
         for (s32 i = 0; i < fpCount; i++) {
-            DropFieldItem("ITEM_USE_FLOWER", dropPos, dir, 0.05f);
+            DropFieldItem("ITEM_USE_FLOWER", DropPos(npcPos, dropY), dir, 0.05f);
             dir += step;
         }
     }
@@ -3333,7 +3455,7 @@ void BattleWork::drop(const fld::npc::NpcHandle& npc) {
         f32 step = 360.0f / static_cast<f32>(hpCount);
         f32 dir = 0.0f;
         for (s32 i = 0; i < hpCount; i++) {
-            DropFieldItem("ITEM_USE_HEART", dropPos, dir, 0.05f);
+            DropFieldItem("ITEM_USE_HEART", DropPos(npcPos, dropY), dir, 0.05f);
             dir += step;
         }
     }

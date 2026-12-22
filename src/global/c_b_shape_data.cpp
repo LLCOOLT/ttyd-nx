@@ -9,6 +9,7 @@
 #include "fake.h"
 #include "fs/crc32.h"
 #include "global/c_collision_scene.h"
+#include "global/collision_reader.h"
 #include "global/c_tree_wii_u.h"
 #include "math/vec3.h"
 
@@ -159,24 +160,65 @@ ConvexHull::~ConvexHull() {
     m_Points = nullptr;
 }
 
-// Replaces the three angles in the first row of `rows` with the matrix of the rotations about x,
-// then y, then z.
-static inline void BuildRotation(nn::util::Vector3fType* rows) {
-    math::Vec3 angles(rows[0]._v);
+// The matrix of the rotations about x, then y, then z by the angles `angles`.
+static inline math::Mtx43 MakeRotation(const nn::util::Vector3fType& value) {
+    math::Vec3 angles(value._v);
     math::Mtx43 rotateX;
     rotateX.SetRotate(math::Vec3(angles.get_x(), 0.0f, 0.0f));
     math::Mtx43 rotateY;
     rotateY.SetRotate(math::Vec3(0.0f, angles.get_y(), 0.0f));
     math::Mtx43 rotateZ;
     rotateZ.SetRotate(math::Vec3(0.0f, 0.0f, angles.get_z()));
-    math::Mtx43 rotation = rotateX * rotateY * rotateZ;
+    return rotateX * rotateY * rotateZ;
+}
+
+static inline void StoreRows(nn::util::Vector3fType* out, const float32x4x4_t& rows) {
+    out[0]._v = rows.val[0];
+    out[1]._v = rows.val[1];
+    out[2]._v = rows.val[2];
+    out[3]._v = rows.val[3];
+}
+
+// Reads three floats as a vector with 0 in its w lane.
+static inline void ReadVector(CCollisionReader* reader, nn::util::Vector3fType* out) {
+    *out = reader->ReadVec3();
+}
+
+// Reads the four rows of a matrix (three floats each).
+static inline void ReadRows(CCollisionReader* reader, nn::util::Vector3fType* out) {
+    nn::util::Float3 values[4];
+    ReadBytes(reader, values, sizeof(values));
+    float32x4x4_t rows;
     for (s32 i = 0; i < 4; i++) {
-        rows[i]._v = rotation._m.val[i];
+        rows.val[i] = vcombine_f32(vld1_f32(&values[i].x),
+                                   vcreate_f32(*reinterpret_cast<const u32*>(&values[i].z)));
     }
+    StoreRows(out, rows);
+}
+
+// The little endian word `b`, made as CMeshWiiU::Load reads its version.
+// FAKE: the annotations keep main's or-tree, ((b3 << 24 | b2 << 16) | b1 << 8) | b0 (lsl, bfi, bfi, orr);
+// Reassociate sorts it by load order otherwise.
+static inline u32 MakeWord(const u8 (&b)[4]) {
+    u32 hi = __builtin_annotation((static_cast<u32>(b[3]) << 24) | (static_cast<u32>(b[2]) << 16), "fake");
+    return __builtin_annotation(hi | (static_cast<u32>(b[1]) << 8), "fake") | static_cast<u32>(b[0]);
+}
+
+// Memory for `count` values of type T.
+template <typename T>
+static inline T* AllocArray(u32 count) {
+    return static_cast<T*>(mem::g_Manager->Alloc(count * sizeof(T), 0x10, 0));
+}
+
+static inline void AllocatePlanes(ConvexHull& hull) {
+    hull.m_Planes = new math::Vec3[hull.m_PlaneCount];
+}
+
+static inline void AllocatePoints(ConvexHull& hull) {
+    hull.m_Points = new math::Vec3[hull.m_PlaneCount];
 }
 
 // 0x7100208958
-// Draft (unbuilt): written from the disassembly.
 void CBShapeDataWiiU::Load(void* stream) {
     CCollisionReader* reader = static_cast<CCollisionReader*>(stream);
 
@@ -185,12 +227,14 @@ void CBShapeDataWiiU::Load(void* stream) {
     u32 count = m_Aabbs.m_Count;
     if (count != 0) {
         m_Aabbs.Allocate(count);
+        Aabb* aabbs = m_Aabbs.m_Items;
+        count = m_Aabbs.m_Count;
         for (u32 i = 0; i < count; i++) {
-            Aabb& aabb = m_Aabbs.m_Items[i];
-            aabb.m_Flags = (u8)reader->ReadU32();
-            nn::util::Vector3fType center = reader->ReadVec3();
-            nn::util::VectorStore(&aabb.m_Center, center);
-            aabb.m_Extent = reader->ReadVec3();
+            Aabb& aabb = aabbs[i];
+            reader->Read(&aabb.m_Flags);
+            reader->Skip(3);
+            ReadVector(reader, &aabb.m_CenterVec);
+            ReadVector(reader, &aabb.m_Extent);
             reader->Read(&aabb.m_Radius);
         }
     }
@@ -200,19 +244,20 @@ void CBShapeDataWiiU::Load(void* stream) {
     count = m_Obbs.m_Count;
     if (count != 0) {
         m_Obbs.Allocate(count);
+        Obb* obbs = m_Obbs.m_Items;
+        count = m_Obbs.m_Count;
         for (u32 i = 0; i < count; i++) {
-            Obb& obb = m_Obbs.m_Items[i];
-            obb.m_Flags = (u8)reader->ReadU32();
-            obb.m_Center = reader->ReadVec3();
-            obb.m_Extent = reader->ReadVec3();
-            obb.m_HalfSize = reader->ReadVec3();
-#pragma nounroll
-            for (s32 j = 0; j < 4; j++) {
-                obb.m_Axes[j] = reader->ReadVec3();
-            }
+            Obb& obb = obbs[i];
+            reader->Read(&obb.m_Flags);
+            reader->Skip(3);
+            ReadVector(reader, &obb.m_Center);
+            ReadVector(reader, &obb.m_Extent);
+            ReadVector(reader, &obb.m_HalfSize);
+            ReadRows(reader, obb.m_Axes);
         }
         for (u32 i = 0; i < m_Obbs.m_Count; i++) {
-            BuildRotation(m_Obbs.m_Items[i].m_Axes);
+            math::Mtx43 rotation = MakeRotation(m_Obbs.m_Items[i].m_Axes[0]);
+            StoreRows(m_Obbs.m_Items[i].m_Axes, rotation._m);
         }
     }
 
@@ -222,63 +267,68 @@ void CBShapeDataWiiU::Load(void* stream) {
     if (count != 0) {
         m_Hulls.Allocate(count);
         for (u32 i = 0; i < m_Hulls.m_Count; i++) {
-            ConvexHull& hull = m_Hulls.m_Items[i];
-            u32 kind = reader->ReadU32();
-            hull.m_Kind = 0;
-            if (kind == 1 || kind == 2) {
-                hull.m_Kind = kind;
+            u8 bytes[4];
+            reader->Read(&bytes);
+            m_Hulls.m_Items[i].m_Kind = 0;
+            u32 kind = MakeWord(bytes);
+            switch (kind) {
+            case 1:
+                m_Hulls.m_Items[i].m_Kind = 1;
+                break;
+            case 2:
+                m_Hulls.m_Items[i].m_Kind = 2;
+                break;
             }
-            reader->Read(&hull.m_PlaneCount);
-            reader->Read(&hull.m_Flags);
-            hull.m_Center = reader->ReadVec3();
-            hull.m_Extent = reader->ReadVec3();
-
-            u32 planeCount = hull.m_PlaneCount;
-            nn::util::Vector3fType* planes = new nn::util::Vector3fType[planeCount];
-            if (planeCount != 0) {
-                memset(planes, 0, planeCount * sizeof(nn::util::Vector3fType));
-            }
-            hull.m_Planes = planes;
-            nn::util::Vector3fType* points = new nn::util::Vector3fType[planeCount];
-            if (planeCount != 0) {
-                memset(points, 0, planeCount * sizeof(nn::util::Vector3fType));
-            }
-            hull.m_Points = points;
-            for (u32 j = 0; j < hull.m_PlaneCount; j++) {
+            reader->Read(&m_Hulls.m_Items[i].m_PlaneCount);
+            reader->Read(&m_Hulls.m_Items[i].m_Flags);
+            ReadVector(reader, &m_Hulls.m_Items[i].m_Center);
+            ReadVector(reader, &m_Hulls.m_Items[i].m_Extent);
+            AllocatePlanes(m_Hulls.m_Items[i]);
+            AllocatePoints(m_Hulls.m_Items[i]);
+            ConvexHull* hull = &m_Hulls.m_Items[i];
+            nn::util::Vector3fType* planes = static_cast<nn::util::Vector3fType*>(hull->m_Planes);
+            u32 planeCount = hull->m_PlaneCount;
+            for (u32 j = 0; j < planeCount; j++) {
                 planes[j] = reader->ReadVec3();
             }
-            for (u32 j = 0; j < hull.m_PlaneCount; j++) {
+            hull = &m_Hulls.m_Items[i];
+            nn::util::Vector3fType* points = static_cast<nn::util::Vector3fType*>(hull->m_Points);
+            planeCount = hull->m_PlaneCount;
+            for (u32 j = 0; j < planeCount; j++) {
                 points[j] = reader->ReadVec3();
             }
-
-#pragma nounroll
-            for (s32 row = 0; row < 4; row++) {
-                hull.m_Rotation[row] = reader->ReadVec3();
+            ReadRows(reader, m_Hulls.m_Items[i].m_Rotation);
+            if (m_Hulls.m_Items[i].m_Kind == 1) {
+                reader->Read(&m_Hulls.m_Items[i].m_Option);
+            } else {
+                m_Hulls.m_Items[i].m_Option = 0;
             }
-            BuildRotation(hull.m_Rotation);
-            if (hull.m_Kind == 1) {
-                reader->Read(&hull.m_Option);
-            }
+            math::Mtx43 rotation = MakeRotation(m_Hulls.m_Items[i].m_Rotation[0]);
+            StoreRows(m_Hulls.m_Items[i].m_Rotation, rotation._m);
         }
     }
 
     // The per-shape arrays: a format version, then 16 bytes the loader skips.
-    u32 version = reader->ReadU32();
+    u8 bytes[4];
+    reader->Read(&bytes);
+    u32 version = MakeWord(bytes);
     reader->Skip(0x10);
-    s32 total = m_Aabbs.m_Count + m_Obbs.m_Count + m_Hulls.m_Count;
+    s32 total = m_Obbs.m_Count + m_Aabbs.m_Count + m_Hulls.m_Count;
     if (total > 0) {
-        m_NameOffsets = new u32[total];
+        u32* nameOffsets = AllocArray<u32>(total);
+        m_NameOffsets = nameOffsets;
         for (s32 i = 0; i < total; i++) {
-            reader->Read(&m_NameOffsets[i]);
+            reader->Read(&nameOffsets[i]);
         }
-        m_Attributes = new u64[total];
+        u64* wide = AllocArray<u64>(total);
+        m_Attributes = wide;
         if (version == 1) {
             for (s32 i = 0; i < total; i++) {
-                reader->Read(&m_Attributes[i]);
+                reader->Read(&wide[i]);
             }
         } else {
             // The older files keep 32-bit attributes.
-            u32* attributes = new u32[total];
+            u32* attributes = AllocArray<u32>(total);
             for (s32 i = 0; i < total; i++) {
                 reader->Read(&attributes[i]);
             }
@@ -287,9 +337,10 @@ void CBShapeDataWiiU::Load(void* stream) {
             }
             delete[] attributes;
         }
-        m_Groups = new u16[total];
+        u16* groups = AllocArray<u16>(total);
+        m_Groups = groups;
         for (s32 i = 0; i < total; i++) {
-            reader->Read(&m_Groups[i]);
+            reader->Read(&groups[i]);
         }
     }
 
@@ -297,9 +348,10 @@ void CBShapeDataWiiU::Load(void* stream) {
     reader->Read(&m_NamePoolSize);
     u32 size = m_NamePoolSize;
     if (size != 0) {
-        m_NamePool = new char[size];
+        char* names = AllocArray<char>(size);
+        m_NamePool = names;
         for (u32 i = 0; i < size; i++) {
-            reader->Read(&m_NamePool[i]);
+            reader->Read(&names[i]);
         }
     }
 }
@@ -1145,14 +1197,14 @@ bool HitSegmentTriangle(math::Vec3* start, const math::Vec3& end, const nn::util
 // 0x710020bd70
 // FAKE: noinline keeps 10 cross-TU call sites out-of-line as in orig (docs/FAKES.md)
 __attribute__((noinline)) bool HitSegmentFaces(const math::Vec3& start, const math::Vec3& end, CFaceHitQuery* result,
-                     const CFaceList* faces, const void* unused, const s32* indices, u64 exclude, u64 mask) {
+                     CFaceList faces, const void* unused, const s32* indices, u64 exclude, u64 mask) {
     f32 nearest = 1e11f;
     const CFaceHitQuery::Face* hit = nullptr;
     math::Vec3 hitStart;
     math::Vec3 from = start;
     f32 t = 0.0f;
     for (s32 index = *indices; index != -1; index = *++indices) {
-        const CFaceHitQuery::Face& face = faces->m_Faces[index];
+        const CFaceHitQuery::Face& face = faces.m_Faces[index];
         u64 attribute = face.m_Info.m_Attribute;
         if (((attribute & exclude) != 0) | ((mask != 0) & ((attribute & mask) == 0))) {
             continue;

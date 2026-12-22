@@ -122,6 +122,8 @@ public:
 // The battle's unit models (BattleWork::m_UnitModelManager).
 class ModelManager : public chr::Manager {
 public:
+    // `group` is the battle work (BattleWork::init).
+    explicit ModelManager(void* group);
     ~ModelManager() override;  // 0x71007a244c
 
     // As the item manager's (slots 2 to 4; 0x71007a266c, 0x71007a26f0, 0x71007a2790).
@@ -152,7 +154,7 @@ class ModelHandle : public Handle<Model> {
 public:
     ModelHandle() {}
     explicit ModelHandle(Model* model) : Handle<Model>(model) {}
-    // FAKE: out of line (src/wld/btl/handles.cpp) so that the vtable is reached through the GOT.
+    // FAKE: out of line (src/wld/fld/mobj/mobj.cpp) so that the vtable is reached through the GOT.
     virtual ~ModelHandle();
     // The script's ModelHandle::opAssign (0x710065a2dc, member-wise).
     // FAKE: only declared, with hidden visibility, until it is written (the registration takes

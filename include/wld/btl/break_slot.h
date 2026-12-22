@@ -72,7 +72,7 @@ struct BreakSlotWork {
     as::ContextHandle m_MsgEvent;     // 0x1e0
     as::ContextHandle m_EffectEvent;  // 0x1f8
     // The audience came in with the BINGO and still cheers (btl::ui::IsBingoIn).
-    bool m_BingoIn;  // 0x210
+    u8 m_BingoIn;  // 0x210
     u8 pad_211[0x220 - 0x211];
 };
 static_assert(sizeof(BreakSlotWork) == 0x220, "BreakSlotWork layout");

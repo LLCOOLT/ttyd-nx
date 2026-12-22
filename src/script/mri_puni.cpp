@@ -13,6 +13,7 @@
 #include "fake.h"
 #include "math/angle.h"
 #include "math/vector.h"
+#include "nn/util/util_VectorZeroW.h"
 #include "pouch/switch.h"
 #include "script/game.h"
 #include "snd/snd.h"
@@ -278,6 +279,49 @@ static void DispInfoSub() {
     as::Context::current()->done();
 }
 
+// FAKE: (docs/FAKES.md) a file-local copy of npc::Manager::getNpcList: main has it inlined here, ours
+// is over the inliner's threshold.
+static std::list<wld::fld::npc::Npc*> GetNpcList(wld::fld::npc::Manager* manager) {
+    std::list<wld::fld::npc::Npc*> list;
+    for (wld::chr::Chr& chr : manager->m_ChrList) {
+        bool active = chr.m_ExistState != wld::chr::EXIST_STATE_REMOVED && chr.m_StateReady;
+        if (active) {
+            const wld::chr::ChrType* type = static_cast<const wld::chr::ChrType*>(chr.getDefaultParam());
+            wld::fld::npc::Npc* npc = nullptr;
+            if (type->isKindOf(wld::fld::npc::Npc::GetStaticType())) {
+                npc = static_cast<wld::fld::npc::Npc*>(&chr);
+            }
+            list.push_back(npc);
+        }
+    }
+    return list;
+}
+
+// Whether the npc exists and is ready.
+static bool IsReady(const wld::fld::npc::Npc& npc) {
+    return npc.m_ExistState != wld::chr::EXIST_STATE_REMOVED && npc.m_StateReady;
+}
+
+// Moves `pos` onto floor `floor` if that is within 5 of its height.
+static bool SnapToFloor(const mri::PuniSystem* system, s32 floor, math::Vec3& pos) {
+    if (std::fabs(pos.get_y() - system->m_FloorY[floor]) <= 5.0f) {
+        pos.set_y(system->m_FloorY[floor]);
+        return true;
+    }
+    return false;
+}
+
+// Puts `pos` on the floor within 5 of its height (the later floors first); false if there is none.
+static bool SnapToFloors(const mri::PuniSystem* system, const math::Vec3& from, math::Vec3& pos) {
+    pos = from;
+    bool onFloor = false;
+    if (SnapToFloor(system, 0, pos)) onFloor = true;
+    if (SnapToFloor(system, 1, pos)) onFloor = true;
+    if (SnapToFloor(system, 2, pos)) onFloor = true;
+    if (SnapToFloor(system, 3, pos)) onFloor = true;
+    return onFloor;
+}
+
 // Makes the pider enemies on the map targets the punis run from: targets PUNI_TAR_HATE_STA on are
 // cleared, then each living pider standing on one of the floors gets the next one, at its place
 // on that floor.
@@ -287,10 +331,10 @@ static void PidersCheck() {
     for (s32 i = mri::PUNI_TAR_HATE_STA; i < mri::PUNI_TAR_NUM; i++) {
         system->m_Targets[i].m_Flags &= ~(mri::PUNI_TARFLAG_Active | mri::PUNI_TARFLAG_Hate);
     }
-    std::list<wld::fld::npc::Npc*> npcs = wld::fld::g_Manager->m_NpcManager->getNpcList();
+    std::list<wld::fld::npc::Npc*> npcs = GetNpcList(wld::fld::g_Manager->m_NpcManager);
     s32 target = mri::PUNI_TAR_HATE_STA;
     for (wld::fld::npc::Npc* npc : npcs) {
-        if (npc == nullptr || npc->m_ExistState == wld::chr::EXIST_STATE_REMOVED || !npc->m_StateReady ||
+        if (npc == nullptr || !IsReady(*npc) ||
             !npc->m_IsEnemy || npc->m_StateManager.isDefeated()) {
             continue;
         }
@@ -298,16 +342,8 @@ static void PidersCheck() {
             continue;
         }
         system = mri::g_PuniSystem;
-        math::Vec3 pos = npc->m_Position;
-        // The floor within 5 of its height, the later floors first.
-        bool onFloor = false;
-        for (s32 floor = 0; floor < 4; floor++) {
-            if (std::fabs(pos.get_y() - system->m_FloorY[floor]) <= 5.0f) {
-                pos.set_y(system->m_FloorY[floor]);
-                onFloor = true;
-            }
-        }
-        if (onFloor) {
+        math::Vec3 pos;
+        if (SnapToFloors(system, npc->m_Position, pos)) {
             system->m_Targets[target].m_Pos = pos;
             system->m_Targets[target].m_Flags |= mri::PUNI_TARFLAG_Active | mri::PUNI_TARFLAG_Hate;
         }
@@ -484,20 +520,111 @@ static void Exit(s32 kind, const as::string& kind2, s32 dir, const as::string& a
     as::Context::current()->done();
 }
 
+// The npc of `handle`. The lookup out of line keeps the null paths main has before show().
+static inline wld::fld::npc::Npc* ObjectOf(const wld::fld::npc::NpcHandle& handle) {
+    return static_cast<wld::fld::npc::Npc*>(util::GetHandleObject(handle));
+}
+
+// Puts the dummy characters at the map's downward pipes.
+static void SetupDokans() {
+    wld::fld::maplink::Manager* links = wld::fld::g_Manager->m_MaplinkManager;
+    s32 linkCount = mri::CountMapLinks();
+    s32 dokanIndex = 0;
+    for (s32 i = 0; i < linkCount; i++) {
+        wld::fld::maplink::LinkNode* node = links->get(i);
+        if (std::strcmp(node->m_Kind.c_str(), "土管：下") == 0) {
+            Puni& dokan = mri::g_Punis[mri::DUMMY_NUM + dokanIndex];
+            u32 flags = dokan.m_Flags;
+            dokan.m_LinkIndex = i;
+            dokan.m_Mode = mri::PUNI_MODE_DOKAN;
+            dokan.m_PrevMode = mri::PUNI_MODE_DOKAN;
+            dokan.m_Radius = mri::DOKAN_HANKEI;
+            dokan.m_Flags = flags | mri::PUNI_FLAG_Active | mri::PUNI_FLAG_Option;
+            f32 x = dokan.m_Pos.get_x();
+            f32 y = dokan.m_Pos.get_y();
+            f32 z = dokan.m_Pos.get_z();
+            links->getPos(i, x, y, z, true);
+            dokan.m_Pos.Set(x, y, z);
+            dokan.m_Pos.set_y(mri::g_PuniSystem->nearestFloor(y));
+            dokanIndex++;
+        }
+    }
+}
+
+// Puts `pos` on the floor within 10 below `from`; false if there is none.
+static bool DropToFloor(const math::Vec3& from, math::Vec3& pos) {
+    math::Vec3 down(0.0f, -1.0f, 0.0f);
+    f32 length = math::Vec3Static::Distance(math::Vec3::Zero(), down);
+    if (length * length != 0.0f) {
+        math::Vec3 start(from.get_x(), from.get_y(), from.get_z());
+        math::Vec3 end = start + math::Vec3(0.0f, -10.0f, 0.0f);
+        CollisionSegment segment(math::Vec3(nn::util::neon::VectorZeroW(start._v)),
+                                 math::Vec3(nn::util::neon::VectorZeroW(end._v)));
+        // FAKE: (docs/FAKES.md) main clears w of the end point twice.
+        segment.m_End.set_z(segment.m_End.get_z());
+        CollisionResult result;
+        if (g_CollisionScene->checkSegment(&result, segment, nullptr, COLLISION_MASK_FLOOR)) {
+            pos.set_y(result.m_Hit.m_Pos.get_y());
+            return true;
+        }
+    }
+    return false;
+}
+
+// The place on the floor under Mario, tried from a little below him first.
+static math::Vec3 MarioFloorPos(const wld::fld::player::Player* mario) {
+    math::Vec3 pos = mario->m_Position + math::Vec3(0.0f, -2.5f, 0.0f);
+    if (DropToFloor(pos, pos)) {
+        return pos;
+    }
+    math::Vec3 at = mario->m_Position;
+    math::Vec3 base;
+    base = at;
+    DropToFloor(at, base);
+    return base;
+}
+
+// Whether the trap of puni `num` has gone off (GSW_MRI_TRAP_0 onward, eight to a word).
+static bool IsTrapUsed(s32 num) {
+    char name[0x20];
+    std::sprintf(name, "GSW_MRI_TRAP_%d", num >> 3);
+    return (pouch::g_Switch->getGsw(name) >> (num & 7)) & 1;
+}
+
+// The place where puni `index` was left behind (in tenths) and its area, 0 for none.
+static s32 GetHagureData(s32 index, s32& outX, s32& outY, s32& outZ) {
+    std::string group("LSW_MRI_GUIDE_HAGURE");
+    mri::LswData data;
+    mri::GetLswData(group, index, &data);
+    const u8* bytes = reinterpret_cast<const u8*>(&data);
+    s32 area = data.m_Area;
+    s32 x = bytes[1] | (bytes[2] << 8);
+    if (bytes[2] & 0x80) x |= 0xffff0000;
+    s32 y = bytes[3] | (bytes[4] << 8);
+    if (bytes[4] & 0x80) y |= 0xffff0000;
+    s32 z = bytes[5] | (bytes[6] << 8);
+    if (bytes[6] & 0x80) z |= 0xffff0000;
+    outX = x;
+    outY = y;
+    outZ = z;
+    return area;
+}
+
 // Places the punis as the player enters the map (`kind`, `kind2` and `dir` are not read).
 // 0x7100a96b50
 static void Setup(s32 kind, s32 kind2, s32 dir) {
     (void)kind;
     (void)kind2;
     (void)dir;
-    f32 x = 0.0f;
-    f32 y = 0.0f;
-    f32 z = 0.0f;
+    f32 x, y, z;
+    x = y = z = 0.0f;
+    f32 startX = 0.0f;
+    f32 startZ = 0.0f;
     mri::PuniSystem* system = mri::g_PuniSystem;
     system->m_Attack = 0;
     wld::fld::maplink::Manager* links = wld::fld::g_Manager->m_MaplinkManager;
     system->m_MapFlags &= ~0xfu;
-    wld::fld::maplink::LinkNode* link = links->get(links->findIndex(links->m_EntryBeroName.c_str_or_null()));
+    wld::fld::maplink::LinkNode* link = links->find(links->m_EntryBeroName.c_str_or_null());
     if (link != nullptr) {
         if (std::strcmp(link->m_Kind.c_str(), "土管：上") == 0) {
             mri::g_PuniSystem->m_MapFlags |= 4;
@@ -518,193 +645,141 @@ static void Setup(s32 kind, s32 kind2, s32 dir) {
         system->m_MapFlags |= 0x20;
     }
     if (pouch::g_Switch->getGsw("GSW_MRI_AREA_CODE") != 1) {
-        for (s32 num = 1; num < 0x6e; num++) {
-            Puni& puni = mri::g_Punis[num];
-            if ((puni.m_Flags & mri::PUNI_FLAG_NoExit) == 0) {
-                if (num < 0x67) {
-                    mri::LswData data;
-                    mri::GetLswData("LSW_MRI_GUIDE_HAGURE", num - 1, &data);
-                    if (data.m_Area == 0 || mri::g_PuniSystem->m_AreaCode == data.m_Area) {
-                        char buf[0x20];
-                        std::sprintf(buf, "GSW_MRI_TRAP_%d", num >> 3);
-                        u32 trap = pouch::g_Switch->getGsw(buf);
-                        if (((trap >> (num & 7)) & 1) == 0) {
-                            u32 kindFlag = 0;
-                            bool place = false;
-                            switch (num - 1) {
-                            case 0:
-                                if (pouch::g_Switch->getGswf("GSWF_MRI_GUIDE")) {
-                                    mri::g_PuniSystem->m_Guide = &puni;
-                                    wld::fld::npc::GetHandle(mri::GUIDESTRING.c_str(), wld::fld::npc::NpcHandle())->show();
-                                    kindFlag = mri::PUNI_FLAG_Guide;
-                                    place = true;
-                                }
-                                break;
-                            case 1:
-                                if (pouch::g_Switch->getGswf("GSWF_MRI_GUIDESIS")) {
-                                    mri::g_PuniSystem->m_GuideSis = &puni;
-                                    wld::fld::npc::GetHandle(mri::GUIDESISSTRING.c_str(), wld::fld::npc::NpcHandle())
-                                        ->show();
-                                    kindFlag = mri::PUNI_FLAG_GuideSis;
-                                    place = true;
-                                }
-                                break;
-                            case 2:
-                                if (pouch::g_Switch->getGswf("GSWF_MRI_CHIBITOGE")) {
-                                    mri::g_PuniSystem->m_ChibiToge = &puni;
-                                    wld::fld::npc::GetHandle(mri::CHIBITOGESTRING.c_str(), wld::fld::npc::NpcHandle())
-                                        ->show();
-                                    kindFlag = mri::PUNI_FLAG_ChibiToge;
-                                    place = true;
-                                }
-                                break;
-                            case 3:
-                                if (pouch::g_Switch->getGswf("GSWF_MRI_RIVAL")) {
-                                    mri::g_PuniSystem->m_Rival = &puni;
-                                    wld::fld::npc::GetHandle(mri::RIVALSTRING.c_str(), wld::fld::npc::NpcHandle())->show();
-                                    kindFlag = mri::PUNI_FLAG_Rival;
-                                    place = true;
-                                }
-                                break;
-                            default:
-                                if (num < pouch::g_Switch->getGsw("GSW_MRI_PUNI_MAX") + 5) {
-                                    kindFlag = mri::PUNI_FLAG_Puni;
-                                    place = true;
-                                }
-                                break;
-                            }
-                            if (place) {
-                                puni.m_Flags |= kindFlag;
-                                f32 px = 0.0f;
-                                f32 py = 0.0f;
-                                f32 pz = 0.0f;
-                                if (data.m_Area == 0) {
-                                    if (std::strcmp(links->m_EntryBeroName.c_str_or_null(), "__save") == 0) {
-                                        wld::fld::player::Player* mario = wld::fld::player::GetMario();
-                                        wld::fld::g_Manager->m_GmapManager->getGmap();
-                                        math::Vec3 pos = mario->m_Position;
-                                        math::Vec3 down(0.0f, -1.0f, 0.0f);
-                                        CollisionResult result;
-                                        bool hit = false;
-                                        f32 dist = math::Vec3Static::Distance(math::Vec3::Zero(), down);
-                                        if (dist * dist != 0.0f) {
-                                            math::Vec3 start(pos.get_x(), pos.get_y() - 2.5f, pos.get_z());
-                                            hit = g_CollisionScene->checkSegment(
-                                                &result, CollisionSegment(start, start + math::Vec3(0.0f, -10.0f, 0.0f)),
-                                                nullptr, COLLISION_MASK_FLOOR);
-                                        }
-                                        if (!hit) {
-                                            f32 dist2 = math::Vec3Static::Distance(math::Vec3::Zero(), down);
-                                            if (dist2 * dist2 != 0.0f) {
-                                                hit = g_CollisionScene->checkSegment(
-                                                    &result, CollisionSegment(pos, pos + math::Vec3(0.0f, -10.0f, 0.0f)),
-                                                    nullptr, COLLISION_MASK_FLOOR);
-                                            }
-                                        }
-                                        if (hit) {
-                                            pos.set_y(result.m_Hit.m_Pos.get_y());
-                                        }
-                                        std::uniform_real_distribution<f32> distX(-0.1f, 0.1f);
-                                        px = pos.get_x() + distX(math::g_RandomEngine);
-                                        py = pos.get_y();
-                                        puni.m_MoveStart.set_x(px);
-                                        puni.m_MoveStart.set_y(py);
-                                        std::uniform_real_distribution<f32> distZ(-0.1f, 0.1f);
-                                        pz = pos.get_z() + distZ(math::g_RandomEngine);
-                                        puni.m_Mode = mri::PUNI_MODE_ENTER;
-                                        puni.m_MoveStart.set_z(pz);
-                                    } else {
-                                        f32 x = 0.0f;
-                                        f32 y = 0.0f;
-                                        f32 z = 0.0f;
-                                        links->getPos(links->findIndex(links->m_EntryBeroName.c_str_or_null()), x, y, z, true);
-                                        y = mri::g_PuniSystem->nearestFloor(y);
-                                        px = x;
-                                        py = y;
-                                        pz = z;
-                                        f32 angle = link->getDirection();
-                                        if (std::strcmp(link->m_Kind.c_str(), "土管：横") == 0 ||
-                                            std::strcmp(link->m_Kind.c_str(), "土管：下") == 0) {
-                                            angle += 180.0f;
-                                            puni.m_ExitShrink = true;
-                                        }
-                                        if (std::strcmp(link->m_Kind.c_str(), "ドア") == 0) {
-                                            math::MoveDir(x, z, 2.0f, angle);
-                                        }
-                                        math::MoveDir(x, z, 4.0f, angle);
-                                        f32 floorY = mri::g_PuniSystem->nearestFloor(y);
-                                        std::uniform_real_distribution<f32> distX(-1.0f, 1.0f);
-                                        puni.m_MoveStart.set_x(x + distX(math::g_RandomEngine));
-                                        puni.m_MoveStart.set_y(floorY);
-                                        std::uniform_real_distribution<f32> distZ(-1.0f, 1.0f);
-                                        puni.m_Mode = mri::PUNI_MODE_ENTER;
-                                        puni.m_Flags &= ~mri::PUNI_FLAG_Atari;
-                                        puni.m_MoveStart.set_z(z + 2.5f + distZ(math::g_RandomEngine));
-                                    }
-                                } else {
-                                    puni.m_Mode = mri::PUNI_MODE_HAGURE;
-                                    puni.m_Flags |= mri::PUNI_FLAG_Hagure;
-                                    px = static_cast<f32>(data.m_X) * 0.1f;
-                                    py = static_cast<f32>(data.m_Y) * 0.1f;
-                                    pz = static_cast<f32>(data.m_Z) * 0.1f;
-                                }
-                                puni.m_SubMode = 0;
-                                puni.m_Hp = mri::PUNI_PARA_HP;
-                                puni.m_MaxHp = mri::PUNI_PARA_HP;
-                                puni.m_HpAdd = mri::PUNI_PARA_HPADD;
-                                puni.m_HpTimer = 60.0f;
-                                puni.m_HpCount = mri::PUNI_PARA_HPCNT;
-                                puni.m_Str = mri::PUNI_PARA_STR;
-                                puni.m_Def = mri::PUNI_PARA_DEF;
-                                puni.m_Agi = mri::PUNI_PARA_AGI;
-                                puni.m_Damage = 0;
-                                puni.m_DamageCount = 0;
-                                puni.m_Hit = mri::PUNI_PARA_HIT;
-                                puni.m_EscapeHit = mri::PUNI_PARA_ESCAPEHIT;
-                                puni.m_HitCount = 0;
-                                puni.m_Radius = 0.6f;
-                                puni.m_Height = 0.2f;
-                                puni.m_Weight = 0.3f;
-                                puni.m_Anim = 0;
-                                puni.m_AnimTime = 1000;
-                                puni.m_Leader = nullptr;
-                                puni.m_Follower = nullptr;
-                                puni.m_Target = nullptr;
-                                puni.m_Pos = math::Vec3(px, py, pz);
-                                puni.m_PrevPos = math::Vec3(px, py, pz);
-                                mri::ResetPuni(&puni);
-                                puni.m_Flags |= mri::PUNI_FLAG_Mikata | mri::PUNI_FLAG_Active | mri::PUNI_FLAG_Atari;
-                            }
-                        }
+        Puni* puni = mri::g_Punis;
+        s32 num;
+        for (num = 1; num < 0x6e; num++) {
+            puni++;
+            if (puni->m_Flags & mri::PUNI_FLAG_NoExit) {
+                puni->m_Flags &= ~mri::PUNI_FLAG_NoExit;
+                continue;
+            }
+            if (num >= 0x67) {
+                puni->m_Flags2 |= mri::PUNI_FLAG2_Dokan;
+                continue;
+            }
+            s32 lswX;
+            s32 lswY;
+            s32 lswZ;
+            s32 area = GetHagureData(num - 1, lswX, lswY, lswZ);
+            if (area != 0 && mri::g_PuniSystem->m_AreaCode != area) continue;
+            if (IsTrapUsed(num)) continue;
+            u32 kindFlag;
+            wld::fld::npc::Npc* npc;
+            switch (num - 1) {
+            case 0:
+                if (!pouch::g_Switch->getGswf("GSWF_MRI_GUIDE")) continue;
+                mri::g_PuniSystem->m_Guide = puni;
+                npc = ObjectOf(wld::fld::npc::GetHandle(mri::GUIDESTRING.c_str(), wld::fld::npc::NpcHandle()));
+                npc->show();
+                kindFlag = mri::PUNI_FLAG_Guide;
+                break;
+            case 1:
+                if (!pouch::g_Switch->getGswf("GSWF_MRI_GUIDESIS")) continue;
+                mri::g_PuniSystem->m_GuideSis = puni;
+                npc = ObjectOf(wld::fld::npc::GetHandle(mri::GUIDESISSTRING.c_str(), wld::fld::npc::NpcHandle()));
+                npc->show();
+                kindFlag = mri::PUNI_FLAG_GuideSis;
+                break;
+            case 3:
+                if (!pouch::g_Switch->getGswf("GSWF_MRI_RIVAL")) continue;
+                mri::g_PuniSystem->m_Rival = puni;
+                npc = ObjectOf(wld::fld::npc::GetHandle(mri::RIVALSTRING.c_str(), wld::fld::npc::NpcHandle()));
+                npc->show();
+                kindFlag = mri::PUNI_FLAG_Rival;
+                break;
+            case 2:
+                if (!pouch::g_Switch->getGswf("GSWF_MRI_CHIBITOGE")) continue;
+                mri::g_PuniSystem->m_ChibiToge = puni;
+                npc = ObjectOf(wld::fld::npc::GetHandle(mri::CHIBITOGESTRING.c_str(), wld::fld::npc::NpcHandle()));
+                npc->show();
+                kindFlag = mri::PUNI_FLAG_ChibiToge;
+                break;
+            default:
+                if (pouch::g_Switch->getGsw("GSW_MRI_PUNI_MAX") + 5 <= num) continue;
+                kindFlag = mri::PUNI_FLAG_Puni;
+                break;
+            }
+            puni->m_Flags |= kindFlag;
+            f32 posZ;
+            if (area == 0) {
+                if (std::strcmp(links->m_EntryBeroName.c_str_or_null(), "__save") != 0) {
+                    links->getPos(links->findIndex(links->m_EntryBeroName.c_str_or_null()), x, y, z, true);
+                    f32 linkY = mri::g_PuniSystem->nearestFloor(y);
+                    y = linkY;
+                    startX = x;
+                    startZ = z;
+                    posZ = z;
+                    f32 angle = link->getDirection();
+                    if (std::strcmp(link->m_Kind.c_str(), "土管：横") == 0) {
+                        angle += 180.0f;
+                        puni->m_ExitShrink = true;
+                    } else if (std::strcmp(link->m_Kind.c_str(), "土管：下") == 0) {
+                        puni->m_ExitShrink = true;
                     }
+                    if (std::strcmp(link->m_Kind.c_str(), "ドア") == 0) {
+                        math::MoveDir(startX, startZ, 2.0f, angle);
+                    }
+                    math::MoveDir(startX, startZ, 4.0f, angle);
+                    f32 floorY = mri::g_PuniSystem->nearestFloor(linkY);
+                    std::uniform_real_distribution<f32> distX(-1.0f, 1.0f);
+                    puni->m_MoveStart.set_x(startX + distX(math::g_RandomEngine));
+                    puni->m_MoveStart.set_y(floorY);
+                    std::uniform_real_distribution<f32> distZ(-1.0f, 1.0f);
+                    f32 moveZ = startZ + 2.5f + distZ(math::g_RandomEngine);
+                    puni->m_Mode = mri::PUNI_MODE_ENTER;
+                    puni->m_Flags &= ~mri::PUNI_FLAG_Atari;
+                    puni->m_MoveStart.set_z(moveZ);
                 } else {
-                    puni.m_Flags2 |= mri::PUNI_FLAG2_Dokan;
+                    wld::fld::player::Player* mario = wld::fld::player::GetMario();
+                    wld::fld::g_Manager->m_GmapManager->getGmap();
+                    math::Vec3 pos = MarioFloorPos(mario);
+                    std::uniform_real_distribution<f32> distX(-0.1f, 0.1f);
+                    x = pos.get_x() + distX(math::g_RandomEngine);
+                    puni->m_MoveStart.set_x(x);
+                    puni->m_MoveStart.set_y(pos.get_y());
+                    std::uniform_real_distribution<f32> distZ(-0.1f, 0.1f);
+                    posZ = pos.get_z() + distZ(math::g_RandomEngine);
+                    z = posZ;
+                    puni->m_MoveStart.set_z(posZ);
+                    y = pos.get_y();
+                    puni->m_Mode = mri::PUNI_MODE_ENTER;
                 }
             } else {
-                puni.m_Flags &= ~mri::PUNI_FLAG_NoExit;
+                puni->m_Mode = mri::PUNI_MODE_PREHAGURE;
+                puni->m_Flags |= mri::PUNI_FLAG_Hagure;
+                x = lswX * 0.1f;
+                y = lswY * 0.1f;
+                posZ = lswZ * 0.1f;
+                z = posZ;
             }
+            puni->m_Anim = 0;
+            puni->m_AnimTime = 1000;
+            puni->m_SubMode = 0;
+            puni->m_Pos = math::Vec3(x, y, posZ);
+            puni->m_PrevPos = math::Vec3(x, y, posZ);
+            puni->m_Radius = 0.6f;
+            puni->m_Height = 0.2f;
+            puni->m_Weight = 0.3f;
+            puni->m_Hp = mri::PUNI_PARA_HP;
+            puni->m_MaxHp = mri::PUNI_PARA_HP;
+            puni->m_HpAdd = mri::PUNI_PARA_HPADD;
+            puni->m_HpTimer = 60.0f;
+            puni->m_HpCount = mri::PUNI_PARA_HPCNT;
+            puni->m_Str = mri::PUNI_PARA_STR;
+            puni->m_Def = mri::PUNI_PARA_DEF;
+            puni->m_Agi = mri::PUNI_PARA_AGI;
+            puni->m_Damage = 0;
+            puni->m_DamageCount = 0;
+            puni->m_Hit = mri::PUNI_PARA_HIT;
+            puni->m_EscapeHit = mri::PUNI_PARA_ESCAPEHIT;
+            puni->m_HitCount = 0;
+            puni->m_Leader = nullptr;
+            puni->m_Follower = nullptr;
+            puni->m_Target = nullptr;
+            mri::ResetPuni(puni);
+            puni->m_Flags |= mri::PUNI_FLAG_Mikata | mri::PUNI_FLAG_Active | mri::PUNI_FLAG_Atari;
         }
-        s32 linkCount = mri::CountMapLinks();
-        s32 dokanIndex = 0;
-        for (s32 i = 0; i < linkCount; i++) {
-            wld::fld::maplink::LinkNode* node = links->get(i);
-            if (std::strcmp(node->m_Kind.c_str(), "土管：下") == 0) {
-                Puni& dokan = mri::g_Punis[mri::DUMMY_NUM + dokanIndex];
-                dokan.m_LinkIndex = i;
-                dokan.m_Mode = mri::PUNI_MODE_DOKAN;
-                dokan.m_PrevMode = mri::PUNI_MODE_DOKAN;
-                dokan.m_Radius = mri::DOKAN_HANKEI;
-                dokan.m_Flags |= mri::PUNI_FLAG_Active | mri::PUNI_FLAG_Option;
-                f32 x = dokan.m_Pos.get_x();
-                f32 y = dokan.m_Pos.get_y();
-                f32 z = dokan.m_Pos.get_z();
-                links->getPos(i, x, y, z, true);
-                dokanIndex++;
-                dokan.m_Pos = math::Vec3(x, y, z);
-                y = mri::g_PuniSystem->nearestFloor(y);
-                dokan.m_Pos = math::Vec3(x, y, z);
-            }
-        }
+        SetupDokans();
     }
     as::Context::current()->done();
 }

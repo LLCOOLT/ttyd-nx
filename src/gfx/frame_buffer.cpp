@@ -147,6 +147,10 @@ nn::gfx::DescriptorSlot FrameBuffer::getColorTextureSlot(s32 index) const {
     return m_Colors[index]->getSlot();
 }
 
+nn::gfx::DescriptorSlot FrameBuffer::getColorImageSlot(s32 index) const {
+    return m_Colors[index]->getImageSlot(0);
+}
+
 nn::gfx::DescriptorSlot FrameBuffer::getDepthSlot() const {
     return getDepthBuffer()->getSlot();
 }

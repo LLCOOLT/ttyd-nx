@@ -385,8 +385,153 @@ static f32 GetSweepStep(s32 frame) {
         math::Vec3 move = next.m_Head[k] - next.m_Head[k];
         moveSq = std::max(moveSq, move.LengthSquared());
     }
-    f32 steps = std::min(std::max(std::sqrt(moveSq) / 0.2f + 1.0f, 1.0f), 20.0f);
+    f32 steps = std::fmin(std::fmax(std::sqrt(moveSq) / 0.2f + 1.0f, 1.0f), 20.0f);
     return 1.0f / std::floor(steps);
+}
+
+// Between two of the head's points, w cleared by the assignment.
+static math::Vec3 LerpPoint(const math::Vec3& a, const math::Vec3& b, f32 t) {
+    math::Vec3 pos;
+    pos = a + (b - a) * t;
+    return pos;
+}
+
+// The segments the head's points sweep in the step of `cursor`.
+inline void HammerHitCheck::testSegments(const SweepCursor& cursor, bool sceneOnly) {
+    if (collision::dbg::g_DebugFlag.m_HammerNoSegments) {
+        return;
+    }
+    for (s32 k = 0; k < HAMMER_HEAD_POINTS; k++) {
+        const math::Vec3& a = m_Head[cursor.m_Frame][k];
+        const math::Vec3& b = m_Head[cursor.m_Frame + 1][k];
+        CollisionSegment segment;
+        segment.m_Start = LerpPoint(a, b, cursor.m_From);
+        segment.m_End = LerpPoint(a, b, cursor.m_To);
+        segment.m_Start += m_Pos;
+        segment.m_End += m_Pos;
+        checkScene(segment, m_Faces, cursor, false);
+        if (!sceneOnly) {
+            checkShapes(segment, cursor);
+        }
+    }
+}
+
+// A CFaceHitQuery that starts without a hit or faces, as main clears it (a type of its own: many units
+// include CFaceHitQuery's header).
+struct CapsuleQuery : CFaceHitQuery {
+    CapsuleQuery() {
+        m_Normal._v = nn::util::neon::VectorZero();
+        m_Pos._v = nn::util::neon::VectorZero();
+        reinterpret_cast<nn::util::Vector3fType*>(m_Work)->_v = nn::util::neon::VectorZero();
+        m_Info.m_Mesh = -2;
+        m_Faces = nullptr;
+        m_FaceCount = 0;
+        m_Mask = 0;
+    }
+    void setFaces(Face* faces, u32 count) {
+        m_Faces = faces;
+        m_FaceCount = count;
+    }
+};
+
+// The capsule of the head's last point against the collected faces.
+inline void HammerHitCheck::testCapsule(const SweepCursor& cursor) {
+    if (collision::dbg::g_DebugFlag.m_HammerNoCapsule) {
+        return;
+    }
+    const math::Vec3& a = m_Head[cursor.m_Frame][HAMMER_HEAD_POINTS - 1];
+    const math::Vec3& b = m_Head[cursor.m_Frame + 1][HAMMER_HEAD_POINTS - 1];
+    CapsuleQuery query;
+    query.setFaces(m_Faces->m_Faces, m_Faces->m_FaceCount);
+    math::Vec3 start = LerpPoint(a, b, cursor.m_From);
+    math::Vec3 end = LerpPoint(a, b, cursor.m_To);
+    start += m_Pos;
+    end += m_Pos;
+    // FAKE: a spare copy for HitCapsule's reference (docs/FAKES.md): main keeps `start` itself in a register
+    // across the test.
+    math::Vec3 capsulePos = start;
+    math::Vec3 delta = end - start;
+    math::Vec3 swing = delta;
+    swing.Normalize();
+    math::Vec3 dir0 = m_Dir[cursor.m_Frame];
+    math::Vec3 dir1 = m_Dir[cursor.m_Frame + 1];
+    // Along the head's direction, or with the debug flag along the way it moves.
+    math::Vec3 axis = dir0 + (dir1 - dir0) * cursor.m_From;
+    axis.Normalize();
+    if (collision::dbg::g_DebugFlag.m_HammerCapsuleAlongSwing) {
+        axis = swing;
+    }
+    f32 height = axis.get_y() < 0.0f ? delta.Length() : 0.0f;
+    math::Vec3 up = axis.get_y() < 0.0f ? axis * -1.0f : axis;
+    // The debug flag 0x27c turns the capsule the other way.
+    math::Vec3 dir = collision::dbg::g_DebugFlag.pad_27c != 0 ? up * -1.0f : up;
+    math::Quat rot(nn::util::neon::QuaternionMakeVectorRotation(math::Vec3(0.0f, 1.0f, 0.0f)._v, dir._v));
+    rot.Normalize();
+    math::Mtx43 mtx = math::Mtx43::MakeRotation(rot);
+    if (!query.HitCapsule(m_Scale * 0.9f, height, capsulePos, mtx, 0)) {
+        return;
+    }
+    math::Vec3 tip;
+    tip = start + dir * height;
+    math::Vec3 offset = math::Vec3(query.m_Pos._v) - start;
+    math::Vec3 segDir = tip - start;
+    f32 len = segDir.Length();
+    if (len > __FLT_EPSILON__) {
+        segDir /= len;
+        offset /= len;
+    }
+    f32 along = offset.Dot(segDir);
+    f32 from = cursor.m_From;
+    f32 to = cursor.m_To;
+    f32 base = static_cast<f32>(cursor.m_Frame);
+    f32 range = to - from;
+    f32 stepFrom = (from + base) * 0.5f;
+    f32 frame = std::fmin(std::fmax(range * along * 0.5f + stepFrom, stepFrom), (to + base) * 0.5f);
+    if (!(frame < m_HitFrame)) {
+        return;
+    }
+    // The hit as CheckCTree::checkSegmentScene fills it.
+    CollisionResult result;
+    CCollisionScene* scene = GetMapTree()->m_MeshData->m_Scene.get();
+    CMeshT* sceneMesh = &scene->m_Mesh;
+    f32 distance = (math::Vec3(query.m_Pos._v) - start).Length();
+    const char* object = sceneMesh->GetName();
+    const char* shape;
+    // FAKE: the cast (docs/FAKES.md): -1, compared as main does, with 0xffff.
+    if (static_cast<u16>(query.m_Info.m_Mesh) == 0xffff) {
+        shape = scene->GetFacePartName(query.m_Info.m_Face);
+    } else if (query.m_Info.m_Mesh < 0) {
+        shape = nullptr;
+    } else {
+        shape = scene->GetMesh(query.m_Info.m_Mesh)->GetName();
+    }
+    if (query.m_Info.m_Mesh >= 0) {
+        CMeshWiiU* mesh = scene->GetMesh(query.m_Info.m_Mesh);
+        object = reinterpret_cast<const std::string*>(reinterpret_cast<const u8*>(mesh) + 0x1b0)->c_str();
+    }
+    std::memcpy(&result.m_Hit.m_Attribute, &query.m_Info, sizeof(CFaceHitQuery::FaceInfo));
+    result.m_Hit.m_HitDistance = query.m_Time;
+    result.m_Hit.m_Normal = math::Vec3(query.m_Normal._v);
+    result.m_Hit.m_Pos = math::Vec3(query.m_Pos._v);
+    result.m_Hit.m_Contact = *reinterpret_cast<const math::Vec3*>(query.m_Work);
+    result.m_Shape = shape;
+    result.m_Object = object;
+    result.m_Distance = distance;
+    entryMeshHit(result, frame);
+}
+
+// Moves `cursor` on by `step`, into the next sample once the last step reached it.
+static void NextStep(SweepCursor& cursor, f32 step) {
+    cursor.m_From = cursor.m_To;
+    cursor.m_To = std::min(cursor.m_From + step, 1.0f);
+    if (cursor.m_From >= 1.0f) {
+        cursor.m_Frame++;
+        cursor.m_From = 0.0f;
+        cursor.m_To = step;
+    }
+    if (cursor.m_EndFrame == cursor.m_Frame && cursor.m_To > cursor.m_End) {
+        cursor.m_To = cursor.m_End;
+    }
 }
 
 // 0x7100564864
@@ -397,123 +542,23 @@ bool HammerHitCheck::sweep(f32 from, f32 to, bool sceneOnly) {
     cursor.m_From = remquof(from + from, 1.0f, &cursor.m_Frame);
     cursor.m_To = cursor.m_From;
     cursor.m_End = remquof(to + to, 1.0f, &cursor.m_EndFrame);
-    if (cursor.m_EndFrame == cursor.m_Frame && cursor.m_From > cursor.m_End) {
-        cursor.m_From = cursor.m_End;
-    }
-    f32 step = GetSweepStep(cursor.m_Frame);
-    cursor.m_To = std::min(cursor.m_From + step, 1.0f);
-    if (cursor.m_From >= 1.0f) {
-        cursor.m_Frame++;
-        cursor.m_From = 0.0f;
-        cursor.m_To = step;
-    }
     if (cursor.m_EndFrame == cursor.m_Frame && cursor.m_To > cursor.m_End) {
         cursor.m_To = cursor.m_End;
     }
+    f32 step = GetSweepStep(cursor.m_Frame);
+    NextStep(cursor, step);
 
-    // FIXME: main compares m_To (in frames) with the cursor's sample plus fraction (in half
-    // frames) after the first step.
-    for (f32 at = from; at < m_To; at = static_cast<f32>(cursor.m_Frame) + cursor.m_From) {
-        s32 frame = cursor.m_Frame;
-        // The segments the head's points sweep in this step.
-        if (!collision::dbg::g_DebugFlag.m_HammerNoSegments) {
-            if (sceneOnly) {
-                for (s32 k = 0; k < HAMMER_HEAD_POINTS; k++) {
-                    const math::Vec3& a = m_Head[frame][k];
-                    const math::Vec3& b = m_Head[frame + 1][k];
-                    CollisionSegment segment(m_Pos + math::Vec3Static::Lerp(a, b, cursor.m_From),
-                                             m_Pos + math::Vec3Static::Lerp(a, b, cursor.m_To));
-                    checkScene(segment, m_Faces, cursor, false);
-                }
-            } else {
-                for (s32 k = 0; k < HAMMER_HEAD_POINTS; k++) {
-                    const math::Vec3& a = m_Head[frame][k];
-                    const math::Vec3& b = m_Head[frame + 1][k];
-                    CollisionSegment segment(m_Pos + math::Vec3Static::Lerp(a, b, cursor.m_From),
-                                             m_Pos + math::Vec3Static::Lerp(a, b, cursor.m_To));
-                    checkScene(segment, m_Faces, cursor, false);
-                    checkShapes(segment, cursor);
-                }
-            }
-        }
-
-        // The capsule of the head's last point against the collected faces.
-        if (!collision::dbg::g_DebugFlag.m_HammerNoCapsule) {
-            const math::Vec3& a = m_Head[frame][HAMMER_HEAD_POINTS - 1];
-            const math::Vec3& b = m_Head[frame + 1][HAMMER_HEAD_POINTS - 1];
-            math::Vec3 capsuleStart = m_Pos + math::Vec3Static::Lerp(a, b, cursor.m_From);
-            math::Vec3 capsuleEnd = m_Pos + math::Vec3Static::Lerp(a, b, cursor.m_To);
-            math::Vec3 delta = capsuleEnd - capsuleStart;
-            f32 deltaLenSq = delta.LengthSquared();
-            math::Vec3 axis;
-            if (collision::dbg::g_DebugFlag.m_HammerCapsuleAlongSwing) {
-                axis = delta;
-            } else {
-                axis = math::Vec3Static::Lerp(m_Dir[frame], m_Dir[frame + 1], cursor.m_From);
-            }
-            axis.Normalize();
-            f32 height = axis.get_y() < 0.0f ? delta.Length() : 0.0f;
-            math::Vec3 dir = (collision::dbg::g_DebugFlag.pad_27c == 0 && axis.get_y() < 0.0f) ? -axis : axis;
-            math::Quat rot = math::Quat::SetRotationArc(math::Vec3(0.0f, 1.0f, 0.0f), dir);
-            math::Mtx43 mtx;
-            mtx.SetRotate(rot);
-            CFaceHitQuery query;
-            query.m_Faces = m_Faces->m_Faces;
-            query.m_FaceCount = m_Faces->m_Found;
-            query.m_Mask = 0;
-            if (query.HitCapsule(m_Scale * 0.9f, height, capsuleStart, mtx, 0)) {
-                math::Vec3 tip = capsuleStart + axis * height;
-                math::Vec3 segDir = tip - capsuleStart;
-                math::Vec3 offset = math::Vec3(query.m_Pos._v) - capsuleStart;
-                f32 len = segDir.Length();
-                if (len > __FLT_EPSILON__) {
-                    f32 inv = 1.0f / len;
-                    segDir = segDir * inv;
-                    offset = offset * inv;
-                }
-                f32 along = offset.Dot(segDir);
-                f32 stepFrom = (static_cast<f32>(cursor.m_Frame) + cursor.m_From) * 0.5f;
-                f32 stepTo = (static_cast<f32>(cursor.m_Frame) + cursor.m_To) * 0.5f;
-                f32 hitFrame = std::min(std::max(stepFrom + (stepTo - stepFrom) * along, stepFrom), stepTo);
-                if (hitFrame < m_HitFrame) {
-                    CollisionResult result;
-                    std::shared_ptr<collision::hit::CheckCTree> tree = GetMapTree();
-                    CCollisionScene* scene = tree->m_MeshData->m_Scene.get();
-                    CMeshT* sceneMesh = &scene->m_Mesh;
-                    const char* object = sceneMesh->GetName();
-                    const char* shape;
-                    if (query.m_Info.m_Mesh == -1) {
-                        shape = scene->GetFacePartName(query.m_Info.m_Face);
-                    } else if (query.m_Info.m_Mesh < -1) {
-                        shape = nullptr;
-                    } else {
-                        shape = scene->GetMesh(query.m_Info.m_Mesh)->GetName();
-                    }
-                    if (query.m_Info.m_Mesh >= 0) {
-                        CMeshWiiU* mesh = scene->GetMesh(query.m_Info.m_Mesh);
-                        object = reinterpret_cast<const std::string*>(reinterpret_cast<const u8*>(mesh) + 0x1b0)->c_str();
-                    }
-                    result.m_Shape = shape;
-                    result.m_Object = object;
-                    result.m_Distance = (math::Vec3(query.m_Pos._v) - capsuleStart).Length();
-                    std::memcpy(&result.m_Hit.m_Attribute, &query.m_Info, sizeof(CFaceHitQuery::FaceInfo));
-                    result.m_Hit.m_HitDistance = query.m_Time;
-                    result.m_Hit.m_Normal = math::Vec3(query.m_Normal._v);
-                    result.m_Hit.m_Pos = math::Vec3(query.m_Pos._v);
-                    entryMeshHit(result, hitFrame);
-                }
-            }
-        }
-
+    for (f32 at = from; at < m_To; at = (static_cast<f32>(cursor.m_Frame) + cursor.m_From) * 0.5f) {
+        testSegments(cursor, sceneOnly);
+        testCapsule(cursor);
         if (!m_Hits.empty()) {
             return true;
         }
 
-        // The segment across the head's edge.
+        // The segment across the head's edge, from its first point to its second.
         if (!collision::dbg::g_DebugFlag.m_HammerNoEdge) {
-            // FIXME: the fractions each end is taken at are not checked against main.
-            math::Vec3 edgeStart = math::Vec3Static::Lerp(m_Edge[frame][0], m_Edge[frame + 1][0], cursor.m_From);
-            math::Vec3 edgeEnd = math::Vec3Static::Lerp(m_Edge[frame][1], m_Edge[frame + 1][1], cursor.m_To);
+            math::Vec3 edgeStart = LerpPoint(m_Edge[cursor.m_Frame][0], m_Edge[cursor.m_Frame + 1][0], cursor.m_From);
+            math::Vec3 edgeEnd = LerpPoint(m_Edge[cursor.m_Frame][1], m_Edge[cursor.m_Frame + 1][1], cursor.m_To);
             CollisionSegment segment(m_Pos + edgeStart, m_Pos + edgeEnd);
             checkScene(segment, m_Faces, cursor, true);
             if (!sceneOnly) {
@@ -525,16 +570,7 @@ bool HammerHitCheck::sweep(f32 from, f32 to, bool sceneOnly) {
         }
 
         // The next step.
-        cursor.m_From = cursor.m_To;
-        cursor.m_To = std::min(cursor.m_From + step, 1.0f);
-        if (cursor.m_From >= 1.0f) {
-            cursor.m_Frame++;
-            cursor.m_From = 0.0f;
-            cursor.m_To = step;
-        }
-        if (cursor.m_EndFrame == cursor.m_Frame && cursor.m_To > cursor.m_End) {
-            cursor.m_To = cursor.m_End;
-        }
+        NextStep(cursor, step);
         step = GetSweepStep(cursor.m_Frame);
     }
     return false;
@@ -593,10 +629,11 @@ inline bool CanObjectsMeet(const ShapeObj* a, const ShapeObj* b) {
     if (oa->m_Shapes.empty() || ob->m_Shapes.empty()) {
         return false;
     }
-    math::Vec3 center = oa->m_PrevBoundsCenter;
-    f32 radius = oa->m_PrevBoundsRadius;
-    math::Vec3 d = ob->m_PrevBoundsCenter - center;
-    f32 reach = radius + (ob->m_PrevBoundsRadius + 1.0f);
+    math::Vec3 centerA = oa->m_PrevBoundsCenter;
+    f32 radiusA = oa->m_PrevBoundsRadius;
+    math::Vec3 centerB = ob->m_PrevBoundsCenter;
+    f32 reach = radiusA + (ob->m_PrevBoundsRadius + 1.0f);
+    math::Vec3 d = centerB - centerA;
     return d.LengthSquared() < reach * reach && hit != 0;
 }
 
@@ -621,17 +658,17 @@ void HammerHitCheck::checkShapes(const CollisionSegment& segment, const SweepCur
     }
     ShapeObj* self = m_Self;
     ShapeObj probe;
-    // FAKE: the group (0) and the mask as one word, then the group's value hidden from the optimiser
-    // (docs/FAKES.md): main stores the pair with a clear group first and the group 0x20 after it.
-    *reinterpret_cast<u64*>(&probe.m_Group) = 0x4455aull << 32;
+    probe.m_CollideMask = 0x4455a;
     collision::shape::Segment line = {segment.m_Start, segment.m_End};
-    probe.SetShape(line);
-    u32 group = 0x20;
-    FAKE_VALUE(group);
-    probe.m_Group = group;
-
-
+    // A new entry holds no shape to clear, so the segment is put in as SetShape would.
+    new (probe.m_Shape) collision::shape::Segment(line);
+    probe.m_ShapeKind = collision::hit::SHAPE_KIND_SEGMENT;
+    probe.m_ShapeFuncs = &util::type_traits::SpecialFunctionsTemplate<collision::shape::Segment>::s_Instance;
     const std::vector<ShapeObj*>& others = *m_Others;
+    // FAKE: the assume reads through `self` between the two stores of the group (docs/FAKES.md): main keeps
+    // the constructor's clear group, stored with the mask as one word, and stores the group 0x20 after it.
+    FAKE_ASSUME_NONNEG(self->m_ShapeKind);
+    probe.m_Group = 0x20;
     std::vector<ShapeObj*>::const_iterator it = others.begin();
     std::vector<ShapeObj*>::const_iterator end = others.end();
     for (; it != end; ++it) {
@@ -639,8 +676,8 @@ void HammerHitCheck::checkShapes(const CollisionSegment& segment, const SweepCur
         if (self == other) {
             continue;
         }
-        // FAKE: the two branch probabilities (docs/FAKES.md) give the loop's block frequencies main's
-        // spills and split ranges need.
+        // FAKE: the branch probability (docs/FAKES.md) gives the loop's block frequencies main's spills and
+        // split ranges need.
         if (__builtin_expect_with_probability(!CanObjectsMeet(self, other), 0, 0.64)) {
             continue;
         }
@@ -653,7 +690,7 @@ void HammerHitCheck::checkShapes(const CollisionSegment& segment, const SweepCur
             std::vector<HammerPassHit>::iterator passed =
                 std::find_if(m_Passed.begin(), m_Passed.end(),
                              [&other](const HammerPassHit& pass) { return pass.m_Other == other; });
-            if (__builtin_expect_with_probability(passed != m_Passed.end(), 1, 0.8)) {
+            if (passed != m_Passed.end()) {
                 if (passed->m_Frame < frame) {
                     passed->m_Frame = frame;
                     passed->m_Other = other;
@@ -740,14 +777,14 @@ void HammerHitCheck::entryShapeHit(f32 frame, ShapeObj* other) {
         bool hidden = chr->isHidden();
         // 0x10000000 of the attribute flags: the character keeps its own height.
         bool limited = !hidden && (chr->m_AttributeFlags & 0x10000000) == 0;
+        f32 marioHeight = mario->m_HitHeight;
         f32 scale = collision::dbg::g_DebugFlag.m_HammerHeightScale;
-        f32 marioHeight = mario->m_HitHeight * scale;
-        f32 chrHeight = scale * chr->m_HitHeight;
-        f32 height = marioHeight < chrHeight ? marioHeight : chrHeight;
-        if (!limited) {
-            height = chr->m_HitHeight;
-        }
+        f32 chrHeight = chr->m_HitHeight;
+        f32 height = marioHeight * scale < scale * chrHeight ? marioHeight * scale : scale * chrHeight;
         f32 chrBottom = chr->m_Position.get_y();
+        if (hidden || !limited) {
+            height = chrHeight;
+        }
         f32 chrTop = chrBottom + height;
         f32 marioY = mario->m_Position.get_y();
         f32 marioHead = marioY + mario->m_HitObj->offsetY;
@@ -755,31 +792,36 @@ void HammerHitCheck::entryShapeHit(f32 frame, ShapeObj* other) {
         if (!limited) {
             bottom = marioY;
         }
+        f32 rise = bottom - marioY;
+        f32 range = chrTop - bottom;
         if (hidden || !(chrBottom > marioHead)) {
-            f32 range = chrTop - bottom;
-            f32 rise = bottom - marioY;
             f32 headY = firstPos.get_y();
             if (!(headY - marioY < range)) {
                 s32 i = static_cast<s32>(frame + frame);
                 f32 y0 = m_Head[i][HAMMER_HEAD_POINTS - 1].get_y();
-                s32 j = i;
+                // The first sample lower than the one before it and than the character.
                 bool found = false;
-                for (s64 left = (i > 11 ? i : 11) - static_cast<s64>(i); left != 0; left--) {
-                    j++;
+                for (s32 j = i + 1; j < HAMMER_SAMPLES - 1; j++) {
                     f32 y = m_Head[j][HAMMER_HEAD_POINTS - 1].get_y();
                     if (y < y0 && y < range) {
                         f32 part = (range - y0) / (y - y0);
-                        f32 lo = (static_cast<f32>(j) + -1.0f) * 0.5f;
-                        hitFrame = lo + (static_cast<f32>(j) * 0.5f - lo) * part;
+                        f32 at = static_cast<f32>(j);
+                        f32 lo = (at + -1.0f) * 0.5f;
+                        hitFrame = lo + (at * 0.5f - lo) * part;
                         found = true;
                         break;
                     }
+                    y0 = y;
                 }
                 if (!found) {
                     hitFrame = 6.0f;
                     rise = rise - (y0 - range);
+                    if (!(rise > 0.0f)) {
+                        rise = 0.0f;
+                    }
                 }
             }
+            rise = rise > 0.0f ? rise : 0.0f;
             if (rise > 0.0f) {
                 mario->m_Hammer->m_ShakeHeight = rise;
                 mario->m_SystemCtrl->dispOffsetMove = mario->m_SystemCtrl->dispOffsetPos + math::Vec3(0.0f, rise, 0.0f);
@@ -791,8 +833,8 @@ void HammerHitCheck::entryShapeHit(f32 frame, ShapeObj* other) {
                         mario->m_SystemCtrl->dispOffsetMove = math::Vec3::Zero();
                         mario->m_SystemCtrl->dispOffsetTime = 0.0f;
                     } else {
-                        mario->m_SystemCtrl->dispOffsetPos +=
-                            (mario->m_SystemCtrl->dispOffsetMove - mario->m_SystemCtrl->dispOffsetPos) * t;
+                        math::Vec3 pos = mario->m_SystemCtrl->dispOffsetPos;
+                        mario->m_SystemCtrl->dispOffsetPos = pos + (mario->m_SystemCtrl->dispOffsetMove - pos) * t;
                         mario->m_SystemCtrl->dispOffsetTime -= 2.0f;
                     }
                 }
@@ -801,13 +843,19 @@ void HammerHitCheck::entryShapeHit(f32 frame, ShapeObj* other) {
     }
 
     HammerHit hit = {};
+    // FAKE: the frame is stored before the result is cleared again (docs/FAKES.md): main clears the result
+    // after the mesh part.
+    hit.m_Result.frame = hitFrame;
+    hit.m_Result = hammerHitResult();
     SetFloat3(hit.m_Result.normal, math::Vec3(0.0f, 1.0f, 0.0f));
+    hit.m_Result.frame = hitFrame;
+    hit.m_Result.pad_44 = 0;
+    hit.m_Result.passes = false;
     math::Vec3 headPos;
     math::Vec3 headDir;
     GetHead(*this, hitFrame, &headPos, &headDir);
     SetFloat3(hit.m_Result.from, headPos);
     SetFloat3(hit.m_Result.to, headDir);
-    hit.m_Result.frame = hitFrame;
     hit.m_Other = other;
     m_Hits.push_back(hit);
     m_HitFrame = frame;

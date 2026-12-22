@@ -590,11 +590,22 @@ struct HitObj {
     bool checkHead(const CCollisionScene* scene, u64 exclude, FaceHit* out);
     // Whether one of the head probes, rising by `move`, meets a ceiling of the face list, not
     // below `floorY` (0x7100902ce0; name invented).
-    s32 checkHeadBump(f32 floorY, const CTreeWiiU* tree, const CCollisionSceneWiiU* scene, const math::Vec3& move,
-                      const u64& exclude, HeadBumpHit* out);
+    bool checkHeadBump(f32 floorY, const CTreeWiiU* tree, const CCollisionSceneWiiU* scene, const math::Vec3& move,
+                       const u64& exclude, HeadBumpHit* out);
+    // Lifts the frame's centre by half the step height and grows the half height by 0.49 of it, the shape
+    // checkHead and checkHeadBump test; `size` keeps the size (main has it inlined; name invented).
+    void growForHead();
     // Keeps the object's position relative to the model mesh it stands on (0x7100903e20; name
     // invented).
     void updateRidePos(const CCollisionSceneWiiU* scene);
+
+    // Forgets the push and the last frames' ones (main has it inlined; name invented).
+    void clearPushes() {
+        push = math::Vec3(0.0f, 0.0f, 0.0f);
+        for (s32 i = 0; i < 4; i++) {
+            pushHistory[i] = math::Vec3(0.0f, 0.0f, 0.0f);
+        }
+    }
 
     math::Vec3 pos;
     math::Vec3 nextPos;  // 0x10
@@ -606,7 +617,10 @@ struct HitObj {
     math::Vec3 ridePos;    // 0x30: in the mesh's space, through its normal matrix
     math::Vec3 rideWorld;  // 0x40: ridePos through the mesh's matrix
     math::Vec3 rideLocal;  // 0x50: from the mesh's origin
-    math::Vec3 pushes[5];  // 0x60: cleared when the object is set up
+    // What the mesh under the object pushes it by in a frame, and the last frames' pushes it is
+    // averaged from (pushCount of them; names invented).
+    math::Vec3 push;            // 0x60
+    math::Vec3 pushHistory[4];  // 0x70
     s32 pushCount;  // 0xb0
     f32 jumpParam;  // 0xb4: the character's jump data + 0x38
     math::Vec3 prevPos;
@@ -638,10 +652,10 @@ struct HitObj {
     math::Vec3 shapeCenter;  // 0x200: the same centre
     // The storage of the face list (collectNearFaces).
     CFaceHitQuery::Face faceStorage[0x300];  // 0x210
-    HitObjSpan<CFaceHitQuery::Face> faceBuffer;  // 0x12210: faceStorage, 0x300
+    CFaceList faceBuffer;  // 0x12210: faceStorage, 0x300
     // The faces near the move, gathered by collectNearFaces (a normal x of
     // 2 ends the list; names invented).
-    HitObjSpan<CFaceHitQuery::Face> faces;  // 0x12220
+    CFaceList faces;  // 0x12220
     u32 faceCount;  // 0x12230
     // What collectNearFaces' first gathering found and left out, and its last one left out.
     u32 firstFaceFound;    // 0x12234

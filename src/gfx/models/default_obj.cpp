@@ -1893,16 +1893,6 @@ float32x4_t DefaultObj::getShapeBoundingSphere(s32 shapeIndex) const {
     return float32x4_t{0.0f, 0.0f, 0.0f, 1.0f};
 }
 
-// 0x710026b9ac
-void CalcViewArg::addBox(const nn::g3d::Aabb& box) {
-    if (!m_SkipsBoxList) {
-        m_Boxes.emplace_back(box);
-    }
-    m_HasBounds = true;
-    m_Bounds.min._v = vminq_f32(box.min._v, m_Bounds.min._v);
-    m_Bounds.max._v = vmaxq_f32(box.max._v, m_Bounds.max._v);
-}
-
 // 0x710026bb28
 void DefaultObj::setChangeIbl(s32 shapeIndex, const char* specular, const char* diffuse, const char* metalSpecular) {
     getComponent<ChangeIblComponent>()->addShape(shapeIndex, specular, diffuse, metalSpecular);
@@ -2699,7 +2689,7 @@ void DefaultObj::calcAttachments() {
                     if (anim == nullptr || !anim->m_SkeletalAnim.HasResource()) {
                         continue;
                     }
-                    if (anim->m_BoundFrames != 2 || anim->m_SkeletalAnim.m_State != 0) {
+                    if (anim->m_BoundFrames != 2 || anim->m_SkeletalAnim.m_Context.m_FrameCacheCount != 0) {
                         m_LocatorChanged = true;
                         break;
                     }
@@ -2830,13 +2820,41 @@ void DefaultObj::calcAttachments() {
     }
 }
 
+// The stencil shadows of kind `kind` on visible bones: a unit box at the model, placed by the bone (by
+// its bind scale and world position only when the model keeps its shadows upright).
+static inline void AddStencilShadows(const DefaultObj* model, CalcViewArg* arg, s32 kind) {
+    if (!model->m_CastStencilShadow) {
+        return;
+    }
+    for (const StencilShadow& shadow : model->m_StencilShadows) {
+        if (!shadow.m_Kinds[kind] || !model->m_G3dModel.IsBoneVisible(shadow.m_BoneIndex)) {
+            continue;
+        }
+        nn::g3d::Aabb box;
+        nn::util::Vector3fType half = nn::util::MakeVector3fType(0.5f, 0.5f, 0.5f);
+        box.min._v = vsubq_f32(model->m_Translate->m_Vec, half._v);
+        box.max._v = vaddq_f32(model->m_Translate->m_Vec, half._v);
+        s32 bone = shadow.m_BoneIndex;
+        const nn::g3d::SkeletonObj* skeleton = model->m_G3dModel.GetSkeleton();
+        const nn::util::MatrixRowMajor4x3fType& world = skeleton->GetWorldMtxArray()[bone];
+        nn::util::MatrixRowMajor4x3fType mtx;
+        if (!model->m_StencilShadowUpright) {
+            mtx = world;
+        } else {
+            const nn::util::Float3& boneScale = skeleton->GetBoneArray()[bone].GetScale();
+            math::Mtx43 upright;
+            upright.SetScale(math::Vec3(boneScale.x, boneScale.y, boneScale.z));
+            upright._m.val[3] = world._m.val[3];
+            mtx = upright;
+        }
+        f32 length = shadow.m_InvertsLength ? -shadow.m_Length : shadow.m_Length;
+        arg->addShapeBox(box, mtx, length, shadow.m_Darkness, shadow.m_Blur, shadow.m_Radius);
+    }
+}
+
 // 0x710026a360
-// TODO: written in full for behaviour; not matched (main inlines the vector growth of each push
-// and the collect-box lookup of ModelAnimSet).
 void DefaultObj::calcView(const void* view) {
     CalcViewArg* arg = static_cast<CalcViewArg*>(const_cast<void*>(view));
-    s32 shapeCount = m_G3dModel.GetShapeCount();
-    const nn::util::MatrixRowMajor4x3fType* worldMtxs = m_G3dModel.GetSkeleton()->GetWorldMtxArray();
     switch (arg->m_Type) {
     case CalcViewArg::TYPE_CASTER_BOUNDS_1:
     case CalcViewArg::TYPE_CASTER_BOUNDS_7:
@@ -2845,160 +2863,154 @@ void DefaultObj::calcView(const void* view) {
         // The boxes of the shapes of the shadow draw passes of a model that casts shadows
         // (none while its paper shadow casts instead).
         if (!m_CastShadow) {
-            break;
+            return;
         }
         if (g_Manager->m_Renderer->m_HasPeraShadow && castsPeraShadow()) {
             return;
         }
+        s32 shapeCount = m_G3dModel.GetShapeCount();
         for (s32 i = 0; i < shapeCount; i++) {
-            Shape* shape = m_Shapes[i];
-            if (shape->m_CastsLateDepthShadow) {
+            if (m_Shapes[i]->m_CastsLateDepthShadow) {
                 continue;
             }
             if (arg->m_SkipsOpaque && isOpaque()) {
                 continue;
             }
             const nn::g3d::ShapeObj* shapeObj = m_G3dModel.GetShape(i);
-            if (!m_G3dModel.IsMatVisible(shapeObj->GetResource()->GetMaterialIndex()) ||
-                !m_G3dModel.IsBoneVisible(shapeObj->GetResource()->GetBoneIndex())) {
+            const nn::g3d::ResShape* res = shapeObj->GetResource();
+            if (!m_G3dModel.IsMatVisible(res->GetMaterialIndex()) || !m_G3dModel.IsBoneVisible(res->GetBoneIndex())) {
                 continue;
             }
-            shape = m_Shapes[i];
-            if (!shape->m_Visible || !(shape->m_DrawPass <= 9 && ((1u << shape->m_DrawPass) & 0x382) != 0)) {
+            const Shape* shape = m_Shapes[i];
+            if (!shape->m_Visible) {
+                continue;
+            }
+            u32 drawPass = shape->m_DrawPass;
+            if (drawPass != 1 && drawPass != 7 && drawPass != 8 && drawPass != 9) {
                 continue;
             }
             nn::g3d::Aabb box;
-            if (m_HasViewBounds || m_BoundingType == BOUNDING_TYPE_FIXED) {
+            if (m_HasViewBounds) {
                 // One box for the whole model, at its position.
-                const nn::g3d::Aabb& bounds = m_HasViewBounds ? m_ViewBounds : m_FixedBounds;
-                box.min._v = vaddq_f32(bounds.min._v, m_Translate->m_Vec);
-                box.max._v = vaddq_f32(m_Translate->m_Vec, bounds.max._v);
+                box.min = m_ViewBounds.min;
+                box.max = m_ViewBounds.max;
+                box.min._v = vaddq_f32(box.min._v, m_Translate->m_Vec);
+                box.max._v = vaddq_f32(m_Translate->m_Vec, box.max._v);
                 arg->addBox(box);
+                return;
+            }
+            if (m_BoundingType == BOUNDING_TYPE_FIXED) {
+                box.min = m_FixedBounds.min;
+                box.max = m_FixedBounds.max;
+                box.min._v = vaddq_f32(box.min._v, m_Translate->m_Vec);
+                box.max._v = vaddq_f32(m_Translate->m_Vec, box.max._v);
+                arg->addBox(box);
+                // FAKE: an assume on what addBox has just stored (docs/FAKES.md): keeps the ends of this arm
+                // and the one above apart until code generation, as in main.
+                __builtin_assume(arg->m_HasBounds);
                 return;
             }
             if (m_BoundingType == BOUNDING_TYPE_ANIM && m_AnimSet->hasCollectBox(i)) {
                 // The box of the animation's bounding table, at the model's position.
-                math::Vec3 collectBox[2];
-                m_AnimSet->getCollectBox(collectBox, i);
-                box.min._v = vaddq_f32(collectBox[0]._v, m_Translate->m_Vec);
-                box.max._v = vaddq_f32(m_Translate->m_Vec, collectBox[1]._v);
-            } else if (shapeObj->IsRigidBody()) {
-                // The submesh boxes of a rigid shape, merged.
-                const nn::g3d::Aabb* boxes = shapeObj->GetSubMeshBoundingArray();
-                box = boxes[0];
-                for (s32 j = 1; j < shapeObj->GetResource()->GetMesh(0)->GetSubMeshCount(); j++) {
-                    box.Merge(box, boxes[j]);
-                }
+                // FAKE: the box's corners taken as the two vectors getCollectBox writes
+                // (docs/FAKES.md): main has them written into the box itself.
+                m_AnimSet->getCollectBox(reinterpret_cast<math::Vec3*>(&box), i);
+                box.min._v = vaddq_f32(box.min._v, m_Translate->m_Vec);
+                box.max._v = vaddq_f32(m_Translate->m_Vec, box.max._v);
             } else {
-                // The box around a skinned shape's bounding sphere.
-                const nn::g3d::Sphere* sphere = shapeObj->GetBounding();
-                f32 radius = sphere->radius;
-                box.min = nn::util::MakeVector3fType(sphere->center._v[0] - radius, sphere->center._v[1] - radius,
-                                                     sphere->center._v[2] - radius);
-                box.max = nn::util::MakeVector3fType(sphere->center._v[0] + radius, sphere->center._v[1] + radius,
-                                                     sphere->center._v[2] + radius);
+                box = GetShapeAabb(m_G3dModel.GetShape(0), i);
             }
             arg->addBox(box);
         }
-        break;
+        return;
     }
     case CalcViewArg::TYPE_STENCIL_SHADOW_2:
+        AddStencilShadows(this, arg, 2);
+        return;
     case CalcViewArg::TYPE_STENCIL_SHADOW_3:
+        AddStencilShadows(this, arg, 0);
+        return;
     case CalcViewArg::TYPE_STENCIL_SHADOW_4:
-    case CalcViewArg::TYPE_STENCIL_SHADOW_5: {
-        // The stencil shadows of the query's "ShadowType" on visible bones: a unit box at the
-        // model, placed by the bone (by its bind scale and world position only when the model
-        // keeps its shadows upright).
-        if (!m_CastStencilShadow) {
-            break;
-        }
-        static const s32 KIND_OF_TYPE[] = {2, 0, 1, 3};
-        s32 kind = KIND_OF_TYPE[arg->m_Type - CalcViewArg::TYPE_STENCIL_SHADOW_2];
-        for (const StencilShadow& shadow : m_StencilShadows) {
-            if (!shadow.m_Kinds[kind] || !m_G3dModel.IsBoneVisible(shadow.m_BoneIndex)) {
-                continue;
-            }
-            nn::g3d::Aabb box;
-            box.min._v = vaddq_f32(m_Translate->m_Vec, nn::util::MakeVector3fType(-0.5f, -0.5f, -0.5f)._v);
-            box.max._v = vaddq_f32(m_Translate->m_Vec, nn::util::MakeVector3fType(0.5f, 0.5f, 0.5f)._v);
-            nn::util::MatrixRowMajor4x3fType mtx;
-            if (!m_StencilShadowUpright) {
-                mtx = worldMtxs[shadow.m_BoneIndex];
-            } else {
-                const nn::util::Float3& scale = m_G3dModel.GetSkeleton()->GetBoneArray()[shadow.m_BoneIndex].GetScale();
-                mtx._m.val[0] = float32x4_t{scale.x, 0.0f, 0.0f, 0.0f};
-                mtx._m.val[1] = float32x4_t{0.0f, scale.y, 0.0f, 0.0f};
-                mtx._m.val[2] = float32x4_t{0.0f, 0.0f, scale.z, 0.0f};
-                mtx._m.val[3] = worldMtxs[shadow.m_BoneIndex]._m.val[3];
-            }
-            f32 length = shadow.m_InvertsLength ? -shadow.m_Length : shadow.m_Length;
-            arg->addShapeBox(box, mtx, length, shadow.m_Darkness, shadow.m_Blur, shadow.m_Radius);
-        }
-        break;
-    }
+        AddStencilShadows(this, arg, 1);
+        return;
+    case CalcViewArg::TYPE_STENCIL_SHADOW_5:
+        AddStencilShadows(this, arg, 3);
+        return;
     case CalcViewArg::TYPE_SHADOW_DRAW_PASS_10:
-    case CalcViewArg::TYPE_SHADOW_DRAW_PASS_11:
+    case CalcViewArg::TYPE_SHADOW_DRAW_PASS_11: {
         // The shadow bones of the shapes of draw passes 10 and 11, with 0 for pass 10 and 1 for
         // pass 11.
         if (!m_CastShadow) {
-            break;
+            return;
         }
+        s32 shapeCount = m_G3dModel.GetShapeCount();
         for (s32 i = 0; i < shapeCount; i++) {
-            const nn::g3d::ShapeObj* shapeObj = m_G3dModel.GetShape(i);
-            if (!m_G3dModel.IsMatVisible(shapeObj->GetResource()->GetMaterialIndex()) ||
-                !m_G3dModel.IsBoneVisible(shapeObj->GetResource()->GetBoneIndex())) {
+            const nn::g3d::ResShape* res = m_G3dModel.GetShape(i)->GetResource();
+            if (!m_G3dModel.IsMatVisible(res->GetMaterialIndex()) || !m_G3dModel.IsBoneVisible(res->GetBoneIndex())) {
                 continue;
             }
-            Shape* shape = m_Shapes[i];
-            if (!shape->m_Visible || (shape->m_DrawPass & ~1u) != 10 || shape->m_ShadowBoneIndex < 0) {
+            const Shape* shape = m_Shapes[i];
+            if (!shape->m_Visible || (shape->m_DrawPass != 10 && shape->m_DrawPass != 11)) {
                 continue;
             }
-            arg->m_BoxMtxs.push_back(worldMtxs[shape->m_ShadowBoneIndex]);
-            arg->m_BoxShapes.push_back(m_Shapes[i]->m_DrawPass != 10 ? 1.0f : 0.0f);
+            s32 bone = shape->m_ShadowBoneIndex;
+            if (bone < 0) {
+                continue;
+            }
+            arg->addBoxMtx(m_G3dModel.GetSkeleton()->GetWorldMtxArray()[bone]);
+            arg->addBoxShape(m_Shapes[i]->m_DrawPass == 10 ? 0.0f : 1.0f);
         }
-        break;
+        return;
+    }
     case CalcViewArg::TYPE_PERA_SHADOW: {
         // The paper shadow's shapes: the box of each shape of the shadow draw passes (the sphere's
         // box shrunk to the sphere's inner cube for a skinned one) and its shadow bone.
-        PeraShadowComponent* peraShadow = FindComponent<PeraShadowComponent>(this);
-        if (peraShadow == nullptr || !peraShadow->m_CastShadow) {
-            break;
+        if (!castsPeraShadow()) {
+            return;
         }
+        s32 shapeCount = m_G3dModel.GetShapeCount();
         for (s32 i = 0; i < shapeCount; i++) {
             const nn::g3d::ShapeObj* shapeObj = m_G3dModel.GetShape(i);
-            if (!m_G3dModel.IsMatVisible(shapeObj->GetResource()->GetMaterialIndex()) ||
-                !m_G3dModel.IsBoneVisible(shapeObj->GetResource()->GetBoneIndex())) {
+            const nn::g3d::ResShape* res = shapeObj->GetResource();
+            if (!m_G3dModel.IsMatVisible(res->GetMaterialIndex()) || !m_G3dModel.IsBoneVisible(res->GetBoneIndex())) {
                 continue;
             }
-            Shape* shape = m_Shapes[i];
-            if (!shape->m_Visible || !(shape->m_DrawPass <= 9 && ((1u << shape->m_DrawPass) & 0x382) != 0)) {
+            const Shape* shape = m_Shapes[i];
+            if (!shape->m_Visible) {
+                continue;
+            }
+            u32 drawPass = shape->m_DrawPass;
+            if (drawPass != 1 && drawPass != 7 && drawPass != 8 && drawPass != 9) {
                 continue;
             }
             nn::g3d::Aabb box;
             if (shapeObj->IsRigidBody()) {
-                const nn::g3d::Aabb* boxes = shapeObj->GetSubMeshBoundingArray();
-                box = boxes[0];
-                for (s32 j = 1; j < shapeObj->GetResource()->GetMesh(0)->GetSubMeshCount(); j++) {
+                const nn::g3d::Aabb* boxes = m_G3dModel.GetShape(i)->GetSubMeshBoundingArray();
+                box.min = boxes[0].min;
+                box.max = boxes[0].max;
+                for (s32 j = 1; j < shapeObj->GetResource()->GetSubMeshCount(); j++) {
                     box.Merge(box, boxes[j]);
                 }
             } else {
-                const nn::g3d::Sphere* sphere = shapeObj->GetBounding();
-                f32 half = sphere->radius * 0.70710677f;
-                box.min = nn::util::MakeVector3fType(sphere->center._v[0] - half, sphere->center._v[1] - half,
-                                                     sphere->center._v[2] - half);
-                box.max = nn::util::MakeVector3fType(sphere->center._v[0] + half, sphere->center._v[1] + half,
-                                                     sphere->center._v[2] + half);
+                const nn::g3d::Sphere* sphere = m_G3dModel.GetShape(i)->GetBounding();
+                f32 half = sphere->radius * (1.0 / 1.4142135f);
+                box.min._v[0] = sphere->center._v[0] - half;
+                box.min._v[1] = sphere->center._v[1] - half;
+                box.min._v[2] = sphere->center._v[2] - half;
+                box.max._v[0] = sphere->center._v[0] + half;
+                box.max._v[1] = sphere->center._v[1] + half;
+                box.max._v[2] = sphere->center._v[2] + half;
             }
             s32 bone = m_Shapes[i]->m_ShadowBoneIndex;
             if (bone >= 0) {
                 arg->addBox(box);
-                arg->m_BoxMtxs.push_back(worldMtxs[bone]);
+                arg->addBoxMtx(m_G3dModel.GetSkeleton()->GetWorldMtxArray()[bone]);
             }
         }
-        break;
+        return;
     }
     default:
-        break;
+        return;
     }
 }
 
@@ -3227,10 +3239,10 @@ void DefaultObj::_createShapes() {
         m_DrawFlags += shapeObj->GetResource()->GetMesh(0)->GetIndexCount() / 3;
         Shape::CreateArg shapeArg;
         shapeArg.m_Index = i;
-        shapeArg.m_Model = m_ResFile;
+        shapeArg.m_Model = resModel();
         shapeArg.m_Res = resShape;
-        shapeArg.m_ShapeObj = shaderAssign;
-        shapeArg.m_Material = material->m_Shaders[SHADER_SLOT_BASE]->m_ShadingModel;
+        shapeArg.m_ShaderAssign = shaderAssign;
+        shapeArg.m_ShadingModel = material->m_Shaders[SHADER_SLOT_BASE]->m_ShadingModel;
         m_Shapes.emplace_back(new Shape(this, shapeArg));
         m_ShapeLodCounts[i] = shapeObj->GetResource()->GetMeshCount();
         maxLodCount = std::max(maxLodCount, m_ShapeLodCounts[i]);

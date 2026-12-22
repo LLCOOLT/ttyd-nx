@@ -62,7 +62,7 @@ void BeginShipMode::enter(Player* player) {
     chr::HitObj* hit = player->m_HitObj;
     hit->m_Rising = true;
     hit->isResolved = false;
-    memset(hit->pushes, 0, sizeof(hit->pushes));
+    hit->clearPushes();
     hit->pushCount = 0;
     player->m_HitObj->m_Airborne = false;
     player->m_StatusFlags = (player->m_StatusFlags & ~0x187u) | chr::STATUS_JUMP;

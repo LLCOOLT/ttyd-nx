@@ -42,7 +42,9 @@ struct UISelectWindowData {
     const char* cursorLct;    // 0x20: the locator that follows the cursor's row, or null
     const char* animPrefix;  // 0x28: put before the window's animation names
     const char* rowAnimPrefix;  // 0x30: put before the rows' animation names (playRowAnim)
-    u8 pad_38[0x50 - 0x38];
+    const char* nameNode;   // 0x38: the text node of a row's name (drawRow)
+    const char* extraNode;  // 0x40: the text node some kinds print a second text on, or null
+    const char* nameLabel;  // 0x48: the message a row's name goes into, or null
     const char* scrollName;  // 0x50: the scroll bar's animation name (updateScrollBar)
     u8 pad_58[0x5c - 0x58];
     s32 offsetX;   // 0x5c: added to the window's base x

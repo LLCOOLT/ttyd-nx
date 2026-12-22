@@ -149,6 +149,48 @@ static inline void RunAttackDeclare(unit::BTLUNIT* unit, const char* func) {
 
 }  // namespace
 
+// Defined below.
+static inline __attribute__((always_inline)) math::Vec3 GetPartHitPos(unit::BTLUNIT* target, unit::UNITPARTS* part);
+static inline __attribute__((always_inline)) void RunTargetDamageEvent(unit::BTLUNIT* target, s32 code);
+
+// The unit whose FP `unit` pays with: Mario for a party member (GetFpPayer of btlunit.cpp).
+static inline unit::BTLUNIT* FpPayer(unit::BTLUNIT* unit) {
+    if (unit->m_KindId != unit::KIND_ID_PARTY) {
+        return unit;
+    }
+    for (s32 i = 0; i < UNIT_MAX; i++) {
+        unit::BTLUNIT* mario = g_BattleWork->m_Units[i];
+        if (mario != nullptr && mario->m_KindId == unit::KIND_ID_MARIO && mario->m_Belong == unit::BTL_BELONG_PLAYER) {
+            return mario;
+        }
+    }
+    unit::BTLUNIT* none = nullptr;
+    FAKE_VALUE_VOLATILE(none); // FAKE: keeps the not-found path, as in BTLUNIT::getFp (docs/FAKES.md)
+    return none;
+}
+
+// Sets the FP `unit` pays with.
+static inline void SetPayerFp(unit::BTLUNIT* unit, s16 fp) {
+    FpPayer(unit)->m_Fp = fp;
+}
+
+// Where `part` of `target` is hit, in display units.
+static inline __attribute__((always_inline)) void GetHitPosDisp(unit::BTLUNIT* target, unit::UNITPARTS* part, f32& x, f32& y, f32& z) {
+    s32 dir = g_BattleWork->m_Alliances[target->m_Belong].m_FaceDirection;
+    f32 bx = part->m_HitBaseOffset.get_x() * target->m_StatusMg * dir;
+    f32 by = part->m_HitBaseOffset.get_y() * target->m_StatusMg;
+    f32 bz = part->m_HitBaseOffset.get_z() * target->m_StatusMg;
+    f32 ox = target->m_StatusMg * part->m_HitOffset.get_x() * dir;
+    f32 oy = target->m_StatusMg * part->m_HitOffset.get_y();
+    f32 oz = target->m_StatusMg * part->m_HitOffset.get_z();
+    f32 scale = ui::g_DispScale;
+    f32 px, py, pz;
+    part->getPosition(&px, &py, &pz);
+    x = scale * (ox + (bx + px));
+    y = scale * (oy + (by + py));
+    z = scale * (oz + (bz + pz));
+}
+
 // Damages part `part` of `target` by `damage` HP and `fpDamage` FP from the unit `attackerId`
 // (-5 for none): the hit effects by the element of `result`, the numbers, the sounds
 // (BattleDamageSound), the HP and FP, waking a sleeping target and the audience.
@@ -160,164 +202,183 @@ void BattleDamageDirect(s32 attackerId, unit::BTLUNIT* target, unit::UNITPARTS* 
     unit::BTLUNIT* attacker = GetUnit(static_cast<u32>(attackerId));
     unit::BTLUNIT* source = GetUnit(static_cast<u32>(sourceId));
     s32 maxDamage = static_cast<s32>(ParamValue("MAX_DAMAGE"));
-    if (damage < -maxDamage) {
-        damage = -maxDamage;
-    } else if (damage > maxDamage) {
+    if (damage > maxDamage) {
         damage = maxDamage;
+    } else if (damage < -maxDamage) {
+        damage = -maxDamage;
     }
     if (attacker != nullptr) {
         attacker->m_SuitoruPoint += damage;
     }
     if (part == nullptr) {
-        for (unit::UNITPARTS* p = target->m_Parts; p != nullptr; p = p->m_Next) {
-            if (p->m_Attribute & 1) {
-                part = target->getParts(p->getId());
-                break;
-            }
-        }
+        part = target->findBodyParts();
     }
     target->m_DamageParts = part;
-    if (pattern >= 0x15 && pattern < 0x19 && (target->m_Attribute & unit::UNITATTR_NoSpin)) {
+    if ((target->m_Attribute & unit::UNITATTR_NoSpin) && pattern - 0x15 < 4) {
         target->m_DamagePattern = 0;
     } else {
         target->m_DamagePattern = pattern;
     }
 
-    // FAKE: always_inline, as the game has it inlined at its calls.
-    auto spawnHitEffect = [&](u8 elem, f32 x, f32 y, f32 z) __attribute__((always_inline)) {
-        effect::Manager* eff = g_BattleWork->m_EffectManager;
-        math::Vec3 pos(x, y, z);
-        math::Vec3 rot(0.0f, 0.0f, 0.0f);
-        switch (elem) {
-        case 0x19:
-            effect::Entry(eff, "", "Eff_CMN_BTL_Hit_Fire", pos, 1.0f, rot);
-            break;
-        case 0x1a:
-            effect::Entry(eff, "", "Eff_CMN_BTL_Hit_Ice_Add", pos, 1.0f, rot);
-            effect::Entry(eff, "", "Eff_CMN_BTL_Hit_Ice", pos, 1.0f, rot);
-            break;
-        case 0x1b:
-            effect::Entry(eff, "", "Eff_chNACY_FLD_Smoke", pos, 1.0f, rot);
-            effect::Entry(eff, "", "Eff_CMN_BTL_Hit_Explosion", pos, 1.0f, rot);
-            break;
-        case 0x1c:
-            effect::Entry(eff, "", "Eff_CMN_BTL_Hit_Thunder", pos, 1.0f, rot);
-            break;
-        default:
-            effect::Entry(eff, "", "Eff_CMN_BTL_Hit_Hanyou", pos, 1.0f, rot);
-            break;
-        }
-    };
-
+    // The effects are written out at each place: main gives every call's handle a slot of its own.
     if (result & 0x2000) {
         unit::RunRecoverHpEvent(target, damage < 0 ? -damage : damage);
-    } else {
-        f32 scale = ui::g_DispScale;
-        s32 dir = g_BattleWork->m_Alliances[target->m_Belong].m_FaceDirection;
-        f32 hx = (part->m_HitBaseOffset.get_x() * target->m_Scale.get_x() +
-                  part->m_HitOffset.get_x() * target->m_Scale.get_x()) *
-                 dir;
-        f32 hy = part->m_HitBaseOffset.get_y() * target->m_Scale.get_y() +
-                 part->m_HitOffset.get_y() * target->m_Scale.get_y();
-        f32 hz = part->m_HitBaseOffset.get_z() * target->m_Scale.get_z() +
-                 part->m_HitOffset.get_z() * target->m_Scale.get_z();
-        f32 bx, by, bz;
-        if (part->m_Attribute & unit::PARTSATTR_Independence) {
-            bx = part->m_Position.get_x();
-            by = part->m_Position.get_y();
-            bz = part->m_Position.get_z();
-        } else {
-            bx = part->m_Unit->m_Position.get_x() + part->m_OffsetPos.get_x() * part->m_Unit->m_FaceDirection;
-            by = part->m_Unit->m_Position.get_y() + part->m_OffsetPos.get_y();
-            bz = part->m_Unit->m_Position.get_z() + part->m_OffsetPos.get_z();
+    } else if (damage != 0 || fpDamage != 0) {
+        f32 px, py, pz;
+        GetHitPosDisp(target, part, px, py, pz);
+        switch (result & 0xff) {
+        case BTL_CODE_DMG_FIRE:
+            effect::Entry(g_BattleWork->m_EffectManager, "", "Eff_CMN_BTL_Hit_Fire", math::Vec3(px, py, pz), 1.0f,
+                          math::Vec3(0.0f, 0.0f, 0.0f));
+            break;
+        case BTL_CODE_DMG_EXPLOSION:
+            effect::Entry(g_BattleWork->m_EffectManager, "", "Eff_chNACY_FLD_Smoke", math::Vec3(px, py, pz), 1.0f,
+                          math::Vec3(0.0f, 0.0f, 0.0f));
+            effect::Entry(g_BattleWork->m_EffectManager, "", "Eff_CMN_BTL_Hit_Explosion", math::Vec3(px, py, pz), 1.0f,
+                          math::Vec3(0.0f, 0.0f, 0.0f));
+            break;
+        case BTL_CODE_DMG_THUNDER:
+            effect::Entry(g_BattleWork->m_EffectManager, "", "Eff_CMN_BTL_Hit_Thunder", math::Vec3(px, py, pz), 1.0f,
+                          math::Vec3(0.0f, 0.0f, 0.0f));
+            break;
+        case BTL_CODE_DMG_COLD:
+            effect::Entry(g_BattleWork->m_EffectManager, "", "Eff_CMN_BTL_Hit_Ice_Add", math::Vec3(px, py, pz), 1.0f,
+                          math::Vec3(0.0f, 0.0f, 0.0f));
+            effect::Entry(g_BattleWork->m_EffectManager, "", "Eff_CMN_BTL_Hit_Ice", math::Vec3(px, py, pz), 1.0f,
+                          math::Vec3(0.0f, 0.0f, 0.0f));
+            break;
+        default:
+            if (target->m_DamagePattern != 0x1a) {
+                effect::Entry(g_BattleWork->m_EffectManager, "", "Eff_CMN_BTL_Hit_Hanyou", math::Vec3(px, py, pz), 1.0f,
+                              math::Vec3(0.0f, 0.0f, 0.0f));
+            }
+            break;
         }
-        f32 px = (bx + hx) * scale;
-        f32 py = (by + hy) * scale;
-        f32 pz = (bz + hz) * scale;
-
-        if ((damage | fpDamage) == 0) {
-            u32 code = result & 0xff;
-            if (code == 0x14 || code == 0x20) {
-                if (result & 0x10000000) {
-                    spawnHitEffect(s_DamageElement, px, py, pz);
-                    if (!(result & 0x4000)) {
-                        g_BattleWork->m_UIManager->getUI<ui::UIDamage>()->damageHP(px, py, pz, 0,
-                                                                                   target->m_Belong == 0);
-                    }
-                }
-            } else if (code == 0x18) {
-                if (result & 0x10000000) {
-                    spawnHitEffect(s_DamageElement, px, py, pz);
-                    if (!(result & 0x4000)) {
-                        g_BattleWork->m_UIManager->getUI<ui::UIDamage>()->damageHP(px, py, pz, 0,
-                                                                                   target->m_Belong == 0);
-                    }
-                }
+        if (target->m_Belong != 0) {
+            if (damage > 0 && !(target->m_Attribute & 0x400000)) {
+                g_BattleWork->m_UIManager->getUI<ui::UIDamage>()->damageHP(px, py, pz, damage, false);
+            }
+            if (fpDamage > 0) {
+                ui::UIDamage* disp = g_BattleWork->m_UIManager->getUI<ui::UIDamage>();
+                disp->damageFP(px, damage > 0 ? py + 2.0f : py, pz, fpDamage, false);
             }
         } else {
-            spawnHitEffect(static_cast<u8>(result & 0xff), px, py, pz);
-            if (target->m_Belong != 0) {
-                if (damage > 0 && !(target->m_Attribute & 0x400000)) {
-                    g_BattleWork->m_UIManager->getUI<ui::UIDamage>()->damageHP(px, py, pz, damage, false);
+            if (damage > 0 && !(target->m_Attribute & 0x400000)) {
+                if (pattern == 0x1c) {
+                    target->playSe("SE_EFF_Heart_Damage", 0.0f, 1.0f, 0.0f);
+                    g_BattleWork->m_UIManager->getUI<ui::UIDamage>()->healHP(px, py, pz, damage, true);
+                } else {
+                    g_BattleWork->m_UIManager->getUI<ui::UIDamage>()->damageHP(px, py, pz, damage, true);
                 }
-                if (fpDamage > 0) {
-                    f32 fpX = damage > 0 ? px + 2.0f : px;
-                    g_BattleWork->m_UIManager->getUI<ui::UIDamage>()->damageFP(fpX, py, pz, fpDamage, true);
-                }
-            } else {
-                if (damage > 0 && !(target->m_Attribute & 0x400000)) {
-                    if (pattern == 0x1c) {
-                        target->playSe("SE_EFF_Heart_Damage", 0.0f, 1.0f, 0.0f);
-                        g_BattleWork->m_UIManager->getUI<ui::UIDamage>()->healHP(px, py, pz, damage, true);
-                    } else {
-                        g_BattleWork->m_UIManager->getUI<ui::UIDamage>()->damageHP(px, py, pz, damage, true);
-                    }
-                }
-                if (fpDamage > 0) {
-                    if (pattern == 0x1c) {
-                        for (unit::UNITPARTS* p = target->m_Parts; p != nullptr; p = p->m_Next) {
-                            if (p->m_Attribute & 1) {
-                                target->getParts(p->getId())->playSe("SE_EFF_Flower_Damage", 0.0f, 1.0f, 0.0f);
-                                break;
-                            }
-                        }
-                        f32 fpX = damage > 0 ? px + 2.0f : px;
-                        g_BattleWork->m_UIManager->getUI<ui::UIDamage>()->healFP(fpX, py, pz, fpDamage, true);
-                    } else {
-                        f32 fpX = damage > 0 ? px + 2.0f : px;
-                        g_BattleWork->m_UIManager->getUI<ui::UIDamage>()->damageFP(fpX, py, pz, fpDamage, true);
-                    }
+            }
+            if (fpDamage > 0) {
+                if (pattern == 0x1c) {
+                    target->getBodyParts()->playSe("SE_EFF_Flower_Damage", 0.0f, 1.0f, 0.0f);
+                    ui::UIDamage* disp = g_BattleWork->m_UIManager->getUI<ui::UIDamage>();
+                    disp->healFP(px, damage > 0 ? py + 2.0f : py, pz, fpDamage, true);
+                } else {
+                    ui::UIDamage* disp = g_BattleWork->m_UIManager->getUI<ui::UIDamage>();
+                    disp->damageFP(px, damage > 0 ? py + 2.0f : py, pz, fpDamage, true);
                 }
             }
         }
         if (attackerId != unit::BTLID_SYSTEM && attacker != nullptr && attacker->m_BadgeKikenDePower != 0 &&
             attacker->m_Hp <= attacker->m_UnitData->m_PinchHp) {
-            f32 kx, ky, kz;
-            if (part->m_Attribute & unit::PARTSATTR_Independence) {
-                kx = part->m_Position.get_x();
-                ky = part->m_Position.get_y();
-                kz = part->m_Position.get_z();
-            } else {
-                kx = part->m_Unit->m_Position.get_x() + part->m_OffsetPos.get_x() * part->m_Unit->m_FaceDirection;
-                ky = part->m_Unit->m_Position.get_y() + part->m_OffsetPos.get_y();
-                kz = part->m_Unit->m_Position.get_z() + part->m_OffsetPos.get_z();
-            }
-            math::Vec3 effPos((kx + hx) * scale, (ky + hy) * scale, (kz + hz) * scale);
-            effect::Entry(g_BattleWork->m_EffectManager, "bikkuri", "Eff_CMN_FLD_Fukidashi_Surprised", effPos, 1.0f,
-                          math::Vec3(0.0f, 0.0f, 0.0f));
+            effect::Entry(g_BattleWork->m_EffectManager, "bikkuri", "Eff_CMN_FLD_Fukidashi_Surprised",
+                          GetPartHitPos(target, part) * ui::g_DispScale, 1.0f, math::Vec3(0.0f, 0.0f, 0.0f));
         }
-    }
-
-    if (damage > 0 && target->m_BadgeDamageFlower > 0) {
-        s32 rate = static_cast<s32>(ParamValue("DAMAGE_FLOWER_EXEC_RATE"));
-        s32 recoverFp = 0;
-        for (s32 i = 0; i < target->m_BadgeDamageFlower; i++) {
-            if (Rand100() < rate) {
-                recoverFp++;
+        if (damage > 0) {
+            s32 count = target->m_BadgeDamageFlower;
+            s32 recoverFp = 0;
+            for (s32 i = 0; i < count; i++) {
+                s32 rate = static_cast<s32>(ParamValue("DAMAGE_FLOWER_EXEC_RATE"));
+                if (Rand100() < rate) {
+                    recoverFp++;
+                }
+            }
+            if (recoverFp != 0) {
+                unit::RunRecoverFpEvent(target, recoverFp);
             }
         }
-        if (recoverFp != 0) {
-            unit::RunRecoverFpEvent(target, recoverFp);
+    } else {
+        f32 px, py, pz;
+        GetHitPosDisp(target, part, px, py, pz);
+        switch (result & 0xff) {
+        case BTL_CODE_DMG_NORMAL:
+            if (result & 0x10000000) {
+                switch (static_cast<u8>(s_DamageElement)) {
+                case BTL_CODE_DMG_FIRE:
+                    effect::Entry(g_BattleWork->m_EffectManager, "", "Eff_CMN_BTL_Hit_Fire", math::Vec3(px, py, pz), 1.0f,
+                                  math::Vec3(0.0f, 0.0f, 0.0f));
+                    break;
+                case BTL_CODE_DMG_EXPLOSION:
+                    effect::Entry(g_BattleWork->m_EffectManager, "", "Eff_chNACY_FLD_Smoke", math::Vec3(px, py, pz), 1.0f,
+                                  math::Vec3(0.0f, 0.0f, 0.0f));
+                    effect::Entry(g_BattleWork->m_EffectManager, "", "Eff_CMN_BTL_Hit_Explosion", math::Vec3(px, py, pz), 1.0f,
+                                  math::Vec3(0.0f, 0.0f, 0.0f));
+                    break;
+                case BTL_CODE_DMG_THUNDER:
+                    effect::Entry(g_BattleWork->m_EffectManager, "", "Eff_CMN_BTL_Hit_Thunder", math::Vec3(px, py, pz), 1.0f,
+                                  math::Vec3(0.0f, 0.0f, 0.0f));
+                    break;
+                case BTL_CODE_DMG_COLD:
+                    effect::Entry(g_BattleWork->m_EffectManager, "", "Eff_CMN_BTL_Hit_Ice_Add", math::Vec3(px, py, pz), 1.0f,
+                                  math::Vec3(0.0f, 0.0f, 0.0f));
+                    effect::Entry(g_BattleWork->m_EffectManager, "", "Eff_CMN_BTL_Hit_Ice", math::Vec3(px, py, pz), 1.0f,
+                                  math::Vec3(0.0f, 0.0f, 0.0f));
+                    break;
+                default:
+                    effect::Entry(g_BattleWork->m_EffectManager, "", "Eff_CMN_BTL_Hit_Hanyou", math::Vec3(px, py, pz), 1.0f,
+                                  math::Vec3(0.0f, 0.0f, 0.0f));
+                    break;
+                }
+                if (!(result & 0x4000)) {
+                    if (target->m_Belong != 0) {
+                        g_BattleWork->m_UIManager->getUI<ui::UIDamage>()->damageHP(px, py, pz, 0, false);
+                    } else {
+                        g_BattleWork->m_UIManager->getUI<ui::UIDamage>()->damageHP(px, py, pz, 0, true);
+                    }
+                }
+            }
+            break;
+        case 0x14:
+        case 0x20:
+            if (result & 0x10000000) {
+                switch (static_cast<u8>(s_DamageElement)) {
+                case BTL_CODE_DMG_FIRE:
+                    effect::Entry(g_BattleWork->m_EffectManager, "", "Eff_CMN_BTL_Hit_Fire", math::Vec3(px, py, pz), 1.0f,
+                                  math::Vec3(0.0f, 0.0f, 0.0f));
+                    break;
+                case BTL_CODE_DMG_EXPLOSION:
+                    effect::Entry(g_BattleWork->m_EffectManager, "", "Eff_chNACY_FLD_Smoke", math::Vec3(px, py, pz), 1.0f,
+                                  math::Vec3(0.0f, 0.0f, 0.0f));
+                    effect::Entry(g_BattleWork->m_EffectManager, "", "Eff_CMN_BTL_Hit_Explosion", math::Vec3(px, py, pz), 1.0f,
+                                  math::Vec3(0.0f, 0.0f, 0.0f));
+                    break;
+                case BTL_CODE_DMG_THUNDER:
+                    effect::Entry(g_BattleWork->m_EffectManager, "", "Eff_CMN_BTL_Hit_Thunder", math::Vec3(px, py, pz), 1.0f,
+                                  math::Vec3(0.0f, 0.0f, 0.0f));
+                    break;
+                case BTL_CODE_DMG_COLD:
+                    effect::Entry(g_BattleWork->m_EffectManager, "", "Eff_CMN_BTL_Hit_Ice_Add", math::Vec3(px, py, pz), 1.0f,
+                                  math::Vec3(0.0f, 0.0f, 0.0f));
+                    effect::Entry(g_BattleWork->m_EffectManager, "", "Eff_CMN_BTL_Hit_Ice", math::Vec3(px, py, pz), 1.0f,
+                                  math::Vec3(0.0f, 0.0f, 0.0f));
+                    break;
+                default:
+                    effect::Entry(g_BattleWork->m_EffectManager, "", "Eff_CMN_BTL_Hit_Hanyou", math::Vec3(px, py, pz), 1.0f,
+                                  math::Vec3(0.0f, 0.0f, 0.0f));
+                    break;
+                }
+                if (!(result & 0x4000)) {
+                    if (target->m_Belong != 0) {
+                        g_BattleWork->m_UIManager->getUI<ui::UIDamage>()->damageHP(px, py, pz, 0, false);
+                    } else {
+                        g_BattleWork->m_UIManager->getUI<ui::UIDamage>()->damageHP(px, py, pz, 0, true);
+                    }
+                }
+            }
+            break;
         }
     }
 
@@ -338,7 +399,8 @@ void BattleDamageDirect(s32 attackerId, unit::BTLUNIT* target, unit::UNITPARTS* 
         }
         if (target->m_Hp > target->m_MaxHp) {
             target->m_Hp = target->m_MaxHp;
-        } else if (target->m_Hp < 0) {
+        }
+        if (target->m_Hp < 0) {
             target->m_Hp = 0;
         }
         target->m_HpGaugeTo = target->m_Hp;
@@ -346,22 +408,20 @@ void BattleDamageDirect(s32 attackerId, unit::BTLUNIT* target, unit::UNITPARTS* 
             target->m_HpGaugeTimer = static_cast<f32>(target->m_HpGaugeTime);
             target->m_HpGaugeDelayTimer = static_cast<f32>(target->m_HpGaugeDelayTime);
         }
-        target->m_HpGaugeFlags = (target->m_HpGaugeFlags & ~0x100u) | (result & 0x100);
+        target->m_HpGaugeFlags = (target->m_HpGaugeFlags & ~1u) | ((result >> 8) & 1);
     }
 
     if (fpDamage != 0) {
-        unit::BTLUNIT* fpUnit = target->m_KindId == unit::KIND_ID_PARTY ? g_BattleWork->getMario() : target;
-        s32 curFp = fpUnit->m_Fp;
+        s32 curFp = target->getFp();
         s32 newFp = curFp - fpDamage;
         target->m_FpRealDamage = curFp < fpDamage ? curFp : fpDamage;
         if (!(g_BattleWork->m_BattleFlags & 0x200000)) {
             if (newFp < 0) {
                 newFp = 0;
             }
-            unit::BTLUNIT* dst = target->m_KindId == unit::KIND_ID_PARTY ? g_BattleWork->getMario() : target;
-            dst->m_Fp = newFp;
+            SetPayerFp(target, newFp);
         }
-        target->m_TotalFpDamage += target->m_FpRealDamage;
+        target->m_TotalFpRealDamage += target->m_FpRealDamage;
     }
 
     if (tookDamage) {
@@ -385,11 +445,11 @@ void BattleDamageDirect(s32 attackerId, unit::BTLUNIT* target, unit::UNITPARTS* 
     if (attacker != nullptr) {
         if (tookDamage || fpDamage > 0) {
             if (attacker->m_KindId == unit::KIND_ID_MARIO) {
-                if (pattern != 0x1c && g_BattleWork->m_MarioFireDamageCount <= 99) {
+                if (pattern != 0x1c && static_cast<u32>(g_BattleWork->m_MarioFireDamageCount) <= 99) {
                     g_BattleWork->m_MarioFireDamageCount++;
                 }
             } else if (attacker->m_KindId == unit::KIND_ID_PARTY) {
-                if (g_BattleWork->m_PartyFireDamageCount <= 99) {
+                if (static_cast<u32>(g_BattleWork->m_PartyFireDamageCount) <= 99) {
                     g_BattleWork->m_PartyFireDamageCount++;
                 }
             }
@@ -397,11 +457,11 @@ void BattleDamageDirect(s32 attackerId, unit::BTLUNIT* target, unit::UNITPARTS* 
     } else if (source != nullptr) {
         if (tookDamage || fpDamage > 0) {
             if (source->m_KindId == unit::KIND_ID_MARIO) {
-                if (g_BattleWork->m_MarioFireDamageCount <= 99) {
+                if (static_cast<u32>(g_BattleWork->m_MarioFireDamageCount) <= 99) {
                     g_BattleWork->m_MarioFireDamageCount++;
                 }
             } else if (source->m_KindId == unit::KIND_ID_PARTY) {
-                if (g_BattleWork->m_PartyFireDamageCount <= 99) {
+                if (static_cast<u32>(g_BattleWork->m_PartyFireDamageCount) <= 99) {
                     g_BattleWork->m_PartyFireDamageCount++;
                 }
             }
@@ -435,17 +495,24 @@ void BattleDamageDirect(s32 attackerId, unit::BTLUNIT* target, unit::UNITPARTS* 
             if (attacker != nullptr && HasStatus(attacker, STATUS_CHARGE)) {
                 wakeRate = ParamValue("CHARGE_DAMAGE_WAKEUP_RATE");
             }
-            if (Rand100() < static_cast<s32>(wakeRate)) {
+            s32 rate = static_cast<s32>(wakeRate);
+            if (Rand100() < rate) {
                 target->m_Status.m_SleepTurn = 1;
                 target->m_Status.m_SleepPower = 100;
-                if (target->m_DispStatus.m_SleepTurn != 0) {
-                    f32 s = ui::g_DispScale;
-                    math::Vec3 effPos(target->m_Position.get_x() * s,
-                                      (target->m_Position.get_y() + target->m_Height * 0.5f) * s,
-                                      target->m_Position.get_z() * s);
-                    effect::Entry(g_BattleWork->m_EffectManager, "bikkuri", "Eff_CMN_FLD_Fukidashi_Surprised",
-                                  effPos, 1.0f, math::Vec3(0.0f, 0.0f, 0.0f));
+                if (target->m_DispStatus.m_SleepTurn == 0 && target->m_Hp > 0) {
+                    s32 turn;
+                    s32 power;
+                    target->getStatus(STATUS_SLEEP, &turn, &power);
+                    if (turn != 0) {
+                        target->m_Status.m_SleepTurn = turn - 1 > 0 ? turn - 1 : 0;
+                    }
                 }
+                effect::Entry(g_BattleWork->m_EffectManager, "bikkuri", "Eff_CMN_FLD_Fukidashi_Surprised",
+                              math::Vec3(target->m_Position.get_x(),
+                                         target->m_Position.get_y() + static_cast<f32>(target->m_Height) * 0.5f,
+                                         target->m_Position.get_z()) *
+                                  ui::g_DispScale,
+                              1.0f, math::Vec3(0.0f, 0.0f, 0.0f));
             }
         }
     }
@@ -464,8 +531,6 @@ void BattleDamageDirect(s32 attackerId, unit::BTLUNIT* target, unit::UNITPARTS* 
             damageFlags = result | 0x200;
             u8 code = static_cast<u8>(result & 0xff);
             if (code <= 0x38) {
-                u64 mask = (1ULL << 0x19) | (1ULL << 0x1a) | (1ULL << 0x38) | (1ULL << 0x34) | (1ULL << 0x30);
-                // Check 0x06000000 | (0x119ULL << 48)
                 if ((1ULL << code) & (0x6000000ULL | (0x119ULL << 48))) {
                     damageFlags = result | 0x600;
                 }
@@ -492,57 +557,22 @@ void BattleDamageDirect(s32 attackerId, unit::BTLUNIT* target, unit::UNITPARTS* 
         if (damageFlags & 0x400) {
             if (target->m_KindId == unit::KIND_ID_PARTY) {
                 g_BattleWork->m_Audience->leaveBooing();
-            } else if (target->m_KindId == 1) {
+            }
+            if (target->m_KindId == 1) {
                 g_BattleWork->m_Audience->m_BaseFlags |= 0x1000;
             }
         }
     }
 
     target->m_DamageCode |= 1;
-    if (soundKind != 0x1d) {
-        if (soundKind == 0x1b && target->m_Hp > 0 &&
-            (target->m_KindBase == "UNITKIND_ENEMY_KAMEC_OBABA" ||
-             target->m_KindBase == "UNITKIND_ENEMY_BOMHEI")) {
-            if (target->m_DamageEvent.m_Func.m_Type > unit::UNITWORK_FLOAT - 1) {
-                if (target->m_Hp > 0) {
-                    s32 sleepTurn = 0;
-                    target->getStatus(STATUS_SLEEP, &sleepTurn, nullptr);
-                    if (sleepTurn != 0) {
-                        target->m_Status.m_SleepTurn = sleepTurn > 1 ? sleepTurn - 1 : 0;
-                    }
-                }
-                if (target->m_DamageEvent.m_Func.m_Type == unit::UNITWORK_FLOAT) {
-                    if (static_cast<s32>(target->m_DamageEvent.m_Func.m_Value.f) != 0) {
-                        target->runDamageEvent(damageFlags, target->m_DamageEvent.m_Func);
-                    }
-                } else if (target->m_DamageEvent.m_Func.m_Type == unit::UNITWORK_INT) {
-                    if (target->m_DamageEvent.m_Func.m_Value.i != 0) {
-                        target->runDamageEvent(damageFlags, target->m_DamageEvent.m_Func);
-                    }
-                }
-            } else if (target->m_DamageEvent.m_Func.m_Type == unit::UNITWORK_POINTER ||
-                       target->m_DamageEvent.m_Func.m_Type == unit::UNITWORK_STRING) {
-                if (target->m_DamageEvent.m_Func.m_Value.i != 0) {
-                    target->runDamageEvent(damageFlags, target->m_DamageEvent.m_Func);
-                }
-            }
-        } else {
-            s32 type = target->m_DamageEvent.m_Func.m_Type;
-            if (type == unit::UNITWORK_FLOAT) {
-                if (static_cast<s32>(target->m_DamageEvent.m_Func.m_Value.f) != 0) {
-                    target->runDamageEvent(damageFlags, target->m_DamageEvent.m_Func);
-                }
-            } else if (type == unit::UNITWORK_INT) {
-                if (target->m_DamageEvent.m_Func.m_Value.i != 0) {
-                    target->runDamageEvent(damageFlags, target->m_DamageEvent.m_Func);
-                }
-            } else if (type == unit::UNITWORK_POINTER || type == unit::UNITWORK_STRING) {
-                if (target->m_DamageEvent.m_Func.m_Value.i != 0) {
-                    target->runDamageEvent(damageFlags, target->m_DamageEvent.m_Func);
-                }
-            }
-        }
+    if (pattern == 0x1d) {
+        return;
     }
+    if (pattern == 0x1b && target->m_Hp > 0 && target->m_KindBase != "UNITKIND_ENEMY_KAMEC_OBABA" &&
+        target->m_KindBase != "UNITKIND_ENEMY_BOMHEI") {
+        return;
+    }
+    RunTargetDamageEvent(target, damageFlags);
 }
 
 namespace {
@@ -712,6 +742,29 @@ __attribute__((noinline)) static void MakeNoDamageSoundName(std::string* out, un
     }
 }
 
+// The storage of a sound name that one of the functions above constructs in place.
+struct SoundNameBuffer {
+    union {
+        std::string m_Name;
+    };
+    SoundNameBuffer() {}
+    ~SoundNameBuffer() { m_Name.~basic_string(); }
+};
+
+// Where `part` of `target` is hit (BTLUNIT::getHitPos).
+static inline math::Vec3 PartHitPos(unit::BTLUNIT* target, unit::UNITPARTS* part) {
+    s32 dir = g_BattleWork->m_Alliances[target->m_Belong].m_FaceDirection;
+    f32 x, y, z;
+    part->getPosition(&x, &y, &z);
+    x += part->m_HitBaseOffset.get_x() * target->m_StatusMg * dir;
+    y += part->m_HitBaseOffset.get_y() * target->m_StatusMg;
+    z += part->m_HitBaseOffset.get_z() * target->m_StatusMg;
+    x += target->m_StatusMg * part->m_HitOffset.get_x() * dir;
+    y += target->m_StatusMg * part->m_HitOffset.get_y();
+    z += target->m_StatusMg * part->m_HitOffset.get_z();
+    return math::Vec3(x, y, z);
+}
+
 // The sounds of a hit: the Pikkyoron badge's (SE_MAR_Badge_PikkyoronA to E), the element's
 // (SE_CMN_Enemy_Damage_Fire, _Ice, _Thunder, _Death and the SE_CMN_Party_ ones, _Toge) or the
 // target's own, named by MakeDamageSoundName and MakeDamageSoundExtra.
@@ -719,20 +772,10 @@ __attribute__((noinline)) static void MakeNoDamageSoundName(std::string* out, un
 // FAKE: noinline (docs/FAKES.md): keeps BattleDamageSound out of line in BattleCheckDamage.
 __attribute__((noinline)) void BattleDamageSound(unit::BTLUNIT* attacker, unit::BTLUNIT* target, unit::UNITPARTS* part, s32 damage,
                        s32 fpDamage, s32 fpLost, u32 result, u32 pattern, u32 soundKind, u32 soundFlags) {
-    f32 px, py, pz;
-    part->getPosition(&px, &py, &pz);
+    math::Vec3 pos = PartHitPos(target, part) * ui::g_DispScale;
     if ((pattern & ~8u) == BTL_CODE_HIT) {
         return;
     }
-    f32 dir = g_BattleWork->m_Alliances[target->m_Belong].m_FaceDirection;
-    f32 scale = target->m_StatusMg;
-    math::Vec3 pos;
-    pos.set_x((px + part->m_HitBaseOffset.get_x() * scale * dir + scale * part->m_HitOffset.get_x() * dir) *
-              ui::g_DispScale);
-    pos.set_y((py + part->m_HitBaseOffset.get_y() * scale + scale * part->m_HitOffset.get_y()) *
-              ui::g_DispScale);
-    pos.set_z((pz + part->m_HitBaseOffset.get_z() * scale + scale * part->m_HitOffset.get_z()) *
-              ui::g_DispScale);
 
     switch (result & 0x7000000) {
     case BTL_CODE_FLAG_PIKKYORO_A:
@@ -760,103 +803,9 @@ __attribute__((noinline)) void BattleDamageSound(unit::BTLUNIT* attacker, unit::
     }
 
     if (damage >= 1) {
-        u32 code = result & 0xff;
         switch (target->m_KindId) {
-        case 1:
-            switch (code) {
-            case BTL_CODE_DMG_FIRE:
-            case BTL_CODE_COUNTERDMG_FIRE:
-                snd::se::PlayPos("", "SE_CMN_Enemy_Damage_Fire", pos.get_x(), pos.get_y(), pos.get_z(),
-                                 snd::Fade(0.0f), 0.0f, 1.0f);
-                break;
-            case BTL_CODE_DMG_COLD:
-            case BTL_CODE_COUNTERDMG_ICE:
-                snd::se::PlayPos("", "SE_CMN_Enemy_Damage_Ice", pos.get_x(), pos.get_y(), pos.get_z(),
-                                 snd::Fade(0.0f), 0.0f, 1.0f);
-                break;
-            case BTL_CODE_DMG_THUNDER:
-            case BTL_CODE_COUNTERDMG_THUNDER:
-            case BTL_CODE_COUNTERDMG_BIRIBIRI:
-                snd::se::PlayPos("", "SE_CMN_Enemy_Damage_Thunder", pos.get_x(), pos.get_y(), pos.get_z(),
-                                 snd::Fade(0.0f), 0.0f, 1.0f);
-                break;
-            case 31:
-                snd::se::PlayPos("", "SE_CMN_Enemy_Damage_Death", pos.get_x(), pos.get_y(), pos.get_z(),
-                                 snd::Fade(0.0f), 0.0f, 1.0f);
-                break;
-            default: {
-                std::string name;
-                MakeDamageSoundName(&name, attacker, target, target->m_UnitData->m_DamageSound, soundKind,
-                                    pattern);
-                snd::se::PlayPos("", name.c_str(), pos.get_x(), pos.get_y(), pos.get_z(), snd::Fade(0.0f),
-                                 0.0f, 1.0f);
-                std::string extra;
-                MakeDamageSoundExtra(&extra, attacker, soundKind, soundFlags);
-                if (extra != "") {
-                    snd::se::PlayPos("", extra.c_str(), pos.get_x(), pos.get_y(), pos.get_z(),
-                                     snd::Fade(0.0f), 0.0f, 1.0f);
-                }
-                break;
-            }
-            }
-            if (code >= BTL_CODE_COUNTERDMG_THORN_HEAD && code <= BTL_CODE_COUNTERDMG_COUNTER) {
-                if (target->m_UnitData->m_TogeSound != nullptr && target->m_UnitData->m_TogeSound[0] != '\0') {
-                    snd::se::PlayPos("", target->m_UnitData->m_TogeSound, pos.get_x(), pos.get_y(),
-                                     pos.get_z(), snd::Fade(0.0f), 0.0f, 1.0f);
-                }
-            }
-            break;
-        case unit::KIND_ID_PARTY:
-            switch (code) {
-            case BTL_CODE_DMG_FIRE:
-            case BTL_CODE_COUNTERDMG_FIRE:
-                snd::se::PlayPos("", "SE_CMN_Party_Damage_Fire", pos.get_x(), pos.get_y(), pos.get_z(),
-                                 snd::Fade(0.0f), 0.0f, 1.0f);
-                break;
-            case BTL_CODE_DMG_COLD:
-            case BTL_CODE_COUNTERDMG_ICE:
-                snd::se::PlayPos("", "SE_CMN_Party_Damage_Ice", pos.get_x(), pos.get_y(), pos.get_z(),
-                                 snd::Fade(0.0f), 0.0f, 1.0f);
-                break;
-            case BTL_CODE_DMG_THUNDER:
-            case BTL_CODE_COUNTERDMG_THUNDER:
-            case BTL_CODE_COUNTERDMG_BIRIBIRI:
-                snd::se::PlayPos("", "SE_CMN_Party_Damage_Thunder", pos.get_x(), pos.get_y(), pos.get_z(),
-                                 snd::Fade(0.0f), 0.0f, 1.0f);
-                break;
-            case BTL_CODE_COUNTERDMG_THORN_HEAD:
-            case BTL_CODE_COUNTERDMG_THORN_FRONT:
-            case BTL_CODE_COUNTERDMG_THORN_SIDE:
-                snd::se::PlayPos("", "SE_CMN_Party_Damage_Toge", pos.get_x(), pos.get_y(), pos.get_z(),
-                                 snd::Fade(0.0f), 0.0f, 1.0f);
-                break;
-            case 31:
-                snd::se::PlayPos("", "SE_CMN_Party_Damage_Death", pos.get_x(), pos.get_y(), pos.get_z(),
-                                 snd::Fade(0.0f), 0.0f, 1.0f);
-                break;
-            default: {
-                std::string name;
-                MakeDamageSoundName(&name, attacker, target, target->m_UnitData->m_DamageSound, soundKind,
-                                    pattern);
-                snd::se::PlayPos("", name.c_str(), pos.get_x(), pos.get_y(), pos.get_z(), snd::Fade(0.0f),
-                                 0.0f, 1.0f);
-                std::string extra;
-                MakeDamageSoundExtra(&extra, attacker, soundKind, soundFlags);
-                if (extra != "") {
-                    snd::se::PlayPos("", extra.c_str(), pos.get_x(), pos.get_y(), pos.get_z(),
-                                     snd::Fade(0.0f), 0.0f, 1.0f);
-                }
-                break;
-            }
-            }
-            if (code >= BTL_CODE_COUNTERDMG_THORN_HEAD && code <= BTL_CODE_COUNTERDMG_COUNTER) {
-                if (target->m_UnitData->m_TogeSound != nullptr && target->m_UnitData->m_TogeSound[0] != '\0') {
-                    snd::se::PlayPos("", target->m_UnitData->m_TogeSound, pos.get_x(), pos.get_y(),
-                                     pos.get_z(), snd::Fade(0.0f), 0.0f, 1.0f);
-                }
-            }
-            break;
-        case unit::KIND_ID_MARIO:
+        case unit::KIND_ID_MARIO: {
+            u32 code = result & 0xff;
             switch (code) {
             case BTL_CODE_DMG_FIRE:
             case BTL_CODE_COUNTERDMG_FIRE:
@@ -885,16 +834,20 @@ __attribute__((noinline)) void BattleDamageSound(unit::BTLUNIT* attacker, unit::
                                  snd::Fade(0.0f), 0.0f, 1.0f);
                 break;
             default: {
-                std::string name;
-                MakeDamageSoundName(&name, attacker, target, target->m_UnitData->m_DamageSound, soundKind,
-                                    pattern);
-                snd::se::PlayPos("", name.c_str(), pos.get_x(), pos.get_y(), pos.get_z(), snd::Fade(0.0f),
-                                 0.0f, 1.0f);
-                std::string extra;
-                MakeDamageSoundExtra(&extra, attacker, soundKind, soundFlags);
-                if (extra != "") {
-                    snd::se::PlayPos("", extra.c_str(), pos.get_x(), pos.get_y(), pos.get_z(),
+                {
+                    SoundNameBuffer name;
+                    MakeDamageSoundName(&name.m_Name, attacker, target, target->m_UnitData->m_DamageSound,
+                                        soundKind, pattern);
+                    snd::se::PlayPos("", name.m_Name.c_str(), pos.get_x(), pos.get_y(), pos.get_z(),
                                      snd::Fade(0.0f), 0.0f, 1.0f);
+                }
+                {
+                    SoundNameBuffer extra;
+                    MakeDamageSoundExtra(&extra.m_Name, attacker, soundKind, soundFlags);
+                    if (extra.m_Name != "") {
+                        snd::se::PlayPos("", extra.m_Name.c_str(), pos.get_x(), pos.get_y(), pos.get_z(),
+                                         snd::Fade(0.0f), 0.0f, 1.0f);
+                    }
                 }
                 break;
             }
@@ -906,10 +859,118 @@ __attribute__((noinline)) void BattleDamageSound(unit::BTLUNIT* attacker, unit::
                 }
             }
             break;
+        }
+        case unit::KIND_ID_PARTY: {
+            u32 code = result & 0xff;
+            switch (code) {
+            case BTL_CODE_DMG_FIRE:
+            case BTL_CODE_COUNTERDMG_FIRE:
+                snd::se::PlayPos("", "SE_CMN_Party_Damage_Fire", pos.get_x(), pos.get_y(), pos.get_z(),
+                                 snd::Fade(0.0f), 0.0f, 1.0f);
+                break;
+            case BTL_CODE_DMG_COLD:
+            case BTL_CODE_COUNTERDMG_ICE:
+                snd::se::PlayPos("", "SE_CMN_Party_Damage_Ice", pos.get_x(), pos.get_y(), pos.get_z(),
+                                 snd::Fade(0.0f), 0.0f, 1.0f);
+                break;
+            case BTL_CODE_DMG_THUNDER:
+            case BTL_CODE_COUNTERDMG_THUNDER:
+            case BTL_CODE_COUNTERDMG_BIRIBIRI:
+                snd::se::PlayPos("", "SE_CMN_Party_Damage_Thunder", pos.get_x(), pos.get_y(), pos.get_z(),
+                                 snd::Fade(0.0f), 0.0f, 1.0f);
+                break;
+            case BTL_CODE_COUNTERDMG_THORN_HEAD:
+            case BTL_CODE_COUNTERDMG_THORN_FRONT:
+            case BTL_CODE_COUNTERDMG_THORN_SIDE:
+                snd::se::PlayPos("", "SE_CMN_Party_Damage_Toge", pos.get_x(), pos.get_y(), pos.get_z(),
+                                 snd::Fade(0.0f), 0.0f, 1.0f);
+                break;
+            case 31:
+                snd::se::PlayPos("", "SE_CMN_Party_Damage_Death", pos.get_x(), pos.get_y(), pos.get_z(),
+                                 snd::Fade(0.0f), 0.0f, 1.0f);
+                break;
+            default: {
+                {
+                    SoundNameBuffer name;
+                    MakeDamageSoundName(&name.m_Name, attacker, target, target->m_UnitData->m_DamageSound,
+                                        soundKind, pattern);
+                    snd::se::PlayPos("", name.m_Name.c_str(), pos.get_x(), pos.get_y(), pos.get_z(),
+                                     snd::Fade(0.0f), 0.0f, 1.0f);
+                }
+                {
+                    SoundNameBuffer extra;
+                    MakeDamageSoundExtra(&extra.m_Name, attacker, soundKind, soundFlags);
+                    if (extra.m_Name != "") {
+                        snd::se::PlayPos("", extra.m_Name.c_str(), pos.get_x(), pos.get_y(), pos.get_z(),
+                                         snd::Fade(0.0f), 0.0f, 1.0f);
+                    }
+                }
+                break;
+            }
+            }
+            if (code >= BTL_CODE_COUNTERDMG_THORN_HEAD && code <= BTL_CODE_COUNTERDMG_COUNTER) {
+                if (target->m_UnitData->m_TogeSound != nullptr && target->m_UnitData->m_TogeSound[0] != '\0') {
+                    snd::se::PlayPos("", target->m_UnitData->m_TogeSound, pos.get_x(), pos.get_y(),
+                                     pos.get_z(), snd::Fade(0.0f), 0.0f, 1.0f);
+                }
+            }
+            break;
+        }
+        case 1: {
+            u32 code = result & 0xff;
+            switch (code) {
+            case BTL_CODE_DMG_FIRE:
+            case BTL_CODE_COUNTERDMG_FIRE:
+                snd::se::PlayPos("", "SE_CMN_Enemy_Damage_Fire", pos.get_x(), pos.get_y(), pos.get_z(),
+                                 snd::Fade(0.0f), 0.0f, 1.0f);
+                break;
+            case BTL_CODE_DMG_COLD:
+            case BTL_CODE_COUNTERDMG_ICE:
+                snd::se::PlayPos("", "SE_CMN_Enemy_Damage_Ice", pos.get_x(), pos.get_y(), pos.get_z(),
+                                 snd::Fade(0.0f), 0.0f, 1.0f);
+                break;
+            case BTL_CODE_DMG_THUNDER:
+            case BTL_CODE_COUNTERDMG_THUNDER:
+            case BTL_CODE_COUNTERDMG_BIRIBIRI:
+                snd::se::PlayPos("", "SE_CMN_Enemy_Damage_Thunder", pos.get_x(), pos.get_y(), pos.get_z(),
+                                 snd::Fade(0.0f), 0.0f, 1.0f);
+                break;
+            case 31:
+                snd::se::PlayPos("", "SE_CMN_Enemy_Damage_Death", pos.get_x(), pos.get_y(), pos.get_z(),
+                                 snd::Fade(0.0f), 0.0f, 1.0f);
+                break;
+            default: {
+                {
+                    SoundNameBuffer name;
+                    MakeDamageSoundName(&name.m_Name, attacker, target, target->m_UnitData->m_DamageSound,
+                                        soundKind, pattern);
+                    snd::se::PlayPos("", name.m_Name.c_str(), pos.get_x(), pos.get_y(), pos.get_z(),
+                                     snd::Fade(0.0f), 0.0f, 1.0f);
+                }
+                {
+                    SoundNameBuffer extra;
+                    MakeDamageSoundExtra(&extra.m_Name, attacker, soundKind, soundFlags);
+                    if (extra.m_Name != "") {
+                        snd::se::PlayPos("", extra.m_Name.c_str(), pos.get_x(), pos.get_y(), pos.get_z(),
+                                         snd::Fade(0.0f), 0.0f, 1.0f);
+                    }
+                }
+                break;
+            }
+            }
+            if (code >= BTL_CODE_COUNTERDMG_THORN_HEAD && code <= BTL_CODE_COUNTERDMG_COUNTER) {
+                if (target->m_UnitData->m_TogeSound != nullptr && target->m_UnitData->m_TogeSound[0] != '\0') {
+                    snd::se::PlayPos("", target->m_UnitData->m_TogeSound, pos.get_x(), pos.get_y(),
+                                     pos.get_z(), snd::Fade(0.0f), 0.0f, 1.0f);
+                }
+            }
+            break;
+        }
         default:
             break;
         }
-    } else if (fpDamage >= 1) {
+    }
+    if (fpDamage >= 1) {
         if (target->m_Belong == 0) {
             snd::se::PlayPos("", "SE_MAR_Damage_Normal", pos.get_x(), pos.get_y(), pos.get_z(),
                              snd::Fade(0.0f), 0.0f, 1.0f);
@@ -917,14 +978,28 @@ __attribute__((noinline)) void BattleDamageSound(unit::BTLUNIT* attacker, unit::
     } else if (damage == 0 && fpDamage == 0 && fpLost == 0) {
         if (pattern != 2 && pattern != 3 && pattern != 0x14 && pattern != 0x15 && pattern != 0x16) {
             switch (target->m_KindId) {
-            case 1:
-            case unit::KIND_ID_PARTY:
             case unit::KIND_ID_MARIO: {
-                std::string name;
-                MakeNoDamageSoundName(&name, target, target->m_UnitData->m_NoDamageSound, soundKind,
+                SoundNameBuffer name;
+                MakeNoDamageSoundName(&name.m_Name, target, target->m_UnitData->m_NoDamageSound, soundKind,
                                       pattern);
-                snd::se::PlayPos("", name.c_str(), pos.get_x(), pos.get_y(), pos.get_z(), snd::Fade(0.0f),
-                                 0.0f, 1.0f);
+                snd::se::PlayPos("", name.m_Name.c_str(), pos.get_x(), pos.get_y(), pos.get_z(),
+                                 snd::Fade(0.0f), 0.0f, 1.0f);
+                break;
+            }
+            case unit::KIND_ID_PARTY: {
+                SoundNameBuffer name;
+                MakeNoDamageSoundName(&name.m_Name, target, target->m_UnitData->m_NoDamageSound, soundKind,
+                                      pattern);
+                snd::se::PlayPos("", name.m_Name.c_str(), pos.get_x(), pos.get_y(), pos.get_z(),
+                                 snd::Fade(0.0f), 0.0f, 1.0f);
+                break;
+            }
+            case 1: {
+                SoundNameBuffer name;
+                MakeNoDamageSoundName(&name.m_Name, target, target->m_UnitData->m_NoDamageSound, soundKind,
+                                      pattern);
+                snd::se::PlayPos("", name.m_Name.c_str(), pos.get_x(), pos.get_y(), pos.get_z(),
+                                 snd::Fade(0.0f), 0.0f, 1.0f);
                 break;
             }
             default:
@@ -2496,7 +2571,8 @@ s32 BattleCheckDamage(unit::BTLUNIT* attacker, unit::BTLUNIT* target, unit::UNIT
             f32 ex = hitPos.get_x() * scale;
             f32 ey = hitPos.get_y() * scale;
             f32 ez = hitPos.get_z() * scale;
-            switch (result & 0xff) {
+            u32 code = result & 0xff;
+            switch (code) {
             case BTL_CODE_DMG_FIRE:
                 effect::Entry(g_BattleWork->m_EffectManager, "", "Eff_CMN_BTL_Hit_Fire", math::Vec3(ex, ey, ez), 1.0f,
                               math::Vec3(0.0f, 0.0f, 0.0f));

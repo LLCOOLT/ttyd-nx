@@ -190,8 +190,8 @@ void Manager::setNextRun(s32 ch, const char* name, s32 msec) {
     if (ch == 0) {
         pouch::PouchData* data = pouch::g_PouchData;
         const std::string nextRunName(name);
-        data->nextRunName = nextRunName;
-        data->nextRunMsec = msec;
+        data->nextFadeInfo.name = nextRunName;
+        data->nextFadeInfo.msec = msec;
     }
 }
 

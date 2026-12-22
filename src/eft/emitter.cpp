@@ -621,11 +621,21 @@ inline nn::util::Vector3fType LoadVector3(const nn::util::Float3& value) {
     return vector;
 }
 
+// The entry at a byte offset of one of the emitter's per-particle arrays.
+inline const nn::util::Float4& ParticleRow(const nn::util::Float4* rows, size_t offset) {
+    return *reinterpret_cast<const nn::util::Float4*>(reinterpret_cast<const u8*>(rows) + offset);
+}
+
 inline nn::util::Vector3fType CalcParticleWorldPosition(nn::vfx::Emitter* vfxEmitter, s32 index) {
-    const nn::util::Float4& mx = vfxEmitter->m_pParticleMatX[index];
-    const nn::util::Float4& my = vfxEmitter->m_pParticleMatY[index];
+    const nn::util::Float4* matX = vfxEmitter->m_pParticleMatX;
+    const nn::vfx::detail::EmitterResource* res = vfxEmitter->m_pEmitterResource;
+    // FAKE: a byte offset for the first matrix row and the position: main shifts the index once.
+    const size_t offset = static_cast<size_t>(index) * sizeof(nn::util::Float4);
+    const nn::util::Float4& mx = ParticleRow(matX, offset);
+    const nn::util::Float4* matY = vfxEmitter->m_pParticleMatY;
+    const nn::util::Float4& my = matY[index];
+    u8 coordType = res->m_CoordType;
     const nn::util::Float4& mz = vfxEmitter->m_pParticleMatZ[index];
-    u8 coordType = vfxEmitter->m_pEmitterResource->m_CoordType;
     float32x4x4_t mtx;
     if (coordType == 0) {
         mtx.val[0] = vfxEmitter->m_WorldAxes[0];
@@ -633,20 +643,37 @@ inline nn::util::Vector3fType CalcParticleWorldPosition(nn::vfx::Emitter* vfxEmi
         mtx.val[2] = vfxEmitter->m_WorldAxes[2];
         mtx.val[3] = vfxEmitter->m_WorldPosition;
     } else if (coordType == 2) {
-        mtx.val[0] = nn::util::neon::VectorSet(mx.x, my.x, mz.x);
-        mtx.val[1] = nn::util::neon::VectorSet(mx.y, my.y, mz.y);
-        mtx.val[2] = nn::util::neon::VectorSet(mx.z, my.z, mz.z);
+        f32 mxx = mx.x, mxy = mx.y;
+        f32 myy = my.y, mzy = mz.y;
+        f32 mxz = mx.z;
+        f32 myx = my.x, mzx = mz.x;
+        f32 myz = my.z, mzz = mz.z;
+        mtx.val[0] = nn::util::neon::VectorSet(mxx, myx, mzx);
+        mtx.val[1] = nn::util::neon::VectorSet(mxy, myy, mzy);
+        mtx.val[2] = nn::util::neon::VectorSet(mxz, myz, mzz);
         float32x4_t worldPosition = vfxEmitter->m_WorldPosition;
         mtx.val[3] = nn::util::neon::VectorSet(vgetq_lane_f32(worldPosition, 0),
                                                vgetq_lane_f32(worldPosition, 1),
                                                vgetq_lane_f32(worldPosition, 2));
     } else {
-        mtx.val[0] = nn::util::neon::VectorSet(mx.x, my.x, mz.x);
-        mtx.val[1] = nn::util::neon::VectorSet(mx.y, my.y, mz.y);
-        mtx.val[2] = nn::util::neon::VectorSet(mx.z, my.z, mz.z);
-        mtx.val[3] = nn::util::neon::VectorSet(mx.w, my.w, mz.w);
+        f32 mxx = mx.x;
+        f32 mxy = mx.y;
+        f32 myy = my.y;
+        f32 mzy = mz.y;
+        f32 mxz = mx.z;
+        f32 myx = my.x;
+        f32 mzx = mz.x;
+        f32 myz = my.z;
+        f32 mzz = mz.z;
+        f32 mxw = mx.w;
+        f32 myw = my.w;
+        f32 mzw = mz.w;
+        mtx.val[0] = nn::util::neon::VectorSet(mxx, myx, mzx);
+        mtx.val[1] = nn::util::neon::VectorSet(mxy, myy, mzy);
+        mtx.val[2] = nn::util::neon::VectorSet(mxz, myz, mzz);
+        mtx.val[3] = nn::util::neon::VectorSet(mxw, myw, mzw);
     }
-    const nn::util::Float4& ptclPos = vfxEmitter->m_pParticlePos[index];
+    const nn::util::Float4& ptclPos = ParticleRow(vfxEmitter->m_pParticlePos, offset);
     float32x4_t pos = vcombine_f32(vld1_f32(&ptclPos.x),
                                    vcreate_f32(*reinterpret_cast<const u32*>(&ptclPos.z)));
     nn::util::Vector3fType worldPos;
@@ -984,36 +1011,41 @@ bool OnParticleRemoveLight(nn::vfx::ParticleRemoveArg& arg) {
 // 0x710092a180
 // Keeps a particle's point light at the particle (its position, scale, and color through the
 // vfx calculation routines 0x71001cf9d8 and 0x71001cffa4).
-bool OnParticleCalcPointLight(nn::vfx::ParticleCalcArg& arg) {
+void OnParticleCalcPointLight(nn::vfx::ParticleCalcArg& arg) {
     Emitter* emitter = GetEmitter(arg.pEmitter);
     if (emitter == nullptr) {
-        return true;
+        return;
     }
     const EmitterLightParam* param = GetLightParam(arg.pEmitter);
     if (param == nullptr) {
-        return true;
+        return;
     }
+    float32x4_t v1f0;
+    float32x4_t v1e8;
     u64 id = reinterpret_cast<u64>(arg.pUserData);
     EmitterLight light = FindLight(emitter, id);
     if (!light.m_PointLight.isValid()) {
-        return true;
+        return;
     }
     light.m_PointLight.setPosition(CalcParticleWorldPosition(arg.pEmitter, arg.particleIndex));
     if (param->m_Flags & EmitterLightParam::FLAG_SCALE_RADII) {
         float32x4_t scaleVec;
-        float32x4_t v1e8 = arg.pEmitter->m_pParticleVec1e8[arg.particleIndex];
-        float32x4_t v1f0 = arg.pEmitter->m_pParticleVec1f0[arg.particleIndex];
+        v1f0 = arg.pEmitter->m_pParticleVec1f0[arg.particleIndex];
+        v1e8 = arg.pEmitter->m_pParticleVec1e8[arg.particleIndex];
         nn::vfx::CalcParticleScale(arg.pEmitter->m_Unk098, &scaleVec, arg.pEmitter->m_pEmitterRes,
                                    &v1e8, &v1f0, arg.m_01c, arg.m_018);
         scaleVec = vmulq_f32(scaleVec, arg.pEmitter->m_pEmitterSet->m_Scale);
-        light.m_PointLight.setInnerRadius(std::max(param->m_InnerRadius * scaleVec[0], 1.0f));
-        light.m_PointLight.setOuterRadius(std::max(scaleVec[0] * param->m_OuterRadius, 1.0f));
+        f32 scaleX = scaleVec[0];
+        light.m_PointLight.setInnerRadius(std::max(param->m_InnerRadius * scaleX, 1.0f));
+        light.m_PointLight.setOuterRadius(std::max(scaleX * param->m_OuterRadius, 1.0f));
     }
     float32x4_t colorVec;
-    float32x4_t v1f0 = arg.pEmitter->m_pParticleVec1f0[arg.particleIndex];
-    nn::util::Vector3fType c624 = LoadVector3(arg.pEmitter->m_Unk624);
+    v1f0 = arg.pEmitter->m_pParticleVec1f0[arg.particleIndex];
+    // FAKE: m_Unk624.z by its offset in the emitter, so its load does not go through m_Unk624's address.
+    u32 c624z = *reinterpret_cast<const u32*>(reinterpret_cast<const u8*>(arg.pEmitter) + 0x62c);
+    v1e8 = vcombine_f32(vld1_f32(&arg.pEmitter->m_Unk624.x), vcreate_f32(c624z));
     nn::vfx::CalcParticleColor(arg.pEmitter->m_Unk098, &colorVec, arg.pEmitter->m_pEmitterRes,
-                               &v1f0, arg.pEmitter->m_Unk420, &c624._v,
+                               &v1f0, arg.pEmitter->m_Unk420, &v1e8,
                                arg.pEmitter->m_Unk654, arg.m_01c, arg.m_018);
     if (param->m_Flags & EmitterLightParam::FLAG_PARTICLE_COLOR) {
         nn::util::Vector3fType color;
@@ -1026,19 +1058,18 @@ bool OnParticleCalcPointLight(nn::vfx::ParticleCalcArg& arg) {
         light.m_PointLight.setAnimIntensity(colorVec[3]);
     }
     light.m_PointLight.setVisible(IsEmitterLightShown(emitter));
-    return true;
 }
 
 // 0x710092a860
 // The same for a spot light, pointed by SetSpotLightTarget.
-bool OnParticleCalcSpotLight(nn::vfx::ParticleCalcArg& arg) {
+void OnParticleCalcSpotLight(nn::vfx::ParticleCalcArg& arg) {
     Emitter* emitter = GetEmitter(arg.pEmitter);
     if (emitter == nullptr) {
-        return true;
+        return;
     }
     const EmitterLightParam* param = GetLightParam(arg.pEmitter);
     if (param == nullptr) {
-        return true;
+        return;
     }
     u64 id = reinterpret_cast<u64>(arg.pUserData);
     for (const EmitterLight& entry : emitter->m_Lights) {
@@ -1047,7 +1078,7 @@ bool OnParticleCalcSpotLight(nn::vfx::ParticleCalcArg& arg) {
         }
         EmitterLight light = entry;
         if (!light.m_SpotLight.isValid()) {
-            return true;
+            return;
         }
         light.m_SpotLight.setPosition(CalcParticleWorldPosition(arg.pEmitter, arg.particleIndex));
         float32x4_t rotAngles;
@@ -1100,9 +1131,8 @@ bool OnParticleCalcSpotLight(nn::vfx::ParticleCalcArg& arg) {
             light.m_SpotLight.setAnimIntensity(colorVec[3]);
         }
         light.m_SpotLight.setVisible(IsEmitterLightShown(emitter));
-        return true;
+        return;
     }
-    return true;
 }
 
 // 0x710092bed0

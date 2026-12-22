@@ -141,9 +141,7 @@ void AirDown::enter(Player* player) {
     hit->isResolved = false;
     hit->m_Airborne = true;
     hit->pushCount = 0;
-    for (s32 i = 0; i < 5; i++) {
-        hit->pushes[i] = math::Vec3(0.0f, 0.0f, 0.0f);
-    }
+    hit->clearPushes();
 
     const chr::JumpData* jump = player->m_Jump.data;
     std::memcpy(player->m_Jump.params, jump->fallParams, sizeof(player->m_Jump.params));

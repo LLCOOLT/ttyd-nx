@@ -54,19 +54,19 @@ static const f32 MOVE_COLOR_LV_DIM = 96.0f;
 static s32 GetBattleRuleKeepResult() {
     pouch::PouchData* pouch = pouch::g_PouchData;
     as::Context::current()->done();
-    return pouch->battleInfo.m_RuleKeepResult;
+    return pouch->encount.battleInfo.m_RuleKeepResult;
 }
 
 
 static s32 GetEncountType() {
     pouch::PouchData* pouch = pouch::g_PouchData;
     as::Context::current()->done();
-    return pouch->encount.type;
+    return pouch->encount.entry.type;
 }
 
 
 static void DisableMajinaiCoinUp() {
-    pouch::g_PouchData->encountFlags.majinaiCoinUpDisabled = true;
+    pouch::g_PouchData->encount.flags.majinaiCoinUpDisabled = true;
     as::Context::current()->done();
 }
 
@@ -704,18 +704,18 @@ static void SetBattleNpc(const NpcHandle& handle) {
     npc->m_BattleStarted = true;
     // Read after the flag store: main loads the pouch between the manager handle's fields.
     pouch::PouchData* pouch = pouch::g_PouchData;
-    pouch->encount.handle = NpcHandle(npc);
+    pouch->encount.entry.handle = NpcHandle(npc);
 }
 
 // 0x710065a540
 static void Start(NpcHandle handle, bool is_dead, bool disable_majina_coin_up) {
     pouch::PouchData* pouch = pouch::g_PouchData;
     s32 mode = is_dead ? 0 : 2;
-    pouch->encountFlags.majinaiCoinUpDisabled = disable_majina_coin_up;
+    pouch->encount.flags.majinaiCoinUpDisabled = disable_majina_coin_up;
     wld::fld::g_Manager->m_NpcManager->entryBattle(handle.get(), 0, 0, mode);
     wld::fld::Manager* field = wld::fld::g_Manager;
     SetBattleNpc(handle);
-    pouch->battleInfo.m_Result = 0;
+    pouch->encount.battleInfo.m_Result = 0;
     field->m_BattleStarting = true;
     as::Context::current()->end(as::NATIVE_SUSPEND);
 }
@@ -725,7 +725,7 @@ static void StartEx(NpcHandle handle, bool is_dead, s32 encount_type, s32 attack
                     bool disable_majina_coin_up) {
     pouch::PouchData* pouch = pouch::g_PouchData;
     s32 mode = is_dead ? 0 : 2;
-    pouch->encountFlags.majinaiCoinUpDisabled = disable_majina_coin_up;
+    pouch->encount.flags.majinaiCoinUpDisabled = disable_majina_coin_up;
     wld::fld::g_Manager->m_NpcManager->entryBattle(handle.get(), 0, 0, mode);
     if (encount_type != 0) {
         wld::fld::g_Manager->m_NpcManager->m_BattleEncountType = encount_type;
@@ -738,7 +738,7 @@ static void StartEx(NpcHandle handle, bool is_dead, s32 encount_type, s32 attack
     }
     wld::fld::Manager* field = wld::fld::g_Manager;
     SetBattleNpc(handle);
-    pouch->battleInfo.m_Result = 0;
+    pouch->encount.battleInfo.m_Result = 0;
     field->m_BattleStarting = true;
     as::Context::current()->end(as::NATIVE_SUSPEND);
 }
@@ -830,7 +830,7 @@ static bool CallBattle(NpcHandle handle, s32 encount_type, s32 attack_type, s32 
             npcs->m_BattleNpc = NpcHandle(npc);
             npc->m_BattleStarted = true;
             pouch::PouchData* pouch = pouch::g_PouchData;
-            pouch->encount.handle = NpcHandle(npc);
+            pouch->encount.entry.handle = NpcHandle(npc);
         }
     }
     as::Context::current()->done();
@@ -853,7 +853,7 @@ static void Drop(NpcHandle handle) {
     if (!as::Context::running()->isFirstCall()) {
         if (step == 0) {
             // The coin bonus only for a won battle with the lucky start (4) used.
-            s32 result = pouch::g_PouchData->battleInfo.m_Result;
+            s32 result = pouch::g_PouchData->encount.battleInfo.m_Result;
             s32 used = pouch::g_PouchData->majinaiUsed;
             bool won = result == 1;
             bool lucky = used == 4;
@@ -981,7 +981,7 @@ static snd::VoiceHandle PlaySE(const as::string& flag) {
 }
 
 static s32 GetResult() {
-    s32 result = pouch::g_PouchData->battleInfo.m_Result;
+    s32 result = pouch::g_PouchData->encount.battleInfo.m_Result;
     as::Context::current()->done();
     return result;
 }

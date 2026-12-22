@@ -317,8 +317,8 @@ static const MoamoaKind s_Kinds[] = {
 // The kind a part's own animations are named after.
 static const u8 MOAMOA_KIND_WAIT_B = 10;
 
-static void MoamoaJumpSet(f32 x, f32 y, f32 z, f32 speed, f32 gravity, wld::fld::nannpc::MassNpc* npc,
-                          rsh_05::MoamoaPart* part, s32 next, bool ground);
+static void MoamoaJumpSet(wld::fld::nannpc::MassNpc* npc, rsh_05::MoamoaPart* part, f32 x, f32 y, f32 z, f32 speed,
+                          f32 gravity, s32 next, s32 ground);
 static void PlayFlyOffSe(const math::Vec3& pos);
 
 // Gives `part` the animation `anim` of `chr`, restarting it if it changes.
@@ -351,8 +351,10 @@ __attribute__((always_inline)) static inline void SetPartKindAnim(rsh_05::Moamoa
 
 // The distance on the XZ plane from `a` to (x, z).
 static inline f32 DistXZ(const math::Vec3& a, f32 x, f32 z) {
-    f32 dx = x - a.get_x();
-    f32 dz = z - a.get_z();
+    f32 ax = a.get_x();
+    f32 az = a.get_z();
+    f32 dx = x - ax;
+    f32 dz = z - az;
     return std::sqrt(dx * dx + dz * dz);
 }
 
@@ -419,6 +421,57 @@ static inline bool HitCheckVec(f32 x, f32 y, f32 z, f32 dx, f32 dy, f32 dz, f32*
     *hitX = result.m_Hit.m_Pos.get_x();
     *hitY = result.m_Hit.m_Pos.get_y();
     *hitZ = result.m_Hit.m_Pos.get_z();
+    return true;
+}
+
+// The segment from `start` to `distance` along `dir`.
+static inline CollisionSegment MakeSegment(const math::Vec3& start, const math::Vec3& dir, f32 distance) {
+    CollisionSegment segment;
+    segment.m_Start._v = nn::util::neon::VectorZeroW(start._v);
+    math::Vec3 offset;
+    offset = dir * distance;
+    segment.m_End = start + offset;
+    // FAKE: the copy of m_End onto itself keeps main's second clear of W on the end point.
+    segment.m_End = math::Vec3(segment.m_End);
+    return segment;
+}
+
+// The same up to `*distance` away, which then gets the distance to the hit.
+static inline bool HitCheckVec(f32 x, f32 y, f32 z, f32 dx, f32 dy, f32 dz, f32* hitX, f32* hitY,
+                               f32* hitZ, f32* distance) {
+    math::Vec3 start(x, y, z);
+    math::Vec3 dir(dx, dy, dz);
+    f32 length = math::Vec3Static::Distance(math::Vec3::Zero(), dir);
+    if (length * length == 0.0f) {
+        return false;
+    }
+    CollisionSegment segment = MakeSegment(start, dir, *distance);
+    CollisionResult result;
+    if (!g_CollisionScene->checkSegment(&result, segment, nullptr, COLLISION_MASK_FLOOR)) {
+        return false;
+    }
+    *distance = result.m_Distance;
+    *hitX = result.m_Hit.m_Pos.get_x();
+    *hitY = result.m_Hit.m_Pos.get_y();
+    *hitZ = result.m_Hit.m_Pos.get_z();
+    return true;
+}
+
+// The same, with the position as a vector.
+static inline bool HitCheckVec(f32 x, f32 y, f32 z, f32 dx, f32 dy, f32 dz, math::Vec3* hit, f32* distance) {
+    math::Vec3 start(x, y, z);
+    math::Vec3 dir(dx, dy, dz);
+    f32 length = math::Vec3Static::Distance(math::Vec3::Zero(), dir);
+    if (length * length == 0.0f) {
+        return false;
+    }
+    CollisionSegment segment = MakeSegment(start, dir, *distance);
+    CollisionResult result;
+    if (!g_CollisionScene->checkSegment(&result, segment, nullptr, COLLISION_MASK_FLOOR)) {
+        return false;
+    }
+    *distance = result.m_Distance;
+    *hit = result.m_Hit.m_Pos;
     return true;
 }
 
@@ -547,77 +600,55 @@ void rsh_05::prepareCrowd() {
 // the floor (from 7.5 or 10.5 above, by z) and kept a unit from the walls on -x, +x and -z, and a
 // goal 3 to 6 below lowers the speed and raises the gravity a little.
 // 0x7100a66600
-static void MoamoaJumpSet(f32 x, f32 y, f32 z, f32 speed, f32 gravity, wld::fld::nannpc::MassNpc* npc,
-                          rsh_05::MoamoaPart* part, s32 next, bool ground) {
+static void MoamoaJumpSet(wld::fld::nannpc::MassNpc* npc, rsh_05::MoamoaPart* part, f32 x, f32 y, f32 z, f32 speed,
+                          f32 gravity, s32 next, s32 ground) {
     f32 dist = DistXZ(npc->pos, x, z);
     wld::fld::g_Manager->m_GmapManager->getGmap();
     if (ground) {
-        f32 above = z >= 7.0f ? 7.5f : 10.5f;
-        CollisionResult result;
-        math::Vec3 down = math::Vec3(0.0f, -1.0f, 0.0f);
-        f32 len = math::Vec3Static::Distance(math::Vec3::Zero(), down);
-        if (len * len != 0.0f) {
-            math::Vec3 start(x, y + above, z);
-            if (g_CollisionScene->checkSegment(&result, CollisionSegment(start, start + down * 1000000.0f), nullptr,
-                                               COLLISION_MASK_FLOOR)) {
-                f32 floorY = result.m_Hit.m_Pos.get_y();
-                f32 drop = std::fabs(y - floorY);
-                if (!(6.0f < drop || drop <= 3.0f)) {
-                    speed -= 0.01f;
-                    gravity += 0.01f;
-                }
-                // Keep a unit from the walls.
-                f32 reach = result.m_Distance;
-                f32 wallY = floorY + 1.0f;
-                math::Vec3 side(x, wallY, z);
-                math::Vec3 left(-reach, 0.0f, 0.0f);
-                f32 leftLen = math::Vec3Static::Distance(math::Vec3::Zero(), left);
-                bool hit = leftLen * leftLen != 0.0f &&
-                           g_CollisionScene->checkSegment(&result, CollisionSegment(side, side + left), nullptr,
-                                                          COLLISION_MASK_FLOOR);
-                f32 near = hit ? result.m_Distance : reach;
-                f32 hitX = hit ? result.m_Hit.m_Pos.get_x() : result.m_Hit.m_Pos.get_x();
-                f32 nx = (hit && near < 1.0f) ? hitX + 1.0f : x;
-                side = math::Vec3(nx, wallY, z);
-                math::Vec3 right(near, 0.0f, 0.0f);
-                f32 rightLen = math::Vec3Static::Distance(math::Vec3::Zero(), right);
-                bool hit2 = rightLen * rightLen != 0.0f &&
-                            g_CollisionScene->checkSegment(&result, CollisionSegment(side, side + right), nullptr,
-                                                           COLLISION_MASK_FLOOR);
-                f32 near2 = hit2 ? result.m_Distance : near;
-                f32 hitX2 = hit2 ? result.m_Hit.m_Pos.get_x() : hitX;
-                x = (hit2 && near2 < 1.0f) ? hitX2 - 1.0f : nx;
-                side = math::Vec3(x, wallY, z);
-                math::Vec3 back(0.0f, 0.0f, -near2);
-                f32 backLen = math::Vec3Static::Distance(math::Vec3::Zero(), back);
-                if (backLen * backLen != 0.0f &&
-                    g_CollisionScene->checkSegment(&result, CollisionSegment(side, side + back), nullptr,
-                                                   COLLISION_MASK_FLOOR) &&
-                    result.m_Distance < 1.0f) {
-                    z = result.m_Hit.m_Pos.get_z() + 1.0f;
-                }
-                y = floorY;
+        f32 above = z < 7.0f ? 10.5f : 7.5f;
+        f32 hitX, hitY, hitZ;
+        f32 reach = 1000000.0f;
+        if (HitCheckVec(x, y + above, z, 0.0f, -1.0f, 0.0f, &hitX, &hitY, &hitZ, &reach)) {
+            f32 drop = std::fabs(y - hitY);
+            if (!(drop > 6.0f) && drop > 3.0f) {
+                speed -= 0.01f;
+                gravity += 0.01f;
+            }
+            y = hitY;
+            // Keep a unit from the walls. Each test reaches as far as the last hit was away.
+            if (HitCheckVec(x, y + 1.0f, z, -1.0f, 0.0f, 0.0f, &hitX, &hitY, &hitZ, &reach) && reach < 1.0f) {
+                x = hitX + 1.0f;
+            }
+            if (HitCheckVec(x, y + 1.0f, z, 1.0f, 0.0f, 0.0f, &hitX, &hitY, &hitZ, &reach) && reach < 1.0f) {
+                x = hitX - 1.0f;
+            }
+            math::Vec3 hit;
+            if (HitCheckVec(x, y + 1.0f, z, 0.0f, 0.0f, -1.0f, &hit, &reach) && reach < 1.0f) {
+                z = hit.get_z() + 1.0f;
             }
         }
     }
     f32 newDist = DistXZ(npc->pos, x, z);
-    part->m_JumpStart = npc->pos;
+    math::Vec3 start = npc->pos;
+    part->m_JumpStart = start;
     part->m_JumpGoal = math::Vec3(x, y, z);
     f32 dir;
     f32 time;
-    if (newDist >= 0.0001 && !(dist < 0.0001f)) {
+    if (newDist >= 0.0001 && dist >= 0.0001f) {
         part->m_JumpSpeed = speed * (newDist / dist);
         part->m_JumpGravity = gravity;
-        f32 fromY = npc->pos.get_y();
+        f32 rise = y - npc->pos.get_y();
+        f32 length = DistXZ(npc->pos, x, z);
         dir = wld::AngleABf(npc->pos.get_x(), npc->pos.get_z(), part->m_JumpGoal.get_x(), part->m_JumpGoal.get_z());
-        time = DistXZ(npc->pos, x, z) / part->m_JumpSpeed;
-        part->m_JumpVy = (y - fromY) / time + time * part->m_JumpGravity * 0.5f;
+        time = length / part->m_JumpSpeed;
+        part->m_JumpVy = time * part->m_JumpGravity * 0.5f + rise / time;
     } else {
         part->m_JumpSpeed = 0.0f;
         part->m_JumpGravity = gravity;
+        f32 rise = y - npc->pos.get_y();
         dir = wld::AngleABf(npc->pos.get_x(), npc->pos.get_z(), part->m_JumpGoal.get_x(), part->m_JumpGoal.get_z());
         time = dist / speed;
-        part->m_JumpVy = gravity * time * 0.5f + (y - npc->pos.get_y()) / time;
+        part->m_JumpVy = gravity * time * 0.5f + rise / time;
     }
     part->m_State = rsh_05::MOAMOA_PART_STATE_JUMP;
     part->m_JumpTimer = 0.0f;
@@ -1161,7 +1192,7 @@ void rsh_05::updateCrowd() {
                     f32 z = npc->pos.get_z() + nn::util::CosEst(rad) * -0.5f;
                     f32 speed = RandRange(0.03f, 0.05f);
                     f32 gravity = RandRange(0.05f, 0.08f);
-                    MoamoaJumpSet(x, y, z, speed, gravity, npc, part, part->m_State, true);
+                    MoamoaJumpSet(npc, part, x, y, z, speed, gravity, part->m_State, true);
                     part->m_Flags &= ~MOAMOA_PART_FLAG_HOP;
                 } else {
                     // A hop toward a random point within 5 of its place.
@@ -1184,7 +1215,7 @@ void rsh_05::updateCrowd() {
                         x = std::fmin(std::fmax(x, -48.4f), -42.8f);
                     }
                     touching |= g_Moamoa->m_MarioDist < std::fabs(nn::util::CosEst(nn::util::DegreeToRadian(dir))) * 2.5f;
-                    MoamoaJumpSet(x, from.get_y(), z, speed, gravity, npc, part, part->m_State, true);
+                    MoamoaJumpSet(npc, part, x, from.get_y(), z, speed, gravity, part->m_State, true);
                     part->m_Flags |= MOAMOA_PART_FLAG_HOP;
                 }
                 break;
@@ -1195,7 +1226,7 @@ void rsh_05::updateCrowd() {
                 f32 z = npc->pos.get_z() + nn::util::CosEst(rad) * -1.5f;
                 touching |= g_Moamoa->m_MarioDist < 4.0f;
                 s32 next = g_Moamoa->m_MarioDist < 10.0f ? part->m_State : MOAMOA_PART_STATE_IDLE;
-                MoamoaJumpSet(x, y, z, 0.1f, 0.04f, npc, part, next, true);
+                MoamoaJumpSet(npc, part, x, y, z, 0.1f, 0.04f, next, true);
                 break;
             }
             case MOAMOA_PART_STATE_AWAY: {
@@ -1204,7 +1235,7 @@ void rsh_05::updateCrowd() {
                 f32 z = npc->pos.get_z();
                 f32 x = npc->pos.get_x() + nn::util::SinEst(rad) * 3.0f;
                 s32 next = g_Moamoa->m_MarioDist < 10.0f ? part->m_State : MOAMOA_PART_STATE_IDLE;
-                MoamoaJumpSet(x, y, z, 0.2f, 0.08f, npc, part, next, true);
+                MoamoaJumpSet(npc, part, x, y, z, 0.2f, 0.08f, next, true);
                 break;
             }
             case MOAMOA_PART_STATE_JUMP: {
@@ -1269,7 +1300,7 @@ void rsh_05::updateCrowd() {
                     f32 y = npc->pos.get_y();
                     f32 x = npc->pos.get_x() + nn::util::SinEst(rad) * 3.0f;
                     f32 z = npc->pos.get_z() + nn::util::CosEst(rad) * -3.0f;
-                    MoamoaJumpSet(x, y, z, 0.6f, 0.2f, npc, part, part->m_State, true);
+                    MoamoaJumpSet(npc, part, x, y, z, 0.6f, 0.2f, part->m_State, true);
                 } else {
                     part->m_State++;
                 }
@@ -1285,7 +1316,7 @@ void rsh_05::updateCrowd() {
                 f32 y = npc->pos.get_y();
                 f32 x = npc->pos.get_x() + nn::util::SinEst(rad) * 3.0f;
                 f32 z = npc->pos.get_z() + nn::util::CosEst(rad) * -3.0f;
-                MoamoaJumpSet(x, y, z, 0.6f, 0.2f, npc, part, part->m_State, true);
+                MoamoaJumpSet(npc, part, x, y, z, 0.6f, 0.2f, part->m_State, true);
                 break;
             }
             case MOAMOA_PART_STATE_STOMPED:
@@ -1303,7 +1334,7 @@ void rsh_05::updateCrowd() {
                 s32 next = part->m_State + 1;
                 f32 x = npc->pos.get_x() + nn::util::SinEst(rad) * 1.5f;
                 f32 z = npc->pos.get_z() + nn::util::CosEst(rad) * -1.5f;
-                MoamoaJumpSet(x, y, z, 0.1f, 0.1f, npc, part, next, true);
+                MoamoaJumpSet(npc, part, x, y, z, 0.1f, 0.1f, next, true);
                 break;
             }
             case MOAMOA_PART_STATE_SHRINK:
@@ -1322,7 +1353,7 @@ void rsh_05::updateCrowd() {
                 f32 z = npc->pos.get_z() - dist * nn::util::CosEst(rad);
                 f32 speed = RandRange(0.5f, 0.6f);
                 f32 gravity = RandRange(0.02f, 0.03f);
-                MoamoaJumpSet(x, -10.0f, z, speed, gravity, npc, part, MOAMOA_PART_STATE_RETURN, false);
+                MoamoaJumpSet(npc, part, x, -10.0f, z, speed, gravity, MOAMOA_PART_STATE_RETURN, false);
                 break;
             }
             case MOAMOA_PART_STATE_FLY: {

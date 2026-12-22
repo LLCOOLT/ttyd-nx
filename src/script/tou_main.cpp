@@ -59,6 +59,10 @@ u32 GetArenaPhase();
 const char* GetListFighterName(s32 index, bool exhibition);
 const char* GetListFighterSelectMsg(s32 index, bool exhibition);
 s32 GetListFighterNo(s32 index);
+// How many fighters the list has, and whether its fighter `index` is out of the ranking (the
+// player's row). Only copies inlined at the link exist (TouRanking::update).
+s32 GetListFighterCount(bool exhibition);
+bool IsListFighterInactive(s32 index);
 
 }  // namespace tou_main
 
@@ -226,6 +230,29 @@ const char* tou_main::GetListFighterSelectMsg(s32 index, bool exhibition) {
         }
     }
     return "";
+}
+
+s32 tou_main::GetListFighterCount(bool exhibition) {
+    s32 count = 0;
+    for (s32 i = 0; i < g_Ranking.count; i++) {
+        if (IsListed(g_Ranking.fighters[i], exhibition)) {
+            count++;
+        }
+    }
+    return count;
+}
+
+bool tou_main::IsListFighterInactive(s32 index) {
+    s32 n = 0;
+    for (s32 i = 0; i < g_Ranking.count; i++) {
+        if (IsListed(g_Ranking.fighters[i], false)) {
+            if (n == index) {
+                return g_Ranking.fighters[i].inactive;
+            }
+            n++;
+        }
+    }
+    return false;
 }
 
 // 0x7100a34c40

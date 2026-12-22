@@ -23,9 +23,12 @@ class ResFile;
 }
 namespace nn {
 namespace g3d {
+class CameraAnimObj;
+class FogAnimObj;
 class LightAnimObj;
 class ModelObj;
 class ResFile;
+class ResSceneAnim;
 }
 }
 
@@ -40,16 +43,6 @@ namespace anim {
 class SkeletalBlend;
 }
 
-// The frame controller of one model animation; m_PlayPolicy is a g3d play policy function.
-struct AnimFrameCtrl {
-    f32 m_Frame;       // 0x0
-    f32 m_StartFrame;  // 0x4
-    f32 m_EndFrame;    // 0x8
-    f32 m_Step;        // 0xc: added to the frame each update (1 by default)
-    f32 (*m_PlayPolicy)(f32 frame, f32 start, f32 end, void* userData);  // 0x10
-    void* m_UserData;  // 0x18
-};
-
 struct ModelAnimSet;
 
 namespace anim {
@@ -62,15 +55,14 @@ public:
         ModelAnimSet* m_Owner;        // 0x00
         models::DefaultObj* m_Model;  // 0x08
         void* m_ModelObj;             // 0x10: the model's nn::g3d::ModelObj
-        fs::File* m_ResFile;          // 0x18
+        nn::g3d::ResFile* m_ResFile;  // 0x18
         const char* m_Name;           // 0x20
-        // The frame range and the flags of the animation's table entry, -1 where the play
-        // flags keep the resource's own.
-        s32 m_StartFrame;             // 0x28
-        s32 m_EndFrame;               // 0x2c
-        s32 m_LoopFrame;              // 0x30
-        s32 m_BlendFrame;             // 0x34
-        s32 m_Flags;                  // 0x38
+        // The animations of the file it plays, one of each kind (AnimTableEntry::m_Indices), -1 for none.
+        s32 m_SkeletalIndex;          // 0x28
+        s32 m_BoneVisibilityIndex;    // 0x2c
+        s32 m_MaterialIndex;          // 0x30
+        s32 m_ShapeIndex;             // 0x34
+        s32 m_SceneIndex;             // 0x38
     };
 
     // Binds the animation `arg.m_Name` of the resource file to the model (0x7100237fa4).
@@ -106,8 +98,8 @@ public:
         if (m_BoneVisibilityAnim.HasResource()) {
             Caller::ApplyTo(m_BoneVisibilityAnim, m_ModelObj);
         }
-        if (m_VisibilityAnim.HasResource()) {
-            Caller::ApplyTo(m_VisibilityAnim, m_ModelObj);
+        if (m_MaterialAnim.HasResource()) {
+            Caller::ApplyTo(m_MaterialAnim, m_ModelObj);
         }
         if (m_ShapeAnim.HasResource()) {
             Caller::ApplyTo(m_ShapeAnim, m_ModelObj);
@@ -122,27 +114,23 @@ public:
     ModelAnimSet* m_Owner;          // 0x08
     models::DefaultObj* m_Model;    // 0x10
     nn::g3d::ModelObj* m_ModelObj;  // 0x18: the model the animations are bound to
-    u8 pad_020[0x28 - 0x20];
+    nn::g3d::ResFile* m_ResFile;    // 0x20
     char m_Name[0x40];  // 0x28: the animation's name (its length is not known)
-    u8 pad_068[0x88 - 0x68];
+    char m_Kinds[0x20];  // 0x68: the kinds it plays, as text ("sk vb ma sh sc ")
     nn::g3d::SkeletalAnimObj m_SkeletalAnim;  // 0x88
-    u8 pad_0f8[0x118 - 0xf8];
-    // The bone visibility, visibility and shape animations (their resources at 0x180, 0x200
-    // and 0x2a0; 0x710023986c applies the bone visibility one).
-    nn::g3d::ModelAnimObj m_BoneVisibilityAnim;  // 0x118
-    u8 pad_188[0x198 - 0x188];
-    nn::g3d::ModelAnimObj m_VisibilityAnim;  // 0x198
-    u8 pad_208[0x238 - 0x208];
-    nn::g3d::ModelAnimObj m_ShapeAnim;  // 0x238
-    u8 pad_2a8[0x2c0 - 0x2a8];
-    // The material animations, m_*Count of each (arrays allocated with a count cookie).
-    nn::g3d::MaterialAnimObj* m_ShaderParamAnims;    // 0x2c0
-    nn::g3d::MaterialAnimObj* m_TexPatternAnims;     // 0x2c8
-    nn::g3d::MaterialAnimObj* m_MatVisibilityAnims;  // 0x2d0
-    u8 pad_2d8[0x2e0 - 0x2d8];
-    s32 m_ShaderParamAnimCount;    // 0x2e0
-    s32 m_TexPatternAnimCount;     // 0x2e4
-    s32 m_MatVisibilityAnimCount;  // 0x2e8
+    // 0x710023986c undoes the bone visibility one.
+    nn::g3d::BoneVisibilityAnimObj m_BoneVisibilityAnim;  // 0x118
+    nn::g3d::MaterialAnimObj m_MaterialAnim;              // 0x198
+    nn::g3d::ShapeAnimObj m_ShapeAnim;                    // 0x238
+    // The cameras, lights and fogs of the scene animation, m_*Count of each (arrays allocated with a
+    // count cookie).
+    nn::g3d::CameraAnimObj* m_CameraAnims;      // 0x2c0
+    nn::g3d::LightAnimObj* m_LightAnims;        // 0x2c8
+    nn::g3d::FogAnimObj* m_FogAnims;            // 0x2d0
+    const nn::g3d::ResSceneAnim* m_pSceneAnim;  // 0x2d8
+    s32 m_CameraAnimCount;                      // 0x2e0
+    s32 m_LightAnimCount;                       // 0x2e4
+    s32 m_FogAnimCount;                         // 0x2e8
     u8 pad_2ec[0x2f0 - 0x2ec];
     AnimFrameCtrl* m_FrameCtrl;  // 0x2f0
     f32 m_Speed;  // 0x2f8

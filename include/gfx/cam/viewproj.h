@@ -137,6 +137,8 @@ public:
     // The eye in the world (through the inverse of the look-at matrix with the shake) and the
     // direction it looks in (0x710023cdd0).
     void getEyeAndDir(math::Vec3* eye, math::Vec3* dir) const;
+    // The direction alone. Only copies inlined at link time exist (the name is invented).
+    nn::util::Vector3fType getDir() const;
     // Writes the matrices and the render view from the look-at the calc* members set up (their
     // shared tail; main inlines it into each).
     inline void updateMatrices();

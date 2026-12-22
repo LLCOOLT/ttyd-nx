@@ -7,6 +7,7 @@
 #include "as/context.h"
 #include "as/register.h"
 #include "as/string.h"
+#include "fake.h"
 #include "gfx/anim/anim_set.h"
 #include "gfx/charge_component.h"
 #include "gfx/lct/locator.h"
@@ -14,6 +15,7 @@
 #include "gfx/models/default_obj.h"
 #include "gfx/models/pera_chara.h"
 #include "math/angle.h"
+#include "math/math.h"
 #include "nn/util/util_MathEst.h"
 #include "pouch/pouch.h"
 #include "script/game.h"
@@ -44,19 +46,6 @@ static inline void SetKeep(math::Vec3& v, f32 x, f32 y, f32 z) {
     }
     if (y != KEEP_F) {
         v.set_y(y);
-    }
-    if (z != KEEP_F) {
-        v.set_z(z);
-    }
-}
-
-// SetKeep for a part's move target: the height is kept (or set) before the plane's coordinates.
-static inline void SetKeepYXZ(math::Vec3& v, f32 x, f32 y, f32 z) {
-    if (y != KEEP_F) {
-        v.set_y(y);
-    }
-    if (x != KEEP_F) {
-        v.set_x(x);
     }
     if (z != KEEP_F) {
         v.set_z(z);
@@ -2343,7 +2332,7 @@ static void JumpPartsPosition(s32 id, s32 parts, f32 x, f32 y, f32 z, f32 frame,
             if (frame != 0.0f) {
                 p->m_JumpFrame = frame;
             }
-            SetKeepYXZ(p->m_MoveTargetPosition, x, y, z);
+            p->setMoveTargetPosition(x, y, z);
             math::Vec3 pos = p->m_Position;
             SetKeep(p->m_MovePosition, pos.get_x(), pos.get_y(), pos.get_z());
             f32 dx = x - pos.get_x();
@@ -2461,7 +2450,7 @@ static void FallPartsPosition(s32 id, s32 parts, f32 x, f32 y, f32 z, f32 frame)
         p->m_MoveMode = MOVEMODE_MOVE;
         math::Vec3 pos = p->m_Position;
         SetKeep(p->m_MovePosition, pos.get_x(), pos.get_y(), pos.get_z());
-        SetKeepYXZ(p->m_MoveTargetPosition, x, y, z);
+        p->setMoveTargetPosition(x, y, z);
         f32 dx = x - pos.get_x();
         f32 dz = z - pos.get_z();
         p->m_MoveAngle = wld::AngleABf(pos.get_x(), pos.get_z(), x, z);
@@ -2524,7 +2513,7 @@ static void MovePartsPosition(s32 id, s32 parts, f32 x, f32 y, f32 z, f32 frame,
         p->m_MoveMode = MOVEMODE_MOVE;
         math::Vec3 pos = p->m_Position;
         SetKeep(p->m_MovePosition, pos.get_x(), pos.get_y(), pos.get_z());
-        SetKeepYXZ(p->m_MoveTargetPosition, x, y, z);
+        p->setMoveTargetPosition(x, y, z);
         f32 dx = x - pos.get_x();
         f32 dz = z - pos.get_z();
         p->m_MoveAngle = wld::AngleABf(pos.get_x(), pos.get_z(), x, z);
@@ -2567,17 +2556,16 @@ static void MovePartsPosition(s32 id, s32 parts, f32 x, f32 y, f32 z, f32 frame,
     as::Context::current()->wait();
 }
 
-// The height of the ground at depth `z`: the stage's floor, or the audience's area beyond the
-// stage's depth.
-static inline f32 GetGroundHeight(f32 z) {
-    StageData* stage = g_BattleWork->m_StageData;
-    return stage->m_Depth < z ? stage->m_AudienceAreaHeight : 0.0f;
-}
-
 // DivePartsPosition's `type` from this value on also stops the move on the ground.
 static const s32 DIVE_PARTS_TYPE_GROUND_STOP = 100;
-// The smallest difference Atan2 is given.
-static const f32 DIVE_PARTS_ATAN_MIN = 0.0001f;
+// The phase of the dive's arc (degrees, 0 to 180) for `rest` units still to go; a zero distance
+// counts as 1.
+static inline f32 DivePhase(UNITPARTS* p, f32 rest) {
+    if (p->m_MoveDistance == 0.0f) {
+        p->m_MoveDistance = 1.0f;
+    }
+    return (1.0f - rest / p->m_MoveDistance) * 180.0f;
+}
 
 // The part moves to (ex, ey, ez) in `count` frames (or at the move speed) by the interpolation
 // `type` (modulo 100), with an arc of height `mode` up (linetype 0) or across the line of the move
@@ -2587,116 +2575,134 @@ static const f32 DIVE_PARTS_ATAN_MIN = 0.0001f;
 static void DivePartsPosition(s32 id, s32 parts, f32 ex, f32 ey, f32 ez, f32 count, s32 mode, s32 type,
                               s32 linetype, s32 se_mode) {
     UNITPARTS* p = GetParts(id, parts);
-    s32 intpl = type < DIVE_PARTS_TYPE_GROUND_STOP ? type : type - DIVE_PARTS_TYPE_GROUND_STOP;
-    as::Context* context = as::Context::current();
-    if (p == nullptr) {
-        context->done();
-        return;
-    }
-    if (context->isFirstCall()) {
-        p->m_JumpFrame = count;
-        p->m_MoveMode = MOVEMODE_MOVE;
-        math::Vec3 pos = p->m_Position;
-        SetKeep(p->m_MoveStartPosition, pos.get_x(), pos.get_y(), pos.get_z());
-        SetKeep(p->m_MovePosition, pos.get_x(), pos.get_y(), pos.get_z());
-        SetKeep(p->m_MoveTargetPosition, ex, ey, ez);
-        f32 dx = pos.get_x() - ex;
-        f32 dy = pos.get_y() - ey;
-        f32 dz = pos.get_z() - ez;
-        f32 distance = std::sqrt(dz * dz + dx * dx + dy * dy);
-        p->m_MoveDistance = distance;
-        f32 frame = p->m_JumpFrame;
-        if (frame == 0.0f) {
-            frame = static_cast<s32>(distance / p->m_MoveSpeed);
-            p->m_JumpFrame = frame;
-        } else {
-            p->m_MoveSpeed = distance / frame;
+    if (p != nullptr) {
+        s32 intpl = type >= DIVE_PARTS_TYPE_GROUND_STOP ? type - DIVE_PARTS_TYPE_GROUND_STOP : type;
+        if (as::Context::running()->isFirstCall()) {
+            p->m_JumpFrame = count;
+            p->m_MoveMode = MOVEMODE_MOVE;
+            math::Vec3 pos = p->m_Position;
+            SetKeep(p->m_MoveStartPosition, pos.get_x(), pos.get_y(), pos.get_z());
+            SetKeep(p->m_MovePosition, pos.get_x(), pos.get_y(), pos.get_z());
+            p->setMoveTargetPosition(ex, ey, ez);
+            f32 dx = pos.get_x() - ex;
+            f32 dy = pos.get_y() - ey;
+            f32 dz = pos.get_z() - ez;
+            f32 distance = std::sqrt(dx * dx + dy * dy + dz * dz);
+            p->m_MoveDistance = distance;
+            f32 frame = p->m_JumpFrame;
+            if (frame == 0.0f) {
+                frame = static_cast<s32>(distance / p->m_MoveSpeed);
+                p->m_JumpFrame = frame;
+            } else {
+                p->m_MoveSpeed = distance / frame;
+            }
+            if (frame == 0.0f) {
+                as::Context::current()->done();
+                return;
+            }
+            p->m_MoveElapsed = 0.0f;
+            p->m_MoveAngle = 0.0f;
+            s32 direction = 0;
+            if (ex - pos.get_x() > 0.0f) {
+                direction = 1;
+            } else if (ex - pos.get_x() < 0.0f) {
+                direction = -1;
+            }
+            if (direction != 0) {
+                p->m_MoveDirection = direction;
+            }
         }
-        if (frame == 0.0f) {
+        const math::Vec3& start = p->m_MoveStartPosition;
+        p->m_MovePosition.set_x(IntplSub(intpl, start.get_x(), p->m_MoveTargetPosition.get_x(),
+                                         static_cast<s32>(p->m_MoveElapsed), static_cast<s32>(p->m_JumpFrame)));
+        p->m_MovePosition.set_y(IntplSub(intpl, start.get_y(), p->m_MoveTargetPosition.get_y(),
+                                         static_cast<s32>(p->m_MoveElapsed), static_cast<s32>(p->m_JumpFrame)));
+        p->m_MovePosition.set_z(IntplSub(intpl, start.get_z(), p->m_MoveTargetPosition.get_z(),
+                                         static_cast<s32>(p->m_MoveElapsed), static_cast<s32>(p->m_JumpFrame)));
+        math::Vec3 cur = p->m_MovePosition;
+        if (type >= DIVE_PARTS_TYPE_GROUND_STOP) {
+            f32 ground = GetFloorHeightAt(cur);
+            if (cur.get_y() < ground) {
+                p->m_MoveElapsed = p->m_JumpFrame;
+                p->setMoveTargetPosition(cur.get_x(), ground, cur.get_z());
+            }
+        }
+        p->m_MoveElapsed += pouch::g_PouchData->fieldTimeStep;
+        if (static_cast<s32>(p->m_MoveElapsed) > static_cast<s32>(p->m_JumpFrame)) {
+            p->m_Position = p->m_MoveTargetPosition;
             as::Context::current()->done();
             return;
         }
-        p->m_MoveElapsed = 0.0f;
-        p->m_MoveAngle = 0.0f;
-        if (ex - pos.get_x() > 0.0f) {
-            p->m_MoveDirection = 1;
-        } else if (ex - pos.get_x() < 0.0f) {
-            p->m_MoveDirection = -1;
+        const math::Vec3& end = p->m_MoveTargetPosition;
+        // The arc: its height is the sine of how far along the move is (0 to 180 degrees).
+        // FAKE: the barrier keeps the load of the target out of the test above (the arrival loads it too);
+        // the assume keeps that load whole (docs/FAKES.md).
+        FAKE_BARRIER();
+        math::Vec3 target = end;
+        FAKE_KEEP_VECTOR(target._v);
+        f32 rx = target.get_x() - cur.get_x();
+        f32 ry = target.get_y() - cur.get_y();
+        f32 rz = target.get_z() - cur.get_z();
+        f32 rest = std::sqrt(rz * rz + (rx * rx + ry * ry));
+
+        // FAKE: the height is kept as the two terms of its sum, crossed between the arms, for main's operand
+        // order in the add both arms share (docs/FAKES.md).
+        f32 x, y1, y0, z;
+        if (linetype != 0) {
+            math::Vec3 line = end - start;
+            bool front;
+            if (line.get_x() > 0.0f) {
+                front = true;
+            } else if (line.get_x() < 0.0f) {
+                front = false;
+            } else {
+                front = !(end.get_y() - start.get_y() < 0.0f);
+            }
+            if (rest == 0.0f) {
+                rest = 1.0f;
+            }
+            f32 wave = math::SinDeg(DivePhase(p, rest));
+            f32 ay = std::fabs(line.get_y()) < 0.0001 ? 0.0001f : line.get_y();
+            f32 ax = std::fabs(line.get_x()) < 0.0001 ? 0.0001f : line.get_x();
+            f32 angle = wld::Atan2(ax, ay) * 360.0f / 6.2831855f;
+            if (!front) {
+                angle += 180.0f;
+            }
+            f32 offsetX = 0.0f;
+            f32 offsetY = 0.0f;
+            if (mode != 0) {
+                f32 cos = math::CosDeg(angle + 180.0f);
+                f32 sin = math::SinDeg(angle);
+                f32 waveX = wave * cos;
+                f32 waveY = wave * sin;
+                offsetY = waveY * static_cast<f32>(mode);
+                offsetX = waveX * static_cast<f32>(mode);
+            }
+            float32x4_t pos = p->m_MovePosition._v;
+            x = pos[0] + offsetX;
+            y0 = pos[1];
+            z = pos[2];
+            y1 = offsetY;
+        } else {
+            if (rest == 0.0f) {
+                rest = 1.0f;
+            }
+            f32 wave = math::SinDeg(DivePhase(p, rest));
+            if (mode == 0) {
+                wave = 0.0f;
+            }
+            f32 offsetY = mode < 0 ? static_cast<f32>(-mode) * -wave : wave;
+            y0 = mode >= 1 ? offsetY * static_cast<f32>(mode) : offsetY;
+            float32x4_t pos = p->m_MovePosition._v;
+            x = pos[0];
+            y1 = pos[1];
+            z = pos[2];
         }
-    }
-    const math::Vec3& start = p->m_MoveStartPosition;
-    s32 elapsed = static_cast<s32>(p->m_MoveElapsed);
-    s32 frames = static_cast<s32>(p->m_JumpFrame);
-    f32 x = IntplSub(intpl, start.get_x(), p->m_MoveTargetPosition.get_x(), elapsed, frames);
-    f32 y = IntplSub(intpl, start.get_y(), p->m_MoveTargetPosition.get_y(), elapsed, frames);
-    f32 z = IntplSub(intpl, start.get_z(), p->m_MoveTargetPosition.get_z(), elapsed, frames);
-    p->m_MovePosition = math::Vec3(x, y, z);
-    if (type >= DIVE_PARTS_TYPE_GROUND_STOP) {
-        f32 ground = GetGroundHeight(z);
-        if (y < ground) {
-            p->m_MoveElapsed = p->m_JumpFrame;
-            SetKeep(p->m_MoveTargetPosition, x, ground, z);
-        }
-    }
-    p->m_MoveElapsed += pouch::g_PouchData->fieldTimeStep;
-    const math::Vec3& end = p->m_MoveTargetPosition;
-    if (static_cast<s32>(p->m_MoveElapsed) > static_cast<s32>(p->m_JumpFrame)) {
-        f32 ground = GetGroundHeight(end.get_z());
-        f32 end_y = end.get_y();
-        if (ground <= ey && ground > end_y) {
-            end_y = ground;
-        }
-        p->m_Position = math::Vec3(end.get_x(), end_y, end.get_z());
-        as::Context::current()->done();
+        p->m_Position = math::Vec3(x, y0 + y1, z);
+        as::Context::running()->wait();
         return;
     }
-    // The arc: its height is the sine of how far along the move is (0 to 180 degrees).
-    f32 rx = end.get_x() - x;
-    f32 ry = end.get_y() - y;
-    f32 rz = end.get_z() - z;
-    f32 rest = std::sqrt(rz * rz + rx * rx + ry * ry);
-    if (rest == 0.0f) {
-        rest = 1.0f;
-    }
-    if (p->m_MoveDistance == 0.0f) {
-        p->m_MoveDistance = 1.0f;
-    }
-    f32 arc_x = 0.0f;
-    f32 arc_y = 0.0f;
-    if (linetype != 0) {
-        f32 lx = end.get_x() - start.get_x();
-        f32 ly = end.get_y() - start.get_y();
-        bool forward = lx > 0.0f || (lx == 0.0f && ly >= 0.0f);
-        f32 angle = wld::Atan2(std::fabs(lx) < DIVE_PARTS_ATAN_MIN ? DIVE_PARTS_ATAN_MIN : lx,
-                               std::fabs(ly) < DIVE_PARTS_ATAN_MIN ? DIVE_PARTS_ATAN_MIN : ly) * 360.0f /
-                    6.2831855f;
-        if (!forward) {
-            angle += 180.0f;
-        }
-        f32 phase = nn::util::SinEst((nn::util::detail::FloatPi / nn::util::detail::FloatDegree180) *
-                                     (1.0f - rest / p->m_MoveDistance) * 180.0f);
-        if (mode != 0) {
-            f32 rad = (nn::util::detail::FloatPi / nn::util::detail::FloatDegree180);
-            arc_x = phase * nn::util::CosEst(rad * (angle + 180.0f)) * static_cast<f32>(mode);
-            arc_y = phase * nn::util::SinEst(rad * angle) * static_cast<f32>(mode);
-        }
-    } else {
-        f32 phase = nn::util::SinEst((nn::util::detail::FloatPi / nn::util::detail::FloatDegree180) *
-                                     (1.0f - rest / p->m_MoveDistance) * 180.0f);
-        if (mode < 0) {
-            arc_y = -phase * static_cast<f32>(-mode);
-        } else if (mode > 0) {
-            arc_y = phase * static_cast<f32>(mode);
-        }
-    }
-    f32 ground = GetGroundHeight(z);
-    f32 new_y = y + arc_y;
-    // The ground holds the part up unless the move ends below it.
-    if (new_y < ground && !(ey < ground)) {
-        new_y = ground;
-    }
-    p->m_Position = math::Vec3(x + arc_x, new_y, z);
-    as::Context::current()->wait();
+    as::Context::current()->done();
 }
 
 

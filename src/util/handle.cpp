@@ -1,4 +1,5 @@
 #include "util/handle.h"
+#include "util/handle_construct.h"
 
 #include "fake.h"
 
@@ -35,36 +36,57 @@ bool HandleBase::isValid() const {
     return get() != nullptr;
 }
 
-HandlePtr::HandlePtr(u32 type) : m_Type(type), m_Index(HANDLE_INDEX_NONE) {
+// Takes a free slot of the table `type` for `object`, searching from the slot taken last and then from the start;
+// `object` keeps no slot when the table is full.
+static inline void RegisterHandle(HandlePtr* object, u32 type) {
     u32 start = g_HandleNext[type];
     HandleSlot* slots = g_HandleSlots[type];
-    HandleSlot* found = nullptr;
+    HandleSlot* slot = slots + start;
     u32 index = start;
-    for (HandleSlot* slot = slots + start; index < g_HandleCapacity[type]; index++, slot++) {
+    for (; index < g_HandleCapacity[type]; index++, slot++) {
         if (slot->serial == 0) {
             slot->serial = ++g_HandleSerials[type];
-            found = slot;
-            break;
+            goto found;
         }
     }
-    if (found == nullptr) {
-        index = 0;
-        for (HandleSlot* slot = slots; index < start; index++, slot++) {
-            if (slot->serial == 0) {
-                // FAKE: a block of its own (docs/FAKES.md): main's register allocation saw one more block here.
-                FAKE_NEW_BLOCK();
-                slot->serial = ++g_HandleSerials[type];
-                found = slot;
-                break;
-            }
+    if (object == nullptr) {
+        goto done;
+    }
+    // FAKE: `start` lives six instructions longer, and the found slot's stores are behind a goto
+    // (docs/FAKES.md): where the constructor is inlined in a loop, main's register allocation takes `start`
+    // before the search's index.
+    FAKE_VALUE(start);
+    FAKE_VALUE(start);
+    FAKE_VALUE(start);
+    slot = slots;
+    for (index = 0; index < start; index++, slot++) {
+        if (slot->serial == 0) {
+            // FAKE: a block of its own (docs/FAKES.md): main's register allocation saw one more block here.
+            FAKE_NEW_BLOCK();
+            slot->serial = ++g_HandleSerials[type];
+            goto found;
         }
     }
-    if (found != nullptr) {
-        found->object = this;
-        m_Index = index;
-        g_HandleNext[type] = index;
-    }
+    goto done;
+found:
+    slot->object = object;
+    object->m_Index = index;
+    g_HandleNext[type] = index;
+done:
     g_HandleCounts[type]++;
+}
+
+HandlePtr::HandlePtr(u32 type) : m_Type(type), m_Index(HANDLE_INDEX_NONE) { RegisterHandle(this, type); }
+
+// The constructor above for an object that is not known not to be null: Chr's constructor makes the handle parts
+// of the character and of its camera target with it, before the objects themselves (docs/FAKES.md); main tests the
+// target for null between the two searches. Here, because a unit that constructs a HandlePtr inline takes the
+// vtable's GOT load into the destructor below.
+void ConstructHandlePtr(void* storage, u32 type) {
+    HandlePtr* object = new (storage) HandlePtr;
+    object->m_Type = type;
+    object->m_Index = HANDLE_INDEX_NONE;
+    RegisterHandle(object, type);
 }
 
 HandlePtr::~HandlePtr() {

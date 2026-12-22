@@ -298,9 +298,13 @@ void gon_03::updateSenkaron() {
                     g_Senkaron->m_MarioPushed = true;
                 }
             }
+            f32 mx = mario->m_Position.get_x();
+            // FAKE: keeps mario->m_Position.x scalar (ldr s1; fcmp s0, s1; fsub s10, s0, s1) instead of
+            // folding into vector ldr q1 + fcmge/mvn/xtn/umov (+0xd5c..+0xd9c) and fmul v0.4s (+0xdd4).
+            FAKE_VALUE_FP(mx);
             f32 forward = (g_Karons[n].flags & KARON_FLAG_BACKWARD) ? 270.0f : 90.0f;
             f32 backward = (g_Karons[n].flags & KARON_FLAG_BACKWARD) ? 90.0f : 270.0f;
-            if (pose->pos.get_x() >= mario->m_Position.get_x()) {
+            if (pose->pos.get_x() >= mx) {
                 pose->dir = forward;
             } else {
                 pose->dir = backward;
@@ -309,8 +313,11 @@ void gon_03::updateSenkaron() {
             f32 wait = g_Karons[n].wait;
             if (wait <= 0.0f) {
                 // A new heading: towards Mario, a little off.
-                f32 dx = pose->pos.get_x() - mario->m_Position.get_x();
-                f32 dz = (pose->pos - mario->m_Position).get_z();
+                f32 dx = pose->pos.get_x() - mx;
+                math::Vec3 diff = pose->pos - mario->m_Position;
+                // FAKE: keeps `fsub v2.4s, v0.4s, v1.4s` for `dz` instead of scalar `ldr s1, [x8, #0x38]`.
+                FAKE_KEEP_VECTOR(diff._v);
+                f32 dz = diff.get_z();
                 f32 dist10 = std::sqrt(dx * dx + dz * dz) * 10.0f;
                 s32 turn = static_cast<s32>(Rand01() * 50.0f + 0.0f);
                 g_Karons[n].velX = (Rand01() - 0.5f) * 0.1f;

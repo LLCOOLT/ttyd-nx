@@ -339,6 +339,9 @@ void* ReplaceBuffer(fnd::UniquePtr<u8>& buffer, size_t size, s32 alignment) {
     return buffer.get();
 }
 
+// FAKE (docs/FAKES.md): a volatile read of a flag, for the readers that main branches to.
+inline u8 ReadFlag(const u8& flag) { return *const_cast<const volatile u8*>(&flag); }
+
 // The text buffer AddArchive builds the archive's path in (0x71024f48dc).
 char s_PathBuffer[0x400];
 
@@ -473,10 +476,10 @@ void BaseNX::InitializeSoundSystem() {
     // The sink feeds the back end's own audio output (and the debug capture); the renderer then
     // neither outputs to the device nor renders on its own.
     param.enableCircularBufferSink =
-        g_Proxy->IsDebugEnabled() ? true : g_Proxy->IsAudioOutEnabled() ? m_AudioOutFailed == 0 : false;
+        g_Proxy->IsDebugEnabled() ? true : g_Proxy->IsAudioOutEnabled() ? ReadFlag(m_AudioOutFailed) == 0 : false;
     param.enableRendererOutput =
-        g_Proxy->IsStreamEnabled() ? (g_Proxy->IsAudioOutEnabled() ? m_AudioOutFailed != 0 : true) : false;
-    param.enableUserRendering = g_Proxy->IsAudioOutEnabled() ? m_AudioOutFailed == 0 : false;
+        g_Proxy->IsStreamEnabled() ? (g_Proxy->IsAudioOutEnabled() ? ReadFlag(m_AudioOutFailed) != 0 : true) : false;
+    param.enableUserRendering = g_Proxy->IsAudioOutEnabled() ? ReadFlag(m_AudioOutFailed) == 0 : false;
 
     size_t size = nn::atk::SoundSystem::GetRequiredMemSize(param);
     m_SoundSystemBuffer.reset(static_cast<u8*>(snd::Alloc(size, 4)));
@@ -725,10 +728,9 @@ void BaseNX::RunUpdateThread(void* arg) {
 
 // 0x7100063858
 BaseNX::BaseNX(Manager* owner)
-    : m_Manager(owner), m_Initialized(false), m_Finalized(false), m_Switches(), m_ArchiveCount(0),
-      m_FxMemoryPool(), m_DataMemoryPool(), m_LoadThreadExit(false),
+    : Base(owner), m_ArchiveCount(0), m_FxMemoryPool(), m_DataMemoryPool(), m_LoadThreadExit(false),
       m_LoadThread(nullptr), m_UpdateThreadExit(false), m_UpdateThread(nullptr),
-      m_AudioOutBuffers(), m_AudioOutParameter(), m_AudioOut(), m_AudioOutFailed(false),
+      m_AudioOutBuffers(), m_AudioOutParameter(), m_AudioOutFailed(false), m_AudioOut{},
       m_AudioOutStopping(false), m_SinkBufferUsed(0), m_AudioOutChannelCount(6), m_CaptureSize(0),
       m_CaptureUsed(0), m_LastTick(0), m_FrameTime(0.0f), m_FrameCount(0.0f) {
     m_StartInfos.Setup(g_ProxyMem->GetVoiceCount());
@@ -1201,8 +1203,7 @@ void BaseNX::SetupArchive(Archive* archive, nn::atk::SoundArchive* soundArchive)
 // 0x7100068898
 void BaseNX::AttachParametersHook(SoundArchiveParametersHook* hook) {
     nn::os::LockMutex(&nn::atk::detail::driver::SoundThread::GetInstance()->m_Mutex);
-    FindSoundArchive(m_Archives[hook->m_Archive], hook->m_AddonName)->m_ParametersHook =
-        reinterpret_cast<nn::atk::SoundArchiveParametersHook*>(hook);
+    FindSoundArchive(m_Archives[hook->m_Archive], hook->m_AddonName)->m_ParametersHook = hook;
     nn::os::UnlockMutex(&nn::atk::detail::driver::SoundThread::GetInstance()->m_Mutex);
 }
 

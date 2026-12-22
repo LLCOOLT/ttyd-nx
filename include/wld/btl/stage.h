@@ -97,6 +97,11 @@ struct StageData {
     void changeSubRenderParams(const char* id, f32 msec);
 };
 
+// The height of the floor under `pos`: the stage's, or the audience's area beyond the stage's depth.
+f32 GetFloorHeightAt(const math::Vec3& pos);
+// The height `offset` above `pos`, held up by the floor under `pos` unless that is above `limit`.
+f32 GetHeightOnFloor(const math::Vec3& pos, f32 offset, f32 limit);
+
 // A bake fade a stage object's animation drives (StageObjectFixData::m_BakeFades, 0x30 bytes):
 // while the object's map object plays m_Anime, the baked lighting of up to four materials fades
 // in linearly from m_StartFrame (0) to m_EndFrame (1), and is 0 before m_StartFrame.
@@ -141,7 +146,10 @@ struct StageObjectFixData {
     // A background object's animation by stage set, played on channel m_SetAnimeChannel when that
     // is not 0.
     s32 m_SetAnimeChannel;          // 0x1c0
-    const char* m_SetAnimes[4];     // 0x1c8
+    const char* m_SetAnimeS;        // 0x1c8
+    const char* m_SetAnimeM;
+    const char* m_SetAnimeL;
+    const char* m_SetAnimeMax;
     u8 pad_1e8[0x1f0 - 0x1e8];
 };
 static_assert(sizeof(StageObjectFixData) == 0x1f0, "StageObjectFixData layout");

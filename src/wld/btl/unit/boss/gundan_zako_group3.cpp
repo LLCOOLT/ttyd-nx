@@ -102,8 +102,8 @@ static inline void MoveLeap(ZakoGun& zako) {
     for (f32 step = pouch::g_PouchData->fieldTimeStep; step > 0.0f;) {
         f32 dt = std::fmin(step, 1.0f);
         zako.pos.set_y(zako.pos.get_y() + zako.vel.get_y());
-        step -= dt;
         zako.vel.set_y(zako.vel.get_y() + dt * -0.5f);
+        step -= dt;
     }
 }
 
@@ -117,6 +117,14 @@ static inline void MoveLine(ZakoGun& zako, const math::Vec3& end, bool y) {
     }
     zako.pos.set_z(IntplValue(zako.start.get_z(), end.get_z(), 0, (s32)(zako.timerMax - zako.timer),
                               (s32)zako.timerMax, false));
+}
+
+// FAKE: `zako.pos = from` after a move, as LandOnTarget of gundan_zako_group1.cpp (docs/FAKES.md): main rebuilds
+// (x, y, z, 0) with `mov; mov v.s[3], wzr` and four `ext`s; the assignment operator folds to one `mov`.
+static inline void PlaceAt(ZakoGun& zako, const math::Vec3& from) {
+    float32x4_t lanes = from._v;
+    float32x4_t xyz0 = vsetq_lane_f32(0.0f, lanes, 3);
+    zako.pos._v = __builtin_shufflevector(xyz0, lanes, 0, 5, 6, 3);
 }
 
 // The display offset of `unit` into those of `x`, `y`, `z` that are not POSITION_KEEP; all 0
@@ -143,16 +151,15 @@ static inline void GetDispOffset(BTLUNIT* unit, f32& x, f32& y, f32& z) {
 // each of the 500 members through its state (running in, standing in line, gathering into the
 // ball of ZakogunAttack32 and breaking out of it, falling and running off), its pose turned and
 // placed in display units. The timers count in frames of the field clock's step.
-// The matrix products' order and the ball's turn (applied to the matrix only, not the place) are
-// as in main.
-// 0x71006ffb30
+// The ball's turn is applied to the matrix only, not the place, as in main.
+// 0x7100700520
 void ZakogunExtMain3() {
     BTLUNIT* unit = FindZakoGroup();
-    bool allInLine = true;
-    // The display offsets are read only into components that are not POSITION_KEEP: as in main,
-    // they start unset and keep the previous member's values.
-    f32 ballOffsetX, ballOffsetY, ballOffsetZ;
-    f32 offsetX, offsetY, offsetZ;
+    u8 allInLine = 1; // 1 while every member seen so far stands in line (state 15)
+    // The display offsets (of a member on the ball, of one off it) are read only into components that are
+    // not POSITION_KEEP: as in main, they start unset and keep the previous member's values. Their order
+    // here decides the registers.
+    f32 ballOffsetX, offsetZ, ballOffsetY, offsetY, offsetX, ballOffsetZ;
     fld::nannpc::MassNpc* pose = fld::nannpc::GetMassWork().table.get();
     for (s32 i = 0; i < ZAKOGUN_GROUP3_NUM; i++, pose++) {
         ZakoGun& zako = zakogun[i];
@@ -162,20 +169,22 @@ void ZakogunExtMain3() {
             zako.poseBase = 0;
             zako.state = 3;
             zako.timer = 0.0f;
-            zako.rot.x = 0.0f;
-            zako.rot.y = 0.0f;
             zako.rot.z = 0.0f;
+            zako.rot.y = 0.0f;
+            zako.rot.x = 0.0f;
             SetPose(zako, 0, 20, 2);
             break;
         case 3:
             zako.timer -= pouch::g_PouchData->fieldTimeStep;
             if (zako.timer <= 0.0f) {
-                zako.timer = 0.0f;
                 zako.state = 5;
+                zako.timer = 0.0f;
             }
             break;
         case 5:
-            zako.start = math::Vec3(300.0f, 0.0f, (RandInt(0x7fff) * 100.0f) / 32767.0f - 75.0f);
+            zako.start.set_x(300.0f);
+            zako.start.set_y(0.0f);
+            zako.start.set_z((RandInt(0x7fff) * 100.0f) / 32767.0f - 75.0f);
             zako.timer = zako.timerMax = RandInt(29) + 60.0f;
             zako.state = 10;
             SetPose(zako, 0x16, 10, 1);
@@ -190,38 +199,42 @@ void ZakogunExtMain3() {
             }
             break;
         case 15: {
-            f32 y = zako.home.get_y();
-            if (y < unit->m_Position.get_y()) {
-                y = unit->m_Position.get_y();
+            zako.pos.set_x(zako.home.get_x() + (unit->m_Position.get_x() - unit->m_HomePosition.get_x()));
+            zako.pos.set_y(zako.home.get_y());
+            if (zako.pos.get_y() < unit->m_Position.get_y()) {
+                zako.pos.set_y(unit->m_Position.get_y());
             }
-            zako.pos = math::Vec3(zako.home.get_x() + (unit->m_Position.get_x() - unit->m_HomePosition.get_x()), y,
-                                  zako.home.get_z());
+            zako.pos.set_z(zako.home.get_z());
             break;
         }
         case 20: {
             // A place on a 22 by 22 grid over the ball, or its middle when that falls outside it.
-            f32 ballX = zakogun_work->pos.get_x();
-            f32 ballY = zakogun_work->pos.get_y();
             if ((u32)i < 484) {
+                math::Vec3 ball = zakogun_work->pos;
                 f32 r = zakogun_work->radius;
                 u16 n = (u16)i;
-                f32 x = (ballX - r) + ((r + r) / 22.0f) * (u16)(n % 22);
-                f32 y = (ballY + r) - ((zakogun_work->radius + zakogun_work->radius) / 22.0f) * (u16)(n / 22);
-                f32 z = zakogun_work->pos.get_z() + RandInt(0x7fff) / 32767.0f - 0.5f;
-                zako.target = math::Vec3(x, y, z);
-                f32 dx = zakogun_work->pos.get_x() - x;
-                f32 dy = zakogun_work->pos.get_y() - y;
+                f32 left = ball.get_x() - r;
+                f32 top = ball.get_y() + r;
+                zako.target.set_x(left + ((r + r) / 22.0f) * (u16)(n % 22));
+                f32 row = (u16)(n / 22);
+                zako.target.set_y(top - ((zakogun_work->radius + zakogun_work->radius) / 22.0f) * row);
+                zako.target.set_z(zakogun_work->pos.get_z() + RandInt(0x7fff) / 32767.0f - 0.5f);
+                f32 dx = zakogun_work->pos.get_x() - zako.target.get_x();
+                f32 dy = zakogun_work->pos.get_y() - zako.target.get_y();
                 if (std::sqrt(dx * dx + dy * dy) > zakogun_work->radius) {
-                    zako.target = math::Vec3(zakogun_work->pos.get_x(), zakogun_work->pos.get_y(),
-                                             zakogun_work->pos.get_z() - 10.0f);
+                    zako.target.set_x(zakogun_work->pos.get_x());
+                    zako.target.set_y(zakogun_work->pos.get_y());
+                    zako.target.set_z(zakogun_work->pos.get_z() - 10.0f);
                 }
             } else {
-                zako.target = math::Vec3(ballX, ballY, zakogun_work->pos.get_z() - 10.0f);
+                zako.target.set_x(zakogun_work->pos.get_x());
+                zako.target.set_y(zakogun_work->pos.get_y());
+                zako.target.set_z(zakogun_work->pos.get_z() - 10.0f);
             }
             zako.start = zako.pos;
+            zako.vel.set_y(((zako.target.get_y() - zako.start.get_y()) * 2.0f + 200.0f) / 40.0f);
             zako.state = 25;
             zako.timer = (f32)(s32)zako.target.get_y();
-            zako.vel.set_y(((zako.target.get_y() - zako.start.get_y()) * 2.0f + 200.0f) / 40.0f);
         }
             // fallthrough
         case 25:
@@ -233,13 +246,17 @@ void ZakogunExtMain3() {
                 SetPose(zako, 0x24, 1, 1);
                 if (!zakogun_work->fallAsideSe) {
                     const char* name = "SE_BTL_GDNN_LargeCrowd_BigBall";
-                    f32 scale = btl::ui::g_DispScale;
                     f32 x = unit->m_Position.get_x();
                     f32 y = unit->m_Position.get_y();
                     f32 z = unit->m_Position.get_z();
-                    std::string signal = GetSoundSignalName(unit, name);
-                    snd::se::PlayPos(name, signal.c_str(), scale * x, scale * y, scale * z, snd::Fade(0.0f), 0.0f,
-                                     1.0f);
+                    f32 scale = btl::ui::g_DispScale;
+                    x = scale * x;
+                    y = scale * y;
+                    z = scale * z;
+                    {
+                        std::string signal = GetSoundSignalName(unit, name);
+                        snd::se::PlayPos(name, signal.c_str(), x, y, z, snd::Fade(0.0f), 0.0f, 1.0f);
+                    }
                     zakogun_work->fallAsideSe = true;
                 }
             }
@@ -249,7 +266,7 @@ void ZakogunExtMain3() {
             zako.timer -= pouch::g_PouchData->fieldTimeStep;
             if (zako.timer < 0.0f) {
                 zako.state = 35;
-                zako.pos = zako.target;
+                PlaceAt(zako, zako.target);
                 zako.rot.z = (RandInt(0x7fff) * 360.0f) / 32767.0f;
                 zako.ofs.set_x(zako.pos.get_x() - zakogun_work->pos.get_x());
                 zako.ofs.set_y(zako.pos.get_y() - zakogun_work->pos.get_y());
@@ -265,14 +282,15 @@ void ZakogunExtMain3() {
             break;
         case 50:
             zako.start = zako.pos;
-            zako.target = math::Vec3((RandInt(0x7fff) * 200.0f) / 32767.0f - 100.0f, 0.0f,
-                                     (RandInt(0x7fff) * 150.0f) / 32767.0f - 75.0f);
+            zako.target.set_x((RandInt(0x7fff) * 200.0f) / 32767.0f - 100.0f);
+            zako.target.set_y(0.0f);
+            zako.target.set_z((RandInt(0x7fff) * 150.0f) / 32767.0f - 75.0f);
             zako.rot.z = 0.0f;
+            zako.vel.set_y(((zako.target.get_y() - zako.start.get_y()) * 2.0f + 200.0f) / 40.0f);
             zako.state = 55;
             zako.timer = 20.0f;
             zako.timerMax = 20.0f;
             SetPose(zako, 0x24, 1, 1);
-            zako.vel.set_y(((zako.target.get_y() - zako.start.get_y()) * 2.0f + 200.0f) / 40.0f);
             if (!zakogun_work->fallReturnSe) {
                 snd::se::Play("", "SE_BTL_GDNN_LargeCrowd_BigBall_Divide", snd::Fade(0.0f), 0.0f, 1.0f);
                 zakogun_work->fallReturnSe = true;
@@ -283,13 +301,12 @@ void ZakogunExtMain3() {
             zako.timer -= pouch::g_PouchData->fieldTimeStep;
             if (zako.timer < 0.0f) {
                 zako.state = 60;
-                zako.pos = zako.target;
+                PlaceAt(zako, zako.target);
                 SetPose(zako, 0, 20, 2);
             }
             break;
         case 60:
-            zako.start.set_x(zako.pos.get_x());
-            zako.start.set_z(zako.pos.get_z());
+            zako.start = math::Vec3(zako.pos.get_x(), zako.start.get_y(), zako.pos.get_z());
             zako.timer = zako.timerMax = RandInt(29) + 30.0f;
             zako.state = 65;
             SetPose(zako, 0x16, 10, 1);
@@ -299,7 +316,7 @@ void ZakogunExtMain3() {
             zako.timer -= pouch::g_PouchData->fieldTimeStep;
             if (zako.timer < 0.0f) {
                 zako.state = 15;
-                zako.pos = zako.home;
+                PlaceAt(zako, zako.home);
                 SetPose(zako, 0, 20, 2);
             }
             break;
@@ -311,10 +328,13 @@ void ZakogunExtMain3() {
         case 82: {
             // Spins for the part of the pouch::g_PouchData->fieldTimeStep under 48 frames left.
             f32 timer = zako.timer;
-            f32 frameStep = pouch::g_PouchData->fieldTimeStep;
-            bool crosses = timer > 48.0f && timer - frameStep < 48.0f;
+            bool crosses = timer > 48.0f && timer - pouch::g_PouchData->fieldTimeStep < 48.0f;
             if (timer <= 48.0f || crosses) {
-                f32 spin = crosses ? (frameStep - timer) + 48.0f : std::fmin(timer, frameStep);
+                f32 frameStep = pouch::g_PouchData->fieldTimeStep;
+                f32 spin = timer > frameStep ? frameStep : timer;
+                if (crosses) {
+                    spin = (frameStep - timer) + 48.0f;
+                }
                 zako.rot.y = zako.rot.y + spin * -15.0f;
             }
             zako.timer = timer - pouch::g_PouchData->fieldTimeStep;
@@ -325,7 +345,7 @@ void ZakogunExtMain3() {
             break;
         }
         case 85:
-            zako.rot.x = zako.rot.x + pouch::g_PouchData->fieldTimeStep * 3.0f;
+            zako.rot.x += pouch::g_PouchData->fieldTimeStep * 3.0f;
             if (zako.rot.x >= 90.0f) {
                 zako.state = -1;
                 zako.pos = math::Vec3(0.0f, -1000.0f, 0.0f);
@@ -335,8 +355,8 @@ void ZakogunExtMain3() {
             zako.rot.y = 180.0f;
             zako.pos.set_x(pouch::g_PouchData->fieldTimeStep * 5.0f + zako.pos.get_x());
             if (zako.pos.get_x() >= 300.0f) {
-                zako.rot.y = 0.0f;
                 zako.state = -1;
+                zako.rot.y = 0.0f;
             }
             if (!zakogun_work->disappearSe) {
                 snd::se::Play("", "SE_BTL_GDNN_LargeCrowd_Disappear", snd::Fade(0.0f), 0.0f, 1.0f);
@@ -345,40 +365,51 @@ void ZakogunExtMain3() {
             break;
         }
 
-        f32 scale = btl::ui::g_DispScale;
         if ((u8)(zako.state - 35) < 6) {
-            // On the ball: turned on it, then with the ball's turn, at its place on the ball.
-            ZakoGunWork* ball = zakogun_work;
-            pose->mtx = math::Mtx43::Identity();
+            // On the ball: turned on it, moved to its place on the ball, then with the ball's turn.
             math::Mtx43 rot;
+            pose->mtx = math::Mtx43::Identity();
             rot.SetRotateAxis('z', zako.rot.z);
-            pose->mtx = pose->mtx * rot;
-            pose->pos = math::Vec3(zako.ofs.get_x() * scale, scale * zako.ofs.get_y(),
-                                   scale * (i * 0.18f + (ball->pos.get_z() - 15.0f)));
-            rot.SetRotateAxis('z', ball->angle);
             pose->mtx = rot * pose->mtx;
+            const ZakoGunWork* work = zakogun_work;
+            f32 x = zako.ofs.get_x();
+            f32 scale = btl::ui::g_DispScale;
+            pose->pos.set_x(x * scale);
+            pose->pos.set_y(scale * zako.ofs.get_y());
+            f32 near = work->pos.get_z() - 15.0f;
+            pose->pos.set_z(scale * (i * 0.18f + near));
+            rot.SetRotateAxis('z', work->angle);
+            pose->mtx = pose->mtx * rot;
             GetDispOffset(unit, ballOffsetX, ballOffsetY, ballOffsetZ);
+            f32 poseX = pose->pos.get_x();
+            math::Vec3 offset(ballOffsetX, ballOffsetY, ballOffsetZ);
+            f32 px = offset.get_x() + zakogun_work->pos.get_x();
             scale = btl::ui::g_DispScale;
-            pose->pos = math::Vec3(pose->pos.get_x() + scale * (ballOffsetX + ball->pos.get_x()),
-                                   pose->pos.get_y() + scale * (ballOffsetY + ball->pos.get_y()),
-                                   pose->pos.get_z() + scale * (ballOffsetZ + ball->pos.get_z()));
-            zako.pos = math::Vec3(pose->pos.get_x() / scale, pose->pos.get_y() / scale, pose->pos.get_z() / scale);
+            pose->pos.set_x(poseX + scale * px);
+            pose->pos.set_y(pose->pos.get_y() + scale * (offset.get_y() + zakogun_work->pos.get_y()));
+            pose->pos.set_z(pose->pos.get_z() + scale * (offset.get_z() + zakogun_work->pos.get_z()));
+            zako.pos.set_x(pose->pos.get_x() / scale);
+            zako.pos.set_y(pose->pos.get_y() / scale);
+            zako.pos.set_z(pose->pos.get_z() / scale);
         } else {
             pose->mtx = math::Mtx43::Identity();
             math::Mtx43 rot;
             rot.SetRotateAxis('x', zako.rot.x);
-            pose->mtx = pose->mtx * rot;
+            pose->mtx = rot * pose->mtx;
             rot.SetRotateAxis('y', zako.rot.y);
-            pose->mtx = pose->mtx * rot;
+            pose->mtx = rot * pose->mtx;
             rot.SetRotateAxis('z', zako.rot.z);
-            pose->mtx = pose->mtx * rot;
+            pose->mtx = rot * pose->mtx;
             GetDispOffset(unit, offsetX, offsetY, offsetZ);
-            scale = btl::ui::g_DispScale;
-            pose->pos.set_x(scale * (offsetX + zako.pos.get_x()));
-            pose->pos.set_y(scale * (offsetY + zako.pos.get_y()));
-            pose->pos.set_z(scale * (i * 0.03f + (offsetZ + zako.pos.get_z())));
+            math::Vec3 offset(offsetX, offsetY, offsetZ);
+            f32 px = offset.get_x() + zako.pos.get_x();
+            f32 scale = btl::ui::g_DispScale;
+            pose->pos.set_x(scale * px);
+            pose->pos.set_y(scale * (offset.get_y() + zako.pos.get_y()));
+            f32 pz = offset.get_z() + zako.pos.get_z();
+            pose->pos.set_z(scale * (i * 0.03f + pz));
         }
-        allInLine &= zako.state == 15;
+        allInLine = (zako.state == 15) & allInLine;
     }
     if (allInLine) {
         zakogun_work->fallAsideSe = false;

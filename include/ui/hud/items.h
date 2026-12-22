@@ -469,11 +469,11 @@ public:
         s32 m_TurnInterp = 4;     // 0x344
     };
     s32 m_State = 0;          // 0x348: the step update() is at
-    // The stick direction held (left, right), whether the shoulder buttons are used, and
-    // whether any input came since the window opened.
-    bool m_HoldLeft = false;   // 0x34c
-    bool m_HoldRight = false;  // 0x34d
-    bool m_UseShoulder = false;  // 0x34e
+    // What the last input came from (the left stick, the right one, the direction buttons), and
+    // whether any came since the wheel opened.
+    bool m_UseLeftStick = false;   // 0x34c
+    bool m_UseRightStick = false;  // 0x34d
+    bool m_UseButtons = false;  // 0x34e
     bool m_HadInput = false;   // 0x34f
     s32 m_Cursor = 0;          // 0x350: the index in m_Party of the partner chosen
     s32 m_Count = 0;           // 0x354
@@ -535,6 +535,14 @@ public:
 
     // Sets the rows' layouts up (inlined into update; its lambda names it).
     void buildModel();
+    // The steps of update (inlined at the link; invented names).
+    void openList();
+    void selectRow();
+    void openQuestion();
+    void openAnswer();
+    void decideAnswer();
+    void reopen();
+    void updateLayers();
 
     // The window's state: 0 building the rows, 1 filling them in, 2 opening, 3 choosing, 4 to 6
     // the chosen fighter's question, 7 closing, 8 opening again, 9 closed.

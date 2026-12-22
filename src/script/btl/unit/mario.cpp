@@ -159,11 +159,11 @@ static void JumpPosition(s32 id, f32 ex, f32 ey, f32 ez, f32 count, s32 mode, s3
                         SetVec(unit->m_Position, x, y, z);
                     }
                     unit->m_JumpY = y;
-                    // The arch's second wave changes how fast the phase runs.
-                    f32 wave = mode < BATTLE_MARIO_JUMP_MODE_VERTICAL ? 0.53f : 0.8f;
-                    unit->m_JumpSpeed +=
-                        t * (unit->m_FallAccel *
-                             (wave * math::SinRad(DegToRad(unit->m_JumpAngle)) + 1.0f));
+                    // The arch's second wave changes how fast the phase runs. Written out per mode, as in main.
+                    f32 rad = DegToRad(unit->m_JumpAngle);
+                    f32 wave = mode < BATTLE_MARIO_JUMP_MODE_VERTICAL ? 0.53f * math::SinRad(rad) + 1.0f
+                                                                      : 0.8f * math::SinRad(rad) + 1.0f;
+                    unit->m_JumpSpeed += t * (unit->m_FallAccel * wave);
                     unit->m_JumpAngle += t * unit->m_JumpAngleSpeed;
                     unit->m_JumpAngle = ReviseAngle(unit->m_JumpAngle);
                     unit->m_MoveFrame -= t;
@@ -176,9 +176,9 @@ static void JumpPosition(s32 id, f32 ex, f32 ey, f32 ez, f32 count, s32 mode, s3
             if (unit->m_MoveFrame > 0.0f) {
                 break;
             }
+            SetVec(unit->m_Position, x, unit->m_MoveTargetPosition.get_y(), z);
             unit->m_JumpSpeed = -(unit->m_JumpY - unit->m_JumpY);
             unit->m_FallAccel = 1.8f;
-            SetVec(unit->m_Position, x, unit->m_MoveTargetPosition.get_y(), z);
             as::Context::current()->end(as::NATIVE_SUSPEND);
             return;
         }
@@ -232,7 +232,7 @@ static void JumpPosition(s32 id, f32 ex, f32 ey, f32 ez, f32 count, s32 mode, s3
             break;
         }
         as::Context::running()->wait();
-            return;
+        return;
     }
     context->done();
 }

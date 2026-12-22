@@ -53,6 +53,31 @@ struct RichShapeSkeletonBlock {
 };
 static_assert(sizeof(RichShapeSkeletonBlock) == StencilShadowObj::RICH_SKELETON_SIZE, "RichShapeSkeletonBlock size");
 
+// The constants of draw's slot 4: the shadow colour and its darkness (calc writes them).
+struct ShadowParams {
+    f32 m_Color[3];
+    f32 m_Darkness;
+};
+
+// The camera's eye and the direction it looks in.
+struct EyeAndDir {
+    nn::util::Vector3fType m_Eye;
+    nn::util::Vector3fType m_Dir;
+};
+
+inline EyeAndDir GetEyeAndDir(const cam::View* view) {
+    EyeAndDir result;
+    view->getEyeAndDir(static_cast<math::Vec3*>(&result.m_Eye), static_cast<math::Vec3*>(&result.m_Dir));
+    return result;
+}
+
+// The point in front of the camera's eye on its near plane.
+inline math::Vec3 GetNearEye(const StencilShadowObj* obj) {
+    EyeAndDir eyeAndDir = GetEyeAndDir(obj->m_Camera->m_View);
+    return static_cast<const math::Vec3&>(eyeAndDir.m_Eye) +
+           static_cast<const math::Vec3&>(eyeAndDir.m_Dir) * obj->m_Camera->m_Projection->m_Near;
+}
+
 // Identity matrices and zero vectors (the constructor's fills leave m_Params3 alone).
 void ResetBlock(BoxSkeletonBlock* block) {
     for (s32 i = 0; i < BoxSkeletonBlock::BONE_COUNT; i++) {
@@ -132,33 +157,33 @@ static ScreenSpaceObj::InitArg MakeVolumeInitArg() {
 
 // 0x710036a85c
 StencilShadowObj::StencilShadowObj(Manager& manager) : ScreenSpaceObj(manager, MakeVolumeInitArg()) {
-    m_Kinds[KIND_BOX].m_StencilShader = std::make_shared<Shader>("shadow", "stencil_box");
-    m_Kinds[KIND_BOX].m_StencilShader->addOption("shader_pass", 0);
-    m_Kinds[KIND_BOX].m_StencilShader->selectProgram();
-    m_Kinds[KIND_BOX].m_ShadeShader = std::make_shared<Shader>("shadow", "stencil_box");
-    m_Kinds[KIND_BOX].m_ShadeShader->addOption("shader_pass", 1);
-    m_Kinds[KIND_BOX].m_ShadeShader->selectProgram();
+    m_BoxStencilShader = std::make_shared<Shader>("shadow", "stencil_box");
+    m_BoxStencilShader->addOption("shader_pass", 0);
+    m_BoxStencilShader->selectProgram();
+    m_BoxShadeShader = std::make_shared<Shader>("shadow", "stencil_box");
+    m_BoxShadeShader->addOption("shader_pass", 1);
+    m_BoxShadeShader->selectProgram();
 
-    m_Kinds[KIND_CIRCLE].m_StencilShader = std::make_shared<Shader>("shadow", "stencil_circle");
-    m_Kinds[KIND_CIRCLE].m_StencilShader->addOption("shader_pass", 0);
-    m_Kinds[KIND_CIRCLE].m_StencilShader->selectProgram();
-    m_Kinds[KIND_CIRCLE].m_ShadeShader = std::make_shared<Shader>("shadow", "stencil_circle");
-    m_Kinds[KIND_CIRCLE].m_ShadeShader->addOption("shader_pass", 1);
-    m_Kinds[KIND_CIRCLE].m_ShadeShader->selectProgram();
+    m_CircleStencilShader = std::make_shared<Shader>("shadow", "stencil_circle");
+    m_CircleStencilShader->addOption("shader_pass", 0);
+    m_CircleStencilShader->selectProgram();
+    m_CircleShadeShader = std::make_shared<Shader>("shadow", "stencil_circle");
+    m_CircleShadeShader->addOption("shader_pass", 1);
+    m_CircleShadeShader->selectProgram();
 
-    m_Kinds[KIND_ELLIPSE].m_StencilShader = std::make_shared<Shader>("shadow", "stencil_ellipse");
-    m_Kinds[KIND_ELLIPSE].m_StencilShader->addOption("shader_pass", 0);
-    m_Kinds[KIND_ELLIPSE].m_StencilShader->selectProgram();
-    m_Kinds[KIND_ELLIPSE].m_ShadeShader = std::make_shared<Shader>("shadow", "stencil_ellipse");
-    m_Kinds[KIND_ELLIPSE].m_ShadeShader->addOption("shader_pass", 1);
-    m_Kinds[KIND_ELLIPSE].m_ShadeShader->selectProgram();
+    m_EllipseStencilShader = std::make_shared<Shader>("shadow", "stencil_ellipse");
+    m_EllipseStencilShader->addOption("shader_pass", 0);
+    m_EllipseStencilShader->selectProgram();
+    m_EllipseShadeShader = std::make_shared<Shader>("shadow", "stencil_ellipse");
+    m_EllipseShadeShader->addOption("shader_pass", 1);
+    m_EllipseShadeShader->selectProgram();
 
-    m_Kinds[KIND_RICHBOX].m_StencilShader = std::make_shared<Shader>("shadow", "stencil_richbox");
-    m_Kinds[KIND_RICHBOX].m_StencilShader->addOption("shader_pass", 0);
-    m_Kinds[KIND_RICHBOX].m_StencilShader->selectProgram();
-    m_Kinds[KIND_RICHBOX].m_ShadeShader = std::make_shared<Shader>("shadow", "stencil_richbox");
-    m_Kinds[KIND_RICHBOX].m_ShadeShader->addOption("shader_pass", 1);
-    m_Kinds[KIND_RICHBOX].m_ShadeShader->selectProgram();
+    m_RichBoxStencilShader = std::make_shared<Shader>("shadow", "stencil_richbox");
+    m_RichBoxStencilShader->addOption("shader_pass", 0);
+    m_RichBoxStencilShader->selectProgram();
+    m_RichBoxShadeShader = std::make_shared<Shader>("shadow", "stencil_richbox");
+    m_RichBoxShadeShader->addOption("shader_pass", 1);
+    m_RichBoxShadeShader->selectProgram();
 
     m_CopyShader = std::make_shared<Shader>("filter", "copy");
     m_CopyShader->selectProgram();
@@ -166,74 +191,30 @@ StencilShadowObj::StencilShadowObj(Manager& manager) : ScreenSpaceObj(manager, M
     m_PassShader->selectProgram();
 
     GpuMemory* memory = m_Manager->m_BufferMemory;
-    m_Kinds[KIND_BOX].m_Skeleton.initialize(memory, sizeof(BoxSkeletonBlock));
+    m_Box.m_Skeleton.initialize(memory, sizeof(BoxSkeletonBlock));
     // 0x710036edd8
-    m_Kinds[KIND_BOX].m_Skeleton.fill<BoxSkeletonBlock>([](BoxSkeletonBlock* block) { ResetBlock(block); });
-    m_Kinds[KIND_CIRCLE].m_Skeleton.initialize(memory, sizeof(RichShapeSkeletonBlock));
+    m_Box.m_Skeleton.fill<BoxSkeletonBlock>([](BoxSkeletonBlock* block) { ResetBlock(block); });
+    m_Circle.m_Skeleton.initialize(memory, sizeof(RichShapeSkeletonBlock));
     // 0x710036ef0c
-    m_Kinds[KIND_CIRCLE].m_Skeleton.fill<RichShapeSkeletonBlock>(
+    m_Circle.m_Skeleton.fill<RichShapeSkeletonBlock>(
         [](RichShapeSkeletonBlock* block) { ResetBlock(block); });
-    m_Kinds[KIND_ELLIPSE].m_Skeleton.initialize(memory, sizeof(RichShapeSkeletonBlock));
+    m_Ellipse.m_Skeleton.initialize(memory, sizeof(RichShapeSkeletonBlock));
     // 0x710036f050
-    m_Kinds[KIND_ELLIPSE].m_Skeleton.fill<RichShapeSkeletonBlock>(
+    m_Ellipse.m_Skeleton.fill<RichShapeSkeletonBlock>(
         [](RichShapeSkeletonBlock* block) { ResetBlock(block); });
-    m_Kinds[KIND_RICHBOX].m_Skeleton.initialize(memory, sizeof(RichShapeSkeletonBlock));
+    m_RichBox.m_Skeleton.initialize(memory, sizeof(RichShapeSkeletonBlock));
     // 0x710036f190
-    m_Kinds[KIND_RICHBOX].m_Skeleton.fill<RichShapeSkeletonBlock>(
+    m_RichBox.m_Skeleton.fill<RichShapeSkeletonBlock>(
         [](RichShapeSkeletonBlock* block) { ResetBlock(block); });
 
-    m_ParamBuffer.initialize(memory, 0x10);
-    m_ParamBuffer.clear<math::Vec4>();
+    m_ParamBuffer.initialize(memory, sizeof(ShadowParams));
+    m_ParamBuffer.clear<ShadowParams>();
 
     {
-        nn::gfx::SamplerInfo samplerInfo;
+        nn::gfx::SamplerInfo samplerInfo = {};
         samplerInfo.SetDefault();
         m_Sampler.Initialize(&g_Manager->m_Device, samplerInfo);
         m_SamplerSlot = g_Manager->registerSampler(&m_Sampler);
-    }
-
-    nn::gfx::Device* device = &m_Manager->m_Device;
-    m_VertexLayout.addAttribute(0, nn::gfx::AttributeFormat_32_32_32_32_Float);
-    m_VertexLayout.addAttribute(1, nn::gfx::AttributeFormat_32_32_32_Float);
-    m_VertexLayout.initialize(0x1c);
-
-    GpuMemory* bufferMemory = m_Manager->m_BufferMemory;
-    m_VertexCount = 0x18;
-    m_IndexCount = 0x6c;
-    {
-        nn::gfx::BufferInfo bufInfo;
-        bufInfo.SetDefault();
-        bufInfo.SetSize(sizeof(s_VolumeVertices));
-        bufInfo.SetGpuAccessFlags(nn::gfx::GpuAccess_VertexBuffer);
-        size_t align = nn::gfx::Buffer::GetBufferAlignment(device, bufInfo);
-        ptrdiff_t offset = bufferMemory->allocate(align, sizeof(s_VolumeVertices));
-        m_VertexBuffer.Initialize(device, bufInfo, &bufferMemory->m_Pool, offset, bufInfo.GetSize());
-        std::memcpy(m_VertexBuffer.Map(), s_VolumeVertices, sizeof(s_VolumeVertices));
-        m_VertexBuffer.Unmap();
-    }
-    {
-        nn::gfx::BufferInfo bufInfo;
-        bufInfo.SetDefault();
-        bufInfo.SetSize(sizeof(s_VolumeIndices));
-        bufInfo.SetGpuAccessFlags(nn::gfx::GpuAccess_IndexBuffer);
-        size_t align = nn::gfx::Buffer::GetBufferAlignment(device, bufInfo);
-        ptrdiff_t offset = bufferMemory->allocate(align, sizeof(s_VolumeIndices));
-        m_IndexBuffer.Initialize(device, bufInfo, &bufferMemory->m_Pool, offset, bufInfo.GetSize());
-        std::memcpy(m_IndexBuffer.Map(), s_VolumeIndices, sizeof(s_VolumeIndices));
-        m_IndexBuffer.Unmap();
-    }
-
-    util::InitializeBlendState(&m_VolumeBlendState, 0, 1, 0xf, false);
-
-    {
-        nn::gfx::RasterizerStateInfo rasterInfo = {};
-        rasterInfo.SetDefault();
-        rasterInfo.SetFillMode(nn::gfx::FillMode_Solid);
-        rasterInfo.SetCullMode(nn::gfx::CullMode_Back);
-        rasterInfo.SetPrimitiveTopologyType(nn::gfx::PrimitiveTopologyType_Triangle);
-        rasterInfo.SetDepthClipEnabled(false);
-        rasterInfo.SetScissorEnabled(true);
-        m_Rasterizer.Initialize(&g_Manager->m_Device, rasterInfo);
     }
 
     _initializeVolumePrimitive();
@@ -244,12 +225,12 @@ StencilShadowObj::StencilShadowObj(Manager& manager) : ScreenSpaceObj(manager, M
         nn::gfx::BlendTargetStateInfo* target = new nn::gfx::BlendTargetStateInfo();
         target->SetDefault();
         target->SetBlendEnabled(true);
+        target->SetColorBlendFunction(static_cast<nn::gfx::BlendFunction>(0));
         target->SetSourceColorBlendFactor(nn::gfx::BlendFactor_One);
         target->SetDestinationColorBlendFactor(nn::gfx::BlendFactor_Zero);
-        target->SetColorBlendFunction(static_cast<nn::gfx::BlendFunction>(0));
+        target->SetAlphaBlendFunction(static_cast<nn::gfx::BlendFunction>(4));
         target->SetSourceAlphaBlendFactor(nn::gfx::BlendFactor_One);
         target->SetDestinationAlphaBlendFactor(nn::gfx::BlendFactor_One);
-        target->SetAlphaBlendFunction(static_cast<nn::gfx::BlendFunction>(4));
         target->SetChannelMask(0xf);
         blendInfo.SetBlendTargetStateInfoArray(target, 1);
         size_t memSize = nn::gfx::BlendState::GetRequiredMemorySize(blendInfo);
@@ -288,9 +269,10 @@ StencilShadowObj::~StencilShadowObj() {
     }
     util::FinalizeBlendState(&m_DarkenBlendState);
     m_Sampler.Finalize(&g_Manager->m_Device);
-    for (VolumeKind& kind : m_Kinds) {
-        kind.m_Skeleton.finalize();
-    }
+    m_Box.m_Skeleton.finalize();
+    m_Circle.m_Skeleton.finalize();
+    m_Ellipse.m_Skeleton.finalize();
+    m_RichBox.m_Skeleton.finalize();
     m_ParamBuffer.finalize();
 }
 
@@ -315,33 +297,55 @@ static inline __attribute__((always_inline)) void GatherStencilCasters(SceneObj*
     }
 }
 
-static inline __attribute__((always_inline)) nn::g3d::Aabb ComputeCasterAabb(
-    const nn::util::MatrixRowMajor4x3fType& mtx, f32 length, float32x4_t* outMaxRaw = nullptr) {
+// The box of `min` and `max`, extended down by the shadow's length.
+static inline nn::g3d::Aabb MakeCasterAabb(const math::Vec3& min, const math::Vec3& max, const f32& length) {
+    math::Vec3 lower;
+    lower.set_x(min.get_x());
+    lower.set_y(min.get_y() - std::fabs(length));
+    lower.set_z(min.get_z());
+    math::Vec3 upper;
+    upper = max;
+    nn::g3d::Aabb aabb;
+    aabb.min = lower;
+    aabb.max = upper;
+    return aabb;
+}
+
+// The world bounds of a caster's unit box.
+static inline __attribute__((always_inline)) void ComputeCasterBounds(math::Vec3* min, math::Vec3* max,
+                                                                      const nn::util::MatrixRowMajor4x3fType& mtx) {
     float32x4_t minV = {FLT_MAX, FLT_MAX, FLT_MAX, 0.0f};
     float32x4_t maxV = {-FLT_MAX, -FLT_MAX, -FLT_MAX, 0.0f};
-    for (s32 sz = -1; sz <= 1; sz += 2) {
-        for (s32 sx = -1; sx <= 1; sx += 2) {
-            for (s32 sy = 1; sy >= -1; sy -= 2) {
-                math::Vec3 corner(sx * 0.5f, sy * 0.5f, sz * 0.5f);
-                math::Vec3 p;
-                nn::util::VectorTransform(&p, corner, mtx);
-                minV = vminq_f32(minV, p._v);
-                maxV = vmaxq_f32(maxV, p._v);
-            }
-        }
+    math::Vec3 corners[8] = {
+        math::Vec3(-0.5f, 0.5f, -0.5f), math::Vec3(-0.5f, -0.5f, -0.5f),
+        math::Vec3(0.5f, 0.5f, -0.5f),  math::Vec3(0.5f, -0.5f, -0.5f),
+        math::Vec3(-0.5f, 0.5f, 0.5f),  math::Vec3(-0.5f, -0.5f, 0.5f),
+        math::Vec3(0.5f, 0.5f, 0.5f),   math::Vec3(0.5f, -0.5f, 0.5f),
+    };
+    for (math::Vec3& corner : corners) {
+        nn::util::VectorTransform(&corner, corner, mtx);
     }
-    if (outMaxRaw != nullptr) {
-        *outMaxRaw = maxV;
+    for (const math::Vec3& corner : corners) {
+        minV = vminq_f32(corner._v, minV);
+        maxV = vmaxq_f32(corner._v, maxV);
     }
-    nn::g3d::Aabb aabb;
-    float32x4_t minVec = vdupq_n_f32(0.0f);
-    minVec = vsetq_lane_f32(vgetq_lane_f32(minV, 0), minVec, 0);
-    minVec = vsetq_lane_f32(vgetq_lane_f32(minV, 1) - std::fabs(length), minVec, 1);
-    minVec = vsetq_lane_f32(vgetq_lane_f32(minV, 2), minVec, 2);
-    aabb.min._v = minVec;
-    aabb.max._v = maxV;
-    aabb.max._v[3] = 0.0f;
-    return aabb;
+    min->_v = minV;
+    max->_v = maxV;
+}
+
+static inline __attribute__((always_inline)) void StoreColumnMajor4x3(
+    nn::util::FloatColumnMajor4x3* pOutValue, const nn::util::MatrixRowMajor4x3fType& source) {
+    float32x4_t r0 = source._m.val[0];
+    float32x4_t r1 = source._m.val[1];
+    float32x4_t r2 = source._m.val[2];
+    float32x4_t r3 = source._m.val[3];
+    float32x4x2_t xz = vzipq_f32(r0, r2);
+    float32x4x2_t yw = vzipq_f32(r1, r3);
+    float32x4x2_t col01 = vzipq_f32(xz.val[0], yw.val[0]);
+    float32x4x2_t col23 = vzipq_f32(xz.val[1], yw.val[1]);
+    vst1q_f32(pOutValue->m[0], col01.val[0]);
+    vst1q_f32(pOutValue->m[1], col01.val[1]);
+    vst1q_f32(pOutValue->m[2], col23.val[0]);
 }
 
 static inline __attribute__((always_inline)) f32 DistanceSqPointAabb(const math::Vec3& p, const nn::g3d::Aabb& aabb) {
@@ -363,10 +367,11 @@ static inline __attribute__((always_inline)) f32 DistanceSqPointAabb(const math:
     } else if (p.get_z() < aabb.min._v[2]) {
         dz = aabb.min._v[2] - p.get_z();
     }
+    f32 d[3] = {dx, dy, dz};
     f32 distSq = 0.0f;
-    distSq += dx * dx;
-    distSq += dy * dy;
-    distSq += dz * dz;
+    for (f32 v : d) {
+        distSq += v * v;
+    }
     return distSq;
 }
 
@@ -384,32 +389,21 @@ void StencilShadowObj::calc() {
     GatherStencilCasters(m_Scene, circleArg, models::CalcViewArg::TYPE_STENCIL_SHADOW_4);
     GatherStencilCasters(m_Scene, richBoxArg, models::CalcViewArg::TYPE_STENCIL_SHADOW_5);
 
-    m_Kinds[KIND_BOX].m_Skeleton.m_Current ^= 1;
-    m_Kinds[KIND_CIRCLE].m_Skeleton.m_Current ^= 1;
-    m_Kinds[KIND_ELLIPSE].m_Skeleton.m_Current ^= 1;
-    m_Kinds[KIND_RICHBOX].m_Skeleton.m_Current ^= 1;
+    m_Box.m_Skeleton.m_Current ^= 1;
+    m_Circle.m_Skeleton.m_Current ^= 1;
+    m_Ellipse.m_Skeleton.m_Current ^= 1;
+    m_RichBox.m_Skeleton.m_Current ^= 1;
     m_ParamBuffer.m_Current ^= 1;
 
-    nn::util::Vector3f nearEye;
-    {
-        nn::util::Vector3f eyeAndDir[2];
-        m_Camera->m_View->getEyeAndDir(static_cast<math::Vec3*>(&eyeAndDir[0]),
-                                       static_cast<math::Vec3*>(&eyeAndDir[1]));
-        nearEye = static_cast<math::Vec3&>(eyeAndDir[0]) +
-                  static_cast<math::Vec3&>(eyeAndDir[1]) * m_Camera->m_Projection->m_Near;
-    }
-    math::Vec3 worldZero;
-    m_Camera->calcWorldPos(&worldZero, math::Vec3(1.0f, -1.0f, 0.0f), 0.0f);
-    f32 nearDist = (worldZero - static_cast<math::Vec3&>(nearEye)).Length();
+    math::Vec3 nearEye = GetNearEye(this);
+    // A corner of the near plane: the casters that come within its distance of the eye may hold it.
+    math::Vec3 nearCorner;
+    m_Camera->calcWorldPos(&nearCorner, math::Vec3(1.0f, -1.0f, 0.0f), 0.0f);
+    f32 nearDist = (nearCorner - nearEye).Length();
 
-    auto fillRichKind = [&](Kind kind, models::CalcViewArg* arg, bool isRichBox) __attribute__((always_inline)) {
-        VolumeKind& vk = m_Kinds[kind];
+    auto fillRichKind = [&](VolumeInstances& vk, models::CalcViewArg* arg, bool isRichBox) __attribute__((always_inline)) {
         vk.m_Count = 0;
-        UniformBuffer* skel = &vk.m_Skeleton;
-        // FAKE: FAKE_VALUE_VOLATILE (docs/FAKES.md): keeps &m_Skeleton materialized so Map uses add+madd+add #0x10.
-        FAKE_VALUE_VOLATILE(skel);
-        void* blockRaw = skel->m_Buffers[skel->m_Current].m_Buffer.Map();
-        f32 nearDistSq = nearDist * nearDist;
+        void* blockRaw = vk.m_Skeleton.m_Buffers[vk.m_Skeleton.m_Current].m_Buffer.Map();
         for (size_t i = 0; i < RichShapeSkeletonBlock::BONE_COUNT; i++) {
             if (i == static_cast<u32>(arg->m_Boxes.size())) {
                 break;
@@ -419,20 +413,23 @@ void StencilShadowObj::calc() {
             const f32& darkness = arg->m_BoxDarkness[i];
             const f32& blur = arg->m_BoxBlurs[i];
             const f32* radii = isRichBox ? &arg->m_BoxRadii[i] : nullptr;
-            float32x4_t maxRaw;
-            nn::g3d::Aabb aabb = ComputeCasterAabb(mtx, length, &maxRaw);
+            math::Vec3 casterMin;
+            math::Vec3 casterMax;
+            ComputeCasterBounds(&casterMin, &casterMax, mtx);
+            nn::g3d::Aabb aabb = MakeCasterAabb(casterMin, casterMax, length);
             if (!m_Camera->m_RenderView.TestIntersection(aabb)) {
                 continue;
             }
-            f32 distSq = DistanceSqPointAabb(static_cast<math::Vec3&>(nearEye), aabb);
-            f32 topOffset = vgetq_lane_f32(maxRaw, 1) - worldZero.get_y();
-            if (!(distSq <= nearDistSq)) {
+            f32 distSq = DistanceSqPointAabb(nearEye, aabb);
+            // How far the caster stands over the near plane when it may hold the plane.
+            f32 topOffset = casterMax.get_y() - nearCorner.get_y();
+            if (!(distSq <= nearDist * nearDist)) {
                 topOffset = 0.0f;
             }
-            nn::util::MatrixStore(&static_cast<nn::util::FloatColumnMajor4x3*>(blockRaw)[vk.m_Count], mtx);
-
             math::Vec3 pos;
             nn::util::MatrixGetAxisW(&pos, mtx);
+            StoreColumnMajor4x3(&static_cast<nn::util::FloatColumnMajor4x3*>(blockRaw)[vk.m_Count], mtx);
+
             math::Vec3 axX, axY, axZ;
             nn::util::VectorTransformNormal(&axX, math::Vec3(1.0f, 0.0f, 0.0f), mtx);
             nn::util::VectorTransformNormal(&axY, math::Vec3(0.0f, 1.0f, 0.0f), mtx);
@@ -443,19 +440,19 @@ void StencilShadowObj::calc() {
             f32 lenX = axX.Length();
             f32 lenY = axY.Length();
             f32 lenZ = axZ.Length();
-            nn::util::Vector3f majorDir = axX;
+            const math::Vec3* major = &axX;
             f32 majorLen = lenX;
-            if (lenY > majorLen) {
-                majorDir = axY;
+            if (majorLen < lenY) {
+                major = &axY;
                 majorLen = lenY;
             }
-            if (lenZ > majorLen) {
-                majorDir = axZ;
+            if (majorLen < lenZ) {
+                major = &axZ;
                 majorLen = lenZ;
             }
-            math::Vec3 majorNorm(majorDir);
-            majorNorm.Normalize();
-            math::Vec3 perp(majorNorm.get_z(), 0.0f, -majorNorm.get_x());
+            math::Vec3 majorDir = *major;
+            majorDir.Normalize();
+            math::Vec3 perp(majorDir.get_z(), 0.0f, -majorDir.get_x());
             f32 e0 = std::fabs(axX.Dot(perp));
             f32 e1 = std::fabs(axY.Dot(perp));
             f32 e2 = std::fabs(axZ.Dot(perp));
@@ -467,80 +464,69 @@ void StencilShadowObj::calc() {
                 nn::util::VectorStore(&static_cast<nn::util::Float4*>(blockRaw)[0x600 + vk.m_Count],
                                       math::Vec4(pos.get_x(), pos.get_z(), halfExt, halfMajor));
                 nn::util::VectorStore(&static_cast<nn::util::Float4*>(blockRaw)[0x800 + vk.m_Count],
-                                      math::Vec4(darkness, length, majorNorm.get_x(), majorNorm.get_z()));
-                f32 minR = std::min(std::min(halfMajor, halfExt), *radii);
+                                      math::Vec4(darkness, length, majorDir.get_x(), majorDir.get_z()));
+                f32 minR = std::min(std::min(halfExt, halfMajor), *radii);
                 *const_cast<f32*>(radii) = minR;
                 f32 blurRad = blur * minR;
-                float32x2_t soft = {0.0f, 0.0f};
+                nn::util::Float4* params3 = &static_cast<nn::util::Float4*>(blockRaw)[vk.m_Count];
+                params3 += 0xa00;
+                // FAKE: FAKE_VALUE (docs/FAKES.md): keeps +0xa000 as add x8, x8, #0xa, lsl #12 instead of folding into str q2, [x8, #0xa000].
+                FAKE_VALUE(params3);
                 if (blurRad > 0.0f) {
-                    soft = {blurRad, 1.0f / blurRad};
+                    nn::util::VectorStore(params3, math::Vec4(blurRad, 1.0f / blurRad, minR, topOffset));
+                } else {
+                    nn::util::VectorStore(params3, math::Vec4(0.0f, 0.0f, minR, topOffset));
                 }
-                nn::util::VectorStore(&static_cast<nn::util::Float4*>(blockRaw)[0xa00 + vk.m_Count],
-                                      math::Vec4(vget_lane_f32(soft, 0), vget_lane_f32(soft, 1), minR, topOffset));
             } else {
                 nn::util::VectorStore(&static_cast<nn::util::Float4*>(blockRaw)[0x600 + vk.m_Count],
                                       math::Vec4(pos.get_x(), pos.get_z(), 1.0f / halfExt,
                                                  halfExt / halfMajor));
                 nn::util::VectorStore(&static_cast<nn::util::Float4*>(blockRaw)[0x800 + vk.m_Count],
-                                      math::Vec4(darkness, length, majorNorm.get_x(), majorNorm.get_z()));
+                                      math::Vec4(darkness, length, majorDir.get_x(), majorDir.get_z()));
                 f32 soft = (blur <= 1e-4f) ? 0.0f : (1.0f / blur);
                 nn::util::VectorStore(&static_cast<nn::util::Float4*>(blockRaw)[0xa00 + vk.m_Count],
                                       math::Vec4(1.0f - blur, soft, 1.0f, topOffset));
             }
             vk.m_Count++;
         }
-        UniformBuffer* skelEnd = &vk.m_Skeleton;
-        // FAKE: FAKE_VALUE_VOLATILE (docs/FAKES.md): keeps &m_Skeleton materialized so unmap uses add+madd+add #0x10.
-        FAKE_VALUE_VOLATILE(skelEnd);
-        skelEnd->unmap();
+        vk.m_Skeleton.unmap();
     };
 
-    fillRichKind(KIND_ELLIPSE, ellipseArg, false);
-    fillRichKind(KIND_RICHBOX, richBoxArg, true);
+    fillRichKind(m_Ellipse, ellipseArg, false);
+    fillRichKind(m_RichBox, richBoxArg, true);
 
     {
-        VolumeKind& vk = m_Kinds[KIND_BOX];
+        VolumeInstances& vk = m_Box;
         vk.m_Count = 0;
-        UniformBuffer* skel = &vk.m_Skeleton;
-        // FAKE: FAKE_VALUE_VOLATILE (docs/FAKES.md): keeps &m_Skeleton materialized so Map uses add+madd+add #0x10.
-        FAKE_VALUE_VOLATILE(skel);
-        void* blockRaw = skel->m_Buffers[skel->m_Current].m_Buffer.Map();
-        f32 nearDistSq = nearDist * nearDist;
+        void* blockRaw = vk.m_Skeleton.m_Buffers[vk.m_Skeleton.m_Current].m_Buffer.Map();
         for (size_t i = 0; i < BoxSkeletonBlock::BONE_COUNT; i++) {
             if (i == static_cast<u32>(boxArg->m_Boxes.size())) {
                 break;
             }
             const nn::util::MatrixRowMajor4x3fType& mtx = boxArg->m_BoxMtxs[i];
             const f32& length = boxArg->m_BoxShapes[i];
-            float32x4_t maxRaw;
-            nn::g3d::Aabb aabb = ComputeCasterAabb(mtx, length, &maxRaw);
+            math::Vec3 casterMin;
+            math::Vec3 casterMax;
+            ComputeCasterBounds(&casterMin, &casterMax, mtx);
+            nn::g3d::Aabb aabb = MakeCasterAabb(casterMin, casterMax, length);
             if (!m_Camera->m_RenderView.TestIntersection(aabb)) {
                 continue;
             }
-            f32 distSq = DistanceSqPointAabb(static_cast<math::Vec3&>(nearEye), aabb);
-            f32 topOffset = vgetq_lane_f32(maxRaw, 1) - worldZero.get_y();
-            if (!(distSq <= nearDistSq)) {
-                topOffset = 0.0f;
-            }
-            nn::util::MatrixStore(&static_cast<nn::util::FloatColumnMajor4x3*>(blockRaw)[vk.m_Count], mtx);
+            f32 distSq = DistanceSqPointAabb(nearEye, aabb);
+            f32 nearY = nearCorner.get_y();
+            f32 topOffset = distSq <= nearDist * nearDist ? casterMax.get_y() - nearY : 0.0f;
+            StoreColumnMajor4x3(&static_cast<nn::util::FloatColumnMajor4x3*>(blockRaw)[vk.m_Count], mtx);
             nn::util::VectorStore(&static_cast<nn::util::Float4*>(blockRaw)[0xc00 + vk.m_Count],
                                   math::Vec4(length, topOffset, 0.0f, 1.0f));
             vk.m_Count++;
         }
-        UniformBuffer* skelEnd = &vk.m_Skeleton;
-        // FAKE: FAKE_VALUE_VOLATILE (docs/FAKES.md): keeps &m_Skeleton materialized so unmap uses add+madd+add #0x10.
-        FAKE_VALUE_VOLATILE(skelEnd);
-        skelEnd->unmap();
+        vk.m_Skeleton.unmap();
     }
 
     {
-        VolumeKind& vk = m_Kinds[KIND_CIRCLE];
+        VolumeInstances& vk = m_Circle;
         vk.m_Count = 0;
-        UniformBuffer* skel = &vk.m_Skeleton;
-        // FAKE: FAKE_VALUE_VOLATILE (docs/FAKES.md): keeps &m_Skeleton materialized so Map uses add+madd+add #0x10.
-        FAKE_VALUE_VOLATILE(skel);
-        void* blockRaw = skel->m_Buffers[skel->m_Current].m_Buffer.Map();
-        f32 nearDistSq = nearDist * nearDist;
+        void* blockRaw = vk.m_Skeleton.m_Buffers[vk.m_Skeleton.m_Current].m_Buffer.Map();
         for (size_t i = 0; i < RichShapeSkeletonBlock::BONE_COUNT; i++) {
             if (i == static_cast<u32>(circleArg->m_Boxes.size())) {
                 break;
@@ -549,23 +535,24 @@ void StencilShadowObj::calc() {
             const f32& length = circleArg->m_BoxShapes[i];
             const f32& darkness = circleArg->m_BoxDarkness[i];
             const f32& blur = circleArg->m_BoxBlurs[i];
-            float32x4_t maxRaw;
-            nn::g3d::Aabb aabb = ComputeCasterAabb(mtx, length, &maxRaw);
+            math::Vec3 casterMin;
+            math::Vec3 casterMax;
+            ComputeCasterBounds(&casterMin, &casterMax, mtx);
+            nn::g3d::Aabb aabb = MakeCasterAabb(casterMin, casterMax, length);
             if (!m_Camera->m_RenderView.TestIntersection(aabb)) {
                 continue;
             }
-            f32 distSq = DistanceSqPointAabb(static_cast<math::Vec3&>(nearEye), aabb);
-            f32 topOffset = vgetq_lane_f32(maxRaw, 1) - worldZero.get_y();
-            if (!(distSq <= nearDistSq)) {
-                topOffset = 0.0f;
-            }
-            nn::util::MatrixStore(&static_cast<nn::util::FloatColumnMajor4x3*>(blockRaw)[vk.m_Count], mtx);
-
-            math::Vec3 pos, pX, pZ;
+            f32 distSq = DistanceSqPointAabb(nearEye, aabb);
+            f32 nearY = nearCorner.get_y();
+            f32 topOffset = distSq <= nearDist * nearDist ? casterMax.get_y() - nearY : 0.0f;
+            math::Vec3 pos;
             nn::util::MatrixGetAxisW(&pos, mtx);
+            StoreColumnMajor4x3(&static_cast<nn::util::FloatColumnMajor4x3*>(blockRaw)[vk.m_Count], mtx);
+
+            math::Vec3 pX, pZ;
             nn::util::VectorTransform(&pX, math::Vec3(1.0f, 0.0f, 0.0f), mtx);
-            nn::util::VectorTransform(&pZ, math::Vec3(0.0f, 0.0f, 1.0f), mtx);
             f32 lenX = (pX - pos).Length();
+            nn::util::VectorTransform(&pZ, math::Vec3(0.0f, 0.0f, 1.0f), mtx);
             f32 lenZ = (pZ - pos).Length();
             nn::util::VectorStore(&static_cast<nn::util::Float4*>(blockRaw)[0x600 + vk.m_Count],
                                   math::Vec4(pos.get_x(), pos.get_z(), 1.0f / (0.5f * lenX),
@@ -577,10 +564,7 @@ void StencilShadowObj::calc() {
                                   math::Vec4(1.0f - blur, soft, 1.0f, topOffset));
             vk.m_Count++;
         }
-        UniformBuffer* skelEnd = &vk.m_Skeleton;
-        // FAKE: FAKE_VALUE_VOLATILE (docs/FAKES.md): keeps &m_Skeleton materialized so unmap uses add+madd+add #0x10.
-        FAKE_VALUE_VOLATILE(skelEnd);
-        skelEnd->unmap();
+        vk.m_Skeleton.unmap();
     }
 
     {
@@ -595,17 +579,18 @@ void StencilShadowObj::calc() {
 
 // 0x710036de50
 void StencilShadowObj::draw(CommandBuffer& buffer) {
-    if (m_Kinds[KIND_BOX].m_Count + m_Kinds[KIND_CIRCLE].m_Count + m_Kinds[KIND_ELLIPSE].m_Count +
-            m_Kinds[KIND_RICHBOX].m_Count ==
-        0) {
+    if (m_Box.m_Count + m_Circle.m_Count + m_Ellipse.m_Count + m_RichBox.m_Count == 0) {
         return;
     }
 
     nvnCommandBufferBarrier(buffer.currentNvn(), 1);
-    buffer.current().ClearColor(m_ShadowTexture->m_Targets.get(), 0.0f, 0.0f, 0.0f, 0.0f, nullptr);
+    s32 current = buffer.m_Current;
+    nn::gfx::ColorTargetView* clearTarget = m_ShadowTexture->m_Targets.get();
+    buffer.m_Buffers[current].ClearColor(clearTarget, 0.0f, 0.0f, 0.0f, 0.0f, nullptr);
 
     nn::gfx::ColorTargetView* colorTarget = m_ShadowTexture->m_Targets.get();
-    nn::gfx::DepthStencilView* depthTarget = std::shared_ptr<FrameBuffer>(m_Manager->m_FrameBuffer)->getDepthTarget();
+    nn::gfx::DepthStencilView* depthTarget =
+        std::shared_ptr<FrameBuffer>(m_Manager->m_FrameBuffer)->getDepthBuffer()->m_Targets.get();
     buffer.current().SetRenderTargets(1, &colorTarget, depthTarget);
     m_Manager->setScreenViewport(buffer);
 
@@ -616,32 +601,22 @@ void StencilShadowObj::draw(CommandBuffer& buffer) {
         buffer.m_Buffers[current].SetConstantBuffer(2, nn::gfx::ShaderStage_Vertex, viewAddr, 0x1f0);
         buffer.m_Buffers[current].SetConstantBuffer(2, nn::gfx::ShaderStage_Pixel, viewAddr, 0x1f0);
     }
-    {
-        s32 current = buffer.m_Current;
-        nn::gfx::GpuAddress paramAddr;
-        m_ParamBuffer.getGpuAddress(&paramAddr);
-        buffer.m_Buffers[current].SetConstantBuffer(4, nn::gfx::ShaderStage_Vertex, paramAddr, 0x10);
-        buffer.m_Buffers[current].SetConstantBuffer(4, nn::gfx::ShaderStage_Pixel, paramAddr, 0x10);
-    }
+    m_ParamBuffer.bindVertexPixel(buffer, 4, sizeof(ShadowParams));
 
-    VolumeKind& box = m_Kinds[KIND_BOX];
+    VolumeInstances& box = m_Box;
     if (box.m_Count >= 1) {
-        {
-            s32 current = buffer.m_Current;
-            nn::gfx::GpuAddress skelAddr;
-            box.m_Skeleton.getGpuAddress(&skelAddr);
-            buffer.m_Buffers[current].SetConstantBuffer(5, nn::gfx::ShaderStage_Vertex, skelAddr, BOX_SKELETON_SIZE);
-            buffer.m_Buffers[current].SetConstantBuffer(5, nn::gfx::ShaderStage_Pixel, skelAddr, BOX_SKELETON_SIZE);
-        }
+        box.m_Skeleton.bindVertexPixel(buffer, 5, BOX_SKELETON_SIZE);
 
-        box.m_StencilShader->load(buffer.current());
+        m_BoxStencilShader->m_Program->Load(&buffer.current());
         buffer.current().SetBlendState(&m_VolumeBlendState);
         buffer.current().SetVertexState(&m_VertexLayout.m_State);
 
         {
             nn::gfx::GpuAddress vtxAddr;
             m_VertexBuffer.GetGpuAddress(&vtxAddr);
-            buffer.current().SetVertexBuffer(0, vtxAddr, 0x1c, m_VertexCount * 0x1c);
+            s32 current = buffer.m_Current;
+            size_t size = m_VertexCount * 0x1c;
+            buffer.m_Buffers[current].SetVertexBuffer(0, vtxAddr, 0x1c, size);
         }
 
         nn::gfx::GpuAddress idxAddr;
@@ -654,77 +629,81 @@ void StencilShadowObj::draw(CommandBuffer& buffer) {
         nvnCommandBufferBarrier(buffer.currentNvn(), 1);
         buffer.current().SetDepthStencilState(&m_VolumeStates[1]);
         nvnPolygonStateSetCullFace(m_Rasterizer.GetNvnPolygonState(), NVN_FACE_FRONT);
-        nvnCommandBufferBindPolygonState(buffer.currentNvn(), m_Rasterizer.GetNvnPolygonState());
+        // Main takes the NVN buffer out of the command buffer here, not from the parallel array.
+        nvnCommandBufferBindPolygonState(buffer.current().GetNvnCommandBuffer(), m_Rasterizer.GetNvnPolygonState());
         buffer.current().DrawIndexed(nn::gfx::PrimitiveTopology_TriangleList, nn::gfx::IndexFormat_Uint32, idxAddr,
                                      m_IndexCount, 0, box.m_Count, 0);
 
         nvnPolygonStateSetCullFace(m_Rasterizer.GetNvnPolygonState(), NVN_FACE_BACK);
         buffer.current().SetBlendState(&m_DarkenBlendState);
-        box.m_ShadeShader->load(buffer.current());
+        m_BoxShadeShader->m_Program->Load(&buffer.current());
         buffer.current().SetBlendState(&m_Blend);
         buffer.current().SetDepthStencilState(&m_DepthStencil);
         buffer.current().SetRasterizerState(&this->ScreenSpaceObj::m_Rasterizer);
         nvnCommandBufferDrawArrays(buffer.currentNvn(), NVN_DRAW_PRIMITIVE_TRIANGLES, 0, 3);
     }
 
-    auto drawRichPass = [&](VolumeKind& kind) __attribute__((always_inline)) {
-        s32 count = kind.m_Count;
-        if (count < 1) {
+    auto drawRichPass = [&](const std::shared_ptr<Shader>& stencilShader, const std::shared_ptr<Shader>& shadeShader,
+                            const VolumeInstances& kind) __attribute__((always_inline)) {
+        if (kind.m_Count < 1) {
             return;
         }
-        nn::gfx::DescriptorSlot depthSlot =
-            std::shared_ptr<FrameBuffer>(m_Manager->m_GBuffer)->getDepthBuffer()->getSlot();
+        nn::gfx::DescriptorSlot depthSlot = std::shared_ptr<FrameBuffer>(m_Manager->m_GBuffer)->getDepthSlot();
         buffer.current().SetTextureAndSampler(0, nn::gfx::ShaderStage_Pixel, depthSlot, m_SamplerSlot);
+        nn::gfx::BlendState* blend = &m_VolumeBlendState;
         buffer.current().SetVertexState(&m_VertexLayout.m_State);
 
         {
             nn::gfx::GpuAddress vtxAddr;
             m_VertexBuffer.GetGpuAddress(&vtxAddr);
-            buffer.current().SetVertexBuffer(0, vtxAddr, 0x1c, m_VertexCount * 0x1c);
+            s32 current = buffer.m_Current;
+            size_t size = m_VertexCount * 0x1c;
+            buffer.m_Buffers[current].SetVertexBuffer(0, vtxAddr, 0x1c, size);
         }
 
         nn::gfx::GpuAddress idxAddr;
         m_IndexBuffer.GetGpuAddress(&idxAddr);
 
-        nn::gfx::GpuAddress skelAddr;
-        kind.m_Skeleton.getGpuAddress(&skelAddr);
-        buffer.current().SetConstantBuffer(5, nn::gfx::ShaderStage_Vertex, skelAddr, RICH_SKELETON_SIZE);
-        buffer.current().SetConstantBuffer(5, nn::gfx::ShaderStage_Pixel, skelAddr, RICH_SKELETON_SIZE);
+        kind.m_Skeleton.bindVertexPixel(buffer, 5, RICH_SKELETON_SIZE);
 
+        nn::gfx::RasterizerState* rasterizer = &m_Rasterizer;
         nvnCommandBufferBarrier(buffer.currentNvn(), 1);
-        kind.m_StencilShader->load(buffer.current());
-        nvnPolygonStateSetCullFace(m_Rasterizer.GetNvnPolygonState(), NVN_FACE_BACK);
-        buffer.current().SetRasterizerState(&m_Rasterizer);
+        stencilShader->m_Program->Load(&buffer.current());
+        nvnPolygonStateSetCullFace(rasterizer->GetNvnPolygonState(), NVN_FACE_BACK);
+        buffer.current().SetRasterizerState(rasterizer);
         buffer.current().SetDepthStencilState(&m_VolumeStates2[0]);
-        buffer.current().SetBlendState(&m_VolumeBlendState);
+        buffer.current().SetBlendState(blend);
         buffer.current().DrawIndexed(nn::gfx::PrimitiveTopology_TriangleList, nn::gfx::IndexFormat_Uint32, idxAddr,
-                                     m_IndexCount, 0, count, 0);
+                                     m_IndexCount, 0, kind.m_Count, 0);
 
         nvnCommandBufferBarrier(buffer.currentNvn(), 1);
-        kind.m_ShadeShader->load(buffer.current());
-        nvnPolygonStateSetCullFace(m_Rasterizer.GetNvnPolygonState(), NVN_FACE_FRONT);
-        nvnCommandBufferBindPolygonState(buffer.currentNvn(), m_Rasterizer.GetNvnPolygonState());
+        shadeShader->m_Program->Load(&buffer.current());
+        nvnPolygonStateSetCullFace(rasterizer->GetNvnPolygonState(), NVN_FACE_FRONT);
+        nvnCommandBufferBindPolygonState(buffer.currentNvn(), rasterizer->GetNvnPolygonState());
         buffer.current().SetDepthStencilState(&m_VolumeStates2[1]);
         buffer.current().SetBlendState(&m_DarkenBlendState);
         buffer.current().DrawIndexed(nn::gfx::PrimitiveTopology_TriangleList, nn::gfx::IndexFormat_Uint32, idxAddr,
-                                     m_IndexCount, 0, count, 0);
+                                     m_IndexCount, 0, kind.m_Count, 0);
 
-        nvnPolygonStateSetCullFace(m_Rasterizer.GetNvnPolygonState(), NVN_FACE_BACK);
+        nvnPolygonStateSetCullFace(rasterizer->GetNvnPolygonState(), NVN_FACE_BACK);
     };
 
-    drawRichPass(m_Kinds[KIND_ELLIPSE]);
-    drawRichPass(m_Kinds[KIND_CIRCLE]);
-    drawRichPass(m_Kinds[KIND_RICHBOX]);
+    drawRichPass(m_EllipseStencilShader, m_EllipseShadeShader, m_Ellipse);
+    drawRichPass(m_CircleStencilShader, m_CircleShadeShader, m_Circle);
+    drawRichPass(m_RichBoxStencilShader, m_RichBoxShadeShader, m_RichBox);
 
     nvnCommandBufferBarrier(buffer.currentNvn(), 0x11);
     {
         std::shared_ptr<FrameBuffer> fb = m_Manager->m_FrameBuffer;
-        fb->setRenderTargets(buffer);
+        fb->setRenderTarget(buffer, 0);
     }
     m_Manager->setScreenViewport(buffer);
-    m_CopyShader->load(buffer.current());
-    buffer.current().SetTextureAndSampler(0, nn::gfx::ShaderStage_Pixel, m_ShadowTexture->getSlot(),
-                                          m_SamplerSlot);
+    m_CopyShader->m_Program->Load(&buffer.current());
+    {
+        s32 current = buffer.m_Current;
+        nn::gfx::DescriptorSlot shadowSlot = m_ShadowTexture->getSlot();
+        buffer.m_Buffers[current].SetTextureAndSampler(0, nn::gfx::ShaderStage_Pixel, shadowSlot, m_SamplerSlot);
+    }
     buffer.current().SetBlendState(&m_Blend);
     buffer.current().SetDepthStencilState(&m_DepthStencil);
     buffer.current().SetRasterizerState(&this->ScreenSpaceObj::m_Rasterizer);
@@ -733,6 +712,40 @@ void StencilShadowObj::draw(CommandBuffer& buffer) {
 }
 
 void StencilShadowObj::_initializeVolumePrimitive() {
+    nn::gfx::Device* device = &m_Manager->m_Device;
+    m_VertexLayout.addAttribute(0, nn::gfx::AttributeFormat_32_32_32_32_Float);
+    m_VertexLayout.addAttribute(1, nn::gfx::AttributeFormat_32_32_32_Float);
+    m_VertexLayout.initialize(0x1c);
+
+    GpuMemory* bufferMemory = m_Manager->m_BufferMemory;
+    m_VertexCount = 0x18;
+    m_IndexCount = 0x6c;
+    {
+        nn::gfx::BufferInfo bufInfo = {};
+        bufInfo.SetDefault();
+        bufInfo.SetSize(sizeof(s_VolumeVertices));
+        bufInfo.SetGpuAccessFlags(nn::gfx::GpuAccess_VertexBuffer);
+        size_t align = nn::gfx::Buffer::GetBufferAlignment(device, bufInfo);
+        ptrdiff_t offset = bufferMemory->allocate(align, sizeof(s_VolumeVertices));
+        m_VertexBuffer.Initialize(device, bufInfo, &bufferMemory->m_Pool, offset, bufInfo.GetSize());
+        std::memcpy(m_VertexBuffer.Map(), s_VolumeVertices, sizeof(s_VolumeVertices));
+        m_VertexBuffer.Unmap();
+    }
+    {
+        nn::gfx::BufferInfo bufInfo = {};
+        bufInfo.SetDefault();
+        bufInfo.SetSize(sizeof(s_VolumeIndices));
+        bufInfo.SetGpuAccessFlags(nn::gfx::GpuAccess_IndexBuffer);
+        size_t align = nn::gfx::Buffer::GetBufferAlignment(device, bufInfo);
+        ptrdiff_t offset = bufferMemory->allocate(align, sizeof(s_VolumeIndices));
+        m_IndexBuffer.Initialize(device, bufInfo, &bufferMemory->m_Pool, offset, bufInfo.GetSize());
+        std::memcpy(m_IndexBuffer.Map(), s_VolumeIndices, sizeof(s_VolumeIndices));
+        m_IndexBuffer.Unmap();
+    }
+
+    util::InitializeBlendState(&m_VolumeBlendState, 0, 1, 0xf, false);
+
+    util::InitializeRasterizerState(&m_Rasterizer, nullptr);
     // 0x710036f2d0
     util::InitializeRasterizerState(&m_VolumeRasterizer, [](nn::gfx::RasterizerStateInfo& info) {
         info.SetCullMode(nn::gfx::CullMode_Back);

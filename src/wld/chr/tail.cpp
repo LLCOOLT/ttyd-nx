@@ -1,6 +1,7 @@
 // wld::chr::Tail: the tail a character trails (Vivian's in a battle and on the field).
 
 #include "wld/chr/chr.h"
+#include "wld/chr/parts.h"
 
 #include <cmath>
 #include <cstdio>
@@ -42,6 +43,11 @@ namespace {
 // as std::vector<math::Vec3> for callers that call clear(). Keep chr.h untouched and cast here
 // until Chr::Chr / Chr::~Chr map the full 0x80-byte object.
 struct TailImpl {
+    explicit TailImpl(Chr* chr)
+        : m_Chr(chr), m_Frame(0), m_Points(), m_HasPosY(false), m_HasFixPos(false), m_PosY(0.0f), m_FixPos(),
+          m_Enabled(true), m_Quat(nn::util::Quaternion::ConstantIdentity), m_ModelName(), m_IsMobjOrItem(false),
+          m_CheckedMobjOrItem(false) {}
+
     Chr* m_Chr;                       // 0x00
     u32 m_Frame;                      // 0x08
     u8 pad_0c[4];
@@ -94,6 +100,11 @@ inline void SetRotateXyz(math::Mtx43& m, const math::Vec3& v) {
 }
 
 }  // namespace
+
+// The tail of `chr` (Chr's constructor, which takes it from this unit at the link; provisional name).
+Tail* CreateTail(Chr* chr) {
+    return reinterpret_cast<Tail*>(new TailImpl(chr));
+}
 
 // 0x7100943984
 void Tail::update() {

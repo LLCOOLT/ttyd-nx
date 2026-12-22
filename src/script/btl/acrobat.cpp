@@ -11,6 +11,7 @@
 #include "as/handle.h"
 #include "as/register.h"
 #include "as/string.h"
+#include "fake.h"
 #include "gfx/camera.h"
 #include "gfx/models/scissor_obj.h"
 #include "gfx/scene_obj.h"
@@ -97,26 +98,81 @@ inline s32 CountReels(s32 state) {
     return count;
 }
 
-// The members seated whose status is in [`low`, `high`].
-inline s32 CountMembers(AudienceWork* audience, s32 low, s32 high) {
-    s32 count = 0;
-    for (s32 i = 0; i < AUDIENCE_MAX; i++) {
-        AudienceMember* member = &audience->m_Members[i];
-        if ((member->m_Flags & AUDIENCE_FLAG_SEATED_MASK) == 1 && static_cast<u32>(member->m_Status - low) <=
-                                                                       static_cast<u32>(high - low)) {
-            count++;
-        }
-    }
-    return count;
+// A copy of the event `handle`.
+inline as::ContextHandle CopyEvent(const as::ContextHandle& handle) {
+    as::ContextHandle copy;
+    copy = handle;
+    return copy;
 }
 
-// The camera back to its default mode at the normal speed.
-inline void ResetCamera(BattleCamera* camera) {
-    camera->setMode(0, 0);
-    if (camera->m_PriLimit < 1) {
-        camera->m_MoveSpeedLv = 2;
-        camera->m_ZoomSpeedLv = 2;
+// Whether the event `handle` still runs.
+inline bool IsEventRunning(as::ContextHandle handle) {
+    return unit::IsRunningEvent(handle);
+}
+
+// Goes to the step `phase` of the slot's sequence, its timer from the start.
+inline void StartPhase(s32 phase) {
+    g_BreakSlotWork.m_Phase = phase;
+    g_BreakSlotWork.m_PhaseTimer = 0.0f;
+}
+
+// Puts `reel` in the state `state`, its frame count from the start.
+inline void StartReelState(BreakSlotReel* reel, s32 state) {
+    reel->m_State = state;
+    reel->m_Count = 0.0f;
+}
+
+// How many neighbouring reels show the same item (2: a BINGO).
+inline s32 CountMatches() {
+    BreakSlotReel* reels = g_BreakSlotWork.m_Reels;
+    return (reels[0].m_Item == reels[1].m_Item) + (reels[1].m_Item == reels[2].m_Item);
+}
+
+// The slot's window opens for the spin.
+inline void StartSpinUI(wld::btl::ui::UIBreakSlot* slotUI) {
+    if (slotUI->m_State == 2) {
+        return;
     }
+    slotUI->m_Slot->m_Position = math::Vec3(0.0f, 0.0f, -60.0f);
+    slotUI->m_Slot->changeAnime("Slot_Layout_BINGO_Out", 1, 0, 0.0f);
+    slotUI->m_Slot->setAnimeFrame(999.0f, 1);
+    slotUI->m_Slot->changeAnime("Slot_Layout_Base_In", 3, 0, 0.0f);
+    slotUI->m_Slot->changeAnime("Slot_Layout_Start_In", 6, 0, 0.0f);
+    slotUI->m_Slot->show();
+    for (s32 i = 0; i < wld::btl::ui::UIBreakSlot::ICON_NUM; i++) {
+        slotUI->m_Icons[i].m_Layer->hide();
+    }
+    slotUI->m_Key->changeAnime("AC_Parts_Key_Type", 0, 0, 0.0f);
+    slotUI->m_Key->setAnimeFrame(0.0f, 0);
+    slotUI->m_Key->setAnimeSpeed(0.0f, 0);
+    slotUI->m_Key->changeAnime("AC_Parts_Key_Glow_Off", 5, 0, 0.0f);
+    slotUI->m_Key->changeAnime("AC_Parts_Key_Default", 1, 0, 0.0f);
+    slotUI->m_Key->changeAnime("AC_Parts_Key_Dark", 2, 0, 0.0f);
+    slotUI->m_Key->show();
+    slotUI->m_KeyBase->show();
+    slotUI->m_KeyBase->setFollow("Lct_Key", slotUI->m_Key, false);
+    slotUI->m_Slot->setFollow("Lct_Key", slotUI->m_KeyBase, false);
+    snd::se::Play("", "SE_BTL_CMN_Slot_Reach_Spin_Start", snd::Fade(0.0f), 0.0f, 1.0f);
+    slotUI->m_State = 2;
+}
+
+// The camera back to its default mode.
+// FAKE: BattleCamera::setMode(0, 0) written out and always inlined, as the game has it inlined at
+// this call (as CameraSetMode0Inline in seq_phase.cpp).
+__attribute__((always_inline)) inline void ResetCamera(BattleCamera* camera) {
+    if (camera->m_PriLimit > 0) {
+        return;
+    }
+    camera->m_Mode = 0;
+    camera->m_Zoom = 0.0f;
+    camera->m_MoveSpeedLv = 1;
+    camera->m_ModeCount = 0;
+    camera->m_ZoomSpeedLv = 1;
+    camera->m_ModeReset = true;
+    camera->m_Limit = false;
+    camera->m_PosOffset = math::Vec3(0.0f, 0.0f, 0.0f);
+    camera->m_Flags &= ~(CAMERA_FLAG_NO_MOVE_X | CAMERA_FLAG_NO_MOVE_Y | CAMERA_FLAG_NO_MOVE_Z | CAMERA_FLAG_POS_OFFSET);
+    camera->m_ModeStep = 0;
 }
 
 // The key of the pad that stops a reel (the A button).
@@ -126,6 +182,18 @@ const u32 BREAKSLOT_STOP_KEY = 0x100;
 f32 s_UpDown;
 
 }  // namespace
+
+// The key is pressed to stop a reel.
+// FAKE: external linkage, so that it is inlined only in the link: its Fade is not yet part of
+// BattleBreakSlot_Main when the calls there are marked as tail calls.
+void PushKeyUI(wld::btl::ui::UIBreakSlot* slotUI, BreakSlotReel* reel) {
+    slotUI->m_Key->changeAnime("AC_Parts_Key_Pressed", 1, 0, 0.0f);
+    slotUI->m_Key->changeAnime("AC_Parts_Key_Glow", 5, 0, 0.0f);
+    slotUI->m_Slot->changeAnime("Slot_Layout_Start_Out", 6, 0, 0.0f);
+    snd::se::Play("", "SE_BTL_CMN_Slot_PushA", snd::Fade(0.0f), 0.0f, 1.0f);
+    reel->m_State = 11;
+    reel->m_SpinAccel = -1.0f;
+}
 
 // Clears the reels of `work` (inlined into BattleBreakSlot_Init).
 static void ResetReels(BreakSlotWork* work) {
@@ -163,17 +231,13 @@ void BattleBreakSlot_Init(BreakSlotWork* work) {
     work->m_SpinSe.Invalidate();
     work->m_MsgEvent.reset();
     work->m_EffectEvent.reset();
-    work->m_BingoIn = false;
+    work->m_BingoIn = 0;
 }
 
-// 0x7100792b70
+// 0x7100793560
 void BattleBreakSlot_Main() {
     BreakSlotWork& work = g_BreakSlotWork;
     BreakSlotReel* reels = work.m_Reels;
-    f32 step = pouch::g_PouchData->fieldTimeStep;
-    if (work.m_Phase > 9) {
-        return;
-    }
     BattleWork* battle = g_BattleWork;
     switch (work.m_Phase) {
     case 0:
@@ -184,30 +248,19 @@ void BattleBreakSlot_Main() {
                 if (!battle->m_Command->checkConcluded(false)) {
                     snd::se::Play("", "SE_BTL_CMN_Slot_Reach", snd::Fade(0.0f), 0.0f, 1.0f);
                 }
-                work.m_Phase = 1;
+                StartPhase(1);
             } else {
-                work.m_Phase = 2;
+                StartPhase(2);
             }
         }
         break;
     case 2: {
-        f32 timer = work.m_PhaseTimer + step;
-        bool empty0;
-        bool empty1;
+        f32 timer = work.m_PhaseTimer + GetFieldTimeStep();
         if (work.m_PhaseTimer < 60.0f && timer >= 60.0f) {
-            reels[0].m_State = 3;
-            reels[1].m_State = 3;
-            empty0 = false;
-            empty1 = false;
-        } else {
-            empty0 = reels[0].m_State == 0;
-            empty1 = reels[1].m_State == 0;
+            StartReelState(&reels[0], 3);
+            StartReelState(&reels[1], 3);
         }
-        s32 count = empty0 + empty1;
-        if (reels[2].m_State == 0) {
-            count++;
-        }
-        if (count == 3) {
+        if (CountReels(0) == 3) {
             work.m_ReelNo = 0;
             work.m_Phase = 9;
         }
@@ -227,207 +280,178 @@ void BattleBreakSlot_Main() {
             break;
         }
         ResetCamera(battle->m_Camera);
-        wld::btl::ui::UIBreakSlot* slotUI = battle->m_UIManager->getUI<wld::btl::ui::UIBreakSlot>();
-        if (slotUI->m_State != 2) {
-            wld::btl::ui::UILayer* slot = slotUI->m_Slot;
-            slot->m_Position = math::Vec3(0.0f, 0.0f, -60.0f);
-            slot->changeAnime("Slot_Layout_BINGO_Out", 1, 0, 0.0f);
-            slot->setAnimeFrame(999.0f, 1);
-            slot->changeAnime("Slot_Layout_Base_In", 3, 0, 0.0f);
-            slot->changeAnime("Slot_Layout_Start_In", 6, 0, 0.0f);
-            slot->show();
-            for (s32 i = wld::btl::ui::UIBreakSlot::MINISLOT_NUM; i < wld::btl::ui::UIBreakSlot::PART_NUM; i++) {
-                slotUI->m_Parts[i].m_Layer->hide();
-            }
-            wld::btl::ui::UILayer* key = slotUI->m_Key;
-            key->changeAnime("AC_Parts_Key_Type", 0, 0, 0.0f);
-            key->setAnimeFrame(0.0f, 0);
-            key->setAnimeSpeed(0.0f, 0);
-            key->changeAnime("AC_Parts_Key_Glow_Off", 5, 0, 0.0f);
-            key->changeAnime("AC_Parts_Key_Default", 1, 0, 0.0f);
-            key->changeAnime("AC_Parts_Key_Dark", 2, 0, 0.0f);
-            key->show();
-            slotUI->m_KeyBase->show();
-            slotUI->m_KeyBase->setFollow("Lct_Key", slotUI->m_Key, false);
-            slotUI->m_Slot->setFollow("Lct_Key", slotUI->m_KeyBase, false);
-            snd::se::Play("", "SE_BTL_CMN_Slot_Reach_Spin_Start", snd::Fade(0.0f), 0.0f, 1.0f);
-            slotUI->m_State = 2;
-        }
+        StartSpinUI(g_BattleWork->m_UIManager->getUI<wld::btl::ui::UIBreakSlot>());
         // The reels that came in start to spin (8), the stopped ones go on (6).
         for (s32 i = 0; i < BREAKSLOT_REEL_NUM; i++) {
-            if (reels[i].m_State == 8) {
+            if (reels[i].m_State == 6) {
+                reels[i].m_State = 7;
+            } else if (reels[i].m_State == 8) {
                 work.m_Phase = 4;
                 work.m_PhaseTimer = 0.0f;
                 reels[i].m_State = 9;
                 work.m_SpinSe = snd::se::Play("", "SE_BTL_CMN_Slot_Reach_Spin_lp", snd::Fade(0.0f), 0.0f, 1.0f);
-            } else if (reels[i].m_State == 6) {
-                reels[i].m_State = 7;
             }
         }
         break;
     }
     case 4: {
         if (CountReels(12) == 3) {
-            work.m_Phase = 5;
-            work.m_PhaseTimer = 0.0f;
+            StartPhase(5);
             if (work.m_SpinSe.isValid()) {
-                snd::se::Stop(work.m_SpinSe, snd::Fade(0.0f));
+                work.m_SpinSe.Get<snd::Voice>()->Stop(snd::Fade(0.0f), false);
             }
             return;
         }
-        f32 timer = work.m_PhaseTimer;
         if ((g_BtlPads[0].m_Trigger[0] & BREAKSLOT_STOP_KEY) && work.m_PhaseTimer >= 15.0f) {
             // A press stops the first reel still spinning.
             BreakSlotReel* reel = nullptr;
-            for (s32 i = 0; i < BREAKSLOT_REEL_NUM; i++) {
-                if (reels[i].m_State == 10) {
-                    reel = &reels[i];
-                    break;
-                }
+            if (reels[0].m_State == 10) {
+                reel = &reels[0];
+            } else if (reels[1].m_State == 10) {
+                reel = &reels[1];
+            } else if (reels[2].m_State == 10) {
+                reel = &reels[2];
             }
-            if (reel == nullptr) {
-                work.m_PhaseTimer = pouch::g_PouchData->fieldTimeStep + work.m_PhaseTimer;
-                break;
+            if (reel != nullptr) {
+                PushKeyUI(battle->m_UIManager->getUI<wld::btl::ui::UIBreakSlot>(), reel);
             }
-            wld::btl::ui::UIBreakSlot* slotUI = battle->m_UIManager->getUI<wld::btl::ui::UIBreakSlot>();
-            slotUI->m_Key->changeAnime("AC_Parts_Key_Pressed", 1, 0, 0.0f);
-            slotUI->m_Key->changeAnime("AC_Parts_Key_Glow", 5, 0, 0.0f);
-            slotUI->m_Slot->changeAnime("Slot_Layout_Start_Out", 6, 0, 0.0f);
-            snd::se::Play("", "SE_BTL_CMN_Slot_PushA", snd::Fade(0.0f), 0.0f, 1.0f);
-            reel->m_State = 11;
-            reel->m_SpinAccel = -1.0f;
-            timer = work.m_PhaseTimer;
         }
-        work.m_PhaseTimer = pouch::g_PouchData->fieldTimeStep + timer;
+        work.m_PhaseTimer += GetFieldTimeStep();
         if (reels[2].m_State == 10) {
             wld::btl::ui::UIBreakSlot* slotUI = g_BattleWork->m_UIManager->getUI<wld::btl::ui::UIBreakSlot>();
             slotUI->m_Key->changeAnime("AC_Parts_Key_Repeat", 1, 0, 0.0f);
             slotUI->m_Key->changeAnime("AC_Parts_Key_Light", 2, 0, 0.0f);
-            return;
         }
         break;
     }
-    case 5: {
-        s32 matches = (reels[1].m_Item == reels[2].m_Item) + (reels[0].m_Item == reels[1].m_Item);
+    case 5:
         if (work.m_PhaseTimer >= 20.0f) {
             wld::btl::ui::UIBreakSlot* slotUI = battle->m_UIManager->getUI<wld::btl::ui::UIBreakSlot>();
             slotUI->m_Key->hide();
             slotUI->m_KeyBase->hide();
-            if (matches < 2) {
-                work.m_Phase = 8;
-                for (s32 i = 0; i < BREAKSLOT_REEL_NUM; i++) {
-                    reels[i].m_State = 14;
-                }
-            } else {
+            if (CountMatches() >= 2) {
                 work.m_Phase = 6;
                 for (s32 i = 0; i < BREAKSLOT_REEL_NUM; i++) {
-                    reels[i].m_State = 13;
+                    StartReelState(&reels[i], 13);
+                }
+            } else {
+                work.m_Phase = 8;
+                for (s32 i = 0; i < BREAKSLOT_REEL_NUM; i++) {
+                    StartReelState(&reels[i], 14);
                 }
             }
         } else if (work.m_PhaseTimer == 0.0f) {
-            if (matches < 2) {
-                const char* se = reels[0].m_Item == wld::btl::ui::BREAKSLOT_ITEM_KIND_DOKU_KINOKO ? "SE_BTL_CMN_Slot_Miss_Stop_Poison"
-                                                                                    : "SE_BTL_CMN_Slot_Miss_Stop";
-                snd::se::Play("", se, snd::Fade(0.0f), 0.0f, 1.0f);
-                g_BattleWork->m_UIManager->getUI<wld::btl::ui::UIBreakSlot>()->startMiss();
-            } else {
-                const char* se;
-                if (reels[2].m_Item == wld::btl::ui::BREAKSLOT_ITEM_KIND_STAR || reels[2].m_Item == wld::btl::ui::BREAKSLOT_ITEM_KIND_SHINE) {
-                    se = "SE_BTL_CMN_Slot_Star_Stop";
-                } else if (reels[2].m_Item == wld::btl::ui::BREAKSLOT_ITEM_KIND_DOKU_KINOKO) {
+            if (CountMatches() >= 2) {
+                switch (reels[2].m_Item) {
+                case wld::btl::ui::BREAKSLOT_ITEM_KIND_DOKU_KINOKO:
                     snd::se::Play("", "SE_BTL_CMN_Slot_Poison_Stop", snd::Fade(0.0f), 0.0f, 1.0f);
-                    se = "SE_BTL_CMN_Slot_Poison_Bingo";
-                } else {
-                    se = "SE_BTL_CMN_Slot_Success_Stop";
+                    snd::se::Play("", "SE_BTL_CMN_Slot_Poison_Bingo", snd::Fade(0.0f), 0.0f, 1.0f);
+                    break;
+                case wld::btl::ui::BREAKSLOT_ITEM_KIND_STAR:
+                    snd::se::Play("", "SE_BTL_CMN_Slot_Star_Stop", snd::Fade(0.0f), 0.0f, 1.0f);
+                    break;
+                case wld::btl::ui::BREAKSLOT_ITEM_KIND_SHINE:
+                    snd::se::Play("", "SE_BTL_CMN_Slot_Star_Stop", snd::Fade(0.0f), 0.0f, 1.0f);
+                    break;
+                default:
+                    snd::se::Play("", "SE_BTL_CMN_Slot_Success_Stop", snd::Fade(0.0f), 0.0f, 1.0f);
+                    break;
                 }
-                snd::se::Play("", se, snd::Fade(0.0f), 0.0f, 1.0f);
                 g_BattleWork->m_UIManager->getUI<wld::btl::ui::UIBreakSlot>()->startBingo();
+            } else {
+                if (reels[0].m_Item == wld::btl::ui::BREAKSLOT_ITEM_KIND_DOKU_KINOKO) {
+                    snd::se::Play("", "SE_BTL_CMN_Slot_Miss_Stop_Poison", snd::Fade(0.0f), 0.0f, 1.0f);
+                } else {
+                    snd::se::Play("", "SE_BTL_CMN_Slot_Miss_Stop", snd::Fade(0.0f), 0.0f, 1.0f);
+                }
+                g_BattleWork->m_UIManager->getUI<wld::btl::ui::UIBreakSlot>()->startMiss();
             }
         }
-        work.m_PhaseTimer = pouch::g_PouchData->fieldTimeStep + work.m_PhaseTimer;
+        work.m_PhaseTimer += GetFieldTimeStep();
         break;
-    }
     case 6:
         if (CountReels(0) == 3) {
             work.m_Flags |= wld::btl::ui::BATTLE_BREAKSLOT_FLAG_IN_EFFECT;
-            work.m_Phase = 7;
+            StartPhase(7);
         }
         break;
     case 7: {
         // The BINGO plays out.
         AudienceWork* audience = battle->m_Audience;
-        if (unit::IsRunningEvent(battle->m_StageWork->m_NozzleTurnEvent[2])) {
+        f32 now = work.m_PhaseTimer;
+        f32 timer = now + GetFieldTimeStep();
+        if (IsEventRunning(battle->m_StageWork->m_NozzleTurnEvent[2])) {
             return;
         }
-        f32 timer = work.m_PhaseTimer + pouch::g_PouchData->fieldTimeStep;
-        s32 item = reels[0].m_Item;
-        if (work.m_PhaseTimer < 20.0f && timer >= 20.0f && item == wld::btl::ui::BREAKSLOT_ITEM_KIND_DOKU_KINOKO) {
-            // The poisonous mushroom waits longer before the audience leaves.
+        if (now < 20.0f && timer >= 20.0f && reels[0].m_Item == wld::btl::ui::BREAKSLOT_ITEM_KIND_DOKU_KINOKO) {
+            // The poisonous mushroom goes straight on to the audience leaving.
             work.m_PhaseTimer = 40.0f;
             return;
         }
-        if (work.m_PhaseTimer < 70.0f && timer >= 70.0f && item < 5) {
-            const char* effect = nullptr;
-            switch (item) {
+        if (now < 70.0f && timer >= 70.0f) {
+            switch (reels[0].m_Item) {
             case wld::btl::ui::BREAKSLOT_ITEM_KIND_KINOKO:
-                effect = "breakslot_kinoko_effect";
-                break;
-            case wld::btl::ui::BREAKSLOT_ITEM_KIND_FLOWER:
-                effect = "breakslot_flower_effect";
-                break;
-            case wld::btl::ui::BREAKSLOT_ITEM_KIND_STAR:
-                effect = "breakslot_star_effect";
-                break;
-            case wld::btl::ui::BREAKSLOT_ITEM_KIND_SHINE:
-                effect = "breakslot_shine_effect";
-                break;
-            case wld::btl::ui::BREAKSLOT_ITEM_KIND_DOKU_KINOKO:
-                effect = "breakslot_doku_kinoko_effect";
-                break;
-            }
-            work.m_EffectEvent = unit::RunEvent(g_BreakSlotScript.getAs<res::ResScript>(), "breakslot", 0, effect, 0);
-            switch (item) {
-            case wld::btl::ui::BREAKSLOT_ITEM_KIND_KINOKO:
+                work.m_EffectEvent = unit::RunEvent(g_BreakSlotScript.getAs<res::ResScript>(), "breakslot", 0,
+                                                    "breakslot_kinoko_effect", 0);
                 work.m_BreakTurn = static_cast<s32>(data::GetParamData("BINGO_SLOT_BREAK_TURN_KINOKO", 0)->m_Value);
                 work.m_BreakRate = data::GetParamData("BINGO_SLOT_BREAK_AP_RATE_KINOKO", 0)->m_Value;
                 break;
             case wld::btl::ui::BREAKSLOT_ITEM_KIND_FLOWER:
+                work.m_EffectEvent = unit::RunEvent(g_BreakSlotScript.getAs<res::ResScript>(), "breakslot", 0,
+                                                    "breakslot_flower_effect", 0);
                 work.m_BreakTurn = static_cast<s32>(data::GetParamData("BINGO_SLOT_BREAK_TURN_FLOWER", 0)->m_Value);
                 work.m_BreakRate = data::GetParamData("BINGO_SLOT_BREAK_AP_RATE_FLOWER", 0)->m_Value;
                 break;
             case wld::btl::ui::BREAKSLOT_ITEM_KIND_STAR:
+                work.m_EffectEvent = unit::RunEvent(g_BreakSlotScript.getAs<res::ResScript>(), "breakslot", 0,
+                                                    "breakslot_star_effect", 0);
                 work.m_BreakTurn = static_cast<s32>(data::GetParamData("BINGO_SLOT_BREAK_TURN_STAR", 0)->m_Value);
                 work.m_BreakRate = data::GetParamData("BINGO_SLOT_BREAK_AP_RATE_STAR", 0)->m_Value;
                 break;
             case wld::btl::ui::BREAKSLOT_ITEM_KIND_SHINE:
+                work.m_EffectEvent = unit::RunEvent(g_BreakSlotScript.getAs<res::ResScript>(), "breakslot", 0,
+                                                    "breakslot_shine_effect", 0);
                 work.m_BreakTurn = static_cast<s32>(data::GetParamData("BINGO_SLOT_BREAK_TURN_SHINE", 0)->m_Value);
                 work.m_BreakRate = data::GetParamData("BINGO_SLOT_BREAK_AP_RATE_SHINE", 0)->m_Value;
                 break;
+            case wld::btl::ui::BREAKSLOT_ITEM_KIND_DOKU_KINOKO:
+                work.m_EffectEvent = unit::RunEvent(g_BreakSlotScript.getAs<res::ResScript>(), "breakslot", 0,
+                                                    "breakslot_doku_kinoko_effect", 0);
+                break;
             }
-            // TODO: the camera's mode for the effect and the badge ITEM_BADGE_COIN_MODORU
-            // (0x7100793c84-0x7100793d50) are not written.
         }
-        if (work.m_PhaseTimer < 10.0f && timer >= 10.0f) {
+        if (now < 10.0f && timer >= 10.0f) {
             // The audience comes in: half the stage, the whole stage, or leaves for the poison.
-            BattleWork* now = g_BattleWork;
-            if (reels[0].m_Item < 5) {
-                now->m_Camera->setMode(0, 7);
-                now = g_BattleWork;
-                if (now->m_Camera->m_PriLimit < 1) {
-                    now->m_Camera->m_MoveSpeedLv = 2;
-                    now->m_Camera->m_ZoomSpeedLv = 2;
+            switch (reels[0].m_Item) {
+            case wld::btl::ui::BREAKSLOT_ITEM_KIND_KINOKO:
+            case wld::btl::ui::BREAKSLOT_ITEM_KIND_FLOWER:
+            case wld::btl::ui::BREAKSLOT_ITEM_KIND_STAR:
+            case wld::btl::ui::BREAKSLOT_ITEM_KIND_SHINE:
+            case wld::btl::ui::BREAKSLOT_ITEM_KIND_DOKU_KINOKO:
+                g_BattleWork->m_Camera->setMode(0, 7);
+                BattleCamera* camera = g_BattleWork->m_Camera;
+                if (camera->m_PriLimit <= 0) {
+                    camera->m_MoveSpeedLv = 2;
+                    camera->m_ZoomSpeedLv = 2;
                 }
+                break;
             }
-            if (now->m_BattleFlags & BATTLEFLAG_BATTLE_ON_AUDIENCE_AREA) {
-                now->m_Camera->setMode(0, 0);
+            if (g_BattleWork->m_BattleFlags & BATTLEFLAG_BATTLE_ON_AUDIENCE_AREA) {
+                g_BattleWork->m_Camera->setMode(0, 0);
             }
             s_UpDown = 0.0f;
-            if (reels[0].m_Item < 3) {
+            switch (reels[0].m_Item) {
+            case wld::btl::ui::BREAKSLOT_ITEM_KIND_KINOKO:
+            case wld::btl::ui::BREAKSLOT_ITEM_KIND_FLOWER:
+            case wld::btl::ui::BREAKSLOT_ITEM_KIND_STAR:
                 s_UpDown = static_cast<f32>(audience->addNum(audience->m_Max / 2));
-            } else if (reels[0].m_Item == wld::btl::ui::BREAKSLOT_ITEM_KIND_SHINE) {
+                break;
+            case wld::btl::ui::BREAKSLOT_ITEM_KIND_SHINE:
                 s_UpDown = static_cast<f32>(audience->addNum(audience->m_Max));
-            } else if (reels[0].m_Item == wld::btl::ui::BREAKSLOT_ITEM_KIND_DOKU_KINOKO) {
+                break;
+            case wld::btl::ui::BREAKSLOT_ITEM_KIND_DOKU_KINOKO:
                 s_UpDown = static_cast<f32>(audience->addNum(-audience->m_Max));
+                break;
             }
             if (g_BattleWork->m_BattleFlags & BATTLEFLAG_BATTLE_ON_AUDIENCE_AREA) {
                 s_UpDown = 0.0f;
@@ -435,75 +459,83 @@ void BattleBreakSlot_Main() {
             audience->addTargetNum(0.0f, s_UpDown);
             if (s_UpDown > 0.0f) {
                 audience->soundBingoIn(s_UpDown);
-                work.m_BingoIn = true;
+                work.m_BingoIn = 1;
             } else if (s_UpDown < 0.0f) {
                 audience->soundBingoOut(-s_UpDown, false);
-                work.m_BingoIn = true;
+                work.m_BingoIn = 1;
             }
             if (s_UpDown >= 0.0f) {
                 audience->soundFever(false);
             }
         }
-        if (timer > 10.0f && work.m_BingoIn) {
-            // The voice of the audience coming in ends once most of it has sat down.
-            s32 coming = CountMembers(audience, 12, 16);
-            if (coming == 0) {
-                StopBingoVoice();
-                work.m_BingoIn = false;
+        // The voice of the audience coming in ends once most of it has sat down.
+        u32 off = !(timer > 10.0f && work.m_BingoIn);
+        if (!off) {
+            if (audience->countStatus(12, 16) == 0) {
+                audience->soundBingoStop();
+                work.m_BingoIn = 0;
             } else {
-                s32 seated = 0;
-                for (s32 i = 0; i < AUDIENCE_MAX; i++) {
-                    if ((audience->m_Members[i].m_Flags & AUDIENCE_FLAG_SEATED_MASK) == 1) {
-                        seated++;
+                // FAKE (docs/FAKES.md): main tests the same condition (one bit) again here.
+                FAKE_VALUE(off);
+                if (!(off & 1)) {
+                    s32 seated = 0;
+                    for (s32 i = 0; i < AUDIENCE_MAX; i++) {
+                        if ((audience->m_Members[i].m_Flags & AUDIENCE_FLAG_SEATED_MASK) == 1) {
+                            seated++;
+                        }
                     }
-                }
-                if (static_cast<f32>(seated) * 0.4f < static_cast<f32>(CountMembers(audience, 12, 16))) {
-                    // The timer waits while the audience comes in.
-                    work.m_PhaseTimer = work.m_PhaseTimer + pouch::g_PouchData->fieldTimeStep * -0.5f;
+                    f32 entering = static_cast<f32>(audience->countStatus(12, 16));
+                    if (static_cast<f32>(seated) * 0.4f < entering) {
+                        // The timer waits while the audience comes in.
+                        work.m_PhaseTimer += GetFieldTimeStep() * -0.5f;
+                    }
                 }
             }
         }
-        if (timer >= 160.0f && CountMembers(audience, 12, 16) == 0) {
+        if (timer >= 160.0f && audience->countStatus(12, 16) == 0) {
             g_BattleWork->m_Camera->setMode(0, 0);
             BattleCamera* camera = g_BattleWork->m_Camera;
             if (camera->m_PriLimit < 1) {
                 camera->m_Flags &= ~3u;
             }
         }
-        if (timer >= 210.0f && !unit::IsRunningEvent(work.m_EffectEvent)) {
-            // The effect is over: the result is announced.
-            if (work.m_BingoIn) {
-                StopBingoVoice();
-                work.m_BingoIn = false;
-            }
-            if (work.m_Flags & wld::btl::ui::BATTLE_BREAKSLOT_FLAG_BLACK_PEACH2) {
-                work.m_Flags = (work.m_Flags & ~0x1cu) | 8;
-            }
-            work.m_Flags &= ~wld::btl::ui::BATTLE_BREAKSLOT_FLAG_IN_EFFECT;
-            work.m_Phase = 9;
-            const char* msg = nullptr;
-            switch (reels[0].m_Item) {
-            case wld::btl::ui::BREAKSLOT_ITEM_KIND_KINOKO:
-                msg = "breakslot_msg_hp_max";
-                break;
-            case wld::btl::ui::BREAKSLOT_ITEM_KIND_FLOWER:
-                msg = "breakslot_msg_fp_max";
-                break;
-            case wld::btl::ui::BREAKSLOT_ITEM_KIND_STAR:
-                msg = "breakslot_msg_star_max";
-                break;
-            case wld::btl::ui::BREAKSLOT_ITEM_KIND_SHINE:
-                msg = "breakslot_msg_super_max";
-                break;
-            case wld::btl::ui::BREAKSLOT_ITEM_KIND_DOKU_KINOKO:
-                msg = "breakslot_msg_fault";
-                break;
-            }
-            if (msg != nullptr) {
-                work.m_MsgEvent = unit::RunEvent(g_BreakSlotScript.getAs<res::ResScript>(), "breakslot_msg", 0, msg, 0);
+        if (timer >= 210.0f) {
+            if (!IsEventRunning(CopyEvent(work.m_EffectEvent))) {
+                // The effect is over: the result is announced.
+                if (work.m_BingoIn) {
+                    audience->soundBingoStop();
+                    work.m_BingoIn = 0;
+                }
+                work.m_Phase = 9;
+                if (work.m_Flags & wld::btl::ui::BATTLE_BREAKSLOT_FLAG_BLACK_PEACH2) {
+                    work.m_Flags = (work.m_Flags & ~0x1cu) | 8;
+                }
+                work.m_Flags &= ~wld::btl::ui::BATTLE_BREAKSLOT_FLAG_IN_EFFECT;
+                switch (reels[0].m_Item) {
+                case wld::btl::ui::BREAKSLOT_ITEM_KIND_KINOKO:
+                    work.m_MsgEvent = unit::RunEvent(g_BreakSlotScript.getAs<res::ResScript>(), "breakslot_msg", 0,
+                                                     "breakslot_msg_hp_max", 0);
+                    break;
+                case wld::btl::ui::BREAKSLOT_ITEM_KIND_FLOWER:
+                    work.m_MsgEvent = unit::RunEvent(g_BreakSlotScript.getAs<res::ResScript>(), "breakslot_msg", 0,
+                                                     "breakslot_msg_fp_max", 0);
+                    break;
+                case wld::btl::ui::BREAKSLOT_ITEM_KIND_STAR:
+                    work.m_MsgEvent = unit::RunEvent(g_BreakSlotScript.getAs<res::ResScript>(), "breakslot_msg", 0,
+                                                     "breakslot_msg_star_max", 0);
+                    break;
+                case wld::btl::ui::BREAKSLOT_ITEM_KIND_SHINE:
+                    work.m_MsgEvent = unit::RunEvent(g_BreakSlotScript.getAs<res::ResScript>(), "breakslot_msg", 0,
+                                                     "breakslot_msg_super_max", 0);
+                    break;
+                case wld::btl::ui::BREAKSLOT_ITEM_KIND_DOKU_KINOKO:
+                    work.m_MsgEvent = unit::RunEvent(g_BreakSlotScript.getAs<res::ResScript>(), "breakslot_msg", 0,
+                                                     "breakslot_msg_fault", 0);
+                    break;
+                }
             }
         }
-        work.m_PhaseTimer = pouch::g_PouchData->fieldTimeStep + work.m_PhaseTimer;
+        work.m_PhaseTimer += GetFieldTimeStep();
         break;
     }
     case 8:
@@ -513,7 +545,6 @@ void BattleBreakSlot_Main() {
         break;
     case 9:
         work.m_Phase = 0;
-        work.m_PhaseTimer = 0.0f;
         break;
     }
 }
@@ -585,9 +616,8 @@ void BattleBreakSlot_PointInc() {
         slotUI->m_Layout->m_Position = math::Vec3(0.0f, 0.0f, 0.0f);
         slotUI->m_Layout->hideLocator("Num_Audience");
         slotUI->m_Layout->show();
-        slotUI->m_MiniSlot->hide();
         for (s32 i = 0; i < wld::btl::ui::UIBreakSlot::MINISLOT_NUM; i++) {
-            slotUI->m_Parts[i].m_Layer->hide();
+            slotUI->m_MiniSlots[i].m_Layer->hide();
         }
         slotUI->m_SetupDone = true;
         slotUI->m_State = 1;
@@ -804,16 +834,20 @@ namespace ui {
 
 // 0x7100795600
 UIBreakSlot::UIBreakSlot(Manager* manager)
-    : UIBase(manager), m_Layout(nullptr), m_Slot(nullptr), m_MiniSlot(nullptr) {
+    : UIBase(manager), m_Layout(nullptr), m_Slot(nullptr) {
     // FAKE: (docs/FAKES.md) part 0's scale is set once more before the loop. Without a non-zero
     // store right after the parts' default constructors, MemCpyOpt folds part 0's m_Pos into its
     // default-constructor memset, which main keeps a q store.
-    m_Parts[0].m_Scale = math::Vec3(1.0f, 1.0f, 1.0f);
-    // Main runs the loop one part past the array: it also writes 0x540/0x550 and m_Key (0x560).
-    for (s32 i = 0; i <= PART_NUM; i++) {
-        m_Parts[i].m_Pos = math::Vec3(0.0f, 0.0f, 0.0f);
-        m_Parts[i].m_Scale = math::Vec3(1.0f, 1.0f, 1.0f);
-        m_Parts[i].m_Layer = nullptr;
+    m_MiniSlots[0].m_Scale = math::Vec3(1.0f, 1.0f, 1.0f);
+    for (s32 i = 0; i < MINISLOT_NUM; i++) {
+        m_MiniSlots[i].m_Layer = nullptr;
+        m_MiniSlots[i].m_Pos = math::Vec3(0.0f, 0.0f, 0.0f);
+        m_MiniSlots[i].m_Scale = math::Vec3(1.0f, 1.0f, 1.0f);
+    }
+    for (s32 i = 0; i < ICON_NUM; i++) {
+        m_Icons[i].m_Layer = nullptr;
+        m_Icons[i].m_Pos = math::Vec3(0.0f, 0.0f, 0.0f);
+        m_Icons[i].m_Scale = math::Vec3(1.0f, 1.0f, 1.0f);
     }
     m_Key = nullptr;
     m_KeyBase = nullptr;
@@ -834,20 +868,17 @@ void UIBreakSlot::entry() {
     m_Slot = new UILayer(m_Manager);
     addChild(m_Slot);
     m_Slot->load("base_slot", "ui/battle", "Slot_Layout");
-    m_MiniSlot = new UILayer(m_Manager);
-    addChild(m_MiniSlot);
-    m_MiniSlot->load("minislot", "ui/battle", "MiniSlot");
     #pragma clang loop unroll(full)
     for (s32 i = 0; i < MINISLOT_NUM; i++) {
-        m_Parts[i].m_Layer = new UILayer(m_Manager);
-        addChild(m_Parts[i].m_Layer);
-        m_Parts[i].m_Layer->load("minislot", "ui/battle", "MiniSlot");
+        m_MiniSlots[i].m_Layer = new UILayer(m_Manager);
+        addChild(m_MiniSlots[i].m_Layer);
+        m_MiniSlots[i].m_Layer->load("minislot", "ui/battle", "MiniSlot");
     }
     #pragma clang loop unroll(full)
-    for (s32 i = MINISLOT_NUM; i < PART_NUM; i++) {
-        m_Parts[i].m_Layer = new UILayer(m_Manager);
-        addChild(m_Parts[i].m_Layer);
-        m_Parts[i].m_Layer->load("slot", "ui/battle", "Slot_Icon");
+    for (s32 i = 0; i < UIBreakSlot::ICON_NUM; i++) {
+        m_Icons[i].m_Layer = new UILayer(m_Manager);
+        addChild(m_Icons[i].m_Layer);
+        m_Icons[i].m_Layer->load("slot", "ui/battle", "Slot_Icon");
     }
     m_KeyBase = new UILayer(m_Manager);
     addChild(m_KeyBase);
@@ -863,10 +894,12 @@ void UIBreakSlot::entry() {
 // 0x7100797234
 void UIBreakSlot::release() {
     UIBase::release();
-    for (s32 i = 0; i < PART_NUM; i++) {
-        m_Parts[i].m_Layer = nullptr;
+    for (s32 i = 0; i < MINISLOT_NUM; i++) {
+        m_MiniSlots[i].m_Layer = nullptr;
     }
-    m_MiniSlot = nullptr;
+    for (s32 i = 0; i < ICON_NUM; i++) {
+        m_Icons[i].m_Layer = nullptr;
+    }
     m_KeyBase = nullptr;
     m_Key = nullptr;
     m_Layout = nullptr;
@@ -879,451 +912,476 @@ void UIBreakSlot::update() {
     if (!m_Ready) {
         setup();
     }
-    if (static_cast<u32>(m_State - 1) >= 2) {
-        return;
-    }
-    // The reels' icons move from the mini slots' locators.
-    math::Vec3 slot1 = m_Layout->getLocatorWorldPos("Lct_Minislot_1");
-    math::Vec3 slot2 = m_Layout->getLocatorWorldPos("Lct_Minislot_2");
-    f32 rate = FindParamValue("BINGO_SLOT_3RD_REAL_SPEED") / 100.0f;
-    f32 low = slot1.get_y() - 96.0f;
-    f32 spacing = slot2.get_x() - slot1.get_x();
-    f32 step = pouch::g_PouchData->fieldTimeStep;
-    for (s32 i = 0; i < BREAKSLOT_REEL_NUM; i++) {
-        BreakSlotReel* reel = &g_BreakSlotWork.m_Reels[i];
-        f32 x = slot1.get_x() + spacing * static_cast<f32>(i);
-        switch (reel->m_State) {
-        case 0:
-            reel->m_Flags &= ~BREAKSLOT_REEL_FLAG_DISP;
-            reel->m_Alpha = 0xff;
-            break;
-        case 1: {
-            // The item drops in from above the mini slot, then settles.
-            if (i != 2) {
-                reel->m_Flags |= BREAKSLOT_REEL_FLAG_DISP;
-            }
-            reel->m_Count += pouch::g_PouchData->fieldTimeStep;
-            s32 frame = static_cast<s32>(reel->m_Count);
-            f32 y;
-            if (reel->m_Count <= 5.0f) {
-                y = IntplValue(slot1.get_y() + 96.0f, slot1.get_y(), 0, frame, 5, false);
-            } else {
-                y = IntplValue(slot1.get_y(), low, 4, frame - 5, 20, false);
-            }
-            reel->m_Alpha = 0xff;
-            reel->m_Rot = math::Vec3(0.0f, 0.0f, 0.0f);
-            reel->m_Scale = math::Vec3(1.0f, 1.0f, 1.0f);
-            reel->m_Pivot = math::Vec3(0.0f, 0.0f, 0.0f);
-            reel->m_Pos = math::Vec3(x, y, 0.0f);
-            if (reel->m_Count >= 25.0f) {
-                reel->m_State = 2;
-                s32 index = reel->m_Index + 1;
-                if (index >= reel->m_CardNum) {
-                    index -= reel->m_CardNum;
-                }
-                reel->m_Index = index;
-                reel->m_Item = reel->m_Cards[index];
-                reel->m_Pos = math::Vec3(x, slot1.get_y(), 0.0f);
-            }
-            break;
-        }
-        case 2:
-            reel->m_Rot = math::Vec3(0.0f, 0.0f, 0.0f);
-            reel->m_Scale = math::Vec3(1.0f, 1.0f, 1.0f);
-            reel->m_Pos = math::Vec3(x, slot1.get_y(), 0.0f);
-            if (reel->m_Flags & BREAKSLOT_REEL_FLAG_HIDE) {
-                reel->m_Flags &= ~BREAKSLOT_REEL_FLAG_HIDE;
-                reel->m_State = 3;
-                reel->m_Count = 0.0f;
-            }
-            break;
-        case 3: {
-            // The item drops out of the mini slot and the reel empties.
-            f32 y = IntplValue(slot1.get_y(), low, 0, static_cast<s32>(reel->m_Count), 20, false);
-            reel->m_Rot = math::Vec3(0.0f, 0.0f, 0.0f);
-            reel->m_Scale = math::Vec3(1.0f, 1.0f, 1.0f);
-            reel->m_Pos = math::Vec3(x, y, 0.0f);
-            reel->m_Count += pouch::g_PouchData->fieldTimeStep;
-            if (reel->m_Count > 20.0f) {
-                reel->m_State = 0;
-                reel->m_Count = 0.0f;
+    if (m_State == 1 || m_State == 2) {
+        auto* audience = g_BattleWork->m_Audience;
+        // The reels' icons move from the mini slots' locators.
+        const math::Vec3& lct1 = m_Layout->getLocatorWorldPos("Lct_Minislot_1");
+        const math::Vec3& lct2 = m_Layout->getLocatorWorldPos("Lct_Minislot_2");
+        math::Vec3 slot1 = lct1;
+        math::Vec3 slot2 = lct2;
+        f32 slotY = slot1.get_y();
+        // FAKE (docs/FAKES.md): read here, or IndVarSimplify sinks the lane extract below the parameter search loop.
+        FAKE_USE_FP_VOLATILE(slotY);
+        f32 rate = data::GetParamData("BINGO_SLOT_3RD_REAL_SPEED", 0)->m_Value / 100.0f;
+        f32 top = slotY + 96.0f;
+        f32 low = slotY - 96.0f;
+        f32 spacing = slot2.get_x() - slot1.get_x();
+        BreakSlotReel* reel = g_BreakSlotWork.m_Reels;
+        for (s32 i = 0; i < BREAKSLOT_REEL_NUM; i++, reel++) {
+            switch (reel->m_State) {
+            case 0:
                 reel->m_Flags &= ~BREAKSLOT_REEL_FLAG_DISP;
+                reel->m_Alpha = 0xff;
+                break;
+            case 1: {
+                // The item drops in from above the mini slot, then settles.
+                if (i != 2) {
+                    reel->m_Flags |= BREAKSLOT_REEL_FLAG_DISP;
+                }
+                reel->m_Count += GetFieldTimeStep();
+                s32 frame = static_cast<s32>(reel->m_Count);
+                f32 y;
+                if (reel->m_Count <= 5.0f) {
+                    y = IntplValue(top, slotY, 0, frame, 5, false);
+                } else {
+                    y = IntplValue(slotY, low, 4, frame - 5, 20, false);
+                }
+                reel->m_Alpha = 0xff;
+                reel->m_Rot = math::Vec3(0.0f, 0.0f, 0.0f);
+                math::Vec3 pos(0.0f, 0.0f, 0.0f);
+                pos.set_x(slot1.get_x() + spacing * static_cast<f32>(i));
+                pos.set_y(y);
+                reel->m_Pos = pos;
+                reel->m_Scale = math::Vec3(1.0f, 1.0f, 1.0f);
+                reel->m_Pivot = math::Vec3(0.0f, 0.0f, 0.0f);
+                if (reel->m_Count >= 25.0f) {
+                    reel->m_State = 2;
+                    reel->m_Index++;
+                    if (reel->m_Index >= reel->m_CardNum) {
+                        reel->m_Index -= reel->m_CardNum;
+                    }
+                    reel->m_Item = reel->m_Cards[reel->m_Index];
+                    reel->m_Pos = math::Vec3(slot1.get_x() + spacing * static_cast<f32>(i), slotY, 0.0f);
+                }
+                break;
             }
-            break;
-        }
-        case 4: {
-            // The item drops out of the mini slot, then comes into the big slot.
-            f32 y = IntplValue(slot1.get_y(), low, 0, static_cast<s32>(reel->m_Count), 20, false);
-            reel->m_Rot = math::Vec3(0.0f, 0.0f, 0.0f);
-            reel->m_Scale = math::Vec3(1.0f, 1.0f, 1.0f);
-            reel->m_Pos = math::Vec3(x, y, 0.0f);
-            reel->m_Count += pouch::g_PouchData->fieldTimeStep;
-            if (reel->m_Count > 20.0f) {
-                reel->m_State = 5;
-                reel->m_Count = 0.0f;
-                reel->m_Scroll = math::Vec3(0.0f, -400.0f, 0.0f);
+            case 2:
+                reel->m_Rot = math::Vec3(0.0f, 0.0f, 0.0f);
+                reel->m_Pos = math::Vec3(slot1.get_x() + spacing * static_cast<f32>(i), slotY, 0.0f);
+                reel->m_Scale = math::Vec3(1.0f, 1.0f, 1.0f);
+                if (reel->m_Flags & BREAKSLOT_REEL_FLAG_HIDE) {
+                    reel->m_Flags &= ~BREAKSLOT_REEL_FLAG_HIDE;
+                    reel->m_State = 3;
+                    reel->m_Count = 0.0f;
+                }
+                break;
+            case 3: {
+                // The item drops out of the mini slot and the reel empties.
+                f32 y = IntplValue(slotY, low, 0, static_cast<s32>(reel->m_Count), 20, false);
+                reel->m_Rot = math::Vec3(0.0f, 0.0f, 0.0f);
+                reel->m_Pos = math::Vec3(slot1.get_x() + spacing * static_cast<f32>(i), y, 0.0f);
+                reel->m_Scale = math::Vec3(1.0f, 1.0f, 1.0f);
+                reel->m_Count += GetFieldTimeStep();
+                if (reel->m_Count > 20.0f) {
+                    reel->m_State = 0;
+                    reel->m_Count = 0.0f;
+                    reel->m_Flags &= ~BREAKSLOT_REEL_FLAG_DISP;
+                }
+                break;
             }
-            break;
-        }
-        case 5: {
-            reel->m_Flags |= BREAKSLOT_REEL_FLAG_DISP;
-            f32 y = IntplValue(-400.0f, 0.0f, 0, static_cast<s32>(reel->m_Count), 40, false);
-            reel->m_Rot = math::Vec3(0.0f, 0.0f, 0.0f);
-            reel->m_Scale = math::Vec3(1.0f, 1.0f, 1.0f);
-            reel->m_Scroll = math::Vec3(0.0f, y, 0.0f);
-            reel->m_Count += pouch::g_PouchData->fieldTimeStep;
-            if (reel->m_Count > 40.0f) {
-                reel->m_State = reel->m_Kind == 2 ? 6 : 12;
-                reel->m_Count = 0.0f;
+            case 4: {
+                // The item drops out of the mini slot, then comes into the big slot.
+                f32 y = IntplValue(slotY, low, 0, static_cast<s32>(reel->m_Count), 20, false);
+                reel->m_Rot = math::Vec3(0.0f, 0.0f, 0.0f);
+                reel->m_Pos = math::Vec3(slot1.get_x() + spacing * static_cast<f32>(i), y, 0.0f);
+                reel->m_Scale = math::Vec3(1.0f, 1.0f, 1.0f);
+                reel->m_Count += GetFieldTimeStep();
+                if (reel->m_Count > 20.0f) {
+                    reel->m_State = 5;
+                    reel->m_Count = 0.0f;
+                    reel->m_Scroll = math::Vec3(0.0f, -400.0f, 0.0f);
+                }
+                break;
             }
-            break;
-        }
-        case 7: {
-            // Spins once every icon's "Slot_Icon_In" has played.
-            bool any = false;
-            bool playing = false;
-            for (s32 p = MINISLOT_NUM; p < PART_NUM; p++) {
-                if (std::strcmp(m_Parts[p].m_Layer->getAnimeName(1), "Slot_Icon_In") == 0) {
-                    any = true;
-                    if (m_Parts[p].m_Layer->getAnimeFrame(1) < m_Parts[p].m_Layer->getAnimeEndFrame(1)) {
-                        playing = true;
-                        break;
+            case 5: {
+                reel->m_Flags |= BREAKSLOT_REEL_FLAG_DISP;
+                f32 y = IntplValue(-400.0f, 0.0f, 0, static_cast<s32>(reel->m_Count), 40, false);
+                reel->m_Rot = math::Vec3(0.0f, 0.0f, 0.0f);
+                reel->m_Scroll = math::Vec3(0.0f, y, 0.0f);
+                reel->m_Scale = math::Vec3(1.0f, 1.0f, 1.0f);
+                reel->m_Count += GetFieldTimeStep();
+                if (reel->m_Count > 40.0f) {
+                    if (reel->m_Kind == 2) {
+                        reel->m_State = 6;
+                        reel->m_Count = 0.0f;
+                    } else {
+                        reel->m_State = 12;
+                        reel->m_Count = 0.0f;
                     }
                 }
+                break;
             }
-            if (any && !playing) {
-                reel->m_State = 8;
+            case 7: {
+                // Spins once every icon's "Slot_Icon_In" has played.
+                bool any = false;
+                bool playing = false;
+                for (s32 p = 0; p < UIBreakSlot::ICON_NUM; p++) {
+                    if (std::strcmp(m_Icons[p].m_Layer->getAnimeName(1), "Slot_Icon_In") == 0) {
+                        any = true;
+                        if (m_Icons[p].m_Layer->getAnimeFrame(1) < m_Icons[p].m_Layer->getAnimeEndFrame(1)) {
+                            playing = true;
+                            break;
+                        }
+                    }
+                }
+                if (any && !playing) {
+                    reel->m_State = 8;
+                }
+                break;
             }
-            break;
-        }
-        case 9:
-        case 10: {
-            // The reel speeds up (9), then spins at its full speed (10).
-            f32 speed;
-            if (reel->m_State == 9) {
-                speed = IntplValue(0.0f, 101.25f, 0, static_cast<s32>(reel->m_Count),
-                                   static_cast<s32>(120.0f / rate), false);
-            } else {
-                speed = rate * 50.625f * pouch::g_PouchData->fieldTimeStep;
-            }
-            reel->m_SpinSpeed = speed;
-            f32 y = speed + reel->m_Scroll.get_y();
-            reel->m_Scale = math::Vec3(1.0f, 1.0f, 1.0f);
-            reel->m_Pivot = math::Vec3(0.0f, 0.0f, 0.0f);
-            reel->m_Scroll = math::Vec3(0.0f, y, 0.0f);
-            reel->m_Rot = math::Vec3(0.0f, 0.0f, 0.0f);
-            if (y >= 400.0f) {
-                s32 index = reel->m_Index + 1 < reel->m_CardNum ? reel->m_Index + 1 : 0;
-                reel->m_Index = index;
-                reel->m_Scroll = math::Vec3(0.0f, y - 400.0f, 0.0f);
-                reel->m_Item = reel->m_Cards[index];
-            }
-            if (reel->m_State == 9) {
-                reel->m_Count += pouch::g_PouchData->fieldTimeStep;
+            case 9: {
+                // The reel speeds up.
+                f32 speed = IntplValue(0.0f, 101.25f, 0, static_cast<s32>(reel->m_Count),
+                                       static_cast<s32>(120.0f / rate), false);
+                reel->m_SpinSpeed = speed;
+                f32 y = speed + reel->m_Scroll.get_y();
+                reel->m_Scale = math::Vec3(1.0f, 1.0f, 1.0f);
+                reel->m_Pivot = math::Vec3(0.0f, 0.0f, 0.0f);
+                reel->m_Scroll = math::Vec3(0.0f, y, 0.0f);
+                reel->m_Rot = math::Vec3(0.0f, 0.0f, 0.0f);
+                if (y >= 400.0f) {
+                    reel->m_Scroll.set_y(y - 400.0f);
+                    s32 index = reel->m_Index + 1 < reel->m_CardNum ? reel->m_Index + 1 : 0;
+                    reel->m_Index = index;
+                    reel->m_Item = reel->m_Cards[index];
+                }
+                reel->m_Count += GetFieldTimeStep();
                 if (reel->m_Count > static_cast<f32>(static_cast<s32>(120.0f / rate))) {
                     reel->m_State = 10;
                     reel->m_Count = 0.0f;
                 }
+                break;
             }
-            break;
-        }
-        case 11: {
-            // The reel slows down and stops on an item the slot allows.
-            f32 speed = reel->m_SpinSpeed + rate * reel->m_SpinAccel * pouch::g_PouchData->fieldTimeStep;
-            if (speed <= 45.0f) {
-                speed = 45.0f;
-            }
-            f32 y = reel->m_Scroll.get_y() + speed;
-            reel->m_Rot = math::Vec3(0.0f, 0.0f, 0.0f);
-            reel->m_Scale = math::Vec3(1.0f, 1.0f, 1.0f);
-            reel->m_SpinSpeed = speed;
-            reel->m_Scroll = math::Vec3(0.0f, y, 0.0f);
-            if (!(y < 400.0f)) {
-                s32 index = reel->m_Index + 1 != reel->m_CardNum ? reel->m_Index + 1 : 0;
-                reel->m_Index = index;
-                reel->m_Scroll = math::Vec3(0.0f, y - 400.0f, 0.0f);
-                s32 item = reel->m_Cards[index];
-                reel->m_Item = item;
-                BreakSlotWork& work = g_BreakSlotWork;
-                // The reel spins on past a third poison mushroom (unless the audience or the queen
-                // allows it) and, in the lecture or the black peach's second battle, past
-                // anything but a Shine.
-                if ((g_BattleWork->m_Audience->m_BaseFlags & 0x4000) &&
-                    work.m_Reels[0].m_Item == wld::btl::ui::BREAKSLOT_ITEM_KIND_DOKU_KINOKO &&
-                    work.m_Reels[1].m_Item == wld::btl::ui::BREAKSLOT_ITEM_KIND_DOKU_KINOKO &&
-                    item == wld::btl::ui::BREAKSLOT_ITEM_KIND_DOKU_KINOKO) {
-                    break;
-                }
-                if ((work.m_Flags & wld::btl::ui::BATTLE_BREAKSLOT_FLAG_BLACK_PEACH) &&
-                    work.m_Reels[0].m_Item == wld::btl::ui::BREAKSLOT_ITEM_KIND_DOKU_KINOKO &&
-                    work.m_Reels[1].m_Item == wld::btl::ui::BREAKSLOT_ITEM_KIND_DOKU_KINOKO &&
-                    item == wld::btl::ui::BREAKSLOT_ITEM_KIND_DOKU_KINOKO) {
-                    break;
-                }
-                if ((work.m_Flags & (wld::btl::ui::BATTLE_BREAKSLOT_FLAG_SAC_LECTURE | wld::btl::ui::BATTLE_BREAKSLOT_FLAG_BLACK_PEACH2)) &&
-                    item != wld::btl::ui::BREAKSLOT_ITEM_KIND_SHINE) {
-                    break;
-                }
-                reel->m_State = 12;
-                reel->m_Count = 0.0f;
-                reel->m_SpinAccel = speed;
-                reel->m_Scroll = math::Vec3(0.0f, 0.0f, 0.0f);
-            }
-            break;
-        }
-        case 12:
-            // The last reel bounces as it stops.
-            if (i == 2) {
-                reel->m_Count += pouch::g_PouchData->fieldTimeStep;
-                f32 speed = IntplValue(reel->m_SpinSpeed, 0.0f, 0, static_cast<s32>(reel->m_Count), 20, false);
+            case 10: {
+                // The reel spins at its full speed.
+                f32 speed = rate * 50.625f * GetFieldTimeStep();
                 reel->m_SpinSpeed = speed;
-                reel->m_Scroll.set_y(speed * nn::util::SinEst(reel->m_Count * 2.0f * 3.141592f * 0.125f));
-                return;
+                f32 y = speed + reel->m_Scroll.get_y();
+                reel->m_Rot = math::Vec3(0.0f, 0.0f, 0.0f);
+                reel->m_Scale = math::Vec3(1.0f, 1.0f, 1.0f);
+                reel->m_Scroll = math::Vec3(0.0f, y, 0.0f);
+                if (y >= 400.0f) {
+                    reel->m_Scroll.set_y(y - 400.0f);
+                    s32 index = reel->m_Index + 1 < reel->m_CardNum ? reel->m_Index + 1 : 0;
+                    reel->m_Index = index;
+                    reel->m_Item = reel->m_Cards[index];
+                }
+                break;
             }
-            break;
-        case 13: {
-            // BINGO: the icon grows and fades.
-            reel->m_SpinSpeed = 0.0f;
-            reel->m_Scroll.set_y(0.0f);
-            f32 scale = IntplValue(1.0f, 2.0f, 0, static_cast<s32>(reel->m_Count), 60, false);
-            reel->m_Scale = math::Vec3(scale, scale, scale);
-            reel->m_Alpha = static_cast<u8>(static_cast<s32>(IntplValue(255.0f, 0.0f, 0, static_cast<s32>(reel->m_Count), 60, false)));
-            reel->m_Count += pouch::g_PouchData->fieldTimeStep;
-            if (reel->m_Count > 60.0f) {
-                reel->m_State = 15;
-                reel->m_Count = 0.0f;
-                reel->m_Flags &= ~BREAKSLOT_REEL_FLAG_DISP;
+            case 11: {
+                // The reel slows down and stops on an item the slot allows.
+                f32 accel = rate * reel->m_SpinAccel;
+                f32 speed = reel->m_SpinSpeed + accel * GetFieldTimeStep();
+                if (speed <= 45.0f) {
+                    speed = 45.0f;
+                }
+                f32 y = reel->m_Scroll.get_y() + speed;
+                reel->m_Scale = math::Vec3(1.0f, 1.0f, 1.0f);
+                reel->m_Rot = math::Vec3(0.0f, 0.0f, 0.0f);
+                reel->m_SpinSpeed = speed;
+                reel->m_Scroll = math::Vec3(0.0f, y, 0.0f);
+                if (speed >= 0.0f && y >= 400.0f) {
+                    reel->m_Scroll.set_y(y - 400.0f);
+                    s32 index = reel->m_Index + 1 != reel->m_CardNum ? reel->m_Index + 1 : 0;
+                    reel->m_Index = index;
+                    s32 item = reel->m_Cards[index];
+                    reel->m_Item = item;
+                    BreakSlotWork& work = g_BreakSlotWork;
+                    s32 first = work.m_Reels[0].m_Item;
+                    s32 second = work.m_Reels[1].m_Item;
+                    // The reel spins on past a third poison mushroom (unless the audience or the queen
+                    // allows it) and, in the lecture or the black peach's second battle, past
+                    // anything but a Shine.
+                    if ((audience->m_BaseFlags & 0x4000) && first == wld::btl::ui::BREAKSLOT_ITEM_KIND_DOKU_KINOKO &&
+                        second == wld::btl::ui::BREAKSLOT_ITEM_KIND_DOKU_KINOKO &&
+                        item == wld::btl::ui::BREAKSLOT_ITEM_KIND_DOKU_KINOKO) {
+                        break;
+                    }
+                    if ((work.m_Flags & wld::btl::ui::BATTLE_BREAKSLOT_FLAG_BLACK_PEACH) &&
+                        first == wld::btl::ui::BREAKSLOT_ITEM_KIND_DOKU_KINOKO &&
+                        second == wld::btl::ui::BREAKSLOT_ITEM_KIND_DOKU_KINOKO &&
+                        item == wld::btl::ui::BREAKSLOT_ITEM_KIND_DOKU_KINOKO) {
+                        break;
+                    }
+                    if (work.m_Flags & wld::btl::ui::BATTLE_BREAKSLOT_FLAG_SAC_LECTURE) {
+                        if (item != wld::btl::ui::BREAKSLOT_ITEM_KIND_SHINE) {
+                            break;
+                        }
+                    } else if (work.m_Flags & wld::btl::ui::BATTLE_BREAKSLOT_FLAG_BLACK_PEACH2) {
+                        if (item != wld::btl::ui::BREAKSLOT_ITEM_KIND_SHINE) {
+                            break;
+                        }
+                    }
+                    reel->m_State = 12;
+                    reel->m_Count = 0.0f;
+                    reel->m_SpinAccel = speed;
+                    reel->m_Scroll.set_y(0.0f);
+                }
+                break;
             }
-            break;
-        }
-        case 14: {
-            // A miss: the icon scrolls away.
-            reel->m_SpinSpeed = 0.0f;
-            reel->m_Scroll.set_y(0.0f);
-            f32 y = IntplValue(0.0f, 400.0f, 0, static_cast<s32>(reel->m_Count), 40, false);
-            reel->m_Rot = math::Vec3(0.0f, 0.0f, 0.0f);
-            reel->m_Scale = math::Vec3(1.0f, 1.0f, 1.0f);
-            reel->m_Scroll = math::Vec3(0.0f, y, 0.0f);
-            reel->m_Count += pouch::g_PouchData->fieldTimeStep;
-            if (reel->m_Count > 40.0f) {
-                reel->m_State = 15;
-                reel->m_Count = 0.0f;
-                reel->m_Flags &= ~BREAKSLOT_REEL_FLAG_DISP;
+            case 12:
+                // The last reel bounces as it stops.
+                if (i == 2) {
+                    reel->m_Count += GetFieldTimeStep();
+                    f32 speed = IntplValue(reel->m_SpinSpeed, 0.0f, 0, static_cast<s32>(reel->m_Count), 20, false);
+                    reel->m_SpinSpeed = speed;
+                    reel->m_Scroll.set_y(speed * nn::util::SinEst(reel->m_Count * 2.0f * 3.141592f * 0.125f));
+                    return;
+                }
+                break;
+            case 13: {
+                // BINGO: the icon grows and fades.
+                reel->m_SpinSpeed = 0.0f;
+                reel->m_Scroll.set_y(0.0f);
+                f32 scale = IntplValue(1.0f, 2.0f, 0, static_cast<s32>(reel->m_Count), 60, false);
+                reel->m_Scale = math::Vec3(scale, scale, 1.0f);
+                reel->m_Alpha = static_cast<u8>(
+                    static_cast<s32>(IntplValue(255.0f, 0.0f, 0, static_cast<s32>(reel->m_Count), 60, false)));
+                reel->m_Count += GetFieldTimeStep();
+                if (reel->m_Count > 60.0f) {
+                    reel->m_State = 15;
+                    reel->m_Count = 0.0f;
+                    reel->m_Flags &= ~BREAKSLOT_REEL_FLAG_DISP;
+                }
+                break;
             }
-            break;
-        }
-        case 15:
-            reel->m_State = 0;
-            break;
+            case 14: {
+                // A miss: the icon scrolls away.
+                reel->m_SpinSpeed = 0.0f;
+                reel->m_Scroll.set_y(0.0f);
+                f32 y = IntplValue(0.0f, 400.0f, 0, static_cast<s32>(reel->m_Count), 40, false);
+                reel->m_Rot = math::Vec3(0.0f, 0.0f, 0.0f);
+                reel->m_Scroll = math::Vec3(0.0f, y, 0.0f);
+                reel->m_Scale = math::Vec3(1.0f, 1.0f, 1.0f);
+                reel->m_Count += GetFieldTimeStep();
+                if (reel->m_Count > 40.0f) {
+                    reel->m_State = 15;
+                    reel->m_Count = 0.0f;
+                    reel->m_Flags &= ~BREAKSLOT_REEL_FLAG_DISP;
+                }
+                break;
+            }
+            case 15:
+                reel->m_State = 0;
+                break;
+            }
         }
     }
-    (void)step;
 }
 
 static inline f32 CalcBreakSlotScissorDepth(gfx::models::ScissorObj* scissor, f32 z) {
     const gfx::Camera* camera = scissor->m_Scene->m_Camera;
     math::Mtx44 viewProj = camera->m_ViewMtx * camera->m_ProjMtx;
     const float32x4x4_t& m = viewProj._m;
-    f32 depth = z * m.val[2][2] + (0.0f * m.val[0][2] + 0.0f * m.val[1][2]);
+    f32 depth = 0.0f * m.val[0][2] + 0.0f * m.val[1][2] + z * m.val[2][2];
     return m.val[3][2] + depth;
+}
+
+// Clips `layer` to the rectangle (x, y, w, h) around the screen's middle, from depth z (as
+// btl::ui::SetScissorOnAreaUI).
+static inline void SetScissorOnArea(UILayer* layer, f32 x, f32 y, f32 w, f32 h, f32 z) {
+    if (layer->m_Scissor != nullptr) {
+        s32& left = layer->m_Scissor->m_Scissor[0];
+        left = static_cast<s32>(x + 960.0f);
+        s32& top = layer->m_Scissor->m_Scissor[1];
+        top = static_cast<s32>(y + 540.0f - h);
+        s32& width = layer->m_Scissor->m_Scissor[2];
+        width = static_cast<s32>(w);
+        s32& height = layer->m_Scissor->m_Scissor[3];
+        height = static_cast<s32>(h);
+        f32& depth = layer->m_Scissor->m_ElementDepth;
+        depth = CalcBreakSlotScissorDepth(layer->m_Scissor, z);
+    }
+}
+
+// Ends the clipping of `layer` at depth z.
+static inline void SetScissorOffArea(UILayer* layer, f32 z) {
+    if (layer->m_ScissorOff != nullptr) {
+        layer->m_ScissorOff->m_ElementDepth = CalcBreakSlotScissorDepth(layer->m_ScissorOff, z);
+    }
+}
+
+// Turns the clipping of `layer` on or off.
+static inline void SetScissorVisible(UILayer* layer, bool visible) {
+    if (layer->m_Scissor != nullptr) {
+        layer->m_Scissor->setHiddenByScript(!visible);
+    }
+    if (layer->m_ScissorOff != nullptr) {
+        layer->m_ScissorOff->setHiddenByScript(!visible);
+    }
 }
 
 static const f32 s_BreakSlotIconFrames[] = {1.0f, 0.0f, 3.0f, 4.0f, 2.0f};
 
+// Shows a part of the slot at a position with one frame of its icon animation.
+static inline void SetPart(UIBreakSlot::Part& part, const char* anime, f32 x, f32 y, f32 z, f32 frame) {
+    part.m_Layer->m_Position._v = nn::util::neon::VectorSetLanes(x, y, z);
+    part.m_Layer->changeAnime(anime, 0, 0, 0.0f);
+    part.m_Layer->setAnimeFrame(frame, 0);
+    part.m_Layer->setAnimeSpeed(0.0f, 0);
+    part.m_Layer->show();
+}
+
+// The big slot while its reels spin. No copy in main: a function of its own, as the stack slots of the two states
+// are in the order an inlined call gives (its slotPos above the locals of the mini slots).
+static void DrawReels(UIBreakSlot* ui) {
+    math::Vec3 slotPos[BREAKSLOT_REEL_NUM];
+    slotPos[0] = ui->m_Slot->getLocatorWorldPos("Lct_Slot1");
+    slotPos[1] = ui->m_Slot->getLocatorWorldPos("Lct_Slot2");
+    slotPos[2] = ui->m_Slot->getLocatorWorldPos("Lct_Slot3");
+    SetScissorOnArea(ui->m_Slot, slotPos[0].get_x() - 200.0f, slotPos[0].get_y() + 200.0f,
+                     slotPos[2].get_x() + 400.0f - slotPos[0].get_x(), 400.0f, -41.0f);
+    SetScissorOffArea(ui->m_Slot, -38.0f);
+    SetScissorVisible(ui->m_Slot, true);
+    BreakSlotReel* reel = g_BreakSlotWork.m_Reels;
+    s32 part = 0;
+    for (s32 i = 0; i < BREAKSLOT_REEL_NUM; i++, reel++, part += 2) {
+        if (!(reel->m_Flags & BREAKSLOT_REEL_FLAG_DISP)) {
+            for (s32 p = 0; p < UIBreakSlot::ICON_NUM; p++) {
+                ui->m_Icons[p].m_Layer->setAnimeFrame(0.0f, 1);
+                ui->m_Icons[p].m_Layer->setAnimeSpeed(0.0f, 1);
+                ui->m_Icons[p].m_Layer->hide();
+            }
+            break;
+        }
+        math::Vec3 pos = slotPos[i];
+        math::Vec3 scroll = reel->m_Scroll;
+        if (!ui->m_Icons[part].m_Layer->isShow()) {
+            ui->m_Icons[part].m_Layer->changeAnime("Slot_Icon_In", 1, 0, 0.0f);
+            ui->m_Icons[part].m_Layer->setAnimeSpeed(1.0f, 1);
+        }
+        s32 item = reel->m_Item;
+        if (reel->m_State == 13) {
+            SetScissorVisible(ui->m_Slot, false);
+            ui->m_Icons[part].m_Layer->changeAnime("Slot_Icon_BINGO_Out", 1, 0, 0.0f);
+        }
+        math::Vec3 iconPos = pos + scroll;
+        f32 iconFrame = s_BreakSlotIconFrames[item];
+        math::Vec3 drawPos(0.0f, 0.0f, -40.0f);
+        drawPos.set_x(iconPos.get_x());
+        // FAKE (docs/FAKES.md): the vector is read between the two lanes, or they become one shuffle.
+        FAKE_VALUE_FP(drawPos._v);
+        drawPos.set_y(iconPos.get_y());
+        ui->m_Icons[part].m_Layer->m_Position._v = drawPos._v;
+        ui->m_Icons[part].m_Layer->changeAnime("Slot_Icon_Type", 0, 0, 0.0f);
+        ui->m_Icons[part].m_Layer->setAnimeFrame(iconFrame, 0);
+        ui->m_Icons[part].m_Layer->setAnimeSpeed(0.0f, 0);
+        ui->m_Icons[part].m_Layer->show();
+
+        s32 next = part + 1;
+        if (reel->m_State < 13 && static_cast<u32>(reel->m_State - 3) > 1) {
+            s32 nextIdx = (reel->m_Index + 1 < reel->m_CardNum) ? (reel->m_Index + 1) : 0;
+            s32 nextItem = reel->m_Cards[nextIdx];
+            math::Vec3 nextPos = pos + reel->m_Scroll;
+            f32 nextY = nextPos.get_y() - 400.0f;
+            f32 nextFrame = s_BreakSlotIconFrames[nextItem];
+            SetPart(ui->m_Icons[next], "Slot_Icon_Type", nextPos.get_x(), nextY, -40.0f, nextFrame);
+        } else {
+            ui->m_Icons[next].m_Layer->hide();
+        }
+    }
+    ui->m_Slot->setText("Battle_Slot_Bingo", "Txt_Bingo", 4, 1.0f);
+    ui->m_Slot->setText("Battle_Slot_Start", "Txt_Slot_Start", 4, 1.0f);
+    ui->m_Slot->setText("Battle_Slot_Start", "Txt_Slot_Start_Thick", 4, 1.0f);
+    if (std::strcmp(ui->m_Slot->getAnimeName(4), "Slot_Layout_Base_Glow") == 0 && ui->m_Slot->isAnimeLooped(4)) {
+        ui->m_Slot->changeAnime("Slot_Layout_Base_Out", 3, 0, 0.0f);
+        ui->m_Slot->deleteAnime(4);
+    }
+    if (std::strcmp(ui->m_Slot->getAnimeName(6), "Slot_Layout_Start_In") == 0 && ui->m_Slot->isAnimeLooped(6)) {
+        ui->m_Slot->changeAnime("Slot_Layout_Start_Wait", 6, 0, 0.0f);
+    }
+}
+
 // 0x71007989c8
 void UIBreakSlot::draw() {
-    if (m_State == 1) {
-        m_MiniSlot->hide();
+    switch (m_State) {
+    case 1:
         for (s32 i = 0; i < MINISLOT_NUM; i++) {
-            m_Parts[i].m_Layer->hide();
+            m_MiniSlots[i].m_Layer->hide();
         }
         if ((g_BattleWork->m_BattleFlags & 0x200000) == 0) {
             if (m_SetupDone) {
                 m_Layout->showLocator("Minislot");
-            math::Vec3 mini1 = m_Layout->getLocatorWorldPos("Lct_Minislot_1");
-            math::Vec3 mini2 = m_Layout->getLocatorWorldPos("Lct_Minislot_2");
-            if (mini1.get_x() != 0.0f || mini1.get_y() != 0.0f) {
-                UILayer* layout = m_Layout;
-                if (layout->m_Scissor != nullptr) {
-                    s32& left = layout->m_Scissor->m_Scissor[0];
-                    left = static_cast<s32>(mini1.get_x() - 48.0f + 960.0f);
-                    s32& top = layout->m_Scissor->m_Scissor[1];
-                    top = static_cast<s32>(mini1.get_y() + 48.0f + 540.0f - 96.0f);
-                    s32& width = layout->m_Scissor->m_Scissor[2];
-                    width = static_cast<s32>(mini2.get_x() + 96.0f - mini1.get_x());
-                    s32& height = layout->m_Scissor->m_Scissor[3];
-                    height = 96;
-                    f32& depth = layout->m_Scissor->m_ElementDepth;
-                    depth = CalcBreakSlotScissorDepth(layout->m_Scissor, -21.0f);
-                }
-                layout = m_Layout;
-                if (layout->m_ScissorOff != nullptr) {
-                    layout->m_ScissorOff->m_ElementDepth = CalcBreakSlotScissorDepth(layout->m_ScissorOff, -18.0f);
-                }
-                layout = m_Layout;
-                if (layout->m_Scissor != nullptr) {
-                    layout->m_Scissor->setHiddenByScript(false);
-                }
-                if (layout->m_ScissorOff != nullptr) {
-                    layout->m_ScissorOff->setHiddenByScript(false);
-                }
-                for (s32 i = 0; i < BREAKSLOT_REEL_NUM; i++) {
-                    BreakSlotReel* reel = &g_BreakSlotWork.m_Reels[i];
-                    if (reel->m_State < 5 && (reel->m_Flags & BREAKSLOT_REEL_FLAG_DISP)) {
-                        f32 mainFrame = s_BreakSlotIconFrames[reel->m_Item];
-                        m_Parts[i * 2 - 1].m_Layer->m_Position =
-                            math::Vec3(reel->m_Pos.get_x(), reel->m_Pos.get_y(), -20.0f);
-                        m_Parts[i * 2 - 1].m_Layer->changeAnime("MiniSlot_Pattern", 0, 0, 0.0f);
-                        m_Parts[i * 2 - 1].m_Layer->setAnimeFrame(mainFrame, 0);
-                        m_Parts[i * 2 - 1].m_Layer->setAnimeSpeed(0.0f, 0);
-                        m_Parts[i * 2 - 1].m_Layer->show();
-                        if (reel->m_State < 13 && static_cast<u32>(reel->m_State - 3) > 1) {
-                            s32 nextIdx = (reel->m_Index + 1 < reel->m_CardNum) ? (reel->m_Index + 1) : 0;
-                            f32 nextFrame = s_BreakSlotIconFrames[reel->m_Cards[nextIdx]];
-                            m_Parts[i * 2].m_Layer->m_Position =
-                                math::Vec3(reel->m_Pos.get_x(), reel->m_Pos.get_y() + 96.0f, -20.0f);
-                            m_Parts[i * 2].m_Layer->changeAnime("MiniSlot_Pattern", 0, 0, 0.0f);
-                            m_Parts[i * 2].m_Layer->setAnimeFrame(nextFrame, 0);
-                            m_Parts[i * 2].m_Layer->setAnimeSpeed(0.0f, 0);
-                            m_Parts[i * 2].m_Layer->show();
-                        } else {
-                            m_Parts[MINISLOT_NUM + i * 2 + 1].m_Layer->hide();
+                math::Vec3 mini1 = m_Layout->getLocatorWorldPos("Lct_Minislot_1");
+                math::Vec3 mini2 = m_Layout->getLocatorWorldPos("Lct_Minislot_2");
+                if (mini1.get_x() != 0.0f || mini1.get_y() != 0.0f) {
+                    SetScissorOnArea(m_Layout, mini1.get_x() - 48.0f, mini1.get_y() + 48.0f,
+                                     mini2.get_x() + 96.0f - mini1.get_x(), 96.0f, -21.0f);
+                    SetScissorOffArea(m_Layout, -18.0f);
+                    SetScissorVisible(m_Layout, true);
+                    BreakSlotReel* reel = g_BreakSlotWork.m_Reels;
+                    s32 part = 0;
+                    for (s32 i = 0; i < BREAKSLOT_REEL_NUM; i++, reel++) {
+                        if (reel->m_State < 5 && (reel->m_Flags & BREAKSLOT_REEL_FLAG_DISP)) {
+                            s32 cur = part++;
+                            s32 next = part++;
+                            SetPart(m_MiniSlots[cur], "MiniSlot_Pattern", reel->m_Pos.get_x(), reel->m_Pos.get_y(), -20.0f,
+                                    s_BreakSlotIconFrames[reel->m_Item]);
+                            if (reel->m_State < 13 && static_cast<u32>(reel->m_State - 3) > 1) {
+                                math::Vec3 nextPos = reel->m_Pos;
+                                s32 nextIdx = (reel->m_Index + 1 < reel->m_CardNum) ? (reel->m_Index + 1) : 0;
+                                s32 nextItem = reel->m_Cards[nextIdx];
+                                SetPart(m_MiniSlots[next], "MiniSlot_Pattern", nextPos.get_x(), nextPos.get_y() + 96.0f, -20.0f,
+                                        s_BreakSlotIconFrames[nextItem]);
+                            } else {
+                                m_Icons[next].m_Layer->hide();
+                            }
                         }
                     }
-                }
-                BreakSlotReel* r0 = &g_BreakSlotWork.m_Reels[0];
-                BreakSlotReel* r1 = &g_BreakSlotWork.m_Reels[1];
-                if (r0->m_Item == r1->m_Item && (r0->m_Flags & BREAKSLOT_REEL_FLAG_DISP) &&
-                    (r1->m_Flags & BREAKSLOT_REEL_FLAG_DISP)) {
-                    if (r0->m_State == 2 && r1->m_State == 2) {
-                        if (std::strcmp(m_MiniSlot->getAnimeName(2), "MiniSlot_State_Reach") != 0 &&
-                            std::strcmp(m_Parts[1].m_Layer->getAnimeName(2), "MiniSlot_State_Reach") != 0) {
-                            m_MiniSlot->changeAnime("MiniSlot_State_ReachAction", 2, 0, 0.0f);
-                            m_Parts[1].m_Layer->changeAnime("MiniSlot_State_ReachAction", 2, 0, 0.0f);
-                        }
-                        if (std::strcmp(m_MiniSlot->getAnimeName(2), "MiniSlot_State_ReachAction") == 0 &&
-                            m_MiniSlot->getAnimeEndFrame(2) <= m_MiniSlot->getAnimeFrame(2)) {
-                            m_MiniSlot->changeAnime("MiniSlot_State_Reach", 2, 0, 0.0f);
-                        }
-                        if (std::strcmp(m_Parts[1].m_Layer->getAnimeName(2), "MiniSlot_State_ReachAction") == 0 &&
-                            m_Parts[1].m_Layer->getAnimeEndFrame(2) <= m_Parts[1].m_Layer->getAnimeFrame(2)) {
-                            m_Parts[1].m_Layer->changeAnime("MiniSlot_State_Reach", 2, 0, 0.0f);
-                        }
-                        m_Parts[0].m_Layer->hide();
-                        m_Parts[2].m_Layer->hide();
-                        UILayer* layout = m_Layout;
-                        if (layout->m_Scissor != nullptr) {
-                            layout->m_Scissor->setHiddenByScript(true);
-                        }
-                        if (layout->m_ScissorOff != nullptr) {
-                            layout->m_ScissorOff->setHiddenByScript(true);
+                    BreakSlotReel* r0 = &g_BreakSlotWork.m_Reels[0];
+                    BreakSlotReel* r1 = &g_BreakSlotWork.m_Reels[1];
+                    if (r0->m_Item == r1->m_Item && (r0->m_Flags & BREAKSLOT_REEL_FLAG_DISP) &&
+                        (r1->m_Flags & BREAKSLOT_REEL_FLAG_DISP)) {
+                        if (r0->m_State == 2 && r1->m_State == 2) {
+                            if (std::strcmp(m_MiniSlots[0].m_Layer->getAnimeName(2), "MiniSlot_State_Reach") != 0 &&
+                                std::strcmp(m_MiniSlots[2].m_Layer->getAnimeName(2), "MiniSlot_State_Reach") != 0) {
+                                m_MiniSlots[0].m_Layer->changeAnime("MiniSlot_State_ReachAction", 2, 0, 0.0f);
+                                m_MiniSlots[2].m_Layer->changeAnime("MiniSlot_State_ReachAction", 2, 0, 0.0f);
+                            }
+                            if (std::strcmp(m_MiniSlots[0].m_Layer->getAnimeName(2), "MiniSlot_State_ReachAction") ==
+                                    0 &&
+                                m_MiniSlots[0].m_Layer->getAnimeEndFrame(2) <=
+                                    m_MiniSlots[0].m_Layer->getAnimeFrame(2)) {
+                                m_MiniSlots[0].m_Layer->changeAnime("MiniSlot_State_Reach", 2, 0, 0.0f);
+                            }
+                            if (std::strcmp(m_MiniSlots[2].m_Layer->getAnimeName(2), "MiniSlot_State_ReachAction") ==
+                                    0 &&
+                                m_MiniSlots[2].m_Layer->getAnimeEndFrame(2) <=
+                                    m_MiniSlots[2].m_Layer->getAnimeFrame(2)) {
+                                m_MiniSlots[2].m_Layer->changeAnime("MiniSlot_State_Reach", 2, 0, 0.0f);
+                            }
+                            m_MiniSlots[1].m_Layer->hide();
+                            m_MiniSlots[3].m_Layer->hide();
+                            SetScissorVisible(m_Layout, false);
+                        } else {
+                            SetScissorVisible(m_Layout, true);
                         }
                     } else {
-                        UILayer* layout = m_Layout;
-                        if (layout->m_Scissor != nullptr) {
-                            layout->m_Scissor->setHiddenByScript(false);
-                        }
-                        if (layout->m_ScissorOff != nullptr) {
-                            layout->m_ScissorOff->setHiddenByScript(false);
-                        }
+                        m_MiniSlots[0].m_Layer->changeAnime("MiniSlot_State_Default", 2, 0, 0.0f);
+                        m_MiniSlots[2].m_Layer->changeAnime("MiniSlot_State_Default", 2, 0, 0.0f);
                     }
-                } else {
-                    m_MiniSlot->changeAnime("MiniSlot_State_Default", 2, 0, 0.0f);
-                    m_Parts[1].m_Layer->changeAnime("MiniSlot_State_Default", 2, 0, 0.0f);
                 }
-            }
             } else {
                 m_Layout->hideLocator("Minislot");
             }
         } else {
             m_Layout->hideLocator("Minislot");
         }
-    } else if (m_State == 2) {
-        math::Vec3 slotPos[BREAKSLOT_REEL_NUM];
-        slotPos[0] = m_Slot->getLocatorWorldPos("Lct_Slot1");
-        slotPos[1] = m_Slot->getLocatorWorldPos("Lct_Slot2");
-        slotPos[2] = m_Slot->getLocatorWorldPos("Lct_Slot3");
-        UILayer* slot = m_Slot;
-        if (slot->m_Scissor != nullptr) {
-            s32& left = slot->m_Scissor->m_Scissor[0];
-            left = static_cast<s32>(slotPos[0].get_x() - 200.0f + 960.0f);
-            s32& top = slot->m_Scissor->m_Scissor[1];
-            top = static_cast<s32>(slotPos[0].get_y() + 200.0f + 540.0f - 400.0f);
-            s32& width = slot->m_Scissor->m_Scissor[2];
-            width = static_cast<s32>(slotPos[2].get_x() + 400.0f - slotPos[0].get_x());
-            s32& height = slot->m_Scissor->m_Scissor[3];
-            height = 400;
-            f32& depth = slot->m_Scissor->m_ElementDepth;
-            depth = CalcBreakSlotScissorDepth(slot->m_Scissor, -41.0f);
-        }
-        slot = m_Slot;
-        if (slot->m_ScissorOff != nullptr) {
-            slot->m_ScissorOff->m_ElementDepth = CalcBreakSlotScissorDepth(slot->m_ScissorOff, -38.0f);
-        }
-        slot = m_Slot;
-        if (slot->m_Scissor != nullptr) {
-            slot->m_Scissor->setHiddenByScript(false);
-        }
-        if (slot->m_ScissorOff != nullptr) {
-            slot->m_ScissorOff->setHiddenByScript(false);
-        }
-        for (s32 i = 0; i < BREAKSLOT_REEL_NUM; i++) {
-            BreakSlotReel* reel = &g_BreakSlotWork.m_Reels[i];
-            if (!(reel->m_Flags & BREAKSLOT_REEL_FLAG_DISP)) {
-                for (s32 p = MINISLOT_NUM; p < PART_NUM; p++) {
-                    m_Parts[p].m_Layer->setAnimeFrame(0.0f, 1);
-                    m_Parts[p].m_Layer->setAnimeSpeed(0.0f, 1);
-                    m_Parts[p].m_Layer->hide();
-                }
-                break;
-            }
-            math::Vec3 scroll = reel->m_Scroll;
-            math::Vec3 pos = slotPos[i];
-            if (!m_Parts[MINISLOT_NUM + i * 2].m_Layer->isShow()) {
-                m_Parts[MINISLOT_NUM + i * 2].m_Layer->changeAnime("Slot_Icon_In", 1, 0, 0.0f);
-                m_Parts[MINISLOT_NUM + i * 2].m_Layer->setAnimeSpeed(1.0f, 1);
-            }
-            if (reel->m_State == 13) {
-                if (m_Slot->m_Scissor != nullptr) {
-                    m_Slot->m_Scissor->setHiddenByScript(true);
-                }
-                if (m_Slot->m_ScissorOff != nullptr) {
-                    m_Slot->m_ScissorOff->setHiddenByScript(true);
-                }
-                m_Parts[MINISLOT_NUM + i * 2].m_Layer->changeAnime("Slot_Icon_BINGO_Out", 1, 0, 0.0f);
-            }
-            f32 iconFrame = s_BreakSlotIconFrames[reel->m_Item];
-            m_Parts[MINISLOT_NUM + i * 2].m_Layer->m_Position =
-                math::Vec3(pos.get_x() + scroll.get_x(), pos.get_y() + scroll.get_y(), -40.0f);
-            m_Parts[MINISLOT_NUM + i * 2].m_Layer->changeAnime("Slot_Icon_Type", 0, 0, 0.0f);
-            m_Parts[MINISLOT_NUM + i * 2].m_Layer->setAnimeFrame(iconFrame, 0);
-            m_Parts[MINISLOT_NUM + i * 2].m_Layer->setAnimeSpeed(0.0f, 0);
-            m_Parts[MINISLOT_NUM + i * 2].m_Layer->show();
-
-            if (reel->m_State < 13 && static_cast<u32>(reel->m_State - 3) > 1) {
-                s32 nextIdx = (reel->m_Index + 1 < reel->m_CardNum) ? (reel->m_Index + 1) : 0;
-                f32 nextFrame = s_BreakSlotIconFrames[reel->m_Cards[nextIdx]];
-                m_Parts[MINISLOT_NUM + i * 2 + 1].m_Layer->m_Position = math::Vec3(
-                    slotPos[i].get_x() + reel->m_Scroll.get_x(), slotPos[i].get_y() + reel->m_Scroll.get_y() - 400.0f,
-                    -40.0f);
-                m_Parts[MINISLOT_NUM + i * 2 + 1].m_Layer->changeAnime("Slot_Icon_Type", 0, 0, 0.0f);
-                m_Parts[MINISLOT_NUM + i * 2 + 1].m_Layer->setAnimeFrame(nextFrame, 0);
-                m_Parts[MINISLOT_NUM + i * 2 + 1].m_Layer->setAnimeSpeed(0.0f, 0);
-                m_Parts[MINISLOT_NUM + i * 2 + 1].m_Layer->show();
-            } else {
-                m_Parts[MINISLOT_NUM + i * 2 + 1].m_Layer->hide();
-            }
-        }
-        m_Slot->setText("Battle_Slot_Bingo", "Txt_Bingo", 4, 1.0f);
-        m_Slot->setText("Battle_Slot_Start", "Txt_Slot_Start", 4, 1.0f);
-        m_Slot->setText("Battle_Slot_Start", "Txt_Slot_Start_Thick", 4, 1.0f);
-        if (std::strcmp(m_Slot->getAnimeName(4), "Slot_Layout_Base_Glow") == 0 && m_Slot->isAnimeLooped(4)) {
-            m_Slot->changeAnime("Slot_Layout_Base_Out", 3, 0, 0.0f);
-            m_Slot->deleteAnime(4);
-        }
-        if (std::strcmp(m_Slot->getAnimeName(6), "Slot_Layout_Start_In") == 0 && m_Slot->isAnimeLooped(6)) {
-            m_Slot->changeAnime("Slot_Layout_Start_Wait", 6, 0, 0.0f);
-        }
+        break;
+    case 2: {
+        DrawReels(this);
+        break;
+    }
     }
     UIBase::draw();
 }
@@ -1338,11 +1396,9 @@ void UIBreakSlot::show() {
 void UIBreakSlot::hide() {
     m_Position = math::Vec3(0.0f, -1000.0f, 0.0f);
     m_Layout->hide();
-    m_MiniSlot->m_Position = math::Vec3(0.0f, -1000.0f, 0.0f);
-    m_MiniSlot->hide();
     for (s32 i = 0; i < MINISLOT_NUM; i++) {
-        m_Parts[i].m_Layer->m_Position = math::Vec3(0.0f, -1000.0f, 0.0f);
-        m_Parts[i].m_Layer->hide();
+        m_MiniSlots[i].m_Layer->m_Position = math::Vec3(0.0f, -1000.0f, 0.0f);
+        m_MiniSlots[i].m_Layer->hide();
     }
     m_Key->hide();
     m_KeyBase->hide();
@@ -1350,11 +1406,16 @@ void UIBreakSlot::hide() {
 
 // 0x71007991dc
 void UIBreakSlot::setup() {
-    if (!m_Layout->isReady() || !m_Slot->isReady() || !m_MiniSlot->isReady()) {
+    if (!m_Layout->isReady() || !m_Slot->isReady()) {
         return;
     }
-    for (s32 i = 0; i < PART_NUM; i++) {
-        if (!m_Parts[i].m_Layer->isReady()) {
+    for (s32 i = 0; i < MINISLOT_NUM; i++) {
+        if (!m_MiniSlots[i].m_Layer->isReady()) {
+            return;
+        }
+    }
+    for (s32 i = 0; i < ICON_NUM; i++) {
+        if (!m_Icons[i].m_Layer->isReady()) {
             return;
         }
     }
@@ -1371,9 +1432,11 @@ void UIBreakSlot::setup() {
     m_Slot->createLocator("Lct_Slot3");
     m_Slot->createLocator("Lct_Key");
     m_Slot->hide();
-    m_MiniSlot->hide();
-    for (s32 i = 0; i < PART_NUM; i++) {
-        m_Parts[i].m_Layer->hide();
+    for (s32 i = 0; i < MINISLOT_NUM; i++) {
+        m_MiniSlots[i].m_Layer->hide();
+    }
+    for (s32 i = 0; i < ICON_NUM; i++) {
+        m_Icons[i].m_Layer->hide();
     }
     m_Key->hide();
     m_KeyBase->hide();
@@ -1382,9 +1445,8 @@ void UIBreakSlot::setup() {
     m_Layout->m_Position = math::Vec3(0.0f, 0.0f, 0.0f);
     m_Layout->hideLocator("Num_Audience");
     m_Layout->show();
-    m_MiniSlot->hide();
     for (s32 i = 0; i < MINISLOT_NUM; i++) {
-        m_Parts[i].m_Layer->hide();
+        m_MiniSlots[i].m_Layer->hide();
     }
     m_SetupDone = true;
     m_State = 1;

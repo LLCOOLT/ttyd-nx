@@ -126,6 +126,17 @@ step_true:
 }
 
 
+// Defined outside work.cpp: inlined into mainEvent only at the link, its count loop over the left half
+// of the rows steps the row's offset before the counter, as in main.
+AudienceMember* AudienceWork::getMember(s32 no) {
+    return &m_Members[no];
+}
+
+// Defined in this unit, not with playVoice in work.cpp: mainEvent has it inlined at the link.
+snd::VoiceHandle AudienceWork::playSound(AudienceMember* member, const char* name, f32 wait) {
+    return snd::se::Play("", name, member->m_SoundHandle, snd::Fade(0.0f), wait, 1.0f);
+}
+
 // Plays a member's landing sound (inlined; its fade sits above the caller's locals).
 static inline snd::VoiceHandle playMemberLandSe(const char* name, snd::Handle& handle) {
     return snd::se::Play("", name, handle, snd::Fade(0.0f), 0, 1.0f);

@@ -15,6 +15,7 @@
 //     following the target on their own curves;
 //  5. build the eye and look-at from the bottom layer.
 
+#include "math/axis_rotation.h"
 #include "wld/cam/road_camera.h"
 
 #include <math.h>
@@ -55,9 +56,15 @@ inline f32 AngleDiff(f32 a, f32 b) {
 
 // The cosine ease of a blend (the GC game's hokanRate with no offsets): 0 to 1, slow at both ends.
 inline f32 BlendRate(f32 t) {
-    f32 rate = (2.0f - ((2.0f / (1.0f + 1.0f)) * (math::CosRad(t * 3.141592f + 0.0f) + (1.0f - 1.0f) * 0.5f) + 1.0f)) *
+    f32 start = math::CosRad(0.0f);
+    f32 rate = (2.0f - ((2.0f / (start + 1.0f)) * (math::CosRad(t * 3.141592f + 0.0f) + (1.0f - start) * 0.5f) + 1.0f)) *
                0.500001f;
     return rate > 1.0f ? 1.0f : rate;
+}
+
+// The distance from `a` to `b` on the ground.
+inline f32 DistanceXZ(const math::Vec3& a, const math::Vec3& b) {
+    return math::Vec3(a.get_x() - b.get_x(), a.get_z() - b.get_z(), 0.0f).Length();
 }
 
 }  // namespace
@@ -872,6 +879,30 @@ bool RoadData::collisionCurve(s32 mode, const void* line, const math::Vec3* pos,
     return hit;
 }
 
+// The curve switched on with the highest floor above `y` under `p`; its height goes into `out`. A hit on
+// a curve without shapes (its box's bottom) leaves `out` as it was, as in main.
+static inline const CRCurve* FindFloorCurve(RoadHitWork* work, const RoadData* data, const RoadVertex& p, f32 y,
+                                            f32* out) {
+    const CRCurve* hit = nullptr;
+    const CRCurve* c = data->m_Curves;
+    for (s32 i = 0; i < data->m_CurveCount; i++, c++) {
+        if (c->m_IsOff) {
+            continue;
+        }
+        if (c->m_ShapeCount == 0) {
+            f32 bottom = c->m_BoxMin[1];
+            if (!(bottom > p.y) && bottom > y) {
+                y = bottom;
+                hit = c;
+            }
+        } else if (collisionGroup(work, reinterpret_cast<const math::Vec3*>(&p), c, &y)) {
+            hit = c;
+            *out = y;
+        }
+    }
+    return hit;
+}
+
 // The state on the curve under `probe` (the GC game's calcCamRoad). `play` is the layer it is
 // for: its curve is kept unless `search` lets the probe pick another. `aspect` and `shift` give the
 // sideways shift. `limitRateA` / `limitRateB` are the layer's side-limit follow rates; with no
@@ -881,242 +912,226 @@ bool RoadData::collisionCurve(s32 mode, const void* line, const math::Vec3* pos,
 static bool calcCamRoad(f32 aspect, f32 shift, f32 step, RoadCamState* out, const math::Vec3* target,
                         const math::Vec3* probe, RoadPlay* play, bool search, RoadData* data, f32* limitRateA,
                         f32* limitRateB, math::Vec3* noCurveTarget, math::Vec3* noCurveProbe) {
-    RoadHitWork work = {data};
-    math::Vec3 probePos = *probe;
-    math::Vec3 targetPos = *target;
-    const RoadPlayModel* playModel = nullptr;
-    const CRCurve* curve = nullptr;
-    RoadHit hit;
-    bool picked = false;
-    bool kept = false;
-
     // The curve: the layer's own, unless it may search. A search starts below every floor, or
     // from a play model under the probe; a search from a play model that finds no floor above
     // it keeps the layer's curve.
-    const CRCurve* current = play->m_Target.m_On ? play->m_Target.m_Curve : nullptr;
-    f32 floorY = play->m_Target.m_On ? play->m_Target.m_FloorY : 0.0f;
-    bool doSearch = false;
-    bool mustFind = true;
-    const CRCurve* fallback = nullptr;
-    f32 searchFrom = NO_FLOOR;
-    if (current == nullptr) {
-        if (!search) {
-            goto none;
+    f32 y = NO_FLOOR;
+    const math::Vec3 pos = *target;
+    math::Vec3 targetPos;
+    targetPos = pos;
+    RoadVertex point = {probe->get_x(), probe->get_y(), probe->get_z()};
+    RoadHit hit;
+    RoadHitWork work = {data};
+    const CRCurve* current = nullptr;
+    f32 layerFloor = 0.0f;
+    if (play->m_Target.m_On) {
+        layerFloor = play->m_Target.m_FloorY;
+        current = play->m_Target.m_Curve;
+    }
+    auto fail = [&]() {
+        if (noCurveTarget != nullptr) {
+            *noCurveTarget = *target;
+            *noCurveProbe = *probe;
         }
-        doSearch = true;
-    } else {
-        f32 modelY = NO_FLOOR;
-        if (collisionPlayModels(&work, &probePos, &modelY, &playModel)) {
+        return false;
+    };
+    const RoadPlayModel* playModel = nullptr;
+    const CRCurve* curve = nullptr;
+    const CRCurve* stand = nullptr;
+    f32 floorY = 0.0f;
+    bool mustFind = true;
+    f32 searchFrom = NO_FLOOR;
+    if (current != nullptr) {
+        bool onModel = collisionPlayModels(&work, reinterpret_cast<const math::Vec3*>(&point), &y, &playModel);
+        searchFrom = y;
+        f32 modelFloor = onModel ? searchFrom : 0.0f;
+        if (onModel) {
+            y = layerFloor;
+            floorY = layerFloor;
+            curve = current;
+            stand = current;
+            mustFind = false;
             if (search) {
                 if (current->m_FixedHeight && current->m_FloorHeight) {
                     // A floor-height curve reads its floor again from the play model's height.
-                    f32 y = modelY;
-                    if (collisionGroup(&work, &probePos, current, &y)) {
+                    y = modelFloor;
+                    if (collisionGroup(&work, reinterpret_cast<const math::Vec3*>(&point), current, &y)) {
                         floorY = y;
                     }
                 }
-                doSearch = true;
-                mustFind = false;
-                fallback = current;
-                searchFrom = modelY;
-            } else {
-                // On a play model the layer's curve stands as if searched.
-                if (data->hitCurve(current, &targetPos, &hit)) {
-                    curve = current;
-                    picked = true;
-                }
+                y = modelFloor;
             }
-        } else if (search) {
-            doSearch = true;
         }
     }
 
-    if (doSearch) {
-        // Every switched-on curve: the highest floor shape under the probe wins; a curve with
-        // no shapes counts as a floor at its box's bottom when that is not above the probe.
-        f32 best = searchFrom;
-        const CRCurve* found = nullptr;
-        const CRCurve* c = data->m_Curves;
-        for (s32 i = 0; i < data->m_CurveCount; i++, c++) {
-            if (c->m_IsOff) {
-                continue;
-            }
-            if (c->m_ShapeCount == 0) {
-                f32 bottom = c->m_BoxMin[1];
-                if (bottom <= probePos.get_y() && bottom > best) {
-                    best = bottom;
-                    found = c;
-                }
-            } else {
-                f32 y = best;
-                if (collisionGroup(&work, &probePos, c, &y)) {
-                    best = y;
-                    found = c;
-                }
-            }
-        }
-        if (found != nullptr) {
-            floorY = best;
-        }
-        kept = !mustFind && found == nullptr;
-        if (kept) {
-            found = fallback;
-        }
-        if (found != nullptr && data->hitCurve(found, &targetPos, &hit)) {
-            curve = found;
-            picked = true;
-        } else if (current == nullptr) {
-            goto none;
-        }
+    bool kept = false;
+    if (search) {
+        const CRCurve* found = FindFloorCurve(&work, data, point, searchFrom, &floorY);
+        bool ok = mustFind || found != nullptr;
+        curve = ok ? found : stand;
+        kept = !ok;
     }
-    if (curve == nullptr) {
-        if (current == nullptr || !data->hitCurve(current, &targetPos, &hit)) {
-            goto none;
-        }
+
+    bool picked = false;
+    if (curve != nullptr && data->hitCurve(curve, &targetPos, &hit)) {
+        picked = true;
+    } else {
+        floorY = layerFloor;
         curve = current;
+        if (current == nullptr) {
+            return fail();
+        }
+        if (!data->hitCurve(current, &targetPos, &hit)) {
+            return fail();
+        }
     }
 
-    {
-        f32 t = hit.m_T < 0.0f ? 0.0f : (hit.m_T > 1.0f ? 1.0f : hit.m_T);
-        const RoadParam* anims = data->m_AnimCurves;
-        f32 distance = curve->m_UseDistanceAnim ? getParamValue(t, &anims[curve->m_DistanceAnim]) : curve->m_Distance;
-        f32 angle = curve->m_UseAngleAnim ? getParamValue(t, &anims[curve->m_AngleAnim]) : curve->m_Angle;
-        f32 rot = curve->m_UseRotAnim ? getParamValue(t, &anims[curve->m_RotAnim]) : curve->m_Rot;
+    if (hit.m_T < 0.0f) {
+        hit.m_T = 0.0f;
+    } else if (hit.m_T > 1.0f) {
+        hit.m_T = 1.0f;
+    }
+    f32 distance =
+        curve->m_UseDistanceAnim ? getParamValue(hit.m_T, &data->m_AnimCurves[curve->m_DistanceAnim]) : curve->m_Distance;
+    f32 angle = curve->m_UseAngleAnim ? getParamValue(hit.m_T, &data->m_AnimCurves[curve->m_AngleAnim]) : curve->m_Angle;
+    f32 rot = curve->m_UseRotAnim ? getParamValue(hit.m_T, &data->m_AnimCurves[curve->m_RotAnim]) : curve->m_Rot;
 
-        // The pivot height.
-        f32 y;
-        if (!curve->m_FixedHeight) {
-            y = targetPos.get_y();
-            if (curve->m_RaiseTarget) {
-                y += curve->m_Height;
+    // The pivot height.
+    f32 height;
+    if (curve->m_FixedHeight) {
+        height = curve->m_Height;
+        if (curve->m_FloorHeight) {
+            height = floorY + curve->m_Height;
+        }
+    } else {
+        height = target->get_y();
+        if (curve->m_RaiseTarget) {
+            height += curve->m_Height;
+        }
+    }
+    if (curve->m_UseCeiling) {
+        height = fminf(height, curve->m_Ceiling);
+    }
+    if (curve->m_UseFloor) {
+        height = fmaxf(height, curve->m_Floor);
+    }
+
+    // The direction from the pivot to the eye: the curve's normal (or world +x), turned by
+    // the curve's heading less its heading offset.
+    if (curve->m_FixedDirection) {
+        hit.m_Normal[0] = 1.0f;
+        hit.m_Normal[1] = 0.0f;
+    }
+    f32 sideZ = hit.m_Normal[0];
+    f32 sideX = -hit.m_Normal[1];
+    f32 pivotX = hit.m_Pos[0];
+    f32 pivotZ = hit.m_Pos[1];
+    f32 segment = hit.m_Segment;
+    u32 limits = hit.m_LimitFlags;
+    f32 len = sideZ * sideZ + sideX * sideX;
+    if (len != 0.0f) {
+        len = sqrtf(len);
+        sideX /= len;
+        sideZ /= len;
+    }
+    f32 heading = nn::util::DegreeToRadian(
+        curve->m_OffsetRotateY - (curve->m_UseHeadingAnim
+                                      ? getParamValue(hit.m_T, &data->m_AnimCurves[curve->m_HeadingAnim])
+                                      : curve->m_HeadingOffset));
+    f32 back = -sideZ;
+    f32 s = nn::util::SinEst(heading);
+    f32 c = nn::util::CosEst(heading);
+    f32 acrossX = sideZ * s - sideX * c;
+    f32 acrossZ = c * back - sideX * s;
+    f32 dirZ = -acrossZ;
+    f32 dirX = -acrossX;
+
+    if (play->m_Target.m_On) {
+        // The sideways shift: a point moved across the view by the shift's share of the
+        // visible half-width at the curve's distance, projected onto the curve again. The
+        // pivot goes there at once.
+        f32 halfFov = data->m_Projection->m_FovY * 0.5f / 180.0f * 3.141592f;
+        RoadHit sideHit;
+        f32 width = distance * nn::util::SinEst(halfFov) / nn::util::CosEst(halfFov) * aspect;
+        f32 move = play->m_Target.m_Shift * width * 0.01f;
+        f32 moveX = acrossX * move;
+        f32 moveZ = acrossZ * move;
+        math::Vec3 sidePos(pos.get_x() - moveZ, 1e6f, pos.get_z() + moveX);
+        data->hitCurve(curve, &sidePos, &sideHit);
+        move = distance * nn::util::SinEst(halfFov) / nn::util::CosEst(halfFov) * aspect * shift * 0.01f;
+        moveX = acrossX * move;
+        moveZ = acrossZ * move;
+        sidePos = math::Vec3(pos.get_x() - moveZ, 1e6f, pos.get_z() + moveX);
+        math::Vec3 at;
+        if (data->hitCurve(curve, &sidePos, &sideHit)) {
+            // A limit newly reached stops the follow on that side.
+            limits = sideHit.m_LimitFlags;
+            at = math::Vec3(sideHit.m_Pos[0], height, sideHit.m_Pos[1]);
+            if (!(limits & 1) && (play->m_Target.m_LimitFlags & 1)) {
+                *limitRateA = 0.0f;
+            }
+            if (!(limits & 2) && (play->m_Target.m_LimitFlags & 2)) {
+                *limitRateB = 0.0f;
             }
         } else {
-            y = curve->m_Height;
-            if (curve->m_FloorHeight) {
-                y = floorY + curve->m_Height;
-            }
+            limits = 0;
+            at = math::Vec3(pivotX, height, pivotZ);
         }
-        if (curve->m_UseCeiling) {
-            y = fminf(y, curve->m_Ceiling);
-        }
-        if (curve->m_UseFloor && y <= curve->m_Floor) {
-            y = curve->m_Floor;
-        }
-
-        // The direction from the pivot to the eye: the curve's normal (or world +x), turned by
-        // the curve's heading less its heading offset.
-        f32 nx = curve->m_FixedDirection ? 1.0f : hit.m_Normal[0];
-        f32 nz = curve->m_FixedDirection ? 0.0f : hit.m_Normal[1];
-        f32 sideX = -nz;
-        f32 sideZ = nx;
-        f32 len = nz * nz + nx * nx;
-        if (len != 0.0f) {
-            len = sqrtf(len);
-            sideX /= len;
-            sideZ /= len;
-        }
-        f32 offset = curve->m_UseHeadingAnim ? getParamValue(t, &anims[curve->m_HeadingAnim]) : curve->m_HeadingOffset;
-        f32 heading = (curve->m_OffsetRotateY - offset) * (3.1415927f / 180.0f);
-        f32 s = math::SinRad(heading);
-        f32 c = math::CosRad(heading);
-        f32 dirX = sideZ * s - sideX * c;
-        f32 dirZ = -(c * -sideZ - sideX * s);
-
-        f32 pivotX = hit.m_Pos[0];
-        f32 pivotZ = hit.m_Pos[1];
-        u32 limits = hit.m_LimitFlags;
-        if (play->m_Target.m_On) {
-            // The sideways shift: a point moved across the view by the shift's share of the
-            // visible half-width at the curve's distance, projected onto the curve again. The
-            // pivot goes there at once.
-            f32 halfFov = data->m_Projection->m_FovY * 0.5f / 180.0f * 3.141592f;
-            f32 width = distance * math::TanRad(halfFov) * aspect;
-            f32 prevMove = play->m_Target.m_Shift * width * 0.01f;
-            math::Vec3 side(targetPos.get_x() - dirZ * prevMove, 1e6f, targetPos.get_z() + dirX * prevMove);
-            RoadHit sideHit;
-            data->hitCurve(curve, &side, &sideHit);
-            f32 move = width * shift * 0.01f;
-            side = math::Vec3(targetPos.get_x() - dirZ * move, 1e6f, targetPos.get_z() + dirX * move);
-            if (data->hitCurve(curve, &side, &sideHit)) {
-                // A limit newly reached stops the follow on that side.
-                if (!(sideHit.m_LimitFlags & 1) && (play->m_Target.m_LimitFlags & 1)) {
-                    *limitRateA = 0.0f;
-                }
-                if (!(sideHit.m_LimitFlags & 2) && (play->m_Target.m_LimitFlags & 2)) {
-                    *limitRateB = 0.0f;
-                }
-                limits = sideHit.m_LimitFlags;
-                if (play->m_Target.m_Valid) {
-                    // Back along the view from the shifted point to the line through the
-                    // layer's last pivot.
-                    f32 px = play->m_Target.m_Pos[0];
-                    f32 pz = play->m_Target.m_Pos[2];
-                    f32 dx = sideHit.m_Pos[0] - px;
-                    f32 dz = sideHit.m_Pos[1] - pz;
-                    f32 t;
-                    f32 s;
-                    if (fabsf(dirX) <= fabsf(-dirZ)) {
-                        f32 denom = -dirZ - dirX * (dirX / dirZ);
-                        t = (dz - dirX * (dx / -dirZ)) / denom;
-                        s = (dx + dirX * t) / -dirZ;
-                    } else {
-                        f32 denom = dirZ * (-dirZ / dirX) - dirX;
-                        s = (dx + dirZ * (dz / dirX)) / denom;
-                        t = (dz + dirZ * s) / dirX;
-                    }
-                    pivotX = px + t * (-dirX) - dirZ * s;
-                    pivotZ = pz + dirX * s - dirZ * t;
-                }
+        if (play->m_Target.m_Valid) {
+            // The point's place from the layer's last pivot, along the view and across it.
+            f32 dx = at.get_x() - play->m_Target.m_Pos[0];
+            f32 dz = at.get_z() - play->m_Target.m_Pos[2];
+            f32 along;
+            f32 across;
+            if (fabsf(acrossX) > fabsf(dirZ)) {
+                along = (dx + acrossZ * (dz / acrossX)) / (acrossZ * (dirZ / acrossX) - acrossX);
+                across = (dz + acrossZ * along) / acrossX;
             } else {
-                limits = 0;
+                along = (dz - acrossX * (dx / dirZ)) / (dirZ - acrossX * (acrossX / acrossZ));
+                across = (dx + acrossX * along) / dirZ;
             }
+            pivotX = play->m_Target.m_Pos[0] + (along * dirX - acrossZ * across);
+            pivotZ = play->m_Target.m_Pos[2] + (acrossX * across - acrossZ * along);
         }
-        if (!(limits & 1) && (!play->m_Target.m_On || (play->m_Target.m_LimitFlags & 1))) {
-            *limitRateA = 0.0f;
-        }
-        if (!(limits & 2) && (!play->m_Target.m_On || (play->m_Target.m_LimitFlags & 2))) {
-            *limitRateB = 0.0f;
-        }
-        // The follow rates come back at m_StepLimits[2] and [3] a frame (halved).
-        f32 rate = *limitRateA + g_RoadStepLimits[2] * step * 0.5f;
-        *limitRateA = rate > 1.0f ? 1.0f : rate;
-        rate = *limitRateB + g_RoadStepLimits[3] * step * 0.5f;
-        *limitRateB = rate > 1.0f ? 1.0f : rate;
-
-        out->m_Target[0] = targetPos.get_x();
-        out->m_Target[1] = targetPos.get_y();
-        out->m_Target[2] = targetPos.get_z();
-        out->m_Probe[0] = probePos.get_x();
-        out->m_Probe[1] = probePos.get_y();
-        out->m_Probe[2] = probePos.get_z();
-        out->m_On = true;
-        out->m_OnCurve = true;
-        out->m_KeptCurve = kept;
-        out->m_Valid = true;
-        out->m_LimitFlags = limits;
-        out->m_Curve = curve;
-        out->m_PlayModel = playModel;
-        out->m_FloorY = floorY;
-        out->m_Pos[0] = pivotX;
-        out->m_Pos[1] = y;
-        out->m_Pos[2] = pivotZ;
-        out->m_Dir[0] = -dirX;
-        out->m_Dir[1] = -dirZ;
-        out->m_Distance = distance;
-        out->m_Angle = angle;
-        out->m_Rot = rot;
-        out->m_Segment = static_cast<f32>(hit.m_Segment);
-        out->m_Shift = shift;
-        out->m_ShiftXRate = curve->m_ShiftXRate;
-        return picked;
     }
-
-none:
-    if (noCurveTarget != nullptr) {
-        *noCurveTarget = *target;
-        *noCurveProbe = *probe;
+    if (!(limits & 1) && (!play->m_Target.m_On || (play->m_Target.m_LimitFlags & 1))) {
+        *limitRateA = 0.0f;
     }
-    return false;
+    if (!(limits & 2) && (!play->m_Target.m_On || (play->m_Target.m_LimitFlags & 2))) {
+        *limitRateB = 0.0f;
+    }
+    // The follow rates come back at m_StepLimits[2] and [3] a frame (halved).
+    f32 rate = *limitRateA + g_RoadStepLimits[2] * step * 0.5f;
+    *limitRateA = rate > 1.0f ? 1.0f : rate;
+    rate = *limitRateB + g_RoadStepLimits[3] * step * 0.5f;
+    *limitRateB = rate > 1.0f ? 1.0f : rate;
+
+    out->m_PlayModel = playModel;
+    out->m_KeptCurve = kept;
+    out->m_LimitFlags = limits;
+    out->m_On = true;
+    out->m_OnCurve = true;
+    out->m_Valid = true;
+    out->m_Target[0] = target->get_x();
+    out->m_Target[1] = target->get_y();
+    out->m_Target[2] = target->get_z();
+    out->m_Probe[0] = probe->get_x();
+    out->m_Probe[1] = probe->get_y();
+    out->m_Probe[2] = probe->get_z();
+    out->m_Curve = curve;
+    out->m_FloorY = floorY;
+    out->m_Pos[0] = pivotX;
+    out->m_Pos[1] = height;
+    out->m_Pos[2] = pivotZ;
+    out->m_Dir[0] = dirX;
+    out->m_Dir[1] = dirZ;
+    out->m_Distance = distance;
+    out->m_Angle = angle;
+    out->m_Rot = rot;
+    out->m_Segment = segment;
+    out->m_Shift = shift;
+    out->m_ShiftXRate = curve->m_ShiftXRate;
+    return picked;
 }
 
 // 0x71003d29e0
@@ -1140,117 +1155,244 @@ void RoadCamera::copyState(const RoadCamera& source) {
     *m_Play = *source.m_Play;
 }
 
+// Moves the layer `i` of the stack by one frame (a function of its own: main inlines it into
+// RoadCamera::calc only at the link, so the tests on `i` do not know that it is not negative): its state on
+// its own curve (the bottom layer's is worked out already), and what it shows between the layer above it and
+// that state.
+void MoveLayer(RoadData* data, RoadPlay& layer, s32 i, f32 aspect, f32 shift, f32 step, const math::Vec3* target,
+               const math::Vec3* probe) {
+    if (i > 0) {
+        // An older layer follows the target on its own curve. When the layer it blends from is on a
+        // fixed-height curve, it keeps that height over a stair step (else it would jump with the
+        // new floor).
+        math::Vec3 t = *target;
+        const RoadPlay* from = layer.m_From;
+        if (from->m_Target.m_Curve != nullptr && from->m_Target.m_Curve->m_FixedHeight &&
+            !layer.m_Target.m_Curve->m_RaiseTarget && layer.m_Target.m_StepY != 0.0f) {
+            f32 y = target->get_y();
+            f32 height = from->m_Target.m_Pos[1];
+            if (layer.m_Target.m_StepY < 0.0f) {
+                if (y < height) {
+                    y = height;
+                }
+            } else if (y > height) {
+                y = height;
+            }
+            t.set_y(y);
+        }
+        calcCamRoad(aspect, shift, step, &layer.m_Target, &t, probe, &layer, false, data, &layer.m_LimitRateA,
+                    &layer.m_LimitRateB, nullptr, nullptr);
+    }
+    if (!layer.m_Blending) {
+        layer.m_Current = layer.m_Target;
+        return;
+    }
+    if (i >= 15) {
+        return;
+    }
+    if (layer.m_Flags & ROAD_BLEND_PLAY_MODEL) {
+        // Leaving a play model: the blend moves only while the target walks away from
+        // where it started, by how far it moved this frame.
+        f32 factor = 0.0f;
+        if (i < 1) {
+            f32 m = DistanceXZ(*target, layer.m_LastTarget) * 2.3f;
+            m = m > 1.0f ? 1.0f : m;
+            factor = layer.m_MoveFactor;
+            if (m > factor) {
+                layer.m_MoveFactor = m;
+                factor = m;
+            }
+            f32 away = DistanceXZ(*target, layer.m_BlendStart);
+            if (away > layer.m_BlendDistance) {
+                layer.m_BlendDistance = away;
+            } else {
+                factor = 0.0f;
+                layer.m_MoveFactor = 0.0f;
+            }
+            if (layer.m_Target.m_PlayModel != nullptr && layer.m_Target.m_PlayModel->m_HoldBlend) {
+                // Still in a holding play model: start over from here.
+                layer.m_MoveFactor = 0.0f;
+                factor = 0.0f;
+                layer.m_BlendStart = *target;
+                layer.m_BlendDistance = 0.0f;
+            }
+        }
+        f32 last = layer.m_MoveFactorLast + (factor - layer.m_MoveFactorLast);
+        layer.m_MoveFactor = factor * 0.0f;
+        layer.m_MoveFactorLast = last;
+        layer.m_BlendT += last * layer.m_BlendSpeed * step;
+    } else {
+        layer.m_BlendT += layer.m_BlendSpeed * step;
+    }
+    layer.m_LastTarget = *target;
+    if (layer.m_BlendT > 1.0f) {
+        layer.m_BlendT = 1.0f;
+    }
+    if (layer.m_BlendT == 1.0f) {
+        // Done: this layer replaces everything above it.
+        layer.m_Current = layer.m_Target;
+        layer.m_Blending = false;
+        return;
+    }
+    // The blend from the layer above: the pivot (when it blends), the heading the short way
+    // round, the distance, the elevation, the look-at turn and the shift rate.
+    const RoadCamState& from = (&layer + 1)->m_Current;
+    RoadCamState& cur = layer.m_Current;
+    f32 r = BlendRate(layer.m_BlendT);
+    if (layer.m_BlendPos) {
+        cur.m_Pos[0] = from.m_Pos[0] + r * (layer.m_Target.m_Pos[0] - from.m_Pos[0]);
+        cur.m_Pos[1] = from.m_Pos[1] + r * (layer.m_Target.m_Pos[1] - from.m_Pos[1]);
+        cur.m_Pos[2] = from.m_Pos[2] + r * (layer.m_Target.m_Pos[2] - from.m_Pos[2]);
+    } else {
+        cur.m_Pos[0] = layer.m_Target.m_Pos[0];
+        cur.m_Pos[1] = layer.m_Target.m_Pos[1];
+        cur.m_Pos[2] = layer.m_Target.m_Pos[2];
+    }
+    f32 a = atan2f(from.m_Dir[0], from.m_Dir[1]);
+    f32 b = atan2f(layer.m_Target.m_Dir[0], layer.m_Target.m_Dir[1]);
+    while (a - b > 3.1415927f) {
+        a -= 6.2831855f;
+    }
+    while (a - b < -3.1415927f) {
+        a += 6.2831855f;
+    }
+    a += r * (b - a);
+    cur.m_Dir[0] = nn::util::SinEst(a);
+    cur.m_Dir[1] = nn::util::CosEst(a);
+    cur.m_Distance = from.m_Distance + r * (layer.m_Target.m_Distance - from.m_Distance);
+    cur.m_Angle = from.m_Angle + r * (layer.m_Target.m_Angle - from.m_Angle);
+    cur.m_Rot = from.m_Rot + r * (layer.m_Target.m_Rot - from.m_Rot);
+    cur.m_ShiftXRate = from.m_ShiftXRate + r * (layer.m_Target.m_ShiftXRate - from.m_ShiftXRate);
+}
+
+static inline bool HasFixedHeight(const RoadCamState& state) { return state.m_Curve != nullptr && state.m_Curve->m_FixedHeight; }
+static inline bool HasShift(const RoadCamState& state) { return state.m_Curve != nullptr && state.m_Curve->m_ShiftXRate != 0.0f; }
+
+// The curve found by a search from eight points 1.25 around `point`, each from the height the one before
+// found; the last height goes into `out`.
+static inline const CRCurve* FindCurveAround(RoadHitWork* work, const RoadData* data, const RoadVertex& point,
+                                             f32 height, f32* out) {
+    const f32 around[8][2] = {
+        {1.0f, 0.0f}, {-1.0f, 0.0f}, {0.0f, 1.0f}, {0.0f, -1.0f},
+        {0.71f, 0.71f}, {0.71f, -0.71f}, {-0.71f, 0.71f}, {-0.71f, -0.71f},
+    };
+    f32 top = height;
+    const CRCurve* found = nullptr;
+    f32 hitY = 0.0f;
+    const f32* offset = around[0];
+    const RoadVertex base = point;
+    RoadVertex p = base;
+    const f32 x = p.x;
+    for (s32 k = 0; k < 8; k++, offset += 2) {
+        p.x = x + offset[0] * 1.25f;
+        p.z = base.z + offset[1] * 1.25f;
+        const CRCurve* hit = FindFloorCurve(work, data, p, top, &hitY);
+        if (hit != nullptr) {
+            top = hitY;
+            found = hit;
+        }
+    }
+    *out = top;
+    return found;
+}
+
+// cam::RoadReset with recoverPlaySearch: the curve is searched from the play model under the probe, a
+// quarter below the model's height (a function of its own: main inlines it into RoadCamera::calc only at
+// the link, so its loop over the offsets is unswitched as if it were alone).
+void FindPlayModelCurve(RoadCamera* road, const math::Vec3* probe) {
+    RoadPlay* play = road->m_Play;
+    const RoadData* data = road->m_Data;
+    RoadHitWork work = {data};
+    const RoadPlayModel* model = nullptr;
+    f32 best = NO_FLOOR;
+    RoadVertex point = {probe->get_x(), probe->get_y(), probe->get_z()};
+    // Both tests read only the three coordinates.
+    if (collisionPlayModels(&work, reinterpret_cast<const math::Vec3*>(&point), &best, &model)) {
+        best -= 0.25f;
+        f32 top;
+        const CRCurve* found = FindCurveAround(&work, data, point, best, &top);
+        if (found != nullptr) {
+            play->m_Target.m_Curve = found;
+            play->m_Target.m_FloorY = top;
+            play->m_Target.m_Shift = 0.0f;
+            play->m_Target.m_LimitFlags = 0;
+            play->m_Target.m_Pos[0] = 0.0f;
+            play->m_Target.m_Pos[1] = 0.0f;
+            play->m_Target.m_Pos[2] = 0.0f;
+            play->m_Target.m_Valid = false;
+            play->m_Target.m_On = true;
+        }
+    }
+}
+
 // 0x71003d35b4
 void RoadCamera::calc(f32 aspect, f32 near, f32 shift, f32 step, const math::Vec3* target,
                       const math::Vec3* probe, RoadView* out, bool search) {
     m_TargetPos = *target;
     m_ProbePos = *probe;
 
-    // cam::RoadReset with recoverPlaySearch: the curve is searched from the play model under the
-    // probe, from eight points 1.25 around it, a quarter below the model's height.
     if (m_SearchFromPlayModel) {
-        RoadHitWork work = {m_Data};
-        math::Vec3 point = *probe;
-        f32 modelY = -1e8f;
-        const RoadPlayModel* model = nullptr;
-        if (collisionPlayModels(&work, &point, &modelY, &model)) {
-            static const f32 around[8][2] = {
-                {1.0f, 0.0f}, {-1.0f, 0.0f}, {0.0f, 1.0f}, {0.0f, -1.0f},
-                {0.71f, 0.71f}, {0.71f, -0.71f}, {-0.71f, 0.71f}, {-0.71f, -0.71f},
-            };
-            f32 best = modelY - 0.25f;
-            const CRCurve* found = nullptr;
-            for (s32 k = 0; k < 8; k++) {
-                math::Vec3 p(probe->get_x() + around[k][0] * 1.25f, best, probe->get_z() + around[k][1] * 1.25f);
-                const CRCurve* c = m_Data->m_Curves;
-                for (s32 i = 0; i < m_Data->m_CurveCount; i++, c++) {
-                    if (c->m_IsOff) {
-                        continue;
-                    }
-                    f32 y = best;
-                    if (c->m_ShapeCount == 0 ? (c->m_BoxMin[1] <= p.get_y() && (y = c->m_BoxMin[1]) > best)
-                                             : collisionGroup(&work, &p, c, &y)) {
-                        best = y;
-                        found = c;
-                    }
-                }
-            }
-            if (found != nullptr) {
-                m_Play->m_Target.m_Curve = found;
-                m_Play->m_Target.m_FloorY = best;
-                m_Play->m_Target.m_Shift = 0.0f;
-                m_Play->m_Target.m_LimitFlags = 0;
-                m_Play->m_Target.m_Pos[0] = 0.0f;
-                m_Play->m_Target.m_Pos[1] = 0.0f;
-                m_Play->m_Target.m_Pos[2] = 0.0f;
-                m_Play->m_Target.m_Valid = false;
-                m_Play->m_Target.m_On = true;
-            }
-        }
+        FindPlayModelCurve(this, probe);
         m_SearchFromPlayModel = false;
     }
 
     // The new state of the bottom layer, from where it was (or from nothing when searching).
-    RoadCamState next = {};
+    RoadCamState next;
     if (!search) {
         next = m_Play->m_Target;
     }
-    const math::Vec3* probeUsed = probe;
-    math::Vec3 probes[9];
-    if (g_RoadProbeRadius != 0.0f) {
+    if (g_RoadProbeRadius == 0.0f) {
+        calcCamRoad(aspect, shift, step, &next, target, probe, m_Play, search, m_Data, &m_Play->m_LimitRateA,
+                    &m_Play->m_LimitRateB, &m_NoCurveTarget, &m_NoCurveProbe);
+    } else {
         // Nine probes (the target, four at the radius and four on the diagonals); the one over
         // the highest floor is used.
         f32 r = g_RoadProbeRadius;
-        f32 d = r * 0.7072136f;
-        f32 x = probe->get_x();
-        f32 y = probe->get_y();
-        f32 z = probe->get_z();
+        math::Vec3 probes[9];
         probes[0] = *probe;
-        probes[1] = math::Vec3(x + 0.0f, y + 0.0f, z - r);
-        probes[2] = math::Vec3(x - r, y + 0.0f, z + 0.0f);
-        probes[3] = math::Vec3(x + r, y + 0.0f, z + 0.0f);
-        probes[4] = math::Vec3(x + 0.0f, y + 0.0f, z + r);
-        probes[5] = math::Vec3(x - d, y + 0.0f, z - d);
-        probes[6] = math::Vec3(x + d, y + 0.0f, z - d);
-        probes[7] = math::Vec3(x - d, y + 0.0f, z + d);
-        probes[8] = math::Vec3(x + d, y + 0.0f, z + d);
+        probes[1] = *probe + math::Vec3(0.0f, 0.0f, -r);
+        probes[2] = *probe + math::Vec3(-r, 0.0f, 0.0f);
+        probes[3] = *probe + math::Vec3(r, 0.0f, 0.0f);
+        probes[4] = *probe + math::Vec3(0.0f, 0.0f, r);
+        probes[5] = *probe + math::Vec3(r * -0.7072136f, 0.0f, r * -0.7072136f);
+        probes[6] = *probe + math::Vec3(r * 0.7072136f, 0.0f, r * -0.7072136f);
+        probes[7] = *probe + math::Vec3(r * -0.7072136f, 0.0f, r * 0.7072136f);
+        probes[8] = *probe + math::Vec3(r * 0.7072136f, 0.0f, r * 0.7072136f);
         f32 highest = -100000.0f;
         u32 pick = 0;
         for (u32 i = 0; i < 9; i++) {
             bool on = calcCamRoad(aspect, shift, step, &next, target, &probes[i], m_Play, search, m_Data,
                                   &m_Play->m_LimitRateA, &m_Play->m_LimitRateB, &m_NoCurveTarget, &m_NoCurveProbe);
-            if ((i == 0 || on) && next.m_FloorY > highest && fabsf(highest - next.m_FloorY) > 1e-05f) {
+            if ((i == 0 || on) && highest < next.m_FloorY && fabsf(highest - next.m_FloorY) > 1e-05f) {
                 highest = next.m_FloorY;
                 pick = i;
             }
         }
-        probeUsed = &probes[pick];
+        calcCamRoad(aspect, shift, step, &next, target, &probes[pick], m_Play, search, m_Data, &m_Play->m_LimitRateA,
+                    &m_Play->m_LimitRateB, &m_NoCurveTarget, &m_NoCurveProbe);
     }
-    calcCamRoad(aspect, shift, step, &next, target, probeUsed, m_Play, search, m_Data, &m_Play->m_LimitRateA,
-                &m_Play->m_LimitRateB, &m_NoCurveTarget, &m_NoCurveProbe);
 
     // Compare with the bottom layer (the GC game's compareCamRoad): small moves along the same
     // curve follow at once; a jump starts a blend.
-    RoadCamState& prev = m_Play->m_Target;
     bool blend = false;
     u32 flags = 0;
     f32 speed = 0.0f;
     if (m_Snap) {
         m_Snap = false;
-    } else if (prev.m_On) {
+    } else if (m_Play->m_Target.m_On) {
+        const RoadCamState& prev = m_Play->m_Target;
         bool sameCurve = next.m_Curve == prev.m_Curve;
         bool sameState = sameCurve && (next.m_OnCurve ? prev.m_OnCurve : prev.m_LimitFlags == 0);
         if (sameState) {
             // A floor-height curve whose pivot steps by more than 0.2 blends (a stair); else
             // neighbouring segments and a wrap over the whole curve follow at once.
-            if (next.m_Curve == nullptr || !next.m_Curve->m_FixedHeight || fabsf(next.m_Pos[1] - prev.m_Pos[1]) <= 0.2f) {
+            if (next.m_Curve == nullptr || !next.m_Curve->m_FixedHeight || !(fabsf(next.m_Pos[1] - prev.m_Pos[1]) > 0.2f)) {
                 s32 d = static_cast<s32>(next.m_Segment) - static_cast<s32>(prev.m_Segment);
                 u32 n = d < 0 ? -d : d;
-                s32 span = next.m_Curve->m_PointB - next.m_Curve->m_PointA;
-                if (n <= 1 || static_cast<s32>(n) >= span - 1) {
+                if (n <= 1 || static_cast<s32>(n) >= -1 - next.m_Curve->m_PointA + next.m_Curve->m_PointB) {
                     goto follow;
                 }
-                flags = static_cast<s32>(n) >= span - 2 ? ROAD_BLEND_NEAR_END : 0;
+                flags = static_cast<s32>(n) >= next.m_Curve->m_PointB - next.m_Curve->m_PointA - 2 ? ROAD_BLEND_NEAR_END : 0;
             }
         }
         if (prev.m_PlayModel != nullptr && prev.m_PlayModel->m_HoldBlend &&
@@ -1267,17 +1409,22 @@ void RoadCamera::calc(f32 aspect, f32 near, f32 shift, f32 step, const math::Vec
         } else if (prev.m_LimitFlags != 0) {
             flags |= ROAD_BLEND_LIMIT;
         }
-        if (fabsf(next.m_Segment - prev.m_Segment) > 1.0f) {
+        if (!(fabsf(next.m_Segment - prev.m_Segment) <= 1.0f)) {
             flags |= ROAD_BLEND_SEGMENT;
         }
         // How long: the arcs the eye would travel for the heading, elevation and look-at turn,
         // the change of distance and the pivot's moves, each weighted; the longest wins, at
         // most 90 frames.
         f32 dot = next.m_Dir[0] * prev.m_Dir[0] + next.m_Dir[1] * prev.m_Dir[1];
-        dot = dot > 1.0f ? 1.0f : (dot < -1.0f ? -1.0f : dot);
-        f32 heading = fabsf(nn::util::AcosEst(dot) * (180.0f / 3.1415927f));
+        if (dot > 1.0f) {
+            dot = 1.0f;
+        } else if (dot < -1.0f) {
+            dot = -1.0f;
+        }
+        f32 heading = fabsf(nn::util::RadianToDegree(nn::util::AcosEst(dot)));
+        f32 headingDiff = AngleDiff(heading, 0.0f);
         f32 circle = next.m_Distance * 6.2831855f;
-        speed = g_RoadBlendWeights[0] * ((circle * AngleDiff(heading, 0.0f)) / 360.0f);
+        speed = g_RoadBlendWeights[0] * ((circle * headingDiff) / 360.0f);
         f32 v = g_RoadBlendWeights[1] * ((circle * AngleDiff(next.m_Angle, prev.m_Angle)) / 360.0f);
         speed = v > speed ? v : speed;
         v = g_RoadBlendWeights[2] * ((circle * AngleDiff(next.m_Rot, prev.m_Rot)) / 360.0f);
@@ -1286,10 +1433,10 @@ void RoadCamera::calc(f32 aspect, f32 near, f32 shift, f32 step, const math::Vec
         speed = v > speed ? v : speed;
         f32 dx = next.m_Pos[0] - prev.m_Pos[0];
         f32 dz = next.m_Pos[2] - prev.m_Pos[2];
-        f32 moveXZ = dx * dx + dz * dz;
-        moveXZ = moveXZ == 0.0f ? 0.0f : sqrtf(moveXZ);
+        f32 square = dx * dx + dz * dz;
+        f32 moveXZ = square != 0.0f ? sqrtf(square) : 0.0f;
         f32 moveY = fabsf(next.m_Pos[1] - prev.m_Pos[1]);
-        if (flags < ROAD_BLEND_PLAY_MODEL && speed < 0.01f && moveXZ < 0.8f && moveY < 0.3f) {
+        if (!(flags & ROAD_BLEND_PLAY_MODEL) && speed < 0.01f && moveXZ < 0.8f && moveY < 0.3f) {
             goto follow;
         }
         if (moveXZ >= 0.8f) {
@@ -1317,7 +1464,7 @@ void RoadCamera::calc(f32 aspect, f32 near, f32 shift, f32 step, const math::Vec
         }
         // A blend that would end before the one running is slowed most of the way to it.
         f32 left = (1.0f - m_Layers[0].m_BlendT) / m_Layers[0].m_BlendSpeed;
-        left = left <= 0.0f ? 0.0f : left;
+        left = std::fmax(left, 0.0f);
         if (!m_Layers[0].m_Blending) {
             left = 0.0f;
         }
@@ -1337,27 +1484,29 @@ follow:
             m_Layers[i].m_From = &m_Layers[i - 1];
         }
         m_Top = m_Top > 14 ? 15 : m_Top + 1;
-        RoadPlay* play = m_Play;
-        play->m_Flags = flags;
-        play->m_Blending = true;
-        play->m_BlendT = 0.0f;
-        play->m_Target = next;
-        play->m_BlendSpeed = speed;
-        play->m_MoveFactor = 0.0f;
-        play->m_MoveFactorLast = 0.0f;
-        play->m_BlendStart = *target;
-        play->m_BlendDistance = 0.0f;
+        m_Play->m_Flags = flags;
+        m_Play->m_Blending = true;
+        m_Play->m_BlendT = 0.0f;
+        m_Play->m_Target = next;
+        m_Play->m_BlendSpeed = speed;
+        m_Play->m_MoveFactor = 0.0f;
+        m_Play->m_MoveFactorLast = 0.0f;
+        m_Play->m_BlendStart = *target;
+        m_Play->m_BlendDistance = DistanceXZ(*target, m_Play->m_BlendStart);
         // The pivot blends only when either side is held (a limit or a clamp), or its curve
         // uses a fixed height or a sideways shift; else it follows the target at once.
-        const CRCurve* to = play->m_Target.m_Curve;
-        const CRCurve* from = m_Layers[1].m_Target.m_Curve;
-        play->m_BlendPos = play->m_Target.m_LimitFlags != 0 || m_Layers[1].m_Target.m_LimitFlags != 0 ||
-                           (to != nullptr && to->m_FixedHeight) || (from != nullptr && from->m_FixedHeight) ||
-                           (to != nullptr && to->m_ShiftXRate != 0.0f) ||
-                           (from != nullptr && from->m_ShiftXRate != 0.0f);
-        if (play->m_FinishBlend) {
-            play->m_BlendT = 1.0f;
-            play->m_FinishBlend = false;
+        bool blendPos = false;
+        if (m_Play->m_Target.m_LimitFlags != 0 || m_Play[1].m_Target.m_LimitFlags != 0) {
+            blendPos = true;
+        } else if (HasFixedHeight(m_Play->m_Target) || HasFixedHeight(m_Play[1].m_Target)) {
+            blendPos = true;
+        } else if (HasShift(m_Play->m_Target) || HasShift(m_Play[1].m_Target)) {
+            blendPos = true;
+        }
+        m_Play->m_BlendPos = blendPos;
+        if (m_Play->m_FinishBlend) {
+            m_Play->m_BlendT = 1.0f;
+            m_Play->m_FinishBlend = false;
         }
     } else {
         m_Play->m_Target = next;
@@ -1365,106 +1514,7 @@ follow:
 
     // Move every layer, the oldest first.
     for (s32 i = m_Top; i >= 0; i--) {
-        RoadPlay& layer = m_Layers[i];
-        if (i > 0) {
-            // An older layer follows the target on its own curve. A fixed-height curve keeps the
-            // height it had before its stair step (else it would jump with the new floor).
-            math::Vec3 t = *target;
-            const CRCurve* c = layer.m_Target.m_Curve;
-            if (c != nullptr && c->m_FixedHeight && !c->m_RaiseTarget && layer.m_Target.m_StepY != 0.0f) {
-                f32 y = layer.m_Target.m_Pos[1];
-                if (layer.m_Target.m_StepY >= 0.0f ? y < t.get_y() : t.get_y() < y) {
-                    t.set_y(y);
-                }
-            }
-            calcCamRoad(aspect, shift, step, &layer.m_Target, &t, probe, &layer, false, m_Data, &layer.m_LimitRateA,
-                        &layer.m_LimitRateB, nullptr, nullptr);
-        }
-        if (!layer.m_Blending) {
-            layer.m_Current = layer.m_Target;
-            continue;
-        }
-        if (i >= 15) {
-            layer.m_Blending = false;
-            layer.m_Current = layer.m_Target;
-            continue;
-        }
-        f32 t;
-        if (!(layer.m_Flags & ROAD_BLEND_PLAY_MODEL)) {
-            t = layer.m_BlendT + layer.m_BlendSpeed * step;
-        } else {
-            // Leaving a play model: the blend moves only while the target walks away from
-            // where it started, by how far it moved this frame.
-            f32 factor = 0.0f;
-            if (i < 1) {
-                math::Vec3 moved = *target - layer.m_LastTarget;
-                f32 m = sqrtf(moved.get_x() * moved.get_x() + moved.get_z() * moved.get_z()) * 2.3f;
-                m = m > 1.0f ? 1.0f : m;
-                factor = layer.m_MoveFactor;
-                if (factor < m) {
-                    layer.m_MoveFactor = m;
-                    factor = m;
-                }
-                f32 dx = target->get_x() - layer.m_BlendStart.get_x();
-                f32 dz = target->get_z() - layer.m_BlendStart.get_z();
-                f32 away = sqrtf(dx * dx + dz * dz);
-                if (away <= layer.m_BlendDistance) {
-                    factor = 0.0f;
-                    layer.m_MoveFactor = 0.0f;
-                } else {
-                    layer.m_BlendDistance = away;
-                }
-                if (layer.m_Target.m_PlayModel != nullptr && layer.m_Target.m_PlayModel->m_HoldBlend) {
-                    // Still in a holding play model: start over from here.
-                    layer.m_MoveFactor = 0.0f;
-                    factor = 0.0f;
-                    layer.m_BlendStart = *target;
-                    layer.m_BlendDistance = 0.0f;
-                }
-            }
-            f32 last = layer.m_MoveFactorLast + (factor - layer.m_MoveFactorLast);
-            layer.m_MoveFactor = factor * 0.0f;
-            layer.m_MoveFactorLast = last;
-            t = layer.m_BlendT + last * layer.m_BlendSpeed * step;
-        }
-        layer.m_BlendT = t;
-        layer.m_LastTarget = *target;
-        if (t >= 1.0f) {
-            // Done: this layer replaces everything above it.
-            layer.m_BlendT = 1.0f;
-            layer.m_Blending = false;
-            layer.m_Current = layer.m_Target;
-            continue;
-        }
-        // The blend from the layer above: the pivot (when it blends), the heading the short way
-        // round, the distance, the elevation, the look-at turn and the shift rate.
-        const RoadCamState& from = m_Layers[i + 1].m_Current;
-        RoadCamState& cur = layer.m_Current;
-        f32 r = BlendRate(t);
-        if (!layer.m_BlendPos) {
-            cur.m_Pos[0] = layer.m_Target.m_Pos[0];
-            cur.m_Pos[1] = layer.m_Target.m_Pos[1];
-            cur.m_Pos[2] = layer.m_Target.m_Pos[2];
-        } else {
-            cur.m_Pos[0] = from.m_Pos[0] + r * (layer.m_Target.m_Pos[0] - from.m_Pos[0]);
-            cur.m_Pos[1] = from.m_Pos[1] + r * (layer.m_Target.m_Pos[1] - from.m_Pos[1]);
-            cur.m_Pos[2] = from.m_Pos[2] + r * (layer.m_Target.m_Pos[2] - from.m_Pos[2]);
-        }
-        f32 a = atan2f(from.m_Dir[0], from.m_Dir[1]);
-        f32 b = atan2f(layer.m_Target.m_Dir[0], layer.m_Target.m_Dir[1]);
-        while (a - b > 3.1415927f) {
-            a -= 6.2831855f;
-        }
-        while (a - b < -3.1415927f) {
-            a += 6.2831855f;
-        }
-        a += r * (b - a);
-        cur.m_Dir[0] = nn::util::SinEst(a);
-        cur.m_Dir[1] = nn::util::CosEst(a);
-        cur.m_Distance = from.m_Distance + r * (layer.m_Target.m_Distance - from.m_Distance);
-        cur.m_Angle = from.m_Angle + r * (layer.m_Target.m_Angle - from.m_Angle);
-        cur.m_Rot = from.m_Rot + r * (layer.m_Target.m_Rot - from.m_Rot);
-        cur.m_ShiftXRate = from.m_ShiftXRate + r * (layer.m_Target.m_ShiftXRate - from.m_ShiftXRate);
+        MoveLayer(m_Data, m_Layers[i], i, aspect, shift, step, target, probe);
     }
     // The stack ends at the first layer that is not blending.
     for (s32 i = 0; i <= m_Top; i++) {
@@ -1479,39 +1529,38 @@ follow:
     out->m_FovY = m_Data->m_Projection->m_FovY;
     out->m_Near = near;
     out->m_Far = 1000.0f;
-    const RoadCamState& view = m_Play->m_Current;
-    if (!view.m_On) {
+    if (m_Play->m_Current.m_On) {
+        const RoadCamState view = m_Play->m_Current;
+        f32 angle = view.m_Angle * 3.141592f / 180.0f;
+        f32 ex = view.m_Dir[0] * view.m_Distance * nn::util::CosEst(angle);
+        f32 ey = view.m_Distance * nn::util::SinEst(angle);
+        f32 ez = view.m_Dir[1] * view.m_Distance * nn::util::CosEst(angle);
+        out->m_Eye[0] = view.m_Pos[0] + ex;
+        out->m_Eye[1] = view.m_Pos[1] + ey;
+        out->m_Eye[2] = view.m_Pos[2] + ez;
+        // The eye-to-pivot vector turned about the side axis (-dir.z, 0, dir.x).
+        math::Mtx43 turn;
+        math::Vec3 side;
+    side.set_x(-view.m_Dir[1]);
+    side.set_z(view.m_Dir[0]);
+    math::SetRotateAxisAngle(turn, side, view.m_Rot);
+        f32 vx = -ex;
+        f32 vy = -ey;
+        f32 vz = -ez;
+        f32 rx = turn._m.val[0][0] * vx + turn._m.val[1][0] * vy + turn._m.val[2][0] * vz + turn._m.val[3][0];
+        f32 ry = turn._m.val[0][1] * vx + turn._m.val[1][1] * vy + turn._m.val[2][1] * vz + turn._m.val[3][1];
+        f32 rz = turn._m.val[0][2] * vx + turn._m.val[1][2] * vy + turn._m.val[2][2] * vz + turn._m.val[3][2];
+        out->m_At[0] = out->m_Eye[0] + rx;
+        out->m_At[1] = out->m_Eye[1] + ry;
+        out->m_At[2] = out->m_Eye[2] + rz;
+    } else {
         out->m_Eye[0] = 0.0f;
         out->m_Eye[1] = 100.0f;
         out->m_Eye[2] = 100.0f;
         out->m_At[0] = 0.0f;
         out->m_At[1] = 0.0f;
         out->m_At[2] = 0.0f;
-        return;
     }
-    f32 angle = view.m_Angle * 3.141592f / 180.0f;
-    f32 flat = view.m_Distance * nn::util::CosEst(angle);
-    f32 ex = view.m_Dir[0] * flat;
-    f32 ey = view.m_Distance * nn::util::SinEst(angle);
-    f32 ez = view.m_Dir[1] * flat;
-    out->m_Eye[0] = view.m_Pos[0] + ex;
-    out->m_Eye[1] = view.m_Pos[1] + ey;
-    out->m_Eye[2] = view.m_Pos[2] + ez;
-    // Rodrigues' rotation of the eye-to-pivot vector about the side axis (-dir.z, 0, dir.x).
-    f32 rot = view.m_Rot * (3.1415927f / 180.0f);
-    f32 s = sinf(rot);
-    f32 c = cosf(rot);
-    f32 k = 1.0f - c;
-    f32 axisLen = sqrtf(view.m_Dir[1] * view.m_Dir[1] + view.m_Dir[0] * view.m_Dir[0]);
-    f32 axX = axisLen == 0.0f ? 0.0f : -view.m_Dir[1] / axisLen;
-    f32 axZ = axisLen == 0.0f ? 0.0f : view.m_Dir[0] / axisLen;
-    f32 axY = 0.0f;
-    f32 vx = -ex;
-    f32 vy = -ey;
-    f32 vz = -ez;
-    out->m_At[0] = out->m_Eye[0] + (c + k * axX * axX) * vx + (k * axX * axY - s * axZ) * vy + (k * axX * axZ + s * axY) * vz;
-    out->m_At[1] = out->m_Eye[1] + (k * axX * axY + s * axZ) * vx + (c + k * axY * axY) * vy + (k * axY * axZ - s * axX) * vz;
-    out->m_At[2] = out->m_Eye[2] + (k * axX * axZ - s * axY) * vx + (k * axY * axZ + s * axX) * vy + (c + k * axZ * axZ) * vz;
 }
 
 // 0x71003d51e0

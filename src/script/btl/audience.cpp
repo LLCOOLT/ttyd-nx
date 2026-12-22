@@ -15,6 +15,7 @@
 #include "gfx/model_component.h"
 #include "gfx/model_obj.h"
 #include "gfx/models/default_obj.h"
+#include "math/math.h"
 #include "math/random.h"
 #include "pouch/pouch.h"
 #include "script/game.h"
@@ -1051,7 +1052,7 @@ static void SoundEnterStop() {
 
 // 0x7100767db0
 static void SoundBingoStop() {
-    StopBingoVoice();
+    g_BattleWork->m_Audience->soundBingoStop();
     as::Context::current()->done();
 }
 
@@ -2497,13 +2498,13 @@ static void FallPosition(s32 no, f32 ex, f32 ey, f32 ez, f32 count) {
     as::Context::current()->end(as::NATIVE_SUSPEND);
 }
 
-// The phase of the dive's arch (radians, 0 to pi) for `rest` units still to go; a zero distance
+// The phase of the dive's arch (degrees, 0 to 180) for `rest` units still to go; a zero distance
 // counts as 1.
 static inline f32 DivePhase(AudienceMember* member, f32 rest) {
     if (member->m_MoveDistance == 0.0f) {
         member->m_MoveDistance = 1.0f;
     }
-    return nn::util::DegreeToRadian((1.0f - rest / member->m_MoveDistance) * 180.0f);
+    return (1.0f - rest / member->m_MoveDistance) * 180.0f;
 }
 
 // The member dives to (ex, ey, ez) in `count` frames along the curve `type` of IntplSub, `mode`
@@ -2538,12 +2539,11 @@ static void DivePosition(s32 no, f32 ex, f32 ey, f32 ez, f32 count, s32 mode, s3
             as::Context::current()->done();
             return;
         }
-        f32 toX = ex - pos.get_x();
         member->m_DiveDepth = 0.0f;
         member->m_MoveAngle = 0.0f;
-        if (toX > 0.0f) {
+        if (ex - pos.get_x() > 0.0f) {
             member->m_MoveDirection = 1;
-        } else if (toX < 0.0f) {
+        } else if (ex - pos.get_x() < 0.0f) {
             member->m_MoveDirection = -1;
         }
     }
@@ -2592,17 +2592,15 @@ static void DivePosition(s32 no, f32 ex, f32 ey, f32 ez, f32 count, s32 mode, s3
             if (rest == 0.0f) {
                 rest = 1.0f;
             }
-            f32 wave = nn::util::SinEst(DivePhase(member, rest));
+            f32 wave = math::SinDeg(DivePhase(member, rest));
             f32 ay = std::fabs(line.get_y()) < 0.0001 ? 0.0001f : line.get_y();
             f32 ax = std::fabs(line.get_x()) < 0.0001 ? 0.0001f : line.get_x();
             f32 angle = wld::Atan2(ax, ay) * 360.0f / 6.2831855f;
             if (!front) {
                 angle += 180.0f;
             }
-            f32 sin = nn::util::SinEst(nn::util::DegreeToRadian(angle));
-            f32 cos = nn::util::CosEst(nn::util::DegreeToRadian(angle + 180.0f));
-            f32 waveY = wave * sin;
-            f32 waveX = wave * cos;
+            f32 waveY = wave * math::SinDeg(angle);
+            f32 waveX = wave * math::CosDeg(angle + 180.0f);
             f32 offsetX = 0.0f;
             f32 offsetY = 0.0f;
             if (mode != 0) {
@@ -2616,7 +2614,7 @@ static void DivePosition(s32 no, f32 ex, f32 ey, f32 ez, f32 count, s32 mode, s3
             if (rest == 0.0f) {
                 rest = 1.0f;
             }
-            f32 wave = nn::util::SinEst(DivePhase(member, rest));
+            f32 wave = math::SinDeg(DivePhase(member, rest));
             if (mode == 0) {
                 wave = 0.0f;
             }

@@ -299,16 +299,11 @@ static inline void AddFloor(wld::chr::ContactList<wld::chr::MapContact>& floors,
     if (floors.count == static_cast<u64>(static_cast<s64>(capacity))) {
         return;
     }
-    const u64& contactAttribute = contact.info.m_Attribute;
+    const CFaceHitQuery::FaceInfo& info = contact.info;
     s32 index = static_cast<s32>(floors.count++);
+    CFaceHitQuery::FaceInfo& to = floors.data[index].info;
     wld::chr::MapContact& mc = floors.data[index];
-    u64& floorAttribute = mc.info.m_Attribute;
-    u64 attribute = contactAttribute;
-    u64 word08 = contact.info.m_Word08;
-    u64 word10 = contact.info.m_Word10;
-    mc.info.m_Word08 = word08;
-    mc.info.m_Word10 = word10;
-    floorAttribute = attribute;
+    to = info;
     mc.pos = contact.pos;
     mc.normal = contact.normal;
 }
@@ -323,9 +318,7 @@ static inline void ResetHitObj(wld::chr::HitObj* hitObj, math::Vec3 p) {
     hitObj->pos = p;
     hitObj->updateProbes();
     hitObj->isResolved = false;
-    for (s32 i = 0; i < 5; i++) {
-        hitObj->pushes[i] = math::Vec3(0.0f, 0.0f, 0.0f);
-    }
+    hitObj->clearPushes();
     hitObj->pushCount = 0;
     hitObj->prevPos = hitObj->pos;
     for (s32 i = 0; i < hitObj->contactCount; i++) {

@@ -79,6 +79,9 @@ bool g_PuniTurnIdle;      // 0x71025e1f5c
 // The camera-turn maps (mri.h; the jabble manager reads them through the GOT).
 bool g_PuniTurnByCameraA;  // 0x71025e1fa0
 bool g_PuniTurnByCameraB;  // 0x71025e1fa4
+// The map areas of the jabble manager's move (mri.h; it reads them through the GOT).
+bool g_PuniMoveAreaA;  // 0x71025e1f8c
+bool g_PuniMoveAreaB;  // 0x71025e1f90
 
 // The distance from (`x`, `z`) to (`cx`, `cz`), 0 for NaN. The halves are built as each difference
 // is computed (main inserts dx before computing dz; Vec3(dx, 0, dz) computes both first).
@@ -853,7 +856,6 @@ void puniMapCheck(Puni* puni) {
 
 static u32 s_MarioPosChangeCount;
 static Puni* s_ActivePuni;
-static u32 s_PuniFrameCounter;
 
 // Updates m_AwayTarget / m_MassTarget and their squared distances within vertical reach.
 static inline void UpdatePuniTargets(Puni& cur) {
@@ -916,7 +918,7 @@ static inline void AdvanceRetraceCounters() {
         retrace += -99999.0f;
     }
     g_PuniFrame++;
-    s_PuniFrameCounter++;
+    wld::fld::sentai::puni::g_FrameCount++;
     g_PuniRetraceCount = retrace;
 }
 
@@ -929,7 +931,7 @@ static inline void AdvanceRetraceCountersMoved() {
     }
     g_PuniFrame++;
     g_PuniRetraceCount = retrace;
-    s_PuniFrameCounter++;
+    wld::fld::sentai::puni::g_FrameCount++;
 }
 
 // Returns the territory spacing multiplier based on active puni count and intro state.

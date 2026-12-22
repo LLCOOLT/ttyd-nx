@@ -519,39 +519,34 @@ public:
 // The archives' parameters hook (class names from RTTI; vtable 0x7100e979b0), 0x20 bytes. The
 // defaults leave every item's parameters alone; each archive record keeps one, set up with its
 // archive index and, for an add-on archive, that archive's name.
-class SoundArchiveParametersHook {
+class SoundArchiveParametersHook : public nn::atk::detail::SoundArchiveParametersHook {
 public:
-    virtual ~SoundArchiveParametersHook() {}
-    virtual bool IsTargetItem(const char* label);
-    virtual const char* GetItemLabel(u32 id);
-    virtual u32 GetItemId(const char* label);
-    virtual s32 GetSoundType(const char* label);
-    virtual u8 GetVolume(const char* label);
-    virtual u8 GetPlayerPriority(const char* label);
-    virtual u8 GetChannelPriority(const char* label);
-    virtual u8 GetActorPlayerId(const char* label);
-    virtual u32 GetPlayerId(const char* label);
-    virtual u32 GetUserParam(const char* label);
-    virtual void SetUserParam(const char* label, u32 param);
-    virtual s32 GetPanMode(const char* label);
+    ~SoundArchiveParametersHook() override {}
+    bool IsTargetItem(const char* label) override;
+    const char* GetItemLabel(u32 id) override;
+    u32 GetItemId(const char* label) override;
+    s32 GetSoundType(const char* label) override;
+    u8 GetVolume(const char* label) override;
+    u8 GetPlayerPriority(const char* label) override;
+    u8 GetChannelPriority(const char* label) override;
+    u8 GetActorPlayerId(const char* label) override;
+    u32 GetPlayerId(const char* label) override;
+    u32 GetUserParam(const char* label) override;
+    void SetUserParam(const char* label, u32 param) override;
+    s32 GetPanMode(const char* label) override;
     // The 3D parameters the hook holds, if any.
-    virtual bool ReadSound3DInfo(const char* label, void* info);
-    virtual s32 GetPanCurve(const char* label);
-    virtual bool GetFrontBypass(const char* label);
-    virtual u8 GetRemoteFilter(const char* label);
-    virtual s32 GetDecodeMode(const char* label);
-    virtual bool GetLoopFlag(const char* label);
-    virtual u32 GetStartOffset(const char* label, u32 offset);
+    bool ReadSound3DInfo(const char* label, void* info) override;
+    s32 GetPanCurve(const char* label) override;
+    bool GetFrontBypass(const char* label) override;
+    u8 GetRemoteFilter(const char* label) override;
+    s32 GetDecodeMode(const char* label) override;
+    bool GetLoopFlag(const char* label) override;
+    u32 GetStartOffset(const char* label, u32 offset) override;
 
-    SoundArchiveParametersHook()
-        : m_IsEnabled(true), m_Archive(0), m_AddonName(nullptr), m_Sound3DInfo(nullptr) {}
-
-    // The toolkit asks the hook only while this is set (SoundArchive's readers check it).
-    bool m_IsEnabled;  // 0x08
-    s32 m_Archive;     // 0x0c
-    const char* m_AddonName;
+    s32 m_Archive = 0;        // 0x0c
+    const char* m_AddonName = nullptr;
     // Set by Sound3DActorNX::StartSound around its start: the 3D parameters of the voice's data.
-    const nn::atk::SoundArchive::Sound3DInfo* m_Sound3DInfo;
+    const nn::atk::SoundArchive::Sound3DInfo* m_Sound3DInfo = nullptr;
 };
 
 // The back end proper (class names from RTTI). Its methods are slots of the vtable at
@@ -567,7 +562,7 @@ public:
             nn::atk::SoundDataManager m_DataManager;    // 0x330
             fnd::UniquePtr<u8> m_Data;                  // 0x570: the copy of the archive
             fnd::UniquePtr<u8> m_DataManagerBuffer;     // 0x578
-            SoundArchiveParametersHook m_Hook;          // 0x580
+            SoundArchiveParametersHook m_Hook = {};     // 0x580
             bool m_IsOpen = false;                      // 0x5a0
         };
 
@@ -581,12 +576,8 @@ public:
 
         // The buffers other than m_StreamBuffer and m_CacheBuffer (in the fx heap) are owned: the
         // archive's destructor (0x7100066790, compiler-generated) frees them.
-        // FAKE: always_inline stands for the constructor main inlines whole into BaseNX's.
-        __attribute__((always_inline)) Archive() {}
-
         char m_Name[0x40] = {};
         s32 m_Index = 0;  // 0x40
-        u8 pad_44[0x48 - 0x44];
         nn::atk::FsSoundArchive m_FsArchive;                // 0x48
         nn::atk::MemorySoundArchive m_MemoryArchive;        // 0x658
         nn::atk::SoundArchivePlayer m_Player;               // 0x948
@@ -600,11 +591,10 @@ public:
         fnd::UniquePtr<u8> m_SetupBuffer;                   // 0xf80
         void* m_CacheBuffer = nullptr;                      // 0xf88
         fnd::UniquePtr<u8> m_Sound3DBuffers[2];             // 0xf90
-        Addon m_Addons[8];                                  // 0xfa0
-        SoundArchiveParametersHook m_Hook;                  // 0x3ce0
+        Addon m_Addons[8] = {};                             // 0xfa0
+        SoundArchiveParametersHook m_Hook = {};             // 0x3ce0
         bool m_UseMemoryArchive = false;                    // 0x3d00
         bool m_IsOpen = false;                              // 0x3d01
-        u8 pad_3d02[0x3d08 - 0x3d02];
     };
 
     // Slot 6: the frame's work for the archives' players when the update thread does not do it.
@@ -814,14 +804,7 @@ public:
     // Reports a wave file a player heap could not load (0x7100066fb0).
     static void OnPlayerHeapLoadFailed(s32 error, u32* id);
 
-    Manager* m_Manager;  // 0x08
-    bool m_Initialized;  // 0x10
-    // Set once the back end is shut down, or when the sound system could not be set up: the
-    // accessors then return nothing.
-    bool m_Finalized;  // 0x11
-    bool m_Switches[5];
-    u8 pad_17;
-    Archive m_Archives[2];                  // 0x18
+    Archive m_Archives[2] = {};             // 0x18
     s32 m_ArchiveCount;                     // 0x7a28
     nn::atk::SubMix m_Listeners[4];         // 0x7a30: the sub mixes
     fnd::UniquePtr<u8> m_SubMixBuffers[4];  // 0x7e30
@@ -851,7 +834,7 @@ public:
     nn::audio::AudioOut m_AudioOut;                    // 0x8020
     nn::os::SystemEvent m_AudioOutEvent;               // 0x8188
     // Set when no audio output could be opened, and while Finalize takes it down.
-    volatile u8 m_AudioOutFailed;  // 0x81b8: polled by the frame callback; main never speculates its loads
+    u8 m_AudioOutFailed;      // 0x81b8
     bool m_AudioOutStopping;  // 0x81b9
     // The samples read from the circular buffer sink and not yet sent, in bytes, and the
     // output's channel count (6, or 2 when six would not open).
@@ -872,10 +855,10 @@ public:
     fnd::FastAlloc<Sound3DListenerNX, 0> m_Sound3DListeners;  // 0x82b8
     fnd::FastAlloc<Sound3DActorNX, 0> m_Sound3DActors;        // 0x8308
     fnd::FastAlloc<SoundVoiceNX, 0> m_SoundVoices;            // 0x8358
-    u8 pad_83a8[0x83b0 - 0x83a8];
-    // The toolkit's sound profiles, and the profile reader that fills them. Nothing decompiled
-    // so far reads them.
-    nn::atk::SoundProfile m_Profiles[32];  // 0x83b0
+    // The toolkit's sound profiles, how many are filled, and the profile reader that fills them.
+    // Nothing decompiled so far reads them.
+    nn::atk::SoundProfile m_Profiles[32];  // 0x83a8
+    s32 m_ProfileCount = 0;                // 0x278a8
     nn::atk::ProfileReader m_ProfileReader;  // 0x278b0
 };
 
@@ -947,7 +930,7 @@ static_assert(offsetof(BaseNX, m_SoundHandles) == 0x8268, "BaseNX::m_SoundHandle
 static_assert(offsetof(BaseNX, m_Sound3DListeners) == 0x82b8, "BaseNX::m_Sound3DListeners");
 static_assert(offsetof(BaseNX, m_Sound3DActors) == 0x8308, "BaseNX::m_Sound3DActors");
 static_assert(offsetof(BaseNX, m_SoundVoices) == 0x8358, "BaseNX::m_SoundVoices");
-static_assert(offsetof(BaseNX, m_Profiles) == 0x83b0, "BaseNX::m_Profiles");
+static_assert(offsetof(BaseNX, m_Profiles) == 0x83a8, "BaseNX::m_Profiles");
 
 }  // namespace target
 }  // namespace snd

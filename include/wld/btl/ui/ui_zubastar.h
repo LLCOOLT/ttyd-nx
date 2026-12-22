@@ -2,7 +2,9 @@
 
 // The display of Showstopper (RTTI wld::btl::ui::UIZubastar, vtable 0x7100ee4418).
 
+#include "snd/fade.h"
 #include "snd/handle_ptr.h"
+#include "snd/snd.h"
 #include "wld/btl/ui/ui.h"
 
 namespace wld {
@@ -46,6 +48,14 @@ public:
     void drawGauge();
     // Opens the display when the game starts (0x7100832748).
     void start();
+    // Closes the gauge and stops its sound (inlined in sac::ZubaStarMain; invented name).
+    void end() {
+        m_Base->changeAnime("AC_Layout_Gauge_Out", 0, 0, 0.0f);
+        if (m_Sound.isValid()) {
+            snd::se::Stop(m_Sound, snd::Fade(0.0f));
+        }
+        m_State = 2;  // ZUBASTAR_STATE_END
+    }
 
     static const UIType* GetStaticType() {
         static UIType s_Type(UIBase::GetStaticType());

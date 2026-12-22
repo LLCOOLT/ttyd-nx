@@ -209,93 +209,79 @@ GrassModel::~GrassModel() {
     m_Memory->destroy();
 }
 
-// Inline (hint threshold 325 > its cost 305): main has no copy and inlines both calls in calc.
-inline void GrassModel::StepAnims(ModelAnimSet* anims) {
-    for (const std::unique_ptr<gfx::anim::Anim>& animSlot : anims->m_Anims) {
-        ModelAnim* anim = animSlot.get();
-        if (anim != nullptr) {
-            anim->calc();
-        }
-    }
-    anims->m_SkeletalBlend->calculate();
-    for (const std::unique_ptr<gfx::anim::Anim>& animSlot : anims->m_Anims) {
-        ModelAnim* anim = animSlot.get();
-        if (anim != nullptr) {
-            anim->applyModelAnims();
-        }
-    }
-    anims->m_SkeletalBlend->applyTo();
-}
-
-void GrassModel::writeBank(s32 matrixBase, s32 colorBase, f32 weight) {
-    const nn::g3d::SkeletonObj* skeleton = m_G3dModel.GetSkeleton();
-    const nn::g3d::ResSkeleton* res = skeleton->GetResource();
-    const nn::util::MatrixRowMajor4x3fType* world = skeleton->GetWorldMtxArray();
-    const s16* table = res->GetMtxToBoneTable();
-    s32 smooth = res->GetSmoothMtxCount();
-    s32 count = smooth + res->GetRigidMtxCount();
-    for (s32 i = 0; i < count; i++) {
-        s32 bone = table[i];
-        nn::util::MatrixRowMajor4x4fType& out = m_BoneMatrices[matrixBase + i];
-        if (i < smooth) {
-            // The world matrix of the bone times the inverse bind matrix.
-            const float* inverse = res->GetInvModelMtx(i);
-            float32x4_t i0 = vld1q_f32(inverse);
-            float32x4_t i1 = vld1q_f32(inverse + 4);
-            float32x4_t i2 = vld1q_f32(inverse + 8);
-            const float32x4x4_t& w = world[bone]._m;
-            float32x4_t r0 = vmulq_laneq_f32(w.val[0], i0, 0);
-            r0 = vfmaq_laneq_f32(r0, w.val[1], i1, 0);
-            float32x4_t r1 = vmulq_laneq_f32(w.val[0], i0, 1);
-            r1 = vfmaq_laneq_f32(r1, w.val[1], i1, 1);
-            float32x4_t r2 = vmulq_laneq_f32(w.val[0], i0, 2);
-            r2 = vfmaq_laneq_f32(r2, w.val[1], i1, 2);
-            float32x4_t r3 = vmulq_laneq_f32(w.val[0], i0, 3);
-            r3 = vfmaq_laneq_f32(r3, w.val[1], i1, 3);
-            r3 = vfmaq_laneq_f32(r3, w.val[2], i2, 3);
-            r0 = vfmaq_laneq_f32(r0, w.val[2], i2, 0);
-            r1 = vfmaq_laneq_f32(r1, w.val[2], i2, 1);
-            r2 = vfmaq_laneq_f32(r2, w.val[2], i2, 2);
-            r3 = vaddq_f32(w.val[3], r3);
-            out._m.val[0] = r0;
-            out._m.val[1] = r1;
-            out._m.val[2] = r2;
-            out._m.val[3] = r3;
-        } else {
-            std::memcpy(&out, &world[bone], sizeof(world[bone]));
-        }
-        m_BoneColors[colorBase + i]._v = vsetq_lane_f32(m_FitJoints[bone] ? 1.0f : weight,
-                                                        m_BoneColors[colorBase + i]._v, 0);
-    }
-}
-
 // 0x710038c6e4
 void GrassModel::calc() {
     m_Srt->update();
-    GobjManager* gobj = m_Manager->m_GobjManager;
+
+    // Writes the posed skeleton into the bank at `base`: the skinning products of the smooth
+    // matrices, the rigid ones as they are. The colours are 1 for the fit joints and
+    // weights[slot] for the others.
+    auto writeBank = [this](s32 base, const f32* weights, s32 slot, const nn::g3d::ResSkeleton* res,
+                            const s16* table, const float* inverses) {
+        s32 smooth = res->GetSmoothMtxCount();
+        const f32* weight = &weights[slot];
+        for (s32 i = 0; i < smooth; i++) {
+            s32 bone = table[i];
+            // The world matrix of the bone times the inverse bind matrix.
+            const nn::util::MatrixRowMajor4x3fType* world = m_G3dModel.GetSkeleton()->GetWorldMtxArray();
+            const float* inverse = inverses + i * 12;
+            nn::util::MatrixRowMajor4x4fType& out = m_BoneMatrices[base + i];
+            float32x4x4_t inverseRows;
+            nn::util::neon::MatrixTranspose4x3(&inverseRows, vld1q_f32(inverse), vld1q_f32(inverse + 4),
+                                               vld1q_f32(inverse + 8));
+            out._m = nn::util::neon::MatrixMultiply4x3(inverseRows, world[bone]._m);
+            m_BoneColors[base + i]._v =
+                vsetq_lane_f32(m_FitJoints[bone] ? 1.0f : *weight, m_BoneColors[base + i]._v, 0);
+        }
+        s32 count = res->GetSmoothMtxCount() + res->GetRigidMtxCount();
+        for (s32 i = smooth; i < count; i++) {
+            const nn::util::MatrixRowMajor4x3fType* world = m_G3dModel.GetSkeleton()->GetWorldMtxArray();
+            s32 bone = table[i];
+            const nn::util::MatrixRowMajor4x3fType* source = &world[bone];
+            std::memmove(&m_BoneMatrices[base + i], source, sizeof(*source));
+            nn::util::Vector4f& color = m_BoneColors[base + i];
+            color._v = vsetq_lane_f32(m_FitJoints[bone] ? 1.0f : *weight, color._v, 0);
+        }
+    };
 
     // The idle sway: each of the four sets plays "C1" a frame offset apart. Its pose goes into
     // bank 0 of the set's four banks, after the older poses were moved one bank on, so that an
     // instance picking bank `i & 3` of a set is `i & 3` frames behind.
     for (s32 set = 0; set < ANIMATED_SET_COUNT; set++) {
         m_G3dModel.GetSkeleton()->ClearLocalMtx();
-        ModelAnimSet* anims = m_AnimSets[set].get();
-        StepAnims(anims);
-        if (!gobj->m_IsAnimePaused) {
-            anims->calc();
+        ModelAnimSet* animSet = m_AnimSets[set].get();
+        for (size_t i = 0; i < animSet->m_Anims.size(); i++) {
+            if (ModelAnim* anim = animSet->m_Anims[i].get()) {
+                anim->calc();
+            }
+        }
+        animSet->m_SkeletalBlend->calculate();
+        ModelAnimSet* applySet = m_AnimSets[set].get();
+        for (const std::unique_ptr<gfx::anim::Anim>& animSlot : applySet->m_Anims) {
+            ModelAnim* anim = animSlot.get();
+            if (anim != nullptr) {
+                anim->applyModelAnims();
+            }
+        }
+        applySet->m_SkeletalBlend->applyTo();
+        if (!m_Manager->m_GobjManager->m_IsAnimePaused) {
+            m_AnimSets[set]->calc();
         }
         m_G3dModel.CalculateWorld(m_Srt->m_WorldMatrix);
-
+        const nn::g3d::ResSkeleton* res = m_G3dModel.GetSkeleton()->GetResource();
+        const s16* table = res->GetMtxToBoneTable();
+        const float* inverses = res->GetInvModelMtx(0);
         s32 base = set * BONES_PER_SET;
         for (s32 bank = BANKS_PER_SET - 1; bank >= 1; bank--) {
             for (s32 i = 0; i < BONES_PER_BANK; i++) {
-                m_BoneMatrices[base + bank * BONES_PER_BANK + i] = m_BoneMatrices[base + (bank - 1) * BONES_PER_BANK + i];
-                m_BoneColors[base + bank * BONES_PER_BANK + i] = m_BoneColors[base + (bank - 1) * BONES_PER_BANK + i];
+                s32 to = base + bank * BONES_PER_BANK + i;
+                s32 from = to - BONES_PER_BANK;
+                m_BoneMatrices[to] = m_BoneMatrices[from];
+                m_BoneColors[to] = m_BoneColors[from];
             }
         }
-        // FIXME: main stores the colours of the idle sets from set * BONES_PER_BANK, not from
-        // `base` as it does the matrices and the moved colours above.
-        writeBank(base, set * BONES_PER_BANK, 0.0f);
+        const f32 idleWeight = 0.0f;
+        writeBank(base, &idleWeight, 0, res, table, inverses);
     }
 
     if (m_LocatorChanged) {
@@ -313,58 +299,72 @@ void GrassModel::calc() {
     // The crush slots. A slot a crush took waits for its crush animation ("C1_H_Hit_C2") to end,
     // then holds the crushed pose ("C2") at full weight; a slot that grows back
     // ("C2_H_Return_C1") fades out as its animation runs, and is done at its end.
-    m_SlotWeights[0] = 0.0f;
-    for (s32 slot = 0; slot < SLOT_COUNT; slot++) {
-        ModelAnimSet* anims = m_AnimSets[ANIMATED_SET_COUNT + slot].get();
-        ModelAnim* first = anims->m_Anims[0].get();
-        s32 state = m_InstanceStates[slot];
-        f32 weight = 1.0f;
-        bool store = true;
-        if (state == STATE_RETURNING) {
-            if (first == nullptr || first->m_IsLooped) {
-                m_InstanceStates[slot] = STATE_RETURNED;
-                first = anims->m_Anims[0].get();
+    for (s32 slot = 0; slot <= SLOT_COUNT; slot++) {
+        // The addresses are taken ahead of the last slot's test: main keeps them stepped with the
+        // loop there too.
+        std::unique_ptr<ModelAnimSet>& anims = m_AnimSets[ANIMATED_SET_COUNT + slot];
+        s32& state = m_InstanceStates[slot];
+        f32& weight = m_SlotWeights[slot];
+        weight = 0.0f;
+        if (slot == SLOT_COUNT) {
+            // The last slot always holds the crushed pose.
+            if (anims->m_Anims[0] == nullptr && anims->hasAnime("C2")) {
+                anims->play("C2", 0, 0);
             }
-            weight = 0.0f;
-            if (first != nullptr && first->m_FrameCtrl != nullptr && first->m_FrameCtrl->m_EndFrame > 0.0f) {
-                weight = 1.0f - first->m_FrameCtrl->m_Frame / first->m_FrameCtrl->m_EndFrame;
-            }
+            state = STATE_CRUSH_OVER;
+            weight = 1.0f;
         } else if (state == STATE_CRUSHED) {
+            ModelAnim* first = anims->m_Anims[0].get();
             if (first == nullptr || first->m_IsLooped) {
                 if (anims->hasAnime("C2")) {
                     anims->play("C2", 0, 0);
                 }
-                m_InstanceStates[slot] = STATE_CRUSH_OVER;
+                state++;
             }
-        } else if (state != STATE_CRUSH_OVER) {
-            store = false;
+            weight = 1.0f;
+        } else if (state == STATE_CRUSH_OVER) {
+            weight = 1.0f;
+        } else if (state == STATE_RETURNING) {
+            ModelAnim* first = anims->m_Anims[0].get();
+            if (first == nullptr || first->m_IsLooped) {
+                state = STATE_RETURNED;
+                first = anims->m_Anims[0].get();
+            }
+            f32 value = 0.0f;
+            if (first != nullptr && first->m_FrameCtrl != nullptr && first->m_FrameCtrl->m_EndFrame > 0.0f) {
+                value = 1.0f - first->m_FrameCtrl->m_Frame / first->m_FrameCtrl->m_EndFrame;
+            }
+            weight = value;
         }
-        if (store) {
-            m_SlotWeights[slot] = weight;
-        }
-        m_SlotWeights[slot + 1] = 0.0f;
-    }
-    // The last slot always holds the crushed pose.
-    {
-        ModelAnimSet* anims = m_AnimSets[ANIMATED_SET_COUNT + SLOT_COUNT].get();
-        if (anims->m_Anims[0] == nullptr && anims->hasAnime("C2")) {
-            anims->play("C2", 0, 0);
-        }
-        m_InstanceStates[SLOT_COUNT] = STATE_CRUSH_OVER;
-        m_SlotWeights[SLOT_COUNT] = 1.0f;
     }
 
     // Each slot's pose goes into its own bank, after the idle ones, the colour weighing it.
     for (s32 slot = 0; slot <= SLOT_COUNT; slot++) {
         m_G3dModel.GetSkeleton()->ClearLocalMtx();
-        ModelAnimSet* anims = m_AnimSets[ANIMATED_SET_COUNT + slot].get();
-        StepAnims(anims);
-        if (!gobj->m_IsAnimePaused) {
-            anims->calc();
+        ModelAnimSet* animSet = m_AnimSets[ANIMATED_SET_COUNT + slot].get();
+        for (size_t i = 0; i < animSet->m_Anims.size(); i++) {
+            if (ModelAnim* anim = animSet->m_Anims[i].get()) {
+                anim->calc();
+            }
+        }
+        animSet->m_SkeletalBlend->calculate();
+        ModelAnimSet* applySet = m_AnimSets[ANIMATED_SET_COUNT + slot].get();
+        for (const std::unique_ptr<gfx::anim::Anim>& animSlot : applySet->m_Anims) {
+            ModelAnim* anim = animSlot.get();
+            if (anim != nullptr) {
+                anim->applyModelAnims();
+            }
+        }
+        applySet->m_SkeletalBlend->applyTo();
+        if (!m_Manager->m_GobjManager->m_IsAnimePaused) {
+            m_AnimSets[ANIMATED_SET_COUNT + slot]->calc();
         }
         m_G3dModel.CalculateWorld(m_Srt->m_WorldMatrix);
-        s32 base = (ANIMATED_SET_COUNT * BANKS_PER_SET + slot) * BONES_PER_BANK;
-        writeBank(base, base, m_SlotWeights[slot]);
+        const nn::g3d::ResSkeleton* res = m_G3dModel.GetSkeleton()->GetResource();
+        const s16* table = res->GetMtxToBoneTable();
+        const float* inverses = res->GetInvModelMtx(0);
+        writeBank((ANIMATED_SET_COUNT * BANKS_PER_SET + slot) * BONES_PER_BANK, m_SlotWeights, slot, res, table,
+                  inverses);
     }
     m_HitSlot = -1;
     m_ReturnSlot = -1;
@@ -438,9 +438,9 @@ void DrawGrassShape(GrassModel* model, CommandBuffer& buffer, s32 count, s32 sha
         options += 0x200;
     }
     if (model->m_FitShader == 0) {
-        model->m_Manager->m_GobjManager->m_GrassShaders[static_cast<s32>(options)]->m_Program->Load(&buffer.current());
+        model->m_Manager->m_GobjManager->m_Shaders.m_Main[static_cast<s32>(options)]->m_Program->Load(&buffer.current());
     } else if (model->m_FitShader == 1) {
-        model->m_Manager->m_GobjManager->m_FitShaders[static_cast<s32>(options)]->m_Program->Load(&buffer.current());
+        model->m_Manager->m_GobjManager->m_Shaders.m_Fit[static_cast<s32>(options)]->m_Program->Load(&buffer.current());
     }
     CollectType type = static_cast<CollectType>(9);
     model->bindMaterial(buffer, type, shapeIndex);
@@ -495,7 +495,7 @@ void GrassModel::drawShapes(CommandBuffer& buffer, s32 count) {
             }
             s32 program =
                 m_G3dModel.GetShape(i)->GetResource()->GetVtxSkinCount() * 2 + ((m_Behavior & 2) != 0 ? -1 : -2);
-            m_Manager->m_GobjManager->m_ShadowShaders[program]->m_Program->Load(&buffer.current());
+            m_Manager->m_GobjManager->m_Shaders.m_Shadow[program]->m_Program->Load(&buffer.current());
             Shape* shape = m_Shapes[i];
             nn::gfx::CommandBuffer& commands = buffer.current();
             commands.SetVertexState(&shape->m_VertexState);

@@ -100,6 +100,20 @@ __attribute__((always_inline)) inline void PlayCountDownSe(s32 sec, bool half, f
     }
 }
 
+// Whether the timer shows: not paused, no fade on screen and the clock running.
+inline bool IsTimerVisible(bool shown, bool fading, bool active) {
+    return shown && !fading && active;
+}
+
+// Always 1: `value` rotated left by 16 and by 48 bits is itself again, which InstCombine does not see but
+// instruction selection does. A division by it stays in the IR up to there.
+inline s32 GetHiddenOne(s64 value) {
+    u64 bits = static_cast<u64>(value);
+    u64 turned = (bits << 16) | (bits >> 48);
+    turned = (turned << 48) | (turned >> 16);
+    return turned == bits ? 1 : 1 << 20;
+}
+
 }  // namespace
 
 // 0x71003fd520
@@ -149,7 +163,7 @@ void CountDownMain() {
     fade::Fade* fade = fade::g_Manager->getFade(0);
     bool fading = fade != nullptr ? !fade->isEnd() : false;
     bool shown = (flags & pouch::COUNTDOWN_PAUSED) == 0;
-    bool visible = shown && !fading && active;
+    bool visible = IsTimerVisible(shown, fading, active);
     work.startTime = pouch::g_PouchData->fieldTime;
     if (work.msec <= static_cast<u32>(static_cast<s32>(nn::os::ConvertToTimeSpan(nn::os::Tick(work.elapsed)).GetMilliSeconds()))) {
         work.flags |= pouch::COUNTDOWN_ENDED;
@@ -162,7 +176,7 @@ void CountDownMain() {
     s32 sec = remain / 1000;
     s32 msec = remain % 1000;
     if (ui::g_Manager != nullptr && ui::g_Manager->m_Timer != nullptr) {
-        ui::g_Manager->m_Timer->setTime(sec, msec / 10, visible & ((cd.flags & 4) == 0));
+        ui::g_Manager->m_Timer->setTime(sec, msec / 10, visible && (cd.flags & 4) == 0);
     }
     if ((cd.flags & 5) != 1) {
         return;
@@ -180,8 +194,14 @@ void CountDownMain() {
     if (std::strcmp(pouch::g_PouchData->courseName.c_str(), "mri") != 0) {
         return;
     }
-    sec = (remain / 100000) * 100 + (sec % 100);
-    msec -= msec % 100 % 10;
+    // FAKE: `one` is always 1. Dividing by it freezes the hundredths (DivRemPairs), so they are sign-extended
+    // before the remainder by 10, and its rotation keeps the remainder by 100 as `asr #16; lsr #3`.
+    s32 one = GetHiddenOne(remain);
+    s32 hundredths = msec % 100;
+    s32 rest = sec % 100;
+    sec = (remain / 100000) * 100 + rest;
+    msec -= static_cast<s8>(hundredths / one) % 10;
+    msec += hundredths % one;
     f32 volume = intplGetValue(0, 0.35f, 1.0f - cd.angle, cd.scale, 1.0f);
     f32 cinemaFrames = snd::data::GetDefineData("SND_FADE_CINEMA")->value.f;
     static s32 s_PrevSec = 0;

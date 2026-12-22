@@ -46,6 +46,8 @@ struct ShapePairContext {
     CollisionStep* m_Step;
     u32 m_Flags;
 };
+// Tests every shape of `step` against the ones after it (in shape_visit.cpp; not a function of its own in main).
+void VisitShapePairs(CollisionStep* step, u32 flags);
 
 // The context of the hammers' visits (CheckHitMeshA to D): the hammer, the shapes it is tested
 // against and the step.

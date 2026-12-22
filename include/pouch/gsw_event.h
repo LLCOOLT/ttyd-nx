@@ -14,6 +14,8 @@ namespace pouch {
 
 class GswEvent {
 public:
+    // Written out: a static event (wld::fld::party::SelectHint) is built behind a guard in main.
+    GswEvent() {}
     virtual ~GswEvent() {}
 
     as::string get_v();                                    // 0x710065911c

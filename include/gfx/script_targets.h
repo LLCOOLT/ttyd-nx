@@ -112,8 +112,9 @@ public:
     }
     // Draws the filter in the stage m_DrawStage names (0x7100398a08; name from its lambdas).
     void drawCore(CommandBuffer& buffer);
-    // Marks the stencil where the masking elements are (inlined into drawCore; RTTI names it).
-    void _writeStencilOnDrawMask(CommandBuffer& buffer);
+    // Marks the stencil where the masking elements are; returns whether there are any (inlined into drawCore;
+    // RTTI names it).
+    bool _writeStencilOnDrawMask(CommandBuffer& buffer);
     // Marks the stencil where the elements of layer `layer` are (inlined into drawCore).
     void _writeStencilOnLayerMask(CommandBuffer& buffer, s32 layer);
 
@@ -192,21 +193,30 @@ public:
     static const s32 BOX_SKELETON_SIZE = 0x10000;
     static const s32 RICH_SKELETON_SIZE = 0xc000;
 
-    // One caster kind: its "shadow/stencil_*" programs, the per-instance constants of its casters
-    // and their count.
-    struct VolumeKind {
-        // shader_pass 0: the volume faces, which only mark the stencil.
-        std::shared_ptr<Shader> m_StencilShader;  // 0x00
-        // shader_pass 1: the box kind's full-screen resolve, the rich kinds' shaded back faces.
-        std::shared_ptr<Shader> m_ShadeShader;    // 0x10
-        UniformBuffer m_Skeleton;                 // 0x20
-        s32 m_Count = 0;                          // 0xc0
+    // The casters of one kind: their per-instance constants and their count.
+    struct VolumeInstances {
+        UniformBuffer m_Skeleton;  // 0x00
+        s32 m_Count = 0;           // 0xa0
     };
 
     SceneObj* m_Scene = nullptr;                // 0x618
     Camera* m_Camera = nullptr;                 // 0x620
     UniformBuffer m_ParamBuffer;                // 0x628
-    VolumeKind m_Kinds[KIND_COUNT];             // 0x6c8
+    // Each kind's "shadow/stencil_*" programs and its casters. Shader pass 0 draws the volume faces,
+    // which only mark the stencil; pass 1 is the box kind's full-screen resolve and the other kinds'
+    // shaded back faces.
+    std::shared_ptr<Shader> m_BoxStencilShader;       // 0x6c8
+    std::shared_ptr<Shader> m_BoxShadeShader;         // 0x6d8
+    VolumeInstances m_Box;                            // 0x6e8
+    std::shared_ptr<Shader> m_CircleStencilShader;    // 0x790
+    std::shared_ptr<Shader> m_CircleShadeShader;      // 0x7a0
+    VolumeInstances m_Circle;                         // 0x7b0
+    std::shared_ptr<Shader> m_EllipseStencilShader;   // 0x858
+    std::shared_ptr<Shader> m_EllipseShadeShader;     // 0x868
+    VolumeInstances m_Ellipse;                        // 0x878
+    std::shared_ptr<Shader> m_RichBoxStencilShader;   // 0x920
+    std::shared_ptr<Shader> m_RichBoxShadeShader;     // 0x930
+    VolumeInstances m_RichBox;                        // 0x940
     std::shared_ptr<Shader> m_CopyShader;       // 0x9e8: filter/copy, the composite onto the lit buffer
     std::shared_ptr<Shader> m_PassShader;       // 0x9f8: filter/pass (built, not drawn with)
     models::CalcViewArg m_CasterArgs[KIND_COUNT];     // 0xa10
@@ -222,20 +232,19 @@ public:
     util::VertexLayout m_VertexLayout;                // 0xeb0
     nn::gfx::Buffer m_VertexBuffer;                   // 0xee8
     nn::gfx::Buffer m_IndexBuffer;                    // 0xf30
-    s32 m_VertexCount = 0;                            // 0xf78
-    s32 m_IndexCount = 0;                             // 0xf7c
+    s32 m_VertexCount;                                // 0xf78
+    s32 m_IndexCount;                                 // 0xf7c
     nn::gfx::DepthStencilState m_VolumeStates2[3];    // 0xf80
     math::Vec4 m_Color;                               // 0xfe0
     f32 m_Darkness = 0.0f;                            // 0xff0
-    ColorBuffer* m_ShadowTexture = nullptr;           // 0xff8
+    ColorBuffer* m_ShadowTexture;                     // 0xff8
     nn::gfx::BlendState m_DarkenBlendState;           // 0x1000
     nn::gfx::DepthStencilState m_ClearState;          // 0x1028
     u8 pad_1044[0x1050 - 0x1044];
 };
-static_assert(sizeof(StencilShadowObj::VolumeKind) == 0xc8, "StencilShadowObj::VolumeKind layout");
-static_assert(offsetof(StencilShadowObj::VolumeKind, m_Skeleton) == 0x20, "StencilShadowObj::VolumeKind layout");
-static_assert(offsetof(StencilShadowObj::VolumeKind, m_Count) == 0xc0, "StencilShadowObj::VolumeKind layout");
-static_assert(offsetof(StencilShadowObj, m_Kinds) == 0x6c8, "StencilShadowObj layout");
+static_assert(sizeof(StencilShadowObj::VolumeInstances) == 0xa8, "StencilShadowObj::VolumeInstances layout");
+static_assert(offsetof(StencilShadowObj, m_Box) == 0x6e8, "StencilShadowObj layout");
+static_assert(offsetof(StencilShadowObj, m_RichBox) == 0x940, "StencilShadowObj layout");
 static_assert(offsetof(StencilShadowObj, m_CopyShader) == 0x9e8, "StencilShadowObj layout");
 static_assert(offsetof(StencilShadowObj, m_SamplerSlot) == 0xdc8, "StencilShadowObj layout");
 static_assert(offsetof(StencilShadowObj, m_VolumeRasterizer) == 0xe28, "StencilShadowObj layout");

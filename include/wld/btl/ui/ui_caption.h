@@ -27,6 +27,9 @@ public:
     // Brings in the caption of an enemy's first strike, "Battle_Trans_02" (0x7100801230;
     // fld::StateBattle::update calls it for the enemy's first attack).
     void startReceived();
+    // The same for the player's first strike, "Battle_Trans_01". Main has no copy of it: it is inlined at
+    // the link into fld::StateBattle::update (name invented after its animation).
+    __attribute__((visibility("hidden"))) void startSuccess();
 
     static const UIType* GetStaticType() {
         static UIType s_Type(UIBase::GetStaticType());

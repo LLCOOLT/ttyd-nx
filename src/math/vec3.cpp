@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "fake.h"
@@ -26,11 +27,15 @@
 #include "script/game.h"
 #include "sys/time/manager.h"
 #include "wld/chr/chr.h"
+#include "wld/col/hammer_hit.h"
 #include "wld/fld/manager.h"
+#include "wld/fld/gmap/manager.h"
 #include "wld/fld/npc/npc.h"
 #include "wld/fld/party/party.h"
+#include "wld/fld/player/hammer.h"
 #include "wld/fld/player/manager.h"
 #include "wld/fld/player/player.h"
+#include "wld/fld/player/state.h"
 #include "wld/gfx_obj.h"
 #include "wld/manager.h"
 
@@ -543,8 +548,9 @@ __attribute__((always_inline, flatten)) static inline f32 TanEstFlat(f32 radian)
 }
 
 // 0x7100214700
-void MoveOnCollision(wld::chr::Chr* chr, const void* a, const void* b, bool flag, void* hit, bool flag5,
-                     bool flag6, bool flag7, bool flag8, bool flag9, bool flag10, void* result) {
+void MoveOnCollision(wld::chr::Chr* chr, bool checkUpper, bool checkLower, bool flag, u64 mask, bool flag5,
+                     bool flag6, bool flag7, bool flag8, bool flag9, bool flag10,
+                     std::vector<collision::result::ResultPair>& results) {
     bool isKpa = flag5 && std::strcmp(chr->m_Name, "P_KPA") == 0;
     static const f32 s_Tan45 = TanEstFlat(nn::util::DegreeToRadian(45.0f));
     f32 stepHeight = isKpa ? 2.2f : 1.2f;
@@ -577,8 +583,6 @@ void MoveOnCollision(wld::chr::Chr* chr, const void* a, const void* b, bool flag
         }
     }
 
-    bool checkUpper = (static_cast<u32>(reinterpret_cast<uintptr_t>(a)) & 1u) != 0;
-    bool checkLower = (static_cast<u32>(reinterpret_cast<uintptr_t>(b)) & 1u) != 0;
     if (!checkUpper && !checkLower && !flag && !flag9) {
         UpdateGroundFlags(chr, false);
         return;
@@ -593,7 +597,6 @@ void MoveOnCollision(wld::chr::Chr* chr, const void* a, const void* b, bool flag
     math::Vec3 prevPos = chr->m_SetPos - footOffset;
     bool flag8OrParam13c = flag8 || param13c;
     bool notFlag6 = !flag6;
-    u64 mask = reinterpret_cast<uintptr_t>(hit);
 
     bool param319 = CollisionParamAt<bool>(0x319);
     bool hitFloatGround = false;
@@ -681,7 +684,6 @@ void MoveOnCollision(wld::chr::Chr* chr, const void* a, const void* b, bool flag
         }
     }
 
-    auto* results = static_cast<std::vector<collision::result::ResultPair>*>(result);
     math::Vec3 hitOffset = chr->m_HitOffsetPos;
     curPos += hitOffset;
     prevPos += hitOffset;
@@ -842,7 +844,7 @@ void MoveOnCollision(wld::chr::Chr* chr, const void* a, const void* b, bool flag
                                 std::memcpy(&contact, map->m_LastResult + 0x20, 0x18);
                                 std::shared_ptr<collision::hit::CheckCTree> tree = map->m_Tree;
                                 tree->searchAndEntryMeshHit(mario, contact, static_cast<collision::hit::HitPlace>(0x1a),
-                                                            *results);
+                                                            results);
                             }
                             if (isKoops) {
                                 wld::fld::player::Player* mario = wld::fld::player::g_Manager->find("mario");
@@ -851,7 +853,7 @@ void MoveOnCollision(wld::chr::Chr* chr, const void* a, const void* b, bool flag
                                     std::memcpy(&contact, map->m_LastResult + 0x20, 0x18);
                                     std::shared_ptr<collision::hit::CheckCTree> tree = map->m_Tree;
                                     tree->searchAndEntryMeshHit(
-                                        mario, contact, static_cast<collision::hit::HitPlace>(0x1b), *results);
+                                        mario, contact, static_cast<collision::hit::HitPlace>(0x1b), results);
                                 }
                             }
 
@@ -1340,7 +1342,7 @@ void MoveOnCollision(wld::chr::Chr* chr, const void* a, const void* b, bool flag
                     collision::walker::HitContactData contact;
                     std::memcpy(&contact, g_CollisionScene->m_Scene->m_LastResult + 0x20, 0x18);
                     std::shared_ptr<collision::hit::CheckCTree> tree = g_CollisionScene->m_Scene->m_Tree;
-                    tree->searchAndEntryMeshHit(chr, contact, static_cast<collision::hit::HitPlace>(0), *results);
+                    tree->searchAndEntryMeshHit(chr, contact, static_cast<collision::hit::HitPlace>(0), results);
                 }
             after_ground_hit:;
             } else {
@@ -1478,86 +1480,249 @@ __attribute__((noinline)) static bool CheckSegmentFiltered(const math::Vec3& sta
     return found;
 }
 
+// The groups of the contacts the player's areas are entered in (HitContact::m_Group), and the two groups of the
+// player's own contacts that tell whether it touches something above or below.
+enum PlayerAreaGroup {
+    AREA_GROUP_FEET = 0x0,
+    AREA_GROUP_HEAD = 0x1,
+    AREA_GROUP_FRONT = 0x2,
+    AREA_GROUP_BACK = 0x3,
+    AREA_GROUP_GROUND = 0x7,        // with AREA_GROUP_FEET, while the player touches something below
+    AREA_GROUP_CEILING = 0x9,
+    AREA_GROUP_BALLOON = 0xd,       // an area with an action balloon, whatever probe found it
+    AREA_GROUP_HAMMER = 0xf,        // where the hammer hit the map
+    AREA_GROUP_HAMMER_STATE = 0x12, // the same, while the hammer state asks for it
+    AREA_GROUP_HIP_ATTACK = 0x15,   // with AREA_GROUP_FEET, during the hip attack
+    AREA_GROUP_JABARA_JUMP = 0x18,  // with AREA_GROUP_HEAD, when the jabara jump meets something above
+};
+
+// Bit of Flags::action while the hammer is swung (the script's player::ACTION_HAMMER).
+const u32 ACTION_HAMMER = 0x2;
+
+// ResultAreaHit::m_Type of these hits (HitInfo::getType gives it for a contact with an area).
+const s32 HIT_TYPE_AREA = 3;
+
+// What an area hit of the player is entered with: the hit records of the player's shapes and the player.
+struct PlayerAreaContext {
+    collision::hit::HitInfoList* m_HitInfos;
+    wld::fld::player::Player* m_Player;
+};
+
 // 0x7100218f7c
-// FAKE: noinline until EntryPlayerAreaHit (18 calls in main) is written whole.
-__attribute__((noinline)) static void EntryAreaHit(void* context, s32 type, const std::string& name) {
-    void** args = static_cast<void**>(context);
+static void EntryAreaHit(PlayerAreaContext* context, s32 group, const std::string& name) {
     collision::hit::ResultAreaHit area;
     area.m_Name = name;
-    area.m_Type = 3;
-    wld::chr::Chr* chr = static_cast<wld::chr::Chr*>(args[1]);
+    area.m_Type = HIT_TYPE_AREA;
+    wld::fld::player::Player* player = context->m_Player;
     collision::hit::HitContact contact;
-    contact.m_Self = reinterpret_cast<collision::object::ObjRoot*>(chr->m_HitShape)->FindShape(".");
-    contact.m_Group = type;
+    contact.m_Self = reinterpret_cast<collision::object::ObjRoot*>(player->m_HitShape)->FindShape(".");
+    contact.m_Group = group;
     contact.m_Result = std::unique_ptr<util::DynamicTuple::DynamicTupleBase>(
         new util::DynamicTuple::DynamicTupleCore<collision::hit::ResultAreaHit>(area));
-    static_cast<collision::hit::HitInfoList*>(args[0])->entry(contact);
+    context->m_HitInfos->entry(contact);
     if (wld::fld::player::g_Manager->m_Param->isActionBalloon(contact.getName().c_str())) {
-        contact.m_Group = 0xd;
-        static_cast<collision::hit::HitInfoList*>(args[0])->entry(contact);
+        contact.m_Group = AREA_GROUP_BALLOON;
+        context->m_HitInfos->entry(contact);
     }
 }
 
+// The number of field maps (the SDK's IntrusiveList::size, a walk of the list; as in
+// gmap::Manager::getGmap).
+static inline s32 GmapCount(wld::fld::gmap::Manager* manager) {
+    s32 count = 0;
+    for (auto it = manager->m_ChrList.begin(); it != manager->m_ChrList.end(); ++it) {
+        count++;
+    }
+    return count;
+}
+
+// The collision object of the field's map, or null.
+static inline collision::object::ObjRoot* GetGmapObj() {
+    wld::fld::gmap::Manager* manager = wld::fld::g_Manager->m_GmapManager;
+    if (GmapCount(manager) != 0) {
+        wld::fld::gmap::Gmap* gmap = manager->getGmap();
+        if (gmap != nullptr && gmap->m_HitShape != nullptr) {
+            return reinterpret_cast<collision::object::ObjRoot*>(gmap->m_HitShape);
+        }
+    }
+    return nullptr;
+}
+
+// HitInfo::getType, inline (as in relay_table.cpp).
+static inline s32 GetHitType(const collision::hit::HitInfo* info) {
+    const collision::hit::ResultAreaHit* area = info->GetResult<collision::hit::ResultAreaHit>();
+    if (area != nullptr) {
+        return area->m_Type;
+    }
+    return info->GetResult<collision::result::ResultMeshHit>() != nullptr ? collision::hit::HIT_TYPE_MESH
+                                                                          : collision::hit::HIT_TYPE_SHAPE;
+}
+
+// Whether a contact of this frame in `group` is with something else than an area.
+static inline bool IsOnNonArea(const collision::hit::HitInfoList& infos, u32 group) {
+    return std::find_if(infos.m_Units.begin(), infos.m_Units.end(), [group](const collision::hit::HitInfoUnit* info) {
+               return info->m_Updated && info->m_Group == group && GetHitType(info) != HIT_TYPE_AREA;
+           }) != infos.m_Units.end();
+}
+
+// A shape entry with the point `point` that meets the map's areas.
+static inline collision::hit::ShapeObj MakeAreaProbe(const collision::shape::Point& point) {
+    collision::hit::ShapeObj probe(1, 0x8d5a);
+    probe.SetShape(point);
+    return probe;
+}
+
+// Whether `shape` is an area of the map that holds `probe`.
+static inline bool HitArea(const collision::hit::ShapeObj& probe, const collision::hit::ShapeObj* shape) {
+    if (shape->m_Group != 0x200) {
+        return false;
+    }
+    const collision::object::ObjRoot* owner = shape->m_Owner;
+    return collision::hit::HitShapeObj(probe, *shape, math::Mtx43::Identity(), owner->m_Matrix, nullptr);
+}
+
 // 0x7100217e40
-// Draft (unbuilt): the area hits of the player (CollisionStep::run calls it for "mario" with the
-// map's scene). Each probe point finds the map's shapes there (FindShapesAt, at most 8) and
-// enters their names as area hits of a type, then tests the field map's shape objects of kind
-// 0x200 against the same point (collision::hit::HitShapeObj) and enters those too.
-// TODO: what the map's tree (third argument) is used for.
-void EntryPlayerAreaHit(wld::chr::Chr* chr, CCollisionScene* scene, CTreeWiiU*) {
-    // TODO: the field map's shape objects: wld::fld::gmap::Manager::getGmap() of the manager at
-    // +0x40 of the object at 0x7100f0bf38, when its list is not empty; the list is the vector at
-    // +0x20 of the object at the map's +0xaf0 (null: none).
-    // TODO: the context EntryAreaHit gets: the hit info at +0x38 of chr->m_HitShape, then `chr`.
-    void* context[2] = {nullptr, chr};
-
-    math::Vec3 pos = chr->m_Position + chr->m_HitOffsetPos;
-    // TODO: whether the character's hit shape set has an enabled part of kind 7 whose shape's
-    // query (vtable slot 2 with the type 0x7100f0bf68) gives 3; same below with kind 9 for the
-    // head probe.
-    bool inKind7 = false;
-    bool inKind9 = false;
-
+// The area hits of the player (CollisionStep::run calls it for "mario" with the map's scene): at each probe point (the
+// feet, the head, the front, the back and where the hammer hit the map) the map's bounding shapes, then the areas added
+// to the field map's collision object, are entered in the player's hit records.
+void EntryPlayerAreaHit(wld::fld::player::Player* player, CCollisionScene* scene, CTreeWiiU*) {
+    collision::object::ObjRoot* map = GetGmapObj();
+    math::Vec3 sum = player->m_Position + player->m_HitOffsetPos;
+    math::Vec3 pos(sum.get_x(), sum.get_y(), sum.get_z());
+    collision::object::ObjRoot* root = reinterpret_cast<collision::object::ObjRoot*>(player->m_HitShape);
+    ShapeHit hit;
     ShapeHit hits[8];
-    auto enterShapes = [&](const math::Vec3& at, s32 type, s32 extraType, bool extra) {
+    PlayerAreaContext context = {&root->m_HitInfos, player};
+
+    {
+        bool onGround = IsOnNonArea(root->m_HitInfos, AREA_GROUP_GROUND);
+        hit = ShapeHit();
+        math::Vec3 at = pos;
         u32 count = FindShapesAt(at, scene, hits, 8);
         for (u32 i = 0; i < count; i++) {
-            CCollisionScene::ShapeRef ref = {hits[i].m_Kind, hits[i].m_Index};
-            EntryAreaHit(context, type, scene->GetShapeName(ref));
-            if (extra) {
-                EntryAreaHit(context, extraType, scene->GetShapeName(ref));
+            hit = hits[i];
+            EntryAreaHit(&context, AREA_GROUP_FEET, scene->GetShapeName(hit.m_Ref));
+            if (onGround) {
+                EntryAreaHit(&context, AREA_GROUP_GROUND, scene->GetShapeName(hit.m_Ref));
+            }
+            if (player->m_StateManager->m_Current != nullptr &&
+                player->m_StateManager->m_Current->m_Id == wld::fld::player::STATE_HIP_ATTACK) {
+                EntryAreaHit(&context, AREA_GROUP_HIP_ATTACK, scene->GetShapeName(hit.m_Ref));
             }
         }
-        // TODO: then each shape object of kind 0x200 of the field map is tested against `at` with
-        // collision::hit::HitShapeObj (a point ShapeObj at `at`, the identity matrix cached in a
-        // function static, and the object's matrix at its +0x18's +0x80); a hit enters the
-        // object's name with the same types.
-    };
-
-    // The feet: type 0; 7 inside a kind 7 part; 0x15 while the player's state is 0x10.
-    enterShapes(pos, 0, 7, inKind7);
-    // TODO: type 0x15 for every hit when the current state (m_StateManager's +0x28, its +0x48)
-    // is 0x10.
-
-    // The head: type 1; 0x18 inside a kind 9 part while the jump data is "mario_jumpbarabara".
-    math::Vec3 head(pos.get_x(), pos.get_y() + chr->m_HitHeight, pos.get_z());
-    bool barabara = inKind9 && chr->m_Jump.data != nullptr && strcmp(chr->m_Jump.data->name, "mario_jumpbarabara") == 0;
-    enterShapes(head, 1, 0x18, barabara);
-
-    // Half the height up, half the width in front (type 2) and behind (type 3).
-    f32 frontX = pos.get_x();
-    f32 frontZ = pos.get_z();
-    math::MoveDir(frontX, frontZ, chr->m_HitWidth * 0.5f, chr->m_Dir);
-    enterShapes(math::Vec3(frontX, pos.get_y() + chr->m_HitHeight * 0.5f, frontZ), 2, 0, false);
-    f32 backX = pos.get_x();
-    f32 backZ = pos.get_z();
-    math::MoveDir(backX, backZ, chr->m_HitWidth * 0.5f, chr->m_Dir + 180.0f);
-    enterShapes(math::Vec3(backX, pos.get_y() + chr->m_HitHeight * 0.5f, backZ), 3, 0, false);
-
-    // TODO: the hammer: when bit 1 of the player's action flags is set and its hammer has hit
-    // the map (HAMMER_HIT, HAMMER_HIT_KIND_MESH), the shapes at the hammer's m_HitPos are entered
-    // with the type 0xf, and also 0x12 when the byte at +0x4d of the state manager's +8's +0x48
-    // is set; the rest of the function (from 0x7100218c00) is not drafted.
+        collision::hit::ShapeObj probe = MakeAreaProbe({at});
+        for (const std::unique_ptr<collision::hit::ShapeObj>& it : map->m_Shapes) {
+            const collision::hit::ShapeObj* shape = it.get();
+            if (!HitArea(probe, shape)) {
+                continue;
+            }
+            EntryAreaHit(&context, AREA_GROUP_FEET, std::string(shape->m_Name));
+            if (onGround) {
+                EntryAreaHit(&context, AREA_GROUP_GROUND, std::string(shape->m_Name));
+            }
+            if (player->m_StateManager->m_Current != nullptr &&
+                player->m_StateManager->m_Current->m_Id == wld::fld::player::STATE_HIP_ATTACK) {
+                EntryAreaHit(&context, AREA_GROUP_HIP_ATTACK, std::string(shape->m_Name));
+            }
+        }
+    }
+    f32 y = sum.get_y();
+    {
+        bool onCeiling = IsOnNonArea(root->m_HitInfos, AREA_GROUP_CEILING);
+        hit = ShapeHit();
+        math::Vec3 at = pos;
+        at.set_y(y + player->m_HitHeight);
+        u32 count = FindShapesAt(at, scene, hits, 8);
+        for (u32 i = 0; i < count; i++) {
+            hit = hits[i];
+            EntryAreaHit(&context, AREA_GROUP_HEAD, scene->GetShapeName(hit.m_Ref));
+            if (onCeiling && player->isJabaraJumpData()) {
+                EntryAreaHit(&context, AREA_GROUP_JABARA_JUMP, scene->GetShapeName(hit.m_Ref));
+            }
+        }
+        collision::hit::ShapeObj probe = MakeAreaProbe({at});
+        for (const std::unique_ptr<collision::hit::ShapeObj>& it : map->m_Shapes) {
+            const collision::hit::ShapeObj* shape = it.get();
+            if (!HitArea(probe, shape)) {
+                continue;
+            }
+            EntryAreaHit(&context, AREA_GROUP_HEAD, std::string(shape->m_Name));
+            if (onCeiling && player->isJabaraJumpData()) {
+                EntryAreaHit(&context, AREA_GROUP_JABARA_JUMP, std::string(shape->m_Name));
+            }
+        }
+    }
+    {
+        math::Vec3 at = pos;
+        at.set_y(y + player->m_HitHeight * 0.5f);
+        f32 x = sum.get_x();
+        f32 z = sum.get_z();
+        math::MoveDir(x, z, player->m_HitWidth * 0.5f, player->m_Dir);
+        at.set_x(x);
+        at.set_z(z);
+        hit = ShapeHit();
+        u32 count = FindShapesAt(at, scene, hits, 8);
+        for (u32 i = 0; i < count; i++) {
+            hit = hits[i];
+            EntryAreaHit(&context, AREA_GROUP_FRONT, scene->GetShapeName(hit.m_Ref));
+        }
+        collision::hit::ShapeObj probe = MakeAreaProbe({at});
+        for (const std::unique_ptr<collision::hit::ShapeObj>& it : map->m_Shapes) {
+            const collision::hit::ShapeObj* shape = it.get();
+            if (HitArea(probe, shape)) {
+                EntryAreaHit(&context, AREA_GROUP_FRONT, std::string(shape->m_Name));
+            }
+        }
+    }
+    {
+        math::Vec3 at = pos;
+        at.set_y(y + player->m_HitHeight * 0.5f);
+        f32 x = sum.get_x();
+        f32 z = sum.get_z();
+        math::MoveDir(x, z, player->m_HitWidth * 0.5f, player->m_Dir + 180.0f);
+        at.set_x(x);
+        at.set_z(z);
+        hit = ShapeHit();
+        u32 count = FindShapesAt(at, scene, hits, 8);
+        for (u32 i = 0; i < count; i++) {
+            hit = hits[i];
+            EntryAreaHit(&context, AREA_GROUP_BACK, scene->GetShapeName(hit.m_Ref));
+        }
+        collision::hit::ShapeObj probe = MakeAreaProbe({at});
+        for (const std::unique_ptr<collision::hit::ShapeObj>& it : map->m_Shapes) {
+            const collision::hit::ShapeObj* shape = it.get();
+            if (HitArea(probe, shape)) {
+                EntryAreaHit(&context, AREA_GROUP_BACK, std::string(shape->m_Name));
+            }
+        }
+    }
+    const wld::fld::player::Hammer* hammer;
+    if ((player->m_Flags->action & ACTION_HAMMER) != 0 &&
+        (hammer = player->m_Hammer.get(), (hammer->m_HitFlags & wld::fld::player::HAMMER_HIT) != 0) &&
+        hammer->m_HitKind == wld::fld::player::HAMMER_HIT_KIND_MESH) {
+        const wld::fld::player::state::Hammer* state = static_cast<const wld::fld::player::state::Hammer*>(
+            player->m_StateManager->m_States[wld::fld::player::STATE_HAMMER].get());
+        math::Vec3 at = hammer->m_HitPos;
+        u32 count = FindShapesAt(at, scene, hits, 8);
+        for (u32 i = 0; i < count; i++) {
+            hit = hits[i];
+            EntryAreaHit(&context, AREA_GROUP_HAMMER, scene->GetShapeName(hit.m_Ref));
+            if (state->m_EntersMapHit) {
+                EntryAreaHit(&context, AREA_GROUP_HAMMER_STATE, scene->GetShapeName(hit.m_Ref));
+            }
+        }
+        collision::hit::ShapeObj probe = MakeAreaProbe({at});
+        for (const std::unique_ptr<collision::hit::ShapeObj>& it : map->m_Shapes) {
+            const collision::hit::ShapeObj* shape = it.get();
+            if (!HitArea(probe, shape)) {
+                continue;
+            }
+            EntryAreaHit(&context, AREA_GROUP_HAMMER, std::string(shape->m_Name));
+            if (state->m_EntersMapHit) {
+                EntryAreaHit(&context, AREA_GROUP_HAMMER_STATE, std::string(shape->m_Name));
+            }
+        }
+    }
 }
 
 // Intersection tests of segments, rays, spheres, capsules and boxes with triangles and planes
@@ -1741,197 +1906,176 @@ bool TestAABBPlane(f32 distance, const nn::util::Vector3fType* extent, const nn:
     return std::fabs(s) <= r;
 }
 
+// Whether the projections pa and pb of a triangle lie outside the box's projected radius, the sum of
+// two edge components times half extents. main adds the two products in the other order for edge 0.
+template <bool SecondFirst>
+static inline bool IsSeparated(f32 pa, f32 pb, f32 fa, f32 halfA, f32 fb, f32 halfB) {
+    f32 min;
+    f32 max;
+    if (pa < pb) {
+        min = pa;
+        max = pb;
+    } else {
+        min = pb;
+        max = pa;
+    }
+    f32 r;
+    if constexpr (SecondFirst) {
+        r = fb * halfB + fa * halfA;
+    } else {
+        r = fa * halfA + fb * halfB;
+    }
+    return min > r || max < -r;
+}
+
 // 0x710021bc50
-// Shape taken from main: b and c are read inside both arms (main loads them per arm, no hoist), v0/v1
-// are scalar lanes per arm (main extracts their y/z before the join) while v2 stays a vector, the
-// box extent is read as one q load with lanes taken at their uses, the x/y/z min/max go through
-// lambdas so both selects stay ahead of the test (main's fccmp), and each axis test computes min and
-// max before its branch (main's one fcmp feeding both fcsels). Left: main splits the first edge-0
-// axis test into two branches where ours makes an fccmp, plus register allocation.
-bool TestAABBTriangle(const nn::util::Vector3fType* center, const f32* extent, const nn::util::Vector3fType* a,
+// Tomas Moller's triBoxOverlap (tribox3.c) with its tests in another order: the box's three axes, the
+// nine edge cross products, then the triangle's plane. The vertices of each product test and the order
+// of its compare (AXISTEST_Z12 tests p2 < p1) follow the macros there.
+bool TestAABBTriangle(__attribute__((noescape)) const nn::util::Vector3fType* center, const f32* extent, const nn::util::Vector3fType* a,
                       const nn::util::Vector3fType* b, const nn::util::Vector3fType* c, f32* depth, f32* axis) {
-    f32 v1x, v1y, v1z;
     float32x4_t va = a->_v;
+    f32 v1x, v1y, v1z;
     f32 v0x, v0y, v0z;
-    float32x4_t v2;
+    f32 v2z, v2y, v2x;
     if (extent != nullptr) {
         float32x4_t boxCenter = reinterpret_cast<const nn::util::Vector3fType*>(extent)->_v;
         float32x4_t d0 = vsubq_f32(va, boxCenter);
-        float32x4_t d1 = vsubq_f32(b->_v, boxCenter);
         v0x = vgetq_lane_f32(d0, 0);
         v0y = vgetq_lane_f32(d0, 1);
         v0z = vgetq_lane_f32(d0, 2);
+        float32x4_t d1 = vsubq_f32(b->_v, boxCenter);
         v1x = vgetq_lane_f32(d1, 0);
         v1y = vgetq_lane_f32(d1, 1);
         v1z = vgetq_lane_f32(d1, 2);
-        v2 = vsubq_f32(c->_v, boxCenter);
+        float32x4_t d2 = vsubq_f32(c->_v, boxCenter);
+        v2x = vgetq_lane_f32(d2, 0);
+        v2y = vgetq_lane_f32(d2, 1);
+        v2z = vgetq_lane_f32(d2, 2);
+        // FAKE: always v2z (docs/FAKES.md); keeps v2z a value of its own until the last SimplifyCFG.
+        v2z = __builtin_constant_p(v2z) ? 0.0f : v2z;
     } else {
-        float32x4_t vb = b->_v;
         v0x = vgetq_lane_f32(va, 0);
         v0y = vgetq_lane_f32(va, 1);
-        v2 = c->_v;
         v0z = vgetq_lane_f32(va, 2);
-        v1x = vgetq_lane_f32(vb, 0);
-        v1y = vgetq_lane_f32(vb, 1);
-        v1z = vgetq_lane_f32(vb, 2);
+        float32x4_t d1 = b->_v;
+        v1x = vgetq_lane_f32(d1, 0);
+        v1y = vgetq_lane_f32(d1, 1);
+        v1z = vgetq_lane_f32(d1, 2);
+        // y before x: main reads v2y in each arm and v2z after them.
+        float32x4_t d2 = c->_v;
+        v2y = vgetq_lane_f32(d2, 1);
+        v2x = vgetq_lane_f32(d2, 0);
+        v2z = vgetq_lane_f32(d2, 2);
     }
     float32x4_t vb = b->_v;
     float32x4_t vc = c->_v;
+    float32x4_t half;
 
-    float32x4_t e = center->_v;
+    auto min = [](f32 x, f32 y) { return x < y ? x : y; };
+    auto max = [](f32 x, f32 y) { return x > y ? x : y; };
 
-    auto min2 = [](f32 x, f32 y) { return x < y ? x : y; };
-    auto max2 = [](f32 x, f32 y) { return x < y ? y : x; };
-    auto lt = [](f32 x, f32 y) { return x < y ? x : y; };
-    auto gt = [](f32 x, f32 y) { return x > y ? x : y; };
-
+    // The box's axes.
     {
-        f32 lo = lt(vgetq_lane_f32(v2, 0), lt(v1x, v0x));
-        f32 hi = gt(vgetq_lane_f32(v2, 0), gt(v1x, v0x));
-        if (lo > vgetq_lane_f32(e, 0) || hi < -vgetq_lane_f32(e, 0)) {
+        f32 lo = min(v2x, min(v1x, v0x));
+        f32 hi = max(v2x, max(v1x, v0x));
+        half = center->_v;
+        if (lo > vgetq_lane_f32(half, 0) || hi < -vgetq_lane_f32(half, 0)) {
             return false;
         }
     }
     {
-        f32 lo = lt(vgetq_lane_f32(v2, 1), lt(v1y, v0y));
-        f32 hi = gt(vgetq_lane_f32(v2, 1), gt(v1y, v0y));
-        if (lo > vgetq_lane_f32(e, 1)) {
-            return false;
-        }
-        if (hi < -vgetq_lane_f32(e, 1)) {
+        f32 lo = min(v2y, min(v1y, v0y));
+        f32 hi = max(v2y, max(v1y, v0y));
+        if (lo > vgetq_lane_f32(half, 1) || hi < -vgetq_lane_f32(half, 1)) {
             return false;
         }
     }
     {
-        f32 lo = lt(vgetq_lane_f32(v2, 2), lt(v1z, v0z));
-        f32 hi = gt(vgetq_lane_f32(v2, 2), gt(v1z, v0z));
-        if (lo > vgetq_lane_f32(e, 2) || hi < -vgetq_lane_f32(e, 2)) {
+        f32 lo = min(v2z, min(v1z, v0z));
+        f32 hi = max(v2z, max(v1z, v0z));
+        if (lo > vgetq_lane_f32(half, 2) || hi < -vgetq_lane_f32(half, 2)) {
             return false;
         }
     }
 
-    // Edge f0 = vb - va
+    f32 e0x = vgetq_lane_f32(vb, 0) - vgetq_lane_f32(va, 0);
+    f32 e0y = vgetq_lane_f32(vb, 1) - vgetq_lane_f32(va, 1);
+    f32 e0z = vgetq_lane_f32(vb, 2) - vgetq_lane_f32(va, 2);
+    f32 e1x = vgetq_lane_f32(vc, 0) - vgetq_lane_f32(vb, 0);
+    f32 e1y = vgetq_lane_f32(vc, 1) - vgetq_lane_f32(vb, 1);
+    f32 e1z = vgetq_lane_f32(vc, 2) - vgetq_lane_f32(vb, 2);
+    f32 e2x = vgetq_lane_f32(va, 0) - vgetq_lane_f32(vc, 0);
+    f32 e2y = vgetq_lane_f32(va, 1) - vgetq_lane_f32(vc, 1);
+    f32 e2z = vgetq_lane_f32(va, 2) - vgetq_lane_f32(vc, 2);
+
+    // Edge 0.
     {
-        float32x4_t f0 = vsubq_f32(vb, va);
-        f32 f0y = vgetq_lane_f32(vb, 1) - vgetq_lane_f32(va, 1);
-        f32 f0z = vgetq_lane_f32(vb, 2) - vgetq_lane_f32(va, 2);
-        f32 fey = std::fabs(f0y);
-        f32 fez = std::fabs(f0z);
-        f32 f0x = vgetq_lane_f32(f0, 0);
-        {
-            f32 p0 = f0z * v0y - f0y * v0z;
-            f32 p2 = vgetq_lane_f32(v2, 1) * f0z - f0y * vgetq_lane_f32(v2, 2);
-            f32 r = fey * vgetq_lane_f32(e, 2) + fez * vgetq_lane_f32(e, 1);
-            f32 mn = min2(p0, p2);
-            f32 mx = max2(p0, p2);
-            if (mn > r || mx < -r) {
-                return false;
-            }
+        f32 fex = std::fabs(e0x);
+        f32 fey = std::fabs(e0y);
+        f32 fez = std::fabs(e0z);
+        f32 pX0 = e0z * v0y - e0y * v0z;
+        f32 pX2 = e0z * v2y - e0y * v2z;
+        if (IsSeparated<true>(pX0, pX2, fey, vgetq_lane_f32(half, 2), fez, vgetq_lane_f32(half, 1))) {
+            return false;
         }
-        f32 fex = std::fabs(f0x);
-        {
-            f32 p0 = f0x * v0z - f0z * v0x;
-            f32 p2 = f0x * vgetq_lane_f32(v2, 2) - vgetq_lane_f32(v2, 0) * f0z;
-            f32 r = fex * vgetq_lane_f32(e, 2) + fez * vgetq_lane_f32(e, 0);
-            f32 mn = min2(p0, p2);
-            f32 mx = max2(p0, p2);
-            if (mn > r || mx < -r) {
-                return false;
-            }
+        f32 pY0 = e0x * v0z - e0z * v0x;
+        f32 pY2 = e0x * v2z - e0z * v2x;
+        if (IsSeparated<true>(pY0, pY2, fex, vgetq_lane_f32(half, 2), fez, vgetq_lane_f32(half, 0))) {
+            return false;
         }
-        {
-            f32 p0 = f0y * v1x - f0x * v1y;
-            f32 p2 = vgetq_lane_f32(v2, 0) * f0y - vgetq_lane_f32(v2, 1) * f0x;
-            f32 r = fex * vgetq_lane_f32(e, 1) + fey * vgetq_lane_f32(e, 0);
-            f32 mn = min2(p0, p2);
-            f32 mx = max2(p0, p2);
-            if (mn > r || mx < -r) {
-                return false;
-            }
+        f32 pZ1 = e0y * v1x - e0x * v1y;
+        f32 pZ2 = e0y * v2x - e0x * v2y;
+        if (IsSeparated<true>(pZ2, pZ1, fex, vgetq_lane_f32(half, 1), fey, vgetq_lane_f32(half, 0))) {
+            return false;
         }
     }
 
-    // Edge f1 = vc - vb
+    // Edge 1.
     {
-        float32x4_t f1 = vsubq_f32(vc, vb);
-        f32 f1y = vgetq_lane_f32(vc, 1) - vgetq_lane_f32(vb, 1);
-        f32 f1z = vgetq_lane_f32(vc, 2) - vgetq_lane_f32(vb, 2);
-        f32 fey = std::fabs(f1y);
-        f32 fez = std::fabs(f1z);
-        f32 f1x = vgetq_lane_f32(f1, 0);
-        {
-            f32 p2 = vgetq_lane_f32(v2, 1) * f1z - f1y * vgetq_lane_f32(v2, 2);
-            f32 r = fez * vgetq_lane_f32(e, 1) + fey * vgetq_lane_f32(e, 2);
-            f32 mn = min2(f1z * v0y - f1y * v0z, p2);
-            f32 mx = max2(f1z * v0y - f1y * v0z, p2);
-            if (mn > r || mx < -r) {
-                return false;
-            }
+        f32 fex = std::fabs(e1x);
+        f32 fey = std::fabs(e1y);
+        f32 fez = std::fabs(e1z);
+        f32 pX0 = e1z * v0y - e1y * v0z;
+        f32 pX2 = e1z * v2y - e1y * v2z;
+        if (IsSeparated<false>(pX0, pX2, fez, vgetq_lane_f32(half, 1), fey, vgetq_lane_f32(half, 2))) {
+            return false;
         }
-        f32 fex = std::fabs(f1x);
-        {
-            f32 p0 = f1x * v0z - f1z * v0x;
-            f32 p2 = f1x * vgetq_lane_f32(v2, 2) - vgetq_lane_f32(v2, 0) * f1z;
-            f32 r = fez * vgetq_lane_f32(e, 0) + fex * vgetq_lane_f32(e, 2);
-            f32 mn = min2(p0, p2);
-            f32 mx = max2(p0, p2);
-            if (mn > r || mx < -r) {
-                return false;
-            }
+        f32 pY0 = e1x * v0z - e1z * v0x;
+        f32 pY2 = e1x * v2z - e1z * v2x;
+        if (IsSeparated<false>(pY0, pY2, fez, vgetq_lane_f32(half, 0), fex, vgetq_lane_f32(half, 2))) {
+            return false;
         }
-        {
-            f32 p0 = f1y * v0x - f1x * v0y;
-            f32 p1 = f1y * v1x - f1x * v1y;
-            f32 r = fey * vgetq_lane_f32(e, 0) + fex * vgetq_lane_f32(e, 1);
-            f32 mn = min2(p0, p1);
-            f32 mx = max2(p0, p1);
-            if (mn > r || mx < -r) {
-                return false;
-            }
+        f32 pZ0 = e1y * v0x - e1x * v0y;
+        f32 pZ1 = e1y * v1x - e1x * v1y;
+        if (IsSeparated<false>(pZ0, pZ1, fey, vgetq_lane_f32(half, 0), fex, vgetq_lane_f32(half, 1))) {
+            return false;
         }
     }
 
-    // Edge f2 = va - vc
+    // Edge 2.
     {
-        float32x4_t f2 = vsubq_f32(va, vc);
-        f32 f2y = vgetq_lane_f32(va, 1) - vgetq_lane_f32(vc, 1);
-        f32 f2z = vgetq_lane_f32(va, 2) - vgetq_lane_f32(vc, 2);
-        f32 fey = std::fabs(f2y);
-        f32 fez = std::fabs(f2z);
-        f32 f2x = vgetq_lane_f32(f2, 0);
-        {
-            f32 p0 = f2z * v0y - f2y * v0z;
-            f32 p1 = f2z * v1y - f2y * v1z;
-            f32 r = fez * vgetq_lane_f32(e, 1) + fey * vgetq_lane_f32(e, 2);
-            f32 mn = min2(p0, p1);
-            f32 mx = max2(p0, p1);
-            if (mn > r || mx < -r) {
-                return false;
-            }
+        f32 fex = std::fabs(e2x);
+        f32 fey = std::fabs(e2y);
+        f32 fez = std::fabs(e2z);
+        f32 pX0 = e2z * v0y - e2y * v0z;
+        f32 pX1 = e2z * v1y - e2y * v1z;
+        if (IsSeparated<false>(pX0, pX1, fez, vgetq_lane_f32(half, 1), fey, vgetq_lane_f32(half, 2))) {
+            return false;
         }
-        f32 fex = std::fabs(f2x);
-        {
-            f32 p0 = f2x * v0z - f2z * v0x;
-            f32 p1 = f2x * v1z - f2z * v1x;
-            f32 r = fez * vgetq_lane_f32(e, 0) + fex * vgetq_lane_f32(e, 2);
-            f32 mn = min2(p0, p1);
-            f32 mx = max2(p0, p1);
-            if (mn > r || mx < -r) {
-                return false;
-            }
+        f32 pY0 = e2x * v0z - e2z * v0x;
+        f32 pY1 = e2x * v1z - e2z * v1x;
+        if (IsSeparated<false>(pY0, pY1, fez, vgetq_lane_f32(half, 0), fex, vgetq_lane_f32(half, 2))) {
+            return false;
         }
-        {
-            f32 p1 = f2y * v1x - f2x * v1y;
-            f32 p2 = vgetq_lane_f32(v2, 0) * f2y - f2x * vgetq_lane_f32(v2, 1);
-            f32 r = fey * vgetq_lane_f32(e, 0) + fex * vgetq_lane_f32(e, 1);
-            f32 mn = min2(p1, p2);
-            f32 mx = max2(p1, p2);
-            if (mn > r || mx < -r) {
-                return false;
-            }
+        f32 pZ1 = e2y * v1x - e2x * v1y;
+        f32 pZ2 = e2y * v2x - e2x * v2y;
+        if (IsSeparated<false>(pZ2, pZ1, fey, vgetq_lane_f32(half, 0), fex, vgetq_lane_f32(half, 1))) {
+            return false;
         }
     }
 
+    // The triangle's plane.
     const nn::util::Vector3fType* normal = reinterpret_cast<const nn::util::Vector3fType*>(depth);
     f32 d = vget_lane_f32(nn::util::neon::VectorDot(va, normal->_v), 0);
     return TestAABBPlane(d, center, reinterpret_cast<const nn::util::Vector3fType*>(extent), normal, axis);

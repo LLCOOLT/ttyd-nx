@@ -25,29 +25,54 @@ class ResSkeletalAnim {
 public:
     BindResult PreBind(const ResSkeleton* pSkeleton);  // 0x71001f14cc
 
-private:
-    u8 pad_00[0x50];
+    u8 pad_00[0x4];
+    u32 m_Flag;  // 0x04: bit 0 as ResLightAnim's, bits 12-14 the rotation mode
+    u8 pad_08[0x44 - 0x8];
+    s32 m_CurveCount;  // 0x44
+    u8 pad_48[0x4c - 0x48];
+    u16 m_BoneAnimCount;  // 0x4c
+    u8 pad_4e[0x50 - 0x4e];
 };
 class ResBoneVisibilityAnim {
 public:
     BindResult PreBind(const ResModel* pModel);  // 0x71001ed894
 
-private:
-    u8 pad_00[0x60];
+    u8 pad_00[0x4];
+    u8 m_Flag;  // 0x04: as ResLightAnim's
+    u8 pad_05[0x58 - 0x5];
+    u16 m_BoneAnimCount;  // 0x58
+    u16 m_CurveCount;  // 0x5a
+    u8 pad_5c[0x60 - 0x5c];
 };
 class ResMaterialAnim {
 public:
+    // The names of the textures its patterns use.
+    const char* GetTextureName(int index) const { return m_ppTextureNames[index]->chars; }
     BindResult PreBind(const ResModel* pModel);  // 0x71001ef31c
 
-private:
-    u8 pad_00[0x70];
+    u8 pad_00[0x4];
+    u8 m_Flag;  // 0x04: as ResLightAnim's
+    u8 pad_05[0x38 - 0x5];
+    const nn::util::BinString* const* m_ppTextureNames;  // 0x38
+    u8 pad_40[0x62 - 0x40];
+    u16 m_PerMaterialAnimCount;  // 0x62
+    u16 m_CurveCount;  // 0x64
+    u16 m_ShaderParamAnimCount;  // 0x66
+    u16 m_TexturePatternAnimCount;  // 0x68
+    u8 pad_6a[0x6c - 0x6a];
+    u16 m_TextureCount;  // 0x6c
+    u8 pad_6e[0x70 - 0x6e];
 };
 class ResShapeAnim {
 public:
     BindResult PreBind(const ResModel* pModel);  // 0x71001f0e48
 
-private:
-    u8 pad_00[0x50];
+    u8 pad_00[0x4];
+    u8 m_Flag;  // 0x04: as ResLightAnim's
+    u8 pad_05[0x4a - 0x5];
+    u16 m_VertexShapeAnimCount;  // 0x4a
+    u16 m_KeyShapeAnimCount;  // 0x4c
+    u16 m_CurveCount;  // 0x4e
 };
 
 // A texture a material samples: its view and descriptor slot.

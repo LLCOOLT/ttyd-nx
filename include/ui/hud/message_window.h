@@ -13,29 +13,127 @@
 #include "msg/message.h"
 #include "types.h"
 
+namespace msg {
+namespace pm2 {
+struct WindowParam;
+}
+}  // namespace msg
+
 namespace ui {
 namespace hud {
 
 class Selector;
+struct MessageWindow;
 
-// The work of one window's message (GameCube MsgWinData). Only what the natives touch is mapped.
+// One command of a window's print list (GameCube MsgWinData's list); the names are read from ClearMain.
+struct MessageCommand {
+    // m_Type: a character, or one of the control codes at the end of the 16-bit range.
+    enum Type {
+        TYPE_SKIP_FFF2 = 0xfff2,  // ClearMain passes over it, as over the next two and 0xfff8
+        TYPE_SKIP_FFF3 = 0xfff3,
+        TYPE_SKIP_FFF4 = 0xfff4,
+        TYPE_KEY_LOCK = 0xfff5,   // m_Value: the keys do not hurry the text
+        TYPE_CHAR_FFF6 = 0xfff6,  // runs as a character does
+        TYPE_CHAR_FFF7 = 0xfff7,
+        TYPE_SKIP_FFF8 = 0xfff8,
+        TYPE_VOLUME = 0xfff9,    // m_Value: the voice's volume
+        TYPE_SPEED = 0xfffa,     // m_Value (m_PrintSpeed)
+        TYPE_CALLBACK = 0xfffb,
+        TYPE_STOP = 0xfffc,      // goes on with the next command in the next frame
+        TYPE_SCROLL = 0xfffd,    // m_Scroll: how far the text scrolls
+        TYPE_KEY_WAIT = 0xfffe,  // m_Page: the page that waits
+        TYPE_END = 0xffff,
+    };
+    static const s32 VALUE_SPOKEN = 0x10;    // m_Value of a character: speaks
+    static const s32 VALUE_SPOKEN_TAIL = 0x8;  // speaks and moves the tail
+
+    s32 m_Value;    // 0x00
+    u16 m_Type;     // 0x04
+    s16 m_Page;     // 0x06
+    s16 m_Scroll;   // 0x08
+    u16 pad_a;
+    u32 m_Time;     // 0x0c: the print time it runs at
+    u8 pad_10[0x18 - 0x10];
+};
+
+struct MessageWindowOwner;
+// Called when the message starts (0), ends (1), waits for a key (2), turns the page (3), at a call in the text (4)
+// and for each character (5).
+typedef void (*MessageCallback)(s32 type, MessageWindowOwner** owner);
+
+// The work of one window's message (GameCube MsgWinData).
+// FIXME: fields named m_Reserved* are written but what they mean is not traced.
 struct MessageWindowOwner {
     enum Flag {
+        FLAG_STARTED = 0x2,   // the start callback has not run yet
+        FLAG_FAST = 0x4,      // a key hurries the text
         FLAG_BATTLE_UNIT = 0x8,  // a battle unit speaks (m_UnitId)
+        FLAG_SLOW = 0x10,     // the text cannot be hurried
+        FLAG_BACK = 0x40,     // an earlier page is shown
+        FLAG_KEY_LOCK = 0x80,
+        FLAG_KEY_X = 0x100,   // X counts as a key too
+        FLAG_NO_STAGE = 0x200,  // the pages are not kept
     };
+    // m_PageState
+    static const u16 PAGE_PRINT = 0;
+    static const u16 PAGE_WAIT = 1;
+    static const u16 PAGE_NEXT = 2;
+    static const s32 COMMAND_MAX = 0xa00;
+    static const s32 STAGE_MAX = 0x6f;
 
-    const char* m_Label;  // 0x00: the message's label (CloseMessage matches it)
-    u32 m_Flags;          // 0x08: FLAG_*
-    u8 pad_0c[0x30 - 0x0c];
-    s64 m_ContinueTime;  // 0x30: the field time of the last Continue
-    u8 pad_38[0xf210 - 0x38];
-    char m_SpeakerName[0x40];  // 0xf210: the speaker's NPC or partner name
-    s32 m_UnitId;              // 0xf250: the battle unit that speaks (FLAG_BATTLE_UNIT)
-    u8 pad_f254[0xf290 - 0xf254];
-    // The speaker's animations while talking and while waiting (SetMessageTalkPose).
-    char m_TalkPose[0x40];  // 0xf290
-    char m_StayPose[0x40];  // 0xf2d0
+    const char* m_Label;   // 0x00000
+    u32 m_Flags;           // 0x00008
+    u16 m_Page;            // 0x0000c
+    u16 m_PageState;       // 0x0000e: PAGE_*
+    u16 m_PageTurned;           // 0x00010: 1 once a page was turned
+    u8 pad_12[2];
+    s32 m_CommandNo;       // 0x00014
+    s64 m_StartTime;       // 0x00018
+    s32 m_PrintTime;       // 0x00020: milliseconds
+    s32 m_ScrollTarget;    // 0x00024
+    s32 m_Scroll;          // 0x00028
+    u8 pad_2c[4];
+    s64 m_ContinueTime;    // 0x00030
+    u8 pad_38[4];
+    MessageCommand m_Commands[COMMAND_MAX];  // 0x0003c
+    s32 m_Stage;           // 0x0f03c: the page shown while paging back
+    s32 m_StageCount;      // 0x0f040
+    s32 m_StageScrolls[STAGE_MAX];  // 0x0f044
+    // The Print natives' callback.
+    MessageCallback m_Callback;  // 0x0f200
+    u8 pad_f208[8];
+    char m_SpeakerName[0x40];  // 0x0f210
+    s32 m_UnitId;          // 0x0f250
+    s32 m_PrintSpeed;          // 0x0f254
+    u8 m_Volume;           // 0x0f258
+    u8 pad_f259[3];
+    s32 m_Reserved25c[4];       // 0x0f25c: {0, 0, 0, 25}
+    s8 m_ChoiceCount;      // 0x0f26c
+    s8 m_FirstChoice;      // 0x0f26d
+    s8 m_CancelChoice;     // 0x0f26e: -1: cannot be cancelled, -2: closes with no choice
+    s8 m_Choice;           // 0x0f26f
+    s16 m_BoxWidth;        // 0x0f270
+    u8 pad_f272[2];
+    s16 m_BoxHeight;       // 0x0f274
+    u8 pad_f276[2];
+    f32 m_CursorY;         // 0x0f278
+    u8 pad_f27c[4];
+    MessageWindow* m_Window;  // 0x0f280: the window of the work
+    s32 m_TailState;       // 0x0f288: 15 when a character is spoken
+    s32 m_Reserved28c;          // 0x0f28c
+    char m_TalkPose[0x40];  // 0x0f290
+    char m_StayPose[0x40];  // 0x0f2d0
 };
+static_assert(sizeof(MessageCommand) == 0x18, "MessageCommand layout");
+static_assert(offsetof(MessageWindowOwner, m_ContinueTime) == 0x30, "MessageWindowOwner layout");
+static_assert(offsetof(MessageWindowOwner, m_Stage) == 0xf03c, "MessageWindowOwner layout");
+static_assert(offsetof(MessageWindowOwner, m_Callback) == 0xf200, "MessageWindowOwner layout");
+static_assert(offsetof(MessageWindowOwner, m_SpeakerName) == 0xf210, "MessageWindowOwner layout");
+static_assert(offsetof(MessageWindowOwner, m_ChoiceCount) == 0xf26c, "MessageWindowOwner layout");
+static_assert(offsetof(MessageWindowOwner, m_Window) == 0xf280, "MessageWindowOwner layout");
+static_assert(offsetof(MessageWindowOwner, m_StayPose) == 0xf2d0, "MessageWindowOwner layout");
+// EntryMessage allocates 0xf320 bytes for it and clears 0xf310.
+static_assert(sizeof(MessageWindowOwner) == 0xf310, "MessageWindowOwner layout");
 
 // One slot (0xb0 bytes; GameCube WindowEntry).
 struct MessageWindow {
@@ -69,9 +167,9 @@ struct MessageWindow {
         m_Flags = 0;
         m_Alpha = 0;
         m_Type = 0;
-        m_Width = 0.0f;
+        m_PosX = 0.0f;
+        m_PosY = 0.0f;
         m_Height = 0.0f;
-        m_Time = 0;
         m_Owner = nullptr;
         m_TogeStyle = 0;
         m_TogePos = math::Vec3(0.0f, 0.0f, 0.0f);
@@ -90,11 +188,11 @@ struct MessageWindow {
         m_Priority = 0;
         m_Alpha = 0;
         m_Type = 0;
+        m_PosX = 0.0f;
+        m_PosY = 0.0f;
         m_Width = 0.0f;
         m_Height = 0.0f;
-        m_Reserved14 = 0;
-        m_Time = 0;
-        m_Reserved20 = 0;
+        m_RequestTime = 0;
         m_Owner = nullptr;
         m_TogeStyle = 0;
         m_TogePos = math::Vec3(0.0f, 0.0f, 0.0f);
@@ -112,14 +210,14 @@ struct MessageWindow {
     u16 m_Request;    // 0x00: Request
     u16 m_Flags;      // 0x02: FLAG_*
     s16 m_Priority;   // 0x04: windowEntry's argument
-    u16 m_Alpha;      // 0x06
+    s16 m_Alpha;      // 0x06: 0 to 255
     s32 m_Type;       // 0x08
-    f32 m_Width;      // 0x0c
-    f32 m_Height;     // 0x10
-    u32 m_Reserved14; // 0x14
-    s32 m_Time;       // 0x18
+    f32 m_PosX;       // 0x0c: the left edge
+    f32 m_PosY;       // 0x10: the top edge
+    f32 m_Width;      // 0x14
+    f32 m_Height;     // 0x18
     u8 pad_1c[0x20 - 0x1c];
-    s64 m_Reserved20; // 0x20
+    s64 m_RequestTime;  // 0x20: the field time the request started
     MessageWindowOwner** m_Owner;  // 0x28
     u16 m_TogeStyle;               // 0x30: TOGE_STYLE_*
     u8 pad_32[0x40 - 0x32];
@@ -164,7 +262,7 @@ void UpdateMessageWindows();
 // Opens message `label` in a new window and returns the window (0x7100977d50; GameCube
 // msgWindow_Entry). FIXME: the second and fourth parameters are the print settings of
 // msg::pm2::PrintCore and SelectCore; their types are not traced.
-s32 EntryMessage(const char* label, const void* settings, s16 priority, const void* param);
+s32 EntryMessage(const char* label, MessageCallback callback, s16 priority, const msg::pm2::WindowParam* param);
 // Adds the text of `param` to the message of window `window` (0x710097a250; msgWindow_Add).
 // FIXME: the first parameter is not read; `param` is a msg::pm2::WindowParam (msg/pm2.h).
 void AddMessage(const void* reserved, s32 window, const void* param);

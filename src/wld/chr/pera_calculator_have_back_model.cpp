@@ -3,6 +3,7 @@
 
 #include "fake.h"
 #include "wld/chr/pera_calculator.h"
+#include "wld/chr/parts.h"
 
 #include <cmath>
 #include <cstddef>
@@ -1473,6 +1474,20 @@ void EmotionBalloon::setAngle(f32 angle) {
     }
 }
 
+// Counts the balloon's time and kills its effect once it is up (Chr::updateShadow
+// takes it from this unit at the link; provisional name).
+void UpdateEmotionBalloon(EmotionBalloon* balloon) {
+    if (balloon->m_Effect.isValid() && !balloon->m_Deferred) {
+        balloon->m_Elapsed += sys::time::g_TimeManager->m_Timers[sys::time::TIMER_FIELD].m_Rate;
+        if (balloon->m_Frame < balloon->m_Elapsed) {
+            if (balloon->m_Effect.isValid()) {
+                eft::g_Manager->killEffect(balloon->m_Effect.m_Effect);
+                balloon->m_Effect.m_Effect = nullptr;
+            }
+        }
+    }
+}
+
 }  // namespace chr
 
 namespace fld {
@@ -1718,6 +1733,84 @@ __attribute__((always_inline, flatten)) static inline const math::Mtx43& RideIde
     return math::Mtx43::Identity();
 }
 
+// The model's render unit shown now, or null.
+// FAKE: a helper (docs/FAKES.md): main keeps the null paths of the handle lookup
+// before it, which clang drops when the member reads are written in Ride::attach itself.
+static inline base::ModelUnit* GetCurrentUnit(const base::Model* model) {
+    return model->m_Objs.empty() ? nullptr : model->m_Objs[model->m_CurrentObj];
+}
+
+// nn::util::neon::MatrixInverse4x3 with its steps in the order Ride::attach's inlined copy has them
+// (as gfx/lct/locator.cpp's).
+static inline float32x4x4_t MatrixInverse4x3Local(float32x4x4_t m) {
+    float32x4_t r1_yzxw = nn::util::neon::VectorSwizzle(
+        m.val[1], nn::util::neon::detail::SwizzleYZ, nn::util::neon::detail::SwizzleXW);
+    float32x4_t r0_r1 = vmulq_f32(m.val[0], r1_yzxw);
+    float32x4_t r2_zxyw = nn::util::neon::VectorSwizzle(
+        m.val[2], nn::util::neon::detail::SwizzleZX, nn::util::neon::detail::SwizzleYW);
+    float32x4_t p0 = vmulq_f32(r0_r1, r2_zxyw);
+    float32x4_t r1_zxyw = nn::util::neon::VectorSwizzle(
+        m.val[1], nn::util::neon::detail::SwizzleZX, nn::util::neon::detail::SwizzleYW);
+    float32x4_t r2_yzxw = nn::util::neon::VectorSwizzle(
+        m.val[2], nn::util::neon::detail::SwizzleYZ, nn::util::neon::detail::SwizzleXW);
+    // FAKE: __builtin_annotation (docs/FAKES.md): rank r0 and r2_yzxw late so Reassociate keeps
+    // (r1_zxyw * r0) * r2_yzxw, without an asm that would hold back the transpose's zips.
+    uint64x2_t r0Bits = vreinterpretq_u64_f32(m.val[0]);
+    uint64x2_t r0Ranked = {__builtin_annotation(vgetq_lane_u64(r0Bits, 0), "fake"),
+                           __builtin_annotation(vgetq_lane_u64(r0Bits, 1), "fake")};
+    float32x4_t r0 = vreinterpretq_f32_u64(r0Ranked);
+    uint64x2_t r2Bits = vreinterpretq_u64_f32(r2_yzxw);
+    uint64x2_t r2Ranked = {__builtin_annotation(vgetq_lane_u64(r2Bits, 0), "fake"),
+                           __builtin_annotation(vgetq_lane_u64(r2Bits, 1), "fake")};
+    float32x4_t p1 = vmulq_f32(vmulq_f32(r1_zxyw, r0), vreinterpretq_f32_u64(r2Ranked));
+    float32x4_t detTerm = vsubq_f32(p0, p1);
+    float32x2_t detPair = vpadd_f32(vget_low_f32(detTerm), vget_high_f32(detTerm));
+    float32x2_t det2 = vadd_f32(detPair, vdup_lane_f32(detPair, 1));
+    float32x4_t det4 = vdupq_lane_f32(det2, 0);
+
+    float32x4_t rcp = vrecpeq_f32(det4);
+    rcp = vmulq_f32(rcp, vrecpsq_f32(rcp, det4));
+    float32x4_t rcpStep2 = vrecpsq_f32(rcp, det4);
+    uint32x4_t isZero = vceqq_f32(det4, vdupq_n_f32(0.0f));
+    rcp = vmulq_f32(rcp, rcpStep2);
+
+    float32x4x4_t t;
+    nn::util::neon::MatrixTranspose4x3(&t, r0, m.val[1], m.val[2]);
+    float32x4_t t1_yzxw = nn::util::neon::VectorSwizzle(
+        t.val[1], nn::util::neon::detail::SwizzleYZ, nn::util::neon::detail::SwizzleXW);
+    float32x4_t t2_zxyw = nn::util::neon::VectorSwizzle(
+        t.val[2], nn::util::neon::detail::SwizzleZX, nn::util::neon::detail::SwizzleYW);
+    float32x4_t c0_mul = vmulq_f32(t1_yzxw, t2_zxyw);
+    float32x4_t t2_yzxw = nn::util::neon::VectorSwizzle(
+        t.val[2], nn::util::neon::detail::SwizzleYZ, nn::util::neon::detail::SwizzleXW);
+    float32x4_t t1_zxyw = nn::util::neon::VectorSwizzle(
+        t.val[1], nn::util::neon::detail::SwizzleZX, nn::util::neon::detail::SwizzleYW);
+    float32x4_t c0 = vfmsq_f32(c0_mul, t2_yzxw, t1_zxyw);
+    float32x4_t row0 = vmulq_f32(rcp, c0);
+
+    float32x4_t t0_zxyw = nn::util::neon::VectorSwizzle(
+        t.val[0], nn::util::neon::detail::SwizzleZX, nn::util::neon::detail::SwizzleYW);
+    float32x4_t c1_mul = vmulq_f32(t2_yzxw, t0_zxyw);
+    float32x4_t t0_yzxw = nn::util::neon::VectorSwizzle(
+        t.val[0], nn::util::neon::detail::SwizzleYZ, nn::util::neon::detail::SwizzleXW);
+    float32x4_t c1 = vfmsq_f32(c1_mul, t0_yzxw, t2_zxyw);
+    float32x4_t row1 = vmulq_f32(rcp, c1);
+
+    float32x4_t c2 = vfmsq_f32(vmulq_f32(t1_zxyw, t0_yzxw), t1_yzxw, t0_zxyw);
+    float32x4_t row2 = vmulq_f32(rcp, c2);
+    float32x4_t tr = m.val[3];
+    float32x4_t row3 = vmulq_laneq_f32(vnegq_f32(row0), tr, 0);
+    row3 = vfmsq_laneq_f32(row3, row1, tr, 1);
+    row3 = vfmsq_laneq_f32(row3, row2, tr, 2);
+
+    float32x4x4_t inverse;
+    inverse.val[0] = vreinterpretq_f32_u32(vbicq_u32(vreinterpretq_u32_f32(row0), isZero));
+    inverse.val[1] = vreinterpretq_f32_u32(vbicq_u32(vreinterpretq_u32_f32(row1), isZero));
+    inverse.val[2] = vreinterpretq_f32_u32(vbicq_u32(vreinterpretq_u32_f32(row2), isZero));
+    inverse.val[3] = vreinterpretq_f32_u32(vbicq_u32(vreinterpretq_u32_f32(row3), isZero));
+    return inverse;
+}
+
 // 0x71005035dc
 bool Ride::attach(const ChrHandle& target, const RideRequest& request) {
     detach();
@@ -1735,7 +1828,7 @@ bool Ride::attach(const ChrHandle& target, const RideRequest& request) {
     ridden->m_Ridden = true;
     chr.assign(target.get());
     model = ridden->m_ModelLoads.m_Model.get();
-    unit = model->m_Objs.empty() ? nullptr : model->m_Objs[model->m_CurrentObj];
+    unit = GetCurrentUnit(model);
     if (name == nullptr || name[0] == '\0') {
         locator[0] = '\0';
         boneIndex = -1;
@@ -1760,6 +1853,8 @@ bool Ride::attach(const ChrHandle& target, const RideRequest& request) {
         }
         return true;
     }
+    // FAKE: declared before the locator's test (docs/FAKES.md): main reads locator[0] again here.
+    math::Mtx43 base;
     const nn::util::MatrixRowMajor4x3fType* follow;
     if (locator[0] == '\0') {
         ridden->updateShadow();
@@ -1767,12 +1862,12 @@ bool Ride::attach(const ChrHandle& target, const RideRequest& request) {
     } else {
         ridden->updateAttached();
         base::Model* rideModel = ridden->m_ModelLoads.m_Model.get();
-        nn::util::MatrixRowMajor4x3fType boneLocalMtx;
-        const nn::util::MatrixRowMajor4x3fType* bone;
         if (boneIndex < 0) {
             follow = &rideModel->getSrt().m_WorldMatrix;
         } else if (boneLocal) {
-            bone = rideModel->getObj()->m_Locators->getBoneLocalMatrix(&boneLocalMtx, boneIndex);
+            nn::util::MatrixRowMajor4x3fType boneLocalMtx;
+            const nn::util::MatrixRowMajor4x3fType* bone =
+                rideModel->getObj()->m_Locators->getBoneLocalMatrix(&boneLocalMtx, boneIndex);
             if (bone == nullptr) {
                 follow = &rideModel->getSrt().m_WorldMatrix;
             } else {
@@ -1786,7 +1881,7 @@ bool Ride::attach(const ChrHandle& target, const RideRequest& request) {
             follow = &rideModel->getObj()->m_Locators->m_Skeleton->GetWorldMtxArray()[boneIndex];
         }
     }
-    math::Mtx43 base(follow->_m);
+    base = math::Mtx43(follow->_m);
     // FIXME: main tests 0x78 (relativeFirst, FollowParam+0x9) here for the position-only placement,
     // which the names of 0x78 and 0x79 do not fit.
     if (relativeFirst) {
@@ -1799,10 +1894,7 @@ bool Ride::attach(const ChrHandle& target, const RideRequest& request) {
     // The flip of a model with a back face is taken out of the followed matrix first.
     ridden = target.operator->();
     if (ridden->m_ModelLoads.m_ModelKind == 1) {
-        f32 scale = ridden->m_Direction.m_FlipScale;
-        if (ridden->m_ImageFlip) {
-            scale = -scale;
-        }
+        f32 scale = ridden->m_ImageFlip ? -ridden->m_Direction.m_FlipScale : ridden->m_Direction.m_FlipScale;
         f32 dir = ridden->m_Direction.m_FlipDir;
         flipDir = dir;
         f32 flipVal = scale * dir;
@@ -1821,13 +1913,19 @@ bool Ride::attach(const ChrHandle& target, const RideRequest& request) {
     }
     // The rider's placement relative to what it follows: its own world matrix (request.relative, or its
     // model's when none is given) times the inverse of the followed matrix.
-    base.Inverse();
+    base._m = MatrixInverse4x3Local(base._m);
     if (relative != nullptr) {
         relativeMtx = base * math::Mtx43(*relative);
     } else {
         math::Mtx43 world = RideIdentity();
         world.set_axis_w(pos);
-        relativeMtx = world * base;
+        // FAKE: the position is stored first (docs/FAKES.md), so its store is not shared with the
+        // position-only arm's, as in main.
+        const math::Mtx43 placed = world * base;
+        relativeMtx.set_axis_w(placed.get_axis_w());
+        relativeMtx.set_axis_x(placed.get_axis_x());
+        relativeMtx.set_axis_y(placed.get_axis_y());
+        relativeMtx.set_axis_z(placed.get_axis_z());
     }
     return true;
 }

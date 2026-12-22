@@ -63,8 +63,8 @@ public:
         nn::util::Float4 m_IblRotation;      // 0x0d0
         // The local cube map of a ReflectionMap shape: its capture bone's matrix and inverse
         // (3x4, transposed), and its capture point (w -1 when there is none).
-        nn::util::Float4 m_CaptureMatrix[3];         // 0x0e0
-        nn::util::Float4 m_CaptureInverseMatrix[3];  // 0x110
+        nn::util::FloatColumnMajor4x3 m_CaptureMatrix;  // 0x0e0
+        nn::util::FloatColumnMajor4x3 m_CaptureInverseMatrix;  // 0x110
         nn::util::Float4 m_CapturePoint;             // 0x140
         // The manager's "clearColor", sRGB to linear, over the exposure; w m_Reserved6fc (1).
         nn::util::Float3 m_ClearColor;       // 0x150
@@ -123,6 +123,7 @@ public:
     void loadCubeMap(const char* name, s32 index) { setIblTexture(name, index); }
     // Names the light cookie and looks it up (inlined in the constructor and exchangeParams).
     void setLightCookie(const char* name);
+    void setCaptureIbl(const char* name, s32 index);
     // Writes the constants (0x710032bad4; Renderer::calc calls it on the "Environment" object
     // each frame).
     void apply();
@@ -192,6 +193,8 @@ public:
     struct LightCookie {
         std::string m_Name;     // 0x910
         std::string m_Texture;  // 0x928
+
+        const char* getName() const { return m_Name.c_str(); }
     };
     LightCookie m_LightCookie;
     // Frames apply still writes the constants for (set to 2 on a change).

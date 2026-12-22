@@ -80,7 +80,7 @@ public:
     // Draws the deferred shading (0x710037d37c; provisional name, the flag is not traced).
     void drawEx(CommandBuffer& buffer, bool afterReflection);
 
-    // The lamp list holds at most 512 lamps (point lamps first, then spots); at most 32 spot
+    // The lamp list holds at most 512 lamps (spots first, then point lamps); at most 32 spot
     // cones are rasterised; the tiles are 16x16 pixels.
     static const s32 MAX_LIGHTS = 0x200;
     static const s32 MAX_PRIMITIVES = 0x20;

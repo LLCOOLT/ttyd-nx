@@ -9,7 +9,7 @@
 #include "gfx/model_component.h"
 #include "gfx/models/default_obj.h"
 #include "gfx/models/ext_obj.h"
-#include "math/matrix.h"
+#include "math/axis_rotation.h"
 #include "nn/g3d/g3d_ModelObj.h"
 #include "nn/g3d/g3d_SkeletonObj.h"
 #include "nn/os/os_Tick.h"
@@ -55,7 +55,7 @@ static const char* const s_MoamoaGroups[][2] = {
 };
 
 // The large crowd's entries of the swarm (the GameCube release's ext_moamoa_data, 0x7100edec08).
-static const fld::nannpc::Entry s_MoamoaEntries[] = {
+static fld::nannpc::Entry s_MoamoaEntries[] = {
     {"MOA", "N_WaitA1", 0.0f},
     {"MOA", "N_WaitA1", 2.0f},
     {"MOA", "N_WaitA1", 4.0f},
@@ -147,33 +147,6 @@ static const fld::nannpc::Entry s_MoamoaEntries[] = {
     {nullptr, nullptr, 0.0f},
 };
 
-// The joints each chain of moamoa runs between (0x7100ecbdd8): tentacles C, B and A (0-17),
-// the mouth (18-35), the legs (36-59) and the centre (60).
-static const char* const s_MoamoaChainBones[EXT_MOAMOA_CHAIN_NUM][2] = {
-    {"Hip_Jnt", "Arm_C1_Jnt"}, {"Arm_C1_Jnt", "Arm_C2_Jnt"}, {"Arm_C2_Jnt", "Arm_C3_Jnt"},
-    {"Arm_C3_Jnt", "Arm_C4_Jnt"}, {"Arm_C4_Jnt", "Arm_C5_Jnt"}, {"Arm_C5_Jnt", "Arm_C6_Jnt"},
-    {"Hip_Jnt", "Arm_B1_Jnt"}, {"Arm_B1_Jnt", "Arm_B2_Jnt"}, {"Arm_B2_Jnt", "Arm_B3_Jnt"},
-    {"Arm_B3_Jnt", "Arm_B4_Jnt"}, {"Arm_B4_Jnt", "Arm_B5_Jnt"}, {"Arm_B5_Jnt", "Arm_B6_Jnt"},
-    {"Hip_Jnt", "Arm_A1_Jnt"}, {"Arm_A1_Jnt", "Arm_A2_Jnt"}, {"Arm_A2_Jnt", "Arm_A3_Jnt"},
-    {"Arm_A3_Jnt", "Arm_A4_Jnt"}, {"Arm_A4_Jnt", "Arm_A5_Jnt"}, {"Arm_A5_Jnt", "Arm_A6_Jnt"},
-    {"Hip_Jnt", "Arm_D1_Jnt"}, {"Arm_D1_Jnt", "Arm_D2_Jnt"}, {"Arm_D2_Jnt", "Arm_D3_Jnt"},
-    {"Arm_D3_Jnt", "Arm_D4_Jnt"}, {"Arm_D4_Jnt", "Arm_D5_Jnt"}, {"Arm_D5_Jnt", "Arm_D6_Jnt"},
-    {"Arm_D6_Jnt", "Arm_D7_Jnt"}, {"Arm_D7_Jnt", "Arm_D8_Jnt"}, {"Arm_D8_Jnt", "UpArm_D1_Jnt"},
-    {"UpArm_D1_Jnt", "UpArm_D2_Jnt"}, {"UpArm_D2_Jnt", "UpArm_D3_Jnt"}, {"UpArm_D3_Jnt", "UpArm_D4_Jnt"},
-    {"UpArm_D4_Jnt", "UpArm_D5_Jnt"}, {"Arm_D8_Jnt", "UnderArm_D1_Jnt"},
-    {"UnderArm_D1_Jnt", "UnderArm_D2_Jnt"}, {"UnderArm_D2_Jnt", "UnderArm_D3_Jnt"},
-    {"UnderArm_D3_Jnt", "UnderArm_D4_Jnt"}, {"UnderArm_D4_Jnt", "UnderArm_D5_Jnt"},
-    {"Hip_Jnt", "LegL_B1_Jnt"}, {"LegL_B1_Jnt", "LegL_B2_Jnt"}, {"LegL_B2_Jnt", "LegL_B3_Jnt"},
-    {"LegL_B3_Jnt", "LegL_B4_Jnt"}, {"LegL_B4_Jnt", "LegL_B5_Jnt"}, {"LegL_B5_Jnt", "LegL_B6_Jnt"},
-    {"Hip_Jnt", "LegL_A1_Jnt"}, {"LegL_A1_Jnt", "LegL_A2_Jnt"}, {"LegL_A2_Jnt", "LegL_A3_Jnt"},
-    {"LegL_A3_Jnt", "LegL_A4_Jnt"}, {"LegL_A4_Jnt", "LegL_A5_Jnt"}, {"LegL_A5_Jnt", "LegL_A6_Jnt"},
-    {"Hip_Jnt", "LegR_B1_Jnt"}, {"LegR_B1_Jnt", "LegR_B2_Jnt"}, {"LegR_B2_Jnt", "LegR_B3_Jnt"},
-    {"LegR_B3_Jnt", "LegR_B4_Jnt"}, {"LegR_B4_Jnt", "LegR_B5_Jnt"}, {"LegR_B5_Jnt", "LegR_B6_Jnt"},
-    {"Hip_Jnt", "LegR_A1_Jnt"}, {"LegR_A1_Jnt", "LegR_A2_Jnt"}, {"LegR_A2_Jnt", "LegR_A3_Jnt"},
-    {"LegR_A3_Jnt", "LegR_A4_Jnt"}, {"LegR_A4_Jnt", "LegR_A5_Jnt"}, {"LegR_A5_Jnt", "LegR_A6_Jnt"},
-    {"Hip_Jnt", "Center_Jnt"},
-};
-
 // Whether the unit work `work` names no unit any more (-1).
 static inline bool IsGone(const UnitWork& work) {
     switch (work.m_Type) {
@@ -189,6 +162,22 @@ static inline bool IsGone(const UnitWork& work) {
         return (s32)work.m_Value.f == -1;
     default:
         return false;
+    }
+}
+
+// Whether the unit work `work` still names a limb: not -1, every value read as 32 bits.
+static inline bool IsLimbThere(const UnitWork& work) {
+    switch (work.m_Type) {
+    case UNITWORK_POINTER:
+        return static_cast<s32>(reinterpret_cast<s64>(work.m_Value.pointer)) != -1;
+    case UNITWORK_STRING:
+        return (s32)work.m_Value.i != -1;
+    case UNITWORK_INT:
+        return (s32)work.m_Value.i != -1;
+    case UNITWORK_FLOAT:
+        return (s32)work.m_Value.f != -1;
+    default:
+        return true;
     }
 }
 
@@ -215,16 +204,16 @@ static inline bool IsOwnerThere(const ExtMoamoa& elem) {
 // Whether the unit work `work` names a unit (the test of IsOwnerThere).
 static inline bool IsThere(const UnitWork& work) {
     switch (work.m_Type) {
-    case UNITWORK_POINTER:
-        return (s32)work.m_Value.i != -1;
     case UNITWORK_STRING:
         return work.m_Value.i != -1;
-    case Same:
-        return true;
     case UNITWORK_INT:
         return (s32)work.m_Value.i != -1;
     case UNITWORK_FLOAT:
         return (s32)work.m_Value.f != -1;
+    case UNITWORK_POINTER:
+        return work.m_Value.pointer != reinterpret_cast<void*>(-1);
+    case Same:
+        return true;
     default:
         return false;
     }
@@ -258,22 +247,12 @@ static inline void HidePartModel(UNITPARTS* parts) {
     }
 }
 
-// The index of the bone `name` in the skeleton of `model`.
-static inline s32 FindModelBone(Model* model, const char* name) {
+// The index of the limbs' root bone in the skeleton of `model`.
+static inline s32 FindRootBone(Model* model) {
     const nn::g3d::SkeletonObj* skeleton =
         static_cast<nn::g3d::ModelObj*>(model->m_ModelLoads.m_Model->getObj()->getG3dModel())->GetSkeleton();
-    return gfx::lct::FindBoneIndex(skeleton, name);
+    return gfx::lct::FindBoneIndex(skeleton, g_MoamoaRootBone);
 }
-
-// The bone the limbs' offsets are measured at (0x7100ecc1a8).
-static const char* s_MoamoaRootBone = "Hip_Jnt";
-
-// The chains (from 4) whose first moamoa is a passenger, and its kind (0x7100d33400; used where
-// bit chain - 4 of 0x38e3 is set).
-static const s32 s_MoamoaChainKinds[14] = {2, 3, 2, 2, 2, 4, 5, 6, 2, 2, 2, 7, 8, 9};
-
-// The chains whose moamoa take the MOAB look (type 1), as a bit mask.
-const u64 MOAMOA_MOAB_CHAINS = 0x10410400000c30c3;
 
 // A random number from `min` to `min` + `range` of the boss's engine.
 static inline f32 MoamoaRandf(f32 min, f32 range) {
@@ -558,6 +537,7 @@ void MoamoaOn(s32 unitId) {
     for (s32 i = 0; i < work->count; i++) {
         ExtMoamoa& elem = work->elems[i];
         elem.flags = 0;
+        elem.flags2 = 0;
         elem.pos = math::Vec3(0.0f, 0.0f, 0.0f);
         elem.group = 0;
         elem.shownGroup = -1;
@@ -578,15 +558,25 @@ void MoamoaOn(s32 unitId) {
     // Each moamoa's offset from its place on its chain: none for a passenger, small at the
     // tentacles' tips.
     // FIXME: the types and chains are only set below, so every moamoa takes the large offset.
-    ExtMoamoa* elem = moamoa_work->elems;
-    for (s32 i = 0; i < moamoa_work->count; i++, elem++) {
+    ExtMoamoa* elem = work->elems;
+    for (s32 i = 0; i < work->count; i++, elem++, work = moamoa_work) {
         elem->flags = 0;
         if ((u32)(elem->type - 2) < 8) {
             elem->pos = math::Vec3(0.0f, 0.0f, 0.0f);
             continue;
         }
         u16 pair = elem->chain & ~1;
-        if (pair == 16 || pair == 10 || pair == 4) {
+        if (pair == 4) {
+            f32 x = MoamoaRandf(-2.5f, 5.0f);
+            f32 y = MoamoaRandf(-2.5f, 5.0f);
+            f32 z = MoamoaRandf(0.0f, 5.0f);
+            elem->pos = math::Vec3(x, y, z);
+        } else if (pair == 10) {
+            f32 x = MoamoaRandf(-2.5f, 5.0f);
+            f32 y = MoamoaRandf(-2.5f, 5.0f);
+            f32 z = MoamoaRandf(0.0f, 5.0f);
+            elem->pos = math::Vec3(x, y, z);
+        } else if (pair == 16) {
             f32 x = MoamoaRandf(-2.5f, 5.0f);
             f32 y = MoamoaRandf(-2.5f, 5.0f);
             f32 z = MoamoaRandf(0.0f, 5.0f);
@@ -604,25 +594,27 @@ void MoamoaOn(s32 unitId) {
     work->bodyWork.m_Value.i = unitId;
     BTLUNIT* body = WorkUnit(moamoa_work->bodyWork);
     UNITPARTS* parts = body != nullptr ? body->getParts(1) : nullptr;
-    SetChainModel(work->chainModels[EXT_MOAMOA_MODEL_BODY], parts->m_Model);
+    SetChainModel(moamoa_work->chainModels[EXT_MOAMOA_MODEL_BODY], parts->m_Model);
     HidePartModel(parts);
     work = moamoa_work;
-    for (s32 i = 0; i < EXT_MOAMOA_CHAIN_NUM; i++) {
-        Model* model = work->chainModels[EXT_MOAMOA_MODEL_BODY].get();
-        if (model == nullptr) {
-            continue;
+    if (work->chainModels[EXT_MOAMOA_MODEL_BODY].m_Index != util::HANDLE_INDEX_NONE) {
+        for (s32 i = 0; i < EXT_MOAMOA_CHAIN_NUM; i++) {
+            Model* model = work->chainModels[EXT_MOAMOA_MODEL_BODY].get();
+            if (model == nullptr) {
+                continue;
+            }
+            nn::g3d::ModelObj* g3d = static_cast<nn::g3d::ModelObj*>(model->m_ModelLoads.m_Model->getObj()->getG3dModel());
+            moamoa_work->chainJoints[i * 2] = gfx::lct::FindBoneIndex(g3d->GetSkeleton(), g_MoamoaChainBones[i][0]);
+            s16 to = gfx::lct::FindBoneIndex(g3d->GetSkeleton(), g_MoamoaChainBones[i][1]);
+            work = moamoa_work;
+            work->chainJoints[i * 2 + 1] = to;
         }
-        const nn::g3d::SkeletonObj* skeleton =
-            static_cast<nn::g3d::ModelObj*>(model->m_ModelLoads.m_Model->getObj()->getG3dModel())->GetSkeleton();
-        moamoa_work->chainJoints[i].from = gfx::lct::FindBoneIndex(skeleton, s_MoamoaChainBones[i][0]);
-        moamoa_work->chainJoints[i].to = gfx::lct::FindBoneIndex(skeleton, s_MoamoaChainBones[i][1]);
-        work = moamoa_work;
     }
 
     // The moamoa are dealt round the chains in turn.
     elem = work->elems;
-    for (s32 i = 0; i < work->count; i++, elem++) {
-        s32 chain = (u32)i % EXT_MOAMOA_CHAIN_NUM;
+    for (s32 i = 0; i < work->count; elem++) {
+        s32 chain = (u32)i++ % EXT_MOAMOA_CHAIN_NUM;
         elem->chain = chain;
         elem->order = work->chainNum[chain]++;
     }
@@ -635,14 +627,53 @@ void MoamoaOn(s32 unitId) {
     }
     elem = work->elems;
     for (s32 i = 0; i < work->count; i++, elem++) {
-        u16 chain = elem->chain;
-        if (chain < EXT_MOAMOA_CHAIN_NUM && (MOAMOA_MOAB_CHAINS & (1ull << chain)) != 0) {
+        // The chains whose moamoa take the MOAB look.
+        switch (static_cast<u16>(elem->chain)) {
+        case 0:
+        case 1:
+        case 6:
+        case 7:
+        case 12:
+        case 13:
+        case 18:
+        case 19:
+        case 42:
+        case 48:
+        case 54:
+        case 60:
             elem->type = 1;
             elem->blinkStarted = true;
             elem->blinkFlip = false;
+            break;
         }
-        if (elem->order == 0 && (u32)(chain - 4) < 14 && ((0x38e3u >> (chain - 4)) & 1) != 0) {
-            elem->type = s_MoamoaChainKinds[(s16)(chain - 4)];
+        // The chains whose first moamoa is a passenger.
+        if (elem->order == 0) {
+            switch (static_cast<u16>(elem->chain)) {
+            case 4:
+                elem->type = 2;
+                break;
+            case 5:
+                elem->type = 3;
+                break;
+            case 9:
+                elem->type = 4;
+                break;
+            case 10:
+                elem->type = 5;
+                break;
+            case 11:
+                elem->type = 6;
+                break;
+            case 15:
+                elem->type = 7;
+                break;
+            case 16:
+                elem->type = 8;
+                break;
+            case 17:
+                elem->type = 9;
+                break;
+            }
         }
     }
 
@@ -650,14 +681,16 @@ void MoamoaOn(s32 unitId) {
     // FIXME: the frames test reads the moamoa one past the last (the loop's pointer above).
     char anim[0x20];
     char pose[0x20];
+    const fld::nannpc::Entry* entry = s_MoamoaEntries;
+    const char* chr = entry->chr;
     anim[0] = '\0';
     pose[0] = '\0';
     work->numGroups = -1;
     s32 start;
-    const fld::nannpc::Entry* entry = s_MoamoaEntries;
-    for (s32 i = 1; entry->chr != nullptr; i++, entry++) {
-        if (std::strcmp(entry->chr, anim) != 0) {
-            std::strcpy(anim, entry->chr);
+    s32 i = 1;
+    do {
+        if (std::strcmp(chr, anim) != 0) {
+            std::strcpy(anim, chr);
             pose[0] = '\0';
         }
         if (std::strcmp(entry->anime, pose) != 0) {
@@ -665,22 +698,37 @@ void MoamoaOn(s32 unitId) {
             std::strcpy(pose, entry->anime);
             work->numGroups++;
         }
-        ExtMoamoaGroup& group = work->groups[work->numGroups];
-        std::strcpy(group.anim, anim);
-        std::strcpy(group.pose, pose);
-        group.start = start;
-        group.num = i - start;
-        group.speed = (elem->type < 2 || elem->type == 10) ? entry->frame : 12.0f;
-    }
+        std::strcpy(work->groups[work->numGroups].anim, anim);
+        std::strcpy(work->groups[work->numGroups].pose, pose);
+        work->groups[work->numGroups].start = start;
+        work->groups[work->numGroups].num = i - start;
+        work->groups[work->numGroups].speed = (elem->type < 2 || elem->type == 10) ? entry->frame : 12.0f;
+        i++;
+        entry++;
+        chr = entry->chr;
+    } while (chr != nullptr);
     work->numGroups++;
     fld::nannpc::SetupWithCount(750, s_MoamoaEntries, MoamoaExtInit, MoamoaExtMain, nullptr);
 
-    // The crowd's models cast paper shadows.
+    // The crowd's models that have no pera shadow yet cast one of the field kind on channel 1
+    // (chr::EnablePeraShadow's set-up, with the darkness fade on).
     fld::nannpc::MassWork& mass = fld::nannpc::GetMassWork();
-    for (auto it = mass.models.begin(); it != mass.models.end(); ++it) {
-        if (it->second != nullptr) {
-            it->second->getComponent<gfx::PeraShadowComponent>();
+    auto it = mass.models.begin();
+    auto end = mass.models.end();
+    for (; it != end; ++it) {
+        gfx::models::ExtObj* obj = it->second;
+        if (obj == nullptr || gfx::FindComponent<gfx::PeraShadowComponent>(obj) != nullptr) {
+            continue;
         }
+        gfx::PeraShadowComponent* component = new gfx::PeraShadowComponent;
+        obj->m_Components.emplace(gfx::PeraShadowComponent::KIND, component);
+        component->m_Model = obj;
+        component->m_CastShadow = true;
+        component->m_Disabled = 2;
+        component->m_FitsCircle = false;
+        component->m_Channel = 1;
+        component->m_Flag75 = false;
+        component->m_UsesDarknessFade = true;
     }
 }
 
@@ -712,34 +760,45 @@ void MoamoaExtInit() {
     }
 }
 
+// The point half way from `from` to `to`, component by component.
+static inline math::Vec3 HalfWay(const math::Vec3& from, const math::Vec3& to) {
+    math::Vec3 d = to - from;
+    return math::Vec3(from.get_x() + 0.5f * d.get_x(), from.get_y() + 0.5f * d.get_y(), from.get_z() + 0.5f * d.get_z());
+}
+
 // The swarm's frame hook (the GameCube release's ext_moamoa_main): the body's scale eased, each
 // pose's texture stepped through its group, then each moamoa placed between two points of its
 // chain (hidden once its unit is gone), or the driven ones circling the centre once the body is
 // gone.
 // 0x71007040c0
 void MoamoaExtMain() {
+    BattleWork* battle = g_BattleWork;
     ExtMoamoaWork* work = moamoa_work;
 
     // How the MOAB-looking moamoa blink: every `blink`-th one shows MOAB while the body has
     // limbs (2 for a single one), all of them in turn once it has none (0).
     u32 blink = 0;
-    BTLUNIT* body = WorkUnit(work->bodyWork);
+    BTLUNIT* body = battle->getUnit(work->bodyWork.getInt());
     if (body != nullptr && (u32)(work->stage - 1) < 2) {
-        u32 alive = (u32)IsThere(body->m_UnitWork[5]) + (u32)IsThere(body->m_UnitWork[3]);
-        if (IsThere(body->m_UnitWork[4])) {
+        u32 alive = (u32)IsLimbThere(body->m_UnitWork[5]) + (u32)IsLimbThere(body->m_UnitWork[3]);
+        // FAKE: the same choice in both arms; main tests the count before the last limb is added.
+        if (IsLimbThere(body->m_UnitWork[4])) {
             alive++;
+            blink = alive == 1 ? 2 : alive;
+        } else {
+            blink = alive == 1 ? 2 : alive;
         }
-        blink = alive == 1 ? 2 : alive;
     }
 
     pouch::PouchData* pouch = pouch::g_PouchData;
     f32 step = pouch->fieldTimeStep;
     if (step > 0.0f) {
         f32 scale = work->scale;
+        f32 target = work->targetScale;
         do {
             f32 dt = std::fmin(step, 1.0f);
+            scale += (target - scale) * 0.1f * dt;
             step -= dt;
-            scale += (work->targetScale - scale) * 0.1f * dt;
         } while (step > 0.0f);
         work->scale = scale;
     }
@@ -753,18 +812,19 @@ void MoamoaExtMain() {
             if ((u32)(work->stage - 1) < 2 && elem->type == 1) {
                 if (blink == 0) {
                     f32 time;
-                    if (!elem->blinkStarted) {
+                    if (elem->blinkStarted) {
+                        time = elem->blinkTime;
+                    } else {
                         time = 12.0f;
                         elem->blinkStarted = true;
-                    } else {
-                        time = elem->blinkTime;
                     }
-                    time -= 1.0f;
-                    if (time <= 0.0f) {
-                        time = 0.0f;
-                    }
+                    time = std::max(time - 1.0f, 0.0f);
                     elem->blinkTime = time;
-                    elem->group = (((s32)time >> 1) & 1) == 0 ? 3 : 0;
+                    if ((((s32)time >> 1) & 1) == 0) {
+                        elem->group = 3;
+                    } else {
+                        elem->group = 0;
+                    }
                 } else if (i % blink == 0) {
                     elem->group = 3;
                     elem->blinkFlip = true;
@@ -778,16 +838,15 @@ void MoamoaExtMain() {
                 s32 g = elem->group;
                 nn::os::Tick elapsed = {pouch->fieldTime - elem->time};
                 u32 ms = (u32)nn::os::ConvertToTimeSpan(elapsed).GetMilliSeconds();
+                f32 elapsedMs = (f32)ms;
                 pouch = pouch::g_PouchData;
                 // FIXME: statusBlinkTime (60) stands in for the frame rate here.
-                if ((f32)ms * (f32)pouch->statusBlinkTime / 1000.0f / work->groups[g].speed >= 1.0f) {
+                if (elapsedMs * (f32)pouch->statusBlinkTime / 1000.0f / work->groups[g].speed >= 1.0f) {
                     elem->time = pouch->fieldTime;
                 }
                 ExtMoamoaGroup& group = work->groups[g];
                 if (elem->group == 3 || elem->group == 0) {
-                    s32 range = group.num - group.start;
-                    s32 q = range != 0 ? (s32)i / range : 0;
-                    npc->texId = (s32)i - q * range + group.start;
+                    npc->texId = (s32)i % (group.num - group.start) + group.start;
                 } else {
                     npc->texId = group.start;
                 }
@@ -797,7 +856,145 @@ void MoamoaExtMain() {
         }
     }
 
-    if (!IsThere(work->bodyWork)) {
+    if (IsThere(work->bodyWork)) {
+        // The root bone of the body and of each limb, and each limb's offset from the body's.
+        math::Vec3 roots[EXT_MOAMOA_MODEL_NUM] = {};
+        math::Vec3 offsets[EXT_MOAMOA_MODEL_NUM] = {};
+        body = WorkUnit(work->bodyWork);
+        if (body == nullptr) {
+            return;
+        }
+        if (Model* model = work->chainModels[EXT_MOAMOA_MODEL_BODY].get()) {
+            math::Vec3* bones = *model->m_BoneWorldPos;
+            roots[0] = bones[FindRootBone(model)];
+        }
+        offsets[0] = roots[0] - roots[0];
+        for (s32 k = 0; k < 4; k++) {
+            if (IsGone(body->m_UnitWork[k + 3])) {
+                continue;
+            }
+            if (Model* model = moamoa_work->chainModels[k + 1].get()) {
+                math::Vec3* bones = *model->m_BoneWorldPos;
+                roots[k + 1] = bones[FindRootBone(model)];
+            }
+            offsets[k + 1] = roots[0] - roots[k + 1];
+        }
+
+        work = moamoa_work;
+        if (work->count <= 0) {
+            return;
+        }
+        ExtMoamoa* elem = work->elems;
+        fld::nannpc::MassNpc* npc = fld::nannpc::GetMassWork().table.get();
+        for (s32 i = 0; i < work->count; i++, npc++, elem++) {
+            if (IsGone(*elem->owner)) {
+                npc->pos = math::Vec3(0.0f, -1000.0f, 0.0f);
+                continue;
+            }
+            Model* model = elem->model.get();
+            if (model == nullptr) {
+                continue;
+            }
+            // Between the chain's two joints, hidden while either is.
+            math::Vec3* bones = *model->m_BoneWorldPos;
+            s32 chain = elem->chain;
+            f32 r = elem->ratio;
+            f32 q = 1.0f - r;
+            math::Vec3 from = bones[work->chainJoints[chain * 2]];
+            math::Vec3 to;
+            bool hidden = from.get_y() == -1000.0f;
+            if (!hidden) {
+                to._v = bones[work->chainJoints[chain * 2 + 1]]._v;
+                hidden = to.get_y() == -1000.0f;
+            }
+            math::Vec3 pos;
+            if (hidden) {
+                npc->flags &= ~1;
+                pos = math::Vec3(0.0f, -1000.0f, 0.0f);
+            } else {
+                from = from * r;
+                to = to * q;
+                pos = from + to;
+                pos = pos + elem->pos * btl::ui::g_DispScale;
+                npc->flags |= 1;
+                work = moamoa_work;
+            }
+            // A limb's moamoa follow the limb's offset.
+            if (elem->owner != &work->bodyWork) {
+                s32 k = -1;
+                if (&body->m_UnitWork[3] == elem->owner) {
+                    k = 1;
+                } else if (&body->m_UnitWork[4] == elem->owner) {
+                    k = 2;
+                } else if (&body->m_UnitWork[5] == elem->owner) {
+                    k = 3;
+                } else if (&body->m_UnitWork[6] == elem->owner) {
+                    k = 4;
+                }
+                if (k >= 0) {
+                    pos = pos + offsets[k];
+                }
+            }
+            // The centre's moamoa take the body's scale.
+            if (elem->chain >= EXT_MOAMOA_CHAIN_NUM - 1) {
+                npc->scale.set_x(moamoa_work->scale);
+                npc->scale.set_y(moamoa_work->scale);
+            }
+            npc->pos = HalfWay(npc->pos, pos);
+            // Each passenger's own place on its tip.
+            switch (elem->type) {
+            case 2:
+                npc->pos.set_x(npc->pos.get_x() + 1.0f);
+                break;
+            case 3:
+                npc->pos.set_x(npc->pos.get_x() + 0.15f);
+                npc->pos.set_y(npc->pos.get_y() + -1.3f);
+                npc->pos.set_z(npc->pos.get_z() + 0.1f);
+                break;
+            case 4:
+                npc->rotY = -60.0f;
+                npc->pos.set_x(npc->pos.get_x() + 0.25f);
+                npc->pos.set_z(npc->pos.get_z() + 0.0f);
+                break;
+            case 5:
+            case 7:
+                npc->pos.set_x(npc->pos.get_x() + 0.6f);
+                break;
+            case 6:
+                npc->rotY = 160.0f;
+                npc->pos.set_x(npc->pos.get_x() + 0.5f);
+                npc->pos.set_y(npc->pos.get_y() + 0.0f);
+                npc->pos.set_z(npc->pos.get_z() + -0.5f);
+                break;
+            case 8:
+                npc->pos.set_x(npc->pos.get_x() + 0.8f);
+                break;
+            case 9:
+                npc->pos.set_x(npc->pos.get_x() + 0.1f);
+                npc->pos.set_y(npc->pos.get_y() + -0.5f);
+                npc->pos.set_z(npc->pos.get_z() + 0.1f);
+                break;
+            default:
+                break;
+            }
+            work = moamoa_work;
+            if ((u32)(work->stage - 1) < 2 && elem->type == 1) {
+                npc->pos.set_z(npc->pos.get_z() + (elem->blinkFlip ? -1.0f : 1.0f));
+            }
+            // Kept in front of the stage's back: squeezed past 9.85 and again past 10.5, and pulled
+            // up towards 0 while below the floor.
+            if (npc->pos.get_z() > 9.85f && npc->pos.get_z() <= 10.5f) {
+                npc->pos.set_z((9.85f - npc->pos.get_z()) * -0.25f + 9.85f);
+            }
+            if (npc->pos.get_z() > 9.85f) {
+                f32 z = (10.5f - npc->pos.get_z()) * -0.25f + 10.5f;
+                npc->pos.set_z((f32)i * 0.0005f + z);
+            }
+            if (npc->pos.get_z() <= 9.85f && npc->pos.get_y() < 0.0f) {
+                npc->pos.set_y((0.0f - npc->pos.get_y()) * -0.25f + 0.0f);
+            }
+        }
+    } else {
         // The body is gone: the driven moamoa circle the centre, the circle shrinking to 0.8.
         f32 step2 = pouch->fieldTimeStep;
         if (step2 > 0.0f) {
@@ -805,15 +1002,12 @@ void MoamoaExtMain() {
             f32 radius = work->radius;
             do {
                 f32 dt = std::fmin(step2, 1.0f);
-                step2 -= dt;
                 angle += dt * 8.571428f;
-                radius += dt * -0.0044444446f;
-                if (radius <= 0.8f) {
-                    radius = 0.8f;
-                }
+                radius = std::max(radius + dt * -0.0044444446f, 0.8f);
                 if (angle >= 360.0f) {
                     angle -= 360.0f;
                 }
+                step2 -= dt;
             } while (step2 > 0.0f);
             work->angle = angle;
             work->radius = radius;
@@ -821,173 +1015,19 @@ void MoamoaExtMain() {
         if (work->count <= 0) {
             return;
         }
-        fld::nannpc::MassNpc* npc = fld::nannpc::GetMassWork().table.get();
         ExtMoamoa* elem = work->elems;
+        fld::nannpc::MassNpc* npc = fld::nannpc::GetMassWork().table.get();
         for (s32 i = 0; i < work->count; i++, npc++, elem++) {
             if (!(elem->flags & EXT_MOAMOA_FLAG_DRIVEN)) {
                 continue;
             }
-            f32 dispScale = btl::ui::g_DispScale;
-            math::Vec3 d = elem->vel - work->center * dispScale;
-            f32 rad = work->angle * (nn::util::FloatPi / nn::util::detail::FloatDegree180);
-            f32 s = sinf(rad);
-            f32 c = cosf(rad);
-            f32 t = 1.0f - c;
-            math::Vec3 axis = elem->pos2;
-            axis.Normalize();
-            f32 ax = axis.get_x();
-            f32 ay = axis.get_y();
-            f32 az = axis.get_z();
+            math::Vec3 d = elem->vel - work->center * btl::ui::g_DispScale;
+            math::Mtx43 rot;
+            math::SetRotateAxisAngle(rot, elem->pos2, work->angle);
             work = moamoa_work;
-            math::Vec3 rotated((c + t * ax * ax) * d.get_x() + (t * ax * ay - s * az) * d.get_y() +
-                                   (t * ax * az + s * ay) * d.get_z(),
-                               (t * ax * ay + s * az) * d.get_x() + (c + t * ay * ay) * d.get_y() +
-                                   (t * ay * az - s * ax) * d.get_z(),
-                               (t * ax * az - s * ay) * d.get_x() + (t * ay * az + s * ax) * d.get_y() +
-                                   (c + t * az * az) * d.get_z());
-            math::Vec3 target = work->center * btl::ui::g_DispScale + rotated * work->radius;
-            npc->pos = npc->pos + (target - npc->pos) * 0.5f;
-        }
-        return;
-    }
-
-    body = WorkUnit(work->bodyWork);
-    if (body == nullptr) {
-        return;
-    }
-    // The root bone of the body and of each limb, and each limb's offset from the body's.
-    math::Vec3 offsets[EXT_MOAMOA_MODEL_NUM] = {};
-    math::Vec3 roots[EXT_MOAMOA_MODEL_NUM] = {};
-    if (Model* model = work->chainModels[EXT_MOAMOA_MODEL_BODY].get()) {
-        math::Vec3* bones = *model->m_BoneWorldPos;
-        roots[0] = bones[FindModelBone(model, s_MoamoaRootBone)];
-    }
-    offsets[0] = roots[0] - roots[0];
-    for (s32 k = 0; k < 4; k++) {
-        if (!IsThere(body->m_UnitWork[k + 3])) {
-            continue;
-        }
-        if (Model* model = moamoa_work->chainModels[k + 1].get()) {
-            math::Vec3* bones = *model->m_BoneWorldPos;
-            roots[k + 1] = bones[FindModelBone(model, s_MoamoaRootBone)];
-        }
-        offsets[k + 1] = roots[0] - roots[k + 1];
-    }
-
-    work = moamoa_work;
-    if (work->count <= 0) {
-        return;
-    }
-    fld::nannpc::MassNpc* npc = fld::nannpc::GetMassWork().table.get();
-    ExtMoamoa* elem = work->elems;
-    for (s32 i = 0; i < work->count; i++, npc++, elem++) {
-        if (!IsThere(*elem->owner)) {
-            npc->pos = math::Vec3(0.0f, -1000.0f, 0.0f);
-            continue;
-        }
-        Model* model = elem->model.get();
-        if (model == nullptr) {
-            continue;
-        }
-        // Between the chain's two joints, hidden while either is.
-        math::Vec3* bones = *model->m_BoneWorldPos;
-        const ExtMoamoaChainJoints& joints = work->chainJoints[elem->chain];
-        math::Vec3 from = bones[joints.from];
-        math::Vec3 pos;
-        if (from.get_y() == -1000.0f) {
-            npc->flags &= ~1;
-            pos = math::Vec3(0.0f, -1000.0f, 0.0f);
-        } else {
-            math::Vec3 to = bones[joints.to];
-            if (to.get_y() == -1000.0f) {
-                npc->flags &= ~1;
-                pos = math::Vec3(0.0f, -1000.0f, 0.0f);
-            } else {
-                f32 r = elem->ratio;
-                npc->flags |= 1;
-                pos = from * r + to * (1.0f - r) + elem->pos * btl::ui::g_DispScale;
-                work = moamoa_work;
-            }
-        }
-        // A limb's moamoa follow the limb's offset.
-        if (elem->owner != &work->bodyWork) {
-            s32 k = -1;
-            if (elem->owner == &body->m_UnitWork[3]) {
-                k = 1;
-            } else if (elem->owner == &body->m_UnitWork[4]) {
-                k = 2;
-            } else if (elem->owner == &body->m_UnitWork[5]) {
-                k = 3;
-            } else if (elem->owner == &body->m_UnitWork[6]) {
-                k = 4;
-            }
-            if (k >= 0) {
-                pos = pos + offsets[k];
-            }
-        }
-        // The centre's moamoa take the body's scale.
-        if (elem->chain >= EXT_MOAMOA_CHAIN_NUM - 1) {
-            f32 scale = moamoa_work->scale;
-            npc->scale = math::Vec3(scale, scale, npc->scale.get_z());
-        }
-        npc->pos = npc->pos + (pos - npc->pos) * 0.5f;
-        // Each passenger's own place on its tip.
-        f32 x = npc->pos.get_x();
-        f32 y = npc->pos.get_y();
-        f32 z = npc->pos.get_z();
-        switch (elem->type) {
-        case 2:
-            x += 1.0f;
-            break;
-        case 3:
-            x += 0.15f;
-            y += -1.3f;
-            z += 0.1f;
-            break;
-        case 4:
-            npc->rotY = -60.0f;
-            x += 0.25f;
-            z += 0.0f;
-            break;
-        case 5:
-        case 7:
-            x += 0.6f;
-            break;
-        case 6:
-            npc->rotY = 160.0f;
-            x += 0.5f;
-            y += 0.0f;
-            z += -0.5f;
-            break;
-        case 8:
-            x += 0.8f;
-            break;
-        case 9:
-            x += 0.1f;
-            y += -0.5f;
-            z += 0.1f;
-            break;
-        default:
-            break;
-        }
-        npc->pos = math::Vec3(x, y, z);
-        work = moamoa_work;
-        if ((u32)(work->stage - 1) < 2 && elem->type == 1) {
-            z += elem->blinkFlip ? -1.0f : 1.0f;
-            npc->pos = math::Vec3(x, y, z);
-        }
-        // Kept in front of the stage's back: squeezed past 9.85 and again past 10.5, and pulled
-        // up towards 0 while below the floor.
-        if (z > 9.85f && z <= 10.5f) {
-            z = (9.85f - z) * -0.25f + 9.85f;
-            npc->pos = math::Vec3(x, y, z);
-        }
-        if (z > 9.85f) {
-            z = (f32)i * 0.0005f + (10.5f - z) * -0.25f + 10.5f;
-            npc->pos = math::Vec3(x, y, z);
-        }
-        if (z <= 9.85f && y < 0.0f) {
-            npc->pos = math::Vec3(x, (0.0f - y) * -0.25f + 0.0f, z);
+            math::Vec3 rotated = rot.Transform(d) * work->radius;
+            math::Vec3 target = work->center * btl::ui::g_DispScale + rotated;
+            npc->pos = HalfWay(npc->pos, target);
         }
     }
 }

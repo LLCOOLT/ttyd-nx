@@ -339,7 +339,8 @@ void StatusCoinReset() {
     }
 }
 
-void StatusFlash(bool mario, bool party, bool fp, bool sp) {
+// FAKE: noinline (docs/FAKES.md): UIElementAP::update calls it out of line, with three constant arguments.
+__attribute__((noinline)) void StatusFlash(bool mario, bool party, bool fp, bool sp) {
     Layer* status = g_Manager->findBind("Info_Status");
     if (status == nullptr) {
         return;
@@ -512,8 +513,9 @@ static void StatusDrawValues() {
     }
 
     s16 maxAp = pouch::g_PouchData->maxAp;
+    s32 maxLevel = maxAp / 100;
     Layer* st = g_Manager->findBind("Info_Status");
-    st->setAnimFrame(2, static_cast<f32>(maxAp / 100));
+    st->setAnimFrame(2, static_cast<f32>(maxLevel));
 
     s16 apShown = g_StatusWork.shown.apShown;
     s16 apNow = g_StatusWork.shown.ap;
@@ -588,9 +590,9 @@ void StatusWindowMain() {
     s32& idleStop = g_StatusWork.idleStop;
     bool& coinMaxed = g_StatusWork.coinMaxed;
 
-    s32 marioBlinking = 0;
-    s32 marioFlag40 = 0;
     s32 forceClose = 0;
+    s32 marioFlag40 = 0;
+    s32 marioBlinking = 0;
     bool close = false;
     bool flag40 = false;
     bool blinking = false;
@@ -670,8 +672,8 @@ after_io_coin:
             if (wld::fld::g_Manager != nullptr && wld::fld::g_Manager->m_PlayerManager != nullptr &&
                 wld::fld::g_Manager->m_PlayerManager->find("mario") != nullptr) {
                 wld::fld::player::Player* mario = wld::fld::g_Manager->m_PlayerManager->find("mario");
-                f32 dist =
-                    math::Vec3Static::Distance(g_StatusWork.marioPos, mario->m_Position);
+                math::Vec3 pos = mario->m_Position;
+                f32 dist = math::Vec3Static::Distance(g_StatusWork.marioPos, pos);
                 idleMoved = !(dist < 0.1f) || playerBusy;
             } else {
                 idleMoved = true;
@@ -727,8 +729,9 @@ after_io_coin:
                         idleStop = 1;
                     } else {
                         g_Manager->m_Caption->open(false, true, false);
+                        bool marioSide = pouch::g_PouchData->side == pouch::SIDE_MARIO;
                         u16 f = g_StatusWork.flags;
-                        if (pouch::g_PouchData->side == pouch::SIDE_MARIO) {
+                        if (marioSide) {
                             f = (f & 0xfcf0) | STATUS_OPENING | STATUS_OPEN_PENDING;
                         }
                         g_StatusWork.stayFrames =
@@ -902,16 +905,11 @@ after_io_coin:
         g_StatusWork.flags &= 0xf533;
     }
 
-    for (auto& [loc, model] : status->m_PartModels) {
-        if (std::strcmp("Lct_Sp", loc->m_Name) == 0) {
-            if (model != nullptr) {
-                gfx::ModelAnim* a0 = model->m_Obj->m_AnimSet->m_Anims[0].get();
-                if (a0 != nullptr && !a0->isEnd()) {
-                    return;
-                }
-            }
-            break;
-        }
+    // The bar waits until the star power gauge's animation has ended.
+    // FAKE: __builtin_expect_with_probability (docs/FAKES.md): the weight of the early return decides which
+    // field addresses keep a register over the texts below, and with them the layout of three far blocks.
+    if (__builtin_expect_with_probability(!status->isPartAnimEnd("Lct_Sp", 0), 0, 0.958)) {
+        return;
     }
 
     g_StatusWork.shown.apShown = g_StatusWork.shown.ap;

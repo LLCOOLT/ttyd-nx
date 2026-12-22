@@ -31,5 +31,6 @@ bool TestAABBPlane(f32 distance, const nn::util::Vector3fType* extent, const nn:
                    const nn::util::Vector3fType* normal, f32* depth);
 // Whether the box `center` +- `extent` overlaps the triangle a, b, c (separating axes); the two
 // floats get the depth and the axis (0x710021bc50).
-bool TestAABBTriangle(const nn::util::Vector3fType* center, const f32* extent, const nn::util::Vector3fType* a,
+// FAKE: noescape on `center` (docs/FAKES.md) stands for what link-time optimisation infers from the body.
+bool TestAABBTriangle(__attribute__((noescape)) const nn::util::Vector3fType* center, const f32* extent, const nn::util::Vector3fType* a,
                       const nn::util::Vector3fType* b, const nn::util::Vector3fType* c, f32* depth, f32* axis);

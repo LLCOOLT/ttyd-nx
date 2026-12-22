@@ -24,6 +24,7 @@
 #include "nn/g3d/g3d_SkeletonObj.h"
 #include "nn/gfx/gfx_Texture.h"
 #include "gfx/render_params.h"
+#include "gfx/uniform_buffer_class.h"
 #include "mem/manager.h"
 
 #include "nn/gfx/gfx_DescriptorPool.h"
@@ -211,6 +212,8 @@ public:
     static_assert(sizeof(Header) == 0x60, "GridLightProbe::Header");
     static_assert(sizeof(Probe) == 0x50, "GridLightProbe::Probe");
 
+    explicit GridLightProbe(Manager* manager) : m_Manager(manager) {}
+
     // Loads the probes `name` with the sub probes `subProbes` (0x71003b9e78).
     // False when no header could be opened.
     bool load(bool keepLevels, const char* name, const std::vector<std::string>& subProbes);
@@ -240,17 +243,17 @@ public:
     // The levels push and pop keep.
     static const s32 LEVEL_COUNT = 2;
 
-    u8 pad_0[0x8];
-    s32 m_Depth;  // 0x08: pushes not popped yet
+    Manager* m_Manager;  // 0x00
+    s32 m_Depth = 0;  // 0x08: pushes not popped yet
     std::vector<std::string> m_SearchPaths;  // 0x10 (addSearchPath)
     std::string m_Name;                      // 0x28: of the base probes (load)
-    fs::File* m_HeaderFile;                  // 0x40: "%s/%s.probe.header"
-    Header* m_Header;  // 0x48
-    u8 pad_50[0x58 - 0x50];
+    fs::File* m_HeaderFile = nullptr;        // 0x40: "%s/%s.probe.header"
+    Header* m_Header = nullptr;  // 0x48
+    s32 pad_50 = 0;
     std::vector<ProbeRef> m_Probes;  // 0x58: m_Header's probes
-    fs::File* m_TextureFile;         // 0x70: "%s/%s.probe.bntx"
+    fs::File* m_TextureFile = nullptr;  // 0x70: "%s/%s.probe.bntx"
     // The probes' textures ("yoffsets", "shadowLight"; GIVolumes::applyProbeShadow).
-    void* m_Textures;  // 0x78
+    void* m_Textures = nullptr;  // 0x78
     // Per level: the files pushed, the names of the sets, and the id the level was pushed for.
     // FAKE: an allocator that declares construct() keeps libc++'s element-by-element relocation
     // when a level's vector grows (main's push has the loop, not a memcpy; docs/FAKES.md).
@@ -268,7 +271,7 @@ public:
     std::vector<fs::File*, LevelAllocator<fs::File*> > m_LevelFiles[LEVEL_COUNT];  // 0x80
     std::vector<std::string> m_LevelNames[LEVEL_COUNT];  // 0xb0
     std::string m_LevelIds[LEVEL_COUNT];                 // 0xe0
-    bool m_UsesGiVolumeYOffset;                            // 0x110: header +0x50 < FLT_EPSILON; the use_gi_volumes_yoffset shader option (only tik_05)
+    bool m_UsesGiVolumeYOffset = true;                            // 0x110: header +0x50 < FLT_EPSILON; the use_gi_volumes_yoffset shader option (only tik_05)
     // A sub probe set of the map (0x50 bytes).
     struct SubProbe {
         std::string m_Name;      // 0x00
@@ -279,9 +282,9 @@ public:
         void* m_Textures;        // 0x48
     };
     std::vector<SubProbe> m_SubProbes;  // 0x118
-    s32 m_SubProbeIndex;                // 0x130: one past the sub probe in use, or 0
+    s32 m_SubProbeIndex = 0;            // 0x130: one past the sub probe in use, or 0
     u8 pad_134[0x140 - 0x134];
-    nn::util::Vector3fType m_BaseOffset;  // 0x140: where the probes are sampled from
+    nn::util::Vector3fType m_BaseOffset = {nn::util::neon::VectorZero()};  // 0x140: where the probes are sampled from
 
     // Uses the sub probe set called `name`, or none (only inlined copies exist).
     void selectSubProbe(const char* name);
@@ -297,6 +300,10 @@ public:
     // The header of the sub probe set in use, else of the probes (only inlined copies exist).
     const Header* getSunHeader() const;
     void getSunColor(f32& red, f32& green, f32& blue) const;
+    // The two numbers the lights' colours are scaled by, from the header getSunHeader gives. False,
+    // writing nothing, without a header (inlined at link time into TileBasedObj::calcPost; the name is
+    // invented).
+    bool getLightScale(f32& scale, f32& reference) const;
     // The baked sun of the probes: its colour from the header, its direction from the first probe
     // that has one. Writes nothing without a header (inlined at link time into Renderer::sendEvent).
     void getBakeSun(f32& azimuth, f32& altitude, f32& red, f32& green, f32& blue) const;
@@ -485,6 +492,11 @@ public:
         void crushInstance(s32 instance);
         // Grows instance `instance` back the same way (0x7100927400; GrassDrawObj::calc).
         void restoreInstance(s32 instance);
+        // The state slot of instance `instance` (-1: none), and whether the group's animation of that
+        // slot is in state `state`. Only copies inlined at link time exist (GrassDrawObj::calc; the
+        // names are invented).
+        s32 getStateSlot(s32 instance) const;
+        bool isInstanceState(s32 instance, s32 state) const;
     };
 
     explicit GobjManager(Manager* manager) : m_Manager(manager) {}
@@ -495,7 +507,7 @@ public:
     s32 m_DrawPass = 0;  // 0x3a0: set by the grass draws (0 drawGrass, 1 drawShadowCaster)
     s32 pad_3a4 = 0;     // 0x3a4: cleared by the grass draws
     // Frames a crushed instance waits before it grows back (GrassDrawObj::calc; provisional name).
-    s32 m_RestoreFrames = 0x1e0;  // 0x3a8
+    s32 m_RestoreFrames;  // 0x3a8
     // What the grass influence map is filled with where nothing touches it: the first value is
     // used while m_InfluenceMode is not 1 (GrassDrawObj::calc; provisional names).
     f32 m_InfluenceFill[2];  // 0x3ac
@@ -524,10 +536,14 @@ public:
     bool m_DrawsModel = false;     // 0x3fc
     u8 pad_3fd[0x400 - 0x3fd];
     // The grass programs GrassModel::drawShapes loads, by its option bits: the main pass, the
-    // fit programs ("GobjFitShader") and the shadow pass (provisional names).
-    std::shared_ptr<Shader> m_GrassShaders[0x1000];           // 0x400
-    std::shared_ptr<Shader> m_FitShaders[0x1000];             // 0x10400
-    std::array<std::shared_ptr<Shader>, 8> m_ShadowShaders;   // 0x20400
+    // fit programs ("GobjFitShader") and the shadow pass (provisional names). One struct: main
+    // clears all three at once (the constructor inlined into Manager::initialize).
+    struct GrassShaders {
+        std::shared_ptr<Shader> m_Main[0x1000];          // 0x00000
+        std::shared_ptr<Shader> m_Fit[0x1000];           // 0x10000
+        std::array<std::shared_ptr<Shader>, 8> m_Shadow; // 0x20000
+    };
+    GrassShaders m_Shaders;  // 0x400
 
     // Creates the batched model of group `group` of the gobj data `data` (a GobjFile::Header) for
     // `model`, adds an instance for every point of the group's shapes, and enters it in m_Models.
@@ -925,13 +941,14 @@ public:
         const void* m_Bound[6];
     };
     DrawCache m_DrawCaches[3] = {};  // 0x1fc8: by Manager::getDrawThreadIndex
-    // The renderer's own constants, laid out as a gfx::UniformBuffer (0x400 bytes, slot 1 of
-    // every stage; uniform_buffer.h includes this header).
-    s32 m_ConstantsCurrent = 0;                // 0x2058
-    size_t m_ConstantsSize = 0;                // 0x2060
-    nn::gfx::Buffer m_ConstantBuffers[2];  // 0x2068
-    // The sun shadow's constants, written by gfx::DepthShadowObj::calc (provisional names).
-    nn::util::Float4 m_SunShadowColor;  // 0x20f8: the shadow light's colour (white or the event shadow light's), w 1
+    // The renderer's own constants (slot 1 of every stage): the buffer, then the 0x400 bytes Renderer::calc copies
+    // into it, up to m_EventTarget. Main has both in one struct (calc forms the buffer's address, then the data's
+    // from it); only the first member of the data is in it here.
+    struct {
+        UniformBuffer m_Constants;  // 0x2058
+        // The sun shadow's constants, written by gfx::DepthShadowObj::calc (provisional names).
+        nn::util::Float4 m_SunShadowColor;  // 0x20f8: the shadow light's colour (white or the event shadow light's), w 1
+    };
     // Of each cascade. Separate members: main addresses each from the renderer.
     nn::util::FloatColumnMajor4x4 m_SunShadowViewProj0;  // 0x2108
     nn::util::FloatColumnMajor4x4 m_SunShadowViewProj1;  // 0x2148
@@ -941,8 +958,12 @@ public:
     f32 m_SunShadowTexelSize[3];         // 0x2258: one over each cascade's map side
     u8 pad_2264[0x2268 - 0x2264];
     f32 m_SunShadowBias[3];              // 0x2268: "bias3" xyz
-    u8 pad_2274[0x2278 - 0x2274];
-    nn::util::FloatColumnMajor4x3 m_OmniPointViewMatrices[2];  // 0x2278
+    // The omni shadows' constants (gfx::OmniShadow::calc). The matrices are inside a struct that starts before
+    // them: main's code adds their offset in two steps (where the struct starts is a guess).
+    struct {
+        u8 pad_00[0x04];
+        nn::util::FloatColumnMajor4x3 m_ViewMatrices[2];  // 0x04
+    } m_OmniPoints;  // 0x2274
     nn::util::FloatColumnMajor4x4 m_OmniSpotViewProj[2];       // 0x22d8
     struct {
         f32 m_Near;

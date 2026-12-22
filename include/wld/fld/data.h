@@ -266,6 +266,8 @@ const ModelData* FindModelMobj(const char* id, bool isAobj);
 const ModelData* FindModelPlayer(const char* id);
 // The number of entries of the table "wld::fld::data::s_data" of `file` (0x71005678e0).
 s32 GetDataNum(fs::ElfFile* file);
+// The bounding shape `index` of that table in a data_Bshape module, or null without the table.
+const DisposBshape* GetDisposBshape(fs::ElfFile* file, s32 index);
 
 // A file of the field's data table "wld::fld::data::s_data" ("wld::fld::data::kNum" of them;
 // fld::Manager::cacheLoadMapData loads "contents:<path>").

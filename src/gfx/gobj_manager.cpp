@@ -250,48 +250,63 @@ void GobjManager::ModelEntry::restoreInstance(s32 instance) {
     m_StateSlots[instance] = newSlot;
 }
 
+// No symbol in main: inlined at link time (also isInstanceState).
+s32 GobjManager::ModelEntry::getStateSlot(s32 instance) const {
+    return m_StateSlots[instance];
+}
+
+bool GobjManager::ModelEntry::isInstanceState(s32 instance, s32 state) const {
+    s32 slot = m_StateSlots[instance];
+    if (slot < 0) {
+        return false;
+    }
+    const GobjGroup* group = m_Owner->m_Groups[m_GroupIndex].m_Data.get();
+    return group != nullptr && static_cast<u32>(slot) < GobjGroup::SLOT_COUNT &&
+           group->m_InstanceStates[slot] == state;
+}
+
 // 0x71009275c0
 void GobjManager::enterMap() {
     for (u32 options = 0; options < 0x1000; options++) {
-        m_GrassShaders[options] = std::make_shared<Shader>("grass", "base");
+        m_Shaders.m_Main[options] = std::make_shared<Shader>("grass", "base");
         for (s32 i = 0; i < GRASS_OPTION_COUNT; i++) {
-            m_GrassShaders[options]->addOption(GRASS_OPTIONS[i], (options >> i) & 1);
+            m_Shaders.m_Main[options]->addOption(GRASS_OPTIONS[i], (options >> i) & 1);
         }
-        m_GrassShaders[options]->addOption("skin_infl_count", options >> GRASS_OPTION_COUNT);
-        if (m_GrassShaders[options]->hasProgram()) {
-            m_GrassShaders[options]->selectProgram();
+        m_Shaders.m_Main[options]->addOption("skin_infl_count", options >> GRASS_OPTION_COUNT);
+        if (m_Shaders.m_Main[options]->hasProgram()) {
+            m_Shaders.m_Main[options]->selectProgram();
         }
     }
     for (u32 options = 0; options < 0x1000; options++) {
-        m_FitShaders[options] = std::make_shared<Shader>("grass", "forward");
+        m_Shaders.m_Fit[options] = std::make_shared<Shader>("grass", "forward");
         for (s32 i = 0; i < GRASS_OPTION_COUNT; i++) {
-            m_FitShaders[options]->addOption(GRASS_OPTIONS[i], (options >> i) & 1);
+            m_Shaders.m_Fit[options]->addOption(GRASS_OPTIONS[i], (options >> i) & 1);
         }
-        m_FitShaders[options]->addOption("skin_infl_count", options >> GRASS_OPTION_COUNT);
-        if (m_FitShaders[options]->hasProgram()) {
-            m_FitShaders[options]->selectProgram();
+        m_Shaders.m_Fit[options]->addOption("skin_infl_count", options >> GRASS_OPTION_COUNT);
+        if (m_Shaders.m_Fit[options]->hasProgram()) {
+            m_Shaders.m_Fit[options]->selectProgram();
         }
     }
     for (u32 options = 0; options < 8; options++) {
-        m_ShadowShaders[options] = std::make_shared<Shader>("grass", "shadow");
-        m_ShadowShaders[options]->addOption("use_vertex_r_as_weight", 0);
-        m_ShadowShaders[options]->addOption("skin_infl_count", options >> 1);
-        if (m_ShadowShaders[options]->hasProgram()) {
-            m_ShadowShaders[options]->selectProgram();
+        m_Shaders.m_Shadow[options] = std::make_shared<Shader>("grass", "shadow");
+        m_Shaders.m_Shadow[options]->addOption("use_vertex_r_as_weight", 0);
+        m_Shaders.m_Shadow[options]->addOption("skin_infl_count", options >> 1);
+        if (m_Shaders.m_Shadow[options]->hasProgram()) {
+            m_Shaders.m_Shadow[options]->selectProgram();
         }
     }
 }
 
 // 0x7100927a54
 void GobjManager::exitMap() {
-    for (size_t i = 0; i < std::size(m_GrassShaders); i++) {
-        m_GrassShaders[i].reset();
+    for (size_t i = 0; i < std::size(m_Shaders.m_Main); i++) {
+        m_Shaders.m_Main[i].reset();
     }
-    for (size_t i = 0; i < std::size(m_FitShaders); i++) {
-        m_FitShaders[i].reset();
+    for (size_t i = 0; i < std::size(m_Shaders.m_Fit); i++) {
+        m_Shaders.m_Fit[i].reset();
     }
-    for (size_t i = 0; i < std::size(m_ShadowShaders); i++) {
-        m_ShadowShaders[i].reset();
+    for (size_t i = 0; i < std::size(m_Shaders.m_Shadow); i++) {
+        m_Shaders.m_Shadow[i].reset();
     }
 }
 

@@ -36,9 +36,7 @@ static const u64 PLANE_GROUND_COLLISION_MASK = 0x0210b6e080110b1d;
 static void ResetHitObj(chr::HitObj* hit) {
     hit->m_Rising = true;
     hit->isResolved = false;
-    for (math::Vec3& push : hit->pushes) {
-        push = math::Vec3(0.0f, 0.0f, 0.0f);
-    }
+    hit->clearPushes();
     hit->pushCount = 0;
 }
 
@@ -200,7 +198,7 @@ inline f32 ClampRange(f32 value, f32 low, f32 high) {
     return std::fmin(std::fmax(value, low), high);
 }
 
-inline f32 EvalRange(const f32& x, f32 x0, f32 y0, f32 x1, f32 y1) {
+inline f32 EvalRange(const f32& x, f32 x0, f32 x1, f32 y0, f32 y1) {
     if (x0 > x1) {
         std::swap(x0, x1);
         std::swap(y0, y1);
@@ -289,9 +287,7 @@ void PlaneMode::update(Player* player) {
         chr::HitObj* hit = player->m_HitObj;
         hit->isResolved = false;
         hit->m_Airborne = true;
-        for (math::Vec3& push : hit->pushes) {
-            push = math::Vec3();
-        }
+        hit->clearPushes();
         hit->pushCount = 0;
         player->m_StatusFlags = (player->m_StatusFlags & ~0x6u) | chr::STATUS_FALL;
         TouchedVec().push_back(math::Vec3(player->m_Position));
@@ -363,155 +359,136 @@ void PlaneMode::update(Player* player) {
         math::Vec3 stepVec(0.0f, 0.0f, 0.0f);
         f32 centerRotZ;
         bool idleGround = stick == 0.0f && ground;
-        if (stepFrames > 0.0f) {
-            f32 absStick = std::fabs(stick);
-            bool fullStick = (absStick >= 1.0f) || (stick == 0.0f);
-            bool midStick = (absStick >= 0.2f) || (stick == 0.0f);
-            bool activeStick = stick != 0.0f;
-            for (s32 stepIdx = 0; stepFrames > static_cast<f32>(stepIdx); stepIdx++) {
-                FAKE_USE_FP_VOLATILE(1.0f); // FAKE: one more use of 1.0 keeps it in a register over the loop
-                f32 targetSpeed;
-                if (stick < 0.0f || roll->rotate > 0.0f) {
-                    targetSpeed = s_Params.m_SpeedPullUp;
-                } else if (roll->rotate < s_Params.m_DiveAngle + s_Params.m_IdleDownReturn) {
-                    targetSpeed = s_Params.m_SpeedDeepDive;
-                } else {
-                    targetSpeed = s_Params.m_SpeedNormal;
-                }
-                if (roll->maxScale < targetSpeed) {
-                    roll->maxScale = targetSpeed;
-                } else if (roll->maxScale > targetSpeed) {
-                    roll->maxScale = std::fmax(targetSpeed, roll->maxScale - s_Params.m_SpeedReturnRate);
-                }
-
-                f32 idleTarget;
-                if (ground) {
-                    idleTarget = -0.001f;
-                } else if (roll->rotate > 0.0f) {
-                    idleTarget = s_Params.m_IdleUpReturn;
-                } else if (roll->rotate > s_Params.m_DiveAngle) {
-                    idleTarget = s_Params.m_IdleDownReturn;
-                } else if (roll->rotate < s_Params.m_DiveAngle + s_Params.m_IdleDownReturn) {
-                    idleTarget = -s_Params.m_IdleDownReturn;
-                } else {
-                    idleTarget = 0.0f;
-                }
-
-                f32 delta = idleTarget;
-                if (stick < 0.0f) {
-                    f32 goal = absStick * s_Params.m_StickUpSpeed;
-                    if (stick == 0.0f) {
-                        delta = idleTarget;
-                    } else if (midStick) {
-                        delta = goal;
-                    } else {
-                        delta = intplGetValue(0, idleTarget, goal, absStick, 0.2f);
-                    }
-                    if (s_Params.m_UseLift) {
-                        roll->scale += roll->lift * s_Params.m_Unused84;
-                        roll->lift += s_Params.m_Unused88;
-                    }
-                }
-                if (stick > 0.0f) {
-                    f32 goal = absStick * s_Params.m_StickDownSpeed;
-                    if (stick == 0.0f) {
-                        delta = idleTarget;
-                    } else if (fullStick) {
-                        delta = goal;
-                    } else {
-                        delta = intplGetValue(0, idleTarget, goal, absStick, 1.0f);
-                    }
-                }
-
-                if (m_KeepSpeed) {
-                    f32 clamped = std::fmin(
-                        std::fmax(m_FixedRotate - roll->rotate, s_Params.m_StickDownSpeed * s_Params.m_FixedRotateRate),
-                        s_Params.m_StickUpSpeed * s_Params.m_FixedRotateRate);
-                    activeStick = std::fabs(delta - clamped) > 0.01f;
-                    delta = clamped;
-                }
-
-                roll->rotate += delta;
-                if (idleGround) {
-                    roll->scale += 0.5f;
-                    if (roll->scale > 2.0f) {
-                        roll->scale = 2.0f;
-                    }
-                }
-                roll->rotate = ClampRange(roll->rotate, s_Params.m_MinRotate, s_Params.m_MaxRotate);
-                roll->scale += roll->scale * s_Params.m_RollDamping;
-
-                if (!(roll->rotate >= 0.0f)) {
-                    f32 angleMid = s_Params.m_DiveRecoverAngleMid;
-                    f32 rateMid = s_Params.m_DiveRecoverMid;
-                    f32 angleMax = s_Params.m_DiveRecoverAngleMax;
-                    f32 rateMax = s_Params.m_DiveRecoverMax;
-                    f32 rate1 = EvalRange(roll->rotate, 0.0f, 0.0f, angleMid, rateMid);
-                    f32 rate2 = EvalRange(roll->rotate, angleMid, rateMid, angleMax, rateMax);
-                    if (roll->rotate > angleMid) {
-                        roll->scale += rate1;
-                    } else {
-                        roll->scale += rate2;
-                    }
-                    s_Params.m_Monitor[7] = rate1;
-                    s_Params.m_Monitor[8] = rate2;
-                    roll->speed += roll->speed * (-0.1f);
-                } else {
-                    f32 damp = EvalRange(roll->rotate, 0.0f, 0.0f, 25.0f, s_Params.m_PullUpDamping);
-                    roll->scale += roll->scale * damp;
-                    if (activeStick) {
-                        if (roll->rotate >= s_Params.m_MaxRotate) {
-                            roll->scale -= 0.03f;
-                        }
-                        roll->scale = ClampRange(roll->scale, 0.0f, roll->maxScale);
-                        f32 fallDelta = EvalRange(roll->scale, 0.0f, -0.026f, 5.0f, 0.0f);
-                        roll->speed += fallDelta;
-                    } else {
-                        roll->scale = ClampRange(roll->scale, 0.0f, roll->maxScale);
-                        roll->speed += roll->speed * (-0.1f);
-                    }
-                }
-                roll->speed = ClampRange(roll->speed, -5.0f, 0.0f);
-                roll->minRotate = ground ? -22.0f : s_Params.m_MinRotate;
-                roll->rotate = ClampRange(roll->rotate, roll->minRotate, s_Params.m_MaxRotate);
-                roll->scale = ClampRange(roll->scale, 0.0f, roll->maxScale);
-                s_Params.m_Monitor[0] = roll->rotate;
-                s_Params.m_Monitor[1] = roll->speed;
-                s_Params.m_Monitor[2] = roll->scale;
-                s_Params.m_Monitor[3] = roll->maxScale;
-                s_Params.m_Monitor[4] = roll->lift;
-
-                f32 rotRad = nn::util::DegreeToRadian(roll->rotate);
-                f32 sinRot = nn::util::SinEst(rotRad);
-                f32 cosRot = nn::util::CosEst(rotRad);
-                f32 vertAccel;
-                if (sinRot >= 0.0f) {
-                    vertAccel = sinRot * roll->scale * s_Params.m_GlideUpScale;
-                } else {
-                    vertAccel = sinRot * roll->scale * s_Params.m_GlideDownScale;
-                }
-                if (s_Params.m_UseLift) {
-                    f32 maxFall = roll->scale * nn::util::SinEst(nn::util::DegreeToRadian(s_Params.m_LiftBaseAngle)) *
-                                  s_Params.m_GlideDownScale;
-                    f32 netRise = maxFall - vertAccel;
-                    f32 posRise = std::fmax(netRise, 0.0f);
-                    s_Params.m_Monitor[5] = posRise;
-                    s_Params.m_Monitor[6] = netRise;
-                    f32 cap = s_Params.m_LiftCapScale *
-                              EvalRange(roll->rotate, s_Params.m_LiftBaseAngle, 0.0f, s_Params.m_MinRotate, 1.0f);
-                    if (roll->lift < cap) {
-                        roll->lift = ClampRange(roll->lift + posRise, 0.0f, cap);
-                    }
-                    s_Params.m_Monitor[9] = cap;
-                    s_Params.m_Monitor[10] = roll->lift;
-                } else {
-                    roll->lift = 0.0f;
-                }
-                f32 dy = vertAccel + (roll->speed - 0.2f);
-                f32 dx = cosRot * roll->scale;
-                centerRotZ = -WrapPlaneDeg(-roll->rotate);
-                stepVec += math::Vec3(dx, dy, 0.0f) / 10.0f;
+        f32 absStick = std::fabs(stick);
+        bool activeStick = stick != 0.0f;
+        for (s32 stepIdx = 0; stepFrames > static_cast<f32>(stepIdx); stepIdx++) {
+            f32 targetSpeed;
+            if (stick < 0.0f || roll->rotate > 0.0f) {
+                targetSpeed = s_Params.m_SpeedPullUp;
+            } else if (roll->rotate < s_Params.m_DiveAngle + s_Params.m_IdleDownReturn) {
+                targetSpeed = s_Params.m_SpeedDeepDive;
+            } else {
+                targetSpeed = s_Params.m_SpeedNormal;
             }
+            if (roll->maxScale < targetSpeed) {
+                roll->maxScale = targetSpeed;
+            } else if (roll->maxScale > targetSpeed) {
+                roll->maxScale = std::fmax(targetSpeed, roll->maxScale - s_Params.m_SpeedReturnRate);
+            }
+
+            f32 idleTarget;
+            if (ground) {
+                idleTarget = -0.001f;
+            } else if (roll->rotate > 0.0f) {
+                idleTarget = s_Params.m_IdleUpReturn;
+            } else if (roll->rotate > s_Params.m_DiveAngle) {
+                idleTarget = s_Params.m_IdleDownReturn;
+            } else if (roll->rotate < s_Params.m_DiveAngle + s_Params.m_IdleDownReturn) {
+                idleTarget = -s_Params.m_IdleDownReturn;
+            } else {
+                idleTarget = 0.0f;
+            }
+
+            f32 delta = idleTarget;
+            if (stick < 0.0f) {
+                delta = EvalRange(absStick, 0.0f, 0.2f, idleTarget, absStick * s_Params.m_StickUpSpeed);
+                if (s_Params.m_UseLift) {
+                    roll->scale += roll->lift * s_Params.m_Unused84;
+                    roll->lift += s_Params.m_Unused88;
+                }
+            }
+            if (stick > 0.0f) {
+                delta = EvalRange(absStick, 0.0f, 1.0f, idleTarget, absStick * s_Params.m_StickDownSpeed);
+            }
+
+            if (m_KeepSpeed) {
+                f32 clamped = std::fmin(
+                    std::fmax(m_FixedRotate - roll->rotate, s_Params.m_StickDownSpeed * s_Params.m_FixedRotateRate),
+                    s_Params.m_StickUpSpeed * s_Params.m_FixedRotateRate);
+                activeStick = std::fabs(delta - clamped) > 0.01f;
+                delta = clamped;
+            }
+
+            roll->rotate += delta;
+            if (idleGround) {
+                roll->scale += 0.5f;
+                if (roll->scale > 2.0f) {
+                    roll->scale = 2.0f;
+                }
+            }
+            roll->rotate = ClampRange(roll->rotate, s_Params.m_MinRotate, s_Params.m_MaxRotate);
+            roll->scale += roll->scale * s_Params.m_RollDamping;
+
+            if (roll->rotate >= 0.0f) {
+                f32 damp = EvalRange(roll->rotate, 0.0f, 25.0f, 0.0f, s_Params.m_PullUpDamping);
+                roll->scale += roll->scale * damp;
+                if (activeStick) {
+                    if (roll->rotate >= s_Params.m_MaxRotate) {
+                        roll->scale -= 0.03f;
+                    }
+                    roll->scale = ClampRange(roll->scale, 0.0f, roll->maxScale);
+                    f32 fallDelta = EvalRange(roll->scale, 0.0f, 5.0f, -0.026f, 0.0f);
+                    roll->speed += fallDelta;
+                } else {
+                    roll->scale = ClampRange(roll->scale, 0.0f, roll->maxScale);
+                    roll->speed += roll->speed * (-0.1f);
+                }
+            } else {
+                f32 angleMid = s_Params.m_DiveRecoverAngleMid;
+                f32 rateMid = s_Params.m_DiveRecoverMid;
+                f32 angleMax = s_Params.m_DiveRecoverAngleMax;
+                f32 rateMax = s_Params.m_DiveRecoverMax;
+                f32 rate1 = EvalRange(roll->rotate, 0.0f, angleMid, 0.0f, rateMid);
+                f32 rate2 = EvalRange(roll->rotate, angleMid, angleMax, rateMid, rateMax);
+                if (roll->rotate > angleMid) {
+                    roll->scale += rate1;
+                } else {
+                    roll->scale += rate2;
+                }
+                s_Params.m_Monitor[7] = rate1;
+                s_Params.m_Monitor[8] = rate2;
+                roll->speed += roll->speed * (-0.1f);
+            }
+            roll->speed = ClampRange(roll->speed, -5.0f, 0.0f);
+            roll->minRotate = ground ? -22.0f : s_Params.m_MinRotate;
+            roll->rotate = ClampRange(roll->rotate, roll->minRotate, s_Params.m_MaxRotate);
+            roll->scale = ClampRange(roll->scale, 0.0f, roll->maxScale);
+            s_Params.m_Monitor[0] = roll->rotate;
+            s_Params.m_Monitor[1] = roll->speed;
+            s_Params.m_Monitor[2] = roll->scale;
+            s_Params.m_Monitor[3] = roll->maxScale;
+            s_Params.m_Monitor[4] = roll->lift;
+
+            f32 rotRad = nn::util::DegreeToRadian(roll->rotate);
+            f32 sinRot = nn::util::SinEst(rotRad);
+            f32 cosRot = nn::util::CosEst(rotRad);
+            f32 vertAccel;
+            if (sinRot >= 0.0f) {
+                vertAccel = sinRot * roll->scale * s_Params.m_GlideUpScale;
+            } else {
+                vertAccel = sinRot * roll->scale * s_Params.m_GlideDownScale;
+            }
+            if (s_Params.m_UseLift) {
+                f32 maxFall = roll->scale * nn::util::SinEst(nn::util::DegreeToRadian(s_Params.m_LiftBaseAngle)) *
+                              s_Params.m_GlideDownScale;
+                f32 netRise = maxFall - vertAccel;
+                f32 posRise = std::fmax(netRise, 0.0f);
+                s_Params.m_Monitor[5] = posRise;
+                s_Params.m_Monitor[6] = netRise;
+                f32 cap = s_Params.m_LiftCapScale *
+                          EvalRange(roll->rotate, s_Params.m_LiftBaseAngle, s_Params.m_MinRotate, 0.0f, 1.0f);
+                if (roll->lift < cap) {
+                    roll->lift = ClampRange(roll->lift + posRise, 0.0f, cap);
+                }
+                s_Params.m_Monitor[9] = cap;
+                s_Params.m_Monitor[10] = roll->lift;
+            } else {
+                roll->lift = 0.0f;
+            }
+            f32 dy = vertAccel + (roll->speed - 0.2f);
+            f32 dx = cosRot * roll->scale;
+            centerRotZ = -WrapPlaneDeg(-roll->rotate);
+            stepVec += math::Vec3(dx, dy, 0.0f) / 10.0f;
         }
         bool frontStart = m_FrontStart;
         math::Vec3 flipped = stepVec;

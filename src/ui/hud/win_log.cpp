@@ -662,15 +662,16 @@ inline s32 FindBadgeItemIndex(const char* name) {
     return -1;
 }
 
-inline void PreLoadTex(const char* path) {
+// FAKE: always_inline (docs/FAKES.md): winBadgeListMain has all three calls inlined, one of them in a cold block.
+__attribute__((always_inline)) inline void PreLoadTex(const char* path) {
     fs::g_Manager->preLoadFile(path, std::function<void(fs::CacheFile*)>(), &fs::g_Memory);
 }
 
-// FAKE: called through a member pointer taking an s64 (as IsArtAllSeen in link_bero_door.cpp)
+// FAKE: called through a member pointer taking an s64, the index zero-extended (as IsArtAllSeen in link_bero_door.cpp)
 // so ThinLTO keeps the out-of-line call that main has at +0x448 and +0x74c.
 inline void UnequipBadgeIndex(pouch::PouchData* pouch, s32 index) {
     auto fn = reinterpret_cast<bool (pouch::PouchData::*)(s64)>(&pouch::PouchData::unequipBadgeIndex);
-    (pouch->*fn)(index);
+    (pouch->*fn)(static_cast<u32>(index));
 }
 
 // FAKE: called through a member pointer with a mismatched return type (as IsArtAllSeen in link_bero_door.cpp)
@@ -733,7 +734,7 @@ s32 winBadgeListMain(WinWork* wp, bool list) {
                         if (worn) {
                             winBadgeOffSe();
                             UnequipBadgeIndex(pouch::g_PouchData, slot);
-                            worn = false;
+                            wp->badgeEntries[wp->badgeCursor[1]].have = false;
                         } else if (pouch->unallocatedBp < wld::fld::data::GetItemData(id)->needBp) {
                             pouch::g_PouchData->reviseMarioParam();
                             pouch::g_PouchData->revisePartyParam();
@@ -741,10 +742,9 @@ s32 winBadgeListMain(WinWork* wp, bool list) {
                         } else {
                             winBadgeOnSe();
                             pouch::g_PouchData->equipBadgeIndex(slot);
-                            worn = true;
+                            wp->badgeEntries[wp->badgeCursor[1]].have = true;
                         }
                         if (ok) {
-                            wp->badgeEntries[wp->badgeCursor[1]].have = worn;
                             pouch::g_PouchData->reviseMarioParam();
                             pouch::g_PouchData->revisePartyParam();
                             n = wp->badgeEntryCount;
@@ -789,12 +789,12 @@ s32 winBadgeListMain(WinWork* wp, bool list) {
                     s32 first = static_cast<s32>((wp->badgeScroll[index] - 36.0f) / 72.0f);
                     s32 last = std::min(n, first + 10);
                     for (s32 i = first; i < last; i++) {
+                        const char* anim =
+                            winBadgeIsDisabled(wp, list, i) ? "Btn_Select_Badge_Disable" : "Btn_Select_Badge_Default";
                         Layer* unit = &g_WinModel.m_BadgeWindowUnits[i % WIN_BADGE_UNIT_COUNT];
                         if (!list) {
                             unit = &g_WinModel.m_BadgeUnits[i % WIN_BADGE_UNIT_COUNT];
                         }
-                        const char* anim =
-                            winBadgeIsDisabled(wp, list, i) ? "Btn_Select_Badge_Disable" : "Btn_Select_Badge_Default";
                         unit->playAnim(anim, 0, false, false, false);
                     }
                     s32 cur = wp->badgeCursor[index];
@@ -812,23 +812,17 @@ s32 winBadgeListMain(WinWork* wp, bool list) {
 
                 if (pouch::g_PouchData->isLWEmblemEquipped()) {
                     PreLoadTex("contents:/character/pera/MAR.WL.bntx");
-                    // FAKE: keeps the WL preload call separate from the L/W preload call (main has both at +0xad4 and +0xbcc).
-                    FAKE_BARRIER();
                 } else {
                     s32 lCount = 0;
-                    for (s32 i = 0; i < pouch::BADGE_COUNT; i++) {
-                        if (pouch::g_PouchData->equipBadges[i] == "ITEM_BADGE_SUPER_EMBLEM_L") {
+                    for (const std::string& badge : pouch::g_PouchData->equipBadges) {
+                        if (badge == "ITEM_BADGE_SUPER_EMBLEM_L") {
                             lCount++;
                         }
                     }
-                    const char* texPath = nullptr;
                     if (lCount > 0) {
-                        texPath = "contents:/character/pera/MAR.L.bntx";
+                        PreLoadTex("contents:/character/pera/MAR.L.bntx");
                     } else if (IsWEmblemEquipped(pouch::g_PouchData)) {
-                        texPath = "contents:/character/pera/MAR.W.bntx";
-                    }
-                    if (texPath != nullptr) {
-                        PreLoadTex(texPath);
+                        PreLoadTex("contents:/character/pera/MAR.W.bntx");
                     }
                 }
                 goto update_cursor;
@@ -877,8 +871,9 @@ s32 winBadgeListMain(WinWork* wp, bool list) {
                 s32 prev = wp->badgeCursor[index];
                 bool wrap = (wp->repeat & wrapMask) != 0;
                 if (wrap) {
+                    pouch::PouchData* data = pouch::g_PouchData;
                     s32 slot = list ? wp->badgeEntries[prev].slot : prev;
-                    pouch::g_PouchData->newBadge[slot] = false;
+                    data->newBadge[slot] = false;
                 }
                 wp->badgeCursor[index] += step;
                 if (wp->badgeCursor[index] < 0) {
@@ -903,8 +898,9 @@ s32 winBadgeListMain(WinWork* wp, bool list) {
                 s32 prev = wp->badgeCursor[index];
                 bool wrap = (wp->repeat & wrapMask) != 0;
                 if (wrap) {
+                    pouch::PouchData* data = pouch::g_PouchData;
                     s32 slot = list ? wp->badgeEntries[prev].slot : prev;
-                    pouch::g_PouchData->newBadge[slot] = false;
+                    data->newBadge[slot] = false;
                 }
                 wp->badgeCursor[index] += step;
                 if (wp->badgeCursor[index] < 0) {
@@ -967,26 +963,21 @@ s32 winBadgeListMain(WinWork* wp, bool list) {
     }
 
 update_cursor:
-    s32 cur = wp->badgeCursor[index];
-    if (cur < 0) {
-        cur = count - 1;
-        wp->badgeCursor[index] = cur;
-    } else if (cur >= count) {
-        cur = 0;
-        wp->badgeCursor[index] = cur;
+    if (wp->badgeCursor[index] < 0) {
+        wp->badgeCursor[index] = count - 1;
+    } else if (wp->badgeCursor[index] >= count) {
+        wp->badgeCursor[index] = 0;
     }
-    s32 top = wp->badgeTop[index];
-    if (cur < top) {
-        top = cur;
-        wp->badgeTop[index] = cur;
+    if (wp->badgeTop[index] > wp->badgeCursor[index]) {
+        wp->badgeTop[index] = wp->badgeCursor[index];
     }
     if (list) {
-        if (cur > top + 6) {
-            wp->badgeTop[index] = cur - 6;
+        if (wp->badgeTop[index] + 6 < wp->badgeCursor[index]) {
+            wp->badgeTop[index] = wp->badgeCursor[index] - 6;
         }
     } else {
-        if (cur > top + 7) {
-            wp->badgeTop[index] = cur - 7;
+        if (wp->badgeTop[index] + 7 < wp->badgeCursor[index]) {
+            wp->badgeTop[index] = wp->badgeCursor[index] - 7;
         }
     }
 

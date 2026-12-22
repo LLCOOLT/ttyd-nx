@@ -8,6 +8,7 @@
 #include <cstring>
 
 #include "eft/manager.h"
+#include "fake.h"
 #include "msg/manager.h"
 #include "nn/util/util_CharacterEncoding.h"
 #include "pouch/pouch.h"
@@ -17,6 +18,7 @@
 #include "wld/btl/constants.h"
 #include "wld/btl/data/unit_data.h"
 #include "wld/btl/effect.h"
+#include "wld/btl/event.h"
 #include "wld/btl/ui/ui.h"
 #include "wld/btl/unit/btlunit.h"
 #include "wld/btl/unit/model.h"
@@ -59,47 +61,44 @@ inline void EntryEffect(effect::EffectHandle& handle, const char* name, const ch
     }
 }
 
-// The world position of a part (UNITPARTS::getPosition inlined).
-inline math::Vec3 GetPartsPos(UNITPARTS* parts) {
-    if (!(parts->m_Attribute & unit::PARTSATTR_Independence)) {
-        BTLUNIT* unit = parts->m_Unit;
-        return math::Vec3(unit->m_Position.get_x() + parts->m_OffsetPos.get_x() * unit->m_FaceDirection,
-                          unit->m_Position.get_y() + parts->m_OffsetPos.get_y(),
-                          unit->m_Position.get_z() + parts->m_OffsetPos.get_z());
-    }
-    return parts->m_Position;
-}
-
-// The position of the unit's body: its model's while the model is placed, else the body part's.
-inline math::Vec3 GetBodyPartsModelPos(BTLUNIT* unit) {
-    UNITPARTS* body = unit->getBodyParts();
-    if (body != nullptr) {
-        if (unit::Model* model = body->m_Model.get()) {
-            if (unit::ModelPlacement* placement = model->m_Placement) {
-                return math::Vec3(placement->m_Position.get_x() / ui::g_DispScale,
-                                  placement->m_Position.get_y() / ui::g_DispScale,
-                                  placement->m_Position.get_z() / ui::g_DispScale);
-            }
+// BTLUNIT::findBodyParts without its null test on the way (the caller drops the result; only the search
+// through the parts is left of it). Name invented.
+inline UNITPARTS* LookUpBodyParts(BTLUNIT* unit) {
+    s32 id = -1;
+    for (UNITPARTS* body = unit->m_Parts; body != nullptr; body = body->m_Next) {
+        if (body->m_Attribute & unit::PARTSATTR_Body) {
+            id = body->getId();
+            break;
         }
     }
-    return GetPartsPos(body);
+    UNITPARTS* parts = unit->m_Parts;
+    if (id < 0 || parts->m_Next == nullptr) {
+        return parts;
+    }
+    while (parts->getId() != id) {
+        parts = parts->m_Next;
+    }
+    return parts;
+}
+
+// The position of the unit's body: its model's while the model is placed, else the body part's (read
+// even when there is no body part, as main does).
+inline void GetBodyPartsModelPos(BTLUNIT* unit, f32* x, f32* y, f32* z) {
+    UNITPARTS* body = unit->findBodyParts();
+    if (body == nullptr || !body->getModelPosition(x, y, z)) {
+        unit::LoadPartsPosition(body, x, y, z);
+    }
 }
 
 // The position of the unit's body: its model's while the model is placed, else the unit's.
-inline math::Vec3 GetBodyModelPos(BTLUNIT* unit) {
-    UNITPARTS* body = unit->getBodyParts();
-    if (body != nullptr) {
-        if (unit::Model* model = body->m_Model.get()) {
-            if (unit::ModelPlacement* placement = model->m_Placement) {
-                return math::Vec3(placement->m_Position.get_x() / ui::g_DispScale,
-                                  placement->m_Position.get_y() / ui::g_DispScale,
-                                  placement->m_Position.get_z() / ui::g_DispScale);
-            }
-        }
+inline void GetBodyModelPos(BTLUNIT* unit, f32* x, f32* y, f32* z) {
+    UNITPARTS* body = unit->findBodyParts();
+    if (body == nullptr || !body->getModelPosition(x, y, z)) {
+        *x = unit->m_Position.get_x();
+        *y = unit->m_Position.get_y();
+        *z = unit->m_Position.get_z();
     }
-    return unit->m_Position;
 }
-
 
 // Places the effect at `pos` (battle units), shown unless the unit's attributes hide it.
 inline void PlaceEffect(BTLUNIT* unit, effect::EffectHandle& handle, f32 x, f32 y, f32 z) {
@@ -108,7 +107,55 @@ inline void PlaceEffect(BTLUNIT* unit, effect::EffectHandle& handle, f32 x, f32 
         return;
     }
     effect->m_Position = math::Vec3(x * ui::g_DispScale, y * ui::g_DispScale, z * ui::g_DispScale);
-    handle.get()->m_Visible = !(unit->m_Attribute & STATUS_EFFECT_HIDE_ATTR);
+    u32 hide = unit->m_Attribute & STATUS_EFFECT_HIDE_ATTR;
+    effect = handle.get();
+    if (hide != 0) {
+        effect->m_Visible = false;
+    } else {
+        effect->m_Visible = true;
+        FAKE_BARRIER();  // FAKE: main keeps one store in each arm
+    }
+}
+
+// The same for the flames, which get their size as well.
+inline void PlaceFireEffect(BTLUNIT* unit, effect::EffectHandle& handle, f32 x, f32 y, f32 z) {
+    effect::Effect* effect = handle.get();
+    if (effect == nullptr) {
+        return;
+    }
+    effect->m_Position = math::Vec3(x * ui::g_DispScale, y * ui::g_DispScale, z * ui::g_DispScale);
+    handle->m_Scale = math::Vec3(1.0f, 1.0f, 1.0f);
+    u32 hide = unit->m_Attribute & STATUS_EFFECT_HIDE_ATTR;
+    effect = handle.get();
+    if (hide != 0) {
+        effect->m_Visible = false;
+    } else {
+        effect->m_Visible = true;
+        FAKE_BARRIER();  // FAKE: main keeps one store in each arm
+    }
+}
+
+// The same for the ice block, scaled by `scale`; a hidden one does not break with an effect.
+inline void PlaceFreezeEffect(BTLUNIT* unit, effect::EffectHandle& handle, f32 x, f32 y, f32 z, f32 scale) {
+    effect::Effect* effect = handle.get();
+    if (effect == nullptr) {
+        return;
+    }
+    scale *= unit->m_StatusMg;
+    effect->m_Position = math::Vec3(x * ui::g_DispScale, y * ui::g_DispScale, z * ui::g_DispScale);
+    effect = handle.operator->();
+    effect->m_Scale =
+        math::Vec3(scale * unit->m_FreezeEffectScale.get_x(), scale * unit->m_FreezeEffectScale.get_y(),
+                   scale * unit->m_FreezeEffectScale.get_z());
+    unit->m_FreezeBreak = true;
+    u32 hide = unit->m_Attribute & STATUS_EFFECT_HIDE_ATTR;
+    effect = handle.get();
+    if (hide != 0) {
+        effect->m_Visible = false;
+        unit->m_FreezeBreak = false;
+    } else {
+        effect->m_Visible = true;
+    }
 }
 
 // The turns left of the status `type`.
@@ -124,29 +171,80 @@ inline bool IsBasabasa(const std::string& kind) {
            kind == "UNITKIND_ENEMY_BASABASA_GREEN";
 }
 
-// The smoke of a size change, at the unit's feet and following it.
-inline void SizeSmoke(BTLUNIT* unit, effect::EffectHandle& handle, const char* name) {
-    math::Vec3 pos = unit->m_Position * ui::g_DispScale;
-    handle = effect::Entry(g_BattleWork->m_EffectManager, name, "Eff_CMN_BTL_kpa_Smoke", pos, 1.0f,
-                           math::Vec3(0.0f, 0.0f, 0.0f));
-    if (effect::Effect* smoke = handle.get()) {
-        smoke->setFollowUnit(unit, true, 0, 0);
-    }
+// The smoke of a size change, at the unit's feet.
+inline effect::Effect* EntrySizeSmoke(BTLUNIT* unit, effect::EffectHandle& handle, const char* name) {
+    handle = effect::Entry(g_BattleWork->m_EffectManager, name, "Eff_CMN_BTL_kpa_Smoke",
+                           math::Vec3(nn::util::neon::VectorClearW(unit->m_Position._v)) * ui::g_DispScale,
+                           1.0f, math::Vec3(0.0f, 0.0f, 0.0f));
+    return handle.get();
 }
 
-// Places one of the attack change effects (started elsewhere) a little below the middle of the
-// unit, once 60 frames have passed since it appeared.
-inline void PlaceAttackEffect(BTLUNIT* unit, effect::EffectHandle& handle, f32& time) {
-    if (time <= 0.0f && handle.get() == nullptr) {
+// A handle to `object` (empty when it is null or has no slot).
+inline util::HandleBase HandleOf(util::HandlePtr* object) {
+    util::HandleBase handle;
+    handle.assign(object);
+    return handle;
+}
+
+// FAKE: a handle table row with its serial read as a pointer. The rows are looked up three times in a row
+// (is the effect there, is it there now, the effect); main reads the row again for the third, and GVN only
+// leaves it alone when the serial is loaded with another type. See docs/FAKES.md.
+struct HandleRow {
+    const void* m_Serial;
+    effect::Effect* m_Effect;
+};
+
+// `handle`'s effect, which is known to be there (EffectHandle::operator-> through HandleRow).
+inline effect::Effect* GetPlacedEffect(const effect::EffectHandle& handle) {
+    u32 index = handle.m_Index;
+    util::HandleSlot* slots = util::g_HandleSlots[handle.m_Type];
+    HandleRow& row = reinterpret_cast<HandleRow&>(slots[index]);
+    effect::Effect* effect = row.m_Effect;
+    return row.m_Serial == reinterpret_cast<const void*>(handle.m_Serial) ? effect : nullptr;
+}
+
+// HandleBase::isValid.
+// FAKE: spelled out so that the slot's serial goes through an empty asm: the compare then leaves the
+// handle's own serial, not the slot's, for the lookup after it (main's registers).
+inline bool IsEffectPlaced(const effect::EffectHandle& handle) {
+    if (handle.m_Index == util::HANDLE_INDEX_NONE) {
+        return false;
+    }
+    util::HandleSlot& slot = util::g_HandleSlots[handle.m_Type][handle.m_Index];
+    if (slot.object == nullptr) {
+        return false;
+    }
+    u64 slotSerial = slot.serial;
+    u64 serial = handle.m_Serial;
+    FAKE_VALUE(slotSerial);
+    return slotSerial == serial;
+}
+
+// True when the attack change effect is there. Its timer starts again at 60 frames whenever it has run
+// out with no effect there.
+inline bool CheckAttackEffect(const effect::EffectHandle& handle, f32& time) {
+    if (time <= 0.0f) {
+        if (handle.isValid()) {
+            return true;
+        }
         time = 60.0f;
     }
-    if (time <= 0.0f || handle.get() == nullptr) {
-        // keep counting
-    } else {
-        handle.get()->m_Position = math::Vec3(
-            (unit->m_Position.get_x() + 0.0f) * ui::g_DispScale,
-            (unit->m_Position.get_y() + unit->m_StatusMg * unit->m_Height * 0.5f) * ui::g_DispScale,
-            (unit->m_Position.get_z() - 2.0f) * ui::g_DispScale);
+    return IsEffectPlaced(handle);
+}
+
+// Places one of the attack change effects (started elsewhere) a little in front of the middle of the
+// unit, and counts its timer down.
+inline void PlaceAttackEffect(BTLUNIT* unit, effect::EffectHandle& handle, f32& time) {
+    if (CheckAttackEffect(handle, time)) {
+        f32 x = unit->m_Position.get_x();
+        f32 y = unit->m_Position.get_y();
+        f32 z = unit->m_Position.get_z();
+        f32 oy = unit->m_Height * unit->m_StatusMg * 0.5f;
+        x += 0.0f;
+        y += oy;
+        z += -2.0f;
+        effect::Effect* effect = GetPlacedEffect(handle);
+        effect->m_Position = math::Vec3(x * ui::g_DispScale, y * ui::g_DispScale, z * ui::g_DispScale);
     }
     time -= pouch::g_PouchData->fieldTimeStep;
 }
@@ -212,168 +310,161 @@ static void BSE_FreezeDelete(BTLUNIT* unit) {
 // 0x71004bb5c0
 void BattleStatusEffectMain(BTLUNIT* unit) {
     // Sleep: the Zs above the body.
-    if (GetStatusTurn(unit, STATUS_SLEEP) == 0) {
-        DeleteEffect(unit->m_SleepEffect, true);
-    } else {
+    if (GetStatusTurn(unit, STATUS_SLEEP) != 0) {
         EntryEffect(unit->m_SleepEffect, "Zzz", "Eff_CMN_BTL_Condition_Zzz");
-        math::Vec3 pos = GetBodyModelPos(unit);
-        UNITPARTS* body = unit->getBodyParts();
-        PlaceEffect(unit, unit->m_SleepEffect, pos.get_x() + unit->m_SleepEffectOffset.get_x(),
-                    pos.get_y() + (unit->m_StatusMg * (unit->m_SleepEffectOffset.get_y() + unit->m_Height) * 1.4f +
-                                   body->m_EffectOffsetY),
-                    pos.get_z() + unit->m_SleepEffectOffset.get_z());
+        f32 px, py, pz;
+        GetBodyModelPos(unit, &px, &py, &pz);
+        float32x4_t offset = unit->m_SleepEffectOffset._v;
+        FAKE_KEEP_VECTOR(offset);  // FAKE: main reads the offset as one vector
+        f32 ox = offset[0];
+        f32 oy = (unit->m_Height + offset[1]) * unit->m_StatusMg * 1.4f;
+        f32 oz = offset[2];
+        PlaceEffect(unit, unit->m_SleepEffect, px + ox, py + (oy + unit->getBodyParts()->m_EffectOffsetY), pz + oz);
+    } else {
+        DeleteEffect(unit->m_SleepEffect, true);
     }
 
     // Electrified (or a badge's electricity): the sparks, hidden while the unit attacks.
-    bool biribiri = GetStatusTurn(unit, STATUS_BIRIBIRI) != 0 || unit->m_BadgeBiribiri != 0;
-    bool attacking = unit::IsEventRunning(unit->m_AttackEventContext);
-    if (biribiri && !attacking) {
+    bool biribiri;
+    if (GetStatusTurn(unit, STATUS_BIRIBIRI) != 0) {
+        biribiri = true;
+    } else {
+        biribiri = unit->m_BadgeBiribiri != 0;
+    }
+    if (unit::IsRunningEvent(unit->m_AttackEventContext)) {
+        biribiri = false;
+    }
+    if (biribiri == true) {
         EntryEffect(unit->m_BiribiriEffect, "Biribiri", "Eff_CMN_BTL_Condition_Spark");
-        math::Vec3 pos = GetBodyModelPos(unit);
-        f32 dy = unit->m_StatusMg * ((unit->m_BiribiriEffectOffset.get_y() + unit->m_Height - 32.0f) * 0.03125f *
-                                     32.0f * 0.5f);
+        f32 px, py, pz;
+        GetBodyModelPos(unit, &px, &py, &pz);
+        f32 ox = unit->m_BiribiriEffectOffset.get_x();
+        f32 oy = (unit->m_Height + unit->m_BiribiriEffectOffset.get_y() - 32.0f) * 0.03125f * 32.0f * 0.5f *
+                 unit->m_StatusMg;
         if ((unit->m_Attribute & unit::UNITATTR_Ceil) && IsBasabasa(unit->m_Kind)) {
-            dy = -30.0f;
+            oy = -30.0f;
         }
-        UNITPARTS* body = unit->getBodyParts();
-        PlaceEffect(unit, unit->m_BiribiriEffect, pos.get_x() + unit->m_BiribiriEffectOffset.get_x(),
-                    pos.get_y() + (dy + body->m_EffectOffsetY),
-                    pos.get_z() + unit->m_BiribiriEffectOffset.get_z());
+        f32 oz = unit->m_BiribiriEffectOffset.get_z();
+        PlaceEffect(unit, unit->m_BiribiriEffect, px + ox, py + (oy + unit->getBodyParts()->m_EffectOffsetY),
+                    pz + oz);
     } else {
         DeleteEffect(unit->m_BiribiriEffect, false);
     }
 
     // Burn: the flames, also hidden while the unit attacks.
     s32 fireTurn = GetStatusTurn(unit, STATUS_FIRE);
-    if (unit::IsEventRunning(unit->m_AttackEventContext) || fireTurn == 0) {
-        DeleteEffect(unit->m_FireEffect, false);
-    } else {
+    if (!unit::IsRunningEvent(unit->m_AttackEventContext) && fireTurn != 0) {
         EntryEffect(unit->m_FireEffect, "Fire", "Eff_CMN_BTL_Condition_Burn");
-        math::Vec3 pos = GetBodyPartsModelPos(unit);
+        f32 px, py, pz;
+        GetBodyPartsModelPos(unit, &px, &py, &pz);
         const math::Vec3& offset = unit->m_UnitData->m_FireEffectOffset;
-        UNITPARTS* body = unit->getBodyParts();
-        f32 x = pos.get_x() + unit->m_StatusMg * offset.get_x();
-        f32 y = pos.get_y() + (unit->m_StatusMg * offset.get_y() + body->m_EffectOffsetY);
-        f32 z = pos.get_z() + unit->m_StatusMg * offset.get_z();
-        // The flames' size is set before their visibility, through the unchecked handle.
-        if (effect::Effect* fire = unit->m_FireEffect.get()) {
-            fire->m_Position = math::Vec3(x * ui::g_DispScale, y * ui::g_DispScale, z * ui::g_DispScale);
-            unit->m_FireEffect->m_Scale = math::Vec3(1.0f, 1.0f, 1.0f);
-            unit->m_FireEffect.get()->m_Visible = !(unit->m_Attribute & STATUS_EFFECT_HIDE_ATTR);
-        }
+        PlaceFireEffect(unit, unit->m_FireEffect, px + offset.get_x() * unit->m_StatusMg,
+                        py + (offset.get_y() * unit->m_StatusMg + unit->getBodyParts()->m_EffectOffsetY),
+                        pz + offset.get_z() * unit->m_StatusMg);
+    } else {
+        DeleteEffect(unit->m_FireEffect, false);
     }
 
     // Frozen: the ice block, after a delay of 30 frames.
     s32 freezeTurn = GetStatusTurn(unit, STATUS_FREEZE);
-    if (!(unit->m_Attribute & unit::UNITATTR_NoStatusEffect)) {
-        if (freezeTurn == 0) {
-            BSE_FreezeDelete(unit);
-        } else if (!unit->m_FreezeStarted) {
-            unit->m_FreezeStarted = true;
-            unit->m_FreezeDelay = 30.0f;
-        } else if (unit->m_FreezeDelay <= 0.0f) {
-            EntryEffect(unit->m_FreezeEffect, "Ice", "Eff_CMN_BTL_Condition_Ice_Loop");
-            UNITPARTS* body = unit->getBodyParts();
-            math::Vec3 pos = GetPartsPos(body);
-            f32 scale = unit->m_Width / 20.0f;
-            f32 scaleY = unit->m_Height / 36.0f;
-            if (scaleY < scale) {
-                scale = scaleY;
-            }
-            if (effect::Effect* ice = unit->m_FreezeEffect.get()) {
-                scale *= unit->m_StatusMg;
-                ice->m_Position = math::Vec3(
-                    (pos.get_x() + unit->m_DispOffset.get_x() + unit->m_FreezeEffectOffset.get_x()) * ui::g_DispScale,
-                    (pos.get_y() + unit->m_DispOffset.get_y() +
-                     (unit->m_FreezeEffectOffset.get_y() + body->m_EffectOffsetY)) * ui::g_DispScale,
-                    (pos.get_z() + (unit->m_FreezeEffectOffset.get_z() - 5.0f)) * ui::g_DispScale);
-                unit->m_FreezeEffect.get()->m_Scale =
-                    math::Vec3(scale * unit->m_FreezeEffectScale.get_x(), scale * unit->m_FreezeEffectScale.get_y(),
-                               scale * unit->m_FreezeEffectScale.get_z());
-                unit->m_FreezeBreak = true;
-                bool shown = !(unit->m_Attribute & STATUS_EFFECT_HIDE_ATTR);
-                unit->m_FreezeEffect.get()->m_Visible = shown;
-                if (!shown) {
-                    unit->m_FreezeBreak = false;
-                }
-            }
-        } else {
-            unit->m_FreezeDelay -= pouch::g_PouchData->fieldTimeStep;
-        }
-    } else {
+    if (unit->m_Attribute & unit::UNITATTR_NoStatusEffect) {
         unit->m_FreezeBreak = false;
         BSE_FreezeDelete(unit);
+    } else if (freezeTurn == 0) {
+        BSE_FreezeDelete(unit);
+    } else if (!unit->m_FreezeStarted) {
+        unit->m_FreezeStarted = true;
+        unit->m_FreezeDelay = 30.0f;
+    } else if (unit->m_FreezeDelay > 0.0f) {
+        unit->m_FreezeDelay -= pouch::g_PouchData->fieldTimeStep;
+    } else {
+        EntryEffect(unit->m_FreezeEffect, "Ice", "Eff_CMN_BTL_Condition_Ice_Loop");
+        f32 px, py, pz;
+        unit::LoadPartsPosition(unit->findBodyParts(), &px, &py, &pz);
+        px += unit->m_DispOffset.get_x();
+        py += unit->m_DispOffset.get_y();
+        f32 scaleX = unit->m_Width / 20.0f;
+        f32 scaleY = unit->m_Height / 36.0f;
+        f32 scale = scaleX <= scaleY ? scaleX : scaleY;
+        PlaceFreezeEffect(unit, unit->m_FreezeEffect, px + unit->m_FreezeEffectOffset.get_x(),
+                          py + (unit->m_FreezeEffectOffset.get_y() + unit->getBodyParts()->m_EffectOffsetY),
+                          pz + (unit->m_FreezeEffectOffset.get_z() - 5.0f), scale);
     }
 
     // Hidden (Vivian's shadow): only removed here, when the battle does not hide the unit.
-    if (!(g_BattleWork->m_BattleFlags2 & 1) || !(unit->m_Attribute & unit::UNITATTR_Hide)) {
+    if ((g_BattleWork->m_BattleFlags2 & 1) && (unit->m_Attribute & unit::UNITATTR_Hide)) {
+        // The original looks the body up here and does nothing with it.
+        LookUpBodyParts(unit);
+    } else {
         DeleteEffect(unit->m_HideEffect, false);
     }
 
     // Huge and tiny: smoke when the unit becomes big or small and when it is back to normal.
-    if (GetStatusTurn(unit, STATUS_BIG) == 0) {
+    if (GetStatusTurn(unit, STATUS_BIG) != 0) {
+        if (!unit->m_Big) {
+            unit->m_Big = true;
+            if (!(unit->m_Attribute & unit::UNITATTR_NoStatusEffect)) {
+                if (effect::Effect* smoke = EntrySizeSmoke(unit, unit->m_BigSmokeEffect, "big_smoke")) {
+                    smoke->setFollowUnit(unit, true, false, false);
+                }
+            }
+        }
+    } else {
         if (unit->m_Big && !(unit->m_Attribute & unit::UNITATTR_NoStatusEffect)) {
-            // The smoke of the change back to normal; its sound while the unit lives and the battle goes on.
-            math::Vec3 pos = unit->m_Position * ui::g_DispScale;
-            unit->m_BigSmokeEffect = effect::Entry(g_BattleWork->m_EffectManager, "big_smoke", "Eff_CMN_BTL_kpa_Smoke",
-                                               pos, 1.0f, math::Vec3(0.0f, 0.0f, 0.0f));
-            if (effect::Effect* smoke = unit->m_BigSmokeEffect.get()) {
-                smoke->m_FollowUnit.assign(util::GetRegistered<util::HandlePtr>(unit));
+            if (effect::Effect* smoke = EntrySizeSmoke(unit, unit->m_BigSmokeEffect, "big_smoke")) {
+                static_cast<util::HandleBase&>(smoke->m_FollowUnit) = HandleOf(unit);
                 smoke->m_Follow = true;
                 smoke->m_FollowScale = true;
+                smoke->m_FollowUnitArg2 = false;
+                smoke->m_FollowUnitArg3 = false;
             }
+            // The sound of the change back only while the unit lives and the battle goes on.
             if (unit->m_Hp > 0 && !(unit->m_UnitFlags & 0x800000) &&
                 !g_BattleWork->m_Command->checkConcluded(true) && unit->m_BaseStatusMg == 1.0f) {
                 unit->playSe("SE_EFF_Dekadeka_to_Normal", 0.0f, 1.0f, 0.0f);
             }
         }
         unit->m_Big = false;
-    } else if (!unit->m_Big) {
-        unit->m_Big = true;
-        if (!(unit->m_Attribute & unit::UNITATTR_NoStatusEffect)) {
-            SizeSmoke(unit, unit->m_BigSmokeEffect, "big_smoke");
-        }
     }
-    if (GetStatusTurn(unit, STATUS_SMALL) == 0) {
+    if (GetStatusTurn(unit, STATUS_SMALL) != 0) {
+        if (!unit->m_Small) {
+            unit->m_Small = true;
+            if (!(unit->m_Attribute & unit::UNITATTR_NoStatusEffect)) {
+                if (effect::Effect* smoke = EntrySizeSmoke(unit, unit->m_SmallSmokeEffect, "small_smoke")) {
+                    smoke->setFollowUnit(unit, true, false, false);
+                }
+            }
+        }
+    } else {
         if (unit->m_Small && !(unit->m_Attribute & unit::UNITATTR_NoStatusEffect)) {
-            // The smoke of the change back to normal; its sound while the unit lives and the battle goes on.
-            math::Vec3 pos = unit->m_Position * ui::g_DispScale;
-            unit->m_SmallSmokeEffect = effect::Entry(g_BattleWork->m_EffectManager, "small_smoke",
-                                                     "Eff_CMN_BTL_kpa_Smoke", pos, 1.0f, math::Vec3(0.0f, 0.0f, 0.0f));
-            if (effect::Effect* smoke = unit->m_SmallSmokeEffect.get()) {
-                smoke->m_FollowUnit.assign(util::GetRegistered<util::HandlePtr>(unit));
+            if (effect::Effect* smoke = EntrySizeSmoke(unit, unit->m_SmallSmokeEffect, "small_smoke")) {
+                static_cast<util::HandleBase&>(smoke->m_FollowUnit) = HandleOf(unit);
                 smoke->m_Follow = true;
                 smoke->m_FollowScale = true;
+                smoke->m_FollowUnitArg2 = false;
+                smoke->m_FollowUnitArg3 = false;
             }
+            // The sound of the change back only while the unit lives and the battle goes on.
             if (unit->m_Hp > 0 && !(unit->m_UnitFlags & 0x800000) &&
                 !g_BattleWork->m_Command->checkConcluded(true) && unit->m_BaseStatusMg == 1.0f) {
                 unit->playSe("SE_EFF_Minimini_to_Normal", 0.0f, 1.0f, 0.0f);
             }
         }
         unit->m_Small = false;
-    } else if (!unit->m_Small) {
-        unit->m_Small = true;
-        if (!(unit->m_Attribute & unit::UNITATTR_NoStatusEffect)) {
-            SizeSmoke(unit, unit->m_SmallSmokeEffect, "small_smoke");
-        }
     }
 
     // Attack up and down: placed while the status lasts, removed with it.
-    if (GetStatusTurn(unit, STATUS_TUYOTUYO) == 0) {
-        if (unit->m_TuyotuyoEffect.get() != nullptr) {
-            DeleteEffect(unit->m_TuyotuyoEffect, false);
-            unit->m_TuyotuyoEffectTime = 0.0f;
-        }
-    } else {
+    if (GetStatusTurn(unit, STATUS_TUYOTUYO) != 0) {
         PlaceAttackEffect(unit, unit->m_TuyotuyoEffect, unit->m_TuyotuyoEffectTime);
+    } else if (unit->m_TuyotuyoEffect.get() != nullptr) {
+        DeleteEffect(unit->m_TuyotuyoEffect, false);
+        unit->m_TuyotuyoEffectTime = 0.0f;
     }
-    if (GetStatusTurn(unit, STATUS_YOWAYOWA) == 0) {
-        if (unit->m_YowayowaEffect.get() != nullptr) {
-            DeleteEffect(unit->m_YowayowaEffect, false);
-            unit->m_YowayowaEffectTime = 0.0f;
-        }
-    } else {
+    if (GetStatusTurn(unit, STATUS_YOWAYOWA) != 0) {
         PlaceAttackEffect(unit, unit->m_YowayowaEffect, unit->m_YowayowaEffectTime);
+    } else if (unit->m_YowayowaEffect.get() != nullptr) {
+        DeleteEffect(unit->m_YowayowaEffect, false);
+        unit->m_YowayowaEffectTime = 0.0f;
     }
 }
 

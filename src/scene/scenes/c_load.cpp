@@ -82,13 +82,6 @@ inline const nn::util::Vector3f& LocatorPos(ui::Layer& layer, const char* name) 
                               : nn::util::Vector3f::ConstantZero;
 }
 
-// "<prefix><n>", the name of slot n's locator (n counts from 1).
-inline std::string SlotLocatorName(const char* prefix, s32 n) {
-    std::string name = prefix;
-    name += std::to_string(n).c_str();
-    return name;
-}
-
 // Undoes Layer::refresh(): shows every part and both scissor objects.
 inline void ShowParts(ui::Layer& layer) {
     for (const std::unique_ptr<ui::BindModel>& part : layer.m_Parts) {
@@ -157,7 +150,7 @@ inline bool IsText(const std::string& str, const char* text) {
 }
 
 // Starts `decl` of the "load" script on a thread of its own.
-// FAKE: always_inline (here and on PutCursor, OpenSelector, OpenMessage and CancelDelete): main
+// FAKE: always_inline (here and on PutCursor, OpenSelector and CancelDelete): main
 // inlines them at every call, but most of their calls sit where the inliner counts them cold
 // (behind several tests in a case of a large switch: threshold 45) or they cost more than 325, so
 // they stay calls.
@@ -229,12 +222,27 @@ __attribute__((always_inline)) inline void OpenSelector(C_Load& self, const char
 }
 
 // Opens a message window with `param` in front of the slots.
-__attribute__((always_inline)) inline void OpenMessage(C_Load& self, const msg::MessageParam& param) {
+inline void OpenMessage(C_Load& self, const msg::MessageParam& param) {
     msg::Manager* manager = msg::g_Manager;
     msg::Message* message = new msg::Message(manager, param);
     manager->m_Messages.push_back(*message);
     // FAKE: msg::Handle's operator= is out of line (src/script/msg.cpp); main copies the members.
     static_cast<util::HandleBase&>(self.m_Message) = msg::Handle<msg::Message>(message);
+    self.m_Message->m_Pos.set_z(LAYER_Z);
+    self.m_Message->m_OpenRequest = true;
+}
+
+// The same for the delete question.
+// FAKE: a copy of OpenMessage that builds the handle empty and links it, always inlined (so before
+// OpenMessage's call): main allocates the handle's values in other registers at the two calls and
+// does not share their code (docs/FAKES.md).
+__attribute__((always_inline)) inline void OpenDeleteMessage(C_Load& self, const msg::MessageParam& param) {
+    msg::Manager* manager = msg::g_Manager;
+    msg::Message* message = new msg::Message(manager, param);
+    manager->m_Messages.push_back(*message);
+    msg::Handle<msg::Message> handle;
+    handle.link(message);
+    static_cast<util::HandleBase&>(self.m_Message) = handle;
     self.m_Message->m_Pos.set_z(LAYER_Z);
     self.m_Message->m_OpenRequest = true;
 }
@@ -463,11 +471,13 @@ void C_Load::updateSelect() {
                 openKeyGuide(false);
             }
         }
-        break;
+        return;
     }
     case MODE_SELECT: {
         // Picking the slot to play, copy or delete.
-        if ((m_SubStep > 3 || m_SubStep == 1) && !moveCursor()) {
+        // FAKE: the branch weight here and in MODE_COPY_SELECT: main lays the buttons' code out after
+        // the window texts, so its cursor test counts as taken less than half the time (docs/FAKES.md).
+        if ((m_SubStep > 3 || m_SubStep == 1) && __builtin_expect_with_probability(!moveCursor(), true, 0.27)) {
             u32 trigger = pouch::g_PouchData->buttonTrigger;
             if ((trigger & BUTTON_DECIDE) != 0) {
                 changeMode(MODE_PLAY_DECIDE);
@@ -546,7 +556,7 @@ void C_Load::updateSelect() {
         break;
     case MODE_COPY_SELECT:
         // Picking the slot to copy to.
-        if ((m_SubStep > 3 || m_SubStep == 1) && !moveCursor()) {
+        if ((m_SubStep > 3 || m_SubStep == 1) && __builtin_expect_with_probability(!moveCursor(), true, 0.27)) {
             if ((pouch::g_PouchData->buttonTrigger & BUTTON_DECIDE) != 0) {
                 changeMode(MODE_COPY_DECIDE);
                 playArrowAnim(true);
@@ -737,14 +747,14 @@ void C_Load::updateSelect() {
         param.label = "SaveSlot_Wdw_Decide_Delete";
         param.values[0] = m_Cursor + 1;
         param.target = g_Wld->m_GfxObj->m_Scenes[0].m_SceneObj2d;
-        OpenMessage(*this, param);
+        OpenDeleteMessage(*this, param);
         return;
     }
     case MODE_DELETE_ASK2: {
         msg::MessageParam param = {};
         param.flag = true;
-        param.label = "SaveSlot_Wdw_Decide_Delete2";
         param.values[0] = m_Cursor + 1;
+        param.label = "SaveSlot_Wdw_Decide_Delete2";
         param.target = g_Wld->m_GfxObj->m_Scenes[0].m_SceneObj2d;
         m_Message->addText(param);
         return;
@@ -947,8 +957,8 @@ bool C_Load::exec() {
             save::g_Manager->m_Pouch->save(save::data::Pouch::SLOT_TEMP, nullptr);
         }
         pouch::g_PouchData->startMode = 1;
-        if (!pouch::g_PouchData->nextRunName.empty()) {
-            fade::g_Manager->setNextRun(0, pouch::g_PouchData->nextRunName.c_str(), pouch::g_PouchData->nextRunMsec);
+        if (!pouch::g_PouchData->nextFadeInfo.name.empty()) {
+            fade::g_Manager->setNextRun(0, pouch::g_PouchData->nextFadeInfo.name.c_str(), pouch::g_PouchData->nextFadeInfo.msec);
         }
         as::g_Manager->stopScripts(false);
         m_Manager->m_Params->set("mapId", pouch::g_PouchData->mapName.c_str());
@@ -1140,11 +1150,12 @@ void C_Load::setupSlot(s32 slot, s32 pouchIndex) {
             gold++;
         }
     }
+    const bool isGold = gold > 0;
     u32 marioFrame;
     if (data.kagemarioMode) {
         marioFrame = 4;
     } else if (data.isLWEmblemEquipped()) {
-        marioFrame = gold > 0 ? 8 : 3;
+        marioFrame = isGold ? 8 : 3;
     } else {
         s32 l = 0;
         for (s32 i = 0; i < pouch::BADGE_COUNT; i++) {
@@ -1153,7 +1164,7 @@ void C_Load::setupSlot(s32 slot, s32 pouchIndex) {
             }
         }
         if (l > 0) {
-            marioFrame = gold > 0 ? 6 : 1;
+            marioFrame = isGold ? 6 : 1;
         } else {
             s32 w = 0;
             for (s32 i = 0; i < pouch::BADGE_COUNT; i++) {
@@ -1162,10 +1173,10 @@ void C_Load::setupSlot(s32 slot, s32 pouchIndex) {
                 }
             }
             if (w <= 0) {
-                marioFrame = gold > 0 ? 5 : 0;
+                marioFrame = isGold ? 5 : 0;
             } else {
                 FAKE_BARRIER();
-                marioFrame = gold > 0 ? 7 : 2;
+                marioFrame = isGold ? 7 : 2;
             }
         }
     }
@@ -1274,22 +1285,27 @@ void C_Load::changeMode(s32 mode) {
     m_NextMode = mode;
     m_Timer = 0.0f;
     m_CursorLayer.refresh();
+    // FAKE: the cursor's address kept apart (docs/FAKES.md): main reads it from a base of its own.
+    s32* cursor = &m_Cursor;
+    FAKE_VALUE(cursor);
     switch (m_NextMode) {
     case MODE_KEY_TYPE_L:
     case MODE_KEY_TYPE_M:
         // Back into the window.
         for (s32 i = 0; i < SAVE_SLOT_COUNT; i++) {
-            std::string in = SlotLocatorName("Lct_In_", i + 1);
+            std::string in = "Lct_In_";
+            in += std::to_string(i + 1).c_str();
             m_SlotInPos[i] = LocatorPos(m_BaseLayer, in.c_str());
         }
         break;
     case 3:
         // The slot picked to play (3) goes to the middle, the others out.
         for (s32 i = 0; i < SAVE_SLOT_COUNT; i++) {
-            if (i == m_Cursor) {
+            if (i == *cursor) {
                 m_SlotInPos[i] = LocatorPos(m_BaseLayer, "Lct_Decide");
             } else {
-                std::string out = SlotLocatorName("Lct_Out_", i + 1);
+                std::string out = "Lct_Out_";
+                out += std::to_string(i + 1).c_str();
                 m_SlotInPos[i] = LocatorPos(m_BaseLayer, out.c_str());
             }
         }
@@ -1297,10 +1313,11 @@ void C_Load::changeMode(s32 mode) {
     case 13:
         // The slot picked to delete (13) goes to the middle, the others out.
         for (s32 i = 0; i < SAVE_SLOT_COUNT; i++) {
-            if (i == m_Cursor) {
+            if (i == *cursor) {
                 m_SlotInPos[i] = LocatorPos(m_BaseLayer, "Lct_Delete");
             } else {
-                std::string out = SlotLocatorName("Lct_Out_", i + 1);
+                std::string out = "Lct_Out_";
+                out += std::to_string(i + 1).c_str();
                 m_SlotInPos[i] = LocatorPos(m_BaseLayer, out.c_str());
             }
         }
@@ -1308,12 +1325,13 @@ void C_Load::changeMode(s32 mode) {
     case 8:
         // Copying: the slot copied to and the slot copied from.
         for (s32 i = 0; i < SAVE_SLOT_COUNT; i++) {
-            if (i == m_Cursor) {
+            if (i == *cursor) {
                 m_SlotInPos[i] = LocatorPos(m_BaseLayer, "Lct_Copy");
             } else if (i == m_Target) {
                 m_SlotInPos[i] = LocatorPos(m_BaseLayer, "Lct_Original");
             } else {
-                std::string out = SlotLocatorName("Lct_Out_", i + 1);
+                std::string out = "Lct_Out_";
+                out += std::to_string(i + 1).c_str();
                 m_SlotInPos[i] = LocatorPos(m_BaseLayer, out.c_str());
             }
         }
@@ -1321,7 +1339,8 @@ void C_Load::changeMode(s32 mode) {
     case 24:
         // The window closes: every slot out.
         for (s32 i = 0; i < SAVE_SLOT_COUNT; i++) {
-            std::string out = SlotLocatorName("Lct_Out_", i + 1);
+            std::string out = "Lct_Out_";
+            out += std::to_string(i + 1).c_str();
             m_SlotInPos[i] = LocatorPos(m_BaseLayer, out.c_str());
         }
         break;

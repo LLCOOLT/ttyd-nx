@@ -2,6 +2,7 @@
 // 0x71009afb04).
 
 #include "ui/hud/items.h"
+#include "math/math.h"
 
 #include <algorithm>
 
@@ -137,325 +138,360 @@ inline bool IsAnimPlaying(Layer& layer, s32 channel) {
     return anim != nullptr && !anim->isEnd();
 }
 
+// The local place of locator `name` of `layer`, zero when there is none.
+inline const nn::util::Vector3f& LocalPos(Layer& layer, const char* name) {
+    gfx::lct::Locator* locator = layer.findLocator(name);
+    return locator != nullptr ? static_cast<const nn::util::Vector3f&>(locator->m_LocalPos)
+                              : nn::util::Vector3f::ConstantZero;
+}
+
 }  // namespace
 
-// 0x71009b04a4
-void PartySelect::update() {
-    switch (m_State) {
+void TurnLeft(PartySelect& p);
+void TurnRight(PartySelect& p);
+
+// Moves the cursor to the partner before and turns the wheel to it.
+void TurnLeft(PartySelect& p) {
+    s32 prev = p.m_Cursor;
+    s32 next = (prev < 1 ? p.m_Count : prev) - 1;
+    p.m_Cursor = next;
+    if (prev != next) {
+        snd::se::Play("", "SE_SYS_PartyChange_Slide", snd::Fade(0.0f), 0.0f, 1.0f);
+    }
+    s32 targetParty = p.m_Party[p.m_Cursor];
+    if (p.m_Count >= 1) {
+        for (s32 i = 0; i < p.m_Count; i++) {
+            if (p.m_Party[i] == targetParty) {
+                p.m_Cursor = i;
+                f32 targetAngle = static_cast<f32>((360 / p.m_Count) * i);
+                if (p.m_Angle < targetAngle) {
+                    f32 shifted = p.m_Angle + 360.0f;
+                    p.m_TurnFrame = 0.0f;
+                    p.m_TurnFrames = 0.0f;
+                    p.m_TurnFrom = shifted;
+                    p.m_TurnTo = shifted;
+                    p.m_Angle = shifted;
+                    p.m_TurnInterp = 4;
+                }
+                if (p.m_TurnTo != targetAngle) {
+                    p.m_TurnFrame = 0.0f;
+                    p.m_TurnFrames = 6.0f;
+                    p.m_TurnFrom = p.m_Angle;
+                    p.m_TurnTo = targetAngle;
+                    p.m_TurnInterp = 4;
+                }
+            }
+        }
+    }
+}
+
+// Moves the cursor to the partner after and turns the wheel to it.
+void TurnRight(PartySelect& p) {
+    s32 prev = p.m_Cursor;
+    s32 next = prev + 1 >= p.m_Count ? 0 : prev + 1;
+    p.m_Cursor = next;
+    if (prev != next) {
+        snd::se::Play("", "SE_SYS_PartyChange_Slide", snd::Fade(0.0f), 0.0f, 1.0f);
+    }
+    s32 targetParty = p.m_Party[p.m_Cursor];
+    if (p.m_Count >= 1) {
+        for (s32 i = 0; i < p.m_Count; i++) {
+            if (p.m_Party[i] == targetParty) {
+                p.m_Cursor = i;
+                f32 targetAngle = static_cast<f32>((360 / p.m_Count) * i);
+                if (p.m_Angle > targetAngle) {
+                    f32 shifted = p.m_Angle - 360.0f;
+                    p.m_TurnFrame = 0.0f;
+                    p.m_TurnFrames = 0.0f;
+                    p.m_TurnFrom = shifted;
+                    p.m_TurnTo = shifted;
+                    p.m_Angle = shifted;
+                    p.m_TurnInterp = 4;
+                }
+                if (p.m_TurnTo != targetAngle) {
+                    p.m_TurnFrame = 0.0f;
+                    p.m_TurnFrames = 6.0f;
+                    p.m_TurnFrom = p.m_Angle;
+                    p.m_TurnTo = targetAngle;
+                    p.m_TurnInterp = 4;
+                }
+            }
+        }
+    }
+}
+
+
+// Moves the cursor with the sticks or the buttons while L is held, or closes the wheel.
+void UpdateCursor(PartySelect& p) {
+    if ((hid::g_Manager->m_PadHold & hid::PAD_L) == 0) {
+        if (p.m_Party[p.m_Cursor] == pouch::g_PouchData->followingParty) {
+            p.m_State = 6;
+        } else {
+            p.m_State = 4;
+        }
+        return;
+    }
+    u32 trigger = hid::g_Manager->m_PadTrigger;
+    if (!p.m_HadInput) {
+        if ((trigger & (hid::PAD_RS_LEFT | hid::PAD_RS_RIGHT | hid::PAD_LS_LEFT | hid::PAD_LS_RIGHT |
+                       hid::PAD_LEFT | hid::PAD_RIGHT)) == 0) {
+            return;
+        }
+        p.m_HadInput = true;
+    }
+    if ((trigger & (hid::PAD_RS_LEFT | hid::PAD_RS_RIGHT)) != 0) {
+        p.m_UseLeftStick = false;
+        p.m_UseRightStick = true;
+        p.m_UseButtons = false;
+    } else if ((trigger & (hid::PAD_LS_LEFT | hid::PAD_LS_RIGHT)) != 0) {
+        p.m_UseLeftStick = true;
+        p.m_UseRightStick = false;
+        p.m_UseButtons = false;
+    } else if ((trigger & (hid::PAD_LEFT | hid::PAD_RIGHT)) != 0) {
+        p.m_UseLeftStick = false;
+        p.m_UseRightStick = false;
+        p.m_UseButtons = true;
+    }
+    bool moveLeft = false;
+    bool moveRight = false;
+    if (p.m_UseButtons) {
+        moveLeft = (hid::g_Manager->m_PadTrigger & hid::PAD_LEFT) != 0;
+        moveRight = (hid::g_Manager->m_PadTrigger & hid::PAD_RIGHT) != 0;
+    } else if (p.m_UseRightStick) {
+        moveLeft = (hid::g_Manager->m_PadTrigger & hid::PAD_RS_LEFT) != 0;
+        moveRight = (hid::g_Manager->m_PadTrigger & hid::PAD_RS_RIGHT) != 0;
+    } else if (p.m_UseLeftStick) {
+        moveLeft = (hid::g_Manager->m_PadTrigger & hid::PAD_LS_LEFT) != 0;
+        moveRight = (hid::g_Manager->m_PadTrigger & hid::PAD_LS_RIGHT) != 0;
+    }
+    if (moveLeft) {
+        TurnLeft(p);
+    } else if (moveRight) {
+        TurnRight(p);
+    }
+}
+
+
+// Opens the wheel around Mario.
+void OpenWheel(PartySelect& p) {
+    // Opens the wheel around Mario.
+    f32 volume = snd::data::GetDefineData("SND_VOLUME_MENU_BGM")->value.f;
+    snd::g_GogoS->PauseMenuIn(0.0f, volume);
+    p.collectParty();
+    p.m_Fade.show();
+    p.m_Layer.show();
+    if (wld::fld::player::Player* mario = wld::fld::g_Manager->m_PlayerManager->find("mario")) {
+        gfx::Camera* camera = g_Wld->m_GfxObj->getCamera3d();
+        nn::util::Vector3fType screen;
+        math::Vec3 world = mario->m_Position;
+        world += math::Vec3(0.0f, 5.0f, 0.0f);
+        math::Vec3 pixel = camera->calcScreenPos(static_cast<math::Vec3*>(&screen), world)
+            ? math::Vec3(screen._v[0] * 960.0f + 960.0f, 540.0f - screen._v[1] * 540.0f, 0.0f)
+            : math::Vec3(1920.0f, 1080.0f, 1.0f);
+        if (p.m_Layer.m_Model != nullptr) {
+            f32 x = pixel.get_x() - 960.0f;
+            f32 y = 540.0f - pixel.get_y();
+            x = std::max(x, -710.0f);
+            y = std::max(y, -440.0f);
+            x = std::min(x, 710.0f);
+            y = std::min(y, 240.0f);
+            p.m_Layer.m_Model->m_Translate = float32x4_t{x, y, 0.0f, 0.0f};
+        }
+    }
+    p.m_Layer.hideLocator("Lct_KURS");
+    p.m_Layer.hideLocator("Lct_NOKT");
+    p.m_Layer.hideLocator("Lct_BOMB");
+    p.m_Layer.hideLocator("Lct_YOSB");
+    p.m_Layer.hideLocator("Lct_CLDA");
+    p.m_Layer.hideLocator("Lct_VVA");
+    p.m_Layer.hideLocator("Lct_TYUR");
+    for (s32 i = 0; i < p.m_Count; i++) {
+        s32 cursor = p.m_Cursor;
+        const char* lct = PARTY_LOCATORS[p.m_Party[i]];
+        p.m_Layer.playPartAnim(lct, "Info_PartyChange_Icon_Type", 0, false, false, false);
+        // The Yoshi's icon follows its colour.
+        s64 id = p.m_Party[i];
+        u8 color = pouch::g_PouchData->party[id].color;
+        s32 frame = ((id == pouch::PARTY_YOSHI) & (color != 0)) ? color + 6 : static_cast<s32>(id) - 1;
+        p.m_Layer.setPartAnimFrame(lct, 0, frame);
+        if (BindModel* model = p.m_Layer.findPartModel(lct)) {
+            if (gfx::ModelAnim* anim = model->m_Obj->m_AnimSet->m_Anims[0].get()) {
+                anim->m_Speed = 0.0f;
+            }
+        }
+        p.m_Layer.playPartAnim(lct, i == cursor ? "Info_PartyChange_Icon_Select" : "Info_PartyChange_Icon_Default", 1,
+                             false, false, false);
+        p.m_Layer.removeAnime(lct, 3);
+        p.m_Layer.playPartAnim(lct, "Info_PartyChange_Icon_In", 2, false, false, false);
+        p.m_Layer.showLocator(lct);
+    }
+    // The wheel starts turned to the partner following Mario.
+    s32 following = pouch::g_PouchData->followingParty;
+    for (s32 i = 0; i < p.m_Count; i++) {
+        if (p.m_Party[i] == following) {
+            s32 step = p.m_Count != 0 ? 360 / p.m_Count : 0;
+            p.m_Cursor = i;
+            f32 angle = step * i;
+            if (p.m_TurnTo != angle) {
+                p.m_TurnFrame = 0.0f;
+                p.m_TurnFrames = 0.0f;
+                p.m_TurnFrom = p.m_Angle;
+                p.m_TurnTo = angle;
+                p.m_TurnInterp = 4;
+            }
+        }
+    }
+    p.m_Layer.playAnim("Info_PartyChange_Wait", 1, false, false, false);
+    p.m_Layer.playAnim("Info_PartyChange_In", 0, true, false, false);
+    p.m_Fade.playAnim("Fade_Thin_Black_In", 0, false, false, false);
+    snd::se::Play("", "SE_SYS_PartyChange_Open", snd::Fade(0.0f), 0.0f, 1.0f);
+    p.m_State = 3;
+    p.m_UseLeftStick = false;
+    p.m_UseRightStick = false;
+    p.m_UseButtons = false;
+    p.m_HadInput = false;
+}
+
+
+// Plays the decision of the partner chosen.
+void DecidePartner(PartySelect& p) {
+    p.m_Layer.playPartAnim(PARTY_LOCATORS[p.m_Party[p.m_Cursor]], "Info_PartyChange_Icon_Decide", 3, true, false, false);
+    snd::se::Play("", "SE_SYS_PartyChange_Deside", snd::Fade(0.0f), 0.0f, 1.0f);
+    p.m_State = 5;
+}
+
+
+// Closes the wheel.
+void CloseWheel(PartySelect& p) {
+    for (s32 i = 0; i < p.m_Count; i++) {
+        p.m_Layer.playPartAnim(PARTY_LOCATORS[p.m_Party[i]], "Info_PartyChange_Icon_Out", 2, false, false, false);
+    }
+    p.m_Layer.playAnim("Info_PartyChange_Out", 0, true, false, false);
+    p.m_Fade.playAnim("Fade_Thin_Black_Out", 0, false, false, false);
+    snd::se::Play("", "SE_SYS_PartyChange_Close", snd::Fade(0.0f), 0.0f, 1.0f);
+    p.m_State = 7;
+}
+
+
+// Turns the wheel and places the icons around it.
+void UpdateWheel(PartySelect& p) {
+    // The wheel turns towards p.m_TurnTo.
+    if (p.m_TurnFrame < p.m_TurnFrames) {
+        p.m_TurnFrame = std::min(p.m_TurnFrame + 1.0f, p.m_TurnFrames);
+        p.m_Angle = intplGetValue(p.m_TurnInterp, p.m_TurnFrom, p.m_TurnTo, p.m_TurnFrame, p.m_TurnFrames);
+    } else {
+        p.m_Angle = p.m_TurnTo;
+    }
+    const nn::util::Vector3f& top = LocalPos(p.m_Layer, "Lct_Top");
+    const nn::util::Vector3f& bottom = LocalPos(p.m_Layer, "Lct_Bottom");
+    s32 ry = static_cast<s32>((top.GetY() - bottom.GetY()) * 0.5f);
+    const nn::util::Vector3f& right = LocalPos(p.m_Layer, "Lct_Right");
+    const nn::util::Vector3f& left = LocalPos(p.m_Layer, "Lct_Left");
+    if (p.m_Count >= 1) {
+        s32 rx = static_cast<s32>((right.GetX() - left.GetX()) * 0.5f);
+        for (s32 i = 0; i < p.m_Count; i++) {
+            s32 deg = static_cast<s32>(-90.0f - p.m_Angle + static_cast<f32>((360 * i) / p.m_Count));
+            f32 x = static_cast<f32>(static_cast<s32>(math::CosDeg(static_cast<f32>(deg)) * rx));
+            f32 y = static_cast<f32>(static_cast<s32>(math::SinDeg(static_cast<f32>(deg)) * ry) + ry);
+            if (!p.m_Layer.m_Parts.empty()) {
+                const char* lct = PARTY_LOCATORS[p.m_Party[i]];
+                gfx::lct::Locator* loc = p.m_Layer.findLocator(lct);
+                const char* anim = "Info_PartyChange_Icon_Default";
+                f32 lift = 0.0f;
+                if (i == p.m_Cursor && !(p.m_TurnFrame < p.m_TurnFrames)) {
+                    anim = "Info_PartyChange_Icon_Select";
+                    lift = -20.0f;
+                }
+                math::Vec3 pos(x, y, 0.0f);
+                loc->m_Translate->set(pos + math::Vec3(0.0f, lift, 0.0f));
+                p.m_Layer.playPartAnim(lct, anim, 1, false, false, false);
+            }
+        }
+    }
+    p.m_Fade.update();
+    p.m_Layer.update();
+}
+
+
+// Swaps the partner in a script context.
+void ChangeParty(u32 id) {
+    as::ContextHandle context = as::g_Manager->createNamedContext(
+        "ui_party_change", as::ScriptHandle(), "void party::ui_party_change()", 0, 0x40, 2);
+    as::string name(id >= pouch::PARTY_COUNT ? "不明" : wld::fld::party::g_PartyNames[id]);
+    if (as::Context* ctx = context.get()) {
+        ctx->m_LocalWork[0] = name;
+        as::g_Manager->executeContext(context);
+    }
+}
+
+
+// Runs the step the wheel is at.
+void UpdateStep(PartySelect& p) {
+    switch (p.m_State) {
     case 0:
-        if (!prepare()) {
+        if (!p.prepare()) {
             break;
         }
-        m_State++;
+        p.m_State++;
         break;
     case 2: {
-        // Opens the wheel around Mario.
-        snd::g_GogoS->PauseMenuIn(0.0f, snd::data::GetDefineData("SND_VOLUME_MENU_BGM")->value.f);
-        collectParty();
-        m_Fade.show();
-        m_Layer.show();
-        if (wld::fld::player::Player* mario = wld::fld::g_Manager->m_PlayerManager->find("mario")) {
-            if (m_Layer.m_Model != nullptr) {
-                math::Vec3 world = mario->m_Position + math::Vec3(0.0f, 5.0f, 0.0f);
-                math::Vec3 screen;
-                gfx::Camera* cam = wld::g_GfxObj->m_Scenes[wld::g_GfxObj->m_SceneIndex ? 1 : 0].m_Camera3d;
-                f32 x = 0.0f;
-                f32 y = 0.0f;
-                if (cam->calcScreenPos(&screen, world)) {
-                    x = screen.get_x() * 960.0f;
-                    y = screen.get_y() * 540.0f;
-                }
-                x = std::clamp(x, -710.0f, 710.0f);
-                y = std::clamp(y, -440.0f, 240.0f);
-                m_Layer.m_Model->m_Translate = float32x4_t{x, y, 0.0f, 0.0f};
-            }
-        }
-        m_Layer.hideLocator("Lct_KURS");
-        m_Layer.hideLocator("Lct_NOKT");
-        m_Layer.hideLocator("Lct_BOMB");
-        m_Layer.hideLocator("Lct_YOSB");
-        m_Layer.hideLocator("Lct_CLDA");
-        m_Layer.hideLocator("Lct_VVA");
-        m_Layer.hideLocator("Lct_TYUR");
-        for (s32 i = 0; i < m_Count; i++) {
-            s32 cursor = m_Cursor;
-            const char* lct = PARTY_LOCATORS[m_Party[i]];
-            m_Layer.playPartAnim(lct, "Info_PartyChange_Icon_Type", 0, false, false, false);
-            // The Yoshi's icon follows its colour.
-            s32 id = m_Party[i];
-            u8 color = pouch::g_PouchData->party[id].color;
-            s32 frame = color != 0 && id == pouch::PARTY_YOSHI ? color + 6 : id - 1;
-            m_Layer.setPartAnimFrame(lct, 0, frame);
-            if (BindModel* model = m_Layer.findPartModel(lct)) {
-                if (gfx::ModelAnim* anim = model->m_Obj->m_AnimSet->m_Anims[0].get()) {
-                    anim->m_Speed = 0.0f;
-                }
-            }
-            m_Layer.playPartAnim(lct, i == cursor ? "Info_PartyChange_Icon_Select" : "Info_PartyChange_Icon_Default", 1,
-                                 false, false, false);
-            m_Layer.removeAnime(lct, 3);
-            m_Layer.playPartAnim(lct, "Info_PartyChange_Icon_In", 2, false, false, false);
-            m_Layer.showLocator(lct);
-        }
-        // The wheel starts turned to the partner following Mario.
-        for (s32 i = 0; i < m_Count; i++) {
-            if (m_Party[i] == pouch::g_PouchData->followingParty) {
-                s32 step = m_Count != 0 ? 360 / m_Count : 0;
-                m_Cursor = i;
-                f32 angle = step * i;
-                if (m_TurnTo != angle) {
-                    m_TurnFrame = 0.0f;
-                    m_TurnFrames = 0.0f;
-                    m_TurnFrom = m_Angle;
-                    m_TurnTo = angle;
-                    m_TurnInterp = 4;
-                }
-            }
-        }
-        m_Layer.playAnim("Info_PartyChange_Wait", 1, false, false, false);
-        m_Layer.playAnim("Info_PartyChange_In", 0, true, false, false);
-        m_Fade.playAnim("Fade_Thin_Black_In", 0, false, false, false);
-        snd::se::Play("", "SE_SYS_PartyChange_Open", snd::Fade(0.0f), 0.0f, 1.0f);
-        m_State = 3;
+        OpenWheel(p);
         break;
     }
     case 3: {
-        if ((hid::g_Manager->m_PadHold & hid::PAD_L) == 0) {
-            if (m_Party[m_Cursor] == pouch::g_PouchData->followingParty) {
-                m_State = 6;
-            } else {
-                m_State = 4;
-            }
-            break;
-        }
-        u32 repeat = hid::g_Manager->m_PadRepeat;
-        if (!m_HadInput) {
-            if ((repeat & (hid::PAD_RS_LEFT | hid::PAD_RS_RIGHT | hid::PAD_LS_LEFT | hid::PAD_LS_RIGHT |
-                           hid::PAD_LEFT | hid::PAD_RIGHT)) == 0) {
-                break;
-            }
-            m_HadInput = true;
-        }
-        bool moveLeft = false;
-        bool moveRight = false;
-        if ((repeat & (hid::PAD_RS_LEFT | hid::PAD_RS_RIGHT)) != 0) {
-            m_HoldLeft = true;
-            m_HoldRight = false;
-            m_UseShoulder = false;
-            moveLeft = (repeat & hid::PAD_RS_LEFT) != 0;
-            moveRight = (repeat & hid::PAD_RS_RIGHT) != 0;
-        } else if ((repeat & (hid::PAD_LS_LEFT | hid::PAD_LS_RIGHT)) != 0) {
-            m_HoldLeft = false;
-            m_HoldRight = true;
-            m_UseShoulder = false;
-            moveLeft = (repeat & hid::PAD_LS_LEFT) != 0;
-            moveRight = (repeat & hid::PAD_LS_RIGHT) != 0;
-        } else if ((repeat & (hid::PAD_LEFT | hid::PAD_RIGHT)) != 0) {
-            m_HoldLeft = false;
-            m_HoldRight = false;
-            m_UseShoulder = true;
-            moveLeft = (repeat & hid::PAD_LEFT) != 0;
-            moveRight = (repeat & hid::PAD_RIGHT) != 0;
-        } else if (m_UseShoulder) {
-            moveLeft = (repeat & hid::PAD_LEFT) != 0;
-            moveRight = (repeat & hid::PAD_RIGHT) != 0;
-        } else if (m_HoldRight) {
-            moveLeft = (repeat & hid::PAD_LS_LEFT) != 0;
-            moveRight = (repeat & hid::PAD_LS_RIGHT) != 0;
-        } else if (m_HoldLeft) {
-            moveLeft = (repeat & hid::PAD_RS_LEFT) != 0;
-            moveRight = (repeat & hid::PAD_RS_RIGHT) != 0;
-        }
-        if (moveLeft) {
-            s32 prev = m_Cursor;
-            s32 next = m_Cursor < 1 ? m_Count - 1 : m_Cursor - 1;
-            m_Cursor = next;
-            if (prev != next) {
-                snd::se::Play("", "SE_SYS_PartyChange_Slide", snd::Fade(0.0f), 0.0f, 1.0f);
-            }
-            if (m_Count >= 1) {
-                s32 targetParty = m_Party[m_Cursor];
-                for (s32 i = 0; i < m_Count; i++) {
-                    if (m_Party[i] == targetParty) {
-                        m_Cursor = i;
-                        f32 targetAngle = static_cast<f32>((360 / m_Count) * i);
-                        if (m_Angle >= targetAngle) {
-                            f32 shifted = m_Angle - 360.0f;
-                            m_TurnFrame = 0.0f;
-                            m_TurnFrom = shifted;
-                            m_TurnTo = shifted;
-                            m_Angle = shifted;
-                            m_TurnInterp = 4;
-                            if (shifted != targetAngle) {
-                                m_TurnFrames = 6.0f;
-                                m_TurnFrom = shifted;
-                                m_TurnTo = targetAngle;
-                                m_TurnInterp = 4;
-                            }
-                        } else if (m_TurnTo != targetAngle) {
-                            m_TurnFrame = 0.0f;
-                            m_TurnFrames = 6.0f;
-                            m_TurnFrom = m_Angle;
-                            m_TurnTo = targetAngle;
-                            m_TurnInterp = 4;
-                        }
-                    }
-                }
-            }
-        } else if (moveRight) {
-            s32 prev = m_Cursor;
-            s32 next = m_Cursor + 1 >= m_Count ? 0 : m_Cursor + 1;
-            m_Cursor = next;
-            if (prev != next) {
-                snd::se::Play("", "SE_SYS_PartyChange_Slide", snd::Fade(0.0f), 0.0f, 1.0f);
-            }
-            if (m_Count >= 1) {
-                s32 targetParty = m_Party[m_Cursor];
-                for (s32 i = 0; i < m_Count; i++) {
-                    if (m_Party[i] == targetParty) {
-                        m_Cursor = i;
-                        f32 targetAngle = static_cast<f32>((360 / m_Count) * i);
-                        if (m_Angle < targetAngle) {
-                            f32 shifted = m_Angle + 360.0f;
-                            m_TurnFrame = 0.0f;
-                            m_TurnFrom = shifted;
-                            m_TurnTo = shifted;
-                            m_Angle = shifted;
-                            m_TurnInterp = 4;
-                            if (shifted != targetAngle) {
-                                m_TurnFrames = 6.0f;
-                                m_TurnFrom = shifted;
-                                m_TurnTo = targetAngle;
-                                m_TurnInterp = 4;
-                            }
-                        } else if (m_TurnTo != targetAngle) {
-                            m_TurnFrame = 0.0f;
-                            m_TurnFrames = 6.0f;
-                            m_TurnFrom = m_Angle;
-                            m_TurnTo = targetAngle;
-                            m_TurnInterp = 4;
-                        }
-                    }
-                }
-            }
-        }
+        UpdateCursor(p);
         break;
     }
     case 4:
-        m_Layer.playPartAnim(PARTY_LOCATORS[m_Party[m_Cursor]], "Info_PartyChange_Icon_Decide", 3, true, false, false);
-        snd::se::Play("", "SE_SYS_PartyChange_Deside", snd::Fade(0.0f), 0.0f, 1.0f);
-        m_State = 5;
+        DecidePartner(p);
         break;
     case 5: {
         // Waits for the decision animation of the partner's icon.
-        BindModel* model = m_Layer.findPartModel(PARTY_LOCATORS[m_Party[m_Cursor]]);
+        BindModel* model = p.m_Layer.findPartModel(PARTY_LOCATORS[p.m_Party[p.m_Cursor]]);
         if (model != nullptr) {
             gfx::ModelAnim* anim = model->m_Obj->m_AnimSet->m_Anims[3].get();
             if (anim != nullptr && !anim->isEnd()) {
                 break;
             }
         }
-        m_State = 6;
+        p.m_State = 6;
         break;
     }
     case 6:
-        for (s32 i = 0; i < m_Count; i++) {
-            m_Layer.playPartAnim(PARTY_LOCATORS[m_Party[i]], "Info_PartyChange_Icon_Out", 2, false, false, false);
-        }
-        m_Layer.playAnim("Info_PartyChange_Out", 0, true, false, false);
-        m_Fade.playAnim("Fade_Thin_Black_Out", 0, false, false, false);
-        snd::se::Play("", "SE_SYS_PartyChange_Close", snd::Fade(0.0f), 0.0f, 1.0f);
-        m_State = 7;
+        CloseWheel(p);
         break;
     case 7:
-        if (IsAnimPlaying(m_Layer, 0)) {
+        if (IsAnimPlaying(p.m_Layer, 0)) {
             break;
         }
-        m_State = 8;
+        p.m_State = 8;
         break;
     case 8: {
-        u32 id = m_Party[m_Cursor];
+        u32 id = p.m_Party[p.m_Cursor];
         if (static_cast<u32>(pouch::g_PouchData->followingParty) != id) {
-            // Swaps the partner in a script context.
-            as::ContextHandle context = as::g_Manager->createNamedContext(
-                "ui_party_change", as::ScriptHandle(), "void party::ui_party_change()", 0, 0x40, 2);
-            as::string name(id < pouch::PARTY_COUNT ? wld::fld::party::g_PartyNames[id] : "");
-            if (as::Context* ctx = context.get()) {
-                ctx->m_LocalWork[0] = name;
-                if (context.get()->m_State == as::Context::STATE_RUNNING) {
-                    as::g_Manager->executeContext(context.get(), false, std::function<void(as::Context*)>(), false);
-                    as::g_Manager->executeInherited();
-                }
-            }
+            ChangeParty(id);
         }
-        snd::g_GogoS->ResumeMenuOut(snd::data::GetDefineData("SND_FADE_MENU_OUT")->value.f);
-        m_Fade.hide();
-        m_Layer.hide();
+        f32 fade = snd::data::GetDefineData("SND_FADE_MENU_OUT")->value.f;
+        snd::g_GogoS->ResumeMenuOut(fade);
+        p.m_Fade.hide();
+        p.m_Layer.hide();
         wld::fld::player::Player* mario = wld::fld::g_Manager->m_PlayerManager->find("mario");
         if (mario != nullptr) {
             mario->m_StopWait->restart(mario, "Menu", true);
         }
         sys::g_SystemFlagsIgnored |= sys::SYSTEM_FLAG_MENU;
-        m_State = 1;
+        p.m_State = 1;
         break;
     }
     default:
         break;
     }
-    // The wheel turns towards m_TurnTo.
-    if (m_TurnFrame < m_TurnFrames) {
-        m_TurnFrame = std::min(m_TurnFrame + 1.0f, m_TurnFrames);
-        m_Angle = intplGetValue(m_TurnInterp, m_TurnFrom, m_TurnTo, m_TurnFrame, m_TurnFrames);
-    } else {
-        m_Angle = m_TurnTo;
-    }
-    gfx::lct::Locator* top = m_Layer.findLocator("Lct_Top");
-    gfx::lct::Locator* bottom = m_Layer.findLocator("Lct_Bottom");
-    gfx::lct::Locator* right = m_Layer.findLocator("Lct_Right");
-    gfx::lct::Locator* left = m_Layer.findLocator("Lct_Left");
-    if (m_Count >= 1) {
-        const nn::util::Vector3f& zero = nn::util::Vector3f::ConstantZero;
-        f32 topY = (top != nullptr ? static_cast<const nn::util::Vector3f&>(top->m_LocalPos) : zero).GetY();
-        f32 bottomY = (bottom != nullptr ? static_cast<const nn::util::Vector3f&>(bottom->m_LocalPos) : zero).GetY();
-        f32 rightX = (right != nullptr ? static_cast<const nn::util::Vector3f&>(right->m_LocalPos) : zero).GetX();
-        f32 leftX = (left != nullptr ? static_cast<const nn::util::Vector3f&>(left->m_LocalPos) : zero).GetX();
-        s32 ry = static_cast<s32>((topY - bottomY) * 0.5f);
-        s32 rx = static_cast<s32>((rightX - leftX) * 0.5f);
-        for (s32 i = 0; i < m_Count; i++) {
-            s32 deg = static_cast<s32>(-90.0f - m_Angle + static_cast<f32>((360 * i) / m_Count));
-            f32 rad = nn::util::DegreeToRadian(static_cast<f32>(deg));
-            f32 c = nn::util::CosEst(rad);
-            f32 s = nn::util::SinEst(rad);
-            if (!m_Layer.m_Parts.empty()) {
-                const char* lct = PARTY_LOCATORS[m_Party[i]];
-                gfx::lct::Locator* loc = m_Layer.findLocator(lct);
-                bool selected = (i == m_Cursor && m_TurnFrame >= m_TurnFrames);
-                f32 yOffset = selected ? -20.0f : 0.0f;
-                const char* anim = selected ? "Info_PartyChange_Icon_Select" : "Info_PartyChange_Icon_Default";
-                f32 x = static_cast<f32>(static_cast<s32>(c * rx));
-                f32 y = static_cast<f32>(static_cast<s32>(s * ry)) + yOffset;
-                loc->m_Translate->setX(x);
-                loc->m_Translate->setY(y);
-                loc->m_Translate->setZ(0.0f);
-                m_Layer.playPartAnim(lct, anim, 1, false, false, false);
-            }
-        }
-    }
-    m_Fade.update();
-    m_Layer.update();
 }
 
-// UseItem's party table (ui/hud/items.h). Its owner is not known: main reaches it through the GOT
-// from UseItem::update, so it is defined outside ui/hud/use_item.
-UseItemParty g_UseItemParties[7] = {
-    {1, "name_party0", {}},
-    {2, "name_party1", {}},
-    {5, "name_party4", {}},
-    {4, "name_party3_naming", {}},
-    {6, "name_party5", {}},
-    {3, "name_party2", {}},
-    {7, "name_party6", {}},
-};
-
+// 0x71009b04a4
+void PartySelect::update() {
+    UpdateStep(*this);
+    UpdateWheel(*this);
+}
 }  // namespace hud
 }  // namespace ui

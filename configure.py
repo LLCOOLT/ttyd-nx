@@ -19,6 +19,7 @@ defaults to 101), so they did not change with the switch.
 import argparse
 import glob
 import os
+import shutil
 import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "tools"))
@@ -98,7 +99,8 @@ SND_GAME = ["battle", "battle_data", "custom_bgm", "custom_ff", "fnd/vec3", "fx/
 # Header sets (docs/TOOLCHAIN.md, "System headers"):
 #   stubs  - tools/stubsys: minimal hand-written C headers, no C++ standard library.
 #   libcxx - libc++ 13 + musl C headers from the Zig install, configured by tools/libcxx/__config_site.
-ARGTEMP_UNITS = ["ui_bakugame", "ui_power_gauge_lv2", "ui_deka", "ui_button_down", "ui_signal_timing"]
+ARGTEMP_UNITS = ["ui_bakugame", "ui_power_gauge_lv2", "ui_deka", "ui_button_down", "ui_signal_timing",
+                 "ui_repeat_dly_lv", "ui_ring_command"]
 ARGTEMP_START_ONLY = ["-mllvm", "-clang-argtemp-lifetime=9"]
 AREAS = [
     # -fno-finite-loops: the game keeps empty loops that C++11 forward-progress rules let clang delete.
@@ -336,7 +338,10 @@ def main():
         cache_dir = None if is_zig else lto_cache(ld, mllvm)
         lto_cache_opts = [f"--thinlto-cache-dir={cache_dir}",
                           f"--thinlto-cache-policy={LTO_CACHE_POLICY}"] if cache_dir else []
-        n.rule("lto_link", f"{ld} {' '.join(LTO_LINK + mllvm + lto_cache_opts + lto_jobs())} --version-script $map -o $out @$out.rsp",
+        # Worktrees that link the same version at the same time would each optimise every module: queue them, so the
+        # first fills the cache and the others reuse it.
+        queue = f"flock {cache_dir}/link.lock " if cache_dir and shutil.which("flock") else ""
+        n.rule("lto_link", f"{queue}{ld} {' '.join(LTO_LINK + mllvm + lto_cache_opts + lto_jobs())} --version-script $map -o $out @$out.rsp",
                rspfile="$out.rsp", rspfile_content="$in", description="LTO $out")
         n.rule("configure", f"{posix(sys.executable)} configure.py --compiler {posix(a.compiler)} "
                             f"--clang-headers {posix(a.clang_headers)} --zig-lib {posix(a.zig_lib)}"

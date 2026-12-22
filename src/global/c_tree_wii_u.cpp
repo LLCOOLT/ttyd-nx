@@ -405,15 +405,65 @@ const char* collision::dbg::DebugFlag::GetGroup() const {
 
 // The bounds the loader keeps of every face of the scene's mesh (CCollisionScene::m_FaceWork).
 struct FaceBounds {
-    f32 m_Min[4];
-    f32 m_Max[4];
+    math::Vec3 m_Min;
+    math::Vec3 m_Max;
 };
 
-// The little-endian word at `cursor` (unaligned).
+// Grows the box `min`-`max` to hold `pos`.
+static inline void ExtendBounds(math::Vec3* min, math::Vec3* max, const math::Vec3& pos) {
+    min->set_x((min->get_x() > pos.get_x() ? pos : *min).get_x());
+    max->set_x((max->get_x() < pos.get_x() ? pos : *max).get_x());
+    min->set_y((min->get_y() > pos.get_y() ? pos : *min).get_y());
+    max->set_y((max->get_y() < pos.get_y() ? pos : *max).get_y());
+    min->set_z((min->get_z() > pos.get_z() ? pos : *min).get_z());
+    max->set_z((max->get_z() < pos.get_z() ? pos : *max).get_z());
+}
+
+// A little-endian word of the file, kept as its bytes: main puts the value together again where it is used.
+struct FileWord {
+    u8 m_Bytes[4];
+
+    // FAKE: the annotations keep main's or-tree, ((b3 << 24 | b2 << 16) | b1 << 8) | b0 (lsl, bfi, bfi, orr), and one
+    // tree per use (as CMeshWiiU::Load's version).
+    u32 Get() const {
+        u32 hi = __builtin_annotation(
+            (static_cast<u32>(m_Bytes[3]) << 24) | (static_cast<u32>(m_Bytes[2]) << 16), "fake");
+        return __builtin_annotation(hi | (static_cast<u32>(m_Bytes[1]) << 8), "fake") | static_cast<u32>(m_Bytes[0]);
+    }
+};
+
+// Reads `count` values into `values`.
+template <typename T>
+static inline void ReadArray(CCollisionReader& reader, T* values, u64 count) {
+    for (u64 i = 0; i < count; i++) {
+        reader.Read(&values[i]);
+    }
+}
+
+// Memory for `count` values of type T.
+template <typename T>
+static inline T* AllocArray(u64 count) {
+    return static_cast<T*>(mem::g_Manager->Alloc(count * sizeof(T), 0x10, 0));
+}
+
+// The part of every face: the last one whose first face is not after it.
+static inline void FindFaceParts(u16* words, u32 faceCount, const u32* starts, u32 parts) {
+    if (parts < 2) {
+        memset(words, 0, faceCount * sizeof(u16));
+        return;
+    }
+    u32 part = 0;
+    for (u32 face = 0; face < faceCount; face++) {
+        while (part < parts - 1 && starts[part + 1] <= face) {
+            part++;
+        }
+        words[face] = part;
+    }
+}
+
 // 0x710021cbe4
-// TODO: not byte-identical (3488 bytes of 3692): the original keeps the version word as four
-// separate byte values and rebuilds the part count from them at each use, builds the per-face
-// bounds with vector selects, and calls the model's slots through its vtable.
+// TODO: not byte-identical (3640 bytes of 3692): main spills the high byte of the part count and keeps the version's
+// third byte in a register (ours the other way round), and clears the w lane of the bounds' minimum once more.
 void CCollisionSceneWiiU::Load(const void* data) {
     if (m_Parts.m_NameOffsets != nullptr) {
         return;
@@ -426,98 +476,103 @@ void CCollisionSceneWiiU::Load(const void* data) {
     // The parts: a version (0x10001 or 0x10002) and the count, or the count alone. The Wii U
     // files of the version 0x10002 keep each part's collision kinds as a 64-bit mask (the first
     // word is its low half), the older ones as 32 bits.
-    u32 version;
-    reader.Read(&version);
-    u32 count = version;
+    FileWord partCount;
+    reader.Read(&partCount);
+    FileWord version = partCount;
+    u32 count = partCount.Get();
     if (count == 0x2000100 || count == 0x1000100) {
         m_Marked = true;
-        version = 0;
+        version = {};
     } else if (count - 0x10001 < 2) {
-        reader.Read(&count);
+        reader.Read(&partCount);
+        count = partCount.Get();
     } else {
-        version = 0;
+        version = {};
     }
     m_Parts.m_Count = count;
-    m_Parts.m_NameOffsets = static_cast<u32*>(mem::g_Manager->Alloc(count * sizeof(u32), 0x10, 0));
-    m_Parts.m_FaceStarts = static_cast<u32*>(mem::g_Manager->Alloc((count + 1) * sizeof(u32), 0x10, 0));
+    u32* nameOffsets = AllocArray<u32>(count);
+    m_Parts.m_NameOffsets = nameOffsets;
+    m_Parts.m_FaceStarts = AllocArray<u32>(count + 1);
     m_Parts.m_FaceStarts[count] = 0;
-    m_Parts.m_Words = static_cast<u32*>(mem::g_Manager->Alloc(count * sizeof(u32), 0x10, 0));
-    m_Parts.m_Attributes = static_cast<u64*>(mem::g_Manager->Alloc(count * sizeof(u64), 0x10, 0));
-    m_Parts.m_Flags = static_cast<u32*>(mem::g_Manager->Alloc(count * sizeof(u32), 0x10, 0));
-    m_Parts.m_Disabled = static_cast<u32*>(mem::g_Manager->Alloc(count * sizeof(u32), 0x10, 0));
-    m_Parts.m_Groups = static_cast<u16*>(mem::g_Manager->Alloc(count * sizeof(u16), 0x10, 0));
-    for (u32 i = 0; i < count; i++) {
-        reader.Read(&m_Parts.m_NameOffsets[i]);
-    }
-    for (u32 i = 0; i < count; i++) {
-        reader.Read(&m_Parts.m_FaceStarts[i]);
-    }
-    for (u32 i = 0; i < count; i++) {
-        reader.Read(&m_Parts.m_Words[i]);
+    m_Parts.m_Words = AllocArray<u32>(count);
+    m_Parts.m_Attributes = AllocArray<u64>(count);
+    m_Parts.m_Flags = AllocArray<u32>(count);
+    m_Parts.m_Disabled = AllocArray<u32>(count);
+    m_Parts.m_Groups = AllocArray<u16>(count);
+    if (count != 0) {
+        ReadArray(reader, nameOffsets, count);
+        count = partCount.Get();
+        ReadArray(reader, m_Parts.m_FaceStarts, count);
+        ReadArray(reader, m_Parts.m_Words, count);
     }
 
     // Version 0x10002 keeps the attributes as u64; the others as u32.
-    if (version == 0x10002) {
-        for (u32 i = 0; i < count; i++) {
-            reader.Read(&m_Parts.m_Attributes[i]);
-        }
+    u32 kind = version.Get();
+    if (kind == 0x10002) {
+        ReadArray(reader, m_Parts.m_Attributes, partCount.Get());
     } else {
-        u32* attributes = static_cast<u32*>(mem::g_Manager->Alloc(count * sizeof(u32), 0x10, 0));
-        for (u32 i = 0; i < count; i++) {
-            reader.Read(&attributes[i]);
-        }
+        count = partCount.Get();
+        u32* attributes = AllocArray<u32>(count);
+        ReadArray(reader, attributes, count);
         for (u32 i = 0; i < count; i++) {
             m_Parts.m_Attributes[i] = attributes[i];
         }
-        mem::g_Manager->Free(attributes);
+        delete[] attributes;
     }
 
     // The flag words of the parts (the surface material in the version 0x10002 files): read as
     // they come, through a temporary array in 0x10001, and cleared in the older files.
-    if (version == 0x10001) {
-        u32* flags = static_cast<u32*>(mem::g_Manager->Alloc(count * sizeof(u32), 0x10, 0));
-        for (u32 i = 0; i < count; i++) {
-            reader.Read(&flags[i]);
-        }
-        for (u32 i = 0; i < count; i++) {
-            m_Parts.m_Flags[i] = flags[i];
-        }
-        mem::g_Manager->Free(flags);
-    } else if (version == 0x10002) {
-        for (u32 i = 0; i < count; i++) {
-            reader.Read(&m_Parts.m_Flags[i]);
+    // FAKE: (docs/FAKES.md) the version test below is made again after the attributes, as in main (jump threading joins
+    // the two otherwise).
+    FAKE_VALUE(kind);
+    u64 total;
+    if (kind != 0x10001) {
+        if (kind == 0x10002) {
+            total = partCount.Get();
+            ReadArray(reader, m_Parts.m_Flags, total);
+        } else {
+            // FAKE: (docs/FAKES.md) keeps the count's or-tree in each arm (the compiler hoists the common start).
+            FAKE_BARRIER();
+            count = partCount.Get();
+            total = 0;
+            if (count != 0) {
+                total = count;
+                memset(m_Parts.m_Flags, 0, total * sizeof(u32));
+            }
         }
     } else {
-        memset(m_Parts.m_Flags, 0, count * sizeof(u32));
+        total = partCount.Get();
+        u32* flags = AllocArray<u32>(total);
+        ReadArray(reader, flags, total);
+        for (u64 i = 0; i < total; i++) {
+            m_Parts.m_Flags[i] = flags[i];
+        }
+        delete[] flags;
     }
-    for (u32 i = 0; i < count; i++) {
-        reader.Read(&m_Parts.m_Disabled[i]);
-    }
-    for (u32 i = 0; i < count; i++) {
-        reader.Read(&m_Parts.m_Groups[i]);
-    }
+    ReadArray(reader, m_Parts.m_Disabled, total);
+    ReadArray(reader, m_Parts.m_Groups, total);
 
     // The pool of the parts' names.
     reader.Read(&m_Parts.m_NamePoolSize);
     u32 poolSize = m_Parts.m_NamePoolSize;
-    m_Parts.m_NamePool = static_cast<char*>(mem::g_Manager->Alloc(poolSize, 0x10, 0));
-    for (u32 i = 0; i < poolSize; i++) {
-        reader.Read(&m_Parts.m_NamePool[i]);
-    }
+    char* names = AllocArray<char>(poolSize);
+    m_Parts.m_NamePool = names;
+    ReadArray(reader, names, poolSize);
 
     // The collision group table.
     reader.Read(&m_GroupNodeCount);
     if (m_GroupNodeCount == 0) {
         m_GroupNodes = nullptr;
     } else {
-        m_GroupNodes = static_cast<GroupNode*>(mem::g_Manager->Alloc(m_GroupNodeCount * sizeof(GroupNode), 0x10, 0));
-        for (u32 i = 0; i < m_GroupNodeCount; i++) {
-            reader.Read(&m_GroupNodes[i]);
-        }
+        u32 nodeCount = m_GroupNodeCount;
+        GroupNode* nodes = AllocArray<GroupNode>(nodeCount);
+        m_GroupNodes = nodes;
+        ReadArray(reader, nodes, nodeCount);
     }
 
     // The scene's mesh, then the model's: a header of 0x24 bytes with the mesh count at 8.
     m_Mesh.Load(&reader);
+    count = partCount.Get();
     m_Parts.m_FaceStarts[count] = m_Mesh.m_FaceCount;
     reader.Skip(8);
     u32 meshCount;
@@ -541,32 +596,30 @@ void CCollisionSceneWiiU::Load(const void* data) {
     u32 faceCount = m_Mesh.m_FaceCount;
     if (faceCount == 0) {
         m_FaceWork = nullptr;
+        // FAKE: (docs/FAKES.md) keeps the store of m_FaceWork in each arm.
+        FAKE_BARRIER();
     } else {
         u16* words = static_cast<u16*>(mem::g_Manager->Alloc(faceCount * sizeof(u16), 0x10, 0));
-        if (m_Parts.m_Count < 2) {
-            memset(words, 0, faceCount * sizeof(u16));
-        } else {
-            u32 part = 0;
-            for (u32 face = 0; face < faceCount; face++) {
-                while (part < m_Parts.m_Count - 1 && m_Parts.m_FaceStarts[part + 1] <= face) {
-                    part++;
-                }
-                words[face] = part;
-            }
-        }
+        u32 parts = m_Parts.m_Count;
+        FindFaceParts(words, faceCount, m_Parts.m_FaceStarts, parts);
         m_FaceWords = words;
 
         FaceBounds* bounds = static_cast<FaceBounds*>(mem::g_Manager->Alloc(faceCount * sizeof(FaceBounds), 0x10, 0));
         memset(bounds, 0, faceCount * sizeof(FaceBounds));
-        for (u32 face = 0; face < faceCount; face++) {
-            const CMeshT::Face& source = m_Mesh.m_Faces[face];
-            const CMeshT::Vertex& a = m_Mesh.m_Vertices[source.m_Indices[0]];
-            const CMeshT::Vertex& b = m_Mesh.m_Vertices[source.m_Indices[1]];
-            const CMeshT::Vertex& c = m_Mesh.m_Vertices[source.m_Indices[2]];
-            for (u32 axis = 0; axis < 3; axis++) {
-                bounds[face].m_Min[axis] = std::min(std::min(a.m_Pos[axis], b.m_Pos[axis]), c.m_Pos[axis]);
-                bounds[face].m_Max[axis] = std::max(std::max(a.m_Pos[axis], b.m_Pos[axis]), c.m_Pos[axis]);
-            }
+        const CMeshT::Face* faces = m_Mesh.m_Faces;
+        const CMeshT::Vertex* vertices = m_Mesh.m_Vertices;
+        for (u32 face = 0; face != faceCount; face++) {
+            const CMeshT::Face& source = faces[face];
+            const math::Vec3& a = *reinterpret_cast<const math::Vec3*>(vertices[source.m_Indices[0]].m_Pos);
+            const math::Vec3& b = *reinterpret_cast<const math::Vec3*>(vertices[source.m_Indices[1]].m_Pos);
+            const math::Vec3& c = *reinterpret_cast<const math::Vec3*>(vertices[source.m_Indices[2]].m_Pos);
+            math::Vec3 max = a;
+            max.set_z(a.get_z());
+            math::Vec3 min(max);
+            ExtendBounds(&min, &max, b);
+            ExtendBounds(&min, &max, c);
+            bounds[face].m_Min = min;
+            bounds[face].m_Max = max;
         }
         m_FaceWork = reinterpret_cast<u8*>(bounds);
     }

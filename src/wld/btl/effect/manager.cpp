@@ -69,7 +69,10 @@ EffectHandle FinishSplit(Manager* owner, Effect* effect) {
 
 }  // namespace
 
-Manager::Manager() : m_Owner(nullptr), m_List(), m_Alloc() {}
+Manager::Manager(void* owner) : m_Owner(owner) {
+    new (&m_Alloc) util::FastAllocLite<Effect, 0>;
+    m_Alloc.Initialize(0x200, 0x20);
+}
 
 // 0x71007ace48 (the deleting destructor 0x71007acf9c follows it)
 Manager::~Manager() {

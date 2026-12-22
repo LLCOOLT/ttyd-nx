@@ -46,12 +46,29 @@ s32 FindStencilLayer(const element::Element* e) {
     return static_cast<EventFilterComponent*>(it->second)->m_LayerId << 1;
 }
 
-// Binds the depth-stencil target alone: the mask passes write only the stencil.
-void BindDepthOnly(CommandBuffer& buffer, nn::gfx::DepthStencilView* depth) {
-    if (depth != nullptr) {
-        nvnCommandBufferSetRenderTargets(buffer.currentNvn(), 0, nullptr, nullptr, depth->ToData()->pNvnTexture,
-                                         depth->ToData()->pNvnTextureView);
+// The frame buffer the filter draws into: the shared one in pass mode 2, else the scene's. The shared
+// pointer is a temporary, released before the frame buffer is used (main does both atomics at every use).
+inline FrameBuffer* GetTarget(const EventFilter& filter) {
+    if (filter.m_PassMode == 2) {
+        return std::shared_ptr<FrameBuffer>(filter.m_Manager->m_SharedFrameBuffer).get();
     }
+    return std::shared_ptr<FrameBuffer>(filter.m_Manager->m_FrameBuffer).get();
+}
+
+// Binds the buffer of `constants` in use. The command buffer is chosen before the address is taken.
+inline void BindConstants(CommandBuffer& buffer, s32 slot, nn::gfx::ShaderStage stage,
+                          const UniformBuffer& constants) {
+    s32 current = buffer.m_Current;
+    nn::gfx::GpuAddress address = constants.gpuAddress();
+    buffer.m_Buffers[current].SetConstantBuffer(slot, stage, address, constants.m_Size);
+}
+
+// Sets the depth-stencil state and setup that drawPicked applies to `elements` (as
+// MaskedOffscreenRenderer::draw does).
+inline void SetDepthStencil(element::Manager* elements, nn::gfx::DepthStencilState* state,
+                            decltype(elements->m_DepthStencilSetup) setup) {
+    elements->m_DepthStencilOverride = state;
+    elements->m_DepthStencilSetup = setup;
 }
 
 }  // namespace
@@ -60,155 +77,150 @@ void BindDepthOnly(CommandBuffer& buffer, nn::gfx::DepthStencilView* depth) {
 void EventFilter::drawCore(CommandBuffer& buffer) {
     s32 layerCount = m_LayerCount;
     // The masks bind only the lit buffer's depth-stencil target.
-    BindDepthOnly(buffer, std::shared_ptr<FrameBuffer>(m_Manager->m_FrameBuffer)->getDepthTarget());
+    std::shared_ptr<FrameBuffer>(m_Manager->m_FrameBuffer)->setDepthTarget(buffer);
     m_Manager->setScreenViewport(buffer);
     nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_FRAGMENTS_BIT);
-    element::Manager* elements = m_Scene->m_ElementManager.get();
-    // The masking elements (shader 0x1e) are drawn into the stencil first.
-    auto isMask = element::MakeFilter([](const element::Element* e) { return e->m_ShaderType == 0x1e; });
-    s32 maskCount = elements->pickup(isMask, 0);
-    if (maskCount > 0) {
-        _writeStencilOnDrawMask(buffer);
-    }
+    bool hasDrawMask = _writeStencilOnDrawMask(buffer);
     if (m_MaskCallback != nullptr && m_MaskCallback()) {
         if (m_DrawMaskCallback != nullptr) {
             m_DrawMaskCallback(buffer);
         }
         nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_PRIMITIVES_BIT);
-    } else if (maskCount > 0) {
+    } else if (hasDrawMask) {
         nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_PRIMITIVES_BIT);
     }
     if (layerCount != 1) {
-        std::shared_ptr<FrameBuffer> fb = m_PassMode == 2 ? m_Manager->m_SharedFrameBuffer : m_Manager->m_FrameBuffer;
-        BindDepthOnly(buffer, fb->getDepthTarget());
+        GetTarget(*this)->setDepthTarget(buffer);
         m_Manager->setScreenViewport(buffer);
         nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_FRAGMENTS_BIT);
         // Once, for every layer: the elements pick by whether their model has the component, and
         // each writes its own layer id.
         _writeStencilOnLayerMask(buffer, 0);
     }
-    bool masks = m_MaskMode == 1;
+    // The stencil the layers test: bit 0 the draw mask, then the layer's bits as the loop goes.
+    s32 stencilRef = m_MaskMode == 1;
     if (m_UsesSpecialDarkFrame) {
-        std::shared_ptr<FrameBuffer> fb = m_PassMode == 2 ? m_Manager->m_SharedFrameBuffer : m_Manager->m_FrameBuffer;
-        const nn::gfx::ColorTargetView* colorTarget = fb->m_Colors[0]->m_Targets.get();
+        const nn::gfx::ColorTargetView* colorTarget = GetTarget(*this)->m_Colors[0]->m_Targets.get();
         buffer.current().SetRenderTargets(1, &colorTarget, nullptr);
-        m_DarknessFrameShader->load(buffer.current());
+        m_DarknessFrameShader->m_Program->Load(&buffer.current());
         m_Camera->setConstantBuffer(buffer, true, true, false, false);
-        {
-            nn::gfx::GpuAddress address;
-            m_DarkFrameBuffer.getGpuAddress(&address);
-            buffer.current().SetConstantBuffer(4, nn::gfx::ShaderStage_Pixel, address, m_DarkFrameBuffer.m_Size);
-        }
-        nn::gfx::DescriptorSlot depthSlot =
-            (m_PassMode == 2 ? std::shared_ptr<FrameBuffer>(m_Manager->m_SharedFrameBuffer)
-                             : std::shared_ptr<FrameBuffer>(m_Manager->m_FrameBuffer))
-                ->getDepthBuffer()
-                ->getSlot();
-        buffer.current().SetTextureAndSampler(0, nn::gfx::ShaderStage_Pixel, depthSlot, m_SamplerSlot);
+        BindConstants(buffer, 4, nn::gfx::ShaderStage_Pixel, m_DarkFrameBuffer);
+        nn::gfx::DescriptorSlot depthSlot = GetTarget(*this)->getDepthSlot();
+        s32 current = buffer.m_Current;
+        const nn::gfx::DescriptorSlot& samplerSlot = m_SamplerSlot;
+        buffer.m_Buffers[current].SetTextureAndSampler(0, nn::gfx::ShaderStage_Pixel, depthSlot, samplerSlot);
         buffer.current().SetBlendState(&m_AlphaBlend);
         buffer.current().SetDepthStencilState(&m_DepthStencil);
         buffer.current().SetRasterizerState(&m_Rasterizer);
-        buffer.current().Draw(nn::gfx::PrimitiveTopology_TriangleList, 3, 0);
+        nvnCommandBufferDrawArrays(buffer.currentNvn(), NVN_DRAW_PRIMITIVE_TRIANGLES, 0, 3);
     }
     for (s32 i = 0; i < m_LayerCount; i++) {
         nn::gfx::DepthStencilState* state;
         if (layerCount == 1) {
-            nvnDepthStencilStateSetStencilFunc(m_DepthStencil.GetNvnDepthStencilState(), NVN_FACE_FRONT, 2);
-            nvnDepthStencilStateSetStencilFunc(m_DepthStencil.GetNvnDepthStencilState(), NVN_FACE_BACK, 2);
-            m_DepthStencil.ToData()->nvnStencilBackRef = masks;
-            m_DepthStencil.ToData()->nvnStencilFrontRef = masks;
+            // The only layer clears the stencil as it is drawn.
+            NVNdepthStencilState* nvnState = m_DepthStencil.GetNvnDepthStencilState();
+            nvnDepthStencilStateSetStencilOp(nvnState, NVN_FACE_FRONT, NVN_STENCIL_OP_ZERO, NVN_STENCIL_OP_ZERO,
+                                             NVN_STENCIL_OP_ZERO);
+            nvnDepthStencilStateSetStencilOp(nvnState, NVN_FACE_BACK, NVN_STENCIL_OP_ZERO, NVN_STENCIL_OP_ZERO,
+                                             NVN_STENCIL_OP_ZERO);
+            m_DepthStencil.ToData()->nvnStencilFrontRef = stencilRef;
+            m_DepthStencil.ToData()->nvnStencilBackRef = stencilRef;
             state = &m_DepthStencil;
         } else {
-            u32 ref = (masks ? 1 : 0) | (i << 1);
-            s32 func = (i == m_LayerCount - 1) ? 2 : 1;
-            nvnDepthStencilStateSetStencilFunc(m_MaskTest.GetNvnDepthStencilState(), NVN_FACE_FRONT, func);
-            nvnDepthStencilStateSetStencilFunc(m_MaskTest.GetNvnDepthStencilState(), NVN_FACE_BACK, func);
-            m_MaskTest.ToData()->nvnStencilBackRef = ref;
-            m_MaskTest.ToData()->nvnStencilFrontRef = ref;
+            // The last layer clears it, the ones before keep it.
+            stencilRef |= i << 1;
+            NVNstencilOp op = i == m_LayerCount - 1 ? NVN_STENCIL_OP_ZERO : NVN_STENCIL_OP_KEEP;
+            NVNdepthStencilState* nvnState = m_MaskTest.GetNvnDepthStencilState();
+            nvnDepthStencilStateSetStencilOp(nvnState, NVN_FACE_FRONT, op, op, op);
+            nvnDepthStencilStateSetStencilOp(nvnState, NVN_FACE_BACK, op, op, op);
+            m_MaskTest.ToData()->nvnStencilFrontRef = stencilRef;
+            m_MaskTest.ToData()->nvnStencilBackRef = stencilRef;
             state = &m_MaskTest;
-        }
-        if (m_Layers[i].m_FillType <= FILL_MONO) {
-            std::shared_ptr<FrameBuffer> fb =
-                m_PassMode == 2 ? m_Manager->m_SharedFrameBuffer : m_Manager->m_FrameBuffer;
-            if (m_Layers[i].m_FillType == FILL_NONE) {
-                const nn::gfx::ColorTargetView* colorTarget = fb->m_Colors[0]->m_Targets.get();
-                buffer.current().SetRenderTargets(1, &colorTarget, fb->getDepthTarget());
-            } else {
-                buffer.current().SetRenderTargets(fb->m_ColorCount, fb->m_ColorTargets, fb->getDepthTarget());
-            }
         }
         switch (m_Layers[i].m_FillType) {
         case FILL_NONE:
-            m_BrightnessShader->load(buffer.current());
-            buffer.current().SetBlendState(&m_Blend);
+            GetTarget(*this)->setRenderTarget(buffer, 0);
             break;
         case FILL_COLOR:
-            m_ColorShader->load(buffer.current());
-            buffer.current().SetBlendState(&m_AlphaBlend);
+            GetTarget(*this)->setRenderTargets(buffer);
             break;
         case FILL_BG:
-            if (elements->pickup(isMask, 0) > 0) {
-                m_Camera->setConstantBuffer(buffer, true, true, false, false);
-                buffer.current().SetDepthStencilState(state);
-                {
-                    nn::gfx::GpuAddress address;
-                    m_LayerAlphas[i].getGpuAddress(&address);
-                    buffer.current().SetConstantBuffer(11, nn::gfx::ShaderStage_Pixel, address, m_LayerAlphas[i].m_Size);
-                }
+            GetTarget(*this)->setRenderTargets(buffer);
+            break;
+        case FILL_MONO:
+            GetTarget(*this)->setRenderTargets(buffer);
+            break;
+        default:
+            break;
+        }
+        switch (m_Layers[i].m_FillType) {
+        case FILL_NONE:
+            m_BrightnessShader->m_Program->Load(&buffer.current());
+            // The base object's state (blend mode 3), not this class's m_Blend.
+            buffer.current().SetBlendState(&this->ScreenSpaceObj::m_Blend);
+            break;
+        case FILL_COLOR:
+            m_ColorShader->m_Program->Load(&buffer.current());
+            buffer.current().SetBlendState(&m_AlphaBlend);
+            break;
+        case FILL_BG: {
+            // The masking elements (shader 0x1e) show the background, seen with the layer's own camera constants.
+            s32 count = m_Scene->m_ElementManager->pickup(
+                element::MakeFilter([](const element::Element* e) { return e->m_ShaderType == 0x1e; }), 0);
+            if (count > 0) {
+                BindConstants(buffer, 2, nn::gfx::ShaderStage_Vertex, m_LayerExtras[i]);
+                BindConstants(buffer, 2, nn::gfx::ShaderStage_Pixel, m_LayerExtras[i]);
+                // Main binds this state whatever the layer count.
+                buffer.current().SetDepthStencilState(&m_DepthStencil);
+                BindConstants(buffer, 11, nn::gfx::ShaderStage_Pixel, m_LayerAlphas[i]);
                 m_Manager->m_Renderer->clearDrawCache();
-                elements->drawPicked(buffer, 4, 0x25);
+                m_Scene->m_ElementManager->drawPicked(buffer, 4, 0x25);
             }
             continue;
+        }
         case FILL_MONO: {
-            m_GrayscaleShader->load(buffer.current());
-            buffer.current().SetBlendState(&m_AlphaBlend);
+            m_GrayscaleShader->m_Program->Load(&buffer.current());
+            buffer.current().SetBlendState(&m_Blend);
             CaptureImage* capture = m_Manager->m_Renderer->find<CaptureImage>("CaptureImage");
             if (m_Layers[i].m_FillTypeChanged) {
-                nn::gfx::TextureSubresource dstSub;
-                dstSub.SetDefault();
+                nn::gfx::TextureSubresource dstSubresource;
+                dstSubresource.SetDefault();
                 nn::gfx::TextureCopyRegion region;
                 region.SetDefault();
-                region.SetWidth(
-                    (m_PassMode == 2 ? std::shared_ptr<FrameBuffer>(m_Manager->m_SharedFrameBuffer)
-                                     : std::shared_ptr<FrameBuffer>(m_Manager->m_FrameBuffer))
-                        ->m_Width);
-                region.SetHeight(
-                    (m_PassMode == 2 ? std::shared_ptr<FrameBuffer>(m_Manager->m_SharedFrameBuffer)
-                                     : std::shared_ptr<FrameBuffer>(m_Manager->m_FrameBuffer))
-                        ->m_Height);
-                buffer.current().CopyImage(
-                    capture->m_StackBuffers[0]->m_Texture.get(), dstSub, 0, 0, 0,
-                    (m_PassMode == 2 ? std::shared_ptr<FrameBuffer>(m_Manager->m_SharedFrameBuffer)
-                                     : std::shared_ptr<FrameBuffer>(m_Manager->m_FrameBuffer))
-                        ->m_Colors[0]
-                        ->m_Texture.get(),
-                    region);
+                region.SetWidth(GetTarget(*this)->m_Width);
+                region.SetHeight(GetTarget(*this)->m_Height);
+                s32 current = buffer.m_Current;
+                nn::gfx::Texture* destination = capture->m_StackBuffers[1]->m_Texture.get();
+                nn::gfx::Texture* source = GetTarget(*this)->m_Colors[0]->m_Texture.get();
+                buffer.m_Buffers[current].CopyImage(destination, dstSubresource, 0, 0, 0, source, region);
                 nvnCommandBufferBarrier(buffer.currentNvn(),
                                         NVN_BARRIER_ORDER_PRIMITIVES_BIT | NVN_BARRIER_INVALIDATE_TEXTURE_BIT);
                 m_Layers[i].m_FillTypeChanged = false;
             }
-            nn::gfx::DescriptorSlot slot = capture->m_StackBuffers[0]->getSlot();
-            buffer.current().SetTextureAndSampler(0, nn::gfx::ShaderStage_Pixel, slot, m_SamplerSlot);
+            buffer.current().SetTextureAndSampler(0, nn::gfx::ShaderStage_Pixel,
+                                                  capture->m_StackBuffers[1]->getSlot(), m_SamplerSlot);
             break;
         }
         default:
-            continue;
+            // Main draws with whatever program is bound.
+            break;
         }
         {
-            nn::gfx::GpuAddress address;
-            m_LayerParams[i].getGpuAddress(&address);
-            buffer.current().SetConstantBuffer(4, nn::gfx::ShaderStage_Pixel, address, m_LayerParams[i].m_Size);
+            const UniformBuffer& params = m_LayerParams[i];
+            s32 current = buffer.m_Current;
+            nn::gfx::GpuAddress address = params.gpuAddress();
+            size_t size = params.m_Size;
+            buffer.m_Buffers[current].SetConstantBuffer(4, nn::gfx::ShaderStage_Pixel, address, size);
         }
         buffer.current().SetDepthStencilState(state);
         buffer.current().SetRasterizerState(&m_Rasterizer);
-        buffer.current().Draw(nn::gfx::PrimitiveTopology_TriangleList, 3, 0);
+        nvnCommandBufferDrawArrays(buffer.currentNvn(), NVN_DRAW_PRIMITIVE_TRIANGLES, 0, 3);
     }
 }
 
 // Inlined into drawCore.
-void EventFilter::_writeStencilOnDrawMask(CommandBuffer& buffer) {
-    element::Manager* elements = m_Scene->m_ElementManager.get();
-    elements->pickup(
+bool EventFilter::_writeStencilOnDrawMask(CommandBuffer& buffer) {
+    s32 count = m_Scene->m_ElementManager->pickup(
         element::MakeFilter([this](const element::Element* e) {
             bool isShader = e->m_ShaderType == 0xd;
             bool drawn = true;
@@ -223,12 +235,16 @@ void EventFilter::_writeStencilOnDrawMask(CommandBuffer& buffer) {
             return isShader && drawn;
         }),
         0);
-    m_Camera->setConstantBuffer(buffer, true, true, false, false);
-    buffer.current().SetBlendState(&m_Blend);
-    buffer.current().SetDepthStencilState(&m_MaskWrite);
-    m_Manager->m_Renderer->m_Views[11] = m_Camera->m_RenderView;
-    m_Manager->m_Renderer->clearDrawCache();
-    elements->drawPicked(buffer, 5, 0x25);
+    if (count > 0) {
+        m_Camera->setConstantBuffer(buffer, true, true, false, false);
+        buffer.current().SetBlendState(&m_Blend);
+        buffer.current().SetDepthStencilState(&m_MaskWrite);
+        Renderer* renderer = m_Manager->m_Renderer;
+        renderer->m_Views[11] = m_Camera->m_RenderView;
+        m_Manager->m_Renderer->clearDrawCache();
+        m_Scene->m_ElementManager->drawPicked(buffer, 5, 0x25);
+    }
+    return count > 0;
 }
 
 namespace {
@@ -411,8 +427,7 @@ static inline f32 SrgbToLinear(f32 c) {
 // Inlined into drawCore.
 // The layer argument is not used: the pick takes every element whose model has an EventFilterComponent.
 void EventFilter::_writeStencilOnLayerMask(CommandBuffer& buffer, s32 layer) {
-    element::Manager* elements = m_Scene->m_ElementManager.get();
-    s32 count = elements->pickup(
+    s32 count = m_Scene->m_ElementManager->pickup(
         element::MakeFilter([](const element::Element* e) {
             // The opaque and cut-out shader types (the mask 0x631083e8015) that have an EventFilterComponent.
             switch (e->m_ShaderType) {
@@ -435,20 +450,36 @@ void EventFilter::_writeStencilOnLayerMask(CommandBuffer& buffer, s32 layer) {
             return false;
         }),
         0);
-    if (count == 0) {
+    if (count <= 0) {
         return;
     }
     m_Camera->setConstantBuffer(buffer, true, true, false, false);
     buffer.current().SetBlendState(&m_Blend);
     buffer.current().SetDepthStencilState(&m_LayerMaskWrite);
-    m_Manager->m_Renderer->m_Views[11] = m_Camera->m_RenderView;
+    Renderer* renderer = m_Manager->m_Renderer;
+    renderer->m_Views[11] = m_Camera->m_RenderView;
     m_Manager->m_Renderer->clearDrawCache();
-    elements->m_DepthStencilOverride = m_NoDepthTestWhenMask ? &m_LayerMaskWriteNoDepth : &m_LayerMaskWrite;
-    decltype(elements->m_DepthStencilSetup) setup = LayerStencilSetup;
-    setup.swap(elements->m_DepthStencilSetup);
-    elements->drawPicked(buffer, 1, 1);
-    elements->m_DepthStencilOverride = nullptr;
-    setup.swap(elements->m_DepthStencilSetup);
+    SetDepthStencil(m_Scene->m_ElementManager.get(), m_NoDepthTestWhenMask ? &m_LayerMaskWriteNoDepth : &m_LayerMaskWrite,
+                    LayerStencilSetup);
+    m_Scene->m_ElementManager->drawPicked(buffer, 1, 1);
+    SetDepthStencil(m_Scene->m_ElementManager.get(), nullptr, nullptr);
+    nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_PRIMITIVES_BIT);
+}
+
+// nn::util's MatrixStore (the transpose) for the inverse view of calc.
+// FAKE: the last row before the middle one, and FAKE_BARRIER after the first row and at the end
+// (docs/FAKES.md): two more scheduling nodes give main's order of the two inverses and of these stores.
+static inline void StoreInverseView(nn::util::FloatColumnMajor4x3* out,
+                                    const nn::util::MatrixRowMajor4x3fType& source) {
+    float32x4x2_t xz = vzipq_f32(source._m.val[0], source._m.val[2]);
+    float32x4x2_t yw = vzipq_f32(source._m.val[1], source._m.val[3]);
+    float32x4x2_t col01 = vzipq_f32(xz.val[0], yw.val[0]);
+    float32x4x2_t col23 = vzipq_f32(xz.val[1], yw.val[1]);
+    vst1q_f32(out->m[0], col01.val[0]);
+    FAKE_BARRIER();
+    vst1q_f32(out->m[2], col23.val[0]);
+    vst1q_f32(out->m[1], col01.val[1]);
+    FAKE_BARRIER();
 }
 
 // 0x710039813c
@@ -484,20 +515,19 @@ void EventFilter::calc() {
             if (Camera::Uniform* extra = MapCurrent<Camera::Uniform>(m_LayerExtras[i])) {
                 math::Vec3 eye(m_Camera->m_View->m_Eye);
                 math::Mtx43 view = math::Mtx43::MakeTranslation(eye) * m_Camera->m_ViewMtx;
+                math::Mtx44 viewProj = view * m_Camera->m_ProjMtx;
                 math::Mtx43 invView(view);
                 invView.Inverse();
-                math::Mtx44 viewProj = view * m_Camera->m_ProjMtx;
                 math::Mtx44 invViewProj(viewProj);
                 invViewProj.Inverse();
                 nn::util::MatrixStore(&extra->m_Proj, m_Camera->m_ProjMtx);
                 nn::util::MatrixStore(&extra->m_ViewProj, viewProj);
                 nn::util::MatrixStore(&extra->m_InvViewProj, invViewProj);
                 math::Vec3 extraEye = invView.get_axis_w();
-                extra->m_Eye = {extraEye.get_x(), extraEye.get_y(), extraEye.get_z()};
-                nn::util::MatrixStore(&extra->m_InvView, invView);
-                // FAKE: FAKE_VALUE (docs/FAKES.md): one more scheduling node here gives main's order of the
-                // two inverses.
-                FAKE_VALUE(extra);
+                extra->m_Eye.x = extraEye.get_x();
+                extra->m_Eye.y = extraEye.get_y();
+                StoreInverseView(&extra->m_InvView, invView);
+                extra->m_Eye.z = extraEye.get_z();
                 nn::util::MatrixStore(&extra->m_View, view);
                 nn::util::MatrixStore(&extra->m_ShakeView, view);
                 m_LayerExtras[i].unmap();

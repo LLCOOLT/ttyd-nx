@@ -43,6 +43,14 @@ s32 PrintCore(bool first, s32* result, s32* state, u32* toge, s32 index, const m
                const char* label, PrintCallbackFunc callback, const char* speaker, wld::chr::ChrHandle chr,
                PrintValues values, std::string voice, std::string talk, std::string stay, f32 voicePan);
 
+// Parts of PrintCore (src/msg/message.cpp): points the tail of `message` at the battle unit `unit` names (the
+// counterpart of msg::Message::setTargetChr), points it at a position, and finds where the tail of a message that
+// `unit` speaks points, from the unit.
+// FAKE: names of ours for code main has inlined at the link only (docs/FAKES.md).
+void SetTargetUnit(msg::Message& message, const wld::btl::unit::UnitHandle& unit);
+void PointTogeAt(msg::Message* message, math::Vec3 pos);
+void GetUnitTogeOffset(const wld::btl::unit::BTLUNIT* unit, f32* x, f32* y, f32* z);
+
 // What the Add and Select natives pass to a message window (0x1c8 bytes). The constructor's 0 and
 // -1 at 0x8 are not traced.
 struct WindowParam {

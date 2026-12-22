@@ -5,9 +5,11 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 #include <functional>
 #include <vector>
 
+#include "fake.h"
 #include "gfx/camera.h"
 #include "gfx/element.h"
 #include "gfx/frame_buffer.h"
@@ -19,6 +21,7 @@
 #include "gfx/shader.h"
 #include "gfx/util/state.h"
 #include "math/matrix.h"
+#include "mem/manager.h"
 #include "nn/gfx/gfx_Nvn.h"
 #include "nn/util/util_MathEst.h"
 #include "nn/util/util_MathTypes.h"
@@ -460,6 +463,14 @@ inline void InitializeRasterizerState(nn::gfx::RasterizerState* state, Setup set
 static_assert(offsetof(OmniShadow, m_Sampler) == 0x6a0, "");
 static_assert(offsetof(OmniShadow, m_Casters) == 0x760, "");
 
+// A frame buffer of `manager` (inlined into OmniShadow's constructor; the name is invented).
+// FAKE: constructed in memory from mem::g_Manager->Alloc, the global operator new's body, instead of
+// std::make_unique: the constructor's load of g_Manager is then visible before the link and moves above
+// the stores into the frame buffer's description, as in main.
+static inline std::unique_ptr<FrameBuffer> NewFrameBuffer(Manager* manager) {
+    return std::unique_ptr<FrameBuffer>(new (mem::g_Manager->Alloc(sizeof(FrameBuffer), 0x10, 0)) FrameBuffer(manager));
+}
+
 // 0x71003906d0
 OmniShadow::OmniShadow(Manager& manager)
     : RenderObj(manager), m_Renderer(m_Manager->m_Renderer), m_PointCount(0), m_SpotCount(0) {
@@ -479,25 +490,21 @@ OmniShadow::OmniShadow(Manager& manager)
     FrameBuffer::Info info;
     info.m_Width = 0x1c0;
     info.m_Height = 0x1c0;
+    std::memset(info.m_ColorFormats, 0, sizeof(info.m_ColorFormats));
     info.m_HasColor = true;
     info.m_HasDepth = true;
     info.m_ColorFormats[0] = static_cast<nn::gfx::ImageFormat>(0x1705);
-    for (s32 i = 1; i < FrameBuffer::COLOR_COUNT_MAX; i++) {
-        info.m_ColorFormats[i] = static_cast<nn::gfx::ImageFormat>(0);
-    }
     info.m_DepthFormat = static_cast<nn::gfx::ImageFormat>(0x1407);
     info.m_ColorCount = 1;
-    for (s32& count : info.m_MipCounts) {
-        count = 0;
-    }
+    std::memset(info.m_MipCounts, 0, sizeof(info.m_MipCounts));
     info.m_ViewKind = 4;
     info.m_MipCounts[0] = 1;
-    m_ShadowMap = std::make_unique<FrameBuffer>(m_Manager);
+    m_ShadowMap = NewFrameBuffer(m_Manager);
     m_ShadowMap->initialize(info, nullptr);
     std::fill(m_ShadowMap->m_ClearColor, m_ShadowMap->m_ClearColor + 4, 1.0f);
     info.m_ViewKind = 1;
     info.m_HasDepth = false;
-    m_BlurMap = std::make_unique<FrameBuffer>(m_Manager);
+    m_BlurMap = NewFrameBuffer(m_Manager);
     m_BlurMap->initialize(info, nullptr);
     std::fill(m_BlurMap->m_ClearColor, m_BlurMap->m_ClearColor + 4, 1.0f);
 
@@ -548,6 +555,53 @@ bool OmniShadow::destroy() {
     return false;
 }
 
+// Whether a mix of `points` and `spots` lights fills `mode` (inlined into calc; the name is invented).
+static inline bool IsMixComplete(s32 mode, s32 points, s32 spots) {
+    switch (mode) {
+    case 2:
+        return spots == 2;
+    case 0:
+        return points == 2;
+    case 1:
+        return points == 1 && spots == 1;
+    }
+    return false;
+}
+
+// Takes every caster's renderer out of use and empties the entries (inlined into calc; the name is invented).
+static inline void ResetCasters(OmniShadowCasters& casters) {
+    for (OmniShadowCasters::Entry& entry : casters.m_Entries) {
+        entry.m_Near = 0.99f;
+        entry.m_Far = 1.0f;
+        entry.m_Kind = -1;
+        entry.m_ViewMatrix = nn::util::MatrixRowMajor4x3f::ConstantIdentity;
+        entry.m_Index = -1;
+        if (entry.m_Renderer != nullptr) {
+            entry.m_Renderer->deactivate();
+        }
+        entry.m_Renderer = nullptr;
+    }
+    casters.m_Count = 0;
+    casters.m_PointCount = 0;
+    casters.m_SpotCount = 0;
+}
+
+// `row` with its last lane replaced by lane LANE of `half` (inlined into calc; the name is invented).
+template <int LANE>
+static inline float32x4_t ReplaceW(float32x4_t row, float32x2_t half) {
+    return vcombine_f32(vget_low_f32(row), vset_lane_f32(vget_lane_f32(half, LANE), vget_high_f32(row), 1));
+}
+
+// The renderer constants of point light renderer `i` (inlined into calc; the name is invented).
+static inline void StorePointConstants(const OmniShadow& shadow, Renderer& target, s32 i) {
+    if (shadow.m_PointRenderers[i]->m_IsActive) {
+        nn::util::MatrixStore(&target.m_OmniPoints.m_ViewMatrices[i], shadow.m_PointRenderers[i]->m_ViewMatrix);
+        target.m_OmniPointDepth[i].m_Near = shadow.m_PointRenderers[i]->m_Near;
+        target.m_OmniPointDepth[i].m_InverseDepthRange =
+            1.0f / (shadow.m_PointRenderers[i]->m_Far - shadow.m_PointRenderers[i]->m_Near);
+    }
+}
+
 // 0x71003911f4
 void OmniShadow::calc() {
     m_PointCount = 0;
@@ -555,184 +609,197 @@ void OmniShadow::calc() {
     for (Caster& caster : m_Picked) {
         caster = {-1, -1, -1, 0};
     }
-    std::vector<std::shared_ptr<LightGroup>>& groups = m_Renderer->m_LightGroups;
+    Renderer* renderer = m_Manager->m_Renderer;
+    std::vector<std::shared_ptr<LightGroup>>& groups = renderer->m_LightGroups;
 
-    // Without dynamic shadows no light keeps a shadow slot.
-    if (!m_Renderer->m_DynamicShadowEnable) {
-        for (std::shared_ptr<LightGroup>& group : groups) {
-            if (group->m_IsEnabled) {
-                for (std::shared_ptr<LightInfo>& light : group->m_Lights) {
+    bool hasShadow;
+    {
+        std::vector<Candidate> candidates;
+        if (renderer->m_DynamicShadowEnable) {
+            // The visible shadow-casting lights, nearest first to the player or to the place the
+            // renderer's cast mode names.
+            for (size_t g = 0; g < groups.size(); g++) {
+                LightGroup* group = groups[g].get();
+                if (!group->m_IsEnabled) {
+                    continue;
+                }
+                size_t count = group->m_Lights.size();
+                for (size_t l = 0; l < count; l++) {
+                    std::shared_ptr<LightInfo>& light = group->m_Lights[l];
                     light->m_BoneIndex = -1;  // FIXME: used here as the light's shadow slot
+                    // Read before the tests: main's copy was moved down to the branch that uses it.
+                    float32x4_t targetPos = m_Manager->m_Renderer->m_PlayerPosition._v;
+                    if (!light->m_Visible || !(light->m_Intensity > 0.0f) || !(light->m_AnimIntensity > 0.0f) ||
+                        !(light->m_IntensitySubMul > 0.0f) || !light->m_CastShadow) {
+                        continue;
+                    }
+                    if (m_Manager->m_Renderer->m_LightCastShadowMode == 2) {
+                        targetPos = m_Manager->m_Renderer->m_LightCastShadowPos._v;
+                    }
+                    float32x4_t offset = vsubq_f32(targetPos, light->m_Position._v);
+                    // FAKE: two empty barriers. They lengthen the live ranges of this loop by two
+                    // instructions, so the register allocator takes them before `lights` below, as main's did.
+                    FAKE_BARRIER();
+                    FAKE_BARRIER();
+                    candidates.push_back({static_cast<s32>(g), static_cast<s32>(l),
+                                          nn::util::neon::VectorLengthSquared(offset)});
                 }
             }
-        }
-        m_HasShadow = false;
-        return;
-    }
+            // 0x71003929e0 (std::__sort of $_4)
+            std::sort(candidates.begin(), candidates.end(),
+                      [](const Candidate& a, const Candidate& b) { return a.m_DistanceSq < b.m_DistanceSq; });
 
-    // The visible shadow-casting lights, nearest the camera first.
-    {
-    std::vector<Candidate> candidates;
-    for (s32 g = 0; g < static_cast<s32>(groups.size()); g++) {
-        LightGroup* group = groups[g].get();
-        if (!group->m_IsEnabled) {
-            continue;
-        }
-        for (s32 l = 0; l < static_cast<s32>(group->m_Lights.size()); l++) {
-            LightInfo* light = group->m_Lights[l].get();
-            light->m_BoneIndex = -1;  // FIXME: as above
-            if (!light->m_Visible || light->m_Intensity <= 0.0f || light->m_AnimIntensity <= 0.0f ||
-                light->m_IntensitySubMul <= 0.0f || !light->m_CastShadow) {
-                continue;
+            // At most one point and one spot light, or two of a kind.
+            s32 slot = 0;
+            for (const Candidate& candidate : candidates) {
+                const std::shared_ptr<LightInfo>& light = groups[candidate.m_Group]->m_Lights[candidate.m_Light];
+                s32 type = light->m_Type;
+                s32 points = m_PointCount;
+                s32 spots = m_SpotCount;
+                if (type == LightInfo::TYPE_SPOT) {
+                    spots++;
+                }
+                if (type == LightInfo::TYPE_POINT) {
+                    points++;
+                }
+                s32 mode;
+                if (spots == 1 && points > 0 && points < 2) {
+                    mode = 1;
+                } else if (spots > 0) {
+                    mode = 2;
+                } else if (points > 0) {
+                    mode = 0;
+                } else if (points == 0 && spots == 0) {
+                    mode = 3;
+                } else {
+                    continue;
+                }
+                m_Mode = mode;
+                m_Picked[slot] = {candidate.m_Group, candidate.m_Light, slot, light->m_Type};
+                slot++;
+                m_PointCount = points;
+                m_SpotCount = spots;
+                if (IsMixComplete(m_Mode, points, spots)) {
+                    break;
+                }
             }
-            const math::Vec3& targetPos = m_Renderer->m_LightCastShadowMode == 2
-                                              ? m_Renderer->m_LightCastShadowPos
-                                              : m_Renderer->m_PlayerPosition;
-            float32x4_t offset = vsubq_f32(targetPos._v, light->m_Position._v);
-            candidates.push_back({g, l, nn::util::neon::VectorLengthSquared(offset)});
-        }
-    }
-    // 0x71003929e0 (std::__sort of $_4)
-    std::sort(candidates.begin(), candidates.end(),
-              [](const Candidate& a, const Candidate& b) { return a.m_DistanceSq < b.m_DistanceSq; });
+            // 0x7100393a30 (std::__sort of $_5)
+            std::sort(std::begin(m_Picked), std::end(m_Picked),
+                      [](const Caster& a, const Caster& b) { return a.m_Type < b.m_Type; });
 
-    // At most one point and one spot light, or two of a kind.
-    s32 slot = 0;
-    for (const Candidate& candidate : candidates) {
-        s32 type = groups[candidate.m_Group]->m_Lights[candidate.m_Light]->m_Type;
-        s32 points = m_PointCount + (type == LightInfo::TYPE_POINT ? 1 : 0);
-        s32 spots = m_SpotCount + (type == LightInfo::TYPE_SPOT ? 1 : 0);
-        s32 mode;
-        if (spots == 1 && points == 1) {
-            mode = 1;
-        } else if (spots > 0 || points > 0) {
-            mode = spots > 0 ? 2 : 0;
+            s32 picked = 0;
+            for (const Caster& caster : m_Picked) {
+                if (caster.m_Group != -1) {
+                    groups[caster.m_Group]->m_Lights[caster.m_Light]->m_BoneIndex = picked++;  // FIXME: as above
+                }
+            }
+            hasShadow = picked > 0;
         } else {
-            mode = 3;
-        }
-        // TODO: the draft keeps a candidate that would make the mix invalid out without
-        // picking it; this follows the main path only.
-        m_Mode = mode;
-        m_Picked[slot] = {candidate.m_Group, candidate.m_Light, slot, type};
-        slot++;
-        m_PointCount = points;
-        m_SpotCount = spots;
-        if ((mode == 2 && spots == 2) || (mode == 0 && points == 2) || (mode == 1) || slot == 2) {
-            break;
-        }
-    }
-    // 0x7100393a30 (std::__sort of $_5)
-    std::sort(std::begin(m_Picked), std::end(m_Picked),
-              [](const Caster& a, const Caster& b) { return a.m_Type < b.m_Type; });
-    }
-
-    s32 picked = 0;
-    for (const Caster& caster : m_Picked) {
-        if (caster.m_Group != -1) {
-            groups[caster.m_Group]->m_Lights[caster.m_Light]->m_BoneIndex = picked++;  // FIXME: as above
+            // Without dynamic shadows no light keeps a shadow slot.
+            for (std::shared_ptr<LightGroup>& groupPtr : groups) {
+                LightGroup* group = groupPtr.get();
+                if (group->m_IsEnabled) {
+                    size_t count = group->m_Lights.size();
+                    for (size_t i = 0; i < count; i++) {
+                        group->m_Lights[i]->m_BoneIndex = -1;  // FIXME: as above
+                    }
+                }
+            }
+            hasShadow = false;
         }
     }
-    m_HasShadow = picked != 0;
-    if (picked == 0) {
+    m_HasShadow = hasShadow;
+    if (!hasShadow) {
         return;
     }
 
-    // The casters start empty.
-    for (OmniShadowCasters::Entry& entry : m_Casters->m_Entries) {
-        entry.m_Kind = -1;
-        entry.m_Index = -1;
-        entry.m_ViewMatrix = nn::util::MatrixRowMajor4x3f::ConstantIdentity;
-        entry.m_Near = 0.99f;
-        entry.m_Far = 1.0f;
-        if (entry.m_Renderer != nullptr) {
-            entry.m_Renderer->deactivate();
-        }
-        entry.m_Renderer = nullptr;
-    }
-    m_Casters->m_Count = 0;
-    m_Casters->m_PointCount = 0;
-    m_Casters->m_SpotCount = 0;
+    ResetCasters(*m_Casters);
 
-    // Each picked light sets up a renderer of its type.
-    for (s32 i = 0; i < 2; i++) {
-        const Caster& caster = m_Picked[i];
+    // Each picked light sets up a renderer of its type, taken in order.
+    Renderer* lights = m_Manager->m_Renderer;
+    s32 n = 0;
+    ShadowLightInfo info;
+    for (const Caster& caster : m_Picked) {
         if (caster.m_Group == -1) {
             continue;
         }
-        const LightInfo* light = groups[caster.m_Group]->m_Lights[caster.m_Light].get();
-        ShadowLightInfo info = {};
-        info.m_Type = light->m_Type;
-        info.m_Position._v = light->m_Position._v;
-        f32 range = light->m_OuterRadius;
-        f32 maxRange = light->m_Type == LightInfo::TYPE_SPOT ? 1000.0f : 200.0f;
-        if (light->m_RadiusScale) {
-            range = std::min(std::max(range * light->m_RadiusScaleFactor, 0.02f), maxRange);
-        }
-        info.m_Range = range;
-        info.m_Near = NearOfRange(range);
-        OmniShadowRendererBase* renderer;
+        const LightInfo* light = lights->m_LightGroups[caster.m_Group]->m_Lights[caster.m_Light].get();
+        // The light's range, scaled and clamped to `maxRange` with m_RadiusScale.
+        auto setRange = [&](f32 maxRange) {
+            info.m_Type = light->m_Type;
+            f32 range = light->m_OuterRadius;
+            if (light->m_RadiusScale) {
+                range = std::min(std::max(range * light->m_RadiusScaleFactor, 0.02f), maxRange);
+            }
+            info.m_Range = range;
+            info.m_Near = range >= 1.0f ? 0.99f : range - 0.01f;
+            std::memcpy(&info.m_Position, &light->m_Position, sizeof(info.m_Position));
+        };
         if (light->m_Type == LightInfo::TYPE_POINT) {
+            setRange(200.0f);
             info.m_ClipDistance = m_ClipDistance;
-            info.m_Layers[0] = i * 2;
-            info.m_Layers[1] = i * 2 + 1;
+            info.m_Layers[0] = n * 2;
+            info.m_Layers[1] = n * 2 + 1;
             // The first face looks along the camera's direction with m_OffsetsOmniCameraDir,
             // else along Z.
-            math::Vec3 dir(0.0f, 0.0f, 1.0f);
+            math::Vec3 dir;
             if (m_OffsetsOmniCameraDir) {
-                math::Vec3 eye;
-                m_Camera->m_View->getEyeAndDir(&eye, &dir);
+                dir._v = m_Camera->m_View->getDir()._v;
+            } else {
+                dir._v = nn::util::neon::VectorSet(0.0f, 0.0f, 1.0f, 0.0f);
             }
             dir.Normalize();
             std::memcpy(info.m_Direction, &dir, sizeof(info.m_Direction));
-            PointLightShadowRenderer* point = m_PointRenderers[i].get();
-            point->setLight(info);
-            renderer = point;
+            m_PointRenderers[n]->setLight(info);
+            m_Casters->add(m_PointRenderers[n].get(), m_Mode);
         } else if (light->m_Type == LightInfo::TYPE_SPOT) {
-            info.m_Direction[0] = light->m_Azimuth;
+            setRange(1000.0f);
             info.m_Direction[1] = light->m_Altitude;
+            info.m_Direction[0] = light->m_Azimuth;
             info.m_Direction[2] = light->m_OuterConeAngle;
             info.m_Direction[3] = light->m_OuterConeAngle;
-            info.m_Layers[0] = m_Mode == 1 ? 1 : i;
-            SpotLightShadowRenderer* spot = m_SpotRenderers[i].get();
-            spot->setLight(info);
-            renderer = spot;
+            info.m_Layers[0] = m_Mode == 1 ? n + 1 : n;
+            m_SpotRenderers[n]->setLight(info);
+            m_Casters->add(m_SpotRenderers[n].get(), m_Mode);
         } else {
             continue;
         }
-        m_Casters->add(renderer, m_Mode);
+        n++;
     }
 
-    for (OmniShadowCasters::Entry& entry : m_Casters->m_Entries) {
+    OmniShadowCasters* casters = m_Casters.get();
+    for (OmniShadowCasters::Entry& entry : casters->m_Entries) {
         if (entry.m_Kind != -1) {
             entry.m_Renderer->calc(m_ShadowMap->m_Width, m_ShadowMap->m_Height);
         }
     }
+    // The renderer's constants.
+    Renderer* target = m_Renderer;
+    StorePointConstants(*this, *target, 0);
+    StorePointConstants(*this, *target, 1);
     for (s32 i = 0; i < 2; i++) {
-        PointLightShadowRenderer* point = m_PointRenderers[i].get();
-        if (point->m_IsActive) {
-            nn::util::MatrixStore(&m_Renderer->m_OmniPointViewMatrices[i], point->m_ViewMatrix);
-            m_Renderer->m_OmniPointDepth[i].m_Near = point->m_Near;
-            m_Renderer->m_OmniPointDepth[i].m_InverseDepthRange = 1.0f / (point->m_Far - point->m_Near);
-        }
-    }
-    for (s32 i = 0; i < 2; i++) {
-        SpotLightShadowRenderer* spot = m_SpotRenderers[i].get();
+        const SpotLightShadowRenderer* spot = m_SpotRenderers[i].get();
         if (spot->m_IsActive) {
             nn::util::MatrixRowMajor4x4fType mat;
-            mat._m.val[0] = vsetq_lane_f32(vgetq_lane_f32(spot->m_Projection._v, 0), spot->m_ViewMatrix._m.val[0], 3);
-            mat._m.val[1] = vsetq_lane_f32(vgetq_lane_f32(spot->m_Projection._v, 1), spot->m_ViewMatrix._m.val[1], 3);
-            mat._m.val[2] = vsetq_lane_f32(vgetq_lane_f32(spot->m_Projection._v, 2), spot->m_ViewMatrix._m.val[2], 3);
-            mat._m.val[3] = vsetq_lane_f32(vgetq_lane_f32(spot->m_Projection._v, 3), spot->m_ViewMatrix._m.val[3], 3);
-            nn::util::MatrixStore(&m_Renderer->m_OmniSpotViewProj[i], mat);
+            float32x4_t row0 = spot->m_ViewMatrix._m.val[0];
+            float32x4_t row1 = spot->m_ViewMatrix._m.val[1];
+            float32x4_t row2 = spot->m_ViewMatrix._m.val[2];
+            float32x4_t row3 = spot->m_ViewMatrix._m.val[3];
+            float32x4_t projection = spot->m_Projection._v;
+            mat._m.val[0] = ReplaceW<0>(row0, vget_low_f32(projection));
+            mat._m.val[1] = ReplaceW<1>(row1, vget_low_f32(projection));
+            mat._m.val[2] = ReplaceW<0>(row2, vget_high_f32(projection));
+            mat._m.val[3] = ReplaceW<1>(row3, vget_high_f32(projection));
+            nn::util::MatrixStore(&target->m_OmniSpotViewProj[i], mat);
         }
     }
     s32 kindCount = 0;
-    for (const OmniShadowCasters::Entry& entry : m_Casters->m_Entries) {
+    for (const OmniShadowCasters::Entry& entry : casters->m_Entries) {
         if (entry.m_Kind != -1) {
-            m_Renderer->m_OmniShadowKinds[kindCount++] = static_cast<f32>(entry.m_Renderer->m_Layer);
+            target->m_OmniShadowKinds[kindCount++] = static_cast<f32>(entry.m_Renderer->m_Layer);
         }
     }
-    m_Renderer->m_DropShadowAmount = 1.0f - m_SpotLightShadowDarkness * 0.01f;
+    target->m_DropShadowAmount = 1.0f - m_SpotLightShadowDarkness * 0.01f;
 }
 
 // 0x7100391fd8

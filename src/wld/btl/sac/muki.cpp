@@ -236,10 +236,10 @@ void MukiCursor() {
         ac->m_MukiCursorStep = 2;
         ac->m_MukiCursorTimer = 0.0f;
         ac->m_MukiCursorHit = 4;
-        ac->m_MukiCursorPressed = false;
         ac->m_MukiCursorPos = ac->m_MukiHits[4].m_Pos;
         ac->m_MukiCursorScale = math::Vec3(0.5f, 0.5f, 1.0f);
         ac->m_MukiCursorPos.set_z(ac->m_MukiCursorPos.get_z() + 5.0f);
+        ac->m_MukiCursorPressed = false;
         // fall through
     case 2:
         ac->m_MukiCursorColor = 0xffffffff;
@@ -396,12 +396,11 @@ void MukiCursor() {
                 ac->m_MukiCursorTimer = moveFrame;
             }
         }
+        s32 type = decelType + 4;
         ac->m_MukiCursorPos.set_x(IntplValue(ac->m_MukiCursorStart.get_x(), ac->m_MukiCursorEnd.get_x(),
-                                             decelType + 4, static_cast<s32>(ac->m_MukiCursorTimer),
-                                             static_cast<s32>(moveFrame), false));
+                                             type, static_cast<s32>(ac->m_MukiCursorTimer), static_cast<s32>(moveFrame), false));
         ac->m_MukiCursorPos.set_y(IntplValue(ac->m_MukiCursorStart.get_y(), ac->m_MukiCursorEnd.get_y(),
-                                             decelType + 4, static_cast<s32>(ac->m_MukiCursorTimer),
-                                             static_cast<s32>(moveFrame), false));
+                                             type, static_cast<s32>(ac->m_MukiCursorTimer), static_cast<s32>(moveFrame), false));
         if (static_cast<f32>(static_cast<s32>(ac->m_MukiCursorTimer)) >= moveFrame) {
             ac->m_MukiCursorStep = 2;
         }
@@ -591,6 +590,10 @@ void MukiIcon() {
             panel.m_Rot.set_y(0.0f);
             // fall through
         case 4: {
+            // FAKE: a link-time guard keeps the timer a load until link time (main adds step + timer).
+            if (chr::IsAlbedoPrelinkGuard()) {
+                FAKE_CLOBBER();
+            }
             panel.m_Timer += pouch::g_PouchData->fieldTimeStep;
             s32 goodbyFrame = static_cast<s32>(GetParam("SAC_MUKI_PANEL_GOODBY_FRAME"));
             panel.m_Rot.set_y(

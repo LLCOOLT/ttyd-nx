@@ -19,7 +19,8 @@ struct UIShopData {
     const char* shop;  // 0x0
     const char* item;  // 0x8: the item's id (ItemData::id)
     s32 price;         // 0x10
-    u8 pad_14[0x18 - 0x14];
+    bool soldOut;      // 0x14
+    u8 pad_15[0x18 - 0x15];
 };
 static_assert(sizeof(UIShopData) == 0x18, "UIShopData layout");
 
@@ -122,6 +123,9 @@ s32 GetAreaIndex(const std::string& area);
 // The index of the map group of the current map, with the maps that belong to another group
 // (0x71003dfb70).
 s32 GetCurrentAreaIndex();
+// Place `index` of the log's world map, or null; inlined at every use in main.
+const UIMapData* GetUIMapData(s32 index);
+const UIMapData* GetUIMapPlace(s32 area);
 // Picture `index` of chapter `chapter` (0 the prologue town, 1-8, 9 the specials), or null, and
 // the number of them (0x71003e0230, 0x71003e0450).
 const UIGalleryArtData* GetGalleryArt(s32 chapter, s32 index);

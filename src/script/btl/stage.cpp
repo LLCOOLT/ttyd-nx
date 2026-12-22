@@ -24,6 +24,7 @@
 #include "wld/btl/command.h"
 #include "wld/btl/constants.h"
 #include "wld/btl/seq/constants.h"
+#include "wld/btl/seq_command.h"
 #include "wld/btl/ui/ui.h"
 #include "wld/btl/status_effect.h"
 #include "wld/btl/unit/btlunit.h"
@@ -1784,6 +1785,28 @@ static bool _object_fall_setup_weapon(const as::string& name, s32 kind, s32 side
     return true;
 }
 
+// The part `partsId` of the unit `unitId`, or null when either is gone.
+static inline unit::UNITPARTS* FindParts(s32 unitId, s32 partsId) {
+    unit::BTLUNIT* unit = g_BattleWork->getUnit(unitId);
+    if (unit == nullptr) {
+        return nullptr;
+    }
+    return unit->getParts(partsId);
+}
+
+// FAKE: ContextHandle::get() with the handle's serial read into a local after the slot test.
+static inline as::Context* FindContext(const as::ContextHandle& handle) {
+    if (handle.m_Index == as::HandlePtr::INVALID_INDEX) {
+        return nullptr;
+    }
+    as::HandleEntry& entry = as::g_HandleTable[handle.m_Index];
+    if (entry.ptr == nullptr) {
+        return nullptr;
+    }
+    u64 serial = handle.m_Serial;
+    return entry.serial == serial ? static_cast<as::Context*>(entry.ptr) : nullptr;
+}
+
 // The falling object's attack with weapon `name` on part `partsId` of unit `unitId` (or the
 // audience for `targetType` BTLFALLOBJ_TARGETTYPE_AUDIENCE), from the system unit.
 // 0x7100751c00
@@ -1796,61 +1819,69 @@ static void _object_fall_attack(const as::string& name, s32 kind, s32 unitId, s3
         parts = target->getParts(partsId);
     }
 
+    // The enemies' reaction to a hit Mario or partner.
+    // FAKE: always_inline (both of this and the next one): main has a copy at each use.
     auto triggerReactions = [](unit::BTLUNIT* hitTarget) __attribute__((always_inline)) {
         if (static_cast<u32>(hitTarget->m_KindId - 4) >= 3) {
             return;
         }
-        for (s32 i = 0; i < 64; i++) {
-            unit::BTLUNIT* enemy = g_BattleWork->getUnit(i);
+        s32 power;
+        for (s32 i = 0; i < UNIT_MAX; i++) {
+            unit::BTLUNIT* enemy = g_BattleWork->m_Units[i];
             if (enemy == nullptr || enemy->m_KindId != 1) {
                 continue;
             }
-            s32 turn = 0;
-            s32 power = 0;
-            enemy->getStatus(0x1b, &turn, &power);
-            as::Context* attack = enemy->m_AttackEventContext.get();
-            as::Context* damage = enemy->m_DamageEventContext.get();
-            if (turn == 0 && (attack == nullptr || attack->m_State != as::Context::STATE_RUNNING) &&
-                (damage == nullptr || damage->m_State != as::Context::STATE_RUNNING)) {
-                s64 reaction = enemy->getData(0x3e);
-                if (reaction != 0) {
-                    as::ContextHandle ctx = unit::RunUnitEvent(
-                        enemy->m_ScriptRes, enemy->m_UnitData->m_ScriptName, enemy->m_Id,
-                        "enemy_reaction_event", reinterpret_cast<const char*>(reaction), 0);
-                    if (ctx.get() != nullptr) {
-                        ctx.get()->m_BattleUnitId = enemy->m_Id;
-                        enemy->m_AttackEventContext = ctx;
-                    }
-                    g_BattleWork->m_BattleFlags |= 0x20000000;
+            // A reaction that is already running is left alone.
+            {
+                s32 turn;
+                enemy->getStatus(0x1b, &turn, &power);
+                if (turn != 0) {
+                    continue;
                 }
             }
+            as::Context* attack = as::ContextHandle(FindContext(enemy->m_AttackEventContext)).get();
+            if (attack != nullptr && attack->m_State == as::Context::STATE_RUNNING) {
+                continue;
+            }
+            as::Context* damage = as::ContextHandle(FindContext(enemy->m_DamageEventContext)).get();
+            if (damage != nullptr && damage->m_State == as::Context::STATE_RUNNING) {
+                continue;
+            }
+            unit::UnitWork data = unit::FindUnitData(enemy, 0x3e);
+            if (data.getInt() == 0) {
+                continue;
+            }
+            wld::res::ResHandle& script = enemy->m_ScriptRes;
+            s64 reaction = data.getEventFunc();
+            as::ContextHandle handle = unit::RunUnitEvent(script, enemy->m_UnitData->m_ScriptName, enemy->m_Id,
+                                                          "enemy_reaction_event",
+                                                          reinterpret_cast<const char*>(reaction), 0);
+            if (handle.get() != nullptr) {
+                handle.get()->m_BattleUnitId = enemy->m_Id;
+                enemy->m_AttackEventContext = handle;
+            }
+            g_BattleWork->m_BattleFlags |= 0x20000000;
         }
     };
 
+    // A guard: the success mark over the target (higher when the other of the pair stands in front)
+    // and its guard event.
     auto handleGuardSuccess = [](unit::BTLUNIT* guardTarget) __attribute__((always_inline)) {
-        math::Vec3 pos = guardTarget->m_Position;
+        math::Vec3 pos;
+        pos = guardTarget->m_Position;
         pos.set_y(pos.get_y() + 40.0f);
-        if ((guardTarget->m_KindId & ~2) == 4) {
-            if (guardTarget->m_KindId == 6) {
-                for (s32 i = 0; i < 64; i++) {
-                    unit::BTLUNIT* u = g_BattleWork->getUnit(i);
-                    if (u != nullptr && u->m_KindId == 4 && u->m_Belong == unit::BTL_BELONG_PLAYER) {
-                        if (pos.get_x() <= u->m_Position.get_x()) {
-                            pos.set_y(pos.get_y() + 20.0f);
-                        }
-                        break;
-                    }
-                }
-            } else if (unit::BTLUNIT* party = g_BattleWork->getParty()) {
-                if (pos.get_x() <= party->m_Position.get_x()) {
-                    pos.set_y(pos.get_y() + 20.0f);
-                }
+        if ((guardTarget->m_KindId & ~2) == unit::KIND_ID_MARIO) {
+            unit::BTLUNIT* other =
+                guardTarget->m_KindId == unit::KIND_ID_PARTY ? g_BattleWork->getMario() : g_BattleWork->getParty();
+            if (other != nullptr && pos.get_x() <= other->m_Position.get_x()) {
+                pos.set_y(pos.get_y() + 20.0f);
             }
         }
         g_BattleWork->m_UIManager->getUI<wld::btl::ui::UIAC>()->showSuccess(10, pos.get_x(), pos.get_y(), pos.get_z());
         guardTarget->m_DamagePattern = 0;
         if (guardTarget->m_DamageEvent.m_Func.getInt() != 0) {
-            guardTarget->runDamageEvent(0x128, guardTarget->m_DamageEvent.m_Func);
+            unit::UnitWork func(guardTarget->m_DamageEvent.m_Func);
+            guardTarget->runDamageEvent(0x128, func);
         }
     };
 
@@ -1861,57 +1892,62 @@ static void _object_fall_attack(const as::string& name, s32 kind, s32 unitId, s3
     };
 
     if (!(weapon->m_TargetFlags & 0x1000000)) {
-        WeaponTargetWork work{};
+        WeaponTargetWork work;
+        memset(&work, 0, sizeof(work));
         unit::BTLUNIT* sysUnit = FindSystemUnit();
-        work.m_AttackUnitId = sysUnit->m_Id;
-        work.m_TargetFlags = weapon->m_TargetFlags;
-        work.m_AttackFlags = weapon->m_AttackFlags;
+        s32 attackUnitId = sysUnit->m_Id;
+        u32 targetFlags = weapon->m_TargetFlags;
+        u32 attackFlags = weapon->m_AttackFlags;
+        s32 dir = static_cast<s8>(-g_BattleWork->m_Alliances[1].m_FaceDirection);
         work.m_Weapon = weapon;
+        work.m_AttackUnitId = attackUnitId;
         work.m_TargetBelong = 1;
-        work.m_Dir = g_BattleWork->m_Alliances[0].m_FaceDirection;
-        if (sysUnit->m_Token & 0x10) {
-            if ((work.m_TargetFlags & 0x300) == 0x100) {
+        work.m_TargetFlags = targetFlags;
+        work.m_AttackFlags = attackFlags;
+        work.m_Dir = dir;
+        if (g_BattleWork->m_Units[static_cast<u32>(work.m_AttackUnitId)]->m_Token & unit::UNITTOKEN_CONFUSE_ACT) {
+            u32 sides = work.m_TargetFlags & 0x300;
+            if (sides == 0x100) {
                 work.m_TargetFlags = (work.m_TargetFlags & ~0x300u) | 0x200;
-            } else if ((work.m_TargetFlags & 0x300) == 0x200) {
+            } else if (sides == 0x200) {
                 work.m_TargetFlags = (work.m_TargetFlags & ~0x300u) | 0x100;
             }
         }
         SamplingEnemy(&work);
-        bool guarded = false;
-        for (work.m_Current = 0; work.m_Current < work.m_TargetCount; work.m_Current++) {
-            WeaponTarget& entry = work.m_Targets[work.m_Order[work.m_Current]];
-            unit::BTLUNIT* curTarget = g_BattleWork->getUnit(entry.m_UnitId);
-            unit::UNITPARTS* curParts = nullptr;
-            if (curTarget != nullptr) {
-                curParts = curTarget->m_Parts;
-                if (entry.m_PartsId >= 0) {
-                    while (curParts->m_Next != nullptr && curParts->getId() != entry.m_PartsId) {
-                        curParts = curParts->m_Next;
+        if (work.m_TargetCount > 0) {
+            s32 guarded = 0;
+            for (; work.m_Current < work.m_TargetCount; work.m_Current++) {
+                WeaponTarget& entry = work.m_Targets[work.m_Order[work.m_Current]];
+                unit::BTLUNIT* curTarget = g_BattleWork->getUnit(entry.m_UnitId);
+                unit::BTLUNIT* attacker = FindSystemUnit();
+                s32 pre = BattlePreCheckDamage(attacker, curTarget, FindParts(entry.m_UnitId, entry.m_PartsId), weapon, 0x100);
+                if (pre == 3) {
+                    handleGuardSuccess(curTarget);
+                } else if (pre == 1) {
+                    if (canGuard(curTarget) && guarded <= 0) {
+                        BattleActionCommandCheckDefence(g_BattleWork->m_AC, curTarget, weapon);
+                        guarded = 1;
                     }
-                }
-            }
-            s32 pre = BattlePreCheckDamage(FindSystemUnit(), curTarget, curParts, weapon, 0x100);
-            if (pre == 1) {
-                if (!guarded && canGuard(curTarget)) {
-                    BattleActionCommandCheckDefence(g_BattleWork->m_AC, curTarget, weapon);
-                    guarded = true;
-                }
-                s32 dmg = BattleCheckDamage(FindSystemUnit(), curTarget, curParts, weapon, 0x100);
-                if (dmg == 0x13) {
-                    triggerReactions(curTarget);
-                }
-            } else if (pre == 3) {
-                handleGuardSuccess(curTarget);
-            } else if (pre == 6) {
-                curTarget->m_DamagePattern = 0;
-                if (curTarget->m_DamageEvent.m_Func.getInt() != 0) {
-                    curTarget->runDamageEvent(0x129, curTarget->m_DamageEvent.m_Func);
+                    s32 dmg = BattleCheckDamage(FindSystemUnit(), curTarget, FindParts(entry.m_UnitId, entry.m_PartsId), weapon, 0x100);
+                    if (dmg == 0x13) {
+                        triggerReactions(curTarget);
+                    }
+                } else if (pre == 6) {
+                    curTarget->m_DamagePattern = 0;
+                    if (curTarget->m_DamageEvent.m_Func.getInt() != 0) {
+                        unit::UnitWork func(curTarget->m_DamageEvent.m_Func);
+                        curTarget->runDamageEvent(0x129, func);
+                    }
                 }
             }
         }
     } else {
         u32 flags = ignoreGuard ? 0x100 : 0;
-        if (targetType == 1) {
+        switch (targetType) {
+        case 3:
+            handleGuardSuccess(target);
+            break;
+        case 1:
             if (kind != 9) {
                 if (canGuard(target)) {
                     BattleActionCommandCheckDefence(g_BattleWork->m_AC, target, weapon);
@@ -1922,8 +1958,8 @@ static void _object_fall_attack(const as::string& name, s32 kind, s32 unitId, s3
                         for (s32 i = 0; i < 64; i++) {
                             unit::BTLUNIT* enemy = g_BattleWork->getUnit(i);
                             if (enemy != nullptr && enemy->m_KindId == 1) {
-                                s32 turn = 0;
-                                s32 power = 0;
+                                s32 turn;
+                                s32 power;
                                 enemy->getStatus(0x1b, &turn, &power);
                             }
                         }
@@ -1932,8 +1968,7 @@ static void _object_fall_attack(const as::string& name, s32 kind, s32 unitId, s3
                     }
                 }
             }
-        } else if (targetType == 3) {
-            handleGuardSuccess(target);
+            break;
         }
     }
 
@@ -1950,292 +1985,146 @@ static void _object_fall_attack_statue(const as::string& name, s32 unitId, bool 
     (void)targetType;
     as::Context* context = as::Context::current();
     data::WEAPON* weapon = data::g_WeaponTable.Find(name.c_str());
-    if (!(weapon->m_TargetFlags & 0x1000000)) {
-        static WeaponTargetWork s_Work{};
-        context->m_NativeWork.setInt(0);
-        context->m_NativeWork2.setInt(0);
-        if (context->isFirstCall()) {
-            unit::BTLUNIT* sysUnit = FindSystemUnit();
-            if (sysUnit != nullptr) {
-                s_Work.m_AttackUnitId = sysUnit->m_Id;
-                s_Work.m_TargetFlags = weapon->m_TargetFlags;
-                s_Work.m_AttackFlags = weapon->m_AttackFlags;
-                s_Work.m_Weapon = weapon;
-                if (single) {
-                    s_Work.m_TargetBelong = 1;
-                    s_Work.m_Dir = g_BattleWork->m_Alliances[1].m_FaceDirection;
-                    if (sysUnit->m_Token & 0x10) {
-                        if ((s_Work.m_TargetFlags & 0x300) == 0x100) {
-                            s_Work.m_TargetFlags = (s_Work.m_TargetFlags & ~0x300u) | 0x200;
-                        } else if ((s_Work.m_TargetFlags & 0x300) == 0x200) {
-                            s_Work.m_TargetFlags = (s_Work.m_TargetFlags & ~0x300u) | 0x100;
-                        }
-                    }
-                    SamplingEnemy(&s_Work);
-                    context->m_NativeWork.setFloat(200.0f);
-                    context->m_NativeWork2.setFloat(-3.0f);
-                } else {
-                    s_Work.m_TargetBelong = unit::BTL_BELONG_PLAYER;
-                    s_Work.m_Dir = g_BattleWork->m_Alliances[0].m_FaceDirection;
-                    if (sysUnit->m_Token & 0x10) {
-                        if ((s_Work.m_TargetFlags & 0x300) == 0x100) {
-                            s_Work.m_TargetFlags = (s_Work.m_TargetFlags & ~0x300u) | 0x200;
-                        } else if ((s_Work.m_TargetFlags & 0x300) == 0x200) {
-                            s_Work.m_TargetFlags = (s_Work.m_TargetFlags & ~0x300u) | 0x100;
-                        }
-                    }
-                    SamplingEnemy(&s_Work);
-                    context->m_NativeWork.setFloat(-400.0f);
-                    context->m_NativeWork2.setFloat(5.0f);
-                    if (s_Work.m_TargetCount > 0) {
-                        unit::BTLUNIT* first = g_BattleWork->getUnit(s_Work.m_Targets[s_Work.m_Order[0]].m_UnitId);
-                        if (first != nullptr) {
-                            context->m_NativeWork.setFloat(static_cast<f32>(first->m_Height) - 400.0f);
-                        }
-                    }
-                }
-            }
-        }
-        if (s_Work.m_TargetCount > 0) {
-            f32 vx = context->m_NativeWork2.getFloat() * pouch::g_PouchData->fieldTimeStep;
-            f32 x = context->m_NativeWork.getFloat() + vx;
-            context->m_NativeWork.setFloat(x);
-            if ((single && x < 0.0f) || (!single && x > 0.0f)) {
-                bool done = false;
-                bool guarded = false;
-                for (s_Work.m_Current = 0; s_Work.m_Current < s_Work.m_TargetCount; s_Work.m_Current++) {
-                    WeaponTarget& targetEntry = s_Work.m_Targets[s_Work.m_Order[s_Work.m_Current]];
-                    unit::BTLUNIT* target = g_BattleWork->getUnit(targetEntry.m_UnitId);
-                    if (target == nullptr) {
-                        continue;
-                    }
-                    f32 tx = target->m_Position.get_x();
-                    bool inRange = single ? (tx <= x && x + vx < tx) : (x <= tx + 15.0f && tx + 15.0f < x + vx);
-                    if (!done && !inRange) {
-                        continue;
-                    }
-                    unit::BTLUNIT* sysUnit = FindSystemUnit();
-                    unit::UNITPARTS* parts = target->getParts(targetEntry.m_PartsId);
-                    s32 pre = BattlePreCheckDamage(sysUnit, target, parts, weapon, 0x100);
-                    switch (pre) {
-                    case 1: {
-                        if (target->m_Belong == unit::BTL_BELONG_PLAYER &&
-                            target->m_Kind != "UNITKIND_MARIO_KOURA" && target->m_Status.m_SleepTurn == 0 &&
-                            target->m_Status.m_StopTurn == 0 && target->m_Status.m_FreezeTurn == 0 &&
-                            target->m_Status.m_KoTurn == 0 && !(target->m_StatusFlags & 1) && target->m_Hp > 0 &&
-                            !(target->m_Attribute & 0x40) && !guarded) {
-                            BattleActionCommandCheckDefence(g_BattleWork->m_AC, target, weapon);
-                            guarded = true;
-                        }
-                        s32 dmgResult = BattleCheckDamage(FindSystemUnit(), target, parts, weapon, 0x100);
-                        if (dmgResult == 0x13 && static_cast<u32>(target->m_KindId - 4) < 3) {
-                            for (s32 i = 0; i < 64; i++) {
-                                unit::BTLUNIT* enemy = g_BattleWork->getUnit(i);
-                                if (enemy == nullptr || enemy->m_KindId != 1) {
-                                    continue;
-                                }
-                                s32 turn = 0;
-                                s32 power = 0;
-                                enemy->getStatus(0x1b, &turn, &power);
-                                if (turn == 0 && enemy->m_AttackEventContext.get() == nullptr &&
-                                    enemy->m_DamageEventContext.get() == nullptr) {
-                                    s64 reaction = enemy->getData(0x3e);
-                                    if (reaction != 0) {
-                                        as::ContextHandle ctx = unit::RunUnitEvent(
-                                            enemy->m_ScriptRes, enemy->m_UnitData->m_ScriptName, enemy->m_Id,
-                                            "enemy_reaction_event", reinterpret_cast<const char*>(reaction), 0);
-                                        if (ctx.get() != nullptr) {
-                                            ctx.get()->m_BattleUnitId = enemy->m_Id;
-                                            enemy->m_AttackEventContext = ctx;
-                                        }
-                                        g_BattleWork->m_BattleFlags |= 0x20000000;
-                                    }
-                                }
-                            }
-                        }
-                        break;
-                    }
-                    case 2:
-                    case 4: {
-                        unit::UNITPARTS* missPart = target->m_Parts;
-                        while (missPart != nullptr && !(missPart->m_Attribute & 1)) {
-                            missPart = missPart->m_Next;
-                        }
-                        if (missPart != nullptr) {
-                            missPart->playSe("SE_BTL_CMN_Miss", 0.0f, 1.0f, 0.0f);
-                        }
-                        break;
-                    }
-                    case 3: {
-                        math::Vec3 pos = target->m_Position;
-                        pos.set_y(pos.get_y() + 40.0f);
-                        if ((target->m_KindId & ~2) == 4) {
-                            if (target->m_KindId == 6) {
-                                for (s32 i = 0; i < 64; i++) {
-                                    unit::BTLUNIT* u = g_BattleWork->getUnit(i);
-                                    if (u != nullptr && u->m_KindId == 4 && u->m_Belong == unit::BTL_BELONG_PLAYER) {
-                                        if (pos.get_x() <= u->m_Position.get_x()) {
-                                            pos.set_y(pos.get_y() + 20.0f);
-                                        }
-                                        break;
-                                    }
-                                }
-                            } else if (unit::BTLUNIT* party = GetParty()) {
-                                if (pos.get_x() <= party->m_Position.get_x()) {
-                                    pos.set_y(pos.get_y() + 20.0f);
-                                }
-                            }
-                        }
-                        g_BattleWork->m_UIManager->getUI<wld::btl::ui::UIAC>()->showSuccess(
-                            10, pos.get_x(), pos.get_y(), pos.get_z());
-                        target->m_DamagePattern = 0;
-                        if (target->m_DamageEvent.m_Func.m_Value.i != 0) {
-                            target->runDamageEvent(0x128, target->m_DamageEvent.m_Func);
-                        }
-                        break;
-                    }
-                    case 6:
-                        target->m_DamagePattern = 0;
-                        if (target->m_DamageEvent.m_Func.m_Value.i != 0) {
-                            target->runDamageEvent(0x129, target->m_DamageEvent.m_Func);
-                        }
-                        break;
-                    }
-                    targetEntry.m_UnitId = -1;
-                    if ((target->m_KindId | 2) == 6) {
-                        done = true;
-                        s_Work.m_Current = -1;
-                    }
-                }
-            }
-            context->wait();
-            return;
-        }
-    }
-    context->done();
-}
-
-// The falling meteorite's attack with weapon `name` on every target of its side, from the
-// system unit; misses play SE_BTL_CMN_Miss.
-// 0x7100753bd0
-static void _object_fall_attack_meteo(const as::string& name, s32 unitId, bool ignoreGuard, s32 targetType) {
-    (void)unitId;
-    (void)ignoreGuard;
-    (void)targetType;
-    as::Context* context = as::Context::current();
-    data::WEAPON* weapon = data::g_WeaponTable.Find(name.c_str());
+    f32* posX;
+    f32* stepX;
     if (!(weapon->m_TargetFlags & 0x1000000)) {
         // FAKE: the work is zeroed by a constructor under a guard, as main does (memset of 0xf30 bytes).
         struct ZeroedWork : WeaponTargetWork {
             ZeroedWork() { std::memset(this, 0, sizeof(*this)); }
         };
         static ZeroedWork s_Work;
-        f32& posX = context->m_NativeWork.refFloat();
-        f32& stepX = context->m_NativeWork2.refFloat();
+        posX = &context->m_NativeWork.refFloat();
+        stepX = &context->m_NativeWork2.refFloat();
         if (as::Context::current()->isFirstCall()) {
-            unit::BTLUNIT* mario = g_BattleWork->getMario();
-            s_Work.m_Weapon = weapon;
-            s_Work.m_AttackUnitId = mario->m_Id;
-            s_Work.m_TargetBelong = unit::BTL_BELONG_PLAYER;
-            s_Work.m_TargetFlags = weapon->m_TargetFlags;
-            s_Work.m_AttackFlags = weapon->m_AttackFlags;
-            s_Work.m_Dir = -static_cast<s8>(g_BattleWork->m_Alliances[unit::BTL_BELONG_PLAYER].m_FaceDirection);
-            if (g_BattleWork->m_Units[mario->m_Id]->m_Token & unit::UNITTOKEN_CONFUSE_ACT) {
-                u32 sides = s_Work.m_TargetFlags & 0x300;
-                if (sides == 0x100) {
-                    s_Work.m_TargetFlags = (s_Work.m_TargetFlags & ~0x300u) | 0x200;
-                } else if (sides == 0x200) {
-                    s_Work.m_TargetFlags = (s_Work.m_TargetFlags & ~0x300u) | 0x100;
+            s32 attackUnitId = FindSystemUnit()->m_Id;
+            if (single) {
+                u32 targetFlags = weapon->m_TargetFlags;
+                u32 attackFlags = weapon->m_AttackFlags;
+                s32 dir = static_cast<s8>(-g_BattleWork->m_Alliances[unit::BTL_BELONG_MONSTER].m_FaceDirection);
+                s_Work.m_Weapon = weapon;
+                s_Work.m_AttackUnitId = attackUnitId;
+                s_Work.m_TargetBelong = unit::BTL_BELONG_MONSTER;
+                s_Work.m_TargetFlags = targetFlags;
+                s_Work.m_AttackFlags = attackFlags;
+                s_Work.m_Dir = dir;
+                if (g_BattleWork->m_Units[static_cast<u32>(s_Work.m_AttackUnitId)]->m_Token & unit::UNITTOKEN_CONFUSE_ACT) {
+                    u32 sides = s_Work.m_TargetFlags & 0x300;
+                    if (sides == 0x100) {
+                        s_Work.m_TargetFlags = (s_Work.m_TargetFlags & ~0x300u) | 0x200;
+                    } else if (sides == 0x200) {
+                        s_Work.m_TargetFlags = (s_Work.m_TargetFlags & ~0x300u) | 0x100;
+                    }
                 }
+                SamplingEnemy(&s_Work);
+                *posX = 200.0f;
+                *stepX = -3.0f;
+            } else {
+                u32 targetFlags = weapon->m_TargetFlags;
+                u32 attackFlags = weapon->m_AttackFlags;
+                s32 dir = static_cast<s8>(-g_BattleWork->m_Alliances[unit::BTL_BELONG_PLAYER].m_FaceDirection);
+                s_Work.m_Weapon = weapon;
+                s_Work.m_AttackUnitId = attackUnitId;
+                s_Work.m_TargetBelong = unit::BTL_BELONG_PLAYER;
+                s_Work.m_TargetFlags = targetFlags;
+                s_Work.m_AttackFlags = attackFlags;
+                s_Work.m_Dir = dir;
+                if (g_BattleWork->m_Units[static_cast<u32>(s_Work.m_AttackUnitId)]->m_Token & unit::UNITTOKEN_CONFUSE_ACT) {
+                    u32 sides = s_Work.m_TargetFlags & 0x300;
+                    if (sides == 0x100) {
+                        s_Work.m_TargetFlags = (s_Work.m_TargetFlags & ~0x300u) | 0x200;
+                    } else if (sides == 0x200) {
+                        s_Work.m_TargetFlags = (s_Work.m_TargetFlags & ~0x300u) | 0x100;
+                    }
+                }
+                SamplingEnemy(&s_Work);
+                *posX = -400.0f;
+                *stepX = 5.0f;
+                unit::BTLUNIT* first = g_BattleWork->m_Units[static_cast<u32>(
+                    s_Work.m_Targets[s_Work.m_Order[s_Work.m_Current]].m_UnitId)];
+                *posX = static_cast<f32>(first->m_Height) + *posX;
             }
-            SamplingEnemy(&s_Work);
-            posX = 200.0f;
-            stepX = -13.5f;
         }
-        if (s_Work.m_TargetCount > 0) {
-            posX += stepX;
-            if (posX >= -200.0f) {
+        if (s_Work.m_TargetCount <= 0) {
+        // Main has one copy of the end, laid out here and shared by the other ends.
+        end:
+            as::Context::current()->done();
+            return;
+        }
+        {
+            f32 vx = *stepX * pouch::g_PouchData->fieldTimeStep;
+            *posX += vx;
+            if ((single && *posX < 0.0f) || (!single && *posX > 0.0f)) {
+                goto end;
+            }
+            {
                 bool done = false;
                 s32 guarded = 0;
                 for (s_Work.m_Current = 0; s_Work.m_Current < s_Work.m_TargetCount; s_Work.m_Current++) {
                     WeaponTarget& info = s_Work.m_Targets[s_Work.m_Order[s_Work.m_Current]];
+                    if (info.m_UnitId < 0) {
+                        continue;
+                    }
                     unit::BTLUNIT* target = g_BattleWork->getUnit(info.m_UnitId);
                     if (target == nullptr) {
                         continue;
                     }
-                    unit::UNITPARTS* body = target->findBodyParts();
-                    f32 targetX = (body->m_Attribute & 0x10000000)
-                                      ? body->m_Position.get_x()
-                                      : body->m_Unit->m_Position.get_x() +
-                                            body->m_OffsetPos.get_x() * static_cast<f32>(body->m_Unit->m_FaceDirection);
-                    f32 face = static_cast<f32>(g_BattleWork->m_Alliances[target->m_Belong].m_FaceDirection);
-                    f32 scale = target->m_Scale.get_x();
-                    targetX += body->m_HitBaseOffset.get_x() * scale * face;
-                    targetX += scale * body->m_HitOffset.get_x() * face;
-                    targetX -= 15.0f;
-                    bool inRange = targetX <= posX && posX + stepX < targetX;
-                    if (!inRange && !(done && (target->m_KindId | 2) == 6)) {
+                    f32 targetX = target->m_Position.get_x();
+                    bool inRange;
+                    if (single) {
+                        inRange = targetX <= *posX && targetX > *posX + vx;
+                    } else {
+                        targetX += 15.0f;
+                        inRange = targetX >= *posX && targetX < *posX + vx;
+                    }
+                    if (!(done || inRange)) {
                         continue;
                     }
-                    unit::UNITPARTS* parts = nullptr;
-                    {
-                        unit::BTLUNIT* u = g_BattleWork->getUnit(info.m_UnitId);
-                        if (u != nullptr) {
-                            parts = u->getParts(info.m_PartsId);
-                        }
-                    }
-                    s32 pre = BattlePreCheckDamage(FindSystemUnit(), target, parts, weapon, 0x100);
+                    // The attacker first, then the part again from the entry's ids.
+                    s32 pre = BattlePreCheckDamage(FindSystemUnit(), target, FindParts(info.m_UnitId, info.m_PartsId), weapon, 0x100);
                     switch (pre) {
                     case 1: {
                         if (target->m_Belong == unit::BTL_BELONG_PLAYER &&
-                            target->m_Kind != "UNITKIND_MARIO_KOURA" && target->m_Status.m_SleepTurn == 0 &&
-                            target->m_Status.m_StopTurn == 0 && target->m_Status.m_FreezeTurn == 0 &&
-                            target->m_Status.m_KoTurn == 0 && !(target->m_StatusFlags & 1) && target->m_Hp > 0 &&
-                            !(target->m_Attribute & 0x40) && guarded <= 0) {
+                            target->m_Kind != "UNITKIND_MARIO_KOURA" && target->canAct() && target->m_Hp > 0 &&
+                            !(target->m_Attribute & unit::UNITATTR_KouraGuardEnable) && guarded <= 0) {
                             BattleActionCommandCheckDefence(g_BattleWork->m_AC, target, weapon);
                             guarded = 1;
                         }
-                        s32 dmgResult = BattleCheckDamage(FindSystemUnit(), target, parts, weapon, 0x100);
+                        s32 dmgResult = BattleCheckDamage(FindSystemUnit(), target, FindParts(info.m_UnitId, info.m_PartsId), weapon, 0x100);
                         if (dmgResult == 0x13 && static_cast<u32>(target->m_KindId - 4) < 3) {
-                            for (s32 i = 0; i < 64; i++) {
-                                unit::BTLUNIT* enemy = g_BattleWork->getUnit(i);
+                            s32 power;
+                            for (s32 i = 0; i < UNIT_MAX; i++) {
+                                unit::BTLUNIT* enemy = g_BattleWork->m_Units[i];
                                 if (enemy == nullptr || enemy->m_KindId != 1) {
                                     continue;
                                 }
-                                s32 turn = 0;
-                                s32 power = 0;
-                                enemy->getStatus(0x1b, &turn, &power);
-                                if (turn != 0) {
-                                    continue;
-                                }
-                                as::ContextHandle attack(enemy->m_AttackEventContext.get());
-                                if (attack.get() != nullptr && attack.get()->m_State == as::Context::STATE_RUNNING) {
-                                    continue;
-                                }
-                                as::ContextHandle damage(enemy->m_DamageEventContext.get());
-                                if (damage.get() != nullptr && damage.get()->m_State == as::Context::STATE_RUNNING) {
-                                    continue;
-                                }
-                                const data::BATTLEDATA* reactionEntry = nullptr;
-                                if (enemy->m_DataTable != nullptr) {
-                                    for (const data::BATTLEDATA* dt = enemy->m_DataTable; dt->m_Index != 0; dt++) {
-                                        if (dt->m_Index == 0x3e) {
-                                            reactionEntry = dt;
-                                            break;
-                                        }
+                                // A reaction that is already running is left alone.
+                                {
+                                    s32 turn;
+                                    enemy->getStatus(0x1b, &turn, &power);
+                                    if (turn != 0) {
+                                        continue;
                                     }
                                 }
-                                unit::UnitWork reaction =
-                                    reactionEntry != nullptr ? reactionEntry->m_Data : unit::UnitWork();
-                                if (reaction.getInt() == 0) {
+                                as::Context* attack = as::ContextHandle(FindContext(enemy->m_AttackEventContext)).get();
+                                if (attack != nullptr && attack->m_State == as::Context::STATE_RUNNING) {
                                     continue;
                                 }
-                                as::ContextHandle ctx = unit::RunUnitEvent(
-                                    enemy->m_ScriptRes, enemy->m_UnitData->m_ScriptName, enemy->m_Id,
-                                    "enemy_reaction_event", reinterpret_cast<const char*>(reaction.getEventFunc()), 0);
-                                if (ctx.get() != nullptr) {
-                                    ctx.get()->m_BattleUnitId = enemy->m_Id;
-                                    enemy->m_AttackEventContext = ctx;
+                                as::Context* damage = as::ContextHandle(FindContext(enemy->m_DamageEventContext)).get();
+                                if (damage != nullptr && damage->m_State == as::Context::STATE_RUNNING) {
+                                    continue;
+                                }
+                                unit::UnitWork data = unit::FindUnitData(enemy, 0x3e);
+                                if (data.getInt() == 0) {
+                                    continue;
+                                }
+                                wld::res::ResHandle& script = enemy->m_ScriptRes;
+                                s64 reaction = data.getEventFunc();
+                                as::ContextHandle handle = unit::RunUnitEvent(script, enemy->m_UnitData->m_ScriptName, enemy->m_Id,
+                                                                              "enemy_reaction_event",
+                                                                              reinterpret_cast<const char*>(reaction), 0);
+                                if (handle.get() != nullptr) {
+                                    handle.get()->m_BattleUnitId = enemy->m_Id;
+                                    enemy->m_AttackEventContext = handle;
                                 }
                                 g_BattleWork->m_BattleFlags |= 0x20000000;
                             }
@@ -2251,52 +2140,231 @@ static void _object_fall_attack_meteo(const as::string& name, s32 unitId, bool i
                         break;
                     }
                     case 3: {
-                        math::Vec3 pos = target->m_Position;
+                        math::Vec3 pos;
+                        pos = target->m_Position;
                         pos.set_y(pos.get_y() + 40.0f);
-                        if ((target->m_KindId & ~2) == 4) {
-                            if (target->m_KindId == 6) {
-                                for (s32 i = 0; i < 64; i++) {
-                                    unit::BTLUNIT* u = g_BattleWork->getUnit(i);
-                                    if (u != nullptr && u->m_KindId == 4 && u->m_Belong == unit::BTL_BELONG_PLAYER) {
-                                        if (pos.get_x() <= u->m_Position.get_x()) {
-                                            pos.set_y(pos.get_y() + 20.0f);
-                                        }
-                                        break;
-                                    }
-                                }
-                            } else if (unit::BTLUNIT* party = g_BattleWork->getParty()) {
-                                if (pos.get_x() <= party->m_Position.get_x()) {
-                                    pos.set_y(pos.get_y() + 20.0f);
-                                }
+                        if ((target->m_KindId & ~2) == unit::KIND_ID_MARIO) {
+                            // Higher when the other of the pair stands in front.
+                            unit::BTLUNIT* other =
+                                target->m_KindId == unit::KIND_ID_PARTY ? g_BattleWork->getMario() : GetParty(g_BattleWork);
+                            if (other != nullptr && pos.get_x() <= other->m_Position.get_x()) {
+                                pos.set_y(pos.get_y() + 20.0f);
                             }
                         }
                         g_BattleWork->m_UIManager->getUI<wld::btl::ui::UIAC>()->showSuccess(
                             10, pos.get_x(), pos.get_y(), pos.get_z());
                         target->m_DamagePattern = 0;
                         if (target->m_DamageEvent.m_Func.getInt() != 0) {
-                            target->runDamageEvent(0x128, target->m_DamageEvent.m_Func);
+                            target->runDamageEvent(0x128, unit::UnitWork(target->m_DamageEvent.m_Func));
                         }
                         break;
                     }
                     case 6:
                         target->m_DamagePattern = 0;
                         if (target->m_DamageEvent.m_Func.getInt() != 0) {
-                            target->runDamageEvent(0x129, target->m_DamageEvent.m_Func);
+                            target->runDamageEvent(0x129, unit::UnitWork(target->m_DamageEvent.m_Func));
                         }
                         break;
                     }
                     info.m_UnitId = -1;
-                    if ((target->m_KindId | 2) == 6) {
+                    if (target->m_KindId == unit::KIND_ID_MARIO || target->m_KindId == unit::KIND_ID_PARTY) {
                         done = true;
                         s_Work.m_Current = -1;
                     }
                 }
-                as::Context::current()->wait();
+                as::Context::running()->wait();
                 return;
             }
         }
+    } else {
+        goto end;
     }
-    as::Context::current()->done();
+}
+
+// The falling meteorite's attack with weapon `name` on every target of its side, from the
+// system unit; misses play SE_BTL_CMN_Miss.
+// 0x7100753bd0
+static void _object_fall_attack_meteo(const as::string& name, s32 unitId, bool ignoreGuard, s32 targetType) {
+    (void)unitId;
+    (void)ignoreGuard;
+    (void)targetType;
+    as::Context* context = as::Context::current();
+    data::WEAPON* weapon = data::g_WeaponTable.Find(name.c_str());
+    f32* posX;
+    f32* stepX;
+    if (!(weapon->m_TargetFlags & 0x1000000)) {
+        // FAKE: the work is zeroed by a constructor under a guard, as main does (memset of 0xf30 bytes).
+        struct ZeroedWork : WeaponTargetWork {
+            ZeroedWork() { std::memset(this, 0, sizeof(*this)); }
+        };
+        static ZeroedWork s_Work;
+        posX = &context->m_NativeWork.refFloat();
+        stepX = &context->m_NativeWork2.refFloat();
+        if (as::Context::current()->isFirstCall()) {
+            unit::BTLUNIT* mario = g_BattleWork->getMario();
+            s32 attackUnitId = mario->m_Id;
+            u32 targetFlags = weapon->m_TargetFlags;
+            u32 attackFlags = weapon->m_AttackFlags;
+            s32 dir = static_cast<s8>(-g_BattleWork->m_Alliances[unit::BTL_BELONG_PLAYER].m_FaceDirection);
+            s_Work.m_Weapon = weapon;
+            s_Work.m_AttackUnitId = attackUnitId;
+            s_Work.m_TargetBelong = unit::BTL_BELONG_PLAYER;
+            s_Work.m_TargetFlags = targetFlags;
+            s_Work.m_AttackFlags = attackFlags;
+            s_Work.m_Dir = dir;
+            if (g_BattleWork->m_Units[static_cast<u32>(s_Work.m_AttackUnitId)]->m_Token & unit::UNITTOKEN_CONFUSE_ACT) {
+                u32 sides = s_Work.m_TargetFlags & 0x300;
+                if (sides == 0x100) {
+                    s_Work.m_TargetFlags = (s_Work.m_TargetFlags & ~0x300u) | 0x200;
+                } else if (sides == 0x200) {
+                    s_Work.m_TargetFlags = (s_Work.m_TargetFlags & ~0x300u) | 0x100;
+                }
+            }
+            SamplingEnemy(&s_Work);
+            *posX = 200.0f;
+            *stepX = -13.5f;
+        }
+        if (s_Work.m_TargetCount <= 0) {
+        // Main has one copy of the end, laid out here and shared by the other ends.
+        end:
+            as::Context::current()->done();
+            return;
+        }
+        {
+            *posX += *stepX;
+            if (*posX < -200.0f) {
+                goto end;
+            }
+            {
+                bool done = false;
+                s32 guarded = 0;
+                for (s_Work.m_Current = 0; s_Work.m_Current < s_Work.m_TargetCount; s_Work.m_Current++) {
+                    WeaponTarget& info = s_Work.m_Targets[s_Work.m_Order[s_Work.m_Current]];
+                    if (info.m_UnitId < 0) {
+                        continue;
+                    }
+                    unit::BTLUNIT* target = g_BattleWork->getUnit(info.m_UnitId);
+                    if (target == nullptr) {
+                        continue;
+                    }
+                    unit::UNITPARTS* body = target->findBodyParts();
+                    s32 dir = g_BattleWork->m_Alliances[target->m_Belong].m_FaceDirection;
+                    f32 targetX = (body->m_Attribute & 0x10000000)
+                                      ? body->m_Position.get_x()
+                                      : body->m_Unit->m_Position.get_x() +
+                                            body->m_OffsetPos.get_x() * static_cast<f32>(body->m_Unit->m_FaceDirection);
+                    targetX += body->m_HitBaseOffset.get_x() * target->m_StatusMg * static_cast<f32>(dir);
+                    targetX += target->m_StatusMg * body->m_HitOffset.get_x() * static_cast<f32>(dir);
+                    targetX -= 15.0f;
+                    bool inRange = false;
+                    if (targetX <= *posX && targetX > *posX + *stepX) {
+                        inRange = true;
+                    }
+                    // Once Mario or his partner is hit, the other one is too.
+                    if (!(done && (target->m_KindId == unit::KIND_ID_MARIO || target->m_KindId == unit::KIND_ID_PARTY)) &&
+                        !inRange) {
+                        continue;
+                    }
+                    // The attacker first, then the part again from the entry's ids.
+                    s32 pre = BattlePreCheckDamage(FindSystemUnit(), target, FindParts(info.m_UnitId, info.m_PartsId), weapon, 0x100);
+                    switch (pre) {
+                    case 1: {
+                        if (target->m_Belong == unit::BTL_BELONG_PLAYER &&
+                            target->m_Kind != "UNITKIND_MARIO_KOURA" && target->canAct() && target->m_Hp > 0 &&
+                            !(target->m_Attribute & unit::UNITATTR_KouraGuardEnable) && guarded <= 0) {
+                            BattleActionCommandCheckDefence(g_BattleWork->m_AC, target, weapon);
+                            guarded = 1;
+                        }
+                        s32 dmgResult = BattleCheckDamage(FindSystemUnit(), target, FindParts(info.m_UnitId, info.m_PartsId), weapon, 0x100);
+                        if (dmgResult == 0x13 && static_cast<u32>(target->m_KindId - 4) < 3) {
+                            s32 power;
+                            for (s32 i = 0; i < UNIT_MAX; i++) {
+                                unit::BTLUNIT* enemy = g_BattleWork->m_Units[i];
+                                if (enemy == nullptr || enemy->m_KindId != 1) {
+                                    continue;
+                                }
+                                // A reaction that is already running is left alone.
+                                {
+                                    s32 turn;
+                                    enemy->getStatus(0x1b, &turn, &power);
+                                    if (turn != 0) {
+                                        continue;
+                                    }
+                                }
+                                as::Context* attack = as::ContextHandle(FindContext(enemy->m_AttackEventContext)).get();
+                                if (attack != nullptr && attack->m_State == as::Context::STATE_RUNNING) {
+                                    continue;
+                                }
+                                as::Context* damage = as::ContextHandle(FindContext(enemy->m_DamageEventContext)).get();
+                                if (damage != nullptr && damage->m_State == as::Context::STATE_RUNNING) {
+                                    continue;
+                                }
+                                unit::UnitWork data = unit::FindUnitData(enemy, 0x3e);
+                                if (data.getInt() == 0) {
+                                    continue;
+                                }
+                                wld::res::ResHandle& script = enemy->m_ScriptRes;
+                                s64 reaction = data.getEventFunc();
+                                as::ContextHandle handle = unit::RunUnitEvent(script, enemy->m_UnitData->m_ScriptName, enemy->m_Id,
+                                                                              "enemy_reaction_event",
+                                                                              reinterpret_cast<const char*>(reaction), 0);
+                                if (handle.get() != nullptr) {
+                                    handle.get()->m_BattleUnitId = enemy->m_Id;
+                                    enemy->m_AttackEventContext = handle;
+                                }
+                                g_BattleWork->m_BattleFlags |= 0x20000000;
+                            }
+                        }
+                        break;
+                    }
+                    case 2: {
+                        target->getBodyParts()->playSe("SE_BTL_CMN_Miss", 0.0f, 1.0f, 0.0f);
+                        break;
+                    }
+                    case 4: {
+                        target->getBodyParts()->playSe("SE_BTL_CMN_Miss", 0.0f, 1.0f, 0.0f);
+                        break;
+                    }
+                    case 3: {
+                        math::Vec3 pos;
+                        pos = target->m_Position;
+                        pos.set_y(pos.get_y() + 40.0f);
+                        if ((target->m_KindId & ~2) == unit::KIND_ID_MARIO) {
+                            // Higher when the other of the pair stands in front.
+                            unit::BTLUNIT* other =
+                                target->m_KindId == unit::KIND_ID_PARTY ? g_BattleWork->getMario() : g_BattleWork->getParty();
+                            if (other != nullptr && pos.get_x() <= other->m_Position.get_x()) {
+                                pos.set_y(pos.get_y() + 20.0f);
+                            }
+                        }
+                        g_BattleWork->m_UIManager->getUI<wld::btl::ui::UIAC>()->showSuccess(
+                            10, pos.get_x(), pos.get_y(), pos.get_z());
+                        target->m_DamagePattern = 0;
+                        if (target->m_DamageEvent.m_Func.getInt() != 0) {
+                            target->runDamageEvent(0x128, unit::UnitWork(target->m_DamageEvent.m_Func));
+                        }
+                        break;
+                    }
+                    case 6:
+                        target->m_DamagePattern = 0;
+                        if (target->m_DamageEvent.m_Func.getInt() != 0) {
+                            target->runDamageEvent(0x129, unit::UnitWork(target->m_DamageEvent.m_Func));
+                        }
+                        break;
+                    }
+                    info.m_UnitId = -1;
+                    if (target->m_KindId == unit::KIND_ID_MARIO || target->m_KindId == unit::KIND_ID_PARTY) {
+                        done = true;
+                        s_Work.m_Current = -1;
+                    }
+                }
+                as::Context::running()->wait();
+                return;
+            }
+        }
+    } else {
+        goto end;
+    }
 }
 
 static as::RegisterNamespace s_Namespace("btl::stage");

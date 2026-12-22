@@ -197,6 +197,10 @@ SceneNode* SceneNodes::addNode(const char* name, u8 priority) {
     return node;
 }
 
+void InitSceneNodes(SceneNodes* nodes) {
+    nodes->addNode("root");
+}
+
 void SceneNodes::removeNode(SceneNode* node) {
     SceneNode* cur = m_First;
     SceneNode* prev = nullptr;

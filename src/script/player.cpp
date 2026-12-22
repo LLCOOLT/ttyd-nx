@@ -73,8 +73,9 @@ static inline bool IsRecoverDangerKind(u8 kind) {
 // Returns whether a segment walk along `start -> end` hits a floor face in `g_CollisionScene`.
 // FAKE: always_inline (docs/FAKES.md): main unrolls and inlines all five floor-walk loops into
 // CheckRecoverPos; clang keeps the unrolled helper out of line otherwise.
-// FAKE: ExpectHit weights each checkSegment result by 55% (docs/FAKES.md): main places the first walk's
-// hit block after its last step and the other four walks' after their first.
+// FAKE: each checkSegment result is weighted (docs/FAKES.md): main places the first walk's hit block after
+// its last step and the other four walks' after their first. The first walk's weight is even except for a
+// rounding error: the spill slots follow from it.
 template <bool ExpectHit>
 static inline __attribute__((always_inline)) bool CheckFloorSegmentWalk(const math::Vec3& start, const math::Vec3& end,
                                                                       CollisionResult* result) {
@@ -93,7 +94,8 @@ static inline __attribute__((always_inline)) bool CheckFloorSegmentWalk(const ma
         }
         segment.m_End += dir * 5.0f;
         bool isHit = g_CollisionScene->checkSegment(result, segment, reinterpret_cast<const void*>(IsNotFloorFace));
-        if (__builtin_expect_with_probability(isHit, ExpectHit, 0.55)) {
+        if (ExpectHit ? __builtin_expect_with_probability(isHit, true, 0.55)
+                      : __builtin_expect_with_probability(isHit, false, 0.5000002)) {
             hit = true;
             break;
         }
@@ -157,15 +159,17 @@ bool CheckRecoverPos(math::Vec3 pos) {
             pos.set_y(result.m_Hit.m_Pos.get_y());
         }
     }
+    bool danger;
     {
         CollisionResult result;
         CollisionSegment segment;
         segment.m_Start = pos + math::Vec3(0.0f, 3.0f, 0.0f);
         segment.m_End = pos + math::Vec3(0.0f, 0.1f, 0.0f);
-        if (g_CollisionScene->checkSegment(&result, segment, nullptr) &&
-            IsRecoverDangerKind(static_cast<u8>(result.m_Hit.m_Word28))) {
-            return true;
-        }
+        danger = g_CollisionScene->checkSegment(&result, segment, nullptr) &&
+            IsRecoverDangerKind(static_cast<u8>(result.m_Hit.m_Word28));
+    }
+    if (danger) {
+        return true;
     }
     {
         CollisionResult result;

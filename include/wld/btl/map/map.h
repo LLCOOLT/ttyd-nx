@@ -53,6 +53,8 @@ public:
 // The manager of the battle's maps (BattleWork + 0x12d8).
 class Manager : public chr::Manager {
 public:
+    // `group` is the battle work (BattleWork::init).
+    explicit Manager(void* group);
     ~Manager() override;           // 0x71007a7c24
     void update() override;        // 0x71007a7c50
     void updateBefore() override;  // 0x71007a7cd4

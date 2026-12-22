@@ -990,20 +990,34 @@ static inline void CallSetScriptFunc(chr::ScriptFunc* func, as::string& name, co
 }
 
 // Looks for the npc's own function of each action type in its script (inlined in Npc::entry).
+// FAKE: Handle::lookup() instead of get() (docs/FAKES.md): get()'s pointer cast is one more copy for
+// MachineSink, and main has the handle table's address loaded once per new handle.
 static inline void SetActionFuncs(Npc* npc) {
     as::ScriptHandle script = npc->m_Script.getAs<res::ResScript>()->getScript();
     for (s32 i = 0; i < ACTION_TYPE_COUNT; i++) {
         as::string funcName = GetActionFuncName(npc->m_Data->scriptPrefix, s_ActionTypeNames[i].category);
         CallSetScriptFunc(&npc->m_ActionWork.m_Actions[i], npc->m_ActionWork.m_ActionNames[i], funcName.c_str(),
-                          s_ActionTypeNames[i].suffix, as::ScriptHandle(script.get()));
+                          s_ActionTypeNames[i].suffix, as::ScriptHandle(script.lookup()));
     }
 }
 
-// 0x710040461c
+// Names the npc (inlined in Npc::entry).
+static inline void SetName(Npc* npc, const char* name) { std::strcpy(npc->m_Name, name); }
+
+// The unit's object as a paper model, or null (inlined in Npc::entry). The type is compared before
+// the object is read.
+static inline gfx::models::PeraChara* CastPeraChara(base::ModelUnit* unit) {
+    const std::type_info* type = reinterpret_cast<const std::type_info*>(unit->m_TypeInfo);
+    bool isPera = *type == typeid(gfx::models::PeraChara);
+    gfx::models::PeraChara* pera = static_cast<gfx::models::PeraChara*>(unit->obj);
+    return isPera ? pera : nullptr;
+}
+
+// 0x710040482c
 void Npc::entry(const EntryData* data) {
     const DisposNpc* dispos = static_cast<const DisposNpc*>(data->dispos);
     m_AttributeFlags |= 0xc0;
-    std::strcpy(m_Name, data->name);
+    SetName(this, data->name);
     m_Data = const_cast<NpcData*>(data::FindNpcData(dispos->npcId));
     const data::ModelData* modelData = data::FindModelNpc(m_Data->model);
     if (std::strcmp(m_Data->model, "チビヨッシー") == 0 || std::strcmp(m_Data->model, "T_チビヨッシー") == 0) {
@@ -1233,16 +1247,12 @@ void Npc::entry(const EntryData* data) {
     }
     applyDir(true, false);
 
-    f32 centerX = m_DisposProwlArea.center.x;
-    f32 centerY = m_DisposProwlArea.center.y;
-    f32 centerZ = m_DisposProwlArea.center.z;
-    f32 sizeX = m_DisposProwlArea.size.x;
-    f32 sizeZ = m_DisposProwlArea.size.z;
     m_ActionWork.m_AdditionalEntry = data->fromDispos;
     m_Position = math::Vec3(data->forcePos ? data->pos.x : dispos->pos.x, data->forcePos ? data->pos.y : dispos->pos.y,
                             data->forcePos ? data->pos.z : dispos->pos.z);
     m_Rot = math::Vec3(0.0f, data->forceDir ? data->dir : dispos->rot, 0.0f);
     s32 prowlStep = m_ProwlState.m_Step;
+    NpcArea area = m_DisposProwlArea;
 
     m_WalkMoveSpeed = m_Data->walkSpeed > 0.0f ? m_Data->walkSpeed : 0.065f;
     m_ChaseMoveSpeed = m_Data->chaseSpeed > 0.0f ? m_Data->chaseSpeed : 0.2f;
@@ -1259,24 +1269,18 @@ void Npc::entry(const EntryData* data) {
     m_TraceArea.size.y = m_DisposTraceArea.size.y;
     m_TraceArea.size.z = m_DisposTraceArea.size.z;
     m_TraceArea.rot = m_DisposTraceArea.rot;
-    m_ProwlArea.center.x = centerX;
-    m_ProwlArea.center.y = centerY;
-    m_ProwlArea.center.z = centerZ;
-    m_ProwlArea.size.x = sizeX;
-    m_ProwlArea.size.y = m_DisposProwlArea.size.y;
-    m_ProwlArea.size.z = sizeZ;
-    m_ProwlArea.rot = m_DisposProwlArea.rot;
+    m_ProwlArea = area;
 
     {
         math::Mtx43 rot = math::Mtx43::Identity();
         rot.SetRotate(math::Vec3(
             0.0f, static_cast<f32>(prowlStep) * (nn::util::detail::FloatPi / nn::util::detail::FloatDegree180),
             0.0f));
-        math::Vec3 center(centerX, centerY, centerZ);
-        m_ProwlState.m_Points[0] = center + rot.TransformNormal(math::Vec3(-sizeX, 0.0f, -sizeZ));
-        m_ProwlState.m_Points[1] = center + rot.TransformNormal(math::Vec3(sizeX, 0.0f, -sizeZ));
-        m_ProwlState.m_Points[2] = center + rot.TransformNormal(math::Vec3(sizeX, 0.0f, sizeZ));
-        m_ProwlState.m_Points[3] = center + rot.TransformNormal(math::Vec3(-sizeX, 0.0f, sizeZ));
+        math::Vec3 center(area.center.x, area.center.y, area.center.z);
+        m_ProwlState.m_Points[0] = center + rot.TransformNormal(math::Vec3(-area.size.x, 0.0f, -area.size.z));
+        m_ProwlState.m_Points[1] = center + rot.TransformNormal(math::Vec3(area.size.x, 0.0f, -area.size.z));
+        m_ProwlState.m_Points[2] = center + rot.TransformNormal(math::Vec3(area.size.x, 0.0f, area.size.z));
+        m_ProwlState.m_Points[3] = center + rot.TransformNormal(math::Vec3(-area.size.x, 0.0f, area.size.z));
     }
 
     m_ViewLineDisabled = dispos->viewLineDisabled;
@@ -1417,11 +1421,10 @@ void Npc::entry(const EntryData* data) {
     SetDisposFuncs(this);
 
     if (data->defeated) {
-        // FAKE: a hidden offset keeps the entry record's address from being shared with the copy at the
+        // FAKE: the entry record's address is formed as an integer, so that it is not shared with the copy at the
         // top, which would hold it in a stack slot across the function (docs/FAKES.md).
-        size_t entryOffset = offsetof(Npc, m_StateManager);
-        FAKE_VALUE(entryOffset);
-        reinterpret_cast<NpcEntry*>(reinterpret_cast<u8*>(this) + entryOffset)->setDefeat(true);
+        reinterpret_cast<NpcEntry*>(reinterpret_cast<uintptr_t>(this) + offsetof(Npc, m_StateManager))
+            ->setDefeat(true);
     }
     changeState(NPC_STATE_DISPOS_PREPARE, true);
     if (dispos->invisible || data->forceInvisible || data->defeated) {
@@ -1475,20 +1478,11 @@ void Npc::entry(const EntryData* data) {
                                         ? nullptr
                                         : m_ModelLoads.m_Model->m_Objs[m_ModelLoads.m_Model->m_CurrentObj];
             if (unit != nullptr) {
-                gfx::models::DefaultObj* obj = unit->obj;
-                const std::type_info* type = reinterpret_cast<const std::type_info*>(unit->m_TypeInfo);
-                gfx::models::PeraChara* pera = *type == typeid(gfx::models::PeraChara)
-                                                   ? static_cast<gfx::models::PeraChara*>(obj)
-                                                   : nullptr;
+                gfx::models::PeraChara* pera = CastPeraChara(unit);
                 for (size_t j = 0; j < static_cast<u16>(pera->m_G3dModel.GetShapeCount()); j++) {
                     pera->m_Shapes[j]->m_UsesSceneShader = false;
                 }
-                gfx::models::DefaultObj* obj2 = unit->obj;
-                const std::type_info* type2 = reinterpret_cast<const std::type_info*>(unit->m_TypeInfo);
-                gfx::models::PeraChara* pera2 = *type2 == typeid(gfx::models::PeraChara)
-                                                    ? static_cast<gfx::models::PeraChara*>(obj2)
-                                                    : nullptr;
-                pera2->enablePeraShadow(false);
+                CastPeraChara(unit)->enablePeraShadow(false);
             }
         }
         model->m_CurrentObj = 0;

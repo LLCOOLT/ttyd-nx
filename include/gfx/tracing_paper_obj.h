@@ -17,6 +17,7 @@
 #include "gfx/uniform_buffer.h"
 #include "gfx/util/sampler.h"
 #include "gfx/util_mixin.h"
+#include "nn/util/util_MathTypes.h"
 #include "nn/util/util_Vector.h"
 
 namespace gfx {
@@ -65,7 +66,11 @@ public:
     // The constants a layer is lit with (slot 12): where each light of the scene constants sits,
     // the middle of a face of the layer's bounds moved by the light's offset.
     struct LayerConstants {
-        f32 m_LightPositions[SCENE_LIGHT_COUNT][4];  // 0x00: w is 1
+        struct LightPosition {
+            nn::util::Float3 m_Position;  // 0x00
+            f32 m_W;                      // 0x0c: 1
+        };
+        LightPosition m_LightPositions[SCENE_LIGHT_COUNT];  // 0x00
     };
 
     // Each layer's buffer sits in a struct of its own (as UniformBuffer::Slot): the constructor then

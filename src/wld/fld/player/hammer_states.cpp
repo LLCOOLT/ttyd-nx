@@ -171,21 +171,25 @@ static inline f32 ReadActionParamF32(size_t offset) {
 }
 
 
-// Whether batch instance `groupIdx` of `entry` is visible and not marked uncrushable (+0xc48 bit 0).
-static inline bool CanCrushGobjInstance(const gfx::GobjManager::ModelEntry& entry, const gfx::models::BatchObj* batch,
-                                        s32 groupIdx) {
-    if (batch->isHidden()) {
+// The batch drawing the objects of `entry`.
+static inline const gfx::models::BatchObj* GetGobjBatch(const gfx::GobjManager::ModelEntry& entry) {
+    return reinterpret_cast<const gfx::models::BatchObj*>(entry.m_Model);
+}
+
+// Whether instance `idx` of `entry` is visible and not marked uncrushable (+0xc48 bit 0).
+static inline bool CanCrushGobjInstance(const gfx::GobjManager::ModelEntry& entry, s32 idx) {
+    if (GetGobjBatch(entry)->isHidden()) {
         return false;
     }
-    gfx::ModelObj* source = batch->m_Source;
+    gfx::ModelObj* source = GetGobjBatch(entry)->m_Source;
     if (source == nullptr || source->isHidden()) {
         return false;
     }
-    const gfx::models::BatchObj::Group& batchGroup = batch->m_Groups[groupIdx];
-    if (!source->isShapeVisible(batchGroup.m_Shape)) {
+    if (!source->isShapeVisible(
+            GetGobjBatch(entry)->m_Groups[GetGobjBatch(entry)->m_Instances[idx].m_Group].m_Shape)) {
         return false;
     }
-    if (batchGroup.m_Flag) {
+    if (GetGobjBatch(entry)->m_Groups[GetGobjBatch(entry)->m_Instances[idx].m_Group].m_Flag) {
         return false;
     }
     const gfx::GobjGroup* groupData = entry.m_Owner->m_Groups[entry.m_GroupIndex].m_Data.get();
@@ -195,9 +199,10 @@ static inline bool CanCrushGobjInstance(const gfx::GobjManager::ModelEntry& entr
     return (*reinterpret_cast<const u8*>(reinterpret_cast<const u8*>(groupData) + 0xc48) & 1) == 0;
 }
 
-// Computes the world-space position of `inst` using its source model's shape matrix when present.
-static inline math::Vec3 GetBatchInstanceWorldPos(const gfx::models::BatchObj* batch,
-                                                  const gfx::models::BatchObj::Instance& inst) {
+// Computes the world-space position of instance `idx` using its source model's shape matrix when present.
+static inline math::Vec3 GetBatchInstanceWorldPos(const gfx::GobjManager::ModelEntry& entry, s32 idx) {
+    const gfx::models::BatchObj* batch = GetGobjBatch(entry);
+    const gfx::models::BatchObj::Instance& inst = batch->m_Instances[idx];
     float32x4x4_t bone = batch->m_Source != nullptr
                              ? batch->m_Source->getShapeMatrix(batch->m_Groups[inst.m_Group].m_Shape)._m
                              : nn::util::MatrixRowMajor4x3f::ConstantIdentity._m;
@@ -205,6 +210,56 @@ static inline math::Vec3 GetBatchInstanceWorldPos(const gfx::models::BatchObj* b
 }
 
 }  // namespace
+
+// FAKE: player_local.h's StickRoundToInt and StickAngle with the 0.5 handed in: updateHammerHit keeps one 0.5 in a
+// register for them and two other products (docs/FAKES.md).
+static inline s32 StickRoundToIntHalf(f32 value, f32 half) {
+    return value >= 0.0f ? static_cast<s32>(value + half) : -static_cast<s32>(half - value);
+}
+
+static inline f32 StickAngleHalf(f32 x, f32 z, f32 half) {
+    f32 ax = std::fabs(x);
+    f32 az = std::fabs(z);
+    if (ax > az) {
+        f32 angle = (az / ax) * 45.0f;
+        angle *= g_AtanOctantTable[StickRoundToIntHalf(angle + angle, half)];
+        if (x >= 0.0f) {
+            if (z >= 0.0f) {
+                return 90.0f + angle;
+            }
+            return 90.0f - angle;
+        }
+        if (z >= 0.0f) {
+            return 270.0f - angle;
+        }
+        return 270.0f + angle;
+    }
+    if (z == 0.0f) {
+        return 0.0f;
+    }
+    f32 angle = (ax / az) * 45.0f;
+    angle *= g_AtanOctantTable[StickRoundToIntHalf(angle + angle, half)];
+    if (z >= 0.0f) {
+        if (x >= 0.0f) {
+            return 180.0f - angle;
+        }
+        return 180.0f + angle;
+    }
+    if (x >= 0.0f) {
+        return angle;
+    }
+    return 360.0f - angle;
+}
+
+// FAKE: pouch::PouchData::getHammerLv's out-of-line copy (0x71002a7fa8). The header's definition is always_inline, but
+// updateHammerHit calls it in three of its four branches; the \001 gives the declaration an IR name of its own, so the
+// call is not inlined, for the same symbol (docs/FAKES.md).
+s32 GetHammerLvOutOfLine(pouch::PouchData* pouch) __asm__("\001_ZN5pouch9PouchData11getHammerLvEv");
+
+// FAKE: math::Quat::SetRotationArc under an IR name of its own, for the same reason: updateHammerHit calls it, ours
+// inlines it (docs/FAKES.md).
+math::Quat SetRotationArcOutOfLine(const math::Vec3& from, const math::Vec3& to)
+    __asm__("\001_ZN4math4Quat14SetRotationArcERKNS_4Vec3ES3_");
 
 static void EmitGobjItem(const math::Vec3& pos);
 
@@ -370,7 +425,7 @@ void Hammer::enter(Player* player) {
     math::MoveDir(static_cast<math::Vec3&>(offset), 2.5f, hammerDir);
     AddSwingShape(player, hammerDir, scale);
     m_Locked = true;
-    m_Unused = false;
+    m_EntersMapHit = false;
 }
 
 }  // namespace state
@@ -725,12 +780,15 @@ void Player::updateHammerHit() {
         }
         if (contact->other->kind == 0) {
             hammer->m_HitKind = HAMMER_HIT_KIND_MESH;
-            attribute = mesh != nullptr ? *reinterpret_cast<const u8*>(&mesh->attribute) : 0;
+            ::collision::result::ResultMeshHit* meshHit = GetMeshHit(contact->results);
+            attribute = meshHit != nullptr ? *reinterpret_cast<const u8*>(&meshHit->attribute) : 0;
         }
-        bool reached = false;
+        u32 reached = 0;
+        FAKE_VALUE(reached);  // FAKE: keeps the zero before the tests (docs/FAKES.md).
         if (!hit && hammer->m_SwingTime != 0.0f) {
             reached = (hammer->m_HitFrame - ReadCollisionParamF32(0x100)) <= hammer->m_SwingTime;
         }
+        FAKE_BARRIER();  // FAKE: keeps this test one shared block (docs/FAKES.md).
         if (!result->passes || reached) {
             hammer->m_HitFlags |= HAMMER_HIT;
             hammer->m_HitStep = 2;
@@ -738,7 +796,8 @@ void Player::updateHammerHit() {
         } else {
             reinterpret_cast<HammerPart*>(hammerPart)->swingPassed = true;
             hammer->m_SwingTime = hammer->m_SwingTime < result->frame ? result->frame : hammer->m_SwingTime;
-            u64 flags = mesh != nullptr ? mesh->flags : 0;
+            ::collision::result::ResultMeshHit* meshHit = GetMeshHit(contact->results);
+            u64 flags = meshHit != nullptr ? meshHit->flags : 0;
             hammer->m_HitThrough = (flags >> 31) & 1;
             passed = true;
         }
@@ -771,13 +830,12 @@ void Player::updateHammerHit() {
         m_SystemCtrl->hammerHeadPos.set_z(headPos.get_z());
     }
 
-    f32 hitFrame = hammer->m_HitFrame;
-    f32 curFrame = hammer->m_Frame;
-    f32 toFrame = curFrame;
-    if (hitFrame >= 0.0f) {
-        toFrame = std::min(curFrame, hitFrame);
+    Hammer* swing = m_Hammer.get();
+    f32 toFrame = swing->m_Frame;
+    if (swing->m_HitFrame >= 0.0f) {
+        toFrame = std::min(toFrame, swing->m_HitFrame);
     }
-    s32 startStep = std::max(0, static_cast<s32>(std::ceil(hammer->m_PrevFrame * 4.0f)));
+    s32 startStep = std::max(0, static_cast<s32>(std::ceil(swing->m_PrevFrame * 4.0f)));
     s32 endStep = std::max(0, static_cast<s32>(std::ceil(toFrame * 4.0f)));
     for (s32 step = startStep; step <= endStep && step < 25; step++) {
         f32 angle = -nn::util::DegreeToRadian(m_Dir - 90.0f);
@@ -789,7 +847,7 @@ void Player::updateHammerHit() {
     f32 endFrame = hammer->m_EndFrame;
     f32 frame = hammer->m_Frame;
     u32 hitFlags = hammer->m_HitFlags;
-    if ((hitFlags & HAMMER_HIT) && static_cast<u32>(hammer->m_HitKind) < 5 && ((1 << hammer->m_HitKind) & 0x16)) {
+    if ((hitFlags & HAMMER_HIT) && (hammer->m_HitKind == 1 || hammer->m_HitKind == 2 || hammer->m_HitKind == 4)) {
         if (hammer->m_State < HAMMER_STATE_STOP) {
             hammer->m_State = HAMMER_STATE_STOP;
         }
@@ -805,9 +863,14 @@ void Player::updateHammerHit() {
         }
         stopped = true;
     }
+    FAKE_BARRIER();  // FAKE: keeps this test one shared block (docs/FAKES.md).
     if (hit || passed) {
         setSlideVec(math::Vec3Static::Zero());
+        setSlideVec(math::Vec3Static::Zero());
     }
+    // FAKE: one 0.5 for the swing, the slope and the damage radius (docs/FAKES.md).
+    f32 half = 0.5f;
+    FAKE_VALUE_FP(half);
     bool triggerHit = stopped;
     switch (hammer->m_State) {
     case HAMMER_STATE_SWING:
@@ -825,7 +888,7 @@ void Player::updateHammerHit() {
             if (!(frame >= endFrame)) {
                 break;
             }
-            hammer->m_HitFrame = endFrame * 0.5f;
+            hammer->m_HitFrame = endFrame * half;
         }
         hammer->m_State = HAMMER_STATE_HIT;
         // fallthrough
@@ -847,18 +910,18 @@ void Player::updateHammerHit() {
         if (!hammer->m_Silent) {
             f32 hitFrame = hammer->m_HitFrame;
             std::string stopAnime("");
-            f32 threshMax;
-            f32 threshMid;
             f32 threshMin;
+            f32 threshMid;
+            f32 threshMax;
             chr::PeraCalculator* pera = m_Direction.m_Pera.get();
             if (pera != nullptr && (pera->getSide() == 4 || pera->getSide() == 5)) {
-                threshMax = 4.8f;
-                threshMid = 3.8f;
                 threshMin = 3.0f;
+                threshMid = 3.8f;
+                threshMax = 4.8f;
             } else {
-                threshMax = 5.0f;
-                threshMid = 3.1f;
                 threshMin = 2.5f;
+                threshMid = 3.1f;
+                threshMax = 5.0f;
             }
             static const std::string_view s_StopAnims4[3] = {
                 "ハンマーLv1停止4",
@@ -890,20 +953,20 @@ void Player::updateHammerHit() {
             } else if (hitFrame >= threshMid) {
                 s32 lv = moveWork->hammerLevel;
                 if (lv == 0) {
-                    lv = pouch::g_PouchData->getHammerLv();
+                    lv = GetHammerLvOutOfLine(pouch::g_PouchData);
                 }
                 stopAnime.assign(s_StopAnims3[lv - 1].data(), s_StopAnims3[lv - 1].size());
             } else if (hitFrame >= threshMin &&
                        *reinterpret_cast<const bool*>(reinterpret_cast<const u8*>(moveWork) + 0x90)) {
                 s32 lv = moveWork->hammerLevel;
                 if (lv == 0) {
-                    lv = pouch::g_PouchData->getHammerLv();
+                    lv = GetHammerLvOutOfLine(pouch::g_PouchData);
                 }
                 stopAnime.assign(s_StopAnims25[lv - 1].data(), s_StopAnims25[lv - 1].size());
             } else {
                 s32 lv = moveWork->hammerLevel;
                 if (lv == 0) {
-                    lv = pouch::g_PouchData->getHammerLv();
+                    lv = GetHammerLvOutOfLine(pouch::g_PouchData);
                 }
                 stopAnime.assign(s_StopAnims2[lv - 1].data(), s_StopAnims2[lv - 1].size());
             }
@@ -911,45 +974,59 @@ void Player::updateHammerHit() {
             if (m_ModelLoads.hasAnime("ハンマー停止回転", m_ModelLoads.m_ModelStyle, true)) {
                 changeAnime("ハンマー停止回転", 1, 0.0f, false, false);
             }
-            gfx::models::DefaultObj* modelObj = m_ModelLoads.m_Model->getObj();
-            if (modelObj->m_AnimSet->m_Anims[1] != nullptr) {
-                modelObj->m_AnimSet->m_Anims[1]->m_Speed = 0.0f;
+            if (m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[1] != nullptr) {
+                m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[1]->m_Speed = 0.0f;
             }
-            if (modelObj->m_AnimSet->m_Anims[0] != nullptr) {
-                modelObj->m_AnimSet->m_Alphas[0] = 1.0f;
+            if (m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[0] != nullptr) {
+                m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Alphas[0] = 1.0f;
             }
-            if (modelObj->m_AnimSet->m_Anims[1] != nullptr) {
-                modelObj->m_AnimSet->m_Alphas[1] = 1.0f;
+            if (m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[1] != nullptr) {
+                m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Alphas[1] = 1.0f;
             }
-            m_ModelLoads.m_Model->setAnimeFrame(0.0f, 0);
+            {
+                auto& handle = m_ModelLoads.m_Model;
+                u32 index = handle.m_Index;
+                ::util::HandleSlot* slots = ::util::g_HandleSlots[handle.m_Type];
+                ::util::HandleSlot& slot = slots[index];
+                u64 slotSerial = slot.serial;
+                u64 serial = handle.m_Serial;
+                FAKE_BARRIER_VOLATILE();  // FAKE: main reads the object again here (docs/FAKES.md).
+                base::Model* object = reinterpret_cast<base::Model*>(slot.object);
+                base::Model* model = slotSerial == serial ? object : nullptr;
+                model->setAnimeFrame(0.0f, 0);
+            }
             m_ModelLoads.m_Model->setAnimeFrame(hammer->m_HitFrame, 1);
         }
         if (!hammer->m_SilentStarted) {
             if (!stopped && getStateManager()->canHammerHitEffect()) {
                 gfx::cam::Shake* shake = g_Wld->m_GfxObj->getCamera3d()->m_Shake;
                 shake->m_Channels[0].m_Type = gfx::cam::Shake::TYPE_DEFAULT;
-                shake->m_Channels[0].m_Count = 6.0f;
-                shake->m_Channels[0].m_Frames = 6.0f;
                 shake->m_Channels[0].m_Width = 0.1f;
                 shake->m_Channels[0].m_Height = 0.1f;
+                shake->m_Channels[0].m_Count = 6.0f;
+                shake->m_Channels[0].m_Frames = 6.0f;
             } else {
                 m_SystemCtrl->hammerHitModel = hammer->m_HitOwner;
             }
             f32 horiz = std::sqrt(hammer->m_HitNormal.get_x() * hammer->m_HitNormal.get_x() +
                                   hammer->m_HitNormal.get_z() * hammer->m_HitNormal.get_z());
-            f32 slope = StickAngle(horiz, -hammer->m_HitNormal.get_y());
+            f32 slope = StickAngleHalf(horiz, -hammer->m_HitNormal.get_y(), half);
             bool onSlope = slope >= g_CollisionParam.m_SlopeAngleMin && slope <= g_CollisionParam.m_SlopeAngleMax;
             if (!onSlope && (m_SystemCtrl->hammerHitAttribute == 10 || m_SystemCtrl->hammerHitAttribute == 102 ||
                              m_SystemCtrl->hammerHitAttribute == 99)) {
-                math::Vec3 dirVec = getDirVec();
-                math::Quat rot(nn::util::neon::QuaternionMakeVectorRotation(math::Vec3(0.0f, 0.0f, 1.0f)._v, dirVec._v));
-                math::Mtx43 rotMtx;
-                rotMtx._m.val[3] = nn::util::neon::VectorZero();
-                rotMtx.SetRotate(rot);
-                math::Vec3 offset = rotMtx.Transform(math::Vec3(0.0f, 0.0f, 2.5f));
-                math::Vec3 pos = m_Position + offset;
+                math::Quat rot(
+                    nn::util::neon::QuaternionMakeVectorRotation(math::Vec3(0.0f, 0.0f, 1.0f)._v, getDirVec()._v));
+                math::Mtx43 mtx;
+                mtx.SetRotate(rot);
+                mtx._m.val[3] = nn::util::neon::VectorZero();
+                math::Vec3 offset = mtx.Transform(math::Vec3(0.0f, 0.0f, 2.5f));
+                math::Vec3 pos = offset + m_Position;
                 pos.set_y(hammer->m_HitPos.get_y());
-                math::Mtx43 mtx = math::Mtx43::Identity() * m_HammerEffectScale;
+                // FAKE: a second use of the scale keeps its plain float load (docs/FAKES.md).
+                const math::Mtx43& identity = math::Mtx43::Identity();
+                f32 scale = m_HammerEffectScale;
+                __builtin_assume(scale == scale);
+                mtx = identity * scale;
                 mtx.set_axis_w(pos);
                 playHammerHitEffect(mtx, false);
             } else {
@@ -960,12 +1037,14 @@ void Player::updateHammerHit() {
                 } else {
                     math::Vec3 dirVec = getDirVec();
                     if (dirVec.get_z() > -0.99f) {
-                        rot = math::Quat::SetRotationArc(math::Vec3(0.0f, 0.0f, 1.0f), dirVec);
+                        rot = SetRotationArcOutOfLine(math::Vec3(0.0f, 0.0f, 1.0f), dirVec);
                     }
                 }
                 math::Mtx43 mtx;
                 mtx.SetRotate(rot);
-                mtx *= m_HammerEffectScale;
+                f32 scale = m_HammerEffectScale;
+                __builtin_assume(scale == scale);  // FAKE: as above
+                mtx *= scale;
                 mtx.set_axis_w(hammer->m_HitFrom);
                 playHammerHitEffect(mtx, onSlope);
             }
@@ -983,7 +1062,8 @@ void Player::updateHammerHit() {
             }
             {
                 collision::shape::AACylinder impact;
-                impact.center = hammer->m_HitFrom - m_Position;
+                math::Vec3 playerPos = m_Position;
+                impact.center = hammer->m_HitFrom - playerPos;
                 impact.radius = ReadActionParamF32(0x0c);
                 impact.height = ReadActionParamF32(0x04);
                 ActivateHammerShape(this, "hammer_impact", impact, collision::hit::SHAPE_KIND_AACYLINDER, 0x1000);
@@ -991,59 +1071,60 @@ void Player::updateHammerHit() {
             {
                 collision::shape::Sphere damage;
                 damage.center = (hammer->m_HitFrom - m_Position) - (hammer->m_HitTo * 2.0f) / 2.0f;
-                damage.radius = ReadCollisionParamF32(0xf8) * 0.5f;
+                damage.radius = ReadCollisionParamF32(0xf8) * half;
                 ActivateHammerShape(this, "hammer_damage", damage, collision::hit::SHAPE_KIND_SPHERE, 0x2000);
             }
 
             hammer->m_DamageTime = static_cast<f32>(ReadCollisionParamS32(0xf4));
 
+            gfx::GobjManager* gobjManager = gfx::g_Manager->m_GobjManager;
             f32 grassRadius = ReadCollisionParamF32(0xec);
-            gfx::GrassDrawObj* grass = gfx::g_Manager->m_Renderer->find<gfx::GrassDrawObj>("Grass");
+            gfx::GrassDrawObj* grass =
+                gobjManager->m_Manager->m_Renderer->find<gfx::GrassDrawObj>("Grass");
             if (grass != nullptr) {
                 grass->addInfluencer(reinterpret_cast<const nn::util::Float3&>(hammer->m_HitFrom), grassRadius, 4);
             }
 
-            gfx::GobjManager* gobjMgr = gfx::g_Manager->m_GobjManager;
-            for (gfx::GobjManager::ModelEntry& entry : gobjMgr->m_Models) {
+            for (gfx::GobjManager::ModelEntry& entry : gfx::g_Manager->m_GobjManager->m_Models) {
                 gfx::GobjGroup* group = entry.m_Owner->m_Groups[entry.m_GroupIndex].m_Data.get();
                 if (group == nullptr) {
                     continue;
                 }
-                gfx::models::BatchObj* batch = reinterpret_cast<gfx::models::BatchObj*>(entry.m_Model);
                 if (group->m_HasBoundingBox) {
-                    math::Vec3 extent = (group->m_BoundingMin - group->m_BoundingMax) / 2.0f;
-                    math::Vec3 center = (group->m_BoundingMax + group->m_BoundingMin) / 2.0f;
-                    for (s32 i = 0; i < static_cast<s32>(batch->m_Instances.size()); i++) {
-                        const gfx::models::BatchObj::Instance& inst = batch->m_Instances[i];
-                        if (!CanCrushGobjInstance(entry, batch, inst.m_Group)) {
+                    // GobjGroup's two names look swapped: the extent is the +0xb10 vector minus the +0xb00 one.
+                    math::Vec3 boxMin = group->m_BoundingMax;
+                    math::Vec3 boxMax = group->m_BoundingMin;
+                    math::Vec3 extent = (boxMax - boxMin) / 2.0f;
+                    math::Vec3 center = (boxMin + boxMax) / 2.0f;
+                    for (s32 i = 0; i < static_cast<s32>(GetGobjBatch(entry)->m_Instances.size()); i++) {
+                        if (!CanCrushGobjInstance(entry, i)) {
                             continue;
                         }
                         math::Vec3 hitFrom = hammer->m_HitFrom;
                         f32 radius = ReadCollisionParamF32(0xe8);
-                        math::Vec3 instPos = GetBatchInstanceWorldPos(batch, inst);
+                        math::Vec3 instPos = GetBatchInstanceWorldPos(entry, i);
                         if (collision::shape::HitSphereAABB(hitFrom, radius, center + instPos, extent)) {
                             if (entry.m_StateSlots[i] < 0) {
-                                EmitGobjItem(instPos);
-                                snd::g_Gobj->Crush(&entry, i);
+                                EmitGobjItem(math::Vec3(instPos));
+                                snd::g_GogoS->m_Gobj->Crush(&entry, i);
                             }
                             entry.crushInstance(i);
                         }
                     }
                 } else {
                     f32 shapeRadius = group->m_Shape->m_Radius;
-                    for (s32 i = 0; i < static_cast<s32>(batch->m_Instances.size()); i++) {
-                        const gfx::models::BatchObj::Instance& inst = batch->m_Instances[i];
-                        if (!CanCrushGobjInstance(entry, batch, inst.m_Group)) {
+                    for (s32 i = 0; i < static_cast<s32>(GetGobjBatch(entry)->m_Instances.size()); i++) {
+                        if (!CanCrushGobjInstance(entry, i)) {
                             continue;
                         }
                         math::Vec3 hitFrom = hammer->m_HitFrom;
                         f32 extraRadius = ReadCollisionParamF32(0xe8);
-                        math::Vec3 instPos = GetBatchInstanceWorldPos(batch, inst);
+                        math::Vec3 instPos = GetBatchInstanceWorldPos(entry, i);
                         if ((instPos - hitFrom).LengthSquared() <
                             (shapeRadius + extraRadius) * (shapeRadius + extraRadius)) {
                             if (entry.m_StateSlots[i] < 0) {
-                                EmitGobjItem(instPos);
-                                snd::g_Gobj->Crush(&entry, i);
+                                EmitGobjItem(math::Vec3(instPos));
+                                snd::g_GogoS->m_Gobj->Crush(&entry, i);
                             }
                             entry.crushInstance(i);
                         }

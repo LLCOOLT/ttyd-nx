@@ -70,6 +70,13 @@
 #include "wld/res/res_model.h"
 
 namespace wld {
+namespace chr {
+// The model's render object shown now (its getCurrentObj, out of line in src/wld/chr/chr.cpp).
+gfx::models::DefaultObj* ForEachModelGetObj(base::Model* model);
+}  // namespace chr
+}  // namespace wld
+
+namespace wld {
 namespace btl {
 
 using namespace audience;
@@ -1300,9 +1307,10 @@ __attribute__((always_inline)) static inline unit::BTLUNIT* FindTargetPlayer(boo
 }
 
 // 0x71006ce880
-// FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
-// would inline this draft otherwise (smaller than the original, or another shape).
-__attribute__((noinline)) unit::BTLUNIT* AudienceWork::findTargetPlayer(s32 kind) {
+// FAKE: inline noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
+// would inline this draft otherwise (smaller than the original, or another shape), and mainMember
+// passes `this`, which a strong definition loses to dead argument elimination.
+inline __attribute__((noinline)) unit::BTLUNIT* AudienceWork::findTargetPlayer(s32 kind) {
     return FindTargetPlayer(kind & 1);
 }
 
@@ -3407,9 +3415,22 @@ void StopEnterVoice() {
     snd::se::Stop(g_BattleWork->m_Audience->m_Sound->m_Enter, snd::Fade(500.0f));
 }
 
-void StopBingoVoice() {
+void AudienceWork::soundBingoStop() {
     snd::se::Stop(g_BattleWork->m_Audience->m_Sound->m_BingoVoice, snd::Fade(500.0f));
     StopCrisisVoices();
+}
+
+// Inlined at link only (BattleBreakSlot_Main).
+s32 AudienceWork::countStatus(s32 low, s32 high) {
+    s32 count = 0;
+    for (s32 i = 0; i < AUDIENCE_MAX; i++) {
+        AudienceMember* member = &m_Members[i];
+        if ((member->m_Flags & AUDIENCE_FLAG_SEATED_MASK) == BATTLE_AUDIENCE_FLAG_ENABLE &&
+            static_cast<u32>(member->m_Status - low) <= static_cast<u32>(high - low)) {
+            count++;
+        }
+    }
+    return count;
 }
 
 // `voice` with the suffix of the stage set.
@@ -3472,10 +3493,6 @@ snd::VoiceHandle AudienceWork::playMemberVoice(s32 no, s32 type, f32 wait) {
 
 snd::VoiceHandle AudienceWork::playMemberVoice(s32 no, const char* name, f32 wait) {
     return playVoice(&m_Members[no], name, wait);
-}
-
-snd::VoiceHandle AudienceWork::playSound(AudienceMember* member, const char* name, f32 wait) {
-    return snd::se::Play("", name, member->m_SoundHandle, snd::Fade(0.0f), wait, 1.0f);
 }
 
 void AudienceWork::soundCheer() {
@@ -5655,132 +5672,256 @@ void AudienceWork::settingAudience() {
     }
 }
 
+// FAKE: gfx::Handle::operator-> with the first animation's name read between the slot's loads and the
+// serial test, where main reads it (as bakugame.cpp's HeihoWithAnime; docs/FAKES.md).
+inline base::Model* ModelWithAnime(const AudienceMember* member, const char*& anime) {
+    u32 slotIndex = member->m_Model.m_Index;
+    ::util::HandleSlot* slots = ::util::g_HandleSlots[member->m_Model.m_Type];
+    ::util::HandleSlot& slot = slots[slotIndex];
+    base::Model* object = reinterpret_cast<base::Model*>(slot.object);
+    u64 serial = slot.serial;
+    u64 expected = member->m_Model.m_Serial;
+    anime = member->m_Anims[0];
+    return serial == expected ? object : nullptr;
+}
+
+// While an audience item may be thrown, one member in a random order throws one now and then (inlined).
+static inline void ThrowAudienceItem(AudienceWork* audience) {
+    if ((g_BattleWork->m_BattleFlags & 0x40) && audience->m_ItemThrowCount < audience->m_ItemThrowMax) {
+        s32 seats[AUDIENCE_MAX];
+        s32 chance = audience->m_ItemThrowCount == 2 ? 30000 : (audience->m_ItemThrowCount == 1 ? 6000 : 1800);
+        for (f32 count = pouch::g_PouchData->fieldTimeStep; count > 0.0f; count -= 1.0f) {
+            if (Irand(chance) != 0) {
+                continue;
+            }
+            for (s32 i = 0; i < AUDIENCE_MAX; i++) {
+                seats[i] = i;
+            }
+            for (s32 i = 0; i < 1000; i++) {
+                s32 a = Irand(AUDIENCE_MAX);
+                s32 b = Irand(AUDIENCE_MAX);
+                std::swap(seats[a], seats[b]);
+            }
+            for (s32 i = 0; i < AUDIENCE_MAX; i++) {
+                if (audience->itemOn(seats[i], "ITEM_NULL", true, false)) {
+                    audience->m_ItemThrowCount++;
+                    return;
+                }
+            }
+        }
+    }
+}
+
 // 0x71006e36a0
 void AudienceWork::mainEvent() {
     // The members on the right (columns 10-19) and on the left who are in the audience.
+    m_LeftNum = 0;
     m_RightNum = 0;
+    m_Num = 0;
     for (s32 row = 0; row < AUDIENCE_ROW_NUM; row++) {
         for (s32 column = AUDIENCE_COLUMNS / 2; column < AUDIENCE_COLUMNS; column++) {
-            const AudienceMember* member = &m_Members[row * AUDIENCE_COLUMNS + column];
+            const AudienceMember* member = getMember(row * AUDIENCE_COLUMNS + column);
             if ((member->m_Flags & AUDIENCE_FLAG_SEATED_MASK) == BATTLE_AUDIENCE_FLAG_ENABLE &&
                 !(member->m_Status >= AUDIENCE_STATUS_ENTER && member->m_Status <= AUDIENCE_STATUS_DAMAGE_ESCAPE)) {
                 m_RightNum++;
             }
         }
     }
-    m_LeftNum = 0;
     for (s32 row = 0; row < AUDIENCE_ROW_NUM; row++) {
         for (s32 column = 0; column < AUDIENCE_COLUMNS / 2; column++) {
-            const AudienceMember* member = &m_Members[row * AUDIENCE_COLUMNS + column];
+            const AudienceMember* member = getMember(row * AUDIENCE_COLUMNS + column);
             if ((member->m_Flags & AUDIENCE_FLAG_SEATED_MASK) == BATTLE_AUDIENCE_FLAG_ENABLE &&
                 !(member->m_Status >= AUDIENCE_STATUS_ENTER && member->m_Status <= AUDIENCE_STATUS_DAMAGE_ESCAPE)) {
                 m_LeftNum++;
             }
         }
     }
-    m_Num = m_LeftNum + m_RightNum;
+    m_Num = m_RightNum + m_LeftNum;
+    m_AttackedPosition = math::Vec3::Zero();
     s32 attackedNum = m_AttackedNum;
     m_AttackedNum = 0;
     m_FrameCount++;
-    m_AttackedPosition = math::Vec3::Zero();
-    for (s32 i = 0; i < AUDIENCE_MAX + AUDIENCE_GUEST_MAX; i++) {
-        AudienceMember* member = &m_Members[i];
-        if (member->m_Model.get() == nullptr) {
+    AudienceMember* member = m_Members;
+    s32 i = 0;
+    for (; i < AUDIENCE_MAX + AUDIENCE_GUEST_MAX; i++, member++) {
+        base::Model* model = member->m_Model.get();
+        if (model == nullptr) {
+            // The model is made once its file is loaded, as long as the frame has time left.
             res::ResHandle& resHandle = member->m_ModelRes;
-            if (resHandle.get() != nullptr && resHandle.get()->isLoaded()) {
-                BattleWork* battle = g_BattleWork;
-                if (battle->m_ModelSetupCount < 100) {
-                    nn::os::Tick elapsed = {nn::os::GetSystemTick().m_Value - unit::g_FrameStartTick.m_Value};
-                    if (nn::os::ConvertToTimeSpan(elapsed).m_NanoSeconds <= 9999999) {
-                        battle->m_ModelSetupCount++;
-                        gfx::SceneObj* scene = member->m_Scene;
-                        base::Model* model = new base::Model(scene);
-                        scene->addUpdateObj(model);
-                        member->m_Model = gfx::Handle<base::Model>(model);
-                        model->addObj("aud", resHandle.getAs<res::ResModel>(), 1);
-                        model->enableSoundSignal(true, true);
-                        model->m_CurrentObj = 0;
-                        if (model->m_Rotate1->m_AxisOrder != 3) {
-                            model->m_Rotate1->m_AxisOrder = 3;
-                            *model->m_Rotate1->m_OwnerDirty = true;
-                        }
-                        model->m_Pos->set(math::Vec3(0.0f, -1000.0f, 0.0f));
-                        model->calc();
-                        model->getObj()->enablePeraShadow(true);
-                        if (gfx::PeraShadowComponent* shadow =
-                                gfx::FindComponent<gfx::PeraShadowComponent>(model->getObj())) {
-                            shadow->m_CastShadow = false;
-                        }
-                        model->getObj()->getComponent<gfx::OverWriteColorComponent>();
-                        model->m_Visible = false;
-                        model->changeAnime(member->m_Anims[0], 0, 0);
-                    }
-                }
+            if (resHandle.get() == nullptr || !resHandle.get()->isLoaded()) {
+                continue;
+            }
+            BattleWork* battle = g_BattleWork;
+            if (battle->m_ModelSetupCount >= 100) {
+                continue;
+            }
+            nn::os::Tick elapsed = {nn::os::GetSystemTick().m_Value - unit::g_FrameStartTick.m_Value};
+            if (nn::os::ConvertToTimeSpan(elapsed).m_NanoSeconds >= 10000000) {
+                continue;
+            }
+            battle->m_ModelSetupCount++;
+            gfx::SceneObj* scene = member->m_Scene;
+            base::Model* newModel = new base::Model(scene);
+            scene->addUpdateObj(newModel);
+            {
+                // FAKE: `m_Model = gfx::Handle<base::Model>(newModel)` with the serial, index and type
+                // copied as one 16-byte block and the object after it (as UIModel's; docs/FAKES.md).
+                gfx::Handle<base::Model> handle(newModel);
+                std::memcpy(&member->m_Model.m_Serial, &handle.m_Serial,
+                            offsetof(util::HandleBase, m_Object) - offsetof(util::HandleBase, m_Serial));
+                member->m_Model.m_Object = handle.m_Object;
+            }
+            // addObj's option as a local stored before the model is looked up.
+            s32 option = 2;
+            base::Model* created = member->m_Model.get();
+            created->addObj("aud", resHandle.getAs<res::ResModel>(), 1, option);
+            member->m_Model->enableSoundSignal(true, true);
+            member->m_Model->m_CurrentObj = 0;
+            gfx::SrtOrderRotateVec3* rotate = member->m_Model->getSrt().m_Rotate1;
+            if (rotate->m_AxisOrder != 3) {
+                rotate->m_AxisOrder = 3;
+                *rotate->m_OwnerDirty = true;
+            }
+            member->m_Model->getSrt().m_Pos->set(math::Vec3(0.0f, -1000.0f, 0.0f));
+            member->m_Model->getSrt().update();
+            member->m_Model->getObj()->enablePeraShadow(true);
+            if (gfx::PeraShadowComponent* shadow =
+                    gfx::FindComponent<gfx::PeraShadowComponent>(member->m_Model->getObj())) {
+                shadow->m_CastShadow = false;
+            }
+            // FAKE: the target through the out-of-line copy of getCurrentObj, inlined at the link: it keeps
+            // main's test for the empty object list (docs/FAKES.md).
+            member->m_Model->getCurrentObj()->addComponent<gfx::ModelFadeComponent>()->attach(
+                chr::ForEachModelGetObj(member->m_Model.operator->()));
+            member->m_Model->m_Visible = false;
+            const char* anime;
+            base::Model* animeModel = ModelWithAnime(member, anime);
+            animeModel->changeAnime(anime, 0, 0);
+            model = member->m_Model.get();
+            if (model == nullptr) {
+                continue;
             }
         }
-        if (member->m_Model.get() != nullptr) {
-            if (member->m_Flags & BATTLE_AUDIENCE_FLAG_EVTCTRL) {
+        if (!(member->m_Flags & BATTLE_AUDIENCE_FLAG_EVTCTRL)) {
+            if ((m_Members[i].m_Flags & AUDIENCE_FLAG_SEATED_MASK) == BATTLE_AUDIENCE_FLAG_ENABLE) {
                 if (as::Context* context = member->m_Event.get()) {
                     if (context->m_State == as::Context::STATE_RUNNING) {
-                        context->m_Flags |= 4;
+                        context->m_Flags &= ~4;
                     }
                 }
-                member->m_OffsetPosition += member->m_SubOffsetPosition;
-                member->m_SubOffsetPosition.set_y(member->m_SubOffsetPosition.get_y() + member->m_Gravity);
-                if (member->m_OffsetPosition.get_y() <= 0.0f) {
-                    member->m_OffsetPosition.set_y(0.0f);
-                    member->m_Gravity = 0.0f;
-                    member->m_SubOffsetPosition.set_y(0.0f);
+                // Every kind runs the same status event.
+                switch (member->m_Kind) {
+                case AUDIENCE_KIND_KINOPIO:
+                    mainMemberStatus(i);
+                    break;
+                case AUDIENCE_KIND_KINOPIO_M:
+                    mainMemberStatus(i);
+                    break;
+                case AUDIENCE_KIND_KINOPIO_L:
+                    mainMemberStatus(i);
+                    break;
+                case AUDIENCE_KIND_DAISAN:
+                    mainMemberStatus(i);
+                    break;
+                case AUDIENCE_KIND_TERESA:
+                    mainMemberStatus(i);
+                    break;
+                case AUDIENCE_KIND_HAMMER_BROS:
+                    mainMemberStatus(i);
+                    break;
+                case AUDIENCE_KIND_HONENOKO:
+                    mainMemberStatus(i);
+                    break;
+                case AUDIENCE_KIND_HEIHO:
+                    mainMemberStatus(i);
+                    break;
+                case AUDIENCE_KIND_PANSY:
+                    mainMemberStatus(i);
+                    break;
+                case AUDIENCE_KIND_PUNI:
+                    mainMemberStatus(i);
+                    break;
+                case AUDIENCE_KIND_NOKONOKO:
+                    mainMemberStatus(i);
+                    break;
+                case AUDIENCE_KIND_HEAVY_BOMB:
+                    mainMemberStatus(i);
+                    break;
+                case AUDIENCE_KIND_KURIBOO:
+                    mainMemberStatus(i);
+                    break;
+                case AUDIENCE_KIND_PAKKUN:
+                    mainMemberStatus(i);
+                    break;
+                case AUDIENCE_KIND_LUIGI:
+                    mainMemberStatus(i);
+                    break;
+                case AUDIENCE_KIND_BLACK_HEIHO_PLAYER:
+                    mainMemberStatus(i);
+                    break;
+                case AUDIENCE_KIND_BLACK_HEIHO_PLAYER2:
+                    mainMemberStatus(i);
+                    break;
+                case AUDIENCE_KIND_BLACK_HEIHO_ENEMY:
+                    mainMemberStatus(i);
+                    break;
+                case AUDIENCE_KIND_BLACK_HEIHO_ENEMY2:
+                    mainMemberStatus(i);
+                    break;
                 }
-                if (snd::Actor* actor = member->m_SoundHandle.Get<snd::Actor>()) {
-                    f32 scale = ui::g_DispScale;
-                    actor->SetPos(member->m_Position.get_x() * scale,
-                                  member->m_Position.get_y() * scale,
-                                  member->m_Position.get_z() * scale);
+            }
+        } else {
+            if (as::Context* context = member->m_Event.get()) {
+                if (context->m_State == as::Context::STATE_RUNNING) {
+                    context->m_Flags |= 4;
                 }
-                if (snd::SoundSignal* signal = member->m_Model.get()->m_SoundSignal.Get<snd::SoundSignal>()) {
-                    if (signal->m_LastFrame == 1) {
-                        if (member->m_SoundSignal) {
-                            static const char* const s_AudienceLandSuffixLow[] = {
-                                "_AudienceGymnasium",
-                                "_AudienceSmallTheater",
-                                "_AudienceLargeTheater",
-                                "_AudienceOperaHouse",
-                            };
-                            static const char* const s_AudienceLandSuffixHigh[] = {
-                                "_Gymnasium",
-                                "_SmallTheater",
-                                "_LargeTheater",
-                                "_OperaHouse",
-                            };
-                            const char* const* suffixes = member->m_Position.get_y() < -25.0f
-                                                              ? s_AudienceLandSuffixLow
-                                                              : s_AudienceLandSuffixHigh;
-                            const char* suffix = suffixes[pouch::g_PouchData->batStageSet];
-                            char name[0x100];
-                            std::strcpy(name, signal->m_LastName);
-                            std::strcat(name, suffix);
-                            if (snd::g_Manager->FindData(name) == -1) {
-                                std::strcpy(name, signal->m_LastName);
-                                std::strcat(name, "_Plain");
-                            }
-                            snd::se::Play("", name, member->m_SoundHandle, snd::Fade(0.0f), 0, 1.0f);
+            }
+            f32 y = (member->m_OffsetPosition + member->m_SubOffsetPosition).get_y();
+            // The fall is added as a vector (main writes the whole vectors back, not only their y).
+            math::Vec3 fall(0.0f, member->m_Gravity, 0.0f);
+            f32 speed = (member->m_SubOffsetPosition + fall).get_y();
+            member->m_OffsetPosition.set_y(y);
+            member->m_SubOffsetPosition.set_y(speed);
+            if (member->m_OffsetPosition.get_y() <= 0.0f) {
+                member->m_OffsetPosition.set_y(0.0f);
+                member->m_Gravity = 0.0f;
+                member->m_SubOffsetPosition.set_y(0.0f);
+            }
+            if (snd::Actor* actor = member->m_SoundHandle.Get<snd::Actor>()) {
+                actor->SetPos(member->m_Position.get_x() * ui::g_DispScale,
+                              member->m_Position.get_y() * ui::g_DispScale,
+                              ui::g_DispScale * member->m_Position.get_z());
+            }
+            if (snd::SoundSignal* signal = snd::Handle(model->m_SoundSignal).Get<snd::SoundSignal>()) {
+                if (signal->m_LastFrame == 1) {
+                    if (member->m_SoundSignal) {
+                        static const char* const s_AudienceLandSuffixLow[] = {
+                            "_AudienceGymnasium",
+                            "_AudienceSmallTheater",
+                            "_AudienceLargeTheater",
+                            "_AudienceOperaHouse",
+                        };
+                        static const char* const s_AudienceLandSuffixHigh[] = {
+                            "_Gymnasium",
+                            "_SmallTheater",
+                            "_LargeTheater",
+                            "_OperaHouse",
+                        };
+                        const char* suffix = member->m_Position.get_y() < -25.0f
+                                                 ? s_AudienceLandSuffixLow[pouch::g_PouchData->batStageSet]
+                                                 : s_AudienceLandSuffixHigh[pouch::g_PouchData->batStageSet];
+                        char name[0x100];
+                        std::strcpy(name, signal->m_LastLabel);
+                        std::strcat(name, suffix);
+                        if (snd::g_Manager->FindData(name) == -1) {
+                            std::strcpy(name, signal->m_LastLabel);
+                            std::strcat(name, "_Plain");
                         }
-                        signal->m_LastFrame = 0;
-                        signal->m_LastLabel[0] = '\0';
-                        signal->m_LastName[0] = '\0';
+                        playSound(member, name, 0.0f);
                     }
-                }
-            } else {
-                if ((member->m_Flags & AUDIENCE_FLAG_SEATED_MASK) == BATTLE_AUDIENCE_FLAG_ENABLE) {
-                    if (as::Context* context = member->m_Event.get()) {
-                        if (context->m_State == as::Context::STATE_RUNNING) {
-                            context->m_Flags &= ~4;
-                        }
-                    }
-                    if (member->m_Status <= AUDIENCE_STATUS_NUM) {
-                        mainMemberStatus(i);
-                    }
+                    signal->m_LastFrame = 0;
+                    signal->m_LastLabel[0] = '\0';
+                    signal->m_LastName[0] = '\0';
                 }
             }
         }
@@ -5791,47 +5932,19 @@ void AudienceWork::mainEvent() {
             m_LoopSound.Invalidate();
         }
     } else if (attackedNum != m_AttackedNum) {
-        if (m_AttackedNum != 0) {
+        if (m_AttackedNum == 0) {
+            if (m_LoopSound.isValid()) {
+                snd::se::Stop(m_LoopSound, snd::Fade(0.0f));
+                m_LoopSound.Invalidate();
+            }
+        } else {
             m_LoopSound = snd::se::PlayPos(
                 "fuse", "SE_BTL_Audience_BOMHY_Fuse_lp",
                 m_AttackedPosition.get_x(), m_AttackedPosition.get_y(), m_AttackedPosition.get_z(),
                 snd::Fade(0.0f), 0.0f, 1.0f);
-        } else if (m_LoopSound.isValid()) {
-            snd::se::Stop(m_LoopSound, snd::Fade(0.0f));
-            m_LoopSound.Invalidate();
         }
     }
-    if ((g_BattleWork->m_BattleFlags & 0x40) && m_ItemThrowCount < m_ItemThrowMax) {
-        f32 count = *reinterpret_cast<const f32*>(reinterpret_cast<const u8*>(g_BattleWork) + 0x4a78);
-        while (count > 0.0f) {
-            s32 chance = m_ItemThrowCount == 1 ? 5999 : (m_ItemThrowCount == 2 ? 29999 : 1799);
-            std::uniform_int_distribution<s32> dist(0, chance);
-            if (dist(math::g_RandomEngine) == 0) {
-                s32 seats[AUDIENCE_MAX];
-                for (s32 i = 0; i < AUDIENCE_MAX; i++) {
-                    seats[i] = i;
-                }
-                std::uniform_int_distribution<s32> seatDist(0, AUDIENCE_MAX - 1);
-                for (s32 i = 0; i < 1000; i++) {
-                    s32 a = seatDist(math::g_RandomEngine);
-                    s32 b = seatDist(math::g_RandomEngine);
-                    std::swap(seats[a], seats[b]);
-                }
-                bool thrown = false;
-                for (s32 i = 0; i < AUDIENCE_MAX; i++) {
-                    if (itemOn(seats[i], "ITEM_NULL", true, false)) {
-                        m_ItemThrowCount++;
-                        thrown = true;
-                        break;
-                    }
-                }
-                if (thrown) {
-                    break;
-                }
-            }
-            count -= 1.0f;
-        }
-    }
+    ThrowAudienceItem(this);
 }
 
 static const char* const s_TrashAttackWeapons[] = {
@@ -5840,6 +5953,16 @@ static const char* const s_TrashAttackWeapons[] = {
     "OTHER_WEAPON_AUDIENCE_BONE_ATTACK",
     "OTHER_WEAPON_AUDIENCE_HAMMER_ATTACK",
 };
+
+// The item kinds the party can use.
+static inline bool IsUseItemKind(s32 kind) {
+    return kind >= fld::item::ITEM_KIND_USE_NORMAL && kind <= fld::item::ITEM_KIND_USE_COOK;
+}
+
+// Plays a sound on a member's sound handle.
+static inline snd::VoiceHandle PlayMemberSe(const char* name, snd::Handle& handle) {
+    return snd::se::Play("", name, handle, snd::Fade(0.0f), 0.0f, 1.0f);
+}
 
 // 0x71006e4960
 void AudienceWork::mainMember() {
@@ -5851,44 +5974,38 @@ void AudienceWork::mainMember() {
         s32 memberNo = item->m_MemberNo;
         AudienceMember* member = &m_Members[memberNo];
         s32 status = member->m_Status;
+        const AudienceKindParam* param = &g_AudienceKindParams[static_cast<u32>(member->m_Kind)];
         if (status == AUDIENCE_STATUS_ESCAPE || status == AUDIENCE_STATUS_ESCAPE_SIDE ||
             status == AUDIENCE_STATUS_DAMAGE_ESCAPE || status == AUDIENCE_STATUS_SLEEP ||
             status == AUDIENCE_STATUS_FIRE || status == AUDIENCE_STATUS_NUM ||
             (member->m_Flags & AUDIENCE_FLAG_SEATED_MASK) != BATTLE_AUDIENCE_FLAG_ENABLE) {
-            item->m_Flags = 0;
-            item->m_Seq = 0;
-            item->m_Count = 0.0f;
-            if (memberNo != -1) {
-                m_Members[memberNo].m_ItemOnIndex = -1;
-            }
-            continue;
+            goto clear;
         }
 
-        s32 kind = member->m_Kind;
         switch (item->m_Seq) {
         case 0: {
             if (!(g_BattleWork->m_BattleFlags & BATTLEFLAG_COMMAND) &&
                 !(g_BattleWork->m_Audience->m_BaseFlags & BATTLE_AUDIENCEBASE_FLAG_AUDIENCE_LECTURE)) {
                 break;
             }
-            chr::Chr* item0Chr = reinterpret_cast<mobj::MobjHandle&>(m_Items[0].m_Shadow).get();
-            if (item0Chr == nullptr) {
-                item0Chr = reinterpret_cast<item::ItemHandle&>(m_Items[0].m_Effect).get();
-            }
-            if (item0Chr == nullptr) {
-                item0Chr = reinterpret_cast<item::ItemHandle&>(m_Items[0].m_Model).get();
-            }
-            if (item0Chr != nullptr && !item0Chr->m_StateReady) {
-                break;
+            chr::Chr* item0Chr;
+            if ((item0Chr = reinterpret_cast<mobj::MobjHandle&>(m_Items[0].m_Shadow).get()) != nullptr ||
+                (item0Chr = reinterpret_cast<item::ItemHandle&>(m_Items[0].m_Effect).get()) != nullptr ||
+                (item0Chr = reinterpret_cast<item::ItemHandle&>(m_Items[0].m_Model).get()) != nullptr) {
+                if (!item0Chr->m_StateReady) {
+                    break;
+                }
             }
             if (item->m_ItemNo == nullptr || std::strcmp(item->m_ItemNo, "ITEM_NULL") == 0) {
-                const AudienceItemKind* table = g_AudienceKindParams[kind].m_Items;
-                if (table->m_Item == nullptr) {
-                    goto clear_wait;
-                }
+                const AudienceItemKind* table = param->m_Items;
                 s32 total = 0;
-                for (const AudienceItemKind* p = table; p->m_Item != nullptr; p++) {
-                    total += p->m_Chance;
+                s32 num = 0;
+                while (table[num].m_Item != nullptr) {
+                    total += table[num].m_Chance;
+                    num++;
+                }
+                if (num == 0) {
+                    goto clear_wait;
                 }
                 s32 roll = Irand(total);
                 s32 sum = 0;
@@ -5903,7 +6020,9 @@ void AudienceWork::mainMember() {
                 pouch::PouchData* pouch = pouch::g_PouchData;
                 bool anyDead = false;
                 for (s32 k = 1; k < pouch::PARTY_COUNT; k++) {
-                    anyDead |= (pouch->party[k].hp < 1);
+                    if (pouch->party[k].hp < 1) {
+                        anyDead = true;
+                    }
                 }
                 unit::BTLUNIT* party = GetParty();
                 if ((party != nullptr && party->m_Hp < 1) || anyDead) {
@@ -5913,8 +6032,8 @@ void AudienceWork::mainMember() {
             const fld::item::ItemData* itemData1 = fld::item::GetData(item->m_ItemNo);
             if (itemData1 != nullptr && itemData1->kind >= fld::item::ITEM_KIND_USE_NORMAL &&
                 itemData1->kind <= fld::item::ITEM_KIND_USE_COOK) {
-                u32 hash = snd::fnd::CalcCrc32(item->m_ItemNo, 0);
-                if ((*fld::data::g_ItemFind.SearchHash(item->m_ItemNo, hash))->m_Data->kind !=
+                const char* no = item->m_ItemNo;
+                if ((*fld::data::g_ItemFind.SearchHash(no, snd::fnd::CalcCrc32(no, 0)))->m_Data->kind !=
                         fld::item::ITEM_KIND_USE_NORMAL &&
                     pouch::g_PouchData->getEmptyHaveItemCount() < 1) {
                     goto cancel_null;
@@ -5963,8 +6082,7 @@ void AudienceWork::mainMember() {
             item->m_TargetUnit = target->m_Id;
             item->m_Scale = 1.0f;
             item->m_RotateZ = 0.0f;
-            item->m_Count = static_cast<f32>(i) + 180.0f;
-            const AudienceKindParam* param = &g_AudienceKindParams[kind];
+            item->m_Count = static_cast<f32>(static_cast<s32>(i)) + 180.0f;
             item->m_Position = math::Vec3(member->m_Position.get_x() + param->m_ItemOffsetX,
                                           member->m_Position.get_y() + param->m_ItemOffsetY - 10.0f,
                                           member->m_Position.get_z() + 1.0f);
@@ -5975,61 +6093,60 @@ void AudienceWork::mainMember() {
             if (item->m_Flags & 8) {
                 break;
             }
-            if (item->m_Count > 0.0f) {
-                s32 step = static_cast<s32>(180.0f - item->m_Count);
-                if (step > 4) {
-                    step = 5;
+            if (item->m_Count <= 0.0f) {
+                const fld::item::ItemData* itemData = fld::item::GetData(item->m_ItemNo);
+                s32 targetKind = 0;
+                if (itemData != nullptr && itemData->kind >= fld::item::ITEM_KIND_USE_NORMAL &&
+                    itemData->kind <= fld::item::ITEM_KIND_USE_COOK) {
+                    targetKind = 1;
                 }
-                const AudienceKindParam* param = &g_AudienceKindParams[kind];
-                f32 x = member->m_DispPosition.get_x() + param->m_ItemOffsetX;
-                f32 y = member->m_DispPosition.get_y() + param->m_ItemOffsetY +
-                        IntplValue(-10.0f, 0.0f, 0, step, 5, false);
-                f32 z = member->m_DispPosition.get_z() + 1.0f;
-                item->m_Position = math::Vec3(x, y, z);
+                unit::BTLUNIT* target = findTargetPlayer(targetKind);
+                if (target == nullptr) {
+                    goto cancel_null;
+                }
+                item->m_TargetUnit = target->m_Id;
+                s32 partResult = 1;
+                for (s32 k = 0; k < AUDIENCE_ITEM_MAX; k++) {
+                    if (k != i && (m_Items[k].m_Flags & BATTLE_AUDIENCEITEM_FLAG_ENABLE) && m_Items[k].m_Seq == 1) {
+                        partResult = 2;
+                        break;
+                    }
+                }
+                item->m_TargetPart = partResult;
+                math::Vec3 targetPos = target->getHitPos(target->findBodyParts());
+                mobj::Mobj* mobj = reinterpret_cast<mobj::MobjHandle&>(item->m_Shadow).get();
+                if (mobj != nullptr) {
+                    mobj->changeAnime("投げられる", 0, 0.0f, false, false);
+                }
+                PlayMemberSe("SE_BTL_CMN_Audience_Throw", m_Members[item->m_MemberNo].m_SoundHandle);
+                playVoice(&m_Members[item->m_MemberNo], 2, 0.0f);
+                if (std::strcmp(item->m_ItemNo, "ITEM_TRASH_BONE") == 0) {
+                    mobj::Mobj* m = reinterpret_cast<mobj::MobjHandle&>(item->m_Shadow).get();
+                    item->m_Sound = snd::se::Play("itemOn", "SE_BTL_CMN_Audience_Throw_Bone_Spin",
+                                                  snd::Handle(m->m_SoundActor), snd::Fade(0.0f), 0.0f, 1.0f);
+                } else if (std::strcmp(item->m_ItemNo, "ITEM_TRASH_HAMMER") == 0) {
+                    mobj::Mobj* m = reinterpret_cast<mobj::MobjHandle&>(item->m_Shadow).get();
+                    item->m_Sound = snd::se::Play("itemOn", "SE_BTL_CMN_Audience_Throw_Hammer_Spin",
+                                                  snd::Handle(m->m_SoundActor), snd::Fade(0.0f), 0.0f, 1.0f);
+                }
+                item->m_Seq++;
+                f32 time = std::fabs(targetPos.get_x() - item->m_Position.get_x()) / 15.0f + 30.0f;
+                item->m_Count = time;
+                item->m_Velocity = math::Vec3((targetPos.get_x() - item->m_Position.get_x()) / time, 7.0f,
+                                              (targetPos.get_z() - item->m_Position.get_z()) / time);
+                f32 dy = (targetPos.get_y() - item->m_Position.get_y()) - time * 7.0f;
+                item->m_Target = math::Vec3(0.0f, (dy + dy) / (time * time), 0.0f);
                 break;
             }
-            const fld::item::ItemData* itemData = fld::item::GetData(item->m_ItemNo);
-            s32 targetKind = 0;
-            if (itemData != nullptr && itemData->kind >= fld::item::ITEM_KIND_USE_NORMAL &&
-                itemData->kind <= fld::item::ITEM_KIND_USE_COOK) {
-                targetKind = 1;
+            s32 step = static_cast<s32>(180.0f - item->m_Count);
+            if (step > 4) {
+                step = 5;
             }
-            unit::BTLUNIT* target = findTargetPlayer(targetKind);
-            if (target == nullptr) {
-                goto cancel_null;
-            }
-            item->m_TargetUnit = target->m_Id;
-            s32 partResult = 1;
-            for (s32 k = 0; k < AUDIENCE_ITEM_MAX; k++) {
-                if (k != i && (m_Items[k].m_Flags & BATTLE_AUDIENCEITEM_FLAG_ENABLE) && m_Items[k].m_Seq == 1) {
-                    partResult = 2;
-                    break;
-                }
-            }
-            item->m_TargetPart = partResult;
-            math::Vec3 targetPos = target->getHitPos(target->findBodyParts());
-            mobj::Mobj* mobj = reinterpret_cast<mobj::MobjHandle&>(item->m_Shadow).get();
-            if (mobj != nullptr) {
-                mobj->changeAnime("投げられる", 0, 0.0f, false, false);
-            }
-            snd::se::Play("", "SE_BTL_CMN_Audience_Throw", member->m_SoundHandle, snd::Fade(0.0f), 0.0f, 1.0f);
-            playVoice(member, 2, 0.0f);
-            if (std::strcmp(item->m_ItemNo, "ITEM_TRASH_BONE") == 0) {
-                mobj::Mobj* m = reinterpret_cast<mobj::MobjHandle&>(item->m_Shadow).get();
-                item->m_Sound = snd::se::Play("itemOn", "SE_BTL_CMN_Audience_Throw_Bone_Spin",
-                                              snd::Handle(m->m_SoundActor), snd::Fade(0.0f), 0.0f, 1.0f);
-            } else if (std::strcmp(item->m_ItemNo, "ITEM_TRASH_HAMMER") == 0) {
-                mobj::Mobj* m = reinterpret_cast<mobj::MobjHandle&>(item->m_Shadow).get();
-                item->m_Sound = snd::se::Play("itemOn", "SE_BTL_CMN_Audience_Throw_Hammer_Spin",
-                                              snd::Handle(m->m_SoundActor), snd::Fade(0.0f), 0.0f, 1.0f);
-            }
-            item->m_Seq++;
-            f32 time = std::fabs(targetPos.get_x() - item->m_Position.get_x()) / 15.0f + 30.0f;
-            item->m_Count = time;
-            item->m_Velocity = math::Vec3((targetPos.get_x() - item->m_Position.get_x()) / time, 7.0f,
-                                          (targetPos.get_z() - item->m_Position.get_z()) / time);
-            f32 dy = (targetPos.get_y() - item->m_Position.get_y()) - time * 7.0f;
-            item->m_Target = math::Vec3(0.0f, (dy + dy) / (time * time), 0.0f);
+            f32 x = member->m_DispPosition.get_x() + param->m_ItemOffsetX;
+            f32 y = member->m_DispPosition.get_y() + param->m_ItemOffsetY +
+                    IntplValue(-10.0f, 0.0f, 0, step, 5, false);
+            f32 z = member->m_DispPosition.get_z() + 1.0f;
+            item->m_Position = math::Vec3(x, y, z);
             break;
         }
         case 2: {
@@ -6046,8 +6163,8 @@ void AudienceWork::mainMember() {
             if (item->m_Count > 0.0f) {
                 f32 stepDt = pouch::g_PouchData->fieldTimeStep;
                 if (stepDt > 0.0f) {
-                    math::Vec3 pos = item->m_Position;
                     math::Vec3 vel = item->m_Velocity;
+                    math::Vec3 pos = item->m_Position;
                     math::Vec3 acc = item->m_Target;
                     do {
                         f32 step = std::fmin(stepDt, 1.0f);
@@ -6060,12 +6177,12 @@ void AudienceWork::mainMember() {
                     item->m_Velocity = vel;
                     item->m_Position = pos;
                 }
-                u32 hash = snd::fnd::CalcCrc32(item->m_ItemNo, 0);
-                const char* id = (*fld::data::g_ItemFind.SearchHash(item->m_ItemNo, hash))->m_Data->id;
+                const char* id = fld::data::GetItemData(item->m_ItemNo)->id;
                 if (std::strcmp(id, "ITEM_TRASH_HAMMER") == 0 || std::strcmp(id, "ITEM_TRASH_BONE") == 0) {
                     item->m_RotateZ += pouch::g_PouchData->fieldTimeStep * 18.0f;
                 }
-                f32 count = item->m_Count - pouch::g_PouchData->fieldTimeStep;
+                f32 stepTime = pouch::g_PouchData->fieldTimeStep;
+                f32 count = item->m_Count - stepTime;
                 if (count < 0.0f) {
                     count = 0.0f;
                 }
@@ -6078,7 +6195,7 @@ void AudienceWork::mainMember() {
             if (!(g_BattleWork->m_BattleFlags & BATTLEFLAG_COMMAND)) {
                 item->m_TargetPart = 0;
             }
-            const fld::item::ItemData* itemData = fld::data::g_ItemFind.Get(item->m_ItemNo);
+            const fld::item::ItemData* itemData = fld::data::GetItemData(item->m_ItemNo);
             unit::BTLUNIT* target = g_BattleWork->getUnit(item->m_TargetUnit);
             if (target == nullptr) {
                 item->m_TargetPart = 0;
@@ -6094,9 +6211,7 @@ void AudienceWork::mainMember() {
                 if (item->m_Flags & BATTLE_AUDIENCEITEM_FLAG_MISS) {
                     item->m_TargetPart = 0;
                 }
-                if (itemData->kind != fld::item::ITEM_KIND_USE_NORMAL &&
-                    itemData->kind >= fld::item::ITEM_KIND_USE_NORMAL &&
-                    itemData->kind <= fld::item::ITEM_KIND_USE_COOK) {
+                if (itemData->kind != fld::item::ITEM_KIND_USE_NORMAL && IsUseItemKind(itemData->kind)) {
                     if (pouch::g_PouchData->getEmptyHaveItemCount() < 1) {
                         item->m_TargetPart = 0;
                     }
@@ -6127,7 +6242,7 @@ void AudienceWork::mainMember() {
                                         (*data::g_WeaponTable.SearchHash("OTHER_WEAPON_AUDIENCE_AKIKAN_ATTACK", hash))
                                             ->m_Data,
                                         sizeof(data::WEAPON));
-                            m_PresentWeapon.m_RawPower[0] += m_PresentHitCount - 1;
+                            m_PresentWeapon.m_RawPower[0] = m_PresentWeapon.m_RawPower[0] + m_PresentHitCount - 1;
                         } else if (std::strcmp(itemName, "ITEM_TRASH_BRICK") == 0) {
                             std::memcpy(&m_PresentWeapon, &s_TrashAttackWeapons[1], sizeof(data::WEAPON));
                             u32 hash = snd::fnd::CalcCrc32("OTHER_WEAPON_AUDIENCE_BRICK_ATTACK", 0);
@@ -6135,7 +6250,7 @@ void AudienceWork::mainMember() {
                                 &m_PresentWeapon,
                                 (*data::g_WeaponTable.SearchHash("OTHER_WEAPON_AUDIENCE_BRICK_ATTACK", hash))->m_Data,
                                 sizeof(data::WEAPON));
-                            m_PresentWeapon.m_RawPower[0] += m_PresentHitCount - 1;
+                            m_PresentWeapon.m_RawPower[0] = m_PresentWeapon.m_RawPower[0] + m_PresentHitCount - 1;
                         } else if (std::strcmp(itemName, "ITEM_TRASH_BONE") == 0) {
                             std::memcpy(&m_PresentWeapon, &s_TrashAttackWeapons[2], sizeof(data::WEAPON));
                             u32 hash = snd::fnd::CalcCrc32("OTHER_WEAPON_AUDIENCE_BONE_ATTACK", 0);
@@ -6143,7 +6258,7 @@ void AudienceWork::mainMember() {
                                 &m_PresentWeapon,
                                 (*data::g_WeaponTable.SearchHash("OTHER_WEAPON_AUDIENCE_BONE_ATTACK", hash))->m_Data,
                                 sizeof(data::WEAPON));
-                            m_PresentWeapon.m_RawPower[0] += m_PresentHitCount - 1;
+                            m_PresentWeapon.m_RawPower[0] = m_PresentWeapon.m_RawPower[0] + m_PresentHitCount - 1;
                         } else if (std::strcmp(itemName, "ITEM_TRASH_HAMMER") == 0) {
                             std::memcpy(&m_PresentWeapon, &s_TrashAttackWeapons[3], sizeof(data::WEAPON));
                             u32 hash = snd::fnd::CalcCrc32("OTHER_WEAPON_AUDIENCE_HAMMER_ATTACK", 0);
@@ -6151,21 +6266,24 @@ void AudienceWork::mainMember() {
                                         (*data::g_WeaponTable.SearchHash("OTHER_WEAPON_AUDIENCE_HAMMER_ATTACK", hash))
                                             ->m_Data,
                                         sizeof(data::WEAPON));
-                            m_PresentWeapon.m_RawPower[0] += m_PresentHitCount - 1;
+                            m_PresentWeapon.m_RawPower[0] = m_PresentWeapon.m_RawPower[0] + m_PresentHitCount - 1;
                         }
                         m_PresentItem = item->m_ItemNo;
                         if (item->m_Sound.isValid()) {
                             snd::se::Stop(item->m_Sound, snd::Fade(0.0f));
                         }
-                        if (m_PresentResult == AUDIENCE_ITEMTYPE_DAMAGE) {
+                        if (m_PresentResult == AUDIENCE_ITEMTYPE_GET) {
+                            item->m_Flags &= ~BATTLE_AUDIENCEITEM_FLAG_DRAW;
+                            item->m_Count = 5.0f;
+                            item->m_Seq = 7;
+                        } else if (m_PresentResult == AUDIENCE_ITEMTYPE_DAMAGE) {
                             if (mobj::Mobj* mobj = reinterpret_cast<mobj::MobjHandle&>(item->m_Shadow).get()) {
                                 if (std::strcmp(item->m_ItemNo, "ITEM_TRASH_HAMMER") == 0 ||
                                     std::strcmp(item->m_ItemNo, "ITEM_TRASH_BONE") == 0) {
                                     if (item->m_Velocity.get_x() < 0.0f) {
                                         item->m_Velocity.set_x(item->m_Velocity.get_x() * -0.2f);
                                     }
-                                    item->m_Velocity.set_y(1.5f);
-                                    item->m_Velocity.set_z(0.0f);
+                                    item->m_Velocity = math::Vec3(item->m_Velocity.get_x(), 1.5f, 0.0f);
                                 } else {
                                     mobj->changeAnime("当たる", 0, 0.0f, false, false);
                                     item->m_Target.set_x(0.0f);
@@ -6175,13 +6293,8 @@ void AudienceWork::mainMember() {
                             if (item->m_Velocity.get_x() < 0.0f) {
                                 item->m_Velocity.set_x(item->m_Velocity.get_x() * -0.2f);
                             }
-                            item->m_Velocity.set_y(1.5f);
-                            item->m_Velocity.set_z(0.0f);
+                            item->m_Velocity = math::Vec3(item->m_Velocity.get_x(), 1.5f, 0.0f);
                             item->m_Seq = 4;
-                        } else if (m_PresentResult == AUDIENCE_ITEMTYPE_GET) {
-                            item->m_Flags &= ~BATTLE_AUDIENCEITEM_FLAG_DRAW;
-                            item->m_Count = 5.0f;
-                            item->m_Seq = 7;
                         }
                         m_PresentHitCount = 0;
                         if (item->m_Seq != 4) {
@@ -6199,8 +6312,8 @@ void AudienceWork::mainMember() {
         case 4: {
             f32 stepDt = pouch::g_PouchData->fieldTimeStep;
             if (stepDt > 0.0f) {
-                math::Vec3 pos = item->m_Position;
                 math::Vec3 vel = item->m_Velocity;
+                math::Vec3 pos = item->m_Position;
                 math::Vec3 acc = item->m_Target;
                 do {
                     f32 step = std::fmin(stepDt, 1.0f);
@@ -6216,8 +6329,7 @@ void AudienceWork::mainMember() {
             if (item->m_Position.get_y() <= 0.0f) {
                 item->m_Seq = 5;
                 item->m_Position.set_y(0.1f);
-                item->m_Velocity.set_y(1.0f);
-                item->m_Velocity.set_z(0.0f);
+                item->m_Velocity = math::Vec3(item->m_Velocity.get_x(), 1.0f, 0.0f);
                 if (item->m_Sound.isValid()) {
                     snd::se::Stop(item->m_Sound, snd::Fade(0.0f));
                 }
@@ -6265,8 +6377,7 @@ void AudienceWork::mainMember() {
                                          item->m_Position.get_z() * s, snd::Fade(0.0f), 0.0f, 1.0f);
                     }
                 }
-                u32 hash = snd::fnd::CalcCrc32(item->m_ItemNo, 0);
-                const char* id = (*fld::data::g_ItemFind.SearchHash(item->m_ItemNo, hash))->m_Data->id;
+                const char* id = fld::data::GetItemData(item->m_ItemNo)->id;
                 if (std::strcmp(id, "ITEM_TRASH_BRICK") == 0) {
                     if (item->m_Force) {
                         s32 count = 0;
@@ -6285,8 +6396,7 @@ void AudienceWork::mainMember() {
                     s32 flyingCount = 0;
                     for (s32 k = 0; k < AUDIENCE_ITEM_MAX; k++) {
                         if (m_Items[k].m_Flags & BATTLE_AUDIENCEITEM_FLAG_ENABLE) {
-                            u32 kHash = snd::fnd::CalcCrc32(m_Items[k].m_ItemNo, 0);
-                            const char* kId = (*fld::data::g_ItemFind.SearchHash(m_Items[k].m_ItemNo, kHash))->m_Data->id;
+                            const char* kId = fld::data::GetItemData(m_Items[k].m_ItemNo)->id;
                             if (std::strcmp(kId, "ITEM_TRASH_BRICK") == 0 && m_Items[k].m_Seq < 5) {
                                 flyingCount++;
                             }
@@ -6302,8 +6412,8 @@ void AudienceWork::mainMember() {
         case 5: {
             f32 stepDt = pouch::g_PouchData->fieldTimeStep;
             if (stepDt > 0.0f) {
-                math::Vec3 pos = item->m_Position;
                 math::Vec3 vel = item->m_Velocity;
+                math::Vec3 pos = item->m_Position;
                 math::Vec3 acc = item->m_Target;
                 do {
                     f32 step = std::fmin(stepDt, 1.0f);
@@ -6332,22 +6442,21 @@ void AudienceWork::mainMember() {
                         }
                     }
                 }
-                if ((item->m_TargetPart | 2) == 2) {
-                    if (item->m_Position.get_y() > 0.0f) {
-                        break;
+                if (item->m_TargetPart == 0 || item->m_TargetPart == 2) {
+                    if (item->m_Position.get_y() <= 0.0f) {
+                        mobjHandle->setModelFadeModeToOriginalOpacity();
+                        mobjHandle->changeAnime("その場で消える", 0, 0.0f, false, false);
+                        item->m_Position.set_y(0.0f);
+                        item->m_Seq = 6;
+                        item->m_Count = 60.0f;
                     }
-                    mobjHandle.get()->setModelFadeModeToOriginalOpacity();
-                    mobjHandle.get()->changeAnime("その場で消える", 0, 0.0f, false, false);
-                    item->m_Position.set_y(0.0f);
-                    item->m_Seq = 6;
-                    item->m_Count = 60.0f;
                 } else {
                     if (item->m_Position.get_y() <= 0.0f) {
                         item->m_Position.set_y(0.0f);
                     }
-                    if (mobjHandle.get()->isAnimeEnd(0)) {
-                        mobjHandle.get()->setModelFadeModeToOriginalOpacity();
-                        mobjHandle.get()->changeAnime("消える", 0, 0.0f, false, false);
+                    if (mobjHandle->isAnimeEnd(0)) {
+                        mobjHandle->setModelFadeModeToOriginalOpacity();
+                        mobjHandle->changeAnime("消える", 0, 0.0f, false, false);
                         item->m_Position.set_y(0.0f);
                         item->m_Seq = 6;
                         item->m_Count = 60.0f;
@@ -6377,29 +6486,40 @@ void AudienceWork::mainMember() {
             }
             mobj::MobjHandle& mobjHandle = reinterpret_cast<mobj::MobjHandle&>(item->m_Shadow);
             item::ItemHandle& effectHandle = reinterpret_cast<item::ItemHandle&>(item->m_Effect);
-            bool blink = false;
             if (mobjHandle.get() != nullptr) {
                 if (std::strcmp(item->m_ItemNo, "ITEM_TRASH_HAMMER") == 0 ||
                     std::strcmp(item->m_ItemNo, "ITEM_TRASH_BONE") == 0) {
-                    blink = true;
+                    if (count < 30.0f) {
+                        if (static_cast<s32>(count) & 2) {
+                            item->m_Flags &= ~BATTLE_AUDIENCEITEM_FLAG_DRAW;
+                        } else {
+                            item->m_Flags |= BATTLE_AUDIENCEITEM_FLAG_DRAW;
+                        }
+                    }
                 }
             } else if (effectHandle.get() != nullptr) {
-                blink = true;
+                if (count < 30.0f) {
+                    if (static_cast<s32>(count) & 2) {
+                        item->m_Flags &= ~BATTLE_AUDIENCEITEM_FLAG_DRAW;
+                    } else {
+                        item->m_Flags |= BATTLE_AUDIENCEITEM_FLAG_DRAW;
+                    }
+                }
             } else {
-                blink = true;
-            }
-            if (blink && count < 30.0f) {
-                if ((static_cast<s32>(count) & 2) == 0) {
-                    item->m_Flags |= BATTLE_AUDIENCEITEM_FLAG_DRAW;
-                } else {
-                    item->m_Flags &= ~BATTLE_AUDIENCEITEM_FLAG_DRAW;
+                if (count < 30.0f) {
+                    if (static_cast<s32>(count) & 2) {
+                        item->m_Flags &= ~BATTLE_AUDIENCEITEM_FLAG_DRAW;
+                    } else {
+                        item->m_Flags |= BATTLE_AUDIENCEITEM_FLAG_DRAW;
+                    }
                 }
             }
             item->m_Count = count - pouch::g_PouchData->fieldTimeStep;
             break;
         }
         case 7: {
-            f32 count = item->m_Count - pouch::g_PouchData->fieldTimeStep;
+            f32 dt = pouch::g_PouchData->fieldTimeStep;
+            f32 count = item->m_Count - dt;
             item->m_Count = count;
             if (count <= 0.0f) {
                 goto clear_wait;
@@ -6415,12 +6535,13 @@ void AudienceWork::mainMember() {
         if (item->m_MemberNo != -1) {
             changeStatus(item->m_MemberNo, AUDIENCE_STATUS_WAIT);
         }
-        s32 clearNo = item->m_MemberNo;
+    clear:
+        memberNo = item->m_MemberNo;
         item->m_Flags = 0;
         item->m_Seq = 0;
         item->m_Count = 0.0f;
-        if (clearNo != -1) {
-            m_Members[clearNo].m_ItemOnIndex = -1;
+        if (memberNo != -1) {
+            m_Members[memberNo].m_ItemOnIndex = -1;
         }
     }
 }
@@ -6447,8 +6568,9 @@ static inline bool IsNoFlipAnime(s32 anime) {
 // 0x71006e6f08
 void AudienceWork::dispAudience() {
     const f32 degToRad = 0.017453289f;
+    s32 i = 0;
     AudienceMember* member = m_Members;
-    for (s32 i = 0; i < AUDIENCE_MAX + AUDIENCE_GUEST_MAX; i++, member++) {
+    for (; i < AUDIENCE_MAX + AUDIENCE_GUEST_MAX; i++, member++) {
         if ((member->m_Flags & 5) != 5) {
             if (base::Model* model = member->m_Model.get()) {
                 model->m_Visible = false;
@@ -6509,10 +6631,22 @@ void AudienceWork::dispAudience() {
         worldMtx.SetScale(mirrored);
 
         using nn::util::neon::VectorSetLanes;
-        math::Mtx43 rotMtx(
-            math::Vec3(VectorSetLanes(cy * cz - sx * sy * sz, cx * sz, sx * cy * sz + sy * cz)),
-            math::Vec3(VectorSetLanes(-cy * sz - sx * sy * cz, cx * cz, sx * cy * cz - sy * sz)),
-            math::Vec3(VectorSetLanes(-cx * sy, -sx, cx * cy)), math::Vec3(0.0f, 0.0f, 0.0f));
+        f32 sxcy = sx * cy;
+        f32 sxsy = sx * sy;
+        // The rotation, filled column by column (main computes the elements in this order).
+        math::Vec3 rowX(vdupq_n_f32(0.0f));
+        math::Vec3 rowY(vdupq_n_f32(0.0f));
+        math::Vec3 rowZ(vdupq_n_f32(0.0f));
+        rowX.set_x(cy * cz - sxsy * sz);
+        rowY.set_x(-cy * sz - sxsy * cz);
+        rowZ.set_x(-cx * sy);
+        rowX.set_y(cx * sz);
+        rowY.set_y(cx * cz);
+        rowZ.set_y(-sx);
+        rowX.set_z(sy * cz + sxcy * sz);
+        rowY.set_z(sxcy * cz - sy * sz);
+        rowZ.set_z(cx * cy);
+        math::Mtx43 rotMtx(rowX, rowY, rowZ, math::Vec3(0.0f, 0.0f, 0.0f));
         member->m_Front = rotMtx.Transform(math::Vec3(0.0f, 0.0f, -1.0f));
         math::Vec3 pos = member->m_Position - pivot + member->m_OffsetPosition;
         f32 dispScale = ui::g_DispScale;
@@ -6524,13 +6658,16 @@ void AudienceWork::dispAudience() {
         if (base::Model* model = member->m_Model.get()) {
             // Moved to the pivot, turned, then moved to the position.
             math::Vec3 move = worldMtx.get_axis_w();
-            worldMtx.set_axis_w(math::Vec3(move.get_x() + pivotX * dispScale, move.get_y() + pivotY * dispScale,
-                                           move.get_z() + pivotZ * dispScale));
+            f32 turnY = pivotY * dispScale;
+            f32 turnZ = pivotZ * dispScale;
+            f32 turnX = pivotX * dispScale;
+            worldMtx.set_axis_w(math::Vec3(move.get_x() + turnX, move.get_y() + turnY, move.get_z() + turnZ));
             worldMtx = worldMtx * rotMtx;
             move = worldMtx.get_axis_w();
-            worldMtx.set_axis_w(math::Vec3(VectorSetLanes(move.get_x() + pos.get_x() * dispScale,
-                                                          move.get_y() + posY * dispScale,
-                                                          move.get_z() + pos.get_z() * dispScale)));
+            f32 worldX = move.get_x() + pos.get_x() * dispScale;
+            f32 worldZ = pos.get_z() * dispScale + move.get_z();
+            f32 worldY = move.get_y() + posY * dispScale;
+            worldMtx.set_axis_w(math::Vec3(VectorSetLanes(worldX, worldY, worldZ)));
             // Srt::setWorldMatrix, as main inlines it: the matrix stored whole (its own body uses a
             // word-copy fake for its out-of-line match).
             gfx::Srt& srt = model->getSrt();
@@ -6541,8 +6678,14 @@ void AudienceWork::dispAudience() {
             float32x4_t r1 = srt.m_WorldMatrix._m.val[1];
             float32x4_t r2 = srt.m_WorldMatrix._m.val[2];
             float32x4_t r3 = srt.m_WorldMatrix._m.val[3];
-            srt.m_IsIdentity = r0[0] == 1.0f && r0[1] == 0.0f && r0[2] == 0.0f &&
-                               r1[0] == 0.0f && r1[1] == 1.0f && r1[2] == 0.0f &&
+            f32 ax = r0[0];
+            f32 az = r0[2];
+            f32 ay = r0[1];
+            f32 bx = r1[0];
+            f32 bz = r1[2];
+            f32 by = r1[1];
+            srt.m_IsIdentity = ax == 1.0f && ay == 0.0f && az == 0.0f &&
+                               bx == 0.0f && by == 1.0f && bz == 0.0f &&
                                r2[0] == 0.0f && r2[1] == 0.0f && r2[2] == 1.0f &&
                                r3[0] == 0.0f && r3[1] == 0.0f && r3[2] == 0.0f;
             member->m_Model->m_Visible = true;
@@ -6696,6 +6839,24 @@ void StageData::changeSubRenderParams(const char* id, f32 msec) {
     strcpy(m_SubRenderParams, id);
 }
 
+// Both are inlined at the link everywhere they are used.
+f32 GetFloorHeightAt(const math::Vec3& pos) {
+    StageData* stage = g_BattleWork->m_StageData;
+    return stage->m_Depth >= pos.get_z() ? 0.0f : stage->m_AudienceAreaHeight;
+}
+
+f32 GetHeightOnFloor(const math::Vec3& pos, f32 offset, f32 limit) {
+    f32 y = pos.get_y();
+    StageData* stage = g_BattleWork->m_StageData;
+    f32 depth = stage->m_Depth;
+    y += offset;
+    f32 floor = depth >= pos.get_z() ? 0.0f : stage->m_AudienceAreaHeight;
+    if (floor <= limit && y < floor) {
+        y = floor;
+    }
+    return y;
+}
+
 s32 StageWork::findObject(const char* name) {
     for (s32 i = 0; i < STAGE_OBJECT_MAX; i++) {
         if (m_Objects[i].m_Id != 0 && std::strcmp(m_Objects[i].m_FixData->m_Name, name) == 0) {
@@ -6743,6 +6904,10 @@ inline wld::btl::mobj::MobjHandle::MobjHandle(Mobj* object) : Handle<Mobj>(objec
 namespace wld {
 namespace btl {
 
+// The battle map object called `name` that is live, or null.
+// FAKE: defined in handles.cpp, so that it is only inlined at the link (docs/FAKES.md).
+mobj::Mobj* FindStageMobj(const char* name);
+
 // The first of the `num` stage objects `objects` not in use (m_Id below 1), or null. The search
 // is unrolled where it is inlined, with the count known.
 inline StageObject* FindFreeObject(StageObject* objects, s32 num) {
@@ -6761,16 +6926,6 @@ namespace {
 // Whether the chr is in the scene and ready (not removed).
 inline bool IsLive(const chr::Chr& obj) {
     return obj.m_ExistState != chr::EXIST_STATE_REMOVED && obj.m_StateReady;
-}
-
-inline mobj::Mobj* FindStageMobj(const char* name) {
-    for (chr::Chr& chr : g_BattleWork->m_MobjManager->m_ChrList) {
-        mobj::Mobj* found = chr::DynamicCast<mobj::Mobj>(&chr);
-        if (IsLive(*found) && std::strcmp(found->m_Name, name) == 0) {
-            return found;
-        }
-    }
-    return nullptr;
 }
 
 // The object called `name` of the stage data `stage` (which has it: the search has no end).
@@ -6814,12 +6969,6 @@ inline void SetupTurnedObject(StageObject* object, const StageObjectFixData* fix
     ResetLastTransform(object);
 }
 
-// Gives `object` the battle map object called like its data; that object, or null.
-inline mobj::Mobj* AttachMobj(StageObject* object) {
-    object->m_Mobj = mobj::MobjHandle(FindStageMobj(object->m_FixData->m_Name));
-    return object->m_Mobj.get();
-}
-
 // Stops the first animation of the render object of `mobj` where it is.
 inline void StopFirstAnim(mobj::Mobj* mobj) {
     gfx::ModelAnim* anim = mobj->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[0].get();
@@ -6860,8 +7009,8 @@ static inline StageObjectFixData* FindLightingData(const char* stage) {
 // lighting rig of the stage set, each holding its first pose, then the stage's scripts and the
 // walls that count as down from the start.
 // TODO: not matching yet: the control flow follows main's, but registers and stack slots differ
-// throughout (most visibly the unrolled FindFreeObject chains, whose last objects get their own
-// blocks in main).
+// throughout: the unrolled FindFreeObject chains (whose last objects get their own blocks in main),
+// the handle slots' GOT load ours keeps in a register, and the zero extension of `set`.
 // 0x71006e8c28
 void StageWork::init() {
     const BgSetAttackData* bgSet = g_BattleWork->m_FieldBattleInfo->m_SetData->m_BgSetAttack;
@@ -6908,12 +7057,12 @@ void StageWork::init() {
     u32 curtainDelay = 60;
     u32 lightingDelay = 0;
     const char* curtainPattern = "Ptn1";
-    if (parts != nullptr && partNum != 0) {
-        for (u32 i = 0;;) {
+    if (parts != nullptr) {
+        for (u32 left = partNum; left != 0; left--, parts++) {
             while (parts->m_Belong == stage::BTLBGSETBELONG_LIGHTING) {
                 lightingDelay = parts->m_OpenDelay;
                 parts++;
-                if (++i == partNum) {
+                if (--left == 0) {
                     goto parts_done;
                 }
             }
@@ -6942,10 +7091,6 @@ void StageWork::init() {
                     if (pattern != nullptr && pattern[0] != '\0') {
                         curtainPattern = pattern;
                     }
-                }
-                parts++;
-                if (++i == partNum) {
-                    break;
                 }
                 continue;
             }
@@ -7123,16 +7268,16 @@ void StageWork::init() {
                     if (fix->m_SetAnimeChannel != 0) {
                         switch (static_cast<u16>(set)) {
                         case 0:
-                            object->m_Mobj->changeAnime(fix->m_SetAnimes[0], fix->m_SetAnimeChannel, 0.0f, false, false);
+                            object->m_Mobj->changeAnime(fix->m_SetAnimeS, fix->m_SetAnimeChannel, 0.0f, false, false);
                             break;
                         case 1:
-                            object->m_Mobj->changeAnime(fix->m_SetAnimes[1], fix->m_SetAnimeChannel, 0.0f, false, false);
+                            object->m_Mobj->changeAnime(fix->m_SetAnimeM, fix->m_SetAnimeChannel, 0.0f, false, false);
                             break;
                         case 2:
-                            object->m_Mobj->changeAnime(fix->m_SetAnimes[2], fix->m_SetAnimeChannel, 0.0f, false, false);
+                            object->m_Mobj->changeAnime(fix->m_SetAnimeL, fix->m_SetAnimeChannel, 0.0f, false, false);
                             break;
                         case 3:
-                            object->m_Mobj->changeAnime(fix->m_SetAnimes[3], fix->m_SetAnimeChannel, 0.0f, false, false);
+                            object->m_Mobj->changeAnime(fix->m_SetAnimeMax, fix->m_SetAnimeChannel, 0.0f, false, false);
                             break;
                         }
                     }
@@ -7144,10 +7289,6 @@ void StageWork::init() {
                 }
             }
             id++;
-            parts++;
-            if (++i == partNum) {
-                break;
-            }
         }
     parts_done:;
     }
@@ -7156,10 +7297,10 @@ void StageWork::init() {
     // map objects hide.
     const StageObjectFixData* fix = nullptr;
     if (pouch::g_PouchData->batStageSet < 1 || (g_BattleWork->m_BattleFlags & BATTLEFLAG_BADGE_SWITCH)) {
-        if (mobj::Mobj* nozzle = mobj::MobjHandle(FindStageMobj("nozzle_l")).get()) {
+        if (mobj::Mobj* nozzle = util::GetRegistered(FindStageMobj("nozzle_l"))) {
             nozzle->hide();
         }
-        if (mobj::Mobj* nozzle = mobj::MobjHandle(FindStageMobj("nozzle_r")).get()) {
+        if (mobj::Mobj* nozzle = util::GetRegistered(FindStageMobj("nozzle_r"))) {
             nozzle->hide();
         }
     } else {
@@ -7172,7 +7313,7 @@ void StageWork::init() {
             }
             fix = FindStageFixData(s_StageDataNames[set], fix->m_Name);
             SetupTurnedObject(object, fix, id);
-            AttachMobj(object);
+            object->m_Mobj = mobj::MobjHandle(FindStageMobj(fix->m_Name));
             object->m_Shown = true;
             id++;
         }
@@ -7187,7 +7328,7 @@ void StageWork::init() {
         }
         StageObject* object = &m_Objects[i];
         SetupObject(object, spot, id);
-        AttachMobj(object);
+        object->m_Mobj = mobj::MobjHandle(FindStageMobj(spot->m_Name));
         object->m_Shown = false;
         object->m_Flags |= STAGE_OBJECT_FLAG_HIDE;
         id++;
@@ -7266,15 +7407,17 @@ void StageWork::init() {
     // none). Set 0 also shows the decal of each side and lights the cone of the left speaker only;
     // set 2 lights the inner and outer cones of the left one only.
     f32 theaterRotY = 10.0f;
-    if (set == 0 || set == 1) {
+    fix = nullptr;
+    if (set == 0) {
         fix = s_SpeakerFixData;
-        goto speaker_loop;
+    } else if (set == 1) {
+        fix = s_SpeakerFixData;
     } else if (set == 2) {
         fix = s_TheaterSpeakerFixData;
-    speaker_loop:
+    }
+    if (fix != nullptr) {
         // FIXME: as for the nozzles, the second name is that of the entry after the first found.
-        s32 i = 0;
-        do {
+        for (s32 i = 0; i < 2; i++, fix++) {
             StageObject* object = FindFreeObject(m_Objects, STAGE_OBJECT_MAX);
             if (object == nullptr) {
                 break;
@@ -7283,22 +7426,24 @@ void StageWork::init() {
                 object->m_Rotation.set_y(i == 0 ? 20.0f : -20.0f);
             } else if (set == 1) {
                 object->m_Rotation.set_y(0.0f);
-            } else if (static_cast<u16>(set) == 2) {
+            } else if (set == 2) {
                 object->m_Rotation.set_y(theaterRotY);
             }
             fix = FindStageFixData(s_StageDataNames[set], fix->m_Name);
             SetupTurnedObject(object, fix, id);
-            if (mobj::Mobj* mobj = AttachMobj(object)) {
+            object->m_Mobj = mobj::MobjHandle(FindStageMobj(fix->m_Name));
+            if (mobj::Mobj* mobj = object->m_Mobj.get()) {
                 mobj->changeAnime("静止", 0, 0.0f, false, false);
                 HoldFrame(object, 0.0f);
                 if (set == 0) {
+                    mobj = object->m_Mobj.get();
                     if (object->m_Position.get_x() < 0.0f) {
-                        object->m_Mobj->changeAnime("Decal_L", 1, 0.0f, false, false);
+                        mobj->changeAnime("Decal_L", 1, 0.0f, false, false);
                         if (gfx::models::DefaultObj* obj = object->m_Mobj->m_ModelLoads.m_Model->getCurrentObj()) {
                             obj->setBakeFade("Mt_Speaker", 1.0f);
                         }
                     } else {
-                        object->m_Mobj->changeAnime("Decal_R", 1, 0.0f, false, false);
+                        mobj->changeAnime("Decal_R", 1, 0.0f, false, false);
                         if (gfx::models::DefaultObj* obj = object->m_Mobj->m_ModelLoads.m_Model->getCurrentObj()) {
                             obj->setBakeFade("Mt_Speaker", 0.0f);
                         }
@@ -7324,8 +7469,7 @@ void StageWork::init() {
             id++;
             object->m_Shown = true;
             theaterRotY = -10.0f;
-            fix++;
-        } while (++i < 2);
+        }
     } else {
         FindStageMobj("speaker_l")->hide();
         FindStageMobj("speaker_r")->hide();
@@ -7498,11 +7642,68 @@ static inline bool Differs(const math::Vec3& a, const math::Vec3& b) {
     return a.get_x() != b.get_x() || a.get_y() != b.get_y() || a.get_z() != b.get_z();
 }
 
+// Where the map object of `object` goes: the object's position, offset and shake, in display
+// units.
+static inline math::Vec3 DispPosition(const StageObject& object) {
+    math::Vec3 pos = object.m_Position + object.m_OffsetPosition + object.m_Shake;
+    f32 scale = ui::g_DispScale;
+    return math::Vec3(pos.get_x() * scale, pos.get_y() * scale, pos.get_z() * scale);
+}
+
+// Sets the baked lighting fade of the material `material` of the map object `mobj` to `rate`,
+// if the fade names one.
+static inline void SetMaterialBakeFade(mobj::Mobj* mobj, const char* material, f32 rate) {
+    if (material == nullptr || material[0] == '\0') {
+        return;
+    }
+    mobj->setBakeFade(material, rate);
+}
+
+// Fades the baked lighting of the materials of fade `index` of the object's fixed data with the
+// animation of its map object `mobj`, while the animation the fade names plays.
+// FAKE: always_inline (docs/FAKES.md): main has the seven copies in StageWork::main.
+__attribute__((always_inline)) static inline void FadeBakedLighting(const StageObject* object, mobj::Mobj* mobj,
+                                                                    const StageObjectFixData* fix, s32 index) {
+    const StageObjectBakeFade& fade = fix->m_BakeFades[index];
+    const char* fadeAnime = fade.m_Anime;
+    if (fadeAnime == nullptr || fadeAnime[0] == '\0') {
+        return;
+    }
+    chr::ModelCtrl& loads = mobj->m_ModelLoads;
+    // The model's animation playing now on the first channel.
+    const char* anime = loads.m_AnimeNames[0].c_str();
+    const char* playing = mobj->getMotionAnimeName(anime);
+    if (playing == nullptr) {
+        playing = anime;
+        if (playing == nullptr) {
+            return;
+        }
+    }
+    // FAKE (docs/FAKES.md): main compares the first fade's name through the pointer read above and
+    // reads the others' again from the object; the two are the same.
+    if (std::strcmp(playing, index == 0 ? fadeAnime : object->m_FixData->m_BakeFades[index].m_Anime) != 0) {
+        return;
+    }
+    // The frame of the render object's first animation (0 without one).
+    f32 frame = mobj->getAnimeFrame(0);
+    if (frame >= fade.m_StartFrame) {
+        f32 rate = IntplValue(0.0f, 1.0f, 0, static_cast<s32>(frame - fade.m_StartFrame),
+                              static_cast<s32>(fade.m_EndFrame - fade.m_StartFrame), false);
+        SetMaterialBakeFade(mobj, fade.m_Materials[0], rate);
+        SetMaterialBakeFade(mobj, fade.m_Materials[1], rate);
+        SetMaterialBakeFade(mobj, fade.m_Materials[2], rate);
+        SetMaterialBakeFade(mobj, fade.m_Materials[3], rate);
+    } else {
+        SetMaterialBakeFade(mobj, fade.m_Materials[0], 0.0f);
+        SetMaterialBakeFade(mobj, fade.m_Materials[1], 0.0f);
+        SetMaterialBakeFade(mobj, fade.m_Materials[2], 0.0f);
+        SetMaterialBakeFade(mobj, fade.m_Materials[3], 0.0f);
+    }
+}
+
 // The stage's frame: each object's map object follows the object, shows or hides with it and
 // fades the baked lighting of its materials with its animation.
-// TODO: written from main, not compared instruction by instruction yet: main keeps the old copies
-// in registers across the switch.
-// 0x71006ed8f8
+// 0x71006ee2e8
 void StageWork::main() {
     for (s32 i = 0; i < STAGE_OBJECT_MAX; i++) {
         StageObject* object = &m_Objects[i];
@@ -7512,10 +7713,9 @@ void StageWork::main() {
         mobj::Mobj* mobj = object->m_Mobj.get();
 
         // The map object is moved when a part of the object's transform changed since the last
-        // move (only x and y count for the position), or on request.
+        // move, or on request.
         bool moved = false;
-        if (object->m_Position.get_x() != object->m_LastPosition.get_x() ||
-            object->m_Position.get_y() != object->m_LastPosition.get_y()) {
+        if (Differs(object->m_Position, object->m_LastPosition)) {
             moved = true;
             object->m_LastPosition = object->m_Position;
         }
@@ -7545,9 +7745,8 @@ void StageWork::main() {
             m_LastBRotation = m_BRotation;
         }
 
-        // Where the map object goes: the object's position, offset and shake, in display units.
-        math::Vec3 pos = (object->m_Position + object->m_OffsetPosition + object->m_Shake) * ui::g_DispScale;
-        bool move = moved && mobj != nullptr;
+        // The last store differs between the cases (scale or rotation), so the compiler does not
+        // share it between them.
         switch (belong) {
         case stage::BTLBGSETBELONG_A1:
         case stage::BTLBGSETBELONG_A1P:
@@ -7562,14 +7761,17 @@ void StageWork::main() {
         case stage::BTLBGSETBELONG_A2RE:
         case stage::BTLBGSETBELONG_A2RPE:
             // The background walls: scaled (mirrored on the flipped side) and turned.
-            if (move) {
+            if (moved && mobj != nullptr) {
+                math::Vec3 pos = DispPosition(*object);
                 f32 scaleX = object->m_Scale.get_x();
                 if (object->m_FixData->m_FlipSide) {
                     scaleX = -scaleX;
                 }
-                mobj->m_Scale = math::Vec3(scaleX, object->m_Scale.get_y(), object->m_Scale.get_z());
-                mobj->m_Rot = object->m_Rotation;
+                math::Vec3 rot = object->m_Rotation;
+                math::Vec3 scale(scaleX, object->m_Scale.get_y(), object->m_Scale.get_z());
+                mobj->m_Rot = rot;
                 mobj->m_Position = pos;
+                mobj->m_Scale = scale;
             }
             break;
         case stage::BTLBGSETBELONG_B:
@@ -7577,24 +7779,31 @@ void StageWork::main() {
         case stage::BTLBGSETBELONG_BE:
         case stage::BTLBGSETBELONG_BPE:
             // The back wall turns as one.
-            if (move) {
-                mobj->m_Rot = m_BRotation;
+            if (moved && mobj != nullptr) {
+                math::Vec3 pos = DispPosition(*object);
+                math::Vec3 rot = m_BRotation;
                 mobj->m_Position = pos;
+                mobj->m_Rot = rot;
             }
             break;
         case stage::BTLBGSETBELONG_C:
         case stage::BTLBGSETBELONG_NOZZLE:
         case stage::BTLBGSETBELONG_SPOT_LIGHT:
-            if (move) {
-                mobj->m_Rot = object->m_Rotation;
+            if (moved && mobj != nullptr) {
+                math::Vec3 pos = DispPosition(*object);
+                math::Vec3 rot = object->m_Rotation;
                 mobj->m_Position = pos;
+                mobj->m_Rot = rot;
             }
             break;
         case stage::BTLBGSETBELONG_IRON_FRAME:
-            if (move) {
-                mobj->m_Scale = object->m_Scale;
-                mobj->m_Rot = object->m_Rotation;
+            if (moved && mobj != nullptr) {
+                math::Vec3 pos = DispPosition(*object);
+                math::Vec3 rot = object->m_Rotation;
+                math::Vec3 scale = object->m_Scale;
                 mobj->m_Position = pos;
+                mobj->m_Rot = rot;
+                mobj->m_Scale = scale;
             }
             // The iron frame hides while the stage has it off.
             object->m_Flags = (object->m_Flags & ~STAGE_OBJECT_FLAG_HIDE) |
@@ -7606,10 +7815,13 @@ void StageWork::main() {
         case stage::BTLBGSETBELONG_FLOOR:
         case stage::BTLBGSETBELONG_LIGHTING:
         case stage::BTLBGSETBELONG_LIGHTING + 1:
-            if (move) {
-                mobj->m_Scale = object->m_Scale;
-                mobj->m_Rot = object->m_Rotation;
+            if (moved && mobj != nullptr) {
+                math::Vec3 pos = DispPosition(*object);
+                math::Vec3 rot = object->m_Rotation;
+                math::Vec3 scale = object->m_Scale;
                 mobj->m_Position = pos;
+                mobj->m_Rot = rot;
+                mobj->m_Scale = scale;
             }
             break;
         }
@@ -7630,53 +7842,14 @@ void StageWork::main() {
 
         // The baked lighting the object's animations fade in (the theatre's lights coming on as
         // an object opens, and the like).
-        chr::ModelCtrl& loads = mobj->m_ModelLoads;
-#pragma clang loop unroll(full)
-        for (s32 j = 0; j < STAGE_OBJECT_BAKE_FADE_MAX; j++) {
-            const StageObjectBakeFade& fade = object->m_FixData->m_BakeFades[j];
-            if (fade.m_Anime == nullptr || fade.m_Anime[0] == '\0') {
-                continue;
-            }
-            // The model's animation playing now on the first channel.
-            const std::string& anime = loads.m_AnimeNames[0];
-            const chr::ModelCtrl::AnimeEntry* entry =
-                loads.findAnime(loads.m_MotionName, loads.m_ModelStyle, anime, true);
-            const char* playing = !entry->name.empty() ? entry->name.c_str() : anime.c_str();
-            if (playing == nullptr || std::strcmp(playing, fade.m_Anime) != 0) {
-                continue;
-            }
-            // The frame of the render object's first animation (0 without one).
-            f32 frame = 0.0f;
-            gfx::ModelAnim* anim = loads.m_Model->getObj()->m_AnimSet->m_Anims[0].get();
-            if (anim != nullptr && anim->m_FrameCtrl != nullptr) {
-                frame = anim->m_FrameCtrl->m_Frame;
-            }
-            if (frame < fade.m_StartFrame) {
-#pragma clang loop unroll(full)
-                for (s32 k = 0; k < 4; k++) {
-                    const char* material = fade.m_Materials[k];
-                    if (material == nullptr || material[0] == '\0') {
-                        continue;
-                    }
-                    if (gfx::models::DefaultObj* obj = loads.m_Model->getCurrentObj()) {
-                        obj->setBakeFade(material, 0.0f);
-                    }
-                }
-            } else {
-                f32 rate = IntplValue(0.0f, 1.0f, 0, static_cast<s32>(frame - fade.m_StartFrame),
-                                      static_cast<s32>(fade.m_EndFrame - fade.m_StartFrame), false);
-#pragma clang loop unroll(full)
-                for (s32 k = 0; k < 4; k++) {
-                    const char* material = fade.m_Materials[k];
-                    if (material == nullptr || material[0] == '\0') {
-                        continue;
-                    }
-                    if (gfx::models::DefaultObj* obj = loads.m_Model->getCurrentObj()) {
-                        obj->setBakeFade(material, rate);
-                    }
-                }
-            }
-        }
+        const StageObjectFixData* fix = object->m_FixData;
+        FadeBakedLighting(object, mobj, fix, 0);
+        FadeBakedLighting(object, mobj, fix, 1);
+        FadeBakedLighting(object, mobj, fix, 2);
+        FadeBakedLighting(object, mobj, fix, 3);
+        FadeBakedLighting(object, mobj, fix, 4);
+        FadeBakedLighting(object, mobj, fix, 5);
+        FadeBakedLighting(object, mobj, fix, 6);
     }
 }
 

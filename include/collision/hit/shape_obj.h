@@ -79,6 +79,11 @@ struct ShapeObj {
         : m_Name(), m_Owner(nullptr), m_Enabled(true), m_Active(true), m_ShapeKind(SHAPE_KIND_NONE),
           m_ShapeFuncs(nullptr), m_Group(0), m_CollideMask(0), m_HitIndices{-1, -1, -1, -1}, m_HitPos(),
           m_HitDistance(__builtin_inff()) {}
+    // An entry of the group `group` that collides with the groups of `mask`.
+    ShapeObj(u32 group, u32 mask)
+        : m_Name(), m_Owner(nullptr), m_Enabled(true), m_Active(true), m_ShapeKind(SHAPE_KIND_NONE),
+          m_ShapeFuncs(nullptr), m_Group(group), m_CollideMask(mask), m_HitIndices{-1, -1, -1, -1}, m_HitPos(),
+          m_HitDistance(__builtin_inff()) {}
     ~ShapeObj();  // 0x71008c72a8 (src/collision/hit/shape_visit.cpp)
 
     // Destroys the shape held.

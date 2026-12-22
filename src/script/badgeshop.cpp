@@ -439,7 +439,7 @@ void name_disp_all() {
                     layer->hide();
                 }
                 if (layer->m_Model != nullptr) {
-                    layer->m_Model->m_Translate = (item.get()->m_Position + math::Vec3(0.0f, 1.0f, 0.0f))._v;
+                    layer->m_Model->m_Translate = (item.get()->m_Position + math::Vec3(0.0f, 2.0f, 0.0f))._v;
                 }
                 layer->playAnim("Unit_Price_In", 0, false, false, false);
                 SetPriceText(layer, price);

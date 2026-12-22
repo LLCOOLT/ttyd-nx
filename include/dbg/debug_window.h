@@ -230,7 +230,7 @@ public:
     // Deletes the child windows and callbacks (0x7100899110).
     ~DebugWindow();
     // Does nothing in the release build (0x7100880b30).
-    void Update();
+    static void Update();
 
     static DebugWindow* Create();
     static DebugWindow* Create(const as::string& windowName);

@@ -294,9 +294,107 @@ const f32 PARALLEL_COSINE = 0.9f;
 
 inline f32 Dot(float32x4_t a, float32x4_t b) { return vget_lane_f32(nn::util::neon::VectorDot(a, b), 0); }
 
+// nn::util::neon's VectorTransform and Vector4Transform with each lane's splat taken first (main's
+// operand order where a splat is used from another block).
+inline float32x4_t TransformBy(float32x4_t v, const float32x4x4_t& m) {
+    float32x4_t r = vmulq_f32(m.val[0], vdupq_laneq_f32(v, 0));
+    r = vfmaq_f32(r, m.val[1], vdupq_laneq_f32(v, 1));
+    r = vfmaq_f32(r, m.val[2], vdupq_laneq_f32(v, 2));
+    return vaddq_f32(m.val[3], r);
+}
+inline float32x4_t Transform4By(float32x4_t v, const float32x4x4_t& m) {
+    float32x4_t r = vmulq_f32(m.val[0], vdupq_laneq_f32(v, 0));
+    r = vfmaq_f32(r, m.val[1], vdupq_laneq_f32(v, 1));
+    r = vfmaq_f32(r, m.val[2], vdupq_laneq_f32(v, 2));
+    return vfmaq_f32(r, m.val[3], vdupq_laneq_f32(v, 3));
+}
+
+// nn::util::neon::MatrixInverse4x4 with the rows scaled before the determinant is compared with 0
+// (as MatrixInverse4x3 does; main's order here).
+inline float32x4x4_t MatrixInverse(float* pOutDeterminant, const float32x4x4_t& matrix) {
+    float32x4_t r0 = matrix.val[0];
+    float32x4_t r1 = matrix.val[1];
+    float32x4_t r2 = matrix.val[2];
+    float32x4_t r3 = matrix.val[3];
+
+    float32x4x2_t xz0 = vzipq_f32(r0, r2);
+    float32x4x2_t yw0 = vzipq_f32(r1, r3);
+    float32x4_t c0 = vzip1q_f32(xz0.val[0], yw0.val[0]);
+    float32x4_t c1 = vzip2q_f32(xz0.val[0], yw0.val[0]);
+    float32x4_t c2 = vzip1q_f32(xz0.val[1], yw0.val[1]);
+    float32x4_t c3 = vzip2q_f32(xz0.val[1], yw0.val[1]);
+
+    // The swizzles are table lookups (tbl), as in the game.
+    const uint8x8_t SwizzleYX = {4, 5, 6, 7, 0, 1, 2, 3};
+    const uint8x8_t SwizzleXX = {0, 1, 2, 3, 0, 1, 2, 3};
+    const uint8x8_t SwizzleZZ = {8, 9, 10, 11, 8, 9, 10, 11};
+    const uint8x8_t SwizzleWZ = {12, 13, 14, 15, 8, 9, 10, 11};
+    auto shuf1000 = [&](float32x4_t v) { return nn::util::neon::VectorSwizzle(v, SwizzleYX, SwizzleXX); };
+    auto shuf2211 = [&](float32x4_t v) { return nn::util::neon::VectorSwizzle(v, SwizzleZZ, nn::util::neon::detail::SwizzleYY); };
+    auto shuf3332 = [&](float32x4_t v) { return nn::util::neon::VectorSwizzle(v, nn::util::neon::detail::SwizzleWW, SwizzleWZ); };
+
+    // Columns 0 to 3 in order (c3's 2211 before its 1000): the tbl lookups are calls to Reassociate,
+    // which ranks them by position, so this order gives every product the game's operand order and
+    // leaves rcp*cof0, rcp*cof1 but cof2*rcp, cof3*rcp. cof0 and cof1 follow the p23 products, before
+    // the p01 ones (the game's schedule; UnprojectCorners, Viewproj::calcWorldPos).
+    float32x4_t c0_1000 = shuf1000(c0);
+    float32x4_t c0_2211 = shuf2211(c0);
+    float32x4_t c0_3332 = shuf3332(c0);
+    float32x4_t c1_1000 = shuf1000(c1);
+    float32x4_t c1_2211 = shuf2211(c1);
+    float32x4_t c1_3332 = shuf3332(c1);
+    float32x4_t c2_1000 = shuf1000(c2);
+    float32x4_t c2_2211 = shuf2211(c2);
+    float32x4_t c2_3332 = shuf3332(c2);
+    float32x4_t c3_2211 = shuf2211(c3);
+    float32x4_t c3_1000 = shuf1000(c3);
+    float32x4_t c3_3332 = shuf3332(c3);
+
+    float32x4_t p23_1 = vsubq_f32(vmulq_f32(c2_2211, c3_3332), vmulq_f32(c3_2211, c2_3332));
+    float32x4_t p23_2 = vsubq_f32(vmulq_f32(c2_1000, c3_3332), vmulq_f32(c3_1000, c2_3332));
+    float32x4_t p23_3 = vsubq_f32(vmulq_f32(c2_1000, c3_2211), vmulq_f32(c3_1000, c2_2211));
+
+    const float32x4_t sign0 = {1.0f, -1.0f, 1.0f, -1.0f};
+    const float32x4_t sign1 = {-1.0f, 1.0f, -1.0f, 1.0f};
+    float32x4_t cof0 = vmulq_f32(vfmaq_f32(vfmsq_f32(vmulq_f32(c1_1000, p23_1), c1_2211, p23_2), c1_3332, p23_3), sign0);
+    float32x4_t cof1 = vmulq_f32(vfmaq_f32(vfmsq_f32(vmulq_f32(c0_1000, p23_1), c0_2211, p23_2), c0_3332, p23_3), sign1);
+
+    float32x4_t p01_1 = vsubq_f32(vmulq_f32(c0_2211, c1_3332), vmulq_f32(c1_2211, c0_3332));
+    float32x4_t p01_2 = vsubq_f32(vmulq_f32(c0_1000, c1_3332), vmulq_f32(c1_1000, c0_3332));
+    float32x4_t p01_3 = vsubq_f32(vmulq_f32(c0_1000, c1_2211), vmulq_f32(c1_1000, c0_2211));
+
+
+    float32x4_t cof2 = vmulq_f32(vfmaq_f32(vfmsq_f32(vmulq_f32(c3_1000, p01_1), c3_2211, p01_2), c3_3332, p01_3), sign0);
+    float32x4_t cof3 = vmulq_f32(vfmaq_f32(vfmsq_f32(vmulq_f32(c2_1000, p01_1), c2_2211, p01_2), c2_3332, p01_3), sign1);
+
+    float32x4_t prod = vmulq_f32(c0, cof0);
+    // High half first: the game adds the upper pair to the lower.
+    float32x2_t sum = vadd_f32(vget_high_f32(prod), vget_low_f32(prod));
+    float32x2_t detPair = vpadd_f32(sum, sum);
+    float det = vget_lane_f32(detPair, 0);
+    float32x4_t det4 = vcombine_f32(detPair, detPair);
+
+    float32x4_t rcp = vrecpeq_f32(det4);
+    rcp = vmulq_f32(rcp, vrecpsq_f32(rcp, det4));
+    rcp = vmulq_f32(rcp, vrecpsq_f32(rcp, det4));
+    float32x4_t row0 = vmulq_f32(rcp, cof0);
+    float32x4_t row1 = vmulq_f32(rcp, cof1);
+    float32x4_t row2 = vmulq_f32(rcp, cof2);
+    float32x4_t row3 = vmulq_f32(rcp, cof3);
+
+    uint32x4_t isZero = vceqq_f32(det4, vdupq_n_f32(0.0f));
+    float32x4x4_t inv;
+    inv.val[0] = vreinterpretq_f32_u32(vbicq_u32(vreinterpretq_u32_f32(row0), isZero));
+    inv.val[1] = vreinterpretq_f32_u32(vbicq_u32(vreinterpretq_u32_f32(row1), isZero));
+    inv.val[2] = vreinterpretq_f32_u32(vbicq_u32(vreinterpretq_u32_f32(row2), isZero));
+    inv.val[3] = vreinterpretq_f32_u32(vbicq_u32(vreinterpretq_u32_f32(row3), isZero));
+    *pOutDeterminant = det;
+    return inv;
+}
+
 // (x, y, z, 1) through all four rows, divided by its w (w becomes 0).
 inline float32x4_t TransformPoint(float32x4_t v, const float32x4x4_t& m) {
-    float32x4_t t = nn::util::neon::Vector4Transform(
+    float32x4_t t = Transform4By(
         nn::util::neon::VectorSet(vgetq_lane_f32(v, 0), vgetq_lane_f32(v, 1), vgetq_lane_f32(v, 2), 1.0f), m);
     f32 invW = 1.0f / vgetq_lane_f32(t, 3);
     float32x4_t point = {vgetq_lane_f32(t, 0) * invW, vgetq_lane_f32(t, 1) * invW, vgetq_lane_f32(t, 2) * invW, 0.0f};
@@ -327,7 +425,9 @@ inline float32x4_t PointInSlice(float32x4_t nearCorner, float32x4_t farCorner, f
         depth = nearZ;
     }
     f32 t = (depth - farDepth) / (nearDepth - farDepth);
-    return vaddq_f32(vmulq_n_f32(nearCorner, t), vmulq_n_f32(farCorner, 1.0f - t));
+    f32 rest = 1.0f - t;
+    float32x4_t farPart = vmulq_n_f32(farCorner, rest);
+    return vaddq_f32(vmulq_n_f32(nearCorner, t), farPart);
 }
 
 // A polygon of the body (its storage is reserved for 16 points).
@@ -349,7 +449,7 @@ inline void AddFace(Body* body, float32x4_t a, float32x4_t b, float32x4_t c, flo
 // The point of `points` with the greatest z in the space of `view` (the nearest to its eye).
 inline float32x4_t NearestPoint(const std::vector<nn::util::Vector3fType>& points, const float32x4x4_t& view) {
     float32x4_t nearest = points[0]._v;
-    float32x4_t nearestInView = nn::util::neon::VectorTransform(nearest, view);
+    float32x4_t nearestInView = TransformBy(nearest, view);
     for (u32 i = 1; i < points.size(); i++) {
         float32x4_t inView = nn::util::neon::VectorTransform(points[i]._v, view);
         if (vgetq_lane_f32(inView, 2) > vgetq_lane_f32(nearestInView, 2)) {
@@ -370,6 +470,28 @@ inline void CalcBox(float32x4_t* min, float32x4_t* max, const std::vector<nn::ut
         *min = vminq_f32(transformed, *min);
         *max = vmaxq_f32(transformed, *max);
     }
+}
+
+// The distance of `point` from `plane`, positive on the side the normal points to.
+inline f32 PlaneSide(const nn::util::Vector4fType& plane, const nn::util::Vector3fType& point) {
+    float32x4_t normal = nn::util::neon::VectorClearW(plane._v);
+    f32 distance = vgetq_lane_f32(plane._v, 3);
+    return Dot(point._v, normal) + distance;
+}
+
+// Where the ray from `origin` along `direction` meets `plane`, when it does in front of the origin.
+inline bool IntersectRay(nn::util::Vector3fType* hit, const nn::util::Vector3fType& origin, float32x4_t direction,
+                         const nn::util::Vector4fType& plane) {
+    f32 denominator = Dot(direction, nn::util::neon::VectorClearW(plane._v));
+    if (std::fabs(denominator) < FLT_EPSILON) {
+        return false;
+    }
+    f32 t = -PlaneSide(plane, origin) / denominator;
+    if (t < 0.0f) {
+        return false;
+    }
+    hit->_v = vaddq_f32(origin._v, vmulq_n_f32(direction, t));
+    return true;
 }
 
 // Where the ray from `origin` along `direction` meets the plane of unit `normal` and `distance`,
@@ -397,18 +519,19 @@ inline bool IsSamePoint(float32x4_t a, float32x4_t b) {
 }
 
 // Takes the first edge with an end at `point` out of `edges`, its other end into `*next`.
-inline bool TakeEdgeFrom(float32x4_t* next, float32x4_t point, std::vector<Edge>* edges) {
-    for (std::vector<Edge>::iterator it = edges->begin(); it != edges->end(); ++it) {
-        if (IsSamePoint(it->m_Points[0]._v, point)) {
-            *next = it->m_Points[1]._v;
-            edges->erase(it);
-            return true;
+inline bool TakeEdgeFrom(nn::util::Vector3fType* next, const nn::util::Vector3fType& point, std::vector<Edge>* edges) {
+    s32 count = static_cast<s32>(edges->size());
+    for (s32 i = 0; i < count; i++) {
+        const Edge& edge = edges->at(i);
+        if (IsSamePoint(edge.m_Points[0]._v, point._v)) {
+            *next = edge.m_Points[1];
+        } else if (IsSamePoint(edge.m_Points[1]._v, point._v)) {
+            *next = edge.m_Points[0];
+        } else {
+            continue;
         }
-        if (IsSamePoint(it->m_Points[1]._v, point)) {
-            *next = it->m_Points[0]._v;
-            edges->erase(it);
-            return true;
-        }
+        edges->erase(edges->begin() + i);
+        return true;
     }
     return false;
 }
@@ -474,72 +597,64 @@ __attribute__((noinline)) static void UnprojectCorners(nn::util::Vector3fType* c
 // Cuts the convex `body` by `plane`, keeping the side the normal points away from (OGRE's
 // ConvexBody::clip): each face with at least three points keeps its points on that side (or on
 // the plane) and gains the points where its edges cross the plane; a face left with three
-// points or more (after its repeated points are dropped) stays. The crossings of each face make
-// one edge, and when three or more were made they are joined into the closing face, wound so
-// that it faces along the plane's normal.
-// Still U: written in full; main's register allocation is not reproduced.
+// points or more stays. The two crossings of a face make one edge, and when three or more were
+// made they are joined into the closing face, wound so that it faces along the plane's normal.
+// Still U: main's register allocation is not reproduced.
 // FAKE: noinline (docs/FAKES.md): main calls it out of line from CalcLiSPSMMatrices.
 __attribute__((noinline)) static void ClipBody(Body* body, const nn::util::Vector4fType& plane) {
     using namespace nn::util::neon;
-    if (body->empty()) {
-        return;
-    }
-    Body source;
-    source.swap(*body);
-    float32x4_t normal = plane._v;
-    f32 distance = vgetq_lane_f32(plane._v, 3);
+    Body source = std::move(*body);
+    body->reserve(source.size());
     std::vector<Edge> edges;
+    edges.reserve(32);
+    std::vector<nn::util::Vector3fType> clipped;
+    clipped.reserve(16);
+    std::vector<nn::util::Vector3fType> crossings;
+    crossings.reserve(16);
     for (const std::vector<nn::util::Vector3fType>& face : source) {
-        size_t count = face.size();
-        if (count < 3) {
+        if (face.size() < 3) {
             continue;
         }
-        std::vector<nn::util::Vector3fType> clipped;
-        std::vector<nn::util::Vector3fType> crossings;
-        // 1: the point is on the side cut away.
-        std::vector<s32> outside;
-        for (const nn::util::Vector3fType& point : face) {
-            outside.push_back(Dot(VectorSet(vgetq_lane_f32(point._v, 0), vgetq_lane_f32(point._v, 1),
-                                            vgetq_lane_f32(point._v, 2), 1.0f),
-                                  normal) > 0.0f);
+        clipped.clear();
+        {
+            // 1: the point is on the side cut away.
+            std::vector<s32> outside;
+            outside.reserve(face.size());
+            for (const nn::util::Vector3fType& point : face) {
+                outside.push_back(PlaneSide(plane, point) > 0.0f);
+            }
+            for (size_t i = 0; i < face.size(); i++) {
+                size_t next = (i + 1) % face.size();
+                if (!outside[i] && !outside[next]) {
+                    nn::util::Vector3fType following = face[next];
+                    clipped.push_back(following);
+                } else if (!outside[i] && outside[next]) {
+                    // From the point outside towards the one inside.
+                    nn::util::Vector3fType current = face[i];
+                    nn::util::Vector3fType following = face[next];
+                    f32 lengthSquared;
+                    float32x4_t direction = VectorNormalize(&lengthSquared, vsubq_f32(current._v, following._v));
+                    nn::util::Vector3fType crossing;
+                    if (IntersectRay(&crossing, following, direction, plane)) {
+                        clipped.push_back(crossing);
+                        crossings.push_back(crossing);
+                    }
+                } else if (outside[i] && !outside[next]) {
+                    nn::util::Vector3fType current = face[i];
+                    nn::util::Vector3fType following = face[next];
+                    f32 lengthSquared;
+                    float32x4_t direction = VectorNormalize(&lengthSquared, vsubq_f32(following._v, current._v));
+                    nn::util::Vector3fType crossing;
+                    if (IntersectRay(&crossing, current, direction, plane)) {
+                        clipped.push_back(crossing);
+                        crossings.push_back(crossing);
+                    }
+                    clipped.push_back(following);
+                }
+            }
         }
-        for (size_t i = 0; i < count; i++) {
-            size_t next = (i + 1) % count;
-            const nn::util::Vector3fType& current = face[i];
-            const nn::util::Vector3fType& following = face[next];
-            if (!outside[i] && !outside[next]) {
-                clipped.push_back(following);
-            } else if (!outside[i] && outside[next]) {
-                // From the point outside towards the one inside.
-                f32 lengthSquared;
-                float32x4_t direction = VectorNormalize(&lengthSquared, vsubq_f32(current._v, following._v));
-                nn::util::Vector3fType crossing;
-                if (IntersectRay(&crossing._v, following._v, direction, VectorClearW(normal), distance)) {
-                    clipped.push_back(crossing);
-                    crossings.push_back(crossing);
-                }
-            } else if (outside[i] && !outside[next]) {
-                f32 lengthSquared;
-                float32x4_t direction = VectorNormalize(&lengthSquared, vsubq_f32(following._v, current._v));
-                nn::util::Vector3fType crossing;
-                if (IntersectRay(&crossing._v, current._v, direction, VectorClearW(normal), distance)) {
-                    clipped.push_back(crossing);
-                    crossings.push_back(crossing);
-                }
-                clipped.push_back(following);
-            }
-        }
-        if (clipped.size() >= 3) {
-            // Drops each point equal to the one after it.
-            for (size_t i = 0; i < clipped.size(); i++) {
-                if (IsSamePoint(clipped[i]._v, clipped[(i + 1) % clipped.size()]._v)) {
-                    clipped.erase(clipped.begin() + i);
-                    i--;
-                }
-            }
-            if (clipped.size() >= 3) {
-                body->push_back(clipped);
-            }
+        if (!(clipped.size() < 3)) {
+            body->push_back(clipped);
         }
         if (crossings.size() == 2) {
             Edge edge;
@@ -547,57 +662,56 @@ __attribute__((noinline)) static void ClipBody(Body* body, const nn::util::Vecto
             edge.m_Points[1] = crossings[1];
             edges.push_back(edge);
         }
+        crossings.clear();
     }
     if (edges.size() < 3) {
         return;
     }
 
     // The closing face: the edges chained by their shared points.
-    float32x4_t first = edges[0].m_Points[0]._v;
-    float32x4_t second = edges[0].m_Points[1]._v;
+    nn::util::Vector3fType first = edges[0].m_Points[0];
+    nn::util::Vector3fType second = edges[0].m_Points[1];
     edges.erase(edges.begin());
-    float32x4_t next;
+    nn::util::Vector3fType next;
     if (!TakeEdgeFrom(&next, second, &edges)) {
         return;
     }
     std::vector<nn::util::Vector3fType> closing;
     closing.reserve(16);
     // Wound with the plane's normal when the first corner turns along it (within a degree).
-    float32x4_t cross = VectorCross(vsubq_f32(first, second), vsubq_f32(next, second));
-    bool facesNormal = std::fabs(acosf(Dot(VectorClearW(normal), cross))) <=
-                       nn::util::detail::FloatPi / nn::util::detail::FloatDegree180;
-    float32x4_t current;
-    nn::util::Vector3fType point;
-    if (facesNormal) {
-        point._v = next;
-        closing.push_back(point);
-        point._v = second;
-        closing.push_back(point);
-        point._v = first;
-        closing.push_back(point);
+    float32x4_t cross = VectorCross(vsubq_f32(first._v, second._v), vsubq_f32(next._v, second._v));
+    float32x4_t normal = VectorClearW(plane._v);
+    f32 limit = nn::util::detail::FloatPi / nn::util::detail::FloatDegree180;
+    nn::util::Vector3fType current;
+    if (std::fabs(acosf(Dot(cross, normal))) <= limit) {
+        closing.push_back(next);
+        closing.push_back(second);
+        closing.push_back(first);
         current = first;
     } else {
-        point._v = first;
-        closing.push_back(point);
-        point._v = second;
-        closing.push_back(point);
-        point._v = next;
-        closing.push_back(point);
+        closing.push_back(first);
+        closing.push_back(second);
+        closing.push_back(next);
         current = next;
     }
-    while (!edges.empty()) {
+    while (edges.size() > 0) {
         if (!TakeEdgeFrom(&next, current, &edges)) {
             break;
         }
         // The last edge leads back to the first point.
         if (!edges.empty()) {
+            closing.push_back(next);
             current = next;
-            point._v = next;
-            closing.push_back(point);
         }
     }
     body->push_back(closing);
 }
+
+// FAKE: orders nothing and emits nothing (docs/FAKES.md): 64 fences the alias walks have to step over, so that
+// CalcLiSPSMMatrices' cleanup reads the body's faces again as main's does.
+#define ALIAS_FENCE_4()     __atomic_signal_fence(__ATOMIC_SEQ_CST); __atomic_signal_fence(__ATOMIC_SEQ_CST);     __atomic_signal_fence(__ATOMIC_SEQ_CST); __atomic_signal_fence(__ATOMIC_SEQ_CST)
+#define ALIAS_FENCE_16() ALIAS_FENCE_4(); ALIAS_FENCE_4(); ALIAS_FENCE_4(); ALIAS_FENCE_4()
+#define ALIAS_FENCE_64() ALIAS_FENCE_16(); ALIAS_FENCE_16(); ALIAS_FENCE_16(); ALIAS_FENCE_16()
 
 // What CalcLiSPSMMatrices is told and what it leaves behind; Shadow::calcMatrices keeps one on
 // the stack (names invented).
@@ -646,10 +760,10 @@ __attribute__((noinline)) static bool CalcLiSPSMMatrices(LiSPSMState* state, s32
     f32 limit = cosf(nn::util::detail::FloatPi / nn::util::detail::FloatDegree180 * 5.0f);
     if (std::fabs(Dot(eye[1]._v, lightDir->_v)) > limit) {
         float32x4_t dir = lightDir->_v;
+        f32 axis[3] = {0.0f, 0.0f, 0.0f};
         f32 components[3];
         vst1_f32(components, vget_low_f32(dir));
         vst1q_lane_f32(&components[2], dir, 2);
-        f32 axis[3] = {0.0f, 0.0f, 0.0f};
         size_t least = std::fabs(vgetq_lane_f32(dir, 0)) > std::fabs(vgetq_lane_f32(dir, 1)) ? 1 : 0;
         if (std::fabs(components[least]) > std::fabs(vgetq_lane_f32(dir, 2))) {
             least = 2;
@@ -693,7 +807,7 @@ __attribute__((noinline)) static bool CalcLiSPSMMatrices(LiSPSMState* state, s32
     float32x4x4_t clipFromWorld =
         MatrixMultiply4x4(MatrixMultiply4x3(cameraView->_m, cameraProjection->_m), DEPTH_TO_SYMMETRIC);
     f32 determinant;
-    float32x4x4_t worldFromClip = MatrixInverse4x4(&determinant, clipFromWorld);
+    float32x4x4_t worldFromClip = MatrixInverse(&determinant, clipFromWorld);
     float32x4_t near0 = TransformPoint(VectorSet(1.0f, 1.0f, -1.0f, 0.0f), worldFromClip);
     float32x4_t near1 = TransformPoint(VectorSet(-1.0f, 1.0f, -1.0f, 0.0f), worldFromClip);
     float32x4_t near2 = TransformPoint(VectorSet(-1.0f, -1.0f, -1.0f, 0.0f), worldFromClip);
@@ -752,14 +866,20 @@ __attribute__((noinline)) static bool CalcLiSPSMMatrices(LiSPSMState* state, s32
     for (const std::vector<nn::util::Vector3fType>& face : body) {
         for (const nn::util::Vector3fType& point : face) {
             bodyPoints.push_back(point);
-            if (std::find_if(slicePoints.begin(), slicePoints.end(), [&point](const nn::util::Vector3fType& other) {
-                    return IsSamePoint(point._v, other._v);
-                }) == slicePoints.end()) {
+            std::vector<nn::util::Vector3fType>::iterator found = slicePoints.end();
+            for (std::vector<nn::util::Vector3fType>::iterator it = slicePoints.begin(); it != slicePoints.end(); ++it) {
+                if (IsSamePoint(point._v, it->_v)) {
+                    found = it;
+                    break;
+                }
+            }
+            if (found == slicePoints.end()) {
                 slicePoints.push_back(point);
             }
             if (extrudeDist > 0.0f) {
                 nn::util::Vector3fType extruded;
-                extruded._v = vsubq_f32(point._v, vmulq_n_f32(lightDir->_v, extrudeDist));
+                float32x4_t offset = vmulq_n_f32(lightDir->_v, extrudeDist);
+                extruded._v = vsubq_f32(point._v, offset);
                 bodyPoints.push_back(extruded);
             }
         }
@@ -807,9 +927,12 @@ __attribute__((noinline)) static bool CalcLiSPSMMatrices(LiSPSMState* state, s32
             adjust = (cosine - PARALLEL_COSINE) / (1.0f - PARALLEL_COSINE) * 20.0f + 1.0f;
         }
         float32x4x4_t warp = IDENTITY;
+        float32x4_t nearInLight = TransformPoint(nearCamera, lightSpace);
+        f32 boxFar = vgetq_lane_f32(boxMax, 2);
+        f32 boxNear = vgetq_lane_f32(boxMin, 2);
         // The camera's plane through the point nearest it, in light space (through the inverse
         // transpose).
-        float32x4x4_t worldFromLight = MatrixInverse4x4(&determinant, lightSpace);
+        float32x4x4_t worldFromLight = MatrixInverse(&determinant, lightSpace);
         float32x4_t eyeDir = eye[1]._v;
         float32x4_t cameraPlane = VectorSet(vgetq_lane_f32(eyeDir, 0), vgetq_lane_f32(eyeDir, 1), vgetq_lane_f32(eyeDir, 2),
                                             -Dot(nearCamera, eyeDir));
@@ -822,16 +945,15 @@ __attribute__((noinline)) static bool CalcLiSPSMMatrices(LiSPSMState* state, s32
             f32 lengthSquared;
             planeNormal = VectorNormalize(&lengthSquared, planeNormal);
             f32 planeDistance = vgetq_lane_f32(plane, 3) / normalLength;
-            float32x4_t nearInLight = TransformPoint(nearCamera, lightSpace);
             // z0: where the line along y through the near point, at the box's far side, meets
             // the plane (upwards first); z1: the same point at the box's near side.
-            float32x4_t start = VectorSet(vgetq_lane_f32(nearInLight, 0), 0.0f, vgetq_lane_f32(boxMax, 2), 0.0f);
+            float32x4_t start = VectorSet(vgetq_lane_f32(nearInLight, 0), 0.0f, boxFar, 0.0f);
             float32x4_t z0;
             if (!IntersectRay(&z0, start, VectorSet(0.0f, 1.0f, 0.0f, 0.0f), planeNormal, planeDistance) &&
                 !IntersectRay(&z0, start, VectorSet(0.0f, -1.0f, 0.0f, 0.0f), planeNormal, planeDistance)) {
                 z0 = VectorZero();
             }
-            float32x4_t z1 = vsetq_lane_f32(vgetq_lane_f32(boxMin, 2), z0, 2);
+            float32x4_t z1 = vsetq_lane_f32(boxNear, z0, 2);
             float32x4_t inView0 = VectorTransform(TransformPoint(z0, worldFromLight), cameraView->_m);
             float32x4_t inView1 = VectorTransform(TransformPoint(z1, worldFromLight), cameraView->_m);
             f32 depthProduct = vgetq_lane_f32(inView0, 2) * vgetq_lane_f32(inView1, 2);
@@ -840,7 +962,7 @@ __attribute__((noinline)) static bool CalcLiSPSMMatrices(LiSPSMState* state, s32
                 if (nOpt > 0.0f) {
                     // A frustum from -1 to 1 whose near side is at nOpt plus the box's depth
                     // and far side at nOpt, centred nOpt behind the near point.
-                    f32 boxDepth = std::fabs(vgetq_lane_f32(boxMax, 2) - vgetq_lane_f32(boxMin, 2));
+                    f32 boxDepth = std::fabs(boxFar - boxNear);
                     f32 nearDist = boxDepth + nOpt;
                     f32 farDist = nOpt;
                     f32 rcpDepth = -1.0f / (farDist - nearDist);
@@ -851,11 +973,12 @@ __attribute__((noinline)) static bool CalcLiSPSMMatrices(LiSPSMState* state, s32
                     frustum.val[2] = VectorSet(0.0f, 0.0f, (farDist + nearDist) * rcpDepth, -1.0f);
                     frustum.val[3] = VectorSet(0.0f, 0.0f, (farDist + farDist) * nearDist * rcpDepth, 0.0f);
                     float32x4_t center =
-                        vaddq_f32(VectorSet(vgetq_lane_f32(nearInLight, 0), vgetq_lane_f32(nearInLight, 1),
-                                            vgetq_lane_f32(boxMax, 2), 0.0f),
+                        vaddq_f32(vcombine_f32(vget_low_f32(nearInLight), vget_high_f32(boxMax)),
                                   vmulq_n_f32(VectorSet(0.0f, 0.0f, 1.0f, 0.0f), nOpt));
                     float32x4x4_t translation = IDENTITY;
-                    translation.val[3] = vsetq_lane_f32(1.0f, VectorNegate(center), 3);
+                    center = VectorNegate(center);
+                    translation.val[3] =
+                        VectorSet(vgetq_lane_f32(center, 0), vgetq_lane_f32(center, 1), vgetq_lane_f32(center, 2), 1.0f);
                     warp = MatrixMultiply4x4(translation, frustum);
                 }
             }
@@ -868,16 +991,20 @@ __attribute__((noinline)) static bool CalcLiSPSMMatrices(LiSPSMState* state, s32
     float32x4_t boxMin;
     float32x4_t boxMax;
     CalcBox(&boxMin, &boxMax, bodyPoints, lightSpace);
-    float32x4_t sum = vaddq_f32(boxMin, boxMax);
-    float32x4_t size = vsubq_f32(boxMax, boxMin);
+    f32 minX = vgetq_lane_f32(boxMin, 0);
+    f32 minY = vgetq_lane_f32(boxMin, 1);
+    f32 minZ = vgetq_lane_f32(boxMin, 2);
+    f32 maxX = vgetq_lane_f32(boxMax, 0);
+    f32 maxY = vgetq_lane_f32(boxMax, 1);
+    f32 maxZ = vgetq_lane_f32(boxMax, 2);
     float32x4x4_t fit = IDENTITY;
-    fit.val[0] = VectorSet(2.0f / vgetq_lane_f32(size, 0), 0.0f, 0.0f, 0.0f);
-    fit.val[1] = VectorSet(0.0f, 2.0f / vgetq_lane_f32(size, 1), 0.0f, 0.0f);
-    fit.val[2] = VectorSet(0.0f, 0.0f, 2.0f / vgetq_lane_f32(size, 2), 0.0f);
-    fit.val[3] = VectorSet(-vgetq_lane_f32(sum, 0) / vgetq_lane_f32(size, 0),
-                           -vgetq_lane_f32(sum, 1) / vgetq_lane_f32(size, 1),
-                           -vgetq_lane_f32(sum, 2) / vgetq_lane_f32(size, 2), 1.0f);
+    fit.val[0] = VectorSet(2.0f / (maxX - minX), 0.0f, 0.0f, 0.0f);
+    fit.val[1] = VectorSet(0.0f, 2.0f / (maxY - minY), 0.0f, 0.0f);
+    fit.val[2] = VectorSet(0.0f, 0.0f, 2.0f / (maxZ - minZ), 0.0f);
+    fit.val[3] = VectorSet(-(minX + maxX) / (maxX - minX), -(minY + maxY) / (maxY - minY), -(minZ + maxZ) / (maxZ - minZ),
+                           1.0f);
     projection->_m = MatrixMultiply4x4(MatrixMultiply4x4(projection->_m, fit), LIGHT_SPACE_TO_NORMAL);
+    ALIAS_FENCE_64();
     return true;
 }
 

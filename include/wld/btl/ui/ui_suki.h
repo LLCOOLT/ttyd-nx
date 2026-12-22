@@ -57,7 +57,7 @@ public:
     u8 pad_1f8[0x200 - 0x1f8];
     UISukiPlate m_Plates[SUKI_PLATE_MAX];  // 0x200
     UISukiKey m_Keys[SUKI_KEY_MAX];  // 0x260
-    // The ACWork::m_SukiStep the display last acted on, and the plate in use (its keys are
+    // The ACWork::m_Suki.m_Step the display last acted on, and the plate in use (its keys are
     // m_Keys[plate * SUKI_PLATE_LOCATOR_COUNT + i]).
     s32 m_DispStep = 0;  // 0x500
     s32 m_Plate = 0;     // 0x504

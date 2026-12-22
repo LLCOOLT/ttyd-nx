@@ -74,7 +74,7 @@ inline void ApplyBlended(const nn::g3d::SkeletalAnimBlender& blender, nn::g3d::S
 
 inline void BlendAnim(nn::g3d::SkeletalAnimBlender& blender, nn::g3d::SkeletalAnimObj* anim, f32 weight) {
     blender.m_Flag &= ~4;
-    u32 resFlag = anim != nullptr ? static_cast<const u32*>(anim->m_pRes)[1]
+    u32 resFlag = anim != nullptr ? anim->m_pRes->m_Flag
                                   : blender.m_pSkeleton->GetResource()->GetFlag();
     u32 idx = ((resFlag >> 12) & 7) | (blender.m_Flag & 2);
     if (blender.m_pCallback != nullptr) {
@@ -152,7 +152,7 @@ void SkeletalBlend::calculate() {
         FAKE_VALUE(anim);
         nn::g3d::SkeletalAnimObj* skel = &anim->m_SkeletalAnim;
         skel->Calculate();
-        u32 resFlag = static_cast<const u32*>(skel->m_pRes)[1];
+        u32 resFlag = skel->m_pRes->m_Flag;
         u32 idx = ((resFlag >> 12) & 7) | (m_Blender.m_Flag & 2);
         if (m_Blender.m_pCallback != nullptr) {
             idx |= 4;

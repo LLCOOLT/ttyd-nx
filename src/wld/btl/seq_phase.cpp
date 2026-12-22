@@ -1973,7 +1973,7 @@ void CommandWork::seqFirstAct() {
         if (firstAttack == 0) {
             FirstActWait(g_BattleWork) = 0.0f;
             for (s32 i = 0; i < UNIT_MAX; i++) {
-                BTLUNIT* unit = g_BattleWork->getUnit(i);
+                BTLUNIT* unit = BattleGetUnitPtr(g_BattleWork, i);
                 if (unit == nullptr) {
                     continue;
                 }
@@ -2016,12 +2016,9 @@ void CommandWork::seqFirstAct() {
             attacker->m_ScriptRes, attacker->m_UnitData->m_ScriptName, attacker->m_Id,
             "ceilFall", reinterpret_cast<const char*>(attacker->m_DamageEvent.m_Func.getEventFunc()), 0);
         ceilHandle->m_BattleUnitId = attacker->m_Id;
-        attacker->m_EntryEventContext = ceilHandle;
         attacker->m_DamageCode = BTL_CODE_FIRST_ATTACK_POSITION;
-        if (ceilHandle->m_State == as::Context::STATE_RUNNING) {
-            as::g_Manager->executeContext(ceilHandle.operator->(), false, nullptr, false);
-        }
-        as::g_Manager->executeInherited();
+        attacker->m_EntryEventContext = ceilHandle;
+        as::g_Manager->executeContext(ceilHandle);
 
         target->m_UnitFlags |= unit::UNITFLAG_Act_ItemNoDisp;
         if (firstAttack <= 6) {
@@ -2045,7 +2042,7 @@ void CommandWork::seqFirstAct() {
             g_BattleWork->m_Audience->enterFew();
         } else {
             AudienceWork* aud = g_BattleWork->m_Audience;
-            AddAudienceTarget(aud, static_cast<f32>(aud->m_BaseNum) * -0.05f);
+            AddAudienceTarget(aud, static_cast<f32>(aud->m_BaseNum) * (-5.0f * 0.01f));
             BattleWork* bw = g_BattleWork;
             bw->m_BattleFlags |= BATTLE_FLAG_GUARD;
             ResetGuardInput(bw->m_AC);
@@ -2119,11 +2116,15 @@ void CommandWork::seqFirstAct() {
     }
 
     case 0x2000001: {
-        for (s32 i = 0; i < AUDIENCE_MAX + AUDIENCE_GUEST_MAX; i++) {
-            auto& m = wp->m_Audience->m_Members[i];
+        s32 member;
+        for (member = 0; member != AUDIENCE_MAX + AUDIENCE_GUEST_MAX; member++) {
+            auto& m = wp->m_Audience->m_Members[member];
             if (m.m_ModelRes.get() != nullptr && m.m_Model.get() == nullptr) {
-                return;
+                break;
             }
+        }
+        if (member < AUDIENCE_MAX + AUDIENCE_GUEST_MAX) {
+            return;
         }
 
         FirstActWait(wp) -= pouch::g_PouchData->fieldTimeStep;
@@ -2132,7 +2133,7 @@ void CommandWork::seqFirstAct() {
         }
 
         if (firstAttack == 0) {
-            FirstActWait(g_BattleWork) = 50.0f;
+            FirstActWait(wp) = 50.0f;
             fade::g_Manager->runOrNext(0, "OFF_d_maku_up", 0, math::Vec3(0.0f, 0.0f, 0.0f));
             switch (pouch::g_PouchData->batStageSet) {
             case 0:
@@ -2149,18 +2150,19 @@ void CommandWork::seqFirstAct() {
                 break;
             }
         } else if (firstAttack == 0x13) {
-            FirstActWait(g_BattleWork) = 20.0f;
+            FirstActWait(wp) = 20.0f;
             fade::g_Manager->runOrNext(0, "black_in", 400, math::Vec3(0.0f, 0.0f, 0.0f));
         } else {
             for (s32 i = 0; i < UNIT_MAX; i++) {
-                BTLUNIT* u = g_BattleWork->m_Units[i];
-                if (u != nullptr && u->getBodyParts() != nullptr &&
-                    u->getBodyParts()->m_Model.get() != nullptr &&
-                    !u->getBodyParts()->m_Model->m_StateReady) {
-                    return;
+                BTLUNIT* u = wp->m_Units[i];
+                if (u != nullptr) {
+                    auto* model = u->getBodyParts()->m_Model.get();
+                    if (model != nullptr && !model->m_StateReady) {
+                        return;
+                    }
                 }
             }
-            FirstActWait(g_BattleWork) = 20.0f;
+            FirstActWait(wp) = 20.0f;
             fade::g_Manager->runOrNext(0, "OFF_d_maku_up", 400, math::Vec3(0.0f, 0.0f, 0.0f));
             switch (pouch::g_PouchData->batStageSet) {
             case 0:
@@ -2178,7 +2180,10 @@ void CommandWork::seqFirstAct() {
             }
         }
 
-        if (pouch::GetGswEventNo("STG9_00", -1) != pouch::GswEvent().get_no()) {
+        s32 stg9 = pouch::GetGswEventNo("STG9_00", -1);
+        // FAKE: get_no works on the global pouch and never reads the object; main passes none.
+        const pouch::GswEvent* event;
+        if (event->get_no() != stg9) {
             snd::slot::SetVolume("SE_Group", 1.0f, snd::data::GetDefineData("SND_FADE_ULTRA_FAST")->value.f);
         }
         g_BattleWork->m_SeqFirstAct = 0x2000002;
@@ -2187,11 +2192,12 @@ void CommandWork::seqFirstAct() {
 
     case 0x2000002: {
         BattleWork* bw = g_BattleWork;
+        BattleSetData* setData = bw->m_FieldBattleInfo->m_SetData;
         FirstActWait(bw) -= pouch::g_PouchData->fieldTimeStep;
         if (FirstActWait(bw) > 0.0f) {
             return;
         }
-        if (firstAttack == 0 && !(bw->m_FieldBattleInfo->m_SetData->m_Flags & 0x2000)) {
+        if (firstAttack == 0 && !(setData->m_Flags & 0x2000)) {
             s_HaikeiEntryEvent = unit::RunEvent(
                 g_StageScript.getAs<res::ResScript>(),
                 "_default_haikei_set_entry_event", 0,
@@ -2211,7 +2217,7 @@ void CommandWork::seqFirstAct() {
         if (firstAttack == 0) {
             BattleSetData* setData = g_BattleWork->m_FieldBattleInfo->m_SetData;
             for (s32 i = 0; i < UNIT_MAX; i++) {
-                BTLUNIT* u = g_BattleWork->getUnit(i);
+                BTLUNIT* u = BattleGetUnitPtr(g_BattleWork, i);
                 if (u == nullptr) {
                     continue;
                 }
@@ -2232,7 +2238,10 @@ void CommandWork::seqFirstAct() {
                 if (fld::g_Manager->m_PlayerManager->find("mario") != nullptr &&
                     std::string_view(fld::g_Manager->m_PlayerManager->find("mario")->m_Style->m_Name) ==
                         "MarioYoshiRide" &&
-                    (u->m_KindId == unit::KIND_ID_MARIO || u->m_KindBase == "UNITKIND_PARTY_YOSHI")) {
+                    (u->m_KindId == unit::KIND_ID_MARIO ||
+                     // operator==(string, const char*), which main inlines here.
+                     (u->m_KindBase.size() == 20 &&
+                      u->m_KindBase.compare(0, std::string::npos, "UNITKIND_PARTY_YOSHI", 20) == 0))) {
                     func = reinterpret_cast<const char*>(
                         unit::FindUnitData(u, BATTLEDATAINDEX_EVT_YOSHIRIDE_BTL_ENTER).getEventFunc());
                 } else {
@@ -2354,33 +2363,31 @@ void CommandWork::seqFirstAct() {
         return;
     }
 
-    case 0x200000b:
-        IsEventRunning(wp->m_StageWork->m_CloseWallEvent);
-        if (unit::IsEventBusy(wp->m_StageWork->m_CloseWallEvent)) {
+    case 0x200000b: {
+        as::ContextHandle& wallEvent = wp->m_StageWork->m_CloseWallEvent;
+        IsEventRunning(wallEvent);
+        if (unit::IsEventBusy(wallEvent)) {
             return;
         }
         wp->m_SeqFirstAct = 0x200000c;
         return;
+    }
 
     case 0x200000c: {
         NanikaLuckEvent(wp) = as::ContextHandle();
-        BTLUNIT* luckyUnit = nullptr;
+        bool lucky = false;
         for (s32 i = 0; i < UNIT_MAX; i++) {
-            BTLUNIT* u = g_BattleWork->getUnit(i);
+            BTLUNIT* u = BattleGetUnitPtr(g_BattleWork, i);
             if (u != nullptr && u->m_BadgeNanikaLucky != 0) {
-                s32 deadTurn = 0;
-                u->getStatus(STATUS_DEAD, &deadTurn, nullptr);
-                if (deadTurn == 0) {
-                    luckyUnit = u;
-                    break;
-                }
+                lucky |= !u->checkStatus(STATUS_DEAD);
             }
         }
-        if (luckyUnit != nullptr) {
+        if (lucky) {
             as::ContextHandle h = unit::RunEvent("nanika_luck_event", "btl_nanika_luck_event", 0);
             h->m_BattleUnitId = unit::BTLID_SYSTEM;
-            NanikaLuckEvent(g_BattleWork) = h;
-            g_BattleWork->m_StatusChangeMsgMask = static_cast<u64>(-1);
+            BattleWork* bw = g_BattleWork;
+            NanikaLuckEvent(bw) = h;
+            bw->m_StatusChangeMsgMask = static_cast<u64>(-1);
             BattleStatusChangeMsgAdjust();
             g_BattleWork->m_SeqFirstAct = 0x200000d;
             NanikaLuckTimer(g_BattleWork) = 0.0f;
@@ -2394,7 +2401,7 @@ void CommandWork::seqFirstAct() {
         if (NanikaLuckTimer(wp) < 300.0f) {
             NanikaLuckTimer(wp) += pouch::g_PouchData->fieldTimeStep;
         }
-        bool done = !IsEventRunning(NanikaLuckEvent(g_BattleWork));
+        bool done = !IsEventRunning(NanikaLuckEvent(wp));
         bool evtEnd = waitAllActiveEvtEnd(false);
         if (!BattleStatusChangeMsgMain() && done && evtEnd) {
             g_BattleWork->m_SeqFirstAct = 0x200000e;
@@ -2419,12 +2426,12 @@ void CommandWork::seqFirstAct() {
         [[fallthrough]];
 
     case 0x2000010:
-        if (FirstActTimer(this) >= 30.0f) {
-            BattleWork* bw = g_BattleWork;
-            bw->m_BattleFlags &= ~BATTLEFLAG_FIRST_ATTACK;
-            bw->m_SeqStage = 2;
-            bw->m_SeqTurn = 0x3000000;
+        if (FirstActTimer(this) < 30.0f) {
+            return;
         }
+        g_BattleWork->m_BattleFlags &= ~BATTLEFLAG_FIRST_ATTACK;
+        g_BattleWork->m_SeqStage = 2;
+        g_BattleWork->m_SeqTurn = 0x3000000;
         return;
     }
 }

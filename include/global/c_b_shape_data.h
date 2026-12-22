@@ -64,13 +64,15 @@ public:
     };
     // A box without rotation (0x40 bytes).
     struct Aabb {
-        Aabb() : m_Center(), m_Extent() {}
+        Aabb() : m_CenterVec(), m_Extent() {}
 
         // The low byte of the file's word for the box.
         u8 m_Flags;                 // 0x00
         u8 pad_01[0x10 - 0x01];
-        nn::util::Float3 m_Center;  // 0x10
-        u8 pad_1c[0x20 - 0x1c];
+        union {  // 0x10
+            nn::util::Float3 m_Center;
+            nn::util::Vector3fType m_CenterVec;  // what Load writes: the w lane is 0
+        };
         nn::util::Vector3fType m_Extent;  // 0x20
         // The point query (FindShapesAt) tests the distance to the centre against this.
         f32 m_Radius;               // 0x30

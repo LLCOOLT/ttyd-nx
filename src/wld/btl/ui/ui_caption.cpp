@@ -90,6 +90,17 @@ void UICaption::startReceived() {
     m_WaitAnime = "Trans_Battle_Firstmove_Loop_Received";
 }
 
+void UICaption::startSuccess() {
+    m_Layer->changeAnime("Trans_Battle_Firstmove_In", 1, false, 0.0f);
+    m_Layer->changeAnime("Trans_Battle_Firstmove_Success", 0, false, 0.0f);
+    m_Layer->m_Position = math::Vec3(0.0f, 0.0f, 195.0f);
+    m_Layer->show();
+    m_Text = "Battle_Trans_01";
+    m_Step = CAPTION_STEP_IN;
+    m_Timer = 120.0f;
+    m_WaitAnime = "Trans_Battle_Firstmove_Loop_Success";
+}
+
 void UICaption::setup() {
     if (m_Layer->isReady()) {
         m_Layer->hide();

@@ -1633,8 +1633,8 @@ void DecalRenderer::calc() {
             nn::util::neon::MatrixTranspose4x3(&inverseTranspose, invBox._m.val[0], invBox._m.val[1], invBox._m.val[2]);
             table.m_Normal._v = nn::util::neon::VectorTransformNormal(table.m_Normal._v, inverseTranspose);
             table.m_Tangent._v = nn::util::neon::VectorTransformNormal(table.m_Tangent._v, inverseTranspose);
-            for (s32 i = 0; i < 4; i++) {
-                table.m_Corners[i]._v = nn::util::neon::VectorTransform(table.m_Corners[i]._v, box._m);
+            for (LocalData::Corner& corner : table.m_Corners) {
+                corner._v = nn::util::neon::VectorTransform(corner._v, box._m);
             }
             const float32x4_t up = {0.0f, 1.0f, 0.0f, 0.0f};
             f32 lengthSquared;
@@ -1703,10 +1703,14 @@ void DecalRenderer::calc() {
             if (m_CullsDecals) {
                 float32x4_t offset = vmulq_n_f32(table.m_Normal._v, table.m_Height);
                 nn::util::Vector3fType points[8];
-                for (s32 i = 0; i < 4; i++) {
-                    std::memcpy(&points[i], &table.m_Corners[i], sizeof(nn::util::Float4));
-                    points[i + 4]._v = vsubq_f32(table.m_Corners[i]._v, offset);
-                }
+                std::memcpy(&points[0], &table.m_Corners[0], sizeof(nn::util::Float4));
+                std::memcpy(&points[1], &table.m_Corners[1], sizeof(nn::util::Float4));
+                std::memcpy(&points[2], &table.m_Corners[2], sizeof(nn::util::Float4));
+                std::memcpy(&points[3], &table.m_Corners[3], sizeof(nn::util::Float4));
+                points[4]._v = vsubq_f32(table.m_Corners[0]._v, offset);
+                points[5]._v = vsubq_f32(table.m_Corners[1]._v, offset);
+                points[6]._v = vsubq_f32(table.m_Corners[2]._v, offset);
+                points[7]._v = vsubq_f32(table.m_Corners[3]._v, offset);
                 nn::g3d::Aabb bounds;
                 bounds.Set(points, 8);
                 if (!m_Camera->m_RenderView.TestIntersection(bounds)) {
@@ -1720,22 +1724,22 @@ void DecalRenderer::calc() {
             options.m_UsesDetail = decal.m_UsesDetail;
             options.m_AppliesEmission = decal.m_AppliesEmission;
 
+            // The normal in view space.
+            float32x4_t viewNormal = nn::util::neon::VectorTransformNormal(table.m_Normal._v, m_Camera->m_ViewMtx._m);
+
             // The decal's constants (the buffer flipped above).
             UniformBuffer& constants = m_DecalConstants[m_DecalTableCount];
             if (UniformBlock* block = static_cast<UniformBlock*>(constants.m_Buffers[constants.m_Current].m_Buffer.Map())) {
                 nn::util::MatrixStore(&block->m_Matrices[0], box);
                 nn::util::MatrixStore(&block->m_Matrices[1], invBox);
-                // The normal in view space.
-                float32x4_t viewNormal =
-                    nn::util::neon::VectorTransformNormal(table.m_Normal._v, m_Camera->m_ViewMtx._m);
                 vst1q_f32(&block->m_ViewNormal.x, SetPointW(viewNormal));
                 // DecalParams 4-7: the part of the texture used (its size, then its start).
-                const f32* texParams = &decal.m_Params[4];
+                float32x4_t texParams = vld1q_f32(&decal.m_Params[4]);
                 float32x4_t texRange = {texParams[2] - texParams[0], texParams[3] - texParams[1], texParams[0], texParams[1]};
                 vst1q_f32(&block->m_TexRange.x, texRange);
                 float32x2_t values;
                 Kind kindId = table.m_KindId;
-                if (kindId == KIND_FAKE_REFLECTION && m_UsesKindShaders) {
+                if (m_UsesKindShaders && kindId == KIND_FAKE_REFLECTION) {
                     float32x4_t params = vld1q_f32(&decal.m_Intensity);
                     values = (float32x2_t){params[0] / table.m_Height, params[1] / table.m_Height};
                 } else if (m_UsesKindShaders && kindId == KIND_KURURIN) {
@@ -1764,8 +1768,7 @@ void DecalRenderer::calc() {
                     if (shields.m_IndicesByTag.find(tag) == shields.m_IndicesByTag.end()) {
                         continue;
                     }
-                    const std::vector<s32>& list = shields.m_IndicesByTag[tag];
-                    std::vector<s32> indices(list.begin(), list.end());
+                    std::vector<s32> indices = shields.m_IndicesByTag[tag];
                     if (indices.empty()) {
                         continue;
                     }

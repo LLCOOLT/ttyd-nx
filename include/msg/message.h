@@ -37,6 +37,7 @@
 namespace gfx {
 class SceneObj;
 namespace models {
+class PeraChara;
 class ScissorObj;
 }
 }  // namespace gfx
@@ -264,7 +265,7 @@ public:
         std::string name;
         u8 pad_18[0x20 - 0x18];
         math::Vec3 pos = {0.0f, 0.0f, 0.0f};  // where the icon is drawn (16 bytes)
-        u32 param;  // the icon tag's parameter
+        f32 param;  // the icon tag's parameter
         u8 pad_34[0x40 - 0x34];
     };
 
@@ -597,7 +598,7 @@ public:
     gfx::models::DefaultObj* m_SpeakerIconModel;  // 0x1a8
     gfx::lct::Locator* m_SpeakerIconLocator;      // 0x1b0
     fs::File* m_PeraCharaFile;                    // 0x1b8
-    gfx::models::DefaultObj* m_PeraChara;  // the speaker's paper model in the window ("message::PeraChara"), or null
+    gfx::models::PeraChara* m_PeraChara;  // the speaker's paper model in the window ("message::PeraChara"), or null
     std::string m_PeraAnime;  // the animation the paper model plays
     gfx::lct::Locator* m_PeraCharaLocator;  // 0x1e0
     s32 m_PeraTalkWait;  // as Toge::m_TalkWait, for the paper model

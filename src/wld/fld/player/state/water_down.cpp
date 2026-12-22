@@ -74,9 +74,7 @@ void WaterDown::enter(Player* player) {
     hit->isResolved = false;
     hit->m_Airborne = true;
     hit->pushCount = 0;
-    for (s32 i = 0; i < 5; i++) {
-        hit->pushes[i] = math::Vec3(0.0f, 0.0f, 0.0f);
-    }
+    hit->clearPushes();
     // FAKE: empty asm volatile (no instruction): the jump data loads stay after the push loop
     FAKE_BARRIER_VOLATILE();
     const chr::JumpData* data = player->m_Jump.data;

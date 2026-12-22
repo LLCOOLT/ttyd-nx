@@ -1168,8 +1168,9 @@ void Manager::loadModels() {
         char path[0x100];
         const gmap::MapData* map = nullptr;
         res::ResElf* elf = g_Wld->m_MapIdData.getAs<res::ResElf>();
+        fs::ElfFile* file = elf->m_File;
         const char* name = m_MapData->m_Name;
-        const gmap::MapData* table = static_cast<const gmap::MapData*>(elf->getSymbol("wld::fld::data::s_data"));
+        const gmap::MapData* table = static_cast<const gmap::MapData*>(file->getSymbol("wld::fld::data::s_data"));
         for (const gmap::MapData* entry = table; entry != nullptr && entry->m_Name != nullptr; entry++) {
             if (strcmp(entry->m_Name, name) == 0) {
                 map = entry;
@@ -1609,6 +1610,10 @@ static inline void MakeHiddenNpcEntry(npc::DisposNpc& record, npc::EntryData& da
 
 // The setup of a map object placed by `record` (inline in disposMap).
 static inline void MakeMobjEntryParam(mobj::EntryParam& param, const data::DisposMobj& record, bool isAobj) {
+    param.extra = 0;
+    // FAKE: the record's address is taken and the memory order fixed here (docs/FAKES.md): main clears the
+    // first 40 bytes from the top, after `extra`.
+    FAKE_USE_VOLATILE(&record);
     param.name = nullptr;
     param.kind = nullptr;
     param.pos[0] = 0.0f;
@@ -1617,7 +1622,6 @@ static inline void MakeMobjEntryParam(mobj::EntryParam& param, const data::Dispo
     param.rot[0] = 0.0f;
     param.rot[1] = 0.0f;
     param.rot[2] = 0.0f;
-    param.extra = 0;
     param.words[0] = 0xffffffff;
     param.words[1] = 0xffffffff;
     param.index = -1;
@@ -1658,11 +1662,13 @@ static inline void EntryDisposMobj(mobj::Manager* manager, const mobj::EntryPara
     // FAKE: the handle written out; main takes the slot's serial number and object without
     // MobjHandle's checks (docs/FAKES.md).
     u32 type = mobj->m_Type;
+    const util::HandleSlot* slots = util::g_HandleSlots[type];
     u32 index = mobj->m_Index;
-    u64 serial = util::g_HandleSlots[type][index].serial;
-    static_cast<mobj::Mobj*>(util::g_HandleSlots[type][index].object)->m_Position =
-        math::Vec3(record.pos[0], record.pos[1], record.pos[2]);
-    GetMobj(type, index, serial)->m_Rot = math::Vec3(record.rot[0], record.rot[1], record.rot[2]);
+    u64 serial = slots[index].serial;
+    mobj::Mobj* placed = static_cast<mobj::Mobj*>(slots[index].object);
+    placed->m_Position = math::Vec3(record.pos[0], record.pos[1], record.pos[2]);
+    mobj::Mobj* turned = GetMobj(type, index, serial);
+    turned->m_Rot = math::Vec3(record.rot[0], record.rot[1], record.rot[2]);
 }
 
 // The position the save keeps for the bounding shape `name` of the map `map`, or the entries' end
@@ -1784,12 +1790,13 @@ static inline void DisposMobjs(Manager* manager) {
             if (records == nullptr) {
                 continue;
             }
+            const data::DisposMobj& record = records[i];
             mobj::EntryParam param;
-            MakeMobjEntryParam(param, records[i], false);
+            MakeMobjEntryParam(param, record, false);
             if (IsMujBeforeStg0_02() && IsNoktMarkerMobj(param.name)) {
                 param.kind = "Mobj_NOKTMarker";
             }
-            EntryDisposMobj(manager->m_MobjManager, param, records[i]);
+            EntryDisposMobj(manager->m_MobjManager, param, record);
         }
     }
 }
@@ -1806,9 +1813,10 @@ static inline void DisposAobjs(Manager* manager) {
             if (records == nullptr) {
                 continue;
             }
+            const data::DisposMobj& record = records[i];
             mobj::EntryParam param;
-            MakeMobjEntryParam(param, records[i], true);
-            EntryDisposMobj(manager->m_MobjManager, param, records[i]);
+            MakeMobjEntryParam(param, record, true);
+            EntryDisposMobj(manager->m_MobjManager, param, record);
         }
     }
 }
@@ -1854,12 +1862,11 @@ static inline void DisposBshapes(Manager* manager) {
         fs::ElfFile* file = manager->m_BshapeElf->m_File;
         s32 num = data::GetDataNum(file);
         for (s32 i = 0; i < num; i++) {
-            const data::DisposBshape* records =
-                static_cast<const data::DisposBshape*>(file->getSymbol("wld::fld::data::s_data"));
-            if (records == nullptr) {
+            const data::DisposBshape* record = data::GetDisposBshape(file, i);
+            if (record == nullptr) {
                 continue;
             }
-            const data::DisposBshape& shape = records[i];
+            const data::DisposBshape& shape = *record;
             math::Vec3 pos(shape.pos[0], shape.pos[1], shape.pos[2]);
             const pouch::BoundingShapePositions& saved = pouch::g_PouchData->boundingShapes;
             const char* map = shape.map;
@@ -1932,14 +1939,15 @@ static inline void DisposGobjs(Manager* manager) {
             }
             fs::ResFile* file = fs::g_Manager->openNow<fs::ResFile>(path, &fs::g_Memory);
             {
-                gfx::models::DefaultObj::CreateArg arg;
-                const char* name = strncpy(group.m_Name, record->model, sizeof(group.m_Name));
+                const char* modelName = record->model;
+                const char* name = strncpy(group.m_Name, modelName, sizeof(group.m_Name));
                 group.m_Name[sizeof(group.m_Name) - 1] = '\0';
                 group.m_ModelFile = file;
-                arg.m_Name = name;
-                arg.m_File = file;
+                gfx::models::DefaultObj::CreateArg arg;
                 // FAKE: m_Option and m_Flags cleared as one block, as main does (docs/FAKES.md).
                 memset(&arg.m_Option, 0, sizeof(arg.m_Option) + sizeof(arg.m_Flags));
+                arg.m_Name = name;
+                arg.m_File = file;
                 arg.m_MemoryPoolSet = memoryPoolSet;
                 // FIXME: the group's data is this grass model (GobjGroup maps its members).
                 gfx::Manager& gfxManager = *gfx::g_Manager;
@@ -2029,29 +2037,40 @@ static inline void SetupGobjItemParam(Manager* manager) {
         data::GobjItemParam* param =
             static_cast<data::GobjItemParam*>(file->getSymbol("wld::fld::data::s_gobjItemParam"));
         const char* map = pouch::g_PouchData->mapName.c_str();
-        for (s32 i = 0; i < num; i++, param++) {
-            if (strcmp(map, param->map) == 0) {
-                manager->m_GobjItemParam = param;
-                // FAKE: main keeps the loop's record apart from the one used below (docs/FAKES.md).
-                FAKE_VALUE(param);
-                break;
+        // FAKE: the end is taken before each loop and the record found kept by one block after both,
+        // as main's registers are (docs/FAKES.md).
+        data::GobjItemParam* record;
+        if (num > 0) {
+            record = param;
+            param = &param[static_cast<u32>(num - 1)] + 1;
+            for (s32 i = 0; i < num; i++, record++) {
+                if (strcmp(map, record->map) == 0) {
+                    goto found;
+                }
             }
         }
         if (manager->m_GobjItemParam == nullptr) {
             param = static_cast<data::GobjItemParam*>(file->getSymbol("wld::fld::data::s_gobjItemParam"));
             // FAKE: main tests the count again (docs/FAKES.md).
             FAKE_VALUE(num);
-            for (s32 i = 0; i < num; i++, param++) {
-                if (strcmp("default", param->map) == 0) {
-                    manager->m_GobjItemParam = param;
-                    FAKE_VALUE(param);
-                    break;
+            if (num > 0) {
+                record = param;
+                param = &param[static_cast<u32>(num - 1)] + 1;
+                for (s32 i = 0; i < num; i++, record++) {
+                    if (strcmp("default", record->map) == 0) {
+                        goto found;
+                    }
                 }
             }
+            if (manager->m_GobjItemParam == nullptr) {
+                return;
+            }
         }
-        if (manager->m_GobjItemParam == nullptr) {
-            return;
-        }
+        goto group;
+    found:
+        param = record;
+        manager->m_GobjItemParam = record;
+    group:
         FindGobjItemGroup(param, file);
         if (param->group != nullptr) {
             // The group's courses joined by "," (main builds the text and drops it).

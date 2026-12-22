@@ -52,11 +52,33 @@ public:
     u8 pad_53[0x58 - 0x53];
 };
 
-// A scene animation (0x60 bytes): the light animations of one light setting.
+// A camera animation of a scene animation (0x40 bytes) and a fog animation (0x48 bytes).
+class ResCameraAnim {
+public:
+    u8 pad_00[0x4];
+    u8 m_Flag;  // 0x04: as ResLightAnim's
+    u8 pad_05[0x3a - 0x5];
+    u8 m_CurveCount;  // 0x3a
+    u8 pad_3b[0x40 - 0x3b];
+};
+class ResFogAnim {
+public:
+    u8 pad_00[0x4];
+    u8 m_Flag;  // 0x04: as ResLightAnim's
+    u8 pad_05[0x42 - 0x5];
+    u8 m_CurveCount;  // 0x42
+    u8 pad_43[0x48 - 0x43];
+};
+
+// A scene animation (0x60 bytes): the camera, light and fog animations of one light setting.
 class ResSceneAnim {
 public:
     const char* GetName() const { return m_pName->chars; }
     int GetLightAnimCount() const { return m_LightAnimCount; }
+    int GetCameraAnimCount() const { return m_CameraAnimCount; }
+    const ResCameraAnim* GetCameraAnim(int index) const { return &m_pCameraAnimArray[index]; }
+    int GetFogAnimCount() const { return m_FogAnimCount; }
+    const ResFogAnim* GetFogAnim(int index) const { return &m_pFogAnimArray[index]; }
     const ResLightAnim* GetLightAnim(int index) const { return &m_pLightAnimArray[index]; }
     // The names of the light animations.
     const char* GetLightAnimName(int index) const {
@@ -75,12 +97,17 @@ public:
 
     u8 pad_00[0x8];
     const nn::util::BinString* m_pName;  // 0x08
-    u8 pad_10[0x28 - 0x10];
+    u8 pad_10[0x18 - 0x10];
+    const ResCameraAnim* m_pCameraAnimArray;  // 0x18
+    const ResDic* m_pCameraAnimDic;           // 0x20
     const ResLightAnim* m_pLightAnimArray;  // 0x28
     const ResDic* m_pLightAnimDic;          // 0x30
-    u8 pad_38[0x5c - 0x38];
-    u16 m_LightAnimCount;  // 0x5c
-    u8 pad_5e[0x60 - 0x5e];
+    const ResFogAnim* m_pFogAnimArray;      // 0x38
+    const ResDic* m_pFogAnimDic;            // 0x40
+    u8 pad_48[0x5a - 0x48];
+    u16 m_CameraAnimCount;  // 0x5a
+    u16 m_LightAnimCount;   // 0x5c
+    u16 m_FogAnimCount;     // 0x5e
 };
 
 }  // namespace g3d

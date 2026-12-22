@@ -278,6 +278,9 @@ struct PouchStatus {
     s8 majinaiLeft;  // "majinai_turn_count"
     u8 majinaiUsed;  // "majinai_effect_type"
     char yoshiName[YOSHI_NAME_LENGTH];
+    // FAKE (docs/FAKES.md): fills the tail, which main never reuses for `party`; without it the base
+    // gets an IR type of its own and the copy loops of C_Load::setupSlot count in another order.
+    s32 : 32;
 };
 
 // The maps of the last game overs, as the save data writes them ("deathInfo").
@@ -346,6 +349,14 @@ struct EncountFlags {
     bool majinaiCoinUpDisabled;
 };
 
+// The battle being entered and its result. PouchData's copy constructor copies the flags on their
+// own, apart from the badge shop's record after them (C_Load::setupSlot).
+struct EncountWork {
+    EncountEntry entry;                    // 0x0
+    wld::btl::FieldBattleInfo battleInfo;  // 0x30
+    EncountFlags flags;                    // 0x508
+};
+
 struct PouchData : PouchEventName, PouchStatus {
     // Hands every field to a save archive (include "pouch/serialize.h" to use it); the keys of the
     // fields are in serialize.h.
@@ -390,7 +401,14 @@ struct PouchData : PouchEventName, PouchStatus {
         s32 configLuigiStory = 0;
         s32 configYoshiColor = 0;
     };
-    struct NextFadeInfo;
+    // The fade to run next (fade::Manager::setNextRun): its name and length in msec.
+    struct NextFadeInfo {
+        template <class Archive>
+        void serialize(Archive& archive);
+
+        std::string name;
+        s32 msec;
+    };
     struct YuugijouWork {
         ~YuugijouWork();  // 0x71002adbd4
         YuugijouWork& operator=(const YuugijouWork& other);  // 0x71002af770
@@ -537,7 +555,7 @@ struct PouchData : PouchEventName, PouchStatus {
         mails[count] = id;
     }
 
-    alignas(8) PouchParty party[PARTY_COUNT];
+    PouchParty party[PARTY_COUNT];
     s32 followingParty;
     s32 exParty;
     s32 followerPartyId;
@@ -554,10 +572,7 @@ struct PouchData : PouchEventName, PouchStatus {
     CountDown countDown;
     lottery::Lottery lottery;
     DeathInfo deathInfo;
-    // The fade to run next (fade::Manager::setNextRun): its name and length in msec.
-    std::string nextRunName;
-    s32 nextRunMsec;
-    u8 pad_495c[0x4960 - 0x495c];
+    NextFadeInfo nextFadeInfo;
     SaveConfig config;  // 0x4960
     // The date and time of the last save.
     alignas(8) u16 year;
@@ -649,9 +664,7 @@ struct PouchData : PouchEventName, PouchStatus {
     u8 cameraShake[8];
     // The battle being entered and its result. initWork clears them; BattleWork::end keeps them over
     // the Action Command lesson.
-    EncountEntry encount;                  // 0x4b30
-    wld::btl::FieldBattleInfo battleInfo;  // 0x4b60
-    EncountFlags encountFlags;             // 0x5038
+    EncountWork encount;  // 0x4b30
     alignas(8) BadgeShopWork badgeShopWork;
     // The casino's records (the save data writes them and the yuu minigames' as "yuugijouWork").
     alignas(8) YuugijouWork yuugijouWork;
@@ -671,8 +684,8 @@ static_assert(offsetof(PouchData, year) == 0x4998, "PouchData layout");
 static_assert(offsetof(PouchData, battleEntryFlag) == 0x49a4, "PouchData layout");
 static_assert(offsetof(PouchData, cameraShake) == 0x4b24, "PouchData layout");
 static_assert(offsetof(PouchData, encount) == 0x4b30, "PouchData layout");
-static_assert(offsetof(PouchData, battleInfo) == 0x4b60, "PouchData layout");
-static_assert(offsetof(PouchData, encountFlags) == 0x5038, "PouchData layout");
+static_assert(offsetof(EncountWork, battleInfo) == 0x30, "EncountWork layout");
+static_assert(offsetof(EncountWork, flags) == 0x508, "EncountWork layout");
 static_assert(offsetof(PouchData, playTime) == 0x4a50, "PouchData layout");
 static_assert(offsetof(PouchData, badgeShopWork) == 0x5040, "PouchData layout");
 static_assert(offsetof(PouchData, yuugijouWork) == 0x54d8, "PouchData layout");

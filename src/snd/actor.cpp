@@ -84,11 +84,14 @@ void Actor::UpdateActor(f32 frames) {
                 y = m_MovePos.y;
                 z = m_MovePos.z;
                 m_IsPosReset = true;
+            } else if (distance > 10.0f) {
+                x += dx * 0.5f;
+                y += dy * 0.5f;
+                z += dz * 0.5f;
             } else {
-                f32 rate = distance <= 10.0f ? 0.25f : 0.5f;
-                x += dx * rate;
-                y += dy * rate;
-                z += dz * rate;
+                x += dx * 0.25f;
+                y += dy * 0.25f;
+                z += dz * 0.25f;
             }
         }
         m_Pos.x = x;

@@ -13,7 +13,11 @@
 
 namespace nn {
 namespace g3d {
+class ResModel;
+class ResShaderAssign;
+class ResShadingModel;
 class ResShape;
+class ResVertexAttr;
 }  // namespace g3d
 }  // namespace nn
 
@@ -44,23 +48,27 @@ using ShapeObjList = nn::util::IntrusiveList<ShapeObj, nn::util::IntrusiveListBa
 
 class Shape {
 public:
-    // What a shape is built from (the model's setup builds it on the stack; only the first
-    // fields are known).
-    // DefaultObj's constructor fills it: m_ShapeObj with the shape's material's
-    // nn::g3d::ResShaderAssign, m_Material with the shading model of the material's main shader.
+    // What a shape is built from (the model's setup builds it on the stack).
+    // DefaultObj's constructor fills it: m_ShaderAssign from the shape's material, m_ShadingModel from
+    // the material's main shader.
     struct CreateArg {
         s32 m_Index;             // 0x00: the shape's index in the model
         u8 pad_4[0x8 - 0x4];
-        const void* m_Model;     // 0x08: the nn::g3d::ResModel
+        const nn::g3d::ResModel* m_Model;  // 0x08
         const nn::g3d::ResShape* m_Res;  // 0x10
-        const void* m_ShapeObj;  // 0x18
-        const void* m_Material = nullptr;  // 0x20
+        const nn::g3d::ResShaderAssign* m_ShaderAssign;  // 0x18
+        const nn::g3d::ResShadingModel* m_ShadingModel = nullptr;  // 0x20
     };
 
-    // Builds the shape of `model` (0x7100273484; written in part).
+    // Builds the shape of `model` (0x7100273484).
     Shape(models::DefaultObj* model, const CreateArg& arg);
     // Deletes the drawers and finalizes the vertex state (0x7100274904).
     ~Shape();
+
+    // The last two steps of the constructor, inlined into it by the link: the vertex attributes and buffers,
+    // and the vertex state made from them.
+    void _collectVertexBuffers();
+    void _initializeVertexState();
 
     // A m_SpecialMask bit: the shape is drawn by the model's DepthWriteTranslucentComponent.
     static const u32 SPECIAL_MASK_DEPTH_WRITE_TRANSLUCENT = 0x200;
@@ -68,10 +76,12 @@ public:
     // What the shape belongs to; the forward scenes order the shapes of one owner by their
     // element flags (provisional name, the type is not traced).
     const void* m_Model;  // 0x000
-    const void* m_Res;       // 0x008: CreateArg::m_Res
-    const void* m_ShapeObj;  // 0x010
-    const void* m_Material;  // 0x018
-    u8 pad_020[0x120 - 0x020];
+    const nn::g3d::ResShape* m_Res;                  // 0x008
+    const nn::g3d::ResShaderAssign* m_ShaderAssign;  // 0x010
+    const nn::g3d::ResShadingModel* m_ShadingModel;  // 0x018
+    // The vertex attribute of the resource for each attribute of the shading model (null without one).
+    const nn::g3d::ResVertexAttr* m_VertexAttrs[16];  // 0x020
+    const nn::gfx::Buffer* m_VertexBuffers[16];       // 0x0a0
     // The shape's vertex buffers, bound before each draw.
     size_t m_VertexBufferSizes[16];                   // 0x120
     ptrdiff_t m_VertexStrides[16];                     // 0x1a0
@@ -83,10 +93,13 @@ public:
         address.ToData()->value = m_VertexBufferAddresses[index];
         return address;
     }
-    s32 m_VertexBufferCount;  // 0x2a0 (written as 1 by the constructor)
+    s32 m_VertexBufferCount;  // 0x2a0
     s32 m_VertexFlags;  // 0x2a4: special vertex flags (raised to 4/8 by the vertex setup)
     nn::gfx::VertexState m_VertexState;  // 0x2a8
-    u8 pad_2c8[0x678 - 0x2c8];
+    // What the constructor makes m_VertexState from.
+    nn::gfx::VertexStateInfo m_VertexStateInfo;                    // 0x2c8
+    nn::gfx::VertexBufferStateInfo m_VertexBufferInfos[16];        // 0x2f8
+    nn::gfx::VertexAttributeStateInfo m_VertexAttributeInfos[16];  // 0x3f8
     ShapeObjList m_Drawers;  // 0x678
     u8 pad_688[0x689 - 0x688];
     // Cleared to hide the shape (HouseDoorFilter shows and hides a map's shapes with it).
@@ -96,7 +109,8 @@ public:
     // (bits 1, 7, 8 and 9 for the shadow pass, 2-7 and 9-11 not for the main pass; provisional
     // name).
     u32 m_DrawPass;  // 0x68c
-    u8 pad_690[0x694 - 0x690];
+    // The bone's "ShadowType" (or "shadow"), which m_DrawPass starts as.
+    s32 m_ShadowType;  // 0x690
     // Negative for a shape that casts no pera shadow (gfx::PeraShadowComponent; provisional name).
     s32 m_ShadowBoneIndex;  // 0x694
     // The second value of the bone's "ShadowSettings" is 1: a "StaticShadow" shape of a model
@@ -140,7 +154,11 @@ public:
     // Where the shape's submesh boxes sit from the model (chr::GetBoudingBox adds it to them).
     nn::util::Vector3fType m_BoundsOffset;  // 0x6d0
     s32 m_DepthRWType;           // 0x6e0 (chr::SetDepthRWType)
-    u8 pad_6e4[0x750 - 0x6e4];
+    u8 pad_6e4[0x6f0 - 0x6e4];
+    u8 pad_6f0[0x724 - 0x6f0];
+    u8 pad_724[0x730 - 0x724];
+    u8 pad_730[0x742 - 0x730];
+    u8 pad_742[0x750 - 0x742];
 
     // m_RenderCategory values.
     static const s32 RENDER_CATEGORY_NONE = 0;

@@ -39,6 +39,10 @@ inline Model::Model(ModelManager* manager)
     }
 }
 
+ModelManager::ModelManager(void* group) : m_Group(group), m_EntryCount(0) {
+    m_ModelAlloc.Initialize(0x200, 0x20);
+}
+
 // 0x71007a244c
 ModelManager::~ModelManager() {
     m_ModelAlloc.Finalize();

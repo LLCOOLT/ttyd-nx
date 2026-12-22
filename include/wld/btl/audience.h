@@ -289,7 +289,7 @@ struct AudienceSound {
     snd::VoiceHandle m_BurstVoice;
     // The fever loop (soundFever, soundFeverStop).
     snd::VoiceHandle m_FeverVoice;
-    // The bingo voice (StopBingoVoice).
+    // The bingo voice (soundBingoStop).
     snd::VoiceHandle m_BingoVoice;
     // Stopped with a long fade by soundNoizeStop.
     snd::VoiceHandle m_SubVoice;
@@ -325,8 +325,6 @@ struct AudienceSound {
 
 // Stops the crisis voices at once and the reaction voices with a long fade (0x71006d7540).
 void StopCrisisVoices();
-// Stops the bingo voice with a long fade, then the crisis voices (0x71006dd270).
-void StopBingoVoice();
 // Stops the voice of the audience's entrance with a long fade.
 void StopEnterVoice();
 
@@ -443,6 +441,10 @@ public:
     void initSound();
     // Stops the fever loop and brings its slot back to full volume (0x71006df6f0).
     void soundFeverStop();
+    // Stops the bingo voice with a long fade, then the crisis voices (0x71006ddc60).
+    void soundBingoStop();
+    // The members seated whose status is in [`low`, `high`] (AUDIENCE_STATUS_*).
+    s32 countStatus(s32 low, s32 high);
     // Starts the noise loop and the members' noise for the members awake (0x71006df780).
     void soundNoize();
     // The members taking part in the left (`offset` 0) or right (10) ten columns (0x71006e1264).
@@ -526,6 +528,8 @@ public:
     // Makes member `no` cheer if it is free and waiting: it raises its arms for `time`, jumps or
     // jumps higher, by the three rates.
     void joyMember(s32 no, s32 raiseRate, s32 jumpRate, s32 jump2Rate, f32 time);
+    // Member `no` (audience_status.cpp; inlined at link time).
+    AudienceMember* getMember(s32 no);
     // `no` if it is a member that can be picked, or -1.
     s32 getFreeMember(s32 no) {
         if (no < 0 || no >= AUDIENCE_MAX) {
@@ -581,7 +585,7 @@ public:
     u8 pad_4[0x8 - 0x4];
     // The audience's event that the sequence waits for (the Punies' escape, the reaction after
     // an act).
-    as::ContextHandle m_Event;  // 0x8
+    as::ContextHandle m_Event{nullptr};  // 0x8
     // Cleared by clear with the kind parameters below; nothing else reads it.
     u64 m_Spare;  // 0x20
     // A copy of the kinds' parameters per audience kind (clear zeroes it; the battle reads

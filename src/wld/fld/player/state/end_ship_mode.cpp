@@ -75,9 +75,7 @@ void EndShipMode::enter(Player* player) {
     chr::HitObj* hit = player->m_HitObj;
     hit->m_Rising = true;
     hit->isResolved = false;
-    for (math::Vec3& push : hit->pushes) {
-        push = math::Vec3();
-    }
+    hit->clearPushes();
     hit->pushCount = 0;
     player->m_HitObj->m_Airborne = false;
     player->m_StatusFlags = (player->m_StatusFlags & ~0x187u) | chr::STATUS_JUMP;

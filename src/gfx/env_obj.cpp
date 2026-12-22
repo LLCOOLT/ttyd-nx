@@ -6,6 +6,7 @@
 // (write the constants). The deferred lighting (TileBasedObj) and the forward shaders then read
 // Constants; draw binds them with the IBL cubes before the scenes.
 
+#include "gfx/grid_light_probe.h"
 #include "gfx/env_obj.h"
 
 #include <cmath>
@@ -56,6 +57,11 @@ inline u64 TextureHandle(Manager* manager, const nn::gfx::DescriptorSlot& textur
     return nvnDeviceGetTextureHandle(manager->m_Device.ToNvnDevice(), texture.GetIndex(), sampler.GetIndex());
 }
 
+inline f32 Clamp(f32 value, f32 min, f32 max) {
+    value = value < min ? min : value;
+    return value > max ? max : value;
+}
+
 // One sRGB channel to linear.
 inline f32 SrgbToLinear(f32 value) {
     if (!(value <= 0.04045f)) {
@@ -73,10 +79,29 @@ inline nn::gfx::DescriptorSlot FindIblTexture(TextureLibrary* library, const std
 }
 
 // Reads or writes the text `name` of the archive through `text` (64 characters; the original
-// has this inlined at each of its four keys).
+// has this inlined at each of its four keys), then calls `read` when reading.
 // FAKE: always_inline to match main's inlining at all four call sites.
-inline __attribute__((always_inline)) void ExchangeText(ParamArchive& archive, const char* name, char (&text)[0x40]) {
-    if (fs::ArchiveProperties::Property* property = archive.m_Property) {
+template <typename Read>
+inline __attribute__((always_inline)) void ExchangeText(ParamArchive& archive, const char* name, char (&text)[0x40], Read read) {
+    fs::ArchiveProperties::Property* property = archive.m_Property;
+    if (property == nullptr) {
+        if (ParamTable* table = archive.m_Table) {
+            if (!archive.m_IsReading) {
+                table->setString(name, text, sizeof(text));
+            } else {
+                u32 hash = table->getHash(name);
+                if (ParamTable::StringEntry* entry = table->findString(hash)) {
+                    strncpy(text, entry->m_Value, sizeof(text));
+                } else {
+                    std::memset(text, 0, sizeof(text));
+                }
+                text[sizeof(text) - 1] = '\0';
+            }
+        }
+        if (archive.m_IsReading) {
+            read();
+        }
+    } else {
         fs::ArchiveProperties::Value* value = property->get(name, true, false);
         if (!archive.m_IsReading) {
             // The text is passed as the format, as the original does.
@@ -87,18 +112,10 @@ inline __attribute__((always_inline)) void ExchangeText(ParamArchive& archive, c
         } else {
             std::memset(text, 0, sizeof(text));
         }
-    } else if (ParamTable* table = archive.m_Table) {
-        if (!archive.m_IsReading) {
-            table->setString(name, text, sizeof(text));
-            return;
+        // FAKE: volatile read (docs/FAKES.md): keeps this test apart from the one above, as main has it on every path.
+        if (*const_cast<const volatile bool*>(&archive.m_IsReading)) {
+            read();
         }
-        u32 hash = table->getHash(name);
-        if (ParamTable::StringEntry* entry = table->findString(hash)) {
-            strncpy(text, entry->m_Value, sizeof(text));
-        } else {
-            std::memset(text, 0, sizeof(text));
-        }
-        text[sizeof(text) - 1] = '\0';
     }
 }
 
@@ -279,62 +296,62 @@ void EnvObj::calc() {
     m_GlobalLightDiffIblIntensity = m_Manager->m_Renderer->m_DiffuseIblMultiplier.m_Handle.m_Light->m_Color;
 }
 
-// 0x710032bad4
-// TODO: written from main's control flow (5.2 KB) but not matched: main copies the probe
-// manager's shared pointer for each read, and keeps the identity matrix and the capture point in
-// stack slots across the ReflectionMap loop.
+namespace {
+
+inline const nn::g3d::ModelObj* GetG3dModel(ModelObj* model) {
+    return static_cast<const nn::g3d::ModelObj*>(model->getG3dModel());
+}
+
+}  // namespace
+
+// The IBL texture `index` of the ReflectionMap shape in use, by name (none for an empty name).
+inline void EnvObj::setCaptureIbl(const char* name, s32 index) {
+    TextureLibrary* library = m_Manager->m_TextureLibrary;
+    m_CaptureIblNames[index] = name;
+    m_CaptureIblSlots[index] = FindIblTexture(library, m_CaptureIblNames[index]);
+}
+
+// 0x710032bce4
+// Still U: main keeps the matrix inverse's table constants and -1 in registers across the ReflectionMap loop (its frame
+// is 0x20 larger), and lays out that loop's exits and the grid's two cases differently.
 void EnvObj::apply() {
     // The probe grid: where the probe textures are sampled. The shader gets it in (x, z, y)
     // order.
-    nn::util::Float3 gridOffset = {0.0f, 0.0f, 0.0f};
-    nn::util::Float3 gridScale = {0.0f, 0.0f, 0.0f};
-    nn::util::Float3 gridHalfTexel = {0.5f, 0.5f, 0.5f};
+    nn::util::Vector3fType gridOffset;
+    nn::util::VectorZero(&gridOffset);
+    nn::util::Vector3fType gridScale;
+    nn::util::VectorZero(&gridScale);
+    nn::util::Vector3fType gridHalfTexel;
+    nn::util::VectorSet(&gridHalfTexel, 0.5f, 0.5f, 0.5f);
     f32 probeShadow = 0.0f;
-    {
-        if (std::shared_ptr<LightProbeManager>(m_Manager->m_LightProbes)->m_Header != nullptr) {
-            f32 originX;
-            f32 originY;
-            f32 originZ;
-            {
-                std::shared_ptr<LightProbeManager> probes = m_Manager->m_LightProbes;
-                const GridLightProbe::Header* header = probes->getLevelHeader();
-                originX = header->m_Origin[0] + probes->m_BaseOffset._v[0];
-                originY = header->m_Origin[1] + probes->m_BaseOffset._v[1];
-                originZ = header->m_Origin[2] + probes->m_BaseOffset._v[2];
-            }
-            bool hasTextures;
-            {
-                std::shared_ptr<LightProbeManager> probes = m_Manager->m_LightProbes;
-                hasTextures = probes->m_Header != nullptr && probes->m_Textures != nullptr;
-            }
-            gridOffset = {-originX, -originZ, -originY};
-            if (hasTextures) {
-                {
-                    std::shared_ptr<LightProbeManager> probes = m_Manager->m_LightProbes;
-                    const GridLightProbe::Header* header = probes->getLevelHeader();
-                    gridHalfTexel = {0.5f / header->m_CountX, 0.5f / header->m_CountZ, 0.5f / header->m_CountY};
-                }
-                {
-                    std::shared_ptr<LightProbeManager> probes = m_Manager->m_LightProbes;
-                    const GridLightProbe::Header* header = probes->getLevelHeader();
-                    // From world position to texture coordinates over the whole grid.
-                    gridScale = {1.0f / (header->m_Spacing[0] * header->m_CountX),
-                                 1.0f / (header->m_Spacing[2] * header->m_CountZ),
-                                 1.0f / (header->m_Spacing[1] * header->m_CountY)};
-                }
-            } else {
-                std::shared_ptr<LightProbeManager> probes = m_Manager->m_LightProbes;
-                const GridLightProbe::Header* header = probes->getLevelHeader();
-                gridScale = {1.0f / header->m_Spacing[0], 1.0f / header->m_Spacing[2], 1.0f / header->m_Spacing[1]};
-            }
-            // The probes carry a baked shadow of the sun ("shadowLight").
-            {
-                std::shared_ptr<LightProbeManager> probes = m_Manager->m_LightProbes;
-                probeShadow = (probes->m_Header != nullptr && probes->findTexture("shadowLight").IsValid())
-                                  ? 1.0f
-                                  : 0.0f;
-            }
+    if (IsProbeHeaderLoaded(*std::shared_ptr<LightProbeManager>(m_Manager->m_LightProbes))) {
+        nn::util::Vector3fType origin = GetProbeOrigin(*std::shared_ptr<LightProbeManager>(m_Manager->m_LightProbes));
+        bool hasTextures = AreProbesLoaded(*std::shared_ptr<LightProbeManager>(m_Manager->m_LightProbes));
+        gridOffset._v = nn::util::neon::VectorSetLanes(-nn::util::VectorGetX(origin), -nn::util::VectorGetZ(origin),
+                            -nn::util::VectorGetY(origin));
+        s32 countX;
+        s32 countY;
+        s32 countZ;
+        {
+            std::shared_ptr<LightProbeManager> probes = m_Manager->m_LightProbes;
+            const GridLightProbe::Header* header = probes->getLevelHeader();
+            countX = header->m_CountX;
+            countY = header->m_CountY;
+            countZ = header->m_CountZ;
         }
+        nn::util::Vector3fType spacing = GetProbeSpacing(*std::shared_ptr<LightProbeManager>(m_Manager->m_LightProbes));
+        if (hasTextures) {
+            // From world position to texture coordinates over the whole grid.
+            gridScale._v = nn::util::neon::VectorSetLanes(1.0f / (nn::util::VectorGetX(spacing) * countX),
+                                1.0f / (nn::util::VectorGetZ(spacing) * countZ),
+                                1.0f / (nn::util::VectorGetY(spacing) * countY));
+            gridHalfTexel._v = nn::util::neon::VectorSetLanes(0.5f / countX, 0.5f / countZ, 0.5f / countY);
+        } else {
+            gridScale._v = nn::util::neon::VectorSetLanes(1.0f / nn::util::VectorGetX(spacing), 1.0f / nn::util::VectorGetZ(spacing),
+                                1.0f / nn::util::VectorGetY(spacing));
+        }
+        // The probes carry a baked shadow of the sun ("shadowLight").
+        probeShadow = HasProbeShadowLight(*std::shared_ptr<LightProbeManager>(m_Manager->m_LightProbes)) ? 1.0f : 0.0f;
     }
 
     Renderer* renderer = g_Manager->m_Renderer;
@@ -348,10 +365,11 @@ void EnvObj::apply() {
     for (s32 slot : SCENE_PARAMS_MATERIALS) {
         ExtraMaterials::Entry& entry = materials->m_Entries[slot];
         entry.m_HasColor = true;
-        nn::util::VectorSet(&entry.m_Color, std::fmin(std::fmax(m_SceneParamX, 0.0f), 100.0f),
-                            std::fmin(std::fmax(m_SceneParamY, 0.0f), 100.0f),
-                            std::fmin(std::fmax(m_LitNeonZDist, 0.0f), 100.0f));
-        entry.m_Value = std::fmin(std::fmax(m_LitNeonZWidth, 0.0f), 1.0f);
+        const nn::util::Vector4fType& params = m_SceneParams;
+        nn::util::VectorSet(&entry.m_Color, Clamp(nn::util::VectorGetX(params), 0.0f, 100.0f),
+                            Clamp(nn::util::VectorGetY(params), 0.0f, 100.0f),
+                            Clamp(nn::util::VectorGetZ(params), 0.0f, 100.0f));
+        entry.m_Value = Clamp(nn::util::VectorGetW(params), 0.0f, 1.0f);
     }
 
     // A visible cube-type ReflectionMap shape of the reflection scene replaces the IBL cubes
@@ -360,10 +378,8 @@ void EnvObj::apply() {
     nn::util::MatrixRowMajor4x3fType captureMatrix = nn::util::MatrixRowMajor4x3f::ConstantIdentity;
     nn::util::MatrixRowMajor4x3fType captureInverse = captureMatrix;
     nn::util::Vector4fType capturePoint = nn::util::Vector4f::ConstantZero;
-    TextureLibrary* library = m_Manager->m_TextureLibrary;
     for (s32 i = 0; i < IBL_COUNT; i++) {
-        m_CaptureIblNames[i] = "";
-        m_CaptureIblSlots[i] = FindIblTexture(library, m_CaptureIblNames[i]);
+        setCaptureIbl("", i);
     }
     capturePoint._v[3] = -1.0f;
     if (ReflectionObj* reflection = m_Manager->m_Renderer->find<ReflectionObj>("ReflectionObj")) {
@@ -381,20 +397,27 @@ void EnvObj::apply() {
                 if ((shape.m_Targets & 1) == 0 || shape.m_IsCulled) {
                     continue;
                 }
-                const nn::g3d::ModelObj* g3d = static_cast<const nn::g3d::ModelObj*>(component->m_Model->getG3dModel());
-                const nn::g3d::ResShape* res = g3d->GetShape(shape.m_ShapeIndex)->GetResource();
-                if (!g3d->IsMatVisible(res->GetMaterialIndex()) || !g3d->IsBoneVisible(res->GetBoneIndex()) ||
-                    !component->m_Model->m_Locators->isBoneVisible(res->GetBoneIndex(), true)) {
-                    continue;
+                {
+                    const nn::g3d::ModelObj* g3d = GetG3dModel(component->m_Model);
+                    const nn::g3d::ResShape* res = g3d->GetShape(shape.m_ShapeIndex)->GetResource();
+                    if (!g3d->IsMatVisible(res->GetMaterialIndex()) || !g3d->IsBoneVisible(res->GetBoneIndex())) {
+                        continue;
+                    }
+                }
+                {
+                    s32 boneIndex = GetG3dModel(component->m_Model)->GetShape(shape.m_ShapeIndex)->GetResource()->GetBoneIndex();
+                    if (!component->m_Model->m_Locators->isBoneVisible(boneIndex, true)) {
+                        continue;
+                    }
                 }
                 if (shape.m_Type != 0) {
                     continue;
                 }
-                captureMatrix = component->m_Model->getShapeMatrix(shape.m_ShapeIndex);
+                s32 boneIndex = GetG3dModel(component->m_Model)->GetShape(shape.m_ShapeIndex)->GetResource()->GetBoneIndex();
+                captureMatrix = GetG3dModel(component->m_Model)->GetSkeleton()->GetWorldMtxArray()[boneIndex];
                 capturePoint._v = component->getCapturePoint(shape);
                 for (s32 i = 0; i < IBL_COUNT; i++) {
-                    m_CaptureIblNames[i] = shape.m_TextureNames[i].c_str();
-                    m_CaptureIblSlots[i] = FindIblTexture(m_Manager->m_TextureLibrary, m_CaptureIblNames[i]);
+                    setCaptureIbl(shape.m_TextureNames[i].c_str(), i);
                 }
                 f32 determinant;
                 captureInverse._m = nn::util::neon::MatrixInverse4x3(&determinant, captureMatrix._m);
@@ -403,23 +426,26 @@ void EnvObj::apply() {
     }
 
     m_DirtyCount = 2;
+    Manager* manager = m_Manager;
     Constants* constants = m_Uniform.map<Constants>();
     renderer = m_Manager->m_Renderer;
 
     // The cubes the forward shaders sample without texture bindings.
     u64 dummy = renderer->m_DummyTextureSlot.IsValid()
-                    ? TextureHandle(m_Manager, renderer->m_DummyTextureSlot, m_Sampler.m_Slot)
+                    ? TextureHandle(manager, renderer->m_DummyTextureSlot, m_Sampler.m_Slot)
                     : 0;
     constants->m_SpecularIblHandle = dummy;
     constants->m_MetalIblHandle = dummy;
     const nn::gfx::DescriptorSlot& specular = m_CaptureIblSlots[0].IsValid() ? m_CaptureIblSlots[0] : m_IblSlots[0];
     if (specular.IsValid()) {
-        constants->m_SpecularIblHandle = TextureHandle(m_Manager, specular, m_Sampler.m_Slot);
+        constants->m_SpecularIblHandle = TextureHandle(manager, specular, m_Sampler.m_Slot);
     }
     const nn::gfx::DescriptorSlot& metal = m_CaptureIblSlots[2].IsValid() ? m_CaptureIblSlots[2] : m_IblSlots[2];
     if (metal.IsValid()) {
-        constants->m_MetalIblHandle = TextureHandle(m_Manager, metal, m_Sampler.m_Slot);
+        constants->m_MetalIblHandle = TextureHandle(manager, metal, m_Sampler.m_Slot);
     }
+
+    probeShadow *= probeShadowIntensity;
 
     // The sun, the ambient and the IBL terms.
     nn::util::VectorStore(&constants->m_SunDirection, m_GlobalLightDirection);
@@ -443,13 +469,12 @@ void EnvObj::apply() {
     constants->m_DiffuseIblAlpha = renderer->m_DiffIblAlpha;
     nn::util::VectorStore(&constants->m_Reserved40, m_Reserved950);
     constants->m_TimeOfDay = m_Time;
-    probeShadow *= probeShadowIntensity;
     constants->m_ProbeShadowIntensity = renderer->m_ProbeShadowIntensityAsBright ? -probeShadow : probeShadow;
     constants->m_ProbeShadowEnhanceLow = renderer->m_ProbeShadowEnhanceLow;
     constants->m_ProbeShadowEnhanceHigh = renderer->m_ProbeShadowEnhanceHigh;
-    constants->m_ProbeGridOffset = gridOffset;
-    constants->m_ProbeGridScale = gridScale;
-    constants->m_ProbeGridHalfTexel = gridHalfTexel;
+    nn::util::VectorStore(&constants->m_ProbeGridOffset, gridOffset);
+    nn::util::VectorStore(&constants->m_ProbeGridScale, gridScale);
+    nn::util::VectorStore(&constants->m_ProbeGridHalfTexel, gridHalfTexel);
 
     // The effect light (lighting of the effects).
     nn::util::VectorStore(&constants->m_EffectLightDirection, m_EffectLightDirection);
@@ -458,27 +483,35 @@ void EnvObj::apply() {
     nn::util::VectorStore(&constants->m_EffectLightColor, effectColor);
     nn::util::VectorStore(&constants->m_EffectLightAmbient, m_EffectLightAmbient);
 
-    constants->m_ScreenSize = {static_cast<f32>(m_ScreenWidth), static_cast<f32>(m_ScreenHeight),
-                               1.0f / m_ScreenWidth, 1.0f / m_ScreenHeight};
     {
+        f32 width = static_cast<f32>(m_ScreenWidth);
+        f32 height = static_cast<f32>(m_ScreenHeight);
+        nn::util::Vector4fType screenSize;
+        nn::util::VectorSet(&screenSize, width, height, 1.0f / width, 1.0f / height);
+        nn::util::VectorStore(&constants->m_ScreenSize, screenSize);
+    }
+    // Main copies the probes once more and does nothing with them.
+    if (IsProbeHeaderLoaded(*std::shared_ptr<LightProbeManager>(m_Manager->m_LightProbes))) {
         std::shared_ptr<LightProbeManager> probes = m_Manager->m_LightProbes;
-        if (probes->m_Header != nullptr &&
-            std::shared_ptr<LightProbeManager>(m_Manager->m_LightProbes)->m_Header != nullptr) {
-        }
     }
 
     // Exposure: 2 to the power of the bias, in the shader's units.
     f32 exposure = exp2f(m_AppliedExposureBias);
-    constants->m_Exposure = {exposure, 1.0f, 0.0f, 1.0f};
+    nn::util::Vector4fType exposureParams;
+    nn::util::VectorSet(&exposureParams, exposure, 1.0f, 0.0f, 1.0f);
+    nn::util::VectorStore(&constants->m_Exposure, exposureParams);
     nn::util::VectorStore(&constants->m_SceneParams, m_SceneParams);
-    constants->m_IblRotation = {m_IblRotateH, m_IblRotateV, m_IblRotateHMetal, m_IblRotateVMetal};
+    nn::util::Vector4fType iblRotation;
+    nn::util::VectorSet(&iblRotation, m_IblRotateH, m_IblRotateV, m_IblRotateHMetal, m_IblRotateVMetal);
+    nn::util::VectorStore(&constants->m_IblRotation, iblRotation);
 
     // The clear (sky) colour is given in sRGB; the lighting output is pre-exposure, so it is
     // divided by the exposure here.
     const nn::util::Vector3fType& clear = m_Manager->m_ClearColor;
-    f32 invExposure = 1.0f / exposure;
-    constants->m_ClearColor = {SrgbToLinear(clear._v[0]) * invExposure, SrgbToLinear(clear._v[1]) * invExposure,
-                               SrgbToLinear(clear._v[2]) * invExposure};
+    nn::util::Vector3fType linear;
+    nn::util::VectorSet(&linear, SrgbToLinear(clear._v[0]), SrgbToLinear(clear._v[1]), SrgbToLinear(clear._v[2]));
+    nn::util::VectorMultiply(&linear, linear, 1.0f / exposure);
+    nn::util::VectorStore(&constants->m_ClearColor, linear);
     constants->m_ClearAlpha = m_Reserved6fc;
 
     constants->m_AoMixAlbedo = m_AoMixAlbedo;
@@ -492,12 +525,8 @@ void EnvObj::apply() {
     constants->m_Reserved1dc = m_Reserved710;
     constants->m_EdgeColorCorrectionNear = m_EdgeColorCorrectionNear;
     constants->m_UsesDistanceEdgeColorCorrection = m_UsesDistanceEdgeColorCorrection ? 1.0f : 0.0f;
-    for (s32 i = 0; i < 3; i++) {
-        constants->m_CaptureMatrix[i] = {captureMatrix._m.val[0][i], captureMatrix._m.val[1][i],
-                                         captureMatrix._m.val[2][i], captureMatrix._m.val[3][i]};
-        constants->m_CaptureInverseMatrix[i] = {captureInverse._m.val[0][i], captureInverse._m.val[1][i],
-                                                captureInverse._m.val[2][i], captureInverse._m.val[3][i]};
-    }
+    nn::util::MatrixStore(&constants->m_CaptureMatrix, captureMatrix);
+    nn::util::MatrixStore(&constants->m_CaptureInverseMatrix, captureInverse);
     vst1q_f32(&constants->m_CapturePoint.x, capturePoint._v);
     constants->m_UsesAngleEdgeColorCorrection = m_UsesAngleEdgeColorCorrection ? 1.0f : 0.0f;
 
@@ -586,10 +615,8 @@ bool EnvObj::onEvent(s32 event, const void* arg) {
 }
 
 // 0x710032d378
-// TODO: not matched (5084 against 5340 bytes). The four text keys are inlined in main
-// (ExchangeText here); the renderer light writes go through the lights' weak pointers. Left: the
-// order of the default stores, and main keeps the strncpy of a property text apart from the
-// table's (ours shares one copy) and repeats the m_IsReading test after each path.
+// Still U: same size and code as main but for the order of the default stores and one pair of registers
+// in the light cookie's read. The four text keys are inlined in main (ExchangeText here).
 //
 // The "env" lights are not EnvObj's own: reading them sets the renderer's lights ("Sun
 // Directional Light", "Effect Directional Light" and the ambient and IBL multipliers), which
@@ -618,31 +645,31 @@ void EnvObj::exchangeParams(ParamArchive& archive) {
         // The defaults of a set that leaves a key out.
         azimuth = 135.0f;
         altitude = 50.0f;
-        sunColor._v = nn::util::neon::VectorSet(1.0f, 1.0f, 1.0f, 0.0f);
-        effectAzimuth = 180.0f;
-        effectAltitude = 0.0f;
-        effectColor._v = sunColor._v;
-        indirectIntensity = 1.0f;
         indirectSaturation = 0.0f;
+        indirectIntensity = 1.0f;
         probeShadowIntensity = 1.0f;
-        probeShadowAsBright = false;
-        probeShadowLow = 0.0f;
-        probeShadowHigh = 0.0f;
         sunShadowEnable = true;
         m_HighLuminanceIntensity = 0.0f;
         m_HighLuminanceBufferLevel = 128;
         m_DynamicShadowForDiffIbl = 0.0f;
         m_DynamicShadowForDiffIblExponent = 1.0f;
+        probeShadowAsBright = false;
         m_AoMixAlbedo = 0.5f;
+        sunColor._v = nn::util::neon::VectorSet(1.0f, 1.0f, 1.0f, 0.0f);
+        probeShadowLow = 0.0f;
+        probeShadowHigh = 0.0f;
+        effectAzimuth = 180.0f;
+        effectAltitude = 0.0f;
         m_DynamicShadowMulBakeShadowRatio = 0.0f;
         m_GlobalLightAmbient._v = nn::util::neon::VectorZero();
         m_GlobalLightSpecAmbient._v = sunColor._v;
         m_GlobalLightSpecAmbientMetal._v = sunColor._v;
         m_GlobalLightDiffIblIntensity._v = sunColor._v;
+        effectColor._v = sunColor._v;
         m_EffectLightAmbient._v = nn::util::neon::VectorZero();
+        clearColor._v = nn::util::neon::VectorSet(0.142f, 0.142f, 0.142f, 0.0f);
         m_SceneParams = nn::util::Vector4f::ConstantZero;
         m_GlobalExposureBias = 0.0f;
-        clearColor._v = nn::util::neon::VectorSet(0.142f, 0.142f, 0.142f, 0.0f);
     }
 
     archive.pushPrefix("env");
@@ -689,26 +716,23 @@ void EnvObj::exchangeParams(ParamArchive& archive) {
     {
         char name[0x40];
         snprintf(name, sizeof(name), "%s", m_IblNames[0].c_str());
-        ExchangeText(archive, "ibl", name);
-        if (archive.m_IsReading) {
+        ExchangeText(archive, "ibl", name, [&] {
             setIblTexture(name, 0);
-        }
+        });
     }
     {
         char name[0x40];
         snprintf(name, sizeof(name), "%s", m_IblNames[1].c_str());
-        ExchangeText(archive, "ibl_diffuse", name);
-        if (archive.m_IsReading) {
+        ExchangeText(archive, "ibl_diffuse", name, [&] {
             setIblTexture(name, 1);
-        }
+        });
     }
     {
         char name[0x40];
         snprintf(name, sizeof(name), "%s", m_IblNames[2].c_str());
-        ExchangeText(archive, "ibl_metal", name);
-        if (archive.m_IsReading) {
+        ExchangeText(archive, "ibl_metal", name, [&] {
             setIblTexture(name, 2);
-        }
+        });
     }
     archive.pushPrefix("exposure");
     archive.exchange("bias", &m_GlobalExposureBias, m_GlobalExposureBias);
@@ -725,11 +749,10 @@ void EnvObj::exchangeParams(ParamArchive& archive) {
     archive.pushPrefix("light");
     {
         char name[0x40];
-        snprintf(name, sizeof(name), "%s", m_LightCookie.m_Name.c_str());
-        ExchangeText(archive, "cookie0", name);
-        if (archive.m_IsReading) {
+        snprintf(name, sizeof(name), "%s", m_LightCookie.getName());
+        ExchangeText(archive, "cookie0", name, [&] {
             setLightCookie(name);
-        }
+        });
     }
     archive.popPrefix();
     if (!archive.m_IsReading) {
@@ -738,13 +761,17 @@ void EnvObj::exchangeParams(ParamArchive& archive) {
 
     // Hand the read values on.
     m_AppliedExposureBias = m_GlobalExposureBias;
-    m_Manager->m_Renderer->m_IndirectIntensity = indirectIntensity;
+    Manager* manager = m_Manager;
+    bool asBright = probeShadowAsBright;
+    manager->m_Renderer->m_IndirectIntensity = indirectIntensity;
     m_Manager->m_Renderer->m_IndirectSaturation = indirectSaturation;
     m_Manager->m_Renderer->m_ProbeShadowIntensity = probeShadowIntensity;
-    m_Manager->m_Renderer->m_ProbeShadowIntensityAsBright = probeShadowAsBright;
-    m_Manager->m_Renderer->m_ProbeShadowEnhanceLow = probeShadowLow;
+    m_Manager->m_Renderer->m_ProbeShadowIntensityAsBright = asBright;
+    manager = m_Manager;
+    bool shadowEnable = sunShadowEnable;
+    manager->m_Renderer->m_ProbeShadowEnhanceLow = probeShadowLow;
     m_Manager->m_Renderer->m_ProbeShadowEnhanceHigh = probeShadowHigh;
-    m_Manager->m_Renderer->m_EnablesDepthShadow = sunShadowEnable;
+    m_Manager->m_Renderer->m_EnablesDepthShadow = shadowEnable;
     {
         LightBase& light = m_Manager->m_Renderer->m_GlobalLight.m_Handle;
         light.setDirection(azimuth, altitude);

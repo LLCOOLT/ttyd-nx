@@ -18,17 +18,17 @@ const s32 s_Route[] = {
 // The route's last point.
 const s32 ROUTE_LAST = 6;
 
-// Point `index` of the route, spread sideways by the character's random number `spread` (0 to 20).
-inline math::Vec3 RoutePos(const math::Vec3& base, s32 index, s32 spread) {
+}  // namespace
+
+// Point `index` of the route, spread sideways by the character's random number (0 to 20).
+inline math::Vec3 RoutePos(const math::Vec3& base, s32 index, const mri::Puni* puni) {
     math::Vec3 pos;
     math::Vec3 offset;
-    offset.set_x(s_Route[index * 2] + spread - 10);
+    offset.set_x(s_Route[index * 2] + puni->m_Random % 21 - 10);
     offset.set_z(s_Route[index * 2 + 1]);
     pos = base + offset * 0.1f;
     return pos;
 }
-
-}  // namespace
 
 // The state function puni_parent gives a puni: walk to the nearest of the route's first points,
 // then along it, then (puni_away) away from the parent.
@@ -37,29 +37,27 @@ static void WalkRoute(mri::Puni* puni) {
     const math::Vec3& base = mri::s_Position2;
     switch (puni->m_SubMode) {
     case 0: {
-        s32 spread = puni->m_Random % 21;
-        f32 nearestDistance = 1000.0f;
         s32 nearest = -1;
+        f32 nearestDistance = 1000.0f;
         math::Vec3 points[4];
         for (s32 i = 0; i < 4; i++) {
-            points[i] = RoutePos(base, i, spread);
+            points[i] = RoutePos(base, i, puni);
         }
         for (s32 i = 0; i < 4; i++) {
             f32 distance = math::Vec3Static::Distance(points[i], puni->m_Pos);
             if (distance < nearestDistance) {
-                nearestDistance = distance;
                 nearest = i;
+                nearestDistance = distance;
             }
         }
-        puni->m_AnimTime = 4;
         puni->m_RouteIndex = nearest;
+        puni->m_AnimTime = 4;
         puni->m_SubMode = 1;
     }
         [[fallthrough]];
     case 1: {
-        s32 spread = puni->m_Random % 21;
         s32 index = puni->m_RouteIndex;
-        math::Vec3 target = RoutePos(base, index, spread);
+        math::Vec3 target = RoutePos(base, index, puni);
         if (math::Vec3Static::Distance(target, puni->m_Pos) > 1.0f) {
             math::Vec3 dir;
             dir = target - puni->m_Pos;

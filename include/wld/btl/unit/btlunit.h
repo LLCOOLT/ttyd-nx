@@ -601,7 +601,7 @@ public:
     s32 m_HpDamageCount;
     s32 m_TotalHpDamage;
     s32 m_TotalFpDamage;
-    u8 pad_1078[0x107c - 0x1078];
+    s32 m_TotalFpRealDamage;  // 0x1078: m_FpRealDamage of each hit added up
     s32 m_HpDamage;
     s32 m_FpDamage;
     s32 m_FpRealDamage;

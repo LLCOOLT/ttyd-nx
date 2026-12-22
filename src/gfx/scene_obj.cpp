@@ -1881,112 +1881,31 @@ s32 SceneObjAfterReflection::_pickupCore(const element::Manager* manager) {
     return m_Elements->m_Elements.size();
 }
 
+// The radii of a lamp, within limits when they follow its bone's scale. FAKE (docs/FAKES.md): out of line in
+// light_base.cpp, so that they are inlined at the link only, as main's code for calc shows.
+f32 GetLightOuterRadius(const LightInfo& light);
+f32 GetLightInnerRadius(const LightInfo& light);
+
 namespace {
 
 // The four directions the light reaching a model is sampled in: a basis whose weights are the
 // cosines of the model's light direction against them (the down direction last).
-const f32 LIGHT_BASIS[SceneObjAfterPP::CONSTANT_COUNT][3] = {
-    {-0.408248f, 0.5773503f, -0.707107f},
-    {-0.408248f, 0.5773503f, 0.707107f},
-    {0.816497f, 0.5773503f, 0.0f},
-    {0.0f, -1.0f, 0.0f},
+const nn::util::Vector3fType LIGHT_BASIS[SceneObjAfterPP::CONSTANT_COUNT] = {
+    {{-0.408248f, 0.5773503f, -0.707107f, 0.0f}},
+    {{-0.408248f, 0.5773503f, 0.707107f, 0.0f}},
+    {{0.816497f, 0.5773503f, 0.0f, 0.0f}},
+    {{0.0f, -1.0f, 0.0f, 0.0f}},
 };
 
-// How far the lights are scaled to the fade, or the smallest and largest radii a scaled light may have.
-const f32 MIN_OUTER_RADIUS = 0.02f;
-const f32 MIN_INNER_RADIUS = 0.01f;
-const f32 MAX_POINT_RADIUS = 200.0f;
-const f32 MAX_SPOT_RADIUS = 1000.0f;
+// Whether a lamp is lit at all.
+inline bool IsLit(const LightInfo& light) {
+    return light.m_Visible && light.m_Intensity > 0.0f && light.m_AnimIntensity > 0.0f &&
+           light.m_IntensitySubMul > 0.0f;
+}
 
-// The light of a point light (type 1) or spot light (type 2) reaching `from`, added to `constants`
-// for each of the four directions of the basis. Returns nothing for the other kinds of light.
-void AddLight(nn::util::Vector3fType (&constants)[SceneObjAfterPP::CONSTANT_COUNT], const LightInfo& light,
-              const math::Vec3& from, f32 colorScale) {
-    f32 dx = vgetq_lane_f32(light.m_Position._v, 0) - vgetq_lane_f32(from._v, 0);
-    f32 dy = vgetq_lane_f32(light.m_Position._v, 1) - (vgetq_lane_f32(from._v, 1) + 4.0f);
-    f32 dz = vgetq_lane_f32(light.m_Position._v, 2) - vgetq_lane_f32(from._v, 2);
-    f32 distanceSq = dx * dx + dy * dy + dz * dz;
-    if (distanceSq <= 0.0001f) {
-        distanceSq = 0.0001f;
-    }
-    f32 distance = sqrtf(distanceSq);
-    f32 scale = light.m_RadiusScale ? light.m_RadiusScaleFactor : 1.0f;
-    // The attenuation reaching zero at the far radius, and the term kept for the ambient part.
-    f32 attenuation;
-    f32 ambient;
-    f32 invDistance = 1.0f / distance;
-    dx *= invDistance;
-    dy *= invDistance;
-    dz *= invDistance;
-    if (light.m_Type == LightInfo::TYPE_SPOT) {
-        f32 inner = light.m_InnerRadius;
-        f32 outer = light.m_OuterRadius;
-        if (light.m_RadiusScale) {
-            f32 scaledOuter = std::max(outer * scale, MIN_OUTER_RADIUS);
-            f32 scaledInner = std::max(inner * scale, MIN_INNER_RADIUS);
-            f32 cappedOuter = std::min(scaledOuter, MAX_SPOT_RADIUS);
-            inner = std::min(scaledInner, cappedOuter - 0.01f);
-            outer = cappedOuter;
-        }
-        f32 invInner = inner > 0.0f ? 1.0f / inner : 1.0f;
-        // The cone: from the outer to the inner angle, smoothed.
-        f32 cosine = (0.0f - vgetq_lane_f32(light.m_Direction._v, 0)) * dx +
-                     (0.0f - vgetq_lane_f32(light.m_Direction._v, 1)) * dy +
-                     (0.0f - vgetq_lane_f32(light.m_Direction._v, 2)) * dz;
-        cosine = std::min(std::max(cosine, 0.0f), 1.0f);
-        const f32 degreeToRadian = nn::util::FloatPi / nn::util::detail::FloatDegree180;
-        f32 cosOuter = cosf(degreeToRadian * light.m_OuterConeAngle * 0.5f);
-        f32 cosInner = cosf(degreeToRadian * light.m_InnerConeAngle * 0.5f);
-        f32 cone = 0.0f;
-        if (cosOuter <= cosine) {
-            cone = 1.0f;
-            if (cosine < cosInner) {
-                cone = (cosine - cosOuter) / (cosInner - cosOuter);
-                cone = cone * cone;
-            }
-        }
-        f32 nearTerm = 1.0f / (distance / inner + 1.0f);
-        ambient = nearTerm * nearTerm;
-        f32 edge = 1.0f / (invInner * invInner * outer * outer + 1.0f);
-        f32 falloff = 1.0f / (distanceSq / (inner * inner) + 1.0f) - edge;
-        if (falloff <= 0.0f) {
-            falloff = 0.0f;
-        }
-        attenuation = falloff / (1.0f - edge) * cone;
-    } else if (light.m_Type == LightInfo::TYPE_POINT) {
-        f32 radius = light.m_InnerRadius;
-        f32 outer = light.m_OuterRadius;
-        if (light.m_RadiusScale) {
-            f32 scaledOuter = std::max(outer * scale, MIN_OUTER_RADIUS);
-            f32 scaledInner = std::max(light.m_InnerRadius * scale, MIN_INNER_RADIUS);
-            f32 cappedOuter = std::min(scaledOuter, MAX_POINT_RADIUS);
-            radius = std::min(scaledInner, cappedOuter - 0.01f);
-            outer = scaledOuter;
-        }
-        f32 invRadius = radius > 0.0f ? 1.0f / radius : 1.0f;
-        f32 nearTerm = 1.0f / (distance * invRadius + 1.0f);
-        ambient = nearTerm * nearTerm;
-        f32 edge = 1.0f / (invRadius * invRadius * outer * outer + 1.0f);
-        attenuation = 1.0f / (distanceSq * invRadius * invRadius + 1.0f) - edge;
-        if (attenuation <= 0.0f) {
-            attenuation = 0.0f;
-        }
-        attenuation /= 1.0f - edge;
-    } else {
-        return;
-    }
-    f32 intensity = light.m_Intensity * light.m_AnimIntensity * light.m_IntensitySubMul;
-    f32 r = nn::util::FloatPi * vgetq_lane_f32(light.m_Color._v, 0) * colorScale * intensity * attenuation * 0.318309f;
-    f32 g = nn::util::FloatPi * vgetq_lane_f32(light.m_Color._v, 1) * colorScale * intensity * attenuation * 0.318309f;
-    f32 b = nn::util::FloatPi * vgetq_lane_f32(light.m_Color._v, 2) * colorScale * intensity * attenuation * 0.318309f;
-    for (s32 i = 0; i < SceneObjAfterPP::CONSTANT_COUNT; i++) {
-        f32 weight = dx * LIGHT_BASIS[i][0] + dy * LIGHT_BASIS[i][1] + dz * LIGHT_BASIS[i][2];
-        weight = std::max(weight, 0.0f);
-        weight = ambient + (1.0f - ambient) * weight;
-        constants[i]._v = vsetq_lane_f32(vgetq_lane_f32(constants[i]._v, 0) + r * weight, constants[i]._v, 0);
-        constants[i]._v = vsetq_lane_f32(vgetq_lane_f32(constants[i]._v, 1) + g * weight, constants[i]._v, 1);
-        constants[i]._v = vsetq_lane_f32(vgetq_lane_f32(constants[i]._v, 2) + b * weight, constants[i]._v, 2);
-    }
+// 1 / a radius, 1 for a radius of 0.
+inline f32 GetInverseRadius(f32 radius) {
+    return radius > 0.0f ? 1.0f / radius : 1.0f;
 }
 
 }  // namespace
@@ -1995,15 +1914,13 @@ void AddLight(nn::util::Vector3fType (&constants)[SceneObjAfterPP::CONSTANT_COUN
 // that reach the player (4 above his feet) are summed, each weighted by its falloff, into four
 // colours, one per direction of a fixed basis; those fill the constant buffer drawMain binds. The
 // lights are scaled by the baked sun's brightness ratio when the light probes have a sun.
-// TODO: main also squares the fourth lane of the offset and of the direction; the lights' fourth
-// lanes are zero.
-// 0x71003326bc
+// 0x71003328cc
 void SceneObjAfterPP::calc() {
     SceneObj::calc();
+    m_Uniform.m_Current ^= 1;
     for (s32 i = 0; i < CONSTANT_COUNT; i++) {
         m_Constants[i]._v = nn::util::neon::VectorZero();
     }
-    m_Uniform.m_Current ^= 1;
     Renderer* renderer = m_Manager->m_Renderer;
     if (!renderer->m_StartupSwitches[0] || !m_IsReady) {
         // Nothing is lit before the renderer has started: the buffer is cleared.
@@ -2011,38 +1928,96 @@ void SceneObjAfterPP::calc() {
         m_Uniform.m_Buffers[m_Uniform.m_Current].m_Buffer.Unmap();
         return;
     }
-    // The brightness the baked lights are scaled by: the sun header's two numbers, 1 over 160 when
-    // the probes have none.
-    f32 sunScale = 1.0f;
-    f32 sunReference = 160.0f;
-    bool hasSunHeader = false;
-    {
-        std::shared_ptr<GridLightProbe> probes = m_Manager->m_LightProbes;
-        const GridLightProbe::Header* header = probes->getSunHeader();
-        if (header != nullptr) {
-            hasSunHeader = true;
-            sunScale = header->m_LightScale;
-            sunReference = header->m_LightReference;
-        }
-    }
-    f32 colorScale = sunScale * (1.0f / sunReference);
-    for (const std::shared_ptr<LightGroup>& group : renderer->m_LightGroups) {
+    f32 lightScale = 1.0f;
+    f32 lightReference = 160.0f;
+    // One out-of-line call (inlined at link time): main has its body once per case of the null control block.
+    bool hasProbes =
+        std::shared_ptr<LightProbeManager>(m_Manager->m_LightProbes)->getLightScale(lightScale, lightReference);
+    math::Vec3 position = m_Renderer->m_PlayerPosition + math::Vec3(0.0f, 4.0f, 0.0f);
+    for (const std::shared_ptr<LightGroup>& entry : renderer->m_LightGroups) {
+        LightGroup* group = entry.get();
         if (!group->m_IsEnabled) {
             continue;
         }
-        for (const std::shared_ptr<LightInfo>& light : group->m_Lights) {
-            if (!light->m_Visible || !(light->m_Intensity > 0.0f) || !(light->m_AnimIntensity > 0.0f) ||
-                !(light->m_IntensitySubMul > 0.0f)) {
+        size_t lightCount = group->m_Lights.size();
+        for (size_t i = 0; i < lightCount; i++) {
+            const std::shared_ptr<LightInfo>& light = group->m_Lights[i];
+            if (!IsLit(*light)) {
                 continue;
             }
-            bool scalesColor = (hasSunHeader || light->m_ScaleWithoutProbes) && light->m_ScalesWithProbes;
-            AddLight(m_Constants, *light, renderer->m_PlayerPosition, scalesColor ? colorScale : 1.0f);
+            float32x4_t color = light->m_Color._v;
+            if ((hasProbes || light->m_ScaleWithoutProbes) && light->m_ScalesWithProbes) {
+                color = vmulq_n_f32(nn::util::neon::VectorMaskW(vmulq_n_f32(color, 1.0f / lightReference)), lightScale);
+            }
+            math::Vec3 offset = math::Vec3(light->m_Position._v) - position;
+            f32 distanceSquared = std::max(offset.LengthSquared(), 0.0001f);
+            f32 distance = std::sqrt(distanceSquared);
+            // The radius a point light's falloff is measured by. Only the point light uses it; main
+            // works it out for a spot light too, from the width of the falloff.
+            f32 range = light->m_Type == LightInfo::TYPE_POINT ? GetLightInnerRadius(*light)
+                                                              : GetLightOuterRadius(*light) - GetLightInnerRadius(*light);
+            f32 inverseRange = GetInverseRadius(range);
+            math::Vec3 direction = offset / distance;
+            f32 intensity = light->m_Intensity * light->m_AnimIntensity * light->m_IntensitySubMul;
+            float32x4_t scaled = vmulq_n_f32(vmulq_n_f32(color, intensity), nn::util::FloatPi);
+            // The part of the light that reaches every direction, and how much of it is left here.
+            f32 ambient;
+            f32 attenuation;
+            switch (light->m_Type) {
+            case LightInfo::TYPE_POINT: {
+                f32 outer = GetLightOuterRadius(*light);
+                f32 nearTerm = 1.0f / (distance * inverseRange + 1.0f);
+                ambient = nearTerm * nearTerm;
+                f32 falloff = 1.0f / (distanceSquared * (inverseRange * inverseRange) + 1.0f);
+                f32 edge = 1.0f / ((inverseRange * inverseRange) * (outer * outer) + 1.0f);
+                attenuation = std::max(falloff - edge, 0.0f) / (1.0f - edge);
+                break;
+            }
+            case LightInfo::TYPE_SPOT: {
+                f32 inner = GetLightInnerRadius(*light);
+                f32 inverseInner = GetInverseRadius(inner);
+                f32 innerSquared = inner * inner;  // FAKE: written before the near term (docs/FAKES.md)
+                f32 nearTerm = 1.0f / (distance / inner + 1.0f);
+                ambient = nearTerm * nearTerm;
+                f32 outer = GetLightOuterRadius(*light);
+                f32 falloff = 1.0f / (distanceSquared / innerSquared + 1.0f);
+                f32 edge = 1.0f / ((inverseInner * inverseInner) * (outer * outer) + 1.0f);
+                attenuation = std::max(falloff - edge, 0.0f) / (1.0f - edge);
+                // The cone: from the outer to the inner angle, squared.
+                f32 cosine = std::min(std::max((-math::Vec3(light->m_Direction._v)).Dot(direction), 0.0f), 1.0f);
+                f32 degToRad = nn::util::detail::FloatPi / nn::util::detail::FloatDegree180;
+                f32 cosOuter = std::cos(degToRad * light->m_OuterConeAngle * 0.5f);
+                f32 cosInner = std::cos(degToRad * light->m_InnerConeAngle * 0.5f);
+                f32 cone;
+                if (cosine < cosOuter) {
+                    cone = 0.0f;
+                } else if (cosine < cosInner) {
+                    f32 rate = (cosine - cosOuter) / (cosInner - cosOuter);
+                    cone = rate * rate;
+                } else {
+                    cone = 1.0f;
+                }
+                attenuation *= cone;
+                break;
+            }
+            default:
+                continue;
+            }
+            float32x4_t reaching = vmulq_n_f32(vmulq_n_f32(scaled, attenuation), 0.318309f);
+            for (s32 j = 0; j < CONSTANT_COUNT; j++) {
+                f32 weight = std::max(direction.Dot(math::Vec3(LIGHT_BASIS[j]._v)), 0.0f);
+                weight = ambient + (1.0f - ambient) * weight;
+                m_Constants[j]._v = vaddq_f32(m_Constants[j]._v, vmulq_n_f32(reaching, weight));
+            }
         }
     }
-    if (nn::util::Float4* data = static_cast<nn::util::Float4*>(m_Uniform.m_Buffers[m_Uniform.m_Current].m_Buffer.Map())) {
+    nn::util::Vector4fType* data = static_cast<nn::util::Vector4fType*>(
+        m_Uniform.m_Buffers[m_Uniform.m_Current].m_Buffer.Map());
+    if (data != nullptr) {
         for (s32 i = 0; i < CONSTANT_COUNT; i++) {
-            data[i] = {vgetq_lane_f32(m_Constants[i]._v, 0), vgetq_lane_f32(m_Constants[i]._v, 1),
-                       vgetq_lane_f32(m_Constants[i]._v, 2), 0.0f};
+            data[i]._v = nn::util::neon::VectorSet(vgetq_lane_f32(m_Constants[i]._v, 0),
+                                                   vgetq_lane_f32(m_Constants[i]._v, 1),
+                                                   vgetq_lane_f32(m_Constants[i]._v, 2), 0.0f);
         }
         m_Uniform.unmap();
     }
@@ -2267,7 +2242,7 @@ struct RendererConstants {
 // 0x7100347250
 void Renderer::initialize() {
     // The renderer's constants, which the shaders read at slot 1.
-    UniformBuffer& constants = *reinterpret_cast<UniformBuffer*>(&m_ConstantsCurrent);
+    UniformBuffer& constants = m_Constants;
     constants.initialize(m_Manager->m_BufferMemory, sizeof(RendererConstants));
     constants.clear<RendererConstants>();
 

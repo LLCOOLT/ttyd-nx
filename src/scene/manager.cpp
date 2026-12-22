@@ -12,6 +12,11 @@
 
 namespace scene {
 
+Manager::Manager()
+    : m_Entries(g_SceneEntries), m_ChangeRequest(true), m_HasNextEntry(false), m_NextEntry(nullptr),
+      m_CurrentEntry(nullptr), m_PrevEntry(nullptr), m_Scene(nullptr), m_NextLabel(nullptr), m_LabelSet(false),
+      m_Tick(0) {}
+
 // 0x7100313d00
 Manager::~Manager() { m_Params.reset(); }
 

@@ -696,6 +696,7 @@ void ReflectionObj::resetParams() {
     m_IsModelReflectionEnabled = false;
     m_IsFaceTargetEnabled = false;
     m_IsRealTargetEnabled = false;
+    // FAKE: `this` through __builtin_annotation (docs/FAKES.md), for main's reg+reg stores.
     reinterpret_cast<ReflectionObj*>(__builtin_annotation(reinterpret_cast<uintptr_t>(this), "fake"))->m_CorrectsScreenEnd = true;
     m_IsNormalYAbs = false;
     m_MasksByDetail = false;
@@ -733,7 +734,6 @@ void ReflectionObj::resetParams() {
     m_ColorIntensityLinearRatio = 0.0f;
     m_SideFaceBrightness = 0.3f;
     m_StrideNearLength = 2.0f;
-    m_StrideShort = 8.0f;
     m_StrideLong = 12.0f;
     m_StartStep = 0.0f;
     m_CharaColorIntensityBegin = 1.0f;
@@ -742,6 +742,7 @@ void ReflectionObj::resetParams() {
     m_DirectColorRatio = 0.0f;
     m_IsBlockingSlipThrough = false;
     m_StepLoopLimit = 40;
+    m_StrideShort = 8.0f;
     m_LengthFadeShort = 0.2f;
     m_LengthFadeLong = 1.0f;
     m_ScreenFadeRange = 0.1f;

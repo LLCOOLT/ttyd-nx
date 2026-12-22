@@ -108,7 +108,7 @@ struct CustomFieldArg {
 // that returns true (0x71001c01a0) in every set.
 typedef bool (*ParticleEmitCallback)(ParticleEmitArg& arg);
 typedef bool (*ParticleRemoveCallback)(ParticleRemoveArg& arg);
-typedef bool (*ParticleCalcCallback)(ParticleCalcArg& arg);
+typedef void (*ParticleCalcCallback)(ParticleCalcArg& arg);
 typedef void (*EmitterPostCalcCallback)(EmitterPostCalcArg& arg);
 typedef bool (*RenderStateSetCallback)(RenderStateSetArg& arg);
 typedef bool (*CustomFieldCalcCallback)(CustomFieldArg& arg);

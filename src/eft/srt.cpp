@@ -154,8 +154,11 @@ namespace {
 
 // One over the length of an axis (0 for a zero axis).
 inline f32 InverseLength(f32 x, f32 y, f32 z) {
-    f32 lengthSquared = x * x + y * y + z * z;
-    return lengthSquared == 0.0f ? 0.0f : 1.0f / sqrtf(lengthSquared);
+    f32 length = x * x + y * y + z * z;
+    if (length != 0.0f) {
+        length = 1.0f / sqrtf(length);
+    }
+    return length;
 }
 
 // One over the length of each axis of the bone matrix: its columns (x, y, z of the three rows).
@@ -173,16 +176,25 @@ inline AxisScales InverseAxisLengths(const nn::util::Float3& r0, const nn::util:
     return s;
 }
 
-// A row with each column scaled to unit length.
-inline nn::util::Float3 Normalize(const nn::util::Float3& row, const AxisScales& s) {
-    return {row.x * s.x, row.y * s.y, row.z * s.z};
-}
-
 // The row as a vector (w 0).
 inline float32x4_t LoadRow(const nn::util::Float3& row) {
-    nn::util::Vector3fType v;
-    nn::util::VectorLoad(&v, row);
-    return v._v;
+    float32x2_t xy = vld1_f32(&row.x);
+    float32x2_t z = vcreate_f32(*reinterpret_cast<const u32*>(&row.z));
+    return vcombine_f32(xy, z);
+}
+
+// The x and y of a row as one word, y in the high half.
+inline u64 LoadXy(const nn::util::Float3& row) {
+    u64 xy;
+    memcpy(&xy, &row, sizeof(xy));
+    return xy;
+}
+inline u64 GetXy(float32x4_t row) {
+    return vget_lane_u64(vreinterpret_u64_f32(vget_low_f32(row)), 0);
+}
+
+inline void SetYBits(nn::util::Float3* row, u32 bits) {
+    reinterpret_cast<u32*>(row)[1] = bits;
 }
 
 }  // namespace
@@ -195,19 +207,25 @@ void SrtBind::apply() {
     if (!m_IsBound) {
         return;
     }
-    u32 flags = m_BindFlags;
+    // FAKE: the whole byte m_BindFlags is in, not the 3-bit field: main masks it at each use.
+    u8 flags = *(reinterpret_cast<const u8*>(&m_IsBound) - 1);
     *m_OwnerDirty = true;
     if ((m_BindFlags & 7) == 0) {
         return;
     }
-    nn::util::Float3 boneX;
+    // FAKE: alignas(8) on two of the rows puts the four where main has them on the stack.
+    alignas(8) nn::util::Float3 boneX;
     nn::util::Float3 boneY;
-    nn::util::Float3 boneZ;
+    alignas(8) nn::util::Float3 boneZ;
     nn::util::Float3 boneW;
-    nn::util::VectorStore(&boneX, reinterpret_cast<const nn::util::Vector3fType&>(m_BoneMatrix._m.val[0]));
-    nn::util::VectorStore(&boneY, reinterpret_cast<const nn::util::Vector3fType&>(m_BoneMatrix._m.val[1]));
-    nn::util::VectorStore(&boneZ, reinterpret_cast<const nn::util::Vector3fType&>(m_BoneMatrix._m.val[2]));
-    nn::util::VectorStore(&boneW, reinterpret_cast<const nn::util::Vector3fType&>(m_BoneMatrix._m.val[3]));
+    float32x4_t row0 = m_BoneMatrix._m.val[0];
+    float32x4_t row1 = m_BoneMatrix._m.val[1];
+    nn::util::VectorStore(&boneX, reinterpret_cast<const nn::util::Vector3fType&>(row0));
+    nn::util::VectorStore(&boneY, reinterpret_cast<const nn::util::Vector3fType&>(row1));
+    float32x4_t row2 = m_BoneMatrix._m.val[2];
+    float32x4_t row3 = m_BoneMatrix._m.val[3];
+    nn::util::VectorStore(&boneZ, reinterpret_cast<const nn::util::Vector3fType&>(row2));
+    nn::util::VectorStore(&boneW, reinterpret_cast<const nn::util::Vector3fType&>(row3));
     const nn::util::Float3* axisX = &boneX;
     const nn::util::Float3* axisY = &boneY;
     const nn::util::Float3* axisZ = &boneZ;
@@ -216,56 +234,108 @@ void SrtBind::apply() {
     nn::util::Float3 y;
     nn::util::Float3 z;
     nn::util::Float3 w;
-    if ((flags & 7) != 7) {
-        switch (flags & 7) {
-        case 1:  // translation
-            x = {1.0f, 0.0f, 0.0f};
-            y = {0.0f, 1.0f, 0.0f};
-            z = {0.0f, 0.0f, 1.0f};
+    // FAKE: the annotation (no code) keeps the test on the inverted flags, as main's mvn + tst;
+    // otherwise it becomes a compare of the switch's value with 7.
+    s32 missing = __builtin_annotation(~static_cast<s32>(flags), "fake");
+    if ((missing & 7) != 0) {
+        switch (static_cast<u64>(flags) & 7) {
+        case 0:
+            return;
+        case 1: {  // translation
+            // FAKE: w's y comes from the row's vector here and from the stored row in case 5: main
+            // moves the pair to a general register once more in this case.
+            u64 xy = GetXy(row3);
+            x.x = 1.0f;
+            y.x = 0.0f;
+            y.y = 1.0f;
+            x.y = 0.0f;
+            z.x = 0.0f;
+            z.y = 0.0f;
+            x.z = 0.0f;
+            y.z = 0.0f;
+            z.z = 1.0f;
+            w.x = boneW.x;
+            SetYBits(&w, static_cast<u32>(xy >> 32));
+            w.z = boneW.z;
+            break;
+        }
+        case 2: {  // rotation
+            AxisScales scales = InverseAxisLengths(boneX, boneY, boneZ);
+            x.x = boneX.x * scales.x;
+            y.x = boneY.x * scales.x;
+            z.x = boneZ.x * scales.x;
+            x.y = boneX.y * scales.y;
+            y.y = boneY.y * scales.y;
+            z.y = boneZ.y * scales.y;
+            x.z = boneX.z * scales.z;
+            y.z = boneY.z * scales.z;
+            z.z = boneZ.z * scales.z;
+            w.z = 0.0f;
+            w.x = 0.0f;
+            w.y = 0.0f;
+            break;
+        }
+        case 3: {  // rotation and translation
+            AxisScales scales = InverseAxisLengths(boneX, boneY, boneZ);
             w = boneW;
+            x.x = boneX.x * scales.x;
+            y.x = boneY.x * scales.x;
+            z.x = boneZ.x * scales.x;
+            x.y = boneX.y * scales.y;
+            y.y = boneY.y * scales.y;
+            z.y = boneZ.y * scales.y;
+            x.z = boneX.z * scales.z;
+            y.z = boneY.z * scales.z;
+            z.z = boneZ.z * scales.z;
             break;
-        case 2:  // rotation
-            {
-                AxisScales scales = InverseAxisLengths(boneX, boneY, boneZ);
-                x = Normalize(boneX, scales);
-                y = Normalize(boneY, scales);
-                z = Normalize(boneZ, scales);
-            }
-            w = {0.0f, 0.0f, 0.0f};
+        }
+        case 4: {  // scale
+            AxisScales scales = InverseAxisLengths(boneX, boneY, boneZ);
+            x.x = scales.x;
+            x.y = 0.0f;
+            z.x = 0.0f;
+            z.y = 0.0f;
+            y.x = 0.0f;
+            y.y = scales.y;
+            x.z = 0.0f;
+            y.z = 0.0f;
+            z.z = scales.z;
+            w.z = 0.0f;
+            w.x = 0.0f;
+            w.y = 0.0f;
             break;
-        case 3:  // rotation and translation
-            {
-                AxisScales scales = InverseAxisLengths(boneX, boneY, boneZ);
-                x = Normalize(boneX, scales);
-                y = Normalize(boneY, scales);
-                z = Normalize(boneZ, scales);
-            }
-            w = boneW;
+        }
+        case 5: {  // scale and translation
+            AxisScales scales;
+            scales.x = InverseLength(boneX.x, boneY.x, boneZ.x);
+            // FAKE: read between the lengths, where main has the shift.
+            u32 wy = static_cast<u32>(LoadXy(boneW) >> 32);
+            scales.y = InverseLength(boneX.y, boneY.y, boneZ.y);
+            scales.z = InverseLength(boneX.z, boneY.z, boneZ.z);
+            x.x = scales.x;
+            x.y = 0.0f;
+            z.x = 0.0f;
+            z.y = 0.0f;
+            y.x = 0.0f;
+            y.y = scales.y;
+            x.z = 0.0f;
+            y.z = 0.0f;
+            z.z = scales.z;
+            w.x = boneW.x;
+            SetYBits(&w, wy);
+            w.z = boneW.z;
             break;
-        case 4:  // scale
-            {
-                AxisScales scales = InverseAxisLengths(boneX, boneY, boneZ);
-                x = {scales.x, 0.0f, 0.0f};
-                y = {0.0f, scales.y, 0.0f};
-                z = {0.0f, 0.0f, scales.z};
-            }
-            w = {0.0f, 0.0f, 0.0f};
-            break;
-        case 5:  // scale and translation
-            {
-                AxisScales scales = InverseAxisLengths(boneX, boneY, boneZ);
-                x = {scales.x, 0.0f, 0.0f};
-                y = {0.0f, scales.y, 0.0f};
-                z = {0.0f, 0.0f, scales.z};
-            }
-            w = boneW;
-            break;
-        default:  // 6: scale and rotation
+        }
+        case 6:  // scale and rotation
             x = boneX;
             y = boneY;
             z = boneZ;
-            w = {0.0f, 0.0f, 0.0f};
+            w.z = 0.0f;
+            w.x = 0.0f;
+            w.y = 0.0f;
             break;
+        default:  // 7 keeps the bone matrix as it is
+            __builtin_unreachable();
         }
         axisX = &x;
         axisY = &y;

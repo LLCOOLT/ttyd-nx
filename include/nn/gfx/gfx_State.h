@@ -67,8 +67,8 @@ class VertexStateInfo {
 public:
     void SetDefault();  // 0x71001fdde0
     void SetVertexAttributeStateInfoArray(const VertexAttributeStateInfo* attributes, int count) {
-        m_AttributeCount = static_cast<u16>(count);
         m_pAttributeArray = attributes;
+        m_AttributeCount = static_cast<u16>(count);
     }
     void SetVertexBufferStateInfoArray(const VertexBufferStateInfo* buffers, int count) {
         m_BufferCount = static_cast<u16>(count);

@@ -217,6 +217,9 @@ public:
     // The position of the part's model in battle units while the model is placed; false without one.
     // (Inlined everywhere in main; it stands in another file than its callers.)
     bool getModelPosition(f32* x, f32* y, f32* z);
+    // Sets the components of the move's target that are not wld::btl::Same.
+    // (As getModelPosition: inlined everywhere in main, from another file than its callers.)
+    void setMoveTargetPosition(f32 x, f32 y, f32 z);
     // Textures of the material `material` of the part's model, if it has one (0x7100721820,
     // 0x7100721868).
     void setBakeFadeSrcTexture(const char* material, const char* texture);
@@ -369,6 +372,9 @@ public:
 
     void clear();
 };
+
+// FAKE: UNITPARTS::getPosition as a free function (src/wld/btl/unit/btlunit.cpp; name invented).
+void LoadPartsPosition(UNITPARTS* parts, f32* x, f32* y, f32* z);
 static_assert(sizeof(UNITPARTS) == 0xa00, "UNITPARTS layout");
 static_assert(offsetof(UNITPARTS, m_FloatTimer) == 0x43c, "UNITPARTS::m_FloatTimer layout");
 static_assert(offsetof(UNITPARTS, m_DrawColor) == 0x4dc, "UNITPARTS::m_DrawColor layout");

@@ -1,6 +1,7 @@
 #include "global/c_mesh_wii_u.h"
 
 #include "global/c_model.h"
+#include "global/collision_reader.h"
 #include "mem/manager.h"
 #include "fake.h"
 
@@ -369,4 +370,13 @@ void CMeshWiiU::Load(const void* data) {
     m_IsScaled = false;
     m_IsNonUniform = false;
     m_Scale = 1.0f;
+}
+
+// No copy in main: inlined into CBShapeDataWiiU::Load.
+void ReadBytes(CCollisionReader* reader, void* dst, u32 size) {
+    u8* bytes = static_cast<u8*>(dst);
+    for (u32 i = 0; i < size; i++) {
+        bytes[i] = *reader->m_Cursor;
+        reader->m_Cursor++;
+    }
 }

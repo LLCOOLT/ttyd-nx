@@ -50,7 +50,9 @@ public:
     void enter(Player* player) override;          // 0x7100518960
     void update(Player* player) override;         // 0x710051964c
 
-    bool m_Unused = false;  // 0x4d (the base's tail padding): cleared by the constructor, read nowhere
+    // 0x4d (the base's tail padding): cleared by the constructor; while set, the areas where the hammer hits the map
+    // also get contacts of group 0x12 (EntryPlayerAreaHit).
+    bool m_EntersMapHit = false;
 };
 
 class Idle : public State {

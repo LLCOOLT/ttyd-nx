@@ -9,6 +9,8 @@
 #include "math/math.h"
 #include "snd/gogo_s.h"
 #include "sys/system.h"
+#include "wld/cam/listener.h"
+#include "wld/manager.h"
 
 namespace wld {
 namespace cam {
@@ -734,6 +736,13 @@ static f32 CalcSwingRate(f32 count, f32 frames) {
     f32 angle = ((((count * count) / frames) * 3.141592f * 4.0f) / ((frames * 15.0f) / 100.0f)) * 0.3f;
     f32 cosine = CalcSwingCosRad(angle);
     return (((frames - count) * ((frames - count) * cosine)) / (frames * frames)) * 0.5f + 0.0f;
+}
+
+void SetListenerPos(wld::Manager* world, s32 level, f32 x, f32 y, f32 z) {
+    MainCamera* state = world->m_CamManager->m_States[level];
+    state->m_Listener.m_SmoothMove = false;
+    state->m_Listener.m_Pos = math::Vec3(x, y, z);
+    snd::SetListener(x, y, z, 0.0f);
 }
 
 }  // namespace cam

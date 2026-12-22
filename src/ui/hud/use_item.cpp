@@ -253,140 +253,183 @@ void UseItemUpdateOpen(UseItem* self, const UseItemParty* parties) {
     self->m_Busy = 2;
 }
 
+// The sound of the finger's move.
+static inline void PlaySlotSound(UseItem* self) {
+    snd::se::Play("", self->m_FromMenu ? "SE_SYS_Menu_Cursor_S" : "SE_SYS_Cursor", snd::Fade(0.0f), 0.0f, 1.0f);
+}
+
+// Moves the finger from slot `prev` to slot `next`: the two slots' animations and the sound.
+static inline void MoveSlot(UseItem* self, s32 prev, s32 next) {
+    if (prev != next) {
+        if (prev >= 0) {
+            self->playSlotAnim(prev, "Default", 0, false);
+        }
+        if (next >= 0) {
+            self->playSlotAnim(next, "Select", 0, false);
+        }
+        PlaySlotSound(self);
+    }
+}
+
 void UseItemUpdateSelect(UseItem* self, const UseItemParty* parties) {
     auto& cursor = *reinterpret_cast<s32*>(&self->pad_49c);
     auto& timer = *reinterpret_cast<s32*>(&self->pad_4a0);
     auto& cursorPos = *reinterpret_cast<math::Vec2*>(&self->pad_4a8[1]);
 
-    u32 trigger = hid::g_Manager->m_PadTrigger;
+    const hid::Manager* pad = hid::g_Manager;
+    u32 trigger = pad->m_PadTrigger;
     if (trigger & 0x2) {
         snd::se::Play("", self->m_FromMenu ? "SE_SYS_Menu_Item_Cancel" : "SE_SYS_Cancel", snd::Fade(0.0f), 0.0f,
                       1.0f);
         self->m_Item = 0;
         self->m_Busy = 0;
         self->m_Result = 2;
-    } else if (trigger & 0x1) {
-        pouch::PouchData** pouchGot = &pouch::g_PouchData;
-        snd::se::Play("", self->m_FromMenu ? "SE_SYS_Menu_Item_Decide_Use" : "SE_SYS_Decide_Middle",
-                      snd::Fade(0.0f), 0.0f, 1.0f);
-        pouch::PouchData* pouch = *pouchGot;
-        s32 following = pouch->followingParty;
-        u32 slotCount = 0;
-        for (s32 i = 0; i < 7; i++) {
-            if (following == parties[i].party) {
-                self->m_PartySlots[slotCount++] = &parties[i];
-            }
-        }
-        for (s32 i = 0; i < 7; i++) {
-            if (following != parties[i].party && InParty(pouch->party[parties[i].party])) {
-                self->m_PartySlots[slotCount++] = &parties[i];
-            }
-        }
-
-        s16 hp;
-        s16 maxHp;
-        bool hpLow;
-        s32 slot = cursor - 1;
-        // FAKE: keeps cursor - 1 alive so clang emits subs w8, w8, #1; b.lt instead of cmp w8, #0; b.le; sub.
-        FAKE_VALUE(slot);
-        if (slot >= 0) {
-            s32 member = self->m_PartySlots[slot]->party;
-            pouch::PouchParty& party = pouch->party[member];
-            party.hp = std::min<s16>(party.hp + UseItemData(self->m_Item)->hpGain, party.maxHp);
-            pouch::PouchData* data = pouch::g_PouchData;
-            data->fp = std::min<s16>(data->fp + UseItemData(self->m_Item)->fpGain, data->maxFp);
-            data = pouch::g_PouchData;
-            s32 ap = data->ap + UseItemData(self->m_Item)->spGain;
-            if (static_cast<s16>(ap) < 0) {
-                ap = 0;
-            }
-            data->ap = std::min<s16>(ap, data->maxAp);
-            hp = pouch::g_PouchData->party[member].hp;
-            maxHp = pouch::g_PouchData->party[member].maxHp;
-            hpLow = hp < maxHp;
-        } else {
-            s16 newHp = std::min<s16>(pouch->hp + UseItemData(self->m_Item)->hpGain, pouch->maxHp);
-            s16 oldHp = pouch->hp;
-            pouch->hp = newHp;
-            if (oldHp > 0 && newHp <= 0) {
-                if (pouch->gameoverNoCheck) {
-                    pouch->gameoverIsLeft = false;
-                } else if (wld::fld::player::g_Manager != nullptr &&
-                           wld::fld::player::g_Manager->find("mario") != nullptr) {
-                    pouch->gameoverIsLeft =
-                        wld::fld::player::g_Manager->find("mario")->m_Direction.isLeft();
-                } else {
-                    pouch->gameoverIsLeft = false;
-                }
-            }
-            pouch::PouchData* data = pouch::g_PouchData;
-            data->fp = std::min<s16>(data->fp + UseItemData(self->m_Item)->fpGain, data->maxFp);
-            data = pouch::g_PouchData;
-            s32 ap = data->ap + UseItemData(self->m_Item)->spGain;
-            if (static_cast<s16>(ap) < 0) {
-                ap = 0;
-            }
-            data->ap = std::min<s16>(ap, data->maxAp);
-            hp = pouch::g_PouchData->hp;
-            maxHp = pouch::g_PouchData->maxHp;
-            hpLow = hp < maxHp;
-        }
-        s16 fp = pouch::g_PouchData->fp;
-        s16 maxFp = pouch::g_PouchData->maxFp;
-        // FAKE: keeps hp < maxHp as a cset before getAs<ResElf> instead of folding into ccmp.
-        FAKE_VALUE(hpLow);
-        bool fpPinch = fp < maxFp && fp < 6;
-        if (UseItemData(self->m_Item)->hpGain != 0) {
-            self->playSlotAnim(cursor, ((hp < 6) && hpLow) ? "Hp_Pinch" : "Hp_Default", 1, false);
-            self->playSlotAnim(cursor, "Hp_Change", 2, true);
-        }
-        if (UseItemData(self->m_Item)->fpGain != 0) {
-            self->playSlotAnim(0, fpPinch ? "Fp_Pinch" : "Fp_Default", 3, false);
-            self->playSlotAnim(0, "Fp_Change", 4, true);
-        }
-        timer = 0;
-        self->m_Busy = 4;
-        self->m_Result = 1;
-        snd::se::Play("", *reinterpret_cast<const char* const*>(UseItemData(self->m_Item)->pad_68),
-                      snd::Fade(0.0f), 0.0f, 1.0f);
-        self->playSlotAnim(cursor, "Push", 0, false);
     } else {
-        u32 repeat = hid::g_Manager->m_PadRepeat;
-        s32 prev;
-        s32 next;
-        u32 repUp = repeat & 0x88000;
-        // FAKE: keeps repeat & 0x88000 in a register so clang emits and; cbz instead of tst; b.eq.
-        FAKE_VALUE(repUp);
-        if (repUp != 0) {
-            prev = cursor;
-            next = prev - 1;
-            cursor = next;
-            if (next < 0) {
-                next = self->m_PartyCount;
-                u32 trigUp = trigger & 0x88000;
-                // FAKE: keeps trigger & 0x88000 in a register so clang emits and; cbnz instead of tst; b.ne.
-                FAKE_VALUE(trigUp);
-                cursor = next;
-                if (trigUp == 0 && next > prev) {
-                    cursor = prev;
-                    goto update_cursor;
+        // FAKE: main has the address of g_PouchData in a register from here on (docs/FAKES.md).
+        FAKE_USE_VOLATILE(&pouch::g_PouchData);
+        if (trigger & 0x1) {
+            snd::se::Play("", self->m_FromMenu ? "SE_SYS_Menu_Item_Decide_Use" : "SE_SYS_Decide_Middle",
+                          snd::Fade(0.0f), 0.0f, 1.0f);
+            pouch::PouchData* pouch = pouch::g_PouchData;
+            s32 following = pouch->followingParty;
+            u32 slotCount = 0;
+            for (s32 i = 0; i < 7; i++) {
+                if (following == parties[i].party) {
+                    self->m_PartySlots[slotCount++] = &parties[i];
                 }
             }
-        } else {
-            u32 repDown = repeat & 0x110000;
-            // FAKE: keeps repeat & 0x110000 in a register so clang emits and; cbz instead of tst; b.eq.
-            FAKE_VALUE(repDown);
-            if (repDown != 0) {
-                prev = cursor;
-                next = prev >= self->m_PartyCount ? 0 : prev + 1;
-                if (!(trigger & 0x110000) && next < prev) {
-                    next = prev;
+            for (s32 i = 0; i < 7; i++) {
+                if (following != parties[i].party && InParty(pouch->party[parties[i].party])) {
+                    self->m_PartySlots[slotCount++] = &parties[i];
                 }
-                cursor = next;
+            }
+
+            s16 hp;
+            s16 maxHp;
+            bool hpLow;
+            s32 slot = cursor - 1;
+            if (cursor <= 0) {
+                u16 beforeHp = pouch->hp;
+                const wld::fld::item::ItemData* item = UseItemData(self->m_Item);
+                s16 oldHp = pouch->hp;
+                s16 limit = pouch->maxHp;
+                s32 gained = item->hpGain + beforeHp;
+                // FAKE: keeps the sum 32 bits wide, with the gain as its first operand.
+                FAKE_VALUE(gained);
+                s16 newHp = std::min<s16>(gained, limit);
+                pouch->hp = newHp;
+                if (oldHp > 0 && newHp <= 0) {
+                    if (pouch->gameoverNoCheck) {
+                        pouch->gameoverIsLeft = false;
+                    } else if (wld::fld::player::g_Manager != nullptr &&
+                               wld::fld::player::g_Manager->find("mario") != nullptr) {
+                        pouch->gameoverIsLeft =
+                            wld::fld::player::g_Manager->find("mario")->m_Direction.isLeft();
+                    } else {
+                        pouch->gameoverIsLeft = false;
+                    }
+                }
+                pouch::PouchData* data = pouch::g_PouchData;
+                s16 oldFp = data->fp;
+                s32 newFp = UseItemData(self->m_Item)->fpGain + oldFp;
+                if (static_cast<s16>(newFp) > data->maxFp) {
+                    newFp = data->maxFp;
+                }
+                data->fp = newFp;
+                data = pouch::g_PouchData;
+                s32 ap = data->ap + UseItemData(self->m_Item)->spGain;
+                if (static_cast<s16>(ap) < 0) {
+                    ap = 0;
+                }
+                data->ap = std::min<s16>(ap, data->maxAp);
+                hp = pouch::g_PouchData->hp;
+                maxHp = pouch::g_PouchData->maxHp;
+                hpLow = hp < maxHp;
             } else {
-                if (self->m_FromMenu) {
+                s32 member = self->m_PartySlots[slot]->party;
+                pouch::PouchParty& party = pouch->party[member];
+                s16 oldHp = party.hp;
+                s32 newHp = UseItemData(self->m_Item)->hpGain + oldHp;
+                if (static_cast<s16>(newHp) > party.maxHp) {
+                    newHp = party.maxHp;
+                }
+                party.hp = newHp;
+                pouch::PouchData* data = pouch::g_PouchData;
+                s16 oldFp = data->fp;
+                s32 newFp = UseItemData(self->m_Item)->fpGain + oldFp;
+                if (static_cast<s16>(newFp) > data->maxFp) {
+                    newFp = data->maxFp;
+                }
+                data->fp = newFp;
+                data = pouch::g_PouchData;
+                s32 ap = data->ap + UseItemData(self->m_Item)->spGain;
+                if (static_cast<s16>(ap) < 0) {
+                    ap = 0;
+                }
+                data->ap = std::min<s16>(ap, data->maxAp);
+                hp = pouch::g_PouchData->party[member].hp;
+                maxHp = pouch::g_PouchData->party[member].maxHp;
+                hpLow = hp < maxHp;
+            }
+            s16 fp = pouch::g_PouchData->fp;
+            s16 maxFp = pouch::g_PouchData->maxFp;
+            bool fpPinch = fp < maxFp && fp < 6;
+            if (UseItemData(self->m_Item)->hpGain != 0) {
+                const char* anim = ((hp < 6) && hpLow) ? "Hp_Pinch" : "Hp_Default";
+                self->playSlotAnim(cursor, anim, 1, false);
+                self->playSlotAnim(cursor, "Hp_Change", 2, true);
+            }
+            if (UseItemData(self->m_Item)->fpGain != 0) {
+                self->playSlotAnim(0, fpPinch ? "Fp_Pinch" : "Fp_Default", 3, false);
+                self->playSlotAnim(0, "Fp_Change", 4, true);
+            }
+            timer = 0;
+            self->m_Busy = 4;
+            self->m_Result = 1;
+            snd::se::Play("", *reinterpret_cast<const char* const*>(UseItemData(self->m_Item)->pad_68),
+                          snd::Fade(0.0f), 0.0f, 1.0f);
+            self->playSlotAnim(cursor, "Push", 0, false);
+        } else {
+            u32 repeat = pad->m_PadRepeat;
+            // FAKE: main reads the repeated keys before it sets the mask up, and masks with `and` and `cbz`:
+            // FAKE_VALUE keeps the masked values in registers (also below).
+            u32 upMask = 0x88000;
+            FAKE_VALUE2(upMask, repeat);
+            u32 repUp = repeat & upMask;
+            FAKE_VALUE(repUp);
+            if (repUp != 0) {
+                s32 prev = cursor;
+                s32 next = prev - 1;
+                cursor = next;
+                if (prev <= 0) {
+                    next = self->m_PartyCount;
+                    FAKE_VALUE(trigger);
+                    u32 trigUp = trigger & upMask;
+                    FAKE_VALUE(trigUp);
+                    cursor = next;
+                    if (trigUp == 0 && next > prev) {
+                        // FAKE: keeps the store of `prev` from becoming a select.
+                        FAKE_BARRIER();
+                        next = prev;
+                        cursor = next;
+                    }
+                }
+                MoveSlot(self, prev, next);
+            } else {
+                u32 repDown = repeat & 0x110000;
+                FAKE_VALUE(repDown);
+                if (repDown != 0) {
+                    u32 trigDown = trigger & 0x110000;
+                    s32 prev = cursor;
+                    s32 next = prev >= self->m_PartyCount ? 0 : prev + 1;
+                    if (trigDown == 0 && next < prev) {
+                        next = prev;
+                    }
+                    cursor = next;
+                    MoveSlot(self, prev, next);
+                } else if (self->m_FromMenu) {
                     u32 btn = pouch::g_PouchData->buttonTrigger;
-                    // FAKE: keeps buttonTrigger full 32-bit load (ldr w8) instead of narrowing to ldrb w8.
+                    // FAKE: keeps the 32-bit load (not a byte).
                     FAKE_VALUE(btn);
                     if (btn & 1) {
                         self->m_Result = 3;
@@ -394,23 +437,11 @@ void UseItemUpdateSelect(UseItem* self, const UseItemParty* parties) {
                         self->close();
                     }
                 }
-                goto update_cursor;
             }
-        }
-        if (prev != next) {
-            if (prev >= 0) {
-                self->playSlotAnim(prev, "Default", 0, false);
-            }
-            if (next >= 0) {
-                self->playSlotAnim(next, "Select", 0, false);
-            }
-            snd::se::Play("", self->m_FromMenu ? "SE_SYS_Menu_Cursor_S" : "SE_SYS_Cursor", snd::Fade(0.0f), 0.0f,
-                          1.0f);
         }
     }
 
     // The finger points at the selected slot.
-update_cursor:
     std::string lct = "Lct_MAR";
     if (cursor > 0) {
         lct = "Lct_Party" + std::to_string(cursor);

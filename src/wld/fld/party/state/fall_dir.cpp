@@ -30,9 +30,7 @@ void FallDir::enter(Party* party) {
     hitObj.isResolved = false;
     hitObj.m_Rising = false;
     hitObj.m_Airborne = true;
-    for (s32 i = 0; i < 5; i++) {
-        hitObj.pushes[i] = math::Vec3(0.0f, 0.0f, 0.0f);
-    }
+    hitObj.clearPushes();
     hitObj.pushCount = 0;
     const chr::JumpData* data = party->m_Jump.data;
     std::memcpy(party->m_Jump.params, data->fallParams, sizeof(party->m_Jump.params));

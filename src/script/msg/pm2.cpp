@@ -1293,6 +1293,18 @@ static inline s32& RefBattleIndex(as::Variable& indexVar, as::Variable& windowVa
     return indexVar.m_Value.i;
 }
 
+// The same for the frame count of the PrintBattle that waits: `frameVar` becomes a float (as refFloat).
+// FAKE: as RefBattleIndex (docs/FAKES.md): main takes the sxtw of `idx` and the window's address between
+// the clear and the store of the type.
+static inline f32& RefBattleFrame(as::Variable& frameVar, as::Variable& windowVar, s32 index, s64& idx, s32*& window) {
+    frameVar.clear();
+    idx = index;
+    FAKE_VALUE(idx);
+    window = &windowVar.m_Value.i;
+    frameVar.m_Type = as::Variable::TYPE_FLOAT;
+    return frameVar.m_Value.f;
+}
+
 // The work of the battle Print natives: on the first call the message takes the settings of the
 // Toge*, Index* and voice natives, then it opens as unit `index`'s and its window is added to
 // g_MessageIndices, waiting until it closes (or for `waitFrame` frames when `HasWaitFrame`).
@@ -1335,18 +1347,25 @@ static inline __attribute__((always_inline)) void PrintBattleCore(s32 index, con
         Plain ? RefBattleIndex(as::Context::current()->m_NativeWorks[3], windowVar, index, idx, plainWindow) : otherIndex;
     // The plain PrintBattle takes the work references from the variables again here (after
     // `idx`), so the adds of their addresses follow the sxtw as in main.
-    s32& window = Plain ? *plainWindow : window0;
-    s32& state = Plain ? stateVar.m_Value.i : state0;
-    s32& toge = Plain ? togeVar.m_Value.i : toge0;
+    s32& window1 = Plain ? *plainWindow : window0;
+    s32& state1 = Plain ? stateVar.m_Value.i : state0;
+    s32& toge1 = Plain ? togeVar.m_Value.i : toge0;
     s32& msgIndex = AutoBlend ? msgContext->m_NativeWorks[3].refInt() : plainIndex;
     as::string voice(msg::pm2::g_Voice.c_str());
     f32 pan = s_VoicePan;
     s32 localPhase = 0;
     f32 localFrame = 0.0f;
     s32& phase = HasWaitFrame ? as::Context::current()->m_NativeWorks[4].refInt() : localPhase;
-    f32& frame = HasWaitFrame ? as::Context::current()->m_NativeWorks[5].refFloat() : localFrame;
-    const char* speaker = reinterpret_cast<const char*>(HasWaitFrame ? static_cast<intptr_t>(index) : idx);
-    s32 unitIdx = HasWaitFrame ? index : static_cast<s32>(idx);
+    s32* waitWindow = nullptr;
+    f32& frame = HasWaitFrame
+                     ? RefBattleFrame(as::Context::current()->m_NativeWorks[5], windowVar, index, idx, waitWindow)
+                     : localFrame;
+    // The PrintBattle that waits takes the work references again here, as the plain one does above.
+    s32& window = HasWaitFrame ? *waitWindow : window1;
+    s32& state = HasWaitFrame ? stateVar.m_Value.i : state1;
+    s32& toge = HasWaitFrame ? togeVar.m_Value.i : toge1;
+    const char* speaker = reinterpret_cast<const char*>(static_cast<intptr_t>(idx));
+    s32 unitIdx = static_cast<s32>(idx);
     BTLUNIT* unit = (AutoBlend || IsParty) ? wld::btl::g_BattleWork->getUnit(unitIdx) : nullptr;
     if (IsParty) {
         strcpy(s_BattlePartyMessage, label);
@@ -1383,46 +1402,45 @@ static inline __attribute__((always_inline)) void PrintBattleCore(s32 index, con
     }
     if (HasWaitFrame) {
         frame += pouch::g_PouchData->fieldTimeStep;
-        if (phase == 1) {
-            KeepAutoBlendPose(unit);
-            as::Context* context = as::Context::current();
-            if (waitFrame <= frame) {
-                context->done();
-            } else {
-                context->wait();
-            }
-            return;
+    }
+    if (!HasWaitFrame || phase == 0) {
+        s32 closed;
+        {
+            bool first = as::Context::running()->isFirstCall();
+            math::Vec3 pos(x, y, z);
+            closed = msg::pm2::PrintCore(first, &window, &state, reinterpret_cast<u32*>(&toge), msgIndex, &pos,
+                                         msg::pm2::PRINT_BATTLE, label, nullptr, speaker, wld::chr::ChrHandle(),
+                                         msg::pm2::PrintValues(), voice.c_str(), "会話", "静止", pan);
         }
-    }
-    bool first = as::Context::running()->isFirstCall();
-    math::Vec3 pos(x, y, z);
-    s32 closed = msg::pm2::PrintCore(first, &window, &state, reinterpret_cast<u32*>(&toge), msgIndex, &pos,
-                                     msg::pm2::PRINT_BATTLE, label, nullptr, speaker,
-                                     wld::chr::ChrHandle(), msg::pm2::PrintValues(), voice.c_str(), "会話", "静止",
-                                     pan);
-    if (as::Context::running()->isFirstCall()) {
-        msg::pm2::g_MessageIndices.push_back(window);
-    }
-    if (HasWaitFrame) {
+        if (as::Context::running()->isFirstCall()) {
+            msg::pm2::g_MessageIndices.push_back(window);
+        }
         if (!closed) {
             KeepAutoBlendPose(unit);
-        } else {
-            // FIXME: the game does not test m_AnimeAutoBlend here.
+            as::Context::running()->wait();
+            return;
+        }
+        if (HasWaitFrame) {
+            // The game does not test m_AnimeAutoBlend here.
             GetTalkParts(unit)->changeTalkPose(unit->m_AnimeAutoBlendPose, 0, false);
             phase = 1;
+            as::Context::running()->wait();
+            return;
         }
-        as::Context::current()->wait();
-        return;
-    }
-    if (!closed) {
+        if (AutoBlend) {
+            unit->m_AnimeAutoBlendEnabled = false;
+        }
+        as::Context::current()->done();
+    } else if (phase == 1) {
         KeepAutoBlendPose(unit);
-        as::Context::current()->wait();
-        return;
+        f32 elapsed = frame;
+        as::Context* context = as::Context::current();
+        if (elapsed < waitFrame) {
+            context->wait();
+        } else {
+            context->done();
+        }
     }
-    if (AutoBlend) {
-        unit->m_AnimeAutoBlendEnabled = false;
-    }
-    as::Context::current()->done();
 }
 
 // 0x710068f9c0

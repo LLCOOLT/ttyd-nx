@@ -182,7 +182,9 @@ void View::setRotCamRad(const math::Vec3& eye, const math::Vec3& rotRad) {
 }
 
 void View::calcTargetDeg() {
-    m_TargetRotRad = DegreeToRadian(m_TargetRotDeg);
+    m_TargetRotRad._v = nn::util::neon::VectorSetLanes(nn::util::DegreeToRadian(m_TargetRotDeg.GetX()),
+                                                       nn::util::DegreeToRadian(m_TargetRotDeg.GetY()),
+                                                       nn::util::DegreeToRadian(m_TargetRotDeg.GetZ()));
     calcTarget(false);
 }
 
@@ -537,30 +539,124 @@ void View::getEyeAndDir(math::Vec3* eye, math::Vec3* dir) const {
     dir->_v = Normalized(math::Vec3(lookAt) - math::Vec3(lookEye))._v;
 }
 
+// Defined here, not in the header: main's callers inline it only after the link.
+nn::util::Vector3fType View::getDir() const {
+    nn::util::Vector3fType eyeAndDir[2];
+    getEyeAndDir(static_cast<math::Vec3*>(&eyeAndDir[0]), static_cast<math::Vec3*>(&eyeAndDir[1]));
+    return eyeAndDir[1];
+}
+
+// The SDK's MatrixInverse4x3 (0 for a singular matrix) with the transposed rotation's
+// products in main's order.
+static inline float32x4x4_t InvLocal(float32x4x4_t m) {
+    float32x4_t r1_yzxw = nn::util::neon::VectorSwizzle(
+        m.val[1], nn::util::neon::detail::SwizzleYZ, nn::util::neon::detail::SwizzleXW);
+    float32x4_t r0_r1 = vmulq_f32(m.val[0], r1_yzxw);
+    float32x4_t r2_zxyw = nn::util::neon::VectorSwizzle(
+        m.val[2], nn::util::neon::detail::SwizzleZX, nn::util::neon::detail::SwizzleYW);
+    float32x4_t p0 = vmulq_f32(r0_r1, r2_zxyw);
+    float32x4_t r1_zxyw = nn::util::neon::VectorSwizzle(
+        m.val[1], nn::util::neon::detail::SwizzleZX, nn::util::neon::detail::SwizzleYW);
+    float32x4_t r2_yzxw = nn::util::neon::VectorSwizzle(
+        m.val[2], nn::util::neon::detail::SwizzleYZ, nn::util::neon::detail::SwizzleXW);
+    // FAKE: FAKE_VALUE_FP (docs/FAKES.md): rank r0 after r1_zxyw so Reassociate keeps r1_zxyw * r0.
+    float32x4_t r0 = m.val[0];
+    FAKE_VALUE_FP(r0);
+    float32x4_t p1 = vmulq_f32(vmulq_f32(r1_zxyw, r0), r2_yzxw);
+    float32x4_t detTerm = vsubq_f32(p0, p1);
+    float32x2_t detPair = vpadd_f32(vget_low_f32(detTerm), vget_high_f32(detTerm));
+    float32x2_t det2 = vadd_f32(detPair, vdup_lane_f32(detPair, 1));
+    float32x4_t det4 = vdupq_lane_f32(det2, 0);
+
+    float32x4_t rcp = vrecpeq_f32(det4);
+    rcp = vmulq_f32(rcp, vrecpsq_f32(rcp, det4));
+    float32x4_t rcpStep2 = vrecpsq_f32(rcp, det4);
+    uint32x4_t isZero = vceqq_f32(det4, vdupq_n_f32(0.0f));
+    rcp = vmulq_f32(rcp, rcpStep2);
+
+    float32x4x4_t t;
+    nn::util::neon::MatrixTranspose4x3(&t, r0, m.val[1], m.val[2]);
+    float32x4_t t1_yzxw = nn::util::neon::VectorSwizzle(
+        t.val[1], nn::util::neon::detail::SwizzleYZ, nn::util::neon::detail::SwizzleXW);
+    float32x4_t t2_zxyw = nn::util::neon::VectorSwizzle(
+        t.val[2], nn::util::neon::detail::SwizzleZX, nn::util::neon::detail::SwizzleYW);
+    float32x4_t c0_mul = vmulq_f32(t1_yzxw, t2_zxyw);
+    float32x4_t t2_yzxw = nn::util::neon::VectorSwizzle(
+        t.val[2], nn::util::neon::detail::SwizzleYZ, nn::util::neon::detail::SwizzleXW);
+    float32x4_t t1_zxyw = nn::util::neon::VectorSwizzle(
+        t.val[1], nn::util::neon::detail::SwizzleZX, nn::util::neon::detail::SwizzleYW);
+    float32x4_t c0 = vfmsq_f32(c0_mul, t2_yzxw, t1_zxyw);
+    float32x4_t row0 = vmulq_f32(rcp, c0);
+
+    float32x4_t t0_zxyw = nn::util::neon::VectorSwizzle(
+        t.val[0], nn::util::neon::detail::SwizzleZX, nn::util::neon::detail::SwizzleYW);
+    float32x4_t c1_mul = vmulq_f32(t2_yzxw, t0_zxyw);
+    float32x4_t t0_yzxw = nn::util::neon::VectorSwizzle(
+        t.val[0], nn::util::neon::detail::SwizzleYZ, nn::util::neon::detail::SwizzleXW);
+    float32x4_t c1 = vfmsq_f32(c1_mul, t0_yzxw, t2_zxyw);
+    float32x4_t row1 = vmulq_f32(rcp, c1);
+
+    float32x4_t c2 = vfmsq_f32(vmulq_f32(t1_zxyw, t0_yzxw), t1_yzxw, t0_zxyw);
+    float32x4_t row2 = vmulq_f32(rcp, c2);
+    float32x4_t tr = m.val[3];
+    float32x4_t row3 = vmulq_laneq_f32(vnegq_f32(row0), tr, 0);
+    row3 = vfmsq_laneq_f32(row3, row1, tr, 1);
+    row3 = vfmsq_laneq_f32(row3, row2, tr, 2);
+
+    float32x4x4_t inverse;
+    inverse.val[0] = vreinterpretq_f32_u32(vbicq_u32(vreinterpretq_u32_f32(row0), isZero));
+    inverse.val[1] = vreinterpretq_f32_u32(vbicq_u32(vreinterpretq_u32_f32(row1), isZero));
+    inverse.val[2] = vreinterpretq_f32_u32(vbicq_u32(vreinterpretq_u32_f32(row2), isZero));
+    inverse.val[3] = vreinterpretq_f32_u32(vbicq_u32(vreinterpretq_u32_f32(row3), isZero));
+    return inverse;
+}
+
+// The SDK's MatrixLookAtRightHanded as math::Mtx43::LookAtRightHanded has it: one negated eye, and all three dot
+// products before the lane inserts.
+// `back` is the vector from the target to the eye.
+static inline void LookAlong(float32x4x4_t* out, float32x4_t eye, float32x4_t back, float32x4_t up) {
+    using namespace nn::util::neon;
+    f32 lengthSquared;
+    float32x4_t axisZ = VectorNormalize(&lengthSquared, back);
+    float32x4_t negEye = vnegq_f32(eye);
+    float32x4_t axisX = VectorNormalize(&lengthSquared, VectorCross(up, axisZ));
+    float32x4_t axisY = VectorCross(axisZ, axisX);
+    float32x2_t dotX = VectorDot(axisX, negEye);
+    float32x2_t dotY = VectorDot(axisY, negEye);
+    float32x2_t dotZ = VectorDot(axisZ, negEye);
+    axisX = vsetq_lane_f32(vget_lane_f32(dotX, 1), axisX, 3);
+    axisY = vsetq_lane_f32(vget_lane_f32(dotY, 1), axisY, 3);
+    axisZ = vsetq_lane_f32(vget_lane_f32(dotZ, 1), axisZ, 3);
+    MatrixTranspose4x3(out, axisX, axisY, axisZ);
+}
+
+static inline void LookAt(float32x4x4_t* out, float32x4_t eye, float32x4_t target, float32x4_t up) {
+    LookAlong(out, eye, vsubq_f32(eye, target), up);
+}
+
 __attribute__((always_inline)) void View::updateMatrices() {
-    math::Vec3 eye;
-    math::Vec3 up;
-    math::Vec3 at;
-    if (!getExtLookAt(&eye, &up, &at)) {
-        eye = m_Eye;
-        up = m_Up;
-        at = m_At;
-    }
-    nn::util::neon::MatrixLookAtRightHanded(&m_ViewMtx->_m, eye._v, at._v, up._v);
     if (m_ShakeOffset != nullptr) {
         m_ViewMtx->set_axis_w(m_ViewMtx->get_axis_w() + *m_ShakeOffset);
     }
-    *m_InvViewMtx = *m_ViewMtx;
-    m_InvViewMtx->Inverse();
     ViewProjMtx(m_ViewProjMtx, m_ViewMtx->_m, m_ProjMtx->_m);
+    static_cast<nn::util::MatrixRowMajor4x3fType&>(*m_InvViewMtx) = *m_ViewMtx;
+    m_InvViewMtx->_m = InvLocal(m_InvViewMtx->_m);
+    const math::Mtx43& invViewMtx = *m_InvViewMtx;
     Projection* projection = m_Projection;
     if (projection->m_IsPerspective) {
-        m_RenderView->SetPerspective(projection->m_FovyRad * projection->m_FovyScale, projection->m_Aspect,
-                                     projection->m_Near, projection->m_Far, *m_InvViewMtx);
+        // Without the fovy scale, unlike Projection::setTypeToPerspective.
+        m_RenderView->SetPerspective(projection->m_FovyRad, projection->m_Aspect, projection->m_Near,
+                                     projection->m_Far, invViewMtx);
     } else {
         m_RenderView->SetOrtho(projection->m_OrthoTop, projection->m_OrthoBottom, projection->m_OrthoLeft,
-                               projection->m_OrthoRight, projection->m_Near, projection->m_Far, *m_InvViewMtx);
+                               projection->m_OrthoRight, projection->m_Near, projection->m_Far, invViewMtx);
     }
+}
+
+// Three angles in degrees as a vector in radians.
+static inline float32x4_t DegreeToRadianLanes(f32 x, f32 y, f32 z) {
+    return nn::util::neon::VectorSetLanes(nn::util::DegreeToRadian(x), nn::util::DegreeToRadian(y),
+                                          nn::util::DegreeToRadian(z));
 }
 
 // 0x710023d100
@@ -570,117 +666,243 @@ void View::calcTarget(bool ignored) {
         return;
     }
     // The eye at the target rotation and distance from the target.
-    f32 pitch = nn::util::DegreeToRadian(m_TargetRotDeg.GetX());
-    f32 yaw = nn::util::DegreeToRadian(m_TargetRotDeg.GetY());
-    f32 horizontal = distance * nn::util::CosEst(pitch);
-    m_Eye = math::Vec3(m_At.GetX() + horizontal * nn::util::SinEst(yaw), m_At.GetY() + distance * nn::util::SinEst(pitch),
-                       m_At.GetZ() + horizontal * nn::util::CosEst(yaw));
-    math::Vec3 dir = (math::Vec3(m_Eye) - math::Vec3(m_At)) * (1.0f / distance);
+    f32 invDistance = 1.0f / distance;
+    math::Vec3 rot(m_TargetRotDeg);
+    f32 pitch = nn::util::DegreeToRadian(rot.get_x());
+    f32 sinPitch, cosPitch;
+    nn::util::SinCosEst(&sinPitch, &cosPitch, pitch);
+    f32 yaw = nn::util::DegreeToRadian(rot.get_y());
+    f32 sinYaw, cosYaw;
+    nn::util::SinCosEst(&sinYaw, &cosYaw, yaw);
+    f32 horizontal = distance * cosPitch;
+    m_Eye._v = nn::util::neon::VectorSetLanes(m_At.GetX() + horizontal * sinYaw, m_At.GetY() + distance * sinPitch,
+                                              m_At.GetZ() + horizontal * cosYaw);
+    math::Vec3 offset = math::Vec3(m_Eye) - math::Vec3(m_At);
+    math::Vec3 back(nn::util::neon::VectorMaskW((offset * invDistance)._v));
+    // The up vector: the upright turned by the twist around the direction. The side vector is
+    // horizontal, so it adds nothing to y; it is as long as the upright (neither has length 1).
+    math::Vec3 side(back.get_z(), 0.0f, -back.get_x());
+    math::Vec3 upright = Normalized(back).Cross(side);
     // The twist is the target rotation's roll, turned the other way.
-    m_TwistDeg = -m_TargetRotDeg.GetZ();
-    m_TwistRad = nn::util::DegreeToRadian(m_TwistDeg);
-    math::Vec3 side = Normalized(math::Vec3(0.0f, 1.0f, 0.0f).Cross(dir));
-    math::Vec3 upright = Normalized(dir.Cross(side));
-    m_Up = upright * nn::util::CosEst(m_TwistRad) + side * nn::util::SinEst(m_TwistRad);
-    // The camera rotation looks back along the direction.
-    m_RotDeg = math::Vec3(-m_TargetRotDeg.GetX(), m_TargetRotDeg.GetY() + 180.0f, m_TwistDeg);
-    m_RotRad = DegreeToRadian(m_RotDeg);
-    // TODO: the rotation's wrap of the yaw into [-180, 180) and the up vector are not checked
-    // against the disassembly (0x710023d100 is 2.4 KB of NEON).
+    f32 twistDeg = -rot.get_z();
+    f32 twistRad = nn::util::DegreeToRadian(twistDeg);
+    m_TwistDeg = twistDeg;
+    m_TwistRad = twistRad;
+    f32 sinTwist, cosTwist;
+    nn::util::SinCosEst(&sinTwist, &cosTwist, twistRad);
+    m_Up._v = nn::util::neon::VectorSetLanes(cosTwist * upright.get_x() - sinTwist * side.get_x(),
+                                             cosTwist * upright.get_y(),
+                                             cosTwist * upright.get_z() - sinTwist * side.get_z());
+    m_RotDeg._v = nn::util::neon::VectorSetLanes(-rot.get_x(), rot.get_y(), twistDeg);
+    m_RotRad._v = nn::util::neon::VectorSetLanes(nn::util::DegreeToRadian(-rot.get_x()), yaw, twistRad);
+    // The view matrix from the new look-at first, then again from the extra look-at if there is one.
+    LookAt(&m_ViewMtx->_m, m_Eye._v, m_At._v, m_Up._v);
+    {
+        nn::util::Vector3f eye;
+        nn::util::Vector3f up;
+        nn::util::Vector3f at;
+        if (getExtLookAt(static_cast<math::Vec3*>(&eye), static_cast<math::Vec3*>(&up),
+                         static_cast<math::Vec3*>(&at))) {
+            LookAt(&m_ViewMtx->_m, eye._v, at._v, up._v);
+        }
+    }
     updateMatrices();
+}
+
+// The SDK's AtanEst polynomial for |x| <= 1.
+static inline float Poly(float x) {
+    using namespace nn::util::detail;
+    float x2 = x * x;
+    float y = AtanCoefficients[0];
+    y = x2 * y - AtanCoefficients[1];
+    y = AtanCoefficients[2] + x2 * y;
+    y = x2 * y - AtanCoefficients[3];
+    y = AtanCoefficients[4] + x2 * y;
+    y = x2 * y - AtanCoefficients[5];
+    y = AtanCoefficients[6] + x2 * y;
+    y = x2 * y - AtanCoefficients[7];
+    y = x2 * y + 1.0f;
+    return x * y;
+}
+
+// nn::util::Atan2Est with the polynomial written out in each octant.
+// FAKE: always_inline (docs/FAKES.md), as for AtanEst: eight polynomial copies.
+__attribute__((always_inline)) static inline float Atan2L(float y, float x) {
+    if (x == 0.0f && y == 0.0f) {
+        return 0.0f;
+    }
+    if (x >= 0.0f) {
+        if (y >= 0.0f) {
+            if (x >= y) {
+                return Poly(y / x);
+            }
+            { float offset = nn::util::detail::FloatPiDivided2; return offset - Poly(x / y); }
+        }
+        y = -y;
+        if (x >= y) {
+            return -Poly(y / x);
+        }
+        { float offset = -nn::util::detail::FloatPiDivided2; return offset + Poly(x / y); }
+    }
+    x = -x;
+    if (y >= 0.0f) {
+        if (x >= y) {
+            { float offset = nn::util::detail::FloatPi; return offset - Poly(y / x); }
+        }
+        { float offset = nn::util::detail::FloatPiDivided2; return offset + Poly(x / y); }
+    }
+    y = -y;
+    if (x >= y) {
+        { float offset = -nn::util::detail::FloatPi; return offset + Poly(y / x); }
+    }
+    { float offset = -nn::util::detail::FloatPiDivided2; return offset - Poly(x / y); }
 }
 
 // 0x710023da6c
 void View::calcLookAt(bool ignored) {
-    math::Vec3 eye(m_Eye);
-    math::Vec3 at(m_At);
-    math::Vec3 offset = eye - at;
-    f32 horizontal = std::sqrt(offset.get_x() * offset.get_x() + offset.get_z() * offset.get_z());
-    m_TargetDistance = std::sqrt(offset.get_x() * offset.get_x() + offset.get_y() * offset.get_y() +
-                                 offset.get_z() * offset.get_z());
-    // The target rotation from the eye's offset to the target.
-    f32 pitch = nn::util::Atan2Est(offset.get_y(), horizontal);
-    f32 yaw = nn::util::Atan2Est(offset.get_x(), offset.get_z());
-    // The twist: the angle of the up vector around the direction.
-    math::Vec3 dir = offset * (1.0f / m_TargetDistance);
-    math::Vec3 side = Normalized(math::Vec3(0.0f, 1.0f, 0.0f).Cross(dir));
-    math::Vec3 upright = Normalized(dir.Cross(side));
+    f32 distance = (math::Vec3(m_At) - math::Vec3(m_Eye)).Length();
+    m_TargetDistance = distance;
+    if (distance == 0.0f) {
+        return;
+    }
+    math::Vec3 back = (math::Vec3(m_Eye) - math::Vec3(m_At)) / distance;
+    f32 pitchDeg = nn::util::RadianToDegree(nn::util::AsinEst(-back.get_y()));
+    f32 yawDeg = nn::util::RadianToDegree(Atan2L(-back.get_x(), back.get_z()));
+    // The twist: the angle of the up vector around the direction, from the untwisted up vector.
+    math::Vec3 forward = -back;
+    math::Vec3 side(forward.get_z(), 0.0f, -forward.get_x());
+    math::Vec3 upright = forward.Cross(side);
     math::Vec3 up(m_Up);
-    f32 twist = nn::util::Atan2Est(up.Dot(side), up.Dot(upright));
-    m_TwistRad = twist;
-    m_TwistDeg = nn::util::RadianToDegree(twist);
-    m_TargetRotRad = math::Vec3(pitch, yaw, -twist);
-    m_TargetRotDeg = RadianToDegree(m_TargetRotRad);
-    // The camera rotation looks back along the direction.
-    m_RotDeg = math::Vec3(-m_TargetRotDeg.GetX(), m_TargetRotDeg.GetY() + 180.0f, m_TwistDeg);
-    m_RotRad = DegreeToRadian(m_RotDeg);
+    f32 cosTwist = up.get_x() * upright.get_x() + up.get_y() * upright.get_y() + up.get_z() * upright.get_z();
+    f32 sinTwist = up.get_x() * side.get_x() + up.get_y() * side.get_y() + up.get_z() * side.get_z();
+    f32 rollDeg = nn::util::RadianToDegree(Atan2L(-sinTwist, cosTwist));
+    // The target's rotation is the camera's looked at from the other side: pitch and twist negated.
+    f32 twistDeg = -rollDeg;
+    float32x4_t targetRotDeg = nn::util::neon::VectorSetLanes(-pitchDeg, -yawDeg, 0.0f);
+    m_TargetRotRad._v = DegreeToRadianLanes(-pitchDeg, -yawDeg, rollDeg);
+    m_TwistDeg = twistDeg;
+    m_TwistRad = nn::util::DegreeToRadian(twistDeg);
+    m_RotDeg._v = nn::util::neon::VectorSetLanes(pitchDeg, -yawDeg, twistDeg);
+    m_TargetRotDeg._v = vsetq_lane_f32(rollDeg, targetRotDeg, 2);
+    m_RotRad._v = DegreeToRadianLanes(pitchDeg, -yawDeg, twistDeg);
+    LookAt(&m_ViewMtx->_m, m_Eye._v, m_At._v, m_Up._v);
     updateMatrices();
 }
 
 // 0x710023e80c
 void View::calcAim(bool ignored) {
-    math::Vec3 offset = math::Vec3(m_Eye) - math::Vec3(m_At);
-    m_TargetDistance = offset.Length();
-    math::Vec3 dir = -Normalized(offset);
-    f32 pitchDeg = nn::util::RadianToDegree(nn::util::AsinEst(dir.get_y()));
-    f32 yawDeg = nn::util::RadianToDegree(-nn::util::Atan2Est(dir.get_x(), dir.get_z()));
-    m_TargetRotDeg = math::Vec3(pitchDeg, yawDeg, m_TwistDeg);
-    m_TargetRotRad = DegreeToRadian(m_TargetRotDeg);
-    m_RotDeg = math::Vec3(-pitchDeg, yawDeg, -m_TwistDeg);
-    m_RotRad = DegreeToRadian(m_RotDeg);
-    // The up vector: +Y twisted around the direction.
-    math::Vec3 back = -dir;
-    math::Vec3 side = Normalized(math::Vec3(0.0f, 1.0f, 0.0f).Cross(back));
-    math::Vec3 upright = Normalized(back.Cross(side));
-    f32 twistRad = nn::util::DegreeToRadian(m_TwistDeg);
-    f32 s, c;
-    nn::util::SinCosEst(&s, &c, twistRad);
-    m_Up = upright * c + side * s;
+    f32 distance = (math::Vec3(m_At) - math::Vec3(m_Eye)).Length();
+    m_TargetDistance = distance;
+    math::Vec3 back = (math::Vec3(m_Eye) - math::Vec3(m_At)) / distance;
+    f32 pitchDeg = nn::util::RadianToDegree(nn::util::AsinEst(-back.get_y()));
+    f32 yawDeg = nn::util::RadianToDegree(Atan2L(-back.get_x(), back.get_z()));
+    math::Vec3 flatSide(back.get_z(), 0.0f, -back.get_x());
+    f32 twistDeg = m_TwistDeg;
+    f32 twistRad = nn::util::DegreeToRadian(twistDeg);
+    math::Vec3 dir = Normalized(back);
+    math::Vec3 side = Normalized(flatSide);
+    math::Vec3 upright = dir.Cross(side);
+    // The target's rotation is the camera's looked at from the other side: pitch and twist negated.
+    m_TargetRotDeg._v = nn::util::neon::VectorSetLanes(-pitchDeg, -yawDeg, -twistDeg);
+    m_TargetRotRad._v = DegreeToRadianLanes(-pitchDeg, -yawDeg, -twistDeg);
+    // The up vector: the upright turned by the twist around the direction (the side vector is
+    // horizontal, so it adds nothing to y).
+    f32 sinTwist, cosTwist;
+    nn::util::SinCosEst(&sinTwist, &cosTwist, twistRad);
+    m_Up._v = nn::util::neon::VectorSetLanes(cosTwist * upright.get_x() - sinTwist * side.get_x(),
+                                             cosTwist * upright.get_y(),
+                                             cosTwist * upright.get_z() - sinTwist * side.get_z());
+    m_RotDeg._v = nn::util::neon::VectorSetLanes(pitchDeg, -yawDeg, twistDeg);
+    m_RotRad._v = nn::util::neon::VectorSetLanes(nn::util::DegreeToRadian(pitchDeg), nn::util::DegreeToRadian(-yawDeg),
+                                                 twistRad);
+    LookAt(&m_ViewMtx->_m, m_Eye._v, m_At._v, m_Up._v);
     updateMatrices();
 }
 
+// The SDK's MatrixSetRotateXyz (angles in radians about x, then y, then z), as calcRotCam has it
+// inlined three times: the (cos(y), 0) pair is multiplied by (1, 0) as well.
+static inline float32x4x4_t RotateXyz(float32x4_t radian) {
+    using namespace ::nn::util::detail;
+    float32x4_t turnsFloat = vmulq_n_f32(radian, Float1Divided2Pi);
+    uint32x4_t isNonNeg = vcgeq_f32(turnsFloat, vdupq_n_f32(0.0f));
+    float32x4_t rounding = vbslq_f32(isNonNeg, vdupq_n_f32(0.5f), vdupq_n_f32(-0.5f));
+    int32x4_t turns = vcvtq_s32_f32(vaddq_f32(turnsFloat, rounding));
+    float32x4_t x = vfmsq_f32(radian, vcvtq_f32_s32(turns), vdupq_n_f32(Float2Pi));
+    uint32x4_t gtPi2 = vcgtq_f32(x, vdupq_n_f32(FloatPiDivided2));
+    x = vbslq_f32(gtPi2, vsubq_f32(vdupq_n_f32(FloatPi), x), x);
+    uint32x4_t ltNegPi2 = vcgtq_f32(vdupq_n_f32(-FloatPiDivided2), x);
+    x = vbslq_f32(ltNegPi2, vsubq_f32(vdupq_n_f32(-FloatPi), x), x);
+    uint32x4_t notReflected = vbicq_u32(vmvnq_u32(ltNegPi2), gtPi2);
+    float32x4_t x2 = vmulq_f32(x, x);
+    float32x4_t s = vdupq_n_f32(-SinCoefficients[0]);
+    s = vfmaq_f32(vdupq_n_f32(SinCoefficients[1]), s, x2);
+    s = vfmaq_f32(vdupq_n_f32(-SinCoefficients[2]), s, x2);
+    s = vfmaq_f32(vdupq_n_f32(SinCoefficients[3]), s, x2);
+    s = vfmaq_f32(vdupq_n_f32(-SinCoefficients[4]), s, x2);
+    s = vfmaq_f32(vdupq_n_f32(1.0f), s, x2);
+    s = vmulq_f32(x, s);
+    float32x4_t c = vdupq_n_f32(-CosCoefficients[0]);
+    c = vfmaq_f32(vdupq_n_f32(CosCoefficients[1]), c, x2);
+    c = vfmaq_f32(vdupq_n_f32(-CosCoefficients[2]), c, x2);
+    c = vfmaq_f32(vdupq_n_f32(CosCoefficients[3]), c, x2);
+    c = vfmaq_f32(vdupq_n_f32(-CosCoefficients[4]), c, x2);
+    c = vfmaq_f32(vdupq_n_f32(1.0f), c, x2);
+    c = vbslq_f32(notReflected, c, vnegq_f32(c));
+    float32x4x4_t m;
+    float32x2_t cy = vdup_n_f32(vgetq_lane_f32(c, 1));
+    float32x2_t cy_cy = vset_lane_f32(vgetq_lane_f32(c, 1), cy, 1);
+    float32x2_t c_hi = vget_high_f32(c);
+    float32x2_t czsz = vget_low_f32(vzip2q_f32(c, s));
+    float32x2_t s_hi = vget_high_f32(s);
+    float32x2_t row0_lo = vmul_f32(czsz, cy_cy);
+    float32x2_t sy = vdup_n_f32(vgetq_lane_f32(s, 1));
+    float32x2_t sy_0 = vset_lane_f32(0.0f, sy, 1);
+    float32x2_t cy_0 = vset_lane_f32(0.0f, cy, 1);
+    float32x2_t sy_sy = vset_lane_f32(vgetq_lane_f32(s, 1), sy, 1);
+    float32x2_t row0_hi = vmul_f32(sy_0, float32x2_t{-1.0f, 0.0f});
+    float32x2_t q_lo = vmul_f32(sy_sy, czsz);
+    float32x2_t q_hi = vmul_f32(cy_0, float32x2_t{1.0f, 0.0f});
+    m.val[0] = vcombine_f32(row0_lo, row0_hi);
+    float32x2_t szcz2 = vzip1_f32(s_hi, c_hi);
+    float32x4_t q = vcombine_f32(q_lo, q_hi);
+    float32x4_t szcz = vcombine_f32(szcz2, vdup_n_f32(0.0f));
+    float32x4_t q_sx = vmulq_laneq_f32(q, s, 0);
+    float32x4_t szcz_cx = vmulq_laneq_f32(szcz, c, 0);
+    float32x4_t szcz_cx_n = vmulq_f32(szcz_cx, float32x4_t{-1.0f, 1.0f, 0.0f, 0.0f});
+    m.val[1] = vaddq_f32(szcz_cx_n, q_sx);
+    float32x4_t szcz_sx = vmulq_laneq_f32(szcz, s, 0);
+    float32x4_t szcz_sx_n = vmulq_f32(szcz_sx, float32x4_t{1.0f, -1.0f, 0.0f, 0.0f});
+    float32x4_t q_cx = vmulq_laneq_f32(q, c, 0);
+    m.val[2] = vaddq_f32(szcz_sx_n, q_cx);
+    m.val[3] = vdupq_n_f32(0.0f);
+    return m;
+}
+
 // 0x710023f490
-// FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
-// would inline this draft otherwise (smaller than the original, or another shape).
-// 0x710023f490
-__attribute__((noinline)) void View::calcRotCam(bool ignored) {
-    f32 pitch = nn::util::DegreeToRadian(-m_RotDeg.GetX());
-    f32 yaw = nn::util::DegreeToRadian(m_RotDeg.GetY());
+void View::calcRotCam(bool ignored) {
+    math::Vec3 rot(m_RotDeg);
+    f32 sinPitch, cosPitch;
+    nn::util::SinCosEst(&sinPitch, &cosPitch, nn::util::DegreeToRadian(-rot.get_x()));
+    f32 sinYaw, cosYaw;
+    nn::util::SinCosEst(&sinYaw, &cosYaw, nn::util::DegreeToRadian(rot.get_y()));
+    m_TwistDeg = rot.get_z();
+    m_TwistRad = nn::util::DegreeToRadian(rot.get_z());
+    // The target's rotation is the camera's looked at from the other side: pitch and twist negated.
+    m_TargetRotDeg._v = nn::util::neon::VectorSetLanes(-rot.get_x(), rot.get_y(), -rot.get_z());
+    m_TargetRotRad._v = DegreeToRadianLanes(-rot.get_x(), rot.get_y(), -rot.get_z());
+    // The target at the rotation and target distance in front of the eye.
     f32 distance = m_TargetDistance;
-    f32 horizontal = distance * nn::util::CosEst(pitch);
-    m_At = math::Vec3(m_Eye.GetX() - horizontal * nn::util::SinEst(yaw),
-                      m_Eye.GetY() - distance * nn::util::SinEst(pitch),
-                      m_Eye.GetZ() - horizontal * nn::util::CosEst(yaw));
-    m_TwistDeg = m_RotDeg.GetZ();
-    m_TwistRad = nn::util::DegreeToRadian(-m_TwistDeg);
-    math::Vec3 rotRad = DegreeToRadian(m_RotDeg);
-    math::Mtx43 rot;
-    {
-        float32x4_t s, c;
-        nn::util::neon::VectorSinCosEst(&s, &c, rotRad._v);
-        f32 sx = vgetq_lane_f32(s, 0);
-        f32 sy = vgetq_lane_f32(s, 1);
-        f32 sz = vgetq_lane_f32(s, 2);
-        f32 cx = vgetq_lane_f32(c, 0);
-        f32 cy = vgetq_lane_f32(c, 1);
-        f32 cz = vgetq_lane_f32(c, 2);
-        float32x2_t czsz = {cz, sz};
-        float32x4_t szcz = vcombine_f32(float32x2_t{sz, cz}, vdup_n_f32(0.0f));
-        float32x4_t q =
-            vcombine_f32(vmul_f32(vdup_n_f32(sy), czsz), vmul_f32(float32x2_t{cy, 0.0f}, float32x2_t{1.0f, 0.0f}));
-        float32x4_t row1 =
-            vaddq_f32(vmulq_f32(vmulq_n_f32(szcz, cx), float32x4_t{-1.0f, 1.0f, 0.0f, 0.0f}), vmulq_n_f32(q, sx));
-        float32x4_t row2 =
-            vaddq_f32(vmulq_f32(vmulq_n_f32(szcz, sx), float32x4_t{1.0f, -1.0f, 0.0f, 0.0f}), vmulq_n_f32(q, cx));
-        rot._m.val[0] = vcombine_f32(vmul_f32(vdup_n_f32(cy), czsz),
-                                     vmul_f32(float32x2_t{sy, 0.0f}, float32x2_t{-1.0f, 0.0f}));
-        rot._m.val[1] = row1;
-        rot._m.val[2] = row2;
-        rot._m.val[3] = nn::util::neon::VectorZero();
-    }
-    m_Up = rot.TransformNormal(math::Vec3(0.0f, 1.0f, 0.0f));
-    m_TargetRotDeg = math::Vec3(-m_RotDeg.GetX(), m_RotDeg.GetY(), -m_RotDeg.GetZ());
-    m_TargetRotRad = DegreeToRadian(m_TargetRotDeg);
+    f32 horizontal = distance * cosPitch;
+    m_At._v = nn::util::neon::VectorSetLanes(m_Eye.GetX() - horizontal * sinYaw, m_Eye.GetY() - distance * sinPitch,
+                                             m_Eye.GetZ() - horizontal * cosYaw);
+    float32x4_t back = vsubq_f32(m_Eye._v, m_At._v);
+    // The up vector: the y axis of the rotation about z, then x, then y.
+    math::Mtx43 rotX(RotateXyz(math::Vec3(nn::util::DegreeToRadian(rot.get_x()), 0.0f, 0.0f)._v));
+    math::Mtx43 rotY(RotateXyz(math::Vec3(0.0f, nn::util::DegreeToRadian(rot.get_y()), 0.0f)._v));
+    math::Mtx43 rotZ(RotateXyz(math::Vec3(0.0f, 0.0f, nn::util::DegreeToRadian(rot.get_z()))._v));
+    math::Vec3 axisY = (rotZ * rotX * rotY).get_axis_y();
+    m_Up = math::Vec3(axisY.get_x(), axisY.get_y(), axisY.get_z());
+    LookAlong(&m_ViewMtx->_m, m_Eye._v, back, m_Up._v);
     updateMatrices();
 }
 

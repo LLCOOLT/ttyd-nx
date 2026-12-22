@@ -112,20 +112,20 @@ __attribute__((always_inline)) inline void ClearFollow(UILayer* base, UIBase* ta
 void UISuki::draw() {
     if (m_State == SUKI_STATE_SHOWN) {
         ACWork* ac = g_BattleWork->m_AC;
-        s32 step = ac->m_SukiStep;
-        if (static_cast<u32>(step - 1) < 6 && ac->m_SukiStarStoneStep == 4) {
+        s32 step = ac->m_Suki.m_Step;
+        if (static_cast<u32>(step - 1) < 6 && ac->m_Suki.m_StarStone.m_Step == 4) {
             UISukiPlate& plate = m_Plates[m_Plate];
             if (step == 2) {
                 if (m_DispStep != 2) {
                     m_DispStep = 2;
-                    s32 round = ac->m_SukiResult;
+                    s32 round = ac->m_Suki.m_Result;
                     if (round == 0) {
                         // The first round's plate comes in.
                         m_Base->setFollow("Lct_SpSkill7_In", plate.m_Layer, false);
                         m_Base->changeAnime("AC_Layout_SpSkill7_In", 1, 1, 0.0f);
                         plate.m_Layer->changeAnime("AC_Input_Key_Type", 0, 0, 0.0f);
                         plate.m_Layer->setAnimeSpeed(0.0f, 0);
-                        plate.m_Layer->setAnimeFrame(static_cast<f32>(ac->m_SukiResult), 0);
+                        plate.m_Layer->setAnimeFrame(static_cast<f32>(ac->m_Suki.m_Result), 0);
                         plate.m_Layer->m_Position = math::Vec3(0.0f, 0.0f, 0.0f);
                         plate.m_Layer->show();
                     } else if (round < 5) {
@@ -138,7 +138,7 @@ void UISuki::draw() {
                         m_Base->changeAnime("AC_Layout_SpSkill7_In", 1, 1, 0.0f);
                         m_Plates[next].m_Layer->changeAnime("AC_Input_Key_Type", 0, 0, 0.0f);
                         m_Plates[next].m_Layer->setAnimeSpeed(0.0f, 0);
-                        m_Plates[next].m_Layer->setAnimeFrame(static_cast<f32>(ac->m_SukiResult), 0);
+                        m_Plates[next].m_Layer->setAnimeFrame(static_cast<f32>(ac->m_Suki.m_Result), 0);
                         m_Plates[next].m_Layer->m_Position = math::Vec3(0.0f, 0.0f, 0.0f);
                         m_Plates[next].m_Layer->show();
                     } else {
@@ -163,10 +163,10 @@ void UISuki::draw() {
                 m_DispStep = 5;
             }
         }
-        if (static_cast<u32>(ac->m_SukiStep - 1) < 6) {
+        if (static_cast<u32>(ac->m_Suki.m_Step - 1) < 6) {
             for (s32 i = 0; i < SAC_SUKI_KEY_MAX; i++) {
                 UISukiKey& key = m_Keys[m_Plate * SUKI_PLATE_LOCATOR_COUNT + i];
-                ACWork::SukiKey& input = ac->m_SukiKeys[i];
+                SacSukiWork::Key& input = ac->m_Suki.m_Keys[i];
                 if (input.m_State == 1 || input.m_State == 2) {
                     m_Plates[m_Plate].m_Layer->setFollow(s_KeyLocators[i], key.m_Button, false);
                     key.m_Button->changeAnime("AC_Parts_Key_Type", 0, 0, 0.0f);
@@ -193,10 +193,10 @@ void UISuki::draw() {
                 } else if (input.m_State == 3) {
                     key.m_Button->changeAnime("AC_Parts_Key_Pressed", 2, 0, 0.0f);
                 }
-                if (i > ac->m_SukiInput) {
+                if (i > ac->m_Suki.m_Input) {
                     key.m_Check->changeAnime("AC_Parts_Check_Off", 0, 0, 0.0f);
                     key.m_Check->hide();
-                } else if (i < ac->m_SukiInput) {
+                } else if (i < ac->m_Suki.m_Input) {
                     if (m_DispStep == 5 && !key.m_Check->isShow()) {
                         snd::se::Play("ok", "SE_BTL_SYS_OK", snd::Fade(0.0f), 0.0f, 1.0f);
                     }
@@ -204,7 +204,7 @@ void UISuki::draw() {
                     key.m_Button->changeAnime("AC_Parts_Key_Glow", 3, 0, 0.0f);
                     key.m_Check->changeAnime("AC_Parts_Check_Maru", 0, 0, 0.0f);
                     key.m_Check->show();
-                } else if (static_cast<u32>(ac->m_SukiStep - 3) <= 1) {
+                } else if (static_cast<u32>(ac->m_Suki.m_Step - 3) <= 1) {
                     // The button the round failed on.
                     if (!key.m_Check->isShow()) {
                         snd::se::Play("ok", "SE_BTL_SYS_NG", snd::Fade(0.0f), 0.0f, 1.0f);

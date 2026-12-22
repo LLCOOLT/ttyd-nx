@@ -16,12 +16,31 @@
 #include "mem/manager.h"
 #include "nn/gfx/gfx_Nvn.h"
 #include "scene/startup_data.h"
+#include "fake.h"
 
 extern "C" {
 extern void (*pfnc_nvnCommandBufferSetConservativeRasterEnable)(NVNcommandBuffer* commandBuffer,
                                                                  NVNboolean enable);  // 0x7102502158
 extern void (*pfnc_nvnCommandBufferSetConservativeRasterDilate)(NVNcommandBuffer* commandBuffer,
                                                                  float dilate);       // 0x7102502160
+}
+
+// The SDK's inline wrappers, like those of nn/gfx/gfx_Nvn.h.
+static inline void nvnCommandBufferSetConservativeRasterEnable(NVNcommandBuffer* commandBuffer, NVNboolean enable) {
+    pfnc_nvnCommandBufferSetConservativeRasterEnable(commandBuffer, enable);
+}
+static inline void nvnCommandBufferSetConservativeRasterDilate(NVNcommandBuffer* commandBuffer, float dilate) {
+    pfnc_nvnCommandBufferSetConservativeRasterDilate(commandBuffer, dilate);
+}
+
+// math::Vec3's comparison with the zero vector, x and y tested for a difference first (Vec3::operator== gives
+// other branches than main has in drawEx).
+static inline bool IsZero(const math::Vec3& v) {
+    const math::Vec3 zero(nn::util::Vector3f::ConstantZero);
+    if (v.get_x() != zero.get_x() || v.get_y() != zero.get_y()) {
+        return false;
+    }
+    return v.get_z() == zero.get_z();
 }
 
 namespace gfx {
@@ -422,14 +441,120 @@ void TileBasedObj::calc() {
     m_ParamBuffer.unmap();
 }
 
-// 0x710037c1fc
-// TODO (4472 bytes, not matched): the lamp records are only partly written. Main also fills
-// LightRecord::m_Falloff (from the radii and, for spots, sinf/cosf of half the cone angles,
-// 0x7100ac09e0 and 0x7100abffb0), the type, matrix slot and the +0xc8/+0xd6/+0xd8 values, copies
-// the matrix of each lamp with m_UsesMatrix into LmtxCaustics (slots cycling 1-4), and after the
-// constants writes one cone instance per visible spot (at most MAX_PRIMITIVES; scale from the
-// outer radius and cone angle, rotated from -y to the spot's direction, at its position) into
-// m_PrimitiveBuffer when m_UsesLightPrimitive and the renderer's first startup switch are set.
+// Whether a lamp is lit at all.
+static inline bool IsLit(const LightInfo& light) {
+    return light.m_Visible && light.m_Intensity > 0.0f && light.m_AnimIntensity > 0.0f &&
+           light.m_IntensitySubMul > 0.0f;
+}
+
+// A lamp's outer radius; one that follows its bone's scale is kept within a range.
+static inline f32 GetOuterRadius(const LightInfo& light) {
+    if (!light.m_RadiusScale) {
+        return light.m_OuterRadius;
+    }
+    f32 limit = light.m_Type == LightInfo::TYPE_SPOT ? 1000.0f : 200.0f;
+    f32 radius = std::max(light.m_OuterRadius * light.m_RadiusScaleFactor, 0.02f);
+    return radius > limit ? limit : radius;
+}
+
+// A lamp's inner radius, kept inside the outer one in the same case.
+static inline f32 GetInnerRadius(const LightInfo& light) {
+    f32 radius = light.m_InnerRadius;
+    if (!light.m_RadiusScale) {
+        return radius;
+    }
+    radius = radius * light.m_RadiusScaleFactor;
+    f32 limit = GetOuterRadius(light) - 0.01f;
+    radius = std::max(radius, 0.01f);
+    return radius > limit ? limit : radius;
+}
+
+// 1 / the inner radius, 1 for a radius of 0.
+static inline f32 GetInverseRadius(f32 radius) {
+    return radius > 0.0f ? 1.0f / radius : 1.0f;
+}
+
+// `v` with its w set to `w`, stored.
+static inline void StoreWithW(nn::util::Float4* out, float32x4_t v, f32 w) {
+    nn::util::Vector4fType value;
+    value._v = nn::util::neon::VectorSet(vgetq_lane_f32(v, 0), vgetq_lane_f32(v, 1), vgetq_lane_f32(v, 2), w);
+    nn::util::VectorStore(out, value);
+}
+
+// What of the lamp's colour lights back surfaces, with the +0xd4 flag in w.
+static inline void StoreBackColor(nn::util::Float4* out, const std::shared_ptr<LightInfo>& light,
+                                  float32x4_t scaled) {
+    f32 back = light->m_ApplyBackSurface ? 1.0f : 0.0f;
+    StoreWithW(out, vmulq_n_f32(scaled, back), light->m_BackFlag ? 1.0f : 0.0f);
+}
+
+// The first two of `weights` over their sum (half each without one) and the third over the same sum.
+static inline nn::util::Float4 NormalizeWeights(const s32* weights) {
+    f32 original = 0.5f;
+    f32 rest = 0.0f;
+    f32 special = 0.5f;
+    s32 sum = weights[0] + weights[1];
+    if (sum > 0) {
+        f32 inverse = 1.0f / sum;
+        original = inverse * weights[0];
+        special = inverse * weights[1];
+        rest = inverse * weights[2];
+    }
+    return {original, special, rest, 0.0f};
+}
+
+// Four lanes picked by byte index (0-15 from `a`, 16-31 from `b`), two lanes per half.
+static inline float32x4_t Lookup(float32x4_t a, float32x4_t b, uint8x8_t low, uint8x8_t high) {
+    uint8x16x2_t table = {{vreinterpretq_u8_f32(a), vreinterpretq_u8_f32(b)}};
+    return vcombine_f32(vreinterpret_f32_u8(vqtbl2_u8(table, low)), vreinterpret_f32_u8(vqtbl2_u8(table, high)));
+}
+
+// The rotation matrix of a unit quaternion as three rows, built with whole-vector operations
+// (the vectorised form of nn::util::neon::MatrixFromQuaternion that main has inlined here). The
+// same as ExponentialFog::calc's and BatchObj's, whose statement orders differ: no order gives all three.
+static inline void RotationRows(float32x4_t q, float32x4_t& row0, float32x4_t& row1, float32x4_t& row2) {
+    using namespace nn::util::neon;
+    const uint32x4_t xyzMask = {0xffffffffu, 0xffffffffu, 0xffffffffu, 0u};
+    const uint8x8_t swizzleYX = {4, 5, 6, 7, 0, 1, 2, 3};
+    const uint8x8_t swizzleZZ = {8, 9, 10, 11, 8, 9, 10, 11};
+    float32x4_t xyz = vreinterpretq_f32_u32(vandq_u32(vreinterpretq_u32_f32(q), xyzMask));
+    float32x2_t yxxHigh = VectorSwizzle2(xyz, detail::SwizzleXW);
+    float32x2_t yxxLow = VectorSwizzle2(xyz, swizzleYX);
+    float32x4_t yxx = vcombine_f32(yxxLow, yxxHigh);
+    float32x4_t zzy = VectorSwizzle(xyz, swizzleZZ, detail::SwizzleYW);
+    float32x4_t squaresA = vmulq_f32(yxx, yxx);
+    float32x4_t squaresB = vmulq_f32(zzy, zzy);
+    squaresA = vaddq_f32(squaresA, squaresA);
+    squaresB = vaddq_f32(squaresB, squaresB);
+    const float32x4_t ones = {1.0f, 1.0f, 1.0f, 0.0f};
+    float32x4_t diagonal = vsubq_f32(ones, vaddq_f32(squaresB, squaresA));
+    FAKE_VALUE_FP(diagonal);  // FAKE: keeps the diagonal's subtraction before the products
+    float32x4_t yzx = VectorSwizzle(xyz, detail::SwizzleYZ, detail::SwizzleXW);
+    float32x4_t products = vmulq_f32(yzx, xyz);
+    float32x4_t zxy = VectorSwizzle(xyz, detail::SwizzleZX, detail::SwizzleYW);
+    products = vaddq_f32(products, products);
+    float32x4_t withW = vmulq_laneq_f32(zxy, q, 3);
+    withW = vaddq_f32(withW, withW);
+    float32x4_t sums = vaddq_f32(withW, products);
+    float32x4_t differences = vsubq_f32(products, withW);
+    const uint8x8_t lastLow = {8, 9, 10, 11, 20, 21, 22, 23};
+    const uint8x8_t lastHigh = {28, 29, 30, 31, 28, 29, 30, 31};
+    const uint8x8_t mixedLow = {0, 1, 2, 3, 24, 25, 26, 27};
+    const uint8x8_t mixedHigh = {16, 17, 18, 19, 4, 5, 6, 7};
+    float32x4_t mixed = Lookup(sums, differences, mixedLow, mixedHigh);
+    float32x4_t last = Lookup(sums, differences, lastLow, lastHigh);
+    const uint8x8_t row0Low = {0, 1, 2, 3, 16, 17, 18, 19};
+    const uint8x8_t row0High = {20, 21, 22, 23, 12, 13, 14, 15};
+    const uint8x8_t row1Low = {24, 25, 26, 27, 4, 5, 6, 7};
+    const uint8x8_t row1High = {28, 29, 30, 31, 12, 13, 14, 15};
+    const uint8x8_t row2Low = {16, 17, 18, 19, 20, 21, 22, 23};
+    const uint8x8_t row2High = {8, 9, 10, 11, 12, 13, 14, 15};
+    row0 = Lookup(diagonal, mixed, row0Low, row0High);
+    row1 = Lookup(diagonal, mixed, row1Low, row1High);
+    row2 = Lookup(diagonal, last, row2Low, row2High);
+}
+
+// 0x710037c40c
 void TileBasedObj::calcPost() {
     m_LightCount = 0;
     m_BackShadingLightCount = 0;
@@ -437,43 +562,32 @@ void TileBasedObj::calcPost() {
     m_HasAltFalloffLights = false;
     m_HasPlainFalloffLights = false;
 
-    f32 lightScale;
-    f32 lightReference;
-    bool hasProbes;
-    {
-        std::shared_ptr<LightProbeManager> probes = m_Manager->m_LightProbes;
-        if (probes->m_Header != nullptr) {
-            const GridLightProbe::Header* header = probes->getSunHeader();
-            lightScale = header->m_LightScale;
-            lightReference = header->m_LightReference;
-            hasProbes = true;
-        } else {
-            lightScale = 1.0f;
-            lightReference = 160.0f;
-            hasProbes = false;
-        }
-    }
-    Renderer* renderer = m_Manager->m_Renderer;
-    if (renderer->m_StartupSwitches[0]) {
+    f32 lightScale = 1.0f;
+    f32 lightReference = 160.0f;
+    // One out-of-line call (inlined at link time): main has its body once per case of the null control block.
+    bool hasProbes =
+        std::shared_ptr<LightProbeManager>(m_Manager->m_LightProbes)->getLightScale(lightScale, lightReference);
+
+    if (m_Manager->m_Renderer->m_StartupSwitches[0]) {
         LightRecord* records = static_cast<LightRecord*>(
             m_LightListBuffer.m_Buffers[m_LightListBuffer.m_Current].m_Buffer.Map());
         LmtxCaustics* matrices = static_cast<LmtxCaustics*>(
             m_ParamBuffer.m_Buffers[m_ParamBuffer.m_Current].m_Buffer.Map());
+        Renderer* renderer = m_Manager->m_Renderer;
         s32 matrixSlot = 0;
         f32 degToRad = nn::util::detail::FloatPi / nn::util::detail::FloatDegree180;
-        f32 invRef = 1.0f / lightReference;
+        f32 invReference = 1.0f / lightReference;
+        // The spot lamps first, then the point lamps.
         for (s32 pass = 0; pass < 2; pass++) {
-            bool isSpotPass = (pass == 0);
-            bool isPointPass = (pass == 1);
-            for (const std::shared_ptr<LightGroup>& group : renderer->m_LightGroups) {
+            for (const std::shared_ptr<LightGroup>& entry : renderer->m_LightGroups) {
+                LightGroup* group = entry.get();
                 if (!group->m_IsEnabled) {
                     continue;
                 }
                 size_t lightCount = group->m_Lights.size();
                 for (size_t i = 0; i < lightCount; i++) {
                     const std::shared_ptr<LightInfo>& light = group->m_Lights[i];
-                    if (!light->m_Visible || !(light->m_IntensitySubMul > 0.0f) || !(light->m_Intensity > 0.0f) ||
-                        !(light->m_AnimIntensity > 0.0f)) {
+                    if (!IsLit(*light)) {
                         continue;
                     }
                     LightRecord& record = records[m_LightCount];
@@ -481,19 +595,24 @@ void TileBasedObj::calcPost() {
                     record.m_MatrixSlot = 0;
                     if (light->m_UsesMatrix != 0) {
                         m_UsesTextureBasedLight = true;
-                        matrixSlot = matrixSlot > 3 ? ((matrixSlot + 1) & 3) + 1 : matrixSlot + 1;
+                        matrixSlot++;
+                        if (matrixSlot > 4) {
+                            matrixSlot = matrixSlot % 4 + 1;
+                        }
                         record.m_MatrixSlot = matrixSlot;
-                        nn::util::MatrixRowMajor4x3fType m = light->m_Matrix;
-                        m._m.val[3] = nn::util::neon::VectorZero();
+                        // The transpose, whose columns MatrixStore writes: the rows go out as they are.
+                        nn::util::MatrixRowMajor4x3fType matrix;
+                        nn::util::neon::MatrixTranspose4x3(&matrix._m, light->m_Matrix._m.val[0],
+                                                           light->m_Matrix._m.val[1], light->m_Matrix._m.val[2]);
                         nn::util::MatrixStore(
                             reinterpret_cast<nn::util::FloatColumnMajor4x3*>(matrices->m_LightMatrices[matrixSlot - 1]),
-                            m);
+                            matrix);
                     }
                     record.m_ParamC8 = light->m_Param5Tenths;
                     record.m_ParamD6 = light->m_ParamD6;
                     float32x4_t color = light->m_Color._v;
                     if ((hasProbes || light->m_ScaleWithoutProbes) && light->m_ScalesWithProbes) {
-                        color = vmulq_n_f32(nn::util::neon::VectorMaskW(vmulq_n_f32(color, invRef)), lightScale);
+                        color = vmulq_n_f32(nn::util::neon::VectorMaskW(vmulq_n_f32(color, invReference)), lightScale);
                     }
                     f32 altMode;
                     if (light->m_ParamD8 != 0) {
@@ -503,146 +622,55 @@ void TileBasedObj::calcPost() {
                         altMode = 0.0f;
                         m_HasPlainFalloffLights = true;
                     }
-                    if (light->m_Type == LightInfo::TYPE_POINT) {
-                        if (!isPointPass) {
-                            continue;
-                        }
-                        vst1q_f32(reinterpret_cast<f32*>(&record.m_Direction), nn::util::Vector4f::ConstantZero._v);
+                    if (light->m_Type == LightInfo::TYPE_POINT && pass == 1) {
+                        nn::util::VectorStore(&record.m_Direction, nn::util::Vector4f::ConstantZero);
                         f32 diffuse = light->m_DiffuseOff ? 0.0f : 1.0f;
-                        f32 outerRadius;
-                        if (light->m_RadiusScale) {
-                            f32 maxOuter = (light->m_Type == LightInfo::TYPE_SPOT) ? 1000.0f : 200.0f;
-                            f32 v = std::max(light->m_OuterRadius * light->m_RadiusScaleFactor, 0.02f);
-                            outerRadius = v > maxOuter ? maxOuter : v;
-                        } else {
-                            outerRadius = light->m_OuterRadius;
-                        }
-                        f32 scale = light->m_IntensitySubMul * light->m_Intensity * light->m_AnimIntensity;
-                        float32x4_t scaledColor = vmulq_n_f32(vmulq_n_f32(color, scale), nn::util::FloatPi);
-                        float32x4_t diffColor = vmulq_n_f32(scaledColor, diffuse);
-                        vst1q_f32(reinterpret_cast<f32*>(&record.m_Color),
-                                  nn::util::neon::VectorSet(vgetq_lane_f32(diffColor, 0), vgetq_lane_f32(diffColor, 1),
-                                                            vgetq_lane_f32(diffColor, 2), outerRadius));
-
-                        f32 back = light->m_ApplyBackSurface ? 1.0f : 0.0f;
-                        f32 backFlag = light->m_BackFlag ? 1.0f : 0.0f;
-                        float32x4_t backColor = vmulq_n_f32(scaledColor, back);
-                        vst1q_f32(reinterpret_cast<f32*>(&record.m_BackColor),
-                                  nn::util::neon::VectorSet(vgetq_lane_f32(backColor, 0), vgetq_lane_f32(backColor, 1),
-                                                            vgetq_lane_f32(backColor, 2), backFlag));
-
+                        nn::util::Float4* colorOut = &record.m_Color;
+                        f32 radius = GetOuterRadius(*light);
+                        f32 scale = light->m_Intensity * light->m_AnimIntensity * light->m_IntensitySubMul;
+                        float32x4_t scaled = vmulq_n_f32(vmulq_n_f32(color, scale), nn::util::FloatPi);
+                        StoreWithW(colorOut, vmulq_n_f32(scaled, diffuse), radius);
+                        StoreBackColor(&record.m_BackColor, light, scaled);
                         if (light->m_ApplyBackSurface) {
                             m_BackShadingLightCount++;
                         }
-
-                        f32 innerRadius = light->m_InnerRadius;
-                        if (light->m_RadiusScale) {
-                            f32 maxOuter = (light->m_Type == LightInfo::TYPE_SPOT) ? 1000.0f : 200.0f;
-                            f32 vo = std::max(light->m_OuterRadius * light->m_RadiusScaleFactor, 0.02f);
-                            f32 maxInner = (vo > maxOuter ? maxOuter : vo) - 0.01f;
-                            f32 vi = std::max(innerRadius * light->m_RadiusScaleFactor, 0.01f);
-                            innerRadius = vi > maxInner ? maxInner : vi;
-                        }
-                        f32 invInner = innerRadius > 0.0f ? 1.0f / innerRadius : 1.0f;
-                        float32x4_t pos = light->m_Position._v;
-                        vst1q_f32(reinterpret_cast<f32*>(&record.m_Position),
-                                  nn::util::neon::VectorSet(vgetq_lane_f32(pos, 0), vgetq_lane_f32(pos, 1),
-                                                            vgetq_lane_f32(pos, 2), invInner));
-
-                        f32 outerR2 = light->m_OuterRadius;
-                        if (light->m_RadiusScale) {
-                            f32 maxOuter = (light->m_Type == LightInfo::TYPE_SPOT) ? 1000.0f : 200.0f;
-                            f32 v = std::max(outerR2 * light->m_RadiusScaleFactor, 0.02f);
-                            outerR2 = v > maxOuter ? maxOuter : v;
-                        }
-                        f32 innerR2 = light->m_InnerRadius;
-                        if (light->m_RadiusScale) {
-                            f32 maxOuter = (light->m_Type == LightInfo::TYPE_SPOT) ? 1000.0f : 200.0f;
-                            f32 vo = std::max(light->m_OuterRadius * light->m_RadiusScaleFactor, 0.02f);
-                            f32 maxInner = (vo > maxOuter ? maxOuter : vo) - 0.01f;
-                            f32 vi = std::max(innerR2 * light->m_RadiusScaleFactor, 0.01f);
-                            innerR2 = vi > maxInner ? maxInner : vi;
-                        }
-                        f32 falloff = 1.0f / ((invInner * invInner) * (outerR2 * outerR2) + 1.0f);
-                        vst1q_f32(reinterpret_cast<f32*>(&record.m_Falloff),
-                                  nn::util::neon::VectorSetLanes(innerR2, falloff, 0.0f));
+                        f32 inverse = GetInverseRadius(GetInnerRadius(*light));
+                        StoreWithW(&record.m_Position, light->m_Position._v, inverse);
+                        f32 outerRadius = GetOuterRadius(*light);
+                        f32 falloff = 1.0f / ((inverse * inverse) * (outerRadius * outerRadius) + 1.0f);
+                        f32* falloffOut = reinterpret_cast<f32*>(&record.m_Falloff);
+                        vst1q_f32(falloffOut,
+                                  nn::util::neon::VectorSetLanes(GetInnerRadius(*light), falloff, 0.0f));
                         vst1q_f32(reinterpret_cast<f32*>(&record.m_Extra),
                                   nn::util::neon::VectorSetLanes(light->m_ShaderParams[0], light->m_ShaderParams[1],
                                                                  altMode));
-                    } else if (light->m_Type == LightInfo::TYPE_SPOT) {
-                        if (!isSpotPass) {
-                            continue;
-                        }
+                    } else if (light->m_Type == LightInfo::TYPE_SPOT && pass == 0) {
                         m_HasSpotLights = true;
-                        f32 halfOuter = degToRad * light->m_OuterConeAngle * 0.5f;
-                        f32 outerCos = std::cos(halfOuter);
-                        f32 halfInner = degToRad * light->m_InnerConeAngle * 0.5f;
-                        f32 innerCos = std::cos(halfInner);
-                        float32x4_t dir = nn::util::neon::VectorNegate(light->m_Direction._v);
-                        vst1q_f32(reinterpret_cast<f32*>(&record.m_Direction),
-                                  nn::util::neon::VectorSet(vgetq_lane_f32(dir, 0), vgetq_lane_f32(dir, 1),
-                                                            vgetq_lane_f32(dir, 2), 1.0f));
-                        f32 outerRadius;
-                        if (light->m_RadiusScale) {
-                            f32 maxOuter = (light->m_Type == LightInfo::TYPE_SPOT) ? 1000.0f : 200.0f;
-                            f32 v = std::max(light->m_OuterRadius * light->m_RadiusScaleFactor, 0.02f);
-                            outerRadius = v > maxOuter ? maxOuter : v;
-                        } else {
-                            outerRadius = light->m_OuterRadius;
-                        }
-                        f32 coneDiam = outerRadius * std::tan(halfOuter) * 2.0f;
-                        f32 spotCone = (coneDiam / std::sin(degToRad * light->m_OuterConeAngle)) * 0.5f;
-
-                        f32 scale = light->m_IntensitySubMul * light->m_Intensity * light->m_AnimIntensity;
-                        float32x4_t scaledColor = vmulq_n_f32(vmulq_n_f32(color, scale), nn::util::FloatPi);
+                        f32 halfAngle = degToRad * light->m_OuterConeAngle * 0.5f;
+                        f32 outerCos = std::cos(halfAngle);
+                        f32 innerCos = std::cos(degToRad * light->m_InnerConeAngle * 0.5f);
+                        StoreWithW(&record.m_Direction, nn::util::neon::VectorNegate(light->m_Direction._v), 1.0f);
+                        // The radius of the circle around the cone's section through its axis.
+                        f32 outerRadius = GetOuterRadius(*light);
+                        f32 width = outerRadius * std::tan(halfAngle) * 2.0f;
+                        f32 circle = width / std::sin(degToRad * light->m_OuterConeAngle) * 0.5f;
+                        f32 scale = light->m_Intensity * light->m_AnimIntensity * light->m_IntensitySubMul;
+                        float32x4_t scaled = vmulq_n_f32(vmulq_n_f32(color, scale), nn::util::FloatPi);
                         f32 diffuse = light->m_DiffuseOff ? 0.0f : 1.0f;
-                        float32x4_t diffColor = vmulq_n_f32(scaledColor, diffuse);
-                        vst1q_f32(reinterpret_cast<f32*>(&record.m_Color),
-                                  nn::util::neon::VectorSet(vgetq_lane_f32(diffColor, 0), vgetq_lane_f32(diffColor, 1),
-                                                            vgetq_lane_f32(diffColor, 2), spotCone));
-
-                        f32 back = light->m_ApplyBackSurface ? 1.0f : 0.0f;
-                        f32 backFlag = light->m_BackFlag ? 1.0f : 0.0f;
-                        float32x4_t backColor = vmulq_n_f32(scaledColor, back);
-                        vst1q_f32(reinterpret_cast<f32*>(&record.m_BackColor),
-                                  nn::util::neon::VectorSet(vgetq_lane_f32(backColor, 0), vgetq_lane_f32(backColor, 1),
-                                                            vgetq_lane_f32(backColor, 2), backFlag));
-
+                        StoreWithW(&record.m_Color, vmulq_n_f32(scaled, diffuse), circle);
+                        StoreBackColor(&record.m_BackColor, light, scaled);
                         if (light->m_ApplyBackSurface) {
                             m_BackShadingLightCount++;
                         }
-
-                        f32 innerRadius = light->m_InnerRadius;
-                        if (light->m_RadiusScale) {
-                            f32 maxOuter = (light->m_Type == LightInfo::TYPE_SPOT) ? 1000.0f : 200.0f;
-                            f32 vo = std::max(light->m_OuterRadius * light->m_RadiusScaleFactor, 0.02f);
-                            f32 maxInner = (vo > maxOuter ? maxOuter : vo) - 0.01f;
-                            f32 vi = std::max(innerRadius * light->m_RadiusScaleFactor, 0.01f);
-                            innerRadius = vi > maxInner ? maxInner : vi;
-                        }
-                        f32 invInner = innerRadius > 0.0f ? 1.0f / innerRadius : 1.0f;
-                        float32x4_t pos = light->m_Position._v;
-                        vst1q_f32(reinterpret_cast<f32*>(&record.m_Position),
-                                  nn::util::neon::VectorSet(vgetq_lane_f32(pos, 0), vgetq_lane_f32(pos, 1),
-                                                            vgetq_lane_f32(pos, 2), invInner));
-
-                        f32 innerR2 = light->m_InnerRadius;
-                        f32 outerR2;
-                        f32 invInner2;
-                        if (light->m_RadiusScale) {
-                            f32 maxOuter = (light->m_Type == LightInfo::TYPE_SPOT) ? 1000.0f : 200.0f;
-                            f32 vo = std::max(light->m_OuterRadius * light->m_RadiusScaleFactor, 0.02f);
-                            outerR2 = vo > maxOuter ? maxOuter : vo;
-                            f32 vi = std::max(innerR2 * light->m_RadiusScaleFactor, 0.01f);
-                            f32 maxInner = outerR2 - 0.01f;
-                            innerR2 = vi > maxInner ? maxInner : vi;
-                            invInner2 = innerR2 > 0.0f ? 1.0f / innerR2 : 1.0f;
-                        } else {
-                            invInner2 = innerR2 > 0.0f ? 1.0f / innerR2 : 1.0f;
-                            outerR2 = light->m_OuterRadius;
-                        }
-                        f32 falloff = 1.0f / ((invInner2 * invInner2) * (outerR2 * outerR2) + 1.0f);
-                        record.m_Falloff = {innerR2, falloff, innerCos, outerCos};
+                        f32 inverse = GetInverseRadius(GetInnerRadius(*light));
+                        StoreWithW(&record.m_Position, light->m_Position._v, inverse);
+                        f32 innerRadius = GetInnerRadius(*light);
+                        inverse = GetInverseRadius(innerRadius);
+                        f32 inverseSquared = inverse * inverse;
+                        f32 range = GetOuterRadius(*light);
+                        f32 falloff = 1.0f / (inverseSquared * (range * range) + 1.0f);
+                        vst1q_f32(reinterpret_cast<f32*>(&record.m_Falloff),
+                                  nn::util::neon::VectorSet(innerRadius, falloff, innerCos, outerCos));
                         vst1q_f32(reinterpret_cast<f32*>(&record.m_Extra),
                                   nn::util::neon::VectorSetLanes(light->m_ShaderParams[0], light->m_ShaderParams[1],
                                                                  0.0f));
@@ -657,7 +685,14 @@ void TileBasedObj::calcPost() {
             }
         }
         m_ParamBuffer.unmap();
-        m_LightListBuffer.unmap();
+        {
+            // UniformBuffer::unmap, with the index read before the size as main has it here.
+            s32 current = m_LightListBuffer.m_Current;
+            size_t size = m_LightListBuffer.m_Size;
+            nn::gfx::Buffer& buffer = m_LightListBuffer.m_Buffers[current].m_Buffer;
+            buffer.FlushMappedRange(0, size);
+            buffer.Unmap();
+        }
     }
 
     // The pass's constants: the lamp count and the dark flame's colour.
@@ -666,53 +701,49 @@ void TileBasedObj::calcPost() {
     constants->m_Reserved0c = 0;
     constants->m_DarkFlameHSV = *reinterpret_cast<const nn::util::Float4*>(m_DarkFlameHSV);
     constants->m_DarkFlameRGB = *reinterpret_cast<const nn::util::Float4*>(m_DarkFlameRGB);
-    const s32* weights[6] = {m_WeightH, m_WeightS, m_WeightV, m_WeightR, m_WeightG, m_WeightB};
-    for (s32 i = 0; i < 6; i++) {
-        const s32* weight = weights[i];
-        s32 sum = weight[0] + weight[1];
-        nn::util::Float4& out = constants->m_Weights[i];
-        if (sum >= 1) {
-            f32 inv = 1.0f / sum;
-            out = {inv * weight[0], inv * weight[1], inv * weight[2], 0.0f};
-        } else {
-            out = {0.5f, 0.5f, 0.0f, 0.0f};
-        }
-    }
+    constants->m_Weights[0] = NormalizeWeights(m_WeightH);
+    constants->m_Weights[1] = NormalizeWeights(m_WeightS);
+    constants->m_Weights[2] = NormalizeWeights(m_WeightV);
+    constants->m_Weights[3] = NormalizeWeights(m_WeightR);
+    constants->m_Weights[4] = NormalizeWeights(m_WeightG);
+    constants->m_Weights[5] = NormalizeWeights(m_WeightB);
     constants->m_Bright = *reinterpret_cast<const nn::util::Float4*>(m_BrightRGB);
     m_LightBuffer.unmap();
 
     if (m_UsesLightPrimitive) {
         m_PrimitiveCount = 0;
-        if (renderer->m_StartupSwitches[0]) {
-            PrimitiveMatrices* prims = static_cast<PrimitiveMatrices*>(
+        if (m_Manager->m_Renderer->m_StartupSwitches[0]) {
+            PrimitiveMatrices* primitives = static_cast<PrimitiveMatrices*>(
                 m_PrimitiveBuffer.m_Buffers[m_PrimitiveBuffer.m_Current].m_Buffer.Map());
             f32 degToRad = nn::util::detail::FloatPi / nn::util::detail::FloatDegree180;
-            for (const std::shared_ptr<LightGroup>& group : renderer->m_LightGroups) {
+            for (const std::shared_ptr<LightGroup>& entry : m_Manager->m_Renderer->m_LightGroups) {
+                LightGroup* group = entry.get();
                 if (!group->m_IsEnabled) {
                     continue;
                 }
                 size_t lightCount = group->m_Lights.size();
                 for (size_t i = 0; i < lightCount; i++) {
                     const std::shared_ptr<LightInfo>& light = group->m_Lights[i];
-                    if (!light->m_Visible || !(light->m_IntensitySubMul > 0.0f) || !(light->m_Intensity > 0.0f) ||
-                        !(light->m_AnimIntensity > 0.0f) || light->m_Type != LightInfo::TYPE_SPOT) {
+                    if (!IsLit(*light) || light->m_Type != LightInfo::TYPE_SPOT) {
                         continue;
                     }
-                    f32 outerRadius = light->m_OuterRadius;
-                    if (light->m_RadiusScale) {
-                        outerRadius = std::min(std::max(outerRadius * light->m_RadiusScaleFactor, 0.02f), 1000.0f);
-                    }
-                    f32 coneRadius = outerRadius * std::tan(degToRad * light->m_OuterConeAngle * 0.5f);
-                    if (m_PrimitiveCount <= MAX_PRIMITIVES - 1) {
-                        math::Mtx43 scale = math::Mtx43::MakeScale(math::Vec3(coneRadius, outerRadius, coneRadius));
-                        math::Quat q(nn::util::neon::QuaternionMakeVectorRotation(
-                            nn::util::neon::VectorSet(0.0f, -1.0f, 0.0f, 0.0f), light->m_Direction._v));
-                        math::Mtx43 rot;
-                        rot.SetRotate(q);
-                        math::Mtx43 mtx = scale * rot;
-                        mtx._m.val[3] = vaddq_f32(vmulq_n_f32(light->m_Direction._v, outerRadius), light->m_Position._v);
-                        nn::util::MatrixStore(
-                            reinterpret_cast<nn::util::FloatColumnMajor4x3*>(prims->m_Matrices[m_PrimitiveCount]), mtx);
+                    f32 length = GetOuterRadius(*light);
+                    f32 radius = length * std::tan(degToRad * light->m_OuterConeAngle * 0.5f);
+                    // The spots past the last cone are still counted.
+                    if (m_PrimitiveCount < MAX_PRIMITIVES) {
+                        math::Mtx43 scale =
+                            math::Mtx43::MakeScale(math::Vec3(nn::util::neon::VectorSetLanes(radius, length, radius)));
+                        float32x4_t q = nn::util::neon::QuaternionMakeVectorRotation(
+                            nn::util::neon::VectorSet(0.0f, -1.0f, 0.0f), light->m_Direction._v);
+                        math::Mtx43 rotation;
+                        RotationRows(q, rotation._m.val[0], rotation._m.val[1], rotation._m.val[2]);
+                        rotation._m.val[3] = nn::util::neon::VectorZero();
+                        math::Mtx43 matrix = scale * rotation;
+                        matrix._m.val[3] =
+                            vaddq_f32(vmulq_n_f32(light->m_Direction._v, length), light->m_Position._v);
+                        nn::util::MatrixStore(reinterpret_cast<nn::util::FloatColumnMajor4x3*>(
+                                                  primitives->m_Matrices[m_PrimitiveCount]),
+                                              matrix);
                     }
                     m_PrimitiveCount++;
                 }
@@ -730,14 +761,17 @@ void TileBasedObj::draw(CommandBuffer& buffer) {
     drawEx(buffer, false);
 }
 
-// 0x710037d37c
+// 0x710037d58c
 __attribute__((noinline)) void TileBasedObj::drawEx(CommandBuffer& buffer, bool afterReflection) {
     nn::gfx::ShaderStage stage = afterReflection ? nn::gfx::ShaderStage_Pixel : nn::gfx::ShaderStage_Compute;
     Renderer* renderer = m_Manager->m_Renderer;
 
     if (!afterReflection && m_UsesLightPrimitive && m_PrimitiveCount > 0) {
-        buffer.current().ClearColor(m_TileTexture.m_Texture->m_Targets.get(), 0.0f, 0.0f, 0.0f, 1.0f,
-                                    nullptr);
+        {
+            s32 current = buffer.m_Current;
+            nn::gfx::ColorTargetView* target = m_TileTexture.m_Texture->m_Targets.get();
+            buffer.m_Buffers[current].ClearColor(target, 0.0f, 0.0f, 0.0f, 1.0f, nullptr);
+        }
         nvnCommandBufferBarrier(buffer.currentNvn(),
                                 NVN_BARRIER_ORDER_FRAGMENTS_BIT | NVN_BARRIER_INVALIDATE_TEXTURE_BIT |
                                     NVN_BARRIER_INVALIDATE_SHADER_BIT);
@@ -747,36 +781,51 @@ __attribute__((noinline)) void TileBasedObj::drawEx(CommandBuffer& buffer, bool 
         buffer.current().SetRasterizerState(&m_Rasterizer);
         buffer.current().SetVertexState(&m_VertexLayout.m_State);
 
-        nn::gfx::GpuAddress camAddr;
-        m_Camera->m_Uniform.getGpuAddress(&camAddr);
-        buffer.current().SetConstantBuffer(2, nn::gfx::ShaderStage_Vertex, camAddr, 0x1f0);
-        buffer.current().SetConstantBuffer(2, nn::gfx::ShaderStage_Pixel, camAddr, 0x1f0);
-
-        nn::gfx::GpuAddress primAddr;
-        m_PrimitiveBuffer.getGpuAddress(&primAddr);
-        buffer.current().SetConstantBuffer(4, nn::gfx::ShaderStage_Vertex, primAddr, 0x600);
-        buffer.current().SetConstantBuffer(4, nn::gfx::ShaderStage_Pixel, primAddr, 0x600);
+        {
+            nn::gfx::GpuAddress address;
+            m_Camera->m_Uniform.getGpuAddress(&address);
+            nn::gfx::CommandBuffer& commands = buffer.current();
+            commands.SetConstantBuffer(2, nn::gfx::ShaderStage_Vertex, address, 0x1f0);
+            commands.SetConstantBuffer(2, nn::gfx::ShaderStage_Pixel, address, 0x1f0);
+        }
+        {
+            s32 current = buffer.m_Current;
+            nn::gfx::GpuAddress address;
+            m_PrimitiveBuffer.getGpuAddress(&address);
+            nn::gfx::CommandBuffer& commands = buffer.m_Buffers[current];
+            commands.SetConstantBuffer(4, nn::gfx::ShaderStage_Vertex, address, sizeof(PrimitiveMatrices));
+            commands.SetConstantBuffer(4, nn::gfx::ShaderStage_Pixel, address, sizeof(PrimitiveMatrices));
+        }
 
         if (m_PrimitiveCount > 0) {
-            m_PrimitiveShader->load(buffer.current());
-            nn::gfx::GpuAddress vtxAddr;
-            m_VertexBuffer.GetGpuAddress(&vtxAddr);
-            buffer.current().SetVertexBuffer(0, vtxAddr, m_Primitives->GetVertexStride(),
-                                             m_Primitives->GetVertexBufferSize());
-            nn::gfx::GpuAddress idxAddr;
-            m_IndexBuffer.GetGpuAddress(&idxAddr);
+            m_PrimitiveShader->m_Program->Load(&buffer.current());
+            // One address for both buffers: main clears it only once.
+            nn::gfx::GpuAddress address;
+            m_VertexBuffer.GetGpuAddress(&address);
+            {
+                s32 current = buffer.m_Current;
+                auto stride = m_Primitives->GetVertexStride();
+                auto size = m_Primitives->GetVertexBufferSize();
+                buffer.m_Buffers[current].SetVertexBuffer(0, address, stride, size);
+            }
+            m_IndexBuffer.GetGpuAddress(&address);
 
             if (m_PrimitiveFlag0) {
-                pfnc_nvnCommandBufferSetConservativeRasterEnable(buffer.currentNvn(), 1);
+                nvnCommandBufferSetConservativeRasterEnable(buffer.currentNvn(), 1);
                 if (!m_PrimitiveFlag1) {
-                    pfnc_nvnCommandBufferSetConservativeRasterDilate(buffer.currentNvn(), 0.1f);
+                    nvnCommandBufferSetConservativeRasterDilate(buffer.currentNvn(), 0.1f);
                     m_PrimitiveFlag1 = true;
                 }
             }
-            buffer.current().DrawIndexed(m_Primitives->GetPrimitiveTopology(), m_Primitives->GetIndexFormat(),
-                                         idxAddr, m_Primitives->GetIndexCount(), 0, m_PrimitiveCount, 0);
+            {
+                s32 current = buffer.m_Current;
+                nn::gfx::PrimitiveTopology topology = m_Primitives->GetPrimitiveTopology();
+                nn::gfx::IndexFormat format = m_Primitives->GetIndexFormat();
+                s32 indexCount = m_Primitives->GetIndexCount();
+                buffer.m_Buffers[current].DrawIndexed(topology, format, address, indexCount, 0, m_PrimitiveCount, 0);
+            }
             if (m_PrimitiveFlag0) {
-                pfnc_nvnCommandBufferSetConservativeRasterEnable(buffer.currentNvn(), 0);
+                nvnCommandBufferSetConservativeRasterEnable(buffer.currentNvn(), 0);
             }
         }
         nvnCommandBufferBarrier(buffer.currentNvn(),
@@ -786,140 +835,154 @@ __attribute__((noinline)) void TileBasedObj::drawEx(CommandBuffer& buffer, bool 
                                               m_TileTexture.m_SamplerSlot);
     }
 
-    nn::gfx::DescriptorSlot albedoSlot = std::shared_ptr<FrameBuffer>(m_Manager->m_GBuffer)->m_Colors[0]->getSlot();
-    nn::gfx::DescriptorSlot normalSlot = std::shared_ptr<FrameBuffer>(m_Manager->m_GBuffer)->m_Colors[1]->getSlot();
-    nn::gfx::DescriptorSlot materialSlot = std::shared_ptr<FrameBuffer>(m_Manager->m_GBuffer)->m_Colors[2]->getSlot();
-    nn::gfx::DescriptorSlot depthSlot = std::shared_ptr<FrameBuffer>(m_Manager->m_GBuffer)->getDepthBuffer()->getSlot();
-    ColorBuffer* sceneColor0 = std::shared_ptr<FrameBuffer>(m_Manager->m_FrameBuffer)->m_Colors[0].get();
-    nn::gfx::DescriptorSlot sceneColor0Slot = sceneColor0->getImageSlot(0);
-    ColorBuffer* sceneColor1 = std::shared_ptr<FrameBuffer>(m_Manager->m_FrameBuffer)->m_Colors[1].get();
-    nn::gfx::DescriptorSlot sceneColor1Slot = sceneColor1->getImageSlot(0);
+    // The albedo, the normal and the material.
+    nn::gfx::DescriptorSlot gBufferSlots[3];
+    for (s32 i = 0; i < 3; i++) {
+        gBufferSlots[i] = std::shared_ptr<FrameBuffer>(m_Manager->m_GBuffer)->getColorTextureSlot(i);
+    }
+    nn::gfx::DescriptorSlot depthSlot = std::shared_ptr<FrameBuffer>(m_Manager->m_GBuffer)->getDepthSlot();
+    nn::gfx::DescriptorSlot imageSlot0 = std::shared_ptr<FrameBuffer>(m_Manager->m_FrameBuffer)->getColorImageSlot(0);
+    nn::gfx::DescriptorSlot imageSlot1 = std::shared_ptr<FrameBuffer>(m_Manager->m_FrameBuffer)->getColorImageSlot(1);
 
     nvnCommandBufferBarrier(buffer.currentNvn(),
                             NVN_BARRIER_ORDER_FRAGMENTS_BIT | NVN_BARRIER_INVALIDATE_TEXTURE_BIT |
                                 NVN_BARRIER_INVALIDATE_SHADER_BIT);
 
     bool useDarkFlame = renderer->m_EnablesDarkFlame;
-    bool useBakedSun = !renderer->m_ManualSunEnable;
-    u32 useGiYOffset = *reinterpret_cast<const u8*>(
-        reinterpret_cast<const u8*>(std::shared_ptr<LightProbeManager>(m_Manager->m_LightProbes).get()) + 0x110);
+    bool checksDepth = m_DrawsDepthFirst;
+    bool usesYOffset = std::shared_ptr<LightProbeManager>(m_Manager->m_LightProbes)->m_UsesGiVolumeYOffset;
+    bool useLightPrimitive = m_UsesLightPrimitive && m_PrimitiveCount > 0;
 
+    s32 lightCount = m_LightCount;
+    bool darkflameWithPoint = m_HasPlainFalloffLights;
     s32 pointLightType = m_HasSpotLights ? 1 : 2;
-    if (m_LightCount < 1) {
+    if (lightCount <= 0) {
         pointLightType = 0;
     }
-
-    bool darkflameWithPoint = m_HasPlainFalloffLights;
+    // After the reflection the dark flame is only drawn with its lamps; without them, the normal shader
+    // without point lamps.
     if (afterReflection) {
-        useDarkFlame = useDarkFlame && darkflameWithPoint;
-        if (useDarkFlame && !darkflameWithPoint) {
+        bool keeps = !useDarkFlame || darkflameWithPoint;
+        useDarkFlame = useDarkFlame && keeps;
+        if (!keeps) {
             pointLightType = 0;
         }
     }
 
-    const LightInfo* sun = useBakedSun ? renderer->m_BakeSunLight.m_Handle.m_Light : renderer->m_GlobalLight.m_Handle.m_Light;
-    f32 sunScaleX = useBakedSun ? vgetq_lane_f32(renderer->m_SunColorScale._v, 0) : 1.0f;
-    f32 sunScaleY = useBakedSun ? vgetq_lane_f32(renderer->m_SunColorScale._v, 1) : 1.0f;
-    f32 sunScaleZ = useBakedSun ? vgetq_lane_f32(renderer->m_SunColorScale._v, 2) : 1.0f;
     s32 sunShadingType = 0;
-    if (vgetq_lane_f32(sun->m_Color._v, 0) * sunScaleX != vgetq_lane_f32(nn::util::Vector3f::ConstantZero._v, 0) ||
-        vgetq_lane_f32(sun->m_Color._v, 1) * sunScaleY != vgetq_lane_f32(nn::util::Vector3f::ConstantZero._v, 1) ||
-        vgetq_lane_f32(sun->m_Color._v, 2) * sunScaleZ != vgetq_lane_f32(nn::util::Vector3f::ConstantZero._v, 2)) {
-        sunShadingType = afterReflection ? 2 : 1;
+    {
+        const LightInfo* sun =
+            (renderer->m_ManualSunEnable ? renderer->m_GlobalLight.m_Handle : renderer->m_BakeSunLight.m_Handle).m_Light;
+        float32x4_t one = vdupq_n_f32(1.0f);
+        float32x4_t bakeScale = renderer->m_SunColorScale._v;
+        float32x4_t scale = renderer->m_ManualSunEnable ? one : bakeScale;
+        math::Vec3 color(vmulq_f32(sun->m_Color._v, scale));
+        if (!IsZero(color)) {
+            sunShadingType = afterReflection ? 2 : 1;
+        }
     }
+    s32 applyDiffuseAmbient = 0;
+    {
+        const LightInfo* ambient = renderer->m_DiffuseAmbientLight.m_Handle.m_Light;
+        math::Vec3 color(ambient->m_Color._v);
+        if (!IsZero(color)) {
+            applyDiffuseAmbient = 1;
+        }
+    }
+    s32 applyBackShading = m_BackShadingLightCount > 0;
+    bool usesTextureBasedLight = m_UsesTextureBasedLight;
 
-    const LightInfo* diffuse = renderer->m_DiffuseAmbientLight.m_Handle.m_Light;
-    s32 applyDiffuseAmbient =
-        (vgetq_lane_f32(diffuse->m_Color._v, 0) != vgetq_lane_f32(nn::util::Vector3f::ConstantZero._v, 0) ||
-         vgetq_lane_f32(diffuse->m_Color._v, 1) != vgetq_lane_f32(nn::util::Vector3f::ConstantZero._v, 1) ||
-         vgetq_lane_f32(diffuse->m_Color._v, 2) != vgetq_lane_f32(nn::util::Vector3f::ConstantZero._v, 2))
-            ? 1
-            : 0;
-    s32 applyBackShading = m_BackShadingLightCount > 0 ? 1 : 0;
-
-    const std::shared_ptr<Shader>* shader;
-    if (!afterReflection) {
-        s32 useLightPrim = (m_UsesLightPrimitive && m_PrimitiveCount > 0) ? 1 : 0;
-        if (!useDarkFlame) {
-            const ShaderSelector::OptionValue options[11] = {
-                {"light_culling_check_depth", 25, static_cast<s32>(m_DrawsDepthFirst)},
-                {"use_gi_volumes_yoffset", 22, static_cast<s32>(useGiYOffset)},
-                {"use_texture_based_light", 23, static_cast<s32>(m_UsesTextureBasedLight)},
-                {"apply_caustics", 14, static_cast<s32>(m_AppliesCaustics)},
-                {"use_asymmetric_frustum", 22, static_cast<s32>(m_HasAsymmetricFrustum)},
-                {"use_light_primitive", 19, useLightPrim},
+    if (afterReflection) {
+        if (useDarkFlame) {
+            const ShaderSelector& selector = m_DarkFlameAfterReflectionShader;
+            const ShaderSelector::OptionValue options[] = {
+                {"point_light_type", 16, pointLightType},
+                {"sun_shading_type", 16, sunShadingType},
+                {"apply_diffuse_ambient", 21, applyDiffuseAmbient},
+                {"apply_back_shading", 18, applyBackShading},
+                {"darkflame_with_point_light", 26, darkflameWithPoint},
+            };
+            selector.select(options, 5)->m_Program->Load(&buffer.current());
+        } else {
+            const ShaderSelector& selector = m_AfterReflectionShader;
+            const ShaderSelector::OptionValue options[] = {
+                {"use_gi_volumes_yoffset", 22, usesYOffset},
+                {"use_texture_based_light", 23, usesTextureBasedLight},
+                {"point_light_type", 16, pointLightType},
+                {"sun_shading_type", 16, sunShadingType},
+                {"apply_diffuse_ambient", 21, applyDiffuseAmbient},
+                {"apply_back_shading", 18, applyBackShading},
+            };
+            selector.select(options, 6)->m_Program->Load(&buffer.current());
+        }
+    } else {
+        if (useDarkFlame) {
+            const ShaderSelector& selector = m_DarkFlameShader;
+            const ShaderSelector::OptionValue options[] = {
+                {"use_light_primitive", 19, useLightPrimitive},
+                {"point_light_type", 16, pointLightType},
+                {"sun_shading_type", 16, sunShadingType},
+                {"apply_diffuse_ambient", 21, applyDiffuseAmbient},
+                {"apply_back_shading", 18, applyBackShading},
+                {"darkflame_with_point_light", 26, darkflameWithPoint},
+            };
+            selector.select(options, 6)->m_Program->Load(&buffer.current());
+        } else {
+            bool appliesCaustics = m_AppliesCaustics;
+            bool asymmetric = m_HasAsymmetricFrustum;
+            const ShaderSelector& selector = m_Shader;
+            const ShaderSelector::OptionValue options[] = {
+                {"light_culling_check_depth", 25, checksDepth},
+                {"use_gi_volumes_yoffset", 22, usesYOffset},
+                {"use_texture_based_light", 23, usesTextureBasedLight},
+                {"apply_caustics", 14, appliesCaustics},
+                {"use_asymmetric_frustum", 22, asymmetric},
+                {"use_light_primitive", 19, useLightPrimitive},
                 {"point_light_type", 16, pointLightType},
                 {"sun_shading_type", 16, sunShadingType},
                 {"apply_diffuse_ambient", 21, applyDiffuseAmbient},
                 {"apply_back_shading", 18, applyBackShading},
                 {"", 0, 0},
             };
-            shader = &m_Shader.select(options, 11);
-        } else {
-            const ShaderSelector::OptionValue options[6] = {
-                {"use_light_primitive", 19, useLightPrim},
-                {"point_light_type", 16, pointLightType},
-                {"sun_shading_type", 16, sunShadingType},
-                {"apply_diffuse_ambient", 21, applyDiffuseAmbient},
-                {"apply_back_shading", 18, applyBackShading},
-                {"darkflame_with_point_light", 26, static_cast<s32>(darkflameWithPoint)},
-            };
-            shader = &m_DarkFlameShader.select(options, 6);
-        }
-    } else {
-        if (!useDarkFlame) {
-            const ShaderSelector::OptionValue options[6] = {
-                {"use_gi_volumes_yoffset", 22, static_cast<s32>(useGiYOffset)},
-                {"use_texture_based_light", 23, static_cast<s32>(m_UsesTextureBasedLight)},
-                {"point_light_type", 16, pointLightType},
-                {"sun_shading_type", 16, sunShadingType},
-                {"apply_diffuse_ambient", 21, applyDiffuseAmbient},
-                {"apply_back_shading", 18, applyBackShading},
-            };
-            shader = &m_AfterReflectionShader.select(options, 6);
-        } else {
-            const ShaderSelector::OptionValue options[5] = {
-                {"point_light_type", 16, pointLightType},
-                {"sun_shading_type", 16, sunShadingType},
-                {"apply_diffuse_ambient", 21, applyDiffuseAmbient},
-                {"apply_back_shading", 18, applyBackShading},
-                {"darkflame_with_point_light", 26, static_cast<s32>(darkflameWithPoint)},
-            };
-            shader = &m_DarkFlameAfterReflectionShader.select(options, 5);
+            selector.select(options, 11)->m_Program->Load(&buffer.current());
         }
     }
 
-    (*shader)->load(buffer.current());
-
-    nn::gfx::GpuAddress camAddr;
-    m_Camera->m_Uniform.getGpuAddress(&camAddr);
-    buffer.current().SetConstantBuffer(2, nn::gfx::ShaderStage_Compute, camAddr, 0x1f0);
-
-    nn::gfx::GpuAddress lightAddr;
-    m_LightBuffer.getGpuAddress(&lightAddr);
-    buffer.current().SetConstantBuffer(4, stage, lightAddr, m_LightBuffer.m_Size);
-
-    if (m_UsesTextureBasedLight || m_AppliesCaustics) {
-        nn::gfx::GpuAddress paramAddr;
-        m_ParamBuffer.getGpuAddress(&paramAddr);
-        buffer.current().SetConstantBuffer(3, stage, paramAddr, m_ParamBuffer.m_Size);
+    {
+        nn::gfx::GpuAddress address;
+        m_Camera->m_Uniform.getGpuAddress(&address);
+        buffer.current().SetConstantBuffer(2, nn::gfx::ShaderStage_Compute, address, 0x1f0);
+    }
+    // The index of the command buffer is read before each address (gpuAddress, returned by value).
+    {
+        s32 current = buffer.m_Current;
+        nn::gfx::GpuAddress address = m_LightBuffer.gpuAddress();
+        buffer.m_Buffers[current].SetConstantBuffer(4, stage, address, m_LightBuffer.m_Size);
+    }
+    bool hasParams = m_UsesTextureBasedLight || m_AppliesCaustics;
+    if (hasParams) {
+        s32 current = buffer.m_Current;
+        nn::gfx::GpuAddress address = m_ParamBuffer.gpuAddress();
+        buffer.m_Buffers[current].SetConstantBuffer(3, stage, address, m_ParamBuffer.m_Size);
+    }
+    {
+        s32 current = buffer.m_Current;
+        nn::gfx::GpuAddress address = m_LightListBuffer.gpuAddress();
+        buffer.m_Buffers[current].SetUnorderedAccessBuffer(0, stage, address, m_LightListBuffer.m_Size);
+    }
+    {
+        ExtraMaterials* materials = m_Manager->m_Renderer->m_ExtraMaterials.get();
+        nn::gfx::GpuAddress address;
+        materials->m_Buffer.getGpuAddress(&address);
+        s32 current = buffer.m_Current;
+        size_t size = materials->getSize();
+        buffer.m_Buffers[current].SetUnorderedAccessBuffer(3, stage, address, size);
     }
 
-    nn::gfx::GpuAddress listAddr;
-    m_LightListBuffer.getGpuAddress(&listAddr);
-    buffer.current().SetUnorderedAccessBuffer(0, stage, listAddr, m_LightListBuffer.m_Size);
-
-    ExtraMaterials* extraMaterials = m_Manager->m_Renderer->m_ExtraMaterials.get();
-    nn::gfx::GpuAddress extraAddr;
-    extraMaterials->m_Buffer.getGpuAddress(&extraAddr);
-    buffer.current().SetUnorderedAccessBuffer(3, stage, extraAddr, extraMaterials->getSize());
-
-    buffer.current().SetTexture(0, nn::gfx::ShaderStage_Compute, albedoSlot);
-    buffer.current().SetTextureAndSampler(0, nn::gfx::ShaderStage_Pixel, albedoSlot, m_PointSampler.m_Slot);
-    buffer.current().SetTexture(1, nn::gfx::ShaderStage_Compute, normalSlot);
-    buffer.current().SetTextureAndSampler(1, nn::gfx::ShaderStage_Pixel, normalSlot, m_PointSampler.m_Slot);
-    buffer.current().SetTexture(2, nn::gfx::ShaderStage_Compute, materialSlot);
-    buffer.current().SetTextureAndSampler(2, nn::gfx::ShaderStage_Pixel, materialSlot, m_PointSampler.m_Slot);
+    for (s32 i = 0; i < 3; i++) {
+        buffer.current().SetTexture(i, nn::gfx::ShaderStage_Compute, gBufferSlots[i]);
+        buffer.current().SetTextureAndSampler(i, nn::gfx::ShaderStage_Pixel, gBufferSlots[i], m_PointSampler.m_Slot);
+    }
     buffer.current().SetTexture(4, nn::gfx::ShaderStage_Compute, depthSlot);
     buffer.current().SetTextureAndSampler(4, nn::gfx::ShaderStage_Pixel, depthSlot, m_PointSampler.m_Slot);
     if (m_CausticsSlot.IsValid()) {
@@ -927,30 +990,37 @@ __attribute__((noinline)) void TileBasedObj::drawEx(CommandBuffer& buffer, bool 
     }
 
     {
-        SceneDrawEvent ev;
-        ev.m_Width = 12.0f;
+        Renderer* target = m_Manager->m_Renderer;
+        SceneDrawEvent ev = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, {}, 0, &buffer};
         ev.m_Arg = 1;
-        ev.m_Buffer = &buffer;
-        m_Manager->m_Renderer->sendEvent(13, &ev);
+        ev.m_Width = 12.0f;
+        target->sendEvent(13, &ev);
     }
 
-    nn::gfx::GpuAddress indexAddr;
-    m_LightIndexBuffer.getGpuAddress(&indexAddr);
-    buffer.current().SetUnorderedAccessBuffer(1, stage, indexAddr, m_LightIndexBuffer.m_Size);
+    {
+        s32 current = buffer.m_Current;
+        nn::gfx::GpuAddress address = m_LightIndexBuffer.gpuAddress();
+        buffer.m_Buffers[current].SetUnorderedAccessBuffer(1, stage, address, m_LightIndexBuffer.m_Size);
+    }
 
-    if (!afterReflection) {
-        buffer.current().SetImage(0, nn::gfx::ShaderStage_Compute, sceneColor0Slot);
-        buffer.current().SetImage(1, nn::gfx::ShaderStage_Compute, sceneColor1Slot);
-        buffer.current().Dispatch((m_Manager->m_Width + 15) / 16, (m_Manager->m_Height + 15) / 16, 1);
-    } else {
-        const nn::gfx::ColorTargetView* targets[2] = {sceneColor0->m_Targets.get(), sceneColor1->m_Targets.get()};
-        nn::gfx::DepthStencilView* depthTarget = std::shared_ptr<FrameBuffer>(m_Manager->m_GBuffer)->getDepthTarget();
+    if (afterReflection) {
+        const nn::gfx::ColorTargetView* targets[2];
+        targets[0] = std::shared_ptr<FrameBuffer>(m_Manager->m_FrameBuffer)->m_Colors[0]->m_Targets.get();
+        targets[1] = std::shared_ptr<FrameBuffer>(m_Manager->m_FrameBuffer)->m_Colors[1]->m_Targets.get();
+        nn::gfx::DepthStencilView* depthTarget =
+            std::shared_ptr<FrameBuffer>(m_Manager->m_GBuffer)->getDepthBuffer()->m_Targets.get();
         buffer.current().SetRenderTargets(2, targets, depthTarget);
         m_Manager->setScreenViewport(buffer);
         buffer.current().SetRasterizerState(&m_PrimitiveRasterizer);
         buffer.current().SetBlendState(&m_PrimitiveBlend);
         buffer.current().SetDepthStencilState(&m_PrimitiveDepthStencil);
         nvnCommandBufferDrawArrays(buffer.currentNvn(), NVN_DRAW_PRIMITIVE_TRIANGLES, 0, 3);
+    } else {
+        buffer.current().SetImage(0, nn::gfx::ShaderStage_Compute, imageSlot0);
+        buffer.current().SetImage(1, nn::gfx::ShaderStage_Compute, imageSlot1);
+        s32 tileCountX = (m_Manager->m_Width + TILE_SIZE - 1) / TILE_SIZE;
+        s32 tileCountY = (m_Manager->m_Height + TILE_SIZE - 1) / TILE_SIZE;
+        buffer.current().Dispatch(tileCountX, tileCountY, 1);
     }
 }
 

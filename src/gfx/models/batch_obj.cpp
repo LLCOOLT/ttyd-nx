@@ -320,6 +320,17 @@ void BatchObj::addInstance(s32 shape, const nn::util::MatrixRowMajor4x3fType& ma
     m_Instances.emplace_back(instance);
 }
 
+// No symbol in main: inlined at link time (also setInstanceMaterial).
+BatchObj::Instance& BatchObj::getInstance(s32 index) {
+    return m_Instances[index];
+}
+
+void BatchObj::setInstanceMaterial(s32 index, const f32* material) {
+    for (size_t i = 0; i < std::size(m_Instances[index].m_Material); i++) {
+        m_Instances[index].m_Material[i] = material[i];
+    }
+}
+
 // 0x710038a140
 void BatchObj::setCullDistance(const char* bonePrefix, f32 distance, bool opaqueOnly) {
     if (m_Source == nullptr || (opaqueOnly && !m_Source->isOpaque())) {

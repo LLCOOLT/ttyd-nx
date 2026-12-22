@@ -36,6 +36,9 @@ class Scene;
 
 class Manager : public sys::proc::Proc {
 public:
+    // Defined in manager.cpp (inlined in StartGame at the link): an inline one would make ~Manager reach
+    // its vtable through the GOT.
+    Manager();
     // Frees the parameters (0x7100313d00).
     ~Manager() override;
 

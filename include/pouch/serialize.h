@@ -161,17 +161,12 @@ void PouchData::KoopaWork::serialize(Archive& archive) {
     archive & NameValue("coin", coin) & NameValue("score", score);
 }
 
-struct PouchData::NextFadeInfo {
-    template <class Archive>
-    void serialize(Archive& archive) {
-        using save::data::NameValue;
-        archive & NameValue("name", name);
-        archive & NameValue("msec", msec);
-    }
-
-    std::string name;  // PouchData::nextRunName
-    s32 msec;
-};
+template <class Archive>
+void PouchData::NextFadeInfo::serialize(Archive& archive) {
+    using save::data::NameValue;
+    archive & NameValue("name", name);
+    archive & NameValue("msec", msec);
+}
 
 template <class Archive>
 void PouchData::YuugijouWork::serialize(Archive& archive) {
@@ -192,7 +187,7 @@ void PouchData::serialize(Archive& archive) {
     archive & NameValue("sw_event_str", gswEvent);
     archive & NameValue("mario", static_cast<PouchStatus&>(*this));
     archive & NameValue("party", party);
-    // FAKE: these groups are views of the pouch (see FollowerWork).
+    // FAKE: this group is a view of the pouch (see FollowerWork).
     archive & NameValue("follower", *reinterpret_cast<FollowerWork*>(&followingParty));
     archive & NameValue("koopa", koopaWork);
     archive & NameValue("stage_name", stageName);
@@ -206,7 +201,7 @@ void PouchData::serialize(Archive& archive) {
     archive & NameValue("countDownWork", countDown);
     archive & NameValue("lottery", lottery);
     archive & NameValue("deathInfo", deathInfo);
-    archive & NameValue("nextFadeInfo", *reinterpret_cast<NextFadeInfo*>(&nextRunName));
+    archive & NameValue("nextFadeInfo", nextFadeInfo);
     archive & NameValue("playTime", playTime);
     archive & NameValue("time", fieldTime);
     archive & NameValue("badgeShopWork", badgeShopWork);

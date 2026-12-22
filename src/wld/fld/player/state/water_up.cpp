@@ -68,9 +68,7 @@ void WaterUp::enter(Player* player) {
     hit->m_Rising = true;
     hit->isResolved = false;
     hit->pushCount = 0;
-    for (s32 i = 0; i < 5; i++) {
-        hit->pushes[i] = math::Vec3(0.0f, 0.0f, 0.0f);
-    }
+    hit->clearPushes();
     player->m_HitObj->m_Airborne = false;
     player->m_StatusFlags = (player->m_StatusFlags & ~chr::STATUS_AIR_MASK) | chr::STATUS_JUMP | 0x100;
     player->m_SystemCtrl->jumpCount = 0;

@@ -64,15 +64,6 @@ inline void SetRotateOffset(unit::BTLUNIT* unit, f32 x, f32 y, f32 z) {
     unit::SetPositionKeep(unit->m_RotateOffset, x, y, z);
 }
 
-// How far a trigger holds the swing back this frame.
-inline s32 GetHoldBack(const ACWork* ac, u32 trigger) {
-    f32 t = static_cast<f32>(trigger) * (1.0f / 128.0f);
-    if (t > 1.0f) {
-        t = 1.0f;
-    }
-    return static_cast<s32>(t * (GetFrameStep() * ac->m_PendulumSpeed * -0.95f));
-}
-
 inline f32 GetPendulumPct(f32 angle) {
     if (std::fabs(angle) >= 180.0f) {
         if (angle < 0.0f) {
@@ -151,20 +142,34 @@ s32 PendulumCraneTimingMain() {
 
         // The triggers hold the swing back: R on the way back, L on the way out.
         s32 delta = 0;
+        bool hold = false;
+        u32 trigger = 0;
         if (ac->m_Flag & 1) {
             u32 trigR = g_BtlPads[0].m_Data[0].triggerRight;
             if (trigR >= 11) {
                 // Tested apart from `dir`, as in main.
                 bool back = IsSwingingBack(ac->m_PendulumPhase);
                 if (static_cast<u32>(g_BtlPads[0].m_Data[0].triggerLeft) <= 9 && back) {
-                    delta = GetHoldBack(ac, trigR);
+                    hold = true;
+                    trigger = trigR;
                 }
             } else if (trigR != 10) {
                 u32 trigL = g_BtlPads[0].m_Data[0].triggerLeft;
                 if (dir > 0.0f && trigL >= 11) {
-                    delta = GetHoldBack(ac, trigL);
+                    hold = true;
+                    trigger = trigL;
                 }
             }
+        }
+        if (hold) {
+            f32 pull = static_cast<f32>(trigger) * (1.0f / 128.0f);
+            if (pull > 1.0f) {
+                pull = 1.0f;
+            }
+            // FAKE: the constant_p test (always false) goes away only in the link's code generation; until
+            // then `speed` ranks after the frame step, which stays the left factor although it is read last.
+            f32 speed = ac->m_PendulumSpeed;
+            delta = static_cast<s32>(pull * (GetFrameStep() * (__builtin_constant_p(speed) ? 0.0f : speed) * -0.95f));
         }
         ac->m_PendulumPhaseOffset += delta;
 
@@ -243,8 +248,8 @@ s32 PendulumCraneTimingMain() {
         ac->m_PendulumEndWait = 30.0f;
         if (ac->m_PendulumSound.isValid()) {
             snd::se::Stop(ac->m_PendulumSound, snd::Fade(0.0f));
+            ac->m_PendulumSound.clear();
         }
-        ac->m_PendulumSound.clear();
         ac->m_Timer = 1003;
         // fallthrough
     case 1003:

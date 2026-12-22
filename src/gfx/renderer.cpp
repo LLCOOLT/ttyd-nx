@@ -9,6 +9,7 @@
 
 #include "fake.h"
 #include "fs/manager.h"
+#include "gfx/grid_light_probe.h"
 #include "gfx/env2d_obj.h"
 #include "gfx/env_obj.h"
 #include "gfx/event_distortion_filter.h"
@@ -36,6 +37,9 @@ namespace gfx {
 
 // Defined beside GridLightProbe::load (src/unknown/71003b9134.cpp).
 bool LoadGridLightProbe(GridLightProbe& probes, bool keepLevels, const char* name);
+// Whether the header of the probes `name` exists in one of the search paths. FAKE (docs/FAKES.md):
+// defined in the probes' unit, as UnloadProbes is, so that calc inlines it at the link only.
+bool HasProbeHeader(const GridLightProbe& probes, const char* name);
 
 namespace {
 
@@ -107,33 +111,14 @@ f32 DipLerp(f32 from, f32 to, f32 rate) {
     return ((rate - 0.5f) * 2.0f * 0.8f + 0.2f) * to;
 }
 
-// Whether the light probes of `place` exist in one of the probe search paths (inlined into
-// Renderer::calc).
-bool HasProbes(Manager& manager, const char* place) {
-    if (place[0] == '\0') {
-        return false;
-    }
-    std::shared_ptr<LightProbeManager> probes = manager.m_LightProbes;
-    for (std::vector<std::string>::iterator it = probes->m_SearchPaths.begin(); it != probes->m_SearchPaths.end();
-         ++it) {
-        char path[0x100];
-        snprintf(path, sizeof(path), "%s/%s.probe.header", it->c_str(), place);
-        if (fs::g_Manager->exists(path)) {
-            return true;
-        }
-    }
-    return false;
-}
-
 // Copies `value` into `target`, or with `fetch` `target` into `value` (applyRenderParams, for
-// each member it shares with an object).
+// each member it shares with an object). By pointer: with references the compiler reads both sides before the
+// inlining (they are known to be readable) and picks the value, where main picks the addresses.
 template <class T>
-void Sync(bool fetch, T& value, T& target) {
-    if (fetch) {
-        value = target;
-    } else {
-        target = value;
-    }
+void Sync(bool fetch, T* value, T* target) {
+    T* to = fetch ? value : target;
+    const T* from = fetch ? target : value;
+    *to = *from;
 }
 
 // Copies the text `name` into the fixed-size string `value`, cut to fit.
@@ -160,23 +145,24 @@ __attribute__((always_inline)) inline void ExchangeString(ParamArchive& archive,
             memset(value, 0, size);
         }
     } else if (ParamTable* table = archive.m_Table) {
-        if (!archive.m_IsReading) {
-            table->setString(name, value, size);
-            return;
-        }
-        ParamTable::StringEntry* entry = table->findString(table->getHash(name));
-        if (entry != nullptr) {
-            strncpy(value, entry->m_Value, size);
+        if (archive.m_IsReading) {
+            ParamTable::StringEntry* entry = table->findString(table->getHash(name));
+            if (entry != nullptr) {
+                strncpy(value, entry->m_Value, size);
+            } else {
+                memset(value, 0, size);
+            }
+            value[size - 1] = '\0';
         } else {
-            memset(value, 0, size);
+            table->setString(name, value, size);
         }
-        value[size - 1] = '\0';
     }
 }
 
-// FAKE: ParamArchive::popPrefix with plain loads (invented helper): main skips the pop's tests where the string exchange before it
-// has just read the property and the table as null.
-inline void PopLastPrefix(ParamArchive& archive) {
+// FAKE: ParamArchive::popPrefix with plain loads (invented helper), false without a property or a table. Main skips the
+// pop's tests where the string exchange before it has just read both as null, and skips the push that follows a pop
+// that found neither (the push reads the table again after every other pop).
+inline bool PopLastPrefix(ParamArchive& archive) {
     if (fs::ArchiveProperties::Property* property = archive.m_Property) {
         std::string& prefix = property->m_Prefix;
         size_t pos = prefix.find_last_of("/", prefix.size() - 2);
@@ -189,7 +175,10 @@ inline void PopLastPrefix(ParamArchive& archive) {
         if (pos != std::string::npos) {
             prefix.erase(pos + 1);
         }
+    } else {
+        return false;
     }
+    return true;
 }
 
 // The members of one category, as loadRenderParams exchanges them (inlined). Writing skips the
@@ -272,8 +261,9 @@ void ExchangeRenderParams(ParamArchive& archive, RenderParamsEntry& params, cons
     archive.exchange("blackTightness", &params.m_TonemapBlackTightness, params.m_TonemapBlackTightness);
     archive.exchange("blackPedestal", &params.m_TonemapBlackPedestal, params.m_TonemapBlackPedestal);
     archive.exchange("exponent", &params.m_TonemapExponent, params.m_TonemapExponent);
-    archive.popPrefix();
-    archive.pushItemPrefix("ar");
+    if (PopLastPrefix(archive)) {
+        archive.pushItemPrefix("ar");
+    }
     archive.exchange("enable", &params.m_ArEnable, params.m_ArEnable);
     archive.exchange("enableSsrImageShading", &params.m_ArEnableSsrImageShading, params.m_ArEnableSsrImageShading);
     {
@@ -1126,7 +1116,7 @@ void Renderer::draw(CommandBuffer& buffer) {
     m_DrawFlags[1] = false;
     {
         nn::gfx::GpuAddress address;
-        reinterpret_cast<const UniformBuffer*>(&m_ConstantsCurrent)->getGpuAddress(&address);
+        m_Constants.getGpuAddress(&address);
         nn::gfx::CommandBuffer& commands = buffer.m_Buffers[current];
         commands.SetConstantBuffer(1, nn::gfx::ShaderStage_Vertex, address, 0x400);
         commands.SetConstantBuffer(1, nn::gfx::ShaderStage_Pixel, address, 0x400);
@@ -1679,8 +1669,9 @@ bool Renderer::loadRenderParams(const std::string& id, bool withOptimization, bo
 // reflections and the model, face and real reflection targets), "PeraObjShadow" (the paper
 // characters' shadow), "Bloom", "EventDistortionFilter" and "ShadowReceiver". ssr_baseBlurMin is
 // read and blended but used nowhere here.
-// TODO: not compiled against main yet; the Sync pairs are main's (a csel of the two addresses
-// per member), in main's order.
+// Still U: main forms the address of each bool past 0xfff of the reflection, bloom and pera objects on its own
+// (`mov w9, #0x117a; add x9, x26, x9`), ours shares one base (CodeGenPrepare's large offset split); two registers
+// are swapped because of it.
 void Renderer::applyRenderParams(const RenderParams& params, bool fetch, bool clearProbes) {
     // With `fetch` the function writes into `params` (see the declaration).
     RenderParams& values = const_cast<RenderParams&>(params);
@@ -1693,61 +1684,61 @@ void Renderer::applyRenderParams(const RenderParams& params, bool fetch, bool cl
 
     // The sun ("Sun Directional Light"), the baked sun's scale, and the ambient and IBL
     // multipliers, which are the colours of the renderer's ambient lights.
-    Sync(fetch, values.m_BakeSunIntensityMultiplier, m_BakeSunIntensityMultiplier);
-    Sync(fetch, values.m_GlobalLightColor, m_GlobalLight.m_Owner->m_Color);
-    Sync(fetch, values.m_GlobalLightAzimuth, m_GlobalLight.m_Owner->m_Azimuth);
-    Sync(fetch, values.m_GlobalLightAltitude, m_GlobalLight.m_Owner->m_Altitude);
-    Sync(fetch, values.m_GlobalLightAmbient, m_DiffuseAmbientLight.m_Owner->m_Color);
-    Sync(fetch, values.m_GlobalLightSpecAmbient, m_SpecularIblMultiplier.m_Owner->m_Color);
-    Sync(fetch, values.m_GlobalLightDiffIblIntensity, m_DiffuseIblMultiplier.m_Owner->m_Color);
-    Sync(fetch, values.m_GlobalLightMetalIblIntensity, m_SpecularIblMetalMultiplier.m_Owner->m_Color);
+    Sync(fetch, &values.m_BakeSunIntensityMultiplier, &m_BakeSunIntensityMultiplier);
+    Sync(fetch, &values.m_GlobalLightColor, &m_GlobalLight.m_Owner->m_Color);
+    Sync(fetch, &values.m_GlobalLightAzimuth, &m_GlobalLight.m_Owner->m_Azimuth);
+    Sync(fetch, &values.m_GlobalLightAltitude, &m_GlobalLight.m_Owner->m_Altitude);
+    Sync(fetch, &values.m_GlobalLightAmbient, &m_DiffuseAmbientLight.m_Owner->m_Color);
+    Sync(fetch, &values.m_GlobalLightSpecAmbient, &m_SpecularIblMultiplier.m_Owner->m_Color);
+    Sync(fetch, &values.m_GlobalLightDiffIblIntensity, &m_DiffuseIblMultiplier.m_Owner->m_Color);
+    Sync(fetch, &values.m_GlobalLightMetalIblIntensity, &m_SpecularIblMetalMultiplier.m_Owner->m_Color);
     // The probe lighting, which the renderer's constants carry.
-    Sync(fetch, values.m_IndirectIntensity, m_IndirectIntensity);
-    Sync(fetch, values.m_IndirectSaturation, m_IndirectSaturation);
-    Sync(fetch, values.m_ProbeShadowIntensity, m_ProbeShadowIntensity);
-    Sync(fetch, values.m_ProbeShadowIntensityAsBright, m_ProbeShadowIntensityAsBright);
-    Sync(fetch, values.m_ProbeShadowEnhanceLow, m_ProbeShadowEnhanceLow);
-    Sync(fetch, values.m_ProbeShadowEnhanceHigh, m_ProbeShadowEnhanceHigh);
+    Sync(fetch, &values.m_IndirectIntensity, &m_IndirectIntensity);
+    Sync(fetch, &values.m_IndirectSaturation, &m_IndirectSaturation);
+    Sync(fetch, &values.m_ProbeShadowIntensity, &m_ProbeShadowIntensity);
+    Sync(fetch, &values.m_ProbeShadowIntensityAsBright, &m_ProbeShadowIntensityAsBright);
+    Sync(fetch, &values.m_ProbeShadowEnhanceLow, &m_ProbeShadowEnhanceLow);
+    Sync(fetch, &values.m_ProbeShadowEnhanceHigh, &m_ProbeShadowEnhanceHigh);
     // The sun's depth shadow cascades (gfx::DepthShadowObj).
-    Sync(fetch, values.m_SunShadowEnable, m_EnablesDepthShadow);
+    Sync(fetch, &values.m_SunShadowEnable, &m_EnablesDepthShadow);
     // The paper characters' and the items' lighting, only while their own settings (chara.data,
     // item.data) ask for the sub settings.
     if (m_PeraCharaUseSubSetting) {
-        Sync(fetch, values.m_PeraIndirectScale, m_PeraCharaIndirectIntensity);
-        Sync(fetch, values.m_PeraCharaProbeShadowIntensity, m_PeraCharaProbeShadowIntensity);
-        Sync(fetch, values.m_PeraEmission, m_PeraCharaEmission);
-        Sync(fetch, values.m_PeraIsHalfLambert, m_PeraCharaShadingType);
-        Sync(fetch, values.m_PeraLightingRatio, m_PeraCharaLightingRatio);
-        Sync(fetch, values.m_PeraCharaDirectScale, m_PeraCharaDirectIntensity);
+        Sync(fetch, &values.m_PeraIndirectScale, &m_PeraCharaIndirectIntensity);
+        Sync(fetch, &values.m_PeraCharaProbeShadowIntensity, &m_PeraCharaProbeShadowIntensity);
+        Sync(fetch, &values.m_PeraEmission, &m_PeraCharaEmission);
+        Sync(fetch, &values.m_PeraIsHalfLambert, &m_PeraCharaShadingType);
+        Sync(fetch, &values.m_PeraLightingRatio, &m_PeraCharaLightingRatio);
+        Sync(fetch, &values.m_PeraCharaDirectScale, &m_PeraCharaDirectIntensity);
     }
     if (m_ItemUseSubSetting) {
-        Sync(fetch, values.m_ItemNonMetalBeautyLightingRatio, m_ItemNonMetalBeautyLightingRatio);
-        Sync(fetch, values.m_ItemNonMetalExposureOnUnlit, m_ItemNonMetalExposureOnUnlit);
-        Sync(fetch, values.m_ItemMetalIBLToGray, m_ItemMetalIBLToGray);
-        Sync(fetch, values.m_ItemMetalIBLIntensity, m_ItemMetalIBLIntensity);
-        Sync(fetch, values.m_ItemCoatIBLToGray, m_ItemCoatIBLToGray);
-        Sync(fetch, values.m_ItemCoatIBLIntensity, m_ItemCoatIBLIntensity);
-        Sync(fetch, values.m_ItemStarstoneIBLIntensity, m_ItemStarstoneIBLIntensity);
-        Sync(fetch, values.m_ItemReduceSceneEV, m_ItemReduceSceneEV);
+        Sync(fetch, &values.m_ItemNonMetalBeautyLightingRatio, &m_ItemNonMetalBeautyLightingRatio);
+        Sync(fetch, &values.m_ItemNonMetalExposureOnUnlit, &m_ItemNonMetalExposureOnUnlit);
+        Sync(fetch, &values.m_ItemMetalIBLToGray, &m_ItemMetalIBLToGray);
+        Sync(fetch, &values.m_ItemMetalIBLIntensity, &m_ItemMetalIBLIntensity);
+        Sync(fetch, &values.m_ItemCoatIBLToGray, &m_ItemCoatIBLToGray);
+        Sync(fetch, &values.m_ItemCoatIBLIntensity, &m_ItemCoatIBLIntensity);
+        Sync(fetch, &values.m_ItemStarstoneIBLIntensity, &m_ItemStarstoneIBLIntensity);
+        Sync(fetch, &values.m_ItemReduceSceneEV, &m_ItemReduceSceneEV);
     }
     // The after-reflection scene: the "ar/" keys override the room's "after_ref" settings.
-    Sync(fetch, values.m_ArEnable, m_EnablesAfterReflection);
-    Sync(fetch, values.m_ArEnableSsrImageShading, m_AfterReflectionSsrImageShading);
-    Sync(fetch, values.m_ArCategoryPlayer, m_AfterReflectionCategories[0]);
-    Sync(fetch, values.m_ArCategoryNpc, m_AfterReflectionCategories[1]);
-    Sync(fetch, values.m_ArCategoryItem, m_AfterReflectionCategories[2]);
-    Sync(fetch, values.m_ArCategoryOther, m_AfterReflectionCategories[3]);
+    Sync(fetch, &values.m_ArEnable, &m_EnablesAfterReflection);
+    Sync(fetch, &values.m_ArEnableSsrImageShading, &m_AfterReflectionSsrImageShading);
+    Sync(fetch, &values.m_ArCategoryPlayer, &m_AfterReflectionCategories[0]);
+    Sync(fetch, &values.m_ArCategoryNpc, &m_AfterReflectionCategories[1]);
+    Sync(fetch, &values.m_ArCategoryItem, &m_AfterReflectionCategories[2]);
+    Sync(fetch, &values.m_ArCategoryOther, &m_AfterReflectionCategories[3]);
     // The distance and height fog; "expFog_visible" shows or hides the fog object.
     if (fog != nullptr) {
         ExponentialFog::Params& fogParams = fog->m_Params;
-        Sync(fetch, values.m_ExpFogDistFogStart, fogParams.m_DistFogStart);
-        Sync(fetch, values.m_ExpFogDistFogEnd, fogParams.m_DistFogEnd);
-        Sync(fetch, values.m_ExpFogDistFogExp1, fogParams.m_DistFogExp);
-        Sync(fetch, values.m_ExpFogHeightFogStart, fogParams.m_HeightFogStart);
-        Sync(fetch, values.m_ExpFogHeightFogEnd, fogParams.m_HeightFogEnd);
-        Sync(fetch, values.m_ExpFogHeightFogExp1, fogParams.m_HeightFogExp);
-        Sync(fetch, values.m_ExpFogIntensity, fogParams.m_Intensity);
-        Sync(fetch, values.m_ExpFogColor, fogParams.m_Color);
+        Sync(fetch, &values.m_ExpFogDistFogStart, &fogParams.m_DistFogStart);
+        Sync(fetch, &values.m_ExpFogDistFogEnd, &fogParams.m_DistFogEnd);
+        Sync(fetch, &values.m_ExpFogDistFogExp1, &fogParams.m_DistFogExp);
+        Sync(fetch, &values.m_ExpFogHeightFogStart, &fogParams.m_HeightFogStart);
+        Sync(fetch, &values.m_ExpFogHeightFogEnd, &fogParams.m_HeightFogEnd);
+        Sync(fetch, &values.m_ExpFogHeightFogExp1, &fogParams.m_HeightFogExp);
+        Sync(fetch, &values.m_ExpFogIntensity, &fogParams.m_Intensity);
+        Sync(fetch, &values.m_ExpFogColor, &fogParams.m_Color);
         if (fetch) {
             values.m_ExpFogVisible = !fog->isHiddenByParams();
         } else {
@@ -1756,113 +1747,113 @@ void Renderer::applyRenderParams(const RenderParams& params, bool fetch, bool cl
     }
     // The tone map curve.
     if (tonemap != nullptr) {
-        post::Tonemap::Curve& curve = tonemap->m_Curve;
-        Sync(fetch, values.m_TonemapMaxBrightness, curve.m_MaxBrightness);
-        Sync(fetch, values.m_TonemapContrast, curve.m_Contrast);
-        Sync(fetch, values.m_TonemapLinearSectionStart, curve.m_LinearSectionStart);
-        Sync(fetch, values.m_TonemapLinearSectionLength, curve.m_LinearSectionLength);
-        Sync(fetch, values.m_TonemapBlackTightness, curve.m_BlackTightness);
-        Sync(fetch, values.m_TonemapBlackPedestal, curve.m_BlackPedestal);
-        Sync(fetch, values.m_TonemapExponent, curve.m_Exponent);
+        // The seven values, m_TonemapMaxBrightness to m_TonemapExponent, are a curve: copied whole.
+        static_assert(offsetof(RenderParams, m_TonemapExponent) - offsetof(RenderParams, m_TonemapMaxBrightness) ==
+                          offsetof(post::Tonemap::Curve, m_Exponent), "RenderParams' tone map values");
+        if (fetch) {
+            std::memcpy(&values.m_TonemapMaxBrightness, &tonemap->m_Curve, sizeof(tonemap->m_Curve));
+        } else {
+            std::memcpy(&tonemap->m_Curve, &values.m_TonemapMaxBrightness, sizeof(tonemap->m_Curve));
+        }
     }
     // The screen-space reflections ("ssr_"), the model reflections ("ssr_mref_"), the
     // reflection map ("ssr_rmap_") and the face and real targets.
     if (reflection != nullptr) {
-        Sync(fetch, values.m_SsrColorRange, reflection->m_ColorRange);
-        Sync(fetch, values.m_SsrRayMaxLength, reflection->m_RayMaxLength);
-        Sync(fetch, values.m_SsrRayMaxLength2, reflection->m_RayMaxLength2);
-        Sync(fetch, values.m_SsrMaxTickness, reflection->m_MaxThickness);
-        Sync(fetch, values.m_SsrMaxTicknessLong, reflection->m_MaxThicknessLong);
-        Sync(fetch, values.m_SsrNormalYThreshold, reflection->m_NormalYThreshold);
-        Sync(fetch, values.m_SsrRayZThreshold, reflection->m_RayZThreshold);
-        Sync(fetch, values.m_SsrBufferDiv, reflection->m_BufferDiv);
-        Sync(fetch, values.m_SsrBufferDivY, reflection->m_BufferDivY);
-        Sync(fetch, values.m_SsrSkipSunSpecular, reflection->m_SkipsSunSpecular);
-        Sync(fetch, values.m_SsrPrevOtherReflection, reflection->m_UsesPrevOtherReflection);
-        Sync(fetch, values.m_SsrOnlyIBL, reflection->m_IsOnlyIbl);
-        Sync(fetch, values.m_SsrBaseBlurMax, reflection->m_BaseBlurMax);
-        Sync(fetch, values.m_SsrIncBlurPer1cm, reflection->m_IncBlurPer1cm);
-        Sync(fetch, values.m_SsrBlurSizeMax, reflection->m_BlurSizeMax);
-        Sync(fetch, values.m_SsrBlurSampleCountMax, reflection->m_BlurSampleCountMax);
-        Sync(fetch, values.m_SsrRayMaxLengthShort, reflection->m_RayMaxLengthShort);
-        Sync(fetch, values.m_SsrRayThicknessShort, reflection->m_RayThicknessShort);
-        Sync(fetch, values.m_SsrRayMaxLengthLong, reflection->m_RayMaxLengthLong);
-        Sync(fetch, values.m_SsrRayThicknessLong, reflection->m_RayThicknessLong);
-        Sync(fetch, values.m_SsrRayMaxLengthSide, reflection->m_RayMaxLengthSide);
-        Sync(fetch, values.m_SsrColorIntensityBegin, reflection->m_ColorIntensityBegin);
-        Sync(fetch, values.m_SsrColorIntensityEnd, reflection->m_ColorIntensityEnd);
-        Sync(fetch, values.m_SsrColorIntensityDistance, reflection->m_ColorIntensityDistance);
-        Sync(fetch, values.m_SsrColorIntensityLinearRatio, reflection->m_ColorIntensityLinearRatio);
-        Sync(fetch, values.m_SsrColorIntensityCharaEnable, reflection->m_IsCharaColorIntensityEnabled);
-        Sync(fetch, values.m_SsrColorIntensityCharaBegin, reflection->m_CharaColorIntensityBegin);
-        Sync(fetch, values.m_SsrColorIntensityCharaEnd, reflection->m_CharaColorIntensityEnd);
-        Sync(fetch, values.m_SsrColorIntensityCharaDistance, reflection->m_CharaColorIntensityDistance);
-        Sync(fetch, values.m_SsrDirectColorRatio, reflection->m_DirectColorRatio);
-        Sync(fetch, values.m_SsrSideFaceBrightness, reflection->m_SideFaceBrightness);
-        Sync(fetch, values.m_SsrHideShortStep, reflection->m_HideShortStep);
-        Sync(fetch, values.m_SsrStrideNearLength, reflection->m_StrideNearLength);
-        Sync(fetch, values.m_SsrStrideShort, reflection->m_StrideShort);
-        Sync(fetch, values.m_SsrStrideLong, reflection->m_StrideLong);
-        Sync(fetch, values.m_SsrStartStep, reflection->m_StartStep);
-        Sync(fetch, values.m_SsrStepLoopLimit, reflection->m_StepLoopLimit);
-        Sync(fetch, values.m_SsrLengthFadeShort, reflection->m_LengthFadeShort);
-        Sync(fetch, values.m_SsrLengthFadeLong, reflection->m_LengthFadeLong);
-        Sync(fetch, values.m_SsrScreenFadeRange, reflection->m_ScreenFadeRange);
+        Sync(fetch, &values.m_SsrColorRange, &reflection->m_ColorRange);
+        Sync(fetch, &values.m_SsrRayMaxLength, &reflection->m_RayMaxLength);
+        Sync(fetch, &values.m_SsrRayMaxLength2, &reflection->m_RayMaxLength2);
+        Sync(fetch, &values.m_SsrMaxTickness, &reflection->m_MaxThickness);
+        Sync(fetch, &values.m_SsrMaxTicknessLong, &reflection->m_MaxThicknessLong);
+        Sync(fetch, &values.m_SsrNormalYThreshold, &reflection->m_NormalYThreshold);
+        Sync(fetch, &values.m_SsrRayZThreshold, &reflection->m_RayZThreshold);
+        Sync(fetch, &values.m_SsrBufferDiv, &reflection->m_BufferDiv);
+        Sync(fetch, &values.m_SsrBufferDivY, &reflection->m_BufferDivY);
+        Sync(fetch, &values.m_SsrSkipSunSpecular, &reflection->m_SkipsSunSpecular);
+        Sync(fetch, &values.m_SsrPrevOtherReflection, &reflection->m_UsesPrevOtherReflection);
+        Sync(fetch, &values.m_SsrOnlyIBL, &reflection->m_IsOnlyIbl);
+        Sync(fetch, &values.m_SsrBaseBlurMax, &reflection->m_BaseBlurMax);
+        Sync(fetch, &values.m_SsrIncBlurPer1cm, &reflection->m_IncBlurPer1cm);
+        Sync(fetch, &values.m_SsrBlurSizeMax, &reflection->m_BlurSizeMax);
+        Sync(fetch, &values.m_SsrBlurSampleCountMax, &reflection->m_BlurSampleCountMax);
+        Sync(fetch, &values.m_SsrRayMaxLengthShort, &reflection->m_RayMaxLengthShort);
+        Sync(fetch, &values.m_SsrRayThicknessShort, &reflection->m_RayThicknessShort);
+        Sync(fetch, &values.m_SsrRayMaxLengthLong, &reflection->m_RayMaxLengthLong);
+        Sync(fetch, &values.m_SsrRayThicknessLong, &reflection->m_RayThicknessLong);
+        Sync(fetch, &values.m_SsrRayMaxLengthSide, &reflection->m_RayMaxLengthSide);
+        Sync(fetch, &values.m_SsrColorIntensityBegin, &reflection->m_ColorIntensityBegin);
+        Sync(fetch, &values.m_SsrColorIntensityEnd, &reflection->m_ColorIntensityEnd);
+        Sync(fetch, &values.m_SsrColorIntensityDistance, &reflection->m_ColorIntensityDistance);
+        Sync(fetch, &values.m_SsrColorIntensityLinearRatio, &reflection->m_ColorIntensityLinearRatio);
+        Sync(fetch, &values.m_SsrColorIntensityCharaEnable, &reflection->m_IsCharaColorIntensityEnabled);
+        Sync(fetch, &values.m_SsrColorIntensityCharaBegin, &reflection->m_CharaColorIntensityBegin);
+        Sync(fetch, &values.m_SsrColorIntensityCharaEnd, &reflection->m_CharaColorIntensityEnd);
+        Sync(fetch, &values.m_SsrColorIntensityCharaDistance, &reflection->m_CharaColorIntensityDistance);
+        Sync(fetch, &values.m_SsrDirectColorRatio, &reflection->m_DirectColorRatio);
+        Sync(fetch, &values.m_SsrSideFaceBrightness, &reflection->m_SideFaceBrightness);
+        Sync(fetch, &values.m_SsrHideShortStep, &reflection->m_HideShortStep);
+        Sync(fetch, &values.m_SsrStrideNearLength, &reflection->m_StrideNearLength);
+        Sync(fetch, &values.m_SsrStrideShort, &reflection->m_StrideShort);
+        Sync(fetch, &values.m_SsrStrideLong, &reflection->m_StrideLong);
+        Sync(fetch, &values.m_SsrStartStep, &reflection->m_StartStep);
+        Sync(fetch, &values.m_SsrStepLoopLimit, &reflection->m_StepLoopLimit);
+        Sync(fetch, &values.m_SsrLengthFadeShort, &reflection->m_LengthFadeShort);
+        Sync(fetch, &values.m_SsrLengthFadeLong, &reflection->m_LengthFadeLong);
+        Sync(fetch, &values.m_SsrScreenFadeRange, &reflection->m_ScreenFadeRange);
         // A number in the archive, a switch in the reflection.
         bool correctsScreenEnd = values.m_SsrScreenEndCorrect != 0.0f;
-        Sync(fetch, correctsScreenEnd, reflection->m_CorrectsScreenEnd);
+        Sync(fetch, &correctsScreenEnd, &reflection->m_CorrectsScreenEnd);
         if (fetch) {
             values.m_SsrScreenEndCorrect = correctsScreenEnd ? 1.0f : 0.0f;
         }
-        Sync(fetch, values.m_SsrArCharaUse, reflection->m_UsesChara);
-        Sync(fetch, values.m_SsrArCharaLength, reflection->m_CharaLength);
-        Sync(fetch, values.m_SsrArCharaLengthHeightScale, reflection->m_CharaLengthHeightScale);
-        Sync(fetch, values.m_SsrMrefRayMaxLength, reflection->m_ModelRayMaxLength);
-        Sync(fetch, values.m_SsrMrefLengthFade, reflection->m_ModelLengthFade);
-        Sync(fetch, values.m_SsrMrefBaseAlpha, reflection->m_ModelBaseAlpha);
-        Sync(fetch, values.m_SsrMrefShadowIntensity, reflection->m_ModelShadowIntensity);
-        Sync(fetch, values.m_SsrMrefColorIntensityBegin, reflection->m_ModelColorIntensityBegin);
-        Sync(fetch, values.m_SsrMrefColorIntensityEnd, reflection->m_ModelColorIntensityEnd);
-        Sync(fetch, values.m_SsrMrefColorIntensityDistance, reflection->m_ModelColorIntensityDistance);
-        Sync(fetch, values.m_SsrMrefColorIntensityChara, reflection->m_ModelCharaColorIntensity);
-        Sync(fetch, values.m_SsrOnlyImageMipOfs, reflection->m_ModelMipOffset);
-        Sync(fetch, values.m_SsrOnlyImageMipScale, reflection->m_ModelMipScale);
-        Sync(fetch, values.m_SsrOnlyImageCharaMipOfs, reflection->m_ModelCharaMipOffset);
-        Sync(fetch, values.m_SsrOnlyImageCharaMipScale, reflection->m_ModelCharaMipScale);
-        Sync(fetch, values.m_SsrOnlyImageCharaMipUse, reflection->m_ModelUsesCharaMip);
-        Sync(fetch, values.m_SsrMrefAmbient, reflection->m_ModelAmbient);
-        Sync(fetch, values.m_SsrFaceTargetEye, reflection->m_FaceTargetEye);
-        Sync(fetch, values.m_SsrFaceTargetAt, reflection->m_FaceTargetAt);
-        Sync(fetch, values.m_SsrFaceTargetRenderSize, reflection->m_FaceTargetRenderSize);
-        Sync(fetch, values.m_SsrRmapIntensity, reflection->m_RmapIntensity);
-        Sync(fetch, values.m_SsrRmapIntensityV, reflection->m_RmapIntensityV);
-        Sync(fetch, values.m_SsrRmapUseDetailTex, reflection->m_RmapUsesDetailTex);
-        Sync(fetch, values.m_SsrRmapBakeShadowIntensity, reflection->m_RmapBakeShadowIntensity);
-        Sync(fetch, values.m_SsrRmapDynamicShadowIntensity, reflection->m_RmapDynamicShadowIntensity);
-        Sync(fetch, values.m_SsrIsActiveModelReflection, reflection->m_IsModelReflectionEnabled);
-        Sync(fetch, values.m_SsrIsActiveModelReflectionFaceTarget, reflection->m_IsFaceTargetEnabled);
-        Sync(fetch, values.m_SsrIsActiveModelReflectionRealTarget, reflection->m_IsRealTargetEnabled);
+        Sync(fetch, &values.m_SsrArCharaUse, &reflection->m_UsesChara);
+        Sync(fetch, &values.m_SsrArCharaLength, &reflection->m_CharaLength);
+        Sync(fetch, &values.m_SsrArCharaLengthHeightScale, &reflection->m_CharaLengthHeightScale);
+        Sync(fetch, &values.m_SsrMrefRayMaxLength, &reflection->m_ModelRayMaxLength);
+        Sync(fetch, &values.m_SsrMrefLengthFade, &reflection->m_ModelLengthFade);
+        Sync(fetch, &values.m_SsrMrefBaseAlpha, &reflection->m_ModelBaseAlpha);
+        Sync(fetch, &values.m_SsrMrefShadowIntensity, &reflection->m_ModelShadowIntensity);
+        Sync(fetch, &values.m_SsrMrefColorIntensityBegin, &reflection->m_ModelColorIntensityBegin);
+        Sync(fetch, &values.m_SsrMrefColorIntensityEnd, &reflection->m_ModelColorIntensityEnd);
+        Sync(fetch, &values.m_SsrMrefColorIntensityDistance, &reflection->m_ModelColorIntensityDistance);
+        Sync(fetch, &values.m_SsrMrefColorIntensityChara, &reflection->m_ModelCharaColorIntensity);
+        Sync(fetch, &values.m_SsrOnlyImageMipOfs, &reflection->m_ModelMipOffset);
+        Sync(fetch, &values.m_SsrOnlyImageMipScale, &reflection->m_ModelMipScale);
+        Sync(fetch, &values.m_SsrOnlyImageCharaMipOfs, &reflection->m_ModelCharaMipOffset);
+        Sync(fetch, &values.m_SsrOnlyImageCharaMipScale, &reflection->m_ModelCharaMipScale);
+        Sync(fetch, &values.m_SsrOnlyImageCharaMipUse, &reflection->m_ModelUsesCharaMip);
+        Sync(fetch, &values.m_SsrMrefAmbient, &reflection->m_ModelAmbient);
+        Sync(fetch, &values.m_SsrFaceTargetEye, &reflection->m_FaceTargetEye);
+        Sync(fetch, &values.m_SsrFaceTargetAt, &reflection->m_FaceTargetAt);
+        Sync(fetch, &values.m_SsrFaceTargetRenderSize, &reflection->m_FaceTargetRenderSize);
+        Sync(fetch, &values.m_SsrRmapIntensity, &reflection->m_RmapIntensity);
+        Sync(fetch, &values.m_SsrRmapIntensityV, &reflection->m_RmapIntensityV);
+        Sync(fetch, &values.m_SsrRmapUseDetailTex, &reflection->m_RmapUsesDetailTex);
+        Sync(fetch, &values.m_SsrRmapBakeShadowIntensity, &reflection->m_RmapBakeShadowIntensity);
+        Sync(fetch, &values.m_SsrRmapDynamicShadowIntensity, &reflection->m_RmapDynamicShadowIntensity);
+        Sync(fetch, &values.m_SsrIsActiveModelReflection, &reflection->m_IsModelReflectionEnabled);
+        Sync(fetch, &values.m_SsrIsActiveModelReflectionFaceTarget, &reflection->m_IsFaceTargetEnabled);
+        Sync(fetch, &values.m_SsrIsActiveModelReflectionRealTarget, &reflection->m_IsRealTargetEnabled);
     }
     // The paper characters' shadows: the first channel and the blur.
     if (peraObjShadow != nullptr) {
         PeraObjShadow::Channel& channel = peraObjShadow->m_Channels[0];
-        Sync(fetch, values.m_PeraShadowUsePeraShadowDarkness, channel.m_UsesDarkness);
-        Sync(fetch, values.m_PeraShadowShadowDarkness, channel.m_Darkness);
-        Sync(fetch, values.m_PeraShadowEnableDarknessFade, channel.m_EnableDarknessFade);
-        Sync(fetch, values.m_PeraShadowDarknessFadeMin, channel.m_DarknessMinRate);
-        Sync(fetch, values.m_PeraShadowDarknessFadeMax, channel.m_DarknessMaxRate);
-        Sync(fetch, values.m_PeraShadowEnableBlurFade, channel.m_EnableBlurFade);
-        Sync(fetch, values.m_PeraShadowBlurFadeMin, channel.m_BlurMinRate);
-        Sync(fetch, values.m_PeraShadowBlurFadeMax, channel.m_BlurMaxRate);
-        Sync(fetch, values.m_PeraShadowUsePeraShadowLightDir, channel.m_UsesDir);
-        Sync(fetch, values.m_PeraShadowAzimuth, channel.m_Azimuth);
-        Sync(fetch, values.m_PeraShadowAltitude, channel.m_Altitude);
-        Sync(fetch, values.m_PeraShadowUseOffsetLightDir, channel.m_UseOffsetLightDir);
-        Sync(fetch, values.m_PeraShadowThresholdAngleDeg, channel.m_ThresholdAngleDeg);
-        Sync(fetch, values.m_PeraShadowBlurSamplingCount, peraObjShadow->m_BlurSamplingCount);
-        Sync(fetch, values.m_PeraShadowBlurIntensity, peraObjShadow->m_BlurIntensity);
-        Sync(fetch, values.m_PeraShadowBlurBias, peraObjShadow->m_BlurBias);
-        Sync(fetch, values.m_UseHighLevelShadowTexForNPC, peraObjShadow->m_UsesHighQualityForNpc);
+        Sync(fetch, &values.m_PeraShadowUsePeraShadowDarkness, &channel.m_UsesDarkness);
+        Sync(fetch, &values.m_PeraShadowShadowDarkness, &channel.m_Darkness);
+        Sync(fetch, &values.m_PeraShadowEnableDarknessFade, &channel.m_EnableDarknessFade);
+        Sync(fetch, &values.m_PeraShadowDarknessFadeMin, &channel.m_DarknessMinRate);
+        Sync(fetch, &values.m_PeraShadowDarknessFadeMax, &channel.m_DarknessMaxRate);
+        Sync(fetch, &values.m_PeraShadowEnableBlurFade, &channel.m_EnableBlurFade);
+        Sync(fetch, &values.m_PeraShadowBlurFadeMin, &channel.m_BlurMinRate);
+        Sync(fetch, &values.m_PeraShadowBlurFadeMax, &channel.m_BlurMaxRate);
+        Sync(fetch, &values.m_PeraShadowUsePeraShadowLightDir, &channel.m_UsesDir);
+        Sync(fetch, &values.m_PeraShadowAzimuth, &channel.m_Azimuth);
+        Sync(fetch, &values.m_PeraShadowAltitude, &channel.m_Altitude);
+        Sync(fetch, &values.m_PeraShadowUseOffsetLightDir, &channel.m_UseOffsetLightDir);
+        Sync(fetch, &values.m_PeraShadowThresholdAngleDeg, &channel.m_ThresholdAngleDeg);
+        Sync(fetch, &values.m_PeraShadowBlurSamplingCount, &peraObjShadow->m_BlurSamplingCount);
+        Sync(fetch, &values.m_PeraShadowBlurIntensity, &peraObjShadow->m_BlurIntensity);
+        Sync(fetch, &values.m_PeraShadowBlurBias, &peraObjShadow->m_BlurBias);
+        Sync(fetch, &values.m_UseHighLevelShadowTexForNPC, &peraObjShadow->m_UsesHighQualityForNpc);
     }
 
     if (!fetch) {
@@ -1887,12 +1878,18 @@ void Renderer::applyRenderParams(const RenderParams& params, bool fetch, bool cl
         // "bloomParams" is the threshold, the power, the blend factor and whether the bloom is
         // drawn (w > 0).
         if (post::Bloom* bloom = find<post::Bloom>("Bloom")) {
-            bloom->m_Settings.m_Threshold = vgetq_lane_f32(values.m_BloomParams._v, 0);
-            bloom->m_Settings.m_Power = vgetq_lane_f32(values.m_BloomParams._v, 1);
-            bloom->m_UsesMeshBloomMask = values.m_EnableCustomBloom;
-            bloom->m_Settings.m_CustomThreshold = values.m_CustomBloomThreshold;
-            bloom->m_Settings.m_CustomPower = values.m_CustomBloomPower;
-            bloom->m_Settings.m_BlendFactor = vgetq_lane_f32(values.m_BloomParams._v, 2);
+            f32 threshold = vgetq_lane_f32(values.m_BloomParams._v, 0);
+            f32 power = vgetq_lane_f32(values.m_BloomParams._v, 1);
+            f32 blendFactor = vgetq_lane_f32(values.m_BloomParams._v, 2);
+            f32 customThreshold = values.m_CustomBloomThreshold;
+            f32 customPower = values.m_CustomBloomPower;
+            bool enableCustom = values.m_EnableCustomBloom;
+            bloom->m_Settings.m_Threshold = threshold;
+            bloom->m_Settings.m_Power = power;
+            bloom->m_UsesMeshBloomMask = enableCustom;
+            bloom->m_Settings.m_CustomThreshold = customThreshold;
+            bloom->m_Settings.m_CustomPower = customPower;
+            bloom->m_Settings.m_BlendFactor = blendFactor;
             bloom->setHiddenByParams(!(vgetq_lane_f32(values.m_BloomParams._v, 3) > 0.0f));
         }
         if (m_SetParam3f) {
@@ -1926,8 +1923,10 @@ void Renderer::applyRenderParams(const RenderParams& params, bool fetch, bool cl
         }
     }
     if (post::Bloom* bloom = find<post::Bloom>("Bloom")) {
-        values.m_CustomBloomThreshold = bloom->m_Settings.m_CustomThreshold;
-        values.m_CustomBloomPower = bloom->m_Settings.m_CustomPower;
+        f32 threshold = bloom->m_Settings.m_CustomThreshold;
+        f32 power = bloom->m_Settings.m_CustomPower;
+        values.m_CustomBloomThreshold = threshold;
+        values.m_CustomBloomPower = power;
         values.m_EnableCustomBloom = bloom->m_UsesMeshBloomMask;
     }
     values.m_Param3f = m_GetParam3f ? m_GetParam3f() : static_cast<const nn::util::Vector3fType&>(nn::util::Vector3f::ConstantZero);
@@ -1955,14 +1954,7 @@ void Renderer::applyRenderParams(const RenderParams& params, bool fetch, bool cl
         memset(values.m_Place, 0, sizeof(values.m_Place));
     } else {
         // The sub probe set in use, if any.
-        std::string subProbe;
-        {
-            std::shared_ptr<LightProbeManager> probes = m_Manager->m_LightProbes;
-            size_t index = probes->m_SubProbeIndex - 1;
-            if (index < probes->m_SubProbes.size()) {
-                subProbe = probes->m_SubProbes[index].m_Name;
-            }
-        }
+        std::string subProbe = GetSubProbeName(*std::shared_ptr<LightProbeManager>(m_Manager->m_LightProbes));
         CopyName(values.m_SubProbe, subProbe.c_str());
     }
     {
@@ -1974,7 +1966,16 @@ void Renderer::applyRenderParams(const RenderParams& params, bool fetch, bool cl
     }
 }
 
-// 0x71003481b4
+// Reads the scene's exposure bias when there is an environment. FAKE (docs/FAKES.md): `hasEnv` repeats `env`. The caller's `env != nullptr` stays a flag of its
+// own in main (1 with an environment, tested with cbz), which the test written in calc does not give.
+static inline f32 ReadExposureBias(f32 bias, const EnvObj* env, bool hasEnv) {
+    if (hasEnv) {
+        bias = env->m_AppliedExposureBias;
+    }
+    return bias;
+}
+
+// 0x71003483c4
 void Renderer::calc() {
     m_SilhouetteDrawPass = 0;
     m_EnablesDepthPrepass = true;
@@ -1983,9 +1984,12 @@ void Renderer::calc() {
     // m_SubBlendFrames frames of the base timer (of the root timer while m_SubBlendState is set),
     // along the curve m_SubBlendEase (math::MOVE_TYPE_*; 0 is linear).
     if (m_SubParamsFrom != m_SubParamsTo) {
-        const sys::time::Manager* time = sys::time::g_TimeManager;
-        f32 frame = m_SubBlendFrame + (m_SubBlendState != 0 ? time->m_Timers[0].m_Rate : time->m_Timers[1].m_Rate);
-        m_SubBlendFrame = frame;
+        if (m_SubBlendState != 0) {
+            m_SubBlendFrame += sys::time::g_TimeManager->m_Timers[0].m_Rate;
+        } else {
+            m_SubBlendFrame += sys::time::g_TimeManager->m_Timers[1].m_Rate;
+        }
+        f32 frame = m_SubBlendFrame;
         bool placeChanges = strcmp(m_SubParamsFrom->m_Place, m_SubParamsTo->m_Place) != 0;
         f32 frames = m_SubBlendFrames;
         f32 rate;
@@ -2000,8 +2004,16 @@ void Renderer::calc() {
         // lighting is dimmed (RenderParamsBlend::calc's `dipIndirect`).
         bool changesProbes = false;
         if (placeChanges) {
-            bool fromHasProbes = HasProbes(*m_Manager, m_SubParamsFrom->m_Place);
-            bool toHasProbes = HasProbes(*m_Manager, m_SubParamsTo->m_Place);
+            bool fromHasProbes = false;
+            if (m_SubParamsFrom->m_Place[0] != '\0') {
+                std::shared_ptr<LightProbeManager> probes = m_Manager->m_LightProbes;
+                fromHasProbes = HasProbeHeader(*probes, m_SubParamsFrom->m_Place);
+            }
+            bool toHasProbes = false;
+            if (m_SubParamsTo->m_Place[0] != '\0') {
+                std::shared_ptr<LightProbeManager> probes = m_Manager->m_LightProbes;
+                toHasProbes = HasProbeHeader(*probes, m_SubParamsTo->m_Place);
+            }
             changesProbes = fromHasProbes || toHasProbes;
             if (changesProbes && !m_SubBlendFlags[0] && rate >= 0.5f) {
                 applyLightProbe(*m_SubParamsTo);
@@ -2011,18 +2023,23 @@ void Renderer::calc() {
         // The cube maps change half way too, if they differ.
         const RenderParamsEntry* from = m_SubParamsFrom;
         const RenderParamsEntry* to = m_SubParamsTo;
-        if ((strcmp(from->m_IblNameSpec, to->m_IblNameSpec) != 0 || strcmp(from->m_IblNameDiff, to->m_IblNameDiff) != 0 ||
-             strcmp(from->m_IblNameMetal, to->m_IblNameMetal) != 0) &&
-            !m_SubBlendFlags[1] && rate >= 0.5f) {
+        bool changesIbl = false;
+        changesIbl |= strcmp(from->m_IblNameSpec, to->m_IblNameSpec) != 0;
+        changesIbl |= strcmp(from->m_IblNameDiff, to->m_IblNameDiff) != 0;
+        changesIbl |= strcmp(from->m_IblNameMetal, to->m_IblNameMetal) != 0;
+        if (changesIbl && !m_SubBlendFlags[1] && rate >= 0.5f) {
             applyIblTextures(*to);
             m_SubBlendFlags[1] = true;
         }
         if (frame >= frames) {
             m_SubParamsFrom = m_SubParamsTo;
         }
+        // FAKE: spare locals, read before the blend's constructor (docs/FAKES.md).
+        const RenderParamsEntry* blendFrom = m_SubParamsFrom;
+        const RenderParamsEntry* blendTo = m_SubParamsTo;
         RenderParamsBlend blend;
-        blend.m_From = m_SubParamsFrom;
-        blend.m_To = m_SubParamsTo;
+        blend.m_From = blendFrom;
+        blend.m_To = blendTo;
         blend.m_Rate = rate;
         applyRenderParams(*blend.calc(changesProbes), false, false);
     }
@@ -2033,8 +2050,8 @@ void Renderer::calc() {
             m_LastSunAzimuth = sun.m_Light->m_Azimuth;
             m_LastSunAltitude = sun.m_Light->m_Altitude;
             SceneDrawEvent event;
-            for (std::vector<Entry>::iterator it = m_Entries.begin(); it != m_Entries.end(); ++it) {
-                it->m_Obj->onEvent(EVENT_SUN_MOVED, &event);
+            for (Entry& entry : m_Entries) {
+                entry.m_Obj->onEvent(EVENT_SUN_MOVED, &event);
             }
         }
     }
@@ -2045,43 +2062,44 @@ void Renderer::calc() {
     }
 
     if ((m_Manager->m_UpdateFlags & 1) != 0) {
-        for (std::vector<Entry>::iterator it = m_Entries.begin(); it != m_Entries.end(); ++it) {
-            RenderObj* obj = it->m_Obj.get();
-            if (obj->isHidden() || obj->m_IsPaused || obj->m_UpdateMode == 2) {
+        TaskManager* tasks = g_TaskManager;
+        for (Entry& entry : m_Entries) {
+            if (entry.m_Obj->isHidden() || entry.m_Obj->m_IsPaused || entry.m_Obj->m_UpdateMode == 2) {
                 continue;
             }
-            obj->m_IsUpdateDone = false;
-            obj->makeUpdateTask();
+            entry.m_Obj->m_IsUpdateDone = false;
+            entry.m_Obj->makeUpdateTask();
         }
-        g_TaskManager->kick();
+        tasks->kick();
     }
-    for (std::vector<Entry>::iterator it = m_Entries.begin(); it != m_Entries.end(); ++it) {
-        RenderObj* obj = it->m_Obj.get();
-        obj->m_IsShown = !obj->isHidden();
-        if (obj->isHidden() || obj->m_IsPaused) {
+    for (Entry& entry : m_Entries) {
+        entry.m_Obj->m_IsShown = !entry.m_Obj->isHidden();
+        if (entry.m_Obj->isHidden() || entry.m_Obj->m_IsPaused) {
             continue;
         }
-        obj->m_IsUpdateDone = true;
-        obj->calc();
+        entry.m_Obj->m_IsUpdateDone = true;
+        entry.m_Obj->calc();
     }
 
     // The probes follow the position along the axes the flags pick.
-    float32x4_t follow = vdupq_n_f32(0.0f);
+    // FAKE: the reference only gives the member's address one base (docs/FAKES.md).
+    nn::util::Vector3fType& followPosition = m_ProbeFollowPosition;
+    math::Vec3 follow;
     if ((m_ProbeFollowFlags & 1) != 0) {
-        follow = vsetq_lane_f32(vgetq_lane_f32(m_ProbeFollowPosition._v, 0), follow, 0);
+        follow.set_x(vgetq_lane_f32(followPosition._v, 0));
     }
     if ((m_ProbeFollowFlags & 2) != 0) {
-        follow = vsetq_lane_f32(vgetq_lane_f32(m_ProbeFollowPosition._v, 1), follow, 1);
+        follow.set_y(vgetq_lane_f32(followPosition._v, 1));
     }
     if ((m_ProbeFollowFlags & 4) != 0) {
-        follow = vsetq_lane_f32(vgetq_lane_f32(m_ProbeFollowPosition._v, 2), follow, 2);
+        follow.set_z(vgetq_lane_f32(followPosition._v, 2));
     }
     {
         std::shared_ptr<LightProbeManager> probes = m_Manager->m_LightProbes;
-        probes->m_BaseOffset._v = vaddq_f32(follow, m_LightProbeBaseOffset._v);
+        probes->m_BaseOffset._v = vaddq_f32(follow._v, m_LightProbeBaseOffset._v);
     }
     // The followed position is set again before the next frame (ProbeTranslateComponent::calc).
-    m_ProbeFollowPosition = nn::util::Vector3f::Zero();
+    followPosition = nn::util::Vector3f::Zero();
 
     // The environment's constants, then the 2D environments' that start from them.
     EnvObj* env = find<EnvObj>("Environment");
@@ -2092,11 +2110,9 @@ void Renderer::calc() {
     m_EventTarget->calc();
 
     // The renderer's own constants (from m_SunShadowColor), into the buffer of this frame.
-    m_ConstantsCurrent ^= 1;
-    if (void* data = m_ConstantBuffers[m_ConstantsCurrent].Map()) {
+    if (void* data = m_Constants.map<void>()) {
         memcpy(data, &m_SunShadowColor, 0x400);
-        m_ConstantBuffers[m_ConstantsCurrent].FlushMappedRange(0, m_ConstantsSize);
-        m_ConstantBuffers[m_ConstantsCurrent].Unmap();
+        m_Constants.unmap();
     }
 
     // The characters' extra materials (slots 14 and 15) take the character parameters.
@@ -2105,15 +2121,15 @@ void Renderer::calc() {
         chara.m_Specular = m_PeraCharaIndirectIntensity;
         chara.m_Direction = m_PeraCharaDirection;
         chara.m_Threshold = m_PeraCharaShadingType;
+        chara.m_Intensity = m_PeraCharaLightingRatio * 0.01f;
         chara.m_UsesMask = true;
         chara.m_NoLighting = true;
-        chara.m_Intensity = m_PeraCharaLightingRatio * 0.01f;
         chara.m_Softness = m_PeraCharaSoftness;
         chara.m_Emission = m_PeraCharaAddColorParam;
         chara.m_HasEmission = m_PeraCharaEnableAddColorParam;
         chara.m_Front[2] = m_PeraCharaDirectIntensity;
-        chara.m_Type = 0;
         chara.m_Alpha = m_PeraCharaDirectSpecularScale;
+        chara.m_Type = 0;
     }
 
     // The items' extra materials. With "reduceSceneEV" the IBL colours are taken back by the
@@ -2123,9 +2139,7 @@ void Renderer::calc() {
     f32 exposure = 1.0f;
     if (m_ItemReduceSceneEV) {
         sceneExposureBias = 0.0f;
-        if (env != nullptr) {
-            sceneExposureBias = env->m_AppliedExposureBias;
-        }
+        sceneExposureBias = ReadExposureBias(sceneExposureBias, env, env != nullptr);
         exposure = exp2f(sceneExposureBias);
     }
     f32 inverseExposure = 1.0f / exposure;
@@ -2136,15 +2150,15 @@ void Renderer::calc() {
     {
         ExtraMaterials::Entry& nonMetal = m_ExtraMaterials->m_Entries[EXTRA_SLOT_ITEM_NON_METAL];
         nonMetal.m_Intensity = Lerp(1.0f, m_ItemNonMetalBeautyLightingRatio * 0.01f, sunShare);
-        nonMetal.m_Metalness = 1.0f;
         nonMetal.m_Exposure = Lerp(0.0f, m_ItemNonMetalExposureOnUnlit - sceneExposureBias, sunShare);
+        nonMetal.m_Metalness = 1.0f;
     }
     {
         ExtraMaterials::Entry& metal = m_ExtraMaterials->m_Entries[EXTRA_SLOT_ITEM_METAL];
         metal.m_HasColor = true;
         metal.m_Color._v = nn::util::neon::VectorMaskW(vmulq_n_f32(m_ItemMetalIBLIntensity._v, inverseExposure));
-        metal.m_Metalness = 1.0f;
         metal.m_Value = m_ItemMetalIBLToGray * 0.01f;
+        metal.m_Metalness = 1.0f;
         if (metal.m_Texture.empty()) {
             metal.m_Texture = "Env0_Specular-CC";
         }
@@ -2153,8 +2167,8 @@ void Renderer::calc() {
         ExtraMaterials::Entry& coat = m_ExtraMaterials->m_Entries[EXTRA_SLOT_ITEM_COAT];
         coat.m_HasColor = true;
         coat.m_Color._v = nn::util::neon::VectorMaskW(vmulq_n_f32(m_ItemCoatIBLIntensity._v, inverseExposure));
-        coat.m_Metalness = 1.0f;
         coat.m_Value = m_ItemCoatIBLToGray * 0.01f;
+        coat.m_Metalness = 1.0f;
         if (coat.m_Texture.empty()) {
             coat.m_Texture = "Env0_Specular-CC";
         }
@@ -2162,10 +2176,10 @@ void Renderer::calc() {
     {
         ExtraMaterials::Entry& starstone = m_ExtraMaterials->m_Entries[EXTRA_SLOT_STARSTONE];
         starstone.m_HasColor = true;
-        starstone.m_Value = 0.0f;
-        starstone.m_Metalness = 1.0f;
         starstone.m_Color._v =
             nn::util::neon::VectorMaskW(vmulq_n_f32(nn::util::Vector3f::One()._v, inverseExposure));
+        starstone.m_Value = 0.0f;
+        starstone.m_Metalness = 1.0f;
         if (starstone.m_Texture.empty()) {
             starstone.m_Texture = "StarStone_Metal_Specular-CC";
         }
@@ -2174,10 +2188,10 @@ void Renderer::calc() {
     {
         ExtraMaterials::Entry& starstone = m_ExtraMaterials->m_Entries[EXTRA_SLOT_ITEM_STARSTONE];
         starstone.m_HasColor = true;
-        starstone.m_Value = 0.0f;
-        starstone.m_Metalness = 1.0f;
         starstone.m_Color._v =
             nn::util::neon::VectorMaskW(vmulq_n_f32(m_ItemStarstoneIBLIntensity._v, inverseExposure));
+        starstone.m_Value = 0.0f;
+        starstone.m_Metalness = 1.0f;
         if (starstone.m_Texture.empty()) {
             starstone.m_Texture = "StarStone_Metal_Specular-CC";
         }
@@ -2191,19 +2205,19 @@ void Renderer::calc() {
     s32 effectLightingRatio = effect->m_NonMetalBeautyLightingRatio;
     s32 effectMetalToGray = effect->m_MetalIBLToGray;
     if (effect->m_ReduceSceneEV) {
-        if (env != nullptr) {
-            sceneExposureBias = env->m_AppliedExposureBias;
-        }
+        sceneExposureBias = ReadExposureBias(sceneExposureBias, env, env != nullptr);
         inverseExposure = 1.0f / exp2f(sceneExposureBias);
     }
-    f32 effectIntensity = Lerp(1.0f, effectLightingRatio * 0.01f, sunShare);
-    f32 effectExposure = Lerp(0.0f, effectExposureOnUnlit - sceneExposureBias, sunShare);
+    f32 effectIntensity;
+    f32 effectExposure;
     {
         ExtraMaterials::Entry& nonMetal = m_ExtraMaterials->m_Entries[EXTRA_SLOT_EFFECT_NON_METAL];
+        effectIntensity = Lerp(1.0f, effectLightingRatio * 0.01f, sunShare);
+        nonMetal.m_Intensity = effectIntensity;
+        effectExposure = Lerp(0.0f, effectExposureOnUnlit - sceneExposureBias, sunShare);
+        nonMetal.m_Exposure = effectExposure;
         nonMetal.m_Front[0] = 0.0f;
         nonMetal.m_Softness = 0.2f;
-        nonMetal.m_Intensity = effectIntensity;
-        nonMetal.m_Exposure = effectExposure;
     }
     {
         ExtraMaterials::Entry& metal = m_ExtraMaterials->m_Entries[EXTRA_SLOT_EFFECT_METAL];

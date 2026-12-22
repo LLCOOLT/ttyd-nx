@@ -2,30 +2,56 @@
 
 #include "gfx/shape.h"
 
+#include <algorithm>
 #include <cstring>
-#include <string>
+#include <string_view>
 
 #include "gfx/manager.h"
 #include "gfx/memory_pool_set.h"
 #include "gfx/models/default_obj.h"
 #include "mem/manager.h"
+#include "nn/g3d/g3d_MaterialObj.h"
 #include "nn/g3d/g3d_ModelObj.h"
 #include "nn/g3d/g3d_ResShader.h"
 #include "nn/g3d/g3d_ResUserData.h"
 
 namespace gfx {
 
+// The bone the shape is on.
+inline const nn::g3d::ResBone* ShapeBone(const Shape::CreateArg& arg) {
+    const s32 boneIndex = arg.m_Res->GetBoneIndex();
+    return arg.m_Model->GetSkeleton()->GetBone(boneIndex);
+}
+
+// The user data `name` of the shape's bone or of the nearest bone above it that has it, or null; the bone goes
+// to `boneIndex`.
+static inline const nn::g3d::ResUserData* FindBoneUserData(const Shape::CreateArg& arg, const char* name, u32* boneIndex) {
+    const u32 boneCount = arg.m_Model->GetSkeleton()->GetBoneCount();
+    for (u32 b = arg.m_Res->GetBoneIndex(); b < boneCount;) {
+        const nn::g3d::ResBone* bone = arg.m_Model->GetSkeleton()->GetBone(b);
+        if (const nn::g3d::ResUserData* data = bone->FindUserData(name)) {
+            *boneIndex = b;
+            return data;
+        }
+        b = bone->GetParentIndex();
+    }
+    return nullptr;
+}
+
 // 0x7100273484
 Shape::Shape(models::DefaultObj* model, const CreateArg& arg)
     : m_Model(model),
       m_Res(arg.m_Res),
-      m_ShapeObj(arg.m_ShapeObj),
-      m_Material(arg.m_Material),
+      m_ShaderAssign(arg.m_ShaderAssign),
+      m_ShadingModel(arg.m_ShadingModel),
       m_VertexFlags(1),
-      pad_2c8{},
-      pad_688{},
+      m_VertexStateInfo(),
+      m_VertexBufferInfos(),
+      m_VertexAttributeInfos(),
+      pad_688(),
       m_Visible(true),
       m_DrawPass(0),
+      m_ShadowBoneIndex(-1),
       m_CastsDynamicShadow(false),
       m_StaticShadow(false),
       m_HidesDepthShadow(false),
@@ -39,12 +65,13 @@ Shape::Shape(models::DefaultObj* model, const CreateArg& arg)
       m_TracingPaperGroup(-1),
       m_HasPivotSort(false),
       m_PivotSortBone(-1),
-      m_SubPriority(0) {
-    std::memset(pad_6e4 + (0x6f0 - 0x6e4), 0, 0x724 - 0x6f0);
-    std::memset(pad_6e4 + (0x730 - 0x6e4), 0, 0x742 - 0x730);
+      m_SubPriority(0),
+      pad_6f0(),
+      pad_730() {
     m_VertexBufferCount = 0;
-    *reinterpret_cast<u32*>(pad_690) = 0;
-    std::memset(pad_020, 0, sizeof(pad_020));
+    m_ShadowType = 0;
+    std::memset(m_VertexAttrs, 0, sizeof(m_VertexAttrs));
+    std::memset(m_VertexBuffers, 0, sizeof(m_VertexBuffers));
     std::memset(m_VertexBufferSizes, 0, sizeof(m_VertexBufferSizes));
     std::memset(m_VertexStrides, 0, sizeof(m_VertexStrides));
     std::memset(&m_BoundsOffset, 0, sizeof(m_BoundsOffset));
@@ -55,116 +82,90 @@ Shape::Shape(models::DefaultObj* model, const CreateArg& arg)
     m_HidesDepthShadow = false;
     m_CastsLateDepthShadow = false;
 
-    const nn::g3d::ResModel* resModel = static_cast<const nn::g3d::ResModel*>(arg.m_Model);
-    const nn::g3d::ResShape* resShape = static_cast<const nn::g3d::ResShape*>(arg.m_Res);
-    const nn::g3d::ResSkeleton* skeleton = resModel->GetSkeleton();
-    const u32 boneCount = static_cast<u32>(skeleton->GetBoneCount());
-
-    u32 boneIdx = static_cast<u16>(resShape->GetBoneIndex());
-    if (boneIdx < boneCount) {
-        const nn::g3d::ResBone* bone = skeleton->GetBone(boneIdx);
-        const nn::g3d::ResUserData* ud = bone->FindUserData("ShadowType");
-        if (ud == nullptr) {
-            ud = bone->FindUserData("shadow");
-            while (ud == nullptr) {
-                boneIdx = static_cast<u16>(bone->GetParentIndex());
-                if (boneCount <= boneIdx) {
-                    goto doneShadow;
-                }
-                bone = skeleton->GetBone(boneIdx);
-                ud = bone->FindUserData("ShadowType");
-                if (ud != nullptr) {
-                    break;
-                }
-                ud = bone->FindUserData("shadow");
-            }
+    const u32 boneCount = arg.m_Model->GetSkeleton()->GetBoneCount();
+    // The shadow settings of the nearest bone that gives a shadow type.
+    for (u32 b = arg.m_Res->GetBoneIndex(); b < boneCount;) {
+        const nn::g3d::ResBone* bone = arg.m_Model->GetSkeleton()->GetBone(b);
+        const nn::g3d::ResUserData* type = bone->FindUserData("ShadowType");
+        if (type == nullptr) {
+            type = bone->FindUserData("shadow");
         }
-        m_ShadowBoneIndex = static_cast<s32>(boneIdx);
-        *reinterpret_cast<s32*>(pad_690) = ud->GetInt()[0];
-        if (const nn::g3d::ResUserData* settings = bone->FindUserData("ShadowSettings")) {
-            if (settings->GetType() == nn::g3d::ResUserData::Type_Int) {
+        if (type != nullptr) {
+            m_ShadowType = type->GetInt()[0];
+            m_ShadowBoneIndex = b;
+            const nn::g3d::ResUserData* settings = bone->FindUserData("ShadowSettings");
+            if (settings != nullptr && settings->GetType() == nn::g3d::ResUserData::Type_Int) {
                 m_StaticShadow = settings->GetInt()[0] == 1;
                 m_CastsDynamicShadow = settings->GetInt()[1] == 1;
-            } else if (const nn::g3d::ResUserData* stat = bone->FindUserData("StaticShadow")) {
-                if (stat->GetType() == nn::g3d::ResUserData::Type_Int) {
-                    m_StaticShadow = stat->GetInt()[0] == 1;
+            } else {
+                const nn::g3d::ResUserData* data = bone->FindUserData("StaticShadow");
+                if (data != nullptr && data->GetType() == nn::g3d::ResUserData::Type_Int) {
+                    m_StaticShadow = data->GetInt()[0] == 1;
                 }
             }
-        } else if (const nn::g3d::ResUserData* stat = bone->FindUserData("StaticShadow")) {
-            if (stat->GetType() == nn::g3d::ResUserData::Type_Int) {
-                m_StaticShadow = stat->GetInt()[0] == 1;
-            }
-        }
-        if (const nn::g3d::ResUserData* target = bone->FindUserData("TargetSettings")) {
-            if (target->GetType() == nn::g3d::ResUserData::Type_Int) {
+            const nn::g3d::ResUserData* target = bone->FindUserData("TargetSettings");
+            if (target != nullptr && target->GetType() == nn::g3d::ResUserData::Type_Int) {
                 m_HidesDepthShadow = target->GetInt()[0] == 1;
                 if (target->GetCount() > 1) {
                     m_CastsLateDepthShadow = target->GetInt()[1] == 1;
                 }
             }
-        }
-        if (const nn::g3d::ResUserData* omni = bone->FindUserData("OmniShadowSettings")) {
-            if (omni->GetType() == nn::g3d::ResUserData::Type_Int) {
+            const nn::g3d::ResUserData* omni = bone->FindUserData("OmniShadowSettings");
+            if (omni != nullptr && omni->GetType() == nn::g3d::ResUserData::Type_Int) {
                 m_OmniShadowSetting = omni->GetInt()[0] == 1;
             }
+            break;
         }
+        b = bone->GetParentIndex();
     }
-doneShadow:
-    m_DrawPass = static_cast<u32>(*reinterpret_cast<s32*>(pad_690));
+    m_DrawPass = m_ShadowType;
 
-    boneIdx = static_cast<u16>(resShape->GetBoneIndex());
-    if (boneIdx < boneCount) {
-        bool foundRange = false;
-        bool foundForce = false;
-        bool foundIbl = false;
-        while (boneIdx < boneCount) {
-            const nn::g3d::ResBone* bone = skeleton->GetBone(boneIdx);
-            if (!foundRange) {
-                if (const nn::g3d::ResUserData* ud = bone->FindUserData("SSR_Range")) {
-                    if (ud->GetType() == nn::g3d::ResUserData::Type_Int) {
-                        *reinterpret_cast<s32*>(&m_SpecialMask + 1) = ud->GetInt()[0];
-                        foundRange = true;
-                    }
-                }
-            }
-            if (!foundForce) {
-                if (const nn::g3d::ResUserData* ud = bone->FindUserData("SSR_Force")) {
-                    if (ud->GetType() == nn::g3d::ResUserData::Type_Int) {
-                        m_SpecialMask |= 0x80;
-                        foundForce = true;
-                    }
-                }
-            }
-            if (!foundIbl) {
-                if (const nn::g3d::ResUserData* ud = bone->FindUserData("ForwardIBL")) {
-                    if (static_cast<u8>(ud->GetType()) == 2) {
-                        // Up to three names: the IBL and two more (none past the data's count).
-                        const char* names[3] = {};
-                        for (s32 i = 0; i < ud->GetCount() && i < 3; i++) {
-                            names[i] = ud->GetString()[i]->chars;
-                        }
-                        model->setChangeIbl(arg.m_Index, names[0], names[1], names[2]);
-                        foundIbl = true;
-                    }
-                }
-            }
-            boneIdx = static_cast<u16>(bone->GetParentIndex());
-        }
-    }
-
-    for (u32 b = static_cast<u16>(resShape->GetBoneIndex()); b < boneCount;
-         b = static_cast<u16>(skeleton->GetBone(b)->GetParentIndex())) {
-        if (const nn::g3d::ResUserData* ud = skeleton->GetBone(b)->FindUserData("GroupId")) {
-            if (ud->GetType() == nn::g3d::ResUserData::Type_Int) {
-                m_TracingPaperGroup = ud->GetInt()[0];
-                break;
+    // Each setting from the nearest bone that has it.
+    bool hasRange = false;
+    bool hasForce = false;
+    bool hasIbl = false;
+    for (u32 b = arg.m_Res->GetBoneIndex(); b < boneCount;) {
+        const nn::g3d::ResBone* bone = arg.m_Model->GetSkeleton()->GetBone(b);
+        if (!hasRange) {
+            const nn::g3d::ResUserData* data = bone->FindUserData("SSR_Range");
+            if (data != nullptr && data->GetType() == nn::g3d::ResUserData::Type_Int) {
+                m_PlaneReflectionCount = data->GetInt()[0];
+                hasRange = true;
             }
         }
+        if (!hasForce) {
+            const nn::g3d::ResUserData* data = bone->FindUserData("SSR_Force");
+            if (data != nullptr && data->GetType() == nn::g3d::ResUserData::Type_Int) {
+                m_SpecialMask |= 0x80;
+                hasForce = true;
+            }
+        }
+        if (!hasIbl) {
+            const nn::g3d::ResUserData* data = bone->FindUserData("ForwardIBL");
+            if (data != nullptr && data->GetType() == nn::g3d::ResUserData::Type_String) {
+                const char* specular = data->GetCount() > 0 ? data->GetString()[0]->chars : nullptr;
+                const char* diffuse = data->GetCount() > 1 ? data->GetString()[1]->chars : nullptr;
+                const char* metalSpecular = data->GetCount() > 2 ? data->GetString()[2]->chars : nullptr;
+                model->setChangeIbl(arg.m_Index, specular, diffuse, metalSpecular);
+                hasIbl = true;
+            }
+        }
+        b = bone->GetParentIndex();
     }
 
-    for (u32 b = static_cast<u16>(resShape->GetBoneIndex()); b < boneCount;
-         b = static_cast<u16>(skeleton->GetBone(b)->GetParentIndex())) {
-        if (const nn::g3d::ResUserData* ud = skeleton->GetBone(b)->FindUserData("SpecialMask")) {
+    for (u32 b = arg.m_Res->GetBoneIndex(); b < boneCount;) {
+        const nn::g3d::ResBone* bone = arg.m_Model->GetSkeleton()->GetBone(b);
+        const nn::g3d::ResUserData* data = bone->FindUserData("GroupId");
+        if (data != nullptr && data->GetType() == nn::g3d::ResUserData::Type_Int) {
+            m_TracingPaperGroup = data->GetInt()[0];
+            break;
+        }
+        b = bone->GetParentIndex();
+    }
+
+    for (u32 b = arg.m_Res->GetBoneIndex(); b < boneCount;) {
+        const nn::g3d::ResBone* bone = arg.m_Model->GetSkeleton()->GetBone(b);
+        if (const nn::g3d::ResUserData* ud = bone->FindUserData("SpecialMask")) {
             for (s32 i = 0; i < ud->GetCount(); i++) {
                 const char* s = ud->GetString()[i]->chars;
                 if (std::strcmp(s, "PaperWaterSurface") == 0) {
@@ -226,10 +227,11 @@ doneShadow:
                 }
             }
         }
+        b = bone->GetParentIndex();
     }
 
-    const nn::g3d::ResMaterial* resMat = resModel->GetMaterial(resShape->GetMaterialIndex());
-    if (const nn::g3d::ResUserData* ud = resMat->FindUserData("SpecialMask")) {
+    if (const nn::g3d::ResUserData* ud =
+            arg.m_Model->GetMaterial(arg.m_Res->GetMaterialIndex())->FindUserData("SpecialMask")) {
         for (s32 i = 0; i < ud->GetCount(); i++) {
             if (std::strcmp(ud->GetString()[i]->chars, "PlanarShadow") == 0) {
                 m_RenderCategory = 0x30;
@@ -241,7 +243,8 @@ doneShadow:
             }
         }
     }
-    if (const nn::g3d::ResUserData* ud = resMat->FindUserData("Coating")) {
+    if (const nn::g3d::ResUserData* ud =
+            arg.m_Model->GetMaterial(arg.m_Res->GetMaterialIndex())->FindUserData("Coating")) {
         const char* s = ud->GetString()[0]->chars;
         if (std::strcmp(s, "aniso") == 0) {
             m_RenderCategory = 0x11;
@@ -253,159 +256,118 @@ doneShadow:
             m_RenderCategory = 0x29;
         }
     }
-    const nn::g3d::ResBone* shapeBone = skeleton->GetBone(resShape->GetBoneIndex());
-    if (shapeBone->FindUserData("ReflectionMap") != nullptr) {
+    if (ShapeBone(arg)->FindUserData("ReflectionMap") != nullptr) {
         m_RenderCategory = 0x16;
     }
-    if (shapeBone->FindUserData("DecalShield") != nullptr) {
+    if (ShapeBone(arg)->FindUserData("DecalShield") != nullptr) {
         m_RenderCategory = 0x2d;
     } else if (m_RenderCategory == 0) {
-        if (const nn::g3d::ResUserData* ud = shapeBone->FindUserData("ReflectionPlane")) {
+        const nn::g3d::ResBone* bone = ShapeBone(arg);
+        if (const nn::g3d::ResUserData* ud = bone->FindUserData("ReflectionPlane")) {
             if (static_cast<s32>(ud->GetFloat()[0]) == 1) {
                 m_RenderCategory = 0x32;
             }
-        } else if (const nn::g3d::ResUserData* ud = shapeBone->FindUserData("DecalParams")) {
+        } else if (const nn::g3d::ResUserData* ud = bone->FindUserData("DecalParams")) {
             if (static_cast<s32>(ud->GetFloat()[0]) == 1) {
                 m_RenderCategory = 5;
             }
         }
     }
 
-    for (u32 b = static_cast<u16>(resShape->GetBoneIndex()); b < boneCount;
-         b = static_cast<u16>(skeleton->GetBone(b)->GetParentIndex())) {
-        if (skeleton->GetBone(b)->FindUserData("PivotSort") != nullptr) {
-            m_PivotSortBone = static_cast<s32>(b);
-            m_HasPivotSort = true;
-            break;
-        }
+    u32 boneIndex;
+    if (FindBoneUserData(arg, "PivotSort", &boneIndex) != nullptr) {
+        m_PivotSortBone = boneIndex;
+        m_HasPivotSort = true;
     }
-    for (u32 b = static_cast<u16>(resShape->GetBoneIndex()); b < boneCount;
-         b = static_cast<u16>(skeleton->GetBone(b)->GetParentIndex())) {
-        if (const nn::g3d::ResUserData* ud = skeleton->GetBone(b)->FindUserData("SubPriority")) {
-            m_SubPriority = ud->GetInt()[0];
-            break;
-        }
+    if (const nn::g3d::ResUserData* data = FindBoneUserData(arg, "SubPriority", &boneIndex)) {
+        m_SubPriority = data->GetInt()[0];
     }
-    for (u32 b = static_cast<u16>(resShape->GetBoneIndex()); b < boneCount;
-         b = static_cast<u16>(skeleton->GetBone(b)->GetParentIndex())) {
-        if (const nn::g3d::ResUserData* ud = skeleton->GetBone(b)->FindUserData("DepthTestType")) {
-            m_DepthRWType = ud->GetInt()[0];
-            break;
-        }
+    if (const nn::g3d::ResUserData* data = FindBoneUserData(arg, "DepthTestType", &boneIndex)) {
+        m_DepthRWType = data->GetInt()[0];
     }
 
-    auto* selfBytes = reinterpret_cast<u8*>(this);
-    const auto* resVertex = *reinterpret_cast<const u8* const*>(reinterpret_cast<const u8*>(resShape) + 0x10);
-    const auto* vertexAttrArray = *reinterpret_cast<const u8* const*>(resVertex + 0x08);
-    const auto* vertexAttrDic = *reinterpret_cast<const nn::util::ResDic* const*>(resVertex + 0x10);
-    const auto* vertexBufSizeArray = *reinterpret_cast<const u8* const*>(resVertex + 0x30);
-    const auto* vertexBufStrideArray = *reinterpret_cast<const u8* const*>(resVertex + 0x38);
-    const auto* const* shapeVertexBuffers =
-        *reinterpret_cast<const nn::gfx::Buffer* const* const*>(resVertex + 0x28);
 
-    const auto* shaderAssign = static_cast<const nn::g3d::ResShaderAssign*>(m_ShapeObj);
-    const auto* attrAssignArray = *reinterpret_cast<const nn::util::BinString* const* const*>(reinterpret_cast<const u8*>(shaderAssign) + 0x10);
-    const auto* attrAssignDic = *reinterpret_cast<const nn::util::ResDic* const*>(reinterpret_cast<const u8*>(shaderAssign) + 0x18);
+    _collectVertexBuffers();
+    _initializeVertexState();
+}
 
-    const auto* shadingModel = static_cast<const u8*>(m_Material);
-    const int attrCount = shadingModel[0xec];
-    const auto* shaderAttrSlots = *reinterpret_cast<const s8* const*>(shadingModel + 0x28);
-    const auto* shaderAttrDic = *reinterpret_cast<const nn::util::ResDic* const*>(shadingModel + 0x30);
-
-    const void** vertexAttrs = reinterpret_cast<const void**>(selfBytes + 0x020);
-    const nn::gfx::Buffer** vertexBuffers = reinterpret_cast<const nn::gfx::Buffer**>(selfBytes + 0x0a0);
-
-    for (int i = 0; i < attrCount; ++i) {
-        const char* shaderAttrName = shaderAttrDic->GetKeyString(i);
-        const char* vertexAttrName = nullptr;
-        if (attrAssignDic != nullptr) {
-            int assignIdx = attrAssignDic->FindIndex(shaderAttrName);
-            if (assignIdx != -1) {
-                vertexAttrName = attrAssignArray[assignIdx]->chars;
-            }
-        }
-        int vtxAttrIdx = vertexAttrDic->FindIndex(vertexAttrName);
-        if (vtxAttrIdx == -1) {
+void Shape::_collectVertexBuffers() {
+    // The vertex attribute of the resource for each attribute of the shader, and the buffers they use.
+    const nn::g3d::ResVertex* vertex = m_Res->GetVertex();
+    const s32 attrCount = m_ShadingModel->GetAttrCount();
+    for (s32 i = 0; i < attrCount; i++) {
+        const char* name = m_ShadingModel->GetAttrName(i);
+        const char* assign = m_ShaderAssign->FindAttrAssign(name);
+        const s32 index = assign != nullptr ? vertex->FindVertexAttrIndex(assign) : -1;
+        m_VertexAttrs[i] = index != -1 ? vertex->GetVertexAttr(index) : nullptr;
+        const nn::g3d::ResVertexAttr* attr = m_VertexAttrs[i];
+        if (attr == nullptr) {
             continue;
         }
-        const u8* resAttr = vertexAttrArray + vtxAttrIdx * 0x10;
-        vertexAttrs[i] = resAttr;
-
-        if (std::strcmp(shaderAttrName, "_w0") == 0) {
-            if (m_VertexFlags < 4) {
-                m_VertexFlags = 4;
-            }
-        } else if (std::strcmp(shaderAttrName, "_w1") == 0) {
-            if (m_VertexFlags < 8) {
-                m_VertexFlags = 8;
-            }
+        if (std::string_view(assign) == "_w0") {
+            m_VertexFlags = std::max(m_VertexFlags, 4);
+        } else if (std::string_view(assign) == "_w1") {
+            m_VertexFlags = std::max(m_VertexFlags, 8);
         }
-
-        u8 bufIdx = resAttr[0x0e];
-        const nn::gfx::Buffer* buf = shapeVertexBuffers[bufIdx];
-        for (int k = 0; k < 16; ++k) {
-            if (vertexBuffers[k] == buf) {
+        const s32 bufferIndex = attr->GetBufferIndex();
+        const nn::gfx::Buffer* buffer = vertex->GetVertexBuffer(bufferIndex);
+        const size_t size = vertex->GetVertexBufferSize(bufferIndex);
+        const ptrdiff_t stride = m_Res->GetVertex()->GetVertexBufferStride(bufferIndex);
+        for (s32 k = 0; k < 16; k++) {
+            if (m_VertexBuffers[k] == buffer) {
                 break;
             }
-            if (vertexBuffers[k] == nullptr) {
-                vertexBuffers[k] = buf;
-                m_VertexBufferSizes[k] = *reinterpret_cast<const u32*>(vertexBufSizeArray + bufIdx * 0x10);
-                m_VertexStrides[k] = *reinterpret_cast<const s32*>(vertexBufStrideArray + bufIdx * 0x10);
-                nn::gfx::GpuAddress addr;
-                buf->GetGpuAddress(&addr);
-                m_VertexBufferAddresses[k] = addr.ToData()->value;
-                ++m_VertexBufferCount;
+            if (m_VertexBuffers[k] == nullptr) {
+                m_VertexBuffers[k] = buffer;
+                m_VertexBufferSizes[k] = size;
+                m_VertexStrides[k] = stride;
+                nn::gfx::GpuAddress address;
+                buffer->GetGpuAddress(&address);
+                m_VertexBufferAddresses[k] = address.ToData()->value;
+                m_VertexBufferCount++;
                 break;
             }
         }
     }
 
-    auto* stateInfo = reinterpret_cast<nn::gfx::VertexStateInfo*>(selfBytes + 0x2c8);
-    stateInfo->SetDefault();
-    auto* bufInfos = reinterpret_cast<nn::gfx::VertexBufferStateInfo*>(selfBytes + 0x2f8);
-    auto* attrInfos = reinterpret_cast<nn::gfx::VertexAttributeStateInfo*>(selfBytes + 0x3f8);
+}
 
-    int activeAttrCount = 0;
-    for (int i = 0; i < 16; ++i) {
-        if (vertexAttrs[i] != nullptr) {
-            ++activeAttrCount;
-        }
-    }
-
-    int outIdx = 0;
-    for (int i = 0; i < attrCount; ++i) {
-        const u8* resAttr = static_cast<const u8*>(vertexAttrs[i]);
-        if (resAttr == nullptr) {
+void Shape::_initializeVertexState() {
+    m_VertexStateInfo.SetDefault();
+    const s32 activeCount = 16 - std::count(m_VertexAttrs, m_VertexAttrs + 16, nullptr);
+    const s32 slotCount = m_ShadingModel->GetAttrCount();
+    s32 outIndex = 0;
+    for (s32 i = 0; i < slotCount; i++) {
+        const nn::g3d::ResVertexAttr* attr = m_VertexAttrs[i];
+        if (attr == nullptr) {
             continue;
         }
-        u8 bufIdx = resAttr[0x0e];
-        const nn::gfx::Buffer* buf = shapeVertexBuffers[bufIdx];
-        int bufferIndex = 0;
-        for (int k = 0; k < m_VertexBufferCount; ++k) {
-            if (vertexBuffers[k] == buf) {
-                bufferIndex = k;
-                break;
-            }
-        }
-        nn::gfx::VertexAttributeStateInfo& attrInfo = attrInfos[outIdx++];
-        attrInfo.SetDefault();
-        attrInfo.SetBufferIndex(bufferIndex);
-        attrInfo.SetFormat(static_cast<nn::gfx::AttributeFormat>(*reinterpret_cast<const u32*>(resAttr + 0x08)));
-        attrInfo.SetOffset(*reinterpret_cast<const u16*>(resAttr + 0x0c));
-        attrInfo.SetShaderSlot(shaderAttrSlots[i * 2 + 1]);
+        const s32 resBufferIndex = attr->GetBufferIndex();
+        const nn::gfx::Buffer* const* found =
+            std::find(m_VertexBuffers, m_VertexBuffers + m_VertexBufferCount,
+                      m_Res->GetVertex()->GetVertexBuffer(resBufferIndex));
+        const nn::g3d::ResShaderAttr* attrs = m_ShadingModel->GetAttrArray();
+        const s32 bufferIndex = found - m_VertexBuffers;
+        nn::gfx::VertexAttributeStateInfo& info = m_VertexAttributeInfos[outIndex];
+        info.SetDefault();
+        info.SetBufferIndex(bufferIndex);
+        info.SetFormat(attr->GetFormat());
+        info.SetOffset(attr->GetOffset());
+        info.SetShaderSlot(attrs[i].m_Location);
+        outIndex++;
     }
-    stateInfo->SetVertexAttributeStateInfoArray(attrInfos, activeAttrCount);
+    m_VertexStateInfo.SetVertexAttributeStateInfoArray(m_VertexAttributeInfos, activeCount);
 
-    for (int k = 0; k < m_VertexBufferCount; ++k) {
-        bufInfos[k].SetDefault();
-        bufInfos[k].SetStride(m_VertexStrides[k]);
+    for (s32 i = 0; i < m_VertexBufferCount; i++) {
+        m_VertexBufferInfos[i].SetDefault();
+        m_VertexBufferInfos[i].SetStride(m_VertexStrides[i]);
     }
-    stateInfo->SetVertexBufferStateInfoArray(bufInfos, m_VertexBufferCount);
+    m_VertexStateInfo.SetVertexBufferStateInfoArray(m_VertexBufferInfos, m_VertexBufferCount);
 
-    size_t memSize = nn::gfx::VertexState::GetRequiredMemorySize(*stateInfo);
-    void* mem = memSize != 0 ? mem::g_Manager->Alloc(memSize, 8, 3) : nullptr;
-    m_VertexState.SetMemory(mem, memSize);
-    m_VertexState.Initialize(&gfx::g_Manager->m_Device, *stateInfo, nullptr);
+    const size_t memorySize = nn::gfx::VertexState::GetRequiredMemorySize(m_VertexStateInfo);
+    void* memory = memorySize != 0 ? mem::g_Manager->Alloc(memorySize, 8, 3) : nullptr;
+    m_VertexState.SetMemory(memory, memorySize);
+    m_VertexState.Initialize(&g_Manager->m_Device, m_VertexStateInfo, nullptr);
 }
 
 // 0x7100274904

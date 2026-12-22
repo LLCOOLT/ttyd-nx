@@ -281,9 +281,7 @@ void JabaraHitFall::update(Player* player) {
         hit->isResolved = false;
         hit->m_Airborne = true;
         hit->pushCount = 0;
-        for (math::Vec3& push : hit->pushes) {
-            push = math::Vec3();
-        }
+        hit->clearPushes();
         // The jump goes on from its fall words, stepped until it falls faster than 0.3.
         std::memmove(player->m_Jump.params, player->m_Jump.data->fallParams, sizeof(player->m_Jump.params));
         player->m_Jump.falling = true;

@@ -16,7 +16,8 @@ class Item;
 
 class Manager : public chr::Manager {
 public:
-    Manager();
+    // `group` is the battle work (BattleWork::init).
+    explicit Manager(void* group);
     ~Manager() override;  // 0x710079c068
 
     // Updates the items, then their debug text, unless the manager is stopped (slot 2;

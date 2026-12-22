@@ -21,25 +21,12 @@ inline bool IsEntryPrepared(BGM::Entry& entry) {
     return true;
 }
 
-// Starts every voice of the entry.
-inline void StartEntry(BGM::Entry& entry) {
-    for (s32 i = 0; i < BGM::CHANNEL_COUNT; i++) {
-        Voice* voice = entry.m_Channels[i].m_Voice.Get<Voice>();
-        if (voice != nullptr) {
-            voice->Start();
-        }
+// Starts the channel's voice, if it has one.
+inline void StartChannel(BGM::Channel& channel) {
+    Voice* voice = channel.m_Voice.Get<Voice>();
+    if (voice != nullptr) {
+        voice->Start();
     }
-}
-
-// Whether a voice of the entry plays.
-inline bool IsEntryActive(BGM::Entry& entry) {
-    for (s32 i = 0; i < BGM::CHANNEL_COUNT; i++) {
-        Voice* voice = entry.m_Channels[i].m_Voice.Get<Voice>();
-        if (voice != nullptr && voice->IsActive()) {
-            return true;
-        }
-    }
-    return false;
 }
 
 // The play position of the voice in beats at `bpm` beats a minute; -1 before it plays.
@@ -918,10 +905,10 @@ void BGM::Update() {
 
 // 0x710006f280
 void BGM::UpdateCtrlBGM() {
-    // TODO: GetListenerPos reads no argument (the call passes `this` in x0 untouched); snd.h
-    // declares it with a Handle.
-    Handle none;
-    if (GetListenerPos(none).y <= -100000.0f) {
+    // FAKE: GetListenerPos takes no argument in main (its callers leave x0 alone, here `this`); snd.h
+    // declares it with a handle, which it never reads.
+    fnd::Vec3 pos = GetListenerPos(*reinterpret_cast<Handle*>(this));
+    if (pos.y <= -100000.0f) {
         return;
     }
     if (m_Stack.size() == 0) {
@@ -929,36 +916,23 @@ void BGM::UpdateCtrlBGM() {
     }
     // Start the music that waits for its voices to load.
     for (Entry& waiting : m_Stack) {
-        if (!waiting.m_StartOnPrepared) {
-            continue;
-        }
-        bool prepared = true;
-        for (s32 i = 0; i < CHANNEL_COUNT; i++) {
-            Voice* voice = waiting.m_Channels[i].m_Voice.Get<Voice>();
-            if (voice != nullptr && !voice->IsPrepared()) {
-                prepared = false;
-                break;
-            }
-        }
-        if (!prepared) {
-            continue;
-        }
-        waiting.m_StartOnPrepared = false;
-        for (s32 i = 0; i < CHANNEL_COUNT; i++) {
-            Voice* voice = waiting.m_Channels[i].m_Voice.Get<Voice>();
-            if (voice != nullptr) {
-                voice->Start();
+        if (waiting.m_StartOnPrepared && IsEntryPrepared(waiting)) {
+            waiting.m_StartOnPrepared = false;
+            for (s32 i = 0; i < CHANNEL_COUNT; i++) {
+                StartChannel(waiting.m_Channels[i]);
             }
         }
     }
 
     Entry& entry = m_Stack.back();
-    const data::CtrlBgmData* ctrl = entry.m_CtrlData;
-    if (ctrl == nullptr || entry.m_IsBeat) {
+    if (entry.m_CtrlData == nullptr || entry.m_IsBeat) {
         // Drop the music that has ended; the timer's music resumes what it paused.
-        while (m_Stack.size() != 0 && !m_Stack.back().m_Keep) {
+        bool active = false;
+        while (m_Stack.size() != 0 && !active) {
             Entry& top = m_Stack.back();
-            bool active = false;
+            if (top.m_Keep) {
+                break;
+            }
             for (s32 i = 0; i < CHANNEL_COUNT; i++) {
                 Voice* voice = top.m_Channels[i].m_Voice.Get<Voice>();
                 if (voice != nullptr && voice->IsActive()) {
@@ -966,117 +940,126 @@ void BGM::UpdateCtrlBGM() {
                     break;
                 }
             }
-            if (active) {
+            if (!active) {
+                bool timer = top.m_IsTimer;
+                m_Stack.pop_back();
+                if (timer) {
+                    ResumePause(1000.0f);
+                }
+            }
+        }
+    } else {
+        switch (m_ChangeState) {
+        case 1: {
+            // PlayCtrlBGM's music: start it once loaded, only the first part unless in sync.
+            bool prepared = true;
+            for (s32 i = 0; i < CHANNEL_COUNT; i++) {
+                Voice* voice = entry.m_Channels[i].m_Voice.Get<Voice>();
+                if (voice != nullptr && !voice->IsPrepared()) {
+                    prepared = false;
+                    break;
+                }
+            }
+            if (!prepared) {
                 break;
             }
-            bool timer = top.m_IsTimer;
-            m_Stack.pop_back();
-            if (timer) {
-                ResumePause(1000.0f);
+            if (entry.m_Sync == 0) {
+                Voice* voice = entry.GetChannel(entry.m_CtrlNo).m_Voice.Get<Voice>();
+                if (voice != nullptr) {
+                    voice->Start();
+                    voice->SetVolume(1.0f, Fade(0.0f));
+                }
+            } else if (entry.m_Sync == 1) {
+                for (s32 i = 0; i < CHANNEL_COUNT; i++) {
+                    StartChannel(entry.m_Channels[i]);
+                }
             }
+            entry.m_StartOnPrepared = false;
+            m_ChangeState = 2;
+            break;
         }
-    } else if (m_ChangeState == 4) {
-        // Bridging: count the beats down, fade the old part out and start the new one.
-        s32 cur = entry.m_CtrlNo;
-        Handle& next = entry.GetChannel(entry.m_NextCtrlNo).m_Voice;
-        if (!next.isValid()) {
-            Stop(0.0f, false);
-            return;
-        }
-        Handle& current = entry.GetChannel(cur).m_Voice;
-        if (!entry.m_NoBridge) {
+        case 3: {
+            // ChangeCtrlBGM asked for another part: wait for the part's change timing (at most 600
+            // frames), then start the bridge.
+            Handle& current = entry.GetChannel(entry.m_CtrlNo).m_Voice;
             s32 beat = CalcBeat(current, entry.m_CtrlData->m_Bpm, entry.m_CtrlData->m_Beats);
             if (beat >= 0) {
-                if (entry.m_Beat == beat) {
-                    goto end;
+                s32 no = entry.m_CtrlNo;
+                entry.m_ChangeTime += 1.0f;
+                if (entry.m_ChangeTime < 600.0f) {
+                    switch (entry.m_CtrlData->m_ChangeTimings[no]) {
+                    case 1:
+                        if (entry.m_Beat == beat) {
+                            return;
+                        }
+                        break;
+                    case 2:
+                        if ((entry.m_Beat != 1 && entry.m_Beat != 3) || entry.m_Beat == beat) {
+                            return;
+                        }
+                        break;
+                    case 0:
+                        if (entry.m_Beat != 3 || beat == 3) {
+                            return;
+                        }
+                        break;
+                    }
                 }
-                if (--entry.m_FadeOutWait == 0) {
+            }
+            if (!entry.m_NoBridge) {
+                Handle bridge;
+                s32 cur = entry.m_CtrlNo;
+                const char* name = entry.m_CtrlData->m_BridgeNames[cur];
+                if (name != nullptr) {
+                    bridge = se::Play("BGM_Bridge", name, Fade(0.0f), 0.0f, 1.0f);
+                }
+                if (bridge.isValid()) {
+                    bridge.Get<Voice>()->SetFlags(1);
+                }
+                entry.m_FadeOutWait = entry.m_CtrlData->m_FadeOutBeats[cur];
+                entry.m_ChangeWait = entry.m_CtrlData->m_ChangeBeats[cur];
+                if (entry.m_FadeOutWait == 0) {
                     current.Get<Voice>()->SetVolume(
                         0.0f, Fade(static_cast<f32>(entry.m_CtrlData->m_FadeTimes[cur])));
                 }
-                s32 wait = entry.m_ChangeWait--;
-                if (wait - 1 != 0 && wait > 0) {
-                    goto end;
-                }
             }
+            m_ChangeState = 4;
+            break;
         }
-        current.Get<Voice>()->SetVolume(0.0f, Fade(static_cast<f32>(entry.m_CtrlData->m_FadeTimes[cur])));
-        next.Get<Voice>()->Start();
-        next.Get<Voice>()->SetVolume(1.0f, Fade(0.0f));
-        entry.m_CtrlNo = entry.m_NextCtrlNo;
-        m_ChangeState = 2;
-    } else if (m_ChangeState == 3) {
-        // ChangeCtrlBGM asked for another part: wait for the part's change timing (at most 600
-        // frames), then start the bridge.
-        Handle& current = entry.GetChannel(entry.m_CtrlNo).m_Voice;
-        s32 beat = CalcBeat(current, ctrl->m_Bpm, ctrl->m_Beats);
-        if (beat >= 0) {
-            entry.m_ChangeTime += 1.0f;
-            if (entry.m_ChangeTime < 600.0f) {
-                switch (entry.m_CtrlData->m_ChangeTimings[entry.m_CtrlNo]) {
-                case 0:
-                    if (entry.m_Beat != 3 || beat == 3) {
-                        return;
-                    }
-                    break;
-                case 2:
-                    if ((entry.m_Beat | 2) != 3 || entry.m_Beat == beat) {
-                        return;
-                    }
-                    break;
-                case 1:
-                    if (entry.m_Beat == beat) {
-                        return;
-                    }
-                    break;
-                }
-            }
-        }
-        if (!entry.m_NoBridge) {
+        case 4: {
+            // Bridging: count the beats down, fade the old part out and start the new one.
             s32 cur = entry.m_CtrlNo;
-            Handle bridge;
-            const char* name = entry.m_CtrlData->m_BridgeNames[cur];
-            if (name != nullptr) {
-                bridge = se::Play("BGM_Bridge", name, Fade(0.0f), 0.0f, 1.0f);
+            Handle& current = entry.GetChannel(cur).m_Voice;
+            Handle& next = entry.GetChannel(entry.m_NextCtrlNo).m_Voice;
+            if (!next.isValid()) {
+                Stop(0.0f, false);
+                return;
             }
-            if (bridge.isValid()) {
-                bridge.Get<Voice>()->SetFlags(1);
-            }
-            entry.m_FadeOutWait = entry.m_CtrlData->m_FadeOutBeats[cur];
-            entry.m_ChangeWait = entry.m_CtrlData->m_ChangeBeats[cur];
-            if (entry.m_FadeOutWait == 0) {
-                current.Get<Voice>()->SetVolume(
-                    0.0f, Fade(static_cast<f32>(entry.m_CtrlData->m_FadeTimes[cur])));
-            }
-        }
-        m_ChangeState = 4;
-    } else if (m_ChangeState == 1) {
-        // PlayCtrlBGM's music: start it once loaded, only the first part unless in sync.
-        for (s32 i = 0; i < CHANNEL_COUNT; i++) {
-            Voice* voice = entry.m_Channels[i].m_Voice.Get<Voice>();
-            if (voice != nullptr && !voice->IsPrepared()) {
-                goto end;
-            }
-        }
-        if (entry.m_Sync == 0) {
-            Voice* voice = entry.GetChannel(entry.m_CtrlNo).m_Voice.Get<Voice>();
-            if (voice != nullptr) {
-                voice->Start();
-                voice->SetVolume(1.0f, Fade(0.0f));
-            }
-        } else if (entry.m_Sync == 1) {
-            for (s32 i = 0; i < CHANNEL_COUNT; i++) {
-                Voice* voice = entry.m_Channels[i].m_Voice.Get<Voice>();
-                if (voice != nullptr) {
-                    voice->Start();
+            if (!entry.m_NoBridge) {
+                s32 beat = CalcBeat(current, entry.m_CtrlData->m_Bpm, entry.m_CtrlData->m_Beats);
+                if (beat >= 0) {
+                    if (entry.m_Beat == beat) {
+                        break;
+                    }
+                    if (--entry.m_FadeOutWait == 0) {
+                        current.Get<Voice>()->SetVolume(
+                            0.0f, Fade(static_cast<f32>(entry.m_CtrlData->m_FadeTimes[cur])));
+                    }
+                    if (--entry.m_ChangeWait > 0) {
+                        break;
+                    }
                 }
             }
+            current.Get<Voice>()->SetVolume(0.0f, Fade(static_cast<f32>(entry.m_CtrlData->m_FadeTimes[cur])));
+            next.Get<Voice>()->Start();
+            next.Get<Voice>()->SetVolume(1.0f, Fade(0.0f));
+            entry.m_CtrlNo = entry.m_NextCtrlNo;
+            m_ChangeState = 2;
+            break;
         }
-        entry.m_StartOnPrepared = false;
-        m_ChangeState = 2;
+        }
     }
 
-end:
     if (!entry.m_Keep) {
         for (s32 i = 0; i < CHANNEL_COUNT; i++) {
             Voice* voice = entry.m_Channels[i].m_Voice.Get<Voice>();
@@ -1244,71 +1227,75 @@ void BGM::PrepareReplace(const bgm::NameList& list, f32 fade, f32 dly, f32 vol, 
 
 // 0x7100070d14
 bool BGM::Play(const bgm::NameList& list, f32 fade, f32 dly, f32 vol, s32 skip_time, s32 resume) {
-    if (m_Stack.size() != 0) {
+    bool changed = false;
+    if (m_Stack.size() == 0) {
+        PrepareNew(list, fade, dly, vol, skip_time, -1);
+    } else {
         Entry& entry = m_Stack.back();
         if (entry.m_IsTimer) {
             return false;
         }
-        // FAKE: keeps the hoisted (resume & 1) ? 2000.0f : 0.0f select alive for ResumeMuteForFF.
-        f32 rf = static_cast<f32>(static_cast<bool>(resume & 1)) * 2000.0f;
-        FAKE_VALUE_FP(rf);
+        const bool resumes = resume & 1;
+        const f32 resume_fade = static_cast<f32>(resumes) * 2000.0f;
         if (entry.m_IsMutedForFF || entry.m_IsMuted || entry.m_IsPaused || entry.m_IsPaused2) {
-            // FAKE: places the count-up !resume loop right after ResumePause2 (matching main).
-            if (__builtin_expect_with_probability(!(resume & 1), 0, 0.6)) {
+            if (!resumes) {
+                // Other music goes over the muted one.
                 for (u32 i = 0; i != list.m_Count; i++) {
                     if (strcmp(entry.m_Channels[i].m_FlagName, list.m_Names[i]) != 0) {
                         PrepareNew(list, fade, dly, vol, skip_time, -1);
-                        goto start;
+                        changed = true;
+                        break;
                     }
                 }
-                return true;
-            }
-            if (entry.m_IsMutedForFF) {
-                ResumeMuteForFF(rf);
-            }
-            if (entry.m_IsMuted) {
-                ResumeMute(2000.0f);
-            }
-            if (entry.m_IsPaused) {
-                ResumePause(2000.0f);
-            }
-            if (entry.m_IsPaused2) {
-                ResumePause2(2000.0f);
-            }
-            goto start;
-        }
-        bool same_first = false;
-        u32 i = 0;
-        for (; i < list.m_Count; i++) {
-            if (i == 1) {
-                same_first = true;
-            }
-            if (strcmp(entry.m_Channels[i].m_FlagName, list.m_Names[i]) != 0) {
-                break;
-            }
-        }
-        if (i == list.m_Count) {
-            for (u32 j = list.m_Count; j < CHANNEL_COUNT; j++) {
-                Channel& channel = entry.m_Channels[j];
-                Voice* voice = channel.m_Voice.Get<Voice>();
-                if (voice != nullptr) {
-                    voice->Stop(Fade(500), false);
+            } else {
+                if (entry.m_IsMutedForFF) {
+                    ResumeMuteForFF(resume_fade);
                 }
-                channel.m_FlagName[0] = '\0';
+                if (entry.m_IsMuted) {
+                    ResumeMute(2000.0f);
+                }
+                if (entry.m_IsPaused) {
+                    ResumePause(2000.0f);
+                }
+                if (entry.m_IsPaused2) {
+                    ResumePause2(2000.0f);
+                }
+                changed = true;
             }
+        } else {
+            // The same first name replaces the other channels; another one replaces the music.
+            bool same_first = false;
+            u32 i;
+            for (i = 0; i < list.m_Count; i++) {
+                if (strcmp(entry.m_Channels[i].m_FlagName, list.m_Names[i]) != 0) {
+                    changed = true;
+                    break;
+                }
+                if (i == 0) {
+                    same_first = true;
+                }
+            }
+            // FAKE: `!changed` says the same as the index test; it keeps main's flag over the loop below.
+            if (i == list.m_Count || !changed) {
+                for (u32 j = list.m_Count; j < CHANNEL_COUNT; j++) {
+                    Channel& channel = entry.m_Channels[j];
+                    Voice* voice = channel.m_Voice.Get<Voice>();
+                    if (voice != nullptr) {
+                        voice->Stop(Fade(500), false);
+                    }
+                    channel.m_FlagName[0] = '\0';
+                }
+            } else if (same_first) {
+                PrepareReplace(list, fade, dly, vol, skip_time, -1);
+            } else {
+                Stop(500.0f, false);
+                PrepareNew(list, fade, dly, vol, skip_time, -1);
+            }
+        }
+        if (!changed) {
             return true;
         }
-        if (same_first) {
-            PrepareReplace(list, fade, dly, vol, skip_time, -1);
-        } else {
-            Stop(500.0f, false);
-            PrepareNew(list, fade, dly, vol, skip_time, -1);
-        }
-        m_Stack.back().m_StartOnPrepared = true;
-        return false;
     }
-    PrepareNew(list, fade, dly, vol, skip_time, -1);
-start:
     m_Stack.back().m_StartOnPrepared = true;
     return false;
 }

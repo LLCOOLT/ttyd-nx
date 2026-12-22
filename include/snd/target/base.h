@@ -68,6 +68,8 @@ void DestroyTarget();
 
 class Base {
 public:
+    explicit Base(Manager* owner)
+        : m_Manager(owner), m_Initialized(false), m_Finalized(false), m_Switches() {}
     virtual ~Base() {}
 
     // Opens the audio output and sets up the memory pools (2), starts the audio threads (3),
@@ -239,6 +241,13 @@ public:
     virtual const char* GetArchiveName(s32 archive);
     virtual bool IsAddonArchiveOpen(s32 archive, s32 addon);
     virtual const char* GetAddonArchiveName(s32 archive, s32 addon);
+
+    Manager* m_Manager;  // 0x08
+    bool m_Initialized;  // 0x10
+    // Set once the back end is shut down, or when the sound system could not be set up: the
+    // accessors then return nothing.
+    bool m_Finalized;  // 0x11
+    bool m_Switches[5];
 };
 
 }  // namespace target

@@ -80,10 +80,10 @@ public:
             return vgetq_lane_f32(d, 0) + vgetq_lane_f32(d, 1) + vgetq_lane_f32(d, 2) + vgetq_lane_f32(d, 3) != 0.0f;
         }
 
-        nn::util::Vector4fType m_Target;  // 0x00
-        nn::util::Vector4fType m_Offset;  // 0x10
-        nn::util::Vector4fType m_Extra;   // 0x20: never set
-        nn::util::Vector4fType m_Value;   // 0x30
+        nn::util::Vector3fType m_Target;  // 0x00
+        nn::util::Vector3fType m_Offset;  // 0x10
+        nn::util::Vector3fType m_Extra;   // 0x20: never set
+        nn::util::Vector3fType m_Value;   // 0x30
         bool m_Hold;                      // 0x40: reset starts the offset from 1 (never set)
         u8 pad_41[7];
         const f32* m_Speed;               // 0x48: the controller's speed for this value
@@ -107,7 +107,7 @@ public:
             m_Hold = hold;
         }
 
-        void follow(f32 view) {
+        void follow(const f32& view) {
             if (view != m_Value) {
                 m_Target = view;
                 reset();
@@ -117,8 +117,10 @@ public:
             f32 target = m_Target;
             f32 moved = target + 0.0f;
             bool hold = m_Hold;
-            m_Adjust = hold ? 1.0f : 0.0f;
-            m_Value = hold ? target : moved;
+            f32 adjust = hold ? 1.0f : 0.0f;
+            f32 value = hold ? target : moved;
+            m_Adjust = adjust;
+            m_Value = value;
         }
 
         f32 m_Target;  // 0x00
@@ -164,6 +166,7 @@ public:
 
     // Moves the camera to its state, by `step` frames (0x710023af60).
     void update(f32 step);
+    void updateFromState(f32 step, f32 frameStep);
     // Called with 2 when the field camera takes the controller (0x710023ad80): mode 2 blends
     // toward the state, 0, 1 and 3 jump to it.
     void setMode(u32 mode);

@@ -24,7 +24,8 @@ const u16 EXT_MOAMOA_FLAG_DRIVEN = 1;
 // One moamoa of the swarm (0xa0 bytes).
 struct ExtMoamoa {
     u16 flags;  // 0x00 (EXT_MOAMOA_FLAG_*)
-    u8 pad_2[0x10 - 0x2];
+    u16 flags2;  // 0x02 (only cleared, by MoamoaOn)
+    u8 pad_4[0x10 - 0x4];
     // Its offset from its place on the chain.
     math::Vec3 pos;  // 0x10
     // The animation group it shows (ExtMoamoaWork::groups) and the field clock when that started.
@@ -59,12 +60,6 @@ struct ExtMoamoa {
     u8 pad_98[0xa0 - 0x98];
 };
 
-// The two joints a chain of moamoa runs between (bone indices of its model's skeleton).
-struct ExtMoamoaChainJoints {
-    s16 from;  // 0x0
-    s16 to;    // 0x2
-};
-
 // ExtMoamoaWork::chainModels: the body, tentacles C, B and A, and the mouth.
 enum ExtMoamoaModelSlot {
     EXT_MOAMOA_MODEL_BODY = 0,
@@ -97,9 +92,10 @@ struct ExtMoamoaWork {
     ExtMoamoa* elems;   // 0x08
     s32 numGroups;      // 0x10
     ExtMoamoaGroup groups[32];  // 0x14
-    // The moamoa on each chain, and each chain's two joints (only the first 61 of each are used).
+    // The moamoa on each chain, and the two joints each chain runs between, bone indices of its
+    // model's skeleton, two a chain (only the first 61 chains are used).
     s16 chainNum[0x80];                     // 0x594
-    ExtMoamoaChainJoints chainJoints[0x80];  // 0x694
+    s16 chainJoints[0x80 * 2];               // 0x694
     u8 pad_894[0x898 - 0x894];
     // The models the chains run on (EXT_MOAMOA_MODEL_*; empty while that unit has none). Only
     // their handle fields are copied: the work is allocated raw, so no constructor ran.
@@ -125,6 +121,13 @@ struct ExtMoamoaWork {
 extern __attribute__((visibility("hidden"))) ExtMoamoaWork* moamoa_work;
 // The random numbers of the natives (0x71025b70c8), seeded from a random device.
 extern __attribute__((visibility("hidden"))) std::mt19937 moamoa_random_engine;
+
+// The joints each chain of moamoa runs between (0x7100ecbdd8): tentacles C, B and A (0-17), the
+// mouth (18-35), the legs (36-59) and the centre (60). Shared with the field's swarm (rsh_06).
+// Defined in moamoa_bones.cpp: main reaches both through the GOT.
+extern const char* g_MoamoaChainBones[EXT_MOAMOA_CHAIN_NUM][2];
+// The bone the limbs' offsets are measured at (0x7100ecc1a8).
+extern const char* g_MoamoaRootBone;
 
 // Moves the swarm onto the tentacles (moamoa1_on) or the mouth (moamoa2_on).
 void Moamoa1On();  // 0x7100702c10

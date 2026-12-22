@@ -42,12 +42,24 @@ private:
     u8 m_Reserved1a[0x28 - 0x1a];
 };
 
+// A vertex attribute of a shading model.
+struct ResShaderAttr {
+    s8 m_Index;     // 0x0
+    s8 m_Location;  // 0x1: the shader's slot
+};
+
 // A shading model of an archive (0x100 bytes): its options, programs and samplers.
 class ResShadingModel {
 public:
     int GetShaderProgramCount() const { return m_ShaderProgramCount; }
     ResShaderProgram* GetShaderProgram(int index);
     int GetSamplerCount() const { return m_SamplerCount; }
+    int GetAttrCount() const { return m_AttrCount; }
+    // The name of vertex attribute `attrIndex`, or null when the attributes have no names.
+    const char* GetAttrName(int attrIndex) const {
+        return m_pAttrDic != nullptr ? m_pAttrDic->GetKeyString(attrIndex) : nullptr;
+    }
+    const ResShaderAttr* GetAttrArray() const { return m_pAttrArray; }
     // The static option called `name`, or null (an SDK inline; main emits a copy at 0x71003680f4).
     const ResShaderOption* FindStaticOption(const char* name) const {
         if (m_pStaticOptionDic == nullptr) {
@@ -77,7 +89,10 @@ private:
     u8 m_Reserved00[0x08];
     const ResShaderOption* m_pStaticOptionArray;  // 0x08: 0x28 bytes each
     const ResDic* m_pStaticOptionDic;         // 0x10
-    u8 m_Reserved18[0x40 - 0x18];
+    u8 m_Reserved18[0x28 - 0x18];
+    const ResShaderAttr* m_pAttrArray;        // 0x28
+    const ResDic* m_pAttrDic;                 // 0x30
+    u8 m_Reserved38[0x40 - 0x38];
     const ResDic* m_pSamplerDic;              // 0x40
     u8 m_Reserved48[0x88 - 0x48];
     ResShaderProgram* m_pShaderProgramArray;  // 0x88
@@ -88,7 +103,7 @@ private:
     u16 m_ShaderProgramCount;                 // 0xe8
     u8 m_StaticKeyLength;                     // 0xea
     u8 m_DynamicKeyLength;                    // 0xeb
-    u8 m_ReservedEC;                          // 0xec
+    u8 m_AttrCount;                           // 0xec
     u8 m_SamplerCount;                        // 0xed
     u8 m_ReservedEE[0x100 - 0xee];
 };

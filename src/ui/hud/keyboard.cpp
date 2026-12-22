@@ -116,42 +116,6 @@ inline void SetOffScreen(Layer& layer) {
 inline f32& KeyCol(KeyModel* key) { return reinterpret_cast<f32*>(&key->pad_8)[0]; }
 inline f32& KeyRow(KeyModel* key) { return reinterpret_cast<f32*>(&key->pad_8)[1]; }
 
-// FAKE: always_inline (docs/FAKES.md): ThinLTO leaves Layer::findUI out of line here where main inlines it.
-__attribute__((always_inline)) inline UI* FindUI(const Layer& layer, const char* name) {
-    if (layer.m_Model == nullptr || layer.m_Root == nullptr) {
-        return nullptr;
-    }
-    gfx::models::DefaultObj* obj = layer.m_Model->m_Obj;
-    UI* ui = layer.m_Root->m_UIs;
-    if (obj == nullptr) {
-        for (; ui != nullptr; ui = ui->m_Next) {
-            if (strcmp(ui->m_Name, name) == 0) {
-                return ui;
-            }
-        }
-    } else {
-        for (; ui != nullptr; ui = ui->m_Next) {
-            if (ui->m_Owner == obj && strcmp(ui->m_Name, name) == 0) {
-                return ui;
-            }
-        }
-    }
-    return nullptr;
-}
-
-// FAKE: always_inline (docs/FAKES.md): ThinLTO leaves Layer::refresh out of line here where main inlines hide().
-__attribute__((always_inline)) inline void RefreshLayer(Layer& layer) {
-    for (const std::unique_ptr<BindModel>& part : layer.m_Parts) {
-        part->m_Obj->m_HideFlags |= gfx::RenderObj::HIDE_BY_LAYER;
-    }
-    if (layer.m_ScissorTop != nullptr) {
-        layer.m_ScissorTop->m_Flags |= Layer::OBJECT_DIRTY;
-    }
-    if (layer.m_ScissorBottom != nullptr) {
-        layer.m_ScissorBottom->m_Flags |= Layer::OBJECT_DIRTY;
-    }
-}
-
 // FAKE: always_inline (docs/FAKES.md): keeps the std::string argument and inlines Layer::playAnim as main does.
 __attribute__((always_inline)) inline void PlayKeyAnim(KeyModel* key, const std::string& name, s32 channel) {
     Layer& layer = key->m_Layer;
@@ -191,22 +155,6 @@ inline KeyModel** NextKey(KeyModel* key, u32 dir) {
         return &key->m_Next[3];
     }
     return nullptr;
-}
-
-// The width of `length` units of `text` printed with `writer`, whose cursor stays.
-inline f32 TextWidth(msg::TextWriter* writer, const u16* text, s32 length) {
-    nn::font::Rectangle rect = {};
-    writer->CalcStringRect(&rect, text, length);
-    return rect.GetWidth();
-}
-
-// Prints `length` units of `text` from the cursor of `writer`, which it moves, through a copy of its
-// base writer; returns the width.
-inline f32 PrintText(msg::TextWriter* writer, const u16* text, s32 length) {
-    nn::font::TextWriterBase<u16> printer(*writer);
-    f32 width = printer.PrintImpl(text, length, 0, nullptr, nullptr);
-    writer->SetCursor(printer.GetCursorX(), printer.GetCursorY());
-    return width;
 }
 
 // Whether the animation on channel `channel` of `layer` is still playing.
@@ -272,8 +220,8 @@ bool Keyboard::prepare() {
 void Keyboard::setupKeys() {
     const u16* text = msg::g_Manager->getText("Keyboard_Btn_Word");
     s32 remaining = msg::g_Manager->getTextSize("Keyboard_Btn_Word") / 2;
-    s32 row = 0;
     s32 col = 0;
+    s32 row = 0;
     while (remaining > 0) {
         const u16* next;
         {
@@ -301,26 +249,25 @@ void Keyboard::setupKeys() {
         if (*text == u'\n') {
             col = 0;
             row++;
+        } else if (!iswgraph(*text)) {
+            col++;
         } else {
-            if (iswgraph(*text)) {
-                u16 buf[0x100];
-                msg::g_Manager->copyText(buf, sizeof(buf), text, len * sizeof(u16), false, false);
-                s32 block = row / 9;
-                s32 localRow = row - block * 9;
-                KeyModel* key = new KeyModel;
-                key->m_Layer.setup("Btn_Common_Keyboard_Word", m_Node,
-                                   g_Wld->m_GfxObj->m_Scenes[0].m_SceneObj2d, true);
-                key->setup(&key->m_Layer);
-                KeyCol(key) = static_cast<f32>(block * 5 + col++);
-                KeyRow(key) = static_cast<f32>(localRow);
-                for (s32 i = 0; i < len; i++) {
-                    key->m_Text[i] = text[i];
-                }
-                key->m_TextLength = len;
-                m_KeyModels.push_back(key);
-            } else {
-                col++;
+            u16 buf[0x100];
+            msg::g_Manager->copyText(buf, sizeof(buf), text, len * sizeof(u16), false, false);
+            s32 block = row / 9;
+            s32 localRow = row - block * 9;
+            KeyModel* key = new KeyModel;
+            key->m_Layer.setup("Btn_Common_Keyboard_Word", m_Node,
+                               g_Wld->m_GfxObj->m_Scenes[0].m_SceneObj2d, true);
+            key->setup(&key->m_Layer);
+            KeyCol(key) = static_cast<f32>(block * 5 + col);
+            KeyRow(key) = static_cast<f32>(localRow);
+            for (s32 i = 0; i < len; i++) {
+                key->m_Text[i] = text[i];
             }
+            key->m_TextLength = len;
+            m_KeyModels.push_back(key);
+            col++;
         }
         text = next;
         remaining -= len;
@@ -648,19 +595,28 @@ void Keyboard::updateStep() {
                 snd::se::Play("", "SE_SYS_Keyboard_Decide1", snd::Fade(0.0f), 0.0f, 1.0f);
                 m_KeyboardLayer.playAnim("Wdw_Keyboard_Screen_In", 1, false, false, false);
                 m_KeyboardLayer.playAnim("Wdw_Keyboard_Select_Loop", 2, false, false, false);
-                if (UI* ui = FindUI(m_KeyboardLayer, "Txt_InputSentence")) {
+                if (UI* ui = m_KeyboardLayer.findUI("Txt_InputSentence")) {
                     msg::TextWriter* writer = ui->m_TextPane.get()->m_Writer.get();
                     u16 space = u' ';
-                    s32 trailing = 0;
-                    for (KeyModel* key : m_Keys) {
-                        trailing = key == nullptr ? trailing + 1 : 0;
-                    }
+                    // Main has three lambdas between moveCursor and KeyModel::setup's (its type name ends
+                    // in $_6); which code they hold is a guess.
+                    auto countTrailing = [this] {
+                        s32 count = 0;
+                        for (KeyModel* key : m_Keys) {
+                            count = key == nullptr ? count + 1 : 0;
+                        }
+                        return count;
+                    };
+                    s32 trailing = countTrailing();
+                    auto measure = [writer](const u16* text, s32 length) {
+                        return writer->CalcStringWidth(text, length);
+                    };
                     f32 totalWidth = 0.0f;
                     f32 firstWidth = -1.0f;
                     for (u64 i = 0; m_Keys.size() - trailing > i; i++) {
                         KeyModel* key = m_Keys.at(i);
-                        f32 w = key != nullptr ? TextWidth(writer, key->m_Text, key->m_TextLength)
-                                               : TextWidth(writer, &space, 1);
+                        f32 w = key != nullptr ? measure(key->m_Text, key->m_TextLength)
+                                               : measure(&space, 1);
                         totalWidth += w;
                         if (i == 0) {
                             firstWidth = w;
@@ -668,6 +624,14 @@ void Keyboard::updateStep() {
                     }
                     f32 halfTotal = totalWidth * 0.5f;
                     f32 halfFirst = firstWidth * 0.5f;
+                    // FAKE: writer->Print(text, length) written out (docs/FAKES.md): through the call the
+                    // cursor is stored from the base writer's address, main stores it from `writer`.
+                    auto print = [writer](const u16* text, s32 length) {
+                        nn::font::TextWriterBase<u16> printer(*writer);
+                        f32 width = printer.PrintImpl(text, length, 0, nullptr, nullptr);
+                        writer->SetCursor(printer.GetCursorX(), printer.GetCursorY());
+                        return width;
+                    };
                     writer->StartPrint();
                     f32 origX = writer->m_OriginX;
                     f32 curX = halfFirst + (origX - halfTotal);
@@ -675,8 +639,8 @@ void Keyboard::updateStep() {
                     writer->m_OriginX = curX;
                     for (u64 i = 0; m_Keys.size() - trailing > i; i++) {
                         KeyModel* key = m_Keys.at(i);
-                        f32 w = key != nullptr ? PrintText(writer, key->m_Text, key->m_TextLength)
-                                               : PrintText(writer, &space, 1);
+                        f32 w = key != nullptr ? print(key->m_Text, key->m_TextLength)
+                                               : print(&space, 1);
                         curX += w;
                         writer->SetCursorX(curX);
                         writer->m_OriginX = curX;
@@ -685,7 +649,7 @@ void Keyboard::updateStep() {
                     writer->m_OriginX = origX;
                     writer->EndPrint();
                 }
-                RefreshLayer(m_Cursor);
+                m_Cursor.hide();
                 gfx::lct::Locator* locator = m_KeyboardLayer.findLocator("Cursor_Input");
                 if (!locator->m_IsEnabled) {
                     locator->m_IsEnabled = true;
@@ -707,11 +671,11 @@ void Keyboard::updateStep() {
             s32 length = key->m_TextLength;
             if (length >= 1) {
                 std::string node = "Txt_InputWord_" + std::to_string(m_InputPos + 1);
-                if (UI* ui = FindUI(m_KeyboardLayer, node.c_str())) {
+                if (UI* ui = m_KeyboardLayer.findUI(node.c_str())) {
                     msg::TextWriter* writer = ui->m_TextPane.get()->m_Writer.get();
                     writer->StartPrint();
                     writer->resetCursor();
-                    PrintText(writer, text, length);
+                    writer->Print(text, length);
                     writer->EndPrint();
                 }
                 m_Keys.at(m_InputPos) = m_CursorKey;
@@ -720,7 +684,7 @@ void Keyboard::updateStep() {
             }
         } else if (trigger & hid::PAD_B) {
             std::string node = "Txt_InputWord_" + std::to_string(prevInputPos + 1);
-            if (UI* ui = FindUI(m_KeyboardLayer, node.c_str())) {
+            if (UI* ui = m_KeyboardLayer.findUI(node.c_str())) {
                 msg::TextWriter* writer = ui->m_TextPane.get()->m_Writer.get();
                 writer->StartPrint();
                 writer->EndPrint();
@@ -795,6 +759,40 @@ void Keyboard::updateStep() {
     }
 }
 
+namespace {
+
+// Prints `length` units of `text` on the text locator `node` of `layer`'s model, from the
+// writer's origin.
+inline void PrintKeyText(Layer* layer, const char* node, const KeyModel* key) {
+    UI* ui = layer->findUI(node);
+    if (ui == nullptr) {
+        return;
+    }
+    msg::TextWriter* writer = ui->m_TextPane.get()->m_Writer.get();
+    writer->StartPrint();
+    writer->resetCursor();
+    writer->Print(key->m_Text, key->m_TextLength);
+    writer->EndPrint();
+}
+
+}  // namespace
+
+// Inlined into Keyboard::update; the lambda's operator() is 0x71009b019c, the rest of its
+// std::function is generated.
+void KeyModel::setup(Layer* layer) {
+    layer->setOnLoaded([this, layer] {
+        layer->hide();
+        layer->playAnim("Unit_Keyboard_Default", 0, false, false, false);
+        layer->findLocator("Lct_C_");
+        if (m_TextLength < 1) {
+            return;
+        }
+        // The key's character, and its shadow.
+        PrintKeyText(layer, "Txt_Word", this);
+        PrintKeyText(layer, "Txt_Word_N", this);
+    });
+}
+
 // 0x71009acf90
 void Keyboard::update() {
     updateStep();
@@ -806,12 +804,6 @@ void Keyboard::update() {
         m_KeyboardLayer.update();
     }
     m_Cursor.update();
-}
-
-// Prints `length` units of `text` from the cursor of `writer` through a copy of its base writer
-// (KeyModel's lambda; declared in key_model.cpp).
-void PrintKeyLabel(msg::TextWriter* writer, const u16* text, s32 length) {
-    PrintText(writer, text, length);
 }
 
 }  // namespace hud

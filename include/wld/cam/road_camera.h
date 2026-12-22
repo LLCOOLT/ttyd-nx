@@ -45,7 +45,6 @@ struct RoadCamState {
     f32 m_ShiftXRate = 0.0f; // 0x5c: the curve's
     // How far the pivot rose (or fell) when the blend to this state started.
     f32 m_StepY = 0.0f;      // 0x60
-    u32 pad_64;
 };
 static_assert(sizeof(RoadCamState) == 0x68, "RoadCamState");
 

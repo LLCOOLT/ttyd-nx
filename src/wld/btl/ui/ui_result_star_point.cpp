@@ -1,7 +1,6 @@
 // The star points shown at the battle's end (unit wld/btl/ui/ui_result_star_point, 0x71007dde28).
 
 #include <cstring>
-#include <random>
 
 #include "eft/manager.h"
 #include "math/random.h"
@@ -191,76 +190,34 @@ void UIResultStarPoint::endBonus() {
     }
 }
 
-// Starts a star flying from `from` to the counter: takes a free FlyStar, or adds the point at
-// once when none is free.
-// FAKE: always_inline, as the game has it inlined at both call sites.
-__attribute__((always_inline)) static void StartFlyStar(UIResultStarPoint* self, const math::Vec3& from) {
-    UIResultStarPoint::FlyStar* fly = nullptr;
-    for (s32 i = 0; i < RESULT_STAR_POINT_STAR_MAX; i++) {
-        if (!self->m_FlyStars[i].m_Active) {
-            fly = &self->m_FlyStars[i];
-            break;
-        }
-    }
-    if (fly == nullptr) {
-        pouch::g_PouchData->starPoint++;
-        snd::se::Play("count", "SE_BTL_SYS_StarPoint_Count", snd::Fade(0.0f), 0.0f, 1.0f);
-        return;
-    }
-    fly->m_Active = true;
-    fly->m_From = from;
-    fly->m_Time = 0.0f;
-    fly->m_Arrived = false;
-    fly->m_CountTime = 0.0f;
-    // One of three curves: (1, 13), (4, 14) or linear.
-    std::uniform_int_distribution<s32> dist(0, 2);
-    s32 kind = dist(math::g_RandomEngine);
-    if (kind == 1) {
-        fly->m_MoveTypeX = 1;
-        fly->m_MoveTypeY = 13;
-    } else if (kind == 0) {
-        fly->m_MoveTypeX = 4;
-        fly->m_MoveTypeY = 14;
-    } else {
-        fly->m_MoveTypeX = 0;
-        fly->m_MoveTypeY = 0;
-    }
-    *fly->m_Effect = effect::Entry(g_BattleWork->m_EffectManager, "star_point", "Eff_CMN_BTL_Star_Point", from, 1.0f,
-                                  math::Vec3(0.0f, 0.0f, 0.0f));
-    snd::se::Play("move", "SE_BTL_SYS_StarPoint_Move", snd::Fade(0.0f), 0.0f, 1.0f);
-    self->m_Moving = true;
-}
-
-// Shows `star` at its place, fading it in.
-static void ShowStar(UIResultStarPoint::Star& star) {
-    star.m_Alpha = star.m_Alpha > 0 ? (star.m_Alpha < 0xc0 ? star.m_Alpha + 0x40 : 0xff) : 0x40;
-    star.m_Layer->changeAnime("Sp_StarRotate", 0, 0, 0.0f);
-    star.m_Layer->m_Position = star.m_Position;
-    star.m_Layer->m_Scale = star.m_Scale;
-    star.m_Layer->show();
-}
-
 // 0x71007df0d0
 void UIResultStarPoint::updateStars() {
     s32 points = g_BattleWork->m_Command->m_ResultStarPoint;
+    pouch::PouchData* pouchData = pouch::g_PouchData;
     math::Vec3 small1 = m_Layout->getLocatorWorldPos("Lct_Sp_S1");
     math::Vec3 small2 = m_Layout->getLocatorWorldPos("Lct_Sp_S2");
     math::Vec3 large1 = m_Layout->getLocatorWorldPos("Lct_Sp_L1");
     math::Vec3 large2 = m_Layout->getLocatorWorldPos("Lct_Sp_L2");
+    f32 smallStep = small1.get_x() - small2.get_x();
+    f32 step = large1.get_x() - large2.get_x();
     if (std::strcmp(m_Layout->getAnimeName(1), "Result_In2") == 0 && m_Layout->isAnimeLoopTiming(1)) {
         // A large star per ten points, centred on Lct_Sp_L1; the stars no longer counted
         // disappear and fly to the counter.
-        f32 step = large1.get_x() - large2.get_x();
         s32 tens = points / 10;
-        for (s32 i = 0; i < 10; i++) {
+        s32 count = 0;
+        for (s32 i = 0; i < 10; i++, count++) {
             Star& star = m_Stars[i];
-            if (i < tens) {
+            if (count < tens) {
+                star.m_Alpha = star.m_Alpha <= 0 ? 0x40 : star.m_Alpha >= 0xc0 ? 0xff : star.m_Alpha + 0x40;
                 if (star.m_Time < 16.0f) {
                     star.m_Time += pouch::g_PouchData->fieldTimeStep;
                 }
-                star.m_Position.set_x(step * (tens - 1) * 0.5f + ((large1.get_x() - step * 0.5f) - step * i));
+                star.m_Position.set_x(step * (tens - 1) * 0.5f + ((large1.get_x() - step * 0.5f) - step * count));
                 star.m_Position.set_y(large1.get_y());
-                ShowStar(star);
+                star.m_Layer->changeAnime("Sp_StarRotate", 0, 0, 0.0f);
+                star.m_Layer->m_Position = math::Vec3(star.m_Position);
+                star.m_Layer->m_Scale = star.m_Scale;
+                star.m_Layer->show();
                 continue;
             }
             if (star.m_Layer->isShow()) {
@@ -268,7 +225,45 @@ void UIResultStarPoint::updateStars() {
                     star.m_Layer->changeAnime("Sp_Disappear", 0, 0, 0.0f);
                 } else if (star.m_Layer->isAnimeLooped(0)) {
                     star.m_Layer->hide();
-                    StartFlyStar(this, star.m_Position);
+                    // A free FlyStar flies from the star's place to the counter; none free: the point counts now.
+                    s32 index = -1;
+                    for (s32 j = 0; j < RESULT_STAR_POINT_STAR_MAX; j++) {
+                        if (!m_FlyStars[j].m_Active) {
+                            m_FlyStars[j].m_Active = true;
+                            index = j;
+                            break;
+                        }
+                    }
+                    if (index < 0) {
+                        pouchData->starPoint++;
+                        snd::se::Play("count", "SE_BTL_SYS_StarPoint_Count", snd::Fade(0.0f), 0.0f, 1.0f);
+                        continue;
+                    }
+                    m_FlyStars[index].m_From = math::Vec3(star.m_Position);
+                    m_FlyStars[index].m_Time = 0.0f;
+                    m_FlyStars[index].m_Arrived = false;
+                    m_FlyStars[index].m_CountTime = 0.0f;
+                    // One of three curves: (1, 13), (4, 14) or linear.
+                    s32 kind = math::Randi(0, 2);
+                    switch (kind) {
+                    case 0:
+                        m_FlyStars[index].m_MoveTypeX = 4;
+                        m_FlyStars[index].m_MoveTypeY = 14;
+                        break;
+                    case 1:
+                        m_FlyStars[index].m_MoveTypeX = 1;
+                        m_FlyStars[index].m_MoveTypeY = 13;
+                        break;
+                    default:
+                        // FAKE: y first; x first in all three arms sinks the stores below the switch.
+                        m_FlyStars[index].m_MoveTypeY = 0;
+                        m_FlyStars[index].m_MoveTypeX = 0;
+                        break;
+                    }
+                    *m_FlyStars[index].m_Effect = effect::Entry(g_BattleWork->m_EffectManager, "star_point", "Eff_CMN_BTL_Star_Point",
+                                                  star.m_Position, 1.0f, math::Vec3(0.0f, 0.0f, 0.0f));
+                    snd::se::Play("move", "SE_BTL_SYS_StarPoint_Move", snd::Fade(0.0f), 0.0f, 1.0f);
+                    m_Moving = true;
                 }
             }
             star.m_Alpha = 0;
@@ -276,17 +271,60 @@ void UIResultStarPoint::updateStars() {
         }
         // A small star per point over the tens, from Lct_Sp_S1 towards _S2.
         s32 ones = points % 10;
-        for (s32 i = 0; i < 9; i++) {
-            Star& star = m_Stars[10 + i];
+        Star* small = &m_Stars[10];
+        for (s32 i = 0; i < 9; i++, small++) {
+            Star& star = *small;
             if (i < ones) {
-                star.m_Position.set_x(small1.get_x() - (small1.get_x() - small2.get_x()) * i);
+                star.m_Alpha = star.m_Alpha <= 0 ? 0x40 : star.m_Alpha >= 0xc0 ? 0xff : star.m_Alpha + 0x40;
+                star.m_Position.set_x(small1.get_x() - smallStep * i);
                 star.m_Position.set_y(small1.get_y());
-                ShowStar(star);
+                star.m_Layer->changeAnime("Sp_StarRotate", 0, 0, 0.0f);
+                star.m_Layer->m_Position = math::Vec3(star.m_Position);
+                star.m_Layer->m_Scale = star.m_Scale;
+                star.m_Layer->show();
                 continue;
             }
             if (star.m_Layer->isShow()) {
                 star.m_Layer->hide();
-                StartFlyStar(this, star.m_Position);
+                // A free FlyStar flies from the star's place to the counter; none free: the point counts now.
+                s32 index = -1;
+                for (s32 j = 0; j < RESULT_STAR_POINT_STAR_MAX; j++) {
+                    if (!m_FlyStars[j].m_Active) {
+                        m_FlyStars[j].m_Active = true;
+                        index = j;
+                        break;
+                    }
+                }
+                if (index < 0) {
+                    pouchData->starPoint++;
+                    snd::se::Play("count", "SE_BTL_SYS_StarPoint_Count", snd::Fade(0.0f), 0.0f, 1.0f);
+                    continue;
+                }
+                m_FlyStars[index].m_From = math::Vec3(star.m_Position);
+                m_FlyStars[index].m_Time = 0.0f;
+                m_FlyStars[index].m_Arrived = false;
+                m_FlyStars[index].m_CountTime = 0.0f;
+                // One of three curves: (1, 13), (4, 14) or linear.
+                s32 kind = math::Randi(0, 2);
+                switch (kind) {
+                case 0:
+                    m_FlyStars[index].m_MoveTypeX = 4;
+                    m_FlyStars[index].m_MoveTypeY = 14;
+                    break;
+                case 1:
+                    m_FlyStars[index].m_MoveTypeX = 1;
+                    m_FlyStars[index].m_MoveTypeY = 13;
+                    break;
+                default:
+                    // FAKE: y first; x first in all three arms sinks the stores below the switch.
+                    m_FlyStars[index].m_MoveTypeY = 0;
+                    m_FlyStars[index].m_MoveTypeX = 0;
+                    break;
+                }
+                *m_FlyStars[index].m_Effect = effect::Entry(g_BattleWork->m_EffectManager, "star_point", "Eff_CMN_BTL_Star_Point",
+                                              star.m_Position, 1.0f, math::Vec3(0.0f, 0.0f, 0.0f));
+                snd::se::Play("move", "SE_BTL_SYS_StarPoint_Move", snd::Fade(0.0f), 0.0f, 1.0f);
+                m_Moving = true;
             }
             star.m_Alpha = 0;
         }
@@ -296,13 +334,14 @@ void UIResultStarPoint::updateStars() {
     for (s32 i = 0; i < RESULT_STAR_POINT_STAR_MAX; i++) {
         FlyStar& fly = m_FlyStars[i];
         if (fly.m_Active) {
-            if (fly.m_Time < 20.0f) {
+            if (!(fly.m_Time >= 20.0f)) {
                 fly.m_Time += pouch::g_PouchData->fieldTimeStep;
                 f32 x = IntplValue(fly.m_From.get_x(), 558.0f, fly.m_MoveTypeX, static_cast<s32>(fly.m_Time), 20, false);
                 f32 y = IntplValue(fly.m_From.get_y(), 491.0f, fly.m_MoveTypeY, static_cast<s32>(fly.m_Time), 20, false);
+                math::Vec3 pos(x, y, fly.m_From.get_z());
                 effect::Effect* effect = fly.m_Effect->get();
                 if (effect != nullptr) {
-                    effect->m_Position = math::Vec3(x, y, fly.m_From.get_z());
+                    effect->m_Position = pos;
                 }
             } else {
                 effect::Effect* effect = fly.m_Effect->get();
@@ -317,7 +356,7 @@ void UIResultStarPoint::updateStars() {
         if (fly.m_Arrived) {
             fly.m_CountTime += pouch::g_PouchData->fieldTimeStep;
             if (fly.m_CountTime >= 16.0f) {
-                pouch::g_PouchData->starPoint++;
+                pouchData->starPoint++;
                 snd::se::Play("count", "SE_BTL_SYS_StarPoint_Count", snd::Fade(0.0f), 0.0f, 1.0f);
                 fly.m_Arrived = false;
                 fly.m_Active = false;

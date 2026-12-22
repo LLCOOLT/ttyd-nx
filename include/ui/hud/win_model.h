@@ -11,6 +11,11 @@
 #include "wld/res/res.h"
 
 namespace wld {
+namespace btl {
+namespace data {
+struct WEAPON;
+}
+}  // namespace btl
 namespace fld {
 namespace data {
 struct UIMailData;
@@ -46,7 +51,7 @@ const s32 WIN_PARTY_CHR_COUNT = 7;
 const s32 WIN_STONE_COUNT = 7;
 
 // The party menu's locators for the partners, by party id ("None" for id 0).
-extern const char* const g_WinPartyLocators[1 + WIN_PARTY_CHR_COUNT];
+extern __attribute__((visibility("hidden"))) const char* const g_WinPartyLocators[1 + WIN_PARTY_CHR_COUNT];
 
 // One of the seven effects the menu started, at the end of WinModel: an effect and its id, as
 // eft::Handle keeps them.
@@ -298,6 +303,12 @@ s32 winSetPartText(WinWork* wp, Layer* layer, const char* part, const char* node
                    const char* text);
 s32 winSetPartText(WinWork* wp, Layer* layer, const char* part, const char* node, const char* msgLabel,
                    s32 value0, s32 value1);
+// Layer::playAnim and playPartAnim on the layout of menu `menu`; inlined at every use in main.
+void winMenuPlayAnim(WinWork* wp, s32 menu, const char* anim, s32 channel, bool force, bool sync, bool stop);
+void winMenuPlayPartAnim(WinWork* wp, s32 menu, const char* part, const char* anim, s32 channel, bool force,
+                         bool sync, bool stop);
+// The weapon called `name`, null when there is none; inlined at every use in main.
+const wld::btl::data::WEAPON* winGetWeapon(const char* name);
 // The crystal stars' names (0x7100ecf9d0), and the star page's name of star `stone` from its
 // first or second message (0x71004838b8).
 extern const char* const g_WinStoneNames[WIN_STONE_COUNT];

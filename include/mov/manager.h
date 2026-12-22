@@ -179,9 +179,9 @@ public:
 
 // The allocator the movie library is given (movie::SetAllocator at start-up): heap 1 of the
 // memory manager (0x71008494d8, 0x71008494f4, 0x7100849524; names invented).
-void* MovieAllocate(size_t size, size_t alignment, void* userData);
-void MovieFree(void* p, void* userData);
-void* MovieReallocate(void* p, size_t size, void* userData);
+__attribute__((visibility("hidden"))) void* MovieAllocate(size_t size, size_t alignment, void* userData);
+__attribute__((visibility("hidden"))) void MovieFree(void* p, void* userData);
+__attribute__((visibility("hidden"))) void* MovieReallocate(void* p, size_t size, void* userData);
 
 class Manager : public sys::proc::Proc {
 public:

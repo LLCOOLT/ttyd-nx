@@ -12,6 +12,7 @@
 #include "as/string.h"
 #include "pouch/pouch.h"
 #include "shop/constants.h"
+#include "fake.h"
 #include "gfx/scene_obj.h"
 #include "shop/shop.h"
 #include "version.h"
@@ -48,7 +49,10 @@
 #include "snd/snd.h"
 #include "sys/proc/proc.h"
 #include "wld/fld/data/item_data.h"
+#include "wld/fld/cases/manager.h"
+#include "wld/fld/data/ui_data.h"
 #include "wld/fld/item/data.h"
+#include <algorithm>
 #include <cstring>
 #include <functional>
 #include <string>
@@ -67,6 +71,13 @@ static inline const wld::fld::item::ItemData* FindItemData(const char* id) {
                                                wld::fld::data::g_ItemFind.m_Count, hash, id, 0))
         ->m_Data;
 }
+
+namespace ui {
+namespace hud {
+// Hidden: main reaches it directly (adrp/ldrb), as from its own unit.
+extern __attribute__((visibility("hidden"))) bool g_CounterReady;
+}  // namespace hud
+}  // namespace ui
 
 // The windows' handlers (defined with the natives below).
 static void NameWinDisp(shop::WinEntry* win);
@@ -100,7 +111,6 @@ void UpdateShopInfo1();
 void UpdateShopInfo2();
 HIDDEN void UpdateShopInfo3();
 
-
 }  // namespace shop
 
 namespace shop {
@@ -121,49 +131,6 @@ ShopPointItem g_ShopPointItems[SHOP_POINT_ITEM_MAX] = {
     {300, "ITEM_USE_GOLD_INGOT3"},
     {-1, ""},
 };
-
-void ShopperInfo::AddRef() {
-    asAtomicInc(m_RefCount);
-}
-
-void ShopperInfo::Release() {
-    if (asAtomicDec(m_RefCount) == 0) {
-        if (m_MsgLabel != nullptr) {
-            m_MsgLabel->Release();
-        }
-        delete this;
-    }
-}
-
-void ObjInfo::AddRef() {
-    asAtomicInc(m_RefCount);
-}
-
-void ObjInfo::Release() {
-    if (asAtomicDec(m_RefCount) == 0) {
-        delete this;
-    }
-}
-
-void GoodsInfo::AddRef() {
-    asAtomicInc(m_RefCount);
-}
-
-void GoodsInfo::Release() {
-    if (asAtomicDec(m_RefCount) == 0) {
-        delete this;
-    }
-}
-
-void TradeGoodsInfo::AddRef() {
-    asAtomicInc(m_RefCount);
-}
-
-void TradeGoodsInfo::Release() {
-    if (asAtomicDec(m_RefCount) == 0) {
-        delete this;
-    }
-}
 
 }  // namespace shop
 
@@ -272,181 +239,238 @@ void UpdateShopInfo1() {
 
 }  // namespace shop
 
+// Opens a window of `desc` in the first free counter entry: its index.
+static s32 OpenWindow(const ui::hud::CounterDesc* desc) {
+    // FAKE: the flag read as a byte compared with 1 (main's cmp #1), as OpenCounter (docs/FAKES.md).
+    ui::hud::CounterEntry* entry = ui::hud::g_CounterEntries;
+    s32 count = *reinterpret_cast<const u8*>(&ui::hud::g_CounterReady) == 1 ? ui::hud::COUNTER_ENTRY_COUNT : 0;
+    s32 index = 0;
+    // FAKE: loop pragma (docs/FAKES.md): main keeps this search a loop unrolled twice; clang would
+    // unroll it fully and then keep the caller's loop over the windows rolled.
+#pragma clang loop unroll_count(2)
+    for (; index < count; index++, entry++) {
+        if (!(entry->flags & ui::hud::COUNTER_ENTRY_ACTIVE)) {
+            break;
+        }
+    }
+    entry->flags = ui::hud::COUNTER_ENTRY_ACTIVE;
+    entry->state = 0;
+    entry->timer = 0;
+    entry->desc = desc;
+    entry->rect[0] = desc->rect[0];
+    entry->rect[1] = desc->rect[1];
+    entry->rect[2] = desc->rect[2];
+    entry->rect[3] = desc->rect[3];
+    entry->priority = 0;
+    entry->param0 = nullptr;
+    entry->param = 0;
+    return index;
+}
+
+namespace {
+
+// The first row of the shop `shop` in data_ui.elf's shop table through `items`, and the number of its
+// rows; null and 0 without the table (as src/script/muj_10.cpp's).
+inline s32 FindShopCount(const char* shop, const wld::fld::data::UIShopData** items) {
+    wld::res::ResElf* elf = ::g_Wld->m_UiData.getAs<wld::res::ResElf>();
+    *items = nullptr;
+    if (elf->m_File == nullptr) {
+        return 0;
+    }
+    const wld::fld::data::UIShopData* first =
+        static_cast<const wld::fld::data::UIShopData*>(elf->getSymbol("wld::fld::data::s_UIShopData"));
+    if (first == nullptr) {
+        return 0;
+    }
+    while (first->shop == nullptr || std::strcmp(first->shop, shop) != 0) {
+        first++;
+    }
+    s32 n = 0;
+    while (first[n].shop == nullptr ||
+           (std::strcmp(first[n].shop, "END") != 0 && std::strcmp(first[n].shop, first->shop) == 0)) {
+        n++;
+    }
+    *items = first;
+    return n;
+}
+
+// The map object `name` of `manager`, or null.
+inline wld::fld::mobj::Mobj* FindMobj(wld::fld::mobj::Manager* manager, const char* name) {
+    for (auto it = manager->m_ChrList.begin(); it != manager->m_ChrList.end(); ++it) {
+        if (std::strcmp(it->m_Name, name) == 0) {
+            return wld::chr::DynamicCast<wld::fld::mobj::Mobj>(&*it);
+        }
+    }
+    return nullptr;
+}
+
+// The render object the model of `chr` shows now, or null.
+inline gfx::models::DefaultObj* ShownObj(wld::chr::Chr* chr) {
+    return chr->m_ModelLoads.m_Model->getCurrentObj();
+}
+
+// Gives `npc` the talk event `name` of `script` (by value: the handle keeps a stack slot of its own).
+inline void SetTalkEvent(wld::fld::npc::Npc* npc, const char* name, as::ScriptHandle script) {
+    npc->setTalkEvent(name, script);
+}
+
+// A function-local copy of the identity matrix, set up on first use.
+inline const math::Mtx43& IdentityMatrix() {
+    static const math::Mtx43 s_Identity(nn::util::MatrixRowMajor4x3f::ConstantIdentity);
+    return s_Identity;
+}
+
+// Whether a renderer entry is called `name`.
+struct IsNamed {
+    const char* name;
+    bool operator()(const gfx::Renderer::Entry& entry) const { return std::strcmp(entry.m_Name, name) == 0; }
+};
+
+}  // namespace
+
 // Sets up the shop: its map objects `objList`, the goods (the list "goodsList" of the shop's
 // data), the shopkeeper, the trade goods and the house's map object; Mri07Setup's (`mri07`) has
 // its own goods lists.
-// 0x710067bc60
-// FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
-// would inline this draft otherwise (smaller than the original, or another shape).
-__attribute__((noinline)) void Setup_core(CScriptArray* objList, const as::string& goodsList, shop::ShopperInfo* shopper,
+// 0x710067c500
+void Setup_core(CScriptArray* objList, const as::string& goodsList, shop::ShopperInfo* shopper,
                 const as::string& tradeList, const as::string& houseMobjId, bool mri07) {
     shop::ShopWork& work = shop::g_ShopWork;
     work.m_Closing = false;
     work.m_Mri07 = mri07;
     std::strncpy(shop::g_ShopMapName, pouch::g_PouchData->mapName.c_str(), sizeof(shop::g_ShopMapName) - 1);
-    as::string mapName(pouch::g_PouchData->mapName.c_str());
     work.m_Flags = 0;
 
-    u32 objCount = objList->GetSize();
-    work.m_Objs.resize(objCount);
-    for (u32 i = 0; i < objCount; i++) {
+    work.m_Objs.resize(objList->GetSize());
+    for (u32 i = 0; i < objList->GetSize(); i++) {
         work.m_Objs[i] = *static_cast<shop::ObjInfo**>(objList->At(i));
     }
 
-    wld::res::ResElf* uiElf = ::g_Wld->m_UiData.getAs<wld::res::ResElf>();
-    const wld::fld::data::UIShopData* shopTable =
-        static_cast<const wld::fld::data::UIShopData*>(uiElf->getSymbol("wld::fld::data::s_UIShopData"));
-    work.m_Goods.clear();
-    for (const wld::fld::data::UIShopData* row = shopTable; std::strcmp(row->shop, "END") != 0; row++) {
-        if (std::strcmp(row->shop, goodsList.c_str()) == 0) {
-            shop::Goods goods;
-            goods.m_ItemNo = row->item;
-            goods.m_SellPrice = row->price;
-            goods.m_SoldOut = false;
-            goods.m_ObjIndex = -1;
-            work.m_Goods.push_back(goods);
+    {
+        const wld::fld::data::UIShopData* rows;
+        u32 count = FindShopCount(goodsList.c_str(), &rows);
+        work.m_Goods.resize(count);
+        for (u32 i = 0; i < count; i++) {
+            work.m_Goods[i].m_ItemNo = rows[i].item;
+            work.m_Goods[i].m_SellPrice = rows[i].price;
+            work.m_Goods[i].m_SoldOut = rows[i].soldOut;
+            work.m_Goods[i].m_ObjIndex = -1;
         }
     }
-
-    const wld::fld::data::UIShopData* tradeTable =
-        static_cast<const wld::fld::data::UIShopData*>(uiElf->getSymbol("wld::fld::data::s_UIShopData"));
-    work.m_TradeGoods.clear();
-    for (const wld::fld::data::UIShopData* row = tradeTable; std::strcmp(row->shop, "END") != 0; row++) {
-        if (std::strcmp(row->shop, tradeList.c_str()) == 0) {
-            shop::TradeGoods trade;
-            trade.m_ItemNo = row->item;
-            trade.m_TradePrice = row->price;
-            trade.m_OriginalTradePrice = row->price;
-            work.m_TradeGoods.push_back(trade);
-        }
-    }
-
     work.m_Shopper = shopper;
-    work.m_GoodsCount = 6;
-    work.m_ShopperNpc = nullptr;
+    {
+        const wld::fld::data::UIShopData* rows;
+        u32 count = FindShopCount(tradeList.c_str(), &rows);
+        work.m_TradeGoods.resize(count);
+        for (u32 i = 0; i < count; i++) {
+            work.m_TradeGoods[i].m_ItemNo = rows[i].item;
+            work.m_TradeGoods[i].m_TradePrice = rows[i].price;
+        }
+    }
 
+    work.m_GoodsCount = 6;
+    const char* mapName = pouch::g_PouchData->mapName.c_str();
     wld::fld::gmap::Gmap* gmap = wld::fld::g_Manager->m_GmapManager->getGmap();
+    work.m_ShopperNpc = nullptr;
     for (s32 i = 0; i < work.m_GoodsCount; i++) {
-        math::Mtx43 mtx;
+        math::Mtx43 mtx = IdentityMatrix();
+        gfx::models::DefaultObj* obj = nullptr;
         if (houseMobjId.empty()) {
-            gfx::models::DefaultObj* obj = gmap->m_ModelLoads.m_Model.get()->getCurrentObj();
-            if (obj != nullptr) {
-                s32 bone = gfx::lct::FindBoneIndex(obj->m_Locators->m_Skeleton, work.m_Objs[i]->m_MapObj.c_str());
-                if (bone >= 0) {
-                    work.m_Goods[i].m_ObjIndex = bone;
-                    mtx = math::Mtx43(obj->m_Locators->m_Skeleton->GetWorldMtxArray()[bone]._m);
-                }
-            }
+            obj = ShownObj(gmap);
         } else {
-            wld::fld::mobj::Mobj* mobj = nullptr;
-            for (auto it = wld::fld::g_Manager->m_MobjManager->m_ChrList.begin();
-                 it != wld::fld::g_Manager->m_MobjManager->m_ChrList.end(); ++it) {
-                if (it->m_Name == houseMobjId.c_str()) {
-                    mobj = wld::chr::DynamicCast<wld::fld::mobj::Mobj>(&*it);
-                    break;
-                }
-            }
+            wld::fld::mobj::Mobj* mobj = FindMobj(wld::fld::g_Manager->m_MobjManager, houseMobjId.c_str());
             if (mobj != nullptr) {
                 work.m_ShopperNpc = reinterpret_cast<wld::fld::npc::Npc*>(mobj);
-                gfx::models::DefaultObj* obj = mobj->m_ModelLoads.m_Model.get()->getCurrentObj();
-                if (obj != nullptr) {
-                    s32 bone = gfx::lct::FindBoneIndex(obj->m_Locators->m_Skeleton, work.m_Objs[i]->m_MapObj.c_str());
-                    if (bone >= 0) {
-                        work.m_Goods[i].m_ObjIndex = bone;
-                        mtx = math::Mtx43(obj->m_Locators->m_Skeleton->GetWorldMtxArray()[bone]._m);
-                    }
-                }
+                obj = ShownObj(mobj);
+            }
+        }
+        if (obj != nullptr) {
+            s32 bone = obj->m_Locators->findBoneIndex(work.m_Objs[i]->m_MapObj.c_str());
+            if (bone >= 0) {
+                work.m_Goods[i].m_ObjIndex = bone;
+                mtx = math::Mtx43(obj->m_Locators->m_Skeleton->GetWorldMtxArray()[bone]._m);
             }
         }
 
-        char itemName[32];
-        std::sprintf(itemName, "shp%d", i);
+        char name[0x20];
+        std::sprintf(name, "shp%d", i);
         wld::fld::item::SetupParam param;
-        param.mobj = gmap;
-        param.name = itemName;
+        // Main stores `gmap` in the first field of SetupParam (unmapped: pad_0), as badgeshop's Setup.
+        std::memcpy(param.pad_0, &gmap, sizeof(gmap));
+        param.entryKind = 1;
+        param.name = name;
         param.itemId = work.m_Goods[i].m_ItemNo.c_str();
         param.pos = math::Vec3(mtx._m.val[3]);
-        param.dir = 0.0f;
-        param.moveSpeed = 0.0f;
-        param.speed = 1.0f;
-        param.getFlag = nullptr;
-        param.noEntry = 0;
-        param.entryKind = 0;
-        param.vanishState = 1;
-        param.dropKind = 0;
-        param.noTypeSetup = false;
-        param.noHitBox = true;
-        param.dispos = nullptr;
-        param.unk_68 = 0.0f;
-        param.outSideControl = false;
-        param.gallery = false;
-        param.entryCount = 1;
-
+        param.noTypeSetup = true;
         wld::fld::item::Item* item = wld::fld::g_Manager->m_ItemManager->entry(&param).get();
+        // FAKE: main keeps get()'s null paths; without the barrier the first store through the
+        // item drops them (docs/FAKES.md).
+        FAKE_BARRIER();
         item->m_GetEventType = 2;
         item->m_StateManager->change(static_cast<wld::fld::item::ItemStateId>(8));
         item->m_StatusFlags &= ~0x10000;
         item->m_ItemFlags |= 0x40;
         item->setCheckToHitMap(false);
 
-        math::Vec3 bounds(2.5f, 3.0f, 1.25f);
+        // The goods' access box: those beside the shopkeeper have a narrower one, moved aside.
+        math::Vec3 size(2.5f, 3.0f, 1.25f);
         math::Vec3 offset(0.0f, 0.0f, 3.0f);
-        if ((mapName == "nok_00" || mapName == "tik_00" || mapName == "tou_01") && i == 5) {
+        if ((std::strcmp(mapName, "nok_00") == 0 || std::strcmp(mapName, "tik_00") == 0 ||
+             std::strcmp(mapName, "tou_01") == 0) &&
+            i == 5) {
             offset = math::Vec3(-0.25f, 0.0f, 3.0f);
-        } else if (mapName == "bom_02" && i == 0) {
+            size = math::Vec3(2.25f, 3.0f, 1.25f);
+        } else if (std::strcmp(mapName, "bom_02") == 0 && i == 0) {
             offset = math::Vec3(0.25f, 0.0f, 3.0f);
-            bounds = math::Vec3(2.25f, 3.0f, 1.25f);
+            size = math::Vec3(2.25f, 3.0f, 1.25f);
         }
         math::Vec3 center = mtx.Transform(offset);
+        std::sprintf(name, "BB_shp%d", i);
+        wld::fld::g_Manager->m_ColManager->addBoundingBox(name, center, size, mtx, "", "");
 
-        char bbName[32];
-        std::sprintf(bbName, "BB_shp%d", i);
-        wld::fld::g_Manager->m_ColManager->addBoundingBox(bbName, center, bounds, mtx, "", "");
-
+        u16& flags = work.m_GoodsFlags[i];
+        flags = 0;
         if (work.m_Goods[i].m_ItemNo == "ITEM_KEY_CONTACT_LENS") {
             if (pouch::g_PouchData->checkItem("ITEM_KEY_CONTACT_LENS") != 0 || work.m_Goods[i].m_SoldOut) {
-                work.m_Flags |= 1;
+                flags |= shop::GOODS_FLAG_GONE;
                 if (work.m_Goods[i].m_SoldOut) {
-                    work.m_Flags |= 2;
+                    flags |= shop::GOODS_FLAG_SOLD_OUT;
                 }
             }
         }
         if (work.m_Goods[i].m_ItemNo == "ITEM_KEY_LUIGI__BOOK1" &&
             pouch::g_PouchData->checkItem("ITEM_KEY_LUIGI__BOOK1") != 0) {
-            work.m_Flags |= 1;
+            flags |= shop::GOODS_FLAG_GONE;
         }
         if (work.m_Goods[i].m_ItemNo == "ITEM_KEY_LUIGI__BOOK2" &&
             pouch::g_PouchData->checkItem("ITEM_KEY_LUIGI__BOOK2") != 0) {
-            work.m_Flags |= 1;
+            flags |= shop::GOODS_FLAG_GONE;
         }
         if (work.m_Goods[i].m_ItemNo == "ITEM_KEY_LUIGI__BOOK3" &&
             pouch::g_PouchData->checkItem("ITEM_KEY_LUIGI__BOOK3") != 0) {
-            work.m_Flags |= 1;
+            flags |= shop::GOODS_FLAG_GONE;
         }
         if (work.m_Goods[i].m_ItemNo == "ITEM_KEY_LUIGI__BOOK4" &&
             pouch::g_PouchData->checkItem("ITEM_KEY_LUIGI__BOOK4") != 0) {
-            work.m_Flags |= 1;
+            flags |= shop::GOODS_FLAG_GONE;
         }
         if (work.m_Goods[i].m_ItemNo == "ITEM_KEY_LUIGI__BOOK5" &&
             pouch::g_PouchData->checkItem("ITEM_KEY_LUIGI__BOOK5") != 0) {
-            work.m_Flags |= 1;
+            flags |= shop::GOODS_FLAG_GONE;
         }
     }
 
-    wld::fld::npc::NpcHandle npcHandle = wld::fld::npc::GetHandle(work.m_Shopper->m_Name.c_str(), wld::fld::npc::NpcHandle());
-    if (npcHandle.get() != nullptr) {
-        as::ScriptHandle scriptHandle;
-        if (work.m_Mri07) {
-            npcHandle.get()->setTalkEvent("mri_07::custom_shop::shopper_talk_evt", scriptHandle);
-        } else {
-            npcHandle.get()->setTalkEvent("shop::shopper_talk_evt", scriptHandle);
-        }
+    if (wld::fld::npc::Npc* npc =
+            wld::fld::npc::GetHandle(work.m_Shopper->m_Name.c_str(), wld::fld::npc::NpcHandle()).get()) {
+        const char* event =
+            work.m_Mri07 ? "mri_07::custom_shop::shopper_talk_evt" : "shop::shopper_talk_evt";
+        SetTalkEvent(npc, event, as::ScriptHandle(as::Context::current()->m_Script.get()));
     }
 
     work.m_MainEvt = as::g_Manager->createNamedContext(
         "shop_main", as::Context::current()->m_Script, "void shop::main_evt()", 0, 0x8000, 2);
 
-    static const ui::hud::CounterDesc s_ShopDescs[3] = {
+    // Not const: main loads each window's rectangle from the table (a const one is folded).
+    static ui::hud::CounterDesc s_WindowDescs[3] = {
         {2, 0, 8, {-150, 120, 300, 50}, 0xffffa42b, nullptr,
          reinterpret_cast<void (*)(ui::hud::CounterEntry*)>(NameWinDisp)},
         {2, 0, 8, {-240, -130, 500, 80}, 0xfff0f0f0,
@@ -456,45 +480,41 @@ __attribute__((noinline)) void Setup_core(CScriptArray* objList, const as::strin
          reinterpret_cast<void (*)(ui::hud::CounterEntry*)>(PointWinDisp)},
     };
     for (s32 w = 0; w < 3; w++) {
-        ui::hud::CounterEntry* entries = ui::hud::g_CounterEntries;
-        s32 index = 0;
-        if (ui::hud::g_CounterReady) {
-            while (index < ui::hud::COUNTER_ENTRY_COUNT && (entries[index].flags & ui::hud::COUNTER_ENTRY_ACTIVE)) {
-                index++;
-            }
-        }
-        ui::hud::CounterEntry& entry = entries[index];
-        entry.flags = ui::hud::COUNTER_ENTRY_ACTIVE;
-        entry.state = 0;
-        entry.timer = 0;
-        entry.desc = &s_ShopDescs[w];
-        entry.rect[0] = s_ShopDescs[w].rect[0];
-        entry.rect[1] = s_ShopDescs[w].rect[1];
-        entry.rect[2] = s_ShopDescs[w].rect[2];
-        entry.rect[3] = s_ShopDescs[w].rect[3];
-        entry.priority = 0;
-        entry.param0 = nullptr;
-        entry.param = 0;
-        work.m_Windows[w] = index;
+        work.m_Windows[w] = OpenWindow(&s_WindowDescs[w]);
     }
 
-    work.m_PriceVisible = true;
     work.m_Unknown144 = -1;
+    work.m_PriceVisible = true;
 
-    wld::fld::cases::EntryData caseData;
-    caseData.m_Type = 2;
-    caseData.m_Flags = 0x2000;
-    caseData.m_Check = wld::fld::cases::Check_Access::instance();
-    caseData.m_Name = "a_shop_keihin";
-    caseData.m_Locate = "map/a_shop_keihin";
-    caseData.m_Func = work.m_Mri07 ? "mri_07::custom_shop::evt_shoplist" : "shop::evt_shoplist";
-    caseData.m_Count = 0;
-    caseData.m_Callback = nullptr;
-    caseData.m_Param = wld::fld::cases::any_unique(new wld::fld::cases::Check_Access::Param(1));
-    caseData.m_Arg = nullptr;
-    caseData.m_Arg2 = nullptr;
-    caseData.m_Script = gmap->m_ScriptRes.getAs<wld::res::ResScript>()->getScript();
-    wld::fld::cases::g_Manager->entry(caseData);
+    {
+        wld::fld::cases::Check_Access::Param* access = new wld::fld::cases::Check_Access::Param(1);
+        std::string caseName = "a_shop_keihin";
+        wld::fld::cases::EntryData data;
+        data.m_Type = 2;
+        data.m_Flags = 0x20;
+        data.m_Name = caseName.c_str();
+        data.m_Locate = "map/a_shop_keihin";
+        data.m_Func = work.m_Mri07 ? "mri_07::custom_shop::evt_shoplist" : "shop::evt_shoplist";
+        data.m_Check = wld::fld::cases::Check_Access::instance();
+        typedef wld::fld::cases::Check_Access::Param Param;
+        typedef wld::fld::cases::any_unique::any_ptr<Param> ParamHolder;
+        // The check's own parameters (no balloon) are put in first, then replaced by the shop's.
+        Param* none = new Param(0);
+        ParamHolder* holder = new ParamHolder(none);
+        delete data.m_Param.m_Ptr;
+        data.m_Param.m_Ptr = holder;
+        ParamHolder* accessHolder = new ParamHolder(access);
+        // FAKE: main knows the first holder's type and content when it deletes it; written as
+        // `data.m_Param = any_unique(access)` the delete is a virtual call (docs/FAKES.md).
+        __builtin_assume(holder->m_Ptr == none);
+        holder->ParamHolder::~any_ptr();
+        ::operator delete(holder);
+        data.m_Param.m_Ptr = accessHolder;
+        data.m_Script = wld::fld::g_Manager->m_GmapManager->getGmap()
+                            ->m_ScriptRes.getAs<wld::res::ResScript>()
+                            ->getScript();
+        wld::fld::g_Manager->m_CasesManager->entry(data);
+    }
 
     ui::Layer* layer = ui::g_Manager->addBind("Shop_Normal");
     ui::SceneNode* root = ui::g_SceneNodes->m_First;
@@ -502,17 +522,13 @@ __attribute__((noinline)) void Setup_core(CScriptArray* objList, const as::strin
         root = root->m_Next;
     }
     std::vector<gfx::Renderer::Entry>& scenes = gfx::g_Manager->m_Renderer->m_Entries;
+    std::vector<gfx::Renderer::Entry>::iterator it = std::find_if(scenes.begin(), scenes.end(), IsNamed{"fldScene2d"});
     gfx::SceneObj* scene = nullptr;
-    for (std::vector<gfx::Renderer::Entry>::iterator it = scenes.begin(); it != scenes.end(); ++it) {
-        if (std::strcmp(it->m_Name, "fldScene2d") == 0) {
-            if (it->m_Obj != nullptr) {
-                scene = dynamic_cast<gfx::SceneObj*>(it->m_Obj.get());
-            }
-            break;
-        }
+    if (it != scenes.end() && it->m_Obj != nullptr) {
+        scene = dynamic_cast<gfx::SceneObj*>(it->m_Obj.get());
     }
     layer->setup("Shop_Normal", root, scene);
-    std::function<void()> onBuilt = [layer]() {
+    layer->setOnLoaded([layer]() {
         // 0x7100684240
         if (layer->m_Model != nullptr) {
             float32x4_t pos = {0.0f, 0.0f, -210.0f, 0.0f};
@@ -526,13 +542,10 @@ __attribute__((noinline)) void Setup_core(CScriptArray* objList, const as::strin
         shop::UpdateShopInfo1();
         shop::UpdateShopInfo2();
         shop::UpdateShopInfo3();
-    };
-    layer->setOnLoaded(onBuilt);
+    });
 
     objList->Release();
-    if (shopper != nullptr) {
-        shopper->Release();
-    }
+    shopper->Release();
     as::Context::current()->done();
 }
 
@@ -777,9 +790,9 @@ static void ResetShopPoint() {
 // m_OriginalTradePrice for RestoreDatabase.
 // 0x710067eb90
 static void ArrangeDatabase() {
-    std::vector<shop::TradeGoods>& goods = shop::g_ShopWork.m_TradeGoods;
-    shop::TradeGoods* trade = goods.data();
-    shop::TradeGoods* end = trade + goods.size();
+    std::vector<shop::TradeGoodsInfo>& goods = shop::g_ShopWork.m_TradeGoods;
+    shop::TradeGoodsInfo* trade = goods.data();
+    shop::TradeGoodsInfo* end = trade + goods.size();
     for (; trade != end; trade++) {
         if (static_cast<const as::basic_string&>(trade->m_ItemNo).empty()) {
             continue;
@@ -793,9 +806,9 @@ static void ArrangeDatabase() {
 // Puts the item table's own trade prices back.
 // 0x710067ed20
 static void RestoreDatabase() {
-    std::vector<shop::TradeGoods>& goods = shop::g_ShopWork.m_TradeGoods;
-    shop::TradeGoods* trade = goods.data();
-    shop::TradeGoods* end = trade + goods.size();
+    std::vector<shop::TradeGoodsInfo>& goods = shop::g_ShopWork.m_TradeGoods;
+    shop::TradeGoodsInfo* trade = goods.data();
+    shop::TradeGoodsInfo* end = trade + goods.size();
     for (; trade != end; trade++) {
         if (static_cast<const as::basic_string&>(trade->m_ItemNo).empty()) {
             continue;
@@ -894,8 +907,6 @@ __attribute__((noinline)) static void name_disp_all() {
         std::sprintf(priceText, "%d", g_ShopWork.m_Goods[i].m_SellPrice);
         math::Mtx43 world = math::Mtx43::Identity();
         s32 price = g_ShopWork.m_Goods[i].m_SellPrice;
-        math::Vec3 screen = proj.TransformCoord(view.Transform(math::Vec3(pos.get_x(), pos.get_y() + 2.0f, pos.get_z())));
-        screen = math::Vec3(screen.get_x() * 960.0f, screen.get_y() * 540.0f, -210.0f);
         std::string unit = std::move(std::to_string(i).insert(0, "Unit_Price"));
         ui::Layer* layer = ui::g_Manager->findBind(unit.c_str());
         if (layer != nullptr) {
@@ -919,6 +930,8 @@ __attribute__((noinline)) static void name_disp_all() {
             root = root->m_Next;
         }
         gfx::SceneObj* scene = dynamic_cast<gfx::SceneObj*>(gfx::g_Manager->m_Renderer->findObj("fldScene3d"));
+        math::Vec3 screen = proj.TransformCoord(view.Transform(math::Vec3(pos.get_x(), pos.get_y() + 2.0f, pos.get_z())));
+        screen = math::Vec3(screen.get_x() * 960.0f, screen.get_y() * 540.0f, -210.0f);
         layer->setup("Unit_Price", root, scene);
         // Draws the unit in the field's layer pass, turned to the camera, over its item.
         std::function<void()> onLoaded = [layer, screen, price, item, i, show]() {
@@ -1297,7 +1310,6 @@ static void ShopMain() {
     UpdateShopInfo2();
 }
 
-
 // Starts the shop's layout: the info panels, the price units and the processes "ShopMain" and,
 // for a shop with goods on map objects (`usu` false), "ItemLctMain".
 // 0x7100681570
@@ -1387,7 +1399,7 @@ void UIEndLayout(bool usu) {
 static void NameWinDisp(shop::WinEntry* win) {
     shop::UpdateShopInfo1();
     shop::UpdateShopInfo2();
-    shop::Goods& goods = shop::g_ShopWork.m_Goods[shop::g_ShopWork.m_CurrentGoods];
+    shop::GoodsInfo& goods = shop::g_ShopWork.m_Goods[shop::g_ShopWork.m_CurrentGoods];
     const char* name = FindItemData(goods.m_ItemNo.c_str())->labelName;
     ui::Layer* layer = ui::g_Manager->findBind("Shop_Normal");
     if (layer != nullptr) {
@@ -1435,7 +1447,7 @@ void SetHelpText(const char* label);
 // The list window's display: the help of the goods, and the explanation window with its BP.
 // 0x71006824c0
 static void ListWinDisp(shop::WinEntry* win) {
-    shop::Goods& goods = shop::g_ShopWork.m_Goods[shop::g_ShopWork.m_CurrentGoods];
+    shop::GoodsInfo& goods = shop::g_ShopWork.m_Goods[shop::g_ShopWork.m_CurrentGoods];
     const wld::fld::item::ItemData* data = wld::fld::data::GetItemData(goods.m_ItemNo.c_str());
     msg::pm2::SetHelpText(data->contentsLabel);
     win->help.assign(g_HelpText);
@@ -1447,12 +1459,6 @@ static void ListWinDisp(shop::WinEntry* win) {
         explain->setTexts(data, data->contentsLabel, "", "");
         explain->updateTexts();
     }
-}
-
-// A function-local copy of the identity matrix, set up on first use.
-static inline const nn::util::MatrixRowMajor4x3fType& IdentityMatrix() {
-    static const nn::util::MatrixRowMajor4x3fType identity = nn::util::MatrixRowMajor4x3f::ConstantIdentity;
-    return identity;
 }
 
 // The point window: the shop points shown run to the pouch's (as badgeshop's).

@@ -140,7 +140,7 @@ __attribute__((always_inline)) inline float SinEst(float radian) {
     float y = detail::SinCoefficients[0];
     y = detail::SinCoefficients[1] - y * x2;
     y = x2 * y - detail::SinCoefficients[2];
-    y = detail::SinCoefficients[3] + x2 * y;
+    y = x2 * y + detail::SinCoefficients[3];
     y = x2 * y - detail::SinCoefficients[4];
     y = x2 * y + 1.0f;
     return x * y;

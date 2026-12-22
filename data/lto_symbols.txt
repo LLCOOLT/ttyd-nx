@@ -2556,3 +2556,5 @@ extern _ZN9collision5shape14g_ShapeColor48E
 # pouch::PouchData::~PouchData is declared hidden (gsw_event.cpp registers it with adrp/add, as main does);
 # a regular-object reference keeps the hidden D2 from being internalised into its D1 alias.
 extern _ZN5pouch9PouchDataD2Ev
+# gfx::models::CalcViewArg's move assignment: PeraObjShadow::calc calls it too, so main keeps the returned reference.
+extern _ZN3gfx6models11CalcViewArgaSEOS1_

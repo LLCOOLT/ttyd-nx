@@ -21,6 +21,9 @@
 
 namespace wld {
 namespace btl {
+// The time step of the frame (src/wld/btl/event.cpp).
+f32 GetFieldTimeStep();
+
 namespace ui {
 
 // The half axes of the ring's ellipse (RING_COMMAND_WIDTH, _HEIGHT of the battle data; entry reads
@@ -36,14 +39,9 @@ static const f32 s_RingAngles[3][RING_COMMAND_BUTTON_MAX] = {
     {270.0f, 203.0f, 157.0f, 90.0f, 0.0f},
 };
 
-// The angle of place `slot` of a ring of `num` buttons in radians; `full` gives 2 pi for the
-// front, the end of a turn through the back.
+// The angle of place `slot` of a ring of `num` buttons in radians.
 static inline f32 GetSlotAngle(s32 num, s32 slot) {
     return (s_RingAngles[num - 3][slot] * 3.1415927f) / 180.0f;
-}
-static inline f32 GetSlotAngleFull(s32 num, s32 slot) {
-    f32 angle = s_RingAngles[num - 3][slot];
-    return angle == 0.0f ? 6.2831855f : (angle * 3.1415927f) / 180.0f;
 }
 
 // Where the battle position `world` is on the screen, in the UI's units from the centre; the
@@ -238,40 +236,227 @@ void UIRingCommand::update() {
     }
 }
 
-// Shows the HP balloon `panel` over `unit` when its HP is 1 to 5 (and below its maximum): its
-// texts are written once (`textSet` for HP 1 and HP 5). Gives whether the unit is at 1 HP
-// (`danger`) or at 2 to 5 (`pinch`), and false for both when it hides the balloon.
-// FAKE: always_inline, as the game has it inlined at both panels.
-__attribute__((always_inline)) static inline bool ShowPinchPanel(UILayer* panel, unit::BTLUNIT* unit, bool* textSet, bool* danger,
-                                  bool* pinch) {
-    s32 hp = unit->m_Hp;
-    if (hp < 1 || hp > 5 || hp >= unit->m_MaxHp) {
-        return false;
+// FAKE (docs/FAKES.md): the gray scale component of a button's model, looked up through a file-local function
+// so SimplifyCFG keeps getCurrentObj()'s empty test and passes a null model into the component search
+// (as in UICommandList::draw).
+static gfx::UiGrayScaleComponent* FindGrayScale(gfx::models::DefaultObj* model) {
+    return gfx::FindComponent<gfx::UiGrayScaleComponent>(model);
+}
+
+// The partner change button between Mario and the partner.
+static void DrawChangeButton(UIRingCommand* ui) {
+    unit::BTLUNIT* mario = g_BattleWork->getMario();
+    unit::BTLUNIT* party = g_BattleWork->getParty();
+    if (party != nullptr) {
+        math::Vec3 marioScreen = GetScreenPosition(mario->m_Position * g_DispScale);
+        math::Vec3 partyScreen = GetScreenPosition(party->m_Position * g_DispScale);
+        f32 x = ((marioScreen + partyScreen) * 0.5f).get_x();
+        f32 y = marioScreen.get_y();
+        if (ui->m_State == RING_COMMAND_STATE_CLOSE) {
+            if (ui->m_ChangeButton->isShow()) {
+                ui->m_ChangeButton->m_Position.Set(x, y + -50.0f, 0.0f);
+                if (std::strcmp(ui->m_ChangeButton->getAnimeName(1), "Action_XY_Xon") == 0) {
+                    ui->m_ChangeButton->changeAnime("Action_XY_Xout", 0, 0, 0.0f);
+                } else {
+                    ui->m_ChangeButton->changeAnime("Action_XY_Yout", 0, 0, 0.0f);
+                }
+                ui->m_ChangeButton->show();
+            }
+        } else {
+            if (ui->m_ChangeButton->isShow()) {
+                if (std::strcmp(ui->m_ChangeButton->getAnimeName(1), "Action_XY_Xon") == 0 &&
+                    std::strcmp(ui->m_ChangeButton->getAnimeName(0), "Action_XY_Xout") != 0) {
+                    ui->m_ChangeButton->changeAnime("Action_XY_XtoY", 1, 0, 0.0f);
+                } else if (std::strcmp(ui->m_ChangeButton->getAnimeName(1), "Action_XY_XtoY") != 0) {
+                    ui->m_ChangeButton->changeAnime("Action_XY_Yon", 1, 0, 0.0f);
+                } else if (ui->m_ChangeButton->isAnimeLooped(1)) {
+                    ui->m_ChangeButton->changeAnime("Action_XY_Yon", 1, 0, 0.0f);
+                }
+            }
+            bool canChange = g_BattleWork->m_Command->checkChangePositionEnable();
+            ui->m_ChangeButton->m_Position.Set(x, y + -50.0f, 0.0f);
+            if (!canChange) {
+                ui->m_ChangeButton->changeAnime("Action_XY_Yout", 0, 0, 0.0f);
+                ui->m_ChangeButton->hide();
+            } else {
+                ui->m_ChangeButton->changeAnime("Action_XY_Yin", 0, 0, 0.0f);
+                ui->m_ChangeButton->show();
+            }
+        }
     }
-    if (hp == 1) {
-        *danger = true;
-        panel->changeAnime("Balloon_CautionHP_HP1on", 1, 0, 0.0f);
-        if (!textSet[0]) {
-            textSet[0] = true;
-            panel->setText("Battle_Caution_HP1", "Txt_HP1", 0x20000, 1.0f);
-            panel->setText("Battle_Caution_HP1", "Txt_HP1_Shadow", 0x20000, 1.0f);
+}
+
+// The text (once) and the gray scale of a button's icon. FAKE (docs/FAKES.md): left with external linkage, so it is
+// inlined only at the link and the ring loop's early exit keeps one tail before that. No copy in main.
+void SetButtonFace(UIRingCommand* ui, UIRingCommand::Button& button, s32 index) {
+    if (!button.m_TextSet) {
+        button.m_TextSet = true;
+        button.m_Layer->setText(ui->m_Items[index].m_Layout, "Txt_Action", 0x20000, 1.0f);
+        button.m_Layer->setText("Battle_Btn_Main_11", "Txt_Monoshiri", 0x20000, 1.0f);
+    }
+    // The icon turns gray for an entry that is not enabled.
+    if (button.m_Layer->m_ModelCreated) {
+        gfx::models::DefaultObj* model = button.m_Layer->m_Model->getCurrentObj();
+        bool enable = ui->m_Items[index].m_Enable;
+        if (gfx::UiGrayScaleComponent* gray = FindGrayScale(model)) {
+            gray->setMaterialRate("Mt_Icon", enable ? 0.0f : 1.0f);
+        }
+    }
+}
+
+// UIRingCommand::draw's body after its state test. FAKE (docs/FAKES.md): left with external linkage, so it is
+// inlined only at the link (the order of its loops' counters needs that). No copy in main.
+void DrawRing(UIRingCommand* ui) {
+    // The cursor of the class menu of the unit acting (Mario's unless the partner acts).
+    CommandWork* command = g_BattleWork->m_Command;
+    unit::BTLUNIT* attacker = g_BattleWork->getUnit(g_BattleWork->m_AttackUnitId);
+    CommandCursor* cursor = attacker != nullptr && attacker->m_KindId != unit::KIND_ID_MARIO
+                                ? &command->m_PartyActClass
+                                : &command->m_MarioActClass;
+    // The buttons from the back of the ring to the front.
+    s32 order[6];
+    f32 depth[6];
+    for (s32 i = 0; i < cursor->m_Num; i++) {
+        order[i] = i;
+        depth[i] = ui->m_Buttons[i].m_Position.get_y();
+    }
+    for (s32 i = 0; i < cursor->m_Num - 1; i++) {
+        for (s32 j = i + 1; j < cursor->m_Num; j++) {
+            if (depth[i] > depth[j]) {
+                f32 d = depth[i];
+                s32 o = order[i];
+                depth[i] = depth[j];
+                depth[j] = d;
+                order[i] = order[j];
+                order[j] = o;
+            }
+        }
+    }
+    for (s32 i = 0; i < cursor->m_Num; i++) {
+        s32 index = order[i];
+        UIRingCommand::Button& button = ui->m_Buttons[index];
+        if (!(ui->m_ButtonFlags[index] & RING_BUTTON_FLAG_DRAW)) {
+            continue;
+        }
+        button.m_Layer->m_Position._v =
+            nn::util::neon::VectorSetLanes(button.m_Position.get_x(), button.m_Position.get_y(),
+                                           index != cursor->m_Index ? (f32)i * -3.0f + 0.0f : 0.0f);
+        button.m_Layer->m_Scale = button.m_Scale;
+        button.m_Layer->show();
+        SetButtonFace(ui, button, index);
+    }
+
+    // The partner change button between Mario and the partner.
+    if (g_BattleWork->m_BattleFlags & BATTLEFLAG_LECTURE_WALL_FALL_A1) {
+        ui->m_ChangeButton->hide();
+    } else {
+        DrawChangeButton(ui);
+    }
+
+    // The HP balloons and their loops.
+    if (!(g_BattleWork->m_BattleFlags2 & BATTLEFLAG2_HIDE_PINCH)) {
+        bool danger = false;
+        bool pinch = false;
+        unit::BTLUNIT* mario = g_BattleWork->getMario();
+        // FAKE (docs/FAKES.md): without it getMario()'s empty path gets its own copy of the test below.
+        __builtin_assume(mario != nullptr);
+        s32 hp = mario->m_Hp;
+        if (hp >= 1 && hp < mario->m_MaxHp && hp <= 5) {
+            if (hp == 1) {
+                ui->m_PinchPanel->changeAnime("Balloon_CautionHP_HP1on", 1, 0, 0.0f);
+                if (!ui->m_PinchTextSet[0]) {
+                    ui->m_PinchTextSet[0] = true;
+                    ui->m_PinchPanel->setText("Battle_Caution_HP1", "Txt_HP1", 0x20000, 1.0f);
+                    ui->m_PinchPanel->setText("Battle_Caution_HP1", "Txt_HP1_Shadow", 0x20000, 1.0f);
+                }
+            } else {
+                ui->m_PinchPanel->changeAnime("Balloon_CautionHP_HP5on", 1, 0, 0.0f);
+                if (!ui->m_PinchTextSet[1]) {
+                    ui->m_PinchTextSet[1] = true;
+                    ui->m_PinchPanel->setText("Battle_Caution_HP5", "Txt_HP5", 0x20000, 1.0f);
+                    ui->m_PinchPanel->setText("Battle_Caution_HP5", "Txt_HP5_Shadow", 0x20000, 1.0f);
+                }
+            }
+            // Set after the texts, so each arm above ends in its own calls.
+            danger = hp == 1;
+            pinch = hp != 1;
+            f32 side = mario->m_HomePosition.get_x() < -120.0f ? -128.0f : 128.0f;
+            math::Vec3 pos = GetScreenPosition(mario->m_HomePosition * g_DispScale);
+            f32 y = pos.get_y();
+            pos.set_x(side + pos.get_x());
+            pos.set_y(y + 36.0f);
+            pos.set_z(-60.0f);
+            ui->m_PinchPanel->m_Position.Set(pos.get_x(), pos.get_y(), pos.get_z());
+            ui->m_PinchPanel->changeAnime("Balloon_CautionHP_In", 0, 0, 0.0f);
+            ui->m_PinchPanel->show();
+        } else {
+            ui->m_PinchPanel->changeAnime("Balloon_CautionHP_Out", 0, 0, 0.0f);
+        }
+        unit::BTLUNIT* party = g_BattleWork->getParty();
+        if (party != nullptr && party->m_Hp >= 1 && party->m_Hp < party->m_MaxHp && party->m_Hp <= 5) {
+            if (party->m_Hp == 1) {
+                danger = true;
+                ui->m_PartyPinchPanel->changeAnime("Balloon_CautionHP_HP1on", 1, 0, 0.0f);
+                if (!ui->m_PinchTextSet[2]) {
+                    ui->m_PinchTextSet[2] = true;
+                    ui->m_PartyPinchPanel->setText("Battle_Caution_HP1", "Txt_HP1", 0x20000, 1.0f);
+                    ui->m_PartyPinchPanel->setText("Battle_Caution_HP1", "Txt_HP1_Shadow", 0x20000, 1.0f);
+                }
+            } else {
+                pinch = true;
+                ui->m_PartyPinchPanel->changeAnime("Balloon_CautionHP_HP5on", 1, 0, 0.0f);
+                if (!ui->m_PinchTextSet[3]) {
+                    ui->m_PinchTextSet[3] = true;
+                    ui->m_PartyPinchPanel->setText("Battle_Caution_HP5", "Txt_HP5", 0x20000, 1.0f);
+                    ui->m_PartyPinchPanel->setText("Battle_Caution_HP5", "Txt_HP5_Shadow", 0x20000, 1.0f);
+                }
+            }
+            f32 side = party->m_HomePosition.get_x() < -120.0f ? -128.0f : 128.0f;
+            math::Vec3 pos = GetScreenPosition(party->m_HomePosition * g_DispScale);
+            f32 y = pos.get_y();
+            pos.set_x(side + pos.get_x());
+            pos.set_y(y + 36.0f);
+            pos.set_z(-60.0f);
+            ui->m_PartyPinchPanel->m_Position.Set(pos.get_x(), pos.get_y(), pos.get_z());
+            ui->m_PartyPinchPanel->changeAnime("Balloon_CautionHP_In", 0, 0, 0.0f);
+            ui->m_PartyPinchPanel->show();
+        } else {
+            ui->m_PartyPinchPanel->changeAnime("Balloon_CautionHP_Out", 0, 0, 0.0f);
+        }
+        if (danger) {
+            if (!ui->m_DangerSe.isValid()) {
+                ui->m_DangerSe = snd::se::Play("danager", "SE_BTL_SYS_Danger_lp", snd::Fade(0.0f), 0.0f, 1.0f);
+            }
+        } else {
+            if (ui->m_DangerSe.isValid()) {
+                snd::se::Stop(ui->m_DangerSe, snd::Fade(0.0f));
+                ui->m_DangerSe.clear();
+            }
+        }
+        if (pinch) {
+            if (!ui->m_PinchSe.isValid()) {
+                ui->m_PinchSe = snd::se::Play("danager", "SE_BTL_SYS_Pinch_lp", snd::Fade(0.0f), 0.0f, 1.0f);
+            }
+        } else {
+            if (ui->m_PinchSe.isValid()) {
+                snd::se::Stop(ui->m_PinchSe, snd::Fade(0.0f));
+                ui->m_PinchSe.clear();
+            }
         }
     } else {
-        *pinch = true;
-        panel->changeAnime("Balloon_CautionHP_HP5on", 1, 0, 0.0f);
-        if (!textSet[1]) {
-            textSet[1] = true;
-            panel->setText("Battle_Caution_HP5", "Txt_HP5", 0x20000, 1.0f);
-            panel->setText("Battle_Caution_HP5", "Txt_HP5_Shadow", 0x20000, 1.0f);
+        ui->m_PinchPanel->changeAnime("Balloon_CautionHP_Out", 0, 0, 0.0f);
+        ui->m_PinchPanel->hide();
+        ui->m_PartyPinchPanel->changeAnime("Balloon_CautionHP_Out", 0, 0, 0.0f);
+        ui->m_PartyPinchPanel->hide();
+        if (ui->m_DangerSe.isValid()) {
+            snd::se::Stop(ui->m_DangerSe, snd::Fade(0.0f));
+            ui->m_DangerSe.clear();
+        }
+        if (ui->m_PinchSe.isValid()) {
+            snd::se::Stop(ui->m_PinchSe, snd::Fade(0.0f));
+            ui->m_PinchSe.clear();
         }
     }
-    f32 x = unit->m_HomePosition.get_x();
-    f32 side = x < -120.0f ? -128.0f : 128.0f;
-    math::Vec3 screen = GetScreenPosition(unit->m_HomePosition * g_DispScale);
-    panel->m_Position = math::Vec3(side + screen.get_x(), screen.get_y() + 36.0f, -60.0f);
-    panel->changeAnime("Balloon_CautionHP_In", 0, 0, 0.0f);
-    panel->show();
-    return true;
 }
 
 // 0x71007cc364
@@ -281,139 +466,7 @@ void UIRingCommand::draw() {
         return;
     }
 
-    // The cursor of the class menu of the unit acting (Mario's unless the partner acts).
-    BattleWork* wp = g_BattleWork;
-    unit::BTLUNIT* attacker = wp->getUnit(wp->m_AttackUnitId);
-    CommandCursor* cursor = attacker != nullptr && attacker->m_KindId != unit::KIND_ID_MARIO
-                                ? &wp->m_Command->m_PartyActClass
-                                : &wp->m_Command->m_MarioActClass;
-    s32 num = cursor->m_Num;
-    if (num > 0) {
-        // The buttons from the back of the ring to the front.
-        f32 depth[6];
-        s32 order[8];
-        for (s32 i = 0; i < num; i++) {
-            order[i] = i;
-            depth[i] = m_Buttons[i].m_Position.get_y();
-        }
-        for (s32 i = 0; i < num - 1; i++) {
-            for (s32 j = i + 1; j < num; j++) {
-                if (depth[j] < depth[i]) {
-                    f32 d = depth[i];
-                    s32 o = order[i];
-                    depth[i] = depth[j];
-                    depth[j] = d;
-                    order[i] = order[j];
-                    order[j] = o;
-                }
-            }
-        }
-        for (s32 i = 0; i < num; i++) {
-            s32 index = order[i];
-            if (!(m_ButtonFlags[index] & RING_BUTTON_FLAG_DRAW)) {
-                continue;
-            }
-            Button& button = m_Buttons[index];
-            f32 z = index != cursor->m_Index ? (f32)i * -3.0f + 0.0f : 0.0f;
-            button.m_Layer->m_Position =
-                math::Vec3(button.m_Position.get_x(), button.m_Position.get_y(), z);
-            button.m_Layer->m_Scale = button.m_Scale;
-            button.m_Layer->show();
-            if (!button.m_TextSet) {
-                button.m_TextSet = true;
-                button.m_Layer->setText(m_Items[index].m_Layout, "Txt_Action", 0x20000, 1.0f);
-                button.m_Layer->setText("Battle_Btn_Main_11", "Txt_Monoshiri", 0x20000, 1.0f);
-            }
-            // The icon turns gray for an entry that is not enabled.
-            if (base::Model* model = button.m_Layer->getModel()) {
-                if (gfx::UiGrayScaleComponent* gray = gfx::FindComponent<gfx::UiGrayScaleComponent>(model->getObj())) {
-                    gray->setMaterialRate("Mt_Icon", m_Items[index].m_Enable ? 0.0f : 1.0f);
-                }
-            }
-        }
-        num = cursor->m_Num;
-    }
-
-    // The partner change button between Mario and the partner.
-    if (!(wp->m_BattleFlags & BATTLEFLAG_LECTURE_WALL_FALL_A1)) {
-        unit::BTLUNIT* mario = wp->getMario();
-        unit::BTLUNIT* party = wp->getParty();
-        if (party == nullptr) {
-            m_ChangeButton->hide();
-        } else {
-            math::Vec3 marioScreen = GetScreenPosition(mario->m_Position * g_DispScale);
-            math::Vec3 partyScreen = GetScreenPosition(party->m_Position * g_DispScale);
-            f32 x = (marioScreen.get_x() + partyScreen.get_x()) * 0.5f;
-            f32 y = marioScreen.get_y();
-            bool shown = m_ChangeButton->isShow();
-            if (m_State == RING_COMMAND_STATE_CLOSE) {
-                if (shown) {
-                    m_ChangeButton->m_Position = math::Vec3(x, y + -50.0f, 0.0f);
-                    if (std::strcmp(m_ChangeButton->getAnimeName(1), "Action_XY_Xon") == 0) {
-                        m_ChangeButton->changeAnime("Action_XY_Xout", 0, 0, 0.0f);
-                    } else {
-                        m_ChangeButton->changeAnime("Action_XY_Yout", 0, 0, 0.0f);
-                    }
-                    m_ChangeButton->show();
-                }
-            } else {
-                if (shown) {
-                    if (std::strcmp(m_ChangeButton->getAnimeName(1), "Action_XY_Xon") == 0 &&
-                        std::strcmp(m_ChangeButton->getAnimeName(0), "Action_XY_Xout") != 0) {
-                        m_ChangeButton->changeAnime("Action_XY_XtoY", 1, 0, 0.0f);
-                    } else if (std::strcmp(m_ChangeButton->getAnimeName(1), "Action_XY_XtoY") != 0 ||
-                               m_ChangeButton->isAnimeLooped(1)) {
-                        m_ChangeButton->changeAnime("Action_XY_Yon", 1, 0, 0.0f);
-                    }
-                }
-                bool canChange = wp->m_Command->checkChangePositionEnable();
-                m_ChangeButton->m_Position = math::Vec3(x, y + -50.0f, 0.0f);
-                if (canChange) {
-                    m_ChangeButton->changeAnime("Action_XY_Yin", 0, 0, 0.0f);
-                    m_ChangeButton->show();
-                } else {
-                    m_ChangeButton->changeAnime("Action_XY_Yout", 0, 0, 0.0f);
-                    m_ChangeButton->hide();
-                }
-            }
-        }
-    } else {
-        m_ChangeButton->hide();
-    }
-
-    // The HP balloons and their loops.
-    if (wp->m_BattleFlags2 & BATTLEFLAG2_HIDE_PINCH) {
-        m_PinchPanel->changeAnime("Balloon_CautionHP_Out", 0, 0, 0.0f);
-        m_PinchPanel->hide();
-        m_PartyPinchPanel->changeAnime("Balloon_CautionHP_Out", 0, 0, 0.0f);
-        m_PartyPinchPanel->hide();
-        StopLoop(m_DangerSe);
-        StopLoop(m_PinchSe);
-        return;
-    }
-    bool danger = false;
-    bool pinch = false;
-    if (!ShowPinchPanel(m_PinchPanel, wp->getMario(), &m_PinchTextSet[0], &danger, &pinch)) {
-        m_PinchPanel->changeAnime("Balloon_CautionHP_Out", 0, 0, 0.0f);
-    }
-    unit::BTLUNIT* party = wp->getParty();
-    if (party == nullptr || !ShowPinchPanel(m_PartyPinchPanel, party, &m_PinchTextSet[2], &danger, &pinch)) {
-        m_PartyPinchPanel->changeAnime("Balloon_CautionHP_Out", 0, 0, 0.0f);
-    }
-    if (danger) {
-        if (!m_DangerSe.isValid()) {
-            m_DangerSe = snd::se::Play("danager", "SE_BTL_SYS_Danger_lp", snd::Fade(0.0f), 0.0f, 1.0f, 0x10001, 0);
-        }
-    } else {
-        StopLoop(m_DangerSe);
-    }
-    if (pinch) {
-        if (!m_PinchSe.isValid()) {
-            m_PinchSe = snd::se::Play("danager", "SE_BTL_SYS_Pinch_lp", snd::Fade(0.0f), 0.0f, 1.0f, 0x10001, 0);
-        }
-    } else {
-        StopLoop(m_PinchSe);
-    }
+    DrawRing(this);
 }
 
 // 0x71007cd27c
@@ -553,8 +606,9 @@ void UIRingCommand::updateOpen() {
                 if (slot == 0) {
                     m_ButtonSlot[i] = cursor->m_Num - 1;
                 }
-                bool en = m_Items[i].m_Enable;
-                (m_Buttons[i].m_Layer->*&UILayer::changeAnime)(en ? "Btn_Main_Enable" : "Btn_Main_Disable", 3, 0, 0.0f);
+                CommandRingItem& item = m_Items[i];
+                (m_Buttons[i].m_Layer->*&UILayer::changeAnime)(
+                    item.m_Enable ? "Btn_Main_Enable" : "Btn_Main_Disable", 3, 0, 0.0f);
                 SetDefault(m_Buttons[i]);
                 m_Buttons[i].m_Layer->show();
             }
@@ -571,8 +625,9 @@ void UIRingCommand::updateOpen() {
                 if (m_ButtonSlot[i] == cursor->m_Num) {
                     m_ButtonSlot[i] = 0;
                 }
-                bool en = m_Items[i].m_Enable;
-                (m_Buttons[i].m_Layer->*&UILayer::changeAnime)(en ? "Btn_Main_Enable" : "Btn_Main_Disable", 3, 0, 0.0f);
+                CommandRingItem& item = m_Items[i];
+                (m_Buttons[i].m_Layer->*&UILayer::changeAnime)(
+                    item.m_Enable ? "Btn_Main_Enable" : "Btn_Main_Disable", 3, 0, 0.0f);
                 SetDefault(m_Buttons[i]);
                 m_Buttons[i].m_Layer->show();
             }
@@ -596,12 +651,11 @@ void UIRingCommand::updateOpen() {
         command->m_RingTurning = true;
         break;
     }
-
     m_Moved = 0;
     for (s32 i = 0; i < cursor->m_Num; i++) {
         switch (m_ButtonState[i]) {
         case RING_BUTTON_STATE_WAIT:
-            m_ButtonTimer[i] -= pouch::g_PouchData->fieldTimeStep;
+            m_ButtonTimer[i] -= GetFieldTimeStep();
             if (m_ButtonTimer[i] <= 0.0f) {
                 m_Buttons[i].m_Layer->show();
                 m_Buttons[i].m_Layer->changeAnime("Btn_Main_In", 0, 1, 0.0f);
@@ -624,28 +678,17 @@ void UIRingCommand::updateOpen() {
             if (i == cursor->m_Index) {
                 m_ButtonFlags[i] |= RING_BUTTON_FLAG_FRONT;
             }
-            // FAKE: branch weight to match main's MachineBlockPlacement.
-            if (__builtin_expect_with_probability(angle >= target, 0, 0.62)) {
-                FAKE_BARRIER();
-                if (m_ButtonTimer[i] >= (f32)GetStepFrames(6)) {
-                    if (i == cursor->m_Index) {
-                        m_Buttons[i].m_Layer->changeAnime("Btn_Main_Select", 1, 1, 0.0f);
-                        m_Buttons[i].m_Layer->showLocator("Txt_Action");
-                    } else {
-                        SetDefault(m_Buttons[i]);
-                    }
-                    m_ButtonState[i] = RING_BUTTON_STATE_PLACED;
-                    m_ButtonTimer[i] -= pouch::g_PouchData->fieldTimeStep;
+            if (angle >= target && m_ButtonTimer[i] >= (f32)GetStepFrames(6)) {
+                if (i == cursor->m_Index) {
+                    m_Buttons[i].m_Layer->changeAnime("Btn_Main_Select", 1, 1, 0.0f);
+                    m_Buttons[i].m_Layer->showLocator("Txt_Action");
+                } else {
+                    SetDefault(m_Buttons[i]);
                 }
-                f32 step = pouch::g_PouchData->fieldTimeStep;
-                f32 t = m_ButtonTimer[i];
-                // FAKE: keep t loaded before t + step so main's +0x1114 tail block stands separately (shape 6 -> 2, diff 46 -> 42).
-                FAKE_VALUE_FP(t);
-                m_ButtonTimer[i] = t + step;
-            } else {
-                FAKE_BARRIER();
-                m_ButtonTimer[i] += pouch::g_PouchData->fieldTimeStep;
+                m_ButtonState[i] = RING_BUTTON_STATE_PLACED;
+                m_ButtonTimer[i] -= GetFieldTimeStep();
             }
+            m_ButtonTimer[i] += GetFieldTimeStep();
             break;
         }
         case RING_BUTTON_STATE_PLACED:
@@ -656,20 +699,16 @@ void UIRingCommand::updateOpen() {
             break;
         case RING_BUTTON_STATE_LEFT: {
             const f32* row = s_RingAngles[cursor->m_Num - 3];
-            // FAKE: keep row pointer and pi live across the zero check as in main (smaddl + sub #0x3c, single pi).
-            FAKE_VALUE(row);
-            f32 pi = 3.1415927f;
-            FAKE_VALUE_FP(pi);
-            s32 prev = m_ButtonPrevSlot[i];
-            f32 raw = row[m_ButtonSlot[i]];
-            // FAKE: branch weight so IN's b.ge block precedes LEFT's b.ne block as in main.
-            f32 target = __builtin_expect_with_probability(raw == 0.0f, 1, 0.65) ? 6.2831855f : (raw * pi) / 180.0f;
-            f32 angle = (row[prev] * pi) / 180.0f +
-                        m_ButtonTimer[i] * (12.0f / (f32)pouch::g_PouchData->statusBlinkTime);
+            f32 prevDeg = row[m_ButtonPrevSlot[i]];
+            f32 slotDeg = row[m_ButtonSlot[i]];
+            f32 prevRad = (prevDeg * 3.1415927f) / 180.0f;
+            f32 slotRad = (slotDeg * 3.1415927f) / 180.0f;
+            f32 target = slotDeg == 0.0f ? 6.2831855f : slotRad;
+            f32 angle = prevRad + m_ButtonTimer[i] * (12.0f / (f32)pouch::g_PouchData->statusBlinkTime);
             if (angle >= target) {
                 Button& button = m_Buttons[i];
                 m_ButtonState[i] = RING_BUTTON_STATE_PLACED;
-                m_ButtonTimer[i] -= pouch::g_PouchData->fieldTimeStep;
+                m_ButtonTimer[i] -= GetFieldTimeStep();
                 if (i == cursor->m_Index) {
                     button.m_Layer->changeAnime("Btn_Main_Select", 1, 0, 0.0f);
                 } else {
@@ -679,20 +718,21 @@ void UIRingCommand::updateOpen() {
             }
             PlaceOnRingOpen(this, m_Buttons[i], angle);
             m_ButtonFlags[i] &= ~RING_BUTTON_FLAG_FRONT;
-            m_ButtonTimer[i] += pouch::g_PouchData->fieldTimeStep;
+            m_ButtonTimer[i] += GetFieldTimeStep();
             break;
         }
         case RING_BUTTON_STATE_RIGHT: {
             const f32* row = s_RingAngles[cursor->m_Num - 3];
             f32 prevDeg = row[m_ButtonPrevSlot[i]];
             f32 slotDeg = row[m_ButtonSlot[i]];
+            f32 prevRad = (prevDeg * 3.1415927f) / 180.0f;
+            f32 start = prevDeg == 0.0f ? 6.2831855f : prevRad;
             f32 target = (slotDeg * 3.1415927f) / 180.0f;
-            f32 angle = (prevDeg == 0.0f ? 6.2831855f : (prevDeg * 3.1415927f) / 180.0f) +
-                        m_ButtonTimer[i] * (-12.0f / (f32)pouch::g_PouchData->statusBlinkTime);
+            f32 angle = start + m_ButtonTimer[i] * (-12.0f / (f32)pouch::g_PouchData->statusBlinkTime);
             if (angle <= target) {
                 Button& button = m_Buttons[i];
                 m_ButtonState[i] = RING_BUTTON_STATE_PLACED;
-                m_ButtonTimer[i] -= pouch::g_PouchData->fieldTimeStep;
+                m_ButtonTimer[i] -= GetFieldTimeStep();
                 if (i == cursor->m_Index) {
                     button.m_Layer->changeAnime("Btn_Main_Select", 1, 0, 0.0f);
                 } else {
@@ -702,7 +742,7 @@ void UIRingCommand::updateOpen() {
             }
             PlaceOnRingOpen(this, m_Buttons[i], angle);
             m_ButtonFlags[i] &= ~RING_BUTTON_FLAG_FRONT;
-            m_ButtonTimer[i] += pouch::g_PouchData->fieldTimeStep;
+            m_ButtonTimer[i] += GetFieldTimeStep();
             break;
         }
         case RING_BUTTON_STATE_BACK: {
@@ -718,7 +758,7 @@ void UIRingCommand::updateOpen() {
             m_Buttons[i].m_Position.set_y(
                 IntplValue(m_Buttons[i].m_Position.get_y(), targetY, 4, (s32)m_ButtonTimer[i], GetStepFrames(5), false));
             m_Buttons[i].m_Depth = depth;
-            m_ButtonTimer[i] += pouch::g_PouchData->fieldTimeStep;
+            m_ButtonTimer[i] += GetFieldTimeStep();
             if (12.0f < m_ButtonTimer[i] && m_Buttons[i].m_Layer->isAnimeLooped(0)) {
                 if (std::strcmp(m_Buttons[i].m_Layer->getAnimeName(0), "Btn_Main_Iconoff_Move_Cancel") == 0) {
                     m_Buttons[i].m_Layer->showLocator("Txt_Action");
@@ -732,19 +772,18 @@ void UIRingCommand::updateOpen() {
         case RING_BUTTON_STATE_GROW: {
             m_ButtonFlags[i] = (m_ButtonFlags[i] & ~(RING_BUTTON_FLAG_DRAW | RING_BUTTON_FLAG_FRONT)) |
                                RING_BUTTON_FLAG_DRAW;
-            PlaceOnRingOpen(this, m_Buttons[i], GetSlotAngle(cursor->m_Num, m_ButtonSlot[i]));
+            PlaceOnRing(this, m_Buttons[i], GetSlotAngle(cursor->m_Num, m_ButtonSlot[i]));
             f32 scale = m_ButtonTimer[i] * 0.1f + 0.0f;
             if (1.0f <= scale) {
                 scale = 1.0f;
                 m_ButtonState[i] = RING_BUTTON_STATE_PLACED;
             }
             m_Buttons[i].m_Scale = math::Vec3(scale, scale, 1.0f);
-            m_ButtonTimer[i] += pouch::g_PouchData->fieldTimeStep;
+            m_ButtonTimer[i] += GetFieldTimeStep();
             break;
         }
         }
-        // FAKE: branch weight to match main's MachineBlockPlacement.
-        if (__builtin_expect_with_probability(std::strcmp(m_Buttons[i].m_Layer->getAnimeName(1), "Btn_Main_Default") == 0, 0, 0.75)) {
+        if (std::strcmp(m_Buttons[i].m_Layer->getAnimeName(1), "Btn_Main_Default") == 0) {
             m_Buttons[i].m_Layer->setAnimeFrame(m_Buttons[i].m_Depth * 100.0f, 1);
             m_Buttons[i].m_Layer->setAnimeSpeed(0.0f, 1);
         }
@@ -770,11 +809,7 @@ void UIRingCommand::updateClose() {
             if (3.0f <= m_ButtonTimer[i]) {
                 m_Moved = 1;
             }
-            f32 step = pouch::g_PouchData->fieldTimeStep;
-            f32 timer = m_ButtonTimer[i];
-            // FAKE: the timer read after the step, so the add is `step + timer` as in the game.
-            FAKE_VALUE_FP(timer);
-            m_ButtonTimer[i] = timer + step;
+            m_ButtonTimer[i] += GetFieldTimeStep();
             if ((f32)GetStepFrames(5) < m_ButtonTimer[i]) {
                 if (command->m_State == COMMAND_STATE_MONOSIRI_SELECT || command->m_State == COMMAND_STATE_MONOSIRI_LIST) {
                     button.m_Layer->hideLocator("Txt_Action");
@@ -800,11 +835,7 @@ void UIRingCommand::updateClose() {
             if (3.0f <= m_ButtonTimer[i]) {
                 m_Moved = 1;
             }
-            f32 step = pouch::g_PouchData->fieldTimeStep;
-            f32 timer = m_ButtonTimer[i];
-            // FAKE: the timer read after the step, so the add is `step + timer` as in the game.
-            FAKE_VALUE_FP(timer);
-            m_ButtonTimer[i] = timer + step;
+            m_ButtonTimer[i] += GetFieldTimeStep();
             if ((f32)GetStepFrames(5) < m_ButtonTimer[i]) {
                 if (command->m_State == COMMAND_STATE_MONOSIRI_SELECT || command->m_State == COMMAND_STATE_MONOSIRI_LIST) {
                     button.m_Layer->hideLocator("Txt_Action");
@@ -824,7 +855,7 @@ void UIRingCommand::updateClose() {
                 m_ButtonState[i] = 11;
             }
             button.m_Scale = math::Vec3(scale, scale, 1.0f);
-            m_ButtonTimer[i] += pouch::g_PouchData->fieldTimeStep;
+            m_ButtonTimer[i] += GetFieldTimeStep();
             break;
         }
         case 11:

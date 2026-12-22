@@ -14,6 +14,7 @@ public:
     enum Type {
         Type_Int = 0,
         Type_Float = 1,
+        Type_String = 2,
     };
 
     int GetCount() const { return m_Count; }

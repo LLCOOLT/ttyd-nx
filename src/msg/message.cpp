@@ -762,6 +762,42 @@ void Message::setTargetChr(const wld::chr::ChrHandle& chr) {
     setSpeaker(chr.get()->m_Name);
 }
 
+// Out of line for msg::pm2::PrintCore, which inlines them at the link (see msg/pm2.h).
+namespace pm2 {
+
+void SetTargetUnit(msg::Message& message, const wld::btl::unit::UnitHandle& unit) {
+    if (unit.get() == nullptr) {
+        return;
+    }
+    wld::btl::unit::UnitHandle handle = unit;
+    message.m_Toge.m_TargetUnit = handle;
+    if (handle.get() != nullptr) {
+        message.m_Toge.m_TargetType = msg::Message::TARGET_UNIT;
+        message.m_Toge.m_Visible = true;
+    } else {
+        message.m_Toge.m_TargetType = msg::Message::TARGET_POS;
+        message.m_Toge.m_Visible = false;
+    }
+}
+
+void PointTogeAt(msg::Message* message, math::Vec3 pos) {
+    math::Vec3 target = pos;
+    message->m_Toge.m_Target = target;
+    message->m_Toge.m_TargetSet = true;
+    message->m_Toge.m_Visible = true;
+}
+
+void GetUnitTogeOffset(const wld::btl::unit::BTLUNIT* unit, f32* x, f32* y, f32* z) {
+    math::Vec3 sum = unit->m_UnitData->m_TogeOffset + unit->m_TogeOffset;
+    f32 facing = static_cast<f32>(unit->m_FaceDirection) * sum.get_x();
+    f32 scale = wld::btl::ui::g_DispScale;
+    *x = scale * facing;
+    *y = scale * sum.get_y();
+    *z = scale * sum.get_z();
+}
+
+}  // namespace pm2
+
 bool Message::isEchoOrEnding() const {
     const char* name = m_Style->name;
     return strcmp(name, "Echo") == 0 || strcmp(name, "Ending") == 0;
@@ -3805,9 +3841,121 @@ void Message::stateCreate() {
     }
 }
 
+namespace {
+
+/// The locator and the model file of the paper character that speaks for @p holder.
+inline void FindPeraChara(const char* holder, std::string& locName, std::string& bfresPath) {
+    if (holder == nullptr) {
+        return;
+    }
+    for (const PeraCharaInfo& info : s_PeraCharaInfos) {
+        if (strcmp(info.holder, holder) == 0) {
+            locName = info.locator;
+            std::string modelName = info.model;
+            if (std::string(holder) == "Yoshi") {
+                modelName = s_YoshiColorModels[pouch::g_PouchData->party[pouch::PARTY_YOSHI].color][0];
+            }
+            bfresPath = "contents:/character/pera/" + modelName + ".bfres";
+        }
+    }
+}
+
+/// The icon texture of the speaker @p holder, or null.
+inline const char* FindSpeakerIcon(const char* holder) {
+    if (holder != nullptr) {
+        for (s32 i = 0; i < 7; i++) {
+            if (strcmp(s_SpeakerIconInfos[i].holder, holder) == 0) {
+                return s_SpeakerIconInfos[i].texture;
+            }
+        }
+    }
+    return nullptr;
+}
+
+/// Creates the window's scissor objects and the speaker's paper model for a small talk with a face.
+inline void SetUpFaceSmallTalk(Message& message) {
+    if (message.m_Style->faceSmallTalk && !message.m_Holder.empty()) {
+        gfx::models::DefaultObj* model = message.m_Model;
+        if (message.m_Scissor.top == nullptr) {
+            gfx::models::ScissorObj::InitArg arg;
+            arg.m_Name = "ScissorObj";
+            arg.m_Scissor[0] = 0;
+            arg.m_Scissor[1] = 0;
+            arg.m_Scissor[2] = 1920;
+            arg.m_Scissor[3] = 1080;
+            arg.m_Enable = false;
+
+            {
+                gfx::SceneObj* scene = g_Wld->m_GfxObj->m_Scenes[0].m_SceneObj2d;
+                gfx::models::ScissorObj* obj =
+                    new gfx::models::ScissorObj(scene->m_Manager, scene, arg);
+                scene->addModel(obj);
+                message.m_Scissor.top = obj;
+            }
+            {
+                gfx::SceneObj* scene = g_Wld->m_GfxObj->m_Scenes[0].m_SceneObj2d;
+                gfx::models::ScissorObj* obj =
+                    new gfx::models::ScissorObj(scene->m_Manager, scene, arg);
+                scene->addModel(obj);
+                message.m_Scissor.bottom = obj;
+            }
+        }
+        message.m_Scissor.top->m_HideFlags &= ~gfx::RenderObj::HIDE_BY_SCRIPT;
+        message.m_Scissor.bottom->m_HideFlags &= ~gfx::RenderObj::HIDE_BY_SCRIPT;
+
+        if (gfx::lct::FindBoneIndex(model->m_Locators->m_Skeleton, "Lct_ScissorTop") != -1 &&
+            gfx::lct::FindBoneIndex(model->m_Locators->m_Skeleton, "Lct_ScissorBottom") != -1) {
+            message.m_ScissorTopLocator = model->m_Locators->find("Lct_ScissorTop");
+            message.m_ScissorBottomLocator = model->m_Locators->find("Lct_ScissorBottom");
+            model->calcLocators();
+        }
+
+        {
+            std::string locName;
+            std::string bfresPath;
+            FindPeraChara(message.m_Holder.c_str(), locName, bfresPath);
+
+            message.m_PeraCharaFile = fs::g_Manager->openNow<fs::ResFile>(bfresPath.c_str(), &fs::g_Memory);
+            gfx::SceneObj* scene = message.m_Scene;
+            gfx::models::DefaultObj::CreateArg arg;
+            arg.m_File = message.m_PeraCharaFile;
+            arg.m_Option = nullptr;
+            arg.m_MemoryPoolSet = nullptr;
+            arg.m_Flags = 0;
+            arg.m_Name = "message::PeraChara";
+            gfx::models::PeraChara* pera =
+                new gfx::models::PeraChara(*scene->m_Manager, scene, arg);
+            scene->addModel(pera);
+            message.m_PeraChara = pera;
+            pera->m_AnimSet->play("N_WaitA1", 0, 0);
+            if (!message.m_PeraChara->m_KeepsYFlipBits) {
+                message.m_PeraChara->m_YFlipBits[7] = true;
+            }
+            message.m_PeraChara->m_MenuDrawMode = 3;
+            message.m_PeraChara->m_HideFlags &= ~gfx::RenderObj::HIDE_BY_SCRIPT;
+            gfx::models::DefaultObj* window = message.m_Model;
+            const char* name = locName.c_str();
+            message.m_PeraCharaLocator = window->m_Locators->find(name);
+        }
+
+        message.m_Model->m_AnimSet->play("Icon_Speaker_On", 4, 0);
+        ui::g_Manager->setIconTexture(message.m_Model->getG3dModel(), "Mt_Icon_Speaker", "Cmn_Dummy_AM",
+                                      FindSpeakerIcon(message.m_Holder.c_str()));
+    }
+}
+
+/// The width of the first @p length characters of @p text.
+inline f32 CalcTextWidth(TextWriter* writer, const u16* text, s32 length) {
+    nn::font::Rectangle rect = {0.0f, 0.0f, 0.0f, 0.0f};
+    writer->CalcStringRect(&rect, text, length);
+    return rect.right - rect.left;
+}
+
+}  // namespace
+
 // 0x7100295784
 void Message::stateOpen() {
-    if (strcmp(m_Style->name, "FaceSmallTalk") == 0 && m_Toge.m_Visible) {
+    if (strcmp(m_Style->name, "FaceSmallTalk") == 0 && m_Follow) {
         bool valid = true;
         switch (m_Toge.m_TargetType) {
         case TARGET_POS:
@@ -3829,75 +3977,7 @@ void Message::stateOpen() {
         }
     }
 
-    if (m_Style->faceSmallTalk && !m_Holder.empty()) {
-        if (m_Scissor.top == nullptr) {
-            gfx::SceneObj* scene = g_Wld->m_GfxObj->m_Scenes[0].m_SceneObj2d;
-            gfx::models::ScissorObj::InitArg arg;
-            arg.m_Name = "ScissorObj";
-            arg.m_Scissor[0] = 0;
-            arg.m_Scissor[1] = 0;
-            arg.m_Scissor[2] = 1920;
-            arg.m_Scissor[3] = 1080;
-            arg.m_Enable = false;
-
-            m_Scissor.top = new gfx::models::ScissorObj(scene->m_Manager, scene, arg);
-            scene->addModel(m_Scissor.top);
-            m_Scissor.bottom = new gfx::models::ScissorObj(scene->m_Manager, scene, arg);
-            scene->addModel(m_Scissor.bottom);
-        }
-        m_Scissor.top->m_HideFlags &= ~gfx::RenderObj::HIDE_BY_SCRIPT;
-        m_Scissor.bottom->m_HideFlags &= ~gfx::RenderObj::HIDE_BY_SCRIPT;
-
-        if (gfx::lct::FindBoneIndex(m_Model->m_Locators->m_Skeleton, "Lct_ScissorTop") != -1 &&
-            gfx::lct::FindBoneIndex(m_Model->m_Locators->m_Skeleton, "Lct_ScissorBottom") != -1) {
-            m_ScissorTopLocator = m_Model->m_Locators->find("Lct_ScissorTop");
-            m_ScissorBottomLocator = m_Model->m_Locators->find("Lct_ScissorBottom");
-            m_Model->calcLocators();
-        }
-
-        {
-            std::string locName;
-            std::string bfresPath;
-            for (const PeraCharaInfo& info : s_PeraCharaInfos) {
-                if (strcmp(info.holder, m_Holder.c_str()) == 0) {
-                    locName = info.locator;
-                    std::string modelName = info.model;
-                    if (std::string(m_Holder.c_str()) == "Yoshi") {
-                        modelName = s_YoshiColorModels[pouch::g_PouchData->party[pouch::PARTY_YOSHI].color][0];
-                    }
-                    bfresPath = "contents:/character/pera/" + modelName + ".bfres";
-                }
-            }
-
-            m_PeraCharaFile = fs::g_Manager->openNow<fs::ResFile>(bfresPath.c_str(), &fs::g_Memory);
-            gfx::models::DefaultObj::CreateArg arg = {};
-            arg.m_Name = "message::PeraChara";
-            arg.m_File = m_PeraCharaFile;
-            gfx::models::PeraChara* pera =
-                new gfx::models::PeraChara(*m_Scene->m_Manager, m_Scene, arg);
-            m_Scene->addModel(pera);
-            m_PeraChara = pera;
-            pera->m_AnimSet->play("N_WaitA1", 0, 0);
-            if (!pera->m_KeepsYFlipBits) {
-                pera->m_YFlipBits[7] = true;
-            }
-            m_PeraChara->m_MenuDrawMode = 3;
-            m_PeraChara->m_HideFlags &= ~gfx::RenderObj::HIDE_BY_SCRIPT;
-            m_PeraCharaLocator = m_Model->m_Locators->find(locName.c_str());
-        }
-
-        m_Model->m_AnimSet->play("Icon_Speaker_On", 4, 0);
-        void* g3dModel = m_Model->getG3dModel();
-        const char* iconTex = nullptr;
-        for (const SpeakerIconInfo& info : s_SpeakerIconInfos) {
-            if (strcmp(info.holder, m_Holder.c_str()) == 0) {
-                iconTex = info.texture;
-                break;
-            }
-        }
-        ui::g_Manager->setIconTexture(g3dModel, "Mt_Icon_Speaker", "Cmn_Dummy_AM",
-                                      iconTex);
-    }
+    SetUpFaceSmallTalk(*this);
 
     if (m_TextOnly) {
         if (gfx::lct::Locator* loc = m_Model->m_Locators->find("Bln")) {
@@ -3927,9 +4007,10 @@ void Message::stateOpen() {
     }
 
     {
-        nn::font::DispStringBuffer* buf = getTextWriter()->GetDispStringBuffer();
-        buf->m_Visible = m_TextClip;
-        buf->m_Alpha = 0.5f;
+        TextWriter* writer = getTextWriter();
+        bool& visible = writer->GetDispStringBuffer()->m_Visible;
+        visible = m_TextClip;
+        writer->GetDispStringBuffer()->m_Alpha = 0.5f;
     }
 
     if (!m_OpenSE.empty()) {
@@ -3937,15 +4018,11 @@ void Message::stateOpen() {
     }
 
     if (m_Style->widthChange) {
-        nn::font::Rectangle rect = {0.0f, 0.0f, 0.0f, 0.0f};
-        getTextWriter()->CalcStringRect(&rect, m_Text, static_cast<s32>(m_TextLength));
-        f32 right = rect.right;
-        f32 left = rect.left;
+        s32 length = static_cast<s32>(m_TextLength);
+        f32 textWidth = CalcTextWidth(getTextWriter(), m_Text, length);
         if (m_Model->m_AnimSet->hasAnime("WidthChange")) {
-            s32 delta = static_cast<s32>(right - left) - 0x30;
-            if (delta < 0) {
-                delta = 0;
-            }
+            s32 width = static_cast<s32>(textWidth);
+            s32 delta = width > 0x30 ? width - 0x30 : 0;
             m_Model->m_AnimSet->play("WidthChange", 2, 0);
             if (gfx::ModelAnim* anim = m_Model->m_AnimSet->m_Anims[2].get()) {
                 if (anim->m_FrameCtrl != nullptr) {
@@ -3965,12 +4042,13 @@ void Message::stateOpen() {
     updateToge();
     m_Model->m_HideFlags &= ~gfx::RenderObj::HIDE_BY_SCRIPT;
 
-    if (m_Page >= 1) {
-        nn::font::CharStrmReader reader = font::g_Manager->m_Font.GetCharStrmReader(0);
+    s32 page = m_Page;
+    if (page >= 1) {
         const u16* pageStart = &m_Text[m_PageTop];
+        nn::font::CharStrmReader reader = font::g_Manager->m_Font.GetCharStrmReader(0);
         reader.Set(pageStart);
         s32 pages = 0;
-        while (pages != m_Page) {
+        while (pages != page) {
             u32 ch = reader.Next();
             if (ch == 0) {
                 break;
@@ -3979,16 +4057,14 @@ void Message::stateOpen() {
                 u32 group = reader.Next();
                 u32 type = reader.Next();
                 u32 byteSize = reader.Next();
+                for (u32 i = 0; i < byteSize / 2; i++) {
+                    reader.Next();
+                }
                 if (group == TAG_GROUP_SYSTEM && type == TAG_PAGE_BREAK) {
                     pages++;
                 }
-                if (byteSize >= 2) {
-                    u32 count = byteSize >> 1;
-                    do {
-                        reader.Next();
-                    } while (--count != 0);
-                }
-            } else if (ch == 0x0f) {
+            }
+            if (ch == 0x0f) {
                 reader.Next();
                 reader.Next();
             }
@@ -4012,11 +4088,8 @@ void Message::stateOpen() {
                 u32 type = reader.Next();
                 u32 byteSize = reader.Next();
                 const s32* speedArg = reinterpret_cast<const s32*>(reader.GetCurrentPos());
-                if (byteSize >= 2) {
-                    u32 count = byteSize >> 1;
-                    do {
-                        reader.Next();
-                    } while (--count != 0);
+                for (u32 i = 0; i < byteSize / 2; i++) {
+                    reader.Next();
                 }
                 if (group == TAG_GROUP_SYSTEM && type == TAG_PAGE_BREAK) {
                     break;
@@ -4043,10 +4116,47 @@ inline void playSe2D(const char* name) {
     snd::se::Play("", name, snd::Fade(0.0f), 0.0f, 1.0f);
 }
 
-inline void playSe3D(const char* name, f32 x, f32 y, f32 z) {
-    snd::se::PlayPos("", name, x, y, z, snd::Fade(0.0f), 0.0f, 1.0f);
-}
 }  // namespace
+
+// Whether printing `c` is a pause in the voice (full stop, ellipsis, middle dot).
+static inline bool IsSilentMark(u16 c) {
+    return c == '.' || c == 0x30fb || c == 0x2026;
+}
+
+// Whether the page goes on after the character `ch`: when it is a pause mark, the marks and tags
+// that follow it in `lookahead` are skipped to see if the page ends (or waits) there.
+static inline bool HasTextAhead(nn::font::CharStrmReader lookahead, u32 ch) {
+    if (ch == '.' || ch == 0x2026 || ch == 0x30fb || ch == 0x3000) {
+        for (;;) {
+            u16 nc = static_cast<u16>(lookahead.Next());
+            if (nc == '.' || nc == 0x2026 || nc == 0x30fb || nc == 0x3000 || nc == '\n') {
+                continue;
+            }
+            if (nc == 0) {
+                return false;
+            }
+            if (nc == LMS_CHAR_TAG) {
+                u16 group = static_cast<u16>(lookahead.Next());
+                u16 type = static_cast<u16>(lookahead.Next());
+                u16 byteSize = static_cast<u16>(lookahead.Next());
+                for (u32 n = byteSize >> 1; n > 0; n--) {
+                    lookahead.Next();
+                }
+                if (group == 0 && (type == 1 || type == 4)) {
+                    return false;
+                }
+                continue;
+            }
+            if (nc == LMS_CHAR_TAG_END) {
+                lookahead.Next();
+                lookahead.Next();
+                continue;
+            }
+            return true;
+        }
+    }
+    return true;
+}
 
 // The small-talk voice for one printed character.
 static inline void PlaySmallTalkVoice(Message* msg) {
@@ -4067,9 +4177,150 @@ static inline void PlaySmallTalkVoice(Message* msg) {
         if (!msg->isSmallTalk() ||
             (sys::GetActiveSystemFlags() & sys::SYSTEM_FLAG_MENU) == 0 ||
             !msg->m_AutoHide) {
-            playSe3D(se.c_str(), pos.get_x(), pos.get_y(), pos.get_z());
+            snd::se::PlayPos("", se.c_str(), pos.get_x(), pos.get_y(), pos.get_z(), snd::Fade(0.0f), 0.0f,
+                             1.0f);
         }
     }
+}
+
+// The voice of a word, played once when its text starts.
+static inline void PlayShortVoice(const Message* msg) {
+    if (msg->m_Voice.empty()) {
+        playSe2D("SE_SYS_MSG_System_Short");
+    } else {
+        playSe2D((msg->m_Voice + std::string("_Short")).c_str());
+    }
+}
+
+// Shows the page's event icons: reads the icon tags between the page's start and end.
+static inline void SetUpIcons(Message& message, bool& iconSePlayed) {
+    message.clearIcons();
+    nn::font::CharStrmReader iconReader = font::g_Manager->m_Font.GetCharStrmReader(0);
+    iconReader.Set(&message.m_Text[message.m_PageTop]);
+    if (message.m_PageTop != message.m_TextPos) {
+        do {
+            u16 ch = static_cast<u16>(iconReader.Next());
+            if (ch == LMS_CHAR_TAG) {
+                u16 group = static_cast<u16>(iconReader.Next());
+                u16 type = static_cast<u16>(iconReader.Next());
+                u16 byteSize = static_cast<u16>(iconReader.Next());
+                const u16* params = static_cast<const u16*>(iconReader.GetCurrentPos());
+                for (u32 n = byteSize >> 1; n > 0; n--) {
+                    iconReader.Next();
+                }
+                if (group == 1 && type == 8) {
+                    u16 nameBytes = *params++;
+                    s32 nameUnits = nameBytes >> 1;
+                    const u16* textEnd = params + nameUnits;
+                    u16 textBytes = *textEnd++;
+                    const s32* iconArgs = reinterpret_cast<const s32*>(textEnd + (textBytes >> 1));
+                    s32 iconX = iconArgs[0];
+                    s32 iconY = iconArgs[1];
+                    f32 iconParam = *reinterpret_cast<const f32*>(&iconArgs[2]);
+                    s32 len = 0;
+                    nn::util::GetLengthOfConvertedStringUtf16NativeToUtf8(&len, params, nameUnits);
+                    char nameBuf[0x40];
+                    nn::util::ConvertStringUtf16NativeToUtf8(nameBuf, sizeof(nameBuf), params, nameUnits);
+                    nameBuf[len] = '\0';
+
+                    f32 x = static_cast<f32>(iconX);
+                    f32 y = static_cast<f32>(iconY);
+                    f32 posZ = message.m_Pos.get_z() + 50.0f;
+                    f32 posX = x - 350.0f + x;
+                    f32 posY = y - 150.0f;
+                    for (s32 i = 0; i < 2; i++) {
+                        if (message.m_Icons[i].name.empty()) {
+                            message.m_Icons[i].name = nameBuf;
+                            message.m_Icons[i].param = iconParam;
+                            message.m_Icons[i].pos = math::Vec3(posX, posY, posZ);
+                            const IconData* iconData = SearchIconData(nameBuf);
+                            if (iconData != nullptr && iconData->se != nullptr && !iconSePlayed) {
+                                iconSePlayed = true;
+                                playSe2D(iconData->se);
+                            }
+                            break;
+                        }
+                    }
+                }
+            } else if (ch == LMS_CHAR_TAG_END) {
+                iconReader.Next();
+                iconReader.Next();
+            } else if (ch == 0) {
+                break;
+            }
+        } while (iconReader.GetCurrentPos() != &message.m_Text[message.m_TextPos]);
+    }
+}
+
+// Prints `length` characters of `text` and moves the writer's cursor to their end.
+static inline void PrintText(TextWriter* writer, const u16* text, s32 length) {
+    nn::font::TextWriterBase<u16> copy = writer->copyBase();
+    copy.PrintImpl(text, length, 0, nullptr, nullptr);
+    writer->SetCursor(copy.GetCursorX(), copy.GetCursorY());
+}
+
+// The project's colour `label`.
+static inline nn::util::Color4u8 GetProjectColor(const char* label) {
+    LMS_Color source;
+    LMS_GetColorByLabel(g_Manager->m_Project->m_Binary, label, &source);
+    nn::util::Color4u8 color;
+    color.r = source.r;
+    color.g = source.g;
+    color.b = source.b;
+    color.a = source.a;
+    return color;
+}
+
+// The set-up of the selector a selection tag opens.
+
+// Moves the selector's cells to `pos`.
+static inline void SetSelectorPos(ui::hud::Selector* selector, const math::Vec3& pos) {
+    selector->m_CellPos = pos;
+    for (ui::hud::Selector::Cell* cell : selector->m_Cells) {
+        const math::Vec3& p = selector->m_CellPos;
+        cell->m_Pos = math::Vec3(p.get_x(), p.get_y(), p.get_z());
+    }
+}
+
+// The frames the selector waits: `waitFrame` before it answers, `keyLock` before it can be
+// decided (2 when negative).
+static inline void SetSelectorKeyWait(ui::hud::Selector* selector, s32 keyLock, s32 waitFrame) {
+    selector->pad_6f0 = true;
+    selector->pad_6f1 = true;
+    selector->pad_6f4 = false;
+    selector->m_Decided = true;
+    selector->m_DecideWait = keyLock < 0 ? 2 : keyLock;
+    selector->pad_730 = waitFrame;
+    selector->m_SkipOpenAnim = false;
+}
+
+// The choice the cursor tag names, as its place among the offered choices. A negative `choice`
+// is kept as it is.
+static inline void SetSelectorDefaultChoice(ui::hud::Selector* selector, s32 choice) {
+    selector->m_NoDefault = choice >= 0;
+    if (choice >= 0) {
+        u32 mask = selector->m_Choices;
+        s32 index = -1;
+        for (s32 i = 0; i <= choice; i++) {
+            if ((mask >> i) & 1) {
+                index++;
+            }
+        }
+        choice = index;
+    }
+    selector->m_DefaultChoice = choice;
+}
+
+// Puts the cursor on row `row`, kept inside the list.
+static inline void SetSelectorCursorRow(ui::hud::Selector* selector, s32 row) {
+    if (!selector->m_Cells.empty()) {
+        selector->m_CursorRow = std::min(std::max(row, 0), static_cast<s32>(selector->m_Cells.size()) - 1);
+    }
+}
+
+// The list scrolls with more than six rows.
+static inline void SetSelectorScrolls(ui::hud::Selector* selector) {
+    *reinterpret_cast<bool*>(&selector->pad_700[1]) = selector->m_RowCount > 6;
 }
 
 // 0x7100296604
@@ -4092,12 +4343,12 @@ void Message::statePrint() {
     f32& printAccum = m_PrintAccum;
     bool& iconSePlayed = *reinterpret_cast<bool*>(pad_28f3);
 
-    do {
+    auto printPage = [&]() {
         nn::os::Tick totalTicks = {sys::time::g_TimeManager->m_Timers[MESSAGE_TIMER].m_TotalTicks};
         if (m_PageTimerMsec != 0) {
             nn::os::Tick elapsed = {totalTicks.m_Value - m_PageTimerStart.m_Value};
             if (nn::os::ConvertToTimeSpan(elapsed).GetMilliSeconds() < m_PageTimerMsec) {
-                continue;
+                return;
             }
         }
         m_PageTimerMsec = 0;
@@ -4105,7 +4356,7 @@ void Message::statePrint() {
         if (*waitMsec != 0 && !m_Skip) {
             nn::os::Tick elapsed = {totalTicks.m_Value - m_PageTimerStart.m_Value};
             if (nn::os::ConvertToTimeSpan(elapsed).GetMilliSeconds() < *waitMsec) {
-                continue;
+                return;
             }
         }
         *waitMsec = 0;
@@ -4126,18 +4377,19 @@ void Message::statePrint() {
         TextWriter* writer = pane->m_Writer.get();
         nn::font::CharStrmReader reader = writer->GetFont()->GetCharStrmReader(0);
         reader.Set(&m_Text[m_TextPos]);
-        auto runCharLoop = [&]() {
+        Lines& lines = m_AnimeLines;
+        {
             bool skipStop = false;
             for (;;) {
                 u32 ch = reader.Next();
                 if (ch == 0) {
                     stopTalk();
                     if (!m_NextKeyWait || !m_Style->nextKeyWait || m_Star.m_KeyWaitDisabled) {
-                        if (m_PageWaitMsec < 1) {
-                            m_State = STATE_TEXT_END;
-                        } else {
+                        if (!(m_PageWaitMsec < 1)) {
                             m_PageTimerMsec = m_PageWaitMsec;
                             m_State = STATE_PAGE_TIMER;
+                        } else {
+                            m_State = STATE_TEXT_END;
                         }
                     } else {
                         s32 keyLock;
@@ -4157,7 +4409,7 @@ void Message::statePrint() {
                         m_Star.m_State = std::bind(&Star::stateIn, &m_Star);
                         m_State = STATE_PAGE_KEY;
                     }
-                    return;
+                    goto CharLoopEnd;
                 }
 
                 if (iswprint(ch)) {
@@ -4167,7 +4419,7 @@ void Message::statePrint() {
                             u16 c = static_cast<u16>(ch);
                             *waitMsec = printSpeed;
                             if (isSmallTalk()) {
-                                if (c != '.' && c != 0x2026 && c != 0x30fb) {
+                                if (!IsSilentMark(ch)) {
                                     if (iswgraph(c)) {
                                         startTalk();
                                         if (!m_Skip && !m_VoiceDisabled) {
@@ -4180,7 +4432,7 @@ void Message::statePrint() {
                                     stopTalk();
                                 }
                             } else {
-                                if (c != '.' && c != 0x2026 && c != 0x30fb) {
+                                if (!IsSilentMark(ch)) {
                                     if (iswgraph(c)) {
                                         if (m_TalkState == 0) {
                                             startTalk();
@@ -4199,7 +4451,7 @@ void Message::statePrint() {
                             }
                             printAccum = std::fmax(0.0f, printAccum + -2.0f / rate);
                             if (!(printAccum >= 1.0f)) {
-                                return;
+                                goto CharLoopEnd;
                             }
                         }
                     } else {
@@ -4208,50 +4460,11 @@ void Message::statePrint() {
                                 playVoice();
                                 skipStop = true;
                             } else {
-                                bool playShort = true;
-                                nn::font::CharStrmReader lookahead = reader;
-                                if (ch == '.' || ch == 0x2026 || ch == 0x30fb || ch == 0x3000) {
-                                    for (;;) {
-                                        u16 nc = static_cast<u16>(lookahead.Next());
-                                        if (nc == '.' || nc == 0x2026 || nc == 0x30fb || nc == 0x3000 || nc == '\n') {
-                                            continue;
-                                        }
-                                        if (nc == 0) {
-                                            playShort = false;
-                                            break;
-                                        }
-                                        if (nc == LMS_CHAR_TAG) {
-                                            u16 group = static_cast<u16>(lookahead.Next());
-                                            u16 type = static_cast<u16>(lookahead.Next());
-                                            u16 byteSize = static_cast<u16>(lookahead.Next());
-                                            for (u32 n = byteSize >> 1; n > 0; n--) {
-                                                lookahead.Next();
-                                            }
-                                            if (group == 0 && (type == 1 || type == 4)) {
-                                                playShort = false;
-                                                break;
-                                            }
-                                            continue;
-                                        }
-                                        if (nc == LMS_CHAR_TAG_END) {
-                                            lookahead.Next();
-                                            lookahead.Next();
-                                            continue;
-                                        }
-                                        break;
-                                    }
-                                }
-                                if (playShort) {
+                                if (HasTextAhead(reader, ch)) {
                                     startTalk();
                                     if (!m_VoiceDisabled && !m_Style->pad_67) {
                                         m_VoicePlayed = true;
-                                        if (m_Voice.empty()) {
-                                            playSe2D("SE_SYS_MSG_System_Short");
-                                        } else {
-                                            std::string shortName("_Short");
-                                            std::string se = std::move(shortName.insert(0, m_Voice));
-                                            playSe2D(se.c_str());
-                                        }
+                                        PlayShortVoice(this);
                                     }
                                 }
                                 skipStop = true;
@@ -4266,13 +4479,13 @@ void Message::statePrint() {
                 u32 type = reader.Next();
                 u32 byteSize = reader.Next();
                 const u16* params = static_cast<const u16*>(reader.GetCurrentPos());
-                for (u32 n = byteSize / 2; n > 0 && byteSize > 1; n--) {
+                for (u32 i = 0; i < byteSize / 2; i++) {
                     reader.Next();
                 }
 
                 if (group == TAG_GROUP_SYSTEM && type == TAG_PAGE_BREAK) {
                     m_VoiceCount = 0;
-                    if (m_AnimeLines.count <= 0 && !isEchoOrEnding()) {
+                    if (lines.count <= 0 && !isEchoOrEnding()) {
                         stopTalk();
                         if (m_Model != nullptr) {
                             nn::util::Vector3fType min;
@@ -4280,18 +4493,18 @@ void Message::statePrint() {
                             getTextPane()->m_Locator->getShapeBounds(&min, &max);
                             f32 height = max._v[1] - min._v[1];
                             if (m_ScrollTo != height) {
-                                s32 frames = g_Manager->m_AddScrollFrames;
-                                m_ScrollFrame = 0.0f;
-                                m_ScrollTo = height;
-                                if (m_ScrollFrameNum <= frames) {
-                                    frames = m_ScrollFrameNum;
-                                }
-                                if (hid::g_Manager->m_Hold.b) {
+                                s32 addFrames = g_Manager->m_AddScrollFrames;
+                                bool hold = hid::g_Manager->m_Hold.b;
+                                s32 frames = std::min(m_ScrollFrameNum, addFrames);
+                                if (hold) {
                                     frames = 0;
                                 }
+                                m_ScrollFrame = 0.0f;
                                 m_ScrollInterp = math::MOVE_TYPE_SIN;
-                                m_ScrollFrames = static_cast<f32>(frames);
+                                f32 scrollFrames = static_cast<f32>(frames);
+                                m_ScrollFrames = scrollFrames;
                                 m_ScrollFrom = m_ScrollY;
+                                m_ScrollTo = height;
                             }
                             m_VoiceCount = 0;
                         }
@@ -4334,7 +4547,7 @@ void Message::statePrint() {
                         }
                         m_State = STATE_SCROLL_KEY;
                     }
-                    return;
+                    goto CharLoopEnd;
                 }
 
                 if (group == 1) {
@@ -4346,13 +4559,13 @@ void Message::statePrint() {
                             s32 wait = *reinterpret_cast<const s32*>(params);
                             m_PageTimerMsec = isSmallTalk() ? static_cast<s32>(static_cast<f32>(wait) * 1.3f) : wait;
                         }
-                        return;
+                        goto CharLoopEnd;
                     }
                     case 1:
                         m_NextKeyWait = false;
                         stopTalk();
                         m_State = STATE_IDLE;
-                        return;
+                        goto CharLoopEnd;
                     case 2: {
                         if (m_Callback) {
                             m_Callback(*reinterpret_cast<const s32*>(params));
@@ -4366,7 +4579,7 @@ void Message::statePrint() {
                     }
                     case 0x11:
                         m_NextKeyWait = false;
-                        return;
+                        goto CharLoopEnd;
                     default:
                         if (type == 4) {
                         stopTalk();
@@ -4395,46 +4608,16 @@ void Message::statePrint() {
                         m_Selector = selector;
                         selector->setup(labelBuf, &m_Values, m_SelectFilter);
 
-                        ui::hud::Selector* sel = m_Selector;
-                        sel->m_CellPos = selPos;
-                        for (ui::hud::Selector::Cell* cell : sel->m_Cells) {
-                            const math::Vec3& p = sel->m_CellPos;
-                            cell->m_Pos = math::Vec3(p.get_x(), p.get_y(), p.get_z());
-                        }
-
-                        sel->pad_6f0 = true;
-                        sel->pad_6f1 = true;
-                        sel->pad_6f4 = false;
-                        sel->pad_730 = m_SelectWaitFrame;
-                        sel->m_SkipOpenAnim = false;
-                        sel->m_Decided = true;
-                        s32 mgrKeyLock = g_Manager->m_KeyLockFrames;
-                        sel->m_DecideWait = mgrKeyLock < 0 ? 2 : mgrKeyLock;
-
-                        sel->m_NoDefault = defaultChoice >= 0;
-                        s32 choiceIdx = -1;
-                        if (defaultChoice >= 0) {
-                            u32 mask = sel->m_Choices;
-                            for (s32 i = 0; i <= defaultChoice; i++) {
-                                if ((mask >> (i & 0x1f)) & 1) {
-                                    choiceIdx++;
-                                }
-                            }
-                        }
-                        sel->m_DefaultChoice = choiceIdx;
-                        if (!sel->m_Cells.empty()) {
-                            s32 row = cursorRow < 0 ? 0 : cursorRow;
-                            s32 count = static_cast<s32>(sel->m_Cells.size());
-                            if (row >= count) {
-                                row = count - 1;
-                            }
-                            sel->m_CursorRow = row;
-                        }
-                        *reinterpret_cast<bool*>(&sel->pad_700[1]) = sel->m_RowCount > 6;
+                        // Main reads m_Selector again for each of these.
+                        SetSelectorPos(m_Selector, selPos);
+                        SetSelectorKeyWait(m_Selector, g_Manager->m_KeyLockFrames, m_SelectWaitFrame);
+                        SetSelectorDefaultChoice(m_Selector, defaultChoice);
+                        SetSelectorCursorRow(m_Selector, cursorRow);
+                        SetSelectorScrolls(m_Selector);
                         m_Toge.m_Shrink = true;
                         m_Toge.m_ShrinkDelay = TOGE_SHRINK_DELAY;
                         m_State = STATE_SELECT_WAIT;
-                        return;
+                        goto CharLoopEnd;
                         }
                         switch (type) {
                     case 5: {
@@ -4458,25 +4641,25 @@ void Message::statePrint() {
                             m_Star.m_State = std::bind(&Star::stateIn, &m_Star);
                         }
                         m_State = STATE_KEY;
-                        return;
+                        goto CharLoopEnd;
                     }
                     case 6: {
                         u16 strBytes = *params++;
                         char buf[0x100] = {};
                         nn::util::ConvertStringUtf16NativeToUtf8(buf, sizeof(buf), params, strBytes >> 1);
-                        m_AnimeLines.load(buf);
+                        lines.load(buf);
                         break;
                     }
                     case 10:
                         m_KeyX = true;
-                        return;
+                        goto CharLoopEnd;
                     case 0xf:
-                        m_PageSE = "";
-                        return;
+                        m_CloseSE = "";
+                        goto CharLoopEnd;
                     case 0x10:
                         m_Skip = false;
                         m_SkipLocked = true;
-                        return;
+                        goto CharLoopEnd;
                     case 0x12: {
                         u16 strBytes = *params++;
                         s32 len = 0;
@@ -4485,15 +4668,9 @@ void Message::statePrint() {
                         nn::util::ConvertStringUtf16NativeToUtf8(buf, sizeof(buf), params, strBytes >> 1);
                         buf[len] = '\0';
                         if (buf[0] != '\0') {
-                            if (strcmp(buf, "Enable") == 0) {
-                                m_VoiceDisabled = false;
-                            } else if (strcmp(buf, "Disable") == 0) {
-                                m_VoiceDisabled = true;
-                            } else {
-                                setVoice(buf);
-                            }
+                            setVoice(buf);
                         }
-                        return;
+                        goto CharLoopEnd;
                     }
                         default:
                             break;
@@ -4508,12 +4685,12 @@ void Message::statePrint() {
                     u32 type = reader.Next();
                     if (group == 1 && type == 0x10) {
                         m_SkipLocked = false;
-                        return;
+                        goto CharLoopEnd;
                     }
                 }
             }
-        };
-        runCharLoop();
+        }
+    CharLoopEnd:
 
         m_PageTimerStart = totalTicks;
         m_TextPos = static_cast<s32>(reinterpret_cast<const u16*>(reader.GetCurrentPos()) - m_Text);
@@ -4524,99 +4701,27 @@ void Message::statePrint() {
         calcTextPos(&posX, &posY);
 
         writer->setOrigin(posX, posY);
-        writer->SetTextColor(m_TextColor);
+        writer->SetTextColors(m_TextColor, m_TextColor);
         writer->SetDrawFlag(*reinterpret_cast<const u32*>(&m_Style->pad_6b[0x90 - 0x6b]));
         writer->StartPrint();
-        {
-            nn::font::TextWriterBase<u16> copy = writer->copyBase();
-            copy.PrintImpl(&m_Text[m_PageTop], m_TextPos - m_PageTop, 0, nullptr, nullptr);
-            writer->SetCursor(copy.GetCursorX(), copy.GetCursorY());
-        }
+        PrintText(writer, &m_Text[m_PageTop], m_TextPos - m_PageTop);
         writer->EndPrint();
 
         if (m_SubTextLocator != nullptr) {
             TextWriter* subWriter = m_SubTextLocator->m_TextPane->m_Writer.get();
             subWriter->setOrigin(posX, posY);
-            LMS_Color black;
-            LMS_GetColorByLabel(g_Manager->m_Project->m_Binary, "BLACK", &black);
-            nn::util::Color4u8 color;
-            color.r = black.r;
-            color.g = black.g;
-            color.b = black.b;
-            color.a = black.a;
-            subWriter->SetTextColor(color);
+            subWriter->SetTextColor(GetProjectColor("BLACK"));
             subWriter->SetDrawFlag(*reinterpret_cast<const u32*>(&m_Style->pad_6b[0x90 - 0x6b]));
             subWriter->StartPrint();
-            {
-                nn::font::TextWriterBase<u16> copy = subWriter->copyBase();
-                copy.PrintImpl(&m_Text[m_PageTop], m_TextPos - m_PageTop, 0, nullptr, nullptr);
-                subWriter->SetCursor(copy.GetCursorX(), copy.GetCursorY());
-            }
+            PrintText(subWriter, &m_Text[m_PageTop], m_TextPos - m_PageTop);
             subWriter->EndPrint();
         }
+    };
+    do {
+        printPage();
     } while (m_PageTimerMsec <= 0 && m_Skip && m_State == STATE_PRINT);
 
-    clearIcons();
-    nn::font::CharStrmReader iconReader = font::g_Manager->m_Font.GetCharStrmReader(0);
-    iconReader.Set(&m_Text[m_PageTop]);
-    if (m_PageTop != m_TextPos) {
-        while (iconReader.GetCurrentPos() != &m_Text[m_TextPos]) {
-            u16 ch = static_cast<u16>(iconReader.Next());
-            if (ch == 0) {
-                break;
-            }
-            if (ch == LMS_CHAR_TAG_END) {
-                iconReader.Next();
-                iconReader.Next();
-                continue;
-            }
-            if (ch == LMS_CHAR_TAG) {
-                u16 group = static_cast<u16>(iconReader.Next());
-                u16 type = static_cast<u16>(iconReader.Next());
-                u16 byteSize = static_cast<u16>(iconReader.Next());
-                const u16* params = static_cast<const u16*>(iconReader.GetCurrentPos());
-                for (u32 n = byteSize >> 1; n > 0; n--) {
-                    iconReader.Next();
-                }
-                if (group == 1 && type == 8) {
-                    u16 nameBytes = *params++;
-                    s32 nameUnits = nameBytes >> 1;
-                    const u16* nextPtr = params + nameUnits;
-                    const s32* iconArgs = reinterpret_cast<const s32*>(
-                        reinterpret_cast<const u8*>(nextPtr + 1) + (nextPtr[0] & 0xfffe));
-                    s32 iconX = iconArgs[0];
-                    s32 iconY = iconArgs[1];
-                    u32 iconParam = static_cast<u32>(iconArgs[2]);
-                    s32 len = 0;
-                    nn::util::GetLengthOfConvertedStringUtf16NativeToUtf8(&len, params, nameUnits);
-                    char nameBuf[0x40];
-                    nn::util::ConvertStringUtf16NativeToUtf8(nameBuf, sizeof(nameBuf), params, nameUnits);
-                    nameBuf[len] = '\0';
-
-                    f32 posX = static_cast<f32>(iconX) - 350.0f + static_cast<f32>(iconX);
-                    f32 posY = static_cast<f32>(iconY) - 150.0f;
-                    f32 posZ = m_Pos.get_z() + 50.0f;
-                    s32 slot = -1;
-                    if (m_Icons[0].name.empty()) {
-                        slot = 0;
-                    } else if (m_Icons[1].name.empty()) {
-                        slot = 1;
-                    }
-                    if (slot >= 0) {
-                        Icon& icon = m_Icons[slot];
-                        icon.name = nameBuf;
-                        icon.pos = math::Vec3(posX, posY, posZ);
-                        icon.param = iconParam;
-                        const IconData* iconData = SearchIconData(nameBuf);
-                        if (iconData != nullptr && iconData->se != nullptr && !iconSePlayed) {
-                            iconSePlayed = true;
-                            playSe2D(iconData->se);
-                        }
-                    }
-                }
-            }
-        }
-    }
+    SetUpIcons(*this, iconSePlayed);
     m_Skip = false;
 }
 
@@ -5197,10 +5302,8 @@ DoneTalkEnd:
 
 namespace {
 
-// The SDK's MatrixSetRotateXyz as Mtx43::SetRotate(const Vec3&) builds it (inlined into updateToge
-// for its zero rotations): VectorSinCosEst with the sine steps first, the cosine after; the
-// translation stays.
-inline void SetRotateXyz(float32x4x4_t& m, float32x4_t radian) {
+// The SDK's VectorSinCosEst with the sine's polynomial before the cosine's, as updateToge has it.
+inline void VectorSinCosEst(float32x4_t* pOutSin, float32x4_t* pOutCos, float32x4_t radian) {
     using namespace ::nn::util::detail;
     float32x4_t turnsFloat = vmulq_n_f32(radian, Float1Divided2Pi);
     uint32x4_t isNonNeg = vcgeq_f32(turnsFloat, vdupq_n_f32(0.0f));
@@ -5213,47 +5316,111 @@ inline void SetRotateXyz(float32x4x4_t& m, float32x4_t radian) {
     x = vbslq_f32(ltNegPi2, vsubq_f32(vdupq_n_f32(-::nn::util::detail::FloatPi), x), x);
     uint32x4_t notReflected = vbicq_u32(vmvnq_u32(ltNegPi2), gtPi2);
     float32x4_t x2 = vmulq_f32(x, x);
-    float32x4_t s = vfmsq_f32(vdupq_n_f32(SinCoefficients[1]), x2, vdupq_n_f32(SinCoefficients[0]));
+    float32x4_t s = vdupq_n_f32(-SinCoefficients[0]);
+    s = vfmaq_f32(vdupq_n_f32(SinCoefficients[1]), s, x2);
     s = vfmaq_f32(vdupq_n_f32(-SinCoefficients[2]), s, x2);
     s = vfmaq_f32(vdupq_n_f32(SinCoefficients[3]), s, x2);
     s = vfmaq_f32(vdupq_n_f32(-SinCoefficients[4]), s, x2);
     s = vfmaq_f32(vdupq_n_f32(1.0f), s, x2);
     s = vmulq_f32(x, s);
-    float32x4_t c = vfmsq_f32(vdupq_n_f32(CosCoefficients[1]), x2, vdupq_n_f32(CosCoefficients[0]));
+    float32x4_t c = vdupq_n_f32(-CosCoefficients[0]);
+    c = vfmaq_f32(vdupq_n_f32(CosCoefficients[1]), c, x2);
     c = vfmaq_f32(vdupq_n_f32(-CosCoefficients[2]), c, x2);
     c = vfmaq_f32(vdupq_n_f32(CosCoefficients[3]), c, x2);
     c = vfmaq_f32(vdupq_n_f32(-CosCoefficients[4]), c, x2);
     c = vfmaq_f32(vdupq_n_f32(1.0f), c, x2);
     c = vbslq_f32(notReflected, c, vnegq_f32(c));
-    f32 sx = vgetq_lane_f32(s, 0);
-    f32 sy = vgetq_lane_f32(s, 1);
-    f32 cx = vgetq_lane_f32(c, 0);
-    f32 cy = vgetq_lane_f32(c, 1);
-    float32x2_t sinYY = {sy, sy};
-    float32x2_t sinY0 = {sy, 0.0f};
-    float32x2_t cosYY = {cy, cy};
-    float32x2_t cosY0 = {cy, 0.0f};
-    float32x2_t sinZw = vget_high_f32(s);
-    float32x2_t cosZw = vget_high_f32(c);
-    float32x2_t czsz = vzip_f32(cosZw, sinZw).val[0];
-    float32x4_t q = vcombine_f32(vmul_f32(sinYY, czsz), vmul_f32(cosY0, float32x2_t{1.0f, 0.0f}));
-    m.val[0] = vcombine_f32(vmul_f32(czsz, cosYY), vmul_f32(sinY0, float32x2_t{-1.0f, 0.0f}));
-    float32x2_t szcz2 = vzip_f32(sinZw, cosZw).val[0];
+    *pOutSin = s;
+    *pOutCos = c;
+}
+
+// The SDK's MatrixSetRotateXyz (radians about x, then y, then z), inlined into updateToge for its
+// zero rotations. The statement order is main's: it decides the schedule of the whole block.
+inline float32x4x4_t MatrixSetRotateXyz(float32x4_t radian) {
+    float32x4_t s, c;
+    VectorSinCosEst(&s, &c, radian);
+    float32x4x4_t m;
+    float32x2_t cy = vdup_n_f32(vgetq_lane_f32(c, 1));
+    float32x2_t cy_cy = vset_lane_f32(vgetq_lane_f32(c, 1), cy, 1);
+    float32x2_t c_hi = vget_high_f32(c);
+    float32x2_t czsz = vget_low_f32(vzip2q_f32(c, s));
+    float32x2_t s_hi = vget_high_f32(s);
+    float32x2_t row0_lo = vmul_f32(czsz, cy_cy);
+    float32x2_t sy = vdup_n_f32(vgetq_lane_f32(s, 1));
+    float32x2_t sy_0 = vset_lane_f32(0.0f, sy, 1);
+    float32x2_t row0_hi = vmul_f32(sy_0, float32x2_t{-1.0f, 0.0f});
+    m.val[0] = vcombine_f32(row0_lo, row0_hi);
+    float32x2_t sy_sy = vset_lane_f32(vgetq_lane_f32(s, 1), sy, 1);
+    float32x2_t q_lo = vmul_f32(sy_sy, czsz);
+    float32x2_t cy_0 = vset_lane_f32(0.0f, cy, 1);
+    float32x2_t q_hi = vmul_f32(cy_0, float32x2_t{1.0f, 0.0f});
+    float32x4_t q = vcombine_f32(q_lo, q_hi);
+    float32x2_t szcz2 = vzip1_f32(s_hi, c_hi);
     float32x4_t szcz = vcombine_f32(szcz2, vdup_n_f32(0.0f));
-    float32x4_t row1 = vaddq_f32(vmulq_f32(vmulq_n_f32(szcz, cx), float32x4_t{-1.0f, 1.0f, 0.0f, 0.0f}), vmulq_n_f32(q, sx));
-    float32x4_t row2 = vaddq_f32(vmulq_f32(vmulq_n_f32(szcz, sx), float32x4_t{1.0f, -1.0f, 0.0f, 0.0f}), vmulq_n_f32(q, cx));
-    m.val[1] = row1;
-    m.val[2] = row2;
+    float32x4_t q_sx = vmulq_laneq_f32(q, s, 0);
+    float32x4_t szcz_cx = vmulq_laneq_f32(szcz, c, 0);
+    float32x4_t szcz_cx_n = vmulq_f32(szcz_cx, float32x4_t{-1.0f, 1.0f, 0.0f, 0.0f});
+    m.val[1] = vaddq_f32(szcz_cx_n, q_sx);
+    float32x4_t szcz_sx = vmulq_laneq_f32(szcz, s, 0);
+    float32x4_t szcz_sx_n = vmulq_f32(szcz_sx, float32x4_t{1.0f, -1.0f, 0.0f, 0.0f});
+    float32x4_t q_cx = vmulq_laneq_f32(q, c, 0);
+    m.val[2] = vaddq_f32(szcz_sx_n, q_cx);
+    m.val[3] = vdupq_n_f32(0.0f);
+    return m;
+}
+
+// The SDK's MatrixSetScaleRotateXyz: the same rotation with its rows times the scale.
+inline float32x4x4_t MatrixSetScaleRotateXyz(float32x4_t scale, float32x4_t radian) {
+    float32x4_t s, c;
+    VectorSinCosEst(&s, &c, radian);
+    float32x4x4_t m;
+    float32x2_t cy = vdup_n_f32(vgetq_lane_f32(c, 1));
+    float32x2_t cy_cy = vset_lane_f32(vgetq_lane_f32(c, 1), cy, 1);
+    float32x2_t c_hi = vget_high_f32(c);
+    float32x2_t czsz = vget_low_f32(vzip2q_f32(c, s));
+    float32x2_t s_hi = vget_high_f32(s);
+    float32x2_t row0_lo = vmul_f32(czsz, cy_cy);
+    float32x2_t sy = vdup_n_f32(vgetq_lane_f32(s, 1));
+    float32x2_t sy_0 = vset_lane_f32(0.0f, sy, 1);
+    float32x2_t row0_hi = vmul_f32(sy_0, float32x2_t{-1.0f, 0.0f});
+    m.val[0] = vmulq_laneq_f32(vcombine_f32(row0_lo, row0_hi), scale, 0);
+    float32x2_t sy_sy = vset_lane_f32(vgetq_lane_f32(s, 1), sy, 1);
+    float32x2_t q_lo = vmul_f32(sy_sy, czsz);
+    float32x2_t cy_0 = vset_lane_f32(0.0f, cy, 1);
+    float32x2_t q_hi = vmul_f32(cy_0, float32x2_t{1.0f, 0.0f});
+    float32x4_t q = vcombine_f32(q_lo, q_hi);
+    float32x2_t szcz2 = vzip1_f32(s_hi, c_hi);
+    float32x4_t szcz = vcombine_f32(szcz2, vdup_n_f32(0.0f));
+    float32x4_t q_sx = vmulq_laneq_f32(q, s, 0);
+    float32x4_t szcz_cx = vmulq_laneq_f32(szcz, c, 0);
+    float32x4_t szcz_cx_n = vmulq_f32(szcz_cx, float32x4_t{-1.0f, 1.0f, 0.0f, 0.0f});
+    m.val[1] = vaddq_f32(szcz_cx_n, q_sx);
+    float32x4_t szcz_sx = vmulq_laneq_f32(szcz, s, 0);
+    float32x4_t q_cx = vmulq_laneq_f32(q, c, 0);
+    float32x4_t szcz_sx_n = vmulq_f32(szcz_sx, float32x4_t{1.0f, -1.0f, 0.0f, 0.0f});
+    m.val[2] = vaddq_f32(szcz_sx_n, q_cx);
+    m.val[3] = vdupq_n_f32(0.0f);
+    return m;
 }
 
 }  // namespace
+
+// The balloon's text size: measured once for the width and once for the height.
+inline void CalcTextSize(TextWriter* writer, const u16* text, s32 length, s32* width, s32* height) {
+    nn::font::Rectangle rect = {};
+    writer->CalcStringRect(&rect, text, length);
+    *width = static_cast<s32>(rect.right - rect.left);
+    rect = nn::font::Rectangle{0.0f, 0.0f, 0.0f, 0.0f};
+    writer->CalcStringRect(&rect, text, length);
+    *height = static_cast<s32>(rect.bottom - rect.top);
+}
 
 // 0x710029d484
 void Message::updateToge() {
     if (m_Model == nullptr) {
         return;
     }
-    if (strcmp(m_Style->name, "small_3d") != 0) {
+    if (strcmp(m_Style->name, "small_3d") == 0) {
         if (m_Follow) {
             bool valid = true;
             switch (m_Toge.m_TargetType) {
@@ -5272,43 +5439,71 @@ void Message::updateToge() {
             if (!valid) {
                 return;
             }
-            f32 halfW;
-            math::Vec3 screenPos(0.0f, 0.0f, 0.0f);
-            if (m_Style->autoDepth) {
-                const u16* text = reinterpret_cast<const u16*>(m_Text);
-                TextWriter* writer = getTextPane()->m_Writer.get();
-                s32 length = m_TextLength;
-                s32 w = TextWidth(*writer, text, length);
-                TextHeight(*writer, text, length);
-                halfW = static_cast<f32>(w + 0x4a) * 0.5f + 50.0f;
-            } else {
-                halfW = 626.0f;
-            }
-            if (hasSpeakerIcon()) {
-                halfW += 120.0f;
-            }
-            bool clamp = m_FollowClamp;
-            gfx::Camera* cam = GetCamera3d();
             math::Vec3 targetPos(0.0f, 0.0f, 0.0f);
             m_Toge.getTargetPos(&targetPos);
-            screenPos = math::Vec3(0.0f, 0.0f, 0.0f);
-            if (cam != nullptr && cam->calcScreenPosForMessage(&screenPos, targetPos)) {
-                f32 x = screenPos.get_x() * 1920.0f * 0.5f + m_FollowOffset.get_x();
-                f32 y = screenPos.get_y() * 1080.0f * 0.5f + m_FollowOffset.get_y();
-                if (clamp) {
-                    f32 minX = -960.0f + halfW;
-                    f32 maxX = 960.0f - halfW;
-                    x = std::fmin(std::fmax(x, minX), maxX);
-                    y = std::fmin(std::fmax(y, -360.0f), 360.0f);
-                }
-                screenPos.set_x(x);
-                screenPos.set_y(y);
-            } else {
-                screenPos.set_x(0.0f);
-                screenPos.set_y(-2000.0f);
+            m_Pos = targetPos;
+            math::Mtx43 scaleMtx = math::Mtx43::Identity();
+            scaleMtx.SetScale(m_Scale);
+            scaleMtx.SetTranslate(m_Pos);
+            math::Mtx43 rotMtx = math::Mtx43::Identity();
+            rotMtx.SetRotate(m_Rot);
+            m_Model->setMatrixLate(rotMtx * scaleMtx);
+        }
+    } else {
+        if (m_Follow) {
+            bool valid = true;
+            switch (m_Toge.m_TargetType) {
+            case TARGET_POS:
+                valid = m_Toge.m_TargetSet;
+                break;
+            case TARGET_CHR:
+                valid = m_Toge.m_TargetChr.get() != nullptr;
+                break;
+            case TARGET_UNIT:
+                valid = m_Toge.m_TargetUnit.get() != nullptr;
+                break;
+            default:
+                break;
             }
-            screenPos.set_z(m_Pos.get_z());
-            m_Pos = screenPos;
+            if (valid) {
+                math::Vec3 screenPos;
+                f32 halfW;
+                if (m_Style->autoDepth) {
+                    const u16* text = m_Text;
+                    s32 width;
+                    s32 height;
+                    CalcTextSize(getTextWriter(), text, m_TextLength, &width, &height);
+                    halfW = static_cast<f32>(width + 0x4a) * 0.5f + 50.0f;
+                } else {
+                    halfW = 626.0f;
+                }
+                if (hasSpeakerIcon()) {
+                    halfW += 120.0f;
+                }
+                bool clamp = m_FollowClamp;
+                gfx::Camera* cam = GetCamera3d();
+                math::Vec3 targetPos(0.0f, 0.0f, 0.0f);
+                m_Toge.getTargetPos(&targetPos);
+                screenPos = math::Vec3(0.0f, 0.0f, 0.0f);
+                if (cam != nullptr) {
+                    if (cam->calcScreenPosForMessage(&screenPos, targetPos)) {
+                        f32 x = screenPos.get_x() * 1920.0f * 0.5f + m_FollowOffset.get_x();
+                        f32 y = screenPos.get_y() * 1080.0f * 0.5f + m_FollowOffset.get_y();
+                        if (clamp) {
+                            f32 minX = -960.0f + halfW;
+                            f32 maxX = 960.0f - halfW;
+                            x = std::fmin(std::fmax(x, minX), maxX);
+                            y = std::fmin(std::fmax(y, -360.0f), 360.0f);
+                        }
+                        screenPos.set_x(x);
+                        screenPos.set_y(y);
+                    } else {
+                        screenPos.set_x(-3840.0f);
+                        screenPos.set_y(-2160.0f);
+                    }
+                }
+                m_Pos = math::Vec3(screenPos.get_x(), screenPos.get_y(), m_Pos.get_z());
+            }
             m_FollowStarted = true;
         }
         math::Mtx43 scaleMtx = math::Mtx43::Identity();
@@ -5342,17 +5537,17 @@ void Message::updateToge() {
                 model->calcAnim();
                 model->m_SkipsAnim = true;
             }
-            m_SpeakerIconModel->setHiddenByScript(m_Model->isHidden());
+            u32 hidden = (m_Model->m_HideFlags & 7u) != 0;
+            m_SpeakerIconModel->m_HideFlags = (m_SpeakerIconModel->m_HideFlags & ~1u) | hidden;
             // The SDK's MatrixSetScaleRotateXyz: the rotation's rows times the scale; the bone's
-            // translation stays.
-            math::Vec3 scale(m_FaceLeft ? -1.0f : 1.0f, 1.0f, 1.0f);
+            // translation stays. The icon is mirrored on the right side.
             math::Mtx43 iconMtx(
                 m_SpeakerIconLocator->m_Skeleton->GetWorldMtxArray()[m_SpeakerIconLocator->m_BoneIndex]._m);
-            float32x4x4_t rot;
-            SetRotateXyz(rot, math::Vec3(0.0f, 0.0f, 0.0f)._v);
-            iconMtx._m.val[0] = vmulq_laneq_f32(rot.val[0], scale._v, 0);
-            iconMtx._m.val[1] = vmulq_laneq_f32(rot.val[1], scale._v, 1);
-            iconMtx._m.val[2] = vmulq_laneq_f32(rot.val[2], scale._v, 2);
+            math::Vec3 scale(m_FaceLeft ? 1.0f : -1.0f, 1.0f, 1.0f);
+            float32x4x4_t rot = MatrixSetScaleRotateXyz(scale._v, math::Vec3(0.0f, 0.0f, 0.0f)._v);
+            iconMtx._m.val[0] = rot.val[0];
+            iconMtx._m.val[1] = rot.val[1];
+            iconMtx._m.val[2] = rot.val[2];
             m_SpeakerIconModel->setMatrixLate(iconMtx);
         }
         if (m_PeraChara != nullptr) {
@@ -5361,41 +5556,18 @@ void Message::updateToge() {
                 model->calcAnim();
                 model->m_SkipsAnim = true;
             }
-            m_PeraChara->setHiddenByScript(m_Model->isHidden());
+            u32 hidden = (m_Model->m_HideFlags & 7u) != 0;
+            m_PeraChara->m_HideFlags = (m_PeraChara->m_HideFlags & ~1u) | hidden;
             math::Mtx43 boneMtx(
                 m_PeraCharaLocator->m_Skeleton->GetWorldMtxArray()[m_PeraCharaLocator->m_BoneIndex]._m);
             math::Mtx43 rotMtx;
             rotMtx._m.val[3] = nn::util::neon::VectorZero();
-            SetRotateXyz(rotMtx._m, math::Vec3(0.0f, 0.0f, 0.0f)._v);
+            float32x4x4_t rot = MatrixSetRotateXyz(math::Vec3(0.0f, 0.0f, 0.0f)._v);
+            rotMtx._m.val[0] = rot.val[0];
+            rotMtx._m.val[1] = rot.val[1];
+            rotMtx._m.val[2] = rot.val[2];
             m_PeraChara->setMatrixLate(rotMtx * boneMtx);
         }
-    } else if (m_Follow) {
-        bool valid = true;
-        switch (m_Toge.m_TargetType) {
-        case TARGET_POS:
-            valid = m_Toge.m_TargetSet;
-            break;
-        case TARGET_CHR:
-            valid = m_Toge.m_TargetChr.get() != nullptr;
-            break;
-        case TARGET_UNIT:
-            valid = m_Toge.m_TargetUnit.get() != nullptr;
-            break;
-        default:
-            break;
-        }
-        if (!valid) {
-            return;
-        }
-        math::Vec3 targetPos(0.0f, 0.0f, 0.0f);
-        m_Toge.getTargetPos(&targetPos);
-        m_Pos = targetPos;
-        math::Mtx43 scaleMtx = math::Mtx43::Identity();
-        scaleMtx.SetScale(m_Scale);
-        scaleMtx.SetTranslate(m_Pos);
-        math::Mtx43 rotMtx = math::Mtx43::Identity();
-        rotMtx.SetRotate(m_Rot);
-        m_Model->setMatrixLate(rotMtx * scaleMtx);
     }
 }
 

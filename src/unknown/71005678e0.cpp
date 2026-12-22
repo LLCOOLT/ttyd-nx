@@ -69,6 +69,14 @@ s32 GetDataNum(fs::ElfFile* file) {
     return GetNum(std::string("wld::fld::data::s_data") + std::string("_num"), file);
 }
 
+// The bounding shape `index` of `file`, or null without the table: inlined in fld::Manager::disposMap at the
+// link only, where main takes the module's address after the loop's other constants (no copy of its own in
+// main).
+const DisposBshape* GetDisposBshape(fs::ElfFile* file, s32 index) {
+    const DisposBshape* records = static_cast<const DisposBshape*>(file->getSymbol("wld::fld::data::s_data"));
+    return records != nullptr ? &records[index] : nullptr;
+}
+
 // 0x7100567c60
 const ModelData* FindModelGobj(const char* id) {
     return FindRecord<ModelData>(g_Wld->m_ModelGobjData, "wld::fld::data::s_modelGobj", id);

@@ -1463,6 +1463,11 @@ static inline bool IsHiddenPart(WeaponTargetWork* work, s32 count, const WeaponT
     return false;
 }
 
+// Whether `unit` is the confused attacker itself.
+static inline bool IsConfusedSelf(const unit::BTLUNIT* attacker, const unit::BTLUNIT* unit) {
+    return (attacker->m_Token & unit::UNITTOKEN_CONFUSE_ACT) && attacker == unit;
+}
+
 // Drops target `idx` (`self`) when another target of the same depth class is nearer (by the weapon's side).
 static inline void RemoveIfHidden(WeaponTargetWork* work, s32& count, s32& idx, const WeaponTarget* self) {
     for (s32 j = 0; j < count; j++) {
@@ -1477,14 +1482,15 @@ static inline void RemoveIfHidden(WeaponTargetWork* work, s32& count, s32& idx, 
             b = -b;
         }
         if (a > b) {
-            unit::BTLUNIT* unit = g_BattleWork->m_Units[static_cast<u32>(other->m_UnitId)];
-            if (FindPartsById(unit, other->m_PartsId)->m_Attribute & 0x400000) {
+            u32 id = other->m_UnitId;
+            s32 partsId = other->m_PartsId;
+            unit::BTLUNIT* unit = g_BattleWork->m_Units[id];
+            if (FindPartsById(unit, partsId)->m_Attribute & 0x400000) {
                 continue;
             }
-            u32 attackId = work->m_AttackUnitId;
-            unit::BTLUNIT* target = g_BattleWork->getUnit(other->m_UnitId);
-            unit::BTLUNIT* attacker = g_BattleWork->m_Units[attackId];
-            if ((attacker->m_Token & unit::UNITTOKEN_CONFUSE_ACT) && attacker == target) {
+            unit::BTLUNIT* attacker = g_BattleWork->m_Units[static_cast<u32>(work->m_AttackUnitId)];
+            unit::BTLUNIT* target = id < UNIT_MAX ? unit : nullptr;
+            if (IsConfusedSelf(attacker, target)) {
                 continue;
             }
             RemoveTargetAt(work, count, idx);
@@ -1636,17 +1642,22 @@ void SamplingEnemy(WeaponTargetWork* work) {
         }
     }
 
-    for (s32 i = 0; i < count; i++) {
-        unit::BTLUNIT* unit = g_BattleWork->m_Units[static_cast<u32>(work->m_Targets[i].m_UnitId)];
-        unit::UNITPARTS* parts = FindPartsById(unit, work->m_Targets[i].m_PartsId);
+    // FAKE: the count is copied into a local declared after the index: the order of the loop's phis, and so its
+    // registers, follows the declarations (docs/FAKES.md).
+    s32 index = 0;
+    s32 rest = count;
+    for (; index < rest; index++) {
+        unit::BTLUNIT* unit = g_BattleWork->m_Units[static_cast<u32>(work->m_Targets[index].m_UnitId)];
+        unit::UNITPARTS* parts = FindPartsById(unit, work->m_Targets[index].m_PartsId);
         (void)parts;
         if (!(work->m_AttackFlags & 0x01000000)) {
             continue;
         }
         // A part is dropped for a nearer one (by the weapon's side) of the same depth class,
         // unless that one is a confused attacker itself.
-        RemoveIfHidden(work, count, i, &work->m_Targets[i]);
+        RemoveIfHidden(work, rest, index, &work->m_Targets[index]);
     }
+    count = rest;
 
     work->m_TargetCount = count;
     for (s32 i = 0; i < count; i++) {

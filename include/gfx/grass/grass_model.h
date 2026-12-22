@@ -78,14 +78,6 @@ public:
     // DefaultObj's, then the material's texture and the "detail" texture (slot 23).
     void bindTextures(CommandBuffer& buffer, CollectType type, s32 shapeIndex) override;  // 0x710038dbc0
 
-    // Plays the animations of `anims` on the model: each animation steps, the skeletal blend
-    // works out its pose and applies it.
-    static void StepAnims(ModelAnimSet* anims);
-    // Writes the pose of the skeleton, as the bone matrices of the bank from `matrixBase` (the
-    // skinning products of the smooth matrices, the rigid ones as they are) and their colours
-    // from `colorBase`: 1 for the fit joints, `weight` for the others.
-    void writeBank(s32 matrixBase, s32 colorBase, f32 weight);
-
     // Gives each material whose name the texture file has ("Mt_" names) that texture
     // (0x710038dcac; called by the gobj set-up 0x71003ed570).
     void setMaterialTextures(const void* textureFile);

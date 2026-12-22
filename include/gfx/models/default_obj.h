@@ -400,8 +400,19 @@ struct CalcViewArg {
     __attribute__((noinline)) CalcViewArg& operator=(CalcViewArg&&) = default;
 
     // Grows the bounds by `box` and keeps the box in the list unless the list is off
-    // (0x710026b9ac).
-    void addBox(const nn::g3d::Aabb& box);
+    // (0x710026b9ac). In the class body: main's calcView treats the box as escaping, so the body is
+    // one the optimiser may not draw attributes from.
+    void addBox(const nn::g3d::Aabb& box) {
+        if (!m_SkipsBoxList) {
+            m_Boxes.emplace_back(box);
+        }
+        m_HasBounds = true;
+        m_Bounds.min._v = vminq_f32(box.min._v, m_Bounds.min._v);
+        m_Bounds.max._v = vmaxq_f32(box.max._v, m_Bounds.max._v);
+    }
+    // Adds the matrix of a box, or its value of m_BoxShapes, alone (inlined into DefaultObj::calcView).
+    inline void addBoxMtx(const nn::util::MatrixRowMajor4x3fType& mtx) { m_BoxMtxs.emplace_back(mtx); }
+    inline void addBoxShape(f32 shape) { m_BoxShapes.emplace_back(shape); }
     // Adds the box of a shape placed by `mtx`, with the value of m_BoxShapes and the darkness, blur
     // and radius of its shadow (0x710026b354).
     void addShapeBox(const nn::g3d::Aabb& box, const nn::util::MatrixRowMajor4x3fType& mtx, f32 a, f32 b, f32 c,
@@ -433,6 +444,7 @@ struct CalcViewArg {
     // Empties the bounds and every list (inlined into TracingPaperObj::calc).
     void reset() {
         m_HasBounds = false;
+        m_Count = 0;
         m_Boxes.clear();
         m_BoxMtxs.clear();
         m_Bounds.min = {{FLT_MAX, FLT_MAX, FLT_MAX, 0.0f}};

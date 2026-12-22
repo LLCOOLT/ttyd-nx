@@ -109,6 +109,7 @@ void Manager::popMemoryOffsets() {
 // The depth-stencil format of the G-buffer and of "full_d24s8" (NVN's D24S8: channel format
 // R24_G8 with the depth-stencil type). FIXME: gfx_Enum.h calls 0x1407 D24_Unorm_S8_Uint, but
 // "full_d24s8" is made with 0x1307, so 0x1407 is probably D32_Float.
+static const nn::gfx::ImageFormat FORMAT_NONE = static_cast<nn::gfx::ImageFormat>(0);  // an unused colour buffer
 static const nn::gfx::ImageFormat DEPTH_FORMAT_D24S8 = static_cast<nn::gfx::ImageFormat>(0x1307);
 static const nn::gfx::ImageFormat DEPTH_FORMAT_1407 = static_cast<nn::gfx::ImageFormat>(0x1407);
 static const nn::gfx::ImageFormat DEPTH_FORMAT_D16 = static_cast<nn::gfx::ImageFormat>(0xa07);
@@ -133,48 +134,75 @@ static void SetClearColor(FrameBuffer* frame, f32 r, f32 g, f32 b, f32 a) {
     frame->m_ClearColor[3] = a;
 }
 
-// A frame buffer of the render resolution's 1600x900 start size with `count` colour buffers.
-static FrameBuffer::Info MakeFrameBufferInfo(s32 width, s32 height, s32 count, nn::gfx::ImageFormat depthFormat,
-                                             bool hasDepth) {
-    FrameBuffer::Info info = {};
+// What a frame buffer of `count` colour buffers (`color0` to `color2`) is built from.
+static FrameBuffer::Info MakeFrameBufferInfo(s32 width, s32 height, s32 count, nn::gfx::ImageFormat color0,
+                                             nn::gfx::ImageFormat color1, nn::gfx::ImageFormat color2,
+                                             nn::gfx::ImageFormat depthFormat, bool hasDepth) {
+    FrameBuffer::Info info;
     info.m_Width = width;
     info.m_Height = height;
+    std::memset(info.m_ColorFormats, 0, sizeof(info.m_ColorFormats));
+    info.m_ColorFormats[0] = color0;
+    if (count > 1) {
+        info.m_ColorFormats[1] = color1;
+    }
+    if (count > 2) {
+        info.m_ColorFormats[2] = color2;
+    }
     info.m_DepthFormat = depthFormat;
     info.m_HasColor = true;
     info.m_HasDepth = hasDepth;
+    std::memset(info.m_MipCounts, 0, sizeof(info.m_MipCounts));
+    info.m_MipCounts[0] = 1;
     info.m_ColorCount = count;
     info.m_ViewKind = 1;
-    info.m_MipCounts[0] = 1;
     return info;
 }
 
-// Makes a descriptor pool of `slotCount` slots in m_BufferMemory.
-void Manager::InitializeDescriptorPool(nn::gfx::DescriptorPool& pool, nn::gfx::DescriptorPoolType type, s32 slotCount) {
-    nn::gfx::DescriptorPoolInfo info;
-    info.SetDefault();
-    info.SetDescriptorPoolType(type);
-    info.SetSlotCount(slotCount);
-    size_t size = nn::gfx::DescriptorPool::GetDescriptorPoolMemorySize(&m_Device, info);
-    size_t alignment = nn::gfx::DescriptorPool::GetDescriptorPoolMemoryAlignment(&m_Device, info);
-    ptrdiff_t offset = m_BufferMemory->allocate(alignment, size);
-    pool.Initialize(&m_Device, info, &m_BufferMemory->m_Pool, offset, size);
+// Takes `words` as the bits of `count` slots, all free.
+static void InitializeSlotBits(Manager::SlotBits& bits, u64* words, s32 count) {
+    bits.m_Words = words;
+    bits.m_Count = count;
+    bits.reset();
 }
 
-// A colour the device clears a format to (handed over by value).
-struct FastClearColor {
-    f32 m_Value[4];
-};
+// Has `frame` draw with the depth buffer of `other`.
+static void ShareDepth(FrameBuffer* frame, const FrameBuffer& other) { frame->m_SharedDepth = other.getDepthBuffer(); }
 
-static void SetFastClearColor(NVNdevice* device, FastClearColor color, s32 format) {
-    nvnDeviceSetFastClearColor(device, color.m_Value, format);
+// Creates the shared depth buffer `name` in the first free depth slot (the depth form of
+// createColorBuffer). Not static: main inlines it into _initializeGeneralBuffer at the link only.
+void CreateDepthBuffer(Manager* manager, const char* name, s32 width, s32 height, nn::gfx::ImageFormat format,
+                              const std::function<void(DepthBuffer*, s32, s32)>& resize) {
+    for (Manager::GeneralBuffer<DepthBuffer>& general : manager->m_GeneralDepthBuffers) {
+        if (general.m_Buffer != nullptr) {
+            continue;
+        }
+        general.m_Name = name;
+        general.m_Buffer.reset(new DepthBuffer(manager));
+        TextureInitArg arg;
+        arg.m_Width = width;
+        arg.m_Height = height;
+        arg.m_Depth = 1;
+        arg.m_ArrayLength = 1;
+        arg.m_Format = format;
+        arg.m_GpuAccessFlags = 0x120;
+        arg.m_TileMode = 2;
+        arg.m_MultisampleCount = 1;
+        arg.m_MemoryIndex = 2;
+        DepthBuffer* buffer = general.m_Buffer.get();
+        buffer->initialize(arg);
+        buffer->createTargets(arg.m_ArrayLength);
+        general.m_Resize = resize;
+        return;
+    }
 }
 
 // 0x7100309eac
 // Boot-time set-up of the graphics: the device and the display, the GPU memories, the frame's
 // command buffer, the descriptor pools, the four frame buffers every scene draws into, the
 // general buffers, the shader and texture libraries, the renderer and its "Final" pass.
-// TODO: written for behaviour, not matched (5760 bytes, much of it SDK set-up inlined); the
-// SDK steps marked below are only described.
+// Still U: main rebuilds the 1600x900 constant at each use where ours keeps it in x25 (24 bytes); the rest is register
+// choice that follows from it.
 void Manager::initialize() {
     // NVN takes its memory from heap 3: 25 MB to start with.
     nv::SetGraphicsAllocator(NvAllocate, NvFree, NvReallocate, nullptr);
@@ -217,15 +245,16 @@ void Manager::initialize() {
     {
         nn::gfx::SwapChainInfo swapChainInfo;
         swapChainInfo.SetDefault();
-        swapChainInfo.SetBufferCount(2);
-        swapChainInfo.SetFormat(nn::gfx::ImageFormat_R8_G8_B8_A8_Unorm);
-        swapChainInfo.SetWidth(1920);
         swapChainInfo.SetHeight(1080);
         swapChainInfo.SetLayer(m_Layer);
+        swapChainInfo.SetFormat(nn::gfx::ImageFormat_R8_G8_B8_A8_Unorm);
+        swapChainInfo.SetWidth(1920);
+        swapChainInfo.SetBufferCount(2);
         size_t scanBufferSize = nn::gfx::SwapChain::CalculateScanBufferSize(&m_Device, swapChainInfo);
         size_t scanBufferAlignment = nn::gfx::SwapChain::CalculateScanBufferAlignment(&m_Device, swapChainInfo);
-        ptrdiff_t scanBufferOffset = m_InvisibleMemory->allocate(scanBufferAlignment, scanBufferSize);
-        m_SwapChain.Initialize(&m_Device, swapChainInfo, &m_InvisibleMemory->m_Pool, scanBufferOffset, scanBufferSize);
+        GpuMemory* invisibleMemory = m_InvisibleMemory;
+        ptrdiff_t scanBufferOffset = invisibleMemory->allocate(scanBufferAlignment, scanBufferSize);
+        m_SwapChain.Initialize(&m_Device, swapChainInfo, &invisibleMemory->m_Pool, scanBufferOffset, scanBufferSize);
         m_SwapChain.GetScanBuffers(m_ScanBuffers, 2);
         m_SwapChain.GetScanBufferViews(m_ScanBufferViews, 2);
     }
@@ -258,8 +287,6 @@ void Manager::initialize() {
         m_SubmitFences[1].Initialize(&m_Device, fenceInfo);
         m_AcquireFences[0].Initialize(&m_Device, fenceInfo);
         m_AcquireFences[1].Initialize(&m_Device, fenceInfo);
-    }
-    {
         nn::gfx::SemaphoreInfo semaphoreInfo;
         semaphoreInfo.SetDefault();
         m_AcquireSemaphores[0].Initialize(&m_Device, semaphoreInfo);
@@ -281,96 +308,115 @@ void Manager::initialize() {
     // The descriptor pools: 256 samplers and 32768 textures after the slots NVN reserves.
     nvnDeviceGetInteger(m_Device.ToNvnDevice(), 0x12, &m_SamplerSlotBase);
     nvnDeviceGetInteger(m_Device.ToNvnDevice(), 0x11, &m_TextureSlotBase);
-    m_SamplerSlotBits.m_Words = m_SamplerSlotWords;
-    m_SamplerSlotBits.m_Count = SAMPLER_SLOT_COUNT;
+    InitializeSlotBits(m_SamplerSlotBits, m_SamplerSlotWords, SAMPLER_SLOT_COUNT);
     m_SamplerSlotBits.reset();
-    m_SamplerSlotBits.reset();
-    InitializeDescriptorPool(m_SamplerPool, nn::gfx::DescriptorPoolType_Sampler, m_SamplerSlotBase + SAMPLER_SLOT_COUNT);
-    m_TextureSlotBits.m_Words = m_TextureSlotWords;
-    m_TextureSlotBits.m_Count = TEXTURE_SLOT_COUNT;
+    {
+        nn::gfx::DescriptorPoolInfo info;
+        info.SetDefault();
+        info.SetDescriptorPoolType(nn::gfx::DescriptorPoolType_Sampler);
+        info.SetSlotCount(m_SamplerSlotBase + SAMPLER_SLOT_COUNT);
+        size_t size = nn::gfx::DescriptorPool::GetDescriptorPoolMemorySize(&m_Device, info);
+        size_t alignment = nn::gfx::DescriptorPool::GetDescriptorPoolMemoryAlignment(&m_Device, info);
+        GpuMemory* bufferMemory = m_BufferMemory;
+        ptrdiff_t offset = bufferMemory->allocate(alignment, size);
+        m_SamplerPool.Initialize(&m_Device, info, &bufferMemory->m_Pool, offset, size);
+    }
+    InitializeSlotBits(m_TextureSlotBits, m_TextureSlotWords, TEXTURE_SLOT_COUNT);
     m_TextureSlotBits.reset();
-    m_TextureSlotBits.reset();
-    InitializeDescriptorPool(m_TexturePool, nn::gfx::DescriptorPoolType_TextureView,
-                             m_TextureSlotBase + TEXTURE_SLOT_COUNT);
+    {
+        nn::gfx::DescriptorPoolInfo info;
+        info.SetDefault();
+        info.SetDescriptorPoolType(nn::gfx::DescriptorPoolType_TextureView);
+        info.SetSlotCount(m_TextureSlotBase + TEXTURE_SLOT_COUNT);
+        size_t size = nn::gfx::DescriptorPool::GetDescriptorPoolMemorySize(&m_Device, info);
+        size_t alignment = nn::gfx::DescriptorPool::GetDescriptorPoolMemoryAlignment(&m_Device, info);
+        GpuMemory* bufferMemory = m_BufferMemory;
+        ptrdiff_t offset = bufferMemory->allocate(alignment, size);
+        m_TexturePool.Initialize(&m_Device, info, &bufferMemory->m_Pool, offset, size);
+    }
 
     // The frame buffers every scene draws into (all start at 1600x900; main resizes them).
     // The G-buffer: albedo (RGBA8), normal (RGB10A2), material parameters (RGBA8), D24S8 depth.
     {
-        FrameBuffer::Info info = MakeFrameBufferInfo(1600, 900, 3, DEPTH_FORMAT_D24S8, true);
-        info.m_ColorFormats[0] = nn::gfx::ImageFormat_R8_G8_B8_A8_Unorm;
-        info.m_ColorFormats[1] = nn::gfx::ImageFormat_R10_G10_B10_A2_Unorm;
-        info.m_ColorFormats[2] = nn::gfx::ImageFormat_R8_G8_B8_A8_Unorm;
+        FrameBuffer::Info info =
+            MakeFrameBufferInfo(1600, 900, 3, nn::gfx::ImageFormat_R8_G8_B8_A8_Unorm, nn::gfx::ImageFormat_R10_G10_B10_A2_Unorm,
+                                nn::gfx::ImageFormat_R8_G8_B8_A8_Unorm, DEPTH_FORMAT_D24S8, true);
         m_GBuffer = std::make_shared<FrameBuffer>(this);
         m_GBuffer->initialize(info, nullptr);
         SetClearColor(m_GBuffer.get(), 0.5f, 0.5f, 0.5f, 1.0f);
     }
     // The shared targets (one RGB10A2 colour, D24S8 depth).
     {
-        FrameBuffer::Info info = MakeFrameBufferInfo(1600, 900, 1, DEPTH_FORMAT_D24S8, true);
-        info.m_ColorFormats[0] = nn::gfx::ImageFormat_R10_G10_B10_A2_Unorm;
+        FrameBuffer::Info info = MakeFrameBufferInfo(1600, 900, 1, nn::gfx::ImageFormat_R10_G10_B10_A2_Unorm, FORMAT_NONE, FORMAT_NONE,
+                                                     DEPTH_FORMAT_D24S8, true);
         m_SharedFrameBuffer = std::make_shared<FrameBuffer>(this);
         m_SharedFrameBuffer->initialize(info, nullptr);
         SetClearColor(m_SharedFrameBuffer.get(), 0.5f, 0.5f, 0.5f, 1.0f);
     }
-    // The lit scene: HDR colour (R11G11B10 float) and RGB10A2, no depth of its own: it uses the
+    // The lit scene: HDR colour (R11G11B10 float) and RGBA8, no depth of its own: it uses the
     // G-buffer's. Both colours can be written as images (the tiled deferred shading's compute).
     {
-        FrameBuffer::Info info = MakeFrameBufferInfo(1600, 900, 2, DEPTH_FORMAT_1407, false);
-        info.m_ColorFormats[0] = nn::gfx::ImageFormat_R11_G11_B10_Float;
-        info.m_ColorFormats[1] = nn::gfx::ImageFormat_R10_G10_B10_A2_Unorm;
+        FrameBuffer::Info info = MakeFrameBufferInfo(1600, 900, 2, nn::gfx::ImageFormat_R11_G11_B10_Float,
+                                                     nn::gfx::ImageFormat_R8_G8_B8_A8_Unorm, FORMAT_NONE, DEPTH_FORMAT_1407, false);
         m_FrameBuffer = std::make_shared<FrameBuffer>(this);
         m_FrameBuffer->initialize(info, nullptr);
         SetClearColor(m_FrameBuffer.get(), 0.0f, 0.0f, 0.0f, 1.0f);
-        m_FrameBuffer->m_SharedDepth = m_GBuffer->getDepthBuffer();
+        ShareDepth(m_FrameBuffer.get(), *m_GBuffer);
         EnableImageSlots(m_FrameBuffer->m_Colors[0].get());
         EnableImageSlots(m_FrameBuffer->m_Colors[1].get());
     }
     // The output-size scene buffer (1920x1080 RGB10A2, D16 depth): the 2D layers and the final
     // pass, which copies it to the display.
     {
-        FrameBuffer::Info info = MakeFrameBufferInfo(1920, 1080, 1, DEPTH_FORMAT_D16, true);
-        info.m_ColorFormats[0] = nn::gfx::ImageFormat_R10_G10_B10_A2_Unorm;
+        FrameBuffer::Info info = MakeFrameBufferInfo(1920, 1080, 1, nn::gfx::ImageFormat_R10_G10_B10_A2_Unorm, FORMAT_NONE, FORMAT_NONE,
+                                                     DEPTH_FORMAT_D16, true);
         m_SceneFrameBuffer = std::make_shared<FrameBuffer>(this);
         m_SceneFrameBuffer->initialize(info, nullptr);
         SetClearColor(m_SceneFrameBuffer.get(), 0.5f, 0.5f, 0.5f, 1.0f);
     }
     // What the device clears a format to when a clear asks for the default.
-    static const FastClearColor BLACK = {{0.0f, 0.0f, 0.0f, 1.0f}};
-    static const FastClearColor GRAY = {{0.5f, 0.5f, 0.5f, 1.0f}};
-    static const FastClearColor WHITE_CLEAR = {{1.0f, 1.0f, 1.0f, 0.0f}};
-    static const FastClearColor YELLOW = {{0.5f, 0.5f, 0.0f, 1.0f}};
-    NVNdevice* nvnDevice = m_Device.ToNvnDevice();
-    SetFastClearColor(nvnDevice, BLACK, 0x29);
-    SetFastClearColor(nvnDevice, GRAY, 0x29);
-    SetFastClearColor(nvnDevice, WHITE_CLEAR, 0x3f);
-    SetFastClearColor(nvnDevice, BLACK, 0x3f);
-    SetFastClearColor(nvnDevice, GRAY, 0x25);
-    SetFastClearColor(nvnDevice, BLACK, 0x25);
-    SetFastClearColor(nvnDevice, YELLOW, 0x3d);
-    SetFastClearColor(nvnDevice, GRAY, 0x3d);
-    nvnDeviceSetFastClearDepth(nvnDevice, 1.0f);
+    {
+        const f32 black0[4] = {0.0f, 0.0f, 0.0f, 1.0f};
+        nvnDeviceSetFastClearColor(m_Device.ToNvnDevice(), black0, 0x29);
+        const f32 gray0[4] = {0.5f, 0.5f, 0.5f, 1.0f};
+        nvnDeviceSetFastClearColor(m_Device.ToNvnDevice(), gray0, 0x29);
+        const f32 white0[4] = {1.0f, 1.0f, 1.0f, 0.0f};
+        nvnDeviceSetFastClearColor(m_Device.ToNvnDevice(), white0, 0x3f);
+        const f32 black1[4] = {0.0f, 0.0f, 0.0f, 1.0f};
+        nvnDeviceSetFastClearColor(m_Device.ToNvnDevice(), black1, 0x3f);
+        const f32 gray1[4] = {0.5f, 0.5f, 0.5f, 1.0f};
+        nvnDeviceSetFastClearColor(m_Device.ToNvnDevice(), gray1, 0x25);
+        const f32 black2[4] = {0.0f, 0.0f, 0.0f, 1.0f};
+        nvnDeviceSetFastClearColor(m_Device.ToNvnDevice(), black2, 0x25);
+        const f32 yellow0[4] = {0.5f, 0.5f, 0.0f, 1.0f};
+        nvnDeviceSetFastClearColor(m_Device.ToNvnDevice(), yellow0, 0x3d);
+        const f32 gray2[4] = {0.5f, 0.5f, 0.5f, 1.0f};
+        nvnDeviceSetFastClearColor(m_Device.ToNvnDevice(), gray2, 0x3d);
+    }
+    nvnDeviceSetFastClearDepth(m_Device.ToNvnDevice(), 1.0f);
 
     _initializeGeneralBuffer();
 
     // The viewport-scissor states of the three draw threads: scissor on, one viewport and one
     // scissor of the screen's size.
-    nn::gfx::ViewportScissorStateInfo viewportScissorInfo;
+    nn::gfx::ViewportScissorStateInfo viewportScissorInfo{};
     viewportScissorInfo.SetDefault();
     viewportScissorInfo.SetScissorEnabled(true);
-    nn::gfx::ViewportStateInfo viewportInfo;
+    nn::gfx::ViewportStateInfo viewportInfo{};
     viewportInfo.SetDefault();
     viewportInfo.SetWidth(static_cast<f32>(m_Width));
     viewportInfo.SetHeight(static_cast<f32>(m_Height));
-    nn::gfx::ScissorStateInfo scissorInfo;
+    nn::gfx::ScissorStateInfo scissorInfo{};
     scissorInfo.SetDefault();
     scissorInfo.SetWidth(m_Width);
     scissorInfo.SetHeight(m_Height);
     viewportScissorInfo.SetViewportStateInfoArray(&viewportInfo, 1);
     viewportScissorInfo.SetScissorStateInfoArray(&scissorInfo, 1);
     for (s32 i = 0; i < 3; i++) {
-        nn::gfx::util::ViewportScissorStateHolder<1>* holder =
-            reinterpret_cast<nn::gfx::util::ViewportScissorStateHolder<1>*>(&m_ViewportStates[i]);
-        holder->Initialize(&m_Device, viewportScissorInfo);
+        u8* memory = m_ViewportStates[i].pad_00;
+        size_t size = nn::gfx::ViewportScissorState::GetRequiredMemorySize(viewportScissorInfo);
+        m_ViewportStates[i].m_State.SetMemory(memory, size);
+        m_ViewportStates[i].m_State.Initialize(&m_Device, viewportScissorInfo);
     }
     m_FenceTimeout = nn::TimeSpan::FromNanoSeconds(1000000000);
     m_FrameIndex = 0;
@@ -397,8 +443,8 @@ void Manager::initialize() {
     delete oldGobj;
     GobjManager* gobj = m_GobjManager;
     gobj->m_RestoreFrames = 0x1e0;
-    gobj->m_InfluenceFill[0] = 0.9f;
-    gobj->m_InfluenceFill[1] = 0.7f;
+    static const f32 INFLUENCE_FILL[2] = {0.9f, 0.7f};
+    std::memcpy(gobj->m_InfluenceFill, INFLUENCE_FILL, sizeof(INFLUENCE_FILL));
     gobj->m_IsAnimePaused = false;
     gobj->m_SwayScale = 0.01f;
     gobj->m_BatchRadius = 4.0f;
@@ -408,12 +454,13 @@ void Manager::initialize() {
     }
     gobj->m_TiltsBySway = true;
     gobj->m_InfluenceReach = -1.25f;
-    // The map's light probes (they keep the manager in their first word too).
-    m_LightProbes = std::make_shared<LightProbeManager>();
+    // The map's light probes.
+    m_LightProbes = std::make_shared<LightProbeManager>(this);
 
     // The last pass: the finished picture into the display's scan buffer.
-    FinalObj* final = new FinalObj(*m_Renderer->m_Manager);
-    m_Renderer->add(final, "Final", 0xff);
+    Renderer* finalRenderer = m_Renderer;
+    FinalObj* final = new FinalObj(*finalRenderer->m_Manager);
+    finalRenderer->add(final, "Final", 0xff);
     final->m_HideFlags &= ~1u;
 }
 
@@ -428,43 +475,18 @@ void Manager::_initializeGeneralBuffer() {
     [[maybe_unused]] auto standIn4 = StandIn([] {});
     [[maybe_unused]] auto standIn5 = StandIn([] {});
     // 0x7100310fe0
-    createColorBuffer("full_r11g11b10", m_Width, m_Height, nn::gfx::ImageFormat_R11_G11_B10_Float,
+    createColorBuffer("full_r11g11b10", 1600, 900, nn::gfx::ImageFormat_R11_G11_B10_Float,
                       [](ColorBuffer* buffer, s32 width, s32 height) { buffer->resize(width, height); },
                       std::function<void(TextureInitArg&)>(),
                       std::function<bool(ColorBuffer*, s32, s32, CommandBuffer&, s32)>());
     // 0x7100311110
-    createColorBuffer("full_r8g8b8a8", m_Width, m_Height, nn::gfx::ImageFormat_R8_G8_B8_A8_Unorm,
+    createColorBuffer("full_r8g8b8a8", 1600, 900, nn::gfx::ImageFormat_R8_G8_B8_A8_Unorm,
                       [](ColorBuffer* buffer, s32 width, s32 height) { buffer->resize(width, height); },
                       std::function<void(TextureInitArg&)>(),
                       std::function<bool(ColorBuffer*, s32, s32, CommandBuffer&, s32)>());
     // 0x7100311240
-    std::function<void(DepthBuffer*, s32, s32)> resizeDepth = [](DepthBuffer* buffer, s32 width, s32 height) {
-        buffer->resize(width, height);
-    };
-    // "full_d24s8" goes into the first free depth slot.
-    for (s32 i = 0; i < GENERAL_BUFFER_COUNT; i++) {
-        GeneralBuffer<DepthBuffer>& general = m_GeneralDepthBuffers[i];
-        if (general.m_Buffer != nullptr) {
-            continue;
-        }
-        general.m_Name = "full_d24s8";
-        DepthBuffer* depth = new DepthBuffer(this);
-        general.m_Buffer.reset(depth);
-        TextureInitArg arg = {};
-        arg.m_Width = 1600;
-        arg.m_Height = 900;
-        arg.m_Depth = 1;
-        arg.m_ArrayLength = 1;
-        arg.m_Format = DEPTH_FORMAT_D24S8;
-        arg.m_GpuAccessFlags = 0x120;
-        arg.m_MemoryIndex = 2;
-        arg.m_TileMode = 2;
-        arg.m_MultisampleCount = 1;
-        depth->initialize(arg);
-        depth->createTargets(arg.m_ArrayLength);
-        general.m_Resize = resizeDepth;
-        break;
-    }
+    CreateDepthBuffer(this, "full_d24s8", 1600, 900, DEPTH_FORMAT_D24S8,
+                      [](DepthBuffer* buffer, s32 width, s32 height) { buffer->resize(width, height); });
 }
 
 // 0x710030b52c

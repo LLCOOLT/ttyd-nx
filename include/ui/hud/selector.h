@@ -41,12 +41,13 @@ public:
         s32 m_Index;  // 0x68: the index getChoiceIndex reports for the cell
         u8 pad_6c[0x70 - 0x6c];
         math::Vec3 m_Pos;  // 0x70: the selector's m_CellPos when it opened
-        u8 pad_80[0x83 - 0x80];
+        u8 m_Selected;  // 0x80: the cursor is on the cell
+        u8 pad_81[0x83 - 0x81];
         bool m_Enabled;  // 0x83
         bool pad_84;     // 0x84
         bool m_CanX;     // 0x85
         u8 pad_86[2];
-        s32 pad_88;      // 0x88
+        s32 m_State;     // 0x88: 0, 1 when the cursor comes on it while it is active, then 2
     };
 
     // One row of choices the message offers: its text, and the coins or Monte its View button
@@ -113,10 +114,12 @@ public:
     std::string m_Label;  // 0x6a8: the message the choices come from
     s32 m_State;  // 0x6c0: 4 once the selector has closed
     s32 m_Wait;   // 0x6c4: frames update() waits before the next step
-    // Preset by the constructor (999, 500 and 90); their users are not decompiled.
-    s32 pad_6c8;
-    s32 pad_6cc;
-    s64 pad_6d0;
+    // How update() places the cells (the constructor sets 999, 500 and 90): the rows of a column and the steps
+    // from column to column and from row to row.
+    s32 m_ColumnRows;  // 0x6c8
+    s32 m_ColumnStep;  // 0x6cc
+    s32 m_RowStep;     // 0x6d0
+    s32 pad_6d4;
     std::vector<Cell*> m_Cells;  // 0x6d8: one per offered choice, in order
     bool pad_6f0;
     bool pad_6f1;

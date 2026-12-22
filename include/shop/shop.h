@@ -28,8 +28,17 @@ class ShopperInfo {
 public:
     ShopperInfo() : m_MsgLabel(nullptr), m_RefCount(0) {}
 
-    void AddRef();   // 0x710067b7bc
-    void Release();  // 0x710067b7c4
+    // 0x710067b7bc
+    void AddRef() { asAtomicInc(m_RefCount); }
+    // 0x710067b7c4
+    void Release() {
+        if (asAtomicDec(m_RefCount) == 0) {
+            if (m_MsgLabel != nullptr) {
+                m_MsgLabel->Release();
+            }
+            delete this;
+        }
+    }
 
     as::string m_Name;
     as::string m_FookEvt;  // the event run when the player takes an item without paying
@@ -43,8 +52,14 @@ class ObjInfo {
 public:
     ObjInfo() : m_RefCount(0) {}
 
-    void AddRef();   // 0x710067b948
-    void Release();  // 0x710067b950
+    // 0x710067b948
+    void AddRef() { asAtomicInc(m_RefCount); }
+    // 0x710067b950
+    void Release() {
+        if (asAtomicDec(m_RefCount) == 0) {
+            delete this;
+        }
+    }
 
     as::string m_MapObj;
     s32 m_RefCount;
@@ -55,13 +70,19 @@ class GoodsInfo {
 public:
     GoodsInfo() : m_RefCount(0) {}
 
-    void AddRef();   // 0x710067ba90
-    void Release();  // 0x710067ba98
+    // 0x710067ba90
+    void AddRef() { asAtomicInc(m_RefCount); }
+    // 0x710067ba98
+    void Release() {
+        if (asAtomicDec(m_RefCount) == 0) {
+            delete this;
+        }
+    }
 
     as::string m_ItemNo;
     s32 m_SellPrice;
     bool m_SoldOut;
-    s32 m_ObjIndex;
+    s32 m_ObjIndex;  // the map object that shows it, or -1
     s32 m_RefCount;
 };
 
@@ -70,8 +91,14 @@ class TradeGoodsInfo {
 public:
     TradeGoodsInfo() : m_RefCount(0) {}
 
-    void AddRef();   // 0x710067bbdc
-    void Release();  // 0x710067bbe4
+    // 0x710067bbdc
+    void AddRef() { asAtomicInc(m_RefCount); }
+    // 0x710067bbe4
+    void Release() {
+        if (asAtomicDec(m_RefCount) == 0) {
+            delete this;
+        }
+    }
 
     as::string m_ItemNo;
     s32 m_TradePrice;
@@ -91,23 +118,6 @@ struct WinEntry {
 };
 const u32 WIN_ENTRY_CLOSING = 0x4;
 
-// The goods of the shop in use (ShopWork::m_Goods, from Setup's goods list).
-struct Goods {
-    as::string m_ItemNo;
-    s32 m_SellPrice;
-    bool m_SoldOut;
-    // The map object that shows it, or -1.
-    s32 m_ObjIndex;
-};
-
-// The goods traded for shop points (ShopWork::m_TradeGoods).
-struct TradeGoods {
-    as::string m_ItemNo;
-    s32 m_TradePrice;
-    s32 m_OriginalTradePrice;
-    u8 pad_20[0x28 - 0x20];
-};
-
 // ShopWork::m_Flags
 const u16 SHOP_FLAG_DISPLAY = 0x1;
 const u16 SHOP_FLAG_SELECT_MSG = 0x4000;
@@ -121,9 +131,9 @@ const u16 GOODS_FLAG_SOLD_OUT = 0x2;
 struct ShopWork {
     u16 m_Flags;
     std::vector<ObjInfo*> m_Objs;
-    std::vector<Goods> m_Goods;
+    std::vector<GoodsInfo> m_Goods;  // from Setup's goods list
     ShopperInfo* m_Shopper;
-    std::vector<TradeGoods> m_TradeGoods;
+    std::vector<TradeGoodsInfo> m_TradeGoods;  // traded for shop points
     // GOODS_FLAG_* of each goods (Setup clears them).
     u16 m_GoodsFlags[6];  // 0x58
     s32 m_GoodsCount;
@@ -167,6 +177,6 @@ extern ShopPointItem g_ShopPointItems[SHOP_POINT_ITEM_MAX];
 
 }  // namespace shop
 
-// Sets up the shop: Setup and Mri07Setup (`mri07` true) forward here (0x710067bc60).
+// Sets up the shop: Setup and Mri07Setup (`mri07` true) forward here (0x710067c500).
 void Setup_core(CScriptArray* objList, const as::string& goodsList, shop::ShopperInfo* shopper,
                 const as::string& tradeList, const as::string& houseMobjId, bool mri07);

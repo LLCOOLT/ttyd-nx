@@ -231,4 +231,27 @@ bool LightInfo::isNamed(const as::basic_string& name) const {
     return name == m_Name;
 }
 
+// FAKE: GetLightOuterRadius and GetLightInnerRadius are invented out-of-line helpers for SceneObjAfterPP::calc
+// 0x71003328cc (docs/FAKES.md): calls before the link, inlined by ThinLTO.
+// A lamp's outer radius; one that follows its bone's scale is kept within a range.
+f32 GetLightOuterRadius(const LightInfo& light) {
+    if (!light.m_RadiusScale) {
+        return light.m_OuterRadius;
+    }
+    f32 limit = light.m_Type == LightInfo::TYPE_SPOT ? 1000.0f : 200.0f;
+    f32 radius = std::max(light.m_OuterRadius * light.m_RadiusScaleFactor, 0.02f);
+    return radius > limit ? limit : radius;
+}
+
+// A lamp's inner radius, kept inside the outer one in the same case.
+f32 GetLightInnerRadius(const LightInfo& light) {
+    if (!light.m_RadiusScale) {
+        return light.m_InnerRadius;
+    }
+    f32 radius = light.m_InnerRadius * light.m_RadiusScaleFactor;
+    f32 limit = GetLightOuterRadius(light) - 0.01f;
+    radius = std::max(radius, 0.01f);
+    return radius > limit ? limit : radius;
+}
+
 }  // namespace gfx

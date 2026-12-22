@@ -24,7 +24,9 @@ struct AudioOutBuffer {
 };
 
 struct AudioOut {
-    uint8_t storage[0x168];
+    uint8_t storage[0x115] = {};
+    uint64_t m_Unk118 = 0;
+    uint64_t m_Unk120[9] = {};
 };
 
 void InitializeAudioOutParameter(AudioOutParameter* parameter);

@@ -891,6 +891,18 @@ s32 GetCurrentAreaIndex() {
     }
 }
 
+// Place `index` of the log's world map, null while the data is not loaded. No body of these two is left
+// in main: the link inlines them in the map page, the first in the list of the open places (the two
+// failures stay one edge), the second at the player's place (a select).
+const UIMapData* GetUIMapData(s32 index) {
+    return GetUiEntry<UIMapData>("wld::fld::data::s_UIMapData", index);
+}
+
+const UIMapData* GetUIMapPlace(s32 area) {
+    const UIMapData* places = GetUiTable<UIMapData>("wld::fld::data::s_UIMapData");
+    return places != nullptr ? &places[area] : nullptr;
+}
+
 // 0x71003e0230
 const UIGalleryArtData* GetGalleryArt(s32 chapter, s32 index) {
     std::string name = GetChapterNameString(chapter, true);

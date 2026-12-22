@@ -272,9 +272,9 @@ bool F_GameOver::exec() {
             pouch->m_WriteSlot = slot;
         }
         save::g_Manager->m_Pouch->save(save::data::Pouch::SLOT_TEMP, nullptr);
-        if (!pouch::g_PouchData->nextRunName.empty()) {
-            fade::g_Manager->setNextRun(0, pouch::g_PouchData->nextRunName.c_str(),
-                                        pouch::g_PouchData->nextRunMsec);
+        if (!pouch::g_PouchData->nextFadeInfo.name.empty()) {
+            fade::g_Manager->setNextRun(0, pouch::g_PouchData->nextFadeInfo.name.c_str(),
+                                        pouch::g_PouchData->nextFadeInfo.msec);
         }
         m_Step = 8;
         return true;

@@ -70,6 +70,10 @@ public:
     // same shape, else in a new group (0x7100389d5c).
     void addInstance(s32 shape, const nn::util::MatrixRowMajor4x3fType& matrix,
                      const nn::util::Vector4fType& userData, const nn::util::Vector4fType& sway);
+    // Instance `index`, and the store of its three rows of the materials block. Only copies inlined
+    // at link time exist (GrassDrawObj::calc; the names are invented).
+    Instance& getInstance(s32 index);
+    void setInstanceMaterial(s32 index, const f32* material);
     // Gives every group whose shape's bone name starts with `bonePrefix` a cull distance; with
     // `opaqueOnly` only when the source model is opaque (0x710038a140).
     void setCullDistance(const char* bonePrefix, f32 distance, bool opaqueOnly);

@@ -18,7 +18,36 @@
 namespace nn {
 namespace atk {
 
-class SoundArchiveParametersHook;
+namespace detail {
+// What a sound archive asks for its items' parameters (RTTI: the base of the back end's hook, whose
+// slots it has).
+class SoundArchiveParametersHook {
+public:
+    virtual ~SoundArchiveParametersHook() {}
+    virtual bool IsTargetItem(const char* label) = 0;
+    virtual const char* GetItemLabel(uint32_t id) = 0;
+    virtual uint32_t GetItemId(const char* label) = 0;
+    virtual int32_t GetSoundType(const char* label) = 0;
+    virtual uint8_t GetVolume(const char* label) = 0;
+    virtual uint8_t GetPlayerPriority(const char* label) = 0;
+    virtual uint8_t GetChannelPriority(const char* label) = 0;
+    virtual uint8_t GetActorPlayerId(const char* label) = 0;
+    virtual uint32_t GetPlayerId(const char* label) = 0;
+    virtual uint32_t GetUserParam(const char* label) = 0;
+    virtual void SetUserParam(const char* label, uint32_t param) = 0;
+    virtual int32_t GetPanMode(const char* label) = 0;
+    virtual bool ReadSound3DInfo(const char* label, void* info) = 0;
+    virtual int32_t GetPanCurve(const char* label) = 0;
+    virtual bool GetFrontBypass(const char* label) = 0;
+    virtual uint8_t GetRemoteFilter(const char* label) = 0;
+    virtual int32_t GetDecodeMode(const char* label) = 0;
+    virtual bool GetLoopFlag(const char* label) = 0;
+    virtual uint32_t GetStartOffset(const char* label, uint32_t offset) = 0;
+
+    // The toolkit asks the hook only while this is set (SoundArchive's readers check it).
+    bool m_IsEnabled = true;  // 0x08
+};
+}  // namespace detail
 // SoundHandle is in nn/atk/atk_SoundHandle.h.
 
 class SoundArchive {
@@ -80,7 +109,7 @@ public:
     virtual void Slot8();
 
     void* pad_08;
-    SoundArchiveParametersHook* m_ParametersHook;  // 0x10
+    detail::SoundArchiveParametersHook* m_ParametersHook;  // 0x10
 };
 
 namespace detail {
@@ -358,11 +387,23 @@ static_assert(sizeof(SubMix) == 0x100, "SubMix size");
 // A frame's profile of the sound system (0xfa8 bytes), and the reader that keeps the last 32
 // (0x1f518 bytes; its constructor is 0x71001b62bc).
 struct SoundProfile {
-    // The first 0x70 bytes and the 0xc10 at 0x90 start cleared; the rest is left as it is.
-    uint64_t m_Head[14] = {};
-    uint8_t pad_70[0x90 - 0x70];
-    uint8_t m_Samples[0xc10] = {};
-    uint8_t pad_ca0[0xfa8 - 0xca0];
+    // The 0x70 bytes at 0x08 and the 0xc10 at 0x98 start cleared; the rest is left as it is.
+    uint8_t pad_00[0x08];
+    struct TimeRange {
+        uint64_t begin = 0;
+        uint64_t end = 0;
+    };
+    TimeRange m_Time0;
+    TimeRange m_Time1;
+    TimeRange m_Time2;
+    TimeRange m_Time3;
+    TimeRange m_Time4;
+    TimeRange m_Time5;
+    TimeRange m_Time6;
+    uint8_t pad_78[0x98 - 0x78];
+    uint64_t m_SampleHead = 0;
+    uint8_t m_Samples[0xc08] = {};
+    uint8_t pad_ca8[0xfa8 - 0xca8];
 };
 
 class ProfileReader {

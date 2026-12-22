@@ -14,6 +14,7 @@ public:
     typedef uint32_t (CharStrmReader::*ReadNextCharFunc)();
 
     explicit CharStrmReader(ReadNextCharFunc func) : m_pCharStrm(nullptr), m_ReadFunc(func) {}
+    CharStrmReader(const CharStrmReader& other) : m_pCharStrm(other.m_pCharStrm), m_ReadFunc(other.m_ReadFunc) {}
 
     const void* GetCurrentPos() const { return m_pCharStrm; }
     uint32_t Next() { return (this->*m_ReadFunc)(); }

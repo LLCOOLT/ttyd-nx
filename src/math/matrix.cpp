@@ -1,5 +1,6 @@
 #include "math/matrix.h"
 
+#include "math/axis_rotation.h"
 #include "math/quat.h"
 
 #include <cmath>
@@ -173,9 +174,7 @@ __attribute__((noinline)) Mtx43 Mtx43::MakeRotation(const Vec3& radian) {
     return m;
 }
 
-namespace {
-
-inline void SetRotateAxisAngle(Mtx43& m, const Vec3& axis, f32 degree) {
+void SetRotateAxisAngle(Mtx43& m, const Vec3& axis, f32 degree) {
     f32 radian = nn::util::DegreeToRadian(degree);
     f32 s = std::sin(radian);
     f32 c = std::cos(radian);
@@ -204,8 +203,6 @@ inline void SetRotateAxisAngle(Mtx43& m, const Vec3& axis, f32 degree) {
     m._m.val[2] = nn::util::neon::VectorSet(m20, m21, m22);
     m._m.val[3] = nn::util::neon::VectorZero();
 }
-
-}  // namespace
 
 // 0x7100283430
 // The identity, then a rotation by `degree` about the axis 'x', 'y' or 'z' (either case); any

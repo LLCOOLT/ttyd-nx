@@ -693,11 +693,11 @@ static void main_suki(s32 arg) {
     context->done();
 }
 static void star_stone_appear_suki() {
-    g_BattleWork->m_AC->m_SukiStarStoneStep = 1;
+    g_BattleWork->m_AC->m_Suki.m_StarStone.m_Step = 1;
     as::Context::current()->done();
 }
 static void wait_star_stone_up_end() {
-    s32 step = g_BattleWork->m_AC->m_SukiStarStoneStep;
+    s32 step = g_BattleWork->m_AC->m_Suki.m_StarStone.m_Step;
     as::Context* context = as::Context::current();
     if (step != 4) {
         context->wait();
@@ -706,15 +706,15 @@ static void wait_star_stone_up_end() {
     context->done();
 }
 static void start_game_suki() {
-    g_BattleWork->m_AC->m_SukiStep = 1;
+    g_BattleWork->m_AC->m_Suki.m_Step = 1;
     as::Context::current()->done();
 }
 static s32 wait_game_end_suki() {
     ACWork* ac = g_BattleWork->m_AC;
-    s32 step = ac->m_SukiStep;
+    s32 step = ac->m_Suki.m_Step;
     s32 rank;
     if (step == 7) {
-        rank = ac->m_SukiResult + 1;
+        rank = ac->m_Suki.m_Result + 1;
     }
     as::Context* context = as::Context::current();
     if (step != 7) {
@@ -737,7 +737,7 @@ static as::string set_weapon_suki(s32 count, const as::string& name) {
     return as::string(id);
 }
 static void star_stone_get_attack_point(s32 count, f32& x, f32& y, f32& z) {
-    math::Vec3& point = g_BattleWork->m_AC->m_SukiAttackPoints[count];
+    math::Vec3& point = g_BattleWork->m_AC->m_Suki.m_AttackPoints[count];
     x = point.get_x();
     y = point.get_y();
     z = point.get_z();
@@ -747,33 +747,28 @@ static void star_stone_get_attack_point(s32 count, f32& x, f32& y, f32& z) {
 static as::string get_img_name(s32 index) {
     ACWork* ac = g_BattleWork->m_AC;
     as::Context::current()->done();
-    return as::string(ac->m_SukiImageNames[index]);
+    return as::string(ac->m_Suki.m_ImageNames[index]);
 }
 // The star stone flies from above the attack point `index` towards the camera (step 9).
 // 0x71007f9910
 static void star_stone_attack_suki(s32 index) {
     ACWork* ac = g_BattleWork->m_AC;
-    ac->m_SukiStarStoneStep = 9;
-    ac->m_SukiStarStoneTimer = 0.0f;
-    ac->m_SukiStarStonePos.set_x(ac->m_SukiAttackPoints[index].get_x());
-    ac->m_SukiStarStonePos.set_y(ac->m_SukiAttackPoints[index].get_y());
-    // FAKE: z read as a plain float, so its address folds to one offset as in main (docs/FAKES.md).
-    ac->m_SukiStarStonePos.set_z(reinterpret_cast<const f32*>(&ac->m_SukiAttackPoints[index])[2]);
-    ac->m_SukiStarStonePos.set_y(ac->m_SukiStarStonePos.get_y() + 20.0f);
-    ac->m_SukiStarStonePos.set_w(0.0f);
-    // From gets its own w = 0 on the stone's vector (main inserts the lane twice).
-    ac->m_SukiStarStoneFrom._v = vsetq_lane_f32(0.0f, ac->m_SukiStarStonePos._v, 3);
+    ac->m_Suki.m_StarStone.m_Step = 9;
+    ac->m_Suki.m_StarStone.m_Frame = 0.0f;
+    ac->m_Suki.m_StarStone.m_Start.set_x(ac->m_Suki.m_AttackPoints[index].get_x());
+    ac->m_Suki.m_StarStone.m_Start.set_y(ac->m_Suki.m_AttackPoints[index].get_y());
+    ac->m_Suki.m_StarStone.m_Start.set_z(ac->m_Suki.m_AttackPoints[index].get_z());
+    ac->m_Suki.m_StarStone.m_Start.set_y(ac->m_Suki.m_StarStone.m_Start.get_y() + 20.0f);
+    ac->m_Suki.m_StarStone.m_Pos._v = vsetq_lane_f32(0.0f, ac->m_Suki.m_StarStone.m_Start._v, 3);
     math::Vec3 eye =
         math::Vec3(g_Wld->m_GfxObj->m_Scenes[1].m_Camera3d->m_View->m_Eye) / wld::btl::ui::g_DispScale;
-    math::Vec4 to(eye._v);
-    to.set_y(eye.get_y() + 50.0f);
-    to.set_z(eye.get_z() + 10.0f);
-    to.set_w(0.0f);
-    ac->m_SukiStarStoneTo = to;
+    eye.set_y(eye.get_y() + 50.0f);
+    eye.set_z(eye.get_z() + 10.0f);
+    ac->m_Suki.m_StarStone.m_End = eye;
     as::Context::current()->done();
 }
 static void wait_star_stone_attack_end() {
-    s32 step = g_BattleWork->m_AC->m_SukiStarStoneStep;
+    s32 step = g_BattleWork->m_AC->m_Suki.m_StarStone.m_Step;
     as::Context* context = as::Context::current();
     if (step != 8) {
         context->wait();
@@ -783,7 +778,7 @@ static void wait_star_stone_attack_end() {
 }
 // 0x71007f9b70
 static void end_suki() {
-    DeleteHandleObject(g_BattleWork->m_AC->m_SukiObject);
+    DeleteHandleObject(g_BattleWork->m_AC->m_Suki.m_StarStone.m_Star);
     as::Context::current()->done();
 }
 

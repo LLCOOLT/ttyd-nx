@@ -8,9 +8,11 @@
 #include <string>
 #include <vector>
 
+#include "fake.h"
 #include "fs/file.h"
 #include "fs/gfx_file.h"
 #include "fs/manager.h"
+#include "gfx/grid_light_probe.h"
 #include "gfx/manager.h"
 #include "nn/gfx/gfx_ResTexture.h"
 #include "fs/memory.h"
@@ -265,6 +267,19 @@ void UnloadProbes(GridLightProbe* probes) {
     probes->reset(false);
 }
 
+// FAKE: HasProbeHeader is an invented out-of-line helper for Renderer::calc 0x71003483c4, as the two above for
+// GfxObj::finalize: whether one of the search paths has the header of the probes `name`.
+bool HasProbeHeader(const GridLightProbe& probes, const char* name) {
+    char path[0x100];
+    for (const std::string& dir : probes.m_SearchPaths) {
+        snprintf(path, sizeof(path), "%s/%s.probe.header", dir.c_str(), name);
+        if (fs::g_Manager->exists(path)) {
+            return true;
+        }
+    }
+    return false;
+}
+
 // 0x71003bad74
 nn::gfx::DescriptorSlot GridLightProbe::findTexture(const char* name) const {
     return FindTextureSlot(m_Textures, name);
@@ -280,9 +295,51 @@ nn::gfx::DescriptorSlot GridLightProbe::findLevelTexture(const char* name) const
     return FindTextureSlot(textures, name);
 }
 
-// Whether the probes have their header and textures loaded (every copy is inlined).
+// FAKE: the reads of gfx/grid_light_probe.h (docs/FAKES.md): main has only inlined copies, made at the link.
+bool IsProbeHeaderLoaded(const GridLightProbe& probes) { return probes.m_Header != nullptr; }
+
 bool AreProbesLoaded(const GridLightProbe& probes) {
     return (probes.m_Header != nullptr) & (probes.m_Textures != nullptr);
+}
+
+// The header in use, for the two reads below.
+static inline const GridLightProbe::Header* SelectHeader(const GridLightProbe& probes) {
+    size_t index = probes.m_SubProbeIndex - 1;
+    const GridLightProbe::Header* header;
+    if (index < probes.m_SubProbes.size()) {
+        header = probes.m_SubProbes[index].m_Header;
+        FAKE_BARRIER();  // FAKE (docs/FAKES.md): keeps the two arms' loads apart, as main has them
+    } else {
+        header = probes.m_Header;
+    }
+    return header;
+}
+
+nn::util::Vector3fType GetProbeOrigin(const GridLightProbe& probes) {
+    const GridLightProbe::Header* header = SelectHeader(probes);
+    nn::util::Vector3fType origin;
+    nn::util::VectorLoad(&origin, *reinterpret_cast<const nn::util::Float3*>(header->m_Origin));
+    origin._v = vaddq_f32(origin._v, probes.m_BaseOffset._v);
+    return origin;
+}
+
+nn::util::Vector3fType GetProbeSpacing(const GridLightProbe& probes) {
+    const GridLightProbe::Header* header = SelectHeader(probes);
+    nn::util::Vector3fType spacing;
+    nn::util::VectorLoad(&spacing, *reinterpret_cast<const nn::util::Float3*>(header->m_Spacing));
+    return spacing;
+}
+
+std::string GetSubProbeName(const GridLightProbe& probes) {
+    size_t index = probes.m_SubProbeIndex - 1;
+    if (index < probes.m_SubProbes.size()) {
+        return probes.m_SubProbes[index].m_Name;
+    }
+    return std::string();
+}
+
+bool HasProbeShadowLight(const GridLightProbe& probes) {
+    return probes.m_Header != nullptr && probes.findTexture("shadowLight").IsValid();
 }
 
 void GridLightProbe::selectSubProbe(const char* name) {
@@ -318,6 +375,26 @@ void GridLightProbe::getSunColor(f32& red, f32& green, f32& blue) const {
     red = header->m_SunColor[0];
     green = header->m_SunColor[1];
     blue = header->m_SunColor[2];
+}
+
+bool GridLightProbe::getLightScale(f32& scale, f32& reference) const {
+    const Header* header = m_Header;
+    bool hasHeader = header != nullptr;
+    if (hasHeader) {
+        size_t index = m_SubProbeIndex - 1;
+        if (index < m_SubProbes.size()) {
+            const Header* sub = m_SubProbes[index].m_Header;
+            scale = sub->m_LightScale;
+            reference = sub->m_LightReference;
+            // FAKE: keeps the two arms' loads apart until this is inlined, where the assume folds away (main has
+            // both arms in one of TileBasedObj::calcPost's two copies)
+            __builtin_assume(&scale != &reference);
+        } else {
+            scale = header->m_LightScale;
+            reference = header->m_LightReference;
+        }
+    }
+    return hasHeader;
 }
 
 void GridLightProbe::getBakeSun(f32& azimuth, f32& altitude, f32& red, f32& green, f32& blue) const {

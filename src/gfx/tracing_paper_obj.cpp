@@ -19,6 +19,7 @@
 #include "gfx/shape.h"
 #include "gfx/tracing_paper_component.h"
 #include "gfx/util/state.h"
+#include "nn/util/util_MathTypes.h"
 
 namespace gfx {
 
@@ -381,45 +382,89 @@ f32 SrgbToLinear(f32 value) {
 // Writes `light` (lit along `direction`) as light `index` of `constants`.
 void SetSceneLight(TracingPaperObj::SceneConstants* constants, s32 index, const TracingPaperObj::Light& light,
                    f32 x, f32 y, f32 z) {
-    constants->m_LightColors[index][0] = light.m_Color._v[0];
-    constants->m_LightColors[index][1] = light.m_Color._v[1];
-    constants->m_LightColors[index][2] = light.m_Color._v[2];
-    constants->m_LightColors[index][3] = light.m_Enable ? light.m_Intensity : 0.0f;
+    f32 intensity = light.m_Enable ? light.m_Intensity : 0.0f;
+    f32 red = light.m_Color._v[0];
+    f32 green = light.m_Color._v[1];
+    f32 blue = light.m_Color._v[2];
+    constants->m_LightColors[index][0] = red;
+    constants->m_LightColors[index][1] = green;
+    constants->m_LightColors[index][2] = blue;
+    constants->m_LightColors[index][3] = intensity;
     constants->m_LightDirections[index][0] = x;
     constants->m_LightDirections[index][1] = y;
     constants->m_LightDirections[index][2] = z;
     constants->m_LightDirections[index][3] = 0.0f;
-    constants->m_LightAttens[index][0] = light.m_AttenFactor[0];
-    constants->m_LightAttens[index][1] = light.m_AttenFactor[1];
-    constants->m_LightAttens[index][2] = light.m_AttenFactor[2];
+    f32 atten0 = light.m_AttenFactor[0];
+    f32 atten1 = light.m_AttenFactor[1];
+    f32 atten2 = light.m_AttenFactor[2];
+    constants->m_LightAttens[index][0] = atten0;
+    constants->m_LightAttens[index][1] = atten1;
+    constants->m_LightAttens[index][2] = atten2;
     constants->m_LightAttens[index][3] = 0.0f;
 }
 
-// Writes light position `index` of `constants`: `face` moved by `offset` along the direction.
-void SetLightPosition(TracingPaperObj::LayerConstants* constants, s32 index, const f32 face[3], f32 offset, f32 x,
-                      f32 y, f32 z) {
-    constants->m_LightPositions[index][0] = face[0] + offset * x;
-    constants->m_LightPositions[index][1] = face[1] + offset * y;
-    constants->m_LightPositions[index][2] = face[2] + offset * z;
-    constants->m_LightPositions[index][3] = 1.0f;
+// The corners of the cube from -1 to 1: around the front face (z 1), then around the back face.
+const f32 BOX_CORNERS[8][3] = {
+    {-1.0f, 1.0f, 1.0f},  {-1.0f, -1.0f, 1.0f},  {1.0f, -1.0f, 1.0f},  {1.0f, 1.0f, 1.0f},
+    {-1.0f, 1.0f, -1.0f}, {-1.0f, -1.0f, -1.0f}, {1.0f, -1.0f, -1.0f}, {1.0f, 1.0f, -1.0f},
+};
+
+// The corners of `box`: the cube scaled by the half size, unrotated, moved to the middle.
+inline void CalcBoxCorners(nn::util::Vector3fType corners[8], const nn::g3d::Aabb& box) {
+    using namespace nn::util::neon;
+    float32x4_t center = vmulq_n_f32(vaddq_f32(box.min._v, box.max._v), 0.5f);
+    uint32x4_t half = vreinterpretq_u32_f32(vsubq_f32(box.max._v, center));
+    const uint32x4_t maskX = {0xffffffff, 0, 0, 0};
+    const uint32x4_t maskY = {0, 0xffffffff, 0, 0};
+    const uint32x4_t maskZ = {0, 0, 0xffffffff, 0};
+    float32x4x4_t scale;
+    scale.val[0] = vreinterpretq_f32_u32(vandq_u32(half, maskX));
+    scale.val[1] = vreinterpretq_f32_u32(vandq_u32(half, maskY));
+    scale.val[2] = vreinterpretq_f32_u32(vandq_u32(half, maskZ));
+    scale.val[3] = VectorZero();
+    float32x4x4_t placement;
+    placement.val[0] = VectorSet(1.0f, 0.0f, 0.0f);
+    placement.val[1] = VectorSet(0.0f, 1.0f, 0.0f);
+    placement.val[2] = VectorSet(0.0f, 0.0f, 1.0f);
+    placement.val[3] = center;
+    float32x4x4_t world = MatrixMultiply4x3(scale, placement);
+    for (s32 i = 0; i < 8; i++) {
+        corners[i]._v = VectorTransform(VectorSet(BOX_CORNERS[i][0], BOX_CORNERS[i][1], BOX_CORNERS[i][2]), world);
+    }
+}
+
+// The middle of a face, between its opposite corners `a` and `b`, moved by `offset` along `direction`.
+inline float32x4_t CalcLightPosition(const nn::util::Vector3fType& a, const nn::util::Vector3fType& b,
+                                     float32x4_t direction, f32 offset) {
+    float32x4_t middle = vmulq_n_f32(vaddq_f32(a._v, b._v), 0.5f);
+    return vaddq_f32(middle, vmulq_n_f32(direction, offset));
+}
+
+// Writes light position `index` of `constants`.
+inline void SetLightPosition(TracingPaperObj::LayerConstants* constants, s32 index,
+                             float32x4_t position) {
+    nn::util::Vector3fType vector = {position};
+    nn::util::VectorStore(&constants->m_LightPositions[index].m_Position, vector);
+    constants->m_LightPositions[index].m_W = 1.0f;
 }
 
 }  // namespace
 
-// Draft: main computes the faces' middles through an inlined box-corner helper (an identity
-// basis scaled by the half extent, then corner pairs averaged); the sums are written out here.
-// 0x71009d00a8
+// 0x71009d0a98
 void TracingPaperObj::calc() {
-    m_Models.clear();
+    m_Models.erase(m_Models.begin(), m_Models.end());
     if (m_IsDirty) {
         m_Groups.clear();
     }
     const Light& addLight0 = m_Lights[LIGHT_COUNT + 0];
     const Light& addLight1 = m_Lights[LIGHT_COUNT + 1];
-    s32 mode = ((addLight0.m_Enable && addLight0.m_Intensity > 0.0f) ||
-                (addLight1.m_Enable && addLight1.m_Intensity > 0.0f))
-                   ? 1
-                   : 0;
+    s32 mode;
+    if ((addLight0.m_Enable && addLight0.m_Intensity > 0.0f) ||
+        (addLight1.m_Enable && addLight1.m_Intensity > 0.0f)) {
+        mode = 1;
+    } else {
+        mode = 0;
+    }
     SceneObj* scene = m_Scene;
     scene->waitUpdateTask();
     for (ModelObj* model : scene->m_Models) {
@@ -433,9 +478,8 @@ void TracingPaperObj::calc() {
         component->m_Mode = mode;
         s32 layer = component->m_Layer;
         if (m_Groups.find(layer) == m_Groups.end()) {
-            models::CalcViewArg arg = {};
-            arg.m_Type = 1;
-            (m_Groups[layer] = std::move(arg)).reset();
+            m_Groups[layer] = models::CalcViewArg();
+            m_Groups[layer].reset();
         }
         if (m_IsDirty) {
             component->addLayerBounds(&m_Groups[layer]);
@@ -447,44 +491,39 @@ void TracingPaperObj::calc() {
     // The albedo colour is made linear before the buffer is mapped.
     f32 albedo[3] = {SrgbToLinear(m_AlbedoMulColor._v[0]), SrgbToLinear(m_AlbedoMulColor._v[1]),
                      SrgbToLinear(m_AlbedoMulColor._v[2])};
-    m_SceneBuffer.m_Current ^= 1;
-    SceneConstants* constants =
-        static_cast<SceneConstants*>(m_SceneBuffer.m_Buffers[m_SceneBuffer.m_Current].m_Buffer.Map());
+    SceneConstants* constants = m_SceneBuffer.map<SceneConstants>();
+    f32 threshold = m_AlphaTestThreshold;
     constants->m_AlbedoMulColor[0] = albedo[0];
     constants->m_AlbedoMulColor[1] = albedo[1];
     constants->m_AlbedoMulColor[2] = albedo[2];
-    constants->m_AlphaTestThreshold = m_AlphaTestThreshold;
+    constants->m_AlphaTestThreshold = threshold;
     SetSceneLight(constants, 0, m_Lights[LIGHT_FRONT], 0.0f, 0.0f, -1.0f);
     SetSceneLight(constants, 1, m_Lights[LIGHT_BACK], 0.0f, 0.0f, 1.0f);
     SetSceneLight(constants, 2, m_Lights[LIGHT_COUNT + 0], 0.0f, -1.0f, 0.0f);
     SetSceneLight(constants, 3, m_Lights[LIGHT_COUNT + 1], 0.0f, 1.0f, 0.0f);
-    constants->m_MaxLayerAlpha = m_MaxLayerAlpha;
     constants->m_LayerAlphaScale = m_LayerAlphaScale;
-    m_SceneBuffer.m_Buffers[m_SceneBuffer.m_Current].m_Buffer.FlushMappedRange(0, m_SceneBuffer.m_Size);
-    m_SceneBuffer.m_Buffers[m_SceneBuffer.m_Current].m_Buffer.Unmap();
+    constants->m_MaxLayerAlpha = m_MaxLayerAlpha;
+    m_SceneBuffer.unmap();
 
     s32 index = 0;
     for (auto group : m_Groups) {
-        const nn::g3d::Aabb& bounds = group.second.m_Bounds;
-        f32 center[3];
-        f32 half[3];
-        for (s32 i = 0; i < 3; i++) {
-            center[i] = (bounds.min._v[i] + bounds.max._v[i]) * 0.5f;
-            half[i] = bounds.max._v[i] - center[i];
-        }
-        const f32 front[3] = {center[0], center[1], center[2] + half[2]};
-        const f32 back[3] = {center[0], center[1], center[2] - half[2]};
-        const f32 top[3] = {center[0], center[1] + half[1], center[2]};
-        const f32 bottom[3] = {center[0], center[1] - half[1], center[2]};
+        nn::util::Vector3fType corners[8];
+        CalcBoxCorners(corners, group.second.m_Bounds);
+        float32x4_t front = CalcLightPosition(corners[0], corners[2], nn::util::neon::VectorSet(0.0f, 0.0f, -1.0f),
+                                             m_Lights[LIGHT_FRONT].m_Absorption);
+        float32x4_t back = CalcLightPosition(corners[4], corners[6], nn::util::neon::VectorSet(0.0f, 0.0f, 1.0f),
+                                            m_Lights[LIGHT_BACK].m_Absorption);
+        float32x4_t top = CalcLightPosition(corners[4], corners[3], nn::util::neon::VectorSet(0.0f, -1.0f, 0.0f),
+                                           m_Lights[LIGHT_COUNT + 0].m_Absorption);
+        float32x4_t bottom = CalcLightPosition(corners[5], corners[2], nn::util::neon::VectorSet(0.0f, 1.0f, 0.0f),
+                                              m_Lights[LIGHT_COUNT + 1].m_Absorption);
         UniformBuffer& buffer = m_LayerBuffers[index].m_Buffer;
-        buffer.m_Current ^= 1;
-        LayerConstants* layer = static_cast<LayerConstants*>(buffer.m_Buffers[buffer.m_Current].m_Buffer.Map());
-        SetLightPosition(layer, 0, front, m_Lights[LIGHT_FRONT].m_Absorption, 0.0f, 0.0f, -1.0f);
-        SetLightPosition(layer, 1, back, m_Lights[LIGHT_BACK].m_Absorption, 0.0f, 0.0f, 1.0f);
-        SetLightPosition(layer, 2, top, m_Lights[LIGHT_COUNT + 0].m_Absorption, 0.0f, -1.0f, 0.0f);
-        SetLightPosition(layer, 3, bottom, m_Lights[LIGHT_COUNT + 1].m_Absorption, 0.0f, 1.0f, 0.0f);
-        buffer.m_Buffers[buffer.m_Current].m_Buffer.FlushMappedRange(0, buffer.m_Size);
-        buffer.m_Buffers[buffer.m_Current].m_Buffer.Unmap();
+        LayerConstants* layer = buffer.map<LayerConstants>();
+        SetLightPosition(layer, 0, front);
+        SetLightPosition(layer, 1, back);
+        SetLightPosition(layer, 2, top);
+        SetLightPosition(layer, 3, bottom);
+        buffer.unmap();
         index++;
     }
 }

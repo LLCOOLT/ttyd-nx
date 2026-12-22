@@ -44,6 +44,7 @@
 #include "snd/snd.h"
 #include "sys/proc/proc.h"
 #include "ui/hud/items.h"
+#include "wld/btl/data/unit_data.h"
 #include "ui/manager.h"
 #include "wld/chr/pera_calculator.h"
 #include "wld/fld/data/item_data.h"
@@ -2159,6 +2160,27 @@ s32 winSetPartText(WinWork* wp, Layer* layer, const char* part, const char* node
         return 0;
     }
     return winCalcTextWidth(wp, layer, part, node, msgLabel, value0, value1);
+}
+
+// Plays `anim` on the layout of menu `menu`, whole or on part `part`. No body of these is left in main
+// either; the menus' functions that only pass `wp` on to them keep it as an argument.
+void winMenuPlayAnim(WinWork* wp, s32 menu, const char* anim, s32 channel, bool force, bool sync, bool stop) {
+    g_WinModel.m_Menus[menu].playAnim(anim, channel, force, sync, stop);
+}
+
+void winMenuPlayPartAnim(WinWork* wp, s32 menu, const char* part, const char* anim, s32 channel, bool force,
+                         bool sync, bool stop) {
+    g_WinModel.m_Menus[menu].playPartAnim(part, anim, channel, force, sync, stop);
+}
+
+// The weapon called `name`, null when there is none. No body is left in main either: the link
+// inlines it in the menus' units.
+const wld::btl::data::WEAPON* winGetWeapon(const char* name) {
+    const snd::fnd::StringFind<wld::btl::data::WEAPON>& table = wld::btl::data::g_WeaponTable;
+    u32 hash = snd::fnd::CalcCrc32(name, 0);
+    snd::fnd::StringFind<wld::btl::data::WEAPON>::SearchData** found =
+        table.Search(table.m_Sorted, table.m_Count, hash, name, 0);
+    return found != nullptr ? (*found)->m_Data : nullptr;
 }
 
 const char* const g_WinStoneNames[WIN_STONE_COUNT] = {

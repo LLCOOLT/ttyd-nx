@@ -2,6 +2,7 @@
 // the spin's hit tests (src/wld/col/hammer_hit.cpp, src/wld/fld/player/state/hammer_kaiten_swing.cpp).
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <vector>
 
@@ -16,31 +17,55 @@
 namespace wld {
 namespace col {
 
-// 0x710090c990
+// 0x710090d380
+// Places the seven points of the head's ring and the two of its edge at every pose, lowers the poses whose head
+// goes over 4.9, and takes the box around the whole path, turned about the character too.
 void HammerSweep::init(const std::vector<math::Mtx43>& poses) {
-    m_Frames.clear();
-    std::vector<math::Mtx43> copies(poses);
-    u64 count = copies.size();
-    std::vector<math::Vec3> headPoints(count * HAMMER_HEAD_POINTS);
-    std::vector<math::Vec3> edgePoints(count * HAMMER_EDGE_POINTS);
-    std::vector<math::Vec3> dirs(count);
-
-    math::Vec3 low(0.0f, 0.0f, 0.0f);
     math::Vec3 high(0.0f, 0.0f, 0.0f);
+    m_Frames.clear();
+    u64 count = poses.size();
+    std::vector<math::Mtx43> copies(count);
+    {
+        std::vector<std::array<math::Vec3, HAMMER_HEAD_POINTS>> headPoints(count);
+        std::vector<std::array<math::Vec3, HAMMER_EDGE_POINTS>> edgePoints(count);
+        std::vector<math::Vec3> dirs(count);
+        for (u64 i = 0; i < count; i++) {
+            copies[i] = poses[i];
+        }
 
-    if (count > 0) {
+        math::Vec3 low(0.0f, 0.0f, 0.0f);
+        bool inited = false;
+        // FAKE: the two temporaries of `high`: main picks x and y between two loaded vectors, and only z by address.
+        auto extend = [&](const math::Vec3& p) {
+            if (!inited) {
+                inited = true;
+                // FAKE: set_z written out: main builds `low` from the lowered point and `high` from the loaded one.
+                low.set_x(p.get_x());
+                low.set_y(p.get_y());
+                low._v = vsetq_lane_f32(p.get_z(), low._v, 2);
+                low._v = vsetq_lane_f32(0.0f, low._v, 3);
+                high = p;
+            } else {
+                low.set_x((low.get_x() > p.get_x() ? p : low).get_x());
+                low.set_y((low.get_y() > p.get_y() ? p : low).get_y());
+                low.set_z((low.get_z() > p.get_z() ? p : low).get_z());
+                high.set_x((high.get_x() < p.get_x() ? math::Vec3(p) : high).get_x());
+                high.set_y((high.get_y() < p.get_y() ? math::Vec3(p) : high).get_y());
+                high.set_z((high.get_z() < p.get_z() ? p : high).get_z());
+            }
+        };
+
         const f32 stepAngle = (nn::util::FloatPi + nn::util::FloatPi) / 6.0f;
         for (u64 i = 0; i < count; i++) {
             math::Mtx43& pose = copies[i];
             f32 maxDrop = 0.0f;
             for (s32 k = 0; k < HAMMER_HEAD_POINTS; k++) {
-                f32 s, c;
-                nn::util::SinCosEst(&s, &c, stepAngle * static_cast<f32>(k));
-                math::Vec3 local = (k == 6) ? math::Vec3(0.0f, 0.0f, 0.0f)
-                                            : math::Vec3(s * 0.9f, c * 0.9f, 0.0f);
-                math::Vec3 point = pose.get_axis_x() * local.get_x() + pose.get_axis_y() * local.get_y() +
-                                   pose.get_axis_z() * local.get_z() + pose.get_axis_w();
-                headPoints[i * HAMMER_HEAD_POINTS + k] = point;
+                f32 angle = stepAngle * static_cast<f32>(k);
+                math::Vec3 ring = math::Vec3(-nn::util::SinEst(angle), nn::util::CosEst(angle), 0.0f) * 0.9f;
+                // The last point is the centre.
+                math::Vec3 local(k == 6 ? nn::util::neon::VectorZero() : ring._v);
+                math::Vec3 point = pose.Transform(local);
+                headPoints[i][k] = point;
                 f32 drop = point.get_y() - 4.9f;
                 if (maxDrop < drop) {
                     maxDrop = drop;
@@ -48,62 +73,54 @@ void HammerSweep::init(const std::vector<math::Mtx43>& poses) {
             }
 
             math::Vec3 w = pose.get_axis_w();
+            // FAKE: keeps the store of the whole vector (main); without it VectorCombine stores y alone.
+            FAKE_BARRIER();
             w.set_y(w.get_y() - maxDrop);
             pose.set_axis_w(w);
 
             for (s32 k = 0; k < HAMMER_HEAD_POINTS; k++) {
-                math::Vec3& p = headPoints[i * HAMMER_HEAD_POINTS + k];
+                math::Vec3& p = headPoints[i][k];
                 p.set_y(p.get_y() - maxDrop);
-                if (i == 0 && k == 0) {
-                    low = p;
-                    high = p;
-                } else {
-                    low = math::Vec3(std::min(low.get_x(), p.get_x()), std::min(low.get_y(), p.get_y()),
-                                     std::min(low.get_z(), p.get_z()));
-                    high = math::Vec3(std::max(high.get_x(), p.get_x()), std::max(high.get_y(), p.get_y()),
-                                      std::max(high.get_z(), p.get_z()));
-                }
+                extend(p);
             }
 
-            edgePoints[i * HAMMER_EDGE_POINTS + 0] = pose.get_axis_y() * -2.5f + pose.get_axis_z() * -0.85f + pose.get_axis_w();
-            edgePoints[i * HAMMER_EDGE_POINTS + 1] = pose.get_axis_z() * -0.85f + pose.get_axis_w();
+            edgePoints[i][0] = pose.Transform(math::Vec3(0.0f, -2.5f, -0.85f));
+            edgePoints[i][1] = pose.Transform(math::Vec3(0.0f, 0.0f, -0.85f));
         }
 
         for (u64 i = 0; i < count; i++) {
-            if (i + 1 < count) {
+            if (count - 1 > i) {
                 dirs[i] = copies[i + 1].get_axis_w() - copies[i].get_axis_w();
             } else {
                 dirs[i] = math::Vec3::Zero();
             }
         }
-    }
 
-    math::Vec3 negHigh(-high.get_x(), high.get_y(), -high.get_z());
-    math::Vec3 negLow(-low.get_x(), low.get_y(), -low.get_z());
-    math::Vec3 boxMin(std::min({low.get_x(), negHigh.get_x(), negLow.get_x()}),
-                      std::min({low.get_y(), negHigh.get_y(), negLow.get_y()}),
-                      std::min({low.get_z(), negHigh.get_z(), negLow.get_z()}));
-    math::Vec3 boxMax(std::max({high.get_x(), negHigh.get_x(), negLow.get_x()}),
-                      std::max({high.get_y(), negHigh.get_y(), negLow.get_y()}),
-                      std::max({high.get_z(), negHigh.get_z(), negLow.get_z()}));
-    m_Center = (boxMin + boxMax) * 0.5f;
-    math::Vec3 half = (boxMax - boxMin) * 0.5f;
-    m_Extent = math::Vec3(fabsf(half.get_x()), fabsf(half.get_y()), fabsf(half.get_z()));
+        // The box turned by half a turn and by a quarter both ways.
+        math::Vec3 lo = low;
+        math::Vec3 hi = high;
+        extend(math::Vec3(-lo.get_x(), lo.get_y(), -lo.get_z()));
+        extend(math::Vec3(-hi.get_x(), hi.get_y(), -hi.get_z()));
+        extend(math::Vec3(lo.get_z(), lo.get_y(), lo.get_x()));
+        extend(math::Vec3(hi.get_z(), hi.get_y(), hi.get_x()));
+        extend(math::Vec3(-lo.get_z(), lo.get_y(), -lo.get_x()));
+        extend(math::Vec3(-hi.get_z(), hi.get_y(), -hi.get_x()));
+        m_Center = (low + high) * 0.5f;
+        m_Extent = (high - low) / 2.0f;
 
-    m_Frames.resize(count);
-    for (u64 i = 0; i < count; i++) {
-        HammerSweepFrame& frame = m_Frames[i];
-        *reinterpret_cast<math::Mtx43*>(&frame) = copies[i];
-        for (s32 k = 0; k < HAMMER_HEAD_POINTS; k++) {
-            frame.m_Head[k] = headPoints[i * HAMMER_HEAD_POINTS + k];
+        m_Frames.resize(count);
+        for (u64 i = 0; i < count; i++) {
+            *reinterpret_cast<math::Mtx43*>(&m_Frames[i]) = copies[i];
+            std::copy(headPoints[i].begin(), headPoints[i].end(), m_Frames[i].m_Head);
+            std::copy(edgePoints[i].begin(), edgePoints[i].end(), m_Frames[i].m_Edge);
+            m_Frames[i].m_RestA = static_cast<f32>(i);
+            m_Frames[i].m_RestC = dirs[i].Length();
+            m_Frames[i].m_RestB = dirs[i];
         }
-        for (s32 k = 0; k < HAMMER_EDGE_POINTS; k++) {
-            frame.m_Edge[k] = edgePoints[i * HAMMER_EDGE_POINTS + k];
-        }
-        frame.m_RestA = static_cast<f32>(i);
-        frame.m_RestB = dirs[i];
-        frame.m_RestC = dirs[i].Length();
     }
+    // FAKE: `high` outlives the block and the barrier keeps the end of the function one block in the unit's own
+    // compile, so main's last store of `high` (dead) stays.
+    FAKE_BARRIER();
 }
 
 // 0x710090d92c

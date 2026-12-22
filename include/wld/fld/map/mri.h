@@ -1026,8 +1026,8 @@ extern __attribute__((visibility("hidden"))) f32 g_PuniRetraceCount;  // 0x71025
 // 0x71025e1f90).
 extern bool g_PuniTurnByCameraA;  // 0x71025e1fa0
 extern bool g_PuniTurnByCameraB;  // 0x71025e1fa4
-extern __attribute__((visibility("hidden"))) bool g_PuniMoveAreaA;      // 0x71025e1f8c
-extern __attribute__((visibility("hidden"))) bool g_PuniMoveAreaB;      // 0x71025e1f90
+extern bool g_PuniMoveAreaA;     // 0x71025e1f8c
+extern bool g_PuniMoveAreaB;     // 0x71025e1f90
 // Puni::m_HitKind: a hit that is no floor, updraft or water (the squad manager's hit tests).
 const s32 PUNI_HIT_OTHER = 4;
 

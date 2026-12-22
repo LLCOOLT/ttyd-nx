@@ -7,12 +7,15 @@
 #include "as/manager.h"
 #include "collision/shape/shape.h"
 #include "dbg/draw_manager.h"
+#include "dbg/graph.h"
+#include "dbg/debug_window.h"
 #include "dbg/manager.h"
 #include "eft/manager.h"
 #include "fade/fade.h"
 #include "font/manager.h"
 #include "fs/manager.h"
 #include "gfx/manager.h"
+#include "global/c_collision_scene.h"
 #include "gfx/task.h"
 #include "mov/manager.h"
 #include "mem/manager.h"
@@ -24,6 +27,7 @@
 #include "nn/settings/settings_Language.h"
 #include "nn/time/time_Api.h"
 #include "pouch/pouch.h"
+#include "pouch/switch.h"
 #include "save/manager.h"
 #include "scene/manager.h"
 #include "scene/scene.h"
@@ -43,6 +47,7 @@
 #include "wld/fld/cases/manager.h"
 #include "wld/fld/manager.h"
 #include "wld/manager.h"
+#include "wld/res/manager.h"
 
 namespace nn {
 namespace oe {
@@ -56,20 +61,16 @@ Result Initialize();
 }  // namespace time
 }  // namespace nn
 
-namespace as {
 namespace dbg {
 namespace text {
 void Main();
 }  // namespace text
-namespace graph {
-void Main();
-}  // namespace graph
 }  // namespace dbg
-}  // namespace as
 
 namespace ui {
 namespace hud {
 void CounterMain();
+extern __attribute__((visibility("hidden"))) bool g_CounterReady;
 }  // namespace hud
 }  // namespace ui
 
@@ -85,6 +86,7 @@ void InitializeHandles();
 // (0x7102525000 onward; main reaches them directly from here and through the GOT elsewhere).
 namespace snd {
 Manager* g_Manager;
+GogoS* g_GogoS;  // 0x7102525030
 }  // namespace snd
 namespace save {
 Manager* g_Manager;
@@ -93,6 +95,12 @@ namespace sys {
 namespace proc {
 Manager* g_Manager;
 }  // namespace proc
+namespace fiber {
+Manager* g_Manager;  // 0x7102525010
+}  // namespace fiber
+namespace time {
+Manager* g_TimeManager;  // 0x7102525028
+}  // namespace time
 }  // namespace sys
 namespace scene {
 Manager* g_Manager;
@@ -100,6 +108,7 @@ Manager* g_Manager;
 wld::Manager* g_Wld;
 namespace pouch {
 PouchData* g_PouchData;
+Switch* g_Switch;
 }  // namespace pouch
 namespace msg {
 Manager* g_Manager;
@@ -128,6 +137,10 @@ namespace mov {
 Manager* g_Manager;
 }  // namespace mov
 namespace wld {
+namespace res {
+Manager* g_ResManager;  // 0x71025250a0
+}  // namespace res
+Manager* g_Manager;  // 0x710251c820: g_Wld again, which nothing else reads
 namespace fld {
 Manager* g_Manager;
 }  // namespace fld
@@ -139,6 +152,32 @@ Manager* g_Manager;
 }  // namespace mem
 
 namespace sys {
+
+// A text and its buffer, emptied first thing and not used again (0x710251c518).
+struct StartText {
+    // Empties it.
+    void reset() {
+        m_IsSet = false;
+        m_Code = 0;
+        m_Data = nullptr;
+        m_Length = 0;
+        m_Text = m_Buffer;
+    }
+
+    bool m_IsSet;
+    u32 pad_04;
+    s32 m_Code;
+    void* m_Data;
+    s32 m_Length;
+    char* m_Text;
+    char m_Buffer[0x200];
+};
+extern StartText g_StartText;  // another unit's: main reaches it through the GOT
+
+// Two objects without members that nothing reads (0x7102520580, 0x71025114f8).
+struct EmptyObject {};
+EmptyObject* g_EmptyObject;
+EmptyObject* g_EmptyObject2;
 
 // The frame counter (0x7102520810): hidden, main reads it with adrp from other units.
 __attribute__((visibility("hidden"))) u32 g_Counter;
@@ -294,15 +333,96 @@ __attribute__((noinline)) void SetSystemFlag(u32 flags, bool on) {
 
 }  // namespace sys
 
+// The constructors main has inlined in StartGame, kept here while it is not matched: their classes' headers
+// are included widely.
+namespace {
+
+struct NewProcManager : sys::proc::Manager {
+    NewProcManager() {
+        m_Current = nullptr;
+        m_IsRunning = false;
+        pad_30 = 0x20;
+        m_NextName = nullptr;
+        m_NextPriority = 0;
+    }
+};
+
+// What TProc's constructor would do: a copy of `function`, as TProc2's keeps one.
+inline sys::proc::TProc* MakeTProc(void* memory, const std::function<bool()>& function) {
+    sys::proc::TProc* proc = new (memory) sys::proc::TProc;
+    new (&proc->m_Function) std::function<bool()>(function);
+    return proc;
+}
+
+// sys::proc::Manager::CreateMethodChild for a method that tells whether to go on (a TProc).
+template <class T>
+inline void CreateMethodChild(const char* name, u16 priority, bool (T::*method)(), T* object) {
+    sys::proc::Manager* manager = sys::proc::g_Manager;
+    sys::proc::Proc* parent = manager->m_Current;
+    manager->m_NextName = name;
+    manager->m_NextPriority = priority;
+    sys::proc::TProc* proc =
+        MakeTProc(manager->Alloc(sizeof(sys::proc::TProc), sys::proc::Manager::LINK_CHILD), std::bind(method, object));
+    manager->m_Current = parent;
+    manager->m_Lists[1].push_back(*proc);
+}
+
+struct NewSwitch : pouch::Switch {
+    NewSwitch() { memset(pad_140, 0, sizeof(pad_140)); }
+};
+
+struct NewSceneParams : scene::Params {
+    NewSceneParams() {
+        for (s32 i = 0; i < RECORD_COUNT; i++) {
+            m_Records[i].name[0] = '\0';
+        }
+    }
+};
+
+// CollisionMap with its members' initial values.
+struct NewCollisionMap {
+    std::vector<std::weak_ptr<collision::mesh::MeshData>> m_Meshes;
+    u32 pad_18 = 0;
+    std::shared_ptr<collision::hit::CheckCTree> m_Tree;
+    const std::vector<wld::chr::Chr*>* m_Chrs = nullptr;
+    std::unique_ptr<CollisionMap::ObjTree> m_ObjTree;
+    CollisionResult m_LastResult = CollisionResult();
+    std::deque<math::Vec3> m_SafetyZones;
+    std::unique_ptr<CMeshWiiU> m_YLimit;
+    util::TypeDispatcher<bool, math::Vec3&> m_PosDispatcher;
+    util::TypeDispatcher<bool> m_Dispatcher;
+    std::vector<std::function<bool(f32)>> m_Tasks;
+};
+static_assert(sizeof(NewCollisionMap) == sizeof(CollisionMap), "NewCollisionMap");
+
+// Registers the tests that also give the push out of the other shape (the name is invented after
+// collision::shape::RegisterHitTests).
+inline void RegisterPushTests(util::TypeDispatcher<bool, math::Vec3&>& dispatcher) {
+    using namespace collision::shape;
+    dispatcher.addfunc_single<AABB, AACylinder>(CalcPush);
+    dispatcher.addfunc_single<AACylinder, AABB>(CalcPush);
+    dispatcher.addfunc_both<AACylinder, AACylinder>(CalcPush);
+    dispatcher.addfunc_single<AACylinder, YAOBB>(CalcPush);
+    dispatcher.addfunc_single<YAOBB, AACylinder>(CalcPush);
+}
+
+struct NewCollisionWorld : CollisionWorld {
+    NewCollisionWorld() {
+        m_Scene = reinterpret_cast<CollisionMap*>(new NewCollisionMap);
+        m_MapHitShape = nullptr;
+        RegisterPushTests(m_Scene->m_PosDispatcher);
+        collision::shape::RegisterHitTests(m_Scene->m_Dispatcher);
+    }
+};
+
+}  // namespace
+
 // 0x7100329608
 bool dbg::Manager::main() {
     return true;
 }
 
 // 0x71003275e0
-// TODO: only the opening is written: the SDK set-up, the language, the notification thread.
-// The rest (8 KB: the managers' creation, the processes of the frame with their profiler
-// labels, from "sys::NotificationMessage" and "gfx->postUpdate" to "dbg->main") is not drafted.
 void StartGame() {
     nn::oe::Initialize();
     nn::oe::SetPerformanceConfiguration(nn::oe::PerformanceMode_Normal, 0x20004);
@@ -310,15 +430,17 @@ void StartGame() {
     nn::oe::SetCpuBoostMode(nn::oe::CpuBoostMode_FastLoad);
     nn::os::SetThreadCoreMask(nn::os::GetCurrentThread(), 0, 1);
 
+    sys::g_StartText.reset();
     nn::time::Initialize();
     sys::g_Language = static_cast<nn::settings::Language>(0);
-    nn::settings::LanguageCode desired = nn::oe::GetDesiredLanguage();
-    nn::settings::LanguageCode available[32];
-    s32 availableCount = nn::settings::GetAvailableLanguageCodes(available, 32);
-    for (s32 i = 0; i < availableCount; i++) {
-        if (strcmp(desired.string, available[i].string) == 0) {
-            sys::g_Language = static_cast<nn::settings::Language>(i);
-            break;
+    {
+        nn::settings::LanguageCode desired = nn::oe::GetDesiredLanguage();
+        nn::settings::LanguageCode available[32];
+        s32 availableCount = nn::settings::GetAvailableLanguageCodes(available, 32);
+        for (s32 i = 0; i < availableCount; i++) {
+            if (strcmp(desired.string, available[i].string) == 0) {
+                sys::g_Language = static_cast<nn::settings::Language>(i);
+            }
         }
     }
 
@@ -338,48 +460,36 @@ void StartGame() {
 
     fs::g_Manager = new fs::Manager();
     hid::g_Manager = new hid::Manager();
-    gfx::g_Manager = new gfx::Manager();
-    gfx::g_Manager->initialize();
-    sys::time::g_Manager = sys::time::Manager::Create();
+    // Its constructor sets gfx::g_Manager.
+    (new gfx::Manager())->initialize();
+    sys::proc::g_Manager = new NewProcManager;
+    sys::time::g_TimeManager = sys::time::Manager::Create();
     sys::fiber::g_Manager = new sys::fiber::Manager();
-    sys::proc::g_Manager = new sys::proc::Manager();
 
-    // collision::shape::RegisterHitTests(...)
-    g_CollisionScene = new CollisionWorld();
-    collision::shape::RegisterHitTests(g_CollisionScene->m_Scene->m_Dispatcher);
+    g_CollisionScene = new NewCollisionWorld;
+    sys::g_EmptyObject = new sys::EmptyObject;
 
     eft::g_Manager = new eft::Manager();
     save::g_Manager = new save::Manager();
     msg::g_Manager = new msg::Manager();
-    dbg::DrawManager* drawMgr = new dbg::DrawManager();
-    (void)drawMgr;
+    // The debug tools' manager holds the draw manager and nothing else.
+    dbg::Manager* dbgManager = reinterpret_cast<dbg::Manager*>(new dbg::DrawManager());
     snd::Setup();
     as::Manager::create();
+    sys::g_EmptyObject2 = new sys::EmptyObject;
+    dbg::g_Graphs.clear();
 
     {
-        sys::proc::Proc* parent = sys::proc::g_Manager->m_Current;
-        sys::proc::g_Manager->m_NextName = "g_Scene->main";
-        sys::proc::g_Manager->m_NextPriority = 0x14;
-        // Placement new scene::Manager() omitted: referencing _ZTVN5scene7ManagerE from this TU
-        // prevents ThinLTO from internalizing the vtable in scene/manager.cpp (+4B in ~Manager).
-        scene::g_Manager = static_cast<scene::Manager*>(
-            sys::proc::g_Manager->Alloc(sizeof(scene::Manager), sys::proc::Manager::LINK_CHILD));
-        scene::g_Manager->m_Entries = scene::g_SceneEntries;
-        scene::g_Manager->m_ChangeRequest = true;
-        scene::g_Manager->m_HasNextEntry = false;
-        scene::g_Manager->m_NextEntry = nullptr;
-        scene::g_Manager->m_CurrentEntry = nullptr;
-        scene::g_Manager->m_PrevEntry = nullptr;
-        scene::g_Manager->m_Scene = nullptr;
-        scene::g_Manager->m_NextLabel = nullptr;
-        scene::g_Manager->m_LabelSet = false;
-        scene::g_Manager->m_Tick = 0;
-        scene::g_Manager->m_Params.reset(new scene::Params());
-        for (s32 i = 0; i < scene::Params::RECORD_COUNT; i++) {
-            scene::g_Manager->m_Params->m_Records[i].name[0] = '\0';
-        }
-        sys::proc::g_Manager->m_Current = parent;
-        sys::proc::g_Manager->m_Lists[1].push_back(*scene::g_Manager);
+        sys::proc::Manager* procs = sys::proc::g_Manager;
+        sys::proc::Proc* parent = procs->m_Current;
+        procs->m_NextName = "g_Scene->main";
+        procs->m_NextPriority = 0x14;
+        scene::Manager* manager =
+            new (procs->Alloc(sizeof(scene::Manager), sys::proc::Manager::LINK_CHILD)) scene::Manager;
+        new (&manager->m_Params) std::unique_ptr<scene::Params>(new NewSceneParams);
+        procs->m_Current = parent;
+        procs->m_Lists[1].push_back(*manager);
+        scene::g_Manager = manager;
     }
     sys::proc::g_Manager->CreateMethodChild("g_Fiber->main", 0x20, &sys::fiber::Manager::main, sys::fiber::g_Manager);
     sys::proc::g_Manager->CreateMethodChild("g_Save->main", 0x20, &save::Manager::main, save::g_Manager);
@@ -387,112 +497,93 @@ void StartGame() {
     sys::proc::g_Manager->CreateMethodChild("gfx->main", 0x28, &gfx::Manager::calc, gfx::g_Manager);
     sys::proc::g_Manager->CreateMethodChild("gfx->postMain", 0x2a, &gfx::Manager::calcPostRenderObjs, gfx::g_Manager);
     sys::proc::g_Manager->CreateMethodChild("gfx->draw", 0x120, &gfx::Manager::draw, gfx::g_Manager);
-    sys::proc::g_Manager->CreateMethodChild("g_Time->main", 0x122, &sys::time::Manager::Update, sys::time::g_Manager);
+    sys::proc::g_Manager->CreateMethodChild("g_Time->main", 0x122, &sys::time::Manager::Update, sys::time::g_TimeManager);
     sys::proc::g_Manager->CreateFunctionChild("sys::NotificationMessage", 0x124, sys::NotificationMessage);
     sys::proc::g_Manager->CreateMethodChild("gfx->postUpdate", 0x126, &gfx::Manager::main, gfx::g_Manager);
-    {
-        sys::proc::Proc* parent = sys::proc::g_Manager->m_Current;
-        sys::proc::g_Manager->m_NextName = "g_Hid->main";
-        sys::proc::g_Manager->m_NextPriority = 0;
-        sys::proc::TProc* proc =
-            new (sys::proc::g_Manager->Alloc(sizeof(sys::proc::TProc), sys::proc::Manager::LINK_CHILD))
-                sys::proc::TProc();
-        proc->m_Function = std::bind(&hid::Manager::main, hid::g_Manager);
-        sys::proc::g_Manager->m_Current = parent;
-        sys::proc::g_Manager->m_Lists[1].push_back(*proc);
-    }
+    CreateMethodChild("g_Hid->main", 0, &hid::Manager::main, hid::g_Manager);
     sys::proc::g_Manager->CreateMethodChild("g_Collision->main", 0x10, &CollisionWorld::main, g_CollisionScene);
-    sys::proc::g_Manager->CreateChild<sys::proc::TProc2>("g_SndGogoS->main", 0x1, std::function<void()>());
-    sys::proc::g_Manager->CreateChild<sys::proc::TProc2>("g_SndGogoS->postMain", 0x28, std::function<void()>());
+    sys::proc::g_Manager->CreateMethodChild("g_SndGogoS->main", 0x1, &snd::GogoS::Update, snd::g_GogoS);
+    sys::proc::g_Manager->CreateMethodChild("g_SndGogoS->postMain", 0x28, &snd::GogoS::UpdateEnv, snd::g_GogoS);
     sys::proc::g_Manager->CreateMethodChild("g_Snd->main", 0x1, &snd::Manager::Update, snd::g_Manager);
     sys::proc::g_Manager->CreateMethodChild("g_AS->main", 0xa, &as::Manager::updateThreaded, as::g_Manager);
     sys::proc::g_Manager->CreateMethodChild("g_AS->postMain", 0xc, &as::Manager::postMain, as::g_Manager);
 
-    dbg::Manager* dbgMgr = new dbg::Manager();
-    {
-        sys::proc::Proc* parent = sys::proc::g_Manager->m_Current;
-        sys::proc::g_Manager->m_NextName = "dbg->main";
-        sys::proc::g_Manager->m_NextPriority = 0x1;
-        sys::proc::TProc* proc =
-            new (sys::proc::g_Manager->Alloc(sizeof(sys::proc::TProc), sys::proc::Manager::LINK_CHILD))
-                sys::proc::TProc();
-        proc->m_Function = std::bind(&dbg::Manager::main, dbgMgr);
-        sys::proc::g_Manager->m_Current = parent;
-        sys::proc::g_Manager->m_Lists[1].push_back(*proc);
-    }
-    sys::proc::g_Manager->CreateFunctionChild("as::dbg::text::Main", 0x2c, as::dbg::text::Main);
-    sys::proc::g_Manager->CreateFunctionChild("as::dbg::graph::Main", 0x2c, as::dbg::graph::Main);
+    CreateMethodChild("dbg->main", 0x1, &dbg::Manager::main, dbgManager);
+    sys::proc::g_Manager->CreateFunctionChild("as::dbg::text::Main", 0x2c, dbg::text::Main);
+    sys::proc::g_Manager->CreateFunctionChild("as::dbg::graph::Main", 0x2c, dbg::DebugWindow::Update);
 
-    eft::g_Manager->initialize(sys::time::g_Manager);
+    eft::g_Manager->initialize(sys::time::g_TimeManager);
     sys::proc::g_Manager->CreateMethodChild("g_Eft->main", 0x29, &eft::Manager::main, eft::g_Manager);
 
     fade::g_Manager = new fade::Manager();
-    {
-        sys::proc::Proc* parent = sys::proc::g_Manager->m_Current;
-        sys::proc::g_Manager->m_NextName = "g_Fade->main";
-        sys::proc::g_Manager->m_NextPriority = 0x64;
-        sys::proc::TProc* proc =
-            new (sys::proc::g_Manager->Alloc(sizeof(sys::proc::TProc), sys::proc::Manager::LINK_CHILD))
-                sys::proc::TProc();
-        proc->m_Function = std::bind(&fade::Manager::main, fade::g_Manager);
-        sys::proc::g_Manager->m_Current = parent;
-        sys::proc::g_Manager->m_Lists[1].push_back(*proc);
-    }
+    CreateMethodChild("g_Fade->main", 0x64, &fade::Manager::main, fade::g_Manager);
 
     font::g_Manager = new font::Manager();
     font::g_Manager->load();
     sys::proc::g_Manager->CreateMethodChild("g_Font->main", 0x64, &font::Manager::main, font::g_Manager);
 
-    pouch::g_PouchData = new pouch::PouchData();
-    ::g_Wld = new wld::Manager();
+    // The pouch starts out zeroed.
+    void* pouch = operator new(sizeof(pouch::PouchData));
+    memset(pouch, 0, sizeof(pouch::PouchData));
+    pouch::g_PouchData = new (pouch) pouch::PouchData;
+    pouch::g_Switch = new NewSwitch;
+    ::g_Wld = wld::g_Manager = new wld::Manager();
     ::g_Wld->initialize();
     sys::proc::g_Manager->CreateMethodChild("g_Wld->main", 0xb, &wld::Manager::main, ::g_Wld);
     sys::proc::g_Manager->CreateMethodChild("g_Wld->debugMain", 0x2a, &wld::Manager::debugMain, ::g_Wld);
+    wld::res::g_ResManager = ::g_Wld->m_ResManager;
+    wld::fld::g_Manager = ::g_Wld->m_FldManager;
     sys::proc::g_Manager->CreateMethodChild("g_Msg->main", 0x9, &msg::Manager::update, msg::g_Manager);
 
     {
-        sys::proc::Proc* parent = sys::proc::g_Manager->m_Current;
-        sys::proc::g_Manager->m_NextName = "g_UI->Main";
-        sys::proc::g_Manager->m_NextPriority = 0x27;
-        ui::SceneNodes* sceneNodes = new (sys::proc::g_Manager->Alloc(sizeof(ui::SceneNodes), sys::proc::Manager::LINK_CHILD))
-            ui::SceneNodes();
-        sys::proc::g_Manager->m_Current = parent;
-        sys::proc::g_Manager->m_Lists[1].push_back(*sceneNodes);
-        sceneNodes->addNode("root");
+        sys::proc::Manager* procs = sys::proc::g_Manager;
+        sys::proc::Proc* parent = procs->m_Current;
+        procs->m_NextName = "g_UI->Main";
+        procs->m_NextPriority = 0x27;
+        ui::SceneNodes* sceneNodes = new (procs->Alloc(sizeof(ui::SceneNodes), sys::proc::Manager::LINK_CHILD))
+            ui::SceneNodes;
+        sceneNodes->m_First = nullptr;
+        ui::InitSceneNodes(sceneNodes);
+        procs->m_Current = parent;
+        procs->m_Lists[1].push_back(*sceneNodes);
         ui::g_SceneNodes = sceneNodes;
     }
 
     {
-        sys::proc::Proc* parent = sys::proc::g_Manager->m_Current;
-        sys::proc::g_Manager->m_NextName = "g_Movie->main";
-        sys::proc::g_Manager->m_NextPriority = 0x63;
-        mov::g_Manager = new (sys::proc::g_Manager->Alloc(sizeof(mov::Manager), sys::proc::Manager::LINK_CHILD))
+        sys::proc::Manager* procs = sys::proc::g_Manager;
+        sys::proc::Proc* parent = procs->m_Current;
+        procs->m_NextName = "g_Movie->main";
+        procs->m_NextPriority = 0x63;
+        mov::Manager* manager = new (procs->Alloc(sizeof(mov::Manager), sys::proc::Manager::LINK_CHILD))
             mov::Manager();
-        sys::proc::g_Manager->m_Current = parent;
-        sys::proc::g_Manager->m_Lists[1].push_back(*mov::g_Manager);
+        procs->m_Current = parent;
+        procs->m_Lists[1].push_back(*manager);
+        mov::g_Manager = manager;
     }
 
     ui::hud::InitMessageWindows();
     sys::proc::g_Manager->CreateFunctionChild("ui::hud::windowMain", 0x27, ui::hud::UpdateMessageWindows);
     ui::hud::g_CounterReady = true;
-    ui::hud::g_CounterEntries = new ui::hud::CounterEntry[ui::hud::COUNTER_ENTRY_COUNT];
-    memset(ui::hud::g_CounterEntries, 0, sizeof(ui::hud::CounterEntry) * ui::hud::COUNTER_ENTRY_COUNT);
+    ui::hud::g_CounterEntries = static_cast<ui::hud::CounterEntry*>(
+        operator new(sizeof(ui::hud::CounterEntry) * ui::hud::COUNTER_ENTRY_COUNT));
+    memset(ui::hud::g_CounterEntries, 0,
+           ui::hud::g_CounterReady ? sizeof(ui::hud::CounterEntry) * ui::hud::COUNTER_ENTRY_COUNT : 0);
     sys::proc::g_Manager->CreateFunctionChild("ui::hud::winMgrMain", 0x27, ui::hud::CounterMain);
     ui::g_Manager = new ui::hud::Manager();
 
     nn::oe::OperationMode mode = nn::oe::GetOperationMode();
-    if (mode == nn::oe::OperationMode_Handheld) {
-        gfx::g_Manager->setHandheldMode();
-        if (snd::Game::s_Instance != nullptr) {
-            snd::Game::s_Instance->m_FinalMixEnabled = true;
-        }
-        sys::g_IsHandheld = true;
-    } else if (mode == nn::oe::OperationMode_Console) {
+    if (mode == nn::oe::OperationMode_Console) {
         gfx::g_Manager->setDockedMode();
         if (snd::Game::s_Instance != nullptr) {
             snd::Game::s_Instance->m_FinalMixEnabled = false;
         }
         sys::g_IsHandheld = false;
+    } else if (mode == nn::oe::OperationMode_Handheld) {
+        gfx::g_Manager->setHandheldMode();
+        if (snd::Game::s_Instance != nullptr) {
+            snd::Game::s_Instance->m_FinalMixEnabled = true;
+        }
+        sys::g_IsHandheld = true;
     }
     gfx::g_Manager->main();
 }

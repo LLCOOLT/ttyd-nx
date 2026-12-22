@@ -155,6 +155,10 @@ public:
     // Sweeps the head from the frame `from` to `to`; with `sceneOnly`, only the segments of the
     // head against the map. True when something was met (0x7100564864).
     bool sweep(f32 from, f32 to, bool sceneOnly);
+    // The parts of a step of the sweep: the segments the head's points sweep and the capsule of its last
+    // point against the collected faces (main has both only inlined).
+    void testSegments(const SweepCursor& cursor, bool sceneOnly);
+    void testCapsule(const SweepCursor& cursor);
     // Tests `segment` against `faces` (or the whole map) and enters what it meets at the frame
     // of `cursor` (0x71005656fc).
     void checkScene(const CollisionSegment& segment, const std::unique_ptr<FaceHitList, FaceHitListDeleter>& faces,
@@ -231,10 +235,10 @@ struct NearerShapeHit {
 // The state of one spin's test (on HitHammerKaitenMesh's stack; only what is used is mapped).
 class HammerKaitenHitCheck {
 public:
-    // Sweeps the head from `from` to `to`, both turned by `turn`; with `sceneOnly` only against
-    // the map, `wide` the wider face mask. True when something was met (0x710090a894).
-    bool sweepStep(const math::Mtx43& turn, const HammerSweepFrame& from, const HammerSweepFrame& to,
-                   bool sceneOnly, bool wide);
+    // Sweeps the head from `from` to `to`, both turned by `turn`, against the map; `wide` leaves out the faces of the
+    // two highest kinds, `sceneOnly` enters no result. True when something was met (0x710090b284).
+    bool sweepStep(const math::Mtx43& turn, const HammerSweepFrame& from, const HammerSweepFrame& to, bool wide,
+                   bool sceneOnly);
 
     const user::HammerKaitenShape* m_Shape;                    // 0x00: the spin (its position is the swinging character's)
     collision::hit::ShapeObj* m_Self;                          // 0x08

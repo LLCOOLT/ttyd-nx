@@ -2023,6 +2023,8 @@ public:
     // 0x71005a0cd8
     // FAKE: noinline (docs/FAKES.md).
     __attribute__((noinline)) VerticalJumpParam() {}
+    // Declared, so that the abort handler's parameters are copied into the std::function, not moved.
+    ~VerticalJumpParam() {}
 
     // Starts a jump of `handle` to `endPos`: `type` 0 at the speed `move`, 1 in `move`
     // milliseconds. The form curves ease out on the way up and in on the way down, as do the
@@ -2030,6 +2032,13 @@ public:
     void set(ChrHandle handle, s32 type, const math::Vec3& endPos, f32 move, f32 startAdjustBaseY,
              f32 endAdjustBaseY, f32 heightLimitMin, f32 heightLimitMax, f32 heightRate, s32 startFormCurveType,
              s32 endFormCurveType, s32 startMoveCurveType, s32 endMoveCurveType);
+
+    // The points, by value.
+    math::Vec3 getEndPos() const { return m_EndPos; }
+    math::Vec3 getControlPos() const { return m_ControlPos; }
+    math::Vec3 getStartPos() const { return m_StartPos; }
+    math::Vec3 getTopPos() const { return m_TopPos; }
+    math::Vec3 getEndTopPos() const { return m_EndTopPos; }
 
     Chr* m_Chr;                            // 0x08
     math::Vec3 m_EndPos;                   // 0x10
@@ -2106,190 +2115,235 @@ static inline f32 Clamp01(f32 v) {
     return v;
 }
 
+static inline bool NotEqual(const math::Vec3& a, const math::Vec3& b) {
+    return a.get_x() != b.get_x() || a.get_y() != b.get_y() || a.get_z() != b.get_z();
+}
+
+// Adds the nodes of the two paths.
+static inline void AddPathNodes(VerticalJumpParam& param, math::RoundedNonuniformSpline& risePath,
+                                math::RoundedNonuniformSpline& fallPath) {
+    // The straight parts of the two paths: the rise below the tops, and the fall.
+    math::Vec3 pos;
+    math::Vec3 fallStart = param.getStartPos().XZ() + math::Vec3Static::UnitY() * param.getEndPos().get_y();
+    math::Vec3 fallTop = param.getTopPos();
+    math::Vec3 riseEnd = param.getEndPos().XZ() + math::Vec3Static::UnitY() * param.getStartPos().get_y();
+    math::Vec3 riseTop = param.getEndTopPos();
+
+    {
+        const math::Vec3* node = &param.m_StartPos;
+        if (NotEqual(param.getStartPos(), param.m_TopPos)) {
+            pos = param.getStartPos() * 1.0f + param.getTopPos() * 0.0f;
+            node = &pos;
+        }
+        risePath.addNode(*node);
+    }
+    {
+        const math::Vec3* node = &fallStart;
+        if (NotEqual(fallStart, fallTop)) {
+            pos = fallStart * 1.0f + fallTop * 0.0f;
+            node = &pos;
+        }
+        fallPath.addNode(*node);
+    }
+    if (NotEqual(param.getStartPos(), param.m_TopPos)) {
+        pos = param.getStartPos() * 0.5f + param.getTopPos() * 0.5f;
+        risePath.addNode(pos);
+    }
+    if (NotEqual(fallStart, fallTop)) {
+        pos = fallStart * 0.5f + fallTop * 0.5f;
+        fallPath.addNode(pos);
+    }
+    if (NotEqual(param.getStartPos(), param.m_TopPos)) {
+        pos = param.getStartPos() * 0.0f + param.getTopPos() * 1.0f;
+        risePath.addNode(pos);
+    }
+    if (NotEqual(fallStart, fallTop)) {
+        pos = fallStart * 0.0f + fallTop * 1.0f;
+        fallPath.addNode(pos);
+    }
+
+    for (s32 i = 1; i < 10; ++i) {
+        f32 t = static_cast<f32>(i);
+        f32 h = math::bezier::Evaluate<float>(t, 9.0f, param.m_HeightCurve);
+        f32 f1 = math::bezier::Evaluate<float>(t, 9.0f, param.m_StartForm);
+        f32 w1 = 1.0f - h;
+        pos = math::Vec3(w1 * param.getTopPos().get_x() + h * param.getControlPos().get_x(),
+                         (1.0f - f1) * param.getTopPos().get_y() + f1 * param.getControlPos().get_y(),
+                         w1 * param.getTopPos().get_z() + h * param.getControlPos().get_z());
+        risePath.addNode(pos);
+        f32 f2 = 1.0f - math::bezier::Evaluate<float>(9.0f - t, 9.0f, param.m_EndForm);
+        pos = math::Vec3(w1 * param.getTopPos().get_x() + h * param.getControlPos().get_x(),
+                         (1.0f - f2) * param.getTopPos().get_y() + f2 * param.getControlPos().get_y(),
+                         w1 * param.getTopPos().get_z() + h * param.getControlPos().get_z());
+        fallPath.addNode(pos);
+    }
+    for (s32 i = 1; i < 9; ++i) {
+        f32 t = static_cast<f32>(i);
+        f32 h = math::bezier::Evaluate<float>(t, 9.0f, param.m_HeightCurve);
+        f32 f1 = 1.0f - math::bezier::Evaluate<float>(9.0f - t, 9.0f, param.m_StartForm);
+        f32 w1 = 1.0f - h;
+        pos = math::Vec3(w1 * param.getControlPos().get_x() + h * param.getEndTopPos().get_x(),
+                         (1.0f - f1) * param.getControlPos().get_y() + f1 * param.getEndTopPos().get_y(),
+                         w1 * param.getControlPos().get_z() + h * param.getEndTopPos().get_z());
+        risePath.addNode(pos);
+        f32 f2 = math::bezier::Evaluate<float>(t, 9.0f, param.m_EndForm);
+        pos = math::Vec3(w1 * param.getControlPos().get_x() + h * param.getEndTopPos().get_x(),
+                         (1.0f - f2) * param.getControlPos().get_y() + f2 * param.getEndTopPos().get_y(),
+                         w1 * param.getControlPos().get_z() + h * param.getEndTopPos().get_z());
+        fallPath.addNode(pos);
+    }
+
+    {
+        const math::Vec3* node = &riseEnd;
+        if (NotEqual(riseTop, riseEnd)) {
+            pos = riseTop * 1.0f + riseEnd * 0.0f;
+            node = &pos;
+        }
+        risePath.addNode(*node);
+    }
+    {
+        const math::Vec3* node = &param.m_EndPos;
+        if (NotEqual(param.getEndTopPos(), param.m_EndPos)) {
+            pos = param.getEndTopPos() * 1.0f + param.getEndPos() * 0.0f;
+            node = &pos;
+        }
+        fallPath.addNode(*node);
+    }
+    if (NotEqual(riseTop, riseEnd)) {
+        pos = riseTop * 0.5f + riseEnd * 0.5f;
+        risePath.addNode(pos);
+    }
+    if (NotEqual(param.getEndTopPos(), param.m_EndPos)) {
+        pos = param.getEndTopPos() * 0.5f + param.getEndPos() * 0.5f;
+        fallPath.addNode(pos);
+    }
+    if (NotEqual(riseTop, riseEnd)) {
+        pos = riseTop * 0.0f + riseEnd * 1.0f;
+        risePath.addNode(pos);
+    }
+    if (NotEqual(param.getEndTopPos(), param.m_EndPos)) {
+        pos = param.getEndTopPos() * 0.0f + param.getEndPos() * 1.0f;
+        fallPath.addNode(pos);
+    }
+}
+
 // Runs the jump that `param` describes, one step per call.
 // 0x7100590550
+static inline math::Vec3 GetPosition(const Chr* chr);
+
+// FAKE: invented, in as/context_work.cpp (docs/FAKES.md).
+namespace as {
+void SetAbortHandler(Context* context, const std::function<void()>& handler);
+}
+
 HIDDEN void VerticalJump_core(VerticalJumpParam& param) {
     Chr* chr = param.m_Chr;
     if (as::Context::running()->isFirstCall()) {
         param.m_SavedState = chr->isCheckToHitMapLower();
         chr->setCheckToHitMapLower(false);
         as::Context* context = as::Context::current();
-        context->m_AbortHandler = [chr, param]() {
+        as::SetAbortHandler(context, [chr, param]() {
             if (param.m_SavedState) {
                 chr->setCheckToHitMapLower(true);
             }
-        };
-        param.m_StartPos = chr->m_Position;
-        if (param.m_EndPos == math::Vec3::Zero()) {
+        });
+        param.m_StartPos = GetPosition(chr);
+        if (param.m_EndPos == JUMP_STAY_POS) {
             param.m_EndPos = param.m_StartPos;
         }
         f32 dist = (param.m_EndPos - param.m_StartPos).XZ_Length();
         if (dist > 0.0f) {
             chr->m_Dir = math::AngleABf(param.m_StartPos, param.m_EndPos);
         }
+        if (param.m_HeightLimitMin >= 0.0f && param.m_HeightLimitMax >= 0.0f &&
+            param.m_HeightLimitMin > param.m_HeightLimitMax) {
+            std::swap(param.m_HeightLimitMax, param.m_HeightLimitMin);
+        }
         f32 minH = param.m_HeightLimitMin;
         f32 maxH = param.m_HeightLimitMax;
-        if (minH >= 0.0f && maxH >= 0.0f && maxH < minH) {
-            param.m_HeightLimitMax = minH;
-            param.m_HeightLimitMin = maxH;
-            maxH = minH;
-            minH = param.m_HeightLimitMin;
-        }
         f32 halfDist = dist * 0.5f;
-        f32 scaledH = halfDist * param.m_HeightRate;
-        f32 jumpH = (maxH >= 0.0f && scaledH >= maxH) ? maxH : scaledH;
-        f32 startAdj = param.m_StartAdjustBaseY > 0.0f ? param.m_StartAdjustBaseY : 0.0f;
-        f32 endAdj = param.m_EndAdjustBaseY > 0.0f ? param.m_EndAdjustBaseY : 0.0f;
-        f32 startTopY = param.m_StartPos.get_y() + startAdj;
-        f32 endTopY = param.m_EndPos.get_y() + endAdj;
-        f32 baseY = startTopY <= endTopY ? endTopY : startTopY;
-        f32 topY = baseY;
-        if (minH >= 0.0f && jumpH < minH) {
-            topY = (minH - jumpH) + baseY;
+        f32 jumpH = halfDist * param.m_HeightRate;
+        if (maxH >= 0.0f && jumpH > maxH) {
+            jumpH = maxH;
         }
-        param.m_TopPos = math::Vec3(param.m_StartPos.get_x(), 0.0f, param.m_StartPos.get_z()) +
-                         math::Vec3(math::Vec3::UnitY()) * topY;
-        param.m_EndTopPos = math::Vec3(param.m_EndPos.get_x(), 0.0f, param.m_EndPos.get_z()) +
-                            math::Vec3(math::Vec3::UnitY()) * topY;
-        param.m_ControlPos = (param.m_TopPos + param.m_EndTopPos) * 0.5f + math::Vec3(math::Vec3::UnitY()) * jumpH;
+        f32 startAdj = param.m_StartAdjustBaseY;
+        if (startAdj <= 0.0f) {
+            startAdj = 0.0f;
+        }
+        f32 endAdj = param.m_EndAdjustBaseY;
+        if (endAdj <= 0.0f) {
+            endAdj = 0.0f;
+        }
+        f32 startTopY = param.getStartPos().get_y() + startAdj;
+        f32 endTopY = param.getEndPos().get_y() + endAdj;
+        f32 topY = startTopY > endTopY ? startTopY : endTopY;
+        if (minH >= 0.0f && jumpH < minH) {
+            topY = (minH - jumpH) + topY;
+        }
+        param.m_TopPos = param.getStartPos().XZ() + math::Vec3Static::UnitY() * topY;
+        param.m_EndTopPos = param.getEndPos().XZ() + math::Vec3Static::UnitY() * topY;
+        param.m_ControlPos = (param.getTopPos() + param.m_EndTopPos) / 2.0f + math::Vec3Static::UnitY() * jumpH;
 
-        f32 riseDy = param.m_ControlPos.get_y() - param.m_StartPos.get_y();
-        f32 fallDy = param.m_ControlPos.get_y() - param.m_EndPos.get_y();
+        f32 riseDy = param.getControlPos().get_y() - param.getStartPos().get_y();
+        f32 fallDy = param.getControlPos().get_y() - param.getEndPos().get_y();
         math::bezier::EasingParam ease(math::bezier::CurveType_Circular, math::bezier::EaseType_EaseOut);
-        f32 r1 = 0.0f;
+        f32 rate = 0.0f;
         if (riseDy > 0.0f) {
             f32 t = std::min(halfDist / riseDy * 0.5f, 1.0f);
-            r1 = 1.0f - math::bezier::Evaluate<float>(t, 1.0f, ease);
+            rate = 1.0f - math::bezier::Evaluate<float>(t, 1.0f, ease);
         }
-        f32 r2 = 0.0f;
+        param.m_StartRate = rate;
+        rate = 0.0f;
         if (fallDy > 0.0f) {
             f32 t = std::min(halfDist / fallDy * 0.5f, 1.0f);
-            r2 = 1.0f - math::bezier::Evaluate<float>(t, 1.0f, ease);
+            rate = 1.0f - math::bezier::Evaluate<float>(t, 1.0f, ease);
         }
-        f32 avg = r1 * 0.5f + r2 * 0.5f;
+        param.m_EndRate = rate;
+        f32 avg = param.m_StartRate * 0.5f + param.m_EndRate * 0.5f;
         param.m_StartRate = avg;
         param.m_EndRate = avg;
 
-        math::Vec3 startProj = math::Vec3(param.m_StartPos.get_x(), 0.0f, param.m_StartPos.get_z()) +
-                               math::Vec3(math::Vec3::UnitY()) * param.m_EndPos.get_y();
-        math::Vec3 endProj = math::Vec3(param.m_EndPos.get_x(), 0.0f, param.m_EndPos.get_z()) +
-                             math::Vec3(math::Vec3::UnitY()) * param.m_StartPos.get_y();
-
-        if (!(param.m_StartPos == param.m_TopPos)) {
-            param.m_RisePath.addNode(param.m_StartPos * 1.0f + param.m_TopPos * 0.0f);
-        } else {
-            param.m_RisePath.addNode(param.m_StartPos);
-        }
-        if (!(startProj == param.m_TopPos)) {
-            param.m_FallPath.addNode(startProj * 1.0f + param.m_TopPos * 0.0f);
-        } else {
-            param.m_FallPath.addNode(startProj);
-        }
-        if (!(param.m_StartPos == param.m_TopPos)) {
-            param.m_RisePath.addNode(param.m_StartPos * 0.5f + param.m_TopPos * 0.5f);
-        }
-        if (!(startProj == param.m_TopPos)) {
-            param.m_FallPath.addNode(startProj * 0.5f + param.m_TopPos * 0.5f);
-        }
-        if (!(param.m_StartPos == param.m_TopPos)) {
-            param.m_RisePath.addNode(param.m_StartPos * 0.0f + param.m_TopPos * 1.0f);
-        }
-        if (!(startProj == param.m_TopPos)) {
-            param.m_FallPath.addNode(startProj * 0.0f + param.m_TopPos * 1.0f);
-        }
-
-        for (s32 i = 1; i < 10; ++i) {
-            f32 t = static_cast<f32>(i);
-            f32 h = math::bezier::Evaluate<float>(t, 9.0f, param.m_HeightCurve);
-            f32 f1 = math::bezier::Evaluate<float>(t, 9.0f, param.m_StartForm);
-            f32 w1 = 1.0f - h;
-            f32 fy1 = 1.0f - f1;
-            param.m_RisePath.addNode(math::Vec3(w1 * param.m_TopPos.get_x() + h * param.m_ControlPos.get_x(),
-                                                fy1 * param.m_TopPos.get_y() + f1 * param.m_ControlPos.get_y(),
-                                                w1 * param.m_TopPos.get_z() + h * param.m_ControlPos.get_z()));
-            f32 f2 = 1.0f - math::bezier::Evaluate<float>(9.0f - t, 9.0f, param.m_EndForm);
-            f32 fy2 = 1.0f - f2;
-            param.m_FallPath.addNode(math::Vec3(w1 * param.m_TopPos.get_x() + h * param.m_ControlPos.get_x(),
-                                                fy2 * param.m_TopPos.get_y() + f2 * param.m_ControlPos.get_y(),
-                                                w1 * param.m_TopPos.get_z() + h * param.m_ControlPos.get_z()));
-        }
-        for (s32 i = 1; i < 9; ++i) {
-            f32 t = static_cast<f32>(i);
-            f32 h = math::bezier::Evaluate<float>(t, 9.0f, param.m_HeightCurve);
-            f32 f1 = 1.0f - math::bezier::Evaluate<float>(9.0f - t, 9.0f, param.m_StartForm);
-            f32 w1 = 1.0f - h;
-            f32 fy1 = 1.0f - f1;
-            param.m_RisePath.addNode(math::Vec3(w1 * param.m_ControlPos.get_x() + h * param.m_EndTopPos.get_x(),
-                                                fy1 * param.m_ControlPos.get_y() + f1 * param.m_EndTopPos.get_y(),
-                                                w1 * param.m_ControlPos.get_z() + h * param.m_EndTopPos.get_z()));
-            f32 f2 = math::bezier::Evaluate<float>(t, 9.0f, param.m_EndForm);
-            f32 fy2 = 1.0f - f2;
-            param.m_FallPath.addNode(math::Vec3(w1 * param.m_ControlPos.get_x() + h * param.m_EndTopPos.get_x(),
-                                                fy2 * param.m_ControlPos.get_y() + f2 * param.m_EndTopPos.get_y(),
-                                                w1 * param.m_ControlPos.get_z() + h * param.m_EndTopPos.get_z()));
-        }
-
-        if (!(param.m_EndTopPos == endProj)) {
-            param.m_RisePath.addNode(param.m_EndTopPos * 1.0f + endProj * 0.0f);
-        } else {
-            param.m_RisePath.addNode(param.m_EndTopPos);
-        }
-        if (!(param.m_EndTopPos == param.m_EndPos)) {
-            param.m_FallPath.addNode(param.m_EndTopPos * 1.0f + param.m_EndPos * 0.0f);
-        } else {
-            param.m_FallPath.addNode(param.m_EndTopPos);
-        }
-        if (!(param.m_EndTopPos == endProj)) {
-            param.m_RisePath.addNode(param.m_EndTopPos * 0.5f + endProj * 0.5f);
-        }
-        if (!(param.m_EndTopPos == param.m_EndPos)) {
-            param.m_FallPath.addNode(param.m_EndTopPos * 0.5f + param.m_EndPos * 0.5f);
-        }
-        if (!(param.m_EndTopPos == endProj)) {
-            param.m_RisePath.addNode(param.m_EndTopPos * 0.0f + endProj * 1.0f);
-        }
-        if (!(param.m_EndTopPos == param.m_EndPos)) {
-            param.m_FallPath.addNode(param.m_EndTopPos * 0.0f + param.m_EndPos * 1.0f);
-        }
-
+        AddPathNodes(param, param.m_RisePath, param.m_FallPath);
         param.m_RisePath.build();
         param.m_FallPath.build();
         param.m_RiseDist = param.m_RisePath.getDistance();
         param.m_FallDist = param.m_FallPath.getDistance();
 
+        s32 type = param.m_Type;
         f32 move = param.m_Move;
-        if (param.m_Type == 1) {
+        bool byTime = false;
+        if (type == 1) {
             if (move <= 0.0f) {
                 param.m_Speed = 0.3f;
             } else {
-                param.m_Speed = (param.m_RisePath.getDistance() * 0.5f + param.m_FallPath.getDistance() * 0.5f) /
-                                (move / FRAME_TO_MSEC);
+                param.m_Speed = (param.m_RiseDist * 0.5f + param.m_FallDist * 0.5f) / (move / FRAME_TO_MSEC);
+                byTime = true;
             }
+        } else if (move <= 0.0f) {
+            param.m_Speed = 0.3f;
         } else {
-            if (move <= 0.0f) {
-                param.m_Speed = 0.3f;
-            } else {
-                param.m_Speed = move;
-            }
-            f32 ry = std::sqrt(riseDy * 0.25f);
-            f32 fy = std::sqrt(fallDy * 0.25f);
+            param.m_Speed = move;
+        }
+        if (!byTime) {
+            // A quarter of the way along each half.
             f32 qd = halfDist * 0.25f;
-            f32 rd = math::Vec3(qd, ry, 0.0f).Length();
-            f32 fd = math::Vec3(qd, fy, 0.0f).Length();
-            if (rd + fd > 0.0f) {
-                f32 s1 = !(rd <= 0.0f) ? (param.m_RiseDist * 0.5f * 0.25f) / rd : 0.0f;
-                f32 s2 = !(fd <= 0.0f) ? (param.m_FallDist * 0.5f * 0.25f) / fd : 0.0f;
-                f32 w = rd / (rd + fd);
-                param.m_Speed = param.m_Speed * (s1 * w + (1.0f - w) * s2);
+            f32 rd = math::Vec3(qd, std::sqrt(riseDy * 0.25f), 0.0f).Length();
+            f32 fd = math::Vec3(qd, std::sqrt(fallDy * 0.25f), 0.0f).Length();
+            f32 sum = rd + fd;
+            if (sum > 0.0f) {
+                f32 s1 = rd <= 0.0f ? 0.0f : param.m_RiseDist * 0.5f * 0.25f / rd;
+                f32 s2 = fd <= 0.0f ? 0.0f : param.m_FallDist * 0.5f * 0.25f / fd;
+                f32 w = rd / sum;
+                param.m_Speed *= s1 * w + (1.0f - w) * s2;
             }
         }
 
+        f32 speedMs = (param.m_Speed * 60.0f) / 1000.0f;
         if (param.m_StartRate < 0.0f) {
             param.m_StartRate = 0.0f;
         } else if (param.m_StartRate > 1.0f) {
             param.m_StartRate = 1.0f;
         }
-        f32 speedMs = (param.m_Speed * 60.0f) / 1000.0f;
         if (param.m_EndRate < 0.0f) {
             param.m_EndRate = 0.0f;
         } else if (param.m_EndRate > 1.0f) {
@@ -2310,13 +2364,15 @@ HIDDEN void VerticalJump_core(VerticalJumpParam& param) {
     param.m_Elapsed += sys::time::g_TimeManager->m_Timers[sys::time::TIMER_FIELD].m_Rate * FRAME_TO_MSEC;
     math::Vec3 pos;
     if (!param.m_IsFalling) {
-        param.m_IsFalling = param.m_Elapsed >= param.m_HalfRiseTime;
+        param.m_IsFalling = !(param.m_Elapsed < param.m_HalfRiseTime);
         if (param.m_IsFalling) {
             goto fall;
         }
-        f32 e1 = math::bezier::Evaluate<float>(param.m_Elapsed, param.m_HalfRiseTime, param.m_StartMove);
-        f32 e2 = math::bezier::Evaluate<float>(param.m_Elapsed, param.m_HalfRiseTime, param.m_HeightCurve);
-        f32 rate = (e1 * param.m_StartRate + e2 * (1.0f - param.m_StartRate)) * 0.5f;
+        f32 rate = math::bezier::Evaluate<float>(param.m_Elapsed, param.m_HalfRiseTime, param.m_StartMove) *
+                   param.m_StartRate;
+        rate += math::bezier::Evaluate<float>(param.m_Elapsed, param.m_HalfRiseTime, param.m_HeightCurve) *
+                (1.0f - param.m_StartRate);
+        rate *= 0.5f;
         pos = param.m_RisePath.getPosition(rate);
     } else {
     fall:
@@ -2328,16 +2384,18 @@ HIDDEN void VerticalJump_core(VerticalJumpParam& param) {
         if (param.m_Elapsed > param.m_FallTime) {
             param.m_Elapsed = param.m_FallTime;
         }
-        f32 e1 = math::bezier::Evaluate<float>(param.m_Elapsed - param.m_HalfFallTime,
-                                               param.m_FallTime - param.m_HalfFallTime, param.m_EndMove);
-        f32 e2 = math::bezier::Evaluate<float>(param.m_Elapsed - param.m_HalfFallTime,
-                                               param.m_FallTime - param.m_HalfFallTime, param.m_HeightCurve);
-        f32 rate = (e1 * param.m_EndRate + e2 * (1.0f - param.m_EndRate)) * 0.5f + 0.5f;
+        f32 rate = math::bezier::Evaluate<float>(param.m_Elapsed - param.m_HalfFallTime,
+                                                 param.m_FallTime - param.m_HalfFallTime, param.m_EndMove) *
+                   param.m_EndRate;
+        rate += math::bezier::Evaluate<float>(param.m_Elapsed - param.m_HalfFallTime,
+                                              param.m_FallTime - param.m_HalfFallTime, param.m_HeightCurve) *
+                (1.0f - param.m_EndRate);
+        rate = rate * 0.5f + 0.5f;
         pos = param.m_FallPath.getPosition(rate);
     }
     chr->m_Position = pos;
     if (param.m_Elapsed < param.m_FallTime) {
-        as::Context::current()->wait();
+        as::Context::running()->wait();
         return;
     }
     ChangeJumpAnime(chr, "静止");
@@ -2345,8 +2403,7 @@ HIDDEN void VerticalJump_core(VerticalJumpParam& param) {
     if (param.m_SavedState) {
         chr->setCheckToHitMapLower(true);
     }
-    as::Context::current()->done();
-    as::Context::current()->m_AbortHandler = nullptr;
+    as::Context::current()->end(as::NATIVE_SUSPEND);
 }
 
 // On a native's first call: the context's work memory becomes a new jump to `endPos` (`type` 0 at

@@ -16,6 +16,9 @@ that earlier compiles read (from their depfiles) with their content hashes, and 
 each. When every listed header still has its hash, that result is used without preprocessing. The
 depfile has only user headers (-MMD), so the -isystem directories inside the tree are hashed whole
 into the manifest key; those outside it belong to the compiler install, covered by its identity.
+
+Trees building at the same time share work in progress too: a miss takes a lock on its key, and a tree that
+needs a key another one is compiling waits for that result instead of compiling it again.
 """
 import hashlib
 import json
@@ -27,10 +30,15 @@ import sys
 import tempfile
 import time
 
+try:
+    import fcntl
+except ImportError:  # Windows: no waiting, both trees compile
+    fcntl = None
+
 VERSION = b"cccache 1\n"
 MANIFEST_VERSION = b"cccache manifest 1\n"
 MAX_ENTRIES = 8  # header sets kept per manifest, newest first
-LIMIT = int(os.environ.get("CCCACHE_LIMIT_MB", "3072")) << 20  # pruned to this size, least recently used first
+LIMIT = int(os.environ.get("CCCACHE_LIMIT_MB", "8192")) << 20  # pruned to this size, least recently used first
 
 
 def main():
@@ -77,6 +85,11 @@ def main():
         record(mpath, key, dep)
         return 0
 
+    lock = lock_key(cache, key)  # held until this process ends
+    if lock and restore(cache, key, out, dep):  # another tree compiled it while this one waited
+        record(mpath, key, dep)
+        return 0
+
     rc = subprocess.call(cmd)
     if rc != 0:
         return rc
@@ -91,8 +104,25 @@ def main():
             os.remove(tmp)
     record(mpath, key, dep)
     if random.randrange(64) == 0:
-        prune(cache)
+        try:
+            prune(cache)
+        except OSError:  # never fail a compile over the cache's upkeep
+            pass
     return 0
+
+
+def lock_key(cache, key):
+    """Wait for the lock of this key (1 of 4096 files); None where locks are not available."""
+    if not fcntl:
+        return None
+    try:
+        path = os.path.join(cache, "l", key[:3])
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        f = open(path, "w")
+        fcntl.flock(f, fcntl.LOCK_EX)
+        return f
+    except OSError:
+        return None
 
 
 def replace(src, dst, tries=20):
@@ -224,8 +254,14 @@ def prune(cache, limit=LIMIT):
     """Delete the least recently used entries until the cache is under its size limit."""
     entries = []
     for d in os.scandir(cache):
-        if d.is_dir() and d.name != "m":
-            entries += [(e.stat().st_mtime, e.stat().st_size, e.path) for e in os.scandir(d.path) if e.name.endswith(".o")]
+        if d.is_dir() and d.name not in ("m", "l"):
+            for e in os.scandir(d.path):
+                if e.name.endswith(".o"):
+                    try:
+                        st = e.stat()
+                    except OSError:  # another build pruned it in the meantime
+                        continue
+                    entries.append((st.st_mtime, st.st_size, e.path))
     total = sum(s for _, s, _ in entries)
     for _, size, path in sorted(entries):
         if total <= limit:

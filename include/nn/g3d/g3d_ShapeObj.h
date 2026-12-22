@@ -35,9 +35,61 @@ private:
     u16 m_SubMeshCount;  // 0x34
 };
 
+// A vertex attribute of a vertex resource (0x10 bytes).
+class ResVertexAttr {
+public:
+    const char* GetName() const { return m_pName->chars; }
+    nn::gfx::AttributeFormat GetFormat() const { return static_cast<nn::gfx::AttributeFormat>(m_Format); }
+    // The attribute's place in an element of its buffer.
+    int GetOffset() const { return m_Offset; }
+    int GetBufferIndex() const { return m_BufferIndex; }
+
+private:
+    const nn::util::BinString* m_pName;  // 0x00
+    u32 m_Format;                        // 0x08
+    u16 m_Offset;                        // 0x0c
+    u8 m_BufferIndex;                    // 0x0e
+    u8 pad_f[0x10 - 0x0f];
+};
+
+// A vertex resource: the attributes and buffers of a shape's vertices.
+class ResVertex {
+public:
+    // The index of the attribute called `name`, or -1.
+    int FindVertexAttrIndex(const char* name) const {
+        return m_pVertexAttrDic != nullptr
+                   ? m_pVertexAttrDic->FindIndex(std::string_view(name, name != nullptr ? std::strlen(name) : 0))
+                   : -1;
+    }
+    const ResVertexAttr* GetVertexAttr(int attrIndex) const { return &m_pVertexAttrArray[attrIndex]; }
+    const nn::gfx::Buffer* GetVertexBuffer(int bufferIndex) const { return m_pVertexBufferArray[bufferIndex]; }
+    size_t GetVertexBufferSize(int bufferIndex) const { return m_pVertexBufferInfoArray[bufferIndex].m_Size; }
+    ptrdiff_t GetVertexBufferStride(int bufferIndex) const { return m_pVertexBufferStateArray[bufferIndex].m_Stride; }
+
+private:
+    // The size and the stride of a buffer, 0x10 bytes each.
+    struct BufferInfo {
+        u32 m_Size;
+        u8 pad_4[0x10 - 0x4];
+    };
+    struct BufferState {
+        s32 m_Stride;
+        u8 pad_4[0x10 - 0x4];
+    };
+
+    u8 pad_0[0x8];
+    const ResVertexAttr* m_pVertexAttrArray;  // 0x08
+    const nn::util::ResDic* m_pVertexAttrDic;  // 0x10
+    u8 pad_18[0x28 - 0x18];
+    const nn::gfx::Buffer* const* m_pVertexBufferArray;  // 0x28
+    const BufferInfo* m_pVertexBufferInfoArray;           // 0x30
+    const BufferState* m_pVertexBufferStateArray;         // 0x38
+};
+
 // A shape resource (0x60 bytes).
 class ResShape {
 public:
+    const ResVertex* GetVertex() const { return m_pVertex; }
     const char* GetName() const { return m_pName->chars; }
     int GetMaterialIndex() const { return m_MaterialIndex; }
     // The bone the shape follows.
@@ -55,7 +107,7 @@ public:
 private:
     u8 pad_0[0x8];
     const nn::util::BinString* m_pName;  // 0x08
-    u8 pad_10[0x18 - 0x10];
+    const ResVertex* m_pVertex;          // 0x10
     const ResMesh* m_pMeshArray;  // 0x18
     u8 pad_20[0x52 - 0x20];
     u16 m_MaterialIndex;  // 0x52

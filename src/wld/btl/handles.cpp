@@ -1,6 +1,4 @@
-// FAKE: the destructors of the battle objects' handles. The game defines them inline (as for the
-// field characters' handles, src/wld/fld/handles.cpp); defined here, link-time optimisation still
-// sees the empty bodies, and the vtables stay out of the units that reach them through the GOT.
+// The audience data lookup of the audience kinds' set-up (src/wld/btl/data/data.cpp).
 
 #include <cstdio>
 #include <cstring>
@@ -8,15 +6,27 @@
 #include "fake.h"
 #include "pouch/pouch.h"
 #include "wld/btl/audience.h"
+#include "wld/btl/battle.h"
 #include "wld/btl/handle.h"
+#include "wld/btl/mobj/manager.h"
+#include "wld/btl/mobj/mobj.h"
+#include "wld/btl/stage.h"
+#include "wld/chr/chr.h"
 
 namespace wld {
 namespace btl {
 
-item::ItemHandle::~ItemHandle() {}
-mobj::MobjHandle::~MobjHandle() {}
-effect::EffectHandle::~EffectHandle() {}
-unit::ModelHandle::~ModelHandle() {}
+// FAKE: the home is a guess: any unit but work.cpp, whose StageWork::init inlines it at the link
+// only (docs/FAKES.md).
+mobj::Mobj* FindStageMobj(const char* name) {
+    for (chr::Chr& chr : g_BattleWork->m_MobjManager->m_ChrList) {
+        mobj::Mobj* found = chr::DynamicCast<mobj::Mobj>(&chr);
+        if (found->m_ExistState != chr::EXIST_STATE_REMOVED && found->m_StateReady && std::strcmp(found->m_Name, name) == 0) {
+            return found;
+        }
+    }
+    return nullptr;
+}
 
 extern const char* const s_AudienceKindNames[AUDIENCE_KIND_NUM];
 extern const char* const s_AudienceStageSetSuffix[];

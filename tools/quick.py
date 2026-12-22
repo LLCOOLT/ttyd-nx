@@ -924,16 +924,24 @@ def main(argv=None, qdir=None):
         same = old_obj.size == fn.size and old_obj.words == fn.words
         print(f"  last full build: size {old_obj.size} -> {ost}{' (same code)' if same else ''}")
 
-    # Other O rows of this unit that the new object breaks.
-    broken = []
+    # Other O rows of this unit that the new object breaks: compared with the original itself, since the last full
+    # build may already hold the broken version (ninja before quick.py). A file-local name can sit on the rows of
+    # several units: it is broken only if no row passes.
+    broken, by_name = [], {}
     for r_ in rows:
-        if r_[1] in "OmM" and r_[3] in new and r_[3] in old and r_[3] != name:
-            f_new, f_old = new[r_[3]][0], old[r_[3]][0]
-            if f_new.size == f_old.size and f_new.words == f_old.words:
-                continue
-            a_ = int(r_[0], 16) - check.BASE
-            if status(f_old, a_, int(r_[2]))[0] != "mismatch" and status(f_new, a_, int(r_[2]))[0] == "mismatch":
-                broken.append(f"{r_[0]} {r_[3]}")
+        if r_[1] in "OmM" and r_[3] != name:
+            by_name.setdefault(r_[3], []).append(r_)
+    for n_, rs in by_name.items():
+        os_ = [r_ for r_ in rs if r_[1] == "O"]
+        if n_ in new:
+            f_new, f_old = new[n_][0], old[n_][0] if n_ in old else None
+            bad = lambda f, r_: status(f, int(r_[0], 16) - check.BASE, int(r_[2]))[0] == "mismatch"
+            if os_ and all(bad(f_new, r_) for r_ in os_):
+                broken += [f"{r_[0]} {n_}" for r_ in os_]
+            elif f_old and f_old.words != f_new.words:
+                broken += [f"{r_[0]} {n_}" for r_ in rs if r_[1] != "O" and not bad(f_old, r_) and bad(f_new, r_)]
+        elif os_ and n_ in old:
+            broken += [f"{r_[0]} {n_} (no longer emitted: renamed, e.g. a lambda's $_N, or inlined everywhere)" for r_ in os_]
     for b in broken:
         print(f"  BREAKS {b}")
     # Other U rows of this unit that the new object makes pass.

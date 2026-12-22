@@ -167,4 +167,8 @@ struct SceneNodes : public sys::proc::Proc {
 
 extern SceneNodes* g_SceneNodes;
 
+// Adds the node "root" to a new list (main has it inlined in StartGame: ui::Manager's
+// constructor there).
+void InitSceneNodes(SceneNodes* nodes);
+
 }  // namespace ui

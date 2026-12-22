@@ -457,10 +457,10 @@ struct CollisionParam {
     u8 pad_23d[0x278 - 0x23d];
     f32 m_ExtraExcludeTime;  // 0x278
     u8 pad_27c[0x288 - 0x27c];
-    // Which of the hits wld::chr::SortFaceHits counts and how it takes their directions (1-7, 0
+    // Which of the hits HitFaceHitList::sortHits counts and how it takes their directions (1-7, 0
     // for the plain way; name invented).
     s32 m_HitSortMode;  // 0x288
-    // The debug ellipse test of the collision object's sphere sweeps (wld::chr::SweepSphereFaces;
+    // The debug ellipse test of the collision object's sphere sweeps (HitFaceHitList::sweepSphere;
     // names invented): with it on, an object whose sizes across differ is tested as an upright
     // ellipse; m_EllipseRound tests a round one that way too, and m_EllipseFlatPush keeps only the
     // part of the push along the face's normal across, for lists that ask for it.
@@ -469,16 +469,16 @@ struct CollisionParam {
     bool m_EllipseFlatPush;      // 0x28e
     bool m_DisablePlayerMapHit;  // 0x28f
     u8 pad_290[0x2a0 - 0x290];
-    // The hit and the push of SortFaceHits' last ellipse push (debug copies).
-    nn::util::Vector3fType m_SortHitPos;  // 0x2a0
-    nn::util::Vector3fType m_SortPush;    // 0x2b0
+    // The hit and the push of sortHits' last ellipse push (debug copies).
+    math::Vec3 m_SortHitPos;  // 0x2a0
+    math::Vec3 m_SortPush;    // 0x2b0
     u8 pad_2c0[0x2e0 - 0x2c0];
     // What the last ellipse test pushed by, before and after m_EllipseFlatPush, with their
     // lengths (each written twice), and the second length as a percentage of the first.
-    nn::util::Vector3fType m_EllipsePush;        // 0x2e0
+    math::Vec3 m_EllipsePush;        // 0x2e0
     f32 m_EllipsePushLength;           // 0x2f0
     u8 pad_2f4[0x300 - 0x2f4];
-    nn::util::Vector3fType m_EllipseFlatPushed;  // 0x300
+    math::Vec3 m_EllipseFlatPushed;  // 0x300
     f32 m_EllipseFlatPushedLength;     // 0x310
     f32 m_EllipsePushPercent;          // 0x314
     u8 pad_318[0x31a - 0x318];
@@ -514,8 +514,13 @@ bool IsSceneNodeInBranch(const std::string& branch, const std::string& node, con
 // A bounding shape that holds a point (0x18 bytes): the shape, its attribute and how far the
 // point is above the bottom of an oriented box (-1 for the other shapes).
 struct ShapeHit {
-    s32 m_Kind;       // CCollisionScene::SHAPE_*
-    u32 m_Index;
+    union {
+        CCollisionScene::ShapeRef m_Ref;
+        struct {
+            s32 m_Kind;  // CCollisionScene::SHAPE_*
+            u32 m_Index;
+        };
+    };
     u64 m_Attribute;
     f32 m_Depth;
 };
@@ -533,7 +538,7 @@ struct CapsuleTriangleHit {
     nn::util::Vector3fType m_Pos;  // 0x10
     union {
         u64 m_Work[2];                  // 0x20
-        // How far the shape moves to leave the triangle (as wld::chr::SweepSphereFaces reads it).
+        // How far the shape moves to leave the triangle (as HitFaceHitList::sweepSphere reads it).
         nn::util::Vector3fType m_Push;  // 0x20
     };
 };
@@ -571,16 +576,11 @@ public:
                 u32 m_Face;
             };
         };
-        union {
-            u64 m_Word10;
-            // The model mesh (-1 for the scene's mesh, -2 for none), whether the box's centre lay
-            // behind the face and whether this is the back of a two-sided face.
-            struct {
-                s16 m_Mesh;
-                bool m_Behind;
-                bool m_Reversed;
-            };
-        };
+        // The model mesh (-1 for the scene's mesh, -2 for none), whether the box's centre lay
+        // behind the face and whether this is the back of a two-sided face.
+        s16 m_Mesh;
+        bool m_Behind;
+        bool m_Reversed;
     };
     // A triangle with its normal (0x60 bytes).
     struct Face {
@@ -627,6 +627,11 @@ static_assert(sizeof(CFaceHitQuery::FaceInfo) == 0x18, "FaceInfo layout");
 
 // A list of faces of the queries (the pair at CFaceHitQuery::m_Faces).
 struct CFaceList {
+    CFaceList() {}
+    CFaceList(CFaceHitQuery::Face* faces, u32 count) : m_Faces(faces), m_Count(count) {}
+    CFaceList(const CFaceList& other) : m_Faces(other.m_Faces), m_Count(other.m_Count) {}
+    CFaceList& operator=(const CFaceList&) = default;
+
     CFaceHitQuery::Face* m_Faces;
     u32 m_Count;
 };
@@ -655,7 +660,7 @@ bool HitSegmentFaceList(const math::Vec3& start, const math::Vec3& end, CFaceHit
                         const CFaceList* faces, bool twoSided, u64 exclude, FaceFilter filter, u64 mask);
 // The same over the faces listed in `indices` (ended by -1) (0x710020bd70).
 bool HitSegmentFaces(const math::Vec3& start, const math::Vec3& end, CFaceHitQuery* result,
-                     const CFaceList* faces, const void* unused, const s32* indices, u64 exclude, u64 mask);
+                     CFaceList faces, const void* unused, const s32* indices, u64 exclude, u64 mask);
 // True when the group `name` is `group` or lies inside it in the scene's group table (0x710020dac0).
 bool IsInCollisionGroup(const char* group, const char* name, const CCollisionSceneWiiU* scene);
 // The leaf of the tree below `node` that holds the point, looking at two axes for the planes

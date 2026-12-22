@@ -121,9 +121,7 @@ void KoopaBreath::update(Player* player) {
             chr::HitObj* hit = player->m_HitObj;
             hit->m_Airborne = true;
             hit->isResolved = false;
-            for (math::Vec3& push : hit->pushes) {
-                push = math::Vec3();
-            }
+            hit->clearPushes();
             hit->pushCount = 0;
         }
     }

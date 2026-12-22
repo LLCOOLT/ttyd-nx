@@ -33,6 +33,7 @@
 #include "snd/snd.h"
 #include "snd/voice.h"
 #include "wld/base/model.h"
+#include "wld/btl/unit/boss/moamoa.h"
 #include "wld/chr/style_mode.h"
 #include "wld/fld/gmap/gmap.h"
 #include "wld/fld/gmap/manager.h"
@@ -351,82 +352,20 @@ static const MoamoaKind s_Kinds[] = {
 // The kind a part's own animations are named after.
 static const u8 MOAMOA_KIND_WAIT_B = 11;
 
-// A random number from `min` to `max`.
-// The base's bone pairs the parts are spread between (0x7100ecbdd8; main reaches it through the
-// GOT, so it is not file-local).
-extern const char* const g_MoamoaBoneNames[61][2];
-const char* const g_MoamoaBoneNames[61][2] = {
-    {"Hip_Jnt", "Arm_C1_Jnt"},
-    {"Arm_C1_Jnt", "Arm_C2_Jnt"},
-    {"Arm_C2_Jnt", "Arm_C3_Jnt"},
-    {"Arm_C3_Jnt", "Arm_C4_Jnt"},
-    {"Arm_C4_Jnt", "Arm_C5_Jnt"},
-    {"Arm_C5_Jnt", "Arm_C6_Jnt"},
-    {"Hip_Jnt", "Arm_B1_Jnt"},
-    {"Arm_B1_Jnt", "Arm_B2_Jnt"},
-    {"Arm_B2_Jnt", "Arm_B3_Jnt"},
-    {"Arm_B3_Jnt", "Arm_B4_Jnt"},
-    {"Arm_B4_Jnt", "Arm_B5_Jnt"},
-    {"Arm_B5_Jnt", "Arm_B6_Jnt"},
-    {"Hip_Jnt", "Arm_A1_Jnt"},
-    {"Arm_A1_Jnt", "Arm_A2_Jnt"},
-    {"Arm_A2_Jnt", "Arm_A3_Jnt"},
-    {"Arm_A3_Jnt", "Arm_A4_Jnt"},
-    {"Arm_A4_Jnt", "Arm_A5_Jnt"},
-    {"Arm_A5_Jnt", "Arm_A6_Jnt"},
-    {"Hip_Jnt", "Arm_D1_Jnt"},
-    {"Arm_D1_Jnt", "Arm_D2_Jnt"},
-    {"Arm_D2_Jnt", "Arm_D3_Jnt"},
-    {"Arm_D3_Jnt", "Arm_D4_Jnt"},
-    {"Arm_D4_Jnt", "Arm_D5_Jnt"},
-    {"Arm_D5_Jnt", "Arm_D6_Jnt"},
-    {"Arm_D6_Jnt", "Arm_D7_Jnt"},
-    {"Arm_D7_Jnt", "Arm_D8_Jnt"},
-    {"Arm_D8_Jnt", "UpArm_D1_Jnt"},
-    {"UpArm_D1_Jnt", "UpArm_D2_Jnt"},
-    {"UpArm_D2_Jnt", "UpArm_D3_Jnt"},
-    {"UpArm_D3_Jnt", "UpArm_D4_Jnt"},
-    {"UpArm_D4_Jnt", "UpArm_D5_Jnt"},
-    {"Arm_D8_Jnt", "UnderArm_D1_Jnt"},
-    {"UnderArm_D1_Jnt", "UnderArm_D2_Jnt"},
-    {"UnderArm_D2_Jnt", "UnderArm_D3_Jnt"},
-    {"UnderArm_D3_Jnt", "UnderArm_D4_Jnt"},
-    {"UnderArm_D4_Jnt", "UnderArm_D5_Jnt"},
-    {"Hip_Jnt", "LegL_B1_Jnt"},
-    {"LegL_B1_Jnt", "LegL_B2_Jnt"},
-    {"LegL_B2_Jnt", "LegL_B3_Jnt"},
-    {"LegL_B3_Jnt", "LegL_B4_Jnt"},
-    {"LegL_B4_Jnt", "LegL_B5_Jnt"},
-    {"LegL_B5_Jnt", "LegL_B6_Jnt"},
-    {"Hip_Jnt", "LegL_A1_Jnt"},
-    {"LegL_A1_Jnt", "LegL_A2_Jnt"},
-    {"LegL_A2_Jnt", "LegL_A3_Jnt"},
-    {"LegL_A3_Jnt", "LegL_A4_Jnt"},
-    {"LegL_A4_Jnt", "LegL_A5_Jnt"},
-    {"LegL_A5_Jnt", "LegL_A6_Jnt"},
-    {"Hip_Jnt", "LegR_B1_Jnt"},
-    {"LegR_B1_Jnt", "LegR_B2_Jnt"},
-    {"LegR_B2_Jnt", "LegR_B3_Jnt"},
-    {"LegR_B3_Jnt", "LegR_B4_Jnt"},
-    {"LegR_B4_Jnt", "LegR_B5_Jnt"},
-    {"LegR_B5_Jnt", "LegR_B6_Jnt"},
-    {"Hip_Jnt", "LegR_A1_Jnt"},
-    {"LegR_A1_Jnt", "LegR_A2_Jnt"},
-    {"LegR_A2_Jnt", "LegR_A3_Jnt"},
-    {"LegR_A3_Jnt", "LegR_A4_Jnt"},
-    {"LegR_A4_Jnt", "LegR_A5_Jnt"},
-    {"LegR_A5_Jnt", "LegR_A6_Jnt"},
-    {"Hip_Jnt", "Center_Jnt"},
-};
-
 // The "base" NPC the crowd gathers on.
 static inline wld::fld::npc::Npc* GetBaseNpc() {
     return wld::fld::npc::GetHandle("base", wld::fld::npc::NpcHandle()).get();
 }
 
-static inline f32 RandRange(f32 min, f32 max) {
+// A random number from 0 to 1.
+static inline f32 RandRatio() {
     std::uniform_int_distribution<s32> dist(0, 0x7fff);
-    return min + (max - min) * (dist(math::g_RandomEngine) / 32767.0f);
+    return dist(math::g_RandomEngine) / 32767.0f;
+}
+
+// A random number from `min` to `max`.
+static inline f32 RandRange(f32 min, f32 max) {
+    return min + (max - min) * RandRatio();
 }
 
 // A random number from `min` to `max`, from the engine's raw output.
@@ -435,9 +374,8 @@ static inline f32 RandReal(f32 min, f32 max) {
     return dist(math::g_RandomEngine);
 }
 
-// Gives `part` the animation `anim` of `chr`, restarting it if it changes.
-static inline void SetPartAnim(rsh_06::MoamoaPart* part, const char* chr, const char* anim) {
-    rsh_06::Moamoa* moamoa = rsh_06::g_Moamoa;
+// Gives `part` the animation `anim` of `chr` in `moamoa`'s list, restarting it if it changes.
+static inline void SetPartAnim(rsh_06::Moamoa* moamoa, rsh_06::MoamoaPart* part, const char* chr, const char* anim) {
     rsh_06::MoamoaAnim* entry = moamoa->m_Anims;
     for (s32 i = 0; i < moamoa->m_AnimNum; i++, entry++) {
         if (std::strcmp(entry->m_Chr, chr) == 0 && std::strcmp(entry->m_Anim, anim) == 0) {
@@ -451,15 +389,20 @@ static inline void SetPartAnim(rsh_06::MoamoaPart* part, const char* chr, const 
     }
 }
 
+static inline void SetPartAnim(rsh_06::MoamoaPart* part, const char* chr, const char* anim) {
+    SetPartAnim(rsh_06::g_Moamoa, part, chr, anim);
+}
+
 // The animation `anim` ("N_WaitA1", "N_WaitC1"), as its kind's once MOAMOA_PART_FLAG_KIND is set.
 __attribute__((always_inline)) static inline void SetPartKindAnim(rsh_06::MoamoaPart* part, const char* anim) {
+    rsh_06::Moamoa* moamoa = rsh_06::g_Moamoa;
     const char* chr = "モアモア";
     if (part->m_Flags & rsh_06::MOAMOA_PART_FLAG_KIND) {
         chr = s_Kinds[part->m_Kind].chr;
         const char* kindAnim = part->m_Kind > 2 ? s_Kinds[part->m_Kind].anime : anim;
         anim = part->m_Kind == MOAMOA_KIND_WAIT_B ? "N_WaitB1" : kindAnim;
     }
-    SetPartAnim(part, chr, anim);
+    SetPartAnim(moamoa, part, chr, anim);
 }
 
 // Wrapper for updateCrowd's hit-arm SetPartKindAnim calls (keeps SetPartAnim untouched in other natives).
@@ -647,8 +590,8 @@ void rsh_06::prepareCrowd() {
         part->m_Flags = 0;
         part->m_State = 0;
         part->m_StateTimer = 0.0f;
-        part->m_WallY = 0.0f;
         part->m_AnimChanged = true;
+        part->m_WallY = 0.0f;
         npc->flags |= 7;
         npc->setRotate = true;
         npc->mtx = math::Mtx43::Identity();
@@ -673,7 +616,7 @@ void rsh_06::prepareCrowd() {
                 part->m_WallY = col * 2.0f - 5.0f + jitter;
             } else {
                 part->m_WallY = RandRange(-4.0f, 6.5f);
-                wallX = RandRange(0.0f, 120.0f);
+                wallX = RandRatio() * 120.0f;
             }
             npc->pos.set_x(wallX + 130.0f);
             npc->pos.set_y(part->m_WallY);
@@ -699,15 +642,16 @@ void rsh_06::prepareCrowd() {
     for (s32 i = 0; i < 61; i++) {
         nn::g3d::ModelObj* g3d =
             static_cast<nn::g3d::ModelObj*>(base->m_ModelLoads.m_Model->getCurrentObj()->getG3dModel());
-        g_Moamoa->m_Bones[i].m_From = gfx::lct::FindBoneIndex(g3d->GetSkeleton(), g_MoamoaBoneNames[i][0]);
-        g_Moamoa->m_Bones[i].m_To = gfx::lct::FindBoneIndex(g3d->GetSkeleton(), g_MoamoaBoneNames[i][1]);
+        g_Moamoa->m_Bones[i].m_From = gfx::lct::FindBoneIndex(g3d->GetSkeleton(), wld::btl::unit::boss::g_MoamoaChainBones[i][0]);
+        g_Moamoa->m_Bones[i].m_To = gfx::lct::FindBoneIndex(g3d->GetSkeleton(), wld::btl::unit::boss::g_MoamoaChainBones[i][1]);
     }
 
     // The parts are spread over the bone pairs in turn.
     part = g_Moamoa->m_Parts;
-    for (u32 i = 0; i < static_cast<u32>(g_Moamoa->m_PartCount); i++, part++) {
-        part->m_Bone = i % 61;
-        part->m_BoneSlot = g_Moamoa->m_BoneCounts[i % 61]++;
+    for (u32 i = 0; static_cast<s32>(i) < g_Moamoa->m_PartCount; part++) {
+        u32 bone = i++ % 61;
+        part->m_Bone = bone;
+        part->m_BoneSlot = g_Moamoa->m_BoneCounts[bone]++;
     }
 
     // The passengers ride at the first place of some bones.

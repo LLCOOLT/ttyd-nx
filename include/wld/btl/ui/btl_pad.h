@@ -53,7 +53,7 @@ void BtlPadUpdate(BtlPad* pad, s32 chan);
 
 // The number of pads: an assumption (two fit before the next global the code reaches,
 // 0x7102559000; only pad 0 is read).
-const s32 BTL_PAD_MAX = 2;
+const s32 BTL_PAD_MAX = 4;
 
 // The pads (0x7102557c50), indexed by the pad number of PadCHeckTrigger. Hidden: main reaches
 // them directly from the battle units and displays.

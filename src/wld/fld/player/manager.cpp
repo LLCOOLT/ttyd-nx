@@ -420,7 +420,7 @@ void Jump::enter(Player* player) {
         ctrl->pushSpeed = 0.0f;
         if (player->m_HitObj->isResolved) {
             // The push of the ground the player leaves.
-            math::Vec3 push = player->m_HitObj->pushes[0];
+            math::Vec3 push = player->m_HitObj->push;
             math::Vec3 flat(push.get_x(), push.get_y(), push.get_z());
             flat.set_y(0.0f);
             f32 speed = flat.Length();
@@ -458,9 +458,7 @@ void Jump::enter(Player* player) {
     hit->m_Rising = true;
     hit->isResolved = false;
     hit->pushCount = 0;
-    for (math::Vec3& push : hit->pushes) {
-        push = math::Vec3();
-    }
+    hit->clearPushes();
     player->m_HitObj->m_Airborne = false;
 
     player->m_StatusFlags = (player->m_StatusFlags & ~chr::STATUS_AIR_MASK) | chr::STATUS_JUMP | 0x100;

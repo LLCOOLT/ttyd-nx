@@ -56,6 +56,8 @@ inline void EntryHidden(const char* name, const char* model) {
 
 }  // namespace
 
+Manager::Manager(void* group) : m_Group(group), m_Main(nullptr), m_Sub(nullptr) {}
+
 // 0x71007a7c24
 Manager::~Manager() {}
 

@@ -1471,15 +1471,12 @@ class UIBreakSlot : public UIBase {
 public:
     // One layer of the slot and where it is drawn.
     struct Part {
-        math::Vec3 m_Pos;    // 0x0
-        math::Vec3 m_Scale;  // 0x10: (1, 1, 1) from the constructor
-        UILayer* m_Layer;    // 0x20
-        u8 pad_28[0x30 - 0x28];
+        UILayer* m_Layer;    // 0x0
+        math::Vec3 m_Pos;    // 0x10
+        math::Vec3 m_Scale;  // 0x20: (1, 1, 1) from the constructor
     };
-    // The parts: the mini slots of the audience counter, then the reels' icons.
-    static const s32 MINISLOT_NUM = 8;
+    static const s32 MINISLOT_NUM = 9;
     static const s32 ICON_NUM = 9;
-    static const s32 PART_NUM = MINISLOT_NUM + ICON_NUM;
 
     explicit UIBreakSlot(Manager* manager);  // 0x7100795600
     ~UIBreakSlot() override;                 // 0x71007956f8 (deleting 0x71007956fc)
@@ -1507,10 +1504,8 @@ public:
     // FIXME: m_Slot was declared a UIModel; the object is a UILayer ("base_slot", Slot_Layout).
     UILayer* m_Layout;    // 0x1f0: "Command_Layout" (the mini slots and the audience number)
     UILayer* m_Slot;      // 0x1f8: "base_slot" (Slot_Layout)
-    UILayer* m_MiniSlot;  // 0x200: "minislot" (MiniSlot)
-    u8 pad_208[0x210 - 0x208];
-    Part m_Parts[PART_NUM];  // 0x210
-    u8 pad_540[0x560 - 0x540];
+    Part m_MiniSlots[MINISLOT_NUM];  // 0x200: the mini slots of the audience counter ("minislot")
+    Part m_Icons[ICON_NUM];          // 0x3b0: the icons of the big slot's reels ("slot")
     UILayer* m_Key;      // 0x560: "button" (AC_Parts_Key)
     UILayer* m_KeyBase;  // 0x568: "buttonBase" (AC_Key_Base)
     bool m_SetupDone;    // 0x570

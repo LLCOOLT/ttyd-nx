@@ -20,6 +20,10 @@ namespace fld {
 namespace sentai {
 namespace puni {
 
+// The frames mri::UpdatePuniCallback has counted (0x71026098b0 in 1.0.1). move tests one side of a puni
+// on even frames and the other on odd ones.
+extern __attribute__((visibility("hidden"))) u32 g_FrameCount;
+
 class Manager {
 public:
     Manager() {}
@@ -42,8 +46,8 @@ public:
     mri::Puni* takeNearest(mri::Puni* puni);
     static mri::Puni* findLevel(mri::Puni* puni, mri::Puni* other);
     // The collision tests of move (0x7100a2e764, 0x7100a2f8f0, 0x7100a2fa30; provisional names).
-    s32 checkHit(const math::Vec3& pos, const math::Vec3& dir, CollisionResult* result);
-    static bool isOutsideQuad(const math::Vec3& pos, const math::Vec3& delta, const math::Vec3* quad);
+    s32 checkHit(math::Vec3 pos, math::Vec3 dir, CollisionResult* result);
+    static bool isOutsideQuad(math::Vec3 pos, math::Vec3 delta, const math::Vec3* quad);
     static math::Vec3 RotateEuler(const math::Vec3& v, const math::Vec3& rot);
 
     // The characters that lead a line of their own (puniModeMass adds those that join no one).

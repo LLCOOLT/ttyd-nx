@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cstdlib>
 
+#include "fake.h"
 #include "gfx/camera.h"
 #include "gfx/frame_buffer.h"
 #include "gfx/manager.h"
@@ -36,6 +37,17 @@ inline grass::GrassModel* GetModel(GobjGroup* data) {
 // states ahead from the ones GobjManager starts them in).
 const s32 INSTANCE_STATE_CRUSH_OVER = 2;
 const s32 INSTANCE_STATE_RETURN_OVER = 4;
+
+// Every group's model steps its animation sets and works out its bone matrices (inlined into calc; as a
+// loop of calc's own it changes the order of the constants of the loop after it).
+void CalcGroupModels(GobjManager* gobj) {
+    for (GobjManager::Group& group : gobj->m_Groups) {
+        if (group.m_Data != nullptr) {
+            GetModel(group.m_Data.get())->calc();
+            GetModel(group.m_Data.get())->calcWorld();
+        }
+    }
+}
 
 // Sets the viewport and the scissor rectangle to `x`, `y`, `width`, `height` (Manager::setViewport
 // at an origin; inlined).
@@ -213,43 +225,30 @@ void GrassDrawObj::calc() {
         }
         s32 count = static_cast<s32>(GetBatch(&entry)->m_Instances.size());
         for (s32 i = 0; i < count; i++) {
-            s32 slot = entry.m_StateSlots[i];
-            if (slot < 0) {
-                continue;
-            }
-            // The entry's own group, looked up again from its owner.
-            GobjGroup* own = entry.m_Owner->m_Groups[entry.m_GroupIndex].m_Data.get();
-            if (own != nullptr && static_cast<u32>(slot) < GobjGroup::SLOT_COUNT &&
-                own->m_InstanceStates[slot] == INSTANCE_STATE_CRUSH_OVER) {
-                entry.m_StateSlots[i] = GobjGroup::SLOT_COUNT;
-                entry.m_Timers[i] = 0;
-                continue;
-            }
-            if (entry.m_StateSlots[i] == GobjGroup::SLOT_COUNT) {
-                // Game time: nothing passes while the animations are paused.
-                GobjManager* manager = m_Manager->m_GobjManager;
-                f32 step = 0.0f;
-                if (!manager->m_IsAnimePaused) {
-                    const sys::time::Timer* clock = static_cast<const sys::time::Timer*>(manager->m_AnimClock);
-                    step = clock != nullptr ? clock->m_Rate : 1.0f;
+            if (entry.getStateSlot(i) >= 0) {
+                if (entry.isInstanceState(i, INSTANCE_STATE_CRUSH_OVER)) {
+                    entry.m_StateSlots[i] = GobjGroup::SLOT_COUNT;
+                    entry.m_Timers[i] = 0;
+                } else if (entry.m_StateSlots[i] == GobjGroup::SLOT_COUNT) {
+                    // Game time: nothing passes while the animations are paused.
+                    GobjManager* manager = m_Manager->m_GobjManager;
+                    f32 step = 0.0f;
+                    if (!manager->m_IsAnimePaused) {
+                        const sys::time::Timer* clock = static_cast<const sys::time::Timer*>(manager->m_AnimClock);
+                        step = clock != nullptr ? clock->m_Rate : 1.0f;
+                    }
+                    entry.m_Timers[i] += step;
+                    if (m_Manager->m_GobjManager->m_RestoreFrames <= static_cast<s32>(entry.m_Timers[i])) {
+                        entry.restoreInstance(i);
+                    }
+                } else if (group->m_InstanceStates[entry.m_StateSlots[i]] == INSTANCE_STATE_RETURN_OVER) {
+                    entry.m_StateSlots[i] = -1;
                 }
-                entry.m_Timers[i] += step;
-                if (static_cast<s32>(entry.m_Timers[i]) >= m_Manager->m_GobjManager->m_RestoreFrames) {
-                    entry.restoreInstance(i);
-                }
-            } else if (group->m_InstanceStates[entry.m_StateSlots[i]] == INSTANCE_STATE_RETURN_OVER) {
-                entry.m_StateSlots[i] = -1;
             }
         }
     }
 
-    // Every group's model steps its animation sets and works out its bone matrices.
-    for (GobjManager::Group& group : gobj->m_Groups) {
-        if (group.m_Data != nullptr) {
-            GetModel(group.m_Data.get())->calc();
-            GetModel(group.m_Data.get())->calcWorld();
-        }
-    }
+    CalcGroupModels(gobj);
 
     // What each instance hands the grass shader (the instance's material rows): which bone
     // matrices to take, how its model rotates and bends, its albedo layer and tint.
@@ -259,65 +258,68 @@ void GrassDrawObj::calc() {
             continue;
         }
         grass::GrassModel* group = GetModel(data);
-        models::BatchObj* batch = GetBatch(&entry);
-        s32 count = static_cast<s32>(batch->m_Instances.size());
+        s32 count = static_cast<s32>(GetBatch(&entry)->m_Instances.size());
         for (s32 i = 0; i < count; i++) {
-            models::BatchObj::Instance& instance = batch->m_Instances[i];
+            models::BatchObj* batch = GetBatch(&entry);
+            models::BatchObj::Instance& instance = batch->getInstance(i);
             // m_UserData: x the variant (the albedo texture-array layer; option bit 2
             // "albedo_pattern" means a pattern array is bound), y the sway phase, z a
             // bend-strength offset in percent (it lowers m_BendStrength; the size is not touched).
-            f32 variant = nn::util::VectorGetX(instance.m_UserData);
-            s32 phase = static_cast<s32>(nn::util::VectorGetY(instance.m_UserData));
-            f32 percent = nn::util::VectorGetZ(instance.m_UserData);
+            s32 slot = entry.m_StateSlots[i];
+            nn::util::Vector4fType user = instance.m_UserData;
+            f32 variant = nn::util::VectorGetX(user);
+            s32 phase = static_cast<s32>(nn::util::VectorGetY(user));
 
             // The matrices the shader skins the instance with: a crushed instance takes the bank
             // of its crush slot (after the 16 idle ones); an idle one of 16 sway banks: four
             // phases (the animation sets run "C1" a frame offset apart) times its own index
             // modulo 4.
-            s32 slot = entry.m_StateSlots[i];
-            s32 bank = slot >= 0 ? slot + 0x10 : (i & 3) | (phase % 4) * 4;
+            f32 bank = static_cast<f32>(slot >= 0 ? slot + 0x10 : (i & 3) | (phase % 4) * 4);
 
-            f32 pattern = (group->m_Behavior & 4) != 0 ? 1.0f : 0.0f;
+            // FAKE: main defines the 0 of this value before the 1 (docs/FAKES.md).
+            f32 off = 0.0f;
+            FAKE_USE_FP_VOLATILE(off);
+            f32 pattern = (group->m_Behavior & 4) != 0 ? 1.0f : off;
             f32 height;
             if (group->m_HasBoundingBox) {
                 height = group->m_BoundingMax.y - group->m_BoundingMin.y;
             } else {
                 height = data->m_Shape->m_Radius * 2.0f;
             }
-            s32 rotationY = group->m_RotationFlags[1];
-            s32 rotationX = group->m_RotationFlags[0];
-            f32 bend = group->m_BendStrength;
+            f32 rotationY = static_cast<f32>(group->m_RotationFlags[1]);
+            f32 rotationX = static_cast<f32>(group->m_RotationFlags[0]);
+            f32 bend = std::max(group->m_BendStrength + nn::util::VectorGetZ(user) * -0.01f, 0.0f);
             // The alpha of the shape the instance's run is of (1 without a source model).
             f32 alpha = 1.0f;
             if (batch->m_Source != nullptr) {
                 alpha = batch->m_Source->getAlpha(batch->m_Groups[instance.m_Group].m_Shape);
             }
             // The group's per-variant colour (zero without any) and detail layer (0 without).
+            s32 variantIndex = static_cast<s32>(variant);
             nn::util::Vector4fType tint;
             tint._v = nn::util::neon::VectorZero();
-            if (!group->m_List68.empty()) {
-                tint = group->m_List68[static_cast<s32>(variant)];
+            if (group->m_List68.size() != 0) {
+                tint = group->m_List68[variantIndex];
             }
-            s32 detail = group->m_DetailLayers.empty() ? 0 : group->m_DetailLayers[static_cast<s32>(variant)];
-            models::BatchObj* target = GetBatch(&entry);
-            target->m_Instances[i].m_Material[0] = static_cast<f32>(rotationY);
-            target->m_Instances[i].m_Material[1] = static_cast<f32>(bank);
-            target->m_Instances[i].m_Material[2] = static_cast<f32>(rotationX);
-            target->m_Instances[i].m_Material[3] = std::max(bend + percent * -0.01f, 0.0f);
-            target->m_Instances[i].m_Material[4] = variant;  // the albedo array layer
-            target->m_Instances[i].m_Material[5] = pattern;
-            target->m_Instances[i].m_Material[6] = height;
-            target->m_Instances[i].m_Material[7] = alpha;
-            target->m_Instances[i].m_Material[8] = nn::util::VectorGetX(tint);
-            target->m_Instances[i].m_Material[9] = nn::util::VectorGetY(tint);
-            target->m_Instances[i].m_Material[10] = nn::util::VectorGetZ(tint);
-            target->m_Instances[i].m_Material[11] = static_cast<f32>(detail);
+            f32 tintX = nn::util::VectorGetX(tint);
+            f32 tintY = nn::util::VectorGetY(tint);
+            f32 tintZ = nn::util::VectorGetZ(tint);
+            s32 detail = group->m_DetailLayers.size() != 0 ? group->m_DetailLayers[variantIndex] : 0;
+            const f32 material[12] = {
+                rotationY, bank, rotationX, bend,
+                variant,  // the albedo array layer
+                pattern, height, alpha,
+                tintX, tintY, tintZ,
+                static_cast<f32>(detail),
+            };
+            GetBatch(&entry)->setInstanceMaterial(i, material);
         }
     }
 
     // The batched models take the sway settings, then update.
     for (GobjManager::ModelEntry& entry : gobj->m_Models) {
-        GetBatch(&entry)->m_TiltsBySway = gobj->m_TiltsBySway;
+        models::BatchObj* batch = GetBatch(&entry);
+        batch->m_TiltsBySway = gobj->m_TiltsBySway;
         GetBatch(&entry)->m_SwayScale = gobj->m_SwayScale;
         GetBatch(&entry)->calc();
         GetBatch(&entry)->calcWorld();
@@ -327,7 +329,7 @@ void GrassDrawObj::calc() {
     {
         f32* fill = m_SceneBuffer.map<f32>();
         if (fill != nullptr) {
-            f32 value = m_Manager->m_GobjManager->m_InfluenceMode == 1 ? gobj->m_InfluenceFill[1] : gobj->m_InfluenceFill[0];
+            const f32& value = m_Manager->m_GobjManager->m_InfluenceMode == 1 ? gobj->m_InfluenceFill[1] : gobj->m_InfluenceFill[0];
             fill[0] = value;
             fill[1] = value;
             m_SceneBuffer.unmap();
@@ -347,8 +349,7 @@ void GrassDrawObj::calc() {
         grass->m_MapOrigin[1] = -m_MapOrigin[1];
         grass->m_MapScale = 1.0f / 128.0f;
         grass->m_MapBias = -1.0f / 512.0f;
-        grass->m_Params[0] = m_GrassParams[0];
-        grass->m_Params[1] = m_GrassParams[1];
+        std::copy(m_GrassParams, m_GrassParams + 2, grass->m_Params);
         grass->m_Reach = m_Manager->m_GobjManager->m_InfluenceReach;
         m_GrassBuffer.unmap();
     }
@@ -408,8 +409,8 @@ void GrassDrawObj::draw(CommandBuffer& buffer) {
                 buffer.m_Buffers[current].CopyImage(destination, subresource, shiftX > 0 ? 0 : -shiftX,
                                                     shiftZ > 0 ? 0 : -shiftZ, 0, source, region);
             }
+            m_CurrentMap = map;
         }
-        m_CurrentMap = map;
 
         // The map is the render target. First every texel is multiplied by the fill value (the
         // maps ease back to neutral), with one triangle over the whole map.
@@ -441,8 +442,8 @@ void GrassDrawObj::draw(CommandBuffer& buffer) {
             nn::util::Vector4fType* data = static_cast<nn::util::Vector4fType*>(constants.m_Buffers[constants.m_Current].m_Buffer.Map());
             if (data != nullptr) {
                 data->_v = influencer.m_PositionRadius._v;
+                constants.unmap();
             }
-            constants.unmap();
 
             s32 halfSize = static_cast<s32>(radius + radius);
             s32 left = static_cast<s32>(((x - mapX) * (1.0f / 128.0f) - 1.0f / 512.0f) * 256.0f) - halfSize;
@@ -452,6 +453,8 @@ void GrassDrawObj::draw(CommandBuffer& buffer) {
             buffer.m_Buffers[current].SetConstantBuffer(3, nn::gfx::ShaderStage_Pixel, address, constants.m_Size);
             f32 size = static_cast<f32>(halfSize * 2 + 1);
             SetViewport(m_Manager, buffer, static_cast<f32>(left), static_cast<f32>(top), size, size);
+            // FAKE: main's loop has a few more instructions here when registers are given out (docs/FAKES.md).
+            FAKE_NEW_BLOCK();
             nvnCommandBufferDrawArrays(buffer.currentNvn(), NVN_DRAW_PRIMITIVE_TRIANGLES, 0, 3);
             if (&influencer - first == INFLUENCER_COUNT - 1) {
                 break;
@@ -464,10 +467,11 @@ void GrassDrawObj::draw(CommandBuffer& buffer) {
                             NVN_BARRIER_INVALIDATE_TEXTURE_BIT | NVN_BARRIER_ORDER_PRIMITIVES_BIT |
                                 NVN_BARRIER_ORDER_FRAGMENTS_BIT);
     {
+        s32 current = buffer.m_Current;
         const util::TextureSet& texture = m_InfluenceMaps[m_CurrentMap];
         const nn::gfx::DescriptorSlot& textureSlot = texture.m_TextureSlot;
         const nn::gfx::DescriptorSlot& samplerSlot = texture.m_SamplerSlot;
-        buffer.current().SetTextureAndSampler(7, nn::gfx::ShaderStage_Vertex, textureSlot, samplerSlot);
+        buffer.m_Buffers[current].SetTextureAndSampler(7, nn::gfx::ShaderStage_Vertex, textureSlot, samplerSlot);
     }
 
     if (m_Manager->m_GobjManager->m_DrawsModel) {

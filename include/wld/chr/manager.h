@@ -6,6 +6,7 @@
 #include <list>
 
 #include "nn/util/util_IntrusiveList.h"
+#include "sys/time/manager.h"
 #include "types.h"
 #include "wld/chr/chr.h"
 
@@ -17,9 +18,11 @@ namespace chr {
 
 class Manager {
 public:
-    // The battle's managers leave m_Road unset; the field's pass their road camera data.
+    // The battle's managers run on the base timer; the field's pass their road camera data.
     Manager()
-        : m_Stopped(false), pad_19(0), m_DrawDebugState(false), m_DrawDebugNameState(false), m_DrawDebugName(0) {}
+        : m_Stopped(false), pad_19(0), m_DrawDebugState(false), m_DrawDebugNameState(false), m_DrawDebugName(0) {
+        m_Road = reinterpret_cast<cam::RoadData*>(&sys::time::g_TimeManager->m_Timers[sys::time::TIMER_BASE]);
+    }
     explicit Manager(cam::RoadData* road)
         : m_Stopped(false),
           pad_19(0),
@@ -55,6 +58,8 @@ public:
     s32 m_DrawDebugName;        // 0x1c (drawDebugName, when above 0)
     // 0x20: the field's managers keep their road camera data here (fld::Manager::setup reads it
     // through the base).
+    // The battle's managers keep the base timer here instead. Not a union: clang then stores the
+    // vtable in every derived destructor, which main does not.
     cam::RoadData* m_Road;
 };
 

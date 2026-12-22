@@ -26,6 +26,12 @@
 #include "wld/manager.h"
 
 namespace wld {
+
+namespace chr {
+// FAKE: always false, seen only at link time (src/wld/chr/pera_calculator_no_flip_for_pera_dir_check.cpp).
+bool IsAlbedoPrelinkGuard();
+}  // namespace chr
+
 namespace btl {
 namespace ui {
 
@@ -49,6 +55,26 @@ inline s32 GenkiRandi(s32 max) {
         return 0;
     }
     return std::uniform_int_distribution<s32>(0, abs(max) - 1)(math::g_RandomEngine);
+}
+
+// FAKE (docs/FAKES.md): nn::util::SinEst and CosEst with the polynomial as one expression: with -g a named step ends an A57 FP load
+// balancing chain, and main's registers show none between the coefficients.
+__attribute__((always_inline)) inline f32 GenkiSinEst(f32 radian) {
+    f32 sign;
+    f32 x = nn::util::detail::ReduceRadian(&sign, radian);
+    f32 x2 = x * x;
+    const f32* c = nn::util::detail::SinCoefficients;
+    f32 y = x2 * (x2 * (x2 * (x2 * (-c[0] * x2 + c[1]) - c[2]) + c[3]) - c[4]) + 1.0f;
+    return x * y;
+}
+
+__attribute__((always_inline)) inline f32 GenkiCosEst(f32 radian) {
+    f32 sign;
+    f32 x = nn::util::detail::ReduceRadian(&sign, radian);
+    f32 x2 = x * x;
+    const f32* c = nn::util::detail::CosCoefficients;
+    f32 y = x2 * (x2 * (x2 * (x2 * (-c[0] * x2 + c[1]) - c[2]) + c[3]) - c[4]) + 1.0f;
+    return sign * y;
 }
 
 // Steps a shown total one toward its score, lighting its blink while it moves.
@@ -91,6 +117,15 @@ static inline void ChangePoseAfterTable(unit::UNITPARTS* p, const char* pose, f3
 
 // The steps are split into helpers so each one's snd::Fade and Vec3 lifetimes give main's stack slots when they are
 // inlined into MainGenki.
+// Where a world position is on the screen, in the UI's pixels.
+inline math::Vec3 GenkiScreenPos(const math::Vec3& pos) {
+    math::Vec3 screen(0.0f, 0.0f, 0.0f);
+    if (g_Wld->m_GfxObj->m_Scenes[1].m_Camera3d->calcScreenPos(&screen, pos)) {
+        return math::Vec3((screen.get_x() * 1920.0f) * 0.5f, (screen.get_y() * 1080.0f) * 0.5f, 0.0f);
+    }
+    return math::Vec3(0.0f, 0.0f, 0.0f);
+}
+
 // FAKE: not static (docs/FAKES.md): inlined at the link instead of before it, the angle products keep main's operand
 // order. No copy of the helpers is left in the program.
 void weapon_step(s32 i) {
@@ -117,9 +152,11 @@ void weapon_step(s32 i) {
             weapon.m_Pos.set_x(mario->m_Position.get_x());
             weapon.m_Pos.set_y(mario->m_Position.get_y());
             weapon.m_Pos.set_z(mario->m_Position.get_z());
-            weapon.m_Pos.set_x(weapon.m_Pos.get_x() + mario->m_StatusMg * 20.0f);
-            weapon.m_Pos.set_y(weapon.m_Pos.get_y() + mario->m_StatusMg * 10.0f);
-            weapon.m_Vel = math::Vec3(nn::util::CosEst(rad) * 10.0f, nn::util::SinEst(rad) * 10.0f, 0.0f);
+            f32 dx = mario->m_StatusMg * 20.0f;
+            weapon.m_Pos.set_x(weapon.m_Pos.get_x() + dx);
+            f32 dy = mario->m_StatusMg * 10.0f;
+            weapon.m_Pos.set_y(weapon.m_Pos.get_y() + dy);
+            weapon.m_Vel = math::Vec3(GenkiCosEst(rad) * 10.0f, GenkiSinEst(rad) * 10.0f, 0.0f);
             for (s32 j = 0; j < SAC_GENKI_WEAPON_MAX; j++) {
                 if (ac->m_GenkiMarks[j].m_Timer <= 0) {
                     ac->m_GenkiMarks[j].m_Timer = 30;
@@ -135,12 +172,12 @@ void weapon_step(s32 i) {
     case 2:
         for (f32 dt = pouch::g_PouchData->fieldTimeStep; dt > 0.0f;) {
             f32 step = fminf(dt, 1.0f);
-            dt -= step;
             f32 vx = weapon.m_Vel.get_x() * step;
-            f32 vy = weapon.m_Vel.get_y() * step;
             weapon.m_Pos.set_x(weapon.m_Pos.get_x() + vx);
+            f32 vy = weapon.m_Vel.get_y() * step;
             weapon.m_Pos.set_y(weapon.m_Pos.get_y() + vy);
             weapon.m_Vel.set_y(weapon.m_Vel.get_y() - 0.15f * step);
+            dt -= step;
         }
         if (weapon.m_Pos.get_x() >= 250.0f) {
             weapon.m_State = 3;
@@ -183,16 +220,7 @@ void weapon_step(s32 i) {
                     break;
                 }
                 f32 scale = ui::g_DispScale;
-                math::Vec3 screenPos;
-                {
-                    math::Vec3 pos = obj.m_Pos * scale;
-                    math::Vec3 screen(0.0f, 0.0f, 0.0f);
-                    if (g_Wld->m_GfxObj->m_Scenes[1].m_Camera3d->calcScreenPos(&screen, pos)) {
-                        screenPos = math::Vec3((screen.get_x() * 1920.0f) * 0.5f, (screen.get_y() * 1080.0f) * 0.5f, 0.0f);
-                    } else {
-                        screenPos = math::Vec3(0.0f, 0.0f, 0.0f);
-                    }
-                }
+                math::Vec3 screenPos = GenkiScreenPos(obj.m_Pos * scale);
                 f32 maxScreenY;
                 switch (obj.m_Type) {
                 case 1:
@@ -207,11 +235,8 @@ void weapon_step(s32 i) {
                 if (minDistSq <= hitDistSq && screenPos.get_y() < maxScreenY) {
                     weapon.m_State = 3;
                     obj.m_State = 3;
-                    // FAKE: keep &ui::g_DispScale in x27 across the first effect::Entry call (docs/FAKES.md).
-                    const f32* effScale = &ui::g_DispScale;
                     effect::Entry(g_BattleWork->m_EffectManager, "", "Eff_MAR_BTL_Kirakira",
-                                  obj.m_Pos * (*effScale), 1.0f, math::Vec3(0.0f, 0.0f, 0.0f));
-                    FAKE_USE_VOLATILE(effScale);
+                                  obj.m_Pos * ui::g_DispScale, 1.0f, math::Vec3(0.0f, 0.0f, 0.0f));
                     effect::Entry(g_BattleWork->m_EffectManager, "", "Eff_CMN_BTL_Hit_Hanyou",
                                   obj.m_Pos * ui::g_DispScale, 1.0f,
                                   math::Vec3(0.0f, 0.0f, 0.0f));
@@ -330,11 +355,9 @@ void object_step(s32 i, std::mt19937& rng) {
     switch (obj.m_State) {
     case 1:
         {
-            bool normal = ac->m_GenkiMode == 0;
             obj.m_State = 2;
             obj.m_Frame = 0.0f;
-            s32 maxTable = normal ? s_GenkiTableNum : s_SuperGenkiTableNum;
-            if (ac->m_GenkiTableIndex < maxTable) {
+            if (ac->m_GenkiTableIndex < (ac->m_GenkiMode == 0 ? s_GenkiTableNum : s_SuperGenkiTableNum)) {
                 obj.m_Type = ac->m_GenkiTable[ac->m_GenkiTableIndex];
             } else {
                 s32 r = std::uniform_int_distribution<s32>(0, ac->m_GenkiMode == 0 ? 6 : 13)(rng);
@@ -374,7 +397,7 @@ void object_step(s32 i, std::mt19937& rng) {
             };
             GenkiSub* g = reinterpret_cast<GenkiSub*>(&ac->m_GenkiFlags);
             const math::Vec3& starPos = g->m_Stars[starIdx].m_Pos;
-            f32 z = mario->m_Position.get_z() + static_cast<f32>(i) - 5.0f;
+            f32 z = static_cast<f32>(i) + mario->m_Position.get_z() - 5.0f;
             g->m_Objects[i].m_Pos.set_x(starPos.get_x());
             g->m_Objects[i].m_Pos.set_y(starPos.get_y());
             g->m_Objects[i].m_Pos.set_z(z);
@@ -382,7 +405,8 @@ void object_step(s32 i, std::mt19937& rng) {
         // fall through
     case 2:
         {
-            f32 fall = pouch::g_PouchData->fieldTimeStep * ((ac->m_GenkiMode == 0) ? 1.32f : 1.98f);
+            bool normal = ac->m_GenkiMode == 0;
+            f32 fall = pouch::g_PouchData->fieldTimeStep * (normal ? 1.32f : 1.98f);
             obj.m_Pos.set_y(obj.m_Pos.get_y() - fall);
         }
         if (obj.m_Pos.get_y() <= mario->m_Position.get_y() + 15.0f) {
@@ -459,16 +483,18 @@ void super_star_step() {
                 f32 step = fminf(dt, 1.0f);
                 star.m_Frame += step;
                 f32 x = IntplValue(star.m_Start.get_x(), star.m_End.get_x(), 4, static_cast<s32>(star.m_Frame), 60, false);
-                float32x4_t pos = star.m_Pos._v;
-                dt -= step;
+                // FAKE: both vectors in locals (docs/FAKES.md): the setters would narrow m_Vel to ldr s/str s.
                 f32 dv = 0.2f * step;
                 float32x4_t vel = star.m_Vel._v;
+                f32 vy = vgetq_lane_f32(vel, 1);
+                float32x4_t pos = star.m_Pos._v;
+                dt -= step;
                 pos = vsetq_lane_f32(x, pos, 0);
-                pos = vsetq_lane_f32(vgetq_lane_f32(pos, 1) + step * vgetq_lane_f32(vel, 1), pos, 1);
-                vel = vsetq_lane_f32(dv + vgetq_lane_f32(vel, 1), vel, 1);
-                // FAKE: keeps m_Vel a q load/insert/store (docs/FAKES.md): VectorCombine narrows a one-lane update to
-                // ldr s/str s when nothing may write between the load and the store. No code.
-                FAKE_CLOBBER();
+                f32 py = vgetq_lane_f32(pos, 1);
+                f32 dy = step * vy;
+                f32 ny = dv + vy;
+                pos = vsetq_lane_f32(py + dy, pos, 1);
+                vel = vsetq_lane_f32(ny, vel, 1);
                 star.m_Pos._v = pos;
                 star.m_Vel._v = vel;
             } while (dt > 0.0f);
@@ -491,11 +517,9 @@ void super_star_step() {
         break;
     case 4:
         {
-            // FAKE: keeps m_Pos a q load/insert/store (docs/FAKES.md, as m_Vel in case 3).
+            // FAKE: lane shuffle (docs/FAKES.md): keeps m_Pos a q load and store, where set_x becomes ldr s/str s.
             float32x4_t pos = star.m_Pos._v;
-            FAKE_CLOBBER();
-            pos = vsetq_lane_f32(vgetq_lane_f32(pos, 0) + star.m_Vel.get_x(), pos, 0);
-            star.m_Pos._v = pos;
+            star.m_Pos._v = __builtin_shufflevector(vaddq_f32(pos, star.m_Vel._v), pos, 0, 5, 6, 7);
         }
         if (star.m_Pos.get_x() < 0.0f) {
             star.m_Vel.set_x(3.0f);
@@ -503,12 +527,15 @@ void super_star_step() {
         if (star.m_Pos.get_x() > 200.0f) {
             star.m_Vel.set_x(-3.0f);
         }
-        star.m_Vel.set_y(0.1f * pouch::g_PouchData->fieldTimeStep + star.m_Vel.get_y());
+        {
+            f32 dv = 0.1f * pouch::g_PouchData->fieldTimeStep;
+            star.m_Vel.set_y(dv + star.m_Vel.get_y());
+        }
         if (star.m_Vel.get_y() >= 6.283184f) {
             star.m_Vel.set_y(star.m_Vel.get_y() - 6.283184f);
         }
         {
-            star.m_Pos.set_y(nn::util::SinEst(star.m_Vel.get_y()) * 10.0f + 180.0f);
+            star.m_Pos.set_y(GenkiSinEst(star.m_Vel.get_y()) * 10.0f + 180.0f);
             f32 scale = ui::g_DispScale;
             snd::se::SetPos(star.m_Se, star.m_Pos.get_x() * scale, star.m_Pos.get_y() * scale,
                             star.m_Pos.get_z() * scale);
@@ -539,11 +566,9 @@ void star_step(s32 i) {
     // The last state is written first: main hoists the sine table of case 4 after the cosine table of case 2.
     case 4:
         {
-            // FAKE: keeps m_Pos a q load/insert/store (docs/FAKES.md, as super_star_step).
+            // FAKE: lane shuffle (docs/FAKES.md, as super_star_step).
             float32x4_t pos = star.m_Pos._v;
-            FAKE_CLOBBER();
-            pos = vsetq_lane_f32(vgetq_lane_f32(pos, 0) + star.m_Vel.get_x(), pos, 0);
-            star.m_Pos._v = pos;
+            star.m_Pos._v = __builtin_shufflevector(vaddq_f32(pos, star.m_Vel._v), pos, 0, 5, 6, 7);
         }
         if (star.m_Pos.get_x() < 0.0f) {
             star.m_Vel.set_x(3.0f + static_cast<f32>(i) * 0.05f);
@@ -551,12 +576,14 @@ void star_step(s32 i) {
         if (star.m_Pos.get_x() > 200.0f) {
             star.m_Vel.set_x(-3.0f - static_cast<f32>(i) * 0.05f);
         }
-        star.m_Vel.set_y((0.1f + static_cast<f32>(i) * 0.01f) * pouch::g_PouchData->fieldTimeStep +
-                         star.m_Vel.get_y());
+        {
+            f32 dv = (0.1f + static_cast<f32>(i) * 0.01f) * pouch::g_PouchData->fieldTimeStep;
+            star.m_Vel.set_y(dv + star.m_Vel.get_y());
+        }
         if (star.m_Vel.get_y() >= 6.283184f) {
             star.m_Vel.set_y(star.m_Vel.get_y() - 6.283184f);
         }
-        star.m_Pos.set_y(nn::util::SinEst(star.m_Vel.get_y()) * 10.0f + 180.0f);
+        star.m_Pos.set_y(GenkiSinEst(star.m_Vel.get_y()) * 10.0f + 180.0f);
         if (ac->m_GenkiTimeLeft <= 0.0f) {
             if (i == 0) {
                 snd::se::Stop(star.m_Se, snd::Fade(0.0f));
@@ -597,8 +624,8 @@ void star_step(s32 i) {
             f32 pz = mario->m_Position.get_z();
             star.m_Radius = IntplValue(0.0f, 40.0f, 0, static_cast<s32>(star.m_Frame), 100, false);
             star.m_Phase += star.m_PhaseSpeed * pouch::g_PouchData->fieldTimeStep;
-            f32 x = px + star.m_Radius * nn::util::CosEst(star.m_Phase);
-            f32 z = (pz + star.m_Radius * nn::util::SinEst(star.m_Phase)) - 20.0f;
+            f32 x = px + star.m_Radius * GenkiCosEst(star.m_Phase);
+            f32 z = (pz + star.m_Radius * GenkiSinEst(star.m_Phase)) - 20.0f;
             star.m_Pos.set_x(x);
             star.m_Pos.set_z(z);
             f32 sc = IntplValue(0.0f, 0.75f, 0, static_cast<s32>(star.m_Frame), 100, false);
@@ -611,8 +638,8 @@ void star_step(s32 i) {
             f32 px = mario->m_Position.get_x();
             f32 pz = mario->m_Position.get_z();
             star.m_Phase += star.m_PhaseSpeed * pouch::g_PouchData->fieldTimeStep;
-            f32 x = px + star.m_Radius * nn::util::CosEst(star.m_Phase);
-            f32 z = pz + star.m_Radius * nn::util::SinEst(star.m_Phase);
+            f32 x = px + star.m_Radius * GenkiCosEst(star.m_Phase);
+            f32 z = pz + star.m_Radius * GenkiSinEst(star.m_Phase);
             star.m_Pos.set_x(x);
             star.m_Pos.set_z(z);
             scale = math::Vec4(0.75f, 0.75f, 0.75f, 0.0f)._v;
@@ -641,15 +668,18 @@ void star_step(s32 i) {
                 f32 step = fminf(dt, 1.0f);
                 frame += step;
                 f32 x = IntplValue(star.m_Start.get_x(), star.m_End.get_x(), 4, static_cast<s32>(frame), 60, false);
+                // FAKE: both vectors in locals (docs/FAKES.md): the setters would narrow m_Vel to ldr s/str s.
                 float32x4_t pos = star.m_Pos._v;
                 f32 dv = (0.2f - n * 0.01f) * step;
-                dt -= step;
                 float32x4_t vel = starVel._v;
+                f32 vy = vgetq_lane_f32(vel, 1);
+                dt -= step;
                 pos = vsetq_lane_f32(x, pos, 0);
-                pos = vsetq_lane_f32(vgetq_lane_f32(pos, 1) + step * vgetq_lane_f32(vel, 1), pos, 1);
-                vel = vsetq_lane_f32(dv + vgetq_lane_f32(vel, 1), vel, 1);
-                // FAKE: keeps m_Vel a q load/insert/store (docs/FAKES.md, as super_star_step).
-                FAKE_CLOBBER();
+                f32 py = vgetq_lane_f32(pos, 1);
+                f32 dy = step * vy;
+                f32 ny = dv + vy;
+                pos = vsetq_lane_f32(py + dy, pos, 1);
+                vel = vsetq_lane_f32(ny, vel, 1);
                 star.m_Pos._v = pos;
                 starVel._v = vel;
             } while (dt > 0.0f);
@@ -688,8 +718,6 @@ static inline void main_weapon(ACWork* ac) {
     if (ac->m_GenkiWeaponNum > 0) {
         for (s32 i = 0; i < ac->m_GenkiWeaponNum; i++) {
             weapon_step(i);
-            // FAKE: keep entry `ac` in x26 across main_weapon instead of spilling it at the preheader.
-            FAKE_USE_VOLATILE(ac);
         }
     }
 }
@@ -806,33 +834,33 @@ s32 MainGenki(bool first, s32 partyId, s32 mode) {
         }
         ac->m_GenkiPartyId = partyId;
         ac->m_GenkiMode = mode;
-        f32 timeLimit = GetParam("SAC_GENKIGENKI_TIME_LIMIT");
+        f32 timeLimit = data::GetParamData("SAC_GENKIGENKI_TIME_LIMIT", 0)->m_Value;
         ac->m_GenkiHp = 0;
         ac->m_GenkiPhp = 0;
+        ac->m_GenkiFp = 0;
+        ac->m_GenkiTimeLeft = timeLimit;
         ac->m_GenkiPhpDisp = 0.0f;
         ac->m_GenkiFpDisp = 0.0f;
-        ac->m_GenkiTimeLeft = timeLimit;
-        ac->m_GenkiFp = 0;
         ac->m_GenkiHpDisp = 0.0f;
         ac->m_GenkiWeaponNum = static_cast<s32>(
-            GetParam(ac->m_GenkiMode != 0 ? "SAC_SUPER_GENKI_WEAPON_MAX" : "SAC_GENKIGENKI_WEAPON_MAX"));
+            data::GetParamData(ac->m_GenkiMode != 0 ? "SAC_SUPER_GENKI_WEAPON_MAX" : "SAC_GENKIGENKI_WEAPON_MAX", 0)->m_Value);
         s32 size;
         if (ac->m_GenkiMode != 0) {
             s_SuperGenkiTableNum = static_cast<s32>(
-                GetParam("SAC_SUPER_GENKI_MARIO_HEART_NUM") +
-                GetParam("SAC_SUPER_GENKI_DEKA_MARIO_HEART_NUM") +
-                GetParam("SAC_SUPER_GENKI_PARTY_HEART_NUM") +
-                GetParam("SAC_SUPER_GENKI_DEKA_PARTY_HEART_NUM") +
-                GetParam("SAC_SUPER_GENKI_FLOWER_NUM") +
-                GetParam("SAC_SUPER_GENKI_DEKA_FLOWER_NUM") +
-                GetParam("SAC_SUPER_GENKI_POISON_KINOKO_NUM"));
+                data::GetParamData("SAC_SUPER_GENKI_MARIO_HEART_NUM", 0)->m_Value +
+                data::GetParamData("SAC_SUPER_GENKI_DEKA_MARIO_HEART_NUM", 0)->m_Value +
+                data::GetParamData("SAC_SUPER_GENKI_PARTY_HEART_NUM", 0)->m_Value +
+                data::GetParamData("SAC_SUPER_GENKI_DEKA_PARTY_HEART_NUM", 0)->m_Value +
+                data::GetParamData("SAC_SUPER_GENKI_FLOWER_NUM", 0)->m_Value +
+                data::GetParamData("SAC_SUPER_GENKI_DEKA_FLOWER_NUM", 0)->m_Value +
+                data::GetParamData("SAC_SUPER_GENKI_POISON_KINOKO_NUM", 0)->m_Value);
             size = s_SuperGenkiTableNum;
         } else {
             s_GenkiTableNum = static_cast<s32>(
-                GetParam("SAC_GENKIGENKI_MARIO_HEART_NUM") +
-                GetParam("SAC_GENKIGENKI_MARIO_PARTY_NUM") +
-                GetParam("SAC_GENKIGENKI_FLOWER_NUM") +
-                GetParam("SAC_GENKIGENKI_POISON_KINOKO_NUM"));
+                data::GetParamData("SAC_GENKIGENKI_MARIO_HEART_NUM", 0)->m_Value +
+                data::GetParamData("SAC_GENKIGENKI_MARIO_PARTY_NUM", 0)->m_Value +
+                data::GetParamData("SAC_GENKIGENKI_FLOWER_NUM", 0)->m_Value +
+                data::GetParamData("SAC_GENKIGENKI_POISON_KINOKO_NUM", 0)->m_Value);
             size = s_GenkiTableNum;
         }
         ac->m_GenkiTable = static_cast<s32*>(g_BattleAllocator.Allocate(size * sizeof(s32), 0x20));
@@ -864,32 +892,32 @@ s32 MainGenki(bool first, s32 partyId, s32 mode) {
         ac->m_GenkiTableIndex = 0;
         if (ac->m_GenkiMode != 0) {
             s32 n = 0;
-            s32 num = static_cast<s32>(GetParam("SAC_SUPER_GENKI_MARIO_HEART_NUM"));
+            s32 num = static_cast<s32>(data::GetParamData("SAC_SUPER_GENKI_MARIO_HEART_NUM", 0)->m_Value);
             for (s32 i = 0; i < num; i++) {
                 ac->m_GenkiTable[n++] = 0;
             }
-            num = static_cast<s32>(GetParam("SAC_SUPER_GENKI_DEKA_MARIO_HEART_NUM"));
+            num = static_cast<s32>(data::GetParamData("SAC_SUPER_GENKI_DEKA_MARIO_HEART_NUM", 0)->m_Value);
             for (s32 i = 0; i < num; i++) {
                 ac->m_GenkiTable[n] = 1;
                 n++;
             }
-            num = static_cast<s32>(GetParam("SAC_SUPER_GENKI_PARTY_HEART_NUM"));
+            num = static_cast<s32>(data::GetParamData("SAC_SUPER_GENKI_PARTY_HEART_NUM", 0)->m_Value);
             for (s32 i = 0; i < num; i++) {
                 ac->m_GenkiTable[n++] = 2;
             }
-            num = static_cast<s32>(GetParam("SAC_SUPER_GENKI_DEKA_PARTY_HEART_NUM"));
+            num = static_cast<s32>(data::GetParamData("SAC_SUPER_GENKI_DEKA_PARTY_HEART_NUM", 0)->m_Value);
             for (s32 i = 0; i < num; i++) {
                 ac->m_GenkiTable[n++] = 3;
             }
-            num = static_cast<s32>(GetParam("SAC_SUPER_GENKI_FLOWER_NUM"));
+            num = static_cast<s32>(data::GetParamData("SAC_SUPER_GENKI_FLOWER_NUM", 0)->m_Value);
             for (s32 i = 0; i < num; i++) {
                 ac->m_GenkiTable[n++] = 4;
             }
-            num = static_cast<s32>(GetParam("SAC_SUPER_GENKI_DEKA_FLOWER_NUM"));
+            num = static_cast<s32>(data::GetParamData("SAC_SUPER_GENKI_DEKA_FLOWER_NUM", 0)->m_Value);
             for (s32 i = 0; i < num; i++) {
                 ac->m_GenkiTable[n++] = 5;
             }
-            num = static_cast<s32>(GetParam("SAC_SUPER_GENKI_POISON_KINOKO_NUM"));
+            num = static_cast<s32>(data::GetParamData("SAC_SUPER_GENKI_POISON_KINOKO_NUM", 0)->m_Value);
             for (s32 i = 0; i < num; i++) {
                 ac->m_GenkiTable[n++] = 6;
             }
@@ -911,20 +939,20 @@ s32 MainGenki(bool first, s32 partyId, s32 mode) {
             }
         } else {
             s32 n = 0;
-            s32 num = static_cast<s32>(GetParam("SAC_GENKIGENKI_MARIO_HEART_NUM"));
+            s32 num = static_cast<s32>(data::GetParamData("SAC_GENKIGENKI_MARIO_HEART_NUM", 0)->m_Value);
             for (s32 i = 0; i < num; i++) {
                 ac->m_GenkiTable[n++] = 0;
             }
-            num = static_cast<s32>(GetParam("SAC_GENKIGENKI_MARIO_PARTY_NUM"));
+            num = static_cast<s32>(data::GetParamData("SAC_GENKIGENKI_MARIO_PARTY_NUM", 0)->m_Value);
             for (s32 i = 0; i < num; i++) {
                 ac->m_GenkiTable[n] = 2;
                 n++;
             }
-            num = static_cast<s32>(GetParam("SAC_GENKIGENKI_FLOWER_NUM"));
+            num = static_cast<s32>(data::GetParamData("SAC_GENKIGENKI_FLOWER_NUM", 0)->m_Value);
             for (s32 i = 0; i < num; i++) {
                 ac->m_GenkiTable[n++] = 4;
             }
-            num = static_cast<s32>(GetParam("SAC_GENKIGENKI_POISON_KINOKO_NUM"));
+            num = static_cast<s32>(data::GetParamData("SAC_GENKIGENKI_POISON_KINOKO_NUM", 0)->m_Value);
             for (s32 i = 0; i < num; i++) {
                 ac->m_GenkiTable[n++] = 6;
             }
@@ -950,7 +978,7 @@ s32 MainGenki(bool first, s32 partyId, s32 mode) {
         ac->m_GenkiObjectTimer -= pouch::g_PouchData->fieldTimeStep;
         if (ac->m_GenkiObjectTimer <= 0.0f) {
             ac->m_GenkiObjectTimer =
-                GetParam(ac->m_GenkiMode != 0 ? "SAC_SUPER_GENKI_OBJECT_INTERVAL" : "SAC_GENKIGENKI_OBJECT_INTERVAL");
+                data::GetParamData(ac->m_GenkiMode != 0 ? "SAC_SUPER_GENKI_OBJECT_INTERVAL" : "SAC_GENKIGENKI_OBJECT_INTERVAL", 0)->m_Value;
             if (ac->m_GenkiTimeLeft > 0.0f) {
                 ACWork* work = g_BattleWork->m_AC;
                 for (s32 i = 0; i < SAC_GENKI_OBJECT_MAX; i++) {
@@ -1006,7 +1034,7 @@ s32 MainGenki(bool first, s32 partyId, s32 mode) {
         if (g_BtlPads[0].m_Hold[0] & BTLPAD_STICK_LEFT) {
             ac->m_GenkiMarioState = 2;
             ac->m_GenkiMarioTimer = 0.0f;
-            ac->m_GenkiRepeatTimer = GetParam("SAC_SUPER_GENKI_REPEAT_INTERVAL");
+            ac->m_GenkiRepeatTimer = data::GetParamData("SAC_SUPER_GENKI_REPEAT_INTERVAL", 0)->m_Value;
             ChangePoseAfterTable(body, "M_C_2A", 0.0f, 3);
         }
         break;
@@ -1018,7 +1046,7 @@ s32 MainGenki(bool first, s32 partyId, s32 mode) {
                 body->playSe("SE_BTL_CMN_Sp_Genki_Stick_Flick", 0.0f, 1.0f, 0.0f);
             }
             if (ac->m_GenkiRepeatTimer <= 0.0f && ac->m_GenkiMode == 1) {
-                ac->m_GenkiRepeatTimer = GetParam("SAC_SUPER_GENKI_REPEAT_INTERVAL");
+                ac->m_GenkiRepeatTimer = data::GetParamData("SAC_SUPER_GENKI_REPEAT_INTERVAL", 0)->m_Value;
                 GenkiWeaponEntry();
             }
         } else {
@@ -1040,7 +1068,7 @@ s32 MainGenki(bool first, s32 partyId, s32 mode) {
             }
         }
         {
-            f32 limit = GetParam("SAC_GENKIGENKI_DOKU_KINOKO_TIME");
+            f32 limit = data::GetParamData("SAC_GENKIGENKI_DOKU_KINOKO_TIME", 0)->m_Value;
             if (ac->m_GenkiMarioTimer >= limit) {
                 unit::ChangePose(body, "M_I_Y", 0.0f, 3, false);
                 ac->m_GenkiMarioState = 1;
@@ -1059,7 +1087,10 @@ s32 MainGenki(bool first, s32 partyId, s32 mode) {
         ac->m_GenkiPhase = 2;
         // fall through
     case 2:
-        ac->m_GenkiCursorRot = pouch::g_PouchData->fieldTimeStep + ac->m_GenkiCursorRot;
+        // FAKE: an opaque call that disappears at link time keeps the rotation a load until then (main adds
+        // step + rotation; docs/FAKES.md, as in ZubaStarMain).
+        chr::IsAlbedoPrelinkGuard();
+        ac->m_GenkiCursorRot += pouch::g_PouchData->fieldTimeStep;
         if (ac->m_GenkiCursorRot >= 360.0f) {
             ac->m_GenkiCursorRot -= 360.0f;
         }
