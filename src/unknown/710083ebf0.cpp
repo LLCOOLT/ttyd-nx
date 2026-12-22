@@ -62,6 +62,8 @@ extern __attribute__((visibility("hidden"))) bool g_PuniPlatformCheck;
 extern __attribute__((visibility("hidden"))) bool g_PuniStarDisp1;
 extern __attribute__((visibility("hidden"))) bool g_PuniStarDisp2;
 // The fall tests of the modes (mri.h): defined here, so only this unit reaches them directly.
+bool g_PuniLongReach;   // 0x71025e1f70 (puniModeParent reads it and g_PuniSpotMap through the GOT)
+bool g_PuniSpotMap;     // 0x71025e1f74
 u32 g_PuniFrame;        // 0x71025e1f78 (puniModeBubble reads it through the GOT)
 bool g_PuniFallCheckB;  // 0x71025e1f88
 bool g_PuniFallCheckA;  // 0x71025e1fa8
@@ -1360,20 +1362,25 @@ void InitPuniCallback(Puni* puni) {
         reinterpret_cast<math::Vec3&>(entry.m_Matrix->_m.val[3]).set_x(0.0f);
         reinterpret_cast<math::Vec3&>(entry.m_Matrix->_m.val[3]).set_y(-1000.0f);
         reinterpret_cast<math::Vec3&>(entry.m_Matrix->_m.val[3]).set_z(0.0f);
-        cur.m_Model = reinterpret_cast<PuniModel*>(&entry);
-        *reinterpret_cast<u32*>(reinterpret_cast<u8*>(&cur) + 0x70) = 0;
+        entry.m_RotY = 0.0f;
         cur.m_AttackRange = 1.0f;
         cur.m_Random = i;
-        cur.m_Scale = 1.0f;
-        *reinterpret_cast<u32*>(reinterpret_cast<u8*>(&cur) + 0xc0) = 0;
-        *reinterpret_cast<u32*>(reinterpret_cast<u8*>(&cur) + 0x78) = 0;
+        // FAKE: the three volatile stores, and the addresses of 0x70, m_Flags and m_Side taken before
+        // the store ahead of them (see docs/FAKES.md).
+        u32& zero70 = *reinterpret_cast<u32*>(reinterpret_cast<u8*>(&cur) + 0x70);
+        *const_cast<PuniModel* volatile*>(&cur.m_Model) = reinterpret_cast<PuniModel*>(&entry);
         cur.m_Dir = 0.0f;
-        cur.m_RollScale = 0.0f;
-        entry.m_RotY = 0.0f;
-        *reinterpret_cast<f32*>(reinterpret_cast<u8*>(&cur) + 0x74) = 0.0f;
-        cur.m_Flags = 0;
+        *reinterpret_cast<u32*>(reinterpret_cast<u8*>(&cur) + 0xc0) = 0;
         *reinterpret_cast<u32*>(reinterpret_cast<u8*>(&cur) + 0x7c) = 0;
-        cur.m_Side = -1;
+        zero70 = 0;
+        cur.m_Scale = 1.0f;
+        cur.m_RollScale = 0.0f;
+        u32& flags = cur.m_Flags;
+        *reinterpret_cast<volatile u32*>(reinterpret_cast<u8*>(&cur) + 0x78) = 0;
+        flags = 0;
+        s32& side = cur.m_Side;
+        *const_cast<volatile f32*>(&cur.m_RollSpeed) = 0.0f;
+        side = -1;
         cur.m_Speed = 0.3f;
         if (g_PuniFallCheckA && i <= 0x66) {
             wld::fld::mobj::EntryParam param;

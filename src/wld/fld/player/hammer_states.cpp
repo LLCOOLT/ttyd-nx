@@ -263,7 +263,8 @@ namespace state {
 void Fall::enter(Player* player) {
     player->getStateManager()->updateJumpData();
     g_MoveWork.jumpPowerNow = g_MoveWork.jumpPower;
-    g_MoveWork.waterBaseY = player->m_Position.get_y();
+    // The base's getter: his own position (Player's is the follow position).
+    g_MoveWork.waterBaseY = player->chr::Chr::getPosY();
     if (player->m_StatusFlags & chr::STATUS_GROUND) {
         static const math::Vec3 s_Zero(nn::util::Vector3f::ConstantZero);
         player->m_SystemCtrl->moveVec = s_Zero;
@@ -271,13 +272,16 @@ void Fall::enter(Player* player) {
     const chr::JumpData* data = player->m_Jump.data;
     std::memcpy(player->m_Jump.params, data->fallParams, sizeof(player->m_Jump.params));
     player->m_Jump.falling = true;
+    player->m_Jump.step = 0.0f;
     player->m_StatusFlags = (player->m_StatusFlags & ~0x7u) | chr::STATUS_FALL;
     State* prev = player->m_StateManager->m_Prev;
+    bool fromWalk = false;
     if (prev != nullptr && (prev->m_Id == STATE_WALK || prev->m_Id == STATE_RUN)) {
         player->m_FallFromWalk = true;
         if (player->m_HitObj != nullptr) {
             player->m_HitObj->fallFromWalk = true;
         }
+        fromWalk = true;
         // Main passes a copy of the position (ldp/stp to the stack before the call).
         if (!col::FindHitShape("BB_HIT_FALL", math::Vec3(player->m_Position), 0.0f).empty()) {
             collision::hit::RelayTable& table = collision::hit::GetRelayTable();
@@ -293,19 +297,21 @@ void Fall::enter(Player* player) {
                 }
             }
             if (found != nullptr && player->isCountedFall()) {
-                player->m_FallFromWalk = false;
-                if (player->m_HitObj != nullptr) {
-                    player->m_HitObj->fallFromWalk = false;
-                }
+                fromWalk = false;
             }
         }
     }
-    if (IsKoopaInWater(player)) {
+    if (!fromWalk) {
+        player->m_FallFromWalk = false;
+        if (player->m_HitObj != nullptr) {
+            player->m_HitObj->fallFromWalk = false;
+        }
+    }
+    if (IsKoopaSwimming(player)) {
         player->m_StateManager->change(STATE_WATER_DOWN);
     } else {
         player->m_StateManager->change(STATE_AIR_DOWN);
     }
-    player->m_Jump.step = 0.0f;
 }
 
 // 0x7100518960
@@ -350,7 +356,7 @@ void Hammer::enter(Player* player) {
     if (level == 0) {
         level = pouch::g_PouchData->getHammerLv();
     }
-    player->changeAnime(s_HammerSwingAnimes[level - 1].name, 0.0f, 0, false, false);
+    player->changeAnime(s_HammerSwingAnimes[level - 1].name, 0, 0.0f, false, false);
 
     // The swing's shape, in place of an old one.
     collision::object::ObjRoot* old = reinterpret_cast<collision::object::ObjRoot*>(player->m_HitShape);
@@ -527,56 +533,62 @@ void Hammer::update(Player* player) {
     f32 prev = hammer->m_Frame;
     hammer->m_Frame = prev + delta;
     hammer->m_PrevFrame = prev;
-    math::Vec3 headPos;
-    player->getHammerHeadPos((hammer->m_HitFlags & HAMMER_HIT) ? hammer->m_HitFrame : prev, &headPos);
-    player->m_SystemCtrl->hammerHeadPos.set_x(headPos.get_x());
-    player->m_SystemCtrl->hammerHeadPos.set_y(headPos.get_y());
-    player->m_SystemCtrl->hammerHeadPos.set_z(headPos.get_z());
+    {
+        math::Vec3 headPos;
+        player->getHammerHeadPos((hammer->m_HitFlags & HAMMER_HIT) ? hammer->m_HitFrame : hammer->m_Frame, &headPos);
+        player->m_SystemCtrl->hammerHeadPos.set_x(headPos.get_x());
+        player->m_SystemCtrl->hammerHeadPos.set_y(headPos.get_y());
+        player->m_SystemCtrl->hammerHeadPos.set_z(headPos.get_z());
+    }
 
-    if (!player->m_SystemCtrl->hammerPrevStick && !g_Manager->m_DebugInfo.m_HammerPrevStick &&
-        hammer->m_Frame < g_Manager->m_DebugInfo.m_HammerTurnFrame && !(hammer->m_HitFlags & HAMMER_HIT)) {
-        struct HammerDir {
-            f32 angle;
-            bool changed;
-            f32 stickPower;
-            f32 stickAngle;
-        } dir;
-        player->updateHammerDir(reinterpret_cast<f32*>(&dir), false);
-        player->m_SystemCtrl->stopTime = dir.stickPower;
-        player->m_SystemCtrl->stickAngle = dir.stickAngle;
-        if (dir.changed) {
-            player->m_SystemCtrl->stickOnPrev = player->m_SystemCtrl->stickOn;
-            player->m_SystemCtrl->stickAnglePrev = player->m_SystemCtrl->stickAngle;
-            f32 stick = player->getMoveStickAngle(false);
-            if (stick >= 0.0f) {
-                player->m_SystemCtrl->stickAngle = stick;
-            }
-            math::Vec3 stickVec = player->m_SystemCtrl->stick;
-            PlayerKey& key = player->getKey();
-            bool active = (key.keys.hold & KEY_WALK) != 0 && (key.disabled & KEY_WALK) == 0;
-            f32 sx = active ? stickVec.get_x() : 0.0f;
-            f32 sy = active ? stickVec.get_y() : 0.0f;
-            f32 len = (sx != 0.0f || sy != 0.0f) ? std::sqrt(sx * sx + sy * sy) : 0.0f;
-            const StickParam* param = player->m_StickParam.get();
-            bool on = len >= param->runLevel || len >= param->walkLevel;
-            if (on) {
-                player->m_SystemCtrl->lastStick._v[0] = sx;
-                player->m_SystemCtrl->lastStick._v[1] = sy;
-                player->m_SystemCtrl->stopTime = g_ActionParam.stopTime;
-            } else if (player->m_SystemCtrl->stopTime > 0.0f) {
-                player->m_SystemCtrl->stopTime -= sys::time::g_TimeManager->m_Timers[sys::time::TIMER_FIELD].m_Rate;
-                player->m_SystemCtrl->stopTime = std::fmax(player->m_SystemCtrl->stopTime, 0.0f);
-            }
-            player->m_SystemCtrl->stickOn = on;
-            player->m_SystemCtrl->hammerDir = dir.angle;
-            player->m_Dir = dir.angle;
-            player->m_Hammer->m_Swinging = true;
-            if (!hammer->m_AnimeStarted) {
-                u32 level = g_MoveWork.hammerLevel;
-                if (level == 0) {
-                    level = pouch::g_PouchData->getHammerLv();
+    if (!player->m_SystemCtrl->hammerPrevStick && !g_Manager->m_DebugInfo.m_HammerPrevStick) {
+        bool hit = (hammer->m_HitFlags & HAMMER_HIT) != 0;
+        bool turn = hammer->m_Frame < g_Manager->m_DebugInfo.m_HammerTurnFrame && !hit;
+        if (turn) {
+            struct HammerDir {
+                f32 angle;
+                bool changed;
+                f32 stickPower;
+                f32 stickAngle;
+                f32 pad[2];  // FAKE: 24 bytes, main's slot for the result (as in Hammer::init)
+            } dir;
+            player->updateHammerDir(reinterpret_cast<f32*>(&dir), false);
+            player->m_SystemCtrl->stopTime = dir.stickPower;
+            player->m_SystemCtrl->stickAngle = dir.stickAngle;
+            if (dir.changed) {
+                player->m_SystemCtrl->stickOnPrev = player->m_SystemCtrl->stickOn;
+                player->m_SystemCtrl->stickAnglePrev = player->m_SystemCtrl->stickAngle;
+                f32 stick = player->getMoveStickAngle(false);
+                if (stick >= 0.0f) {
+                    player->m_SystemCtrl->stickAngle = stick;
                 }
-                player->changeAnime(s_HammerSwingAnimes[level - 1].name, 0.0f, 0, true, true);
+                math::Vec3 stickVec = player->m_SystemCtrl->stick;
+                PlayerKey& key = player->getKey();
+                bool active = (key.keys.hold & KEY_WALK) != 0 && (key.disabled & KEY_WALK) == 0;
+                f32 sx = active ? stickVec.get_x() : 0.0f;
+                f32 sy = active ? stickVec.get_y() : 0.0f;
+                f32 len = (sx != 0.0f || sy != 0.0f) ? std::sqrt(sx * sx + sy * sy) : 0.0f;
+                const StickParam* param = player->m_StickParam.get();
+                bool on = len >= param->runLevel || len >= param->walkLevel;
+                if (on) {
+                    player->m_SystemCtrl->lastStick._v[0] = sx;
+                    player->m_SystemCtrl->lastStick._v[1] = sy;
+                    player->m_SystemCtrl->stopTime = g_ActionParam.stopTime;
+                } else if (player->m_SystemCtrl->stopTime > 0.0f) {
+                    player->m_SystemCtrl->stopTime -= sys::time::g_TimeManager->m_Timers[sys::time::TIMER_FIELD].m_Rate;
+                    player->m_SystemCtrl->stopTime = std::fmax(player->m_SystemCtrl->stopTime, 0.0f);
+                }
+                player->m_SystemCtrl->stickOn = on;
+                player->m_SystemCtrl->hammerDir = dir.angle;
+                player->m_Dir = dir.angle;
+                player->m_Hammer->m_Swinging = true;
+                if (!hammer->m_AnimeStarted) {
+                    s32 level = g_MoveWork.hammerLevel;
+                    if (level == 0) {
+                        level = pouch::g_PouchData->getHammerLv();
+                    }
+                    player->changeAnime(s_HammerSwingAnimes[level - 1].name, 0, 0.0f, true, true);
+                }
             }
         }
     }
@@ -590,35 +602,36 @@ void Hammer::update(Player* player) {
     player->m_SystemCtrl->hammerHeadPos.set_z(headPos2.get_z());
 
     wld::fld::player::Hammer* h3 = player->m_Hammer.get();
-    if (h3->m_State >= HAMMER_STATE_STOP ||
-        ((h3->m_HitFlags & HAMMER_HIT) && h3->m_HitFrame >= 0.0f && h3->m_Frame >= h3->m_HitFrame)) {
+    if ((h3->m_State < HAMMER_STATE_STOP || (h3->m_HitFlags & HAMMER_HIT)) && h3->m_HitFrame >= 0.0f &&
+        h3->m_Frame >= h3->m_HitFrame) {
         if (h3->m_State <= HAMMER_STATE_HIT) {
             player->m_ModelLoads.m_Model->setAnimeFrame(h3->m_HitFrame, 0);
         }
         player->m_ModelLoads.m_Model->setAnimeFrame(h3->m_HitFrame, 1);
     }
 
-    if (hammer->m_State == HAMMER_STATE_END &&
-        hammer->m_HitFrame + static_cast<f32>(g_ActionParam.hammerEndFrames) * 2.0f <= hammer->m_Frame &&
+    f32 endFrame = hammer->m_HitFrame + static_cast<f32>(g_ActionParam.hammerEndFrames) * 2.0f;
+    if (hammer->m_State == HAMMER_STATE_END && hammer->m_Frame >= endFrame &&
         !(player->m_StopWait->keepFlags & STOP_KEEP_HAMMER)) {
         if (!hammer->m_Kept) {
             hammer->m_State = HAMMER_STATE_NONE;
         }
-        bool hitStop = (hammer->m_HitFlags & HAMMER_HIT) &&
-                       (hammer->m_HitKind == 1 || hammer->m_HitKind == 2 || hammer->m_HitKind == 4);
-        bool blocked = (player->m_StopWait->keepFlags & STOP_KEEP_HAMMER) || hammer->m_Kept ||
-                       player->m_Hammer->m_State != HAMMER_STATE_NONE;
-        if (hitStop | player->isOnGround()) {
-            if (!blocked) {
-                m_Locked = false;
-                player->m_StateManager->change(STATE_STAY);
-            }
-        } else {
-            m_Locked = false;
+    }
+    bool hitStop = (hammer->m_HitFlags & HAMMER_HIT) &&
+                   (hammer->m_HitKind == 1 || hammer->m_HitKind == 2 || hammer->m_HitKind == 4);
+    bool blocked = (player->m_StopWait->keepFlags & STOP_KEEP_HAMMER) || hammer->m_Kept ||
+                   player->m_Hammer->m_State != HAMMER_STATE_NONE;
+    bool onGround = player->isOnGround();
+    if (!hitStop && !onGround) {
+        m_Locked = false;
+        if ((player->m_StopWait->keepFlags & STOP_KEEP_HAMMER) || hammer->m_Kept) {
             player->m_StopWait->keepFlags &= ~STOP_KEEP_HAMMER;
             hammer->m_Kept = false;
-            player->m_StateManager->change(STATE_FALL);
         }
+        player->m_StateManager->change(STATE_FALL);
+    } else if (!blocked) {
+        m_Locked = false;
+        player->m_StateManager->change(STATE_STAY);
     }
 
     collision::hit::ShapeObj* shape =
@@ -875,9 +888,9 @@ void Player::updateHammerHit() {
                 }
                 stopAnime.assign(s_StopAnims2[lv - 1].data(), s_StopAnims2[lv - 1].size());
             }
-            changeAnime(stopAnime.c_str(), 0.0f, 0, false, false);
+            changeAnime(stopAnime.c_str(), 0, 0.0f, false, false);
             if (m_ModelLoads.hasAnime("ハンマー停止回転", m_ModelLoads.m_ModelStyle, true)) {
-                changeAnime("ハンマー停止回転", 0.0f, 1, false, false);
+                changeAnime("ハンマー停止回転", 1, 0.0f, false, false);
             }
             gfx::models::DefaultObj* modelObj = m_ModelLoads.m_Model->getObj();
             if (modelObj->m_AnimSet->m_Anims[1] != nullptr) {
@@ -1265,7 +1278,7 @@ Fall::Fall(const char* name, s32 id) : State(name, id) {}
 Hammer::Hammer(const char* name, s32 id) : State(name, id) {}
 
 void Damage::enter(Player* player) {
-    player->changeAnime("ダメージ", 0.0f, 0, false, false);
+    player->changeAnime("ダメージ", 0, 0.0f, false, false);
     chr::Bound& bound = player->getBound();
     bound.damping = 0.7f;
     bound.start(player->m_Dir, 4.0f / bound.chr->m_Weight);

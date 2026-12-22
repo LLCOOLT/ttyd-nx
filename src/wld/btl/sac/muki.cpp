@@ -250,7 +250,7 @@ void MukiCursor() {
             SacMukiPanel* panel = ac->m_MukiHits[ac->m_MukiCursorHit].m_Panel;
             if (panel != nullptr) {
                 panel->m_State = 5;
-                effect::Entry(1.0f, g_BattleWork->m_EffectManager, "hit", "Eff_CMN_BTL_Hit_Hanyou_2D", panel->m_Pos,
+                effect::Entry(g_BattleWork->m_EffectManager, "hit", "Eff_CMN_BTL_Hit_Hanyou_2D", panel->m_Pos, 1.0f,
                               math::Vec3(0.0f, 0.0f, 0.0f));
                 s32 kind = panel->m_Kind;
                 if (kind == 0) {
@@ -313,8 +313,8 @@ void MukiCursor() {
                     unit::ChangePose(body, "M_D_1", 0.0f, 3, false);
                     ac->m_MukiPoisonTimer = 0.0f;
                     ac->m_MukiFlags |= SAC_MUKI_FLAG_WEAK;
-                    effect::Entry(1.0f, g_BattleWork->m_EffectManager, "poison_genki", "Eff_CMN_BTL_Genki_Poison_2D",
-                                  panel->m_Pos, math::Vec3(0.0f, 0.0f, 0.0f));
+                    effect::Entry(g_BattleWork->m_EffectManager, "poison_genki", "Eff_CMN_BTL_Genki_Poison_2D",
+                                  panel->m_Pos, 1.0f, math::Vec3(0.0f, 0.0f, 0.0f));
                     snd::se::Play("", "SE_BTL_CMN_Sp_Mukimuki_Poison", snd::Fade(0.0f), 0.0f, 1.0f);
                     ac->m_AttackAC = 0x20;
                     ac->m_ResultAC = 4;
@@ -440,7 +440,10 @@ void MukiPoint() {
                 hit.m_Timer = 0.0f;
                 hit.m_State = 4;
                 hit.m_Scale = math::Vec3(0.5f, 0.5f, 1.0f);
-                hit.m_Pos = math::Vec3(g_BattleWork->m_UIManager->getUI<ui::UIMuki>()->m_TargetPoints[i]);
+                // FAKE: keep sext(i) in m_TargetPoints[i] (lsl #0x20; add ..., asr #28).
+                s32 targetIdx = i;
+                FAKE_VALUE(targetIdx);
+                hit.m_Pos = math::Vec3(g_BattleWork->m_UIManager->getUI<ui::UIMuki>()->m_TargetPoints[targetIdx]);
             }
             break;
         case 5:

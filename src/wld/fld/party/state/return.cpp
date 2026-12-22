@@ -24,9 +24,9 @@ void Return::enter(Party* party) {
     party->m_Returned = false;
     party->m_ReturnPos = party->m_ValidHomePos;
     StopJump(party);
-    party->changeAnime(IsTired(party) ? "走り(ヘロヘロ)" : "走り", 4.0f, 0, false, false);
+    party->changeAnime(IsTired(party) ? "走り(ヘロヘロ)" : "走り", 0, 4.0f, false, false);
     if (party->m_StyleFlags & chr::STYLE_SLIT_MODE) {
-        party->changeAnime("走り", 0.0f, 0, false, false);
+        party->changeAnime("走り", 0, 0.0f, false, false);
         party->m_SlitModel->setAnime("走り", true);
     }
     party->m_StatusFlags = (party->m_StatusFlags & ~(chr::STATUS_GROUND | chr::STATUS_JUMP | chr::STATUS_FALL)) |
@@ -80,9 +80,9 @@ void Return::update(Party* party) {
 void Return::exit(Party* party) {
     party->m_FollowReset.m_Current = true;
     party->m_Returned = true;
-    party->changeAnime("静止", 0.0f, 0, false, false);
+    party->changeAnime("静止", 0, 0.0f, false, false);
     if (party->m_StyleFlags & chr::STYLE_SLIT_MODE) {
-        party->changeAnime("静止", 0.0f, 0, false, false);
+        party->changeAnime("静止", 0, 0.0f, false, false);
         party->m_SlitModel->setAnime("静止", true);
     }
     math::Vec3 pos = party->m_Position;

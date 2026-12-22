@@ -699,7 +699,7 @@ __attribute__((always_inline)) static inline void ChangeMobjAnime(s32 index, con
     if (mobj != nullptr) {
         const char* str = name.c_str();
         if (mobj->m_ModelLoads.hasAnime(str, mobj->m_ModelLoads.m_ModelStyle, true)) {
-            object.m_Mobj.get()->changeAnime(name.c_str(), blend, ch, force, false);
+            object.m_Mobj.get()->changeAnime(name.c_str(), ch, blend, force, false);
         }
     }
     as::Context::current()->done();
@@ -1712,68 +1712,73 @@ static bool _object_fall_setup_weapon(const as::string& name, s32 kind, s32 side
         flags |= 0x200;
     }
     weapon->m_TargetFlags = flags;
-    WeaponTargetWork work;
-    memset(&work, 0, sizeof(work));
-    if (side == 1) {
-        unit::BTLUNIT* attacker = FindSystemUnit();
-        s32 face = g_BattleWork->m_Alliances[1].m_FaceDirection;
-        u32 targetFlags = weapon->m_TargetFlags;
-        u32 attackFlags = weapon->m_AttackFlags;
-        work.m_Weapon = weapon;
-        work.m_AttackUnitId = attacker->m_Id;
-        work.m_TargetBelong = 1;
-        work.m_TargetFlags = targetFlags;
-        work.m_AttackFlags = attackFlags;
-        work.m_Dir = static_cast<s8>(-face);
-        if (g_BattleWork->m_Units[static_cast<u32>(work.m_AttackUnitId)]->m_Token & unit::UNITTOKEN_CONFUSE_ACT) {
-            u32 sides = work.m_TargetFlags & 0x300;
-            if (sides == 0x100) {
-                work.m_TargetFlags = (work.m_TargetFlags & ~0x300u) | 0x200;
-            } else if (sides == 0x200) {
-                work.m_TargetFlags = (work.m_TargetFlags & ~0x300u) | 0x100;
+    {
+        WeaponTargetWork work;
+        memset(&work, 0, sizeof(work));
+        if (side == 1) {
+            unit::BTLUNIT* attacker = FindSystemUnit();
+            s32 attackUnitId = attacker->m_Id;
+            u32 targetFlags = weapon->m_TargetFlags;
+            u32 attackFlags = weapon->m_AttackFlags;
+            s32 dir = static_cast<s8>(-g_BattleWork->m_Alliances[1].m_FaceDirection);
+            work.m_Weapon = weapon;
+            work.m_AttackUnitId = attackUnitId;
+            work.m_TargetBelong = 1;
+            work.m_TargetFlags = targetFlags;
+            work.m_AttackFlags = attackFlags;
+            work.m_Dir = dir;
+            if (g_BattleWork->m_Units[static_cast<u32>(work.m_AttackUnitId)]->m_Token & unit::UNITTOKEN_CONFUSE_ACT) {
+                u32 sides = work.m_TargetFlags & 0x300;
+                if (sides == 0x100) {
+                    work.m_TargetFlags = (work.m_TargetFlags & ~0x300u) | 0x200;
+                } else if (sides == 0x200) {
+                    work.m_TargetFlags = (work.m_TargetFlags & ~0x300u) | 0x100;
+                }
             }
-        }
-        SamplingEnemy(&work);
-        if (work.m_TargetCount == 0) {
-            as::Context::current()->done();
-            return false;
-        }
-        s32 unit;
-        s32 parts;
-        ChoiceSamplingEnemy(&work, weapon->m_ChoiceFlags, &unit, &parts);
-        unitId = unit;
-        partsId = parts;
-    } else if (side == 0) {
-        unit::BTLUNIT* attacker = g_BattleWork->getMario();
-        s32 face = g_BattleWork->m_Alliances[0].m_FaceDirection;
-        s32 attackUnitId = attacker->m_Id;
-        u32 targetFlags = weapon->m_TargetFlags;
-        u32 attackFlags = weapon->m_AttackFlags;
-        work.m_Weapon = weapon;
-        work.m_AttackUnitId = attackUnitId;
-        work.m_TargetBelong = 0;
-        work.m_TargetFlags = targetFlags;
-        work.m_AttackFlags = attackFlags;
-        work.m_Dir = static_cast<s8>(-face);
-        if (g_BattleWork->m_Units[static_cast<u32>(work.m_AttackUnitId)]->m_Token & unit::UNITTOKEN_CONFUSE_ACT) {
-            u32 sides = work.m_TargetFlags & 0x300;
-            if (sides == 0x100) {
-                work.m_TargetFlags = (work.m_TargetFlags & ~0x300u) | 0x200;
-            } else if (sides == 0x200) {
-                work.m_TargetFlags = (work.m_TargetFlags & ~0x300u) | 0x100;
+            SamplingEnemy(&work);
+            if (work.m_TargetCount <= 0) {
+                // Main has one copy of the failing end, shared by both sides.
+                goto fail;
             }
+            s32 unit;
+            s32 parts;
+            ChoiceSamplingEnemy(&work, weapon->m_ChoiceFlags, &unit, &parts);
+            unitId = unit;
+            partsId = parts;
+        } else if (side == 0) {
+            {
+                unit::BTLUNIT* attacker = g_BattleWork->getMario();
+                s32 attackUnitId = attacker->m_Id;
+                u32 targetFlags = weapon->m_TargetFlags;
+                u32 attackFlags = weapon->m_AttackFlags;
+                s32 dir = static_cast<s8>(-g_BattleWork->m_Alliances[0].m_FaceDirection);
+                work.m_Weapon = weapon;
+                work.m_AttackUnitId = attackUnitId;
+                work.m_TargetBelong = 0;
+                work.m_TargetFlags = targetFlags;
+                work.m_AttackFlags = attackFlags;
+                work.m_Dir = dir;
+                if (g_BattleWork->m_Units[static_cast<u32>(work.m_AttackUnitId)]->m_Token & unit::UNITTOKEN_CONFUSE_ACT) {
+                    u32 sides = work.m_TargetFlags & 0x300;
+                    if (sides == 0x100) {
+                        work.m_TargetFlags = (work.m_TargetFlags & ~0x300u) | 0x200;
+                    } else if (sides == 0x200) {
+                        work.m_TargetFlags = (work.m_TargetFlags & ~0x300u) | 0x100;
+                    }
+                }
+            }
+            SamplingEnemy(&work);
+            if (work.m_TargetCount <= 0) {
+            fail:
+                as::Context::current()->done();
+                return false;
+            }
+            s32 unit;
+            s32 parts;
+            ChoiceSamplingEnemy(&work, weapon->m_ChoiceFlags, &unit, &parts);
+            unitId = unit;
+            partsId = parts;
         }
-        SamplingEnemy(&work);
-        // FAKE: see docs/FAKES.md (_object_fall_setup_weapon).
-        if (__builtin_expect_with_probability(work.m_TargetCount <= 0, 0, 0.6)) {
-            as::Context::current()->done();
-            return false;
-        }
-        s32 unit;
-        s32 parts;
-        ChoiceSamplingEnemy(&work, weapon->m_ChoiceFlags, &unit, &parts);
-        unitId = unit;
-        partsId = parts;
     }
     as::Context::current()->done();
     return true;

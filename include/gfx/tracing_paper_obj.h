@@ -122,8 +122,7 @@ public:
     util::Sampler m_Sampler;                             // 0xba0
     s32 m_Layer = 0;                                     // 0xc20: the group being drawn
     nn::util::Vector3fType m_AlbedoMulColor;             // 0xc30
-    Light m_Lights[LIGHT_COUNT];                         // 0xc40
-    Light m_AddLights[ADD_LIGHT_COUNT];                  // 0xca0
+    Light m_Lights[SCENE_LIGHT_COUNT];                   // 0xc40: front, back, then the added ones
     bool m_IsDebug = false;                              // 0xd00: not traced
     f32 m_LayerAlphaScale;                               // 0xd04
     f32 m_MaxLayerAlpha;                                 // 0xd08

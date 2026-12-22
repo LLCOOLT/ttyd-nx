@@ -217,14 +217,17 @@ extern __attribute__((visibility("hidden"))) char g_NameBuffer[0x10];
 struct MassNpc {
     // The set-up's pose: identity, opaque, at the origin, scale 1.
     MassNpc() {
+        flags = 0;
+        dir = 0.0f;
+        pad_8 = 0.0f;
         mtx = math::Mtx43::Identity();
         texId = 0;
         alpha = 1.0f;
         ry = 0.0f;
         pad_5c = 0;
         reqRy = 0.0f;
-        pos = math::Vec3(nn::util::Vector3f::ConstantZero);
-        scale = math::Vec3(nn::util::Vector3f::ConstantOne);
+        static_cast<nn::util::Vector3f&>(pos) = nn::util::Vector3f::ConstantZero;
+        static_cast<nn::util::Vector3f&>(scale) = nn::util::Vector3f::ConstantOne;
         offsetX = 0.0f;
         offsetY = 0.0f;
         rotX = 0.0f;
@@ -238,9 +241,9 @@ struct MassNpc {
         setRotate = false;
         angle = 0.0f;
     }
-    u32 flags = 0;  // 0x00: cleared by jin_00's DispOff; 1 visible, 2 turned to the camera (extMain)
-    f32 dir = 0.0f;  // 0x04
-    u32 pad_8 = 0;
+    u32 flags;  // 0x00: cleared by jin_00's DispOff; 1 visible, 2 turned to the camera (extMain)
+    f32 dir;  // 0x04
+    f32 pad_8;  // stored as a float: main merges its zero with dir's, not with flags'
     u8 pad_c[0x10 - 0xc];
     math::Mtx43 mtx;  // 0x10
     s32 texId;  // 0x50: the entry drawn
@@ -249,8 +252,10 @@ struct MassNpc {
     u32 pad_5c;
     f32 reqRy;  // 0x60
     u8 pad_64[0x70 - 0x64];
-    math::Vec3 pos;  // 0x70 (bom_01's bom1000_msg)
-    math::Vec3 scale;  // 0x80: 1 after the set-up
+    // FAKE: anonymous unions, so Vec3's default constructor does not zero them first: main has only
+    // the constructor's plain copies of the SDK's constants (FAKES.md).
+    union { math::Vec3 pos; };    // 0x70 (bom_01's bom1000_msg)
+    union { math::Vec3 scale; };  // 0x80: 1 after the set-up
     f32 offsetX;       // 0x90
     f32 offsetY;       // 0x94
     f32 rotX;          // 0x98

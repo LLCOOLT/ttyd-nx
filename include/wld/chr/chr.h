@@ -875,6 +875,14 @@ struct HitShape {
     struct PartDesc {
         PartDesc() : offset(0.0f, 0.0f, 0.0f), radius(std::numeric_limits<f32>::infinity()), enabled(true),
                      extra(0.0f, 0.0f, 0.0f) {}
+        // An enabled part of `partData` without a bound (MapBase::load's collision mesh).
+        template <class T>
+        explicit PartDesc(const std::shared_ptr<T>& partData)
+            : data(partData), radius(std::numeric_limits<f32>::infinity()), enabled(true) {}
+        // A disabled sphere part of `partData` (Mobj::init's collision mesh).
+        template <class T>
+        PartDesc(const std::shared_ptr<T>& partData, const math::Vec3& center, f32 partRadius)
+            : data(partData), offset(center), radius(partRadius), enabled(false), extra(center) {}
         std::weak_ptr<void> data;  // 0x00
         math::Vec3 offset;         // 0x10
         f32 radius;                // 0x20
@@ -1139,9 +1147,13 @@ struct ResSlot {
     ResSlot() = default;
     // Asks the resource manager for `path` (now: on this thread), or names nothing for null.
     ResSlot(const char* path, bool now);  // 0x71005092a8 for ResTexture
+    // Names `path` without asking for it yet (the extra model).
+    explicit ResSlot(const char* path) : name(path), loadNow(true) {}
     // Releases the resource (0x71005093c8, 0x7100509600, 0x71005094e4).
     ~ResSlot();
     ResSlot(ResSlot&& other);
+    // The same, with the test for the slot itself made by the caller (Load's move).
+    ResSlot(ResSlot&& other, bool isSelf);
     // Releases the resource, then takes `other`'s (0x710050989c for ResTexture).
     ResSlot& operator=(ResSlot&& other);
     // The resource is a T, and its file has been set up once loaded (0x7100509fa4 for ResModel,
@@ -1167,6 +1179,9 @@ struct ModelSet {
     struct Load {
         Load(ResSlot<res::ResModel>&& model, ResSlot<res::ResTexture>&& texture,
              ResSlot<res::ResLight>&& light, ResSlot<res::ResModel>&& extra);  // 0x710050971c
+        // Inline (vector's growth in ModelSet::load); isSelf: `other` is this entry.
+        Load(Load&& other);
+        Load(Load&& other, bool isSelf);
 
         ResSlot<res::ResModel> model;      // 0x0
         ResSlot<res::ResTexture> texture;  // 0x40
@@ -1764,11 +1779,14 @@ enum EmotionBalloonType {
 struct EmotionBalloon {
     // Shows balloon `type` for `frame` frames, replacing the one shown (0x7100503214).
     void start(f32 frame, s32 type, EmotionBalloonViewType view, bool deferred);
+    // Turns the effect to `angle` degrees around the vertical axis, where its first emitter is
+    // (provisional name; main has it only inlined, in DirectEmotionBalloonCtrl).
+    void setAngle(f32 angle);
 
-    bool m_Deferred;  // 0x0
-    f32 m_Elapsed;    // 0x4: cleared by start; frames (Chr::update and DirectEmotionBalloonWait add the frame rate)
-    f32 m_Frame;      // 0x8: how long the balloon stays
-    eft::Handle m_Effect;  // 0x10
+    bool m_Deferred = false;  // 0x0
+    f32 m_Elapsed = 0.0f;     // 0x4: cleared by start; frames (Chr::update and DirectEmotionBalloonCtrl add the frame rate)
+    f32 m_Frame = 60.0f;      // 0x8: how long the balloon stays
+    eft::Handle m_Effect;     // 0x10
 
     // Fades the balloon's effect out (inlined in Chr's destructor; defined in chr.cpp).
     inline ~EmotionBalloon();
@@ -1854,7 +1872,7 @@ public:
     virtual bool isFootstepsTiming();
     // Slot 42 (0x7100418344): runs `event` on the model loads.
     virtual void notifyEvent(const std::function<void(ModelCtrl&)>& event);
-    virtual void checkHit(void* result, s32 kind);  // slot 43 (0x710041910c)
+    virtual void checkHit(void* result, bool react);  // slot 43 (0x710041910c)
     virtual void updateHitAfter();     // slot 44 (0x7100419df8)
     // The collision kinds the character's segment tests use (slot 45, 0x710041a044): none.
     virtual u64 getCollisionMask();
@@ -2023,7 +2041,7 @@ public:
 
     // 0x71004183e4: plays the animation `name` on channel `index` (chr::ChaseLoopInit, the jump
     // natives).
-    s32 changeAnime(const char* name, f32 blend, s32 index, bool force, bool keepFrame);
+    s32 changeAnime(const char* name, s32 index, f32 blend, bool force, bool keepFrame);
     // 0x7100418370: makes `name` the motion (m_MotionName) when the character has animations
     // and it differs; whether it changed (msg::Message::stateScroll).
     bool changeMotion(const char* name);

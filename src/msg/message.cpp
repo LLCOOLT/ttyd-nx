@@ -2,6 +2,7 @@
 
 #include "fake.h"
 #include "msg/message.h"
+#include "msg/pm2.h"
 #include "msg/manager.h"
 #include "msg/text_writer.h"
 
@@ -919,6 +920,12 @@ void Message::stopTalk() {
     }
 }
 
+void Toge::setTarget(math::Vec3 pos) {
+    m_TargetSet = true;
+    m_Visible = true;
+    m_Target = pos;
+}
+
 void Toge::setDir(s32 dir) {
     m_Dir = dir;
     if (!m_Created) {
@@ -1699,35 +1706,35 @@ inline bool UsesAltTextPos() {
     return static_cast<u32>(sys::g_Language) <= 14 && ((1u << sys::g_Language) & 0x773e) != 0;
 }
 
-// The unit after the end of the page at `text`: after its page break or its terminator.
+// The end of the page at `text`: the start of its page break, or the unit after its terminator.
 inline const u16* FindPageEnd(const u16* text, const nn::font::Font& font) {
     nn::font::CharStrmReader reader = font.GetCharStrmReader(0);
     reader.Set(text);
     for (;;) {
-        u16 ch = reader.Next();
+        const u16* pos = static_cast<const u16*>(reader.GetCurrentPos());
+        u32 ch = reader.Next();
         if (ch == 0) {
             return static_cast<const u16*>(reader.GetCurrentPos());
         }
-        if (ch == LMS_CHAR_TAG_END) {
-            reader.Next();
-            reader.Next();
-        } else if (ch == LMS_CHAR_TAG) {
-            u16 group = reader.Next();
-            u16 type = reader.Next();
+        if (ch == LMS_CHAR_TAG) {
+            u32 group = reader.Next();
+            u32 type = reader.Next();
             u32 size = reader.Next();
-            for (u32 n = size / 2; n > 0 && size > 1; n--) {
+            for (u32 n = size / 2; n != 0; n--) {
                 reader.Next();
             }
             if (group == TAG_GROUP_SYSTEM && type == TAG_PAGE_BREAK) {
-                return static_cast<const u16*>(reader.GetCurrentPos());
+                return pos;
             }
+        } else if (ch == LMS_CHAR_TAG_END) {
+            reader.Next();
+            reader.Next();
         }
     }
 }
 
 // The unit after the end of the line at `text` (a line feed, a page break or the terminator).
-inline const u16* FindLineEnd(const u16* text, const nn::font::Font* font) {
-    nn::font::CharStrmReader reader = font->GetCharStrmReader(0);
+inline const u16* FindLineEnd(nn::font::CharStrmReader& reader, const u16* text) {
     reader.Set(text);
     for (;;) {
         u32 ch = reader.Next();
@@ -1743,7 +1750,7 @@ inline const u16* FindLineEnd(const u16* text, const nn::font::Font* font) {
             u32 group = reader.Next();
             u32 type = reader.Next();
             u32 size = reader.Next();
-            for (u32 n = size / 2; n > 0 && size > 1; n--) {
+            for (u32 n = size / 2; n != 0; n--) {
                 reader.Next();
             }
             if (group == TAG_GROUP_SYSTEM && type == TAG_PAGE_BREAK) {
@@ -1755,95 +1762,128 @@ inline const u16* FindLineEnd(const u16* text, const nn::font::Font* font) {
     }
 }
 
+// Fills `rect` with the rectangle the `length` units at `text` take printed by `writer`.
+inline void TextRect(nn::font::Rectangle* rect, const nn::font::TextWriterBase<u16>& writer, const u16* text,
+                     s32 length) {
+    *rect = {0.0f, 0.0f, 0.0f, 0.0f};
+    writer.CalcStringRect(rect, text, length);
+}
+
 }  // namespace
 
 // 0x71002a1e64
 void Message::calcTextPos(f32* x, f32* y) {
-    bool alt = UsesAltTextPos();
-    f32 posX = alt ? m_Style->textXAlt : m_Style->textX;
+    const f32* srcX;
+    const f32* srcY;
+    switch (sys::g_Language) {
+    case nn::settings::Language_AmericanEnglish:
+    case nn::settings::Language_French:
+    case nn::settings::Language_German:
+    case nn::settings::Language_Italian:
+    case nn::settings::Language_Spanish:
+    case nn::settings::Language_Dutch:
+    case nn::settings::Language_Portuguese:
+    case nn::settings::Language_Russian:
+    case nn::settings::Language_BritishEnglish:
+    case nn::settings::Language_CanadianFrench:
+    case nn::settings::Language_LatinAmericanSpanish:
+        srcX = &m_Style->textXAlt;
+        srcY = &m_Style->textYAlt;
+        break;
+    default:
+        srcX = &m_Style->textX;
+        srcY = &m_Style->textY;
+        break;
+    }
+    f32 posX = *srcX;
     f32 posY;
     if (!m_CenterLines && !m_CenterPage) {
-        posY = alt ? m_Style->textYAlt : m_Style->textY;
+        posY = *srcY;
     } else {
         // Centre the page vertically.
-        const u16* page = &m_Text[m_PageTop];
-        const u16* end = FindPageEnd(page, font::g_Manager->m_Font);
-        nn::font::Rectangle rect = {0.0f, 0.0f, 0.0f, 0.0f};
-        getTextWriter()->CalcStringRect(&rect, page, static_cast<s32>(end - page) - 1);
-        s32 height = static_cast<s32>(rect.bottom - rect.top);
+        s32 height;
+        {
+            const u16* page = &m_Text[m_PageTop];
+            const u16* end = FindPageEnd(page, font::g_Manager->m_Font);
+            nn::font::Rectangle rect;
+            TextRect(&rect, *getTextWriter(), &m_Text[m_PageTop], static_cast<s32>(end - page) - 1);
+            height = static_cast<s32>(rect.bottom - rect.top);
+        }
         s32 lineOffset = 0;
         if (g_Manager->m_CenterByLineHeight) {
-            s32 lineHeights[16] = {};
+            // The tallest character of each line, printed by a copy of the writer.
             TextWriter writer(*getTextWriter());
+            s32 lineHeights[16] = {};
+            const u16* text = &m_Text[m_PageTop];
             nn::font::CharStrmReader reader = font::g_Manager->m_Font.GetCharStrmReader(0);
-            reader.Set(page);
+            reader.Set(text);
             s32 line = 0;
             for (;;) {
                 u32 ch = reader.Next();
                 if (ch == '\n') {
                     line++;
-                    if (static_cast<u32>(line) > 15) {
-                        break;
-                    }
-                } else {
-                    if (ch == 0) {
-                        if (lineHeights[line] >= 1) {
-                            lineOffset = (lineHeights[line] - lineHeights[0]) / 4;
-                        }
-                        break;
-                    }
-                    if (static_cast<u32>(line) > 15) {
-                        break;
-                    }
+                } else if (ch == 0) {
+                    break;
+                }
+                s32& lineHeight = lineHeights[line];
+                if (static_cast<u32>(line) > 15) {
+                    goto overflow;
                 }
                 if (iswprint(ch)) {
                     f32 h = writer.GetFontHeight();
                     if (h < 0.0f) {
                         h = -h;
                     }
-                    if (h > static_cast<f32>(lineHeights[line])) {
-                        lineHeights[line] = static_cast<s32>(h);
+                    if (h > static_cast<f32>(lineHeight)) {
+                        lineHeight = static_cast<s32>(h);
                     }
                 }
-                if (ch == LMS_CHAR_TAG_END) {
-                    reader.Next();
-                    reader.Next();
-                } else if (ch == LMS_CHAR_TAG) {
+                if (ch == LMS_CHAR_TAG) {
                     u32 group = reader.Next();
                     u32 type = reader.Next();
                     u32 size = reader.Next();
                     const u16* params = static_cast<const u16*>(reader.GetCurrentPos());
-                    for (u32 n = size / 2; n > 0 && size > 1; n--) {
+                    for (u32 n = size / 2; n != 0; n--) {
                         reader.Next();
                     }
                     if (group == TAG_GROUP_SYSTEM && type == TAG_PAGE_BREAK) {
-                        if (lineHeights[line] >= 1) {
-                            lineOffset = (lineHeights[line] - lineHeights[0]) / 4;
-                        }
                         break;
                     }
                     static const u16 TAG_FONT = 1;
                     static const u16 TAG_SIZE = 2;
                     if (group == TAG_GROUP_SYSTEM && type == TAG_SIZE) {
                         f32 scale = static_cast<f32>(params[0]) * 0.01f;
-                        writer.m_BaseScaleX = writer.m_BaseScaleX >= 0.0f ? scale : -scale;
-                        writer.m_BaseScaleY = writer.m_BaseScaleY >= 0.0f ? scale : -scale;
-                        writer.SetScale(writer.GetFontSize() * writer.m_BaseScaleX * writer.m_WidthRatio,
+                        bool plusX = writer.GetScaleX() >= 0.0f;
+                        bool plusY = writer.GetScaleY() >= 0.0f;
+                        writer.m_BaseScaleX = plusX ? scale : -scale;
+                        writer.m_BaseScaleY = plusY ? scale : -scale;
+                        writer.SetScale(writer.GetFontSize() * (writer.m_BaseScaleX * writer.m_WidthRatio),
                                         writer.GetFontSize() * writer.m_BaseScaleY);
                     } else if (group == TAG_GROUP_SYSTEM && type == TAG_FONT) {
-                        writer.SetFont(font::g_Manager->getFont(params[0]));
+                        u32 fontIndex = params[0];
+                        writer.SetFont(font::g_Manager->getFont(fontIndex));
                     }
+                } else if (ch == LMS_CHAR_TAG_END) {
+                    reader.Next();
+                    reader.Next();
                 }
             }
+            // The last line moves the text up by a quarter of what it is taller than the first.
+            if (lineHeights[line] >= 1) {
+                lineOffset = (lineHeights[line] - lineHeights[0]) / 4;
+            }
+        overflow:;
         }
         posY = static_cast<f32>(lineOffset + height / 2);
     }
     if (isSmallTalk()) {
         // Centre the first line horizontally.
+        TextWriter* writer = getTextWriter();
+        nn::font::CharStrmReader reader = writer->GetFont()->GetCharStrmReader(0);
         const u16* line = &m_Text[m_PageTop];
-        const u16* end = FindLineEnd(line, getTextWriter()->GetFont());
-        nn::font::Rectangle rect = {0.0f, 0.0f, 0.0f, 0.0f};
-        getTextWriter()->CalcStringRect(&rect, line, static_cast<s32>(end - line));
+        const u16* end = FindLineEnd(reader, line);
+        nn::font::Rectangle rect;
+        TextRect(&rect, *writer, line, static_cast<s32>(end - line));
         posX = rect.GetWidth() * -0.5f;
     }
     *x = posX;
@@ -1940,16 +1980,12 @@ static inline void NormalizeRect(nn::font::Rectangle* rect) {
 
 // 0x71002a65ec
 // Main reads context->writer at each use (no local), and the line feed follows the SDK's own rectangle
-// code. The tag test comes first: main's switch tests 10, 15, 14, the order the DAG gives when the
-// tag's block follows the switch (cases sorted by value, the one that falls through moved last).
-// The same rule puts the size case first among the tag types and the align center case first in its
-// switch. Left: main compares the u16 code without masking it (its compiler trusts narrow arguments to be
-// extended), and with the mask gone it lays the line feed block out after the tag end.
+// code. The order of the tests follows the order of the cases: a switch tests the case whose block comes
+// next last (the tag, the align group, the size and the align center case come first).
 TagProcessor::Operation TagProcessor::CalculateRect(nn::font::Rectangle* rect, nn::font::PrintContext<u16>* context,
-                                                    u16 code) {
-    const u16* str = context->str;
+                                                    u32 code) {
     nn::font::CharStrmReader reader = context->writer->GetFont()->GetCharStrmReader(0);
-    reader.Set(str);
+    reader.Set(context->str);
     if (code == LMS_CHAR_TAG) {
         u32 group = reader.Next();
         u32 type = reader.Next();
@@ -1962,9 +1998,34 @@ TagProcessor::Operation TagProcessor::CalculateRect(nn::font::Rectangle* rect, n
             } while (--count != 0);
         }
         context->str = static_cast<const u16*>(reader.GetCurrentPos());
-        if (group == TAG_GROUP_SYSTEM) {
-            // FAKE: see docs/FAKES.md (CalculateRect).
-            if (__builtin_expect(type == TAG_SIZE, 1)) {
+        switch (group) {
+        case TAG_GROUP_ALIGN:
+            if (type <= TAG_ALIGN_RIGHT) {
+                // The text up to the matching end tag decides where the line starts.
+                const u16* text = context->str;
+                s32 length = 0;
+                while (text[length] != LMS_CHAR_TAG_END || text[length + 1] != TAG_GROUP_ALIGN ||
+                       text[length + 2] != type) {
+                    length++;
+                }
+                f32 width = context->writer->CalcStringWidth(text, length);
+                switch (type) {
+                case TAG_ALIGN_CENTER: {
+                    f32 x = width * -0.5f;
+                    context->writer->SetCursorX(x);
+                    break;
+                }
+                case TAG_ALIGN_LEFT:
+                    context->writer->SetCursorX(context->xOrigin);
+                    break;
+                case TAG_ALIGN_RIGHT:
+                    context->writer->SetCursorX(-context->xOrigin - width);
+                    break;
+                }
+            }
+            break;
+        case TAG_GROUP_SYSTEM:
+            if (type == TAG_SIZE) {
                 // The size keeps the sign of each scale; main loads both scales before the font size.
                 f32 scale = static_cast<f32>(params[0]) * 0.01f;
                 f32 scaleX = context->writer->GetScaleX();
@@ -1978,27 +2039,7 @@ TagProcessor::Operation TagProcessor::CalculateRect(nn::font::Rectangle* rect, n
             } else if (type == TAG_PAGE_BREAK) {
                 return CalculateRect(rect, context, '\n');
             }
-        } else if (group == TAG_GROUP_ALIGN && type <= TAG_ALIGN_RIGHT) {
-            // The text up to the matching end tag decides where the line starts.
-            const u16* text = context->str;
-            s32 length = 0;
-            while (text[length] != LMS_CHAR_TAG_END || text[length + 1] != TAG_GROUP_ALIGN ||
-                   text[length + 2] != type) {
-                length++;
-            }
-            f32 width = context->writer->CalcStringWidth(text, length);
-            switch (type) {
-            case TAG_ALIGN_CENTER:
-                context->writer->SetCursorX(width * -0.5f);
-                break;
-            case TAG_ALIGN_LEFT:
-                context->writer->SetCursorX(context->xOrigin);
-                break;
-            case TAG_ALIGN_RIGHT:
-                context->writer->SetCursorX(-context->xOrigin - width);
-                break;
-            }
-
+            break;
         }
     } else if (code == LMS_CHAR_TAG_END) {
         reader.Next();
@@ -2026,6 +2067,9 @@ InsertValuesBase::~InsertValuesBase() = default;
 
 // Inlined only at link time (no address of its own in main); see include/msg/message.h.
 InsertValues::InsertValues() : InsertValuesBase() {}
+
+// The same (include/msg/pm2.h).
+PrintValues::PrintValues() : values() {}
 
 // The language writes digits full width (Japanese, the Chinese and Korean languages).
 static inline bool FullwidthDigits() {
@@ -2116,6 +2160,42 @@ static const ExpandIcon kExpandIcons[14] = {
     {"AC_ON", 0x2605},     {"black_key", 0x2605},
 };
 
+static inline void LookupIcon(char16_t* p, const char* name8) {
+    s32 idx = -1;
+    if (std::strcmp(name8, kExpandIcons[0].name) == 0) {
+        idx = 0;
+    } else if (std::strcmp(name8, kExpandIcons[1].name) == 0) {
+        idx = 1;
+    } else if (std::strcmp(name8, kExpandIcons[2].name) == 0) {
+        idx = 2;
+    } else if (std::strcmp(name8, kExpandIcons[3].name) == 0) {
+        idx = 3;
+    } else if (std::strcmp(name8, kExpandIcons[4].name) == 0) {
+        idx = 4;
+    } else if (std::strcmp(name8, kExpandIcons[5].name) == 0) {
+        idx = 5;
+    } else if (std::strcmp(name8, kExpandIcons[6].name) == 0) {
+        idx = 6;
+    } else if (std::strcmp(name8, kExpandIcons[7].name) == 0) {
+        idx = 7;
+    } else if (std::strcmp(name8, kExpandIcons[8].name) == 0) {
+        idx = 8;
+    } else if (std::strcmp(name8, kExpandIcons[9].name) == 0) {
+        idx = 9;
+    } else if (std::strcmp(name8, kExpandIcons[10].name) == 0) {
+        idx = 10;
+    } else if (std::strcmp(name8, kExpandIcons[11].name) == 0) {
+        idx = 11;
+    } else if (std::strcmp(name8, kExpandIcons[12].name) == 0) {
+        idx = 12;
+    } else if (std::strcmp(name8, kExpandIcons[13].name) == 0) {
+        idx = 13;
+    }
+    if (idx != -1) {
+        *p = kExpandIcons[idx].code;
+    }
+}
+
 
 // Writes the Yoshi's name between two tags; returns the position of the last one's parameter.
 static inline char16_t* EmitYoshi(char16_t* p) {
@@ -2157,6 +2237,7 @@ static inline const char* DeEinUpper(s32 gender) {
     case 2: return "Article_Ein";
     case 3: return "Article_Die";
     case 4: return "Article_Die";
+    case 5: return "Article_Die";
     default: return "Article_Die";
     }
 }
@@ -2167,8 +2248,43 @@ static inline const char* DeEinenLower(s32 gender) {
     case 2: return "Article_ein";
     case 3: return "Article_die";
     case 4: return "Article_die";
+    case 5: return "Article_die";
     default: return "Article_die";
     }
+}
+
+static inline s32 ReadGender(const u16* p) {
+    s32 gender = 0;
+    while (*p != 0) {
+        u16 c = *p;
+        s32 n = 1;
+        if (c == LMS_CHAR_TAG) {
+            n = 4 + p[3] / 2;
+            if (p[1] == 6) {
+                switch (p[2]) {
+                case 6: gender = 0; break;
+                case 7:
+                case 28: gender = 1; break;
+                case 8:
+                case 9:
+                case 13: gender = 2; break;
+                case 10:
+                case 14:
+                case 22:
+                case 25: gender = 3; break;
+                case 11:
+                case 15: gender = 4; break;
+                case 12:
+                case 16: gender = 5; break;
+                }
+            }
+        }
+        if (c == LMS_CHAR_TAG_END) {
+            n = 3;
+        }
+        p += n;
+    }
+    return gender;
 }
 
 // 0x710029f12c
@@ -2183,62 +2299,29 @@ __attribute__((noinline)) size_t ExpandText(const InsertValues& values, char16_t
     std::string name;
     std::string subLabels[8];
     s32 subGenders[8] = {};
-    auto readGender = [](const u16* p) {
-        s32 gender = 0;
-        while (*p != 0) {
-            s32 n = 1;
-            if (*p == LMS_CHAR_TAG) {
-                n = 4 + p[3] / 2;
-                if (p[1] == 6) {
-                    switch (p[2]) {
-                    case 6: gender = 0; break;
-                    case 7: gender = 1; break;
-                    case 8: gender = 2; break;
-                    case 9: gender = 2; break;
-                    case 10: gender = 3; break;
-                    case 11: gender = 4; break;
-                    case 12: gender = 5; break;
-                    case 13: gender = 2; break;
-                    case 14: gender = 3; break;
-                    case 15: gender = 4; break;
-                    case 16: gender = 5; break;
-                    case 22: gender = 3; break;
-                    case 25: gender = 3; break;
-                    case 28: gender = 1; break;
-                    }
-                }
-            } else if (*p == LMS_CHAR_TAG_END) {
-                n = 3;
-            }
-            p += n;
-        }
-        return gender;
-    };
     for (s32 i = 0; i < 8; i++) {
         if (*values.values[i].type == typeid(std::string)) {
             name = values.values[i].text;
             subLabels[i] = values.values[i].text;
-            subGenders[i] = readGender(g_Manager->getText(subLabels[i].c_str()));
+            subGenders[i] = ReadGender(g_Manager->getText(subLabels[i].c_str()));
             break;
         }
     }
     for (s32 i = 0; i < 8; i++) {
         if (*values.values[i].type == typeid(std::string)) {
             subLabels[i] = values.values[i].text;
-            subGenders[i] = readGender(g_Manager->getText(subLabels[i].c_str()));
+            subGenders[i] = ReadGender(g_Manager->getText(subLabels[i].c_str()));
         }
     }
 
     s32 firstInt = 0;
-    bool hasFirstInt = false;
     for (s32 i = 0; i < 8; i++) {
         if (*values.values[i].type == typeid(s32)) {
             firstInt = values.values[i].intValue;
-            hasFirstInt = true;
             break;
         }
     }
-    s32 nameGender = readGender(g_Manager->getText(name.c_str()));
+    s32 nameGender = ReadGender(g_Manager->getText(name.c_str()));
     (void)nameGender;
 
     // The output position; main keeps no count, the conversions get the room left.
@@ -2252,7 +2335,6 @@ __attribute__((noinline)) size_t ExpandText(const InsertValues& values, char16_t
     bool wave = false;
     bool shake = false;
     f32 activeFloat = 1.0f;
-    char buf[0x100];
     for (;; p++, text++) {
         if (newlineTag && *text == '\n') {
             text++;
@@ -2303,8 +2385,10 @@ __attribute__((noinline)) size_t ExpandText(const InsertValues& values, char16_t
             case 6: {
                 const u16* nameText = g_Manager->getText(name.c_str());
                 u16 type = text[2];
-                const char* article = nullptr;
-                bool withName = false;
+                const char* const* articleTable = nullptr;
+                s32 articleGender = nameGender;
+                const char* const* articleWithNameTable = nullptr;
+                const char* articleWithName = nullptr;
                 switch (sys::g_Language) {
                 case 1:
                 case 12: {
@@ -2348,24 +2432,24 @@ __attribute__((noinline)) size_t ExpandText(const InsertValues& values, char16_t
                 case 13:
                     switch (type) {
                     case 2: goto caseName;
-                    case 3: article = kFrLower[nameGender]; break;
-                    case 4: article = kFrLower[nameGender]; withName = true; break;
-                    case 5: article = kFrUpper[nameGender]; withName = true; break;
-                    case 30: article = kFrLower[subGenders[text[4]]]; break;
+                    case 3: articleTable = kFrLower; break;
+                    case 4: articleWithNameTable = kFrLower; break;
+                    case 5: articleWithNameTable = kFrUpper; break;
+                    case 30: articleTable = kFrLower; articleGender = subGenders[text[4]]; break;
                     case 31: goto caseLabel;
                     }
                     break;
                 case 3:
                     switch (type) {
                     case 2: goto caseName;
-                    case 17: article = kDeEinenUpper[nameGender]; break;
-                    case 18: article = DeEinUpper(nameGender); withName = true; break;
-                    case 19: article = kDeEinLower[nameGender]; withName = true; break;
-                    case 20: article = kDeEinenUpper[nameGender]; withName = true; break;
-                    case 21: article = DeEinenLower(nameGender); withName = true; break;
-                    case 23: article = kDeEinem[nameGender]; break;
-                    case 24: article = kDeEinem[nameGender]; withName = true; break;
-                    case 29: article = kDeEinem[subGenders[text[4]]]; break;
+                    case 17: articleTable = kDeEinenUpper; break;
+                    case 18: articleWithName = DeEinUpper(nameGender); break;
+                    case 19: articleWithNameTable = kDeEinLower; break;
+                    case 20: articleWithNameTable = kDeEinenUpper; break;
+                    case 21: articleWithName = DeEinenLower(nameGender); break;
+                    case 23: articleTable = kDeEinem; break;
+                    case 24: articleWithNameTable = kDeEinem; break;
+                    case 29: articleTable = kDeEinem; articleGender = subGenders[text[4]]; break;
                     case 31: goto caseLabel;
                     }
                     break;
@@ -2378,10 +2462,10 @@ __attribute__((noinline)) size_t ExpandText(const InsertValues& values, char16_t
                 case 14:
                     switch (type) {
                     case 2: goto caseName;
-                    case 3: article = kEsLower[nameGender]; break;
-                    case 4: article = kEsLower[nameGender]; withName = true; break;
-                    case 5: article = kEsUpper[nameGender]; withName = true; break;
-                    case 30: article = kEsLower[subGenders[text[4]]]; break;
+                    case 3: articleTable = kEsLower; break;
+                    case 4: articleWithNameTable = kEsLower; break;
+                    case 5: articleWithNameTable = kEsUpper; break;
+                    case 30: articleTable = kEsLower; articleGender = subGenders[text[4]]; break;
                     case 31: goto caseLabel;
                     }
                     break;
@@ -2390,68 +2474,96 @@ __attribute__((noinline)) size_t ExpandText(const InsertValues& values, char16_t
                         goto caseName;
                     }
                     if (type == 0x1b) {
-                        article = kNlEen[nameGender];
+                        articleTable = kNlEen;
                     } else if (type == 0x1a) {
-                        article = kNlDe[nameGender];
+                        articleTable = kNlDe;
                     }
                     break;
                 }
-                if (article != nullptr) {
-                    p += g_Manager->copyLabelCaseText(reinterpret_cast<u16*>(p), 100, article, false, false);
-                    if (withName) {
-                        p += g_Manager->copyLabelCaseText(reinterpret_cast<u16*>(p), 100, name.c_str(), false, false);
-                    }
-                    p--;
+                if (articleTable != nullptr) {
+                    p += g_Manager->copyLabelCaseText(reinterpret_cast<u16*>(p), 100, articleTable[articleGender],
+                                                      false, false) -
+                         1;
+                    text += 3 + paramUnits;
+                    continue;
+                }
+                if (articleWithNameTable != nullptr) {
+                    articleWithName = articleWithNameTable[nameGender];
+                }
+                if (articleWithName != nullptr) {
+                    p += g_Manager->copyLabelCaseText(reinterpret_cast<u16*>(p), 100, articleWithName, false, false);
+                    p += g_Manager->copyLabelCaseText(reinterpret_cast<u16*>(p), 100, name.c_str(), false, false) - 1;
                     text += 3 + paramUnits;
                     continue;
                 }
                 break;
-            caseName:
-                p += g_Manager->copyLabelCaseText(reinterpret_cast<u16*>(p), 100, name.c_str(), lower, upper) - 1;
-                lower = false;
-                text += 3 + paramUnits;
-                continue;
+            caseName: {
+                const char* target;
+                target = name.c_str();
+                goto doCase;
             caseLabel:
-                p += g_Manager->copyLabelCaseText(reinterpret_cast<u16*>(p), 100, subLabels[text[4]].c_str(), lower,
-                                                  upper) - 1;
+                target = subLabels[text[4]].c_str();
+            doCase:
+                p += g_Manager->copyLabelCaseText(reinterpret_cast<u16*>(p), 100, target, lower, upper) - 1;
+                upper = false;
                 lower = false;
                 text += 3 + paramUnits;
                 continue;
             }
+            }
             case 7: {
-                const char* plural = nullptr;
                 switch (text[2]) {
-                case 0:
+                case 0: {
+                    char buf[0x100];
                     p = EmitNumber(p, out, size, buf, sizeof(buf), "%d", firstInt);
                     text += 3 + paramUnits;
                     continue;
+                }
                 case 1:
-                    plural = firstInt == 1 ? "Plural_COIN" : "Plural_COINS";
-                    break;
+                    p += g_Manager->copyLabelCaseText(reinterpret_cast<u16*>(p), 100,
+                                                      firstInt == 1 ? "Plural_COIN" : "Plural_COINS", false, false) -
+                         1;
+                    text += 3 + paramUnits;
+                    continue;
                 case 2:
-                    plural = firstInt == 1 ? "Plural_POINT" : "Plural_POINTS";
-                    break;
+                    p += g_Manager->copyLabelCaseText(reinterpret_cast<u16*>(p), 100,
+                                                      firstInt == 1 ? "Plural_POINT" : "Plural_POINTS", false, false) -
+                         1;
+                    text += 3 + paramUnits;
+                    continue;
                 case 3:
                     if (firstInt != 1) {
-                        plural = "Plural_S";
+                        p += g_Manager->copyLabelCaseText(reinterpret_cast<u16*>(p), 100, "Plural_S", false,
+                                                          false) - 1;
+                        text += 3 + paramUnits;
+                        continue;
                     }
                     break;
                 case 4:
                     if (firstInt != 1) {
-                        plural = "Plural_X";
+                        p += g_Manager->copyLabelCaseText(reinterpret_cast<u16*>(p), 100, "Plural_X", false,
+                                                          false) - 1;
+                        text += 3 + paramUnits;
+                        continue;
                     }
                     break;
-                }
-                if (plural != nullptr) {
-                    p += g_Manager->copyLabelCaseText(reinterpret_cast<u16*>(p), 100, plural, false, false) - 1;
-                    text += 3 + paramUnits;
-                    continue;
                 }
                 break;
             }
             }
-            (void)hasFirstInt;
-
+            if (text[1] == 1 && text[2] == 9) {
+                u16 nameUnits = text[4] / 2;
+                u16 wide[0x100];
+                for (u16 k = 0; k < nameUnits; k++) {
+                    wide[k] = text[5 + k];
+                }
+                wide[nameUnits] = 0;
+                char name8[0x40];
+                nn::util::ConvertStringUtf16NativeToUtf8(name8, 0x40, wide);
+                LookupIcon(p, name8);
+                text += 3 + paramUnits;
+                continue;
+            }
             if (text[1] == 3) {
                 switch (text[2]) {
                 case 0:
@@ -2464,6 +2576,7 @@ __attribute__((noinline)) size_t ExpandText(const InsertValues& values, char16_t
                         if (width >= 1) {
                             fmt = "%0" + std::to_string(width) + "d";
                         }
+                        char buf[0x100];
                         p = EmitNumber(p, out, size, buf, sizeof(buf), fmt.c_str(), value.intValue);
                     } else if (*value.type == typeid(f32)) {
                         std::string fmt = "%.2f";
@@ -2471,6 +2584,7 @@ __attribute__((noinline)) size_t ExpandText(const InsertValues& values, char16_t
                             fmt = "%0" + std::to_string(width) + ".2f";
                         }
                         f32 f = reinterpret_cast<const f32*>(&value.bits)[1];
+                        char buf[0x100];
                         s32 n = nn::util::SNPrintf(buf, sizeof(buf), fmt.c_str(), static_cast<double>(f));
                         int length = 0;
                         nn::util::GetLengthOfConvertedStringUtf8ToUtf16Native(&length, buf, n);
@@ -2479,14 +2593,16 @@ __attribute__((noinline)) size_t ExpandText(const InsertValues& values, char16_t
                         p += length - 1;
                     } else if (*value.type == typeid(std::string)) {
                         const std::string& s = value.text;
-                        if (s == "name_party3_naming") {
+                        if (s.empty()) {
+                            p--;
+                        } else if (s == "name_party3_naming") {
                             p = EmitYoshi(p);
                         } else {
                             const u16* sub = g_Manager->getText(s.c_str());
-                            s32 bytes = g_Manager->getTextSize(s.c_str());
+                            size_t bytes = g_Manager->getTextSize(s.c_str());
                             std::memcpy(p, sub, bytes);
-                            lower = lower && LowerFirstLetter(p, bytes / 2);
-                            upper = upper && UpperFirstLetter(p, bytes / 2);
+                            lower = lower && LowerFirstLetter(p, static_cast<s32>(bytes) / 2);
+                            upper = upper && UpperFirstLetter(p, static_cast<s32>(bytes) / 2);
                             p += bytes / 2 - 1;
                         }
                     }
@@ -2521,6 +2637,7 @@ __attribute__((noinline)) size_t ExpandText(const InsertValues& values, char16_t
                 }
                 case 12: {
                     std::string fmt = "%d";
+                    char buf[0x40];
                     p = EmitNumber(p, out, size, buf, 0x40, fmt.c_str(), pouch::g_PouchData->renzokuJumpRecord);
                     text += 3 + paramUnits;
                     continue;
@@ -2529,7 +2646,7 @@ __attribute__((noinline)) size_t ExpandText(const InsertValues& values, char16_t
                     s32 kind = static_cast<u8>(text[4]);
                     char paramName[0x100] = {};
                     nn::util::ConvertStringUtf16NativeToUtf8(paramName, 0x100, &text[6], text[5] / 2);
-                    s32 val = wld::fld::data::GetMessageValue(paramName, kind, label);
+                    s32 val = wld::fld::data::GetMessageValue(label, kind, paramName);
                     std::string fmt = "%d";
                     char num[0x40];
                     p = EmitNumber(p, out, size, num, 0x40, fmt.c_str(), val);
@@ -2538,12 +2655,14 @@ __attribute__((noinline)) size_t ExpandText(const InsertValues& values, char16_t
                 }
                 case 15: {
                     std::string fmt = "%d";
+                    char buf[0x40];
                     p = EmitNumber(p, out, size, buf, 0x40, fmt.c_str(), 20);
                     text += 3 + paramUnits;
                     continue;
                 }
                 case 16: {
                     std::string fmt = "%04d";
+                    char buf[0x40];
                     p = EmitNumber(p, out, size, buf, 0x40, fmt.c_str(), pouch::g_PouchData->shopPoint);
                     text += 3 + paramUnits;
                     continue;
@@ -2565,56 +2684,70 @@ __attribute__((noinline)) size_t ExpandText(const InsertValues& values, char16_t
                         std::memset(second, 0, (len2 / 2 + 1) * sizeof(u16));
                         std::memcpy(second, q, len2);
                         second[len2] = 0;
-                        bool yoshi = static_cast<u32>(idx) < 8 && *values.values[idx].type == typeid(std::string) &&
-                                     values.values[idx].text == "name_party3_naming";
-                        // 0: the form after a vowel, 1: after a consonant, 2: after a final l.
-                        s32 form = 0;
                         u16 last = 0;
-                        bool haveLast = false;
-                        if (yoshi || idx == -1) {
+                        if ((static_cast<u32>(idx) <= 7 && *values.values[idx].type == typeid(std::string) &&
+                             values.values[idx].text == "name_party3_naming") ||
+                            idx == -1) {
                             const char* name8 = pouch::g_PouchData->getYoshiNameText();
                             int length = 0;
                             nn::util::GetLengthOfConvertedStringUtf8ToUtf16Native(&length, name8, std::strlen(name8));
-                            u16* wide = reinterpret_cast<u16*>(buf);
+                            u16 wide[0x100];
                             nn::util::ConvertStringUtf8ToUtf16Native(wide, 0x40, name8, std::strlen(name8));
                             last = wide[length - 1];
-                            haveLast = true;
                         } else if (*values.values[idx].type == typeid(s32)) {
                             s32 d = values.values[idx].intValue % 10;
-                            if (static_cast<u32>(d) <= 8 && ((1u << d) & 0x49) != 0) {
-                                form = 1;
-                            } else if (static_cast<u32>(d) <= 8 && ((1u << d) & 0x182) != 0) {
-                                form = 2;
+                            if (static_cast<u32>(d) <= 8) {
+                                if (((1u << d) & 0x49) != 0) goto ko_first;
+                                if (((1u << d) & 0x182) != 0) goto ko_euro;
                             }
+                            goto ko_second;
                         } else if (*values.values[idx].type == typeid(std::string)) {
-                            u16* wide = reinterpret_cast<u16*>(buf);
+                            u16 wide[0x100];
                             s32 n = g_Manager->copyLabelText(wide, 0x200, values.values[idx].text.c_str(), false,
                                                              false, false);
                             last = wide[n - 1];
-                            haveLast = true;
+                        } else {
+                            goto ko_second;
                         }
-                        if (haveLast) {
-                            if (last >= '0' && last <= '9') {
-                                if (((1ull << last) & 0x0234000000000000ull) != 0) {
-                                    form = 0;
-                                } else if (((1ull << last) & 0x0049000000000000ull) != 0) {
-                                    form = 1;
-                                } else {
-                                    form = 2;
-                                }
-                            } else if (static_cast<u16>(last - 0xac00) <= 0x2ba3) {
-                                s32 batchim = (last - 0xac00) % 28;
-                                form = batchim == 8 ? 2 : batchim != 0 ? 1 : 0;
+                        if (last >= '0' && last <= '9') {
+                            switch (last) {
+                            case '2': case '4': case '5': case '9': goto ko_second;
+                            case '0': case '3': case '6': goto ko_first;
+                            default: goto ko_euro;
                             }
                         }
-                        if (form == 2) {
-                            form = first[0] == 0xc73c && first[1] == 0xb85c && second[0] == 0xb85c ? 0 : 1;
+                        if (static_cast<u16>(last - 0xac00) <= 0x2ba3) {
+                            s32 batchim = (last - 0xac00) % 28;
+                            if (batchim == 8) goto ko_euro;
+                            if (batchim != 0) goto ko_first;
                         }
-                        const u16* chosen = form != 0 ? first : second;
-                        for (; *chosen != 0; chosen++) {
-                            *p++ = *chosen;
+                        goto ko_second;
+                    ko_euro:
+                        if (first[0] == 0xc73c && first[1] == 0xb85c && second[0] == 0xb85c) {
+                            goto ko_second;
                         }
-                        p--;
+                    ko_first:
+                        if (first[0] != 0) {
+                            s32 k = 0;
+                            for (; first[k] != 0; k++) {
+                                p[k] = first[k];
+                            }
+                            p += k - 1;
+                        } else {
+                            p--;
+                        }
+                        goto ko_free;
+                    ko_second:
+                        if (second[0] != 0) {
+                            s32 k = 0;
+                            for (; second[k] != 0; k++) {
+                                p[k] = second[k];
+                            }
+                            p += k - 1;
+                        } else {
+                            p--;
+                        }
+                    ko_free:
                         mem::g_Manager->Free(second);
                         mem::g_Manager->Free(first);
                         text += 3 + paramUnits;
@@ -2622,23 +2755,6 @@ __attribute__((noinline)) size_t ExpandText(const InsertValues& values, char16_t
                     }
                     break;
                 }
-            } else if (text[1] == 1 && text[2] == 9) {
-                u16 nameUnits = text[4] / 2;
-                u16* wide = reinterpret_cast<u16*>(buf);
-                for (u16 k = 0; k < nameUnits; k++) {
-                    wide[k] = text[5 + k];
-                }
-                wide[nameUnits] = 0;
-                char name8[0x40];
-                nn::util::ConvertStringUtf16NativeToUtf8(name8, 0x40, wide);
-                for (s32 k = 0; k < 14; k++) {
-                    if (std::strcmp(name8, kExpandIcons[k].name) == 0) {
-                        *p = kExpandIcons[k].code;
-                        break;
-                    }
-                }
-                text += 3 + paramUnits;
-                continue;
             }
 
             // Any other tag is copied; a reset tag restores the tags in effect.
@@ -2690,9 +2806,9 @@ __attribute__((noinline)) size_t ExpandText(const InsertValues& values, char16_t
                 p[1] = LMS_CHAR_TAG;
                 p[2] = 3;
                 p[3] = 7;
-                p[4] = 4;
+                p[4] = 2;
                 std::memcpy(&p[5], &activeFloat, sizeof(f32));
-                p += 6;
+                p += 5;
             }
             text = src;
             continue;
@@ -2732,36 +2848,10 @@ static const u16 TAG_CURSOR_SET = 0xb;
 static const u16 TAG_GROUP_LINE = 4;
 
 // 0x71002a5e84
-TagProcessor::Operation TagProcessor::Process(u16 code, nn::font::PrintContext<u16>* context) {
+TagProcessor::Operation TagProcessor::Process(u32 code, nn::font::PrintContext<u16>* context) {
     nn::font::CharStrmReader reader = context->writer->GetFont()->GetCharStrmReader(0);
     reader.Set(context->str);
-    if (code == LMS_CHAR_TAG_END) {
-        u32 group = reader.Next();
-        u32 type = reader.Next();
-        context->str = static_cast<const u16*>(reader.GetCurrentPos());
-        if (group == TAG_GROUP_ALIGN) {
-            if (type <= TAG_ALIGN_RIGHT) {
-                m_Aligned = false;
-            }
-        } else if (group == TAG_GROUP_DRAW) {
-            if (type == 4) {
-                context->writer->ClearDrawFlags(DRAW_FLAG_TAG_4);
-                // The end of a ruby: back to the writer state before it.
-                if (m_SavedFont != nullptr) {
-                    context->writer->SetCursor(m_SavedCursorX, m_SavedCursorY);
-                    context->writer->SetFont(m_SavedFont);
-                    context->writer->SetTextColor(m_SavedColor);
-                    context->str = m_SavedStr;
-                    m_SavedFont = nullptr;
-                    m_SavedStr = nullptr;
-                }
-            } else if (type == 3) {
-                context->writer->ClearDrawFlags(DRAW_FLAG_TAG_3);
-            } else if (type == 2) {
-                context->writer->ClearDrawFlags(DRAW_FLAG_TAG_2);
-            }
-        }
-    } else if (code == LMS_CHAR_TAG) {
+    if (code == LMS_CHAR_TAG) {
         u32 group = reader.Next();
         u32 type = reader.Next();
         u32 size = reader.Next();
@@ -2773,40 +2863,49 @@ TagProcessor::Operation TagProcessor::Process(u16 code, nn::font::PrintContext<u
             } while (--count != 0);
         }
         context->str = static_cast<const u16*>(reader.GetCurrentPos());
-        if (group == TAG_GROUP_SYSTEM) {
+        switch (group) {
+        case TAG_GROUP_DRAW:
+            if (type == 9) {
+                context->writer->SetDrawFlags(DRAW_FLAG_TAG_9, *reinterpret_cast<const u32*>(params) != 0);
+            } else if (type == 10) {
+                context->writer->SetDrawFlags(DRAW_FLAG_TAG_10, *reinterpret_cast<const u32*>(params) != 0);
+            } else if (type == 7) {
+                if (*reinterpret_cast<const f32*>(params) == 1.0f) {
+                    context->writer->ClearDrawFlags(DRAW_FLAG_TAG_7);
+                } else {
+                    context->writer->SetDrawFlagsRaw(context->writer->GetDrawFlags() | DRAW_FLAG_TAG_7);
+                }
+            }
+            break;
+        case TAG_GROUP_SYSTEM:
             switch (type) {
             case 0: {
                 if (!m_RubyEnabled) {
                     break;
                 }
-                u16 baseBytes = params[0];
-                u16 rubyBytes = params[1];
+                // A ruby: the text above the base text after it.
+                u16 baseLen = params[0] >> 1;
+                u16 rubyLen = params[1] >> 1;
                 const u16* text = params + 2;
-                u16 rubyLen = rubyBytes >> 1;
-                u16 baseLen = baseBytes >> 1;
+                const u16* baseText = text + rubyLen;
                 f32 rubyScale = m_RubyScale;
                 if (rubyScale == 1.0f) {
                     rubyScale = g_Manager->m_RubyScale;
                 }
-                nn::font::Rectangle rect;
                 nn::font::TextWriterBase<u16> rubyWriter(*context->writer);
                 f32 x = context->writer->GetCursorX();
                 f32 yCur = context->writer->GetCursorY();
                 rubyWriter.SetCharSpace(0.0f);
                 rubyWriter.SetScale(rubyWriter.GetScaleX() * rubyScale, rubyWriter.GetScaleY() * rubyScale);
-                rect = nn::font::Rectangle{0.0f, 0.0f, 0.0f, 0.0f};
-                context->writer->CalcStringRect(&rect, text + rubyLen, baseLen);
-                f32 baseWidth = rect.right - rect.left;
-                rect = nn::font::Rectangle{0.0f, 0.0f, 0.0f, 0.0f};
-                rubyWriter.CalcStringRect(&rect, text, rubyLen);
+                f32 baseWidth = context->writer->CalcStringWidth(baseText, baseLen);
+                f32 rubyWidth = rubyWriter.CalcStringWidth(text, rubyLen);
                 rubyWriter.SetDrawFlag(0x300);
-                f32 rubyWidth = rect.right - rect.left;
                 f32 diff = baseWidth - rubyWidth;
                 if (diff > 0.0f) {
                     if (!g_Manager->m_RubyStretch) {
                         f32 charSpace = diff / static_cast<f32>(rubyLen);
-                        rubyWriter.SetCharSpace(charSpace);
                         x += charSpace * 0.5f;
+                        rubyWriter.SetCharSpace(charSpace);
                     } else {
                         x += diff * 0.5f;
                     }
@@ -2835,34 +2934,31 @@ TagProcessor::Operation TagProcessor::Process(u16 code, nn::font::PrintContext<u
             }
             case TAG_FONT: {
                 const nn::font::Font* oldFont = context->writer->GetFont();
-                const nn::font::Font* newFont = font::g_Manager->getFont(params[0]);
+                u16 id = params[0];
+                const nn::font::Font* newFont = font::g_Manager->getFont(id);
                 f32 scaleY = context->writer->GetScaleY();
                 f32 offsetY = g_Manager->m_FontOffsetY;
-                s32 oldFeed = oldFont->GetHeight();
-                s32 newFeed = newFont->GetHeight();
-                context->writer->SetCursorY(context->writer->GetCursorY() +
-                                            (scaleY * (offsetY * static_cast<f32>(newFeed)) -
-                                             scaleY * (offsetY * static_cast<f32>(oldFeed))) *
-                                                0.5f);
+                f32 oldOffset = scaleY * (offsetY * static_cast<f32>(oldFont->GetHeight()));
+                f32 newOffset = scaleY * (offsetY * static_cast<f32>(newFont->GetHeight()));
+                f32 delta = (newOffset - oldOffset) * 0.5f;
+                context->writer->SetCursorY(context->writer->GetCursorY() + delta);
                 context->writer->SetFont(newFont);
                 break;
             }
             case TAG_SIZE: {
-                f32 fontSize = context->writer->GetFontSize();
+                f32 scale = static_cast<f32>(params[0]) * 0.01f;
                 f32 oldScaleX = context->writer->GetScaleX();
                 f32 oldScaleY = context->writer->GetScaleY();
-                f32 posScale = static_cast<f32>(params[0]) * 0.01f * fontSize;
-                f32 negScale = -posScale;
-                f32 newScaleX = oldScaleX >= 0.0f ? posScale : negScale;
-                f32 newScaleY = oldScaleY >= 0.0f ? posScale : negScale;
+                f32 fontSize = context->writer->GetFontSize();
+                const nn::font::Font* font = context->writer->GetFont();
                 f32 offsetY = g_Manager->m_SizeOffsetY;
-                s32 lineFeed = context->writer->GetFont()->GetHeight();
-                context->writer->SetCursorY(
-                    context->writer->GetCursorY() +
-                    (newScaleY - oldScaleY) *
-                        static_cast<f32>(static_cast<s32>(offsetY * static_cast<f32>(lineFeed))) *
-                        0.5f);
-                context->writer->SetScale(newScaleX, newScaleY);
+                f32 lineOffset = static_cast<f32>(static_cast<s32>(offsetY * static_cast<f32>(font->GetHeight())));
+                f32 posScale = scale * fontSize;
+                f32 negScale = -posScale;
+                f32 newScaleY = oldScaleY >= 0.0f ? posScale : negScale;
+                f32 delta = (newScaleY - oldScaleY) * lineOffset * 0.5f;
+                context->writer->SetCursorY(context->writer->GetCursorY() + delta);
+                context->writer->SetScale(oldScaleX >= 0.0f ? posScale : negScale, newScaleY);
                 break;
             }
             case 3:
@@ -2871,58 +2967,76 @@ TagProcessor::Operation TagProcessor::Process(u16 code, nn::font::PrintContext<u
             case TAG_PAGE_BREAK:
                 return Process('\n', context);
             }
-        } else if (group == TAG_GROUP_ALIGN) {
+            break;
+        case TAG_GROUP_ALIGN:
             if (type <= TAG_ALIGN_RIGHT) {
+                // The text up to the matching end tag decides where the line starts.
                 const u16* text = context->str;
                 s32 length = 0;
                 while (text[length] != LMS_CHAR_TAG_END || text[length + 1] != TAG_GROUP_ALIGN ||
                        text[length + 2] != type) {
                     length++;
                 }
-                nn::font::Rectangle span = {0.0f, 0.0f, 0.0f, 0.0f};
-                context->writer->CalcStringRect(&span, text, length);
-                f32 width = span.right - span.left;
-                if (type == TAG_ALIGN_RIGHT) {
-                    context->writer->SetCursorX(-context->xOrigin - width);
-                    m_LineX = -context->xOrigin - width;
+                f32 width = context->writer->CalcStringWidth(text, length);
+                switch (type) {
+                case TAG_ALIGN_CENTER:
+                    context->writer->SetCursorX(width * -0.5f);
+                    m_LineX = width * -0.5f;
                     m_Aligned = true;
-                } else if (type == TAG_ALIGN_LEFT) {
+                    break;
+                case TAG_ALIGN_LEFT:
                     context->writer->SetCursorX(context->xOrigin);
                     m_LineX = context->xOrigin;
                     m_Aligned = true;
-                } else {
-                    f32 x = width * -0.5f;
-                    context->writer->SetCursorX(x);
-                    m_LineX = x;
+                    break;
+                case TAG_ALIGN_RIGHT:
+                    context->writer->SetCursorX(-context->xOrigin - width);
+                    m_LineX = -context->xOrigin - width;
                     m_Aligned = true;
+                    break;
                 }
             }
-        } else if (group == TAG_GROUP_DRAW) {
-            if (type == 7) {
-                if (*reinterpret_cast<const f32*>(params) != 1.0f) {
-                    context->writer->SetDrawFlagsRaw(context->writer->GetDrawFlags() | DRAW_FLAG_TAG_7);
-                } else {
-                    context->writer->SetDrawFlagsRaw(context->writer->GetDrawFlags() & ~DRAW_FLAG_TAG_7);
-                }
-            } else if (type == 10) {
-                if (*reinterpret_cast<const u32*>(params) != 0) {
-                    context->writer->SetDrawFlagsRaw(context->writer->GetDrawFlags() | DRAW_FLAG_TAG_10);
-                } else {
-                    context->writer->SetDrawFlagsRaw(context->writer->GetDrawFlags() & ~DRAW_FLAG_TAG_10);
-                }
-            } else if (type == 9) {
-                if (*reinterpret_cast<const u32*>(params) != 0) {
-                    context->writer->SetDrawFlagsRaw(context->writer->GetDrawFlags() | DRAW_FLAG_TAG_9);
-                } else {
-                    context->writer->SetDrawFlagsRaw(context->writer->GetDrawFlags() & ~DRAW_FLAG_TAG_9);
-                }
-            }
-        } else if (group == TAG_GROUP_CURSOR && type == TAG_CURSOR_SET) {
-            const s32* intParams = reinterpret_cast<const s32*>(params);
-            context->writer->SetCursor(static_cast<f32>(intParams[0]),
-                                       static_cast<f32>(-intParams[1]));
-        } else if (group == TAG_GROUP_LINE && type == 0) {
+            break;
+        }
+        if (group == TAG_GROUP_CURSOR && type == TAG_CURSOR_SET) {
+            const s32* position = reinterpret_cast<const s32*>(params);
+            s32 x = position[0];
+            s32 y = -position[1];
+            context->writer->SetCursorX(static_cast<f32>(x));
+            context->writer->SetCursorY(static_cast<f32>(y));
+        }
+        if (group == TAG_GROUP_LINE && type == 0) {
             context->writer->SetCursorX(m_LineX);
+        }
+    } else if (code == LMS_CHAR_TAG_END) {
+        u32 group = reader.Next();
+        u32 type = reader.Next();
+        context->str = static_cast<const u16*>(reader.GetCurrentPos());
+        switch (group) {
+        case TAG_GROUP_DRAW:
+            if (type == 2) {
+                context->writer->ClearDrawFlags(DRAW_FLAG_TAG_2);
+            } else if (type == 3) {
+                context->writer->ClearDrawFlags(DRAW_FLAG_TAG_3);
+            } else if (type == 4) {
+                context->writer->ClearDrawFlags(DRAW_FLAG_TAG_4);
+                // The end of a ruby: back to the writer state before it.
+                if (m_SavedFont != nullptr) {
+                    context->writer->SetCursorX(m_SavedCursorX);
+                    context->writer->SetCursorY(m_SavedCursorY);
+                    context->writer->SetFont(m_SavedFont);
+                    context->writer->SetTextColors(m_SavedColor, m_SavedColor);
+                    context->str = m_SavedStr;
+                    m_SavedFont = nullptr;
+                    m_SavedStr = nullptr;
+                }
+            }
+            break;
+        case TAG_GROUP_ALIGN:
+            if (type <= TAG_ALIGN_RIGHT) {
+                m_Aligned = false;
+            }
+            break;
         }
     }
     return nn::font::TagProcessorBase<u16>::Process(code, context);
@@ -3026,13 +3140,13 @@ static inline s32 MessageStyleCount() {
 }
 
 // Message window style `index` of the UI data, or null.
-static inline const MessageStyle* FindMessageStyle(u32 index) {
+static inline const MessageStyle* FindMessageStyle(s32 index) {
     wld::res::ResElf* elf = g_Wld->m_UiData.getAs<wld::res::ResElf>();
     if (elf->m_File != nullptr) {
         const MessageStyle* styles =
             static_cast<const MessageStyle*>(elf->getSymbol("wld::fld::data::s_uiMessageData"));
         if (styles != nullptr) {
-            u32 count = 0;
+            s32 count = 0;
             for (const MessageStyle* style = styles; style->name != nullptr; style++) {
                 count++;
             }
@@ -3046,8 +3160,7 @@ static inline const MessageStyle* FindMessageStyle(u32 index) {
 
 // 0x7100299374
 Message::Message(Manager* manager, const MessageParam& param)
-    : HandlePtr(),
-      m_Icons(),
+    : m_Icons(),
       m_Manager(manager),
       m_Stopped(false),
       m_Scene(static_cast<gfx::SceneObj*>(const_cast<void*>(param.target))),
@@ -3119,7 +3232,7 @@ Message::Message(Manager* manager, const MessageParam& param)
       m_PrintAccum(0.0f),
       m_WindowIndex(-1),
       m_Callback(param.callback),
-      m_Values(static_cast<const pm2::InsertValues&>(pm2::InsertValues(param.values))),
+      m_Values(pm2::InsertValuesBase(param.values)),
       m_SelectMessage(),
       m_Selector(nullptr),
       m_Voice(),
@@ -3153,15 +3266,18 @@ Message::Message(Manager* manager, const MessageParam& param)
       m_PageLastSE(),
       m_ScrollSE(),
       m_Unk29b0(),
-      m_VoiceHandle(),
       m_ClipScroll(param.flag),
       m_VoiceCount(0) {
     const char* label = param.label != nullptr ? param.label : "<noname>";
     nn::util::Strlcpy(m_Label, label, sizeof(m_Label));
     m_ScrollFrameNum = g_Manager->m_AddScrollFrames;
 
-    s32 styleIdx = static_cast<s32>(g_Manager->getStyleIndex(m_Label)) -
-                   static_cast<s32>(g_Manager->getStyleIndex("Style_Normal"));
+    s32 styleIdx = static_cast<s32>(g_Manager->getStyleIndex(m_Label));
+    Manager* styleManager = g_Manager;
+    // FAKE: the pointer goes through a register (docs/FAKES.md): main reads the file list again for
+    // the second lookup, also when the first one found the list empty.
+    FAKE_VALUE(styleManager);
+    styleIdx -= static_cast<s32>(styleManager->getStyleIndex("Style_Normal"));
     if (styleIdx < 0) {
         styleIdx = 0;
     }
@@ -3175,7 +3291,7 @@ Message::Message(Manager* manager, const MessageParam& param)
     std::vector<std::string> parts;
     util::Split(parts, std::string(m_Label), '#');
     if (parts.size() >= 2) {
-        s32 page = 0;
+        s32 page;
         std::sscanf(parts[1].c_str(), "%d", &page);
         if (page > 0) {
             page--;
@@ -3211,42 +3327,53 @@ Message::Message(Manager* manager, const MessageParam& param)
     }
 
     if (param.speaker.get() != nullptr) {
-        m_Toge.m_TargetChr = param.speaker;
-        bool found = param.speaker.get() != nullptr;
-        m_Toge.m_TargetType = found;
-        m_Toge.m_TargetSet = found;
+        wld::chr::ChrHandle handle = param.speaker;
+        m_Toge.m_TargetChr = handle;
+        if (handle.get() != nullptr) {
+            m_Toge.m_TargetType = TARGET_CHR;
+            m_Toge.m_Visible = true;
+        } else {
+            m_Toge.m_TargetType = TARGET_POS;
+            m_Toge.m_Visible = false;
+        }
         setSpeaker(param.speaker.get()->m_Name);
     } else if (const char* voice = g_Manager->getVoice(m_Label)) {
         setVoice(voice);
     }
 
     if (param.unit.get() != nullptr) {
-        m_Toge.m_TargetUnit = param.unit;
-        m_Toge.m_TargetType = 2;
-        m_Toge.m_TargetSet = true;
+        wld::btl::unit::UnitHandle handle = param.unit;
+        m_Toge.m_TargetUnit = handle;
+        if (handle.get() != nullptr) {
+            m_Toge.m_TargetType = TARGET_UNIT;
+            m_Toge.m_Visible = true;
+        } else {
+            m_Toge.m_TargetType = TARGET_POS;
+            m_Toge.m_Visible = false;
+        }
     }
 
     m_Follow = m_Style->autoDepth;
-    m_CenteringY = false;
-    const u8* styleBytes = reinterpret_cast<const u8*>(m_Style);
+    m_FollowClamp = false;
+    const bool* styleBytes = reinterpret_cast<const bool*>(m_Style);
     switch (sys::g_Language) {
-    case 1:  m_CenteringY = styleBytes[0x6d] != 0; break;
-    case 2:  m_CenteringY = styleBytes[0x73] != 0; break;
-    case 3:  m_CenteringY = styleBytes[0x71] != 0; break;
-    case 4:  m_CenteringY = styleBytes[0x74] != 0; break;
-    case 5:  m_CenteringY = styleBytes[0x72] != 0; break;
+    case 1:  m_CenterLines = styleBytes[0x6d]; break;
+    case 2:  m_CenterLines = styleBytes[0x73]; break;
+    case 3:  m_CenterLines = styleBytes[0x71]; break;
+    case 4:  m_CenterLines = styleBytes[0x74]; break;
+    case 5:  m_CenterLines = styleBytes[0x72]; break;
     case 6:
-    case 15: m_CenteringY = styleBytes[0x79] != 0; break;
-    case 7:  m_CenteringY = styleBytes[0x77] != 0; break;
-    case 8:  m_CenteringY = styleBytes[0x75] != 0; break;
+    case 15: m_CenterLines = styleBytes[0x79]; break;
+    case 7:  m_CenterLines = styleBytes[0x77]; break;
+    case 8:  m_CenterLines = styleBytes[0x75]; break;
     case 9:
     case 10:
-    case 12: m_CenteringY = styleBytes[0x70] != 0; break;
+    case 12: m_CenterLines = styleBytes[0x70]; break;
     case 11:
-    case 16: m_CenteringY = styleBytes[0x78] != 0; break;
-    case 13: m_CenteringY = styleBytes[0x6f] != 0; break;
-    case 14: m_CenteringY = styleBytes[0x6e] != 0; break;
-    default: m_CenteringY = styleBytes[0x6c] != 0; break;
+    case 16: m_CenterLines = styleBytes[0x78]; break;
+    case 13: m_CenterLines = styleBytes[0x6f]; break;
+    case 14: m_CenterLines = styleBytes[0x6e]; break;
+    default: m_CenterLines = styleBytes[0x6c]; break;
     }
     if (std::strcmp(m_Style->name, "FaceSmallTalk") == 0) {
         m_FaceLeft = true;
@@ -3266,14 +3393,17 @@ Message::Message(Manager* manager, const MessageParam& param)
         bool hasWaitTag = false;
         for (s64 i = 0; i != len; i++) {
             u16 ch = *text;
-            if (ch == 0xe) {
-                text += 3;
-                hasWaitTag |= (text[-2] == 1) & (text[-1] == 0);
-                text += text[0] / 2;
-            } else if (ch == 0xf) {
-                text += 2;
-            } else if (ch == 0) {
+            if (ch == 0) {
                 break;
+            }
+            if (ch == 0xf) {
+                text += 2;
+            } else if (ch == 0xe) {
+                text += 3;
+                if ((text[-2] == 1) & (text[-1] == 0)) {
+                    hasWaitTag = true;
+                }
+                text += text[0] / 2;
             }
             text++;
         }
@@ -3282,8 +3412,9 @@ Message::Message(Manager* manager, const MessageParam& param)
         }
     }
 
-    m_Icons[0].name.clear();
-    m_Icons[1].name.clear();
+    for (s32 i = 0; i < 2; i++) {
+        m_Icons[i].name.clear();
+    }
 }
 
 // 0x710029ad04 (the deleting destructor 0x710029b62c frees the window after it)
@@ -3400,6 +3531,55 @@ const char* const s_YoshiColorModels[7][3] = {
     {"YOSBW", "YOSBW_Back", "YOSBW_Dot"},
 };
 
+// FAKE: the tail's set-up at the end of stateCreate is a Toge method inlined there (main reaches
+// the window through the tail's m_Owner); written here as a helper on the tail.
+inline void SetUpToge(Toge& toge) {
+    TogeBlnLocator(toge) = toge.m_Owner->m_Model->m_Locators->find("Bln");
+    if (TogeBlnLocator(toge) != nullptr) {
+        TogeBlnLocator(toge)->m_IsEnabled = true;
+        if (TogeBlnLocator(toge) != nullptr) {
+            Message* owner = toge.m_Owner;
+            wld::fld::Manager* field = wld::fld::g_Manager;
+            if (field == nullptr || !field->isBattle()) {
+                const std::string& voice = owner->m_Voice;
+                if (!owner->m_VoiceDisabled) {
+                    const char* name = owner->m_Style->name;
+                    if (strcmp(name, "normal") == 0 || strcmp(name, "boss") == 0 ||
+                        strcmp(name, "tec") == 0 || strcmp(name, "majo") == 0 ||
+                        strcmp(name, "scream") == 0 || strcmp(name, "ghost") == 0 ||
+                        strcmp(name, "scream_ghost") == 0) {
+                        if (voice.empty()) {
+                            TogeBlnLocator(toge)->m_Scale->setY(0.0f);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    bool fixed = toge.m_Owner->m_Style->fixedToge;
+    toge.createTails();
+    if (fixed) {
+        for (gfx::lct::Locator* loc : toge.m_TailLocators) {
+            if (loc != nullptr) {
+                if (!loc->m_IsEnabled) {
+                    loc->m_IsEnabled = true;
+                }
+                loc->m_IsVisible = false;
+            }
+        }
+        if (toge.m_TailLocator == nullptr &&
+            gfx::lct::FindBoneIndex(
+                static_cast<const nn::g3d::ModelObj*>(toge.m_Owner->m_Model->getG3dModel())->GetSkeleton(),
+                "Lct_Rotate_Tail") != -1) {
+            toge.m_TailLocator = toge.m_Owner->m_Model->m_Locators->find("Lct_Rotate_Tail");
+            if (toge.m_TailLocator != nullptr) {
+                toge.m_TailLocator->m_IsEnabled = true;
+            }
+        }
+    }
+}
+
 }  // namespace
 
 // 0x7100294aa4
@@ -3410,11 +3590,11 @@ void Message::stateCreate() {
     if ((m_FaceLeft | m_FaceRight) && !m_SpeakerIconFile->isFlag(4)) {
         return;
     }
+    gfx::models::DefaultObj::CreateArg arg;
     if (m_Star.m_File != nullptr) {
         if (!m_Star.m_File->isFlag(4)) {
             return;
         }
-        gfx::models::DefaultObj::CreateArg arg;
         arg.m_MemoryPoolSet = nullptr;
         arg.m_Flags = 0;
         arg.m_File = m_Star.m_File;
@@ -3429,7 +3609,6 @@ void Message::stateCreate() {
     }
 
     {
-        gfx::models::DefaultObj::CreateArg arg;
         arg.m_MemoryPoolSet = nullptr;
         arg.m_File = m_LayoutFile;
         arg.m_Option = nullptr;
@@ -3439,9 +3618,8 @@ void Message::stateCreate() {
         gfx::models::DefaultObj* model =
             new gfx::models::DefaultObj(*scene->m_Manager, scene, arg);
         scene->addModel(model);
-        math::Vec3 pos = m_Pos;
         m_Model = model;
-        model->setTranslate(pos);
+        model->setTranslate(m_Pos);
         m_Model->m_HideFlags |= gfx::RenderObj::HIDE_BY_SCRIPT;
         m_Model->m_VisibilityAnimToScale = true;
         if (m_Billboard) {
@@ -3463,18 +3641,18 @@ void Message::stateCreate() {
             m_SpeakerIconLocator = m_Model->m_Locators->find("Pos_IconRight");
         }
         if (m_SpeakerIconLocator != nullptr) {
-            gfx::models::DefaultObj::CreateArg arg;
-            arg.m_MemoryPoolSet = nullptr;
-            arg.m_Flags = 0;
-            arg.m_File = m_SpeakerIconFile;
-            arg.m_Option = nullptr;
-            arg.m_Name = "FaceIcon";
+            gfx::models::DefaultObj::CreateArg iconArg;
+            iconArg.m_MemoryPoolSet = nullptr;
+            iconArg.m_Flags = 0;
+            iconArg.m_File = m_SpeakerIconFile;
+            iconArg.m_Option = nullptr;
+            iconArg.m_Name = "FaceIcon";
             gfx::SceneObj* scene = m_Scene;
             gfx::models::DefaultObj* iconModel =
-                new gfx::models::DefaultObj(*scene->m_Manager, scene, arg);
+                new gfx::models::DefaultObj(*scene->m_Manager, scene, iconArg);
             scene->addModel(iconModel);
             m_SpeakerIconModel = iconModel;
-            iconModel->setTranslate(WorldPosVec(m_SpeakerIconLocator->m_WorldPos));
+            iconModel->setTranslate(m_SpeakerIconLocator->m_WorldPos);
             m_SpeakerIconModel->m_HideFlags |= gfx::RenderObj::HIDE_BY_SCRIPT;
             m_Node->addUIs(m_SpeakerIconModel);
         }
@@ -3504,14 +3682,22 @@ void Message::stateCreate() {
     m_TextLocator = ui;
     ui->m_IsEnabled = true;
 
-    if (m_Style->textZ != 0.0f) {
-        m_TextLocator->m_Rotate->set(math::Vec3(0.0f, 0.0f, m_Style->textZ));
+    f32 textZ = m_Style->textZ;
+    if (textZ != 0.0f) {
+        gfx::SrtOrderVec3* rotate = m_TextLocator->m_Rotate;
+        rotate->setX(0.0f);
+        rotate->setY(0.0f);
+        rotate->setZ(textZ);
     }
 
     {
         gfx::shapes::TextPane* pane = getTextPane();
         std::memset(pane->m_CharWork, 0, sizeof(pane->m_CharWork));
-        std::memcpy(getTextPane()->m_ShaderParams, SHADER_PARAMS, sizeof(SHADER_PARAMS));
+        // FAKE: integer address (docs/FAKES.md): main's copy destination is not an inbounds GEP
+        // (BasicAA's inbounds-offset rule would let the post-RA scheduler hoist g_Manager's load).
+        std::memcpy(reinterpret_cast<f32*>(reinterpret_cast<uintptr_t>(getTextPane()) +
+                                           offsetof(gfx::shapes::TextPane, m_ShaderParams)),
+                    SHADER_PARAMS, sizeof(SHADER_PARAMS));
         TextWriter* writer = getTextWriter();
         ApplyTextStyle(writer, m_Label);
         writer->SetCharSpace(static_cast<f32>(g_Manager->m_CharSpace));
@@ -3532,15 +3718,14 @@ void Message::stateCreate() {
             u32 type = reader.Next();
             u32 byteSize = reader.Next();
             const s32* posArgs = reinterpret_cast<const s32*>(reader.GetCurrentPos());
-            if (byteSize >= 2) {
-                u32 count = byteSize >> 1;
-                do {
-                    reader.Next();
-                } while (--count != 0);
+            for (u32 i = 0; i < byteSize / 2; i++) {
+                reader.Next();
             }
             if (group == 1 && type == 0xe) {
-                m_Pos.set_x(static_cast<f32>(posArgs[0]));
-                m_Pos.set_y(static_cast<f32>(posArgs[1]));
+                s32 x = posArgs[0];
+                s32 y = posArgs[1];
+                m_Pos.set_x(static_cast<f32>(x));
+                m_Pos.set_y(static_cast<f32>(y));
             }
             break;
         }
@@ -3550,47 +3735,7 @@ void Message::stateCreate() {
             break;
         }
     }
-    TogeBlnLocator(m_Toge) = m_Model->m_Locators->find("Bln");
-    if (TogeBlnLocator(m_Toge) != nullptr) {
-        TogeBlnLocator(m_Toge)->m_IsEnabled = true;
-        if (TogeBlnLocator(m_Toge) != nullptr) {
-            wld::fld::Manager* field = wld::fld::g_Manager;
-            if ((field == nullptr || !field->isBattle()) &&
-                !m_VoiceDisabled) {
-                const char* name = m_Style->name;
-                if (strcmp(name, "normal") == 0 || strcmp(name, "boss") == 0 ||
-                    strcmp(name, "tec") == 0 || strcmp(name, "majo") == 0 ||
-                    strcmp(name, "scream") == 0 || strcmp(name, "ghost") == 0 ||
-                    strcmp(name, "scream_ghost") == 0) {
-                    if (m_Voice.empty()) {
-                        TogeBlnLocator(m_Toge)->m_Scale->setY(0.0f);
-                    }
-                }
-            }
-        }
-    }
-
-    bool fixed = m_Style->fixedToge;
-    m_Toge.createTails();
-    if (fixed) {
-        for (gfx::lct::Locator* loc : m_Toge.m_TailLocators) {
-            if (loc != nullptr) {
-                if (!loc->m_IsEnabled) {
-                    loc->m_IsEnabled = true;
-                }
-                loc->m_IsVisible = false;
-            }
-        }
-        if (m_Toge.m_TailLocator == nullptr &&
-            gfx::lct::FindBoneIndex(
-                static_cast<const nn::g3d::ModelObj*>(m_Model->getG3dModel())->GetSkeleton(),
-                "Lct_Rotate_Tail") != -1) {
-            m_Toge.m_TailLocator = m_Model->m_Locators->find("Lct_Rotate_Tail");
-            if (m_Toge.m_TailLocator != nullptr) {
-                m_Toge.m_TailLocator->m_IsEnabled = true;
-            }
-        }
-    }
+    SetUpToge(m_Toge);
     m_Toge.m_Created = true;
     updateToge();
     if (m_OpenRequest) {

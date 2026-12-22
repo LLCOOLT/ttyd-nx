@@ -33,7 +33,8 @@ public:
         s32 m_Status;  // 0x10: 4 for the last frame
     };
 
-    static const s32 TEXTURE_COUNT = 6;
+    // The planes are double-buffered.
+    static const s32 PLANE_COUNT = 2;
     static const s32 SHADER_COUNT = 5;
 
     // The draw object of `movie`'s video of `width` x `height`: the shaders, the buffer a decoded
@@ -58,8 +59,11 @@ public:
     nn::gfx::Buffer m_Buffer;         // 0x680
     size_t m_BufferSize;              // 0x6c8
     gfx::GpuMemory* m_TextureMemory;  // 0x6d0
-    // The planes of the frames; the destructor finalizes them in the order 4, 5, 0, 2, 1, 3.
-    gfx::util::TextureSet m_Textures[TEXTURE_COUNT];  // 0x6d8
+    // The luma and chroma planes of the frames, and the colour textures the rendering targets'
+    // materials take.
+    gfx::util::TextureSet m_LumaTextures[PLANE_COUNT];    // 0x6d8
+    gfx::util::TextureSet m_ChromaTextures[PLANE_COUNT];  // 0x808
+    gfx::util::TextureSet m_ColorTextures[PLANE_COUNT];   // 0x938
     gfx::util::Sampler m_Sampler;                     // 0xa68
     // The pair of planes the next frame is copied into (0 or 1).
     s32 m_WriteIndex = 0;  // 0xae8

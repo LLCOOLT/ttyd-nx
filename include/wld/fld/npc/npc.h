@@ -338,7 +338,7 @@ f32 CalcViewAngle(const chr::Chr* npc, const chr::Chr* target, bool useDir);
 // Whether `npc` sees `target` (0x71005024cc).
 bool IsInsideView(NpcView view, const chr::Chr* npc, const chr::Chr* target);
 // Draws the view's fan in the debug build (0x71005029dc; Npc::updateHit).
-void DrawView(f32 r, f32 g, f32 b, const NpcView& view, const chr::Chr* npc);
+void DrawView(const NpcView& view, const chr::Chr* npc, f32 r, f32 g, f32 b);
 
 class Npc;
 // Whether two NPCs belong to the same battle set (m_BattleSetId; 0x7100548d70).
@@ -725,7 +725,14 @@ public:
 inline NpcHandle::NpcHandle(Npc* npc) : Handle<Npc>(npc) {}
 inline NpcHandle::NpcHandle(Npc* npc, typename util::Handle<Npc>::DeferredTag tag)
     : Handle<Npc>(npc, tag) {}
+#ifdef TTYD_NPC_HANDLE_COPY_DEFERRED
+// FAKE: a unit that defines this copies through the out-of-line util::GetHandleObject and setLink, inlined
+// only at the link (npc::Manager::entryBattle 0x710054a53c). See docs/FAKES.md.
+inline NpcHandle::NpcHandle(const NpcHandle& h)
+    : Handle<Npc>(static_cast<Npc*>(util::GetHandleObject(h)), typename util::Handle<Npc>::DeferredTag()) {}
+#else
 inline NpcHandle::NpcHandle(const NpcHandle& h) : Handle<Npc>(h.get()) {}
+#endif
 inline NpcHandle::NpcHandle(const chr::ChrHandle& h) : Handle<Npc>(chr::DynamicCast<Npc>(h.get())) {}
 
 // The NPC called `name` (0x71003f7e60), among those of `owner`'s script.

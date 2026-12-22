@@ -763,6 +763,33 @@ __attribute__((noinline)) void Manager::setCamera(const nn::util::MatrixRowMajor
     m_System->SetViewParam(0, &viewParam);
 }
 
+void Effect::setTranslate(const nn::util::Vector3fType& translate) {
+    for (u32 i = 0; i < static_cast<u32>(m_EmitterCount); i++) {
+        Emitter* emitter = getEmitter(i);
+        if (emitter != nullptr) {
+            emitter->m_Translate->set(translate);
+        }
+    }
+}
+
+void Effect::setScale(const nn::util::Vector3fType& scale) {
+    for (u32 i = 0; i < static_cast<u32>(m_EmitterCount); i++) {
+        Emitter* emitter = getEmitter(i);
+        if (emitter != nullptr) {
+            emitter->m_Scale->set(scale);
+        }
+    }
+}
+
+void Effect::setRotate(const nn::util::Vector3fType& rotate) {
+    for (u32 i = 0; i < static_cast<u32>(m_EmitterCount); i++) {
+        Emitter* emitter = getEmitter(i);
+        if (emitter != nullptr) {
+            emitter->m_Rotate->set(rotate);
+        }
+    }
+}
+
 // The effect runtime's heap is defined here, next to its only user: main reaches its vtable
 // directly from Manager::initialize and emits its members right after the manager's.
 

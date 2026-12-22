@@ -57,6 +57,7 @@ public:
         m_Reserved60 = 0;
         m_Reserved61 = 0;
         m_Reserved62 = 0;
+        SetFontSize(1.0f);
     }
     ~TextWriterBase();
 

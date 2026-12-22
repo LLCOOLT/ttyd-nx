@@ -48,6 +48,10 @@ public:
 
     // Rewrites both passes' constants for a `width` x `height` source (0x71009d4b00).
     void updateParams(f32 width, f32 height);
+    // Loads the program of the pixel shader for the option values given, in the options' order (only
+    // inlined copies exist; provisional name).
+    void loadProgram(CommandBuffer& buffer, s32 type, s32 phase, bool usesRangeCheck, bool usesDistanceFade,
+                     bool usesHalfBlur) const;
     // Runs the compute blur of type `type` from `source` (texture 1) and `sourceB` (texture 2)
     // into the work texture, then binds the result to texture 3 of the vertex stage
     // (0x71009d4de8).

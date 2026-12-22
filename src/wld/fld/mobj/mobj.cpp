@@ -479,7 +479,7 @@ static void RunFirstFunction(chr::ScriptFunc* func, const char* name, const char
         std::string key = mapName + "_" + (objName) + "_" + (material)->GetResource()->GetName();            \
         std::stringstream ss;                                                                                 \
         for (u8 c : key) {                                                                                    \
-            if (c >= 0x80) {                                                                                  \
+            if ((c & 0x80) != 0) {                                                                            \
                 ss << std::hex << static_cast<s32>(c);                                                        \
             } else {                                                                                          \
                 ss << static_cast<char>(c);                                                                   \
@@ -573,6 +573,87 @@ static inline chr::HitShape::Part* FindPart(collision::object::ObjRoot* root, st
     return reinterpret_cast<chr::HitShape::Part*>(root->FindShape(name));
 }
 
+// `text` without the white space around it, in `out` (left alone when there is nothing else).
+static void Trim(std::string& out, const std::string& text) {
+    size_t first = text.find_first_not_of(" \t\n\v\r");
+    if (first != std::string::npos) {
+        size_t last = text.find_last_not_of(" \t\n\v\r");
+        out = text.substr(first, last - first + 1);
+    }
+}
+
+// util::Split on a C string.
+static void SplitText(std::vector<std::string>& out, const char* text, char separator) {
+    util::Split(out, std::string(text), separator);
+}
+
+// The kind's script, its functions and the placement's own ones.
+static void SetupScripts(Mobj* mobj) {
+    if (mobj->m_Script.get() != nullptr) {
+        res::g_ResManager->release(res::ResHandle(mobj->m_ScriptRes.get()));
+        mobj->m_ScriptRes.reset();
+        mobj->m_Script.reset();
+    }
+    {
+        char path[0x80] = {};
+        std::sprintf(path, "contents:/script/wld/fld/mobj/%s.bin", mobj->m_Data->script);
+        mobj->m_ScriptRes = res::g_ResManager->loadNow<res::ResScript>(path);
+        mobj->m_ScriptRes.getAs<res::ResScript>();
+        as::ScriptHandle script = mobj->m_ScriptRes.getAs<res::ResScript>()->getScript();
+        // FAKE: blocks JumpThreading from threading mobj->m_Script = script into a w26 flag (docs/FAKES.md).
+        FAKE_USE_VOLATILE(mobj);
+        mobj->m_Script = script;
+        {
+            // Each function takes its own copy of the script's handle, made from the script looked up
+            // before the copy's lifetime starts.
+            chr::ScriptFunc* initFunc = &mobj->m_ScriptFuncs[0];
+            const char* funcInit = mobj->m_Data->funcInit;
+            as::Script* initScript = script.get();
+            as::ScriptHandle initHandle(initScript);
+            RunFirstFunction(initFunc, "mobj_init", funcInit, "mobj_default_init", initHandle);
+            chr::ScriptFunc* mainFunc = &mobj->m_ScriptFuncs[1];
+            const char* funcMain = mobj->m_Data->funcMain;
+            as::Script* mainScript = script.get();
+            as::ScriptHandle mainHandle(mainScript);
+            RunFirstFunction(mainFunc, "mobj_main", funcMain, "mobj_default_main", mainHandle);
+            const char* funcAction = mobj->m_Data->funcAction;
+            as::Script* actionScript = script.get();
+            as::ScriptHandle actionHandle(actionScript);
+            RunFirstFunction(&mobj->m_ScriptFuncs[2], "mobj_action", funcAction, "mobj_default_action", actionHandle);
+        }
+        mobj->m_ActionScripts.m_Owner.assign(mobj);
+        mobj->m_ActionScripts.m_Funcs = mobj->m_ScriptFuncs;
+        mobj->m_ActionScripts.m_Num = 3;
+        mobj->m_ActionScripts.m_Last = nullptr;
+        mobj->m_ActionScripts.m_LastType = 0;
+        mobj->m_ActionScripts.m_Stopped.reset();
+        mobj->m_ActionScripts.m_Current.reset();
+        for (u32 i = 0; i < 3; i++) {
+            mobj->m_ScriptFuncs[i].m_Context.reset();
+            mobj->m_ScriptFuncs[i].m_Started = false;
+        }
+        for (u32 i = 3; i < mobj->m_ActionScripts.m_Num; i++) {
+            mobj->m_ActionScripts.m_Funcs[i].m_Context.reset();
+            mobj->m_ActionScripts.m_Funcs[i].m_Started = false;
+        }
+        for (u32 i = 0; i < 16; i++) {
+            mobj->m_ActionScripts.m_RunWords[i] = 0;
+        }
+        // The placement's own functions, in the map's script.
+        as::ScriptHandle gmapScript = mobj->m_Gmap != nullptr
+                                          ? mobj->m_Gmap->m_ScriptRes.getAs<res::ResScript>()->getScript()
+                                          : as::ScriptHandle();
+        if (mobj->m_Dispos != nullptr) {
+            (mobj->m_ScriptFuncs[0].set("mobj_init", mobj->m_Dispos->funcInit, as::ScriptHandle(gmapScript.get()), true,
+                                  true, nullptr),
+             mobj->m_ScriptFuncs[1].set("mobj_main", mobj->m_Dispos->funcMain, as::ScriptHandle(gmapScript.get()), true,
+                                  true, nullptr),
+             mobj->m_ScriptFuncs[2].set("mobj_action", mobj->m_Dispos->funcAction, as::ScriptHandle(gmapScript.get()),
+                                  true, true, nullptr));
+        }
+    }
+}
+
 // 0x71004392cc
 void Mobj::init(const EntryParam& param) {
     if (m_UpdateEnabled) {
@@ -607,7 +688,8 @@ void Mobj::init(const EntryParam& param) {
             s32 materialCount = g3dModel->GetMaterialCount();
             for (s32 i = 0; i < materialCount; i++) {
                 nn::g3d::MaterialObj* material = g3dModel->GetMaterial(i);
-                for (s32 j = 0; j < material->GetResource()->GetTextureCount(); j++) {
+                s32 texCount = material->GetResource()->GetTextureCount();
+                for (s32 j = 0; j < texCount; j++) {
                     const char* texName = material->GetResource()->GetTextureName(j);
                     if (std::strcmp(texName + std::strlen(texName) - 3, "_MM") == 0) {
                         SET_MULTIMAP_TEXTURE(material, j, fld::g_Manager->m_MapData->m_MapId, objName, 4, "_MM");
@@ -696,23 +778,31 @@ void Mobj::init(const EntryParam& param) {
                              : g_Wld->m_ShapeObjManager->m_NoShapeCtrl);
     m_HitObject->setupShape(m_HitShape, this);
     refreshHitShape();
-    for (auto* part : m_HitShape->parts) {
-        part->setGroup(0x800);
+    {
+        chr::HitShape* hitShape = m_HitShape;
+        for (auto* part : hitShape->parts) {
+            part->setGroup(0x800);
+        }
+        hitShape->group = 0x800;
     }
-    m_HitShape->group = 0x800;
-    for (auto* part : m_HitShape->parts) {
-        part->setCollideMask(0x31005);
+    {
+        chr::HitShape* hitShape = m_HitShape;
+        for (auto* part : hitShape->parts) {
+            part->setCollideMask(0x31005);
+        }
+        hitShape->collideMask = 0x31005;
     }
-    m_HitShape->collideMask = 0x31005;
     m_Weight = static_cast<f32>(model->m_Weight);
     m_HitCorrect = model->m_HitCorrect;
     f32 hitWidth = model->m_HitWidth;
     f32 hitHeight = model->m_HitHeight;
+    f32 hitDepth = model->m_HitDepth;
     m_HitHeight = hitHeight;
     m_HitWidth = hitWidth;
-    m_HitDepth = model->m_HitDepth;
+    m_HitDepth = hitDepth;
     refreshHitShape();
-    m_StatusFlags = (m_StatusFlags & ~0x2000u) | (hitWidth * hitHeight == 0.0f ? 0x2000u : 0u);
+    const bool noHit = hitWidth * hitHeight == 0.0f;
+    m_StatusFlags = (m_StatusFlags & ~0x2000u) | (noHit ? 0x2000u : 0u);
     m_HitOffsetPos = math::Vec3(model->m_HitOffset.x, model->m_HitOffset.y, model->m_HitOffset.z);
     m_HitShapeKind = model->m_HitObjType;
     m_HitObject = reinterpret_cast<chr::HitObject*>(
@@ -724,9 +814,11 @@ void Mobj::init(const EntryParam& param) {
     m_RenderHeight = model->m_RenderHeight;
     m_RenderDepth = model->m_RenderDepth;
     refreshHitShape();
-    collision::object::ObjRoot* root = reinterpret_cast<collision::object::ObjRoot*>(m_HitShape);
-    FindPart(root, ".")->reaction = 0;
-    m_HitShape->name = std::string_view(param.name);
+    {
+        FindPart(reinterpret_cast<collision::object::ObjRoot*>(m_HitShape), ".")->reaction = 0;
+        chr::HitShape* hitShape = m_HitShape;
+        hitShape->name = std::string_view(param.name);
+    }
 
     // The access box: the record's, or the hit box widened.
     auto setupAccess = [this, model]() {
@@ -761,12 +853,16 @@ void Mobj::init(const EntryParam& param) {
     };
     if (model->m_HasAccess) {
         setupAccess();
-    } else if (root->m_Shapes.RemoveShape("access")) {
-        root->m_Changed = true;
+    } else {
+        collision::object::ObjRoot* objRoot = reinterpret_cast<collision::object::ObjRoot*>(m_HitShape);
+        if (objRoot->m_Shapes.RemoveShape("access")) {
+            objRoot->m_Changed = true;
+        }
     }
     if (model->m_HitObjType == -1) {
-        if (root->m_Shapes.RemoveShape(".")) {
-            root->m_Changed = true;
+        collision::object::ObjRoot* objRoot = reinterpret_cast<collision::object::ObjRoot*>(m_HitShape);
+        if (objRoot->m_Shapes.RemoveShape(".")) {
+            objRoot->m_Changed = true;
         }
     }
     m_AccessDirType = model->m_AccessDirType;
@@ -774,63 +870,15 @@ void Mobj::init(const EntryParam& param) {
     setPos(param.pos[0], param.pos[1], param.pos[2]);
     m_Gmap = gmap::g_Manager->getGmap();
 
-    // The kind's script and its functions.
-    if (m_Script.get() != nullptr) {
-        res::g_ResManager->release(res::ResHandle(m_ScriptRes.get()));
-        m_ScriptRes.reset();
-        m_Script.reset();
-    }
-    {
-        char path[0x80] = {};
-        std::sprintf(path, "contents:/script/wld/fld/mobj/%s.bin", m_Data->script);
-        m_ScriptRes = res::g_ResManager->loadNow<res::ResScript>(path);
-    }
-    m_ScriptRes.getAs<res::ResScript>();
-    as::ScriptHandle script = m_ScriptRes.getAs<res::ResScript>()->getScript();
-    m_Script = script;
-    RunFirstFunction(&m_ScriptFuncs[0], "mobj_init", m_Data->funcInit, "mobj_default_init",
-                     as::ScriptHandle(script.get()));
-    RunFirstFunction(&m_ScriptFuncs[1], "mobj_main", m_Data->funcMain, "mobj_default_main",
-                     as::ScriptHandle(script.get()));
-    RunFirstFunction(&m_ScriptFuncs[2], "mobj_action", m_Data->funcAction, "mobj_default_action",
-                     as::ScriptHandle(script.get()));
-    m_ActionScripts.m_Owner = chr::ChrHandle(this);
-    m_ActionScripts.m_Funcs = m_ScriptFuncs;
-    m_ActionScripts.m_Num = 3;
-    m_ActionScripts.m_Last = nullptr;
-    m_ActionScripts.m_LastType = 0;
-    m_ActionScripts.m_Stopped = as::ContextHandle();
-    m_ActionScripts.m_Pending = as::ContextHandle();
-    m_ActionScripts.m_Current = as::ContextHandle();
-    for (u32 i = 0; i < 3; i++) {
-        m_ScriptFuncs[i].m_Context = as::ContextHandle();
-        m_ScriptFuncs[i].m_Started = false;
-    }
-    for (u32 i = 3; i < m_ActionScripts.m_Num; i++) {
-        m_ActionScripts.m_Funcs[i].m_Context = as::ContextHandle();
-        m_ActionScripts.m_Funcs[i].m_Started = false;
-    }
-    for (u32 i = 0; i < 16; i++) {
-        m_ActionScripts.m_RunWords[i] = 0;
-    }
-    // The placement's own functions, in the map's script.
-    as::ScriptHandle gmapScript = m_Gmap != nullptr
-                                      ? m_Gmap->m_ScriptRes.getAs<res::ResScript>()->getScript()
-                                      : as::ScriptHandle();
-    if (m_Dispos != nullptr) {
-        m_ScriptFuncs[0].set("mobj_init", m_Dispos->funcInit, as::ScriptHandle(gmapScript.get()), true, true,
-                             nullptr);
-        m_ScriptFuncs[1].set("mobj_main", m_Dispos->funcMain, as::ScriptHandle(gmapScript.get()), true, true,
-                             nullptr);
-        m_ScriptFuncs[2].set("mobj_action", m_Dispos->funcAction, as::ScriptHandle(gmapScript.get()), true,
-                             true, nullptr);
-    }
+    SetupScripts(this);
 
     m_StateId2 = 0x10;
     m_Direction.setPeraType(0);
     m_Dir = param.rot[1];
-    m_FirstDir = param.rot[1];
-    m_Rot = math::Vec3(param.rot[0], param.rot[1], param.rot[2]);
+    m_FirstDir = m_Dir;
+    m_Rot.set_y(param.rot[1]);
+    m_Rot.set_x(param.rot[0]);
+    m_Rot.set_z(param.rot[2]);
     m_Direction.setPeraType(0);
     m_SystemFlag = 0x10;
     m_ReactionMask = -1;
@@ -843,7 +891,7 @@ void Mobj::init(const EntryParam& param) {
     if (param.dispos != nullptr) {
         const dbg::mobj::ObjectKey* shadowDispos = static_cast<const dbg::mobj::ObjectKey*>(param.dispos);
         if (!shadowDispos->noShadow) {
-            if (!modelObj->m_StencilShadows.empty()) {
+            if (modelObj->m_StencilShadows.size() != 0) {
                 if (shadowDispos->shadowModel == nullptr) {
                     modelObj->m_CastShadow = false;
                     modelObj->m_CastStencilShadow = true;
@@ -881,12 +929,18 @@ void Mobj::init(const EntryParam& param) {
                 m_DistEraseParent.assign(m_Dispos->distEraseParent);
             }
         }
+    }
+    if (m_Dispos != nullptr) {
         if (m_Dispos->hideDistance > 0.0f) {
             modelObj->getComponent<gfx::ModelFadeComponent>();
         }
+    }
+    if (m_Dispos != nullptr) {
         if (m_Dispos->dynamicBounding) {
             modelObj->m_BoundingType = 3;
         }
+    }
+    if (m_Dispos != nullptr) {
         if (m_Dispos->hideDistance > 0.0f) {
             m_DistanceHideLength = m_Dispos->hideDistance;
         }
@@ -895,15 +949,11 @@ void Mobj::init(const EntryParam& param) {
             m_ModelLoads.m_Model->getObj()->m_CollectEnabled = false;
         } else {
             std::vector<std::string> tokens;
-            util::Split(tokens, std::string(options), ',');
+            SplitText(tokens, options, ',');
             modelObj->m_CollectEnabled = false;
             for (const std::string& token : tokens) {
                 std::string option;
-                size_t first = token.find_first_not_of(" \t\n\v\r");
-                if (first != std::string::npos) {
-                    size_t last = token.find_last_not_of(" \t\n\v\r");
-                    option = std::string(token, first, last - first + 1);
-                }
+                Trim(option, token);
                 if (option == "reflection") {
                     modelObj->m_CollectEnabled = true;
                 } else if (option == "lod") {
@@ -923,7 +973,7 @@ void Mobj::init(const EntryParam& param) {
                     gfx::TracingPaperComponent* tracing = gfx::FindComponent<gfx::TracingPaperComponent>(modelObj);
                     if (tracing != nullptr) {
                         tracing->m_Layer = group;
-                        for (s32 shape : tracing->m_LayerShapes) {
+                        for (u32 shape : tracing->m_LayerShapes) {
                             tracing->m_Model->m_Shapes[shape]->m_TracingPaperGroup = group;
                         }
                     }
@@ -936,7 +986,8 @@ void Mobj::init(const EntryParam& param) {
                 }
             }
         }
-
+    }
+    if (m_Dispos != nullptr) {
         // An item lot whose first entry is a map item that was not collected yet resets the
         // object's flag and switch.
         const char* lotId = m_Dispos->itemSets[0].id;
@@ -949,7 +1000,7 @@ void Mobj::init(const EntryParam& param) {
                         continue;
                     }
                     {
-                        s32 idx;
+                        s64 idx;
                         if (static_cast<s32>(lot->totalWeight) > 0) {
                             s32 entryNum = static_cast<s32>(lot->entryNum);
                             if (entryNum < 1) {
@@ -963,10 +1014,12 @@ void Mobj::init(const EntryParam& param) {
                                         break;
                                     }
                                 } else {
-                                    if (rest < lot->entries[i].weight) {
+                                    u32 weight = lot->entries[i].weight;
+                                    bool found = rest < weight;
+                                    rest -= weight;
+                                    if (found) {
                                         break;
                                     }
-                                    rest -= lot->entries[i].weight;
                                 }
                             }
                             if (i >= entryNum) {
@@ -1017,11 +1070,11 @@ void Mobj::init(const EntryParam& param) {
     m_StateManager->change(MOBJ_STATE_PREPARE);
 
     // The model's collision mesh, when it has one.
-    const data::ModelFile* file = model->m_Files;
-    if (file->m_Name[0] != '\0') {
-        std::string csbPath = std::string("contents:/") + file->m_Directory + "/" + file->m_Name + ".csb";
+    if (model->m_Files->m_Name[0] != '\0') {
+        std::string csbPath = std::string("contents:/") + model->m_Files->m_Directory + "/" + model->m_Files->m_Name + ".csb";
+        const char* meshName = param.name;
         fs::File* csb = fs::g_Manager->openNow<fs::File>(csbPath.c_str(), &fs::g_Memory);
-        std::shared_ptr<collision::mesh::MeshData> mesh = collision::mesh::MeshData::Create(*csb, param.name);
+        std::shared_ptr<collision::mesh::MeshData> mesh = collision::mesh::MeshData::Create(*csb, meshName);
         fs::g_Manager->release(csb);
         if (mesh != nullptr) {
             m_MapMesh = mesh;
@@ -1033,18 +1086,19 @@ void Mobj::init(const EntryParam& param) {
             for (u32 i = 0; i < meshes.m_MeshCount; i++) {
                 const CMeshWiiU& part = meshes.m_Meshes[i];
                 math::Vec3 partCenter;
-                partCenter = part.m_WorldCenter + part.m_Translate;
+                partCenter = part.m_Translate + part.m_WorldCenter;
                 f32 partRadius = part.m_Radius;
                 if (radius != 0.0f && partRadius != 0.0f) {
                     math::Vec3 diff = partCenter - center;
+                    f32 inner = (radius - partRadius) * (radius - partRadius);
                     f32 distSq = diff.LengthSquared();
-                    if (distSq >= (radius - partRadius) * (radius - partRadius)) {
+                    if (!(distSq < inner)) {
                         f32 merged = (radius + partRadius + diff.Length()) * 0.5f;
                         diff.Normalize();
                         if (distSq == 0.0f) {
                             diff = math::Vec3(0.0f, 0.0f, 0.0f);
                         }
-                        center += diff * (merged - radius);
+                        center = center + diff * (merged - radius);
                         radius = merged;
                         continue;
                     }
@@ -1054,12 +1108,7 @@ void Mobj::init(const EntryParam& param) {
                     radius = partRadius;
                 }
             }
-            chr::HitShape::PartDesc desc;
-            desc.data = mesh;
-            desc.offset = center;
-            desc.radius = radius;
-            desc.enabled = false;
-            desc.extra = center;
+            chr::HitShape::PartDesc desc(mesh, center, radius);
             m_HitShape->addPart("mesh", desc, 8, 0x18037);
             gfx::models::DefaultObj* syncModelObj = m_ModelLoads.m_Model->getCurrentObj();
             chr::SyncBones* sync = new chr::SyncBones();
@@ -1070,11 +1119,11 @@ void Mobj::init(const EntryParam& param) {
             m_SyncBones->update(&mtx, (m_AttributeFlags >> 29) & 1, true);
             fitHitSizeToModel(m_MapMesh.get());
             refreshHitShape();
-            if (root->FindShape("access")->m_Active) {
+            if (reinterpret_cast<collision::object::ObjRoot*>(m_HitShape)->FindShape("access")->m_Active) {
                 setupAccess();
             }
-            FindPart(root, ".")->setGroup(0x800);
-            FindPart(root, ".")->setCollideMask(0x31005);
+            FindPart(reinterpret_cast<collision::object::ObjRoot*>(m_HitShape), ".")->setGroup(0x800);
+            FindPart(reinterpret_cast<collision::object::ObjRoot*>(m_HitShape), ".")->setCollideMask(0x31005);
 
             // Model kinds whose meshes are marked for the map's own checks.
             using namespace std::string_view_literals;
@@ -1090,7 +1139,8 @@ void Mobj::init(const EntryParam& param) {
             }
             if (modelId == "クルリン床通常"sv || modelId == "クルリン床金属"sv || modelId == "Mobj_AnimalBeachA"sv ||
                 modelId == "Mobj_AnimalBeachB"sv) {
-                chr::HitShape::Part* meshPart = FindPart(root, "mesh");
+                chr::HitShape::Part* meshPart =
+                    FindPart(reinterpret_cast<collision::object::ObjRoot*>(m_HitShape), "mesh");
                 meshPart->setCollideMask(meshPart->collideMask | 0x450);
                 std::shared_ptr<collision::mesh::MeshData> mapMesh = m_MapMesh;
                 if (mapMesh != nullptr) {
@@ -1116,8 +1166,12 @@ void Mobj::init(const EntryParam& param) {
             m_UnkCAC = true;
         }
     }
-    if (!m_Data->noSoundActor && !m_SoundActor.isValid()) {
-        m_SoundActor = snd::g_Manager->GetActorHandle(m_Name, 0, -1);
+    if (!m_Data->noSoundActor) {
+        if (!m_SoundActor.isValid()) {
+            m_SoundActor = snd::g_Manager->GetActorHandle(m_Name, 0, -1);
+        }
+        // FAKE: keeps the end of the inner test as a block of its own (docs/FAKES.md).
+        FAKE_BARRIER();
     }
     m_KindActive = !m_Data->inactive;
     if (m_Dispos != nullptr) {
@@ -1129,13 +1183,15 @@ void Mobj::init(const EntryParam& param) {
     updateHitShapeMtx();
 
     // The item locators "Lct_ItemPos0" on; the first two may be missing.
-    for (s32 i = 0; i < 0x20; i++) {
-        std::string lctName = std::string("Lct_ItemPos") + std::to_string(i);
+    for (u32 i = 0; i < 0x20; i++) {
+        std::string lctName = std::string("Lct_ItemPos") + std::to_string(static_cast<s32>(i));
+        const char* lct = lctName.c_str();
         gfx::lct::Manager* locators = m_ModelLoads.m_Model->getObj()->m_Locators;
-        s32 bone = gfx::lct::FindBoneIndex(locators->m_Skeleton, lctName.c_str());
+        s32 bone = gfx::lct::FindBoneIndex(locators->m_Skeleton, lct);
         const nn::g3d::SkeletonObj* skeleton = locators->m_Skeleton;
         if (bone < 0 || bone >= skeleton->GetBoneCount() || skeleton->GetWorldMtxArray() == nullptr) {
-            if (i > 1) {
+            if (i < 2) {
+            } else {
                 break;
             }
         } else {
@@ -1508,7 +1564,7 @@ void Mobj::runInit() {
     }
     if (m_Dispos->startAnime != nullptr &&
         m_ModelLoads.hasAnime(m_Dispos->startAnime, m_ModelLoads.m_ModelStyle, true)) {
-        changeAnime(m_Dispos->startAnime, 0.0f, 0, false, false);
+        changeAnime(m_Dispos->startAnime, 0, 0.0f, false, false);
     }
     if (m_Dispos->startAnimeRandom) {
         s32 endFrame = 0;

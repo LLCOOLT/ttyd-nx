@@ -110,15 +110,9 @@ void puniAnimation(Puni* puni, PuniPose* pose) {
     };
     if ((flags & PUNI_FLAG_Animdrv) == 0) {
         u32 anim = static_cast<u32>(puni->m_Anim);
-        // The two path sets as the lists, lengths and end markers of one table each.
-        struct PathTable {
-            const u32* paths[PuniSystem::PATH_TABLE_COUNT];
-            s32 lengths[PuniSystem::PATH_TABLE_COUNT];
-            u32 ends[PuniSystem::PATH_TABLE_COUNT];
-        };
-        PathTable* paths = reinterpret_cast<PathTable*>((flags & PUNI_FLAG_Toge) == 0 ? system->m_PathsA : system->m_PathsB);
-        s32 count = paths->lengths[anim];
-        const u32* table = paths->paths[anim];
+        PuniSystem::PathTable* paths = (flags & PUNI_FLAG_Toge) == 0 ? &system->m_PathTables[0] : &system->m_PathTables[1];
+        s32 count = paths->m_Lengths[anim];
+        const u32* table = paths->m_Paths[anim];
         if ((flags & PUNI_FLAG_PoseCount) == 0) {
             s32 offset;
             if (puni->m_Mode == PUNI_MODE_PARENT_MAIN) {
@@ -137,7 +131,7 @@ void puniAnimation(Puni* puni, PuniPose* pose) {
         } else {
             s32 time = puni->m_JumpFrame;
             if (anim != static_cast<u32>(puni->m_AnimTime)) {
-                u32 end = paths->ends[anim];
+                u32 end = paths->m_Ends[anim];
                 s32 frame = time % count;
                 if (static_cast<s32>(end) == -2 && count <= time) {
                     frame = count - 1;
@@ -223,10 +217,10 @@ void puniAnimation(Puni* puni, PuniPose* pose) {
         puni->m_JumpFrame++;
     }
     if ((flags & 0x20000) == 0 && puni->m_Anim != puni->m_AnimTime) {
-        npc->changeAnime(names[static_cast<u32>(puni->m_Anim)], 0.0f, 0, false, false);
+        npc->changeAnime(names[static_cast<u32>(puni->m_Anim)], 0, 0.0f, false, false);
         if (puni->m_Flags & (PUNI_FLAG_Guide | PUNI_FLAG_GuideSis | PUNI_FLAG_Rival)) {
             if (puni->m_Anim == 10) {
-                npc->changeAnime("N_Light_WaitA1", 0.0f, 1, false, false);
+                npc->changeAnime("N_Light_WaitA1", 1, 0.0f, false, false);
                 f32 frame = 0.0f;
                 gfx::ModelAnimSet* animSet = g_PuniScriptWork.m_LightAnimSet;
                 if (animSet != nullptr) {

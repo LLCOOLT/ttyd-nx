@@ -121,29 +121,29 @@ public:
     struct alignas(16) Channel {
         // Handed to the shaders with the two mapping values; not set by the parameters (names
         // invented).
-        f32 m_ShaderValue0;                 // 0x00
-        f32 m_ShadowMappingNear;            // 0x04
-        f32 m_ShaderValue8;                 // 0x08
-        f32 m_DarknessMappingMin;           // 0x0c
-        bool m_UsesDarkness;                // 0x10: "usePeraShadowDarkness"
-        s32 m_Darkness;                     // 0x14: "peraShadowDarkness"
-        u8 pad_18[0x1c - 0x18];
-        f32 m_SunShadowToOcclusion;         // 0x1c
-        bool m_UseOffsetLightDir;           // 0x20
-        f32 m_ThresholdAngleDeg;            // 0x24
-        bool m_EnableBlurFade;              // 0x28
-        f32 m_BlurMinRate;                  // 0x2c
-        f32 m_BlurMaxRate;                  // 0x30
-        bool m_UsesDir;                     // 0x34: "usePeraShadowLightDir"
-        f32 m_Azimuth;                      // 0x38
-        f32 m_Altitude;                     // 0x3c
+        f32 m_ShaderValue0 = 0.4f;          // 0x00
+        f32 m_ShadowMappingNear = 0.0f;     // 0x04
+        f32 m_ShaderValue8 = 1.0f;          // 0x08
+        f32 m_DarknessMappingMin = 0.0f;    // 0x0c
+        bool m_UsesDarkness = false;        // 0x10: "usePeraShadowDarkness"
+        s32 m_Darkness = 100;               // 0x14: "peraShadowDarkness"
+        s32 m_Field18 = 0;                  // 0x18: cleared by the constructor (use not traced)
+        f32 m_SunShadowToOcclusion = 1.0f;  // 0x1c
+        bool m_UseOffsetLightDir = true;    // 0x20
+        f32 m_ThresholdAngleDeg = 60.0f;    // 0x24
+        bool m_EnableBlurFade = true;       // 0x28
+        f32 m_BlurMinRate = 0.2f;           // 0x2c
+        f32 m_BlurMaxRate = 2.0f;           // 0x30
+        bool m_UsesDir = false;             // 0x34: "usePeraShadowLightDir"
+        f32 m_Azimuth = 125.0f;             // 0x38
+        f32 m_Altitude = 70.0f;             // 0x3c
         u8 pad_40[0x50 - 0x40];
-        bool m_EnableDarknessFade;          // 0x50
-        f32 m_DarknessMinRate;              // 0x54
-        f32 m_DarknessMaxRate;              // 0x58
-        bool m_EnableCutY;                  // 0x5c
-        f32 m_ThresholdCutY;                // 0x60
-        bool m_IgnoreMinimumVariance;       // 0x64
+        bool m_EnableDarknessFade = true;   // 0x50
+        f32 m_DarknessMinRate = 0.0f;       // 0x54
+        f32 m_DarknessMaxRate = 8.0f;       // 0x58
+        bool m_EnableCutY = false;          // 0x5c
+        f32 m_ThresholdCutY = 0.0f;         // 0x60
+        bool m_IgnoreMinimumVariance = true;  // 0x64
         Channel() {}
     };
 
@@ -162,21 +162,16 @@ public:
     // The scene whose models cast (waitUpdateTask is called before the models are read).
     SceneObj* m_CasterScene;                // 0x7d8
     cam::Viewproj* m_Camera;                // 0x7e0: the view the scene is drawn from
-    // The shadow map textures, by size: the first three belong to the 128 texel level (the first
-    // is not finalized by the destructor), then two each for the 64, 256 and 512 levels, each level
-    // followed by its blur frame buffer and Gaussian blur (the 128 level's come before its last two sets).
-    util::TextureSet m_Maps128[3];                  // 0x7e8
-    std::unique_ptr<FrameBuffer> m_BlurBuffer128;   // 0x9b0
-    std::unique_ptr<GaussianFilter> m_Gaussian128;  // 0x9b8
-    util::TextureSet m_Maps64[2];                   // 0x9c0
-    std::unique_ptr<FrameBuffer> m_BlurBuffer64;    // 0xaf0
-    std::unique_ptr<GaussianFilter> m_Gaussian64;   // 0xaf8
-    util::TextureSet m_Maps256[2];                  // 0xb00
-    std::unique_ptr<FrameBuffer> m_BlurBuffer256;   // 0xc30
-    std::unique_ptr<GaussianFilter> m_Gaussian256;  // 0xc38
-    util::TextureSet m_Maps512[2];                  // 0xc40
-    std::unique_ptr<FrameBuffer> m_BlurBuffer512;   // 0xd70
-    std::unique_ptr<GaussianFilter> m_Gaussian512;  // 0xd78
+    // The shadow maps of one size (128, 64, 256 and 512 texels square, in this order; 0x140 bytes,
+    // the type name is not known): two textures, the blur frame buffer and the Gaussian blur.
+    struct SizeLevel {
+        util::TextureSet m_Maps[2];                  // 0x000
+        std::unique_ptr<FrameBuffer> m_BlurBuffer;   // 0x130
+        std::unique_ptr<GaussianFilter> m_Gaussian;  // 0x138
+    };
+    // A texture before the levels (not finalized by the destructor; use not traced).
+    util::TextureSet m_ExtraMap;                    // 0x7e8
+    SizeLevel m_Levels[TEXTURE_SIZE_COUNT];         // 0x880
     // The blend and depth-stencil states and the rasterizers of the shadow passes (names invented).
     nn::gfx::BlendState m_Blend;            // 0xd80: blend mode 0
     nn::gfx::BlendState m_MaskBlend;        // 0xda8: blend mode 10, red and alpha written
@@ -244,10 +239,14 @@ public:
     f32 m_FarDepth = 0.0f;                  // 0x8a08
     // The sun shadow's "to occlusion" percentage (ShadowReceiver's, scaled by the channel's).
     s32 m_SunShadowToOcclusion;             // 0x8a0c
-    u8 pad_8a10[0x8a12 - 0x8a10];
+    // 0x8a10-0x8a15: set by the constructor (uses not traced but for m_LimitBreakMode).
+    bool m_Flag8a10 = true;                 // 0x8a10
+    bool m_Flag8a11 = true;                 // 0x8a11
     // The casters of the NPC kind (and the like) shadow only while this is set.
     bool m_LimitBreakMode;                  // 0x8a12
-    u8 pad_8a13[0x8a16 - 0x8a13];
+    bool m_Flag8a13 = true;                 // 0x8a13
+    bool m_Flag8a14 = true;                 // 0x8a14
+    bool m_Flag8a15 = true;                 // 0x8a15
     bool m_UsesHighQualityForNpc;           // 0x8a16: "useHighLevelShadowTexForNPC"
     // Picks the 64 texel map in place of the 128 one where m_UsesHighQualityForNpc allows a choice.
     bool m_UsesSmallTexture;                // 0x8a17
@@ -257,6 +256,7 @@ public:
 // Read off its unique_ptr reset (0x71009e4240): both buffers are finalized with m_Device, then the
 // layout's vertex state (and its memory).
 struct PeraObjShadow::Mesh {
+    explicit Mesh(nn::gfx::Device* device) : m_Device(device) {}
     ~Mesh();  // inlined in the reset (src/gfx/pera_obj_shadow.cpp)
 
     nn::gfx::Device* m_Device;       // 0x00
@@ -264,6 +264,11 @@ struct PeraObjShadow::Mesh {
     nn::gfx::Buffer m_VertexBuffer;  // 0x08
     nn::gfx::Buffer m_IndexBuffer;   // 0x50
     util::VertexLayout m_Layout;     // 0x98
+    // The sizes of the buffers' contents (names invented; the constructor clears only the counts).
+    s32 m_VertexCount = 0;           // 0xd0
+    s32 m_VertexBufferSize;          // 0xd4
+    s32 m_IndexCount = 0;            // 0xd8
+    s32 m_IndexBufferSize;           // 0xdc
 };
 
 }  // namespace gfx

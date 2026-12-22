@@ -128,10 +128,10 @@ void SetupWithCount(s32 count, const Entry* entries, void (*init)(), void (*main
         arg.m_IsLot = lot;
         gfx::SceneObj* scene = fld::g_Manager->isBattle() ? g_Wld->m_GfxObj->m_Scenes[1].m_SceneObj
                                                          : g_Wld->m_GfxObj->m_Scenes[0].m_SceneObj;
-        gfx::models::ExtObj* model = new gfx::models::ExtObj(nullptr, scene, arg);
+        gfx::models::ExtObj* model = new gfx::models::ExtObj(scene->m_Manager, scene, arg);
         scene->addModel(model);
         work.models[std::string(chr)] = model;
-        work.files.push_back(file);
+        work.files.emplace_back(file);
     }
 
     // The instance set of each entry: each new entry plays its motion at its frame in the next
@@ -162,9 +162,8 @@ void SetupWithCount(s32 count, const Entry* entries, void (*init)(), void (*main
             if (repeat) {
                 continue;
             }
-            gfx::models::ExtObj::InstanceSet& instances = it->second->m_InstanceSets[set];
-            instances.m_AnimSet->play(entries[i].anime, 0, 0);
-            gfx::ModelAnim* anime = instances.m_AnimSet->m_Anims[0].get();
+            it->second->m_InstanceSets[set].m_AnimSet->play(entries[i].anime, 0, 0);
+            gfx::ModelAnim* anime = it->second->m_InstanceSets[set].m_AnimSet->m_Anims[0].get();
             if (anime != nullptr && anime->m_FrameCtrl != nullptr) {
                 anime->setFrame(entries[i].frame);
             }

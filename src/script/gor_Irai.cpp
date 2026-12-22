@@ -196,8 +196,8 @@ static const char* LoadIraiText(const wld::btl::unit::UnitWork& label) {
 // Makes the board: the requests open by the story's progress, and the texts of all of them.
 // 0x7100a4cfb0
 static void irai_init_func() {
-    gor_Irai::g_Wrk00 = 0;
     gor_Irai::g_Work = nullptr;
+    gor_Irai::g_Wrk00 = 0;
     gor_Irai::g_Wrk12 = nullptr;
     gor_Irai::g_Wrk11 = 0;
     gor_Irai::IraiWork* work =
@@ -273,13 +273,14 @@ static void irai_init_func() {
         const char* client = LoadIraiText(s_IraiClients[i]);
         nn::util::Strlcpy(gor_Irai::g_Work->m_Client[i], client, sizeof(gor_Irai::g_Work->m_Client[i]));
         const char* contents = LoadIraiText(s_IraiContents[i]);
-        nn::util::Strlcpy(gor_Irai::g_Work->m_Contents[i], contents, sizeof(gor_Irai::g_Work->m_Contents[i]));
+        last = gor_Irai::g_Work;
+        nn::util::Strlcpy(last->m_Contents[i], contents, sizeof(last->m_Contents[i]));
     }
-    gor_Irai::g_Work->m_Cursor = 0;
-    gor_Irai::g_Work->m_Top = 0;
-    gor_Irai::g_Work->m_Select = 0;
-    gor_Irai::g_Work->m_Result[0] = 0;
-    gor_Irai::g_Work->m_Result[1] = 0;
+    last->m_Cursor = 0;
+    last->m_Top = 0;
+    last->m_Select = 0;
+    last->m_Result[0] = 0;
+    last->m_Result[1] = 0;
     as::Context::current()->done();
 }
 

@@ -4,6 +4,7 @@
 
 #include <cstring>
 
+#include "fake.h"
 #include "font/manager.h"
 #include "gfx/camera.h"
 #include "gfx/lct/locator.h"
@@ -203,6 +204,8 @@ void Layer::playPartAnim(const char* part, const char* name, s32 channel, bool f
 }
 
 void Layer::hide() { refresh(); }
+
+bool Layer::isVisible() const { return isShown(); }
 
 void Layer::show() {
     for (const std::unique_ptr<BindModel>& part : m_Parts) {
@@ -501,7 +504,9 @@ __attribute__((always_inline)) inline void SetValue(msg::pm2::InsertValues& valu
 UI* Layer::findUI(const char* part, const char* name) {
     BindModel* model;
     if (part == nullptr) {
-        if ((m_Model == nullptr) | (m_Root == nullptr)) {
+        // FAKE: __builtin_expect (docs/FAKES.md): raises findUI(model, name)'s loops above the return block, so
+        // MachineSink gives each loop's null exit its own block and ui stays in the returned register, as in main.
+        if (__builtin_expect(m_Model == nullptr, 0) || m_Root == nullptr) {
             return nullptr;
         }
         model = m_Model;
@@ -789,12 +794,42 @@ void Layer::setText(const char* part, const char* node, const char* msgLabel, f3
     SetExpandedTextPartAt(this, part, node, msgLabel, values, x, y, text);
 }
 
+namespace {
+
+// FAKE: always_inline (docs/FAKES.md): main inlines the lookup into this setText overload.
+__attribute__((always_inline)) inline UI* FindTextUI(Layer* layer, const std::string& path) {
+    if (path.find("/") == std::string::npos) {
+        if (layer->m_Model == nullptr || layer->m_Root == nullptr) {
+            return nullptr;
+        }
+        return layer->findUI(layer->m_Model, path.c_str());
+    }
+    size_t slash = path.find("/");
+    std::string part = path.substr(0, slash);
+    std::string node = path.substr(slash + 1);
+    const char* partName = part.c_str();
+    const char* nodeName = node.c_str();
+    BindModel* model;
+    if (partName == nullptr) {
+        if (layer->m_Model == nullptr || layer->m_Root == nullptr) {
+            return nullptr;
+        }
+        model = layer->m_Model;
+    } else {
+        model = layer->findPartModel(partName);
+    }
+    return layer->findUI(model, nodeName);
+}
+
+}  // namespace
+
 // 0x71002ef348
 void Layer::setText(const std::string& node, const std::string& msgLabel) {
-    msg::TextWriter* writer = findTextWriter(node);
-    if (writer == nullptr) {
+    UI* ui = FindTextUI(this, node);
+    if (ui == nullptr) {
         return;
     }
+    msg::TextWriter* writer = GetWriter(ui);
     writer->StartPrint();
     writer->resetCursor();
     msg::CalcLabelWidth(writer, msgLabel.c_str());
@@ -1090,59 +1125,18 @@ inline BindModel::BindModel(gfx::models::DefaultObj* obj)
       m_Unused44(0),
       m_SignalTarget(nullptr) {}
 
-// 0x71002ea6f0
-std::unique_ptr<BindModel> Layer::createModel(fs::File* file) {
-    gfx::models::DefaultObj* obj;
-    if (std::strstr(file->getName(), "/pera/") != nullptr) {
-        gfx::models::DefaultObj::CreateArg arg;
-        arg.m_Name = nullptr;
-        arg.m_File = static_cast<fs::GfxFile*>(file);
-        arg.m_Option = nullptr;
-        arg.m_Flags = 0;
-        arg.m_MemoryPoolSet = nullptr;
-        if (m_Visible) {
-            arg.m_MemoryPoolSet = m_Scene->m_MemoryPoolSet;
-        }
-        gfx::SceneObj* scene = m_Scene;
-        gfx::models::PeraChara* pera = new gfx::models::PeraChara(*scene->m_Manager, scene, arg);
-        scene->addModel(pera);
-        bool keepYFlip = pera->m_KeepsYFlipBits;
-        if (!keepYFlip) {
-            pera->m_YFlipBits[7] = true;
-        }
-        if (pouch::g_PouchData->kagemarioMode) {
-            bool isMario = std::strstr(file->getName(), "/pera/MAR") != nullptr;
-            if (!keepYFlip) {
-                if (pera->m_UsesWhiteBackValue != isMario) {
-                    pera->m_FirstCalcFlags[2] = true;
-                }
-                pera->m_UsesWhiteBackValue = isMario;
-                pera->m_WhiteBackValue = 0.0f;
-            }
-        }
-        obj = pera;
-    } else {
-        gfx::models::DefaultObj::CreateArg arg;
-        arg.m_Name = nullptr;
-        arg.m_File = static_cast<fs::GfxFile*>(file);
-        arg.m_Option = nullptr;
-        arg.m_Flags = 0;
-        arg.m_MemoryPoolSet = nullptr;
-        if (m_Visible) {
-            arg.m_MemoryPoolSet = m_Scene->m_MemoryPoolSet;
-        }
-        gfx::SceneObj* scene = m_Scene;
-        obj = new gfx::models::DefaultObj(*scene->m_Manager, scene, arg);
-        scene->addModel(obj);
-    }
-
+// Wraps `obj` in a BindModel with its sound signal (and the virtual render component when the
+// layer asks for it).
+static std::unique_ptr<BindModel> NewBindModel(Layer* layer, gfx::models::DefaultObj* obj) {
     BindModel* bind = new BindModel(obj);
     obj->m_VisibilityAnimToScale = true;
     bind->m_SignalTarget = new SoundSignalTarget(bind);
     bind->setSoundSignal(snd::g_Manager->CreateSoundSignal(obj->m_Name, 8, 1));
     std::unique_ptr<BindModel> model(bind);
 
-    if (m_ExtraSetup) {
+    if (layer->m_ExtraSetup) {
+        // FAKE: extend `layer` live range into the branch so it beats `bind` (equal 3728 slots) for x19.
+        FAKE_USE_VOLATILE(layer);
         gfx::models::DefaultObj* modelObj = bind->m_Obj;
         auto it = modelObj->m_Components.find(gfx::VirtualRenderComponent::KIND);
         if (it == modelObj->m_Components.end() || it->second == nullptr) {
@@ -1156,6 +1150,54 @@ std::unique_ptr<BindModel> Layer::createModel(fs::File* file) {
     }
 
     return model;
+}
+
+// 0x71002ea6f0
+std::unique_ptr<BindModel> Layer::createModel(fs::File* file) {
+    gfx::models::DefaultObj* obj;
+    if (std::strstr(file->getName(), "/pera/") != nullptr) {
+        gfx::models::DefaultObj::CreateArg arg;
+        arg.m_File = static_cast<fs::GfxFile*>(file);
+        arg.m_Option = nullptr;
+        arg.m_MemoryPoolSet = nullptr;
+        arg.m_Name = nullptr;
+        arg.m_Flags = 0;
+        if (m_Visible) {
+            arg.m_MemoryPoolSet = m_Scene->m_MemoryPoolSet;
+        }
+        gfx::SceneObj* scene = m_Scene;
+        gfx::models::PeraChara* pera = new gfx::models::PeraChara(*scene->m_Manager, scene, arg);
+        scene->addModel(pera);
+        bool keepYFlip = pera->m_KeepsYFlipBits;
+        if (!keepYFlip) {
+            pera->m_YFlipBits[7] = true;
+        }
+        bool isMario = pouch::g_PouchData->kagemarioMode &&
+                       std::strstr(file->getName(), "/pera/MAR") != nullptr;
+        if (!keepYFlip) {
+            if (pera->m_UsesWhiteBackValue != isMario) {
+                pera->m_FirstCalcFlags[2] = true;
+            }
+            pera->m_UsesWhiteBackValue = isMario;
+            pera->m_WhiteBackValue = 0.0f;
+        }
+        obj = pera;
+    } else {
+        gfx::models::DefaultObj::CreateArg arg;
+        arg.m_File = static_cast<fs::GfxFile*>(file);
+        arg.m_Option = nullptr;
+        arg.m_MemoryPoolSet = nullptr;
+        arg.m_Name = nullptr;
+        arg.m_Flags = 0;
+        if (m_Visible) {
+            arg.m_MemoryPoolSet = m_Scene->m_MemoryPoolSet;
+        }
+        gfx::SceneObj* scene = m_Scene;
+        obj = new gfx::models::DefaultObj(*scene->m_Manager, scene, arg);
+        scene->addModel(obj);
+    }
+
+    return NewBindModel(this, obj);
 }
 
 // Sets `obj`'s world matrix and translation without triggering a second SRT dirty pass.
@@ -1326,16 +1368,43 @@ void Layer::printText(const std::string& node, const std::string& text, math::Ve
                       s32 width, s32 height, const char* label) {
     UI* ui;
     if (node.find("/") == std::string::npos) {
-        if (m_Model == nullptr || m_Root == nullptr) {
-            return;
-        }
-        ui = findUI(m_Model, node.c_str());
+        ui = findUI((const char*)nullptr, node.c_str());
     } else {
         size_t slash = node.find("/");
         std::string part = node.substr(0, slash);
         std::string name = node.substr(slash + 1);
-        BindModel* model = findPartModel(part.c_str());
-        ui = model != nullptr ? findUI(model, name.c_str()) : nullptr;
+        const char* p = part.c_str();
+        const char* n = name.c_str();
+        ui = [&]() -> UI* {
+            BindModel* model;
+            if (p == nullptr) {
+                if (m_Model == nullptr || m_Root == nullptr) {
+                    return nullptr;
+                }
+                model = m_Model;
+            } else {
+                model = findPartModel(p);
+            }
+            if (model == nullptr || m_Root == nullptr) {
+                return nullptr;
+            }
+            gfx::models::DefaultObj* obj = model->m_Obj;
+            UI* found = m_Root->m_UIs;
+            if (obj == nullptr) {
+                for (; found != nullptr; found = found->m_Next) {
+                    if (strcmp(found->m_Name, n) == 0) {
+                        return found;
+                    }
+                }
+            } else {
+                for (; found != nullptr; found = found->m_Next) {
+                    if (found->m_Owner == obj && strcmp(found->m_Name, n) == 0) {
+                        return found;
+                    }
+                }
+            }
+            return nullptr;
+        }();
     }
     if (ui == nullptr) {
         return;

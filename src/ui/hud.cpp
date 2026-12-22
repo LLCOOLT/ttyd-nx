@@ -430,16 +430,30 @@ void winLugBookOpen() {
     if (Layer* badgeWindow = g_Manager->findBind("Wdw_Badge")) {
         badgeWindow->refresh();
     }
+    model.m_ItemWindow.playAnim("Wdw_Common_In", 0, false, false, false);
     if (model.m_ItemWindow.m_Model != nullptr) {
         model.m_ItemWindow.m_Model->m_Translate = pos._v;
     }
-    model.m_ItemWindow.playAnim("Wdw_Common_In", 0, false, false, false);
     if (model.m_LugBook.m_Parts.empty()) {
         return;
     }
     if (!model.m_Fade.m_Parts.empty()) {
+        auto begin = model.m_Fade.m_Parts.begin().base();
+        auto end = model.m_Fade.m_Parts.end().base();
+        // FAKE: keep show()'s loop unrotated and unfolded from m_Parts.empty(); volatile, or it sinks
+        // into the loop's preheader and the exit test is duplicated there.
+        FAKE_VALUE_VOLATILE(begin);
         if (!model.m_Fade.isShown()) {
-            model.m_Fade.show();
+            while (begin != end) {
+                (*begin)->m_Obj->m_HideFlags &= ~gfx::RenderObj::HIDE_BY_LAYER;
+                ++begin;
+            }
+            if (model.m_Fade.m_ScissorTop != nullptr) {
+                model.m_Fade.m_ScissorTop->m_Flags &= ~Layer::OBJECT_DIRTY;
+            }
+            if (model.m_Fade.m_ScissorBottom != nullptr) {
+                model.m_Fade.m_ScissorBottom->m_Flags &= ~Layer::OBJECT_DIRTY;
+            }
         }
         if (model.m_Fade.m_Model != nullptr) {
             model.m_Fade.m_Model->m_Translate = float32x4_t{0.0f, 0.0f, 140.0f, 0.0f};
@@ -1965,6 +1979,17 @@ math::Vec3 winGetLocatorPos(WinWork* wp, s32 menu, const char* part, const char*
     return layer.getLocatorPos(part, lct);
 }
 
+// The model on locator `part` of menu `menu`'s layout, the layout's own model for a null `part`;
+// null while that layout is not built.
+BindModel* winGetMenuModel(WinWork* wp, s32 menu, const char* part) {
+    (void)wp;
+    Layer& layer = g_WinModel.m_Menus[menu];
+    if (layer.m_Parts.empty()) {
+        return nullptr;
+    }
+    return part != nullptr ? layer.findPartModel(part) : layer.m_Model;
+}
+
 // The width of `length` units of `text` printed by a copy of the writer.
 inline f32 MeasureMenuText(msg::TextWriter* writer, const char16_t* text, s32 length) {
     nn::font::TextWriterBase<u16> printer(*writer);
@@ -2066,6 +2091,25 @@ __attribute__((noinline)) void winMenuSetText(WinWork* wp, s32 menu, const char*
     writer->EndPrint();
 }
 
+// winCalcTextWidth on a layer once it is built, 0 before. No body of these is left in main: the
+// link inlines them in the menus' units, and since winCalcTextWidth's `wp` is dead in this unit
+// their calls leave x0 unset, as main's do.
+s32 winSetPartText(WinWork* wp, Layer* layer, const char* part, const char* node, const char* msgLabel,
+                   const char* text) {
+    if (layer->m_Parts.empty()) {
+        return 0;
+    }
+    return winCalcTextWidth(wp, layer, part, node, msgLabel, text);
+}
+
+s32 winSetPartText(WinWork* wp, Layer* layer, const char* part, const char* node, const char* msgLabel,
+                   s32 value0, s32 value1) {
+    if (layer->m_Parts.empty()) {
+        return 0;
+    }
+    return winCalcTextWidth(wp, layer, part, node, msgLabel, value0, value1);
+}
+
 const char* const g_WinStoneNames[WIN_STONE_COUNT] = {
     "in_diamond_star",  "in_emerald_star", "in_gold_star", "in_ruby_star",
     "in_sapphire_star", "in_garnet_star",  "in_crystal_star"};
@@ -2119,6 +2163,14 @@ void setLayerText(Layer* layer, const std::string& node, const std::string& msgL
     writer->EndPrint();
 }
 
+// Where a crystal star `deg` degrees round the star page's orbit sits (tilted 15 degrees).
+static math::Vec3 StoneOrbitPos(f32 deg) {
+    math::Mtx43 rotX, rotY;
+    rotX.SetRotateAxis('x', 15.0f);
+    rotY.SetRotateAxis('y', deg);
+    return rotX.Transform(rotY.Transform(math::Vec3(0.0f, 0.0f, 500.0f)));
+}
+
 // Turns the seven crystal stars of the star page around the page's centre, `angle` degrees
 // from the first, while the page is shown.
 // 0x7100484038 (the callers pass the work, which it does not use: it reads g_WinWork)
@@ -2128,26 +2180,22 @@ void winLogStarStonePlace(WinWork*, f32 angle) {
         return;
     }
     WinWork* wp = &g_WinWork;
-    f32 phase = wp->stonePhase + pouch::g_PouchData->fieldTimeStep * 0.006f;
-    if (phase > 1.0f) {
-        phase -= 1.0f;
+    wp->stonePhase += pouch::g_PouchData->fieldTimeStep * 0.006f;
+    if (wp->stonePhase > 1.0f) {
+        wp->stonePhase -= 1.0f;
     }
-    wp->stonePhase = phase;
 
-    math::Mtx43 rotX, rotY;
-    rotX.SetRotateAxis('x', 15.0f);
-    rotY.SetRotateAxis('y', 0.0f);
-    math::Vec3 front = rotX.Transform(rotY.Transform(math::Vec3(0.0f, 0.0f, 500.0f)));
-    rotX.SetRotateAxis('x', 15.0f);
-    rotY.SetRotateAxis('y', 180.0f);
-    math::Vec3 back = rotX.Transform(rotY.Transform(math::Vec3(0.0f, 0.0f, 500.0f)));
-    f32 depth = front.get_z() - back.get_z();
+    f32 frontZ = StoneOrbitPos(0.0f).get_z();
+    f32 backZ = StoneOrbitPos(180.0f).get_z();
+    f32 depth = frontZ - backZ;
     f32 maxScale = nn::util::FloatPi * 2.0f * 10.0f;
 
     static const f32 s_Offsets[7] = {0.0f, 0.3f, 0.9f, 0.5f, 0.1f, 0.8f, 0.6f};
     for (s32 i = 0; i < 7; i++) {
         Layer& stone = model.m_Stones[i];
-        if (!stone.isShown()) {
+        // FAKE: isShown() out of line, inlined only at the link: the unit's own GVN then makes i + 1 on
+        // the skip path too, and the counter stays the loop's only induction variable (docs/FAKES.md).
+        if (!stone.isVisible()) {
             continue;
         }
         std::string name = "Lct_StarStone_" + std::to_string(i + 1);
@@ -2157,10 +2205,8 @@ void winLogStarStonePlace(WinWork*, f32 angle) {
         }
         lct->m_IsEnabled = true;
         f32 deg = static_cast<f32>(i) * (360.0f / 7.0f) - angle;
-        rotX.SetRotateAxis('x', 15.0f);
-        rotY.SetRotateAxis('y', deg);
-        math::Vec3 pos = rotX.Transform(rotY.Transform(math::Vec3(0.0f, 0.0f, 500.0f)));
-        f32 t = (pos.get_z() - back.get_z()) / depth;
+        math::Vec3 pos = StoneOrbitPos(deg);
+        f32 t = (pos.get_z() - backZ) / depth;
         if (depth != 0.0f) {
             f32 s = t * 0.5f + 0.5f;
             lct->m_Scale->set(math::Vec3(s, s, s));
@@ -2171,19 +2217,14 @@ void winLogStarStonePlace(WinWork*, f32 angle) {
             if (p > 1.0f) {
                 p -= 1.0f;
             }
-            math::bezier::EasingParam ease(5, 3);
-            f32 clamped = p < 0.0f ? 0.0f : (p > 1.0f ? 1.0f : p);
-            f32 e = clamped < 0.5f ? math::bezier::Evaluate<f32>(clamped, 0.5f, ease)
-                                   : math::bezier::Evaluate<f32>(0.5f, 0.5f, ease) -
-                                         math::bezier::Evaluate<f32>(clamped - 0.5f, 0.5f, ease);
-            pos.set_y(pos.get_y() + e * 15.0f);
+            f32 bob = math::bezier::CurveLoop(p, 1.0f, math::bezier::EasingParam(5, 3));
+            pos.set_y(pos.get_y() + bob * 15.0f);
             f32 scaleT = wp->stoneScales[i] + pouch::g_PouchData->fieldTimeStep * 0.004f;
             if (scaleT > 1.0f) {
                 scaleT = 1.0f;
             }
             wp->stoneScales[i] = scaleT;
-            math::bezier::EasingParam ease2(1, 2);
-            f32 s2 = math::bezier::Evaluate<f32>(scaleT, 1.0f, ease2);
+            f32 s2 = math::bezier::Evaluate<f32>(scaleT, 1.0f, math::bezier::EasingParam(1, 2));
             stone.m_Model->m_Rotate = float32x4_t{0.0f, maxScale * s2, 0.0f, 0.0f};
         }
         if (wp->stoneVoices[i].isValid()) {
@@ -2288,8 +2329,8 @@ void winLogListPreviewSet(WinWork* wp, s32 list, s32 row) {
     listLayer.show();
     listLayer.playPartAnim("Lct_Scroll", "Scroll_L_Type_Log", 0, false, false, false);
     std::string unit = "Unit_List_Frame_";
-    const s16* ids = nullptr;
-    s32 count = 0;
+    s32 count;
+    const s16* ids;
     switch (list) {
     case 0:
         listLayer.playAnim("MainMenu_Log_List_Preview_Background_Badge", 0, false, false, false);
@@ -2303,11 +2344,14 @@ void winLogListPreviewSet(WinWork* wp, s32 list, s32 row) {
         count = g_WinWork.logFoodList.count;
         ids = g_WinWork.logFoodList.ids;
         break;
+    default:
+        count = 0;
+        ids = nullptr;
+        break;
     }
     if (listLayer.m_Model != nullptr) {
         listLayer.m_Model->m_Translate = float32x4_t{0.0f, 0.0f, 121.0f, 0.0f};
     }
-    const char* unknown = list == 0 ? "Unit_List_Icon_Unkown_Badge" : "Unit_List_Icon_Unkown";
     for (s32 i = 0; i < WIN_LOG_LIST_UNIT_COUNT; i++) {
         Layer& layer = g_WinModel.m_LogListUnits[i];
         if (layer.m_Parts.empty()) {
@@ -2322,10 +2366,29 @@ void winLogListPreviewSet(WinWork* wp, s32 list, s32 row) {
         std::string anim = (i & 1) == 0 ? unit + "1" : unit + "2";
         layer.playAnim(anim.c_str(), 0, false, false, false);
         const wld::fld::item::ItemData* item = WinItemData(ids[index]);
-        if (IsItemCollected(item)) {
+        // The unknown frame is picked before the flag is read and tested in its own if, so that the
+        // pick stays here and is hoisted out of the loop in main's order.
+        const char* unknown = list == 0 ? "Unit_List_Icon_Unkown_Badge" : "Unit_List_Icon_Unkown";
+        bool collected = IsItemCollected(as::string(item->id));
+        if (collected) {
             layer.playAnim("Unit_List_Icon_Open", 1, false, false, false);
-            SetItemIcon(layer.m_Model, item->id);
-        } else {
+            // The icon is set here, not in a helper taking the layer: main reads g_Manager before the
+            // unit's model (the helper's model loads were moved to its call).
+            Manager* manager = g_Manager;
+            void* g3dModel = layer.m_Model->m_Obj->getG3dModel();
+            const char* texture = nullptr;
+            Manager* icons = g_Manager;
+            const wld::fld::item::ItemData* data = wld::fld::item::GetData(item->id);
+            if (data != nullptr && data->icon != nullptr) {
+                const char* icon = std::strcmp(data->icon, "ICON_ID_EVENT_ENGAEDGE_RING_S") == 0
+                                       ? "ICON_ID_EVENT_ENGAEDGE_RING"
+                                       : data->icon;
+                s32 index = IconGetIndex(icon, false);
+                texture = nn::gfx::ResTextureFile::ResCast(icons->m_Files[0]->getData())->GetTextureName(index);
+            }
+            manager->setIconTexture(g3dModel, "Cmn_Dummy_AM", texture);
+        }
+        if (!collected) {
             layer.playAnim(unknown, 1, false, false, false);
         }
         layer.playAnim("Unit_List_Icon_Default", 2, false, false, false);
@@ -2333,8 +2396,15 @@ void winLogListPreviewSet(WinWork* wp, s32 list, s32 row) {
     s32 collected = 0;
     for (s32 i = 0; i < count; i++) {
         const wld::fld::item::ItemData* item = WinItemData(ids[i]);
-        if (IsItemCollected(item)) {
+        // FAKE: the id destroyed in each arm, so the count is bumped after its destructor on the
+        // collected path (main branches on the flag before the id's destructor).
+        alignas(as::string) u8 idStorage[sizeof(as::string)];
+        as::string* id = new (idStorage) as::string(item->id);
+        if (IsItemCollected(*id)) {
+            id->~string();
             collected++;
+        } else {
+            id->~string();
         }
     }
     setLayerText(&listLayer, "Txt_Num1", "MainMenuLog_List03", collected);
@@ -2491,7 +2561,7 @@ inline void SetItemIcon(Layer& layer, const wld::fld::item::ItemData* entry) {
     manager->setIconTexture(g3dModel, "Cmn_Dummy_AM", texture);
 }
 
-// The same for the item called `id`.
+// Whether the item called `id` was ever collected.
 inline bool IsItemCollected(const as::string& id) {
     const std::string& flag = wld::fld::item::GetCollectedFlag(id);
     return pouch::g_Switch->getGswf(flag.c_str());
@@ -2764,14 +2834,34 @@ void winMemoStarPieceButtonsUpdate(WinWork* wp, s32 top) {
         if (button.m_Parts.empty()) {
             continue;
         }
+        auto begin = button.m_Parts.begin().base();
+        auto end = button.m_Parts.end().base();
+        // FAKE: keep hide()'s empty guard unfolded from m_Parts.empty().
+        FAKE_VALUE(begin);
         s32 row = i + top - 1;
         if (row < 0 || static_cast<u32>(row) >= g_WinWork.memoStarPieces.size()) {
-            button.hide();
-            // FAKE: see docs/FAKES.md (winMemoStarPieceButtonsUpdate).
-            FAKE_BARRIER();
+            for (auto it = begin; it != end; ++it) {
+                (*it)->m_Obj->m_HideFlags |= gfx::RenderObj::HIDE_BY_LAYER;
+            }
+            if (button.m_ScissorTop != nullptr) {
+                button.m_ScissorTop->m_Flags |= Layer::OBJECT_DIRTY;
+            }
+            if (button.m_ScissorBottom != nullptr) {
+                button.m_ScissorBottom->m_Flags |= Layer::OBJECT_DIRTY;
+            }
         } else {
-            button.show();
-            std::string msg = "un_starpiece_00" + g_WinWork.memoStarPieces.at(row);
+            auto it = begin;
+            do {
+                (*it)->m_Obj->m_HideFlags &= ~gfx::RenderObj::HIDE_BY_LAYER;
+                ++it;
+            } while (it != end);
+            if (button.m_ScissorTop != nullptr) {
+                button.m_ScissorTop->m_Flags &= ~Layer::OBJECT_DIRTY;
+            }
+            if (button.m_ScissorBottom != nullptr) {
+                button.m_ScissorBottom->m_Flags &= ~Layer::OBJECT_DIRTY;
+            }
+            std::string msg = "un_starpiece_00" + g_WinWork.memoStarPieces.at(static_cast<u32>(row));
             button.setTextBox("Txt_", msg, Vec2ToVec3(math::Vec2Static::Zero()), 1, 1,
                               "MainMenuLog_Memo_List_Title");
         }
@@ -2785,12 +2875,34 @@ void winMemoShineButtonsUpdate(WinWork* wp, s32 top) {
         if (button.m_Parts.empty()) {
             continue;
         }
+        auto begin = button.m_Parts.begin().base();
+        auto end = button.m_Parts.end().base();
+        // FAKE: keep hide()'s empty guard unfolded from m_Parts.empty().
+        FAKE_VALUE(begin);
         s32 row = i + top - 1;
         if (row < 0 || static_cast<u32>(row) >= g_WinWork.memoShines.size()) {
-            button.hide();
+            for (auto it = begin; it != end; ++it) {
+                (*it)->m_Obj->m_HideFlags |= gfx::RenderObj::HIDE_BY_LAYER;
+            }
+            if (button.m_ScissorTop != nullptr) {
+                button.m_ScissorTop->m_Flags |= Layer::OBJECT_DIRTY;
+            }
+            if (button.m_ScissorBottom != nullptr) {
+                button.m_ScissorBottom->m_Flags |= Layer::OBJECT_DIRTY;
+            }
         } else {
-            button.show();
-            std::string msg = "un_supercoin_00" + g_WinWork.memoShines.at(row);
+            auto it = begin;
+            do {
+                (*it)->m_Obj->m_HideFlags &= ~gfx::RenderObj::HIDE_BY_LAYER;
+                ++it;
+            } while (it != end);
+            if (button.m_ScissorTop != nullptr) {
+                button.m_ScissorTop->m_Flags &= ~Layer::OBJECT_DIRTY;
+            }
+            if (button.m_ScissorBottom != nullptr) {
+                button.m_ScissorBottom->m_Flags &= ~Layer::OBJECT_DIRTY;
+            }
+            std::string msg = "un_supercoin_00" + g_WinWork.memoShines.at(static_cast<u32>(row));
             button.setTextBox("Txt_", msg, math::Vec3::Zero(), 1, 1,
                               "MainMenuLog_Memo_List_Title");
         }

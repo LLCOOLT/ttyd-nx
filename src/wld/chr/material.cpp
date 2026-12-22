@@ -162,6 +162,33 @@ static inline void TryMaterialNames(const F& names, const P& play, Chr* chr, con
     play(chr, label);
 }
 
+// The entry called `name` among `range` of `table` (a binary search), or null.
+static inline const eft::EffectData*
+SearchRange(const eft::DataTable* table, const char* name,
+            std::pair<const eft::EffectData*, const eft::EffectData*> range) {
+    if (table->m_Data != nullptr && name != nullptr && name[0] != '\0' && range.first != nullptr &&
+        range.first != &eft::g_DefaultEffectData) {
+        u32 hi;
+        u32 lo = static_cast<u32>(range.first - table->m_Data);
+        hi = static_cast<u32>(range.second - table->m_Data);
+        if (lo != hi) {
+            for (;;) {
+                u32 mid = (lo + hi) >> 1;
+                s32 cmp = strcmp(table->m_Data[mid].m_Name, name);
+                if (cmp == 0) {
+                    return &table->m_Data[mid];
+                }
+                hi = cmp < 0 ? hi : mid;
+                lo = cmp < 0 ? mid + 1 : lo;
+                if (lo == hi) {
+                    break;
+                }
+            }
+        }
+    }
+    return nullptr;
+}
+
 // 0x710041e480
 eft::Handle Chr::playMaterialEffect(const char* name, const char* suffix, u32 material,
                                     const math::Mtx43* mtx, const char* attribute, const char* style,
@@ -176,61 +203,34 @@ eft::Handle Chr::playMaterialEffect(const char* name, const char* suffix, u32 ma
         return result;
     }
     auto play = [mtx, &result, range, follow](Chr* chr, const std::string& label) -> bool {
-        const eft::EffectData* data = nullptr;
         eft::DataTable* table = eft::g_Manager->m_DataTable;
-        if (table->m_Data != nullptr && !label.empty() && range.first != nullptr &&
-            range.first != &eft::g_DefaultEffectData) {
-            u32 lo = static_cast<u32>(range.first - table->m_Data);
-            u32 hi = static_cast<u32>(range.second - table->m_Data);
-            if (lo != hi) {
-                for (;;) {
-                    u32 mid = (lo + hi) >> 1;
-                    s32 cmp = strcmp(table->m_Data[mid].m_Name, label.c_str());
-                    if (cmp == 0) {
-                        data = &table->m_Data[mid];
-                        break;
-                    }
-                    hi = cmp < 0 ? hi : mid;
-                    lo = cmp < 0 ? mid + 1 : lo;
-                    if (lo == hi) {
-                        break;
-                    }
-                }
-            }
-        }
+        const char* name = label.c_str();
+        const eft::EffectData* data = SearchRange(table, name, range);
         if (data == nullptr) {
             return false;
         }
-        math::Vec3 offset = math::Vec3::Zero();
+        math::Vec3 offset(0.0f, 0.0f, 0.0f);
         if (chr->m_SurfaceFound || chr->m_OnSurface) {
             offset.set_y(chr->m_SurfaceHeight);
         }
-        if (follow) {
-            if (table->find(label.c_str()) != nullptr) {
-                result = eft::g_Manager->entry(label.c_str(), chr->m_Position + offset,
-                                               nn::util::Vector3f::ConstantZero, 1.0f, false);
-            } else {
-                result = eft::Handle();
-            }
-        } else {
-            result = chr->entryEffect(label.c_str(), offset);
-        }
+        result = follow ? chr->entryEffectAtPos(name, offset) : chr->entryEffect(name, offset);
         if (eft::Effect* effect = result.isValid() ? result.m_Effect : nullptr) {
             if ((effect->m_Data->m_BindFlags & 1) == 0) {
                 math::Vec3 pos = chr->m_Position + offset;
-                for (s32 i = 0; i < effect->m_EmitterCount; i++) {
+                for (u32 i = 0; i < static_cast<u32>(effect->m_EmitterCount); i++) {
                     if (eft::Emitter* emitter = effect->getEmitter(i)) {
-                        eft::SetOrderX(emitter->m_Translate, pos.get_x());
-                        eft::SetOrderY(emitter->m_Translate, pos.get_y());
-                        eft::SetOrderZ(emitter->m_Translate, pos.get_z());
+                        gfx::SrtOrderVec3* translate = emitter->m_Translate;
+                        eft::SetOrderX(translate, pos.get_x());
+                        eft::SetOrderY(translate, pos.get_y());
+                        eft::SetOrderZ(translate, pos.get_z());
                     }
                 }
             }
-            // FAKE: __builtin_expect (docs/FAKES.md): main's block weights for the matrix test.
-            if (__builtin_expect(mtx != nullptr, 0)) {
-                for (s32 i = 0; i < effect->m_EmitterCount; i++) {
-                    if (eft::Emitter* emitter = effect->getEmitter(i)) {
-                        emitter->setWorldMatrix(*mtx);
+            if (const math::Mtx43* matrix = mtx) {
+                eft::Effect* target = result.m_Effect;
+                for (u32 i = 0; i < static_cast<u32>(target->m_EmitterCount); i++) {
+                    if (eft::Emitter* emitter = target->getEmitter(i)) {
+                        emitter->setWorldMatrix(*matrix);
                     }
                 }
             }

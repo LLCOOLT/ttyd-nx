@@ -31,24 +31,31 @@ namespace {
 // doubles with each size) and the tap step, and moves to the other buffer.
 void WriteBlurParams(UniformBuffer& buffer, s32 level, bool horizontal, f32 stepX, f32 stepY) {
     Bloom::BlurParams* params = static_cast<Bloom::BlurParams*>(buffer.m_Buffers[buffer.m_Current].m_Buffer.Map());
-    params->m_TexelStep[0] = horizontal ? stepX : 0.0f;
-    params->m_TexelStep[1] = horizontal ? 0.0f : stepY;
+    if (horizontal) {
+        params->m_TexelStep[0] = stepX;
+        params->m_TexelStep[1] = 0.0f;
+    } else {
+        params->m_TexelStep[0] = 0.0f;
+        params->m_TexelStep[1] = stepY;
+    }
     f32 scale = std::ldexp(1.0, level);
     f32 sigma = std::ldexp(1.0, level) * 0.25;
     f32 weights[5];
     f32 sum = 0.0f;
     for (s32 tap = 0; tap < 5; tap++) {
-        f32 x = sigma * tap;
-        weights[tap] = std::exp(x * -x) * scale;
+        weights[tap] = std::exp((sigma * tap) * -(sigma * tap)) * scale;
         sum += tap == 0 ? weights[tap] : weights[tap] * 2.0f;
     }
     f32 norm = 1.0f / sum;
-    params->m_Weights[0] = weights[4] * norm;
-    params->m_Weights[1] = weights[3] * norm;
-    params->m_Weights[2] = weights[2] * norm;
-    params->m_Weights[3] = weights[1] * norm;
-    params->m_Weights[4] = weights[0] * norm;
-    params->m_Weights[5] = weights[0] * norm;
+    for (s32 tap = 0; tap < 5; tap++) {
+        weights[tap] *= norm;
+    }
+    params->m_Weights[0] = weights[4];
+    params->m_Weights[1] = weights[3];
+    params->m_Weights[2] = weights[2];
+    params->m_Weights[3] = weights[1];
+    params->m_Weights[4] = weights[0];
+    params->m_Weights[5] = weights[0];
     buffer.unmap();
     buffer.m_Current ^= 1;
 }
@@ -338,9 +345,12 @@ Bloom::Bloom(Manager& manager)
         m_ParamBuffer.unmap();
         m_ParamBuffer.m_Current ^= 1;
     }
-    for (s32 level = 0; level < 4; level++) {
-        f32 stepX = 1.0f / ((1600 >> (level + 1)) & ~1);
-        f32 stepY = 1.0f / ((900 >> (level + 1)) & ~1);
+    for (size_t level = 0; level < 4; level++) {
+        s32 shift = static_cast<s32>(level) + 1;
+        s32 width = (1600 >> shift) & ~1;
+        s32 height = (900 >> shift) & ~1;
+        f32 stepY = 1.0f / height;
+        f32 stepX = 1.0f / width;
         for (s32 dir = 0; dir < 2; dir++) {
             UniformBuffer& buffer = m_BlurBuffers[level][dir];
             buffer.initialize(memory, sizeof(BlurParams));
@@ -356,8 +366,13 @@ Bloom::Bloom(Manager& manager)
     for (s32 i = 0; i < 4; i++) {
         s32 width = (800u >> i) & ~1u;
         s32 height = (450u >> i) & ~1u;
-        m_BlurTargets[i].initialize(width, height, nn::gfx::ImageFormat_R11_G11_B10_Float, nullptr, {});
-        m_BlurWorkTargets[i].initialize(width, height, nn::gfx::ImageFormat_R11_G11_B10_Float, nullptr, {});
+        // FAKE: byte addresses keep main's per-call add (no CSE with the array constructor's begin).
+        util::TextureSet* blur = reinterpret_cast<util::TextureSet*>(
+            reinterpret_cast<uintptr_t>(this) + offsetof(Bloom, m_BlurTargets) + i * sizeof(util::TextureSet));
+        blur->initialize(width, height, nn::gfx::ImageFormat_R11_G11_B10_Float, nullptr, {});
+        util::TextureSet* work = reinterpret_cast<util::TextureSet*>(
+            reinterpret_cast<uintptr_t>(this) + offsetof(Bloom, m_BlurWorkTargets) + i * sizeof(util::TextureSet));
+        work->initialize(width, height, nn::gfx::ImageFormat_R11_G11_B10_Float, nullptr, {});
     }
     m_LdrBuffer = m_Manager->findColorBuffer("full_r8g8b8a8");
 

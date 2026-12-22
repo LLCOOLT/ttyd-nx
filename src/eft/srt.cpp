@@ -276,6 +276,22 @@ void SrtBind::apply() {
     m_Matrix->_m = nn::util::neon::MatrixMultiply4x3(m_Matrix->_m, bind);
 }
 
+// FAKE (docs/FAKES.md): the bodies of ~ChrHandle (src/wld/chr/chr_handle.cpp) and
+// ~SrtOrderModelObjBind (src/gfx/srt.cpp, 0x710024eeb8) under their own symbols, only for inlining
+// (gnu_inline: never emitted here). With them the deleting destructor drops both vptr stores before
+// the builtin delete, as main's does. Inline destructors in the classes would also move the vtables
+// into this unit, and main reaches SrtOrderModelObjBind's through the GOT.
+extern "C" const void* const SrtOrderModelObjBind_Vtable[]
+    __asm__("_ZTVN3gfx20SrtOrderModelObjBindE");
+extern "C" void SrtOrderModelObjBind_Destruct(const void** self) noexcept
+    __asm__("_ZN3gfx20SrtOrderModelObjBindD2Ev");
+extern "C" inline __attribute__((gnu_inline)) void SrtOrderModelObjBind_Destruct(
+        const void** self) noexcept {
+    *self = SrtOrderModelObjBind_Vtable + 2;  // past the offset to top and the type info
+}
+extern "C" void ChrHandle_Destruct(void* self) noexcept __asm__("_ZN3wld3chr9ChrHandleD1Ev");
+extern "C" inline __attribute__((gnu_inline)) void ChrHandle_Destruct(void*) noexcept {}
+
 SrtBind::~SrtBind() {}
 
 void SrtBind::finalize() {}

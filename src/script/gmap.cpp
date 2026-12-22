@@ -156,7 +156,7 @@ static void LoadSettings(as::string& id) {
 
 static void ChangeAnime(const as::string& anime_name, s32 idx) {
     if (Gmap* gmap = wld::fld::g_Manager->m_GmapManager->getGmap()) {
-        gmap->changeAnime(anime_name.c_str(), 0.0f, idx, true, false);
+        gmap->changeAnime(anime_name.c_str(), idx, 0.0f, true, false);
     }
     as::Context::current()->done();
 }
@@ -168,7 +168,7 @@ static void ChangeAnimeForce(const as::string& anime_name, s32 idx) {
             name = "";
             gmap->m_ModelLoads.m_Model->destroyAnime(idx);
         }
-        gmap->changeAnime(anime_name.c_str(), 0.0f, idx, true, false);
+        gmap->changeAnime(anime_name.c_str(), idx, 0.0f, true, false);
     }
     as::Context::current()->done();
 }
@@ -513,10 +513,21 @@ static void LinkGetDokanConfig(const as::string& id, as::string& lobj, as::strin
     LinkNode* link = wld::fld::g_Manager->m_MaplinkManager->find(id.c_str());
     if (link->getType() == LINK_TYPE_DOKAN || link->getType() == LINK_TYPE_DOKAN_BG) {
         lobj = link->m_DokanLobj.c_str();
-        s32 index = link->m_DokanAnimIndex;
-        anim = link->m_DokanAnim.c_str();
-        camera = link->m_DokanCamera.c_str();
-        animIndex = index;
+        // FAKE: keep link + 0x140 in a register across anim= so camera's inline buffer forms ldr x9, [x19], #9.
+        // Three chained asms push the load's depth past the post-RA scheduler's latency, so the inline add goes first.
+        const u8* p = reinterpret_cast<const u8*>(&link->m_DokanAnim) + 0x10;
+        FAKE_VALUE(p);
+        FAKE_VALUE(p);
+        FAKE_VALUE(p);
+        bool animIsLong = (*reinterpret_cast<const u8*>(&link->m_DokanAnim) & 1) != 0;
+        const char* animInline = reinterpret_cast<const char*>(&link->m_DokanAnim) + 1;
+        const char* animLong = *reinterpret_cast<const char* const*>(p);
+        const char* camInline = reinterpret_cast<const char*>(p + 9);
+        anim = animIsLong ? animLong : animInline;
+        bool camIsLong = (*reinterpret_cast<const u8*>(&link->m_DokanCamera) & 1) != 0;
+        const char* camLong = *reinterpret_cast<const char* const*>(reinterpret_cast<const u8*>(&link->m_DokanCamera) + 0x10);
+        camera = camIsLong ? camLong : camInline;
+        animIndex = link->m_DokanAnimIndex;
         isReverse = link->m_DokanReverse;
     }
     as::Context::current()->done();

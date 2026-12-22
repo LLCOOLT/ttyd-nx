@@ -4,6 +4,7 @@
 // constructor's state lambdas $_13-$_40, so the constructor comes last here.
 
 #include "gfx/reflection_obj.h"
+#include "fake.h"
 
 #include <algorithm>
 #include <cmath>
@@ -104,6 +105,13 @@ bool IsPlaneReflectedShader(s32 type) {
     }
 }
 
+// Renderer::clearDrawCache, inlined where main inlines it.
+// FAKE: always_inline (docs/FAKES.md): the two functions that use it keep a call to the out-of-line
+// member, whose sites the inliner takes for cold.
+inline __attribute__((always_inline)) void ClearDrawCache(Renderer* renderer) {
+    renderer->m_DrawCaches[renderer->m_Manager->getDrawThreadIndex()] = {};
+}
+
 // Gives the vertex and pixel shaders the view constants of `camera`.
 inline void SetCameraConstants(CommandBuffer& buffer, const Camera* camera) {
     nn::gfx::GpuAddress address;
@@ -120,8 +128,16 @@ struct ColorTargetPair {
         : m_Buffer(&buffer), m_Targets{first, second}, m_Count(2) {}
     ColorTargetPair(CommandBuffer& buffer, const nn::gfx::ColorTargetView* target)
         : m_Buffer(&buffer), m_Targets{target, nullptr}, m_Count(1) {}
+    // Not set up yet: see begin().
+    ColorTargetPair() {}
     // No targets yet.
     explicit ColorTargetPair(CommandBuffer& buffer) : m_Buffer(&buffer), m_Targets{}, m_Count(0) {}
+
+    // Sets the list up for `buffer`, without targets.
+    void begin(CommandBuffer& buffer) {
+        m_Buffer = &buffer;
+        m_Count = 0;
+    }
 
     void add(const nn::gfx::ColorTargetView* target) { m_Targets[m_Count++] = target; }
 
@@ -531,21 +547,34 @@ void AddForwardShape(f32 intensity, f32 alpha, ReflectionShapeList* list, const 
     }
     ReflectionShapeList::Image& image = list->m_Images[list->m_VolumeCount];
     image.m_Texture = slot;
-    u8* dstBytes = reinterpret_cast<u8*>(&list->m_Volumes[list->m_VolumeCount]);
     const u8* srcBytes = reinterpret_cast<const u8*>(link->m_Target->m_ImageMatrix);
-    std::memcpy(dstBytes + 0x08, srcBytes + 0x08, 8);
-    std::memcpy(dstBytes + 0x18, srcBytes + 0x18, 8);
-    std::memcpy(dstBytes + 0x00, srcBytes + 0x00, 8);
-    std::memcpy(dstBytes + 0x10, srcBytes + 0x10, 8);
-    std::memcpy(dstBytes + 0x38, srcBytes + 0x38, 8);
-    std::memcpy(dstBytes + 0x28, srcBytes + 0x28, 8);
-    std::memcpy(dstBytes + 0x20, srcBytes + 0x20, 8);
-    std::memcpy(dstBytes + 0x30, srcBytes + 0x30, 8);
+    u8* dstBytes = reinterpret_cast<u8*>(&list->m_Volumes[list->m_VolumeCount]);
+    // FAKE: the matrix is copied in 64-bit words in main's order of loads and stores, the last
+    // two through a pointer the compiler cannot relate to m_VolumeCount (docs/FAKES.md).
+    u64 w3, w1, w2, w0, w7, w5, w4, w6;
+    std::memcpy(&w3, srcBytes + 0x18, 8);
+    std::memcpy(&w1, srcBytes + 0x08, 8);
+    std::memcpy(dstBytes + 0x08, &w1, 8);
+    std::memcpy(dstBytes + 0x18, &w3, 8);
+    std::memcpy(&w0, srcBytes + 0x00, 8);
+    std::memcpy(&w2, srcBytes + 0x10, 8);
+    std::memcpy(dstBytes + 0x10, &w2, 8);
+    std::memcpy(dstBytes + 0x00, &w0, 8);
+    std::memcpy(&w5, srcBytes + 0x28, 8);
+    std::memcpy(&w7, srcBytes + 0x38, 8);
+    std::memcpy(dstBytes + 0x38, &w7, 8);
+    std::memcpy(&w4, srcBytes + 0x20, 8);
+    std::memcpy(&w6, srcBytes + 0x30, 8);
+    std::memcpy(dstBytes + 0x20, &w4, 8);
+    FAKE_VALUE(dstBytes);  // FAKE: docs/FAKES.md
+    std::memcpy(dstBytes + 0x28, &w5, 8);
+    std::memcpy(dstBytes + 0x30, &w6, 8);
     InvertVolume(list->m_Volumes[list->m_VolumeCount]);
+    image.m_Params.x = primary ? 0.0f : 1.0f;
     image.m_Params.w = alpha;
     image.m_Params.y = 0.0f;
     image.m_Params.z = intensity - 1.0f;
-    image.m_Params.x = primary ? 0.0f : 1.0f;
+    setting = component->m_Setting.get();
     if (setting->m_Flag) {
         // The rays that may hit the character reach its height: the setting's, or the top of its
         // image.
@@ -667,10 +696,10 @@ void ReflectionObj::resetParams() {
     m_IsModelReflectionEnabled = false;
     m_IsFaceTargetEnabled = false;
     m_IsRealTargetEnabled = false;
-    m_NormalYThreshold = 0.9f;
     reinterpret_cast<ReflectionObj*>(__builtin_annotation(reinterpret_cast<uintptr_t>(this), "fake"))->m_CorrectsScreenEnd = true;
     m_IsNormalYAbs = false;
     m_MasksByDetail = false;
+    m_NormalYThreshold = 0.9f;
     m_ColorRange = 1.0f;
     m_RayMaxLength = 2.0f;
     m_SkipsSunSpecular = false;
@@ -689,17 +718,15 @@ void ReflectionObj::resetParams() {
     m_MaxThicknessLong = 5.0f;
     m_RayThicknessShort = 0.2f;
     m_SwapsBlurPasses = false;
+    m_RayThicknessLong = 5.0f;
     m_IsBlurEx = false;
     m_SkipsArPixel = false;
     m_UsesFillEdge = true;
-    m_RayThicknessLong = 5.0f;
     m_RayMaxLengthShort = 2.0f;
     m_RealTargetUsesMipmap = false;
     m_RealTargetUsesShading = false;
     m_RayMaxLengthLong = 30.0f;
     m_RayMaxLengthSide = 2.0f;
-    m_CharaColorIntensityBegin = 1.0f;
-    m_CharaColorIntensityEnd = 0.5f;
     m_ColorIntensityBegin = 1.0f;
     m_ColorIntensityEnd = 0.5f;
     m_ColorIntensityDistance = 10.0f;
@@ -709,52 +736,54 @@ void ReflectionObj::resetParams() {
     m_StrideShort = 8.0f;
     m_StrideLong = 12.0f;
     m_StartStep = 0.0f;
+    m_CharaColorIntensityBegin = 1.0f;
+    m_CharaColorIntensityEnd = 0.5f;
     m_CharaColorIntensityDistance = 10.0f;
     m_DirectColorRatio = 0.0f;
     m_IsBlockingSlipThrough = false;
+    m_StepLoopLimit = 40;
     m_LengthFadeShort = 0.2f;
     m_LengthFadeLong = 1.0f;
-    std::memset(&m_RealTargetPoint, 0, sizeof(m_RealTargetPoint));
-    m_ScreenFadeRange = 0.1f;
-    m_ClearColorAlpha = 1.0f;
-    m_DisableUpperRange = -1.0f;
-    m_HideShortStep = 0;
-    m_ModelUsesCharaFront = false;
-    m_RealPlaneHeight = 0;
-    m_ModelMipOffset = 0.0f;
-    m_ModelMipScale = 1.0f;
     m_ModelCharaMipOffset = 0.0f;
     m_ModelCharaMipScale = 1.0f;
-    m_ModelUsesCharaMip = false;
+    m_ModelUsesCharaFront = false;
+    m_ScreenFadeRange = 0.1f;
+    m_ClearColorAlpha = 1.0f;
     m_ModelColorIntensityBegin = 0.5f;
     m_ModelColorIntensityEnd = 0.25f;
-    m_ModelAmbient._v = nn::util::neon::VectorSet(1.0f, 1.0f, 1.0f);
-    m_StepLoopLimit = 40;
+    m_ModelMipOffset = 0.0f;
+    m_ModelMipScale = 1.0f;
+    m_DisableUpperRange = -1.0f;
+    m_HideShortStep = 0;
+    std::memset(&m_RealTargetPoint, 0, sizeof(m_RealTargetPoint));
     m_BufferDiv = 3;
     m_BufferDivY = 0;
     m_FaceTargetEye._v = nn::util::neon::VectorSet(0.0f, 3.0f, -100.0f);
+    m_ModelUsesCharaMip = false;
     m_BaseBlurMin = 0.0f;
     m_BaseBlurMax = 0.5f;
     m_IncBlurPer1cm = 0.05f;
     m_BlurSizeMax = 2.0f;
-    m_ModelColorIntensityDistance = 10.0f;
-    m_ModelCharaColorIntensity = 1.0f;
+    m_ModelAmbient._v = nn::util::neon::VectorSet(1.0f, 1.0f, 1.0f);
     m_BlurSampleCountMax = 32;
     m_UsesChara = false;
     m_CharaLength = 0.0f;
     m_CharaLengthHeightScale = 1.2f;
-    m_FaceTargetAt._v = nn::util::neon::VectorSet(0.0f, 3.0f, 100.0f);
     m_ModelRayMaxLength = 8.0f;
     m_ModelLengthFade = 0.2f;
     m_ModelBaseAlpha = 1.0f;
     m_ModelShadowIntensity = 0.0f;
+    m_ModelColorIntensityDistance = 10.0f;
+    m_ModelCharaColorIntensity = 1.0f;
+    m_FaceTargetAt._v = nn::util::neon::VectorSet(0.0f, 3.0f, 100.0f);
+    m_FaceTargetRenderSize._v = nn::util::neon::VectorSet(50.0f, 6.0f, 100.0f);
+    m_RealPlaneHeight = 0;
+    m_RealTargetNormal._v = nn::util::neon::VectorSet(0.0f, 1.0f, 0.0f);
     m_RealTargetConstants[0] = 1.0f;
     m_RealTargetConstants[1] = 0.0f;
-    m_FaceTargetRenderSize._v = nn::util::neon::VectorSet(50.0f, 6.0f, 100.0f);
-    auto realTargetNormal = nn::util::neon::VectorSet(0.0f, 1.0f, 0.0f);
+    m_RmapIntensity = 1.0f;
     m_RealTargetResolutionLevel = 1;
     m_RealPlaneWidth = 0;
-    m_RmapIntensity = 1.0f;
     m_RmapIntensityV = nn::util::Vector3f::ConstantOne;
     m_RmapUsesDetailTex = true;
     m_RmapBakeShadowIntensity = 0.0f;
@@ -762,7 +791,6 @@ void ReflectionObj::resetParams() {
     m_IsPlaneDepthEnabled = false;
     m_PlaneDepthYBase = 0.0f;
     m_PlaneDepthYRange = 0.1f;
-    m_RealTargetNormal._v = realTargetNormal;
 }
 
 // 0x71009bf828
@@ -1517,7 +1545,12 @@ bool ReflectionObj::_drawReflectionCoating(CommandBuffer& buffer, ColorBuffer* c
             buffer.m_Buffers[current].ClearColor(target, 0.0f, 0.0f, 0.0f, 0.0f, nullptr);
         }
         u32 mask = 8;
-        if (m_Scene->m_ElementManager->pickup(
+        // FAKE: a loop that runs its body once: the first pass only takes the address of the list's
+        // targets, so that it is computed before the filter is built (add x22, sp, #0x30), while the
+        // list itself still lives after the filter and shares its stack slot. The second pass draws,
+        // through that address: the list is the same stack object in both.
+        const nn::gfx::ColorTargetView** list = nullptr;
+        while (list == nullptr || m_Scene->m_ElementManager->pickup(
                 [mask](const element::Element* e) {
                     // FAKE: see HasSpecialMask.
                     Shape* shape = e->m_Owner.get<Shape>();
@@ -1530,25 +1563,32 @@ bool ReflectionObj::_drawReflectionCoating(CommandBuffer& buffer, ColorBuffer* c
                 },
                 [](const element::Element* a, const element::Element* b) {
                     return a->m_Depth < b->m_Depth;
-                }) != 0) {
+                }) > 0) {
             const nn::gfx::BlendState* blend = &m_EqualBlend;
             const nn::gfx::DepthStencilState* depthStencil = &m_EqualDepth;
             {
-                ColorTargetPair targets(buffer);
+                ColorTargetPair targets;
+                if (list == nullptr) {
+                    list = targets.m_Targets;
+                    continue;
+                }
+                targets.begin(buffer);
                 targets.add(color->m_Targets.get());
                 targets.add(color2->m_Targets.get());
                 std::shared_ptr<FrameBuffer> frame = m_Manager->m_FrameBuffer;
-                targets.set(buffer, frame->getDepthBuffer()->m_Targets.get());
+                const nn::gfx::DepthStencilView* depth = frame->getDepthBuffer()->m_Targets.get();
+                buffer.current().SetRenderTargets(targets.m_Count, list, depth);
             }
             m_Manager->setScreenViewport(buffer);
             SetCameraConstants(buffer, m_Camera);
             buffer.current().SetBlendState(blend);
             buffer.current().SetDepthStencilState(depthStencil);
             SetUniformConstants(buffer, m_CoatingUniforms, sizeof(CoatingConstants));
-            m_Manager->m_Renderer->clearDrawCache();
+            ClearDrawCache(m_Manager->m_Renderer);
             m_Scene->m_ElementManager->drawPicked(buffer, 5, 0x10);
             SetUniformConstants(buffer, m_SceneUniforms, sizeof(ReflectionConstants));
             isDrawn = true;
+            break;
         }
     }
     return isDrawn;
@@ -1574,7 +1614,7 @@ bool ReflectionObj::_drawRealReflection(CommandBuffer& buffer) {
     m_RealFrame->setRenderTargets(buffer);
     m_RealFrame->setViewport(buffer);
     SetCameraConstants(buffer, m_RealCamera);
-    m_Manager->m_Renderer->clearDrawCache();
+    ClearDrawCache(m_Manager->m_Renderer);
     m_Scene->m_ElementManager->drawPicked(buffer, 0, 0x25);
     // The compute shader fills mip levels 1 to 3 from the first.
     LoadShader(buffer, m_RealMipShader);
@@ -1621,7 +1661,7 @@ bool ReflectionObj::_drawRealReflection(CommandBuffer& buffer) {
         s32 height = std::min(depthHeight, m_RealPlaneHeight);
         m_Manager->setViewport(buffer, width, height);
         SetCameraConstants(buffer, m_RealPlaneCamera);
-        m_Manager->m_Renderer->clearDrawCache();
+        ClearDrawCache(m_Manager->m_Renderer);
         bool usesShading = m_RealTargetUsesShading;
         m_Scene->m_ElementManager->drawPicked(buffer, 0, usesShading ? 0x20 : 0x25);
         isDrawn = true;
@@ -1823,8 +1863,6 @@ const ScreenSpaceObj::InitArg& SetStencil(ScreenSpaceObj::InitArg&& arg, bool te
 // The shaders, the traced targets, the face target, the plane depth and the cameras, the three
 // constant buffers, then the blend, depth-stencil and sampler states, and the parameters' default
 // values.
-// TODO: not matched (U): main clears 0x630-0x763 with one memset and merges the stores of the
-// parameters below; the order of its stores differs.
 ReflectionObj::ReflectionObj(Manager& manager)
     : ScreenSpaceObj(manager, SetStencil(InitArg(), true, 0, 7, 7, nn::gfx::ComparisonFunction_Always, true)),
       m_Scene(nullptr),
@@ -1880,8 +1918,8 @@ ReflectionObj::ReflectionObj(Manager& manager)
     m_IsOnlyIbl = false;
     m_SkipsArPixel = false;
     m_UsesFillEdge = false;
-    m_BlurSampleCountMax = 32;
     m_UnusedScale = 1.0f;
+    m_BlurSampleCountMax = 32;
     m_RealTargetConstants[0] = 1.0f;
     m_RealTargetConstants[1] = 0.0f;
     m_PlaneDepthYBase = 0.0f;
@@ -1934,6 +1972,11 @@ ReflectionObj::ReflectionObj(Manager& manager)
         variations.addOption("mask_by_detail", 14, 2);
         m_ForceShaders = std::move(variations.build(m_Manager, "reflection", 10, "ssr_mask"));
     }
+    // FAKE: FAKE_VALUE(tex0..tex3) (docs/FAKES.md): keeps &m_Textures[0..3] in registers across
+    // m_DepthShaders..m_RealPlaneMipShader and the EnableImageSlots checks, matching main's CSR
+    // allocation (x25 for mem::g_Manager, exact 11572 B size, -2040 differing lines).
+    util::TextureSet* tex0 = &m_Textures[0];
+    FAKE_VALUE(tex0);
     // "ssr_raytrace": the ray trace.
     {
         ShaderVariations variations;
@@ -1965,24 +2008,35 @@ ReflectionObj::ReflectionObj(Manager& manager)
     m_FilterShaders[1]->selectProgram();
     // The mips of the face target ("exclude_alpha0" 1) and of the real target (0).
     m_RealMipShader = std::make_shared<Shader>("reflection", "make_mipmap");
-    m_RealMipShader->addOption("exclude_alpha0", 1)->selectProgram();
+    m_RealMipShader->addOption("exclude_alpha0", 1);
+    m_RealMipShader->selectProgram();
     m_RealPlaneMipShader = std::make_shared<Shader>("reflection", "make_mipmap");
-    m_RealPlaneMipShader->addOption("exclude_alpha0", 0)->selectProgram();
+    m_RealPlaneMipShader->addOption("exclude_alpha0", 0);
+    m_RealPlaneMipShader->selectProgram();
 
     // The traced colour and weight, the ping-pong of the blur and the edge fill, the blur radius
     // (onEvent sizes them to the screen) and a 1/64-height R16G16 float buffer.
-    m_Textures[0].initialize(1600, 900, nn::gfx::ImageFormat_R8_G8_B8_A8_Unorm, nullptr, nullptr);
-    EnableImageSlots(m_Textures[0].m_Texture.get());
-    m_Finalizer += &m_Textures[0];
-    m_Textures[1].initialize(1600, 900, nn::gfx::ImageFormat_R8_G8_B8_A8_Unorm, nullptr, nullptr);
-    EnableImageSlots(m_Textures[1].m_Texture.get());
-    m_Finalizer += &m_Textures[1];
-    m_Textures[2].initialize(1600, 900, nn::gfx::ImageFormat_R8_Unorm, nullptr, nullptr);
-    EnableImageSlots(m_Textures[2].m_Texture.get());
-    m_Finalizer += &m_Textures[2];
-    m_Textures[3].initialize(1600, 14, nn::gfx::ImageFormat_R16_G16_Float, nullptr, nullptr);
-    EnableImageSlots(m_Textures[3].m_Texture.get());
-    m_Finalizer += &m_Textures[3];
+    tex0->initialize(1600, 900, nn::gfx::ImageFormat_R8_G8_B8_A8_Unorm, nullptr, nullptr);
+    // FAKE: see tex0 above.
+    util::TextureSet* tex1 = &m_Textures[1];
+    FAKE_VALUE(tex1);
+    EnableImageSlots(tex0->m_Texture.get());
+    m_Finalizer += tex0;
+    tex1->initialize(1600, 900, nn::gfx::ImageFormat_R8_G8_B8_A8_Unorm, nullptr, nullptr);
+    // FAKE: see tex0 above.
+    util::TextureSet* tex2 = &m_Textures[2];
+    FAKE_VALUE(tex2);
+    EnableImageSlots(tex1->m_Texture.get());
+    m_Finalizer += tex1;
+    tex2->initialize(1600, 900, nn::gfx::ImageFormat_R8_Unorm, nullptr, nullptr);
+    // FAKE: see tex0 above.
+    util::TextureSet* tex3 = &m_Textures[3];
+    FAKE_VALUE(tex3);
+    EnableImageSlots(tex2->m_Texture.get());
+    m_Finalizer += tex2;
+    tex3->initialize(1600, 14, nn::gfx::ImageFormat_R16_G16_Float, nullptr, nullptr);
+    EnableImageSlots(tex3->m_Texture.get());
+    m_Finalizer += tex3;
     m_PlaneDepth = m_Manager->findDepthBuffer("full_d24s8");
     m_RealPlaneColor = m_Manager->findColorBuffer("full_r10g10b10a2");
     m_RealPlaneDepth = m_Manager->findDepthBuffer("full_d24s8");
@@ -1990,18 +2044,19 @@ ReflectionObj::ReflectionObj(Manager& manager)
     {
         // Only the arrays are cleared (main leaves the padding after m_HasDepth untouched).
         FrameBuffer::Info info;
-        std::memset(info.m_ColorFormats, 0, sizeof(info.m_ColorFormats));
-        std::memset(info.m_MipCounts, 0, sizeof(info.m_MipCounts));
         info.m_Width = 800;
         info.m_Height = 450;
+        std::memset(info.m_ColorFormats, 0, sizeof(info.m_ColorFormats));
         info.m_ColorFormats[0] = nn::gfx::ImageFormat_R8_G8_B8_A8_Unorm;
+        info.m_ColorCount = 1;
+        info.m_ViewKind = 1;
+        std::memset(info.m_MipCounts, 0, sizeof(info.m_MipCounts));
         info.m_DepthFormat = DEPTH_FORMAT_D24S8;
         info.m_HasColor = false;
         info.m_HasDepth = true;
-        info.m_ColorCount = 1;
-        info.m_ViewKind = 1;
         info.m_MipCounts[0] = 1;
-        m_RealPlaneFrame = std::unique_ptr<FrameBuffer>(new FrameBuffer(m_Manager));
+        Manager* manager = m_Manager;
+        m_RealPlaneFrame = std::unique_ptr<FrameBuffer>(new FrameBuffer(manager));
         m_RealPlaneFrame->initialize(info, nullptr);
         SetClearColor(m_RealPlaneFrame.get(), 0.0f, 0.0f, 0.0f, 0.0f);
         m_Finalizer += m_RealPlaneFrame.get();
@@ -2010,18 +2065,19 @@ ReflectionObj::ReflectionObj(Manager& manager)
     {
         // Only the arrays are cleared (main leaves the padding after m_HasDepth untouched).
         FrameBuffer::Info info;
-        std::memset(info.m_ColorFormats, 0, sizeof(info.m_ColorFormats));
-        std::memset(info.m_MipCounts, 0, sizeof(info.m_MipCounts));
         info.m_Width = 512;
         info.m_Height = 64;
-        info.m_ColorFormats[0] = nn::gfx::ImageFormat_R8_G8_B8_A8_Unorm;
-        info.m_DepthFormat = DEPTH_FORMAT_D24S8;
         info.m_HasColor = true;
         info.m_HasDepth = true;
+        std::memset(info.m_ColorFormats, 0, sizeof(info.m_ColorFormats));
         info.m_ColorCount = 1;
         info.m_ViewKind = 1;
+        std::memset(info.m_MipCounts, 0, sizeof(info.m_MipCounts));
+        info.m_ColorFormats[0] = nn::gfx::ImageFormat_R8_G8_B8_A8_Unorm;
         info.m_MipCounts[0] = 4;
-        m_RealFrame = std::unique_ptr<FrameBuffer>(new FrameBuffer(m_Manager));
+        info.m_DepthFormat = DEPTH_FORMAT_D24S8;
+        Manager* manager = m_Manager;
+        m_RealFrame = std::unique_ptr<FrameBuffer>(new FrameBuffer(manager));
         m_RealFrame->initialize(info, nullptr);
         SetClearColor(m_RealFrame.get(), 0.0f, 0.0f, 0.0f, 0.0f);
         m_Finalizer += m_RealFrame.get();
@@ -2032,20 +2088,20 @@ ReflectionObj::ReflectionObj(Manager& manager)
     f32 fovy = nn::util::DegreeToRadian(45.0f);
     {
         Camera::InitArg arg;
-        arg.m_Memory = nullptr;
+        arg.m_FovyRad = fovy;
         arg.m_Aspect = 16.0f / 9.0f;
         arg.m_Unk2c = 0.0f;
         arg.m_Scale = 1.0f;
-        arg.m_Bottom = 5.0f;
-        arg.m_Top = 0.0f;
-        Manager* manager = m_Manager;
-        arg.m_Near = 1.0f;
-        arg.m_Far = 100.0f;
+        arg.m_Memory = nullptr;
+        arg.m_Name = "ReflectionFaceTarget";
         arg.m_Left = -15.0f;
         arg.m_Right = 15.0f;
+        arg.m_Bottom = 5.0f;
+        arg.m_Top = 0.0f;
+        arg.m_Near = 1.0f;
+        arg.m_Far = 100.0f;
         arg.m_IsOrtho = true;
-        arg.m_Name = "ReflectionFaceTarget";
-        arg.m_FovyRad = fovy;
+        Manager* manager = m_Manager;
         Camera* camera = new Camera(manager, arg);
         manager->addCamera(camera);
         cam::View* view = camera->m_View;
@@ -2059,20 +2115,20 @@ ReflectionObj::ReflectionObj(Manager& manager)
     }
     {
         Camera::InitArg arg;
-        arg.m_Memory = nullptr;
+        Manager* manager = m_Manager;
+        arg.m_FovyRad = fovy;
         arg.m_Aspect = 16.0f / 9.0f;
         arg.m_Unk2c = 0.0f;
         arg.m_Scale = 1.0f;
-        arg.m_Bottom = -5.0f;
-        arg.m_Top = 5.0f;
-        Manager* manager = m_Manager;
-        arg.m_Near = 1.0f;
-        arg.m_Far = 100.0f;
+        arg.m_Memory = nullptr;
+        arg.m_Name = "ReflectionRealTarget";
         arg.m_Left = -5.0f;
         arg.m_Right = 5.0f;
+        arg.m_Bottom = -5.0f;
+        arg.m_Top = 5.0f;
+        arg.m_Near = 1.0f;
+        arg.m_Far = 100.0f;
         arg.m_IsOrtho = true;
-        arg.m_Name = "ReflectionRealTarget";
-        arg.m_FovyRad = fovy;
         Camera* camera = new Camera(manager, arg);
         manager->addCamera(camera);
         cam::View* view = camera->m_View;
@@ -2086,7 +2142,6 @@ ReflectionObj::ReflectionObj(Manager& manager)
     }
     {
         Camera::InitArg arg;
-        arg.m_Name = "PlaneReflectionDepth";
         arg.m_IsOrtho = false;
         arg.m_FovyRad = fovy;
         arg.m_Aspect = 16.0f / 9.0f;
@@ -2099,8 +2154,10 @@ ReflectionObj::ReflectionObj(Manager& manager)
         arg.m_Unk2c = 0.0f;
         arg.m_Scale = 1.0f;
         arg.m_Memory = nullptr;
-        Camera* camera = new Camera(m_Manager, arg);
-        m_Manager->addCamera(camera);
+        arg.m_Name = "PlaneReflectionDepth";
+        Manager* manager = m_Manager;
+        Camera* camera = new Camera(manager, arg);
+        manager->addCamera(camera);
         camera->calc();
         camera->m_IsCalcedByOwner = true;
         m_PlaneDepthCamera = camera;
@@ -2108,13 +2165,13 @@ ReflectionObj::ReflectionObj(Manager& manager)
     // The reflection constants of the scene and of the model reflections, and the coating's.
     GpuMemory* memory = m_Manager->m_BufferMemory;
     m_SceneUniforms.initialize(memory, sizeof(ReflectionConstants));
-    m_SceneUniforms.zero();
+    m_SceneUniforms.clear<ReflectionConstants>();
     m_Finalizer += &m_SceneUniforms;
     m_ModelUniforms.initialize(memory, sizeof(ReflectionConstants));
-    m_ModelUniforms.zero();
+    m_ModelUniforms.clear<ReflectionConstants>();
     m_Finalizer += &m_ModelUniforms;
     m_CoatingUniforms.initialize(memory, sizeof(CoatingConstants));
-    m_CoatingUniforms.zero();
+    m_CoatingUniforms.clear<CoatingConstants>();
     m_Finalizer += &m_CoatingUniforms;
 
     // The blend states: the resolve (mode 12, mode 0 with the additive switch), two unused ones,
@@ -3086,16 +3143,15 @@ void ReflectionObj::calc() {
         // The mip choice when only the image is used, and the reflection map ("rmap_...").
         constants->m_MipOffset = m_ModelMipOffset;
         constants->m_MipScale = m_ModelMipScale;
-        f32 charaMipOffset = m_ModelMipOffset;
-        if (m_ModelUsesCharaMip) {
-            charaMipOffset = m_ModelCharaMipOffset;
-        }
-        constants->m_CharaMipOffset = charaMipOffset;
-        f32 charaMipScale = m_ModelMipScale;
-        if (m_ModelUsesCharaMip) {
-            charaMipScale = m_ModelCharaMipScale;
-        }
-        constants->m_CharaMipScale = charaMipScale;
+        // FAKE: FAKE_VALUE on the character members (docs/FAKES.md): main loads their offsets into a register first.
+        bool usesCharaMipOffset = m_ModelUsesCharaMip;
+        f32 ReflectionObj::*charaMipOffset = &ReflectionObj::m_ModelCharaMipOffset;
+        FAKE_VALUE(charaMipOffset);
+        constants->m_CharaMipOffset = this->*(usesCharaMipOffset ? charaMipOffset : &ReflectionObj::m_ModelMipOffset);
+        bool usesCharaMipScale = m_ModelUsesCharaMip;
+        f32 ReflectionObj::*charaMipScale = &ReflectionObj::m_ModelCharaMipScale;
+        FAKE_VALUE(charaMipScale);
+        constants->m_CharaMipScale = this->*(usesCharaMipScale ? charaMipScale : &ReflectionObj::m_ModelMipScale);
         f32 intensity = m_RmapIntensity;
         nn::util::Vector3fType rmapIntensity;
         nn::util::VectorMultiply(&rmapIntensity, m_RmapIntensityV, intensity);

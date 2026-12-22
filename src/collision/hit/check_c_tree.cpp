@@ -125,6 +125,9 @@ static const std::string& GetMeshObjectName(const CMeshWiiU* mesh) {
     return *reinterpret_cast<const std::string*>(reinterpret_cast<const u8*>(mesh) + 0x1b0);
 }
 
+// Inlined at the link in CollisionWorld::setMesh (main has no copy of its own).
+CheckCTree::CheckCTree(const std::shared_ptr<mesh::MeshData>& meshData) : m_MeshData(meshData) {}
+
 // 0x710021f864
 void CheckCTree::entryMeshHit(wld::chr::Chr* chr, object::ObjRoot* mesh, const char* name, HitPlace place,
                               u64 attribute, u32 word, const nn::util::Float3& pos, const nn::util::Float3& normal,
@@ -240,7 +243,12 @@ void CheckCTree::_checkWaterSurface(wld::chr::Chr* chr, bool react) const {
             if (meshIndex != 0xffff) {
                 CMeshWiiU* mesh = m_MeshData->m_Scene->GetMesh(meshIndex);
                 if (const math::Mtx43* motion = static_cast<const math::Mtx43*>(mesh->GetWork())) {
-                    move = m_MeshData->m_Scene->GetMesh(meshIndex)->m_Matrix.Transform(motion->get_axis_w());
+                    // FAKE: always true (a mesh index is far below 0x7fff). The assume makes the index's use
+                    // below the newest one again after the link's IPSCCP, which gives main's madd here for
+                    // the first GetMesh and umaddl for this one.
+                    __builtin_assume(static_cast<s16>(meshIndex) < 0x7fff);
+                    math::Mtx43 mtx = m_MeshData->m_Scene->GetMesh(meshIndex)->m_Matrix;
+                    move = mtx.Transform(motion->get_axis_w());
                 }
             }
             f32 depth = surfaceY - hitY;
@@ -282,6 +290,25 @@ void CheckCTree::_checkWaterSurface(wld::chr::Chr* chr, bool react) const {
     }
     chr->m_SurfaceFound = false;
     chr->m_OnSurface = false;
+}
+
+// Enters the face of `contact` in `floors` unless the buffer is full.
+static inline void AddFloor(wld::chr::ContactList<wld::chr::MapContact>& floors,
+                            const wld::chr::HitObj::Contact& contact) {
+    s32 capacity = floors.capacity;
+    if (floors.count == static_cast<u64>(static_cast<s64>(capacity))) {
+        return;
+    }
+    s32 index = static_cast<s32>(floors.count++);
+    wld::chr::MapContact& mc = floors.data[index];
+    u64 attribute = contact.info.m_Attribute;
+    u64 word08 = contact.info.m_Word08;
+    u64 word10 = contact.info.m_Word10;
+    mc.info.m_Word08 = word08;
+    mc.info.m_Word10 = word10;
+    mc.info.m_Attribute = attribute;
+    mc.pos = contact.pos;
+    mc.normal = contact.normal;
 }
 
 // The body of HitObj::setPos, which main inlines here only (its other callers call it out of
@@ -337,14 +364,15 @@ void CheckCTree::_checkMap(wld::chr::Chr* chr, std::vector<result::ResultPair>& 
     chr->m_Position.set_y(hitObj->pos.get_y());
     chr->m_Position.set_z(hitObj->pos.get_z());
 
-    if (!(hitObj->m_Airborne | hitObj->m_Rising)) {
+    // FAKE: the probability (docs/FAKES.md) keeps `results` on the stack from here to the floors' search.
+    if (__builtin_expect_with_probability(!(hitObj->m_Airborne | hitObj->m_Rising), 1, 0.6)) {
         wld::chr::HitObj::Contact bestContact;
         CFaceHitQuery::FaceInfo& bestInfo = bestContact.info;
         f32 targetY = chr->m_Position.get_y() + chr->m_HitOffsetPos.get_y();
-        f32 bestDist = FLT_MAX;
         bool foundContact = false;
-        s32 bestIdx = 0;
         u32 i = 0;
+        s32 bestIdx = 0;
+        f32 bestDist = FLT_MAX;
         f32 dist;
         while (i < static_cast<u32>(hitObj->contactCount)) {
             if (static_cast<u8>(hitObj->contacts[static_cast<s32>(i)].part) == 0) {
@@ -353,13 +381,7 @@ void CheckCTree::_checkMap(wld::chr::Chr* chr, std::vector<result::ResultPair>& 
             }
             dist = std::fabs(hitObj->contacts[static_cast<s32>(i)].pos.get_y() - targetY);
             if (dist < bestDist) {
-                if (hitObj->floors.count != static_cast<u64>(hitObj->floors.capacity)) {
-                    const wld::chr::HitObj::Contact& contact = hitObj->contacts[static_cast<s32>(i)];
-                    wld::chr::MapContact& mc = hitObj->floors.data[static_cast<s32>(hitObj->floors.count++)];
-                    mc.info = contact.info;
-                    mc.pos = contact.pos;
-                    mc.normal = contact.normal;
-                }
+                AddFloor(hitObj->floors, hitObj->contacts[static_cast<s32>(i)]);
                 foundContact = true;
                 bestDist = dist;
                 bestIdx = static_cast<s32>(i);
@@ -388,13 +410,15 @@ void CheckCTree::_checkMap(wld::chr::Chr* chr, std::vector<result::ResultPair>& 
         }
     }
 
-    HitContactList list;
     {
+        math::Vec3 chrPos = chr->m_Position;
         const walker::HitContactData* floors =
             reinterpret_cast<const walker::HitContactData*>(chr->m_HitObj->floors.begin());
         s32 count = static_cast<s32>(chr->m_HitObj->floors.count);
+        // FAKE: always true; keeps the load of the position above this branch (docs/FAKES.md).
+        __builtin_assume(exclude != ~0ull);
         if (count > 0) {
-            f32 targetY = chr->m_Position.get_y() + chr->m_HitOffsetPos.get_y();
+            f32 targetY = chrPos.get_y() + chr->m_HitOffsetPos.get_y();
             f32 bestDist = FLT_MAX;
             s32 bestIdx = -1;
             for (s32 i = 0; i < count; i++) {
@@ -408,6 +432,7 @@ void CheckCTree::_checkMap(wld::chr::Chr* chr, std::vector<result::ResultPair>& 
                 }
             }
             if (bestIdx != -1) {
+                HitContactList list;
                 list.m_Data = &floors[bestIdx];
                 list.m_Count = 1;
                 searchAndEntryMeshHit(
@@ -446,7 +471,7 @@ void CheckCTree::_checkMap(wld::chr::Chr* chr, std::vector<result::ResultPair>& 
         }
     }
 
-    HitContactList& wallsList = list;
+    HitContactList wallsList;
     wallsList.m_Data = reinterpret_cast<const walker::HitContactData*>(chr->m_HitObj->walls.begin());
     wallsList.m_Count = static_cast<s32>(chr->m_HitObj->walls.count);
     searchAndEntryMeshHit(
@@ -455,11 +480,15 @@ void CheckCTree::_checkMap(wld::chr::Chr* chr, std::vector<result::ResultPair>& 
         chr, wallsList, [](const walker::HitContactData&) -> HitPlace { return static_cast<HitPlace>(8); }, results);
 
     chr->m_HitMapFlag = 0;
-    for (const walker::HitContactData& wall : wallsList) {
-        chr->m_HitMapFlag |= wall.m_Attribute;
+    if (wallsList.m_Count != 0) {
+        const walker::HitContactData* wall = wallsList.begin();
+        const walker::HitContactData* end = wallsList.end();
+        do {
+            chr->m_HitMapFlag |= wall->m_Attribute;
+        } while (++wall != end);
     }
 
-    HitContactList& ceilingsList = list;
+    HitContactList& ceilingsList = wallsList;
     ceilingsList.m_Data = reinterpret_cast<const walker::HitContactData*>(chr->m_HitObj->ceilings.begin());
     ceilingsList.m_Count = static_cast<s32>(chr->m_HitObj->ceilings.count);
     searchAndEntryMeshHit(

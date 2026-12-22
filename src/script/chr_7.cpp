@@ -12,9 +12,7 @@
 #include "eft/manager.h"
 #include "gfx/cam/viewproj.h"
 #include "gfx/camera.h"
-#include "math/matrix.h"
 #include "math/vector.h"
-#include "nn/util/util_MathEst.h"
 #include "script/game.h"
 #include "snd/snd.h"
 #include "sys/time/manager.h"
@@ -503,71 +501,62 @@ static inline void FadeBalloonEffect(wld::chr::EmotionBalloon* balloon) {
     }
 }
 
+// 0x71005b4a00
 // Shows a balloon (0 "!", 1 "?") at `pos` for `frame` frames and waits until it is gone. The
-// balloon lives in the native's work, from the map scripts' allocator; RTTI names the inlined
-// body DirectEmotionBalloonCtrl (with a view type, here EMOTION_BALLOON_VIEW_NORMAL).
+// balloon lives in the native's work, from the map scripts' allocator. The three natives below
+// all pass EMOTION_BALLOON_VIEW_NORMAL, so main's copy has no `view` argument left.
 HIDDEN void DirectEmotionBalloonCtrl(const math::Vec3& pos, wld::chr::EmotionBalloonType type, f32 frame,
                                      bool no_sound, wld::chr::EmotionBalloonViewType view) {
-    as::Context* context = as::Context::current();
     wld::chr::EmotionBalloon* balloon;
-    if (!context->isFirstCall()) {
-        balloon = static_cast<wld::chr::EmotionBalloon*>(as::Context::current()->m_NativeWork.getPointer());
+    if (!as::Context::running()->isFirstCall()) {
+        balloon = static_cast<wld::chr::EmotionBalloon*>(as::Context::running()->m_NativeWork.getPointer());
     } else {
         balloon = static_cast<wld::chr::EmotionBalloon*>(g_ScriptAllocator.Allocate(sizeof(wld::chr::EmotionBalloon), 0x20));
         new (balloon) wld::chr::EmotionBalloon();
-        balloon->m_Deferred = false;
-        balloon->m_Elapsed = 0.0f;
-        balloon->m_Frame = 60.0f;
         as::Context::current()->m_NativeWork.setPointer(balloon);
         balloon->start(frame, type, view, false);
         // DirectEmotionBalloonCtrl's $_0 (0x71005b87ac): an abort fades the balloon's effect
         // out and frees the work.
-        as::Context::current()->m_AbortHandler = [balloon]() {
-            FadeBalloonEffect(balloon);
-            g_ScriptAllocator.Free(balloon);
-        };
-        if (type == wld::chr::EMOTION_BALLOON_BIKKURI) {
+        {
+            as::Context* context = as::Context::current();
+            std::function<void()> onAbort = [balloon]() {
+                FadeBalloonEffect(balloon);
+                g_ScriptAllocator.Free(balloon);
+            };
+            context->m_AbortHandler = onAbort;
+        }
+        if (type == wld::chr::EMOTION_BALLOON_HATENA) {
             if (!no_sound) {
-                PlayEmotionSE(pos, "SE_SYS_Exclamation");
+                snd::fnd::Vec3 sePos(pos.get_x(), pos.get_y(), pos.get_z());
+                snd::se::PlayPos("", "SE_SYS_Question", sePos, snd::Fade(0.0f), 0.0f, 1.0f);
             }
-        } else if (type == wld::chr::EMOTION_BALLOON_HATENA && !no_sound) {
-            PlayEmotionSE(pos, "SE_SYS_Question");
+        } else if (type == wld::chr::EMOTION_BALLOON_BIKKURI) {
+            if (!no_sound) {
+                snd::fnd::Vec3 sePos(pos.get_x(), pos.get_y(), pos.get_z());
+                snd::se::PlayPos("", "SE_SYS_Exclamation", sePos, snd::Fade(0.0f), 0.0f, 1.0f);
+            }
         }
     }
     if (balloon->m_Effect.isValid()) {
         eft::Effect* effect = balloon->m_Effect.m_Effect;
         for (u32 i = 0; i < effect->m_EmitterCount; i++) {
-            if (eft::Emitter* emitter = effect->m_Emitters[i]) {
-                emitter->m_Translate->setX(pos.get_x());
-                emitter->m_Translate->setY(pos.get_y());
-                emitter->m_Translate->setZ(pos.get_z());
+            if (eft::Emitter* emitter = effect->getEmitter(i)) {
+                emitter->m_Translate->set(pos);
             }
         }
-        // Face the camera of the scene in use.
+        // Faces the camera of the scene in use.
         gfx::Camera* camera = ::g_Wld->m_GfxObj->getCamera3d();
         if (balloon->m_Effect.isValid()) {
-            math::Mtx43 mtx;
-            math::Vec3 angle(0.0f, (camera->m_View->m_RotDeg.GetY() + 360.0f) * (nn::util::detail::FloatPi / nn::util::detail::FloatDegree180),
-                             0.0f);
-            mtx.SetRotate(angle);
-            eft::Effect* current = balloon->m_Effect.m_Effect;
-            mtx.SetTranslate(math::Vec3(current->m_Emitters[0]->m_Translate->m_Vec));
-            for (u32 i = 0; i < current->m_EmitterCount; i++) {
-                if (eft::Emitter* emitter = current->m_Emitters[i]) {
-                    emitter->setWorldMatrix(mtx);
-                }
-            }
+            balloon->setAngle(camera->m_View->m_RotDeg.GetY());
         }
         if (balloon->m_Effect.isValid() && !balloon->m_Deferred) {
-            // FIXME: main adds the f32 at 0xa0 of the object the GOT slot 0x7100f0bea0 points to
-            // (the frame rate, as in AuroraFilmRenderer::calc); the timer is not checked.
             balloon->m_Elapsed += sys::time::g_TimeManager->m_Timers[sys::time::TIMER_FIELD].m_Rate;
             if (balloon->m_Frame < balloon->m_Elapsed && balloon->m_Effect.isValid()) {
                 eft::g_Manager->killEffect(balloon->m_Effect.m_Effect);
                 balloon->m_Effect.m_Effect = nullptr;
             }
         }
-        as::Context::current()->wait();
+        as::Context::running()->wait();
         return;
     }
     g_ScriptAllocator.Free(balloon);
@@ -575,23 +564,19 @@ HIDDEN void DirectEmotionBalloonCtrl(const math::Vec3& pos, wld::chr::EmotionBal
     as::Context::current()->done();
 }
 
-// 0x71005b47d0 (the body is DirectEmotionBalloonCtrl, inlined)
-// FAKE: noinline (docs/FAKES.md): main keeps the wrapper out of line for the three natives.
-__attribute__((noinline)) HIDDEN void DirectEmotionBalloonWait(const math::Vec3& pos, s32 type, f32 frame, bool no_sound) {
-    DirectEmotionBalloonCtrl(pos, static_cast<wld::chr::EmotionBalloonType>(type), frame, no_sound,
+static void DirectBikkuriWait(const math::Vec3& pos, bool no_sound) {
+    DirectEmotionBalloonCtrl(pos, wld::chr::EMOTION_BALLOON_BIKKURI, 60.0f, no_sound,
                              wld::chr::EMOTION_BALLOON_VIEW_NORMAL);
 }
 
-static void DirectBikkuriWait(const math::Vec3& pos, bool no_sound) {
-    DirectEmotionBalloonWait(pos, 0, 60.0f, no_sound);
-}
-
 static void DirectBikkuriShortWait(const math::Vec3& pos, bool no_sound) {
-    DirectEmotionBalloonWait(pos, 0, 30.0f, no_sound);
+    DirectEmotionBalloonCtrl(pos, wld::chr::EMOTION_BALLOON_BIKKURI, 30.0f, no_sound,
+                             wld::chr::EMOTION_BALLOON_VIEW_NORMAL);
 }
 
 static void DirectHatenaWait(const math::Vec3& pos, bool no_sound) {
-    DirectEmotionBalloonWait(pos, 1, 60.0f, no_sound);
+    DirectEmotionBalloonCtrl(pos, wld::chr::EMOTION_BALLOON_HATENA, 60.0f, no_sound,
+                             wld::chr::EMOTION_BALLOON_VIEW_NORMAL);
 }
 
 static as::RegisterGlobalFunction s_SetBalloonOffset("chr", asFUNCTION(SetBalloonOffset), "void SetBalloonOffset(Handle handle, math::Vec3 offset)");

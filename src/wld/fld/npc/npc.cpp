@@ -152,7 +152,7 @@ void Npc::popActionPrev(bool state, bool anime, bool dir, bool prevClear) {
         }
     }
     if (anime) {
-        changeAnime(m_PrevAnime.c_str(), 0.0f, 0, false, false);
+        changeAnime(m_PrevAnime.c_str(), 0, 0.0f, false, false);
     }
     if (dir && m_Direction.isPeraEnd()) {
         m_Dir = m_PrevDir;
@@ -538,6 +538,99 @@ Npc::~Npc() {
     delete machine;
 }
 
+// Tells the fade's owner that a fade-out starts. A function of its own, as in DefaultObj::startFade.
+static void NotifyFadeOutStart(gfx::ModelFadeComponent* fade) {
+    if (fade->m_OnFadeOutStart) {
+        fade->m_OnFadeOutStart(fade->m_Model);
+    }
+}
+
+// DefaultObj::startFade with the step given.
+static inline void StartModelFade(gfx::models::DefaultObj* obj, bool hide, s32 type, f32 step) {
+    s32 prev = obj->m_FadeType;
+    if (prev == 3) {
+        return;
+    }
+    gfx::ModelFadeComponent* fade = gfx::FindComponent<gfx::ModelFadeComponent>(obj);
+    if (fade == nullptr) {
+        return;
+    }
+    obj->m_PrevFadeType = prev;
+    obj->m_FadeType = type;
+    fade->m_Step = step;
+    if (!hide) {
+        if (prev == 0) {
+            fade->m_Rate = 0.0f;
+        }
+    } else if (prev == 0) {
+        NotifyFadeOutStart(fade);
+        fade->m_Rate = fade->m_Step;
+        fade->m_Model->m_DisplayType = gfx::models::DefaultObj::DISPLAY_TYPE_NEAR_HIDE;
+    }
+}
+
+// Fades the NPC out while the camera is near it, or while Mario is inside the map object it belongs
+// to (m_DistEraseParent), and back in after that. A function of its own: with the string and the
+// vectors of this part inside updateVisibility the state machine's update at its end is not a tail
+// call, as it is in main.
+void UpdateDistErase(Npc* npc) {
+    if (!npc->m_UseCameraFade || npc->m_DisableUseDistErase) {
+        return;
+    }
+    if (npc->m_ModelLoads.m_Model->getObj()->m_FadeType == 3) {
+        return;
+    }
+    cam::Manager* camMgr = cam::GetManager();
+    math::Vec3 camPos =
+        *reinterpret_cast<const math::Vec3*>(&camMgr->m_States[camMgr->m_Level]->m_View->m_Eye);
+    player::Player* mario = player::g_Manager->find("mario");
+    bool hide = false;
+    mobj::Mobj* parentMobj = nullptr;
+    {
+        std::string parentName = npc->m_DistEraseParent;
+        if (parentName.empty()) {
+            if (npc->isVisible()) {
+                f32 nearSq = npc->m_CameraFadeNear * npc->m_CameraFadeNear;
+                hide = math::Vec3Static::DistanceSquared(
+                           math::Vec3(camPos.get_x(), 0.0f, camPos.get_z()),
+                           math::Vec3(npc->m_Position.get_x(), 0.0f, npc->m_Position.get_z())) < nearSq;
+            }
+        } else {
+            for (chr::Chr& c : fld::g_Manager->m_MobjManager->m_ChrList) {
+                if (std::strcmp(c.m_Name, parentName.c_str()) == 0) {
+                    if (mobj::Mobj* mobj = chr::DynamicCast<mobj::Mobj>(&c)) {
+                        gfx::models::DefaultObj* parentObj = mobj->m_ModelLoads.m_Model->getObj();
+                        if (parentObj->m_DisplayType == 1) {
+                            parentMobj = mobj;
+                            hide = parentObj->m_FadeType != 1;
+                        }
+                        goto after_house_check;
+                    }
+                    break;
+                }
+            }
+            hide = fld::g_Manager->m_ColManager->isContainBoundingBox(parentName.c_str(),
+                                                                      math::Vec3(mario->m_Position), 0.0f);
+        }
+    }
+after_house_check:
+    if (npc->m_DistErased != hide) {
+        s32 type = hide ? 2 : 1;
+        if (parentMobj == nullptr) {
+            StartModelFade(npc->m_ModelLoads.m_Model->getObj(), hide, type, 0.12f);
+        } else {
+            f32 step = 0.0f;
+            gfx::ModelFadeComponent* parentFade =
+                gfx::FindComponent<gfx::ModelFadeComponent>(parentMobj->m_ModelLoads.m_Model->getObj());
+            if (parentFade != nullptr) {
+                step = parentFade->m_Step;
+            }
+            StartModelFade(npc->m_ModelLoads.m_Model->getObj(), hide, type, step);
+        }
+        npc->m_DistErased = hide;
+    }
+}
+
 // 0x7100402be4
 void Npc::updateVisibility() {
     if (!m_UpdateEnabled) {
@@ -550,7 +643,7 @@ void Npc::updateVisibility() {
         bool disabled = m_DisableDistanceHide;
         m_DistanceHidden = false;
         if (!disabled && m_DistanceHideLength > 0.0f) {
-            math::Vec3 camPos =
+            const math::Vec3& camPos =
                 *reinterpret_cast<const math::Vec3*>(&m_ModelLoads.m_Model->m_Scene->m_Camera->m_View->m_Eye);
             f32 distSq = math::Vec3Static::DistanceSquared(camPos, m_Position);
             if (m_DistanceHideLength * m_DistanceHideLength < distSq) {
@@ -559,118 +652,22 @@ void Npc::updateVisibility() {
         }
     }
 
-    if (m_UseCameraFade && !m_DisableUseDistErase) {
-        gfx::models::DefaultObj* obj = m_ModelLoads.m_Model->getObj();
-        if (obj->m_FadeType != 3) {
-            cam::Manager* camMgr = cam::GetManager();
-            math::Vec3 camPos =
-                *reinterpret_cast<const math::Vec3*>(&camMgr->m_States[camMgr->m_Level]->m_View->m_Eye);
-            player::Player* mario = player::g_Manager->find("mario");
-            mobj::Mobj* parentMobj = nullptr;
-            bool hide = false;
-            {
-                std::string parentName = m_DistEraseParent;
-                if (parentName.empty()) {
-                    if (isVisible()) {
-                        f32 nearSq = m_CameraFadeNear * m_CameraFadeNear;
-                        hide = math::Vec3Static::DistanceSquared(
-                                   math::Vec3(camPos.get_x(), 0.0f, camPos.get_z()),
-                                   math::Vec3(m_Position.get_x(), 0.0f, m_Position.get_z())) < nearSq;
-                    }
-                } else {
-                    fld::Manager* manager = fld::g_Manager;
-                    for (chr::Chr& c : manager->m_MobjManager->m_ChrList) {
-                        if (std::strcmp(c.m_Name, parentName.c_str()) == 0) {
-                            parentMobj = chr::DynamicCast<mobj::Mobj>(&c);
-                            if (parentMobj != nullptr) {
-                                gfx::models::DefaultObj* parentObj = parentMobj->m_ModelLoads.m_Model->getObj();
-                                if (parentObj->m_DisplayType != 1) {
-                                    hide = false;
-                                    goto after_house_check;
-                                }
-                                hide = parentObj->m_FadeType != 1;
-                                goto after_house_check;
-                            }
-                            break;
-                        }
-                    }
-                    hide = manager->m_ColManager->isContainBoundingBox(parentName.c_str(),
-                                                                       math::Vec3(mario->m_Position), 0.0f);
-                }
-            }
-        after_house_check:
-            if (m_DistErased != hide) {
-                s32 newFadeType = hide ? 2 : 1;
-                if (parentMobj == nullptr) {
-                    gfx::models::DefaultObj* myObj = m_ModelLoads.m_Model->getObj();
-                    s32 prevFadeType = myObj->m_FadeType;
-                    if (prevFadeType != 3) {
-                        auto it = myObj->m_Components.find(gfx::ModelFadeComponent::KIND);
-                        if (it != myObj->m_Components.end() && it->second != nullptr) {
-                            gfx::ModelFadeComponent* fade = static_cast<gfx::ModelFadeComponent*>(it->second);
-                            myObj->m_FadeType = newFadeType;
-                            myObj->m_PrevFadeType = prevFadeType;
-                            fade->m_Step = 0.12f;
-                            if (!hide) {
-                                if (prevFadeType == 0) {
-                                    fade->m_Rate = 0.0f;
-                                }
-                            } else if (prevFadeType == 0) {
-                                if (fade->m_OnFadeOutStart) {
-                                    fade->m_OnFadeOutStart(fade->m_Model);
-                                }
-                                fade->m_Rate = fade->m_Step;
-                                fade->m_Model->m_DisplayType = 1;
-                            }
-                        }
-                    }
-                } else {
-                    f32 step = 0.0f;
-                    gfx::models::DefaultObj* parentObj = parentMobj->m_ModelLoads.m_Model->getObj();
-                    auto parentIt = parentObj->m_Components.find(gfx::ModelFadeComponent::KIND);
-                    if (parentIt != parentObj->m_Components.end() && parentIt->second != nullptr) {
-                        step = static_cast<gfx::ModelFadeComponent*>(parentIt->second)->m_Step;
-                    }
-                    gfx::models::DefaultObj* myObj = m_ModelLoads.m_Model->getObj();
-                    s32 prevFadeType = myObj->m_FadeType;
-                    if (prevFadeType != 3) {
-                        auto it = myObj->m_Components.find(gfx::ModelFadeComponent::KIND);
-                        if (it != myObj->m_Components.end() && it->second != nullptr) {
-                            gfx::ModelFadeComponent* fade = static_cast<gfx::ModelFadeComponent*>(it->second);
-                            myObj->m_PrevFadeType = prevFadeType;
-                            myObj->m_FadeType = newFadeType;
-                            fade->m_Step = step;
-                            if (!hide) {
-                                if (prevFadeType == 0) {
-                                    fade->m_Rate = 0.0f;
-                                }
-                            } else if (prevFadeType == 0) {
-                                if (fade->m_OnFadeOutStart) {
-                                    fade->m_OnFadeOutStart(fade->m_Model);
-                                }
-                                fade->m_Rate = fade->m_Step;
-                                fade->m_Model->m_DisplayType = 1;
-                            }
-                        }
-                    }
-                }
-                m_DistErased = hide;
-            }
-        }
-    }
+    UpdateDistErase(this);
 
     s32 actionType = m_ActionWork.m_ActionType;
     u32 actionFlags = m_ActionFlags;
     player::Player* mario = fld::g_Manager->m_PlayerManager->find("mario");
     bool free = mario->isFree();
-    if ((m_HitCheckFlags & 4) != 0 && !m_ActionWork.m_Actions[ACTION_TYPE_TALK].m_FuncName.empty() && free &&
-        (actionFlags & 1) != 0 && actionType != ACTION_TYPE_REACTION) {
-        if (m_Access != nullptr) {
-            m_Access->state &= ~4;
+    bool hasTalk = !m_ActionWork.m_Actions[ACTION_TYPE_TALK].m_FuncName.empty();
+    chr::Access* access = m_Access;
+    if ((m_HitCheckFlags & 4) != 0 && hasTalk && free && (actionFlags & 1) != 0 &&
+        actionType != ACTION_TYPE_REACTION) {
+        if (access != nullptr) {
+            access->state &= ~4;
         }
     } else {
-        if (m_Access != nullptr) {
-            m_Access->state |= 4;
+        if (access != nullptr) {
+            access->state |= 4;
         }
     }
     player::g_Manager->find("mario");
@@ -834,7 +831,7 @@ void Npc::updateHit() {
     }
     dbg::g_DrawManager->m_Style->m_Mode = 1;
     NpcView view = m_View;
-    DrawView(1.0f, 1.0f, 1.0f, view, this);
+    DrawView(view, this, 1.0f, 1.0f, 1.0f);
     if (m_Prowl != nullptr) {
         dbg::g_DrawManager->m_Style->m_Mode = 2;
         f32 a = static_cast<f32>(
@@ -1028,21 +1025,20 @@ void Npc::entry(const EntryData* data) {
             root->m_Changed = true;
         }
     } else {
+        const chr::AccessShape* access = reinterpret_cast<const chr::AccessShape*>(&modelData->m_AccessType);
         chr::AccessShape accessShape;
-        if (static_cast<u8>(modelData->m_AccessType) != 0) {
-            setupAccessShape(*reinterpret_cast<const chr::AccessShape*>(&modelData->m_AccessType), false);
-        } else {
-            f32 size = m_HitDepth <= m_HitWidth ? m_HitWidth : m_HitDepth;
+        if (static_cast<u8>(modelData->m_AccessType) == 0) {
+            f32 size = m_HitWidth < m_HitDepth ? m_HitDepth : m_HitWidth;
             f32 r = size > 0.0f ? size + 1.5f : 0.0f;
-            accessShape.type = 0;
             accessShape.size[0] = r;
             accessShape.size[1] = m_HitHeight;
             accessShape.size[2] = r;
             accessShape.offset[0] = m_HitOffsetPos.get_x();
             accessShape.offset[1] = m_HitOffsetPos.get_y();
             accessShape.offset[2] = m_HitOffsetPos.get_z();
-            setupAccessShape(accessShape, false);
+            access = &accessShape;
         }
+        setupAccessShape(*access, false);
     }
 
     if (modelData->m_HasHammerHit) {
@@ -1104,10 +1100,11 @@ void Npc::entry(const EntryData* data) {
     }
     applyDir(true, false);
 
-    NpcArea prowl = m_DisposProwlArea;
-    math::Vec3 center(prowl.center.x, prowl.center.y, prowl.center.z);
-    f32 sizeX = prowl.size.x;
-    f32 sizeZ = prowl.size.z;
+    f32 centerX = m_DisposProwlArea.center.x;
+    f32 centerY = m_DisposProwlArea.center.y;
+    f32 centerZ = m_DisposProwlArea.center.z;
+    f32 sizeX = m_DisposProwlArea.size.x;
+    f32 sizeZ = m_DisposProwlArea.size.z;
     m_ActionWork.m_AdditionalEntry = data->fromDispos;
     m_Position = data->forcePos ? math::Vec3(data->pos.x, data->pos.y, data->pos.z)
                                 : math::Vec3(dispos->pos.x, dispos->pos.y, dispos->pos.z);
@@ -1124,18 +1121,18 @@ void Npc::entry(const EntryData* data) {
     m_TraceArea.center.x = m_DisposTraceArea.center.x;
     m_TraceArea.center.y = m_DisposTraceArea.center.y;
     m_ProwlType = m_DisposProwlType;
-    m_ProwlArea.center.x = prowl.center.x;
-    m_ProwlArea.center.y = prowl.center.y;
-    m_ProwlArea.center.z = prowl.center.z;
-    m_ProwlArea.size.x = prowl.size.x;
-    m_ProwlArea.size.z = prowl.size.z;
+    m_ProwlArea.center.x = centerX;
+    m_ProwlArea.center.y = centerY;
+    m_ProwlArea.center.z = centerZ;
+    m_ProwlArea.size.x = sizeX;
+    m_ProwlArea.size.z = sizeZ;
     m_TraceArea.center.z = m_DisposTraceArea.center.z;
     m_TraceArea.size.x = m_DisposTraceArea.size.x;
     m_TraceArea.size.z = m_DisposTraceArea.size.z;
     m_TraceArea.size.y = m_DisposTraceArea.size.y;
-    m_ProwlArea.size.y = prowl.size.y;
+    m_ProwlArea.size.y = m_DisposProwlArea.size.y;
     m_TraceArea.rot = m_DisposTraceArea.rot;
-    m_ProwlArea.rot = prowl.rot;
+    m_ProwlArea.rot = m_DisposProwlArea.rot;
 
     {
         math::Mtx43 rot = math::Mtx43::Identity();
@@ -1144,11 +1141,11 @@ void Npc::entry(const EntryData* data) {
             0.0f));
         math::Vec3 right = rot.TransformNormal(math::Vec3(sizeX, 0.0f, 0.0f));
         math::Vec3 left = rot.TransformNormal(math::Vec3(-sizeX, 0.0f, 0.0f));
-        math::Vec3 front = rot.get_axis_z() * sizeZ;
-        m_ProwlPoints[0] = center + (left - front);
-        m_ProwlPoints[1] = center + (right - front);
-        m_ProwlPoints[2] = center + (right + front);
-        m_ProwlPoints[3] = center + (left + front);
+        math::Vec3 center(centerX, centerY, centerZ);
+        m_ProwlPoints[0] = center + (left - rot.get_axis_z() * sizeZ);
+        m_ProwlPoints[1] = center + (right - rot.get_axis_z() * sizeZ);
+        m_ProwlPoints[2] = center + (right + rot.get_axis_z() * sizeZ);
+        m_ProwlPoints[3] = center + (left + rot.get_axis_z() * sizeZ);
     }
 
     m_ViewLineDisabled = dispos->viewLineDisabled;
@@ -1240,11 +1237,11 @@ void Npc::entry(const EntryData* data) {
     }
 
     bool noLight = (modelData->m_Files->m_Kind == 0);
+    m_ModelLoads.m_ModelKind = noLight ? 1 : 0;
     std::string objName(m_Name);
     if (m_Prowl != nullptr && std::strcmp(m_StateManager.m_DisposName, objName.c_str()) != 0) {
         objName = std::string(m_StateManager.m_DisposName);
     }
-    m_ModelLoads.m_ModelKind = noLight ? 1 : 0;
     const char* objNameStr = objName.c_str();
     m_ModelLoads.m_Set->build(m_ModelLoads.m_Model.get(), objNameStr, noLight);
 
@@ -1255,7 +1252,7 @@ void Npc::entry(const EntryData* data) {
     if (modelData->m_Files->m_Kind == 1) {
         m_Direction.setPeraType(chr::PeraType_3D);
     } else if (modelData->m_Files->m_Kind == 0) {
-        if (m_Data->fixPera) {
+        if (__builtin_expect(m_Data->fixPera, 1)) {  // FAKE: merges setPeraType(1) with setPeraType(5) and sinks !fixPera
             m_Direction.setPeraType(chr::PeraType_Normal);
         } else {
             if (m_ModelLoads.m_ModelKind == 1 && m_ModelLoads.hasBackModel()) {
@@ -1268,12 +1265,14 @@ void Npc::entry(const EntryData* data) {
         }
     }
 
-    char scriptPath[0x80] = {};
-    std::sprintf(scriptPath, "contents:/script/wld/fld/npc/%s.bin", m_Data->script);
-    if (!fs::g_Manager->exists(scriptPath)) {
-        std::strcpy(scriptPath, "contents:/script/wld/fld/npc/npc_default.bin");
+    {
+        char scriptPath[0x80] = {};
+        std::sprintf(scriptPath, "contents:/script/wld/fld/npc/%s.bin", m_Data->script);
+        if (!fs::g_Manager->exists(scriptPath)) {
+            std::strcpy(scriptPath, "contents:/script/wld/fld/npc/npc_default.bin");
+        }
+        m_Script = res::g_ResManager->loadNow<res::ResScript>(scriptPath);
     }
-    m_Script = res::g_ResManager->loadNow<res::ResScript>(scriptPath);
 
     as::ScriptHandle npcScript = m_Script.getAs<res::ResScript>()->getScript();
     for (s32 i = 0; i < ACTION_TYPE_COUNT; i++) {
@@ -1308,27 +1307,33 @@ void Npc::entry(const EntryData* data) {
     as::ScriptHandle gmapScript = m_Gmap != nullptr
                                      ? m_Gmap->m_ScriptRes.getAs<res::ResScript>()->getScript()
                                      : as::ScriptHandle();
-    m_ActionWork.m_Actions[ACTION_TYPE_INIT].set("npc_init", m_DisposFuncInit, as::ScriptHandle(gmapScript.get()),
-                                                 true, true, nullptr);
-    m_ActionWork.m_Actions[ACTION_TYPE_MAIN].set("npc_main", m_DisposFuncMain, as::ScriptHandle(gmapScript.get()),
-                                                 true, true, nullptr);
-    m_ActionWork.m_Actions[ACTION_TYPE_ENTRY].set("npc_entry", m_DisposFuncEntry, as::ScriptHandle(gmapScript.get()),
-                                                  true, true, nullptr);
-    m_ActionWork.m_Actions[ACTION_TYPE_REACTION].set("npc_action", m_DisposFuncAction,
-                                                     as::ScriptHandle(gmapScript.get()), true, true, nullptr);
-    m_ActionWork.m_Actions[ACTION_TYPE_ESCAPED].set("npc_escaped", m_DisposFuncEscape,
-                                                    as::ScriptHandle(gmapScript.get()), true, true, nullptr);
-    m_ActionWork.m_Actions[ACTION_TYPE_EXIT].set("npc_exit", m_DisposFuncExit, as::ScriptHandle(gmapScript.get()),
-                                                 true, true, nullptr);
-    m_ActionWork.m_Actions[ACTION_TYPE_TALK].set("npc_talk", m_DisposFuncTalk, as::ScriptHandle(gmapScript.get()),
-                                                 true, true, nullptr);
+    {
+        as::ScriptHandle sInit(gmapScript.get());
+        m_ActionWork.m_Actions[ACTION_TYPE_INIT].set("npc_init", m_DisposFuncInit, sInit, true, true, nullptr);
+        as::ScriptHandle sMain(gmapScript.get());
+        m_ActionWork.m_Actions[ACTION_TYPE_MAIN].set("npc_main", m_DisposFuncMain, sMain, true, true, nullptr);
+        as::ScriptHandle sEntry(gmapScript.get());
+        m_ActionWork.m_Actions[ACTION_TYPE_ENTRY].set("npc_entry", m_DisposFuncEntry, sEntry, true, true, nullptr);
+        as::ScriptHandle sAction(gmapScript.get());
+        m_ActionWork.m_Actions[ACTION_TYPE_REACTION].set("npc_action", m_DisposFuncAction, sAction, true, true, nullptr);
+        as::ScriptHandle sEscaped(gmapScript.get());
+        m_ActionWork.m_Actions[ACTION_TYPE_ESCAPED].set("npc_escaped", m_DisposFuncEscape, sEscaped, true, true, nullptr);
+        as::ScriptHandle sExit(gmapScript.get());
+        m_ActionWork.m_Actions[ACTION_TYPE_EXIT].set("npc_exit", m_DisposFuncExit, sExit, true, true, nullptr);
+        as::ScriptHandle sTalk(gmapScript.get());
+        m_ActionWork.m_Actions[ACTION_TYPE_TALK].set("npc_talk", m_DisposFuncTalk, sTalk, true, true, nullptr);
+    }
 
     if (m_DisposFuncTalk != nullptr) {
         s32 type = (m_Access != nullptr && m_Access->balloonType != 0) ? m_Access->balloonType : 2;
         setAccessBalloonType(type, 0);
     }
     if (data->defeated) {
-        m_StateManager.setDefeat(true);
+        Npc* self = this;
+        // FAKE: keeps `this + 0x1100` (`m_StateManager`) from being CSEd with line 906 and spilled across
+        // 427 lines into `sp+0x08`, matching main's local `add x0, x28, #0x1100` at `+0x20f8` (docs/FAKES.md).
+        FAKE_VALUE(self);
+        self->m_StateManager.setDefeat(true);
     }
     changeState(NPC_STATE_DISPOS_PREPARE, true);
     if (dispos->invisible || data->forceInvisible || data->defeated) {
@@ -1341,7 +1346,7 @@ void Npc::entry(const EntryData* data) {
         m_SoundActor = snd::g_Manager->GetActorHandle(m_Name, 0, -1);
     }
 
-    if (changeAnime("静止", 0.0f, 0, false, false) != 2) {
+    if (changeAnime("静止", 0, 0.0f, false, false) != 2) {
         f32 endFrame = 0.0f;
         if (gfx::ModelAnim* anim = m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[0].get()) {
             if (anim->m_FrameCtrl != nullptr) {
@@ -1354,7 +1359,7 @@ void Npc::entry(const EntryData* data) {
     }
 
     for (s32 i = 0; i < static_cast<s32>(m_ModelLoads.m_Model.get()->m_Objs.size()); i++) {
-        m_ModelLoads.m_Model->m_CurrentObj = i;
+        m_ModelLoads.m_Model.get()->m_CurrentObj = i;
         base::ModelUnit* unit = m_ModelLoads.m_Model->m_Objs.empty()
                                     ? nullptr
                                     : m_ModelLoads.m_Model->m_Objs[m_ModelLoads.m_Model->m_CurrentObj];
@@ -1362,30 +1367,32 @@ void Npc::entry(const EntryData* data) {
             unit->obj->m_CastOmniShadow = true;
         }
     }
-    m_ModelLoads.m_Model->m_CurrentObj = 0;
+    m_ModelLoads.m_Model.get()->m_CurrentObj = 0;
 
     if (static_cast<u32>(m_Direction.m_PeraType - 1) <= 3) {
         for (s32 i = 0; i < static_cast<s32>(m_ModelLoads.m_Model.get()->m_Objs.size()); i++) {
-            m_ModelLoads.m_Model->m_CurrentObj = i;
+            m_ModelLoads.m_Model.get()->m_CurrentObj = i;
             base::ModelUnit* unit = m_ModelLoads.m_Model->m_Objs.empty()
                                         ? nullptr
                                         : m_ModelLoads.m_Model->m_Objs[m_ModelLoads.m_Model->m_CurrentObj];
             if (unit != nullptr) {
+                gfx::models::DefaultObj* obj = unit->obj;
                 const std::type_info* type = reinterpret_cast<const std::type_info*>(unit->m_TypeInfo);
                 gfx::models::PeraChara* pera = *type == typeid(gfx::models::PeraChara)
-                                                   ? static_cast<gfx::models::PeraChara*>(unit->obj)
+                                                   ? static_cast<gfx::models::PeraChara*>(obj)
                                                    : nullptr;
                 for (size_t j = 0; j < static_cast<u16>(pera->m_G3dModel.GetShapeCount()); j++) {
                     pera->m_Shapes[j]->m_UsesSceneShader = false;
                 }
+                gfx::models::DefaultObj* obj2 = unit->obj;
                 const std::type_info* type2 = reinterpret_cast<const std::type_info*>(unit->m_TypeInfo);
                 gfx::models::PeraChara* pera2 = *type2 == typeid(gfx::models::PeraChara)
-                                                    ? static_cast<gfx::models::PeraChara*>(unit->obj)
+                                                    ? static_cast<gfx::models::PeraChara*>(obj2)
                                                     : nullptr;
                 pera2->enablePeraShadow(false);
             }
         }
-        m_ModelLoads.m_Model->m_CurrentObj = 0;
+        m_ModelLoads.m_Model.get()->m_CurrentObj = 0;
     }
 
     chr::SetupAfterReflection(this, "npc", 3, 0x80, 10);
@@ -2062,13 +2069,14 @@ void Npc::switchDefault(s32 type) {
 
 
 // chr::DynamicCast<party::Party> written out.
-// FAKE: always_inline (docs/FAKES.md): main inlines the cast in Npc::access; ours called it.
-__attribute__((always_inline)) inline party::Party* CastToParty(chr::Chr* chr) {
+// FAKE: always_inline (docs/FAKES.md): main inlines both casts in Npc::access; ours called them.
+template <class T>
+__attribute__((always_inline)) inline T* CastInline(chr::Chr* chr) {
     if (chr == nullptr) {
         return nullptr;
     }
     const chr::ChrType* type = static_cast<const chr::ChrType*>(chr->getDefaultParam());
-    const chr::ChrType* target = party::Party::GetStaticType();
+    const chr::ChrType* target = T::GetStaticType();
     if (type != target) {
         do {
             type = type->m_Parent;
@@ -2077,7 +2085,7 @@ __attribute__((always_inline)) inline party::Party* CastToParty(chr::Chr* chr) {
             return nullptr;
         }
     }
-    return static_cast<party::Party*>(chr);
+    return static_cast<T*>(chr);
 }
 
 // 0x710040ba5c
@@ -2085,8 +2093,7 @@ __attribute__((always_inline)) inline party::Party* CastToParty(chr::Chr* chr) {
 // would inline this draft otherwise (smaller than the original, or another shape).
 __attribute__((noinline)) bool Npc::access(u32 flags, Npc* other) {
     player::Player* mario = player::g_Manager->find("mario");
-    u32 playerAction = mario->m_Flags->action;
-    bool isVehicleHorn = (playerAction & 0x10000) != 0;
+    bool isYoshiRideFall = mario->isYoshiRideFall();
     const collision::hit::HitInfo* hit1 = reinterpret_cast<const collision::object::ObjRoot*>(m_HitShape)->m_HitInfos.find([flags](const collision::hit::HitInfo& info) {
         bool match = info.m_Other != nullptr && info.m_Other->m_Owner != nullptr &&
                      (*reinterpret_cast<const u8*>(&info.m_Other->m_Owner->m_Group) & 1) != 0;
@@ -2101,7 +2108,7 @@ __attribute__((noinline)) bool Npc::access(u32 flags, Npc* other) {
         return hit && match;
     });
     const collision::hit::HitInfo* hit3 =
-        reinterpret_cast<const collision::object::ObjRoot*>(m_HitShape)->m_HitInfos.find([flags, isVehicleHorn](const collision::hit::HitInfo& info) {
+        reinterpret_cast<const collision::object::ObjRoot*>(m_HitShape)->m_HitInfos.find([flags, isYoshiRideFall](const collision::hit::HitInfo& info) {
             if (info.m_Other == nullptr) {
                 return false;
             }
@@ -2109,11 +2116,12 @@ __attribute__((noinline)) bool Npc::access(u32 flags, Npc* other) {
             u32 kind = info.m_Other->m_Group;
             u32 hit = flags & (1u << group);
             if (kind == 0x40 && hit != 0) {
-                return isVehicleHorn;
+                return isYoshiRideFall;
             }
             return false;
         });
 
+    // The masks are 64-bit constants: main tests a zero-extended copy of the flags with 64-bit instructions.
     if (!m_IsEnemy) {
         if (!mario->canAct()) {
             return false;
@@ -2135,37 +2143,37 @@ __attribute__((noinline)) bool Npc::access(u32 flags, Npc* other) {
             return false;
         }
         if (hit1 == nullptr) {
-            if ((hit2 == nullptr || (flags & 0x24000000) == 0) &&
-                (hit3 == nullptr || (flags & 0x3f) == 0)) {
-                if (hit2 == nullptr || (flags & 0x10000000) == 0) {
+            if ((hit2 == nullptr || (flags & 0x24000000ull) == 0) &&
+                (hit3 == nullptr || (flags & 0x3full) == 0)) {
+                if (hit2 == nullptr || (flags & 0x10000000ull) == 0) {
                     return false;
                 }
             }
         } else {
-            if ((flags & 0x400) != 0 && (flags & 0xc) != 0) {
+            if ((flags & 0x400ull) != 0 && (flags & 0xcull) != 0) {
                 return false;
             }
-            if (((flags & 0x8000) == 0 || (m_ActionFlags & 8) != 0) &&
-                (flags & 0x1248400) == 0 && (flags & 0xc2000000) == 0) {
+            if (((flags & 0x8000ull) == 0 || (m_ActionFlags & 8) != 0) &&
+                (flags & 0x1248400ull) == 0 && (flags & 0xc2000000ull) == 0) {
                 return false;
             }
         }
     }
 
     if (m_IsEnemy && !(m_BattleSetData.m_Flags & NPC_ENCOUNT_NO_FIRST_STRIKE_SKIP) &&
-        m_FirstStrikeLevel <= pouch::g_PouchData->level && !m_IsEnemyItem) {
+        pouch::g_PouchData->level >= m_FirstStrikeLevel && !m_IsEnemyItem) {
         if (pouch::g_PouchData->equipCheckBadge("ITEM_BADGE_YATTUKE_TOUCH") == 0) {
             pouch::g_PouchData->equipCheckBadge("ITEM_BADGE_YATTUKE_ATTACK");
-        } else if ((hit1 == nullptr || (flags & 0x1248400) == 0) &&
-                   (hit2 == nullptr || ((flags & 0x24000000) == 0 && (flags & 0x1206c3f) != 0))) {
+        } else if ((hit1 == nullptr || (flags & 0x1248400ull) == 0) &&
+                   (hit2 == nullptr || (flags & 0x24000000ull) == 0) && (flags & 0x1206c3full) != 0) {
             std::vector<chr::ChrHandle> hitChrs = m_HitChrs;
-            for (const chr::ChrHandle& handle : hitChrs) {
+            for (chr::ChrHandle handle : hitChrs) {
                 chr::Chr* c = handle.get();
                 if (c == nullptr) {
                     continue;
                 }
-                if (chr::DynamicCast<player::Player>(c) == nullptr &&
-                    (CastToParty(c) == nullptr || (mario->m_Flags->action & 0x1800) == 0)) {
+                if (CastInline<player::Player>(c) == nullptr &&
+                    (CastInline<party::Party>(c) == nullptr || (mario->m_Flags->action & 0x1800) == 0)) {
                     continue;
                 }
                 m_DrawFlags = flags;
@@ -2176,10 +2184,13 @@ __attribute__((noinline)) bool Npc::access(u32 flags, Npc* other) {
         }
     }
 
-    if ((flags & 0x30000) != 0) {
+    if ((flags & 0x30000ull) != 0) {
+        // FAKE: `self` is `this` (docs/FAKES.md): the test goes away only during code generation, so until then
+        // `this` is not known to be non-null and main's compare of an empty entry's null with it stays.
+        const Npc* self = __builtin_constant_p(reinterpret_cast<uintptr_t>(this)) ? nullptr : this;
         bool inEntries = false;
         for (const NpcHandle& entry : npc::g_Manager->m_BattleEntries) {
-            if (entry.get() == this) {
+            if (entry.get() == self) {
                 inEntries = true;
                 break;
             }
@@ -2193,15 +2204,20 @@ __attribute__((noinline)) bool Npc::access(u32 flags, Npc* other) {
     }
 
     base::State<Npc>* current = m_StateMachine->m_Current;
-    if ((current != nullptr && current->m_Id == NPC_STATE_REACTION) ||
-        (m_ReactionFlags & flags) == 0 || (hit1 == nullptr && hit2 == nullptr)) {
+    if (current != nullptr && current->m_Id == NPC_STATE_REACTION) {
         return false;
     }
-    changeState(NPC_STATE_REACTION, false);
-    if (other != nullptr) {
-        npc::g_Manager->m_ReactionNpc = this;
+    if ((m_ReactionFlags & flags) == 0) {
+        return false;
     }
-    return true;
+    if (hit1 != nullptr || hit2 != nullptr) {
+        changeState(NPC_STATE_REACTION, false);
+        if (other != nullptr) {
+            npc::g_Manager->m_ReactionNpc = this;
+        }
+        return true;
+    }
+    return false;
 }
 
 // 0x710040c0a0

@@ -272,6 +272,12 @@ s32 GetType(const char* id) {
     return GetCollectState(data);
 }
 
+// FAKE: the name is ours and nothing calls it, so the link drops it. Main places
+// std::operator+(const char*, const as::basic_string&) between GetType and UseItem and
+// append(const char*, size_t) at the end of this unit, so a function here built a flag name from an
+// as::string; the suffix gives append a second user, which keeps it out of line (docs/FAKES.md).
+as::string MakeCollectedFlag(const as::string& id) { return "SysItem_" + id + "_Collected"; }
+
 // FAKE: the body of as::Manager::findScript, which main inlines into UseItem, as in party.cpp.
 static inline as::ScriptHandle FindScript(as::Manager* manager, const char* name) {
     if (name != nullptr && name[0] != '\0') {

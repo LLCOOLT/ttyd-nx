@@ -452,9 +452,29 @@ bool Manager::isOutsideQuad(const math::Vec3& pos, const math::Vec3& delta, cons
 // (0x7100a2fa30; provisional name).
 // 0x7100a2fa30
 math::Vec3 Manager::RotateEuler(const math::Vec3& v, const math::Vec3& rot) {
-    // The same body as math::Vec3Static::Rotate(const Vec3&, const Vec3&).
-    math::Quat quat = math::Quat::FromEulerianAngle(rot);
-    return math::Vec3(nn::util::neon::VectorRotate(v._v, quat._v));
+    // math::Quat::FromEulerianAngle with the lanes set one at a time (as math::Vec3Static::Rotate).
+    // Only cYcR, cYsR and sYcR are named: a named sinYaw * sinRoll puts a debug value between the
+    // products and changes the schedule.
+    f32 yaw = rot.get_z(), pitch = rot.get_y(), roll = rot.get_x();
+    f64 cosYaw = std::cos(yaw * 0.5);
+    f64 sinYaw = std::sin(yaw * 0.5);
+    f64 cosRoll = std::cos(roll * 0.5);
+    f64 sinRoll = std::sin(roll * 0.5);
+    f64 cosPitch = std::cos(pitch * 0.5);
+    f64 sinPitch = std::sin(pitch * 0.5);
+    float32x4_t q;
+    f64 cYcR = cosYaw * cosRoll;
+    f32 fw = static_cast<f32>(cYcR * cosPitch + sinYaw * sinRoll * sinPitch);
+    f64 cYsR = cosYaw * sinRoll;
+    f64 sYcR = sinYaw * cosRoll;
+    f32 fy = static_cast<f32>(cYcR * sinPitch + sinYaw * sinRoll * cosPitch);
+    f32 fx = static_cast<f32>(cYsR * cosPitch - sYcR * sinPitch);
+    q = vsetq_lane_f32(fx, q, 0);
+    q = vsetq_lane_f32(fy, q, 1);
+    q = vsetq_lane_f32(fw, q, 3);
+    f32 fz = static_cast<f32>(sYcR * cosPitch - cYsR * sinPitch);
+    q = vsetq_lane_f32(fz, q, 2);
+    return math::Vec3(nn::util::neon::VectorRotate(v._v, q));
 }
 
 // The floor check below `start` used by fall (inlined there; segment end lane 3 cleared twice).

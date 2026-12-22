@@ -108,8 +108,103 @@ static inline void BindCoating(gfx::DeferredCoating* coating, gfx::CommandBuffer
                                        coating->m_Sampler.m_Slot);
 }
 
-GfxObj::GfxObj() {
-    std::memset(reinterpret_cast<u8*>(this) + 8, 0, 0x479);
+GfxObj::GfxObj()
+    : m_Camera3d(),
+      m_Camera3dOrtho(),
+      m_Scenes(),
+      m_OffscreenSceneCamera(),
+      m_OffscreenScene(),
+      pad_168(),
+      m_CombineAlbedoCamera(),
+      m_CombineAlbedoScene(),
+      m_Environment(),
+      m_EftDeferred(),
+      m_EftMaskDeferred(),
+      m_EftForwardPreReflection(),
+      m_EftForwardPreModel(),
+      m_EftForwardDefault(),
+      m_EftForwardDefault2nd(),
+      m_EftMaskForward(),
+      m_EftSilhouetteEffect(),
+      m_EftAfterPP(),
+      m_Eft2dPreHud(),
+      m_Eft2dEarly(),
+      m_Eft2d(),
+      m_EftFakeShadow(),
+      m_CastBoxShadow(),
+      m_DynamicObjShadow(),
+      pad_228(),
+      m_OmniShadow(),
+      pad_238(),
+      m_StencilShadow(),
+      m_DropShadow(),
+      m_PeraObjShadow(),
+      m_Ssao(),
+      m_ShadowReceiver(),
+      m_GIVolumes(),
+      m_DeferredShading(),
+      m_DeferredCoating(),
+      m_ExponentialFog(),
+      m_EventFog(),
+      m_Grass(),
+      m_DeferredDecal(),
+      m_ShadowDecal(),
+      m_OcclusionDecal(),
+      m_OcclusionDecalPostLighting(),
+      m_EventFilter(),
+      m_OverWriteColor(),
+      m_CaptureImage(),
+      m_CaptureImageUI(),
+      m_CaptureFloor(),
+      m_HouseDoorFilter(),
+      m_FilterHiddenObj(),
+      m_EventDof(),
+      m_PlayerSilhouette(),
+      m_EventSilhouette(),
+      m_EventSilhouette2(),
+      m_SilhouetteResolver(),
+      m_FinalObj(),
+      m_ReflectionObj(),
+      m_ModelFadeRenderer(),
+      m_ModelTranslucentRenderer(),
+      m_TwoPassTransparent(),
+      m_MapObj(),
+      m_VirtualScene(),
+      m_ShadedAlbedoScene(),
+      pad_358(),
+      m_ColorMetalEffect(),
+      m_EffectDistributor(),
+      m_AfterReflection(),
+      m_FldForwardOpaque(),
+      m_BtlForwardOpaque(),
+      m_FldForwardDefault(),
+      m_BtlForwardDefault(),
+      m_SceneEarlyForward(),
+      m_FldLdr(),
+      m_BtlLdr(),
+      m_FldAfterPP(),
+      m_BtlAfterPP(),
+      m_Fld2DAfterPP(),
+      m_AfterPPLate(),
+      m_LdrCorrectionFilter(),
+      pad_3e0(),
+      m_DistortionFilter(),
+      m_RadialBlurFilter(),
+      m_FeedbackBlurFilter(),
+      m_MonitorFilter(),
+      pad_408(),
+      m_TracingPaper(),
+      m_AuroraFilm(),
+      m_MeshFog(),
+      m_MaskedModelRenderer(),
+      m_MaskedOffscreenRenderer(),
+      m_Bloom(),
+      m_DarknessFilter(),
+      m_GlowFilter(),
+      m_PlanarShadowReceiver2d(),
+      m_LightGroups(),
+      m_SceneIndex(),
+      m_RenderParamsIds{std::string(), std::string()} {
     std::memset(&m_WasEventFogShown, 0, 5);
     std::memset(reinterpret_cast<u8*>(this) + 0x4c0, 0, 5);
     m_MapOption = false;
@@ -1361,6 +1456,10 @@ static inline void SetPtr(void* obj, size_t off, void* val) {
     *reinterpret_cast<void**>(static_cast<u8*>(obj) + off) = val;
 }
 
+static inline void SetModelScene(gfx::SceneObj* obj, gfx::SceneObj* scene) {
+    obj->m_ModelScene = scene;
+}
+
 // 0x7100361ccc
 void GfxObj::_refreshScene() {
     Scene& fld = m_Scenes[0];
@@ -1386,62 +1485,83 @@ void GfxObj::_refreshScene() {
     btl.m_Scene2dAfter->setHiddenByScript(!(m_SceneIndex != 0));
     m_MapObj->setHiddenByScript(m_SceneIndex != 0);
 
+    // FAKE (docs/FAKES.md): from the first null-checked block on, the index is read through an integer address.
+    // With member access the this+0x480 address has 67 users, more than CodeGenPrepare scans (32), so it is not
+    // sunk into the blocks and ours keeps it in a register; main reads [x0, #0x480] there. Inside the null-checked
+    // blocks the scene objects are read through SCENE_AT(tok), `this` plus a __builtin_constant_p that is only
+    // folded to 0 after GVN, one token per block, so this+0x20/0xc0 are not shared across the blocks and each one
+    // recomputes them like main. The run after the last block reads them through integer addresses (CUR_SCENE_R):
+    // struct GEPs there would share the &m_Scenes[i] nodes with cam3d and pull its adds up.
+#define SCENE_AT(tok) (this + __builtin_constant_p(reinterpret_cast<uintptr_t>(this) + (tok)))
+#define CUR_SCENE_L(tok) \
+    (!*reinterpret_cast<bool*>(reinterpret_cast<uintptr_t>(this) + 0x480) ? SCENE_AT(tok)->m_Scenes[0].m_SceneObj \
+                                                                           : SCENE_AT(tok)->m_Scenes[1].m_SceneObj)
+#define CUR_SCENE_R \
+    (!*reinterpret_cast<bool*>(reinterpret_cast<uintptr_t>(this) + 0x480) \
+         ? *reinterpret_cast<gfx::SceneObj**>(reinterpret_cast<uintptr_t>(this) + 0x20) \
+         : *reinterpret_cast<gfx::SceneObj**>(reinterpret_cast<uintptr_t>(this) + 0xc0))
 #define CUR_SCENE (m_SceneIndex != 0 ? btl.m_SceneObj : fld.m_SceneObj)
     u8* raw = reinterpret_cast<u8*>(this);
 
-    m_AfterReflection->m_ModelScene = CUR_SCENE;
-    m_AfterPPLate->m_ModelScene = CUR_SCENE;
-    m_SceneEarlyForward->m_ModelScene = CUR_SCENE;
+    // The scene objects are read before the scene (argument order), like main.
+    SetModelScene(m_AfterReflection, CUR_SCENE);
+    SetModelScene(m_AfterPPLate, CUR_SCENE);
+    SetModelScene(m_SceneEarlyForward, CUR_SCENE);
     SetPtr(m_Grass, 0x598, CUR_SCENE);
     SetPtr(m_DeferredDecal, 0x5b0, CUR_SCENE);
     if (m_CastBoxShadow != nullptr) {
-        SetPtr(m_CastBoxShadow, 0x5b8, CUR_SCENE);
+        SetPtr(m_CastBoxShadow, 0x5b8, CUR_SCENE_L(1));
     }
-    SetPtr(m_DynamicObjShadow, 0x5d0, CUR_SCENE);
+    SetPtr(m_DynamicObjShadow, 0x5d0, CUR_SCENE_L(2));
     if (void* p228 = *reinterpret_cast<void**>(raw + 0x228)) {
-        SetPtr(p228, 0x598, CUR_SCENE);
+        SetPtr(p228, 0x598, CUR_SCENE_L(2));
     }
     if (m_OmniShadow != nullptr) {
-        SetPtr(m_OmniShadow, 0x5b8, CUR_SCENE);
+        SetPtr(m_OmniShadow, 0x5b8, CUR_SCENE_L(3));
     }
     if (m_PeraObjShadow != nullptr) {
-        SetPtr(m_PeraObjShadow, 0x7d8, CUR_SCENE);
+        SetPtr(m_PeraObjShadow, 0x7d8, CUR_SCENE_L(4));
     }
-    SetPtr(m_StencilShadow, 0x618, CUR_SCENE);
-    SetPtr(m_GIVolumes, 0x598, CUR_SCENE);
-    SetPtr(m_Ssao, 0x630, CUR_SCENE);
-    SetPtr(m_DeferredCoating, 0x598, CUR_SCENE);
-    SetPtr(m_EventFilter, 0x618, CUR_SCENE);
-    SetPtr(m_GlowFilter, 0x12c8, CUR_SCENE);
+    SetPtr(m_StencilShadow, 0x618, CUR_SCENE_R);
+    SetPtr(m_GIVolumes, 0x598, CUR_SCENE_R);
+    SetPtr(m_Ssao, 0x630, CUR_SCENE_R);
+    SetPtr(m_DeferredCoating, 0x598, CUR_SCENE_R);
+    SetPtr(m_EventFilter, 0x618, CUR_SCENE_R);
+    SetPtr(m_GlowFilter, 0x12c8, CUR_SCENE_R);
     SetPtr(m_GlowFilter, 0x12d0, fld.m_SceneObj2d);
-    SetPtr(m_PlayerSilhouette, 0x618, CUR_SCENE);
-    SetPtr(m_EventSilhouette, 0x618, CUR_SCENE);
-    SetPtr(m_EventSilhouette2, 0x618, CUR_SCENE);
-    SetPtr(m_CaptureImage, 0x630, CUR_SCENE);
+    SetPtr(m_PlayerSilhouette, 0x618, CUR_SCENE_R);
+    SetPtr(m_EventSilhouette, 0x618, CUR_SCENE_R);
+    SetPtr(m_EventSilhouette2, 0x618, CUR_SCENE_R);
+    SetPtr(m_CaptureImage, 0x630, CUR_SCENE_R);
     SetPtr(m_CaptureImageUI, 0x630, fld.m_SceneObj2d);
-    SetPtr(m_HouseDoorFilter, 0x630, CUR_SCENE);
-    SetPtr(m_MeshFog, 0x5b0, CUR_SCENE);
-    SetPtr(m_MaskedModelRenderer, 0x5b0, CUR_SCENE);
-    SetPtr(m_MaskedOffscreenRenderer, 0x5b0, CUR_SCENE);
-    SetPtr(m_ModelFadeRenderer, 0x750, CUR_SCENE);
-    SetPtr(m_ModelTranslucentRenderer, 0x7a8, CUR_SCENE);
-    SetPtr(m_TwoPassTransparent, 0x598, CUR_SCENE);
+    SetPtr(m_HouseDoorFilter, 0x630, CUR_SCENE_R);
+    SetPtr(m_MeshFog, 0x5b0, CUR_SCENE_R);
+    SetPtr(m_MaskedModelRenderer, 0x5b0, CUR_SCENE_R);
+    SetPtr(m_MaskedOffscreenRenderer, 0x5b0, CUR_SCENE_R);
+    SetPtr(m_ModelFadeRenderer, 0x750, CUR_SCENE_R);
+    SetPtr(m_ModelTranslucentRenderer, 0x7a8, CUR_SCENE_R);
+    SetPtr(m_TwoPassTransparent, 0x598, CUR_SCENE_R);
     SetPtr(m_MapObj, 0x780, fld.m_SceneObj2d);
-    SetPtr(m_VirtualScene, 0x8f0, CUR_SCENE);
+    SetPtr(m_VirtualScene, 0x8f0, CUR_SCENE_R);
     SetPtr(m_VirtualScene, 0x8f8, fld.m_SceneObj2d);
-    SetPtr(m_ShadedAlbedoScene, 0x700, CUR_SCENE);
-    SetPtr(m_EftMaskDeferred, 0x660, CUR_SCENE);
-    SetPtr(m_EftMaskForward, 0x660, CUR_SCENE);
-    SetPtr(m_EftFakeShadow, 0x5b8, CUR_SCENE);
-    SetPtr(m_ColorMetalEffect, 0x598, CUR_SCENE);
-    SetPtr(m_MonitorFilter, 0x618, CUR_SCENE);
-    SetPtr(m_ReflectionObj, 0x630, CUR_SCENE);
-    SetPtr(m_TracingPaper, 0x648, CUR_SCENE);
-    SetPtr(m_OverWriteColor, 0x630, CUR_SCENE);
-    SetPtr(m_Bloom, 0x12f8, CUR_SCENE);
-    SetPtr(m_ShadowReceiver, 0x638, CUR_SCENE);
-    m_PlanarShadowReceiver2d->m_Scene = fld.m_SceneObj2d;
+    SetPtr(m_ShadedAlbedoScene, 0x700, CUR_SCENE_R);
+    SetPtr(m_EftMaskDeferred, 0x660, CUR_SCENE_R);
+    SetPtr(m_EftMaskForward, 0x660, CUR_SCENE_R);
+    SetPtr(m_EftFakeShadow, 0x5b8, CUR_SCENE_R);
+    SetPtr(m_ColorMetalEffect, 0x598, CUR_SCENE_R);
+    SetPtr(m_MonitorFilter, 0x618, CUR_SCENE_R);
+    SetPtr(m_ReflectionObj, 0x630, CUR_SCENE_R);
+    SetPtr(m_TracingPaper, 0x648, CUR_SCENE_R);
+    SetPtr(m_OverWriteColor, 0x630, CUR_SCENE_R);
+    SetPtr(m_Bloom, 0x12f8, CUR_SCENE_R);
+    SetPtr(m_ShadowReceiver, 0x638, CUR_SCENE_R);
+    // The receiver is read before the scene, like main.
+    gfx::PlanarShadowReceiver* receiver2d = m_PlanarShadowReceiver2d;
+    receiver2d->m_Scene = fld.m_SceneObj2d;
 #undef CUR_SCENE
+#undef CUR_SCENE_L
+#undef CUR_SCENE_R
+#undef SCENE_AT
 
     gfx::Camera* cam3d = m_SceneIndex != 0 ? btl.m_Camera3d : fld.m_Camera3d;
 
@@ -1513,18 +1633,49 @@ void GfxObj::_refreshScene() {
     SetPtr(m_Bloom, 0x1300, cam3d);
     SetPtr(m_TracingPaper, 0x650, cam3d);
     SetPtr(m_OverWriteColor, 0x638, cam3d);
-    m_Eft2dPreHud->m_Camera = m_SceneIndex != 0 ? btl.m_Camera2d : fld.m_Camera2d;
-    m_Eft2dEarly->m_Camera = m_SceneIndex != 0 ? btl.m_Camera2d : fld.m_Camera2d;
-    m_Eft2d->m_Camera = m_SceneIndex != 0 ? btl.m_Camera2d : fld.m_Camera2d;
+    // FAKE (docs/FAKES.md): the 2D camera is read from &m_Camera3d plus a choice of 0x60/0x100 and a field at +0x10,
+    // main's `add x12, x0, #8; csel(0x60, 0x100); add x, x12, x; ldr [x, #0x10]`. A member read folds into one select
+    // of offsets; FAKE_VALUE on the view pointer keeps instcombine from folding the +0x10 into the offset, so the byte
+    // GEP keeps the base as the add's first operand. Each object, then the index, is read before &m_Camera3d, as in main.
+    struct Cam2dView {
+        u8 pad[0x10];
+        gfx::Camera* m_Camera2d;
+    };
+    gfx::EffectDrawObj* eft2dPreHud = m_Eft2dPreHud;
+    uintptr_t preHudOff = m_SceneIndex != 0 ? 0x100 : 0x60;
+    Cam2dView* preHudView = reinterpret_cast<Cam2dView*>(reinterpret_cast<u8*>(&m_Camera3d) + preHudOff);
+    FAKE_VALUE(preHudView);
+    eft2dPreHud->m_Camera = preHudView->m_Camera2d;
+    gfx::EffectDrawObj* eft2dEarly = m_Eft2dEarly;
+    uintptr_t earlyOff = m_SceneIndex != 0 ? 0x100 : 0x60;
+    Cam2dView* earlyView = reinterpret_cast<Cam2dView*>(reinterpret_cast<u8*>(&m_Camera3d) + earlyOff);
+    FAKE_VALUE(earlyView);
+    eft2dEarly->m_Camera = earlyView->m_Camera2d;
+    gfx::EffectDrawObj* eft2d = m_Eft2d;
+    uintptr_t eft2dOff = m_SceneIndex != 0 ? 0x100 : 0x60;
+    Cam2dView* eft2dView = reinterpret_cast<Cam2dView*>(reinterpret_cast<u8*>(&m_Camera3d) + eft2dOff);
+    FAKE_VALUE(eft2dView);
+    eft2d->m_Camera = eft2dView->m_Camera2d;
 
-    gfx::g_Manager->m_GobjManager->m_AnimClock = &sys::time::g_TimeManager->m_Timers[m_SceneIndex != 0 ? 3 : 4];
-    sys::time::Timer* timer = &sys::time::g_TimeManager->m_Timers[m_SceneIndex != 0 ? 3 : 2];
+    sys::time::Timer* timers = sys::time::g_TimeManager->m_Timers;
+    const bool battle = m_SceneIndex != 0;
+    sys::time::Timer* fldTimer = &timers[2];
+    sys::time::Timer* fldClock = &timers[4];
+    sys::time::Timer* btlTimer = &timers[3];
+    sys::time::Timer* timer = !battle ? fldTimer : btlTimer;
+    sys::time::Timer* animClock = !battle ? fldClock : btlTimer;
+    gfx::g_Manager->m_GobjManager->m_AnimClock = animClock;
     m_ModelFadeRenderer->m_Speed = reinterpret_cast<const gfx::ModelFadeRenderer::Speed*>(timer);
     m_ColorMetalEffect->m_FrameRate = reinterpret_cast<gfx::FrameRateSource*>(timer);
     m_Environment->m_Timer = timer;
-    m_LightGroups[0]->m_IsEnabled = !(m_SceneIndex != 0);
-    m_LightGroups[1]->m_IsEnabled = m_SceneIndex != 0;
-    _refreshShadowVolume(m_SceneIndex != 0 ? CATEGORY_BTL : CATEGORY_FLD);
+    gfx::LightGroup* lightGroup0 = m_LightGroups[0].get();
+    lightGroup0->m_IsEnabled = !(m_SceneIndex != 0);
+    gfx::LightGroup* lightGroup1 = m_LightGroups[1].get();
+    lightGroup1->m_IsEnabled = m_SceneIndex != 0;
+    // Checked here as well as inside, so the index is read after the check, like main.
+    if (m_CastBoxShadow != nullptr) {
+        _refreshShadowVolume(m_SceneIndex != 0 ? CATEGORY_BTL : CATEGORY_FLD);
+    }
 }
 
 // Incomplete: the field's box comes from the map's collision, which is not mapped.

@@ -5,6 +5,7 @@
 
 #include <stdio.h>
 #include <string.h>
+#include <iterator>
 
 #include "gfx/lct/locator.h"
 #include "gfx/model_obj.h"
@@ -369,6 +370,34 @@ void SyncBones::updateVisible(const void* chrState, bool hidden) {
 
 namespace {
 
+// FAKE: FAKE_BARRIER (docs/FAKES.md): keep s_CurveTypes copy and destructor loops rolled.
+#define FAKE_BARRIER_5() FAKE_BARRIER(); FAKE_BARRIER(); FAKE_BARRIER(); FAKE_BARRIER(); FAKE_BARRIER()
+#define FAKE_BARRIER_25() FAKE_BARRIER_5(); FAKE_BARRIER_5(); FAKE_BARRIER_5(); FAKE_BARRIER_5(); FAKE_BARRIER_5()
+
+template <typename T, int NBarriers>
+struct RolledIter {
+    using iterator_category = std::random_access_iterator_tag;
+    using value_type = T;
+    using difference_type = ptrdiff_t;
+    using pointer = const T*;
+    using reference = const T&;
+
+    const T* ptr;
+    RolledIter(const T* p) : ptr(p) {}
+    const T& operator*() const { return *ptr; }
+    __attribute__((always_inline)) RolledIter& operator++() {
+#pragma clang loop unroll(full)
+        for (int i = 0; i < NBarriers; i++) {
+            FAKE_BARRIER();
+        }
+        ++ptr;
+        return *this;
+    }
+    bool operator!=(const RolledIter& o) const { return ptr != o.ptr; }
+    bool operator==(const RolledIter& o) const { return ptr == o.ptr; }
+    ptrdiff_t operator-(const RolledIter& o) const { return ptr - o.ptr; }
+};
+
 // A curve type of the editor's list (0x38 bytes): the Japanese and English names, the number of
 // control points and of extra parameters.
 struct BonePair {
@@ -377,6 +406,14 @@ struct BonePair {
         m_Name = name;
         m_PointCount = pointCount;
         m_ParamCount = paramCount;
+    }
+    BonePair(const BonePair& other)
+        : m_Label(other.m_Label), m_Name(other.m_Name),
+          m_PointCount(other.m_PointCount), m_ParamCount(other.m_ParamCount) {
+        FAKE_BARRIER_25();
+    }
+    ~BonePair() {
+        FAKE_BARRIER_25();
     }
 
     std::string m_Label;  // 0x00
@@ -387,6 +424,13 @@ struct BonePair {
 
 // A curve and easing type pair of the editor (0x18 bytes).
 struct BoneMap {
+    BoneMap(s32 curveType, s32 easeType) {
+        m_Values = nullptr;
+        m_ValueCount = 0;
+        m_CurveType = curveType;
+        m_EaseType = easeType;
+    }
+
     s32 m_CurveType;      // 0x00: math::bezier CurveType_*
     s32 m_EaseType;       // 0x04: math::bezier EaseType_*, -1 for none
     const f32* m_Values;  // 0x08
@@ -420,7 +464,11 @@ static const std::vector<BonePair> s_CurveTypes = {
 };
 
 // The easing types (0x7102546378), in EaseType_* order.
-static const std::vector<std::string> s_EaseTypes = {"Custom", "Ease In", "Ease Out", "Ease In Out"};
+static __attribute__((always_inline)) const std::vector<std::string> MakeEaseTypes() {
+    std::string tmp[4] = {"Custom", "Ease In", "Ease Out", "Ease In Out"};
+    return std::vector<std::string>(RolledIter<std::string, 80>(tmp), RolledIter<std::string, 80>(tmp + 4));
+}
+static const std::vector<std::string> s_EaseTypes = MakeEaseTypes();
 
 // Every curve with every easing (0x7102546390) and their count (0x71025463a8).
 static const std::vector<BoneMap> s_CurveEasings = {
@@ -431,47 +479,71 @@ static const std::vector<BoneMap> s_CurveEasings = {
 static const s32 s_CurveEasingCount = static_cast<s32>(s_CurveEasings.size());
 
 // Default control values (0x71025463b0, 0x71025463c8).
-static const std::vector<std::vector<f32>> s_DefaultValues = {
-    {0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f},
-    {0.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f},
-    {0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f},
-    {0.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f},
-};
-static const std::vector<std::vector<f32>> s_DefaultValues2 = {
-    {0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f},
-    {0.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f},
-    {0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f},
-    {0.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f},
-};
+static __attribute__((always_inline)) const std::vector<std::vector<f32>> MakeDefaultValues() {
+    std::vector<f32> tmp[4] = {
+        {0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f},
+        {0.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f},
+        {0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f},
+        {0.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f},
+    };
+    return std::vector<std::vector<f32>>(RolledIter<std::vector<f32>, 80>(tmp), RolledIter<std::vector<f32>, 80>(tmp + 4));
+}
+static const std::vector<std::vector<f32>> s_DefaultValues = MakeDefaultValues();
+static const std::vector<std::vector<f32>> s_DefaultValues2 = MakeDefaultValues();
 
 static const std::vector<nn::util::Color4f> s_CurveColors = {{{1.0f, 1.0f, 1.0f, 1.0f}}};  // 0x71025463e0
 static const std::vector<nn::util::Color4f> s_PointColors = {{{1.0f, 1.0f, 1.0f, 1.0f}}};  // 0x71025463f8
 
 // Sizes (0x7102546410).
-static const std::vector<std::vector<f32>> s_Sizes = {
-    {0.0f, 0.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 0.0f, 0.0f},
-    {0.0f, 0.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 0.0f, 0.0f},
-    {2.0f, 2.0f, 2.0f, 2.0f}, {4.0f, 4.0f, 4.0f, 4.0f}, {4.0f, 4.0f, 4.0f, 4.0f},
-};
+static __attribute__((always_inline)) const std::vector<std::vector<f32>> MakeSizes() {
+    std::vector<f32> tmp[11] = {
+        {0.0f, 0.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 0.0f, 0.0f},
+        {0.0f, 0.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 0.0f, 0.0f},
+        {2.0f, 2.0f, 2.0f, 2.0f}, {4.0f, 4.0f, 4.0f, 4.0f}, {4.0f, 4.0f, 4.0f, 4.0f},
+    };
+    return std::vector<std::vector<f32>>(RolledIter<std::vector<f32>, 30>(tmp), RolledIter<std::vector<f32>, 30>(tmp + 11));
+}
+static const std::vector<std::vector<f32>> s_Sizes = MakeSizes();
 
 static const std::vector<nn::util::Color4f> s_BackColors = {{{0.0f, 0.0f, 0.0f, 0.0f}}};  // 0x7102546428
 
 // The editor's modes (0x7102546440): 無効, 通常モード, 組立モード.
-static const std::vector<std::string> s_Modes = {
-    "\xe7\x84\xa1\xe5\x8a\xb9",
-    "\xe9\x80\x9a\xe5\xb8\xb8\xe3\x83\xa2\xe3\x83\xbc\xe3\x83\x89",
-    "\xe7\xb5\x84\xe7\xab\x8b\xe3\x83\xa2\xe3\x83\xbc\xe3\x83\x89",
-};
+static __attribute__((always_inline)) const std::vector<std::string> MakeModes() {
+    std::string tmp[3] = {
+        "\xe7\x84\xa1\xe5\x8a\xb9",
+        "\xe9\x80\x9a\xe5\xb8\xb8\xe3\x83\xa2\xe3\x83\xbc\xe3\x83\x89",
+        "\xe7\xb5\x84\xe7\xab\x8b\xe3\x83\xa2\xe3\x83\xbc\xe3\x83\x89",
+    };
+    return std::vector<std::string>(RolledIter<std::string, 110>(tmp), RolledIter<std::string, 110>(tmp + 3));
+}
+static const std::vector<std::string> s_Modes = MakeModes();
 
 // The editor's menus (0x7102546458): カーブ選択, メインメニュー.
-static const std::vector<std::string> s_Menus = {
-    "\xe3\x82\xab\xe3\x83\xbc\xe3\x83\x96\xe9\x81\xb8\xe6\x8a\x9e",
-    "\xe3\x83\xa1\xe3\x82\xa4\xe3\x83\xb3\xe3\x83\xa1\xe3\x83\x8b\xe3\x83\xa5\xe3\x83\xbc",
-};
+static __attribute__((always_inline)) const std::vector<std::string> MakeMenus() {
+    std::string tmp[2] = {
+        "\xe3\x82\xab\xe3\x83\xbc\xe3\x83\x96\xe9\x81\xb8\xe6\x8a\x9e",
+        "\xe3\x83\xa1\xe3\x82\xa4\xe3\x83\xb3\xe3\x83\xa1\xe3\x83\x8b\xe3\x83\xa5\xe3\x83\xbc",
+    };
+    return std::vector<std::string>(RolledIter<std::string, 160>(tmp), RolledIter<std::string, 160>(tmp + 2));
+}
+static const std::vector<std::string> s_Menus = MakeMenus();
 
 // One curve being edited (0x68 bytes).
 struct CurveSlot {
     CurveSlot() : m_Curve(-1), m_Values(6) {
+        // FAKE: FAKE_BARRIER (docs/FAKES.md): push CurveSlot() loop-unroll cost over the threshold so s_Slots[10] stays rolled.
+        FAKE_BARRIER();
+        FAKE_BARRIER();
+        FAKE_BARRIER();
+        FAKE_BARRIER();
+        FAKE_BARRIER();
+        FAKE_BARRIER();
+        FAKE_BARRIER();
+        FAKE_BARRIER();
+        FAKE_BARRIER();
+        FAKE_BARRIER();
+        // FAKE: unroll(disable) (docs/FAKES.md): main keeps the 6-element zeroing loop rolled.
+#pragma clang loop unroll(disable)
         for (s32 i = 0; i < 6; i++) {
             m_In[i] = 0.0f;
             m_Out[i] = 0.0f;

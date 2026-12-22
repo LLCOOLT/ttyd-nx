@@ -33,7 +33,7 @@ namespace mov {
 
 static_assert(offsetof(MovieDrawObj, m_Shaders) == 0x620, "");
 static_assert(offsetof(MovieDrawObj, m_Buffer) == 0x680, "");
-static_assert(offsetof(MovieDrawObj, m_Textures) == 0x6d8, "");
+static_assert(offsetof(MovieDrawObj, m_LumaTextures) == 0x6d8, "");
 static_assert(offsetof(MovieDrawObj, m_Sampler) == 0xa68, "");
 static_assert(offsetof(MovieDrawObj, m_Frames) == 0xb18, "");
 static_assert(offsetof(MovieDrawObj, m_IsDone) == 0xb30, "");
@@ -128,22 +128,22 @@ MovieDrawObj::MovieDrawObj(gfx::Manager& manager, Movie* movie, s32 width, s32 h
     }
 
     // The luma planes, the chroma planes and the colour textures, by pair.
-    m_Textures[0].initialize(width, height, nn::gfx::ImageFormat_R8_Unorm, m_TextureMemory);
-    m_Textures[2].initialize(halfWidth, halfHeight, nn::gfx::ImageFormat_R8_G8_Unorm, m_TextureMemory);
-    m_Textures[1].initialize(width, height, nn::gfx::ImageFormat_R8_Unorm, m_TextureMemory);
-    m_Textures[3].initialize(halfWidth, halfHeight, nn::gfx::ImageFormat_R8_G8_Unorm, m_TextureMemory);
-    m_Textures[4].initialize(width, height, nn::gfx::ImageFormat_R8_G8_B8_A8_Unorm, m_TextureMemory);
-    m_Textures[5].initialize(width, height, nn::gfx::ImageFormat_R8_G8_B8_A8_Unorm, m_TextureMemory);
+    m_LumaTextures[0].initialize(width, height, nn::gfx::ImageFormat_R8_Unorm, m_TextureMemory);
+    m_ChromaTextures[0].initialize(halfWidth, halfHeight, nn::gfx::ImageFormat_R8_G8_Unorm, m_TextureMemory);
+    m_LumaTextures[1].initialize(width, height, nn::gfx::ImageFormat_R8_Unorm, m_TextureMemory);
+    m_ChromaTextures[1].initialize(halfWidth, halfHeight, nn::gfx::ImageFormat_R8_G8_Unorm, m_TextureMemory);
+    m_ColorTextures[0].initialize(width, height, nn::gfx::ImageFormat_R8_G8_B8_A8_Unorm, m_TextureMemory);
+    m_ColorTextures[1].initialize(width, height, nn::gfx::ImageFormat_R8_G8_B8_A8_Unorm, m_TextureMemory);
 }
 
 MovieDrawObj::~MovieDrawObj() {
     nn::gfx::Device* device = &gfx::g_Manager->m_Device;
-    m_Textures[4].finalize();
-    m_Textures[5].finalize();
-    m_Textures[0].finalize();
-    m_Textures[2].finalize();
-    m_Textures[1].finalize();
-    m_Textures[3].finalize();
+    m_ColorTextures[0].finalize();
+    m_ColorTextures[1].finalize();
+    m_LumaTextures[0].finalize();
+    m_ChromaTextures[0].finalize();
+    m_LumaTextures[1].finalize();
+    m_ChromaTextures[1].finalize();
     m_TextureMemory->destroy();
     m_Buffer.Finalize(device);
     m_BufferMemory->destroy();
@@ -153,32 +153,19 @@ void MovieDrawObj::calc() {
     gfx::ScreenSpaceObj::calc();
 }
 
-// Gives the textures called `name` of the materials of `model` the colour texture `set`
+// Gives the textures called `name` of the materials of `model` the colour texture `ref`
 // (inlined into draw).
-static void BindMovieTexture(nn::g3d::ModelObj* model, const std::string& name, const gfx::util::TextureSet& set) {
-    nn::g3d::TextureRef ref;
-    ref.pTextureView = set.m_Texture->m_Views.get();
-    ref.descriptorSlot = set.m_TextureSlot;
-    for (s32 i = 0; i < model->GetMaterialCount(); i++) {
+static void BindMovieTexture(nn::g3d::ModelObj* model, const std::string& name, const nn::g3d::TextureRef& ref) {
+    s32 materialCount = model->GetMaterialCount();
+    for (s32 i = 0; i < materialCount; i++) {
         nn::g3d::MaterialObj* material = model->GetMaterial(i);
-        for (s32 j = 0; j < material->GetResource()->GetTextureCount(); j++) {
+        s32 textureCount = material->GetResource()->GetTextureCount();
+        for (s32 j = 0; j < textureCount; j++) {
             if (name.compare(material->GetResource()->GetTextureName(j)) == 0) {
                 material->SetTexture(j, ref);
             }
         }
     }
-}
-
-// The region of the decoded frame's plane at `offset` (`width` x `height`) in the buffer.
-static nn::gfx::BufferTextureCopyRegion PlaneRegion(s32 offset, s32 width, s32 height) {
-    nn::gfx::BufferTextureCopyRegion region;
-    region.SetDefault();
-    region.SetBufferOffset(offset);
-    region.SetBufferImageWidth(width);
-    region.SetBufferImageHeight(height);
-    region.EditTextureCopyRegion().SetWidth(width);
-    region.EditTextureCopyRegion().SetHeight(height);
-    return region;
 }
 
 // 0x7100952664
@@ -196,18 +183,20 @@ void MovieDrawObj::draw(gfx::CommandBuffer& buffer) {
                 m_IsDone = true;
             }
         } else {
-            Frame frame = m_Frames.front();
+            const Frame& frame = m_Frames.front();
+            s32 status = frame.m_Status;
+            s32 index = frame.m_Index;
             movie::Buffer output;
             output.SetDataAndCapacity(m_Buffer.Map(), m_BufferSize);
             output.SetRange(0, static_cast<s32>(m_BufferSize));
-            s32 result = m_Movie->m_VideoDecoder->GetOutputBuffer(frame.m_Index, &output);
-            m_Movie->m_VideoDecoder->ReleaseOutputBufferIndex(frame.m_Index);
+            s32 result = m_Movie->m_VideoDecoder->GetOutputBuffer(index, &output);
+            m_Movie->m_VideoDecoder->ReleaseOutputBufferIndex(index);
             m_Frames.pop_front();
             if (result == 0) {
                 m_ShownIndex = m_WriteIndex;
                 m_WriteIndex = 1 - m_WriteIndex;
             }
-            if (frame.m_Status == 4) {
+            if (status == 4) {
                 m_IsDone = true;
             }
         }
@@ -219,30 +208,48 @@ void MovieDrawObj::draw(gfx::CommandBuffer& buffer) {
     m_HasDrawn = true;
 
     // The frame's luma and chroma into the shown pair of planes.
-    buffer.current().CopyBufferToImage(m_Textures[m_ShownIndex].m_Texture->m_Texture.get(), &m_Buffer,
-                                       PlaneRegion(0, m_VideoWidth, m_VideoHeight));
-    buffer.current().CopyBufferToImage(m_Textures[2 + m_ShownIndex].m_Texture->m_Texture.get(), &m_Buffer,
-                                       PlaneRegion(m_VideoWidth * m_VideoHeight, m_VideoWidth / 2,
-                                                   m_VideoHeight / 2));
-    buffer.current().SetTextureAndSampler(0, nn::gfx::ShaderStage_Pixel, m_Textures[m_ShownIndex].m_TextureSlot,
-                                          m_Textures[m_ShownIndex].m_SamplerSlot);
-    buffer.current().SetTextureAndSampler(1, nn::gfx::ShaderStage_Pixel, m_Textures[2 + m_ShownIndex].m_TextureSlot,
-                                          m_Textures[2 + m_ShownIndex].m_SamplerSlot);
+    nn::gfx::BufferTextureCopyRegion region;
+    region.SetDefault();
+    region.SetBufferOffset(0);
+    region.SetBufferImageWidth(m_VideoWidth);
+    region.EditTextureCopyRegion().SetWidth(m_VideoWidth);
+    region.EditTextureCopyRegion().SetHeight(m_VideoHeight);
+    region.SetBufferImageHeight(m_VideoHeight);
+    {
+        gfx::Texture* luma = m_LumaTextures[m_ShownIndex].m_Texture.get();
+        buffer.current().CopyBufferToImage(luma->m_Texture.get(), &m_Buffer, region);
+    }
+    region.SetDefault();
+    s32 halfWidth = m_VideoWidth / 2;
+    s32 halfHeight = m_VideoHeight / 2;
+    region.SetBufferOffset(m_VideoWidth * m_VideoHeight);
+    region.SetBufferImageWidth(halfWidth);
+    region.EditTextureCopyRegion().SetWidth(halfWidth);
+    region.EditTextureCopyRegion().SetHeight(halfHeight);
+    region.SetBufferImageHeight(halfHeight);
+    {
+        gfx::Texture* chroma = m_ChromaTextures[m_ShownIndex].m_Texture.get();
+        buffer.current().CopyBufferToImage(chroma->m_Texture.get(), &m_Buffer, region);
+    }
+    {
+        const gfx::util::TextureSet& luma = m_LumaTextures[m_ShownIndex];
+        buffer.current().SetTextureAndSampler(0, nn::gfx::ShaderStage_Pixel, luma.m_TextureSlot, luma.m_SamplerSlot);
+    }
+    {
+        const gfx::util::TextureSet& chroma = m_ChromaTextures[m_ShownIndex];
+        buffer.current().SetTextureAndSampler(1, nn::gfx::ShaderStage_Pixel, chroma.m_TextureSlot,
+                                              chroma.m_SamplerSlot);
+    }
 
     if (!m_Movie->m_HasTarget) {
         // To the screen.
-        {
-            std::shared_ptr<gfx::FrameBuffer> frame = gfx::g_Manager->m_SharedFrameBuffer;
-            buffer.current().SetRenderTargets(frame->m_ColorCount, frame->m_ColorTargets,
-                                              gfx::FrameBuffer::SelectDepthTarget(frame->m_Depth.get(),
-                                                                                  frame->m_SharedDepth));
-        }
+        std::shared_ptr<gfx::FrameBuffer>(gfx::g_Manager->m_SharedFrameBuffer)->setRenderTargets(buffer);
         gfx::g_Manager->setScreenViewport(buffer);
         u32 shader = m_Movie->m_ChromakeyMask;
         if (m_Movie->m_Flag6) {
             shader |= 2;
         }
-        m_Shaders[shader]->load(buffer.current());
+        m_Shaders[shader]->m_Program->Load(&buffer.current());
         buffer.current().SetBlendState(&m_Blend);
         buffer.current().SetDepthStencilState(&m_DepthStencil);
         buffer.current().SetRasterizerState(&m_Rasterizer);
@@ -251,8 +258,8 @@ void MovieDrawObj::draw(gfx::CommandBuffer& buffer) {
     }
 
     // Into the colour texture, which the targets' materials then take.
-    m_Textures[4 + m_ShownIndex].setRenderTarget(buffer, true);
-    m_Shaders[4]->load(buffer.current());
+    m_ColorTextures[m_ShownIndex].setRenderTarget(buffer, true);
+    m_Shaders[4]->m_Program->Load(&buffer.current());
     buffer.current().SetBlendState(&m_Blend);
     buffer.current().SetDepthStencilState(&m_DepthStencil);
     buffer.current().SetRasterizerState(&m_Rasterizer);
@@ -260,22 +267,39 @@ void MovieDrawObj::draw(gfx::CommandBuffer& buffer) {
 
     if (m_Movie->m_RenderingTargets.empty()) {
         if (m_Movie->m_Target != 0 && m_ShownIndex >= 0) {
+            const gfx::util::TextureSet& colors = m_ColorTextures[m_ShownIndex];
+            nn::g3d::TextureRef ref;
+            ref.pTextureView = colors.m_Texture->m_Views.get();
+            ref.descriptorSlot = colors.m_TextureSlot;
             const u8* work = reinterpret_cast<const u8*>(m_Movie->m_Target);
             const u8* obj = *reinterpret_cast<const u8* const*>(work + 0xb0);
             gfx::ModelObj* renderObj = *reinterpret_cast<gfx::ModelObj* const*>(obj + 0x8);
             nn::g3d::ModelObj* model = static_cast<nn::g3d::ModelObj*>(renderObj->getG3dModel());
-            BindMovieTexture(model, m_Movie->m_TargetTexture, m_Textures[4 + m_ShownIndex]);
+            s32 materialCount = model->GetMaterialCount();
+            for (s32 i = 0; i < materialCount; i++) {
+                nn::g3d::MaterialObj* material = model->GetMaterial(i);
+                s32 textureCount = material->GetResource()->GetTextureCount();
+                for (s32 j = 0; j < textureCount; j++) {
+                    const char* name = material->GetResource()->GetTextureName(j);
+                    if (m_Movie->m_TargetTexture.compare(name) == 0) {
+                        material->SetTexture(j, ref);
+                    }
+                }
+            }
         }
         return;
     }
     if (m_ShownIndex < 0) {
         return;
     }
-    const gfx::util::TextureSet& colors = m_Textures[4 + m_ShownIndex];
+    const gfx::util::TextureSet& colors = m_ColorTextures[m_ShownIndex];
+    nn::g3d::TextureRef ref;
+    ref.pTextureView = colors.m_Texture->m_Views.get();
+    ref.descriptorSlot = colors.m_TextureSlot;
     for (const RenderingTarget& target : m_Movie->m_RenderingTargets) {
         wld::chr::Chr* chr = target.m_Chr.get();
         nn::g3d::ModelObj* model = static_cast<nn::g3d::ModelObj*>(chr->m_ModelLoads.m_Model.get()->getObj()->getG3dModel());
-        BindMovieTexture(model, target.m_Texture, colors);
+        BindMovieTexture(model, target.m_Texture, ref);
     }
 }
 

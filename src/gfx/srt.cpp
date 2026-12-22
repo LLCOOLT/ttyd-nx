@@ -8,6 +8,7 @@
 
 #include "gfx/cam/viewproj.h"
 #include "nn/util/util_MathEst.h"
+#include "fake.h"
 
 namespace gfx {
 
@@ -22,33 +23,31 @@ inline nn::util::MatrixRowMajor4x3fType MakeTranslate(float32x4_t v) {
 
 // The matrix that rotates by `degree` about the X, Y or Z axis (the sine and cosine of the SDK's
 // estimate), applied after `matrix`; nothing for 0.
-inline void MulRotate(nn::util::MatrixRowMajor4x3fType* matrix, s32 axis, f32 degree) {
-    if (degree == 0.0f) {
-        return;
+template <s32 Axis>
+inline void MulRotate(SrtOrder* order, f32 degree) {
+    if (degree != 0.0f) {
+        // FAKE: barrier stops clang from hoisting order->m_Matrix above if (degree != 0.0f).
+        FAKE_BARRIER();
+        f32 s;
+        f32 c;
+        nn::util::SinCosEst(&s, &c, degree * (nn::util::detail::FloatPi / nn::util::detail::FloatDegree180));
+        float32x4x4_t r;
+        if (Axis == 0) {
+            r.val[0] = nn::util::neon::VectorSet(1.0f, 0.0f, 0.0f);
+            r.val[1] = nn::util::neon::VectorSet(0.0f, c, s);
+            r.val[2] = nn::util::neon::VectorSet(0.0f, -s, c);
+        } else if (Axis == 1) {
+            r.val[2] = nn::util::neon::VectorSet(s, 0.0f, c);
+            r.val[1] = nn::util::neon::VectorSet(0.0f, 1.0f, 0.0f);
+            r.val[0] = nn::util::neon::VectorSet(c, 0.0f, -s);
+        } else {
+            r.val[0] = nn::util::neon::VectorSet(c, s, 0.0f);
+            r.val[1] = nn::util::neon::VectorSet(-s, c, 0.0f);
+            r.val[2] = nn::util::neon::VectorSet(0.0f, 0.0f, 1.0f);
+        }
+        r.val[3] = vdupq_n_f32(0.0f);
+        order->m_Matrix->_m = nn::util::neon::MatrixMultiply4x3(order->m_Matrix->_m, r);
     }
-    f32 s;
-    f32 c;
-    nn::util::SinCosEst(&s, &c, degree * (nn::util::FloatPi / nn::util::detail::FloatDegree180));
-    float32x4x4_t r;
-    switch (axis) {
-    case 0:
-        r.val[0] = float32x4_t{1.0f, 0.0f, 0.0f, 0.0f};
-        r.val[1] = float32x4_t{0.0f, c, s, 0.0f};
-        r.val[2] = float32x4_t{0.0f, -s, c, 0.0f};
-        break;
-    case 1:
-        r.val[0] = float32x4_t{c, 0.0f, -s, 0.0f};
-        r.val[1] = float32x4_t{0.0f, 1.0f, 0.0f, 0.0f};
-        r.val[2] = float32x4_t{s, 0.0f, c, 0.0f};
-        break;
-    default:
-        r.val[0] = float32x4_t{c, s, 0.0f, 0.0f};
-        r.val[1] = float32x4_t{-s, c, 0.0f, 0.0f};
-        r.val[2] = float32x4_t{0.0f, 0.0f, 1.0f, 0.0f};
-        break;
-    }
-    r.val[3] = vdupq_n_f32(0.0f);
-    matrix->_m = nn::util::neon::MatrixMultiply4x3(matrix->_m, r);
 }
 
 // Builds an order of type T for `owner`, in `buffer` if there is one.
@@ -192,29 +191,34 @@ SrtOrderRotateVec3* Srt::createSrtOrder_MulRotateVec3(s32 axisOrder, void* buffe
         // The rotation in degrees about each axis, in the order m_AxisOrder picks.
         // 0x710024dce8
         void apply() override {
-            f32 x = m_Vec[0];
-            f32 y = m_Vec[1];
-            f32 z = m_Vec[2];
             switch (m_AxisOrder) {
             case 0:
-                MulRotate(m_Matrix, 0, x);
-                MulRotate(m_Matrix, 1, y);
-                MulRotate(m_Matrix, 2, z);
-                break;
+                MulRotate<0>(this, m_Vec[0]);
+                if (m_Vec[1] != 0.0f) {
+                    MulRotate<1>(this, m_Vec[1]);
+                    // FAKE: keep case 0's MatrixMultiply4x3 epilogue separate from case 2's before rotate_z.
+                    FAKE_CLOBBER();
+                }
+                goto rotate_z;
             case 1:
-                MulRotate(m_Matrix, 2, z);
-                MulRotate(m_Matrix, 1, y);
-                MulRotate(m_Matrix, 0, x);
+                MulRotate<2>(this, m_Vec[2]);
+                MulRotate<1>(this, m_Vec[1]);
+                MulRotate<0>(this, m_Vec[0]);
                 break;
             case 2:
-                MulRotate(m_Matrix, 1, y);
-                MulRotate(m_Matrix, 0, x);
-                MulRotate(m_Matrix, 2, z);
+                MulRotate<1>(this, m_Vec[1]);
+                MulRotate<0>(this, m_Vec[0]);
+            rotate_z: {
+                // FAKE: keep ldr q0 + mov s0, v0.s[2] instead of scalar ldr s0, [x0, #0x48].
+                float32x4_t vec = m_Vec;
+                FAKE_VALUE_FP(vec);
+                MulRotate<2>(this, vec[2]);
                 break;
+            }
             case 3:
-                MulRotate(m_Matrix, 2, z);
-                MulRotate(m_Matrix, 0, x);
-                MulRotate(m_Matrix, 1, y);
+                MulRotate<2>(this, m_Vec[2]);
+                MulRotate<0>(this, m_Vec[0]);
+                MulRotate<1>(this, m_Vec[1]);
                 break;
             default:
                 break;

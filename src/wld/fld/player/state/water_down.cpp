@@ -67,7 +67,7 @@ static const chr::JumpData* FindJumpData(const char* name) {
 void WaterDown::enter(Player* player) {
     f32 speed = player->m_Jump.params[0];
     player->getStateManager()->setSwimJumpData(true);
-    player->changeAnime("水中下降", 0.0f, 0, false, false);
+    player->changeAnime("水中下降", 0, 0.0f, false, false);
     player->m_StatusFlags = (player->m_StatusFlags & ~chr::STATUS_AIR_MASK) | chr::STATUS_FALL;
     player->m_HitObj->m_Rising = false;
     chr::HitObj* hit = player->m_HitObj;

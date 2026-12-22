@@ -133,7 +133,7 @@ static void LoadModuleNow(std::unique_ptr<res::ResElf>& module, const char* path
 void Manager::loadMapData(const char* map) {
     char path[0x100] = {};
     const gmap::MapData* entry = nullptr;
-    res::ResElf* mapIds = g_Wld->m_MapIdData.getAs<res::ResElf>();
+    fs::ElfFile* mapIds = g_Wld->m_MapIdData.getAs<res::ResElf>()->m_File;
     const char* current = pouch::g_PouchData->mapName.c_str();
     const gmap::MapData* table = static_cast<const gmap::MapData*>(mapIds->getSymbol("wld::fld::data::s_data"));
     for (const gmap::MapData* it = table; it != nullptr && it->m_Name != nullptr; it++) {
@@ -213,7 +213,8 @@ void Manager::loadMapData(const char* map) {
     if (count == nullptr) {
         return;
     }
-    for (s32 i = 0; i < *count; i++) {
+    s32 num = *count;
+    for (s32 i = 0; i < num; i++) {
         const data::DataFile* files =
             static_cast<const data::DataFile*>(m_FieldDataElf->getSymbol("wld::fld::data::s_data"));
         const data::DataFile* file = files != nullptr ? &files[i] : nullptr;
@@ -2074,56 +2075,54 @@ static std::string& DeathGroupLog(pouch::DeathInfo& info, s32 index) {
 
 // 0x71003f0e14
 void Manager::clearNpcGroups() {
-    if (m_DisablePushDeathGroupLog) {
-        m_DisablePushDeathGroupLog = false;
-        return;
-    }
-    pouch::PouchData* pouch = pouch::g_PouchData;
-    const char* nextMap = g_Manager->m_MaplinkManager->getExitLink()->nextMapOrNull();
-    // FAKE: FAKE_CLOBBER (docs/FAKES.md): main reads the manager again after the exit link.
-    FAKE_CLOBBER();
-    const gmap::MapData* next = gmap::FindMapData(nextMap, g_Manager->m_MapData->m_Group);
-    if (next == nullptr || g_Manager->m_MapData->m_NpcGroup == next->m_NpcGroup) {
-        // Within one NPC group: only the log of the map two changes ago goes, when it is not the
-        // next map and its map has no group of its own.
-        std::string& log = DeathGroupLog(pouch->deathInfo, 2);
-        if (!log.empty() && log.compare(nextMap) != 0) {
-            const gmap::MapData* old = gmap::FindMapData(log.c_str(), g_Manager->m_MapData->m_Group);
-            if (old != nullptr && old->m_GroupName != nullptr && strcmp(old->m_GroupName, "2マップ") == 0) {
-                ClearNpcGroup(log);
+    // The flag is dropped on every way out, so it only ever skips one map change.
+    if (!m_DisablePushDeathGroupLog) {
+        pouch::PouchData* pouch = pouch::g_PouchData;
+        const char* nextMap = g_Manager->m_MaplinkManager->getExitLink()->nextMapOrNull();
+        const gmap::MapData* next = gmap::FindMapData(nextMap, g_Manager->m_MapData->m_Group);
+        if (next == nullptr || g_Manager->m_MapData->m_NpcGroup == next->m_NpcGroup) {
+            // Within one NPC group: only the log of the map two changes ago goes, when it is not the
+            // next map and its map has no group of its own.
+            std::string& log = DeathGroupLog(pouch->deathInfo, 2);
+            if (!log.empty() && log.compare(nextMap) != 0) {
+                const gmap::MapData* old = gmap::FindMapData(log.c_str(), g_Manager->m_MapData->m_Group);
+                if (old != nullptr && old->m_GroupName != nullptr && strcmp(old->m_GroupName, "2マップ") == 0) {
+                    ClearNpcGroup(log);
+                }
             }
+            log.clear();
+        } else {
+            std::string group = "NPC_MapGroup_";
+            group += std::to_string(g_Manager->m_MapData->m_NpcGroup);
+            pouch::g_Switch->clearGroup(group.c_str());
+            std::string& clearLog = DeathGroupLog(pouch->deathInfo, 2);
+            ClearNpcGroup(clearLog);
+            std::string& log0 = DeathGroupLog(pouch->deathInfo, 0);
+            if (!log0.empty()) {
+                {
+                    const char* p = log0.c_str();
+                    std::string tmp = "NPC_";
+                    tmp.append(p);
+                    group = tmp;
+                }
+                pouch::g_Switch->clearGroup(group.c_str());
+            }
+            std::string& log1 = DeathGroupLog(pouch->deathInfo, 1);
+            if (!log1.empty()) {
+                {
+                    const char* p = log1.c_str();
+                    std::string tmp = "NPC_";
+                    tmp.append(p);
+                    group = tmp;
+                }
+                pouch::g_Switch->clearGroup(group.c_str());
+            }
+            log0 = "";
+            log1 = "";
+            clearLog = "";
         }
-        log.clear();
-        return;
     }
-    std::string group = "NPC_MapGroup_";
-    group += std::to_string(g_Manager->m_MapData->m_NpcGroup);
-    pouch::g_Switch->clearGroup(group.c_str());
-    std::string& clearLog = DeathGroupLog(pouch->deathInfo, 2);
-    ClearNpcGroup(clearLog);
-    std::string& log0 = DeathGroupLog(pouch->deathInfo, 0);
-    if (!log0.empty()) {
-        {
-            const char* p = log0.c_str();
-            std::string tmp = "NPC_";
-            tmp.append(p);
-            group = tmp;
-        }
-        pouch::g_Switch->clearGroup(group.c_str());
-    }
-    std::string& log1 = DeathGroupLog(pouch->deathInfo, 1);
-    if (!log1.empty()) {
-        {
-            const char* p = log1.c_str();
-            std::string tmp = "NPC_";
-            tmp.append(p);
-            group = tmp;
-        }
-        pouch::g_Switch->clearGroup(group.c_str());
-    }
-    log0 = "";
-    log1 = "";
-    clearLog = "";
+    m_DisablePushDeathGroupLog = false;
 }
 
 // Clears the NPC switches of the map `name` ("NPC_<name>") and empties it.

@@ -106,7 +106,9 @@ Vec3 Vec3Static::Rotate(const Vec3& value, const Quat& rotation) {
 
 // 0x7100872d20
 Vec3 Vec3Static::Rotate(const Vec3& value, const Vec3& rotation) {
-    // The rotation first: main reads `value` after the sine and cosine calls.
+    // The rotation first: main reads `value` after the sine and cosine calls. The body of puni's
+    // Manager::RotateEuler: only cYcR, cYsR and sYcR are named (a named sinYaw * sinRoll puts a
+    // debug value between the products and changes the schedule).
     f32 yaw = rotation.get_z(), pitch = rotation.get_y(), roll = rotation.get_x();
     f64 cosYaw = std::cos(yaw * 0.5);
     f64 sinYaw = std::sin(yaw * 0.5);
@@ -114,15 +116,18 @@ Vec3 Vec3Static::Rotate(const Vec3& value, const Vec3& rotation) {
     f64 sinRoll = std::sin(roll * 0.5);
     f64 cosPitch = std::cos(pitch * 0.5);
     f64 sinPitch = std::sin(pitch * 0.5);
-    f32 fw = static_cast<f32>(cosYaw * cosRoll * cosPitch + sinYaw * sinRoll * sinPitch);
-    f32 fx = static_cast<f32>(cosYaw * sinRoll * cosPitch - sinYaw * cosRoll * sinPitch);
-    f32 fz = static_cast<f32>(sinYaw * cosRoll * cosPitch - cosYaw * sinRoll * sinPitch);
     float32x4_t v;
+    f64 cYcR = cosYaw * cosRoll;
+    f32 fw = static_cast<f32>(cYcR * cosPitch + sinYaw * sinRoll * sinPitch);
+    f64 cYsR = cosYaw * sinRoll;
+    f64 sYcR = sinYaw * cosRoll;
+    f32 fy = static_cast<f32>(cYcR * sinPitch + sinYaw * sinRoll * cosPitch);
+    f32 fx = static_cast<f32>(cYsR * cosPitch - sYcR * sinPitch);
     v = vsetq_lane_f32(fx, v, 0);
-    f32 fy = static_cast<f32>(cosYaw * cosRoll * sinPitch + sinYaw * sinRoll * cosPitch);
     v = vsetq_lane_f32(fy, v, 1);
-    v = vsetq_lane_f32(fz, v, 2);
     v = vsetq_lane_f32(fw, v, 3);
+    f32 fz = static_cast<f32>(sYcR * cosPitch - cYsR * sinPitch);
+    v = vsetq_lane_f32(fz, v, 2);
     return Vec3(nn::util::neon::VectorRotate(value._v, v));
 }
 

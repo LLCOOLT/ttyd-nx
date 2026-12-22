@@ -154,7 +154,7 @@ static void DekaRunGauge(ACWork* ac) {
                           (ac->m_DekaGauge * 4096.0f / ac->m_DekaGaugeLen + static_cast<f32>(result) * 683.0f) *
                               (1.0f / 8192.0f),
                           snd::Fade(0.0f));
-        if (ac->m_DekaGaugeLen <= ac->m_DekaGauge) {
+        if (ac->m_DekaGauge >= ac->m_DekaGaugeLen) {
             // The round is over: the star stone falls and the "nice" event runs.
             ac->m_DekaGauge = 0.0f;
             ac->m_DekaRound++;
@@ -164,10 +164,8 @@ static void DekaRunGauge(ACWork* ac) {
             ac->m_DekaGaugeSe.clear();
             s32 nice = ac->m_DekaResult;
             as::ContextHandle event = unit::RunEvent("nice_event", "sac_nice_event", 0);
-            if (nice > 4) {
-                nice = 5;
-            }
-            event.getLW_Var(0).setInt(nice + 1);
+            s32 niceVal = (nice < 5 ? nice : 5) + 1;
+            event.getLW_Var(0).setInt(niceVal);
             if (ac->m_DekaRound >= 6) {
                 ac->m_DekaStep = 6;
                 ac->m_DekaDispStep = 7;
@@ -454,8 +452,8 @@ static void DekaStarStone(ACWork* ac) {
                         "C1_Special_Dokkan6",
                     };
                     StageObject& floor = stage->m_Objects[floorIdx];
-                    floor.m_Mobj->changeAnime(s_DokkanAnimes[ac->m_DekaResult], 0.0f, 2, true, false);
-                    floor.m_Mobj->changeAnime("C2", 0.0f, 0, true, false);
+                    floor.m_Mobj->changeAnime(s_DokkanAnimes[ac->m_DekaResult], 2, 0.0f, true, false);
+                    floor.m_Mobj->changeAnime("C2", 0, 0.0f, true, false);
                 }
             }
             s32 quakeCount = ++ac->m_DekaQuakeCount;
@@ -511,7 +509,7 @@ static void DekaStarStone(ACWork* ac) {
                        30 - static_cast<s32>(frame), 30, false));
         if (static_cast<s32>(ac->m_DekaStarStoneFrame) <= 0) {
             if (item::Item* yuka = ac->m_DekaYuka.get()) {
-                yuka->changeAnime("C1_Hidden_C2", 0.0f, 1, false, false);
+                yuka->changeAnime("C1_Hidden_C2", 1, 0.0f, false, false);
                 item::SetOriginalOpacityFade(yuka);
                 GetStarEffect(ac->m_DekaYuka.get())->kill();
             }
@@ -531,7 +529,7 @@ static void DekaStarStone(ACWork* ac) {
         if (floorIdx >= 0) {
             StageObject& floorObj = g_BattleWork->m_StageWork->m_Objects[floorIdx];
             if (floorObj.m_Mobj->isAnimeEnd(2)) {
-                floorObj.m_Mobj->changeAnime("C1", 0.0f, 0, true, false);
+                floorObj.m_Mobj->changeAnime("C1", 0, 0.0f, true, false);
             }
         }
         break;
@@ -667,7 +665,8 @@ s32 DekaMain(bool first, s32 arg) {
         work->m_DekaWave = reinterpret_cast<SacDekaWave**>(waveSlot);
         SacDekaWave* initWave = *work->m_DekaWave;
         for (s32 i = 0; i < SAC_DEKA_WAVE_POINT_MAX; i++) {
-            math::Vec4 pt((i * 1.1200008f - 17.35f) / ui::g_DispScale, 0.0f, 0.0f, 0.0f);
+            f32 scale = ui::g_DispScale;
+            math::Vec4 pt((i * 1.1200008f - 17.35f) / scale, 0.0f, 0.0f, 0.0f);
             initWave->m_Points[i] = pt;
             initWave->m_PrevPoints[i] = pt;
         }
@@ -835,7 +834,8 @@ s32 DekaMain(bool first, s32 arg) {
         }
 
         f32 left = pouch::g_PouchData->fieldTimeStep;
-        while (left > 0.0f) {
+        if (left > 0.0f) {
+            do {
             f32 step = fminf(left, 1.0f);
             work->m_DekaEnemyVel[hitIdx].set_y(work->m_DekaEnemyVel[hitIdx].get_y() - 1.25f * step);
 
@@ -946,12 +946,11 @@ s32 DekaMain(bool first, s32 arg) {
                                     }
                                 }
                             }
-                            math::Vec3 effPos =
-                                math::Vec3(clampedX, unit->m_Position.get_y(), unit->m_Position.get_z()) *
-                                ui::g_DispScale;
                             effect::EffectHandle eff = effect::Entry(
-                                1.0f, g_BattleWork->m_EffectManager, "star", "Eff_CMN_FLD_Star_Norotate",
-                                effPos, math::Vec3(0.0f, 0.0f, 0.0f));
+                                g_BattleWork->m_EffectManager, "star", "Eff_CMN_FLD_Star_Norotate",
+                                math::Vec3(clampedX, unit->m_Position.get_y(), unit->m_Position.get_z()) *
+                                    ui::g_DispScale, 1.0f,
+                                math::Vec3(0.0f, 0.0f, 0.0f));
                             (void)eff;
                             if (!(unit->m_Attribute & unit::UNITATTR_NoSpin) &&
                                 !(unit->m_UnitFlags & unit::UNITFLAG_NoOutFieldBySAC) &&
@@ -982,6 +981,7 @@ s32 DekaMain(bool first, s32 arg) {
             }
             work->m_DekaEnemyIdleTime[hitIdx] += step;
             left -= step;
+            } while (left > 0.0f);
         }
         if (unit->m_Position.get_y() <= unit->m_HomePosition.get_y()) {
             unit->m_Position.set_y(unit->m_HomePosition.get_y());
@@ -998,9 +998,10 @@ s32 DekaMain(bool first, s32 arg) {
             unit->m_UnitFlags &= ~unit::UNITFLAG_DekaBounding;
         }
         if (isWanwan) {
-            unit::UNITPARTS* body = unit->findBodyParts();
-            if (body->m_Position.get_y() <= body->m_HomePosition.get_y()) {
-                body->m_Position.set_y(body->m_HomePosition.get_y());
+            if (unit::UNITPARTS* body = unit->findBodyParts()) {
+                if (body->m_Position.get_y() <= body->m_HomePosition.get_y()) {
+                    body->m_Position.set_y(body->m_HomePosition.get_y());
+                }
             }
         }
         work->m_DekaHitUnits[hitIdx++] = unit->m_Id;

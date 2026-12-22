@@ -4,6 +4,7 @@
 
 #include <cstring>
 
+#include "fake.h"
 #include "gfx/chara_env_obj.h"
 #include "gfx/manager.h"
 #include "gfx/model_translucent_renderer.h"
@@ -123,13 +124,47 @@ void PeraChara::calc() {
     }
 }
 
+// Whether every start-up archive is loaded (and there is one): the flag of the first archive
+// not loaded ends the walk.
+static bool IsStartupLoaded(const TextureLibrary& library) {
+    if (library.m_Entries.empty()) {
+        return false;
+    }
+    bool loaded = true;
+    for (const TextureLibrary::Entry& entry : library.m_Entries) {
+        loaded = entry.m_IsLoaded;
+        if (!loaded) {
+            break;
+        }
+    }
+    return loaded;
+}
+
+// The first texture of the default archive (group 8) once the start-up archives are loaded, else
+// an invalid slot.
+static nn::gfx::DescriptorSlot DefaultTextureSlot(const TextureLibrary* library) {
+    if (!IsStartupLoaded(*library)) {
+        return nn::gfx::DescriptorSlot();
+    }
+    auto defaults = library->m_Entries.begin();
+    for (; defaults != library->m_Entries.end(); ++defaults) {
+        if (defaults->m_Group == 8) {
+            break;
+        }
+    }
+    return defaults->m_Archive->GetResTexture(0)->GetUserDescriptorSlot();
+}
+
 // 0x71003704f8
 void PeraChara::bindTextures(CommandBuffer& buffer, CollectType type, s32 shapeIndex) {
     s32 materialIndex = m_G3dModel.GetShape(shapeIndex)->GetResource()->GetMaterialIndex();
-    ModelMaterial* material = m_Materials[materialIndex];
+    nn::g3d::MaterialObj* materialObj = m_G3dModel.GetMaterial(materialIndex);
+    // The material is read from its element at each use.
+    const auto& material = m_Materials.begin()[materialIndex];
     Shader* shader = material->m_Shaders[0].get();
     const nn::g3d::ResShadingModel* shadingModel = shader->m_ShadingModel;
-    nn::g3d::MaterialObj* materialObj = m_G3dModel.GetMaterial(materialIndex);
+    nn::g3d::ResShaderProgram* program = shader->m_Program;
+    s32 samplerCount = shadingModel->GetSamplerCount();
 
     // The rainbow and gold textures of the paper characters.
     nn::gfx::DescriptorSlot rainbowSampler;
@@ -138,23 +173,32 @@ void PeraChara::bindTextures(CommandBuffer& buffer, CollectType type, s32 shapeI
         rainbowSampler = env->m_RainbowSampler.m_Slot;
     }
 
-    for (s32 i = 0; i < shadingModel->GetSamplerCount(); i++) {
+    for (s32 i = 0; i < samplerCount; i++) {
         s32 slot = material->m_SamplerSlots[i];
         if (slot < 0) {
             continue;
         }
-        const char* name = shadingModel->GetSamplerName(i);
+        const char* name = shadingModel->GetSamplerDic() != nullptr ? shadingModel->GetSamplerName(i) : nullptr;
+        // FAKE: (docs/FAKES.md) main keeps the null name of a missing dictionary into strcmp; the libcall's
+        // nonnull arguments let SimplifyCFG drop that path in ours (as VatComponent::bindTextures).
+        FAKE_VALUE(name);
+        nn::g3d::TextureRef texture = materialObj->GetTexture(slot);
+        nn::gfx::DescriptorSlot textureSlot = texture.descriptorSlot;
         nn::gfx::DescriptorSlot samplerSlot = materialObj->GetResource()->GetSamplerSlot(slot);
-        nn::gfx::DescriptorSlot textureSlot = materialObj->GetTexture(slot).descriptorSlot;
-        if (std::strcmp(name, "_a0") == 0) {
+        if (std::strcmp(name, "_a0") != 0) {
+            if (std::strcmp(name, "_behaind") != 0) {
+                util::SetTextureAndSampler(&buffer.current(), nn::gfx::DescriptorSlot(textureSlot),
+                                           nn::gfx::DescriptorSlot(samplerSlot), program, i);
+            }
+        } else {
             // The front texture with the rainbow sampler, and the texture "<name>_Back" for the
             // back side (slot 7).
-            buffer.current().SetTextureAndSampler(0, nn::gfx::ShaderStage_Pixel, textureSlot, rainbowSampler);
-            nn::gfx::DescriptorSlot backSlot = textureSlot;
+            buffer.current().SetTextureAndSampler(0, nn::gfx::ShaderStage_Pixel, nn::gfx::DescriptorSlot(textureSlot),
+                                                  rainbowSampler);
             if (m_TextureFiles[0] != nullptr || m_TextureFiles[1] != nullptr || m_TextureFiles[2] != nullptr ||
                 m_TextureFiles[3] != nullptr) {
                 const nn::gfx::ResTexture* resTex =
-                    static_cast<const nn::gfx::ResTexture*>(materialObj->GetTexture(slot).pTextureView->GetUserPtr());
+                    static_cast<const nn::gfx::ResTexture*>(texture.pTextureView->GetUserPtr());
                 if (resTex != nullptr && resTex->GetUserDataDic() != nullptr &&
                     resTex->GetUserDataDic()->FindIndex("both") != -1) {
                     char backName[64];
@@ -162,33 +206,41 @@ void PeraChara::bindTextures(CommandBuffer& buffer, CollectType type, s32 shapeI
                     std::strcat(backName, "_Back");
                     nn::g3d::TextureRef backRef = findTexture(backName);
                     if (backRef.pTextureView != nullptr && backRef.descriptorSlot.IsValid()) {
-                        backSlot = backRef.descriptorSlot;
+                        // The buffer's index is read before the slot is stored, its address formed after it.
+                        s32 current = buffer.m_Current;
+                        nn::gfx::DescriptorSlot backSlot = backRef.descriptorSlot;
+                        buffer.m_Buffers[current].SetTextureAndSampler(7, nn::gfx::ShaderStage_Pixel, backSlot,
+                                                                       rainbowSampler);
                     } else {
-                        backSlot = nn::gfx::DescriptorSlot();
-                        for (const TextureLibrary::Entry& entry : m_Manager->m_TextureLibrary->m_Entries) {
-                            if (entry.m_IsLoaded && entry.m_Group == 8) {
-                                backSlot = entry.m_Archive->GetResTexture(0)->GetUserDescriptorSlot();
-                                break;
-                            }
-                        }
+                        nn::gfx::DescriptorSlot defaultSlot = DefaultTextureSlot(m_Manager->m_TextureLibrary);
+                        s32 current = buffer.m_Current;
+                        nn::gfx::DescriptorSlot backSlot = defaultSlot;
+                        buffer.m_Buffers[current].SetTextureAndSampler(7, nn::gfx::ShaderStage_Pixel, backSlot,
+                                                                       rainbowSampler);
                     }
+                    continue;
                 }
             }
-            buffer.current().SetTextureAndSampler(7, nn::gfx::ShaderStage_Pixel, backSlot, rainbowSampler);
-        } else if (std::strcmp(name, "_behaind") != 0) {
-            util::SetTextureAndSampler(&buffer.current(), textureSlot, samplerSlot, shader->m_Program, i);
+            buffer.current().SetTextureAndSampler(7, nn::gfx::ShaderStage_Pixel, nn::gfx::DescriptorSlot(textureSlot),
+                                                  rainbowSampler);
         }
     }
 
-    if (env == nullptr) {
-        return;
-    }
-    // YFlip bit 2: the rainbow texture (slot 5); bit 6: the gold texture (slot 6).
-    if (m_YFlipBits[2] && env->m_RainbowTexture.IsValid()) {
+    // FAKE: (docs/FAKES.md) the flag is written again in both arms: main keeps the null test of the first
+    // condition apart and carries its result into the second one, where a plain `env != nullptr` is shared.
+    bool hasEnv = env != nullptr;
+    if (m_YFlipBits[2]) {
+        if (env != nullptr) {
+            hasEnv = true;
+            if (env->m_RainbowTexture.IsValid()) {
         buffer.current().SetTextureAndSampler(5, nn::gfx::ShaderStage_Pixel, env->m_RainbowTexture,
                                               env->m_GoldSampler.m_Slot);
+            }
+        } else {
+            hasEnv = false;
+        }
     }
-    if (m_YFlipBits[6] && env->m_GoldTexture.IsValid()) {
+    if (m_YFlipBits[6] && hasEnv && env->m_GoldTexture.IsValid()) {
         buffer.current().SetTextureAndSampler(6, nn::gfx::ShaderStage_Pixel, env->m_GoldTexture,
                                               env->m_RainbowSampler.m_Slot);
     }

@@ -23,7 +23,7 @@ void Stop::enter(Party* party) {
     StopJump(party);
     party->m_SlitModel->setAnime("静止", true);
     if (party->m_PartyMemberType > 8 && std::strcmp(party->m_ModelLoads.m_AnimeNames[0].c_str(), "ダメージ") != 0) {
-        party->changeAnime("静止", 0.0f, 0, false, false);
+        party->changeAnime("静止", 0, 0.0f, false, false);
     }
     m_SubAnime = "";
     party->m_NoFollowMove = true;

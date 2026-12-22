@@ -38,43 +38,9 @@ FxMS::FxMS() : m_Rate(0.0f), m_TargetRate(0.0f), m_IsBypassed(false) {
 
 FxMS::~FxMS() { m_Filters.reset(nullptr); }
 
-// One channel pair through filter `index`: the mid signal is filtered and mixed back in at the
-// filter's share, the side signal passes.
-inline void FxMS::FilterPair(int32_t* left, int32_t* right, const UpdateSamplesArg& arg, int pair, int index,
-                             float mix) {
-    snd::coef::BiQuadHistory& history = m_Filters->m_History[pair][index];
-    float x1 = history.x1;
-    float x2 = history.x2;
-    float y1 = history.y1;
-    float y2 = history.y2;
-    m_Mutex.Lock();
-    snd::coef::BiQuadCoef* coef = m_Filters->m_Coefs[index].get();
-    m_Mutex.Unlock();
-    float a1 = coef->m_Coef.a1;
-    float a2 = coef->m_Coef.a2;
-    float b0 = coef->m_Coef.b0;
-    float b1 = coef->m_Coef.b1;
-    float b2 = coef->m_Coef.b2;
-    for (int i = 0; i < arg.sampleCountPerAudioFrame; i++) {
-        int32_t& r = right[i];
-        int32_t& l = left[i];
-        int side = l - r;
-        float mid = static_cast<float>(r + l);
-        float out = b0 * mid + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2;
-        x2 = x1;
-        x1 = mid;
-        y2 = y1;
-        y1 = out;
-        int filtered = static_cast<int>((1.0f - mix) * mid + mix * out);
-        l = (side + filtered) / 2;
-        r = (filtered - side) / 2;
-    }
-    history.x1 = x1;
-    history.x2 = x2;
-    history.y1 = y1;
-    history.y2 = y2;
-}
-
+// Every channel pair goes through both filters: the mid signal is filtered and mixed back in at the
+// filter's share, the side signal passes. The pairs are written out one after the other: the original's
+// loops show that the body was not a function of its own.
 void FxMS::UpdateSamples(int32_t* samples, const UpdateSamplesArg& arg) {
     if (arg.channelCount < 2 || m_IsBypassed) {
         return;
@@ -95,8 +61,78 @@ void FxMS::UpdateSamples(int32_t* samples, const UpdateSamplesArg& arg) {
             snd::coef::BiQuadCoef* coef = m_Filters->m_Coefs[index].get();
             float mix = coef->m_Mix;
             if (mix != 0.0f && coef->m_Type != snd::coef::FILTER_TYPE_NONE) {
-                FilterPair(channels[0], channels[1], arg, 0, index, mix);
-                FilterPair(channels[2], channels[3], arg, 1, index, mix);
+                {
+                    // The front pair.
+                    int32_t* left = channels[0];
+                    int32_t* right = channels[1];
+                    snd::coef::BiQuadHistory& history = m_Filters->m_History[0][index];
+                    float x1 = history.x1;
+                    float x2 = history.x2;
+                    float y1 = history.y1;
+                    float y2 = history.y2;
+                    m_Mutex.Lock();
+                    snd::coef::BiQuadCoef* filter = m_Filters->m_Coefs[index].get();
+                    m_Mutex.Unlock();
+                    float a1 = filter->m_Coef.a1;
+                    float a2 = filter->m_Coef.a2;
+                    float b0 = filter->m_Coef.b0;
+                    float b1 = filter->m_Coef.b1;
+                    float b2 = filter->m_Coef.b2;
+                    for (uint32_t i = 0; static_cast<int>(i) < arg.sampleCountPerAudioFrame; i++) {
+                        int32_t& l = left[i];
+                        int32_t& r = right[i];
+                        int side = l - r;
+                        float mid = static_cast<float>(r + l);
+                        float out = b0 * mid + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2;
+                        x2 = x1;
+                        x1 = mid;
+                        y2 = y1;
+                        y1 = out;
+                        int filtered = static_cast<int>((1.0f - mix) * mid + mix * out);
+                        l = (side + filtered) / 2;
+                        r = (filtered - side) / 2;
+                    }
+                    history.x1 = x1;
+                    history.x2 = x2;
+                    history.y1 = y1;
+                    history.y2 = y2;
+                }
+                {
+                    // The rear pair.
+                    int32_t* left = channels[2];
+                    int32_t* right = channels[3];
+                    snd::coef::BiQuadHistory& history = m_Filters->m_History[1][index];
+                    float x1 = history.x1;
+                    float x2 = history.x2;
+                    float y1 = history.y1;
+                    float y2 = history.y2;
+                    m_Mutex.Lock();
+                    snd::coef::BiQuadCoef* filter = m_Filters->m_Coefs[index].get();
+                    m_Mutex.Unlock();
+                    float a1 = filter->m_Coef.a1;
+                    float a2 = filter->m_Coef.a2;
+                    float b0 = filter->m_Coef.b0;
+                    float b1 = filter->m_Coef.b1;
+                    float b2 = filter->m_Coef.b2;
+                    for (uint32_t i = 0; static_cast<int>(i) < arg.sampleCountPerAudioFrame; i++) {
+                        int32_t& l = left[i];
+                        int32_t& r = right[i];
+                        int side = l - r;
+                        float mid = static_cast<float>(r + l);
+                        float out = b0 * mid + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2;
+                        x2 = x1;
+                        x1 = mid;
+                        y2 = y1;
+                        y1 = out;
+                        int filtered = static_cast<int>((1.0f - mix) * mid + mix * out);
+                        l = (side + filtered) / 2;
+                        r = (filtered - side) / 2;
+                    }
+                    history.x1 = x1;
+                    history.x2 = x2;
+                    history.y1 = y1;
+                    history.y2 = y2;
+                }
             }
         }
     }

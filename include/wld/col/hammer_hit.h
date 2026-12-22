@@ -162,7 +162,7 @@ public:
     // Tests `segment` against the other shapes (0x71005658bc).
     void checkShapes(const CollisionSegment& segment, const SweepCursor& cursor);
     // Keeps the mesh hit `result` met at `frame` (0x7100565e14).
-    void entryMeshHit(f32 frame, const CollisionResult& result);
+    void entryMeshHit(const CollisionResult& result, f32 frame);
     // Keeps the shape `other` met at `frame` (0x7100566638).
     void entryShapeHit(f32 frame, collision::hit::ShapeObj* other);
 

@@ -1173,7 +1173,7 @@ void EndBattle() {
                 player->m_ModelLoads.m_MotionName = "ロールモード";
                 player->m_ModelLoads.reload();
             }
-            player->changeAnime("静止", 0.0f, 0, false, false);
+            player->changeAnime("静止", 0, 0.0f, false, false);
             player->m_Direction.setPeraType(3);
             player->m_Rot.set_y(0.0f);
             player::RollWork& roll = player->getStateManager()->m_Roll;

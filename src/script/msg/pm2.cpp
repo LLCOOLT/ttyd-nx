@@ -512,7 +512,7 @@ static void PrintAdd(const as::string& msg) {
         TakeVoice(window);
         s_TogeFlags = 0;
     }
-    s32 closed = msg::pm2::AddCore(as::Context::running()->isFirstCall(), &window, false, label);
+    s32 closed = msg::pm2::AddCore(as::Context::running()->isFirstCall(), &window, 0, label);
     EndPrint(closed);
 }
 
@@ -1041,103 +1041,130 @@ static void TogeSetPos2D(const math::Vec3& pos) {
     as::Context::current()->done();
 }
 
+// Applies the Toge* settings to the open window `slot`.
+static void UpdateToge(ui::hud::MessageWindow& slot) {
+    using ui::hud::MessageWindow;
+    slot.m_TogeStyle = MessageWindow::TOGE_STYLE_SHOW | MessageWindow::TOGE_STYLE_FIXED;
+    if (slot.m_Message.get() != nullptr) {
+        switch (s_TogeFlags & ~(TOGE_FIXED | TOGE_RIGHT | TOGE_UP | TOGE_2D | TOGE_SIDE | TOGE_CORNER)) {
+        case 0:
+            slot.m_TogeStyle = MessageWindow::TOGE_STYLE_AUTO | MessageWindow::TOGE_STYLE_SHOW |
+                               MessageWindow::TOGE_STYLE_FIXED;
+            break;
+        case TOGE_NONE:
+            slot.m_TogeStyle = 0;
+            break;
+        case TOGE_POS:
+            slot.m_TogeStyle = MessageWindow::TOGE_STYLE_SHOW | MessageWindow::TOGE_STYLE_FIXED |
+                               MessageWindow::TOGE_STYLE_RIGHT;
+            slot.m_TogePos = msg::pm2::g_TogePos;
+            slot.m_Message->m_Toge.setTarget(slot.m_TogePos);
+            break;
+        case TOGE_NONE | TOGE_POS:
+            slot.m_TogeStyle = MessageWindow::TOGE_STYLE_FIXED;
+            slot.m_TogePos = msg::pm2::g_TogePos;
+            slot.m_Message->m_Toge.setTarget(slot.m_TogePos);
+            break;
+        }
+        u32 flags = s_TogeFlags;
+        u16 style;
+        if (flags & TOGE_FIXED) {
+            style = (flags & TOGE_RIGHT) ? MessageWindow::TOGE_STYLE_SHOW | MessageWindow::TOGE_STYLE_FIXED |
+                                               MessageWindow::TOGE_STYLE_RIGHT
+                                         : MessageWindow::TOGE_STYLE_SHOW | MessageWindow::TOGE_STYLE_FIXED;
+            if (flags & TOGE_UP) {
+                style |= MessageWindow::TOGE_STYLE_UP;
+            }
+            if (flags & TOGE_CORNER) {
+                style |= MessageWindow::TOGE_STYLE_CORNER;
+            }
+            slot.m_TogeStyle = style;
+            if (flags & TOGE_SIDE) {
+                style |= MessageWindow::TOGE_STYLE_SIDE;
+                slot.m_TogeStyle = style;
+            }
+        } else {
+            style = slot.m_TogeStyle;
+        }
+        bool hide = false;
+        if (!(flags & TOGE_2D)) {
+            if (style == 0) {
+                slot.m_Message->m_Toge.m_Visible = false;
+                hide = true;
+            }
+        } else {
+            style |= MessageWindow::TOGE_STYLE_2D;
+            slot.m_TogeStyle = style;
+        }
+        if (!hide) {
+            // The fixed side of the tail (msg::Toge::m_Fix) for the style.
+            bool corner = style & MessageWindow::TOGE_STYLE_CORNER;
+            const u32 upFixed = MessageWindow::TOGE_STYLE_SHOW | MessageWindow::TOGE_STYLE_FIXED |
+                                MessageWindow::TOGE_STYLE_UP;
+            const u32 right = MessageWindow::TOGE_STYLE_SHOW | MessageWindow::TOGE_STYLE_FIXED |
+                              MessageWindow::TOGE_STYLE_RIGHT;
+            const u32 autoFixed = MessageWindow::TOGE_STYLE_AUTO | MessageWindow::TOGE_STYLE_SHOW |
+                                  MessageWindow::TOGE_STYLE_FIXED;
+            const u32 fixed = MessageWindow::TOGE_STYLE_SHOW | MessageWindow::TOGE_STYLE_FIXED;
+            if ((style & upFixed) == upFixed) {
+                if ((style & right) == right) {
+                    msg::Message* message = slot.m_Message.get();
+                    if (corner) {
+                        message->m_Toge.m_Fix = 0xb;
+                    } else {
+                        message->m_Toge.m_Fix = 0xd;
+                    }
+                } else if ((style & fixed) == fixed) {
+                    msg::Message* message = slot.m_Message.get();
+                    if (corner) {
+                        message->m_Toge.m_Fix = 0xa;
+                    } else {
+                        message->m_Toge.m_Fix = 0xc;
+                    }
+                }
+            } else if ((style & right) == right) {
+                if (corner) {
+                    slot.m_Message->m_Toge.m_Fix = 3;
+                } else {
+                    bool side = style & MessageWindow::TOGE_STYLE_SIDE;
+                    msg::Message* message = slot.m_Message.get();
+                    if (side) {
+                        message->m_Toge.m_Fix = 9;
+                    } else {
+                        message->m_Toge.m_Fix = 5;
+                    }
+                }
+            } else if ((style & autoFixed) == autoFixed) {
+                slot.m_Message->m_Toge.m_Fix = 7;
+            } else if ((style & fixed) == fixed) {
+                if (corner) {
+                    slot.m_Message->m_Toge.m_Fix = 2;
+                } else {
+                    bool side = style & MessageWindow::TOGE_STYLE_SIDE;
+                    msg::Message* message = slot.m_Message.get();
+                    if (side) {
+                        message->m_Toge.m_Fix = 8;
+                    } else {
+                        message->m_Toge.m_Fix = 4;
+                    }
+                }
+            }
+        }
+        slot.m_Message.get()->m_Toge.setDir(0);
+        slot.m_Message.get()->m_Toge.setDir(1);
+    }
+}
+
 // The Toge* settings made since the message opened, applied to its window now.
-// 0x710068e9d0
 static void TogeSetUpdate() {
     using ui::hud::MessageWindow;
     s32 window = as::Context::current()->m_InheritWork[0].refInt();
     ui::hud::MessageWindowManager* manager = ui::hud::g_MessageWindowManager;
+    MessageWindow& slot = manager->m_Windows[window];
     if (manager != nullptr) {
-        MessageWindow& slot = manager->m_Windows[window];
         if ((slot.m_Flags & MessageWindow::FLAG_OPEN) && slot.m_Request != 0 && slot.m_Owner != nullptr &&
-            *slot.m_Owner != nullptr) {
-            slot.m_TogeStyle = MessageWindow::TOGE_STYLE_SHOW | MessageWindow::TOGE_STYLE_FIXED;
-            msg::Message* message = slot.m_Message.get();
-            if (message != nullptr) {
-                u32 kind = s_TogeFlags & ~(TOGE_FIXED | TOGE_RIGHT | TOGE_UP | TOGE_2D | TOGE_SIDE | TOGE_CORNER);
-                if (kind < 4) {
-                    u16 style = MessageWindow::TOGE_STYLE_SHOW | MessageWindow::TOGE_STYLE_FIXED |
-                                MessageWindow::TOGE_STYLE_RIGHT;
-                    switch (kind) {
-                    case 0:
-                        slot.m_TogeStyle = MessageWindow::TOGE_STYLE_AUTO | MessageWindow::TOGE_STYLE_SHOW |
-                                           MessageWindow::TOGE_STYLE_FIXED;
-                        break;
-                    case TOGE_NONE:
-                        slot.m_TogeStyle = 0;
-                        break;
-                    case TOGE_NONE | TOGE_POS:
-                        style = MessageWindow::TOGE_STYLE_FIXED;
-                        // fall through
-                    case TOGE_POS:
-                        slot.m_TogeStyle = style;
-                        slot.m_TogePos = msg::pm2::g_TogePos;
-                        message->m_Toge.m_TargetSet = true;
-                        message->m_Toge.m_Visible = true;
-                        message->m_Toge.m_Target = slot.m_TogePos;
-                        break;
-                    }
-                }
-                u32 style = slot.m_TogeStyle;
-                if (s_TogeFlags & TOGE_FIXED) {
-                    style = (s_TogeFlags & TOGE_RIGHT) ? MessageWindow::TOGE_STYLE_SHOW | MessageWindow::TOGE_STYLE_FIXED |
-                                                             MessageWindow::TOGE_STYLE_RIGHT
-                                                       : MessageWindow::TOGE_STYLE_SHOW | MessageWindow::TOGE_STYLE_FIXED;
-                    style |= (s_TogeFlags >> 26 & MessageWindow::TOGE_STYLE_UP) |
-                             (s_TogeFlags >> 18 & MessageWindow::TOGE_STYLE_CORNER);
-                    slot.m_TogeStyle = style;
-                    if (s_TogeFlags & TOGE_SIDE) {
-                        style |= MessageWindow::TOGE_STYLE_SIDE;
-                        slot.m_TogeStyle = style;
-                    }
-                }
-                bool hide = false;
-                if (!(s_TogeFlags & TOGE_2D)) {
-                    if (style == 0) {
-                        slot.m_Message.get()->m_Toge.m_Visible = false;
-                        hide = true;
-                    }
-                } else {
-                    style |= MessageWindow::TOGE_STYLE_2D;
-                    slot.m_TogeStyle = style;
-                }
-                if (!hide) {
-                    // The fixed side of the tail (msg::Toge::m_Fix) for the style.
-                    bool corner = style & MessageWindow::TOGE_STYLE_CORNER;
-                    bool side = style & MessageWindow::TOGE_STYLE_SIDE;
-                    const u32 upFixed = MessageWindow::TOGE_STYLE_SHOW | MessageWindow::TOGE_STYLE_FIXED |
-                                        MessageWindow::TOGE_STYLE_UP;
-                    const u32 right = MessageWindow::TOGE_STYLE_SHOW | MessageWindow::TOGE_STYLE_FIXED |
-                                      MessageWindow::TOGE_STYLE_RIGHT;
-                    const u32 autoFixed = MessageWindow::TOGE_STYLE_AUTO | MessageWindow::TOGE_STYLE_SHOW |
-                                          MessageWindow::TOGE_STYLE_FIXED;
-                    const u32 fixed = MessageWindow::TOGE_STYLE_SHOW | MessageWindow::TOGE_STYLE_FIXED;
-                    if ((style & upFixed) == upFixed) {
-                        if ((style & right) == right) {
-                            slot.m_Message.get()->m_Toge.m_Fix = corner ? 0xb : 0xd;
-                        } else {
-                            slot.m_Message.get()->m_Toge.m_Fix = corner ? 0xa : 0xc;
-                        }
-                    } else if ((style & right) == right) {
-                        if (corner) {
-                            slot.m_Message.get()->m_Toge.m_Fix = 3;
-                        } else {
-                            slot.m_Message.get()->m_Toge.m_Fix = side ? 9 : 5;
-                        }
-                    } else if ((style & autoFixed) == autoFixed) {
-                        slot.m_Message.get()->m_Toge.m_Fix = 7;
-                    } else if ((style & fixed) == fixed) {
-                        if (!corner) {
-                            slot.m_Message.get()->m_Toge.m_Fix = side ? 8 : 4;
-                        } else {
-                            slot.m_Message.get()->m_Toge.m_Fix = 2;
-                        }
-                    }
-                }
-                // FIXME: whether the hidden tail skips these is not traced.
-                slot.m_Message.get()->m_Toge.setDir(0);
-                slot.m_Message.get()->m_Toge.setDir(1);
-            }
+            (*slot.m_Owner)->m_Label != nullptr) {
+            UpdateToge(slot);
         }
     }
     s_TogeFlags = 0;
@@ -1242,6 +1269,19 @@ static inline const char* BattleSpeaker(s32 index) {
     return reinterpret_cast<const char*>(static_cast<intptr_t>(index));
 }
 
+// The message index work of the plain PrintBattle: `indexVar` becomes an integer (as refInt), and the
+// speaker index and the window's work are taken again just before its type is set.
+// FAKE: Variable::refInt written out around an asm barrier (docs/FAKES.md): main takes the window's
+// address and the sxtw of `idx` between the clear and the store of the type.
+static inline s32& RefBattleIndex(as::Variable& indexVar, as::Variable& windowVar, s32 index, s64& idx, s32*& window) {
+    indexVar.clear();
+    idx = index;
+    FAKE_VALUE(idx);
+    window = &windowVar.m_Value.i;
+    indexVar.m_Type = as::Variable::TYPE_INT;
+    return indexVar.m_Value.i;
+}
+
 // The work of the battle Print natives: on the first call the message takes the settings of the
 // Toge*, Index* and voice natives, then it opens as unit `index`'s and its window is added to
 // g_MessageIndices, waiting until it closes (or for `waitFrame` frames when `HasWaitFrame`).
@@ -1258,23 +1298,36 @@ static inline __attribute__((always_inline)) void PrintBattleCore(s32 index, con
     s32& toge0 = togeVar.refInt();
     f32& x = as::Context::current()->m_NativeWorks[0].refFloat();
     f32& y = as::Context::current()->m_NativeWorks[1].refFloat();
-    f32& z = as::Context::current()->m_NativeWorks[2].refFloat();
+    // FAKE: asm barrier (docs/FAKES.md): PrintBattleParty takes `idx` (the sxtw) between the
+    // context fetch for `z` and its refFloat, as in main (the barrier on the s32 index, then the
+    // sxtw), so idx spills instead of the g_Manager GOT being rematerialised.
+    as::Context* zContext = as::Context::current();
+    s32 partyIndex = index;
+    if (IsParty) {
+        FAKE_VALUE(partyIndex);
+    }
+    s64 partyIdx = partyIndex;
+    f32& z = zContext->m_NativeWorks[2].refFloat();
     s32 localIndex = 0;
-    s32& otherIndex = (IsParty || AutoBlend) ? localIndex : as::Context::current()->m_NativeWorks[3].refInt();
+    s32& otherIndex = (IsParty || AutoBlend || Plain) ? localIndex : as::Context::current()->m_NativeWorks[3].refInt();
     // AutoBlend's natives fetch the context for the message index here, but take the index after `idx`.
     as::Context* msgContext = AutoBlend ? as::Context::current() : nullptr;
     // FAKE: asm barrier (docs/FAKES.md): for !HasWaitFrame, keep Clang 13's CodeGenPrepare from
-    // sinking `sxtw` (intptr_t(index)) past `voice` / `isFirstCall` to the `PrintCore` call site.
-    s64 idx = index;
-    if (!HasWaitFrame) {
+    // sinking `sxtw` (intptr_t(index)) past `voice` / `isFirstCall` to the `PrintCore` call site
+    // (the plain PrintBattle has its barrier in RefBattleIndex).
+    s64 idx = IsParty ? partyIdx : index;
+    if (AutoBlend) {
         FAKE_VALUE(idx);
     }
+    s32* plainWindow = nullptr;
+    s32& plainIndex =
+        Plain ? RefBattleIndex(as::Context::current()->m_NativeWorks[3], windowVar, index, idx, plainWindow) : otherIndex;
     // The plain PrintBattle takes the work references from the variables again here (after
     // `idx`), so the adds of their addresses follow the sxtw as in main.
-    s32& window = Plain ? windowVar.m_Value.i : window0;
+    s32& window = Plain ? *plainWindow : window0;
     s32& state = Plain ? stateVar.m_Value.i : state0;
     s32& toge = Plain ? togeVar.m_Value.i : toge0;
-    s32& msgIndex = AutoBlend ? msgContext->m_NativeWorks[3].refInt() : otherIndex;
+    s32& msgIndex = AutoBlend ? msgContext->m_NativeWorks[3].refInt() : plainIndex;
     as::string voice(msg::pm2::g_Voice.c_str());
     f32 pan = s_VoicePan;
     s32 localPhase = 0;

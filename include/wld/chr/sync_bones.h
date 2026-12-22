@@ -76,6 +76,7 @@ public:
         math::Mtx43 m_MtxE0;           // 0xe0
     };
 
+    SyncBones() : m_Frame(0), m_Setup(false), m_VisibleMode(0) {}
     // Frees the bones (inline in Chr::~Chr and Mobj::init).
     ~SyncBones() {
         for (size_t i = 0; i < m_Bones.size(); i++) {

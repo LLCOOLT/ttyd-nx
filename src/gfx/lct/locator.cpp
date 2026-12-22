@@ -180,6 +180,21 @@ __attribute__((noinline)) Locator* Manager::find(s32 boneIndex) {
     return add(boneIndex);
 }
 
+// The locator on bone `boneIndex` of `manager`, with its reference count raised, created if there is
+// none yet: Manager::add with the creating arm first, called from another unit, so that ThinLTO inlines
+// it only at the link (DefaultObj's constructor).
+Locator* AddLocator(Manager* manager, s32 boneIndex) {
+    Locator* locator = manager->findLocator(boneIndex);
+    if (locator == nullptr) {
+        locator = new Locator(manager, boneIndex);
+        locator->m_RefCount++;
+        manager->m_Locators.push_back(*locator);
+        return locator;
+    }
+    locator->m_RefCount++;
+    return locator;
+}
+
 // The locator on bone `boneIndex` of `manager`, or null: Manager::findLocator called from another
 // unit, so that ThinLTO inlines it only at the link (wld::btl::unit::Model::updateVisibility).
 Locator* FindLocator(Manager* manager, s32 boneIndex) {

@@ -2189,8 +2189,6 @@ direct _ZN3mri12g_PuniMaze17E
 direct _ZN3mri12g_PuniPathsAE
 direct _ZN3mri12g_PuniPathsBE
 direct _ZN3mri13g_PuniJoinFarE
-direct _ZN3mri13g_PuniSpotMapE
-direct _ZN3mri15g_PuniLongReachE
 direct _ZN3mri15g_PuniStarDisp1E
 direct _ZN3mri15g_PuniStarDisp2E
 direct _ZN3mri16g_PuniFallCheckCE
@@ -2229,7 +2227,6 @@ direct _ZN6jin_008g_MovingE
 direct _ZN6jin_0016g_HammerSePlayedE
 direct _ZN6jin_008g_FloorYE
 direct _ZN6jin_079g_TeresasE
-direct _ZN6las_058g_KaronsE
 direct _ZN6muj_0010g_TobiWorkE
 direct _ZN6tou_0210g_TouchVibE
 direct _ZN6tou_0211g_EntryFlagE
@@ -2240,6 +2237,8 @@ direct g_BlendMMDataRes
 direct g_SinTableDeg
 # The colour copy for one model: main keeps no all_model argument (the all-models copy is inlined into SetAllModel_AlbedoAndEmission).
 local _Z29SetAlbedoAndEmission_InternalN3wld3chr9ChrHandleEbRN4math4Vec3Efff
+# DirectEmotionBalloonCtrl: main drops its view argument (the three Direct*Wait natives pass the same one).
+local _Z24DirectEmotionBalloonCtrlRKN4math4Vec3EN3wld3chr18EmotionBalloonTypeEfbNS4_22EmotionBalloonViewTypeE
 # data_Nozzle (StageWork::init), loaded by LoadData, which is not written that far yet.
 direct _ZN3wld3chr16s_FootprintsDataE
 direct _ZN3wld3fld6player9g_KeyLockE

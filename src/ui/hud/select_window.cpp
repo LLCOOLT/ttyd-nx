@@ -11,6 +11,7 @@
 
 #include "as/manager.h"
 #include "as/string.h"
+#include "fake.h"
 #include "gfx/anim/anim_set.h"
 #include "gfx/lct/locator.h"
 #include "gfx/manager.h"
@@ -842,8 +843,11 @@ __attribute__((always_inline)) inline void SettingStateCursor(WinWork* wp, Layer
 // Applies `level` to the vibration config and gauge animation frame.
 __attribute__((always_inline)) inline void SettingVibeApplyLevel(s32 level) {
     pouch::g_PouchData->config.configVibe = level;
-    hid::g_Manager->m_JoyVibration->setStrength(level);
-    SetGaugeFrame(g_WinModel.m_SettingVibe, static_cast<f32>(level + 2));
+    s32 index = level + 2;
+    // FAKE: main does not know that the index is 0 to 3 here and keeps setStrength's index test.
+    FAKE_VALUE(index);
+    hid::g_Manager->m_JoyVibration->setStrength(index - 2);
+    SetGaugeFrame(g_WinModel.m_SettingVibe, static_cast<f32>(index));
 }
 
 // 0x7100995230
@@ -873,8 +877,8 @@ s32 winSettingVibeMain(WinWork* wp) {
     apply_vibe:
         SettingVibeApplyLevel(std::max(step, -2));
     // FAKE: branch hint (docs/FAKES.md): main keeps setStrength and playAnim calls here, a cold
-    // call site the inliner skips.
-    } else if (__builtin_expect((trigger & WIN_KEY_A) != 0, 0)) {
+    // call site the inliner skips; the probability sets the block frequencies' rounding.
+    } else if (__builtin_expect_with_probability((trigger & WIN_KEY_A) != 0, 0, 0.75)) {
         hid::g_Manager->m_JoyVibration->setStrength(prev);
         snd::se::Play("", "VIB_Sin_80_W1_FO_V", snd::Fade(0.0f), 0.0f, 1.0f);
         std::string test = "Wdw_Setting_Vibe_Test" + std::to_string(pouch::g_PouchData->config.configVibe + 3);
@@ -1598,15 +1602,16 @@ bool IsCompleteBadge() {
     const wld::fld::item::ItemData* items = GetItemTable();
     // The same loops as IsCompleteCooking: main keeps the "more to come" flag (cset lo) and returns its
     // inverse, with the empty table's path joining it as false (mov w28, wzr; mvn).
-    // Still off: main counts the loop down from the count (subs x24); ours compares the index with it.
-    s64 count = 0;
+    // `last` is the index of the table's last entry; an empty table has none.
+    size_t last = -1;
+    bool more = false;
     if (items != nullptr && items[0].id != nullptr) {
         do {
-            count++;
-        } while (items[count].id != nullptr);
+            last++;
+        } while (items[last + 1].id != nullptr);
+        more = true;
     }
-    s64 i = 0;
-    bool more = i < count;
+    size_t i = 0;
     while (more) {
         const wld::fld::item::ItemData* item = &GetItemTable()[i];
         if (item != nullptr && IsBadgeKind(item->kind) && item->kindOrder >= 0 &&
@@ -1614,8 +1619,7 @@ bool IsCompleteBadge() {
             !IsItemCollected(item->id)) {
             break;
         }
-        more = i < count - 1;
-        i++;
+        more = i++ < last;
     }
     return !more;
 }
@@ -1623,21 +1627,22 @@ bool IsCompleteBadge() {
 // 0x710099fa80
 bool IsCompleteCooking() {
     const wld::fld::item::ItemData* items = GetItemTable();
-    s64 count = 0;
+    // `last` is the index of the table's last entry; an empty table has none.
+    size_t last = -1;
+    bool more = false;
     if (items != nullptr && items[0].id != nullptr) {
         do {
-            count++;
-        } while (items[count].id != nullptr);
+            last++;
+        } while (items[last + 1].id != nullptr);
+        more = true;
     }
-    s64 i = 0;
-    bool more = i < count;
+    size_t i = 0;
     while (more) {
         const wld::fld::item::ItemData* item = &GetItemTable()[i];
         if (item != nullptr && item->kind == ITEM_KIND_RECIPE && !IsItemCollected(item->id)) {
             break;
         }
-        more = i + 1 < count;
-        i++;
+        more = i++ < last;
     }
     return !more;
 }
@@ -1685,13 +1690,15 @@ void winLogFoodListOpen(WinWork* wp) {
 }
 
 // 0x71009a1240
-void winLogBadgeListUpdate(WinWork* wp) {
+// FAKE: noinline (docs/FAKES.md): main calls it out of line from winLogListUpdate.
+__attribute__((noinline)) void winLogBadgeListUpdate(WinWork* wp) {
     winLogListUnitsUpdate(wp, 0, wp->logBadgeList.top, 7);
     winLogListScrollBar(wp, wp->logBadgeList.top, (wp->logBadgeList.count - 1) / 7 + 1, 3);
 }
 
 // 0x71009a12a0
-void winLogFoodListUpdate(WinWork* wp) {
+// FAKE: noinline (docs/FAKES.md): main calls it out of line from winLogListUpdate.
+__attribute__((noinline)) void winLogFoodListUpdate(WinWork* wp) {
     winLogListUnitsUpdate(wp, 1, wp->logFoodList.top, 7);
     winLogListScrollBar(wp, wp->logFoodList.top, (wp->logFoodList.count - 1) / 7 + 1, 3);
 }
@@ -3552,7 +3559,7 @@ struct NewsEntry {
     const char* event;
 };
 extern NewsEntry g_KetiNews[];
-extern const NewsEntry g_PerfectNews[];
+extern NewsEntry g_PerfectNews[];
 struct Data {
     Entry* m_Entries;
     s32 m_Count;
@@ -3692,38 +3699,40 @@ void SelectWindow::setupRows() {
     if (work->rowHeight == 0.0f) {
         work->rowHeight = 74.0f;
     }
-    for (s32 i = 0; i < work->itemCount; i++) {
-        if (!IsRowShown(m_Work, i)) {
-            continue;
-        }
-        s32 kind = m_Work->getKindIndex();
-        std::string lct = RowLocator(i);
-        if (!m_WindowLayer.m_Parts.empty()) {
-            m_WindowLayer.showLocator(lct.c_str());
-            const char* price;
-            switch (kind) {
-            case WINMGR_SELECT_SHOP_SELL:
-            case WINMGR_SELECT_MODE_BADGEBUY:
-            case WINMGR_SELECT_MODE_BADGESELL:
-            case WINMGR_SELECT_MODE_BOTTAKURUCHANGE:
-            case WINMGR_SELECT_MODE_BOTTAKURU100:
-            case WINMGR_SELECT_MODE_BOTTAKURU_WIN:
-            case WINMGR_SELECT_MODE_BOTTAKURU_DOU:
-                price = "Price_Coin";
-                break;
-            case WINMGR_SELECT_MODE_BADGECHANGE:
-                price = "Price_StarPiece";
-                break;
-            case WINMGR_SELECT_MODE_BTERESACHANGE:
-                price = "Price_Monte";
-                break;
-            default:
-                price = "Price_Off";
-                break;
+    if (work->itemCount > 0) {
+        for (s32 i = 0; i < work->itemCount; i++) {
+            if (!IsRowShown(m_Work, i)) {
+                continue;
             }
-            playRowAnim(i, "Default", 0, -1);
-            playRowAnim(i, price, 3, -1);
-            playRowAnim(i, "Icon_On", 4, -1);
+            s32 kind = m_Work->getKindIndex();
+            std::string lct = RowLocator(i);
+            if (!m_WindowLayer.m_Parts.empty()) {
+                m_WindowLayer.showLocator(lct.c_str());
+                const char* price;
+                switch (kind) {
+                case WINMGR_SELECT_SHOP_SELL:
+                case WINMGR_SELECT_MODE_BADGEBUY:
+                case WINMGR_SELECT_MODE_BADGESELL:
+                case WINMGR_SELECT_MODE_BOTTAKURUCHANGE:
+                case WINMGR_SELECT_MODE_BOTTAKURU100:
+                case WINMGR_SELECT_MODE_BOTTAKURU_WIN:
+                case WINMGR_SELECT_MODE_BOTTAKURU_DOU:
+                    price = "Price_Coin";
+                    break;
+                case WINMGR_SELECT_MODE_BADGECHANGE:
+                    price = "Price_StarPiece";
+                    break;
+                case WINMGR_SELECT_MODE_BTERESACHANGE:
+                    price = "Price_Monte";
+                    break;
+                default:
+                    price = "Price_Off";
+                    break;
+                }
+                playRowAnim(i, "Default", 0, -1);
+                playRowAnim(i, price, 3, -1);
+                playRowAnim(i, "Icon_On", 4, -1);
+            }
         }
     }
     m_BuildStep++;

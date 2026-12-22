@@ -18,9 +18,17 @@
 namespace gfx {
 namespace models {
 
+// A state and the work memory it is given (name invented). Main takes each memory's address right
+// before its state's constructor call, as the inlined constructor of such a pair does.
+template <class State, size_t MemorySize>
+struct StateWithMemory {
+    u8 m_Memory[MemorySize];
+    State m_State;
+};
+
 class FillObj : public ModelObj {
 public:
-    // Not decompiled yet (0x7100271618); `name` is the object's, "<noname>" for null.
+    // `name` is the object's, "<noname>" for null (0x7100271618).
     FillObj(Manager* manager, SceneObj* scene, const char* const& name);
     ~FillObj() override;  // 0x7100271ccc
     void calcWorld() override {}  // 0x7100271eb4
@@ -31,11 +39,13 @@ public:
     // Draws the full-screen quad in the fill colour (0x7100271eb8).
     void draw(CommandBuffer& buffer) override;
 
+    // Creates the render states and fills the buffers from m_Memory (name invented; inlined into the
+    // constructor).
+    void initializeStates();
+
     u8 pad_5d0[0x5d8 - 0x5d0];
-    u8 m_VertexStateMemory[0x48];               // 0x5d8: given to m_VertexState
-    nn::gfx::VertexState m_VertexState;         // 0x620
-    u8 m_BlendStateMemory[0x8];                 // 0x640: given to m_BlendState
-    nn::gfx::BlendState m_BlendState;           // 0x648
+    StateWithMemory<nn::gfx::VertexState, 0x48> m_VertexState;  // 0x5d8: the state is at 0x620
+    StateWithMemory<nn::gfx::BlendState, 0x8> m_BlendState;     // 0x640: the state is at 0x648
     nn::gfx::DepthStencilState m_DepthStencilState;  // 0x670
     nn::gfx::RasterizerState m_RasterizerState;      // 0x68c
     u8 pad_6bc[0x6c0 - 0x6bc];

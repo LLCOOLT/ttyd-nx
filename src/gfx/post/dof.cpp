@@ -90,6 +90,14 @@ void InitializeStaticBuffer(nn::gfx::Buffer* buffer, nn::gfx::Device* device, Gp
     buffer->Unmap();
 }
 
+// The NVN state of the object's depth-stencil state.
+// FAKE (docs/FAKES.md): reached by byte offset. main forms the address again in Dof::draw's last block
+// instead of keeping the one it bound earlier; `&m_DepthStencil` is folded into that one.
+NVNdepthStencilState* GetNvnState(ScreenSpaceObj* object) {
+    return reinterpret_cast<NVNdepthStencilState*>(reinterpret_cast<u8*>(object) +
+                                                   offsetof(ScreenSpaceObj, m_DepthStencil));
+}
+
 }  // namespace
 
 // The CoC target, at the 1600x900 the scene is drawn at, and the scene's colour copy for the
@@ -272,50 +280,55 @@ Dof::~Dof() {
 // with the far-only optimization a box masks the stencil first so that only the far pixels are blurred.
 void Dof::draw(CommandBuffer& buffer) {
     nn::gfx::DescriptorSlot sceneSlot = std::shared_ptr<FrameBuffer>(m_Manager->m_FrameBuffer)->getColorSlot(0);
-    nn::gfx::DescriptorSlot depthSlot =
-        std::shared_ptr<FrameBuffer>(m_Manager->m_FrameBuffer)->getDepthBuffer()->getSlot();
+    nn::gfx::DescriptorSlot depthSlot = std::shared_ptr<FrameBuffer>(m_Manager->m_FrameBuffer)->getDepthSlot();
     nn::gfx::DescriptorSlot cocSlot = m_Buffer->m_Coc->getSlot();
     nn::gfx::DescriptorSlot blur1Slot = m_Buffer->m_Blur1->getSlot();
     nn::gfx::DescriptorSlot secondSlot = std::shared_ptr<FrameBuffer>(m_Manager->m_FrameBuffer)->getColorSlot(1);
 
-    buffer.current().ClearColor(m_Buffer->m_Coc->m_Targets.get(), 0.0f, 0.0f, 0.0f, 0.0f, nullptr);
-    buffer.current().ClearColor(m_Buffer->m_Blur1->m_Targets.get(), 0.0f, 0.0f, 0.0f, 0.0f, nullptr);
+    {
+        s32 current = buffer.m_Current;
+        ColorBuffer* target = m_Buffer->m_Coc.get();
+        buffer.m_Buffers[current].ClearColor(target->m_Targets.get(), 0.0f, 0.0f, 0.0f, 0.0f, nullptr);
+    }
+    {
+        s32 current = buffer.m_Current;
+        ColorBuffer* target = m_Buffer->m_Blur1;
+        buffer.m_Buffers[current].ClearColor(target->m_Targets.get(), 0.0f, 0.0f, 0.0f, 0.0f, nullptr);
+    }
     buffer.current().SetBlendState(&m_Blend);
     buffer.current().SetDepthStencilState(&m_DepthStencil);
     buffer.current().SetRasterizerState(&m_Rasterizer);
     {
         nn::gfx::GpuAddress address;
         m_Camera->m_Uniform.getGpuAddress(&address);
-        buffer.current().SetConstantBuffer(2, nn::gfx::ShaderStage_Vertex, address, 0x1f0);
-        buffer.current().SetConstantBuffer(2, nn::gfx::ShaderStage_Pixel, address, 0x1f0);
-        m_ParamBuffer.getGpuAddress(&address);
-        buffer.current().SetConstantBuffer(4, nn::gfx::ShaderStage_Vertex, address, 0x20);
-        buffer.current().SetConstantBuffer(4, nn::gfx::ShaderStage_Pixel, address, 0x20);
+        nn::gfx::CommandBuffer& commands = buffer.current();
+        commands.SetConstantBuffer(2, nn::gfx::ShaderStage_Vertex, address, 0x1f0);
+        commands.SetConstantBuffer(2, nn::gfx::ShaderStage_Pixel, address, 0x1f0);
     }
+    m_ParamBuffer.bindVertexPixel(buffer, 4, 0x20);
     nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_PRIMITIVES_BIT | NVN_BARRIER_INVALIDATE_TEXTURE_BIT);
 
     if (m_OnlyFarOptimization) {
         // Only the depth target: the box writes the stencil of the far pixels.
-        {
-            std::shared_ptr<FrameBuffer> frame = m_Manager->m_FrameBuffer;
-            nn::gfx::DepthStencilView* depth = frame->getDepthTarget();
-            if (depth != nullptr) {
-                nvnCommandBufferSetRenderTargets(buffer.currentNvn(), 0, nullptr, nullptr,
-                                                 depth->ToData()->pNvnTexture, depth->ToData()->pNvnTextureView);
-            }
-        }
+        std::shared_ptr<FrameBuffer>(m_Manager->m_FrameBuffer)->setDepthTarget(buffer);
         m_Manager->setScreenViewport(buffer);
-        m_Shaders[SHADER_MASK]->load(buffer.current());
+        m_Shaders[SHADER_MASK]->m_Program->Load(&buffer.current());
         buffer.current().SetDepthStencilState(&m_StencilWrite);
         buffer.current().SetRasterizerState(&m_MaskRasterizer);
         buffer.current().SetVertexState(&m_VertexLayout.m_State);
-        nn::gfx::GpuAddress vertices;
-        m_VertexBuffer.GetGpuAddress(&vertices);
-        buffer.current().SetVertexBuffer(0, vertices, 0xc, m_VertexCount * 0xc);
-        nn::gfx::GpuAddress indices;
-        m_IndexBuffer.GetGpuAddress(&indices);
-        buffer.current().DrawIndexed(nn::gfx::PrimitiveTopology_TriangleList, nn::gfx::IndexFormat_Uint32, indices,
-                                     m_IndexCount, 0);
+        {
+            nn::gfx::GpuAddress vertices;
+            m_VertexBuffer.GetGpuAddress(&vertices);
+            s32 current = buffer.m_Current;
+            size_t size = m_VertexCount * 0xc;
+            buffer.m_Buffers[current].SetVertexBuffer(0, vertices, 0xc, size);
+        }
+        {
+            nn::gfx::GpuAddress indices;
+            m_IndexBuffer.GetGpuAddress(&indices);
+            buffer.current().DrawIndexed(nn::gfx::PrimitiveTopology_TriangleList, nn::gfx::IndexFormat_Uint32,
+                                         indices, m_IndexCount, 0);
+        }
         nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_PRIMITIVES_BIT);
     }
 
@@ -328,7 +341,7 @@ void Dof::draw(CommandBuffer& buffer) {
     nn::gfx::DepthStencilView* depth;
     {
         std::shared_ptr<FrameBuffer> frame = m_Manager->m_FrameBuffer;
-        depth = frame->getDepthTarget();
+        depth = frame->getDepthBuffer()->m_Targets.get();
     }
 
     // The CoC pass: the depth key and the coc into the coc target.
@@ -336,7 +349,7 @@ void Dof::draw(CommandBuffer& buffer) {
         const nn::gfx::ColorTargetView* target = m_Buffer->m_Coc->m_Targets.get();
         buffer.current().SetRenderTargets(1, &target, depth);
     }
-    m_Shaders[SHADER_COC]->load(buffer.current());
+    m_Shaders[SHADER_COC]->m_Program->Load(&buffer.current());
     buffer.current().SetTextureAndSampler(1, nn::gfx::ShaderStage_Pixel, depthSlot, m_Sampler.m_Slot);
     buffer.current().SetTextureAndSampler(2, nn::gfx::ShaderStage_Pixel, secondSlot, m_Sampler.m_Slot);
     nvnCommandBufferDrawArrays(buffer.currentNvn(), NVN_DRAW_PRIMITIVE_TRIANGLES, 0, 3);
@@ -347,7 +360,7 @@ void Dof::draw(CommandBuffer& buffer) {
         const nn::gfx::ColorTargetView* target = m_Buffer->m_Blur1->m_Targets.get();
         buffer.current().SetRenderTargets(1, &target, depth);
     }
-    m_Shaders[SHADER_BLUR1]->load(buffer.current());
+    m_Shaders[SHADER_BLUR1]->m_Program->Load(&buffer.current());
     buffer.current().SetTextureAndSampler(0, nn::gfx::ShaderStage_Pixel, sceneSlot, m_Sampler.m_Slot);
     buffer.current().SetTextureAndSampler(1, nn::gfx::ShaderStage_Pixel, cocSlot, m_Sampler.m_Slot);
     nvnCommandBufferDrawArrays(buffer.currentNvn(), NVN_DRAW_PRIMITIVE_TRIANGLES, 0, 3);
@@ -355,15 +368,16 @@ void Dof::draw(CommandBuffer& buffer) {
 
     // The second blur: the first blur's result into the frame buffer, by the coc.
     m_Manager->setFrameBufferView(buffer);
-    m_Shaders[SHADER_BLUR2]->load(buffer.current());
+    m_Shaders[SHADER_BLUR2]->m_Program->Load(&buffer.current());
     buffer.current().SetTextureAndSampler(0, nn::gfx::ShaderStage_Pixel, blur1Slot, m_Sampler.m_Slot);
     buffer.current().SetTextureAndSampler(1, nn::gfx::ShaderStage_Pixel, cocSlot, m_Sampler.m_Slot);
     if (m_OnlyFarOptimization) {
-        // FIXME: main changes the stencil operations of the NVN state in place around the bind.
-        NVNdepthStencilState* state = m_DepthStencil.GetNvnDepthStencilState();
+        // The stencil operations of the NVN state are changed in place around the bind: the far pixels'
+        // stencil is cleared while they are drawn.
+        NVNdepthStencilState* state = GetNvnState(this);
         nvnDepthStencilStateSetStencilOp(state, NVN_FACE_FRONT, NVN_STENCIL_OP_ZERO, NVN_STENCIL_OP_ZERO,
                                          NVN_STENCIL_OP_ZERO);
-        buffer.current().SetDepthStencilState(&m_DepthStencil);
+        buffer.current().SetDepthStencilState(reinterpret_cast<nn::gfx::DepthStencilState*>(state));
         nvnDepthStencilStateSetStencilOp(state, NVN_FACE_FRONT, NVN_STENCIL_OP_KEEP, NVN_STENCIL_OP_KEEP,
                                          NVN_STENCIL_OP_KEEP);
     }

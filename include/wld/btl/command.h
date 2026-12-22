@@ -424,5 +424,9 @@ public:
     s32 m_Work1F5C = 0;  // 0x1f5c: not traced
 };
 
+// Whether the menus take input now: the menu's event started, or the ring stands still.
+// FAKE: not in main, which inlines it (src/wld/btl/sub.cpp); see docs/FAKES.md.
+__attribute__((visibility("hidden"))) bool BtlIsCommandInputReady();
+
 }  // namespace btl
 }  // namespace wld

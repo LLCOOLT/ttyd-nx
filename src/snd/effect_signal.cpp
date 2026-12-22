@@ -168,8 +168,11 @@ void EffectSignal::UpdateChannels() {
             // Stop the effects whose end frame was passed.
             for (s32 j = 0; j < channel.m_ElementNum; j++) {
                 Element& element = channel.m_Elements[j];
-                if (element.m_Entry != nullptr && element.m_Entry->endFrame != 0 && from < element.m_Entry->endFrame &&
-                    element.m_Entry->endFrame <= to) {
+                const data::EffectSignalEntry* stopped = element.m_Entry;
+                if (stopped == nullptr || stopped->endFrame == 0) {
+                    continue;
+                }
+                if (from < stopped->endFrame && stopped->endFrame <= to) {
                     if (element.m_Effect != nullptr) {
                         element.m_Effect->fade();
                         m_Factory->destroy(element.m_Effect);
@@ -180,54 +183,59 @@ void EffectSignal::UpdateChannels() {
                 }
             }
             // Start the effects whose frame was passed.
-            const data::EffectSignalEntry* entries = channel.m_Data->entries;
-            s32 entryNum = channel.m_Data->entryNum;
-            for (s32 j = 0; j < entryNum; j++) {
-                const data::EffectSignalEntry& entry = entries[j];
-                if (entry.kind != data::EffectSignalEntry::KIND_EFFECT) {
-                    continue;
-                }
-                Element& element = channel.m_Elements[j];
-                bool restart = false;
-                if (!element.m_IsStarted && entry.frame == 0) {
-                    restart = channel.m_IsRestarted;
-                }
-                bool due = (from < entry.frame && entry.frame <= to) || restart;
-                if (!m_IgnoresConsole) {
-                    if (entry.console == data::EffectSignalEntry::CONSOLE_DOCKED) {
-                        due = g_Proxy->GetOutputMode() != data::EffectSignalEntry::CONSOLE_HANDHELD && due;
-                    } else if (entry.console == data::EffectSignalEntry::CONSOLE_HANDHELD) {
-                        due = g_Proxy->GetOutputMode() != data::EffectSignalEntry::CONSOLE_DOCKED && due;
-                    }
-                }
-                if (!due) {
-                    continue;
-                }
-                if (entry.isDebug) {
-                    char buf[0x40];
-                    Sprintf(buf, sizeof(buf), "%s%s", entry.name, m_Suffix);
-                    m_DebugState = 1;
-                    std::strcpy(m_DebugName, buf);
-                    continue;
-                }
-                bool started = element.m_IsStarted;
-                if (entry.keepsPlaying) {
-                    if (started) {
+            const data::EffectSignalData* data = channel.m_Data;
+            s32 entryNum = data->entryNum;
+            bool& isRestarted = channel.m_IsRestarted;
+            if (entryNum > 0) {
+                const data::EffectSignalEntry* entries = data->entries;
+                for (s32 j = 0; j < entryNum; j++) {
+                    Element& element = channel.m_Elements[j];
+                    const data::EffectSignalEntry& entry = entries[j];
+                    if (entry.kind != data::EffectSignalEntry::KIND_EFFECT) {
                         continue;
                     }
-                    element.m_Entry = &entry;
-                } else {
-                    element.m_Entry = &entry;
-                    if (started && !entry.isLooped && element.m_Effect != nullptr) {
-                        element.m_Effect->fade();
-                        m_Factory->destroy(element.m_Effect);
-                        element.m_Effect = nullptr;
+                    bool restart = false;
+                    if (!element.m_IsStarted && entry.frame == 0) {
+                        restart = isRestarted;
                     }
+                    bool due = (from < entry.frame && entry.frame <= to) || restart;
+                    if (!m_IgnoresConsole) {
+                        if (entry.console == data::EffectSignalEntry::CONSOLE_HANDHELD) {
+                            due = g_Proxy->GetOutputMode() != data::EffectSignalEntry::CONSOLE_DOCKED && due;
+                        } else if (entry.console == data::EffectSignalEntry::CONSOLE_DOCKED) {
+                            due = g_Proxy->GetOutputMode() != data::EffectSignalEntry::CONSOLE_HANDHELD && due;
+                        }
+                    }
+                    if (!due) {
+                        continue;
+                    }
+                    if (entry.isDebug) {
+                        char buf[0x40];
+                        Sprintf(buf, sizeof(buf), "%s%s", entry.name, m_Suffix);
+                        m_DebugState = 1;
+                        std::strcpy(m_DebugName, buf);
+                        continue;
+                    }
+                    bool keepsPlaying = entry.keepsPlaying;
+                    bool started = element.m_IsStarted;
+                    if (keepsPlaying) {
+                        if (started) {
+                            continue;
+                        }
+                        element.m_Entry = &entry;
+                    } else {
+                        element.m_Entry = &entry;
+                        if (started && !entry.isLooped && element.m_Effect != nullptr) {
+                            element.m_Effect->fade();
+                            m_Factory->destroy(element.m_Effect);
+                            element.m_Effect = nullptr;
+                        }
+                    }
+                    CreateEffect(&channel, &element, &entry);
+                    element.m_IsStarted = true;
                 }
-                CreateEffect(&channel, &element, &entry);
-                element.m_IsStarted = true;
             }
-            channel.m_IsRestarted = false;
+            isRestarted = false;
         }
         // Move the effects that follow the target.
         for (s32 j = 0; j < channel.m_ElementNum; j++) {
@@ -241,17 +249,12 @@ void EffectSignal::UpdateChannels() {
                 continue;
             }
             fnd::Vec3 pos = m_Target->getPosition();
-            f32 x, y, z;
             if (entry->offset[0] != 0.0f || entry->offset[1] != 0.0f || entry->offset[2] != 0.0f) {
-                x = pos.x + entry->offset[0];
-                y = pos.y + entry->offset[1];
-                z = pos.z + entry->offset[2];
+                f32 x = pos.x, y = pos.y, z = pos.z;
+                effect->setPosition(x + entry->offset[0], y + entry->offset[1], z + entry->offset[2]);
             } else {
-                x = pos.x;
-                y = pos.y;
-                z = pos.z;
+                effect->setPosition(pos.x, pos.y, pos.z);
             }
-            effect->setPosition(x, y, z);
         }
     }
 }

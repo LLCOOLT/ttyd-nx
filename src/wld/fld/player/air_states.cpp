@@ -124,9 +124,9 @@ void AirDown::enter(Player* player) {
         if (!(statusFlags & chr::STATUS_AIRBORNE)) {
             if (player->isYoshiRide() &&
                 pouch::g_PouchData->isSlowGo()) {
-                player->changeAnime("乗せてふんばりノロノロ", 0.0f, 0, false, false);
+                player->changeAnime("乗せてふんばりノロノロ", 0, 0.0f, false, false);
             } else if (!player->m_FixAnime) {
-                player->changeAnime("ジャンプ下り", 0.0f, 0, false, false);
+                player->changeAnime("ジャンプ下り", 0, 0.0f, false, false);
             }
         }
     }
@@ -155,6 +155,67 @@ void AirDown::enter(Player* player) {
     m_Once = false;
 }
 
+// The body stood on the ground `frames` frames ago; with 0, it stands there now.
+static inline bool IsHitObjOnGround(const chr::HitObj& hit, const s32& frames) {
+    if (frames != 0) {
+        return ((hit.groundHistory >> (frames - 1)) & 1) != 0;
+    }
+    return !(hit.m_Airborne || hit.m_Rising);
+}
+
+// Whether two animation names are the same, as an int: main tests the result with `cbz w`, where a
+// bool result gives `eor; tbnz`.
+static inline s32 IsSameName(std::string_view a, std::string_view b) {
+    if (a.size() != b.size()) {
+        return 0;
+    }
+    return a.compare(b) == 0;
+}
+
+// The fall started in the walk or run state (Player::m_FallFromWalk).
+static inline bool IsFallFromWalk(const Player* player) {
+    return player->m_FallFromWalk;
+}
+
+// In the air and falling faster than MoveWork::jumpFallSpeed. Not static: a file-local helper gets
+// the speed as a value, and the compare then takes its operands the other way round.
+inline bool IsFallingFast(const Player& player) {
+    return (player.m_StatusFlags & chr::STATUS_AIRBORNE) && player.m_Jump.params[0] < g_MoveWork.jumpFallSpeed;
+}
+
+static inline f32 GetPositionY(const Player* player) {
+    return player->m_Position.get_y();
+}
+
+// Puts the player at the origin, keeping the last set position as the previous one.
+static inline void PlaceAtOrigin(Player* player) {
+    math::Vec3 setPos = player->m_SetPos;
+    player->m_Position = math::Vec3(0.0f, 0.0f, 0.0f);
+    player->m_SetPos = math::Vec3(0.0f, 0.0f, 0.0f);
+    player->m_SetPosPrev = setPos;
+}
+
+// Bowser's feet are in the water of a 2D stage ("BB_Water").
+static inline bool IsKoopaFeetInWater(Player* player) {
+    if (!player->m_Koopa2D) {
+        return false;
+    }
+    math::Vec3 pos = player->m_Position;
+    return !col::FindHitShape("BB_Water", pos, 0.0f).empty();
+}
+
+// The same at his height scaled by MoveWork::koopaWaterCheckScale.
+static inline bool IsKoopaBodyInWater(Player* player) {
+    if (!player->m_Koopa2D) {
+        return false;
+    }
+    math::Vec3 base = player->m_Position;
+    PlayerStyle* style = player->m_Style.get();
+    f32 height = style->m_HitSize.get_y() * 2.0f + style->m_HitOffsetY;
+    math::Vec3 pos = base + math::Vec3(0.0f, height * g_MoveWork.koopaWaterCheckScale, 0.0f);
+    return !col::FindHitShape("BB_Water", pos, 0.0f).empty();
+}
+
 // 0x710051625c
 void AirDown::update(Player* player) {
     if ((sys::GetActiveSystemFlags() & sys::SYSTEM_FLAG_MENU) != 0) {
@@ -165,7 +226,7 @@ void AirDown::update(Player* player) {
     player->getStateManager()->updateHeight();
     player->getStateManager()->updateStickMove();
     player->getStateManager()->updateAirStick();
-    if (player->m_FallFromWalk) {
+    if (IsFallFromWalk(player)) {
         if (player->isPeraType(chr::PERA_SLIT)) {
             player->m_FallFromWalk = false;
             if (player->m_HitObj != nullptr) {
@@ -179,52 +240,39 @@ void AirDown::update(Player* player) {
                 player->m_HitObj->fallFromWalk = false;
             }
         }
-        bool onGround;
-        if (jump->groundFrames != 0) {
-            onGround = ((player->m_HitObj->groundHistory >> (jump->groundFrames - 1)) & 1) != 0;
-        } else {
-            onGround = !(player->m_HitObj->m_Airborne || player->m_HitObj->m_Rising);
-        }
-        if (!onGround) {
+        if (!IsHitObjOnGround(*player->m_HitObj, jump->groundFrames)) {
             player->m_FallFromWalk = false;
             player->m_HitObj->fallFromWalk = false;
         }
         if (!(player->m_Flags->event & 0x400000) && player->getStateManager()->isStartJump() &&
             !(player->m_StatusFlags & chr::STATUS_NO_HIT_MAP)) {
-            bool canJump;
-            if (jump->groundFrames != 0) {
-                canJump = ((player->m_HitObj->groundHistory >> (jump->groundFrames - 1)) & 1) != 0;
-            } else {
-                canJump = !(player->m_HitObj->m_Airborne || player->m_HitObj->m_Rising);
-            }
-            if (canJump) {
-                ChangeForce(player->getStateManager(), STATE_JUMP, false);
+            if (IsHitObjOnGround(*player->m_HitObj, jump->groundFrames)) {
+                player->getStateManager()->change(STATE_JUMP, false);
                 player->m_Flags->action |= 0x40;
             }
         }
     }
-    if ((player->m_StatusFlags & chr::STATUS_JUMP) &&
-        player->m_Jump.params[0] < g_MoveWork.jumpFallSpeed &&
-        std::string_view(player->m_ModelLoads.m_AnimeNames[0].c_str()) == "ジャンプ") {
-        player->changeAnime("ジャンプ下り", 0.0f, 0, false, false);
+    bool isJump = IsSameName(player->m_ModelLoads.m_AnimeNames[0].c_str(), "ジャンプ");
+    if (IsFallingFast(*player) && isJump) {
+        player->changeAnime("ジャンプ下り", 0, 0.0f, false, false);
     }
     f32 damping = g_MoveWork.heightDamping;
-    if (damping != 0.0f) {
-        if (std::string_view(player->m_ModelLoads.m_AnimeNames[0].c_str()) != "隙間入る上") {
-            player->changeAnime("隙間入る上", 0.0f, 0, false, false);
-        }
+    if (damping != 0.0f && std::string_view(player->m_ModelLoads.m_AnimeNames[0].c_str()) != "隙間入る上") {
+        player->changeAnime("隙間入る上", 0, 0.0f, false, false);
     } else if (damping == 0.0f && std::string_view(player->m_ModelLoads.m_AnimeNames[0].c_str()) == "隙間入る上") {
-        player->changeAnime("ジャンプ下り", 0.0f, 0, false, false);
+        player->changeAnime("ジャンプ下り", 0, 0.0f, false, false);
     }
-    m_Time += sys::time::g_TimeManager->m_Timers[sys::time::TIMER_FIELD].m_Rate;
-    f32 y = player->m_Position.get_y();
-    std::shared_ptr<collision::hit::CheckCTree> tree = g_CollisionScene->m_Scene->m_Tree;
-    f32 bottom = tree->m_MeshData->m_Scene->m_Mesh.m_Min.get_y();
-    if (m_Time >= 180.0f && y < bottom - 5.0f && !g_MoveWork.collideSilhouette) {
-        math::Vec3 setPos = player->m_SetPos;
-        player->m_Position = math::Vec3(0.0f, 0.0f, 0.0f);
-        player->m_SetPos = math::Vec3(0.0f, 0.0f, 0.0f);
-        player->m_SetPosPrev = setPos;
+    f32 rate = sys::time::g_TimeManager->m_Timers[sys::time::TIMER_FIELD].m_Rate;
+    f32 time = rate + m_Time;
+    m_Time = time;
+    f32 y = GetPositionY(player);
+    f32 bottom;
+    {
+        std::shared_ptr<collision::hit::CheckCTree> tree = g_CollisionScene->m_Scene->m_Tree;
+        bottom = tree->m_MeshData->m_Scene->m_Mesh.m_Min.get_y();
+    }
+    if (time >= 180.0f && y < bottom - 5.0f && !g_MoveWork.collideSilhouette) {
+        PlaceAtOrigin(player);
         if (player->m_HitObj != nullptr) {
             player->m_HitObj->setPos(player->m_Position);
         }
@@ -240,44 +288,37 @@ void AirDown::update(Player* player) {
     } else if ((player->m_Buttons & BUTTON_HIP_ATTACK) && !(disabled & BUTTON_HIP_ATTACK)) {
         player->m_FailedHipAttack = true;
     }
-    if (player->m_Koopa2D && !col::FindHitShape("BB_Water", player->m_Position, 0.0f).empty()) {
-        if (!m_Once) {
-            m_Once = true;
-            switch (player->getKoopa2DLevel()) {
-            case 0:
-                player->playSE("SE_KPA_Small_DiveWater", 1.0f, 0.0f);
-                break;
-            case 1:
-                player->playSE("SE_KPA_Normal_DiveWater", 1.0f, 0.0f);
-                break;
-            case 2:
-                player->playSE("SE_KPA_Large1_DiveWater", 1.0f, 0.0f);
-                break;
-            case 3:
-                player->playSE("SE_KPA_Large2_DiveWater", 1.0f, 0.0f);
-                break;
-            }
+    if (IsKoopaFeetInWater(player) && !m_Once) {
+        m_Once = true;
+        switch (player->getKoopa2DLevel()) {
+        case 0:
+            player->playSE("SE_KPA_Small_DiveWater", 1.0f, 0.0f);
+            break;
+        case 1:
+            player->playSE("SE_KPA_Normal_DiveWater", 1.0f, 0.0f);
+            break;
+        case 2:
+            player->playSE("SE_KPA_Large1_DiveWater", 1.0f, 0.0f);
+            break;
+        case 3:
+            player->playSE("SE_KPA_Large2_DiveWater", 1.0f, 0.0f);
+            break;
         }
-        if (player->m_Koopa2D) {
-            PlayerStyle* style = player->m_Style.get();
-            math::Vec3 pos =
-                player->m_Position +
-                math::Vec3(0.0f,
-                           (style->m_HitOffsetY + style->m_HitSize.get_y() + style->m_HitSize.get_y()) *
-                               g_MoveWork.koopaWaterCheckScale,
-                           0.0f);
-            if (!col::FindHitShape("BB_Water", pos, 0.0f).empty()) {
-                player->m_StateManager->change(STATE_WATER_DOWN);
-            }
-        }
+    }
+    if (IsKoopaBodyInWater(player)) {
+        player->m_StateManager->change(STATE_WATER_DOWN);
     }
     f32 curY = player->m_Position.get_y();
     if (curY - g_MoveWork.fallStartPos.get_y() > 0.0f || pouch::g_PouchData->side != 0) {
         g_MoveWork.jumpPowerNow = g_MoveWork.jumpPower;
-        g_MoveWork.fallStartPos = player->m_Position;
     } else if (g_MoveWork.waterBaseY >= curY) {
-        g_MoveWork.jumpPowerNow -= player->isYoshiRide() ? g_MoveWork.jumpPowerSubYoshi : g_MoveWork.jumpPowerSub;
+        if (player->isYoshiRide()) {
+            g_MoveWork.jumpPowerNow -= g_MoveWork.jumpPowerSubYoshi;
+        } else {
+            g_MoveWork.jumpPowerNow -= g_MoveWork.jumpPowerSub;
+        }
     }
+    g_MoveWork.fallStartPos = math::Vec3(player->m_Position);
 }
 
 // 0x7100516ac4
@@ -379,7 +420,7 @@ void AirUp::postCollision(Player* player) {
         }
     }
     if (!player->isAnime("下から叩く") && collision::hit::GetRelayTable().findKind(1, 0) != nullptr) {
-        if (!player->changeAnime("下から叩く", 0.0f, 0, false, false)) {
+        if (!player->changeAnime("下から叩く", 0, 0.0f, false, false)) {
             player->m_ModelLoads.m_Model->setAnimeFrame(0.0f, 0);
         }
         player->m_StatusFlags |= 0x400;
@@ -517,7 +558,7 @@ void AirDown::exit(Player* player) {
 void AirUp::enter(Player* player) {
     g_MoveWork.jumpPowerNow = g_MoveWork.jumpPower;
     if (!player->isAnime("紙解除")) {
-        player->changeAnime("ジャンプ", 0.0f, 0, false, false);
+        player->changeAnime("ジャンプ", 0, 0.0f, false, false);
     }
     if (player->m_Pera->m_Type == chr::PERA_SLIT) {
         player->setSubModelAnime("ジャンプ", true);

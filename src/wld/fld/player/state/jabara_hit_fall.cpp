@@ -43,7 +43,7 @@ f32 StickDir(Player* player) {
 // The grab starts still: the move animation stopped, the side kept, on the ground.
 // 0x71008f2150
 void JabaraGrab::enter(Player* player) {
-    player->changeAnime("バーにつかまって移動", 0.0f, 0, false, false);
+    player->changeAnime("バーにつかまって移動", 0, 0.0f, false, false);
     if (gfx::ModelAnim* anim = GetModelAnime(player)) {
         anim->m_Speed = 0.0f;
     }
@@ -135,7 +135,7 @@ void JabaraGrab::update(Player* player) {
             end = anim->m_FrameCtrl->m_EndFrame;
         }
         f32 left = end - frame;
-        player->changeAnime(nextAnime, 0.0f, 0, false, false);
+        player->changeAnime(nextAnime, 0, 0.0f, false, false);
         player->m_ModelLoads.m_Model->setAnimeFrame(left, 0);
     }
     *side = speed;

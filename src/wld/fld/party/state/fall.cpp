@@ -44,7 +44,7 @@ void Fall::enter(Party* party) {
         m_ChangeAnime = true;
     }
     if (party->m_StyleFlags & chr::STYLE_SLIT_MODE) {
-        party->changeAnime("ジャンプ下り", 0.0f, 0, false, false);
+        party->changeAnime("ジャンプ下り", 0, 0.0f, false, false);
         party->m_SlitModel->setAnime("ジャンプ下り", true);
         m_ChangeAnime = false;
     }
@@ -66,7 +66,7 @@ void Fall::update(Party* party) {
     if (m_ChangeAnime && m_AnimeTime > 2.0f) {
         base::State<Party>* prev = party->m_StateManager->m_Prev;
         if (prev == nullptr || prev->m_Id != STATE_JUMP) {
-            party->changeAnime("ジャンプ下り", 0.0f, 0, false, false);
+            party->changeAnime("ジャンプ下り", 0, 0.0f, false, false);
             m_ChangeAnime = false;
         }
     }
@@ -75,7 +75,7 @@ void Fall::update(Party* party) {
     if (prev != nullptr &&
         !(((prev->m_Id != STATE_JUMP) | !(party->m_Jump.params[0] < player::g_MoveWork.jumpFallSpeed)) ||
           notJumpAnime)) {
-        party->changeAnime("ジャンプ下り", 0.0f, 0, false, false);
+        party->changeAnime("ジャンプ下り", 0, 0.0f, false, false);
         m_ChangeAnime = false;
     }
     if (m_Time > 320.0f) {

@@ -479,7 +479,9 @@ static bool search_function(const as::string& func) {
 // The object `handle` names, as the table's HandlePtr (as::Handle<T>::get() before its cast).
 // FAKE: stands in for an untyped accessor of as::Handle (include/as/handle.h is wide): the
 // null result typed as HandlePtr keeps main's null test before the m_Parent store
-static inline as::HandlePtr* GetHandlePtr(const as::ContextHandle& handle) {
+// Not static:
+// that changes run_brother's register allocation.
+inline as::HandlePtr* GetHandlePtr(const as::ContextHandle& handle) {
     if (handle.m_Index == as::HandlePtr::INVALID_INDEX) {
         return nullptr;
     }
@@ -490,8 +492,10 @@ static inline as::HandlePtr* GetHandlePtr(const as::ContextHandle& handle) {
     return entry.serial == handle.m_Serial ? entry.ptr : nullptr;
 }
 
-// The new context becomes a child of the starting one.
-inline __attribute__((always_inline)) static void SetParent(as::ContextHandle& handle) {
+// The new context becomes a child of the starting one. Not always_inline like the helpers around
+// it: it must be inlined after SetBrother (the order of the temporaries decides run_brother's
+// registers), and called by InheritWork's callers rather than by InheritWork.
+static inline void SetParent(as::ContextHandle& handle) {
     as::ContextHandle parent(as::Context::current());
     static_cast<as::Context*>(GetHandlePtr(handle))->m_Parent = parent;
 }
@@ -506,6 +510,20 @@ inline __attribute__((always_inline)) static void MarkChild(as::ContextHandle& h
     handle->m_Flags |= as::Context::FLAG_INHERITED;
 }
 
+// The context `handle` names, or null, read from its table entry `entry`: operator->() with the
+// entry already found. Not static: argument promotion would load the serial first.
+inline as::Context* GetEntryContext(const as::HandleEntry& entry, const as::ContextHandle& handle) {
+    as::Context* ptr = static_cast<as::Context*>(entry.ptr);
+    return entry.serial == handle.m_Serial ? ptr : nullptr;
+}
+
+// MarkChild() with the handle's table entry looked up once.
+inline __attribute__((always_inline)) static void MarkChildEntry(as::ContextHandle& handle) {
+    const as::HandleEntry& entry = as::g_HandleTable[handle.m_Index];
+    GetEntryContext(entry, handle)->m_Flags |= as::Context::FLAG_CHILD;
+    GetEntryContext(entry, handle)->m_Flags |= as::Context::FLAG_INHERITED;
+}
+
 // Passes `arg` to the function the new context runs.
 inline __attribute__((always_inline)) static void SetArg(as::ContextHandle& handle, CScriptAny* arg) {
     handle.get()->m_ScriptContext->SetArgObject(0, arg);
@@ -513,7 +531,7 @@ inline __attribute__((always_inline)) static void SetArg(as::ContextHandle& hand
 
 // A context started by run(), post_run() or their brother forms takes over the starting
 // context's characters, its inherited values and its local work variables, is passed `arg`
-// first when `passArg` is set, and becomes a child of the starting context (SetParent).
+// first when `passArg` is set; the caller then makes it a child of the starting context (SetParent).
 inline __attribute__((always_inline)) static void InheritWork(as::ContextHandle& handle, CScriptAny* arg = nullptr,
                                                               bool passArg = false) {
     as::Context* parent = as::Context::running();
@@ -535,11 +553,11 @@ inline __attribute__((always_inline)) static void InheritWork(as::ContextHandle&
     if (passArg) {
         SetArg(handle, arg);
     }
-    SetParent(handle);
 }
 
 inline __attribute__((always_inline)) static void InheritContext(as::ContextHandle& handle) {
     InheritWork(handle);
+    SetParent(handle);
     MarkChild(handle);
 }
 
@@ -600,7 +618,7 @@ inline __attribute__((always_inline)) static as::ContextHandle CreateMethodConte
     return as::g_Manager->createMethodContext(s->m_Name, target, classObj.GetValueObject(),
                                               type->GetNamespace(), type->GetName(), decl,
                                               as::Context::current()->m_Priority,
-                                              as::Context::current()->m_RunCtrl, static_cast<u32>(flags));
+                                              as::Context::current()->m_RunCtrl, flags);
 }
 
 // 0x710031b1b0
@@ -637,6 +655,7 @@ static as::ContextHandle run(const as::ScriptHandle& script, const as::string& f
         handle = CreateContext(target, decl, 2);
         if (handle.get() != nullptr) {
             InheritWork(handle, arg, true);
+            SetParent(handle);
             MarkChild(handle);
         }
     }
@@ -654,10 +673,9 @@ enum ClassLookup {
 };
 
 // Starts `func` of the running context's script, or, given a class object, the method `func` of
-// its class on the object. `flags` 3 puts the new context in the late list (the post_ forms);
-// `brother` also makes the running context its brother.
+// its class on the object. `flags` 3 puts the new context in the late list (the post_ forms).
 inline __attribute__((always_inline)) static as::ContextHandle RunFunction(
-    const CScriptAny* classObj, const as::string& func, u64 flags, bool brother, ClassLookup lookup) {
+    const CScriptAny* classObj, const as::string& func, u64 flags, ClassLookup lookup) {
     as::ScriptHandle target(as::Context::current()->m_Script.get());
     as::ContextHandle handle;
     char decl[256];
@@ -668,9 +686,15 @@ inline __attribute__((always_inline)) static as::ContextHandle RunFunction(
         }
         if (target.get() != nullptr) {
             handle = CreateContext(target, decl, flags);
+            if (handle.get() != nullptr) {
+                InheritWork(handle);
+                SetParent(handle);
+                MarkChildEntry(handle);
+            }
         }
     } else {
-        asITypeInfo* type = as::g_Engine->GetTypeInfoById(classObj->GetTypeId());
+        s32 typeId = classObj->GetTypeId();
+        asITypeInfo* type = as::g_Engine->GetTypeInfoById(typeId);
         if (lookup == LOOKUP_MODULE) {
             target = FindClassScript(type, target, decl);
         } else if (FindMethod(target, type, decl) == nullptr) {
@@ -678,14 +702,12 @@ inline __attribute__((always_inline)) static as::ContextHandle RunFunction(
         }
         if (target.get() != nullptr) {
             handle = CreateMethodContext(target, *classObj, type, decl, flags);
+            if (handle.get() != nullptr) {
+                InheritWork(handle);
+                SetParent(handle);
+                MarkChildEntry(handle);
+            }
         }
-    }
-    if (handle.get() != nullptr) {
-        InheritWork(handle);
-        if (brother) {
-            SetBrother(handle);
-        }
-        MarkChild(handle);
     }
     as::Context::current()->done();
     return handle;
@@ -695,7 +717,7 @@ inline __attribute__((always_inline)) static as::ContextHandle RunFunction(
 // FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
 // would inline this draft otherwise (smaller than the original, or another shape).
 __attribute__((noinline)) static as::ContextHandle run(const CScriptAny* classObj, const as::string& func) {
-    return RunFunction(classObj, func, 2, false, LOOKUP_MODULE);
+    return RunFunction(classObj, func, 2, LOOKUP_MODULE);
 }
 
 // Without a class object (null): the callee looks in the calling script.
@@ -703,7 +725,8 @@ static as::ContextHandle run(const as::string& func) {
     return run(nullptr, func);
 }
 
-// Starts `func(arg)` of the running context's script; `flags` and `brother` as for RunFunction.
+// Starts `func(arg)` of the running context's script; `flags` as for RunFunction, `brother` makes the
+// running context also the new one's brother.
 // run_brother passes the function it found on to createContext and the argument after the
 // links; the other forms look the function up again and pass the argument first.
 inline __attribute__((always_inline)) static as::ContextHandle RunFunctionArg(
@@ -727,10 +750,12 @@ inline __attribute__((always_inline)) static as::ContextHandle RunFunctionArg(
         if (handle.get() != nullptr) {
             if (withFunction) {
                 InheritWork(handle);
+                SetParent(handle);
                 SetBrother(handle);
                 SetArg(handle, arg);
             } else {
                 InheritWork(handle, arg, true);
+                SetParent(handle);
                 if (brother) {
                     SetBrother(handle);
                 }
@@ -752,7 +777,7 @@ static as::ContextHandle run(const as::string& func, CScriptAny* arg) {
 // FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
 // would inline this draft otherwise (smaller than the original, or another shape).
 __attribute__((noinline)) static as::ContextHandle post_run(const CScriptAny* classObj, const as::string& func) {
-    return RunFunction(classObj, func, 3, false, LOOKUP_METHOD);
+    return RunFunction(classObj, func, 3, LOOKUP_METHOD);
 }
 
 // Without a class object (null): the callee looks in the calling script.
@@ -781,6 +806,9 @@ __attribute__((noinline)) static as::ContextHandle run_brother(const CScriptAny*
             handle = CreateContext(target, decl, 2);
             if (handle.get() != nullptr) {
                 InheritWork(handle);
+                SetParent(handle);
+                SetBrother(handle);
+                MarkChild(handle);
             }
         }
     } else {
@@ -793,12 +821,11 @@ __attribute__((noinline)) static as::ContextHandle run_brother(const CScriptAny*
             handle = CreateMethodContext(target, *classObj, type, decl, 2);
             if (handle.get() != nullptr) {
                 InheritWork(handle);
+                SetParent(handle);
+                SetBrother(handle);
+                MarkChild(handle);
             }
         }
-    }
-    if (handle.get() != nullptr) {
-        SetBrother(handle);
-        MarkChild(handle);
     }
     as::Context::current()->done();
     return handle;
@@ -827,6 +854,7 @@ static as::ContextHandle post_run_brother(const as::string& func) {
         handle = CreateContext(target, decl, 3);
         if (handle.get() != nullptr) {
             InheritWork(handle);
+            SetParent(handle);
             SetBrother(handle);
             MarkChild(handle);
         }

@@ -168,6 +168,19 @@ inline bool TestsMap(wld::chr::Chr* chr) { return chr->isCheckToHitMap() || chr-
 
 }  // namespace
 
+// Not a function of its own in main: the number of cells of a map grid with `depth` levels below the whole map.
+// Inlined at link time into CollisionMap::setTree (src/math/vec3.cpp), its only caller.
+// FAKE: defined in this file so that setTree's count is a constant only after the first value-range pass (docs/FAKES.md).
+u32 CountGridCells(u32 depth) {
+    u32 count = 0;
+    u32 level = 1;
+    for (u32 i = 0; i <= depth; i++) {
+        count += level;
+        level *= 4;
+    }
+    return count;
+}
+
 // 0x71008db944
 void CollisionMap::ObjTree::entry(const math::Vec3& min, const math::Vec3& max, collision::hit::ShapeObj* shape) {
     s32 index = AsFaceLists(*this).GetCellIndex(min, max);

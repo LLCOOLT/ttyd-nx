@@ -119,7 +119,7 @@ bool TextWriterBase<CharType>::CalcStringRectImpl(Rectangle* rect, const CharTyp
                     tmpCtx.writer = &tmpWriter;
                     Rectangle tmpRect = {0.0f, 0.0f, 0.0f, 0.0f};
                     static_cast<TagProcessorBase<CharType>*>(m_pTagProcessor)
-                        ->CalculateRect(&tmpRect, &tmpCtx, static_cast<uint16_t>(code));
+                        ->CalculateRect(&tmpRect, &tmpCtx, code);
                     if (tmpRect.GetWidth() > 0.0f && (tmpWriter.GetCursorX() - context.xOrigin) > m_WidthLimit) {
                         isWrapped = true;
                         reader.Set(prevStr);
@@ -133,7 +133,7 @@ bool TextWriterBase<CharType>::CalcStringRectImpl(Rectangle* rect, const CharTyp
             }
             typename TagProcessorBase<CharType>::Operation op =
                 static_cast<TagProcessorBase<CharType>*>(m_pTagProcessor)
-                    ->CalculateRect(&tagRect, &context, static_cast<uint16_t>(code));
+                    ->CalculateRect(&tagRect, &context, code);
             if (code == '\n' && m_Reserved62) {
                 if (m_CursorY < rect->bottom) {
                     m_CursorY = rect->bottom;
@@ -226,14 +226,14 @@ float TextWriterBase<CharType>::PrintImpl(const CharType* str, int length, int f
     float totalWidth = 0.0f;
     float totalHeight = 0.0f;
     if ((m_DrawFlag & 0x333) != 0 && (m_DrawFlag & 0x333) != 0x300) {
-        float rectLeft = 0.0f;
-        float rectTop = 0.0f;
-        float rectRight = 0.0f;
         float rectBottom = 0.0f;
+        float rectRight = 0.0f;
+        float rectTop = 0.0f;
+        float rectLeft = 0.0f;
         if (str != nullptr) {
+            const CharType* p = str;
             TextWriterBase<CharType> writer(*this);
             writer.SetCursor(0.0f, 0.0f);
-            const CharType* p = str;
             int remain = length;
             do {
                 Rectangle lineRect = {0.0f, 0.0f, 0.0f, 0.0f};
@@ -250,59 +250,55 @@ float TextWriterBase<CharType>::PrintImpl(const CharType* str, int length, int f
     }
 
     float baseX = originX;
-    if ((m_DrawFlag & 0x30) == 0x20) {
-        baseX = originX - totalWidth;
-    } else if ((m_DrawFlag & 0x30) == 0x10) {
-        float halfW = totalWidth * 0.5f;
-        if (m_Reserved60 != 0) {
-            halfW = std::ceilf(halfW);
+    if ((m_DrawFlag & 0x30) == 0x20 || (m_DrawFlag & 0x30) == 0x10) {
+        float offsetX = totalWidth;
+        if ((m_DrawFlag & 0x30) == 0x10) {
+            offsetX = totalWidth * 0.5f;
+            if (m_Reserved60 != 0) {
+                offsetX = std::ceilf(offsetX);
+            }
         }
-        baseX = originX - halfW;
+        baseX = originX - offsetX;
     }
 
     float baseY = originY;
-    if ((m_DrawFlag & 0x300) == 0x200) {
-        baseY = originY - totalHeight;
-    } else if ((m_DrawFlag & 0x300) == 0x100) {
+    if ((m_DrawFlag & 0x300) == 0x100) {
         float halfH = totalHeight * 0.5f;
         if (m_Reserved60 != 0) {
             halfH = std::ceilf(halfH);
         }
         baseY = originY - halfH;
+    } else if ((m_DrawFlag & 0x300) == 0x200) {
+        baseY = originY - totalHeight;
     }
 
     if (m_Reserved62) {
-        Rectangle lineRect = {0.0f, 0.0f, 0.0f, 0.0f};
-        const CharType* p = str;
+        float lineH;
         {
+            const CharType* p = str;
+            Rectangle lineRect = {0.0f, 0.0f, 0.0f, 0.0f};
             TextWriterBase<CharType> writer(*this);
             writer.SetCursor(0.0f, 0.0f);
             writer.CalcStringRectImpl(&lineRect, &p, length);
+            lineH = lineRect.GetHeight();
         }
-        baseY += lineRect.GetHeight() -
+        baseY += lineH -
                  static_cast<TagProcessorBase<CharType>*>(m_pTagProcessor)->AcquireLineHeight(this);
     }
 
     float startX = baseX;
-    if ((m_DrawFlag & 3) == 2) {
-        Rectangle lineRect = {0.0f, 0.0f, 0.0f, 0.0f};
-        const CharType* p = str;
+    if ((m_DrawFlag & 3) == 1) {
+        float lineW;
         {
+            const CharType* p = str;
+            Rectangle lineRect = {0.0f, 0.0f, 0.0f, 0.0f};
             TextWriterBase<CharType> writer(*this);
             writer.SetCursor(0.0f, 0.0f);
             writer.CalcStringRectImpl(&lineRect, &p, length);
-        }
-        startX = baseX + (totalWidth - lineRect.GetWidth());
-    } else if ((m_DrawFlag & 3) == 1) {
-        Rectangle lineRect = {0.0f, 0.0f, 0.0f, 0.0f};
-        const CharType* p = str;
-        {
-            TextWriterBase<CharType> writer(*this);
-            writer.SetCursor(0.0f, 0.0f);
-            writer.CalcStringRectImpl(&lineRect, &p, length);
+            lineW = lineRect.GetWidth();
         }
         float halfTotal = totalWidth * 0.5f;
-        float halfLine = lineRect.GetWidth() * 0.5f;
+        float halfLine = lineW * 0.5f;
         if (m_Reserved60 != 0) {
             halfTotal = std::ceilf(halfTotal);
         }
@@ -310,6 +306,17 @@ float TextWriterBase<CharType>::PrintImpl(const CharType* str, int length, int f
             halfLine = std::ceilf(halfLine);
         }
         startX = baseX + (halfTotal - halfLine);
+    } else if ((m_DrawFlag & 3) == 2) {
+        float lineW;
+        {
+            const CharType* p = str;
+            Rectangle lineRect = {0.0f, 0.0f, 0.0f, 0.0f};
+            TextWriterBase<CharType> writer(*this);
+            writer.SetCursor(0.0f, 0.0f);
+            writer.CalcStringRectImpl(&lineRect, &p, length);
+            lineW = lineRect.GetWidth();
+        }
+        startX = baseX + (totalWidth - lineW);
     }
 
     SetCursorX(startX);
@@ -318,11 +325,11 @@ float TextWriterBase<CharType>::PrintImpl(const CharType* str, int length, int f
         initialCursorY = baseY + GetFontAscent();
     }
     SetCursorY(initialCursorY);
+    PrintContext<CharType> context = {this, str, pEnd, baseX, baseY, m_ScaleX, m_ScaleY, 0, 0};
     if (flags != 0) {
         SetCursorX(flags > 0 ? width[0] : 0.0f);
     }
 
-    PrintContext<CharType> context = {this, str, pEnd, baseX, baseY, m_ScaleX, m_ScaleY, 0, 0};
     CharStrmReader reader = m_pFont->GetCharStrmReader(static_cast<CharType>(0));
     reader.Set(str);
     static_cast<TagProcessorBase<CharType>*>(m_pTagProcessor)->BeginPrint(&context);
@@ -330,145 +337,156 @@ float TextWriterBase<CharType>::PrintImpl(const CharType* str, int length, int f
 
     float x = 0.0f;
     int lineIdx = 0;
-    bool isHeadOfLine = true;
     bool prevHasSpace = false;
     const CharType* prevStr = str;
     const CharType* lineStart = str;
     while (static_cast<const CharType*>(reader.GetCurrentPos()) - str <= length) {
         if (code < ' ') {
-            context.flags = isHeadOfLine ? 1 : 0;
+            bool processTag = true;
             context.str = static_cast<const CharType*>(reader.GetCurrentPos());
-            if (widthLimit < FLT_MAX && code != '\n' && (lineIdx < flags || prevStr != lineStart)) {
-                bool processTag = true;
+            context.flags = prevHasSpace ? 0 : 1;
+            if (widthLimit < FLT_MAX && code != '\n' && !(lineIdx >= flags && prevStr == lineStart)) {
                 {
-                    TextWriterBase<CharType> tmpWriter(*this);
                     PrintContext<CharType> tmpCtx = context;
-                    tmpCtx.writer = &tmpWriter;
+                    TextWriterBase<CharType> tmpWriter(*this);
                     Rectangle tmpRect = {0.0f, 0.0f, 0.0f, 0.0f};
+                    tmpCtx.writer = &tmpWriter;
                     static_cast<TagProcessorBase<CharType>*>(m_pTagProcessor)
-                        ->CalculateRect(&tmpRect, &tmpCtx, static_cast<uint16_t>(code));
+                        ->CalculateRect(&tmpRect, &tmpCtx, code);
                     if (tmpRect.GetWidth() > 0.0f) {
-                        float limitOffset = (lineIdx < flags) ? height[lineIdx] : 0.0f;
-                        if ((tmpWriter.GetCursorX() - context.xOrigin) > m_WidthLimit + limitOffset) {
-                            reader.Set(prevStr);
+                        if ((tmpWriter.GetCursorX() - context.xOrigin) >
+                            m_WidthLimit + ((lineIdx < flags) ? height[lineIdx] : 0.0f)) {
                             code = '\n';
                             context.prevChar = 0;
+                            reader.Set(prevStr);
                             processTag = false;
                         }
                     }
                 }
-                if (!processTag) {
-                    continue;
-                }
+            }
+            if (!processTag) {
+                continue;
             }
             typename TagProcessorBase<CharType>::Operation op =
-                static_cast<TagProcessorBase<CharType>*>(m_pTagProcessor)->Process(static_cast<uint16_t>(code), &context);
+                static_cast<TagProcessorBase<CharType>*>(m_pTagProcessor)->Process(code, &context);
             float processedX = GetCursorX();
             if (code == '\n' && !m_Reserved61) {
                 context.prevChar = 0;
                 if (m_Reserved62) {
                     float curY = GetCursorY();
-                    Rectangle lineRect = {0.0f, 0.0f, 0.0f, 0.0f};
-                    const CharType* p = static_cast<const CharType*>(reader.GetCurrentPos());
+                    float lineH;
                     {
+                        const CharType* p = static_cast<const CharType*>(reader.GetCurrentPos());
+                        Rectangle lineRect = {0.0f, 0.0f, 0.0f, 0.0f};
+                        int remain = length - static_cast<int>(p - str);
                         TextWriterBase<CharType> writer(*this);
                         writer.SetCursor(0.0f, 0.0f);
-                        writer.CalcStringRectImpl(&lineRect, &p, static_cast<int>(pEnd - p));
+                        writer.CalcStringRectImpl(&lineRect, &p, remain);
+                        lineH = lineRect.GetHeight();
                     }
                     SetCursorY(curY +
-                               (lineRect.GetHeight() -
+                               (lineH -
                                 static_cast<TagProcessorBase<CharType>*>(m_pTagProcessor)->AcquireLineHeight(this)));
                 }
             }
-            switch (op) {
-            case TagProcessorBase<CharType>::Operation_NoCharSpace:
+            if (op == TagProcessorBase<CharType>::Operation_NoCharSpace) {
                 prevHasSpace = false;
-                break;
-            case TagProcessorBase<CharType>::Operation_CharSpace:
+            } else if (op == TagProcessorBase<CharType>::Operation_CharSpace) {
                 prevHasSpace = true;
-                break;
-            case TagProcessorBase<CharType>::Operation_NextLine: {
+            } else if (op == TagProcessorBase<CharType>::Operation_NextLine) {
                 lineIdx++;
                 float lineOffset = (lineIdx < flags) ? width[lineIdx] : 0.0f;
-                float lineXPos = context.xOrigin;
-                if ((m_DrawFlag & 3) == 2) {
-                    Rectangle lineRect = {0.0f, 0.0f, 0.0f, 0.0f};
-                    const CharType* p = static_cast<const CharType*>(context.str);
+                float lineXPos;
+                if ((m_DrawFlag & 3) == 1) {
+                    float lineW;
                     {
+                        const CharType* p = static_cast<const CharType*>(context.str);
+                        Rectangle lineRect = {0.0f, 0.0f, 0.0f, 0.0f};
+                        int remain = length - static_cast<int>(p - str);
                         TextWriterBase<CharType> writer(*this);
                         writer.SetCursor(0.0f, 0.0f);
-                        writer.CalcStringRectImpl(&lineRect, &p, static_cast<int>(pEnd - p));
-                    }
-                    lineXPos = context.xOrigin + (totalWidth - lineRect.GetWidth());
-                } else if ((m_DrawFlag & 3) == 1) {
-                    Rectangle lineRect = {0.0f, 0.0f, 0.0f, 0.0f};
-                    const CharType* p = static_cast<const CharType*>(context.str);
-                    {
-                        TextWriterBase<CharType> writer(*this);
-                        writer.SetCursor(0.0f, 0.0f);
-                        writer.CalcStringRectImpl(&lineRect, &p, static_cast<int>(pEnd - p));
+                        writer.CalcStringRectImpl(&lineRect, &p, remain);
+                        lineW = lineRect.GetWidth();
                     }
                     float halfTotal = totalWidth * 0.5f;
-                    float halfLine = lineRect.GetWidth() * 0.5f;
                     if (m_Reserved60 != 0) {
                         halfTotal = std::ceilf(halfTotal);
                     }
+                    float halfLine = lineW * 0.5f;
                     if (m_Reserved60 != 0) {
                         halfLine = std::ceilf(halfLine);
                     }
-                    lineXPos = context.xOrigin + (halfTotal - halfLine);
+                    lineXPos = (halfTotal - halfLine) + context.xOrigin;
+                } else if ((m_DrawFlag & 3) == 2) {
+                    float lineW;
+                    {
+                        const CharType* p = static_cast<const CharType*>(context.str);
+                        Rectangle lineRect = {0.0f, 0.0f, 0.0f, 0.0f};
+                        int remain = length - static_cast<int>(p - str);
+                        TextWriterBase<CharType> writer(*this);
+                        writer.SetCursor(0.0f, 0.0f);
+                        writer.CalcStringRectImpl(&lineRect, &p, remain);
+                        lineW = lineRect.GetWidth();
+                    }
+                    lineXPos = (totalWidth - lineW) + context.xOrigin;
                 } else {
                     float curW = GetCursorX() - context.xOrigin;
                     if (totalWidth < curW) {
                         totalWidth = curW;
                     }
+                    lineXPos = context.xOrigin;
                 }
                 SetCursorX(lineOffset + lineXPos);
                 if (widthLimit < FLT_MAX) {
                     lineStart = static_cast<const CharType*>(reader.GetCurrentPos());
                 }
                 prevHasSpace = false;
-                break;
-            }
-            case TagProcessorBase<CharType>::Operation_EndDraw:
+            } else if (op == TagProcessorBase<CharType>::Operation_EndDraw) {
                 goto end_print;
-            default:
-                break;
             }
-            x = processedX - context.xOrigin;
+            x = processedX - baseX;
             reader.Set(static_cast<const CharType*>(context.str));
         } else if (detail::IsDrawableCharacter(code)) {
-            float savedY = GetCursorY();
-            int kern = m_pFont->GetKerning(context.prevChar, code);
-            float scaleX = m_ScaleX;
-            Glyph glyph;
-            m_pFont->GetGlyph(&glyph, code);
-            if (glyph.cellWidth > glyph.texHeight) {
-                code = reader.Next();
-                continue;
-            }
-            float curX = prevHasSpace ? x + m_CharSpace : x;
-            float charWidth = m_IsWidthFixed ? m_FixedWidth : m_ScaleX * static_cast<float>(glyph.charWidth);
-            float adv = scaleX * static_cast<float>(kern) + (curX + charWidth);
-            int rightKern = m_pFont->GetKerning(code, 0);
-            float rightKernF = m_ScaleX * static_cast<float>(rightKern);
-            float nextX = adv + rightKernF;
-            if (widthLimit < FLT_MAX && (lineIdx < flags || prevStr != lineStart)) {
-                float limitOffset = (lineIdx < flags) ? height[lineIdx] : 0.0f;
-                if (nextX > m_WidthLimit + limitOffset) {
-                    reader.Set(prevStr);
-                    code = '\n';
-                    context.prevChar = 0;
+            {
+                float savedY = GetCursorY();
+                int kern = m_pFont->GetKerning(context.prevChar, code);
+                float scaleX = m_ScaleX;
+                Glyph glyph;
+                m_pFont->GetGlyph(&glyph, code);
+                if (glyph.cellWidth > glyph.texHeight) {
+                    code = reader.Next();
                     continue;
                 }
+                float curX = prevHasSpace ? x + m_CharSpace : x;
+                float charWidth;
+                if (m_IsWidthFixed) {
+                    charWidth = m_FixedWidth;
+                } else {
+                    int width = glyph.charWidth;
+                    charWidth = static_cast<float>(width) * m_ScaleX;
+                }
+                float adv = scaleX * static_cast<float>(kern) + (curX + charWidth);
+                int rightKern = m_pFont->GetKerning(code, 0);
+                float rightKernF = m_ScaleX * static_cast<float>(rightKern);
+                float nextX = adv + rightKernF;
+                if (widthLimit < FLT_MAX && !(lineIdx >= flags && prevStr == lineStart)) {
+                    if (nextX > m_WidthLimit + ((lineIdx < flags) ? height[lineIdx] : 0.0f)) {
+                        reader.Set(prevStr);
+                        code = '\n';
+                        context.prevChar = 0;
+                        continue;
+                    }
+                }
+                x = nextX - rightKernF;
+                float cursorX = GetCursorX();
+                float curCursorX = prevHasSpace ? cursorX + m_CharSpace : cursorX;
+                SetCursorX(scaleX * static_cast<float>(kern) + curCursorX);
+                int baseline = -(m_pFont->GetBaselinePos() + glyph.baselinePos);
+                float offsetY = static_cast<float>(baseline) * m_ScaleY;
+                SetCursorY(GetCursorY() + offsetY);
+                PrintGlyph(&glyph);
+                SetCursorY(savedY);
             }
-            x = nextX - rightKernF;
-            float curCursorX = prevHasSpace ? GetCursorX() + m_CharSpace : GetCursorX();
-            SetCursorX(scaleX * static_cast<float>(kern) + curCursorX);
-            SetCursorY(GetCursorY() +
-                       m_ScaleY * static_cast<float>(-(m_pFont->GetBaselinePos() + glyph.baselinePos)));
-            PrintGlyph(&glyph);
-            SetCursorY(savedY);
             prevHasSpace = true;
             context.prevChar = code;
         }
@@ -476,12 +494,12 @@ float TextWriterBase<CharType>::PrintImpl(const CharType* str, int length, int f
             prevStr = static_cast<const CharType*>(reader.GetCurrentPos());
         }
         code = reader.Next();
-        isHeadOfLine = !prevHasSpace;
     }
 
 end_print:
     int lastKern = m_pFont->GetKerning(context.prevChar, 0);
-    SetCursorX(GetCursorX() + m_ScaleX * static_cast<float>(lastKern));
+    float lastKernF = static_cast<float>(lastKern) * m_ScaleX;
+    SetCursorX(GetCursorX() + lastKernF);
     float printedWidth = GetCursorX() - context.xOrigin;
     SetCursorY((m_DrawFlag & 0x300) != 0x100 && (m_DrawFlag & 0x300) != 0x200
                    ? (originY - initialCursorY) + GetCursorY()

@@ -56,7 +56,7 @@ public:
     void load();
     // Adds an entry of `type` at the load time; `scale`, `scaleRegion1` and `baseX` go to the
     // entry, `channel` to its anime channel (0x71008bc7ac).
-    void addCredit(s32 type, const char* label, u32 channel, f32 scale, f32 scaleRegion1, f32 baseX);
+    void addCredit(s32 type, const char* label, f32 scale, u32 channel, f32 scaleRegion1, f32 baseX);
     // Moves the load time on by `frames`, closing a pair of names left open (0x71008bcc00).
     void advance(f32 frames);
     // Puts `credit` before the first entry that starts at or after it (0x71008bcc50).

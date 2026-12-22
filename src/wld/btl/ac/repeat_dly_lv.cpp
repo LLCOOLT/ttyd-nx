@@ -5,6 +5,7 @@
 #include <cmath>
 #include <random>
 
+#include "fake.h"
 #include "math/random.h"
 #include "pouch/pouch.h"
 #include "snd/fade.h"
@@ -36,6 +37,8 @@ inline f32 FrameStep() { return pouch::g_PouchData->fieldTimeStep; }
 
 }  // namespace
 
+void RepeatDlyLvStop();
+
 // Runs a frame of the command: 0 once the result is drawn for a unit that plays it itself,
 // 1 otherwise.
 // 0x7100471250
@@ -51,81 +54,68 @@ s32 RepeatDlyLvMain() {
         cur->m_RepeatLvWaitKey = 0;
         switch (cur->m_Params[0]) {
         case 2:
-            cur->m_RepeatLvKey = BTLPAD_B;
-            cur->m_RepeatLvKeys[0] = BTLPAD_B;
-            cur->m_RepeatLvKeys[1] = BTLPAD_B;
+            cur->m_RepeatLvKey = cur->m_RepeatLvKeys[0] = cur->m_RepeatLvKeys[1] = BTLPAD_B;
             break;
         case 3:
-            cur->m_RepeatLvKey = BTLPAD_X;
-            cur->m_RepeatLvKeys[0] = BTLPAD_X;
-            cur->m_RepeatLvKeys[1] = BTLPAD_X;
+            cur->m_RepeatLvKey = cur->m_RepeatLvKeys[0] = cur->m_RepeatLvKeys[1] = BTLPAD_X;
             break;
         case 4:
-            cur->m_RepeatLvKey = BTLPAD_Y;
-            cur->m_RepeatLvKeys[0] = BTLPAD_Y;
-            cur->m_RepeatLvKeys[1] = BTLPAD_Y;
+            cur->m_RepeatLvKey = cur->m_RepeatLvKeys[0] = cur->m_RepeatLvKeys[1] = BTLPAD_Y;
             break;
         case 5:
-            cur->m_RepeatLvKey = BTLPAD_TRIGGERRIGHT;
-            cur->m_RepeatLvKeys[0] = BTLPAD_TRIGGERRIGHT;
-            cur->m_RepeatLvKeys[1] = BTLPAD_TRIGGERRIGHT;
+            cur->m_RepeatLvKey = cur->m_RepeatLvKeys[0] = cur->m_RepeatLvKeys[1] = BTLPAD_TRIGGERRIGHT;
             break;
         case 11:
-            cur->m_RepeatLvKey = BTLPAD_A;
-            cur->m_RepeatLvKeys[0] = BTLPAD_A;
+            cur->m_RepeatLvKey = cur->m_RepeatLvKeys[0] = BTLPAD_A;
             cur->m_RepeatLvKeys[1] = BTLPAD_B;
             break;
         case 12:
-            cur->m_RepeatLvKey = BTLPAD_X;
-            cur->m_RepeatLvKeys[0] = BTLPAD_X;
+            cur->m_RepeatLvKey = cur->m_RepeatLvKeys[0] = BTLPAD_X;
             cur->m_RepeatLvKeys[1] = BTLPAD_Y;
             break;
         case 13:
-            cur->m_RepeatLvKey = BTLPAD_STICK_UP;
-            cur->m_RepeatLvKeys[0] = BTLPAD_STICK_UP;
+            cur->m_RepeatLvKey = cur->m_RepeatLvKeys[0] = BTLPAD_STICK_UP;
             cur->m_RepeatLvKeys[1] = BTLPAD_STICK_DOWN;
             break;
         case 14:
-            cur->m_RepeatLvKey = BTLPAD_STICK_LEFT;
-            cur->m_RepeatLvKeys[0] = BTLPAD_STICK_LEFT;
+            cur->m_RepeatLvKey = cur->m_RepeatLvKeys[0] = BTLPAD_STICK_LEFT;
             cur->m_RepeatLvKeys[1] = BTLPAD_STICK_RIGHT;
             break;
         case 15:
-            cur->m_RepeatLvKey = BTLPAD_TRIGGERLEFT;
-            cur->m_RepeatLvKeys[0] = BTLPAD_TRIGGERLEFT;
+            cur->m_RepeatLvKey = cur->m_RepeatLvKeys[0] = BTLPAD_TRIGGERLEFT;
             cur->m_RepeatLvKeys[1] = BTLPAD_TRIGGERRIGHT;
             break;
-        case 7:
+        case 8:
             cur->m_RepeatLvWaitKey = BTLPAD_A;
+            // fallthrough
+        case 7:
             cur->m_RepeatLvMode = 0;
-            cur->m_RepeatLvKey = BTLPAD_STICK_LEFT;
-            cur->m_RepeatLvKeys[0] = BTLPAD_STICK_LEFT;
-            cur->m_RepeatLvKeys[1] = BTLPAD_STICK_LEFT;
+            // fallthrough
+        case 6:
+            cur->m_RepeatLvKey = cur->m_RepeatLvKeys[0] = cur->m_RepeatLvKeys[1] = BTLPAD_STICK_LEFT;
             break;
         default:
-            cur->m_RepeatLvKey = BTLPAD_A;
-            cur->m_RepeatLvKeys[0] = BTLPAD_A;
-            cur->m_RepeatLvKeys[1] = BTLPAD_A;
+            cur->m_RepeatLvKey = cur->m_RepeatLvKeys[0] = cur->m_RepeatLvKeys[1] = BTLPAD_A;
             break;
         }
         cur->m_RepeatLvGraceTime = 0.0f;
         cur->m_RepeatLvLevel = 0;
         cur->m_RepeatLvGauge = 0.0f;
         cur->m_RepeatLvCount = 0;
+        cur->m_RepeatLvTimeLeft = static_cast<f32>(cur->m_Params[1]);
         cur->m_RepeatLvMaxLevel = cur->m_Params[2];
         cur->m_RepeatLvFillBase = cur->m_Params[3];
-        cur->m_RepeatLvStepSize = cur->m_Params[5];
-        cur->m_RepeatLvTimeLeft = static_cast<f32>(cur->m_Params[1]);
         cur->m_RepeatLvDecay = static_cast<f32>(cur->m_Params[4]) * 0.01f;
+        cur->m_RepeatLvStepSize = cur->m_Params[5];
         if (cur->m_AutoSuccessCount > 0) {
             cur->m_AutoSuccessCount--;
             cur->m_RepeatLvFull = 1;
         } else {
             cur->m_RepeatLvFull = 0;
         }
-        cur->m_OutputParams[0] = 0;
-        cur->m_OutputParams[1] = 0;
         cur->m_OutputParams[2] = 0;
+        cur->m_OutputParams[1] = 0;
+        cur->m_OutputParams[0] = 0;
         ac->m_Timer = 99;
         return 1;
     }
@@ -165,80 +155,85 @@ s32 RepeatDlyLvMain() {
             }
             ac->m_RepeatLvLevel = 0;
             if (val < 1) {
-                ac->m_RepeatLvLevel = (ac->m_Flag & 0x40) ? 1 : 0;
+                if (ac->m_Flag & 0x40) {
+                    ac->m_RepeatLvLevel = 1;
+                }
             } else {
                 while (val > 0) {
                     val -= ac->m_RepeatLvStepSize;
                     ac->m_RepeatLvLevel++;
                 }
-                if (ac->m_RepeatLvFull != 0 && !(ac->m_Flag & 1)) {
-                    ac->m_RepeatLvLevel++;
-                }
             }
-            ac->m_OutputParams[1] = val < 1 ? 0 : val;
+            if (ac->m_RepeatLvFull != 0 && !(ac->m_Flag & 1)) {
+                ac->m_RepeatLvLevel++;
+            }
             ac->m_OutputParams[2] = ac->m_RepeatLvLevel;
+            ac->m_OutputParams[1] = val;
             ac->m_ResultCountAC++;
-            if ((ac->m_Flags & AC_FLAG_AUTO) && (ac->m_Unit->m_Token & unit::UNITTOKEN_CONFUSE_ACT) &&
-                g_BattleWork->m_UIManager->getUI<ui::UIRepeatDlyLv>()->isReady()) {
-                ui::UIRepeatDlyLv* disp = g_BattleWork->m_UIManager->getUI<ui::UIRepeatDlyLv>();
-                disp->m_Base->changeAnime("AC_Layout_Gauge_Out", 0, 0, 0.0f);
-                disp->m_State = ui::REPEAT_DLY_LV_STATE_END;
-            }
-            ac->m_Timer = 1002;
+            RepeatDlyLvStop();
             return 0;
         }
 
         s32 type = ac->m_Params[0];
-        s32 count = ac->m_RepeatLvCount;
+        bool first = false;
         if (type >= 11 && type <= 15) {
+            s32 count = ac->m_RepeatLvCount;
             if (count < 1) {
-                ac->m_RepeatLvKey = ac->m_RepeatLvKeys[1];
-            } else if ((count & 1) == 0) {
-                ac->m_RepeatLvKey = ac->m_RepeatLvKeys[1];
-            } else if (ac->m_RepeatLvLastKey != ac->m_RepeatLvKeys[1]) {
-                ac->m_RepeatLvKey = ac->m_RepeatLvLastKey;
+                first = true;
+            } else if (count & 1) {
+                if (ac->m_RepeatLvLastKey != ac->m_RepeatLvKeys[0]) {
+                    ac->m_RepeatLvKey = ac->m_RepeatLvKeys[0];
+                } else {
+                    ac->m_RepeatLvKey = ac->m_RepeatLvKeys[1];
+                }
+            } else {
+                if (ac->m_RepeatLvLastKey != ac->m_RepeatLvKeys[0]) {
+                    ac->m_RepeatLvKey = ac->m_RepeatLvKeys[1];
+                } else {
+                    ac->m_RepeatLvKey = ac->m_RepeatLvKeys[0];
+                }
             }
         }
 
         bool pressed = false;
         if (ac->m_RepeatLvMode != 0) {
             if (ac->m_Flag & 0x20) {
-                if (count == 0) {
-                    if (g_BtlPads[0].m_Hold[0] & ac->m_RepeatLvKey) {
-                        ac->m_RepeatLvCount = count + 1;
+                if (first) {
+                    if (ac->m_RepeatLvKeys[0] & g_BtlPads[0].m_Hold[0]) {
                         pressed = true;
+                        ac->m_RepeatLvCount++;
+                        ac->m_RepeatLvLastKey = ac->m_RepeatLvKeys[0];
+                        ac->m_RepeatLvKey = ac->m_RepeatLvKeys[0];
+                    } else if (ac->m_RepeatLvKeys[1] & g_BtlPads[0].m_Hold[0]) {
+                        pressed = true;
+                        ac->m_RepeatLvCount++;
+                        ac->m_RepeatLvLastKey = ac->m_RepeatLvKeys[1];
+                        ac->m_RepeatLvKey = ac->m_RepeatLvKeys[1];
                     }
-                } else if (g_BtlPads[0].m_Hold[0] & ac->m_RepeatLvKeys[0]) {
-                    ac->m_RepeatLvLastKey = ac->m_RepeatLvKeys[0];
-                    ac->m_RepeatLvKey = ac->m_RepeatLvKeys[0];
-                    ac->m_RepeatLvCount = count + 1;
-                    pressed = true;
-                } else if (g_BtlPads[0].m_Hold[0] & ac->m_RepeatLvKeys[1]) {
-                    ac->m_RepeatLvLastKey = ac->m_RepeatLvKeys[1];
-                    ac->m_RepeatLvKey = ac->m_RepeatLvKeys[1];
-                    ac->m_RepeatLvCount = count + 1;
+                } else if (ac->m_RepeatLvKey & g_BtlPads[0].m_Hold[0]) {
+                    ac->m_RepeatLvCount++;
                     pressed = true;
                 }
             } else {
-                if (count == 0) {
-                    if (g_BtlPads[0].m_Trigger[0] & ac->m_RepeatLvKey) {
-                        ac->m_RepeatLvCount = count + 1;
+                if (first) {
+                    if (ac->m_RepeatLvKeys[0] & g_BtlPads[0].m_Trigger[0]) {
                         pressed = true;
+                        ac->m_RepeatLvCount++;
+                        ac->m_RepeatLvLastKey = ac->m_RepeatLvKeys[0];
+                        ac->m_RepeatLvKey = ac->m_RepeatLvKeys[0];
+                    } else if (ac->m_RepeatLvKeys[1] & g_BtlPads[0].m_Trigger[0]) {
+                        pressed = true;
+                        ac->m_RepeatLvCount++;
+                        ac->m_RepeatLvLastKey = ac->m_RepeatLvKeys[1];
+                        ac->m_RepeatLvKey = ac->m_RepeatLvKeys[1];
                     }
-                } else if (g_BtlPads[0].m_Trigger[0] & ac->m_RepeatLvKeys[0]) {
-                    ac->m_RepeatLvLastKey = ac->m_RepeatLvKeys[0];
-                    ac->m_RepeatLvKey = ac->m_RepeatLvKeys[0];
-                    ac->m_RepeatLvCount = count + 1;
-                    pressed = true;
-                } else if (g_BtlPads[0].m_Trigger[0] & ac->m_RepeatLvKeys[1]) {
-                    ac->m_RepeatLvLastKey = ac->m_RepeatLvKeys[1];
-                    ac->m_RepeatLvKey = ac->m_RepeatLvKeys[1];
-                    ac->m_RepeatLvCount = count + 1;
+                } else if (ac->m_RepeatLvKey & g_BtlPads[0].m_Trigger[0]) {
+                    ac->m_RepeatLvCount++;
                     pressed = true;
                 }
             }
         } else {
-            if (g_BtlPads[0].m_Up[0] & ac->m_RepeatLvKey) {
+            if (ac->m_RepeatLvKey & g_BtlPads[0].m_Up[0]) {
                 if (type == 7) {
                     snd::se::Play("flick", "SE_BTL_SYS_NOKT_Stick_Flick", snd::Fade(0.0f), 0.0f, 1.0f, 0,
                                   0x10001, 0);
@@ -253,17 +248,13 @@ s32 RepeatDlyLvMain() {
         if (remaining > 0.0f) {
             do {
                 f32 step = std::fmin(remaining, 1.0f);
-                if (ac->m_RepeatLvFull == -1) {
-                    f32 g = ac->m_RepeatLvGauge + step * (ac->m_RepeatLvDecay * -1.5f);
-                    ac->m_RepeatLvGauge = g;
-                    if (g <= 0.0f) {
-                        ac->m_RepeatLvGauge = 0.0f;
-                        ac->m_RepeatLvFull = 0;
-                    }
-                } else if (ac->m_RepeatLvFull == 0) {
-                    f32 g = ac->m_RepeatLvGauge;
+                if (ac->m_RepeatLvFull == 0) {
+                    f32 g;
                     if (pressed) {
-                        g += step * (static_cast<f32>(ac->m_RepeatLvFillBase) * 0.4f);
+                        f32 rate = static_cast<f32>(ac->m_RepeatLvFillBase) * 0.4f;
+                        g = ac->m_RepeatLvGauge + step * rate;
+                    } else {
+                        g = ac->m_RepeatLvGauge;
                     }
                     if (g >= 100.0f) {
                         ac->m_RepeatLvGauge = 100.0f;
@@ -278,6 +269,14 @@ s32 RepeatDlyLvMain() {
                         if (g <= 0.0f) {
                             ac->m_RepeatLvGauge = 0.0f;
                         }
+                    }
+                } else if (ac->m_RepeatLvFull == -1) {
+                    f32 sub = step * (ac->m_RepeatLvDecay * -1.5f);
+                    f32 g = ac->m_RepeatLvGauge + sub;
+                    ac->m_RepeatLvGauge = g;
+                    if (g <= 0.0f) {
+                        ac->m_RepeatLvGauge = 0.0f;
+                        ac->m_RepeatLvFull = 0;
                     }
                 }
                 remaining -= step;
@@ -296,8 +295,8 @@ s32 RepeatDlyLvMain() {
                 rem -= ac->m_RepeatLvStepSize;
                 ac->m_RepeatLvLevel++;
             }
-        } else {
-            ac->m_RepeatLvLevel = (ac->m_Flag & 0x40) ? 1 : 0;
+        } else if (ac->m_Flag & 0x40) {
+            ac->m_RepeatLvLevel = 1;
         }
         if (ac->m_RepeatLvFull != 0 && !(ac->m_Flag & 1)) {
             ac->m_RepeatLvLevel++;
@@ -307,22 +306,34 @@ s32 RepeatDlyLvMain() {
             ac->m_RepeatLvTimeLeft = 0.0f;
         }
         if (ac->m_RepeatLvTimeLeft > 0.0f) {
-            ac->m_RepeatLvTimeLeft = std::fmax(ac->m_RepeatLvTimeLeft - FrameStep(), 0.0f);
+            ac->m_RepeatLvTimeLeft = std::max(ac->m_RepeatLvTimeLeft - FrameStep(), 0.0f);
             return 1;
         }
         if (ac->m_RepeatLvGauge >= static_cast<f32>(ac->m_Params[6])) {
             ac->m_Result = (ac->m_Result & ~3) | AC_RESULT_SUCCESS;
-            ac->m_ResultAC = ac->m_RepeatLvGauge >= 100.0f ? 5 : 3;
+            if (ac->m_RepeatLvGauge >= 100.0f) {
+                ac->m_ResultAC = 5;
+            } else {
+                ac->m_ResultAC = 3;
+            }
         } else {
             ac->m_Result &= ~3;
-            ac->m_ResultAC = ((ac->m_Flag & 0x20) && ac->m_RepeatLvGauge <= 0.0f) ? 4 : 2;
+            f32 gauge = ac->m_RepeatLvGauge;
+            s32 resultAC;
+            if (ac->m_Flag & 0x20) {
+                // FAKE: keeps the test below a block of its own, as in main (a select of both tests without it).
+                FAKE_BARRIER();
+                if (gauge <= 0.0f) {
+                    resultAC = 4;
+                } else {
+                    resultAC = 2;
+                }
+            } else {
+                resultAC = 2;
+            }
+            ac->m_ResultAC = resultAC;
         }
-        if ((ac->m_Flags & AC_FLAG_AUTO) && (ac->m_Unit->m_Token & unit::UNITTOKEN_CONFUSE_ACT) &&
-            g_BattleWork->m_UIManager->getUI<ui::UIRepeatDlyLv>()->isReady()) {
-            ui::UIRepeatDlyLv* disp = g_BattleWork->m_UIManager->getUI<ui::UIRepeatDlyLv>();
-            disp->m_Base->changeAnime("AC_Layout_Gauge_Out", 0, 0, 0.0f);
-            disp->m_State = ui::REPEAT_DLY_LV_STATE_END;
-        }
+        RepeatDlyLvStop();
         ac->m_Timer = 1002;
         return 1;
     }
@@ -332,10 +343,7 @@ s32 RepeatDlyLvMain() {
         return 1;
     case 1003:
         ac->m_RepeatLvEndWait -= FrameStep();
-        if (ac->m_RepeatLvEndWait > 0.0f) {
-            return 1;
-        }
-        {
+        if (ac->m_RepeatLvEndWait <= 0.0f) {
             ui::UIRepeatDlyLv* disp = g_BattleWork->m_UIManager->getUI<ui::UIRepeatDlyLv>();
             disp->m_Base->changeAnime("AC_Layout_Gauge_Out", 0, 0, 0.0f);
             disp->m_State = ui::REPEAT_DLY_LV_STATE_END;

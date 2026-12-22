@@ -17,7 +17,7 @@ void Jump::exit(Party* party) {}
 // 0x710057405c
 void Jump::enter(Party* party) {
     f32 dir = party->m_Dir;
-    party->changeAnime("ジャンプ", 0.0f, 0, false, false);
+    party->changeAnime("ジャンプ", 0, 0.0f, false, false);
     party->m_Dir = dir;
     // Main copies the collision object and resets the copy (not the object). The copy's scope
     // ends before the sound calls, so its stack slot is shared with their handles.
@@ -40,7 +40,7 @@ void Jump::enter(Party* party) {
         party->m_AirTime = 0;
     }
     if (party->m_StyleFlags & chr::STYLE_SLIT_MODE) {
-        party->changeAnime("ジャンプ", 0.0f, 0, false, false);
+        party->changeAnime("ジャンプ", 0, 0.0f, false, false);
         party->m_SlitModel->setAnime("ジャンプ", true);
     }
     party->m_StatusFlags = (party->m_StatusFlags & ~(chr::STATUS_GROUND | chr::STATUS_JUMP | chr::STATUS_FALL)) |

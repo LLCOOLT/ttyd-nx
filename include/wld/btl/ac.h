@@ -1171,6 +1171,10 @@ extern __attribute__((visibility("hidden"))) TimingAEntry* const g_TimingATables
 
 namespace ac {
 
+// The field clock's step this frame (PouchData::fieldTimeStep); no copy in main, the name is
+// invented.
+f32 GetFrameStep();
+
 // The press-A-in-time action command (entry 0 of the action command table at 0x7100ecefe0):
 // the weapon's window lengths read into g_TimingATables, its main, result and stop
 // (0x7100460680-0x7100461130).

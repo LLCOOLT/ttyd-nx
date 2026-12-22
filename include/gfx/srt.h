@@ -205,9 +205,12 @@ public:
         // lane tests, so the link's VectorCombine keeps row 0 as one q load (ldr q; mov s, v.s[i])
         // instead of three scalar loads, as main does in update() and setWorldMatrix().
         __builtin_assume(r0[3] == 0.0f);
+        // Row 2's z is read before its y: main's inlined copies test them as one pair, z lane first.
+        bool z2 = r2[2] == 1.0f;
+        bool y2 = r2[1] == 0.0f;
         return r0[0] == 1.0f && r0[1] == 0.0f && r0[2] == 0.0f &&
                r1[0] == 0.0f && r1[1] == 1.0f && r1[2] == 0.0f &&
-               r2[0] == 0.0f && r2[1] == 0.0f && r2[2] == 1.0f &&
+               r2[0] == 0.0f && y2 && z2 &&
                r3[0] == 0.0f && r3[1] == 0.0f && r3[2] == 0.0f;
     }
 

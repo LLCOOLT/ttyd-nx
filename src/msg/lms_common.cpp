@@ -1,5 +1,5 @@
-// LibMessageStudio: the reading of a file's header and block list, shared by the message and
-// project loaders (src/msg/lms.cpp). A file of its own: the loaders pass it the magic and the
+// LibMessageStudio: the reading of a file's header and block list and the label compare, shared by
+// the message and project code (src/msg/lms.cpp). A file of its own: the loaders pass it the magic and the
 // version, which it never reads, so it was compiled apart from them.
 
 #include "msg/lms.h"
@@ -47,5 +47,16 @@ void LMSi_AnalyzeBinary(LMS_Binary* binary, const char* magic, s32 version) {
     } while (i < binary->numBlocks);
 }
 
+// FAKE: defined in this unit (docs/FAKES.md). No address in main: inlined at link into the label
+// searches. Their compare loop shows that it was compiled apart from them (the name's index is
+// formed after the loop's counter).
+s32 LMSi_CompareLabel(const char* a, const char* b, s32 size) {
+    for (s32 i = 0; i < size; i++) {
+        if (a[i] != b[i]) {
+            return a[i] - b[i];
+        }
+    }
+    return 0;
+}
 
 }  // extern "C"

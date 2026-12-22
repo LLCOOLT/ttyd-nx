@@ -924,10 +924,13 @@ void UICommandList::end(s32 mode) {
     m_ScrollArrow->hide();
     for (s32 i = 0; i < entries->m_Num && i < 7; i++) {
         if (std::strcmp(m_Buttons[i].m_Layout->getAnimeName(1), "Btn_Sub_Select") == 0) {
-            if (push) {
-                m_Buttons[i].m_Layout->changeAnime("Btn_Sub_Push", 2, 0, 0.0f);
+            UIModel* layout = m_Buttons[i].m_Layout;
+            // FAKE: the annotations hide the flag's bit until instruction selection, so the branch keeps the push
+            // arm as its true successor (its literal is hoisted first, as in main).
+            if (__builtin_annotation(__builtin_annotation(mode, "mode") & 1, "push") == 1) {
+                layout->changeAnime("Btn_Sub_Push", 2, 0, 0.0f);
             } else {
-                m_Buttons[i].m_Layout->changeAnime("Btn_Sub_Out", 2, 0, 0.0f);
+                layout->changeAnime("Btn_Sub_Out", 2, 0, 0.0f);
             }
         } else if (std::strcmp(m_Buttons[i].m_Layout->getAnimeName(1), "Btn_Sub_DisableSelect") == 0) {
             if (push) {
@@ -937,8 +940,21 @@ void UICommandList::end(s32 mode) {
             }
         }
     }
-    for (s32 i = 0; i < COMMAND_LIST_BUTTON_MAX; i++) {
-        m_ButtonFlags[i] = 0;
+    // FAKE: clears m_ButtonFlags. The addresses are formed from a struct member (m_Position, 0x210), which keeps
+    // each store addressed off `this`; the assumes (always true) keep MemCpyOpt from joining the stores
+    // into one memset.
+    typedef u64 __attribute__((aligned(4))) u64_a4;
+    math::Vec3* p = &m_Buttons[0].m_Position;
+    *reinterpret_cast<u32*>(reinterpret_cast<u8*>(&p[(0x67ac - 0x210) / 16]) + 12) = 0;
+    *reinterpret_cast<u64_a4*>(reinterpret_cast<u8*>(&p[(0x67a4 - 0x210) / 16]) + 4) = 0;
+    __builtin_assume(mode != 0x7ffffffe);
+    *reinterpret_cast<u64_a4*>(reinterpret_cast<u8*>(&p[(0x679c - 0x210) / 16 - 100]) + 1612) = 0;
+    __builtin_assume(mode != 0x7ffffffc);
+    *reinterpret_cast<u64_a4*>(reinterpret_cast<u8*>(&p[(0x6794 - 0x210) / 16]) + 4) = 0;
+    m_ButtonState[0] = COMMAND_LIST_BUTTON_OUT;
+    m_ButtonTimer[0] = 0.0f;
+    m_ButtonOffset[0] = 0.0f;
+    for (s32 i = 1; i < COMMAND_LIST_BUTTON_MAX; i++) {
         m_ButtonState[i] = COMMAND_LIST_BUTTON_OUT;
         m_ButtonTimer[i] = (f32)(i * -2);
         m_ButtonOffset[i] = 0.0f;
@@ -1109,17 +1125,6 @@ start_scroll:
     updateButtons();
 }
 
-// The button's select or default pose (channel 1), by whether the cursor is on its entry.
-static inline void SetButtonPose(UICommandListButton& button, bool selected) {
-    const char* anime;
-    if (!button.m_Enable) {
-        anime = selected ? "Btn_Sub_DisableSelect" : "Btn_Sub_Disable";
-    } else {
-        anime = selected ? "Btn_Sub_Select" : "Btn_Sub_Default";
-    }
-    button.m_Layout->changeAnime(anime, 1, 0, 0.0f);
-}
-
 // 0x71007d4a0c
 void UICommandList::updateButtons() {
     CommandCursor* cursor = m_Entries;
@@ -1141,10 +1146,11 @@ void UICommandList::updateButtons() {
                 button.m_Layout->changeAnime("Btn_Sub_In", 2, 0, 0.0f);
                 if (button.m_Enable) {
                     button.m_Layout->changeAnime("Btn_Sub_Default", 1, 0, 0.0f);
+                    button.m_Layout->show();
                 } else {
                     button.m_Layout->changeAnime("Btn_Sub_Disable", 1, 0, 0.0f);
+                    button.m_Layout->show();
                 }
-                button.m_Layout->show();
             }
             m_ButtonTimer[i] += pouch::g_PouchData->fieldTimeStep;
             if ((f32)GetStepFrames() < m_ButtonTimer[i]) {
@@ -1158,7 +1164,19 @@ void UICommandList::updateButtons() {
             } else {
                 m_ButtonFlags[i] |= COMMAND_LIST_BUTTON_FLAG_DRAW;
             }
-            SetButtonPose(button, i + (s32)m_Scroll == cursor->m_Index);
+            if (!button.m_Enable) {
+                if (i + (s32)m_Scroll == cursor->m_Index) {
+                    button.m_Layout->changeAnime("Btn_Sub_DisableSelect", 1, 0, 0.0f);
+                    break;
+                }
+                button.m_Layout->changeAnime("Btn_Sub_Disable", 1, 0, 0.0f);
+                break;
+            }
+            if (i + (s32)m_Scroll == cursor->m_Index) {
+                button.m_Layout->changeAnime("Btn_Sub_Select", 1, 0, 0.0f);
+                break;
+            }
+            button.m_Layout->changeAnime("Btn_Sub_Default", 1, 0, 0.0f);
             break;
         case COMMAND_LIST_BUTTON_OUT:
             if (i + (s32)m_Scroll != cursor->m_Index) {

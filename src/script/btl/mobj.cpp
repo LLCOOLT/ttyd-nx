@@ -79,8 +79,9 @@ static inline gfx::models::DefaultObj* GetMobjObj(Mobj* mobj) {
 }
 
 // Applies step `step` of a bake fade to `mobj` at the fade's `rate` (0 to 1).
+// (Not static, like GetBlendMMRate: with internal linkage the step's fields are read before the call.)
 template <bool fromRes>
-static inline void ApplyBlendMMStep(Mobj* mobj, const BlendMMStep& step, f32 rate) {
+inline void ApplyBlendMMStep(Mobj* mobj, const BlendMMStep& step, f32 rate) {
     if (fromRes) {
         mobj->setBakeFadeSrcTextureFromRes(step.material, step.src);
         mobj->setBakeFadeDstTextureFromRes(step.material, step.dst);
@@ -88,13 +89,11 @@ static inline void ApplyBlendMMStep(Mobj* mobj, const BlendMMStep& step, f32 rat
         mobj->setBakeFadeSrcTexture(step.material, step.src);
         mobj->setBakeFadeDstTexture(step.material, step.dst);
     }
-    if (gfx::models::DefaultObj* obj = GetMobjObj(mobj)) {
-        obj->setBakeFade(step.material, rate);
-    }
+    mobj->setBakeFade(step.material, rate);
 }
 
 // The rate of `step` at `frame`.
-static inline f32 GetBlendMMRate(const BlendMMStep& step, f32 frame) {
+inline f32 GetBlendMMRate(const BlendMMStep& step, f32 frame) {
     return IntplValue(0.0f, 1.0f, 0, static_cast<s32>(frame - step.start), static_cast<s32>(step.end - step.start),
                       false);
 }
@@ -145,8 +144,8 @@ static inline void RunBlendMM(const MobjHandle& handle, const as::string& id_nam
             noAnime = true;
         }
     }
-    const BlendMMData* data = static_cast<const BlendMMData*>(dataPtr);
     while (true) {
+        const BlendMMData* data = static_cast<const BlendMMData*>(dataPtr);
         const BlendMMStep& step = data->steps[index];
         if (noAnime) {
             // No animation: the steps run on the native's own clock.
@@ -160,7 +159,7 @@ static inline void RunBlendMM(const MobjHandle& handle, const as::string& id_nam
                 state = BLEND_MM_STATE_FADE;
                 [[fallthrough]];
             case BLEND_MM_STATE_FADE:
-                if (step.start <= frame) {
+                if (frame >= step.start) {
                     rate = GetBlendMMRate(step, frame);
                 apply:
                     ApplyBlendMMStep<fromRes>(mobj, step, rate);
@@ -168,7 +167,7 @@ static inline void RunBlendMM(const MobjHandle& handle, const as::string& id_nam
                 state = BLEND_MM_STATE_NEXT;
                 [[fallthrough]];
             case BLEND_MM_STATE_NEXT:
-                if (step.end <= frame) {
+                if (frame >= step.end) {
                     index++;
                     if (index >= data->count) {
                         goto finished;
@@ -180,45 +179,32 @@ static inline void RunBlendMM(const MobjHandle& handle, const as::string& id_nam
                 break;
             }
             frame += pouch::g_PouchData->fieldTimeStep;
-            as::Context::running()->wait();
-            return;
+            goto wait;
         }
         if (state == BLEND_MM_STATE_WAIT_ANIME) {
             // Waits (ten frames at most) for the model to play the step's animation.
             if (std::strcmp(mobj->m_ModelLoads.m_AnimeNames[0].c_str(), step.anime) != 0) {
                 waited += pouch::g_PouchData->fieldTimeStep;
-                if (waited <= 10.0f) {
-                    as::Context::running()->wait();
-                    return;
+                if (waited > 10.0f) {
+                    break;
                 }
+                goto wait;
+            }
+            if (step.start != 0.0f || step.end != 0.0f) {
+                state = BLEND_MM_STATE_FADE;
+            } else {
+                ApplyBlendMMStep<fromRes>(mobj, step, 1.0f);
                 break;
             }
-            // FAKE: branch hint (docs/FAKES.md): main's call site here is cold (Mobj::setBakeFade
-            // stays a call); without the hint the block is at ~2% of the entry and ThinLTO inlines it.
-            if (__builtin_expect(step.start == 0.0f && step.end == 0.0f, 0)) {
-                if (fromRes) {
-                    mobj->setBakeFadeSrcTextureFromRes(step.material, step.src);
-                    mobj->setBakeFadeDstTextureFromRes(step.material, step.dst);
-                } else {
-                    mobj->setBakeFadeSrcTexture(step.material, step.src);
-                    mobj->setBakeFadeDstTexture(step.material, step.dst);
-                }
-                mobj->setBakeFade(step.material, 1.0f);
-                as::Context::current()->done();
-                return;
-            }
-            state = BLEND_MM_STATE_FADE;
         } else if (state != BLEND_MM_STATE_FADE) {
-            as::Context::running()->wait();
-            return;
+            goto wait;
         }
         frame = GetMobjAnimeFrame(mobj);
         if (frame >= step.start) {
             ApplyBlendMMStep<fromRes>(mobj, step, GetBlendMMRate(step, frame));
         }
         if (!(frame >= step.end)) {
-            as::Context::running()->wait();
-            return;
+            goto wait;
         }
         index++;
         if (index >= data->count) {
@@ -227,6 +213,9 @@ static inline void RunBlendMM(const MobjHandle& handle, const as::string& id_nam
     }
 finished:
     as::Context::current()->done();
+    return;
+wait:
+    as::Context::running()->wait();
 }
 
 // 0x7100820210
@@ -382,7 +371,7 @@ static bool HasAnime(const MobjHandle& handle, const as::string& anime) {
 // 0x7100822510
 static void ChangeAnime(const MobjHandle& handle, const as::string& anime) {
     if (Mobj* mobj = handle.get()) {
-        mobj->changeAnime(anime.c_str(), 0.0f, 0, false, false);
+        mobj->changeAnime(anime.c_str(), 0, 0.0f, false, false);
     }
     as::Context::current()->done();
 }
@@ -390,7 +379,7 @@ static void ChangeAnime(const MobjHandle& handle, const as::string& anime) {
 // 0x7100822620
 static void ChangeAnime(const MobjHandle& handle, const as::string& anime, s32 ch) {
     if (Mobj* mobj = handle.get()) {
-        mobj->changeAnime(anime.c_str(), 0.0f, ch, false, false);
+        mobj->changeAnime(anime.c_str(), ch, 0.0f, false, false);
     }
     as::Context::current()->done();
 }
@@ -398,7 +387,7 @@ static void ChangeAnime(const MobjHandle& handle, const as::string& anime, s32 c
 // 0x7100822740
 static void ChangeAnimeForce(const MobjHandle& handle, const as::string& anime) {
     if (Mobj* mobj = handle.get()) {
-        mobj->changeAnime(anime.c_str(), 0.0f, 0, true, false);
+        mobj->changeAnime(anime.c_str(), 0, 0.0f, true, false);
     }
     as::Context::current()->done();
 }
@@ -860,116 +849,130 @@ static inline f32 DivePhase(Mobj* mobj, f32 rest) {
     return nn::util::DegreeToRadian((1.0f - rest / mobj->m_MoveDistance) * 180.0f);
 }
 
+// A move along IntplSub's curve `type` (from 100 on, stopping at the
+// floor), bowed by a half sine of height `mode`: upward, or across the line when `linetype` is set.
 // 0x7100824fa0
 static void DivePosition(const MobjHandle& handle, f32 ex, f32 ey, f32 ez, f32 count, s32 mode, s32 type,
                          s32 linetype) {
     Mobj* mobj = handle.get();
-    if (mobj == nullptr) {
-        as::Context::current()->done();
-        return;
-    }
-    // A type of 100 and up keeps the target where the move ends (type - 100 is the curve).
-    s32 intpl = type >= 100 ? type - 100 : type;
-    if (as::Context::current()->isFirstCall()) {
-        math::Vec3 pos = mobj->m_Position;
-        mobj->m_MoveCount = count;
-        mobj->m_Moving = 1;
-        f32 dx = pos.get_x() - ex;
-        f32 dy = pos.get_y() - ey;
-        mobj->m_MoveStart = pos;
-        mobj->m_MovePos = pos;
-        mobj->m_MoveTarget = math::Vec3(ex, ey, ez);
-        f32 dz = pos.get_z() - ez;
-        f32 distance = std::sqrt(dz * dz + dx * dx + dy * dy);
-        mobj->m_MoveDistance = distance;
-        f32 frame = mobj->m_MoveCount;
-        if (frame == 0.0f) {
-            frame = distance / mobj->m_MoveSpeed;
-            mobj->m_MoveCount = frame;
-        } else {
-            mobj->m_MoveSpeed = distance / frame;
-        }
-        if (frame == 0.0f) {
-            as::Context::current()->done();
-            return;
-        }
-        f32 toX = ex - pos.get_x();
-        mobj->m_MoveFrame = 0.0f;
-        mobj->m_MoveDir = 0.0f;
-        if (toX > 0.0f) {
-            mobj->m_MoveSide = 1;
-        } else if (toX < 0.0f) {
-            mobj->m_MoveSide = -1;
-        }
-    }
-    f32 step = pouch::g_PouchData->fieldTimeStep;
-    if (step > 0.0f) {
-        f32 height = static_cast<f32>(mode);
-        do {
-            const math::Vec3& start = mobj->m_MoveStart;
-            mobj->m_MovePos.set_x(wld::btl::IntplSub(intpl, start.get_x(), mobj->m_MoveTarget.get_x(), static_cast<s32>(mobj->m_MoveFrame),
-                                                static_cast<s32>(mobj->m_MoveCount)));
-            mobj->m_MovePos.set_y(wld::btl::IntplSub(intpl, start.get_y(), mobj->m_MoveTarget.get_y(), static_cast<s32>(mobj->m_MoveFrame),
-                                                static_cast<s32>(mobj->m_MoveCount)));
-            mobj->m_MovePos.set_z(wld::btl::IntplSub(intpl, start.get_z(), mobj->m_MoveTarget.get_z(), static_cast<s32>(mobj->m_MoveFrame),
-                                                static_cast<s32>(mobj->m_MoveCount)));
-            math::Vec3 cur = mobj->m_MovePos;
-            if (type >= 100) {
-                wld::btl::StageData* stage = wld::btl::g_BattleWork->m_StageData;
-                f32 floor = cur.get_z() <= stage->m_Depth ? 0.0f : stage->m_AudienceAreaHeight;
-                if (cur.get_y() < floor) {
-                    mobj->m_MoveFrame = mobj->m_MoveCount;
-                    mobj->m_MoveTarget = math::Vec3(cur.get_x(), floor, cur.get_z());
-                }
+    if (mobj != nullptr) {
+        s32 intpl = type >= 100 ? type - 100 : type;
+        if (as::Context::running()->isFirstCall()) {
+            math::Vec3 pos = mobj->m_Position;
+            mobj->m_MoveCount = count;
+            mobj->m_Moving = 1;
+            mobj->m_MoveStart = pos;
+            mobj->m_MovePos = pos;
+            mobj->m_MoveTarget = math::Vec3(ex, ey, ez);
+            f32 dx = pos.get_x() - ex;
+            f32 dy = pos.get_y() - ey;
+            f32 dz = pos.get_z() - ez;
+            f32 distance = std::sqrt(dx * dx + dy * dy + dz * dz);
+            mobj->m_MoveDistance = distance;
+            f32 frame = mobj->m_MoveCount;
+            if (frame == 0.0f) {
+                frame = distance / mobj->m_MoveSpeed;
+                mobj->m_MoveCount = frame;
+            } else {
+                mobj->m_MoveSpeed = distance / frame;
             }
-            f32 t = std::fmin(step, 1.0f);
-            mobj->m_MoveFrame += t;
-            if (mobj->m_MoveFrame > mobj->m_MoveCount) {
-                mobj->m_Position = mobj->m_MoveTarget;
+            if (frame == 0.0f) {
                 as::Context::current()->done();
                 return;
             }
-            const math::Vec3& target = mobj->m_MoveTarget;
-            f32 rx = target.get_x() - cur.get_x();
-            f32 ry = target.get_y() - cur.get_y();
-            f32 rz = target.get_z() - cur.get_z();
-            f32 rest = std::sqrt(rz * rz + rx * rx + ry * ry);
-            if (linetype != 0) {
-                f32 lx = target.get_x() - start.get_x();
-                f32 ly = target.get_y() - start.get_y();
-                bool back = lx <= 0.0f && (lx < 0.0f || ly < 0.0f);
-                f32 wave = nn::util::SinEst(DivePhase(mobj, rest));
-                f32 angle = wld::Atan2(std::fabs(ly) < 0.0001 ? 0.0001f : ly,
-                                       std::fabs(lx) < 0.0001 ? 0.0001f : lx) *
-                            360.0f / 6.2831855f;
-                if (back) {
-                    angle += 180.0f;
-                }
-                f32 sin = nn::util::SinEst(nn::util::DegreeToRadian(angle));
-                f32 cos = nn::util::CosEst(nn::util::DegreeToRadian(angle + 180.0f));
-                f32 offsetX = mode != 0 ? wave * cos * height : 0.0f;
-                f32 offsetY = mode != 0 ? wave * sin * height : 0.0f;
-                step -= t;
-                f32 x = mobj->m_MovePos.get_x();
-                f32 y = mobj->m_MovePos.get_y();
-                mobj->m_Position = math::Vec3(x + offsetX, y + offsetY, mobj->m_MovePos.get_z());
-            } else {
-                f32 wave = nn::util::SinEst(DivePhase(mobj, rest));
-                if (mode == 0) {
-                    wave = 0.0f;
-                }
-                f32 offsetY = mode < 0 ? static_cast<f32>(-mode) * -wave : wave;
-                if (mode >= 1) {
-                    offsetY = offsetY * height;
-                }
-                step -= t;
-                f32 x = mobj->m_MovePos.get_x();
-                f32 y = mobj->m_MovePos.get_y();
-                mobj->m_Position = math::Vec3(x, y + offsetY, mobj->m_MovePos.get_z());
+            f32 toX = ex - pos.get_x();
+            mobj->m_MoveFrame = 0.0f;
+            mobj->m_MoveDir = 0.0f;
+            if (toX > 0.0f) {
+                mobj->m_MoveSide = 1;
+            } else if (toX < 0.0f) {
+                mobj->m_MoveSide = -1;
             }
-        } while (step > 0.0f);
+        }
+        f32 step = pouch::g_PouchData->fieldTimeStep;
+        if (step > 0.0f) {
+            f32 height = static_cast<f32>(mode);
+            f32 depth = static_cast<f32>(-mode);
+            do {
+                const math::Vec3& start = mobj->m_MoveStart;
+                mobj->m_MovePos.set_x(wld::btl::IntplSub(intpl, start.get_x(), mobj->m_MoveTarget.get_x(), static_cast<s32>(mobj->m_MoveFrame),
+                                                      static_cast<s32>(mobj->m_MoveCount)));
+                mobj->m_MovePos.set_y(wld::btl::IntplSub(intpl, start.get_y(), mobj->m_MoveTarget.get_y(), static_cast<s32>(mobj->m_MoveFrame),
+                                                      static_cast<s32>(mobj->m_MoveCount)));
+                mobj->m_MovePos.set_z(wld::btl::IntplSub(intpl, start.get_z(), mobj->m_MoveTarget.get_z(), static_cast<s32>(mobj->m_MoveFrame),
+                                                      static_cast<s32>(mobj->m_MoveCount)));
+                math::Vec3 cur = mobj->m_MovePos;
+                if (type >= 100) {
+                    wld::btl::StageData* stage = wld::btl::g_BattleWork->m_StageData;
+                    f32 floor = cur.get_z() <= stage->m_Depth ? 0.0f : stage->m_AudienceAreaHeight;
+                    if (cur.get_y() < floor) {
+                        mobj->m_MoveFrame = mobj->m_MoveCount;
+                        mobj->m_MoveTarget = math::Vec3(cur.get_x(), floor, cur.get_z());
+                    }
+                }
+                f32 t = std::fmin(step, 1.0f);
+                mobj->m_MoveFrame += t;
+                if (mobj->m_MoveFrame > mobj->m_MoveCount) {
+                    mobj->m_Position = mobj->m_MoveTarget;
+                    as::Context::current()->done();
+                    return;
+                }
+                const math::Vec3& target = mobj->m_MoveTarget;
+                f32 rx = target.get_x() - cur.get_x();
+                f32 ry = target.get_y() - cur.get_y();
+                f32 rz = target.get_z() - cur.get_z();
+                f32 rest = std::sqrt(rz * rz + (rx * rx + ry * ry));
+                if (linetype != 0) {
+                    // Across the line from the start to the end, seen on the XY plane.
+                    math::Vec3 line = target - start;
+                    bool front;
+                    if (line.get_x() > 0.0f) {
+                        front = true;
+                    } else if (line.get_x() < 0.0f) {
+                        front = false;
+                    } else {
+                        front = !(line.get_y() < 0.0f);
+                    }
+                    if (rest == 0.0f) {
+                        rest = 1.0f;
+                    }
+                    f32 wave = nn::util::SinEst(DivePhase(mobj, rest));
+                    f32 angle = wld::Atan2(std::fabs(line.get_x()) < 0.0001 ? 0.0001f : line.get_x(),
+                                           std::fabs(line.get_y()) < 0.0001 ? 0.0001f : line.get_y()) * 360.0f / 6.2831855f;
+                    if (!front) {
+                        angle += 180.0f;
+                    }
+                    f32 sin = nn::util::SinEst(nn::util::DegreeToRadian(angle));
+                    f32 cos = nn::util::CosEst(nn::util::DegreeToRadian(angle + 180.0f));
+                    f32 offsetX = mode != 0 ? wave * cos * height : 0.0f;
+                    f32 offsetY = mode != 0 ? wave * sin * height : 0.0f;
+                    step -= t;
+                    f32 x = mobj->m_MovePos.get_x();
+                    f32 y = mobj->m_MovePos.get_y();
+                    mobj->m_Position = math::Vec3(x + offsetX, y + offsetY, mobj->m_MovePos.get_z());
+                } else {
+                    if (rest == 0.0f) {
+                        rest = 1.0f;
+                    }
+                    f32 wave = nn::util::SinEst(DivePhase(mobj, rest));
+                    if (mode == 0) {
+                        wave = 0.0f;
+                    }
+                    f32 offsetY = mode < 0 ? depth * -wave : wave;
+                    if (mode >= 1) {
+                        offsetY = offsetY * height;
+                    }
+                    step -= t;
+                    f32 x = mobj->m_MovePos.get_x();
+                    f32 y = mobj->m_MovePos.get_y();
+                    mobj->m_Position = math::Vec3(x, y + offsetY, mobj->m_MovePos.get_z());
+                }
+            } while (step > 0.0f);
+        }
+        as::Context::running()->wait();
+        return;
     }
-    as::Context::current()->wait();
+    as::Context::current()->done();
 }
 
 // 0x7100825940: the registrations (the unit's static initialiser).

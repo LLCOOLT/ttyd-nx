@@ -103,14 +103,73 @@ struct AnimSlotCameras {
 // A camera animation's rotate-camera flag.
 const u16 CAMERA_ANIM_ROTATE = 1 << 8;
 
+// FAKE: nn::util::SinCosEst is inline (not always_inline) in util_MathEst.h, so clang stops
+// inlining it in MainCamera::update; main has it inlined at all sites.
+__attribute__((always_inline)) inline void SinCosEstInline(f32* pOutSin, f32* pOutCos, f32 radian) {
+    f32 sign;
+    f32 x = nn::util::detail::ReduceRadian(&sign, radian);
+    f32 x2 = x * x;
+    f32 s = nn::util::detail::SinCoefficients[0];
+    s = nn::util::detail::SinCoefficients[1] - s * x2;
+    s = x2 * s - nn::util::detail::SinCoefficients[2];
+    s = nn::util::detail::SinCoefficients[3] + x2 * s;
+    s = x2 * s - nn::util::detail::SinCoefficients[4];
+    s = x2 * s + 1.0f;
+    s = x * s;
+    f32 c = nn::util::detail::CosCoefficients[0];
+    c = nn::util::detail::CosCoefficients[1] - c * x2;
+    c = x2 * c - nn::util::detail::CosCoefficients[2];
+    c = nn::util::detail::CosCoefficients[3] + x2 * c;
+    c = x2 * c - nn::util::detail::CosCoefficients[4];
+    c = x2 * c + 1.0f;
+    c = sign * c;
+    *pOutSin = s;
+    *pOutCos = c;
+}
+
+// FAKE: SinCosEstInline's if/else-if/else in ReduceRadian stays branched in ViewReach, whereas
+// main uses fcsel in all three ViewReach sites and places NoRoad before Road part 2.
+__attribute__((always_inline)) inline void SinCosEstSelect(f32* pOutSin, f32* pOutCos, f32 radian) {
+    f32 rounding = radian >= 0.0f ? 0.5f : -0.5f;
+    f32 turns = static_cast<f32>(static_cast<s32>(radian * nn::util::detail::Float1Divided2Pi + rounding));
+    radian -= nn::util::detail::Float2Pi * turns;
+    f32 x = radian;
+    f32 sign = 1.0f;
+    if (radian > nn::util::detail::FloatPiDivided2) {
+        x = nn::util::detail::FloatPi - radian;
+        sign = -1.0f;
+    }
+    if (radian < -nn::util::detail::FloatPiDivided2) {
+        x = -nn::util::detail::FloatPi - radian;
+        sign = -1.0f;
+    }
+    f32 x2 = x * x;
+    f32 s = nn::util::detail::SinCoefficients[0];
+    s = nn::util::detail::SinCoefficients[1] - s * x2;
+    s = x2 * s - nn::util::detail::SinCoefficients[2];
+    s = nn::util::detail::SinCoefficients[3] + x2 * s;
+    s = x2 * s - nn::util::detail::SinCoefficients[4];
+    s = x2 * s + 1.0f;
+    s = x * s;
+    f32 c = nn::util::detail::CosCoefficients[0];
+    c = nn::util::detail::CosCoefficients[1] - c * x2;
+    c = x2 * c - nn::util::detail::CosCoefficients[2];
+    c = nn::util::detail::CosCoefficients[3] + x2 * c;
+    c = x2 * c - nn::util::detail::CosCoefficients[4];
+    c = x2 * c + 1.0f;
+    c = sign * c;
+    *pOutSin = s;
+    *pOutCos = c;
+}
+
 // How far the view reaches across at the camera's target distance: that distance times the
 // tangent of the projection's field of view.
 // FAKE: always_inline, as the game has it inlined at both uses.
-__attribute__((always_inline)) inline f32 ViewReach(const gfx::cam::Projection* projection, const gfx::CameraController* controller) {
+__attribute__((always_inline)) inline f32 ViewReach(const gfx::cam::Projection* projection, const gfx::Camera* camera) {
     f32 s;
     f32 c;
-    nn::util::SinCosEst(&s, &c, nn::util::DegreeToRadian(projection->m_FovyDeg));
-    return (controller->m_Camera->m_View->m_TargetDistance * s) / c;
+    SinCosEstSelect(&s, &c, nn::util::DegreeToRadian(projection->m_FovyDeg));
+    return (camera->m_View->m_TargetDistance * s) / c;
 }
 
 }  // namespace
@@ -522,11 +581,12 @@ void UpdateAnim(MainCamera* camera) {
     }
 }
 
-// 0x71003cb4dc
+// 0x71003cb6ec
 void MainCamera::update(f32 step) {
     // A state runs in one of three ways: a camera animation (m_UseAnim, Manager::playAnim), the
     // road camera (m_UseRoad, with the shifts), or neither, which leaves the view as the
     // natives set it and only rebuilds the projection.
+    gfx::Camera* cam = m_Controller->m_Camera;
     f32 viewAngleY = vgetq_lane_f32(m_Controller->m_Blend->m_TargetRot.m_Value._v, 1);
     m_ViewAngleY = viewAngleY;
     if (!m_Active) {
@@ -534,163 +594,166 @@ void MainCamera::update(f32 step) {
     }
     if (m_UseAnim) {
         UpdateAnim(this);
-        m_Listener.update(m_View);
-        return;
-    }
-    gfx::cam::Projection* projection = m_Projection;
-    if (!m_UseRoad) {
+    } else if (!m_UseRoad) {
+        gfx::cam::Projection* projection = m_Projection;
         if (!projection->m_IsPerspective) {
             projection->setTypeToOrtho(false);
         } else {
-            projection->m_FovyRad = projection->m_FovyDeg * (nn::util::detail::FloatPi / nn::util::detail::FloatDegree180);
+            projection->m_FovyRad =
+                projection->m_FovyDeg * (nn::util::detail::FloatPi / nn::util::detail::FloatDegree180);
             projection->setTypeToPerspective(false);
         }
-        m_Listener.update(m_View);
-        return;
-    }
-
-    if (m_ResetRoad) {
-        if (m_Road->m_Data != nullptr) {
-            m_Road->reset();
-        }
-        m_ResetRoad = false;
-    }
-    // What the camera follows; the fixed point keeps the target's last position.
-    Target* target = &m_StaticTarget;
-    if (Target* named = m_Target.get()) {
-        m_StaticTarget.m_Pos = named->getPos();
-        target = named;
-    }
-    const math::Mtx43* viewMtx = m_View->m_ViewMtx;
-    if (m_Road == nullptr || m_Road->m_Data == nullptr || m_Road->m_Data->m_CurveGroupCount == 0) {
-        // No road in this room: the shifts follow the target, and the view is placed from the
-        // target by its own target rotation and distance.
-        m_ShiftTranslateX.update(m_ShiftXRate, 1.0f, step, target, m_DisableShiftX, viewMtx);
-        m_ShiftTranslateY.update(m_ShiftYRate, 1.0f, step, target, m_DisableShiftY, viewMtx);
-        m_ShiftX.update(m_ShiftXViewRate, 1.0f, step, target, m_DisableShiftX, viewMtx);
-        m_ShiftY.update(m_ShiftYViewRate, 1.0f, step, target, m_DisableShiftY, viewMtx);
-        m_PartyShift.update(m_ShiftXRate, 1.0f, step, target, m_DisableShiftX, viewMtx);
-        math::Vec3 pos = target->getPos();
-        f32 x = pos.get_x();
-        f32 z = pos.get_z();
-        // The X shift (less the party's) moves the look-at across the view, the Y shift along
-        // it, each as a share of how far the view reaches.
-        if (!g_NoRoadShiftXOff) {
-            f32 across = (m_ShiftTranslateX.m_Value - m_PartyShift.m_Value) * projection->m_Aspect *
-                         ViewReach(projection, m_Controller);
-            f32 s;
-            f32 c;
-            nn::util::SinCosEst(&s, &c, nn::util::DegreeToRadian(viewAngleY));
-            x += across * c;
-            z -= across * s;
-        }
-        if (!g_NoRoadShiftYOff) {
-            f32 along = m_ShiftTranslateY.m_Value * projection->m_Aspect * ViewReach(projection, m_Controller);
-            f32 s;
-            f32 c;
-            nn::util::SinCosEst(&s, &c, nn::util::DegreeToRadian(viewAngleY));
-            x += along * s;
-            z -= along * c;
-        }
-        m_View->m_At._v = nn::util::neon::VectorSet(x, pos.get_y() + 4.0f, z);
-        m_View->calcTarget();
-        m_Listener.update(m_View);
-        return;
-    }
-
-    // On a road: the X shift may move the view as far as the current curve allows.
-    RoadPlay* play = m_Road->m_Play;
-    f32 shiftXRate = play->m_Target.m_On ? play->m_Target.m_ShiftXRate : 0.0f;
-    m_ShiftTranslateX.update(shiftXRate, 1.0f, step, target, m_DisableShiftX, viewMtx);
-    m_ShiftTranslateY.update(m_ShiftYRate, 1.0f, step, target, m_DisableShiftY, viewMtx);
-    m_ShiftX.update(m_ShiftXViewRate, 1.0f, step, target, m_DisableShiftX, viewMtx);
-    m_ShiftY.update(m_ShiftYViewRate, 1.0f, step, target, m_DisableShiftY, viewMtx);
-    shiftXRate = m_Road->m_Play->m_Target.m_On ? m_Road->m_Play->m_Target.m_ShiftXRate : 0.0f;
-    m_PartyShift.update(shiftXRate, 1.0f, step, target, m_DisableShiftX, viewMtx);
-
-    // The road camera from the target's position, its floor probe a little above it.
-    math::Vec3 pos = target->getPos();
-    math::Vec3 probe = target->getRaisedPos();
-    RoadView view;
-    m_Road->calc(projection->m_Aspect, m_RoadProjectionNear, m_ShiftTranslateX.m_Value - m_PartyShift.m_Value, step,
-                 &pos, &probe, &view, true);
-    projection->m_FovyDeg = view.m_FovY;
-    projection->m_Near = view.m_Near;
-    projection->m_Far = view.m_Far;
-    if (!projection->m_IsPerspective) {
-        projection->setTypeToOrtho(false);
+        m_View->calcLookAt(true);
     } else {
-        projection->m_FovyRad = projection->m_FovyDeg * (nn::util::detail::FloatPi / nn::util::detail::FloatDegree180);
-        projection->setTypeToPerspective(false);
-    }
-    f32 eyeX = view.m_Eye[0];
-    f32 eyeY = view.m_Eye[1];
-    f32 eyeZ = view.m_Eye[2];
-    f32 atX = view.m_At[0];
-    f32 atY = view.m_At[1];
-    f32 atZ = view.m_At[2];
-    if (!m_DisableShiftY) {
-        // The Y shift, as a share of how far the view reaches.
-        f32 lift = m_ShiftTranslateY.m_Value * m_Projection->m_Aspect * ViewReach(m_Projection, m_Controller);
-        if (m_ShiftTranslateY.m_Value / m_ShiftYRate <= 0.0f) {
-            // Down (or none): the eye and the look-at move together along the tangent from the
-            // eye to a circle of radius 1000 under the target (in the view's height and depth),
-            // by 1.5 times the share, turned to the view's Y angle; the eye stays at most 47
-            // behind the lift in depth.
-            f32 centerY = target->getPos()._v[1] - 1000.0f;
-            f32 targetZ = target->getPos()._v[2];
-            f32 ey = eyeY - centerY;
-            f32 ez = eyeZ - targetZ;
-            // The tangent point (ty, tz) is on the eye's polar line ty * ey + tz * ez = 1000^2.
-            f32 ey2 = ey * ey;
-            f32 qa = (ez * ez) / ey2 + 1.0f;
-            f32 qb = (ez * -2e6f) / ey2;
-            f32 disc = qb * qb + (1e12f / ey2 + -1e6f) * qa * -4.0f;
-            f32 tz = (sqrtf(disc) - qb) / (qa + qa);
-            if (ez < tz) {
-                tz = (-qb - sqrtf(disc)) / (qa + qa);
+        if (m_ResetRoad) {
+            if (m_Road->m_Data != nullptr) {
+                m_Road->reset();
             }
-            f32 viewY = (atY - centerY) - ey;
-            f32 viewZ = (atZ - targetZ) - ez;
-            f32 viewLength = sqrtf(viewY * viewY + viewZ * viewZ);
-            f32 tangentZ = tz - ez;
-            f32 tangentY = (1e6f - ez * tz) / ey - ey;
-            f32 tangentLength = sqrtf(tangentZ * tangentZ + tangentY * tangentY);
-            // The angle between the view and the tangent (worked out; nothing reads it).
-            f32 cosTurn = (viewZ * tangentZ + viewY * tangentY) / (viewLength * tangentLength);
-            f32 sinTurn = sqrtf(1.0f - cosTurn * cosTurn);
-            (void)sinTurn;
-            f32 s;
-            f32 c;
-            nn::util::SinCosEst(&s, &c, nn::util::DegreeToRadian(viewAngleY));
-            f32 dx = lift * (-tangentZ / tangentLength) * s * 1.5f;
-            f32 dy = lift * (tangentY / tangentLength) * 1.5f;
-            f32 dz = (-tangentZ / tangentLength) * -lift * c * 1.5f;
-            eyeX += dx;
-            eyeY += dy;
-            eyeZ += dz;
-            atX += dx;
-            atY += dy;
-            atZ += dz;
-            f32 over = (dy + 47.0f) - eyeZ;
-            if (over < 0.0f) {
-                atZ += over;
-                eyeZ += over;
+            m_ResetRoad = false;
+        }
+        // What the camera follows; the fixed point keeps the target's last position.
+        Target* target = &m_StaticTarget;
+        if (Target* named = m_Target.get()) {
+            m_StaticTarget.m_Pos = named->getPos();
+            target = named;
+        }
+        if (m_Road != nullptr && m_Road->m_Data != nullptr && m_Road->m_Data->m_CurveGroupCount != 0) {
+            // On a road: the X shift may move the view as far as the current curve allows.
+            RoadPlay* play = m_Road->m_Play;
+            f32 shiftXRate = play->m_Target.m_On ? play->m_Target.m_ShiftXRate : 0.0f;
+            m_ShiftTranslateX.update(shiftXRate, 1.0f, step, target, m_DisableShiftX, m_View->m_ViewMtx);
+            m_ShiftTranslateY.update(m_ShiftYRate, 1.0f, step, target, m_DisableShiftY, m_View->m_ViewMtx);
+            m_ShiftX.update(m_ShiftXViewRate, 1.0f, step, target, m_DisableShiftX, m_View->m_ViewMtx);
+            m_ShiftY.update(m_ShiftYViewRate, 1.0f, step, target, m_DisableShiftY, m_View->m_ViewMtx);
+            shiftXRate = m_Road->m_Play->m_Target.m_On ? m_Road->m_Play->m_Target.m_ShiftXRate : 0.0f;
+            m_PartyShift.update(shiftXRate, 1.0f, step, target, m_DisableShiftX, m_View->m_ViewMtx);
+
+            // The road camera from the target's position, its floor probe a little above it.
+            math::Vec3 pos = target->getPos();
+            math::Vec3 probe = target->getRaisedPos();
+            RoadView view;
+            m_Road->calc(m_Projection->m_Aspect, m_RoadProjectionNear,
+                         m_ShiftTranslateX.m_Value - m_PartyShift.m_Value, step, &pos, &probe, &view, true);
+            m_Projection->m_FovyDeg = view.m_FovY;
+            m_Projection->m_Near = view.m_Near;
+            m_Projection->m_Far = view.m_Far;
+            gfx::cam::Projection* projection = m_Projection;
+            if (!projection->m_IsPerspective) {
+                projection->setTypeToOrtho(false);
+            } else {
+                projection->m_FovyRad =
+                    projection->m_FovyDeg * (nn::util::detail::FloatPi / nn::util::detail::FloatDegree180);
+                projection->setTypeToPerspective(false);
             }
+            f32 eyeX = view.m_Eye[0];
+            f32 eyeY = view.m_Eye[1];
+            f32 eyeZ = view.m_Eye[2];
+            f32 atX = view.m_At[0];
+            f32 atY = view.m_At[1];
+            f32 atZ = view.m_At[2];
+            if (!m_DisableShiftY) {
+                // The Y shift, as a share of how far the view reaches.
+                f32 ratio = m_ShiftTranslateY.m_Value / m_ShiftYRate;
+                f32 lift = m_ShiftTranslateY.m_Value * m_Projection->m_Aspect * ViewReach(m_Projection, cam);
+                if (ratio <= 0.0f) {
+                    // Down (or none): the eye and the look-at move together along the tangent from
+                    // the eye to a circle of radius 1000 under the target (in the view's height and
+                    // depth), by 1.5 times the share, turned to the view's Y angle; the eye stays at
+                    // most 47 behind the lift in depth.
+                    f32 centerY = target->getPos()._v[1] - 1000.0f;
+                    f32 targetZ = target->getPos()._v[2];
+                    f32 ey = eyeY - centerY;
+                    f32 ez = eyeZ - targetZ;
+                    // The tangent point (ty, tz) is on the eye's polar line ty * ey + tz * ez = 1000^2.
+                    f32 ey2 = ey * ey;
+                    f32 qa = (ez * ez) / ey2 + 1.0f;
+                    f32 qb = (ez * -2e6f) / ey2;
+                    f32 disc = qb * qb + (1e12f / ey2 + -1e6f) * qa * -4.0f;
+                    f32 tz = (sqrtf(disc) - qb) / (qa + qa);
+                    if (ez < tz) {
+                        tz = (-qb - sqrtf(disc)) / (qa + qa);
+                    }
+                    f32 viewY = (atY - centerY) - ey;
+                    f32 viewZ = (atZ - targetZ) - ez;
+                    f32 viewLength = sqrtf(viewY * viewY + viewZ * viewZ);
+                    f32 tangentZ = tz - ez;
+                    f32 tangentY = (1e6f - ez * tz) / ey - ey;
+                    f32 tangentLength = sqrtf(tangentZ * tangentZ + tangentY * tangentY);
+                    // The angle between the view and the tangent (worked out; nothing reads it).
+                    f32 cosTurn = (viewZ * tangentZ + viewY * tangentY) / (viewLength * tangentLength);
+                    f32 sinTurn = sqrtf(1.0f - cosTurn * cosTurn);
+                    (void)sinTurn;
+                    f32 s;
+                    f32 c;
+                    SinCosEstInline(&s, &c, nn::util::DegreeToRadian(viewAngleY));
+                    f32 dx = lift * (-tangentZ / tangentLength) * s * 1.5f;
+                    f32 dy = lift * (tangentY / tangentLength) * 1.5f;
+                    f32 dz = (-tangentZ / tangentLength) * -lift * c * 1.5f;
+                    eyeX += dx;
+                    eyeY += dy;
+                    eyeZ += dz;
+                    atX += dx;
+                    atY += dy;
+                    atZ += dz;
+                    f32 over = (dy + 47.0f) - eyeZ;
+                    if (over < 0.0f) {
+                        atZ += over;
+                        eyeZ += over;
+                    }
+                } else {
+                    // Up: only the look-at moves, along the view's Y angle (depth scaled by
+                    // m_ShiftYRateZScale).
+                    f32 s;
+                    f32 c;
+                    SinCosEstInline(&s, &c, nn::util::DegreeToRadian(viewAngleY));
+                    atX += lift * s;
+                    atZ += m_ShiftYRateZScale * (c * -lift);
+                }
+            }
+            m_View->m_At._v = nn::util::neon::VectorSet(atX, atY, atZ);
+            m_View->m_Eye._v = nn::util::neon::VectorSet(eyeX, eyeY, eyeZ);
+            m_View->m_Up._v = nn::util::neon::VectorSet(0.0f, 1.0f, 0.0f);
+            m_View->calcLookAt(true);
         } else {
-            // Up: only the look-at moves, along the view's Y angle (depth scaled by
-            // m_ShiftYRateZScale).
-            f32 s;
-            f32 c;
-            nn::util::SinCosEst(&s, &c, nn::util::DegreeToRadian(viewAngleY));
-            atX += lift * s;
-            atZ += m_ShiftYRateZScale * c * -lift;
+            // No road in this room: the shifts follow the target, and the view is placed from the
+            // target by its own target rotation and distance.
+            m_ShiftTranslateX.update(m_ShiftXRate, 1.0f, step, target, m_DisableShiftX, m_View->m_ViewMtx);
+            m_ShiftTranslateY.update(m_ShiftYRate, 1.0f, step, target, m_DisableShiftY, m_View->m_ViewMtx);
+            m_ShiftX.update(m_ShiftXViewRate, 1.0f, step, target, m_DisableShiftX, m_View->m_ViewMtx);
+            m_ShiftY.update(m_ShiftYViewRate, 1.0f, step, target, m_DisableShiftY, m_View->m_ViewMtx);
+            m_PartyShift.update(m_ShiftXRate, 1.0f, step, target, m_DisableShiftX, m_View->m_ViewMtx);
+            math::Vec3 pos = target->getPos();
+            f32 x = pos.get_x();
+            f32 y = pos.get_y() + 4.0f;
+            f32 z = pos.get_z();
+            // The X shift (less the party's) moves the look-at across the view, the Y shift along
+            // it, each as a share of how far the view reaches.
+            if (!g_NoRoadShiftXOff) {
+                f32 across = (m_ShiftTranslateX.m_Value - m_PartyShift.m_Value) * m_Projection->m_Aspect *
+                             ViewReach(m_Projection, cam);
+                f32 s;
+                f32 c;
+                SinCosEstInline(&s, &c, nn::util::DegreeToRadian(viewAngleY));
+                x += across * c;
+                z -= across * s;
+            }
+            if (!g_NoRoadShiftYOff) {
+                f32 along = m_ShiftTranslateY.m_Value * m_Projection->m_Aspect * ViewReach(m_Projection, cam);
+                f32 s;
+                f32 c;
+                SinCosEstInline(&s, &c, nn::util::DegreeToRadian(viewAngleY));
+                x += along * s;
+                z -= along * c;
+            }
+            m_View->m_At._v = nn::util::neon::VectorSet(x, y, z);
+            const f32 degToRad = nn::util::detail::FloatPi / nn::util::detail::FloatDegree180;
+            m_View->m_TargetRotRad._v = nn::util::neon::VectorSet(
+                degToRad * m_View->m_TargetRotDeg._v[0],
+                degToRad * m_View->m_TargetRotDeg._v[1],
+                degToRad * m_View->m_TargetRotDeg._v[2]);
+            m_View->calcTarget();
         }
     }
-    m_View->m_At._v = nn::util::neon::VectorSet(atX, atY, atZ);
-    m_View->m_Eye._v = nn::util::neon::VectorSet(eyeX, eyeY, eyeZ);
-    m_View->m_Up._v = nn::util::neon::VectorSet(0.0f, 1.0f, 0.0f);
-    m_View->calcLookAt();
     m_Listener.update(m_View);
 }
 

@@ -7,6 +7,7 @@
 #include "as/register.h"
 #include "as/string.h"
 #include "math/vector.h"
+#include "fake.h"
 #include "gfx/camera.h"
 #include "gfx/models/default_obj.h"
 #include "gfx/models/scissor_obj.h"
@@ -724,6 +725,18 @@ static void SetFrameAnimeUI(UIHandle handle, f32 frame, s32 ch) {
     as::Context::current()->done();
 }
 
+// FAKE: emits nothing. An empty loop in front of a layer test, which only the last loop unrolling of the
+// link removes (the compiler can't fold its count, or see that the barrier is never reached, before that).
+// Until then the test is not merged with the object test before it, and the merge comes too late to be
+// simplified: main branches on both (`cbz x20; eor w8, w22, #1; tbz`), without it they are one `and`.
+static inline void KeepLayerTest(const UILayer* layer) {
+    for (s32 i = 0; i < (__builtin_constant_p(reinterpret_cast<s64>(layer)) ? 1000 : 2); i++) {
+        if (__builtin_constant_p(i)) {
+            FAKE_BARRIER_VOLATILE();
+        }
+    }
+}
+
 // Makes `target` follow the locator `name` of layer `handle`: a model as a follower (only its
 // position if `pos_only`), any other object on the locator.
 // 0x7100785560
@@ -732,6 +745,7 @@ static void SetFollowUI(UIHandle handle, const as::string& name, UIHandle target
     if (UIModel* model = DynamicCast<UIModel>(handle.get()); model != nullptr && layer != nullptr) {
         layer->setFollow(name.c_str(), model, pos_only);
     } else if (UIBase* base = DynamicCast<UIBase>(handle.get())) {
+        KeepLayerTest(layer);
         if (layer != nullptr) {
             layer->setFollowLocator(name.c_str(), base);
         }
@@ -747,17 +761,20 @@ static void ClearFollowUI(UIHandle handle, UIHandle target) {
     UILayer* layer = DynamicCast<UILayer>(handle.get());
     if (UIBase* model = handle.get(); DynamicCast<UIModel>(model) != nullptr && layer != nullptr) {
         layer->clearFollow(model);
-    } else if (UIBase* object = handle.get(); DynamicCast<UIBase>(object) != nullptr && layer != nullptr) {
-        for (std::list<std::unique_ptr<UILayer::LocatorText> >::iterator it = layer->m_LocatorTexts.begin();
-             it != layer->m_LocatorTexts.end(); ++it) {
-            if ((*it)->m_Target == object) {
-                // The text read after the flag store: main reads it again there (`ldr x8, [x1]`).
-                object->m_FixAngle = false;
-                UILayer::LocatorText* text = it->get();
-                text->m_Target = nullptr;
-                text->m_Locator = nullptr;
-                layer->m_LocatorTexts.remove(*it);
-                break;
+    } else if (UIBase* object = handle.get(); DynamicCast<UIBase>(object) != nullptr) {
+        KeepLayerTest(layer);
+        if (layer != nullptr) {
+            for (std::list<std::unique_ptr<UILayer::LocatorText> >::iterator it = layer->m_LocatorTexts.begin();
+                 it != layer->m_LocatorTexts.end(); ++it) {
+                if ((*it)->m_Target == object) {
+                    // The text read after the flag store: main reads it again there (`ldr x8, [x1]`).
+                    object->m_FixAngle = false;
+                    UILayer::LocatorText* text = it->get();
+                    text->m_Target = nullptr;
+                    text->m_Locator = nullptr;
+                    layer->m_LocatorTexts.remove(*it);
+                    break;
+                }
             }
         }
     }

@@ -444,5 +444,18 @@ void PartySelect::update() {
     m_Fade.update();
     m_Layer.update();
 }
+
+// UseItem's party table (ui/hud/items.h). Its owner is not known: main reaches it through the GOT
+// from UseItem::update, so it is defined outside ui/hud/use_item.
+UseItemParty g_UseItemParties[7] = {
+    {1, "name_party0", {}},
+    {2, "name_party1", {}},
+    {5, "name_party4", {}},
+    {4, "name_party3_naming", {}},
+    {6, "name_party5", {}},
+    {3, "name_party2", {}},
+    {7, "name_party6", {}},
+};
+
 }  // namespace hud
 }  // namespace ui

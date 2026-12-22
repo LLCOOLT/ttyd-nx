@@ -18,7 +18,7 @@ void NoTouchGetQuick::exit(Item* item) {}
 // 0x7100556d30
 void NoTouchGetQuick::enter(Item* item) {
     if (item->m_ModelLoads.hasAnime("取得", item->m_ModelLoads.m_ModelStyle, true)) {
-        item->changeAnime("取得", 0.0f, 0, false, false);
+        item->changeAnime("取得", 0, 0.0f, false, false);
         item->show();
         item->m_HitShape->enabled = false;
         item->setCheckToHitMap(false);

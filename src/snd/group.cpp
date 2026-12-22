@@ -3,6 +3,7 @@
 #include <new>
 #include <string.h>
 
+#include "fake.h"
 #include "snd/file_manager.h"
 #include "snd/manager.h"
 #include "snd/name.h"
@@ -125,6 +126,7 @@ void Group::Update() {
                 break;
             case COMMAND_POP: {
                 Level* level;
+                s32 count;
                 while (true) {
                     level = &m_Levels[m_LevelCount - 1];
                     // Frees one group file per update, so a pop takes several.
@@ -146,13 +148,21 @@ void Group::Update() {
                         m_Owner->m_Mutex.Lock();
                         target::g_Target->LoadHeapLevel(level->heapLevel);
                         m_Owner->m_Mutex.Unlock();
-                        m_LevelCount--;
+                        count = m_LevelCount - 1;
+                        // FAKE: main schedules the store and the compare apart from the count, in both arms.
+                        FAKE_NEW_BLOCK();
+                        m_LevelCount = count;
                         if (strcmp(level->name, command->name) == 0) {
                             break;
                         }
                     } else {
-                        m_LevelCount--;
-                        if (strcmp(level->name, command->name) == 0) {
+                        count = m_LevelCount - 1;
+                        FAKE_NEW_BLOCK();
+                        m_LevelCount = count;
+                        s32 difference = strcmp(level->name, command->name);
+                        // FAKE: keeps this arm from being merged with the other one.
+                        FAKE_VALUE(difference);
+                        if (difference == 0) {
                             break;
                         }
                     }

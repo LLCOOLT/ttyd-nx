@@ -316,7 +316,10 @@ inline CommandCursor* GetMenuCursor(CommandWork* command, BTLUNIT* unit, s32 kin
     case seq::ACTCLASS_SUPER_ACTION:
         return &command->m_Cursors[COMMAND_CURSOR_SUPER_ACTION];
     case seq::ACTCLASS_OPERATION:
-        return unit->m_KindId == unit::KIND_ID_MARIO ? &command->m_MarioOperation : &command->m_PartyOperation;
+        if (unit->m_KindId == unit::KIND_ID_MARIO) {
+            return &command->m_MarioOperation;
+        }
+        return &command->m_PartyOperation;
     case seq::ACTCLASS_PARTY_TECH:
         return &command->m_Cursors[COMMAND_CURSOR_PARTY_TECH];
     case seq::ACTCLASS_CHANGE_PARTY:
@@ -1065,6 +1068,23 @@ inline unit::UnitWork MakeIntWork(s64 value) {
     return work;
 }
 
+inline BTLUNIT* GetActingUnit() {
+    return g_BattleWork->m_Units[static_cast<u32>(g_BattleWork->m_AttackUnitId)];
+}
+
+// The unit's data table entry `index`, or an integer 0.
+inline unit::UnitWork FindUnitDataWork(BTLUNIT* unit, s32 index) {
+    const data::BATTLEDATA* entry = unit->m_DataTable;
+    if (entry != nullptr) {
+        for (; entry->m_Index != 0; entry++) {
+            if (entry->m_Index == index) {
+                return entry->m_Data;
+            }
+        }
+    }
+    return MakeIntWork(0);
+}
+
 }  // namespace
 
 // The confused unit (Mario or the partner) picks a menu class at random, then a weapon, an
@@ -1088,12 +1108,10 @@ unit::UnitWork CommandWork::chooseConfuseAct(BTLUNIT* unit, bool withItems) {
         m_MultiItemKind = 0;
     }
     s32 picks[21];
-    bool actingMario =
-        g_BattleWork->m_Units[static_cast<u32>(g_BattleWork->m_AttackUnitId)]->m_KindId == unit::KIND_ID_MARIO;
 
     // The menu class: neither the items nor the special moves.
     makeActClassTable();
-    CommandCursor* classCursor = actingMario ? &m_MarioActClass : &m_PartyActClass;
+    CommandCursor* classCursor = GetActingUnit()->m_KindId != unit::KIND_ID_MARIO ? &m_PartyActClass : &m_MarioActClass;
     s32 num = 0;
     for (s32 i = 0; i < classCursor->m_Num; i++) {
         if (m_Ring[i].m_Enable && m_Ring[i].m_Kind != seq::ACTCLASS_ITEM && m_Ring[i].m_Kind != seq::ACTCLASS_SUPER_ACTION) {
@@ -1101,7 +1119,7 @@ unit::UnitWork CommandWork::chooseConfuseAct(BTLUNIT* unit, bool withItems) {
         }
     }
     picks[num] = -1;
-    if (num < 1) {
+    if (!(num > 0)) {
         return MakeStringWork(CONFUSE_FLUSTERED_EVENT);
     }
     std::uniform_int_distribution<s32> dist(0, num - 1);
@@ -1120,42 +1138,8 @@ unit::UnitWork CommandWork::chooseConfuseAct(BTLUNIT* unit, bool withItems) {
     case seq::ACTCLASS_PARTY_TECH: {
         // A weapon of the class that hits one target and allows it.
         makeSelectWeaponTable(m_ActKind);
-        BTLUNIT* actor = g_BattleWork->m_AttackUnitId < UNIT_MAX
-                             ? g_BattleWork->m_Units[static_cast<u32>(g_BattleWork->m_AttackUnitId)]
-                             : nullptr;
-        CommandCursor* cursor = nullptr;
-        switch (m_ActKind) {
-        case seq::ACTCLASS_JUMP:
-            cursor = &m_Cursors[COMMAND_CURSOR_JUMP];
-            break;
-        case seq::ACTCLASS_HAMMER:
-            cursor = &m_Cursors[COMMAND_CURSOR_HAMMER];
-            break;
-        case seq::ACTCLASS_ITEM:
-            cursor = &m_Cursors[COMMAND_CURSOR_ITEM];
-            break;
-        case seq::ACTCLASS_MULTI_ITEM:
-            cursor = &m_Cursors[COMMAND_CURSOR_MULTI_ITEM];
-            break;
-        case seq::ACTCLASS_SUPER_ACTION:
-            cursor = &m_Cursors[COMMAND_CURSOR_SUPER_ACTION];
-            break;
-        case seq::ACTCLASS_OPERATION:
-            cursor = actor->m_KindId == unit::KIND_ID_MARIO ? &m_MarioOperation : &m_PartyOperation;
-            break;
-        case seq::ACTCLASS_PARTY_TECH:
-            cursor = &m_Cursors[COMMAND_CURSOR_PARTY_TECH];
-            break;
-        case seq::ACTCLASS_CHANGE_PARTY:
-            cursor = &m_Cursors[COMMAND_CURSOR_CHANGE_PARTY];
-            break;
-        case ACTKIND_SPECIAL:
-            cursor = &m_Cursors[COMMAND_CURSOR_SPECIAL];
-            break;
-        case ACTKIND_SELECT_ACT_CLASS:
-            cursor = actor->m_KindId == unit::KIND_ID_MARIO ? &m_MarioActClass : &m_PartyActClass;
-            break;
-        }
+        s32 kind = m_ActKind;
+        CommandCursor* cursor = GetMenuCursor(this, g_BattleWork->getUnit(g_BattleWork->m_AttackUnitId), kind);
         num = 0;
         for (s32 i = 0; i < cursor->m_Num; i++) {
             const data::WEAPON* weapon = m_Weapons[i].m_Weapon;
@@ -1165,7 +1149,7 @@ unit::UnitWork CommandWork::chooseConfuseAct(BTLUNIT* unit, bool withItems) {
             }
         }
         picks[num] = -1;
-        if (num < 1) {
+        if (!(num > 0)) {
             return MakeIntWork(0);
         }
         cursor->m_Index = picks[Irand(num)];
@@ -1173,18 +1157,21 @@ unit::UnitWork CommandWork::chooseConfuseAct(BTLUNIT* unit, bool withItems) {
             selectWeaponDecide(m_ActKind, cursor->m_Index);
             data::WEAPON* weapon = m_Weapons[cursor->m_Index].m_Weapon;
             if ((weapon->m_SpecialFlags & WEAPON_SPECIAL_FLAG_CONFUSE) &&
-                (weapon->m_TargetFlags & WEAPON_TARGET_FLAG_COUNT_MASK) == data::WEAPON_TARGET_FLAG_SINGLE &&
-                g_WeaponTargetWork.m_TargetCount > 0) {
-                g_WeaponTargetWork.m_Current = Irand(g_WeaponTargetWork.m_TargetCount);
+                (weapon->m_TargetFlags & WEAPON_TARGET_FLAG_COUNT_MASK) == data::WEAPON_TARGET_FLAG_SINGLE) {
+                s32 count = g_WeaponTargetWork.m_TargetCount;
+                if (!(count > 0)) {
+                    return MakeStringWork(CONFUSE_FLUSTERED_EVENT);
+                }
+                g_WeaponTargetWork.m_Current = Irand(count);
                 return MakePointerWork(weapon);
             }
         }
-        return MakeStringWork(CONFUSE_FLUSTERED_EVENT);
+        break;
     }
     case seq::ACTCLASS_OPERATION: {
         // An operation: the partner change, running away or defending.
         makeOperationTable();
-        CommandCursor* cursor = actingMario ? &m_MarioOperation : &m_PartyOperation;
+        CommandCursor* cursor = GetActingUnit()->m_KindId != unit::KIND_ID_MARIO ? &m_PartyOperation : &m_MarioOperation;
         num = 0;
         for (s32 i = 0; i < cursor->m_Num; i++) {
             s32 kind = m_Operations[i].m_Kind;
@@ -1194,67 +1181,84 @@ unit::UnitWork CommandWork::chooseConfuseAct(BTLUNIT* unit, bool withItems) {
             }
         }
         picks[num] = -1;
-        if (num < 1) {
-            return MakeStringWork(CONFUSE_FLUSTERED_EVENT);
+        if (!(num > 0)) {
+            break;
         }
         cursor->m_Index = picks[Irand(num)];
         const CommandOperation& operation = m_Operations[cursor->m_Index];
         if (!operation.m_Enable) {
-            return MakeStringWork(CONFUSE_FLUSTERED_EVENT);
+            break;
         }
         m_OperationKind = operation.m_Kind;
         switch (m_OperationKind) {
-        case 0:
-            break;  // the partner change, below
+        case 0: {
+            CommandCursor& party = m_Cursors[COMMAND_CURSOR_CHANGE_PARTY];
+            num = 0;
+            for (s32 i = 0; i < party.m_Num; i++) {
+                if (m_ChangeParty[i].m_Enable) {
+                    picks[num++] = i;
+                }
+            }
+            picks[num] = -1;
+            if (!(num > 0)) {
+                return MakeIntWork(0);
+            }
+            party.m_Index = picks[Irand(num)];
+            const CommandParty& entry = m_ChangeParty[party.m_Index];
+            if (!entry.m_Enable) {
+                return MakeStringWork(CONFUSE_FLUSTERED_EVENT);
+            }
+            const std::string& kind = entry.m_Kind;
+            m_ChangePartyKind = kind;
+            m_PartyActClass.m_Index = 0;
+            return MakeStringWork("btldefaultevt_ChangeParty");
+        }
         case 1:
-            return MakePointerWork(data::GetWeapon(unit->m_KindId == unit::KIND_ID_MARIO ? g_ConfuseOperationWeaponMario1
-                                                                                         : g_ConfuseOperationWeaponParty1));
+            if (unit->m_KindId == unit::KIND_ID_MARIO) {
+                return MakePointerWork(data::GetWeapon(g_ConfuseOperationWeaponMario1));
+            }
+            return MakePointerWork(data::GetWeapon(g_ConfuseOperationWeaponParty1));
         case 2:
-            return MakePointerWork(data::GetWeapon(unit->m_KindId == unit::KIND_ID_MARIO ? g_ConfuseOperationWeaponMario2
-                                                                                         : g_ConfuseOperationWeaponParty2));
+            if (unit->m_KindId == unit::KIND_ID_MARIO) {
+                return MakePointerWork(data::GetWeapon(g_ConfuseOperationWeaponMario2));
+            }
+            return MakePointerWork(data::GetWeapon(g_ConfuseOperationWeaponParty2));
         case seq::ACT_OPERATION_ESCAPE:
             snd::g_Battle->m_RequestCommand = false;
-            // FIXME: main writes the u16 0x100 at 0x2ac (m_RequestCommand and the byte after it).
+            snd::g_Battle->m_RequestMain = true;
             return MakeStringWork("btldefaultevt_Escape");
         case seq::ACT_OPERATION_APPEAL:
             return MakeStringWork("btldefaultevt_Appeal");
         case seq::ACT_OPERATION_DEFEND:
-            return MakeStringWork(unit->m_KindId == unit::KIND_ID_MARIO ? "btldefaultevt_Defend"
-                                                                        : "btldefaultevt_DefendParty");
+            if (unit->m_KindId == unit::KIND_ID_MARIO) {
+                return MakeStringWork("btldefaultevt_Defend");
+            }
+            return MakeStringWork("btldefaultevt_DefendParty");
         case seq::ACT_OPERATION_NO_ACT:
             return MakeStringWork("btldefaultevt_Wait");
         case 7: {
             // The unit's own event (its data table's entry 2): a string stays one, the rest is
             // taken as a pointer.
-            unit::UnitWork work = MakePointerWork(nullptr);
-            if (unit->m_DataTable != nullptr) {
-                for (const data::BATTLEDATA* entry = unit->m_DataTable; entry->m_Index != 0; entry++) {
-                    if (entry->m_Index != 2) {
-                        continue;
-                    }
-                    s32 type = entry->m_Data.m_Type;
-                    if (type == unit::UNITWORK_STRING) {
-                        work = entry->m_Data;
-                    } else if (type == unit::UNITWORK_POINTER || type == unit::UNITWORK_INT) {
-                        work.m_Value = entry->m_Data.m_Value;
-                    }
-                    break;
-                }
+            unit::UnitWork data = FindUnitDataWork(unit, 2);
+            s32 type = unit::UNITWORK_POINTER;
+            s64 value = 0;
+            if (data.m_Type == unit::UNITWORK_INT || data.m_Type == unit::UNITWORK_POINTER) {
+                value = data.m_Value.i;
+            } else if (data.m_Type == unit::UNITWORK_STRING) {
+                type = unit::UNITWORK_STRING;
+                value = data.m_Value.i;
             }
+            unit::UnitWork work;
+            work.m_Type = type;
+            work.m_Value.i = value;
             return work;
         }
-        default:
-            return MakeStringWork(CONFUSE_FLUSTERED_EVENT);
         }
-        // falls into the partner change
+        break;
     }
-    // falls through
     case seq::ACTCLASS_CHANGE_PARTY: {
         // A partner to change to.
         CommandCursor& cursor = m_Cursors[COMMAND_CURSOR_CHANGE_PARTY];
-        if (cursor.m_Num < 1) {
-            return MakeIntWork(0);
-        }
         num = 0;
         for (s32 i = 0; i < cursor.m_Num; i++) {
             if (m_ChangeParty[i].m_Enable) {
@@ -1262,20 +1266,21 @@ unit::UnitWork CommandWork::chooseConfuseAct(BTLUNIT* unit, bool withItems) {
             }
         }
         picks[num] = -1;
-        if (num < 1) {
+        if (!(num > 0)) {
             return MakeIntWork(0);
         }
         cursor.m_Index = picks[Irand(num)];
-        if (!m_ChangeParty[cursor.m_Index].m_Enable) {
-            return MakeStringWork(CONFUSE_FLUSTERED_EVENT);
+        const CommandParty& entry = m_ChangeParty[cursor.m_Index];
+        if (!entry.m_Enable) {
+            break;
         }
-        m_ChangePartyKind = m_ChangeParty[cursor.m_Index].m_Kind;
+        const std::string& kind = entry.m_Kind;
+        m_ChangePartyKind = kind;
         m_PartyActClass.m_Index = 0;
         return MakeStringWork("btldefaultevt_ChangeParty");
     }
-    default:
-        return MakeStringWork(CONFUSE_FLUSTERED_EVENT);
     }
+    return MakeStringWork(CONFUSE_FLUSTERED_EVENT);
 }
 
 namespace {
@@ -2444,13 +2449,27 @@ __attribute__((always_inline)) static inline bool StartOwnedUnitEvent(unit::BTLU
     return false;
 }
 
+// UnitWork::getEventFunc with a case per tag, as main tests them in the party's reborn event.
+static inline s64 EventFuncByTag(const unit::UnitWork& func) {
+    switch (func.m_Type) {
+    case unit::UNITWORK_STRING:
+        return reinterpret_cast<s64>(func.m_Value.str);
+    case unit::UNITWORK_POINTER:
+        return reinterpret_cast<s64>(func.m_Value.pointer);
+    case unit::UNITWORK_INT:
+        return func.m_Value.i;
+    default:
+        return 0;
+    }
+}
+
 // The same with the event function taken from a data value (read after the unit's script).
 __attribute__((always_inline)) static inline void StartOwnedUnitDataEvent(unit::BTLUNIT* u, const char* eventName,
                                                                      const unit::UnitWork& func,
                                                                      as::ContextHandle& out) {
     as::ContextHandle handle =
         unit::RunUnitEvent(u->m_ScriptRes, u->m_UnitData->m_ScriptName, u->m_Id, eventName,
-                           reinterpret_cast<const char*>(func.getEventFunc()), 0);
+                           reinterpret_cast<const char*>(EventFuncByTag(func)), 0);
     if (handle.get() != nullptr) {
         handle->m_BattleUnitId = u->m_Id;
         out = handle;
@@ -2474,8 +2493,9 @@ __attribute__((always_inline)) static inline bool RunDataEventForIndex(unit::BTL
 }
 
 __attribute__((always_inline)) static inline void SetWinCamera(BattleSetData* setData) {
-    g_BattleWork->m_Camera->setMode(
-        0, (g_BattleWork->m_BattleFlags & BATTLEFLAG_BATTLE_ON_AUDIENCE_AREA) ? 0x15 : 0x14);
+    u32 flags = g_BattleWork->m_BattleFlags;
+    BattleCamera* camera = g_BattleWork->m_Camera;
+    camera->setMode(0, (flags & BATTLEFLAG_BATTLE_ON_AUDIENCE_AREA) ? 0x15 : 0x14);
     if (BattleCamera* cam = g_BattleWork->m_Camera; cam->m_PriLimit <= 0) {
         cam->m_MoveSpeedLv = 7;
         cam->m_ZoomSpeedLv = 7;
@@ -2529,7 +2549,7 @@ __attribute__((always_inline)) static inline void SelectLvupStat(s32 cursor) {
     }
 }
 
-// FAKE: always_inline (docs/FAKES.md): main's ThinLTO inlines StopFeverVoice, IsRunningEvent,
+// FAKE: always_inline (docs/FAKES.md): main's ThinLTO inlines soundFeverStop, IsRunningEvent,
 // BattleCamera::setMode(0, 0x16), and fade::Manager::runOrNext at these switch sites; under
 // LLVM 13's ColdThreshold (45) our ThinLTO keeps them out of line.
 __attribute__((always_inline)) static inline void StopFeverVoiceInline() {
@@ -2564,6 +2584,27 @@ __attribute__((always_inline)) static inline bool IsRunningEventInline(const as:
     if (ctx == nullptr) {
         return false;
     }
+    u32 idx = ctx->m_HandleIndex;
+    return idx != as::HandlePtr::INVALID_INDEX && as::g_HandleTable[idx].ptr == ctx &&
+           ctx->m_State == as::Context::STATE_RUNNING;
+}
+
+// FAKE (docs/FAKES.md): IsRunningEventInline with the handle's serial read before the table entry is
+// tested and no select on it, as main's code in state 0x7000020.
+__attribute__((always_inline)) static inline bool IsRunningEventSerialFirstInline(const as::ContextHandle& handle) {
+    u32 index = handle.m_Index;
+    if (index == as::HandlePtr::INVALID_INDEX) {
+        return false;
+    }
+    u64 serial = handle.m_Serial;
+    as::HandleEntry& entry = as::g_HandleTable[index];
+    if (entry.ptr == nullptr) {
+        return false;
+    }
+    if (entry.serial != serial) {
+        return false;
+    }
+    as::Context* ctx = static_cast<as::Context*>(entry.ptr);
     u32 idx = ctx->m_HandleIndex;
     return idx != as::HandlePtr::INVALID_INDEX && as::g_HandleTable[idx].ptr == ctx &&
            ctx->m_State == as::Context::STATE_RUNNING;
@@ -2645,7 +2686,9 @@ void CommandWork::seqEnd() {
 
         s32 myBelong = mario->m_Belong;
         s32 otherBelong = myBelong;
-        switch (myBelong) {
+        // FAKE: expect_with_probability 0.3334 (docs/FAKES.md): main tests MONSTER first, so its
+        // case carries slightly more weight than PLAYER; the u32 cast keeps the switch 32-bit.
+        switch (__builtin_expect_with_probability(static_cast<u32>(myBelong), unit::BTL_BELONG_MONSTER, 0.3334)) {
         case unit::BTL_BELONG_MONSTER:
             otherBelong = unit::BTL_BELONG_PLAYER;
             break;
@@ -2680,14 +2723,14 @@ void CommandWork::seqEnd() {
             RunBattleEndEvents();
             g_BattleWork->m_SeqEnd = 0x7000025;
             g_BattleWork->m_Audience->soundNoizeStop(1000.0f);
-            StopFeverVoice();
+            g_BattleWork->m_Audience->soundFeverStop();
             snd::g_Battle->Stop(1000.0f);
             break;
         default:
             RunBattleEndEvents();
             g_BattleWork->m_SeqEnd = 0x7000025;
             g_BattleWork->m_Audience->soundNoizeStop(1000.0f);
-            StopFeverVoice();
+            g_BattleWork->m_Audience->soundFeverStop();
             if (!(CompareEventInline(as::string("STG8_15")) == 0 &&
                   std::strcmp(setData->m_Group->m_Id, "las_29_black_peach_1") == 0)) {
                 snd::g_Battle->Stop(1000.0f);
@@ -2724,12 +2767,15 @@ void CommandWork::seqEnd() {
         }
         g_BattleWork->m_Audience->soundNoizeStop(1000.0f);
         StopFeverVoiceInline();
-        snd::g_Battle->Stop(snd::data::GetDefineData("SND_FADE_SLOW")->value.f);
+        f32 slowFade = snd::data::GetDefineData("SND_FADE_SLOW")->value.f;
+        snd::g_Battle->Stop(slowFade);
         u32 hash = snd::fnd::CalcCrc32("STG9_00", 0);
-        s32 stg9 = *(*snd::fnd::StringFind<s32>::Search(pouch::s_GswEventTable.m_Sorted,
-                                                         pouch::s_GswEventTable.m_Count, hash, "STG9_00", 0))
-                        ->m_Data;
-        if (stg9 - 1 != GetEventNoInline()) {
+        // The STG9_00 step before the current one.
+        s32 stg9Prev = *(*snd::fnd::StringFind<s32>::Search(pouch::s_GswEventTable.m_Sorted,
+                                                             pouch::s_GswEventTable.m_Count, hash, "STG9_00", 0))
+                            ->m_Data -
+                        1;
+        if (GetEventNoInline() != stg9Prev) {
             snd::slot::SetVolume("SE_Group", 0.0f, snd::data::GetDefineData("SND_FADE_VERY_FAST")->value.f);
             snd::slot::SetVolume("AMB_Master", 0.0f, snd::data::GetDefineData("SND_FADE_VERY_FAST")->value.f);
         }
@@ -2756,7 +2802,8 @@ void CommandWork::seqEnd() {
         snd::g_GogoS->StopAllBattleSE(3000.0f);
         snd::se::Play("white_out", "SE_BTL_CMN_mri_Explosion", snd::Fade(0.0f), 0.0f, 1.0f);
         snd::slot::SetVolume("BGM", 0.0f, snd::data::GetDefineData("SND_FADE_VERY_SLOW")->value.f);
-        if (pouch::GetGswEventNo("STG9_00", -1) != GetEventNoInline()) {
+        s32 stg9 = pouch::GetGswEventNo("STG9_00", -1);
+        if (GetEventNoInline() != stg9) {
             snd::slot::SetVolume("SE_Group", 0.0f, 3000.0f);
             snd::slot::SetVolume("AMB_Master", 0.0f, 3000.0f);
         }
@@ -2833,8 +2880,10 @@ void CommandWork::seqEnd() {
     }
     case 0x7000008: {
         const math::Vec3& camSpd = g_BattleWork->m_Camera->m_MoveSpeed;
-        f32 spdLen = std::sqrt(camSpd.get_x() * camSpd.get_x() + camSpd.get_y() * camSpd.get_y() +
-                               camSpd.get_z() * camSpd.get_z());
+        f32 spdX = camSpd.get_x();
+        f32 spdY = camSpd.get_y();
+        f32 spdZ = camSpd.get_z();
+        f32 spdLen = std::sqrt(spdX * spdX + spdY * spdY + spdZ * spdZ);
         if (spdLen > 0.2f) {
             break;
         }
@@ -2876,8 +2925,10 @@ void CommandWork::seqEnd() {
     }
     case 0x700000a: {
         const math::Vec3& camSpd = g_BattleWork->m_Camera->m_MoveSpeed;
-        f32 spdLen = std::sqrt(camSpd.get_x() * camSpd.get_x() + camSpd.get_y() * camSpd.get_y() +
-                               camSpd.get_z() * camSpd.get_z());
+        f32 spdX = camSpd.get_x();
+        f32 spdY = camSpd.get_y();
+        f32 spdZ = camSpd.get_z();
+        f32 spdLen = std::sqrt(spdX * spdX + spdY * spdY + spdZ * spdZ);
         if (!(spdLen > 0.2f) &&
             g_BattleWork->m_UIManager->getUI<ui::UIResultStarPoint>()->isReady()) {
             g_BattleWork->m_StageWork->endFog();
@@ -2979,15 +3030,17 @@ void CommandWork::seqEnd() {
                 }
                 if (coin.get() != nullptr) {
                     f32 px = mario->m_Position.get_x();
-                    f32 py = mario->m_Position.get_y() + 150.0f;
+                    f32 py = mario->m_Position.get_y();
                     f32 pz = mario->m_Position.get_z();
+                    py += 150.0f;
                     px += static_cast<f32>(std::uniform_int_distribution<s32>(0, 199)(math::g_RandomEngine) - 100);
                     pz += static_cast<f32>(std::uniform_int_distribution<s32>(0, 49)(math::g_RandomEngine) - 25);
+                    item::Item* target = coin.operator->();
                     math::Vec3 pos;
                     pos.set_x(px * ui::g_DispScale);
                     pos.set_y(py * ui::g_DispScale);
                     pos.set_z(pz * ui::g_DispScale);
-                    coin->m_Position = pos;
+                    target->m_Position = pos;
                     if (item::Item* c = coin.get()) {
                         f32 boundY = (g_BattleWork->m_BattleFlags & BATTLEFLAG_BATTLE_ON_AUDIENCE_AREA) ? -50.0f : 0.0f;
                         math::Vec3 boundPos;
@@ -3039,8 +3092,12 @@ void CommandWork::seqEnd() {
         if (party != nullptr) {
             s32 deadTurn, deadPow;
             party->getStatus(STATUS_DEAD, &deadTurn, &deadPow);
-            if (!g_BattleWork->m_ContinueFieldBGM && deadTurn != 0) {
-                snd::g_Battle->PlayFanfare2();
+            if (!g_BattleWork->m_ContinueFieldBGM) {
+                if (deadTurn != 0) {
+                    snd::g_Battle->PlayFanfare2();
+                } else {
+                    snd::g_Battle->PlayWinFanfare();
+                }
             }
         } else if (!g_BattleWork->m_ContinueFieldBGM) {
             snd::g_Battle->PlayWinFanfare();
@@ -3081,6 +3138,8 @@ void CommandWork::seqEnd() {
                     } else {
                         snd::se::Play("", "SE_BTL_CMN_las_BattleEnd", snd::Fade(0.0f), 0.0f, 1.0f);
                     }
+                    // FAKE: barrier after the battle end SE pair (docs/FAKES.md).
+                    FAKE_BARRIER();
                 }
             }
         }
@@ -3106,6 +3165,8 @@ void CommandWork::seqEnd() {
                                      party->m_DamageEventContext);
             }
             for (s32 i = 0; i < UNIT_MAX; i++) {
+                // FAKE: barrier keeps g_BattleWork loaded each iteration (docs/FAKES.md).
+                FAKE_BARRIER();
                 unit::BTLUNIT* u = g_BattleWork->m_Units[i];
                 // Only the first unit whose reaction event starts gets one.
                 if (u != nullptr && u != mario && u != party &&
@@ -3217,10 +3278,10 @@ void CommandWork::seqEnd() {
         m_LvupStatusSelect = 0;
         m_LvupStatusNum = 3;
         g_BattleWork->m_UIManager->getUI<ui::UIAudience>()->m_WindowVisible = false;
-        g_BreakSlotWork.m_ReelNo = 0;
         for (s32 i = 0; i < BREAKSLOT_REEL_NUM; i++) {
             g_BreakSlotWork.m_Reels[i].m_Flags |= BREAKSLOT_REEL_FLAG_HIDE;
         }
+        g_BreakSlotWork.m_ReelNo = 0;
         snd::se::Stop(m_RoomtoneSe, snd::Fade(0.0f));
         g_BattleWork->m_SeqEnd = 0x7000017;
         break;
@@ -3238,13 +3299,14 @@ void CommandWork::seqEnd() {
             g_BattleWork->updateStatusWindow();
             if (!g_BattleWork->m_ContinueFieldBGM) {
                 snd::g_Battle->Stop(100.0f);
-                snd::Battle::PlayFanfare("BGM_BTL_Level_Up");
             } else if (snd::bgm::IsActive()) {
                 snd::bgm::Pause(100.0f);
             }
+            snd::Battle::PlayFanfare("BGM_BTL_Level_Up");
             g_BattleWork->m_Audience->addNum(g_BattleWork->m_Audience->m_Max);
         }
-        m_EndTimer += pouch::g_PouchData->fieldTimeStep;
+        // FAKE: GetFieldTimeStep (docs/FAKES.md) is opaque until the link, main adds the timer to the step.
+        m_EndTimer += GetFieldTimeStep();
         if (IsRunningEventInline(m_LvupEventContext)) {
             return;
         }
@@ -3260,7 +3322,10 @@ void CommandWork::seqEnd() {
     case 0x7000018: {
         s32 prevCursor = m_LvupStatusCursor;
         if (unit::IsEventBusy(m_LvupEventContext)) {
-            if (IsRunningEventVal(CopyContextHandle(m_LvupEventContext))) {
+            bool running = IsRunningEventVal(CopyContextHandle(m_LvupEventContext));
+            // FAKE: clobber, main loads g_BattleWork again after IsRunningEvent (docs/FAKES.md).
+            FAKE_CLOBBER();
+            if (running) {
                 return;
             }
             m_LvupEventContext = as::ContextHandle();
@@ -3285,19 +3350,19 @@ void CommandWork::seqEnd() {
         }
         if (g_BtlPads[0].m_Trigger[0] & BTLPAD_A) {
             pouch::PouchData* pouch = pouchData;
-            bool maxed = true;
+            bool canRaise = false;
             switch (m_LvupStatusCursor) {
             case ui::LEVEL_UP_SELECT_BP:
-                maxed = pouch->maxBp >= 99;
+                canRaise = pouch->maxBp < 99;
                 break;
             case ui::LEVEL_UP_SELECT_HP:
-                maxed = pouch->maxHpBase >= 200;
+                canRaise = pouch->maxHpBase < 200;
                 break;
             case ui::LEVEL_UP_SELECT_FP:
-                maxed = pouch->maxFpBase >= 200;
+                canRaise = pouch->maxFpBase < 200;
                 break;
             }
-            if (!maxed) {
+            if (canRaise) {
                 snd::se::Play("", "SE_BTL_CMN_LvUp_Decide", snd::Fade(0.0f), 0.0f, 1.0f);
                 m_LvupConfirmCursor = 0;
                 m_LvupConfirmSelect = 0;
@@ -3375,26 +3440,26 @@ void CommandWork::seqEnd() {
                 s_LvupPartyHpRecovered = party->m_Hp < party->m_MaxHp;
             }
         }
-        m_EndTimer = 360.0f;
         s_LvupSpRecovered = pouch::g_PouchData->ap < pouch::g_PouchData->maxAp;
+        m_EndTimer = 360.0f;
         g_BattleWork->m_SeqEnd = 0x700001c;
         unit::BTLUNIT* mario = g_BattleWork->getMario();
         unit::BTLUNIT* party = g_BattleWork->getParty();
         if (mario != nullptr) {
-            effect::Entry(1.0f, g_BattleWork->m_EffectManager, "mario_hp", "Eff_CMN_BTL_Recovery_Max",
-                          mario->m_Position * ui::g_DispScale, math::Vec3(0.0f, 0.0f, 0.0f));
+            effect::Entry(g_BattleWork->m_EffectManager, "mario_hp", "Eff_CMN_BTL_Recovery_Max",
+                          mario->m_Position * ui::g_DispScale, 1.0f, math::Vec3(0.0f, 0.0f, 0.0f));
             f32 x = mario->m_Position.get_x() * ui::g_DispScale;
             f32 y = (mario->m_Position.get_y() + static_cast<f32>(mario->m_Height)) * ui::g_DispScale;
-            f32 z = mario->m_Position.get_z() * ui::g_DispScale;
+            f32 z = ui::g_DispScale * mario->m_Position.get_z();
             g_BattleWork->m_UIManager->getUI<ui::UIDamage>()->healHP(x, y, z, 999, false);
             mario->playSe("VIB_EFF_Heart_Recovery_Max", 0.0f, 1.0f, 0.0f);
         }
         if (party != nullptr) {
-            effect::Entry(1.0f, g_BattleWork->m_EffectManager, "party_hp", "Eff_CMN_BTL_Recovery_Max",
-                          party->m_Position * ui::g_DispScale, math::Vec3(0.0f, 0.0f, 0.0f));
+            effect::Entry(g_BattleWork->m_EffectManager, "party_hp", "Eff_CMN_BTL_Recovery_Max",
+                          party->m_Position * ui::g_DispScale, 1.0f, math::Vec3(0.0f, 0.0f, 0.0f));
             f32 x = party->m_Position.get_x() * ui::g_DispScale;
             f32 y = (party->m_Position.get_y() + static_cast<f32>(party->m_Height)) * ui::g_DispScale;
-            f32 z = party->m_Position.get_z() * ui::g_DispScale;
+            f32 z = ui::g_DispScale * party->m_Position.get_z();
             g_BattleWork->m_UIManager->getUI<ui::UIDamage>()->healHP(x, y, z, 999, false);
             party->playSe("VIB_EFF_Heart_Recovery_Max", 0.0f, 1.0f, 0.0f);
         }
@@ -3421,11 +3486,11 @@ void CommandWork::seqEnd() {
         }
         if (m_EndTimer <= 240.0f && prev > 240.0f) {
             if (unit::BTLUNIT* mario = g_BattleWork->getMario()) {
-                effect::Entry(1.0f, g_BattleWork->m_EffectManager, "party_hp", "Eff_CMN_BTL_Flower_Max",
-                              mario->m_Position * ui::g_DispScale, math::Vec3(0.0f, 0.0f, 0.0f));
+                effect::Entry(g_BattleWork->m_EffectManager, "party_hp", "Eff_CMN_BTL_Flower_Max",
+                              mario->m_Position * ui::g_DispScale, 1.0f, math::Vec3(0.0f, 0.0f, 0.0f));
                 f32 x = mario->m_Position.get_x() * ui::g_DispScale;
                 f32 y = (mario->m_Position.get_y() + static_cast<f32>(mario->m_Height)) * ui::g_DispScale;
-                f32 z = mario->m_Position.get_z() * ui::g_DispScale;
+                f32 z = ui::g_DispScale * mario->m_Position.get_z();
                 g_BattleWork->m_UIManager->getUI<ui::UIDamage>()->healFP(x, y, z, 999, false);
                 mario->playSe("VIB_EFF_Flower_Recovery_Max", 0.0f, 1.0f, 0.0f);
             }
@@ -3520,18 +3585,24 @@ void CommandWork::seqEnd() {
             party->disableSoundSignal();
         }
         for (s32 i = 0; i < UNIT_MAX; i++) {
+            // FAKE: barrier keeps g_BattleWork loaded each iteration (docs/FAKES.md).
+            FAKE_BARRIER();
             unit::BTLUNIT* u = g_BattleWork->m_Units[i];
             // Only the first unit whose lecture event starts gets one.
             if (u != nullptr && RunDataEventForIndex(u, BATTLEDATAINDEX_LECTURE_STAR_POINT, "Lecture_StarPoint",
                                                      m_LvupEventContext)) {
+                // FAKE: keeps the pointer's store in one block, shared by the live and the null path (docs/FAKES.md).
+                FAKE_VALUE(m_LvupEventContext.m_Ptr);
                 break;
             }
         }
-        if (IsRunningEventInline(m_LvupEventContext)) {
-            g_BattleWork->m_SeqEnd = 0x7000023;
+        bool running = IsRunningEventSerialFirstInline(m_LvupEventContext);
+        BattleWork* bw = g_BattleWork;
+        if (running) {
+            bw->m_SeqEnd = 0x7000023;
             break;
         }
-        g_BattleWork->getMario()->changePose("M_V_1");
+        bw->getMario()->changePose("M_V_1");
         m_EndTimer = 60.0f;
         g_BattleWork->m_SeqEnd = 0x7000021;
         break;
@@ -3581,10 +3652,12 @@ void CommandWork::seqEnd() {
         }
         StopBattleFanfareInline();
         u32 hash = snd::fnd::CalcCrc32("STG9_00", 0);
-        s32 stg9 = *(*snd::fnd::StringFind<s32>::Search(pouch::s_GswEventTable.m_Sorted,
-                                                         pouch::s_GswEventTable.m_Count, hash, "STG9_00", 0))
-                        ->m_Data;
-        if (stg9 - 1 != GetEventNoInline()) {
+        // The STG9_00 step before the current one.
+        s32 stg9Prev = *(*snd::fnd::StringFind<s32>::Search(pouch::s_GswEventTable.m_Sorted,
+                                                             pouch::s_GswEventTable.m_Count, hash, "STG9_00", 0))
+                            ->m_Data -
+                        1;
+        if (GetEventNoInline() != stg9Prev) {
             snd::slot::SetVolume("SE_Group", 0.0f, snd::data::GetDefineData("SND_FADE_VERY_FAST")->value.f);
             snd::slot::SetVolume("AMB_Master", 0.0f, snd::data::GetDefineData("SND_FADE_VERY_FAST")->value.f);
         }
@@ -3607,8 +3680,8 @@ void CommandWork::seqEnd() {
             partyKind = "UNITKIND_NULL";
         }
         g_BattleWork->getPartyId(partyKind);
-        unit::BTLUNIT* mario = g_BattleWork->getMario();
         BattleSetData* endSetData = g_BattleWork->m_FieldBattleInfo->m_SetData;
+        unit::BTLUNIT* mario = g_BattleWork->getMario();
         if (endSetData->m_Flags & 0x40) {
             if (mario->m_Hp <= 0) {
                 mario->m_Hp = 1;

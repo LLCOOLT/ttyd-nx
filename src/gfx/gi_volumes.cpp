@@ -34,59 +34,62 @@ GIVolumes::GIVolumes(Manager& manager) : RenderObj(manager) {
 
     {
         TextureInitArg arg;
+        arg.m_MultisampleCount = 1;
         arg.m_Width = 1;
         arg.m_Height = 1;
         arg.m_Depth = 1;
         arg.m_ArrayLength = 1;
-        arg.m_Format = nn::gfx::ImageFormat_R16_G16_B16_A16_Float;
-        arg.m_GpuAccessFlags = 0x20;
         arg.m_MemoryIndex = 2;
         arg.m_TileMode = 3;
-        arg.m_MultisampleCount = 1;
-        for (s32 i = 0; i < VOLUME_COUNT; i++) {
-            m_Volumes[i].reset(new Texture(m_Manager));
-            m_Volumes[i]->initialize(arg);
+        arg.m_Format = nn::gfx::ImageFormat_R16_G16_B16_A16_Float;
+        arg.m_GpuAccessFlags = 0x20;
+        for (std::unique_ptr<Texture>& volume : m_Volumes) {
+            Manager* manager = m_Manager;
+            volume.reset(new Texture(manager));
+            volume->initialize(arg);
         }
-    }
-    GpuMemory* memory = m_Manager->m_BufferMemory;
-    for (s32 i = 0; i < VOLUME_COUNT; i++) {
-        m_VolumeBuffers[i].initialize(memory, sizeof(u64));
-        m_VolumeBuffers[i].clear<u64>();
+        GpuMemory* memory = m_Manager->m_BufferMemory;
+        for (s32 i = 0; i < VOLUME_COUNT; i++) {
+            m_VolumeBuffers[i].initialize(memory, sizeof(u64), 1);
+            m_VolumeBuffers[i].clear<u64>();
+        }
     }
 
     {
+        Manager* manager = m_Manager;
         TextureInitArg arg;
         arg.m_Width = 1;
         arg.m_Height = 1;
         arg.m_Depth = 1;
         arg.m_ArrayLength = 1;
-        arg.m_Format = nn::gfx::ImageFormat_R16_Float;
-        arg.m_GpuAccessFlags = 0x20;
         arg.m_MemoryIndex = 2;
         arg.m_TileMode = 2;
         arg.m_MultisampleCount = 1;
-        m_Weight.reset(new Texture(m_Manager));
+        arg.m_Format = nn::gfx::ImageFormat_R16_Float;
+        arg.m_GpuAccessFlags = 0x20;
+        m_Weight.reset(new Texture(manager));
         m_Weight->initialize(arg);
+        m_WeightBuffer.initialize(m_Manager->m_BufferMemory, sizeof(u16), 1);
+        m_WeightBuffer.clear<u16>();
     }
-    m_WeightBuffer.initialize(m_Manager->m_BufferMemory, sizeof(u16));
-    m_WeightBuffer.clear<u16>();
 
     {
+        Manager* manager = m_Manager;
         TextureInitArg arg;
         arg.m_Width = 1;
         arg.m_Height = 1;
         arg.m_Depth = 1;
+        arg.m_MultisampleCount = 1;
         arg.m_ArrayLength = 1;
-        arg.m_Format = nn::gfx::ImageFormat_R16_Float;
-        arg.m_GpuAccessFlags = 0x20;
         arg.m_MemoryIndex = 2;
         arg.m_TileMode = 3;
-        arg.m_MultisampleCount = 1;
-        m_DefaultWeight.reset(new Texture(m_Manager));
+        arg.m_Format = nn::gfx::ImageFormat_R16_Float;
+        arg.m_GpuAccessFlags = 0x20;
+        m_DefaultWeight.reset(new Texture(manager));
         m_DefaultWeight->initialize(arg);
+        m_DefaultWeightBuffer.initialize(m_Manager->m_BufferMemory, sizeof(u16), 1);
+        m_DefaultWeightBuffer.fill<u16>([](u16* weight) { *weight = 0x3c00; });
     }
-    m_DefaultWeightBuffer.initialize(m_Manager->m_BufferMemory, sizeof(u16));
-    m_DefaultWeightBuffer.fill<u16>([](u16* weight) { *weight = 0x3c00; });
 
     m_ResetRequest = 2;
     m_IsDirty = true;

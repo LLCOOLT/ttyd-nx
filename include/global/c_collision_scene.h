@@ -39,6 +39,12 @@ class Chr;
 }  // namespace wld
 class CTreeNode;
 class CTreeWiiU;
+// Whether MemAllocator<T>::construct has the FAKE capture below (only wld::chr::HitFaceHit, hit_obj_walk.h).
+template <typename T>
+struct MemAllocatorCaptures {
+    enum { VALUE = 0 };
+};
+
 // The allocator of the collision queries' vectors: heap 0 of the memory manager, 16-byte aligned.
 template <typename T>
 struct MemAllocator {
@@ -52,7 +58,8 @@ struct MemAllocator {
         if (n > static_cast<size_t>(-1) / sizeof(T)) {
             std::__throw_length_error("allocator<T>::allocate(size_t n) 'n' exceeds maximum supported size");
         }
-        return static_cast<T*>(mem::g_Manager->Alloc(n * sizeof(T), 0x10, 0));
+        size_t size = n * sizeof(T);
+        return static_cast<T*>(mem::g_Manager->Alloc(size, 0x10, 0));
     }
     void deallocate(T* ptr, size_t) { mem::g_Manager->Free(ptr); }
     // The moves of a reallocation go through here. FAKE (wld::chr::HitFaceHitList::add, docs/FAKES.md):
@@ -62,7 +69,9 @@ struct MemAllocator {
     template <typename U>
     void construct(U* p, U&& v) {
         ::new (static_cast<void*>(p)) U(static_cast<U&&>(v));
-        FAKE_CAPTURE_ALIGNED16(this);  // FAKE
+        if (MemAllocatorCaptures<U>::VALUE) {
+            FAKE_CAPTURE_ALIGNED16(this);  // FAKE
+        }
     }
 
     template <typename U>
@@ -243,14 +252,7 @@ public:
     }
 
     // The first mesh of the model's array in collision group `group`, or -1.
-    s32 FindMeshGroup(u16 group) const {
-        for (u32 i = 0; i < m_Model.m_MeshCount; i++) {
-            if (m_Model.m_Meshes[i].m_Group == group) {
-                return i;
-            }
-        }
-        return -1;
-    }
+    s32 FindMeshGroup(u16 group) const;
     // The entry of group `group` in the group table, or -1.
     s32 FindGroupNode(u16 group) const {
         for (s32 i = 0; i < m_GroupNodeCount; i++) {
@@ -548,6 +550,11 @@ bool HitCapsuleTriangle(f32 radius, f32 height, CapsuleTriangleHit* hit,
                         const nn::util::Vector3fType* velocity, const nn::util::Vector3fType* a,
                         const nn::util::Vector3fType* b, const nn::util::Vector3fType* c,
                         const nn::util::Vector3fType* normal, const nn::util::Vector3fType* up);
+// FAKE (docs/FAKES.md): forwards to HitCapsuleTriangle for CFaceHitQuery::HitCapsule, inlined at link time.
+bool TestCapsuleTriangle(f32 radius, f32 height, __attribute__((noescape)) CapsuleTriangleHit* hit,
+                         const nn::util::Vector3fType* velocity, const nn::util::Vector3fType* a,
+                         const nn::util::Vector3fType* b, const nn::util::Vector3fType* c,
+                         const nn::util::Vector3fType* normal, const nn::util::Vector3fType* up);
 
 // A query of a list of faces that keeps the first face a capsule hits (the name is invented).
 class CFaceHitQuery {
@@ -633,9 +640,11 @@ struct SegmentHitInfo {
 
 // The nearest face of the scene's meshes that the segment start-end hits; true when there is one
 // (0x710020a6f0).
-bool HitSegmentMeshes(const math::Vec3& start, const math::Vec3& end, CFaceHitQuery* result, void* work,
-                      const CCollisionScene* scene, bool twoSided, u64 exclude, u64 mask,
-                      const SegmentHitInfo* ignore, FaceFilter filter);
+// FAKE: noescape on `result` stands for what LTO infers from main's definition (_checkWaterSurface
+// orders the stores to its local SegmentHit freely around its other loads).
+bool HitSegmentMeshes(const math::Vec3& start, const math::Vec3& end,
+                      __attribute__((noescape)) CFaceHitQuery* result, void* work, const CCollisionScene* scene,
+                      bool twoSided, u64 exclude, u64 mask, const SegmentHitInfo* ignore, FaceFilter filter);
 // The segment start + t * delta against the triangle a, b, c; `t` gets the fraction (0x710020b7b0).
 bool IntersectSegmentTriangle(const math::Vec3& start, const math::Vec3& delta, const math::Vec3& a,
                               const math::Vec3& b, const math::Vec3& c, f32* t);

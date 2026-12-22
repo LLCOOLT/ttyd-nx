@@ -129,7 +129,7 @@ void KoopaBreath::update(Player* player) {
     }
     switch (m_Step) {
     case -1:
-        player->changeAnime((player->m_StatusFlags & chr::STATUS_GROUND) ? "炎を吐く構え" : "泳ぎブレス1(構え)", 0.0f, 0,
+        player->changeAnime((player->m_StatusFlags & chr::STATUS_GROUND) ? "炎を吐く構え" : "泳ぎブレス1(構え)", 0, 0.0f,
                             false, false);
         m_Step = 0;
         // fall through
@@ -142,9 +142,9 @@ void KoopaBreath::update(Player* player) {
         }
         m_Step = 1;
         if ((player->m_StatusFlags & chr::STATUS_GROUND)) {
-            player->changeAnime("炎を吐く開始", 0.0f, 0, false, false);
+            player->changeAnime("炎を吐く開始", 0, 0.0f, false, false);
         } else {
-            player->changeAnime("泳ぎブレス1(発射)", 0.0f, 0, false, false);
+            player->changeAnime("泳ぎブレス1(発射)", 0, 0.0f, false, false);
         }
         return;
     case 1: {
@@ -220,16 +220,16 @@ void KoopaBreath::update(Player* player) {
         m_Time += (f32)(nn::os::ConvertToTimeSpan(sys::time::g_TimeManager->m_Timers[1].m_DeltaTicks)
                             .m_NanoSeconds /
                         1000000);
-        player->changeAnime((player->m_StatusFlags & chr::STATUS_GROUND) ? "炎を吐く静止" : "泳ぎブレス1(ループ)", 0.0f, 0,
+        player->changeAnime((player->m_StatusFlags & chr::STATUS_GROUND) ? "炎を吐く静止" : "泳ぎブレス1(ループ)", 0, 0.0f,
                             false, false);
         if (hid::g_Manager->m_PadHold & hid::PAD_B) {
             return;
         }
         m_Step = 3;
         if ((player->m_StatusFlags & chr::STATUS_GROUND)) {
-            player->changeAnime("炎を吐く終了", 0.0f, 0, false, false);
+            player->changeAnime("炎を吐く終了", 0, 0.0f, false, false);
         } else {
-            player->changeAnime("泳ぎブレス1(終了)", 0.0f, 0, false, false);
+            player->changeAnime("泳ぎブレス1(終了)", 0, 0.0f, false, false);
         }
         EnableBreathHit(player, false);
         if (m_Effect.isValid()) {
@@ -347,7 +347,7 @@ void KoopaBreath::reset(Player* player) {
     } else {
         anime = "静止";
     }
-    player->changeAnime(anime, 0.0f, 0, false, false);
+    player->changeAnime(anime, 0, 0.0f, false, false);
 }
 
 KoopaBreath::KoopaBreath(const char* name, s32 id) : State(name, id) {}

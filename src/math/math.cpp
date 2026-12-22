@@ -21,8 +21,34 @@ void TanDeg(f32& pOutSin, f32& pOutCos, f32 degree) {
 
 f32 AtanDeg(f32 x) { return nn::util::RadianToDegree(nn::util::AtanEst(x)); }
 
-f32 SinRad(f32 radian) { return nn::util::SinEst(radian); }
-f32 CosRad(f32 radian) { return nn::util::CosEst(radian); }
+// FAKE: nn::util::SinEst written out with `sign` and `y` hidden from the debug info (docs/FAKES.md):
+// their DBG_VALUEs change the A57 FP load balancing in callers (jin_00 Syugo).
+f32 SinRad(f32 radian) {
+    __attribute__((nodebug)) float sign;
+    float x = nn::util::detail::ReduceRadian(&sign, radian);
+    float x2 = x * x;
+    __attribute__((nodebug)) float y = nn::util::detail::SinCoefficients[0];
+    y = nn::util::detail::SinCoefficients[1] - y * x2;
+    y = x2 * y - nn::util::detail::SinCoefficients[2];
+    y = nn::util::detail::SinCoefficients[3] + x2 * y;
+    y = x2 * y - nn::util::detail::SinCoefficients[4];
+    y = x2 * y + 1.0f;
+    return x * y;
+}
+// FAKE: nn::util::CosEst written out with `sign` and `y` hidden from the debug info (docs/FAKES.md):
+// their DBG_VALUEs change the A57 FP load balancing in callers (jin_07 initTeresa, jin_00 Syugo).
+f32 CosRad(f32 radian) {
+    __attribute__((nodebug)) float sign;
+    float x = nn::util::detail::ReduceRadian(&sign, radian);
+    float x2 = x * x;
+    __attribute__((nodebug)) float y = nn::util::detail::CosCoefficients[0];
+    y = nn::util::detail::CosCoefficients[1] - y * x2;
+    y = x2 * y - nn::util::detail::CosCoefficients[2];
+    y = nn::util::detail::CosCoefficients[3] + x2 * y;
+    y = x2 * y - nn::util::detail::CosCoefficients[4];
+    y = x2 * y + 1.0f;
+    return sign * y;
+}
 // 0x71002d10a0
 // The inline hint lets link-time optimisation inline it as main does (calcCamRoad).
 __attribute__((used)) inline f32 TanRad(f32 radian) { return nn::util::TanEst(radian); }

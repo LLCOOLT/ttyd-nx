@@ -105,8 +105,8 @@ void Bound::update(Item* item) {
         }
 
         // It has settled (or run out of time): it is got.
-        effect::Entry(1.0f, g_BattleWork->m_EffectManager, "", "Eff_CMN_FLD_Coin_Touch",
-                      math::Vec3(position), math::Vec3(0.0f, 0.0f, 0.0f));
+        effect::Entry(g_BattleWork->m_EffectManager, "", "Eff_CMN_FLD_Coin_Touch",
+                      math::Vec3(position), 1.0f, math::Vec3(0.0f, 0.0f, 0.0f));
         if (item->m_GetOnLand) {
             const char* id = static_cast<const fld::item::ItemData*>(item->m_Data)->id;
             if (std::strcmp(id, "ITEM_USE_COIN") == 0) {

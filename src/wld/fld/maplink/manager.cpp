@@ -357,7 +357,7 @@ void Manager::exitEvent(gmap::Gmap* gmap, const char* name, s32 priority) {
 
 void Manager::enterEvent() {
     gmap::Gmap* gmap = g_Manager->m_GmapManager->getGmap();
-    g_Manager->m_PlayerManager->find("mario")->changeAnime("静止", 0.0f, 0, false, false);
+    g_Manager->m_PlayerManager->find("mario")->changeAnime("静止", 0, 0.0f, false, false);
     m_Started = false;
     if (!g_Manager->m_ViewerMode) {
         gmap->m_StateManager->change(gmap::GMAP_STATE_INIT);

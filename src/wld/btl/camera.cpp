@@ -305,11 +305,11 @@ void BattleCamera::modeHomingParts2(BattleCamera* work, unit::BTLUNIT** units, u
     f32 homeX = work->m_HomingPos[1].get_x();
     f32 homeY = work->m_HomingPos[1].get_y();
     f32 span = homeX - work->m_HomingPos[0].get_x();
+    f32 pull = GetWidthPull(units[0]) + GetWidthPull(target);
     if (span == 0.0f) {
         span = 1e-05f;
     }
     f32 rate = (hitX - from.get_x()) / span;
-    f32 pull = GetWidthPull(units[0]) + GetWidthPull(target);
     if (rate > 1.0f) {
         rate = 1.0f;
     }

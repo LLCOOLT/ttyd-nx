@@ -171,8 +171,6 @@ bool CombineAlbedoScene::_drawCore(CommandBuffer& buffer, int taskIndex, bool fi
     return drewShared;
 }
 
-// Stays U (same size, 15 lines): main stores the make_unique temporary's null (`str xzr, [sp]`) among the
-// new FrameBuffer's member zeroing, ours after it.
 // 0x7100a80928
 CombineAlbedoScene::CombineAlbedoScene(Manager& manager) : SceneObj(manager) {
     {

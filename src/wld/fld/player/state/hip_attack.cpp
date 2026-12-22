@@ -71,7 +71,7 @@ static void SetExportOffset(Player* player, f32 offset, bool enable) {
 // 0x71008e1270
 void HipAttack::enter(Player* player) {
     player->setDirFromCamera(true);
-    player->changeAnime("クルリンジャンプ開始", 0.0f, 0, false, false);
+    player->changeAnime("クルリンジャンプ開始", 0, 0.0f, false, false);
     player->m_StatusFlags = (player->m_StatusFlags & ~chr::STATUS_AIR_MASK) | chr::STATUS_JUMP;
     chr::HitObj* hit = player->m_HitObj;
     hit->m_Rising = true;
@@ -125,7 +125,7 @@ void HipAttack::update(Player* player) {
             player->m_Jump.step = 0;
             GetJump(player).skipTo(player->m_Koopa2D ? GetParameter("KOOPA2D_HIPATTACK_FALL_SPEED", 0)->m_Float
                                                      : HIP_ATTACK_FALL_SPEED);
-            player->changeAnime("クルリンジャンプ落下中", 0.0f, 0, false, false);
+            player->changeAnime("クルリンジャンプ落下中", 0, 0.0f, false, false);
         }
         break;
     }
@@ -153,7 +153,7 @@ void HipAttack::update(Player* player) {
         player->m_StatusFlags = (player->m_StatusFlags & ~chr::STATUS_AIR_MASK) | chr::STATUS_GROUND;
         if (!player->m_InDamageEvent && !Player::isRunning(player->m_DamageEvent) &&
             !Player::isRunning(player->m_SystemCtrlEvent)) {
-            player->changeAnime("クルリンジャンプ着地", 0.0f, 0, false, false);
+            player->changeAnime("クルリンジャンプ着地", 0, 0.0f, false, false);
         }
         if (player->getStateManager()->canHammerHitEffect()) {
             gfx::cam::Shake* cameraShake = g_Wld->m_GfxObj->getCamera3d()->m_Shake;
@@ -205,7 +205,7 @@ void HipAttack::update(Player* player) {
                     GetJump(player).skipTo(player->m_Koopa2D
                                                ? GetParameter("KOOPA2D_HIPATTACK_FALL_SPEED", 0)->m_Float
                                                : HIP_ATTACK_FALL_SPEED);
-                    player->changeAnime("クルリンジャンプ落下中", 0.0f, 0, false, false);
+                    player->changeAnime("クルリンジャンプ落下中", 0, 0.0f, false, false);
                     break;
                 }
                 m_YSaved = false;

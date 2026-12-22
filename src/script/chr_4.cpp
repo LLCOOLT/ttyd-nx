@@ -5,6 +5,7 @@
 #include "as/context.h"
 #include "as/handle.h"
 #include "as/register.h"
+#include "collision/hit/check_c_tree.h"
 #include "gfx/camera.h"
 #include "gfx/models/default_obj.h"
 #include "math/angle.h"
@@ -844,6 +845,39 @@ static inline f32 LinearRate(f32 frame, f32 frames) {
     }
     return 0.0f + frame / frames;
 }
+// The rotation by yaw (z), pitch (y) and roll (x), in double precision with libm's sin and cos; the
+// lanes are set one by one, w first (Quat::FromEulerianAngle builds them in another order).
+static inline math::Quat EulerToQuat(f32 yaw, f32 pitch, f32 roll) {
+    f64 cosYaw = std::cos(yaw * 0.5);
+    f64 sinYaw = std::sin(yaw * 0.5);
+    f64 cosRoll = std::cos(roll * 0.5);
+    f64 sinRoll = std::sin(roll * 0.5);
+    f64 cosPitch = std::cos(pitch * 0.5);
+    f64 sinPitch = std::sin(pitch * 0.5);
+    math::Quat q;
+    q.set_w(static_cast<f32>(cosYaw * cosRoll * cosPitch + sinYaw * sinRoll * sinPitch));
+    q.set_x(static_cast<f32>(cosYaw * sinRoll * cosPitch - sinYaw * cosRoll * sinPitch));
+    q.set_y(static_cast<f32>(cosYaw * cosRoll * sinPitch + sinYaw * sinRoll * cosPitch));
+    q.set_z(static_cast<f32>(sinYaw * cosRoll * cosPitch - cosYaw * sinRoll * sinPitch));
+    return q;
+}
+// Puts the normal and the position of `segment`'s nearest hit on the map's mesh into `up` and `pos`;
+// false without one.
+// Not `static`: with internal linkage the inlined loads are scheduled before the result's stores.
+inline bool CheckSceneSegment(const CollisionSegment& segment, CollisionWorld* world, math::Vec3& up,
+                              math::Vec3& pos) {
+    CollisionResult result;
+    if (auto* tree = world->m_Scene->m_Tree.get()) {
+        u64 filter = 0;
+        tree->checkSegmentScene(segment, &result, &filter, nullptr, 0, 0);
+        if (result.m_Object != nullptr) {
+            up = WithZeroW(result.m_Hit.m_Normal);
+            pos = WithZeroW(result.m_Hit.m_Pos);
+            return true;
+        }
+    }
+    return false;
+}
 // The spin landing behind SpinLandMSec and SpinLandFrame, timed in frames: over `spin_frame` frames
 // of the field timer the character's rotation turns from its own to stand on the up vector at
 // `dest_pos` (the map's normal under it when `dest_up_pos` is zero), spinning `spin_num` turns
@@ -857,42 +891,42 @@ HIDDEN void SpinLandCore(ChrHandle handle, f32 spin_num, f32 spin_frame, const m
                          const math::Vec3& dest_up_pos, s32 interp_type, f32 interp_pow) {
     if (as::Context::running()->isFirstCall()) {
         // The landing point and its up vector.
-        math::Vec3 up = dest_up_pos;
+        math::Vec3 up;
         math::Vec3 pos;
         if (dest_up_pos == math::Vec3::Zero()) {
             up = math::Vec3(0.0f, 1.0f, 0.0f);
-            CollisionResult result;
-            CollisionSegment segment(WithZeroW(dest_pos + math::Vec3(0.0f, 1.0f, 0.0f)), WithZeroW(dest_pos + math::Vec3(0.0f, -4.0f, 0.0f)));
-            if (CollisionWorld* world = reinterpret_cast<CollisionWorld*>(g_CollisionScene->m_Scene->m_Tree.get())) {
-                u64 filter = 0;
-                world->checkSegmentScene(segment, &result, &filter, nullptr, 0, 0);
-                if (result.m_Object != nullptr) {
-                    up = WithZeroW(result.m_Hit.m_Normal);
-                    pos = WithZeroW(result.m_Hit.m_Pos);
-                }
+            CollisionSegment segment;
+            segment.m_Start = dest_pos + math::Vec3(0.0f, 1.0f, 0.0f);
+            segment.m_End = dest_pos + math::Vec3(0.0f, -4.0f, 0.0f);
+            if (!CheckSceneSegment(segment, g_CollisionScene, up, pos)) {
+                pos = math::Vec3(0.0f, 0.0f, 0.0f);
             }
         } else {
-            pos = WithZeroW(dest_pos);
-            up = WithZeroW(up);
+            pos = dest_pos;
+            up = dest_up_pos;
         }
         s32 peraType = handle->m_Direction.m_PeraType;
         as::Context::current()->m_NativeWorks[12].setInt(peraType);
         handle.get()->m_Direction.setPeraType(wld::chr::PeraType_Nothing);
         as::Context::current()->m_NativeWork2.refFloat() = spin_frame;
         as::Context::current()->m_NativeWorks[0].refFloat() = spin_num * 360.0f;
-        up.Normalize();
+        if (!up.Normalize()) {
+            up = math::Vec3(0.0f, 1.0f, 0.0f);
+        }
         Chr* chr = handle.operator->();
         math::Vec3 modelUp(nn::util::neon::VectorTransformNormal(
             math::Vec3(0.0f, 1.0f, 0.0f)._v,
             chr->m_ModelLoads.m_Model.operator->()->getObj()->m_Srt->m_WorldMatrix._m));
-        modelUp.Normalize();
+        if (!modelUp.Normalize()) {
+            modelUp = math::Vec3(0.0f, 1.0f, 0.0f);
+        }
         // The start: the character's rotation (degrees about x, y and z) as a quaternion.
         math::Vec3 rot = chr->m_Rot * 0.017453292f;
-        math::Quat start = math::Quat::FromEulerianAngle(rot.get_z(), rot.get_y(), rot.get_x());
+        math::Quat start = EulerToQuat(rot.get_z(), rot.get_y(), rot.get_x());
         StoreXYZW(start, as::Context::current()->m_NativeWorks[2].refFloat(), as::Context::current()->m_NativeWorks[3].refFloat(), as::Context::current()->m_NativeWorks[4].refFloat(), as::Context::current()->m_NativeWorks[1].refFloat());
         math::Quat end = math::Quat::MakeVectorRotation(modelUp, up) * start;
         StoreXYZW(end, as::Context::current()->m_NativeWorks[6].refFloat(), as::Context::current()->m_NativeWorks[7].refFloat(), as::Context::current()->m_NativeWorks[8].refFloat(), as::Context::current()->m_NativeWorks[5].refFloat());
-        math::Vec3 axis = (pos - handle->m_Position).Cross(math::Vec3(0.0f, 1.0f, 0.0f));
+        math::Vec3 axis = (pos - handle->m_Position).Cross(math::Vec3(0.0f, -1.0f, 0.0f));
         StoreXYZ(axis, as::Context::current()->m_NativeWorks[9].refFloat(), as::Context::current()->m_NativeWorks[10].refFloat(), as::Context::current()->m_NativeWorks[11].refFloat());
         as::Context::current()->m_NativeWork.setFloat(0.0f);
     }
@@ -929,23 +963,8 @@ HIDDEN void SpinLandCore(ChrHandle handle, f32 spin_num, f32 spin_frame, const m
     math::Quat turn = math::Quat::Slerp(start, end, rate);
     // The spin so far about the axis.
     math::Quat q = math::Quat::FromAxisAngle(axis, spinDeg * rate * 0.017453292f) * turn;
-    // Back to the character's rotation in degrees (x from atan2, y from asin, z from atan2).
-    f32 qx = q.get_x();
-    f32 qy = q.get_y();
-    f32 qz = q.get_z();
-    f32 qw = q.get_w();
-    f64 ysqr = qy * qy;
-    f64 t0 = 2.0 * (qw * qx + qy * qz);
-    f64 t1 = 1.0 - 2.0 * (qx * qx + ysqr);
-    f32 rotX = std::atan2(t0, t1);
-    f64 t2 = 2.0 * (qw * qy - qz * qx);
-    t2 = t2 > 1.0 ? 1.0 : t2;
-    t2 = t2 < -1.0 ? -1.0 : t2;
-    f32 rotY = std::asin(t2);
-    f64 t3 = 2.0 * (qw * qz + qx * qy);
-    f64 t4 = 1.0 - 2.0 * (ysqr + qz * qz);
-    f32 rotZ = std::atan2(t3, t4);
-    handle->m_Rot = WithZeroW(math::Vec3(rotX, rotY, rotZ) * 57.29578f);
+    // Back to the character's rotation in degrees.
+    handle->m_Rot = q.ToEulerianAngle() * 57.29578f;
     as::Context::current()->m_NativeWork.setFloat(frame);
     if (frame < frames) {
         as::Context::running()->wait();
@@ -988,7 +1007,7 @@ static void Chase(ChrHandle handle, ChrHandle t_handle) {
             const char* anime = chr->m_RunSpeed <= speed ? "走り" : "歩き";
             gfx::ModelAnim* first = GetFirstAnime(chr);
             f32 animeSpeed = first != nullptr ? first->m_Speed : 1.0f;
-            chr->changeAnime(anime, 0.0f, 0, false, false);
+            chr->changeAnime(anime, 0, 0.0f, false, false);
             first = GetFirstAnime(chr);
             if (first != nullptr) {
                 first->m_Speed = animeSpeed;
@@ -1014,7 +1033,7 @@ static inline void ChangeChaseAnime(Chr* chr) {
     if (!chr->m_FixAnime) {
         // FAKE: the move speed read first, as main loads it.
         f32 speed = chr->m_MoveSpeed;
-        chr->changeAnime(chr->m_RunSpeed <= speed ? "走り" : "歩き", 0.0f, 0, false, false);
+        chr->changeAnime(chr->m_RunSpeed <= speed ? "走り" : "歩き", 0, 0.0f, false, false);
     }
 }
 
@@ -1146,7 +1165,7 @@ static void ChaseForward(ChrHandle handle, ChrHandle t_handle, f32 dist, f32 ran
             const char* anime = chr->m_RunSpeed <= speed ? "走り" : "歩き";
             gfx::ModelAnim* first = GetFirstAnime(chr);
             f32 animeSpeed = first != nullptr ? first->m_Speed : 1.0f;
-            chr->changeAnime(anime, 0.0f, 0, false, false);
+            chr->changeAnime(anime, 0, 0.0f, false, false);
             first = GetFirstAnime(chr);
             if (first != nullptr) {
                 first->m_Speed = animeSpeed;
@@ -1203,7 +1222,7 @@ static void ChaseLoopInit(ChrHandle handle) {
     if (!chr->m_FixAnime) {
         // FAKE: the move speed read first, as main loads it.
         f32 speed = chr->m_MoveSpeed;
-        chr->changeAnime(chr->m_RunSpeed <= speed ? "走り" : "歩き", 0.0f, 0, false, false);
+        chr->changeAnime(chr->m_RunSpeed <= speed ? "走り" : "歩き", 0, 0.0f, false, false);
     }
     // The script yields here: ChaseLoop runs from the next frame.
     as::Context::current()->end(as::NATIVE_SUSPEND);

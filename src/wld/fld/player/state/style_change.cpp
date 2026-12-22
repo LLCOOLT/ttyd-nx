@@ -58,7 +58,7 @@ StyleChange::~StyleChange() {}
 // 0x71008df6a0
 void StyleChange::enter(Player* player) {
     ChangeMotion(player, m_StartStyle.c_str());
-    player->changeAnime(m_Anime.c_str(), 0.0f, 0, false, false);
+    player->changeAnime(m_Anime.c_str(), 0, 0.0f, false, false);
 }
 
 // 0x71008df748
@@ -68,7 +68,7 @@ void StyleChange::update(Player* player) {
     }
     ChangeMotion(player, m_EndStyle.c_str());
     m_OnEnd();
-    player->changeAnime("静止", 0.0f, 0, false, false);
+    player->changeAnime("静止", 0, 0.0f, false, false);
     player->m_StateManager->change(static_cast<PlayerStateId>(getNextId()));
 }
 

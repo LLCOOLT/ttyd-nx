@@ -3,6 +3,7 @@
 
 #include "ui/hud/items.h"
 
+#include <algorithm>
 #include <cstring>
 #include <map>
 #include <string>
@@ -14,6 +15,7 @@
 #include "snd/snd.h"
 #include "ui/manager.h"
 #include "ui/ui.h"
+#include "wld/fld/data/item_data.h"
 #include "wld/fld/item/data.h"
 #include "wld/fld/player/manager.h"
 #include "wld/fld/player/player.h"
@@ -171,326 +173,305 @@ void UseItem::setPartyStatus(s32 slot, const UseItemParty* party) {
 
 std::string SlotLocator(s32 slot);
 
+
+// wld::fld::data::GetItemData, which main inlines here.
+// FAKE: always_inline (docs/FAKES.md); plain inline keeps it out of line.
+__attribute__((always_inline)) static inline const wld::fld::item::ItemData* UseItemData(s32 index) {
+    const wld::fld::item::ItemData* table = static_cast<const wld::fld::item::ItemData*>(
+        g_Wld->m_ItemData.getAs<wld::res::ResElf>()->getSymbol("wld::fld::data::s_Data"));
+    return table != nullptr ? &table[index] : nullptr;
+}
+
 // 0x71009b3d08
 void UseItem::update() {
-    static const UseItemParty s_Parties[7] = {
-        {1, "name_party0", {}},
-        {2, "name_party1", {}},
-        {5, "name_party4", {}},
-        {4, "name_party3_naming", {}},
-        {6, "name_party5", {}},
-        {3, "name_party2", {}},
-        {7, "name_party6", {}},
-    };
-
-    if (!prepare()) {
-        return;
-    }
-
+    const UseItemParty* parties = g_UseItemParties;
     auto& cursor = *reinterpret_cast<s32*>(&pad_49c);
     auto& timer = *reinterpret_cast<s32*>(&pad_4a0);
     auto& cursorPos = *reinterpret_cast<math::Vec2*>(&pad_4a8[1]);
-    const UseItemParty** partySlots = reinterpret_cast<const UseItemParty**>(pad_4b9 + 0x17);
 
-    auto isBusyAnim = [](Layer& layer) -> bool {
-        if (layer.m_Parts.empty()) {
-            return false;
-        }
-        return !layer.isPartAnimEnd(nullptr, 0);
-    };
+    if (prepare()) {
+        switch (m_Busy) {
+        case USE_ITEM_OPEN: {
+            cursor = 0;
+            timer = 0;
+            m_Window.show();
+            m_Window.playAnim("Wdw_Common_In", 0, false, false, false);
+            m_Layer.show();
+            m_Layer.playAnim("Wdw_Select_UseItem_Gain", 0, false, false, false);
+            m_Layer.setAnimFrame(0, static_cast<f32>(m_PartyCount));
+            m_Layer.setAnimSpeed(0, 0.0f);
 
-    auto getItemData = [this]() -> const wld::fld::item::ItemData* {
-        const wld::fld::item::ItemData* data = static_cast<const wld::fld::item::ItemData*>(
-            g_Wld->m_ItemData.getAs<wld::res::ResElf>()->getSymbol("wld::fld::data::s_Data"));
-        return data != nullptr ? &data[m_Item] : nullptr;
-    };
-
-    switch (m_Busy) {
-    case USE_ITEM_OPEN: {
-        cursor = 0;
-        timer = 0;
-        m_Window.show();
-        m_Window.playAnim("Wdw_Common_In", 0, false, false, false);
-        m_Layer.show();
-        m_Layer.playAnim("Wdw_Select_UseItem_Gain", 0, false, false, false);
-        m_Layer.setAnimFrame(0, static_cast<f32>(m_PartyCount));
-        m_Layer.setAnimSpeed(0, 0.0f);
-
-        m_Layer.playPartAnim("Lct_MAR", "Btn_Select_UseItemMAR_Default", 0, false, false, false);
-        m_Layer.setText("Lct_MAR", "Txt_", "Wdw_Select_UseItem_01", "name_mario", nullptr, nullptr, nullptr);
-
-        pouch::PouchData* pouch = pouch::g_PouchData;
-        s16 hp = pouch->hp;
-        s16 maxHp = pouch->maxHp;
-        s16 fp = pouch->fp;
-        s16 maxFp = pouch->maxFp;
-        m_Layer.setPartText("Lct_MAR", "Txt_Hp_Num1", "Wdw_Select_UseItem_05", hp, 0, 0, 0);
-        m_Layer.setPartText("Lct_MAR", "Txt_Hp_Num2", "Wdw_Select_UseItem_05", maxHp, 0, 0, 0);
-        m_Layer.setPartText("Lct_MAR", "Txt_Fp_Num1", "Wdw_Select_UseItem_05", fp, 0, 0, 0);
-        m_Layer.setPartText("Lct_MAR", "Txt_Fp_Num2", "Wdw_Select_UseItem_05", maxFp, 0, 0, 0);
-        playSlotAnim(0, (hp < maxHp && hp < 6) ? "Hp_Pinch" : "Hp_Default", 1, false);
-        playSlotAnim(0, (fp < maxFp && fp < 6) ? "Fp_Pinch" : "Fp_Default", 3, false);
-
-        for (std::map<gfx::lct::Locator*, BindModel*>::iterator it = m_Layer.m_PartModels.begin();
-             it != m_Layer.m_PartModels.end(); ++it) {
-            if (std::strcmp("Lct_MAR", it->first->m_Name) == 0) {
-                if (it->second != nullptr) {
-                    g_Manager->setIconTexture(it->second->m_Obj->getG3dModel(), "Cmn_Dummy_AM", "Fullbody_MAR");
-                }
-                break;
-            }
-        }
-        #pragma clang loop unroll(full)
-        for (s32 i = 0; i < 7; i++) {
-            std::string lct = "Lct_Party" + std::to_string(i + 1);
-            m_Layer.playPartAnim(lct.c_str(), "Btn_Select_UseItem_Default", 0, false, false, false);
-            m_Layer.setText(lct.c_str(), "Txt_", "Wdw_Select_UseItem_01", s_Parties[i].name, nullptr, nullptr, nullptr);
-        }
-
-        if (m_PartyCount > 0) {
-            s32 following = pouch->followingParty;
-            s32 slot = 1;
-            const UseItemParty* firstParty = nullptr;
-            #pragma clang loop unroll(full)
-            for (s32 i = 0; i < 7; i++) {
-                if (s_Parties[i].party == following) {
-                    firstParty = &s_Parties[i];
+            m_Layer.playPartAnim("Lct_MAR", "Btn_Select_UseItemMAR_Default", 0, false, false, false);
+            m_Layer.setText("Lct_MAR", "Txt_", "Wdw_Select_UseItem_01", "name_mario", nullptr, nullptr, nullptr);
+            pouch::PouchData* pouch = pouch::g_PouchData;
+            s16 hp = pouch->hp;
+            s16 maxHp = pouch->maxHp;
+            s16 fp = pouch->fp;
+            s16 maxFp = pouch->maxFp;
+            m_Layer.setPartText("Lct_MAR", "Txt_Hp_Num1", "Wdw_Select_UseItem_05", hp, 0, 0, 0);
+            m_Layer.setPartText("Lct_MAR", "Txt_Hp_Num2", "Wdw_Select_UseItem_05", maxHp, 0, 0, 0);
+            m_Layer.setPartText("Lct_MAR", "Txt_Fp_Num1", "Wdw_Select_UseItem_05", fp, 0, 0, 0);
+            m_Layer.setPartText("Lct_MAR", "Txt_Fp_Num2", "Wdw_Select_UseItem_05", maxFp, 0, 0, 0);
+            playSlotAnim(0, hp < maxHp && hp < 6 ? "Hp_Pinch" : "Hp_Default", 1, false);
+            playSlotAnim(0, fp < maxFp && fp < 6 ? "Fp_Pinch" : "Fp_Default", 3, false);
+            for (std::map<gfx::lct::Locator*, BindModel*>::iterator it = m_Layer.m_PartModels.begin();
+                 it != m_Layer.m_PartModels.end(); ++it) {
+                if (std::strcmp("Lct_MAR", it->first->m_Name) == 0) {
+                    if (it->second != nullptr) {
+                        g_Manager->setIconTexture(it->second->m_Obj->getG3dModel(), "Cmn_Dummy_AM", "Fullbody_MAR");
+                    }
                     break;
                 }
             }
-            if (firstParty != nullptr) {
-                setPartyStatus(slot++, firstParty);
-            }
-            #pragma clang loop unroll(full)
+
             for (s32 i = 0; i < 7; i++) {
-                if (s_Parties[i].party != following) {
-                    setPartyStatus(slot++, &s_Parties[i]);
+                std::string lct = "Lct_Party" + std::to_string(i + 1);
+                m_Layer.playPartAnim(lct.c_str(), "Btn_Select_UseItem_Default", 0, false, false, false);
+                m_Layer.setText(lct.c_str(), "Txt_", "Wdw_Select_UseItem_01", parties[i].name, nullptr, nullptr,
+                                nullptr);
+            }
+
+            if (m_PartyCount > 0) {
+                // The partner following Mario comes first, then the others in table order.
+                s32 following = pouch::g_PouchData->followingParty;
+                for (s32 i = 0; i < 7; i++) {
+                    if (parties[i].party == following) {
+                        setPartyStatus(1, &parties[i]);
+                        break;
+                    }
+                }
+                s32 slot = 2;
+                for (s32 i = 0; i < 7; i++) {
+                    if (parties[i].party != following) {
+                        setPartyStatus(slot++, &parties[i]);
+                    }
                 }
             }
-        }
-        if (cursor >= 0) {
-            playSlotAnim(cursor, "Select", 0, false);
-        }
-        m_Busy = 2;
-        break;
-    }
-    case 2:
-        if (!isBusyAnim(m_Window)) {
-            m_Busy = 3;
-        }
-        break;
-    case 3: {
-        u32 trigger = hid::g_Manager->m_PadTrigger;
-        if (trigger & 0x2) {
-            const char* se = m_FromMenu ? "SE_SYS_Menu_Item_Cancel" : "SE_SYS_Cancel";
-            snd::se::Play("", se, snd::Fade(0.0f), 0.0f, 1.0f);
-            m_Item = 0;
-            m_Busy = 0;
-            m_Result = 2;
+            if (cursor >= 0) {
+                playSlotAnim(cursor, "Select", 0, false);
+            }
+            m_Busy = 2;
             break;
         }
-        pouch::PouchData* pouch = pouch::g_PouchData;
-        if (trigger & 0x1) {
-            const char* se = m_FromMenu ? "SE_SYS_Menu_Item_Decide_Use" : "SE_SYS_Decide_Middle";
-            snd::se::Play("", se, snd::Fade(0.0f), 0.0f, 1.0f);
-
-            s32 following = pouch->followingParty;
-            s32 slotCount = 0;
-            #pragma clang loop unroll(full)
-            for (s32 i = 0; i < 7; i++) {
-                if (s_Parties[i].party == following) {
-                    partySlots[slotCount++] = &s_Parties[i];
+        case 2:
+            // Waits for the window to come in.
+            if (!m_Window.m_Parts.empty()) {
+                gfx::ModelAnim* anim = m_Window.m_Model->m_Obj->m_AnimSet->m_Anims[0].get();
+                if (anim != nullptr && !anim->isEnd()) {
+                    break;
                 }
             }
-            #pragma clang loop unroll(full)
-            for (s32 i = 0; i < 7; i++) {
-                s32 p = s_Parties[i].party;
-                if (p != following && pouch->party[p].joined && !pouch->party[p].away) {
-                    partySlots[slotCount++] = &s_Parties[i];
-                }
-            }
+            m_Busy = 3;
+            break;
+        case 3: {
+            // Written as a lambda: inlined, its temporaries (the Fades) get lifetimes and share slots.
+            [&] {
+                u32 trigger = hid::g_Manager->m_PadTrigger;
+                if (trigger & 0x2) {
+                    snd::se::Play("", m_FromMenu ? "SE_SYS_Menu_Item_Cancel" : "SE_SYS_Cancel", snd::Fade(0.0f), 0.0f,
+                                  1.0f);
+                    m_Item = 0;
+                    m_Busy = 0;
+                    m_Result = 2;
+                } else if (trigger & 0x1) {
+                    snd::se::Play("", m_FromMenu ? "SE_SYS_Menu_Item_Decide_Use" : "SE_SYS_Decide_Middle",
+                                  snd::Fade(0.0f), 0.0f, 1.0f);
+                    pouch::PouchData* pouch = pouch::g_PouchData;
+                    u32 slotCount = 0;
+                    for (s32 i = 0; i < 7; i++) {
+                        if (parties[i].party == pouch->followingParty) {
+                            m_PartySlots[slotCount++] = &parties[i];
+                        }
+                    }
+                    for (s32 i = 0; i < 7; i++) {
+                        s32 p = parties[i].party;
+                        if (p != pouch->followingParty && pouch->party[p].joined && !pouch->party[p].away) {
+                            m_PartySlots[slotCount++] = &parties[i];
+                        }
+                    }
 
-            const wld::fld::item::ItemData* itemData = getItemData();
-            s32 addHp = itemData != nullptr ? itemData->hpGain : 0;
-            s32 addFp = itemData != nullptr ? itemData->fpGain : 0;
-            s32 addStarFp = itemData != nullptr ? itemData->spGain : 0;
-
-            s16 newHp;
-            s16 maxHp;
-            if (cursor >= 1) {
-                pouch::PouchParty& party = pouch->party[partySlots[cursor - 1]->party];
-                s16 prevHp = party.hp;
-                maxHp = party.maxHp;
-                s32 sum = prevHp + addHp;
-                if (sum > maxHp) {
-                    sum = maxHp;
-                }
-                party.hp = static_cast<s16>(sum);
-                if (prevHp >= 1 && party.hp <= 0) {
-                    if (wld::fld::player::Player* mario = wld::fld::g_Manager->m_PlayerManager->find("mario")) {
-                        // check direction
-                        (void)mario->m_Direction.isLeft();
+                    s16 hp;
+                    s16 maxHp;
+                    if (cursor - 1 >= 0) {
+                        s32 member = m_PartySlots[cursor - 1]->party;
+                        pouch::PouchParty& party = pouch->party[member];
+                        party.hp = std::min<s16>(party.hp + UseItemData(m_Item)->hpGain, party.maxHp);
+                        pouch::PouchData* data = pouch::g_PouchData;
+                        data->fp = std::min<s16>(data->fp + UseItemData(m_Item)->fpGain, data->maxFp);
+                        data = pouch::g_PouchData;
+                        data->ap = std::min<s16>(std::max<s16>(0, data->ap + UseItemData(m_Item)->spGain), data->maxAp);
+                        hp = pouch::g_PouchData->party[member].hp;
+                        maxHp = pouch::g_PouchData->party[member].maxHp;
+                    } else {
+                        s16 oldHp = pouch->hp;
+                        pouch->hp = std::min<s16>(pouch->hp + UseItemData(m_Item)->hpGain, pouch->maxHp);
+                        if (oldHp > 0 && pouch->hp <= 0) {
+                            if (pouch->gameoverNoCheck) {
+                                pouch->gameoverIsLeft = false;
+                            } else if (wld::fld::player::g_Manager != nullptr &&
+                                       wld::fld::player::g_Manager->find("mario") != nullptr) {
+                                pouch->gameoverIsLeft =
+                                    wld::fld::player::g_Manager->find("mario")->m_Direction.isLeft();
+                            } else {
+                                pouch->gameoverIsLeft = false;
+                            }
+                        }
+                        pouch::PouchData* data = pouch::g_PouchData;
+                        data->fp = std::min<s16>(data->fp + UseItemData(m_Item)->fpGain, data->maxFp);
+                        data = pouch::g_PouchData;
+                        data->ap = std::min<s16>(std::max<s16>(0, data->ap + UseItemData(m_Item)->spGain), data->maxAp);
+                        hp = pouch::g_PouchData->hp;
+                        maxHp = pouch::g_PouchData->maxHp;
+                    }
+                    s16 fp = pouch::g_PouchData->fp;
+                    s16 maxFp = pouch::g_PouchData->maxFp;
+                    if (UseItemData(m_Item)->hpGain != 0) {
+                        playSlotAnim(cursor, hp < maxHp && hp < 6 ? "Hp_Pinch" : "Hp_Default", 1, false);
+                        playSlotAnim(cursor, "Hp_Change", 2, true);
+                    }
+                    if (UseItemData(m_Item)->fpGain != 0) {
+                        playSlotAnim(0, fp < maxFp && fp < 6 ? "Fp_Pinch" : "Fp_Default", 3, false);
+                        playSlotAnim(0, "Fp_Change", 4, true);
+                    }
+                    timer = 0;
+                    m_Busy = 4;
+                    m_Result = 1;
+                    snd::se::Play("", *reinterpret_cast<const char* const*>(UseItemData(m_Item)->pad_68),
+                                  snd::Fade(0.0f), 0.0f, 1.0f);
+                    playSlotAnim(cursor, "Push", 0, false);
+                } else {
+                    u32 repeat = hid::g_Manager->m_PadRepeat;
+                    s32 prev = cursor;
+                    s32 next = prev;
+                    if (repeat & 0x88000) {
+                        next = prev - 1;
+                        cursor = next;
+                        if (next < 0) {
+                            next = m_PartyCount;
+                            cursor = next;
+                            if (!(trigger & 0x88000) && next > prev) {
+                                next = prev;
+                                cursor = next;
+                            }
+                        }
+                    } else if (repeat & 0x110000) {
+                        next = prev >= m_PartyCount ? 0 : prev + 1;
+                        if (!(trigger & 0x110000) && next < prev) {
+                            next = prev;
+                        }
+                        cursor = next;
+                    } else if (m_FromMenu && (pouch::g_PouchData->buttonTrigger & 1)) {
+                        m_Result = 3;
+                        m_Item = 0;
+                        close();
+                    }
+                    if (prev != next) {
+                        if (prev >= 0) {
+                            playSlotAnim(prev, "Default", 0, false);
+                        }
+                        if (next >= 0) {
+                            playSlotAnim(next, "Select", 0, false);
+                        }
+                        snd::se::Play("", m_FromMenu ? "SE_SYS_Menu_Cursor_S" : "SE_SYS_Cursor", snd::Fade(0.0f), 0.0f,
+                                      1.0f);
                     }
                 }
-                newHp = party.hp;
-            } else {
-                s16 prevHp = pouch->hp;
-                maxHp = pouch->maxHp;
-                s32 sum = prevHp + addHp;
-                if (sum > maxHp) {
-                    sum = maxHp;
-                }
-                pouch->hp = static_cast<s16>(sum);
-                newHp = pouch->hp;
-            }
 
-            {
-                s16 prevFp = pouch->fp;
-                s16 maxFp = pouch->maxFp;
-                s32 sum = prevFp + addFp;
-                if (sum > maxFp) {
-                    sum = maxFp;
+                // The finger points at the selected slot.
+                std::string lct = "Lct_MAR";
+                if (cursor > 0) {
+                    lct = "Lct_Party" + std::to_string(cursor);
                 }
-                pouch->fp = static_cast<s16>(sum);
-            }
-            {
-                s16 prevSp = pouch->ap;
-                s16 maxSp = pouch->maxAp;
-                s32 sum = prevSp + addStarFp;
-                if (sum < 0) {
-                    sum = 0;
+                math::Vec3 pos = m_Layer.getLocatorPos(lct.c_str(), "Lct_C_");
+                cursorPos.x = pos.get_x();
+                cursorPos.y = pos.get_y();
+                if (m_Cursor.m_Model != nullptr) {
+                    m_Cursor.m_Model->m_Translate = pos._v;
                 }
-                if (sum > maxSp) {
-                    sum = maxSp;
-                }
-                pouch->ap = static_cast<s16>(sum);
-            }
-
-            s16 curFp = pouch->fp;
-            s16 maxFp = pouch->maxFp;
-            if (addHp != 0) {
-                playSlotAnim(cursor, (newHp < maxHp && newHp < 6) ? "Hp_Pinch" : "Hp_Default", 1, false);
-                playSlotAnim(cursor, "Hp_Change", 2, true);
-            }
-            if (addFp != 0) {
-                playSlotAnim(0, (curFp < maxFp && curFp < 6) ? "Fp_Pinch" : "Fp_Default", 3, false);
-                playSlotAnim(0, "Fp_Change", 4, true);
-            }
-            timer = 0;
-            m_Busy = 4;
-            m_Result = 1;
-            const char* useSe = itemData != nullptr ? *reinterpret_cast<const char* const*>(itemData->pad_68) : nullptr;
-            if (useSe != nullptr) {
-                snd::se::Play("", useSe, snd::Fade(0.0f), 0.0f, 1.0f);
-            }
-            playSlotAnim(cursor, "Push", 0, false);
-        } else {
-            u32 repeat = hid::g_Manager->m_PadRepeat;
-            s32 prevCursor = cursor;
-            if (repeat & 0x88000) {
-                cursor--;
-                if (cursor < 0) {
-                    cursor = m_PartyCount;
-                    if (!(trigger & 0x88000) && m_PartyCount > prevCursor) {
-                        cursor = prevCursor;
-                    }
-                }
-            } else if (repeat & 0x110000) {
-                cursor++;
-                if (cursor > m_PartyCount) {
-                    cursor = 0;
-                    if (!(trigger & 0x110000) && prevCursor > 0) {
-                        cursor = prevCursor;
-                    }
-                }
-            } else {
-                if (m_FromMenu && (pouch->buttonTrigger & 1)) {
-                    m_Result = 3;
-                    close();
-                }
-            }
-
-            if (prevCursor != cursor) {
-                if (prevCursor >= 0) {
-                    playSlotAnim(prevCursor, "Default", 0, false);
-                }
-                if (cursor >= 0) {
-                    playSlotAnim(cursor, "Select", 0, false);
-                }
-                const char* se = m_FromMenu ? "SE_SYS_Menu_Cursor_S" : "SE_SYS_Cursor";
-                snd::se::Play("", se, snd::Fade(0.0f), 0.0f, 1.0f);
-            }
+                m_Cursor.show();
+            }();
+            break;
         }
-
-        std::string slotLct = SlotLocator(cursor);
-        math::Vec3 pos = m_Layer.getLocatorPos(slotLct.c_str(), "Lct_C_");
-        cursorPos.x = pos.get_x();
-        cursorPos.y = pos.get_y();
-        if (m_Cursor.m_Model != nullptr) {
-            m_Cursor.m_Model->m_Translate = pos._v;
+        case 4: {
+            // Waits for the slots' HP and FP change animations.
+            bool ended = true;
+            for (s32 i = 0; i < 7; i++) {
+                if (!m_Layer.isPartAnimEnd(SlotLocator(i).c_str(), 2)) {
+                    ended = false;
+                    break;
+                }
+                if (i == 0 && !m_Layer.isPartAnimEnd(std::string("Lct_MAR").c_str(), 4)) {
+                    ended = false;
+                    break;
+                }
+            }
+            if (ended) {
+                m_Busy = 0;
+            }
+            break;
         }
-        m_Cursor.show();
-        break;
-    }
-    case 4:
-        if (!isBusyAnim(m_Layer)) {
+        case USE_ITEM_CLOSE:
             m_Cursor.hide();
             m_Window.playAnim("Wdw_Common_Out", 0, false, false, false);
             m_Busy = 6;
-        }
-        break;
-    case USE_ITEM_CLOSE:
-        m_Cursor.hide();
-        m_Window.playAnim("Wdw_Common_Out", 0, false, false, false);
-        m_Busy = 6;
-        break;
-    case 6:
-        if (!isBusyAnim(m_Window)) {
+            break;
+        case 6:
+            // Waits for the window to go out.
+            if (!m_Window.m_Parts.empty()) {
+                gfx::ModelAnim* anim = m_Window.m_Model->m_Obj->m_AnimSet->m_Anims[0].get();
+                if (anim != nullptr && !anim->isEnd()) {
+                    break;
+                }
+            }
             m_Layer.hide();
             m_Window.hide();
             m_Busy = 0;
+            break;
         }
-        break;
     }
 
     if (m_Busy != 0) {
         pouch::PouchData* pouch = pouch::g_PouchData;
-        s32 following = pouch->followingParty;
-        s32 slotCount = 0;
-        #pragma clang loop unroll(full)
+        u32 slotCount = 0;
         for (s32 i = 0; i < 7; i++) {
-            if (s_Parties[i].party == following) {
-                partySlots[slotCount++] = &s_Parties[i];
+            if (parties[i].party == pouch->followingParty) {
+                m_PartySlots[slotCount++] = &parties[i];
             }
         }
-        #pragma clang loop unroll(full)
         for (s32 i = 0; i < 7; i++) {
-            s32 p = s_Parties[i].party;
-            if (p != following && pouch->party[p].joined && !pouch->party[p].away) {
-                partySlots[slotCount++] = &s_Parties[i];
+            s32 p = parties[i].party;
+            if (p != pouch->followingParty && pouch->party[p].joined && !pouch->party[p].away) {
+                m_PartySlots[slotCount++] = &parties[i];
             }
         }
 
+        // The selected slot's numbers blink.
         for (s32 i = 0; i <= m_PartyCount; i++) {
             if (i == 0) {
-                const wld::fld::item::ItemData* itemData = getItemData();
-                if (timer % 10 < 6 && cursor == 0 && itemData != nullptr && itemData->fpGain != 0) {
-                    m_Layer.setPartText("Lct_MAR", "Txt_Hp_Num1", "Wdw_Select_UseItem_05", pouch->hp, 0, 0, 0);
-                    m_Layer.setPartText("Lct_MAR", "Txt_Hp_Num2", "Wdw_Select_UseItem_05", pouch->maxHp, 0, 0, 0);
-                    m_Layer.setPartText("Lct_MAR", "Txt_Fp_Num1", nullptr);
-                    m_Layer.setPartText("Lct_MAR", "Txt_Fp_Num2", nullptr);
+                if (timer % 10 >= 6 && cursor == 0) {
+                } else if (UseItemData(m_Item)->fpGain != 0 && timer % 10 >= 6) {
+                    std::string lct = "Lct_MAR";
+                    m_Layer.setPartText(lct.c_str(), "Txt_Hp_Num1", "Wdw_Select_UseItem_05", pouch::g_PouchData->hp,
+                                        0, 0, 0);
+                    m_Layer.setPartText(lct.c_str(), "Txt_Hp_Num2", "Wdw_Select_UseItem_05",
+                                        pouch::g_PouchData->maxHp, 0, 0, 0);
+                    m_Layer.setPartText(lct.c_str(), "Txt_Fp_Num1", nullptr);
+                    m_Layer.setPartText(lct.c_str(), "Txt_Fp_Num2", nullptr);
                 } else {
-                    m_Layer.setPartText("Lct_MAR", "Txt_Hp_Num1", "Wdw_Select_UseItem_05", pouch->hp, 0, 0, 0);
-                    m_Layer.setPartText("Lct_MAR", "Txt_Hp_Num2", "Wdw_Select_UseItem_05", pouch->maxHp, 0, 0, 0);
-                    m_Layer.setPartText("Lct_MAR", "Txt_Fp_Num1", "Wdw_Select_UseItem_05", pouch->fp, 0, 0, 0);
-                    m_Layer.setPartText("Lct_MAR", "Txt_Fp_Num2", "Wdw_Select_UseItem_05", pouch->maxFp, 0, 0, 0);
+                    std::string lct = "Lct_MAR";
+                    m_Layer.setPartText(lct.c_str(), "Txt_Hp_Num1", "Wdw_Select_UseItem_05", pouch::g_PouchData->hp,
+                                        0, 0, 0);
+                    m_Layer.setPartText(lct.c_str(), "Txt_Hp_Num2", "Wdw_Select_UseItem_05",
+                                        pouch::g_PouchData->maxHp, 0, 0, 0);
+                    m_Layer.setPartText(lct.c_str(), "Txt_Fp_Num1", "Wdw_Select_UseItem_05", pouch::g_PouchData->fp,
+                                        0, 0, 0);
+                    m_Layer.setPartText(lct.c_str(), "Txt_Fp_Num2", "Wdw_Select_UseItem_05",
+                                        pouch::g_PouchData->maxFp, 0, 0, 0);
                 }
+            } else if (timer % 10 >= 6 && i == cursor) {
+                setPartyStatus(i, nullptr);
             } else {
-                if (timer % 10 >= 6 && i == cursor) {
-                    setPartyStatus(i, nullptr);
-                } else {
-                    setPartyStatus(i, partySlots[i - 1]);
-                }
+                setPartyStatus(i, m_PartySlots[i - 1]);
             }
         }
     }

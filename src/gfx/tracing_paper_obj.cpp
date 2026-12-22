@@ -10,6 +10,7 @@
 #include <string>
 #include <utility>
 
+#include "fake.h"
 #include "gfx/frame_buffer.h"
 #include "gfx/manager.h"
 #include "gfx/model_obj.h"
@@ -55,7 +56,7 @@ static_assert(offsetof(TracingPaperObj, m_LayerBlend) == 0xb00, "");
 static_assert(offsetof(TracingPaperObj, m_Sampler) == 0xba0, "");
 static_assert(offsetof(TracingPaperObj, m_Layer) == 0xc20, "");
 static_assert(offsetof(TracingPaperObj, m_AlbedoMulColor) == 0xc30, "");
-static_assert(offsetof(TracingPaperObj, m_AddLights) == 0xca0, "");
+static_assert(offsetof(TracingPaperObj, m_Lights[TracingPaperObj::LIGHT_COUNT]) == 0xca0, "");
 static_assert(offsetof(TracingPaperObj, m_LayerAlphaScale) == 0xd04, "");
 static_assert(offsetof(TracingPaperObj, m_IsDirty) == 0xd19, "");
 static_assert(offsetof(TracingPaperObj, m_LastEmptyLayer) == 0xd24, "");
@@ -223,9 +224,14 @@ void TracingPaperObj::_initializeState() {
         target.SetAlphaBlendFunction(nn::gfx::BlendFunction_Add);
         target.SetChannelMask(nn::gfx::ChannelMask_All);
     });
-    util::InitializeBlendState(&m_LightingBlend, 1, 1, nn::gfx::ChannelMask_All, false, &m_Finalizer);
+    // FAKE: the lighting blend and depth-stencil states are reached through an opaque copy of `this`, so
+    // their addresses are taken again here from `this` instead of kept from the member initialisers
+    // (docs/FAKES.md).
+    TracingPaperObj* self = this;
+    FAKE_VALUE(self);
+    util::InitializeBlendState(&self->m_LightingBlend, 1, 1, nn::gfx::ChannelMask_All, false, &m_Finalizer);
     util::InitializeDepthStencilState(
-        &m_LayerDepthStencil,
+        &self->m_LayerDepthStencil,
         [](nn::gfx::DepthStencilStateInfo& info) {
             info.SetStencilWriteMask(7);
             info.SetDepthWriteEnabled(false);
@@ -281,7 +287,7 @@ void TracingPaperObj::exchangeParams(ParamArchive& archive) {
         // test and the light's address compile differently from main (docs/FAKES.md).
         size_t lightIndex = 0;
         for (s32 i = 0; i < ADD_LIGHT_COUNT; i++) {
-            Light& light = m_AddLights[lightIndex];
+            Light& light = m_Lights[LIGHT_COUNT + lightIndex];
             archive.exchange(IndexedName("addLight_", i).c_str(), &light.m_Color, light.m_Color);
             archive.exchange(IndexedName("addLightIntensity_", i).c_str(), &light.m_Intensity,
                              light.m_Intensity);
@@ -406,8 +412,8 @@ void TracingPaperObj::calc() {
     if (m_IsDirty) {
         m_Groups.clear();
     }
-    const Light& addLight0 = m_AddLights[0];
-    const Light& addLight1 = m_AddLights[1];
+    const Light& addLight0 = m_Lights[LIGHT_COUNT + 0];
+    const Light& addLight1 = m_Lights[LIGHT_COUNT + 1];
     s32 mode = ((addLight0.m_Enable && addLight0.m_Intensity > 0.0f) ||
                 (addLight1.m_Enable && addLight1.m_Intensity > 0.0f))
                    ? 1
@@ -448,8 +454,8 @@ void TracingPaperObj::calc() {
     constants->m_AlphaTestThreshold = m_AlphaTestThreshold;
     SetSceneLight(constants, 0, m_Lights[LIGHT_FRONT], 0.0f, 0.0f, -1.0f);
     SetSceneLight(constants, 1, m_Lights[LIGHT_BACK], 0.0f, 0.0f, 1.0f);
-    SetSceneLight(constants, 2, m_AddLights[0], 0.0f, -1.0f, 0.0f);
-    SetSceneLight(constants, 3, m_AddLights[1], 0.0f, 1.0f, 0.0f);
+    SetSceneLight(constants, 2, m_Lights[LIGHT_COUNT + 0], 0.0f, -1.0f, 0.0f);
+    SetSceneLight(constants, 3, m_Lights[LIGHT_COUNT + 1], 0.0f, 1.0f, 0.0f);
     constants->m_MaxLayerAlpha = m_MaxLayerAlpha;
     constants->m_LayerAlphaScale = m_LayerAlphaScale;
     m_SceneBuffer.m_Buffers[m_SceneBuffer.m_Current].m_Buffer.FlushMappedRange(0, m_SceneBuffer.m_Size);
@@ -473,8 +479,8 @@ void TracingPaperObj::calc() {
         LayerConstants* layer = static_cast<LayerConstants*>(buffer.m_Buffers[buffer.m_Current].m_Buffer.Map());
         SetLightPosition(layer, 0, front, m_Lights[LIGHT_FRONT].m_Absorption, 0.0f, 0.0f, -1.0f);
         SetLightPosition(layer, 1, back, m_Lights[LIGHT_BACK].m_Absorption, 0.0f, 0.0f, 1.0f);
-        SetLightPosition(layer, 2, top, m_AddLights[0].m_Absorption, 0.0f, -1.0f, 0.0f);
-        SetLightPosition(layer, 3, bottom, m_AddLights[1].m_Absorption, 0.0f, 1.0f, 0.0f);
+        SetLightPosition(layer, 2, top, m_Lights[LIGHT_COUNT + 0].m_Absorption, 0.0f, -1.0f, 0.0f);
+        SetLightPosition(layer, 3, bottom, m_Lights[LIGHT_COUNT + 1].m_Absorption, 0.0f, 1.0f, 0.0f);
         buffer.m_Buffers[buffer.m_Current].m_Buffer.FlushMappedRange(0, buffer.m_Size);
         buffer.m_Buffers[buffer.m_Current].m_Buffer.Unmap();
         index++;

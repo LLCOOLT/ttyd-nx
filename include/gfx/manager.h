@@ -742,7 +742,7 @@ public:
     bool changeSubRenderParams(std::string id, f32 sec, s32 mode, s32 ease)
         __asm__("_ZN3gfx8Renderer21changeSubRenderParamsENSt3__112basic_stringIcNS1_11char_traitsIcEENS1_9allocatorIcEEEEiif");
     bool changeSubRenderParamsByPlace(std::string place, f32 sec);
-    bool changeSubRenderParamsDirect(std::string id, bool noFinish, f32 rate);
+    bool changeSubRenderParamsDirect(std::string id, f32 rate, bool noFinish);
     // Switches the grid light probe to `id` (0x7100351fa8).
     void changeGridLightProbe(const char* id, size_t length);
     // Sets the state of the sub settings of `place` (0x7100351e3c).
@@ -751,8 +751,8 @@ public:
     void sendEvent(s32 event, const void* arg);
 
     // Forgets what the calling draw thread bound last, so that the next element drawn binds
-    // everything again. Only inlined copies exist.
-    inline void clearDrawCache();
+    // everything again (0x710034db8c).
+    void clearDrawCache();
     // m_DrawCaches entries: the skeleton's matrix palette and the shape's block that
     // DefaultObj::setupShape binds (the other entries are not traced).
     static const s32 DRAW_CACHE_SKELETON = 3;
@@ -1518,10 +1518,6 @@ void CommandBuffer::reset() {
     current().AddCommandMemory(&command->m_Pool, offset, command->m_Size);
     void* control = m_Memory[m_Current].m_Controls[0].get();
     current().AddControlMemory(control, m_ControlSize);
-}
-
-void Renderer::clearDrawCache() {
-    m_DrawCaches[m_Manager->getDrawThreadIndex()] = {};
 }
 
 bool Renderer::isCachedConstantBuffer(s32 entry, const nn::gfx::GpuAddress& address) {

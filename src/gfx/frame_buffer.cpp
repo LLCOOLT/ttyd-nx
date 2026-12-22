@@ -2,6 +2,7 @@
 
 #include "gfx/frame_buffer.h"
 
+#include "fake.h"
 #include "gfx/command_buffer.h"
 #include "gfx/manager.h"
 #include "nn/gfx/gfx_Nvn.h"
@@ -20,23 +21,24 @@ void FrameBuffer::initialize(const Info& info, void* memory) {
         for (s32 i = 0; i < m_ColorCount; i++) {
             Manager* manager = m_Manager;
             m_Colors[i].reset(new ColorBuffer(manager));
+            ColorBuffer* color = m_Colors[i].get();
             TextureInitArg arg;
-            arg.m_GpuAccessFlags = 0xa0;
-            arg.m_Height = info.m_Height;
-            arg.m_ArrayLength = info.m_ViewKind;
-            arg.m_Format = info.m_ColorFormats[i];
-            arg.m_Width = info.m_Width;
-            arg.m_MemoryIndex = 2;
             arg.m_Depth = 1;
             arg.m_TileMode = 2;
+            arg.m_GpuAccessFlags = 0xa0;
+            arg.m_MemoryIndex = 2;
+            arg.m_Format = info.m_ColorFormats[i];
+            arg.m_Width = info.m_Width;
+            arg.m_Height = info.m_Height;
+            arg.m_ArrayLength = info.m_ViewKind;
             // FIXME: the last field of the arg takes the mip count here.
             arg.m_MultisampleCount = info.m_MipCounts[i] < 2 ? 1 : info.m_MipCounts[i];
             if (static_cast<GpuMemory*>(memory) != nullptr) {
-                m_Colors[i]->initialize(arg, static_cast<GpuMemory*>(memory));
+                color->initialize(arg, static_cast<GpuMemory*>(memory));
             } else {
-                m_Colors[i]->initialize(arg);
+                color->initialize(arg);
             }
-            m_Colors[i]->createTargets(arg.m_ArrayLength, arg.m_Format);
+            color->createTargets(arg.m_ArrayLength, arg.m_Format);
         }
         for (s32 i = 0; i < m_ColorCount; i++) {
             m_ColorTargets[i] = m_Colors[i]->m_Targets.get();
@@ -45,22 +47,23 @@ void FrameBuffer::initialize(const Info& info, void* memory) {
     if (info.m_HasDepth) {
         Manager* manager = m_Manager;
         m_Depth.reset(new DepthBuffer(manager));
+        DepthBuffer* depth = m_Depth.get();
         TextureInitArg arg;
         arg.m_MemoryIndex = 2;
-        arg.m_Height = info.m_Height;
-        arg.m_Depth = 1;
-        arg.m_ArrayLength = info.m_ViewKind;
-        arg.m_Format = info.m_DepthFormat;
-        arg.m_GpuAccessFlags = 0x120;
-        arg.m_Width = info.m_Width;
         arg.m_TileMode = 2;
+        arg.m_Width = info.m_Width;
+        arg.m_Height = info.m_Height;
         arg.m_MultisampleCount = 1;
+        arg.m_GpuAccessFlags = 0x120;
+        arg.m_Depth = 1;
+        arg.m_Format = info.m_DepthFormat;
+        arg.m_ArrayLength = info.m_ViewKind;
         if (static_cast<GpuMemory*>(memory) != nullptr) {
-            m_Depth->initialize(arg, static_cast<GpuMemory*>(memory));
+            depth->initialize(arg, static_cast<GpuMemory*>(memory));
         } else {
-            m_Depth->initialize(arg);
+            depth->initialize(arg);
         }
-        m_Depth->createTargets(arg.m_ArrayLength);
+        depth->createTargets(arg.m_ArrayLength);
     }
 }
 
@@ -129,7 +132,14 @@ void FrameBuffer::setViewport(CommandBuffer& buffer) {
 }
 
 nn::gfx::DescriptorSlot FrameBuffer::getColorSlot(s32 index) const {
-    return m_Colors[index]->getSlot();
+    // ColorBuffer::getSlot() spelled out.
+    const ColorBuffer* color = m_Colors[index].get();
+    // FAKE: __builtin_expect_with_probability (docs/FAKES.md): the weight orders the copies'
+    // blocks in SsaoObj::drawEx as main has them.
+    if (color->m_ViewSlots.empty() || __builtin_expect_with_probability(color->m_ViewCount < 1, 0, 0.7)) {
+        return nn::gfx::DescriptorSlot();
+    }
+    return color->m_ViewSlots[0];
 }
 
 nn::gfx::DescriptorSlot FrameBuffer::getDepthSlot() const {

@@ -87,7 +87,7 @@ void SetBellowsVolume(Player* player, f32 volume) {
 // 0x71008f0bb4
 void JabaraJump::enter(Player* player) {
     player->setDirFromCamera(true);
-    player->changeAnime("睨む", 0.0f, 0, false, false);
+    player->changeAnime("睨む", 0, 0.0f, false, false);
     m_Se = player->playSE("V_MAR_Bellows_ChargeUp", 1.0f, 0.0f);
     player->m_SubModel->setMode(1);
     player->m_SubModel->setAnime("睨む(ループ)", true);
@@ -123,7 +123,7 @@ void JabaraJump::update(Player* player) {
             m_Step = 1;
             player->m_SubModel->setMode(1);
             player->m_SubModel->setAnime("構える", true);
-            player->changeAnime("ジャバラジャンプタメ1", 0.0f, 0, false, false);
+            player->changeAnime("ジャバラジャンプタメ1", 0, 0.0f, false, false);
             SetBellowsVolume(player, 0.9f);
             SetCameraBlend(0);
             player->startPartyBye();
@@ -131,10 +131,10 @@ void JabaraJump::update(Player* player) {
     }
     if (m_Step == 1) {
         if (IsAnimeEnded(player)) {
-            player->changeAnime("ジャバラジャンプタメ1静止", 0.0f, 0, false, false);
+            player->changeAnime("ジャバラジャンプタメ1静止", 0, 0.0f, false, false);
         }
         if (charge >= m_Duration * 0.5f) {
-            player->changeAnime("ジャバラジャンプタメ2", 0.0f, 0, false, false);
+            player->changeAnime("ジャバラジャンプタメ2", 0, 0.0f, false, false);
             SetBellowsVolume(player, 0.8f);
             SetCameraBlend(1);
             m_Step++;
@@ -145,10 +145,10 @@ void JabaraJump::update(Player* player) {
     }
     if (m_Step == 2) {
         if (IsAnimeEnded(player)) {
-            player->changeAnime("ジャバラジャンプタメ2静止", 0.0f, 0, false, false);
+            player->changeAnime("ジャバラジャンプタメ2静止", 0, 0.0f, false, false);
         }
         if (charge >= m_Duration) {
-            player->changeAnime("ジャバラジャンプタメ3", 0.0f, 0, false, false);
+            player->changeAnime("ジャバラジャンプタメ3", 0, 0.0f, false, false);
             SetBellowsVolume(player, 0.7f);
             SetCameraBlend(2);
             m_Step++;
@@ -161,7 +161,7 @@ void JabaraJump::update(Player* player) {
         return;
     }
     if (IsAnimeEnded(player)) {
-        player->changeAnime("ジャバラジャンプタメ3静止", 0.0f, 0, false, false);
+        player->changeAnime("ジャバラジャンプタメ3静止", 0, 0.0f, false, false);
     }
     if (hid::g_Manager->m_PadHold & hid::PAD_A) {
         return;
@@ -210,7 +210,7 @@ void JabaraJump::exit(Player* player) {
     spin.frames = 0.0f;
     if (!player->m_InDamageEvent && !Player::isRunning(player->m_DamageEvent) &&
         !Player::isRunning(player->m_SystemCtrlEvent)) {
-        player->changeAnime("静止", 0.0f, 0, false, false);
+        player->changeAnime("静止", 0, 0.0f, false, false);
     }
     player->m_Flags->action &= ~0x20u;
     snd::se::Stop(m_Se, snd::Fade(0.0f));
@@ -221,7 +221,7 @@ void JabaraJump::exit(Player* player) {
 // starts.
 // 0x71008f15c8
 void JabaraHitFall::enter(Player* player) {
-    player->changeAnime("ジャバラジャンプ激突1", 0.0f, 0, false, false);
+    player->changeAnime("ジャバラジャンプ激突1", 0, 0.0f, false, false);
     player->m_SubModel->setMode(1);
     player->m_SubModel->setAnime("ジャンプ", true);
     gfx::cam::Shake::Channel& shake = cam::GetCamera()->m_Shake->m_Channels[0];
@@ -251,7 +251,7 @@ void JabaraHitFall::update(Player* player) {
         if (IsAnimePlaying(player)) {
             break;
         }
-        player->changeAnime("ジャバラジャンプ激突2", 0.0f, 0, false, false);
+        player->changeAnime("ジャバラジャンプ激突2", 0, 0.0f, false, false);
         m_Time = 0;
         m_Step++;
         break;
@@ -259,21 +259,21 @@ void JabaraHitFall::update(Player* player) {
         if (m_Time <= 300) {
             return;
         }
-        player->changeAnime("ジャバラジャンプ激突3", 0.0f, 0, false, false);
+        player->changeAnime("ジャバラジャンプ激突3", 0, 0.0f, false, false);
         m_Step++;
         break;
     case 2:
         if (IsAnimePlaying(player)) {
             break;
         }
-        player->changeAnime("ジャバラジャンプ激突落下1", 0.0f, 0, false, false);
+        player->changeAnime("ジャバラジャンプ激突落下1", 0, 0.0f, false, false);
         m_Step++;
         break;
     case 3: {
         if (IsAnimePlaying(player)) {
             break;
         }
-        player->changeAnime("ジャバラジャンプ激突落下2", 0.0f, 0, false, false);
+        player->changeAnime("ジャバラジャンプ激突落下2", 0, 0.0f, false, false);
         player->m_StatusFlags =
             (player->m_StatusFlags & ~(chr::STATUS_JUMP | chr::STATUS_FALL)) | chr::STATUS_FALL;
         player->m_HitObj->m_Rising = false;

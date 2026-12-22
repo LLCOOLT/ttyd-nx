@@ -2,6 +2,7 @@
 
 #include <string.h>
 
+#include "fake.h"
 #include "snd/fnd/crc32.h"
 #include "snd/snd.h"
 #include "wld/btl/audience.h"
@@ -45,14 +46,15 @@ static inline void PlayThrowSe(const char* name) {
 
 // The screen position of the point above `pos`, where the button is shown.
 static inline bool ProjectAbove(math::Vec3* screen, const math::Vec3& pos) {
-    math::Vec3 at = math::Vec3(pos.get_x(), pos.get_y() + 60.0f, pos.get_z() + 3.0f) * g_DispScale;
-    return g_Wld->m_GfxObj->m_Scenes[1].m_Camera3d->calcScreenPos(screen, at);
+    return g_Wld->m_GfxObj->m_Scenes[1].m_Camera3d->calcScreenPos(
+        screen, math::Vec3(pos.get_x(), pos.get_y() + 60.0f, pos.get_z() + 3.0f) * g_DispScale);
 }
 
 // Shows the button over the first audience member about to throw something, and sounds the
 // caution as the button appears: "Bad" when item 0 (see below) is of kind 12, else "Good".
 // 0x710086bb8c
-void UIAudienceAttack::draw() {
+// FAKE: disable_tail_calls keeps hide() as a blr so show() shares its epilogue (ConsumeItem precedent).
+__attribute__((disable_tail_calls)) void UIAudienceAttack::draw() {
     UIBase::draw();
     if (m_State != 1) {
         return;
@@ -62,45 +64,53 @@ void UIAudienceAttack::draw() {
     math::Vec3 memberPos(0.0f, 0.0f, 0.0f);
     bool bad = false;
     const AudienceMember* member = audience->m_Members;
-    for (s32 i = 0; i < AUDIENCE_MAX; i++, member++) {
-        if ((member->m_Flags & 0x103) != 1 || member->m_ItemOnIndex == -1) {
-            continue;
-        }
-        const AudienceItem& item = audience->m_Items[member->m_ItemOnIndex];
-        if ((item.m_Seq >= 5 && item.m_Seq != 7) || !(item.m_Flags & 2)) {
-            continue;
-        }
-        const f32* p = reinterpret_cast<const f32*>(&member->m_Position);
-        audience->m_AttackAudienceNo = i;
-        f32 x = p[0];
-        audience->m_AttackAudienceX = x;
-        f32 y = p[1];
-        audience->m_AttackAudienceY = y;
-        f32 z = p[2];
-        audience->m_AttackAudienceZ = z + 3.0f;
-        memberPos = math::Vec3(x, y, z);
-        found = true;
+    s32 i = 0;
+    while (i != AUDIENCE_MAX) {
+        if ((member->m_Flags & 0x103) == 1 && member->m_ItemOnIndex != -1) {
+            const AudienceItem& item = audience->m_Items[member->m_ItemOnIndex];
+            if ((item.m_Seq < 5 || item.m_Seq == 7) && (item.m_Flags & 2)) {
+                const f32* p = reinterpret_cast<const f32*>(&member->m_Position);
+                audience->m_AttackAudienceNo = i;
+                f32 x = p[0];
+                audience->m_AttackAudienceX = x;
+                f32 y = p[1];
+                audience->m_AttackAudienceY = y;
+                f32 z = p[2];
+                audience->m_AttackAudienceZ = z + 3.0f;
+                memberPos = math::Vec3(x, y, z);
+                found = true;
 
-        // The game reads the id of item 0 here, not of the item this member throws.
-        const fld::item::ItemData* itemData =
-            fld::data::GetItemData(g_BattleWork->m_Audience->m_Items[0].m_ItemNo);
-        if (itemData != nullptr && itemData->kind == 12) {
-            bad = true;
+                // The game reads the id of item 0 here, not of the item this member throws.
+                const fld::item::ItemData* itemData =
+                    fld::data::GetItemData(g_BattleWork->m_Audience->m_Items[0].m_ItemNo);
+                if (itemData != nullptr && itemData->kind == 12) {
+                    bad = true;
+                }
+                break;
+            }
         }
-        break;
+        i++;
+        // FAKE: keeps the loop counter counting up instead of down.
+        FAKE_VALUE(i);
+        member++;
     }
     if (!found) {
         m_Button->hide();
+        // FAKE: prevent SimplifyCFG from merging hide() and show() vtable loads.
+        FAKE_BARRIER();
         return;
     }
     math::Vec3 pos(0.0f, 0.0f, 0.0f);
     {
         math::Vec3 screen;
-        if (ProjectAbove(&screen, memberPos)) {
+        math::Vec3 at =
+            math::Vec3(memberPos.get_x(), memberPos.get_y() + 60.0f, memberPos.get_z() + 3.0f) *
+            g_DispScale;
+        if (g_Wld->m_GfxObj->m_Scenes[1].m_Camera3d->calcScreenPos(&screen, at)) {
             pos = math::Vec3(screen.get_x() * 1920.0f * 0.5f, screen.get_y() * 1080.0f * 0.5f, 0.0f);
         }
     }
-    m_Button->m_Position = pos;
+    m_Button->m_Position = math::Vec3(pos.get_x(), pos.get_y(), 10.0f);
     if (strcmp(m_Button->getAnimeName(0), "Action_XY_Xin") != 0) {
         if (bad) {
             PlayThrowSe("SE_BTL_SYS_Caution_Throw_Bad");

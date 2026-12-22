@@ -69,6 +69,17 @@ struct HitFaceHit {
     };
 };
 static_assert(sizeof(HitFaceHit) == 0x50, "HitFaceHit layout");
+}  // namespace chr
+}  // namespace wld
+
+// FAKE (docs/FAKES.md, HitFaceHitList::add): the hits' allocator keeps the capture in construct.
+template <>
+struct MemAllocatorCaptures<wld::chr::HitFaceHit> {
+    enum { VALUE = 1 };
+};
+
+namespace wld {
+namespace chr {
 
 // A hit as SortFaceHits orders them: its index in HitFaceHitList::m_Hits and whether it was met
 // on an edge of its face rather than straight against it (8 bytes; name invented). Assigned
@@ -175,10 +186,11 @@ struct HitFaceBounds {
 // The face a segment test met: the first 0x50 bytes of a CFaceHitQuery (name invented).
 struct FaceHit {
     FaceHit() {
-        m_Info.m_Mesh = -2;
         m_Normal._v = nn::util::neon::VectorZero();
         m_Pos._v = nn::util::neon::VectorZero();
         m_Work._v = nn::util::neon::VectorZero();
+        // As in SegmentHit: the "no mesh" mark is set after the vectors are zeroed.
+        m_Info.m_Mesh = -2;
     }
 
     CFaceHitQuery::FaceInfo m_Info;   // 0x00

@@ -358,8 +358,16 @@ void GrassDrawObj::calc() {
 void GrassDrawObj::draw(CommandBuffer& buffer) {
     // The influence maps. Event 1 (or a pass that does not keep the maps) clears both of them.
     if (m_EventFlag || !m_UpdatesInfluence) {
-        buffer.current().ClearColor(m_InfluenceMaps[0].m_Texture->m_Targets.get(), 0.0f, 0.0f, 0.0f, 0.0f, nullptr);
-        buffer.current().ClearColor(m_InfluenceMaps[1].m_Texture->m_Targets.get(), 0.0f, 0.0f, 0.0f, 0.0f, nullptr);
+        {
+            s32 current = buffer.m_Current;
+            nn::gfx::ColorTargetView* target = m_InfluenceMaps[0].m_Texture->m_Targets.get();
+            buffer.m_Buffers[current].ClearColor(target, 0.0f, 0.0f, 0.0f, 0.0f, nullptr);
+        }
+        {
+            s32 current = buffer.m_Current;
+            nn::gfx::ColorTargetView* target = m_InfluenceMaps[1].m_Texture->m_Targets.get();
+            buffer.m_Buffers[current].ClearColor(target, 0.0f, 0.0f, 0.0f, 0.0f, nullptr);
+        }
         m_EventFlag = false;
     }
     if (m_UpdatesInfluence) {
@@ -369,11 +377,14 @@ void GrassDrawObj::draw(CommandBuffer& buffer) {
         // When the player has moved, last frame's map is copied into the other map shifted by the
         // move (two texels a unit) so that what was trampled stays where it was in the world.
         // Without a move the same map is drawn into again.
-        s32 map = m_CurrentMap;
-        if (m_MapMoved) {
-            map = 1 - m_CurrentMap;
+        bool moved = m_MapMoved;
+        s64 map = m_CurrentMap;
+        if (moved) {
+            map = 1 - map;
             nn::gfx::TextureSubresource subresource;
             subresource.SetDefault();
+            subresource.SetMipLevel(0);
+            subresource.SetArrayIndex(0);
             s32 shiftX = static_cast<s32>((m_MapOrigin[0] - m_PreviousMapOrigin[0]) * 2.0f);
             s32 shiftZ = static_cast<s32>((m_MapOrigin[1] - m_PreviousMapOrigin[1]) * 2.0f);
             nn::gfx::TextureCopyRegion region = {};
@@ -385,12 +396,17 @@ void GrassDrawObj::draw(CommandBuffer& buffer) {
             region.EditSubresource().SetDefault();
             region.SetMipLevel(0);
             region.SetArrayIndex(0);
-            buffer.current().ClearColor(m_InfluenceMaps[map].m_Texture->m_Targets.get(), 0.0f, 0.0f, 0.0f, 0.0f,
-                                        nullptr);
+            {
+                s32 current = buffer.m_Current;
+                nn::gfx::ColorTargetView* target = m_InfluenceMaps[map].m_Texture->m_Targets.get();
+                buffer.m_Buffers[current].ClearColor(target, 0.0f, 0.0f, 0.0f, 0.0f, nullptr);
+            }
             if (region.GetWidth() >= 1 && region.GetHeight() >= 1) {
-                buffer.current().CopyImage(m_InfluenceMaps[map].m_Texture->m_Texture.get(), subresource,
-                                           shiftX > 0 ? 0 : -shiftX, shiftZ > 0 ? 0 : -shiftZ, 0,
-                                           m_InfluenceMaps[m_CurrentMap].m_Texture->m_Texture.get(), region);
+                s32 current = buffer.m_Current;
+                nn::gfx::Texture* destination = m_InfluenceMaps[map].m_Texture->m_Texture.get();
+                nn::gfx::Texture* source = m_InfluenceMaps[m_CurrentMap].m_Texture->m_Texture.get();
+                buffer.m_Buffers[current].CopyImage(destination, subresource, shiftX > 0 ? 0 : -shiftX,
+                                                    shiftZ > 0 ? 0 : -shiftZ, 0, source, region);
             }
         }
         m_CurrentMap = map;
@@ -402,11 +418,9 @@ void GrassDrawObj::draw(CommandBuffer& buffer) {
             buffer.current().SetRenderTargets(1, &view, nullptr);
         }
         m_Shader->m_Program->Load(&buffer.current());
-        {
-            nn::gfx::GpuAddress address;
-            m_SceneBuffer.getGpuAddress(&address);
-            buffer.current().SetConstantBuffer(4, nn::gfx::ShaderStage_Pixel, address, m_SceneBuffer.m_Size);
-        }
+        nn::gfx::GpuAddress sceneAddress;
+        m_SceneBuffer.getGpuAddress(&sceneAddress);
+        buffer.current().SetConstantBuffer(4, nn::gfx::ShaderStage_Pixel, sceneAddress, m_SceneBuffer.m_Size);
         buffer.current().SetBlendState(&m_InfluenceFillBlendState);
         m_Manager->setViewport(buffer, 256.0f, 256.0f);
         nvnCommandBufferDrawArrays(buffer.currentNvn(), NVN_DRAW_PRIMITIVE_TRIANGLES, 0, 3);
@@ -415,9 +429,10 @@ void GrassDrawObj::draw(CommandBuffer& buffer) {
         // place in the map (half a texel back), drawn by the influencer's own constants.
         m_ShadowShader->m_Program->Load(&buffer.current());
         buffer.current().SetBlendState(&m_InfluenceStampBlendState);
-        for (size_t i = 0; i < m_Influencers.size() && i < INFLUENCER_COUNT; i++) {
-            const Influencer& influencer = m_Influencers[i];
-            UniformBuffer& constants = m_InfluencerBuffers[i];
+        const Influencer* first = m_Influencers.data();
+        UniformBuffer* nextConstants = m_InfluencerBuffers.data();
+        for (const Influencer& influencer : m_Influencers) {
+            UniformBuffer& constants = *nextConstants;
             f32 mapX = m_MapOrigin[0];
             f32 mapZ = m_MapOrigin[1];
             f32 x = vgetq_lane_f32(influencer.m_PositionRadius._v, 0);
@@ -432,20 +447,28 @@ void GrassDrawObj::draw(CommandBuffer& buffer) {
             s32 halfSize = static_cast<s32>(radius + radius);
             s32 left = static_cast<s32>(((x - mapX) * (1.0f / 128.0f) - 1.0f / 512.0f) * 256.0f) - halfSize;
             s32 top = static_cast<s32>(((z - mapZ) * (1.0f / 128.0f) - 1.0f / 512.0f) * 256.0f) - halfSize;
-            nn::gfx::GpuAddress address;
-            constants.getGpuAddress(&address);
-            buffer.current().SetConstantBuffer(3, nn::gfx::ShaderStage_Pixel, address, constants.m_Size);
-            SetViewport(m_Manager, buffer, static_cast<f32>(left), static_cast<f32>(top),
-                        static_cast<f32>(halfSize * 2 + 1), static_cast<f32>(halfSize * 2 + 1));
+            s32 current = buffer.m_Current;
+            const nn::gfx::GpuAddress& address = constants.gpuAddress();
+            buffer.m_Buffers[current].SetConstantBuffer(3, nn::gfx::ShaderStage_Pixel, address, constants.m_Size);
+            f32 size = static_cast<f32>(halfSize * 2 + 1);
+            SetViewport(m_Manager, buffer, static_cast<f32>(left), static_cast<f32>(top), size, size);
             nvnCommandBufferDrawArrays(buffer.currentNvn(), NVN_DRAW_PRIMITIVE_TRIANGLES, 0, 3);
+            if (&influencer - first == INFLUENCER_COUNT - 1) {
+                break;
+            }
+            nextConstants++;
         }
     }
     // What was drawn is read by the grass vertex shader (slot 7), from the map drawn last.
     nvnCommandBufferBarrier(buffer.currentNvn(),
                             NVN_BARRIER_INVALIDATE_TEXTURE_BIT | NVN_BARRIER_ORDER_PRIMITIVES_BIT |
                                 NVN_BARRIER_ORDER_FRAGMENTS_BIT);
-    buffer.current().SetTextureAndSampler(7, nn::gfx::ShaderStage_Vertex, m_InfluenceMaps[m_CurrentMap].m_TextureSlot,
-                                          m_InfluenceMaps[m_CurrentMap].m_SamplerSlot);
+    {
+        const util::TextureSet& texture = m_InfluenceMaps[m_CurrentMap];
+        const nn::gfx::DescriptorSlot& textureSlot = texture.m_TextureSlot;
+        const nn::gfx::DescriptorSlot& samplerSlot = texture.m_SamplerSlot;
+        buffer.current().SetTextureAndSampler(7, nn::gfx::ShaderStage_Vertex, textureSlot, samplerSlot);
+    }
 
     if (m_Manager->m_GobjManager->m_DrawsModel) {
         {

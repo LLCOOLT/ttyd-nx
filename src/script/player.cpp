@@ -523,7 +523,7 @@ void _StopWaitPlayer(as::Context* context, const char* name, bool wait_ground, b
                    (mario->m_StateManager->m_Current->m_Id == wld::fld::player::STATE_STOP &&
                     mario->m_StateManager->m_Prev != nullptr &&
                     mario->m_StateManager->m_Prev->m_Id == wld::fld::player::STATE_JABARA_GRAB)))) {
-                mario->changeAnime("静止", 4.0f, 0, false, false);
+                mario->changeAnime("静止", 0, 4.0f, false, false);
             }
             as::Context::current()->done();
             return;
@@ -571,7 +571,7 @@ bool _WeakStopWaitPlayer(const as::string& name, bool wait_ground, bool no_move,
             return true;
         }
         if (!mario->m_FixAnime) {
-            mario->changeAnime("静止", 0.0f, 0, false, false);
+            mario->changeAnime("静止", 0, 0.0f, false, false);
         }
         as::Context::current()->done();
         return false;
@@ -1316,7 +1316,41 @@ static void Restart(const as::string& stop_name, bool return_status_flg) {
 // 0x710063fd10
 static void AutoRestart(const as::string& stop_name, as::ContextHandle handle) {
     if (handle.get() == nullptr) {
-        handle = as::ContextHandle(as::Context::current());
+        // handle = as::ContextHandle(as::Context::current()), written out (constructor and operator=).
+        // FAKE (docs/FAKES.md): the entry pointer and the serial's byte offset pass through
+        // FAKE_VALUE, so the pointer is read at [entry, #8] and both serial reads share one
+        // `lsl` offset off the table, as in main (the same as Manager::createContext).
+        as::Context* context = as::Context::current();
+        as::Context* ptr = nullptr;
+        u32 slot;
+        as::HandleEntry* entry;
+        if (context != nullptr) {
+            slot = context->m_HandleIndex;
+            if (slot != as::HandlePtr::INVALID_INDEX) {
+                entry = as::g_HandleTable + slot;
+                FAKE_VALUE(entry);  // FAKE: see above
+                if (entry->ptr == context) {
+                    goto found;
+                }
+            }
+        }
+        handle.m_Serial = 0;
+        handle.m_Index = as::HandlePtr::INVALID_INDEX;
+        goto done;
+    found: {
+        u64 offset = slot * sizeof(as::HandleEntry);
+        FAKE_VALUE(offset);  // FAKE: see above
+        const u64* serial =
+            reinterpret_cast<const u64*>(reinterpret_cast<const char*>(as::g_HandleTable) + offset);
+        u64 value = *serial;
+        handle.m_Serial = value;
+        handle.m_Index = slot;
+        if (entry->ptr != nullptr) {
+            ptr = *serial == value ? static_cast<as::Context*>(entry->ptr) : nullptr;
+        }
+    }
+    done:
+        handle.m_Ptr = ptr;
     }
     Player* mario = GetMario();
     const char* name = stop_name.c_str();
@@ -1432,7 +1466,7 @@ static void Fall(const as::string& fall_anime, const as::string& land_anime, f32
             mario->m_MoveSpeed = 0.0f;
         }
         const char* anime = *fall_anime.c_str() == '\0' ? "落下" : fall_anime.c_str();
-        mario->changeAnime(anime, 0.0f, 0, false, false);
+        mario->changeAnime(anime, 0, 0.0f, false, false);
         mario->m_StopWait->keepFlags |= wld::fld::player::STOP_KEEP_FALL;
         as::Context::current()->m_NativeWork.setInt(0);
         f32 startY = mario->m_Position.get_y();
@@ -1459,7 +1493,7 @@ static void Fall(const as::string& fall_anime, const as::string& land_anime, f32
         if (frames > 3.0f &&
             (mario->m_Position.get_y() < startY + ground_y || (mario->m_DrawFlags & 0x80) != 0)) {
             const char* anime = *land_anime.c_str() == '\0' ? "静止" : land_anime.c_str();
-            mario->changeAnime(anime, 0.0f, 0, false, false);
+            mario->changeAnime(anime, 0, 0.0f, false, false);
             step = 1;
         } else {
             step = 0;
@@ -1512,7 +1546,7 @@ static void Hammer() {
     }
     as::Context* context;
     if (!(mario->m_StopWait->keepFlags & wld::fld::player::STOP_KEEP_HAMMER_SWING)) {
-        mario->changeAnime("静止", 0.0f, 0, false, false);
+        mario->changeAnime("静止", 0, 0.0f, false, false);
         context = as::Context::running();
         context->m_ScriptContext->SetCustomInt(as::NATIVE_DONE);
     } else {

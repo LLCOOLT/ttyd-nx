@@ -1319,28 +1319,30 @@ void WaitNotification() {
 // 0x71006196f0
 const char* GetItemJingle(const as::string& itemId) {
     const wld::fld::item::ItemData* data = wld::fld::item::GetData(itemId.c_str());
-    if (data == nullptr) {
-        return "FF_Item_Get";
-    }
-    if (static_cast<u32>(data->kind - wld::fld::item::ITEM_KIND_BADGE_JUMP) < 6) {
-        return "FF_Badge_Get";
-    }
-    if (static_cast<u32>(data->kind - wld::fld::item::ITEM_KIND_KEY_NORMAL) > 3) {
+    if (data != nullptr) {
+        if (static_cast<u32>(data->kind - wld::fld::item::ITEM_KIND_BADGE_JUMP) < 6) {
+            return "FF_Badge_Get";
+        }
+        // FAKE: probability hints (0.505 on key range, 0.2 on KAITEN_HAMMER) match main's inlining (SENSYU inline, POUCH out of line) and jump table on id length
+        if (__builtin_expect_with_probability(static_cast<u32>(data->kind - wld::fld::item::ITEM_KIND_KEY_NORMAL) <= 3, 1, 0.505)) {
+            // The key items; the boots, hammers and a few others get the important jingle.
+            as::string id(data->id);
+            if (id == "ITEM_KEY_BELLOWS" || id == "ITEM_KEY_BOOTS_LV1" || id == "ITEM_KEY_BOOTS_LV2" ||
+                id == "ITEM_KEY_HAMMER_LV1" || id == "ITEM_KEY_HAMMER_LV3" ||
+                __builtin_expect_with_probability(id == "ITEM_KEY_KAITEN_HAMMER", 1, 0.2)) {
+                return "FF_Important_Item_Get";
+            }
+            if (id == "ITEM_KEY_SENSYU_PANTS") {
+                return "FF_Item_Get";
+            }
+            return id == "ITEM_KEY_POUCH" ? "FF_Important_Item_Get" : "FF_KeyItem_Get";
+        }
         if (itemId == "ITEM_USE_STARPIECE") {
+            FAKE_BARRIER(); // FAKE: stops EarlyIfConverter from turning STARPIECE into csel, matching main's 960 B and single x19 save
             return "FF_StarBit_Get";
         }
-        return "FF_Item_Get";
     }
-    // The key items; the boots, hammers and a few others get the important jingle.
-    as::string id(data->id);
-    if (id == "ITEM_KEY_BELLOWS" || id == "ITEM_KEY_BOOTS_LV1" || id == "ITEM_KEY_BOOTS_LV2" ||
-        id == "ITEM_KEY_HAMMER_LV1" || id == "ITEM_KEY_HAMMER_LV3" || id == "ITEM_KEY_KAITEN_HAMMER") {
-        return "FF_Important_Item_Get";
-    }
-    if (id == "ITEM_KEY_SENSYU_PANTS") {
-        return "FF_Item_Get";
-    }
-    return id == "ITEM_KEY_POUCH" ? "FF_Important_Item_Get" : "FF_KeyItem_Get";
+    return "FF_Item_Get";
 }
 
 // 0x710061a3a0

@@ -7,6 +7,7 @@
 #include <cmath>
 #include <random>
 
+#include "math/math.h"
 #include "math/matrix.h"
 #include "math/random.h"
 #include "nn/util/util_MathEst.h"
@@ -126,30 +127,34 @@ static inline f32 RandRange(f32 min, f32 max) {
 // 0x7100a5eac0
 void jin_07::initTeresa() {
     wld::fld::nannpc::MassWork& work = wld::fld::nannpc::GetMassWork();
+    wld::fld::nannpc::MassNpc* npc = work.table.get();
     s32 num = work.num;
     g_Teresas = static_cast<Teresa*>(g_ScriptAllocator.Allocate(200 * sizeof(Teresa), 0x20));
-    wld::fld::nannpc::MassNpc* npc = work.table.get();
     for (s32 i = 0; i < num; i++, npc++) {
-        Teresa* teresa = &g_Teresas[i];
         npc->flags = 2;
         npc->dir = 270.0f;
         npc->mtx = math::Mtx43::Identity();
-        teresa->m_Start = math::Vec3(-24.0f, 0.0f, 2.5f);
-        npc->pos = teresa->m_Start;
+        g_Teresas[i].m_Start = math::Vec3(-24.0f, 0.0f, 2.5f);
+        npc->pos = g_Teresas[i].m_Start;
+        npc->dir = 270.0f;
         npc->scale = math::Vec3(0.0f, 0.0f, 0.0f);
         f32 angle = RandRange(0.0f, 360.0f);
         f32 spread = RandRange(10.0f, 30.0f);
-        f32 startY = teresa->m_Start.get_y();
-        teresa->m_Goal.set_x(s_OkureCenter.get_x() + 25.0f);
+        f32 goalX = s_OkureCenter.get_x() + 25.0f;
+        f32 startY = g_Teresas[i].m_Start.get_y();
+        g_Teresas[i].m_Goal.set_x(goalX);
         f32 height = RandRange(2.7f, 17.0f);
-        teresa->m_Unused24 = 0.0f;
-        teresa->m_Goal.set_z(teresa->m_Start.get_z() + spread * 0.1f * nn::util::SinEst(angle));
-        teresa->m_Goal.set_y(startY + height);
-        teresa->m_Step = 0.0f;
-        teresa->m_State = TERESA_STATE_WAIT;
-        teresa->m_Spin = RandRange(-0.1f, 0.1f);
-        teresa->m_Delay = (i + 1) * 1.7f;
-        teresa->m_TangentX = RandRange(-15.0f, -2.0f);
+        g_Teresas[i].m_Goal.set_y(startY + height);
+        f32 offset = spread * 0.1f;
+        f32 goalZ = g_Teresas[i].m_Start.get_z() + offset * math::CosRad(angle);
+        g_Teresas[i].m_Unused24 = 0.0f;
+        g_Teresas[i].m_Goal.set_z(goalZ);
+        f32 spin = RandRange(-0.1f, 0.1f);
+        g_Teresas[i].m_Step = 0.0f;
+        g_Teresas[i].m_State = TERESA_STATE_WAIT;
+        g_Teresas[i].m_Spin = spin;
+        g_Teresas[i].m_Delay = (i + 1) * 1.7f;
+        g_Teresas[i].m_TangentX = RandRange(-15.0f, -2.0f);
     }
     g_OutBoxNum = 0;
     g_EndProcNum = 0;

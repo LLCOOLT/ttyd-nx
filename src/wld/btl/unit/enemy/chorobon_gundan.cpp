@@ -116,21 +116,21 @@ void ChorogunExtInit() {
 // hidden (99).
 // 0x710070b330
 void ChorogunExtMain() {
-    BTLUNIT* unit = GetChorogunUnit();
+    BTLUNIT* unit = GetChorogunUnit(true);
     s32 alive = 0;
-    for (s32 i = 0; i < fld::nannpc::GetMassWork().num; i++) {
+    for (s64 i = 0; i < fld::nannpc::GetMassWork().num; i++) {
         alive += chorogun[i].m_Flags & CHOROGUN_FLAG_ALIVE;
     }
     s32 gone = CHOROGUN_NUM - alive;
 
-    for (f32 left = pouch::g_PouchData->fieldTimeStep; left > 0.0f; left -= 1.0f) {
-        f32 step = std::fmin(left, 1.0f);
+    for (f32 left = pouch::g_PouchData->fieldTimeStep, step; left > 0.0f; left -= step) {
+        step = std::fmin(left, 1.0f);
         fld::nannpc::MassNpc* pose = fld::nannpc::GetMassWork().table.get();
         for (s32 i = 0; i < fld::nannpc::GetMassWork().num; i++, pose++) {
-            Chorogun& c = chorogun[i];
             pose->texId = i % 20;
+            Chorogun& c = chorogun[i];
             f32 ox, oy, oz;
-            if (BTLUNIT* u = GetChorogunUnit()) {
+            if (BTLUNIT* u = GetChorogunUnit(true)) {
                 if (ox != unit::POSITION_KEEP) {
                     ox = u->m_DispOffset.get_x();
                 }
@@ -145,9 +145,18 @@ void ChorogunExtMain() {
                 oy = 0.0f;
                 oz = 0.0f;
             }
-            pose->pos.set_x(pose->pos.get_x() + ui::g_DispScale * (ox + c.m_Vel.get_x()));
-            pose->pos.set_y(pose->pos.get_y() + ui::g_DispScale * (oy + c.m_Vel.get_y()));
-            pose->pos.set_z(pose->pos.get_z() + ui::g_DispScale * (oz + c.m_Vel.get_z()));
+            f32 vx = ox + c.m_Vel.get_x();
+            f32 px = pose->pos.get_x();
+            // FAKE: twenty unused copies of `px` (docs/FAKES.md): no code, but their debug records put more
+            // than 30 instructions between the pose's load and its store, so the store stays a whole vector.
+            [[maybe_unused]] f32 k0 = px, k1 = px, k2 = px, k3 = px, k4 = px, k5 = px, k6 = px, k7 = px,
+                                 k8 = px, k9 = px, k10 = px, k11 = px, k12 = px, k13 = px, k14 = px,
+                                 k15 = px, k16 = px, k17 = px, k18 = px, k19 = px;
+            pose->pos.set_x(px + ui::g_DispScale * vx);
+            f32 vy = ui::g_DispScale * (oy + c.m_Vel.get_y());
+            pose->pos.set_y(pose->pos.get_y() + vy);
+            f32 vz = ui::g_DispScale * (oz + c.m_Vel.get_z());
+            pose->pos.set_z(pose->pos.get_z() + vz);
             switch (c.m_State) {
             case 1:
                 c.m_Timer -= step;
@@ -162,14 +171,14 @@ void ChorogunExtMain() {
                 }
                 break;
             case 2:
-                if (pose->pos.get_y() / ui::g_DispScale <= 0.0f) {
+                if (pose->pos.get_y() <= 0.0f) {
                     c.m_State = 10;
                 } else {
                     c.m_Vel.set_y(c.m_Vel.get_y() - step * 0.25f);
                 }
                 break;
             case 10:
-                if (pose->pos.get_y() / ui::g_DispScale <= 0.0f) {
+                if (pose->pos.get_y() <= 0.0f) {
                     f32 dx = c.m_Pos.get_x() - pose->pos.get_x() / ui::g_DispScale;
                     f32 dz = c.m_Pos.get_z() - pose->pos.get_z() / ui::g_DispScale;
                     f32 d = std::sqrt(dx * dx + dz * dz);
@@ -193,12 +202,16 @@ void ChorogunExtMain() {
                 // shrinks (the place eased to the home by the Fuzzies gone, of 1000).
                 if (unit != nullptr) {
                     f32 px = IntplValue(c.m_Pos.get_x(), unit->m_HomePosition.get_x(), 0, gone, CHOROGUN_NUM, false);
-                    f32 pz = IntplValue(c.m_Pos.get_z(), unit->m_HomePosition.get_z(), 0, gone, CHOROGUN_NUM, false);
-                    if (pose->pos.get_y() / ui::g_DispScale <= unit->m_Position.get_y()) {
-                        f32 dx = px + (unit->m_Position.get_x() - unit->m_HomePosition.get_x()) -
+                    math::Vec3 upos = unit->m_Position;
+                    math::Vec3 home = unit->m_HomePosition;
+                    f32 pz = IntplValue(c.m_Pos.get_z(), home.get_z(), 0, gone, CHOROGUN_NUM, false);
+                    f32 py = pose->pos.get_y();
+                    f32 uy = unit->m_Position.get_y();
+                    if (py / ui::g_DispScale <= uy) {
+                        f32 tz = pz + (unit->m_Position.get_z() - unit->m_HomePosition.get_z());
+                        f32 dx = px + (upos.get_x() - home.get_x()) -
                                  pose->pos.get_x() / ui::g_DispScale;
-                        f32 dz = pz + (unit->m_Position.get_z() - unit->m_HomePosition.get_z()) -
-                                 pose->pos.get_z() / ui::g_DispScale;
+                        f32 dz = tz - pose->pos.get_z() / ui::g_DispScale;
                         f32 d = std::sqrt(dx * dx + dz * dz);
                         c.m_Speed = RandF(0.5f) + 3.0f;
                         c.m_Vel = math::Vec3(c.m_Speed * (dx / d), c.m_Speed, c.m_Speed * (dz / d));
@@ -211,9 +224,10 @@ void ChorogunExtMain() {
             case 30: {
                 c.m_State = 31;
                 c.m_Timer = 0.0f;
-                BTLUNIT* target = g_BattleWork->m_Units[chorogun_targetId];
-                c.m_Target.set_x(target->m_Position.get_x() + RandF(50.0f) - 25.0f);
-                c.m_Target.set_z(target->m_Position.get_z() + RandF(50.0f) - 25.0f);
+                math::Vec3 tpos = g_BattleWork->m_Units[static_cast<u32>(chorogun_targetId)]->m_Position;
+                f32 tz = tpos.get_z();
+                c.m_Target.set_x(tpos.get_x() + (RandF(50.0f) - 25.0f));
+                c.m_Target.set_z(tz + (RandF(50.0f) - 25.0f));
                 c.m_Reached = false;
             }
                 // fall through
@@ -222,22 +236,14 @@ void ChorogunExtMain() {
                     f32 dx = c.m_Target.get_x() - pose->pos.get_x() / ui::g_DispScale;
                     f32 dz = c.m_Target.get_z() - pose->pos.get_z() / ui::g_DispScale;
                     f32 d = std::sqrt(dx * dx + dz * dz);
-                    if (c.m_Timer >= 8.0f) {
-                        c.m_State = 50;
-                        pose->pos.set_y(0.0f);
+                    if (c.m_Timer >= 8.0f || c.m_Reached) {
                         c.m_Vel = math::Vec3(0.0f, c.m_Speed, 0.0f);
-                        BTLUNIT* target = g_BattleWork->m_Units[chorogun_targetId];
-                        pose->pos.set_x(target->m_Position.get_x() * 0.1f);
-                        pose->pos.set_z(target->m_Position.get_z() * 0.1f);
-                        break;
-                    }
-                    if (c.m_Reached) {
                         c.m_State = 40;
-                        c.m_Vel = math::Vec3(0.0f, c.m_Speed, 0.0f);
-                        pose->pos.set_y(0.0f);
                         break;
                     }
-                    c.m_Vel = math::Vec3(c.m_Speed * (dx / d), c.m_Speed, c.m_Speed * (dz / d));
+                    dx = dx / d;
+                    dz = dz / d;
+                    c.m_Vel = math::Vec3(c.m_Speed * dx, c.m_Speed, c.m_Speed * dz);
                     pose->pos.set_y(0.0f);
                     c.m_Timer += 1.0f;
                 } else {
@@ -289,7 +295,8 @@ void ChorogunExtMain() {
             case 48:
                 c.m_State = 49;
                 c.m_Timer = 0.0f;
-                c.m_Vel = math::Vec3(-4.0f, 10.0f, 0.0f);
+                c.m_Vel.set_x(-4.0f);
+                c.m_Vel.set_y(10.0f);
                 if (pose->pos.get_y() <= 0.0f) {
                     pose->pos.set_y(0.1f);
                 }
@@ -299,6 +306,9 @@ void ChorogunExtMain() {
                     c.m_State = 40;
                     pose->pos.set_y(0.0f);
                     c.m_Vel = math::Vec3(0.0f, c.m_Speed, 0.0f);
+                    math::Vec3 tpos = g_BattleWork->m_Units[static_cast<u32>(chorogun_targetId)]->m_Position;
+                    pose->pos.set_x(tpos.get_x() * 0.1f);
+                    pose->pos.set_z(tpos.get_z() * 0.1f);
                 } else {
                     c.m_Vel.set_y(c.m_Vel.get_y() - step * 0.5f);
                 }
@@ -309,6 +319,13 @@ void ChorogunExtMain() {
             case 51:
                 if (pose->pos.get_y() <= 0.0f) {
                     c.m_State = 50;
+                    pose->pos.set_y(0.0f);
+                    c.m_Vel = math::Vec3(0.0f, c.m_Speed, 0.0f);
+                    math::Vec3 tpos = g_BattleWork->m_Units[static_cast<u32>(chorogun_targetId)]->m_Position;
+                    pose->pos.set_x(tpos.get_x() * 0.1f);
+                    pose->pos.set_z(tpos.get_z() * 0.1f);
+                } else {
+                    c.m_Vel.set_y(c.m_Vel.get_y() - step * 0.5f);
                 }
                 break;
             case 60:
@@ -317,7 +334,9 @@ void ChorogunExtMain() {
             case 61:
                 if (pose->pos.get_y() <= 0.0f) {
                     pose->pos.set_y(0.0f);
-                    c.m_Vel = math::Vec3(5.0f, c.m_Speed + IRand(5), 0.0f);
+                    c.m_Vel.set_x(5.0f);
+                    c.m_Vel.set_y(c.m_Speed + IRand(5));
+                    c.m_Vel.set_z(0.0f);
                 } else {
                     c.m_Vel.set_y(c.m_Vel.get_y() - step * 0.5f);
                 }

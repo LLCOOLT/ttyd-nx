@@ -435,7 +435,7 @@ public:
     // The dummy surround data and the listener parameters (0x710003a70c-0x710003a83c).
     void SetDummySurround(const data::SurroundData& data);
     data::SurroundData GetDummySurround();
-    ListenerParam GetListenerScale();
+    ListenerParam GetListenerScale(s32 index = -1);
     void SetListenerParam(const ListenerParam& param, s32 index);
     // `name`, or its replacement under the badge (type 0) or moon (type 1) mode (0x710003a89c).
     const char* ReplaceName(const char* name, s32 type);

@@ -173,6 +173,8 @@ void winLugBookOpen();
 // Records `row` as the selected unit of the badge (`list` 0) or recipe (1) log list
 // (src/ui/hud/win_effect.cpp).
 void winLogListSelect(s32 list, s32 row);
+// Slides the log's window out with its sound (src/ui/hud/win_effect.cpp).
+void winLogWindowSlideOut();
 // Lets go of what the emitters of `effect` follow (src/ui/hud/win_effect.cpp).
 void winEffectUnbind(eft::Effect* effect);
 // Hides the log's pages and kills the star stones' effects (0x710048173c).
@@ -291,6 +293,11 @@ s32 winCalcTextWidth(WinWork* wp, Layer* layer, const char* part, const char* no
                      const char* text);
 s32 winCalcTextWidth(WinWork* wp, Layer* layer, const char* part, const char* node, const char* msgLabel,
                      s32 value0, s32 value1);
+// The same on a layer that may not be built yet (0 then); inlined at every use in main.
+s32 winSetPartText(WinWork* wp, Layer* layer, const char* part, const char* node, const char* msgLabel,
+                   const char* text);
+s32 winSetPartText(WinWork* wp, Layer* layer, const char* part, const char* node, const char* msgLabel,
+                   s32 value0, s32 value1);
 // The crystal stars' names (0x7100ecf9d0), and the star page's name of star `stone` from its
 // first or second message (0x71004838b8).
 extern const char* const g_WinStoneNames[WIN_STONE_COUNT];

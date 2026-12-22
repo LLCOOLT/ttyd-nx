@@ -1,6 +1,7 @@
 // gfx::shapes::TextPane: the shape that draws the text of a layout's text pane.
 
 #include "gfx/shapes/text_pane.h"
+#include "fake.h"
 
 #include <cfloat>
 #include <cmath>
@@ -11,6 +12,7 @@
 #include "gfx/command_buffer.h"
 #include "gfx/manager.h"
 #include "gfx/memory_pool_set.h"
+#include "gfx/model_obj.h"
 #include "gfx/models/default_obj.h"
 #include "gfx/scene_obj.h"
 #include "gfx/shape.h"
@@ -19,6 +21,7 @@
 #include "msg/lms.h"
 #include "msg/manager.h"
 #include "msg/text_writer.h"
+#include "nn/g3d/g3d_ModelObj.h"
 #include "nn/gfx/gfx_DescriptorSlot.h"
 #include "nn/util/util_Color.h"
 #include "nn/util/util_Vector.h"
@@ -42,144 +45,71 @@ const f32 SHADER_PARAMS[0x20] = {
     -0.988523f, 0.059364f,  0.763762f,  0.49934f,   -0.301624f, 0.233806f,  -0.241339f, -0.632147f,
 };
 
-}  // namespace
-
-// 0x7100274c30
-TextPane::TextPane(Shape* shape, models::DefaultObj* model, ui::UI* locator, u32 charMax)
-    : m_Shape(shape),
-      m_Model(model),
-      m_Locator(locator),
-      m_CharMax(charMax),
-      m_Writer(new msg::TextWriter()),
-      m_Pool(nullptr),
-      m_SamplerSlot(-1),
-      m_DrawParam(new msg::TagProcessor()),
-      m_Clip(false),
-      m_ClipSet(false),
-      m_UniformBuffer(),
-      m_ShadowSamplerSlot(-1),
-      m_NarrowStyle(false),
-      m_CharCount(0) {
-    nn::font::DispStringBuffer* dispString = &m_DispString;
-    m_ClipMin._v = nn::util::Vector3f::ConstantZero._v;
-    m_ClipMax._v = nn::util::Vector3f::ConstantZero._v;
-
-    nn::font::DispStringBuffer::InitializeArg dispArg = {};
-    dispArg.charCountMax = m_CharMax;
-    size_t dispMemSize = nn::font::DispStringBuffer::GetRequiredMemorySize(dispArg);
-    dispArg.pDrawBuffer = mem::g_Manager->Alloc(dispMemSize, 0x10, 3);
-    dispString->Initialize(&g_Manager->m_Device, dispArg);
-
-    nn::gfx::SamplerInfo samplerInfo = {};
-    samplerInfo.SetDefault();
-    samplerInfo.SetAddressU(nn::gfx::TextureAddressMode_ClampToEdge);
-    samplerInfo.SetAddressV(nn::gfx::TextureAddressMode_ClampToEdge);
-    samplerInfo.SetBorderColorType(nn::gfx::TextureBorderColorType_White);
-    samplerInfo.SetFilterMode(nn::gfx::FilterMode_MinLinear_MagLinear_MipLinear);
-    m_Sampler.Initialize(&g_Manager->m_Device, samplerInfo);
-    nn::gfx::DescriptorSlot slot = g_Manager->registerSampler(&m_Sampler);
-    std::memcpy(&m_SamplerSlot, &slot, sizeof(m_SamplerSlot));
-
-    samplerInfo.SetDefault();
-    samplerInfo.SetAddressU(nn::gfx::TextureAddressMode_Repeat);
-    samplerInfo.SetAddressV(nn::gfx::TextureAddressMode_Repeat);
-    samplerInfo.SetFilterMode(nn::gfx::FilterMode_MinLinear_MagLinear_MipLinear);
-    m_ShadowSampler.Initialize(&g_Manager->m_Device, samplerInfo);
-    nn::gfx::DescriptorSlot shadowSlot = g_Manager->registerSampler(&m_ShadowSampler);
-    std::memcpy(&m_ShadowSamplerSlot, &shadowSlot, sizeof(m_ShadowSamplerSlot));
-
-    size_t poolSize = static_cast<size_t>(m_CharMax) * (CHAR_BUFFER_SIZE * 2);
-    nn::gfx::BufferInfo alignInfo = {};
-    alignInfo.SetDefault();
-    alignInfo.SetSize(poolSize);
-    alignInfo.SetGpuAccessFlags(nn::gfx::GpuAccess_VertexBuffer);
-    size_t alignment = nn::gfx::Buffer::GetBufferAlignment(&g_Manager->m_Device, alignInfo);
-
-    MemoryPoolSet* pools = m_Model->m_SharedPools;
-    bool useShared = false;
-    if (pools != nullptr) {
-        if (pools->m_Mode == 1) {
-            GpuMemory* mem = pools->m_Pools[0];
-            ptrdiff_t off = (mem->m_Offset + alignment - 1) & -alignment;
-            if (static_cast<size_t>(off + poolSize) <= mem->m_Size) {
-                useShared = true;
-            }
-        } else if (pools->m_Pools.size() < 3) {
-            useShared = true;
-        } else {
-            GpuMemory* mem = pools->m_Pools[2];
-            ptrdiff_t off = (mem->m_Offset + alignment - 1) & -alignment;
-            if (static_cast<size_t>(off + poolSize) <= mem->m_Size) {
-                useShared = true;
-            }
+inline void getShapeBoundsInline(const lct::Locator* locator, nn::util::Vector3fType* min,
+                                 nn::util::Vector3fType* max) {
+    if (!locator->m_KeepsBounds) {
+        const nn::g3d::ShapeObj* shape =
+            static_cast<nn::g3d::ModelObj*>(locator->m_Manager->m_Model->getG3dModel())
+                ->GetShape(locator->m_ShapeIndex);
+        const nn::g3d::Aabb* boxes = shape->GetSubMeshBoundingArray();
+        s32 count = shape->GetResource()->GetSubMeshCount();
+        if (count == 0) {
+            return;
         }
-    }
-
-    if (useShared) {
-        m_UniformBuffer.initialize(pools, static_cast<size_t>(m_CharMax) * CHAR_BUFFER_SIZE,
-                                   nn::gfx::GpuAccess_VertexBuffer);
+        for (s32 i = 0; i < count; i++) {
+            if (i == 0) {
+                *min = boxes[i].min;
+                *max = boxes[i].max;
+            }
+            min->_v = vminq_f32(min->_v, boxes[i].min._v);
+            max->_v = vmaxq_f32(max->_v, boxes[i].max._v);
+        }
     } else {
-        GpuMemory::InitArg poolArg;
-        poolArg.m_Name = "TextPanePool";
-        poolArg.m_PoolProperty = 0x22;
-        poolArg.m_Size = poolSize;
-        m_Pool = new GpuMemory(g_Manager, poolArg);
-        g_Manager->addGpuMemory(m_Pool);
-
-        size_t bufSize = static_cast<size_t>(m_CharMax) * CHAR_BUFFER_SIZE;
-        m_UniformBuffer.m_Size = bufSize;
-        nn::gfx::BufferInfo bufInfo = {};
-        bufInfo.SetDefault();
-        bufInfo.SetSize(bufSize);
-        bufInfo.SetGpuAccessFlags(nn::gfx::GpuAccess_VertexBuffer);
-        size_t bufAlign = nn::gfx::Buffer::GetBufferAlignment(&g_Manager->m_Device, bufInfo);
-        ptrdiff_t vtxOff = m_Pool->allocate(bufAlign, bufInfo.GetSize());
-        m_UniformBuffer.m_Buffers[0].m_Buffer.Initialize(&g_Manager->m_Device, bufInfo, &m_Pool->m_Pool, vtxOff,
-                                                         bufInfo.GetSize());
-        size_t idxAlign = nn::gfx::Buffer::GetBufferAlignment(&g_Manager->m_Device, bufInfo);
-        ptrdiff_t idxOff = m_Pool->allocate(idxAlign, bufInfo.GetSize());
-        m_UniformBuffer.m_Buffers[1].m_Buffer.Initialize(&g_Manager->m_Device, bufInfo, &m_Pool->m_Pool, idxOff,
-                                                         bufInfo.GetSize());
+        min->_v = locator->m_BoundsMin._v;
+        max->_v = locator->m_BoundsMax._v;
     }
+}
 
+// Sets the pane's vertex state up for the characters' vertices (0x48 bytes each).
+inline void InitVertexState(TextPane* pane, nn::gfx::Device* device) {
     nn::gfx::VertexStateInfo vsInfo = {};
     vsInfo.SetDefault();
     nn::gfx::VertexAttributeStateInfo attrs[6] = {};
     attrs[0].SetDefault();
-    attrs[0].SetShaderSlot(0);
-    attrs[0].SetBufferIndex(0);
     attrs[0].SetOffset(0x00);
     attrs[0].SetFormat(nn::gfx::AttributeFormat_32_32_32_Float);
+    attrs[0].SetShaderSlot(0);
+    attrs[0].SetBufferIndex(0);
 
     attrs[1].SetDefault();
-    attrs[1].SetShaderSlot(1);
-    attrs[1].SetBufferIndex(0);
     attrs[1].SetOffset(0x0c);
     attrs[1].SetFormat(nn::gfx::AttributeFormat_32_32_32_32_Float);
+    attrs[1].SetShaderSlot(1);
+    attrs[1].SetBufferIndex(0);
 
     attrs[2].SetDefault();
-    attrs[2].SetShaderSlot(2);
-    attrs[2].SetBufferIndex(0);
     attrs[2].SetOffset(0x1c);
     attrs[2].SetFormat(nn::gfx::AttributeFormat_32_32_32_32_Float);
+    attrs[2].SetShaderSlot(2);
+    attrs[2].SetBufferIndex(0);
 
     attrs[3].SetDefault();
-    attrs[3].SetShaderSlot(3);
-    attrs[3].SetBufferIndex(0);
     attrs[3].SetOffset(0x2c);
     attrs[3].SetFormat(nn::gfx::AttributeFormat_32_32_32_Float);
+    attrs[3].SetShaderSlot(3);
+    attrs[3].SetBufferIndex(0);
 
     attrs[4].SetDefault();
-    attrs[4].SetShaderSlot(4);
-    attrs[4].SetBufferIndex(0);
     attrs[4].SetOffset(0x38);
     attrs[4].SetFormat(nn::gfx::AttributeFormat_32_32_Float);
+    attrs[4].SetShaderSlot(4);
+    attrs[4].SetBufferIndex(0);
 
     attrs[5].SetDefault();
-    attrs[5].SetShaderSlot(5);
-    attrs[5].SetBufferIndex(0);
     attrs[5].SetOffset(0x40);
     attrs[5].SetFormat(nn::gfx::AttributeFormat_32_32_Float);
+    attrs[5].SetShaderSlot(5);
+    attrs[5].SetBufferIndex(0);
 
     nn::gfx::VertexBufferStateInfo vbInfo = {};
     vbInfo.SetDefault();
@@ -188,15 +118,108 @@ TextPane::TextPane(Shape* shape, models::DefaultObj* model, ui::UI* locator, u32
     vsInfo.SetVertexAttributeStateInfoArray(attrs, 6);
     vsInfo.SetVertexBufferStateInfoArray(&vbInfo, 1);
 
-    size_t vsMemSize = nn::gfx::VertexState::GetRequiredMemorySize(vsInfo);
-    m_VertexState.SetMemory(m_VertexStateMemory, vsMemSize);
-    m_VertexState.Initialize(&g_Manager->m_Device, vsInfo, nullptr);
+    pane->m_VertexState.SetMemory(pane->m_VertexStateMemory, nn::gfx::VertexState::GetRequiredMemorySize(vsInfo));
+    pane->m_VertexState.Initialize(device, vsInfo, nullptr);
+}
+
+}  // namespace
+
+// 0x7100274c30
+TextPane::TextPane(Shape* shape, models::DefaultObj* model, ui::UI* locator, u32 charMax)
+    : ShapeObj(shape, model),
+      m_Locator(locator),
+      m_CharMax(charMax),
+      m_Writer(new msg::TextWriter()),
+      m_Pool(nullptr),
+      m_SamplerSlot(-1),
+      m_DrawParam(new msg::TagProcessor()),
+      m_Clip(false),
+      m_ClipSet(false),
+      m_ClipMin(nn::util::Vector3f::ConstantZero),
+      m_ClipMax(nn::util::Vector3f::ConstantZero),
+      m_UniformBuffer(),
+      m_ShadowSamplerSlot(-1),
+      m_NarrowStyle(false),
+      m_CharCount(0) {
+    nn::font::DispStringBuffer* dispString = &m_DispString;
+
+    {
+        nn::font::DispStringBuffer::InitializeArg dispArg = {};
+        dispArg.charCountMax = m_CharMax;
+        size_t dispMemSize = nn::font::DispStringBuffer::GetRequiredMemorySize(dispArg);
+        dispArg.pDrawBuffer = mem::g_Manager->Alloc(dispMemSize, 0x10, 3);
+        dispString->Initialize(&g_Manager->m_Device, dispArg);
+    }
+
+    {
+        nn::gfx::SamplerInfo samplerInfo = {};
+        samplerInfo.SetDefault();
+        samplerInfo.SetFilterMode(nn::gfx::FilterMode_MinLinear_MagLinear_MipLinear);
+        samplerInfo.SetAddressU(nn::gfx::TextureAddressMode_ClampToEdge);
+        samplerInfo.SetAddressV(nn::gfx::TextureAddressMode_ClampToEdge);
+        samplerInfo.SetBorderColorType(nn::gfx::TextureBorderColorType_White);
+        m_Sampler.Initialize(&g_Manager->m_Device, samplerInfo);
+        nn::gfx::DescriptorSlot slot = g_Manager->registerSampler(&m_Sampler);
+        std::memcpy(&m_SamplerSlot, &slot, sizeof(m_SamplerSlot));
+
+        samplerInfo.SetDefault();
+        samplerInfo.SetFilterMode(nn::gfx::FilterMode_MinLinear_MagLinear_MipLinear);
+        samplerInfo.SetAddressU(nn::gfx::TextureAddressMode_Repeat);
+        samplerInfo.SetAddressV(nn::gfx::TextureAddressMode_Repeat);
+        m_ShadowSampler.Initialize(&g_Manager->m_Device, samplerInfo);
+        nn::gfx::DescriptorSlot shadowSlot = g_Manager->registerSampler(&m_ShadowSampler);
+        std::memcpy(&m_ShadowSamplerSlot, &shadowSlot, sizeof(m_ShadowSamplerSlot));
+    }
+
+    {
+        size_t poolSize = static_cast<size_t>(m_CharMax) * (CHAR_BUFFER_SIZE * 2);
+        nn::gfx::BufferInfo alignInfo = {};
+        alignInfo.SetDefault();
+        alignInfo.SetGpuAccessFlags(nn::gfx::GpuAccess_VertexBuffer);
+        size_t alignment = nn::gfx::Buffer::GetBufferAlignment(&g_Manager->m_Device, alignInfo);
+
+        MemoryPoolSet* pools = m_Model->m_SharedPools;
+        bool useShared = false;
+        if (pools != nullptr) {
+            if (pools->m_Mode != 1 && pools->m_Pools.size() < 3) {
+                useShared = true;
+            } else {
+                GpuMemory* mem = pools->m_Mode == 1 ? pools->m_Pools[0] : pools->m_Pools[2];
+                ptrdiff_t off = (mem->m_Offset + alignment - 1) & -alignment;
+                if (static_cast<size_t>(off + poolSize) <= mem->m_Size) {
+                    useShared = true;
+                }
+            }
+        }
+
+        if (useShared) {
+            m_UniformBuffer.initialize(pools, static_cast<size_t>(m_CharMax) * CHAR_BUFFER_SIZE,
+                                       nn::gfx::GpuAccess_VertexBuffer);
+        } else {
+            Manager* manager = g_Manager;
+            GpuMemory::InitArg poolArg;
+            poolArg.m_Name = "TextPanePool";
+            poolArg.m_PoolProperty = 0x22;
+            poolArg.m_Size = poolSize;
+            GpuMemory* pool = new GpuMemory(manager, poolArg);
+            manager->addGpuMemory(pool);
+            m_Pool = pool;
+
+            m_UniformBuffer.initialize(pool, static_cast<size_t>(m_CharMax) * CHAR_BUFFER_SIZE,
+                                       nn::gfx::GpuAccess_VertexBuffer);
+        }
+    }
+
+    InitVertexState(this, &g_Manager->m_Device);
 
     m_Writer->m_Pane = this;
     m_Writer->SetDispStringBuffer(dispString);
-    m_Writer->m_BaseScaleX = 1.0f;
-    m_Writer->m_BaseScaleY = -1.0f;
-    m_Writer->SetScale(m_Writer->GetFontSize() * m_Writer->m_WidthRatio, -m_Writer->GetFontSize());
+    {
+        msg::TextWriter* writer = m_Writer.get();
+        writer->m_BaseScaleX = 1.0f;
+        writer->m_BaseScaleY = -1.0f;
+        writer->SetScale(writer->GetFontSize() * writer->m_WidthRatio, -writer->GetFontSize());
+    }
     m_Writer->SetTagProcessor(m_DrawParam.get());
     m_Writer->SetFont(&font::g_Manager->m_Font);
     m_Writer->SetDrawFlag(0x111);
@@ -262,28 +285,29 @@ void TextPane::draw(CommandBuffer& cmd) {
         "RED", "BLUE", "GREEN", "PURPLE", "PINK", "ORANGE", "BROWN", "LIGHT_BLUE", "LIGHT_GREEN", "BLACK",
     };
 
-    f32* charWork = reinterpret_cast<f32*>(m_CharWork);
-    for (s32 i = 0; i < 0x60; i++) {
-        if (charWork[i] > 0.0f) {
-            charWork[i] = (charWork[i] - 1.0f) * 0.5f + 1.0f;
+    {
+        f32* charWork = reinterpret_cast<f32*>(m_CharWork);
+        for (s32 i = 0; i < 0x60; i++) {
+            if (charWork[i] > 0.0f) {
+                charWork[i] = (charWork[i] - 1.0f) * 0.5f + 1.0f;
+            }
         }
     }
 
     m_CharCount += static_cast<s32>(pouch::g_PouchData->fieldTimeStep);
     m_Locator->update();
 
-    s32 charCount = *reinterpret_cast<const s32*>(reinterpret_cast<const u8*>(&m_DispString) + 0x9c);
-    if (charCount == 0) {
+    if (*reinterpret_cast<const s32*>(reinterpret_cast<const u8*>(&m_DispString) + 0x9c) == 0) {
         return;
     }
 
     if (m_Clip) {
         nn::util::Vector3fType clipMin;
         nn::util::Vector3fType clipMax;
-        m_Locator->getShapeBounds(&clipMin, &clipMax);
+        getShapeBoundsInline(m_Locator, &clipMin, &clipMax);
         if (m_ClipSet) {
-            clipMax._v = vminq_f32(clipMax._v, m_ClipMax._v);
             clipMin._v = vmaxq_f32(clipMin._v, m_ClipMin._v);
+            clipMax._v = vminq_f32(clipMax._v, m_ClipMax._v);
         }
         f32 minX = vgetq_lane_f32(clipMin._v, 0);
         f32 minY = vgetq_lane_f32(clipMin._v, 1);
@@ -291,68 +315,46 @@ void TextPane::draw(CommandBuffer& cmd) {
         f32 maxY = vgetq_lane_f32(clipMax._v, 1);
 
         f32 sceneW = m_Model->m_Scene->getWidth();
-        f32 sceneH = m_Model->m_Scene->getHeight();
         s32 intW = static_cast<s32>(sceneW);
+        f32 sceneH = m_Model->m_Scene->getHeight();
         s32 intH = static_cast<s32>(sceneH);
+        f32 scaleX = static_cast<f32>(static_cast<s32>(sceneW)) / 1920.0f;
+        f32 scaleY = static_cast<f32>(static_cast<s32>(sceneH)) / 1080.0f;
+        s32 scissorX = static_cast<s32>(scaleX * minX + static_cast<f32>(intW / 2));
+        s32 scissorY = static_cast<s32>(scaleY * minY + static_cast<f32>(intH / 2));
+        s32 scissorW = static_cast<s32>(scaleX * (maxX - minX));
+        s32 scissorH = static_cast<s32>(scaleY * (maxY - minY));
 
         nn::gfx::ViewportScissorState& vpState =
             g_Manager->m_ViewportStates[g_Manager->getDrawThreadIndex()].m_State;
         nn::gfx::ViewportScissorState::Data* vpData = vpState.ToData();
-        vpData->scissor[0] = static_cast<s32>((static_cast<f32>(intW) / 1920.0f) * minX + static_cast<f32>(intW / 2));
-        vpData->scissor[1] = static_cast<s32>((static_cast<f32>(intH) / 1080.0f) * minY + static_cast<f32>(intH / 2));
-        vpData->scissor[2] = static_cast<s32>((static_cast<f32>(intW) / 1920.0f) * (maxX - minX));
-        vpData->scissor[3] = static_cast<s32>((static_cast<f32>(intH) / 1080.0f) * (maxY - minY));
+        vpData->scissor[0] = scissorX;
+        vpData->scissor[1] = scissorY;
+        vpData->scissor[2] = scissorW;
+        vpData->scissor[3] = scissorH;
         cmd.current().SetViewportScissorState(&vpState);
     }
 
     nn::util::Vector3fType boundsMin;
     nn::util::Vector3fType boundsMax;
-    m_Locator->getShapeBounds(&boundsMin, &boundsMax);
+    getShapeBoundsInline(m_Locator, &boundsMin, &boundsMax);
 
-    const nn::util::MatrixRowMajor4x3fType& worldMtx =
-        m_Locator->m_Skeleton->GetWorldMtxArray()[m_Locator->m_BoneIndex];
     nn::util::Vector3fType invMin;
     nn::util::Vector3fType invMax;
     f32 det;
     {
+        const nn::util::MatrixRowMajor4x3fType& worldMtx =
+            m_Locator->m_Skeleton->GetWorldMtxArray()[m_Locator->m_BoneIndex];
         using namespace nn::util::neon;
-        float32x4_t r0 = worldMtx._m.val[0];
-        float32x4_t r1 = worldMtx._m.val[1];
-        float32x4_t r2 = worldMtx._m.val[2];
-        float32x4_t t = worldMtx._m.val[3];
-        float32x4_t triple = vmulq_f32(vmulq_f32(r0, VectorSwizzle(r1, detail::SwizzleYZ, detail::SwizzleXW)),
-                                       VectorSwizzle(r2, detail::SwizzleZX, detail::SwizzleYW));
-        triple = vsubq_f32(triple, vmulq_f32(vmulq_f32(VectorSwizzle(r1, detail::SwizzleZX, detail::SwizzleYW), r0),
-                                             VectorSwizzle(r2, detail::SwizzleYZ, detail::SwizzleXW)));
-        float32x2_t sum = vpadd_f32(vget_low_f32(triple), vget_high_f32(triple));
-        float32x4_t determinant = vdupq_lane_f32(vadd_f32(sum, vdup_lane_f32(sum, 1)), 0);
-        det = vgetq_lane_f32(determinant, 0);
-        if (det == 0.0f) {
-            invMin = boundsMin;
-            invMax = boundsMax;
-        } else {
-            float32x4_t rcp = vrecpeq_f32(determinant);
-            rcp = vmulq_f32(rcp, vrecpsq_f32(rcp, determinant));
-            rcp = vmulq_f32(rcp, vrecpsq_f32(rcp, determinant));
-            float32x4x4_t transposed;
-            MatrixTranspose4x3(&transposed, r0, r1, r2);
-            float32x4_t i0 = vmulq_f32(rcp, VectorCross(transposed.val[1], transposed.val[2]));
-            float32x4_t i1 = vmulq_f32(rcp, VectorCross(transposed.val[2], transposed.val[0]));
-            float32x4_t i2 = vmulq_f32(rcp, VectorCross(transposed.val[0], transposed.val[1]));
-            float32x4_t i3 = vmulq_laneq_f32(vnegq_f32(i0), t, 0);
-            i3 = vfmsq_laneq_f32(i3, i1, t, 1);
-            i3 = vfmsq_laneq_f32(i3, i2, t, 2);
-            uint32x4_t isZero = vceqq_f32(determinant, vdupq_n_f32(0.0f));
-            float32x4x4_t invMtx;
-            invMtx.val[0] = vreinterpretq_f32_u32(vbicq_u32(vreinterpretq_u32_f32(i0), isZero));
-            invMtx.val[1] = vreinterpretq_f32_u32(vbicq_u32(vreinterpretq_u32_f32(i1), isZero));
-            invMtx.val[2] = vreinterpretq_f32_u32(vbicq_u32(vreinterpretq_u32_f32(i2), isZero));
-            invMtx.val[3] = vreinterpretq_f32_u32(vbicq_u32(vreinterpretq_u32_f32(i3), isZero));
-
+        float32x4x4_t invMtx = MatrixInverse4x3(&det, worldMtx._m);
+        if (det != 0.0f) {
             float32x4_t tMin = VectorTransform(boundsMin._v, invMtx);
             float32x4_t tMax = VectorTransform(boundsMax._v, invMtx);
             invMin._v = vminq_f32(tMin, tMax);
             invMax._v = vmaxq_f32(tMin, tMax);
+        } else {
+            invMin = boundsMin;
+            invMax = boundsMax;
         }
     }
 
@@ -361,8 +363,9 @@ void TextPane::draw(CommandBuffer& cmd) {
     TextVertex* vertices = static_cast<TextVertex*>(vtxBuf->Map());
     TextVertex* curVtx = vertices;
 
-    const CharEntry* entries = static_cast<const CharEntry*>(m_DispStringWork);
+    s32 charCount = *reinterpret_cast<const s32*>(reinterpret_cast<const u8*>(&m_DispString) + 0x9c);
     if (charCount > 0) {
+        const CharEntry* entries = static_cast<const CharEntry*>(m_DispStringWork);
         f32 invMinX = vgetq_lane_f32(invMin._v, 0);
         f32 invMinY = vgetq_lane_f32(invMin._v, 1);
         f32 invSizeX = vgetq_lane_f32(invMax._v, 0) - invMinX;
@@ -379,27 +382,27 @@ void TextPane::draw(CommandBuffer& cmd) {
             }
             u8 sheet = entry.m_Sheet;
 
-            f32 r, g, b, a;
+            nn::util::Color4f color;
             if (((flags >> 1) & 1) == 0) {
-                r = static_cast<f32>(entry.m_Color[0]);
-                b = static_cast<f32>(entry.m_Color[2]);
-                a = static_cast<f32>(entry.m_Color[3]);
-                g = static_cast<f32>(entry.m_Color[1]);
+                color.v[0] = static_cast<f32>(entry.m_Color[0]) * (1.0f / 255.0f);
+                color.v[1] = static_cast<f32>(entry.m_Color[1]) * (1.0f / 255.0f);
+                color.v[2] = static_cast<f32>(entry.m_Color[2]) * (1.0f / 255.0f);
+                color.v[3] = static_cast<f32>(entry.m_Color[3]) * (1.0f / 255.0f);
             } else {
                 LMS_Color lmsColor;
                 LMS_GetColorByLabel(msg::g_Manager->m_Project->m_Binary, RAINBOW_LABELS[i % 10], &lmsColor);
+                color.v[0] = static_cast<f32>(lmsColor.r) * (1.0f / 255.0f);
+                color.v[1] = static_cast<f32>(lmsColor.g) * (1.0f / 255.0f);
+                color.v[2] = static_cast<f32>(lmsColor.b) * (1.0f / 255.0f);
+                color.v[3] = static_cast<f32>(lmsColor.a) * (1.0f / 255.0f);
                 flags = entry.m_Flags;
-                r = static_cast<f32>(lmsColor.r);
-                g = static_cast<f32>(lmsColor.g);
-                b = static_cast<f32>(lmsColor.b);
-                a = static_cast<f32>(lmsColor.a);
             }
-            a *= (1.0f / 255.0f);
-            b *= (1.0f / 255.0f);
-            g *= (1.0f / 255.0f);
-            r *= (1.0f / 255.0f);
+            f32 r = color.v[0];
+            f32 g = color.v[1];
+            f32 b = color.v[2];
+            f32 a = color.v[3];
 
-            const nn::util::Color4f& shadowColor =
+            nn::util::Color4f shadowColor =
                 (flags & 4) != 0 ? nn::util::Color4f::ConstantBlack : nn::util::Color4f::ConstantWhite;
 
             f32 offX = 0.0f;
@@ -414,10 +417,10 @@ void TextPane::draw(CommandBuffer& cmd) {
                 offY = 0.0f;
                 scale = 1.0f;
                 if (colorIdx < 0x60) {
-                    scale = charWork[colorIdx];
+                    scale = reinterpret_cast<f32*>(m_CharWork)[colorIdx];
                     if (scale == 0.0f) {
                         scale = 3.0f;
-                        charWork[colorIdx] = 3.0f;
+                        reinterpret_cast<f32*>(m_CharWork)[colorIdx] = 3.0f;
                         flags = entry.m_Flags;
                     }
                 }
@@ -430,21 +433,28 @@ void TextPane::draw(CommandBuffer& cmd) {
             }
 
             f32 halfW = entry.m_Width * 0.5f;
-            f32 halfH = entry.m_Height * 0.5f;
             f32 angle = param * *reinterpret_cast<const f32*>(reinterpret_cast<const u8*>(msg::g_Manager) + 0x98);
             f32 cosA = std::cos(angle);
             f32 sinA = std::sin(angle);
-            f32 sinW = scale * halfW * sinA;
+            f32 sinW = scale * (halfW * sinA);
             f32 yStep = *reinterpret_cast<const f32*>(reinterpret_cast<const u8*>(msg::g_Manager) + 0x94);
-            f32 italic = ((entry.m_Flags >> 3) & 1) == 0
-                             ? 0.0f
-                             : -sinW / *reinterpret_cast<const f32*>(reinterpret_cast<const u8*>(msg::g_Manager) + 0x88);
+            f32 italic;
+            if ((entry.m_Flags & 8) == 0) {
+                FAKE_NEW_BLOCK();  // FAKE: keep italic == 0 as fallthrough block before flags & 0x40/0x80
+                italic = 0.0f;
+            } else {
+                italic = -sinW / *reinterpret_cast<const f32*>(reinterpret_cast<const u8*>(msg::g_Manager) + 0x88);
+            }
 
-            f32 sinH = scale * halfH * sinA;
-            f32 cosW = scale * halfW * cosA;
-            f32 cosH = scale * halfH * cosA;
-            f32 centerX = offX + halfW + entry.m_X + 0.0f;
-            f32 centerY = offY + halfH + entry.m_Y + param * yStep;
+            nn::util::Vector3fType unusedMin, unusedMax;
+            getShapeBoundsInline(m_Locator, &unusedMin, &unusedMax);
+
+            f32 halfH = entry.m_Height * 0.5f;
+            f32 sinH = scale * (halfH * sinA);
+            f32 cosW = scale * (halfW * cosA);
+            f32 cosH = scale * (halfH * cosA);
+            f32 centerX = offX + (halfW + entry.m_X) + 0.0f;
+            f32 centerY = offY + (halfH + entry.m_Y) + param * yStep;
             f32 fSheet = static_cast<f32>(sheet);
 
             // Vertex 0 (top-left)
@@ -566,47 +576,58 @@ void TextPane::draw(CommandBuffer& cmd) {
     }
 
     if (m_NarrowStyle) {
+        const CharEntry* entries = static_cast<const CharEntry*>(m_DispStringWork);
         nn::util::Vector3fType paneMin;
         nn::util::Vector3fType paneMax;
-        m_Locator->getShapeBounds(&paneMin, &paneMax);
-        s32 vertexCount = static_cast<s32>(curVtx - vertices);
+        getShapeBoundsInline(m_Locator, &paneMin, &paneMax);
+        size_t vertexCount = static_cast<size_t>(curVtx - vertices);
         float32x4_t textMin = {FLT_MAX, FLT_MAX, 0.0f, 0.0f};
         float32x4_t textMax = {FLT_MIN, FLT_MIN, 0.0f, 0.0f};
-        for (s32 i = 0; i < vertexCount; i++) {
-            float32x4_t p = {vertices[i].m_X, vertices[i].m_Y, vertices[i].m_Z, 0.0f};
-            textMin = vminq_f32(textMin, p);
-            textMax = vmaxq_f32(textMax, p);
+        if (curVtx != vertices) {
+            size_t i = 0;
+            do {
+                float32x2_t z = {vertices[i].m_Z, 0.0f};
+                float32x4_t p = vcombine_f32(vld1_f32(&vertices[i].m_X), z);
+                textMin = vminq_f32(textMin, p);
+                textMax = vmaxq_f32(textMax, p);
+                i++;
+            } while (i < vertexCount);
         }
+        const nn::util::MatrixRowMajor4x3fType& narrowWorldMtx =
+            m_Locator->m_Skeleton->GetWorldMtxArray()[m_Locator->m_BoneIndex];
         f32 paneWidth = vgetq_lane_f32(paneMax._v, 0) - vgetq_lane_f32(paneMin._v, 0);
         f32 textWidth =
-            vgetq_lane_f32(nn::util::neon::VectorTransform(textMax, worldMtx._m), 0) -
-            vgetq_lane_f32(nn::util::neon::VectorTransform(textMin, worldMtx._m), 0);
+            vgetq_lane_f32(nn::util::neon::VectorTransform(textMax, narrowWorldMtx._m), 0) -
+            vgetq_lane_f32(nn::util::neon::VectorTransform(textMin, narrowWorldMtx._m), 0);
         if (paneWidth < textWidth) {
             if (((entries[0].m_Flags >> 4) & 1) == 0) {
                 f32 scale = paneWidth / textWidth;
-                for (s32 i = 0; i < vertexCount; i++) {
+                for (size_t i = 0; i < vertexCount; i++) {
                     vertices[i].m_X *= scale;
                 }
             } else {
-                f32 prefixEnd = vertices[8].m_X;
-                f32 prefixW = prefixEnd - vertices[0].m_X;
+                f32 prefixW = vertices[8].m_X - vertices[0].m_X;
                 f32 scale = (paneWidth - prefixW) / (textWidth - prefixW);
-                for (s32 i = 0; i < vertexCount; i++) {
-                    if (i > 8 && i != 11) {
-                        vertices[i].m_X = prefixEnd + scale * (vertices[i].m_X - prefixEnd);
+                for (size_t i = 0; i < vertexCount; i++) {
+                    if (i >= 9 && i != 11) {
+                        vertices[i].m_X = vertices[8].m_X + scale * (vertices[i].m_X - vertices[8].m_X);
                     }
                 }
             }
         }
     }
 
-    vtxBuf->Unmap();
+    m_UniformBuffer.m_Buffers[m_UniformBuffer.m_Current].m_Buffer.Unmap();
 
     cmd.current().SetVertexState(&m_VertexState);
     nn::gfx::GpuAddress vtxAddr;
-    vtxBuf->GetGpuAddress(&vtxAddr);
-    cmd.current().SetVertexBuffer(0, vtxAddr, sizeof(TextVertex), static_cast<size_t>(charCount) * CHAR_BUFFER_SIZE);
+    m_UniformBuffer.m_Buffers[m_UniformBuffer.m_Current].m_Buffer.GetGpuAddress(&vtxAddr);
+    cmd.current().SetVertexBuffer(
+        0, vtxAddr, sizeof(TextVertex),
+        static_cast<size_t>(*reinterpret_cast<const s32*>(reinterpret_cast<const u8*>(&m_DispString) + 0x9c)) *
+            CHAR_BUFFER_SIZE);
 
+    const CharEntry* entries = static_cast<const CharEntry*>(m_DispStringWork);
     static std::unique_ptr<QuadBuffer> s_QuadBuffer;
     if (!s_QuadBuffer) {
         QuadBuffer* qb = new QuadBuffer;
@@ -646,8 +667,8 @@ void TextPane::draw(CommandBuffer& cmd) {
     s_QuadBuffer->m_Buffer.GetGpuAddress(&idxAddr);
 
     s32 i = 0;
-    while (i < charCount) {
-        s32 run = charCount - i;
+    while (i < *reinterpret_cast<const s32*>(reinterpret_cast<const u8*>(&m_DispString) + 0x9c)) {
+        s32 run = *reinterpret_cast<const s32*>(reinterpret_cast<const u8*>(&m_DispString) + 0x9c) - i;
         uintptr_t texPtr = entries[i].m_Texture & ~uintptr_t(1);
         for (s32 j = 1; j < run; j++) {
             if ((entries[i + j].m_Texture & ~uintptr_t(1)) != texPtr) {
@@ -668,15 +689,15 @@ void TextPane::draw(CommandBuffer& cmd) {
     }
 
     if (m_Clip) {
-        f32 sceneW = m_Model->m_Scene->getWidth();
-        f32 sceneH = m_Model->m_Scene->getHeight();
+        s32 intW = static_cast<s32>(m_Model->m_Scene->getWidth());
+        s32 intH = static_cast<s32>(m_Model->m_Scene->getHeight());
         nn::gfx::ViewportScissorState& vpState =
             g_Manager->m_ViewportStates[g_Manager->getDrawThreadIndex()].m_State;
         nn::gfx::ViewportScissorState::Data* vpData = vpState.ToData();
         vpData->scissor[0] = 0;
         vpData->scissor[1] = 0;
-        vpData->scissor[2] = static_cast<s32>(sceneW);
-        vpData->scissor[3] = static_cast<s32>(sceneH);
+        vpData->scissor[2] = intW;
+        vpData->scissor[3] = intH;
         cmd.current().SetViewportScissorState(&vpState);
     }
 }

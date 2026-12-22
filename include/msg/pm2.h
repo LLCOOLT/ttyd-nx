@@ -21,7 +21,9 @@ namespace pm2 {
 
 // The values and whether the native set them.
 struct PrintValues {
-    PrintValues() : values() {}
+    // Out of line (src/msg/message.cpp) like InsertValues': inline, the optimiser reaches the first value of a
+    // WindowParam from the param's own address, where main's AddCore keeps the values' address.
+    PrintValues();
 
     InsertValues values;
 };
@@ -59,9 +61,9 @@ struct WindowParam {
 
 // Adds the text `label` to the message open in `*window` the first time, then tells whether it is
 // done (0x710096fb90), and the same with insert values (0x71009700a0).
-// FIXME: the third argument (and SelectCore's fourth, tested by its low bit) is always 0; its type is not
-// traced.
-s32 AddCore(bool first, s32* window, bool raw, const char* label);
+// FIXME: the third argument (and SelectCore's fourth) is always 0; its type is not traced. AddCore's and
+// SelectCore's are integers whose bit 0 says that `label` is the text itself, like PrintCore's `kind`.
+s32 AddCore(bool first, s32* window, s32 kind, const char* label);
 s32 AddInsertCore(bool first, s32* window, bool raw, const char* label, const WindowParam* param);
 // Opens the selection `label` in a message window the first time, then tells whether a choice
 // was made (`*result`; 0x71009702a0).

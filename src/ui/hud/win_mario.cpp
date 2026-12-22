@@ -193,18 +193,19 @@ void winMarioDisp(s32 camera, WinWork* wp, s32 sheet) {
     winMenuSetText(wp, WIN_MENU_MARIO, "Txt_Lv", "MainMenuMario_Status_00", pouch->level, 0);
     // The title of the highest rank reached.
     const WinMarioRank* rank = nullptr;
-    for (const WinMarioRank* r = g_WinMarioRanks; r->level >= 0 && pouch->level >= r->level; r++) {
+    for (const WinMarioRank* r = g_WinMarioRanks; pouch->level >= r->level && r->level >= 0; r++) {
         rank = r;
     }
     const char* title = rank != nullptr ? rank->msg : nullptr;
-    if (!menu.m_Parts.empty()) {
-        u32 width = winCalcTextWidth(wp, &menu, nullptr, "Txt_Rank", "MainMenuMario_Status_06", title);
-        gfx::lct::Locator* lct = menu.m_Parts.empty() ? nullptr : menu.findLocator("Lct_Rank");
-        if (lct != nullptr) {
-            // The title is centred on the locator: it moves left by half its width.
-            lct->m_IsEnabled = true;
-            lct->m_Translate->set(math::Vec3(static_cast<f32>(-30 - width / 2), 0.0f, 0.0f));
-        }
+    s32 width = winSetPartText(wp, &menu, nullptr, "Txt_Rank", "MainMenuMario_Status_06", title);
+    gfx::lct::Locator* lct = menu.m_Parts.empty() ? nullptr : menu.findLocator("Lct_Rank");
+    if (lct != nullptr) {
+        // The title is centred on the locator: it moves left by half its width.
+        lct->m_IsEnabled = true;
+        gfx::SrtOrderVec3* translate = lct->m_Translate;
+        translate->setX(static_cast<f32>(-30 - width / 2));
+        translate->setY(0.0f);
+        translate->setZ(0.0f);
     }
     winMenuSetText(wp, WIN_MENU_MARIO, "Txt_HpNum1", "MainMenuMario_Status_04", pouch->hp, 0);
     winMenuSetText(wp, WIN_MENU_MARIO, "Txt_HpNum1_Sdw", "MainMenuMario_Status_04", pouch->hp, 0);
@@ -220,30 +221,25 @@ void winMarioDisp(s32 camera, WinWork* wp, s32 sheet) {
     winMenuSetText(wp, WIN_MENU_MARIO, "Txt_StarPieceNum", "MainMenuMario_Info3_07", pouch->starPiece, 0);
     winMenuSetText(wp, WIN_MENU_MARIO, "Txt_StarPointNum", "MainMenuMario_Info3_07", pouch->starPoint, 0);
     winMenuSetText(wp, WIN_MENU_MARIO, "Txt_ShineNum", "MainMenuMario_Info3_07", pouch->superCoin, 0);
-    winMarioSpAnim(wp, pouch->ap, pouch->maxAp);
+    // Main reads the identity's guard here and uses nothing of it.
+    static_cast<void>(math::Mtx43::Identity());
+    winMarioSpAnim(wp, pouch::g_PouchData->ap, pouch::g_PouchData->maxAp);
     // The selection frame follows the cursor: channel 2's animation is held at the cursor
     // place's frame (g_WinMarioCursors).
     menu.playAnim("MainMenu_MAR_Select", 2, false, false, false);
+    menu.setAnimSpeed(2, 0.0f);
     menu.setAnimFrame(2, static_cast<f32>(g_WinMarioCursors[wp->marioCursor].selectFrame));
     // The special moves' buttons: the name and the cost of each move held, blank for the others.
-    for (s32 n = 1; n <= WIN_MARIO_SKILL_COUNT; n++) {
-        std::string part = "Lct_Sp_Skill" + std::to_string(n);
-        if (n - 1 < WinMarioSkillCount(wp)) {
-            if (!menu.m_Parts.empty()) {
-                winCalcTextWidth(wp, &menu, part.c_str(), "Txt_", "MainMenuMario_SpSkill_01",
-                                 FindMarioSkillWeapon(n - 1)->m_MsgName);
-            }
-            if (!menu.m_Parts.empty()) {
-                winCalcTextWidth(wp, &menu, part.c_str(), "Txt_Point", "MainMenuMario_SpSkill_02",
-                                 FindMarioSkillWeapon(n - 1)->m_SpCost, 0);
-            }
+    for (s32 i = 0; i < WIN_MARIO_SKILL_COUNT; i++) {
+        std::string part = "Lct_Sp_Skill" + std::to_string(i + 1);
+        if (i < WinMarioSkillCount(wp)) {
+            winSetPartText(wp, &menu, part.c_str(), "Txt_", "MainMenuMario_SpSkill_01",
+                           FindMarioSkillWeapon(i)->m_MsgName);
+            winSetPartText(wp, &menu, part.c_str(), "Txt_Point", "MainMenuMario_SpSkill_02",
+                           FindMarioSkillWeapon(i)->m_SpCost, 0);
         } else {
-            if (!menu.m_Parts.empty()) {
-                winCalcTextWidth(wp, &menu, part.c_str(), "Txt_", nullptr, 0, 0);
-            }
-            if (!menu.m_Parts.empty()) {
-                winCalcTextWidth(wp, &menu, part.c_str(), "Txt_Point", nullptr, 0, 0);
-            }
+            winSetPartText(wp, &menu, part.c_str(), "Txt_", nullptr, 0, 0);
+            winSetPartText(wp, &menu, part.c_str(), "Txt_Point", nullptr, 0, 0);
         }
     }
     // The key assignment part shows while the cursor is on a special move.

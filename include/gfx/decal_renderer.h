@@ -108,44 +108,49 @@ public:
             nn::gfx::DescriptorSlot m_Texture;
             nn::gfx::DescriptorSlot m_Sampler;
         };
-        nn::util::Float4 m_Corners[4];  // 0x00: the square's corners in world space
-        nn::util::Float4 m_Center;      // 0x40: the box's translation
-        nn::util::Float4 m_Normal;      // 0x50: the box's y axis (normalised, by the inverse transpose)
-        nn::util::Float4 m_Tangent;     // 0x60: its x axis, the same way
-        f32 m_Height;                   // 0x70: the length of the box's y axis
-        s32 m_PasteType;                // 0x74: DecalComponent::Decal::m_Param8 (DecalParams 8), the "paste_type" option value
-        s32 m_ParamKind;                // 0x78: DecalComponent::Decal's m_Kind (DecalParams 11)
+        // A point left as it is by default: the constructor clears the first corner only.
+        struct Corner : nn::util::Vector3f {
+            Corner() {}
+            Corner(const nn::util::Vector3f& v) : nn::util::Vector3f(v) {}
+        };
+        Corner m_Corners[4] = {nn::util::Vector3f::ConstantZero};  // 0x00: the square's corners in world space
+        nn::util::Vector3f m_Center = nn::util::Vector3f::ConstantZero;  // 0x40: the box's translation
+        nn::util::Vector3f m_Normal = nn::util::Vector3f::ConstantZero;  // 0x50: the box's y axis (normalised, by the inverse transpose)
+        nn::util::Vector3f m_Tangent = nn::util::Vector3f::ConstantZero;  // 0x60: its x axis, the same way
+        f32 m_Height = 0.0f;            // 0x70: the length of the box's y axis
+        s32 m_PasteType = 0;            // 0x74: DecalComponent::Decal::m_Param8 (DecalParams 8), the "paste_type" option value
+        s32 m_ParamKind = 0;            // 0x78: DecalComponent::Decal's m_Kind (DecalParams 11)
         // Which surfaces the decal leaves alone or targets, chosen by m_ParamKind (kind 5 takes
         // the decal's own flags).
-        bool m_ExcludesMap;               // 0x7c
-        bool m_ExcludesObj;               // 0x7d
-        bool m_ExcludesChara;             // 0x7e
-        bool m_TargetsReceiver;           // 0x7f
-        bool m_TargetsReceiverOnForward;  // 0x80
+        bool m_ExcludesMap = false;  // 0x7c
+        bool m_ExcludesObj = false;  // 0x7d
+        bool m_ExcludesChara = false;  // 0x7e
+        bool m_TargetsReceiver = false;  // 0x7f
+        bool m_TargetsReceiverOnForward = false;  // 0x80
         // The kind's name: the shading model of the decal's material ("occlusion_ex", ...; the
         // last byte is 0).
-        char m_KindName[0x20];  // 0x81
+        char m_KindName[0x20] = {};  // 0x81
         u8 pad_a1[0xa4 - 0xa1];
-        Kind m_KindId;                          // 0xa4: what m_KindName maps to
+        Kind m_KindId = KIND_ANY;               // 0xa4: what m_KindName maps to
         TextureSlot m_Textures[TEXTURE_COUNT];  // 0xa8: the _a0, _n0, _d0 and _m0 samplers
         u8 pad_e8[0xf0 - 0xe8];
-        nn::util::Float4 m_Params;  // 0xf0: the intensity and DecalParams 10, 12 and 13
+        nn::util::Vector4f m_Params = nn::util::Vector4f::ConstantZero;  // 0xf0: the intensity and DecalParams 10, 12 and 13
         // The same with the material's "opacity" in w.
-        nn::util::Float4 m_ParamsOpacity;  // 0x100
+        nn::util::Vector4f m_ParamsOpacity = nn::util::Vector4f::ConstantZero;  // 0x100
         // The material's "texsrt0" as the shader takes it (identity without one).
         f32 m_TexSrt[6];  // 0x110
         u8 pad_128[0x130 - 0x128];
         // The material's "emission" and the decal's two apply rates.
-        nn::util::Float4 m_EmissionRates;  // 0x130
+        nn::util::Vector4f m_EmissionRates = nn::util::Vector4f::ConstantZero;  // 0x130
         nn::util::MatrixRowMajor4x3fType m_InvBox;  // 0x140: world to the box's space
-        s32 m_Pass;                // 0x180: DecalComponent::Decal::Pass
-        s32 m_LightParam;          // 0x184: DecalComponent::Decal's
-        bool m_UsesDistanceAtten;  // 0x188
+        s32 m_Pass = 0;            // 0x180: DecalComponent::Decal::Pass
+        s32 m_LightParam = 0;      // 0x184: DecalComponent::Decal's
+        bool m_UsesDistanceAtten = false;  // 0x188
         std::vector<std::string> m_Shields;  // 0x190: the decal's "Decal_Shield" tags
         // The decal's "Decal_Tag" tags ("owc_mask", ...; provisional name).
         std::vector<std::string> m_Kinds;  // 0x1a8
         // 1 when one of m_Shields named a shield this frame.
-        s32 m_UsesDecalShield;  // 0x1c0: the "use_decal_shield" option value
+        s32 m_UsesDecalShield = 0;  // 0x1c0: the "use_decal_shield" option value
         u8 pad_1c4[0x1d0 - 0x1c4];
     };
     // At most this many shields are kept per frame, and this many reach one decal.
@@ -163,28 +168,28 @@ public:
     };
     // What drawEx last set on the command buffer, so that it sets each state once per change.
     struct DrawCache {
-        const nn::gfx::BlendState* m_Blend;                // 0x00
-        const nn::gfx::DepthStencilState* m_DepthStencil;  // 0x08
-        const nn::gfx::RasterizerState* m_Rasterizer;      // 0x10
-        const std::shared_ptr<Shader>* m_Shader;           // 0x18
+        const nn::gfx::BlendState* m_Blend = nullptr;      // 0x00
+        const nn::gfx::DepthStencilState* m_DepthStencil = nullptr;  // 0x08
+        const nn::gfx::RasterizerState* m_Rasterizer = nullptr;      // 0x10
+        const std::shared_ptr<Shader>* m_Shader = nullptr;  // 0x18
         // drawEx's flags (the decals are drawn inside the receive mask; the mask states test the
         // stencil bit 8 too).
-        bool m_UsesReceiveMask;  // 0x20
-        bool m_TestsStencil;     // 0x21
+        bool m_UsesReceiveMask = false;  // 0x20
+        bool m_TestsStencil = false;     // 0x21
     };
-    // m_KindShaders' entries.
-    enum KindShader : s32 {
-        KIND_SHADER_OCCLUSION = 0,
-        KIND_SHADER_DETAIL = 1,
-        KIND_SHADER_SHADOW = 2,
-        KIND_SHADER_MULTIMAP = 3,
-        KIND_SHADER_MULTIMAP_HDR = 4,
-        KIND_SHADER_LIGHT = 5,
-        KIND_SHADER_KURURIN = 6,
-        KIND_SHADER_DARK_FLAME = 7,
-        KIND_SHADER_COUNT = 8,
+    // The "kururin" states (provisional names). drawEx draws with the first two when it uses the
+    // receive mask, marks the mask with the third, and clears it with the last four. They are one
+    // object: the constructor and the destructor address them from its start.
+    struct KururinStates {
+        nn::gfx::RasterizerState m_Rasterizer;      // 0x00
+        nn::gfx::DepthStencilState m_MaskWrite;     // 0x30
+        nn::gfx::DepthStencilState m_MaskTest;      // 0x4c
+        nn::gfx::BlendState m_Blend;                // 0x68
+        nn::gfx::RasterizerState m_DrawRasterizer;  // 0x90
+        nn::gfx::DepthStencilState m_Draw;          // 0xc0
+        // The shader of the screen triangle that clears the receive mask (provisional name).
+        std::shared_ptr<Shader> m_MaskClearShader;  // 0xe0
     };
-
     // Nothing to wait for: the caller may delete the object at once (0x71003a57cc).
     bool destroy() override;
     // The "decal" parameters, with the "kururin" ones inside (0x71003a3e54).
@@ -267,8 +272,16 @@ public:
     // Two more shaders the destructor releases (after the kind shaders, in reverse); their use is
     // not traced yet.
     std::shared_ptr<Shader> m_ExtraShaders[2];  // 0xdc0
-    // The shaders of the other kinds of decal, by KindShader (provisional name).
-    DecalShader m_KindShaders[KIND_SHADER_COUNT];  // 0xde0
+    // The shaders of the other kinds of decal (provisional names). Separate members, not an array:
+    // main's constructor keeps the address of each from their initialization to their load.
+    DecalShader m_OcclusionShader;    // 0xde0
+    DecalShader m_DetailShader;       // 0xe10
+    DecalShader m_ShadowShader;       // 0xe40
+    DecalShader m_MultimapShader;     // 0xe70
+    DecalShader m_MultimapHdrShader;  // 0xea0
+    DecalShader m_LightShader;        // 0xed0
+    DecalShader m_KururinShader;      // 0xf00
+    DecalShader m_DarkFlameShader;    // 0xf30
     // "fill", by paste type, screen quad (2) and for-forward (4) option.
     std::array<std::shared_ptr<Shader>, 8> m_FillShaders;  // 0xf60
     // "fake_reflection", by paste type.
@@ -284,33 +297,19 @@ public:
     // ExtraBlocks: one with an opacity of 1, one with m_OnForwardShadowOpacity (provisional names).
     UniformBuffer m_OpaqueExtra;  // 0xd4d0
     UniformBuffer m_ShadowExtra;  // 0xd570
-    f32 m_OnForwardShadowOpacity;  // 0xd610: "OnForward_ShadowOpacity"
-    s32 m_DecalTableCount;         // 0xd614: those of m_Decals in use
+    f32 m_OnForwardShadowOpacity = 0.5f;  // 0xd610: "OnForward_ShadowOpacity"
+    s32 m_DecalTableCount = 0;     // 0xd614: those of m_Decals in use
     DrawCache m_DrawCache;         // 0xd618 (0x28 bytes)
-    // The "kururin" states (provisional names). drawEx draws with the first two when it uses the
-    // receive mask, marks the mask with the third, and clears it with the last three and
-    // m_MaskClearShader.
-    // They are one sub-object: the destructor takes the address of its start before the
-    // states go, and its size (0xe0) pads it to 0xd720.
-    struct {
-        nn::gfx::RasterizerState m_KururinRasterizer;     // 0xd640
-        nn::gfx::DepthStencilState m_KururinMaskWrite;    // 0xd670
-        nn::gfx::DepthStencilState m_KururinMaskTest;     // 0xd68c
-        nn::gfx::BlendState m_KururinBlend;               // 0xd6a8
-        nn::gfx::RasterizerState m_KururinDrawRasterizer;  // 0xd6d0
-        nn::gfx::DepthStencilState m_KururinDraw;         // 0xd700
-    };
-    // The shader of the screen triangle that clears the receive mask (provisional name).
-    std::shared_ptr<Shader> m_MaskClearShader;  // 0xd720
-    f32 m_KururinEdgeColor;        // 0xd730: "kururin/EdgeColor"
+    KururinStates m_Kururin;  // 0xd640
+    f32 m_KururinEdgeColor = 1.0f; // 0xd730: "kururin/EdgeColor"
     // Cleared by the constructor and never set in the code seen so far (provisional names).
     // Clear: every decal is drawn with the "base" shader, and only in the default and forward
     // passes; set: by its kind's shader in the passes of its kind, and calc gives
     // "fake_reflection" decals their parameters over the box height and "kururin" decals the
     // edge colour.
-    bool m_UsesKindShaders;  // 0xd734
+    bool m_UsesKindShaders = false;  // 0xd734
     // Set: calc culls the decals by the camera's view volume.
-    bool m_CullsDecals;  // 0xd735
+    bool m_CullsDecals = false;  // 0xd735
 };
 
 class DecalRendererOnShadow : public RenderObj, private UtilMixin {

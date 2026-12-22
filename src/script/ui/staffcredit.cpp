@@ -313,7 +313,7 @@ void Manager::load() {
             std::string anime(cols[7].c_str());
             std::string channelStr(cols[8].c_str());
             u32 channel = std::stoi(channelStr, nullptr, 10);
-            addCredit(CREDIT_PART, label, channel, scale, scaleRegion1, baseX);
+            addCredit(CREDIT_PART, label, scale, channel, scaleRegion1, baseX);
         } else if (cols[0].compare(0, 7, "COMPANY") == 0) {
             const char* label = cols[3].c_str();
             std::string scaleStr(cols[4].c_str());
@@ -324,7 +324,7 @@ void Manager::load() {
             std::string anime(cols[7].c_str());
             std::string channelStr(cols[8].c_str());
             u32 channel = std::stoi(channelStr, nullptr, 10);
-            addCredit(CREDIT_COMPANY, label, channel, scale, scaleRegion1, baseX);
+            addCredit(CREDIT_COMPANY, label, scale, channel, scaleRegion1, baseX);
         } else if (cols[0].compare(0, 9, "ONEPERSON") == 0) {
             const char* label = cols[3].c_str();
             std::string scaleStr(cols[4].c_str());
@@ -335,7 +335,7 @@ void Manager::load() {
             std::string anime(cols[7].c_str());
             std::string channelStr(cols[8].c_str());
             u32 channel = std::stoi(channelStr, nullptr, 10);
-            addCredit(CREDIT_ONEPERSON, label, channel, scale, scaleRegion1, baseX);
+            addCredit(CREDIT_ONEPERSON, label, scale, channel, scaleRegion1, baseX);
         } else if (cols[0].compare(0, 10, "TWOPERSONS") == 0) {
             // The base X is column 6; addCredit replaces it with the pair's sides.
             const char* label = cols[3].c_str();
@@ -348,7 +348,7 @@ void Manager::load() {
             std::string anime(cols[7].c_str());
             std::string channelStr(cols[8].c_str());
             u32 channel = std::stoi(channelStr, nullptr, 10);
-            addCredit(CREDIT_TWOPERSONS, label, channel, scale, scaleRegion1, baseX);
+            addCredit(CREDIT_TWOPERSONS, label, scale, channel, scaleRegion1, baseX);
         } else if (cols[0].compare(0, 15, "INTERVAL_HEIGHT") == 0) {
             // A gap given in pixels.
             f32 height = std::stof(cols[RegionColumn(m_Region)], nullptr);
@@ -377,7 +377,7 @@ void Manager::load() {
 // The time an entry of `type` takes before the next, and where its name goes: a pair of names
 // (TWOPERSONS) shares one line, the left name first.
 // 0x71008bc7ac
-void Manager::addCredit(s32 type, const char* label, u32 channel, f32 scale, f32 scaleRegion1, f32 baseX) {
+void Manager::addCredit(s32 type, const char* label, f32 scale, u32 channel, f32 scaleRegion1, f32 baseX) {
     Credit credit;
     if (m_PairCount == 1 && channel == 0) {
         m_PairCount = 0;

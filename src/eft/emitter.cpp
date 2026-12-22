@@ -456,27 +456,99 @@ void ModelEmitter::kill() { m_IsKilled = true; }
 
 namespace {
 
-// Multiplies `matrix` by the rotation of `degree` about the X (0), Y (1) or Z (2) axis; nothing
-// for 0. The same as gfx::Srt's rotation orders.
-inline void MulAxisRotate(nn::util::MatrixRowMajor4x3fType* matrix, s32 axis, f32 degree) {
-    if (degree == 0.0f) {
-        return;
+// nn::util::neon::VectorSinCosEst and MatrixSetRotateXyz as this function has them: the sine
+// polynomial before the cosine one, and the y lanes built as {y, y} and {y, 0} pairs that are
+// multiplied whole (main multiplies {cy, 0} by {1, 0}). The other users of the header's forms
+// match with them, so these stay local.
+inline void LocalSinCos(float32x4_t* pOutSin, float32x4_t* pOutCos, float32x4_t radian) {
+    using namespace ::nn::util::detail;
+    float32x4_t turnsFloat = vmulq_n_f32(radian, Float1Divided2Pi);
+    uint32x4_t isNonNeg = vcgeq_f32(turnsFloat, vdupq_n_f32(0.0f));
+    float32x4_t rounding = vbslq_f32(isNonNeg, vdupq_n_f32(0.5f), vdupq_n_f32(-0.5f));
+    int32x4_t turns = vcvtq_s32_f32(vaddq_f32(turnsFloat, rounding));
+    float32x4_t x = vfmsq_f32(radian, vcvtq_f32_s32(turns), vdupq_n_f32(Float2Pi));
+    uint32x4_t gtPi2 = vcgtq_f32(x, vdupq_n_f32(FloatPiDivided2));
+    x = vbslq_f32(gtPi2, vsubq_f32(vdupq_n_f32(::nn::util::detail::FloatPi), x), x);
+    uint32x4_t ltNegPi2 = vcgtq_f32(vdupq_n_f32(-FloatPiDivided2), x);
+    x = vbslq_f32(ltNegPi2, vsubq_f32(vdupq_n_f32(-::nn::util::detail::FloatPi), x), x);
+    uint32x4_t notReflected = vbicq_u32(vmvnq_u32(ltNegPi2), gtPi2);
+    float32x4_t x2 = vmulq_f32(x, x);
+    float32x4_t sinK0 = vdupq_n_f32(-SinCoefficients[0]);
+    float32x4_t s = vfmaq_f32(vdupq_n_f32(SinCoefficients[1]), x2, sinK0);
+    s = vfmaq_f32(vdupq_n_f32(-SinCoefficients[2]), s, x2);
+    s = vfmaq_f32(vdupq_n_f32(SinCoefficients[3]), s, x2);
+    s = vfmaq_f32(vdupq_n_f32(-SinCoefficients[4]), s, x2);
+    s = vfmaq_f32(vdupq_n_f32(1.0f), s, x2);
+    s = vmulq_f32(x, s);
+    float32x4_t cosK0 = vdupq_n_f32(-CosCoefficients[0]);
+    float32x4_t c = vfmaq_f32(vdupq_n_f32(CosCoefficients[1]), x2, cosK0);
+    c = vfmaq_f32(vdupq_n_f32(-CosCoefficients[2]), c, x2);
+    c = vfmaq_f32(vdupq_n_f32(CosCoefficients[3]), c, x2);
+    c = vfmaq_f32(vdupq_n_f32(-CosCoefficients[4]), c, x2);
+    c = vfmaq_f32(vdupq_n_f32(1.0f), c, x2);
+    c = vbslq_f32(notReflected, c, vnegq_f32(c));
+    *pOutSin = s;
+    *pOutCos = c;
+}
+
+inline float32x4x4_t LocalRotateXyz(float32x4_t radian) {
+    float32x4_t s, c;
+    LocalSinCos(&s, &c, radian);
+    float32x2_t cy = vdup_n_f32(vgetq_lane_f32(c, 1));
+    float32x4_t sx = vdupq_laneq_f32(s, 0);
+    float32x2_t c_hi = vget_high_f32(c);
+    float32x2_t cy_cy = vset_lane_f32(vgetq_lane_f32(c, 1), cy, 1);
+    float32x2_t cy_0 = vset_lane_f32(0.0f, cy, 1);
+    float32x2_t s_hi = vget_high_f32(s);
+    float32x2_t czsz = vzip1_f32(c_hi, s_hi);
+    float32x2_t sy = vdup_n_f32(vgetq_lane_f32(s, 1));
+    float32x2_t sy_0 = vset_lane_f32(0.0f, sy, 1);
+    float32x2_t row0_lo = vmul_f32(czsz, cy_cy);
+    float32x2_t row0_hi = vmul_f32(sy_0, float32x2_t{-1.0f, 0.0f});
+    float32x4_t row0 = vcombine_f32(row0_lo, row0_hi);
+    float32x2_t sy_sy = vset_lane_f32(vgetq_lane_f32(s, 1), sy, 1);
+    float32x2_t q_lo = vmul_f32(sy_sy, czsz);
+    float32x2_t q_hi = vmul_f32(cy_0, float32x2_t{1.0f, 0.0f});
+    float32x4_t cx = vdupq_laneq_f32(c, 0);
+    float32x4_t q = vcombine_f32(q_lo, q_hi);
+    float32x2_t szcz2 = vzip1_f32(s_hi, c_hi);
+    float32x4_t szcz = vcombine_f32(szcz2, vdup_n_f32(0.0f));
+    float32x4_t q_sx = vmulq_f32(q, sx);
+    float32x4_t szcz_cx = vmulq_f32(szcz, cx);
+    float32x4_t szcz_cx_n = vmulq_f32(szcz_cx, float32x4_t{-1.0f, 1.0f, 0.0f, 0.0f});
+    float32x4_t row1 = vaddq_f32(szcz_cx_n, q_sx);
+    float32x4_t szcz_sx = vmulq_f32(szcz, sx);
+    float32x4_t szcz_sx_n = vmulq_f32(szcz_sx, float32x4_t{1.0f, -1.0f, 0.0f, 0.0f});
+    float32x4_t q_cx = vmulq_f32(q, cx);
+    float32x4_t row2 = vaddq_f32(szcz_sx_n, q_cx);
+    float32x4x4_t r;
+    r.val[0] = row0;
+    r.val[1] = row1;
+    r.val[2] = row2;
+    r.val[3] = vdupq_n_f32(0.0f);
+    return r;
+}
+
+// `matrix` times the rotation of `degree` about the X (0), Y (1) or Z (2) axis; `matrix`
+// itself for 0. The same as gfx::Srt's rotation orders.
+inline nn::util::MatrixRowMajor4x3fType MulAxisRotate(nn::util::MatrixRowMajor4x3fType matrix, s32 axis, f32 degree) {
+    if (degree != 0.0f) {
+        f32 radian = degree * (nn::util::detail::FloatPi / nn::util::detail::FloatDegree180);
+        f32 x = axis == 0 ? radian : 0.0f;
+        f32 y = axis == 1 ? radian : 0.0f;
+        f32 z = axis == 2 ? radian : 0.0f;
+        float32x4_t rad = vcombine_f32(float32x2_t{x, y}, float32x2_t{z, 0.0f});
+        float32x4x4_t r = LocalRotateXyz(rad);
+        // MatrixMultiply4x3 written out.
+        float32x4x4_t rows = matrix._m;
+        float32x4x4_t product;
+        product.val[0] = nn::util::neon::VectorTransformNormal(rows.val[0], r);
+        product.val[1] = nn::util::neon::VectorTransformNormal(rows.val[1], r);
+        product.val[2] = nn::util::neon::VectorTransformNormal(rows.val[2], r);
+        product.val[3] = vaddq_f32(r.val[3], nn::util::neon::VectorTransformNormal(rows.val[3], r));
+        matrix._m = product;
     }
-    f32 radian = degree * (nn::util::FloatPi / nn::util::detail::FloatDegree180);
-    float32x4_t rad = vdupq_n_f32(0.0f);
-    switch (axis) {
-    case 0:
-        rad = vsetq_lane_f32(radian, rad, 0);
-        break;
-    case 1:
-        rad = vsetq_lane_f32(radian, rad, 1);
-        break;
-    default:
-        rad = vsetq_lane_f32(radian, rad, 2);
-        break;
-    }
-    float32x4x4_t r = nn::util::neon::MatrixSetRotateXyz(rad);
-    matrix->_m = nn::util::neon::MatrixMultiply4x3(matrix->_m, r);
+    return matrix;
 }
 
 }  // namespace
@@ -485,8 +557,7 @@ inline void MulAxisRotate(nn::util::MatrixRowMajor4x3fType* matrix, s32 axis, f3
 void Srt::setTransform(const nn::util::Vector3fType& translate,
                        const nn::util::Vector3fType& rotate,
                        const nn::util::Vector3fType& scale) {
-    float32x4_t t = translate._v;
-    if (t[0] == 0.0f && t[1] == 0.0f && t[2] == 0.0f &&
+    if (translate._v[0] == 0.0f && translate._v[1] == 0.0f && translate._v[2] == 0.0f &&
         rotate._v[0] == 0.0f && rotate._v[1] == 0.0f && rotate._v[2] == 0.0f &&
         scale._v[0] == 1.0f && scale._v[1] == 1.0f && scale._v[2] == 1.0f) {
         return;
@@ -496,20 +567,30 @@ void Srt::setTransform(const nn::util::Vector3fType& translate,
         m_Matrix->m_Name = "Diff";
     }
     nn::util::MatrixRowMajor4x3fType matrix = nn::util::MatrixRowMajor4x3f::ConstantIdentity;
-    MulAxisRotate(&matrix, 2, rotate._v[2]);
-    MulAxisRotate(&matrix, 1, rotate._v[1]);
-    MulAxisRotate(&matrix, 0, rotate._v[0]);
+    // The translation goes in first: the rotations and the scale apply to it too.
+    matrix._m.val[3] = translate._v;
+    matrix = MulAxisRotate(matrix, 2, rotate._v[2]);
+    matrix = MulAxisRotate(matrix, 1, rotate._v[1]);
+    matrix = MulAxisRotate(matrix, 0, rotate._v[0]);
     if (!(scale._v[0] == 1.0f && scale._v[1] == 1.0f && scale._v[2] == 1.0f)) {
-        float32x4x4_t s;
-        s.val[0] = nn::util::neon::VectorSetLanes(scale._v[0], 0.0f, 0.0f);
-        s.val[1] = nn::util::neon::VectorSetLanes(0.0f, scale._v[1], 0.0f);
-        s.val[2] = nn::util::neon::VectorSetLanes(0.0f, 0.0f, scale._v[2]);
-        s.val[3] = vdupq_n_f32(0.0f);
-        matrix._m = nn::util::neon::MatrixMultiply4x3(matrix._m, s);
+        uint32x4_t s = vreinterpretq_u32_f32(scale._v);
+        float32x4x4_t m;
+        m.val[0] = vreinterpretq_f32_u32(vandq_u32(s, uint32x4_t{0xffffffff, 0, 0, 0}));
+        m.val[1] = vreinterpretq_f32_u32(vandq_u32(s, uint32x4_t{0, 0xffffffff, 0, 0}));
+        m.val[2] = vreinterpretq_f32_u32(vandq_u32(s, uint32x4_t{0, 0, 0xffffffff, 0}));
+        m.val[3] = vdupq_n_f32(0.0f);
+        // MatrixMultiply4x3 written out.
+        float32x4x4_t rows = matrix._m;
+        float32x4x4_t product;
+        product.val[0] = nn::util::neon::VectorTransformNormal(rows.val[0], m);
+        product.val[1] = nn::util::neon::VectorTransformNormal(rows.val[1], m);
+        product.val[2] = nn::util::neon::VectorTransformNormal(rows.val[2], m);
+        product.val[3] = vaddq_f32(m.val[3], nn::util::neon::VectorTransformNormal(rows.val[3], m));
+        matrix._m = product;
     }
-    matrix._m.val[3] = t;
-    m_Matrix->m_Mtx = matrix;
-    *m_Matrix->m_OwnerDirty = true;
+    gfx::SrtOrderMtx43* order = m_Matrix;
+    order->m_Mtx = matrix;
+    *order->m_OwnerDirty = true;
 }
 
 
@@ -656,37 +737,74 @@ static EmitterLight AddSpotLight(Emitter* emitter, const EmitterLightParam* para
 // Points the spot light along the direction the emitter's matrix `matrix` (four rows) and the
 // euler angles (`x`, `y`, `z`) in degrees give: sets the light's azimuth and altitude and the
 // direction from them.
-static void SetSpotLightTarget(gfx::SpotLight* light, const float32x4_t* matrix, f32 x, f32 y, f32 z) {
+inline float32x4x4_t SpotRotateXyz(float32x4_t radian) {
+    using namespace ::nn::util::detail;
+    float32x4_t turnsFloat = vmulq_n_f32(radian, Float1Divided2Pi);
+    uint32x4_t isNonNeg = vcgeq_f32(turnsFloat, vdupq_n_f32(0.0f));
+    float32x4_t rounding = vbslq_f32(isNonNeg, vdupq_n_f32(0.5f), vdupq_n_f32(-0.5f));
+    int32x4_t turns = vcvtq_s32_f32(vaddq_f32(turnsFloat, rounding));
+    float32x4_t x = vfmsq_f32(radian, vcvtq_f32_s32(turns), vdupq_n_f32(Float2Pi));
+    uint32x4_t gtPi2 = vcgtq_f32(x, vdupq_n_f32(FloatPiDivided2));
+    x = vbslq_f32(gtPi2, vsubq_f32(vdupq_n_f32(FloatPi), x), x);
+    uint32x4_t ltNegPi2 = vcgtq_f32(vdupq_n_f32(-FloatPiDivided2), x);
+    x = vbslq_f32(ltNegPi2, vsubq_f32(vdupq_n_f32(-FloatPi), x), x);
+    uint32x4_t notReflected = vbicq_u32(vmvnq_u32(ltNegPi2), gtPi2);
+    float32x4_t x2 = vmulq_f32(x, x);
+    float32x4_t s = vdupq_n_f32(-SinCoefficients[0]);
+    s = vfmaq_f32(vdupq_n_f32(SinCoefficients[1]), s, x2);
+    s = vfmaq_f32(vdupq_n_f32(-SinCoefficients[2]), s, x2);
+    s = vfmaq_f32(vdupq_n_f32(SinCoefficients[3]), s, x2);
+    s = vfmaq_f32(vdupq_n_f32(-SinCoefficients[4]), s, x2);
+    s = vfmaq_f32(vdupq_n_f32(1.0f), s, x2);
+    s = vmulq_f32(x, s);
+    float32x4_t c = vdupq_n_f32(-CosCoefficients[0]);
+    c = vfmaq_f32(vdupq_n_f32(CosCoefficients[1]), c, x2);
+    c = vfmaq_f32(vdupq_n_f32(-CosCoefficients[2]), c, x2);
+    c = vfmaq_f32(vdupq_n_f32(CosCoefficients[3]), c, x2);
+    c = vfmaq_f32(vdupq_n_f32(-CosCoefficients[4]), c, x2);
+    c = vfmaq_f32(vdupq_n_f32(1.0f), c, x2);
+    c = vbslq_f32(notReflected, c, vnegq_f32(c));
+    f32 sx = vgetq_lane_f32(s, 0);
+    f32 sy = vgetq_lane_f32(s, 1);
+    f32 cx = vgetq_lane_f32(c, 0);
+    f32 cy = vgetq_lane_f32(c, 1);
+    float32x2_t cosYY = {cy, cy};
+    float32x2_t cosZw = vget_high_f32(c);
+    float32x2_t sinZw = vget_high_f32(s);
+    float32x2_t czsz = vzip1_f32(cosZw, sinZw);
+    float32x2_t sinY0 = {sy, 0.0f};
+    float32x2_t cosY0 = {cy, 0.0f};
+    float32x2_t qHigh = vmul_f32(cosY0, float32x2_t{1.0f, 0.0f});
+    float32x2_t sinYY = {sy, sy};
+    float32x4_t q = vcombine_f32(vmul_f32(sinYY, czsz), qHigh);
+    float32x2_t szcz2 = vzip1_f32(sinZw, cosZw);
+    float32x4_t szcz = vcombine_f32(szcz2, vdup_n_f32(0.0f));
+    float32x4x4_t m;
+    m.val[0] = vcombine_f32(vmul_f32(czsz, cosYY), vmul_f32(sinY0, float32x2_t{-1.0f, 0.0f}));
+    m.val[1] = vaddq_f32(vmulq_f32(vmulq_n_f32(szcz, cx), float32x4_t{-1.0f, 1.0f, 0.0f, 0.0f}), vmulq_n_f32(q, sx));
+    m.val[2] = vaddq_f32(vmulq_f32(vmulq_n_f32(szcz, sx), float32x4_t{1.0f, -1.0f, 0.0f, 0.0f}), vmulq_n_f32(q, cx));
+    m.val[3] = vdupq_n_f32(0.0f);
+    return m;
+}
+
+// FAKE: noinline keeps ThinLTO from inlining into both callers as main has it out-of-line.
+__attribute__((noinline)) static void SetSpotLightTarget(gfx::SpotLight* light, const float32x4_t* matrix, f32 x, f32 y, f32 z) {
     float32x4_t angles = nn::util::neon::VectorSetLanes(
         nn::util::FloatPi * x / 180.0f,
         nn::util::FloatPi * y / 180.0f,
         nn::util::FloatPi * z / 180.0f);
-    float32x4_t s, c;
-    nn::util::neon::VectorSinCosEst(&s, &c, angles);
-    f32 sx = vgetq_lane_f32(s, 0);
-    f32 sy = vgetq_lane_f32(s, 1);
-    f32 sz = vgetq_lane_f32(s, 2);
-    f32 cx = vgetq_lane_f32(c, 0);
-    f32 cy = vgetq_lane_f32(c, 1);
-    f32 cz = vgetq_lane_f32(c, 2);
-    float32x4x4_t rot;
-    rot.val[0] = nn::util::neon::VectorSet(cy * cz, cy * sz, -sy);
-    rot.val[1] = nn::util::neon::VectorSet(sx * sy * cz - cx * sz, sx * sy * sz + cx * cz, sx * cy);
-    rot.val[2] = nn::util::neon::VectorSet(cx * sy * cz + sx * sz, cx * sy * sz - sx * cz, cx * cy);
-    rot.val[3] = nn::util::neon::VectorZero();
-    // FAKE: the translation row is the matrix's own rather than zero (the direction ignores it),
-    // which keeps the matrix in memory as main has it.
-    float32x4x4_t world = {{matrix[0], matrix[1], matrix[2], matrix[3]}};
+    float32x4x4_t rot = SpotRotateXyz(angles);
+    float32x4x4_t world = *reinterpret_cast<const float32x4x4_t*>(matrix);
     float32x4x4_t combined = nn::util::neon::MatrixMultiply4x3(rot, world);
     float32x4_t direction = nn::util::neon::VectorTransformNormal(
         nn::util::neon::VectorSetLanes(0.0f, 0.0f, 1.0f), combined);
-    f32 horizontal = sqrtf(direction[0] * direction[0] + direction[2] * direction[2]);
-    f32 altitude = nn::util::RadianToDegree(atan2f(direction[1], horizontal));
+    f32 altitude = nn::util::RadianToDegree(
+        atan2f(direction[1], sqrtf(direction[0] * direction[0] + direction[2] * direction[2])));
     f32 azimuth = nn::util::RadianToDegree(atan2f(direction[0], -direction[2]));
     if (azimuth < 0.0f) {
         azimuth += 360.0f;
     }
-    light->setDirection(azimuth, altitude);
+    light->LightBase::setDirection(azimuth, altitude);
 }
 
 // 0x7100929ee0

@@ -14,9 +14,9 @@ void Landing::exit(Party* party) {}
 
 // 0x7100574848
 void Landing::enter(Party* party) {
-    party->changeAnime("ジャンプ着地", 0.0f, 0, false, false);
+    party->changeAnime("ジャンプ着地", 0, 0.0f, false, false);
     if (party->m_StyleFlags & chr::STYLE_SLIT_MODE) {
-        party->changeAnime("ジャンプ着地", 0.0f, 0, false, false);
+        party->changeAnime("ジャンプ着地", 0, 0.0f, false, false);
         party->m_SlitModel->setAnime("ジャンプ着地", true);
     }
     // Landing from a fall squashes the model.

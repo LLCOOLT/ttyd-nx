@@ -45,9 +45,9 @@ void UpdatePuniSystem();
 void InitPuniSystem();
 void CreatePunis(s32 count, const char* name, void (*init)(Puni*), void (*update)(Puni*), void (*draw)(Puni*));
 // The callbacks CreatePunis takes (0x7100842a50, 0x7100840b30, 0x7100842fc0).
-void InitPuniCallback(Puni* puni);
+__attribute__((visibility("hidden"))) void InitPuniCallback(Puni* puni);
 void UpdatePuniCallback(Puni* puni);
-void DrawPuniCallback(Puni* puni);
+__attribute__((visibility("hidden"))) void DrawPuniCallback(Puni* puni);
 // The local word `index` of the group `base` as LswData (0x7100803620, 0x7100803780).
 void GetLswData(const std::string& base, s32 index, LswData* data);
 void SetLswData(const std::string& base, s32 index, const LswData* data);
@@ -68,6 +68,21 @@ extern __attribute__((visibility("hidden"))) const u16 g_PuniMaze17[];
 
 }  // namespace mri
 
+// The number of points of `path` and the end marker that closes it.
+static inline void CountPath(const u32* path, s32* lengthOut, u32* endOut) {
+    u64 length = 0;
+    u32 end;
+again:
+    end = path[length];
+    if (end < 0xfffffffe) {
+        length++;
+        // FAKE: main's loop keeps its test at the top (docs/FAKES.md).
+        FAKE_GOTO(again);
+    }
+    *endOut = end;
+    *lengthOut = static_cast<s32>(length);
+}
+
 // Gives the system the punis' paths, starts it and creates the characters of the puni group.
 // The first call only resets the script work and waits a frame.
 // 0x7100a91a50
@@ -82,32 +97,13 @@ static void Init() {
         return;
     }
     mri::PuniSystem* system = mri::g_PuniSystem;
-    struct PathTable {
-        const u32* paths[mri::PuniSystem::PATH_TABLE_COUNT];
-        s32 lengths[mri::PuniSystem::PATH_TABLE_COUNT];
-        u32 ends[mri::PuniSystem::PATH_TABLE_COUNT];
-    };
     for (s32 i = 0; i < mri::PuniSystem::PATH_TABLE_COUNT; i++) {
-        PathTable* tableA = reinterpret_cast<PathTable*>(system->m_PathsA);
         const u32* path = mri::g_PuniPathsA[i];
-        tableA->paths[i] = path;
-        s32 length = 0;
-        u32 end;
-        while ((end = path[length]) < 0xfffffffe) {
-            length++;
-        }
-        tableA->lengths[i] = length;
-        tableA->ends[i] = end;
-
-        PathTable* tableB = reinterpret_cast<PathTable*>(system->m_PathsB);
+        system->m_PathTables[0].m_Paths[i] = path;
+        CountPath(path, &system->m_PathTables[0].m_Lengths[i], &system->m_PathTables[0].m_Ends[i]);
         path = mri::g_PuniPathsB[i];
-        length = 0;
-        while ((end = path[length]) < 0xfffffffe) {
-            length++;
-        }
-        tableB->ends[i] = end;
-        tableB->lengths[i] = length;
-        tableB->paths[i] = path;
+        system->m_PathTables[1].m_Paths[i] = path;
+        CountPath(path, &system->m_PathTables[1].m_Lengths[i], &system->m_PathTables[1].m_Ends[i]);
     }
     mri::InitPuniSystem();
     mri::CreatePunis(0xd2, name, mri::InitPuniCallback, mri::UpdatePuniCallback,
@@ -336,21 +332,25 @@ static const mri::LswData* PackLswData(mri::LswData* data, const math::Vec3& pos
     return data;
 }
 
-// FAKE: (docs/FAKES.md) PuniSystem::nearestFloor with the first distance taken inside the loop: Exit
-// reads the second floor before the first difference and keeps the distance select first.
+// FAKE: (docs/FAKES.md) PuniSystem::nearestFloor written out step by step: Exit reads the second floor
+// before the first difference, and the last floor before the third one is taken as the nearest.
 static inline f32 NearestFloor(const mri::PuniSystem* system, f32 y) {
     f32 floor = system->m_FloorY[0];
-    f32 distance;
-    for (s32 i = 1; i < 4; i++) {
-        f32 f = system->m_FloorY[i];
-        if (i == 1) distance = std::fabs(y - floor);
-        f32 d = std::fabs(y - f);
-        if (distance > d) {
-            distance = d;
-            floor = f;
-        }
+    f32 f = system->m_FloorY[1];
+    f32 distance = std::fabs(y - floor);
+    f32 d = std::fabs(y - f);
+    if (distance > d) {
+        distance = d;
+        floor = f;
     }
-    return floor;
+    f = system->m_FloorY[2];
+    d = std::fabs(y - f);
+    bool closer = distance > d;
+    if (closer) distance = d;
+    f32 last = system->m_FloorY[3];
+    if (closer) floor = f;
+    d = std::fabs(y - last);
+    return distance > d ? last : floor;
 }
 
 // FAKE: (docs/FAKES.md) the zeroing of the data as two overlapping words, the last first: Exit's
@@ -426,6 +426,12 @@ static void Exit(s32 kind, const as::string& kind2, s32 dir, const as::string& a
     f32 endY = y;
     if ((system->m_MapFlags & 0xf) != 0) {
         // Through a pipe the punis start a little in front of it.
+        // FAKE: (docs/FAKES.md) four empty statements: they lengthen areaname's live range, which decides
+        // the registers of two constants in the loop below.
+        FAKE_BARRIER();
+        FAKE_BARRIER();
+        FAKE_BARRIER();
+        FAKE_BARRIER();
         f32 angle = link->getDirection();
         if (std::strcmp(link->m_Kind.c_str(), "土管：横") == 0) {
             angle += 180.0f;

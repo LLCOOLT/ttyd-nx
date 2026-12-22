@@ -68,10 +68,9 @@ const DarknessEventComponent::MaskType* GetMaskType(const element::Element* e) {
 }
 
 // The two rows of the 2D rotation of a filter shadow's texture: half a turn for type 1, none
-// otherwise (main builds them with its vectorised sine and cosine). Draft: the
-// lanes past the rotation are not checked.
-// The SDK's VectorSinCosEst with its coefficient vectors and polynomial steps in the order
-// main's code schedules them (as Mtx43::SetRotate's copy in src/math/matrix.cpp).
+// otherwise (main builds them with its vectorised sine and cosine).
+// The SDK's VectorSinCosEst with its coefficient vectors and polynomial steps in an order that gives
+// main's operand order in the rotation (as Mtx43::SetRotate's copy in src/math/matrix.cpp).
 inline void VectorSinCosEstLocal(float32x4_t* pOutSin, float32x4_t* pOutCos, float32x4_t radian) {
     using namespace ::nn::util::detail;
     float32x4_t turnsFloat = vmulq_n_f32(radian, Float1Divided2Pi);
@@ -83,29 +82,29 @@ inline void VectorSinCosEstLocal(float32x4_t* pOutSin, float32x4_t* pOutCos, flo
     x = vbslq_f32(gtPi2, vsubq_f32(vdupq_n_f32(::nn::util::detail::FloatPi), x), x);
     uint32x4_t ltNegPi2 = vcgtq_f32(vdupq_n_f32(-FloatPiDivided2), x);
     x = vbslq_f32(ltNegPi2, vsubq_f32(vdupq_n_f32(-::nn::util::detail::FloatPi), x), x);
-    uint32x4_t notReflected = vbicq_u32(vmvnq_u32(ltNegPi2), gtPi2);
-    float32x4_t sv4 = vdupq_n_f32(-SinCoefficients[4]);
-    float32x4_t x2 = vmulq_f32(x, x);
     float32x4_t cv1 = vdupq_n_f32(CosCoefficients[1]);
-    float32x4_t sv2 = vdupq_n_f32(-SinCoefficients[2]);
     float32x4_t cv4 = vdupq_n_f32(-CosCoefficients[4]);
+    float32x4_t sv4 = vdupq_n_f32(-SinCoefficients[4]);
+    float32x4_t sv0 = vdupq_n_f32(-SinCoefficients[0]);
+    float32x4_t sv1 = vdupq_n_f32(SinCoefficients[1]);
+    float32x4_t x2 = vmulq_f32(x, x);
+    uint32x4_t notReflected = vbicq_u32(vmvnq_u32(ltNegPi2), gtPi2);
+    float32x4_t sv2 = vdupq_n_f32(-SinCoefficients[2]);
     float32x4_t sv3 = vdupq_n_f32(SinCoefficients[3]);
+    float32x4_t s = vfmaq_f32(sv1, sv0, x2);
+    float32x4_t cv3 = vdupq_n_f32(CosCoefficients[3]);
     float32x4_t cv0 = vdupq_n_f32(-CosCoefficients[0]);
     float32x4_t cv2 = vdupq_n_f32(-CosCoefficients[2]);
-    float32x4_t sv0 = vdupq_n_f32(-SinCoefficients[0]);
-    float32x4_t cv3 = vdupq_n_f32(CosCoefficients[3]);
-    float32x4_t c = vfmaq_f32(cv1, cv0, x2);
-    float32x4_t sv1 = vdupq_n_f32(SinCoefficients[1]);
-    float32x4_t s = vfmaq_f32(sv1, sv0, x2);
     s = vfmaq_f32(sv2, s, x2);
     s = vfmaq_f32(sv3, s, x2);
+    float32x4_t c = vfmaq_f32(cv1, cv0, x2);
     c = vfmaq_f32(cv2, c, x2);
+    c = vfmaq_f32(cv3, c, x2);
     s = vfmaq_f32(sv4, s, x2);
     s = vfmaq_f32(vdupq_n_f32(1.0f), s, x2);
-    s = vmulq_f32(x, s);
-    c = vfmaq_f32(cv3, c, x2);
     c = vfmaq_f32(cv4, c, x2);
     c = vfmaq_f32(vdupq_n_f32(1.0f), c, x2);
+    s = vmulq_f32(x, s);
     c = vbslq_f32(notReflected, c, vnegq_f32(c));
     *pOutSin = s;
     *pOutCos = c;
@@ -137,10 +136,67 @@ inline void MatrixSetRotateXyz(math::Mtx43& mtx, const math::Vec3& v) {
     mtx._m.val[2] = row2;
 }
 
+// The same estimate as calc() has it: the whole sine first, then the cosine.
+inline void VectorSinCosEstCalc(float32x4_t* pOutSin, float32x4_t* pOutCos, float32x4_t radian) {
+    using namespace ::nn::util::detail;
+    float32x4_t turnsFloat = vmulq_n_f32(radian, Float1Divided2Pi);
+    uint32x4_t isNonNeg = vcgeq_f32(turnsFloat, vdupq_n_f32(0.0f));
+    float32x4_t rounding = vbslq_f32(isNonNeg, vdupq_n_f32(0.5f), vdupq_n_f32(-0.5f));
+    int32x4_t turns = vcvtq_s32_f32(vaddq_f32(turnsFloat, rounding));
+    float32x4_t x = vfmsq_f32(radian, vcvtq_f32_s32(turns), vdupq_n_f32(Float2Pi));
+    uint32x4_t gtPi2 = vcgtq_f32(x, vdupq_n_f32(FloatPiDivided2));
+    x = vbslq_f32(gtPi2, vsubq_f32(vdupq_n_f32(::nn::util::detail::FloatPi), x), x);
+    uint32x4_t ltNegPi2 = vcgtq_f32(vdupq_n_f32(-FloatPiDivided2), x);
+    x = vbslq_f32(ltNegPi2, vsubq_f32(vdupq_n_f32(-::nn::util::detail::FloatPi), x), x);
+    float32x4_t x2 = vmulq_f32(x, x);
+    uint32x4_t notReflected = vbicq_u32(vmvnq_u32(ltNegPi2), gtPi2);
+    float32x4_t s = vfmaq_f32(vdupq_n_f32(SinCoefficients[1]), vdupq_n_f32(-SinCoefficients[0]), x2);
+    s = vfmaq_f32(vdupq_n_f32(-SinCoefficients[2]), s, x2);
+    s = vfmaq_f32(vdupq_n_f32(SinCoefficients[3]), s, x2);
+    s = vfmaq_f32(vdupq_n_f32(-SinCoefficients[4]), s, x2);
+    s = vfmaq_f32(vdupq_n_f32(1.0f), s, x2);
+    s = vmulq_f32(x, s);
+    float32x4_t c = vfmaq_f32(vdupq_n_f32(CosCoefficients[1]), vdupq_n_f32(-CosCoefficients[0]), x2);
+    c = vfmaq_f32(vdupq_n_f32(-CosCoefficients[2]), c, x2);
+    c = vfmaq_f32(vdupq_n_f32(CosCoefficients[3]), c, x2);
+    c = vfmaq_f32(vdupq_n_f32(-CosCoefficients[4]), c, x2);
+    c = vfmaq_f32(vdupq_n_f32(1.0f), c, x2);
+    c = vbslq_f32(notReflected, c, vnegq_f32(c));
+    *pOutSin = s;
+    *pOutCos = c;
+}
+
+inline void MatrixSetRotateXyzCalc(math::Mtx43& mtx, const math::Vec3& v) {
+    float32x4_t s, c;
+    VectorSinCosEstCalc(&s, &c, v._v);
+    f32 sx = vgetq_lane_f32(s, 0);
+    f32 sy = vgetq_lane_f32(s, 1);
+    f32 sz = vgetq_lane_f32(s, 2);
+    f32 cx = vgetq_lane_f32(c, 0);
+    f32 cy = vgetq_lane_f32(c, 1);
+    f32 cz = vgetq_lane_f32(c, 2);
+    float32x2_t sinZw = vget_high_f32(s);
+    float32x2_t cosZw = vget_high_f32(c);
+    float32x2_t czsz = vzip_f32(cosZw, sinZw).val[0];
+    float32x4_t szcz = vcombine_f32(vzip_f32(sinZw, cosZw).val[0], vdup_n_f32(0.0f));
+    float32x2_t sinY0 = {sy, 0.0f};
+    float32x2_t cosYY = {cy, cy};
+    float32x2_t cosY0 = {cy, 0.0f};
+    float32x2_t sinYY = {sy, sy};
+    float32x4_t q = vcombine_f32(vmul_f32(sinYY, czsz), vmul_f32(cosY0, float32x2_t{1.0f, 0.0f}));
+    float32x4_t row1 = vaddq_f32(vmulq_f32(vmulq_n_f32(szcz, cx), float32x4_t{-1.0f, 1.0f, 0.0f, 0.0f}), vmulq_n_f32(q, sx));
+    float32x4_t row2 = vaddq_f32(vmulq_f32(vmulq_n_f32(szcz, sx), float32x4_t{1.0f, -1.0f, 0.0f, 0.0f}), vmulq_n_f32(q, cx));
+    mtx._m.val[0] = vcombine_f32(vmul_f32(czsz, cosYY), vmul_f32(sinY0, float32x2_t{-1.0f, 0.0f}));
+    mtx._m.val[1] = row1;
+    mtx._m.val[2] = row2;
+}
+
 __attribute__((noinline)) void MakeShadowTexRotate(f32* row0, f32* row1, s32 type) {
     math::Mtx43 mtx;
-    MatrixSetRotateXyz(mtx, math::Vec3(0.0f, 0.0f, type == 1 ? nn::util::FloatPi : 0.0f));
-    mtx.SetTranslate(math::Vec3(0.0f, type == 1 ? 1.0f : 0.0f, 0.0f));
+    f32 angle = type == 1 ? nn::util::FloatPi : 0.0f;
+    f32 offset = type == 1 ? 1.0f : 0.0f;
+    MatrixSetRotateXyz(mtx, math::Vec3(0.0f, 0.0f, angle));
+    mtx.SetTranslate(math::Vec3(0.0f, offset, 0.0f));
     mtx.Inverse();
     row0[0] = vgetq_lane_f32(mtx._m.val[0], 0);
     row0[1] = vgetq_lane_f32(mtx._m.val[1], 0);
@@ -260,7 +316,7 @@ void DarknessFilter::EventPlayer::play(Params* params, EventState* state) {
                     f32 blended = (1.0f - rate) * change.m_Start + rate * change.m_End;
                     m_SubRenderName = name;
                     m_SubRenderValue = blended;
-                    g_Manager->m_Renderer->changeSubRenderParamsDirect(std::move(name), false, blended);
+                    g_Manager->m_Renderer->changeSubRenderParamsDirect(std::move(name), blended, false);
                 }
             }
         }
@@ -298,12 +354,7 @@ math::Mtx44 DecalShadowProjection() {
 }
 
 // Stores the matrix transposed, as the shaders read it (four columns of four).
-void StoreTransposed(f32* out, math::Mtx44 matrix) {
-    matrix.Transpose();
-    for (s32 i = 0; i < 4; i++) {
-        vst1q_f32(out + i * 4, matrix._m.val[i]);
-    }
-}
+void StoreTransposed(f32* out, const math::Mtx44& matrix) { vst4q_f32(out, matrix._m); }
 
 }  // namespace
 
@@ -318,7 +369,8 @@ void DarknessFilter::calc() {
         nn::gfx::ResTextureFile* textures = nn::gfx::ResTextureFile::ResCast(loaded->m_File->getData());
         for (s32 i = 0; i < textures->GetTextureCount(); i++) {
             s32 index = textures->FindTextureIndex(textures->GetTextureName(i));
-            loaded->m_Contents.push_back(textures->GetResTexture(index)->GetUserDescriptorSlot());
+            nn::gfx::DescriptorSlot slot = textures->GetResTexture(index)->GetUserDescriptorSlot();
+            loaded->m_Contents.push_back(slot);
         }
         loaded->m_IsSetUp = true;
     }
@@ -336,157 +388,173 @@ void DarknessFilter::calc() {
     ScreenSpaceObj::calc();
 
     ParamBlock* params = m_ParamBuffer.map<ParamBlock>();
-    const Params& applied = m_Applied;
-    f32* colors[4] = {params->m_ShadowMulColorDefault, params->m_ShadowMulColorPeraChara,
-                      params->m_ShadowMulColorBackground, params->m_CascadeEyePosition};
-    const nn::util::Vector3fType* sources[4] = {&applied.m_ShadowMulColorDefault, &applied.m_ShadowMulColorPeraChara,
-                                                &applied.m_ShadowMulColorBackground, &applied.m_CascadeEyePosition};
-    for (s32 i = 0; i < 4; i++) {
-        colors[i][0] = vgetq_lane_f32(sources[i]->_v, 0);
-        colors[i][1] = vgetq_lane_f32(sources[i]->_v, 1);
-        colors[i][2] = vgetq_lane_f32(sources[i]->_v, 2);
-        colors[i][3] = 1.0f;
-    }
-    params->m_ShadowCascadeSplitSquared = applied.m_ShadowCascadeSplit * applied.m_ShadowCascadeSplit;
-    params->m_FilterShadow0Progress = m_EventState.m_FilterShadowProgress[0];
-    params->m_FilterShadow1Progress = m_EventState.m_FilterShadowProgress[1];
-    params->m_Frame = m_EventState.m_Frame;
-    params->m_FilterShadow0TexScale[0] = applied.m_FilterShadows[0].m_TexScaleX;
-    params->m_FilterShadow0TexScale[1] = applied.m_FilterShadows[0].m_TexScaleY;
-    params->m_FilterShadow1TexScale[0] = applied.m_FilterShadows[1].m_TexScaleX;
-    params->m_FilterShadow1TexScale[1] = applied.m_FilterShadows[1].m_TexScaleY;
-    MakeShadowTexRotate(params->m_FilterShadow0TexRotate.m_Row0, params->m_FilterShadow0TexRotate.m_Row1,
-                        applied.m_FilterShadows[0].m_Type);
-    MakeShadowTexRotate(params->m_FilterShadow1TexRotate.m_Row0, params->m_FilterShadow1TexRotate.m_Row1,
-                        applied.m_FilterShadows[1].m_Type);
+    if (params != nullptr) {
+        const Params& applied = m_Applied;
+        vst1q_f32(params->m_ShadowMulColorDefault,
+                  nn::util::neon::VectorSet(vgetq_lane_f32(applied.m_ShadowMulColorDefault._v, 0),
+                                            vgetq_lane_f32(applied.m_ShadowMulColorDefault._v, 1),
+                                            vgetq_lane_f32(applied.m_ShadowMulColorDefault._v, 2), 1.0f));
+        vst1q_f32(params->m_ShadowMulColorPeraChara,
+                  nn::util::neon::VectorSet(vgetq_lane_f32(applied.m_ShadowMulColorPeraChara._v, 0),
+                                            vgetq_lane_f32(applied.m_ShadowMulColorPeraChara._v, 1),
+                                            vgetq_lane_f32(applied.m_ShadowMulColorPeraChara._v, 2), 1.0f));
+        vst1q_f32(params->m_ShadowMulColorBackground,
+                  nn::util::neon::VectorSet(vgetq_lane_f32(applied.m_ShadowMulColorBackground._v, 0),
+                                            vgetq_lane_f32(applied.m_ShadowMulColorBackground._v, 1),
+                                            vgetq_lane_f32(applied.m_ShadowMulColorBackground._v, 2), 1.0f));
+        vst1q_f32(params->m_CascadeEyePosition,
+                  nn::util::neon::VectorSet(vgetq_lane_f32(applied.m_CascadeEyePosition._v, 0),
+                                            vgetq_lane_f32(applied.m_CascadeEyePosition._v, 1),
+                                            vgetq_lane_f32(applied.m_CascadeEyePosition._v, 2), 1.0f));
+        params->m_ShadowCascadeSplitSquared = applied.m_ShadowCascadeSplit * applied.m_ShadowCascadeSplit;
+        params->m_FilterShadow0Progress = m_EventState.m_FilterShadowProgress[0];
+        params->m_FilterShadow1Progress = m_EventState.m_FilterShadowProgress[1];
+        params->m_Frame = m_EventState.m_Frame;
+        params->m_FilterShadow0TexScale[0] = applied.m_FilterShadows[0].m_TexScaleX;
+        params->m_FilterShadow0TexScale[1] = applied.m_FilterShadows[0].m_TexScaleY;
+        params->m_FilterShadow1TexScale[0] = applied.m_FilterShadows[1].m_TexScaleX;
+        params->m_FilterShadow1TexScale[1] = applied.m_FilterShadows[1].m_TexScaleY;
+        MakeShadowTexRotate(params->m_FilterShadow0TexRotate.m_Row0, params->m_FilterShadow0TexRotate.m_Row1,
+                            applied.m_FilterShadows[0].m_Type);
+        MakeShadowTexRotate(params->m_FilterShadow1TexRotate.m_Row0, params->m_FilterShadow1TexRotate.m_Row1,
+                            applied.m_FilterShadows[1].m_Type);
 
-    // Each decal shadow is a view from a point the event slides along a line, through the same
-    // small orthographic projection. The horizontal one looks straight down, with its up turned by
-    // its angle about y; the vertical one looks along -z, with its up turned about z.
-    const math::Mtx44 projection = DecalShadowProjection();
-    const math::Vec3 forward(0.0f, 0.0f, -1.0f);
-    const math::Vec3 up(0.0f, 1.0f, 0.0f);
-    {
-        f32 angle = nn::util::DegreeToRadian(applied.m_DecalHShadowAngleDeg);
-        math::Mtx43 turn;
-        MatrixSetRotateXyz(turn, math::Vec3(0.0f, angle, 0.0f));
-        math::Mtx43 lookDown;
-        MatrixSetRotateXyz(lookDown, math::Vec3(-nn::util::FloatPi * 0.5f, angle, 0.0f));
-        math::Vec3 eye = turn.TransformNormal(forward) * m_EventState.m_DecalHProgress;
-        math::Vec3 target = eye + lookDown.TransformNormal(forward);
-        math::Mtx43 view;
-        nn::util::neon::MatrixLookAtRightHanded(&view._m, eye._v, target._v, lookDown.TransformNormal(up)._v);
-        StoreTransposed(params->m_DecalHShadowViewProj, view * projection);
-    }
-    {
-        f32 angle = nn::util::DegreeToRadian(applied.m_DecalVShadowAngleDeg);
-        math::Mtx43 turn;
-        MatrixSetRotateXyz(turn, math::Vec3(0.0f, 0.0f, angle));
-        math::Vec3 eye = turn.TransformNormal(forward) * m_EventState.m_DecalVProgress;
-        math::Vec3 target = eye + forward;
-        math::Mtx43 view;
-        nn::util::neon::MatrixLookAtRightHanded(&view._m, eye._v, target._v, turn.TransformNormal(up)._v);
-        StoreTransposed(params->m_DecalVShadowViewProj, view * projection);
-    }
+        // Each decal shadow is a view from a point the event slides along a line, through the same
+        // small orthographic projection. The horizontal one looks straight down, with its up turned by
+        // its angle about y; the vertical one looks along -z, with its up turned about z.
+        const math::Mtx44 projection = DecalShadowProjection();
+        const math::Vec3 forward(0.0f, 0.0f, -1.0f);
+        const math::Vec3 up(0.0f, 1.0f, 0.0f);
+        {
+            const f32 deg = applied.m_DecalHShadowAngleDeg;
+            const f32 pitch = -nn::util::FloatPi * 0.5f;
+            f32 angle = nn::util::DegreeToRadian(deg);
+            math::Mtx43 turn;
+            MatrixSetRotateXyzCalc(turn, math::Vec3(0.0f, angle, 0.0f));
+            math::Mtx43 lookDown;
+            MatrixSetRotateXyzCalc(lookDown, math::Vec3(pitch, angle, 0.0f));
+            math::Vec3 eye = turn.TransformNormal(forward) * m_EventState.m_DecalHProgress;
+            math::Vec3 target = eye + lookDown.TransformNormal(forward);
+            math::Mtx43 view;
+            nn::util::neon::MatrixLookAtRightHanded(&view._m, eye._v, target._v, lookDown.TransformNormal(up)._v);
+            StoreTransposed(params->m_DecalHShadowViewProj, view * projection);
+        }
+        {
+            f32 angle = nn::util::DegreeToRadian(applied.m_DecalVShadowAngleDeg);
+            math::Mtx43 turn;
+            MatrixSetRotateXyzCalc(turn, math::Vec3(0.0f, 0.0f, angle));
+            math::Vec3 eye = turn.TransformNormal(up) * m_EventState.m_DecalVProgress;
+            math::Vec3 target = eye + forward;
+            math::Mtx43 view;
+            nn::util::neon::MatrixLookAtRightHanded(&view._m, eye._v, target._v, turn.TransformNormal(up)._v);
+            StoreTransposed(params->m_DecalVShadowViewProj, view * projection);
+        }
 
-    params->m_DecalHShadowHeight = applied.m_DecalHShadowHeight;
-    params->m_DecalShadowWaveParam[0] = applied.m_DecalShadowWaveParam[0];
-    params->m_DecalShadowWaveParam[1] = applied.m_DecalShadowWaveParam[1];
-    params->m_DecalShadowWaveParam[2] = applied.m_DecalShadowWaveParam[2];
-    params->m_DecalHShadowInvTexScaleX = 1.0f / applied.m_DecalHShadowTexScaleX;
-    params->m_DecalHShadowInvTexScaleY = 1.0f / applied.m_DecalHShadowTexScaleY;
-    params->m_DecalVShadowInvTexScaleX = 1.0f / applied.m_DecalVShadowTexScaleX;
-    params->m_DecalVShadowInvTexScaleY = 1.0f / applied.m_DecalVShadowTexScaleY;
-    params->m_TexFrame = static_cast<f32>(m_EventState.m_TexFrame % applied.m_TexAnimCount);
-    params->m_DecalShadowTexAnimFrameOffset = static_cast<f32>(applied.m_DecalShadowTexAnimFrameOffset);
-    params->m_FilterShadowTexAnimFrameOffset = static_cast<f32>(applied.m_FilterShadowTexAnimFrameOffset);
-    params->m_TexAnimCount = static_cast<f32>(applied.m_TexAnimCount);
-    params->m_TexRegionU = applied.m_TexRegionU;
-    params->m_DecalYNoiseIntensity = applied.m_DecalYNoiseIntensity;
-    params->m_TexValueMin = applied.m_TexValueMin;
-    params->m_NormalCorrectDarknessExp = applied.m_NormalCorrectDarknessExp;
-    params->m_FilterShadowWaveParam[0] = applied.m_FilterShadowWaveParam[0];
-    params->m_FilterShadowWaveParam[1] = applied.m_FilterShadowWaveParam[1];
-    params->m_FilterShadowWaveParam[2] = applied.m_FilterShadowWaveParam[2];
-    params->pad_16c = 0.0f;
-    params->m_FilterLayer0Offset = applied.m_FilterLayers[0].m_Offset;
-    params->m_FilterLayer0UseMirror = Flag(applied.m_FilterLayers[0].m_UseMirror);
-    params->m_FilterLayer1Offset = applied.m_FilterLayers[1].m_Offset;
-    params->m_FilterLayer1UseMirror = Flag(applied.m_FilterLayers[1].m_UseMirror);
-    params->m_FilterLayerCount = static_cast<f32>(applied.m_FilterLayerCount);
-    params->m_ShadowCount = static_cast<f32>(applied.m_ShadowCount);
-    params->m_FilterYNoiseIntensity = applied.m_FilterYNoiseIntensity;
-    params->m_FilterWaveGradation = applied.m_FilterWave.m_Gradation;
-    params->m_FilterWaveOffset = applied.m_FilterWave.m_Offset;
-    params->m_FilterWaveFrequency = applied.m_FilterWave.m_Frequency;
-    params->m_FilterWaveAmplitude = applied.m_FilterWave.m_Amplitude;
-    params->m_FilterWaveSpeed = applied.m_FilterWave.m_Speed;
-    params->m_FilterWaveGradationExp = applied.m_FilterWave.m_GradationExp;
-    params->m_FilterLayerOffset = applied.m_FilterLayer.m_Offset;
-    params->m_FilterLayerUseMirror = Flag(applied.m_FilterLayer.m_UseMirror);
-    params->m_DecalLayerOffset = applied.m_DecalLayer.m_Offset;
-    params->m_DecalLayer0Offset = applied.m_DecalLayers[0].m_Offset;
-    params->m_DecalLayer0UseMirror = Flag(applied.m_DecalLayers[0].m_UseMirror);
-    params->m_DecalLayer1Offset = applied.m_DecalLayers[1].m_Offset;
-    params->m_DecalLayer1UseMirror = Flag(applied.m_DecalLayers[1].m_UseMirror);
-    params->m_DecalLayerCount = static_cast<f32>(applied.m_DecalLayerCount);
-    params->m_DecalWaveOffset = applied.m_DecalWave.m_Offset;
-    params->m_DecalWaveFrequency = applied.m_DecalWave.m_Frequency;
-    params->m_DecalWaveAmplitude = applied.m_DecalWave.m_Amplitude;
-    params->m_DecalWaveSpeed = applied.m_DecalWave.m_Speed;
-    params->m_DecalWaveGradation = applied.m_DecalWave.m_Gradation;
-    params->m_DecalWaveGradationExp = applied.m_DecalWave.m_GradationExp;
-    params->m_DecalLayerUseMirror = Flag(applied.m_DecalLayer.m_UseMirror);
-    // The event tracks, each followed by the velocity range of the filter or of the decal.
-    params->m_FilterShadow0Elapsed = m_EventState.m_FilterShadowTracks[0].m_Elapsed;
-    params->m_FilterShadow0Slope = m_EventState.m_FilterShadowTracks[0].m_Slope;
-    params->m_FilterMaxMulVelocity = applied.m_FilterMulVelocity.m_Max;
-    params->m_FilterMinMulVelocity = applied.m_FilterMulVelocity.m_Min;
-    params->m_FilterShadow1Elapsed = m_EventState.m_FilterShadowTracks[1].m_Elapsed;
-    params->m_FilterShadow1Slope = m_EventState.m_FilterShadowTracks[1].m_Slope;
-    params->m_FilterMaxMulVelocity2 = applied.m_FilterMulVelocity.m_Max;
-    params->m_FilterMinMulVelocity2 = applied.m_FilterMulVelocity.m_Min;
-    params->m_DecalHShadowElapsed = m_EventState.m_DecalHTrack.m_Elapsed;
-    params->m_DecalHShadowSlope = m_EventState.m_DecalHTrack.m_Slope;
-    params->m_DecalMaxMulVelocity = applied.m_DecalMulVelocity.m_Max;
-    params->m_DecalMinMulVelocity = applied.m_DecalMulVelocity.m_Min;
-    params->m_DecalVShadowElapsed = m_EventState.m_DecalVTrack.m_Elapsed;
-    params->m_DecalVShadowSlope = m_EventState.m_DecalVTrack.m_Slope;
-    params->m_DecalMaxMulVelocity2 = applied.m_DecalMulVelocity.m_Max;
-    params->m_DecalMinMulVelocity2 = applied.m_DecalMulVelocity.m_Min;
-    params->m_FilterWaveEnable = Flag(applied.m_FilterWave.m_Enable);
-    params->m_DecalWaveEnable = Flag(applied.m_DecalWave.m_Enable);
-    params->m_EnableKeepTexAspect = Flag(applied.m_EnableKeepTexAspect);
-    params->m_FilterLayer2Offset = applied.m_FilterLayers[2].m_Offset;
-    params->m_FilterLayer2UseMirror = Flag(applied.m_FilterLayers[2].m_UseMirror);
-    params->m_DecalLayer2Offset = applied.m_DecalLayers[2].m_Offset;
-    params->m_DecalLayer2UseMirror = Flag(applied.m_DecalLayers[2].m_UseMirror);
-    params->m_FilterLayerOffsetV = applied.m_FilterLayer.m_OffsetV;
-    params->m_FilterLayer0OffsetV = applied.m_FilterLayers[0].m_OffsetV;
-    params->m_FilterLayer1OffsetV = applied.m_FilterLayers[1].m_OffsetV;
-    params->m_FilterLayer2OffsetV = applied.m_FilterLayers[2].m_OffsetV;
-    params->m_DecalLayerOffsetV = applied.m_DecalLayer.m_OffsetV;
-    params->m_DecalLayer0OffsetV = applied.m_DecalLayers[0].m_OffsetV;
-    params->m_DecalLayer1OffsetV = applied.m_DecalLayers[1].m_OffsetV;
-    params->m_DecalLayer2OffsetV = applied.m_DecalLayers[2].m_OffsetV;
-    m_ParamBuffer.unmap();
+        params->m_DecalHShadowHeight = applied.m_DecalHShadowHeight;
+        params->m_DecalShadowWaveParam[0] = applied.m_DecalShadowWaveParam[0];
+        params->m_DecalShadowWaveParam[1] = applied.m_DecalShadowWaveParam[1];
+        params->m_DecalShadowWaveParam[2] = applied.m_DecalShadowWaveParam[2];
+        params->m_DecalHShadowInvTexScaleX = 1.0f / applied.m_DecalHShadowTexScaleX;
+        params->m_DecalHShadowInvTexScaleY = 1.0f / applied.m_DecalHShadowTexScaleY;
+        params->m_DecalVShadowInvTexScaleX = 1.0f / applied.m_DecalVShadowTexScaleX;
+        params->m_DecalVShadowInvTexScaleY = 1.0f / applied.m_DecalVShadowTexScaleY;
+        params->m_TexFrame = static_cast<f32>(m_EventState.m_TexFrame % applied.m_TexAnimCount);
+        params->m_DecalShadowTexAnimFrameOffset = static_cast<f32>(applied.m_DecalShadowTexAnimFrameOffset);
+        params->m_FilterShadowTexAnimFrameOffset = static_cast<f32>(applied.m_FilterShadowTexAnimFrameOffset);
+        params->m_TexAnimCount = static_cast<f32>(applied.m_TexAnimCount);
+        params->m_TexRegionU = applied.m_TexRegionU;
+        params->m_DecalYNoiseIntensity = applied.m_DecalYNoiseIntensity;
+        params->m_TexValueMin = applied.m_TexValueMin;
+        params->m_NormalCorrectDarknessExp = applied.m_NormalCorrectDarknessExp;
+        params->m_FilterShadowWaveParam[0] = applied.m_FilterShadowWaveParam[0];
+        params->m_FilterShadowWaveParam[1] = applied.m_FilterShadowWaveParam[1];
+        params->m_FilterShadowWaveParam[2] = applied.m_FilterShadowWaveParam[2];
+        params->pad_16c = 0.0f;
+        params->m_FilterLayer0Offset = applied.m_FilterLayers[0].m_Offset;
+        params->m_FilterLayer0UseMirror = Flag(applied.m_FilterLayers[0].m_UseMirror);
+        params->m_FilterLayer1Offset = applied.m_FilterLayers[1].m_Offset;
+        params->m_FilterLayer1UseMirror = Flag(applied.m_FilterLayers[1].m_UseMirror);
+        params->m_FilterLayerCount = static_cast<f32>(applied.m_FilterLayerCount);
+        params->m_ShadowCount = static_cast<f32>(applied.m_ShadowCount);
+        params->m_FilterYNoiseIntensity = applied.m_FilterYNoiseIntensity;
+        params->m_FilterWaveGradation = applied.m_FilterWave.m_Gradation;
+        params->m_FilterWaveOffset = applied.m_FilterWave.m_Offset;
+        params->m_FilterWaveFrequency = applied.m_FilterWave.m_Frequency;
+        params->m_FilterWaveAmplitude = applied.m_FilterWave.m_Amplitude;
+        params->m_FilterWaveSpeed = applied.m_FilterWave.m_Speed;
+        params->m_FilterWaveGradationExp = applied.m_FilterWave.m_GradationExp;
+        params->m_DecalLayer0Offset = applied.m_DecalLayers[0].m_Offset;
+        params->m_DecalLayer0UseMirror = Flag(applied.m_DecalLayers[0].m_UseMirror);
+        params->m_DecalLayer1Offset = applied.m_DecalLayers[1].m_Offset;
+        params->m_DecalLayer1UseMirror = Flag(applied.m_DecalLayers[1].m_UseMirror);
+        params->m_DecalLayerCount = static_cast<f32>(applied.m_DecalLayerCount);
+        params->m_DecalWaveOffset = applied.m_DecalWave.m_Offset;
+        params->m_DecalWaveFrequency = applied.m_DecalWave.m_Frequency;
+        params->m_DecalWaveAmplitude = applied.m_DecalWave.m_Amplitude;
+        params->m_DecalWaveSpeed = applied.m_DecalWave.m_Speed;
+        params->m_DecalWaveGradation = applied.m_DecalWave.m_Gradation;
+        params->m_DecalWaveGradationExp = applied.m_DecalWave.m_GradationExp;
+        params->m_FilterLayerOffset = applied.m_FilterLayer.m_Offset;
+        params->m_FilterLayerUseMirror = Flag(applied.m_FilterLayer.m_UseMirror);
+        params->m_DecalLayerOffset = applied.m_DecalLayer.m_Offset;
+        params->m_DecalLayerUseMirror = Flag(applied.m_DecalLayer.m_UseMirror);
+        // The event tracks, each followed by the velocity range of the filter or of the decal.
+        params->m_FilterShadow0Elapsed = m_EventState.m_FilterShadowTracks[0].m_Elapsed;
+        params->m_FilterShadow0Slope = m_EventState.m_FilterShadowTracks[0].m_Slope;
+        params->m_FilterMaxMulVelocity = applied.m_FilterMulVelocity.m_Max;
+        params->m_FilterMinMulVelocity = applied.m_FilterMulVelocity.m_Min;
+        params->m_FilterShadow1Elapsed = m_EventState.m_FilterShadowTracks[1].m_Elapsed;
+        params->m_FilterShadow1Slope = m_EventState.m_FilterShadowTracks[1].m_Slope;
+        params->m_FilterMaxMulVelocity2 = applied.m_FilterMulVelocity.m_Max;
+        params->m_FilterMinMulVelocity2 = applied.m_FilterMulVelocity.m_Min;
+        params->m_DecalHShadowElapsed = m_EventState.m_DecalHTrack.m_Elapsed;
+        params->m_DecalHShadowSlope = m_EventState.m_DecalHTrack.m_Slope;
+        params->m_DecalMaxMulVelocity = applied.m_DecalMulVelocity.m_Max;
+        params->m_DecalMinMulVelocity = applied.m_DecalMulVelocity.m_Min;
+        params->m_DecalVShadowElapsed = m_EventState.m_DecalVTrack.m_Elapsed;
+        params->m_DecalVShadowSlope = m_EventState.m_DecalVTrack.m_Slope;
+        params->m_DecalMaxMulVelocity2 = applied.m_DecalMulVelocity.m_Max;
+        params->m_DecalMinMulVelocity2 = applied.m_DecalMulVelocity.m_Min;
+        params->m_FilterWaveEnable = Flag(applied.m_FilterWave.m_Enable);
+        params->m_DecalWaveEnable = Flag(applied.m_DecalWave.m_Enable);
+        params->m_EnableKeepTexAspect = Flag(applied.m_EnableKeepTexAspect);
+        params->m_FilterLayer2Offset = applied.m_FilterLayers[2].m_Offset;
+        params->m_FilterLayer2UseMirror = Flag(applied.m_FilterLayers[2].m_UseMirror);
+        params->m_DecalLayer2Offset = applied.m_DecalLayers[2].m_Offset;
+        params->m_DecalLayer2UseMirror = Flag(applied.m_DecalLayers[2].m_UseMirror);
+        params->m_FilterLayerOffsetV = applied.m_FilterLayer.m_OffsetV;
+        params->m_FilterLayer0OffsetV = applied.m_FilterLayers[0].m_OffsetV;
+        params->m_FilterLayer1OffsetV = applied.m_FilterLayers[1].m_OffsetV;
+        params->m_FilterLayer2OffsetV = applied.m_FilterLayers[2].m_OffsetV;
+        params->m_DecalLayerOffsetV = applied.m_DecalLayer.m_OffsetV;
+        params->m_DecalLayer0OffsetV = applied.m_DecalLayers[0].m_OffsetV;
+        params->m_DecalLayer1OffsetV = applied.m_DecalLayers[1].m_OffsetV;
+        params->m_DecalLayer2OffsetV = applied.m_DecalLayers[2].m_OffsetV;
+        m_ParamBuffer.unmap();
+    }
 
     // The lit circles are the dark flames: the point lights of the enabled light groups that have
     // the alternative falloff (ParamD8).
+    const std::vector<std::shared_ptr<LightGroup>>& groups = m_Manager->m_Renderer->m_LightGroups;
     for (s32 i = 0; i < LIGHT_COUNT; i++) {
-        m_Lights[i].m_Position = nn::util::Vector3f::ConstantZero;
+        m_Lights[i].m_Position._v = nn::util::Vector3f::ConstantZero._v;
         m_Lights[i].m_Radius = 0.0f;
     }
     s32 lightCount = 0;
-    const std::vector<std::shared_ptr<LightGroup>>& groups = m_Manager->m_Renderer->m_LightGroups;
-    for (std::vector<std::shared_ptr<LightGroup>>::const_iterator group = groups.begin();
-         group != groups.end() && lightCount < LIGHT_COUNT; ++group) {
-        if (!(*group)->m_IsEnabled) {
+    for (const std::shared_ptr<LightGroup>& groupPtr : groups) {
+        if (static_cast<u32>(lightCount) >= LIGHT_COUNT) {
+            break;
+        }
+        LightGroup* group = groupPtr.get();
+        if (!group->m_IsEnabled) {
             continue;
         }
-        for (const std::shared_ptr<LightInfo>& light : (*group)->m_Lights) {
-            if (!light->m_Visible || !(light->m_Intensity > 0.0f) || !(light->m_AnimIntensity > 0.0f) ||
-                !(light->m_IntensitySubMul > 0.0f)) {
+        size_t count = group->m_Lights.size();
+        for (size_t j = 0; j < count; j++) {
+            const std::shared_ptr<LightInfo>& light = group->m_Lights[j];
+            bool lit = light->m_Visible && light->m_Intensity > 0.0f && light->m_AnimIntensity > 0.0f &&
+                       light->m_IntensitySubMul > 0.0f;
+            if (!lit && light->m_ParamD8 != 0) {
                 continue;
             }
             if (light->m_Type != LightInfo::TYPE_POINT || light->m_ParamD8 == 0) {
@@ -497,7 +565,7 @@ void DarknessFilter::calc() {
             if (light->m_RadiusScale) {
                 // Scaled by its bone, but kept within a range.
                 f32 maxRadius = light->m_Type == LightInfo::TYPE_SPOT ? 1000.0f : 200.0f;
-                radius = std::fmax(light->m_OuterRadius * light->m_RadiusScaleFactor, 0.02f);
+                radius = std::max(light->m_OuterRadius * light->m_RadiusScaleFactor, 0.02f);
                 if (radius > maxRadius) {
                     radius = maxRadius;
                 }
@@ -510,19 +578,30 @@ void DarknessFilter::calc() {
     }
 
     ModelBlock* model = m_ModelBuffer.map<ModelBlock>();
-    for (s32 i = 0; i < LIGHT_COUNT; i++) {
-        model->m_Lights[i][0] = vgetq_lane_f32(m_Lights[i].m_Position._v, 0);
-        model->m_Lights[i][1] = vgetq_lane_f32(m_Lights[i].m_Position._v, 1);
-        model->m_Lights[i][2] = vgetq_lane_f32(m_Lights[i].m_Position._v, 2);
-        model->m_Lights[i][3] = m_Lights[i].m_Radius;
+    if (model == nullptr) {
+        return;
     }
-    model->m_CustomFadeEnable = Flag(m_CustomFadeEnable);
-    model->m_FadeWidth = m_FadeWidth;
-    model->m_FadeExp = m_FadeExp;
-    model->m_LightIntensity = m_LightIntensity;
-    model->m_EnableSpecialLightIntensity = Flag(m_EnableSpecialLightIntensity);
-    model->m_SpecialMaterialId = static_cast<f32>(m_SpecialMaterialId);
-    model->m_SpecialLightIntensity = m_SpecialLightIntensity;
+    for (s32 i = 0; i < LIGHT_COUNT; i++) {
+        vst1q_f32(model->m_Lights[i],
+                  nn::util::neon::VectorSet(vgetq_lane_f32(m_Lights[i].m_Position._v, 0),
+                                            vgetq_lane_f32(m_Lights[i].m_Position._v, 1),
+                                            vgetq_lane_f32(m_Lights[i].m_Position._v, 2), m_Lights[i].m_Radius));
+    }
+    // Both groups are read whole before they are stored.
+    f32 fadeEnable = Flag(m_CustomFadeEnable);
+    f32 fadeWidth = m_FadeWidth;
+    f32 fadeExp = m_FadeExp;
+    f32 lightIntensity = m_LightIntensity;
+    model->m_CustomFadeEnable = fadeEnable;
+    model->m_FadeWidth = fadeWidth;
+    model->m_FadeExp = fadeExp;
+    model->m_LightIntensity = lightIntensity;
+    f32 specialEnable = Flag(m_EnableSpecialLightIntensity);
+    f32 specialMaterialId = static_cast<f32>(m_SpecialMaterialId);
+    f32 specialIntensity = m_SpecialLightIntensity;
+    model->m_EnableSpecialLightIntensity = specialEnable;
+    model->m_SpecialMaterialId = specialMaterialId;
+    model->m_SpecialLightIntensity = specialIntensity;
     model->pad_11c = 0.0f;
     model->m_LightCount = lightCount;
     m_ModelBuffer.unmap();

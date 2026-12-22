@@ -68,26 +68,24 @@ f32 PartyShift::update(f32 maxSpeed, f32 rate, f32 step, Target* target, bool re
         move = 0.0f;
         m_Rate = 1.0f;
         m_Moving = 1.0f;
-        m_Speed = -damp * rate;
     } else {
-        f32 drive;
-        if (!m_Inverted) {
-            f32 offset = target->getOffsetY();
-            f32 other = target->getOffsetZ();
-            if (gust) {
-                drive = partner->m_Direction.isLeft() ? 1.0f : -1.0f;
-            } else {
-                drive = offset * (1.0f - fabsf(other));
-            }
-        } else {
-            f32 offset = target->getOffsetZ();
-            f32 other = target->getOffsetY();
-            drive = offset * (1.0f - fabsf(other));
+        bool inverted = m_Inverted;
+        f32 offset = inverted ? target->getOffsetZ() : target->getOffsetY();
+        f32 other = inverted ? target->getOffsetY() : target->getOffsetZ();
+        // A gust turns the drive to her facing; an inverted shift keeps its own.
+        f32 drive = offset * (1.0f - fabsf(other));
+        if (!inverted && gust) {
+            drive = partner->m_Direction.isLeft() ? 1.0f : -1.0f;
         }
         f32 wanted = drive * 100.0f;
-        f32 clamped = 25.0f;
-        if (wanted < 25.0f) {
-            clamped = wanted < -25.0f ? -25.0f : wanted;
+        f32 clamped;
+        if (wanted >= 25.0f) {
+            clamped = 25.0f;
+        } else {
+            clamped = wanted;
+            if (wanted < -25.0f) {
+                clamped = -25.0f;
+            }
         }
         if (m_AutoCentering && (target->getOffsetY() != 0.0f || target->getOffsetZ() != 0.0f) &&
             drive < 0.2f && drive > -0.2f) {
@@ -117,47 +115,51 @@ f32 PartyShift::update(f32 maxSpeed, f32 rate, f32 step, Target* target, bool re
         f32 vz = m_Velocity._v[1] + (dz - m_Velocity._v[1]) * 0.2f;
         m_Velocity._v = vsetq_lane_f32(vz, vsetq_lane_f32(vx, m_Velocity._v, 0), 1);
         // A gust drives the shift even while the target stands.
-        move = gust ? clamped : 0.0f;
-        if (driveX * vx + driveZ * vz >= 0.1f) {
-            move = clamped;
+        move = clamped;
+        if (driveX * vx + driveZ * vz < 0.1f && !gust) {
+            move = 0.0f;
         }
         m_PrevPos[0] = target->getPos()._v[0];
         m_PrevPos[1] = target->getPos()._v[2];
-        if (move == 0.0f) {
-            if (m_Speed <= 0.0f) {
+    }
+    if (move != 0.0f) {
+        f32 prev = m_Count;
+        if (move < 0.0f) {
+            bool keep = prev > 0.0f;
+            f32 count = move * frames;
+            if (!keep) {
+                count += prev;
+            }
+            m_Count = count;
+            if (count <= -m_ReserveCount) {
+                m_Moving = 1.0f;
+                if (m_Speed > 0.0f) {
+                    m_Rate = 0.0f;
+                }
                 m_Speed = -damp * rate;
-            } else {
-                m_Speed = damp * rate;
+                m_Count = -m_ReserveCount;
             }
         } else {
-            f32 count = frames * move;
-            if (move >= 0.0f) {
-                if (m_Count >= 0.0f) {
-                    count += m_Count;
-                }
-                m_Count = count;
-                if (count >= m_ReserveCount) {
-                    m_Moving = 1.0f;
-                    if (m_Speed < 0.0f) {
-                        m_Rate = 0.0f;
-                    }
-                    m_Speed = damp * rate;
-                    m_Count = m_ReserveCount;
-                }
-            } else {
-                if (m_Count <= 0.0f) {
-                    count += m_Count;
-                }
-                m_Count = count;
-                if (count <= -m_ReserveCount) {
-                    m_Moving = 1.0f;
-                    if (m_Speed > 0.0f) {
-                        m_Rate = 0.0f;
-                    }
-                    m_Speed = -damp * rate;
-                    m_Count = -m_ReserveCount;
-                }
+            bool keep = prev < 0.0f;
+            f32 count = move * frames;
+            if (!keep) {
+                count += prev;
             }
+            m_Count = count;
+            if (count >= m_ReserveCount) {
+                m_Moving = 1.0f;
+                if (m_Speed < 0.0f) {
+                    m_Rate = 0.0f;
+                }
+                m_Speed = damp * rate;
+                m_Count = m_ReserveCount;
+            }
+        }
+    } else {
+        if (m_Speed > 0.0f && !stopped) {
+            m_Speed = damp * rate;
+        } else {
+            m_Speed = -damp * rate;
         }
     }
     if (m_Moving != 0.0f) {
@@ -171,49 +173,46 @@ f32 PartyShift::update(f32 maxSpeed, f32 rate, f32 step, Target* target, bool re
     f32 value = m_Value;
     f32 goal = m_Speed;
     f32 diff = goal - value;
-    f32 share;
     if (diff == 0.0f) {
-        share = 0.0f;
         m_Rate = 0.0f;
         m_Moving = 0.0f;
-    } else {
-        share = m_Rate;
     }
-    f32 speed = diff * share;
+    f32 speed = diff * m_Rate;
     f32 velocity;
-    if (diff <= 0.0f) {
-        velocity = diff <= -0.0001f ? speed : diff;
-        if (velocity < -m_Max) {
-            velocity = -m_Max;
-        }
-    } else {
-        velocity = diff >= 0.0001f ? speed : diff;
+    if (diff > 0.0f) {
+        velocity = diff < 0.0001f ? diff : speed;
         if (velocity > m_Max) {
             velocity = m_Max;
         }
+    } else {
+        velocity = diff > -0.0001f ? diff : speed;
+        if (velocity < -m_Max) {
+            velocity = -m_Max;
+        }
     }
     // Past the goal's size: back towards it, a tenth of the way a frame.
-    f32 size = fabsf(goal);
-    if (size < fabsf(value)) {
+    if (fabsf(value) > fabsf(goal)) {
+        f32 size = fabsf(goal);
         move = 0.0f;
         if (value < 0.0f) {
+            f32 limit = -size;
             f32 back = value + ((0.5f - size) - value) * 0.1f;
-            value = back <= -size ? back : -size;
+            value = back > limit ? limit : back;
         } else {
             f32 back = value + ((size - 0.5f) - value) * 0.1f;
-            value = size <= back ? back : size;
+            value = back < size ? size : back;
         }
         m_Value = value;
     }
-    if (move == 0.0f && !stopped) {
-        m_Rate = 0.0f;
-    } else {
+    if (!((move == 0.0f) & !stopped)) {
         value = frames * velocity + value;
         m_Value = value;
-        if (goal >= 0.0f ? value > goal : value < goal) {
+        if (goal < 0.0f ? value < goal : value > goal) {
             m_Value = goal;
             value = goal;
         }
+    } else {
+        m_Rate = 0.0f;
     }
     m_LastValue = value / rate;
     return value / rate;

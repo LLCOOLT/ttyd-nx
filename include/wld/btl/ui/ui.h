@@ -1033,6 +1033,15 @@ const s32 LEVEL_UP_SELECT_BP = 2;
 const s32 LEVEL_UP_SELECT_NONE = 3;
 const s32 LEVEL_UP_SELECT_MAX = 3;
 
+// UILevelUp::SelectObject::m_State: shown, moving to the selection, waiting, bouncing, landed,
+// passed over.
+const s32 LEVEL_UP_OBJECT_STATE_NONE = 0;
+const s32 LEVEL_UP_OBJECT_STATE_MOVE = 3;
+const s32 LEVEL_UP_OBJECT_STATE_WAIT = 4;
+const s32 LEVEL_UP_OBJECT_STATE_BOUND = 5;
+const s32 LEVEL_UP_OBJECT_STATE_DECIDED = 6;
+const s32 LEVEL_UP_OBJECT_STATE_OFF = 9;
+
 // The level-up screen after a battle (RTTI wld::btl::ui::UILevelUp; src/wld/btl/ui/ui_level_up.cpp).
 class UILevelUp : public UIBase {
 public:
@@ -1072,30 +1081,31 @@ public:
 
     // One of the three stat objects (HP, FP, BP) the level-up screen offers: its block
     // (Result_LvUp_Unit) and the stage's panel (lvup_panel_*).
+    // As FlyStar above: a defaulted constructor and no pad members, so the constructor sets each
+    // object's members itself (m_SelectObjects{}): the memset of the texts then moves below the next object's first stores.
     struct SelectObject {
-        SelectObject();
-        UILayer* m_Layer;  // 0x0
+        SelectObject() = default;
+        UILayer* m_Layer = nullptr;  // 0x0
         // FAKE: storage instead of the handle (util::Unowned): main's ~UILevelUp is only a tail
         // call to ~UIBase, with no vtable store and no destruction of the handles.
         util::Unowned<mobj::MobjHandle> m_Panel;  // 0x8
-        u8 pad_28[0x30 - 0x28];
-        math::Vec3 m_Position;  // 0x30
-        math::Vec3 m_Scale;     // 0x40
-        u8 pad_50[0x60 - 0x50];
+        math::Vec3 m_Position = math::Vec3();  // 0x30
+        math::Vec3 m_Scale = math::Vec3(1.0f, 1.0f, 1.0f);  // 0x40
+        // FIXME: the constructor zeroes these 16 bytes; not read anywhere known.
+        u64 field_50 = 0;
+        u64 field_58 = 0;
         // LEVEL_UP_OBJECT_STATE_*
-        s32 m_State;  // 0x60
+        s32 m_State = LEVEL_UP_OBJECT_STATE_NONE;  // 0x60
         // The value now and after the level up.
-        s32 m_Value;      // 0x64
-        s32 m_NextValue;  // 0x68
-        f32 m_Time;       // 0x6c
+        s32 m_Value = 0;      // 0x64
+        s32 m_NextValue = 0;  // 0x68
+        f32 m_Time = 0.0f;    // 0x6c
         // The bounce of the decided object and the scale it grows by.
-        f32 m_Bounce;     // 0x70
-        f32 m_ScaleRate;  // 0x74
-        bool m_Visible;   // 0x78
-        u8 pad_79[0x7a - 0x79];
-        char16_t m_ValueText[0x100];      // 0x7a
-        char16_t m_NextValueText[0x100];  // 0x27a
-        u8 pad_47a[0x480 - 0x47a];
+        f32 m_Bounce = 0.0f;     // 0x70
+        f32 m_ScaleRate = 1.0f;  // 0x74
+        bool m_Visible = true;   // 0x78
+        char16_t m_ValueText[0x100] = {};      // 0x7a
+        char16_t m_NextValueText[0x100] = {};  // 0x27a
     };
 
     UILayer* m_Layout;  // 0x1f0: Result_LvUp_Layout
@@ -1115,15 +1125,6 @@ public:
 const s32 LEVEL_UP_STATE_NONE = 0;
 const s32 LEVEL_UP_STATE_CLOSE = 1;
 const s32 LEVEL_UP_STATE_SELECT = 2;
-
-// UILevelUp::SelectObject::m_State: shown, moving to the selection, waiting, bouncing, landed,
-// passed over.
-const s32 LEVEL_UP_OBJECT_STATE_NONE = 0;
-const s32 LEVEL_UP_OBJECT_STATE_MOVE = 3;
-const s32 LEVEL_UP_OBJECT_STATE_WAIT = 4;
-const s32 LEVEL_UP_OBJECT_STATE_BOUND = 5;
-const s32 LEVEL_UP_OBJECT_STATE_DECIDED = 6;
-const s32 LEVEL_UP_OBJECT_STATE_OFF = 9;
 
 // Defined in wld/btl/ui/ui_monosiri_view.h.
 class UIMonosiriView;
@@ -1570,15 +1571,25 @@ const s32 ARENA_WINDOW_END = 3;
 
 // One enemy's HP gauge (UIEnemyHP::m_Gauges).
 struct UIEnemyHPGauge {
+    // FAKE: delegates with m_Text's address (docs/FAKES.md).
+    UIEnemyHPGauge() : UIEnemyHPGauge(m_Text) {}
+    explicit UIEnemyHPGauge(char16_t* text) {
+        for (s32 i = 0; i < 0x100; i++) {
+            text[i] = 0;
+        }
+        m_UnitId = -1;
+        m_Active = false;
+    }
+
     UILayer* m_Model = nullptr;  // Gauge_EnemyHP
     math::Vec3 m_Position = math::Vec3(0.0f, 0.0f, 0.0f);  // 0x10: zero from the constructor
     math::Vec3 m_Scale = math::Vec3(1.0f, 1.0f, 1.0f);     // 0x20: one from the constructor
     // The HP number's text.
-    char16_t m_Text[0x100] = {};  // 0x30
+    char16_t m_Text[0x100];  // 0x30
     // FIXME: the HP the text was written for (draw writes it again when the unit's differs, or
     // while m_Active is clear); UIEnemyHP::entry sets -1 and false.
-    s32 m_UnitId = -1;      // 0x230
-    bool m_Active = false;  // 0x234
+    s32 m_UnitId;   // 0x230
+    bool m_Active;  // 0x234
 };
 static_assert(sizeof(UIEnemyHPGauge) == 0x240, "UIEnemyHPGauge size");
 
@@ -2086,10 +2097,10 @@ public:
     ~UIUpDown() override;
     // Starts a free mark of `kind` showing `value` over `pos` (0x710086cc28; the GameCube
     // game's effUpdownEntry).
-    void entryMark(math::Vec3 pos, s32 kind, s32 value);
+    void entryMark(s32 kind, s32 value, math::Vec3 pos);
     // FAKE: LTO ArgumentPromotion passes `math::Vec3` as three scalars (s0, s1, s2) in main;
     // keep a noinline scalar overload until UIUpDown::entryMark is matched and internalized.
-    void entryMark(f32 x, f32 y, f32 z, s32 kind, s32 value);
+    void entryMark(s32 kind, s32 value, f32 x, f32 y, f32 z);
 
     const UIType* getType() override;
     void entry() override;

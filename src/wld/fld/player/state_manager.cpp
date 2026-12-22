@@ -2,6 +2,20 @@
 // constructor reaches the basic states' vtables, defined with Player, through the GOT). Also StickSpin::update,
 // the state name table and StopWait. Helpers shared with player.cpp are in player_local.h.
 
+#include "as/context.h"
+#include "as/handle.h"
+// FAKE (docs/FAKES.md): the handle assignment made visible to this unit's own optimisation, so
+// that StopWait::update's erase of the restarted stops needs no reload of the vector's begin
+// (main moves the restarts with the assignment inlined and the erase based at the element).
+namespace as {
+template <>
+inline Handle<Context>& Handle<Context>::operator=(const Handle& handle) {
+    m_Serial = handle.m_Serial;
+    m_Index = handle.m_Index;
+    m_Ptr = get();
+    return *this;
+}
+}  // namespace as
 #include "wld/chr/kind_cast.h"
 #include "wld/fld/player/player.h"
 #include "wld/fld/player/state.h"
@@ -207,8 +221,13 @@ static bool StickYOn(const Player& p) { return !p.m_DisableMoveStickY && !p.m_Di
 
 // The slippery mesh attributes (11, 26 and 67).
 static inline bool IsIceAttribute(u32 attribute) {
-    u32 index = (attribute & 0xff) - 11;
-    return index < 57 && ((1ull << index) & 0x100000000008001ull) != 0;
+    switch (static_cast<u8>(attribute)) {
+    case 11:
+    case 26:
+    case 67:
+        return true;
+    }
+    return false;
 }
 
 // Whether the down pipe `link` still owns its handle slot (inlined handle test).
@@ -281,25 +300,17 @@ void PlayerStateManager::updateMoveSpeed() {
         m_Player->m_SystemCtrl->stopTime = 0.0f;
         return;
     }
-    u32 attribute = collision::hit::GetRelayMeshAttribute(7);
-    collision::dbg::DebugFlag& flags = collision::dbg::g_DebugFlag;
-    bool noSlide = flags.m_NoSlide;
-    bool slideAlways = flags.m_SlideAlways;
     // On ice (or with the debug flag) the speed takes longer to change, by its own curve.
-    bool ice = false;
-    switch (static_cast<u8>(attribute)) {
-    case 11:
-    case 26:
-    case 67:
-        ice = true;
-        break;
-    }
-    bool slide = (ice | slideAlways) & !noSlide;
+    collision::dbg::DebugFlag& flags = collision::dbg::g_DebugFlag;
+    bool ice = IsIceAttribute(collision::hit::GetRelayMeshAttribute(7)) || flags.m_SlideAlways;
+    bool slide = ice && !flags.m_NoSlide;
     Player* player = m_Player;
     PlayerKey& key = player->getKey();
     bool walkOnly = (key.keys.hold & KEY_WALK) == 0 || (key.disabled & KEY_WALK) != 0;
-    bool flat = (player->m_Pera->m_Type == chr::PERA_BACKGROUND) || player->m_Koopa2D;
-    s32 level = updateStick(walkOnly, flat | walkOnly);
+    bool background = player->m_Pera->m_Type == chr::PERA_BACKGROUND;
+    bool koopa2D = player->m_Koopa2D;
+    bool flat = background || koopa2D;
+    s32 level = updateStick(walkOnly, flat || walkOnly);
     player = m_Player;
     const PlayerStyle* style = player->m_Style.get();
     u32 stopFrames = style->m_SpeedFrames[2];
@@ -328,26 +339,25 @@ void PlayerStateManager::updateMoveSpeed() {
     if (player->m_Pera->m_Type == chr::PERA_SHIP) {
         curve = 16;
     }
-    f32 speed = player->m_MoveSpeed;
-    if (speed > target && stopFrames != 0) {
-        speed = std::fmax(speed - (runSpeed - target) / static_cast<f32>(stopFrames), target);
+    f32* speed = &player->m_MoveSpeed;
+    if (*speed > target && stopFrames != 0) {
+        *speed = std::fmax(*speed - (runSpeed - target) / static_cast<f32>(stopFrames), target);
     } else {
         // The first step of the curve past the current speed.
         f32 next = 0.0f;
-        if (speed >= 0.0f && accelFrames != 0) {
+        if (*speed >= 0.0f && accelFrames != 0) {
             u32 i = 1;
             bool more;
             do {
                 next = ::intplGetValue(curve, 0.0f, target, static_cast<f32>(i),
                                            static_cast<f32>(accelFrames));
-                speed = m_Player->m_MoveSpeed;
+                speed = &m_Player->m_MoveSpeed;
                 more = i < accelFrames;
                 i++;
-            } while (speed >= next && more);
+            } while (*speed >= next && more);
         }
-        speed = std::fmin(std::fmax(next, speed), target);
+        *speed = std::fmin(std::fmax(next, *speed), target);
     }
-    m_Player->m_MoveSpeed = speed;
     player = m_Player;
     f32 moveSpeed = player->m_MoveSpeed;
     if (moveSpeed > 0.0f && level != 0) {
@@ -355,29 +365,35 @@ void PlayerStateManager::updateMoveSpeed() {
         player = m_Player;
     }
     // The side of the camera the stick points to.
-    s32 side = 0;
     if (player->m_MoveSpeed > 0.0f) {
         f32 angle = WrapAngle(player->m_SystemCtrl->stickAngle - player->m_ModelLoads.m_Model->getCamAngle()) *
                     (nn::util::detail::FloatPi / nn::util::detail::FloatDegree180);
         f32 c = nn::util::CosEst(angle);
         f32 limit = nn::util::CosEst((nn::util::detail::FloatPi / nn::util::detail::FloatDegree180) * 45.0f);
+        s32 side = 0;
         if (c > limit) {
             side = -1;
         } else if (c < -limit) {
             side = 1;
         }
+        m_Player->m_SystemCtrl->stickSide = side;
+    } else {
+        m_Player->m_SystemCtrl->stickSide = 0;
     }
-    m_Player->m_SystemCtrl->stickSide = side;
     // Walking sideways leans the model toward the camera.
     f32 correct = 0.0f;
     if (moveSpeed > 0.0f) {
+        const Manager* manager = g_Manager;
         player = m_Player;
-        bool lean = g_Manager->m_DebugInfo.m_CorrectAngle && player->m_SystemCtrl->stickSide != 0;
+        s32 lean = 0;
+        if (manager->m_DebugInfo.m_CorrectAngle) {
+            lean = player->m_SystemCtrl->stickSide != 0;
+        }
         s32 pera = player->m_Pera->m_Type;
         if (g_MoveWork.outerMoveX == 0.0f && g_MoveWork.outerMoveZ == 0.0f && pera != chr::PERA_DOT &&
             pera != chr::PERA_BACKGROUND && !player->m_Koopa2D && lean) {
             player->m_Direction.m_Flags |= chr::DIRECTION_CORRECT_ANGLE;
-            correct = g_Manager->m_CorrectAngle;
+            correct = manager->m_CorrectAngle;
         }
     }
     m_Player->m_Direction.m_CorrectAngle = correct;
@@ -546,7 +562,7 @@ void PlayerStateManager::endSlitModeImmediate() {
         player->m_Pera->update();
         player = m_Player;
     }
-    player->changeAnime("静止", 0.0f, 0, false, false);
+    player->changeAnime("静止", 0, 0.0f, false, false);
 }
 
 // 0x710053d784
@@ -583,7 +599,7 @@ void PlayerStateManager::endRollModeImmediate() {
         }
     }
     m_Player->m_ModelLoads.setMotion("通常", true);
-    m_Player->changeAnime("静止", 0.0f, 0, false, false);
+    m_Player->changeAnime("静止", 0, 0.0f, false, false);
 }
 
 // 0x710053d99c
@@ -611,7 +627,7 @@ void PlayerStateManager::endPlaneModeImmediate() {
     hit->maxRadius = x < z ? z : x;
     hit->minRadius = z < x ? z : x;
     m_Player->m_SystemCtrl->shipModeEnded = true;
-    m_Player->changeAnime("静止", 0.0f, 0, false, false);
+    m_Player->changeAnime("静止", 0, 0.0f, false, false);
     change(STATE_FALL);
 }
 
@@ -1184,72 +1200,98 @@ bool PlayerStateManager::canBeginSlitMode() {
         Player* player = m_Player;
         if (!g_MoveWork.slitToggle) {
             PlayerKey& key = player->getKey();
-            if ((key.keys.hold & BUTTON_SLIT_MODE) != 0 && (key.disabled & BUTTON_SLIT_MODE) == 0) {
-                can = decided = true;
-            }
+            can = decided = (key.keys.hold & BUTTON_SLIT_MODE) != 0 && (key.disabled & BUTTON_SLIT_MODE) == 0;
         } else {
-            bool on = g_MoveWork.slitToggleOn;
             if ((player->m_Buttons & BUTTON_SLIT_MODE) != 0) {
-                on = !on;
-                g_MoveWork.slitToggleOn = on;
+                g_MoveWork.slitToggleOn = !g_MoveWork.slitToggleOn;
             }
-            if (on) {
+            if (g_MoveWork.slitToggleOn) {
                 can = decided = true;
             }
         }
     }
-    if (!decided && m_Player->m_Pera->m_Type == chr::PERA_SLIT) {
+    // FAKE: the address of m_Player taken separately on both paths, for main's merged pointer at
+    // the final event test.
+    Player** owner;
+    if (decided) {
+        owner = &m_Player;
+    } else if (owner = &m_Player; (*owner)->m_Pera->m_Type == chr::PERA_SLIT) {
         // In the slit mode: kept while the gap is narrow ahead of the player or behind.
-        Player* player = m_Player;
-        math::Vec3 center = player->m_Position + math::Vec3(0.0f, 2.0f, 0.0f);
-        math::Vec3 side = CameraAxis(player, false, 2.4f);
-        math::Vec3 front = CameraAxis(m_Player, true, 1.1f);
-        u64 mask = m_Player->getCollisionMask() & ~0x0004000000000100ull;
+        math::Vec3 center = (*owner)->m_Position + math::Vec3(0.0f, 2.0f, 0.0f);
+        f32 sideAngle = (*owner)->m_ModelLoads.m_Model->getCamAngle() * (nn::util::detail::FloatPi / nn::util::detail::FloatDegree180);
+        f32 sideSin = std::sin(sideAngle);
+        f32 sideCos = std::cos(sideAngle);
+        math::Vec3 side(0.0f, 0.0f, 0.0f);
+        side.set_x(sideCos * 2.4f - sideSin * 0.0f);
+        side.set_z(sideSin * 2.4f + sideCos * 0.0f);
+        f32 frontAngle = (*owner)->m_ModelLoads.m_Model->getCamAngle() * (nn::util::detail::FloatPi / nn::util::detail::FloatDegree180);
+        f32 frontSin = std::sin(frontAngle);
+        f32 frontCos = std::cos(frontAngle);
+        math::Vec3 front(0.0f, 0.0f, 0.0f);
+        front.set_x(frontCos * 0.0f - frontSin * 1.1f);
+        front.set_z(frontSin * 0.0f + frontCos * 1.1f);
+        u64 mask = (*owner)->getCollisionMask() & ~0x0004000000000100ull;
+        CollisionResult res0;
+        CollisionResult res1;
+        CollisionResult res2;
+        CollisionResult res3;
         math::Vec3 ahead = center + front;
         math::Vec3 behind = center - front;
-        CollisionResult results[4];
+        CollisionSegment seg0(ahead, ahead + side);
+        CollisionSegment seg1(ahead, ahead - side);
+        CollisionSegment seg2(behind, behind + side);
+        CollisionSegment seg3(behind, behind - side);
         bool hits[4];
-        hits[0] = g_CollisionScene->checkSegment(&results[0], CollisionSegment(ahead, ahead + side), nullptr, mask);
-        hits[1] = g_CollisionScene->checkSegment(&results[1], CollisionSegment(ahead, ahead - side), nullptr, mask);
-        hits[2] = g_CollisionScene->checkSegment(&results[2], CollisionSegment(behind, behind + side), nullptr, mask);
-        hits[3] = g_CollisionScene->checkSegment(&results[3], CollisionSegment(behind, behind - side), nullptr, mask);
+        hits[0] = g_CollisionScene->checkSegment(&res0, seg0, nullptr, mask);
+        hits[1] = g_CollisionScene->checkSegment(&res1, seg1, nullptr, mask);
+        hits[2] = g_CollisionScene->checkSegment(&res2, seg2, nullptr, mask);
+        hits[3] = g_CollisionScene->checkSegment(&res3, seg3, nullptr, mask);
+        const CollisionResult* results[4] = {&res0, &res1, &res2, &res3};
         f32 dist[4];
         for (s32 i = 0; i < 4; i++) {
-            dist[i] = hits[i] ? results[i].m_Distance : 100.0f;
+            dist[i] = hits[i] ? results[i]->m_Distance : 100.0f;
         }
-        bool open = true;
+        bool narrow = false;
         if (dist[2] + dist[3] < 2.4f) {
-            open = false;
             // gra_00: walls across the camera do not count.
-            if (std::strcmp(pouch::g_PouchData->mapName.c_str(), "gra_00") == 0) {
-                f32 angle = m_Player->m_ModelLoads.m_Model->getCamAngle() * (nn::util::detail::FloatPi / nn::util::detail::FloatDegree180);
-                f32 s = std::sin(angle);
-                f32 c = std::cos(angle);
-                math::Vec3 n2 = results[2].m_Hit.m_Normal;
-                math::Vec3 n3 = results[3].m_Hit.m_Normal;
-                if (std::fabs(c * n2.get_x() - s * n2.get_z()) <= 0.5f ||
-                    std::fabs(c * n3.get_x() - s * n3.get_z()) <= 0.5f) {
-                    open = true;
+            if (std::strcmp(pouch::g_PouchData->mapName.c_str(), "gra_00") != 0) {
+                narrow = true;
+            } else {
+                math::Vec3 n2 = res2.m_Hit.m_Normal;
+                f32 angle2 = (*owner)->m_ModelLoads.m_Model->getCamAngle() * (nn::util::detail::FloatPi / nn::util::detail::FloatDegree180);
+                f32 s2 = std::sin(angle2);
+                f32 c2 = std::cos(angle2);
+                f32 across2 = c2 * n2.get_x() - s2 * n2.get_z();
+                math::Vec3 n3 = res3.m_Hit.m_Normal;
+                f32 angle3 = (*owner)->m_ModelLoads.m_Model->getCamAngle() * (nn::util::detail::FloatPi / nn::util::detail::FloatDegree180);
+                f32 s3 = std::sin(angle3);
+                f32 c3 = std::cos(angle3);
+                f32 across3 = c3 * n3.get_x() - s3 * n3.get_z();
+                if (std::fabs(across2) > 0.5f && std::fabs(across3) > 0.5f) {
+                    narrow = true;
                 }
             }
         }
-        can = true;
-        if (open && dist[0] + dist[1] >= 2.4f) {
+        if (!narrow) {
+            FAKE_BARRIER();  // FAKE: keeps this test in one block of its own, not folded into the test above.
+            narrow = dist[0] + dist[1] < 2.4f;
+        }
+        if (narrow) {
+            can = true;
+        } else if ((*owner)->m_Pera->m_Type != chr::PERA_SLIT) {
             // Out in the open: kept only as fixed, or for the counted stops.
-            if (m_Player->m_Pera->m_Type != chr::PERA_SLIT) {
-                can = false;
-            } else if (!g_MoveWork.fixedSlitMode) {
-                if (m_Prev == nullptr || m_Prev->m_Id != STATE_STOP || g_MoveWork.slitStopCount < 1) {
-                    can = false;
-                } else {
-                    g_MoveWork.slitStopCount--;
-                }
-            }
+            can = false;
+        } else if (g_MoveWork.fixedSlitMode) {
+            can = true;
+        } else if (m_Prev == nullptr || m_Prev->m_Id != STATE_STOP || g_MoveWork.slitStopCount < 1) {
+            can = false;
+        } else {
+            g_MoveWork.slitStopCount--;
+            can = true;
         }
     }
-    Player* player = m_Player;
-    bool free = !player->m_InDamageEvent && !Player::isRunning(player->m_DamageEvent) &&
-                !Player::isRunning(player->m_SystemCtrlEvent);
+    bool free = !(*owner)->m_InDamageEvent && !Player::isRunning((*owner)->m_DamageEvent) &&
+                !Player::isRunning((*owner)->m_SystemCtrlEvent);
     return can && free;
 }
 
@@ -1681,26 +1723,63 @@ void PlayerStateManager::updateGroundMove() {
     player->m_Position = player->m_Position + vec;
 }
 
+// The horizontal distance from `pos` to `center` (0 if it is not a number).
+static inline f32 DownDokanDistance(const math::Vec3& pos, const math::Vec3& center) {
+    math::Vec3 p = pos;
+    p.set_y(center.get_y());
+    return math::Vec3Static::Distance(p, center);
+}
+// A copy of a shape of the map's collision data.
+// FAKE: stands for CBShapeData::Shape's copy constructor (docs/FAKES.md): main copies every member
+// but the index, which the implicit copy does not do.
+struct ShapeCopy {
+    ShapeCopy(const CBShapeData::Shape& o)
+        : m_Aabb(o.m_Aabb), m_Obb(o.m_Obb), m_Hull(o.m_Hull), m_Mark(o.m_Mark), m_Attribute(o.m_Attribute),
+          m_Group(o.m_Group), m_Name(o.m_Name) {}
+    CBShapeData::Aabb* m_Aabb;
+    CBShapeData::Obb* m_Obb;
+    ConvexHull* m_Hull;
+    u32 m_Index;
+    u8* m_Mark;
+    u64* m_Attribute;
+    u16* m_Group;
+    std::string m_Name;
+};
+static inline ShapeCopy GetAabb(const CBShapeData& shapes, u64 i) {
+    const CBShapeData::Shape& s = shapes.GetAabb(i);
+    return s;
+}
+// The index of the box `name` of `shapes` (not of its children), or -1.
+static inline s32 FindBox(const CBShapeData& shapes, const char* name) {
+    if (shapes.m_NameOffsets != nullptr) {
+        for (u32 i = 0; i < shapes.m_Aabbs.m_Count; i++) {
+            if (strcmp(shapes.m_NamePool + shapes.m_NameOffsets[i], name) == 0) {
+                return i;
+            }
+        }
+    }
+    return -1;
+}
+
 // Finds the down pipe the player stands over: the area box of each down pipe's locate name in
 // the map's bounding shapes ("parent/child/box" names are searched through every child); a pipe
-// is found when the player is no more than 5 units above the box's centre and within
+// is found when the player is 0.5 to 5 units above the box's centre and within
 // CollisionParam::m_DownDokanRadius of it, and left beyond m_DownDokanLeaveRadius.
 // 0x7100541e28
 void PlayerStateManager::checkArea(Player* player) {
     SystemCtrl* ctrl = player->m_SystemCtrl.get();
-    if (ctrl->downDokanName.empty() && ctrl->downDokanName.compare("") == 0) {
+    if (ctrl->downDokanName == "") {
         if (player->m_StopWait->isStop()) {
             return;
         }
         std::shared_ptr<collision::hit::CheckCTree> tree = g_CollisionScene->m_Scene->m_Tree;
-        maplink::Manager* links = wld::fld::g_Manager->m_MaplinkManager;
-        s32 count = static_cast<s32>(links->m_DownDokanCount);
+        s32 count = static_cast<s32>(wld::fld::g_Manager->m_MaplinkManager->m_DownDokanCount);
         if (count < 1) {
             return;
         }
-        CCollisionSceneWiiU* scene = tree->m_MeshData->m_Scene.get();
-        const CBShapeData& shapes = scene->m_ShapeData;
+        const CBShapeData& shapes = tree->m_MeshData->m_Scene->m_ShapeData;
         for (u32 i = 0; static_cast<s32>(i) < count; i++) {
+            bool next = false;  // the box is off or the player is not at its height
             maplink::LinkNode* link = i < wld::fld::g_Manager->m_MaplinkManager->m_DownDokanCount
                                           ? wld::fld::g_Manager->m_MaplinkManager->m_DownDokans[i]
                                           : nullptr;
@@ -1709,64 +1788,68 @@ void PlayerStateManager::checkArea(Player* player) {
             }
             const char* locate = link->locateOrNull();
             s32 index = -1;
-            if (strchr(locate, '/') == nullptr) {
-                index = shapes.FindAabb(locate);
-            } else {
+            if (strchr(locate, '/') != nullptr) {
                 // A full name: compare it with each box's name.
-                for (u64 j = 0; j < shapes.CountAabbs(); j++) {
-                    std::string name = shapes.GetAabb(j).m_Name;
-                    if (name == locate) {
+                bool match = false;
+                for (u64 j = 0; !match && shapes.CountAabbs() > j; j++) {
+                    ShapeCopy shape = GetAabb(shapes, j);
+                    match = shape.m_Name == locate;
+                    if (match) {
                         index = static_cast<s32>(j);
-                        break;
                     }
                 }
+            } else {
+                index = FindBox(shapes, locate);
             }
             if (index == -1) {
                 continue;
             }
-            CBShapeData::Shape shape = shapes.GetAabb(index);
-            std::string name = shape.m_Name;
-            const CBShapeData::Aabb* box = shape.m_Aabb;
-            if (*shape.m_Mark != 0xff) {
+            u32 tooFar = 1;  // at the pipe's height, but not over it
+            {
+                ShapeCopy shape = GetAabb(shapes, index);
+                // FAKE: m_Center is a Float3 in c_b_shape_data.h (wide); main loads the whole vector.
+                const math::Vec3& center = *reinterpret_cast<const math::Vec3*>(&shape.m_Aabb->m_Center);
+                if (*shape.m_Mark != 0xff || player->m_Position.get_y() - 0.5f < center.get_y() ||
+                    player->m_Position.get_y() - 5.0f > center.get_y()) {
+                    tooFar = 0;
+                    next = true;
+                } else if (DownDokanDistance(player->m_Position, center) < g_CollisionParam.m_DownDokanRadius) {
+                    // Only the horizontal distance counts.
+                    ctrl->downDokanName.assign(locate);
+                    ctrl->onDownDokan = true;
+                    ctrl->downDokanPos = math::Vec3(center);
+                    ctrl->downDokanEntered = true;
+                    ctrl->downDokanWait = g_CollisionParam.m_DownDokanWait;
+                    tooFar = 0;
+                }
+            }
+            FAKE_VALUE(tooFar);  // FAKE: the flag stays a whole register, tested as `cbnz` (docs/FAKES.md).
+            if (tooFar != 0) {
                 continue;
             }
-            f32 y = player->m_Position.get_y();
-            f32 boxY = box->m_Center.y;
-            if (!(boxY <= y - 0.5f && boxY > y - 5.0f)) {
-                continue;
-            }
-            // Only the horizontal distance counts.
-            math::Vec3 center(box->m_Center.x, y, box->m_Center.z);
-            if ((player->m_Position - center).Length() < g_CollisionParam.m_DownDokanRadius) {
-                ctrl->downDokanName.assign(locate);
-                ctrl->onDownDokan = true;
-                ctrl->downDokanEntered = true;
-                ctrl->downDokanPos = math::Vec3(box->m_Center.x, box->m_Center.y, box->m_Center.z);
-                ctrl->downDokanWait = g_CollisionParam.m_DownDokanWait;
-                return;
+            FAKE_BARRIER();  // FAKE: keeps this test in a block of its own (docs/FAKES.md).
+            if (!next) {
+                break;
             }
         }
         return;
     }
     // A pipe was found: is the player still on it?
-    math::Vec3 diff = player->m_Position - ctrl->downDokanPos;
-    diff.set_y(0.0f);
-    f32 dist = diff.Length();
+    f32 dist = DownDokanDistance(player->m_Position, ctrl->downDokanPos);
     f32 radius = g_CollisionParam.m_DownDokanRadius;
     f32 leave = g_CollisionParam.m_DownDokanLeaveRadius;
-    if (ctrl->downDokanEntered && dist >= leave) {
-        // Still where it was found: kept while the player stands still.
-        if (player->m_MoveSpeed != 0.0f) {
-            ctrl->downDokanEntered = false;
-            ctrl->onDownDokan = false;
-        }
-    } else if (dist < leave) {
+    if (ctrl->downDokanEntered && !(dist < leave) && player->m_MoveSpeed != 0.0f) {
+        ctrl->downDokanEntered = false;
+        ctrl->onDownDokan = false;
+    // FAKE: the constant_p test (always true) goes away only in the link; until then the distance test
+    // below is not folded with the one above (docs/FAKES.md).
+    } else if (!__builtin_constant_p(dist) && dist < leave) {
         ctrl->downDokanEntered = false;
         ctrl->onDownDokan = true;
-    } else {
+    } else if (!ctrl->downDokanEntered) {
         ctrl->onDownDokan = false;
     }
-    if (radius <= dist || player->m_StopWait->isStop()) {
+    if (!(dist < radius) || player->m_StopWait->isStop()) {
         ctrl->downDokanName.assign("");
         ctrl->onDownDokan = false;
         ctrl->downDokanEntered = false;
@@ -1866,7 +1949,8 @@ bool StopWait::requestStop(Player* player, std::string_view name, const as::Cont
     entry.mode = 2;
     std::string& own = this->name;
     bool take;
-    if ((!stopped || restarting) && !request) {
+    // FAKE: branch weight. Main lays the `take = false` block out before this reset (docs/FAKES.md).
+    if ((!stopped || restarting) && __builtin_expect_with_probability(request, 1, 0.7) == 0) {
         nextNoWaitAccess = false;
         this->priority = 0;
         flags = 0;
@@ -1883,8 +1967,7 @@ bool StopWait::requestStop(Player* player, std::string_view name, const as::Cont
     }
     // Another script's stop: the player is put in the stop state at once.
     if (as::Context* own = context.get()) {
-        auto end = restarts.end();
-        if (std::find_if(restarts.begin(), end, [own](StopRestart& other) {
+        if (!restarts.empty() && std::find_if(restarts.begin(), restarts.end(), [own](StopRestart& other) {
                 return other.context.get() != nullptr && other.context.get() != own;
             }) != restarts.end()) {
             player->m_StateManager->change(STATE_STOP);
@@ -1976,14 +2059,13 @@ void StopWait::update(Player* player) {
     if (stop->request && !stop->stopped && (stop->flags & STOP_WAIT_DEFER) == 0) {
         bool wait = false;
         if ((stop->flags & STOP_WAIT_STATE) != 0) {
-            if (player->isModeChange()) {
-                wait = true;
-            } else if (State* current = player->getStateManager()->m_Current) {
-                s32 id = current->m_Id;
-                wait = id == STATE_KAITEN_HAMMER_START || id == STATE_JABARA_JUMP;
-            }
-            if (!wait && (player->m_Flags->action & 6) != 0) {
-                wait = true;
+            wait = player->isModeChange();
+            if (!wait) {
+                bool special = false;
+                if (State* current = player->getStateManager()->m_Current) {
+                    special = (current->m_Id == STATE_KAITEN_HAMMER_START) | (current->m_Id == STATE_JABARA_JUMP);
+                }
+                wait = special | ((player->m_Flags->action & 6) != 0);
             }
         }
         if (!wait && ((stop->flags & STOP_WAIT_LANDING) == 0 || (player->m_StatusFlags & chr::STATUS_GROUND) != 0)) {
@@ -2071,9 +2153,9 @@ void StopWait::update(Player* player) {
         }
         PlayerStateManager* manager = player->getStateManager();
         if (water) {
-            state::ChangeForce(manager, STATE_WATER_DOWN, false);
+            manager->change(STATE_WATER_DOWN, false);
         } else if (manager->m_Current == nullptr || manager->m_Current->m_Id != STATE_PLANE_MODE) {
-            state::ChangeForce(manager, STATE_AIR_DOWN, false);
+            manager->change(STATE_AIR_DOWN, false);
         }
     }
     player->m_MoveSpeed = 0.0f;

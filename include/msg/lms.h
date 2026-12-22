@@ -161,6 +161,10 @@ inline bool LMSi_MemCmp(const char* a, const char* b, s32 size) {
     return true;
 }
 
+// Compares the first `size` characters of two labels: 0 if they are equal (src/msg/lms_common.cpp;
+// no address in main, the link inlines it into every caller).
+s32 LMSi_CompareLabel(const char* a, const char* b, s32 size);
+
 inline u32 LMSi_GetHashTableIndexFromLabel(const char* label, u32 numSlots) {
     u32 hash = 0;
     while (*label != '\0') {

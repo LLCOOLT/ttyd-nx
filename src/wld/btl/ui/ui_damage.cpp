@@ -60,7 +60,7 @@ static inline math::Vec3 GetScreenPosition(const math::Vec3& world) {
             for (s32 i = 0; i < count; i++) {                                                      \
             effect::EffectManager* manager = g_BattleWork->m_EffectManager;                        \
             if (manager->m_EffectCount < limit) {                                                  \
-            effect::Entry(1.0f, manager, "damage_star", label, math::Vec3(pos),                    \
+            effect::Entry(manager, "damage_star", label, math::Vec3(pos), 1.0f,                    \
             math::Vec3(0.0f, 0.0f, angle));                                                        \
             }                                                                                      \
             angle += step;                                                                         \
@@ -76,7 +76,7 @@ static inline math::Vec3 GetScreenPosition(const math::Vec3& world) {
             for (s32 i = 0; i < count; i++) {                                                      \
             effect::EffectManager* manager = g_BattleWork->m_EffectManager;                        \
             if (manager->m_EffectCount < limit) {                                                  \
-            effect::Entry(1.0f, manager, "damage_star", label, math::Vec3(pos),                    \
+            effect::Entry(manager, "damage_star", label, math::Vec3(pos), 1.0f,                    \
             math::Vec3(0.0f, 0.0f, angle));                                                        \
             }                                                                                      \
             angle += step;                                                                         \
@@ -91,7 +91,7 @@ static inline math::Vec3 GetScreenPosition(const math::Vec3& world) {
             for (s32 i = 0; i < count; i++) {                                                      \
             effect::EffectManager* manager = g_BattleWork->m_EffectManager;                        \
             if (manager->m_EffectCount < limit) {                                                  \
-            effect::Entry(1.0f, manager, "damage_star", label, math::Vec3(pos),                    \
+            effect::Entry(manager, "damage_star", label, math::Vec3(pos), 1.0f,                    \
             math::Vec3(0.0f, 0.0f, angle));                                                        \
             }                                                                                      \
             angle += step;                                                                         \

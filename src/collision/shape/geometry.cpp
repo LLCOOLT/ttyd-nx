@@ -562,31 +562,90 @@ bool HitCylinderYAOBB(const math::Vec3& center, f32 radius, f32 height, const ma
 // 0x7100228960
 bool CalcPushCylinderYAOBB(const math::Vec3& center, f32 radius, f32 height, const math::Mtx43& matrix,
                            const math::Vec3& extent, math::Vec3& push) {
+    math::Vec3 top(center.get_x(), center.get_y() + height, center.get_z());
+    math::Vec3 axis = top - center;
     math::Vec3 boxCenter = BoxAxis(matrix, 3);
-    math::Vec3 point = ClosestPointOnAxis(center, height, boxCenter);
-    math::Vec3 closest = ClosestPointOnBox(matrix, point, boxCenter, extent);
+    f32 t = std::min(std::max((boxCenter - center).Dot(axis) / axis.Dot(axis), 0.0f), 1.0f);
+    f32 px = center.get_x() + t * axis.get_x();
+    f32 py = center.get_y() + t * axis.get_y();
+    math::Vec3 axis0 = BoxAxis(matrix, 0);
+    f32 pz = center.get_z() + t * axis.get_z();
+    math::Vec3 point(nn::util::neon::VectorSetLanes(px, py, pz));
+
+    math::Vec3 diff = point - boxCenter;
+    math::Vec3 m0(vmulq_f32(axis0._v, diff._v));
+    f32 dist0 = m0.get_x() + axis0.get_y() * diff.get_y() + axis0.get_z() * diff.get_z();
+    if (dist0 > extent.get_x()) {
+        dist0 = extent.get_x();
+    }
+    if (dist0 < -extent.get_x()) {
+        dist0 = -extent.get_x();
+    }
+    f32 cx = boxCenter.get_x() + dist0 * axis0.get_x();
+    f32 cy = boxCenter.get_y() + dist0 * axis0.get_y();
+    f32 cz = boxCenter.get_z() + dist0 * axis0.get_z();
+
+    f32 a1x = matrix._m.val[1][0];
+    f32 dist1 = a1x * diff.get_x();
+    f32 a1y = matrix._m.val[1][1];
+    dist1 += a1y * diff.get_y();
+    f32 a1z = matrix._m.val[1][2];
+    dist1 += a1z * diff.get_z();
+    if (dist1 > extent.get_y()) {
+        dist1 = extent.get_y();
+    }
+    if (dist1 < -extent.get_y()) {
+        dist1 = -extent.get_y();
+    }
+    cx += dist1 * a1x;
+    cy += dist1 * a1y;
+    cz += dist1 * a1z;
+
+    f32 a2x = matrix._m.val[2][0];
+    f32 a2y = matrix._m.val[2][1];
+    f32 dist2 = a2x * diff.get_x() + a2y * diff.get_y();
+    f32 a2z = matrix._m.val[2][2];
+    dist2 += a2z * diff.get_z();
+    if (dist2 > extent.get_z()) {
+        dist2 = extent.get_z();
+    }
+    if (dist2 < -extent.get_z()) {
+        dist2 = -extent.get_z();
+    }
+    cx += dist2 * a2x;
+    cy += dist2 * a2y;
+    cz += dist2 * a2z;
+
+    math::Vec3 closest(nn::util::neon::VectorSetLanes(cx, cy, cz));
     math::Vec3 d = closest - point;
-    if (std::fabs(d.get_z() * d.get_z() + d.get_x() * d.get_x() + d.get_y() * d.get_y()) > radius * radius) {
+    if (std::fabs(d.get_x() * d.get_x() + d.get_y() * d.get_y() + d.get_z() * d.get_z()) > radius * radius) {
         return false;
     }
+    f32 boxHalfHeight = extent.get_x() * std::fabs(a1x) + extent.get_y() * std::fabs(a1y);
+    boxHalfHeight = extent.get_z() * std::fabs(a1z) + boxHalfHeight;
     f32 halfHeight = height * 0.5f;
     f32 gap = std::fabs(halfHeight + center.get_y() - boxCenter.get_y());
-    f32 reach = halfHeight + BoxHalfHeight(matrix, extent);
-    if (gap <= reach) {
+    f32 reach = halfHeight + boxHalfHeight;
+    if (!(gap > reach)) {
         f32 distance = std::sqrt(std::fabs(d.get_x() * d.get_x() + d.get_z() * d.get_z()));
+        f32 pushLength = radius - distance;
         push = d;
-        math::Vec3 dir = d;
-        if (d.LengthSquared() < 0.01f) {
+        math::Vec3 dir = push;
+        if (dir.LengthSquared() < 0.01) {
             // The axis runs through the box: push away from its centre instead.
-            dir = math::Vec3(boxCenter.get_x() - center.get_x(), 0.0f, boxCenter.get_z() - center.get_z());
+            dir = boxCenter - center;
+            dir.set_y(0.0f);
         }
         dir.set_y(0.0f);
         if (dir.LengthSquared() != 0.0f) {
+            dir.set_z(dir.get_z());
             dir.Normalize();
         }
-        push = dir * (radius - distance);
+        dir.set_x(pushLength * dir.get_x());
+        dir.set_z(pushLength * dir.get_z());
+        push = dir;
     }
-    return gap <= reach;
+    return !(gap > reach);
 }
 
 // ClosestPointOnBox with the extent as the first parameter. Argument promotion loads the parameters at the
@@ -664,49 +723,121 @@ bool HitCylinderOBB(const math::Vec3& center, f32 radius, f32 height, const math
     return true;
 }
 
+// The axis `axis` of a box, read as a column of the transpose of its matrix.
+static inline math::Vec3 TransposedAxis(const math::Mtx43& transpose, s32 axis) {
+    return math::Vec3(nn::util::neon::VectorSetLanes(transpose._m.val[0][axis], transpose._m.val[1][axis], transpose._m.val[2][axis]));
+}
+
 // 0x7100228f90
 bool HitBoxBox(const math::Vec3& extentA, const math::Vec3& centerA, const math::Mtx43& matrixA,
                const math::Vec3& extentB, const math::Vec3& centerB, const math::Mtx43& matrixB) {
     // Separating axes: the first box's three axes, the second's three and the nine cross products,
     // with the second box expressed in the first one's frame and its rotation widened by an
-    // epsilon against parallel edges.
-    const f32 a[3] = {extentA.get_x(), extentA.get_y(), extentA.get_z()};
-    const f32 b[3] = {extentB.get_x(), extentB.get_y(), extentB.get_z()};
+    // epsilon against parallel edges. The tests are written out: a loop over the first three hoists
+    // the lane reads of the second extent, which main does at their uses.
+    const math::Mtx43 transposeA = math::Mtx43::MakeTranspose(matrixA);
+    const math::Mtx43 transposeB = math::Mtx43::MakeTranspose(matrixB);
+    math::Vec3 axisA[3];
+    for (s32 i = 0; i < 3; i++) {
+        axisA[i] = TransposedAxis(transposeA, i);
+    }
     f32 r[3][3];
     f32 absR[3][3];
-    for (s32 i = 0; i < 3; i++) {
-        for (s32 j = 0; j < 3; j++) {
-            r[i][j] = BoxAxis(matrixA, i).Dot(BoxAxis(matrixB, j));
-            absR[i][j] = std::fabs(r[i][j]) + 1.0e-4f;
+    f32 t[3];
+    for (s32 j = 0; j < 3; j++) {
+        math::Vec3 axisB = TransposedAxis(transposeB, j);
+        for (s32 i = 0; i < 3; i++) {
+            r[i][j] = axisA[i].Dot(axisB);
         }
     }
     math::Vec3 offset = centerB - centerA;
-    const f32 t[3] = {BoxAxis(matrixA, 0).Dot(offset), BoxAxis(matrixA, 1).Dot(offset),
-                      BoxAxis(matrixA, 2).Dot(offset)};
-
     for (s32 i = 0; i < 3; i++) {
-        if (std::fabs(t[i]) > a[i] + absR[i][2] * b[2] + absR[i][0] * b[0] + absR[i][1] * b[1]) {
-            return false;
-        }
-    }
-    for (s32 j = 0; j < 3; j++) {
-        if (std::fabs(r[0][j] * t[0] + r[1][j] * t[1] + r[2][j] * t[2]) >
-            b[j] + absR[2][j] * a[2] + absR[0][j] * a[0] + absR[1][j] * a[1]) {
-            return false;
-        }
+        t[i] = axisA[i].Dot(offset);
     }
     for (s32 i = 0; i < 3; i++) {
-        s32 i1 = (i + 1) % 3;
-        s32 i2 = (i + 2) % 3;
         for (s32 j = 0; j < 3; j++) {
-            s32 j1 = (j + 1) % 3;
-            s32 j2 = (j + 2) % 3;
-            f32 ra = a[i1] * absR[i2][j] + a[i2] * absR[i1][j];
-            f32 rb = b[j1] * absR[i][j2] + b[j2] * absR[i][j1];
-            if (std::fabs(t[i2] * r[i1][j] - t[i1] * r[i2][j]) > ra + rb) {
-                return false;
-            }
+            absR[i][j] = std::fabs(r[i][j]) + 1.0e-4f;
         }
+    }
+    f32 ra;
+    f32 rb;
+    // The first box's axes.
+    ra = extentA.get_x();
+    rb = extentB.get_x() * absR[0][0] + extentB.get_y() * absR[0][1] + extentB.get_z() * absR[0][2];
+    if (std::fabs(t[0]) > ra + rb) {
+        return false;
+    }
+    ra = extentA.get_y();
+    rb = extentB.get_x() * absR[1][0] + extentB.get_y() * absR[1][1] + extentB.get_z() * absR[1][2];
+    if (std::fabs(t[1]) > ra + rb) {
+        return false;
+    }
+    ra = extentA.get_z();
+    rb = extentB.get_x() * absR[2][0] + extentB.get_y() * absR[2][1] + extentB.get_z() * absR[2][2];
+    if (std::fabs(t[2]) > ra + rb) {
+        return false;
+    }
+    // The second box's axes.
+    ra = extentA.get_x() * absR[0][0] + extentA.get_y() * absR[1][0] + extentA.get_z() * absR[2][0];
+    rb = extentB.get_x();
+    if (std::fabs(t[0] * r[0][0] + t[1] * r[1][0] + t[2] * r[2][0]) > ra + rb) {
+        return false;
+    }
+    ra = extentA.get_x() * absR[0][1] + extentA.get_y() * absR[1][1] + extentA.get_z() * absR[2][1];
+    rb = extentB.get_y();
+    if (std::fabs(t[0] * r[0][1] + t[1] * r[1][1] + t[2] * r[2][1]) > ra + rb) {
+        return false;
+    }
+    ra = extentA.get_x() * absR[0][2] + extentA.get_y() * absR[1][2] + extentA.get_z() * absR[2][2];
+    rb = extentB.get_z();
+    if (std::fabs(t[0] * r[0][2] + t[1] * r[1][2] + t[2] * r[2][2]) > ra + rb) {
+        return false;
+    }
+    // The cross products of the first box's axis i and the second's axis j.
+    ra = extentA.get_y() * absR[2][0] + extentA.get_z() * absR[1][0];
+    rb = extentB.get_y() * absR[0][2] + extentB.get_z() * absR[0][1];
+    if (std::fabs(t[2] * r[1][0] - t[1] * r[2][0]) > ra + rb) {
+        return false;
+    }
+    ra = extentA.get_y() * absR[2][1] + extentA.get_z() * absR[1][1];
+    rb = extentB.get_x() * absR[0][2] + extentB.get_z() * absR[0][0];
+    if (std::fabs(t[2] * r[1][1] - t[1] * r[2][1]) > ra + rb) {
+        return false;
+    }
+    ra = extentA.get_y() * absR[2][2] + extentA.get_z() * absR[1][2];
+    rb = extentB.get_x() * absR[0][1] + extentB.get_y() * absR[0][0];
+    if (std::fabs(t[2] * r[1][2] - t[1] * r[2][2]) > ra + rb) {
+        return false;
+    }
+    ra = extentA.get_x() * absR[2][0] + extentA.get_z() * absR[0][0];
+    rb = extentB.get_y() * absR[1][2] + extentB.get_z() * absR[1][1];
+    if (std::fabs(t[0] * r[2][0] - t[2] * r[0][0]) > ra + rb) {
+        return false;
+    }
+    ra = extentA.get_x() * absR[2][1] + extentA.get_z() * absR[0][1];
+    rb = extentB.get_x() * absR[1][2] + extentB.get_z() * absR[1][0];
+    if (std::fabs(t[0] * r[2][1] - t[2] * r[0][1]) > ra + rb) {
+        return false;
+    }
+    ra = extentA.get_x() * absR[2][2] + extentA.get_z() * absR[0][2];
+    rb = extentB.get_x() * absR[1][1] + extentB.get_y() * absR[1][0];
+    if (std::fabs(t[0] * r[2][2] - t[2] * r[0][2]) > ra + rb) {
+        return false;
+    }
+    ra = extentA.get_x() * absR[1][0] + extentA.get_y() * absR[0][0];
+    rb = extentB.get_y() * absR[2][2] + extentB.get_z() * absR[2][1];
+    if (std::fabs(t[1] * r[0][0] - t[0] * r[1][0]) > ra + rb) {
+        return false;
+    }
+    ra = extentA.get_x() * absR[1][1] + extentA.get_y() * absR[0][1];
+    rb = extentB.get_x() * absR[2][2] + extentB.get_z() * absR[2][0];
+    if (std::fabs(t[1] * r[0][1] - t[0] * r[1][1]) > ra + rb) {
+        return false;
+    }
+    ra = extentA.get_x() * absR[1][2] + extentA.get_y() * absR[0][2];
+    rb = extentB.get_x() * absR[2][1] + extentB.get_y() * absR[2][0];
+    if (std::fabs(t[1] * r[0][2] - t[0] * r[1][2]) > ra + rb) {
+        return false;
     }
     return true;
 }

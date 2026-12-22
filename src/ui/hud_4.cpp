@@ -38,6 +38,9 @@
 #include "gfx/filters/silhouette_resolver.h"
 
 namespace ui {
+// The name of the animation on channel `channel` of `model`, "" for none (src/ui/ui.cpp, inlined at link time).
+const char* GetPartAnimNameOf(BindModel* model, s32 channel);
+
 namespace hud {
 
 namespace {
@@ -73,9 +76,19 @@ inline const char* GetAnimName(Layer* layer, s32 channel) {
     return anim != nullptr ? anim->m_Name : "";
 }
 
+// GetAnimName for IsAnimEndAs.
+inline const char* GetAnimNameOf(Layer* layer, s32 channel) {
+    if (layer->m_Parts.empty()) {
+        return "";
+    }
+    // FAKE: reads through ui.cpp's GetPartAnimNameOf, whose "" is a second global (as in
+    // Layer::getPartAnimName), so the empty-parts "" gets its own block instead of being reused.
+    return GetPartAnimNameOf(layer->m_Model, channel);
+}
+
 // Whether the layout's animation on channel `channel` has ended and is `name`.
 inline bool IsAnimEndAs(Layer* layer, s32 channel, const char* name) {
-    return IsAnimEnd(layer, channel) && strcmp(GetAnimName(layer, channel), name) == 0;
+    return IsAnimEnd(layer, channel) && strcmp(GetAnimNameOf(layer, channel), name) == 0;
 }
 
 // Whether the layout's animation on channel `channel` is running.
@@ -352,7 +365,7 @@ static inline s16 StatusStepDelta(s16 cur, s16 target) {
     if (diff != 0) {
         delta = static_cast<s16>(diff / 10);
         if (delta == 0) {
-            delta = (target > cur) ? 1 : -1;
+            delta = (cur < target) ? 1 : -1;
         }
     }
     return delta;
@@ -419,10 +432,8 @@ static void StatusStepValues(s32& spBlinkCounter) {
                     StepStatusVal(g_StatusWork.shown.partyHp, now.partyHp);
                     StepStatusVal(g_StatusWork.shown.partyMaxHp, now.partyMaxHp);
                 }
-                if (coinInAnim) {
-                    StepStatusVal(g_StatusWork.shown.coin, now.coin);
-                }
-            } else if (coinInAnim) {
+            }
+            if (coinInAnim) {
                 StepStatusVal(g_StatusWork.shown.coin, now.coin);
             }
         }
@@ -668,6 +679,7 @@ after_io_coin:
                     g_StatusWork.flags = (g_StatusWork.flags & 0xfff0) | (STATUS_CLOSING | STATUS_CLOSE_PENDING);
                 }
                 f32 maxIdle = static_cast<f32>(pouch::g_PouchData->statusBlinkTime) * 10.0f;
+                bool doClose = true;
                 if (idleFrames > maxIdle) {
                     idleFrames = maxIdle;
                     if (idleStop == 0 && g_StatusWork.stayFrames <= 0.0f &&
@@ -678,10 +690,10 @@ after_io_coin:
                             f = (f & 0xfcf0) | STATUS_OPENING | STATUS_OPEN_PENDING;
                         }
                         g_StatusWork.flags = f | 0x100;
-                    } else if (g_StatusWork.stayFrames <= 0.0f) {
-                        g_Manager->m_Caption->close();
+                        doClose = false;
                     }
-                } else if (g_StatusWork.stayFrames <= 0.0f) {
+                }
+                if (doClose && g_StatusWork.stayFrames <= 0.0f) {
                     g_Manager->m_Caption->close();
                 }
             }
@@ -936,7 +948,9 @@ bool StatusWindowCheck() {
     StatusValues& shown = g_StatusWork.shown;
     g_StatusWork.coinOnly = false;
     bool changed = false;
-    if (shown.hp != now.hp) {
+    // FAKE: the hint tips MachineCSE's block-frequency test so the blink flags' address is hoisted
+    // here as in main (docs/FAKES.md).
+    if (__builtin_expect(shown.hp != now.hp, 1)) {
         g_StatusWork.blink.changed |= STATUS_BLINK_MARIO_HP;
         changed = true;
     }
@@ -973,6 +987,8 @@ bool StatusWindowCheck() {
     if (shown.starPoint != now.starPoint) {
         changed = true;
     }
+    // FAKE: hides the or-chain's known zero high bits, so `if (changed)` tests bit 0 (tbnz) as in main.
+    FAKE_VALUE(changed);
     if (shown.coin != now.coin) {
         g_StatusWork.blink.changed |= STATUS_BLINK_COIN;
         if (!changed) {
@@ -998,7 +1014,9 @@ bool StatusWindowCheck() {
     }
     Layer* status = g_Manager->findBind("Info_Status");
     if (status == nullptr || !IsAnimEndAs(status, 0, "Info_Status_In")) {
-        if (!(coinMax || coinIn)) {
+        // FAKE: keeps SimplifyCFG from folding the strcmp result into the coin-flag or-chain.
+        FAKE_BARRIER();
+        if (!(coinIn || coinMax)) {
             return false;
         }
     }
@@ -1039,6 +1057,13 @@ bool StatusWindowCheck() {
     }
     g_StatusWork.blink.frames = pouch::g_PouchData->statusBlinkTime * 2.0f;
     return false;
+}
+
+// FAKE: reads a `Layer*` through an integer reference (see docs/FAKES.md). Main reloads the
+// lambda's capture from the second half on through a second address value; with all of its 36
+// reloads on one, CodeGenPrepare's 20-use limit keeps the address in a register.
+static Layer* LayerBits(Layer* const& layer) {
+    return reinterpret_cast<Layer*>(reinterpret_cast<const uintptr_t&>(layer));
 }
 
 void Initialize() {
@@ -1086,30 +1111,30 @@ void Initialize() {
         status->playPartAnim("Lct_Hp_MAR", "Unit_Status_Hp_Icon", 2, false, false, false);
         status->setPartAnimSpeed("Lct_Hp_MAR", 2, 0.0f);
         status->setPartAnimFrame("Lct_Hp_MAR", 2, 0.0f);
-        status->playPartAnim("Lct_Hp_MAR", "Unit_Status_Change", 1, false, false, false);
-        status->setPartAnimEnd("Lct_Hp_MAR", 1);
-        status->playPartAnim("Lct_Hp_Party", "Unit_Status_Hp", 0, false, false, false);
-        status->playPartAnim("Lct_Hp_Party", "Unit_Status_Hp_Icon", 2, false, false, false);
-        status->setPartAnimSpeed("Lct_Hp_Party", 2, 0.0f);
-        status->playPartAnim("Lct_Hp_Party", "Unit_Status_Change", 1, false, false, false);
-        status->setPartAnimEnd("Lct_Hp_Party", 1);
-        status->playPartAnim("Lct_Fp", "Unit_Status_FP", 0, false, false, false);
-        status->playPartAnim("Lct_Fp", "Unit_Status_Change", 1, false, false, false);
-        status->setPartAnimEnd("Lct_Fp", 1);
-        status->playPartAnim("Lct_Sp", "Info_Status_Gauge_SpSkill_Gain", 1, false, false, false);
-        status->setPartAnimSpeed("Lct_Sp", 1, 0.0f);
-        status->playPartAnim("Lct_Key", "Info_Status_Key_Hide", 0, false, false, false);
-        status->playPartAnim("Lct_Key", "Info_Status_Key_Open", 1, false, false, false);
-        status->setPartAnimSpeed("Lct_Key", 1, 0.0f);
-        status->playPartAnim("Lct_Key", "Info_Status_Key_L_Enable", 2, false, false, false);
-        status->playPartAnim("Lct_KeyAssign_1", "Unit_Status_Key_Hide", 0, false, false, false);
-        status->playPartAnim("Lct_KeyAssign_1", "Unit_Status_Key_Type_Other", 1, false, false, false);
-        status->setPartText("Lct_KeyAssign_2", "Txt_KeyAssign_M", "Info_KeyAssign02");
-        status->setPartText("Lct_KeyAssign_2", "Txt_KeyAssign_M_Sdw", "Info_KeyAssign02");
-        status->playPartAnim("Lct_KeyAssign_2", "Unit_Status_Key_Hide", 0, false, false, false);
-        status->playPartAnim("Lct_KeyAssign_2", "Unit_Status_Key_Type_Other", 1, false, false, false);
-        status->m_Model->m_Obj->m_Locators->find("IO_Coin")->m_IsEnabled = true;
-        if (BindModel* model = status->m_Model) {
+        LayerBits(status)->playPartAnim("Lct_Hp_MAR", "Unit_Status_Change", 1, false, false, false);
+        LayerBits(status)->setPartAnimEnd("Lct_Hp_MAR", 1);
+        LayerBits(status)->playPartAnim("Lct_Hp_Party", "Unit_Status_Hp", 0, false, false, false);
+        LayerBits(status)->playPartAnim("Lct_Hp_Party", "Unit_Status_Hp_Icon", 2, false, false, false);
+        LayerBits(status)->setPartAnimSpeed("Lct_Hp_Party", 2, 0.0f);
+        LayerBits(status)->playPartAnim("Lct_Hp_Party", "Unit_Status_Change", 1, false, false, false);
+        LayerBits(status)->setPartAnimEnd("Lct_Hp_Party", 1);
+        LayerBits(status)->playPartAnim("Lct_Fp", "Unit_Status_FP", 0, false, false, false);
+        LayerBits(status)->playPartAnim("Lct_Fp", "Unit_Status_Change", 1, false, false, false);
+        LayerBits(status)->setPartAnimEnd("Lct_Fp", 1);
+        LayerBits(status)->playPartAnim("Lct_Sp", "Info_Status_Gauge_SpSkill_Gain", 1, false, false, false);
+        LayerBits(status)->setPartAnimSpeed("Lct_Sp", 1, 0.0f);
+        LayerBits(status)->playPartAnim("Lct_Key", "Info_Status_Key_Hide", 0, false, false, false);
+        LayerBits(status)->playPartAnim("Lct_Key", "Info_Status_Key_Open", 1, false, false, false);
+        LayerBits(status)->setPartAnimSpeed("Lct_Key", 1, 0.0f);
+        LayerBits(status)->playPartAnim("Lct_Key", "Info_Status_Key_L_Enable", 2, false, false, false);
+        LayerBits(status)->playPartAnim("Lct_KeyAssign_1", "Unit_Status_Key_Hide", 0, false, false, false);
+        LayerBits(status)->playPartAnim("Lct_KeyAssign_1", "Unit_Status_Key_Type_Other", 1, false, false, false);
+        LayerBits(status)->setPartText("Lct_KeyAssign_2", "Txt_KeyAssign_M", "Info_KeyAssign02");
+        LayerBits(status)->setPartText("Lct_KeyAssign_2", "Txt_KeyAssign_M_Sdw", "Info_KeyAssign02");
+        LayerBits(status)->playPartAnim("Lct_KeyAssign_2", "Unit_Status_Key_Hide", 0, false, false, false);
+        LayerBits(status)->playPartAnim("Lct_KeyAssign_2", "Unit_Status_Key_Type_Other", 1, false, false, false);
+        LayerBits(status)->m_Model->m_Obj->m_Locators->find("IO_Coin")->m_IsEnabled = true;
+        if (BindModel* model = LayerBits(status)->m_Model) {
             model->m_Translate = float32x4_t{0.0f, 0.0f, 1.0f, 0.0f};
         }
     });

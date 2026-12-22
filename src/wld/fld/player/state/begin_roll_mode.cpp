@@ -78,7 +78,7 @@ static void ResetRollDir(Player* player) {
 // 0x71008f91bc
 void BeginRollMode::enter(Player* player) {
     ChangeMotionInline(player, "ロールモード");
-    player->changeAnime("ロール変身", 0.0f, 0, false, false);
+    player->changeAnime("ロール変身", 0, 0.0f, false, false);
     player->m_MoveSpeed = 0.0f;
     if (!player->m_LectureMode && !player->m_DisablePaperModeBgmControl) {
         snd::slot::SetVolume("BGM", 0.7f, snd::data::GetDefineData("SND_FADE_ROLLMODE_IN")->value.f);
@@ -108,7 +108,7 @@ void BeginRollMode::update(Player* player) {
     if (std::string_view(player->m_ModelLoads.m_AnimeNames[0].c_str()) != "ロール変身" ||
         std::string_view(player->getMotionName()) != "ロールモード") {
         ChangeMotionInline(player, "ロールモード");
-        player->changeAnime("ロール変身", 0.0f, 0, false, false);
+        player->changeAnime("ロール変身", 0, 0.0f, false, false);
         ResetRollDir(player);
     }
     if (!m_AnimeChanged && std::string_view(player->m_ModelLoads.m_AnimeNames[0].c_str()) == "ロール変身") {
@@ -152,7 +152,7 @@ void BeginRollMode::update(Player* player) {
 // 0x71008f9918
 void BeginRollMode::exit(Player* player) {
     ChangeMotionInline(player, "ロールモード");
-    player->changeAnime("静止", 0.0f, 0, false, false);
+    player->changeAnime("静止", 0, 0.0f, false, false);
     ResetRollDir(player);
     StickSpin& spin = player->getStateManager()->m_RollSpin;
     spin.turned = 0.0f;

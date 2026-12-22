@@ -7,6 +7,7 @@
 #include <random>
 #include <string>
 
+#include "fake.h"
 #include "math/matrix.h"
 #include "math/random.h"
 #include "snd/manager.h"
@@ -83,9 +84,9 @@ static inline s32 RandInt(s32 max) {
 static inline void StepGravityY(ZakoGun& zako, f32 gravity) {
     for (f32 left = pouch::g_PouchData->fieldTimeStep; left > 0.0f;) {
         f32 dt = std::fmin(left, 1.0f);
-        left -= dt;
         zako.pos.set_y(zako.pos.get_y() + zako.vel.get_y());
         zako.vel.set_y(zako.vel.get_y() + dt * gravity);
+        left -= dt;
     }
 }
 
@@ -101,7 +102,7 @@ static inline void StepTiltZFromTimer(ZakoGun& zako) {
     f32 timer = zako.timer;
     f32 dt = pouch::g_PouchData->fieldTimeStep;
     dt = timer > dt ? dt : timer;
-    f32 rz = zako.rot.z + dt * 15.0f;
+    f32 rz = dt * 15.0f + zako.rot.z;
     if (rz > 45.0f) {
         rz = 45.0f;
     }
@@ -111,7 +112,7 @@ static inline void StepTiltZFromTimer(ZakoGun& zako) {
 static inline void StepTiltZ(ZakoGun& zako) {
     f32 dt = pouch::g_PouchData->fieldTimeStep;
     dt = zako.timer > dt ? dt : zako.timer;
-    f32 rz = zako.rot.z + dt * 15.0f;
+    f32 rz = dt * 15.0f + zako.rot.z;
     if (rz > 45.0f) {
         rz = 45.0f;
     }
@@ -161,32 +162,34 @@ void ZakogunExtMain() {
             // fallthrough
         case 12: {
             math::Vec3 home = unit->m_HomePosition;
+            f32 hx = home.get_x();
+            f32 hz = home.get_z();
             switch (i) {
             case 0:
-                home.set_x(home.get_x() - 10.0f);
-                home.set_z(home.get_z() - 10.0f);
+                home.set_x(hx - 10.0f);
+                home.set_z(hz - 10.0f);
                 zako.target = home;
                 break;
             case 1:
                 zako.target = home;
                 break;
             case 2:
-                home.set_x(home.get_x() + 10.0f);
-                home.set_z(home.get_z() + 10.0f);
+                home.set_x(hx + 10.0f);
+                home.set_z(hz + 10.0f);
                 zako.target = home;
                 break;
             case 3:
-                home.set_x(home.get_x() + 45.0f);
-                home.set_z(home.get_z() - 5.0f);
+                home.set_x(hx + 45.0f);
+                home.set_z(hz - 5.0f);
                 zako.target = home;
                 break;
             case 4:
-                home.set_x(home.get_x() + 55.0f);
-                home.set_z(home.get_z() + 5.0f);
+                home.set_x(hx + 55.0f);
+                home.set_z(hz + 5.0f);
                 zako.target = home;
                 break;
             case 5:
-                home.set_x(home.get_x() + 75.0f);
+                home.set_x(hx + 75.0f);
                 zako.target = home;
                 break;
             }
@@ -242,11 +245,14 @@ void ZakogunExtMain() {
             break;
         case 16: {
             math::Vec3 home = unit->m_HomePosition;
+            f32 hx = home.get_x();
+            f32 hy = home.get_y();
+            f32 hz = home.get_z();
             zako.start = zako.pos;
             if (i == 4) {
-                zako.target = math::Vec3(home.get_x() + 5.0f, home.get_y() + 10.0f, home.get_z() + 5.0f);
+                zako.target = math::Vec3(hx + 5.0f, hy + 10.0f, hz + 5.0f);
             } else if (i == 3) {
-                zako.target = math::Vec3(home.get_x() - 5.0f, home.get_y() + 10.0f, home.get_z() - 5.0f);
+                zako.target = math::Vec3(hx - 5.0f, hy + 10.0f, hz - 5.0f);
                 const char* name = "SE_BTL_GDNN_GymnasticFormation_Jump2";
                 f32 x = unit->m_HomePosition.get_x();
                 f32 y = unit->m_HomePosition.get_y();
@@ -258,7 +264,8 @@ void ZakogunExtMain() {
                 std::string signal = GetSoundSignalName(unit, name);
                 snd::se::PlayPos(name, signal.c_str(), x, y, z, snd::Fade(0.0f), 0.0f, 1.0f);
             } else if (i == 5) {
-                zako.target = math::Vec3(home.get_x(), home.get_y() + 20.0f, home.get_z());
+                home.set_y(hy + 20.0f);
+                zako.target = home;
                 const char* name = "SE_BTL_GDNN_GymnasticFormation_Jump1";
                 f32 x = unit->m_HomePosition.get_x();
                 f32 y = unit->m_HomePosition.get_y();
@@ -347,6 +354,8 @@ void ZakogunExtMain() {
             case 3:
                 {
                     f32 by = y + 10.0f;
+                    zako.home = math::Vec3(x - 5.0f, by, z - 5.0f);
+                    zako.pos = zako.home;
                     if (t < 10.0f) {
                         by += t * -0.1f;
                     } else if (t < 20.0f) {
@@ -362,6 +371,8 @@ void ZakogunExtMain() {
             case 4:
                 {
                     f32 by = y + 10.0f;
+                    zako.home = math::Vec3(x + 5.0f, by, z + 5.0f);
+                    zako.pos = zako.home;
                     if (t < 10.0f) {
                         by += t * -0.1f;
                     } else if (t < 20.0f) {
@@ -376,15 +387,14 @@ void ZakogunExtMain() {
                 break;
             case 5: {
                 f32 oy = y + 20.0f;
-                f32 scale;
+                zako.home = math::Vec3(x, oy, z);
+                zako.pos = zako.home;
                 if (t < 15.0f) {
-                    scale = -0.15f;
+                    oy += t * -0.15f;
                 } else {
                     oy += -2.25f;
-                    t -= 15.0f;
-                    scale = 0.15f;
+                    oy += (t - 15.0f) * 0.15f;
                 }
-                oy += t * scale;
                 zako.home = math::Vec3(x, oy, z);
                 zako.pos = zako.home;
                 break;
@@ -415,7 +425,7 @@ void ZakogunExtMain() {
             if (i >= 3) {
                 f32 dt = pouch::g_PouchData->fieldTimeStep;
                 dt = zako.timer > dt ? dt : zako.timer;
-                zako.pos.set_y(zako.pos.get_y() + dt * 3.0f);
+                zako.pos.set_y(dt * 3.0f + zako.pos.get_y());
             }
             zako.timer -= pouch::g_PouchData->fieldTimeStep;
             if (zako.timer < 0.0f) {
@@ -437,12 +447,12 @@ void ZakogunExtMain() {
             break;
         }
         case 40: {
-            f32 targetX = g_BattleWork->m_Units[zakogun_work->targetId]->m_Position.get_x();
+            f32 targetX = g_BattleWork->m_Units[static_cast<u32>(zakogun_work->targetId)]->m_Position.get_x();
             zako.state = 45;
             zako.timer = 40.0f;
             zako.timerMax = 40.0f;
             zako.start = zako.pos;
-            zako.target = zako.start;
+            zako.target = zako.pos;
             zako.target.set_x(targetX + 100.0f);
         }
             // fallthrough
@@ -458,7 +468,7 @@ void ZakogunExtMain() {
             break;
         case 50: {
             static const f32 s_AttackOffsets[6] = {-20.0f, -10.0f, 0.0f, 10.0f, 20.0f, 30.0f};
-            f32 targetX = g_BattleWork->m_Units[zakogun_work->targetId]->m_Position.get_x();
+            f32 targetX = g_BattleWork->m_Units[static_cast<u32>(zakogun_work->targetId)]->m_Position.get_x();
             zako.state = 55;
             zako.timer = 40.0f;
             zako.timerMax = 40.0f;
@@ -491,7 +501,7 @@ void ZakogunExtMain() {
                     } else if (unit->m_UnitWork[0].m_Type == UNITWORK_FLOAT) {
                         unit->m_UnitWork[0].m_Value.f += 1.0f;
                     }
-                    ZakogunSetPose(&zakogun[0], 0, 20, 2);
+                    ZakogunSetPose(&zako, 0, 20, 2);
                 }
             }
             break;
@@ -630,24 +640,28 @@ void ZakogunExtMain() {
                 zako.timer = zakogun[0].timer;
                 shake = ((s32)zako.timer & 2) ? -1.0f : 1.0f;
             }
+            f32 x = base.get_x();
+            f32 y = base.get_y();
+            FAKE_VALUE_FP(y); // FAKE: keep y in scalar FP reg so case 0/2 tail-merges with case 3/4
+            f32 z = base.get_z();
             switch (i) {
             case 0:
-                zako.pos = zako.home = math::Vec3(base.get_x() - 10.0f + shake, base.get_y(), base.get_z() - 10.0f);
+                zako.pos = zako.home = math::Vec3(x - 10.0f + shake, y, z - 10.0f);
                 break;
             case 1:
-                zako.pos = zako.home = math::Vec3(base.get_x() + shake, base.get_y(), base.get_z());
+                zako.pos = zako.home = math::Vec3(x + shake, y, z);
                 break;
             case 2:
-                zako.pos = zako.home = math::Vec3(base.get_x() + 10.0f + shake, base.get_y(), base.get_z() + 10.0f);
+                zako.pos = zako.home = math::Vec3(x + 10.0f + shake, y, z + 10.0f);
                 break;
             case 3:
-                zako.pos = zako.home = math::Vec3(base.get_x() - 5.0f + shake, base.get_y() + 20.0f, base.get_z() - 5.0f);
+                zako.pos = zako.home = math::Vec3(x - 5.0f + shake, y + 20.0f, z - 5.0f);
                 break;
             case 4:
-                zako.pos = zako.home = math::Vec3(base.get_x() + 5.0f + shake, base.get_y() + 20.0f, base.get_z() + 5.0f);
+                zako.pos = zako.home = math::Vec3(x + 5.0f + shake, y + 20.0f, z + 5.0f);
                 break;
             case 5:
-                zako.pos = zako.home = math::Vec3(base.get_x() + shake, base.get_y() + 40.0f, base.get_z());
+                zako.pos = zako.home = math::Vec3(x + shake, y + 40.0f, z);
                 break;
             }
             break;
@@ -682,10 +696,11 @@ void ZakogunExtMain() {
             oz = 0.0f;
         }
         math::Vec3 offset(ox, oy, oz);
+        f32 px = offset.get_x() + zako.pos.get_x();
+        f32 py = offset.get_y() + zako.pos.get_y();
+        f32 pz = offset.get_z() + zako.pos.get_z();
         f32 scale = btl::ui::g_DispScale;
-        math::Vec3 dispPos(scale * (offset.get_x() + zako.pos.get_x()),
-                           scale * (offset.get_y() + zako.pos.get_y()),
-                           scale * (i * 0.25f + (offset.get_z() + zako.pos.get_z())));
+        math::Vec3 dispPos(scale * px, scale * py, scale * (i * 0.25f + pz));
         pose->pos = dispPos;
 
         Model* model = zakogun_work->models[i].get();
@@ -712,7 +727,7 @@ void ZakogunExtMain() {
                     anime = "N_JumpA1";
                 }
                 if (anime != nullptr) {
-                    model->changeAnime(anime, 0.0f, 0, false, false);
+                    model->changeAnime(anime, 0, 0.0f, false, false);
                     zako.posePrev = zako.poseBase;
                 }
             }

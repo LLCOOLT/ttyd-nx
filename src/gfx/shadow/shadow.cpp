@@ -15,6 +15,7 @@
 #include <algorithm>
 #include <cfloat>
 #include <cmath>
+#include <cstring>
 #include <new>
 #include <vector>
 
@@ -27,44 +28,19 @@ static_assert(offsetof(Shadow, m_RenderView) == 0x380, "");
 static_assert(offsetof(Shadow, m_GetTextureSlot) == 0x4f0, "");
 static_assert(sizeof(Shadow) == 0x530, "");
 
-// Builds a frame buffer of `info`, cleared to white, into `frame`, and hands it to the finalizer.
-static inline void CreateFrameBuffer(Shadow& shadow, Manager* manager, std::unique_ptr<FrameBuffer>& frame,
-                                     const FrameBuffer::Info& info) {
-    frame = std::unique_ptr<FrameBuffer>(new FrameBuffer(manager));
-    frame->initialize(info, nullptr);
-    f32* color = frame->m_ClearColor;
-    color[0] = 1.0f;
-    color[1] = 1.0f;
-    color[2] = 1.0f;
-    color[3] = 1.0f;
-    shadow += frame.get();
+// Takes the function by value: its argument keeps a stack slot of its own in main.
+static inline void SetGetTextureSlot(Shadow& shadow, std::function<int(int)> getTextureSlot) {
+    shadow.m_GetTextureSlot = getTextureSlot;
 }
 
-// Not matched yet (a draft): the order of the setup steps follows main, the remaining
-// differences are not examined.
-// 0x71009201e8
-void Shadow::initialize(int index, int size, bool second, bool usesAltFormat, bool usesColor) {
-    m_Index = index;
-    m_UsesAltFormat = usesAltFormat;
-    m_UsesColor = usesColor;
-    {
-        std::function<int(int)> getTextureSlot = [](int i) { return i + 8; };
-        m_GetTextureSlot = getTextureSlot;
-    }
-    {
-        nn::gfx::Device* device = &m_Manager->m_Device;
-        nn::gfx::SamplerInfo info = {};
-        info.SetDefault();
-        info.SetAddressU(nn::gfx::TextureAddressMode_ClampToBorder);
-        info.SetAddressV(nn::gfx::TextureAddressMode_ClampToBorder);
-        info.SetBorderColorType(nn::gfx::TextureBorderColorType_White);
-        info.SetFilterMode(nn::gfx::FilterMode_MinLinear_MagLinear_MipLinear);
-        m_Sampler.Initialize(device, info);
-        *this += &m_Sampler;
-    }
-    FrameBuffer::Info info = {};
+// Builds the shadow's `size` x `size` frame buffers (the second one with `second`), cleared to white, and
+// hands them to the finalizer.
+static inline void InitializeFrameBuffers(Shadow& shadow, int size, bool second) {
+    FrameBuffer::Info info;
     info.m_Width = size;
     info.m_Height = size;
+    std::memset(info.m_ColorFormats, 0, sizeof(info.m_ColorFormats));
+    std::memset(info.m_MipCounts, 0, sizeof(info.m_MipCounts));
     info.m_ColorFormats[0] = nn::gfx::ImageFormat_R8_G8_B8_A8_Unorm;
     info.m_DepthFormat = nn::gfx::ImageFormat_D24_Unorm_S8_Uint;
     info.m_HasColor = true;
@@ -72,52 +48,73 @@ void Shadow::initialize(int index, int size, bool second, bool usesAltFormat, bo
     info.m_ColorCount = 1;
     info.m_ViewKind = 1;
     info.m_MipCounts[0] = 1;
-    if (m_UsesAltFormat) {
+    if (shadow.m_UsesAltFormat) {
         info.m_ColorFormats[0] = nn::gfx::ImageFormat_R32_G32_Float;
     } else {
         info.m_HasColor = false;
         info.m_DepthFormat = nn::gfx::ImageFormat_D24_Unorm_S8_Uint;
     }
     {
-        Manager* manager = m_Manager;
-        m_FrameBuffer0 = std::unique_ptr<FrameBuffer>(new FrameBuffer(manager));
+        Manager* manager = shadow.m_Manager;
+        shadow.m_FrameBuffer0 = std::unique_ptr<FrameBuffer>(new FrameBuffer(manager));
     }
-    m_FrameBuffer0->initialize(info, nullptr);
+    shadow.m_FrameBuffer0->initialize(info, nullptr);
     {
-        f32* color = m_FrameBuffer0->m_ClearColor;
+        f32* color = shadow.m_FrameBuffer0->m_ClearColor;
         color[0] = 1.0f;
         color[1] = 1.0f;
         color[2] = 1.0f;
         color[3] = 1.0f;
     }
-    *this += m_FrameBuffer0.get();
+    shadow += shadow.m_FrameBuffer0.get();
     if (second) {
         {
-        Manager* manager = m_Manager;
-        m_FrameBuffer1 = std::unique_ptr<FrameBuffer>(new FrameBuffer(manager));
-    }
-        m_FrameBuffer1->initialize(info, nullptr);
+            Manager* manager = shadow.m_Manager;
+            shadow.m_FrameBuffer1 = std::unique_ptr<FrameBuffer>(new FrameBuffer(manager));
+        }
+        shadow.m_FrameBuffer1->initialize(info, nullptr);
         {
-            f32* color = m_FrameBuffer1->m_ClearColor;
+            f32* color = shadow.m_FrameBuffer1->m_ClearColor;
             color[0] = 1.0f;
             color[1] = 1.0f;
             color[2] = 1.0f;
             color[3] = 1.0f;
         }
-        *this += m_FrameBuffer1.get();
+        shadow += shadow.m_FrameBuffer1.get();
     }
+}
+
+// 0x71009201e8
+void Shadow::initialize(int index, int size, bool second, bool usesAltFormat, bool usesColor) {
+    m_Index = index;
+    m_UsesAltFormat = usesAltFormat;
+    m_UsesColor = usesColor;
+    SetGetTextureSlot(*this, [](int i) { return i + 8; });
+    {
+        nn::gfx::Device* device = &m_Manager->m_Device;
+        nn::gfx::SamplerInfo info = {};
+        info.SetDefault();
+        info.SetFilterMode(nn::gfx::FilterMode_MinLinear_MagLinear_MipLinear);
+        info.SetAddressU(nn::gfx::TextureAddressMode_ClampToBorder);
+        info.SetAddressV(nn::gfx::TextureAddressMode_ClampToBorder);
+        info.SetBorderColorType(nn::gfx::TextureBorderColorType_White);
+        m_Sampler.Initialize(device, info);
+        *this += &m_Sampler;
+    }
+    InitializeFrameBuffers(*this, size, second);
     m_SamplerSlot = m_Manager->registerSampler(&m_Sampler);
     util::InitializeBlendState(&m_BlendState, 0, 1, 0xf, false, this);
     util::InitializeBlendState(&m_SecondBlendState, 10, 1, 0xf, false, this);
     util::InitializeDepthStencilState(&m_DepthStencilState, nullptr, this);
-    m_Params.initialize(m_Manager->m_BufferMemory, sizeof(Params));
+    GpuMemory* memory = m_Manager->m_BufferMemory;
+    m_Params.initialize(memory, sizeof(Params));
     *this += &m_Params;
-    for (s32 i = 0; i != UniformBuffer::BUFFER_COUNT; i++) {
+    for (s32 i = 0; i < UniformBuffer::BUFFER_COUNT; i++) {
         new (m_Params.m_Buffers[m_Params.m_Current].m_Buffer.Map()) Params();
         m_Params.unmap();
         m_Params.m_Current ^= 1;
     }
-    m_SecondParams.initialize(m_Manager->m_BufferMemory, 0x10);
+    m_SecondParams.initialize(memory, 0x10);
     *this += &m_SecondParams;
     m_SecondParams.zero();
     nn::util::MatrixIdentity(&m_View);
@@ -421,8 +418,13 @@ inline float32x4_t MakeVector3(f32 x, f32 y, f32 z) {
 inline void SetAabb(nn::g3d::Aabb* box, const nn::util::Vector3fType* points, int count) {
     float32x4_t min = points[0]._v;
     float32x4_t max = points[0]._v;
-    for (int i = 0; i < count; i++) {
-        float32x4_t point = points[i]._v;
+    // FAKE: FAKE_VALUE (docs/FAKES.md): base the loop on points + 1 so LSR uses index 0..0x70.
+    const nn::util::Vector3fType* p = points + 1;
+    FAKE_VALUE(p);
+    // FAKE: unroll(disable) (docs/FAKES.md): nn::g3d::Aabb::Set is inlined at link time in main and stays rolled.
+#pragma clang loop unroll(disable)
+    for (int i = 0; i < count - 1; i++) {
+        float32x4_t point = p[i]._v;
         min = MakeVector3(std::min(vgetq_lane_f32(min, 0), vgetq_lane_f32(point, 0)),
                           std::min(vgetq_lane_f32(min, 1), vgetq_lane_f32(point, 1)),
                           std::min(vgetq_lane_f32(min, 2), vgetq_lane_f32(point, 2)));
@@ -430,6 +432,9 @@ inline void SetAabb(nn::g3d::Aabb* box, const nn::util::Vector3fType* points, in
                           std::max(vgetq_lane_f32(max, 1), vgetq_lane_f32(point, 1)),
                           std::max(vgetq_lane_f32(max, 2), vgetq_lane_f32(point, 2)));
     }
+    // FAKE: FAKE_USE_FP_VOLATILE (docs/FAKES.md): extend zero's live range so RegAlloc gives it v1 and max v2.
+    float32x4_t zero = vdupq_n_f32(0.0f);
+    FAKE_USE_FP_VOLATILE(zero);
     box->min._v = min;
     box->max._v = max;
 }
@@ -857,15 +862,20 @@ void Shadow::calcMatrices(const nn::util::Vector3fType& cameraView, const nn::ut
     UnprojectCorners(m_Vectors, m_View, m_Projection);
     nn::g3d::Aabb box;
     SetAabb(&box, m_Vectors, 8);
-    m_RenderView.SetBoxAndPlanes(box, m_Vectors);
+    // FAKE: FAKE_VALUE (docs/FAKES.md): keep m_Vectors rematerialized after SetAabb instead of live in x21.
+    Shadow* self = this;
+    FAKE_VALUE(self);
+    self->m_RenderView.SetBoxAndPlanes(box, self->m_Vectors);
 
-    Params* params = static_cast<Params*>(m_Params.m_Buffers[m_Params.m_Current].m_Buffer.Map());
+    Params* params = static_cast<Params*>(self->m_Params.m_Buffers[self->m_Params.m_Current].m_Buffer.Map());
     nn::util::MatrixStore(&params->m_ViewProjections[0], *viewProj);
-    m_Params.unmap();
+    self->m_Params.unmap();
     nn::util::Vector4fType* second = static_cast<nn::util::Vector4fType*>(
-        m_SecondParams.m_Buffers[m_SecondParams.m_Current].m_Buffer.Map());
-    second->_v = m_SecondValue._v;
-    m_SecondParams.unmap();
+        self->m_SecondParams.m_Buffers[self->m_SecondParams.m_Current].m_Buffer.Map());
+    second->_v = self->m_SecondValue._v;
+    self->m_SecondParams.unmap();
+    // FAKE: FAKE_BARRIER_VOLATILE() (docs/FAKES.md): prevents tail-call elimination of m_SecondParams.unmap().
+    FAKE_BARRIER_VOLATILE();
 }
 
 }  // namespace shadow

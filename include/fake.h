@@ -23,6 +23,22 @@
 #define FAKE_BARRIER_VOLATILE() asm volatile("")
 // Also assumes memory was read and written.
 #define FAKE_CLOBBER() asm("" ::: "memory")
+// The code after this starts a basic block of its own up to the end of code generation (an empty asm that
+// might jump to the next statement). Two copies of a tail stay scheduled apart from what precedes them.
+// Clang 13 wants no initialised local between two uses in one function (declare it first, assign later).
+#define FAKE_NEW_BLOCK()             \
+    do {                             \
+        __label__ next;              \
+        asm goto("" : : : : next);   \
+    next:;                           \
+    } while (0)
+// `goto label` as the back edge of a loop, which the loop passes then leave alone: no rotation, no hoisting of
+// what the loop body computes (an empty asm that might jump to the label, then the jump itself).
+#define FAKE_GOTO(label)              \
+    do {                              \
+        asm goto("" : : : : label);   \
+        goto label;                   \
+    } while (0)
 // `x` is read and rewritten here: the optimiser forgets what it knew about the value and keeps it in a
 // general register ("+r") up to this point.
 #define FAKE_VALUE(x) asm("" : "+r"(x))
@@ -53,6 +69,8 @@
 #define FAKE_BARRIER() ((void)0)
 #define FAKE_BARRIER_VOLATILE() ((void)0)
 #define FAKE_CLOBBER() ((void)0)
+#define FAKE_NEW_BLOCK() ((void)0)
+#define FAKE_GOTO(label) goto label
 #define FAKE_VALUE(x) ((void)(x))
 #define FAKE_VALUE_VOLATILE(x) ((void)(x))
 #define FAKE_VALUE2(a, b) ((void)(a), (void)(b))

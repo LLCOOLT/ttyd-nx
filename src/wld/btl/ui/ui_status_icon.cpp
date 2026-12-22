@@ -673,18 +673,23 @@ void UIStatusIcon::updateIcons(unit::BTLUNIT* unit) {
         }
     }
     work->m_Position = unit->m_Position;
-    work->m_Position.set_x(work->m_Position.get_x() + unit->m_StatusMg * unit->m_StatusIconOffsetX);
-    work->m_Position.set_y(work->m_Position.get_y() + unit->m_StatusMg * unit->m_StatusIconOffsetY);
+    f32 dx = unit->m_StatusIconOffsetX * unit->m_StatusMg;
+    f32 x = work->m_Position.get_x();
+    // FAKE: an empty asm on x (docs/FAKES.md) gives main's `fadd s1, s3, s1` (product first).
+    FAKE_VALUE_FP(x);
+    work->m_Position.set_x(dx + x);
+    f32 dy = unit->m_StatusIconOffsetY * unit->m_StatusMg;
     work->m_Flags = 0;
+    work->m_Position.set_y(work->m_Position.get_y() + dy);
     work->m_Offset = math::Vec3(0.0f, 0.0f, 0.0f);
 
     u32 flags = g_BattleWork->m_BattleFlags2;
     s32 count = 0;
     if (flags & STATUS_ICON_FLAG_STATUS) {
         for (s32 i = 0; i < STATUS_ICON_DEF_MAX; i++) {
+            const StatusIconDef* def = &s_StatusIconDefs[i];
             StatusIconDisp* icon = &work->m_Status[i];
             icon->m_Unit = unit;
-            const StatusIconDef* def = &s_StatusIconDefs[i];
             if (def->m_Type == -1) {
                 break;
             }
@@ -704,13 +709,15 @@ void UIStatusIcon::updateIcons(unit::BTLUNIT* unit) {
             }
             icon->m_Index = i;
             if (icon->m_Balloon < 0) {
-                s32 b = FindFreeBalloon(this);
-                if (b >= 0) {
-                    m_Balloons[b].m_Unit = icon->m_Unit;
-                    icon->m_Balloon = b;
-                    icon->m_Serial = m_Serial++;
-                    icon->m_TurnBounce = 0.0f;
-                    icon->m_PrevTurn = icon->m_Turn;
+                for (s32 b = 0; b < STATUS_ICON_BALLOON_MAX; b++) {
+                    if (m_Balloons[b].m_Unit == nullptr) {
+                        m_Balloons[b].m_Unit = icon->m_Unit;
+                        icon->m_Balloon = b;
+                        icon->m_Serial = m_Serial++;
+                        icon->m_TurnBounce = 0.0f;
+                        icon->m_PrevTurn = icon->m_Turn;
+                        break;
+                    }
                 }
             }
             DrawTilt(icon);
@@ -738,19 +745,21 @@ void UIStatusIcon::updateIcons(unit::BTLUNIT* unit) {
                 continue;
             }
             icon->m_Turn = unit->getDispStatus(type);
-            icon->m_Type = type;
-            icon->m_Index = i + STATUS_ICON_DISP_INDEX;
+            icon->m_Type = def->m_Type;
             icon->m_Frame = def->m_Frame;
+            icon->m_Index = i + STATUS_ICON_DISP_INDEX;
             if (icon->m_Balloon < 0) {
-                s32 b = FindFreeBalloon(this);
-                if (b >= 0) {
-                    m_Balloons[b].m_Unit = icon->m_Unit;
-                    m_Balloons[b].m_State = BALLOON_STATE_IN;
-                    m_Balloons[b].m_Timer = 0.0f;
-                    m_Balloons[b].m_Spin = 0.0f;
-                    m_Balloons[b].m_Scale = 1.0f;
-                    icon->m_Balloon = b;
-                    icon->m_Serial = m_Serial++;
+                for (s32 b = 0; b < STATUS_ICON_BALLOON_MAX; b++) {
+                    if (m_Balloons[b].m_Unit == nullptr) {
+                        m_Balloons[b].m_Unit = icon->m_Unit;
+                        m_Balloons[b].m_State = BALLOON_STATE_IN;
+                        m_Balloons[b].m_Timer = 0.0f;
+                        m_Balloons[b].m_Scale = 1.0f;
+                        m_Balloons[b].m_Spin = 0.0f;
+                        icon->m_Balloon = b;
+                        icon->m_Serial = m_Serial++;
+                        break;
+                    }
                 }
             }
             DrawTilt(icon);

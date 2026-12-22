@@ -52,7 +52,7 @@ void BeginShipMode::enter(Player* player) {
         snd::slot::SetLPF("BGM", snd::data::GetDefineData("SND_PAPERMODE_LOWPASS")->value.f,
                           snd::data::GetDefineData("SND_FADE_PAPERMODE_START")->value.f);
     }
-    player->changeAnime("ジャンプ", 0.0f, 0, false, false);
+    player->changeAnime("ジャンプ", 0, 0.0f, false, false);
     player->playSE("V_MAR_Jump_PaperShip", 1.0f, 0.0f);
     const chr::JumpData* jump = player->m_Jump.data;
     memcpy(player->m_Jump.params, jump->params, sizeof(player->m_Jump.params));
@@ -110,7 +110,7 @@ void BeginShipMode::update(Player* player) {
     case 2: {
         f32 turned = angle + 0.0f;
         ChangeMotionInline(player, "ボートモード");
-        player->changeAnime("紙変身", 0.0f, 0, false, false);
+        player->changeAnime("紙変身", 0, 0.0f, false, false);
         f32 dir;
         if (turned < 180.0f) {
             player->selectNoBackModel();
@@ -131,7 +131,7 @@ void BeginShipMode::update(Player* player) {
         m_Step = 4;
         return;
     case 4:
-        player->changeAnime("ボート変身", 0.0f, 0, false, false);
+        player->changeAnime("ボート変身", 0, 0.0f, false, false);
         m_Step = 5;
         return;
     case 5:
@@ -148,7 +148,7 @@ void BeginShipMode::update(Player* player) {
             center->update();
             player->m_Position = player->m_Position + math::Vec3(center->m_LocalPos._v);
         }
-        player->changeAnime("静止", 0.0f, 0, false, false);
+        player->changeAnime("静止", 0, 0.0f, false, false);
         cam::CharacterBlend* blend = g_Wld->m_CamManager->m_CharacterBlend;
         f32 step = -m_CameraRate * m_CameraEndRate;
         blend->m_NextTarget = 0.0f;

@@ -547,18 +547,18 @@ static bool IsHitCollision(const as::string& mesh_owner, const as::string& mesh_
         return false;
     }
     for (RelayPoint* point = FindStayPoint(table, hitplace); point != nullptr; point = NextInGroup(point)) {
-        const collision::hit::HitInfo* info = point->m_Info;
-        if (point->m_Shape == nullptr) {
-            continue;
-        }
-        // FIXME: RelayPoint::m_Shape is the character the shape belongs to here (its m_Name).
-        const wld::chr::Chr* owner = reinterpret_cast<const wld::chr::Chr*>(point->m_Shape);
-        bool sameOwner = mesh_owner.compare(owner->m_Name) == 0;
-        if (info->m_State != collision::hit::HIT_STATE_LEAVE && sameOwner &&
-            mesh_name.compare(info->getMeshName().c_str()) == 0) {
-            // FAKE: FAKE_BARRIER (docs/FAKES.md): main keeps the found return apart from the loop exit.
-            FAKE_BARRIER();
-            return true;
+        // FAKE (docs/FAKES.md): m_Info read as its base class, the type NextInGroup's load of the next info
+        // has. GVN then finds that load in the latch and carries the info to the next pass, as in main.
+        const collision::hit::HitContact* contact =
+            *reinterpret_cast<const collision::hit::HitContact* const*>(&point->m_Info);
+        if (point->m_Shape != nullptr) {
+            // FIXME: RelayPoint::m_Shape is the character the shape belongs to here (its m_Name).
+            const wld::chr::Chr* owner = reinterpret_cast<const wld::chr::Chr*>(point->m_Shape);
+            bool sameOwner = mesh_owner.compare(owner->m_Name) == 0;
+            if (contact->m_State != collision::hit::HIT_STATE_LEAVE && sameOwner &&
+                mesh_name.compare(static_cast<const collision::hit::HitInfo*>(contact)->getMeshName().c_str()) == 0) {
+                return true;
+            }
         }
     }
     return false;
@@ -575,32 +575,27 @@ static bool IsHitCollision(wld::chr::ChrHandle mesh_owner, const as::string& mes
         }
         return false;
     }
-    RelayPoint* point = FindStayPoint(table, hitplace);
+    // FAKE: FindStayPointReload (docs/FAKES.md): blocks reusing FindStayPoint's m_Info load across
+    // the stay break so GVN Load-PRE hoists point->m_Info into the preheader after the LICM-hoisted
+    // globals, matching main's preheader order and register allocation.
+    RelayPoint* point = FindStayPointReload(table, hitplace);
     if (point == nullptr) {
         return false;
     }
-    // The info is carried from the group test to the next pass (main keeps next->m_Info from the
-    // latch's group test; the call clobbers the current one, which the latch reads again).
-    const collision::hit::HitInfo* info = point->m_Info;
     for (;;) {
         // FIXME: RelayPoint::m_Shape is the character the shape belongs to here.
-        // State and owner tests joined with & (state first): main branches on the state, then the
-        // owner, and puts the string's out_of_range throw ahead of the relay table's static init.
+        // State is read before mesh_owner.get() and joined with & so GVN Load-PRE hoists m_Info
+        // into the preheader from NextInGroup's latch load.
+        bool notLeave = point->m_Info->m_State != collision::hit::HIT_STATE_LEAVE;
         wld::chr::Chr* owner = mesh_owner.get();
-        if ((info->m_State != collision::hit::HIT_STATE_LEAVE) &
-                (reinterpret_cast<wld::chr::Chr*>(point->m_Shape) == owner) &&
-            mesh_name.compare(info->getMeshName().c_str()) == 0) {
+        if (notLeave & (reinterpret_cast<wld::chr::Chr*>(point->m_Shape) == owner) &&
+            mesh_name.compare(point->m_Info->getMeshName().c_str()) == 0) {
             return true;
         }
-        RelayPoint* next = point->m_Next;
-        if (next == nullptr) {
+        point = NextInGroup(point);
+        if (point == nullptr) {
             return false;
         }
-        if (point->m_Info->m_Group != next->m_Info->m_Group) {
-            return false;
-        }
-        point = next;
-        info = next->m_Info;
     }
 }
 

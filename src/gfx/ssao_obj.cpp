@@ -136,7 +136,8 @@ void SsaoObj::drawEx(CommandBuffer& buffer, bool afterReflection) {
         // With the stencil the pass draws into the occlusion over the scene's depth.
         bool usesStencil = true;
         if (m_UsesStencil && m_AppliesOnlyToChara) {
-            buffer.current().SetDepthStencilState(&m_StencilTests[afterReflection]);
+            size_t pass = afterReflection;
+            buffer.current().SetDepthStencilState(&m_StencilTests[pass]);
         } else if (afterReflection) {
             buffer.current().SetDepthStencilState(&m_CharaStencilTest);
         } else {
@@ -156,7 +157,9 @@ void SsaoObj::drawEx(CommandBuffer& buffer, bool afterReflection) {
             ExtraMaterials* materials = m_Manager->m_Renderer->m_ExtraMaterials.get();
             nn::gfx::GpuAddress address;
             materials->m_Buffer.getGpuAddress(&address);
-            buffer.current().SetUnorderedAccessBuffer(3, nn::gfx::ShaderStage_Pixel, address, materials->getSize());
+            s32 index = buffer.m_Current;
+            size_t size = materials->getSize();
+            buffer.m_Buffers[index].SetUnorderedAccessBuffer(3, nn::gfx::ShaderStage_Pixel, address, size);
         } else {
             m_Shader->m_Program->Load(&buffer.current());
         }

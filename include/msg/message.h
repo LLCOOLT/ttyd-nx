@@ -101,6 +101,8 @@ struct Toge {
     void updateFixed();
     void updateFree();
     // Points the tail in direction `dir`, rebuilding it once it exists (0x71002a3cbc).
+    // Points the tail at `pos` and shows it (inlined by link-time optimisation).
+    void setTarget(math::Vec3 pos);
     void setDir(s32 dir);
     // Where the tail points: the target position, the speaker's balloon locator or the battle
     // unit, with the target offset; false when there is none (0x710029eac8).
@@ -214,14 +216,16 @@ struct InsertValues : InsertValuesBase {
     // Out of line (src/msg/message.cpp): inline, the optimiser merges a holder's zero member stores
     // before the values into a memset after the values' own one, where main keeps them before it.
     InsertValues();
-    explicit InsertValues(const InsertValuesBase& base) : InsertValuesBase(base) {}
+    explicit InsertValues(InsertValuesBase base) : InsertValuesBase(base) {}
 
     bool set = false;
 };
 
 }  // namespace pm2
 
-class Message : private HandlePtr, public nn::util::IntrusiveListBaseNode<Message> {
+// The order of the bases is the RTTI's: the list node is constructed first (HandlePtr, the first
+// polymorphic base, still comes first in the object).
+class Message : public nn::util::IntrusiveListBaseNode<Message>, private HandlePtr {
 public:
     enum State {
         STATE_LOAD = 0,             // load the layout files (0x7100294894)
@@ -575,7 +579,7 @@ public:
     friend class Handle;
 
     // The members below are set by the script natives (src/script/msg.cpp) directly.
-    Lines m_AnimeLines;  // the speaker's motion, then its talk and stay animations
+    Lines m_AnimeLines = {};  // the speaker's motion, then its talk and stay animations
     Icon m_Icons[2];
     Manager* m_Manager;  // the manager whose list holds the window
     bool m_Stopped;  // update does nothing

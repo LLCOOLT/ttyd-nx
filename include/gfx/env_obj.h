@@ -121,6 +121,8 @@ public:
     void setIblTexture(const char* name, s32 index);
     // The name Renderer::applyIblTextures calls setIblTexture by.
     void loadCubeMap(const char* name, s32 index) { setIblTexture(name, index); }
+    // Names the light cookie and looks it up (inlined in the constructor and exchangeParams).
+    void setLightCookie(const char* name);
     // Writes the constants (0x710032bad4; Renderer::calc calls it on the "Environment" object
     // each frame).
     void apply();
@@ -187,8 +189,11 @@ public:
     nn::gfx::DescriptorSlot m_CookieSamplerSlot;  // 0x900
     // "light/cookie0": the texture event 13 binds, "Cmn_Dummy_LightCookie" when it is missing.
     nn::gfx::DescriptorSlot m_LightCookieSlot;  // 0x908
-    std::string m_LightCookieName;              // 0x910
-    std::string m_LightCookieTexture;           // 0x928
+    struct LightCookie {
+        std::string m_Name;     // 0x910
+        std::string m_Texture;  // 0x928
+    };
+    LightCookie m_LightCookie;
     // Frames apply still writes the constants for (set to 2 on a change).
     s32 m_DirtyCount = 0;  // 0x940
     f32 m_AppliedExposureBias = 0.0f;  // 0x944: m_GlobalExposureBias as apply last took it

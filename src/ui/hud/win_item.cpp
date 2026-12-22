@@ -102,12 +102,6 @@ inline s32 CountHaveItems() {
     return count;
 }
 
-// The model of the item menu's part on locator `part`, or null before the menu is built.
-inline BindModel* GetItemMenuPart(const char* part) {
-    Layer& menu = g_WinModel.m_Menus[WIN_MENU_ITEM];
-    return menu.m_Parts.empty() ? nullptr : menu.findPartModel(part);
-}
-
 }  // namespace
 
 void winItemNumUpdate(WinWork* wp) {
@@ -136,26 +130,22 @@ void winItemScrollUpdate(WinWork* wp, bool item, bool key, bool mail) {
     menu.playAnim(mail ? "MainMenu_Item_Sub_Mail_In" : "MainMenu_Item_Sub_Mail_Out", 8, false, false, false);
     s32 items = std::min(CountHaveItems(), WIN_ITEM_UNIT_COUNT);
     s32 mails = wp->mailCount;
-    s16 keyRows = std::min<s16>(wp->keyCount, WIN_ITEM_UNIT_COUNT) + 1;
-    {
-        std::string name = "Scroll_L";
-        winScrollBar(GetItemMenuPart("Lct_Scroll_Item"), wp->itemTop[WIN_ITEM_LIST_ITEM], (items + 1) / 2, 8,
-                     name);
-    }
-    {
-        std::string name = "Scroll_L";
-        winScrollBar(GetItemMenuPart("Lct_Scroll_KeyItem"), wp->itemTop[WIN_ITEM_LIST_KEY], keyRows / 2, 8,
-                     name);
-    }
-    {
-        std::string name = "Scroll_L";
-        winScrollBar(GetItemMenuPart("Lct_Scroll_Mail"), wp->mailTop, mails, 6, name);
-    }
-    menu.playAnim(item && items > 16 ? "MainMenu_Item_Scroll_Item_In" : "MainMenu_Item_Scroll_Item_Out", 9,
+    s32 itemRows = (items + 1) / 2;
+    s32 keys = std::min<s32>(wp->keyCount, WIN_ITEM_UNIT_COUNT);
+    s32 keyRows = (keys + 1) / 2;
+    winMenuScrollBar(wp, WIN_MENU_ITEM, "Lct_Scroll_Item", wp->itemTop[WIN_ITEM_LIST_ITEM], itemRows, 8,
+                     "Scroll_L");
+    winMenuScrollBar(wp, WIN_MENU_ITEM, "Lct_Scroll_KeyItem", wp->itemTop[WIN_ITEM_LIST_KEY], keyRows, 8,
+                     "Scroll_L");
+    winMenuScrollBar(wp, WIN_MENU_ITEM, "Lct_Scroll_Mail", wp->mailTop, mails, 6, "Scroll_L");
+    bool itemScroll = items > 16;
+    bool keyScroll = keys > 16;
+    bool mailScroll = mails > 6;
+    menu.playAnim(item && itemScroll ? "MainMenu_Item_Scroll_Item_In" : "MainMenu_Item_Scroll_Item_Out", 9,
                   false, false, false);
-    menu.playAnim(key && keyRows - 1 > 16 ? "MainMenu_Item_Scroll_KeyItem_In" : "MainMenu_Item_Scroll_KeyItem_Out",
+    menu.playAnim(key && keyScroll ? "MainMenu_Item_Scroll_KeyItem_In" : "MainMenu_Item_Scroll_KeyItem_Out",
                   10, false, false, false);
-    menu.playAnim(mail && mails > 6 ? "MainMenu_Item_Scroll_Mail_In" : "MainMenu_Item_Scroll_Mail_Out", 11, false,
+    menu.playAnim(mail && mailScroll ? "MainMenu_Item_Scroll_Mail_In" : "MainMenu_Item_Scroll_Mail_Out", 11, false,
                   false, false);
 }
 
@@ -687,7 +677,6 @@ __attribute__((always_inline)) inline void OpenMailAndUpdateUnread(WinWork* wp, 
     g_WinModel.m_Menus[WIN_MENU_ITEM].playAnim(
         unread != 0 ? "MainMenu_Item_Mail_New_On" : "MainMenu_Item_Mail_New_Off", 5, false, false, false);
     winMenuSetText(wp, WIN_MENU_ITEM, "Txt_Num_New", "MainMenuItem_Btn03_Unread", unread, 0);
-    pouch::g_Switch->setGswf("GSWF_EVT_FIRST_MAIL_OPEN", true);
 }
 
 // Sets the cursor finger target if moved and valid, clamping off-screen values.
@@ -712,8 +701,8 @@ __attribute__((always_inline)) inline void HoldBookAnimFrame(Layer* layer, s32 c
         if (gfx::ModelAnim* anim = layer->m_Model->m_Obj->m_AnimSet->m_Anims[channel].get()) {
             anim->m_Speed = 0.0f;
         }
-        layer->setAnimFrame(channel, frame);
     }
+    layer->setAnimFrame(channel, frame);
 }
 
 // Displays spread `page` of the currently open Luigi book and sets the closing indicator.
@@ -771,10 +760,11 @@ s32 winItemMain(WinWork* wp) {
             return -2;
         }
         s32 list = wp->itemList;
+        u32 repeat = wp->repeat;
         u32 stick = wp->stickRepeat;
         if ((stick & WIN_KEY_STICK_DOWN) != 0) {
             s32 next = list + (static_cast<s32>(list < WIN_ITEM_LIST_MAIL) |
-                               static_cast<s32>((wp->repeat & WIN_KEY_STICK_DOWN) != 0));
+                               static_cast<s32>((repeat & WIN_KEY_STICK_DOWN) != 0));
             if (wp->mailCount == 0) {
                 if (next >= WIN_ITEM_LIST_MAIL) {
                     winItemSlideSe(next, list, "SE_SYS_Menu_Item_Slide_UpStop");
@@ -797,7 +787,7 @@ s32 winItemMain(WinWork* wp) {
             wp->itemList = next;
         } else if ((stick & WIN_KEY_STICK_UP) != 0) {
             s32 next = list - (static_cast<s32>(list > WIN_ITEM_LIST_ITEM) |
-                               static_cast<s32>((wp->repeat & WIN_KEY_STICK_UP) != 0));
+                               static_cast<s32>((repeat & WIN_KEY_STICK_UP) != 0));
             if (next < 0) {
                 next = wp->mailCount != 0 ? WIN_ITEM_LIST_MAIL : WIN_ITEM_LIST_KEY;
                 winItemSlideStopSe(next, list, "SE_SYS_Menu_Item_Slide_DownStop");
@@ -807,7 +797,7 @@ s32 winItemMain(WinWork* wp) {
                 winItemSlideStopSe(next, list, "SE_SYS_Menu_Item_Slide_Up");
             }
             wp->itemList = next;
-        } else if ((wp->repeat & WIN_KEY_STICK_RIGHT) != 0) {
+        } else if ((repeat & WIN_KEY_STICK_RIGHT) != 0) {
             if (winItemListCount(wp, list) != 0) {
                 if (wp->itemList == WIN_ITEM_LIST_MAIL) {
                     wp->itemState = WIN_ITEM_STATE_MAIL;
@@ -847,10 +837,9 @@ s32 winItemMain(WinWork* wp) {
                               1, false, false, false);
                 if (list == WIN_ITEM_LIST_ITEM) {
                     menu.playAnim("MainMenu_Item_Bg_KeyItem_In", 2, false, false, false);
-                    menu.playAnim("MainMenu_Item_Bg_Mail_Hide", 3, false, false, false);
-                } else {
-                    menu.playAnim("MainMenu_Item_Bg_Mail_Out", 3, false, false, false);
                 }
+                menu.playAnim(list == WIN_ITEM_LIST_ITEM ? "MainMenu_Item_Bg_Mail_Hide" : "MainMenu_Item_Bg_Mail_Out",
+                              3, false, false, false);
                 break;
             case WIN_ITEM_LIST_MAIL:
                 menu.playAnim(list == WIN_ITEM_LIST_ITEM ? "MainMenu_Item_Select_ItoM" : "MainMenu_Item_Select_KtoM",
@@ -862,7 +851,9 @@ s32 winItemMain(WinWork* wp) {
                 winMailUnitsUpdate(wp, wp->mailTop);
                 break;
             }
-            winLogStoneCenterSet(wp, winGetLocatorPos(wp, WIN_MENU_ITEM, "Lct_C_Category", nullptr));
+        }
+        winLogStoneCenterSet(wp, winGetLocatorPos(wp, WIN_MENU_ITEM, "Lct_C_Category", nullptr));
+        {
             std::string label = "";
             switch (wp->itemList) {
             case WIN_ITEM_LIST_ITEM:
@@ -895,13 +886,13 @@ s32 winItemMain(WinWork* wp) {
         s32 list = wp->itemList;
         if (g_WinWork.sheets[WIN_MENU_MARIO].timer == 100) {
             u32 stick = wp->stickRepeat;
-            u32 trigger = wp->trigger;
             if ((stick & WIN_KEY_STICK_LEFT) != 0 && (wp->itemCursor[list] & 1) == 0) {
                 winItemCursorMove(wp, wp->itemCursor[list], -1);
                 wp->itemState = WIN_ITEM_STATE_TABS;
                 winItemCursorOutSe();
                 break;
             }
+            u32 trigger = wp->trigger;
             if ((trigger & WIN_KEY_A) != 0) {
                 if (list == WIN_ITEM_LIST_ITEM) {
                     s32 itemId = winItemGetId(wp->itemCursor[WIN_ITEM_LIST_ITEM]);
@@ -968,18 +959,19 @@ s32 winItemMain(WinWork* wp) {
                     }
                     next = prev + 1;
                     wp->itemCursor[list] = next;
-                    goto list_move;
                 } else if (prev >= 1 && prev <= count) {
                     next = prev - 1;
                     wp->itemCursor[list] = next;
-                    if ((stick & WIN_KEY_STICK_RIGHT) == 0 || (repeat & WIN_KEY_STICK_RIGHT) != 0) {
-                    list_move:
-                        winItemCursorMove(wp, prev, next);
-                        snd::se::Play("", "SE_SYS_Menu_Cursor_S", snd::Fade(0.0f), 0.0f, 1.0f);
-                        goto list_done;
+                    if ((stick & WIN_KEY_STICK_RIGHT) != 0 && (repeat & WIN_KEY_STICK_RIGHT) == 0) {
+                        wp->itemCursor[list] = prev;
+                        goto list_ng;
                     }
-                    wp->itemCursor[list] = prev;
+                } else {
+                    goto list_ng;
                 }
+                winItemCursorMove(wp, prev, next);
+                snd::se::Play("", "SE_SYS_Menu_Cursor_S", snd::Fade(0.0f), 0.0f, 1.0f);
+                goto list_done;
             list_ng:
                 if ((repeat & (WIN_KEY_STICK_LEFT | WIN_KEY_STICK_RIGHT)) != 0) {
                     snd::se::Play("", "SE_SYS_Menu_Cursor_S_NG", snd::Fade(0.0f), 0.0f, 1.0f);
@@ -993,18 +985,19 @@ s32 winItemMain(WinWork* wp) {
                 } else if ((wp->repeat & WIN_KEY_STICK_UP) != 0 && count >= 2) {
                     if (prev == 0) {
                         next = ((count - 1) & 1) != 0 ? count - 2 : count - 1;
+                        wp->itemCursor[list] = next;
                     } else {
                         next = ((count - 1) & 1) != 0 ? count - 1 : count - 2;
+                        wp->itemCursor[list] = next;
                     }
-                    wp->itemCursor[list] = next;
                 } else {
                     next = prev;
                 }
                 s32 row = next / 2;
-                if (row < wp->itemTop[list]) {
+                if (wp->itemTop[list] > row) {
                     wp->itemTop[list] = row;
                 }
-                if (row > wp->itemTop[list] + 7) {
+                if (wp->itemTop[list] + 7 < row) {
                     wp->itemTop[list] = row - 7;
                 }
                 if (prev != next) {
@@ -1023,10 +1016,10 @@ s32 winItemMain(WinWork* wp) {
                     next = prev;
                 }
                 s32 row = next / 2;
-                if (row < wp->itemTop[list]) {
+                if (wp->itemTop[list] > row) {
                     wp->itemTop[list] = row;
                 }
-                if (row > wp->itemTop[list] + 7) {
+                if (wp->itemTop[list] + 7 < row) {
                     wp->itemTop[list] = row - 7;
                 }
                 if (prev != next) {
@@ -1057,9 +1050,9 @@ s32 winItemMain(WinWork* wp) {
         }
         s32 itemId = -1;
         if (wp->itemList == WIN_ITEM_LIST_ITEM) {
-            itemId = GetHaveItemId(wp->itemCursor[WIN_ITEM_LIST_ITEM]);
+            itemId = GetHaveItemId(wp->itemCursor[list]);
         } else if (wp->itemList == WIN_ITEM_LIST_KEY) {
-            itemId = wp->keyIds[wp->itemCursor[WIN_ITEM_LIST_KEY]];
+            itemId = wp->keyIds[wp->itemCursor[list]];
         }
         if (itemId >= 0) {
             winExplainSet(wp, itemId, GetItemDataAt(itemId)->monosiriLabel, "", "", -1);
@@ -1129,6 +1122,7 @@ s32 winItemMain(WinWork* wp) {
             if (pouch::g_PouchData->getMailState(wp->mails[select].name) == pouch::MAIL_RECEIVED) {
                 OpenMailAndUpdateUnread(wp, wp->mails[wp->mailSelect].name);
             }
+            pouch::g_Switch->setGswf("GSWF_EVT_FIRST_MAIL_OPEN", true);
             snd::se::Play("", "SE_SYS_Menu_Mail_Decide", snd::Fade(0.0f), 0.0f, 1.0f);
             const wld::fld::data::UIMailData* mail = FindMailData(wp->mails[wp->mailSelect].name.c_str());
             wp->itemState = 201;
@@ -1161,23 +1155,33 @@ s32 winItemMain(WinWork* wp) {
                 wp->mailSelect = 0;
             }
         } else if ((stick & 0x20) != 0) {
-            bool advance = true;
+            s32 mailCount;
+            s32 last;
+            s32 next;
             if ((wp->repeat & 0x20) != 0) {
                 pouch::g_PouchData->lookMail(wp->mails[select].name);
                 winMailStatesUpdate(wp, wp->mailCursor);
-                if (wp->mailSelect == wp->mailCount - 1) {
+                mailCount = wp->mailCount;
+                last = mailCount - 1;
+                next = wp->mailSelect;
+                if (next == last) {
                     wp->mailSelect = 0;
-                    advance = false;
+                    goto mail_20_done;
                 }
-            } else if (select == wp->mailCount - 1) {
-                advance = false;
-            }
-            if (advance) {
-                wp->mailSelect += 5;
-                if (wp->mailSelect >= wp->mailCount) {
-                    wp->mailSelect = wp->mailCount - 1;
+            } else {
+                mailCount = wp->mailCount;
+                last = mailCount - 1;
+                next = select;
+                if (select == last) {
+                    goto mail_20_done;
                 }
             }
+            next += 5;
+            wp->mailSelect = next;
+            if (next >= mailCount) {
+                wp->mailSelect = last;
+            }
+        mail_20_done:;
         } else if ((trigger & WIN_KEY_X) != 0) {
             pouch::g_PouchData->lookMail(wp->mails[select].name);
             winMailStatesUpdate(wp, wp->mailCursor);
@@ -1270,6 +1274,7 @@ s32 winItemMain(WinWork* wp) {
         if (IsItemAnimEnd(&g_WinModel.m_Common, 0) && !wp->mailOpenId.empty()) {
             wp->itemState = 201;
             OpenMailAndUpdateUnread(wp, wp->mailOpenId);
+            pouch::g_Switch->setGswf("GSWF_EVT_FIRST_MAIL_OPEN", true);
             snd::se::Play("", "SE_SYS_Menu_Mail_Decide", snd::Fade(0.0f), 0.0f, 1.0f);
             const wld::fld::data::UIMailData* mail = FindMailData(wp->mailOpenId.c_str());
             winMailOpen(wp, mail, wp->mailCursor, wp->mailTop, wp->mailSelect);
@@ -1299,15 +1304,13 @@ s32 winItemMain(WinWork* wp) {
             case 1: {
                 pouch::g_PouchData->removeItemIndex(
                     std::string(pouch::g_PouchData->haveItems[wp->useItemSlot]).c_str(), wp->useItemSlot);
+                wp->itemState = WIN_ITEM_STATE_LIST;
                 wp->useItem = 0;
                 s32 count = winItemListCount(wp, wp->itemList);
                 if (count == 0) {
                     wp->itemState = WIN_ITEM_STATE_TABS;
-                } else {
-                    wp->itemState = WIN_ITEM_STATE_LIST;
-                    if (wp->itemCursor[WIN_ITEM_LIST_ITEM] >= count) {
-                        wp->itemCursor[WIN_ITEM_LIST_ITEM] = count - 1;
-                    }
+                } else if (wp->itemCursor[WIN_ITEM_LIST_ITEM] >= count) {
+                    wp->itemCursor[WIN_ITEM_LIST_ITEM] = count - 1;
                 }
                 winItemButtonsUpdate(wp, wp->itemList);
                 if (count > 0) {

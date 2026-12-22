@@ -90,7 +90,7 @@ static void SetBakeFade(const as::string& name, f32 rate) {
 
 // 0x71008450c0
 static void ChangeAnime(const as::string& name) {
-    GetMap()->changeAnime(name.c_str(), 0.0f, 0, false, false);
+    GetMap()->changeAnime(name.c_str(), 0, 0.0f, false, false);
     as::Context::current()->done();
 }
 

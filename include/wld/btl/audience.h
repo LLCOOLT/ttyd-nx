@@ -287,7 +287,7 @@ struct AudienceSound {
     snd::VoiceHandle m_ReactionVoice;
     // The great cheers or the surprise, which do not overlap.
     snd::VoiceHandle m_BurstVoice;
-    // The fever loop (soundFever, StopFeverVoice).
+    // The fever loop (soundFever, soundFeverStop).
     snd::VoiceHandle m_FeverVoice;
     // The bingo voice (StopBingoVoice).
     snd::VoiceHandle m_BingoVoice;
@@ -329,8 +329,6 @@ void StopCrisisVoices();
 void StopBingoVoice();
 // Stops the voice of the audience's entrance with a long fade.
 void StopEnterVoice();
-// Stops the fever loop and brings its slot back to full volume (0x71006df6f0).
-void StopFeverVoice();
 
 // An item thrown by the audience.
 struct AudienceItem {
@@ -443,6 +441,8 @@ public:
     void caseAppeal(unit::BTLUNIT* unit);
     // Creates m_Sound once and clears it (0x71006d64d0).
     void initSound();
+    // Stops the fever loop and brings its slot back to full volume (0x71006df6f0).
+    void soundFeverStop();
     // Starts the noise loop and the members' noise for the members awake (0x71006df780).
     void soundNoize();
     // The members taking part in the left (`offset` 0) or right (10) ten columns (0x71006e1264).

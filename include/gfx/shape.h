@@ -11,26 +11,36 @@
 #include "nn/util/util_Vector.h"
 #include "types.h"
 
+namespace nn {
+namespace g3d {
+class ResShape;
+}  // namespace g3d
+}  // namespace nn
+
 namespace gfx {
 
 namespace models {
 class DefaultObj;
 }
 
+class Shape;
+
 // Something that draws a shape in place of its own draw (DefaultObj::drawShape calls slot 4 of
-// each; Shape's destructor deletes them). Not mapped further.
-class ShapeDrawer : public HandlePtr {
+// each; Shape's destructor deletes them). The class and its list node base are named by the RTTI.
+class ShapeObj : public nn::util::IntrusiveListBaseNode<ShapeObj>,  // 0x10
+                 public HandlePtr {                                 // 0x00
 public:
-    ShapeDrawer() : HandlePtr(0) {}
-    virtual ~ShapeDrawer() = default;
+    ShapeObj(Shape* shape, models::DefaultObj* model) : HandlePtr(0), m_Shape(shape), m_Model(model) {}
+    virtual ~ShapeObj() = default;
     virtual void update() {}
     // Draws the shape into `buffer` (slot 4).
     virtual void draw(class CommandBuffer& buffer) {}
 
-    nn::util::IntrusiveListNode m_Node;  // 0x10
+    Shape* m_Shape;               // 0x20: the shape of the model it is drawn on
+    models::DefaultObj* m_Model;  // 0x28
 };
 
-using ShapeDrawerList = nn::util::IntrusiveList<ShapeDrawer, nn::util::IntrusiveListMemberNodeTraits<ShapeDrawer, &ShapeDrawer::m_Node>>;
+using ShapeObjList = nn::util::IntrusiveList<ShapeObj, nn::util::IntrusiveListBaseNodeTraits<ShapeObj>>;
 
 class Shape {
 public:
@@ -42,7 +52,7 @@ public:
         s32 m_Index;             // 0x00: the shape's index in the model
         u8 pad_4[0x8 - 0x4];
         const void* m_Model;     // 0x08: the nn::g3d::ResModel
-        const void* m_Res;       // 0x10
+        const nn::g3d::ResShape* m_Res;  // 0x10
         const void* m_ShapeObj;  // 0x18
         const void* m_Material = nullptr;  // 0x20
     };
@@ -77,7 +87,7 @@ public:
     s32 m_VertexFlags;  // 0x2a4: special vertex flags (raised to 4/8 by the vertex setup)
     nn::gfx::VertexState m_VertexState;  // 0x2a8
     u8 pad_2c8[0x678 - 0x2c8];
-    ShapeDrawerList m_Drawers;  // 0x678
+    ShapeObjList m_Drawers;  // 0x678
     u8 pad_688[0x689 - 0x688];
     // Cleared to hide the shape (HouseDoorFilter shows and hides a map's shapes with it).
     bool m_Visible;  // 0x689

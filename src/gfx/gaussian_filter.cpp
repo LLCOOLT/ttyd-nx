@@ -96,6 +96,13 @@ void GaussianFilter::updateParams(f32 width, f32 height) {
     m_LateParamBuffer.unmap();
 }
 
+// Not a function of its own in main (inlined at link time).
+void GaussianFilter::loadProgram(CommandBuffer& buffer, s32 type, s32 phase, bool usesRangeCheck,
+                                 bool usesDistanceFade, bool usesHalfBlur) const {
+    s32 options[5] = {type, phase, usesRangeCheck, usesDistanceFade, usesHalfBlur};
+    m_Selector.find(options, 5)->m_Program->Load(&buffer.current());
+}
+
 // 0x71009d4de8
 // TODO: stays U: main loads the command buffer's index for the first call after the shader's
 // pointer, ours before it (the first four instructions and the frame offsets follow from it).

@@ -607,17 +607,21 @@ void PlayerParam::updateAccessWait() {
             if (party != nullptr && party->m_PartyMemberType == 1 && m_Player->isEnablePartyAbility()) {
                 as::Context* ctx = party->m_DamageEvent.get();
                 if (ctx == nullptr || ctx->m_State != 1) {
-                    auto& mut_r150 = wait.get()->m_HelpLabel;
                     if (wait.get() != nullptr && wait.get()->isVisible() && wait.get()->m_Access != nullptr &&
-                        wait.get()->m_Access->balloonType != 0 && !mut_r150.empty()) {
-                        target = wait.get();
+                        wait.get()->m_Access->balloonType != 0) {
+                        // FAKE: hides `wait.m_Serial` from LazyValueInfo so `target = wait.get()` keeps
+                        // main's `slot.serial == m_Serial` check before `assign(target)` (docs/FAKES.md).
+                        FAKE_VALUE(wait.m_Serial);
+                        if (!static_cast<chr::Chr*>(wait.util::HandleBase::get())->m_HelpLabel.empty()) {
+                            target = wait.get();
+                        }
                     }
                 }
             }
         }
     }
+    m_Unk40.assign(util::GetRegistered(target));
     party::Party* party2 = m_Player->m_Party;
-    m_Unk40 = chr::ChrHandle(target);
     if (party2 != nullptr) {
         if (as::Context* ctx = party2->m_DamageEvent.get()) {
             if (ctx->m_State == 1) {
@@ -628,6 +632,13 @@ void PlayerParam::updateAccessWait() {
             }
         }
     }
+}
+
+// No copy in main: inlined at the link into PlayerKey::update (another unit).
+bool PlayerParam::isYAccessWalk() const {
+    bool on = m_YAccess != 0;
+    bool walk = (m_YAccessFlags & 8) != 0;
+    return on && walk;
 }
 
 // Whether the action balloon of the access `name` is shown: the Y access named so and hit.

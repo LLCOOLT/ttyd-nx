@@ -215,6 +215,11 @@ void TimingWideStop() {
     g_BattleWork->m_AC->m_Timer = 1004;
 }
 
+// No copy in main: inlined at the link into MonosiriTargetMain (another file).
+f32 GetFrameStep() {
+    return pouch::g_PouchData->fieldTimeStep;
+}
+
 }  // namespace ac
 
 }  // namespace btl

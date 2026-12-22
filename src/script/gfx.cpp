@@ -131,12 +131,12 @@ static void ChangeSubRenderParamsByPlace(const as::string& place, f32 msec) {
 }
 
 static void ChangeSubRenderParamsDirect(const as::string& id, f32 rate) {
-    gfx::g_Manager->m_Renderer->changeSubRenderParamsDirect(std::string(id.c_str()), false, rate);
+    gfx::g_Manager->m_Renderer->changeSubRenderParamsDirect(std::string(id.c_str()), rate, false);
     as::Context::current()->done();
 }
 
 static void ChangeSubRenderParamsDirectNoFinish(const as::string& id, f32 rate) {
-    gfx::g_Manager->m_Renderer->changeSubRenderParamsDirect(std::string(id.c_str()), true, rate);
+    gfx::g_Manager->m_Renderer->changeSubRenderParamsDirect(std::string(id.c_str()), rate, true);
     as::Context::current()->done();
 }
 

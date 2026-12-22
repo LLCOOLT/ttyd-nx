@@ -20,7 +20,7 @@ void Walk::exit(Party* party) {}
 // 0x7100576310
 void Walk::enter(Party* party) {
     player::Player* mario = g_Manager->m_PlayerManager->find("mario");
-    party->changeAnime(IsTired(party) ? "歩き(ヘロヘロ)" : "歩き", 4.0f, 0, false, false);
+    party->changeAnime(IsTired(party) ? "歩き(ヘロヘロ)" : "歩き", 0, 4.0f, false, false);
     // The slit mode's slower speed is stored once for both arms (main shares that store).
     f32 slow;
     if (mario->isMoonGravity()) {
@@ -46,7 +46,7 @@ done:
     StopJump(party);
     party->m_FollowJumpCount = 0;
     if (party->m_StyleFlags & chr::STYLE_SLIT_MODE) {
-        party->changeAnime("歩き", 0.0f, 0, false, false);
+        party->changeAnime("歩き", 0, 0.0f, false, false);
         party->m_SlitModel->setAnime("歩き", true);
     }
     if (mario->isMoonGravity()) {

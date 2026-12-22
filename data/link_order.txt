@@ -37,3 +37,9 @@ wld/manager
 # through the GOT.
 msg/message
 pouch/pouch
+
+# std::operator+(const char*, const as::basic_string&) (0x71005594a0): main's copy is in the field item
+# manager's unit, and the cases and movefloor natives call it there. FAKE emitter MakeCollectedFlag in
+# the unit. as/context_work stays ahead of it: it keeps ItemHandle's vtable and D0 (0x71003008dc).
+as/context_work
+wld/fld/item/manager

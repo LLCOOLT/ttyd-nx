@@ -38,7 +38,7 @@ inline void PrintKeyText(Layer* layer, const char* node, const KeyModel* key) {
 // std::function is generated.
 void KeyModel::setup(Layer* layer) {
     // 0x71009af7ac
-    layer->setOnLoaded([this, layer] {
+    const std::function<void()> onLoaded = [this, layer] {
         layer->hide();
         layer->playAnim("Unit_Keyboard_Default", 0, false, false, false);
         layer->findLocator("Lct_C_");
@@ -48,7 +48,8 @@ void KeyModel::setup(Layer* layer) {
         // The key's character, and its shadow.
         PrintKeyText(layer, "Txt_Word", this);
         PrintKeyText(layer, "Txt_Word_N", this);
-    });
+    };
+    layer->m_OnLoaded = onLoaded;
 }
 
 }  // namespace hud

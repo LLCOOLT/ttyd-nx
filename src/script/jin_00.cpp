@@ -144,8 +144,7 @@ static inline f32 RandStep(f32 min, f32 range) {
 // 0x7100a58b50
 static void Syugo() {
     wld::fld::nannpc::MassNpc* npc = wld::fld::nannpc::GetMassWork().table.get();
-    wld::fld::npc::NpcHandle handle = wld::fld::npc::GetHandle("中央テレサ", wld::fld::npc::NpcHandle());
-    wld::fld::npc::Npc* center = handle.get();
+    wld::fld::npc::Npc* center = wld::fld::npc::GetHandle("中央テレサ", wld::fld::npc::NpcHandle()).get();
     s32 num = wld::fld::nannpc::GetMassWork().num;
     jin_00::g_EndProcNum = 0;
     jin_00::g_HaritukiNum = 0;
@@ -158,14 +157,14 @@ static void Syugo() {
         {
             jin_00::Seq& seq = jin_00::g_Seqs[i];
             const math::Vec3& pos = center->m_Position;
-            seq.m_To.set_x(pos.get_x() + r1 * nn::util::CosEst(a1));
-            seq.m_To.set_y(pos.get_y() + r1 * nn::util::SinEst(a1));
-            seq.m_To.set_z(pos.get_z() + r2 * nn::util::CosEst(a2));
+            seq.m_To.set_x(pos.get_x() + r1 * math::CosRad(a1));
+            seq.m_To.set_y(pos.get_y() + r1 * math::SinRad(a1));
+            seq.m_To.set_z(pos.get_z() + r2 * math::CosRad(a2));
             seq.m_Rate = 0.0f;
         }
-        jin_00::Seq* seqs = jin_00::g_Seqs;
-        f32 wait = static_cast<f32>(i & 0xf) + static_cast<f32>(math::Randi(0, 9) * 30);
-        jin_00::Seq& seq = seqs[i];
+        s32 step = math::Randi(0, 9);
+        f32 wait = static_cast<f32>(i & 0xf) + static_cast<f32>(step * 30);
+        jin_00::Seq& seq = jin_00::g_Seqs[i];
         seq.m_Alpha = 254.0f;
         seq.m_Seq = 20;
         seq.m_Time = wait + 1.0f;
@@ -189,19 +188,21 @@ static void Huttobu() {
         f32 vy = RandStep(6.0f, 6.0f) * 0.1f;
         jin_00::Seq& s2 = jin_00::g_Seqs[i];
         s2.m_Vel.set_y(vy);
-        f32 vz = math::CosRad(s2.m_Angle) * 0.1f;
+        f32 cos = math::CosRad(s2.m_Angle);
+        f32 vz = cos * 0.1f;
         s2.m_Vel.set_z(vz);
         f32 rand = math::Randi(0, 0x7fff) / 32767.0f;
         jin_00::Seq& s3 = jin_00::g_Seqs[i];
         s3.m_Alpha = 254.0f;
         s3.m_Seq = 30;
         f32 range = vz > 0.0f ? 7.5f : 3.0f;
-        f32 scaled = rand * range;
+        // FAKE: scaled hidden and the cosine named for the A57 FP pass (debug info only, docs/FAKES.md).
+        __attribute__((nodebug)) f32 scaled = rand * range;
         f32 base = vz > 0.0f ? 5.0f : -5.0f;
         f32 z = s3.m_Vel.get_z();
         s3.m_Vel.set_z((base + scaled) * z);
         if (i & 1) {
-            snd::se::Play("SE_EVT_jin_TRS_Group_Fall", "", snd::Fade(0.0f), 0.0f, 1.0f);
+            snd::se::Play("", "SE_EVT_jin_TRS_Group_Fall", snd::Fade(0.0f), 0.0f, 1.0f);
         }
     }
     as::Context::current()->done();

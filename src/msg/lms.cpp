@@ -33,11 +33,7 @@ static s32 LMSi_SearchLabelByName(const LMS_Binary* binary, s32 block, const cha
         if (labelLength + 1 == static_cast<s32>(length)) {
             size_t start = static_cast<size_t>(offset) + 1;
             const char* name = reinterpret_cast<const char*>(bytes + start);
-            s32 j = 0;
-            while (j < size && label[j] == name[j]) {
-                j++;
-            }
-            if (j >= size) {
+            if (LMSi_CompareLabel(label, name, size) == 0) {
                 return *reinterpret_cast<const u32*>(bytes + (start + labelLength));
             }
         }
@@ -209,7 +205,10 @@ static s32 LMS_GetColorIndexByLabel(const LMS_ProjectBinary* prj, const char* la
     if (prj->clb1 == -1) {
         return -2;
     }
-    return LMSi_SearchLabelByName(&prj->common, prj->clb1, label);
+    // FAKE: through a copy of the header (docs/FAKES.md): main reads the block list before it
+    // measures the label, only here.
+    const LMS_Binary binary = prj->common;
+    return LMSi_SearchLabelByName(&binary, prj->clb1, label);
 }
 
 // 0x71002883d0

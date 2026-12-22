@@ -131,6 +131,12 @@ public:
     void setScale(f32 x, f32 y, f32 z);
     void setScaleX(f32 x);
     void setRotateY(f32 y);
+    // Set the translation, the scale or the rotation of every emitter (eft/manager.cpp).
+    // wld::btl::effect::Effect::update inlines them at link time only: main's loops read the count
+    // again on every pass, and two of them skip that when they are written in the caller.
+    void setTranslate(const nn::util::Vector3fType& translate);
+    void setScale(const nn::util::Vector3fType& scale);
+    void setRotate(const nn::util::Vector3fType& rotate);
 
     // 0x00: the node in its category's list of effects
     // Changes each time the slot is reused; an eft::Handle holds a copy (0 once killed).

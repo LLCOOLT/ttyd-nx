@@ -49,15 +49,54 @@ static void SetupTrack(Handle& handle) {
     }
 }
 
-// Sets the volume of a track, fading to it (the fade time is read after the track: a reference).
-// FAKE: always_inline, as the game has it inlined at its calls.
-__attribute__((always_inline)) static inline void SetTrackVolume(Handle& handle, f32 volume, const f32& frames) {
-    static_cast<Param&>(*handle.Get<Voice>()).SetVolume(volume, Fade(frames));
+// Starts the tracks: the intro, the command music silent and the main music at full volume.
+void Battle::StartTracks() {
+    if (m_IntroVoice.isValid()) {
+        m_IntroVoice.Get<Voice>()->Start();
+    }
+    if (m_Voice.isValid()) {
+        m_Voice.Get<Voice>()->Start();
+        static_cast<Param&>(*m_Voice.Get<Voice>()).SetVolume(0.0f, Fade(0.0f));
+    }
+    if (m_SubVoice.isValid()) {
+        m_SubVoice.Get<Voice>()->Start();
+        static_cast<Param&>(*m_SubVoice.Get<Voice>()).SetVolume(1.0f, Fade(0.0f));
+        static_cast<Param&>(*m_SubVoice.Get<Voice>()).SetVolumeEx(1.0f, 0.0f);
+    }
 }
 
-// 0x71007ea3e8
-void Battle::Update() {
-    s32 state = m_State;
+// Fades the command music out, and the main music in.
+void Battle::CrossFadeToMain() {
+    if (!m_Voice.isValid()) {
+        m_SubVoice.isValid();
+    } else {
+        static_cast<Param&>(*m_Voice.Get<Voice>()).SetVolume(0.0f, Fade(m_CrossFadeTime));
+        if (m_SubVoice.isValid()) {
+            static_cast<Param&>(*m_SubVoice.Get<Voice>()).SetVolume(m_VolumeEx, Fade(m_CrossFadeTime));
+        }
+    }
+}
+
+// Fades the command music in, and the main music out if both are playing.
+void Battle::CrossFadeToCommand() {
+    bool main = m_SubVoice.isValid();
+    bool command = m_Voice.isValid();
+    if (main) {
+        if (command) {
+            if (m_SubVoice.isValid()) {
+                static_cast<Param&>(*m_SubVoice.Get<Voice>()).SetVolume(0.0f, Fade(m_CrossFadeTime));
+            }
+            static_cast<Param&>(*m_Voice.Get<Voice>()).SetVolume(1.0f, Fade(m_CrossFadeTime));
+        }
+    } else if (command) {
+        Voice* voice = m_Voice.Get<Voice>();
+        f32 frames = m_CrossFadeTime;
+        static_cast<Param&>(*voice).SetVolume(1.0f, Fade(frames));
+    }
+}
+
+// Runs the steps of the battle music from `state` on, until a step does not set another one.
+void Battle::UpdateState(s32 state) {
     while (true) {
         switch (state) {
         case STATE_PREPARE:
@@ -86,18 +125,7 @@ void Battle::Update() {
             if (m_SubVoice.isValid() && !m_SubVoice.Get<Voice>()->IsPrepared()) {
                 break;
             }
-            if (m_IntroVoice.isValid()) {
-                m_IntroVoice.Get<Voice>()->Start();
-            }
-            if (m_Voice.isValid()) {
-                m_Voice.Get<Voice>()->Start();
-                SetTrackVolume(m_Voice, 0.0f, 0.0f);
-            }
-            if (m_SubVoice.isValid()) {
-                m_SubVoice.Get<Voice>()->Start();
-                SetTrackVolume(m_SubVoice, 1.0f, 0.0f);
-                static_cast<Param&>(*m_SubVoice.Get<Voice>()).SetVolumeEx(1.0f, 0.0f);
-            }
+            StartTracks();
             m_State = STATE_INTRO;
             break;
         case STATE_INTRO:
@@ -115,14 +143,7 @@ void Battle::Update() {
             m_State = STATE_TO_MAIN;
             break;
         case STATE_TO_MAIN:
-            if (!m_Voice.isValid()) {
-                m_SubVoice.isValid();
-            } else {
-                SetTrackVolume(m_Voice, 0.0f, m_CrossFadeTime);
-                if (m_SubVoice.isValid()) {
-                    static_cast<Param&>(*m_SubVoice.Get<Voice>()).SetVolume(m_VolumeEx, Fade(m_CrossFadeTime));
-                }
-            }
+            CrossFadeToMain();
             m_State = STATE_MAIN;
             break;
         case STATE_MAIN:
@@ -135,22 +156,10 @@ void Battle::Update() {
                 m_RequestMain = false;
             }
             break;
-        case STATE_TO_COMMAND: {
-            bool main = m_SubVoice.isValid();
-            bool command = m_Voice.isValid();
-            if (main) {
-                if (command) {
-                    if (m_SubVoice.isValid()) {
-                        SetTrackVolume(m_SubVoice, 0.0f, m_CrossFadeTime);
-                    }
-                    SetTrackVolume(m_Voice, 1.0f, m_CrossFadeTime);
-                }
-            } else if (command) {
-                SetTrackVolume(m_Voice, 1.0f, m_CrossFadeTime);
-            }
+        case STATE_TO_COMMAND:
+            CrossFadeToCommand();
             m_State = STATE_COMMAND;
             break;
-        }
         default:
             break;
         }
@@ -160,6 +169,11 @@ void Battle::Update() {
         m_StateTime = 0;
         state = m_State;
     }
+}
+
+// 0x71007ea3e8
+void Battle::Update() {
+    UpdateState(m_State);
 
     if (g_Proxy->GetOutputMode() != 2) {
         return;

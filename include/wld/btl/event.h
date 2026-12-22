@@ -16,6 +16,10 @@ struct AudienceMember;
 AudienceMember* GetAudienceMember(s32 no);
 bool IsAudienceSeated(s32 no);
 
+// The field clock's step this frame (PouchData::fieldTimeStep). FAKE (docs/FAKES.md): out of line so that it
+// is inlined at link time only; main has no copy of its own.
+f32 GetFieldTimeStep();
+
 namespace unit {
 
 // True while the context `handle` names is registered and runs (0x71007267e0).

@@ -116,7 +116,7 @@ void EndShipMode::update(Player* player) {
         m_Step = 2;
         return;
     case 2: {
-        player->changeAnime("ボート解除", 0.0f, 0, false, false);
+        player->changeAnime("ボート解除", 0, 0.0f, false, false);
         gfx::lct::Locator* center = FindLocator(player, "Lct_Center");
         if (center != nullptr) {
             center->m_IsEnabled = true;
@@ -136,7 +136,7 @@ void EndShipMode::update(Player* player) {
         return;
     case 4: {
         f32 land = angle + 0.0f;
-        player->changeAnime("紙解除", 0.0f, 0, false, false);
+        player->changeAnime("紙解除", 0, 0.0f, false, false);
         f32 dir;
         if (land < 180.0f) {
             player->selectNoBackModel();

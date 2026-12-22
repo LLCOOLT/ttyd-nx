@@ -383,28 +383,40 @@ namespace fs {
 
 namespace {
 
-// The files of a map's model, by extension, under "contents:/<directory>/<model name>.".
-const char* s_ModelExtensions[] = {
-    "bfres", "cam", "csb", "ctb", "light.bfres", "probe.bntx", "probe.data", "probe.header",
+// The files of a map's model, by extension, under "contents:/<directory>/<model name>.". Ends with a
+// null entry.
+const char* const s_ModelExtensions[] = {
+    "bfres", "cam", "csb", "ctb", "light.bfres", "probe.bntx", "probe.data", "probe.header", nullptr,
 };
 
-// The data modules of a map ("contents:/data/map/<map>/<module>.elf"); the last two are under
-// "contents:/data/dbg/". The second word of each entry is not read here.
+// The data modules of a map: "contents:/data/map/<map>/<name>.elf", or "contents:/data/dbg/..." for
+// the debug ones. Ends with a null entry.
 struct DataModule {
     const char* name;
-    const void* reserved;
+    bool debug;
 };
 
 const DataModule s_DataModules[] = {
-    {"data_Aobj", nullptr},    {"data_Bshape", nullptr}, {"data_Effect", nullptr},
-    {"data_GobjRes", nullptr}, {"data_Item", nullptr},   {"data_MapLink", nullptr},
-    {"data_Mobj", nullptr},    {"data_Npc", nullptr},    {"data_NpcDebug", nullptr},
-    {"data_MobjDebug", nullptr},
+    {"data_Aobj", false},     {"data_Bshape", false},  {"data_Effect", false},
+    {"data_GobjRes", false},  {"data_Item", false},    {"data_MapLink", false},
+    {"data_Mobj", false},     {"data_Npc", false},     {"data_NpcDebug", true},
+    {"data_MobjDebug", true}, {nullptr, false},
 };
 
-const size_t DEBUG_MODULE_START = 8;
-
 }  // namespace
+
+// Sorts the paths and drops the duplicates. Kept as a function of its own: main's registers for the
+// vector's begin, end and capacity in the two lambdas below only come out when this is inlined into them.
+static void SortUnique(std::vector<std::string>& paths) {
+    std::sort(paths.begin(), paths.end());
+    // On pointers: main calls std::unique<std::string*> (as the map preload), not the __wrap_iter one.
+    std::string* last = std::unique(paths.data(), paths.data() + paths.size());
+    std::vector<std::string>::iterator first = paths.begin() + (last - paths.data());
+    // FAKE: keeps end - first computed before erase's first != last test, where main has it (subs).
+    ptrdiff_t n = paths.end() - first;
+    FAKE_ASSUME_NONNEG(n);
+    paths.erase(first, paths.end());
+}
 
 // 0x7100304a78
 void Manager::preLoad(const char* name, bool dispos, bool script, bool decomped) {
@@ -448,53 +460,57 @@ void Manager::preLoad(const char* name, bool dispos, bool script, bool decomped)
         }
     };
 
-    for (size_t i = 0; i < sizeof(s_ModelExtensions) / sizeof(s_ModelExtensions[0]); i++) {
-        if (script && i == 0) {
-            // Once the model is in, the map's scripts follow.
-            // 0x71003064b0
-            loadThen(
-                [map, load](CacheFile*) {
-                    std::vector<std::string> paths;
-                    std::string directory = "contents:/script/wld/fld/map/";
-                    directory.append(map->m_CourseId);
-                    directory.append("/");
-                    nn::fs::DirectoryHandle handle;
-                    if (nn::fs::OpenDirectory(&handle, directory.c_str(), nn::fs::OpenDirectoryMode_File).IsSuccess()) {
-                        int64_t count = 0;
-                        nn::fs::GetDirectoryEntryCount(&count, handle);
-                        nn::fs::DirectoryEntry* entries = new nn::fs::DirectoryEntry[count]();
-                        int64_t read = 0;
-                        nn::fs::ReadDirectory(&read, entries, handle, count);
-                        for (int64_t j = 0; read > j; j++) {
-                            std::string path = directory;
-                            path.append(entries[j].name);
-                            size_t zst = path.find(".zst");
-                            if (zst != std::string::npos) {
-                                path.erase(zst);
-                            }
-                            paths.emplace_back(path);
-                        }
-                        nn::fs::CloseDirectory(handle);
-                        delete[] entries;
+    {
+        // Once the model is in, the map's scripts follow.
+        // 0x71003064b0
+        auto loadScripts = [map, load](CacheFile*) {
+            std::vector<std::string> paths;
+            std::string directory = "contents:/script/wld/fld/map/";
+            directory.append(map->m_CourseId);
+            directory.append("/");
+            nn::fs::DirectoryHandle handle;
+            if (nn::fs::OpenDirectory(&handle, directory.c_str(), nn::fs::OpenDirectoryMode_File).IsSuccess()) {
+                int64_t count = 0;
+                nn::fs::GetDirectoryEntryCount(&count, handle);
+                nn::fs::DirectoryEntry* entries = new nn::fs::DirectoryEntry[count]();
+                int64_t read = 0;
+                nn::fs::ReadDirectory(&read, entries, handle, count);
+                for (int64_t j = 0; read > j; j++) {
+                    std::string path = directory;
+                    path.append(entries[j].name);
+                    size_t zst = path.find(".zst");
+                    if (zst != std::string::npos) {
+                        path.erase(zst);
                     }
-                    for (std::vector<std::string>::iterator it = paths.begin(); it != paths.end(); ++it) {
-                        load(it->c_str());
-                    }
-                },
-                "contents:/%s/%s.%s", map->m_Directory, map->m_ModelName, s_ModelExtensions[i]);
-        } else {
-            load("contents:/%s/%s.%s", map->m_Directory, map->m_ModelName, s_ModelExtensions[i]);
+                    paths.emplace_back(path);
+                }
+                nn::fs::CloseDirectory(handle);
+                delete[] entries;
+            }
+            for (std::vector<std::string>::iterator it = paths.begin(); it != paths.end(); ++it) {
+                load(it->c_str());
+            }
+        };
+        for (s32 i = 0; s_ModelExtensions[i] != nullptr; i++) {
+            const char* ext = s_ModelExtensions[i];
+            if (i == 0 && script) {
+                loadThen(loadScripts, "contents:/%s/%s.%s", map->m_Directory, map->m_ModelName, ext);
+            } else {
+                load("contents:/%s/%s.%s", map->m_Directory, map->m_ModelName, ext);
+            }
         }
     }
 
     {
-        // The textures common to the area: the model name up to its '_'.
+        // The textures common to the area: the model name up to its '_', or the course when it has none.
         std::string area = map->m_ModelName;
         size_t underscore = area.find('_');
         if (underscore != std::string::npos) {
             area.erase(underscore);
+            load("contents:/graphics/textures/common/%s.bntx", area.c_str());
+        } else {
+            load("contents:/graphics/textures/common/%s.bntx", map->m_CourseId);
         }
-        load("contents:/graphics/textures/common/%s.bntx", area.c_str());
         load("contents:/graphics/textures/dispos/%s.bntx", map->m_ModelName);
         load("contents:/graphics/textures/dispos/%s.detail.bntx", map->m_ModelName);
         load("contents:/graphics/textures/dispos/%s_btl.bntx", map->m_CourseId);
@@ -552,14 +568,7 @@ void Manager::preLoad(const char* name, bool dispos, bool script, bool decomped)
             }
         }
         elf->m_Manager->release(elf);
-        std::sort(paths.begin(), paths.end());
-        // On pointers: main calls std::unique<std::string*> (as the map preload), not the __wrap_iter one.
-        std::string* last = std::unique(paths.data(), paths.data() + paths.size());
-        std::vector<std::string>::iterator first = paths.begin() + (last - paths.data());
-        // FAKE: keeps end - first computed before erase's first != last test, where main has it (subs).
-        ptrdiff_t n = paths.end() - first;
-        FAKE_ASSUME_NONNEG(n);
-        paths.erase(first, paths.end());
+        SortUnique(paths);
         for (std::vector<std::string>::iterator it = paths.begin(); it != paths.end(); ++it) {
             load(it->c_str());
         }
@@ -603,22 +612,14 @@ void Manager::preLoad(const char* name, bool dispos, bool script, bool decomped)
             }
         }
         elf->m_Manager->release(elf);
-        std::sort(paths.begin(), paths.end());
-        // On pointers: main calls std::unique<std::string*> (as the map preload), not the __wrap_iter one.
-        std::string* last = std::unique(paths.data(), paths.data() + paths.size());
-        std::vector<std::string>::iterator first = paths.begin() + (last - paths.data());
-        // FAKE: keeps end - first computed before erase's first != last test, where main has it (subs).
-        ptrdiff_t n = paths.end() - first;
-        FAKE_ASSUME_NONNEG(n);
-        paths.erase(first, paths.end());
+        SortUnique(paths);
         for (std::vector<std::string>::iterator it = paths.begin(); it != paths.end(); ++it) {
             load(it->c_str());
         }
     };
-    const size_t moduleCount = sizeof(s_DataModules) / sizeof(s_DataModules[0]);
     if (!dispos) {
-        for (size_t i = 0; i < moduleCount; i++) {
-            if (i >= DEBUG_MODULE_START) {
+        for (s32 i = 0; s_DataModules[i].name != nullptr; i++) {
+            if (s_DataModules[i].debug) {
                 load("contents:/data/dbg/%s/%s.elf", map->m_MapId, s_DataModules[i].name);
             } else {
                 load("contents:/data/map/%s/%s.elf", map->m_MapId, s_DataModules[i].name);
@@ -626,14 +627,13 @@ void Manager::preLoad(const char* name, bool dispos, bool script, bool decomped)
         }
         return;
     }
-    for (size_t i = 0; i < moduleCount; i++) {
-        const char* module = s_DataModules[i].name;
+    for (s32 i = 0; const char* module = s_DataModules[i].name; i++) {
         if (strcmp(module, "data_Mobj") == 0) {
             loadThen(loadMobjModels, "contents:/data/map/%s/%s.elf", map->m_MapId, module);
         } else if (strcmp(module, "data_Npc") == 0) {
             loadThen(loadNpcModels, "contents:/data/map/%s/%s.elf", map->m_MapId, module);
         } else {
-            if (i >= DEBUG_MODULE_START) {
+            if (s_DataModules[i].debug) {
                 load("contents:/data/dbg/%s/%s.elf", map->m_MapId, module);
             } else {
                 load("contents:/data/map/%s/%s.elf", map->m_MapId, module);

@@ -180,20 +180,21 @@ inline void SetRotateAxisAngle(Mtx43& m, const Vec3& axis, f32 degree) {
     f32 s = std::sin(radian);
     f32 c = std::cos(radian);
     f32 lengthSquared;
-    float32x4_t u = nn::util::neon::VectorNormalize(&lengthSquared, axis._v);
     f32 t = 1.0f - c;
-    m._m.val[3] = nn::util::neon::VectorZero();
+    float32x4_t u = nn::util::neon::VectorNormalize(&lengthSquared, axis._v);
     f32 ux = vgetq_lane_f32(u, 0);
-    f32 uz = vgetq_lane_f32(u, 2);
-    f32 zz = uz * uz;
     f32 uy = vgetq_lane_f32(u, 1);
+    f32 uz = vgetq_lane_f32(u, 2);
+    f32 xx = ux * ux;
+    f32 yy = uy * uy;
+    f32 zz = uz * uz;
     // Every entry first, column by column, then the three rows: the row builds and stores then end each
     // switch arm alike, so all three are sunk into the shared tail (as in main) and none is left in the arms.
-    f32 m00 = c + t * (ux * ux);
+    f32 m00 = c + t * xx;
     f32 m10 = t * ux * uy - s * uz;
     f32 m20 = t * ux * uz + s * uy;
     f32 m01 = t * ux * uy + s * uz;
-    f32 m11 = c + t * (uy * uy);
+    f32 m11 = c + t * yy;
     f32 m21 = t * uy * uz - s * ux;
     f32 m02 = t * ux * uz - s * uy;
     f32 m12 = t * uy * uz + s * ux;
@@ -201,6 +202,7 @@ inline void SetRotateAxisAngle(Mtx43& m, const Vec3& axis, f32 degree) {
     m._m.val[0] = nn::util::neon::VectorSet(m00, m01, m02);
     m._m.val[1] = nn::util::neon::VectorSet(m10, m11, m12);
     m._m.val[2] = nn::util::neon::VectorSet(m20, m21, m22);
+    m._m.val[3] = nn::util::neon::VectorZero();
 }
 
 }  // namespace

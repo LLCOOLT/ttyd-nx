@@ -375,7 +375,7 @@ static void ToNormalModeImmediateEx(bool noPartyHello) {
         }
         mario->getStateManager()->endSlitModeImmediate();
         if (party != nullptr && (party->m_StyleFlags & wld::chr::STYLE_SLIT_MODE)) {
-            party->changeAnime("静止", 0.0f, 0, false, false);
+            party->changeAnime("静止", 0, 0.0f, false, false);
             ChangeMotionInline(party, "通常");
             party->m_StyleFlags &= ~wld::chr::STYLE_SLIT_MODE;
             if (party->m_Pera != nullptr) {

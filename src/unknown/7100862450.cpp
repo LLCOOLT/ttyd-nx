@@ -8,6 +8,7 @@
 #include <random>
 
 #include "eft/manager.h"
+#include "fake.h"
 #include "gfx/camera.h"
 #include "nn/util/util_MathEst.h"
 #include "nn/util/util_VectorZeroW.h"
@@ -205,13 +206,14 @@ void puniModeUpdraft(Puni* puni) {
             if (math::Vec3Static::Distance(math::Vec3Static::Zero(), away) != 0.0f) {
                 away = math::Vec3Static::Normalize(away);
             }
-            // Only the sideways part of the push is kept. Main zeroes y in away's own register and
-            // joins its low half with zeros (ext pair), then the operator= clears w; XY(x, 0.0f) folds
-            // y at compile time and builds from a zero vector instead. This form is closer (same size)
-            // but still schedules the lanes differently (see notes).
-            math::Vec3 dir = math::Vec3Static::XY(away.get_x(), away.get_y());
-            dir.set_y(0.0f);
-            puni->m_MoveStart = dir;
+            // Only the sideways part of the push is kept.
+            away.set_y(0.0f);
+            math::Vec3 dir;
+            dir = away.XY();
+            // FAKE: the assume (true: dir's z and w are 0) is a second reader of `dir`, and w is cleared through
+            // the integer view of the lanes, so InstCombine keeps the w = 0 main writes again (docs/FAKES.md).
+            __builtin_assume((unsigned __int128)dir._v != ((unsigned __int128)1 << 127));
+            puni->m_MoveStart._v = nn::util::neon::VectorZeroW(dir._v);
             puni->m_JumpB = puni->m_Wind / 100.0f * 0.1f + PUNI_UPDRAFT_XSPEED;
             puni->m_ModeTimer = 0.0f;
             puni->m_ModeTimer2 = 0.0f;
@@ -252,8 +254,6 @@ void puniModeUpdraft(Puni* puni) {
     }
 
     // Velocity is loaded first and kept raw (one operator= at the floor); pos is spilled below it.
-    // Main still re-applies the operator= to pos at the floor in its long copy/w/z form, which this
-    // source does not reproduce yet (see notes).
     math::Vec3 pos = math::Vec3Static::Zero();
     math::Vec3 velocity = puni->m_Velocity;
     pos = puni->m_Pos;
@@ -274,8 +274,12 @@ void puniModeUpdraft(Puni* puni) {
     if (puni->m_HitKind[0] != PUNI_HIT_NONE || puni->m_HitKind[1] != PUNI_HIT_NONE) {
         if (puni->m_HitKind[0] == PUNI_HIT_FLOOR || puni->m_HitKind[1] == PUNI_HIT_FLOOR) {
             // Through floors it rises on regardless.
+            // FAKE: w cleared through the integer view of the lanes, then z set again from `pos`. Main keeps
+            // both lane moves; pos's own operator= or set_z folds the second one (docs/FAKES.md).
+            math::Vec3 from(nn::util::neon::VectorZeroW(pos._v));
+            from._v = vsetq_lane_f32(pos.get_z(), from._v, 2);
             puni->m_Velocity = velocity;
-            puni->m_Pos = velocity + pos;
+            puni->m_Pos = puni->m_Velocity + from;
         } else {
             puni->m_SubMode = 0;
             puni->m_Sway = 0.0f;

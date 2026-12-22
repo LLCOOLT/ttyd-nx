@@ -124,7 +124,7 @@ static void main_star(ACWork* ac) {
         ac->m_SukiStarStonePos.set_y(pos.get_y() + 100.0f);
         ac->m_SukiStarStoneTo.set_y(150.0f);
         math::Vec3 effPos(pos.get_x() * scale, (pos.get_y() + 100.0f) * scale, pos.get_z() * scale);
-        effect::Entry(1.0f, g_BattleWork->m_EffectManager, "stardust", "Eff_CMN_BTL_Kirakira_Fake", effPos,
+        effect::Entry(g_BattleWork->m_EffectManager, "stardust", "Eff_CMN_BTL_Kirakira_Fake", effPos, 1.0f,
                       math::Vec3(0.0f, 0.0f, 0.0f));
         f32 sx = ac->m_SukiStarStoneFrom.get_x() * scale;
         f32 sy = ac->m_SukiStarStoneFrom.get_y() * scale;

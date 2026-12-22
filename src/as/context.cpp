@@ -926,15 +926,8 @@ ContextHandle Manager::createContext(const char* name, const ScriptHandle& scrip
     return ContextHandle(handle.get());
 }
 
-// 0x71002fc60c
-void Manager::runExitFunction(Context* context) {
-    if (!(context->m_Flags & Context::FLAG_EXIT)) {
-        return;
-    }
-    ContextHandle handle = createContext("", context->m_Script, context->m_ExitFunc,
-                                         context->m_Priority, 0x8000, 2);
-
-    // The exit function runs with the characters and the work of the context.
+// The exit function runs with the characters and the work of the context.
+static inline void InheritExitWork(ContextHandle& handle, Context* context) {
     Context* exit = handle.operator->();
     exit->m_Gmap = context->m_Gmap;
     exit->m_Player = context->m_Player;
@@ -946,9 +939,31 @@ void Manager::runExitFunction(Context* context) {
     exit->m_InheritWork[0].setVariable(context->m_InheritWork[0]);
     exit->m_InheritWork[1].setVariable(context->m_InheritWork[1]);
     exit->m_InheritData = context->m_InheritData;
-    for (s32 i = 0; i < LOCAL_WORK_COUNT; i++) {
-        handle.get()->m_LocalWork[i].setVariable(context->m_LocalWork[i]);
+    // FAKE (docs/FAKES.md): 80 empty asm statements (no code) make post-link EarlyCSE's MemorySSA walk from
+    // the first local work lookup give up (memssa-check-limit 100), so the handle's slot is read again before
+    // the loop, as in main.
+#pragma clang loop unroll(full)
+    for (s32 k = 0; k < 80; k++) {
+        FAKE_BARRIER();
     }
+    for (s32 i = 0; i < LOCAL_WORK_COUNT; i++) {
+        handle.getLW_Var(i).setVariable(context->m_LocalWork[i]);
+    }
+}
+
+// 0x71002fc60c
+void Manager::runExitFunction(Context* context) {
+    if (!(context->m_Flags & Context::FLAG_EXIT)) {
+        return;
+    }
+    ContextHandle handle = createContext("", context->m_Script, context->m_ExitFunc,
+                                         context->m_Priority, 0x8000, 2);
+    InheritExitWork(handle, context);
+    // FAKE (docs/FAKES.md): the serial is stored back through an empty asm (no code; the store is dead)
+    // so the code after the loop tests one serial loaded right after it, as in main.
+    u64 serial = handle.m_Serial;
+    FAKE_VALUE(serial);
+    handle.m_Serial = serial;
     for (u32 i = 0; i < sizeof(context->m_ExitData); i++) {
         handle->m_ExitData[i] = context->m_ExitData[i];
     }
@@ -1905,7 +1920,7 @@ __attribute__((noinline)) ContextHandle Manager::createContext(const char* name,
 // 0x71002fae1c
 ContextHandle Manager::createMethodContext(const char* name, const ScriptHandle& script,
                                            void* object, const char* ns, const char* type,
-                                           const char* decl, s32 priority, s32 runCtrl, u32 flags) {
+                                           const char* decl, s32 priority, s32 runCtrl, u64 flags) {
     Script* owner = script.get();
     asIScriptFunction* func = findMethod(owner, ns, type, decl);
     if (func == nullptr) {

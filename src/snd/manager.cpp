@@ -2413,7 +2413,7 @@ data::SurroundData Manager::GetDummySurround() {
 }
 
 // 0x710003a7cc
-Manager::ListenerParam Manager::GetListenerScale() {
+Manager::ListenerParam Manager::GetListenerScale([[maybe_unused]] s32 index) {
     s_Created->m_PlayMutex.Lock();
     ListenerParam param = m_ListenerParams[m_ListenerIndex];
     s_Created->m_PlayMutex.Unlock();

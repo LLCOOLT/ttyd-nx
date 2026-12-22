@@ -46,14 +46,14 @@ static void ForEachEmitter(eft::Effect* effect, F func) {
 // 0x71008e360c
 void YoshiFlying::enter(Player* player) {
     if (player->isYoshiRide() && pouch::g_PouchData->isSlowGo()) {
-        player->changeAnime("乗せてふんばりノロノロ", 0.0f, 0, false, false);
+        player->changeAnime("乗せてふんばりノロノロ", 0, 0.0f, false, false);
     } else {
-        player->changeAnime("ジャンプ", 0.0f, 0, false, false);
+        player->changeAnime("ジャンプ", 0, 0.0f, false, false);
     }
     // Yoshi jumps too.
     party::Party* yoshi = fld::g_Manager->m_PartyManager->m_Following;
     if (yoshi != nullptr) {
-        yoshi->changeAnime("ジャンプ", 0.0f, 0, false, false);
+        yoshi->changeAnime("ジャンプ", 0, 0.0f, false, false);
     }
     m_Se = player->playSE("V_YOSB_RideOn_Jump", 1.0f, 0.0f);
     m_Effect = player->entryEffect("Eff_chYOSB_GEN_Sweat", math::Vec3::Zero());

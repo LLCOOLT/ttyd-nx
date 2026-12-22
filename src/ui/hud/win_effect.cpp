@@ -1,6 +1,8 @@
 // The menu's effect helpers that main inlines at link time only (it has no copy of them).
 
 #include "eft/emitter.h"
+#include "snd/fade.h"
+#include "snd/snd.h"
 #include "ui/hud/hud.h"
 #include "ui/hud/win_model.h"
 
@@ -22,6 +24,11 @@ void winLogListSelect(s32 list, s32 row) {
     } else if (list == 1) {
         g_WinWork.logFoodList.selected = row;
     }
+}
+
+void winLogWindowSlideOut() {
+    g_WinModel.m_LogWindow.playAnim("Wdw_Common_L_Out", 0, false, false, false);
+    snd::se::Play("", "SE_SYS_Menu_Record_Window_Out", snd::Fade(0.0f), 0.0f, 1.0f);
 }
 
 }  // namespace hud

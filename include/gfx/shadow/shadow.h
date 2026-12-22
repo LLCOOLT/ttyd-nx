@@ -52,9 +52,9 @@ public:
     // initialize writes is mapped; the member names are provisional.
     struct Params {
         Params() {
+            nn::util::MatrixStore(&m_Projection, nn::util::MatrixRowMajor4x4f::ConstantIdentity);
             nn::util::MatrixStore(&m_Views[0], nn::util::MatrixRowMajor4x3f::ConstantIdentity);
             nn::util::MatrixStore(&m_Views[1], nn::util::MatrixRowMajor4x3f::ConstantIdentity);
-            nn::util::MatrixStore(&m_Projection, nn::util::MatrixRowMajor4x4f::ConstantIdentity);
             nn::util::MatrixStore(&m_ViewProjections[0], nn::util::MatrixRowMajor4x4f::ConstantIdentity);
             nn::util::MatrixStore(&m_ViewProjections[1], nn::util::MatrixRowMajor4x4f::ConstantIdentity);
             nn::util::VectorStore(&m_Direction, nn::util::Vector3f::ConstantZero);

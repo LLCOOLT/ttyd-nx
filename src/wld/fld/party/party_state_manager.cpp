@@ -252,24 +252,21 @@ void Party::checkSlitMode() {
     if (mario == nullptr) {
         return;
     }
-    if (mario->m_Pera->m_Type == chr::PERA_SLIT) {
-        base::State<player::Player>* marioState = mario->m_StateManager->m_Current;
-        if (!(m_StyleFlags & chr::STYLE_SLIT_MODE) &&
-            (marioState == nullptr || marioState->m_Id != player::STATE_SLIT_MODE_END) &&
-            !player::Player::isRunning(m_DamageEvent)) {
-            changeState(STATE_BEGIN_SLIT_MODE);
-            return;
-        }
-        if (marioState == nullptr || marioState->m_Id != player::STATE_SLIT_MODE_END) {
-            return;
-        }
+    if (mario->isPeraType(chr::PERA_SLIT) && !(m_StyleFlags & chr::STYLE_SLIT_MODE) &&
+        !mario->isState(player::STATE_SLIT_MODE_END) && !player::Player::isRunning(m_DamageEvent)) {
+        changeState(STATE_BEGIN_SLIT_MODE);
+        return;
+    }
+    // isPeraSlit is in player.cpp: inlined only at the link, so the type is tested a second time as in main.
+    if (!mario->isState(player::STATE_SLIT_MODE_END) && mario->isPeraSlit()) {
+        return;
     }
     if (!(m_StyleFlags & chr::STYLE_SLIT_MODE)) {
         return;
     }
     // Out of the gap once neither side is closed: two segments either way along the camera,
     // 1.2 either side of the partner.
-    math::Vec3 pos(m_Position.get_x() + 0.0f, m_Position.get_y() + 2.0f, m_Position.get_z() + 0.0f);
+    math::Vec3 pos = m_Position + math::Vec3(0.0f, 2.0f, 0.0f);
     f32 rad = m_ModelLoads.m_Model->getCameraAngle() * (nn::util::detail::FloatPi / nn::util::detail::FloatDegree180);
     f32 sin = std::sin(rad);
     f32 cos = std::cos(rad);
@@ -278,21 +275,21 @@ void Party::checkSlitMode() {
     sin = std::sin(rad);
     cos = std::cos(rad);
     math::Vec3 side(nn::util::neon::VectorSetLanes(cos * 0.0f - sin * 1.2f, 0.0f, sin * 0.0f + cos * 1.2f));
+    CollisionResult frontOutRes;
+    CollisionResult frontInRes;
+    CollisionResult backOutRes;
+    CollisionResult backInRes;
     math::Vec3 front = pos + side;
+    CollisionSegment frontOutSeg(front, front + along);
+    CollisionSegment frontInSeg(front, front - along);
     math::Vec3 back = pos - side;
-    CollisionResult results[4];
-    bool frontOut = g_CollisionScene->checkSegment(&results[0], CollisionSegment(front, front + along), nullptr,
-                                                   getCollisionMask());
-    bool frontIn = g_CollisionScene->checkSegment(&results[1], CollisionSegment(front, front - along), nullptr,
-                                                  getCollisionMask());
-    bool backOut = g_CollisionScene->checkSegment(&results[2], CollisionSegment(back, back + along), nullptr,
-                                                  getCollisionMask());
-    bool backIn = g_CollisionScene->checkSegment(&results[3], CollisionSegment(back, back - along), nullptr,
-                                                 getCollisionMask());
-    if (frontOut && frontIn) {
-        return;
-    }
-    if (backOut & backIn) {
+    CollisionSegment backOutSeg(back, back + along);
+    CollisionSegment backInSeg(back, back - along);
+    bool frontOut = g_CollisionScene->checkSegment(&frontOutRes, frontOutSeg, nullptr, getCollisionMask());
+    bool frontIn = g_CollisionScene->checkSegment(&frontInRes, frontInSeg, nullptr, getCollisionMask());
+    bool backOut = g_CollisionScene->checkSegment(&backOutRes, backOutSeg, nullptr, getCollisionMask());
+    bool backIn = g_CollisionScene->checkSegment(&backInRes, backInSeg, nullptr, getCollisionMask());
+    if ((frontOut && frontIn) || (backOut && backIn)) {
         return;
     }
     changeState(STATE_END_SLIT_MODE);

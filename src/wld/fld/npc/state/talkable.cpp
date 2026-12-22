@@ -27,7 +27,7 @@ void Talkable::enter(Npc* npc) {
     }
     npc->m_StatusFlags |= NPC_STATUS_TALKABLE;
     m_Locked = true;
-    npc->changeAnime(npc->m_AnimeOnTalk.c_str(), 0.0f, 0, false, false);
+    npc->changeAnime(npc->m_AnimeOnTalk.c_str(), 0, 0.0f, false, false);
     npc->m_TalkablePhase = 0;
 }
 

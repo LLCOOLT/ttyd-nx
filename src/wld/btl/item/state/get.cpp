@@ -50,8 +50,8 @@ void Get::update(Item* item) {
         frames -= step;
     }
     if (speedY < 0.0f && bound.landCount < 0.0f) {
-        effect::Entry(1.0f, g_BattleWork->m_EffectManager, "", "Eff_CMN_FLD_Coin_Touch",
-                      math::Vec3(item->m_Position), math::Vec3(0.0f, 0.0f, 0.0f));
+        effect::Entry(g_BattleWork->m_EffectManager, "", "Eff_CMN_FLD_Coin_Touch",
+                      math::Vec3(item->m_Position), 1.0f, math::Vec3(0.0f, 0.0f, 0.0f));
         const math::Vec3& at = item->m_Position;
         snd::se::PlayPos("", "SE_ITEM_Coin_Get", at.get_x(), at.get_y(), at.get_z(), snd::Fade(0.0f), 0.0f, 1.0f);
         pouch::PouchData* pouch = pouch::g_PouchData;

@@ -18,6 +18,7 @@
 #include "collision/hit/shape_obj.h"
 #include "collision/object/obj_root.h"
 #include "collision/shape/shape.h"
+#include "fake.h"
 #include "global/c_collision_scene.h"
 #include "math/matrix.h"
 #include "math/quat.h"
@@ -192,13 +193,24 @@ struct HeadSample {
 
 static HeadSample GetSample(f32 frame) {
     f32 at = frame + frame;
+    s32 sample;
+    f32 fraction;
     if (at < 0.0f) {
-        return {0.0f, 0};
+        sample = 0;
+        fraction = 0.0f;
+    } else if (at > 13.0f) {
+        sample = HAMMER_SAMPLES;
+        fraction = 0.0f;
+    } else {
+        sample = static_cast<s32>(std::floor(at));
+        fraction = at - static_cast<f32>(static_cast<s32>(std::floor(at)));
     }
-    if (at > 13.0f) {
-        return {0.0f, HAMMER_SAMPLES};
-    }
-    return {at - static_cast<f32>(static_cast<s32>(std::floor(at))), static_cast<s32>(std::floor(at))};
+    return {fraction, sample};
+}
+
+// Between two samples of the head's path.
+static math::Vec3 LerpHead(const math::Vec3& a, const math::Vec3& b, f32 t) {
+    return math::Vec3(vfmaq_f32(a._v, vdupq_n_f32(t), vsubq_f32(b._v, a._v)));
 }
 
 // `v` turned by `angle` (radians) about the Y axis.
@@ -222,12 +234,9 @@ static void SetFloat3(math::Vec3& out, const math::Vec3& v) {
 // character's yaw.
 static void GetHead(const HammerHitCheck& check, f32 frame, math::Vec3* pos, math::Vec3* dir) {
     HeadSample at = GetSample(frame);
-    math::Vec3 headPos =
-        math::Vec3Static::Lerp(s_HeadPos[at.sample], s_HeadPos[at.sample + 1], at.fraction) * check.m_Scale;
-    // static_cast: main indexes the second direction with a 64-bit sum.
-    math::Vec3 headDir =
-        math::Vec3Static::Lerp(s_HeadDir[at.sample], s_HeadDir[static_cast<size_t>(at.sample) + 1], at.fraction);
-    math::Vec3 turnedPos = TurnY(headPos, check.m_Yaw);
+    math::Vec3 headPos = LerpHead(s_HeadPos[at.sample], s_HeadPos[at.sample + 1], at.fraction);
+    math::Vec3 headDir = LerpHead(s_HeadDir[at.sample], s_HeadDir[at.sample + 1], at.fraction);
+    math::Vec3 turnedPos = TurnY(headPos * check.m_Scale, check.m_Yaw);
     math::Vec3 turnedDir = TurnY(headDir, check.m_Yaw);
     *pos = turnedPos + check.m_Pos;
     *dir = turnedDir;
@@ -243,16 +252,51 @@ static std::shared_ptr<collision::hit::CheckCTree> GetMapTree() {
 const u64 HAMMER_FACE_MASK = 0x0211b6f000118b1bull;
 const u64 HAMMER_FACE_MASK_PASS = 0x0211b6f080118b1bull;
 
+// ResultPair::m_Pos holds a position as a math::Vec3's bytes (as in collision_step.cpp).
+static void SetPairPos(ResultPair& pair, const math::Vec3& pos) {
+    std::memcpy(&pair.m_Pos, &pos, sizeof(pos));
+}
+
+// The swept head turned to the character and scaled.
+static void TurnHammerSweep(HammerHitCheck& check) {
+    f32 scale = check.m_Scale;
+    f32 angle = check.m_Yaw * (nn::util::detail::FloatPi / nn::util::detail::FloatDegree180);
+    f32 yaw = nn::util::FloatPi * 0.5f - angle;
+    math::Mtx43 turn = math::Mtx43::MakeRotation(math::Vec3(0.0f, yaw, 0.0f));
+    turn = math::Mtx43::MakeScale(math::Vec3(scale, scale, scale)) * turn;
+    // A pointer walked beside the index: the frames and the outputs each get a pointer of their own.
+    const HammerSweepFrame* frame = g_HammerSweep.m_Frames.data();
+    for (s32 i = 0; i < HAMMER_SAMPLES; ++frame, i++) {
+        for (s32 k = 0; k < HAMMER_HEAD_POINTS; k++) {
+            check.m_Head[i][k] = turn.TransformNormal(frame->m_Head[k]);
+        }
+        for (s32 k = 0; k < HAMMER_EDGE_POINTS; k++) {
+            check.m_Edge[i][k] = turn.TransformNormal(frame->m_Edge[k]);
+        }
+        check.m_Dir[i] = turn.TransformNormal(frame->m_Dir);
+    }
+}
+
+// The faces around the swing at `pos`, at most `max`.
+static std::unique_ptr<FaceHitList, FaceHitListDeleter> CollectHammerFaces(const math::Vec3& pos, u64 mask,
+                                                                           s32 max) {
+    std::shared_ptr<collision::hit::CheckCTree> tree = GetMapTree();
+    // FIXME: main calls CollisionWorld::collectFaces on the octree object.
+    CollisionWorld* world = reinterpret_cast<CollisionWorld*>(tree.get());
+    return world->collectFaces(g_HammerSweep.m_Center + pos, g_HammerSweep.m_Extent, mask, max);
+}
+
 // 0x7100564020
 void HitHammerMesh(user::HammerShape& shape, ShapeObj* self, const std::vector<ShapeObj*>& others,
                    std::vector<ResultPair>& results) {
     // FIXME: main looks the player up and does not use it.
     fld::g_Manager->m_PlayerManager->find("mario");
 
+    math::Vec3 pos = self->m_Owner->m_Matrix.get_axis_w();
     HammerHitCheck check;
     check.m_Yaw = shape.m_Yaw;
     check.m_Scale = shape.m_Scale;
-    check.m_Pos = self->m_Owner->m_Matrix.get_axis_w();
+    check.m_Pos = pos;
     check.m_Others = &others;
     check.m_Self = self;
     check.m_PassThrough = shape.m_PassThrough;
@@ -260,81 +304,65 @@ void HitHammerMesh(user::HammerShape& shape, ShapeObj* self, const std::vector<S
     f32 end = std::min(shape.m_EndFrame, 6.0f);
     u64 mask = shape.m_PassThrough ? HAMMER_FACE_MASK_PASS : HAMMER_FACE_MASK;
 
-    {
-        std::shared_ptr<collision::hit::CheckCTree> tree = GetMapTree();
-        // FIXME: main calls CollisionWorld::collectFaces on the octree object.
-        CollisionWorld* world = reinterpret_cast<CollisionWorld*>(tree.get());
-        check.m_Faces = world->collectFaces(check.m_Pos + g_HammerSweep.m_Center, g_HammerSweep.m_Extent, mask,
-                                            collision::dbg::g_DebugFlag.m_HammerFaceMax * 2);
-    }
+    FaceHitList* faces =
+        CollectHammerFaces(check.m_Pos, mask, collision::dbg::g_DebugFlag.m_HammerFaceMax * 2).release();
+    check.m_Faces.reset(faces);
 
-    // The swept head turned to the character and scaled.
-    f32 yaw = nn::util::FloatPi * 0.5f - check.m_Yaw * (nn::util::detail::FloatPi / nn::util::detail::FloatDegree180);
-    math::Mtx43 turn = math::Mtx43::MakeScale(math::Vec3(check.m_Scale, check.m_Scale, check.m_Scale)) *
-                       math::Mtx43::MakeRotation(math::Vec3(0.0f, yaw, 0.0f));
-    for (s32 i = 0; i < HAMMER_SAMPLES; i++) {
-        const HammerSweepFrame& frame = g_HammerSweep.m_Frames[i];
-        for (s32 k = 0; k < HAMMER_HEAD_POINTS; k++) {
-            check.m_Head[i][k] = turn.TransformNormal(frame.m_Head[k]);
-        }
-        for (s32 k = 0; k < HAMMER_EDGE_POINTS; k++) {
-            check.m_Edge[i][k] = turn.TransformNormal(frame.m_Edge[k]);
-        }
-        check.m_Dir[i] = turn.TransformNormal(frame.m_Dir);
-    }
+    TurnHammerSweep(check);
 
     check.m_Hits.clear();
-    check.m_Passed.clear();
     check.m_HitFrame = __FLT_MAX__;
-    if (check.m_Faces != nullptr) {
-        collision::dbg::g_DebugFlag.m_HammerFaceCount = check.m_Faces->m_Found;
-        collision::dbg::g_DebugFlag.m_HammerFaceTested = 0;
-        collision::dbg::g_DebugFlag.m_HammerFacePeak = check.m_Faces->m_Found;
-
-        // The first time, where the swing starts to meet walls: right at the start, or half a
-        // frame after the frame 1.5.
-        if (shape.m_ReachedFrame == 0.0f) {
-            f32 reached = 1.5f;
-            if (check.sweep(0.0f, 0.5f, true)) {
-                if (check.sweep(reached - 0.5f, reached, true)) {
-                    reached = reached + 0.5f;
-                }
-            }
-            shape.m_ReachedFrame = std::max(start, reached);
-            check.m_Hits.clear();
-            check.m_Passed.clear();
-            check.m_HitFrame = __FLT_MAX__;
-        }
-
-        if (check.sweep(std::max(start, shape.m_ReachedFrame), end, false)) {
-            std::vector<HammerHit>::iterator first =
-                std::min_element(check.m_Hits.begin(), check.m_Hits.end(), [](const HammerHit& a, const HammerHit& b) {
-                    return a.m_Result.frame < b.m_Result.frame;
-                });
-            if (first != check.m_Hits.end()) {
-                ResultPair pair;
-                pair.m_Self = self;
-                pair.m_Other = first->m_Other;
-                pair.m_Pos.m_Word10 = 0;
-                pair.m_Pos.m_Word18 = 0;
-                pair.m_Result.reset(
-                    new util::DynamicTuple::DynamicTupleCore<hammerHitResult, ResultMeshHit>(first->m_Result, first->m_Mesh));
-                results.push_back(pair);
-            }
-        }
-        // The shapes the head passed through before the hit.
-        for (std::vector<HammerPassHit>::iterator it = check.m_Passed.begin(); it != check.m_Passed.end(); ++it) {
-            if (it->m_Frame < check.m_HitFrame) {
-                ResultPair pair;
-                pair.m_Self = self;
-                pair.m_Other = it->m_Other;
-                pair.m_Pos.m_Word10 = 0;
-                pair.m_Pos.m_Word18 = 0;
-                results.push_back(pair);
-            }
-        }
-    } else {
+    check.m_Passed.clear();
+    if (check.m_Faces == nullptr) {
         collision::dbg::g_DebugFlag.m_HammerFaceCount = 0;
+        g_HammerFaces = nullptr;
+        return;
+    }
+    collision::dbg::g_DebugFlag.m_HammerFaceCount = check.m_Faces->m_Found;
+    collision::dbg::g_DebugFlag.m_HammerFacePeak = check.m_Faces->m_Found;
+    collision::dbg::g_DebugFlag.m_HammerFaceTested = 0;
+
+    // The first time, where the swing starts to meet walls: right at the start, or half a
+    // frame after the frame 1.5.
+    if (shape.m_ReachedFrame == 0.0f) {
+        f32 reached = fld::player::g_ActionParam.hammerReachFrame;
+        if (check.sweep(0.0f, 0.5f, true)) {
+            if (check.sweep(reached - 0.5f, reached, true)) {
+                reached = reached + 0.5f;
+            }
+        }
+        start = std::max(reached, start);
+        shape.m_ReachedFrame = start;
+        check.m_Hits.clear();
+        check.m_HitFrame = __FLT_MAX__;
+        check.m_Passed.clear();
+    }
+
+    if (check.sweep(std::max(start, shape.m_ReachedFrame), end, false)) {
+        std::vector<HammerHit>::iterator first =
+            std::min_element(check.m_Hits.begin(), check.m_Hits.end(), [](const HammerHit& a, const HammerHit& b) {
+                return a.m_Result.frame < b.m_Result.frame;
+            });
+        if (first != check.m_Hits.end()) {
+            ResultPair pair;
+            pair.m_Self = check.m_Self;
+            pair.m_Other = first->m_Other;
+            SetPairPos(pair, math::Vec3());
+            pair.m_Result.reset(
+                new util::DynamicTuple::DynamicTupleCore<hammerHitResult, ResultMeshHit>(first->m_Result, first->m_Mesh));
+            results.push_back(pair);
+        }
+    }
+    // The shapes the head passed through before the hit.
+    f32 hitFrame = check.m_HitFrame;
+    for (const HammerPassHit& passed : check.m_Passed) {
+        if (passed.m_Frame < hitFrame) {
+            ResultPair pair;
+            pair.m_Self = check.m_Self;
+            pair.m_Other = passed.m_Other;
+            SetPairPos(pair, math::Vec3());
+            results.push_back(pair);
+        }
     }
     g_HammerFaces = std::move(check.m_Faces);
 }
@@ -465,7 +493,7 @@ bool HammerHitCheck::sweep(f32 from, f32 to, bool sceneOnly) {
                     result.m_Hit.m_HitDistance = query.m_Time;
                     result.m_Hit.m_Normal = math::Vec3(query.m_Normal._v);
                     result.m_Hit.m_Pos = math::Vec3(query.m_Pos._v);
-                    entryMeshHit(hitFrame, result);
+                    entryMeshHit(result, hitFrame);
                 }
             }
         }
@@ -536,73 +564,95 @@ void HammerHitCheck::checkScene(const CollisionSegment& segment,
     f32 stepFrom = (from + base) * 0.5f;
     f32 frame = std::fmin(std::fmax(range * along * 0.5f + stepFrom, stepFrom), (to + base) * 0.5f);
     if (frame < m_HitFrame) {
-        entryMeshHit(frame, result);
+        entryMeshHit(result, frame);
     }
+}
+
+// Whether the objects of `a` and `b` can meet: two different enabled objects with shapes whose
+// world spheres (one unit apart at most) overlap, `b`'s groups in `a`'s mask (CollisionStep's test).
+inline bool CanObjectsMeet(const ShapeObj* a, const ShapeObj* b) {
+    const collision::object::ObjRoot* oa = a->m_Owner;
+    const collision::object::ObjRoot* ob = b->m_Owner;
+    if (oa == ob) {
+        return false;
+    }
+    u32 hit = oa->m_CollideMask & ob->m_Group;
+    if (hit == 0 && (ob->m_CollideMask & oa->m_Group) == 0) {
+        return false;
+    }
+    if (!oa->m_Enabled || !oa->m_Active || !ob->m_Enabled || !ob->m_Active) {
+        return false;
+    }
+    if (oa->m_Shapes.empty() || ob->m_Shapes.empty()) {
+        return false;
+    }
+    math::Vec3 center = oa->m_PrevBoundsCenter;
+    f32 radius = oa->m_PrevBoundsRadius;
+    math::Vec3 d = ob->m_PrevBoundsCenter - center;
+    f32 reach = radius + (ob->m_PrevBoundsRadius + 1.0f);
+    return d.LengthSquared() < reach * reach && hit != 0;
+}
+
+// Whether `a` stops at `b` (else it passes through).
+// FIXME: main reads ShapeObj + 0xa0 and + 0xa4 (m_HitIndices[2] and [3]) as group masks here.
+inline bool StopsAt(const ShapeObj& a, const ShapeObj& b) {
+    return (static_cast<u32>(a.m_HitIndices[2]) & b.m_Group) != 0 &&
+           (static_cast<u32>(b.m_HitIndices[3]) & a.m_Group) != 0;
+}
+
+// Records a first pass of the head through `other`.
+static void AddPassHit(std::vector<HammerPassHit>& passed, f32 frame, ShapeObj* other) {
+    HammerPassHit pass = {hammerHitResult(), frame, other};
+    passed.push_back(pass);
 }
 
 // 0x71005658bc
 void HammerHitCheck::checkShapes(const CollisionSegment& segment, const SweepCursor& cursor) {
     // Only a head that comes down meets the shapes.
-    if (segment.m_End.get_y() - segment.m_Start.get_y() >= 0.0f) {
+    if (!(segment.m_End.get_y() - segment.m_Start.get_y() < 0.0f)) {
         return;
     }
-    ShapeObj probe;
-    collision::shape::Segment& line = probe.SetShape<collision::shape::Segment>();
-    line.start = segment.m_Start;
-    line.end = segment.m_End;
-    probe.m_Group = 0x20;
-    probe.m_CollideMask = 0x4455a0;
-
     ShapeObj* self = m_Self;
-    for (std::vector<ShapeObj*>::const_iterator it = m_Others->begin(); it != m_Others->end(); ++it) {
+    ShapeObj probe;
+    // FAKE: the group (0) and the mask as one word, then the group's value hidden from the optimiser
+    // (docs/FAKES.md): main stores the pair with a clear group first and the group 0x20 after it.
+    *reinterpret_cast<u64*>(&probe.m_Group) = 0x4455aull << 32;
+    collision::shape::Segment line = {segment.m_Start, segment.m_End};
+    probe.SetShape(line);
+    u32 group = 0x20;
+    FAKE_VALUE(group);
+    probe.m_Group = group;
+
+
+    const std::vector<ShapeObj*>& others = *m_Others;
+    std::vector<ShapeObj*>::const_iterator it = others.begin();
+    std::vector<ShapeObj*>::const_iterator end = others.end();
+    for (; it != end; ++it) {
         ShapeObj* other = *it;
-        if (other == self) {
+        if (self == other) {
             continue;
         }
-        collision::object::ObjRoot* mine = self->m_Owner;
+        // FAKE: the two branch probabilities (docs/FAKES.md) give the loop's block frequencies main's
+        // spills and split ranges need.
+        if (__builtin_expect_with_probability(!CanObjectsMeet(self, other), 0, 0.64)) {
+            continue;
+        }
         collision::object::ObjRoot* theirs = other->m_Owner;
-        if (mine == theirs) {
-            continue;
-        }
-        u32 meets = theirs->m_Group & mine->m_CollideMask;
-        if (meets == 0 && (mine->m_Group & theirs->m_CollideMask) == 0) {
-            continue;
-        }
-        if (!mine->m_Enabled || !mine->m_Active || !theirs->m_Enabled || !theirs->m_Active) {
-            continue;
-        }
-        if (mine->m_Shapes.empty() || theirs->m_Shapes.empty()) {
-            continue;
-        }
-        math::Vec3 apart = theirs->m_PrevBoundsCenter - mine->m_PrevBoundsCenter;
-        f32 reach = mine->m_PrevBoundsRadius + theirs->m_PrevBoundsRadius + 1.0f;
-        if (!(apart.LengthSquared() < reach * reach) || meets == 0) {
-            continue;
-        }
         if (!collision::hit::HitShapeObj(probe, *other, math::Mtx43::Identity(), theirs->m_Matrix, nullptr)) {
             continue;
         }
         f32 frame = (static_cast<f32>(cursor.m_Frame) + cursor.m_From) * 0.5f;
-        // FIXME: main reads ShapeObj + 0xa0 and + 0xa4 (m_HitIndices[2] and [3]) as group masks
-        // here: the head passes through the shapes they leave out.
-        if ((other->m_Group & static_cast<u32>(self->m_HitIndices[2])) == 0 ||
-            (self->m_Group & static_cast<u32>(other->m_HitIndices[3])) == 0) {
-            std::vector<HammerPassHit>::iterator passed = m_Passed.begin();
-            for (; passed != m_Passed.end(); ++passed) {
-                if (passed->m_Other == other) {
-                    break;
-                }
-            }
-            if (passed != m_Passed.end()) {
+        if (!StopsAt(*self, *other)) {
+            std::vector<HammerPassHit>::iterator passed =
+                std::find_if(m_Passed.begin(), m_Passed.end(),
+                             [&other](const HammerPassHit& pass) { return pass.m_Other == other; });
+            if (__builtin_expect_with_probability(passed != m_Passed.end(), 1, 0.8)) {
                 if (passed->m_Frame < frame) {
                     passed->m_Frame = frame;
                     passed->m_Other = other;
                 }
             } else {
-                HammerPassHit pass = {};
-                pass.m_Frame = frame;
-                pass.m_Other = other;
-                m_Passed.push_back(pass);
+                AddPassHit(m_Passed, frame, other);
             }
         } else if (frame < m_HitFrame) {
             entryShapeHit(frame, other);
@@ -611,7 +661,7 @@ void HammerHitCheck::checkShapes(const CollisionSegment& segment, const SweepCur
 }
 
 // 0x7100565e14
-void HammerHitCheck::entryMeshHit(f32 frame, const CollisionResult& result) {
+void HammerHitCheck::entryMeshHit(const CollisionResult& result, f32 frame) {
     ShapeObj* mesh;
     {
         std::string name(static_cast<const char*>(result.m_Object));
@@ -619,9 +669,11 @@ void HammerHitCheck::entryMeshHit(f32 frame, const CollisionResult& result) {
         const std::vector<ShapeObj*>& others = *m_Others;
         std::vector<ShapeObj*>::const_iterator it =
             std::find_if(others.begin(), others.end(), [&name](ShapeObj* shape) {
-                const std::string& owner = shape->m_Owner->m_Name;
-                return std::string_view(shape->m_Name) == std::string_view("mesh") &&
-                       std::string_view(name) == std::string_view(owner);
+                if (std::string_view(shape->m_Name) != std::string_view("mesh")) {
+                    return false;
+                }
+                std::string_view object = name;
+                return std::string_view(shape->m_Owner->m_Name) == object;
             });
         if (it != others.end()) {
             mesh = *it;
@@ -642,27 +694,27 @@ void HammerHitCheck::entryMeshHit(f32 frame, const CollisionResult& result) {
     }
 
     HammerHit hit;
-    hit.m_Result.pad_44 = 0;
-    hit.m_Result.isDamage = false;
-    hit.m_Result.isShake = false;
     hit.m_Mesh.face = 0;
     hit.m_Mesh.flags = 0;
     hit.m_Mesh.attribute = 0;
     SetFloat3(hit.m_Result.pos, result.m_Hit.m_Pos);
     SetFloat3(hit.m_Result.normal, result.m_Hit.m_Normal);
-    hit.m_Result.passes = (result.m_Hit.m_Attribute & 0x80001000) != 0;
     hit.m_Result.frame = frame;
+    hit.m_Result.pad_44 = 0;
+    hit.m_Result.isDamage = false;
+    hit.m_Result.isShake = false;
+    hit.m_Result.passes = (result.m_Hit.m_Attribute & 0x80001000) != 0;
     math::Vec3 headPos;
     math::Vec3 headDir;
     GetHead(*this, frame, &headPos, &headDir);
     SetFloat3(hit.m_Result.from, headPos);
     SetFloat3(hit.m_Result.to, headDir);
+    hit.m_Other = mesh;
     hit.m_Mesh.node.assign(result.m_Shape);
     hit.m_Mesh.pos = result.m_Hit.m_Pos;
     hit.m_Mesh.normal = result.m_Hit.m_Normal;
     hit.m_Mesh.flags = result.m_Hit.m_Attribute;
     hit.m_Mesh.attribute = result.m_Hit.m_Word28;
-    hit.m_Other = mesh;
     m_Hits.push_back(hit);
     m_HitFrame = frame;
 }

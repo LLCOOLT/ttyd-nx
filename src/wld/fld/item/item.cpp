@@ -581,7 +581,7 @@ void Item::setup(const SetupParam* param) {
 
     if (std::string_view(m_ModelLoads.m_AnimeNames[0].c_str()) != "取得" &&
         m_ModelLoads.hasAnime("静止", m_ModelLoads.m_ModelStyle, true)) {
-        changeAnime("静止", 0.0f, 0, false, false);
+        changeAnime("静止", 0, 0.0f, false, false);
         f32 endFrame = 0.0f;
         if (gfx::ModelAnim* anim = m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[0].get()) {
             if (anim->m_FrameCtrl != nullptr) {

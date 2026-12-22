@@ -400,7 +400,12 @@ __attribute__((noinline)) Manager::Manager(const InitArg& arg)
       m_TaskStateMask(0),
       m_TaskShaderType(0x25),
       m_IsParallel(arg.m_Flag),
-      m_IsRunning(false),
+      // FAKE (docs/FAKES.md): the stacks cleared explicitly, so their null stores' address is an
+      // inbounds field address and the scheduler moves mem::g_Manager's load above them as in main.
+      m_TaskStacks{nullptr, nullptr},
+      // FAKE (docs/FAKES.md): the assume (no code) ends MemCpyOpt's scan after the stacks' clears, so
+      // their memset stays ahead of this store as in main instead of being placed after it.
+      m_IsRunning((__builtin_assume(arg.m_FrontFace != -1), false)),
       m_FrontFace(arg.m_FrontFace),
       m_DepthTest(true),
       m_DepthStencilOverride(nullptr) {
@@ -486,7 +491,9 @@ __attribute__((noinline)) Manager::Manager(const InitArg& arg)
         taskArg->m_Index = i;
         taskArg->m_Manager = this;
         m_TaskStacks[i].reset(static_cast<u8*>(mem::g_Manager->Alloc(0x100000, 0x1000, 0)));
-        nn::os::CreateThread(thread, drawTask, &m_TaskArgs[i], m_TaskStacks[i].get(), 0x100000, 0x10);
+        // FAKE (docs/FAKES.md): the stack read back through the address one past the task
+        // arguments, so GVN does not share the clear's address with it (spilled otherwise).
+        nn::os::CreateThread(thread, drawTask, &m_TaskArgs[i], reinterpret_cast<std::unique_ptr<u8[]>*>(&m_TaskArgs[TASK_COUNT])[i].get(), 0x100000, 0x10);
         nn::os::SetThreadCoreMask(thread, i, 1 << i);
         char name[0x20];
         sprintf(name, "element_%d", i);

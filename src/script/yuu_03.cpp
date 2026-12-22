@@ -12,6 +12,7 @@
 #include "wld/fld/nannpc.h"
 #include "wld/fld/player/manager.h"
 #include "wld/res/res.h"
+#include "fake.h"
 #include "fs/elf_file.h"
 #include "mem/manager.h"
 #include "math/random.h"
@@ -130,19 +131,14 @@ struct AIShare {
 struct Fan {
     Fan() {}
     // The box of the map's shape, and its rotation turned back (the box's local axes as rows).
-    explicit Fan(const collision::shape::OBB& box) : m_Box(box), m_Local(math::Mtx43::MakeTranspose(box.matrix)) {}
+    Fan(const collision::shape::OBB& box) : m_Box(box), m_Local(math::Mtx43::MakeTranspose(box.matrix)) {}
 
     // Whether `pos` is inside the box.
     bool contains(const math::Vec3& pos) const {
-        math::Vec3 center = m_Box.GetCenter();
-        f32 dx = pos.get_x() - center.get_x();
-        f32 dy = pos.get_y() - center.get_y();
-        f32 dz = pos.get_z() - center.get_z();
-        f32 x = m_Local._m.val[0][0] * dx + m_Local._m.val[1][0] * dy + m_Local._m.val[2][0] * dz;
-        f32 y = m_Local._m.val[0][1] * dx + m_Local._m.val[1][1] * dy + m_Local._m.val[2][1] * dz;
-        f32 z = m_Local._m.val[0][2] * dx + m_Local._m.val[1][2] * dy + m_Local._m.val[2][2] * dz;
-        return -m_Box.extent.get_x() < x && x < m_Box.extent.get_x() && -m_Box.extent.get_y() < y &&
-               y < m_Box.extent.get_y() && -m_Box.extent.get_z() < z && z < m_Box.extent.get_z();
+        math::Vec3 local(nn::util::neon::VectorTransformNormal((pos - m_Box.GetCenter())._v, m_Local._m));
+        return -m_Box.extent.get_x() < local.get_x() && local.get_x() < m_Box.extent.get_x() &&
+               -m_Box.extent.get_y() < local.get_y() && local.get_y() < m_Box.extent.get_y() &&
+               -m_Box.extent.get_z() < local.get_z() && local.get_z() < m_Box.extent.get_z();
     }
 
     collision::shape::OBB m_Box;  // 0x00
@@ -162,7 +158,7 @@ struct Race {
     s32 m_MarioPlace;  // 0x10
 };
 
-extern HIDDEN Race g_Race;
+static Race g_Race;
 
 // The "Runner" data of each kind (resetRace; 0x7102608740).
 extern HIDDEN const RunnerData* g_RunnerData[RUNNER_KIND_NUM];
@@ -188,7 +184,7 @@ extern HIDDEN s16 g_Course[6][78];
 // played every other frame).
 extern HIDDEN s32 g_TouchCount;
 // The race's draw of the crowd's AI patterns (0x7102608b38).
-extern HIDDEN AIShare g_AIShare;
+static AIShare g_AIShare;
 // The course map (0x7100ccb67c): the tiles of the 78 columns as two digits each (updateRace),
 // their heights as two digits each (initRace), then the six lanes, 'X' where the lane has a hole.
 static const char s_Course[] =
@@ -480,16 +476,10 @@ void setupRunner(wld::fld::nannpc::MassNpc* npc, Runner* runner, s32 kind, const
 // Stops the runners' loops and the race voices and releases the race's actors.
 // FAKE: always_inline (docs/FAKES.md).
 __attribute__((always_inline)) static inline void StopRaceSounds() {
-    for (s32 i = 0; i < 4; i++) {
+    for (s32 i = 0; i < 7; i++) {
         if (g_RunnerSe[i].isValid()) {
             snd::se::Stop(g_RunnerSe[i], snd::Fade(0.0f));
             g_RunnerSe[i] = snd::Handle();
-        }
-    }
-    for (s32 i = 0; i < 3; i++) {
-        if (g_RunnerSe[RACE_VOICE + i].isValid()) {
-            snd::se::Stop(g_RunnerSe[RACE_VOICE + i], snd::Fade(0.0f));
-            g_RunnerSe[RACE_VOICE + i] = snd::Handle();
         }
     }
     for (s32 i = 0; i < 3; i++) {
@@ -514,22 +504,21 @@ static inline void PlayCrowdLoop(snd::Handle& handle, const std::string& se) {
     }
 }
 
-// The audience loop of a plain runner of `kind`.
-static inline std::string AudienceName(s32 kind) {
-    if (kind == RUNNER_BOM) {
-        return "audience_BOMN";
-    }
-    if (kind == RUNNER_CHU) {
-        return "audience_TYUS";
-    }
-    return "audience_KNP";
-}
-
 // Sets up a plain runner with the AI pattern `pattern`; `name` (its audience loop) is not used.
 static inline void SetupCrowdRunner(wld::fld::nannpc::MassNpc* npc, Runner* runner, s32 kind, std::string name,
-                                    const char* pattern) {
+                                    std::string pattern) {
     setupRunner(npc, runner, kind, pattern);
 }
+
+static inline void SetupSpecialRunner(wld::fld::nannpc::MassNpc* npc, Runner* runner, s32 kind, std::string pattern) {
+    setupRunner(npc, runner, kind, pattern);
+}
+
+// One entry of the data module "AIper": the share of each AI pattern, in per cent.
+struct AIPerData {
+    const char* m_Id;
+    f32 m_Per[4];
+};
 
 void resetRace() {
     g_Race.m_Ranking = 0;
@@ -538,7 +527,8 @@ void resetRace() {
     fs::ElfFile* elf = wld::fld::g_Manager->getElf("Runner");
     const s32* num = static_cast<const s32*>(static_cast<fs::Elf*>(elf)->getSymbol("data::minigame::paper::kNum"));
     if (num != nullptr) {
-        for (s32 i = 0; i < *num; i++) {
+        s32 count = *num;
+        for (s32 i = 0; i < count; i++) {
             const RunnerData* table = static_cast<const RunnerData*>(static_cast<fs::Elf*>(
                 wld::fld::g_Manager->getElf("Runner"))->getSymbol("data::minigame::paper::s_data"));
             const RunnerData* data = table != nullptr ? &table[i] : nullptr;
@@ -562,44 +552,48 @@ void resetRace() {
     elf = wld::fld::g_Manager->getElf("RunnerAI");
     num = static_cast<const s32*>(static_cast<fs::Elf*>(elf)->getSymbol("data::minigame::paper::kNum"));
     if (num != nullptr) {
-        for (s32 i = 0; i < *num; i++) {
+        s32 count = *num;
+        for (s32 i = 0; i < count; i++) {
             const RunnerAIData* table = static_cast<const RunnerAIData*>(static_cast<fs::Elf*>(
                 wld::fld::g_Manager->getElf("RunnerAI"))->getSymbol("data::minigame::paper::s_data"));
             const RunnerAIData* data = table != nullptr ? &table[i] : nullptr;
             std::string id(data->m_Id);
-            g_AIPatterns.emplace(std::move(id), data);
+            g_AIPatterns[std::move(id)] = data;
         }
     }
-    for (s32 i = 0; i < 4; i++) {
+    for (s32 i = 3; i >= 0; i--) {
         g_AIShare.m_Shares[i].m_Per = 25.0f;
     }
     if (!g_AIPattern.empty()) {
-        const AIShare* data = static_cast<const AIShare*>(static_cast<fs::Elf*>(
-            wld::fld::g_Manager->getElf("AIper"))->getSymbol("data::minigame::paper::s_data"));
+        elf = wld::fld::g_Manager->getElf("AIper");
+        const char* pattern = g_AIPattern.c_str();
+        const AIPerData* data = static_cast<const AIPerData*>(static_cast<fs::Elf*>(elf)->getSymbol("data::minigame::paper::s_data"));
+        bool found = false;
         if (data != nullptr) {
-            for (; data->m_Id != nullptr; data = reinterpret_cast<const AIShare*>(
-                                               reinterpret_cast<const char* const*>(data) + 3)) {
-                if (strcmp(data->m_Id, g_AIPattern.c_str()) == 0) {
-                    // FIXME: the entries are 0x18 bytes (an id and four floats), not AIShare.
-                    const f32* per = reinterpret_cast<const f32*>(&data->m_Shares[0]);
-                    g_AIShare.m_Shares[0].m_Per = per[0];
-                    g_AIShare.m_Shares[1].m_Per = per[1];
-                    g_AIShare.m_Shares[2].m_Per = per[2];
-                    g_AIShare.m_Shares[3].m_Per = per[3];
+            for (; data->m_Id != nullptr; data++) {
+                if (strcmp(data->m_Id, pattern) == 0) {
                     g_AIShare.m_Id = data->m_Id;
+                    for (s32 i = 0; i < 4; i++) {
+                        g_AIShare.m_Shares[i].m_Per = data->m_Per[i];
+                    }
+                    found = true;
                     break;
                 }
             }
         }
+        if (!found) {
+            // FAKE: main keeps the "not found" ways together in a block of their own (docs/FAKES.md).
+            FAKE_BARRIER();
+        }
     }
-    f32 counts[4];
-    for (s32 i = 0; i < 4; i++) {
-        f32 per = g_AIShare.m_Shares[i].m_Per;
-        counts[i] = per > 0.0f ? static_cast<s32>((per / 100.0f) * 700.0f) : 0.0f;
-    }
+    f32 c0 = g_AIShare.m_Shares[0].m_Per > 0.0f ? std::roundf((g_AIShare.m_Shares[0].m_Per / 100.0f) * 700.0f) : 0.0f;
+    f32 c1 = g_AIShare.m_Shares[1].m_Per > 0.0f ? std::roundf((g_AIShare.m_Shares[1].m_Per / 100.0f) * 700.0f) : 0.0f;
+    f32 c2 = g_AIShare.m_Shares[2].m_Per > 0.0f ? std::roundf((g_AIShare.m_Shares[2].m_Per / 100.0f) * 700.0f) : 0.0f;
+    f32 c3 = g_AIShare.m_Shares[3].m_Per > 0.0f ? std::roundf((g_AIShare.m_Shares[3].m_Per / 100.0f) * 700.0f) : 0.0f;
     // The kinds of the 700 runners: the counts of setRunner (all Kinopio unless they add up to
     // 700) laid out in order, the plain runners shuffled.
-    if (g_Runners.m_Kino + g_Runners.m_Chu + g_Runners.m_Bom + g_Runners.m_L + g_Runners.m_N + g_Runners.m_J != 700) {
+    s32 total = g_Runners.m_Kino + g_Runners.m_Chu + g_Runners.m_Bom + g_Runners.m_L + g_Runners.m_N + g_Runners.m_J;
+    if (total != 700) {
         g_Runners.m_Kino = 700;
         g_Runners.m_Chu = 0;
         g_Runners.m_Bom = 0;
@@ -607,19 +601,23 @@ void resetRace() {
         g_Runners.m_N = 0;
         g_Runners.m_J = 0;
     }
+    s32 luigi = g_Runners.m_L;
+    s32 nokorin = g_Runners.m_N;
+    s32 joho = g_Runners.m_J;
+    s32 chu = g_Runners.m_Chu;
+    s32 bom = g_Runners.m_Bom;
+    s32 kino = g_Runners.m_Kino;
     u8* kinds = static_cast<u8*>(mem::g_Manager->Alloc(700, 0x10, 0));
     s32 n = 0;
-    const s32 runnerNum[RUNNER_KIND_NUM] = {g_Runners.m_Kino, g_Runners.m_Chu, g_Runners.m_Bom,
-                                            g_Runners.m_L,    g_Runners.m_N,   g_Runners.m_J};
+    const s32 runnerNum[RUNNER_KIND_NUM] = {kino, chu, bom, luigi, nokorin, joho};
     for (s32 kind = 0; kind < RUNNER_KIND_NUM; kind++) {
-        if (runnerNum[kind] > 0) {
-            memset(kinds + n, kind, runnerNum[kind]);
-            n += runnerNum[kind];
+        for (s32 i = 0; i < runnerNum[kind]; i++) {
+            kinds[n++] = kind;
         }
     }
-    s32 special = g_Runners.m_L + g_Runners.m_N + g_Runners.m_J;
+    s32 special = luigi + nokorin + joho;
     s32 last = n - special - 1;
-    if (last != 0 && n - special > 0) {
+    if (last > 0) {
         for (s32 i = 0; i != last; i++) {
             s32 j = std::uniform_int_distribution<s32>(i + 1, last)(math::g_RandomEngine);
             u8 kind = kinds[i];
@@ -630,52 +628,91 @@ void resetRace() {
     // The special runners (at the end of kinds) each change places with a plain runner drawn
     // among the first 200 (ten draws at most, the range starting one later each time).
     if (special > 0) {
-        for (s32 i = 0, at = n - special; i < special; i++, at++) {
-            for (s32 tries = 0; tries < 10; tries++) {
+        for (s32 i = 0; i < special; i++) {
+            s32 tries = 0;
+            while (tries < 10) {
                 s32 j = math::Randi(tries, 199);
                 u8 kind = kinds[j];
-                if (static_cast<u8>(kind - RUNNER_L) >= 3) {
-                    kinds[j] = kinds[at];
-                    kinds[at] = kind;
-                    break;
+                if (kind == RUNNER_L || kind == RUNNER_N || kind == RUNNER_J) {
+                    tries++;
+                    continue;
                 }
+                s32 at = n - special + i;
+                u8 other = kinds[at];
+                kinds[at] = kind;
+                kinds[j] = other;
+                break;
             }
         }
     }
-    StopRaceSounds();
+    for (s32 i = 0; i < 7; i++) {
+        if (g_RunnerSe[i].isValid()) {
+            snd::se::Stop(g_RunnerSe[i], snd::Fade(0.0f));
+            g_RunnerSe[i] = snd::Handle();
+        }
+    }
+    for (s32 i = 0; i < 3; i++) {
+        if (g_RaceActors[i].isValid()) {
+            snd::g_Manager->ReleaseActor(g_RaceActors[i], false);
+            g_RaceActors[i] = snd::Handle();
+        }
+    }
     g_RunnerSe[0] = snd::se::Play("", "SE_EVT_yuu_NPC_Runner_lp", snd::Fade(0.0f), 0.0f, 1.0f);
     snd::se::SetVolume(g_RunnerSe[0], 0.0f, snd::Fade(0.0f));
     // The crowd's loops, louder the bigger the share of each plain kind.
     if (g_Runners.m_Kino > 0) {
-        std::string se;
+        std::string se("");
         f32 share = g_Runners.m_Kino / 700.0f;
-        se = share >= 0.7f    ? "SE_EVT_yuu_KNP_Runnner_Large_lp"
-             : share >= 0.35f ? "SE_EVT_yuu_KNP_Runnner_Middle_lp"
-             : share < 0.15f  ? "SE_EVT_yuu_KNP_Runnner_Mini_lp"
-                              : "SE_EVT_yuu_KNP_Runnner_Small_lp";
-        PlayCrowdLoop(g_RunnerSe[1], se);
+        if (share >= 0.7f) {
+            se = "SE_EVT_yuu_KNP_Runnner_Large_lp";
+        } else if (share >= 0.35f) {
+            se = "SE_EVT_yuu_KNP_Runnner_Middle_lp";
+        } else if (share >= 0.15f) {
+            se = "SE_EVT_yuu_KNP_Runnner_Small_lp";
+        } else {
+            se = "SE_EVT_yuu_KNP_Runnner_Mini_lp";
+        }
+        if (!se.empty()) {
+            g_RunnerSe[1] = snd::se::Play("", se.c_str(), snd::Fade(0.0f), 0.0f, 1.0f);
+            snd::se::SetVolume(g_RunnerSe[1], 0.0f, snd::Fade(0.0f));
+        }
     }
     if (g_Runners.m_Chu > 0) {
-        std::string se;
+        std::string se("");
         f32 share = g_Runners.m_Chu / 700.0f;
-        se = share < 0.35f  ? "SE_EVT_yuu_TYU_Runnner_Small_lp"
-             : share < 0.7f ? "SE_EVT_yuu_TYU_Runnner_Middle_lp"
-                            : "SE_EVT_yuu_TYU_Runnner_Large_lp";
-        PlayCrowdLoop(g_RunnerSe[2], se);
+        if (share >= 0.7f) {
+            se = "SE_EVT_yuu_TYU_Runnner_Large_lp";
+        } else if (share >= 0.35f) {
+            se = "SE_EVT_yuu_TYU_Runnner_Middle_lp";
+        } else {
+            se = "SE_EVT_yuu_TYU_Runnner_Small_lp";
+        }
+        if (!se.empty()) {
+            g_RunnerSe[2] = snd::se::Play("", se.c_str(), snd::Fade(0.0f), 0.0f, 1.0f);
+            snd::se::SetVolume(g_RunnerSe[2], 0.0f, snd::Fade(0.0f));
+        }
     }
     if (g_Runners.m_Bom > 0) {
-        std::string se;
+        std::string se("");
         f32 share = g_Runners.m_Bom / 700.0f;
-        se = share < 0.35f  ? "SE_EVT_yuu_BOMN_Runnner_Small_lp"
-             : share < 0.7f ? "SE_EVT_yuu_BOMN_Runnner_Middle_lp"
-                            : "SE_EVT_yuu_BOMN_Runnner_Large_lp";
-        PlayCrowdLoop(g_RunnerSe[3], se);
+        if (share >= 0.7f) {
+            se = "SE_EVT_yuu_BOMN_Runnner_Large_lp";
+        } else if (share >= 0.35f) {
+            se = "SE_EVT_yuu_BOMN_Runnner_Middle_lp";
+        } else {
+            se = "SE_EVT_yuu_BOMN_Runnner_Small_lp";
+        }
+        if (!se.empty()) {
+            g_RunnerSe[3] = snd::se::Play("", se.c_str(), snd::Fade(0.0f), 0.0f, 1.0f);
+            snd::se::SetVolume(g_RunnerSe[3], 0.0f, snd::Fade(0.0f));
+        }
     }
     // Each runner: a plain one gets an AI pattern drawn by the shares left (from a random one
     // on), a special one its own pattern and loop.
     wld::fld::nannpc::MassNpc* npc = wld::fld::nannpc::GetMassWork().table.get();
     Runner* runner = g_Race.m_Runners;
-    for (s32 i = 0; i < wld::fld::nannpc::GetMassWork().num; i++, npc++, runner++) {
+    // FAKE: OUT_OF_LINE_ACCESSOR (docs/FAKES.md): the loop is not rotated before the link, as in main.
+    for (s32 i = 0; i < wld::fld::nannpc::GetMassWorkOutOfLine().num; i++, npc++, runner++) {
         npc->flags |= 7;
         memset(runner, 0, sizeof(Runner));
         runner->m_Index = i;
@@ -684,26 +721,43 @@ void resetRace() {
         case RUNNER_KINO:
         case RUNNER_CHU:
         case RUNNER_BOM: {
-            std::string name = AudienceName(kind);
+            // The audience loop of the kind.
+            std::string name;
+            switch (kind) {
+            case RUNNER_KINO:
+                name = std::string("audience_KNP");
+                break;
+            case RUNNER_CHU:
+                name = std::string("audience_TYUS");
+                break;
+            case RUNNER_BOM:
+                name = std::string("audience_BOMN");
+                break;
+            default:
+                name = std::string("audience_KNP");
+                break;
+            }
             s32 start = std::uniform_int_distribution<s32>(0, 3)(math::g_RandomEngine);
             s32 j = start;
             do {
-                if (counts[j] > 0.0f) {
-                    switch (j) {
-                    case 0:
-                        SetupCrowdRunner(npc, runner, kind, name, "普通");
-                        break;
-                    case 1:
-                        SetupCrowdRunner(npc, runner, kind, name, "慎重");
-                        break;
-                    case 2:
-                        SetupCrowdRunner(npc, runner, kind, name, "大胆");
-                        break;
-                    case 3:
-                        SetupCrowdRunner(npc, runner, kind, name, "おバカ");
-                        break;
-                    }
-                    counts[j] -= 1.0f;
+                if (j == 0 && c0 > 0.0f) {
+                    SetupCrowdRunner(npc, runner, kind, name, "普通");
+                    c0 -= 1.0f;
+                    break;
+                }
+                if (j == 1 && c1 > 0.0f) {
+                    SetupCrowdRunner(npc, runner, kind, name, "慎重");
+                    c1 -= 1.0f;
+                    break;
+                }
+                if (j == 2 && c2 > 0.0f) {
+                    SetupCrowdRunner(npc, runner, kind, name, "大胆");
+                    c2 -= 1.0f;
+                    break;
+                }
+                if (j == 3 && c3 > 0.0f) {
+                    SetupCrowdRunner(npc, runner, kind, name, "おバカ");
+                    c3 -= 1.0f;
                     break;
                 }
                 j = (j + 1) % 4;
@@ -711,15 +765,15 @@ void resetRace() {
             break;
         }
         case RUNNER_L:
-            setupRunner(npc, runner, RUNNER_L, "ルイージ");
+            SetupSpecialRunner(npc, runner, RUNNER_L, "ルイージ");
             playRunnerSe(*runner, "SE_EVT_yuu_LUG_Runnner_lp");
             break;
         case RUNNER_N:
-            setupRunner(npc, runner, RUNNER_N, "ノコリン");
+            SetupSpecialRunner(npc, runner, RUNNER_N, "ノコリン");
             playRunnerSe(*runner, "SE_EVT_yuu_NOKR_Runnner_lp");
             break;
         case RUNNER_J:
-            setupRunner(npc, runner, RUNNER_J, "情報屋");
+            SetupSpecialRunner(npc, runner, RUNNER_J, "情報屋");
             playRunnerSe(*runner, "SE_EVT_yuu_JHK_Runnner_lp");
             break;
         }
@@ -734,15 +788,15 @@ void resetRace() {
 // The height of the course at (x, z): g_Course's cell, in tenths, or -50 off the course and in
 // its holes.
 static inline f32 GetCourseHeight(f32 x, f32 z) {
-    if (x >= -43.0f && x < 347.0f && z >= -15.0f && z < 15.0f) {
-        f32 cell = static_cast<s32>(std::floor((x + 43.0f) / 5.0f)) + static_cast<s32>(std::floor((z + 15.0f) / 5.0f)) * 78;
-        s16 height = (&g_Course[0][0])[static_cast<s32>(cell)];
-        if (height == -50 || height == 0) {
-            return height;
-        }
-        return height * 0.1f;
+    if (x < -43.0f || x >= 347.0f || z < -15.0f || z >= 15.0f) {
+        return -50.0f;
     }
-    return -50.0f;
+    f32 cell = static_cast<s32>(std::floor((x + 43.0f) / 5.0f)) + static_cast<s32>(std::floor((z + 15.0f) / 5.0f)) * 78;
+    s16 height = (&g_Course[0][0])[static_cast<s32>(cell)];
+    if (height == -50 || height == 0) {
+        return height;
+    }
+    return height * 0.1f;
 }
 
 // The course's tile (the two digits of s_Course) under x, or 0 past the goal.
@@ -871,8 +925,8 @@ static inline void SetCheerAnime(wld::fld::nannpc::MassNpc* npc, s32 kind, s32 p
 static inline f32 GetFanPower(const math::Vec3& pos, bool any) {
     const std::unordered_map<std::string, Fan>& fans = g_Fans;
     f32 power = 0.0f;
-    for (auto& entry : g_FanPow) {
-        std::string name = entry.first;
+    for (auto entry : g_FanPow) {
+        const std::string& name = entry.first;
         f32 pow = entry.second;
         bool on = any ? (!(__builtin_fabsf(pow) <= FLT_EPSILON) && !(__builtin_fabsf(pow) <= __builtin_fabsf(pow) * FLT_EPSILON))
                       : pow > 0.0f;
@@ -953,14 +1007,14 @@ void updateRace() {
         }
         collision::object::ObjRoot* root = reinterpret_cast<collision::object::ObjRoot*>(gmap->m_HitShape);
         for (auto& shape : root->m_Shapes) {
-            if (std::string_view(shape->m_Name) != entry.first) {
+            auto* obj = shape.get();
+            if (std::string_view(obj->m_Name) != entry.first) {
                 continue;
             }
-            shape->MarkChanged();
-            // A zero box, then the shape's.
+            obj->MarkChanged();
             collision::shape::OBB box;
             box.extent = math::Vec3::Zero();
-            box = shape->GetShape<collision::shape::OBB>();
+            box = obj->GetShape<collision::shape::OBB>();
             g_Fans.emplace(entry.first, box);
         }
     }
@@ -984,7 +1038,7 @@ void updateRace() {
                 }
                 if (runner->m_Excite > 0.0f) {
                     runner->m_Excite = std::fmin(std::fmax(runner->m_Excite - 2.0f, 0.0f), 30.0f);
-                    if (!(runner->m_Excite > 0.0f)) {
+                    if (runner->m_Excite <= 0.0f) {
                         SetWaitAnime(npc, runner->m_Kind);
                     }
                 }
@@ -997,7 +1051,7 @@ void updateRace() {
                             const math::Vec3& at = wld::fld::nannpc::GetMassWork().table[j].pos;
                             f32 dx = at.get_x() - pos.get_x();
                             f32 dz = at.get_z() - pos.get_z();
-                            if (dx > -3.0f && dx < 3.0f && dz >= 0.0f && dz < 0.14f) {
+                            if (dx >= -3.0f && dx < 3.0f && dz >= 0.0f && dz < 0.14f) {
                                 pos.set_z(pos.get_z() - 0.035f);
                                 break;
                             }
@@ -1009,8 +1063,7 @@ void updateRace() {
                 math::Vec3 pos = npc->pos;
                 if (runner->m_State == RUNNER_STATE_FALLEN) {
                 if (pos.get_y() > -50.0f) {
-                    pos.set_y(pos.get_y() + runner->m_SpeedY);
-                    npc->pos = pos;
+                    npc->pos.set_y(pos.get_y() + runner->m_SpeedY);
                 }
             } else {
                 if (runner->m_State == RUNNER_STATE_START) {
@@ -1018,27 +1071,46 @@ void updateRace() {
                     SetRunAnime(npc, runner->m_Kind);
                 }
                 wld::fld::player::Player* player = wld::fld::player::g_Manager->find("mario");
-                const RunnerData* data = g_RunnerData[runner->m_Kind];
+                const RunnerData* data = g_RunnerData[static_cast<u32>(runner->m_Kind)];
                 const RunnerAIData* ai = g_AIPatterns[runner->m_Pattern];
-                f32 x = pos.get_x();
-                f32 y = pos.get_y();
-                f32 z = pos.get_z();
                 if (runner->m_State == RUNNER_STATE_JUMP || runner->m_State == RUNNER_STATE_FALL) {
-                    x += runner->m_Excite == 0.0f ? runner->m_Speed : runner->m_Speed * 0.5f;
-                    f32 power = GetFanPower(math::Vec3(x, y, z), false);
+                    pos.set_x(pos.get_x() +
+                              (runner->m_Excite != 0.0f ? runner->m_Speed * 0.5f : runner->m_Speed));
+                    f32 power = GetFanPower(pos, false);
                     if (!runner->m_Cheer) {
-                        z += power * data->m_FanPush;
+                        pos.set_z(pos.get_z() + power * data->m_FanPush);
+                    }
+                    if (runner->m_State == RUNNER_STATE_JUMP || runner->m_State == RUNNER_STATE_FALL) {
+                        pos.set_y(pos.get_y() + runner->m_SpeedY);
+                        bool landed = false;
+                        if (runner->m_SpeedY < 0.0f) {
+                            f32 ground = GetCourseHeight(pos.get_x(), pos.get_z());
+                            if (pos.get_y() <= ground && !(__builtin_fabsf(ground - pos.get_y()) > 2.0f)) {
+                                pos.set_y(ground);
+                                runner->m_SpeedY = 0.0f;
+                                runner->m_State = RUNNER_STATE_RUN;
+                                landed = true;
+                            }
+                        }
+                        if (!landed) {
+                            const RunnerData* kindData = g_RunnerData[static_cast<u32>(runner->m_Kind)];
+                            runner->m_SpeedY -= kindData->m_Gravity / 60.0f;
+                            f32 slowest = kindData->m_MinSpeedY / 60.0f;
+                            if (runner->m_SpeedY < slowest) {
+                                runner->m_SpeedY = slowest;
+                            }
+                        }
                     }
                 } else if (runner->m_State == RUNNER_STATE_RUN) {
                     // The pace: a new one drawn by the distance to Mario when the last runs out.
                     if (runner->m_Wait <= 0.0f) {
                         f32 lo;
                         f32 range;
-                        f32 ahead = x - player->m_Position.get_x();
-                        if (ahead < ai->m_NearDist) {
+                        f32 ahead = pos.get_x() - player->m_Position.get_x();
+                        if (ai->m_NearDist > ahead) {
                             lo = ai->m_NearSpeed[0];
                             range = ai->m_NearSpeed[1] - lo;
-                        } else if (ahead < ai->m_MidDist) {
+                        } else if (ai->m_MidDist > ahead) {
                             lo = ai->m_MidSpeed[0];
                             range = ai->m_MidSpeed[1] - lo;
                         } else {
@@ -1055,7 +1127,7 @@ void updateRace() {
                     runner->m_SpeedTime += FieldStepMsec();
                     runner->m_Speed = IntplValue(runner->m_Speed, runner->m_TargetSpeed, 0,
                                                  static_cast<s32>(1000.0f - runner->m_SpeedTime), 1000, false);
-                    u32 tile = GetCourseTile(x);
+                    u32 tile = GetCourseTile(pos.get_x());
                     const RunnerAIData* pattern = g_AIPatterns[runner->m_Pattern];
                     f32 side = runner->m_StartPos.get_z();
                     bool left = side >= 0.0f;
@@ -1065,7 +1137,7 @@ void updateRace() {
                     math::Vec3 dir(1.0f, 0.0f, 0.0f);
                     s32 dodge = 0;
                     f32 lane = side / 30.0f;
-                    math::Vec3 here(x, y, z);
+                    math::Vec3 here = pos;
                     switch (tile) {
                     case 0:
                         if (pattern->m_Steer) {
@@ -1096,7 +1168,7 @@ void updateRace() {
                     case 15:
                         if (runner->m_Move <= static_cast<s32>(tile - 12)) {
                             math::Vec3 to = GetSteer(here, lane * 10.0f + -10.0f + 0.0f, runner->m_Stamina);
-                            if (__builtin_fabsf(to.get_z()) <= pattern->m_SteerLimit) {
+                            if (!(__builtin_fabsf(to.get_z()) > pattern->m_SteerLimit)) {
                                 dir = to;
                             }
                         }
@@ -1107,7 +1179,7 @@ void updateRace() {
                     case 19:
                         if (runner->m_Move <= static_cast<s32>(tile - 16)) {
                             math::Vec3 to = GetSteer(here, lane * 10.0f + 0.0f + 0.0f, runner->m_Stamina);
-                            if (__builtin_fabsf(to.get_z()) <= pattern->m_SteerLimit) {
+                            if (!(__builtin_fabsf(to.get_z()) > pattern->m_SteerLimit)) {
                                 dir = to;
                             }
                         }
@@ -1118,7 +1190,7 @@ void updateRace() {
                     case 23:
                         if (runner->m_Move <= static_cast<s32>(tile - 20)) {
                             math::Vec3 to = GetSteer(here, lane * 10.0f + 10.0f + 0.0f, runner->m_Stamina);
-                            if (__builtin_fabsf(to.get_z()) <= pattern->m_SteerLimit) {
+                            if (!(__builtin_fabsf(to.get_z()) > pattern->m_SteerLimit)) {
                                 dir = to;
                             }
                         }
@@ -1128,7 +1200,8 @@ void updateRace() {
                     case 26:
                     case 27:
                         if (runner->m_Move <= static_cast<s32>(tile - 24)) {
-                            dir = GetSteer(here, lane * 20.0f + (left ? 5.0f : -5.0f) + 0.0f, runner->m_Stamina);
+                            dir = left ? GetSteer(here, lane * 20.0f + 5.0f, runner->m_Stamina)
+                                       : GetSteer(here, lane * 20.0f - 5.0f, runner->m_Stamina);
                         }
                         dodge = 2;
                         break;
@@ -1140,9 +1213,8 @@ void updateRace() {
                     }
                     // Off the course or over a hole ahead: stop, or turn aside.
                     math::Vec3 next = here + dir * runner->m_Speed;
-                    if (!(next.get_x() >= -43.0f && next.get_x() < 347.0f && next.get_z() >= -15.0f &&
-                          next.get_z() < 15.0f) ||
-                        GetCourseHeight(next.get_x(), next.get_z()) <= -10.0f) {
+                    if (next.get_x() < -43.0f || next.get_x() >= 347.0f || next.get_z() < -15.0f ||
+                        next.get_z() >= 15.0f || GetCourseHeight(next.get_x(), next.get_z()) <= -10.0f) {
                         if (dodge == 1) {
                             dir = math::Vec3(0.0f, 0.0f, 0.0f);
                         } else if (dodge == 2) {
@@ -1181,21 +1253,20 @@ void updateRace() {
                         }
                     }
                     runner->m_Tile = tile;
-                    f32 step = runner->m_Excite == 0.0f ? runner->m_Speed : runner->m_Speed * 0.5f;
-                    x += dir.get_x() * step;
-                    y += dir.get_y() * step;
-                    z += dir.get_z() * step;
+                    f32 step = runner->m_Excite != 0.0f ? runner->m_Speed * 0.5f : runner->m_Speed;
+                    here += dir * step;
 
                     // The fans: cheering starts after a while in a fan's box and ends after a
                     // while out of them.
-                    f32 power = GetFanPower(math::Vec3(x, y, z), true);
-                    if (__builtin_fabsf(power) > FLT_EPSILON && __builtin_fabsf(power) * FLT_EPSILON < __builtin_fabsf(power)) {
+                    f32 power = GetFanPower(here, true);
+                    if (!(__builtin_fabsf(power) <= FLT_EPSILON) &&
+                        !(__builtin_fabsf(power) <= __builtin_fabsf(power) * FLT_EPSILON)) {
                         if (runner->m_Cheer) {
                             runner->m_FanTime =
                                 ai->m_CheerTime[0] + (ai->m_CheerTime[1] - ai->m_CheerTime[0]) * math::Randf(1.0f);
                         } else {
                             runner->m_FanTime += FieldStepMsec();
-                            if (!(runner->m_FanTime > 0.0f)) {
+                            if (runner->m_FanTime <= 0.0f) {
                                 runner->m_FanTime = 0.0f;
                                 runner->m_Cheer = true;
                                 runner->m_Excite = cheerExcite;
@@ -1207,7 +1278,7 @@ void updateRace() {
                             ai->m_CalmTime[0] + (ai->m_CalmTime[1] - ai->m_CalmTime[0]) * math::Randf(1.0f);
                     } else {
                         runner->m_FanTime += FieldStepMsec();
-                        if (!(runner->m_FanTime > 0.0f)) {
+                        if (runner->m_FanTime <= 0.0f) {
                             runner->m_Cheer = false;
                             runner->m_FanTime = 0.0f;
                             runner->m_Excite = calmExcite;
@@ -1215,18 +1286,19 @@ void updateRace() {
                         }
                     }
                     if (!runner->m_Cheer) {
-                        z += power * data->m_FanPush;
+                        here.set_z(here.get_z() + power * data->m_FanPush);
                     }
                     // A step up ahead or a drop: the jump or the fall.
-                    f32 ahead = GetCourseHeight(x + data->m_JumpAhead + 1.0f, z);
-                    if (ahead > y) {
+                    f32 ahead = GetCourseHeight(here.get_x() + data->m_JumpAhead + 1.0f, here.get_z());
+                    if (ahead > here.get_y()) {
                         runner->m_State = RUNNER_STATE_JUMP;
                         runner->m_Wait = 0.0f;
                         runner->m_Speed = data->m_JumpSpeed / 60.0f;
                         runner->m_SpeedY = data->m_JumpSpeedY;
-                    } else {
-                        f32 ground = GetCourseHeight(x, z);
-                        if (ground < y) {
+                    }
+                    if (runner->m_State != RUNNER_STATE_JUMP) {
+                        f32 ground = GetCourseHeight(here.get_x(), here.get_z());
+                        if (ground < here.get_y()) {
                             if (ground <= -50.0f) {
                                 runner->m_State = RUNNER_STATE_JUMP;
                                 runner->m_Wait = 0.0f;
@@ -1239,31 +1311,33 @@ void updateRace() {
                             }
                         }
                     }
-                }
-                if (runner->m_State == RUNNER_STATE_JUMP || runner->m_State == RUNNER_STATE_FALL) {
-                    y += runner->m_SpeedY;
-                    bool landed = false;
-                    if (runner->m_SpeedY < 0.0f) {
-                        f32 ground = GetCourseHeight(x, z);
-                        if (y <= ground && __builtin_fabsf(ground - y) <= 2.0f) {
-                            y = ground;
-                            runner->m_SpeedY = 0.0f;
-                            runner->m_State = RUNNER_STATE_RUN;
-                            landed = true;
+                    pos = here;
+                    if (runner->m_State == RUNNER_STATE_JUMP || runner->m_State == RUNNER_STATE_FALL) {
+                        pos.set_y(pos.get_y() + runner->m_SpeedY);
+                        bool landed = false;
+                        if (runner->m_SpeedY < 0.0f) {
+                            f32 ground = GetCourseHeight(pos.get_x(), pos.get_z());
+                            if (pos.get_y() <= ground && !(__builtin_fabsf(ground - pos.get_y()) > 2.0f)) {
+                                pos.set_y(ground);
+                                runner->m_SpeedY = 0.0f;
+                                runner->m_State = RUNNER_STATE_RUN;
+                                landed = true;
+                            }
+                        }
+                        if (!landed) {
+                            const RunnerData* kindData = g_RunnerData[static_cast<u32>(runner->m_Kind)];
+                            runner->m_SpeedY -= kindData->m_Gravity / 60.0f;
+                            f32 slowest = kindData->m_MinSpeedY / 60.0f;
+                            if (runner->m_SpeedY < slowest) {
+                                runner->m_SpeedY = slowest;
+                            }
                         }
                     }
-                    if (!landed) {
-                        const RunnerData* kindData = g_RunnerData[runner->m_Kind];
-                        runner->m_SpeedY -= kindData->m_Gravity / 60.0f;
-                        f32 slowest = kindData->m_MinSpeedY / 60.0f;
-                        if (runner->m_SpeedY < slowest) {
-                            runner->m_SpeedY = slowest;
-                        }
-                    }
                 }
-                if (y <= -10.0f) {
+                if (pos.get_y() <= -10.0f) {
                     runner->m_State = RUNNER_STATE_FALLEN;
-                } else if (x >= 302.0f && x > runner->m_Pos.get_x() - (math::Randf(1.0f) * 2.0f + 0.0f)) {
+                } else if (!(pos.get_x() < 302.0f) &&
+                           pos.get_x() > runner->m_Pos.get_x() - (math::Randf(1.0f) * 2.0f + 0.0f)) {
                     runner->m_State = RUNNER_STATE_GOAL;
                     if (runner->m_Excite <= 0.0f) {
                         SetWaitAnime(npc, runner->m_Kind);
@@ -1274,7 +1348,7 @@ void updateRace() {
                 f32 excite = runner->m_Excite;
                 if (!runner->m_Cheer) {
                     runner->m_Excite = std::fmin(std::fmax(excite - 2.0f, 0.0f), 30.0f);
-                    if (excite > 0.0f && !(runner->m_Excite > 0.0f)) {
+                    if (excite > 0.0f && runner->m_Excite <= 0.0f) {
                         if (runner->m_State != RUNNER_STATE_GOAL) {
                             SetRunAnime(npc, runner->m_Kind);
                         } else {
@@ -1283,11 +1357,10 @@ void updateRace() {
                     }
                 } else {
                     runner->m_Excite = std::fmin(std::fmax(excite + 2.0f, 0.0f), 30.0f);
-                    if (excite < 30.0f && !(runner->m_Excite < 30.0f)) {
+                    if (excite < 30.0f && runner->m_Excite >= 30.0f) {
                         SetExciteAnime(npc, runner->m_Kind);
                     }
                 }
-                pos = math::Vec3(x, y, z);
                 npc->pos = pos;
             }
             }
@@ -1295,18 +1368,19 @@ void updateRace() {
             // The special runners' voices follow them.
             s32 kind = runner->m_Kind;
             snd::Handle actor;
-            if (kind == RUNNER_J) {
-                actor = g_RaceActors[2];
+            if (kind == RUNNER_L) {
+                actor = g_RaceActors[0];
             } else if (kind == RUNNER_N) {
                 actor = g_RaceActors[1];
-            } else if (kind == RUNNER_L) {
-                actor = g_RaceActors[0];
+            } else if (kind == RUNNER_J) {
+                actor = g_RaceActors[2];
             }
             if (actor.isValid()) {
                 static_cast<snd::Actor*>(actor.GetPtr())->SetPos(pos.get_x(), pos.get_y(), pos.get_z());
             }
+            math::Vec3 diff = pos - marioPos;
             if (kind < RUNNER_L) {
-                f32 dist = __builtin_fabsf(pos.get_x() - marioPos.get_x());
+                f32 dist = __builtin_fabsf(diff.get_x());
                 if (runner->m_State != RUNNER_STATE_FALLEN) {
                     if (runner->m_State == RUNNER_STATE_RUN) {
                         if (dist < nearest[0]) {
@@ -1315,7 +1389,7 @@ void updateRace() {
                         if (maxX[0] < pos.get_x()) {
                             maxX[0] = pos.get_x();
                         }
-                        if (pos.get_x() < minX[0]) {
+                        if (minX[0] > pos.get_x()) {
                             minX[0] = pos.get_x();
                         }
                     }
@@ -1325,14 +1399,14 @@ void updateRace() {
                     if (maxX[kind + 1] < pos.get_x()) {
                         maxX[kind + 1] = pos.get_x();
                     }
-                    if (pos.get_x() < minX[kind + 1]) {
+                    if (minX[kind + 1] > pos.get_x()) {
                         minX[kind + 1] = pos.get_x();
                     }
                 }
             }
             // A runner brushing past Mario shakes the controller.
-            if (__builtin_fabsf(pos.get_x() - marioPos.get_x()) <= touch.get_x() &&
-                __builtin_fabsf(pos.get_z() - marioPos.get_z()) <= touch.get_z() &&
+            if (__builtin_fabsf(diff.get_x()) <= touch.get_x() &&
+                __builtin_fabsf(diff.get_z()) <= touch.get_z() &&
                 __builtin_fabsf(pos.get_y() - marioPos.get_y()) <= touch.get_y() && marioPos.get_x() < 302.0f &&
                 marioPos.get_y() >= -10.0f && g_TouchCount < 4) {
                 g_TouchCount += 2;
@@ -1359,7 +1433,7 @@ void updateRace() {
                 snd::se::SetVolume(g_RunnerSe[i], ((near - 10.0f) / -20.0f + 1.0f) * 0.8f + 0.2f, snd::Fade(0.0f));
                 f32 far = std::fmax(std::fmin(maxX[i], front), back);
                 f32 at = far;
-                if (far >= marioPos.get_x()) {
+                if (!(far < marioPos.get_x())) {
                     at = std::fmax(std::fmin(minX[i], front), back);
                     if (!(at > marioPos.get_x())) {
                         at += (far - at) * 0.5f;
@@ -1373,14 +1447,17 @@ void updateRace() {
         StopRaceSounds();
     }
     // Mario's place now: one more than the runners ahead of him or at the goal.
-    wld::fld::nannpc::MassNpc* crowd = wld::fld::nannpc::GetMassWork().table.get();
     g_Race.m_NowRanking = 1;
+    Runner* r = g_Race.m_Runners;
     wld::fld::player::Player* me = wld::fld::player::g_Manager->find("mario");
-    for (s32 i = 0; i < wld::fld::nannpc::GetMassWork().num; i++) {
-        Runner* runner = &g_Race.m_Runners[i];
-        if (runner->m_State != RUNNER_STATE_FALLEN &&
-            (runner->m_State == RUNNER_STATE_GOAL || me->m_Position.get_x() < crowd[i].pos.get_x())) {
-            g_Race.m_NowRanking++;
+    if (wld::fld::nannpc::GetMassWork().num > 0) {
+        wld::fld::nannpc::MassNpc* crowd = wld::fld::nannpc::GetMassWork().table.get();
+        math::Vec3 mePos = me->m_Position;
+        for (s32 i = 0; i < wld::fld::nannpc::GetMassWork().num; i++, r++, crowd++) {
+            if (r->m_State != RUNNER_STATE_FALLEN &&
+                (r->m_State == RUNNER_STATE_GOAL || mePos.get_x() < crowd->pos.get_x())) {
+                g_Race.m_NowRanking++;
+            }
         }
     }
     g_RaceFinished = false;

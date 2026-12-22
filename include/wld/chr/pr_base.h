@@ -37,7 +37,6 @@ public:
         gfx::lct::Locator* locator;      // 0x30: the "Lct_PrBase" bone's locator
         std::string target;              // 0x38: the bone it swings (names' first)
         gfx::lct::Locator* targetLocator;  // 0x50: the locator of the bone of that name, once found
-        u8 pad_58[0x60 - 0x58];
         math::Mtx43 baseMtx;             // 0x60: the target's transform when found (identity first)
         math::Mtx43 ownMtx;              // 0xa0: the bone's own
     };

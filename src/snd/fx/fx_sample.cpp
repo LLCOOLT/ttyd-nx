@@ -96,8 +96,10 @@ static inline float FilterSample(snd::coef::BiQuadHistory& history, const snd::c
     float b0 = coef->m_Coef.b0;
     float b1 = coef->m_Coef.b1;
     float b2 = coef->m_Coef.b2;
-    float t = b2 * x2;
-    float y = b0 * x + b1 * x1 + t - a1 * y1 - a2 * y2;
+    float tx2 = b2 * x2;
+    float tx0 = b0 * x;
+    float ty1 = a1 * y1;
+    float y = tx0 + b1 * x1 + tx2 - ty1 - a2 * y2;
     float out = (1.0f - wet) * x + wet * y;
     history.x1 = x;
     history.x2 = x1;

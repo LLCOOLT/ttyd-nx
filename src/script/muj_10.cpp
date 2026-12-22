@@ -204,7 +204,7 @@ namespace johoya {
 Data g_Data;
 
 // 0x7100ef5c80
-extern const NewsEntry g_PerfectNews[] = {
+extern NewsEntry g_PerfectNews[] = {
     {"jperfect_code_0000", "jperfect_title_0000", "jperfect_list_0000", "STG0_00"},
     {"jperfect_code_0001", "jperfect_title_0001", "jperfect_list_0001", "STG4_15"},
     {"jperfect_code_0002", "jperfect_title_0002", "jperfect_list_0002", "STG6_54"},

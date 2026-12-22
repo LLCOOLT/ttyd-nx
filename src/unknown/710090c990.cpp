@@ -5,6 +5,7 @@
 #include <cmath>
 #include <vector>
 
+#include "fake.h"
 #include "hid/base_pad.h"
 #include "math/matrix.h"
 #include "math/vector.h"
@@ -106,6 +107,42 @@ void HammerSweep::init(const std::vector<math::Mtx43>& poses) {
 }
 
 // 0x710090d92c
+namespace {
+
+// Between two samples.
+HammerSweepFrame LerpFrame(const HammerSweepFrame& a, const HammerSweepFrame& b, f32 t) {
+    HammerSweepFrame out;
+    out.m_Pos = math::Vec3(a.m_Pos) + (math::Vec3(b.m_Pos) - math::Vec3(a.m_Pos)) * t;
+    out.m_Dir = math::Vec3(a.m_Dir) + (math::Vec3(b.m_Dir) - math::Vec3(a.m_Dir)) * t;
+    for (s32 k = 0; k < 2; k++) {
+        out.m_Work[k] = math::Vec3(a.m_Work[k]) + (math::Vec3(b.m_Work[k]) - math::Vec3(a.m_Work[k])) * t;
+    }
+    // FAKE: keep the m_Head/m_Edge loads after the m_Pos/m_Dir/m_Work stores (MI scheduler would otherwise hoist ldp q17, q18, [x8, #0x40] above the sret stores).
+    FAKE_BARRIER();
+    for (s32 k = 0; k < 5; k++) {
+        out.m_Head[k] = math::Vec3(a.m_Head[k]) + (math::Vec3(b.m_Head[k]) - math::Vec3(a.m_Head[k])) * t;
+    }
+    // FAKE: the last two head points and the edge are read from both frames before the first of the four is stored
+    // (main's order of the edge's loads).
+    math::Vec3 headA5 = a.m_Head[5];
+    math::Vec3 headB5 = b.m_Head[5];
+    math::Vec3 headA6 = a.m_Head[6];
+    math::Vec3 headB6 = b.m_Head[6];
+    math::Vec3 edgeA0 = a.m_Edge[0];
+    math::Vec3 edgeB0 = b.m_Edge[0];
+    math::Vec3 edgeA1 = a.m_Edge[1];
+    math::Vec3 edgeB1 = b.m_Edge[1];
+    out.m_Head[5] = headA5 + (headB5 - headA5) * t;
+    out.m_Head[6] = headA6 + (headB6 - headA6) * t;
+    out.m_Edge[0] = edgeA0 + (edgeB0 - edgeA0) * t;
+    out.m_Edge[1] = edgeA1 + (edgeB1 - edgeA1) * t;
+    out.m_RestC = a.m_RestC + (b.m_RestC - a.m_RestC) * t;
+    out.m_RestA = a.m_RestA + t * (b.m_RestA - a.m_RestA);
+    return out;
+}
+
+}  // namespace
+
 HammerSweepFrame HammerSweep::getFrame(f32 frame) const {
     f32 last = static_cast<f32>(m_Frames.size() - 1);
     f32 clamped = std::fmin(std::fmax(frame, 0.0f), last);
@@ -115,23 +152,7 @@ HammerSweepFrame HammerSweep::getFrame(f32 frame) const {
     if (t == 0.0f && static_cast<u64>(index) < m_Frames.size()) {
         return m_Frames[index];
     }
-    const HammerSweepFrame& a = m_Frames[index];
-    const HammerSweepFrame& b = m_Frames[index + 1];
-    HammerSweepFrame out;
-    out.m_Pos = math::Vec3(a.m_Pos) + (math::Vec3(b.m_Pos) - math::Vec3(a.m_Pos)) * t;
-    out.m_Dir = math::Vec3(a.m_Dir) + (math::Vec3(b.m_Dir) - math::Vec3(a.m_Dir)) * t;
-    for (s32 k = 0; k < 2; k++) {
-        out.m_Work[k] = math::Vec3(a.m_Work[k]) + (math::Vec3(b.m_Work[k]) - math::Vec3(a.m_Work[k])) * t;
-    }
-    for (s32 k = 0; k < HAMMER_HEAD_POINTS; k++) {
-        out.m_Head[k] = a.m_Head[k] + (b.m_Head[k] - a.m_Head[k]) * t;
-    }
-    for (s32 k = 0; k < HAMMER_EDGE_POINTS; k++) {
-        out.m_Edge[k] = a.m_Edge[k] + (b.m_Edge[k] - a.m_Edge[k]) * t;
-    }
-    out.m_RestC = a.m_RestC + t * (b.m_RestC - a.m_RestC);
-    out.m_RestA = a.m_RestA + t * (b.m_RestA - a.m_RestA);
-    return out;
+    return LerpFrame(m_Frames[index], m_Frames[index + 1], t);
 }
 
 }  // namespace col

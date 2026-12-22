@@ -1637,7 +1637,7 @@ static inline void ChangePoseDirect(BTLUNIT* unit, UNITPARTS* p, const as::strin
     p->m_AnimeFlags &= ~clear;
     if (Model* model = p->m_Model.get()) {
         if (model->m_ModelLoads.m_Model.get() != nullptr) {
-            model->changeAnime(pose.c_str(), blend, 0, true, false);
+            model->changeAnime(pose.c_str(), 0, blend, true, false);
         }
     }
     p->m_DispMode = 1;

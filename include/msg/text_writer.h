@@ -31,10 +31,12 @@ public:
           m_SavedStr(nullptr),
           m_RubyEnabled(true),
           m_RubyScale(1.0f) {}
-    ~TagProcessor() override = default;  // the deleting destructor is 0x71002a69c0
-    Operation Process(u16 code, nn::font::PrintContext<u16>* context) override;  // 0x71002a5e84
+    // The key function: defined in src/msg/tag_processor.cpp, so message.cpp reaches the vtable through
+    // the GOT, as main does. The deleting destructor is 0x71002a69c0.
+    ~TagProcessor() override;
+    Operation Process(u32 code, nn::font::PrintContext<u16>* context) override;  // 0x71002a5e84
     Operation CalculateRect(nn::font::Rectangle* rect, nn::font::PrintContext<u16>* context,
-                            u16 code) override;  // 0x71002a65ec
+                            u32 code) override;  // 0x71002a65ec
 
     // An alignment tag placed the line, at m_LineX.
     bool m_Aligned;
@@ -59,9 +61,7 @@ public:
           m_OriginY(0.0f),
           m_BaseScaleX(1.0f),
           m_BaseScaleY(1.0f),
-          m_WidthRatio(1.0f) {
-        SetFontSize(1.0f);
-    }
+          m_WidthRatio(1.0f) {}
     virtual ~TextWriter();  // 0x71002a4a84
 
     // Prints the text of message `label` from the cursor (0x71002a53ac; name invented).

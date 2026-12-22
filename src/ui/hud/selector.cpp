@@ -771,16 +771,16 @@ inline s32 GetKindValue(const SelectValue& val) {
     }
 }
 
-// The same read without narrowing the STRING/LIST value (the kind tests after sorting compare all 64 bits).
-inline s64 GetKindValueWide(const SelectValue& val) {
+// Checks whether a SelectValue equals `target` (comparing 64 bits for STRING/LIST, 32 bits for INT/FLOAT).
+inline bool IsKindValue(const SelectValue& val, s32 target) {
     if (val.type == SELECT_VALUE_INT) {
-        return static_cast<s32>(val.value.i);
+        return static_cast<s32>(val.value.i) == target;
     } else if (val.type == SELECT_VALUE_FLOAT) {
-        return static_cast<s32>(val.value.f);
+        return static_cast<s32>(val.value.f) == target;
     } else if (val.type == SELECT_VALUE_STRING || val.type == SELECT_VALUE_LIST) {
-        return val.value.i;
+        return val.value.i == target;
     } else {
-        return 0;
+        return target == 0;
     }
 }
 
@@ -955,7 +955,7 @@ SelectWork* OpenSelectWindow(const SelectValue& kind, s32 arg1, s32 arg2, bool a
                 work->itemCount++;
             }
         }
-        if (GetKindValueWide(kind) == 2 && work->itemCount > 2) {
+        if (IsKindValue(kind, 2) && work->itemCount > 2) {
             qqsort(&work->items[1], work->itemCount - 1, sizeof(SelectWork::Item), SelectCompType);
         }
         break;
@@ -982,7 +982,7 @@ SelectWork* OpenSelectWindow(const SelectValue& kind, s32 arg1, s32 arg2, bool a
                 work->itemCount++;
             }
         }
-        if (GetKindValueWide(kind) == 28 && work->itemCount > 2) {
+        if (IsKindValue(kind, 28) && work->itemCount > 2) {
             qqsort(&work->items[1], work->itemCount - 1, sizeof(SelectWork::Item), SelectCompType);
         }
         break;
@@ -1025,7 +1025,7 @@ SelectWork* OpenSelectWindow(const SelectValue& kind, s32 arg1, s32 arg2, bool a
                         work->items[work->itemCount].flags |= 3;
                     }
                 } else {
-                    if (g_PouchData->party[s_PartyIds[i]].lv >= 1) {
+                    if (g_PouchData->party[s_PartyIds[i]].lv > 0) {
                         work->items[work->itemCount].flags |= 3;
                     }
                 }
@@ -1298,16 +1298,16 @@ SelectWork* OpenSelectWindow(const SelectValue& kind, s32 arg1, s32 arg2, bool a
     }
     case 24: {
         const johoya::NewsEntry* news = johoya::g_KetiNews;
-        s32 newsCount = 0;
+        s32 itemCount = 0;
         if (news->code != nullptr) {
+            s64 newsCount = 0;
             do {
                 newsCount++;
             } while (news[newsCount].code != nullptr);
-        }
-        s32 itemCount = 0;
-        for (s32 i = 0; i < newsCount; i++) {
-            if (msg::GetReadFlag(news[i].code)) {
-                work->items[itemCount++].itemId = i;
+            for (s32 i = 0; i < newsCount; i++) {
+                if (msg::GetReadFlag(news[i].code)) {
+                    work->items[itemCount++].itemId = i;
+                }
             }
         }
         work->itemCount = itemCount;
@@ -1352,9 +1352,9 @@ SelectWork* OpenSelectWindow(const SelectValue& kind, s32 arg1, s32 arg2, bool a
             break;
         }
         s32 count = 0;
-        while (table[count].name != nullptr) {
+        do {
             count++;
-        }
+        } while (table[count].name != nullptr);
         s32 itemCount = 0;
         for (s32 i = 0; i < count; i++) {
             if (wld::fld::data::IsAcMasterOpen(i)) {
@@ -1437,6 +1437,22 @@ s32 SelectCompBteresa(const void* a, const void* b) {
     return 0;
 }
 
+
+namespace {
+
+// Store a value and its type tag into a result of GetSelectResult.
+inline void SetSelectInt(SelectValue& value, s64 i) {
+    value.type = SELECT_VALUE_INT;
+    value.value.i = i;
+}
+
+inline void SetSelectString(SelectValue& value, const char* string) {
+    value.type = SELECT_VALUE_STRING;
+    value.value.string = string;
+}
+
+}  // namespace
+
 // 0x71009752f0
 // FAKE: weak (docs/FAKES.md): main does not inline it into RunSelectWindow or RunOpenedSelectWindow,
 // and their calls still load the ignored work argument (`ldr x0, [..]`), as for a function of another
@@ -1452,31 +1468,22 @@ __attribute__((weak)) s32 GetSelectResult(void* work, SelectValue* results) {
         return -1;
     }
     johoya::Flags* johoyaFlags = johoya::g_Data.m_ReadFlags;
-    u16 itemId = static_cast<u16>(select->items[select->cursor].itemId);
+    // FAKE: __builtin_constant_p is false here and folds only at the link (docs/FAKES.md), which puts
+    // the uses of itemId in source order, as for a value from a getter inlined at the link. The order
+    // decides which case converts the index from its 32-bit copy (main's `mov w8, w21` in case 27).
+    u16 item = static_cast<u16>(select->items[select->cursor].itemId);
+    u16 itemId = __builtin_constant_p(item) ? 0 : item;
     s32 kind = select->getKindIndex();
-    if (kind < 7 || kind > 27) {
-        return 1;
-    }
     static const char* const s_StatNames[3] = {"HP", "FP", "BP"};
     static const s32 s_StatSteps[3] = {5, 5, 3};
 
+    // Cases 15, 17, 18 and 19 are written out one by one: their code is the same and is merged only
+    // after register allocation.
     switch (kind) {
-    default: {
-        results[1].type = SELECT_VALUE_INT;
-        results[1].value.i = itemId;
-        results[2].type = SELECT_VALUE_STRING;
-        results[2].value.string = wld::fld::data::GetItemTable()[itemId].labelName;
-        results[3].type = SELECT_VALUE_INT;
-        results[3].value.i = select->items[select->cursor].pouchIndex;
-        results[4].type = SELECT_VALUE_INT;
-        results[4].value.i = wld::fld::data::GetItemTable()[itemId].needBp;
-        break;
-    }
     case 7:
     case 8:
     case 9: {
-        results[1].type = SELECT_VALUE_INT;
-        results[1].value.i = s_PartyIds[itemId];
+        SetSelectInt(results[1], s_PartyIds[itemId]);
         const char* name = nullptr;
         switch (itemId) {
         case 0:
@@ -1503,151 +1510,145 @@ __attribute__((weak)) s32 GetSelectResult(void* work, SelectValue* results) {
         default:
             break;
         }
-        results[3].type = SELECT_VALUE_STRING;
-        results[3].value.string = name;
+        SetSelectString(results[3], name);
         break;
     }
     case 10: {
-        results[1].type = SELECT_VALUE_INT;
-        results[1].value.i = itemId;
-        results[2].type = SELECT_VALUE_STRING;
-        results[2].value.string = s_StatNames[itemId];
-        results[5].type = SELECT_VALUE_INT;
-        results[5].value.i = *s_MarioStats[0];
-        results[6].type = SELECT_VALUE_INT;
-        results[6].value.i = *s_MarioStats[1];
-        results[7].type = SELECT_VALUE_INT;
-        results[7].value.i = *s_MarioStats[2];
+        SetSelectInt(results[1], itemId);
+        SetSelectString(results[2], s_StatNames[itemId]);
+        SetSelectInt(results[5], *s_MarioStats[0]);
+        SetSelectInt(results[6], *s_MarioStats[1]);
+        SetSelectInt(results[7], *s_MarioStats[2]);
         SelectValue& target = results[5 + itemId];
+        s32 step = s_StatSteps[itemId];
         if (target.type == SELECT_VALUE_INT) {
-            target.value.i += s_StatSteps[itemId];
+            target.value.i += step;
         } else if (target.type == SELECT_VALUE_FLOAT) {
-            target.value.f += static_cast<f32>(s_StatSteps[itemId]);
+            target.value.f += static_cast<f32>(step);
         }
         break;
     }
     case 11: {
-        results[1].type = SELECT_VALUE_INT;
-        results[1].value.i = itemId;
-        results[3].type = SELECT_VALUE_STRING;
-        results[3].value.string = s_StatNames[itemId];
+        SetSelectInt(results[1], itemId);
+        SetSelectString(results[3], s_StatNames[itemId]);
+        s32 step = s_StatSteps[itemId];
         SelectValue& target = results[5 + itemId];
         if (target.type == SELECT_VALUE_INT) {
-            target.value.i -= s_StatSteps[itemId];
+            target.value.i -= step;
         } else if (target.type == SELECT_VALUE_FLOAT) {
-            target.value.f -= static_cast<f32>(s_StatSteps[itemId]);
+            target.value.f -= static_cast<f32>(step);
         }
         break;
     }
     case 12: {
-        results[1].type = SELECT_VALUE_INT;
-        results[1].value.i = itemId;
-        results[2].type = SELECT_VALUE_STRING;
-        results[2].value.string = wld::fld::data::GetItemTable()[itemId].labelName;
-        results[3].type = SELECT_VALUE_INT;
-        results[3].value.i = wld::fld::data::GetItemTable()[itemId].price;
-        results[4].type = SELECT_VALUE_INT;
-        results[4].value.i = wld::fld::data::GetItemTable()[itemId].needBp;
+        SetSelectInt(results[1], itemId);
+        SetSelectString(results[2], wld::fld::data::GetItemTable()[itemId].labelName);
+        SetSelectInt(results[3], wld::fld::data::GetItemTable()[itemId].price);
+        SetSelectInt(results[4], wld::fld::data::GetItemTable()[itemId].needBp);
         break;
     }
     case 13: {
-        results[1].type = SELECT_VALUE_INT;
-        results[1].value.i = itemId;
-        results[2].type = SELECT_VALUE_STRING;
-        results[2].value.string = wld::fld::data::GetItemTable()[itemId].labelName;
-        results[3].type = SELECT_VALUE_INT;
-        results[3].value.i = wld::fld::data::GetItemTable()[itemId].tradePrice;
-        results[4].type = SELECT_VALUE_INT;
-        results[4].value.i = select->cursor;
+        SetSelectInt(results[1], itemId);
+        SetSelectString(results[2], wld::fld::data::GetItemTable()[itemId].labelName);
+        SetSelectInt(results[3], wld::fld::data::GetItemTable()[itemId].tradePrice);
+        SetSelectInt(results[4], select->cursor);
         break;
     }
     case 14: {
-        results[1].type = SELECT_VALUE_INT;
-        results[1].value.i = itemId;
-        results[2].type = SELECT_VALUE_STRING;
-        results[2].value.string = wld::fld::data::GetItemTable()[itemId].labelName;
-        results[3].type = SELECT_VALUE_INT;
-        results[3].value.i = wld::fld::data::GetItemTable()[itemId].starPiecePrice;
-        results[4].type = SELECT_VALUE_INT;
-        results[4].value.i = wld::fld::data::GetItemTable()[itemId].needBp;
+        SetSelectInt(results[1], itemId);
+        SetSelectString(results[2], wld::fld::data::GetItemTable()[itemId].labelName);
+        SetSelectInt(results[3], wld::fld::data::GetItemTable()[itemId].starPiecePrice);
+        SetSelectInt(results[4], wld::fld::data::GetItemTable()[itemId].needBp);
+        break;
+    }
+    case 15: {
+        SetSelectInt(results[1], itemId);
+        SetSelectString(results[2], wld::fld::data::GetItemTable()[itemId].labelName);
+        SetSelectInt(results[3], select->items[select->cursor].value);
+        SetSelectInt(results[4], wld::fld::data::GetItemTable()[itemId].needBp);
         break;
     }
     case 16: {
-        results[1].type = SELECT_VALUE_INT;
-        results[1].value.i = itemId;
-        results[2].type = SELECT_VALUE_STRING;
-        results[2].value.string = wld::fld::data::GetItemTable()[itemId].labelName;
-        results[4].type = SELECT_VALUE_INT;
-        results[4].value.i = wld::fld::data::GetItemTable()[itemId].needBp;
+        SetSelectInt(results[1], itemId);
+        SetSelectString(results[2], wld::fld::data::GetItemTable()[itemId].labelName);
+        SetSelectInt(results[4], wld::fld::data::GetItemTable()[itemId].needBp);
+        break;
+    }
+    case 17: {
+        SetSelectInt(results[1], itemId);
+        SetSelectString(results[2], wld::fld::data::GetItemTable()[itemId].labelName);
+        SetSelectInt(results[3], select->items[select->cursor].value);
+        SetSelectInt(results[4], wld::fld::data::GetItemTable()[itemId].needBp);
+        break;
+    }
+    case 18: {
+        SetSelectInt(results[1], itemId);
+        SetSelectString(results[2], wld::fld::data::GetItemTable()[itemId].labelName);
+        SetSelectInt(results[3], select->items[select->cursor].value);
+        SetSelectInt(results[4], wld::fld::data::GetItemTable()[itemId].needBp);
+        break;
+    }
+    case 19: {
+        SetSelectInt(results[1], itemId);
+        SetSelectString(results[2], wld::fld::data::GetItemTable()[itemId].labelName);
+        SetSelectInt(results[3], select->items[select->cursor].value);
+        SetSelectInt(results[4], wld::fld::data::GetItemTable()[itemId].needBp);
         break;
     }
     case 20: {
         std::sprintf(johoya::g_Data.m_Label, "%s_%04d", johoya::g_Data.m_Prefix,
                      johoya::g_Data.m_Entries[itemId].m_No);
         johoya::g_Data.m_Index = itemId;
-        results[1].type = SELECT_VALUE_STRING;
-        results[1].value.string = johoya::g_Data.m_Label;
-        results[2].type = SELECT_VALUE_STRING;
-        results[2].value.string = johoya::g_PerfectNews[johoya::g_Data.m_Entries[itemId].m_No].title;
-        results[3].type = SELECT_VALUE_INT;
-        results[3].value.i = 0;
-        results[4].type = SELECT_VALUE_INT;
-        results[4].value.i =
-            johoya::GetFlag(johoyaFlags + johoya::FLAGS_PERFECT, johoya::g_Data.m_Entries[itemId].m_No)
-                ? 0
-                : johoya::g_Data.m_Entries[itemId].m_Cost;
+        SetSelectString(results[1], johoya::g_Data.m_Label);
+        SetSelectString(results[2], johoya::g_PerfectNews[johoya::g_Data.m_Entries[itemId].m_No].title);
+        SetSelectInt(results[3], 0);
+        // main tests only the low 16 bits of GetFlag's result.
+        if (static_cast<s16>(johoya::GetFlag(johoyaFlags + johoya::FLAGS_PERFECT,
+                                             johoya::g_Data.m_Entries[itemId].m_No))) {
+            SetSelectInt(results[4], 0);
+        } else {
+            SetSelectInt(results[4], johoya::g_Data.m_Entries[itemId].m_Cost);
+        }
         break;
     }
     case 21: {
         std::sprintf(johoya::g_Data.m_Label, "%s_%04d", johoya::g_Data.m_Prefix,
                      johoya::g_Data.m_Entries[itemId].m_No);
         johoya::g_Data.m_Index = itemId;
-        results[1].type = SELECT_VALUE_STRING;
-        results[1].value.string = johoya::g_Data.m_Label;
-        results[2].type = SELECT_VALUE_STRING;
-        results[2].value.string = johoya::g_Data.m_Entries[itemId].m_Title;
-        results[3].type = SELECT_VALUE_INT;
-        results[3].value.i = johoya::g_Data.m_Entries[itemId].m_Kind;
-        if (johoya::GetFlag(johoyaFlags + johoya::FLAGS_LUIGI, johoya::g_Data.m_Entries[itemId].m_No)) {
-            results[4].type = SELECT_VALUE_INT;
-            results[4].value.i = 0;
+        SetSelectString(results[1], johoya::g_Data.m_Label);
+        SetSelectString(results[2], johoya::g_Data.m_Entries[itemId].m_Title);
+        SetSelectInt(results[3], johoya::g_Data.m_Entries[itemId].m_Kind);
+        if (static_cast<s16>(
+                johoya::GetFlag(johoyaFlags + johoya::FLAGS_LUIGI, johoya::g_Data.m_Entries[itemId].m_No))) {
+            SetSelectInt(results[4], 0);
         } else {
-            results[4].type = SELECT_VALUE_INT;
-            results[4].value.i = 1;
+            SetSelectInt(results[4], 1);
         }
         break;
     }
     case 22:
     case 23:
-        results[1].type = SELECT_VALUE_INT;
-        results[1].value.i = itemId;
+        SetSelectInt(results[1], itemId);
         break;
     case 24:
         johoya::g_Data.m_Index = itemId;
-        results[1].type = SELECT_VALUE_INT;
-        results[1].value.i = itemId;
-        results[2].type = SELECT_VALUE_STRING;
-        results[2].value.string = johoya::g_PerfectNews[itemId].title;
-        results[3].type = SELECT_VALUE_INT;
-        results[3].value.i = 0;
+        SetSelectInt(results[1], itemId);
+        SetSelectString(results[2], johoya::g_PerfectNews[itemId].title);
+        SetSelectInt(results[3], 0);
         if (msg::GetReadFlag(johoya::g_KetiNews[itemId].code)) {
-            results[4].type = SELECT_VALUE_INT;
-            results[4].value.i = 0;
+            SetSelectInt(results[4], 0);
         } else {
-            results[4].type = SELECT_VALUE_INT;
-            results[4].value.i = 1;
+            SetSelectInt(results[4], 1);
         }
         break;
-    case 25:
-        break;
     case 26:
-        results[1].type = SELECT_VALUE_INT;
-        results[1].value.i = itemId;
+        SetSelectInt(results[1], itemId);
         gor_Irai::g_Wrk00 = itemId;
         break;
     case 27:
-        results[1].type = SELECT_VALUE_INT;
-        results[1].value.i = itemId;
+        SetSelectInt(results[1], itemId);
+        break;
+    default:
         break;
     }
     return 1;
@@ -1656,73 +1657,82 @@ __attribute__((weak)) s32 GetSelectResult(void* work, SelectValue* results) {
 // 0x7100976fd0
 void PlaySelectDecideSE();
 
-// 0x71009758f0
-void SelectMain() {
-    SelectWindow* win = g_Manager->m_SelectWindow;
-    SelectWork* work = win->m_Work;
-    const u8* pouchBytes = reinterpret_cast<const u8*>(pouch::g_PouchData);
-    u32 trig = *reinterpret_cast<const u32*>(pouchBytes + 0x4a9c);
-    u32 repeat = *reinterpret_cast<const u32*>(pouchBytes + 0x4a8c);
+// FAKE: u32-argument alias of SelectWork::updateCursorPos (docs/FAKES.md): the signature
+// mismatch keeps ThinLTO from inlining the call, so it stays out-of-line as in main.
+void SelectWorkUpdateCursorPos(SelectWork* work, u32 immediate) asm("_ZN2ui3hud10SelectWork15updateCursorPosEb");
 
-    bool upTrig = (trig & 0x40) || (pouchBytes[0x4aee] & 1);
-    bool downTrig = (trig & 0x80) || (pouchBytes[0x4aee] & 2);
-    bool upRep = (repeat & 0x40) || (pouchBytes[0x4ade] & 1);
-    bool downRep = (repeat & 0x80) || (pouchBytes[0x4ade] & 2);
+// 0x71009762e0
+void SelectMain() {
+    SelectWork* work = g_Manager->m_SelectWindow->m_Work;
+    u32 repeat = pouch::g_PouchData->buttonRepeat[0];
+    bool upRep = (repeat & 0x40) || (pouch::g_PouchData->stickRepeat[0] & 0x10000);
+    bool downRep = (repeat & 0x80) || (pouch::g_PouchData->stickRepeat[0] & 0x20000);
+    u32 trig = pouch::g_PouchData->buttonTrigger;
+    bool upTrig = (trig & 0x40) || (pouch::g_PouchData->stickTrigger & 0x10000);
+    bool downTrig = (trig & 0x80) || (pouch::g_PouchData->stickTrigger & 0x20000);
 
     auto updateScrollAndCursor = [&]() {
         f32 targetScroll = static_cast<f32>(work->top) * work->rowHeight;
-        f32 diff = targetScroll - work->scroll;
-        if (diff > 300.0f || diff < -300.0f) {
-            work->scroll = targetScroll + 300.0f;
+        f32 scroll = work->scroll;
+        f32 diff = targetScroll - scroll;
+        if (diff > 300.0f) {
+            scroll = targetScroll + 300.0f;
+        } else if (diff < -300.0f) {
+            scroll = targetScroll + 300.0f;
         }
-        f32 nextScroll = work->scroll + (targetScroll - work->scroll) / 3.0f;
-        if (__builtin_fabsf(targetScroll - nextScroll) > 1.0f) {
-            work->scroll = nextScroll;
-        } else {
+        f32 nextScroll = scroll + (targetScroll - scroll) / 3.0f;
+        if (__builtin_fabsf(targetScroll - nextScroll) <= 1.0f) {
             work->scroll = targetScroll;
+        } else {
+            work->scroll = nextScroll;
         }
-        work->updateCursorPos(false);
-        win->updateScrollBar();
+        SelectWorkUpdateCursorPos(work, 0);
+        g_Manager->m_SelectWindow->updateScrollBar();
     };
 
     switch (work->closeRequests) {
     case 0: {
-        if (win->m_BuildStep != 1) {
-            return;
-        }
-        if (work->entryCount >= 1) {
-            if (g_CounterEntries[work->titleEntry].flags & COUNTER_ENTRY_ANIMATING) {
-                return;
-            }
-            g_CounterEntries[work->titleEntry].flags &= ~1;
-            for (s32 i = 1; i < work->entryCount; i++) {
-                g_CounterEntries[work->entries[i]].flags &= ~1;
+        CounterEntry* entries = g_CounterEntries;
+        for (s32 i = 0; i < work->entryCount; i++) {
+            CounterEntry& entry = entries[work->entries[i]];
+            if (entry.flags & COUNTER_ENTRY_ACTIVE) {
+                entry.state = COUNTER_STATE_OPEN;
+                entry.timer = 0;
+                entry.param = 0;
+                entry.text.clear();
             }
         }
-        work->flags |= 0x5000;
+        if (work->entryCount < 3) {
+        } else {
+            CounterEntry& itemHelp = entries[work->itemHelpEntry];
+            itemHelp.param = 0;
+            itemHelp.text.clear();
+        }
+        snd::se::Play("CmdUI", "SE_SYS_Window_Item_Open", snd::Fade(0.0f), 0.0f, 1.0f, 0, 0x10001, 0);
+        if ((work->getKindIndex() & ~3) != 8 && pouch::g_PouchData->side == 0) {
+            g_StatusWork.flags = (g_StatusWork.flags & ~0xfau) | 0x50u;
+        }
+        SelectWindow* win = g_Manager->m_SelectWindow;
+        if (!win->m_WindowLayer.m_Parts.empty() && win->m_WindowLayer.m_Model != nullptr) {
+            win->m_WindowLayer.m_Model->m_Translate = math::Vec3(0.0f, 0.0f, -2000.0f)._v;
+        }
+        g_Manager->m_SelectWindow->hideRows();
         work->closeRequests++;
         break;
     }
     case 1: {
+        SelectWindow* win = g_Manager->m_SelectWindow;
         if (win->m_Layer.m_Parts.empty() || win->m_WindowLayer.m_Parts.empty()) {
             return;
         }
-        for (const auto& part : win->m_WindowLayer.m_Parts) {
-            part->m_Obj->m_HideFlags &= ~4u;
-        }
-        if (win->m_WindowLayer.m_ScissorTop != nullptr) {
-            win->m_WindowLayer.m_ScissorTop->m_Flags &= ~1u;
-        }
-        if (win->m_WindowLayer.m_ScissorBottom != nullptr) {
-            win->m_WindowLayer.m_ScissorBottom->m_Flags &= ~1u;
-        }
+        win->m_WindowLayer.show();
         win->m_WindowLayer.update();
-        win->hideRows();
-        win->m_WindowLayer.playAnim(win->getAnimName("In").c_str(), 0, false, false, false);
+        g_Manager->m_SelectWindow->hideRows();
+        win->m_WindowLayer.playAnim(g_Manager->m_SelectWindow->getAnimName("In").c_str(), 0, false, false, false);
         win->m_Layer.playAnim("Cursor_Finger1_Loop", 0, false, false, false);
         s32 kind = work->getKindIndex();
-        const UISelectWindowData* data = work->getWindowData();
-        if (data != nullptr && data->pad_58[0] != 0) {
+        const UISelectWindowData* data = g_Manager->m_SelectWindow->m_Work->getWindowData();
+        if (data->pad_58[0] != 0) {
             if (Explain* explain = g_Manager->m_Explain) {
                 explain->m_InRequested = true;
                 explain->m_Layer.playAnim("Wdw_Explain_In", 2, false, false, false);
@@ -1732,209 +1742,248 @@ void SelectMain() {
             }
         }
         bool showLine = (kind == 2 || kind == 0x1c);
-        win->m_ShowLine = showLine;
+        g_Manager->m_SelectWindow->m_ShowLine = showLine;
         win->m_WindowLayer.playAnim(showLine ? "Wdw_Select_Item_Line_On" : "Wdw_Select_Item_Line_Off", 3, false, false,
                                     false);
-        win->updateScrollAnim();
-        if (!win->m_WindowLayer.m_Parts.empty()) {
-            gfx::lct::Locator* pos1 = win->m_WindowLayer.findLocator("Lct_Pos_01");
-            gfx::lct::Locator* pos2 = win->m_WindowLayer.findLocator("Lct_Pos_02");
-            work->basePos = pos1->m_WorldPos;
-            work->rowPos = pos2->m_WorldPos;
+        g_Manager->m_SelectWindow->updateScrollAnim();
+        SelectWindow* w = g_Manager->m_SelectWindow;
+        math::Vec3& basePos = work->basePos;
+        math::Vec3& rowPos = work->rowPos;
+        if (!w->m_WindowLayer.m_Parts.empty()) {
+            gfx::lct::Locator* pos1 = w->m_WindowLayer.findLocator("Lct_Pos_01");
+            gfx::lct::Locator* pos2 = w->m_WindowLayer.findLocator("Lct_Pos_02");
+            basePos = pos1->m_WorldPos;
+            rowPos = pos2->m_WorldPos;
         } else {
-            work->basePos = math::Vec3(0.0f, 0.0f, 0.0f);
-            work->rowPos = math::Vec3(0.0f, 0.0f, 0.0f);
+            const math::Vec3& zero = math::Vec3Static::Zero();
+            rowPos = zero;
+            basePos = zero;
         }
-        work->rowHeight = work->basePos.get_y() - work->rowPos.get_y();
-        work->cursorPos.x = work->basePos.get_x() + static_cast<f32>(data->offsetX);
-        work->cursorPos.y = work->basePos.get_y() - static_cast<f32>(work->cursor - work->top) * work->rowHeight;
-        win->updateRowSelect(work->cursor, -1);
+        // FAKE: FAKE_CLOBBER (docs/FAKES.md): keeps rowHeight reading basePos/rowPos from memory as in main.
+        FAKE_CLOBBER();
+        work->rowHeight = basePos.get_y() - rowPos.get_y();
+        g_Manager->m_SelectWindow->updateScrollBar();
         work->closeRequests++;
         break;
     }
     case 2: {
-        if (!pouchBytes[0x4860]) {
-            g_StatusWork.flags = (g_StatusWork.flags & ~0x1f) | 5;
-            if (g_StatusWork.flags & 0x20) {
-                g_StatusWork.flags = (g_StatusWork.flags & ~0x30) | 0x10;
-            } else if (g_StatusWork.flags & 0x2) {
-                g_StatusWork.flags = (g_StatusWork.flags & ~0x10) | 0xa;
+        SelectWindow* win = g_Manager->m_SelectWindow;
+        if (!win->m_WindowLayer.m_Parts.empty()) {
+            if (win->m_WindowLayer.m_Model != nullptr) {
+                win->m_WindowLayer.m_Model->m_Translate = math::Vec3(0.0f, 0.0f, 0.0f)._v;
             }
         }
-        win->prepare();
+        SelectWindow* w = g_Manager->m_SelectWindow;
+        math::Vec3& basePos = work->basePos;
+        math::Vec3& rowPos = work->rowPos;
+        if (!w->m_WindowLayer.m_Parts.empty()) {
+            gfx::lct::Locator* pos1 = w->m_WindowLayer.findLocator("Lct_Pos_01");
+            gfx::lct::Locator* pos2 = w->m_WindowLayer.findLocator("Lct_Pos_02");
+            basePos = pos1->m_WorldPos;
+            rowPos = pos2->m_WorldPos;
+        } else {
+            const math::Vec3& zero = math::Vec3Static::Zero();
+            rowPos = zero;
+            basePos = zero;
+        }
+        work->hasLayout = true;
+        // FAKE: FAKE_CLOBBER (docs/FAKES.md): keeps rowHeight reading basePos/rowPos from memory as in main.
+        FAKE_CLOBBER();
+        work->rowHeight = basePos.get_y() - rowPos.get_y();
         work->closeRequests++;
         break;
     }
     case 3: {
-        for (s32 i = 0; i < work->entryCount; i++) {
-            CounterEntry& entry = g_CounterEntries[work->entries[i]];
-            if (entry.flags & 1) {
-                entry.state = 2;
+        SelectWindow* win = g_Manager->m_SelectWindow;
+        math::Vec3& basePos = work->basePos;
+        math::Vec3& rowPos = work->rowPos;
+        if (!win->m_WindowLayer.m_Parts.empty()) {
+            gfx::lct::Locator* pos1 = win->m_WindowLayer.findLocator("Lct_Pos_01");
+            gfx::lct::Locator* pos2 = win->m_WindowLayer.findLocator("Lct_Pos_02");
+            basePos = pos1->m_WorldPos;
+            rowPos = pos2->m_WorldPos;
+        } else {
+            const math::Vec3& zero = math::Vec3Static::Zero();
+            rowPos = zero;
+            basePos = zero;
+        }
+        // FAKE: FAKE_CLOBBER (docs/FAKES.md): keeps rowHeight reading basePos/rowPos from memory as in main.
+        FAKE_CLOBBER();
+        work->rowHeight = basePos.get_y() - rowPos.get_y();
+        SelectWindow* w = g_Manager->m_SelectWindow;
+        if (!w->m_WindowLayer.m_Parts.empty()) {
+            gfx::ModelAnim* anim = w->m_WindowLayer.m_Model->m_Obj->m_AnimSet->m_Anims[0].get();
+            if (anim != nullptr && !anim->isEnd()) {
+                return;
             }
         }
-        if (work->entryCount >= 3) {
-            CounterEntry& itemHelp = g_CounterEntries[work->itemHelpEntry];
-            itemHelp.text.clear();
-            if (!(itemHelp.flags & 1)) {
-                itemHelp.flags = 0;
-            }
+        if (g_CounterEntries[work->titleEntry].flags & COUNTER_ENTRY_ANIMATING) {
+            return;
         }
-        snd::se::Play("CmdUI", "SE_SYS_Window_Item_Open", snd::Fade(0.0f), 0.0f, 1.0f, 0, 0x10001, 0);
-        if ((work->getKindIndex() & ~3) != 8 && !pouchBytes[0x4860]) {
-            g_StatusWork.flags = (g_StatusWork.flags & ~0xfau) | 0x50u;
-        }
-        win->hideRows();
+        const UISelectWindowData* data = work->getWindowData();
+        work->cursorPos.x = work->basePos.get_x() + static_cast<f32>(data->offsetX);
+        work->cursorPos.y = work->basePos.get_y() - static_cast<f32>(work->cursor - work->top) * work->rowHeight;
+        g_Manager->m_SelectWindow->updateRowSelect(work->cursor, -1);
         work->closeRequests++;
         break;
     }
     case 4: {
-        s32 prev = work->cursor;
-        if (upRep) {
-            work->cursor--;
-        } else if (downRep) {
-            work->cursor++;
-        }
-        if (work->cursor < 0) {
-            if (prev == 0 && upTrig) {
-                work->cursor = work->itemCount - 1;
-                const UISelectWindowData* data = work->getWindowData();
-                if (work->itemCount >= data->rowCount) {
-                    work->top = work->itemCount - data->rowCount + 1;
-                }
-            } else {
-                work->cursor = 0;
-            }
-        } else if (work->cursor >= work->itemCount) {
-            if (prev == work->itemCount - 1 && downTrig) {
-                work->cursor = 0;
-            } else {
-                work->cursor = work->itemCount - 1;
+        SelectWindow* win = g_Manager->m_SelectWindow;
+        win->m_Layer.show();
+        win->m_Layer.update();
+        const UISelectWindowData* data = g_Manager->m_SelectWindow->m_Work->getWindowData();
+        if (data->pad_58[0] != 0) {
+            if (Explain* explain = g_Manager->m_Explain) {
+                explain->m_InRequested = true;
+                explain->m_Layer.playAnim("Wdw_Explain_In", 2, false, false, false);
+                explain->m_Ending = false;
+                explain->m_Shown = true;
+                explain->m_Layer.m_Model->m_Translate = math::Vec3(0.0f, 0.0f, 100.0f)._v;
             }
         }
-        if (work->cursor < work->top) {
-            work->top = work->cursor;
-        } else {
-            const UISelectWindowData* data = work->getWindowData();
-            if (work->cursor - work->top > data->rowCount - 3) {
-                if (work->top < work->itemCount - data->rowCount + 1) {
-                    work->top++;
-                }
-            }
-        }
-        if (work->cursor != prev) {
-            if (upTrig || downTrig) {
-                win->setSeenFlag(prev);
-            }
-            win->updateRowSelect(work->cursor, prev);
-            snd::se::Play("CmdUI", "SE_SYS_Menu_Cursor", snd::Fade(0.0f), 0.0f, 1.0f, 0, 0x10001, 0);
-        }
-        u32 decideMask = (work->getKindIndex() == 6) ? 0x900u : 0x100u;
-        if (trig & decideMask) {
-            win->playRowAnim(prev, "Push", 1, -1);
-            if (work->items[prev].flags & ITEM_DISABLED) {
-                snd::se::Play("CmdUI", "SE_SYS_NG", snd::Fade(0.0f), 0.0f, 1.0f, 0, 0x10001, 0);
-                break;
-            }
-            win->setSelectValue(work->getKindIndex(), prev);
-            if ((trig & 0x900u) == 0x800u) {
-                work->flags |= WORK_PRESS_Y;
-            }
-            PlaySelectDecideSE();
-            work->closeRequests++;
-            break;
-        } else if ((trig & 0x200u) && work->allowCancel) {
-            snd::se::Play("CmdUI", "SE_SYS_Menu_Cancel", snd::Fade(0.0f), 0.0f, 1.0f, 0, 0x10001, 0);
-            work->flags |= WORK_CANCELLED;
-            work->closeRequests++;
-            break;
-        }
-        updateScrollAndCursor();
+        work->closeRequests++;
         break;
     }
     case 5: {
         s32 prev = work->cursor;
-        if (upRep) {
+        if (repeat & 0x10) {
+            work->cursor -= 6;
+        } else if (repeat & 0x20) {
+            work->cursor += 6;
+        } else if (upRep) {
             work->cursor--;
         } else if (downRep) {
             work->cursor++;
         }
-        if (work->cursor < 0) {
-            work->cursor = 0;
-        } else if (work->cursor >= work->itemCount) {
-            work->cursor = work->itemCount - 1;
+        s32 itemCount = work->itemCount;
+        if (work->cursor >= itemCount) {
+            if (prev == itemCount - 1) {
+                // FAKE: __builtin_expect_with_probability (docs/FAKES.md): keeps wrap-to-top inline at +0x6f4 matching main.
+                if (__builtin_expect_with_probability((downTrig || (trig & 0x20)), 1, 0.55)) {
+                    work->cursor = 0;
+                    work->top = 0;
+                } else {
+                    work->cursor = prev;
+                }
+            }
+        } else if (work->cursor < 0) {
+            if (prev == 0) {
+                // FAKE: __builtin_expect_with_probability (docs/FAKES.md): keeps the wrap-to-bottom block inline at +0x690 without inlining getWindowData.
+                if (__builtin_expect_with_probability((upTrig || (trig & 0x10)), 1, 0.55)) {
+                    work->cursor = itemCount - 1;
+                    if (itemCount >= work->getWindowData()->rowCount) {
+                        work->top = work->itemCount - work->getWindowData()->rowCount + 1;
+                    }
+                } else {
+                    work->cursor = 0;
+                }
+            }
         }
-        if (work->cursor == prev &&
-            __builtin_fabsf(static_cast<f32>(work->top) * work->rowHeight - work->scroll) < 2.0f) {
-            u32 decideMask = (work->getKindIndex() == 6) ? 0x900u : 0x100u;
-            if (trig & decideMask) {
-                win->playRowAnim(prev, "Push", 1, -1);
-                if (work->items[prev].flags & ITEM_DISABLED) {
-                    snd::se::Play("CmdUI", "SE_SYS_NG", snd::Fade(0.0f), 0.0f, 1.0f, 0, 0x10001, 0);
+        if (prev < work->cursor) {
+            while (work->cursor - work->top > work->getWindowData()->rowCount - 3) {
+                if (work->top >= work->itemCount - (work->getWindowData()->rowCount - 1)) {
+                    work->cursor = work->itemCount - 1;
                     break;
                 }
-                win->setSelectValue(work->getKindIndex(), prev);
-                if ((trig & 0x900u) == 0x800u) {
-                    work->flags |= WORK_PRESS_Y;
+                work->top++;
+            }
+        } else if (prev > work->cursor) {
+            while (work->cursor <= work->top) {
+                s32 nextTop = work->top - 1;
+                if (nextTop < 0) {
+                    work->cursor = 0;
+                    break;
                 }
-                PlaySelectDecideSE();
-                work->closeRequests++;
-                break;
-            } else if ((trig & 0x200u) && work->allowCancel) {
+                work->top = nextTop;
+            }
+        }
+        if (prev != work->cursor) {
+            g_Manager->m_SelectWindow->m_Layer.playAnim("Cursor_Finger1_Loop", 0, true, false, false);
+            if (upTrig || downTrig) {
+                g_Manager->m_SelectWindow->setSeenFlag(prev);
+            }
+            g_Manager->m_SelectWindow->updateRowSelect(work->cursor, prev);
+            snd::se::Play("CmdUI", "SE_SYS_Menu_Cursor", snd::Fade(0.0f), 0.0f, 1.0f, 0, 0x10001, 0);
+        } else if (__builtin_fabsf(static_cast<f32>(work->top) * work->rowHeight - work->scroll) < 2.0f) {
+            u32 decideMask = (work->getKindIndex() == 6) ? 0x900u : 0x100u;
+            if (pouch::g_PouchData->buttonTrigger & decideMask) {
+                u16 itemFlags = work->items[prev].flags;
+                g_Manager->m_SelectWindow->playRowAnim(prev, "Push", 1, -1);
+                if (itemFlags & ITEM_DISABLED) {
+                    snd::se::Play("CmdUI", "SE_SYS_NG", snd::Fade(0.0f), 0.0f, 1.0f, 0, 0x10001, 0);
+                } else {
+                    g_Manager->m_SelectWindow->setSelectValue(work->getKindIndex(), work->cursor);
+                    if ((pouch::g_PouchData->buttonTrigger & 0x900u) == 0x800u) {
+                        work->flags |= WORK_PRESS_Y;
+                    }
+                    PlaySelectDecideSE();
+                    work->closeRequests++;
+                }
+            } else if ((pouch::g_PouchData->buttonTrigger & 0x200u) && (work->flags & WORK_ADD_ITEM)) {
                 snd::se::Play("CmdUI", "SE_SYS_Menu_Cancel", snd::Fade(0.0f), 0.0f, 1.0f, 0, 0x10001, 0);
                 work->flags |= WORK_CANCELLED;
                 work->closeRequests++;
-                break;
             }
         }
         updateScrollAndCursor();
-        break;
+        return;
     }
     case 6: {
-        if (!win->m_WindowLayer.m_Parts.empty()) {
-            gfx::lct::Locator* pos1 = win->m_WindowLayer.findLocator("Lct_Pos_01");
-            gfx::lct::Locator* pos2 = win->m_WindowLayer.findLocator("Lct_Pos_02");
-            work->basePos = pos1->m_WorldPos;
-            work->rowPos = pos2->m_WorldPos;
-        } else {
-            work->basePos = math::Vec3(0.0f, 0.0f, 0.0f);
-            work->rowPos = math::Vec3(0.0f, 0.0f, 0.0f);
-        }
-        work->rowHeight = work->basePos.get_y() - work->rowPos.get_y();
-        work->hasLayout = true;
-        work->closeRequests++;
-        break;
-    }
-    case 7: {
         if (!work->allowCancel) {
             s32 kind = work->getKindIndex();
             if (kind != 2 && kind != 0x1c) {
                 g_Manager->m_Explain->out(1);
             }
-            work->flags |= WORK_DECIDED;
-        } else {
-            work->closeRequests = 8;
         }
-        updateScrollAndCursor();
-        work->closeRequests++;
-        break;
-    }
-    case 8: {
         work->flags |= WORK_DECIDED;
         updateScrollAndCursor();
         work->closeRequests++;
         break;
     }
+    case 7: {
+        if (work->allowCancel) {
+            work->closeRequests = 8;
+        }
+        updateScrollAndCursor();
+        return;
+    }
+    case 8: {
+        CounterEntry* entries = g_CounterEntries;
+        for (s32 i = 0; i < work->entryCount; i++) {
+            CounterEntry& entry = entries[work->entries[i]];
+            if (entry.flags & COUNTER_ENTRY_ACTIVE) {
+                entry.state = COUNTER_STATE_CLOSE;
+                entry.timer = 0;
+            }
+        }
+        if (pouch::g_PouchData->side == 0) {
+            if (g_StatusWork.flags & 0x10) {
+                g_StatusWork.flags = (g_StatusWork.flags & ~0x21fu) | 5u;
+            } else if (g_StatusWork.flags & 0x1) {
+                g_StatusWork.flags = (g_StatusWork.flags & ~0x20fu) | 5u;
+            }
+            if (g_StatusWork.flags & 0x20) {
+                g_StatusWork.flags = (g_StatusWork.flags & ~0x2fu) | 0xau;
+            } else if (g_StatusWork.flags & 0x2) {
+                g_StatusWork.flags = (g_StatusWork.flags & ~0xfu) | 0xau;
+            }
+        }
+        g_Manager->m_SelectWindow->close();
+        work->closeRequests++;
+        break;
+    }
     case 9: {
-        if (win->m_BuildStep != 1) {
+        if (g_Manager->m_SelectWindow->m_BuildStep != 1) {
             return;
         }
         if (g_CounterEntries[work->titleEntry].flags & COUNTER_ENTRY_ANIMATING) {
             return;
         }
         if (work->entryCount >= 1) {
-            g_CounterEntries[work->titleEntry].flags &= ~1;
+            CounterEntry* entries = g_CounterEntries;
+            entries[work->titleEntry].flags &= ~1;
             for (s32 i = 1; i < work->entryCount; i++) {
-                g_CounterEntries[work->entries[i]].flags &= ~1;
+                entries[work->entries[i]].flags &= ~1;
             }
         }
         work->flags |= 0x5000;
@@ -2200,7 +2249,7 @@ static void SetStayPose(MessageWindowOwner** owner) {
             return;
         }
     }
-    chr->changeAnime(data->m_StayPose, 0.0f, 0, false, false);
+    chr->changeAnime(data->m_StayPose, 0, 0.0f, false, false);
 }
 
 // 0x71009779c0

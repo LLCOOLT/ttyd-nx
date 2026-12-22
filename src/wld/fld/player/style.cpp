@@ -26,6 +26,10 @@ bool Player::isBarrelLift() const {
     return std::string_view(m_Style->m_Name) == "MarioBarrelLift";
 }
 
+bool Player::isYoshiRideFall() const {
+    return (m_Flags->action & ACTION_YOSHI_RIDE_FALL) != 0;
+}
+
 }  // namespace player
 }  // namespace fld
 }  // namespace wld

@@ -83,7 +83,8 @@ void ScissorObj::draw(CommandBuffer& buffer) {
     data->scissor[1] = static_cast<s32>(scaleY * static_cast<f32>(m_Scissor[1]));
     data->scissor[2] = static_cast<s32>(scaleX * static_cast<f32>(m_Scissor[2]));
     data->scissor[3] = static_cast<s32>(scaleY * static_cast<f32>(m_Scissor[3]));
-    buffer.current().SetViewportScissorState(&m_State);
+    buffer.current().SetViewportScissorState(reinterpret_cast<nn::gfx::ViewportScissorState*>(
+        reinterpret_cast<u8*>(m_Scissor) - (offsetof(ScissorObj, m_Scissor) - offsetof(ScissorObj, m_State))));
 }
 
 }  // namespace models

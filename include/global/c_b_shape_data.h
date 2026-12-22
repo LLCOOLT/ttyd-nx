@@ -151,31 +151,11 @@ public:
         return nullptr;
     }
 
-    // The index of the shape `name` in each list (this data's shapes only), or -1.
-    s32 FindAabb(const char* name) const {
-        for (u32 i = 0; i < m_Aabbs.m_Count; i++) {
-            if (strcmp(m_NamePool + m_NameOffsets[i], name) == 0) {
-                return i;
-            }
-        }
-        return -1;
-    }
-    s32 FindObb(const char* name) const {
-        for (u32 i = 0; i < m_Obbs.m_Count; i++) {
-            if (strcmp(m_NamePool + m_NameOffsets[m_Aabbs.m_Count + i], name) == 0) {
-                return i;
-            }
-        }
-        return -1;
-    }
-    s32 FindHull(const char* name) const {
-        for (u32 i = 0; i < m_Hulls.m_Count; i++) {
-            if (strcmp(m_NamePool + m_NameOffsets[m_Obbs.m_Count + m_Aabbs.m_Count + i], name) == 0) {
-                return i;
-            }
-        }
-        return -1;
-    }
+    // The index of the shape `name` in each list (this data's shapes only), or -1. Defined in
+    // c_collision_scene.cpp: SetDisableMeshCollision needs them inlined at the link only.
+    s32 FindAabb(const char* name) const;
+    s32 FindObb(const char* name) const;
+    s32 FindHull(const char* name) const;
     // The index of the first shape of collision group `group` in each list, or -1.
     s32 FindAabbGroup(u16 group) const {
         for (u32 i = 0; i < m_Aabbs.m_Count; i++) {

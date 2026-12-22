@@ -294,11 +294,12 @@ struct WorldSphere : nn::g3d::Sphere {
 
 // One of the model's stencil shadows (0x1c bytes; chr::SetStencilShadow*).
 struct StencilShadow {
+    StencilShadow() : m_InvertsLength(false) {}
     // Which "ShadowType" the bone gave: 3, 4, 2 and 5 set flags 0-3 (one of them).
     bool m_Kinds[4] = {};  // 0x00
     // The shadow is cast the other way: DefaultObj::calcView hands -m_Length on (provisional name).
-    bool m_InvertsLength = false;  // 0x04
-    u8 pad_5[0x8 - 0x5];
+    u32 m_InvertsLength : 8;  // 0x04
+    u32 pad_5 : 24;
     s32 m_BoneIndex;           // 0x08: the bone the shadow follows
     f32 m_Length = 6.0f;       // 0x0c: 0.5 to 1000
     f32 m_Darkness = 0.5f;     // 0x10: 0 to 1

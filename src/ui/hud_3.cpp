@@ -159,6 +159,19 @@ void winTabInit(WinWork* wp) {
 
 namespace {
 
+// SetMenuPos at a place built by the caller, and the same for a layer that is not a menu.
+inline void SetMenuPos(s32 menu, const math::Vec3& pos) {
+    if (static_cast<u32>(menu) < WIN_MENU_COUNT && !g_WinModel.m_Menus[menu].m_Parts.empty() &&
+        g_WinModel.m_Menus[menu].m_Model != nullptr) {
+        g_WinModel.m_Menus[menu].m_Model->m_Translate = pos._v;
+    }
+}
+inline void SetLayerPos(Layer* layer, const math::Vec3& pos) {
+    if (!layer->m_Parts.empty() && layer->m_Model != nullptr) {
+        layer->m_Model->m_Translate = pos._v;
+    }
+}
+
 // Draws the menu on sheet `sheet`.
 inline void DispSheet(s32 camera, WinWork* wp, s32 sheet) {
     const WinSheet& at = wp->sheets[sheet];
@@ -173,7 +186,7 @@ inline void DispSheet(s32 camera, WinWork* wp, s32 sheet) {
     case WIN_MENU_ITEM: {
         f32 x = at.x;
         f32 y = at.y;
-        SetMenuPos(WIN_MENU_ITEM, x, y, z);
+        SetMenuPos(WIN_MENU_ITEM, math::Vec3(x, y, z));
         winItemDisp(wp, WIN_ITEM_LIST_ITEM, x, y);
         winItemDisp(wp, WIN_ITEM_LIST_KEY, x, y);
         break;
@@ -184,12 +197,9 @@ inline void DispSheet(s32 camera, WinWork* wp, s32 sheet) {
     case WIN_MENU_LOG: {
         f32 x = at.x;
         f32 y = at.y;
-        SetMenuPos(WIN_MENU_LOG, x, y, z);
-        Layer& enemies = g_WinModel.m_LogListEnemy;
-        if ((wp->logState == 2 || wp->logState == 10) && !enemies.m_Parts.empty() &&
-            enemies.m_Model != nullptr) {
-            float32x4_t pos = {x, y, 121.0f, 0.0f};
-            enemies.m_Model->m_Translate = pos;
+        SetMenuPos(WIN_MENU_LOG, math::Vec3(x, y, z));
+        if (wp->logState == 2 || wp->logState == 10) {
+            SetLayerPos(&g_WinModel.m_LogListEnemy, math::Vec3(x, y, 121.0f));
         }
         break;
     }
@@ -199,9 +209,21 @@ inline void DispSheet(s32 camera, WinWork* wp, s32 sheet) {
     }
 }
 
+// SetPartLabel with the label read only once the text node is being written.
+inline void SetSortLabel(Layer* layer, const char* part, const char* node, const WinSortData& data) {
+    UI* ui = layer->findUI(part, node);
+    if (ui != nullptr) {
+        msg::TextWriter* writer = ui->m_TextPane.operator->()->m_Writer.get();
+        writer->StartPrint();
+        writer->resetCursor();
+        msg::CalcLabelWidth(writer, data.label);
+        writer->EndPrint();
+    }
+}
+
 }  // namespace
 
-// 0x71004a0290
+// 0x71004a04c0
 void winRootDisp(s32 camera, WinWork* wp) {
     if (wp->state == 0) {
         return;
@@ -209,31 +231,36 @@ void winRootDisp(s32 camera, WinWork* wp) {
     // Back to front. A sheet is drawn unless it is not used (timer -1), the one in front of it is
     // still coming in (100), or it is turning over (10, 11).
     #pragma clang loop unroll(full)
-    for (s32 sheet = 5; sheet > 0; sheet--) {
+    for (s32 sheet = 5; sheet >= 0; sheet--) {
         const WinSheet& at = wp->sheets[sheet];
-        if (at.timer != -1 && wp->sheets[sheet - 1].timer != 100 && (at.timer & ~1) != 10) {
-            DispSheet(camera, wp, sheet);
+        if (at.timer == -1) {
+            continue;
         }
+        if (sheet > 0 && (wp->sheets[sheet - 1].timer == 100 || (at.timer & ~1) == 10)) {
+            continue;
+        }
+        DispSheet(camera, wp, sheet);
     }
-    DispSheet(camera, wp, 0);
     // The sort window's button texts.
     Layer* sort = g_Manager->findBind("Wdw_Sort");
     if (sort != nullptr) {
         for (s32 i = 0; i < wp->sortCount; i++) {
             std::string button = winSortButtonName(wp->sortCount, i);
-            const char* msg = g_WinSortData[wp->sortKind][i].msg;
-            SetPartLabel(sort, button.c_str(), "Txt_Btn", msg);
-            SetPartLabel(sort, button.c_str(), "Txt_Btn_Sdw", msg);
+            const WinSortData& data = g_WinSortData[wp->sortKind][i];
+            SetSortLabel(sort, button.c_str(), "Txt_Btn", data);
+            SetSortLabel(sort, button.c_str(), "Txt_Btn_Sdw", data);
         }
     }
     // The cursor finger, while the menu takes input and the open sheet is in place.
     Layer& finger = g_WinModel.m_CursorFinger;
-    if ((wp->flags & WIN_CLOSING) != 0 || wp->sheets[0].timer != 100) {
+    if ((wp->flags & WIN_CLOSING) != 0 || g_WinWork.sheets[0].timer != 100) {
         finger.hide();
     } else {
         if (finger.m_Model != nullptr) {
-            // TODO: main reads WinWork + 0x1c8, 0x1cc and 0x1d0 here; check against cursorX/Y.
-            float32x4_t pos = {wp->cursorX + 2.0f, wp->cursorY - 2.0f, wp->logWindowOffset, 0.0f};
+            // The place winRootMain slides the finger to (its cursorPosX and cursorPosY).
+            f32 y = wp->mailSaveCursorY - 2.0f;
+            f32 x = wp->mailSaveCursorX + 0.0f + 2.0f;
+            float32x4_t pos = {x, y, wp->logWindowOffset, 0.0f};
             finger.m_Model->m_Translate = pos;
         }
         finger.show();
@@ -252,8 +279,9 @@ inline s32& TabTimer(WinTab& t) { return t.timer; }
 inline s32& SheetStep(WinSheet& s) { return *reinterpret_cast<s32*>(s.pad_10); }
 inline s32 CountBadges() {
     s32 n = 0;
+    const std::string* badges = pouch::g_PouchData->haveBadges;
     for (s32 i = 0; i < pouch::BADGE_COUNT; i++) {
-        if (pouch::g_PouchData->haveBadges[i] != "ITEM_NULL") {
+        if (badges[i] != "ITEM_NULL") {
             n++;
         }
     }
@@ -273,15 +301,17 @@ s32 winRootMain(WinWork* wp) {
     s32 result = 0;
     switch (wp->state) {
     case WIN_STATE_OPEN: {
-        gfx::SceneDrawEvent ev;
-        ev.m_Width = 1.0f;
-        ev.m_Height = 8.0f;
-        ev.m_Param0 = 8.0f;
-        ev.m_Param2 = 0.75f;
-        ev.m_Arg = 6;
         g_Wld->m_GfxObj->m_Scenes[0].m_Scene2dEarly->m_HideFlags |= 1;
         g_Wld->m_GfxObj->m_Scenes[1].m_Scene2dEarly->m_HideFlags |= 1;
-        gfx::g_Manager->m_Renderer->sendEvent(0xe, &ev);
+        {
+            gfx::SceneDrawEvent ev;
+            ev.m_Width = 1.0f;
+            ev.m_Height = 8.0f;
+            ev.m_Param0 = 8.0f;
+            ev.m_Param2 = 0.75f;
+            ev.m_Arg = 6;
+            gfx::g_Manager->m_Renderer->sendEvent(0xe, &ev);
+        }
         snd::g_GogoS->PauseMenuIn(0.0f, snd::data::GetDefineData("SND_VOLUME_MENU_BGM")->value.f);
         winMenuIn(wp);
         wp->partyChanged = 0;
@@ -293,11 +323,9 @@ s32 winRootMain(WinWork* wp) {
         wp->tabs[0].msg = "msg_menu_mario";
         wp->tabCount = 1;
 
-        bool haveBadge = false;
         pouch::GswEvent event;
-        if (static_cast<u32>(event.CompareNo(as::string("STG0_17").c_str())) >= 2) {
-            haveBadge = CountBadges() > 0;
-        }
+        bool haveBadge =
+            static_cast<u32>(event.CompareNo(as::string("STG0_17").c_str())) >= 2 && CountBadges() > 0;
 
         s32 partyCount = 0;
         for (s32 i = 1; i < pouch::PARTY_COUNT; i++) {
@@ -397,65 +425,50 @@ s32 winRootMain(WinWork* wp) {
             wp->sortTypes[i] = 0;
         }
         wp->state = WIN_STATE_TABS;
-        switch (wp->tabs[wp->tab].menu) {
+        switch (wp->openPage) {
         case WIN_MENU_MARIO:
             winMarioInit(wp);
             break;
         case WIN_MENU_PARTY:
             winPartyInit(wp);
+            wp->state = WIN_STATE_MENU + WIN_MENU_PARTY;
+            wp->flags |= 0x4000;
             break;
         case WIN_MENU_ITEM:
             winItemInit(wp);
+            wp->state = WIN_STATE_MENU + WIN_MENU_ITEM;
+            wp->flags |= 0x4000;
             break;
         case WIN_MENU_BADGE:
             winBadgeInit(wp);
+            wp->state = WIN_STATE_MENU + WIN_MENU_BADGE;
+            wp->flags |= 0x4000;
             break;
         case WIN_MENU_LOG:
             winLogInit(wp);
+            wp->state = WIN_STATE_MENU + WIN_MENU_LOG;
+            wp->flags |= 0x4000;
             break;
         }
         winTabInit(wp);
+        *reinterpret_cast<bool*>(wp->pad_34 + 12) = true;
         break;
     }
+    case 1:
+        if (wp->sheets[wp->tab].timer == 100) {
+            wp->state = WIN_STATE_TABS;
+        }
+        break;
     case WIN_STATE_TABS:
         if (wp->trigger & (WIN_KEY_B | WIN_KEY_PAD_LEFT)) {
             if (wp->sheets[0].timer == 100) {
                 wp->state = 20;
             }
         } else if (wp->trigger & WIN_KEY_A) {
-            if (wp->sheets[0].timer == 100) {
-                switch (wp->tabs[wp->tab].menu) {
-                case WIN_MENU_MARIO:
-                    winMarioInit(wp);
-                    wp->state = WIN_STATE_MENU + WIN_MENU_MARIO;
-                    break;
-                case WIN_MENU_PARTY:
-                    winPartyInit(wp);
-                    wp->state = WIN_STATE_MENU + WIN_MENU_PARTY;
-                    break;
-                case WIN_MENU_ITEM:
-                    winItemInit(wp);
-                    wp->state = WIN_STATE_MENU + WIN_MENU_ITEM;
-                    break;
-                case WIN_MENU_BADGE:
-                    winBadgeInit(wp);
-                    wp->state = WIN_STATE_MENU + WIN_MENU_BADGE;
-                    break;
-                case WIN_MENU_LOG:
-                    winLogInit(wp);
-                    wp->state = WIN_STATE_MENU + WIN_MENU_LOG;
-                    break;
-                case WIN_MENU_SETTING:
-                    wp->state = WIN_STATE_MENU + WIN_MENU_SETTING;
-                    break;
-                }
-                wp->flags |= 0x4000;
-                winTabInit(wp);
-                *reinterpret_cast<bool*>(wp->pad_34 + 12) = true;
-            }
-        } else if (wp->repeat & WIN_KEY_STICK_LEFT) {
+            winTabInit(wp);
+        } else if (wp->stickRepeat & WIN_KEY_STICK_LEFT) {
             winTabPrev(wp);
-        } else if (wp->repeat & WIN_KEY_STICK_RIGHT) {
+        } else if (wp->stickRepeat & WIN_KEY_STICK_RIGHT) {
             winTabNext(wp);
         }
         break;
@@ -492,9 +505,11 @@ s32 winRootMain(WinWork* wp) {
         break;
     case 20: {
         winMenuOut(wp);
-        gfx::SceneDrawEvent ev;
-        ev.m_Arg = 1;
-        gfx::g_Manager->m_Renderer->sendEvent(0xe, &ev);
+        {
+            gfx::SceneDrawEvent ev;
+            ev.m_Arg = 1;
+            gfx::g_Manager->m_Renderer->sendEvent(0xe, &ev);
+        }
         u32 idx = g_Wld->m_GfxObj->m_SceneIndex;
         g_Wld->m_GfxObj->m_Scenes[0].m_Scene2dEarly->m_HideFlags =
             (g_Wld->m_GfxObj->m_Scenes[0].m_Scene2dEarly->m_HideFlags & ~1) | idx;
@@ -511,21 +526,29 @@ s32 winRootMain(WinWork* wp) {
         }
         if (wld::fld::player::Player* mario = wld::fld::g_Manager->m_PlayerManager->find("mario")) {
             s32 goldCount = 0;
+            const std::string* badges = pouch::g_PouchData->equipBadges;
             for (s32 i = 0; i < pouch::BADGE_COUNT; i++) {
-                if (std::strcmp(pouch::g_PouchData->equipBadges[i].c_str(), "ITEM_BADGE_SUPER_EMBLEM_GOLD") == 0) {
+                if (badges[i] == "ITEM_BADGE_SUPER_EMBLEM_GOLD") {
                     goldCount++;
                 }
             }
             wld::chr::pera_model::SetEffectEnable(&mario->m_ModelLoads, gfx::models::PeraChara::EFFECT_TYPE_GOLD,
                                                   goldCount > 0);
         }
-        if (!g_WinModel.m_Fade.m_Parts.empty() && !g_WinModel.m_Fade.isPartAnimEnd(nullptr, 0)) {
-            break;
+        if (wld::fld::player::Player* mario = wld::fld::g_Manager->m_PlayerManager->find("mario")) {
+            wld::chr::color::SetGoldTexture(wld::chr::ChrHandle(mario));
+        }
+        if (!g_WinModel.m_Fade.m_Parts.empty()) {
+            gfx::ModelAnim* anim = g_WinModel.m_Fade.m_Model->m_Obj->m_AnimSet->m_Anims[0].get();
+            if (anim != nullptr && !anim->isEnd()) {
+                break;
+            }
         }
         snd::g_GogoS->ResumeMenuOut(snd::data::GetDefineData("SND_FADE_MENU_OUT")->value.f);
         s32 musicCount = 0;
+        const std::string* badges = pouch::g_PouchData->equipBadges;
         for (s32 i = 0; i < pouch::BADGE_COUNT; i++) {
-            if (std::strcmp(pouch::g_PouchData->equipBadges[i].c_str(), "ITEM_BADGE_MUSIC_CHANGE") == 0) {
+            if (badges[i] == "ITEM_BADGE_MUSIC_CHANGE") {
                 musicCount++;
             }
         }
@@ -541,9 +564,8 @@ s32 winRootMain(WinWork* wp) {
             snd::g_GogoS->ResetBadgeBGM();
         }
         wp->state++;
-        break;
     }
-    case 21: {
+    default: {
         if (void** p = *reinterpret_cast<void***>(wp->pad_34 + 4)) {
             if (*p != nullptr) {
                 operator delete(*p);
@@ -553,8 +575,11 @@ s32 winRootMain(WinWork* wp) {
             *reinterpret_cast<void**>(wp->pad_34 + 4) = nullptr;
         }
         *reinterpret_cast<bool*>(wp->pad_34 + 12) = false;
-        if (!g_WinModel.m_Fade.m_Parts.empty() && !g_WinModel.m_Fade.isPartAnimEnd(nullptr, 0)) {
-            break;
+        if (!g_WinModel.m_Fade.m_Parts.empty()) {
+            gfx::ModelAnim* anim = g_WinModel.m_Fade.m_Model->m_Obj->m_AnimSet->m_Anims[0].get();
+            if (anim != nullptr && !anim->isEnd()) {
+                break;
+            }
         }
         winModelHide();
         winMarioExit();
@@ -585,8 +610,9 @@ s32 winRootMain(WinWork* wp) {
         }
         menuTextState = 10;
         s32 musicCount = 0;
+        const std::string* badges = pouch::g_PouchData->equipBadges;
         for (s32 i = 0; i < pouch::BADGE_COUNT; i++) {
-            if (std::strcmp(pouch::g_PouchData->equipBadges[i].c_str(), "ITEM_BADGE_MUSIC_CHANGE") == 0) {
+            if (badges[i] == "ITEM_BADGE_MUSIC_CHANGE") {
                 musicCount++;
             }
         }
@@ -600,8 +626,11 @@ s32 winRootMain(WinWork* wp) {
 
     if (wp->state >= WIN_STATE_MENU && wp->state <= WIN_STATE_MENU + WIN_MENU_SETTING) {
         s32 lock = wp->lockCount - 1;
-        if (wp->lockCount < 0) {
+        if (lock < 0) {
             lock = 0;
+            if (wp->lockCount < 0) {
+                wp->lockCount = 0;
+            }
         } else {
             wp->lockCount = lock;
         }
@@ -623,7 +652,6 @@ s32 winRootMain(WinWork* wp) {
         }
     }
 
-    s32 step = static_cast<s32>(pouch::g_PouchData->fieldTimeStep);
     for (s32 i = 0; i < 6; i++) {
         WinTab& tab = wp->tabs[i];
         switch (TabState(tab)) {
@@ -634,34 +662,34 @@ s32 winRootMain(WinWork* wp) {
             TabState(tab) = 1;
             break;
         case 1:
-            TabTimer(tab) -= step;
+            TabTimer(tab) -= static_cast<s32>(pouch::g_PouchData->fieldTimeStep);
             if (TabTimer(tab) < 0) {
                 TabTimer(tab) = 0;
                 TabState(tab)++;
             }
             break;
         case 2:
-            tab.y = IntplValue(180.0f, 300.0f, 0, TabTimer(tab), 10, false);
-            TabTimer(tab) += step;
+            tab.y = IntplValue(300.0f, 185.0f, 11, TabTimer(tab), 10, false);
+            TabTimer(tab) += static_cast<s32>(pouch::g_PouchData->fieldTimeStep);
             if (TabTimer(tab) >= 11) {
                 TabState(tab)++;
             }
             break;
         case 10:
-            tab.y = IntplValue(300.0f, 185.0f, 0, TabTimer(tab), 10, false);
-            TabTimer(tab) += step;
-            if (TabTimer(tab) >= 11) {
+            TabTimer(tab) = 16 - i * 4;
+            TabState(tab) = 11;
+            break;
+        case 11:
+            TabTimer(tab) -= static_cast<s32>(pouch::g_PouchData->fieldTimeStep);
+            if (TabTimer(tab) < 0) {
+                TabTimer(tab) = 0;
                 TabState(tab)++;
             }
             break;
-        case 11:
-            TabTimer(tab) = 16 - i * 4;
-            TabState(tab) = 12;
-            break;
         case 12:
-            TabTimer(tab) -= step;
-            if (TabTimer(tab) < 0) {
-                TabTimer(tab) = 0;
+            tab.y = IntplValue(180.0f, 300.0f, 11, TabTimer(tab), 10, false);
+            TabTimer(tab) += static_cast<s32>(pouch::g_PouchData->fieldTimeStep);
+            if (TabTimer(tab) >= 11) {
                 TabState(tab)++;
             }
             break;
@@ -676,7 +704,7 @@ s32 winRootMain(WinWork* wp) {
             sheet.timer = 1;
             break;
         case 1:
-            SheetStep(sheet) += step;
+            SheetStep(sheet) += static_cast<s32>(pouch::g_PouchData->fieldTimeStep);
             if (SheetStep(sheet) >= 31) {
                 if (g_WinWork.sheets[i].menu == WIN_MENU_BADGE) {
                     if (CountBadges() < 1) {
@@ -684,15 +712,10 @@ s32 winRootMain(WinWork* wp) {
                     } else {
                         g_WinWork.flags &= ~WIN_CLOSING;
                     }
-                    sheet.timer = 100;
-                } else {
-                    if (g_WinWork.useItem - 201U < 2) {
-                        sheet.timer = 100;
-                    } else {
-                        g_WinWork.flags &= ~WIN_CLOSING;
-                        sheet.timer = 100;
-                    }
+                } else if (g_WinWork.useItem - 201U >= 2) {
+                    g_WinWork.flags &= ~WIN_CLOSING;
                 }
+                sheet.timer = 100;
             }
             break;
         case 10:
@@ -700,7 +723,7 @@ s32 winRootMain(WinWork* wp) {
             sheet.timer = 11;
             break;
         case 11:
-            SheetStep(sheet) += step;
+            SheetStep(sheet) += static_cast<s32>(pouch::g_PouchData->fieldTimeStep);
             if (SheetStep(sheet) > 16) {
                 sheet.timer = -1;
             }
@@ -710,7 +733,7 @@ s32 winRootMain(WinWork* wp) {
             sheet.timer = 21;
             break;
         case 21:
-            SheetStep(sheet) += step;
+            SheetStep(sheet) += static_cast<s32>(pouch::g_PouchData->fieldTimeStep);
             if (SheetStep(sheet) >= 25) {
                 if (g_WinWork.sheets[i].menu == WIN_MENU_BADGE) {
                     if (CountBadges() < 1) {
@@ -718,15 +741,10 @@ s32 winRootMain(WinWork* wp) {
                     } else {
                         g_WinWork.flags &= ~WIN_CLOSING;
                     }
-                    sheet.timer = 100;
-                } else {
-                    if (g_WinWork.useItem - 201U < 2) {
-                        sheet.timer = 100;
-                    } else {
-                        g_WinWork.flags &= ~WIN_CLOSING;
-                        sheet.timer = 100;
-                    }
+                } else if (g_WinWork.useItem - 201U >= 2) {
+                    g_WinWork.flags &= ~WIN_CLOSING;
                 }
+                sheet.timer = 100;
             }
             break;
         case 30:
@@ -734,7 +752,7 @@ s32 winRootMain(WinWork* wp) {
             sheet.timer = 31;
             break;
         case 31:
-            SheetStep(sheet) += step;
+            SheetStep(sheet) += static_cast<s32>(pouch::g_PouchData->fieldTimeStep);
             if (SheetStep(sheet) >= 25) {
                 if (g_WinWork.sheets[i].menu == WIN_MENU_BADGE) {
                     if (CountBadges() < 1) {
@@ -742,15 +760,10 @@ s32 winRootMain(WinWork* wp) {
                     } else {
                         g_WinWork.flags &= ~WIN_CLOSING;
                     }
-                    sheet.timer = 100;
-                } else {
-                    if (g_WinWork.useItem - 201U < 2) {
-                        sheet.timer = 100;
-                    } else {
-                        g_WinWork.flags &= ~WIN_CLOSING;
-                        sheet.timer = 100;
-                    }
+                } else if (g_WinWork.useItem - 201U >= 2) {
+                    g_WinWork.flags &= ~WIN_CLOSING;
                 }
+                sheet.timer = 100;
             }
             break;
         case 40:
@@ -758,7 +771,7 @@ s32 winRootMain(WinWork* wp) {
             sheet.timer = 41;
             break;
         case 41:
-            SheetStep(sheet) += step;
+            SheetStep(sheet) += static_cast<s32>(pouch::g_PouchData->fieldTimeStep);
             if (SheetStep(sheet) >= 17) {
                 sheet.timer = -1;
             }
@@ -771,9 +784,10 @@ s32 winRootMain(WinWork* wp) {
         menuTextX = -1920.0f;
         menuTextY = -170.0f;
         menuTextState = 1;
+        menuTextTimer = 0;
         break;
     case 1:
-        menuTextX = IntplValue(-576.0f, 0.0f, 0, menuTextTimer++, 16, false);
+        menuTextX = IntplValue(-1920.0f, 0.0f, 11, menuTextTimer++, 16, false);
         if (menuTextTimer >= 17) {
             menuTextState++;
         }
@@ -790,7 +804,11 @@ s32 winRootMain(WinWork* wp) {
         break;
     }
     case 10:
-        menuTextX = IntplValue(0.0f, -576.0f, 0, menuTextTimer++, 16, false);
+        menuTextState = 11;
+        menuTextTimer = 0;
+        break;
+    case 11:
+        menuTextX = IntplValue(0.0f, -1920.0f, 11, menuTextTimer++, 16, false);
         if (menuTextTimer >= 17) {
             menuTextState++;
         }
@@ -817,18 +835,42 @@ s32 winRootMain(WinWork* wp) {
     winLogMain2(wp);
 
     if (wp->sortBusy == 2) {
-        winSortMain(wp, wp->trigger, wp->repeat);
+        winSortMain(wp, wp->trigger, wp->stickRepeat);
     } else if (wp->sortBusy == 1) {
         Layer* sort = g_Manager->findBind("Wdw_Sort");
-        if (sort == nullptr || sort->m_Parts.empty() || sort->isPartAnimEnd(nullptr, 0)) {
-            g_WinWork.flags &= ~WIN_CLOSING;
-            wp->sortBusy = 2;
+        if (sort != nullptr) {
+            bool ended = sort->m_Parts.empty();
+            if (!ended) {
+                gfx::ModelAnim* anim = sort->m_Model->m_Obj->m_AnimSet->m_Anims[1].get();
+                ended = (anim == nullptr || anim->isEnd());
+            }
+            if (ended) {
+                g_WinWork.flags &= ~WIN_CLOSING;
+                wp->sortBusy = 2;
+            }
         }
         winSortMain(wp, 0, 0);
     }
 
+    s32 step = static_cast<s32>(pouch::g_PouchData->fieldTimeStep);
     if (step > 0) {
-        if (wp->state >= 20) {
+        if (wp->state < 20) {
+            if (wp->flags & 0x4000) {
+                for (s32 i = 0; i < step; i++) {
+                    cursorPosX += wp->cursorX - cursorPosX;
+                    cursorPosY += wp->cursorY - cursorPosY;
+                    wp->sortX += (wp->sortToX - wp->sortX) * 0.25f;
+                    wp->sortY += (wp->sortToY - wp->sortY) * 0.25f;
+                }
+            } else {
+                for (s32 i = 0; i < step; i++) {
+                    cursorPosX += wp->cursorX - cursorPosX;
+                    cursorPosY += (wp->cursorY + (wp->tabs[wp->tab].y - 185.0f)) - cursorPosY;
+                    wp->sortX += (wp->sortToX - wp->sortX) * 0.25f;
+                    wp->sortY += (wp->sortToY - wp->sortY) * 0.25f;
+                }
+            }
+        } else {
             for (s32 i = 0; i < step; i++) {
                 if (cursorPosY <= 180.0f) {
                     cursorPosX += (wp->cursorX + wp->sheets[0].x) - cursorPosX;
@@ -837,20 +879,6 @@ s32 winRootMain(WinWork* wp) {
                     cursorPosX += wp->cursorX - cursorPosX;
                     cursorPosY += (wp->cursorY + (wp->tabs[wp->tab].y - 185.0f)) - cursorPosY;
                 }
-                wp->sortX += (wp->sortToX - wp->sortX) * 0.25f;
-                wp->sortY += (wp->sortToY - wp->sortY) * 0.25f;
-            }
-        } else if (wp->flags & 0x4000) {
-            for (s32 i = 0; i < step; i++) {
-                cursorPosX += wp->cursorX - cursorPosX;
-                cursorPosY += wp->cursorY - cursorPosY;
-                wp->sortX += (wp->sortToX - wp->sortX) * 0.25f;
-                wp->sortY += (wp->sortToY - wp->sortY) * 0.25f;
-            }
-        } else {
-            for (s32 i = 0; i < step; i++) {
-                cursorPosX += wp->cursorX - cursorPosX;
-                cursorPosY += (wp->cursorY + (wp->tabs[wp->tab].y - 185.0f)) - cursorPosY;
                 wp->sortX += (wp->sortToX - wp->sortX) * 0.25f;
                 wp->sortY += (wp->sortToY - wp->sortY) * 0.25f;
             }
@@ -1592,29 +1620,9 @@ void winPlayTypeAnim(BindModel* model, const std::string& name, const std::strin
     model->m_Obj->m_AnimSet->play((name + "_Type_" + type).c_str(), 0, 0);
 }
 
-namespace {
-
-// The model of menu `menu`'s part on locator `part` (its own model when null), or null.
-inline BindModel* FindMenuModel(s32 menu, const char* part) {
-    Layer& layer = g_WinModel.m_Menus[menu];
-    if (!layer.m_Parts.empty()) {
-        if (part == nullptr) {
-            return layer.m_Model;
-        }
-        for (const std::pair<gfx::lct::Locator* const, BindModel*>& entry : layer.m_PartModels) {
-            if (std::strcmp(part, entry.first->m_Name) == 0) {
-                return entry.second;
-            }
-        }
-    }
-    return nullptr;
-}
-
-}  // namespace
-
 void winMenuScrollBar(WinWork* wp, s32 menu, const char* part, s32 top, s32 count, s32 visible,
                       std::string name) {
-    winScrollBar(FindMenuModel(menu, part), top, count, visible, name);
+    winScrollBar(winGetMenuModel(wp, menu, part), top, count, visible, name);
 }
 
 // 0x71004a17e0

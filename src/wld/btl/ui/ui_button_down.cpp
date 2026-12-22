@@ -100,69 +100,77 @@ void UIButtonDown::draw() {
             s32 count = ac->m_Params[2];
             // Each button's face (the frames of AC_Parts_Key: A, B, X, Y, L, R).
             for (s32 i = 0; i < count; i++) {
-                u32 key = ac->m_ButtonDownKeys[i];
-                if (key == 0) {
+                UIButtonDownKey& key = m_Keys[i];
+                u32 pad = ac->m_ButtonDownKeys[i];
+                if (pad == 0) {
                     continue;
                 }
                 if ((ac->m_Flag & 1) && i > ac->m_OutputParams[0]) {
                     continue;
                 }
-                switch (key) {
+                switch (pad) {
                 case BTLPAD_A:
-                    m_Keys[i].m_Button->setAnimeFrame(0.0f, 0);
+                    key.m_Button->setAnimeFrame(0.0f, 0);
                     break;
                 case BTLPAD_B:
-                    m_Keys[i].m_Button->setAnimeFrame(1.0f, 0);
+                    key.m_Button->setAnimeFrame(1.0f, 0);
                     break;
                 case BTLPAD_X:
-                    m_Keys[i].m_Button->setAnimeFrame(2.0f, 0);
+                    key.m_Button->setAnimeFrame(2.0f, 0);
                     break;
                 case BTLPAD_Y:
-                    m_Keys[i].m_Button->setAnimeFrame(3.0f, 0);
+                    key.m_Button->setAnimeFrame(3.0f, 0);
                     break;
                 case BTLPAD_TRIGGERLEFT:
-                    m_Keys[i].m_Button->setAnimeFrame(4.0f, 0);
+                    key.m_Button->setAnimeFrame(4.0f, 0);
                     break;
                 case BTLPAD_TRIGGERRIGHT:
-                    m_Keys[i].m_Button->setAnimeFrame(5.0f, 0);
+                    key.m_Button->setAnimeFrame(5.0f, 0);
                     break;
                 }
             }
             for (s32 i = 0; i < count; i++) {
-                s32 result = ac->m_ButtonDownResults[i];
+                UIButtonDownKey& key = m_Keys[i];
                 if (i == ac->m_ButtonDownIndex) {
-                    m_Keys[i].m_Button->changeAnime("AC_Parts_Key_Pressed", 1, 0, 0.0f);
+                    key.m_Button->changeAnime("AC_Parts_Key_Pressed", 1, 0, 0.0f);
                 }
-                if (result != 0 || ac->m_ResultAC == 4 || ac->m_ResultAC == 2) {
-                    if (ac->m_ButtonDownResults[i] != 0) {
-                        m_Keys[i].m_Button->changeAnime("AC_Parts_Key_Pressed", 1, 0, 0.0f);
-                    }
+                if (ac->m_ButtonDownResults[i] != 0) {
+                    key.m_Button->changeAnime("AC_Parts_Key_Pressed", 1, 0, 0.0f);
                     if (ac->m_ButtonDownResults[i] == 1) {
-                        if (!m_Keys[i].m_Check->isShow()) {
+                        if (!key.m_Check->isShow()) {
                             if (ac->m_Params[3] == -4) {
                                 snd::se::Play("ok", "SE_BTL_SYS_OK", snd::Fade(0.0f), 0.0f, 1.0f);
                             } else {
                                 snd::se::Play("ok", "SE_BTL_SYS_OK", snd::Fade(0.0f), 0.0f, 1.0f);
                             }
                         }
-                        m_Keys[i].m_Button->changeAnime("AC_Parts_Key_Glow", 3, 0, 0.0f);
-                        m_Keys[i].m_Check->changeAnime("AC_Parts_Check_Maru", 1, 0, 0.0f);
-                        m_Keys[i].m_Check->show();
+                        key.m_Button->changeAnime("AC_Parts_Key_Glow", 3, 0, 0.0f);
+                        key.m_Check->changeAnime("AC_Parts_Check_Maru", 1, 0, 0.0f);
+                        key.m_Check->show();
                     } else {
                         // A wrong button ends the display.
-                        if (!m_Keys[i].m_Check->isShow()) {
+                        if (!key.m_Check->isShow()) {
                             snd::se::Play("ok", "SE_BTL_SYS_NG", snd::Fade(0.0f), 0.0f, 1.0f);
                         }
-                        m_Keys[i].m_Button->changeAnime("AC_Parts_Key_Default", 1, 0, 0.0f);
-                        m_Keys[i].m_Check->changeAnime("AC_Parts_Check_Batsu", 1, 0, 0.0f);
-                        m_Keys[i].m_Check->show();
+                        key.m_Button->changeAnime("AC_Parts_Key_Default", 1, 0, 0.0f);
+                        key.m_Check->changeAnime("AC_Parts_Check_Batsu", 1, 0, 0.0f);
+                        key.m_Check->show();
                         break;
                     }
+                } else if (ac->m_ResultAC == 4 || ac->m_ResultAC == 2) {
+                    // So does the end of the command before this button.
+                    if (!key.m_Check->isShow()) {
+                        snd::se::Play("ok", "SE_BTL_SYS_NG", snd::Fade(0.0f), 0.0f, 1.0f);
+                    }
+                    key.m_Button->changeAnime("AC_Parts_Key_Default", 1, 0, 0.0f);
+                    key.m_Check->changeAnime("AC_Parts_Check_Batsu", 1, 0, 0.0f);
+                    key.m_Check->show();
+                    break;
                 }
                 if (ac->m_ButtonDownResults[i] == 0) {
-                    m_Keys[i].m_Button->changeAnime("AC_Parts_Key_Default", 1, 0, 0.0f);
-                    m_Keys[i].m_Button->changeAnime("AC_Parts_Key_Light", 2, 0, 0.0f);
-                    m_Keys[i].m_Button->changeAnime("AC_Parts_Key_Glow_Off", 3, 0, 0.0f);
+                    key.m_Button->changeAnime("AC_Parts_Key_Default", 1, 0, 0.0f);
+                    key.m_Button->changeAnime("AC_Parts_Key_Light", 2, 0, 0.0f);
+                    key.m_Button->changeAnime("AC_Parts_Key_Glow_Off", 3, 0, 0.0f);
                 }
             }
         }

@@ -520,12 +520,15 @@ static void DivePosition(const ItemHandle& handle, f32 ex, f32 ey, f32 ez, f32 c
             math::Vec3 pos = item->m_Position;
             item->m_MoveFrame = count;
             item->m_MoveMode = 1;
+            f32 px = pos.get_x();
+            f32 py = pos.get_y();
+            f32 pz = pos.get_z();
             item->m_MoveStartPosition = pos;
             item->m_MovePosition = pos;
             item->m_MoveTargetPosition = math::Vec3(ex, ey, ez);
-            f32 dx = pos.get_x() - ex;
-            f32 dy = pos.get_y() - ey;
-            f32 dz = pos.get_z() - ez;
+            f32 dx = px - ex;
+            f32 dy = py - ey;
+            f32 dz = pz - ez;
             f32 distance = std::sqrt(dx * dx + dy * dy + dz * dz);
             item->m_MoveDistance = distance;
             f32 frame = item->m_MoveFrame;
@@ -589,25 +592,27 @@ static void DivePosition(const ItemHandle& handle, f32 ex, f32 ey, f32 ez, f32 c
                     } else if (line.get_x() < 0.0f) {
                         front = false;
                     } else {
-                        front = !(line.get_y() < 0.0f);
+                        front = !(target.get_y() - start.get_y() < 0.0f);
                     }
                     if (rest == 0.0f) {
                         rest = 1.0f;
                     }
                     f32 wave = nn::util::SinEst(DivePhase(item, rest));
-                    f32 angle = wld::Atan2(std::fabs(line.get_x()) < 0.0001 ? 0.0001f : line.get_x(),
-                                           std::fabs(line.get_y()) < 0.0001 ? 0.0001f : line.get_y()) * 360.0f / 6.2831855f;
+                    f32 ay = std::fabs(line.get_y()) < 0.0001 ? 0.0001f : line.get_y();
+                    f32 ax = std::fabs(line.get_x()) < 0.0001 ? 0.0001f : line.get_x();
+                    f32 angle = wld::Atan2(ax, ay) * 360.0f / 6.2831855f;
                     if (!front) {
                         angle += 180.0f;
                     }
                     f32 sin = nn::util::SinEst(nn::util::DegreeToRadian(angle));
                     f32 cos = nn::util::CosEst(nn::util::DegreeToRadian(angle + 180.0f));
+                    f32 waveY = wave * sin;
                     f32 offsetX = mode != 0 ? wave * cos * height : 0.0f;
-                    f32 offsetY = mode != 0 ? wave * sin * height : 0.0f;
+                    f32 offsetY = mode != 0 ? waveY * height : 0.0f;
                     step -= t;
-                    f32 x = item->m_MovePosition.get_x();
+                    f32 x = item->m_MovePosition.get_x() + offsetX;
                     f32 y = item->m_MovePosition.get_y();
-                    item->m_Position = math::Vec3(x + offsetX, y + offsetY, item->m_MovePosition.get_z());
+                    item->m_Position = math::Vec3(x, y + offsetY, item->m_MovePosition.get_z());
                 } else {
                     if (rest == 0.0f) {
                         rest = 1.0f;

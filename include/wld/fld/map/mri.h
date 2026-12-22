@@ -692,15 +692,15 @@ struct PuniSystem {
 
     s32 m_SystemMode;  // PUNI_SYSTEMMODE_*
     u8 pad_4[0x8 - 0x4];
-    // The two sets of point lists of the punis' paths (Init copies g_PuniPathsA and
+    // A set of point lists of the punis' paths, by pose (Init copies g_PuniPathsA and
     // g_PuniPathsB): each list, the number of its points and the end marker (0xfffffffe or
     // 0xffffffff) that closes it.
-    const u32* m_PathsA[PATH_TABLE_COUNT];     // 0x008
-    s32 m_PathLengthsA[PATH_TABLE_COUNT];      // 0x080
-    u32 m_PathEndsA[PATH_TABLE_COUNT];         // 0x0bc
-    const u32* m_PathsB[PATH_TABLE_COUNT];     // 0x0f8
-    s32 m_PathLengthsB[PATH_TABLE_COUNT];      // 0x170
-    u32 m_PathEndsB[PATH_TABLE_COUNT];         // 0x1ac
+    struct PathTable {
+        const u32* m_Paths[PATH_TABLE_COUNT];  // 0x00
+        s32 m_Lengths[PATH_TABLE_COUNT];       // 0x78
+        u32 m_Ends[PATH_TABLE_COUNT];          // 0xb4
+    };
+    PathTable m_PathTables[2];  // 0x008: without and with PUNI_FLAG_Toge
     // The animation names of the special characters (the guide, its sister, the little jabbi
     // and the rival), by pose; InitPuniSystem copies them in (the GameCube game's animNames).
     static const s32 ANIM_SET_COUNT = 4;
@@ -1012,9 +1012,10 @@ extern __attribute__((visibility("hidden"))) std::string g_PuniAnimName61;
 extern __attribute__((visibility("hidden"))) std::string g_PuniAnimName62;
 
 // The map state of the puni system the modes test (0x71025e1f70-0x71025e1fa8).
-// UNKNOWN: what sets them; the names follow how the modes use them.
-extern __attribute__((visibility("hidden"))) bool g_PuniLongReach;    // 0x71025e1f70: a line holds to 30
-extern __attribute__((visibility("hidden"))) bool g_PuniSpotMap;      // 0x71025e1f74
+// Set by map in UpdatePuniCallback; the names follow how the modes use them. The plain externs are defined
+// in 710083ebf0.cpp, and other units reach them through the GOT.
+extern bool g_PuniLongReach;  // 0x71025e1f70: a line holds to 30
+extern bool g_PuniSpotMap;    // 0x71025e1f74
 extern u32 g_PuniFrame;  // 0x71025e1f78 (defined in 710083ebf0.cpp; other units reach it through the GOT)
 extern bool g_PuniFallCheckB;  // 0x71025e1f88 (defined in 710083ebf0.cpp; other units reach it through the GOT)
 extern bool g_PuniFallCheckA;  // 0x71025e1fa8 (the same)

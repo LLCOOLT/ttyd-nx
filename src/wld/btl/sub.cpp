@@ -81,6 +81,12 @@ u32 BtlPadGetTrigger(s32 pad) {
     return g_BtlPads[pad].m_Trigger[0];
 }
 
+// FAKE: defined here for the same reason: CommandWork::mainRing calls it until the link (docs/FAKES.md).
+bool BtlIsCommandInputReady() {
+    CommandWork* command = g_BattleWork->m_Command;
+    return command->m_EventStarted != 0 || command->m_RingTurning;
+}
+
 // 0x7100450200
 void BtlPad::update(s32 chan) {
     f32 step = pouch::g_PouchData->fieldTimeStep;
@@ -388,6 +394,21 @@ s32 BattleTransID(as::Context* context, s64 id) {
     return id;
 }
 
+// FAKE: invented helper, not in main (see docs/FAKES.md). False when the partner attacks and stands left of
+// Mario: the layouts then go behind (UIShot::start; inlined at the link).
+bool IsLayoutFront() {
+    unit::BTLUNIT* mario = g_BattleWork->getMario();
+    unit::BTLUNIT* party = g_BattleWork->getParty();
+    if (party != nullptr && mario != nullptr) {
+        // The positions are read before the kind test: main loads them first and joins both tests in one compare.
+        f32 partyX = party->m_Position.get_x();
+        f32 marioX = mario->m_Position.get_x();
+        return g_BattleWork->m_Units[static_cast<u32>(g_BattleWork->m_AttackUnitId)]->m_KindId == unit::KIND_ID_MARIO ||
+               !(partyX < marioX);
+    }
+    return true;
+}
+
 // The heap the battle allocates its work from (0x710254cbd8).
 extern __attribute__((visibility("hidden"))) nn::mem::StandardAllocator g_BattleAllocator;
 
@@ -447,8 +468,9 @@ void SplineMakeTable(s32 n, math::Vec3* points, f32* times, math::Vec3* table) {
         // x through named locals: their debug values put table[i]'s load more than 30 instructions
         // before the x store, so VectorCombine leaves it a whole q store as in main.
         f32 cx = table[i].get_x();
+        const f32& step = h[i];
         f32 nx = table[i + 1].get_x();
-        f32 x = (cx - h[i] * nx) / d[i].get_x();
+        f32 x = (cx - step * nx) / d[i].get_x();
         table[i].set_x(x);
         table[i].set_y((table[i].get_y() - h[i] * table[i + 1].get_y()) / d[i].get_y());
         table[i].set_z((table[i].get_z() - h[i] * table[i + 1].get_z()) / d[i].get_z());
@@ -670,10 +692,10 @@ item::ItemHandle CreateStarModel(f32 x, f32 y, f32 z, f32 scale, s32 star, bool 
 
     // The sparkles rising from the star, and the star's own around it, follow its locator.
     {
-        effect::EffectHandle rise = effect::Entry(1.0f, g_BattleWork->m_EffectManager,
+        effect::EffectHandle rise = effect::Entry(g_BattleWork->m_EffectManager,
                                                   "Eff_CMN_GEN_Starstone_Kirakira_Rise",
                                                   "Eff_CMN_GEN_Starstone_Kirakira_Rise",
-                                                  math::Vec3(0.0f, -1000.0f, 0.0f), math::Vec3(0.0f, 0.0f, 0.0f));
+                                                  math::Vec3(0.0f, -1000.0f, 0.0f), 1.0f, math::Vec3(0.0f, 0.0f, 0.0f));
         rise.get()->setFollowItem(handle.get(), "Lct_Eff", true, false);
         rise.get()->m_LifeTime = 60.0f;
         rise.get()->m_Scale = scales;
@@ -685,8 +707,9 @@ item::ItemHandle CreateStarModel(f32 x, f32 y, f32 z, f32 scale, s32 star, bool 
             "Eff_CMN_GEN_Starstone_Kirakira_05", "Eff_CMN_GEN_Starstone_Kirakira_06",
             "Eff_CMN_GEN_Starstone_Kirakira_07",
         };
-        effect::EffectHandle sparkle = effect::Entry(1.0f, g_BattleWork->m_EffectManager, name, s_EffectNames[star],
-                                                     math::Vec3(0.0f, -1000.0f, 0.0f), math::Vec3(0.0f, 0.0f, 0.0f));
+        effect::EffectHandle sparkle = effect::Entry(g_BattleWork->m_EffectManager, name, s_EffectNames[star],
+                                                     math::Vec3(0.0f, -1000.0f, 0.0f), 1.0f,
+                                                     math::Vec3(0.0f, 0.0f, 0.0f));
         sparkle.get()->setFollowItem(handle.get(), "Lct_Eff", true, false);
         sparkle.get()->m_Scale = scales;
         // The item keeps its sparkles.
@@ -705,10 +728,120 @@ namespace btl {
 
 namespace {
 
-// The 3D camera's view, which the battle camera moves.
-inline gfx::cam::View* GetView() {
-    return g_Wld->m_GfxObj->m_Scenes[1].m_Camera3d->m_View;
+// The way to the 3D camera's view, which the battle camera moves. The named locals here and in the
+// Set/Move helpers below matter to the code: their debug values put more than 30 instructions between
+// a lane's load and its store in moveTo, so VectorCombine leaves whole vector stores as in main (rule
+// L111). The products in GetMove stay unnamed, for the A57 FP load balancing pass.
+inline GfxObj* GetGfxObj(Manager* wld) {
+    GfxObj* gfxObj = wld->m_GfxObj;
+    return gfxObj;
 }
+inline GfxObj::Scene* GetScene(GfxObj* gfxObj, s32 index) {
+    GfxObj::Scene* scene = &gfxObj->m_Scenes[index];
+    return scene;
+}
+inline gfx::Camera* GetCamera3d(GfxObj* gfxObj, s32 index) {
+    GfxObj::Scene* scene = GetScene(gfxObj, index);
+    gfx::Camera* camera = scene->m_Camera3d;
+    return camera;
+}
+inline gfx::cam::Viewproj* GetViewproj() {
+    Manager* wld = g_Wld;
+    GfxObj* gfxObj = GetGfxObj(wld);
+    gfx::Camera* camera = GetCamera3d(gfxObj, 1);
+    gfx::cam::Viewproj* viewproj = camera;
+    return viewproj;
+}
+inline gfx::cam::View* GetView() {
+    gfx::cam::Viewproj* viewproj = GetViewproj();
+    gfx::cam::View* view = viewproj->m_View;
+    return view;
+}
+
+}  // namespace
+
+// Its eye, at and up as math::Vec3, whose set_z also clears w as main's stores do. From here to MoveAtZ
+// the helpers have external linkage: with internal linkage ArgumentPromotion loads `delta` before the
+// view, which swaps the operands of the adds.
+inline math::Vec3& GetEye() {
+    gfx::cam::View* view = GetView();
+    math::Vec3& eye = static_cast<math::Vec3&>(view->m_Eye);
+    return eye;
+}
+inline math::Vec3& GetAt() {
+    gfx::cam::View* view = GetView();
+    math::Vec3& at = static_cast<math::Vec3&>(view->m_At);
+    return at;
+}
+inline math::Vec3& GetUp() {
+    gfx::cam::View* view = GetView();
+    math::Vec3& up = static_cast<math::Vec3&>(view->m_Up);
+    return up;
+}
+
+// How far a step moves the view: `delta` in the battle's units, times the frame's rate.
+inline f32 GetMove(const f32* delta, f32 rate) {
+    f32 d = *delta;
+    f32 scale = ui::g_DispScale;
+    return rate * (d * scale);
+}
+
+inline void SetEyeX(f32 x) {
+    math::Vec3& eye = GetEye();
+    eye.set_x(x);
+}
+inline void MoveEyeX(const f32* delta, f32 rate) {
+    f32 cur = GetEye().get_x();
+    f32 next = cur + GetMove(delta, rate);
+    SetEyeX(next);
+}
+inline void SetEyeY(f32 y) {
+    math::Vec3& eye = GetEye();
+    eye.set_y(y);
+}
+inline void MoveEyeY(const f32* delta, f32 rate) {
+    f32 cur = GetEye().get_y();
+    f32 next = cur + GetMove(delta, rate);
+    SetEyeY(next);
+}
+inline void SetEyeZ(f32 z) {
+    math::Vec3& eye = GetEye();
+    eye.set_z(z);
+}
+inline void MoveEyeZ(const f32* delta, f32 rate) {
+    f32 cur = GetEye().get_z();
+    f32 next = cur + GetMove(delta, rate);
+    SetEyeZ(next);
+}
+inline void SetAtX(f32 x) {
+    math::Vec3& at = GetAt();
+    at.set_x(x);
+}
+inline void MoveAtX(const f32* delta, f32 rate) {
+    f32 cur = GetAt().get_x();
+    f32 next = cur + GetMove(delta, rate);
+    SetAtX(next);
+}
+inline void SetAtY(f32 y) {
+    math::Vec3& at = GetAt();
+    at.set_y(y);
+}
+inline void MoveAtY(const f32* delta, f32 rate) {
+    f32 cur = GetAt().get_y();
+    f32 next = cur + GetMove(delta, rate);
+    SetAtY(next);
+}
+inline void SetAtZ(f32 z) {
+    math::Vec3& at = GetAt();
+    at.set_z(z);
+}
+inline void MoveAtZ(const f32* delta, f32 rate) {
+    f32 cur = GetAt().get_z();
+    f32 next = cur + GetMove(delta, rate);
+    SetAtZ(next);
+}
+
+namespace {
 
 // The fraction of the distance a speed level steps each frame: 1 / 1.5, 1 / 15, 1 / 5, all of it,
 // 1 / 200, 1 / 100, 1 / 400, 1 / 8; levels 8 and up are 1 / 10 for the zoom and none for the
@@ -727,6 +860,10 @@ inline bool GetMoveDivisor(s32 lv, f32* divisor) {
 // 0x7100453e84
 void BattleCamera::moveTo(s32 applyOffsets, s32 clampX, f32 x, f32 y, f32 z, f32 atX, f32 atY, f32 atZ,
                           f32* dX, f32* dY, f32* dZ, f32* dAtX, f32* dAtY, f32* dAtZ) {
+    // Declared here, not in the clamp: a scope's end there would let its last test fold to an fcsel.
+    f32 half;
+    f32 right;
+    f32 left;
     BattleWork* work = g_BattleWork;
     unit::BTLUNIT* mario = work->getMario();
     if (static_cast<u32>(m_MoveSpeedLv) > 9) {
@@ -736,19 +873,22 @@ void BattleCamera::moveTo(s32 applyOffsets, s32 clampX, f32 x, f32 y, f32 z, f32
         m_ZoomSpeedLv = 1;
     }
     if (applyOffsets != 0) {
-        // On the audience's area the camera keeps both of the player's units in view.
+        // On the audience's area the camera follows the player's unit with the lower z.
         if (work->m_BattleFlags & BATTLEFLAG_BATTLE_ON_AUDIENCE_AREA) {
             unit::BTLUNIT* party = work->getParty();
             math::Vec3 marioPos = mario->m_HomePosition;
+            f32 marioZ = marioPos.get_z();
             math::Vec3 partyPos = party->m_HomePosition;
-            f32 back = (marioPos.get_z() < partyPos.get_z() ? partyPos : marioPos).get_z();
-            f32 front = marioPos.get_z() < partyPos.get_z() ? marioPos.get_z() : partyPos.get_z();
-            x += 0.0f;
-            atX += 0.0f;
-            y += front * -0.1f;
-            atY += front * -0.1f;
-            z += back;
-            atZ += back;
+            f32 partyZ = partyPos.get_z();
+            f32 offsetX = 0.0f;
+            f32 offsetY = (marioZ < partyZ ? marioZ : partyZ) * -0.1f;
+            f32 offsetZ = (marioZ < partyZ ? marioPos : partyPos).get_z();
+            x += offsetX;
+            atX += offsetX;
+            y += offsetY;
+            atY += offsetY;
+            z += offsetZ;
+            atZ += offsetZ;
         }
         x += m_PosOffset.get_x();
         y += m_PosOffset.get_y();
@@ -764,12 +904,12 @@ void BattleCamera::moveTo(s32 applyOffsets, s32 clampX, f32 x, f32 y, f32 z, f32
     atY += m_TargetOffset.get_y();
     atZ += m_TargetOffset.get_z();
     if (clampX != 0) {
-        f32 half = (600.0f - z) * 0.5f;
+        half = (600.0f - z) * 0.5f;
         if (half < 0.0f) {
             half = 0.0f;
         }
-        f32 right = 100.0f + half;
-        f32 left = -100.0f - half;
+        right = 100.0f + half;
+        left = -100.0f - half;
         if (x > right) {
             x = right;
         }
@@ -791,154 +931,154 @@ void BattleCamera::moveTo(s32 applyOffsets, s32 clampX, f32 x, f32 y, f32 z, f32
             f32 rate = std::fmin(time, 1.0f);
             switch (m_MoveSpeedLv) {
             case 0:
-                *dX = (x - GetView()->m_Eye.GetX() / ui::g_DispScale) / 1.5f;
-                *dY = (y - GetView()->m_Eye.GetY() / ui::g_DispScale) / 1.5f;
-                *dAtX = (atX - GetView()->m_At.GetX() / ui::g_DispScale) / 1.5f;
-                *dAtY = (atY - GetView()->m_At.GetY() / ui::g_DispScale) / 1.5f;
-                GetView()->m_Eye.SetX(GetView()->m_Eye.GetX() + rate * (*dX * ui::g_DispScale));
-                GetView()->m_Eye.SetY(GetView()->m_Eye.GetY() + rate * (*dY * ui::g_DispScale));
-                GetView()->m_At.SetX(GetView()->m_At.GetX() + rate * (*dAtX * ui::g_DispScale));
-                GetView()->m_At.SetY(GetView()->m_At.GetY() + rate * (*dAtY * ui::g_DispScale));
-                GetView()->m_Up.SetX(0.0f);
-                GetView()->m_Up.SetY(1.0f);
-                GetView()->m_Up.SetZ(0.0f);
+                *dX = (x - GetEye().get_x() / ui::g_DispScale) / 1.5f;
+                *dY = (y - GetEye().get_y() / ui::g_DispScale) / 1.5f;
+                *dAtX = (atX - GetAt().get_x() / ui::g_DispScale) / 1.5f;
+                *dAtY = (atY - GetAt().get_y() / ui::g_DispScale) / 1.5f;
+                MoveEyeX(dX, rate);
+                MoveEyeY(dY, rate);
+                MoveAtX(dAtX, rate);
+                MoveAtY(dAtY, rate);
+                GetUp().set_x(0.0f);
+                GetUp().set_y(1.0f);
+                GetUp().set_z(0.0f);
                 break;
             case 1:
-                *dX = (x - GetView()->m_Eye.GetX() / ui::g_DispScale) / 15.0f;
-                *dY = (y - GetView()->m_Eye.GetY() / ui::g_DispScale) / 15.0f;
-                *dAtX = (atX - GetView()->m_At.GetX() / ui::g_DispScale) / 15.0f;
-                *dAtY = (atY - GetView()->m_At.GetY() / ui::g_DispScale) / 15.0f;
-                GetView()->m_Eye.SetX(GetView()->m_Eye.GetX() + rate * (*dX * ui::g_DispScale));
-                GetView()->m_Eye.SetY(GetView()->m_Eye.GetY() + rate * (*dY * ui::g_DispScale));
-                GetView()->m_Eye.SetZ(GetView()->m_Eye.GetZ() + rate * (*dZ * ui::g_DispScale));
-                GetView()->m_At.SetX(GetView()->m_At.GetX() + rate * (*dAtX * ui::g_DispScale));
-                GetView()->m_At.SetY(GetView()->m_At.GetY() + rate * (*dAtY * ui::g_DispScale));
-                GetView()->m_Up.SetX(0.0f);
-                GetView()->m_Up.SetY(1.0f);
-                GetView()->m_Up.SetZ(0.0f);
+                *dX = (x - GetEye().get_x() / ui::g_DispScale) / 15.0f;
+                *dY = (y - GetEye().get_y() / ui::g_DispScale) / 15.0f;
+                *dAtX = (atX - GetAt().get_x() / ui::g_DispScale) / 15.0f;
+                *dAtY = (atY - GetAt().get_y() / ui::g_DispScale) / 15.0f;
+                MoveEyeX(dX, rate);
+                MoveEyeY(dY, rate);
+                MoveEyeZ(dZ, rate);
+                MoveAtX(dAtX, rate);
+                MoveAtY(dAtY, rate);
+                GetUp().set_x(0.0f);
+                GetUp().set_y(1.0f);
+                GetUp().set_z(0.0f);
                 break;
             case 2:
-                *dX = (x - GetView()->m_Eye.GetX() / ui::g_DispScale) / 5.0f;
-                *dY = (y - GetView()->m_Eye.GetY() / ui::g_DispScale) / 5.0f;
-                *dAtX = (atX - GetView()->m_At.GetX() / ui::g_DispScale) / 5.0f;
-                *dAtY = (atY - GetView()->m_At.GetY() / ui::g_DispScale) / 5.0f;
-                GetView()->m_Eye.SetX(GetView()->m_Eye.GetX() + rate * (*dX * ui::g_DispScale));
-                GetView()->m_Eye.SetY(GetView()->m_Eye.GetY() + rate * (*dY * ui::g_DispScale));
-                GetView()->m_At.SetX(GetView()->m_At.GetX() + rate * (*dAtX * ui::g_DispScale));
-                GetView()->m_At.SetY(GetView()->m_At.GetY() + rate * (*dAtY * ui::g_DispScale));
-                GetView()->m_Up.SetX(0.0f);
-                GetView()->m_Up.SetY(1.0f);
-                GetView()->m_Up.SetZ(0.0f);
+                *dX = (x - GetEye().get_x() / ui::g_DispScale) / 5.0f;
+                *dY = (y - GetEye().get_y() / ui::g_DispScale) / 5.0f;
+                *dAtX = (atX - GetAt().get_x() / ui::g_DispScale) / 5.0f;
+                *dAtY = (atY - GetAt().get_y() / ui::g_DispScale) / 5.0f;
+                MoveEyeX(dX, rate);
+                MoveEyeY(dY, rate);
+                MoveAtX(dAtX, rate);
+                MoveAtY(dAtY, rate);
+                GetUp().set_x(0.0f);
+                GetUp().set_y(1.0f);
+                GetUp().set_z(0.0f);
                 break;
             case 3:
-                *dX = x - GetView()->m_Eye.GetX() / ui::g_DispScale;
-                *dY = y - GetView()->m_Eye.GetY() / ui::g_DispScale;
-                *dAtX = atX - GetView()->m_At.GetX() / ui::g_DispScale;
-                *dAtY = atY - GetView()->m_At.GetY() / ui::g_DispScale;
-                GetView()->m_Eye.SetX(GetView()->m_Eye.GetX() + *dX * ui::g_DispScale);
-                GetView()->m_Eye.SetY(GetView()->m_Eye.GetY() + *dY * ui::g_DispScale);
-                GetView()->m_At.SetX(GetView()->m_At.GetX() + *dAtX * ui::g_DispScale);
-                GetView()->m_At.SetY(GetView()->m_At.GetY() + *dAtY * ui::g_DispScale);
-                GetView()->m_Up.SetX(0.0f);
-                GetView()->m_Up.SetY(1.0f);
-                GetView()->m_Up.SetZ(0.0f);
+                *dX = x - GetEye().get_x() / ui::g_DispScale;
+                *dY = y - GetEye().get_y() / ui::g_DispScale;
+                *dAtX = atX - GetAt().get_x() / ui::g_DispScale;
+                *dAtY = atY - GetAt().get_y() / ui::g_DispScale;
+                MoveEyeX(dX, 1.0f);
+                MoveEyeY(dY, 1.0f);
+                MoveAtX(dAtX, 1.0f);
+                MoveAtY(dAtY, 1.0f);
+                GetUp().set_x(0.0f);
+                GetUp().set_y(1.0f);
+                GetUp().set_z(0.0f);
                 break;
             case 4:
-                *dX = (x - GetView()->m_Eye.GetX() / ui::g_DispScale) / 200.0f;
-                *dY = (y - GetView()->m_Eye.GetY() / ui::g_DispScale) / 200.0f;
-                *dAtX = (atX - GetView()->m_At.GetX() / ui::g_DispScale) / 200.0f;
-                *dAtY = (atY - GetView()->m_At.GetY() / ui::g_DispScale) / 200.0f;
-                GetView()->m_Eye.SetX(GetView()->m_Eye.GetX() + rate * (*dX * ui::g_DispScale));
-                GetView()->m_Eye.SetY(GetView()->m_Eye.GetY() + rate * (*dY * ui::g_DispScale));
-                GetView()->m_At.SetX(GetView()->m_At.GetX() + rate * (*dAtX * ui::g_DispScale));
-                GetView()->m_At.SetY(GetView()->m_At.GetY() + rate * (*dAtY * ui::g_DispScale));
-                GetView()->m_Up.SetX(0.0f);
-                GetView()->m_Up.SetY(1.0f);
-                GetView()->m_Up.SetZ(0.0f);
+                *dX = (x - GetEye().get_x() / ui::g_DispScale) / 200.0f;
+                *dY = (y - GetEye().get_y() / ui::g_DispScale) / 200.0f;
+                *dAtX = (atX - GetAt().get_x() / ui::g_DispScale) / 200.0f;
+                *dAtY = (atY - GetAt().get_y() / ui::g_DispScale) / 200.0f;
+                MoveEyeX(dX, rate);
+                MoveEyeY(dY, rate);
+                MoveAtX(dAtX, rate);
+                MoveAtY(dAtY, rate);
+                GetUp().set_x(0.0f);
+                GetUp().set_y(1.0f);
+                GetUp().set_z(0.0f);
                 break;
             case 5:
-                *dX = (x - GetView()->m_Eye.GetX() / ui::g_DispScale) / 100.0f;
-                *dY = (y - GetView()->m_Eye.GetY() / ui::g_DispScale) / 100.0f;
-                *dAtX = (atX - GetView()->m_At.GetX() / ui::g_DispScale) / 100.0f;
-                *dAtY = (atY - GetView()->m_At.GetY() / ui::g_DispScale) / 100.0f;
-                GetView()->m_Eye.SetX(GetView()->m_Eye.GetX() + rate * (*dX * ui::g_DispScale));
-                GetView()->m_Eye.SetY(GetView()->m_Eye.GetY() + rate * (*dY * ui::g_DispScale));
-                GetView()->m_At.SetX(GetView()->m_At.GetX() + rate * (*dAtX * ui::g_DispScale));
-                GetView()->m_At.SetY(GetView()->m_At.GetY() + rate * (*dAtY * ui::g_DispScale));
-                GetView()->m_Up.SetX(0.0f);
-                GetView()->m_Up.SetY(1.0f);
-                GetView()->m_Up.SetZ(0.0f);
+                *dX = (x - GetEye().get_x() / ui::g_DispScale) / 100.0f;
+                *dY = (y - GetEye().get_y() / ui::g_DispScale) / 100.0f;
+                *dAtX = (atX - GetAt().get_x() / ui::g_DispScale) / 100.0f;
+                *dAtY = (atY - GetAt().get_y() / ui::g_DispScale) / 100.0f;
+                MoveEyeX(dX, rate);
+                MoveEyeY(dY, rate);
+                MoveAtX(dAtX, rate);
+                MoveAtY(dAtY, rate);
+                GetUp().set_x(0.0f);
+                GetUp().set_y(1.0f);
+                GetUp().set_z(0.0f);
                 break;
             case 6:
-                *dX = (x - GetView()->m_Eye.GetX() / ui::g_DispScale) / 400.0f;
-                *dY = (y - GetView()->m_Eye.GetY() / ui::g_DispScale) / 400.0f;
-                *dAtX = (atX - GetView()->m_At.GetX() / ui::g_DispScale) / 400.0f;
-                *dAtY = (atY - GetView()->m_At.GetY() / ui::g_DispScale) / 400.0f;
-                GetView()->m_Eye.SetX(GetView()->m_Eye.GetX() + rate * (*dX * ui::g_DispScale));
-                GetView()->m_Eye.SetY(GetView()->m_Eye.GetY() + rate * (*dY * ui::g_DispScale));
-                GetView()->m_At.SetX(GetView()->m_At.GetX() + rate * (*dAtX * ui::g_DispScale));
-                GetView()->m_At.SetY(GetView()->m_At.GetY() + rate * (*dAtY * ui::g_DispScale));
-                GetView()->m_Up.SetX(0.0f);
-                GetView()->m_Up.SetY(1.0f);
-                GetView()->m_Up.SetZ(0.0f);
+                *dX = (x - GetEye().get_x() / ui::g_DispScale) / 400.0f;
+                *dY = (y - GetEye().get_y() / ui::g_DispScale) / 400.0f;
+                *dAtX = (atX - GetAt().get_x() / ui::g_DispScale) / 400.0f;
+                *dAtY = (atY - GetAt().get_y() / ui::g_DispScale) / 400.0f;
+                MoveEyeX(dX, rate);
+                MoveEyeY(dY, rate);
+                MoveAtX(dAtX, rate);
+                MoveAtY(dAtY, rate);
+                GetUp().set_x(0.0f);
+                GetUp().set_y(1.0f);
+                GetUp().set_z(0.0f);
                 break;
             case 7:
-                *dX = (x - GetView()->m_Eye.GetX() / ui::g_DispScale) / 8.0f;
-                *dY = (y - GetView()->m_Eye.GetY() / ui::g_DispScale) / 8.0f;
-                *dAtX = (atX - GetView()->m_At.GetX() / ui::g_DispScale) / 8.0f;
-                *dAtY = (atY - GetView()->m_At.GetY() / ui::g_DispScale) / 8.0f;
-                GetView()->m_Eye.SetX(GetView()->m_Eye.GetX() + rate * (*dX * ui::g_DispScale));
-                GetView()->m_Eye.SetY(GetView()->m_Eye.GetY() + rate * (*dY * ui::g_DispScale));
-                GetView()->m_Eye.SetZ(GetView()->m_Eye.GetZ() + rate * (*dZ * ui::g_DispScale));
-                GetView()->m_At.SetX(GetView()->m_At.GetX() + rate * (*dAtX * ui::g_DispScale));
-                GetView()->m_At.SetY(GetView()->m_At.GetY() + rate * (*dAtY * ui::g_DispScale));
-                GetView()->m_Up.SetX(0.0f);
-                GetView()->m_Up.SetY(1.0f);
-                GetView()->m_Up.SetZ(0.0f);
+                *dX = (x - GetEye().get_x() / ui::g_DispScale) / 8.0f;
+                *dY = (y - GetEye().get_y() / ui::g_DispScale) / 8.0f;
+                *dAtX = (atX - GetAt().get_x() / ui::g_DispScale) / 8.0f;
+                *dAtY = (atY - GetAt().get_y() / ui::g_DispScale) / 8.0f;
+                MoveEyeX(dX, rate);
+                MoveEyeY(dY, rate);
+                MoveEyeZ(dZ, rate);
+                MoveAtX(dAtX, rate);
+                MoveAtY(dAtY, rate);
+                GetUp().set_x(0.0f);
+                GetUp().set_y(1.0f);
+                GetUp().set_z(0.0f);
                 break;
             }
             switch (m_ZoomSpeedLv) {
             case 0:
-                *dZ = (z - GetView()->m_Eye.GetZ() / ui::g_DispScale) / 1.5f;
-                *dAtZ = (atZ - GetView()->m_At.GetZ() / ui::g_DispScale) / 1.5f;
-                GetView()->m_Eye.SetZ(GetView()->m_Eye.GetZ() + rate * (*dZ * ui::g_DispScale));
-                GetView()->m_At.SetZ(GetView()->m_At.GetZ() + rate * (*dAtZ * ui::g_DispScale));
+                *dZ = (z - GetEye().get_z() / ui::g_DispScale) / 1.5f;
+                *dAtZ = (atZ - GetAt().get_z() / ui::g_DispScale) / 1.5f;
+                MoveEyeZ(dZ, rate);
+                MoveAtZ(dAtZ, rate);
                 break;
             case 1:
-                *dZ = (z - GetView()->m_Eye.GetZ() / ui::g_DispScale) / 15.0f;
-                *dAtZ = (atZ - GetView()->m_At.GetZ() / ui::g_DispScale) / 15.0f;
-                GetView()->m_Eye.SetZ(GetView()->m_Eye.GetZ() + rate * (*dZ * ui::g_DispScale));
-                GetView()->m_At.SetZ(GetView()->m_At.GetZ() + rate * (*dAtZ * ui::g_DispScale));
+                *dZ = (z - GetEye().get_z() / ui::g_DispScale) / 15.0f;
+                *dAtZ = (atZ - GetAt().get_z() / ui::g_DispScale) / 15.0f;
+                MoveEyeZ(dZ, rate);
+                MoveAtZ(dAtZ, rate);
                 break;
             case 2:
-                *dZ = (z - GetView()->m_Eye.GetZ() / ui::g_DispScale) / 5.0f;
-                *dAtZ = (atZ - GetView()->m_At.GetZ() / ui::g_DispScale) / 5.0f;
-                GetView()->m_Eye.SetZ(GetView()->m_Eye.GetZ() + rate * (*dZ * ui::g_DispScale));
-                GetView()->m_At.SetZ(GetView()->m_At.GetZ() + rate * (*dAtZ * ui::g_DispScale));
+                *dZ = (z - GetEye().get_z() / ui::g_DispScale) / 5.0f;
+                *dAtZ = (atZ - GetAt().get_z() / ui::g_DispScale) / 5.0f;
+                MoveEyeZ(dZ, rate);
+                MoveAtZ(dAtZ, rate);
                 break;
             case 3:
-                *dZ = z - GetView()->m_Eye.GetZ() / ui::g_DispScale;
-                *dAtZ = atZ - GetView()->m_At.GetZ() / ui::g_DispScale;
-                GetView()->m_Eye.SetZ(GetView()->m_Eye.GetZ() + *dZ * ui::g_DispScale);
-                GetView()->m_At.SetZ(GetView()->m_At.GetZ() + *dAtZ * ui::g_DispScale);
+                *dZ = z - GetEye().get_z() / ui::g_DispScale;
+                *dAtZ = atZ - GetAt().get_z() / ui::g_DispScale;
+                MoveEyeZ(dZ, 1.0f);
+                MoveAtZ(dAtZ, 1.0f);
                 break;
             case 4:
-                *dZ = (z - GetView()->m_Eye.GetZ() / ui::g_DispScale) / 200.0f;
-                *dAtZ = (atZ - GetView()->m_At.GetZ() / ui::g_DispScale) / 200.0f;
-                GetView()->m_Eye.SetZ(GetView()->m_Eye.GetZ() + rate * (*dZ * ui::g_DispScale));
-                GetView()->m_At.SetZ(GetView()->m_At.GetZ() + rate * (*dAtZ * ui::g_DispScale));
+                *dZ = (z - GetEye().get_z() / ui::g_DispScale) / 200.0f;
+                *dAtZ = (atZ - GetAt().get_z() / ui::g_DispScale) / 200.0f;
+                MoveEyeZ(dZ, rate);
+                MoveAtZ(dAtZ, rate);
                 break;
             case 5:
-                *dZ = (z - GetView()->m_Eye.GetZ() / ui::g_DispScale) / 100.0f;
-                *dAtZ = (atZ - GetView()->m_At.GetZ() / ui::g_DispScale) / 100.0f;
-                GetView()->m_Eye.SetZ(GetView()->m_Eye.GetZ() + rate * (*dZ * ui::g_DispScale));
-                GetView()->m_At.SetZ(GetView()->m_At.GetZ() + rate * (*dAtZ * ui::g_DispScale));
+                *dZ = (z - GetEye().get_z() / ui::g_DispScale) / 100.0f;
+                *dAtZ = (atZ - GetAt().get_z() / ui::g_DispScale) / 100.0f;
+                MoveEyeZ(dZ, rate);
+                MoveAtZ(dAtZ, rate);
                 break;
             case 7:
-                *dZ = (z - GetView()->m_Eye.GetZ() / ui::g_DispScale) / 10.0f;
-                *dAtZ = (atZ - GetView()->m_At.GetZ() / ui::g_DispScale) / 10.0f;
-                GetView()->m_Eye.SetZ(GetView()->m_Eye.GetZ() + rate * (*dZ * ui::g_DispScale));
-                GetView()->m_At.SetZ(GetView()->m_At.GetZ() + rate * (*dAtZ * ui::g_DispScale));
+                *dZ = (z - GetEye().get_z() / ui::g_DispScale) / 10.0f;
+                *dAtZ = (atZ - GetAt().get_z() / ui::g_DispScale) / 10.0f;
+                MoveEyeZ(dZ, rate);
+                MoveAtZ(dAtZ, rate);
                 break;
             }
             time -= rate;

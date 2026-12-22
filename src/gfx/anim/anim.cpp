@@ -721,6 +721,7 @@ ModelAnim* ModelAnimSet::play(const char* name, s32 index, u64 flags) {
     return m_Anims[index].get();
 }
 
+// SkeletalBlend::calculate (src/gfx/final_obj.cpp) gets this inlined at the link.
 ModelAnim* ModelAnimSet::getAnime(s32 index) const {
     return m_Anims[index].get();
 }

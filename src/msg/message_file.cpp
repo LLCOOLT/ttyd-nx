@@ -555,91 +555,95 @@ static const SortReading s_SortReadings[] = {
     {nullptr, nullptr},
 };
 
-// The reading of the entry of `table` whose characters hold `c`, or null (the table ends with an
-// empty entry).
-static const char16_t* FindSortReading(const SortReading* table, u16 c) {
+// Writes the reading of the entry of `table` whose characters hold `c` to `dst`, or `c` itself when
+// there is none (the table ends with an empty entry).
+static void PutSortReading(u16*& dst, const SortReading* table, u16 c) {
     for (u32 i = 0; table[i].chars != nullptr; i++) {
         for (const char16_t* p = table[i].chars; *p != 0; p++) {
             if (*p == c) {
-                return table[i].reading;
+                const char16_t* reading = table[i].reading;
+                u16 first = reading[0];
+                u16 second = reading[1];
+                if (first != 0) {
+                    *dst++ = first;
+                }
+                if (second != 0) {
+                    *dst++ = second;
+                }
+                return;
             }
         }
     }
-    return nullptr;
+    *dst++ = c;
 }
 
 // 0x710028a0f0
 size_t Manager::copyText(u16* out, size_t outSize, const u16* text, size_t size, bool pageBreaks, bool kana) {
     size_t outUnits = outSize / 2 - 1;
+    if (outUnits == 0) {
+        *out = 0;
+        return 0;
+    }
     size_t count = 0;
     u16* dst = out;
-    if (outUnits != 0 && size > 1) {
-        const u16* src = text;
-        for (;;) {
-            u16 c = *src;
-            if (c == u'\n' && !pageBreaks) {
-                // dropped
-            } else switch (c) {
-            case 0:
-                *dst = 0;
-                return count;
-            case LMS_CHAR_TAG: {
-                size_t skip = src[3] / 2;
-                // A page break (group 0, type 4) becomes two line feeds.
-                if (pageBreaks && src[1] == 0 && src[2] == 4) {
-                    *dst++ = u'\n';
-                    *dst++ = u'\n';
-                }
-                src += 3;
-                src += skip;
-                break;
+    const u16* src = text;
+    while (count < outUnits && static_cast<size_t>(src - text) < size / 2) {
+        u16 c = *src;
+        if (c == u'\n' && !pageBreaks) {
+            // dropped
+        } else switch (c) {
+        case 0:
+            *dst = 0;
+            return count;
+        case LMS_CHAR_TAG: {
+            u16 group = src[1];
+            u16 type = src[2];
+            src += 3;
+            size_t skip = *src / 2;
+            // A page break (group 0, type 4) becomes two line feeds.
+            bool pageBreak = group == 0 && type == 4;
+            bool written = pageBreaks && pageBreak;
+            if (written) {
+                *dst++ = u'\n';
+                *dst++ = u'\n';
             }
-            case LMS_CHAR_TAG_END:
-                src += 2;
-                break;
-            default:
-                if (kana) {
-                    // The sort reading: hiragana become katakana, the full-width letters ASCII,
-                    // the small tsu the tsu, and the other characters their reading from the
-                    // tables.
-                    u16 key = c;
-                    if (c == 0x3063 || c == 0x30c3) {
-                        key = 0x30c4;
-                    } else if (!(static_cast<u16>(c - 0x3041) >= 0x56)) {
-                        *dst++ = c + 0x60;
-                        break;
-                    } else if (static_cast<u16>(c - 0xff21) < 26 || static_cast<u16>(c - 0xff41) < 26) {
-                        *dst++ = c + 0x120;
-                        break;
-                    }
-                    const char16_t* reading =
-                        (sys::g_Language == nn::settings::Language_LatinAmericanSpanish ||
-                         sys::g_Language == nn::settings::Language_Spanish)
-                            ? FindSortReading(s_SortReadingsSpanish, key)
-                            : FindSortReading(s_SortReadings, key);
-                    if (reading == nullptr) {
-                        *dst++ = key;
-                    } else {
-                        u16 first = reading[0];
-                        u16 second = reading[1];
-                        if (first != 0) {
-                            *dst++ = first;
-                        }
-                        if (second != 0) {
-                            *dst++ = second;
-                        }
-                    }
-                } else {
-                    *dst++ = c;
-                }
-                break;
-            }
-            count = dst - out;
-            src++;
-            if (count >= outUnits || static_cast<size_t>(src - text) >= size / 2) {
-                break;
-            }
+            src += skip;
+            break;
         }
+        case LMS_CHAR_TAG_END:
+            src += 2;
+            break;
+        default:
+            if (kana) {
+                // The sort reading: hiragana become katakana, the full-width letters ASCII,
+                // the small tsu the tsu, and the other characters their reading from the
+                // tables.
+                u16 key = c;
+                if (c == 0x3063 || c == 0x30c3) {
+                    key = 0x30c4;
+                } else if (static_cast<u16>(c - 0x3041) < 0x56) {
+                    *dst++ = c + 0x60;
+                    break;
+                } else if (static_cast<u16>(c - 0xff21) < 26) {
+                    *dst++ = c + 0x120;
+                    break;
+                } else if (static_cast<u16>(c - 0xff41) < 26) {
+                    *dst++ = c + 0x120;
+                    break;
+                }
+                if (sys::g_Language == nn::settings::Language_LatinAmericanSpanish ||
+                    sys::g_Language == nn::settings::Language_Spanish) {
+                    PutSortReading(dst, s_SortReadingsSpanish, key);
+                } else {
+                    PutSortReading(dst, s_SortReadings, key);
+                }
+            } else {
+                *dst++ = c;
+            }
+            break;
+        }
+        count = dst - out;
+        src++;
     }
     *dst = 0;
     return count;

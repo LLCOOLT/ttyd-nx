@@ -17,49 +17,81 @@
 #include "wld/fld/npc/manager.h"
 #include "wld/fld/npc/npc.h"
 
-// Sets the system's event flag (sys::SetSystemFlag(4, on)) and holds the field's NPCs while it is
-// set: each NPC that is shown and not yet held stops its main action and stands still ("静止"),
-// remembering its animation; clearing the flag resumes them and restores the animation (a walk
-// one, "Walk_...", restarts).
+// The NPCs that are set up and not removed, as Manager::getNpcList makes them (main has the list
+// made here, not a call).
+static std::list<wld::fld::npc::Npc*> GetNpcList(wld::fld::npc::Manager* manager) {
+    std::list<wld::fld::npc::Npc*> list;
+    for (wld::chr::Chr& chr : manager->m_ChrList) {
+        bool active = chr.m_ExistState != wld::chr::EXIST_STATE_REMOVED && chr.m_StateReady;
+        if (active) {
+            const wld::chr::ChrType* type = static_cast<const wld::chr::ChrType*>(chr.getDefaultParam());
+            wld::fld::npc::Npc* npc = nullptr;
+            if (type->isKindOf(wld::fld::npc::Npc::GetStaticType())) {
+                npc = static_cast<wld::fld::npc::Npc*>(&chr);
+            }
+            list.push_back(npc);
+        }
+    }
+    return list;
+}
+
+// The character is set up and not removed.
+static bool IsActive(const wld::chr::Chr& chr) {
+    return chr.m_ExistState != wld::chr::EXIST_STATE_REMOVED && chr.m_StateReady;
+}
+
+// The name of the animation of the NPC's damage: its own one, else "ダメージ".
+static const char* GetDamageAnimName(wld::fld::npc::Npc* npc) {
+    bool empty = npc->m_DamageAnim.empty();
+    const char* name = npc->m_DamageAnim.c_str();
+    return empty ? "ダメージ" : name;
+}
+
+// Sets the system's event flag (sys::SetSystemFlag(4, on)) and holds the field's shown NPCs while
+// it is set. An enemy's main action is paused, and resumed when the flag is cleared, unless the enemy
+// is in a reaction, locked or kept out of the event wait. Another NPC that walks ("歩き"), runs
+// ("走り") or plays its damage animation stands still ("静止"), and the animation's name is kept:
+// clearing the flag plays it again, unless it was the damage one.
 // 0x710086ffc0
 static void SetSystemFlag_Event(bool on) {
     sys::SetSystemFlag(4, on);
-    std::list<wld::fld::npc::Npc*> npcs = wld::fld::g_Manager->m_NpcManager->getNpcList();
-    for (wld::fld::npc::Npc* npc : npcs) {
+    std::list<wld::fld::npc::Npc*> npcs = GetNpcList(wld::fld::g_Manager->m_NpcManager);
+    for (wld::fld::npc::Npc*& npc : npcs) {
         if (npc->isHidden()) {
             continue;
         }
-        if (!npc->m_IsEnemy) {
+        if (npc->m_IsEnemy) {
+            bool active = IsActive(*npc);
             if (on) {
-                as::string anim(npc->m_ModelLoads.m_AnimeNames[0].c_str());
-                const char* dmg = npc->m_DamageAnim.empty() ? "ダメージ" : npc->m_DamageAnim.c_str();
-                if (anim != "歩き" && anim != "走り" && anim != dmg) {
-                    auto mut_r18 = npc->m_ModelLoads.m_AnimeNames;
-                    mut_r18[1] = npc->m_ModelLoads.m_AnimeNames[0];
-                    npc->changeAnime("静止", 0.0f, 0, false, false);
+                if (active && !npc->m_Dead && (npc->m_Undead || npc->m_ExitReason == 0) && npc->isVisible() &&
+                    !npc->m_DisableEventWait && !npc->m_StateLocked &&
+                    !npc->isState(wld::fld::npc::NPC_STATE_REACTION) &&
+                    !npc->isState(wld::fld::npc::NPC_STATE_REACTION_WIND)) {
+                    npc->pauseMainAction();
                 }
             } else {
-                const char* prevName = npc->m_ModelLoads.m_AnimeNames[1].c_str();
-                if (prevName != nullptr && !as::string(prevName).empty()) {
-                    const char* dmg = npc->m_DamageAnim.empty() ? "ダメージ" : npc->m_DamageAnim.c_str();
-                    if (as::string(prevName) != dmg) {
-                        npc->changeAnime(prevName, 0.0f, 0, false, false);
-                    }
+                if (active && !npc->m_Dead && (npc->m_Undead || npc->m_ExitReason == 0) && npc->isVisible() &&
+                    !npc->m_DisableEventWait && !npc->m_StateLocked &&
+                    !npc->isState(wld::fld::npc::NPC_STATE_REACTION) &&
+                    !npc->isState(wld::fld::npc::NPC_STATE_REACTION_WIND)) {
+                    npc->resumeMainAction();
                 }
             }
         } else {
-            bool active = npc->m_ExistState != wld::chr::EXIST_STATE_REMOVED && npc->m_StateReady;
-            if (active && !npc->m_Dead && (npc->m_Undead ? npc->isVisible() : npc->m_ExitReason == 0) &&
-                !npc->m_DisableEventWait && !npc->m_StateLocked) {
-                wld::base::State<wld::fld::npc::Npc>* state = npc->m_StateMachine->m_Current;
-                if (state != nullptr && (state->m_Id == wld::fld::npc::NPC_STATE_REACTION ||
-                                         state->m_Id == wld::fld::npc::NPC_STATE_REACTION_WIND)) {
-                    continue;
-                }
-                if (on) {
-                    npc->pauseMainAction();
+            if (on) {
+                as::string anim(npc->m_ModelLoads.m_AnimeNames[0].c_str());
+                if (anim == "歩き" || anim == "走り" ||
+                    anim == GetDamageAnimName(npc)) {
+                    npc->m_ModelLoads.m_UnkF8 = npc->m_ModelLoads.m_AnimeNames[0];
+                    npc->changeAnime("静止", 0, 0.0f, false, false);
                 } else {
-                    npc->resumeMainAction();
+                    npc->m_ModelLoads.m_UnkF8.clear();
+                }
+            } else {
+                const char* prevName = npc->m_ModelLoads.m_UnkF8.c_str();
+                if (prevName != nullptr && !as::string(prevName).empty() &&
+                    as::string(prevName) != GetDamageAnimName(npc)) {
+                    npc->changeAnime(prevName, 0, 0.0f, false, false);
                 }
             }
         }

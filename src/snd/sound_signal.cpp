@@ -666,7 +666,7 @@ void SoundSignal::UpdateLightAnime() {
                 if (!entry.data->keepData) {
                     entry.data = nullptr;
                 }
-                entry.voice.clear();
+                entry.voice.Invalidate();
             }
         }
         return;
@@ -692,9 +692,9 @@ void SoundSignal::UpdateLightAnime() {
             entry.voice.clear();
         }
 
+        f32 curFrame;
         f32 prevFrame = channel.frame;
         f32 nextFrame;
-        f32 curFrame;
         if (m_Target->isEffect()) {
             nextFrame = prevFrame + g_Target->GetFrameCount();
             curFrame = nextFrame;
@@ -726,84 +726,86 @@ void SoundSignal::UpdateLightAnime() {
                         voice->Stop(Fade(0.0f), false);
                     }
                     entry.data = nullptr;
-                    entry.voice.clear();
+                    entry.voice.Invalidate();
                     entry.played = false;
-                }
-            }
-        }
-
-        s32 nextI = static_cast<s32>(nextFrame);
-        for (s32 j = 0; j < channel.data->m_EntryCount; j++) {
-            const data::SoundSignalEntryData& entryData = channel.data->m_Entries[j];
-            if (entryData.kind != 0) {
-                continue;
-            }
-            Entry& entry = channel.entries[j];
-            bool due = false;
-            if (!entry.played && entryData.frame == 0) {
-                if (channel.active) {
-                    due = true;
-                } else {
-                    due = (prevI > curI) ? (entryData.frame > prevI && entryData.frame <= nextI)
-                                         : (entryData.frame >= 0 && entryData.frame <= curI);
-                }
-            } else {
-                if (prevI > curI) {
-                    due = entryData.frame > prevI && entryData.frame <= nextI;
-                } else {
-                    due = entryData.frame > prevI && entryData.frame <= curI;
+                    entry.looped = false;
                 }
             }
 
-            if (!g_Proxy->IsMonoOutput()) {
-                s32 console = entryData.console;
-                if (console == 1 || console == 2) {
-                    s32 want = (console == 1) ? 2 : 1;
-                    if (g_Proxy->GetOutputMode() == want) {
-                        due = false;
-                    }
-                }
-            }
-            for (s32 k = 0; k < m_CtrlNameCount; k++) {
-                if (m_CtrlNames[k] == entryData.ctrlHash) {
-                    due = false;
-                    break;
-                }
-            }
-            if (!due) {
-                continue;
-            }
-            if (entryData.isRecordOnly) {
-                char buf[0x40];
-                Sprintf(buf, sizeof(buf), "%s%s", entryData.voiceName, m_AddName);
-                std::strcpy(m_LastLabel, buf);
-                m_LastFrame = 1;
-                std::strcpy(m_LastName, entryData.voiceName);
-                continue;
-            }
-            if (entryData.fromActor) {
-                if (entry.played) {
+            const data::SoundSignalData* data = channel.data;
+            s32 entryCount = data->m_EntryCount;
+            const data::SoundSignalEntryData* entryData = data->m_Entries;
+            s32 nextI = static_cast<s32>(nextFrame);
+            for (s32 j = 0; j < entryCount; j++, entryData++) {
+                if (entryData->kind != 0) {
                     continue;
                 }
-                entry.data = &entryData;
-            } else {
-                entry.data = &entryData;
-                if (entry.played && !entryData.keepsPlaying) {
-                    if (Voice* voice = entry.voice.Get<Voice>()) {
-                        if (voice->IsActive()) {
-                            g_Proxy->Print(
-                                "#SoundLibrary warning : SoundSignal Stop by light anime same playing : %s\n",
-                                voice->m_Label);
-                            voice->Stop(Fade(0.0f), false);
-                            entry.voice.clear();
+                Entry& entry = channel.entries[j];
+                bool due;
+                if (!entry.played && entryData->frame == 0 && channel.active) {
+                    due = true;
+                } else if (prevI > curI) {
+                    due = (entryData->frame > prevI && entryData->frame <= nextI) ||
+                          (entryData->frame >= 0 && entryData->frame <= curI);
+                } else {
+                    due = entryData->frame > prevI && entryData->frame <= curI;
+                }
+
+                if (!g_Proxy->IsMonoOutput()) {
+                    s32 console = entryData->console;
+                    if (console == 2) {
+                        if (g_Proxy->GetOutputMode() == 1) {
+                            due = false;
+                        }
+                    } else if (console == 1) {
+                        if (g_Proxy->GetOutputMode() == 2) {
+                            due = false;
                         }
                     }
                 }
+                for (s32 k = 0; k < m_CtrlNameCount; k++) {
+                    if (m_CtrlNames[k] == entryData->ctrlHash) {
+                        due = false;
+                        break;
+                    }
+                }
+                if (!due) {
+                    continue;
+                }
+                if (entryData->isRecordOnly) {
+                    char buf[0x40];
+                    Sprintf(buf, sizeof(buf), "%s%s", entryData->voiceName, m_AddName);
+                    m_LastFrame = 1;
+                    std::strcpy(m_LastLabel, buf);
+                    std::strcpy(m_LastName, entryData->voiceName);
+                    continue;
+                }
+                bool fromActor = entryData->fromActor;
+                bool played = entry.played;
+                if (fromActor) {
+                    if (played) {
+                        continue;
+                    }
+                    entry.data = entryData;
+                } else {
+                    entry.data = entryData;
+                    if (played && !entryData->keepsPlaying) {
+                        if (Voice* voice = entry.voice.Get<Voice>()) {
+                            if (voice->IsActive()) {
+                                g_Proxy->Print(
+                                    "#SoundLibrary warning : SoundSignal Stop by light anime same playing : %s\n",
+                                    voice->m_Label);
+                                voice->Stop(Fade(0.0f), false);
+                                entry.voice.Invalidate();
+                            }
+                        }
+                    }
+                }
+                PlayEntry(&channel, &entry, entryData);
+                entry.played = true;
             }
-            PlayEntry(&channel, &entry, &entryData);
-            entry.played = true;
+            channel.active = false;
         }
-        channel.active = false;
 
         for (s32 j = 0; j < channel.entryCount; j++) {
             Entry& entry = channel.entries[j];
@@ -814,33 +816,41 @@ void SoundSignal::UpdateLightAnime() {
             if (voice == nullptr) {
                 continue;
             }
-            if (entry.data->isDisabled || entry.data->isRecordOnly) {
+            const data::SoundSignalEntryData* entryData = entry.data;
+            if (entryData->isDisabled || entryData->isRecordOnly) {
                 continue;
             }
-            if (entry.data->fromBone) {
-                fnd::Vec3 pos = m_Target->getBonePosition(entry.data->boneName);
-                voice->SetPos(pos);
-            } else if (entry.data->atOffset) {
-                fnd::Vec3 base(0.0f, 0.0f, 0.0f);
+            if (entryData->fromBone) {
+                voice->SetPos(m_Target->getBonePosition(entryData->boneName));
+            } else if (!entryData->atOffset &&
+                       (entryData->offsetX != 0.0f || entryData->offsetY != 0.0f || entryData->offsetZ != 0.0f)) {
+                f32 x = 0.0f;
+                f32 y = 0.0f;
+                f32 z = 0.0f;
                 if (actor != nullptr) {
-                    base = actor->GetPos();
+                    actor->GetPos(x, y, z);
                 }
-                voice->SetPos(base.x + entry.data->offsetX, base.y + entry.data->offsetY, base.z + entry.data->offsetZ);
+                x += entryData->offsetX;
+                y += entryData->offsetY;
+                z += entryData->offsetZ;
+                voice->SetPos(x, y, z);
             }
         }
 
+        bool surround = channel.surround;
         s32 mode = g_Proxy->GetOutputMode();
-        if ((channel.surround ? (mode == 1) : (mode == 2)) || m_KeepAlive) {
+        if ((surround ? (mode == 1) : (mode == 2)) || m_KeepAlive) {
             continue;
         }
 
         Listener* listener = m_Owner->GetListenerHandle(-1).Get<Listener>();
         for (s32 j = 0; j < channel.entryCount; j++) {
             Entry& entry = channel.entries[j];
-            if (entry.data == nullptr || !channel.stopOnDestroy) {
+            const data::SoundSignalEntryData* entryData = entry.data;
+            if (entryData == nullptr || !channel.stopOnDestroy) {
                 continue;
             }
-            if (entry.data->isDisabled || entry.data->isRecordOnly || !entry.data->keepData) {
+            if (entryData->isDisabled || entryData->isRecordOnly || !entryData->keepData) {
                 continue;
             }
             Voice* voice = entry.voice.Get<Voice>();
@@ -850,23 +860,26 @@ void SoundSignal::UpdateLightAnime() {
             if (voice != nullptr) {
                 entry.range = voice->GetDistance();
             }
-            fnd::Vec3 actorPos = actor->GetPos();
-            fnd::Vec3 listenerPos;
+            f32 lx, ly, lz;
+            f32 ax, ay, az;
+            actor->GetVelocity(ax, ay, az);
             if (entry.looped) {
                 Manager::ListenerParam param = m_Owner->GetListenerScale();
-                listenerPos = fnd::Vec3(param.scale, param.offsetY, param.offsetZ);
+                lx = param.scale;
+                ly = param.offsetY;
+                lz = param.offsetZ;
             } else {
-                listenerPos = listener->GetPos();
+                listener->GetPos(lx, ly, lz);
             }
-            f32 dist = fnd::Distance(listenerPos.x, listenerPos.y, listenerPos.z, actorPos.x, actorPos.y, actorPos.z);
-            if (voice != nullptr && dist > entry.range + 5.0f) {
+            f32 dist = fnd::Distance(lx, ly, lz, ax, ay, az);
+            if (dist > entry.range + 5.0f && voice != nullptr) {
                 g_Proxy->Print("#SoundLibrary warning : SoundSignal AutoStop Out of range : %s\n", voice->m_Label);
                 voice->Stop(Fade(0.0f), false);
                 voice = nullptr;
-                entry.voice.clear();
+                entry.voice.Invalidate();
             }
-            if (dist < entry.range && voice == nullptr && entry.data->fromActor) {
-                PlayEntry(&channel, &entry, entry.data);
+            if (dist < entry.range && voice == nullptr && entryData->fromActor) {
+                PlayEntry(&channel, &entry, entryData);
             }
         }
     }
@@ -1689,15 +1702,16 @@ void SoundSignal::PlayEntry(Channel* channel, Entry* entry, const data::SoundSig
         // Names starting with "__" are not played.
         if (name[0] != '_' || name[1] != '_') {
             Actor* actor = m_Actor.Get<Actor>();
-            VoiceHandle voice;
             if (data->isDisabled) {
                 PlayParam param(0.0f, 0.0f, 1.0f, false, 0, 0x10001, 0);
-                voice = m_Owner->PlayVoice(Handle(), channel->name, name, hash, nullptr, Handle(), param, Handle());
+                entry->voice = m_Owner->PlayVoice(Handle(), channel->name, name, hash, nullptr, Handle(), param, Handle());
             } else if (data->fromBone) {
                 f32 x = 0.0f;
                 f32 y = 0.0f;
                 f32 z = 0.0f;
-                if (m_VoiceAnimeMask == 0 && m_EffectAnimeMask == 0 && m_Target != nullptr) {
+                // FAKE: branch weight (docs/FAKES.md): main lays the bone arm out after the offset arm.
+                if (m_VoiceAnimeMask == 0 && __builtin_expect_with_probability(m_EffectAnimeMask == 0, 1, 0.2) &&
+                    m_Target != nullptr) {
                     fnd::Vec3 pos = m_Target->getBonePosition(data->boneName);
                     x = pos.x;
                     y = pos.y;
@@ -1707,14 +1721,15 @@ void SoundSignal::PlayEntry(Channel* channel, Entry* entry, const data::SoundSig
                     actor->GetPos(x, y, z);
                 }
                 PlayParam param(0.0f, 0.0f, 1.0f, false, 0, 0x10001, 0);
-                voice = m_Owner->PlayVoicePos(Handle(), channel->name, name, hash, x, y, z, nullptr, param);
-            } else if (data->atOffset) {
+                entry->voice = m_Owner->PlayVoicePos(Handle(), channel->name, name, hash, x, y, z, nullptr, param);
+            } else if (__builtin_expect_with_probability(data->atOffset, 1, 0.757)) {
+                // FAKE: branch weight (docs/FAKES.md): main lays the shared PlayVoicePos call out after this arm.
                 PlayParam param(0.0f, 0.0f, 1.0f, false, 0, 0x10001, 0);
-                voice = m_Owner->PlayVoicePos(Handle(), channel->name, name, hash,
-                                              data->offsetX, data->offsetY, data->offsetZ, nullptr, param);
+                entry->voice = m_Owner->PlayVoicePos(Handle(), channel->name, name, hash,
+                                                     data->offsetX, data->offsetY, data->offsetZ, nullptr, param);
             } else if (data->offsetX == 0.0f && data->offsetY == 0.0f && data->offsetZ == 0.0f) {
                 PlayParam param(0.0f, 0.0f, 1.0f, false, 0, 0x10001, 0);
-                voice = m_Owner->PlayVoice(Handle(), channel->name, name, hash, nullptr, m_Actor, param, Handle());
+                entry->voice = m_Owner->PlayVoice(Handle(), channel->name, name, hash, nullptr, m_Actor, param, Handle());
             } else {
                 f32 x = 0.0f;
                 f32 y = 0.0f;
@@ -1726,9 +1741,8 @@ void SoundSignal::PlayEntry(Channel* channel, Entry* entry, const data::SoundSig
                 y += data->offsetY;
                 z += data->offsetZ;
                 PlayParam param(0.0f, 0.0f, 1.0f, false, 0, 0x10001, 0);
-                voice = m_Owner->PlayVoicePos(Handle(), channel->name, name, hash, x, y, z, nullptr, param);
+                entry->voice = m_Owner->PlayVoicePos(Handle(), channel->name, name, hash, x, y, z, nullptr, param);
             }
-            entry->voice = voice;
         }
         if (Voice* played = entry->voice.Get<Voice>()) {
             entry->range = played->GetDistance();

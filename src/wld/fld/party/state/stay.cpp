@@ -1,5 +1,10 @@
 // A partner's Stay state (wld::fld::party::state::Stay).
 
+// FAKE: sinf and cosf declared const before <cmath> (docs/FAKES.md), so the calls are the llvm.sin/llvm.cos intrinsics
+// (no errno) and Reassociate keeps `cos * 0 + sin * 0.5` in source order, as main has it.
+extern "C" float sinf(float) __attribute__((const));
+extern "C" float cosf(float) __attribute__((const));
+
 #include <cmath>
 #include <cstring>
 #include <string_view>
@@ -43,9 +48,9 @@ void Stay::enter(Party* party) {
     }
     if (!keepAnime) {
         if (!(party->m_StyleFlags & chr::STYLE_SLIT_MODE)) {
-            party->changeAnime(IsTired(party) ? "ヘロヘロ" : "静止", 4.0f, 0, false, false);
+            party->changeAnime(IsTired(party) ? "ヘロヘロ" : "静止", 0, 4.0f, false, false);
         } else {
-            party->changeAnime("静止", 0.0f, 0, false, false);
+            party->changeAnime("静止", 0, 0.0f, false, false);
             party->m_SlitModel->setAnime("静止", true);
         }
     }
@@ -119,9 +124,9 @@ static bool HitsToMarioSide(Party* party, player::Player* mario, const math::Vec
     return g_CollisionScene->checkSegment(&result, seg, nullptr, FOLLOW_COLLISION_MASK);
 }
 
-// Follows again once the target has gone far enough (inline in Stay::update; the party and the
-// follow test come by reference, which sets main's frame).
-static inline void FollowWhenFar(Party*& party, const bool& canFollow) {
+// Follows again once the target has gone far enough (inline in Stay::update; the party comes by
+// reference, which sets main's frame).
+static inline void FollowWhenFar(Party*& party, bool canFollow) {
     if (canFollow && party->m_FollowReset.get() && party->m_LostLevel != 2 &&
         party->m_TargetDistance > party->m_LostTime) {
         f32 distance = party->m_TargetDistance;
@@ -131,6 +136,9 @@ static inline void FollowWhenFar(Party*& party, const bool& canFollow) {
             if (distance >= radius + 1.5f) {
                 party->changeState(STATE_DASH, false);
             } else if (distance >= FollowRadius(party) + 1.0f) {
+                // FAKE: FAKE_BARRIER (docs/FAKES.md): keeps this arm a block of its own, which sets the scale of
+                // the block frequencies MachineCSE compares above ("静止" shared by the tired look's arms).
+                FAKE_BARRIER();
                 party->changeState(STATE_WALK, false);
             }
         } else if (distance >= radius + 0.0f) {
@@ -163,9 +171,9 @@ void Stay::update(Party* party) {
         party->m_Tired = IsTired(party);
         if (!yoshiRide) {
             if (!(party->m_StyleFlags & chr::STYLE_SLIT_MODE)) {
-                party->changeAnime(IsTired(party) ? "ヘロヘロ" : "静止", 4.0f, 0, false, false);
+                party->changeAnime(IsTired(party) ? "ヘロヘロ" : "静止", 0, 4.0f, false, false);
             } else {
-                party->changeAnime("静止", 0.0f, 0, false, false);
+                party->changeAnime("静止", 0, 0.0f, false, false);
                 party->m_SlitModel->setAnime("静止", true);
             }
         }
@@ -194,20 +202,22 @@ void Stay::update(Party* party) {
     }
 
     // Follow again once the target has gone far enough.
-    fld::Manager* manager = fld::g_Manager;
     bool canFollow;
-    if (noMario) {
+    if (!noMario) {
+        // FAKE: an always true assume (docs/FAKES.md): its load keeps SimplifyCFG from hoisting the arms'
+        // common first loads, as in main, and is gone before instruction selection.
+        __builtin_assume(mario->m_StatusFlags != 0xffffffff);
+        fld::Manager* manager = fld::g_Manager;
         canFollow = !manager->m_InBattle &&
-                    static_cast<s32>(manager->m_NpcManager->m_BattleEntries.size()) <= 0 &&
-                    !manager->m_BattleStarting && !pouch::g_PouchData->gameoverNoCheck;
+            static_cast<s32>(manager->m_NpcManager->m_BattleEntries.size()) <= 0 &&
+            !manager->m_BattleStarting && !(mario->m_InDamageEvent | pouch::g_PouchData->gameoverNoCheck) &&
+            !player::Player::isRunning(mario->m_DamageEvent) &&
+            !player::Player::isRunning(mario->m_SystemCtrlEvent) && !mario->m_PartyNoFollowArea;
     } else {
-        // FAKE: FAKE_VALUE (docs/FAKES.md): main keeps Mario's pointer in its own register here.
-        FAKE_VALUE(mario);
+        fld::Manager* manager = fld::g_Manager;
         canFollow = !manager->m_InBattle &&
-                    static_cast<s32>(manager->m_NpcManager->m_BattleEntries.size()) <= 0 &&
-                    !manager->m_BattleStarting && !(mario->m_InDamageEvent | pouch::g_PouchData->gameoverNoCheck) &&
-                    !player::Player::isRunning(mario->m_DamageEvent) &&
-                    !player::Player::isRunning(mario->m_SystemCtrlEvent) && !mario->m_PartyNoFollowArea;
+            static_cast<s32>(manager->m_NpcManager->m_BattleEntries.size()) <= 0 &&
+            !manager->m_BattleStarting && !pouch::g_PouchData->gameoverNoCheck;
     }
     FollowWhenFar(party, canFollow);
     if (party->m_FollowJump) {

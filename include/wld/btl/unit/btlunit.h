@@ -523,6 +523,9 @@ public:
     data::REGISTSTATUS* m_Regist;
     u8 pad_648[0x650 - 0x648];
     // Where an elliptic move started (btl::unit::EllipseMovePosition).
+    union {
+    UnitMove m_Move;  // 0x650
+    struct {
     math::Vec3 m_MoveStartPosition;  // 0x650
     // A move in progress (MovePosition, JumpPosition and the like): the position it has
     // reached, where it ends, the frames left and the speeds.
@@ -558,6 +561,8 @@ public:
     // MOVEMODE_*: what the move in progress is.
     s32 m_MoveMode;
     u8 pad_6d4[0x6e0 - 0x6d4];
+    };
+    };
     // The sounds of a jump and a landing: null, or the copies in the name buffers.
     const char* m_JumpSound;
     const char* m_LandSound;

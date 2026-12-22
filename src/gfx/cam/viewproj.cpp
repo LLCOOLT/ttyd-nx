@@ -413,19 +413,17 @@ bool View::getExtLookAt(math::Vec3* eye, math::Vec3* up, math::Vec3* at) const {
     // distance with their offsets.
     at->_v = (m_ExtPosOffset + m_At)._v;
     math::Vec3 rot = math::Vec3(m_TargetRotDeg) + m_ExtTargetRotDegOffset;
-    f32 twist = nn::util::DegreeToRadian(-rot.get_z());
-    f32 pitch = nn::util::DegreeToRadian(rot.get_x());
-    f32 yaw = nn::util::DegreeToRadian(rot.get_y());
     f32 distance = m_TargetDistance * m_ExtTargetDistanceScale;
-    f32 sinPitch, cosPitch, sinYaw, cosYaw;
+    f32 pitch = nn::util::DegreeToRadian(rot.get_x());
+    f32 sinPitch, cosPitch;
     nn::util::SinCosEst(&sinPitch, &cosPitch, pitch);
+    f32 yaw = nn::util::DegreeToRadian(rot.get_y());
+    f32 sinYaw, cosYaw;
     nn::util::SinCosEst(&sinYaw, &cosYaw, yaw);
     f32 horizontal = distance * cosPitch;
     eye->set_x(at->get_x() + horizontal * sinYaw);
     eye->set_y(at->get_y() + distance * sinPitch);
     eye->set_z(at->get_z() + horizontal * cosYaw);
-    f32 sin, cos;
-    nn::util::SinCosEst(&sin, &cos, twist);
     // The up vector: the camera's up turned by the twist around the view direction (the side
     // vector is horizontal, so it adds nothing to y).
     math::Vec3 dir = (*eye - *at) / distance;
@@ -433,6 +431,9 @@ bool View::getExtLookAt(math::Vec3* eye, math::Vec3* up, math::Vec3* at) const {
     dir.Normalize();
     side.Normalize();
     math::Vec3 upright = dir.Cross(side);
+    f32 twist = nn::util::DegreeToRadian(-rot.get_z());
+    f32 sin, cos;
+    nn::util::SinCosEst(&sin, &cos, twist);
     *up = math::Vec3(upright.get_x() * cos - side.get_x() * sin, upright.get_y() * cos,
                      upright.get_z() * cos - side.get_z() * sin);
     return true;
@@ -685,49 +686,48 @@ __attribute__((noinline)) void View::calcRotCam(bool ignored) {
 
 // `world` through the view matrix and `projMtx` to the screen, divided by w; false (nothing
 // stored) when it is outside the near and far planes or w is 0.
-static inline bool CalcScreenPosIfVisible(math::Vec3* screen, const math::Vec3& world, const math::Mtx43& viewMtx,
-                                          const math::Mtx44& projMtx, const Projection& projection) {
-    const float32x4x4_t& v = viewMtx._m;
+static inline bool CalcScreenPosIfVisible(math::Vec3* screen, const math::Vec3& world, const Viewproj& viewproj) {
     f32 x = world.get_x();
     f32 y = world.get_y();
     f32 z = world.get_z();
+    const float32x4x4_t v = viewproj.m_ViewMtx._m;
+    const float32x4x4_t p = viewproj.m_ProjMtx._m;
+    f32 viewX = v.val[3][0] + (x * v.val[0][0] + y * v.val[1][0] + z * v.val[2][0]);
+    f32 viewY = v.val[3][1] + (x * v.val[0][1] + y * v.val[1][1] + z * v.val[2][1]);
     f32 viewZ = v.val[3][2] + (x * v.val[0][2] + y * v.val[1][2] + z * v.val[2][2]);
     f32 depth = -viewZ;
-    if ((depth < projection.m_Near) | (depth >= projection.m_Far)) {
+    if ((depth < viewproj.m_Projection->m_Near) | (depth >= viewproj.m_Projection->m_Far)) {
         return false;
     }
-    f32 vx0 = x * v.val[0][0] + y * v.val[1][0];
-    f32 vz0 = __builtin_bit_cast(f32, __builtin_annotation(__builtin_bit_cast(u32, z * v.val[2][0]), "fake"));
-    f32 vy0 = x * v.val[0][1] + y * v.val[1][1];
-    f32 vy1 = __builtin_bit_cast(f32, __builtin_annotation(__builtin_bit_cast(u32, vy0 + z * v.val[2][1]), "fake"));
-    f32 viewX = v.val[3][0] + (vx0 + vz0);
-    f32 viewY = v.val[3][1] + vy1;
-    const float32x4x4_t& p = projMtx._m;
-    f32 w = p.val[3][3] + (viewX * p.val[0][3] + viewY * p.val[1][3] + viewZ * p.val[2][3]);
+    f32 w01 = viewX * p.val[0][3] + viewY * p.val[1][3];
+    f32 w = (viewZ * p.val[2][3] + w01) + p.val[3][3];
     if (w == 0.0f) {
         return false;
     }
     f32 inv = 1.0f / w;
-    f32 clipX = p.val[3][0] + (viewX * p.val[0][0] + viewY * p.val[1][0] + viewZ * p.val[2][0]);
-    f32 clipY = p.val[3][1] + (viewX * p.val[0][1] + viewY * p.val[1][1] + viewZ * p.val[2][1]);
-    f32 clipZ = p.val[3][2] + (viewX * p.val[0][2] + viewY * p.val[1][2] + viewZ * p.val[2][2]);
+    f32 cx = viewX * p.val[0][0] + viewY * p.val[1][0];
+    f32 clipX = (viewZ * p.val[2][0] + cx) + p.val[3][0];
+    f32 cy = viewX * p.val[0][1] + viewY * p.val[1][1];
+    f32 clipY = (viewZ * p.val[2][1] + cy) + p.val[3][1];
+    f32 cz = viewX * p.val[0][2] + viewY * p.val[1][2];
+    f32 clipZ = (viewZ * p.val[2][2] + cz) + p.val[3][2];
     *screen = math::Vec3(clipX * inv, clipY * inv, clipZ * inv);
     return true;
 }
 
 // 0x710024061c
 bool Viewproj::calcScreenPosForMessage(math::Vec3* screen, const math::Vec3& world) {
-    math::Mtx44 projMtx = m_ProjMtx;
-    if (CalcScreenPosIfVisible(screen, world, m_ViewMtx, projMtx, *m_Projection)) {
+    if (CalcScreenPosIfVisible(screen, world, *this)) {
         return true;
     }
     // Not visible: onto the near plane along the line to the target.
+    f32 distance = -m_RenderView.GetNearPlaneDistance();
+    nn::util::Vector4fType normal = m_RenderView.GetNearPlaneNormal();
     math::Vec3 dir = Normalized(math::Vec3(m_View->m_At) - world);
-    const nn::util::Vector4fType& normal = m_RenderView.GetNearPlaneNormal();
-    f32 t = (-m_RenderView.GetNearPlaneDistance() - vget_lane_f32(nn::util::neon::VectorDot(normal._v, world._v), 0)) /
+    f32 t = (distance - vget_lane_f32(nn::util::neon::VectorDot(normal._v, world._v), 0)) /
             vget_lane_f32(nn::util::neon::VectorDot(normal._v, dir._v), 0);
     math::Vec3 point = world + dir * t;
-    return CalcScreenPosIfVisible(screen, point + dir, m_ViewMtx, projMtx, *m_Projection);
+    return CalcScreenPosIfVisible(screen, point + dir, *this);
 }
 
 // 0x71002408ec

@@ -1019,12 +1019,22 @@ inline void MoveParam(any_unique& to, any_unique& from) {
     }
 }
 
+// Sets the check of a case and moves its parameters `param` in, through `local`.
+template <class T>
+inline void SetCaseCheck(EntryData& data, any_unique& param, any_unique local) {
+    MoveParam(local, param);
+    data.m_Check = T::instance();
+    MoveParam(data.m_Param, local);
+}
+
 // Fills in a case of the check T with the parameters `param`. The function runs in the calling
 // script's map when the map's script has it (a method of the class of `class_obj` when one is
 // given), in the calling script otherwise.
+// static: EntryAccessCore's call is the only one with Check_Access, so the compiler inlines it before the
+// link, as in main; the two calls with Check_NpcOtherTalk keep one copy out of line.
 // 0x710057da60 (T = Check_NpcOtherTalk)
 template <class T>
-void SetupCase(as::Context* context, EntryData& data, any_unique&& param, const as::string& name,
+static void SetupCase(as::Context* context, EntryData& data, any_unique&& param, const as::string& name,
                const as::string& hit_name, CScriptAny* class_obj, const as::string& func_name, CScriptAny* arg,
                s32 type) {
     Gmap* gmap = util::GetRegistered(static_cast<Gmap*>(context->m_Gmap.get()));
@@ -1048,23 +1058,28 @@ void SetupCase(as::Context* context, EntryData& data, any_unique&& param, const 
                                              classType->GetNamespace(), classType->GetName(),
                                              CaseFunctionDecl(data.m_Func, arg).c_str());
             if (func != nullptr) {
-                data.m_Script = gmap->m_ScriptRes.getAs<wld::res::ResScript>()->getScript();
+                as::ScriptHandle script = gmap->m_ScriptRes.getAs<wld::res::ResScript>()->getScript();
+                // FAKE: dead stores of the empty handle before the assignment.
+                data.m_Script.m_Index = as::HandlePtr::INVALID_INDEX;
+                data.m_Script.m_Serial = 0;
+                data.m_Script = script;
             }
         } else {
             func = as::g_Manager->findFunction(gmap->m_ScriptRes.getAs<wld::res::ResScript>()->getScript(),
                                                CaseFunctionDecl(data.m_Func, arg).c_str());
             if (func != nullptr) {
-                data.m_Script = gmap->m_ScriptRes.getAs<wld::res::ResScript>()->getScript();
+                as::ScriptHandle script = gmap->m_ScriptRes.getAs<wld::res::ResScript>()->getScript();
+                // FAKE: dead stores of the empty handle before the assignment.
+                data.m_Script.m_Index = as::HandlePtr::INVALID_INDEX;
+                data.m_Script.m_Serial = 0;
+                data.m_Script = script;
             }
         }
     }
-    any_unique local;
+    data.m_Callback = nullptr;
     data.m_Flags = 0x1000;
     data.m_Count = 1;
-    MoveParam(local, param);
-    data.m_Check = T::instance();
-    MoveParam(data.m_Param, local);
-    data.m_Callback = nullptr;
+    SetCaseCheck<T>(data, param, any_unique());
 }
 
 // A case the player starts by talking: the access balloon of type `balloon_type` shows when the

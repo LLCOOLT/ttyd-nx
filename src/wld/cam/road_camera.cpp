@@ -337,7 +337,8 @@ namespace {
 // The length of (x, z).
 inline f32 LengthXZ(f32 x, f32 z) {
     f32 sq = x * x + z * z;
-    return sq != 0.0f ? sqrtf(sq) : 0.0f;
+    // FAKE: branch weight (docs/FAKES.md): keeps sqrtf NaN fallbacks cold at the bottom.
+    return __builtin_expect_with_probability(sq != 0.0f, 1, 0.99) ? sqrtf(sq) : 0.0f;
 }
 
 inline f32 ClampCos(f32 c) {
@@ -367,63 +368,76 @@ inline f32 SideLimit(const RoadData* data, f32 value, s32 anim, s32 useAnim, f32
 // outline pulls a point that is outside it back onto its line.
 // 0x71003d5620
 bool RoadData::collisionCurve(s32 mode, const void* line, const math::Vec3* pos, RoadHit* out) const {
-    const CRCurve* curve = nullptr;
-    s32 offset;
-    s32 count;
+    s32 half;
+    const RoadVertex* points;
+    const RoadVertex* dirs;
     s32 pointA;
     s32 pointB;
     f32 limitA;
     f32 limitB;
+    const s32* limitAAnim;
+    const s32* limitBAnim;
     bool noLimits;
     if (mode == 0) {
-        curve = static_cast<const CRCurve*>(line);
-        offset = curve->m_PointOffset;
-        count = curve->m_PointCount;
+        const CRCurve* curve = static_cast<const CRCurve*>(line);
+        s32 offset = curve->m_PointOffset;
+        half = curve->m_PointCount / 2;
+        points = reinterpret_cast<const RoadVertex*>(m_CurvePoints) + offset;
+        dirs = reinterpret_cast<const RoadVertex*>(m_CurvePoints) + offset + half;
         limitA = curve->m_LimitA;
         limitB = curve->m_LimitB;
+        limitAAnim = &curve->m_LimitAAnim;
+        limitBAnim = &curve->m_LimitBAnim;
         pointA = curve->m_PointA;
         pointB = curve->m_PointB;
         noLimits = !curve->m_UseSideLimits;
     } else {
         const RoadGroup* area = static_cast<const RoadGroup*>(line);
-        offset = area->m_StripStart;
-        count = area->m_StripCount;
+        s32 offset = area->m_StripStart;
+        half = area->m_StripCount / 2;
+        points = reinterpret_cast<const RoadVertex*>(m_CurvePoints) + offset;
+        dirs = reinterpret_cast<const RoadVertex*>(m_CurvePoints) + offset + half;
         limitA = 0.0f;
         limitB = 0.0f;
+        limitAAnim = nullptr;
+        limitBAnim = nullptr;
         pointA = 0;
         pointB = 1;
         noLimits = true;
     }
-    s32 half = count / 2;
-    const RoadVertex* points = reinterpret_cast<const RoadVertex*>(m_CurvePoints) + offset;
-    const RoadVertex* dirs = reinterpret_cast<const RoadVertex*>(m_CurvePoints) + offset + half;
 
-    f32 tB = dirs[pointB].y;
     f32 tA = dirs[pointA].y;
+    f32 tB = dirs[pointB].y;
     if (fabsf(tB - tA) < 0.0001f) {
         tA = tB;
     }
 
-    // Holds the point at the end `index` (parameter `tEnd`), `dist` to the side, toward limit B
-    // or limit A.
-    auto holdAtEnd = [&](s32 index, f32 tEnd, bool towardB, f32 dist, f32 y) {
-        f32 a = SideLimit(this, limitA, curve->m_LimitAAnim, curve->m_UseLimitAAnim, tEnd);
-        f32 b = SideLimit(this, limitB, curve->m_LimitBAnim, curve->m_UseLimitBAnim, tEnd);
-        f32 limit = towardB ? b : a;
-        u32 flags = limit < dist ? 2 : 0;
-        f32 d = dist <= limit ? dist : limit;
-        if (towardB) {
-            d = -d;
-        }
-        out->m_T = tEnd;
-        out->m_Pos[0] = points[index].x + d * dirs[index].z;
-        out->m_Pos[1] = points[index].z - d * dirs[index].x;
-        out->m_Normal[0] = dirs[index].x;
-        out->m_Normal[1] = dirs[index].z;
-        out->m_Y = y;
-        out->m_Segment = index;
-        out->m_LimitFlags = flags | 1;
-    };
+    const RoadVertex* ptA = &points[pointA];
+    const RoadVertex* dirA = &dirs[pointA];
+    const RoadVertex* ptB = &points[pointB];
+    const RoadVertex* dirB = &dirs[pointB];
+
+#define HOLD_AT_END(index, ptEnd, dirEnd, tEnd, towardBExpr, dist, y)                   \
+    do {                                                                                \
+        f32 a = SideLimit(this, limitA, limitAAnim[0], limitAAnim[1], tEnd);            \
+        f32 b = SideLimit(this, limitB, limitBAnim[0], limitBAnim[1], tEnd);            \
+        bool towardB = (towardBExpr);                                                   \
+        f32 limit = towardB ? b : a;                                                    \
+        u32 flags = (dist) > limit ? 2 : 0;                                             \
+        f32 d = (dist) > limit ? limit : (dist);                                        \
+        if (towardB) {                                                                  \
+            d = -d;                                                                     \
+        }                                                                               \
+        out->m_T = tEnd;                                                                \
+        out->m_Pos[0] = (ptEnd)->x + d * (dirEnd)->z;                                   \
+        out->m_Pos[1] = (ptEnd)->z - d * (dirEnd)->x;                                   \
+        out->m_Normal[0] = (dirEnd)->x;                                                 \
+        out->m_Normal[1] = (dirEnd)->z;                                                 \
+        out->m_Y = y;                                                                   \
+        out->m_Segment = index;                                                         \
+        limitFlags = flags | 1;                                                         \
+        goto record_hit;                                                                \
+    } while (0)
 
     bool hit = false;
     f32 best = 1e8f;
@@ -433,47 +447,60 @@ bool RoadData::collisionCurve(s32 mode, const void* line, const math::Vec3* pos,
         if (t0 == t1) {
             continue;
         }
-        // The start: the corner before the segment when the point before repeats this one.
-        bool cornerBefore = i != 0 && dirs[i - 1].y == t0;
-        s32 start = cornerBefore ? i - 1 : i;
+        bool cornerBefore = false;
+        s32 start = i;
         f32 dir0x = dirs[i].x;
         f32 dir0z = dirs[i].z;
-        f32 x0 = points[start].x;
-        f32 z0 = points[start].z;
+        f32 startDirX = dir0x;
+        f32 startDirZ = dir0z;
+        if (i != 0 && dirs[i - 1].y == t0) {
+            start = i - 1;
+            cornerBefore = true;
+            startDirX = dirs[start].x;
+            startDirZ = dirs[start].z;
+        }
         f32 px = pos->get_x();
         f32 pz = pos->get_z();
+        f32 x0 = points[start].x;
+        f32 z0 = points[start].z;
         f32 dx0 = px - x0;
         f32 dz0 = pz - z0;
-        if (dirs[start].x * dx0 + dirs[start].z * dz0 < 0.0f) {
+        if (startDirX * dx0 + startDirZ * dz0 < 0.0f) {
             continue;
         }
-        // The end: the corner after it the same way.
-        bool cornerAfter = i < half - 2 && dirs[i + 2].y == t1;
-        s32 end = cornerAfter ? i + 2 : i + 1;
+        bool cornerAfter = false;
+        s32 end = i + 1;
         f32 dir1x = dirs[i + 1].x;
         f32 dir1z = dirs[i + 1].z;
+        f32 endDirX = dir1x;
+        f32 endDirZ = dir1z;
+        if (i < half - 2 && dirs[i + 2].y == t1) {
+            end = i + 2;
+            cornerAfter = true;
+            endDirX = dirs[end].x;
+            endDirZ = dirs[end].z;
+        }
         f32 x1 = points[end].x;
         f32 z1 = points[end].z;
         f32 dx1 = px - x1;
         f32 dz1 = pz - z1;
-        if (dirs[end].x * dx1 + dirs[end].z * dz1 >= 0.0f) {
+        if (endDirX * dx1 + endDirZ * dz1 >= 0.0f) {
             continue;
         }
 
-        // The sideways directions at both ends (nearly parallel ones count as parallel).
         f32 side0x = -dir0z;
         f32 side0z = dir0x;
         f32 side1x = -dir1z;
         f32 side1z = dir1x;
         if (fabsf(dir1z - dir0z) < 0.01f && fabsf(dir0x - dir1x) < 0.01f) {
-            side0x = side1x = (side1x - dir0z) * 0.5f;
+            side0x = side1x = (-dir1z - dir0z) * 0.5f;
             side0z = side1z = (dir0x + dir1x) * 0.5f;
         }
         f32 y0 = points[start].y;
+        f32 dist;
+        u32 limitFlags = 0;
 
         if (side0x == side1x && side0z == side1z) {
-            // Straight: the foot of the point on the line from the start along its direction,
-            // kept on the segment.
             f32 s;
             if (side0x != 0.0f) {
                 s = (pz + side0z * ((x0 - px) / side0x) - z0) / (dir0z - side0z * (dir0x / side0x));
@@ -505,35 +532,34 @@ bool RoadData::collisionCurve(s32 mode, const void* line, const math::Vec3* pos,
             }
             f32 offX = px - footX;
             f32 offZ = pz - footZ;
-            f32 dist = LengthXZ(offX, offZ);
+            dist = LengthXZ(offX, offZ);
             if (dist >= best) {
                 continue;
             }
-            best = dist;
             f32 t = t0 + (t1 - t0) * u;
-            bool towardB = side0z * offZ + side0x * offX >= 0.0f;
-            u32 flags = 0;
             if (!noLimits) {
                 if (t < tA) {
-                    holdAtEnd(pointA, tA, towardB, dist, y0);
-                    hit = true;
-                    continue;
+                    HOLD_AT_END(pointA, ptA, dirA, tA, side0z * offZ + side0x * offX >= 0.0f, dist, y0);
                 }
                 if (t > tB) {
-                    holdAtEnd(pointB, tB, towardB, dist, y0);
-                    hit = true;
-                    continue;
+                    HOLD_AT_END(pointB, ptB, dirB, tB, side0z * offZ + side0x * offX >= 0.0f, dist, y0);
                 }
-                f32 a = SideLimit(this, limitA, curve->m_LimitAAnim, curve->m_UseLimitAAnim, t);
-                f32 b = SideLimit(this, limitB, curve->m_LimitBAnim, curve->m_UseLimitBAnim, t);
-                f32 limit = towardB ? b : a;
-                if (dist > limit) {
-                    flags = 2;
-                    offX = (offX / dist) * limit;
-                    offZ = (offZ / dist) * limit;
+                f32 a = SideLimit(this, limitA, limitAAnim[0], limitAAnim[1], t);
+                f32 b = SideLimit(this, limitB, limitBAnim[0], limitBAnim[1], t);
+                if (side0z * offZ + side0x * offX >= 0.0f) {
+                    if (dist > b) {
+                        limitFlags = 2;
+                        offX = (offX / dist) * b;
+                        offZ = (offZ / dist) * b;
+                    }
+                } else {
+                    if (dist > a) {
+                        limitFlags = 2;
+                        offX = (offX / dist) * a;
+                        offZ = (offZ / dist) * a;
+                    }
                 }
-            } else if (mode != 0 && towardB) {
-                // An outline takes a point outside it back onto its line.
+            } else if (mode != 0 && side0z * offZ + side0x * offX >= 0.0f) {
                 offX = 0.0f;
                 offZ = 0.0f;
             }
@@ -544,13 +570,9 @@ bool RoadData::collisionCurve(s32 mode, const void* line, const math::Vec3* pos,
             out->m_Y = y0;
             out->m_Pos[0] = footX + offX;
             out->m_Segment = i;
-            out->m_LimitFlags = flags;
-            hit = true;
-            continue;
-        }
-
-        // A bend: the arc about the centre where the two sideways lines meet.
-        f32 s;
+            goto record_hit;
+        } else {
+            f32 s;
         if (side1x != 0.0f) {
             f32 den = side0z - side1z * (side0x / side1x);
             if (den == 0.0f) {
@@ -578,11 +600,9 @@ bool RoadData::collisionCurve(s32 mode, const void* line, const math::Vec3* pos,
         f32 r1x = x1 - cx;
         f32 r1z = z1 - cz;
         f32 r1 = LengthXZ(r1x, r1z);
-        // Which way the arc turns.
         f32 turn = (x1 - x0) * r0z - (z1 - z0) * r0x;
 
         f32 ratio;
-        f32 dist;
         f32 sign;
         f32 dirX;
         f32 dirZ;
@@ -591,7 +611,6 @@ bool RoadData::collisionCurve(s32 mode, const void* line, const math::Vec3* pos,
         f32 offX;
         f32 offZ;
         if (cornerBefore && dir0x * dx0 + dir0z * dz0 < 0.0f) {
-            // Before the arc, in the corner: from the corner point.
             dist = LengthXZ(dx0, dz0);
             ratio = 0.0f;
             sign = dx0 * r0x + dz0 * r0z <= 0.0f ? -1.0f : 1.0f;
@@ -602,7 +621,6 @@ bool RoadData::collisionCurve(s32 mode, const void* line, const math::Vec3* pos,
             offX = dx0;
             offZ = dz0;
         } else if (cornerAfter && dir1x * dx1 + dir1z * dz1 > 0.0f) {
-            // Past the arc, in the corner after it.
             dist = LengthXZ(dx1, dz1);
             ratio = 1.0f;
             sign = dz1 * r1z + dx1 * r1x <= 0.0f ? -1.0f : 1.0f;
@@ -613,8 +631,6 @@ bool RoadData::collisionCurve(s32 mode, const void* line, const math::Vec3* pos,
             offX = dx1;
             offZ = dz1;
         } else {
-            // On the arc: the angle from the start gives the ratio along it, and the radius
-            // there the point's distance from it.
             f32 c0 = ClampCos((r0x * rpx + r0z * rpz) / (r0 * rp));
             f32 c1 = ClampCos((r1x * rpx + r1z * rpz) / (rp * r1));
             f32 a0 = acosf(c0);
@@ -629,47 +645,48 @@ bool RoadData::collisionCurve(s32 mode, const void* line, const math::Vec3* pos,
             baseZ = cz + rpz * f;
             offX = px - baseX;
             offZ = pz - baseZ;
-            if (turn <= 0.0f) {
-                dirX = -rpz / rp;
-                dirZ = rpx / rp;
-            } else {
+            if (turn > 0.0f) {
                 dirX = rpz / rp;
                 dirZ = -rpx / rp;
+            } else {
+                dirX = -rpz / rp;
+                dirZ = rpx / rp;
             }
         }
         if (dist >= best) {
             continue;
         }
         f32 t = t0 + (t1 - t0) * ratio;
-        best = dist;
-        bool towardB = (turn <= 0.0f) == (sign < 0.0f);
-        u32 flags = 0;
         if (!noLimits) {
             if (t < tA) {
-                holdAtEnd(pointA, tA, towardB, dist, y0);
-                hit = true;
-                continue;
+                HOLD_AT_END(pointA, ptA, dirA, tA, (turn <= 0.0f) == (sign < 0.0f), dist, y0);
             }
             if (t > tB) {
-                holdAtEnd(pointB, tB, towardB, dist, y0);
-                hit = true;
-                continue;
+                HOLD_AT_END(pointB, ptB, dirB, tB, (turn <= 0.0f) == (sign < 0.0f), dist, y0);
             }
-            f32 a = SideLimit(this, limitA, curve->m_LimitAAnim, curve->m_UseLimitAAnim, t);
-            f32 b = SideLimit(this, limitB, curve->m_LimitBAnim, curve->m_UseLimitBAnim, t);
-            f32 limit = towardB ? b : a;
+            f32 a = SideLimit(this, limitA, limitAAnim[0], limitAAnim[1], t);
+            f32 b = SideLimit(this, limitB, limitBAnim[0], limitBAnim[1], t);
             f32 scale = 1.0f;
-            if (dist > limit) {
-                scale = limit / dist;
-                flags = 2;
+            if ((turn <= 0.0f) == (sign < 0.0f)) {
+                if (dist > b) {
+                    scale = b / dist;
+                    limitFlags = 2;
+                }
+            } else {
+                if (dist > a) {
+                    scale = a / dist;
+                    limitFlags = 2;
+                }
             }
             offX *= scale;
             offZ *= scale;
-        } else if (mode != 0 && towardB && dist > 0.0f) {
-            // Outside an outline: back onto its line.
-            offX = 0.0f;
-            offZ = 0.0f;
-            flags = 3;
+        } else if (mode != 0) {
+            bool towardB = (turn <= 0.0f) ? (sign < 0.0f) : (sign >= 0.0f);
+            if (towardB && dist > 0.0f) {
+                offX = 0.0f;
+                offZ = 0.0f;
+                limitFlags = 3;
+            }
         }
         out->m_T = t;
         out->m_Normal[1] = dirZ;
@@ -678,9 +695,13 @@ bool RoadData::collisionCurve(s32 mode, const void* line, const math::Vec3* pos,
         out->m_Pos[1] = baseZ + offZ;
         out->m_Normal[0] = dirX;
         out->m_Segment = i;
-        out->m_LimitFlags = flags;
+        }
+    record_hit:
+        best = dist;
         hit = true;
+        out->m_LimitFlags = limitFlags;
     }
+#undef HOLD_AT_END
     return hit;
 }
 

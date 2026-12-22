@@ -124,8 +124,12 @@ u32 Manager::AddFuncInsert(s32 type, s32 index, asIScriptFunction* func, s32 pri
         counter = 1;
     }
     t.counter = counter;
-    u32 id = (type << m_TypeShift & m_TypeMask) | (counter << m_CounterShift & m_CounterMask);
-    Entry entry(id, priority_level, func);
+    Entry entry(0, priority_level, func);
+    u32 type_mask = m_TypeMask;
+    u32 type_shift = m_TypeShift;
+    u32 counter_shift = m_CounterShift;
+    u32 counter_mask = m_CounterMask;
+    entry.id = (type << type_shift & type_mask) | (counter << counter_shift & counter_mask);
     if (index < 0) {
         t.entries.push_back(entry);
     } else {
@@ -369,18 +373,20 @@ s32 Manager::TypeSize(s32 type) {
     return static_cast<s32>(t.entries.size());
 }
 
-bool Manager::Notice(s32 type, s32 begin_index, s32 num_index) { return NoticeInOrder(type, false, begin_index, num_index); }
+bool Manager::Notice(s32 type, s32 begin_index, s32 num_index) {
+    return NoticeInOrder(type, NoticeOrder_Ascending, begin_index, num_index);
+}
 
 bool Manager::NoticeAscending(s32 type, s32 begin_index, s32 num_index) {
-    return NoticeInOrder(type, false, begin_index, num_index);
+    return NoticeInOrder(type, NoticeOrder_Ascending, begin_index, num_index);
 }
 
 bool Manager::NoticeDescending(s32 type, s32 begin_index, s32 num_index) {
-    return NoticeInOrder(type, true, begin_index, num_index);
+    return NoticeInOrder(type, NoticeOrder_Descending, begin_index, num_index);
 }
 
 // 0x710087ecd8
-bool Manager::NoticeInOrder(s32 type, bool descending, s32 begin_index, s32 num_index) {
+bool Manager::NoticeInOrder(s32 type, NoticeOrder order, s32 begin_index, s32 num_index) {
     s32 state;
     if (as::Context::running()->isFirstCall()) {
         if (!HasType(type)) {
@@ -391,13 +397,14 @@ bool Manager::NoticeInOrder(s32 type, bool descending, s32 begin_index, s32 num_
         m_NoticeState = NOTICE_NEXT;
         m_NoticeType = t;
         if (begin_index < 0) {
-            begin_index = 0;
+            m_NoticeBegin = 0;
         } else if (begin_index > static_cast<s32>(t->entries.size())) {
-            begin_index = static_cast<s32>(t->entries.size());
+            m_NoticeBegin = static_cast<s32>(t->entries.size());
+        } else {
+            m_NoticeBegin = begin_index;
         }
-        m_NoticeBegin = begin_index;
-        if (num_index < 0 || begin_index + num_index > static_cast<s32>(t->entries.size())) {
-            num_index = static_cast<s32>(t->entries.size()) - begin_index;
+        if (num_index < 0 || m_NoticeBegin + num_index > static_cast<s32>(t->entries.size())) {
+            num_index = static_cast<s32>(t->entries.size()) - m_NoticeBegin;
         }
         m_NoticeNum = num_index;
         m_NoticeStep = STEP_LEVEL;
@@ -411,34 +418,43 @@ bool Manager::NoticeInOrder(s32 type, bool descending, s32 begin_index, s32 num_
         if (state == NOTICE_NEXT) {
             // Find the next entry: the entries of a level in order, then the next level.
             for (;;) {
-                if (m_NoticeStep == STEP_LEVEL) {
+                switch (m_NoticeStep) {
+                case STEP_LEVEL:
                     m_NoticeLevelValid = m_NoticeLevel <= PriorityLevel_Lowest;
                     if (m_NoticeLevel > PriorityLevel_Lowest) {
-                        as::Context::current()->done();
-                        return true;
+                        goto done;
                     }
                     m_NoticeStep = STEP_ENTRY;
                     m_NoticeIndex = m_NoticeBegin;
+                    [[fallthrough]];
+                case STEP_ENTRY: {
+                    bool ended = m_NoticeNum < 0
+                                     ? m_NoticeIndex >= static_cast<s32>(m_NoticeType->entries.size())
+                                     : m_NoticeIndex >= m_NoticeBegin + m_NoticeNum;
+                    if (!ended) {
+                        break;
+                    }
+                    m_NoticeStep = STEP_LEVEL;
+                    m_NoticeLevel++;
+                    continue;
                 }
-                s32 end = m_NoticeNum >= 0 ? m_NoticeBegin + m_NoticeNum
-                                           : static_cast<s32>(m_NoticeType->entries.size());
-                if (m_NoticeIndex < end) {
-                    break;
                 }
-                m_NoticeStep = STEP_LEVEL;
-                m_NoticeLevel++;
+                break;
             }
             if (!m_NoticeLevelValid) {
-                as::Context::current()->done();
-                return true;
+                goto done;
             }
 
             as::Context* context = as::Context::current();
             as::ScriptHandle script(context->m_Script.get());
 
             // Descending runs the range back to front.
-            s32 index = descending ? m_NoticeBegin + m_NoticeNum - 1 - (m_NoticeIndex - m_NoticeBegin)
-                                   : m_NoticeIndex;
+            s32 index;
+            if (order == NoticeOrder_Descending) {
+                index = m_NoticeBegin + m_NoticeNum - 1 - (m_NoticeIndex - m_NoticeBegin);
+            } else {
+                index = m_NoticeIndex;
+            }
             Entry& entry = m_NoticeType->entries.at(index);
             if (entry.priority != m_NoticeLevel) {
                 state = NOTICE_SKIP;
@@ -451,13 +467,11 @@ bool Manager::NoticeInOrder(s32 type, bool descending, s32 begin_index, s32 num_
                 }
                 as::Script* target = script.get();
                 if (target == nullptr) {
-                    as::Context::current()->done();
-                    return true;
+                    goto done;
                 }
-                as::Context* running = as::Context::running();
                 m_NoticeContext = as::g_Manager->createContext(target->m_Name, script, decl, entry.func,
-                                                               running->m_Priority,
-                                                               as::Context::running()->m_RunCtrl, 2);
+                                                               as::Context::current()->m_Priority,
+                                                               as::Context::current()->m_RunCtrl, 2);
 
                 // The callback runs with the characters and the work of the calling context.
                 as::Context* source = as::Context::running();
@@ -480,29 +494,33 @@ bool Manager::NoticeInOrder(s32 type, bool descending, s32 begin_index, s32 num_
                     m_NoticeContext->m_ExitData[i] = as::Context::running()->m_ExitData[i];
                 }
 
-                as::Context* callback = m_NoticeContext.operator->();
-                if (callback->m_State == as::Context::STATE_RUNNING) {
-                    as::g_Manager->executeContext(callback, false, std::function<void(as::Context*)>(), false);
-                }
-                as::g_Manager->executeInherited();
+                as::g_Manager->executeContext(m_NoticeContext);
                 state = NOTICE_RUNNING;
             }
             m_NoticeState = state;
         }
 
-        if (state == NOTICE_RUNNING) {
+        if (state == NOTICE_SKIP) {
+            // Nothing to wait for.
+        } else if (state == NOTICE_RUNNING) {
             // Wait while the callback's context runs.
             as::Context* callback = m_NoticeContext.get();
             if (callback != nullptr && callback->m_State == as::Context::STATE_RUNNING) {
                 as::Context::running()->wait();
                 return true;
             }
+        } else {
+            continue;
         }
         // The entry is done or skipped: on to the next.
         state = NOTICE_NEXT;
         m_NoticeState = NOTICE_NEXT;
         m_NoticeIndex++;
     }
+
+done:
+    as::Context::current()->done();
+    return true;
 }
 
 }  // namespace notice

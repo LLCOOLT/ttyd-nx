@@ -429,4 +429,15 @@ bool LightAnimSet::applyTo(LightInfo* info, u32 nameHash) const {
     return applied;
 }
 
+bool LightAnimSet::hasAnim(const char* name) const {
+    return static_cast<fs::LightResFile*>(m_File)->findAnimIndex(crc32(0, name, strlen(name))) >= 0;
+}
+
+std::string LightAnimSet::getAnimName(s32 channel) const {
+    if (!m_Anims[channel].m_IsPlaying) {
+        return "";
+    }
+    return m_Anims[channel].m_Name;
+}
+
 }  // namespace gfx

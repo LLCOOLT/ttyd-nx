@@ -274,16 +274,27 @@ static void GetItemManual(ItemHandle handle) {
     as::Context::current()->done();
 }
 
-// The rest of an entry native: `StartItemEntry` enters the item made from `param` on the first
-// call and keeps it in the native's work; `WaitItemEntry` waits until the item is ready and its
-// actions are over.
-__attribute__((always_inline)) static inline void StartItemEntry(
-    const wld::fld::item::SetupParam& param) {
-    ItemHandle entered;
-    entered = wld::fld::item::g_Manager->entry(&param);
-    as::Context::current()->m_NativeWork.setPointer(entered.get());
+// FAKE: the returned handle escapes (main keeps util::Handle<Item>'s vtable store and reloads the
+// item's type inside the copy, as when the result may alias the item; docs/FAKES.md). The assume (an
+// item is aligned) keeps SimplifyCFG from sinking this lookup into the ready paths' one: main merges
+// only their machine code.
+__attribute__((always_inline)) static inline Item* EscapeResult(const ItemHandle* ret, const ItemHandle& handle) {
+    FAKE_USE_VOLATILE(ret);
+    Item* item = handle.get();
+    __builtin_assume((reinterpret_cast<uintptr_t>(item) & 7) == 0);
+    return item;
+}
+__attribute__((always_inline)) static inline ItemHandle CopyEntered(const ItemHandle& handle) {
+    ItemHandle ret(EscapeResult(&ret, handle), util::Handle<Item>::DeferredTag());
+    return ret;
+}
+// CopyEntered for the ready paths, where the result does not escape.
+__attribute__((always_inline)) static inline ItemHandle CopyEnteredReady(const ItemHandle& handle) {
+    return ItemHandle(handle.get(), util::Handle<Item>::DeferredTag());
 }
 
+// The rest of an entry native, after it entered the item and kept it in the native's work: waits
+// until the item is ready and its actions are over.
 __attribute__((always_inline)) static inline ItemHandle WaitItemEntry() {
     Item* item = static_cast<Item*>(as::Context::current()->m_NativeWork.getPointer());
     if (item == nullptr) {
@@ -293,17 +304,60 @@ __attribute__((always_inline)) static inline ItemHandle WaitItemEntry() {
     ItemHandle handle(item);
     if (!item->m_StateReady) {
         as::Context::current()->wait();
-    } else {
-        bool busy = handle->m_ActionScripts.isBusy();
-        as::Context* context = as::Context::current();
-        if (busy) {
-            context->wait();
-        } else {
-            context->done();
-        }
+        return CopyEntered(handle);
     }
-    return ItemHandle(handle.get());
+    bool busy = handle->m_ActionScripts.isBusy();
+    // FAKE: keeps the not-busy exit on the shared current() call (docs/FAKES.md).
+    FAKE_BARRIER();
+    as::Context* context = as::Context::current();
+    if (busy) {
+        context->wait();
+        return CopyEnteredReady(handle);
+    }
+    context->done();
+    return CopyEnteredReady(handle);
 }
+
+// FAKE: wld::fld::item::SetupParam with the position's address taken ahead of SetupZeroPos's
+// guard, which main's EntryDropRecycle and EntryDropDiscard compute before the guard and keep in
+// a register (docs/FAKES.md). Same layout; handed to the manager as a SetupParam.
+static inline const math::Vec3& SetupEarlyPos(math::Vec3* pos) {
+    FAKE_USE_VOLATILE(pos);
+    return wld::fld::item::SetupZeroPos();
+}
+struct RecycleSetupParam {
+    u8 pad_0[0x8 - 0x0] = {};
+    void* mobj = nullptr;
+    const char* name = nullptr;
+    const char* itemId = nullptr;
+    math::Vec3 pos = SetupEarlyPos(&pos);
+    f32 dir = 0.0f;
+    union {
+        f32 moveSpeed = 0.0f;
+        f32 unk34;
+    };
+    f32 speed = 1.0f;
+    u8 pad_3c[0x40 - 0x3c];
+    const char* getFlag = nullptr;
+    s32 noEntry = 0;
+    s32 entryKind = 0;
+    s32 vanishState = 0;
+    s32 dropKind = 0;
+    u8 pad_58[0x59 - 0x58] = {};
+    bool noTypeSetup = false;
+    u8 pad_5a = 0;
+    bool noHitBox = false;
+    u8 pad_5c[0x60 - 0x5c];
+    void* dispos = nullptr;
+    f32 unk_68 = 0.0f;
+    bool outSideControl = false;
+    bool gallery = false;
+    u8 pad_6e[0x70 - 0x6e];
+    s32 entryCount = 1;
+};
+static_assert(sizeof(RecycleSetupParam) == sizeof(wld::fld::item::SetupParam), "layout");
+static_assert(offsetof(RecycleSetupParam, pos) == offsetof(wld::fld::item::SetupParam, pos), "layout");
+static_assert(offsetof(RecycleSetupParam, entryCount) == offsetof(wld::fld::item::SetupParam, entryCount), "layout");
 
 // Whether `item_id` names a "KP" item, which the entries do not make.
 __attribute__((always_inline)) static inline bool IsNoEntryItem(const as::string& item_id) {
@@ -316,16 +370,17 @@ static ItemHandle Entry(const as::string& name, const as::string& id, const math
         // The "KP" items: an empty handle, and the native is not done (main has no done() here).
         return ItemHandle();
     }
-    if (as::Context::current()->isFirstCall()) {
-        ItemHandle entered;
-        wld::fld::item::SetupParam param;
+    if (as::Context::running()->isFirstCall()) {
+        // FAKE: the early-position SetupParam, as EntryDropRecycle (docs/FAKES.md).
+        RecycleSetupParam param;
         param.name = name.c_str();
         param.itemId = id.c_str();
         param.pos = pos;
         param.vanishState = VanishType_time;
         param.dropKind = EntryType_Normal;
         param.outSideControl = true;
-        entered = wld::fld::item::g_Manager->entry(&param);
+        ItemHandle entered;
+        entered = wld::fld::item::g_Manager->entry(reinterpret_cast<wld::fld::item::SetupParam*>(&param));
         as::Context::current()->m_NativeWork.setPointer(entered.get());
     }
     return WaitItemEntry();
@@ -337,8 +392,9 @@ static ItemHandle EntryGallery(const as::string& name, const as::string& id, con
         // The "KP" items: an empty handle, and the native is not done (main has no done() here).
         return ItemHandle();
     }
-    if (as::Context::current()->isFirstCall()) {
-        wld::fld::item::SetupParam param;
+    if (as::Context::running()->isFirstCall()) {
+        // FAKE: the early-position SetupParam, as EntryDropRecycle (docs/FAKES.md).
+        RecycleSetupParam param;
         param.name = name.c_str();
         param.itemId = id.c_str();
         param.pos = pos;
@@ -346,7 +402,9 @@ static ItemHandle EntryGallery(const as::string& name, const as::string& id, con
         param.dropKind = EntryType_Normal;
         param.outSideControl = true;
         param.gallery = true;
-        StartItemEntry(param);
+        ItemHandle entered;
+        entered = wld::fld::item::g_Manager->entry(reinterpret_cast<wld::fld::item::SetupParam*>(&param));
+        as::Context::current()->m_NativeWork.setPointer(entered.get());
     }
     return WaitItemEntry();
 }
@@ -357,8 +415,9 @@ static ItemHandle EntryForEvent(const as::string& name, const as::string& id, co
         // The "KP" items: an empty handle, and the native is not done (main has no done() here).
         return ItemHandle();
     }
-    if (as::Context::current()->isFirstCall()) {
-        wld::fld::item::SetupParam param;
+    if (as::Context::running()->isFirstCall()) {
+        // FAKE: the early-position SetupParam, as EntryDropRecycle (docs/FAKES.md).
+        RecycleSetupParam param;
         param.name = name.c_str();
         param.itemId = id.c_str();
         param.pos = pos;
@@ -366,7 +425,9 @@ static ItemHandle EntryForEvent(const as::string& name, const as::string& id, co
         param.vanishState = VanishType_none;
         param.dropKind = 0;
         param.outSideControl = true;
-        StartItemEntry(param);
+        ItemHandle entered;
+        entered = wld::fld::item::g_Manager->entry(reinterpret_cast<wld::fld::item::SetupParam*>(&param));
+        as::Context::current()->m_NativeWork.setPointer(entered.get());
     }
     return WaitItemEntry();
 }
@@ -377,15 +438,18 @@ static ItemHandle EntryDrop(const as::string& name, const as::string& id, const 
         // The "KP" items: an empty handle, and the native is not done (main has no done() here).
         return ItemHandle();
     }
-    if (as::Context::current()->isFirstCall()) {
-        wld::fld::item::SetupParam param;
+    if (as::Context::running()->isFirstCall()) {
+        // FAKE: the early-position SetupParam, as EntryDropRecycle (docs/FAKES.md).
+        RecycleSetupParam param;
         param.name = name.c_str();
         param.itemId = id.c_str();
         param.pos = pos;
         param.vanishState = VanishType_time;
         param.dropKind = EntryType_Drop;
         param.outSideControl = true;
-        StartItemEntry(param);
+        ItemHandle entered;
+        entered = wld::fld::item::g_Manager->entry(reinterpret_cast<wld::fld::item::SetupParam*>(&param));
+        as::Context::current()->m_NativeWork.setPointer(entered.get());
     }
     return WaitItemEntry();
 }
@@ -396,8 +460,9 @@ static ItemHandle EntryDropDiscard(const as::string& name, const as::string& id,
         // The "KP" items: an empty handle, and the native is not done (main has no done() here).
         return ItemHandle();
     }
-    if (as::Context::current()->isFirstCall()) {
-        wld::fld::item::SetupParam param;
+    if (as::Context::running()->isFirstCall()) {
+        // FAKE: the early-position SetupParam, as EntryDropRecycle (docs/FAKES.md).
+        RecycleSetupParam param;
         param.name = name.c_str();
         param.itemId = id.c_str();
         param.pos = pos;
@@ -405,7 +470,9 @@ static ItemHandle EntryDropDiscard(const as::string& name, const as::string& id,
         param.vanishState = VanishType_time;
         param.dropKind = EntryType_Drop;
         param.outSideControl = true;
-        StartItemEntry(param);
+        ItemHandle entered;
+        entered = wld::fld::item::g_Manager->entry(reinterpret_cast<wld::fld::item::SetupParam*>(&param));
+        as::Context::current()->m_NativeWork.setPointer(entered.get());
     }
     return WaitItemEntry();
 }
@@ -472,47 +539,6 @@ __attribute__((always_inline)) static inline Item* GetSlotItem(const ItemHandle&
     }
     return slot.serial == handle.m_Serial ? object : nullptr;
 }
-
-// FAKE: wld::fld::item::SetupParam with the position's address taken ahead of SetupZeroPos's
-// guard, which main's EntryDropRecycle computes before the guard and keeps in a register
-// (docs/FAKES.md). Same layout; handed to the manager as a SetupParam.
-static inline const math::Vec3& SetupEarlyPos(math::Vec3* pos) {
-    FAKE_USE_VOLATILE(pos);
-    return wld::fld::item::SetupZeroPos();
-}
-struct RecycleSetupParam {
-    u8 pad_0[0x8 - 0x0] = {};
-    void* mobj = nullptr;
-    const char* name = nullptr;
-    const char* itemId = nullptr;
-    math::Vec3 pos = SetupEarlyPos(&pos);
-    f32 dir = 0.0f;
-    union {
-        f32 moveSpeed = 0.0f;
-        f32 unk34;
-    };
-    f32 speed = 1.0f;
-    u8 pad_3c[0x40 - 0x3c];
-    const char* getFlag = nullptr;
-    s32 noEntry = 0;
-    s32 entryKind = 0;
-    s32 vanishState = 0;
-    s32 dropKind = 0;
-    u8 pad_58[0x59 - 0x58] = {};
-    bool noTypeSetup = false;
-    u8 pad_5a = 0;
-    bool noHitBox = false;
-    u8 pad_5c[0x60 - 0x5c];
-    void* dispos = nullptr;
-    f32 unk_68 = 0.0f;
-    bool outSideControl = false;
-    bool gallery = false;
-    u8 pad_6e[0x70 - 0x6e];
-    s32 entryCount = 1;
-};
-static_assert(sizeof(RecycleSetupParam) == sizeof(wld::fld::item::SetupParam), "layout");
-static_assert(offsetof(RecycleSetupParam, pos) == offsetof(wld::fld::item::SetupParam, pos), "layout");
-static_assert(offsetof(RecycleSetupParam, entryCount) == offsetof(wld::fld::item::SetupParam, entryCount), "layout");
 
 static ItemHandle EntryDropRecycle(ItemHandle source, const math::Vec3& pos) {
     ItemHandle handle;
@@ -942,6 +968,22 @@ static void SetItemGetFlag(ItemHandle handle, bool set) {
     }
     as::Context::current()->done();
 }
+// The map's `index`th placed item, or null without the table.
+// FAKE: `weak` keeps the helper opaque before the link, so ResetFlagAll's loop counter is widened only by the link.
+__attribute__((weak)) const wld::fld::item::DisposData* GetDisposItem(const fs::ElfFile* file, s32 index) {
+    const wld::fld::item::DisposData* table =
+        static_cast<const wld::fld::item::DisposData*>(file->getSymbol("wld::fld::data::s_disposItem"));
+    return table != nullptr ? &table[index] : nullptr;
+}
+
+// The body of wld::fld::item::MakeDisposGetFlag, which main inlines into ResetFlagAll at the link.
+// FAKE: `weak`, as GetDisposItem: `upper`'s address is hoisted out of the loop after the flag's.
+__attribute__((weak)) std::string MakePlacedItemFlag(const std::string& map, const std::string& name) {
+    std::string upper(map);
+    std::transform(map.begin(), map.end(), upper.begin(), ::toupper);
+    return "GSWF_" + upper + "_$$ITEM_" + name;
+}
+
 // 0x7100607560
 static void ResetFlagAll(const as::string& map) {
     // Every placed item loses its get flag: "GSWF_", the record's map name in capitals,
@@ -952,17 +994,9 @@ static void ResetFlagAll(const as::string& map) {
         const s32* num = static_cast<const s32*>(file->getSymbol("wld::fld::data::disposItem_num"));
         s32 count = num != nullptr ? *num : 0;
         for (s32 i = 0; i < count; i++) {
-                // FIXME: s_disposItem's entries are 0x98 bytes; DisposData maps only their start.
-                const u8* table = static_cast<const u8*>(file->getSymbol("wld::fld::data::s_disposItem"));
-                const wld::fld::item::DisposData* dispos =
-                    table != nullptr ? reinterpret_cast<const wld::fld::item::DisposData*>(table + static_cast<s64>(i) * 0x98) : nullptr;
-                auto makeFlag = [](const std::string& map, const std::string& name) {
-                    std::string upper(map);
-                    std::transform(map.begin(), map.end(), upper.begin(), ::toupper);
-                    return "GSWF_" + upper + "_$$ITEM_" + name;
-                };
-                pouch::Switch* sw = pouch::g_Switch;
-                sw->setGswf(makeFlag(dispos->map, dispos->name).c_str(), false);
+            const wld::fld::item::DisposData* dispos = GetDisposItem(file, i);
+            pouch::Switch* sw = pouch::g_Switch;
+            sw->setGswf(MakePlacedItemFlag(dispos->map, dispos->name).c_str(), false);
         }
     }
     as::Context::current()->done();

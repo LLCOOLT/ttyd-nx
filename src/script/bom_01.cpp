@@ -145,27 +145,29 @@ static __attribute__((always_inline)) inline bom_01::BomWork* AllocWork() {
     std::memset(work, 0, sizeof(bom_01::BomWork));
     work->m_Num = wld::fld::nannpc::GetMassWork().num;
 
+    bom_01::BomWork* anim = bom_01::g_Bom->m_Disp;
     char name[32];
     name[0] = '\0';
-    work->m_AnimeNum = -1;
+    anim->m_AnimeNum = -1;
     s32 count = 0;
     if (s_Entries[0].chr != nullptr) {
-        s32 first = 0;
+        s32 first;
         s32 index = -1;
-        for (s32 i = 0; s_Entries[i].chr != nullptr; i++) {
-            if (std::strcmp(s_Entries[i].anime, name) != 0) {
-                std::strcpy(name, s_Entries[i].anime);
-                index = ++work->m_AnimeNum;
+        s32 i = 0;
+        for (const wld::fld::nannpc::Entry* e = s_Entries; e->chr != nullptr; e++, i++) {
+            if (std::strcmp(e->anime, name) != 0) {
+                std::strcpy(name, e->anime);
+                index = ++anim->m_AnimeNum;
                 first = i;
             }
-            std::strcpy(work->m_Animes[index].m_Name, name);
-            index = work->m_AnimeNum;
-            work->m_Animes[index].m_First = first;
-            work->m_Animes[index].m_Last = i;
+            std::strcpy(anim->m_Animes[index].m_Name, name);
+            index = anim->m_AnimeNum;
+            anim->m_Animes[index].m_First = first;
+            anim->m_Animes[index].m_Last = i;
         }
         count = index + 1;
     }
-    work->m_AnimeNum = count;
+    anim->m_AnimeNum = count;
     return work;
 }
 
@@ -310,59 +312,90 @@ static inline f32 RouteDistance(const math::Vec3& a, const math::Vec3& b) {
     return std::sqrt(dx * dx + dy * dy + dz * dz);
 }
 
+// Bob-omb `index`'s fields by index (provisional helpers: main computes the bob-omb's address anew
+// after a call, so the accesses do not share a reference).
+static inline void ResetBom(bom_01::BomOne* boms, s32 index) {
+    boms[index].m_SpeedY = 0.0f;
+    boms[index].m_Gravity = 0.0f;
+    boms[index].m_State = 0;
+}
+static inline void SetState(bom_01::BomOne* boms, s32 index, u8 state) {
+    boms[index].m_State = state;
+}
+static inline void SetWait(bom_01::BomOne* boms, s32 index, f32 wait) {
+    boms[index].m_Wait = wait;
+}
+
 // Each bob-omb walks round the route from a random point of it, hidden below the map.
 // 0x7100a49560
 void bom_01::prepareCrowd() {
     BomWork* work = AllocWork();
-    for (s32 i = 0; i < work->m_Num; i++) {
-        BomOne& bom = work->m_Boms[i];
-        wld::fld::nannpc::MassNpc& npc = wld::fld::nannpc::GetMassWork().table[i];
-        bom.m_SpeedY = 0.0f;
-        bom.m_Gravity = 0.0f;
-        bom.m_State = 0;
+    wld::fld::nannpc::MassNpc* npcs = wld::fld::nannpc::GetMassWork().table.get();
+    BomOne* boms = work->m_Boms;
+    for (s32 i = 0; i < work->m_Num; i++, npcs++) {
+        wld::fld::nannpc::MassNpc& npc = *npcs;
+        ResetBom(boms, i);
         npc.flags |= 7;
         npc.mtx = math::Mtx43::Identity();
-        bom.m_State = BOM_STATE_WALK;
-        bom.m_Wait = RandStep(0.0f, 133.33333f);
+        SetState(boms, i, BOM_STATE_WALK);
+        SetWait(boms, i, RandStep(0.0f, 133.33333f));
 
         // A random point along the route.
         f32 rate = RandStep(0.0f, 1.0f);
-        if (rate >= 0.0f) {
-            while (rate >= 1.0f) {
-                rate -= 1.0f;
-            }
-        } else {
-            do {
+        if (rate < 0.0f) {
+            for (;;) {
                 rate += 1.0f;
-            } while (rate < 0.0f);
+                if (rate >= 0.0f) {
+                    break;
+                }
+            }
+        } else if (rate >= 1.0f) {
+            for (;;) {
+                rate -= 1.0f;
+                if (rate < 1.0f) {
+                    break;
+                }
+            }
         }
         f32 length = 0.0f;
-        for (s32 j = 0; !IsRouteEnd(s_Route[j]) && !IsRouteEnd(s_Route[j + 1]); j++) {
-            length += RouteDistance(s_Route[j], s_Route[j + 1]);
+        for (s32 j = 0;; j++) {
+            const math::Vec3& cur = s_Route[j];
+            math::Vec3 next = s_Route[j + 1];
+            if (IsRouteEnd(cur) || IsRouteEnd(next)) {
+                break;
+            }
+            length += RouteDistance(cur, next);
         }
         s32 segment = -1;
         f32 from = 0.0f;
         f32 to = 0.0f;
-        for (;;) {
+        for (s32 j = 0;; j++) {
             from = to;
-            if (IsRouteEnd(s_Route[segment + 1]) || IsRouteEnd(s_Route[segment + 2])) {
+            const math::Vec3& cur = s_Route[j];
+            math::Vec3 next = s_Route[j + 1];
+            if (IsRouteEnd(cur) || IsRouteEnd(next)) {
                 from = 0.0f;
-                to = RouteDistance(s_Route[0], s_Route[1]);
+                math::Vec3 a = s_Route[0];
+                math::Vec3 b = s_Route[1];
+                math::Vec3 d = b - a;
+                to = std::sqrt(d.get_x() * d.get_x() + d.get_y() * d.get_y() + d.get_z() * d.get_z());
                 segment = 0;
                 break;
             }
-            to = from + RouteDistance(s_Route[segment + 1], s_Route[segment + 2]);
             segment++;
-            if (to > rate * length) {
+            to = from + RouteDistance(cur, next);
+            if (rate * length < to) {
                 break;
             }
         }
         f32 t = (rate * length - from) / (to - from);
-        const math::Vec3& a = s_Route[segment];
-        const math::Vec3& b = s_Route[segment + 1];
-        npc.pos = math::Vec3(a.get_x() + t * (b.get_x() - a.get_x()), -1000.0f,
-                             a.get_z() + t * (b.get_z() - a.get_z()));
-        SetRandomAnime(npc, "N_RunA1");
+        math::Vec3 a = s_Route[segment];
+        math::Vec3 b = s_Route[segment + 1];
+        math::Vec3 d = b - a;
+        f32 x = a.get_x();
+        f32 z = a.get_z();
+        npc.pos = math::Vec3(x + t * d.get_x(), -1000.0f, z + t * d.get_z());
+        SetRandomAnime(wld::fld::nannpc::GetMassWork().table[i], "N_RunA1");
     }
 }
 
@@ -429,9 +462,10 @@ static inline f32 JumpDirection(f32 angle) {
         }
     }
     // The window is kept inside the arc.
+    const f32 base = static_cast<f32>(End - 60);
     const f32 inner = static_cast<f32>(End - 120);
-    f32 from = Turn360(low - static_cast<f32>(End)) > static_cast<f32>(Reach) ? static_cast<f32>(End) : low;
-    f32 to = Turn360(high + inner) < static_cast<f32>(End) + inner ? -inner : high;
+    f32 from = Turn360((low - 60.0f) - base) > static_cast<f32>(Reach) ? static_cast<f32>(End) : low;
+    f32 to = Turn360((high - 60.0f) + base) < static_cast<f32>(End) + inner ? -inner : high;
     return Turn360(from + RandStep(0.0f, Turn360(to - from)));
 }
 
@@ -498,11 +532,11 @@ static inline math::Vec3 NearestPointOnLineSegment(f32 x, f32 y, f32 z, const ma
 // 0x7100a49b10
 void bom_01::updateCrowd() {
     BomWork* work = g_Bom->m_Disp;
-    f32 c = math::CosDeg(-40.0f);
     f32 s = math::SinDeg(-40.0f);
     if (work->m_Num <= 0) {
         return;
     }
+    f32 c = math::CosDeg(-40.0f);
     wld::fld::nannpc::MassNpc* npcPtr = wld::fld::nannpc::GetMassWork().table.get();
     for (s32 i = 0; i < work->m_Num; i++, npcPtr++) {
         BomOne& bom = work->m_Boms[i];
@@ -558,8 +592,8 @@ void bom_01::updateCrowd() {
             f32 sinA = math::SinDeg(around);
             f32 cosA = math::CosDeg(around);
             math::Vec3 ring(c * sinA - s * 0.0f, c * 0.0f + s * sinA, -cosA);
-            math::Vec3 target = math::Vec3(height - 26.0f, height, 0.0f) + (s_StayCenter + ring * radius);
             f32 speed = RandStep(0.3f, 0.4f) * 0.7f;
+            math::Vec3 target = math::Vec3(height - 26.0f, height, 0.0f) + (s_StayCenter + ring * radius);
             f32 gravity = RandStep(0.01f, 0.02f);
             JumpTo(target.get_x(), target.get_y(), target.get_z(), speed, gravity, i, 4);
             break;
@@ -650,8 +684,8 @@ void bom_01::updateCrowd() {
                 mtx.set_axis_w(math::Vec3(0.0f, -2.0f * dt, 0.0f));
                 rot = rot * mtx;
                 math::Vec3 moved = rot.Transform(math::Vec3(0.0f, dt + dt, 0.0f));
-                npc.pos += math::Mtx43::Identity().TransformNormal(moved);
-                if (math::Randi(100) == 0) {
+                npc.pos = npc.pos + math::Mtx43::Identity().TransformNormal(moved);
+                if (math::Randi(99) == 0) {
                     snd::se::PlayPos("", "SFX_STG7_BOMB_FALL1",
                                      snd::fnd::Vec3(npc.pos.get_x(), npc.pos.get_y(), npc.pos.get_z()),
                                      snd::Fade(0.0f), 0.0f, 1.0f);

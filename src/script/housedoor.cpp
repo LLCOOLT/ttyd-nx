@@ -409,39 +409,42 @@ static void SetLightAnimAndIntensitySubMulAll(const as::string& houseId, const a
         }
         std::string anim = light_anm_name.c_str();
         gfx::LightAnimSet* lights = model->m_LightAnim;
-        bool found = false;
         if (lights != nullptr) {
-            // "<anim>_<n>" for the dispos "..._<n>", when the file has it.
-            std::string disposId = mobj->m_Dispos->disposId;
-            std::string own = anim;
-            size_t underscore = std::string_view(disposId).rfind('_');
-            own.append(disposId.substr(underscore, disposId.size() - underscore));
-            fs::LightResFile* file = static_cast<fs::LightResFile*>(lights->m_File);
-            if (file->findAnimIndex(crc32(0, own.c_str(), std::strlen(own.c_str()))) >= 0) {
-                anim = own;
-                found = true;
-            } else {
-                found = file->findAnimIndex(crc32(0, anim.c_str(), std::strlen(anim.c_str()))) >= 0;
+            bool hasOwn;
+            {
+                // "<anim>_<n>" for the dispos "..._<n>", when the file has it.
+                std::string disposId = mobj->m_Dispos->disposId;
+                std::string own = anim;
+                size_t underscore = disposId.rfind("_");
+                std::string suffix = disposId.substr(underscore, disposId.size() - underscore);
+                own.append(suffix);
+                hasOwn = lights->hasAnim(own.c_str());
+                if (hasOwn) {
+                    anim = own;
+                }
             }
-        }
-        if (found) {
-            std::string current = lights->m_Anims[0].m_IsPlaying ? std::string(lights->m_Anims[0].m_Name) : std::string("");
-            // Already playing and not over: left as it is.
-            if (anim == current && lights->m_Anims[0].m_IsPlaying && !lights->m_Anims[0].m_IsEnd) {
+            bool found = hasOwn || lights->hasAnim(anim.c_str());
+            std::string current = lights->getAnimName(0);
+            bool playing = lights->m_Anims[0].m_IsPlaying;
+            bool end = lights->m_Anims[0].m_IsEnd;
+            if (found) {
+                // Already playing and not over: left as it is.
+                if (anim == current && playing && !end) {
+                    continue;
+                }
+                if (model->m_LightAnim->play(anim.c_str(), 0)) {
+                    // 0x7100aa23ac: the lambda
+                    model->forEachLight(
+                        [](const std::string& light, gfx::LightInfo& info) { info.m_IntensitySubMul = 1.0f; });
+                    model->updateLightAnim();
+                }
                 continue;
             }
-            if (model->m_LightAnim->play(anim.c_str(), 0)) {
-                // 0x7100aa23ac: the lambda
-                model->forEachLight(
-                    [](const std::string& light, gfx::LightInfo& info) { info.m_IntensitySubMul = 1.0f; });
-                model->updateLightAnim();
-            }
-        } else {
-            // 0x7100aa2498: the lambda
-            model->forEachLight([intensity](const std::string& light, gfx::LightInfo& info) {
-                info.m_IntensitySubMul = intensity;
-            });
         }
+        // 0x7100aa2498: the lambda
+        model->forEachLight([intensity](const std::string& light, gfx::LightInfo& info) {
+            info.m_IntensitySubMul = intensity;
+        });
     }
     as::Context::current()->done();
 }

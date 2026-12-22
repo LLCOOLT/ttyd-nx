@@ -68,6 +68,10 @@ __attribute__((always_inline)) inline const chr::JumpData* FindJumpData(const ch
 
 }  // namespace
 
+// The same test out of line in player.cpp, for callers in another file: it is inlined at link time only, after
+// their own code is simplified (Fall::enter's two state changes share their tail that way). Provisional name.
+__attribute__((visibility("hidden"))) bool IsKoopaSwimming(Player* player);
+
 // Bowser in the water at his height scaled by `scale` (PlayerStateManager and Run::update).
 // Not static: a file-local helper gets its `const f32&` turned into a value, loaded before the height,
 // and the multiply then takes its operands the other way round.

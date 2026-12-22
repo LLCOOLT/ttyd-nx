@@ -527,7 +527,10 @@ bool Renderer::isVisible(u64 pass, const nn::g3d::Aabb& aabb, const nn::g3d::Sph
     return m_Views[pass].TestIntersection(aabb);
 }
 
-// 0x710034d97c is the out-of-line copy of clearDrawCache (include/gfx/manager.h).
+// 0x710034db8c
+void Renderer::clearDrawCache() {
+    m_DrawCaches[m_Manager->getDrawThreadIndex()] = {};
+}
 
 // 0x710034d9f8
 void Renderer::bindMaterialBlock(CommandBuffer& buffer, const nn::g3d::MaterialObj& material, s32 bufferIndex) {
@@ -867,7 +870,7 @@ bool Renderer::changeSubRenderParams(std::string id, f32 sec, s32 mode, s32 ease
 }
 
 // 0x710035181c
-bool Renderer::changeSubRenderParamsDirect(std::string id, bool noFinish, f32 rate) {
+bool Renderer::changeSubRenderParamsDirect(std::string id, f32 rate, bool noFinish) {
     bool loaded = m_HasRenderParams;
     if (loaded) {
         std::vector<RenderParamsEntry>::const_iterator it =

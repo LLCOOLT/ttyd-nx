@@ -872,14 +872,21 @@ static void SetPriceText(ui::Layer* layer, s32 price);
 // one call left would be inlined.
 __attribute__((noinline)) static void name_disp_all() {
     for (s32 i = 0; i < g_ShopWork.m_GoodsCount; i++) {
-        u8 show = (g_ShopWork.m_GoodsFlags[i] & GOODS_FLAG_GONE) == 0 ? g_ShopWork.m_PriceVisible : false;
+        u8 show = g_ShopWork.m_PriceVisible;
+        if (g_ShopWork.m_GoodsFlags[i] & GOODS_FLAG_GONE) {
+            show = false;
+        }
         char priceText[0x40];
         char name[0x20];
         std::sprintf(name, "shp%d", i);
-        wld::fld::item::Item* item = wld::fld::item::GetHandle(name, wld::fld::item::ItemHandle()).get();
+        wld::fld::item::Item* item;
         math::Vec3 pos;
-        if (item != nullptr) {
-            pos = item->m_Position;
+        {
+            wld::fld::item::ItemHandle handle = wld::fld::item::GetHandle(name, wld::fld::item::ItemHandle());
+            item = handle.get();
+            if (item != nullptr) {
+                pos = item->m_Position;
+            }
         }
         gfx::Camera* camera = ::g_Wld->m_GfxObj->getCamera3d();
         math::Mtx43 view = camera->m_ViewMtx;

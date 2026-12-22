@@ -35,10 +35,33 @@ namespace models {
 
 static_assert(offsetof(ExtObj, m_InstanceSets) == 0xa28, "");
 
-// Incomplete: only the elements and their draw functions are written, without the visibility
-// tests, the instances' depths and the shadow conditions. TODO: the rest.
-static bool IsInDrawPasses(u32 drawPass, u32 mask, u32 maxPass) {
-    return drawPass <= maxPass && ((1u << drawPass) & mask) != 0;
+// Whether a shape of draw pass `drawPass` (Shape::m_DrawPass) is left to a pass of its own.
+static bool IsExtraDrawPass(u32 drawPass) {
+    switch (drawPass) {
+    case 2: case 3: case 4: case 5: case 6: case 7: case 9: case 10: case 11:
+        return true;
+    default:
+        return false;
+    }
+}
+
+// Whether a shape of draw pass `drawPass` casts a shadow.
+static bool IsShadowDrawPass(u32 drawPass) {
+    switch (drawPass) {
+    case 1: case 7: case 8: case 9:
+        return true;
+    default:
+        return false;
+    }
+}
+
+// The point `v` transformed by the rows of `m` (nn::util::neon::VectorTransform with whole-vector
+// multiplies, which gives main's operand order).
+static inline float32x4_t TransformPoint(float32x4_t v, const float32x4x4_t& m) {
+    float32x4_t r = vmulq_f32(vdupq_laneq_f32(v, 0), m.val[0]);
+    r = vfmaq_f32(r, m.val[1], vdupq_laneq_f32(v, 1));
+    r = vfmaq_f32(r, m.val[2], vdupq_laneq_f32(v, 2));
+    return vaddq_f32(m.val[3], r);
 }
 
 // 0x7100941844
@@ -70,6 +93,12 @@ bool ExtObj::collect(element::Manager& manager, CollectType type) const {
             arg.m_Depth = m_ElementDepth;
             manager.add(std::move(draw), arg);
         }
+        // FAKE: the two loops build their elements' arguments in one buffer, and the two addresses are
+        // formed ahead of the loops (the assumptions are no code): main keeps them in registers over both.
+        alignas(element::ElementArg) u8 argBuffer[sizeof(element::ElementArg)];
+        element::ElementArg* instanceArg = reinterpret_cast<element::ElementArg*>(argBuffer);
+        __builtin_assume_aligned(&instanceArg->m_Priority, 4);
+        __builtin_assume_aligned(&instanceArg->m_SortOffset, 4);
         for (const InstanceSet& set : m_InstanceSets) {
             const InstanceSet* instances = &set;
             if (set.m_First < 1) {
@@ -81,16 +110,17 @@ bool ExtObj::collect(element::Manager& manager, CollectType type) const {
                 continue;
             }
             s32 shapeCount = m_G3dModel.GetShapeCount();
-            for (u64 shapeIndex = 0; shapeIndex < shapeCount; shapeIndex++) {
-                if (IsInDrawPasses(m_Shapes[shapeIndex]->m_DrawPass, 0xefc, 11)) {
+            for (s32 shapeIndex = 0; shapeIndex < shapeCount; shapeIndex++) {
+                if (IsExtraDrawPass(m_Shapes[shapeIndex]->m_DrawPass)) {
                     continue;
                 }
                 if (!set.m_ShapeVisible[shapeIndex]) {
                     continue;
                 }
-                s32 matIndex = m_G3dModel.GetShape(shapeIndex)->GetResource()->GetMaterialIndex();
-                u64 matBit = 1ULL << matIndex;
-                if ((m_HiddenMaterials & matBit) == 0) {
+                const auto* shape = m_G3dModel.GetShape(shapeIndex)->GetResource();
+                u64 hiddenMaterials = m_HiddenMaterials;
+                u64 matBit = 1ULL << shape->GetMaterialIndex();
+                if ((hiddenMaterials & matBit) == 0) {
                     continue;
                 }
                 float32x4_t bounds = *reinterpret_cast<const float32x4_t*>(&set.m_ShapeBounds[shapeIndex]);
@@ -99,7 +129,7 @@ bool ExtObj::collect(element::Manager& manager, CollectType type) const {
                     nn::util::neon::MatrixTranspose4x3(&mtx, matrices[index]._m.val[0], matrices[index]._m.val[1],
                                                        matrices[index]._m.val[2]);
                     math::Vec3 pos;
-                    pos._v = nn::util::neon::VectorTransform(bounds, mtx);
+                    pos._v = TransformPoint(bounds, mtx);
                     const std::unique_ptr<ModelMaterial>& material =
                         m_Materials.begin()[m_G3dModel.GetShape(shapeIndex)->GetResource()->GetMaterialIndex()];
                     element::DrawFunc draw = [this, type, shapeIndex, instances, index](CommandBuffer& buffer,
@@ -108,17 +138,22 @@ bool ExtObj::collect(element::Manager& manager, CollectType type) const {
                         const InstanceSet* set = instances;
                         drawInstance(buffer, shapeIndex, set, index);
                     };
-                    element::ElementArg arg;
+                    element::ElementArg& arg = *new (argBuffer) element::ElementArg();
                     arg.m_Name = m_Name;
-                    arg.m_CollectType = 2;
-                    arg.m_SubType = (m_OpaqueMaterials & matBit) ? 0 : 2;
-                    arg.m_Pass = material->m_CullMode;
                     arg.m_Position = &pos;
+                    arg.m_Pass = material->m_CullMode;
+                    arg.m_CollectType = 2;
                     arg.m_SortIndex = m_TranslucencyRenderOrder;
+                    arg.m_SubType = (m_OpaqueMaterials & matBit) ? 0 : 2;
                     manager.add(std::move(draw), arg);
                 }
             }
         }
+        // FAKE: a no-code assumption that makes the test before the second loop too long for jump
+        // threading: main still tests the second loop when there is no set for the first.
+        const InstanceSet* firstSet = m_InstanceSets.data();
+        const InstanceSet* endSet = firstSet + m_InstanceSets.size();
+        __builtin_assume(firstSet <= endSet);
         for (const InstanceSet& set : m_InstanceSets) {
             const InstanceSet* instances = &set;
             if (set.m_Count < 1) {
@@ -131,7 +166,7 @@ bool ExtObj::collect(element::Manager& manager, CollectType type) const {
             }
             s32 shapeCount = m_G3dModel.GetShapeCount();
             for (s32 shapeIndex = 0; shapeIndex < shapeCount; shapeIndex++) {
-                if (IsInDrawPasses(m_Shapes[shapeIndex]->m_DrawPass, 0xefc, 11)) {
+                if (IsExtraDrawPass(m_Shapes[shapeIndex]->m_DrawPass)) {
                     continue;
                 }
                 if (!set.m_ShapeVisible[shapeIndex]) {
@@ -143,19 +178,19 @@ bool ExtObj::collect(element::Manager& manager, CollectType type) const {
                     float32x4x4_t mtx;
                     nn::util::neon::MatrixTranspose4x3(&mtx, m._m.val[0], m._m.val[1], m._m.val[2]);
                     math::Vec3 pos;
-                    pos._v = nn::util::neon::VectorTransform(bounds, mtx);
+                    pos._v = TransformPoint(bounds, mtx);
                     const std::unique_ptr<ModelMaterial>& material =
                         m_Materials.begin()[m_G3dModel.GetShape(shapeIndex)->GetResource()->GetMaterialIndex()];
                     element::DrawFunc draw = [this, type, shapeIndex, instances, index](CommandBuffer& buffer,
                                                                                        ModelShaderType shaderType) {
                         drawInstance(buffer, shapeIndex, instances, instances->m_First + index);
                     };
-                    element::ElementArg arg;
+                    element::ElementArg& arg = *new (argBuffer) element::ElementArg();
                     arg.m_Name = m_Name;
+                    arg.m_Position = &pos;
+                    arg.m_Pass = material->m_CullMode;
                     arg.m_CollectType = 2;
                     arg.m_SubType = 2;
-                    arg.m_Pass = material->m_CullMode;
-                    arg.m_Position = &pos;
                     arg.m_SortIndex = m_TranslucencyRenderOrder;
                     manager.add(std::move(draw), arg);
                 }
@@ -168,7 +203,7 @@ bool ExtObj::collect(element::Manager& manager, CollectType type) const {
         }
         bool hasShadowShape = false;
         for (s32 shapeIndex = 0; shapeIndex < m_G3dModel.GetShapeCount(); shapeIndex++) {
-            if (IsInDrawPasses(m_Shapes[shapeIndex]->m_DrawPass, 0x382, 9)) {
+            if (IsShadowDrawPass(m_Shapes[shapeIndex]->m_DrawPass)) {
                 hasShadowShape = true;
                 break;
             }
@@ -183,6 +218,7 @@ bool ExtObj::collect(element::Manager& manager, CollectType type) const {
         arg.m_Name = m_Name;
         arg.m_CollectType = 1;
         arg.m_Depth = m_ElementDepth;
+        arg.m_Pass = 0;
         manager.add(std::move(draw), arg);
     } else if (type == 0x15) {
         element::DrawFunc draw = [this](CommandBuffer& buffer, ModelShaderType shaderType) {
@@ -192,6 +228,7 @@ bool ExtObj::collect(element::Manager& manager, CollectType type) const {
         arg.m_Name = m_Name;
         arg.m_CollectType = 1;
         arg.m_Depth = m_ElementDepth;
+        arg.m_Pass = 0;
         manager.add(std::move(draw), arg);
     }
     return true;
@@ -745,12 +782,19 @@ void ExtObj::drawInstances(CommandBuffer& buffer, u32 shaderType) {
                 continue;
             }
             if (prevMatIndex != matIndex) {
-                const std::shared_ptr<Shader>* shader;
-                if (shaderType & 1) {
-                    shader = &m_AltShaders[matIndex];
-                } else {
-                    shader = &m_BaseShaders[matIndex];
-                }
+                // FAKE: opaque copies of shaderType and the first member pointer keep the select in the loop
+                // (LICM hoists it otherwise) and the alt offset's mov before the test; main selects the field
+                // offset here, not the address.
+                std::vector<std::shared_ptr<Shader>> ExtObj::*altShaders = &ExtObj::m_AltShaders;
+                u32 type = shaderType;
+                FAKE_VALUE2_VOLATILE(type, altShaders);
+                bool alt = (type & 1) != 0;
+                // FAKE: a second (no-code) use of the condition, so InstCombine keeps main's csel ne
+                // (it flips a one-use icmp ne to eq).
+                __builtin_assume(alt || (shaderType & 1) == 0);
+                std::vector<std::shared_ptr<Shader>> ExtObj::*shaders =
+                    alt ? altShaders : &ExtObj::m_BaseShaders;
+                const std::shared_ptr<Shader>* shader = &(this->*shaders)[matIndex];
                 if (prevProgram != (*shader)->m_Program) {
                     (*shader)->load(buffer.current());
                     prevProgram = (*shader)->m_Program;

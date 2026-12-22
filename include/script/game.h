@@ -778,6 +778,9 @@ public:
     bool checkFloor(const CollisionSegment& segment, CollisionResult* result);
     // Drops the map's collision data (0x710021203c).
     void unload();
+    // Makes `mesh` the map's collision: a new CheckCTree for the scene (main only has it inlined in
+    // MapBase::load; the name is invented).
+    void setMesh(const std::shared_ptr<collision::mesh::MeshData>& mesh);
     // The same as checkSegment without a mask (0x7100213068).
     bool checkSegment(CollisionResult* result, const CollisionSegment& segment, const void* ignore);
     // The frame task of the collision (empty; "g_Collision->main", 0x71002122b8).

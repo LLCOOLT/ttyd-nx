@@ -425,7 +425,7 @@ void Chr::startTalk(const char* name) {
         m_TalkAnim->start(this, name);
         return;
     }
-    changeAnime(name, 0.0f, 0, false, false);
+    changeAnime(name, 0, 0.0f, false, false);
 }
 
 void Chr::startTalkLoop(const char* name) {
@@ -433,7 +433,7 @@ void Chr::startTalkLoop(const char* name) {
         m_TalkAnim->startLoop(this, name);
         return;
     }
-    changeAnime(name, 0.0f, 0, false, true);
+    changeAnime(name, 0, 0.0f, false, true);
 }
 
 f32 Chr::getModelAlpha() {
@@ -711,7 +711,7 @@ static inline snd::VoiceHandle PlayChrSE(Chr* chr, const char* actorName, const 
         snd::se::Play(actorName, flagName, chr->m_SoundActor, snd::Fade(fade), 0.0f, vol, 0, 0x10001, 0);
     if (chr->m_HidingSE) {
         static_cast<snd::GogoS*>(snd::Game::s_Instance)
-            ->m_Work->Add(chr->m_HitWidth, chr->m_HitHeight, 1.0f, handle, chr->m_SoundActor, 3);
+            ->m_Work->Add(handle, chr->m_SoundActor, chr->m_HitWidth, chr->m_HitHeight, 1.0f, 3);
     }
     return handle;
 }
@@ -756,15 +756,14 @@ eft::Handle Chr::entryEffect(const char* label, const math::Vec3& offset) {
 // Starts the effect `label` at the character's position plus `offset`.
 // 0x7100417270
 eft::Handle Chr::entryEffectAtPos(const char* label, const math::Vec3& offset) {
-    if (label == nullptr || label[0] == '\0') {
-        return eft::Handle();
+    if (label != nullptr && label[0] != '\0') {
+        eft::Manager* manager = eft::g_Manager;
+        if (manager->m_DataTable->find(label) != nullptr) {
+            math::Vec3 pos = m_Position + offset;
+            return manager->entry(label, pos, nn::util::Vector3f::ConstantZero, 1.0f, false);
+        }
     }
-    eft::Manager* manager = eft::g_Manager;
-    if (manager->m_DataTable->find(label) == nullptr) {
-        return eft::Handle();
-    }
-    math::Vec3 pos = m_Position + offset;
-    return manager->entry(label, pos, nn::util::Vector3f::ConstantZero, 1.0f, false);
+    return eft::Handle();
 }
 
 // The jump sound of the model's material.
@@ -2622,7 +2621,7 @@ void Chr::applyRideMtx() {
 // 0x71004183e4
 // FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
 // would inline this draft otherwise (smaller than the original, or another shape).
-__attribute__((noinline)) s32 Chr::changeAnime(const char* name, f32 blend, s32 index, bool force, bool keepFrame) {
+__attribute__((noinline)) s32 Chr::changeAnime(const char* name, s32 index, f32 blend, bool force, bool keepFrame) {
     if (m_FixAnime) {
         if (!force) {
             return 2;
@@ -2752,10 +2751,15 @@ __attribute__((noinline)) void Chr::applyDir(bool direct, bool force) {
     m_Dir = dir;
     m_ModelDir = dir;
     f32 rotY = m_Rot.get_y();
-    math::Vec3 camPos(m_ModelLoads.m_Model.get()->m_Scene->m_Camera->m_View->m_Eye);
+    // The handle's operator-> written out: main reads the handle's type before its index here.
+    const gfx::Handle<base::Model>& handle = m_ModelLoads.m_Model;
+    ::util::HandleSlot& slot = ::util::g_HandleSlots[handle.m_Type][handle.m_Index];
+    base::Model* object = reinterpret_cast<base::Model*>(slot.object);
+    base::Model* model = slot.serial == handle.m_Serial ? object : nullptr;
+    math::Vec3 camPos(model->m_Scene->m_Camera->m_View->m_Eye);
     bool forceTurn = force || m_ForceDir;
-    f32 camAngle = m_ModelLoads.m_Model.get()->getCameraAngle();
-    m_Direction.update(this, m_Position, dir, rotY, camAngle, camPos, direct, forceTurn);
+    m_Direction.update(this, m_Position, dir, rotY, m_ModelLoads.m_Model->getCameraAngle(), camPos, direct,
+                       forceTurn);
     if (m_Direction.m_Dir != m_Rot.get_y()) {
         m_Rot.set_y(m_Direction.m_Dir);
     }
@@ -2767,15 +2771,16 @@ __attribute__((noinline)) void Chr::applyDir(bool direct, bool force) {
             math::Mtx43(axisX, m_FootNormal, axisZ, math::Vec3(0.0f, 0.0f, 0.0f)));
         m_FootNormalQuat = math::Quat::Slerp(m_FootNormalQuat, targetQuat, 0.6f);
         math::Vec3 axisAngle = m_FootNormalQuat.ToAxisAngle();
-        f32 degPerRad = nn::util::detail::FloatDegree180 / nn::util::detail::FloatPi;
-        m_2ndRot = math::Vec3(nn::util::neon::VectorSetLanes(axisAngle.get_x() * degPerRad, axisAngle.get_y() * degPerRad,
-                                                             axisAngle.get_z() * degPerRad));
+        m_2ndRot = math::Vec3(nn::util::neon::VectorSetLanes(nn::util::RadianToDegree(axisAngle.get_x()),
+                                                             nn::util::RadianToDegree(axisAngle.get_y()),
+                                                             nn::util::RadianToDegree(axisAngle.get_z())));
     }
     if (!m_ModelLoads.hasMotion()) {
         return;
     }
     if (m_Direction.m_Pera != nullptr) {
-        if (m_Direction.m_Pera->getTurnRate() == 0.0f) {
+        // The test is written as `!=`: it is the likely side of a float compare, which decides the block layout.
+        if (!(m_Direction.m_Pera->getTurnRate() != 0.0f)) {
             return;
         }
     } else if ((m_Direction.m_Flags & 0x40) == 0) {
@@ -2809,12 +2814,40 @@ __attribute__((noinline)) void Chr::applyDir(bool direct, bool force) {
     }
 }
 
+// Makes `part` a copy of `value`, marking its owner changed first.
 template <class T>
-static inline void PrepareAccessShape(collision::object::ObjRoot* root, const T& value) {
-    if (!root->FindShape("access")->m_Active) {
+static inline void CopyAccessShape(collision::hit::ShapeObj* part, const T& value) {
+    part->MarkChanged();
+    part->ClearShape();
+    new (part->m_Shape) T(value);
+    part->m_ShapeKind = collision::hit::ShapeKindOf<T>::value;
+    part->m_ShapeFuncs = &util::type_traits::SpecialFunctionsTemplate<T>::s_Instance;
+}
+
+// Marks the owner of `part` for registering again, then sets its group.
+static inline void SetAccessGroup(collision::hit::ShapeObj* part, u32 group) {
+    if (part->m_Owner != nullptr) {
+        part->m_Owner->m_Dirty = true;
+    }
+    part->m_Group = group;
+}
+
+// Marks the owner of `part` for registering again, then sets the groups it collides with.
+static inline void SetCollideMask(collision::hit::ShapeObj* part, u32 mask) {
+    if (part->m_Owner != nullptr) {
+        part->m_Owner->m_Dirty = true;
+    }
+    part->m_CollideMask = mask;
+}
+
+template <class T>
+static inline void PrepareAccessShape(collision::object::ObjRoot* const& hitRoot, const T& value) {
+    if (!hitRoot->FindShape("access")->m_Active) {
+        collision::object::ObjRoot* root = hitRoot;
         std::string name("access");
-        std::unique_ptr<collision::hit::ShapeObj> obj(new collision::hit::ShapeObj);
-        obj->SetShape<T>() = value;
+        collision::hit::ShapeObj* created = new collision::hit::ShapeObj;
+        CopyAccessShape(created, value);
+        std::unique_ptr<collision::hit::ShapeObj> obj(created);
         collision::hit::ShapeObj* added = root->m_Shapes.AddShape(std::move(obj));
         root->m_Changed = true;
         added->m_Name.assign(name.data(), name.size());
@@ -2823,7 +2856,10 @@ static inline void PrepareAccessShape(collision::object::ObjRoot* root, const T&
         added->SetGroup(0);
         added->m_CollideMask = 0;
     } else {
-        root->FindShape("access")->SetShape<T>() = value;
+        collision::hit::ShapeObj* part = hitRoot->FindShape("access");
+        // FAKE: one more instruction for the store pair pass, which keeps the cylinder's radius and height apart.
+        FAKE_BARRIER();
+        CopyAccessShape(part, value);
     }
 }
 
@@ -2832,31 +2868,30 @@ static inline void PrepareAccessShape(collision::object::ObjRoot* root, const T&
 // group 0x80, collides with group 1 and reacts to nothing; without an access state it stays off.
 // 0x7100414b58
 void Chr::setupAccessShape(const AccessShape& shape, bool box) {
-    m_AccessSize = math::Vec3(shape.size[0], shape.size[1], shape.size[2]);
-    m_AccessOffsetPos = math::Vec3(shape.offset[0], shape.offset[1], shape.offset[2]);
-    math::Vec3 offsetPos(shape.offset[0], shape.offset[1], shape.offset[2]);
-    collision::object::ObjRoot* root = reinterpret_cast<collision::object::ObjRoot*>(m_HitShape);
+    m_AccessSize.Set(shape.size[0], shape.size[1], shape.size[2]);
+    m_AccessOffsetPos.Set(shape.offset[0], shape.offset[1], shape.offset[2]);
+    collision::object::ObjRoot* const& root = reinterpret_cast<collision::object::ObjRoot* const&>(m_HitShape);
     if (box) {
         collision::shape::YAOBB yaobb;
-        yaobb.extent = math::Vec3(shape.size[0] * 0.5f, shape.size[1] * 0.5f, shape.size[2] * 0.5f);
-        yaobb.matrix = math::Mtx43::MakeTranslation(offsetPos + math::Vec3(0.0f, shape.size[1] * 0.5f, 0.0f));
+        yaobb.extent = math::Vec3(m_AccessSize.get_x() * 0.5f, m_AccessSize.get_y() * 0.5f, m_AccessSize.get_z() * 0.5f);
+        yaobb.matrix = math::Mtx43::MakeTranslation(m_AccessOffsetPos + math::Vec3(0.0f, m_AccessSize.get_y() * 0.5f, 0.0f));
         PrepareAccessShape(root, yaobb);
-    } else if (!(shape.size[2] != shape.size[0] && shape.size[2] != 0.0f)) {
+    } else if (!(m_AccessSize.get_z() != m_AccessSize.get_x() && m_AccessSize.get_z() != 0.0f)) {
         collision::shape::AACylinder cyl;
-        cyl.center = offsetPos;
         cyl.radius = shape.size[0] * 0.5f;
         cyl.height = shape.size[1];
+        cyl.center = m_AccessOffsetPos;
         PrepareAccessShape(root, cyl);
     } else {
         collision::shape::Ellipse ellipse;
-        ellipse.matrix = math::Mtx43::MakeTranslation(offsetPos);
         ellipse.radiusX = shape.size[0] * 0.5f;
-        ellipse.radiusZ = shape.size[2] * 0.5f;
         ellipse.height = shape.size[1];
+        ellipse.radiusZ = shape.size[2] * 0.5f;
+        ellipse.matrix = math::Mtx43::MakeTranslation(m_AccessOffsetPos);
         PrepareAccessShape(root, ellipse);
     }
-    root->FindShape("access")->SetGroup(0x80);
-    root->FindShape("access")->m_CollideMask = 1;
+    SetAccessGroup(root->FindShape("access"), 0x80);
+    SetCollideMask(root->FindShape("access"), 1);
     root->FindShape("access")->m_HitIndices[3] = 0;
     if (m_Access == nullptr) {
         root->FindShape("access")->m_Enabled = false;
@@ -3132,7 +3167,6 @@ Param::Param()
 Chr::Chr(Owner* owner, void* data)
     : m_Owner(owner),
       m_UpdateEnabled(false),
-      m_EmotionBalloon(),
       m_MapMesh(),
       m_SyncBones(nullptr),
       m_ExistState(3),
@@ -3356,13 +3390,13 @@ struct GroundInfoEx {
 };
 }  // namespace
 
-// Picks the reaction of the hit `info` with `kind` (slot; the name chr.h gave it): the hammer
+// Picks the reaction of the hit `data` (slot; the name chr.h gave it): the hammer
 // and the spin hammer, the access part (talk or check in front of Mario), the shell, the hammer
 // shake, Bobbery's blasts, the breaths and the wind, the hip attack shake and impact, then the
 // player's jumps and the party's touches by the character's flags. The reaction goes to
-// info->reaction (HitInfo + 0x14).
+// info->m_Group (HitInfo + 0x14). With `react` (EntryHit's argument) only an enemy may keep it.
 // 0x710041910c
-void Chr::checkHit(void* data, s32 kind) {
+void Chr::checkHit(void* data, bool react) {
     collision::hit::HitInfo* info = static_cast<collision::hit::HitInfo*>(data);
     collision::hit::ShapeObj* other = info->m_Other;
     Chr* otherChr = (other != nullptr && other->m_Owner != nullptr)
@@ -3382,10 +3416,11 @@ void Chr::checkHit(void* data, s32 kind) {
         canCheckPlayerJump = mario->m_StateManager->m_Current->m_Id != fld::player::STATE_YOSHI_FLYING;
     }
 
-    if (otherChr == mario && fld::g_Manager->m_PlayerManager->m_Param->isAccessHit(mario, this)) {
+    if (otherChr == mario &&
+        fld::player::g_Manager->m_Param->isAccessHit(static_cast<fld::player::Player*>(otherChr), this)) {
         collision::hit::ShapeObj* shape = info->m_Self;
         if (shape != nullptr && shape->m_Owner != nullptr &&
-            fld::g_Manager->m_PlayerManager->m_Param->isActionBalloon(shape->m_Owner->m_Name.c_str())) {
+            fld::player::g_Manager->m_Param->isActionBalloon(shape->m_Owner->m_Name.c_str())) {
             info->m_Group = 13;
             return;
         }
@@ -3398,47 +3433,56 @@ void Chr::checkHit(void* data, s32 kind) {
     }
 
     auto checkAccess = [&]() -> bool {
-        if (!fld::g_Manager->m_PlayerManager->m_Param->isAccessHit(mario, this)) {
+        if (!fld::player::g_Manager->m_Param->isAccessHit(mario, this)) {
             return false;
         }
-        if (m_Access != nullptr) {
-            u32 dirType = *reinterpret_cast<const u32*>(reinterpret_cast<const u8*>(m_Access) + 0x18);
-            (void)dirType;
+        // FAKE: the same pointer again (docs/FAKES.md): main keeps the balloon type's test, whose
+        // two arms do the same.
+        fld::player::Player* player = mario;
+        if (m_Access != nullptr && (m_Access->balloonSubType == 1 || m_Access->balloonSubType == 2)) {
+            player = reinterpret_cast<fld::player::Player*>(
+                __builtin_annotation(reinterpret_cast<uintptr_t>(mario), "fake"));
         }
-        f32 faceAngle = mario->getFaceAngle();
+        f32 faceAngle = player->getFaceAngle();
         f32 camAngle = mario->m_ModelLoads.m_Model->getCameraAngle();
         f32 worldAngle = faceAngle + camAngle;
         f32 rad = nn::util::DegreeToRadian(worldAngle);
         f32 s = std::sin(rad);
         f32 c = std::cos(rad);
-        math::Vec3 marioFront(c * 0.0f - s, 0.0f, s * 0.0f + c);
+        math::Vec3 marioFront(nn::util::neon::VectorSetLanes(c * 0.0f - s, 0.0f, s * 0.0f + c));
         math::Vec3 marioPos = mario->m_Position + marioFront;
-        f32 angleTo = math::AngleABf(marioPos, m_Position);
+        f32 angleTo = math::AngleABf(marioPos, math::Vec3(m_Position));
         f32 diff = std::fabs(math::CompareAngle(worldAngle, angleTo));
         f32 limit = m_AccessAngle > 0.0f ? m_AccessAngle : mario->m_AccessAngle;
         return diff < limit;
     };
 
     std::string_view selfName = self->m_Name;
-    if (selfName == "hammer_kaiten") {
-        info->m_Group = 2;
-    } else if (selfName == "access" && other != nullptr && std::string_view(other->m_Name) == "." && accessFront) {
-        if (fld::g_Manager->m_PlayerManager->m_Param->isAccessHit(mario, this)) {
+    std::string_view otherName;
+    // FAKE: the name's length again (docs/FAKES.md): main passes the size, not the constant 9, to
+    // the "koura_hit" compare, which stays a call.
+    size_t otherLen = 0;
+    if (selfName == "access" && other != nullptr && std::string_view(other->m_Name) == "." && accessFront) {
+        if (fld::player::g_Manager->m_Param->isAccessHit(mario, this)) {
             info->m_Group = 12;
         }
+    } else if (selfName == "hammer_kaiten") {
+        info->m_Group = 2;
     } else if (selfName == "access" && other != nullptr && std::string_view(other->m_Name) == "." && !accessFront) {
         if (checkAccess()) {
             info->m_Group = 12;
         }
     } else if (selfName == "hammer") {
         info->m_Group = 2;
-    } else if (other != nullptr && std::string_view(other->m_Name) == "hammer") {
+    } else if (other != nullptr && (otherName = std::string_view(other->m_Name),
+                                    otherLen = __builtin_annotation(otherName.size(), "fake"), otherName == "hammer")) {
         info->m_Group = 15;
-    } else if (other != nullptr && std::string_view(other->m_Name) == "hammer_shake") {
+    } else if (other != nullptr && otherName == "hammer_shake") {
         if (m_ReactionFlags & 0x20000) {
             info->m_Group = 17;
         }
-    } else if (other != nullptr && std::string_view(other->m_Name) == "koura_hit") {
+    } else if (other != nullptr && otherName.size() == 9 &&
+               std::memcmp(otherName.data(), "koura_hit", otherLen) == 0) {
         u32 selfGroup = self->m_Group;
         if ((m_ReactionFlags & 0x4000000) || selfGroup == 0x200) {
             info->m_Group = 26;
@@ -3451,16 +3495,16 @@ void Chr::checkHit(void* data, s32 kind) {
                 }
             }
         }
-    } else if (other != nullptr && std::string_view(other->m_Name) == "hammer_kaiten") {
+    } else if (other != nullptr && otherName == "hammer_kaiten") {
         const wld::col::hammerHitResult* res = info->GetResult<wld::col::hammerHitResult>();
         if (res != nullptr && res->isDamage && !res->isShake && (m_ReactionFlags & 0x40000)) {
             info->m_Group = 18;
         } else {
             info->m_Group = 15;
         }
-    } else if (other != nullptr && std::string_view(other->m_Name) == "hammer_damage") {
+    } else if (other != nullptr && otherName == "hammer_damage") {
         info->m_Group = 15;
-    } else if (other != nullptr && std::string_view(other->m_Name) == "hammer_impact") {
+    } else if (other != nullptr && otherName == "hammer_impact") {
         if (m_ReactionFlags & 0x10000) {
             info->m_Group = 16;
         }
@@ -3489,7 +3533,7 @@ void Chr::checkHit(void* data, s32 kind) {
         if (!isVisible() || !isHouseOut()) {
             return;
         }
-        if (otherChr == mario && fld::g_Manager->m_PlayerManager->m_Param->isActionBalloon(self->m_Name.c_str())) {
+        if (otherChr == mario && fld::player::g_Manager->m_Param->isActionBalloon(self->m_Name.c_str())) {
             info->m_Group = 13;
         }
     } else {
@@ -3524,16 +3568,18 @@ void Chr::checkHit(void* data, s32 kind) {
             if (!notNpcJump && !canCheckPlayerJump) {
                 goto post_reaction;
             }
-            if (notNpcJump) {
+            if (!notNpcJump) {
+                info->m_Group = (otherChr->m_Position.get_y() > m_Position.get_y()) ? 10 : 2;
+                if (mario->m_Flags->action & 0x10000) {
+                    info->m_Group = 2;
+                } else if (mario->isPlaneModeAll()) {
+                    info->m_Group = 2;
+                }
+            } else {
                 if (mobj == nullptr || otherIsNotParty ||
                     !(mario->m_Flags->action & fld::player::ACTION_PARTY_NO_CALL)) {
                     info->m_Group = 10;
                 } else {
-                    info->m_Group = 2;
-                }
-            } else {
-                info->m_Group = (otherChr->m_Position.get_y() > m_Position.get_y()) ? 10 : 2;
-                if ((mario->m_Flags->action & 0x10000) || mario->isPlaneModeAll()) {
                     info->m_Group = 2;
                 }
             }
@@ -3541,8 +3587,9 @@ void Chr::checkHit(void* data, s32 kind) {
         }
         if ((m_ReactionFlags & 0x800) && otherChr != nullptr && (otherChr->m_StatusFlags & STATUS_JUMP)) {
             const collision::result::ResultMeshHit* mesh = info->GetResult<collision::result::ResultMeshHit>();
-            f32 ny = mesh != nullptr ? mesh->normal.get_y() : 0.0f;
-            if (ny < collision::dbg::g_DebugFlag.m_08c) {
+            math::Vec3 normal = mesh != nullptr ? mesh->normal : math::Vec3(0.0f, 0.0f, 0.0f);
+            f32 ny = normal.get_y();
+            if (collision::dbg::g_DebugFlag.m_08c > ny) {
                 info->m_Group = 11;
                 goto post_reaction;
             }
@@ -3553,10 +3600,11 @@ void Chr::checkHit(void* data, s32 kind) {
     }
 
 post_reaction:
-    if (kind != 0) {
+    if (react) {
         fld::npc::Npc* hitNpc = dynamic_cast<fld::npc::Npc*>(this);
-        if (hitNpc == nullptr || !hitNpc->m_IsEnemy ||
-            !*reinterpret_cast<const bool*>(reinterpret_cast<const u8*>(&fld::player::g_ActionParam) + 0x10f)) {
+        if (hitNpc == nullptr) {
+            info->m_Group = static_cast<u32>(-1);
+        } else if (!hitNpc->m_IsEnemy || !fld::player::g_MoveWork.unk_10f) {
             info->m_Group = static_cast<u32>(-1);
         }
     } else if (mario->m_SystemCtrl->onDownDokan) {
@@ -4293,6 +4341,14 @@ base::Model* ForEachModelGetModel(Chr* chr) {
 
 gfx::models::DefaultObj* ForEachModelGetObj(base::Model* model) {
     return model->getCurrentObj();
+}
+
+// SetupAfterReflection's texture name (pera_calculator_no_flip_for_pera_dir_check.cpp). Out of
+// line so the name's address is formed only at the link, after that unit's loop is rotated: its
+// LICM then puts it in the loop preheader as in main, not with the early-hoisted InitArg fields
+// (a register differs). See docs/FAKES.md.
+const char* SetupAfterReflectionGetName(Chr* chr) {
+    return chr->m_Name;
 }
 
 // pera_model::ForEachPeraChara's current paper character: the current render object when it is a

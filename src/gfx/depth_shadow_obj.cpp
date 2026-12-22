@@ -947,16 +947,16 @@ DepthShadowObj::~DepthShadowObj() {
     m_BlurMaps[0].finalize();
 }
 
-// Loads the Gaussian filter's program for blur pass `phase` (provisional name; only inlined
-// copies exist).
-static void LoadBlurProgram(GaussianFilter* filter, CommandBuffer& buffer, s32 phase, bool option) {
-    s32 options[5];
-    options[0] = 1;
-    options[1] = phase;
-    options[2] = 0;
-    options[3] = 0;
-    options[4] = option;
-    filter->m_Selector.find(options, 5)->m_Program->Load(&buffer.current());
+// FAKE: the pass's shader and set-up are taken by value here (`always_inline`) and handed on by
+// reference to `drawPass` (marked `noinline` so it stays out of line with its `const&` mangling),
+// so each call site keeps its own temporaries' stack slots (by-value arguments get no lifetime
+// markers), as in main, whose frame holds one slot per pass.
+template <class Pass>
+__attribute__((always_inline)) static inline void DrawBlurPass(const Pass& pass, CommandBuffer& buffer,
+                                                               nn::gfx::DescriptorSlot source, ColorBuffer* target,
+                                                               std::shared_ptr<Shader> shader, s32 phase,
+                                                               std::function<void(CommandBuffer&)> setup, bool option) {
+    pass(buffer, source, target, shader, phase, setup, option);
 }
 
 // 0x710091a280
@@ -979,31 +979,27 @@ void DepthShadowObj::_drawBlur(CommandBuffer& buffer, int index, bool drawn, boo
             upScales = m_UseUpScale != 0;
         }
     }
-    bool simple = (m_MapFlags & 2) == 0 || index > 1;
+    bool noBlur = (m_MapFlags & 2) == 0;
+    bool simple = index > 1 || noBlur;
     bool lateSimple = (m_MapFlags & 4) == 0 || cascade->m_IsDone;
-    if (late) {
-        simple |= lateSimple;
+    if (late && lateSimple) {
+        simple = true;
     }
+    // FAKE: select FrameBuffer* const* directly so CGP folds the load into `ldr x8, [x8, x10]`
+    // after `getSlot()` instead of stopping at unique_ptr's zero-index GEP or a post-select bitcast.
+    FrameBuffer* const* framePtr = late ? reinterpret_cast<FrameBuffer* const*>(&cascade->m_FrameBuffer1)
+                                        : reinterpret_cast<FrameBuffer* const*>(&cascade->m_FrameBuffer0);
     Texture* depthBuffer = m_CasterFrames[index]->getDepthBuffer();
-    nn::gfx::DescriptorSlot depthSlot = depthBuffer->getSlot();
-    FrameBuffer* frame = (late ? cascade->m_FrameBuffer1 : cascade->m_FrameBuffer0).get();
-    if (!drawn) {
-        buffer.current().ClearColor(const_cast<nn::gfx::ColorTargetView*>(frame->m_ColorTargets[0]), 1.0f, 1.0f,
-                                    1.0f, 1.0f, nullptr);
-        return;
-    }
-    ColorBuffer* map = frame->m_Colors[0].get();
-
     // 0x710091a87c
     // Draws one full-screen pass from `source` into `target` with `shader`, or with the Gaussian
     // filter's program for `phase` and `option` when it is empty.
     auto drawPass = [this, cascade](CommandBuffer& buffer, nn::gfx::DescriptorSlot source, ColorBuffer* target,
                                     const std::shared_ptr<Shader>& shader, s32 phase,
-                                    const std::function<void(CommandBuffer&)>& setup, bool option) {
+                                    const std::function<void(CommandBuffer&)>& setup, bool option) __attribute__((noinline)) {
         nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_FRAGMENTS_BIT | NVN_BARRIER_INVALIDATE_TEXTURE_BIT);
         const nn::gfx::ColorTargetView* view = target->m_Targets.get();
         if (shader == nullptr) {
-            LoadBlurProgram(m_GaussianFilter.get(), buffer, phase, option);
+            m_GaussianFilter->loadProgram(buffer, 1, phase, false, false, option);
         } else {
             shader->m_Program->Load(&buffer.current());
         }
@@ -1028,44 +1024,55 @@ void DepthShadowObj::_drawBlur(CommandBuffer& buffer, int index, bool drawn, boo
         data->scissor[2] = static_cast<s32>(width);
         data->scissor[3] = static_cast<s32>(height);
         buffer.current().SetViewportScissorState(&state);
+        // FAKE: AArch64StorePairSuppress splits viewport[2]/[3] without a barrier after SetViewportScissorState.
+        FAKE_BARRIER();
         nn::gfx::DescriptorSlot sampler = m_BorderLinearSampler.m_Slot;
         buffer.current().SetTextureAndSampler(0, nn::gfx::ShaderStage_Pixel, source, sampler);
         nvnCommandBufferDrawArrays(buffer.currentNvn(), NVN_DRAW_PRIMITIVE_TRIANGLES, 0, 3);
     };
+    nn::gfx::DescriptorSlot depthSlot = depthBuffer->getSlot();
+    FrameBuffer* frame = *framePtr;
+
+    if (!drawn) {
+        buffer.current().ClearColor(const_cast<nn::gfx::ColorTargetView*>(frame->m_ColorTargets[0]), 1.0f, 1.0f,
+                                    1.0f, 1.0f, nullptr);
+        return;
+    }
+    ColorBuffer* map = frame->m_Colors[0].get();
 
     if (simple) {
         nvnCommandBufferBarrier(buffer.currentNvn(),
                                 NVN_BARRIER_ORDER_FRAGMENTS_BIT | NVN_BARRIER_INVALIDATE_TEXTURE_BIT);
-        drawPass(buffer, depthBuffer->getSlot(), map, std::shared_ptr<Shader>(), 2,
-                 [this](CommandBuffer& buffer) { SetBlurParams(buffer, m_GaussianFilter->m_ParamBuffer); },
-                 m_BlurOption);
+        DrawBlurPass(drawPass, buffer, depthBuffer->getSlot(), map, std::shared_ptr<Shader>(), 2,
+                     [this](CommandBuffer& buffer) { SetBlurParams(buffer, m_GaussianFilter->m_ParamBuffer); },
+                     m_BlurOption);
         return;
     }
     if (m_PreFilters) {
         if (m_BlurOption) {
-            drawPass(buffer, depthSlot, m_BlurMaps[0].m_Texture.get(), std::shared_ptr<Shader>(m_BlurShader), 2,
-                     std::function<void(CommandBuffer&)>(), false);
+            DrawBlurPass(drawPass, buffer, depthSlot, m_BlurMaps[0].m_Texture.get(), std::shared_ptr<Shader>(m_BlurShader), 2,
+                         std::function<void(CommandBuffer&)>(), false);
         } else {
             SetBlurParams(buffer, m_GaussianFilter->m_ParamBuffer);
             s32 size = s_PresetMapSizes[getMapSizePreset()][index];
             s32 phase = size == getBlurMapSize() ? 4 : 3;
-            drawPass(buffer, depthSlot, m_BlurMaps[0].m_Texture.get(), std::shared_ptr<Shader>(), phase,
-                     std::function<void(CommandBuffer&)>(), false);
+            DrawBlurPass(drawPass, buffer, depthSlot, m_BlurMaps[0].m_Texture.get(), std::shared_ptr<Shader>(), phase,
+                         std::function<void(CommandBuffer&)>(), false);
         }
     }
     if (samplingCount >= 2) {
         nn::gfx::DescriptorSlot source = m_PreFilters ? m_BlurMaps[0].m_TextureSlot : depthSlot;
-        drawPass(buffer, source, m_BlurMaps[1].m_Texture.get(), std::shared_ptr<Shader>(), 0,
-                 [this](CommandBuffer& buffer) { SetBlurParams(buffer, m_GaussianFilter->m_ParamBuffer); },
-                 m_BlurOption);
+        DrawBlurPass(drawPass, buffer, source, m_BlurMaps[1].m_Texture.get(), std::shared_ptr<Shader>(), 0,
+                     [this](CommandBuffer& buffer) { SetBlurParams(buffer, m_GaussianFilter->m_ParamBuffer); },
+                     m_BlurOption);
         ColorBuffer* target = upScales ? m_BlurMaps[0].m_Texture.get() : map;
-        drawPass(buffer, m_BlurMaps[1].m_TextureSlot, target, std::shared_ptr<Shader>(), 1,
-                 [this](CommandBuffer& buffer) { SetBlurParams(buffer, m_GaussianFilter->m_LateParamBuffer); },
-                 m_BlurOption);
+        DrawBlurPass(drawPass, buffer, m_BlurMaps[1].m_TextureSlot, target, std::shared_ptr<Shader>(), 1,
+                     [this](CommandBuffer& buffer) { SetBlurParams(buffer, m_GaussianFilter->m_LateParamBuffer); },
+                     m_BlurOption);
     }
     if (upScales) {
-        drawPass(buffer, m_BlurMaps[0].m_TextureSlot, map, std::shared_ptr<Shader>(m_BlurShader), 2,
-                 std::function<void(CommandBuffer&)>(), false);
+        DrawBlurPass(drawPass, buffer, m_BlurMaps[0].m_TextureSlot, map, std::shared_ptr<Shader>(m_BlurShader), 2,
+                     std::function<void(CommandBuffer&)>(), false);
     }
 }
 

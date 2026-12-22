@@ -73,7 +73,7 @@ void EndRollMode::enter(Player* player) {
     }
     player->getStateManager()->m_Roll.finish(player);
     ChangeMotionInline(player, "ロールモード");
-    player->changeAnime("ロール解除", 0.0f, 0, false, false);
+    player->changeAnime("ロール解除", 0, 0.0f, false, false);
     player->m_Direction.setPeraType(chr::PeraType_PaperMode);
     player->applyDir(false, false);
     player->applyDir(true, true);
@@ -130,7 +130,7 @@ void EndRollMode::update(Player* player) {
         return;
     }
     ChangeMotionInline(player, "通常");
-    player->changeAnime("静止", 0.0f, 0, false, false);
+    player->changeAnime("静止", 0, 0.0f, false, false);
     // Back to the stop state when the roll mode began from it, else to Stay.
     State* prev = player->m_StateManager->m_Prev;
     if (prev != nullptr && prev->m_Id == STATE_STOP) {
@@ -151,7 +151,7 @@ void EndRollMode::exit(Player* player) {
     gfx::AnimFrameCtrl* ctrl = GetModelFrameCtrl(player);
     if (ctrl != nullptr && ctrl->m_EndFrame > ctrl->m_Frame) {
         ChangeMotionInline(player, "通常");
-        player->changeAnime("静止", 0.0f, 0, false, false);
+        player->changeAnime("静止", 0, 0.0f, false, false);
     }
     player->updateDispModel(true);
     s32 type;

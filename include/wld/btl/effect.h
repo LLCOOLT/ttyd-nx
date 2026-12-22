@@ -187,17 +187,21 @@ public:
     // The manager's owner (Manager + 0x8) and the manager.
     void* m_Owner;       // 0x6a8
     Manager* m_Manager;  // 0x6b0
-    u8 pad_6b8[0x6d0 - 0x6b8];
-    // Not mapped: what the constructor sets (zeros, 0.07 twice, zeros, 1.0 three times). The
-    // members are set in declaration order, as main's constructor does.
-    u8 m_Unk6d0[0x72c - 0x6d0] = {};
-    f32 m_Unk72c = 0.07f;
-    f32 m_Unk730 = 0.07f;
-    u8 m_Unk734[0x750 - 0x734] = {};
-    f32 m_Unk750 = 1.0f;
-    f32 m_Unk754 = 1.0f;
-    f32 m_Unk758 = 1.0f;
-    u8 pad_75c[0x760 - 0x75c];
+    u8 pad_6b8[0x6c0 - 0x6b8];
+    // Not mapped: laid out and set up like the bound of a character (chr::Bound, Chr + 0xa10),
+    // with nothing at its owner's place. A struct of its own: the constructor addresses its zeros
+    // from the effect, each on its own.
+    struct {
+        u8 pad_6c0[0x6d0 - 0x6c0];
+        u8 m_Unk6d0[0x72c - 0x6d0] = {};
+        f32 m_Unk72c = 0.07f;
+        f32 m_Unk730 = 0.07f;  // 0x730 (chr::Bound::fallGravity)
+        u8 m_Unk734[0x750 - 0x734] = {};
+        f32 m_Unk750 = 1.0f;  // 0x750 (chr::Bound::gravity)
+        f32 m_Unk754 = 1.0f;  // 0x754 (chr::Bound::damping)
+        f32 m_Unk758 = 1.0f;  // 0x758 (chr::Bound::bounce)
+        u8 pad_75c[0x760 - 0x75c];
+    };
     // The name the effect is found by (Manager::find; "noname" until Entry names it) and the
     // label of the eft effect (the constructor clears both).
     char m_Name[0x40] = {};   // 0x760
@@ -316,10 +320,7 @@ public:
         f32 m_MoveCount;      // 0xe68
         s32 m_MoveDirection;  // 0xe6c
         u8 pad_e70[0xe80 - 0xe70];
-        u32 m_Unke80 = 0;  // 0xe80
-        u32 m_Unke84 = 0;  // 0xe84
-        u32 m_Unke88 = 0;  // 0xe88
-        u32 m_Unke8c = 0;  // 0xe8c
+        math::Vec3 m_Unke80;  // 0xe80 (zero after construction; not traced)
     };
     u8 pad_e90[0xea0 - 0xe90];
     // EFFECT_MOVE_MODE_*
@@ -329,8 +330,8 @@ public:
 
 // Starts the effect `label` under the name `name` at `pos` (display units), rotated by `rot`,
 // scaled by `scale` (0x71007ad14c).
-EffectHandle Entry(f32 scale, Manager* owner, const char* name, const char* label,
-                   const math::Vec3& pos, const math::Vec3& rot);
+EffectHandle Entry(Manager* owner, const char* name, const char* label, const math::Vec3& pos,
+                   f32 scale, const math::Vec3& rot);
 // Starts the effect `label` under the name `name` on the locator `locator` of `parts`
 // (0x71007ad388).
 EffectHandle Entry(Manager* owner, const char* name, const char* label, unit::UNITPARTS* parts,

@@ -356,27 +356,27 @@ __attribute__((noinline)) s32 PrintCore(bool first, s32* result, s32* state, u32
     return (~win.m_Flags) & ui::hud::MessageWindow::FLAG_BUSY;
 }
 
+// Adds `label` to the window with a copy of `param`. The copy is a by-value argument: it has no lifetime
+// markers, so each of AddCore's two calls keeps its own slot.
+static inline void AddMessageCopy(const char* label, s32 window, WindowParam param) {
+    ui::hud::AddMessage(label, window, &param);
+}
+
 // 0x710096fb90
-s32 AddCore(bool first, s32* window, bool raw, const char* label) {
-    if (first) {
+s32 AddCore(bool first, s32* window, s32 kind, const char* label) {
+    // FAKE: branch weight just under even: gives main's register for `window` (docs/FAKES.md).
+    if (__builtin_expect_with_probability(first, 1, 0.49)) {
         WindowParam param;
         param.label = label;
-        if (!raw) {
-            if (label == nullptr) {
-                g_HelpText[0] = '\0';
-            } else {
-                u16 text[0x400];
-                msg::g_Manager->copyLabelText(text, sizeof(text), label, false, false, false);
-                nn::util::ConvertStringUtf16NativeToUtf8(g_HelpText, sizeof(g_HelpText), text);
-            }
-            WindowParam copy = param;
-            ui::hud::AddMessage(g_HelpText, *window, &copy);
+        if (!(kind & 1)) {
+            SetHelpText(label);
+            AddMessageCopy(g_HelpText, *window, param);
         } else {
-            WindowParam copy = param;
-            ui::hud::AddMessage(label, *window, &copy);
+            AddMessageCopy(label, *window, param);
         }
     }
-    return (~ui::hud::g_MessageWindowManager->m_Windows[*window].m_Flags) & ui::hud::MessageWindow::FLAG_BUSY;
+    s32 current = *window;
+    return (~ui::hud::g_MessageWindowManager->m_Windows[current].m_Flags) & ui::hud::MessageWindow::FLAG_BUSY;
 }
 
 // 0x71009700a0

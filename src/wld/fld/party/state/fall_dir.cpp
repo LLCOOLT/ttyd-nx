@@ -23,7 +23,7 @@ FallDir::FallDir(const char* name, s32 id) : State(name, id), m_Time(0.0f) {}
 // 0x7100573b14
 void FallDir::enter(Party* party) {
     f32 dir = party->m_Dir;
-    party->changeAnime("ジャンプ下り", 0.0f, 0, false, false);
+    party->changeAnime("ジャンプ下り", 0, 0.0f, false, false);
     party->m_Dir = dir;
     // Main copies the collision object and resets the copy (not the object).
     chr::HitObj hitObj(*party->m_HitObj);
@@ -42,7 +42,7 @@ void FallDir::enter(Party* party) {
     party->m_FollowJump = false;
     party->m_AirTime = 0;
     if (party->m_StyleFlags & chr::STYLE_SLIT_MODE) {
-        party->changeAnime("ジャンプ下り", 0.0f, 0, false, false);
+        party->changeAnime("ジャンプ下り", 0, 0.0f, false, false);
         party->m_SlitModel->setAnime("ジャンプ下り", true);
     }
     m_Time = 0.0f;

@@ -7,6 +7,7 @@
 
 #include "math/matrix.h"
 #include "math/vector.h"
+#include "nn/util/util_Color.h"
 #include "script/game.h"
 #include "snd/handle_ptr.h"
 #include "types.h"
@@ -39,11 +40,13 @@ const s32 UNIT_WORK_MAX = 16;
 // A value a script keeps in a unit (BTLUNIT::m_UnitWork), with its type tag.
 struct UnitWork {
     s32 m_Type;  // UNITWORK_*
+    // The pointers come first: the union's storage type is then a pointer, which main's getInt after
+    // FindUnitData shows (DisableEnemyUnitDisp).
     union {
-        s64 i;
-        f32 f;
         const char* str;  // the script's string, not copied
         void* pointer;
+        s64 i;
+        f32 f;
     } m_Value;
 
     UnitWork() : m_Type(UNITWORK_INT) { m_Value.i = 0; }
@@ -58,9 +61,7 @@ struct UnitWork {
     }
     UnitWork(s32 i) {
         m_Type = UNITWORK_INT;
-        // FAKE: the pointer member, not `m_Value.i = i`, so that the files whose data tables hold
-        // no string still fill them in their static initialisers instead of as constant data.
-        m_Value.pointer = reinterpret_cast<void*>(static_cast<s64>(i));
+        m_Value.i = i;
     }
     UnitWork(void* pointer) {
         m_Type = UNITWORK_POINTER;
@@ -92,14 +93,14 @@ struct UnitWork {
     // The value as an integer (0 for none).
     s32 getInt() const {
         switch (m_Type) {
-        case UNITWORK_POINTER:
-            return reinterpret_cast<s64>(m_Value.pointer);
         case UNITWORK_STRING:
             return reinterpret_cast<s64>(m_Value.str);
-        case UNITWORK_INT:
-            return m_Value.i;
+        case UNITWORK_POINTER:
+            return reinterpret_cast<s64>(m_Value.pointer);
         case UNITWORK_FLOAT:
             return m_Value.f;
+        case UNITWORK_INT:
+            return m_Value.i;
         default:
             return 0;
         }
@@ -122,22 +123,38 @@ struct UnitPartsDisp {
     // One frame of the motion blur's history (PartsBlurControl; 0xd0 bytes).
     struct BlurEntry {
         u32 flags;  // bit 0: drawn
-        u8 pad_4[0x10 - 0x4];
         math::Mtx43 mtx;    // 0x10: the part's matrix that frame
         f32 alpha;          // 0x50: cleared by PartsBlurControl
-        f32 rotation;       // 0x54
+        nn::util::Color4u8 color;  // 0x54: UNITPARTS::m_DrawColor that frame
         u8 blurColor[2][4];  // 0x58: m_BlurColor that frame
-        // The pose and the animations of the frame (kept for the drawn ones).
+        // The pose and the motion of the frame, each followed by the ones of the entry before
+        // (set for the drawn ones only).
         std::string pose;    // 0x60
-        std::string anime;   // 0x78
-        std::string pose2;   // 0x90
-        std::string anime2;  // 0xa8
+        std::string anime;   // 0x78: the previous pose
+        std::string pose2;   // 0x90: the motion
+        std::string anime2;  // 0xa8: the previous motion
         f32 frame;           // 0xc0: the animation's frame
-        u8 pad_c4[0xd0 - 0xc4];
     };
     BlurEntry m_BlurWork[5];  // 0x10
 };
+static_assert(sizeof(UnitPartsDisp::BlurEntry) == 0xd0, "BlurEntry layout");
 static_assert(sizeof(UnitPartsDisp) == 0x420, "UnitPartsDisp layout");
+
+// A move in progress of a unit or a part, 0x90 bytes: BTLUNIT and UNITPARTS embed the same block (their
+// constructors build it as one object); the members below name its fields in each class.
+struct UnitMove {
+    UnitMove() {}
+
+    math::Vec3 m_StartPosition;
+    math::Vec3 m_Position;
+    math::Vec3 m_TargetPosition;
+    f32 m_Params[10];
+    u8 pad_58[0x60 - 0x58];
+    math::Vec3 m_JumpStep;
+    f32 m_JumpParams[4];
+    s32 m_Mode;
+    u8 pad_84[0x90 - 0x84];
+};
 
 class UNITPARTS : public HandlePtr {
 public:
@@ -197,6 +214,9 @@ public:
     // The part's world position: its own for a PARTSATTR_Independence part, else the unit's
     // plus the part's offset, mirrored by the unit's facing (0x7100720864).
     void getPosition(f32* x, f32* y, f32* z);
+    // The position of the part's model in battle units while the model is placed; false without one.
+    // (Inlined everywhere in main; it stands in another file than its callers.)
+    bool getModelPosition(f32* x, f32* y, f32* z);
     // Textures of the material `material` of the part's model, if it has one (0x7100721820,
     // 0x7100721868).
     void setBakeFadeSrcTexture(const char* material, const char* texture);
@@ -231,6 +251,9 @@ public:
     u8 pad_c8[0xd0 - 0xc8];
     // A move in progress (btl::unit::JumpPartsPosition, FallPartsPosition, MovePartsPosition and
     // DivePartsPosition): where it started, the position it has reached and its target.
+    union {
+    UnitMove m_Move;  // 0xd0
+    struct {
     math::Vec3 m_MoveStartPosition;   // 0xd0
     math::Vec3 m_MovePosition;        // 0xe0
     math::Vec3 m_MoveTargetPosition;  // 0xf0
@@ -253,6 +276,8 @@ public:
     // 1 once a move native has started (MOVEMODE_*).
     s32 m_MoveMode;  // 0x150
     u8 pad_154[0x160 - 0x154];
+    };
+    };
     // The sounds of the part's jumps and landings: null, or the copies in the name buffers.
     const char* m_JumpSound;
     const char* m_LandSound;
@@ -295,7 +320,7 @@ public:
     // alpha), 4 and 0 in other states (the part's update; btl::unit::AnimeChangePoseDirect).
     s32 m_DispMode;  // 0x4d4
     u8 pad_4d8[0x4dc - 0x4d8];
-    u8 m_DrawColor[4];  // 0x4dc: RGBA passed into blur history
+    nn::util::Color4u8 m_DrawColor;  // 0x4dc: the part's colour, kept in the blur history
     // The motion blur (0x4e0; its destructor runs out of line, before the handle's).
     UnitPartsDisp m_Disp;  // 0x4e0
     // The models the blur entries are drawn with (DispEntAnime; one per entry).
@@ -368,7 +393,7 @@ s32 GetStatusPoseType(BTLUNIT* unit);
 void UnitItemDisp(BTLUNIT* unit);
 // Shifts the part's blur history down one and stores this frame's matrix, flags and blur
 // colours in its first entry (GameCube TTYD's _partsBlurControl; 0x71007a7250).
-void PartsBlurControl(UNITPARTS* parts, u32 flags, const math::Mtx43& mtx, f32 rotation);
+void PartsBlurControl(UNITPARTS* parts, u32 flags, const math::Mtx43& mtx, nn::util::Color4u8 color);
 
 }  // namespace unit
 }  // namespace btl

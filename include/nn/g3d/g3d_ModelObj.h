@@ -75,7 +75,10 @@ public:
             ptrdiff_t m_Offset = -1; // 0x18
         };
 
-        explicit InitializeArgument(const ResModel* res) : m_pResModel(res) {}
+        explicit InitializeArgument(const ResModel* res) : m_pResModel(res) {
+            m_WorkMemorySize = 0;
+            m_pBuffer = nullptr;
+        }
 
         void SetViewCount(int count) { m_ViewCount = count; }
         void SetSkeletonBufferingCount(int count) { m_SkeletonBufferingCount = count; }
@@ -98,8 +101,8 @@ public:
         int m_LodCount = 1;                   // 0x20
         void* m_pUserPtr = nullptr;           // 0x28
         bool m_IsBoundingEnabled = false;     // 0x30
-        size_t m_WorkMemorySize = 0;          // 0x38
-        void* m_pBuffer = nullptr;            // 0x40
+        size_t m_WorkMemorySize;              // 0x38
+        void* m_pBuffer;                      // 0x40
         MemoryBlock m_MemoryBlock[9];         // 0x48
     };
 

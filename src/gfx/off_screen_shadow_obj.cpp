@@ -159,8 +159,7 @@ void OffScreenShadowObj::draw(CommandBuffer& buffer) {
             // The two pixel passes: the shadow view into the blur buffer and back.
             buffer.current().SetDepthStencilState(&m_BlurDepthStencil);
             buffer.current().SetRasterizerState(&m_Rasterizer);
-            s32 options[5] = {5, 0, m_Params.m_UsesRangeCheck, m_FrameParams.m_UsesDistanceFade, 1};
-            filter->m_Selector.find(options, 5)->load(buffer.current());
+            filter->loadProgram(buffer, 5, 0, m_Params.m_UsesRangeCheck, m_FrameParams.m_UsesDistanceFade, true);
             filter->m_ParamBuffer.getGpuAddress(&address);
             buffer.current().SetConstantBuffer(4, nn::gfx::ShaderStage_Pixel, address, filter->m_ParamBuffer.m_Size);
             filter->m_ParamBuffer.getGpuAddress(&address);
@@ -169,8 +168,7 @@ void OffScreenShadowObj::draw(CommandBuffer& buffer) {
             _drawBlurPass(buffer, m_ShadowBuffers[m_BufferIndex].get(), m_BlurBuffers[m_BufferIndex].get(),
                           m_BlurSampler, m_Params.m_UsesRangeCheck, true, m_Params.m_UsesHalfBlur);
 
-            options[1] = 1;
-            filter->m_Selector.find(options, 5)->load(buffer.current());
+            filter->loadProgram(buffer, 5, 1, m_Params.m_UsesRangeCheck, m_FrameParams.m_UsesDistanceFade, true);
             filter->m_LateParamBuffer.getGpuAddress(&address);
             buffer.current().SetConstantBuffer(4, nn::gfx::ShaderStage_Pixel, address,
                                                filter->m_LateParamBuffer.m_Size);

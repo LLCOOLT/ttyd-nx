@@ -6,6 +6,7 @@
 #include <cmath>
 
 #include "as/context.h"
+#include "fake.h"
 #include "pouch/pouch.h"
 #include "script/game.h"
 #include "snd/snd.h"
@@ -17,13 +18,75 @@
 
 namespace mri {
 
-// The XZ distance of (`x`, `z`) from (`cx`, `cz`).
-static inline f32 XZDistance(f32 x, f32 z, f32 cx, f32 cz) {
-    return math::Vec3(x - cx, 0.0f, z - cz).Length();
+// The distance from (`x`, `z`) to (`cx`, `cz`), 0 for NaN; the same helper is in 710083ebf0.cpp.
+static inline f32 DistanceXZ(f32 x, f32 z, f32 cx, f32 cz) {
+    float32x2_t dx0 = {x - cx, 0.0f};
+    float32x2_t dz0 = {z - cz, 0.0f};
+    f32 distance = math::Vec3(vcombine_f32(dx0, dz0)).Length();
+    return isnan(distance) ? 0.0f : distance;
+}
+
+// The cell of the maze at (`x`, `z`), 0xffff for none.
+static inline u16 MazeCell(s32 x, s32 z) {
+    s32 index = x + g_PuniMaze->m_Width * z;
+    u16 info = g_PuniMaze->m_Cells[index];
+    return (info & 0xff) == 0 ? 0xffff : info;
+}
+
+// Whether `puni` counts as with its leader, which stops the stray time. `apart` is set when the
+// player and the puni are on different sides of the map's spot.
+static inline bool IsLeaderInReach(Puni* puni, wld::fld::player::Player* mario, bool* apart) {
+    if (mario == nullptr || (mario->m_Flags->event & 6)) {
+        return true;
+    }
+    if (std::fabs(puni->m_Pos.get_y() - puni->m_Leader->m_Pos.get_y()) > PUNI_SAME_HIGH) {
+        return false;
+    }
+    f32 distance = puni->m_LeaderDistance;
+    if (distance > PUNI_PARENT_HAGURE_DIST) {
+        // FAKE: the barrier keeps a branch for each of the two tests, as in main (docs/FAKES.md).
+        if (!g_PuniLongReach || ({
+                FAKE_BARRIER();
+                distance > 30.0f;
+            })) {
+            return false;
+        }
+        return true;
+    }
+    if (g_PuniFallCheckA) {
+        // A spot of the map at (20, 13): the puni and the player must be on the same side of it.
+        const math::Vec3& pos = mario->m_Position;
+        bool marioIn = DistanceXZ(pos.get_x(), pos.get_z(), 20.0f, 13.0f) < 6.0f && std::fabs(pos.get_y()) < 1.0f;
+        if (marioIn) {
+            if (!(DistanceXZ(puni->m_Pos.get_x(), puni->m_Pos.get_z(), 20.0f, 13.0f) < 6.0f &&
+                  std::fabs(puni->m_Pos.get_y()) < 1.0f)) {
+                *apart = true;
+                return false;
+            }
+        } else if (DistanceXZ(puni->m_Pos.get_x(), puni->m_Pos.get_z(), 20.0f, 13.0f) < 6.0f &&
+                   std::fabs(puni->m_Pos.get_y()) < 1.0f) {
+            *apart = true;
+            return false;
+        }
+    } else if (g_PuniSpotMap) {
+        // A spot of the map at (-14.5, -20, -6.4): the player outside it makes a puni in it stray at once.
+        if (DistanceXZ(puni->m_Pos.get_x(), puni->m_Pos.get_z(), -14.5f, -6.4f) < 11.0f &&
+            std::fabs(-20.0f - puni->m_Pos.get_y()) < 4.0f) {
+            const math::Vec3& pos = mario->m_Position;
+            if (!(DistanceXZ(pos.get_x(), pos.get_z(), -14.5f, -6.4f) < 11.0f && pos.get_y() <= -16.0f &&
+                  pos.get_y() > -22.95)) {
+                puni->m_StrayTime = 30.0f;
+            }
+        }
+        return true;
+    }
+    puni->m_StrayTime = 0.0f;
+    return true;
 }
 
 // 0x710084f2e0
 void puniModeParent(Puni* puni) {
+    s32 bx, bz;
     puni->m_Velocity.set_y(0.0f);
     // The line waits while the player comes in through a pipe.
     if (g_PuniSystem->m_MapFlags & PUNIGP_FLAG_PIPE) {
@@ -34,67 +97,43 @@ void puniModeParent(Puni* puni) {
     }
 
     // The motion: a change is held off for 8 frames so that it does not flicker.
-    s32 prevAnim = puni->m_AnimTime;
     f32 step = std::min(pouch::g_PouchData->fieldTimeStep, 2.0f);
-    if (prevAnim == POSE_NOM_NUM || prevAnim == POSE_WLK_NUM) {
+    s32 prevAnim = puni->m_AnimTime;
+    switch (prevAnim) {
+    case POSE_NOM_NUM:
+    case POSE_WLK_NUM:
         puni->m_Anim = puni->m_MoveDistance < PUNI_OPTION_STAY_WALK_SEP ? POSE_NOM_NUM : POSE_WLK_NUM;
         puni->m_AnimHold = 0.0f;
-    } else {
-        puni->m_Anim = puni->m_MoveDistance < PUNI_OPTION_STAY_WALK_SEP ? POSE_NOM_NUM : POSE_WLK_NUM;
-        puni->m_AnimHold += step;
-        if (puni->m_AnimHold > PUNI_ANIME_KANKAKU) {
-            puni->m_AnimHold = 0.0f;
+        break;
+    default:
+        if (puni->m_MoveDistance < PUNI_OPTION_STAY_WALK_SEP) {
+            puni->m_Anim = POSE_NOM_NUM;
         } else {
-            puni->m_Anim = prevAnim;
+            puni->m_Anim = POSE_WLK_NUM;
         }
+        if (prevAnim != puni->m_Anim) {
+            puni->m_AnimHold += step;
+            if (puni->m_AnimHold <= PUNI_ANIME_KANKAKU) {
+                puni->m_Anim = prevAnim;
+            } else {
+                puni->m_AnimHold = 0.0f;
+            }
+        } else {
+            puni->m_AnimHold = 0.0f;
+        }
+        break;
     }
     if (puni->m_Flags & PUNI_FLAG_NoMove) {
         return;
     }
 
-    Puni* leader = puni->m_Leader;
-    math::Vec3 offset = leader->m_Pos - puni->m_Pos;
-    puni->m_LeaderDistance = (math::Vec3::Zero() - offset).Length();
+    math::Vec3 offset;
+    offset = puni->m_Leader->m_Pos - puni->m_Pos;
+    puni->m_LeaderDistance = math::Vec3Static::Distance(math::Vec3::Zero(), offset);
 
-    // Whether the puni counts as with its leader: `inReach` stops the stray time.
-    bool inReach;
     bool counting = false;
     wld::fld::player::Player* mario = wld::fld::g_Manager->m_PlayerManager->find("mario");
-    if (mario == nullptr || (mario->m_Flags->event & 6)) {
-        inReach = true;
-    } else if (std::fabs(puni->m_Pos.get_y() - leader->m_Pos.get_y()) > PUNI_SAME_HIGH) {
-        inReach = false;
-    } else if (puni->m_LeaderDistance > PUNI_PARENT_HAGURE_DIST) {
-        inReach = g_PuniLongReach && puni->m_LeaderDistance <= 30.0f;
-    } else if (g_PuniFallCheckA) {
-        // A spot of the map at (20, 13): the puni and the player must be on the same side of it.
-        f32 marioY = mario->m_Position.get_y();
-        bool marioIn = XZDistance(mario->m_Position.get_x(), mario->m_Position.get_z(), 20.0f, 13.0f) < 6.0f &&
-                       std::fabs(marioY) < 1.0f;
-        bool puniIn = XZDistance(puni->m_Pos.get_x(), puni->m_Pos.get_z(), 20.0f, 13.0f) < 6.0f &&
-                      std::fabs(puni->m_Pos.get_y()) < 1.0f;
-        if (marioIn == puniIn) {
-            puni->m_StrayTime = 0.0f;
-            inReach = true;
-        } else {
-            counting = true;
-        }
-    } else if (g_PuniSpotMap) {
-        // A spot of the map at (-14.5, -20, -6.4): the player below it makes the puni stray at once.
-        if (XZDistance(puni->m_Pos.get_x(), puni->m_Pos.get_z(), -14.5f, -6.4f) < 11.0f &&
-            std::fabs(-20.0f - puni->m_Pos.get_y()) < 4.0f) {
-            f32 marioY = mario->m_Position.get_y();
-            if (XZDistance(mario->m_Position.get_x(), mario->m_Position.get_z(), -14.5f, -6.4f) < 11.0f &&
-                marioY < -16.0f && marioY >= -22.95f) {
-                puni->m_StrayTime = 30.0f;
-            }
-        }
-        inReach = true;
-    } else {
-        puni->m_StrayTime = 0.0f;
-        inReach = true;
-    }
-
+    bool inReach = IsLeaderInReach(puni, mario, &counting);
     if (!counting) {
         if (puni->m_LeaderDistance + PUNI_YURE_ASOBI <= puni->m_PrevLeaderDistance) {
             puni->m_StrayTime = 0.0f;
@@ -104,8 +143,7 @@ void puniModeParent(Puni* puni) {
     }
 
     if (counting) {
-        PuniMaze* maze = g_PuniMaze;
-        if (!maze->m_Active) {
+        if (!g_PuniMaze->m_Active) {
             puni->m_StrayTime += step;
             if (puni->m_StrayTime > PUNI_PARENT_HAGURE_TIME || puni->m_PrevMode == PUNI_MODE_MASS) {
                 puni->m_SubMode = 0;
@@ -118,15 +156,14 @@ void puniModeParent(Puni* puni) {
                 ResetPuni(puni);
                 return;
             }
-        } else if (maze->m_Enabled) {
+        } else if (g_PuniMaze->m_Enabled) {
             // Lost in a maze: it searches the way out.
-            s32 bx, bz;
             puniMapPos2Blk(puni->m_Pos.get_x(), puni->m_Pos.get_z(), &bx, &bz);
-            u16 cell = maze->cell(bx, bz);
-            if (cell != 0xffff && (cell & 0xfff) >= 3) {
+            u16 cell = MazeCell(bx, bz);
+            if (cell != 0xffff && (cell & 0xfff) > 2) {
                 ResetPuni(puni);
-                puni->m_SubMode = 0;
                 puni->m_Mode = PUNI_MODE_SEARCH;
+                puni->m_SubMode = 0;
                 puni->m_Rolling = false;
                 puni->m_Roll = 0.0f;
                 puni->m_RollScale = 0.0f;
@@ -137,33 +174,32 @@ void puniModeParent(Puni* puni) {
     }
     puni->m_PrevLeaderDistance = puni->m_LeaderDistance;
 
-    PuniSystem* system = g_PuniSystem;
     if (puni->m_Wind > 10.0f) {
         puni->m_PrevMode = puni->m_Mode;
         ResetPuni(puni);
+        puni->m_Floor = g_PuniSystem->m_KururinFloor;
         puni->m_Mode = PUNI_MODE_WIND;
         puni->m_SubMode = 0;
         puni->m_Rolling = false;
         puni->m_Roll = 0.0f;
         puni->m_RollScale = 0.0f;
         puni->m_RollSpeed = 0.0f;
-        puni->m_Floor = system->m_KururinFloor;
         if (puni->m_Flags & PUNI_FLAG_ChibiToge) {
             return;
         }
-        puni->m_WindSe = snd::se::PlayPos("SE_EVT_mri_Bubble_Voice1", "", puni->m_Pos.get_x(),
+        puni->m_WindSe = snd::se::PlayPos("", "SE_EVT_mri_Bubble_Voice1", puni->m_Pos.get_x(),
                                           puni->m_Pos.get_y(), puni->m_Pos.get_z(), snd::Fade(0.0f), 0.0f,
                                           1.0f);
         return;
     }
     if (puni->m_AwayTarget != -1 && puni->m_AwayTargetDistance < 100.0f) {
-        system->m_Attack = PUNI_MODEALL_AWAY;
+        g_PuniSystem->m_Attack = PUNI_MODEALL_AWAY;
         return;
     }
     if (puni->m_MassTarget != -1) {
         ResetPuni(puni);
-        puni->m_SubMode = 0;
         puni->m_Mode = PUNI_MODE_MASS;
+        puni->m_SubMode = 0;
         puni->m_Rolling = false;
         puni->m_Roll = 0.0f;
         puni->m_RollScale = 0.0f;
@@ -173,10 +209,11 @@ void puniModeParent(Puni* puni) {
 
     // On the maps with holes one puni a frame looks for the floor under it.
     if ((g_PuniFallCheckA || g_PuniFallCheckB) && static_cast<u32>(puni->m_Random) == g_PuniFrame % MIKATA_KAZU) {
+        wld::fld::sentai::puni::Manager* manager = wld::fld::g_Manager->m_PuniManager;
         math::Vec3 hit;
-        math::Vec3 start(puni->m_Pos.get_x() + 0.0f, puni->m_Pos.get_y() + 0.1f, puni->m_Pos.get_z() + 0.0f);
+        math::Vec3 start(puni->m_Pos + math::Vec3(0.0f, 0.1f, 0.0f));
         math::Vec3 down(0.0f, -1.0f, 0.0f);
-        if (!wld::fld::g_Manager->m_PuniManager->checkFloor(start, down, &hit, 1.0f)) {
+        if (!manager->checkFloor(start, down, &hit, 1.0f)) {
             puni->m_Velocity = math::Vec3(0.0f, 0.0f, 0.0f);
             puni->m_Mode = PUNI_MODE_FALL;
             puni->m_SubMode = 0;
@@ -184,29 +221,41 @@ void puniModeParent(Puni* puni) {
             puni->m_Roll = 0.0f;
             puni->m_RollScale = 0.0f;
             puni->m_RollSpeed = 0.0f;
-            puni->m_FallSe = snd::se::PlayPos("SE_EVT_mri_Bubble_FallDown", "", puni->m_Pos.get_x(),
+            puni->m_FallSe = snd::se::PlayPos("", "SE_EVT_mri_Bubble_FallDown", puni->m_Pos.get_x(),
                                               puni->m_Pos.get_y(), puni->m_Pos.get_z(), snd::Fade(0.0f),
                                               0.0f, 1.0f);
             puni->m_Anim = POSE_NOM_NUM;
+            // Main clears the roll again after the sound.
+            puni->m_Roll = 0.0f;
+            puni->m_RollScale = 0.0f;
+            puni->m_RollSpeed = 0.0f;
             return;
         }
     }
 
     // Follow the leader: step towards it while too far.
-    f32 reach = puni->m_Radius + leader->m_Radius + puni->m_Height + puni->m_Weight;
+    Puni* leader = puni->m_Leader;
+    f32 radius = puni->m_Radius;
+    f32 reach = radius + leader->m_Radius + puni->m_Height + puni->m_Weight;
     if (puni->m_LeaderDistance > reach) {
-        math::Vec3 toward(offset.get_x(), 0.0f, offset.get_z());
-        toward.Normalize();
+        math::Vec3 toward;
+        toward = math::Vec3Static::Normalize(offset);
+        toward.set_y(0.0f);
         puni->m_Speed = PUNI_WALK_MAX_SPEED;
-        puni->m_Velocity = puni->m_Velocity + math::Vec3(toward.get_x() * 0.1f, 0.0f, toward.get_z() * 0.1f);
-        if (leader->m_Random == 0 || puni->m_Radius + reach <= puni->m_LeaderDistance ||
-            puni->m_LeaderDistance <= step * puni->m_Velocity.XZ_Length()) {
+        math::Vec3 velocity = puni->m_Velocity + toward * 0.1f;
+        puni->m_Velocity = velocity;
+        // FAKE: main reads m_LeaderDistance again after the store (docs/FAKES.md).
+        FAKE_CLOBBER();
+        if (leader->m_Random == 0 || !(puni->m_LeaderDistance < radius + reach) ||
+            !(puni->m_LeaderDistance > step * velocity.XZ_Length())) {
             puni->m_PrevMode = PUNI_MODE_PARENT_MAIN;
             return;
         }
     } else {
         math::Vec3 velocity = puni->m_Velocity;
         puni->m_Velocity = velocity;
+        // FAKE: as above.
+        FAKE_CLOBBER();
         if (leader->m_Random == 0 || !(puni->m_LeaderDistance > step * velocity.XZ_Length())) {
             puni->m_PrevMode = PUNI_MODE_PARENT_MAIN;
             return;

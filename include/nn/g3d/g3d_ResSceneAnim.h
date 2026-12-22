@@ -62,13 +62,15 @@ public:
     const char* GetLightAnimName(int index) const {
         return m_pLightAnimDic != nullptr ? m_pLightAnimDic->GetKeyString(index) : nullptr;
     }
-    // The light animation called `name`, or null (inlined: the dictionary search).
-    const ResLightAnim* FindLightAnim(const char* name) const {
-        if (m_pLightAnimDic == nullptr) {
+    // The light animation of `pScene` called `name`, or null (inlined: the dictionary search). Static:
+    // as a method, `this` is known readable and the array is loaded before the index test, which
+    // drops main's second compare of the key's length (the SDK's accessor classes are empty types).
+    static const ResLightAnim* FindLightAnim(const ResSceneAnim* pScene, const char* name) {
+        if (pScene->m_pLightAnimDic == nullptr) {
             return nullptr;
         }
-        int index = m_pLightAnimDic->FindIndex(name);
-        return index != -1 ? &m_pLightAnimArray[index] : nullptr;
+        int index = pScene->m_pLightAnimDic->FindIndex(name);
+        return index != -1 ? &pScene->m_pLightAnimArray[index] : nullptr;
     }
 
     u8 pad_00[0x8];

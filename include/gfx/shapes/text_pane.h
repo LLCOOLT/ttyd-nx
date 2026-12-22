@@ -38,8 +38,7 @@ class DefaultObj;
 
 namespace shapes {
 
-// The handle base is gfx::ShapeObj's (its list node follows at 0x10).
-class TextPane : public ShapeDrawer {
+class TextPane : public ShapeObj {
 public:
     // The quad the panes draw their characters with: one buffer in its own GPU memory, shared
     // by every pane (a function-local static of draw, destroyed by 0x71002767a0).
@@ -57,10 +56,8 @@ public:
     void update() override;                   // slot 3, 0x710027679c: nothing
     void draw(CommandBuffer& cmd) override;   // slot 4, 0x710027559c
 
-    Shape* m_Shape;                  // 0x20: the shape of the model the pane is drawn on
-    models::DefaultObj* m_Model;     // 0x28
     ui::UI* m_Locator;               // 0x30
-    u32 m_CharMax;                   // 0x38
+    s32 m_CharMax;                   // 0x38
     std::unique_ptr<msg::TextWriter> m_Writer;  // 0x40: prints the pane's text
     // The SDK's display string buffer the writer fills (constructed by 0x71001b90d8, destroyed
     // by 0x71001b9184); its vertex work memory is the pointer at 0xe8.
@@ -81,8 +78,8 @@ public:
     bool m_Clip;  // 0x200: the text is cut to the pane while a message page scrolls in
     bool m_ClipSet;                  // 0x201
     u8 pad_202[0x210 - 0x202];
-    nn::util::Vector4fType m_ClipMin;  // 0x210
-    nn::util::Vector4fType m_ClipMax;  // 0x220
+    nn::util::Vector3fType m_ClipMin;  // 0x210
+    nn::util::Vector3fType m_ClipMax;  // 0x220
     UniformBuffer m_UniformBuffer;     // 0x230: vertex/index buffers in the shape's memory or TextPanePool
     nn::gfx::Sampler m_ShadowSampler;  // 0x2d0
     s64 m_ShadowSamplerSlot;         // 0x348

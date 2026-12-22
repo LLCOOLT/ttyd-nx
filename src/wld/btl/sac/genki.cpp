@@ -134,8 +134,10 @@ static inline void weapon_step(s32 i) {
         for (f32 dt = pouch::g_PouchData->fieldTimeStep; dt > 0.0f;) {
             f32 step = fminf(dt, 1.0f);
             dt -= step;
-            weapon.m_Pos.set_x(weapon.m_Pos.get_x() + weapon.m_Vel.get_x() * step);
-            weapon.m_Pos.set_y(weapon.m_Pos.get_y() + weapon.m_Vel.get_y() * step);
+            f32 vx = weapon.m_Vel.get_x() * step;
+            f32 vy = weapon.m_Vel.get_y() * step;
+            weapon.m_Pos.set_x(weapon.m_Pos.get_x() + vx);
+            weapon.m_Pos.set_y(weapon.m_Pos.get_y() + vy);
             weapon.m_Vel.set_y(weapon.m_Vel.get_y() - 0.15f * step);
         }
         if (weapon.m_Pos.get_x() >= 250.0f) {
@@ -202,12 +204,21 @@ static inline void weapon_step(s32 i) {
                 if (minDistSq <= hitDistSq && screenPos.get_y() < maxScreenY) {
                     weapon.m_State = 3;
                     obj.m_State = 3;
-                    effect::Entry(1.0f, g_BattleWork->m_EffectManager, "", "Eff_MAR_BTL_Kirakira",
-                                  obj.m_Pos * ui::g_DispScale, math::Vec3(0.0f, 0.0f, 0.0f));
-                    effect::Entry(1.0f, g_BattleWork->m_EffectManager, "", "Eff_CMN_BTL_Hit_Hanyou",
-                                  obj.m_Pos * ui::g_DispScale, math::Vec3(0.0f, 0.0f, 0.0f));
+                    // FAKE: keep &ui::g_DispScale in x27 across the first effect::Entry call, and
+                    // reload &obj.m_Type into x27 before the second effect::Entry call (docs/FAKES.md).
+                    const f32* effScale = &ui::g_DispScale;
+                    const s32* typePtr = &obj.m_Type;
+                    effect::Entry(g_BattleWork->m_EffectManager, "", "Eff_MAR_BTL_Kirakira",
+                                  obj.m_Pos * (*effScale), 1.0f, math::Vec3(0.0f, 0.0f, 0.0f));
+                    FAKE_USE_VOLATILE(effScale);
+                    effect::Entry(g_BattleWork->m_EffectManager, "", "Eff_CMN_BTL_Hit_Hanyou",
+                                  obj.m_Pos * ui::g_DispScale, 1.0f,
+                                  [&]() {
+                                      FAKE_USE_VOLATILE(typePtr);
+                                      return math::Vec3(0.0f, 0.0f, 0.0f);
+                                  }());
                     math::Vec3 sePos = weapon.m_Pos * ui::g_DispScale;
-                    switch (obj.m_Type) {
+                    switch (*typePtr) {
                     case 0:
                         snd::se::PlayPos("", "SE_BTL_CMN_Sp_Genki_Get_HP", sePos.get_x(), sePos.get_y(), sePos.get_z(), snd::Fade(0.0f), 0.0f, 1.0f);
                         ac->m_GenkiHp++;
@@ -259,8 +270,8 @@ static inline void weapon_step(s32 i) {
                     case 6:
                         snd::se::PlayPos("", "SE_BTL_CMN_Sp_Genki_Get_Poison", sePos.get_x(), sePos.get_y(), sePos.get_z(), snd::Fade(0.0f), 0.0f, 1.0f);
                         scale = ui::g_DispScale;
-                        effect::Entry(1.0f, g_BattleWork->m_EffectManager, "", "Eff_CMN_BTL_Genki_Poison",
-                                      obj.m_Pos * scale, math::Vec3(0.0f, 0.0f, 0.0f));
+                        effect::Entry(g_BattleWork->m_EffectManager, "", "Eff_CMN_BTL_Genki_Poison",
+                                      obj.m_Pos * scale, 1.0f, math::Vec3(0.0f, 0.0f, 0.0f));
                         ac->m_GenkiMarioState = 3;
                         break;
                     }
@@ -357,7 +368,7 @@ static inline void object_step(s32 i, std::mt19937& rng) {
             }
             ac->m_GenkiTableIndex++;
             s32 starIdx = (ac->m_GenkiMode == 0)
-                              ? std::uniform_int_distribution<s32>(0, 6)(rng)
+                              ? GenkiRandi(7)
                               : 0;
             struct GenkiSub {
                 u8 pad_0[0x19a0 - 0x1140];
@@ -366,9 +377,9 @@ static inline void object_step(s32 i, std::mt19937& rng) {
             };
             GenkiSub* g = reinterpret_cast<GenkiSub*>(&ac->m_GenkiFlags);
             const math::Vec3& starPos = g->m_Stars[starIdx].m_Pos;
+            f32 z = mario->m_Position.get_z() + static_cast<f32>(i) - 5.0f;
             g->m_Objects[i].m_Pos.set_x(starPos.get_x());
             g->m_Objects[i].m_Pos.set_y(starPos.get_y());
-            f32 z = mario->m_Position.get_z() + static_cast<f32>(i) - 5.0f;
             g->m_Objects[i].m_Pos.set_z(z);
         }
         // fall through
@@ -378,12 +389,12 @@ static inline void object_step(s32 i, std::mt19937& rng) {
         if (obj.m_Pos.get_y() <= mario->m_Position.get_y() + 15.0f) {
             obj.m_State = 3;
             math::Vec3 pos = obj.m_Pos * ui::g_DispScale;
-            effect::Entry(1.0f, g_BattleWork->m_EffectManager, "", "Eff_MAR_BTL_Kirakira", pos,
+            effect::Entry(g_BattleWork->m_EffectManager, "", "Eff_MAR_BTL_Kirakira", pos, 1.0f,
                           math::Vec3(0.0f, 0.0f, 0.0f));
             snd::se::PlayPos("", "SE_BTL_CMN_Sp_Genki_Vanish", pos.get_x(), pos.get_y(), pos.get_z(), snd::Fade(0.0f), 0.0f, 1.0f);
         }
         {
-            f32 frame = obj.m_Frame + pouch::g_PouchData->fieldTimeStep;
+            f32 frame = pouch::g_PouchData->fieldTimeStep + obj.m_Frame;
             obj.m_Frame = (frame > 120.0f) ? 0.0f : frame;
         }
         break;
@@ -405,9 +416,12 @@ static inline void super_star_step() {
         star.m_Pos.set_x(mario->m_Position.get_x());
         star.m_Pos.set_y(mario->m_Position.get_y());
         star.m_Pos.set_z(mario->m_Position.get_z());
-        star.m_Scale = math::Vec3(0.0f, 0.0f, 0.0f);
-        star.m_Rot = math::Vec3(0.0f, 0.0f, 0.0f);
-        star.m_Pos.set_y(star.m_Pos.get_y() + mario->m_StatusMg * static_cast<f32>(mario->m_Height) + 37.0f);
+        {
+            f32 height = mario->m_StatusMg * static_cast<f32>(mario->m_Height) + 37.0f;
+            star.m_Scale = math::Vec3(0.0f, 0.0f, 0.0f);
+            star.m_Rot = math::Vec3(0.0f, 0.0f, 0.0f);
+            star.m_Pos.set_y(star.m_Pos.get_y() + height);
+        }
         star.m_Start = star.m_Pos;
         star.m_End = math::Vec3(star.m_Pos.get_x() + 1.0f, star.m_Pos.get_y() + 50.0f, star.m_Pos.get_z() - 1.0f);
         // fall through
@@ -472,7 +486,13 @@ static inline void super_star_step() {
         }
         break;
     case 4:
-        star.m_Pos.set_x(star.m_Pos.get_x() + star.m_Vel.get_x());
+        {
+            // FAKE: keep m_Pos as a q load/insert/store (as m_Vel in case 3).
+            float32x4_t pos = star.m_Pos._v;
+            FAKE_VALUE_FP(pos);
+            pos = vsetq_lane_f32(vgetq_lane_f32(pos, 0) + star.m_Vel.get_x(), pos, 0);
+            star.m_Pos._v = pos;
+        }
         if (star.m_Pos.get_x() < 0.0f) {
             star.m_Vel.set_x(3.0f);
         }
@@ -521,9 +541,9 @@ static inline void star_step(s32 i) {
         star.m_Pos.set_z(mario->m_Position.get_z());
         {
             f32 height = mario->m_StatusMg * static_cast<f32>(mario->m_Height) + 37.0f;
-            star.m_Radius = 0.0f;
-            star.m_Rot = math::Vec3(0.0f, 0.0f, 0.0f);
             star.m_Scale = math::Vec3(0.0f, 0.0f, 0.0f);
+            star.m_Rot = math::Vec3(0.0f, 0.0f, 0.0f);
+            star.m_Radius = 0.0f;
             star.m_Pos.set_y(star.m_Pos.get_y() + height);
         }
         star.m_Start = star.m_Pos;
@@ -606,7 +626,13 @@ static inline void star_step(s32 i) {
         }
         break;
     case 4:
-        star.m_Pos.set_x(star.m_Pos.get_x() + star.m_Vel.get_x());
+        {
+            // FAKE: keep m_Pos as a q load/insert/store (as m_Vel in case 3).
+            float32x4_t pos = star.m_Pos._v;
+            FAKE_VALUE_FP(pos);
+            pos = vsetq_lane_f32(vgetq_lane_f32(pos, 0) + star.m_Vel.get_x(), pos, 0);
+            star.m_Pos._v = pos;
+        }
         if (star.m_Pos.get_x() < 0.0f) {
             star.m_Vel.set_x(3.0f + static_cast<f32>(i) * 0.05f);
         }
@@ -644,7 +670,7 @@ static inline void main_weapon(ACWork* ac) {
         for (s32 i = 0; i < ac->m_GenkiWeaponNum; i++) {
             weapon_step(i);
             // FAKE: keep entry `ac` in x26 across main_weapon instead of spilling it at the preheader.
-            FAKE_VALUE(ac);
+            FAKE_USE_VOLATILE(ac);
         }
     }
 }
@@ -659,12 +685,12 @@ static inline void main_object() {
 
 static inline void main_star() {
     ACWork* ac = g_BattleWork->m_AC;
-    if (ac->m_GenkiMode != 0) {
-        super_star_step();
-    } else {
+    if (ac->m_GenkiMode == 0) {
         for (s32 i = 0; i < SAC_GENKI_STAR_MAX; i++) {
             star_step(i);
         }
+    } else {
+        super_star_step();
     }
 }
 

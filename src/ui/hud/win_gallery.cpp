@@ -121,7 +121,8 @@ inline const char* SoundButtonAnim(bool selected, bool locked) {
 
 // Whether chapter `chapter` of the art or sound gallery is open: the story has passed it and its
 // star pieces (art) or shine sprites (sound) are all found; the specials need neither.
-inline bool IsChapterOpen(s32 chapter, bool sound) {
+template <typename Chapter = s32>
+inline bool IsChapterOpen(Chapter chapter, bool sound) {
     s32 current = winGetChapter();
     s32 gallery = winGetGalleryChapter();
     if (chapter + 1 < gallery || current == 10) {
@@ -168,17 +169,40 @@ inline void ChapterExplainSet(WinWork* wp, s32 chapter, bool sound) {
 // Shows the chapter buttons of the art or sound gallery, `current` selected: open, locked or
 // hidden past the story, each with its new mark.
 // FAKE: always_inline (docs/FAKES.md); main inlines it into winLogArtOpen and winLogSoundOpen.
-__attribute__((always_inline)) inline void ChapterButtonsShow(WinWork* wp, s32 current, bool sound) {
-    s32 chapters = winGetChapter();
-    for (s32 i = 0; i < GALLERY_CHAPTER_COUNT; i++) {
+// Layer::show written out for the sound gallery's buttons: main's winLogSoundOpen has the parts'
+// begin/end loads above the i >= chapters test, which the call into Layer::show keeps below it.
+static inline void ShowLayer(Layer& layer) {
+    for (const std::unique_ptr<BindModel>& part : layer.m_Parts) {
+        part->m_Obj->m_HideFlags &= ~gfx::RenderObj::HIDE_BY_LAYER;
+    }
+    if (layer.m_ScissorTop != nullptr) {
+        layer.m_ScissorTop->m_Flags &= ~Layer::OBJECT_DIRTY;
+    }
+    if (layer.m_ScissorBottom != nullptr) {
+        layer.m_ScissorBottom->m_Flags &= ~Layer::OBJECT_DIRTY;
+    }
+}
+
+// The sound gallery's copy counts with an s64 index (main's winLogSoundOpen keeps it 64-bit).
+template <typename Index, typename Current = s32>
+__attribute__((always_inline)) inline void ChapterButtonsShow(WinWork* wp, Current current, bool sound) {
+    // FAKE: the sound gallery's call takes `wp` (docs/FAKES.md): main's winLogSoundOpen has the window in x0
+    // at this call, which takes nothing (its reload goes to x0).
+    s32 chapters = sound ? reinterpret_cast<s32 (*)(WinWork*)>(&winGetChapter)(wp) : winGetChapter();
+    for (Index i = 0; i < GALLERY_CHAPTER_COUNT; i++) {
         Layer& button = g_WinModel.m_GalleryButtons[i];
         if (i >= chapters) {
             button.refresh();
             continue;
         }
-        button.show();
+        if (sound) {
+            ShowLayer(button);
+        } else {
+            button.show();
+        }
         char label[0x20];
-        bool open = IsChapterOpen(i, sound);
+        s32 no = i;
+        bool open = IsChapterOpen<Index>(i, sound);
         button.playAnim(open ? "Btn_Common_Gallery_Type_Unlock" : "Btn_Common_Gallery_Type_Lock", 0, false, false,
                         false);
         if (open) {
@@ -188,7 +212,7 @@ __attribute__((always_inline)) inline void ChapterButtonsShow(WinWork* wp, s32 c
             button.playAnim(i == current ? "Btn_Common_Gallery_Disable_Select" : "Btn_Common_Gallery_Disable_Default",
                             1, false, false, false);
         }
-        std::sprintf(label, "MainMenuLog_Gallery_Btn_%02d", i);
+        std::sprintf(label, "MainMenuLog_Gallery_Btn_%02d", no);
         button.setText("Txt_Btn", label);
         button.setText("Txt_Btn_Sdw", label);
         bool isNew = open && (sound ? winSoundGalleryHasNew(wp, i) : ArtChapterHasNew(i));
@@ -289,7 +313,7 @@ void winLogArtOpen(WinWork* wp) {
     gallery.playPartAnim("Lct_Scroll_Art", "Scroll_L_Type_Log", 0, false, false, false);
     gallery.findLocator("Lct_Artview")->m_IsEnabled = true;
     s32 chapter = wp->artChapter;
-    ChapterButtonsShow(wp, chapter, false);
+    ChapterButtonsShow<s32>(wp, chapter, false);
     ChapterExplainSet(wp, chapter, false);
 }
 
@@ -1261,8 +1285,8 @@ void winLogSoundOpen(WinWork* wp) {
     gallery.playAnim("MainMenu_Log_Gallery_Sound_Out", 1, false, false, false);
     gallery.setAnimEnd(1);
     gallery.playPartAnim("Lct_Scroll_Sound", "Scroll_L_Type_Log", 0, false, false, false);
-    s32 chapter = wp->soundChapter;
-    ChapterButtonsShow(wp, chapter, true);
+    u32 chapter = wp->soundChapter;
+    ChapterButtonsShow<s64, u32>(wp, chapter, true);
     ChapterExplainSet(wp, chapter, true);
 }
 

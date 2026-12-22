@@ -51,6 +51,16 @@ static inline UIAC::Text* FindFreeText(UIAC* ui, s32 first, s32 count) {
     return nullptr;
 }
 
+// The index of the first free text of `count` from `first`, -1 when all are in use.
+static inline s32 FindFreeTextIndex(UIAC* ui, s32 first, s32 count) {
+    for (s32 i = first; i < first + count; i++) {
+        if (ui->m_Texts[i].m_Kind == UIAC::AC_TEXT_NONE) {
+            return i;
+        }
+    }
+    return -1;
+}
+
 // The attack grades: the frame of Txt_AttackJudge_Type, the pane drawn, the message and the sound.
 static const f32 s_AttackTypeFrames[7] = {6.0f, 5.0f, 0.0f, 1.0f, 2.0f, 3.0f, 4.0f};
 static const char* const s_AttackPanes[7] = {
@@ -261,6 +271,7 @@ void UIAC::showSuccess(s32 type, f32 x, f32 y, f32 z) {
     y *= scale;
     z *= scale;
     Text* text = nullptr;
+    s32 index;
     const char* message = nullptr;
     const char* sound = nullptr;
     f32 posX = 0.0f;
@@ -374,35 +385,81 @@ void UIAC::showSuccess(s32 type, f32 x, f32 y, f32 z) {
         }
         break;
     case 7:
-        text = FindFreeText(this, AC_GUARD_TEXT_FIRST, 4);
-        if (text == nullptr) {
+        index = FindFreeTextIndex(this, AC_GUARD_TEXT_FIRST, 4);
+        if (index < 0) {
             return;
         }
+        text = &m_Texts[index];
+        text->m_Serial = g_ACTextSerial++;
         text->m_Kind = AC_TEXT_GUARD;
         text->m_Layer->changeAnime("Txt_GuardJudge_In", 1, 0, 0.0f);
         sound = "SE_BTL_SYS_Guard";
         goto guard_normal;
     case 8:
-        text = FindFreeText(this, AC_GUARD_TEXT_FIRST, 4);
-        if (text == nullptr) {
+        index = FindFreeTextIndex(this, AC_GUARD_TEXT_FIRST, 4);
+        if (index < 0) {
             return;
         }
+        text = &m_Texts[index];
+        text->m_Serial = g_ACTextSerial++;
         text->m_Kind = AC_TEXT_SUPER_GUARD;
         text->m_Layer->changeAnime("Txt_GuardJudge_In", 1, 0, 0.0f);
         sound = "SE_BTL_SYS_SuperGuard";
         goto guard_super;
-    case 9:
-        text = &m_Texts[AC_ACROBAT_TEXT];
-        text->m_Kind = AC_TEXT_ACROBAT;
-        text->m_Layer->changeAnime("Txt_Acrobat_In", 1, 0, 0.0f);
+    case 11:
+        index = FindFreeTextIndex(this, AC_GUARD_TEXT_FIRST, 4);
+        if (index < 0) {
+            return;
+        }
+        text = &m_Texts[index];
+        text->m_Serial = g_ACTextSerial++;
+        text->m_Kind = AC_TEXT_GUARD_MISS;
+        text->m_Layer->changeAnime("Txt_GuardJudge_InvalidIn", 1, 0, 0.0f);
+        sound = "SE_BTL_SYS_Guard_Miss";
+    guard_normal:
         text->m_Layer->setAnimeFrame(0.0f, 1);
-        text->m_Timer = 0.0f;
-        text->m_Message = "Battle_Acrobat";
-        sound = "SE_BTL_SYS_Acrobat";
+        text->m_Layer->changeAnime("Txt_GuardJudge_Type", 0, 0, 0.0f);
+        text->m_Layer->setAnimeFrame(0.0f, 0);
+        text->m_Layer->setAnimeSpeed(0.0f, 0);
+        m_Texts[index].m_Timer = 0.0f;
+        m_Texts[index].m_Message = "Battle_GuardJudge_01";
         {
             math::Vec3 screen = GetScreenPos(math::Vec3(x, y, z));
-            posX = screen.get_x() + 0.0f;
-            posY = screen.get_y() + 100.0f;
+            posX = screen.get_x() - 100.0f;
+            posY = screen.get_y() + 250.0f;
+        }
+        if (m_AddAudience) {
+            m_AddAudience = false;
+            g_BattleWork->m_StageWork->m_NozzleBonusRate +=
+                static_cast<s32>(FindParamValue("NOZZLE_RUN_ENEMY_ADD_RATE"));
+        }
+        break;
+    case 12:
+        index = FindFreeTextIndex(this, AC_GUARD_TEXT_FIRST, 4);
+        if (index < 0) {
+            return;
+        }
+        text = &m_Texts[index];
+        text->m_Serial = g_ACTextSerial++;
+        text->m_Kind = AC_TEXT_SUPER_GUARD_MISS;
+        text->m_Layer->changeAnime("Txt_GuardJudge_InvalidIn", 1, 0, 0.0f);
+        sound = "SE_BTL_SYS_SuperGuard_Miss";
+    guard_super:
+        text->m_Layer->setAnimeFrame(0.0f, 1);
+        text->m_Layer->changeAnime("Txt_GuardJudge_Type", 0, 0, 0.0f);
+        text->m_Layer->setAnimeFrame(1.0f, 0);
+        text->m_Layer->setAnimeSpeed(0.0f, 0);
+        m_Texts[index].m_Timer = 0.0f;
+        m_Texts[index].m_Message = "Battle_GuardJudge_02";
+        {
+            math::Vec3 screen = GetScreenPos(math::Vec3(x, y, z));
+            posX = screen.get_x() - 100.0f;
+            posY = screen.get_y() + 250.0f;
+        }
+        if (m_AddAudience) {
+            m_AddAudience = false;
+            g_BattleWork->m_StageWork->m_NozzleBonusRate +=
+                static_cast<s32>(FindParamValue("NOZZLE_RUN_ENEMY_ADD_RATE"));
         }
         break;
     case 10:
@@ -422,56 +479,18 @@ void UIAC::showSuccess(s32 type, f32 x, f32 y, f32 z) {
             posY = screen.get_y() + 250.0f;
         }
         break;
-    case 11:
-        text = FindFreeText(this, AC_GUARD_TEXT_FIRST, 4);
-        if (text == nullptr) {
-            return;
-        }
-        text->m_Kind = AC_TEXT_GUARD_MISS;
-        text->m_Layer->changeAnime("Txt_GuardJudge_InvalidIn", 1, 0, 0.0f);
-        sound = "SE_BTL_SYS_Guard_Miss";
-    guard_normal:
+    case 9:
+        text = &m_Texts[AC_ACROBAT_TEXT];
+        text->m_Kind = AC_TEXT_ACROBAT;
+        text->m_Layer->changeAnime("Txt_Acrobat_In", 1, 0, 0.0f);
         text->m_Layer->setAnimeFrame(0.0f, 1);
-        text->m_Layer->changeAnime("Txt_GuardJudge_Type", 0, 0, 0.0f);
-        text->m_Layer->setAnimeFrame(0.0f, 0);
-        text->m_Layer->setAnimeSpeed(0.0f, 0);
         text->m_Timer = 0.0f;
-        text->m_Message = "Battle_GuardJudge_01";
+        text->m_Message = "Battle_Acrobat";
+        sound = "SE_BTL_SYS_Acrobat";
         {
             math::Vec3 screen = GetScreenPos(math::Vec3(x, y, z));
-            posX = screen.get_x() - 100.0f;
-            posY = screen.get_y() + 250.0f;
-        }
-        if (m_AddAudience) {
-            m_AddAudience = false;
-            g_BattleWork->m_StageWork->m_NozzleBonusRate +=
-                static_cast<s32>(FindParamValue("NOZZLE_RUN_ENEMY_ADD_RATE"));
-        }
-        break;
-    case 12:
-        text = FindFreeText(this, AC_GUARD_TEXT_FIRST, 4);
-        if (text == nullptr) {
-            return;
-        }
-        text->m_Kind = AC_TEXT_SUPER_GUARD_MISS;
-        text->m_Layer->changeAnime("Txt_GuardJudge_InvalidIn", 1, 0, 0.0f);
-        sound = "SE_BTL_SYS_SuperGuard_Miss";
-    guard_super:
-        text->m_Layer->setAnimeFrame(0.0f, 1);
-        text->m_Layer->changeAnime("Txt_GuardJudge_Type", 0, 0, 0.0f);
-        text->m_Layer->setAnimeFrame(1.0f, 0);
-        text->m_Layer->setAnimeSpeed(0.0f, 0);
-        text->m_Timer = 0.0f;
-        text->m_Message = "Battle_GuardJudge_02";
-        {
-            math::Vec3 screen = GetScreenPos(math::Vec3(x, y, z));
-            posX = screen.get_x() - 100.0f;
-            posY = screen.get_y() + 250.0f;
-        }
-        if (m_AddAudience) {
-            m_AddAudience = false;
-            g_BattleWork->m_StageWork->m_NozzleBonusRate +=
-                static_cast<s32>(FindParamValue("NOZZLE_RUN_ENEMY_ADD_RATE"));
+            posX = screen.get_x() + 0.0f;
+            posY = screen.get_y() + 100.0f;
         }
         break;
     default:

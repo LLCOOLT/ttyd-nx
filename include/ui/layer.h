@@ -228,6 +228,10 @@ public:
     // The layout is built and none of its model's hide flags is set.
     bool isShown() const { return m_Model != nullptr && !m_Model->m_Obj->isHidden(); }
 
+    // isShown() as a call: defined in src/ui/layer.cpp and inlined at link time (as hide()), so that a
+    // loop skipping hidden layers has one skip edge while its unit is optimised. FAKE: name of ours.
+    bool isVisible() const;
+
     // A layer put on a locator of this one (attach).
     struct Attachment {
         Layer* m_Child;

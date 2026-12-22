@@ -241,6 +241,9 @@ public:
 
     // Draws the masking models into the stencil (inlined into draw).
     void _applyStencilMask(CommandBuffer& buffer);
+    // Draws the glow source, the frame's colour under the mask, into the HDR buffer (inlined into
+    // draw; the name is invented).
+    void _drawGlowSource(CommandBuffer& buffer);
 
     std::array<std::shared_ptr<Shader>, 10> m_BloomShaders;  // 0x630: "shader_pass" 0 to 9
     std::shared_ptr<Shader> m_CopyShader;        // 0x6d0

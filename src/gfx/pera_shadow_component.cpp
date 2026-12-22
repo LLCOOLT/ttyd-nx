@@ -115,6 +115,13 @@ void WriteShadowCamera(nn::util::MatrixRowMajor4x3fType* outView, nn::util::Matr
     outProj->_m.val[3] = float32x4_t{0.0f, 0.0f, 0.0f, 1.0f};
 }
 
+// `point` through `mtx` (the SDK's fused form), divided by w.
+inline nn::util::Vector3fType TransformCoordFma(const nn::util::MatrixRowMajor4x4fType& mtx, float32x4_t point) {
+    nn::util::Vector3fType result;
+    result._v = nn::util::neon::VectorTransformCoord(point, mtx._m);
+    return result;
+}
+
 }  // namespace
 
 PeraShadowComponent::~PeraShadowComponent() {}
@@ -342,87 +349,87 @@ bool PeraShadowComponent::calcShadowMtxsFromBounds(f32 offset, f32 depth, nn::ut
                                                    const nn::util::Vector3fType& corner1,
                                                    const nn::util::MatrixRowMajor4x4fType& lightRotation,
                                                    const nn::util::Vector3fType& lightDir) {
-    float32x4_t minBound = vdupq_n_f32(FLT_MAX);
-    float32x4_t maxBound = vdupq_n_f32(-FLT_MAX);
-    f32 radius = 0.0f;
-
-    if (m_FitsCircle) {
-        float32x4_t center = vmulq_n_f32(vaddq_f32(corner0._v, corner1._v), 0.5f);
-        nn::util::Vector3fType projCenter = TransformCoord(lightRotation, center);
-        f32 maxDist = -FLT_MAX;
-        for (s32 i = 0; i < 8; i++) {
-            float32x4_t pt = {
-                vgetq_lane_f32((i & 1) ? corner1._v : corner0._v, 0),
-                vgetq_lane_f32((i & 2) ? corner1._v : corner0._v, 1),
-                vgetq_lane_f32((i & 4) ? corner1._v : corner0._v, 2),
-                0.0f,
-            };
-            nn::util::Vector3fType p = TransformCoord(lightRotation, pt);
-            minBound = vminq_f32(minBound, p._v);
-            maxBound = vmaxq_f32(maxBound, p._v);
-            float32x4_t diff = vsubq_f32(p._v, projCenter._v);
-            diff = vsetq_lane_f32(0.0f, diff, 2);
-            diff = vsetq_lane_f32(0.0f, diff, 3);
-            f32 dist = vgetq_lane_f32(vsqrtq_f32(vdupq_n_f32(vaddvq_f32(vmulq_f32(diff, diff)))), 0);
-            maxDist = fmaxf(maxDist, dist);
-        }
-        radius = maxDist * 0.8f;
-    } else {
-        for (s32 i = 0; i < 8; i++) {
-            float32x4_t pt = {
-                vgetq_lane_f32((i & 1) ? corner1._v : corner0._v, 0),
-                vgetq_lane_f32((i & 2) ? corner1._v : corner0._v, 1),
-                vgetq_lane_f32((i & 4) ? corner1._v : corner0._v, 2),
-                0.0f,
-            };
-            nn::util::Vector3fType p = TransformCoord(lightRotation, pt);
-            minBound = vminq_f32(minBound, p._v);
-            maxBound = vmaxq_f32(maxBound, p._v);
+    float32x4_t c0 = corner0._v;
+    float32x4_t c1 = corner1._v;
+    nn::util::MatrixRowMajor4x4fType rotation = lightRotation;
+    nn::g3d::Aabb bounds;
+    bounds.min._v = float32x4_t{FLT_MAX, FLT_MAX, FLT_MAX, 0.0f};
+    bounds.max._v = float32x4_t{-FLT_MAX, -FLT_MAX, -FLT_MAX, 0.0f};
+    f32 maxDist = -FLT_MAX;
+    nn::util::Vector3fType center = TransformCoordFma(rotation, vmulq_n_f32(vaddq_f32(c0, c1), 0.5f));
+    // The box around the eight corners seen from the light, and the farthest one from the centre in x, y.
+    for (s32 i = 0; i < 8; i++) {
+        const nn::util::Vector3fType* x = (i & 1) ? &corner0 : &corner1;
+        float32x4_t pt;
+        pt = vsetq_lane_f32(vgetq_lane_f32(x->_v, 0), vdupq_n_f32(0.0f), 0);
+        const nn::util::Vector3fType* y = (i & 2) ? &corner0 : &corner1;
+        pt = vsetq_lane_f32(vgetq_lane_f32(y->_v, 1), pt, 1);
+        const nn::util::Vector3fType* z = (i & 4) ? &corner0 : &corner1;
+        pt = vsetq_lane_f32(vgetq_lane_f32(z->_v, 2), pt, 2);
+        nn::util::Vector3fType p = TransformCoordFma(rotation, pt);
+        bounds.min._v = vminq_f32(bounds.min._v, p._v);
+        bounds.max._v = vmaxq_f32(bounds.max._v, p._v);
+        if (m_FitsCircle) {
+            float32x4_t offsetXY = vsubq_f32(p._v, center._v);
+            offsetXY = vsetq_lane_f32(0.0f, offsetXY, 2);
+            offsetXY = vsetq_lane_f32(0.0f, offsetXY, 3);
+            maxDist = fmaxf(maxDist, nn::util::neon::VectorLength(offsetXY));
         }
     }
+    f32 radius = maxDist * CIRCLE_SCALE;
 
+    f32 minX = vgetq_lane_f32(bounds.min._v, 0);
+    f32 maxX = vgetq_lane_f32(bounds.max._v, 0);
+    f32 maxY = vgetq_lane_f32(bounds.max._v, 1);
+    f32 minY = vgetq_lane_f32(bounds.min._v, 1);
+    f32 maxZ = vgetq_lane_f32(bounds.max._v, 2);
+    f32 minZ = vgetq_lane_f32(bounds.min._v, 2);
+    f32 halfW = (maxX - minX) * 0.5f;
+    f32 halfH = (maxY - minY) * 0.5f;
+    f32 halfD = (maxZ - minZ) * 0.5f;
+    f32 centerX = (minX + maxX) * 0.5f;
+    f32 centerY = (minY + maxY) * 0.5f;
+    f32 centerZ = (minZ + maxZ) * 0.5f;
+    float32x4_t boxCenter = nn::util::neon::VectorSet(centerX, centerY, centerZ);
+    float32x4_t half = nn::util::neon::VectorSet(halfW, halfH, halfD);
+    if (m_FitsCircle) {
+        half = vsetq_lane_f32(radius, half, 0);
+        half = vsetq_lane_f32(radius, half, 1);
+    }
+
+    float32x4_t nearLocal = vaddq_f32(boxCenter, float32x4_t{0.0f, 0.0f, -vgetq_lane_f32(half, 2), 0.0f});
+    nearLocal = vsetq_lane_f32(vgetq_lane_f32(nearLocal, 2) - offset, nearLocal, 2);
+    float32x4_t farLocal = vaddq_f32(boxCenter, vcombine_f32(vdup_n_f32(0.0f), vget_high_f32(half)));
+    farLocal = vsetq_lane_f32(vgetq_lane_f32(farLocal, 2) + depth, farLocal, 2);
     f32 det;
     nn::util::MatrixRowMajor4x4fType inverse;
     inverse._m = nn::util::neon::MatrixInverse4x4(&det, lightRotation._m);
+    nn::util::Vector3fType nearPt = TransformCoordFma(inverse, nearLocal);
+    nn::util::Vector3fType farPt = TransformCoordFma(inverse, farLocal);
 
-    float32x4_t boxCenter = vmulq_n_f32(vaddq_f32(minBound, maxBound), 0.5f);
-    float32x4_t boxHalf = vmulq_n_f32(vsubq_f32(maxBound, minBound), 0.5f);
-    f32 halfW = m_FitsCircle ? radius : vgetq_lane_f32(boxHalf, 0);
-    f32 halfH = m_FitsCircle ? radius : vgetq_lane_f32(boxHalf, 1);
-    m_ShadowWidth = halfW + halfW;
-    m_ShadowHeight = halfH + halfH;
-
-    nn::util::Vector3fType nearPt = TransformCoord(
-        inverse,
-        float32x4_t{vgetq_lane_f32(boxCenter, 0), vgetq_lane_f32(boxCenter, 1),
-                    vgetq_lane_f32(boxCenter, 2) - vgetq_lane_f32(boxHalf, 2) - offset, 0.0f});
-    nn::util::Vector3fType farPt = TransformCoord(
-        inverse,
-        float32x4_t{vgetq_lane_f32(boxCenter, 0), vgetq_lane_f32(boxCenter, 1),
-                    vgetq_lane_f32(boxCenter, 2) + vgetq_lane_f32(boxHalf, 2) + depth, 0.0f});
-
-    float32x4_t ray = vsubq_f32(farPt._v, nearPt._v);
-    f32 farDist = vgetq_lane_f32(vsqrtq_f32(vdupq_n_f32(vaddvq_f32(vmulq_f32(ray, ray)))), 0);
-
-    // LookAtRightHanded(outView, nearPt, nearPt + lightDir, ConstantUnitY)
-    f32 lenSq;
-    float32x4_t zAxis = nn::util::neon::VectorNormalize(&lenSq, vsubq_f32(nearPt._v, vaddq_f32(nearPt._v, lightDir._v)));
-    float32x4_t xAxis = nn::util::neon::VectorNormalize(&lenSq, nn::util::neon::VectorCross(nn::util::Vector3f::ConstantUnitY._v, zAxis));
-    float32x4_t yAxis = nn::util::neon::VectorCross(zAxis, xAxis);
-    float32x4_t negEye = vnegq_f32(nearPt._v);
-    xAxis = vsetq_lane_f32(vget_lane_f32(nn::util::neon::VectorDot(xAxis, negEye), 0), xAxis, 3);
-    yAxis = vsetq_lane_f32(vget_lane_f32(nn::util::neon::VectorDot(yAxis, negEye), 0), yAxis, 3);
-    zAxis = vsetq_lane_f32(vget_lane_f32(nn::util::neon::VectorDot(zAxis, negEye), 0), zAxis, 3);
-    nn::util::neon::MatrixTranspose4x3(&outView->_m, xAxis, yAxis, zAxis);
+    halfW = vgetq_lane_f32(half, 0);
+    halfH = vgetq_lane_f32(half, 1);
+    m_ShadowWidth = halfW * 2.0f;
+    m_ShadowHeight = halfH * 2.0f;
+    // Up is the world Y turned square to the light.
+    float32x4_t up = nn::util::neon::VectorCross(
+        lightDir._v, nn::util::neon::VectorCross(lightDir._v, nn::util::Vector3f::ConstantUnitY._v));
+    nn::util::neon::MatrixLookAtRightHanded(&outView->_m, nearPt._v, vaddq_f32(nearPt._v, lightDir._v), up);
 
     // MatrixOrthographicOffCenterRightHanded(outProj, -halfW, halfW, -halfH, halfH, 0.0f, farDist)
-    f32 invW = 1.0f / (halfW + halfW);
-    f32 invH = 1.0f / (halfH + halfH);
-    f32 invD = -1.0f / farDist;
-    outProj->_m.val[0] = float32x4_t{invW + invW, 0.0f, 0.0f, 0.0f};
-    outProj->_m.val[1] = float32x4_t{0.0f, invH + invH, 0.0f, 0.0f};
-    outProj->_m.val[2] = float32x4_t{0.0f, 0.0f, invD, 0.0f};
-    outProj->_m.val[3] = float32x4_t{0.0f, 0.0f, 0.0f, 1.0f};
+    f32 left = -halfW;
+    f32 right = halfW;
+    f32 bottom = -halfH;
+    f32 top = halfH;
+    f32 nearClip = 0.0f;
+    f32 rcpWidth = 1.0f / (right - left);
+    f32 rcpHeight = 1.0f / (top - bottom);
+    f32 farDist = nn::util::neon::VectorLength(vsubq_f32(farPt._v, nearPt._v));
+    f32 rcpDepth = -1.0f / (farDist - nearClip);
+    outProj->_m.val[0] = float32x4_t{rcpWidth + rcpWidth, 0.0f, 0.0f, 0.0f};
+    outProj->_m.val[1] = float32x4_t{0.0f, rcpHeight + rcpHeight, 0.0f, 0.0f};
+    outProj->_m.val[2] = float32x4_t{0.0f, 0.0f, rcpDepth, 0.0f};
+    outProj->_m.val[3] = float32x4_t{rcpWidth * -(left + right), rcpHeight * -(bottom + top), rcpDepth * nearClip, 1.0f};
     return true;
 }
 

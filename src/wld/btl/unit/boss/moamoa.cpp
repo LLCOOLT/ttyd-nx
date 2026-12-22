@@ -337,6 +337,18 @@ void MoamoaGuruguru() {
     }
 }
 
+// The number of the first `count` moamoa still at or above y -200.
+static u32 CountAbove(s32 count) {
+    u32 above = 0;
+    fld::nannpc::MassNpc* pose = fld::nannpc::GetMassWork().table.get();
+    for (s32 i = 0; i < count; i++, pose++) {
+        if (pose->pos.get_y() >= -200.0f) {
+            above++;
+        }
+    }
+    return above;
+}
+
 // Scatters the swarm at the Smorg's death (the GameCube release's moamoa_bomb): every other frame
 // up to ten more moamoa on screen fly off outward and up, under gravity; 2 once at most 199 are
 // left above -200 or after 240 frames, else 0.
@@ -378,20 +390,21 @@ s32 MoamoaBomb(bool isFirstCall) {
     work = moamoa_work;
     bool left = false;
     if (work->count > 0) {
-        ExtMoamoa* elem = work->elems;
         fld::nannpc::MassNpc* pose = fld::nannpc::GetMassWork().table.get();
+        ExtMoamoa* elem = work->elems;
         f32 scale = btl::ui::g_DispScale;
-        for (s32 i = 0; i < work->count; i++, pose++, elem++) {
+        s32 i = 0;
+        do {
             if (!(elem->flags & EXT_MOAMOA_FLAG_DRIVEN)) {
                 continue;
             }
-            for (f32 step = pouch::g_PouchData->fieldTimeStep; step > 0.0f;) {
+            f32 step = pouch::g_PouchData->fieldTimeStep;
+            while (step > 0.0f) {
                 f32 dt = std::fmin(step, 1.0f);
                 if (elem->pos2.get_y() >= -500.0f) {
-                    auto mut_a179 = elem->pos2.get_y() + elem->vel.get_y();
-                    auto mut_a180 = elem->pos2.get_z() + elem->vel.get_z();
-                    elem->pos2 = math::Vec3(elem->pos2.get_x() + elem->vel.get_x(), mut_a179,
-                                            mut_a180);
+                    elem->pos2 = math::Vec3(elem->pos2.get_x() + elem->vel.get_x(),
+                                            elem->pos2.get_y() + elem->vel.get_y(),
+                                            elem->pos2.get_z() + elem->vel.get_z());
                     elem->vel.set_y(elem->vel.get_y() - dt);
                 }
                 step -= dt;
@@ -399,15 +412,8 @@ s32 MoamoaBomb(bool isFirstCall) {
             pose->pos.set_x(scale * elem->pos2.get_x());
             pose->pos.set_y(scale * elem->pos2.get_y());
             pose->pos.set_z(scale * elem->pos2.get_z());
-        }
-        u32 above = 0;
-        pose = fld::nannpc::GetMassWork().table.get();
-        for (s32 i = 0; i < work->count; i++, pose++) {
-            if (pose->pos.get_y() >= -200.0f) {
-                above++;
-            }
-        }
-        left = above > 199;
+        } while (i++, pose++, elem++, i < work->count);
+        left = CountAbove(work->count) > 199;
     }
     work->bombTime -= pouch::g_PouchData->fieldTimeStep;
     if (!left || work->bombTime <= 0.0f) {

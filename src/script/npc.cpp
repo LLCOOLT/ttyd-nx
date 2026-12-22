@@ -1730,7 +1730,7 @@ static void PeriodActionPrevAnim(NpcHandle handle) {
 // 0x71006293d0
 static void PlayEncountAnim(NpcHandle handle) {
     if (!handle->m_EncountAnimDisabled) {
-        handle->changeAnime("静止", 0.0f, 0, false, false);
+        handle->changeAnime("静止", 0, 0.0f, false, false);
         wld::base::Model* model = handle->m_ModelLoads.m_Model.get();
         gfx::ModelAnim* anim = model->m_Objs.data()[model->m_CurrentObj]->obj->m_AnimSet->m_Anims[0].get();
         if (anim != nullptr) {
@@ -1963,7 +1963,9 @@ static const u32 TRACE_WALK_HIT_GROUPS = 0x8002;
 // reaches the first (or, with `in_prowl_end`, its prowl area).
 // 0x710062b2e0
 static void ReturnTraceWalk(NpcHandle handle, bool in_prowl_end) {
-    Npc* npc = handle.operator->();
+    Npc* npc = handle.get();
+    // FAKE: empty asms on the looked-up objects (docs/FAKES.md, ReturnTraceWalk).
+    FAKE_VALUE(npc);
     if (npc->m_TracePoints.empty()) {
         if (npc->m_TraceHitOff) {
             wld::chr::HitShape* shape = npc->m_HitShape;
@@ -1974,14 +1976,20 @@ static void ReturnTraceWalk(NpcHandle handle, bool in_prowl_end) {
     }
     f32 speed = npc->m_MoveSpeed;
     if (as::Context::running()->isFirstCall()) {
-        Npc* walker = handle.get();
+        Npc* walker = handle.operator->();
         if (!walker->m_FixAnime) {
-            f32 animeSpeed = speed < 0.0f ? walker->m_MoveSpeed : speed;
-            walker->changeAnime(animeSpeed >= walker->m_RunSpeed ? "走り" : "歩き", 0.0f, 0, false,
-                                false);
+            f32 moveSpeed = walker->m_MoveSpeed;
+            f32 animeSpeed = speed < 0.0f ? moveSpeed : speed;
+            if (walker->m_RunSpeed <= animeSpeed) {
+                walker->changeAnime("走り", 0, 0.0f, false, false);
+            } else {
+                walker->changeAnime("歩き", 0, 0.0f, false, false);
+            }
         }
-        if (handle.operator->()->m_TraceHitOff) {
-            wld::chr::HitShape* shape = handle.operator->()->m_HitShape;
+        Npc* hit = handle.get();
+        FAKE_VALUE(hit);
+        if (hit->m_TraceHitOff) {
+            wld::chr::HitShape* shape = hit->m_HitShape;
             shape->setCollideMask(shape->collideMask & ~TRACE_WALK_HIT_GROUPS);
         }
     }
@@ -1991,23 +1999,32 @@ static void ReturnTraceWalk(NpcHandle handle, bool in_prowl_end) {
     f32 lengthSq = dir.LengthSquared();
     dir.Normalize();
     if (lengthSq != 0.0f) {
-        f32 dt = handle.get()->m_Owner->m_Clock->m_Frames;
-        pos.set_x(pos.get_x() + speed * dir.get_x() * dt);
-        pos.set_z(pos.get_z() + speed * dir.get_z() * dt);
+        pos.set_x(pos.get_x() + speed * dir.get_x() * static_cast<Npc*>(handle.HandleBase::get())->m_Owner->m_Clock->m_Frames);
+        f32 stepZ = speed * dir.get_z() * static_cast<Npc*>(handle.HandleBase::get())->m_Owner->m_Clock->m_Frames;
+        pos.set_z(pos.get_z() + stepZ);
     }
     if (dir.Dot(target - pos) < 0.0f || math::Vec3Static::DistanceSquared(pos, target) < FLT_EPSILON) {
         npc->m_TracePoints.pop_back();
     }
-    if (in_prowl_end && !handle.get()->m_TraceProwlContinue) {
-        wld::fld::npc::NpcArea area = handle.get()->m_ProwlArea;
-        if (wld::fld::npc::IsInsideArea(area, handle.get())) {
-            npc->m_TracePoints.clear();
+    if (in_prowl_end) {
+        // FAKE: operator-> written out (docs/FAKES.md): main tests the continue flag through the
+        // serial-checked object and copies the area from the slot's object.
+        util::HandleSlot& slot = util::g_HandleSlots[handle.m_Type][handle.m_Index];
+        Npc* object = static_cast<Npc*>(slot.object);
+        Npc* checked = slot.serial == handle.m_Serial ? object : nullptr;
+        if (!checked->m_TraceProwlContinue) {
+            wld::fld::npc::NpcArea area = object->m_ProwlArea;
+            if (wld::fld::npc::IsInsideArea(area, handle.operator->())) {
+                npc->m_TracePoints.clear();
+            }
         }
     }
-    Npc* walker = handle.get();
-    walker->m_Position.set_x(pos.get_x());
-    walker->m_Position.set_z(pos.get_z());
-    handle.operator->()->m_Dir = math::CalcDir(dir.get_x(), dir.get_z());
+    Npc* walker = handle.operator->();
+    pos.set_y(walker->m_Position.get_y());
+    walker->m_Position = pos;
+    Npc* turner = handle.get();
+    FAKE_VALUE(turner);
+    turner->m_Dir = math::CalcDir(dir.get_x(), dir.get_z());
     handle.get()->m_NoHitMapSide = true;
     as::Context::current()->wait();
 }

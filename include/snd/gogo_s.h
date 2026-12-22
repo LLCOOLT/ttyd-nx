@@ -73,8 +73,8 @@ public:
     void Trace(Entry& entry, bool immediate);
     // Adds `voice` played by `actor` (`width` and `height` place the points, `strength` scales
     // the occlusion, `count` points are tested), replacing the oldest entry when all are in use
-    // (0x710083b58c).
-    void Add(f32 width, f32 height, f32 strength, Handle& voice, Handle& actor, s32 count);
+    // (0x710083bf7c).
+    void Add(Handle& voice, Handle& actor, f32 width, f32 height, f32 strength, s32 count);
 
     u8 pad_08[0x10 - 0x08];
     Entry m_Entries[ENTRY_MAX];  // 0x10

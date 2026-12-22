@@ -55,6 +55,12 @@ public:
     // Out of line (battle.cpp) for the vtable's sake (see snd::Gobj), inlined by the link.
     Battle();
     void Update();
+    // The parts of Update, inlined by the link: the state machine, the start of the three tracks and the
+    // cross-fades between the main and the command music.
+    void UpdateState(s32 state);
+    void StartTracks();
+    void CrossFadeToMain();
+    void CrossFadeToCommand();
 
     // Plays the battle music `flag_name` (0x71007eac44), or the stage's when null. `start` picks
     // the intro: 0 a normal start, 1 Mario's first strike, 2 the enemy's.

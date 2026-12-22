@@ -49,7 +49,7 @@ void BeginSlitMode::enter(Party* party) {
         party->playSE("SE_CMN_Party_Thin_Mode", 1.0f, 0.0f);
     }
     ChangeMotion(party, "ペーパーモード");
-    party->changeAnime("ペーパー変身", 0.0f, 0, false, false);
+    party->changeAnime("ペーパー変身", 0, 0.0f, false, false);
     party->m_SlitModel->setAnime("静止", true);
     party->m_StyleFlags |= chr::STYLE_SLIT_MODE;
     if (party->m_Pera != nullptr) {
@@ -129,7 +129,7 @@ void BeginSlitMode::exit(Party* party) {
         // FAKE: empty asm: main's arms do not share their first loads (docs/FAKES.md)
         FAKE_BARRIER_VOLATILE();
         ChangeMotion(party, "ペーパーモード");
-        party->changeAnime("静止", 0.0f, 0, false, false);
+        party->changeAnime("静止", 0, 0.0f, false, false);
         return;
     }
     ChangeMotion(party, "通常");

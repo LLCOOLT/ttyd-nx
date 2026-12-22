@@ -72,11 +72,17 @@ void SetElementView(element::Manager* manager, const Camera* camera, bool usesMa
 }
 
 // Clears a colour buffer to transparent black.
-inline void ClearTransparent(CommandBuffer& buffer, ColorBuffer* target) {
+inline void ClearTransparent(CommandBuffer& buffer, const util::TextureSet& target) {
     s32 current = buffer.m_Current;
-    nn::gfx::ColorTargetView* view = target->m_Targets.get();
+    nn::gfx::ColorTargetView* view = target.m_Texture->m_Targets.get();
     buffer.m_Buffers[current].ClearColor(view, 0.0f, 0.0f, 0.0f, 0.0f, nullptr);
+}
 
+// Sets a texture of the pixel stage and its sampler in the buffer `current` of `buffer`. Main reads
+// the index first and takes the buffer after the slots.
+inline void BindTexture(CommandBuffer& buffer, s32 current, s32 index, const nn::gfx::DescriptorSlot& texture,
+                        const nn::gfx::DescriptorSlot& sampler) {
+    buffer.m_Buffers[current].SetTextureAndSampler(index, nn::gfx::ShaderStage_Pixel, texture, sampler);
 }
 
 }  // namespace
@@ -141,6 +147,27 @@ void GlowFilter::_applyStencilMask(CommandBuffer& buffer) {
             }
         }
     }
+}
+
+// Draws the glow source ("glow"): the frame's colour times the mask's alpha where the stencil is 1,
+// into the HDR buffer. Inlined into draw at link time (the name is invented).
+void GlowFilter::_drawGlowSource(CommandBuffer& buffer) {
+    nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_PRIMITIVES_BIT | NVN_BARRIER_INVALIDATE_TEXTURE_BIT);
+    nn::gfx::DescriptorSlot frame = std::shared_ptr<FrameBuffer>(m_Manager->m_SharedFrameBuffer)->getColorSlot(0);
+    const nn::gfx::ColorTargetView* target = m_HdrBuffer->m_Targets.get();
+    nn::gfx::DepthStencilView* depth =
+        std::shared_ptr<FrameBuffer>(m_Manager->m_SharedFrameBuffer)->getDepthBuffer()->m_Targets.get();
+    buffer.current().SetRenderTargets(1, &target, depth);
+    m_Manager->setScreenViewport(buffer);
+    BindTexture(buffer, buffer.m_Current, 0, frame, m_PointSampler.m_Slot);
+    ColorBuffer* maskBuffer = m_LdrBuffer;
+    s32 current = buffer.m_Current;
+    nn::gfx::DescriptorSlot mask = maskBuffer->getSlot();
+    buffer.m_Buffers[current].SetTextureAndSampler(1, nn::gfx::ShaderStage_Pixel, mask, m_LinearSampler.m_Slot);
+    m_GlowShader->m_Program->Load(&buffer.current());
+    buffer.current().SetDepthStencilState(&m_StencilTest);
+    nvnCommandBufferDrawArrays(buffer.currentNvn(), NVN_DRAW_PRIMITIVE_TRIANGLES, 0, 3);
+    buffer.current().SetDepthStencilState(&m_DepthStencil);
 }
 
 // 0x71009f3f58
@@ -264,16 +291,21 @@ GlowFilter::~GlowFilter() {
 // m_Quality to the smallest, combined back up keeping the larger of each pair of sizes, and added
 // over the shared frame buffer. It runs after the post processing, on the LDR colours. The
 // passes are gfx::post::Bloom's with the bright pass replaced by the mask.
-// Stays U (4420 against 4428 bytes): what is left is the scheduling of the member and command buffer index loads, and main duplicates the colour slot lookup into the null and non-null paths of the frame buffer copy.
+// Stays U (same size): the null path of the shared frame buffer's slot copy is placed after the
+// other one, and the end of the loop over the sizes takes other scratch registers.
 void GlowFilter::draw(CommandBuffer& buffer) {
     const int barrier = NVN_BARRIER_ORDER_FRAGMENTS_BIT | NVN_BARRIER_INVALIDATE_TEXTURE_BIT;
     // Clears the glow source and every blur target.
-    ClearTransparent(buffer, m_HdrBuffer);
-    for (s32 i = 0; i < 4; i++) {
-        ClearTransparent(buffer, m_BlurTargets[i].m_Texture.get());
+    {
+        s32 current = buffer.m_Current;
+        nn::gfx::ColorTargetView* view = m_HdrBuffer->m_Targets.get();
+        buffer.m_Buffers[current].ClearColor(view, 0.0f, 0.0f, 0.0f, 0.0f, nullptr);
     }
     for (s32 i = 0; i < 4; i++) {
-        ClearTransparent(buffer, m_BlurWorkTargets[i].m_Texture.get());
+        ClearTransparent(buffer, m_BlurTargets[i]);
+    }
+    for (s32 i = 0; i < 4; i++) {
+        ClearTransparent(buffer, m_BlurWorkTargets[i]);
     }
     buffer.current().SetBlendState(&m_Blend);
     buffer.current().SetRasterizerState(&m_Rasterizer);
@@ -286,29 +318,12 @@ void GlowFilter::draw(CommandBuffer& buffer) {
         nn::gfx::DepthStencilView* depth =
             std::shared_ptr<FrameBuffer>(m_Manager->m_SharedFrameBuffer)->getDepthBuffer()->m_Targets.get();
         buffer.current().SetRenderTargets(1, &target, depth);
+        m_Manager->setScreenViewport(buffer);
+        nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_FRAGMENTS_BIT);
+        _applyStencilMask(buffer);
     }
-    m_Manager->setScreenViewport(buffer);
-    nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_FRAGMENTS_BIT);
-    _applyStencilMask(buffer);
 
-    // The glow source ("glow"): the frame's colour times the mask's alpha where the stencil is 1,
-    // into the HDR buffer.
-    nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_PRIMITIVES_BIT | NVN_BARRIER_INVALIDATE_TEXTURE_BIT);
-    nn::gfx::DescriptorSlot frame = std::shared_ptr<FrameBuffer>(m_Manager->m_SharedFrameBuffer)->getColorSlot(0);
-    {
-        const nn::gfx::ColorTargetView* target = m_HdrBuffer->m_Targets.get();
-        nn::gfx::DepthStencilView* depth =
-            std::shared_ptr<FrameBuffer>(m_Manager->m_SharedFrameBuffer)->getDepthBuffer()->m_Targets.get();
-        buffer.current().SetRenderTargets(1, &target, depth);
-    }
-    m_Manager->setScreenViewport(buffer);
-    buffer.current().SetTextureAndSampler(0, nn::gfx::ShaderStage_Pixel, frame, m_PointSampler.m_Slot);
-    buffer.current().SetTextureAndSampler(1, nn::gfx::ShaderStage_Pixel, m_LdrBuffer->getSlot(),
-                                          m_LinearSampler.m_Slot);
-    m_GlowShader->load(buffer.current());
-    buffer.current().SetDepthStencilState(&m_StencilTest);
-    nvnCommandBufferDrawArrays(buffer.currentNvn(), NVN_DRAW_PRIMITIVE_TRIANGLES, 0, 3);
-    buffer.current().SetDepthStencilState(&m_DepthStencil);
+    _drawGlowSource(buffer);
     {
         s32 current = buffer.m_Current;
         nn::gfx::GpuAddress address;
@@ -318,20 +333,19 @@ void GlowFilter::draw(CommandBuffer& buffer) {
     }
 
     // The source halved into each blur size in turn (pass 6, a bilinear copy).
-    m_BloomShaders[6]->load(buffer.current());
+    m_BloomShaders[6]->m_Program->Load(&buffer.current());
     for (s32 level = m_Quality; level < 4; level++) {
         nvnCommandBufferBarrier(buffer.currentNvn(), barrier);
-        nn::gfx::ColorTargetView* target = m_BlurTargets[level].m_Texture->m_Targets.get();
-        buffer.current().ClearColor(target, 0.0f, 0.0f, 0.0f, 0.0f, nullptr);
-        const nn::gfx::ColorTargetView* view = target;
+        nn::gfx::ColorTargetView* view = m_BlurTargets[level].m_Texture->m_Targets.get();
+        buffer.current().ClearColor(view, 0.0f, 0.0f, 0.0f, 0.0f, nullptr);
         buffer.current().SetRenderTargets(1, &view, nullptr);
         m_Manager->setViewport(buffer, m_BlurTargets[level].m_Width, m_BlurTargets[level].m_Height);
         if (level == m_Quality) {
-            buffer.current().SetTextureAndSampler(0, nn::gfx::ShaderStage_Pixel, m_HdrBuffer->getSlot(),
-                                                  m_LinearSampler.m_Slot);
+            nn::gfx::DescriptorSlot source = m_HdrBuffer->getSlot();
+            BindTexture(buffer, buffer.m_Current, 0, nn::gfx::DescriptorSlot(source), m_LinearSampler.m_Slot);
         } else {
-            buffer.current().SetTextureAndSampler(0, nn::gfx::ShaderStage_Pixel, m_BlurTargets[level - 1].m_TextureSlot,
-                                                  m_BlurTargets[level - 1].m_SamplerSlot);
+            BindTexture(buffer, buffer.m_Current, 0, m_BlurTargets[level - 1].m_TextureSlot,
+                        m_BlurTargets[level - 1].m_SamplerSlot);
         }
         nvnCommandBufferDrawArrays(buffer.currentNvn(), NVN_DRAW_PRIMITIVE_TRIANGLES, 0, 3);
     }
@@ -344,7 +358,11 @@ void GlowFilter::draw(CommandBuffer& buffer) {
         util::TextureSet& target = m_BlurTargets[level];
         util::TextureSet& work = m_BlurWorkTargets[level];
         m_Manager->setViewport(buffer, target.m_Width, target.m_Height);
-        (level <= 1 ? m_BloomShaders[4] : m_BloomShaders[5])->load(buffer.current());
+        if (level > 1) {
+            m_BloomShaders[5]->m_Program->Load(&buffer.current());
+        } else {
+            m_BloomShaders[4]->m_Program->Load(&buffer.current());
+        }
         buffer.current().SetBlendState(&m_Blend);
         for (s32 dir = 0; dir < 2; dir++) {
             util::TextureSet& from = dir == 0 ? target : work;
@@ -352,8 +370,7 @@ void GlowFilter::draw(CommandBuffer& buffer) {
             nvnCommandBufferBarrier(buffer.currentNvn(), barrier);
             const nn::gfx::ColorTargetView* view = to.m_Texture->m_Targets.get();
             buffer.current().SetRenderTargets(1, &view, nullptr);
-            buffer.current().SetTextureAndSampler(0, nn::gfx::ShaderStage_Pixel, from.m_TextureSlot,
-                                                  from.m_SamplerSlot);
+            BindTexture(buffer, buffer.m_Current, 0, from.m_TextureSlot, from.m_SamplerSlot);
             s32 current = buffer.m_Current;
             nn::gfx::GpuAddress address;
             m_BlurBuffers[level][dir].getGpuAddress(&address);
@@ -361,20 +378,20 @@ void GlowFilter::draw(CommandBuffer& buffer) {
             buffer.m_Buffers[current].SetConstantBuffer(11, nn::gfx::ShaderStage_Pixel, address, sizeof(BlurParams));
             nvnCommandBufferDrawArrays(buffer.currentNvn(), NVN_DRAW_PRIMITIVE_TRIANGLES, 0, 3);
         }
+        const s32 next = level - 1;
         if (level == m_Quality) {
             break;
         }
         nvnCommandBufferBarrier(buffer.currentNvn(), barrier);
-        util::TextureSet& larger = m_BlurTargets[level - 1];
+        util::TextureSet& larger = m_BlurTargets[next];
         m_Manager->setViewport(buffer, larger.m_Width, larger.m_Height);
-        m_BloomShaders[8]->load(buffer.current());
+        m_BloomShaders[8]->m_Program->Load(&buffer.current());
         {
             const nn::gfx::ColorTargetView* view = larger.m_Texture->m_Targets.get();
             buffer.current().SetRenderTargets(1, &view, nullptr);
         }
         buffer.current().SetBlendState(&m_GlowBlend);
-        buffer.current().SetTextureAndSampler(0, nn::gfx::ShaderStage_Pixel, target.m_TextureSlot,
-                                              target.m_SamplerSlot);
+        BindTexture(buffer, buffer.m_Current, 0, target.m_TextureSlot, target.m_SamplerSlot);
         nvnCommandBufferDrawArrays(buffer.currentNvn(), NVN_DRAW_PRIMITIVE_TRIANGLES, 0, 3);
     }
 
@@ -383,9 +400,9 @@ void GlowFilter::draw(CommandBuffer& buffer) {
     nvnCommandBufferBarrier(buffer.currentNvn(), barrier);
     buffer.current().SetBlendState(&m_CopyBlend);
     m_Manager->setSharedFrameBufferView(buffer);
-    m_BloomShaders[9]->load(buffer.current());
-    buffer.current().SetTextureAndSampler(0, nn::gfx::ShaderStage_Pixel, m_BlurTargets[m_Quality].m_TextureSlot,
-                                          m_BlurTargets[m_Quality].m_SamplerSlot);
+    m_BloomShaders[9]->m_Program->Load(&buffer.current());
+    const util::TextureSet& result = m_BlurTargets[m_Quality];
+    BindTexture(buffer, buffer.m_Current, 0, result.m_TextureSlot, result.m_SamplerSlot);
     nvnCommandBufferDrawArrays(buffer.currentNvn(), NVN_DRAW_PRIMITIVE_TRIANGLES, 0, 3);
 }
 

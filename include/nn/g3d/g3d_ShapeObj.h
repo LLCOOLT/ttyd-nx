@@ -68,12 +68,14 @@ private:
 
 class ViewVolume;
 
-// A run of submeshes of a shape (0x14 bytes; the fields are not mapped). Its first value is 0 and
-// its second -1 when a walk starts.
+// A run of submeshes of a shape (0x14 bytes), as ShapeObj::MakeSubMeshRange walks them. Its first
+// value is 0 and its second -1 when a walk starts.
 struct SubMeshRange {
-    s32 m_Start = 0;   // 0x00
-    s32 m_Count = -1;  // 0x04
-    u8 pad_8[0x14 - 0x8] = {};
+    s32 m_Next = 0;   // 0x00: the submesh the next step starts at
+    s32 m_Unk4 = -1;  // 0x04
+    s32 m_Start = 0;  // 0x08: the first submesh of the run
+    s32 m_Count = 0;  // 0x0c: the submeshes of the run
+    s32 m_Unk10 = 0;  // 0x10
 };
 
 // A shape instance of a model (0x70 bytes).

@@ -176,6 +176,10 @@ struct UseItemParty {
     u8 pad_10[0x20 - 0x10];
 };
 
+// UseItem's partners, in the order of their slots after the one following Mario. Defined outside
+// ui/hud/use_item: UseItem::update reaches it through the GOT and loads its entries.
+extern UseItemParty g_UseItemParties[7];
+
 // The item-use window (0x71009b2ff8).
 class UseItem : public Item {
 public:
@@ -212,7 +216,10 @@ public:
     u8 pad_4b9[0x4c0 - 0x4b9];
     // Added to the item's position for the window's model.
     math::Vec3 m_WindowOffset = math::Vec3Static::Zero();  // 0x4c0
-    u8 pad_4d0[0x520 - 0x4d0];
+    // The partners on the window's slots 1 on: the one following Mario, then the others in
+    // g_UseItemParties order (update).
+    const UseItemParty* m_PartySlots[7];  // 0x4d0
+    u8 pad_508[0x520 - 0x508];
 };
 static_assert(offsetof(UseItem, m_WindowOffset) == 0x4c0, "UseItem layout");
 static_assert(sizeof(UseItem) == 0x520, "UseItem layout");
@@ -360,11 +367,13 @@ public:
         m_Layer.m_AnimQueue.clear();
         m_Layer.playAnim(name.c_str(), 0, true, false, false);
     }
+    // Queues animation `name` behind the one that plays (inlined).
+    void queueAnim(const std::string& name) { m_Layer.queueAnim(name.c_str(), 0); }
 
     u64 pad_8 = 0;
     Layer m_Layer;  // 0x10
     // The character(s) the key types, in UTF-16, and their count.
-    u16 m_Text[0x10] = {};  // 0x170
+    u16 m_Text[0x10];       // 0x170
     s32 m_TextLength = 0;   // 0x190
     // The keys the cursor moves to up, down, left and right (KEY_DIR_*); null where there is none.
     KeyModel* m_Next[4] = {};  // 0x198
@@ -394,6 +403,12 @@ public:
     // The word typed so far: the typed keys' characters up to the last one, a space for an
     // empty slot between them (0x71009ac280; name invented).
     std::string getInputWord();
+    // The steps of update(), one call each (inlined there by the link; names invented): makes the
+    // keys from the message, lays them out and links them, moves the cursor and types, waits for
+    // the decision.
+    void setupKeys();
+    void setupLayout();
+    void updateStep();
 
     s32 m_State = 0;  // 0x60: the step update() is at
     u8 pad_64[0x68 - 0x64];

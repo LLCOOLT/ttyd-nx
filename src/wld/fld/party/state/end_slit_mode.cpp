@@ -52,7 +52,7 @@ static inline __attribute__((always_inline)) void ChangeMotion(Party* party, con
 // 0x71008f8c34
 void EndSlitMode::enter(Party* party) {
     ChangeMotion(party, "ペーパーモード");
-    party->changeAnime("ペーパー解除", 0.0f, 0, false, false);
+    party->changeAnime("ペーパー解除", 0, 0.0f, false, false);
     party->m_StyleFlags |= chr::STYLE_SLIT_MODE;
     if (party->m_Pera != nullptr) {
         party->m_Pera->update();
@@ -108,7 +108,7 @@ void EndSlitMode::exit(Party* party) {
     if (!(party->m_StyleFlags & chr::STYLE_SLIT_MODE)) {
         return;
     }
-    party->changeAnime("静止", 0.0f, 0, false, false);
+    party->changeAnime("静止", 0, 0.0f, false, false);
     ChangeMotion(party, "通常");
     party->m_StyleFlags &= ~chr::STYLE_SLIT_MODE;
     if (party->m_Pera != nullptr) {

@@ -24,7 +24,7 @@ void GetQuick::enter(Item* item) {
     }
     as::Context* event = item->m_GetEvent.get();
     if (event == nullptr || event->m_State != as::Context::STATE_RUNNING) {
-        item->changeAnime("取得", 0.0f, 0, false, false);
+        item->changeAnime("取得", 0, 0.0f, false, false);
     }
     item->show();
     item->m_HitShape->enabled = false;

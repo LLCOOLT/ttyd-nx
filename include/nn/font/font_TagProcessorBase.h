@@ -26,8 +26,8 @@ public:
     TagProcessorBase();  // 0x71001bc3d4
     NN_FONT_RUNTIME_TYPEINFO_ROOT()
     virtual ~TagProcessorBase();  // 0x71001bc3e8
-    virtual Operation Process(uint16_t code, PrintContext<CharType>* context);
-    virtual Operation CalculateRect(Rectangle* rect, PrintContext<CharType>* context, uint16_t code);
+    virtual Operation Process(uint32_t code, PrintContext<CharType>* context);
+    virtual Operation CalculateRect(Rectangle* rect, PrintContext<CharType>* context, uint32_t code);
     virtual float AcquireLineHeight(const TextWriterBase<CharType>* writer) const;
     virtual void BeginPrint(PrintContext<CharType>* context);
     virtual void EndPrint(PrintContext<CharType>* context);
@@ -48,16 +48,16 @@ public:
     using Operation = typename TagProcessorBase<CharType>::Operation;
 
     NN_FONT_RUNTIME_TYPEINFO(TagProcessorBase<CharType>)
-    Operation Process(uint16_t code, PrintContext<CharType>* context) override {
+    Operation Process(uint32_t code, PrintContext<CharType>* context) override {
         return ProcessImpl(code, context, nullptr);
     }
-    Operation CalculateRect(Rectangle* rect, PrintContext<CharType>* context, uint16_t code) override {
+    Operation CalculateRect(Rectangle* rect, PrintContext<CharType>* context, uint32_t code) override {
         return ProcessImpl(code, context, rect);
     }
 
 private:
     // Handles an extended tag; `rect` is null when printing (SDK, not built).
-    Operation ProcessImpl(uint16_t code, PrintContext<CharType>* context, Rectangle* rect);
+    Operation ProcessImpl(uint32_t code, PrintContext<CharType>* context, Rectangle* rect);
 };
 
 }  // namespace font

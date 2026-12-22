@@ -73,7 +73,7 @@ public:
     // passed on but not read here.
     ContextHandle createMethodContext(const char* name, const ScriptHandle& script, void* object,
                                       const char* ns, const char* type, const char* decl,
-                                      s32 priority, s32 runCtrl, u32 flags);
+                                      s32 priority, s32 runCtrl, u64 flags);
     ContextHandle createNamedMethodContext(const char* name, const ScriptHandle& script, void* object,
                                            const char* ns, const char* type, const char* decl,
                                            s32 priority, s32 runCtrl, u64 flags);

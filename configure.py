@@ -98,7 +98,7 @@ SND_GAME = ["battle", "battle_data", "custom_bgm", "custom_ff", "fnd/vec3", "fx/
 # Header sets (docs/TOOLCHAIN.md, "System headers"):
 #   stubs  - tools/stubsys: minimal hand-written C headers, no C++ standard library.
 #   libcxx - libc++ 13 + musl C headers from the Zig install, configured by tools/libcxx/__config_site.
-ARGTEMP_UNITS = ["ui_bakugame", "ui_power_gauge_lv2", "ui_deka"]
+ARGTEMP_UNITS = ["ui_bakugame", "ui_power_gauge_lv2", "ui_deka", "ui_button_down"]
 ARGTEMP_START_ONLY = ["-mllvm", "-clang-argtemp-lifetime=9"]
 AREAS = [
     # -fno-finite-loops: the game keeps empty loops that C++11 forward-progress rules let clang delete.
@@ -202,7 +202,7 @@ DEBUG_FLAGS = os.environ.get("TTYD_DEBUG_FLAGS", "-g").split()
 # functions' named locals do not follow main's yet). Remove a unit once its rows pass with -g.
 NO_DEBUG_INFO = [
     "src/snd/coef/low_shelf.cpp",  # LowShelf::Calc (stale DBG_VALUE of y)
-    "src/math/quat.cpp",  # Quat::FromYawPitchRoll (SinCosEstQuat FAKE, cosine steps 2/3)
+    "src/math/quat_ypr.cpp",  # Quat::FromYawPitchRoll (SinCosEstQuat FAKE, cosine steps 2/3)
     "src/wld/fld/party/state/end_slit_mode.cpp",  # EndSlitMode::update (depth product rename)
 ]
 

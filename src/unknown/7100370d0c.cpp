@@ -248,9 +248,9 @@ inline float32x2_t SinEst2(float32x2_t radian) {
 // is a real fmul by the (1, 0) constant in main), with VectorSinCosEst's sine polynomial finished
 // before the cosine's (main computes the whole sine first here). Each step is `vfmaq(coefficient,
 // poly, x2)` (main's `fmla v, x2, poly` operand order) and the cosine starts from its first
-// coefficient (main loads CosCoefficients[0] before [1]). 0x7100374b10 is still U: 61 lines differ,
-// all in the scheduling of this block (main moves sin(y), -sin(y) and the sine's high half up next to
-// `x * s`).
+// coefficient (main loads CosCoefficients[0] before [1]). The tail's statement order gives main's
+// registers and schedule: the cos(y) lanes and high halves, then the sin(y) lanes, then the products,
+// with both q * sin(x) and q * cos(x) made before the first sum.
 inline float32x4x4_t RotateXyzForSlerp(float32x4_t radian) {
     using namespace ::nn::util::detail;
     float32x4_t turnsFloat = vmulq_n_f32(radian, Float1Divided2Pi);
@@ -277,25 +277,28 @@ inline float32x4x4_t RotateXyzForSlerp(float32x4_t radian) {
     c = vfmaq_f32(vdupq_n_f32(-CosCoefficients[4]), c, x2);
     c = vfmaq_f32(vdupq_n_f32(1.0f), c, x2);
     c = vbslq_f32(notReflected, c, vnegq_f32(c));
-    f32 sx = vgetq_lane_f32(s, 0);
-    f32 sy = vgetq_lane_f32(s, 1);
-    float32x2_t sinY0 = {sy, 0.0f};
-    float32x2_t row0hi = vmul_f32(sinY0, float32x2_t{-1.0f, 0.0f});
-    f32 cx = vgetq_lane_f32(c, 0);
-    f32 cy = vgetq_lane_f32(c, 1);
-    float32x2_t sinZw = vget_high_f32(s);
+    float32x2_t cosYdup = vdup_n_f32(vgetq_lane_f32(c, 1));
+    float32x2_t cosYY = vset_lane_f32(vgetq_lane_f32(c, 1), cosYdup, 1);
     float32x2_t cosZw = vget_high_f32(c);
-    float32x2_t czsz = vzip_f32(cosZw, sinZw).val[0];
-    float32x2_t szcz2 = vzip_f32(sinZw, cosZw).val[0];
-    float32x4_t szcz = vcombine_f32(szcz2, vdup_n_f32(0.0f));
-    float32x2_t cosY0 = {cy, 0.0f};
-    float32x2_t sinYY = {sy, sy};
-    float32x2_t cosYY = {cy, cy};
-    float32x4_t q = vcombine_f32(vmul_f32(sinYY, czsz), vmul_f32(cosY0, float32x2_t{1.0f, 0.0f}));
+    float32x2_t sinZw = vget_high_f32(s);
+    float32x2_t czsz = vget_low_f32(vzip2q_f32(c, s));
+    float32x2_t sinYdup = vdup_n_f32(vgetq_lane_f32(s, 1));
+    float32x2_t row0hi = vmul_f32(vset_lane_f32(0.0f, sinYdup, 1), float32x2_t{-1.0f, 0.0f});
+    float32x2_t sinYY = vset_lane_f32(vgetq_lane_f32(s, 1), sinYdup, 1);
+    float32x2_t cosY0 = vset_lane_f32(0.0f, cosYdup, 1);
+    float32x2_t qhi = vmul_f32(cosY0, float32x2_t{1.0f, 0.0f});
+    float32x2_t m0lo = vmul_f32(czsz, cosYY);
+    float32x4_t q = vcombine_f32(vmul_f32(sinYY, czsz), qhi);
+    float32x4_t szcz = vcombine_f32(vzip_f32(sinZw, cosZw).val[0], vdup_n_f32(0.0f));
+    f32 sx = vgetq_lane_f32(s, 0);
+    f32 cx = vgetq_lane_f32(c, 0);
+    float32x4_t szczCx = vmulq_f32(vmulq_n_f32(szcz, cx), float32x4_t{-1.0f, 1.0f, 0.0f, 0.0f});
+    float32x4_t qsx = vmulq_n_f32(q, sx);
+    float32x4_t qcx = vmulq_n_f32(q, cx);
     float32x4x4_t m;
-    m.val[1] = vaddq_f32(vmulq_f32(vmulq_n_f32(szcz, cx), float32x4_t{-1.0f, 1.0f, 0.0f, 0.0f}), vmulq_n_f32(q, sx));
-    m.val[2] = vaddq_f32(vmulq_f32(vmulq_n_f32(szcz, sx), float32x4_t{1.0f, -1.0f, 0.0f, 0.0f}), vmulq_n_f32(q, cx));
-    m.val[0] = vcombine_f32(vmul_f32(czsz, cosYY), row0hi);
+    m.val[1] = vaddq_f32(szczCx, qsx);
+    m.val[2] = vaddq_f32(vmulq_f32(vmulq_n_f32(szcz, sx), float32x4_t{1.0f, -1.0f, 0.0f, 0.0f}), qcx);
+    m.val[0] = vcombine_f32(m0lo, row0hi);
     m.val[3] = vdupq_n_f32(0.0f);
     return m;
 }
@@ -498,23 +501,27 @@ void SkeletalAnimBlender::BlendImpl(SkeletalAnimObj* anim, f32 weight) {
                 } else {
                     QuaternionToRows(animResult->rotate, &row0, &row1);
                 }
-                if (boneWeight != 1.0f) {
+                // Each arm stores its rows, the blend through vst1q (as in SlerpImpl): the alignments differ, so
+                // the stores are merged only after main's one address computation above the branch.
+                if (boneWeight == 1.0f) {
+                    result->rotate[0]._v = row0;
+                    result->rotate[1]._v = row1;
+                } else {
                     f32 from = 1.0f - boneWeight;
-                    row0 = BlendVector(result->rotate[0]._v, row0, from, to);
-                    row1 = BlendVector(result->rotate[1]._v, row1, from, to);
+                    vst1q_f32(reinterpret_cast<f32*>(&result->rotate[0]), BlendVector(result->rotate[0]._v, row0, from, to));
+                    vst1q_f32(reinterpret_cast<f32*>(&result->rotate[1]), BlendVector(result->rotate[1]._v, row1, from, to));
                 }
-                result->rotate[0]._v = row0;
-                result->rotate[1]._v = row1;
             }
             float32x4_t scale = LoadFloat3(animResult->scale);
             if (boneWeight == 1.0f) {
                 result->scale._v = scale;
                 result->translate._v = LoadFloat3(animResult->translate);
             } else {
-                // The weight's complement written at each blend, as main computes it.
-                result->scale._v = BlendVector(result->scale._v, scale, 1.0f - boneWeight, to);
+                // main forms the weight's complement once, before the old scale is read.
+                f32 from = 1.0f - boneWeight;
+                result->scale._v = BlendVector(result->scale._v, scale, from, to);
                 float32x4_t translate = LoadFloat3(animResult->translate);
-                result->translate._v = BlendVector(result->translate._v, translate, 1.0f - boneWeight, to);
+                result->translate._v = BlendVector(result->translate._v, translate, from, to);
             }
             result->flag |= ~animResult->flag;
             result->weight = 0.0f;

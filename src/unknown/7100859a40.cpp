@@ -13,6 +13,7 @@
 #include "wld/fld/manager.h"
 #include "wld/fld/map/mri.h"
 #include "wld/fld/sentai/puni/manager.h"
+#include "nn/util/util_VectorZeroW.h"
 
 namespace mri {
 
@@ -82,6 +83,23 @@ void puniModeAwayjump(Puni* puni) {
     puni->m_Pos.set_y(puni->m_JumpBaseY + dy);
 }
 
+// Whether there is floor just below `puni`. In its own function: inlined, its segment and result
+// come first in the frame and end before the voice's handle, as in main.
+static inline bool CheckFloorBelow(Puni* puni) {
+    math::Vec3 start;
+    start._v = nn::util::neon::VectorZeroW(puni->m_Pos._v);
+    start.set_y(puni->m_Pos.get_y() + 0.1f + 0.020000001f);
+    math::Vec3 end;
+    end = start + math::Vec3(0.0f, -0.2f, 0.0f);
+    CollisionSegment segment;
+    segment.m_Start = start;
+    // Lane 3 cleared again on the segment end (main's doubled mov v.s[3], wzr).
+    segment.m_End = math::Vec3(nn::util::neon::VectorZeroW(end._v));
+    CollisionResult result;
+    puni->m_Flags2 |= PUNI_FLAG2_ENEMY_HIT;
+    return g_CollisionScene->checkSegment(&result, segment, nullptr, COLLISION_MASK_FLOOR);
+}
+
 // 0x7100859b90
 void puniModeAway(Puni* puni) {
     if (puni->m_AwayTarget == -1) {
@@ -102,10 +120,11 @@ void puniModeAway(Puni* puni) {
             puni->m_RollScale = 0.0f;
             puni->m_RollSpeed = 0.0f;
             puni->m_Flags |= PUNI_FLAG_Parent | PUNI_FLAG_Option;
-            math::Vec3 offset = leader->m_Pos - puni->m_Pos;
+            math::Vec3 offset;
+            offset = leader->m_Pos - puni->m_Pos;
+            f32 distance = math::Vec3Static::Distance(math::Vec3Static::Zero(), offset);
             puni->m_StrayTime = 0.0f;
             puni->m_Anim = POSE_WLK_NUM;
-            f32 distance = (math::Vec3::Zero() - offset).Length();
             puni->m_LeaderDistance = distance;
             puni->m_PrevLeaderDistance = distance;
         }
@@ -130,50 +149,51 @@ void puniModeAway(Puni* puni) {
     }
 
     if (puni->m_SubMode == 0) {
-        if (puni->m_AwayTargetDistance >= PUNI_AWAY_DIST) {
+        if (!(puni->m_AwayTargetDistance < PUNI_AWAY_DIST)) {
             puni->m_Anim = POSE_NOM2_NUM;
             return;
         }
 
         // Run straight away from the target.
-        math::Vec3 away = puni->m_Pos - system->m_Targets[puni->m_AwayTarget].m_Pos;
+        math::Vec3 away;
+        away = puni->m_Pos - system->m_Targets[puni->m_AwayTarget].m_Pos;
         away.Normalize();
         puni->m_Speed = PUNI_RUN_MAX_SPEED;
         away.set_y(0.0f);
-        puni->m_Velocity = puni->m_Velocity + away * PUNI_RUN_SPEED;
-        f32 speed = (math::Vec3::Zero() - puni->m_Velocity).Length();
+        away._v = nn::util::neon::VectorZeroW(away._v);
+        math::Vec3 add;
+        add = away * PUNI_RUN_SPEED;
+        puni->m_Velocity = puni->m_Velocity + add;
+        f32 speed = math::Vec3Static::Distance(math::Vec3Static::Zero(), puni->m_Velocity);
         wld::fld::g_Manager->m_PuniManager->move(puni, 0);
         if (speed > 0.1f) {
             puni->m_Dir = puni->m_Velocity.get_x() < 0.0f ? 270.0f : 90.0f;
         }
-        if (puni->m_HitKind[1] == PUNI_HIT_FLOOR) {
-            puni->m_SubMode = 1;
-            puni->m_LastVelocity = puni->m_Velocity;
-            puni->m_Anim = POSE_RUN2_NUM;
-        } else if (puni->m_HitKind[1] != PUNI_HIT_NONE) {
-            puni->m_SubMode = 5;
-            puni->m_Anim = 5;
-        } else {
-            puni->m_Anim = POSE_RUN2_NUM;
+        bool hit = puni->m_HitKind[0] != PUNI_HIT_NONE || puni->m_HitKind[1] != PUNI_HIT_NONE;
+        if (hit) {
+            s32 subMode = 5;
+            if (puni->m_HitKind[0] == PUNI_HIT_FLOOR || puni->m_HitKind[1] == PUNI_HIT_FLOOR) {
+                subMode = 1;
+                puni->m_LastVelocity = puni->m_Velocity;
+            }
+            puni->m_SubMode = subMode;
         }
+        puni->m_Anim = POSE_RUN2_NUM;
     } else if (puni->m_SubMode == 1) {
         // Stopped at an edge: step over it the way it was running and fall if nothing is below.
-        math::Vec3 step = puni->m_LastVelocity;
-        step.Normalize();
+        math::Vec3 dir = puni->m_LastVelocity;
+        dir.Normalize();
+        math::Vec3 step;
+        step = dir;
         step = step * puni->m_Radius;
         puni->m_Velocity = step;
         puni->m_Pos = puni->m_Pos + step;
-        math::Vec3 start(puni->m_Pos.get_x(), puni->m_Pos.get_y() + 0.1f + 0.02f,
-                         puni->m_Pos.get_z());
-        CollisionSegment segment(start, start + math::Vec3(0.0f, -0.2f, 0.0f));
-        CollisionResult result;
-        puni->m_Flags2 |= PUNI_FLAG2_ENEMY_HIT;
-        if (!g_CollisionScene->checkSegment(&result, segment, nullptr, COLLISION_MASK_FLOOR)) {
-            math::Vec3 pos = puni->m_Pos;
+        if (!CheckFloorBelow(puni)) {
             puni->m_Velocity = math::Vec3(0.0f, 0.0f, 0.0f);
             puni->m_Mode = PUNI_MODE_AWAY_FALL;
-            puni->m_FallSe = snd::se::PlayPos("", "SE_EVT_mri_Bubble_FallDown", pos.get_x(), pos.get_y(),
-                                              pos.get_z(), snd::Fade(0.0f), 0.0f, 1.0f);
+            puni->m_FallSe = snd::se::PlayPos("", "SE_EVT_mri_Bubble_FallDown", puni->m_Pos.get_x(),
+                                              puni->m_Pos.get_y(), puni->m_Pos.get_z(), snd::Fade(0.0f),
+                                              0.0f, 1.0f);
             puni->m_Anim = POSE_NOM2_NUM;
         }
         puni->m_SubMode = 0;

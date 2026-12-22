@@ -2,6 +2,7 @@
 // StyleChange state's unit, ended by its throw stub, and the throw stubs before HipAttack). Split from
 // state/style_change.cpp.
 
+#include <algorithm>
 #include <cmath>
 #include <cstring>
 #include <string>
@@ -22,76 +23,73 @@
 namespace wld {
 namespace chr {
 
-// 0x71008df8ec
+// 0x71008e02dc
 void PrBase::entry(Chr* chr) {
     gfx::models::DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj();
     if (model == nullptr) {
         return;
     }
-    for (gfx::models::DefaultObj* known : m_Models) {
-        if (known == model) {
-            return;
-        }
+    if (std::find(m_Models.begin(), m_Models.end(), model) != m_Models.end()) {
+        return;
     }
     m_Models.push_back(model);
 
-    // Every bone "Lct_PrBase<axis>_<target>_<more>..." of the skeleton becomes a Bone.
-    const nn::g3d::ResModel* resModel = static_cast<const nn::g3d::ResModel*>(model->getResFile());
-    const nn::g3d::ResSkeleton* resSkeleton = resModel->GetSkeleton();
-    for (int i = 0; i < resSkeleton->GetBoneCount(); ++i) {
-        const nn::g3d::ResBone* resBone = resSkeleton->GetBone(i);
+    int boneCount = static_cast<const nn::g3d::ResModel*>(model->getResFile())->GetSkeleton()->GetBoneCount();
+    for (int i = 0; i < boneCount; ++i) {
+        const nn::g3d::ResBone* resBone =
+            static_cast<const nn::g3d::ResModel*>(model->getResFile())->GetSkeleton()->GetBone(i);
         const char* name = resBone->GetName();
         std::string_view bone(name);
-        if (bone.size() < 10 || bone.find("Lct_PrBase") != 0) {
+        if (bone.find("Lct_PrBase") != 0) {
             continue;
         }
-        Bone entry;
-        entry.model = model;
-        entry.resBone = resBone;
-        entry.axis = bone[10] == 'Z' ? 2 : (bone[10] == 'Y' ? 1 : 0);
-        // The parts after the axis, split at '_'.
-        size_t start = bone.find('_', 9);
+        u8 axis = bone[10] == 'Z' ? 2 : (bone[10] == 'Y' ? 1 : 0);
+        size_t start = bone.find("_", 9);
         start = start == std::string_view::npos ? 0 : start + 1;
+        std::vector<std::string> names;
         while (start < bone.size()) {
-            size_t end = bone.find('_', start);
+            size_t end = bone.find("_", start);
             if (end == std::string_view::npos) {
                 end = bone.size();
             }
-            entry.names.emplace_back(bone.substr(start, end - start));
+            names.emplace_back(bone.substr(start, end - start));
             start = end + 1;
         }
-        gfx::lct::Manager* locators = model->m_Locators;
-        gfx::lct::Locator* locator = locators->find(name);
+        gfx::lct::Locator* locator = model->m_Locators->findLocator(name);
+        if (locator == nullptr) {
+            locator = model->m_Locators->find(name);
+        }
         locator->m_IsEnabled = true;
         locator->update();
+
+        Bone entry = {
+            nullptr, nullptr, 0, {}, nullptr, {}, nullptr, math::Mtx43::Identity(), math::Mtx43::Identity(),
+        };
+        entry.model = model;
+        entry.resBone = resBone;
+        entry.axis = axis;
+        entry.names = names;
         entry.locator = locator;
-        if (!entry.names.empty()) {
-            entry.target = entry.names[0];
-        }
-        entry.targetLocator = nullptr;
-        entry.baseMtx = math::Mtx43::Identity();
-        entry.ownMtx = math::Mtx43::Identity();
+        entry.target = names[0];
         m_Bones.push_back(entry);
     }
 
-    // Each bone's target: the bone whose second name is the target's name.
     for (Bone& bone : m_Bones) {
-        for (Bone& other : m_Bones) {
-            if (other.names.size() > 1 && other.names[1] == bone.target) {
-                if (&other != &bone) {
-                    bone.targetLocator = other.locator;
-                }
-                break;
-            }
+        auto it = std::find_if(m_Bones.begin(), m_Bones.end(), [&](const Bone& other) {
+            return other.names.size() > 1 && other.names[1] == bone.target;
+        });
+        if (it != m_Bones.end()) {
+            bone.targetLocator = it->locator;
         }
     }
-    // The transforms the targets start from.
     for (Bone& bone : m_Bones) {
         if (bone.targetLocator != nullptr) {
-            bone.baseMtx = *reinterpret_cast<const math::Mtx43*>(
+            math::Mtx43 baseMtx = *reinterpret_cast<const math::Mtx43*>(
                 &bone.targetLocator->m_Skeleton->GetWorldMtxArray()[bone.targetLocator->m_BoneIndex]);
-            bone.ownMtx = *reinterpret_cast<const math::Mtx43*>(
+            math::Mtx43 ownMtx = *reinterpret_cast<const math::Mtx43*>(
                 &bone.locator->m_Skeleton->GetWorldMtxArray()[bone.locator->m_BoneIndex]);
+            bone.baseMtx = baseMtx;
+            bone.ownMtx = ownMtx;
         }
     }
 }
@@ -104,28 +102,42 @@ void PrBase::calc(Chr* chr) {
     f32 deg = m_Speed * m_Time;
     f32 power = intplGetValue(m_Curve, 1.0f, 0.0f, m_Time, m_Duration);
     m_Ended = m_Time > 10.0f;
+    f32 powerX = m_PowerX;
+    f32 powerZ = m_PowerZ;
     f32 angle = nn::util::DegreeToRadian(deg);
-    f32 wave1 = m_UseCos ? nn::util::CosEst(angle) : nn::util::SinEst(angle);
-    f32 wave2 = m_UseCos ? nn::util::CosEst(angle) : nn::util::SinEst(angle);
+    f32 cos1 = nn::util::CosEst(angle);
+    f32 cos2 = nn::util::CosEst(angle);
+    f32 wave1 = m_UseCos ? cos1 : nn::util::SinEst(angle);
+    f32 wave2 = m_UseCos ? cos2 : nn::util::SinEst(angle);
     if (std::fabs(power) < 0.01f) {
         power = 0.0f;
     }
-    f32 turnX = power * (m_PowerX * wave1);
-    f32 turnZ = power * (m_PowerZ * wave2);
+    f32 scaledX = powerX * wave1;
+    f32 scaledZ = powerZ * wave2;
+    f32 turnZ = power * scaledZ;
+    f32 turnX = power * scaledX;
     for (Bone& bone : m_Bones) {
         if (bone.model != model || bone.targetLocator != nullptr) {
             continue;
         }
-        s8 axis = m_OnlyX ? 2 : static_cast<s8>(bone.axis);
-        gfx::SrtOrderVec3* rotate = bone.locator->m_Rotate;
-        if (axis == 2) {
-            rotate->setX(0.0f);
-            rotate->setY(0.0f);
-            rotate->setZ(turnZ);
-        } else if (axis == 1) {
+        gfx::lct::Locator* locator = bone.locator;
+        u8 boneAxis = bone.axis;
+        s32 axis = m_OnlyX ? 2 : static_cast<s8>(boneAxis);
+        switch (axis) {
+        case 1: {
+            gfx::SrtOrderVec3* rotate = locator->m_Rotate;
             rotate->setX(0.0f);
             rotate->setY(turnX);
             rotate->setZ(0.0f);
+            break;
+        }
+        case 2: {
+            gfx::SrtOrderVec3* rotate = locator->m_Rotate;
+            rotate->setX(0.0f);
+            rotate->setY(0.0f);
+            rotate->setZ(turnZ);
+            break;
+        }
         }
     }
     for (Bone& bone : m_Bones) {
@@ -134,18 +146,31 @@ void PrBase::calc(Chr* chr) {
         }
     }
     for (Bone& bone : m_Bones) {
-        if (bone.model == model && bone.targetLocator != nullptr) {
-            bone.locator->update();
-            bone.targetLocator->update();
+        if (bone.model != model) {
+            continue;
+        }
+        gfx::lct::Locator* target = bone.targetLocator;
+        if (target != nullptr) {
+            gfx::lct::Locator* locator = bone.locator;
+            locator->update();
+            target->update();
+            // The swing the target added since entry, carried over to this bone.
             math::Mtx43 invBase = bone.baseMtx;
+            math::Mtx43 targetMtx = reinterpret_cast<const math::Mtx43*>(
+                target->m_Skeleton->GetWorldMtxArray())[target->m_BoneIndex];
             invBase.Inverse();
-            math::Mtx43 invRel = bone.ownMtx * invBase;
+            math::Mtx43 rel = bone.ownMtx * invBase;
+            math::Mtx43 invRel = rel;
             invRel.Inverse();
-            const math::Mtx43& targetMtx = reinterpret_cast<const math::Mtx43*>(
-                bone.targetLocator->m_Skeleton->GetWorldMtxArray())[bone.targetLocator->m_BoneIndex];
             math::Mtx43 relTarget = targetMtx * invBase;
-            math::Mtx43 finalMtx = invRel * relTarget;
-            bone.locator->setWorldMatrix(finalMtx);
+            math::Mtx43 moved = rel * relTarget;
+            math::Mtx43 finalMtx = moved * invRel;
+            // Inline Srt::setWorldMatrix's natural struct copy (Srt::setWorldMatrix uses a
+            // word-copy fake for its out-of-line match).
+            locator->m_IsDirty = true;
+            locator->m_IsMatrixSet = true;
+            locator->m_WorldMatrix = finalMtx;
+            locator->m_IsIdentity = locator->isIdentity();
         }
     }
 }

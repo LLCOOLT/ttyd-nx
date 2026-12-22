@@ -49,8 +49,9 @@ void winTabSelect(WinWork* wp, s32 menu);
 // move, Lct_Sp_Skill1 to 8).
 const s32 WIN_MARIO_CURSOR_SKILL = 0x12;
 const s32 WIN_MARIO_SKILL_COUNT = 8;
-// The weapon (wld::btl::data::g_WeaponTable name) of each special move (0x7100ecc288).
-extern const char* const g_MarioSkillWeapons[WIN_MARIO_SKILL_COUNT];
+// The weapon (wld::btl::data::g_WeaponTable name) of each special move (0x7100ecc288). Not a const
+// array: winMarioDisp reads the entry again after a call.
+extern const char* g_MarioSkillWeapons[WIN_MARIO_SKILL_COUNT];
 
 // Pushes the button of the special move under `cursor` (0x71004af180).
 void winMarioSkillPush(WinWork* wp, s32 cursor);
@@ -172,6 +173,9 @@ void winSortLogEnemyNumber(WinWork* wp);
 void winScrollBar(BindModel* model, s32 top, s32 count, s32 visible, std::string name);
 void winMenuScrollBar(WinWork* wp, s32 menu, const char* part, s32 top, s32 count, s32 visible,
                       std::string name);
+// The model of the part on locator `part` of menu `menu` (the menu's own layout's when null), null
+// while that layout is not built. Inlined everywhere in main.
+BindModel* winGetMenuModel(WinWork* wp, s32 menu, const char* part);
 // Plays the animation `name`_Type_`type` of `model` (0x71004a1ee0).
 void winPlayTypeAnim(BindModel* model, const std::string& name, const std::string& type);
 
@@ -256,8 +260,8 @@ const u32 WIN_KEY_STICK_RIGHT = 0x80000;
 
 // One button of the sort window: its animation, its message and the sort it runs.
 struct WinSortData {
-    const char* anim;               // "Wdw_Sort_Btn01", ...
-    const char* msg;                // "msg_menu_sort_aiueo", ...; null ends a list
+    const char* label;              // the button's text: "Wdw_Sort_Btn01", ...
+    const char* msg;                // the explanation: "msg_menu_sort_aiueo", ...; null ends a list
     void (*func)(WinWork* wp);
 };
 // The sort window's buttons of each kind of list (0x7100ed0d38; GC win_root.c sort_data).

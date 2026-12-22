@@ -16,6 +16,7 @@
 #include "nn/g3d/g3d_ModelObj.h"
 #include "pouch/gsw_event.h"
 #include "wld/base/model.h"
+#include "wld/cam/target.h"
 #include "wld/fld/gmap/manager.h"
 #include "wld/fld/gmap/state.h"
 #include "wld/fld/manager.h"
@@ -107,10 +108,17 @@ gfx::lct::Locator* GetBoneLocator(gfx::models::DefaultObj* obj, s32 bone, const 
 }  // namespace
 
 // 0x7100513b1c
-Gmap::Gmap(Manager* manager) : MapBase(reinterpret_cast<chr::Owner*>(manager)) {
-    setWorkCount(0x10);
+// FAKE (docs/FAKES.md): m_StateManager starts out as StaticTarget::getChr()'s null, a call that
+// ThinLTO inlines only at link time. At compile time it keeps MemCpyOpt from merging m_Data and
+// m_StateManager into a memset before the out-of-line ResHandle(); after inlining the memset forms
+// past m_ScriptRes's serial, as in main (whose ResHandle() was inline).
+Gmap::Gmap(Manager* manager)
+    : MapBase(reinterpret_cast<chr::Owner*>(manager)),
+      m_StateManager(reinterpret_cast<GmapStateManager*>(
+          reinterpret_cast<cam::StaticTarget*>(this)->cam::StaticTarget::getChr())) {
     m_Preparing = false;
     m_ExitActionRun = false;
+    setWorkCount(0x10);
     m_StateManager = new GmapStateManager(this);
 }
 
@@ -157,7 +165,7 @@ void Gmap::init(const char* name, const MapData* data) {
     }
     load(name, data->m_Directory, data->m_ModelName, variant, nullptr);
     if (m_Data->m_Anime != nullptr) {
-        changeAnime(m_Data->m_Anime, 0.0f, 0, false, false);
+        changeAnime(m_Data->m_Anime, 0, 0.0f, false, false);
     }
     m_SystemFlag = 0x10;
 

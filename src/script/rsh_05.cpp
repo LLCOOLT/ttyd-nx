@@ -54,7 +54,7 @@ namespace rsh_05 {
 // A part of Moamoa (0x80 bytes): one moamoa of the swarm.
 struct MoamoaPart {
     u16 m_Flags;  // MOAMOA_PART_FLAG_*
-    u16 m_State;  // its step (MOAMOA_PART_STATE_*)
+    s16 m_State;  // its step (MOAMOA_PART_STATE_*)
     f32 m_StateTimer;  // 0x04: the time of the step
     u16 m_Group;  // 0x08: the place it gathers at (an index of Moamoa::m_Places; 5 for none)
     u8 pad_a[0x10 - 0xa];
@@ -318,7 +318,7 @@ static const MoamoaKind s_Kinds[] = {
 static const u8 MOAMOA_KIND_WAIT_B = 10;
 
 static void MoamoaJumpSet(f32 x, f32 y, f32 z, f32 speed, f32 gravity, wld::fld::nannpc::MassNpc* npc,
-                          rsh_05::MoamoaPart* part, u16 next, bool ground);
+                          rsh_05::MoamoaPart* part, s32 next, bool ground);
 static void PlayFlyOffSe(const math::Vec3& pos);
 
 // Gives `part` the animation `anim` of `chr`, restarting it if it changes.
@@ -511,7 +511,7 @@ void rsh_05::prepareCrowd() {
 // goal 3 to 6 below lowers the speed and raises the gravity a little.
 // 0x7100a66600
 static void MoamoaJumpSet(f32 x, f32 y, f32 z, f32 speed, f32 gravity, wld::fld::nannpc::MassNpc* npc,
-                          rsh_05::MoamoaPart* part, u16 next, bool ground) {
+                          rsh_05::MoamoaPart* part, s32 next, bool ground) {
     f32 dist = DistXZ(npc->pos, x, z);
     wld::fld::g_Manager->m_GmapManager->getGmap();
     if (ground) {
@@ -735,7 +735,8 @@ void rsh_05::updateCrowd() {
     } else {
         g_Moamoa->m_StayTime = 0;
     }
-    if (party != nullptr) {
+    // FAKE: branch weight (docs/FAKES.md): main hoists the 5 nn::util SinEst/CosEst GOT loads before cbz party.
+    if (__builtin_expect(party != nullptr, 1)) {
         if (party->m_PartyMemberType == 6) {
             // Either of the partner's two contexts is running.
             bool running = IsRunning(party->m_Command);
@@ -752,7 +753,8 @@ void rsh_05::updateCrowd() {
         moamoa->m_PartnerHit = false;
         moamoa->m_WindDir = -1.0f;
         moamoa->m_WindPower = -0.1f;
-        if (party->m_PartyMemberType == 5) {
+        // FAKE: branch weight (docs/FAKES.md): main expects party->m_PartyMemberType == 5 in the wind prologue.
+        if (__builtin_expect(party->m_PartyMemberType == 5, 1)) {
             if (IsShapeOn(reinterpret_cast<collision::object::ObjRoot*>(party->m_HitShape)->FindShape("wind_hit"))) {
                 math::Vec3 pos = party->m_Position;
                 collision::hit::ShapeObj* wind =
@@ -878,7 +880,7 @@ void rsh_05::updateCrowd() {
                         f32 width = player->m_HitWidth;
                         f32 height = player->m_HitHeight;
                         wld::fld::party::Party* partner = wld::fld::g_Manager->m_PartyManager->m_Following;
-                        if (!(pz < 3.5f && pz > -6.0f && px < -19.5f && px > -37.5f) && partner != nullptr) {
+                        if (!(px > -37.5f && px < -19.5f && pz > -6.0f && pz < 3.5f) && partner != nullptr) {
                         // The partner's bomb.
                         if (partner->m_PartyMemberType == 3) {
                             collision::object::ObjRoot* partnerRoot =
@@ -1155,7 +1157,7 @@ void rsh_05::updateCrowd() {
                 f32 x = npc->pos.get_x() + nn::util::SinEst(rad) * 1.5f;
                 f32 z = npc->pos.get_z() + nn::util::CosEst(rad) * -1.5f;
                 touching |= g_Moamoa->m_MarioDist < 4.0f;
-                u16 next = g_Moamoa->m_MarioDist < 10.0f ? part->m_State : MOAMOA_PART_STATE_IDLE;
+                s32 next = g_Moamoa->m_MarioDist < 10.0f ? part->m_State : MOAMOA_PART_STATE_IDLE;
                 MoamoaJumpSet(x, y, z, 0.1f, 0.04f, npc, part, next, true);
                 break;
             }
@@ -1164,7 +1166,7 @@ void rsh_05::updateCrowd() {
                 f32 y = npc->pos.get_y();
                 f32 z = npc->pos.get_z();
                 f32 x = npc->pos.get_x() + nn::util::SinEst(rad) * 3.0f;
-                u16 next = g_Moamoa->m_MarioDist < 10.0f ? part->m_State : MOAMOA_PART_STATE_IDLE;
+                s32 next = g_Moamoa->m_MarioDist < 10.0f ? part->m_State : MOAMOA_PART_STATE_IDLE;
                 MoamoaJumpSet(x, y, z, 0.2f, 0.08f, npc, part, next, true);
                 break;
             }
@@ -1261,7 +1263,7 @@ void rsh_05::updateCrowd() {
                 f32 dir = wld::AngleABf(0.0f, 0.0f, npc->pos.get_x() - fromX, npc->pos.get_z() - fromZ);
                 f32 rad = DegToRad(dir + RandRange(-45.0f, 45.0f));
                 f32 y = npc->pos.get_y();
-                u16 next = part->m_State + 1;
+                s32 next = part->m_State + 1;
                 f32 x = npc->pos.get_x() + nn::util::SinEst(rad) * 1.5f;
                 f32 z = npc->pos.get_z() + nn::util::CosEst(rad) * -1.5f;
                 MoamoaJumpSet(x, y, z, 0.1f, 0.1f, npc, part, next, true);

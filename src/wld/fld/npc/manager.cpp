@@ -1,6 +1,16 @@
 // The field's NPC manager (wld::fld::npc::Manager) and the NPC tests the states share
 // (0x7100548d70-0x710054c0f4).
 
+#include "util/handle.h"
+
+// FAKE: GetHandleObject only reads, so it is declared pure here, and this unit's NpcHandle copies go through
+// it and the out-of-line setLink (npc.h, docs/FAKES.md). Both are inlined only at the link: m_BattleEntries'
+// growth in Manager::entryBattle (0x710054a53c) then has main's shape.
+namespace util {
+__attribute__((pure)) HandlePtr* GetHandleObject(const HandleBase& handle);
+}  // namespace util
+#define TTYD_NPC_HANDLE_COPY_DEFERRED
+
 #include "wld/chr/kind_cast.h"
 #include "wld/fld/npc/manager.h"
 
@@ -239,11 +249,9 @@ NpcHandle Manager::entry(const EntryData* data) {
 void Manager::entryBattle(Npc* npc, s32 arg1, s32 arg2, s32 mode) {
     m_BattleEncountType = arg1;
     m_BattleAttackMode = arg2;
+    m_BattleAttackFlag = mode;
     npc->m_BattleStarted = false;
     m_BattleEntries.push_back(NpcHandle(npc));
-    m_BattleAttackFlag = mode;
-    // NOTE: main's only calls are the allocator, the old buffer's free and the length-error
-    // throws, so the whole body is this push_back inlined; the rest is register allocation.
 }
 
 // 0x710054a6e0

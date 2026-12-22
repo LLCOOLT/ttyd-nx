@@ -3,6 +3,7 @@
 
 #include <cmath>
 
+#include "fake.h"
 #include "math/interp.h"
 #include "wld/cam/manager.h"
 #include "wld/fld/manager.h"
@@ -18,6 +19,14 @@ static const f32 MS_TO_FRAMES = 0.06f;
 static void SetPair(nn::util::Float2& pair, const math::Vec2& value) {
     pair.x = value.x;
     pair.y = value.y;
+}
+
+// The zoom Manager::update hands to the bottom state's projection.
+static void SetZoom(CharacterBlend* b, f32 x, f32 y, f32 scale, f32 alpha) {
+    b->m_ZoomCenterX = x;
+    b->m_ZoomCenterY = y;
+    b->m_ZoomScale = scale;
+    b->m_ZoomAlpha = alpha;
 }
 
 // 0x710056b4c8
@@ -91,23 +100,117 @@ CharacterBlend::CharacterBlend() {
 // The height of the curve through `from` and `to` (the x of each is the height on the screen, the
 // y the zoom and the z the slope's angle in degrees) at `height`, between the two.
 // FAKE: always_inline, as the game has it inlined at its calls.
-__attribute__((always_inline)) static f32 EvalPointCurve(math::Vec4 from, math::Vec4 to, f32 height) {
+__attribute__((always_inline)) static f32 EvalPointCurve(float32x4_t fromPoint, float32x4_t toPoint, f32 height) {
+    math::Vec4 from(fromPoint);
+    math::Vec4 to(toPoint);
     // The span between the points as a vector: its x is the width, its y the rise.
     f32 width = to.get_x() - from.get_x();
     math::Vec4 span = to - from;
-    f32 base = from.get_y();
     f32 t = (height - from.get_x()) / width;
-    f32 slopeFrom = width * tanf(from.get_z() * 0.017453289f);
-    f32 slopeTo = width * tanf(to.get_z() * 0.017453289f);
+    f32 angleFrom = from.get_z();
+    f32 base = from.get_y();
+    f32 slopeFrom = width * tanf(angleFrom * 0.017453289f);
+    f32 tanTo = tanf(to.get_z() * 0.017453289f);
     f32 t2 = t * t;
     f32 t3 = t * t2;
+    f32 rise = span.get_y();
     f32 t3x2 = t3 + t3;
     f32 t2x3 = t2 * 3.0f;
     f32 h01 = t2x3 - t3x2;
     f32 t2x2 = t2 + t2;
+    f32 slopeTo = width * tanTo;
+    f32 h10 = t3 - t2x2;
+    f32 th = t + h10;
+    f32 h11 = t3 - t2;
+    f32 riseTerm = h01 * rise;
+    f32 fromTerm = th * slopeFrom;
+    f32 sum = riseTerm + fromTerm;
+    f32 toTerm = h11 * slopeTo;
+    f32 total = sum + toTerm;
+    return base + total;
+}
+
+// FAKE: the same curve as EvalPointCurve with its statements in another order, for the upper two points:
+// the game's two inlined copies are scheduled differently.
+__attribute__((always_inline)) static f32 EvalHighPointCurve(float32x4_t fromPoint, float32x4_t toPoint, f32 height) {
+    math::Vec4 from(fromPoint);
+    math::Vec4 to(toPoint);
+    // The span between the points as a vector: its x is the width, its y the rise.
+    f32 width = to.get_x() - from.get_x();
+    math::Vec4 span = to - from;
+    f32 t = (height - from.get_x()) / width;
+    f32 angleFrom = from.get_z();
+    f32 base = from.get_y();
+    f32 slopeFrom = width * tanf(angleFrom * 0.017453289f);
+    f32 tanTo = tanf(to.get_z() * 0.017453289f);
+    f32 t2 = t * t;
+    f32 t3 = t * t2;
+    f32 t3x2 = t3 + t3;
+    f32 t2x2 = t2 + t2;
+    f32 h10 = t3 - t2x2;
+    f32 rise = span.get_y();
+    f32 t2x3 = t2 * 3.0f;
+    f32 h01 = t2x3 - t3x2;
+    f32 th = t + h10;
+    f32 h11 = t3 - t2;
+    f32 riseTerm = h01 * rise;
+    f32 fromTerm = th * slopeFrom;
+    f32 sum = riseTerm + fromTerm;
+    f32 slopeTo = width * tanTo;
+    f32 toTerm = h11 * slopeTo;
+    f32 total = sum + toTerm;
+    return base + total;
+}
+
+// The follow curve: HermiteSpan::eval(), written out for the follow value.
+// FAKE: always_inline, the statement order and the FAKE_VALUE_FP marks. The marks give main's operand order
+// (Reassociate ranks the marked values by position) and its schedule; no instruction comes from them.
+__attribute__((always_inline)) static void EvalFollow(HermiteSpan& c, f32 t, f32 span) {
+    f32 to = c.m_To.x;
+    f32 startSlope = c.m_From.y;
+    FAKE_VALUE_FP(startSlope);
+    f32 endSlope = c.m_To.y;
+    FAKE_VALUE_FP(endSlope);
+    f32 t2 = t * t;
+    f32 t2x3 = t2 * 3.0f;
+    f32 slopeTo = span * endSlope;
+    f32 from = c.m_From.x;
+    f32 slopeFrom = span * startSlope;
+    FAKE_VALUE_FP(t2x3);
+    f32 t3 = t * t2;
+    f32 t3x2 = t3 + t3;
+    f32 t2x2 = t2 + t2;
+    f32 h01 = t2x3 - t3x2;
     f32 h10 = t3 - t2x2;
     f32 h11 = t3 - t2;
-    return base + ((h01 * span.get_y() + (t + h10) * slopeFrom) + h11 * slopeTo);
+    f32 diff = to - from;
+    FAKE_VALUE_FP(diff);
+    f32 riseTerm = diff * h01;
+    f32 th = t + h10;
+    f32 base = from + riseTerm;
+    f32 fromTerm = th * slopeFrom;
+    FAKE_VALUE_FP(slopeTo);
+    FAKE_VALUE_FP(fromTerm);
+    f32 sum = fromTerm + base;
+    f32 toTerm = h11 * slopeTo;
+    f32 value = toTerm + sum;
+    f32 t2x6 = t2 * 6.0f;
+    FAKE_VALUE_FP(t2x6);
+    f32 tx6 = t * 6.0f;
+    f32 rate = tx6 - t2x6;
+    c.m_Out.x = value;
+    f32 dy = diff * rate;
+    f32 tx4 = t * -4.0f;
+    f32 tx2 = t + t;
+    f32 part = t2x3 + tx4;
+    f32 fromRate = part + 1.0f;
+    f32 fromY = slopeFrom * fromRate;
+    FAKE_VALUE_FP(fromY);
+    f32 toRate = t2x3 - tx2;
+    f32 toY = toRate * slopeTo;
+    f32 rateSum = dy + fromY;
+    f32 total = toY + rateSum;
+    c.m_Out.y = total / span;
 }
 
 // 0x710056b988
@@ -144,12 +247,13 @@ void CharacterBlend::update(f32 step, MainCamera* camera) {
         if (m_FollowEnabled && m_Changed) {
             m_Changed = false;
             restart = true;
-            m_Follow.m_From = {1.0f, 0.0f};
             m_FollowTime = 0.0f;
             m_FollowWalked = 0.0f;
             m_FollowFarthest = 0.0f;
             m_FadeTime = 0.0f;
             m_Following = true;
+            m_Follow.m_From.y = 0.0f;
+            m_Follow.m_From.x = 1.0f;
             m_Follow.m_To = {0.0f, 0.0f};
             m_StartPos = pos;
         }
@@ -160,24 +264,14 @@ void CharacterBlend::update(f32 step, MainCamera* camera) {
             f32 span = 0.0f;
             bool moving = true;
             switch (m_FollowMode) {
-            case 0:
-                m_FollowTime += step;
+            case 0: {
+                f32 time = m_FollowTime + step;
                 span = m_FollowMs * MS_TO_FRAMES;
-                if (m_FollowTime >= span) {
+                m_FollowTime = time;
+                if (time >= span) {
                     m_Following = false;
                 }
-                t = m_FollowTime / span;
-                break;
-            case 2: {
-                f32 dist = (pos - math::Vec3(m_StartPos._v)).Length();
-                if (m_FollowFarthest < dist) {
-                    m_FollowFarthest = dist;
-                }
-                span = m_FollowReach;
-                if (m_FollowFarthest >= span) {
-                    m_Following = false;
-                }
-                t = m_FollowFarthest / span;
+                t = time / span;
                 break;
             }
             case 1: {
@@ -190,6 +284,18 @@ void CharacterBlend::update(f32 step, MainCamera* camera) {
                 t = dist / span;
                 break;
             }
+            case 2: {
+                f32 dist = (pos - math::Vec3(m_StartPos._v)).Length();
+                if (m_FollowFarthest < dist) {
+                    m_FollowFarthest = dist;
+                }
+                span = m_FollowReach;
+                if (m_FollowFarthest >= span) {
+                    m_Following = false;
+                }
+                t = m_FollowFarthest / span;
+                break;
+            }
             default:
                 moving = false;
                 break;
@@ -200,7 +306,7 @@ void CharacterBlend::update(f32 step, MainCamera* camera) {
                 } else if (t > 1.0f) {
                     t = 1.0f;
                 }
-                m_Follow.eval(t, span);
+                EvalFollow(m_Follow, t, span);
                 m_FollowValue = m_Follow.m_Out.x;
             }
             if (m_FadeOut) {
@@ -284,26 +390,28 @@ void CharacterBlend::update(f32 step, MainCamera* camera) {
         }
 
         // The zoom for that height: flat outside the points, a Hermite curve between them.
+        // The points are read once here, before the tests.
+        math::Vec4 lowPoint = low;
+        math::Vec4 midPoint = mid;
+        math::Vec4 highPoint = high;
         f32 zoom;
-        if (high.get_x() < height) {
-            zoom = high.get_y();
-        } else if (mid.get_x() < height) {
-            zoom = EvalPointCurve(mid, high, height);
-        } else if (low.get_x() < height) {
-            zoom = EvalPointCurve(low, mid, height);
+        if (highPoint.get_x() < height) {
+            zoom = highPoint.get_y();
+        } else if (midPoint.get_x() < height) {
+            zoom = EvalHighPointCurve(midPoint._v, highPoint._v, height);
+        } else if (lowPoint.get_x() < height) {
+            zoom = EvalPointCurve(lowPoint._v, midPoint._v, height);
         } else {
-            zoom = low.get_y();
+            zoom = lowPoint.get_y();
         }
+        f32 blend = m_ScaleBlend;
         m_HeightZoom = zoom;
 
         m_ZoomSpare[0] = 0.0f;
         m_ZoomSpare[1] = 0.0f;
         m_ZoomSpare[2] = 1.0f;
         m_ZoomSpare[3] = 0.0f;
-        m_ZoomCenterX = vgetq_lane_f32(headScreen._v, 0);
-        m_ZoomCenterY = smoothedY;
-        m_ZoomScale = m_ScaleMax;
-        m_ZoomAlpha = zoom * m_ScaleBlend;
+        SetZoom(this, vgetq_lane_f32(headScreen._v, 0), smoothedY, m_ScaleMax, zoom * blend);
     }
 }
 

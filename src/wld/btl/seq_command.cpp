@@ -975,28 +975,12 @@ static inline const char* GetEquipBootsIcon(s32 lv) {
     return lv == 3 ? "ICON_ID_EQUIP_ULTRA_BOOTS" : lv == 2 ? "ICON_ID_EQUIP_SUPER_BOOTS" : "ICON_ID_EQUIP_BOOTS";
 }
 
-// Fills weapon entry `entry` with Mario's plain weapon `weapon`: no item, the icon `icon`, the
-// weapon's name (its item's when it has none).
-static inline void SetMarioWeapon(CommandWeapon* entry, data::WEAPON* weapon, const char* icon) {
-    entry->m_ItemIndex = -1;
-    std::strcpy(entry->m_ItemId, "ITEM_NULL");
-    entry->m_Weapon = weapon;
-    entry->m_Enable = false;
-    entry->m_Disable = 0;
-    entry->m_Icon = icon;
-    const char* name = weapon->m_MsgName;
-    if (name == nullptr) {
-        name = fld::data::GetItemData(weapon->m_ItemId)->labelName;
-    }
-    std::strcpy(entry->m_Name, name);
-}
-
 // How many of badge `badge` count: the ones equipped, or with the badge switch one when it was
 // ever taken.
 // FAKE: always_inline, as the game has it inlined at each badge.
 __attribute__((always_inline)) static inline s32 CountMenuBadge(const char* badge) {
     if (g_BattleWork->m_BattleFlags & BATTLEFLAG_BADGE_SWITCH) {
-        return pouch::g_Switch->getGswf((std::string("GSWF_") + badge).c_str()) ? 1 : 0;
+        return pouch::g_Switch->getGswf(("GSWF_" + std::string(badge)).c_str()) ? 1 : 0;
     }
     s32 count = 0;
     for (s32 i = 0; i < pouch::BADGE_COUNT; i++) {
@@ -1007,101 +991,155 @@ __attribute__((always_inline)) static inline s32 CountMenuBadge(const char* badg
     return count;
 }
 
-// Fills weapon entry `entry` with the move of badge `badge` (the `index`th of its table).
-static inline void SetBadgeWeapon(CommandWeapon* entry, s32 index, const char* badge) {
-    entry->m_ItemIndex = index;
-    std::strcpy(entry->m_ItemId, badge);
-    data::WEAPON* weapon = data::GetWeapon(fld::data::GetItemData(badge)->weapon);
-    entry->m_Weapon = weapon;
+// Starts weapon entry `entry` as the plain weapon `weaponId`: no item, not enabled yet.
+static inline void SetPlainWeapon(CommandWeapon* entry, const char* weaponId) {
+    entry->m_ItemIndex = -1;
+    std::strcpy(entry->m_ItemId, "ITEM_NULL");
+    entry->m_Weapon = data::GetWeapon(weaponId);
     entry->m_Enable = false;
     entry->m_Disable = 0;
-    entry->m_Icon = std::strcmp(weapon->m_ItemId, "ITEM_NULL") == 0 ? weapon->m_Icon
-                                                                     : fld::data::GetItemData(badge)->icon;
-    const char* name = weapon->m_MsgName;
-    if (name == nullptr) {
-        name = fld::data::GetItemData(weapon->m_ItemId)->labelName;
+}
+
+// Names weapon entry `entry` after its weapon (its item's name when it has none).
+// FAKE: always_inline, as the game has it inlined at each entry.
+__attribute__((always_inline)) static inline void SetWeaponName(CommandWeapon* entry) {
+    if (entry->m_Weapon->m_MsgName != nullptr) {
+        std::strcpy(entry->m_Name, entry->m_Weapon->m_MsgName);
+    } else {
+        std::strcpy(entry->m_Name, fld::data::GetItemData(entry->m_Weapon->m_ItemId)->labelName);
     }
-    std::strcpy(entry->m_Name, name);
+}
+
+// Fills weapon entry `num` of `weapons` with the move of badge `badge` (the `index`th of its
+// table); `num` is reread at each access, as the game's count lives in memory.
+// FAKE: always_inline, as the game has it inlined at each badge.
+__attribute__((always_inline)) static inline void SetBadgeWeaponAt(CommandWeapon* weapons, const s32& num, s32 index, const char* badge) {
+    weapons[num].m_ItemIndex = index;
+    std::strcpy(weapons[num].m_ItemId, badge);
+    weapons[num].m_Weapon = data::GetWeapon(fld::data::GetItemData(badge)->weapon);
+    weapons[num].m_Enable = false;
+    weapons[num].m_Disable = 0;
+    weapons[num].m_Icon = std::strcmp(weapons[num].m_Weapon->m_ItemId, "ITEM_NULL") == 0
+                              ? weapons[num].m_Weapon->m_Icon
+                              : fld::data::GetItemData(badge)->icon;
+    SetWeaponName(&weapons[num]);
+}
+
+// The cursor of the menu of kind `kind` (ACTCLASS_* or ACTKIND_*), or null.
+static inline CommandCursor* GetMenuCursor(CommandWork* command, BTLUNIT* unit, s32 kind) {
+    switch (kind) {
+    case seq::ACTCLASS_JUMP: return &command->m_Cursors[COMMAND_CURSOR_JUMP];
+    case seq::ACTCLASS_HAMMER: return &command->m_Cursors[COMMAND_CURSOR_HAMMER];
+    case seq::ACTCLASS_ITEM: return &command->m_Cursors[COMMAND_CURSOR_ITEM];
+    case seq::ACTCLASS_MULTI_ITEM: return &command->m_Cursors[COMMAND_CURSOR_MULTI_ITEM];
+    case seq::ACTCLASS_SUPER_ACTION: return &command->m_Cursors[COMMAND_CURSOR_SUPER_ACTION];
+    case seq::ACTCLASS_OPERATION:
+        return unit->m_KindId == unit::KIND_ID_MARIO ? &command->m_MarioOperation : &command->m_PartyOperation;
+    case seq::ACTCLASS_PARTY_TECH: return &command->m_Cursors[COMMAND_CURSOR_PARTY_TECH];
+    case seq::ACTCLASS_CHANGE_PARTY: return &command->m_Cursors[COMMAND_CURSOR_CHANGE_PARTY];
+    case ACTKIND_SPECIAL: return &command->m_Cursors[COMMAND_CURSOR_SPECIAL];
+    case ACTKIND_SELECT_ACT_CLASS:
+        return unit->m_KindId == unit::KIND_ID_MARIO ? &command->m_MarioActClass : &command->m_PartyActClass;
+    [[unlikely]] default: return nullptr;
+    }
 }
 
 // 0x71006c6408
 s32 CommandWork::makeSelectWeaponTable(s32 kind) {
-    BattleWork* wp = g_BattleWork;
     BTLUNIT* unit = GetActUnit();
     if (static_cast<u32>(kind) > 16) {
         return 0;
     }
     pouch::PouchData* pouch = pouch::g_PouchData;
-    CommandCursor* cursor = nullptr;
+    CommandCursor* cursor = GetMenuCursor(this, unit, kind);
     s32 num = 0;
-    switch (kind) {
-    case seq::ACTCLASS_HAMMER: {
-        cursor = &m_Cursors[COMMAND_CURSOR_HAMMER];
+    if (kind == seq::ACTCLASS_HAMMER) {
         // The hammers of the level reached.
-        for (s32 lv = 1; lv <= 3 && pouch->hammerLv >= lv; lv++) {
-            SetMarioWeapon(&m_Weapons[num], data::GetWeapon(g_MarioWeaponHammer[lv - 1]),
-                           GetEquipHammerIcon(pouch->hammerLv));
-            if (lv == 1 && (wp->m_BattleFlags & (BATTLEFLAG_LECTURE_HAMMER | BATTLEFLAG_LECTURE_FREE)) &&
+        if (pouch->hammerLv > 0) {
+            SetPlainWeapon(&m_Weapons[0], g_MarioWeaponHammer[0]);
+            m_Weapons[0].m_Icon = GetEquipHammerIcon(pouch::g_PouchData->hammerLv);
+            SetWeaponName(&m_Weapons[0]);
+            BattleWork* wp = g_BattleWork;
+            if ((wp->m_BattleFlags & (BATTLEFLAG_LECTURE_HAMMER | BATTLEFLAG_LECTURE_FREE)) &&
                 !(wp->m_BattleFlags & BATTLEFLAG_LECTURE_NORMAL_HAMMER) && wp->m_LectureUnitId != -1) {
                 // The lecture's teacher hands its own hammer.
                 BTLUNIT* teacher = wp->m_Units[wp->m_LectureUnitId];
-                m_Weapons[num].m_Weapon =
+                m_Weapons[0].m_Weapon =
                     data::GetWeapon(reinterpret_cast<const char*>(teacher->getData(UNIT_DATA_LECTURE_HAMMER_WEAPON)));
             }
-            num++;
+            num = 1;
+            if (pouch->hammerLv >= 2) {
+                SetPlainWeapon(&m_Weapons[1], g_MarioWeaponHammer[1]);
+                m_Weapons[1].m_Icon = GetEquipHammerIcon(pouch::g_PouchData->hammerLv);
+                SetWeaponName(&m_Weapons[1]);
+                num = 2;
+                if (pouch->hammerLv >= 3) {
+                    SetPlainWeapon(&m_Weapons[2], g_MarioWeaponHammer[2]);
+                    m_Weapons[2].m_Icon = GetEquipHammerIcon(pouch::g_PouchData->hammerLv);
+                    SetWeaponName(&m_Weapons[2]);
+                    num = 3;
+                }
+            }
         }
         // The moves of the hammer badges.
         for (s32 i = 0; i < 9; i++) {
-            if (CountMenuBadge(g_HammerBadges[i]) > 0) {
-                SetBadgeWeapon(&m_Weapons[num++], i, g_HammerBadges[i]);
+            const char* badge = g_HammerBadges[i];
+            if (CountMenuBadge(badge) > 0) {
+                SetBadgeWeaponAt(m_Weapons, num, i, badge);
+                num++;
             }
         }
-        break;
-    }
-    case seq::ACTCLASS_JUMP: {
-        cursor = &m_Cursors[COMMAND_CURSOR_JUMP];
-        for (s32 lv = 1; lv <= 3 && pouch->bootsLv >= lv; lv++) {
-            SetMarioWeapon(&m_Weapons[num], data::GetWeapon(g_MarioWeaponJump[lv - 1]),
-                           GetEquipBootsIcon(pouch->bootsLv));
-            if (lv == 1 && (wp->m_BattleFlags & (BATTLEFLAG_LECTURE_JUMP | BATTLEFLAG_LECTURE_FREE)) &&
+    } else if (kind == seq::ACTCLASS_JUMP) {
+        if (pouch->bootsLv > 0) {
+            SetPlainWeapon(&m_Weapons[0], g_MarioWeaponJump[0]);
+            m_Weapons[0].m_Icon = GetEquipBootsIcon(pouch::g_PouchData->bootsLv);
+            SetWeaponName(&m_Weapons[0]);
+            BattleWork* wp = g_BattleWork;
+            if ((wp->m_BattleFlags & (BATTLEFLAG_LECTURE_JUMP | BATTLEFLAG_LECTURE_FREE)) &&
                 wp->m_LectureUnitId != -1) {
                 BTLUNIT* teacher = wp->m_Units[wp->m_LectureUnitId];
-                m_Weapons[num].m_Weapon =
+                m_Weapons[0].m_Weapon =
                     data::GetWeapon(reinterpret_cast<const char*>(teacher->getData(UNIT_DATA_LECTURE_JUMP_WEAPON)));
             }
-            num++;
-        }
-        for (s32 i = 0; i < 8; i++) {
-            if (CountMenuBadge(g_JumpBadges[i]) > 0) {
-                SetBadgeWeapon(&m_Weapons[num++], i, g_JumpBadges[i]);
+            num = 1;
+            if (pouch->bootsLv >= 2) {
+                SetPlainWeapon(&m_Weapons[1], g_MarioWeaponJump[1]);
+                m_Weapons[1].m_Icon = GetEquipBootsIcon(pouch::g_PouchData->bootsLv);
+                SetWeaponName(&m_Weapons[1]);
+                num = 2;
+                if (pouch->bootsLv >= 3) {
+                    SetPlainWeapon(&m_Weapons[2], g_MarioWeaponJump[2]);
+                    m_Weapons[2].m_Icon = GetEquipBootsIcon(pouch::g_PouchData->bootsLv);
+                    SetWeaponName(&m_Weapons[2]);
+                    num = 3;
+                }
             }
         }
-        break;
+        for (s32 i = 0; i < 8; i++) {
+            const char* badge = g_JumpBadges[i];
+            if (CountMenuBadge(badge) > 0) {
+                SetBadgeWeaponAt(m_Weapons, num, i, badge);
+                num++;
+            }
+        }
     }
-    case seq::ACTCLASS_ITEM: {
-        cursor = &m_Cursors[COMMAND_CURSOR_ITEM];
+    if (kind == seq::ACTCLASS_ITEM) {
         for (s32 i = 0; i < pouch::HAVE_ITEM_COUNT; i++) {
             const char* itemId = pouch->haveItems[i].c_str();
             const fld::item::ItemData* itemData = fld::data::GetItemData(itemId);
             if (itemId != nullptr && std::strcmp(itemId, "ITEM_NULL") != 0 && itemData->statBattle) {
-                CommandWeapon* entry = &m_Weapons[num];
-                entry->m_ItemIndex = i;
-                std::strcpy(entry->m_ItemId, itemId);
-                data::WEAPON* weapon = data::GetWeapon(fld::data::GetItemData(itemId)->weapon);
-                entry->m_Weapon = weapon;
-                entry->m_Enable = false;
-                entry->m_Disable = 0;
-                if (weapon == nullptr) {
-                    entry->m_Weapon = data::GetWeapon(g_ItemWeaponCookingItem);
-                    std::strcpy(entry->m_Name, fld::data::GetItemData(itemId)->labelName);
-                    entry->m_Icon = fld::data::GetItemData(itemId)->icon;
+                m_Weapons[num].m_ItemIndex = i;
+                std::strcpy(m_Weapons[num].m_ItemId, itemId);
+                m_Weapons[num].m_Weapon = data::GetWeapon(fld::data::GetItemData(itemId)->weapon);
+                m_Weapons[num].m_Enable = false;
+                m_Weapons[num].m_Disable = 0;
+                if (m_Weapons[num].m_Weapon == nullptr) {
+                    m_Weapons[num].m_Weapon = data::GetWeapon(g_ItemWeaponCookingItem);
+                    std::strcpy(m_Weapons[num].m_Name, fld::data::GetItemData(itemId)->labelName);
+                    m_Weapons[num].m_Icon = fld::data::GetItemData(itemId)->icon;
                 } else {
-                    entry->m_Icon = fld::data::GetItemData(itemId)->icon;
-                    const char* name = entry->m_Weapon->m_MsgName;
-                    if (name == nullptr) {
-                        name = fld::data::GetItemData(entry->m_Weapon->m_ItemId)->labelName;
-                    }
-                    std::strcpy(entry->m_Name, name);
+                    m_Weapons[num].m_Icon = fld::data::GetItemData(itemId)->icon;
+                    SetWeaponName(&m_Weapons[num]);
                 }
                 num++;
                 if (num >= 20) {
@@ -1110,57 +1148,34 @@ s32 CommandWork::makeSelectWeaponTable(s32 kind) {
             }
         }
         if (num == 0) {
-            CommandWeapon* entry = &m_Weapons[0];
-            entry->m_Disable = 0;
-            entry->m_ItemIndex = -1;
-            std::strcpy(entry->m_ItemId, "ITEM_NULL");
-            data::WEAPON* weapon = data::GetWeapon("OTHER_WEAPON_DUMMY_NOITEM");
-            entry->m_Weapon = weapon;
-            entry->m_Enable = false;
-            entry->m_Icon = "ICON_ID_BATTLE_NONE";
-            entry->m_Disable = 0;
-            const char* name = weapon->m_MsgName;
-            if (name == nullptr) {
-                name = fld::data::GetItemData(weapon->m_ItemId)->labelName;
-            }
-            std::strcpy(entry->m_Name, name);
-            num = 1;
+            SetPlainWeapon(&m_Weapons[num], "OTHER_WEAPON_DUMMY_NOITEM");
+            m_Weapons[num].m_Icon = "ICON_ID_BATTLE_NONE";
+            m_Weapons[num].m_Disable = 0;
+            SetWeaponName(&m_Weapons[num]);
+            num++;
         }
-        break;
     }
-    case seq::ACTCLASS_SUPER_ACTION: {
-        cursor = &m_Cursors[COMMAND_CURSOR_SUPER_ACTION];
+    if (kind == seq::ACTCLASS_SUPER_ACTION) {
+        u16 stones = pouch->starStones;
         for (s32 i = 0; i < 16; i++) {
-            if ((pouch->starStones & (1 << i)) != 0 && g_SuperActionWeapons[i] != nullptr) {
-                CommandWeapon* entry = &m_Weapons[num];
-                entry->m_ItemIndex = -1;
-                entry->m_Disable = 0;
-                std::strcpy(entry->m_ItemId, "ITEM_NULL");
-                entry->m_Weapon = data::GetWeapon(g_SuperActionWeapons[i]);
-                entry->m_Enable = false;
-                entry->m_Icon = data::GetWeapon(g_SuperActionWeapons[i])->m_Icon;
-                entry->m_Disable = 0;
-                const char* name = entry->m_Weapon->m_MsgName;
-                if (name == nullptr) {
-                    name = fld::data::GetItemData(entry->m_Weapon->m_ItemId)->labelName;
-                }
-                std::strcpy(entry->m_Name, name);
+            if (((stones >> i) & 1) != 0 && g_SuperActionWeapons[i] != nullptr) {
+                m_Weapons[num].m_ItemIndex = -1;
+                std::strcpy(m_Weapons[num].m_ItemId, "ITEM_NULL");
+                m_Weapons[num].m_Weapon = data::GetWeapon(g_SuperActionWeapons[i]);
+                m_Weapons[num].m_Enable = false;
+                m_Weapons[num].m_Icon = data::GetWeapon(g_SuperActionWeapons[i])->m_Icon;
+                m_Weapons[num].m_Disable = 0;
+                SetWeaponName(&m_Weapons[num]);
                 num++;
                 if (num >= 20) {
                     break;
                 }
             }
         }
-        break;
     }
-    case seq::ACTCLASS_PARTY_TECH: {
-        cursor = &m_Cursors[COMMAND_CURSOR_PARTY_TECH];
+    if (kind == seq::ACTCLASS_PARTY_TECH) {
         auto makeWeaponTable = reinterpret_cast<void (*)(CommandWork*, s32*)>(unit->getData(1));
         makeWeaponTable(this, &num);
-        break;
-    }
-    default:
-        return 0;
     }
     if (num <= 0) {
         return 0;
@@ -1742,32 +1757,6 @@ void CommandWork::makeACMasterActClassTable() {
 
 // The cursor of the menu of class or kind `kind` (ACTCLASS_*, ACTKIND_SPECIAL,
 // ACTKIND_SELECT_ACT_CLASS) for `unit`, or null.
-static inline CommandCursor* GetCommandCursor(CommandWork* command, BTLUNIT* unit, s32 kind) {
-    switch (kind) {
-    case seq::ACTCLASS_JUMP:
-        return &command->m_Cursors[COMMAND_CURSOR_JUMP];
-    case seq::ACTCLASS_HAMMER:
-        return &command->m_Cursors[COMMAND_CURSOR_HAMMER];
-    case seq::ACTCLASS_ITEM:
-        return &command->m_Cursors[COMMAND_CURSOR_ITEM];
-    case seq::ACTCLASS_MULTI_ITEM:
-        return &command->m_Cursors[COMMAND_CURSOR_MULTI_ITEM];
-    case seq::ACTCLASS_SUPER_ACTION:
-        return &command->m_Cursors[COMMAND_CURSOR_SUPER_ACTION];
-    case seq::ACTCLASS_OPERATION:
-        return unit->m_KindId == unit::KIND_ID_MARIO ? &command->m_MarioOperation : &command->m_PartyOperation;
-    case seq::ACTCLASS_PARTY_TECH:
-        return &command->m_Cursors[COMMAND_CURSOR_PARTY_TECH];
-    case seq::ACTCLASS_CHANGE_PARTY:
-        return &command->m_Cursors[COMMAND_CURSOR_CHANGE_PARTY];
-    case ACTKIND_SPECIAL:
-        return &command->m_Cursors[COMMAND_CURSOR_SPECIAL];
-    case ACTKIND_SELECT_ACT_CLASS:
-        return unit->m_KindId == unit::KIND_ID_MARIO ? &command->m_MarioActClass : &command->m_PartyActClass;
-    }
-    return nullptr;
-}
-
 // FAKE: __builtin_annotation on each plain case's offset keeps SimplifyCFG from folding an empty
 // case into the switch block (which would place `mov w8, #0x1ce0` before `br` and push `cursor`
 // to `x9`), while avoiding INLINEASM so AArch64 keeps `ldrb` jump-table compression.
@@ -2004,8 +1993,6 @@ const s32 UNIT_DATA_AUDIENCE_ATTACK_EVENT = 6;
 // tattle list.
 const s32 UNIT_MOVE_STATE_QUICK_CHANGE = 3;
 const s32 UNIT_MOVE_STATE_MONOSIRI = 5;
-// The next move state after an audience act, for the states 7 to 10 (0x7100c37630).
-static const s32 s_AudienceActMoveState[4] = {6, 7, 4, 9};
 
 // Counts one more of an act in the action record (at most 100; GameCube TTYD's
 // BtlActRec_AddCount).
@@ -2024,21 +2011,33 @@ static inline void SetAttackFunc(BTLUNIT* unit, const char* func) {
 // Whether a unit work holds nothing (an empty string or pointer, a zero number).
 static inline bool IsUnitWorkEmpty(const unit::UnitWork& work) {
     switch (work.m_Type) {
-    case unit::UNITWORK_POINTER:
     case unit::UNITWORK_STRING:
+        return work.m_Value.str == nullptr;
+    case unit::UNITWORK_INT:
+        return (s32)work.m_Value.i == 0;
+    case unit::UNITWORK_POINTER:
         return work.m_Value.pointer == nullptr;
     case unit::UNITWORK_FLOAT:
         return (s32)work.m_Value.f == 0;
-    case unit::UNITWORK_INT:
-        return (s32)work.m_Value.i == 0;
     }
     return false;
 }
 
-// The move state after an audience act.
+// The move state after an audience act (states 7 to 10 give 6, 7, 4, 9; main's table is 0x7100c37630).
 static inline void NextAudienceActMoveState(BTLUNIT* unit) {
-    u32 state = unit->m_MultiItemState - 7;
-    unit->m_MultiItemState = state < 4 ? s_AudienceActMoveState[state] : 4;
+    s32 state = 4;
+    switch (unit->m_MultiItemState) {
+    case 7:
+        state = 6;
+        break;
+    case 8:
+        state = 7;
+        break;
+    case 10:
+        state = 9;
+        break;
+    }
+    unit->m_MultiItemState = state;
 }
 
 // The action-command master mode's action as each class was chosen (with the badge switch).
@@ -2049,8 +2048,27 @@ static inline void SetACMasterAction(s32 action) {
     }
 }
 
+// The attack event of `unit` becomes the one of `weapon`, chosen in the menu of `kind`; true when
+// it is left empty.
+static inline bool SetWeaponAttackFunc(BTLUNIT* unit, const data::WEAPON* weapon, s32 kind) {
+    const char* func;
+    if (weapon->m_SubScriptFunc != nullptr) {
+        // A weapon borrowing a sub script keeps its name until seqAct loads it (a partner move's too).
+        func = weapon->m_Name;
+    } else if (kind == seq::ACTCLASS_PARTY_TECH) {
+        func = weapon->m_AttackEvent;
+    } else {
+        unit->m_AttackEventMode = 0;
+        return IsUnitWorkEmpty(unit->m_AttackEvent.m_Func);
+    }
+    SetAttackFunc(unit, func);
+    unit->m_AttackEventMode = 0;
+    return unit->m_AttackEvent.m_Func.m_Value.str == nullptr;
+}
+
 // 0x71006c9a8c
 void CommandWork::setAttackEvent(BTLUNIT* unit, CommandWork* command) {
+    s32 kind = command->m_ActKind;
     if (command->m_EventEnded) {
         // The menu's event ended the act.
         unit->m_MultiItemState = UNIT_MOVE_STATE_NORMAL;
@@ -2058,28 +2076,19 @@ void CommandWork::setAttackEvent(BTLUNIT* unit, CommandWork* command) {
         unit->m_AttackEventMode = ATTACK_EVENT_MODE_KEEP_STATUS;
         return;
     }
-    s32 kind = command->m_ActKind;
     switch (kind) {
     case seq::ACTCLASS_JUMP:
     case seq::ACTCLASS_HAMMER:
     case seq::ACTCLASS_ITEM:
     case seq::ACTCLASS_SUPER_ACTION:
     case seq::ACTCLASS_PARTY_TECH: {
-        CommandCursor* cursor = GetCommandCursor(command, g_BattleWork->m_Units[(u32)g_BattleWork->m_AttackUnitId], kind);
+        CommandCursor* cursor = GetCommandCursorForTable(command, g_BattleWork->m_Units[(u32)g_BattleWork->m_AttackUnitId], kind);
         data::WEAPON* weapon = command->m_Weapons[cursor->m_Index].m_Weapon;
-        if (weapon->m_SubScriptFunc != nullptr || kind == seq::ACTCLASS_PARTY_TECH) {
-            // A weapon borrowing a sub script keeps its name until seqAct loads it (a partner move's too).
-            SetAttackFunc(unit, weapon->m_SubScriptFunc != nullptr ? weapon->m_Name : weapon->m_AttackEvent);
-            unit->m_AttackEventMode = 0;
-            if (unit->m_AttackEvent.m_Func.m_Value.str == nullptr) {
-                SetAttackFunc(unit, "btldefaultevt_Wait");
-            }
-        } else {
-            unit->m_AttackEventMode = 0;
-            if (IsUnitWorkEmpty(unit->m_AttackEvent.m_Func)) {
-                SetAttackFunc(unit, "btldefaultevt_Wait");
-            }
+        if (SetWeaponAttackFunc(unit, weapon, kind)) {
+            SetAttackFunc(unit, "btldefaultevt_Wait");
         }
+        // FAKE: main reads g_BattleWork again in each case below, not the value the cursor's unit came from.
+        FAKE_CLOBBER();
         switch (kind) {
         case seq::ACTCLASS_JUMP:
             SetACMasterAction(ACMASTER_SELECT_JUMP);
@@ -2092,8 +2101,9 @@ void CommandWork::setAttackEvent(BTLUNIT* unit, CommandWork* command) {
         case seq::ACTCLASS_ITEM:
             // The Mystery counts as no item.
             if (weapon != data::GetWeapon("ITEM_WEAPON_NANIGA_OKORUKANA")) {
+                s32 unitKind = unit->m_KindId;
                 bool attack = CheckWeaponTypeAttack(weapon);
-                if (unit->m_KindId == unit::KIND_ID_MARIO) {
+                if (unitKind == unit::KIND_ID_MARIO) {
                     if (attack) {
                         AddActRecord(g_BattleWork->m_MarioAtItemUseCount);
                     } else {
@@ -2133,7 +2143,7 @@ void CommandWork::setAttackEvent(BTLUNIT* unit, CommandWork* command) {
             SetAttackFunc(unit, "btldefaultevt_ChangeParty");
             unit->m_AttackEventMode = ATTACK_EVENT_MODE_KEEP_STATUS;
             command->m_PartyActClass.m_Index = 0;
-            if ((g_BattleWork->m_BattleFlags & BATTLEFLAG_BADGE_SWITCH) || (g_BattleWork->m_PoseStayFlags & 1)) {
+            if (g_BattleWork->m_PoseStayFlags & 1) {
                 unit->m_MultiItemState = UNIT_MOVE_STATE_QUICK_CHANGE;
             }
             if (unit->m_KindId == unit::KIND_ID_MARIO) {
@@ -2199,6 +2209,8 @@ void CommandWork::setAttackEvent(BTLUNIT* unit, CommandWork* command) {
             return;
         case seq::ACT_OPERATION_WAKEUP:
             unit->m_AttackEvent.m_Func = unit::FindUnitData(unit, UNIT_DATA_WAKEUP_EVENT);
+            // FAKE: main writes the event, then forms the mode in a scheduling region of its own.
+            FAKE_NEW_BLOCK();
             unit->m_AttackEventMode = ATTACK_EVENT_MODE_DATA;
             return;
         }
@@ -2226,13 +2238,13 @@ void CommandWork::setAttackEvent(BTLUNIT* unit, CommandWork* command) {
     case ACTKIND_AUDIENCE_ATTACK: {
         NextAudienceActMoveState(unit);
         // The attacker's own audience attack event, else a dummy.
-        unit::UnitWork event = unit::FindUnitData(g_BattleWork->m_Units[unit->m_Id], UNIT_DATA_AUDIENCE_ATTACK_EVENT);
+        u32 id = unit->m_Id;
+        unit::UnitWork event = unit::FindUnitData(g_BattleWork->m_Units[id], UNIT_DATA_AUDIENCE_ATTACK_EVENT);
         if (IsUnitWorkEmpty(event)) {
-            SetAttackFunc(unit, "btlataudevtDummy");
-        } else {
-            unit->m_AttackEvent.m_Func.m_Type = event.m_Type;
-            unit->m_AttackEvent.m_Func.m_Value = event.m_Value;
+            event.m_Type = unit::UNITWORK_STRING;
+            event.m_Value.str = "btlataudevtDummy";
         }
+        unit->m_AttackEvent.m_Func = event;
         unit->m_AttackEventMode = ATTACK_EVENT_MODE_DATA;
         AddActRecord(unit->m_KindId == unit::KIND_ID_MARIO ? g_BattleWork->m_MarioAudienceAttacks
                                                            : g_BattleWork->m_PartyAudienceAttacks);

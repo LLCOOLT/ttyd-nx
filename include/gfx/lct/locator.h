@@ -177,5 +177,9 @@ public:
 // gfx/lct/locator.cpp).
 Locator* FindLocator(Manager* manager, s32 boneIndex);
 
+// The locator on bone `boneIndex` of `manager`, created if there is none yet, with its reference
+// count raised (Manager::add out of line; gfx/lct/locator.cpp).
+Locator* AddLocator(Manager* manager, s32 boneIndex);
+
 }  // namespace lct
 }  // namespace gfx

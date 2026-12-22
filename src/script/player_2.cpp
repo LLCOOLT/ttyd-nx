@@ -11,6 +11,7 @@
 #include "collision/hit/check_c_tree.h"
 #include "collision/hit/hit_info.h"
 #include "eft/manager.h"
+#include "fake.h"
 #include "gfx/lct/locator.h"
 #include "global/c_collision_scene.h"
 #include "global/c_model_wii_u.h"
@@ -575,6 +576,12 @@ static f32 NearAngle(f32 angle, f32 base) {
     return angle;
 }
 
+// How far `angle` is from `base`, the short way round.
+static f32 AngleDiff(f32 base, f32 angle) {
+    f32 prev = WrapAngle(base);
+    return std::fabs(NearAngle(WrapAngle(angle), prev) - prev);
+}
+
 // The direction changed by more than a quarter turn: the roll faces the other side.
 static void TakeDir(RollWork* roll, Player* player) {
     f32 dir = player->m_Dir;
@@ -659,6 +666,26 @@ extern f32 g_RollUnk538;
 extern f32 g_RollUnk53c;
 extern f32 g_RollUnk540;
 
+// The next speed with rollFlagA8: it slows down whenever the slope does not push, whatever the stick.
+static void SlowWithoutPush(Player* player, f32 totalX, f32 totalZ, f32* nextX, f32* nextZ) {
+    if (g_RollUnk538 == 0.0f && g_RollUnk53c == 0.0f) {
+        if (g_RollUnk528 || (player->m_StatusFlags & (chr::STATUS_JUMP | chr::STATUS_FALL)) == 0) {
+            f32 damp = g_RollUnk528 ? 0.5f : 0.05f;
+            *nextX -= *nextX * damp;
+            *nextZ -= *nextZ * damp;
+        }
+        if (std::fabs(*nextX) < 0.5f) {
+            *nextX = 0.0f;
+        }
+        if (std::fabs(*nextZ) < 0.5f) {
+            *nextZ = 0.0f;
+        }
+    }
+    if (totalX != 0.0f || totalZ != 0.0f) {
+        GetRollSpeedParams(player, nextX, nextZ);
+    }
+}
+
 // 0x71008e44bc
 void RollWork::updateSpeed(Player* player) {
     f32 rawX = 0.0f;
@@ -694,97 +721,107 @@ void RollWork::updateSpeed(Player* player) {
     g_RollUnk540 = stickLen;
     g_RollUnk540 = intplGetValue(1, 0.0f, 1.0f, stickLen, 1.0f);
 
-    math::Vec3 velDir(0.0f, 0.0f, 0.0f);
-    math::MoveDir(velDir, 1.0f, StickAngle(speed, accel));
+    {
+        f32 velAngle = StickAngle(speed, -accel);
+        math::Vec3 velDir(0.0f, 0.0f, 0.0f);
+        math::MoveDir(velDir, 1.0f, velAngle);
 
-    const std::vector<collision::hit::HitInfoUnit*>& units = player->m_HitShape->hitInfos().m_Units;
-    std::vector<collision::hit::HitInfoUnit*>::const_iterator floorIt =
-        std::find_if(units.begin(), units.end(), [](const collision::hit::HitInfoUnit* unit) {
-            return unit->m_Group == collision::hit::HIT_PLACE_FLOOR &&
-                   unit->getType() == collision::hit::HIT_TYPE_MESH;
-        });
+        const std::vector<collision::hit::HitInfoUnit*>& units = player->m_HitShape->hitInfos().m_Units;
 
-    if (floorIt != units.end()) {
-        const collision::result::ResultMeshHit* hit = (*floorIt)->GetResult<collision::result::ResultMeshHit>();
-        math::Vec3 normal = hit != nullptr ? hit->normal : math::Vec3(0.0f, 0.0f, 0.0f);
-        g_RollUnk51c = std::round((StickAngle(normal.get_z(), normal.get_y()) - 180.0f) * 100.0f) / 100.0f;
-        g_RollUnk520 = std::round((StickAngle(normal.get_x(), normal.get_y()) - 180.0f) * 100.0f) / 100.0f;
-        g_RollStickMag = StickAngle(
-            std::sqrt(normal.get_x() * normal.get_x() + normal.get_z() * normal.get_z()), normal.get_y());
-        g_RollUnk51c = -g_RollUnk51c;
-        if (g_RollStickMag <= 3.1f) {
-            g_RollUnk51c = 0.0f;
+        std::vector<collision::hit::HitInfoUnit*>::const_iterator floorIt =
+            std::find_if(units.begin(), units.end(), [](const collision::hit::HitInfoUnit* unit) {
+                return unit->m_Group == collision::hit::HIT_PLACE_FLOOR &&
+                       unit->getType() == collision::hit::HIT_TYPE_MESH;
+            });
+
+        if (floorIt != units.end()) {
+            const collision::result::ResultMeshHit* hit = (*floorIt)->GetResult<collision::result::ResultMeshHit>();
+            math::Vec3 normal = hit != nullptr ? hit->normal : math::Vec3(0.0f, 0.0f, 0.0f);
+            g_RollUnk51c = std::round((StickAngle(normal.get_z(), normal.get_y()) - 180.0f) * 100.0f) / 100.0f;
+            g_RollUnk520 = std::round((StickAngle(normal.get_x(), normal.get_y()) - 180.0f) * 100.0f) / 100.0f;
+            g_RollStickMag = StickAngle(
+                std::sqrt(normal.get_x() * normal.get_x() + normal.get_z() * normal.get_z()), -normal.get_y());
+            g_RollUnk51c = -g_RollUnk51c;
+            if (g_RollStickMag <= 3.1f) {
+                g_RollUnk51c = 0.0f;
+                g_RollUnk520 = 0.0f;
+                g_RollStickMag = 0.0f;
+            }
+            // FAKE: FAKE_BARRIER_VOLATILE() at end of floorIt if-block (docs/FAKES.md).
+            FAKE_BARRIER_VOLATILE();
+        } else {
             g_RollUnk520 = 0.0f;
+            g_RollUnk51c = 0.0f;
             g_RollStickMag = 0.0f;
         }
-    } else {
-        g_RollUnk520 = 0.0f;
-        g_RollUnk51c = 0.0f;
-        g_RollStickMag = 0.0f;
-    }
 
-    math::Vec3 velCheck(velDir.get_x(), 0.0f, -velDir.get_z());
-    std::vector<collision::hit::HitInfoUnit*>::const_iterator slopeIt = std::find_if(
-        units.begin(), units.end(), [&velCheck](const collision::hit::HitInfoUnit* unit) {
-            if (unit->m_Group == 8 && unit->getType() == collision::hit::HIT_TYPE_MESH) {
-                const collision::result::ResultMeshHit* hit = unit->GetResult<collision::result::ResultMeshHit>();
-                if (hit != nullptr) {
-                    f32 dot = velCheck.Dot(hit->normal);
-                    f32 slope = angleABf(
-                        0.0f,
-                        0.0f,
-                        std::sqrt(hit->normal.get_x() * hit->normal.get_x() +
-                                  hit->normal.get_z() * hit->normal.get_z()),
-                        -hit->normal.get_y());
-                    if (dot < nn::util::CosEst(nn::util::DegreeToRadian(120.0f)) &&
-                        slope >= ::g_CollisionParam.m_SlopeAngleMin &&
-                        slope <= ::g_CollisionParam.m_SlopeAngleMax) {
-                        return true;
+        std::vector<collision::hit::HitInfoUnit*>::const_iterator slopeIt = std::find_if(
+            units.begin(), units.end(), [velDir](const collision::hit::HitInfoUnit* unit) {
+                if (unit->m_Group == 8 && unit->getType() == collision::hit::HIT_TYPE_MESH) {
+                    const collision::result::ResultMeshHit* hit = unit->GetResult<collision::result::ResultMeshHit>();
+                    if (hit != nullptr) {
+                        f32 dot = math::Vec3(velDir.get_x(), 0.0f, -velDir.get_z())
+                                      .Dot(math::Vec3(hit->normal.get_x(), 0.0f, hit->normal.get_z()));
+                        f32 slope = angleABf(
+                            0.0f,
+                            0.0f,
+                            std::sqrt(hit->normal.get_x() * hit->normal.get_x() +
+                                      hit->normal.get_z() * hit->normal.get_z()),
+                            -hit->normal.get_y());
+                        if (dot < nn::util::CosEst(nn::util::DegreeToRadian(120.0f)) &&
+                            slope >= ::g_CollisionParam.m_SlopeAngleMin &&
+                            slope <= ::g_CollisionParam.m_SlopeAngleMax) {
+                            return true;
+                        }
                     }
                 }
-            }
-            return false;
-        });
-    g_RollUnk528 = slopeIt != units.end();
+                return false;
+            });
+        g_RollUnk528 = slopeIt != units.end();
 
-    std::vector<collision::hit::HitInfoUnit*>::const_iterator ceilIt =
-        std::find_if(units.begin(), units.end(), [](const collision::hit::HitInfoUnit* unit) {
-            return unit->m_Group == 9 && unit->getType() == collision::hit::HIT_TYPE_MESH;
-        });
-    bool ceilFound = ceilIt != units.end();
-    if (ceilFound && (player->m_StatusFlags & (chr::STATUS_JUMP | chr::STATUS_FALL)) != 0) {
-        unused3c = true;
-    }
-
-    if ((player->m_StatusFlags & (chr::STATUS_JUMP | chr::STATUS_FALL)) != 0 && g_RollUnk528) {
-        unused34 = 0.0f;
-        f32 sx = speed - speed * 0.2f;
-        f32 sz = accel - accel * 0.2f;
-        speed = std::fabs(sx) < 1.0f ? 0.0f : sx;
-        accel = std::fabs(sz) < 1.0f ? 0.0f : sz;
-    }
-    if (ceilFound && (player->m_StatusFlags & (chr::STATUS_JUMP | chr::STATUS_FALL)) != 0) {
-        if (!player->m_Jump.started) {
-            player->m_Jump.started = true;
-            f32 param0 = player->m_Jump.params[0] + player->m_Jump.data->boundAdd;
-            player->m_Jump.params[0] = param0 < 0.0f ? 0.0f : param0;
+        std::vector<collision::hit::HitInfoUnit*>::const_iterator ceilIt =
+            std::find_if(units.begin(), units.end(), [](const collision::hit::HitInfoUnit* unit) {
+                return unit->m_Group == 9 && unit->getType() == collision::hit::HIT_TYPE_MESH;
+            });
+        bool ceilFound = ceilIt != units.end();
+        if (ceilFound && (player->m_StatusFlags & (chr::STATUS_JUMP | chr::STATUS_FALL)) != 0) {
+            unused3c = true;
         }
-        unused34 = 0.0f;
+
+        if ((player->m_StatusFlags & (chr::STATUS_JUMP | chr::STATUS_FALL)) != 0 && g_RollUnk528) {
+            unused34 = 0.0f;
+            f32 sx = speed;
+            f32 sz = accel;
+            sx -= sx * 0.2f;
+            sz -= sz * 0.2f;
+            speed = std::fabs(sx) < 1.0f ? 0.0f : sx;
+            accel = std::fabs(sz) < 1.0f ? 0.0f : sz;
+        }
+        if ((player->m_StatusFlags & (chr::STATUS_JUMP | chr::STATUS_FALL)) != 0 && ceilFound) {
+            if (!player->m_Jump.started) {
+                f32 boundAdd = player->m_Jump.data->boundAdd;
+                f32 param0 = player->m_Jump.params[0];
+                player->m_Jump.started = true;
+                player->m_Jump.params[0] = std::max(boundAdd + param0, 0.0f);
+            }
+            unused34 = 0.0f;
+        }
     }
 
-    f32 stickWorldLen = std::sqrt(g_RollUnk510 * g_RollUnk510 + g_RollUnk514 * g_RollUnk514);
-    f32 stickAngleCam = WrapAngle(StickAngle(g_RollUnk510, g_RollUnk514) - g_RollUnk518);
+    f32 camera = g_RollUnk518;
+    f32 stickX = g_RollUnk510;
+    f32 stickZ = g_RollUnk514;
+    f32 stickWorldLen = std::sqrt(stickX * stickX + stickZ * stickZ);
+    f32 stickAngleCam = WrapAngle(StickAngle(stickX, stickZ) - camera);
     f32 stickRad = nn::util::DegreeToRadian(stickAngleCam);
     f32 targetX = stickWorldLen * nn::util::SinEst(stickRad);
     f32 targetZ = stickWorldLen * -nn::util::CosEst(stickRad);
 
     if (targetX != 0.0f || targetZ != 0.0f) {
-        f32 targetDir = WrapAngle(StickAngle(targetX, targetZ));
-        f32 curDir = WrapAngle(baseAngle);
-        if (std::fabs(NearAngle(targetDir, curDir) - curDir) > 112.5f) {
+        if (AngleDiff(baseAngle, StickAngle(targetX, targetZ)) > 112.5f) {
             f32 len = std::sqrt(targetX * targetX + targetZ * targetZ);
             f32 baseRad = nn::util::DegreeToRadian(baseAngle);
-            targetX = nn::util::SinEst(baseRad) * -len;
+            targetX = -len * nn::util::SinEst(baseRad);
             targetZ = len * nn::util::CosEst(baseRad);
         }
     }
@@ -800,14 +837,16 @@ void RollWork::updateSpeed(Player* player) {
 
         if (g_RollUnk520 > 0.05f) {
             f32 factor = moveDir > 180.0f ? 180.0f : 140.0f;
-            f32 pushX = g_RollUnk538 - factor * nn::util::SinEst(nn::util::DegreeToRadian(g_RollUnk520));
+            f32 push = factor * nn::util::SinEst(nn::util::DegreeToRadian(g_RollUnk520));
+            f32 pushX = g_RollUnk538 - push;
             g_RollUnk538 = pushX;
             if (g_RollUnk530 + pushX <= -100.0f) {
                 g_RollUnk530 = -100.0f - pushX;
             }
         } else if (g_RollUnk520 < -0.05f) {
             f32 factor = moveDir < 180.0f ? 180.0f : 140.0f;
-            f32 pushX = g_RollUnk538 - factor * nn::util::SinEst(nn::util::DegreeToRadian(g_RollUnk520));
+            f32 push = factor * nn::util::SinEst(nn::util::DegreeToRadian(g_RollUnk520));
+            f32 pushX = g_RollUnk538 - push;
             g_RollUnk538 = pushX;
             if (g_RollUnk530 + pushX >= 100.0f) {
                 g_RollUnk530 = 100.0f - pushX;
@@ -816,14 +855,16 @@ void RollWork::updateSpeed(Player* player) {
 
         if (g_RollUnk51c > 0.05f) {
             f32 factor = moveSideDir > 180.0f ? 180.0f : 140.0f;
-            f32 pushZ = g_RollUnk53c - factor * nn::util::SinEst(nn::util::DegreeToRadian(g_RollUnk51c));
+            f32 push = factor * nn::util::SinEst(nn::util::DegreeToRadian(g_RollUnk51c));
+            f32 pushZ = g_RollUnk53c - push;
             g_RollUnk53c = pushZ;
             if (g_RollUnk534 + pushZ <= -100.0f) {
                 g_RollUnk534 = -100.0f - pushZ;
             }
         } else if (g_RollUnk51c < -0.05f) {
             f32 factor = moveSideDir < 180.0f ? 180.0f : 140.0f;
-            f32 pushZ = g_RollUnk53c - factor * nn::util::SinEst(nn::util::DegreeToRadian(g_RollUnk51c));
+            f32 push = factor * nn::util::SinEst(nn::util::DegreeToRadian(g_RollUnk51c));
+            f32 pushZ = g_RollUnk53c - push;
             g_RollUnk53c = pushZ;
             if (g_RollUnk534 + pushZ >= 100.0f) {
                 g_RollUnk534 = 100.0f - pushZ;
@@ -833,61 +874,65 @@ void RollWork::updateSpeed(Player* player) {
         f32 totalX = g_RollUnk538 + g_RollUnk530;
         f32 totalZ = g_RollUnk53c + g_RollUnk534;
         if (totalX != 0.0f || totalZ != 0.0f) {
-            f32 totalDir = WrapAngle(StickAngle(totalX, totalZ));
-            f32 curDir = WrapAngle(baseAngle);
-            if (std::fabs(NearAngle(totalDir, curDir) - curDir) > 112.5f) {
-                f32 len = std::sqrt(totalX * totalX + totalZ * totalZ);
+            if (AngleDiff(baseAngle, StickAngle(totalX, totalZ)) > 112.5f) {
+                f32 lenX = g_RollUnk538 + g_RollUnk530;
+                f32 lenZ = g_RollUnk53c + g_RollUnk534;
+                f32 len = std::sqrt(lenX * lenX + lenZ * lenZ);
                 f32 baseRad = nn::util::DegreeToRadian(baseAngle);
-                g_RollUnk538 = nn::util::SinEst(baseRad) * -len - g_RollUnk530;
+                g_RollUnk538 = -len * nn::util::SinEst(baseRad) - g_RollUnk530;
                 g_RollUnk53c = len * nn::util::CosEst(baseRad) - g_RollUnk534;
             }
         }
     }
 
-    f32 nextX = speed;
-    f32 nextZ = accel;
-    if (g_RollUnk528 && g_RollUnk52c) {
-        nextX += (0.0f - nextX) * 0.6f;
-        nextZ += (0.0f - nextZ) * 0.6f;
-        if (std::fabs(nextX) < 0.1f) {
-            nextX = 0.0f;
+    {
+        f32 nextX = speed;
+        f32 nextZ = accel;
+        if (g_RollUnk528 && g_RollUnk52c) {
+            nextX += (0.0f - nextX) * 0.6f;
+            nextZ += (0.0f - nextZ) * 0.6f;
+            if (std::fabs(nextX) < 0.1f) {
+                nextX = 0.0f;
+            }
+            if (std::fabs(nextZ) < 0.1f) {
+                nextZ = 0.0f;
+            }
         }
-        if (std::fabs(nextZ) < 0.1f) {
-            nextZ = 0.0f;
+
+        f32 totalX = g_RollUnk530 + g_RollUnk538;
+        f32 totalZ = g_RollUnk534 + g_RollUnk53c;
+        if (g_MoveWork.rollFlagA8) {
+            SlowWithoutPush(player, totalX, totalZ, &nextX, &nextZ);
+        } else {
+            if (totalX == 0.0f && totalZ == 0.0f) {
+                if (g_RollUnk528 || (player->m_StatusFlags & (chr::STATUS_JUMP | chr::STATUS_FALL)) == 0) {
+                    f32 damp = g_RollUnk528 ? 0.5f : 0.05f;
+                    nextX -= nextX * damp;
+                    nextZ -= nextZ * damp;
+                }
+                if (std::fabs(nextX) < 0.5f) {
+                    nextX = 0.0f;
+                }
+                if (std::fabs(nextZ) < 0.5f) {
+                    nextZ = 0.0f;
+                }
+            } else {
+                GetRollSpeedParams(player, &nextX, &nextZ);
+            }
         }
+
+        speed = nextX;
+        accel = nextZ;
     }
 
-    f32 totalX = g_RollUnk530 + g_RollUnk538;
-    f32 totalZ = g_RollUnk534 + g_RollUnk53c;
-    if (g_MoveWork.rollFlagA8 ? (g_RollUnk538 == 0.0f && g_RollUnk53c == 0.0f)
-                              : (totalX == 0.0f && totalZ == 0.0f)) {
-        if (g_RollUnk528 || (player->m_StatusFlags & (chr::STATUS_JUMP | chr::STATUS_FALL)) == 0) {
-            f32 damp = g_RollUnk528 ? 0.5f : 0.05f;
-            nextX -= nextX * damp;
-            nextZ -= nextZ * damp;
-        }
-        if (std::fabs(nextX) < 0.5f) {
-            nextX = 0.0f;
-        }
-        if (std::fabs(nextZ) < 0.5f) {
-            nextZ = 0.0f;
-        }
-    }
-    if (totalX != 0.0f || totalZ != 0.0f) {
-        GetRollSpeedParams(player, &nextX, &nextZ);
-    }
-
-    speed = nextX;
-    accel = nextZ;
-
-    f32 newAngle = StickAngle(nextX, nextZ);
+    f32 newAngle = StickAngle(speed, -accel);
     f32 newRad = nn::util::DegreeToRadian(newAngle);
-    f32 sx = nextX * nn::util::SinEst(newRad);
-    f32 sz = nextZ * nn::util::CosEst(newRad);
+    f32 sx = speed * nn::util::SinEst(newRad);
+    f32 sz = accel * nn::util::CosEst(newRad);
     f32 mag = std::sqrt(sx * sx + sz * sz);
     f32 nextTurn = mag * 0.05f;
     if (nextTurn < 0.05f) {
-        nextTurn = 0.05f;
+        nextTurn = 0.0f;
     }
     turn = nextTurn;
     if (nextTurn != 0.0f) {
@@ -895,43 +940,51 @@ void RollWork::updateSpeed(Player* player) {
     } else {
         newAngle = baseAngle;
     }
-    turn = nextTurn * (player->m_Owner->m_Clock->m_Frames * 0.5f);
+    nextTurn *= player->m_Owner->m_Clock->m_Frames * 0.5f;
+    camera = g_RollUnk518;
+    turn = nextTurn;
 
-    f32 targetRollDir = WrapAngle(std::round((270.0f - rollAngle - g_RollUnk518) * 100.0f) / 100.0f);
+    f32 targetRollDir = WrapAngle(std::round((270.0f - rollAngle - camera) * 100.0f) / 100.0f);
     f32 baseWrapped = WrapAngle(newAngle);
     f32 diff = std::fabs(NearAngle(WrapAngle(targetRollDir), baseWrapped) - baseWrapped);
     f32 lean = turn * 7.0f;
     f32 leanStep = diff > 90.0f ? -lean : lean;
     if ((player->m_StatusFlags & (chr::STATUS_JUMP | chr::STATUS_FALL)) != 0) {
-        unused34 += (leanStep - unused34) * 0.05f;
-    } else {
-        unused34 = leanStep;
+        leanStep = unused34 + (leanStep - unused34) * 0.05f;
     }
-    lctAngleX = WrapAngle(lctAngleX + unused34);
+    unused34 = leanStep;
+    lctAngleX = WrapAngle(lctAngleX + leanStep);
 
-    if ((unused2c < 0.0f && unused34 > 0.0f) || (unused2c > 0.0f && unused34 < 0.0f)) {
+    // The turn since the last sound and the last dust begins again when the roll changes its direction.
+    if (unused2c < 0.0f && leanStep > 0.0f) {
         unused2c = 0.0f;
     }
-    unused2c += unused34;
-    if ((unused30 < 0.0f && unused34 > 0.0f) || (unused30 > 0.0f && unused34 < 0.0f)) {
+    if (unused2c > 0.0f && leanStep < 0.0f) {
+        unused2c = 0.0f;
+    }
+    unused2c += leanStep;
+    if (unused30 < 0.0f && leanStep > 0.0f) {
         unused30 = 0.0f;
     }
-    unused30 += unused34;
+    if (unused30 > 0.0f && leanStep < 0.0f) {
+        unused30 = 0.0f;
+    }
+    unused30 += leanStep;
 
     if (turn != 0.0f) {
-        f32 prevWrapped = WrapAngle(baseAnglePrev);
-        f32 curWrapped = WrapAngle(newAngle);
         f32 prevAngle = baseAnglePrev;
-        if (std::fabs(NearAngle(curWrapped, prevWrapped) - prevWrapped) > 135.0f) {
+        f32 cam = g_RollUnk518;
+        if (AngleDiff(prevAngle, newAngle) > 135.0f) {
             prevAngle = WrapAngle(prevAngle + 180.0f);
         }
-        f32 camDiff = WrapAngle(g_RollUnk518 + prevAngle);
+        f32 camDiff = WrapAngle(cam + prevAngle);
+        f32 angleDiff = std::fabs(prevAngle - newAngle);
         if (camDiff > 180.0f) {
-            if (prevAngle < newAngle && std::fabs(prevAngle - newAngle) > 90.0f) {
+            if (angleDiff > 90.0f && prevAngle < newAngle) {
                 prevAngle += 360.0f;
             }
         } else {
-            if (prevAngle > newAngle && std::fabs(prevAngle - newAngle) > 90.0f) {
+            if (angleDiff > 90.0f && prevAngle > newAngle) {
                 newAngle += 360.0f;
             }
         }
@@ -943,7 +996,8 @@ void RollWork::updateSpeed(Player* player) {
             }
         }
         f32 leadAngle = WrapAngle(prevAngle + (newAngle - prevAngle) * 1.2f);
-        f32 dirRoll = WrapAngle(std::round((270.0f - rollAngle - g_RollUnk518) * 100.0f) / 100.0f);
+        cam = g_RollUnk518;
+        f32 dirRoll = WrapAngle(std::round((270.0f - rollAngle - cam) * 100.0f) / 100.0f);
         if (dirLeft) {
             dirRoll = WrapAngle(dirRoll + 180.0f);
         }
@@ -951,19 +1005,21 @@ void RollWork::updateSpeed(Player* player) {
         if (std::fabs(NearAngle(WrapAngle(dirRoll), leadWrapped) - leadWrapped) > 112.5f) {
             dirLeft = !dirLeft;
         }
+        cam = g_RollUnk518;
         baseAngle = leadAngle;
         baseAnglePrev = leadAngle;
-        f32 targetRoll = WrapAngle((dirLeft ? -180.0f : 0.0f) + (270.0f - g_RollUnk518 - leadAngle));
+        f32 offset = 270.0f - cam - leadAngle;
+        f32 targetRoll = WrapAngle((dirLeft ? -180.0f : 0.0f) + offset);
         f32 curRoll = WrapAngle(rollAngle);
         rollAngle += (NearAngle(WrapAngle(targetRoll), curRoll) - curRoll) * 0.25f;
         rollAngle = WrapAngle(rollAngle);
-        viewAngle = g_RollUnk518 + rollAngle;
+        viewAngle = cam + rollAngle;
         sideAngle = 90.0f - viewAngle;
     }
 
     lctAngleZ = g_RollUnk520 == 0.0f
                     ? 0.0f
-                    : WrapAngle(-g_RollUnk520 * nn::util::CosEst(nn::util::DegreeToRadian(rollAngle)));
+                    : WrapAngle(-g_RollUnk520 * nn::util::SinEst(nn::util::DegreeToRadian(rollAngle)));
 }
 
 // 0x71008e6c04

@@ -66,8 +66,8 @@ void Init::update(Item* item) {
     item->show();
     const fld::item::ItemData* data = static_cast<const fld::item::ItemData*>(item->m_Data);
     if (data->btlEffect != nullptr) {
-        effect::EffectHandle handle = effect::Entry(1.0f, g_BattleWork->m_EffectManager, "itemEffect",
-                                                    data->btlEffect, math::Vec3(), math::Vec3());
+        effect::EffectHandle handle = effect::Entry(g_BattleWork->m_EffectManager, "itemEffect",
+                                                    data->btlEffect, math::Vec3(), 1.0f, math::Vec3());
         effect::Effect* effect = handle.get();
         CopyHandleObjectFirst(effect->m_FollowItem, util::Handle<Item>(item));
         effect->m_FollowItemOn = true;

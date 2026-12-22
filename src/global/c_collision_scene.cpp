@@ -49,3 +49,49 @@ void CCollisionScene::CreateFaceLists(u32 dimension) {
         list.clear();
     }
 }
+
+// FAKE (docs/FAKES.md): only forwards; the link inlines it into CFaceHitQuery::HitCapsule.
+bool TestCapsuleTriangle(f32 radius, f32 height, __attribute__((noescape)) CapsuleTriangleHit* hit,
+                         const nn::util::Vector3fType* velocity, const nn::util::Vector3fType* a,
+                         const nn::util::Vector3fType* b, const nn::util::Vector3fType* c,
+                         const nn::util::Vector3fType* normal, const nn::util::Vector3fType* up) {
+    return HitCapsuleTriangle(radius, height, hit, velocity, a, b, c, normal, up);
+}
+
+// FAKE (docs/FAKES.md): the four lookups below are out of line here because main inlined them into
+// SetDisableMeshCollision at the link only; it has no copies of them, and their unit is a guess.
+s32 CBShapeData::FindAabb(const char* name) const {
+    for (u32 i = 0; i < m_Aabbs.m_Count; i++) {
+        if (strcmp(m_NamePool + m_NameOffsets[i], name) == 0) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+s32 CBShapeData::FindObb(const char* name) const {
+    for (u32 i = 0; i < m_Obbs.m_Count; i++) {
+        if (strcmp(m_NamePool + m_NameOffsets[m_Aabbs.m_Count + i], name) == 0) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+s32 CBShapeData::FindHull(const char* name) const {
+    for (u32 i = 0; i < m_Hulls.m_Count; i++) {
+        if (strcmp(m_NamePool + m_NameOffsets[m_Obbs.m_Count + m_Aabbs.m_Count + i], name) == 0) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+s32 CCollisionScene::FindMeshGroup(u16 group) const {
+    for (u32 i = 0; i < m_Model.m_MeshCount; i++) {
+        if (m_Model.m_Meshes[i].m_Group == group) {
+            return i;
+        }
+    }
+    return -1;
+}

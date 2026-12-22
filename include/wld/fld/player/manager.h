@@ -79,6 +79,9 @@ struct PlayerParam {
     bool updateYAccess(chr::Chr* chr);              // 0x71008f3f74
     bool requestYAccess(std::string_view name, s32 balloon, const math::Vec3* pos);  // 0x71008f385c
     void cancelYAccess(chr::Chr* chr);              // 0x71008f3d48
+    // Whether the Y button access is offered and takes the jump's key (PlayerKey::update; no copy
+    // in main, the name is invented).
+    bool isYAccessWalk() const;
     void updateAccessWait();                        // 0x71008f3eb8
     void updateBalloon();                           // 0x71008f46fc
     bool isAccessHit(Player* player, chr::Chr* chr);  // 0x71008f4b0c

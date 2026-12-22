@@ -63,7 +63,7 @@ static const math::Vec3& ZeroOffset() {
 // 0x71008fabc8
 void WaterUp::enter(Player* player) {
     player->getStateManager()->setSwimJumpData(true);
-    player->changeAnime("泳ぎ", 0.0f, 0, false, false);
+    player->changeAnime("泳ぎ", 0, 0.0f, false, false);
     chr::HitObj* hit = player->m_HitObj;
     hit->m_Rising = true;
     hit->isResolved = false;
@@ -123,7 +123,7 @@ void WaterUp::update(Player* player) {
     m_Time += sys::time::g_TimeManager->m_Timers[sys::time::TIMER_BASE].m_Rate * (1000.0f / 60.0f);
     if (std::string_view(player->m_ModelLoads.m_AnimeNames[0].c_str()) == "泳ぎ" &&
         m_Time > g_MoveWork.waterUpAnimeTime) {
-        player->changeAnime("水中上昇", 0.0f, 0, false, false);
+        player->changeAnime("水中上昇", 0, 0.0f, false, false);
     }
     player->getStateManager()->updateMoveSpeed();
     player->getStateManager()->updateHeight();

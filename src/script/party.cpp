@@ -704,7 +704,7 @@ static __attribute__((always_inline)) inline void StopWaitOne(PartyHandle& handl
         return;
     }
     if (!party->m_FixAnime) {
-        party->changeAnime("静止", 4.0f, 0, false, false);
+        party->changeAnime("静止", 0, 4.0f, false, false);
     }
     as::Context::current()->done();
 }
@@ -727,7 +727,7 @@ static void StopWait(bool wait_ground, bool no_move, bool force_reset_follow) {
     }
     for (Party* party : list) {
         if (!party->m_FixAnime) {
-            party->changeAnime("静止", 4.0f, 0, false, false);
+            party->changeAnime("静止", 0, 4.0f, false, false);
         }
     }
     as::Context::current()->done();
@@ -751,7 +751,7 @@ static void StopWait(as::string name, bool wait_ground, bool no_move, bool force
     }
     for (Party* party : list) {
         if (!party->m_FixAnime) {
-            party->changeAnime("静止", 4.0f, 0, false, false);
+            party->changeAnime("静止", 0, 4.0f, false, false);
         }
     }
     as::Context::current()->done();
@@ -1580,7 +1580,7 @@ __attribute__((always_inline)) static inline void ChangeMotionInline(wld::chr::C
 // Ends the partner's slit mode at once: it stands, takes its normal motion and model style.
 static inline void EndSlitMode(Party* party) {
     party->m_FixAnime = false;
-    party->changeAnime("静止", 0.0f, 0, false, false);
+    party->changeAnime("静止", 0, 0.0f, false, false);
     ChangeMotionInline(party, "通常");
     party->m_StyleFlags &= ~wld::chr::STYLE_SLIT_MODE;
     if (wld::chr::StyleMode* pera = party->m_Pera.get()) {
@@ -1619,7 +1619,7 @@ static void ToNormalModeImmediateEx(PartyHandle handle, bool force_hello) {
         if ((party->m_StyleFlags & wld::chr::STYLE_SLIT_MODE) != 0) {
             // The handle is looked up again for each step.
             party->m_FixAnime = false;
-            handle->changeAnime("静止", 0.0f, 0, false, false);
+            handle->changeAnime("静止", 0, 0.0f, false, false);
             ChangeMotionInline(handle.get(), "通常");
             handle->m_StyleFlags &= ~wld::chr::STYLE_SLIT_MODE;
             if (wld::chr::StyleMode* pera = handle->m_Pera.get()) {
@@ -1649,7 +1649,7 @@ static void ToSlitModeImmediate(PartyHandle handle) {
             f32 baseSpeed = party->m_BaseSpeed * scale;
             party->m_BaseSpeed = baseSpeed;
             ChangeMotionInline(party, "ペーパーモード");
-            party->changeAnime("静止", 0.0f, 0, false, false);
+            party->changeAnime("静止", 0, 0.0f, false, false);
         }
     }
     as::Context::current()->done();

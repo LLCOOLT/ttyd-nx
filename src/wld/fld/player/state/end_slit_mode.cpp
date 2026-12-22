@@ -68,7 +68,7 @@ gfx::AnimFrameCtrl* GetModelFrameCtrl(Player* player) {
 // 0x71008f7d8c
 void EndSlitMode::enter(Player* player) {
     ChangeMotionInline(player, "ペーパーモード");
-    player->changeAnime("ペーパー解除", 0.0f, 0, false, false);
+    player->changeAnime("ペーパー解除", 0, 0.0f, false, false);
     player->playSE("SE_MAR_Thin_Return", 1.0f, 0.0f);
     f32 fade = snd::data::GetDefineData("SND_FADE_PERAMODE_OUT")->value.f;
     snd::g_GogoS->SetMonoPeraEffectParam(0.0f, 0.0f, fade);

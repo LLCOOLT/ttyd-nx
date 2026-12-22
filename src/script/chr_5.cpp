@@ -42,7 +42,7 @@ __attribute__((noinline)) static void ChangeAnimeCore(ChrHandle handle, const as
     if (Chr* chr = handle.get()) {
         const char* name = anime.c_str();
         SetAnimeSignals(chr, noSoundSignal, noEffectSignal);
-        chr->changeAnime(name, 0.0f, index, false, false);
+        chr->changeAnime(name, index, 0.0f, false, false);
     }
     as::Context::current()->done();
 }
@@ -55,7 +55,7 @@ __attribute__((noinline)) static void ChangeAnimeXFadeCore(ChrHandle handle, con
     Chr* chr = handle.get();
     const char* name = anime.c_str();
     SetAnimeSignals(chr, noSoundSignal, noEffectSignal);
-    chr->changeAnime(name, fadeFrame, index, false, false);
+    chr->changeAnime(name, index, fadeFrame, false, false);
     as::Context::current()->done();
 }
 
@@ -67,7 +67,7 @@ __attribute__((noinline)) static void ChangeAnimeForceCore(ChrHandle handle, con
     Chr* chr = handle.get();
     const char* name = anime.c_str();
     SetAnimeSignals(chr, noSoundSignal, noEffectSignal);
-    chr->changeAnime(name, 0.0f, index, true, false);
+    chr->changeAnime(name, index, 0.0f, true, false);
     as::Context::current()->done();
 }
 

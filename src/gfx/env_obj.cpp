@@ -104,6 +104,19 @@ inline __attribute__((always_inline)) void ExchangeText(ParamArchive& archive, c
 
 }  // namespace
 
+// The light cookie's texture by name, "Cmn_Dummy_LightCookie" when it is missing.
+inline void EnvObj::setLightCookie(const char* name) {
+    TextureLibrary* library = m_Manager->m_TextureLibrary;
+    m_LightCookie.m_Name = name;
+    nn::gfx::DescriptorSlot cookie = library->findTexture(0, name);
+    if (!cookie.IsValid()) {
+        name = "Cmn_Dummy_LightCookie";
+        cookie = library->findTexture(0, name);
+    }
+    m_LightCookie.m_Texture = name;
+    m_LightCookieSlot = cookie;
+}
+
 // 0x710032aa74
 // The constants' buffers (zeroed), the sun's and the effect light's defaults handed to the
 // renderer's lights (as exchangeParams does on reading), the IBL cubes' sampler, the default cubes
@@ -163,17 +176,8 @@ EnvObj::EnvObj(Manager& manager) : RenderObj(manager) {
     for (s32 i = 0; i < IBL_COUNT; i++) {
         setIblTexture("", i);
     }
-    TextureLibrary* library = m_Manager->m_TextureLibrary;
-    m_LightCookieName = "";
-    nn::gfx::DescriptorSlot cookie = library->findTexture(0, "");
-    const char* texture = "";
-    if (!cookie.IsValid()) {
-        texture = "Cmn_Dummy_LightCookie";
-        cookie = library->findTexture(0, texture);
-    }
-    m_LightCookieTexture = texture;
+    setLightCookie("");
     m_Reserved980 = -0.5f;
-    m_LightCookieSlot = cookie;
     m_AppliedExposureBias = 0.0f;
     m_GlobalExposureBias = 0.0f;
     m_FixedReflectance = 0.04f;
@@ -721,19 +725,10 @@ void EnvObj::exchangeParams(ParamArchive& archive) {
     archive.pushPrefix("light");
     {
         char name[0x40];
-        snprintf(name, sizeof(name), "%s", m_LightCookieName.c_str());
+        snprintf(name, sizeof(name), "%s", m_LightCookie.m_Name.c_str());
         ExchangeText(archive, "cookie0", name);
         if (archive.m_IsReading) {
-            TextureLibrary* library = m_Manager->m_TextureLibrary;
-            m_LightCookieName = name;
-            const char* texture = name;
-            nn::gfx::DescriptorSlot slot = library->findTexture(0, texture);
-            if (!slot.IsValid()) {
-                texture = "Cmn_Dummy_LightCookie";
-                slot = library->findTexture(0, texture);
-            }
-            m_LightCookieTexture = texture;
-            m_LightCookieSlot = slot;
+            setLightCookie(name);
         }
     }
     archive.popPrefix();

@@ -811,19 +811,17 @@ static inline bool FindShipCell(wld::fld::mobj::Mobj* ship, const char* name, mu
     wld::base::Model* model = ship->m_ModelLoads.m_Model.get();
     gfx::lct::Manager* locators = model->m_Objs.data()[model->m_CurrentObj]->obj->m_Locators.get();
     s32 bone = locators->findBoneIndex(name);
-    if (bone < 0) {
-        return false;
+    if (bone >= 0 && bone < locators->m_Skeleton->GetBoneCount() &&
+        locators->m_Skeleton->GetWorldMtxArray() != nullptr) {
+        cell->mtx = *reinterpret_cast<const math::Mtx43*>(&locators->m_Skeleton->GetWorldMtxArray()[bone]);
+        return true;
     }
-    const nn::g3d::SkeletonObj* skel = locators->m_Skeleton;
-    if (bone >= skel->GetBoneCount()) {
-        return false;
-    }
-    const nn::util::MatrixRowMajor4x3fType* mtxs = skel->GetWorldMtxArray();
-    if (mtxs == nullptr) {
-        return false;
-    }
-    cell->mtx = *reinterpret_cast<const math::Mtx43*>(&mtxs[bone]);
-    return true;
+    return false;
+}
+
+// The name of the ship's locator of row `row` (A, B, C...) and column `column`: "Lct_Sail<letter><n>".
+static inline std::string GetSailName(s32 row, s32 column) {
+    return "Lct_Sail" + std::string("ABC").substr(row, 1) + std::to_string(column);
 }
 
 // Collects the cells of ship `ship` (2: Cortez's, 3: the Pirate King's): the matrices of its
@@ -834,11 +832,16 @@ void muj_00::CollectShipCells(wld::fld::mobj::MobjHandle ship, s32 kind, std::ve
     const ShipGrid& grid = g_ShipGrids[static_cast<u32>(kind)];
     cells->resize(grid.columns * grid.layers * grid.rows + 1);
     for (s32 row = 0; row < grid.rows; row++) {
-        for (s32 column = 1; column <= grid.layers * grid.columns; column++) {
+        for (s32 column = 1; column <= grid.columns * grid.layers; column++) {
             wld::fld::mobj::Mobj* mobj = ship.get();
-            std::string name = "Lct_Sail" + std::string("ABC").substr(row, 1) + std::to_string(column);
             s32 index = column + row * grid.layers * grid.columns;
-            if (!FindShipCell(mobj, name.c_str(), &(*cells)[index])) {
+            ShipCell* cell = &(*cells)[index];
+            bool found;
+            {
+                std::string name = GetSailName(row, column);
+                found = FindShipCell(mobj, name.c_str(), cell);
+            }
+            if (!found) {
                 (*cells)[index].mtx = math::Mtx43::Identity();
             }
         }
@@ -1121,10 +1124,12 @@ static inline void WalkAcross(wld::fld::nannpc::NanNpc* npc, u32 i, const math::
                 tobi->m_Timer += std::floor(left / 90.0f) * 90.0f;
             }
         }
-        f32 duration = tobi->m_Duration;
         f32 timer = GetFrameRate() + tobi->m_Timer;
+        f32 duration = tobi->m_Duration;
         tobi->m_Timer = timer;
-        if (timer < duration) {
+        if (timer >= duration) {
+            tobi->m_Timer = duration;
+        } else {
             if (timer >= 54.0f &&
                 std::floor((tobi->m_Duration - tobi->m_Timer) / 60.0f) <
                     std::floor((duration - (timer - GetFrameRate())) / 60.0f)) {
@@ -1135,8 +1140,6 @@ static inline void WalkAcross(wld::fld::nannpc::NanNpc* npc, u32 i, const math::
                 }
                 ChangeAnime(npc, tables[tobi->m_Group]);
             }
-        } else {
-            tobi->m_Timer = duration;
         }
         npc->dir = dir;
         npc->pos = at;
@@ -1293,10 +1296,12 @@ static inline void WalkAcross(wld::fld::nannpc::NanNpc* npc, u32 i, const math::
                     tobi->m_Timer += std::floor(left / 90.0f) * 90.0f;
                 }
             }
-            f32 duration = tobi->m_Duration;
             f32 timer = GetFrameRate() + tobi->m_Timer;
+            f32 duration = tobi->m_Duration;
             tobi->m_Timer = timer;
-            if (timer < duration) {
+            if (timer >= duration) {
+                tobi->m_Timer = duration;
+            } else {
                 if (timer >= 54.0f &&
                     std::floor((tobi->m_Duration - tobi->m_Timer) / 60.0f) <
                         std::floor((duration - (timer - GetFrameRate())) / 60.0f)) {
@@ -1306,8 +1311,6 @@ static inline void WalkAcross(wld::fld::nannpc::NanNpc* npc, u32 i, const math::
                     }
                     ChangeAnime(npc, tables[tobi->m_Group]);
                 }
-            } else {
-                tobi->m_Timer = duration;
             }
             npc->dir = dir;
             npc->pos = at;

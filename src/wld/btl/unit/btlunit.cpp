@@ -55,6 +55,10 @@
 
 namespace wld {
 namespace btl {
+// Defined in work.cpp, inlined here at link time.
+unit::BTLUNIT* BattleGetUnitPtr(BattleWork* work, s32 id);
+void BattleSetUnitPtr(BattleWork* work, s32 id, unit::BTLUNIT* unit);
+
 namespace unit {
 
 inline void InvalidateContext(as::ContextHandle& handle) {
@@ -117,9 +121,9 @@ inline void BTLUNIT::clear() {
     m_Fp = 0;
     m_StatusMg = 1.0f;
     m_BaseStatusMg = 1.0f;
+    m_Regist = nullptr;
     std::memset(&m_Status, 0,
                 sizeof(m_Status) + sizeof(m_DispStatus) + sizeof(m_PrevStatus) + sizeof(m_StatusFlags) + sizeof(m_ProtectId));
-    m_Regist = nullptr;
 
     m_MoveStartPosition = math::Vec3::Zero();
     m_MovePosition = math::Vec3::Zero();
@@ -135,9 +139,7 @@ inline void BTLUNIT::clear() {
     m_FaceDirection = 0;
     m_RotDir = 0.0f;
     m_JumpStep = math::Vec3::Zero();
-    m_JumpAngle = 0.0f;
-    m_JumpAngleSpeed = 0.0f;
-    std::memset(&m_JumpY, 0, sizeof(m_JumpY) + sizeof(pad_6cc));
+    std::memset(&m_JumpAngle, 0, offsetof(BTLUNIT, m_MoveMode) - offsetof(BTLUNIT, m_JumpAngle));
     m_MoveMode = 0;
 
     m_JumpSound = nullptr;
@@ -179,11 +181,6 @@ inline void BTLUNIT::clear() {
     m_EntryEvent.m_Name[0] = '\0';
     m_CeilFallEvent.m_Name[0] = '\0';
     m_ActEndEvent.m_Name[0] = '\0';
-    m_DataEventSerial = 100;
-    m_TalkPoseName[0] = '\0';
-    m_StayPoseName[0] = '\0';
-    m_AnimeAutoBlendFrame = 30.0f;
-    m_AnimeAutoBlendPoseName[0] = '\0';
 
     m_DamageUnitId = -1;
     m_ScriptRes.assign(nullptr);
@@ -208,16 +205,21 @@ inline void BTLUNIT::clear() {
     m_ActEndEvent.m_Func = UnitWork(0);
     InvalidateContext(m_ActEndEventContext);
 
+    m_DataEventSerial = 100;
     InvalidateContext(m_DataEventChildContext);
     m_ActWork = 0;
     m_TalkBodyId = -1;
     m_TalkPose = nullptr;
+    m_TalkPoseName[0] = '\0';
     m_StayPose = nullptr;
+    m_StayPoseName[0] = '\0';
     m_AnimeAutoBlendEnabled = false;
     m_AnimeAutoBlendFirst = false;
+    m_AnimeAutoBlendFrame = 30.0f;
     m_AnimeAutoBlend = false;
     m_AnimeAutoBlendCount = 0;
     m_AnimeAutoBlendPose = nullptr;
+    m_AnimeAutoBlendPoseName[0] = '\0';
 
     std::memset(&m_BadgePinchDeLucky, 0, offsetof(BTLUNIT, m_PossessionItem) - offsetof(BTLUNIT, m_BadgePinchDeLucky));
     m_PossessionItem = "ITEM_NULL";
@@ -231,15 +233,13 @@ inline void BTLUNIT::clear() {
     m_KindWork = nullptr;
     m_KindWorkFree = nullptr;
 
-    m_FreezeStarted = false;
-    m_FreezeBreak = false;
-    m_Big = false;
-    m_Small = false;
     m_Effect1740.assign(nullptr);
     m_SleepEffect.assign(nullptr);
     m_FireEffect.assign(nullptr);
     m_FreezeEffect.assign(nullptr);
+    m_FreezeStarted = false;
     m_FreezeDelay = 0.0f;
+    m_FreezeBreak = false;
     m_BiribiriEffect.assign(nullptr);
     m_HideEffect.assign(nullptr);
     m_BurnDamageFlameState = 0;
@@ -250,17 +250,19 @@ inline void BTLUNIT::clear() {
     m_BurnDamageSound.Invalidate();
     m_BurnDamageVib.Invalidate();
     m_BigSmokeEffect.assign(nullptr);
+    m_Big = false;
     m_SmallSmokeEffect.assign(nullptr);
+    m_Small = false;
     m_Effect18b0.assign(nullptr);
     m_TuyotuyoEffect.assign(nullptr);
     m_TuyotuyoEffectTime = 0.0f;
     m_YowayowaEffect.assign(nullptr);
     m_YowayowaEffectTime = 0.0f;
 
+    std::memset(&pad_19ec[4], 0, offsetof(BTLUNIT, m_SoundSignalAddName) - (offsetof(BTLUNIT, pad_19ec) + 4));
     std::memset(&m_StatusIconWork, 0,
                 offsetof(BTLUNIT, m_StatusChangeSerial) + sizeof(m_StatusChangeSerial) -
                     offsetof(BTLUNIT, m_StatusIconWork));
-    std::memset(&pad_19ec[4], 0, offsetof(BTLUNIT, m_SoundSignalAddName) - (offsetof(BTLUNIT, pad_19ec) + 4));
     m_SoundSignalAddName = "";
 }
 
@@ -321,7 +323,7 @@ inline void UNITPARTS::clear() {
         m_Disp.m_BlurWork[i].flags = 0;
         m_Disp.m_BlurWork[i].mtx = math::Mtx43::Identity();
         m_Disp.m_BlurWork[i].alpha = 0.0f;
-        m_Disp.m_BlurWork[i].rotation = 0.0f;
+        m_Disp.m_BlurWork[i].color = {};
         std::memset(m_Disp.m_BlurWork[i].blurColor, 0, sizeof(m_Disp.m_BlurWork[i].blurColor));
         m_Disp.m_BlurWork[i].pose = "";
         m_Disp.m_BlurWork[i].anime = "";
@@ -352,11 +354,22 @@ inline void UNITPARTS::clear() {
 }
 
 // Inlined into BattleUnitEntry.
-BTLUNIT::BTLUNIT() : HandlePtr(HANDLE_TYPE_WORLD) {}
+BTLUNIT::BTLUNIT()
+    : HandlePtr(HANDLE_TYPE_WORLD), m_Move(), m_InitEventContext(nullptr), m_WaitEventContext(nullptr),
+      m_WaitSubEventContext(nullptr), m_PhaseEventContext(nullptr), m_AttackEventContext(nullptr),
+      m_AttackSubEventContext(nullptr), m_ConfusionEventContext(nullptr), m_DamageEventContext(nullptr),
+      m_EntryEventContext(nullptr), m_CeilFallEventContext(nullptr), m_ActEndEventContext(nullptr),
+      m_DataEventChildContext(nullptr) {}
 // Clears the links and the name: BattleUnitEntry keeps &m_Next of the last part from this memset
 // for the `prev->m_Next = nullptr` after its loop.
-UNITPARTS::UNITPARTS() : HandlePtr(HANDLE_TYPE_WORLD) {
+UNITPARTS::UNITPARTS() : HandlePtr(HANDLE_TYPE_WORLD), m_Move() {
     std::memset(&m_Next, 0, offsetof(UNITPARTS, pad_28) - offsetof(UNITPARTS, m_Next));
+}
+
+// A slot of `pool` for a T, before its constructor runs.
+template <class T, u32 N, class Index>
+inline T* AllocSlot(util::FastAllocBase<T, N, Index>& pool) {
+    return static_cast<T*>(pool.Alloc());
 }
 
 // 0x710071690c
@@ -371,9 +384,9 @@ BTLUNIT* BattleUnitEntry(data::ENTRYUNIT* entry) {
         return nullptr;
     }
 
-    void* mem = g_UnitPool.Alloc();
-    std::memset(mem, 0, sizeof(BTLUNIT));
-    BTLUNIT* unit = new (mem) BTLUNIT();
+    BTLUNIT* unit = AllocSlot(g_UnitPool);
+    std::memset(static_cast<void*>(unit), 0, sizeof(BTLUNIT));
+    unit = new (unit) BTLUNIT();
     unit->clear();
 
     // FAKE: FAKE_VALUE (docs/FAKES.md): keeps `cmp w22, #0x3f; b.hi` around `g_BattleWork->m_Units[id]`.
@@ -392,9 +405,9 @@ BTLUNIT* BattleUnitEntry(data::ENTRYUNIT* entry) {
     // FAKE: FAKE_VALUE (docs/FAKES.md): stops SimplifyCFG from dropping Find's `name == nullptr || m_Sorted == nullptr` checks.
     FAKE_VALUE(ud0);
     unit->m_UnitData = ud0;
-    unit->m_Kind = unit->m_UnitData->m_Name;
+    unit->m_KindBase = unit->m_UnitData->m_Name;
     unit->m_DataKindId = unit->m_UnitData->m_KindId;
-    unit->m_KindMonosiri = unit->m_UnitData->m_Name;
+    unit->m_Kind = unit->m_UnitData->m_Name;
     unit->m_KindId = unit->m_UnitData->m_KindId;
 
     g_BattleWork->m_UIManager->getUI<ui::UIStatusIcon>();
@@ -405,11 +418,7 @@ BTLUNIT* BattleUnitEntry(data::ENTRYUNIT* entry) {
     for (s32 i = 0; i < 6; i++) {
         StatusChangeInfo& info = unit->m_StatusChangeInfo[i];
         info.m_Status = -1;
-        // FAKE: FAKE_VALUE (docs/FAKES.md): stops InstCombine/DAG from folding the hoisted array base
-        // into &m_StatusChangeInfo[i].m_Strength, keeping `add x8, x19, #off; stp xzr, xzr, [x8]; str wzr, [x8, #0x10]`.
-        void* p = &info.m_Strength;
-        FAKE_VALUE(p);
-        std::memset(p, 0, offsetof(StatusChangeInfo, m_Changed) - offsetof(StatusChangeInfo, m_Strength));
+        std::memset(&info.m_Strength, 0, offsetof(StatusChangeInfo, m_Changed) - offsetof(StatusChangeInfo, m_Strength));
     }
     unit->m_PartyNumber = -1;
 
@@ -419,6 +428,7 @@ BTLUNIT* BattleUnitEntry(data::ENTRYUNIT* entry) {
         unit->m_Rank = static_cast<u8>(pouch::g_PouchData->level);
     }
 
+    unit->m_MovePhase = entry->m_AttackPhase;
     unit->m_UnisonPhaseEvent.m_Func = UnitWork(0);
     unit->m_PhaseEvent.m_Func = UnitWork(0);
     InvalidateContext(unit->m_PhaseEventContext);
@@ -427,7 +437,6 @@ BTLUNIT* BattleUnitEntry(data::ENTRYUNIT* entry) {
     unit->m_AttackEvent.m_Func = UnitWork(0);
     InvalidateContext(unit->m_AttackEventContext);
 
-    unit->m_MovePhase = entry->m_AttackPhase;
     const math::Vec3 entryPos(entry->m_Position);
     unit->m_Position = entryPos;
     SetPositionKeep(unit->m_Pos2e0, entry->m_Position.get_x(), entry->m_Position.get_y(), entry->m_Position.get_z());
@@ -459,20 +468,20 @@ BTLUNIT* BattleUnitEntry(data::ENTRYUNIT* entry) {
     unit->m_BaseMaxFp = ud->m_MaxFp;
     unit->m_MaxFp = unit->m_BaseMaxFp;
     unit->m_Fp = ud->m_MaxFp;
-    unit->m_Token = 0;
-    unit->m_HpGaugeMode = 0;
-    unit->m_HpGaugeFrom = unit->m_Hp;
-    unit->m_HpGaugeTo = unit->m_Hp;
-    unit->m_HpGaugeRateTo = static_cast<f32>(unit->m_Hp) / static_cast<f32>(unit->m_MaxHp);
-    unit->m_HpGaugeRateFrom = unit->m_HpGaugeRateTo;
     unit->m_StatusMg = 1.0f;
     unit->m_BaseStatusMg = 1.0f;
     unit->m_StatusFlags = 0;
     unit->m_ProtectId = -1;
+    unit->m_Token = 0;
+    unit->m_HpGaugeMode = 0;
+    unit->m_HpGaugeFrom = unit->m_Hp;
+    unit->m_HpGaugeTo = unit->m_Hp;
     unit->m_HpGaugeTimer = 0.0f;
     unit->m_HpGaugeTime = 20;
     unit->m_HpGaugeDelayTimer = 0.0f;
     unit->m_HpGaugeDelayTime = 50;
+    unit->m_HpGaugeRateTo = static_cast<f32>(unit->m_Hp) / static_cast<f32>(unit->m_MaxHp);
+    unit->m_HpGaugeRateFrom = unit->m_HpGaugeRateTo;
 
     unit->m_Width = ud->m_Width;
     unit->m_Height = ud->m_Height;
@@ -505,26 +514,28 @@ BTLUNIT* BattleUnitEntry(data::ENTRYUNIT* entry) {
     }
 
     s32 partCount = unit->m_FixData->m_Group;
-    const data::UNITPARTSFIXDATA* partsFix = data::g_UnitPartsFixDataTable.Find(unit->m_FixData->m_Parts);
+    const data::UNITPARTSFIXDATA* partsFixes = data::g_UnitPartsFixDataTable.Find(unit->m_FixData->m_Parts);
     // FAKE: FAKE_VALUE (docs/FAKES.md): stops SimplifyCFG from dropping Find's `name == nullptr || m_Sorted == nullptr` checks.
-    FAKE_VALUE(partsFix);
+    FAKE_VALUE(partsFixes);
 
     UNITPARTS* prev = nullptr;
     s32 partIndex = 0;
-    do {
-        void* partMem = g_PartsPool.Alloc();
-        std::memset(partMem, 0, sizeof(UNITPARTS));
-        UNITPARTS* parts = new (partMem) UNITPARTS();
+    s32 left = partCount;
+    void* partMem;
+    UNITPARTS* parts;
+    const data::UNITPARTSFIXDATA* pf;
+    const data::UNITPARTSFIXDATA* partsFix;
+    while (true) {
+        partsFix = partsFixes++;
+        parts = AllocSlot(g_PartsPool);
+        std::memset(static_cast<void*>(parts), 0, sizeof(UNITPARTS));
+        parts = new (parts) UNITPARTS();
         parts->clear();
 
         if (prev != nullptr) {
             prev->m_Next = parts;
         }
-        // FAKE: FAKE_VALUE (docs/FAKES.md): stops LICM/LSR from hoisting &unit->m_PartsTable[0]
-        // into a spill slot (frame 0x200 -> 0x1f0), keeping `add x8, x19, x8, lsl #3; str x21, [x8, #0x88]`.
-        BTLUNIT* u = unit;
-        FAKE_VALUE(u);
-        u->m_PartsTable[partIndex] = parts;
+        unit->m_PartsTable[partIndex] = parts;
         parts->m_Data = partsFix;
         parts->m_Unit = unit;
         parts->m_Attribute = partsFix->m_Attribute;
@@ -537,7 +548,7 @@ BTLUNIT* BattleUnitEntry(data::ENTRYUNIT* entry) {
         std::memcpy(parts->m_DefenceAttr, data::g_DefenceAttrTable.Find(parts->m_Data->m_DefenceAttr),
                     sizeof(parts->m_DefenceAttr));
 
-        const data::UNITPARTSFIXDATA* pf = parts->m_Data;
+        pf = parts->m_Data;
         parts->m_Width = pf->m_Width;
         parts->m_Height = pf->m_Height;
         parts->m_MoveDirection = 0;
@@ -579,9 +590,12 @@ BTLUNIT* BattleUnitEntry(data::ENTRYUNIT* entry) {
         parts->m_Name = parts->m_Data->m_Name;
 
         prev = parts;
-        partsFix++;
+        if (left <= 1) {
+            break;
+        }
+        left--;
         partIndex++;
-    } while (partIndex < partCount);
+    }
     prev->m_Next = nullptr;
 
     const char* jumpSound = nullptr;
@@ -631,8 +645,21 @@ BTLUNIT* BattleUnitEntry(data::ENTRYUNIT* entry) {
     unit->m_InitEventContext.reset();
     const char* initEvent = unit->m_FixData->m_InitEvent;
     if (initEvent != nullptr && unit->m_ScriptRes.get() != nullptr && HasEventFunction(unit->m_ScriptRes, initEvent)) {
-        as::ContextHandle ctx = RunUnitEvent(unit->m_ScriptRes, unit->m_UnitData->m_ScriptName, unit->m_Id,
-                                             "initialize", unit->m_FixData->m_InitEvent, 0);
+        union ContextSlot {
+            as::ContextHandle h;
+            ContextSlot() {}
+            ~ContextSlot() {}
+        };
+        ContextSlot slot;
+        const char* kind = unit->m_UnitData->m_ScriptName;
+        const char* func = unit->m_FixData->m_InitEvent;
+        // FAKE: FAKE_VALUE (docs/FAKES.md): takes the handle's address before the call, so the copy below reads the
+        // index again after `m_BattleUnitId` is stored (`ldr w11, [sp, #0x90]`).
+        as::ContextHandle* place = &slot.h;
+        FAKE_VALUE(place);
+        as::ContextHandle& ctx = slot.h;
+        new (place) as::ContextHandle(
+            RunUnitEvent(unit->m_ScriptRes, kind, unit->m_Id, "initialize", func, 0));
         ctx->m_BattleUnitId = unit->m_Id;
         unit->m_InitEventContext = ctx;
     }
@@ -1295,9 +1322,10 @@ static inline BTLUNIT* GetFpPayer(BTLUNIT* unit) {
             return mario;
         }
     }
-    // FAKE: FAKE_VALUE (docs/FAKES.md): hides the null so the dereference after the search keeps its null path.
+    // FAKE: FAKE_VALUE_VOLATILE (docs/FAKES.md): hides the null so the dereference after the search keeps its
+    // null path; volatile, so callers in other units do not see getFp and getMaxFp as read-only.
     BTLUNIT* none = nullptr;
-    FAKE_VALUE(none);
+    FAKE_VALUE_VOLATILE(none);
     return none;
 }
 
@@ -1353,6 +1381,21 @@ void UNITPARTS::getPosition(f32* x, f32* y, f32* z) {
     *x = ux + ox * unit->m_FaceDirection;
     *y = uy + oy;
     *z = uz + oz;
+}
+
+bool UNITPARTS::getModelPosition(f32* x, f32* y, f32* z) {
+    if (Model* model = m_Model.get()) {
+        if (ModelPlacement* placement = model->m_Placement) {
+            f32 px = placement->m_Position.get_x();
+            f32 py = placement->m_Position.get_y();
+            f32 pz = placement->m_Position.get_z();
+            *x = px / ui::g_DispScale;
+            *y = py / ui::g_DispScale;
+            *z = pz / ui::g_DispScale;
+            return true;
+        }
+    }
+    return false;
 }
 
 void UNITPARTS::setBakeFadeSrcTexture(const char* material, const char* texture) {
@@ -2526,7 +2569,7 @@ void BTLUNIT::setParamToPouch() {
 bool BattleUnitDelete(BTLUNIT* unit, bool stopScript) {
     s32 slot = 0;
     for (; slot < UNIT_MAX; slot++) {
-        if (g_BattleWork->m_Units[slot] == unit) {
+        if (BattleGetUnitPtr(g_BattleWork, slot) == unit) {
             break;
         }
     }
@@ -2535,7 +2578,8 @@ bool BattleUnitDelete(BTLUNIT* unit, bool stopScript) {
     }
     unit->stopAllEvents();
     if (stopScript) {
-        as::g_Manager->stopScript(unit->m_ScriptRes.getAs<res::ResScript>()->getScript(), true);
+        res::ResHandle& script = unit->m_ScriptRes;
+        as::g_Manager->stopScript(script.getAs<res::ResScript>()->getScript(), true);
     }
     s32 id = unit->m_Id;
     for (s32 i = 0; i < UNIT_MAX; i++) {
@@ -2578,7 +2622,7 @@ bool BattleUnitDelete(BTLUNIT* unit, bool stopScript) {
         g_PartsPool.Free(parts);
         parts = next;
     }
-    g_BattleWork->m_Units[slot] = nullptr;
+    BattleSetUnitPtr(g_BattleWork, slot, nullptr);
     unit->~BTLUNIT();
     g_UnitPool.Free(unit);
     return true;
@@ -3373,7 +3417,7 @@ __attribute__((always_inline)) inline void SetPoseSpeedRateInline(unit::UNITPART
 
 }  // namespace
 
-// 0x71007225c4
+// 0x7100722fb4
 void BattleActionCommandGuardMain(ACWork* ac) {
     data::WeaponAC* defence = data::g_WeaponACTable.Find("MARIO_WEAPON_DEFENCE");
     data::WeaponAC* counter = data::g_WeaponACTable.Find("MARIO_WEAPON_COUNTER");
@@ -3398,34 +3442,38 @@ void BattleActionCommandGuardMain(ACWork* ac) {
             break;
         }
     }
-    if (mario != nullptr) {
-        s32 level = mario->m_BadgeAcDifficult - mario->m_BadgeAcEasy + 3;
-        if (level < 0) {
-            level = 0;
-        }
-        if (level > 5) {
-            level = 6;
-        }
-        s32 gFrames = guardFrames[level];
-        s32 cFrames = counterFrames[level];
-        s32 cMash = counterMashFrames[level];
-        s32 gMash = guardMashFrames[level];
+    if (mario == nullptr) {
+        return;
+    }
 
-        bool canGuard = mario->m_Kind != "UNITKIND_MARIO_KOURA" && mario->m_Status.m_SleepTurn == 0 &&
-                        mario->m_Status.m_StopTurn == 0 && mario->m_Status.m_FreezeTurn == 0 &&
-                        mario->m_Status.m_KoTurn == 0 && !(mario->m_StatusFlags & unit::STATUSFLAG_TURN) &&
-                        mario->m_Hp > 0 && !(mario->m_Attribute & unit::UNITATTR_KouraGuardEnable);
+    s32 level = mario->m_BadgeAcDifficult - mario->m_BadgeAcEasy + 3;
+    if (level < 0) {
+        level = 0;
+    } else if (level > 6) {
+        level = 6;
+    }
+    s32 gFrames = guardFrames[level];
+    s32 cFrames = counterFrames[level];
+    s32 gMash = guardMashFrames[level];
+    s32 cMash = counterMashFrames[level];
+
+    {
+        unit::BTLUNIT* u = mario;
+        bool canGuard = u->m_Kind != "UNITKIND_MARIO_KOURA" && u->m_Status.m_SleepTurn == 0 &&
+                        u->m_Status.m_StopTurn == 0 && u->m_Status.m_FreezeTurn == 0 &&
+                        u->m_Status.m_KoTurn == 0 && !(u->m_StatusFlags & unit::STATUSFLAG_TURN) &&
+                        u->m_Hp > 0 && !(u->m_Attribute & unit::UNITATTR_KouraGuardEnable);
 
         StepGuardTime(ac->m_MarioCounterMashTime);
         StepGuardTime(ac->m_MarioGuardMashTime);
 
         bool cancelGuard = false;
-        u32 dmgDiff = static_cast<u32>(mario->m_DamagePattern) - 0x28;
-        bool active = false;
-        if (!IsRunningEventInline(mario->m_DamageEventContext)) {
+        u32 dmgDiff = static_cast<u32>(u->m_DamagePattern) - 0x28;
+        bool active;
+        if (!IsRunningEventInline(u->m_DamageEventContext)) {
             active = canGuard;
         } else {
-            cancelGuard = (mario->m_UnitFlags & unit::UNITFLAG_DAMAGE_CANCEL_GUARD) != 0;
+            cancelGuard = (u->m_UnitFlags & unit::UNITFLAG_DAMAGE_CANCEL_GUARD) != 0;
             active = (cancelGuard || dmgDiff < 3) && canGuard;
         }
 
@@ -3435,16 +3483,18 @@ void BattleActionCommandGuardMain(ACWork* ac) {
                 if (ac->m_MarioCounterTime <= 0.0f) {
                     ac->m_MarioCounterMashTime =
                         cancelGuard ? static_cast<f32>(cMash) * 0.5f : static_cast<f32>(cMash);
-                    if (!IsRunningEventInline(mario->m_DataEventChildContext) &&
-                        (dmgDiff < 3 || !unit::IsRunningEvent(mario->m_DamageEventContext))) {
-                        unit::UNITPARTS* parts = mario->findBodyParts();
-                        if (mario->m_StatusFlags & unit::STATUSFLAG_DEFEND) {
-                            parts->changePoseType(0x24);
-                        } else if (mario->m_UnitFlags & unit::UNITFLAG_Drain_Pose) {
-                            parts->changePoseType(0x2a);
+                    if (!IsRunningEventInline(u->m_DataEventChildContext) &&
+                        (!unit::IsRunningEvent(as::ContextHandle(u->m_DamageEventContext)) || dmgDiff < 3)) {
+                        if (u->m_StatusFlags & unit::STATUSFLAG_DEFEND) {
+                            u->findBodyParts()->changePoseType(0x24);
                         } else {
-                            parts->m_AnimeFlags = (parts->m_AnimeFlags & ~0x497) | 1;
-                            parts->m_MotionSpeed = 1.0f;
+                            unit::UNITPARTS* parts = u->findBodyParts();
+                            if (u->m_UnitFlags & unit::UNITFLAG_Drain_Pose) {
+                                parts->changePoseType(0x2a);
+                            } else {
+                                parts->m_AnimeFlags = (parts->m_AnimeFlags & ~0x497) | 1;
+                                parts->m_MotionSpeed = 1.0f;
+                            }
                         }
                     }
                 }
@@ -3454,12 +3504,11 @@ void BattleActionCommandGuardMain(ACWork* ac) {
                 if (ac->m_MarioGuardTime <= 0.0f) {
                     ac->m_MarioGuardMashTime =
                         cancelGuard ? static_cast<f32>(gMash) * 0.5f : static_cast<f32>(gMash);
-                    unit::UNITPARTS* parts = mario->findBodyParts();
-                    SetPoseSpeedRateInline(parts, 1.0f);
-                    if (!(mario->m_StatusFlags & unit::STATUSFLAG_DEFEND) &&
-                        (dmgDiff < 3 || !unit::IsRunningEvent(mario->m_DamageEventContext)) &&
-                        !(mario->m_UnitFlags & unit::UNITFLAG_Drain_Pose)) {
-                        unit::UNITPARTS* body = mario->findBodyParts();
+                    SetPoseSpeedRateInline(u->findBodyParts(), 1.0f);
+                    if (!(u->m_StatusFlags & unit::STATUSFLAG_DEFEND) &&
+                        (!unit::IsRunningEvent(as::ContextHandle(u->m_DamageEventContext)) || dmgDiff < 3) &&
+                        !(u->m_UnitFlags & unit::UNITFLAG_Drain_Pose)) {
+                        unit::UNITPARTS* body = u->findBodyParts();
                         body->m_AnimeFlags = (body->m_AnimeFlags & ~0x697) | 0x201;
                         body->m_MotionSpeed = 1.0f;
                     }
@@ -3488,168 +3537,147 @@ void BattleActionCommandGuardMain(ACWork* ac) {
                     }
                 }
                 if (ac->m_GuardLectureMode || ac->m_CounterLectureMode) {
-                    if (wp->m_UIManager->getUI<ui::UIGuard>()->isShow()) {
+                    if (wp->m_UIManager->getUI<ui::UIGuard>()->isReady()) {
                         wp->m_UIManager->getUI<ui::UIGuard>()->start();
                     }
                     guardEnabled = ac->m_GuardLectureMode;
                     counterEnabled = ac->m_CounterLectureMode;
                 }
                 if (ac->m_GuardButtonMode || ac->m_CounterButtonMode) {
-                    if (wp->m_UIManager->getUI<ui::UIGuard>()->isShow()) {
+                    if (wp->m_UIManager->getUI<ui::UIGuard>()->isReady()) {
                         wp->m_UIManager->getUI<ui::UIGuard>()->start();
                     }
                 }
                 if (ac->m_MarioCounterTime <= 0.0f && ac->m_MarioGuardTime <= 0.0f &&
                     counterEnabled && (g_BtlPads[0].m_Trigger[0] & BTLPAD_B)) {
                     ac->m_MarioCounterTime = static_cast<f32>(cFrames);
-                    ac->m_MarioCounterMashTime = static_cast<f32>(defenceMash);
-                    if (!IsRunningEventInline(mario->m_DataEventChildContext)) {
-                        unit::KillEvent(mario->m_DamageEventContext);
-                        mario->m_RotDir = 0.0f;
+                    ac->m_MarioCounterFrames = static_cast<f32>(defenceMash);
+                    if (!IsRunningEventInline(u->m_DataEventChildContext)) {
+                        unit::KillEvent(as::ContextHandle(u->m_DamageEventContext));
+                        u->m_RotDir = 0.0f;
                     }
-                    mario->findBodyParts()->changePoseTypeForceHold(0x36);
+                    u->findBodyParts()->changePoseTypeForceHold(0x36);
                 }
                 if (ac->m_MarioCounterTime <= 0.0f && ac->m_MarioGuardTime <= 0.0f &&
                     guardEnabled && (g_BtlPads[0].m_Trigger[0] & BTLPAD_A)) {
                     ac->m_MarioGuardTime = static_cast<f32>(gFrames);
-                    ac->m_MarioGuardMashTime = static_cast<f32>(defenceMash);
-                    unit::KillEvent(mario->m_DamageEventContext);
-                    if (!(mario->m_UnitFlags & unit::UNITFLAG_Drain_Pose)) {
-                        mario->findBodyParts()->changePoseTypeForce(0x24);
-                        mario->findBodyParts()->setPoseSpeedRate(3.0f);
-                        mario->m_RotDir = 0.0f;
+                    ac->m_MarioGuardFrames = static_cast<f32>(defenceMash);
+                    unit::KillEvent(as::ContextHandle(u->m_DamageEventContext));
+                    if (!(u->m_UnitFlags & unit::UNITFLAG_Drain_Pose)) {
+                        u->findBodyParts()->changePoseTypeForce(0x24);
+                        u->findBodyParts()->setPoseSpeedRate(3.0f);
+                        u->m_RotDir = 0.0f;
                     }
                 }
             }
         }
     }
 
-    unit::BTLUNIT* party = nullptr;
     for (s32 i = 0; i < UNIT_MAX; i++) {
         unit::BTLUNIT* u = wp->m_Units[i];
         if (u != nullptr && !(u->m_UnitFlags & unit::UNITFLAG_NoPartyCharactor) &&
             u->m_KindId == unit::KIND_ID_PARTY && u->m_Belong == unit::BTL_BELONG_PLAYER) {
-            party = u;
-            break;
-        }
-    }
-    if (party == nullptr) {
-        return;
-    }
-    s32 level = mario->m_BadgeAcDifficult - mario->m_BadgeAcEasy + 3;
-    if (level < 0) {
-        level = 0;
-    }
-    if (level > 5) {
-        level = 6;
-    }
-    s32 gFrames = guardFrames[level];
-    s32 cFrames = counterFrames[level];
-    s32 cMash = counterMashFrames[level];
-    s32 gMash = guardMashFrames[level];
+            bool canGuard = u->m_Kind != "UNITKIND_MARIO_KOURA" && u->m_Status.m_SleepTurn == 0 &&
+                            u->m_Status.m_StopTurn == 0 && u->m_Status.m_FreezeTurn == 0 &&
+                            u->m_Status.m_KoTurn == 0 && !(u->m_StatusFlags & unit::STATUSFLAG_TURN) &&
+                            u->m_Hp > 0 && !(u->m_Attribute & unit::UNITATTR_KouraGuardEnable);
 
-    bool canGuard = party->m_Kind != "UNITKIND_MARIO_KOURA" && party->m_Status.m_SleepTurn == 0 &&
-                    party->m_Status.m_StopTurn == 0 && party->m_Status.m_FreezeTurn == 0 &&
-                    party->m_Status.m_KoTurn == 0 && !(party->m_StatusFlags & unit::STATUSFLAG_TURN) &&
-                    party->m_Hp > 0 && !(party->m_Attribute & unit::UNITATTR_KouraGuardEnable);
+            StepGuardTime(ac->m_PartyCounterMashTime);
+            StepGuardTime(ac->m_PartyGuardMashTime);
 
-    StepGuardTime(ac->m_PartyCounterMashTime);
-    StepGuardTime(ac->m_PartyGuardMashTime);
+            bool cancelGuard = false;
+            u32 dmgDiff = static_cast<u32>(u->m_DamagePattern) - 0x28;
+            bool active;
+            if (!IsRunningEventInline(u->m_DamageEventContext)) {
+                active = canGuard;
+            } else {
+                cancelGuard = (u->m_UnitFlags & unit::UNITFLAG_DAMAGE_CANCEL_GUARD) != 0;
+                active = (cancelGuard || dmgDiff < 3) && canGuard;
+            }
 
-    bool cancelGuard = false;
-    u32 dmgDiff = static_cast<u32>(party->m_DamagePattern) - 0x28;
-    if (!IsRunningEventInline(party->m_DamageEventContext)) {
-        if (!canGuard) {
-            return;
-        }
-    } else {
-        cancelGuard = (party->m_UnitFlags & unit::UNITFLAG_DAMAGE_CANCEL_GUARD) != 0;
-        if (!((cancelGuard || dmgDiff < 3) && canGuard)) {
-            return;
-        }
-    }
-    if (ac->m_PartyCounterMashTime > 0.0f || ac->m_PartyGuardMashTime > 0.0f) {
-        return;
-    }
-
-    if (ac->m_PartyCounterTime > 0.0f) {
-        ac->m_PartyCounterTime -= pouch::g_PouchData->fieldTimeStep;
-        if (ac->m_PartyCounterTime <= 0.0f) {
-            ac->m_PartyCounterMashTime =
-                cancelGuard ? static_cast<f32>(cMash) * 0.5f : static_cast<f32>(cMash);
-            if (!IsRunningEventInline(party->m_DataEventChildContext) &&
-                (dmgDiff < 3 || !unit::IsRunningEvent(party->m_DamageEventContext))) {
-                unit::UNITPARTS* parts = party->findBodyParts();
-                if (party->m_StatusFlags & unit::STATUSFLAG_DEFEND) {
-                    parts->changePoseType(0x24);
-                } else if (party->m_UnitFlags & unit::UNITFLAG_Drain_Pose) {
-                    parts->changePoseType(0x2a);
-                } else {
-                    parts->m_AnimeFlags = (parts->m_AnimeFlags & ~0x497) | 1;
-                    parts->m_MotionSpeed = 1.0f;
+            if (active && ac->m_PartyCounterMashTime <= 0.0f && ac->m_PartyGuardMashTime <= 0.0f) {
+                if (ac->m_PartyCounterTime > 0.0f) {
+                    ac->m_PartyCounterTime -= pouch::g_PouchData->fieldTimeStep;
+                    if (ac->m_PartyCounterTime <= 0.0f) {
+                        ac->m_PartyCounterMashTime =
+                            cancelGuard ? static_cast<f32>(cMash) * 0.5f : static_cast<f32>(cMash);
+                        if (!IsRunningEventInline(u->m_DataEventChildContext) &&
+                            (!unit::IsRunningEvent(as::ContextHandle(u->m_DamageEventContext)) || dmgDiff < 3)) {
+                            if (u->m_StatusFlags & unit::STATUSFLAG_DEFEND) {
+                                u->findBodyParts()->changePoseType(0x24);
+                            } else {
+                                unit::UNITPARTS* parts = u->findBodyParts();
+                                if (u->m_UnitFlags & unit::UNITFLAG_Drain_Pose) {
+                                    parts->changePoseType(0x2a);
+                                } else {
+                                    parts->m_AnimeFlags = (parts->m_AnimeFlags & ~0x497) | 1;
+                                    parts->m_MotionSpeed = 1.0f;
+                                }
+                            }
+                        }
+                    }
+                }
+                if (ac->m_PartyGuardTime > 0.0f) {
+                    ac->m_PartyGuardTime -= pouch::g_PouchData->fieldTimeStep;
+                    if (ac->m_PartyGuardTime <= 0.0f) {
+                        ac->m_PartyGuardMashTime =
+                            cancelGuard ? static_cast<f32>(gMash) * 0.5f : static_cast<f32>(gMash);
+                        SetPoseSpeedRateInline(u->findBodyParts(), 1.0f);
+                        if (!(u->m_StatusFlags & unit::STATUSFLAG_DEFEND) &&
+                            (!unit::IsRunningEvent(as::ContextHandle(u->m_DamageEventContext)) || dmgDiff < 3) &&
+                            !(u->m_UnitFlags & unit::UNITFLAG_Drain_Pose)) {
+                            unit::UNITPARTS* body = u->findBodyParts();
+                            body->m_AnimeFlags = (body->m_AnimeFlags & ~0x697) | 0x201;
+                            body->m_MotionSpeed = 1.0f;
+                        }
+                    }
+                }
+                if (wp->m_BattleFlags & BATTLE_FLAG_GUARD) {
+                    bool guardEnabled = true;
+                    bool counterEnabled = true;
+                    if (wp->m_BattleFlags & BATTLEFLAG_BADGE_SWITCH) {
+                        if (wp->m_ACMasterMode == unit::lecture::BTLLECTURE_AC_MASTER_MODE_GUARD) {
+                            counterEnabled = false;
+                        } else if (wp->m_ACMasterMode == unit::lecture::BTLLECTURE_AC_MASTER_MODE_COUNTER) {
+                            guardEnabled = false;
+                        }
+                    }
+                    if (wp->m_UIManager->getUI<ui::UIMessage>()->isOpen()) {
+                        guardEnabled = false;
+                        counterEnabled = false;
+                    } else {
+                        for (msg::Message& msg : msg::g_Manager->m_Messages) {
+                            if (!msg.isSmallTalk()) {
+                                guardEnabled = false;
+                                counterEnabled = false;
+                                break;
+                            }
+                        }
+                    }
+                    if (ac->m_PartyCounterTime <= 0.0f && ac->m_PartyGuardTime <= 0.0f &&
+                        counterEnabled && (g_BtlPads[0].m_Trigger[0] & BTLPAD_B)) {
+                        ac->m_PartyCounterTime = static_cast<f32>(cFrames);
+                        ac->m_PartyCounterFrames = static_cast<f32>(defenceMash);
+                        if (!IsRunningEventInline(u->m_DataEventChildContext)) {
+                            unit::KillEvent(as::ContextHandle(u->m_DamageEventContext));
+                            u->m_RotDir = 0.0f;
+                        }
+                        u->findBodyParts()->changePoseTypeForceHold(0x36);
+                    }
+                    if (ac->m_PartyCounterTime <= 0.0f && ac->m_PartyGuardTime <= 0.0f &&
+                        guardEnabled && (g_BtlPads[0].m_Trigger[0] & BTLPAD_A)) {
+                        ac->m_PartyGuardTime = static_cast<f32>(gFrames);
+                        ac->m_PartyGuardFrames = static_cast<f32>(defenceMash);
+                        unit::KillEvent(as::ContextHandle(u->m_DamageEventContext));
+                        if (!(u->m_UnitFlags & unit::UNITFLAG_Drain_Pose)) {
+                            u->findBodyParts()->changePoseTypeForce(0x24);
+                            u->findBodyParts()->setPoseSpeedRate(3.0f);
+                            u->m_RotDir = 0.0f;
+                        }
+                    }
                 }
             }
-        }
-    }
-    if (ac->m_PartyGuardTime > 0.0f) {
-        ac->m_PartyGuardTime -= pouch::g_PouchData->fieldTimeStep;
-        if (ac->m_PartyGuardTime <= 0.0f) {
-            ac->m_PartyGuardMashTime =
-                cancelGuard ? static_cast<f32>(gMash) * 0.5f : static_cast<f32>(gMash);
-            unit::UNITPARTS* parts = party->findBodyParts();
-            SetPoseSpeedRateInline(parts, 1.0f);
-            if (!(party->m_StatusFlags & unit::STATUSFLAG_DEFEND) &&
-                (dmgDiff < 3 || !unit::IsRunningEvent(party->m_DamageEventContext)) &&
-                !(party->m_UnitFlags & unit::UNITFLAG_Drain_Pose)) {
-                unit::UNITPARTS* body = party->findBodyParts();
-                body->m_AnimeFlags = (body->m_AnimeFlags & ~0x697) | 0x201;
-                body->m_MotionSpeed = 1.0f;
-            }
-        }
-    }
-    if (!(wp->m_BattleFlags & BATTLE_FLAG_GUARD)) {
-        return;
-    }
-    bool guardEnabled = true;
-    bool counterEnabled = true;
-    if (wp->m_BattleFlags & BATTLEFLAG_BADGE_SWITCH) {
-        if (wp->m_ACMasterMode == unit::lecture::BTLLECTURE_AC_MASTER_MODE_GUARD) {
-            counterEnabled = false;
-        } else if (wp->m_ACMasterMode == unit::lecture::BTLLECTURE_AC_MASTER_MODE_COUNTER) {
-            guardEnabled = false;
-        }
-    }
-    if (wp->m_UIManager->getUI<ui::UIMessage>()->isOpen()) {
-        guardEnabled = false;
-        counterEnabled = false;
-    } else {
-        for (msg::Message& msg : msg::g_Manager->m_Messages) {
-            if (!msg.isSmallTalk()) {
-                guardEnabled = false;
-                counterEnabled = false;
-                break;
-            }
-        }
-    }
-    if (ac->m_PartyCounterTime <= 0.0f && ac->m_PartyGuardTime <= 0.0f &&
-        counterEnabled && (g_BtlPads[0].m_Trigger[0] & BTLPAD_B)) {
-        ac->m_PartyCounterTime = static_cast<f32>(cFrames);
-        ac->m_PartyCounterMashTime = static_cast<f32>(defenceMash);
-        if (!IsRunningEventInline(party->m_DataEventChildContext)) {
-            unit::KillEvent(party->m_DamageEventContext);
-            party->m_RotDir = 0.0f;
-        }
-        party->findBodyParts()->changePoseTypeForceHold(0x36);
-    }
-    if (ac->m_PartyCounterTime <= 0.0f && ac->m_PartyGuardTime <= 0.0f &&
-        guardEnabled && (g_BtlPads[0].m_Trigger[0] & BTLPAD_A)) {
-        ac->m_PartyGuardTime = static_cast<f32>(gFrames);
-        ac->m_PartyGuardMashTime = static_cast<f32>(defenceMash);
-        unit::KillEvent(party->m_DamageEventContext);
-        if (!(party->m_UnitFlags & unit::UNITFLAG_Drain_Pose)) {
-            party->findBodyParts()->changePoseTypeForce(0x24);
-            party->findBodyParts()->setPoseSpeedRate(3.0f);
-            party->m_RotDir = 0.0f;
+            break;
         }
     }
 }
@@ -3708,26 +3736,39 @@ static inline __attribute__((always_inline)) s32 CountGuardKeys(ACWork* ac, s32 
             count += (pressed & BTLPAD_A) != 0;
         }
         if (keys & BTLPAD_B) {
-            count += (pressed & BTLPAD_B) != 0;
+            // FAKE: __builtin_annotation (docs/FAKES.md): ranks the B bit after the A bit for Reassociate.
+            count += (__builtin_annotation(pressed, "fake") & BTLPAD_B) != 0;
         }
     }
     return count;
 }
 
 // 0x7100723bd8
-// Stays U (1244 against 1248 bytes): CodeGenPrepare splits the windows' large field offsets into a
-// base made at the entry (main has no split, so &counterFrames stays in x23 there), and the shared
-// count test is a branch in main (cmp #1; b.gt).
 s32 BattleActionCommandCheckDefence(ACWork* ac, unit::BTLUNIT* unit, data::WEAPON* weapon) {
     data::g_WeaponACTable.Find("MARIO_WEAPON_DEFENCE");
-    data::WeaponAC* counterAC = data::g_WeaponACTable.Find("MARIO_WEAPON_COUNTER");
     // The counter window's frames by difficulty.
     s32 counterFrames[7];
+    // FAKE: `Find` written out with the name's hash in the first word of counterFrames (docs/FAKES.md): main
+    // makes one frame address for the search's hash argument and for the counter window's table.
+    u32& hash = reinterpret_cast<u32&>(counterFrames[0]);
+    const snd::fnd::StringFind<data::WeaponAC>& table = data::g_WeaponACTable;
+    data::WeaponAC* counterAC = nullptr;
+    if (table.m_Sorted != nullptr) {
+        hash = snd::fnd::CalcCrc32("MARIO_WEAPON_COUNTER", 0);
+        counterAC = (*table.Search(table.m_Sorted, table.m_Count, hash, "MARIO_WEAPON_COUNTER", 0))->m_Data;
+    }
     for (s32 i = 0; i < 7; i++) {
         counterFrames[i] = counterAC->m_Params[i][0];
     }
     ac->m_ResultACDefence = 0;
+    // FAKE: __builtin_annotation (docs/FAKES.md): keeps &counterFrames in a register from the entry block on.
+    // The assume is its second use, so InstCombine leaves it there.
+    uintptr_t frameAddress = __builtin_annotation(reinterpret_cast<uintptr_t>(counterFrames), "fake");
+    __builtin_assume(frameAddress != 0);
+    const s32* frameTable = reinterpret_cast<const s32*>(frameAddress);
     ACGuardWindow* window = GetGuardWindow(ac, unit);
+    // FAKE: FAKE_VALUE (docs/FAKES.md): stops CodeGenPrepare from splitting the windows' large field offsets.
+    FAKE_VALUE(window);
     s32 level = std::min(6, std::max(0, static_cast<s32>(
                                             static_cast<u32>(unit->m_BadgeAcDifficult - unit->m_BadgeAcEasy) + 3)));
     s32 result = 0;
@@ -3742,7 +3783,7 @@ s32 BattleActionCommandCheckDefence(ACWork* ac, unit::BTLUNIT* unit, data::WEAPO
             goto done;
         }
         // A press in the counter window's frames that missed it is a mash.
-        s32 frames = counterFrames[level];
+        s32 frames = frameTable[level];
         if (frames > 0 && CountCounterKeys(g_BattleWork->m_AC, frames) > 0) {
             result = AC_DEFENCE_MASHED;
         } else {
@@ -3759,19 +3800,32 @@ s32 BattleActionCommandCheckDefence(ACWork* ac, unit::BTLUNIT* unit, data::WEAPO
     } else if (!(window->m_GuardTime <= 0.0f)) {
         result = AC_DEFENCE_GUARD;
     } else {
+        // FAKE: the last frame's last tested bit is counted after the join (docs/FAKES.md): `add w8, w9, w8` there.
+        const s32 lastFrame = AC_GUARD_KEY_HISTORY_MAX - 1;
+        u32 last;
         s32 count;
         // FIXME: BATTLEFLAG_BADGE_SWITCH is the flag main tests; with it the guard and counter
         // lectures count only their own button.
         if ((g_BattleWork->m_BattleFlags & BATTLEFLAG_BADGE_SWITCH) &&
             g_BattleWork->m_ACMasterMode == unit::lecture::BTLLECTURE_AC_MASTER_MODE_GUARD) {
-            count = CountGuardKeys(g_BattleWork->m_AC, AC_GUARD_KEY_HISTORY_MAX, BTLPAD_A);
+            count = CountGuardKeys(g_BattleWork->m_AC, lastFrame, BTLPAD_A);
+            last = g_BattleWork->m_AC->m_GuardInput.m_KeyHistory[lastFrame] / BTLPAD_A;
         } else if ((g_BattleWork->m_BattleFlags & BATTLEFLAG_BADGE_SWITCH) &&
                    g_BattleWork->m_ACMasterMode == unit::lecture::BTLLECTURE_AC_MASTER_MODE_COUNTER) {
-            count = CountGuardKeys(g_BattleWork->m_AC, AC_GUARD_KEY_HISTORY_MAX, BTLPAD_B);
+            count = CountGuardKeys(g_BattleWork->m_AC, lastFrame, BTLPAD_B);
+            last = g_BattleWork->m_AC->m_GuardInput.m_KeyHistory[lastFrame] / BTLPAD_B;
         } else {
-            count = CountGuardKeys(g_BattleWork->m_AC, AC_GUARD_KEY_HISTORY_MAX, BTLPAD_A | BTLPAD_B);
+            count = CountGuardKeys(g_BattleWork->m_AC, lastFrame, BTLPAD_A | BTLPAD_B);
+            count += (g_BattleWork->m_AC->m_GuardInput.m_KeyHistory[lastFrame] & BTLPAD_A) != 0;
+            last = g_BattleWork->m_AC->m_GuardInput.m_KeyHistory[lastFrame] / BTLPAD_B;
         }
-        result = count > 0 ? AC_DEFENCE_MASHED : AC_DEFENCE_NO_PRESS;
+        count = static_cast<s32>(last & 1) + count;
+        // FAKE: __builtin_annotation (docs/FAKES.md): keeps the count > 1 branch apart from the count == 1 select.
+        if (count > 1) {
+            result = AC_DEFENCE_MASHED;
+        } else {
+            result = __builtin_annotation(count, "fake") == 1 ? AC_DEFENCE_MASHED : AC_DEFENCE_NO_PRESS;
+        }
     }
 done:
     ac->m_ResultACDefence = result;

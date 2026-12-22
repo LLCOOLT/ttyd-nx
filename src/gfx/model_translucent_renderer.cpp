@@ -37,8 +37,8 @@ bool ModelTranslucentRenderer::destroy() {
 // 0x7100a885c0
 void ModelTranslucentRenderer::draw(CommandBuffer& buffer) {
     SceneObj* scene = m_Scene;
-    ColorBuffer* colorTarget = *m_ColorTarget;
     element::Manager* elements = scene->m_ElementManager.get();
+    ColorBuffer* colorTarget = *m_ColorTarget;
     scene->waitUpdateTask();
     bool drawn = false;
     for (ModelObj* model : scene->m_Models) {
@@ -66,13 +66,17 @@ void ModelTranslucentRenderer::draw(CommandBuffer& buffer) {
         }
 
         // The model's elements, drawn over the depth they write.
-        buffer.current().ClearDepthStencil(m_DepthTarget->m_Targets.get(), 1.0f, 0,
-                                           nn::gfx::DepthStencilClearMode_DepthStencil, nullptr);
-        const nn::gfx::ColorTargetView* target = colorTarget->m_Targets.get();
-        buffer.current().SetRenderTargets(target != nullptr, &target, m_DepthTarget->m_Targets.get());
+        nn::gfx::DepthStencilView* depth = m_DepthTarget->m_Targets.get();
+        buffer.current().ClearDepthStencil(depth, 1.0f, 0, nn::gfx::DepthStencilClearMode_DepthStencil, nullptr);
+        {
+            const nn::gfx::ColorTargetView* target = colorTarget->m_Targets.get();
+            const nn::gfx::DepthStencilView* depthView = m_DepthTarget->m_Targets.get();
+            s32 count = target != nullptr ? 1 : 0;
+            buffer.current().SetRenderTargets(count, &target, depthView);
+        }
         m_Manager->setScreenViewport(buffer);
         m_Camera->setConstantBuffer(buffer, true, true, false, false);
-        m_Shaders[0]->load(buffer.current());
+        m_Shaders[0]->m_Program->Load(&buffer.current());
         component->bindUniforms(buffer);
         buffer.current().SetRasterizerState(&m_Rasterizer);
         buffer.current().SetBlendState(&m_Blend);
@@ -85,16 +89,21 @@ void ModelTranslucentRenderer::draw(CommandBuffer& buffer) {
 
         // Resolved into the model's own texture.
         component->bindUniforms(buffer);
-        const nn::gfx::ColorTargetView* resolved = component->m_Ctrl->m_Target.m_Texture->m_Targets.get();
-        nvnCommandBufferBarrier(buffer.currentNvn(),
-                                NVN_BARRIER_ORDER_FRAGMENTS_BIT | NVN_BARRIER_INVALIDATE_TEXTURE_BIT);
-        buffer.current().SetRenderTargets(resolved != nullptr, &resolved, nullptr);
-        nn::gfx::DescriptorSlot texture = colorTarget->getSlot();
-        buffer.current().SetTextureAndSampler(0, nn::gfx::ShaderStage_Pixel, texture, m_Sampler.m_Slot);
+        {
+            const nn::gfx::ColorTargetView* resolved = component->m_Ctrl->m_Target.m_Texture->m_Targets.get();
+            nvnCommandBufferBarrier(buffer.currentNvn(),
+                                    NVN_BARRIER_ORDER_FRAGMENTS_BIT | NVN_BARRIER_INVALIDATE_TEXTURE_BIT);
+            const nn::gfx::ColorTargetView* views[1] = {resolved};
+            buffer.current().SetRenderTargets(resolved != nullptr, views, nullptr);
+        }
+        {
+            nn::gfx::DescriptorSlot texture = colorTarget->getSlot();
+            buffer.current().SetTextureAndSampler(0, nn::gfx::ShaderStage_Pixel, texture, m_Sampler.m_Slot);
+        }
         buffer.current().SetBlendState(&m_Blend);
         buffer.current().SetDepthStencilState(&m_NoDepth);
         component->setTargetViewport(buffer);
-        m_Shaders[1]->load(buffer.current());
+        m_Shaders[1]->m_Program->Load(&buffer.current());
         nvnCommandBufferDrawArrays(buffer.currentNvn(), NVN_DRAW_PRIMITIVE_TRIANGLE_STRIP, 0, 4);
         drawn = true;
     }
@@ -103,9 +112,8 @@ void ModelTranslucentRenderer::draw(CommandBuffer& buffer) {
     }
     // Back to the frame buffer.
     {
-        const std::shared_ptr<FrameBuffer>& frame = m_Manager->m_FrameBuffer;
-        buffer.current().SetRenderTargets(frame->m_ColorCount, frame->m_ColorTargets,
-                                          FrameBuffer::SelectDepthTarget(frame->m_Depth.get(), frame->m_SharedDepth));
+        std::shared_ptr<FrameBuffer> frame = m_Manager->m_SharedFrameBuffer;
+        frame->setRenderTargets(buffer);
     }
     m_Renderer->clearDrawCache();
 }

@@ -109,7 +109,10 @@ public:
     s32 m_ColorCount = 0;  // 0x10
     f32 m_ClearColor[4] = {0.0f, 0.0f, 0.0f, 1.0f};  // 0x14: what clearColors clears the first colour buffer to
     u8 pad_24[0x28 - 0x24];
-    std::unique_ptr<ColorBuffer> m_Colors[COLOR_COUNT_MAX];  // 0x28
+    // Every element is spelled out: the zeroing of a default-constructed array goes through a loop, whose
+    // memset address is not inbounds, and the scheduler then orders a make_unique temporary's stores after it.
+    std::unique_ptr<ColorBuffer> m_Colors[COLOR_COUNT_MAX] = {nullptr, nullptr, nullptr, nullptr,
+                                                              nullptr, nullptr, nullptr, nullptr};  // 0x28
     std::unique_ptr<DepthBuffer> m_Depth;                    // 0x68
     // A depth buffer used in place of m_Depth, if set (provisional name).
     DepthBuffer* m_SharedDepth = nullptr;                    // 0x70

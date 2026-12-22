@@ -65,6 +65,10 @@ public:
         m_TextColors[0] = color;
         m_TextColors[1] = color;
     }
+    void SetTextColors(const nn::util::Color4u8& top, const nn::util::Color4u8& bottom) {
+        m_TextColors[0] = top;
+        m_TextColors[1] = bottom;
+    }
     void SetScale(float x, float y) {
         m_ScaleX = x;
         m_ScaleY = y;

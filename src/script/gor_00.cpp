@@ -4,6 +4,7 @@
 #include "as/register.h"
 #include "as/string.h"
 #include "math/interp.h"
+#include "math/math.h"
 #include "math/random.h"
 #include "math/vector.h"
 #include "script/game.h"
@@ -603,34 +604,37 @@ static s32 gundan1000tai_setup() {
 // pushed apart as gundan1000tai_hosei does.
 // 0x7100673ca0
 static void gundan1000tai_init() {
-    wld::fld::nannpc::Work& work = wld::fld::nannpc::g_Work;
-    for (s64 i = 0; i < work.tableSize; i++) {
-        wld::fld::nannpc::NanNpc* npc = &work.table[i];
+    for (s64 i = 0; i < wld::fld::nannpc::g_Work.tableSize; i++) {
+        wld::fld::nannpc::NanNpc* npc = &wld::fld::nannpc::g_Work.table[i];
         f32 radius = static_cast<f32>(math::Randi(0, 179) + 120) * 0.1f;
         f32 angle = static_cast<f32>(math::Randi(0, 359)) * 6.2831855f / 360.0f;
-        f32 destX = 0.9f * (radius * nn::util::SinEst(angle)) + 0.0f + s_SuifuBasePos.get_x();
-        bool right = destX >= s_SuifuBasePos.get_x() + 3.0f;
-        f32 startX = s_SuifuBasePos.get_x() + (right ? 34.0f : -28.0f);
-        npc->hpos.Set(destX, s_SuifuBasePos.get_y() + 1.5f,
-                      s_SuifuBasePos.get_z() + (0.5f * (radius * nn::util::CosEst(angle)) + -30.0f));
-        npc->dir = right ? 270.0f : 90.0f;
+        f32 sin = math::SinRad(angle);
+        f32 cos = math::CosRad(angle);
+        math::Vec3 hpos(0.9f * (radius * sin) + 0.0f + s_SuifuBasePos.get_x(), s_SuifuBasePos.get_y() + 1.5f,
+                        (0.5f * (radius * cos) + -30.0f) + s_SuifuBasePos.get_z());
+        npc->hpos = hpos;
+        bool left = hpos.get_x() < s_SuifuBasePos.get_x() + 3.0f;
+        f32 startX = s_SuifuBasePos.get_x() + (left ? -28.0f : 34.0f);
+        npc->dir = left ? 90.0f : 270.0f;
         f32 startRadius = static_cast<f32>(math::Randi(0, 99)) * 0.1f;
         f32 startAngle = static_cast<f32>(math::Randi(0, 359)) * 6.2831855f / 360.0f;
+        f32 startSin = math::SinRad(startAngle);
+        f32 startCos = math::CosRad(startAngle);
+        npc->pos.Set(startX + startRadius * startSin + s_SuifuBasePos.get_x(), s_SuifuBasePos.get_y() + 1.5f,
+                     (startRadius * startCos + -30.0f) + s_SuifuBasePos.get_z());
         npc->update = gor_00::updateGundanGatherNpc;
         npc->mode = 0;
         npc->slot = static_cast<s32>(i);
-        npc->pos.Set(startX + startRadius * nn::util::SinEst(startAngle) + s_SuifuBasePos.get_x(),
-                     s_SuifuBasePos.get_y() + 1.5f,
-                     s_SuifuBasePos.get_z() + startRadius * nn::util::CosEst(startAngle) + -30.0f);
     }
-    for (s64 i = 0; i < work.tableSize; i++) {
-        math::Vec3& a = work.table[i].hpos;
-        for (s64 j = 0; j < work.tableSize; j++) {
+    for (s32 i = 0; i < wld::fld::nannpc::g_Work.tableSize; i++) {
+        wld::fld::nannpc::NanNpc* npc = &wld::fld::nannpc::g_Work.table[i];
+        for (s32 j = 0; j < wld::fld::nannpc::g_Work.tableSize; j++) {
             if (j == i) {
                 continue;
             }
-            math::Vec3& b = work.table[j].hpos;
-            if (std::fabs(a.get_x() - b.get_x()) >= 2.5f || std::fabs(a.get_z() - b.get_z()) > 0.1f) {
+            math::Vec3& a = npc->hpos;
+            math::Vec3& b = wld::fld::nannpc::g_Work.table[j].hpos;
+            if (std::fabs((a - b).get_x()) >= 2.5f || std::fabs(a.get_z() - b.get_z()) > 0.1f) {
                 continue;
             }
             if (a.get_z() > b.get_z()) {

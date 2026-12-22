@@ -96,8 +96,10 @@ void JoyVibration::setStrength(s32 level) {
     s32 index = level + 2;
     const f32* high = index >= 0 && index < 4 ? &STRENGTH_GAINS[index] : &m_Modulation.gainHigh;
     const f32* low = index >= 0 && index < 4 ? &STRENGTH_GAINS[index] : &m_Modulation.gainLow;
-    m_Modulation.gainLow = *low;
-    m_Modulation.gainHigh = *high;
+    f32 gainLow = *low;
+    f32 gainHigh = *high;
+    m_Modulation.gainLow = gainLow;
+    m_Modulation.gainHigh = gainHigh;
     m_Left.m_Connection.SetModulation(m_Modulation);
     m_Right.m_Connection.SetModulation(m_Modulation);
 }

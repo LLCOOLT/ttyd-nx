@@ -796,22 +796,30 @@ static bool CallBattle(NpcHandle handle, s32 encount_type, s32 attack_type, s32 
         Npc* target = handle.get();
         // As in the zombie state: the entry is read through the out-of-line GetHandleObject (inlined
         // only at link time), and the index is bumped before the match test, so the loop is not
-        // rotated and the found exit carries i - 1 into the after-loop test.
+        // rotated and the found exit carries index - 1 into the after-loop test.
+        // FAKE: (docs/FAKES.md) the index lives beside an empty handle passed to GetHandleObject, so it
+        // stays in memory until the link inlines that call; the loop bound max(count, 0) is then made
+        // after at()'s size, as in main.
+        struct {
+            NpcHandle none;
+            s64 index;
+        } search;
+        util::GetHandleObject(search.none);
         s32 count = static_cast<s32>(wld::fld::npc::g_Manager->m_BattleEntries.size());
-        s32 i = 0;
+        search.index = 0;
         for (;;) {
-            if (i >= count) {
+            if (static_cast<s32>(search.index) >= count) {
                 break;
             }
-            Npc* p = util::GetRegistered(
-                static_cast<Npc*>(util::GetHandleObject(wld::fld::npc::g_Manager->m_BattleEntries.at(i))));
-            i++;
+            Npc* p = util::GetRegistered(static_cast<Npc*>(
+                util::GetHandleObject(wld::fld::npc::g_Manager->m_BattleEntries.at(search.index))));
+            search.index++;
             if (p == target) {
-                i--;
+                search.index--;
                 break;
             }
         }
-        if (static_cast<s64>(i) >= count) {
+        if (search.index >= count) {
             wld::fld::g_Manager->m_NpcManager->entryBattle(handle.get(), encount_type, attack_type, encount_flag);
             // SetBattleNpc written out: main reads the NPC manager before the handle's fields here,
             // where the shared helper's promoted reference argument puts them first.

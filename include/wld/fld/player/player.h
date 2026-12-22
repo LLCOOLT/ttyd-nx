@@ -188,6 +188,7 @@ const u32 ACTION_HIP_ATTACK = 0x10;  // set as the hip attack lands, cleared by 
 // Bits of Flags::event (the script's EVENT_* constants).
 const u32 EVENT_DAMAGE_PARAM = 0x100000;          // EVENT_SET_DAMAGE_PARAM
 const u32 EVENT_DAMAGE_PARAM_REQUEST = 0x200000;  // EVENT_SET_DAMAGE_PARAM_REQUEST
+const u32 ACTION_YOSHI_RIDE_FALL = 0x10000;  // Player::isYoshiRideFall
 const u32 ACTION_PARTY_NO_CALL = 0x800;  // party::Party::canBeCalled fails while set
 const u32 EVENT_FLAG_CAMERA_NO_SHIFT = 0x800;  // EVENT_CAMERA_NO_SHIFT
 
@@ -200,7 +201,8 @@ const u32 OUTSIDE_NO_TOUCH_ITEM = 0x100;
 struct ActionParam {
     u8 pad_0[0x18];
     u32 hammerEndFrames;  // 0x18
-    u8 pad_1c[0x20 - 0x1c];
+    // 0x1c (1.5f): from where the hammer's swing meets walls when nothing is near (HitHammerMesh; name invented).
+    f32 hammerReachFrame;
     f32 stopTime;  // 0x20: SystemCtrl::stopTime while the stick is held out
     u32 ototoCount;  // 0x24: frames on an edge (SystemCtrl::edgeCount) before the Ototo state
     u32 ototoWait;        // 0x28: frames in Ototo before returning to Stay
@@ -945,6 +947,8 @@ public:
     }
     // The paper mode is `type` (chr::PERA_*).
     bool isPeraType(s32 type) const { return m_Pera->m_Type == type; }
+    // The paper mode is the slit mode (Party::checkSlitMode; no copy in main, the name is invented).
+    bool isPeraSlit() const;
     // The state machine's state, -1 when it has none.
     s32 getStateId() const {
         State* state = m_StateManager->m_Current;
@@ -997,12 +1001,13 @@ public:
         if (!m_SystemCtrl->blinkBusy) {
             Blink& blink = m_Blink;
             s32 interval = frame > 60 ? 3 : 1;
+            s32 period = interval * 2;
             blink.mode = BLINK_MODE_SCRIPT;
             blink.frame = 0;
+            blink.period = period;
             blink.interval = interval;
-            blink.period = interval * 2;
-            blink.timer = 0;
             blink.enabled = true;
+            blink.timer = 0;
         }
     }
     // Ends the blinking (player::EndBlink).
@@ -1012,10 +1017,10 @@ public:
         m_SystemCtrl->blinkCount = 0;
         if (m_Blink.mode == BLINK_MODE_SCRIPT) {
             m_StyleFlags &= ~chr::STYLE_BLINK;
-            m_Blink.enabled = false;
             m_HouseOut = true;
             m_Blink.mode = BLINK_MODE_END;
             m_Blink.timer = 0;
+            m_Blink.enabled = false;
             m_Blink.frame = 0;
             m_Blink.interval = 0;
             m_Blink.period = 0;
@@ -1092,6 +1097,10 @@ public:
     void applyYoshiColor();                        // 0x710053a090
     math::Vec3 getRecoverPos();                    // 0x710052e66c
     void setDisableJump(bool disable);
+    bool isDisableJump() const;
+    bool isDisableAccess() const;
+    bool isDisableWalk() const;
+    bool isDisableHammer() const;
     bool isDisableMoveStickX() const;
     bool isDisableMoveStickY() const;
     bool isStar() const;
@@ -1099,6 +1108,8 @@ public:
     bool isYoshiRide() const;
     // Mario carries Bobbery's barrel (style "MarioBarrelLift"; player::IsBarrelLift). The same file.
     bool isBarrelLift() const;
+    // The fall off Yoshi (the script's ACTION_YOSHI_RIDE_FALL). The same file.
+    bool isYoshiRideFall() const;
     void setDisableMenu(bool disable, bool withShortcut);
     void setDisableMoveX(bool negative, bool positive);
     void setDisableMoveStickX(bool disable);
@@ -1114,11 +1125,8 @@ public:
     void setDisableSysAnime(bool disable);
     void setUsePushAnime(bool pushanime);
     // Not in the background and not Bowser in a 2D stage.
-    bool isPlainStage() const {
-        s32 type = m_Pera->m_Type;
-        bool koopa = m_Koopa2D;
-        return type != chr::PERA_BACKGROUND && !koopa;
-    }
+    // Out of line in src/wld/fld/player/player.cpp: other units inline it only at the link (Stay::enter).
+    bool isPlainStage() const;
     // The model has animations and plays `name` now.
     bool isAnime(const char* name) const {
         return m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[0] != nullptr &&

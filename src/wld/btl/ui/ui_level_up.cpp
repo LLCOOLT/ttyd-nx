@@ -37,11 +37,9 @@ namespace ui {
 // FAKE: noinline (docs/FAKES.md): main's Manager::createUIs calls it out of line.
 // 0x71007e03c0
 __attribute__((noinline)) UILevelUp::UILevelUp(Manager* manager)
-    : UIBase(manager), m_Trans(nullptr) {
-    m_SelectIndex = LEVEL_UP_SELECT_NONE;
-    m_Layout = nullptr;
+    : UIBase(manager), m_Layout(nullptr), m_Trans(nullptr), m_SelectObjects{},
+      m_SelectIndex(LEVEL_UP_SELECT_NONE), m_State(LEVEL_UP_STATE_NONE) {
     std::strcpy(m_Name, "UILevelUp");
-    m_State = LEVEL_UP_STATE_NONE;
 }
 
 // The stage object called `name` (main inlines StageWork::findObject without its bound).
@@ -75,7 +73,7 @@ static inline __attribute__((always_inline)) void ChangeLight(mobj::MobjHandle& 
     if (light.get() == nullptr) {
         return;
     }
-    light->changeAnime(name, 0.0f, 0, false, false);
+    light->changeAnime(name, 0, 0.0f, false, false);
     light->changeLightAnime(name, 0);
 }
 
@@ -127,7 +125,7 @@ static inline __attribute__((always_inline)) void UpdateLight(mobj::MobjHandle& 
     } else {
         return;
     }
-    object->changeAnime(next, 0.0f, 0, false, false);
+    object->changeAnime(next, 0, 0.0f, false, false);
     mobj::Mobj* lit = light.get();
     if (keepNullPaths) {
         FAKE_VALUE(lit); // FAKE: main keeps the checked get's null paths for the HP light call
@@ -255,17 +253,20 @@ void UILevelUp::draw() {
             object.m_Panel->get()->hide();
             continue;
         }
-        math::Vec3 pos(object.m_Position.get_x(), object.m_Position.get_y(), object.m_Position.get_z());
+        // FAKE: the block's position and the panel's are lane shuffles written out over one base with
+        // only x and w set (docs/FAKES.md).
+        math::Vec3 pos = object.m_Position;
+        float32x4_t xw = vsetq_lane_f32(0.0f, __builtin_shufflevector(pos._v, pos._v, 0, -1, -1, -1), 3);
         f32 y = pos.get_y();
-        object.m_Layer->m_Position = pos;
+        object.m_Layer->m_Position._v = __builtin_shufflevector(xw, pos._v, 0, 5, 6, 3);
         object.m_Layer->m_Scale = object.m_Scale * object.m_ScaleRate;
-        auto scaleRate = object.m_ScaleRate;
         object.m_Layer->show();
         // The panel stands under the block, raised by the bounce.
-        object.m_Panel->get()->m_Position = math::Vec3(pos.get_x(), y - 3.0f + object.m_Bounce, pos.get_z());
+        object.m_Panel->get()->m_Position._v =
+            vsetq_lane_f32(pos.get_z(), vsetq_lane_f32(y - 3.0f + object.m_Bounce, xw, 1), 2);
         mobj::Mobj* panel = object.m_Panel->get();
         static const math::Vec3 s_One(nn::util::Vector3f::ConstantOne);
-        panel->m_Scale = s_One * scaleRate;
+        panel->m_Scale = s_One * object.m_ScaleRate;
         object.m_Panel->get()->show();
         if (i == LEVEL_UP_SELECT_HP) {
             object.m_Layer->setText("Battle_LvUp_Block_01", "Txt_HP", 0x10004, 1.0f);
@@ -334,7 +335,7 @@ void UILevelUp::startEntryClose() {
     snd::se::Play("", "SE_BTL_CMN_LvUp_Caption", snd::Fade(0.0f), 50.0f, 1.0f);
     // The curtain comes down.
     StageObject* curtain = FindStageObject("curtain_b");
-    curtain->m_Mobj.operator->()->changeAnime("閉じる", 0.0f, 0, true, false);
+    curtain->m_Mobj.operator->()->changeAnime("閉じる", 0, 0.0f, true, false);
     curtain->m_Flags &= ~STAGE_OBJECT_FLAG_HIDE;
     snd::se::Play("", "SE_BTL_CMN_LvUp_Curtain_Close", snd::Fade(0.0f), 0.0f, 1.0f);
     g_BattleWork->m_StageData->changeSubRenderParams("C1", 500.0f);
@@ -367,27 +368,27 @@ void UILevelUp::startEntryOpen() {
     hpObject.m_Value = pouch::g_PouchData->maxHp;
     hpObject.m_NextValue = pouch->maxHpBase >= 200 ? hpObject.m_Value : hpObject.m_Value + 5;
     hpObject.m_Layer->changeAnime("Result_LvUp_Unit_Default", 1, 0, 0.0f);
-    (*hpObject.m_Panel)->changeAnime("静止", 0.0f, 1, false, false);
+    (*hpObject.m_Panel)->changeAnime("静止", 1, 0.0f, false, false);
     SelectObject& fpObject = m_SelectObjects[LEVEL_UP_SELECT_FP];
     fpObject.m_State = LEVEL_UP_OBJECT_STATE_NONE;
     hpObject.m_ScaleRate = 1.0f;
     fpObject.m_Value = pouch::g_PouchData->maxFp;
     fpObject.m_NextValue = pouch->maxFpBase >= 200 ? fpObject.m_Value : fpObject.m_Value + 5;
     fpObject.m_Layer->changeAnime("Result_LvUp_Unit_Default", 1, 0, 0.0f);
-    (*fpObject.m_Panel)->changeAnime("静止", 0.0f, 1, false, false);
+    (*fpObject.m_Panel)->changeAnime("静止", 1, 0.0f, false, false);
     fpObject.m_ScaleRate = 1.0f;
     SelectObject& bpObject = m_SelectObjects[LEVEL_UP_SELECT_BP];
     bpObject.m_State = LEVEL_UP_OBJECT_STATE_NONE;
     bpObject.m_Value = pouch->maxBp;
     bpObject.m_NextValue = bpObject.m_Value >= 99 ? bpObject.m_Value : bpObject.m_Value + 3;
     bpObject.m_Layer->changeAnime("Result_LvUp_Unit_Default", 1, 0, 0.0f);
-    (*bpObject.m_Panel)->changeAnime("静止", 0.0f, 1, false, false);
+    (*bpObject.m_Panel)->changeAnime("静止", 1, 0.0f, false, false);
     bpObject.m_ScaleRate = 1.0f;
     m_SelectIndex = LEVEL_UP_SELECT_NONE;
     command->m_LvupDispFlags |= 8;
     // The curtain goes up.
     StageObject* curtain = FindStageObject("curtain_b");
-    curtain->m_Mobj->changeAnime("開く", 0.0f, 0, true, false);
+    curtain->m_Mobj->changeAnime("開く", 0, 0.0f, true, false);
     curtain->m_Flags &= ~STAGE_OBJECT_FLAG_HIDE;
     snd::se::Play("", "SE_BTL_CMN_LvUp_Curtain_Open", snd::Fade(0.0f), 0.0f, 1.0f);
     g_BattleWork->m_StageData->changeSubRenderParams("C2", 500.0f);
@@ -399,7 +400,7 @@ void UILevelUp::startEntryOpen() {
         *m_Lights[LEVEL_UP_SELECT_FP] = FindMobj("lvup_light_select_fp");
         *m_Lights[LEVEL_UP_SELECT_BP] = FindMobj("lvup_light_select_bp");
         for (s32 i = 0; i < LEVEL_UP_SELECT_MAX; i++) {
-            (*m_Lights[i])->changeAnime("C1", 0.0f, 0, false, false);
+            (*m_Lights[i])->changeAnime("C1", 0, 0.0f, false, false);
         }
         for (s32 i = 0; i < LEVEL_UP_SELECT_MAX; i++) {
             (*m_Lights[i])->changeLightAnime("C1", 0);
@@ -466,7 +467,7 @@ void UILevelUp::selectFP() {
         }
     }
     if (light != nullptr) {
-        (*light)->changeAnime("C2_OFF_C1", 0.0f, 0, false, false);
+        (*light)->changeAnime("C2_OFF_C1", 0, 0.0f, false, false);
         (*light)->changeLightAnime("C2_OFF_C1", 0);
     }
     m_SelectIndex = LEVEL_UP_SELECT_FP;
@@ -494,7 +495,7 @@ void UILevelUp::startSelectMove() {
         return;
     }
     // The decided object's panel turns; the layout moves back to the middle.
-    (*m_SelectObjects[m_SelectIndex].m_Panel)->changeAnime("回転", 0.0f, 1, false, false);
+    (*m_SelectObjects[m_SelectIndex].m_Panel)->changeAnime("回転", 1, 0.0f, false, false);
     if (m_SelectIndex == LEVEL_UP_SELECT_HP) {
         m_Layout->changeAnime("Result_LvUp_Layout_Select_HPtoFP", 0, 0, 0.0f);
     } else if (m_SelectIndex == LEVEL_UP_SELECT_BP) {

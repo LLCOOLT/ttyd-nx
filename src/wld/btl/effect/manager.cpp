@@ -104,8 +104,8 @@ static inline void AssignHeadFirst(eft::Handle& dst, const eft::Handle& src) {
 }
 
 // 0x71007ad14c
-EffectHandle Entry(f32 scale, Manager* owner, const char* name, const char* label, const math::Vec3& pos,
-                   const math::Vec3& rot) {
+EffectHandle Entry(Manager* owner, const char* name, const char* label, const math::Vec3& pos,
+                   f32 scale, const math::Vec3& rot) {
     Effect* effect = new (owner->m_Alloc.Alloc()) Effect(owner);
     std::strcpy(effect->m_Name, name);
     std::strcpy(effect->m_Label, label);

@@ -70,7 +70,7 @@ static void StartSwing(Player* player, s32 level) {
 void HammerKaiten::enter(Player* player) {
     player->setDirFromCamera(true);
     player->applyDir(true, false);
-    player->changeAnime("睨む", 0.0f, 0, false, false);
+    player->changeAnime("睨む", 0, 0.0f, false, false);
     m_Se = player->playSE("V_MAR_HammarR", 1.0f, 0.0f);
     player->m_StatusFlags = (player->m_StatusFlags & 0xffffff78) | chr::STATUS_GROUND;
     player->m_Flags->action |= 0x2;
@@ -98,16 +98,16 @@ void HammerKaiten::update(Player* player) {
         }
         if (turns >= 0.5f) {
             m_Step = 1;
-            player->changeAnime(s_KaitenStartAnime[GetHammerLevel() - 1].name, 0.0f, 0, false, false);
+            player->changeAnime(s_KaitenStartAnime[GetHammerLevel() - 1].name, 0, 0.0f, false, false);
             SetCameraBlend(1);
         }
     }
     if (m_Step == 1) {
         if (player->getAnimeFrame(0) >= player->getAnimeEndFrame(0)) {
-            player->changeAnime(s_KaitenLv1Anime[GetHammerLevel() - 1].name, 0.0f, 0, false, false);
+            player->changeAnime(s_KaitenLv1Anime[GetHammerLevel() - 1].name, 0, 0.0f, false, false);
         }
         if (charge >= m_MaxSpin * 0.5f) {
-            player->changeAnime(s_KaitenLv1ChargeAnime[GetHammerLevel() - 1].name, 0.0f, 0, false, false);
+            player->changeAnime(s_KaitenLv1ChargeAnime[GetHammerLevel() - 1].name, 0, 0.0f, false, false);
             SetCameraBlend(2);
             m_Step++;
         }
@@ -117,10 +117,10 @@ void HammerKaiten::update(Player* player) {
     }
     if (m_Step == 2) {
         if (player->getAnimeFrame(0) >= player->getAnimeEndFrame(0)) {
-            player->changeAnime(s_KaitenLv2Anime[GetHammerLevel() - 1].name, 0.0f, 0, false, false);
+            player->changeAnime(s_KaitenLv2Anime[GetHammerLevel() - 1].name, 0, 0.0f, false, false);
         }
         if (charge >= m_MaxSpin) {
-            player->changeAnime(s_KaitenLv2ChargeAnime[GetHammerLevel() - 1].name, 0.0f, 0, false, false);
+            player->changeAnime(s_KaitenLv2ChargeAnime[GetHammerLevel() - 1].name, 0, 0.0f, false, false);
             SetCameraBlend(3);
             m_Step++;
         }
@@ -132,7 +132,7 @@ void HammerKaiten::update(Player* player) {
         return;
     }
     if (player->getAnimeFrame(0) >= player->getAnimeEndFrame(0)) {
-        player->changeAnime(s_KaitenLv3Anime[GetHammerLevel() - 1].name, 0.0f, 0, false, false);
+        player->changeAnime(s_KaitenLv3Anime[GetHammerLevel() - 1].name, 0, 0.0f, false, false);
     }
     if (!(hid::g_Manager->m_PadHold & PAD_HAMMER)) {
         StartSwing(player, 3);
@@ -152,7 +152,7 @@ void HammerKaiten::postCollision(Player* player) {
 void HammerKaiten::exit(Player* player) {
     if (!player->m_InDamageEvent && !Player::isRunning(player->m_DamageEvent) &&
         !Player::isRunning(player->m_SystemCtrlEvent)) {
-        player->changeAnime("静止", 0.0f, 0, false, false);
+        player->changeAnime("静止", 0, 0.0f, false, false);
     }
     player->m_Flags->action &= ~0x2u;
     cam::CharacterBlend* blend = g_Wld->m_CamManager->m_CharacterBlend;

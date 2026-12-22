@@ -11,7 +11,7 @@ namespace models {
 // 0x7100271ccc
 FillObj::~FillObj() {
     Manager* manager = g_Manager;
-    m_VertexState.Finalize(&manager->m_Device);
+    m_VertexState.m_State.Finalize(&manager->m_Device);
     nn::gfx::Device* device = &g_Manager->m_Device;
     m_ConstantBuffer.finalize();
     m_IndexBuffer.Finalize(device);
@@ -20,7 +20,7 @@ FillObj::~FillObj() {
     manager = g_Manager;
     m_DepthStencilState.Finalize(&manager->m_Device);
     manager = g_Manager;
-    m_BlendState.Finalize(&manager->m_Device);
+    m_BlendState.m_State.Finalize(&manager->m_Device);
     m_Memory->destroy();
 }
 
@@ -38,20 +38,8 @@ bool FillObj::collect(element::Manager& manager, CollectType type) const {
     return true;
 }
 
-// 0x7100271618
-FillObj::FillObj(Manager* manager, SceneObj* scene, const char* const& name)
-    : ModelObj(manager, scene, name), m_ConstantBuffer() {
-    m_Color = nn::util::Color4f::ConstantBlack;
-    m_Unk7c0 = 0;
-    m_Shader = nullptr;
-
-    GpuMemory::InitArg memoryArg;
-    memoryArg.m_Name = "Pool_FillObj";
-    memoryArg.m_PoolProperty = 0x22;
-    memoryArg.m_Size = 0x1000;
-    m_Memory = new GpuMemory(m_Manager, memoryArg);
-    m_Manager->addGpuMemory(m_Memory);
-
+// Inlined into the constructor.
+inline void FillObj::initializeStates() {
     {
         nn::gfx::BlendStateInfo info = {};
         info.SetDefault();
@@ -63,8 +51,9 @@ FillObj::FillObj(Manager* manager, SceneObj* scene, const char* const& name)
         target.SetSourceColorBlendFactor(nn::gfx::BlendFactor_SourceAlpha);
         target.SetDestinationColorBlendFactor(nn::gfx::BlendFactor_OneMinusSourceAlpha);
         info.SetBlendTargetStateInfoArray(&target, 1);
-        m_BlendState.SetMemory(m_BlendStateMemory, nn::gfx::BlendState::GetRequiredMemorySize(info));
-        m_BlendState.Initialize(&g_Manager->m_Device, info);
+        nn::gfx::Device* device = &g_Manager->m_Device;
+        m_BlendState.m_State.SetMemory(m_BlendState.m_Memory, nn::gfx::BlendState::GetRequiredMemorySize(info));
+        m_BlendState.m_State.Initialize(device, info);
     }
     {
         nn::gfx::DepthStencilStateInfo info = {};
@@ -74,33 +63,34 @@ FillObj::FillObj(Manager* manager, SceneObj* scene, const char* const& name)
         m_DepthStencilState.Initialize(&g_Manager->m_Device, info);
     }
     {
+        nn::gfx::Device* device = &g_Manager->m_Device;
         nn::gfx::RasterizerStateInfo info = {};
         info.SetDefault();
-        info.SetCullMode(nn::gfx::CullMode_None);
+        info.SetCullMode(nn::gfx::CullMode_Back);
         info.SetPrimitiveTopologyType(nn::gfx::PrimitiveTopologyType_Triangle);
-        info.SetScissorEnabled(true);
-        info.SetDepthClipEnabled(false);
-        m_RasterizerState.Initialize(&g_Manager->m_Device, info);
+        info.SetFillMode(nn::gfx::FillMode_Solid);
+        info.SetScissorEnabled(false);
+        info.SetDepthClipEnabled(true);
+        m_RasterizerState.Initialize(device, info);
     }
 
+    nn::gfx::Device* device = &g_Manager->m_Device;
     m_ConstantBuffer.initialize(m_Memory, 0x70, nn::gfx::GpuAccess_VertexBuffer);
     {
         nn::gfx::BufferInfo info = {};
         info.SetDefault();
+        GpuMemory* memory = m_Memory;
         info.SetSize(0x10);
         info.SetGpuAccessFlags(nn::gfx::GpuAccess_IndexBuffer);
-        size_t align = nn::gfx::Buffer::GetBufferAlignment(&g_Manager->m_Device, info);
-        ptrdiff_t offset = (m_Memory->m_Offset + align - 1) & ~(align - 1);
-        m_Memory->m_Offset = offset + 0x10;
-        m_IndexBuffer.Initialize(&g_Manager->m_Device, info, &m_Memory->m_Pool, offset, 0x10);
-        u32* indices = static_cast<u32*>(m_IndexBuffer.Map());
-        indices[0] = 0;
-        indices[1] = 1;
-        indices[2] = 2;
-        indices[3] = 3;
+        size_t align = nn::gfx::Buffer::GetBufferAlignment(device, info);
+        ptrdiff_t offset = memory->allocate(align, 0x10);
+        m_IndexBuffer.Initialize(device, info, &memory->m_Pool, offset, info.GetSize());
+        static const u32 kIndices[4] = {0, 1, 2, 3};
+        memcpy(m_IndexBuffer.Map(), kIndices, sizeof(kIndices));
         m_IndexBuffer.Unmap();
     }
     {
+        nn::gfx::Device* device = &g_Manager->m_Device;
         nn::gfx::VertexStateInfo info = {};
         info.SetDefault();
         nn::gfx::VertexAttributeStateInfo attributes[2] = {};
@@ -110,18 +100,34 @@ FillObj::FillObj(Manager* manager, SceneObj* scene, const char* const& name)
         attributes[0].SetFormat(nn::gfx::AttributeFormat_32_32_32_Float);
         attributes[0].SetOffset(0);
         attributes[1].SetDefault();
+        attributes[1].SetOffset(0x0c);
         attributes[1].SetShaderSlot(1);
         attributes[1].SetBufferIndex(0);
         attributes[1].SetFormat(nn::gfx::AttributeFormat_32_32_32_32_Float);
-        attributes[1].SetOffset(0x0c);
         nn::gfx::VertexBufferStateInfo buffer = {};
         buffer.SetDefault();
         buffer.SetStride(0x1c);
         info.SetVertexAttributeStateInfoArray(attributes, 2);
         info.SetVertexBufferStateInfoArray(&buffer, 1);
-        m_VertexState.SetMemory(m_VertexStateMemory, nn::gfx::VertexState::GetRequiredMemorySize(info));
-        m_VertexState.Initialize(&g_Manager->m_Device, info, nullptr);
+        m_VertexState.m_State.SetMemory(m_VertexState.m_Memory, nn::gfx::VertexState::GetRequiredMemorySize(info));
+        m_VertexState.m_State.Initialize(device, info, nullptr);
     }
+}
+
+// 0x7100271618
+FillObj::FillObj(Manager* manager, SceneObj* scene, const char* const& name)
+    : ModelObj(*manager, scene, reinterpret_cast<const ModelObj::InitArg&>(name)), m_ConstantBuffer(), m_Unk7c0(0) {
+    m_Color = nn::util::Color4f::ConstantBlack;
+
+    GpuMemory::InitArg memoryArg;
+    memoryArg.m_Name = "Pool_FillObj";
+    memoryArg.m_PoolProperty = 0x22;
+    memoryArg.m_Size = 0x1000;
+    Manager* gfxManager = g_Manager;
+    GpuMemory* memory = new GpuMemory(gfxManager, memoryArg);
+    gfxManager->addGpuMemory(memory);
+    m_Memory = memory;
+    initializeStates();
 
     m_Shader = std::make_shared<Shader>("final", "fill");
     m_Shader->selectProgram();
@@ -129,7 +135,7 @@ FillObj::FillObj(Manager* manager, SceneObj* scene, const char* const& name)
 
 // 0x7100271eb8
 void FillObj::draw(CommandBuffer& buffer) {
-    buffer.current().SetVertexState(&m_VertexState);
+    buffer.current().SetVertexState(&m_VertexState.m_State);
     auto* program = m_Shader->m_Program;
     program->Load(&buffer.current());
     // The full-screen quad as a strip, each vertex in the fill colour.

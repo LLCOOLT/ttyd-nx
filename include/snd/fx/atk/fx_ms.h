@@ -28,9 +28,6 @@ public:
     // Makes filter `index` a peaking equaliser (0x71000ac880).
     void SetPeakingEQ(int index, uint16_t frequency, float q, float gain);
 
-    // Runs one channel pair through filter `index`.
-    void FilterPair(int32_t* left, int32_t* right, const UpdateSamplesArg& arg, int pair, int index, float mix);
-
     // The two filters and their state (class name from RTTI).
     class BiQuad4 {
     public:

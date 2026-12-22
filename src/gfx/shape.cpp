@@ -411,7 +411,7 @@ doneShadow:
 // 0x7100274904
 Shape::~Shape() {
     while (!m_Drawers.empty()) {
-        ShapeDrawer& drawer = m_Drawers.front();
+        ShapeObj& drawer = m_Drawers.front();
         m_Drawers.erase(drawer);
         delete &drawer;
     }

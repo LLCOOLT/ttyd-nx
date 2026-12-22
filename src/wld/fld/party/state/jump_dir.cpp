@@ -25,7 +25,7 @@ void JumpDir::exit(Party* party) {}
 // 0x7100574498
 void JumpDir::enter(Party* party) {
     f32 dir = party->m_Dir;
-    party->changeAnime("ジャンプ", 0.0f, 0, false, false);
+    party->changeAnime("ジャンプ", 0, 0.0f, false, false);
     party->m_Dir = dir;
     // Main copies the collision object and resets the copy (not the object).
     chr::HitObj hitObj(*party->m_HitObj);
@@ -45,7 +45,7 @@ void JumpDir::enter(Party* party) {
     party->m_FollowJump = false;
     party->m_AirTime = 0;
     if (party->m_StyleFlags & chr::STYLE_SLIT_MODE) {
-        party->changeAnime("ジャンプ", 0.0f, 0, false, false);
+        party->changeAnime("ジャンプ", 0, 0.0f, false, false);
         party->m_SlitModel->setAnime("ジャンプ", true);
     }
     party->m_StatusFlags = (party->m_StatusFlags & ~(chr::STATUS_GROUND | chr::STATUS_JUMP | chr::STATUS_FALL)) |

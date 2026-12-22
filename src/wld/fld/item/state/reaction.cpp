@@ -19,7 +19,7 @@ void Reaction::enter(Item* item) {
     if (event != nullptr && event->m_State == as::Context::STATE_RUNNING) {
         return;
     }
-    item->changeAnime("取得", 0.0f, 0, false, false);
+    item->changeAnime("取得", 0, 0.0f, false, false);
 }
 
 void Reaction::update(Item* item) {

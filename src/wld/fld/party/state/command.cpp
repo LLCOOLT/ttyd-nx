@@ -73,11 +73,11 @@ void Command::enter(Party* party) {
         m->m_PartyEvent.reset();
         m->startPartyHelloImmediate();
     }
-    party->changeAnime("静止", 0.0f, 0, false, false);
+    party->changeAnime("静止", 0, 0.0f, false, false);
     party->m_MoveSpeed = 0.0f;
     StopJump(party);
     if ((party->m_StyleFlags & 0x200) != 0) {
-        party->changeAnime("静止", 0.0f, 0, false, false);
+        party->changeAnime("静止", 0, 0.0f, false, false);
         party->m_SlitModel->setAnime("静止", true);
     }
     party->m_StayTime = 0;

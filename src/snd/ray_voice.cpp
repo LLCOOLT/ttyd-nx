@@ -101,8 +101,8 @@ void RayVoice::Trace(Entry& entry, bool immediate) {
     param->SetLpf(occlusion, time);
 }
 
-// 0x710083b58c
-void RayVoice::Add(f32 width, f32 height, f32 strength, Handle& voiceHandle, Handle& actorHandle, s32 count) {
+// 0x710083bf7c
+void RayVoice::Add(Handle& voiceHandle, Handle& actorHandle, f32 width, f32 height, f32 strength, s32 count) {
     if (!m_Enabled) {
         return;
     }
@@ -151,24 +151,28 @@ void RayVoice::Add(f32 width, f32 height, f32 strength, Handle& voiceHandle, Han
         return;
     }
     Entry* entry = &m_Entries[idx];
-    entry->m_Voice = voiceHandle;
+    // FAKE: the voice's handle is copied member by member, with the height of the first point computed
+    // between the load and the store of its serial (docs/FAKES.md): main's instruction order needs
+    // 0.2 to be used first there.
+    u64 serial = voiceHandle.m_Serial;
+    f32 bottom = (height * 0.0f) / 3.0f + 0.2f;
+    entry->m_Voice.m_Serial = serial;
+    entry->m_Voice.m_Index = voiceHandle.m_Index;
     entry->m_Actor = actorHandle;
     entry->m_Height = height;
-    entry->m_Strength = strength;
-    entry->m_PointCount = count;
     entry->m_Width = width;
-    // Three points up the front of the actor and one to each side.
-    f32 front = width * 0.8f + 0.0f;
-    entry->m_Points[0].m_Offset = math::Vec3(0.0f, (height * 0.0f) / 3.0f + 0.2f, front);
-    entry->m_Points[1].m_Offset = math::Vec3(0.0f, height / 3.0f + 0.2f, front);
-    entry->m_Points[2].m_Offset = math::Vec3(0.0f, (height + height) / 3.0f + 0.2f, front);
-    f32 side = width * 0.4f + 0.0f;
-    f32 middle = height * 0.5f + 0.2f;
-    entry->m_Points[3].m_Offset = math::Vec3(-width, middle, side);
-    entry->m_Points[4].m_Offset = math::Vec3(width, middle, side);
+    entry->m_PointCount = count;
+    entry->m_Strength = strength;
     for (s32 i = 0; i < 5; i++) {
         entry->m_Points[i].m_Enabled = 1;
     }
+    // Three points up the front of the actor and one to each side.
+    f32 front = width * 0.8f + 0.0f;
+    entry->m_Points[0].m_Offset = math::Vec3(0.0f, bottom, front);
+    entry->m_Points[1].m_Offset = math::Vec3(0.0f, height / 3.0f + 0.2f, front);
+    entry->m_Points[2].m_Offset = math::Vec3(0.0f, (height + height) / 3.0f + 0.2f, front);
+    entry->m_Points[3].m_Offset = math::Vec3(-width, height * 0.5f + 0.2f, width * 0.4f + 0.0f);
+    entry->m_Points[4].m_Offset = math::Vec3(width, height * 0.5f + 0.2f, width * 0.4f + 0.0f);
     m_Count++;
     Trace(*entry, true);
 }

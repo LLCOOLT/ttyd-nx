@@ -15,6 +15,7 @@
 #include "gfx/util/model.h"
 #include "nn/g3d/g3d_Bounding.h"
 #include "nn/gfx/gfx_Nvn.h"
+#include "nn/util/util_MathTypes.h"
 #include "sys/system.h"
 
 namespace gfx {
@@ -26,11 +27,10 @@ struct ScreenParams {
     f32 m_Alpha;               // 0x00: the opacity with every modifier
     f32 m_Opaque;              // 0x04: 1 when the model is drawn opaque
     f32 pad_08[2];
-    f32 m_AlphaBlendColor[3];  // 0x10
-    f32 m_BlendAlpha;          // 0x1c
-    f32 m_BlendColor[3];       // 0x20
+    nn::util::Float4 m_AlphaBlendColor;  // 0x10: the colour and m_BlendAlpha
+    nn::util::Float3 m_BlendColor;       // 0x20
     f32 pad_2c;
-    f32 m_ScreenMatrix[3][4];  // 0x30: the model's world matrix in the screen rectangle
+    nn::util::FloatColumnMajor4x3 m_ScreenMatrix;  // 0x30: the model's world matrix in the screen rectangle
 };
 
 // m_Uniforms[1]: what the model's own shapes read (beginShape).
@@ -40,10 +40,69 @@ struct AlphaParams {
     f32 pad_08[2];
 };
 
-// The component of kind 0x34, whose class is not known: all calc reads of it is its enabled flag.
-struct Kind34Component : public ModelComponent {
-    bool m_Enabled;  // 0x08
-};
+// nn::util::neon::MatrixInverse4x3 with its steps in the order calc's inlined copy has them.
+static inline float32x4x4_t MatrixInverse4x3Local(float32x4x4_t m) {
+    float32x4_t r1_yzxw = nn::util::neon::VectorSwizzle(
+        m.val[1], nn::util::neon::detail::SwizzleYZ, nn::util::neon::detail::SwizzleXW);
+    float32x4_t r0_r1 = vmulq_f32(m.val[0], r1_yzxw);
+    float32x4_t r2_zxyw = nn::util::neon::VectorSwizzle(
+        m.val[2], nn::util::neon::detail::SwizzleZX, nn::util::neon::detail::SwizzleYW);
+    float32x4_t p0 = vmulq_f32(r0_r1, r2_zxyw);
+    float32x4_t r1_zxyw = nn::util::neon::VectorSwizzle(
+        m.val[1], nn::util::neon::detail::SwizzleZX, nn::util::neon::detail::SwizzleYW);
+    float32x4_t r2_yzxw = nn::util::neon::VectorSwizzle(
+        m.val[2], nn::util::neon::detail::SwizzleYZ, nn::util::neon::detail::SwizzleXW);
+    // FAKE: FAKE_VALUE_FP (docs/FAKES.md): rank r0 after r1_zxyw so Reassociate keeps r1_zxyw * r0.
+    float32x4_t r0 = m.val[0];
+    FAKE_VALUE_FP(r0);
+    float32x4_t p1 = vmulq_f32(vmulq_f32(r1_zxyw, r0), r2_yzxw);
+    float32x4_t detTerm = vsubq_f32(p0, p1);
+    float32x2_t detPair = vpadd_f32(vget_low_f32(detTerm), vget_high_f32(detTerm));
+    float32x2_t det2 = vadd_f32(detPair, vdup_lane_f32(detPair, 1));
+    float32x4_t det4 = vdupq_lane_f32(det2, 0);
+
+    float32x4_t rcp = vrecpeq_f32(det4);
+    rcp = vmulq_f32(rcp, vrecpsq_f32(rcp, det4));
+    float32x4_t rcpStep2 = vrecpsq_f32(rcp, det4);
+    uint32x4_t isZero = vceqq_f32(det4, vdupq_n_f32(0.0f));
+    rcp = vmulq_f32(rcp, rcpStep2);
+
+    float32x4x4_t t;
+    nn::util::neon::MatrixTranspose4x3(&t, r0, m.val[1], m.val[2]);
+    float32x4_t t1_yzxw = nn::util::neon::VectorSwizzle(
+        t.val[1], nn::util::neon::detail::SwizzleYZ, nn::util::neon::detail::SwizzleXW);
+    float32x4_t t2_zxyw = nn::util::neon::VectorSwizzle(
+        t.val[2], nn::util::neon::detail::SwizzleZX, nn::util::neon::detail::SwizzleYW);
+    float32x4_t c0_mul = vmulq_f32(t1_yzxw, t2_zxyw);
+    float32x4_t t2_yzxw = nn::util::neon::VectorSwizzle(
+        t.val[2], nn::util::neon::detail::SwizzleYZ, nn::util::neon::detail::SwizzleXW);
+    float32x4_t t1_zxyw = nn::util::neon::VectorSwizzle(
+        t.val[1], nn::util::neon::detail::SwizzleZX, nn::util::neon::detail::SwizzleYW);
+    float32x4_t c0 = vfmsq_f32(c0_mul, t2_yzxw, t1_zxyw);
+    float32x4_t row0 = vmulq_f32(rcp, c0);
+
+    float32x4_t t0_zxyw = nn::util::neon::VectorSwizzle(
+        t.val[0], nn::util::neon::detail::SwizzleZX, nn::util::neon::detail::SwizzleYW);
+    float32x4_t c1_mul = vmulq_f32(t2_yzxw, t0_zxyw);
+    float32x4_t t0_yzxw = nn::util::neon::VectorSwizzle(
+        t.val[0], nn::util::neon::detail::SwizzleYZ, nn::util::neon::detail::SwizzleXW);
+    float32x4_t c1 = vfmsq_f32(c1_mul, t0_yzxw, t2_zxyw);
+    float32x4_t row1 = vmulq_f32(rcp, c1);
+
+    float32x4_t c2 = vfmsq_f32(vmulq_f32(t1_zxyw, t0_yzxw), t1_yzxw, t0_zxyw);
+    float32x4_t row2 = vmulq_f32(rcp, c2);
+    float32x4_t tr = m.val[3];
+    float32x4_t row3 = vmulq_laneq_f32(vnegq_f32(row0), tr, 0);
+    row3 = vfmsq_laneq_f32(row3, row1, tr, 1);
+    row3 = vfmsq_laneq_f32(row3, row2, tr, 2);
+
+    float32x4x4_t inverse;
+    inverse.val[0] = vreinterpretq_f32_u32(vbicq_u32(vreinterpretq_u32_f32(row0), isZero));
+    inverse.val[1] = vreinterpretq_f32_u32(vbicq_u32(vreinterpretq_u32_f32(row1), isZero));
+    inverse.val[2] = vreinterpretq_f32_u32(vbicq_u32(vreinterpretq_u32_f32(row2), isZero));
+    inverse.val[3] = vreinterpretq_f32_u32(vbicq_u32(vreinterpretq_u32_f32(row3), isZero));
+    return inverse;
+}
 
 }  // namespace
 
@@ -159,16 +218,16 @@ ModelTranslucentComponent::~ModelTranslucentComponent() {
 
 // The screen rectangle is the model's box seen from the camera of the renderer, in the model's
 // space: the eight corners are projected from the eye onto the plane z = 0 and the rectangle is
-// their extent, widened by 1.01 (and by 1.5 for a model with an active component of kind 0x34).
-// Incomplete: that component also needs the target of its +0x10 to be hidden (a virtual call) or
-// to have its byte 0x940 set; only its enabled flag is tested here (the function stays U).
-// 0x7100a89d08
+// their extent, widened by 1.01 (and by 1.5 for a model with an active tessellation component whose
+// yflip bit 4 is set or that is not batched).
+// 0x7100a8a6f8
 void ModelTranslucentComponent::calc() {
     models::DefaultObj* model = m_Model;
     if (model->isHidden()) {
         return;
     }
     ModelTranslucentCtrl* ctrl = m_Ctrl.get();
+    ModelTranslucentRenderer* renderer = m_Renderer;
     if (!isTranslucent()) {
         return;
     }
@@ -180,51 +239,51 @@ void ModelTranslucentComponent::calc() {
     f32 scaleY = ctrl->m_ScreenScale[1];
     f32 offsetX = ctrl->m_ScreenOffset[0];
     f32 offsetY = ctrl->m_ScreenOffset[1];
-    const nn::util::MatrixRowMajor4x3fType& world = model->m_Srt->m_WorldMatrix;
-    util::ModelBounds bounds;
-    if (util::CalcModelBounds(&bounds, model, false)) {
-        math::Mtx43 inverse(world._m);
-        inverse.Inverse();
-        math::Vec3 cameraEye;
-        math::Vec3 cameraDir;
-        m_Renderer->m_Camera->m_View->getEyeAndDir(&cameraEye, &cameraDir);
-        math::Vec3 eye = inverse.Transform(cameraEye);
-        if (std::fabs(eye.get_z()) < 0.5f) {
-            scaleX = 1.0f;
-            scaleY = 1.0f;
-            offsetX = 0.0f;
-            offsetY = 0.0f;
-        } else {
-            // Each corner's offset from the eye, scaled by D.z / -E.z (the original divides in
-            // this order) and added to the eye.
-            f32 minX = 0.0f;
-            f32 minY = 0.0f;
-            f32 maxX = 0.0f;
-            f32 maxY = 0.0f;
-            const nn::g3d::Aabb& box = bounds.m_ShapeBox;
+    const Srt* srt = model->m_Srt;
+    {
+        nn::util::Vector3fType cameraEye[2];  // the camera's position and direction
+        util::ModelBounds bounds;
+        if (util::CalcModelBounds(&bounds, model, false)) {
+            math::Mtx43 inverse(MatrixInverse4x3Local(model->m_Srt->m_WorldMatrix._m));
+            renderer->m_Camera->m_View->getEyeAndDir(static_cast<math::Vec3*>(&cameraEye[0]),
+                                                       static_cast<math::Vec3*>(&cameraEye[1]));
+            math::Vec3 eye = inverse.Transform(static_cast<math::Vec3&>(cameraEye[0]));
+            if (std::fabs(eye.get_z()) < 0.5f) {
+                scaleX = 1.0f;
+                scaleY = 1.0f;
+                offsetX = 0.0f;
+                offsetY = 0.0f;
+            } else {
+                // Each corner's offset from the eye, scaled by D.z / -E.z (the original divides in
+                // this order) and added to the eye.
+                math::Vec3 min;
+                math::Vec3 max;
+                // A copy: both corners are loaded before the loop.
+                const nn::g3d::Aabb box = bounds.m_ShapeBox;
 #pragma unroll
-            for (s32 i = 0; i < 8; i++) {
-                const nn::util::Vector3fType& cx = (i & 1) != 0 ? box.max : box.min;
-                const nn::util::Vector3fType& cy = (i & 2) != 0 ? box.max : box.min;
-                const nn::util::Vector3fType& cz = (i & 4) != 0 ? box.max : box.min;
-                math::Vec3 corner(nn::util::VectorGetX(cx), nn::util::VectorGetY(cy), nn::util::VectorGetZ(cz));
-                math::Vec3 offset = inverse.Transform(corner) - eye;
-                f32 t = offset.get_z() / -eye.get_z();
-                math::Vec3 point = eye + offset * t;
-                if (i == 0) {
-                    minX = maxX = point.get_x();
-                    minY = maxY = point.get_y();
-                } else {
-                    minX = std::fmin(minX, point.get_x());
-                    maxX = std::fmax(maxX, point.get_x());
-                    minY = std::fmin(minY, point.get_y());
-                    maxY = std::fmax(maxY, point.get_y());
+                for (s32 i = 0; i < 8; i++) {
+                    const nn::util::Vector3fType& cx = (i & 1) != 0 ? box.max : box.min;
+                    const nn::util::Vector3fType& cy = (i & 2) != 0 ? box.max : box.min;
+                    const nn::util::Vector3fType& cz = (i & 4) != 0 ? box.max : box.min;
+                    math::Vec3 corner(nn::util::VectorGetX(cx), nn::util::VectorGetY(cy), nn::util::VectorGetZ(cz));
+                    math::Vec3 offset = inverse.Transform(corner) - eye;
+                    f32 t = offset.get_z() / -eye.get_z();
+                    math::Vec3 point = eye + offset * t;
+                    if (i == 0) {
+                        min._v = point._v;
+                        max._v = point._v;
+                    } else {
+                        min._v = vminq_f32(min._v, point._v);
+                        max._v = vmaxq_f32(max._v, point._v);
+                    }
                 }
+                math::Vec3 size = max - min;
+                math::Vec3 center = (min + max) * 0.5f;
+                scaleX = size.get_x() * 1.01f;
+                scaleY = size.get_y() * 1.01f;
+                offsetX = center.get_x();
+                offsetY = center.get_y();
             }
-            scaleX = 1.01f * (maxX - minX);
-            scaleY = 1.01f * (maxY - minY);
-            offsetX = (minX + maxX) * 0.5f;
-            offsetY = (minY + maxY) * 0.5f;
         }
     }
     {
@@ -238,34 +297,36 @@ void ModelTranslucentComponent::calc() {
         }
     }
 
-    f32 alpha = ctrl->m_IsOpaque ? 1.0f : ctrl->calcAlpha();
-    f32 opaque = ctrl->m_IsOpaque ? 1.0f : 0.0f;
+    f32 alpha = 1.0f;
+    // FAKE: FAKE_VALUE_FP, FAKE_VALUE and FAKE_NEW_BLOCK (docs/FAKES.md): main sets the default and loads the
+    // flag in a block of its own, scheduled apart from the world matrix's loads.
+    FAKE_VALUE_FP(alpha);
+    s32 isOpaque = ctrl->m_IsOpaque;
+    FAKE_VALUE(isOpaque);
+    FAKE_NEW_BLOCK();
+    math::Mtx43 world(srt->m_WorldMatrix._m);
+    if (isOpaque == 0) {
+        alpha = ctrl->calcAlpha();
+    }
+    // The rectangle's matrix times the world matrix.
+    math::Mtx43 screen;
+    screen.SetScale(math::Vec3(scaleX, scaleY, 1.0f));
+    screen.SetTranslate(math::Vec3(offsetX, offsetY, 0.0f));
+    screen = screen * world;
     ScreenParams* params = ctrl->m_Uniforms[0].map<ScreenParams>();
     params->m_Alpha = alpha;
-    params->m_Opaque = opaque;
-    params->m_BlendColor[0] = vgetq_lane_f32(ctrl->m_BlendColor._v, 0);
-    params->m_BlendColor[1] = vgetq_lane_f32(ctrl->m_BlendColor._v, 1);
-    params->m_BlendColor[2] = vgetq_lane_f32(ctrl->m_BlendColor._v, 2);
-    params->m_AlphaBlendColor[0] = vgetq_lane_f32(ctrl->m_AlphaBlendColor._v, 0);
-    params->m_AlphaBlendColor[1] = vgetq_lane_f32(ctrl->m_AlphaBlendColor._v, 1);
-    params->m_AlphaBlendColor[2] = vgetq_lane_f32(ctrl->m_AlphaBlendColor._v, 2);
-    params->m_BlendAlpha = ctrl->m_BlendAlpha;
-    // The world matrix's rows mapped into the rectangle: x by scaleX, y by scaleY, then offset.
-    for (s32 row = 0; row < 3; row++) {
-        f32 x = world._m.val[0][row];
-        f32 y = world._m.val[1][row];
-        f32 z = world._m.val[2][row];
-        f32 w = world._m.val[3][row];
-        params->m_ScreenMatrix[row][0] = x * scaleX;
-        params->m_ScreenMatrix[row][1] = y * scaleY;
-        params->m_ScreenMatrix[row][2] = z;
-        params->m_ScreenMatrix[row][3] = w + x * offsetX + y * offsetY;
-    }
+    params->m_Opaque = ctrl->m_IsOpaque ? 1.0f : 0.0f;
+    nn::util::Vector3f blendColor = ctrl->m_BlendColor;
+    nn::util::VectorStore(&params->m_BlendColor, blendColor);
+    nn::util::Vector4f alphaBlendColor;
+    alphaBlendColor._v = vsetq_lane_f32(ctrl->m_BlendAlpha, ctrl->m_AlphaBlendColor._v, 3);
+    nn::util::VectorStore(&params->m_AlphaBlendColor, alphaBlendColor);
+    nn::util::MatrixStore(&params->m_ScreenMatrix, screen);
     ctrl->m_Uniforms[0].unmap();
 
     AlphaParams* alphaParams = ctrl->m_Uniforms[1].map<AlphaParams>();
     alphaParams->m_Alpha = alpha;
-    alphaParams->m_Opaque = opaque;
+    alphaParams->m_Opaque = ctrl->m_IsOpaque ? 1.0f : 0.0f;
     ctrl->m_Uniforms[1].unmap();
 }
 

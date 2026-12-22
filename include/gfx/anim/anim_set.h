@@ -353,6 +353,11 @@ struct LightAnimSet {
     // Writes the colour and intensity of the light whose name has the CRC-32 `nameHash` into
     // `info`; false when no channel animates it (0x7100396b8c).
     bool applyTo(LightInfo* info, u32 nameHash) const;
+    // Whether the file has a scene animation called `name`.
+    bool hasAnim(const char* name) const;
+    // The name of the scene animation channel `channel` plays, or "". Inlined at its only caller
+    // (the housedoor natives' SetLightAnimAndIntensitySubMulAll) by the link.
+    std::string getAnimName(s32 channel) const;
 
     fs::File* m_File;  // 0x00: the animation file, released by LightGroup::removeLightAnim
     const AnimClock* m_Clock;  // 0x08

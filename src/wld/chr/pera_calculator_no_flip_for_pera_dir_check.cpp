@@ -255,6 +255,35 @@ void ActionScripts::start(s32 mode) {
     m_Last = nullptr;
 }
 
+// The copies are by-value arguments: such temporaries get no lifetime markers, so main keeps the stores of
+// their destructors' clear().
+static as::Variable CopyVariable(const as::Variable& variable) {
+    as::Variable copy;
+    copy.setVariable(variable);
+    return copy;
+}
+
+static void RequestWithArgs(ActionScripts& scripts, u32 type, bool force, void* obj, as::Variable var0,
+                            as::Variable var1, as::Variable var2) {
+    if (scripts.m_Last == nullptr || force) {
+        ScriptFunc* f = &scripts.m_Funcs[type];
+        scripts.m_Last = f;
+        f->m_Started = true;
+        FAKE_USE_VOLATILE(&f->m_Started);  // FAKE: pre-index strb [x8, #0x68]!
+        scripts.m_LastType = type;
+        SetRunFlag(scripts, type);
+        scripts.m_Args[0].setVariable(var0);
+        scripts.m_Args[1].setVariable(var1);
+        scripts.m_Args[2].setVariable(var2);
+        u64* words = reinterpret_cast<u64*>(&scripts.m_Pending);
+        words[0] = reinterpret_cast<u64>(obj);
+        words[1] = 0;
+        words[2] = 0;
+    }
+    FAKE_USE_VOLATILE(&scripts);  // FAKE: keep this in x19 before destructors
+    FAKE_USE_VOLATILE(type);  // FAKE: bump type regalloc priority above arg2
+}
+
 // 0x710050fbcc
 void ActionScripts::request(u32 type, bool force, const as::Variable& arg0, const as::Variable& arg1,
                             const as::Variable& arg2) {
@@ -271,34 +300,21 @@ void ActionScripts::request(u32 type, bool force, const as::Variable& arg0, cons
         typeInfo->GetName();
         void* obj = target->m_Arg != nullptr ? target->m_Arg->GetValueObject() : nullptr;
 
-        as::Variable var0;
-        var0.setVariable(arg0);
-        as::Variable var1;
-        var1.setVariable(arg1);
-        as::Variable var2;
-        var2.setVariable(arg2);
-
-        if (force || m_Last == nullptr) {
-            m_Last = &m_Funcs[type];
-            m_Last->m_Started = true;
-            SetRunFlag(*this, type);
-            m_Args[0].setVariable(var0);
-            m_LastType = type;
-            m_Args[1].setVariable(var1);
-            m_Args[2].setVariable(var2);
-        }
-        std::memset(&m_Pending, 0, sizeof(m_Pending));
-        *reinterpret_cast<void**>(&m_Pending) = obj;
+        RequestWithArgs(*this, type, force, obj, CopyVariable(arg0), CopyVariable(arg1), CopyVariable(arg2));
     } else {
         if (m_Last == nullptr || force) {
-            m_Last = &m_Funcs[type];
-            m_Last->m_Started = true;
+            ScriptFunc* f = &m_Funcs[type];
+            m_Last = f;
+            f->m_Started = true;
+            FAKE_USE_VOLATILE(&f->m_Started);  // FAKE: pre-index strb [x8, #0x68]!
             m_LastType = type;
             SetRunFlag(*this, type);
             m_Args[0].setVariable(arg0);
+            FAKE_USE_VOLATILE(&arg0);  // FAKE: bump arg0 regalloc priority above force
             m_Args[1].setVariable(arg1);
             m_Args[2].setVariable(arg2);
         }
+        FAKE_USE_VOLATILE(type);  // FAKE: bump type regalloc priority above arg2
         std::memset(&m_Pending, 0, sizeof(m_Pending));
     }
 }
@@ -482,6 +498,9 @@ void ForEachModel(Chr* chr, const std::function<void(gfx::models::DefaultObj*)>&
 // 0x71005111e0
 static gfx::models::DefaultObj* GetShownObj(base::Model* model);
 
+// Defined in chr.cpp and inlined at link time (see the note there and docs/FAKES.md).
+const char* SetupAfterReflectionGetName(Chr* chr);
+
 void SetupAfterReflection(Chr* chr, const char* kind, size_t category, s32 priority, s32 flags) {
     base::Model* model = chr->m_ModelLoads.m_Model.get();
     gfx::models::DefaultObj* first = GetShownObj(model);
@@ -512,7 +531,7 @@ void SetupAfterReflection(Chr* chr, const char* kind, size_t category, s32 prior
                 gfx::CombineAlbedoComponent::KIND,
                 combine = new (::operator new(sizeof(gfx::CombineAlbedoComponent))) gfx::CombineAlbedoComponent);
             gfx::CombineAlbedoCore::InitArg combineArg = {};
-            std::string texName = chr->m_Name;
+            std::string texName = SetupAfterReflectionGetName(chr);
             texName += "_FrontReflectionImage";
             combineArg.m_Name = texName.c_str();
             combineArg.m_Width = priority;

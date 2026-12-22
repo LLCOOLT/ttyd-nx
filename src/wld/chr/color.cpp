@@ -8,6 +8,7 @@
 #include <string>
 #include <string_view>
 
+#include "fake.h"
 #include "fs/manager.h"
 #include "gfx/models/default_obj.h"
 #include "nn/g3d/g3d_ResFile.h"
@@ -65,7 +66,7 @@ __attribute__((noinline)) void SetBadgeColor(ChrHandle handle, Color color) {
         loads.m_Set->applyTextures(loads.m_Model.get());
     });
     target = handle.get();
-    target->changeAnime(target->m_ModelLoads.m_AnimeNames[0].c_str(), 0.0f, 0, true, true);
+    target->changeAnime(target->m_ModelLoads.m_AnimeNames[0].c_str(), 0, 0.0f, true, true);
     // FAKE: the early-out jumps past `message` (docs/FAKES.md): clang 13 gives a local that a goto
     // bypasses no lifetime markers, so StackColoring keeps it apart from the std::function's slot
     // (main's frame 0x70, the event at sp) while `event` still shares that slot.
@@ -94,36 +95,14 @@ Color GetBadgeColor() {
 
 namespace {
 
-// The texture `name` of the model's own texture files, else of the texture archive embedded in
-// its g3d file as "<file name>.bntx"; an empty reference when neither has it.
-nn::g3d::TextureRef FindGoldTexture(gfx::models::DefaultObj* obj, const char* name) {
-    nn::g3d::TextureRef ref = {nullptr, nn::gfx::DescriptorSlot()};
-    // FIXME: main also tests the two words after m_TextureFiles (0x720, 0x728).
-    if (obj->m_TextureFiles[0] != nullptr || obj->m_TextureFiles[1] != nullptr) {
-        ref = obj->findTexture(name);
-        if (ref.pTextureView != nullptr && ref.descriptorSlot.IsValid()) {
-            return ref;
-        }
-    }
-    nn::g3d::ResFile* file = obj->m_G3dFile;
-    char archive[0x40];
-    std::snprintf(archive, sizeof(archive), "%s.bntx", file->GetName());
-    s32 extIdx = file->GetExternalFileDic() != nullptr ? file->GetExternalFileDic()->FindIndex(archive) : -1;
-    if (extIdx < 0) {
-        return ref;
-    }
-    nn::g3d::ResFile::ExternalFile* external = file->GetExternalFile(extIdx);
-    if (external == nullptr) {
-        return ref;
-    }
-    nn::gfx::ResTextureFile* textures = nn::gfx::ResTextureFile::ResCast(external->data);
-    s32 index = textures->GetTextureDic()->FindIndex(name);
-    if (index >= 0) {
-        nn::gfx::ResTexture* texture = textures->GetResTexture(index);
-        ref.pTextureView = texture->GetTextureView();
-        ref.descriptorSlot = texture->GetUserDescriptorSlot();
-    }
-    return ref;
+// Whether the lookup found the texture.
+bool IsValid(const nn::g3d::TextureRef& ref) {
+    return ref.pTextureView != nullptr && ref.descriptorSlot.IsValid();
+}
+
+// Whether `name` starts with `prefix`.
+bool StartsWith(std::string_view name, std::string_view prefix) {
+    return name.size() >= prefix.size() && name.compare(0, prefix.size(), prefix) == 0;
 }
 
 }  // namespace
@@ -135,17 +114,20 @@ void SetGoldTexture(ChrHandle handle) {
     if (chr == nullptr) {
         return;
     }
-    // FIXME: the function's $_0 is not identified.
     // 0x710095cd98
     chr->notifyEvent([](ModelCtrl& loads) {
-        base::Model* model = loads.m_Model.get();
+        // FAKE: `loads` escapes (docs/FAKES.md), so ArgumentPromotion does not turn the handle's
+        // fields into values loaded at the call; main loads them in the lookup's order.
+        FAKE_USE_VOLATILE(&loads);
+        base::Model* model = loads.m_Model.operator->();
         s32 count = model->m_Objs.size();
         for (s32 i = 0; i < count; i++) {
             gfx::models::DefaultObj* obj = model->m_Objs[i]->obj;
-            const char* name = obj->m_G3dFile->GetName();
+            nn::g3d::ResFile* file = obj->m_G3dFile;
+            const char* name = file->GetName();
             std::string_view nameView(name);
-            if (nameView.substr(0, 13) != "MAR_Transform" && nameView.substr(0, 9) != "MAR_Plane" &&
-                nameView != "MAR_Ship") {
+            if (!StartsWith(nameView, "MAR_Transform") && !StartsWith(nameView, "MAR_Plane") &&
+                !StartsWith(nameView, "MAR_Ship")) {
                 continue;
             }
             nn::g3d::ModelObj* g3d = static_cast<nn::g3d::ModelObj*>(obj->getG3dModel());
@@ -158,8 +140,35 @@ void SetGoldTexture(ChrHandle handle) {
                     if (pouch::g_PouchData->equipCheckBadge("ITEM_BADGE_SUPER_EMBLEM_GOLD") > 0) {
                         texture.append("_gold");
                     }
-                    nn::g3d::TextureRef ref = FindGoldTexture(obj, texture.c_str());
-                    if (ref.pTextureView != nullptr && ref.descriptorSlot.IsValid()) {
+                    // The texture of the model's own texture files, else of the texture archive
+                    // embedded in its g3d file as "<file name>.bntx".
+                    nn::g3d::TextureRef ref = {nullptr, nn::gfx::DescriptorSlot()};
+                    if (obj->m_TextureFiles[0] != nullptr || obj->m_TextureFiles[1] != nullptr ||
+                        obj->m_TextureFiles[2] != nullptr || obj->m_TextureFiles[3] != nullptr) {
+                        ref = obj->findTexture(texture.c_str());
+                    }
+                    if (!IsValid(ref)) {
+                        char archive[0x40];
+                        std::snprintf(archive, sizeof(archive), "%s.bntx", file->GetName());
+                        const nn::g3d::ResDic* externalDic = file->GetExternalFileDic();
+                        if (externalDic != nullptr) {
+                            s32 extIdx = externalDic->FindIndex(archive);
+                            if (extIdx != -1) {
+                                nn::g3d::ResFile::ExternalFile* external = file->GetExternalFile(extIdx);
+                                if (external != nullptr) {
+                                    nn::gfx::ResTextureFile* textures =
+                                        nn::gfx::ResTextureFile::ResCast(external->data);
+                                    s32 index = textures->GetTextureDic()->FindIndex(texture.c_str());
+                                    if (index != -1) {
+                                        nn::gfx::ResTexture* res = textures->GetResTexture(index);
+                                        ref.pTextureView = res->GetTextureView();
+                                        ref.descriptorSlot = res->GetUserDescriptorSlot();
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if (IsValid(ref)) {
                         material->SetTexture(t, ref);
                     }
                 }

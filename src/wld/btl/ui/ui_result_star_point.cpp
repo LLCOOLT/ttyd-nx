@@ -225,7 +225,7 @@ __attribute__((always_inline)) static void StartFlyStar(UIResultStarPoint* self,
         fly->m_MoveTypeX = 0;
         fly->m_MoveTypeY = 0;
     }
-    *fly->m_Effect = effect::Entry(1.0f, g_BattleWork->m_EffectManager, "star_point", "Eff_CMN_BTL_Star_Point", from,
+    *fly->m_Effect = effect::Entry(g_BattleWork->m_EffectManager, "star_point", "Eff_CMN_BTL_Star_Point", from, 1.0f,
                                   math::Vec3(0.0f, 0.0f, 0.0f));
     snd::se::Play("move", "SE_BTL_SYS_StarPoint_Move", snd::Fade(0.0f), 0.0f, 1.0f);
     self->m_Moving = true;
@@ -365,23 +365,6 @@ void UIResultStarPoint::setup() {
 
 const UIType* UIResultStarPoint::getType() {
     return GetStaticType();
-}
-
-// Inlined into UILevelUp's constructor (src/wld/btl/ui/ui_level_up.cpp).
-UILevelUp::SelectObject::SelectObject() {
-    m_Layer = nullptr;
-    // FIXME: the 16 bytes after m_Scale are zeroed here and not read anywhere known.
-    std::memset(pad_50, 0, sizeof(pad_50));
-    m_State = LEVEL_UP_OBJECT_STATE_NONE;
-    m_Value = 0;
-    m_NextValue = 0;
-    m_Time = 0.0f;
-    m_Bounce = 0.0f;
-    m_ScaleRate = 1.0f;
-    m_Visible = true;
-    m_Position = math::Vec3();
-    m_Scale = math::Vec3(1.0f, 1.0f, 1.0f);
-    std::memset(m_ValueText, 0, sizeof(m_ValueText) + sizeof(m_NextValueText));
 }
 
 }  // namespace ui

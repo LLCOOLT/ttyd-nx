@@ -160,18 +160,18 @@ bool B_Title::exec() {
         if (IsRunning(m_Thread)) {
             return true;
         }
-        if (pouch::g_PouchData->titleSeq == 1) {
-            m_Step = TITLE_STEP_DEMO;
-            return true;
-        }
         {
-            as::ContextHandle context =
-                as::g_Manager->createNamedContext("title", as::ScriptHandle(), "void title::to_load()", 0, 0x8000, 2);
-            m_Thread.serial = context.m_Serial;
-            m_Thread.index = context.m_Index;
-            m_Thread.object = context.get();
+            TitleStep next = TITLE_STEP_DEMO;
+            if (pouch::g_PouchData->titleSeq != 1) {
+                as::ContextHandle context = as::g_Manager->createNamedContext("title", as::ScriptHandle(),
+                                                                              "void title::to_load()", 0, 0x8000, 2);
+                m_Thread.serial = context.m_Serial;
+                m_Thread.index = context.m_Index;
+                m_Thread.object = context.get();
+                next = TITLE_STEP_TO_LOAD;
+            }
+            m_Step = next;
         }
-        m_Step = TITLE_STEP_TO_LOAD;
         return true;
     case TITLE_STEP_TO_LOAD:
         if (IsRunning(m_Thread)) {
@@ -189,7 +189,7 @@ bool B_Title::exec() {
         if (!gfx::g_Manager->m_DelayQueue.m_List.empty()) {
             return true;
         }
-        m_Manager->m_NextLabel = "C_Load";
+        m_Manager->m_NextLabel = "*ロードへ";
         m_Manager->m_ChangeRequest = true;
         return false;
     case TITLE_STEP_DEMO:
@@ -206,7 +206,7 @@ bool B_Title::exec() {
         // The title timed out: the demo through the "demo_title" link of dmo_00.
         m_Manager->m_Params->set("mapId", "dmo_00");
         m_Manager->m_Params->set("linkId", "demo_title");
-        m_Manager->m_NextLabel = "D_GamePlay";
+        m_Manager->m_NextLabel = "*マップチェンジへ";
         m_Manager->m_ChangeRequest = true;
         return false;
     default:

@@ -79,7 +79,7 @@ void UIUpDown::draw() {
 
 // Kinds 0 and 1 take a free up mark, 2 and 3 a free down mark (attack, defence).
 // 0x710086cc28
-void UIUpDown::entryMark(f32 x, f32 y, f32 z, s32 kind, s32 value) {
+void UIUpDown::entryMark(s32 kind, s32 value, f32 x, f32 y, f32 z) {
     s32 amount = value < 0 ? -value : value;
     f32 scale = g_DispScale;
     s32 no = -1;

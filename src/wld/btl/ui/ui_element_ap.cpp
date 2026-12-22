@@ -194,8 +194,8 @@ void UIElementAP::update() {
                 star->m_Speed.set_z(0.0f);
                 star->m_From = star->m_Position;
                 star->m_To = math::Vec3(-96.0f, 106.0f, 0.0f);
-                *star->m_Effect = effect::Entry(1.0f, g_BattleWork->m_EffectManager, "", "Eff_CMN_BTL_Starpower",
-                                                star->m_Position, math::Vec3());
+                *star->m_Effect = effect::Entry(g_BattleWork->m_EffectManager, "", "Eff_CMN_BTL_Starpower",
+                                                star->m_Position, 1.0f, math::Vec3());
                 s32 total = audience->m_UpDownPPTotal;
                 ap = audience->m_UpDownPP <= total / 100 ? 1 : total / 100 + 1;
                 star->m_Ap = ap;
@@ -300,8 +300,8 @@ void UIElementAP::update() {
                 }
                 star->m_Effect->reset();
             } else if (!star->m_Effect->isValid()) {
-                *star->m_Effect = effect::Entry(1.0f, g_BattleWork->m_EffectManager, "", "Eff_CMN_BTL_Starpower",
-                                                star->m_Position, math::Vec3());
+                *star->m_Effect = effect::Entry(g_BattleWork->m_EffectManager, "", "Eff_CMN_BTL_Starpower",
+                                                star->m_Position, 1.0f, math::Vec3());
             }
             star->m_Time += pouch::g_PouchData->fieldTimeStep;
             f32 radius = IntplValue(star->m_RadiusStart, 0.0f, 4, static_cast<s32>(star->m_Time),

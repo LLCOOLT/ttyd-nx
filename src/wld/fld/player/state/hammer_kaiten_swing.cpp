@@ -140,33 +140,30 @@ void HammerKaitenSwing::enter(Player* player) {
     player->m_Flags->action |= 0x2;
     if (m_Level == 1) {
         s32 level = GetHammerLevel();
-        player->changeAnime(s_KaitenSwing1Anime[level - 1].name, 0.0f, 0, false, false);
+        player->changeAnime(s_KaitenSwing1Anime[level - 1].name, 0, 0.0f, false, false);
         m_Effect = player->entryEffect("Eff_MAR_FLD_Hummer_Ultra_Left_Lv1", math::Vec3::Zero());
     } else if (m_Level == 2) {
         s32 level = GetHammerLevel();
-        player->changeAnime(s_KaitenSwing2Anime[level - 1].name, 0.0f, 0, false, false);
+        player->changeAnime(s_KaitenSwing2Anime[level - 1].name, 0, 0.0f, false, false);
         m_Effect = player->entryEffect("Eff_MAR_FLD_Hummer_Ultra_Left_Lv2", math::Vec3::Zero());
     } else if (m_Level == 3) {
         s32 level = GetHammerLevel();
-        player->changeAnime(s_KaitenSwing3Anime[level - 1].name, 0.0f, 0, false, false);
+        player->changeAnime(s_KaitenSwing3Anime[level - 1].name, 0, 0.0f, false, false);
         m_Effect = player->entryEffect("Eff_MAR_FLD_Hummer_Ultra_Left_Lv3", math::Vec3::Zero());
     } else {
-        player->changeAnime("かいてんハンマータメ1回転", 0.0f, 0, false, false);
+        player->changeAnime("かいてんハンマータメ1回転", 0, 0.0f, false, false);
     }
     player->m_StatusFlags = (player->m_StatusFlags & 0xffffff78) | chr::STATUS_GROUND;
     if (g_MoveWork.kaitenResizesHit) {
-        // TODO: main gives the radius v1 and the height y v2. regexplain: the radius's fmov (vreg
-        // %156) must come before the y extract (%154) in instruction selection's order; ours has it
-        // after. Tried: radius local first, set_y on a constant vector, set_x/set_z on the loaded size
-        // (y read before or after), y read twice: same or worse.
-        f32 sizeY = player->m_Style->m_HitSize.get_y();
-        math::Vec3 size(KAITEN_HIT_RADIUS, sizeY, KAITEN_HIT_RADIUS);
+        math::Vec3 size = player->m_Style->m_HitSize;
+        size.set_x(KAITEN_HIT_RADIUS);
+        size.set_z(KAITEN_HIT_RADIUS);
         chr::HitObj* hit = player->m_HitObj;
         hit->baseSize = size;
         hit->size = size;
         hit->maxRadius = KAITEN_HIT_RADIUS;
         hit->minRadius = KAITEN_HIT_RADIUS;
-        f32 height = sizeY * 2.0f + player->m_Style->m_HitOffsetY;
+        f32 height = player->m_Style->m_HitOffsetY + size.get_y() * 2.0f;
         player->setHitSize(math::Vec3(KAITEN_HIT_RADIUS * 2.0f, height, KAITEN_HIT_RADIUS * 2.0f));
     }
     m_LowSet = false;
@@ -214,7 +211,7 @@ void HammerKaitenSwing::update(Player* player) {
             f32 frame = player->getAnimeFrame(0);
             f32 end = player->getAnimeEndFrame(0);
             if (frame >= end * 0.5f) {
-                player->changeAnime(s_KaitenSwingStartAnime[GetHammerLevel() - 1].name, 0.0f, 0, false, false);
+                player->changeAnime(s_KaitenSwingStartAnime[GetHammerLevel() - 1].name, 0, 0.0f, false, false);
                 m_Step = 1;
                 m_Restarted = true;
                 swings = true;
@@ -256,7 +253,7 @@ void HammerKaitenSwing::update(Player* player) {
         }
         if (m_Level == 3 && m_Step == 1 && m_Time >= length * ((turns - 1.0f) / turns)) {
             GetShapeRoot(player)->FindShape(sKaitenShapeName)->m_Enabled = false;
-            player->changeAnime("静止", 0.0f, 0, false, false);
+            player->changeAnime("静止", 0, 0.0f, false, false);
             m_Step = 5;
         }
         if (m_Time >= length) {
@@ -298,7 +295,7 @@ void HammerKaitenSwing::update(Player* player) {
         bool inRange = angle >= collision::dbg::g_DebugFlag.m_1d4 &&
                        angle <= collision::dbg::g_DebugFlag.m_1d0;
         player->playHammerHitEffect(frame, inRange);
-        player->changeAnime(s_KaitenSwingStopAnime[GetHammerLevel() - 1].name, 0.0f, 0, false, false);
+        player->changeAnime(s_KaitenSwingStopAnime[GetHammerLevel() - 1].name, 0, 0.0f, false, false);
         m_Step = 3;
         m_Time = 0.0f;
     }
@@ -738,7 +735,7 @@ void HitHammerKaitenMesh(user::HammerKaitenShape& shape, ShapeObj* self, const s
             seg.start = shape.m_Pos + base0 + (base1 - base0) * t;
             seg.end = shape.m_Pos + tip0 + (tip1 - tip0) * t;
             probe.m_Group = 0x20;
-            probe.m_CollideMask = 0x4455a0;
+            probe.m_CollideMask = 0x4455a;
 
             f32 frame = f0.m_RestA + (f1.m_RestA - f0.m_RestA) * t;
                 for (std::vector<ShapeObj*>::const_iterator it = others.begin(); it != others.end(); ++it) {

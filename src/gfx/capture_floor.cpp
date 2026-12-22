@@ -149,7 +149,7 @@ __attribute__((always_inline)) static void ChangeTrainAnime(const char* name) {
     std::string anime = name;
     wld::fld::gmap::Gmap* gmap = wld::fld::g_Manager->m_GmapManager->getGmap();
     if (gmap != nullptr) {
-        gmap->changeAnime(anime.c_str(), 0.0f, 0, true, false);
+        gmap->changeAnime(anime.c_str(), 0, 0.0f, true, false);
     }
 }
 

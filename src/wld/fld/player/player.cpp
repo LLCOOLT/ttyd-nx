@@ -162,6 +162,22 @@ bool Player::isDisableMoveStickY() const {
     return m_DisableMoveStickY || m_DisableMoveStickYSys;
 }
 
+bool Player::isDisableJump() const {
+    return m_DisableJump;
+}
+
+bool Player::isDisableAccess() const {
+    return m_DisableAccess;
+}
+
+bool Player::isDisableWalk() const {
+    return m_DisableWalk;
+}
+
+bool Player::isDisableHammer() const {
+    return m_DisableHammer;
+}
+
 bool Player::isStar() const {
     return m_Star || m_StarRequest;
 }
@@ -412,10 +428,23 @@ static inline std::string FunctionDecl(const char* func) {
     return std::string(buf);
 }
 
+// FAKE: Party::canBeCalled declared with a u32 result under its own symbol (docs/FAKES.md): the two types
+// differ, so the link does not inline the call.
+u32 PartyCanBeCalled(party::Party* party) __asm__("_ZN3wld3fld5party5Party11canBeCalledEv");
+
+// FAKE: the clobber makes the member type read again at the join of two tests (docs/FAKES.md).
+static inline s32 ReloadPartyMemberType(const party::Party* party) {
+    FAKE_CLOBBER();
+    return party->m_PartyMemberType;
+}
+
 // 0x7100532edc
 s32 Player::damage(s32 damage, s32 type, s32 frame, f32 influence, const chr::ChrHandle& chr,
                    const char* func, const as::ScriptHandle* script, bool direct, bool hpLimit1,
                    const math::Vec3& pos, f32 recoverHeight, f32 knockBackDir) {
+    // A direct hit or a strong type ends the event and the blinking that still run; any other hit is
+    // ignored while Mario is invincible.
+    bool force = direct;
     if (direct) {
         if (m_DamageEvent.get() != nullptr) {
             exitDamageEvent();
@@ -436,16 +465,24 @@ s32 Player::damage(s32 damage, s32 type, s32 frame, f32 influence, const chr::Ch
                 exitDamageEvent();
             }
             endBlink();
+            force = true;
             break;
         default:
-            bool invincible = (m_StatusFlags & chr::STATUS_MUTEKI) || m_InDamageEvent;
-            if (type != 7 && type != 8 && invincible) {
-                return pouch::g_PouchData->hp;
-            }
             break;
         }
     }
-    if (damage > 0 && type != 7 && type != 8) {
+    bool hurts;  // types 7 and 8 take no HP
+    if (force) {
+        hurts = type != 7 && type != 8;
+    } else {
+        bool inEvent = m_InDamageEvent;
+        bool invincible = (m_StatusFlags & chr::STATUS_MUTEKI) || inEvent;
+        hurts = type != 7 && type != 8;
+        if (hurts & invincible) {
+            return pouch::g_PouchData->hp;
+        }
+    }
+    if (damage > 0 && hurts) {
         damageOnlyHP(damage, hpLimit1);
     }
     m_DamageType = type;
@@ -457,9 +494,10 @@ s32 Player::damage(s32 damage, s32 type, s32 frame, f32 influence, const chr::Ch
     if (type == 1) {
         if (m_Party != nullptr) {
             std::string_view style = m_Style->m_Name;
+            party::Party* partner;
             if (style == "MarioBarrelLift" || style == "MarioYoshiRide" ||
                 (m_Party->m_PartyMemberType == 4 && !m_Party->canBeCalled()) ||
-                (m_Party->m_PartyMemberType == 5 && !m_Party->canBeCalled() &&
+                ((partner = m_Party, ReloadPartyMemberType(partner) == 5) && !partner->canBeCalled() &&
                  (m_Flags->action & ACTION_NO_PARTY_ABILITY))) {
                 m_Party->forceCancelAction();
                 m_Party->damageKnockBack(knockBackDir);
@@ -491,10 +529,8 @@ s32 Player::damage(s32 damage, s32 type, s32 frame, f32 influence, const chr::Ch
         if (m_Party != nullptr) {
             std::string_view style = m_Style->m_Name;
             if (style == "MarioBarrelLift" || style == "MarioYoshiRide" ||
-                // FAKE: branch weight (docs/FAKES.md): main leaves this canBeCalled out of line (a cold call
-                // site for the ThinLTO inliner); with equal weights it is just above the 2% cut.
-                (__builtin_expect_with_probability(m_Party->m_PartyMemberType == 4, 1, 0.3) &&
-                 !m_Party->canBeCalled()) ||
+                // FAKE: the u32 view of canBeCalled keeps this call out of line, as in main.
+                (m_Party->m_PartyMemberType == 4 && (PartyCanBeCalled(m_Party) & 1) == 0) ||
                 (std::string_view(m_Style->m_Name) != "MarioBarrelLift" && m_Party->m_PartyMemberType == 3 &&
                  !m_Party->canBeCalled()) ||
                 (m_Party->m_PartyMemberType == 5 && !m_Party->canBeCalled() &&
@@ -599,6 +635,10 @@ bool Player::isSlitMode() {
         return false;
     }
     return !isState(STATE_SLIT_MODE_START) && !isState(STATE_SLIT_MODE_END);
+}
+
+bool Player::isPeraSlit() const {
+    return m_Pera->m_Type == chr::PERA_SLIT;
 }
 
 bool Player::isRollMode() {
@@ -825,6 +865,17 @@ bool Player::isStartPartyAbility() {
 
 bool Player::isEnableQuickMenu() {
     return isEnableShortcut(m_ForceQuickMenu, 0x100, false, true);
+}
+
+bool Player::isPlainStage() const {
+    s32 type = m_Pera->m_Type;
+    bool koopa = m_Koopa2D;
+    return type != chr::PERA_BACKGROUND && !koopa;
+}
+
+// Inlined at link time only, so it leaves no copy of its own in main (Fall::enter).
+bool IsKoopaSwimming(Player* player) {
+    return IsKoopaInWater(player);
 }
 
 bool Player::isCountedFall() {
@@ -1273,7 +1324,7 @@ void Player::setSlitEnterAnime() {
     default:
         return;
     }
-    changeAnime(anime, 0.0f, 0, false, false);
+    changeAnime(anime, 0, 0.0f, false, false);
 }
 
 // 0x7100532580
@@ -2275,6 +2326,11 @@ math::Vec3 Player::getRecoverPos() {
     return m_RecoverPos;
 }
 
+// The character's paper shows its front face.
+static inline bool IsFrontFace(const chr::Chr& chr) {
+    return chr.m_Direction.isFrontFace();
+}
+
 // 0x710052824c
 void Player::updateMove() {
     if (!m_UpdateEnabled) {
@@ -2290,93 +2346,105 @@ void Player::updateMove() {
             m_SystemCtrl->dispOffsetMove = math::Vec3::Zero();
             m_SystemCtrl->dispOffsetTime = 0.0f;
         } else {
-            m_SystemCtrl->dispOffsetPos += (m_SystemCtrl->dispOffsetMove - m_SystemCtrl->dispOffsetPos) * t;
+            math::Vec3 pos = m_SystemCtrl->dispOffsetPos;
+            m_SystemCtrl->dispOffsetPos = pos + (m_SystemCtrl->dispOffsetMove - pos) * t;
             m_SystemCtrl->dispOffsetTime -= 2.0f;
         }
     }
-    if (m_HitObj != nullptr) {
-        std::memset(&m_HitObj->ringChecked, 0, 8);
-        m_HitObj->noStepPass = false;
-        m_HitObj->groundRingRadius = m_Style->m_GroundRingRadius;
-        m_HitObj->noStepPass =
+    if (auto* hitObj = m_HitObj) {
+        std::memset(&hitObj->ringChecked, 0, 8);
+        hitObj->noStepPass = false;
+        hitObj->groundRingRadius = m_Style->m_GroundRingRadius;
+        hitObj->noStepPass =
             (m_SystemCtrl->moveDiff.get_x() != 0.0f || m_SystemCtrl->moveDiff.get_z() != 0.0f);
-        if (collision::dbg::g_DebugFlag.m_ResetSlopeAfterRoll && m_Pera->m_Type != chr::PERA_ROLL &&
-            !isState(STATE_ROLL_MODE_END)) {
-            m_HitObj->slopeTime = -m_ModelLoads.m_Model->getCamAngle();
-            m_HitObj->slopeSet = false;
-        }
+    }
+    if (collision::dbg::g_DebugFlag.m_ResetSlopeAfterRoll && m_Pera->m_Type != chr::PERA_ROLL &&
+        !isState(STATE_ROLL_MODE_END)) {
+        m_HitObj->slopeTime = -m_ModelLoads.m_Model->getCamAngle();
+        m_HitObj->slopeSet = false;
     }
 
     f32 breathTime =
         static_cast<state::KoopaBreath*>(m_StateManager->m_States[STATE_KOOPA_BREATH].get())->m_Time;
-    f32 breathLen = math::intplGetValue(0, g_MoveWork.breathLen, g_MoveWork.breathTime, breathTime, 1.0f);
-    f32 breathHeight = math::intplGetValue(0, g_MoveWork.breathHeight, g_MoveWork.breathTime, breathTime, 1.0f);
-    s32 dir;
-    if (m_Direction.isLeft()) {
-        dir = -1;
-    } else {
-        dir = 1;
-    }
-    static const f32 s_KoopaScale[4] = {0.3f, 1.0f, 1.4f, 3.1f};
+    f32 breathLen = math::intplGetValue(0, g_MoveWork.breathLen, 1.0f, breathTime, g_MoveWork.breathTime);
+    f32 breathHeight = math::intplGetValue(0, g_MoveWork.breathHeight, 1.0f, breathTime, g_MoveWork.breathTime);
+    s32 dir = m_Direction.isLeft() ? -1 : 1;
     f32 koopaScale = 1.0f;
     if (m_Koopa2D) {
-        u32 lv = static_cast<u32>(getKoopa2DLevel());
-        if (lv <= 3) {
-            koopaScale = s_KoopaScale[lv];
+        switch (getKoopa2DLevel()) {
+        case 0:
+            koopaScale = 0.3f;
+            break;
+        case 1:
+            koopaScale = 1.0f;
+            break;
+        case 2:
+            koopaScale = 1.4f;
+            break;
+        case 3:
+            koopaScale = 3.1f;
+            break;
         }
     }
     math::Vec3 baseSize = math::Vec3(12.5f, 6.7f, 3.0f) * koopaScale;
-    collision::object::ObjRoot* root = reinterpret_cast<collision::object::ObjRoot*>(m_HitShape);
 
-    collision::hit::ShapeObj* breathShape = root->FindShape("breath_hit");
+    collision::hit::ShapeObj* breathShape = reinterpret_cast<collision::object::ObjRoot*>(m_HitShape)->FindShape("breath_hit");
     if (breathShape->m_ShapeKind == collision::hit::SHAPE_KIND_YAOBB) {
         breathShape->MarkChanged();
         collision::shape::YAOBB& box = breathShape->GetShape<collision::shape::YAOBB>();
         f32 t = math::intplGetValue(0, 0.0f, 1.0f, std::fmin(std::fmax(breathLen - 0.5f, 0.0f), 0.5f), 0.5f);
         f32 hx = t * baseSize.get_x() * 0.5f;
-        f32 hy = breathHeight * baseSize.get_y() * 0.5f;
-        math::Vec3 extent =
-            (breathLen < 0.5f)
-                ? math::Vec3(0.0f, 0.0f, 0.0f)
-                : math::Vec3(std::fabs(hx * 0.5f), std::fabs(hy * 0.5f), std::fabs(baseSize.get_z() * 0.5f));
-        math::Vec3 pos =
-            (breathLen < 0.5f)
-                ? math::Vec3(static_cast<f32>(dir) * 2.5f, 0.1f, 0.0f)
-                : math::Vec3(static_cast<f32>(dir) * (baseSize.get_x() * 0.5f + hx * 0.5f + koopaScale * 2.5f),
-                             hy + koopaScale * 0.1f, 0.0f);
-        box.extent = extent;
+        math::Vec3 size = baseSize;
+        size.set_x(hx);
+        size.set_y(breathHeight * baseSize.get_y());
+        math::Vec3 offset = math::Vec3(baseSize.get_x() * 0.5f + hx * 0.5f, size.get_y() * 0.5f, 0.0f) +
+                            math::Vec3(2.5f, 0.1f, 0.0f) * koopaScale;
+        math::Vec3 extent = ((breathLen < 0.5f) ? size * 0.0f : size) / 2.0f;
+        math::Vec3 near(static_cast<f32>(dir) * 2.5f, 0.1f, 0.0f);
+        math::Vec3 far = offset;
+        far.set_x(static_cast<f32>(dir) * far.get_x());
+        math::Vec3 pos = (breathLen < 0.5f) ? near : far;
         box.matrix.Set(math::Vec3(1.0f, 0.0f, 0.0f), math::Vec3(0.0f, 1.0f, 0.0f), math::Vec3(0.0f, 0.0f, 1.0f),
                        pos);
+        box.extent = extent;
     }
 
-    collision::hit::ShapeObj* nemotoShape = root->FindShape("breath_hit_nemoto");
+    collision::hit::ShapeObj* nemotoShape = reinterpret_cast<collision::object::ObjRoot*>(m_HitShape)->FindShape("breath_hit_nemoto");
     if (nemotoShape->m_ShapeKind == collision::hit::SHAPE_KIND_YAOBB) {
         nemotoShape->MarkChanged();
         collision::shape::YAOBB& box = nemotoShape->GetShape<collision::shape::YAOBB>();
         f32 t = math::intplGetValue(0, 0.0f, 1.0f, std::fmin(std::fmax(breathLen, 0.0f), 0.5f), 0.5f);
         f32 hx = t * baseSize.get_x() * 0.5f;
-        f32 hy = std::fmin(std::fmax(breathHeight, 0.0f), 0.6f) * baseSize.get_y() * 0.5f;
-        box.extent = math::Vec3(std::fabs(hx * 0.5f), std::fabs(hy * 0.5f), std::fabs(baseSize.get_z() * 0.5f));
+        f32 hy = std::fmin(std::fmax(breathHeight, 0.0f), 0.6f) * baseSize.get_y();
+        math::Vec3 size = baseSize;
+        size.set_x(hx);
+        size.set_y(hy);
+        math::Vec3 pos = math::Vec3(hx * 0.5f, hy * 0.5f, 0.0f) + math::Vec3(2.5f, 0.1f, 0.0f) * koopaScale;
+        math::Vec3 extent = size / 2.0f;
+        pos.set_x(static_cast<f32>(dir) * pos.get_x());
+        box.extent = extent;
         box.matrix.Set(math::Vec3(1.0f, 0.0f, 0.0f), math::Vec3(0.0f, 1.0f, 0.0f), math::Vec3(0.0f, 0.0f, 1.0f),
-                       math::Vec3(static_cast<f32>(dir) * (hx * 0.5f + koopaScale * 2.5f),
-                                  hy + koopaScale * 0.1f, 0.0f));
+                       pos);
     }
 
-    collision::hit::ShapeObj* accessShape = root->FindShape("access_hit");
+    collision::hit::ShapeObj* accessShape = reinterpret_cast<collision::object::ObjRoot*>(m_HitShape)->FindShape("access_hit");
     if (accessShape->m_ShapeKind == collision::hit::SHAPE_KIND_YAOBB) {
         accessShape->MarkChanged();
         collision::shape::YAOBB& box = accessShape->GetShape<collision::shape::YAOBB>();
-        math::Vec3 hitSize = m_Style->m_HitSize;
-        math::Vec3 half(hitSize.get_x() * 2.0f * 0.5f * 0.5f,
-                        (m_Style->m_HitOffsetY + hitSize.get_y() * 2.0f) * 0.5f,
-                        hitSize.get_z() * 2.0f * 0.5f * 0.5f);
-        math::Vec3 offset(m_Direction.isLeft() ? -half.get_x() : half.get_x(), 0.0f,
-                          m_Direction.isFrontFace() ? half.get_z() : -half.get_z());
+        math::Vec3 hitSize;
+        hitSize = m_Style->m_HitSize;
+        math::Vec3 half = math::Vec3(hitSize.get_x() * 2.0f * 0.5f, m_Style->m_HitOffsetY + hitSize.get_y() * 2.0f,
+                                     hitSize.get_z() * 2.0f * 0.5f) *
+                          0.5f;
+        math::Vec3 offset;
+        offset.set_x((m_Direction.isLeft() ? -1.0f : 1.0f) * half.get_x());
+        offset.set_y(half.get_y());
+        offset.set_z((IsFrontFace(*this) ? 1.0f : -1.0f) * half.get_z());
         box.extent = half;
         f32 camAngle = m_ModelLoads.m_Model->getCamAngle();
         math::Mtx43 rot = math::Mtx43::MakeRotation(math::Vec3(0.0f, camAngle * -0.017453292f, 0.0f));
-        math::Vec3 worldOffset = rot.Transform(offset);
-        box.matrix.Set(rot.get_axis_x(), rot.get_axis_y(), rot.get_axis_z(), worldOffset);
+        box.matrix.Set(rot.TransformNormal(math::Vec3(1.0f, 0.0f, 0.0f)), rot.TransformNormal(math::Vec3(0.0f, 1.0f, 0.0f)),
+                       rot.TransformNormal(math::Vec3(0.0f, 0.0f, 1.0f)), rot.Transform(offset));
     }
 }
 
@@ -2624,7 +2692,8 @@ void Player::updateVisibility() {
     if (!m_UpdateEnabled) {
         return;
     }
-    if (m_Pera->m_Type == chr::PERA_BACKGROUND || m_Koopa2D) {
+    bool koopa2d = m_Koopa2D;
+    if (m_Pera->m_Type == chr::PERA_BACKGROUND || koopa2d) {
         *reinterpret_cast<f32*>(reinterpret_cast<u8*>(this) + 0x1300) = m_Position.get_z();
     }
     Chr::updateVisibility();
@@ -2683,15 +2752,8 @@ void Player::updateVisibility() {
             }
         } else if (c == m_Blink.period) {
             m_Blink.frame = 0;
-            bool stopBlink = false;
-            if (m_Blink.mode == BLINK_MODE_SCRIPT) {
-                if (!(m_StatusFlags & chr::STATUS_MUTEKI)) {
-                    stopBlink = true;
-                }
-            } else if (m_Blink.mode == BLINK_MODE_END) {
-                stopBlink = true;
-            }
-            if (stopBlink) {
+            if ((m_Blink.mode == BLINK_MODE_SCRIPT && !(m_StatusFlags & chr::STATUS_MUTEKI)) ||
+                m_Blink.mode == BLINK_MODE_END) {
                 m_Blink.enabled = false;
                 m_HouseOut = true;
                 m_Blink.mode = BLINK_MODE_END;
@@ -2727,9 +2789,27 @@ blink_done:
     // Slit wall collision and silhouette depth fade (0x360..0xf3c).
     f32 delta = sys::time::g_TimeManager->m_Timers[sys::time::TIMER_FIELD].m_Rate;
 
-    if (m_Pera->m_Type == chr::PERA_SLIT &&
-        (m_StateManager->m_Current == nullptr ||
-         (m_StateManager->m_Current->m_Id & ~1) != STATE_SLIT_MODE_START)) {
+    bool fwdHit = false;
+    bool backHit = false;
+    bool allowIn = true;
+    bool forceInDone = false;
+    f32 normFwd = 2.0f;
+    f32 normBack = 2.0f;
+    if (m_Pera->m_Type != chr::PERA_SLIT ||
+        (m_StateManager->m_Current != nullptr &&
+         (m_StateManager->m_Current->m_Id & ~1) == STATE_SLIT_MODE_START)) {
+        if (g_MoveWork.slitDepth != 0) {
+            playSE("SE_MAR_Slit_Get_Out", 1.0f, 0.0f);
+        }
+        moveWorkF(0xf4) = 0.0f;
+        moveWorkF(0xf8) = 0.0f;
+        moveWorkF(0xfc) = 0.0f;
+        moveWorkF(0x100) = 0.0f;
+        moveWorkI(0x104) = 0;
+        g_MoveWork.slitDepth = 0;
+        moveWorkF(0x134) = 0.0f;
+        moveWorkF(0x138) = 0.0f;
+    } else {
         moveWorkF(0x12c) = 0.8f;
         base::Model* model = m_ModelLoads.m_Model.operator->();
         f32 camAngle;
@@ -2740,12 +2820,11 @@ blink_done:
             camAngle = math::AngleABf(view->m_Eye._v[0], view->m_Eye._v[2], view->m_At._v[0], view->m_At._v[2]);
         }
         math::Vec3 baseAxis(1.0f, 0.0f, 0.0f);
-        f32 segLen = baseAxis.Length() * 2.0f;
         f32 rad = camAngle * (nn::util::detail::FloatPi / nn::util::detail::FloatDegree180);
         f32 s = std::sin(rad);
+        math::Vec3 headCenter = m_Position + math::Vec3(0.0f, 2.0f, 0.0f);
         f32 c = std::cos(rad);
         math::Vec3 offset(c * 0.0f - s * 1.0f, 0.0f, s * 0.0f + c * 1.0f);
-        math::Vec3 headCenter = m_Position + math::Vec3(0.0f, 2.0f, 0.0f);
         math::Vec3 footCenter = m_Position + math::Vec3(0.0f, 0.1f, 0.0f);
         math::Vec3 headA = headCenter - offset;
         math::Vec3 headB = headCenter + offset;
@@ -2754,37 +2833,39 @@ blink_done:
 
         CollisionResult res0;
         CollisionResult res1;
-        CollisionSegment seg0(headA, headB);
-        CollisionSegment seg1(footA, footB);
         {
+            CollisionSegment seg0(headA, headB);
             std::shared_ptr<collision::hit::CheckCTree> tree = g_CollisionScene->m_Scene->m_Tree;
             std::unique_ptr<FaceHitList, FaceHitListDeleter> filter;
             tree->checkSegmentScene(
                 seg0, &res0, reinterpret_cast<const u64*>(&filter), nullptr, 0, 0x2000000);
         }
         {
+            CollisionSegment seg1(footA, footB);
             std::shared_ptr<collision::hit::CheckCTree> tree = g_CollisionScene->m_Scene->m_Tree;
             std::unique_ptr<FaceHitList, FaceHitListDeleter> filter;
             tree->checkSegmentScene(
                 seg1, &res1, reinterpret_cast<const u64*>(&filter), nullptr, 0, 0x2000000);
         }
-        CollisionResult res2;
-        CollisionResult res3;
         f32 distFwd = std::fmin(res0.m_Distance, res1.m_Distance);
         bool hitAnyFwd = (res0.m_Object != nullptr || res1.m_Object != nullptr);
+        f32 segLen = baseAxis.Length() * 2.0f;
         f32 normFwdCalc = (distFwd / segLen) * 2.0f - 1.0f;
-        f32 normFwd = hitAnyFwd ? normFwdCalc : 2.0f;
-        bool fwdHit = hitAnyFwd & !(normFwd < 0.0f);
+        normFwd = hitAnyFwd ? normFwdCalc : 2.0f;
+        fwdHit = hitAnyFwd & !(normFwd < 0.0f);
 
-        CollisionSegment seg2(headB, headA);
-        CollisionSegment seg3(footB, footA);
+        CollisionResult res2;
+        CollisionResult res3;
+
         {
+            CollisionSegment seg2(headB, headA);
             std::shared_ptr<collision::hit::CheckCTree> tree = g_CollisionScene->m_Scene->m_Tree;
             std::unique_ptr<FaceHitList, FaceHitListDeleter> filter;
             tree->checkSegmentScene(
                 seg2, &res2, reinterpret_cast<const u64*>(&filter), nullptr, 0, 0x2000000);
         }
         {
+            CollisionSegment seg3(footB, footA);
             std::shared_ptr<collision::hit::CheckCTree> tree = g_CollisionScene->m_Scene->m_Tree;
             std::unique_ptr<FaceHitList, FaceHitListDeleter> filter;
             tree->checkSegmentScene(
@@ -2793,12 +2874,10 @@ blink_done:
         f32 distBack = std::fmin(res2.m_Distance, res3.m_Distance);
         bool hitAnyBack = (res2.m_Object != nullptr || res3.m_Object != nullptr);
         f32 normBackCalc = (distBack / segLen) * 2.0f - 1.0f;
-        f32 normBack = hitAnyBack ? normBackCalc : 2.0f;
-        bool backHit = hitAnyBack & !(normBack < 0.0f);
+        normBack = hitAnyBack ? normBackCalc : 2.0f;
+        backHit = hitAnyBack & !(normBack < 0.0f);
 
         moveWorkF(0x130) = 200.0f;
-        bool allowIn = true;
-        bool forceInDone = false;
         s32 depth = g_MoveWork.slitDepth;
         if (fwdHit) {
             moveWorkF(0x134) += sys::time::g_TimeManager->m_Timers[sys::time::TIMER_BASE].m_Rate * (1000.0f / 60.0f);
@@ -2868,71 +2947,59 @@ blink_done:
                 }
             }
         }
-        s32 curDepth = g_MoveWork.slitDepth;
-        if (!forceInDone) {
-            if (curDepth >= 0) {
-                if (curDepth >= 1 && !backHit && fwdHit && curDepth != 4) {
+    }
+    s32 curDepth = g_MoveWork.slitDepth;
+    if (!forceInDone) {
+        if (curDepth >= 0) {
+            if (curDepth >= 1 && !fwdHit && backHit && curDepth != 4) {
+                g_MoveWork.slitDepth = 4;
+                curDepth = 4;
+            }
+            if (backHit) {
+                if (curDepth == -3) {
+                    g_MoveWork.slitDepth = -4;
+                    curDepth = -4;
+                } else if (curDepth == 3) {
                     g_MoveWork.slitDepth = 4;
                     curDepth = 4;
                 }
-                if (fwdHit) {
-                    if (curDepth == -3) {
-                        g_MoveWork.slitDepth = -4;
-                        curDepth = -4;
-                    } else if (curDepth == 3) {
-                        g_MoveWork.slitDepth = 4;
-                        curDepth = 4;
-                    }
-                } else if (backHit && curDepth == 3) {
-                    g_MoveWork.slitDepth = 4;
-                    curDepth = 4;
-                }
-            } else {
-                if (backHit && curDepth != -4) {
-                    g_MoveWork.slitDepth = -4;
-                    curDepth = -4;
-                } else if (backHit && curDepth == -3) {
-                    g_MoveWork.slitDepth = -4;
-                    curDepth = -4;
-                }
+            } else if (fwdHit && curDepth == 3) {
+                g_MoveWork.slitDepth = 4;
+                curDepth = 4;
+            }
+        } else {
+            if (fwdHit && curDepth != -4) {
+                g_MoveWork.slitDepth = -4;
+                curDepth = -4;
+            } else if (fwdHit && curDepth == -3) {
+                g_MoveWork.slitDepth = -4;
+                curDepth = -4;
             }
         }
-        if (curDepth != 4 && curDepth != -4) {
-            if (!forceInDone && curDepth == 0) {
-                if (!fwdHit && backHit) {
-                    if (allowIn) {
-                        playSE("SE_MAR_Slit_Get_In", 1.0f, 0.0f);
-                    }
-                    g_MoveWork.slitDepth = 1;
-                    curDepth = 1;
-                } else if (fwdHit && !backHit) {
-                    if (allowIn) {
-                        playSE("SE_MAR_Slit_Get_In", 1.0f, 0.0f);
-                    }
-                    g_MoveWork.slitDepth = -1;
-                    curDepth = -1;
+    }
+    if (curDepth != 4 && curDepth != -4) {
+        if (!forceInDone && curDepth == 0) {
+            if (!fwdHit && backHit) {
+                if (allowIn) {
+                    playSE("SE_MAR_Slit_Get_In", 1.0f, 0.0f);
                 }
-            }
-            if (curDepth <= -1 && fwdHit && !backHit) {
-                f32 v = std::fmin(std::fmax(1.0f - normFwd, 0.0f), 1.0f);
-                g_MoveWork.slitDepth = v > moveWorkF(0x12c) ? -2 : -1;
-            } else if (curDepth >= 1 && !fwdHit && backHit) {
-                f32 v = std::fmin(std::fmax(1.0f - normBack, 0.0f), 1.0f);
-                g_MoveWork.slitDepth = v > moveWorkF(0x12c) ? 2 : 1;
+                g_MoveWork.slitDepth = 1;
+                curDepth = 1;
+            } else if (fwdHit && !backHit) {
+                if (allowIn) {
+                    playSE("SE_MAR_Slit_Get_In", 1.0f, 0.0f);
+                }
+                g_MoveWork.slitDepth = -1;
+                curDepth = -1;
             }
         }
-    } else {
-        if (g_MoveWork.slitDepth != 0) {
-            playSE("SE_MAR_Slit_Get_Out", 1.0f, 0.0f);
+        if (curDepth <= -1 && fwdHit && !backHit) {
+            f32 v = std::fmin(std::fmax(1.0f - normFwd, 0.0f), 1.0f);
+            g_MoveWork.slitDepth = v > moveWorkF(0x12c) ? -2 : -1;
+        } else if (curDepth >= 1 && !fwdHit && backHit) {
+            f32 v = std::fmin(std::fmax(1.0f - normBack, 0.0f), 1.0f);
+            g_MoveWork.slitDepth = v > moveWorkF(0x12c) ? 2 : 1;
         }
-        moveWorkF(0xf4) = 0.0f;
-        moveWorkF(0xf8) = 0.0f;
-        moveWorkF(0xfc) = 0.0f;
-        moveWorkF(0x100) = 0.0f;
-        moveWorkI(0x104) = 0;
-        g_MoveWork.slitDepth = 0;
-        moveWorkF(0x134) = 0.0f;
-        moveWorkF(0x138) = 0.0f;
     }
 
     if (m_Pera->m_Type == chr::PERA_SLIT) {
@@ -2977,11 +3044,11 @@ blink_done:
                 s32 sd = g_MoveWork.slitDepth;
                 cam::CharacterBlend* blend = g_Wld->m_CamManager->m_CharacterBlend;
                 if ((sd >= 1 && dF > 0.0f) || (sd < 0 && dB > 0.0f) || sd == 4 || sd == -4) {
-                    blend->m_Target = 0.0f;
                     blend->m_Step = -moveWorkF(0xe8) * moveWorkF(0xf0);
-                } else {
                     blend->m_Target = 0.0f;
+                } else {
                     blend->m_Step = -moveWorkF(0xe8) * moveWorkF(0xec);
+                    blend->m_Target = 0.0f;
                 }
             }
             if (g_MoveWork.silhouetteFade <= 0.0f) {
@@ -3058,7 +3125,11 @@ blink_done:
             math::MoveDir(eye, offset, dir);
             // The segment outwards: a wall stops the probe.
             CollisionResult wall;
-            CollisionSegment wallSeg(eye, eye + out);
+            CollisionSegment wallSeg;
+            // FAKE: the ends are set one by one through the base class (a whole copy, not Vec3's lane-wise
+            // operator=); the constructor would compute `eye + out` before it copies `eye`.
+            static_cast<nn::util::Vector3f&>(wallSeg.m_Start) = eye;
+            static_cast<nn::util::Vector3f&>(wallSeg.m_End) = eye + out;
             bool hitWall = g_CollisionScene->checkSegment(&wall, wallSeg, nullptr, mask);
             math::Vec4 wallColor = hitWall ? math::Vec4(1.0f, 0.0f, 0.0f, 1.0f)
                                            : math::Vec4(0.0f, 1.0f, 0.0f, 1.0f);
@@ -3070,9 +3141,11 @@ blink_done:
                     ignore = true;
                 }
             }
-            if (g_MoveWork.collideSilhouette) {
+            if (g_MoveWork.collideSilhouette || ignore) {
                 ignore = true;
             }
+            bool open = !hitWall;
+            bool probing = !ignore;
             wallColor = (noEdge || ignore)
                             ? (noEdge ? math::Vec4(0.0f, 0.0f, 1.0f, 1.0f) : math::Vec4(1.0f, 0.0f, 1.0f, 1.0f))
                             : wallColor;
@@ -3087,15 +3160,16 @@ blink_done:
                 u32 sideOff = nearEnd ? offsetof(MoveWork, edgeSideNear) : offsetof(MoveWork, edgeSideFar);
                 math::MoveDir(step, moveWorkF(probe == 0 ? frontOff : sideOff), angle);
                 math::Vec3 start = eye + step;
-                math::Vec3 end = start + math::Vec3(-0.0f, -100.0f, -0.0f);
+                math::Vec3 end = start - math::Vec3(0.0f, 100.0f, 0.0f);
                 CollisionResult floor;
                 CollisionSegment floorSeg(start, end);
                 bool hitFloor = g_CollisionScene->checkSegment(&floor, floorSeg, nullptr, mask);
                 f32 dropHeight = g_MoveWork.edgeDropHeight;
                 bool dropTooFar = !hitFloor || (floorSeg.m_Start.get_y() - floor.m_Hit.m_Pos.get_y() > dropHeight);
                 bool attrEdge = hitFloor && static_cast<s32>(floor.m_Hit.m_Attribute) < 0 && floor.m_Hit.m_Word28 == 99;
-                bool edge = attrEdge || (dropTooFar && dropHeight > 0.0f);
-                bool canEdge = !ignore & (noEdge | (!hitWall & edge));
+                bool edge = attrEdge || (dropHeight > 0.0f && dropTooFar);
+                bool reach = noEdge | (open && edge);
+                bool canEdge = probing && reach;
                 if (nearEnd) {
                     if (canEdge) {
                         dirVec.set_x(angle);
@@ -3200,7 +3274,7 @@ blink_done:
         g_MoveWork.groundSpeedScale = 1.0f;
         g_MoveWork.groundMoveLimit = 1.0f;
     } else if (edgeCount > moveWorkI(0x224) && m_Pera->m_Type != chr::PERA_ROLL) {
-        changeAnime("おっとっと弱め", 0.0f, 0, false, false);
+        changeAnime("おっとっと弱め", 0, 0.0f, false, false);
         if (!m_DisablePartyAbility) {
             playSE("V_MAR_StaggerB", 1.0f, 0.0f);
             *reinterpret_cast<f32*>(reinterpret_cast<u8*>(this) + 0x12f4) = probeAngle1;
@@ -3212,7 +3286,7 @@ blink_done:
         if (m_DisablePartyAbility) {
             State* cur = m_StateManager->m_Current;
             if (cur != nullptr && cur->m_Id == STATE_STAY) {
-                changeAnime("静止", 0.0f, 0, false, false);
+                changeAnime("静止", 0, 0.0f, false, false);
             }
         }
         m_DisablePartyAbility = false;
@@ -3410,11 +3484,11 @@ blink_done:
                 }
             }
         } else {
-            math::Vec3 curPos(vsetq_lane_f32(0.0f, stand->m_Position._v, 3));
+            const math::Vec3& curPos = stand->m_Position;
             const math::Vec3& curRot = stand->m_Rot;
             f32 posDiff = (curPos - *vibPos0).Length();
             f32 rotDiff = (curRot - *vibPos1).Length();
-            *vibPos0 = curPos;
+            *vibPos0 = math::Vec3(vsetq_lane_f32(0.0f, curPos._v, 3));
             *vibPos1 = math::Vec3(vsetq_lane_f32(0.0f, prevStand->get()->m_Rot._v, 3));
             if (posDiff > 0.05f || rotDiff > 0.1f) {
                 vibrate = true;
@@ -3439,11 +3513,9 @@ blink_done:
         vibrate &= !(m_Ride != nullptr && m_Ride->chr.get() != nullptr);
         snd::Handle* vibSe = reinterpret_cast<snd::Handle*>(reinterpret_cast<u8*>(this) + 0x1418);
         bool vibPlaying = vibSe->isValid();
-        if (vibrate) {
-            if (!vibPlaying) {
-                *vibSe = playSE("VIB_MOBJ_MoveStep", 1.0f, 0.0f);
-            }
-        } else if (vibPlaying) {
+        if (vibrate && !vibPlaying) {
+            *vibSe = playSE("VIB_MOBJ_MoveStep", 1.0f, 0.0f);
+        } else if (!vibrate && vibPlaying) {
             // Helper gives the by-value Fade temporary scoped lifetime so it shares stack slots.
             stopVibrationSe(*vibSe);
             *vibSe = snd::Handle();
@@ -3587,7 +3659,7 @@ blink_done:
         }
     }
 
-    if (m_MovePowerForPaperModeGame && m_Pera->m_Type != chr::PERA_ROLL && m_MovePower.LengthSquared() != 0.0f) {
+    if (m_MovePowerForPaperModeGame && m_Pera->m_Type != chr::PERA_SLIT && m_MovePower.LengthSquared() != 0.0f) {
         chr::Wind* wind = getWind();
         if (!wind->m_Enabled) {
             wind->m_FadeMsec = 0.0f;
@@ -3994,7 +4066,8 @@ void Player::updateHit() {
 
     g_Manager->m_Param->updateAccessWait();
 
-    if (m_Pera->m_Type == chr::PERA_BACKGROUND || m_Koopa2D) {
+    bool koopa2d = m_Koopa2D;
+    if (m_Pera->m_Type == chr::PERA_BACKGROUND || koopa2d) {
         m_Position.set_z(*reinterpret_cast<const f32*>(reinterpret_cast<const u8*>(this) + 0x1300));
     }
 

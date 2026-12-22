@@ -509,11 +509,6 @@ static inline CollisionSegment Reassigned(const CollisionSegment& in) {
     return AssignedSegment(in.m_Start, in.m_End);
 }
 
-// The map segment test with a result of its own.
-static inline bool CheckMapWall(const CollisionSegment& segment) {
-    CollisionResult wall;
-    return CheckMapSegment(segment, &wall);
-}
 
 // 0x710042dd1c
 bool Party::checkFollowJump() {
@@ -539,9 +534,13 @@ bool Party::checkFollowJump() {
     bool blocked;
     {
         f32 height = m_HitHeight;
+        // FAKE: the wall result's storage is declared before the floor result and built after it
+        // (docs/FAKES.md), so its slot comes first and it stays live over the floor test.
+        alignas(CollisionResult) u8 wallStore[sizeof(CollisionResult)];
         CollisionResult floor;
-        blocked = CheckMapWall(AssignedSegment(pos + math::Vec3(0.0f, 1.0f, 0.0f),
-                                               dest + math::Vec3(0.0f, 1.0f, 0.0f)));
+        CollisionResult* wall = new (wallStore) CollisionResult;
+        blocked = CheckMapSegment(AssignedSegment(pos + math::Vec3(0.0f, 1.0f, 0.0f),
+                                                  dest + math::Vec3(0.0f, 1.0f, 0.0f)), wall);
         if (!blocked) {
             blocked = g_CollisionScene->checkFloor(
                 AssignedSegment(pos + math::Vec3(0.0f, height, 0.0f), dest + math::Vec3(0.0f, height, 0.0f)),
@@ -552,8 +551,11 @@ bool Party::checkFollowJump() {
         m_StateTime = 0;
         math::Vec3 diff = dest - pos;
         if (diff.get_y() > 0.0f && diff.get_y() / diff.Length() > 10.0f) {
+            // FAKE: an opaque true made before the store (docs/FAKES.md), so its mov is scheduled in
+            // the arm and the arm's return is not tail-merged with the last one.
+            bool jump = __builtin_annotation(1u, "fake") != 0;
             m_FollowDest = math::Vec3(m_Trace.m_Path.back().pos);
-            return true;
+            return jump;
         }
         return false;
     }
@@ -990,7 +992,7 @@ void Party::startTalk(const char* name) {
         m_TalkAnim->start(this, name);
         return;
     }
-    changeAnime(name, 0.0f, 0, false, false);
+    changeAnime(name, 0, 0.0f, false, false);
 }
 
 // 0x7100437030
@@ -1004,7 +1006,7 @@ void Party::startTalkLoop(const char* name) {
         m_TalkAnim->startLoop(this, name);
         return;
     }
-    changeAnime(name, 0.0f, 0, false, true);
+    changeAnime(name, 0, 0.0f, false, true);
 }
 
 // 0x71004370b0
@@ -1591,7 +1593,7 @@ void Party::init(const EntryParam& param) {
     m_StateReady = true;
     m_NextFollower = nullptr;
     m_IsFollower = param.follower;
-    changeAnime("静止", 0.0f, 0, false, false);
+    changeAnime("静止", 0, 0.0f, false, false);
     m_FollowHeight = m_HitHeight * 0.5f + 1.0f;
 
     // The partner's own "void <namespace>::init_party(void)" runs at once.

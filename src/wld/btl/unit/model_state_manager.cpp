@@ -231,25 +231,27 @@ void BTLUNIT::disp() {
             break;
         }
         if (work2NonZero) {
-            if (BTLUNIT* ref = g_BattleWork->getUnit(m_UnitWork[0].getInt())) {
+            s32 unitId = m_UnitWork[0].getInt();
+            if (BTLUNIT* ref = g_BattleWork->getUnit(unitId)) {
                 if ((!IsEventRunning(ref->m_AttackEventContext) || (ref->m_AttackEventMode & 4) != 0) &&
                     !IsEventRunning(ref->m_DamageEventContext)) {
                     math::Vec3 refPos = ref->m_Position;
-                    f32 z = refPos.get_z() + 3.0f;
                     math::Vec3 pos = m_Position;
-                    f32 y = g_BattleWork->m_StageData->m_Depth < z ? g_BattleWork->m_StageData->m_AudienceAreaHeight : 0.0f;
+                    f32 z = refPos.get_z() + 3.0f;
+                    f32 y = z > g_BattleWork->m_StageData->m_Depth ? g_BattleWork->m_StageData->m_AudienceAreaHeight : 0.0f;
                     y += ref->m_DispOffset.get_y();
                     switch (m_UnitWork[2].getInt()) {
                     case 2: {
-                        f32 x = pos.get_x();
-                        if (std::fabsf(x - refPos.get_x()) > 10.0f) {
-                            if (refPos.get_x() > x) {
-                                x += (refPos.get_x() - x) - 10.0f;
+                        math::Vec3 p2;
+                        p2 = pos;
+                        if (std::fabsf(pos.get_x() - refPos.get_x()) > 10.0f) {
+                            if (refPos.get_x() > pos.get_x()) {
+                                p2.set_x(pos.get_x() + ((refPos.get_x() - pos.get_x()) - 10.0f));
                             } else {
-                                x -= (x - refPos.get_x()) - 10.0f;
+                                p2.set_x(pos.get_x() - ((pos.get_x() - refPos.get_x()) - 10.0f));
                             }
                         }
-                        pos = math::Vec3(x, refPos.get_y(), z);
+                        pos = math::Vec3(p2.get_x(), refPos.get_y(), z);
                         break;
                     }
                     case 3:
@@ -273,20 +275,23 @@ void BTLUNIT::disp() {
     }
 
     m_UnitFlags &= ~UNITFLAG_ColorLvChange;
-    if (m_MoveColorLv != m_MoveColorLvTarget) {
+    f32 lv = m_MoveColorLv;
+    f32 target = m_MoveColorLvTarget;
+    if (lv != target) {
         m_UnitFlags |= UNITFLAG_ColorLvChange;
         f32 step = 12.0f * pouch::g_PouchData->fieldTimeStep;
-        if (m_MoveColorLvTarget > m_MoveColorLv) {
-            m_MoveColorLv += step;
-            if (m_MoveColorLv > m_MoveColorLvTarget) {
-                m_MoveColorLv = m_MoveColorLvTarget;
+        if (target > lv) {
+            lv += step;
+            if (lv > target) {
+                lv = target;
             }
         } else {
-            m_MoveColorLv -= step;
-            if (m_MoveColorLv < m_MoveColorLvTarget) {
-                m_MoveColorLv = m_MoveColorLvTarget;
+            lv -= step;
+            if (lv < target) {
+                lv = target;
             }
         }
+        m_MoveColorLv = lv;
     }
 
     hpGaugeMain();
@@ -368,26 +373,36 @@ void BTLUNIT::disp() {
             parts->m_AnimeFlags = oldFlags & ~(disp::BTL_ANMFLG_CHANGE_TRG | 0x800u);
             if (oldFlags & 0x400u) {
                 if (oldFlags & disp::BTL_ANMFLG_FORCE_POSE_CHANGE) {
-                    model->changeAnime(poseName, parts->m_PoseBlend, 0, true, false);
+                    model->changeAnime(poseName, 0, parts->m_PoseBlend, true, false);
                 } else {
-                    model->changeAnime(poseName, parts->m_PoseBlend, 0, false, false);
+                    model->changeAnime(poseName, 0, parts->m_PoseBlend, false, false);
                 }
             } else {
-                bool changed;
                 if (oldFlags & disp::BTL_ANMFLG_FORCE_POSE_CHANGE) {
-                    changed = model->changeAnime(poseName, 0.0f, 0, true, false);
-                } else {
-                    changed = model->changeAnime(poseName, 0.0f, 0, false, false);
-                }
-                if (changed) {
-                    if (gfx::ModelAnim* anim = model->m_ModelLoads.m_Model.get()->getObj()->m_AnimSet->m_Anims[0].get()) {
+                    if (!model->changeAnime(poseName, 0, 0.0f, true, false)) {
+                        if (gfx::ModelAnim* anim =
+                                model->m_ModelLoads.m_Model.get()->getObj()->m_AnimSet->m_Anims[0].get()) {
+                            if (anim->m_FrameCtrl != nullptr) {
+                                anim->setFrame(0.0f);
+                            }
+                        }
+                    }
+                    if (gfx::ModelAnim* anim =
+                            model->m_ModelLoads.m_Model.get()->getObj()->m_AnimSet->m_Anims[0].get()) {
                         anim->m_Speed = 1.0f;
                     }
                 } else {
-                    if (gfx::ModelAnim* anim = model->m_ModelLoads.m_Model.get()->getObj()->m_AnimSet->m_Anims[0].get()) {
-                        if (anim->m_FrameCtrl != nullptr) {
-                            anim->setFrame(0.0f);
+                    if (!model->changeAnime(poseName, 0, 0.0f, false, false)) {
+                        if (gfx::ModelAnim* anim =
+                                model->m_ModelLoads.m_Model.get()->getObj()->m_AnimSet->m_Anims[0].get()) {
+                            if (anim->m_FrameCtrl != nullptr) {
+                                anim->setFrame(0.0f);
+                            }
                         }
+                    }
+                    if (gfx::ModelAnim* anim =
+                            model->m_ModelLoads.m_Model.get()->getObj()->m_AnimSet->m_Anims[0].get()) {
+                        anim->m_Speed = 1.0f;
                     }
                 }
             }
@@ -401,8 +416,6 @@ void BTLUNIT::disp() {
                 if (turn != 0 || parts->m_Alpha != 0xff) {
                     parts->m_DispMode = 7;
                     hasPaper = true;
-                } else {
-                    parts->m_DispMode = 0;
                 }
             } else {
                 parts->m_DispMode = 0;
@@ -508,17 +521,20 @@ void BTLUNIT::disp() {
 
                     math::Vec3 rot = unit->m_Rotate + unit->m_BaseRotate + parts->m_Rotate + parts->m_BaseRotate;
                     f32 rotY = rot.get_y() + 0.0f;
-                    math::Vec3 unitPos = unit->m_Position;
+                    math::Vec3 unitScale(vmulq_f32(unit->m_BaseScale._v, unit->m_Scale._v));
                     math::Vec3 unitDisp = unit->m_DispOffset;
                     math::Vec3 unitRotOff = unit->m_RotateOffset;
-                    math::Vec3 unitScale(vmulq_f32(unit->m_BaseScale._v, unit->m_Scale._v));
+                    math::Vec3 unitPos = unit->m_Position;
                     math::Vec3 partsScale(vmulq_f32(unitScale._v, parts->m_BaseScale._v));
-                    math::Vec3 scale(vmulq_f32(partsScale._v, parts->m_Scale._v));
                     math::Vec3 offsetPos = parts->m_OffsetPos;
-                    math::Vec3 dispOffset = parts->m_DispOffset;
                     math::Vec3 partsRotOff = parts->m_RotateOffset;
+                    math::Vec3 scale(vmulq_f32(partsScale._v, parts->m_Scale._v));
+                    math::Vec3 dispOffset = parts->m_DispOffset;
                     f32 statusMg = unit->m_StatusMg;
+                    f32 scaleX = statusMg * scale.get_x();
+                    f32 scaleY = statusMg * scale.get_y();
                     f32 scaleZ = scale.get_z();
+                    f32 dispScale = ui::g_DispScale;
 
                     if (model->m_Direction.m_PeraType == 5) {
                         dirAngle -= 90.0f;
@@ -536,33 +552,36 @@ void BTLUNIT::disp() {
                         }
                     }
 
-                    f32 scaleX = statusMg * scale.get_x();
-                    f32 scaleY = statusMg * scale.get_y();
-                    math::Vec3 rotCenter((unitRotOff.get_x() + partsRotOff.get_x()) * ui::g_DispScale,
-                                         (unitRotOff.get_y() + partsRotOff.get_y()) * ui::g_DispScale,
-                                         (unitRotOff.get_z() + partsRotOff.get_z()) * ui::g_DispScale);
+                    f32 rotCenterX = (unitRotOff.get_x() + partsRotOff.get_x()) * dispScale;
+                    f32 rotCenterY = (unitRotOff.get_y() + partsRotOff.get_y()) * dispScale;
+                    f32 rotCenterZ = (unitRotOff.get_z() + partsRotOff.get_z()) * dispScale;
 
-                    if (model->m_Ride != nullptr && model->m_Ride->chr.get() != nullptr && model->m_Ride->moveOnly) {
-                        model->m_2ndRot = math::Vec3(rot.get_x(), rotY, rot.get_z());
-                        model->m_RotCenter = rotCenter;
-                        model->m_Scale = math::Vec3(scaleX, scaleY, scaleZ);
-                        model->m_Dir = dirAngle;
+                    if (model->m_Ride != nullptr && model->m_Ride->chr.get() != nullptr) {
+                        if (model->m_Ride->moveOnly) {
+                            model->m_2ndRot._v = nn::util::neon::VectorSetLanes(rot.get_x(), rotY, rot.get_z());
+                            model->m_RotCenter._v = nn::util::neon::VectorSetLanes(rotCenterX, rotCenterY, rotCenterZ);
+                            model->m_Scale._v = nn::util::neon::VectorSetLanes(scaleX, scaleY, scaleZ);
+                            model->m_Dir = dirAngle;
+                            if (parts->m_FirstDisp) {
+                                parts->m_FirstDisp = false;
+                                model->applyDir(true, false);
+                            }
+                        }
                     } else {
-                        f32 dispScale = ui::g_DispScale;
                         math::Vec3 sumPos = unitPos + offsetPos;
                         math::Vec3 diffDisp = unitDisp - dispOffset;
-                        model->m_2ndRot = math::Vec3(rot.get_x(), rotY, rot.get_z());
-                        model->m_RotCenter = rotCenter;
-                        model->m_Position.Set(
-                            (unitPos.get_x() + faceSign * offsetPos.get_x()) * dispScale + diffDisp.get_x() * dispScale,
-                            (sumPos.get_y() + floatOffsetY) * dispScale + diffDisp.get_y() * dispScale,
-                            sumPos.get_z() * dispScale + diffDisp.get_z() * dispScale);
-                        model->m_Scale = math::Vec3(scaleX, scaleY, scaleZ);
+                        model->m_2ndRot._v = nn::util::neon::VectorSetLanes(rot.get_x(), rotY, rot.get_z());
+                        model->m_RotCenter._v = nn::util::neon::VectorSetLanes(rotCenterX, rotCenterY, rotCenterZ);
+                        model->m_Position._v = nn::util::neon::VectorSetLanes(
+                            dispScale * (unitPos.get_x() + faceSign * offsetPos.get_x()) + dispScale * diffDisp.get_x(),
+                            dispScale * (sumPos.get_y() + floatOffsetY) + dispScale * diffDisp.get_y(),
+                            dispScale * sumPos.get_z() + dispScale * diffDisp.get_z());
+                        model->m_Scale._v = nn::util::neon::VectorSetLanes(scaleX, scaleY, scaleZ);
                         model->m_Dir = dirAngle;
-                    }
-                    if (parts->m_FirstDisp) {
-                        parts->m_FirstDisp = false;
-                        model->applyDir(true, false);
+                        if (parts->m_FirstDisp) {
+                            parts->m_FirstDisp = false;
+                            model->applyDir(true, false);
+                        }
                     }
                 } else {
                     f32 dirAngle = parts->m_FaceDirection >= 0 ? 90.0f : 270.0f;
@@ -585,14 +604,15 @@ void BTLUNIT::disp() {
                     f32 scaleZ = scale.get_z();
                     math::Vec3 rot = parts->m_Rotate + parts->m_BaseRotate;
                     f32 rotY = rot.get_y();
-                    math::Vec3 offsetPos = parts->m_OffsetPos;
                     math::Vec3 partsPos = parts->m_Position;
-                    f32 dispOffX = parts->m_DispOffset.get_x();
-                    f32 dispOffY = parts->m_DispOffset.get_y();
-                    f32 dispOffZ = parts->m_DispOffset.get_z();
+                    math::Vec3 offsetPos = parts->m_OffsetPos;
+                    f32 dispScale = ui::g_DispScale;
                     f32 rotOffX = parts->m_RotateOffset.get_x();
                     f32 rotOffY = parts->m_RotateOffset.get_y();
                     f32 rotOffZ = parts->m_RotateOffset.get_z();
+                    f32 dispOffX = parts->m_DispOffset.get_x();
+                    f32 dispOffY = parts->m_DispOffset.get_y();
+                    f32 dispOffZ = parts->m_DispOffset.get_z();
 
                     if (model->m_Direction.m_PeraType == 5) {
                         dirAngle -= 90.0f;
@@ -608,31 +628,41 @@ void BTLUNIT::disp() {
                         }
                     }
 
-                    f32 dispScale = ui::g_DispScale;
-                    math::Vec3 rotCenter(rotOffX * dispScale, rotOffY * dispScale, rotOffZ * dispScale);
+                    f32 rotCenterX = rotOffX * dispScale;
+                    f32 rotCenterY = rotOffY * dispScale;
+                    f32 rotCenterZ = rotOffZ * dispScale;
 
-                    if (model->m_Ride != nullptr && model->m_Ride->chr.get() != nullptr && model->m_Ride->moveOnly) {
-                        model->m_2ndRot = math::Vec3(rot.get_x(), rotY, rot.get_z());
-                        model->m_RotCenter = rotCenter;
-                        model->m_Scale = math::Vec3(scaleX, scaleY, scaleZ);
-                        model->m_Dir = dirAngle;
+                    if (model->m_Ride != nullptr && model->m_Ride->chr.get() != nullptr) {
+                        if (model->m_Ride->moveOnly) {
+                            model->m_2ndRot._v = nn::util::neon::VectorSetLanes(rot.get_x(), rotY, rot.get_z());
+                            model->m_RotCenter._v = nn::util::neon::VectorSetLanes(rotCenterX, rotCenterY, rotCenterZ);
+                            model->m_Scale._v = nn::util::neon::VectorSetLanes(scaleX, scaleY, scaleZ);
+                            model->m_Dir = dirAngle;
+                            if (parts->m_FirstDisp) {
+                                parts->m_FirstDisp = false;
+                                model->applyDir(true, false);
+                            }
+                        }
                     } else {
                         math::Vec3 sumPos = partsPos + offsetPos;
-                        model->m_2ndRot = math::Vec3(rot.get_x(), rotY, rot.get_z());
-                        model->m_RotCenter = rotCenter;
-                        model->m_Position.Set(sumPos.get_x() * dispScale - dispOffX * dispScale,
-                                              (sumPos.get_y() + floatOffsetY) * dispScale - dispOffY * dispScale,
-                                              sumPos.get_z() * dispScale - dispOffZ * dispScale);
-                        model->m_Scale = math::Vec3(scaleX, scaleY, scaleZ);
+                        model->m_2ndRot._v = nn::util::neon::VectorSetLanes(rot.get_x(), rotY, rot.get_z());
+                        model->m_RotCenter._v = nn::util::neon::VectorSetLanes(rotCenterX, rotCenterY, rotCenterZ);
+                        model->m_Position._v = nn::util::neon::VectorSetLanes(
+                            dispScale * sumPos.get_x() - dispScale * dispOffX,
+                            dispScale * (sumPos.get_y() + floatOffsetY) - dispScale * dispOffY,
+                            dispScale * sumPos.get_z() - dispScale * dispOffZ);
+                        model->m_Scale._v = nn::util::neon::VectorSetLanes(scaleX, scaleY, scaleZ);
                         model->m_Dir = dirAngle;
-                    }
-                    if (parts->m_FirstDisp) {
-                        parts->m_FirstDisp = false;
-                        model->applyDir(true, false);
+                        if (parts->m_FirstDisp) {
+                            parts->m_FirstDisp = false;
+                            model->applyDir(true, false);
+                        }
                     }
                 }
 
-                std::memcpy(parts->m_DrawColor, &parts->m_Red, sizeof(u32));
+                u32 drawColor;
+                std::memcpy(&drawColor, &parts->m_Red, sizeof(u32));
+                std::memcpy(&parts->m_DrawColor, &drawColor, sizeof(u32));
 
                 bool isFlash = false;
                 bool turnGray = false;
@@ -642,26 +672,28 @@ void BTLUNIT::disp() {
                 }
                 if (parts->m_DamageFlashTimer > 0.0f) {
                     parts->m_DamageFlashTimer -= pouch::g_PouchData->fieldTimeStep;
-                    parts->m_DrawColor[0] = 0;
-                    parts->m_DrawColor[1] = 0;
-                    parts->m_DrawColor[2] = 0;
+                    parts->m_DrawColor.r = 0;
+                    parts->m_DrawColor.g = 0;
+                    parts->m_DrawColor.b = 0;
                     isFlash = true;
                 } else if (!(parts->m_AnimeFlags & disp::BTL_ANMFLG_BLACK)) {
-                    if (parts->m_Red == 0xff && parts->m_Green == 0xff && parts->m_Blue == 0xff) {
-                        parts->m_DrawColor[0] = static_cast<u8>(static_cast<s32>(unit->m_MoveColorLv * 255.0f / 255.0f));
-                        parts->m_DrawColor[1] = static_cast<u8>(static_cast<s32>(unit->m_MoveColorLv * 255.0f / 255.0f));
-                        parts->m_DrawColor[2] = static_cast<u8>(static_cast<s32>(unit->m_MoveColorLv * 255.0f / 255.0f));
+                    if ((~drawColor & 0xffffffu) == 0u) {
+                        parts->m_DrawColor.r = static_cast<u8>(static_cast<s32>(unit->m_MoveColorLv * 255.0f / 255.0f));
+                        parts->m_DrawColor.g = static_cast<u8>(static_cast<s32>(unit->m_MoveColorLv * 255.0f / 255.0f));
+                        parts->m_DrawColor.b = static_cast<u8>(static_cast<s32>(unit->m_MoveColorLv * 255.0f / 255.0f));
                         if ((unit->m_KindId == UNITKIND_MARIO || unit->m_KindId == UNITKIND_PARTY) &&
                             unit->m_MoveColorLv <= 96.0f) {
-                            turnGray = !IsRunningEvent(unit->m_ActEndEventContext);
+                            as::ContextHandle actEndEvent;
+                            actEndEvent = unit->m_ActEndEventContext;
+                            turnGray = !IsRunningEvent(actEndEvent);
                         }
                     }
                 }
                 bool isBlack = false;
                 if (parts->m_AnimeFlags & disp::BTL_ANMFLG_BLACK) {
-                    parts->m_DrawColor[0] = 0;
-                    parts->m_DrawColor[1] = 0;
-                    parts->m_DrawColor[2] = 0;
+                    parts->m_DrawColor.r = 0;
+                    parts->m_DrawColor.g = 0;
+                    parts->m_DrawColor.b = 0;
                     isBlack = true;
                 }
 
@@ -709,14 +741,16 @@ void BTLUNIT::disp() {
                     }
                 }
 
-                f32 blurColorFloat;
-                std::memcpy(&blurColorFloat, parts->m_DrawColor, sizeof(f32));
-                math::Mtx43 mtx;
-                std::memcpy(&mtx, &model->m_ModelLoads.m_Model.get()->getSrt().m_WorldMatrix, sizeof(mtx));
+                const nn::util::MatrixRowMajor4x3fType& worldMtx =
+                    model->m_ModelLoads.m_Model.get()->getSrt().m_WorldMatrix;
                 if (parts->m_Attribute & PARTSATTR_BlurOn) {
-                    PartsBlurControl(parts, 1, mtx, blurColorFloat);
+                    math::Mtx43 mtx;
+                    std::memcpy(&mtx, &worldMtx, sizeof(mtx));
+                    PartsBlurControl(parts, 1, mtx, parts->m_DrawColor);
                 } else {
-                    PartsBlurControl(parts, 0, mtx, blurColorFloat);
+                    math::Mtx43 mtx;
+                    std::memcpy(&mtx, &worldMtx, sizeof(mtx));
+                    PartsBlurControl(parts, 0, mtx, parts->m_DrawColor);
                 }
             }
 
@@ -731,14 +765,15 @@ void BTLUNIT::disp() {
                     blurModel->hide();
                     UNITPARTS::BlurEntry& blurWork = parts->m_Disp.m_BlurWork[i];
                     if (blurWork.pose2 != blurWork.anime2) {
+                        const char* pose2 = blurWork.pose2.c_str();
                         if (blurModel->m_ModelLoads.m_MotionSource != nullptr &&
-                            std::strcmp(blurModel->m_ModelLoads.m_MotionName.c_str(), blurWork.pose2.c_str()) != 0) {
-                            blurModel->m_ModelLoads.m_MotionName.assign(blurWork.pose2.c_str());
+                            std::strcmp(blurModel->m_ModelLoads.m_MotionName.c_str(), pose2) != 0) {
+                            blurModel->m_ModelLoads.m_MotionName.assign(pose2);
                             blurModel->m_ModelLoads.reload(false);
                         }
                     }
                     if (blurWork.pose != blurWork.anime) {
-                        blurModel->changeAnime(blurWork.pose.c_str(), 0.0f, 0, false, false);
+                        blurModel->changeAnime(blurWork.pose.c_str(), 0, 0.0f, false, false);
                         blurModel->m_ModelLoads.m_Model.get()->disableSoundSignal(true, true);
                     }
                     blurModel->m_ModelLoads.m_Model.get()->setAnimeFrame(blurWork.frame, 0);
@@ -752,7 +787,7 @@ void BTLUNIT::disp() {
                         continue;
                     }
                     u32 rgba;
-                    std::memcpy(&rgba, &blurWork.rotation, sizeof(u32));
+                    std::memcpy(&rgba, &blurWork.color, sizeof(u32));
                     u8 rgbaR = rgba & 0xff;
                     u8 rgbaG = (rgba >> 8) & 0xff;
                     u8 rgbaB = (rgba >> 16) & 0xff;
@@ -764,12 +799,12 @@ void BTLUNIT::disp() {
                     if (alpha == 0) {
                         continue;
                     }
-                    u8 c0r = blurWork.blurColor[0][0];
-                    u8 c0g = blurWork.blurColor[0][1];
                     u8 c0b = blurWork.blurColor[0][2];
-                    u8 c1r = blurWork.blurColor[1][0];
-                    u8 c1g = blurWork.blurColor[1][1];
+                    u8 c0g = blurWork.blurColor[0][1];
                     u8 c1b = blurWork.blurColor[1][2];
+                    u8 c1g = blurWork.blurColor[1][1];
+                    u8 c0r = blurWork.blurColor[0][0];
+                    u8 c1r = blurWork.blurColor[1][0];
                     wld::chr::pera_model::SetEffectEnable(
                         &blurModel->m_ModelLoads, static_cast<gfx::models::PeraChara::EffectType>(1), blurPoison);
                     blurModel->show();
@@ -778,20 +813,36 @@ void BTLUNIT::disp() {
                             static_cast<f32>(alpha) / 255.0f);
                     }
                     if (blurModel->m_ModelLoads.m_Model.get() != nullptr) {
+                        s32 b0 = (5 - i) * c0b;
+                        u32 b1 = static_cast<u32>(i) * c1b;
+                        s32 g0 = (5 - i) * c0g;
+                        s32 r0 = (5 - i) * c0r;
+                        u32 g1 = static_cast<u32>(i) * c1g;
+                        u32 r1 = static_cast<u32>(i) * c1r;
+                        s32 bd0 = b0 / 5;
+                        u32 bd1 = b1 / 5;
+                        s32 gd0 = g0 / 5;
+                        s32 rd0 = r0 / 5;
+                        u32 gd1 = g1 / 5;
+                        u32 rd1 = r1 / 5;
+                        u8 b = ((bd0 + bd1) & 0xff) * rgbaB / 255;
+                        u8 g = ((gd0 + gd1) & 0xff) * rgbaG / 255;
+                        u8 r = ((rd0 + rd1) & 0xff) * rgbaR / 255;
+                        math::Vec3 blendColor(nn::util::neon::VectorSetLanes(
+                            static_cast<f32>(r) / 255.0f, static_cast<f32>(g) / 255.0f,
+                            static_cast<f32>(b) / 255.0f));
                         if (gfx::ModelTranslucentComponent* translucent =
                                 gfx::FindComponent<gfx::ModelTranslucentComponent>(
                                     blurModel->m_ModelLoads.m_Model.get()->getObj())) {
-                            u8 b = (((5 - i) * c0b / 5 + static_cast<u32>(i) * c1b / 5) & 0xff) * rgbaB / 255;
-                            u8 g = (((5 - i) * c0g / 5 + static_cast<u32>(i) * c1g / 5) & 0xff) * rgbaG / 255;
-                            u8 r = (((5 - i) * c0r / 5 + static_cast<u32>(i) * c1r / 5) & 0xff) * rgbaR / 255;
-                            translucent->m_Ctrl->m_BlendColor =
-                                math::Vec3(static_cast<f32>(r) / 255.0f, static_cast<f32>(g) / 255.0f,
-                                           static_cast<f32>(b) / 255.0f);
+                            translucent->m_Ctrl->m_BlendColor = blendColor;
                         }
                     }
-                    math::Mtx43 mtx = blurWork.mtx;
+                    math::Mtx43 mtx;
+                    std::memcpy(&mtx._m.val[1], &blurWork.mtx._m.val[1], sizeof(float32x4_t));
+                    std::memcpy(&mtx._m.val[2], &blurWork.mtx._m.val[2], sizeof(float32x4_t));
+                    std::memcpy(&mtx._m.val[0], &blurWork.mtx._m.val[0], sizeof(float32x4_t));
                     mtx._m.val[3] = vaddq_f32(float32x4_t{0.0f, 0.0f, static_cast<f32>(i + 1) * -0.1f, 0.0f},
-                                              mtx._m.val[3]);
+                                              blurWork.mtx._m.val[3]);
                     blurModel->m_ModelLoads.m_Model.get()->getSrt().setWorldMatrix(mtx);
                     blurModel->m_ModelLoads.m_Model.get()->getSrt().m_KeepMatrix = true;
                 }
@@ -799,9 +850,12 @@ void BTLUNIT::disp() {
         }
 
             if (m_Attribute & UNITATTR_NoShadow) {
-                model->disableShadow();
+                // FAKE: [[clang::nomerge]] (docs/FAKES.md): keeps both disableShadow() calls separate
+                // as in main (0x7a6380, 0x7a6394); SimplifyCFG merges them otherwise.
+                [[clang::nomerge]] model->disableShadow();
             } else if (parts->m_Attribute & PARTSATTR_ShadowOff) {
-                model->disableShadow();
+                // FAKE: [[clang::nomerge]] (docs/FAKES.md)
+                [[clang::nomerge]] model->disableShadow();
             } else {
                 model->enableShadow();
             }
@@ -816,11 +870,12 @@ void BTLUNIT::disp() {
                     icon->hide();
                 }
             } else {
+                const char* stolenItem = m_StolenItem.c_str();
                 if (m_StolenItemIcon.get() == nullptr) {
                     item::Manager* manager = static_cast<item::Manager*>(g_BattleWork->m_ItemManager);
-                    m_StolenItemIcon = manager->entry(0.0f, m_UnitData->m_ScriptName, m_StolenItem.c_str());
+                    m_StolenItemIcon = manager->entry(0.0f, m_UnitData->m_ScriptName, stolenItem);
                 }
-                UNITPARTS* body = m_Parts != nullptr ? getBodyParts() : nullptr;
+                UNITPARTS* body = m_Parts != nullptr ? findBodyParts() : nullptr;
                 math::Vec3 pos;
                 if (body != nullptr && body->m_Model.get() != nullptr && body->m_Model.get()->m_Placement != nullptr) {
                     pos = body->m_Model.get()->m_Placement->m_Position / ui::g_DispScale;
@@ -829,9 +884,8 @@ void BTLUNIT::disp() {
                 }
                 pos.set_y(pos.get_y() + (m_StatusMg * static_cast<f32>(m_Height) + 5.0f));
                 pos.set_z(pos.get_z() - 10.0f);
-                item::Item* icon = m_StolenItemIcon.get();
-                icon->m_Position = pos * ui::g_DispScale;
-                icon->show();
+                m_StolenItemIcon.get()->m_Position = pos * ui::g_DispScale;
+                m_StolenItemIcon.get()->show();
             }
         }
     } else {
@@ -848,15 +902,7 @@ void BTLUNIT::disp() {
                 icon->hide();
             }
         } else {
-            switch (m_KindId) {
-            case UNITKIND_ENEMY:
-            case UNITKIND_MARIO:
-            case UNITKIND_PARTY:
-                UnitItemDisp(this);
-                break;
-            default:
-                break;
-            }
+            UnitItemDisp(this);
         }
     } else if (g_BattleWork->m_BattleFlags2 & BATTLE_FLAG2_FORCE_ITEM_ICONS) {
         switch (m_KindId) {
@@ -942,7 +988,7 @@ void UNITPARTS::changePoseCh(s32 ch, const char* pose, bool force) {
     if (strcmp(model->m_ModelLoads.m_AnimeNames[ch].c_str(), pose) == 0) {
         return;
     }
-    model->changeAnime(pose, 0.0f, ch, false, false);
+    model->changeAnime(pose, ch, 0.0f, false, false);
     model->m_ModelLoads.m_Model.get()->setAnimeFrame(0.0f, ch);
     gfx::models::DefaultObj* obj = model->m_ModelLoads.m_Model.get()->getCurrentObj();
     if (gfx::ModelAnim* anim = obj->m_AnimSet->m_Anims[ch].get()) {
@@ -1056,7 +1102,7 @@ __attribute__((noinline)) void ClearFollowTarget(UNITPARTS* parts) {
 }
 
 // 0x71007a7250
-void PartsBlurControl(UNITPARTS* parts, u32 flags, const math::Mtx43& mtx, f32 rotation) {
+void PartsBlurControl(UNITPARTS* parts, u32 flags, const math::Mtx43& mtx, nn::util::Color4u8 color) {
     for (s32 i = 4; i > 0; i--) {
         parts->m_Disp.m_BlurWork[i] = parts->m_Disp.m_BlurWork[i - 1];
     }
@@ -1064,22 +1110,23 @@ void PartsBlurControl(UNITPARTS* parts, u32 flags, const math::Mtx43& mtx, f32 r
     entry.flags = flags;
     entry.mtx = mtx;
     entry.alpha = 0.0f;
-    entry.rotation = rotation;
-    memcpy(entry.blurColor, parts->m_Disp.m_BlurColor, sizeof(entry.blurColor));
+    entry.color = color;
+    memcpy(entry.blurColor[0], parts->m_Disp.m_BlurColor[0], sizeof(entry.blurColor[0]));
+    memcpy(entry.blurColor[1], parts->m_Disp.m_BlurColor[1], sizeof(entry.blurColor[1]));
     if ((parts->m_Disp.m_BlurFlags & 1) && (parts->m_Disp.m_BlurWork[1].flags & 1)) {
         entry.flags = flags & ~1u;
     }
-    Model* model = parts->m_Model.get();
-    gfx::models::DefaultObj* obj = model->m_ModelLoads.m_Model.get()->getCurrentObj();
-    gfx::ModelAnim* anim = obj->m_AnimSet->m_Anims[0].get();
+    Model* model = GetObject(parts->m_Model);
     if (flags & 1) {
-        // A drawn entry keeps the pose and the animation it was drawn with.
-        entry.anime = model->m_ModelLoads.m_AnimeNames[0];
-        entry.pose.assign(parts->m_PoseName);
+        // A drawn entry keeps the pose and the motion it was drawn with, and the ones before them.
+        entry.anime = entry.pose;
+        entry.pose = model->m_ModelLoads.m_AnimeNames[0].c_str();
+        gfx::ModelAnim* anim = model->m_ModelLoads.m_Model.get()->getCurrentObj()->m_AnimSet->m_Anims[0].get();
         entry.frame = anim != nullptr && anim->m_FrameCtrl != nullptr ? anim->m_FrameCtrl->m_Frame : 0.0f;
-        entry.anime2 = model->m_ModelLoads.m_AnimeNames[0];
-        entry.pose2.assign(parts->m_PoseName);
+        entry.anime2 = entry.pose2;
+        entry.pose2 = model->getMotionName();
     } else {
+        gfx::ModelAnim* anim = model->m_ModelLoads.m_Model.get()->getCurrentObj()->m_AnimSet->m_Anims[0].get();
         entry.frame = anim != nullptr && anim->m_FrameCtrl != nullptr ? anim->m_FrameCtrl->m_Frame : 0.0f;
     }
     // Entries that did not move are not drawn.

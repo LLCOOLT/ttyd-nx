@@ -3,6 +3,7 @@
 
 #include "wld/btl/status_effect.h"
 
+#include <algorithm>
 #include <cstdio>
 #include <cstring>
 
@@ -53,8 +54,8 @@ inline void DeleteEffect(effect::EffectHandle& handle, bool kill) {
 // Starts the effect `label` under the name `name` out of sight, unless `handle` names one.
 inline void EntryEffect(effect::EffectHandle& handle, const char* name, const char* label) {
     if (handle.get() == nullptr) {
-        handle = effect::Entry(1.0f, g_BattleWork->m_EffectManager, name, label,
-                               math::Vec3(0.0f, -1000.0f, 0.0f), math::Vec3(0.0f, 0.0f, 0.0f));
+        handle = effect::Entry(g_BattleWork->m_EffectManager, name, label,
+                               math::Vec3(0.0f, -1000.0f, 0.0f), 1.0f, math::Vec3(0.0f, 0.0f, 0.0f));
     }
 }
 
@@ -126,7 +127,7 @@ inline bool IsBasabasa(const std::string& kind) {
 // The smoke of a size change, at the unit's feet and following it.
 inline void SizeSmoke(BTLUNIT* unit, effect::EffectHandle& handle, const char* name) {
     math::Vec3 pos = unit->m_Position * ui::g_DispScale;
-    handle = effect::Entry(1.0f, g_BattleWork->m_EffectManager, name, "Eff_CMN_BTL_kpa_Smoke", pos,
+    handle = effect::Entry(g_BattleWork->m_EffectManager, name, "Eff_CMN_BTL_kpa_Smoke", pos, 1.0f,
                            math::Vec3(0.0f, 0.0f, 0.0f));
     if (effect::Effect* smoke = handle.get()) {
         smoke->setFollowUnit(unit, true, 0, 0);
@@ -158,8 +159,8 @@ static void BSE_FreezeDelete(BTLUNIT* unit) {
     if (unit->m_FreezeBreak) {
         unit->m_FreezeBreak = false;
         effect::EffectHandle brk =
-            effect::Entry(1.0f, g_BattleWork->m_EffectManager, "IceBreak", "Eff_CMN_BTL_Condition_Ice_Break",
-                          math::Vec3(0.0f, -1000.0f, 0.0f), math::Vec3(0.0f, 0.0f, 0.0f));
+            effect::Entry(g_BattleWork->m_EffectManager, "IceBreak", "Eff_CMN_BTL_Condition_Ice_Break",
+                          math::Vec3(0.0f, -1000.0f, 0.0f), 1.0f, math::Vec3(0.0f, 0.0f, 0.0f));
         UNITPARTS* body = unit->findBodyParts();
         f32 pz, py, px;
         if (body->m_Attribute & unit::PARTSATTR_Independence) {
@@ -314,8 +315,8 @@ void BattleStatusEffectMain(BTLUNIT* unit) {
         if (unit->m_Big && !(unit->m_Attribute & unit::UNITATTR_NoStatusEffect)) {
             // The smoke of the change back to normal; its sound while the unit lives and the battle goes on.
             math::Vec3 pos = unit->m_Position * ui::g_DispScale;
-            unit->m_BigSmokeEffect = effect::Entry(1.0f, g_BattleWork->m_EffectManager, "big_smoke", "Eff_CMN_BTL_kpa_Smoke",
-                                               pos, math::Vec3(0.0f, 0.0f, 0.0f));
+            unit->m_BigSmokeEffect = effect::Entry(g_BattleWork->m_EffectManager, "big_smoke", "Eff_CMN_BTL_kpa_Smoke",
+                                               pos, 1.0f, math::Vec3(0.0f, 0.0f, 0.0f));
             if (effect::Effect* smoke = unit->m_BigSmokeEffect.get()) {
                 smoke->m_FollowUnit.assign(util::GetRegistered<util::HandlePtr>(unit));
                 smoke->m_Follow = true;
@@ -337,8 +338,8 @@ void BattleStatusEffectMain(BTLUNIT* unit) {
         if (unit->m_Small && !(unit->m_Attribute & unit::UNITATTR_NoStatusEffect)) {
             // The smoke of the change back to normal; its sound while the unit lives and the battle goes on.
             math::Vec3 pos = unit->m_Position * ui::g_DispScale;
-            unit->m_SmallSmokeEffect = effect::Entry(1.0f, g_BattleWork->m_EffectManager, "small_smoke", "Eff_CMN_BTL_kpa_Smoke",
-                                               pos, math::Vec3(0.0f, 0.0f, 0.0f));
+            unit->m_SmallSmokeEffect = effect::Entry(g_BattleWork->m_EffectManager, "small_smoke",
+                                                     "Eff_CMN_BTL_kpa_Smoke", pos, 1.0f, math::Vec3(0.0f, 0.0f, 0.0f));
             if (effect::Effect* smoke = unit->m_SmallSmokeEffect.get()) {
                 smoke->m_FollowUnit.assign(util::GetRegistered<util::HandlePtr>(unit));
                 smoke->m_Follow = true;
@@ -404,8 +405,8 @@ bool BSE_TurnFirstProcessEffectMain(BTLUNIT* unit) {
         unit->m_BurnDamageFlameState = 2;
         unit->m_BurnDamageFlameScale = 1.0f;
         unit->m_BurnDamageFlameEffect =
-            effect::Entry(1.0f, g_BattleWork->m_EffectManager, "Burn", "Eff_CMN_BTL_Condition_Burn",
-                          math::Vec3(0.0f, -1000.0f, 0.0f), math::Vec3(0.0f, 0.0f, 0.0f));
+            effect::Entry(g_BattleWork->m_EffectManager, "Burn", "Eff_CMN_BTL_Condition_Burn",
+                          math::Vec3(0.0f, -1000.0f, 0.0f), 1.0f, math::Vec3(0.0f, 0.0f, 0.0f));
         unit->m_BurnDamageFlameTime = 0.0f;
         unit->m_BurnDamageSound =
             snd::se::PlayPos("", "SE_EFF_Fire_Damage", 0.0f, -1000.0f, 0.0f, snd::Fade(0.0f), 0.0f, 1.0f);
@@ -434,8 +435,8 @@ bool BSE_TurnFirstProcessEffectMain(BTLUNIT* unit) {
         if (unit->m_Kind == "UNITKIND_PARTY_VIVIAN" && unit->m_UnitWork[4].getInt() > 0) {
             return false;
         }
-        unit->m_DamageWeaponId = "";
-        unit->m_DamageUnitId = -5;
+        unit->m_DamageWeaponId = "Direct";
+        unit->m_DamageUnitId = unit::BTLID_SYSTEM;
         unit->m_PrevStatus = unit->m_Status;
         BattleDamageDirect(-5, unit, nullptr, damage, 0, 0, 0x119, 0, 0, 0, true, -5, 0);
         if (unit->m_Status.m_KindId == unit::KIND_ID_MARIO) {
@@ -459,29 +460,26 @@ bool BSE_TurnFirstProcessEffectMain(BTLUNIT* unit) {
     f32 y;
     f32 z;
     UNITPARTS* parts = unit->getBodyParts();
-    unit::Model* model = parts->m_Model.get();
-    unit::ModelPlacement* placement = model != nullptr ? model->m_Placement : nullptr;
-    if (placement != nullptr) {
-        x = placement->m_Position.get_x() / ui::g_DispScale;
-        y = placement->m_Position.get_y() / ui::g_DispScale;
-        z = placement->m_Position.get_z() / ui::g_DispScale;
-    } else {
-        // TODO: main calls this out of line (a cold call site, under 2% of entry); ours inlines it.
+    if (!parts->getModelPosition(&x, &y, &z)) {
         parts->getPosition(&x, &y, &z);
     }
-    const math::Vec3& offset = unit->m_UnitData->m_FireEffectOffset;
-    f32 px = x + unit->m_StatusMg * offset.get_x();
-    f32 py = y + (unit->m_StatusMg * offset.get_y() + unit->getBodyParts()->m_EffectOffsetY);
-    f32 pz = unit->m_StatusMg * offset.get_z() + z;
+    math::Vec3 offset = unit->m_UnitData->m_FireEffectOffset;
+    x += unit->m_StatusMg * offset.get_x();
+    y += unit->m_StatusMg * offset.get_y() + unit->getBodyParts()->m_EffectOffsetY;
+    z += unit->m_StatusMg * offset.get_z();
     unit->m_BurnDamageFlameEffect.get()->m_Position =
-        math::Vec3(px * ui::g_DispScale, py * ui::g_DispScale, pz * ui::g_DispScale);
+        math::Vec3(x * ui::g_DispScale, y * ui::g_DispScale, z * ui::g_DispScale);
     f32 scale = unit->m_BurnDamageFlameScale;
-    unit->m_BurnDamageFlameEffect.get()->m_Scale = math::Vec3(scale, scale, scale);
+    math::Vec3 flameScale;
+    flameScale.set_x(scale);
+    flameScale.set_y(scale);
+    flameScale.set_z(scale);
+    unit->m_BurnDamageFlameEffect.get()->m_Scale = flameScale;
     if (unit->m_BurnDamageSound.isValid()) {
-        snd::se::SetPos(unit->m_BurnDamageSound, px * ui::g_DispScale, py * ui::g_DispScale, pz * ui::g_DispScale);
+        snd::se::SetPos(unit->m_BurnDamageSound, x * ui::g_DispScale, y * ui::g_DispScale, z * ui::g_DispScale);
     }
     if (unit->m_BurnDamageVib.isValid()) {
-        snd::se::SetPos(unit->m_BurnDamageVib, px * ui::g_DispScale, py * ui::g_DispScale, pz * ui::g_DispScale);
+        snd::se::SetPos(unit->m_BurnDamageVib, x * ui::g_DispScale, y * ui::g_DispScale, z * ui::g_DispScale);
     }
     return true;
 }
@@ -562,10 +560,41 @@ const s32 STATUS_CHANGE_MSG_SHOWN = sizeof(s_StatusChangeMsgPriority) / sizeof(s
 static s32 s_StatusChangeMsgOrder[STATUS_CHANGE_MSG_MAX];
 // The text of the message, as UTF-8 (0x7102604890).
 static char s_StatusChangeMsgText[0xa00];
-// The labels of the messages: the change and the recovery of each status (0x7100ed1c30), and
-// the entry of each status (0x7100d29580).
-extern const char* const g_StatusChangeMsgLabels[][2];
-extern const s64 g_StatusChangeMsgIndex[25];
+// The messages of each status: its Japanese name and the labels of its change and its recovery
+// (0x7100ed1c20).
+struct StatusChangeMsgDef {
+    s32 m_Status;  // -1: the end
+    const char* m_Name;
+    const char* m_ChangeLabel;
+    const char* m_RecoverLabel;
+};
+static const StatusChangeMsgDef s_StatusChangeMsgDefs[] = {
+    {STATUS_POISON, "どく", "msg_st_chg_poison", "msg_st_chg_poison"},
+    {STATUS_CHARGE, "チャージ", "msg_st_chg_charge", "msg_st_chg_charge3"},
+    {STATUS_SLEEP, "ねむり", "msg_st_chg_sleep", "msg_st_chg_sleep"},
+    {STATUS_STAN, "ストップ", "msg_st_chg_stan", "msg_st_chg_stan"},
+    {STATUS_GURUGURU, "グルグル", "msg_st_chg_guruguru", "msg_st_chg_guruguru"},
+    {STATUS_CONFUSION, "こんらん", "msg_st_chg_confusion", "msg_st_chg_confusion"},
+    {STATUS_BIRIBIRI, "ビリビリ", "msg_st_chg_biribiri", "msg_st_chg_biribiri"},
+    {STATUS_DODGE, "ヨケヨケ", "msg_st_chg_dodge", "msg_st_chg_dodge"},
+    {STATUS_FIRE, "ひだるま", "msg_st_chg_fire", "msg_st_chg_fire"},
+    {STATUS_FREEZE, "こおりづけ", "msg_st_chg_freeze", "msg_st_chg_freeze"},
+    {STATUS_BIG, "デカデカ", "msg_st_chg_big", "msg_st_chg_big"},
+    {STATUS_SMALL, "ミニミニ", "msg_st_chg_small", "msg_st_chg_small"},
+    {STATUS_TUYOTUYO, "つよつよ", "msg_st_chg_tuyotuyo", "msg_st_chg_tuyotuyo"},
+    {STATUS_YOWAYOWA, "よわよわ", "msg_st_chg_yowayowa", "msg_st_chg_yowayowa"},
+    {STATUS_HARD, "カチカチ", "msg_st_chg_hard", "msg_st_chg_hard"},
+    {STATUS_SOFT, "フニャフニャ", "msg_st_chg_soft", "msg_st_chg_soft"},
+    {STATUS_ALLERGY, "アレルギー", "msg_st_chg_allergy", "msg_st_chg_allergy"},
+    {STATUS_TRANS, "とうめい", "msg_st_chg_trans", "msg_st_chg_trans"},
+    {STATUS_QUICK, "はやい", "msg_st_chg_quick", "msg_st_chg_quick"},
+    {STATUS_SLOW, "のろい", "msg_st_chg_slow", "msg_st_chg_slow"},
+    {STATUS_COUNTER, "しかえし", "msg_st_chg_counter", "msg_st_chg_counter"},
+    {STATUS_BOMB_COUNTER, "ボムカウンター", "msg_st_chg_bombcounter", "msg_st_chg_bombcounter"},
+    {STATUS_REGENERATION_HP, "じわじわＨＰ", "msg_st_chg_reg_hp", "msg_st_chg_reg_hp"},
+    {STATUS_REGENERATION_FP, "じわじわＦＰ", "msg_st_chg_reg_fp", "msg_st_chg_reg_fp"},
+    {-1, "", "", ""},
+};
 
 // 0x71004bdd90
 void BattleStatusChangeInfoSetAnnouce(BTLUNIT* unit, s32 type, s32 strength, s32 changed) {
@@ -667,10 +696,20 @@ void BattleStatusChangeMsgAdjust() {
     }
 }
 
+// Empties announcement `work` (as ui::Manager::clearWork does each).
+static inline void ClearAnnounce(ui::Manager::Work& work) {
+    work.m_Id = 0;
+    for (s32 i = 0; i < 4; i++) {
+        work.m_Values[i].m_Type = unit::UNITWORK_INT;
+        work.m_Values[i].m_Value = 0;
+    }
+    memset(work.m_Text, 0, sizeof(work.m_Text) + sizeof(f32) * 3);
+}
+
 // 0x71004bea40
 bool BattleStatusChangeMsgMain() {
     BattleWork* wp = g_BattleWork;
-    u32 count = 0;
+    s32 count = 0;
     for (s32 i = 0; i < STATUS_CHANGE_MSG_SHOWN; i++) {
         s32 type = s_StatusChangeMsgPriority[i];
         if (wp->m_StatusChangeMsgs[type].m_Type != -1) {
@@ -678,89 +717,71 @@ bool BattleStatusChangeMsgMain() {
         }
     }
     // Oldest first.
-    for (u32 i = 0; i + 1 < count; i++) {
-        for (u32 j = i + 1; j < count; j++) {
-            if (wp->m_StatusChangeMsgs[s_StatusChangeMsgOrder[j]].m_Serial <
-                wp->m_StatusChangeMsgs[s_StatusChangeMsgOrder[i]].m_Serial) {
-                s32 t = s_StatusChangeMsgOrder[i];
-                s_StatusChangeMsgOrder[i] = s_StatusChangeMsgOrder[j];
-                s_StatusChangeMsgOrder[j] = t;
+    for (s32 i = 0; i < count - 1; i++) {
+        for (s32 j = i + 1; j < count; j++) {
+            s32 first = s_StatusChangeMsgOrder[i];
+            s32 second = s_StatusChangeMsgOrder[j];
+            if (wp->m_StatusChangeMsgs[first].m_Serial > wp->m_StatusChangeMsgs[second].m_Serial) {
+                s_StatusChangeMsgOrder[i] = second;
+                s_StatusChangeMsgOrder[j] = first;
             }
         }
     }
-    if (count == 0) {
-        return false;
-    }
-    u32 n = 0;
-    s32 type = s_StatusChangeMsgOrder[0];
-    while (wp->m_StatusChangeMsgs[type].m_Type == -1) {
-        if (n == count - 1) {
-            return false;
+    s32 type;
+    StatusChangeMsg* msg;
+    s32 n;
+    for (n = 0; n < count; n++) {
+        type = s_StatusChangeMsgOrder[n];
+        msg = &wp->m_StatusChangeMsgs[type];
+        if (msg->m_Type != -1) {
+            break;
         }
-        type = s_StatusChangeMsgOrder[++n];
     }
     bool ret = n < count;
-    StatusChangeMsg* msg = &wp->m_StatusChangeMsgs[type];
-    if (!(msg->m_Timer > 0.0f)) {
+    if (!ret) {
+        return false;
+    }
+    if (wp->m_StatusChangeMsgs[type].m_Timer > 0.0f) {
+        wp->m_StatusChangeMsgs[type].m_Timer = std::max(wp->m_StatusChangeMsgs[type].m_Timer - pouch::g_PouchData->fieldTimeStep, 0.0f);
+        if (g_BattleWork->m_UIManager->getUI<ui::UIMessage>()->m_Explains[0].m_State == 0) {
+            wp->m_StatusChangeMsgs[type].m_Timer = 0.0f;
+        }
+        if (wp->m_StatusChangeMsgs[type].m_Timer == 0.0f) {
+            msg->m_Type = -1;
+            g_BattleWork->m_UIManager->getUI<ui::UIMessage>()->closeExplain(0);
+        }
+    } else {
         wp->m_StatusChangeText[0] = '\0';
-        u32 status = msg->m_Type;
-        s64 index = status < 25 ? g_StatusChangeMsgIndex[status] : 24;
-        const char* label = g_StatusChangeMsgLabels[index][msg->m_Changed != 0 ? 0 : 1];
-        if (label == nullptr) {
-            s_StatusChangeMsgText[0] = '\0';
-        } else {
+        s32 index = 0;
+        while (s_StatusChangeMsgDefs[index].m_Status != -1 && s_StatusChangeMsgDefs[index].m_Status != msg->m_Type) {
+            index++;
+        }
+        const char* label = wp->m_StatusChangeMsgs[type].m_Changed != 0 ? s_StatusChangeMsgDefs[index].m_ChangeLabel
+                                                : s_StatusChangeMsgDefs[index].m_RecoverLabel;
+        if (label != nullptr) {
             u16 text[0x400];
             msg::g_Manager->copyLabelText(text, sizeof(text), label, false, false, false);
             nn::util::ConvertStringUtf16NativeToUtf8(s_StatusChangeMsgText, sizeof(s_StatusChangeMsgText), text);
+        } else {
+            s_StatusChangeMsgText[0] = '\0';
         }
         strcpy(wp->m_StatusChangeText, s_StatusChangeMsgText);
-        msg->m_Timer = data::GetParamData("SYS_MSG_STATUS_CHANGE_DISP_FRAME", 0)->m_Value;
+        wp->m_StatusChangeMsgs[type].m_Timer = data::GetParamData("SYS_MSG_STATUS_CHANGE_DISP_FRAME", 0)->m_Value;
         if (label != nullptr) {
-            ui::Manager::Work& work = wp->m_UIManager->m_Works[0];
-            work.m_Id = 0;
-            for (s32 i = 0; i < 4; i++) {
-                work.m_Values[i].m_Type = unit::UNITWORK_INT;
-                work.m_Values[i].m_Value = 0;
-            }
-            memset(work.m_Text, 0, sizeof(work.m_Text) + sizeof(f32) * 3);
+            ui::Manager* manager = g_BattleWork->m_UIManager;
+            ui::Manager::Work& work = manager->m_Works[0];
+            ClearAnnounce(work);
+            bool hasStrength = wp->m_StatusChangeMsgs[type].m_Strength > 0;
             work.m_Place.m_Window = 0;
-            if (msg->m_Strength >= 1) {
-                work.m_Values[0].m_Value = msg->m_Strength;
-            }
-            work.m_Frames = msg->m_Timer;
+            s64 value = hasStrength ? wp->m_StatusChangeMsgs[type].m_Strength : 0;
+            work.m_Values[0].m_Type = unit::UNITWORK_INT;
+            work.m_Values[0].m_Value = value;
+            work.m_Frames = wp->m_StatusChangeMsgs[type].m_Timer;
+            wp->m_StatusChangeMsgs[type].m_Timer += 6.0f;
             strcpy(work.m_Text, label);
-            msg->m_Timer += 6.0f;
-            wp->m_UIManager->getUI<ui::UIMessage>()->announce();
-        }
-    } else {
-        f32 timer = msg->m_Timer - pouch::g_PouchData->fieldTimeStep;
-        if (timer <= 0.0f) {
-            timer = 0.0f;
-        }
-        msg->m_Timer = timer;
-        ui::UIMessage* message = wp->m_UIManager->getUI<ui::UIMessage>();
-        if (message->m_Explains[0].m_State == 0) {
-            msg->m_Timer = 0.0f;
-        } else if (msg->m_Timer != 0.0f) {
-            goto clear;
-        }
-        wp->m_StatusChangeMsgs[type].m_Type = -1;
-        message = wp->m_UIManager->getUI<ui::UIMessage>();
-        if (message->m_Explains[0].m_State == 1) {
-            ui::UIHelpAC* help = wp->m_UIManager->getUI<ui::UIHelpAC>();
-            s32 helpState = help->m_State;
-            message->m_Explains[0].m_Layer->changeAnime("Command_Explain_Out", 0, 0, 0.0f);
-            if (helpState == ui::HELP_AC_STATE_SHOWN) {
-                message->m_Explains[0].m_Layer->setAnimeFrame(999.0f, 0);
-                help->m_Position = math::Vec3(0.0f, 0.0f, 0.0f);
-            }
-            message->m_Explains[0].m_State = 2;
-        } else if (message->m_Explains[0].m_State == 2) {
-            message->m_Explains[0].m_Layer->hide();
-            message->m_Explains[0].m_State = 0;
+            g_BattleWork->m_UIManager->getUI<ui::UIMessage>()->announce();
         }
     }
-clear:
     for (s32 i = 0; i < UNIT_MAX; i++) {
         BTLUNIT* unit = g_BattleWork->m_Units[i];
         if (unit == nullptr) {

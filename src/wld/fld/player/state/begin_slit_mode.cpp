@@ -77,7 +77,7 @@ inline __attribute__((always_inline)) void ChangeMotion(Player* player, const ch
 void BeginSlitMode::enter(Player* player) {
     player->setDirFromCamera(true);
     ChangeMotion(player, "ペーパーモード");
-    player->changeAnime("ペーパー変身", 0.0f, 0, false, false);
+    player->changeAnime("ペーパー変身", 0, 0.0f, false, false);
     player->m_SubModel->setMode(0);
     player->m_SubModel->setAnime("静止", true);
     player->playSE("SE_MAR_Thin_Mode", 1.0f, 0.0f);
@@ -225,7 +225,7 @@ void BeginSlitMode::exit(Player* player) {
     spin.active = false;
     spin.done = false;
     spin.frames = 0.0f;
-    player->changeAnime("静止", 0.0f, 0, false, false);
+    player->changeAnime("静止", 0, 0.0f, false, false);
     g_MoveWork.slitStopCount = 2;
 }
 

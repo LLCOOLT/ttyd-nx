@@ -94,6 +94,9 @@ public:
     }
 
 private:
+    // RayVoice::Add copies a handle member by member (docs/FAKES.md).
+    friend class RayVoice;
+
     u64 m_Serial;
     mutable u32 m_Index;
 };

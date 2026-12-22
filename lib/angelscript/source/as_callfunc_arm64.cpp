@@ -48,6 +48,7 @@
 #include "as_texts.h"
 #include "as_tokendef.h"
 #include "as_context.h"
+#include "../../../include/fake.h" // TTYD: FAKE_BARRIER
 
 // ARM64 targets use has no software floating-point ABI, it's all hardware (or totally disabled)
 
@@ -66,255 +67,413 @@ BEGIN_AS_NAMESPACE
 // x29:    Frame pointer register
 // x30:    Link register (where to return to)
 
-extern "C" void GetHFAReturnDouble(asQWORD *out1, asQWORD *out2, asQWORD returnSize);
-extern "C" void GetHFAReturnFloat(asQWORD *out1, asQWORD *out2, asQWORD returnSize);
+// TTYD: the game ships its own ARM64 port, not upstream's. The arguments are packed into one
+// DWORD buffer (general registers, stack, float registers and the float return area) with a
+// parallel list of argument kinds (1 = one DWORD, 2 = two DWORDs, 0 ends the list), and a hand
+// written thunk per calling convention group loads the registers and makes the call.
 
-extern "C" asQWORD CallARM64RetInMemory(
-	const asQWORD *gpRegArgs,    asQWORD numGPRegArgs,
-	const asQWORD *floatRegArgs, asQWORD numFloatRegArgs,
-	const asQWORD *stackArgs,    asQWORD numStackArgs,
-	void *retPointer,            asFUNCTION_t func
-);
-extern "C" double CallARM64Double(
-	const asQWORD *gpRegArgs,    asQWORD numGPRegArgs,
-	const asQWORD *floatRegArgs, asQWORD numFloatRegArgs,
-	const asQWORD *stackArgs,    asQWORD numStackArgs,
-	asFUNCTION_t func
-);
-extern "C" float CallARM64Float(
-	const asQWORD *gpRegArgs,    asQWORD numGPRegArgs,
-	const asQWORD *floatRegArgs, asQWORD numFloatRegArgs,
-	const asQWORD *stackArgs,    asQWORD numStackArgs,
-	asFUNCTION_t func
-);
-extern "C" asQWORD CallARM64(
-	const asQWORD *gpRegArgs,    asQWORD numGPRegArgs,
-	const asQWORD *floatRegArgs, asQWORD numFloatRegArgs,
-	const asQWORD *stackArgs,    asQWORD numStackArgs,
-	asFUNCTION_t func
-);
-extern "C" asQWORD CallARM64Ret128(
-	const asQWORD *gpRegArgs,    asQWORD numGPRegArgs,
-	const asQWORD *floatRegArgs, asQWORD numFloatRegArgs,
-	const asQWORD *stackArgs,    asQWORD numStackArgs,
-	asQWORD *higherQWORD,        asFUNCTION_t func
-);
+#define NX_GP_START       4   // paramBuffer[4..19]: x0-x7
+#define NX_GP_DWORDS      16
+#define NX_STACK_START    20  // paramBuffer[20..143]: stack arguments
+#define NX_GP_QWORDS      144 // paramBuffer[144..147]: sizes the thunks read
+#define NX_STACK_BYTES    146
+#define NX_FLOAT_START    148 // paramBuffer[148..179]: v0-v7, 4 DWORDs each; also the float return values
+#define NX_FLOAT_END      180
 
-//
-// If it's possible to fit in registers,
-// there may not be enough float register space even if true is returned
-//
-static inline bool IsRegisterHFA(const asCDataType &type)
-{
-	const asCTypeInfo *const typeInfo = type.GetTypeInfo();
-
-	if( typeInfo == nullptr ||
-		(typeInfo->flags & asOBJ_APP_CLASS_ALLFLOATS) == 0 ||
-		type.IsObjectHandle() && type.IsReference() )
-		return false;
-
-	const bool doubles = (typeInfo->flags & asOBJ_APP_CLASS_ALIGN8) != 0;
-	const int maxAllowedSize = doubles ? sizeof(double) * HFA_RET_REGISTERS : sizeof(float) * HFA_RET_REGISTERS;
-
-	return type.GetSizeInMemoryBytes() <= maxAllowedSize;
-}
-
-//
-// If it's possible to fit it in registers,
-// if true is returned there is enough space to fit
-//
-static inline bool IsRegisterHFAParameter(const asCDataType &type, const asQWORD numFloatRegArgs)
-{
-	if( !IsRegisterHFA(type) )
-		return false;
-
-	const bool doubles = (type.GetTypeInfo()->flags & asOBJ_APP_CLASS_ALIGN8) != 0;
-	const int registersUsed = type.GetSizeInMemoryDWords() / (doubles ? sizeof(double) : sizeof(float));
-
-	return numFloatRegArgs + registersUsed <= FLOAT_ARG_REGISTERS;
-}
+extern "C" asQWORD CallNXCdecl(int *buffer, int *argTypes, asINT64 gpBytes, asFUNCTION_t func, asQWORD *retQW2);
+extern "C" asQWORD CallNXCdeclRetInMemory(int *buffer, int *argTypes, asINT64 gpBytes, asFUNCTION_t func, void *retPointer, asQWORD *retQW2);
+extern "C" asQWORD CallNXThiscall(int *buffer, int *argTypes, asINT64 gpBytes, asFUNCTION_t func, void *obj, asQWORD *retQW2);
+extern "C" asQWORD CallNXThiscallRetInMemory(int *buffer, int *argTypes, asINT64 gpBytes, asFUNCTION_t func, void *retPointer, void *obj, asQWORD *retQW2);
+extern "C" asQWORD CallNXCdeclObjLast(int *buffer, int *argTypes, asINT64 gpBytes, asFUNCTION_t func, void *obj, asQWORD *retQW2);
+extern "C" asQWORD CallNXCdeclObjLastRetInMemory(int *buffer, int *argTypes, asINT64 gpBytes, asFUNCTION_t func, void *retPointer, void *obj, asQWORD *retQW2);
 
 // 0x71000db480
 asQWORD CallSystemFunctionNative(asCContext *context, asCScriptFunction *descr, void *obj, asDWORD *args, void *retPointer, asQWORD &retQW2, void *secondObject)
 {
 	asCScriptEngine *engine = context->m_engine;
-	const asSSystemFunctionInterface *const sysFunc = descr->sysFuncIntf;
-	const asCDataType &retType = descr->returnType;
-	const asCTypeInfo *const retTypeInfo = retType.GetTypeInfo();
-	asFUNCTION_t func = sysFunc->func;
+	asSSystemFunctionInterface *sysFunc = descr->sysFuncIntf;
 	int callConv = sysFunc->callConv;
-	asQWORD       retQW     = 0;
+	asFUNCTION_t func = sysFunc->func;
+	asQWORD retQW = 0;
 
-	asQWORD       gpRegArgs[GP_ARG_REGISTERS];
-	asQWORD       floatRegArgs[FLOAT_ARG_REGISTERS];
-	asQWORD       stackArgs[64]; // It's how many x64 users can have
-	asQWORD       numGPRegArgs    = 0;
-	asQWORD       numFloatRegArgs = 0;
-	asQWORD       numStackArgs    = 0;
-
-	asFUNCTION_t *vftable;
-
-	// Optimization to avoid check 12 values (all ICC_ that contains THISCALL)
-	if( (callConv >= ICC_THISCALL && callConv <= ICC_VIRTUAL_THISCALL_RETURNINMEM) ||
-		(callConv >= ICC_THISCALL_OBJLAST && callConv <= ICC_VIRTUAL_THISCALL_OBJFIRST_RETURNINMEM) )
+	if( sysFunc->hostReturnInMemory )
 	{
-		// Add the object pointer as the first parameter
-		gpRegArgs[numGPRegArgs++] = (asQWORD)obj;
+		// Small float aggregates come back in the float registers
+		if( (descr->returnType.GetTypeInfo()->flags & (asOBJ_APP_CLASS_ALLFLOATS | COMPLEX_RETURN_MASK)) == asOBJ_APP_CLASS_ALLFLOATS &&
+			descr->returnType.GetSizeInMemoryBytes() <= 8 )
+			callConv--;
+		callConv++;
 	}
 
-	if( callConv == ICC_CDECL_OBJFIRST || callConv == ICC_CDECL_OBJFIRST_RETURNINMEM )
+	int argTypes[235];
+	int paramBuffer[232];
+	// TTYD: declaration order sets the loop phi order (and so the register assignment)
+	int freeFloatSlot = NX_FLOAT_START;
+	int stackPos = NX_STACK_START;
+	int gpPos;
+	int gpCount;
+	int argIdx;
+	int freeDoubleSlot = NX_FLOAT_START;
+	int argsPos = 0;
+	int stackCount = 0;
+
+	if( callConv >= ICC_THISCALL_OBJFIRST && callConv <= ICC_VIRTUAL_THISCALL_OBJFIRST_RETURNINMEM )
 	{
-		// Add the object pointer as the first parameter
-		gpRegArgs[numGPRegArgs++] = (asQWORD)obj;
+		paramBuffer[NX_GP_START] = (asPWORD)secondObject;
+		paramBuffer[NX_GP_START+1] = (asPWORD)secondObject;
+		argTypes[0] = 2;
+		gpCount = 2;
+		gpPos = NX_GP_START + 2;
+		argIdx = 1;
 	}
-	else if( callConv == ICC_THISCALL_OBJFIRST || callConv == ICC_THISCALL_OBJFIRST_RETURNINMEM ||
-		callConv == ICC_VIRTUAL_THISCALL_OBJFIRST || callConv == ICC_VIRTUAL_THISCALL_OBJFIRST_RETURNINMEM )
+	else
 	{
-		// Add the object pointer as the first parameter
-		gpRegArgs[numGPRegArgs++] = (asQWORD)secondObject;
+		argIdx = 0;
+		gpPos = NX_GP_START;
+		gpCount = 0;
 	}
 
-	if( callConv == ICC_VIRTUAL_THISCALL || callConv == ICC_VIRTUAL_THISCALL_RETURNINMEM || callConv == ICC_VIRTUAL_THISCALL_OBJFIRST ||
-	callConv == ICC_VIRTUAL_THISCALL_OBJFIRST_RETURNINMEM || callConv == ICC_VIRTUAL_THISCALL_OBJLAST || callConv == ICC_VIRTUAL_THISCALL_OBJLAST_RETURNINMEM )
-	{
-		// Get virtual function table from the object pointer
-		vftable = *(asFUNCTION_t**)obj;
-		func = vftable[FuncPtrToUInt(func)/sizeof(void*)];
-	}
 
-	asUINT argsPos = 0;
 	for( asUINT n = 0; n < descr->parameterTypes.GetLength(); n++ )
 	{
 		const asCDataType &parmType = descr->parameterTypes[n];
-		const asCTypeInfo *const parmTypeInfo = parmType.GetTypeInfo();
-
-		if( parmType.IsObject() && !parmType.IsObjectHandle() && !parmType.IsReference() )
+		asDWORD flags;
+		if( parmType.IsObject() && !parmType.IsObjectHandle() && !parmType.IsReference() &&
+			!((flags = parmType.GetTypeInfo()->flags) & asOBJ_APP_ARRAY) )
 		{
-			const asUINT parmDWords = parmType.GetSizeInMemoryDWords();
-			const asUINT parmQWords = (parmDWords >> 1) + (parmDWords & 1);
-
-			const bool passedAsPointer = parmQWords <= 2;
-			const bool fitsInRegisters = passedAsPointer ? (numGPRegArgs < GP_ARG_REGISTERS) : (numGPRegArgs + parmQWords <= GP_ARG_REGISTERS);
-			asQWORD *const argsArray = fitsInRegisters ? gpRegArgs : stackArgs;
-			asQWORD &numArgs = fitsInRegisters ? numGPRegArgs : numStackArgs;
-
-			if( (parmTypeInfo->flags & COMPLEX_MASK) )
+			// Float aggregates go in the float registers if they fit, else on the stack
+			if( !(flags & COMPLEX_MASK) )
 			{
-				argsArray[numArgs++] = *(asQWORD*)&args[argsPos];
-				argsPos += AS_PTR_SIZE;
-			}
-			else if( IsRegisterHFAParameter(parmType, numFloatRegArgs) )
-			{
-				if( (parmTypeInfo->flags & asOBJ_APP_CLASS_ALIGN8) != 0 )
+				const int parmDWords = parmType.GetSizeInMemoryDWords();
+				if( flags & asOBJ_APP_CLASS_ALLFLOATS )
 				{
-					const asQWORD *const contents = *(asQWORD**)&args[argsPos];
-					for( asUINT i = 0; i < parmQWords; i++ )
-						floatRegArgs[numFloatRegArgs++] = *(asQWORD*)&contents[i];
+					const int parmBytes = parmType.GetSizeInMemoryBytes();
+					const int slot = freeFloatSlot > freeDoubleSlot ? freeFloatSlot : freeDoubleSlot;
+					if( parmDWords <= NX_FLOAT_END - slot )
+					{
+						void *contents;
+						memcpy(&paramBuffer[slot], contents = *(void**)&args[argsPos], parmBytes);
+						freeFloatSlot = freeDoubleSlot = slot + parmDWords;
+						engine->CallFree(contents);
+					}
+					else
+					{
+						const int stackDWords = parmType.GetSizeOnStackDWords();
+						void *contents = *(void**)&args[argsPos];
+						memcpy(&paramBuffer[stackPos], contents, parmBytes);
+						stackPos += parmDWords;
+						stackCount += stackDWords;
+						engine->CallFree(contents);
+					}
+					argsPos += 2;
 				}
 				else
 				{
-					const asDWORD *const contents = *(asDWORD**)&args[argsPos];
-					for( asUINT i = 0; i < parmDWords; i++ )
-						floatRegArgs[numFloatRegArgs++] = *(asQWORD*)&contents[i];
+					if( parmDWords <= 4 )
+					{
+						const int parmBytes = parmType.GetSizeInMemoryBytes();
+						void *contents;
+						memcpy(&paramBuffer[gpPos], contents = *(void**)&args[argsPos], parmBytes);
+						engine->CallFree(contents);
+						gpPos += parmDWords;
+						gpCount += parmDWords;
+						argsPos += 2;
+						if( parmDWords & 1 ) gpPos++;
+						if( parmDWords & 1 ) gpCount++;
+						switch( parmDWords )
+						{
+						case 4: argTypes[argIdx++] = 2; argTypes[argIdx] = 2; break;
+						case 3: argTypes[argIdx++] = 2; argTypes[argIdx] = 1; break;
+						case 2: argTypes[argIdx] = 2; break;
+						default: argTypes[argIdx] = 1; break;
+						}
+					}
+					else
+					{
+						const int parmDWords = parmType.GetSizeOnStackDWords();
+						int value = args[argsPos++];
+						if( gpCount < NX_GP_DWORDS )
+						{
+							int kind = 1;
+							int pos = gpPos;
+							if( parmDWords < 2 ) {} // one DWORD: only the store below
+							else { paramBuffer[pos++] = value; value = args[argsPos++]; kind = 2; }
+							paramBuffer[pos] = value;
+							argTypes[argIdx] = kind;
+							gpPos += 2;
+							gpCount += 2;
+						}
+						else
+						{
+							int kind = 1;
+							int pos = stackPos;
+							if( parmDWords < 2 ) {} // one DWORD: only the store below
+							else { paramBuffer[pos++] = value; value = args[argsPos++]; kind = 2; }
+							paramBuffer[pos] = value;
+							argTypes[argIdx] = kind;
+							stackPos += 2;
+							stackCount += 2;
+						}
+					}
+					argIdx++;
 				}
-				engine->CallFree(*(char**)(args+argsPos));
-				argsPos += AS_PTR_SIZE;
+			}
+			else if( flags & asOBJ_APP_CLASS_ALLFLOATS )
+			{
+				const int parmDWords = parmType.GetSizeInMemoryDWords();
+				const int parmBytes = parmType.GetSizeInMemoryBytes();
+				// TTYD: the slot counters are copied to locals here and written back after the if (block-local copies change the join's phi order)
+				int freeFloat = freeFloatSlot, freeDouble = freeDoubleSlot;
+				const int slot = freeFloat > freeDouble ? freeFloat : freeDouble;
+				FAKE_BARRIER(); // FAKE: no code, but it lengthens parmBytes' live range by one instruction, which gives the loop main's x21/x22
+				if( parmDWords <= NX_FLOAT_END - slot )
+				{
+					int *dest = &paramBuffer[slot];
+					void *contents = *(void**)&args[argsPos];
+					const size_t size = parmBytes;
+					memcpy(dest, contents, size);
+					freeDouble = freeFloat = slot + parmDWords;
+					engine->CallFree(contents);
+				}
+				else
+				{
+					const int stackDWords = parmType.GetSizeOnStackDWords();
+					int *dest = &paramBuffer[stackPos];
+					void *contents = *(void**)&args[argsPos];
+					const size_t size = parmBytes;
+					memcpy(dest, contents, size);
+					stackPos += parmDWords;
+					stackCount += stackDWords;
+					engine->CallFree(contents);
+				}
+				freeFloatSlot = freeFloat;
+				freeDoubleSlot = freeDouble;
+				argsPos += 2;
 			}
 			else
 			{
-				// Copy the object's memory to the buffer
-				memcpy(&argsArray[numArgs], *(void**)(args+argsPos), parmType.GetSizeInMemoryBytes());
-
-				// Delete the original memory
-				engine->CallFree(*(char**)(args+argsPos));
-				argsPos += AS_PTR_SIZE;
-				numArgs += parmQWords;
+				const int parmDWords = parmType.GetSizeOnStackDWords();
+				int value = args[argsPos++];
+				int kind = 1;
+				if( gpCount < NX_GP_DWORDS )
+				{
+					int pos = gpPos;
+					if( parmDWords < 2 ) {} // one DWORD: only the store below
+					else { paramBuffer[pos++] = value; value = args[argsPos++]; kind = 2; }
+					gpPos += 2;
+					gpCount += 2;
+					paramBuffer[pos] = value;
+					argTypes[argIdx] = kind;
+				}
+				else
+				{
+					int pos = stackPos;
+					if( parmDWords < 2 ) {} // one DWORD: only the store below
+					else { paramBuffer[pos++] = value; value = args[argsPos++]; kind = 2; }
+					paramBuffer[pos] = value;
+					argTypes[argIdx] = kind;
+					stackCount += 2;
+					stackPos += 2;
+				}
+				argIdx++;
 			}
 		}
 		else if( parmType.IsFloatType() && !parmType.IsReference() )
 		{
-			if( numFloatRegArgs >= FLOAT_ARG_REGISTERS )
-				stackArgs[numStackArgs++] = args[argsPos];
+			if( freeFloatSlot < NX_FLOAT_END )
+			{
+				if( freeFloatSlot == freeDoubleSlot )
+					freeDoubleSlot += 4;
+				paramBuffer[freeFloatSlot++] = args[argsPos];
+				paramBuffer[freeFloatSlot++] = 1;
+				paramBuffer[freeFloatSlot++] = 1;
+				paramBuffer[freeFloatSlot++] = 1;
+			}
 			else
-				floatRegArgs[numFloatRegArgs++] = args[argsPos];
+			{
+				paramBuffer[stackPos++] = args[argsPos];
+				stackCount++;
+				argTypes[argIdx++] = 1;
+			}
 			argsPos++;
 		}
 		else if( parmType.IsDoubleType() && !parmType.IsReference() )
 		{
-			if( numFloatRegArgs >= FLOAT_ARG_REGISTERS )
-				stackArgs[numStackArgs++] = *(asQWORD*)&args[argsPos];
+			if( freeDoubleSlot < NX_FLOAT_END - 1 )
+			{
+				const int cur = freeDoubleSlot;
+				const int lo = args[argsPos], hi = args[argsPos+1];
+				if( freeFloatSlot == cur )
+					freeFloatSlot += 4;
+				int *slot = &paramBuffer[cur];
+				freeDoubleSlot += 4;
+				slot[0] = lo;
+				slot[1] = hi;
+				slot[2] = 1;
+				slot[3] = 1;
+			}
 			else
-				floatRegArgs[numFloatRegArgs++] = *(asQWORD*)&args[argsPos];
+			{
+				const int idx = argIdx;
+				int *dest = &paramBuffer[stackPos];
+				dest[0] = args[argsPos];
+				dest[1] = args[argsPos+1];
+				stackPos += 2;
+				stackCount += 2;
+				argIdx = idx + 1;
+				argTypes[idx] = 2;
+			}
 			argsPos += 2;
 		}
 		else
 		{
-			// Copy the value directly
-			const asUINT parmDWords = parmType.GetSizeOnStackDWords();
-			const asUINT parmQWords = (parmDWords >> 1) + (parmDWords & 1);
-
-			const bool fitsInRegisters = numGPRegArgs + parmQWords <= GP_ARG_REGISTERS;
-			asQWORD *const argsArray = fitsInRegisters ? gpRegArgs : stackArgs;
-			asQWORD &numArgs = fitsInRegisters ? numGPRegArgs : numStackArgs;
-
-			memcpy(&argsArray[numArgs], (void*)(args+argsPos), parmDWords * 4);
-			argsPos += parmDWords;
-			numArgs += parmQWords;
-		}
-	}
-
-	if( callConv == ICC_CDECL_OBJLAST || callConv == ICC_CDECL_OBJLAST_RETURNINMEM )
-	{
-		// Add the object pointer as the last parameter
-		if( numGPRegArgs < GP_ARG_REGISTERS )
-			gpRegArgs[numGPRegArgs++] = (asQWORD)obj;
-		else
-			stackArgs[numStackArgs++] = (asQWORD)obj;
-	}
-	else if( callConv == ICC_THISCALL_OBJLAST || callConv == ICC_THISCALL_OBJLAST_RETURNINMEM ||
-		callConv == ICC_VIRTUAL_THISCALL_OBJLAST || callConv == ICC_VIRTUAL_THISCALL_OBJLAST_RETURNINMEM )
-	{
-		// Add the object pointer as the last parameter
-		if( numGPRegArgs < GP_ARG_REGISTERS )
-			gpRegArgs[numGPRegArgs++] = (asQWORD)secondObject;
-		else
-			stackArgs[numStackArgs++] = (asQWORD)secondObject;
-	}
-
-	if( IsRegisterHFA(retType) && !(retTypeInfo->flags & COMPLEX_MASK) )
-	{
-		// This is to deal with HFAs (Homogeneous Floating-point Aggregates):
-		// ARM64 will place all-float composite types (of equal precision)
-		// with <= 4 members in the float return registers
-
-		const int structSize = retType.GetSizeInMemoryBytes();
-
-		CallARM64(gpRegArgs, numGPRegArgs, floatRegArgs, numFloatRegArgs, stackArgs, numStackArgs, func);
-		if( (retTypeInfo->flags & asOBJ_APP_CLASS_ALIGN8) != 0 )
-		{
-			if( structSize <= sizeof(double) * 2 )
-				GetHFAReturnDouble(&retQW, &retQW2, structSize);
+			const int parmDWords = parmType.GetSizeOnStackDWords();
+			if( gpCount < NX_GP_DWORDS )
+			{
+				switch( parmDWords )
+				{
+				case 3:
+					paramBuffer[gpPos] = args[argsPos];
+					paramBuffer[gpPos+1] = args[argsPos+1];
+					argsPos += 2;
+					gpPos += 2;
+					gpCount += 2;
+					argTypes[argIdx++] = 2;
+					if( gpCount < NX_GP_DWORDS )
+					{
+						paramBuffer[gpPos] = args[argsPos];
+						gpPos += 2;
+						gpCount += 2;
+						argTypes[argIdx] = 1;
+					}
+					else
+					{
+						paramBuffer[stackPos] = args[argsPos];
+						stackPos += 2;
+						stackCount += 2;
+						argTypes[argIdx] = 1;
+					}
+					break;
+				case 2:
+					paramBuffer[gpPos] = args[argsPos];
+					paramBuffer[gpPos+1] = args[argsPos+1];
+					argsPos++;
+					gpPos += 2;
+					gpCount += 2;
+					argTypes[argIdx] = 2;
+					break;
+				default:
+					paramBuffer[gpPos] = args[argsPos];
+					gpPos += 2;
+					gpCount += 2;
+					argTypes[argIdx] = 1;
+					break;
+				}
+			}
 			else
-				GetHFAReturnDouble((asQWORD*)retPointer, ((asQWORD*)retPointer) + 1, structSize);
+			{
+				int kind = 1;
+				int pos = stackPos;
+				if( parmDWords == 2 )
+				{
+					paramBuffer[pos++] = args[argsPos++];
+					kind = 2;
+				}
+				argTypes[argIdx] = kind;
+				paramBuffer[pos] = args[argsPos];
+				stackPos += 2;
+				stackCount += 2;
+			}
+			argsPos++;
+			argIdx++;
+		}
+	}
+
+	if( callConv >= ICC_THISCALL_OBJLAST && callConv <= ICC_VIRTUAL_THISCALL_OBJLAST_RETURNINMEM )
+	{
+		if( gpCount < NX_GP_DWORDS )
+		{
+			paramBuffer[gpPos] = (asPWORD)secondObject;
+			paramBuffer[gpPos+1] = (asPWORD)secondObject;
+			gpPos += 2;
+			gpCount += 2;
 		}
 		else
-			GetHFAReturnFloat(&retQW, &retQW2, structSize);
+		{
+			paramBuffer[stackPos] = (asPWORD)secondObject;
+			paramBuffer[stackPos+1] = (asPWORD)secondObject;
+			stackPos += 2;
+			stackCount += 2;
+		}
+		argTypes[argIdx++] = 2;
 	}
-	else if( sysFunc->hostReturnFloat )
+
+	argTypes[argIdx] = 0;
+	paramBuffer[NX_GP_QWORDS] = gpPos >> 1;
+	paramBuffer[NX_GP_QWORDS+1] = 0;
+	paramBuffer[NX_STACK_BYTES] = stackCount << 2;
+	paramBuffer[NX_STACK_BYTES+1] = 0;
+
+	int *buffer = &paramBuffer[NX_GP_START];
+	asFUNCTION_t *vftable; // TTYD: vtable read as its own statement, as in upstream as_callfunc_arm.cpp
+	switch( callConv )
 	{
-		if( sysFunc->hostReturnSize == 1 )
-			*(float*)&retQW = CallARM64Float(gpRegArgs, numGPRegArgs, floatRegArgs, numFloatRegArgs, stackArgs, numStackArgs, func);
-		else
-			*(double*)&retQW = CallARM64Double(gpRegArgs, numGPRegArgs, floatRegArgs, numFloatRegArgs, stackArgs, numStackArgs, func);
+	case ICC_CDECL:
+	case ICC_STDCALL:
+		retQW = CallNXCdecl(buffer, argTypes, (gpCount<<2), func, &retQW2);
+		break;
+	case ICC_CDECL_RETURNINMEM:
+	case ICC_STDCALL_RETURNINMEM:
+		retQW = CallNXCdeclRetInMemory(buffer, argTypes, (gpCount<<2), func, retPointer, &retQW2);
+		break;
+	case ICC_THISCALL:
+	case ICC_CDECL_OBJFIRST:
+	case ICC_THISCALL_OBJLAST:
+	case ICC_THISCALL_OBJFIRST:
+		retQW = CallNXThiscall(buffer, argTypes, (gpCount<<2), func, obj, &retQW2);
+		break;
+	case ICC_THISCALL_RETURNINMEM:
+	case ICC_CDECL_OBJFIRST_RETURNINMEM:
+	case ICC_THISCALL_OBJLAST_RETURNINMEM:
+	case ICC_THISCALL_OBJFIRST_RETURNINMEM:
+		retQW = CallNXThiscallRetInMemory(buffer, argTypes, (gpCount<<2), func, retPointer, obj, &retQW2);
+		break;
+	case ICC_VIRTUAL_THISCALL:
+	case ICC_VIRTUAL_THISCALL_OBJLAST:
+	case ICC_VIRTUAL_THISCALL_OBJFIRST:
+		vftable = *(asFUNCTION_t**)obj;
+		retQW = CallNXThiscall(buffer, argTypes, (gpCount<<2), vftable[FuncPtrToUInt(func)>>2], obj, &retQW2);
+		break;
+	case ICC_VIRTUAL_THISCALL_RETURNINMEM:
+	case ICC_VIRTUAL_THISCALL_OBJLAST_RETURNINMEM:
+	case ICC_VIRTUAL_THISCALL_OBJFIRST_RETURNINMEM:
+		vftable = *(asFUNCTION_t**)obj;
+		retQW = CallNXThiscallRetInMemory(buffer, argTypes, (gpCount<<2) + 4, vftable[FuncPtrToUInt(func)>>2], retPointer, obj, &retQW2);
+		break;
+	case ICC_CDECL_OBJLAST:
+		retQW = CallNXCdeclObjLast(buffer, argTypes, (gpCount<<2), func, obj, &retQW2);
+		break;
+	case ICC_CDECL_OBJLAST_RETURNINMEM:
+		retQW = CallNXCdeclObjLastRetInMemory(buffer, argTypes, (gpCount<<2), func, retPointer, obj, &retQW2);
+		break;
+	default:
+		context->SetInternalException(TXT_INVALID_CALLING_CONVENTION);
+		retQW = 0;
+		break;
 	}
-	else if( sysFunc->hostReturnInMemory )
-		retQW = CallARM64RetInMemory(gpRegArgs, numGPRegArgs, floatRegArgs, numFloatRegArgs, stackArgs, numStackArgs, retPointer, func);
-	else
+
+	if( sysFunc->hostReturnFloat )
 	{
-		if( retType.GetSizeInMemoryBytes() > sizeof(asQWORD) )
-			retQW = CallARM64Ret128(gpRegArgs, numGPRegArgs, floatRegArgs, numFloatRegArgs, stackArgs, numStackArgs, &retQW2, func);
+		if( sysFunc->hostReturnSize >= 2 )
+			retQW = *(asQWORD*)&paramBuffer[NX_FLOAT_START];
 		else
-			retQW = CallARM64(gpRegArgs, numGPRegArgs, floatRegArgs, numFloatRegArgs, stackArgs, numStackArgs, func);
+			retQW = *(asDWORD*)&paramBuffer[NX_FLOAT_START];
+	}
+	else if( descr->returnType.IsObject() && !descr->returnType.IsReference() && !descr->returnType.IsObjectHandle() &&
+		(descr->returnType.GetTypeInfo()->flags & (asOBJ_APP_CLASS_ALLFLOATS | COMPLEX_RETURN_MASK)) == asOBJ_APP_CLASS_ALLFLOATS )
+	{
+		// Copy the float aggregate out of the float return registers
+		memcpy(retPointer, &paramBuffer[NX_FLOAT_START], descr->returnType.GetSizeInMemoryBytes());
 	}
 
 	return retQW;

@@ -367,7 +367,7 @@ static inline void SetAirStatus(Chr* chr, u32 status) {
 // The motion `name`, when the character's animation is not fixed and its model has it.
 static inline void ChangeJumpAnime(Chr* chr, const char* name) {
     if (!chr->m_FixAnime && chr->m_ModelLoads.hasAnime(name, chr->m_ModelLoads.m_ModelStyle, true)) {
-        chr->changeAnime(name, 0.0f, 0, false, false);
+        chr->changeAnime(name, 0, 0.0f, false, false);
     }
 }
 
@@ -737,13 +737,16 @@ __attribute__((noinline)) HIDDEN void WalkMSecCore(ChrHandle handle, f32 msec, c
             if (height) {
                 dist = rnsPos->getLength(14);
                 dir = math::Vec3Static::Normalize(rnsPos->getVelocity(0.0f));
+                if (!fixDir) {
+                    chr->m_Dir = math::CalcDir(dir);
+                }
             } else {
                 FlattenPath(ChrHandle(chr), *rnsPos);
                 dist = rnsPos->getLength(14);
                 dir = math::Vec3Static::Normalize(rnsPos->getVelocity(0.0f));
-            }
-            if (!fixDir) {
-                chr->m_Dir = math::CalcDir(dir.get_x(), dir.get_z());
+                if (!fixDir) {
+                    chr->m_Dir = math::CalcDir(dir);
+                }
             }
             target = rnsPos->getPosition(1.0f);
         }
@@ -802,29 +805,29 @@ HIDDEN void WalkMain(ChrHandle handle, math::Vec3 pos, math::RoundedNonuniformSp
                 const char* anime = walkAnime;
                 if (anime == nullptr) {
                     if (chr->m_ModelLoads.hasAnime("歩き", chr->m_ModelLoads.m_ModelStyle, true)) {
-                        chr->changeAnime("歩き", 0.0f, 0, false, false);
+                        chr->changeAnime("歩き", 0, 0.0f, false, false);
                     }
                 } else {
-                    chr->changeAnime(anime, 0.0f, 0, false, false);
+                    chr->changeAnime(anime, 0, 0.0f, false, false);
                 }
             } else if (chr->m_RunSpeed <= (speed < 0.0f ? moveSpeed : speed)) {
                 const char* anime = runAnime;
                 if (anime == nullptr) {
                     if (chr->m_ModelLoads.hasAnime("走り", chr->m_ModelLoads.m_ModelStyle, true)) {
-                        chr->changeAnime("走り", 0.0f, 0, false, false);
+                        chr->changeAnime("走り", 0, 0.0f, false, false);
                     }
                 } else {
-                    chr->changeAnime(anime, 0.0f, 0, false, false);
+                    chr->changeAnime(anime, 0, 0.0f, false, false);
                 }
             } else {
                 // Below the run speed: the walk motion as well.
                 const char* anime = walkAnime;
                 if (anime == nullptr) {
                     if (chr->m_ModelLoads.hasAnime("歩き", chr->m_ModelLoads.m_ModelStyle, true)) {
-                        chr->changeAnime("歩き", 0.0f, 0, false, false);
+                        chr->changeAnime("歩き", 0, 0.0f, false, false);
                     }
                 } else {
-                    chr->changeAnime(anime, 0.0f, 0, false, false);
+                    chr->changeAnime(anime, 0, 0.0f, false, false);
                 }
             }
         }
@@ -971,6 +974,13 @@ enum TrailWork {
     TRAIL_WORK_MOVED_2 = 0x80,
 };
 
+// FAKE: Vec3::Length before its lane is read, so that TrailCore reads the lanes after its height branch
+// (one slot less for the character in each arm: main's registers for the character and `height`).
+static inline float32x4_t LengthLanes(const math::Vec3& v) {
+    float32x2_t dot = nn::util::neon::VectorDot(v._v, v._v);
+    return vsqrtq_f32(vcombine_f32(dot, dot));
+}
+
 // One frame of the TrailTo natives: steps the character toward `pos` (on the ground unless
 // `height`) at `speed` (the move speed when not positive) until it is within `trailR`, and plays
 // its walk, run or stay motion (the defaults when the names are null; none at all when the walk
@@ -979,69 +989,90 @@ enum TrailWork {
 HIDDEN bool TrailCore(ChrHandle handle, s32& work, math::Vec3 pos, bool height, bool alwaysWalk,
                       const char* walkAnime, const char* runAnime, const char* stayAnime, f32 speed,
                       f32 trailR) {
-    Chr* chr = handle.get();
-    math::Vec3 diff = pos - chr->m_Position;
-    diff = height ? math::Vec3(diff.get_x(), diff.get_y(), diff.get_z()) : math::Vec3(diff.get_x(), 0.0f, diff.get_z());
-    f32 dist = diff.Length();
+    // FAKE: the lookup out of line until the link: main keeps its null path before the copy of the position.
+    Chr* chr = static_cast<Chr*>(util::GetHandleObject(handle));
+    math::Vec3 cur = chr->m_Position;
+    math::Vec3 diff = pos - cur;
+    math::Vec3 flat;
+    if (height) {
+        flat = diff;
+    } else {
+        flat = diff.XZ();
+    }
+    f32 dist = flat.Length();
     // FAKE: main looks the running context up here and drops it.
     as::Context::current();
+    // Read before the speed default: main multiplies rate * speed in this order.
+    f32 rate = sys::time::g_TimeManager->m_Timers[sys::time::TIMER_FIELD].m_Rate;
     if (speed <= 0.0f) {
         speed = chr->m_MoveSpeed;
     }
-    if (trailR <= 0.0f) {
+    if (trailR < 0.0f) {
         trailR = 0.0f;
     }
     // A moving character stops at trailR, a standing one starts only beyond trailR + 1.
     f32 range = (work & TRAIL_WORK_MOVING) != 0 ? trailR : trailR + 1.0f;
     f32 step = 0.0f;
-    bool moving;
+    bool moving = false;
     if (dist <= range) {
         speed = 0.0f;
-        moving = false;
     } else {
-        math::Vec3 dir = diff * (1.0f / dist);
-        f32 frameSpeed = sys::time::g_TimeManager->m_Timers[sys::time::TIMER_FIELD].m_Rate * speed;
-        chr->m_Dir = wld::AngleABf(0.0f, 0.0f, dir.get_x(), dir.get_z());
+        f32 frameSpeed = rate * speed;
+        math::Vec3 dir = flat / dist;
+        chr->m_Dir = math::CalcDir(flat.get_x(), flat.get_z());
         step = dist - trailR;
-        if (frameSpeed <= step) {
-            step = frameSpeed;
+        step = std::min(frameSpeed, step);
+        math::Vec3 move = dir * step;
+        f32 rest = dist - step;
+        chr->m_Position = cur + move;
+        // Both tests are computed, without a branch between them.
+        if ((step > 0.0f) & (rest > trailR)) {
+            work |= TRAIL_WORK_MOVING;
+            moving = true;
         }
-        chr->m_Position = chr->m_Position + dir * step;
-        moving = step > 0.0f && dist - step > trailR;
     }
-    if (moving) {
-        work |= TRAIL_WORK_MOVING;
-    } else {
+    if (!moving) {
         work &= ~TRAIL_WORK_MOVING;
     }
 
-    if (!chr->m_FixAnime && (walkAnime == nullptr || walkAnime[0] != '\0')) {
+    bool noAnime = walkAnime != nullptr && walkAnime[0] == '\0';
+    if (!chr->m_FixAnime && !noAnime) {
         if (!(speed > 0.0f)) {
             if (stayAnime != nullptr) {
-                chr->changeAnime(stayAnime, 0.0f, 0, false, false);
+                chr->changeAnime(stayAnime, 0, 0.0f, false, false);
             } else if (chr->m_ModelLoads.hasAnime("静止", chr->m_ModelLoads.m_ModelStyle, true)) {
-                chr->changeAnime("静止", 0.0f, 0, false, false);
-            }
-        } else if (!alwaysWalk && chr->m_RunSpeed <= (speed >= 0.0f ? speed : chr->m_MoveSpeed)) {
-            if (runAnime != nullptr) {
-                chr->changeAnime(runAnime, 0.0f, 0, false, false);
-            } else if (chr->m_ModelLoads.hasAnime("走り", chr->m_ModelLoads.m_ModelStyle, true)) {
-                chr->changeAnime("走り", 0.0f, 0, false, false);
+                chr->changeAnime("静止", 0, 0.0f, false, false);
             }
         } else {
-            if (walkAnime != nullptr) {
-                chr->changeAnime(walkAnime, 0.0f, 0, false, false);
-            } else if (chr->m_ModelLoads.hasAnime("歩き", chr->m_ModelLoads.m_ModelStyle, true)) {
-                chr->changeAnime("歩き", 0.0f, 0, false, false);
+            f32 moveSpeed = chr->m_MoveSpeed;
+            moveSpeed = speed < 0.0f ? moveSpeed : speed;
+            if (alwaysWalk) {
+                if (walkAnime != nullptr) {
+                    chr->changeAnime(walkAnime, 0, 0.0f, false, false);
+                } else if (chr->m_ModelLoads.hasAnime("歩き", chr->m_ModelLoads.m_ModelStyle, true)) {
+                    chr->changeAnime("歩き", 0, 0.0f, false, false);
+                }
+            } else if (chr->m_RunSpeed <= moveSpeed) {
+                if (runAnime != nullptr) {
+                    chr->changeAnime(runAnime, 0, 0.0f, false, false);
+                } else if (chr->m_ModelLoads.hasAnime("走り", chr->m_ModelLoads.m_ModelStyle, true)) {
+                    chr->changeAnime("走り", 0, 0.0f, false, false);
+                }
+            } else {
+                if (walkAnime != nullptr) {
+                    chr->changeAnime(walkAnime, 0, 0.0f, false, false);
+                } else if (chr->m_ModelLoads.hasAnime("歩き", chr->m_ModelLoads.m_ModelStyle, true)) {
+                    chr->changeAnime("歩き", 0, 0.0f, false, false);
+                }
             }
         }
     }
 
     // Shifts the histories one frame on; bit 0 stays.
     u32 bits = static_cast<u32>(work);
-    u32 next = (bits & 0xffffff00) | (bits & TRAIL_WORK_MOVING) | (((bits >> 1) & 1) << 2) |
-               (((bits >> 2) & 1) << 3) | (((bits >> 3) & 1) << 4) | (moving ? TRAIL_WORK_MOVED_0 : 0) |
-               (((bits >> 5) & 1) << 6) | (((bits >> 6) & 1) << 7);
+    u32 next = (bits & 0xffffff00) | (bits & TRAIL_WORK_MOVING) | (moving ? TRAIL_WORK_MOVED_0 : 0) |
+               (((bits >> 6) & 1) << 7) | (((bits >> 5) & 1) << 6) | (((bits >> 3) & 1) << 4) |
+               (((bits >> 2) & 1) << 3) | (((bits >> 1) & 1) << 2);
     work = static_cast<s32>(next);
     if (moving && (step <= 0.0f || (chr->m_Ride != nullptr && chr->m_Ride->chr.get() != nullptr))) {
         work |= TRAIL_WORK_STALL_0;
@@ -1049,18 +1080,18 @@ HIDDEN bool TrailCore(ChrHandle handle, s32& work, math::Vec3 pos, bool height, 
     // Moving for the last two frames: stalled too when the positions last set came no closer.
     if ((work & (TRAIL_WORK_MOVED_1 | TRAIL_WORK_MOVED_2 | TRAIL_WORK_STALL_1)) ==
         (TRAIL_WORK_MOVED_1 | TRAIL_WORK_MOVED_2)) {
-        math::Vec3 setDiff = chr->m_SetPos - pos;
-        math::Vec3 prevDiff = chr->m_SetPosPrev - pos;
-        f32 setDist;
-        f32 prevDist;
+        float32x4_t setLen;
+        float32x4_t prevLen;
         if (height) {
-            setDist = setDiff.Length();
-            prevDist = prevDiff.Length();
+            setLen = LengthLanes(chr->m_SetPos - pos);
+            prevLen = LengthLanes(chr->m_SetPosPrev - pos);
         } else {
-            setDist = math::Vec3(setDiff.get_x(), 0.0f, setDiff.get_z()).Length();
-            prevDist = math::Vec3(prevDiff.get_x(), 0.0f, prevDiff.get_z()).Length();
+            setLen = LengthLanes((chr->m_SetPos - pos).XZ());
+            prevLen = LengthLanes((chr->m_SetPosPrev - pos).XZ());
         }
-        if (prevDist <= speed / 10.0f + setDist) {
+        f32 setDist = vgetq_lane_f32(setLen, 0);
+        f32 prevDist = vgetq_lane_f32(prevLen, 0);
+        if (speed / 10.0f + setDist >= prevDist) {
             work |= TRAIL_WORK_STALL_1;
         }
     }
@@ -1356,9 +1387,14 @@ static bool TrailToSpeed(ChrHandle handle, s32& work, f32 move_speed, ChrHandle 
 static bool TrailToSpeed_Anime(ChrHandle handle, s32& work, f32 move_speed, ChrHandle target, f32 trail_r,
                                as::string walkAnime, as::string runAnime, as::string stayAnime,
                                bool always_walk) {
-    FAKE_VALUE(always_walk);
-    return TrailToTarget(handle, work, target, false, always_walk, walkAnime.c_str(), runAnime.c_str(),
-                         stayAnime.c_str(), move_speed, trail_r);
+    const as::string* p = &runAnime;
+    return TrailToTarget(handle, work, target, false,
+                         ({
+                             // FAKE: register allocation
+                             FAKE_VALUE2(always_walk, p);
+                             always_walk;
+                         }),
+                         walkAnime.c_str(), p->c_str(), stayAnime.c_str(), move_speed, trail_r);
 }
 
 static bool TrailToSpeed_Height(ChrHandle handle, s32& work, f32 move_speed, ChrHandle target, f32 trail_r) {
@@ -1368,8 +1404,14 @@ static bool TrailToSpeed_Height(ChrHandle handle, s32& work, f32 move_speed, Chr
 static bool TrailToSpeed_Height_Anime(ChrHandle handle, s32& work, f32 move_speed, ChrHandle target,
                                       f32 trail_r, as::string walkAnime, as::string runAnime,
                                       as::string stayAnime, bool always_walk) {
-    return TrailToTarget(handle, work, target, true, always_walk, walkAnime.c_str(), runAnime.c_str(),
-                         stayAnime.c_str(), move_speed, trail_r);
+    const as::string* p = &runAnime;
+    return TrailToTarget(handle, work, target, true,
+                         ({
+                             // FAKE: register allocation
+                             FAKE_VALUE2(always_walk, p);
+                             always_walk;
+                         }),
+                         walkAnime.c_str(), p->c_str(), stayAnime.c_str(), move_speed, trail_r);
 }
 
 static void WalkDistanceMSec_Anime(ChrHandle handle, f32 move_msec, f32 dist, as::string walkAnime,
@@ -2429,7 +2471,7 @@ __attribute__((noinline)) HIDDEN void _FlyPos(const ChrHandle& handle, const mat
     f32 dir = as::Context::current()->m_NativeWork.getFloat();
     const char* anime = chr->m_MoveSpeed < chr->m_RunSpeed ? "歩き" : "走り";
     if (chr->m_ModelLoads.hasAnime(anime, chr->m_ModelLoads.m_ModelStyle, true)) {
-        chr->changeAnime(anime, 0.0f, 0, false, false);
+        chr->changeAnime(anime, 0, 0.0f, false, false);
     }
     f32 frames = chr->m_Owner->m_Clock->m_Frames;
     f32 toRad = nn::util::detail::FloatPi / nn::util::detail::FloatDegree180;

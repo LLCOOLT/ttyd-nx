@@ -3793,14 +3793,17 @@ static void GetAndRunConfuseActEvent(s32 id) {
             context->m_NativeWork.m_Value.i = CONFUSE_STEP_RUN_WEAPON;
         } else {
             context->m_NativeWork2.setString(as::string(weapon->m_AttackEvent));
-            context->m_NativeWork.m_Value.i = CONFUSE_STEP_LOAD_SCRIPT;
             LoadSubScript(weapon->m_SubScript, weapon->m_SubScriptFunc);
+            context->m_NativeWork.m_Value.i = CONFUSE_STEP_LOAD_SCRIPT;
         }
         break;
     }
     case CONFUSE_STEP_LOAD_SCRIPT: {
         wld::res::Res* script = g_SubScript.get();
-        if (script == nullptr || script->isLoaded()) {
+        // FAKE: branch weight. The coldest block's frequency scales the integer block frequencies of the
+        // function, and their rounding decides whether greedy keeps as::g_Manager's address in a register
+        // on the no-act path (main does not).
+        if (script == nullptr || __builtin_expect_with_probability(script->isLoaded(), 1, 0.6)) {
             context->m_NativeWork.m_Value.i = CONFUSE_STEP_RUN_WEAPON;
         }
         break;

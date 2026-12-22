@@ -467,7 +467,7 @@ __attribute__((always_inline)) static inline void SetPartKindAnimHit(rsh_06::Moa
     const char* chr = "モアモア";
     // FAKE: __builtin_expect_with_probability (docs/FAKES.md): main keeps the MOAMOA_PART_FLAG_KIND
     // s_Kinds lookup cold after hit: (0x3bd0-0x3fd8) instead of inline before hit:.
-    if (__builtin_expect_with_probability((part->m_Flags & rsh_06::MOAMOA_PART_FLAG_KIND) != 0, 0, 0.95)) {
+    if (__builtin_expect_with_probability((part->m_Flags & rsh_06::MOAMOA_PART_FLAG_KIND) != 0, 0, 0.89)) {
         chr = s_Kinds[part->m_Kind].chr;
         const char* kindAnim = part->m_Kind > 2 ? s_Kinds[part->m_Kind].anime : anim;
         anim = part->m_Kind == MOAMOA_KIND_WAIT_B ? "N_WaitB1" : kindAnim;
@@ -819,7 +819,7 @@ static inline void StartJump(f32 x, f32 y, f32 z, f32 speed, f32 gravity, wld::f
         if (length * length != 0.0f) {
             CollisionResult result;
             math::Vec3 start(x, y + 10.0f, z);
-            CollisionSegment segment(start, math::Vec3(x + 0.0f, y + 10.0f - 1000000.0f, z + 0.0f));
+            CollisionSegment segment(start, start + math::Vec3(0.0f, -1000000.0f, 0.0f));
             if (g_CollisionScene->checkSegment(&result, segment, nullptr, COLLISION_MASK_FLOOR)) {
                 f32 dy = y - result.m_Hit.m_Pos.get_y();
                 gravity = std::fabs(dy) <= 30.0f ? 0.1f : 0.2f;
@@ -965,7 +965,7 @@ void rsh_06::updateCrowd() {
                         // Only a part level with Mario is hit at all. Mario jumps on it.
                         // FAKE: __builtin_expect_with_probability (docs/FAKES.md): main tests height with
                         // fcmp; fccmp #0, le; b.gt hit: and falls into the hit checks (0x830-0xed4).
-                        if (__builtin_expect_with_probability(!((playerY > y + 2.0f) | (y > playerY + playerH)), 1, 0.80)) {
+                        if (__builtin_expect_with_probability(!((playerY > y + 2.0f) | (y > playerY + playerH)), 1, 0.75)) {
                             f32 px = player->m_Position.get_x() - npc->pos.get_x();
                             f32 pz = player->m_Position.get_z() - npc->pos.get_z();
                             if (std::sqrt(px * px + pz * pz) < (player->m_HitWidth + 2.0f) * 0.5f) {
@@ -1166,10 +1166,10 @@ void rsh_06::updateCrowd() {
                 f32 dist = g_Moamoa->m_MarioDist;
                 f32 y = npc->pos.get_y();
                 u16 next = marioY > 6.0f && dist < 10.0f ? part->m_State : MOAMOA_PART_STATE_IDLE;
+                touching |= dist < 4.0f && y - 0.5f <= marioY;
                 f32 x = npc->pos.get_x() + nn::util::SinEst(rad) * 3.0f;
                 f32 z = npc->pos.get_z() + nn::util::CosEst(rad) * -3.0f;
                 StartJump(x, y, z, 0.2f, 0.08f, npc, part, next);
-                touching |= dist < 4.0f && y - 0.5f <= marioY;
                 break;
             }
             case MOAMOA_PART_STATE_JUMP: {
@@ -1351,7 +1351,7 @@ void rsh_06::updateCrowd() {
                 break;
             case MOAMOA_PART_STATE_BLOWN + 2: {
                 math::Vec3& speed = part->m_JumpGoal;
-                speed = math::Vec3(speed.get_x() * 1.1f, speed.get_y() * 1.02f, speed.get_z() * 1.1f);
+                speed = math::Vec3(1.1f * speed.get_x(), 1.02f * speed.get_y(), 1.1f * speed.get_z());
                 npc->pos = npc->pos + speed;
                 math::Mtx43 rot;
                 rot.SetRotateAxis('y', 12.0f);
@@ -1417,11 +1417,7 @@ void rsh_06::updateCrowd() {
                     if (x < 3.9f) {
                         x = RandRange(3.9f, 4.4f);
                     }
-                    f32 z = npc->pos.get_z();
-                    if (z <= -2.5f) {
-                        z = -2.5f;
-                    }
-                    npc->pos = math::Vec3(x, npc->pos.get_y(), std::fmin(z, 7.5f));
+                    npc->pos = math::Vec3(x, npc->pos.get_y(), std::fmin(std::fmax(npc->pos.get_z(), -2.5f), 7.5f));
                 } else if (x < 2.0f) {
                     x = RandRange(2.0f, 2.5f);
                     npc->pos.set_x(x);
@@ -1523,7 +1519,7 @@ void rsh_06::updateCrowd() {
         collision::object::ObjRoot* marioRoot = reinterpret_cast<collision::object::ObjRoot*>(mario->m_HitShape);
         if (IsShapeOn(marioRoot->FindShape("hammer_impact"))) {
             const math::Vec3& head = mario->m_SystemCtrl->hammerHeadPos;
-            PlayFlyOffSe(math::Vec3(head.get_x(), head.get_y(), head.get_z()));
+            PlayFlyOffSe(math::Vec3(head));
         }
         if (g_Moamoa->m_PartnerHit) {
             PlayFlyOffSe(wld::fld::party::g_Manager->m_Following->m_Position);

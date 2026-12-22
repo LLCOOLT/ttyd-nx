@@ -2,6 +2,7 @@
 // written so far.
 
 #include "gfx/models/default_obj.h"
+#include "fake.h"
 
 extern void (*pfnc_nvnCommandBufferBindVertexBuffer)(NVNcommandBuffer* commandBuffer, int index,
                                                      NVNbufferAddress buffer, size_t size);
@@ -10,7 +11,13 @@ inline void nvnCommandBufferBindVertexBuffer(NVNcommandBuffer* commandBuffer, in
     pfnc_nvnCommandBufferBindVertexBuffer(commandBuffer, index, buffer, size);
 }
 extern void (*pfnc_nvnCommandBufferBeginQuery)(NVNcommandBuffer* commandBuffer, int target);
+inline void nvnCommandBufferBeginQuery(NVNcommandBuffer* commandBuffer, int target) {
+    pfnc_nvnCommandBufferBeginQuery(commandBuffer, target);
+}
 extern void (*pfnc_nvnCommandBufferEndQuery)(NVNcommandBuffer* commandBuffer, int target, NVNbufferAddress buffer);
+inline void nvnCommandBufferEndQuery(NVNcommandBuffer* commandBuffer, int target, NVNbufferAddress buffer) {
+    pfnc_nvnCommandBufferEndQuery(commandBuffer, target, buffer);
+}
 
 #include "gfx/depth_write_translucent_component.h"
 #include "gfx/camera.h"
@@ -133,11 +140,17 @@ SpotLight::~SpotLight() {}
 
 // A light of the scene's light group, or an empty handle without one.
 static inline PointLight CreatePointLight(SceneObj* scene) {
-    return scene->m_LightGroup != nullptr ? scene->m_LightGroup->createPointLight() : PointLight();
+    if (scene->m_LightGroup == nullptr) {
+        return PointLight();
+    }
+    return scene->m_LightGroup->createPointLight();
 }
 
 static inline SpotLight CreateSpotLight(SceneObj* scene) {
-    return scene->m_LightGroup != nullptr ? scene->m_LightGroup->createSpotLight() : SpotLight();
+    if (scene->m_LightGroup == nullptr) {
+        return SpotLight();
+    }
+    return scene->m_LightGroup->createSpotLight();
 }
 
 inline lct::Manager::Manager(ModelObj* model)
@@ -1897,40 +1910,32 @@ void DefaultObj::setChangeIbl(s32 shapeIndex, const char* specular, const char* 
 
 // 0x7100266338
 ModelShaderType DefaultObj::resolveShaderType(ModelShaderType type, CollectType collect, s32 shapeIndex) {
-    if (__builtin_expect_with_probability(type == 0, 1, 0.45)) {
+    if (__builtin_expect_with_probability(type == 0, 1, 0.25)) {
         return m_DefaultShaderType;
     }
-    if (__builtin_expect_with_probability(type != 0x25, 1, 0.65)) {
+    // FAKE: keep type == 0 test separate from the type == 0x25 / 0xb switch
+    FAKE_BARRIER();
+    if (__builtin_expect_with_probability(type != 0x25, 1, 0.55)) {
         if (type == 0xb) {
             return static_cast<ModelShaderType>(m_UsesAltShadowShader ? 0xc : 0xb);
         }
         return type;
     }
     // Type 0x25: chosen from the collect type and the display type.
-    static const ModelShaderType kLowCollectTypes[5] = {};  // 0x7100d17d78 (not read yet)
+    static const ModelShaderType kLowCollectTypes[5] = {
+        static_cast<ModelShaderType>(1),
+        static_cast<ModelShaderType>(1),
+        static_cast<ModelShaderType>(1),
+        static_cast<ModelShaderType>(1),
+        static_cast<ModelShaderType>(3),
+    };
     ModelShaderType result;
-    switch (collect) {
-    case 0:
-    case 1:
-    case 2:
-    case 3:
-    case 4:
+    u64 c5;
+    if (__builtin_usubl_overflow(static_cast<u64>(collect), 5UL, &c5)) {
         result = kLowCollectTypes[collect];
-        break;
-    case 5:
-    case 6:
+    } else if (c5 < 2) {
         result = static_cast<ModelShaderType>(4);
-        break;
-    case 7:
-    case 8:
-    case 9:
-    case 10:
-    case 11:
-    case 12:
-    case 13:
-    case 14:
-    case 15:
-    default: {
+    } else {
         ModelShaderType base = m_DefaultShaderType;
         switch (collect) {
         case 7:
@@ -1988,8 +1993,6 @@ ModelShaderType DefaultObj::resolveShaderType(ModelShaderType type, CollectType 
             }
             break;
         }
-        break;
-    }
     }
     if (m_Scene != nullptr) {
         s32 sceneMode = m_Scene->m_DrawStep;
@@ -2205,61 +2208,64 @@ void DefaultObj::calcAnim() {
     }
 }
 
-__attribute__((always_inline)) static inline void DrawShapeMesh(DefaultObj* model, nn::gfx::CommandBuffer& commands,
-                                                              const nn::g3d::ResMesh* mesh, CollectType type,
-                                                              s32 shapeIndex, s32 start, s32 count) {
+// The model's tessellation component, when it draws the shape in this pass.
+__attribute__((always_inline)) static inline bool TessellatesShape(const DefaultObj* model, CollectType type,
+                                                                   s32 shapeIndex) {
     auto it = model->m_Components.find(0x34);
-    if (it != model->m_Components.end() && it->second != nullptr) {
-        TessellationComponent* tess = static_cast<TessellationComponent*>(it->second);
-        if (tess->m_Enabled && (type == 9 || type == 11) &&
-            (!tess->m_Model->isBatched() || static_cast<PeraChara*>(tess->m_Model)->m_YFlipBits[4])) {
-            nn::g3d::ModelObj* g3d = static_cast<nn::g3d::ModelObj*>(tess->m_Model->getG3dModel());
-            s32 materialIndex = g3d->GetShape(shapeIndex)->GetResource()->GetMaterialIndex();
-            if (tess->m_Shaders[materialIndex]->m_Program != nullptr) {
-                struct SubMeshData {
-                    u32 offset;
-                    u32 count;
-                };
-                const u8* raw = reinterpret_cast<const u8*>(mesh);
-                const SubMeshData* subMeshes = *reinterpret_cast<const SubMeshData* const*>(raw + 0x00);
-                const nn::gfx::Buffer* indexBuffer = *reinterpret_cast<const nn::gfx::Buffer* const*>(raw + 0x10);
-                nn::gfx::IndexFormat indexFormat = *reinterpret_cast<const nn::gfx::IndexFormat*>(raw + 0x28);
-                s32 baseVertex = *reinterpret_cast<const s32*>(raw + 0x30);
-                s64 firstOffset = subMeshes[start].offset;
-                const SubMeshData& last = subMeshes[start + count - 1];
-                s32 indexCount = static_cast<s32>(
-                    last.count + ((static_cast<s64>(last.offset) - firstOffset) >> static_cast<s32>(indexFormat)));
-                nn::gfx::GpuAddress addr;
-                indexBuffer->GetGpuAddress(&addr);
-                addr.ToData()->value += firstOffset;
-                commands.DrawIndexed(static_cast<nn::gfx::PrimitiveTopology>(9), indexFormat, addr, indexCount,
-                                     baseVertex, 1, 0);
-                return;
-            }
-        }
+    if (it == model->m_Components.end() || it->second == nullptr) {
+        return false;
     }
-    mesh->Draw(&commands, start, count, 1);
+    const TessellationComponent* tess = static_cast<const TessellationComponent*>(it->second);
+    if (!tess->m_Enabled || !(type == 9 || type == 11) ||
+        (tess->m_Model->isBatched() && !static_cast<PeraChara*>(tess->m_Model)->m_YFlipBits[4])) {
+        return false;
+    }
+    nn::g3d::ModelObj* g3d = static_cast<nn::g3d::ModelObj*>(tess->m_Model->getG3dModel());
+    s32 materialIndex = g3d->GetShape(shapeIndex)->GetResource()->GetMaterialIndex();
+    return tess->m_Shaders[materialIndex]->m_Program != nullptr;
 }
 
+// The ResMesh fields a run of submeshes is drawn from (as nn::g3d::ResMesh::Draw reads them).
+struct SubMeshData {
+    u32 offset;
+    u32 count;
+};
+struct MeshData {
+    const SubMeshData* subMeshes;
+    u64 unk8;
+    const nn::gfx::Buffer* indexBuffer;
+    u64 unk18[2];
+    nn::gfx::IndexFormat indexFormat;
+    u32 indexCount;
+    s32 baseVertex;
+};
+
+// The number of indices from the first submesh of a run (at byte `firstOffset`) to the end of submesh
+// `last`.
+static inline s32 PatchIndexCount(const MeshData* data, s64 firstOffset, s32 last) {
+    s64 size = static_cast<s64>(data->subMeshes[last].offset) - firstOffset;
+    return static_cast<s32>((size >> static_cast<s32>(data->indexFormat)) + data->subMeshes[last].count);
+}
+
+// The level of detail a shape is drawn with: the model's `level`, clamped to the shape's levels.
 static inline s32 LodFor(const DefaultObj* model, s32 DefaultObj::*level, s32 shapeIndex) {
     if (model->m_RenderPass == DefaultObj::RENDER_PASS_AFTER_2D) {
         return 0;
     }
     s32 count = model->m_ShapeLodCounts[shapeIndex];
-    if (count <= model->*level) {
-        return count - 1;
-    }
-    return model->*level;
+    s32 last = count - 1;
+    s32 lod = model->*level;
+    return count > lod ? lod : last;
 }
 
 // 0x7100266de4
 void DefaultObj::drawShape(CommandBuffer& buffer, ModelShaderType shaderType, CollectType type, s32 shapeIndex,
                            bool useLod) {
     bool doSubMesh = !(g_Manager->m_UpdateFlags & 2) && useLod;
+    const nn::g3d::ShapeObj* shapeObj = m_G3dModel.GetShape(shapeIndex);
     if (!m_IsWorldCalculated) {
         return;
     }
-    const nn::g3d::ShapeObj* shapeObj = m_G3dModel.GetShape(shapeIndex);
     // The shape's constants: buffer 3 of the pixel and vertex stages.
     {
         ShapeDraw* draw = m_ShapeDraws[shapeIndex].get();
@@ -2270,7 +2276,7 @@ void DefaultObj::drawShape(CommandBuffer& buffer, ModelShaderType shaderType, Co
     }
     Shape* shape = m_Shapes[shapeIndex];
     if (!shape->m_Drawers.empty()) {
-        for (ShapeDrawer& drawer : shape->m_Drawers) {
+        for (ShapeObj& drawer : shape->m_Drawers) {
             drawer.draw(buffer);
         }
         return;
@@ -2291,17 +2297,43 @@ void DefaultObj::drawShape(CommandBuffer& buffer, ModelShaderType shaderType, Co
     }
     const nn::g3d::ResMesh* mesh = shapeObj->GetResource()->GetMesh(lod);
     if (type == 0xd && m_SilhouetteVisibilitySource && m_ShapeDraws[shapeIndex]->m_CountsSamples) {
-        pfnc_nvnCommandBufferBeginQuery(buffer.currentNvn(), 1);
+        nvnCommandBufferBeginQuery(buffer.currentNvn(), 1);
     }
     // With the manager's submesh culling on, only the submesh runs the view sees are drawn.
     if (doSubMesh && (m_Manager->m_UpdateFlags & (1 << 9)) != 0 &&
         shapeObj->GetResource()->GetMesh(0)->GetSubMeshCount() > 1) {
         nn::g3d::SubMeshRange range;
         while (shapeObj->MakeSubMeshRange(&range, m_Renderer->m_Views[type], 0)) {
-            DrawShapeMesh(this, buffer.current(), mesh, type, shapeIndex, range.m_Start, range.m_Count);
+            if (TessellatesShape(this, type, shapeIndex)) {
+                const MeshData* data = reinterpret_cast<const MeshData*>(mesh);
+                s64 firstOffset = data->subMeshes[range.m_Start].offset;
+                s32 indexCount = PatchIndexCount(data, firstOffset, range.m_Start + range.m_Count - 1);
+                nn::gfx::GpuAddress indexAddress;
+                data->indexBuffer->GetGpuAddress(&indexAddress);
+                indexAddress.ToData()->value += firstOffset;
+                s32 current = buffer.m_Current;
+                nn::gfx::IndexFormat indexFormat = data->indexFormat;
+                s32 baseVertex = data->baseVertex;
+                buffer.m_Buffers[current].DrawIndexed(static_cast<nn::gfx::PrimitiveTopology>(9), indexFormat,
+                                                      indexAddress, indexCount, baseVertex, 1, 0);
+            } else {
+                mesh->Draw(&buffer.current(), range.m_Start, range.m_Count, 1);
+            }
         }
+    } else if (TessellatesShape(this, type, shapeIndex)) {
+        const MeshData* data = reinterpret_cast<const MeshData*>(mesh);
+        s64 firstOffset = data->subMeshes[0].offset;
+        s32 indexCount = PatchIndexCount(data, firstOffset, mesh->GetSubMeshCount() - 1);
+        nn::gfx::GpuAddress indexAddress;
+        data->indexBuffer->GetGpuAddress(&indexAddress);
+        indexAddress.ToData()->value += firstOffset;
+        s32 current = buffer.m_Current;
+        nn::gfx::IndexFormat indexFormat = data->indexFormat;
+        s32 baseVertex = data->baseVertex;
+        buffer.m_Buffers[current].DrawIndexed(static_cast<nn::gfx::PrimitiveTopology>(9), indexFormat, indexAddress,
+                                              indexCount, baseVertex, 1, 0);
     } else {
-        DrawShapeMesh(this, buffer.current(), mesh, type, shapeIndex, 0, mesh->GetSubMeshCount());
+        mesh->Draw(&buffer.current(), 0, mesh->GetSubMeshCount(), 1);
     }
     if (type == 0xd && m_SilhouetteVisibilitySource && m_ShapeDraws[shapeIndex]->m_CountsSamples) {
         nn::gfx::GpuAddress queryAddr;
@@ -2311,7 +2343,7 @@ void DefaultObj::drawShape(CommandBuffer& buffer, ModelShaderType shaderType, Co
         } else {
             samples->m_VisibleSamples.m_Buffers[samples->m_VisibleSamples.m_Current].m_Buffer.GetGpuAddress(&queryAddr);
         }
-        pfnc_nvnCommandBufferEndQuery(buffer.currentNvn(), 1, *reinterpret_cast<const NVNbufferAddress*>(&queryAddr));
+        nvnCommandBufferEndQuery(buffer.currentNvn(), 1, *reinterpret_cast<const NVNbufferAddress*>(&queryAddr));
     }
 }
 
@@ -2327,8 +2359,10 @@ nn::g3d::TextureRef DefaultObj::findTexture(const char* name) {
         s32 index = file->GetTextureDic()->FindIndex(name);
         if (index != -1) {
             nn::gfx::ResTexture* texture = file->GetResTexture(index);
-            ref.pTextureView = texture->GetTextureView();
-            ref.descriptorSlot = texture->GetUserDescriptorSlot();
+            nn::g3d::TextureRef found;
+            found.descriptorSlot = texture->GetUserDescriptorSlot();
+            found.pTextureView = texture->GetTextureView();
+            ref = found;
         }
     }
     return ref;
@@ -2401,8 +2435,6 @@ void DefaultObj::replaceTexture(const char* base, const char* sub) {
 }
 
 // 0x710026584c
-// TODO: not matched. Left: main calls LightBase's destructor for the point arm's copy too (ours
-// inlines it: that arm's block frequency is 0.022 of the entry, over the 2% cold-site limit).
 void DefaultObj::updateLightAnim() {
     // The scene animation playing on the first channel gives each light of the model the values
     // of its light animation's "LightParams".
@@ -2418,18 +2450,21 @@ void DefaultObj::updateLightAnim() {
     }
     for (ModelLight light : m_Lights) {
         // No test of the animation: the light's name is always in the scene animation.
-        const nn::g3d::ResLightAnim* anim = scene->FindLightAnim(light.m_Name.c_str());
+        const nn::g3d::ResLightAnim* anim = nn::g3d::ResSceneAnim::FindLightAnim(scene, light.m_Name.c_str());
         const nn::g3d::ResUserData* paramData = anim->FindUserData("LightParams");
         if (paramData == nullptr) {
             continue;
         }
         s32 count = paramData->GetCount();
-        if (strcmp(anim->GetLightType(), "point") == 0 && light.m_PointLight.isValid()) {
+        // FAKE: the weight puts the point arm under the 2% cold-site limit, so LightBase's destructor is
+        // called there and shared with the spot arm, as in main (docs/FAKES.md).
+        if (__builtin_expect_with_probability(strcmp(anim->GetLightType(), "point") == 0, 1, 0.33) &&
+            light.m_PointLight.isValid()) {
             const f32* params = paramData->GetFloat();
-            f32 outer = params[2];
             f32 intensity = params[0];
-            auto point = light.m_PointLight;
             f32 inner = params[1];
+            f32 outer = params[2];
+            auto point = light.m_PointLight;
             LightInfo* info = point.m_Light;
             info->m_OuterRadius = outer;
             info->m_InnerRadius = inner;
@@ -2440,11 +2475,11 @@ void DefaultObj::updateLightAnim() {
         } else if (strcmp(anim->GetLightType(), "spot") == 0 && !light.m_PointLight.isValid()) {
             // Main tests the point light here too, the other way round.
             const f32* params = paramData->GetFloat();
-            f32 outer = params[4];
             f32 intensity = params[0];
             f32 inner = params[1];
             f32 outerAngle = params[2];
             f32 innerRadius = params[3];
+            f32 outer = params[4];
             auto spot = light.m_SpotLight;
             LightInfo* info = spot.m_Light;
             info->m_OuterConeAngle = outerAngle;
@@ -2594,11 +2629,7 @@ void DefaultObj::createLights(const LightSetting& setting) {
 }
 
 // 0x7100264c6c
-// TODO: written in full; not matched (main inlines the locator and light lookups and reads the
-// model's arrays directly).
-// FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
-// would inline this draft otherwise (smaller than the original, or another shape).
-__attribute__((noinline)) void DefaultObj::calcAttachments() {
+void DefaultObj::calcAttachments() {
     bool deferred = (m_Manager->m_UpdateFlags & UPDATE_DEFERS_HIDDEN) != 0 && isHidden() && m_UpdateOptimizeMode != 0;
 
     // The lights on the model's bones follow them: their place, their radius scale, and whether
@@ -2657,11 +2688,9 @@ __attribute__((noinline)) void DefaultObj::calcAttachments() {
     if (!deferred) {
         m_BoundsKept = false;
         s32 type = m_BoundingType;
-        bool calculate = true;
+        bool keep = false;
         if (type == BOUNDING_TYPE_FIXED) {
-            m_LocatorChanged = false;
-            m_BoundsKept = true;
-            calculate = false;
+            keep = true;
         } else if (type != BOUNDING_TYPE_DYNAMIC) {
             // Anything moving the skeleton, or the transform, makes it worth calculating.
             if (type != 0) {
@@ -2680,11 +2709,13 @@ __attribute__((noinline)) void DefaultObj::calcAttachments() {
                 m_LocatorChanged = true;
             }
             if ((m_Manager->m_UpdateFlags & UPDATE_KEEPS_UNCHANGED_BOUNDS) != 0 && !m_LocatorChanged) {
-                m_BoundsKept = true;
-                calculate = false;
+                keep = true;
             }
         }
-        if (calculate) {
+        if (keep) {
+            m_LocatorChanged = false;
+            m_BoundsKept = true;
+        } else {
             s32 shapeCount = m_G3dModel.GetShapeCount();
             m_LocatorChanged = false;
             if (shapeCount != 0) {
@@ -2692,19 +2723,7 @@ __attribute__((noinline)) void DefaultObj::calcAttachments() {
                 nn::g3d::Sphere* modelBounds = m_G3dModel.GetBounding();
                 // Shape `index` has a box in the first animation's collect boxes.
                 auto hasAnimBox = [this](s32 index) {
-                    if (m_BoundingType != BOUNDING_TYPE_ANIM || m_AnimSet->m_Anims.empty()) {
-                        return false;
-                    }
-                    ModelAnim* anim = m_AnimSet->m_Anims[0].get();
-                    if (anim == nullptr || anim->m_CollectBoxIndex < 0) {
-                        return false;
-                    }
-                    const std::vector<AnimCollectBoxes>& tables = m_AnimSet->m_Table->m_CollectBoxes;
-                    if (static_cast<size_t>(anim->m_CollectBoxIndex) >= tables.size()) {
-                        return false;
-                    }
-                    const std::vector<AnimCollectBox>& boxes = tables[anim->m_CollectBoxIndex].m_Boxes;
-                    return static_cast<size_t>(index) < boxes.size() && boxes[index].m_IsValid;
+                    return m_BoundingType == BOUNDING_TYPE_ANIM && m_AnimSet->hasCollectBox(index);
                 };
                 // The model's sphere is the shapes' spheres put together, except the shapes
                 // that have a box from the animation.
@@ -2713,8 +2732,8 @@ __attribute__((noinline)) void DefaultObj::calcAttachments() {
                     first->CalculateBounding(skeleton, 0);
                     *modelBounds = *first->GetBounding();
                 }
-                s32 count = m_G3dModel.GetShapeCount();
-                for (s32 i = 1; i < count; i++) {
+                s32 mergeCount = m_G3dModel.GetShapeCount();
+                for (s32 i = 1; i < mergeCount; i++) {
                     if (hasAnimBox(i)) {
                         continue;
                     }
@@ -2722,6 +2741,7 @@ __attribute__((noinline)) void DefaultObj::calcAttachments() {
                     shape->CalculateBounding(skeleton, 0);
                     modelBounds->Merge(*modelBounds, *shape->GetBounding());
                 }
+                s32 count = m_G3dModel.GetShapeCount();
                 for (s32 i = 0; i < count; i++) {
                     m_G3dModel.GetShape(i)->CalculateSubMeshBounding(m_G3dModel.GetSkeleton(), 0);
                 }
@@ -2731,22 +2751,24 @@ __attribute__((noinline)) void DefaultObj::calcAttachments() {
 
     // The sphere around the model in the world, while it is shown.
     if (!isHidden()) {
-        if (m_BoundingType == BOUNDING_TYPE_ANIM) {
-            m_HasWorldSphere = false;
-        } else if (m_BoundingType == BOUNDING_TYPE_FIXED) {
-            float32x4_t translation = m_Translate->m_Vec;
-            float32x4_t min = vaddq_f32(m_FixedBounds.min._v, translation);
-            float32x4_t max = vaddq_f32(m_FixedBounds.max._v, translation);
+        if (m_BoundingType == BOUNDING_TYPE_FIXED) {
+            float32x4_t fixedMin = m_FixedBounds.min._v;
+            float32x4_t fixedMax = m_FixedBounds.max._v;
+            float32x4_t min = vaddq_f32(fixedMin, m_Translate->m_Vec);
+            float32x4_t max = vaddq_f32(fixedMax, m_Translate->m_Vec);
             m_HasWorldSphere = true;
             m_WorldBounds.min._v = min;
             m_WorldBounds.max._v = max;
             float32x4_t size = vsubq_f32(max, min);
-            float32x4_t center = vaddq_f32(min, vmulq_n_f32(size, 0.5f));
             f32 largest = size[0] < size[1] ? size[1] : size[0];
             largest = largest < size[2] ? size[2] : largest;
-            m_WorldSphere.radius = largest * 0.5f;
+            f32 radius = largest * 0.5f;
+            float32x4_t center = vaddq_f32(min, vmulq_n_f32(size, 0.5f));
+            m_WorldSphere.radius = radius;
             m_WorldSphere.center._v = center;
             m_WorldCenter._v = center;
+        } else if (m_BoundingType == BOUNDING_TYPE_ANIM) {
+            m_HasWorldSphere = false;
         } else if (const nn::g3d::Sphere* bounds = m_G3dModel.GetBounding()) {
             m_HasWorldSphere = true;
             m_WorldSphere = *bounds;
@@ -2756,30 +2778,38 @@ __attribute__((noinline)) void DefaultObj::calcAttachments() {
     // The level of detail: the scene's distances (the outermost scene's), the model's limit, or
     // the level a script asked for. A change starts the fade between the levels.
     s32 lod = 0;
-    if (m_Scene != nullptr && (m_Scene->m_Manager->m_UpdateFlags & UPDATE_LOD_BY_DISTANCE) != 0) {
+    if (m_Scene != nullptr) {
+        const SrtOrderVec3* translate = m_Translate;
+        s32 level = 0;
+        // Every scene up to the outermost one has to measure by distance.
         SceneObj* root = m_Scene;
-        while (root->m_ModelScene != nullptr) {
-            root = root->m_ModelScene;
-        }
-        const std::vector<f32>& starts = root->m_LodStarts;
-        lod = static_cast<s32>(starts.size());
-        if (!starts.empty()) {
-            float32x4_t delta = vsubq_f32(root->m_Camera->m_View->m_Eye._v, m_Translate->m_Vec);
-            float32x4_t squares = vmulq_f32(delta, delta);
-            f32 distance = (squares[2] + squares[0]) + (squares[3] + squares[1]);
-            for (size_t i = 0; i < starts.size(); i++) {
-                if (distance < starts[i] * starts[i]) {
-                    lod = static_cast<s32>(i);
-                    break;
+        while ((root->m_Manager->m_UpdateFlags & UPDATE_LOD_BY_DISTANCE) != 0) {
+            if (root->m_ModelScene != nullptr) {
+                root = root->m_ModelScene;
+                continue;
+            }
+            const std::vector<f32>& starts = root->m_LodStarts;
+            // The first level whose start is farther than the model, or the last level.
+            if (starts.size() != 0) {
+                for (size_t i = 0; i < starts.size(); i++) {
+                    float32x4_t delta = vsubq_f32(root->m_Camera->m_View->m_Eye._v, translate->m_Vec);
+                    f32 distance = nn::util::neon::VectorLengthSquared(delta);
+                    if (distance < starts[i] * starts[i]) {
+                        level = static_cast<s32>(i);
+                        goto found;
+                    }
                 }
             }
+            level = static_cast<s32>(starts.size());
+        found:
+            break;
         }
+        lod = m_MaxLodCount > level ? level : m_MaxLodCount - 1;
     }
-    lod = m_MaxLodCount > lod ? lod : m_MaxLodCount - 1;
+    s32 previousLod = m_LodLevel;
     if (m_LodRequest >= 0) {
         lod = m_LodRequest;
     }
-    s32 previousLod = m_LodLevel;
     m_LodLevel = lod;
     if (m_DisplayType == DISPLAY_TYPE_DEFAULT && previousLod != lod) {
         m_ShadowLodLevel = previousLod;
@@ -3039,26 +3069,24 @@ DefaultObj::~DefaultObj() {
 }
 
 // The label the debug menu gives an "ExtraSampler" sampler, by the sampler's name.
-static std::string_view ExtraSamplerLabel(const char* name) {
-    if (strlen(name) == 3) {
-        if (memcmp(name, "_a0", 3) == 0) {
-            return "アルベドマップ";
-        }
-        if (memcmp(name, "_d0", 3) == 0) {
-            return "ディティールマップ";
-        }
-        if (memcmp(name, "_n0", 3) == 0) {
-            return "法線マップ";
-        }
-        if (memcmp(name, "_m0", 3) == 0) {
-            return "マルチマップ";
-        }
-        if (memcmp(name, "_l0", 3) == 0) {
-            return "マルチマップ2";
-        }
-        if (memcmp(name, "_p0", 3) == 0) {
-            return "パターンマップ";
-        }
+static std::string_view ExtraSamplerLabel(std::string_view name) {
+    if (name == "_a0") {
+        return "アルベドマップ";
+    }
+    if (name == "_d0") {
+        return "ディティールマップ";
+    }
+    if (name == "_n0") {
+        return "法線マップ";
+    }
+    if (name == "_m0") {
+        return "マルチマップ";
+    }
+    if (name == "_l0") {
+        return "マルチマップ2";
+    }
+    if (name == "_p0") {
+        return "パターンマップ";
     }
     return "???";
 }
@@ -3076,7 +3104,10 @@ static void SetResolutionParam(nn::g3d::MaterialObj* material, const nn::util::V
 static void SetPeraSizeParam(nn::g3d::MaterialObj* material, const f32* values) {
     s32 index = material->FindShaderParamIndex("resolution");
     if (index >= 0) {
-        f32 depth = values[0] > 0.001f ? values[2] / values[0] : values[2];
+        f32 depth = values[2];
+        if (values[0] > 0.001f) {
+            depth /= values[0];
+        }
         *static_cast<nn::util::Vector4fType*>(material->EditShaderParam(index)) =
             nn::util::Vector4fType{nn::util::neon::VectorSet(values[0], values[1], depth, 0.0f)};
     }
@@ -3136,10 +3167,10 @@ void DefaultObj::_initializeModel() {
         for (s32 i = 0; i < resModel()->GetShapeCount(); i++) {
             init.SetLodCount(std::max(init.GetLodCount(), resModel()->GetShape(i)->GetMeshCount()));
         }
-        init.SetViewCount(2);
-        init.SetSkeletonBufferingCount(2);
-        init.SetShapeBufferingCount(2);
         init.SetMaterialBufferingCount(1);
+        init.SetShapeBufferingCount(2);
+        init.SetSkeletonBufferingCount(2);
+        init.SetViewCount(2);
         init.SetBoundingEnabled(true);
         init.CalculateMemorySize();
         size_t workSize = init.GetWorkMemorySize();
@@ -3189,15 +3220,17 @@ void DefaultObj::_createShapes() {
     s32 maxLodCount = 0;
     for (s32 i = 0; i < shapeCount; i++) {
         const nn::g3d::ShapeObj* shapeObj = m_G3dModel.GetShape(i);
+        const nn::g3d::ResShape* resShape = res->GetShape(i);
         s32 materialIndex = shapeObj->GetResource()->GetMaterialIndex();
         const nn::g3d::ResShaderAssign* shaderAssign = res->GetMaterial(materialIndex)->GetShaderAssign();
+        auto& material = static_cast<std::vector<std::unique_ptr<ModelMaterial>>&>(m_Materials)[materialIndex];
         m_DrawFlags += shapeObj->GetResource()->GetMesh(0)->GetIndexCount() / 3;
         Shape::CreateArg shapeArg;
         shapeArg.m_Index = i;
         shapeArg.m_Model = m_ResFile;
-        shapeArg.m_Res = res->GetShape(i);
+        shapeArg.m_Res = resShape;
         shapeArg.m_ShapeObj = shaderAssign;
-        shapeArg.m_Material = m_Materials[materialIndex]->m_Shaders[SHADER_SLOT_BASE]->m_ShadingModel;
+        shapeArg.m_Material = material->m_Shaders[SHADER_SLOT_BASE]->m_ShadingModel;
         m_Shapes.emplace_back(new Shape(this, shapeArg));
         m_ShapeLodCounts[i] = shapeObj->GetResource()->GetMeshCount();
         maxLodCount = std::max(maxLodCount, m_ShapeLodCounts[i]);
@@ -3211,8 +3244,9 @@ void DefaultObj::_createShapes() {
         for (s32 buffer = 0; buffer < 2; buffer++) {
             const nn::g3d::ShapeObj* shape = m_G3dModel.GetShape(i);
             if (shape->IsBlockBufferValid()) {
+                const nn::gfx::Buffer* block = shape->GetShapeBlock(buffer);
                 nn::gfx::GpuAddress address;
-                shape->GetShapeBlock(buffer)->GetGpuAddress(&address);
+                block->GetGpuAddress(&address);
                 m_ShapeBlockAddresses[i][buffer] = address.ToData()->value;
             } else {
                 m_ShapeBlockAddresses[i][buffer] = 0;
@@ -3263,6 +3297,14 @@ void DefaultObj::_createBatchObjs(const CreateArg& arg) {
     }
 }
 
+// LightBase::setColor for the lights of the bones. Inlined before the link, unlike the setters called after
+// it: their tests are then skipped on an empty light, as in main (name invented).
+static inline void SetLightColor(LightBase& light, const nn::util::Vector3fType& color) {
+    if (light.m_Data.lock() != nullptr) {
+        light.m_Light->m_Color = color;
+    }
+}
+
 void DefaultObj::_createBoneLights() {
     // The lights of the bones, in a scene: a "LightType" bone ("pointLight" or "spotLight", set
     // from its "LightParams") or an old "PointLight" bone (colour and radius). Each follows its
@@ -3280,13 +3322,13 @@ void DefaultObj::_createBoneLights() {
                     }
                     const f32* values = old->GetFloat();
                     PointLight light = CreatePointLight(m_Scene);
-                    light.setColor({nn::util::neon::VectorSet(values[0], values[1], values[2], 0.0f)});
+                    SetLightColor(light, {nn::util::neon::VectorSet(values[0], values[1], values[2], 0.0f)});
                     light.setRadius(values[3], values[3]);
                     light.m_Light->pad_d0 = false;
                     light.m_Light->m_ScaleWithoutProbes = true;
                     ModelLight entry;
                     entry.m_PointLight = light;
-                    entry.m_Locator = m_Locators->add(i);
+                    entry.m_Locator = lct::AddLocator(m_Locators, i);
                     m_Lights.emplace_back(entry);
                     continue;
                 }
@@ -3305,7 +3347,7 @@ void DefaultObj::_createBoneLights() {
                     PointLight light = CreatePointLight(m_Scene);
                     if (params != nullptr) {
                         // The colour times the intensity, the radii and the shadow.
-                        light.setColor({nn::util::neon::VectorSet(params[0] * params[3], params[1] * params[3],
+                        SetLightColor(light, {nn::util::neon::VectorSet(params[3] * params[0], params[1] * params[3],
                                                                   params[2] * params[3], 0.0f)});
                         light.setInnerRadius(params[4]);
                         light.setOuterRadius(params[5]);
@@ -3318,7 +3360,7 @@ void DefaultObj::_createBoneLights() {
                     light.m_Light->m_ScaleWithoutProbes = true;
                     ModelLight entry;
                     entry.m_PointLight = light;
-                    entry.m_Locator = m_Locators->add(i);
+                    entry.m_Locator = lct::AddLocator(m_Locators, i);
                     entry.m_Name = boneName;
                     entry.m_NameHash = crc32(0, entry.m_Name.c_str(), strlen(entry.m_Name.c_str()));
                     m_Lights.emplace_back(entry);
@@ -3326,10 +3368,11 @@ void DefaultObj::_createBoneLights() {
                     SpotLight light = CreateSpotLight(m_Scene);
                     if (params != nullptr) {
                         // The colour times the intensity, the cone angles, the radii and the shadow.
-                        light.setColor({nn::util::neon::VectorSet(params[0] * params[3], params[1] * params[3],
+                        SetLightColor(light, {nn::util::neon::VectorSet(params[3] * params[0], params[1] * params[3],
                                                                   params[2] * params[3], 0.0f)});
                         light.setConeAngles(params[4], params[5]);
-                        light.setRadius(params[7], params[6]);
+                        f32 innerRadius = params[6];
+                        light.setRadius(params[7], innerRadius);
                         if (paramData->GetCount() >= 9 && static_cast<s32>(params[8]) != 0) {
                             light.setCastShadow(true);
                         }
@@ -3339,7 +3382,7 @@ void DefaultObj::_createBoneLights() {
                     light.m_Light->m_ScaleWithoutProbes = true;
                     ModelLight entry;
                     entry.m_SpotLight = light;
-                    entry.m_Locator = m_Locators->add(i);
+                    entry.m_Locator = lct::AddLocator(m_Locators, i);
                     entry.m_Name = boneName;
                     entry.m_NameHash = crc32(0, entry.m_Name.c_str(), strlen(entry.m_Name.c_str()));
                     m_Lights.emplace_back(entry);
@@ -3437,7 +3480,7 @@ void DefaultObj::_createExtraSamplers() {
                 first = 1;
             }
             {
-                for (size_t k = first; k < options.size(); k++) {
+                for (size_t k = first; options.size() > k; k++) {
                     equals = options[k].find("=");
                 key = options[k].substr(0, equals);
                 value = std::stoi(options[k].substr(equals + 1));
@@ -3458,9 +3501,9 @@ void DefaultObj::_createExtraSamplers() {
                     if (index == -1 || material->GetSamplerArray() == nullptr) {
                         continue;
                     }
+                    std::string_view label = ExtraSamplerLabel(name);
                     auto* samplerObj = &material->GetSamplerArray()[index];
                     Manager* manager = m_Manager;
-                    std::string_view label = ExtraSamplerLabel(name);
                     ExtraSampler* entry = new ExtraSampler(label.data(), label.size(), manager, samplerObj, option,
                                                            name, strlen(name));
                     // main's libc++ gives a shared_ptr made from a raw pointer a default_delete
@@ -3480,8 +3523,8 @@ void DefaultObj::_setResolutionParams() {
     // of 0.001 or less) into their shader parameter "resolution".
     s32 resolutionCount = m_G3dModel.GetMaterialCount();
     for (s32 i = 0; i < resolutionCount; i++) {
-        nn::g3d::MaterialObj* materialObj = m_G3dModel.GetMaterial(i);
         const nn::g3d::ResMaterial* material = resModel()->GetMaterial(i);
+        nn::g3d::MaterialObj* materialObj = m_G3dModel.GetMaterial(i);
         const nn::g3d::ResUserData* thickness = material->FindUserData("Thickness");
         if (thickness != nullptr && thickness->GetType() == nn::g3d::ResUserData::Type_Float &&
             thickness->GetCount() > 0) {

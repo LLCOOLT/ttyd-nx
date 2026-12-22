@@ -37,6 +37,12 @@ public:
         asIScriptFunction* func;
     };
 
+    // The order the callbacks of a level are called in.
+    enum NoticeOrder {
+        NoticeOrder_Ascending = 0,
+        NoticeOrder_Descending = 1,
+    };
+
     // The callbacks of one notice type.
     struct Type {
         Type() : counter(0) {}
@@ -81,10 +87,10 @@ public:
     bool NoticeAscending(s32 type, s32 begin_index, s32 num_index);
     bool NoticeDescending(s32 type, s32 begin_index, s32 num_index);
 
-    // Calls the callbacks of `type` level by level, each level in index order or reversed. A
+    // Calls the callbacks of `type` level by level, each level in the given index order. A
     // native that waits: each callback runs in its own context, and the next one starts once
     // it has ended (0x710087ecd8).
-    bool NoticeInOrder(s32 type, bool descending, s32 begin_index, s32 num_index);
+    bool NoticeInOrder(s32 type, NoticeOrder order, s32 begin_index, s32 num_index);
 
     // Number of notice types, script property `TypeMax`.
     s32 TypeMax;
